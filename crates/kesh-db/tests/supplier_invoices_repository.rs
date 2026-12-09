@@ -3954,7 +3954,7 @@ async fn s969_compte(pool: &MySqlPool, ctx: &Ctx) -> i64 {
 /// Un lot de test : `libere` pose `released_at` de la ligne ; `suivi` et
 /// `telecharge` posent l'état du fichier (`pain001_download_tracked`,
 /// `pain001_first_downloaded_at`).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct S969Lot {
     statut: &'static str,
     libere: bool,
@@ -4050,6 +4050,39 @@ async fn s969_liste_ne_rend_pas_ce_que_le_predicat_ne_retient_pas(pool: MySqlPoo
         forme("cancelled", true, false),
         forme("cancelled", false, false),
     ];
+    // Lots annulés à ligne non libérée dont le fichier retient la facture : le champ
+    // reste `None` (la facture est retenue, non « en cours »). Téléchargé, puis suivi: false.
+    let retenus = [
+        S969Lot {
+            statut: "cancelled",
+            libere: false,
+            suivi: true,
+            telecharge: true,
+        },
+        S969Lot {
+            statut: "cancelled",
+            libere: false,
+            suivi: false,
+            telecharge: false,
+        },
+    ];
+    for lot in retenus {
+        let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;
+        s969_lot(&pool, &ctx, compte, id, lot).await;
+        let retenue: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) {HOLDING_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ?"
+        ))
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(retenue, 1, "sonde : la facture est bien retenue");
+        assert_eq!(
+            s969_champ(&pool, &ctx, id).await,
+            None,
+            "annulé retenu : {lot:?}"
+        );
+    }
     for lot in cas {
         let (statut, libere) = (lot.statut, lot.libere);
         let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;

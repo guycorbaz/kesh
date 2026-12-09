@@ -354,7 +354,6 @@ pub async fn list_filtered(
     // Story 96-9 (#1879) — le lot d'une ligne non libérée (`OPEN_BATCH_LINE_SQL`, écrit
     // une seule fois), en sous-requête corrélée de la liste SELECT ; même forme que
     // `reconciliation.rs` (`find_open_supplier_invoice_in_account_batch`).
-    use super::payment_batches::OPEN_BATCH_LINE_SQL;
     let items_sql = format!(
         "SELECT si.id, si.contact_id, c.name AS contact_name, si.supplier_invoice_number, \
          si.internal_number, si.status, si.invoice_date, si.due_date, si.total_amount, \
