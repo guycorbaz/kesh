@@ -7,7 +7,7 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
-import { verifierLargeurDeListe } from './helpers/largeur';
+import { nomDe120, verifierDefilementDuTableau, verifierLargeurDeListe, verifierNomLong } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -234,6 +234,24 @@ test.describe('Factures fournisseurs', () => {
 
 		await page.getByTestId('supplier-invoice-row-date').click();
 		await expect(page).toHaveURL(fiche);
+	});
+
+	// Story 98-4, revue P2 (AC10) — un nom très long passe à la ligne ; s'il ne se coupe pas, le tableau défile.
+	test('un nom de 120 caractères ne cache ni le montant ni l’action (98-4)', async ({ page }) => {
+		await login(page);
+		const { expenseAccountId } = await ensureConfigAndAccounts(page);
+		const total = page.getByTestId('supplier-invoice-row-total');
+		const lister = async (nom: string) => {
+			const supplierId = await createSupplierViaApi(page, nom);
+			await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
+			await page.goto(`/supplier-invoices?q=${encodeURIComponent(nom)}`);
+			await expect(total).toHaveCount(1);
+		};
+		const nom = nomDe120(true);
+		await lister(nom);
+		await verifierNomLong(page, nom, total, page.getByTestId('supplier-invoice-open'));
+		await lister(nomDe120(false));
+		await verifierDefilementDuTableau(page);
 	});
 
 	// Story 98-4, revue P1 (M1) — la bulle d'un œil s'ouvre vers le haut, sur l'œil de la ligne du dessus : elle

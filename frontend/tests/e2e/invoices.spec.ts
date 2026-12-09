@@ -9,7 +9,7 @@ import {
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
-import { verifierLargeurDeListe } from './helpers/largeur';
+import { nomDe120, verifierDefilementDuTableau, verifierLargeurDeListe, verifierNomLong } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -1024,6 +1024,27 @@ test('liste des factures : on trie au clavier, et le focus reste sur l’en-têt
 	expect((await decroissant).ok()).toBeTruthy();
 	await expect(enTete).toHaveAttribute('aria-sort', 'descending');
 	await expect(total).toBeFocused();
+});
+
+// Story 98-4, revue P2 (AC10) — un nom très long passe à la ligne ; s'il ne se coupe pas, le tableau défile.
+test('liste des factures : un nom de 120 caractères ne cache ni le montant ni les actions (98-4)', async ({
+	page,
+}) => {
+	await login(page);
+	const nom = nomDe120(true);
+	const contact = await createContactViaApi(page, nom);
+	await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contact}`);
+	const total = page.getByTestId('invoice-row-total');
+	await expect(total).toHaveCount(1);
+	// Le dernier bouton de la ligne d'un brouillon : *Supprimer*, pour l'administrateur.
+	await verifierNomLong(page, nom, total, page.locator('tbody tr button').last());
+
+	const colle = await createContactViaApi(page, nomDe120(false));
+	await createInvoiceWithLinesViaApi(page, colle, 1, 'draft');
+	await page.goto(`/invoices?contactId=${colle}`);
+	await expect(total).toHaveCount(1);
+	await verifierDefilementDuTableau(page);
 });
 
 // Story 98-4, revue P1 (L1) — toute la cellule d'un en-tête triable trie, comme avant, et elle seule.
