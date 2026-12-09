@@ -30,7 +30,7 @@ Plus : la note « chapitres réécrits » de `a-propos-de-ce-manuel.tex` (une li
 
 - **Mesure avant** (`python3 -I scripts/langage-clair.py mesure docs/manual/fr/chapitres/administration/configuration.tex --lignes 1-999`) : 558 lignes, 442 phrases, 55 phrases au-dessus du seuil (la plus longue : 81 mots, ligne 262), trois paragraphes de plus de cinq phrases.
 - **Variables** : 50 lues par le binaire (R900 à R949), dont **aucune ne manque au manuel**, deux y sont fausses (R904 `KESH_LOCALES_DIR`, R906 `KESH_ADMIN_USERNAME`) et douze incomplètes ; neuf appartiennent au compose seul ou aux tests (R950 à R958). Recomptées par l'inventaire.
-- **Règles** : 153 règles hors variables (R960 à R1112), ventilées à la section E de l'inventaire, qui fait foi (104 vraies, 28 manquantes, 11 doublons, 4 promesses non tenues ou non éprouvées, 2 fausses, 2 angles morts, 1 périmée, 1 autre).
+- **Règles** : 153 règles hors variables (R960 à R1112), ventilées à la section E de l'inventaire, qui fait foi (104 vraies, 28 manquantes, 10 doublons, 1 renvoi mort, 4 promesses non tenues ou non éprouvées, 2 fausses, 2 angles morts, 1 périmée, 1 numéro d'issue).
 - **Gardes de configuration** : `configuration_transmise.rs` exige que tout jeton `KESH_…` du manuel nomme une variable connue ; une variable renommée ou inventée casse la CI.
 
 ## Faussetés et promesses retirées (sans issue, CLAUDE.md du 2026-12-05)
