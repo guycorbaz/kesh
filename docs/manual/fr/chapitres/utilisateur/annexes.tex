@@ -81,6 +81,16 @@ Ce manuel décrit la dernière version de Kesh. Si votre installation est plus a
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
+\paragraph{Version 0.26.0.}
+L'\emph{Export global} est réservé au \emph{Comptable} et à l'\emph{Administrateur}, et fermé à toute clé API (\S\ref{sec:export-contenu}). Avant, tous les rôles et toutes les clés le téléchargeaient.
+Un lot de paiement refuse une facture fournisseur dont le total a plus de deux décimales (\S\ref{sec:facture-fournisseur-sous-centime})~; avant, l'écart d'arrondi restait au compte de la banque.
+Le \emph{Coût investi} du rendement par compte analytique ne compte plus que les charges et les immobilisations (\S\ref{sec:analytique-rendement}). Avant, il comptait aussi les créances clients, la TVA récupérable et les autres actifs hors trésorerie~: le rendement affiché change, vos écritures non.
+Un administrateur ajoute, corrige ou efface le numéro IDE de la société dans \emph{Paramètres} (\S\ref{sec:corriger-adresse-nom})~; avant, seul l'assistant de démarrage le demandait.
+Un relevé se saisit à la main sans ses soldes (\S\ref{sec:releve-manuel})~; avant, les deux soldes étaient obligatoires.
+Le tableau de bord montre les graphiques avant les tuiles, permet de choisir l'exercice et donne le total de l'exercice (\S\ref{sec:graphiques-accueil}).
+Une facture déjà dans un lot «~Créé~» ne se coche plus pour un autre lot, et sa fiche n'offre plus de la payer~; avant, Kesh ne le refusait qu'à l'envoi.
+Le modèle d'e-mail par défaut du rappel de niveau~3 ne parle plus de mise en demeure. Un modèle que vous avez enregistré garde son texte.
+
 \paragraph{Version 0.25.0.}
 Les factures d'un lot de paiement téléchargé n'entrent dans aucun autre lot tant qu'un administrateur ne les a pas libérées (\S\ref{sec:lot-telecharge}).
 Avant cette version, annuler un lot, ou le règlement d'une facture payée par un lot, permettait de la payer une seconde fois.
@@ -125,13 +135,6 @@ Un solde du reste en escompte ou en perte qui corrige de la TVA refuse un compte
 \paragraph{Version 0.17.8.}
 Quand une clé API annule un règlement ou un solde, le journal d'audit ajoute «~(clé API)~» au nom de l'auteur (\S\ref{sec:tracabilite-auteur}).
 Cela vaut pour une facture client et pour le paiement d'une facture fournisseur. Les entrées d'avant cette version ne portent pas cette marque.
-
-\paragraph{Version 0.17.7.}
-Le journal d'audit marque «~(clé API)~» le retour en brouillon d'une facture fournisseur fait par une clé.
-Il marque aussi les écritures qu'une clé saisit ou contre-passe, et celles d'un rapprochement bancaire qu'elle fait. Les entrées d'avant cette version ne portent pas cette marque.
-Un compte désigné dont le type a changé fait refuser la validation des factures qui l'emploient, avec un message qui nomme le compte.
-Après la mise à jour, ouvrez la page \emph{Facturation} de l'administration et enregistrez~: si un compte a le mauvais type, Kesh le nomme.
-
 
 \subsection{Raccourcis clavier}
 
