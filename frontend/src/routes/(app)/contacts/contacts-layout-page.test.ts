@@ -243,11 +243,12 @@ describe('AC7 — les régions vives restent dans le DOM, dans leur colonne (M6)
 
 describe('AC9 — les autres dialogues restent étroits', () => {
 	it('l’archivage garde `max-w-sm`, sans la classe élargie ; la fiche (sonde positive) l’a', async () => {
-		mount();
+		const { unmount } = mount();
 		await ouvrirEdition();
 		expect(fiche().getAttribute('class')).toContain(LARGE);
-		await fireEvent.click(document.querySelector('[data-testid="contact-form-submit"]')!.closest('form')!.querySelector('button[type="button"]')!);
-		await waitFor(() => expect(document.querySelector('#form-type')).toBeNull());
+		unmount();
+		mount();
+		await waitFor(() => expect(document.querySelectorAll('button[aria-label="Archiver"]').length).toBeGreaterThan(0));
 		await fireEvent.click(document.querySelectorAll('button[aria-label="Archiver"]')[0]);
 		await waitFor(() => expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull());
 		const archive = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!;

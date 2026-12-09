@@ -1163,7 +1163,10 @@
 	<!-- Story 20-3b2 : le formulaire a grandi (langue + civilité) — scroll
 	     interne pour que le footer reste atteignable (E2E « Créer » hors
 	     viewport sinon). -->
-	<Dialog.Content class="max-h-[90vh] max-w-lg overflow-y-auto">
+	<!-- Story 99-2 (#1985) : la fiche s'ouvre à 768 px sur deux colonnes. `sm:max-w-sm` du
+	     composant partagé ne cède qu'à une classe de MÊME variante : `max-w-lg` (sans préfixe)
+	     laissait la fenêtre à 384 px dès 640 px d'écran. Le composant n'est pas modifié. -->
+	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[min(48rem,calc(100%-2rem))]">
 		<Dialog.Header>
 			<Dialog.Title>
 				{editing
@@ -1179,6 +1182,11 @@
 				submitForm();
 			}}
 		>
+			<!-- Story 99-2 : deux colonnes dès 768 px d'écran (`md:`), une en dessous. L'ordre de lecture
+			     et de tabulation est celui du DOM (ni `order-*` ni `tabindex`) : toute la colonne de
+			     gauche, puis toute celle de droite, puis les blocs sous les colonnes. -->
+			<div class="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
+			<div class="min-w-0 space-y-3" data-testid="contact-form-col-identity">
 			<div>
 				<label for="form-type">{i18nMsg('contact-form-type', 'Type')}</label>
 				<select
@@ -1295,16 +1303,53 @@
 
 			<div class="flex gap-4">
 				<label class="flex items-center gap-2">
-					<input type="checkbox" bind:checked={formIsClient} class="w-4 h-4" />
+					<input type="checkbox" bind:checked={formIsClient} class="w-4 h-4" data-testid="contact-form-is-client" />
 					{i18nMsg('contact-form-is-client', 'Client')}
 				</label>
 				<label class="flex items-center gap-2">
-					<input type="checkbox" bind:checked={formIsSupplier} class="w-4 h-4" />
+					<input type="checkbox" bind:checked={formIsSupplier} class="w-4 h-4" data-testid="contact-form-is-supplier" />
 					{i18nMsg('contact-form-is-supplier', 'Fournisseur')}
 				</label>
 			</div>
 			{@render conflictLine('isClient')}
 			{@render conflictLine('isSupplier')}
+
+			<div>
+				<label for="form-ide">{i18nMsg('contact-form-ide', 'Numéro IDE (CHE)')}</label>
+				<Input
+						id="form-ide"
+						type="text"
+						bind:value={formIde}
+						oninput={scheduleIdeProbe}
+						placeholder="CHE-123.456.789"
+					/>
+				{@render conflictLine('ideNumber')}
+				<!--
+					Signal FRANC (D-b2), sous le champ qui le déclenche : le dialogue défile
+					en interne, un avertissement rendu en bas serait hors écran pour qui tape
+					ici. Toujours dans le DOM pour qu'`aria-live` fonctionne.
+				-->
+				<div aria-live="polite" data-testid="contact-duplicate-ide">
+					{#if ideHolder}
+						<p class="mt-1 rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-900">
+							{ideHolder.active
+								? i18nMsg(
+										'contact-duplicate-ide-active',
+										'Ce numéro IDE est déjà porté par { $name }.',
+										{ name: ideHolder.name }
+									)
+								: i18nMsg(
+										'contact-duplicate-ide-archived',
+										'Ce numéro IDE est déjà porté par { $name }, qui est archivé. Un IDE reste réservé même après archivage : l’enregistrement sera refusé.',
+										{ name: ideHolder.name }
+									)}
+						</p>
+					{/if}
+				</div>
+				<p class="text-xs text-muted-foreground mt-1">
+					{i18nMsg('contact-form-ide-help', 'Format : CHE-123.456.789')}
+				</p>
+			</div>
 
 			<div>
 				<label for="form-email">{i18nMsg('contact-form-email', 'Email')}</label>
@@ -1341,6 +1386,8 @@
 				{@render conflictLine('language')}
 			</div>
 
+			</div>
+			<div class="min-w-0 space-y-3" data-testid="contact-form-col-address">
 			<fieldset class="rounded-md border border-input p-3">
 				<legend class="px-1 text-sm font-medium">{i18nMsg('field-address', 'Adresse')}</legend>
 				<div class="grid grid-cols-3 gap-3">
@@ -1380,43 +1427,6 @@
 					{/if}
 				</div>
 			</fieldset>
-
-			<div>
-				<label for="form-ide">{i18nMsg('contact-form-ide', 'Numéro IDE (CHE)')}</label>
-				<Input
-						id="form-ide"
-						type="text"
-						bind:value={formIde}
-						oninput={scheduleIdeProbe}
-						placeholder="CHE-123.456.789"
-					/>
-				{@render conflictLine('ideNumber')}
-				<!--
-					Signal FRANC (D-b2), sous le champ qui le déclenche : le dialogue défile
-					en interne, un avertissement rendu en bas serait hors écran pour qui tape
-					ici. Toujours dans le DOM pour qu'`aria-live` fonctionne.
-				-->
-				<div aria-live="polite" data-testid="contact-duplicate-ide">
-					{#if ideHolder}
-						<p class="mt-1 rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-900">
-							{ideHolder.active
-								? i18nMsg(
-										'contact-duplicate-ide-active',
-										'Ce numéro IDE est déjà porté par { $name }.',
-										{ name: ideHolder.name }
-									)
-								: i18nMsg(
-										'contact-duplicate-ide-archived',
-										'Ce numéro IDE est déjà porté par { $name }, qui est archivé. Un IDE reste réservé même après archivage : l’enregistrement sera refusé.',
-										{ name: ideHolder.name }
-									)}
-						</p>
-					{/if}
-				</div>
-				<p class="text-xs text-muted-foreground mt-1">
-					{i18nMsg('contact-form-ide-help', 'Format : CHE-123.456.789')}
-				</p>
-			</div>
 
 			<div>
 				<label for="form-client-number">
@@ -1486,6 +1496,9 @@
 						)}
 					</p>
 				{/if}
+			</div>
+
+			</div>
 			</div>
 
 			{#if editing && formContactType === 'Entreprise'}
