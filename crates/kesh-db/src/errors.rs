@@ -772,7 +772,9 @@ pub enum SupplierUnvalidationBlocker {
     /// rapprochement. `document_id` = la transaction.
     PaidReconciled,
     /// La facture est engagée dans un lot de paiement `generated` : le fichier
-    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord.
+    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord s'il
+    /// n'a jamais été téléchargé ; sinon, un administrateur libère la facture
+    /// du lot (Story 89-1).
     InPaymentBatch,
     /// Facture **annulée alors qu'elle était payée** (Story v0172-annulees,
     /// C-v0172a-5, AC-6) : la trace `supplier_invoice.cancelled` nomme un
@@ -1009,8 +1011,9 @@ pub enum SettlementCancelBlocker {
     NoOpenFiscalYearToday,
     /// Annulation d'une facture fournisseur (Story 25-3-c), **dernier** rang :
     /// la facture est engagée dans un lot de paiement `generated`. Dernier
-    /// parce que le lever est le geste le plus lourd — annuler le lot — et
-    /// qu'il serait vain avant un exercice clos.
+    /// parce que le lever est le geste le plus lourd — annuler le lot, ou, s'il
+    /// a été téléchargé, faire libérer la facture par un administrateur (Story
+    /// 89-1) — et qu'il serait vain avant un exercice clos.
     SupplierInvoiceInPaymentBatch,
 }
 
@@ -1593,10 +1596,11 @@ pub enum DbError {
     AccountCurrencyLocked,
 
     /// Un sous-compte demandé sous un compte de **bilan en devise** qui porte
-    /// au moins une ligne d'écriture (Story 37-5, 37-5-CR-P3-1) : le parent
-    /// deviendrait non imputable en gardant son solde, que la réévaluation ne
-    /// peut plus atteindre et que la clôture refuserait sans recours (un compte
-    /// qui a des sous-comptes actifs ne redevient pas imputable). Mappé vers
+    /// au moins une ligne d'écriture (Story 37-5, 37-5-CR-P3-1) : un compte de
+    /// groupe n'est pas imputable (le parent le devient, ou l'est déjà), et son
+    /// solde échappe alors à la réévaluation, et la clôture le refuserait sans
+    /// recours (un compte qui a des sous-comptes actifs ne redevient pas
+    /// imputable). Mappé vers
     /// HTTP **409** `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES`,
     /// `details: { parentAccountId, parentNumber, currency }`.
     #[error("Le compte parent {parent_number} est en {currency} et porte des écritures")]
@@ -1959,6 +1963,37 @@ pub enum DbError {
     #[error("Aucun compte utilisable n'est désigné pour la nature de solde {nature}")]
     WriteOffAccountNotConfigured { nature: &'static str },
 
+    /// Un paiement qui dépasse le reste dû porte des frais de rappel à écrire en
+    /// produit (Story 67-1a, #401, D2), mais aucun compte de produit utilisable
+    /// n'est désigné dans les réglages de rappel : réglage vide, ou compte
+    /// devenu archivé, non imputable, retypé ou en devise. HTTP **400**
+    /// `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`. Seul le règlement **avec excédent**
+    /// le rencontre ; un règlement ordinaire n'en a pas besoin.
+    #[error("Aucun compte de produit des frais de rappel utilisable n'est désigné")]
+    DunningFeeAccountNotConfigured,
+
+    /// Le compte proposé comme compte de produit des frais de rappel (écriture
+    /// des réglages de rappel) n'est pas utilisable : inconnu ou d'une autre
+    /// société, archivé, non imputable, autre qu'un compte de produit, en
+    /// devise, ou la créance désignée. HTTP **400** `DUNNING_FEE_ACCOUNT_INVALID`.
+    #[error("Le compte {account_id} ne peut pas recevoir les frais de rappel")]
+    DunningFeeAccountInvalid { account_id: i64 },
+
+    /// Des frais de rappel ne s'enregistrent pas sans compte de produit des frais
+    /// de rappel utilisable (Story 90-3, #1876) : création ou modification d'un
+    /// niveau dont les frais dépassent 0.00 alors qu'aucun compte utilisable n'est
+    /// désigné, ou effacement du compte désigné alors qu'un niveau porte des frais.
+    /// HTTP **400** `DUNNING_FEE_ACCOUNT_REQUIRED`.
+    #[error("Des frais de rappel exigent un compte de produit des frais de rappel utilisable")]
+    DunningFeeAccountRequired,
+
+    /// Les frais d'un rappel de la facture ont été encaissés (Story 67-1a, D12) :
+    /// `Σ invoice_settlements.fee_amount > 0` sur les règlements non annulés. Le
+    /// rappel ne s'annule pas ; pour revenir en arrière, on annule d'abord
+    /// l'encaissement, puis le rappel. HTTP **409** `REMINDER_FEE_COLLECTED`.
+    #[error("Les frais de rappel de la facture {invoice_id} sont encaissés")]
+    ReminderFeeCollected { invoice_id: i64 },
+
     /// Le total TTC arrondi d'une facture est inférieur au montant minimum fixé
     /// dans les paramètres de facturation (Story 25-4-e, #495) : elle ne s'émet
     /// pas. Les deux montants voyagent avec l'erreur pour que le message les nomme.
@@ -2063,13 +2098,34 @@ pub enum DbError {
     /// `supplier_invoices::pay_in_tx_as` sur la ligne du compte lue sous verrou,
     /// par la création d'un lot pain.001 (`payment_batches::create_batch`,
     /// revue P1, M2) et par les routes des imports bancaires génériques (CAMT,
-    /// CSV, saisie manuelle). Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER`
-    /// (en `FailedProposal` du même code à l'acceptation d'une proposition
-    /// « facture fournisseur » de la réconciliation).
+    /// CSV, saisie manuelle). Story 74-1 (#1468) : aussi par les routes de la
+    /// réconciliation générique (`GET …/proposals`, `POST …/manual`, `POST
+    /// …/split`, `POST …/transactions/{id}/link`, `GET …/group-candidates`), à
+    /// leur pré-vol, et par
+    /// `bank_accounts::recheck_not_provider_locked_in_tx`, leur rejugement sous
+    /// verrou. Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER` (en
+    /// `FailedProposal` du même code pour chaque proposition de `POST
+    /// /reconciliation/accept`).
     #[error("Le compte bancaire {bank_account_id} est le solde d'un prestataire de paiement")]
     BankAccountIsProvider {
         /// Le compte bancaire en cause.
         bank_account_id: i64,
+    },
+
+    /// Story 74-2 (#1596) — la transaction bancaire est la réception d'un
+    /// versement de prestataire (Stripe, PayPal, Wise) dont l'écriture est déjà
+    /// passée et rapprochée du côté prestataire : la réconciliation générique
+    /// refuse d'en passer une seconde (`409
+    /// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` ; le remède est le
+    /// rattachement à cette écriture).
+    #[error(
+        "La transaction bancaire {bank_transaction_id} est déjà comptabilisée par l'écriture {journal_entry_id} d'un versement de prestataire"
+    )]
+    BankTransactionPostedByProvider {
+        /// La transaction refusée.
+        bank_transaction_id: i64,
+        /// L'écriture du versement, la plus proche par date.
+        journal_entry_id: i64,
     },
 
     /// Un rôle de compte **singleton** est déjà porté par un autre compte actif
@@ -2118,8 +2174,9 @@ pub enum DbError {
     },
 
     /// Changement de parent refusé : le parent demandé porte au moins une ligne
-    /// d'écriture — rangé dessous, il passerait non imputable avec un solde
-    /// qu'aucune saisie ne corrigerait plus (correctif `fix-api-parent-compte`,
+    /// d'écriture — un compte de groupe n'est pas imputable (le parent le
+    /// devient, ou l'est déjà), et ce solde ne se corrigerait plus par une
+    /// saisie (correctif `fix-api-parent-compte`,
     /// revue P1-2 ; motif de [`DbError::AccountForeignParentHasEntries`],
     /// étendu à toute devise au `PUT`). HTTP 409 `ACCOUNT_PARENT_HAS_ENTRIES`.
     ///
@@ -2358,8 +2415,8 @@ pub enum DbError {
 
     /// Un brouillon de facture fournisseur garde l'**historique d'un lot de
     /// paiement** (Story v017-4a, AC-9, limite L8) : validé, placé dans un lot
-    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'ordre
-    /// transmis à la banque se garde (`payment_batch_items` en `RESTRICT`) : le
+    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'historique
+    /// du lot se garde (`payment_batch_items` en `RESTRICT`) : le
     /// brouillon ne se supprime pas. → **409**, `details.paymentBatchId`.
     #[error("Brouillon présent dans le lot de paiement {payment_batch_id}")]
     SupplierInvoiceHasPaymentBatchHistory { payment_batch_id: i64 },
@@ -2784,6 +2841,57 @@ pub enum DbError {
     #[error("Le compte bancaire source n'a pas d'IBAN : id={bank_account_id}")]
     PaymentBatchAccountHasNoIban { bank_account_id: i64 },
 
+    /// Story 89-1 (#1873, M-5) — l'annulation **ordinaire** d'un lot dont le
+    /// fichier a été téléchargé, ou dont l'état est inconnu (lot d'avant la
+    /// migration, lot restauré). Rien n'est écrit, quel que soit le rôle : un
+    /// administrateur libère les factures ou annule le lot par
+    /// `cancel-declared`. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_DOWNLOADED`,
+    /// `details { paymentBatchId, downloadedAt, fileState }`.
+    #[error("Le fichier du lot {payment_batch_id} a été téléchargé ({file_state})")]
+    PaymentBatchFileDownloaded {
+        payment_batch_id: i64,
+        downloaded_at: Option<chrono::NaiveDateTime>,
+        file_state: &'static str,
+    },
+
+    /// Story 89-1 (M-5, B3-P1 MEDIUM-1) — l'annulation **par un
+    /// administrateur** d'un lot dont le fichier n'a jamais été téléchargé :
+    /// l'annulation ordinaire suffit. Rien n'est écrit. Mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_FILE_NOT_DOWNLOADED`, `details { paymentBatchId }`.
+    #[error("Le fichier du lot {payment_batch_id} n'a jamais été téléchargé")]
+    PaymentBatchFileNotDownloaded { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7) — le téléchargement du fichier d'un lot annulé. Rien
+    /// n'est écrit ni audité. Mappé vers HTTP `409` `PAYMENT_BATCH_CANCELLED`,
+    /// `details { paymentBatchId }`.
+    #[error("Le lot {payment_batch_id} est annulé : son fichier ne se télécharge plus")]
+    PaymentBatchCancelled { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7, B3-P1 HIGH-1) — le téléchargement du fichier d'un lot
+    /// dont au moins une ligne est libérée : le fichier gardé porte encore la
+    /// facture libérée, qui a pu entrer dans un autre lot. Rien n'est écrit ni
+    /// audité. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_PARTLY_RELEASED`,
+    /// `details { paymentBatchId, releasedCount }`.
+    #[error("Le lot {payment_batch_id} porte {released_count} ligne(s) libérée(s)")]
+    PaymentBatchFilePartlyReleased {
+        payment_batch_id: i64,
+        released_count: i64,
+    },
+
+    /// Story 89-1 (M-4) — la libération d'une ligne refusée. `reason`, évalué
+    /// dans cet ordre : `already_released`, `not_holding`,
+    /// `file_not_downloaded`, `debit_on_statement`, `invoice_not_open`. Rien
+    /// n'est écrit. Mappé vers HTTP `409` `PAYMENT_BATCH_ITEM_NOT_RELEASABLE`,
+    /// `details { paymentBatchId, supplierInvoiceId, reason }`.
+    #[error(
+        "La ligne de la facture {supplier_invoice_id} du lot {payment_batch_id} ne se libère pas : {reason}"
+    )]
+    PaymentBatchItemNotReleasable {
+        payment_batch_id: i64,
+        supplier_invoice_id: i64,
+        reason: &'static str,
+    },
+
     /// Pool épuisé ou timeout d'acquisition (retry-able côté API → 503).
     #[error("Pool de connexions épuisé ou timeout : {0}")]
     ConnectionUnavailable(String),
@@ -2937,6 +3045,9 @@ pub enum SettlementAccountRole {
     WriteOffNature,
     /// Le compte de TVA due des réglages (solde du reste).
     VatPayable,
+    /// Le compte de produit des frais de rappel des réglages de rappel (Story
+    /// 67-1a). Remède : en désigner un autre dans les réglages de rappel.
+    DunningFeeIncome,
 }
 
 impl SettlementAccountRole {
@@ -2947,6 +3058,7 @@ impl SettlementAccountRole {
             Self::Rounding => "rounding",
             Self::WriteOffNature => "write_off_nature",
             Self::VatPayable => "vat_payable",
+            Self::DunningFeeIncome => "dunning_fee_income",
         }
     }
 }
@@ -3077,6 +3189,10 @@ impl DbError {
             Self::NumberFormatUnrenderable { .. } => "NUMBER_FORMAT_UNRENDERABLE",
             Self::RoundingAccountNotConfigured { .. } => "ROUNDING_ACCOUNT_NOT_CONFIGURED",
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountNotConfigured => "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountInvalid { .. } => "DUNNING_FEE_ACCOUNT_INVALID",
+            Self::DunningFeeAccountRequired => "DUNNING_FEE_ACCOUNT_REQUIRED",
+            Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",
@@ -3085,6 +3201,9 @@ impl DbError {
             Self::AccountLinkedToBankAccount { .. } => "ACCOUNT_LINKED_TO_BANK_ACCOUNT",
             Self::SettlementAccountIsCreditCard { .. } => "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
             Self::BankAccountIsProvider { .. } => "BANK_ACCOUNT_IS_PROVIDER",
+            Self::BankTransactionPostedByProvider { .. } => {
+                "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER"
+            }
             Self::AccountRoleAlreadyAssigned { .. } => "ACCOUNT_ROLE_ALREADY_ASSIGNED",
             Self::AccountParentArchived { .. } => "ACCOUNT_PARENT_ARCHIVED",
             Self::AccountParentCycle { .. } => "ACCOUNT_PARENT_CYCLE",
@@ -3121,8 +3240,14 @@ impl DbError {
                 "SUPPLIER_INVOICE_HAS_PAYMENT_BATCH_HISTORY"
             }
             Self::SupplierInvoiceNotUnvalidatable { blocker, .. } => blocker.code(),
-            Self::SupplierInvoiceDuplicate { .. } => "SUPPLIER_INVOICE_DUPLICATE",
-            Self::SupplierInvoiceProbableDuplicate { .. } => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            Self::SupplierInvoiceDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameNumberSameYear
+                    .error_code()
+            }
+            Self::SupplierInvoiceProbableDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameDateSameTotal
+                    .error_code()
+            }
             Self::JournalEntryProbableDuplicate { .. } => "JOURNAL_ENTRY_PROBABLE_DUPLICATE",
             Self::EntryIsReversed => "ENTRY_IS_REVERSED",
             // ⚠️ Repli générique, comme `EntryNotReversable` : le code EXPOSÉ
@@ -3152,6 +3277,11 @@ impl DbError {
             Self::ConfigurationRequired(_) => "CONFIGURATION_REQUIRED",
             Self::BankAccountClosed { .. } => "BANK_ACCOUNT_CLOSED",
             Self::PaymentBatchAccountHasNoIban { .. } => "PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN",
+            Self::PaymentBatchFileDownloaded { .. } => "PAYMENT_BATCH_FILE_DOWNLOADED",
+            Self::PaymentBatchFileNotDownloaded { .. } => "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
+            Self::PaymentBatchCancelled { .. } => "PAYMENT_BATCH_CANCELLED",
+            Self::PaymentBatchFilePartlyReleased { .. } => "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+            Self::PaymentBatchItemNotReleasable { .. } => "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
             Self::ConnectionUnavailable(_) => "CONNECTION_UNAVAILABLE",
             Self::InvalidInput(_) => "INVALID_INPUT",
             Self::Invariant(_) => "INVARIANT_VIOLATION",

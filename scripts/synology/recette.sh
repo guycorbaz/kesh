@@ -196,7 +196,10 @@ arreter() { ( cd "$W/kesh" && docker compose stop kesh-api >/dev/null 2>&1 ); }
 demarrer() { ( cd "$W/kesh" && docker compose start kesh-api >/dev/null 2>&1 ); }
 vides() { find "$W/kesh" -type f -empty 2>/dev/null | wc -l; }
 listing() {  # contenu du lstlisting du manuel qui contient $1
-    python3 - "$MANUEL" "$1" <<'PY'
+    # Le manuel est coupé en chapitres (story 77-0) : on lit le texte assemblé.
+    python3 -I "$RACINE/scripts/manuel-decoupe.py" assembler "$MANUEL" > "$W/manuel-assemble.tex" \
+        || { echo "assemblage du manuel impossible" >&2; return 1; }
+    python3 - "$W/manuel-assemble.tex" "$1" <<'PY'
 import re, sys
 t = open(sys.argv[1], encoding='utf-8').read()
 b = [x for x in re.findall(r'\\begin\{lstlisting\}(?:\[[^\]]*\])?\n(.*?)\\end\{lstlisting\}', t, re.S) if sys.argv[2] in x]

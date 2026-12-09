@@ -8,6 +8,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import AccountCurrencyBalance from './AccountCurrencyBalance.svelte';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import GroupedReportRows, { BALANCE_COLUMNS } from './GroupedReportRows.svelte';
 	import MirrorOfNote from './MirrorOfNote.svelte';
 	import { formatReportAmount, isReportEmpty } from './reports.api';
@@ -83,7 +84,7 @@
 						{#each dto.revenues as r (r.accountId)}
 							<tr data-testid="report-row-{r.accountNumber}">
 								<td class="px-2 py-1 font-mono"
-									><AccountLink accountId={r.accountId} number={r.accountNumber} from={dto.period.startDate} to={dto.period.endDate} /></td
+									><AccountLink accountId={r.accountId} number={r.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={r.accountId} number={r.accountNumber} name={r.accountName} date={dto.period.endDate} testId="account-info-{r.accountNumber}" /></td
 								>
 								<td class="px-2 py-1">{r.accountName}<AccountCurrencyBalance account={r} /><MirrorOfNote account={r} from={dto.period.startDate} to={dto.period.endDate} /></td>
 								<td class="px-2 py-1 text-right font-mono">{fmt(r.balance)}</td>
@@ -92,7 +93,7 @@
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-revenues', 'Total produits')}</td
 							>
@@ -125,7 +126,7 @@
 						{#each dto.expenses as e (e.accountId)}
 							<tr data-testid="report-row-{e.accountNumber}">
 								<td class="px-2 py-1 font-mono"
-									><AccountLink accountId={e.accountId} number={e.accountNumber} from={dto.period.startDate} to={dto.period.endDate} /></td
+									><AccountLink accountId={e.accountId} number={e.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={e.accountId} number={e.accountNumber} name={e.accountName} date={dto.period.endDate} testId="account-info-{e.accountNumber}" /></td
 								>
 								<td class="px-2 py-1">{e.accountName}<AccountCurrencyBalance account={e} /><MirrorOfNote account={e} from={dto.period.startDate} to={dto.period.endDate} /></td>
 								<td class="px-2 py-1 text-right font-mono">{fmt(e.balance)}</td>
@@ -134,7 +135,7 @@
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-expenses', 'Total charges')}</td
 							>
@@ -146,7 +147,7 @@
 		</div>
 
 		<p class="rounded border bg-gray-50 p-3">
-			<span class="font-semibold">{i18nMsg('reports-net-result', 'Résultat net')}:</span>
+			<span class="font-semibold">{i18nMsg('reports-net-result', 'Résultat net :')}</span>
 			<span class="ml-2 font-mono {netClass}">{fmt(dto.netResult)}</span>
 		</p>
 	{/if}

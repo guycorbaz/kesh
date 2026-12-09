@@ -17,6 +17,7 @@
 	//
 	// **Sans titre** (D9) : son texte (« #12 ») est le nom accessible, lu à côté de la date et du libellé.
 	import { LINK_CLASS } from './link-class';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
 	interface Props {
 		/** L'écriture ouverte. */
@@ -34,8 +35,23 @@
 		 * reste un vrai lien (`href`), que le navigateur suit avec un modificateur.
 		 */
 		onclick?: (event: MouseEvent) => void;
+		/**
+		 * Story 74-4a (D9) — vrai : le lien s'ouvre dans un nouvel onglet (`target="_blank"`, `rel="noopener"`),
+		 * mention `sr-only` lue par les lecteurs d'écran. Faux par défaut : rendu inchangé.
+		 */
+		newTab?: boolean;
 	}
-	let { entryId, label, lineId = null, testId, linkClass = LINK_CLASS, onclick }: Props = $props();
+	let { entryId, label, lineId = null, testId, linkClass = LINK_CLASS, onclick, newTab = false }: Props = $props();
 </script>
 
-<a href={entryHref(entryId, lineId)} class={linkClass} data-testid={testId} {onclick}>{label}</a>
+<a
+	href={entryHref(entryId, lineId)}
+	class={linkClass}
+	data-testid={testId}
+	target={newTab ? '_blank' : undefined}
+	rel={newTab ? 'noopener' : undefined}
+	{onclick}
+	>{label}{#if newTab}<span class="sr-only"
+			>{' '}{i18nMsg('common-link-new-tab', "(s'ouvre dans un nouvel onglet)")}</span
+		>{/if}</a
+>

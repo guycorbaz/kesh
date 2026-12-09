@@ -46,9 +46,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 66` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 68` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 100` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 102` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -65,8 +65,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 66` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **66**
+/// AC #15a — cas générique upgrade path : `total - 68` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **68**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -137,14 +137,19 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // + paypal_import (Story 38-11b, Epic 38) = 97 (reprise de `main`, 2026-11-24).
     // + stripe_import (Story 40-7b, Epic 40) = 98 (reprise de `main` à 1e23edb55, 2026-11-25).
     // + account_mirror (Story 47-1, Epic 47) = 99 (sur `main` à 0c44f7d1a, 2026-11-28).
-    // + product_prices (Story 70-1a, refs #1832) = 100 (sur `main` à 34e48cb25, 2026-12-02).
+    // + dunning_fee_collection (Story 67-1a, refs #401) = 100 (fusion de l'Epic 67 dans
+    //   release/2026-12-05, 2026-12-04 : les deux côtés gardés).
+    // + payment_batch_pain001_download (Story 89-1, refs #1873) = 101.
+    // + product_prices (Story 70-1a, refs #1832) = 102 (reprise de `main` v0.26.0 dans
+    //   epic/70, 2026-12-09 : migration datée du 2026-12-02, appliquée entre la 100ᵉ
+    //   et la 101ᵉ ; MIGRATOR trie par version).
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 100,
-        "100 migrations attendues (99 précédentes + Story 70-1a : product_prices)"
+        total, 102,
+        "102 migrations attendues (101 précédentes + Story 70-1a : product_prices)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 66 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 68 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -152,17 +157,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // plus bas. Le seul nombre qui fait foi est celui du `total - N` ci-dessous.
     //
     // Note `total - N` : expression relative à la longueur totale, tandis que
-    // l'assertion `total == 100` ci-dessus est INTENTIONNELLEMENT codée en dur
+    // l'assertion `total == 102` ci-dessus est INTENTIONNELLEMENT codée en dur
     // pour fail-loud sur toute évolution non revue. À chaque migration ajoutée,
     // le mainteneur doit (1) bumper ce compte (2) incrémenter `N` du même pas,
     // de sorte que `total - N` — la frontière — reste **constant**.
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 66 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 68 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 65
-    // avec `total = 100` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 67
+    // avec `total = 102` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).
@@ -237,17 +242,19 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // Story 38-11b : 62 → 63, frontière inchangée (97 - 63 = 34).
     // Story 40-7b : 63 → 64, frontière inchangée (98 - 64 = 34).
     // Story 47-1 : 64 → 65, frontière inchangée (99 - 65 = 34).
-    // Story 70-1a : 65 → 66, frontière inchangée (100 - 66 = 34).
+    // Story 67-1a : 65 → 66, frontière inchangée (100 - 66 = 34).
+    // Story 89-1 : 66 → 67, frontière inchangée (101 - 67 = 34).
+    // Story 70-1a (reprise de `main` v0.26.0) : 67 → 68, frontière inchangée (102 - 68 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 66;
+    let n_before_upgrade_window = total - 68;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 66) failed");
+        .expect("apply_migrations_up_to(total - 68) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(
@@ -337,7 +344,7 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     .await
     .expect("INSERT product (modifié) failed");
 
-    // Étape 3 : appliquer les 66 migrations restantes via MIGRATOR.run().
+    // Étape 3 : appliquer les 68 migrations restantes via MIGRATOR.run().
     kesh_db::MIGRATOR
         .run(&pool)
         .await

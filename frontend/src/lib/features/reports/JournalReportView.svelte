@@ -9,6 +9,7 @@
 		isReportEmpty,
 	} from './reports.api';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
@@ -97,7 +98,7 @@
 											<tr>
 												<!-- Story 55-2 (AC-3) — le numéro ouvre le grand livre du compte, période du journal. -->
 												<td class="font-mono"
-													><AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} /></td
+													><AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={l.accountId} number={l.accountNumber} name={l.accountName} date={dto.period.endDate} testId="account-info-{l.accountNumber}" /></td
 												>
 												<td>{l.accountName}</td>
 												<td class="text-right font-mono">{fmt(l.debit)}</td>
@@ -119,12 +120,12 @@
 					{/if}
 					<div class="mt-2 flex justify-end gap-4 text-sm font-semibold">
 						<span
-							>{i18nMsg('reports-total-debit', 'Total débit')}: {fmt(
+							>{i18nMsg('reports-total-debit-colon', 'Total débit :')} {fmt(
 								section.sectionTotalDebit,
 							)}</span
 						>
 						<span
-							>{i18nMsg('reports-total-credit', 'Total crédit')}: {fmt(
+							>{i18nMsg('reports-total-credit-colon', 'Total crédit :')} {fmt(
 								section.sectionTotalCredit,
 							)}</span
 						>
@@ -134,7 +135,7 @@
 		{/each}
 
 		<p class="rounded border bg-gray-50 p-3 text-right font-semibold">
-			{i18nMsg('reports-grand-total', 'Total général')}:
+			{i18nMsg('reports-grand-total-colon', 'Total général :')}
 			{i18nMsg('reports-total-debit', 'Total débit')} = {fmt(dto.grandTotalDebit)} |
 			{i18nMsg('reports-total-credit', 'Total crédit')} = {fmt(dto.grandTotalCredit)}
 		</p>

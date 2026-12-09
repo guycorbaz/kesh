@@ -19,6 +19,7 @@
 	import { Search, LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { userRoleLabel } from '$lib/shared/utils/role-label';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { page } from '$app/state';
 	// Story 56-2 (D5, AC-5) — Retour rend la position de défilement de la page d'origine.
@@ -104,7 +105,7 @@
 				{ i18nKey: 'nav-home', fallback: 'Accueil', href: '/' },
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
 				{ i18nKey: 'nav-products', fallback: 'Catalogue', href: '/products' },
-				{ i18nKey: 'nav-invoices', fallback: 'Facturer', href: '/invoices' },
+				{ i18nKey: 'nav-invoices', fallback: 'Factures', href: '/invoices' },
 				{ i18nKey: 'nav-invoicing-due-dates', fallback: 'Échéancier', href: '/invoices/due-dates' },
 				{ i18nKey: 'nav-invoicing-reminders', fallback: 'Rappels', href: '/invoices/reminders' },
 				{ i18nKey: 'nav-credit-notes', fallback: 'Avoirs', href: '/credit-notes' },
@@ -169,7 +170,6 @@
 				{ i18nKey: 'nav-bank-profiles', fallback: 'Profils bancaires', href: '/bank-import/profiles' },
 				{ i18nKey: 'nav-reconciliation-rules', fallback: "Règles d'affectation", href: '/reconciliation/rules' },
 				{ i18nKey: 'nav-projects', fallback: 'Comptes analytiques', href: '/settings/projects' },
-				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 				{ i18nKey: 'nav-settings', fallback: 'Paramètres', href: '/settings' },
 			],
 			// Story 14-4 — écran « Soldes de départ » (bilan d'ouverture),
@@ -183,6 +183,10 @@
 				// Story 25-1c-b1 (#378) — consulter le journal d'audit : Comptable et
 				// Admin (la route refuse Consultation et les clés API).
 				{ i18nKey: 'nav-audit-log', fallback: "Journal d'audit", href: '/audit-log' },
+				// Story 96-7 (#1982) — l'export de souveraineté contient tout le journal
+				// d'audit : Comptable et Admin seulement (la route refuse Consultation et
+				// toute clé API ; le 403 fait foi, le menu ne protège rien).
+				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 			],
 			// (Idem pour les deux items admin-only : traduits par la story 23-3b.)
 			adminOnly: [
@@ -341,15 +345,7 @@
 						<Button variant="ghost" class="flex items-center gap-2" data-testid="user-menu-trigger" {...props}>
 							<User class="h-4 w-4" aria-hidden="true" />
 							<span class="text-sm">
-								{#if authState.currentUser?.role === 'Admin'}
-									{i18nMsg('layout-role-admin', 'Admin')}
-								{:else if authState.currentUser?.role === 'Comptable'}
-									{i18nMsg('layout-role-comptable', 'Comptable')}
-								{:else if authState.currentUser?.role === 'Consultation'}
-									{i18nMsg('layout-role-consultation', 'Consultation')}
-								{:else}
-									{authState.currentUser?.role ?? i18nMsg('layout-user-fallback', 'Utilisateur')}
-								{/if}
+								{authState.currentUser ? userRoleLabel(authState.currentUser.role) : i18nMsg('layout-user-fallback', 'Utilisateur')}
 							</span>
 							<ChevronDown class="h-3 w-3" aria-hidden="true" />
 						</Button>

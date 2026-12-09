@@ -83,6 +83,11 @@ test('une facture qui ne tient pas sur la page de son PDF est refusée à la val
 		expect(brouillon.status).toBe('draft');
 		expect(brouillon.invoiceNumber ?? null).toBeNull();
 		expect(brouillon.journalEntryId ?? null).toBeNull();
+		// #1496 — et l'écran le dit aussi : la fiche reste un brouillon (« Brouillon — Brouillon » :
+		// numéro absent, statut), le bouton de validation n'existe que pour un brouillon.
+		await expect(page.getByTestId('invoice-detail')).toContainText(/—\s*Brouillon/);
+		await expect(page.getByTestId('invoice-detail')).not.toContainText('Validée');
+		await expect(page.getByTestId('invoice-validate-button')).toBeVisible();
 
 		// (b) Une ligne retirée, la validation passe et le PDF se rend.
 		const modifie = await ctx.put(`/api/v1/invoices/${invoiceId}`, {

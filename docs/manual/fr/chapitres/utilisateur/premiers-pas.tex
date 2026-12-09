@@ -1,0 +1,192 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Premiers pas}\label{sec:premiers-pas}
+\keshdebuttroisparties
+
+%%── 1 ──
+\subsection{Se connecter}\label{sec:se-connecter}
+
+\keshconcept
+
+Vous vous connectez avec un nom d'utilisateur et un mot de passe. L'administrateur crée votre compte et vous les transmet. Sur une installation neuve, le premier compte administrateur se crée à l'écran de démarrage (manuel d'administration, \emph{Premier démarrage}).
+
+\keshmiseenoeuvre
+
+Sur une installation neuve, Kesh ouvre d'abord l'écran de création du compte administrateur.
+
+\keshscreenshot{setup-admin.png}{Écran de création du compte administrateur, au tout premier démarrage d'une installation vierge.}  % TODO capture: ecran /setup/admin (donnees factices : admin / Pierre Exemple)
+
+Pour vous connecter :
+
+\begin{keshetapes}
+    \item Ouvrez l'adresse de votre installation Kesh dans un navigateur (par exemple \keshpath{https://compta.exemple.ch}).
+    \item Saisissez votre \emph{Identifiant} (nom d'utilisateur) et votre mot de passe.
+    \item Cliquez sur \emph{Se connecter}.
+\end{keshetapes}
+
+Pour vous déconnecter :
+
+\begin{keshetapes}
+    \item Ouvrez le menu utilisateur, en haut à droite.
+    \item Cliquez sur \emph{Se déconnecter}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ferme la session après une durée d'inactivité. L'administrateur la règle dans \emph{Administration} → \emph{Paramètres}, section \emph{Session}~: 60 minutes par défaut. La page de connexion affiche alors «~Session fermée après N minutes d'inactivité~». Ce qui n'était pas enregistré est perdu, dans tous les onglets. % R001
+    \item Environ une minute avant la fermeture, Kesh affiche un avertissement avec un compte à rebours. Il porte le bouton \emph{Rester connecté}, qui garde la session ouverte. Si la durée réglée est d'une minute, l'avertissement vient 30 secondes avant.
+    \item Toute activité dans Kesh remet le compteur à zéro~: un clic, une frappe, la molette, un mouvement de la souris ou un toucher. Revenir sur l'onglet de Kesh compte aussi. Une activité dans un onglet vaut pour tous les onglets du même navigateur. % R002
+    \item La lecture d'un PDF dans l'aperçu ne compte pas, ni le travail dans un autre programme ou un autre site. Pendant une longue lecture, cliquez sur \emph{Rester connecté}.
+    \item Recharger la page ou ouvrir un onglet ne déconnecte pas.
+    \item Se déconnecter ferme la session en cours. Les sessions ouvertes sur d'autres appareils restent ouvertes. % R017
+    \item Après cinq échecs de connexion en 15 minutes, Kesh bloque l'adresse IP pendant 30 minutes. L'écran dit seulement «~Trop de tentatives de connexion. Réessayez dans quelques minutes.~» Le blocage touche aussi vos collègues de la même adresse. La personne qui a installé Kesh, souvent l'administrateur, règle ces trois valeurs hors de l'application (manuel d'administration, \emph{Configuration}).
+    \item Sur un ordinateur partagé, déconnectez-vous toujours après usage.
+\end{itemize}
+
+%%── 2 ──
+\subsection{Changer ou retrouver son mot de passe}\label{sec:retrouver-mot-de-passe}
+
+\keshconcept
+
+Kesh n'a pas d'écran pour changer son mot de passe. Pour le changer, oublié ou non, demandez un lien de réinitialisation par e-mail. Vous pouvez aussi demander à l'administrateur de le réinitialiser. Changez par exemple le mot de passe initial qu'il vous a transmis.
+
+\keshmiseenoeuvre
+
+Si vous êtes connecté, déconnectez-vous d'abord (\S\ref{sec:se-connecter}).
+
+\begin{keshetapes}
+    \item Sur l'écran de connexion, cliquez sur \emph{Mot de passe oublié ?}.
+    \item Saisissez votre nom d'utilisateur ou votre adresse e-mail, puis validez.
+    \item Ouvrez l'e-mail reçu et cliquez sur le lien de réinitialisation.
+    \item Choisissez votre nouveau mot de passe et confirmez-le.
+    \item Reconnectez-vous avec le nouveau mot de passe.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le lien \emph{Mot de passe oublié ?} n'apparaît que si la personne qui a installé Kesh a activé la récupération par e-mail. L'e-mail ne part que si l'administrateur a saisi votre adresse. % R003
+    \item Un mot de passe compte 12 caractères au moins. Si la personne qui a installé Kesh a fixé un minimum plus élevé, Kesh refuse un mot de passe plus court.
+    \item Kesh affiche le même message, que le compte existe ou non. Il ne révèle jamais l'existence d'un compte.
+    \item Si l'e-mail n'arrive pas en 5 minutes, regardez le dossier des indésirables. Sinon, demandez à l'administrateur de réinitialiser votre mot de passe.
+\end{itemize}
+
+\begin{keshrefus}
+    un lien expiré ou déjà utilisé & il ne vaut que 30 minutes, et une seule fois & cliquez sur \emph{Refaire une demande} \\ % R004
+    une demande de lien ou un nouveau mot de passe, après cinq envois en 15 minutes & Kesh limite les envois d'une même adresse IP~; ceux de vos collègues comptent aussi & attendez 30 minutes avant de réessayer \\
+\end{keshrefus}
+
+\begin{itemize}
+    \item Après une réinitialisation, vos autres sessions s'arrêtent à leur prochaine activité. Elles s'arrêtent au plus tard après 15 minutes par défaut. La personne qui a installé Kesh règle cette durée. % R005
+\end{itemize}
+
+%%── 3 ──
+\subsection{L'écran de Kesh}\label{sec:ecran-kesh}
+
+\keshconcept
+
+L'écran se compose d'un menu à gauche, d'une barre en haut et de la zone centrale. Le menu compte trois groupes~: \emph{Quotidien}, \emph{Mensuel} et \emph{Administration}. La zone centrale montre la page ouverte.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Cliquez sur le titre d'un groupe du menu pour le déplier.
+    \item Cliquez sur une page du groupe.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Un seul groupe est déplié à la fois. Ouvrir un groupe referme l'autre. Un clic sur le groupe ouvert replie tous les groupes.
+    \item Le groupe de la page où vous êtes s'ouvre de lui-même.
+    \item Certaines pages ne sont pas au menu, comme la fiche d'une facture. Le menu y garde votre dernier choix, que le navigateur mémorise. Au premier lancement, seul \emph{Quotidien} est déplié.
+    \item La barre supérieure porte le logo et, dessous, le nom de la comptabilité. Le nom complet s'affiche au survol quand il est coupé. Le titre de l'onglet porte le même nom, ce qui distingue deux comptabilités ouvertes.
+    \item Si vous corrigez le nom dans \emph{Administration} → \emph{Paramètres}, il change aussitôt dans cet onglet. Les autres onglets le changent à leur prochain chargement.
+    \item Le menu utilisateur affiche votre rôle~: \emph{Admin}, \emph{Comptable} ou \emph{Consultation}. Il porte aussi \emph{Se déconnecter}.
+    \item Seul l'administrateur voit dans ce menu la bascule du mode \emph{Guidé} ou \emph{Expert} (\S\ref{sec:choisir-point-de-depart}).
+    \item Le champ de recherche de la barre supérieure ne cherche rien. Il est en lecture seule. % R006
+\end{itemize}
+
+%%── 4 ──
+\subsection{Revenir à la page d'origine}\label{sec:retour-page}
+
+\keshconcept
+
+Le bouton \emph{Retour} du navigateur vous ramène à la page d'où vous êtes parti. Kesh y retrouve les filtres de l'adresse et la hauteur de défilement. \emph{Suivant} fait de même dans l'autre sens.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez une écriture, une facture ou un avoir.
+    \item Cliquez sur le compte d'une ligne. Kesh ouvre le grand livre de ce compte.
+    \item Cliquez sur \emph{Retour} dans le navigateur.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Au grand livre, les lignes de la pièce sont surlignées. Un brouillon n'a pas encore d'écriture, donc aucune ligne ne l'est.
+    \item \emph{Retour} ne rend ni un dialogue ouvert, ni un filtre absent de l'adresse. Il rend les bascules du plan comptable et des comptes bancaires (\S\ref{sec:comptes-bancaires}), que le rechargement rétablit. % R018
+    \item Kesh peut ne pas retrouver la hauteur exacte si la page a changé de longueur ou tarde à recharger ses données. Un rechargement de la page la perd.
+    \item Un geste de votre part pendant le rechargement l'emporte~: la page reste où vous l'avez mise. Au grand livre, la ligne surlignée prime sur la hauteur.
+\end{itemize}
+
+%%── 5 ──
+\subsection{La bulle d'information d'un compte}\label{sec:bulle-compte}
+
+\keshconcept
+
+Une petite icône «~i~» suit le numéro d'un compte. Elle ouvre une bulle qui résume le compte, sans quitter la page. Vous la trouvez~:
+
+\begin{itemize}
+    \item dans les rapports, dépenses par compte analytique comprises~;
+    \item sur la fiche d'une écriture et dans le filtre des écritures~;
+    \item dans les formulaires d'écriture, de facture et de facture fournisseur~;
+    \item dans les \emph{Postes ouverts}~;
+    \item à côté des comptes de TVA et des comptes de change, dans les réglages.
+\end{itemize}
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Survolez l'icône «~i~» pour lire le nom du compte.
+    \item Cliquez sur l'icône, ou appuyez sur \keshkey{Entrée}.
+    \item Lisez la bulle, puis cliquez sur \emph{Ouvrir le grand livre} au besoin.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La bulle donne le nom du compte, son solde d'ouverture et son solde à la date du contexte. Elle montre aussi ses cinq derniers mouvements, qui ouvrent chacun leur écriture, et le lien vers le grand livre. % R019
+    \item À côté de l'icône du grand livre, le survol affiche seulement «~Informations sur le compte~». Le nom se lit dans la bulle.
+    \item La date du contexte est la fin de la période du rapport ou du filtre, ou la date de l'écriture ou de la saisie. À défaut, c'est le jour même.
+    \item La bulle donne les mêmes chiffres que le grand livre du compte (\S\ref{sec:grand-livre}). Le solde court depuis le début de l'exercice. Dans un rapport qui n'en couvre qu'une partie, il peut différer du chiffre de la ligne.
+    \item Pendant votre premier exercice dans Kesh, le solde d'ouverture affiché est nul. L'écriture des soldes de départ, datée du premier jour, compte comme un mouvement (\S\ref{sec:soldes-depart}).
+    \item La bulle ne lit que les écritures du compte lui-même. Un compte miroir n'en porte aucune~: la bulle affiche zéro, même si le rapport montre un montant (\S\ref{sec:rapports-miroirs}).
+    \item La bulle se ferme par \keshkey{Échap}, par un second clic sur l'icône ou par un clic à côté.
+    \item Depuis une saisie, les liens de la bulle s'ouvrent dans un nouvel onglet. Ce que vous avez tapé reste.
+    \item Ouvrir la bulle n'écrit rien au journal d'audit, contrairement au grand livre.
+\end{itemize}
+
+%%── 6 ──
+\subsection{La langue}\label{sec:la-langue}
+
+\keshconcept
+
+Kesh gère le français, l'allemand, l'italien et l'anglais. L'interface s'affiche dans la langue de l'installation. Aucun écran de l'application ne la change.
+
+\keshmiseenoeuvre
+
+Demandez à la personne qui a installé Kesh de régler la langue de l'installation.
+
+\keshregles
+
+\begin{itemize}
+    \item La langue de l'installation est le français par défaut. Elle se règle hors de l'application, par la variable \texttt{KESH\_LANG}. Le menu utilisateur montre les quatre langues, grisées. % R007
+    \item Le premier écran de l'assistant (\S\ref{sec:choisir-point-de-depart}) règle la langue des documents, non celle de l'interface. Les documents sont les factures, leur PDF, leur e-mail, leurs rappels et leurs conditions de paiement. Un contact sans langue propre reçoit cette langue.
+    \item Le PDF d'un avoir et l'e-mail de réinitialisation du mot de passe suivent la langue de l'installation.
+    \item Personne de langue maternelle allemande, italienne ou anglaise n'a relu ces traductions. Signalez une formulation fautive sur \keshWebsite. % R008
+    \item Certains refus du serveur restent en français, quelle que soit la langue. La page de connexion est toujours en français.
+\end{itemize}
+
+\keshfintroisparties

@@ -749,6 +749,19 @@ pub enum AppError {
     /// Story 21-5a — date d'envoi d'un rappel manuel dans le futur. 422.
     #[error("Date de rappel dans le futur")]
     ReminderDateInFuture,
+    /// Story 67-1a (D29) — un rappel manuel daté (jour de Zurich) d'avant le dernier
+    /// rappel non annulé de son niveau. 422 `REMINDER_SENT_BEFORE_LAST`, `details` :
+    /// `{ levelNumber, lastSentAt }` (instant UTC sans fuseau, tel que stocké).
+    #[error("Rappel daté d'avant le dernier rappel de son niveau")]
+    ReminderSentBeforeLast {
+        level_number: i16,
+        last_sent_at: chrono::NaiveDateTime,
+    },
+    /// Story 67-1a (H-P2-1) — les frais saisis d'un rappel unitaire sont hors de
+    /// `[0 ; frais du niveau]` ou au-delà du centime. 400
+    /// `REMINDER_FEE_AMOUNT_INVALID`, `details` : `{ levelFee }`.
+    #[error("Frais du rappel invalides")]
+    ReminderFeeAmountInvalid { level_fee: rust_decimal::Decimal },
     /// Story 21-5a — reprise d'une facture non suspendue. 422.
     #[error("Facture non suspendue")]
     InvoiceNotPaused,
@@ -2167,7 +2180,7 @@ fn later_fiscal_year_mono_currency_response(
     fiscal_year_name: &str,
 ) -> Response {
     let fallback = format!(
-        "L’exercice « {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
+        "« {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
     );
     later_fiscal_year_closed_response(
         "LATER_FISCAL_YEAR_MONO_CURRENCY",
@@ -2673,21 +2686,21 @@ fn number_format_unrenderable_response(
         C::TooLong => t_args(
             "error-number-format-unrenderable-too-long",
             &format!(
-                "Le format « {format} » donne, dans l’exercice « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
+                "Le format « {format} » donne, dans « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
             ),
             &args,
         ),
         C::BraceInFiscalYearName => t_args(
             "error-number-format-unrenderable-brace",
             &format!(
-                "Le nom de l’exercice « {fiscal_year_name} » contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
+                "Le nom « {fiscal_year_name} » de l’exercice contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
             ),
             &args,
         ),
         C::Duplicate => t_args(
             "error-number-format-unrenderable-duplicate",
             &format!(
-                "Le format « {format} » produit, dans l’exercice « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
+                "Le format « {format} » produit, dans « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
             ),
             &args,
         ),
@@ -3107,7 +3120,7 @@ impl IntoResponse for AppError {
                 fiscal_year_name,
             } => {
                 let fallback = format!(
-                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 later_fiscal_year_closed_response(
                     "LATER_FISCAL_YEAR_CLOSED",
@@ -3184,6 +3197,64 @@ impl IntoResponse for AppError {
                     "La date d'un rappel ne peut pas être dans le futur.",
                 ),
             ),
+            // Story 67-1a (D29) — le message nomme le JOUR DE ZURICH du rappel
+            // existant, celui que l'historique affiche ; `lastSentAt` reste
+            // l'instant stocké.
+            AppError::ReminderSentBeforeLast {
+                level_number,
+                last_sent_at,
+            } => {
+                let day = kesh_i18n::format_date(&kesh_core::horloge::jour_suisse(
+                    last_sent_at.and_utc(),
+                ));
+                let mut args = FluentArgs::new();
+                args.set("level", level_number);
+                args.set("date", day.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_SENT_BEFORE_LAST",
+                        "message": t_args(
+                            "error-reminder-sent-before-last",
+                            &format!(
+                                "Un rappel de niveau {level_number} est déjà enregistré au {day} : \
+                                 un rappel de ce niveau ne peut pas être daté d'avant."
+                            ),
+                            &args,
+                        ),
+                        "details": {
+                            "levelNumber": level_number,
+                            "lastSentAt": last_sent_at,
+                        }
+                    }
+                });
+                (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
+            }
+            AppError::ReminderFeeAmountInvalid { level_fee } => {
+                // Les frais d'un niveau sont tenus au centime (`DECIMAL(7,2)`) :
+                // `rescale(2)` ne fait que fixer l'échelle, sans arrondi qui compte.
+                let fee = {
+                    let mut f = level_fee;
+                    f.rescale(2);
+                    f.to_string()
+                };
+                let mut args = FluentArgs::new();
+                args.set("max", fee.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_FEE_AMOUNT_INVALID",
+                        "message": t_args(
+                            "error-reminder-fee-amount-invalid",
+                            &format!(
+                                "Les frais du rappel doivent être compris entre 0 et {fee} \
+                                 (les frais du niveau), au centime."
+                            ),
+                            &args,
+                        ),
+                        "details": { "levelFee": fee }
+                    }
+                });
+                (StatusCode::BAD_REQUEST, Json(body)).into_response()
+            }
             AppError::InvoiceNotPaused => build_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "INVOICE_NOT_PAUSED",
@@ -4852,7 +4923,8 @@ impl IntoResponse for AppError {
                 let msg = t(
                     "bank-accounts-errors-has-open-payment-batches",
                     "Un lot de paiement généré sur ce compte n'est ni confirmé ni \
-                     annulé. Confirmez-le ou annulez-le avant de clore le compte.",
+                     annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, \
+                     un administrateur libère ses factures ou l'annule), avant de clore le compte.",
                 );
                 let body = serde_json::json!({
                     "error": {
@@ -5317,6 +5389,96 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 89-1 (#1873, #1913) — les refus des lots téléchargés,
+                // tous en **409** : la requête est valide, c'est l'état du lot
+                // (fichier téléchargé, ligne libérée, lot annulé) qui la refuse.
+                DbError::PaymentBatchFileDownloaded {
+                    payment_batch_id,
+                    downloaded_at,
+                    file_state,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_DOWNLOADED",
+                            "message": t(
+                                "payment-batches-errors-file-downloaded",
+                                "Le fichier de ce lot a été téléchargé : le lot ne s'annule plus par ce geste. Un administrateur peut libérer ses factures ou l'annuler depuis la fiche du lot.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "downloadedAt": downloaded_at,
+                                "fileState": file_state,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchFileNotDownloaded { payment_batch_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
+                            "message": t(
+                                "payment-batches-errors-file-not-downloaded",
+                                "Le fichier de ce lot n'a jamais été téléchargé : annulez-le par le geste ordinaire.",
+                            ),
+                            "details": { "paymentBatchId": payment_batch_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchCancelled { payment_batch_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_CANCELLED",
+                            "message": t(
+                                "payment-batches-errors-cancelled",
+                                "Ce lot est annulé : son fichier ne se télécharge plus.",
+                            ),
+                            "details": { "paymentBatchId": payment_batch_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchFilePartlyReleased {
+                    payment_batch_id,
+                    released_count,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+                            "message": t(
+                                "payment-batches-errors-file-partly-released",
+                                "Une ou plusieurs factures de ce lot ont été libérées : le fichier de ce lot ne se télécharge plus. Si vous en gardez une copie, elle contient encore ces factures : ne la déposez pas à votre banque.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "releasedCount": released_count,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchItemNotReleasable {
+                    payment_batch_id,
+                    supplier_invoice_id,
+                    reason,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
+                            "message": t(
+                                "payment-batches-errors-item-not-releasable",
+                                "Cette facture ne peut pas être libérée de ce lot.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "supplierInvoiceId": supplier_invoice_id,
+                                "reason": reason,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 DbError::OptimisticLockConflict => build_response(
                     StatusCode::CONFLICT,
                     "OPTIMISTIC_LOCK_CONFLICT",
@@ -5407,6 +5569,28 @@ impl IntoResponse for AppError {
                                 "Ce compte est le solde d'un prestataire de paiement : il ne reçoit ni relevé bancaire ni règlement de facture. Importez son relevé par sa route, et réglez la facture par un compte interne ou une écriture, puis rattachez la transaction.",
                             ),
                             "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                // Story 74-2 (#1596) — 409 : la réception d'un versement de
+                // prestataire est déjà comptabilisée ; le remède est le
+                // rattachement à l'écriture nommée.
+                DbError::BankTransactionPostedByProvider {
+                    bank_transaction_id,
+                    journal_entry_id,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER",
+                            "message": t(
+                                "error-reconciliation-already-posted-by-provider",
+                                REPLI_DEJA_PASSE_PAR_PRESTATAIRE,
+                            ),
+                            "details": {
+                                "bankTransactionId": bank_transaction_id,
+                                "journalEntryId": journal_entry_id,
+                            }
                         }
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
@@ -6012,7 +6196,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -6147,7 +6331,7 @@ impl IntoResponse for AppError {
                         t_args(
                             "error-account-foreign-parent-has-entries",
                             &format!(
-                                "Le compte {parent_number} est tenu en {currency} et porte des écritures : il ne reçoit pas de sous-compte, sans quoi il deviendrait non imputable avec un solde que la réévaluation de fin d’exercice ne pourrait plus corriger. Créez plutôt un compte voisin."
+                                "Le compte {parent_number} est tenu en {currency} et porte des écritures : il ne reçoit pas de sous-compte, car un compte de groupe n’est pas imputable et la réévaluation de fin d’exercice ne pourrait plus corriger ce solde. Créez plutôt un compte voisin."
                             ),
                             &args,
                         ),
@@ -6268,7 +6452,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "Clôturez d'abord l'exercice « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu'après tous ceux qui le précèdent."
+                        "Clôturez d’abord « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu’après tous ceux qui le précèdent."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -6360,7 +6544,7 @@ impl IntoResponse for AppError {
                 // l'exercice DE L'ÉCRITURE, celui que le message cite.
                 DbError::NextFiscalYearMissing { fiscal_year_name } => {
                     let fallback = format!(
-                        "Aucun exercice ne suit l’exercice « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
+                        "Aucun exercice ne suit « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -7049,6 +7233,44 @@ impl IntoResponse for AppError {
                         &t(key, fallback),
                     )
                 }
+                // Story 67-1a (#401) — frais de rappel encaissés : le compte de
+                // produit n'est pas désigné (règlement avec excédent), le compte
+                // proposé est inutilisable (réglages), ou les frais sont déjà
+                // encaissés (annulation d'un rappel).
+                DbError::DunningFeeAccountNotConfigured => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+                    &t(
+                        "error-dunning-fee-account-not-configured",
+                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.",
+                    ),
+                ),
+                // Story 90-3 (#1876) — des frais de rappel ne s'enregistrent pas
+                // sans compte de produit des frais utilisable (niveaux, effacement).
+                DbError::DunningFeeAccountRequired => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_REQUIRED",
+                    &t(
+                        "error-dunning-fee-account-required",
+                        "Des frais de rappel exigent un compte de produit des frais de rappel utilisable : désignez un compte utilisable dans la section « Compte de produit des frais de rappel », ou ramenez d'abord les frais à 0.00.",
+                    ),
+                ),
+                DbError::DunningFeeAccountInvalid { .. } => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_INVALID",
+                    &t(
+                        "error-dunning-fee-account-invalid",
+                        "Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.",
+                    ),
+                ),
+                DbError::ReminderFeeCollected { .. } => build_response(
+                    StatusCode::CONFLICT,
+                    "REMINDER_FEE_COLLECTED",
+                    &t(
+                        "error-reminder-fee-collected",
+                        "Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.",
+                    ),
+                ),
                 // Story 16-1a (#152) — comptes de produit de ligne de facture.
                 // Le générique `INACTIVE_OR_INVALID_ACCOUNTS` ci-dessus ne nomme
                 // aucune ligne ; sur une facture pouvant en porter 200, ce
@@ -7382,7 +7604,7 @@ fn supplier_invoice_cancel_blocked_text(
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",
-            "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot.",
+            "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.",
         ),
         // Têtes d'autres gestes : jamais produites par l'annulation d'une
         // facture fournisseur ; leurs textes sont les leurs.
@@ -7394,6 +7616,11 @@ fn supplier_invoice_cancel_blocked_text(
         }
     }
 }
+
+/// Story 74-2 (#1596) — repli fr-CH du message du `409
+/// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (clé
+/// `error-reconciliation-already-posted-by-provider`), égal au catalogue.
+const REPLI_DEJA_PASSE_PAR_PRESTATAIRE: &str = "La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Rattachez cette transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.";
 
 /// Le texte FR (repli) du refus de la **règle 1** à la saisie — clé
 /// `error-supplier-invoice-duplicate` (Story 48-12a, D7) : d'abord « si c'est la
@@ -7428,10 +7655,7 @@ fn supplier_invoice_duplicate_response(
 ) -> Response {
     use kesh_db::errors::DuplicateGesture;
     use kesh_db::repositories::supplier_invoices::DuplicateRule;
-    let code = match rule {
-        DuplicateRule::SameNumberSameYear => "SUPPLIER_INVOICE_DUPLICATE",
-        DuplicateRule::SameDateSameTotal => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
-    };
+    let code = rule.error_code();
     let confirmable = rule.lifted_by_confirmation(gesture);
     let message = match (gesture, rule) {
         (DuplicateGesture::Unvalidation, _) => t(
@@ -7537,7 +7761,7 @@ fn supplier_unvalidation_message(
         B::InPaymentBatch => (
             "error-supplier-invoice-unvalidate-blocked-in-payment-batch",
             format!(
-                "Cette facture figure dans le lot de paiement n° {batch}, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon."
+                "Cette facture figure dans le lot de paiement n° {batch}, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon."
             ),
         ),
         B::DetachedPayment if hint.transaction_date.is_some() => (
@@ -7589,7 +7813,7 @@ fn settlement_counterparty_message(
                 (
                     "error-settlement-counterparty-is-payable-in-batch",
                     format!(
-                        "Le compte bancaire de ce lot est lié au compte {account}, le compte créanciers de la facture {invoice} : le lot ne peut pas être confirmé. Reliez le compte bancaire à son propre compte de banque puis confirmez de nouveau, ou annulez le lot et réglez la facture depuis sa fiche."
+                        "Le compte bancaire de ce lot est lié au compte {account}, le compte créanciers de la facture {invoice} : le lot ne peut pas être confirmé. Reliez le compte bancaire à son propre compte de banque puis confirmez de nouveau, ou sortez la facture du lot (annulez le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture) et réglez-la depuis sa fiche."
                     ),
                 )
             }
@@ -7622,6 +7846,12 @@ fn settlement_counterparty_message(
             "error-settlement-vat-payable-account-is-receivable",
             format!(
                 "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
+            ),
+        ),
+        (SettlementAccountRole::DunningFeeIncome, _) => (
+            "error-settlement-dunning-fee-account-is-receivable",
+            format!(
+                "Le compte {account}, désigné dans les réglages de rappel comme compte de produit des frais, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans les réglages de rappel."
             ),
         ),
     };
@@ -7838,6 +8068,35 @@ mod tests {
                 DbError::SupplierInvoiceProbableDuplicate { existing, gesture }
             }
         })
+    }
+
+    /// #1533 — pour chaque règle et chaque geste, le code de `DbError` (couche base) égale
+    /// celui de la réponse HTTP : les deux lisent `DuplicateRule::error_code`.
+    #[tokio::test]
+    async fn duplicate_code_de_la_base_egale_celui_de_la_reponse() {
+        use kesh_db::errors::DuplicateGesture;
+        use kesh_db::repositories::supplier_invoices::DuplicateRule;
+        for (rule, attendu) in [
+            (
+                DuplicateRule::SameNumberSameYear,
+                "SUPPLIER_INVOICE_DUPLICATE",
+            ),
+            (
+                DuplicateRule::SameDateSameTotal,
+                "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            ),
+        ] {
+            assert_eq!(rule.error_code(), attendu);
+            for gesture in [DuplicateGesture::Entry, DuplicateGesture::Unvalidation] {
+                let AppError::Database(db) = duplicate_refusal(rule, gesture) else {
+                    panic!("AppError::Database attendue");
+                };
+                assert_eq!(db.error_code(), attendu, "code de la base ({rule:?})");
+                let (_, body) =
+                    response_body(duplicate_refusal(rule, gesture).into_response()).await;
+                assert_eq!(body["error"]["code"], attendu, "code HTTP ({rule:?})");
+            }
+        }
     }
 
     /// Story 50-solde (#1492, AC-2) — (règle 1, saisie) : code, `confirmable`
@@ -9054,7 +9313,7 @@ mod tests {
                     batch_id: Some(4),
                     ..Default::default()
                 },
-                "Cette facture figure dans le lot de paiement n° 4, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon.",
+                "Cette facture figure dans le lot de paiement n° 4, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon.",
             ),
             (
                 B::DetachedPayment,

@@ -1,0 +1,110 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\Needspace{12\baselineskip}
+\section{À propos de ce manuel}\label{sec:a-propos-manuel}
+\keshdebuttroisparties
+
+%%── 1 ──
+\subsection{Pour qui est ce manuel}
+
+\keshconcept
+
+Ce manuel dit comment installer Kesh et le faire vivre sur une machine ou sur un NAS. Le manuel utilisateur, un document séparé, décrit l'usage de tous les jours.
+
+\keshmiseenoeuvre
+
+Lisez les chapitres dans cet ordre~:
+
+\begin{keshetapes}
+    \item \emph{Prérequis système} (\S\ref{sec:prerequis-systeme}).
+    \item \emph{Installation} (\S\ref{sec:installation}).
+    \item \emph{Configuration} (\S\ref{sec:configuration}).
+    \item \emph{Premier démarrage}.
+    \item \emph{Sauvegarde et restauration}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Ce manuel s'adresse à qui installe Kesh~: un administrateur système, une PME qui s'héberge elle-même, un fiduciaire qui installe Kesh pour chacun de ses clients. % R001
+\end{itemize}
+
+%%── 2 ──
+\subsection{Ce qu'il faut savoir avant de commencer}
+
+\keshconcept
+
+Ce manuel donne chaque commande à lancer.
+
+\keshmiseenoeuvre
+
+Vérifiez vos outils avec le chapitre \emph{Prérequis système} (\S\ref{sec:prerequis-systeme}).
+
+\keshregles
+
+\begin{itemize}
+    \item Vous savez ouvrir un terminal sur la machine, y copier des fichiers et y lancer des commandes. % R008
+    \item Docker et son plugin Compose sont requis (\S\ref{sec:prerequis-systeme}).
+    \item Ce manuel donne les commandes pour installer Kesh avec Docker. Il ne décrit pas l'installation de Docker. % R061
+    \item En production, il faut un proxy HTTPS (\S\ref{sec:servir-https}).
+\end{itemize}
+
+%%── 3 ──
+\subsection{Lire ce manuel}
+
+\keshconcept
+
+Le manuel suit trois conventions~:
+
+\begin{itemize}
+    \item Une commande à lancer dans un terminal s'écrit en police fixe, dans un bloc ou dans le texte. % R012
+    \item Un nom de fichier ou de dossier s'écrit en police fixe colorée~: \keshpath{docker-compose.yml}. % R013
+    \item Quatre encadrés signalent un point~: \emph{Note}, \emph{Astuce}, \emph{Attention} et \emph{Danger}. Dans un chapitre réécrit, une puce marquée du signe \keshAttention\ joue le rôle d'un avertissement. % R015
+\end{itemize}
+
+\begin{keshnote}
+Ce manuel est réécrit chapitre par chapitre en langage clair. Déjà réécrits~:
+\begin{itemize}
+    \item \emph{À propos de ce manuel} (\S\ref{sec:a-propos-manuel})~;
+    \item \emph{Présentation de Kesh} (\S\ref{sec:presentation-kesh})~;
+    \item \emph{Prérequis système} (\S\ref{sec:prerequis-systeme})~;
+    \item \emph{Installation} (\S\ref{sec:installation})~;
+    \item \emph{Monitoring et logs} et \emph{Conformité légale suisse}.
+\end{itemize}
+Les autres chapitres gardent leur rédaction ancienne. % R019
+\end{keshnote}
+
+\keshmiseenoeuvre
+
+Lisez d'abord ce chapitre, puis le chapitre \emph{Présentation de Kesh} (\S\ref{sec:presentation-kesh}).
+
+\keshregles
+
+Rien à faire~: ces conventions valent dans tout le manuel.
+
+%%── 4 ──
+\subsection{La version décrite par ce manuel}
+
+\keshconcept
+
+Ce manuel décrit Kesh \keshVersion. % R016
+Les versions publiées et leurs notes se trouvent à l'adresse \keshpath{https://github.com/guycorbaz/kesh/releases}. % R017
+Le PDF de ce manuel se télécharge sur la page de la version. % R020
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez le numéro de version au bas de l'écran de Kesh.
+    \item Comparez-le à celui de ce manuel.
+    \item S'il est plus ancien, mettez Kesh à jour (\S\ref{sec:mise-a-jour}).
+    \item S'il est plus récent, téléchargez le manuel de votre version.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Ce manuel n'existe qu'en français. % R021
+    \item Ce que disent les chiffres du numéro de version se lit au \S\ref{sec:lire-numero-version}.
+    \item Les versions prises en charge et la montée directe se lisent au \S\ref{sec:versions-prises-en-charge}. Le retour à la version précédente se lit au \S\ref{sec:revenir-version-precedente}.
+\end{itemize}
+
+\keshfintroisparties

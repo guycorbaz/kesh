@@ -1,7 +1,7 @@
 // Story 33-3b (#918) — les deux graphiques de l'accueil, états, tableaux, liens.
 // i18nMsg est mocké pour renvoyer le fallback interpolé ; `goto` est moqué.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto }));
@@ -14,6 +14,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 import HomepageCharts from './HomepageCharts.svelte';
 import { BAR_EXPENSE, BAR_REVENUE, OTHERS_STYLE, PIE_PALETTE } from './homepage-charts';
 import type { HomepageSummary } from './homepage-summary.api';
+import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 
 function months(amounts: Array<[string, string]>) {
 	return amounts.map(([revenues, expenses], i) => {
@@ -74,12 +75,13 @@ describe('états', () => {
 		expect(screen.queryByTestId('homepage-charts-empty')).toBeNull();
 	});
 
-	it('AC18 : aucun exercice ouvert, une phrase, aucun graphique, aucun lien', () => {
+	it('AC18 : aucun exercice à afficher, une phrase, aucun graphique, aucun lien', () => {
 		render(HomepageCharts, {
 			state: 'ready',
 			summary: summary({ state: 'noOpenFiscalYear', fiscalYear: null, months: [] }),
 		});
-		const el = screen.getByTestId('homepage-charts-no-open-year');
+		const el = screen.getByTestId('homepage-charts-no-fiscal-year');
+		expect(el.textContent).toContain('Aucun exercice en cours ni terminé à afficher.');
 		expect(el.querySelector('a')).toBeNull();
 		expect(document.querySelector('svg')).toBeNull();
 		expect(screen.queryByTestId('homepage-card-monthly-bars')).toBeNull();
@@ -164,16 +166,22 @@ describe('accessibilité (AC11 à AC13)', () => {
 	it('chaque svg : role img, titre et description chiffrés, aucun descendant focalisable', () => {
 		render(HomepageCharts, { state: 'ready', summary: populated() });
 		const svgs = Array.from(document.querySelectorAll('svg[role="img"]'));
-		expect(svgs).toHaveLength(2);
+		expect(svgs).toHaveLength(3);
 		for (const svg of svgs) {
 			const ids = (svg.getAttribute('aria-labelledby') ?? '').split(' ');
 			expect(ids).toHaveLength(2);
-			expect(svg.querySelector(`[id="${ids[0]}"]`)?.tagName.toLowerCase()).toBe('title');
+			// Le graphique mensuel et le résumé n'ont pas de `<title>` racine : il ferait une infobulle native.
+			// (le nom du résumé est l'intitulé visible, hors du svg).
+			const nom = document.getElementById(ids[0])!.tagName.toLowerCase();
+			expect(nom).toBe(svg.closest('[data-testid="homepage-card-expense-pie"]') ? 'title' : svg.getAttribute('data-testid') === 'homepage-total-summary' ? 'p' : 'desc');
+			expect(svg.querySelector(':scope > title') === null).toBe(nom !== 'title');
 			expect(svg.querySelector(`[id="${ids[1]}"]`)?.tagName.toLowerCase()).toBe('desc');
 			expect(svg.querySelectorAll('a, [tabindex], button')).toHaveLength(0);
 		}
-		const [bars, pie] = svgs;
-		expect(bars.querySelector('desc')?.textContent).toContain('1’000.00');
+		const [bars, total, pie] = svgs;
+		expect(bars.querySelector('#homepage-bars-desc')?.textContent).toContain('1’000.00');
+		expect(total.getAttribute('data-testid')).toBe('homepage-total-summary');
+		expect(total.querySelector('#homepage-total-desc')?.textContent).toContain('300.00');
 		expect(pie.querySelector('desc')?.textContent).toContain('Loyer');
 		expect(pie.querySelector('desc')?.textContent).toContain('66.7');
 		expect(pie.querySelector('desc')?.textContent).toContain('2 comptes de charges');
@@ -203,7 +211,7 @@ describe('accessibilité (AC11 à AC13)', () => {
 		const pieDesc = screen.getByTestId('homepage-card-expense-pie').querySelector('desc')?.textContent;
 		expect(pieDesc).toContain('un seul compte de charges');
 		expect(pieDesc).toContain('Loyer');
-		const barsDesc = screen.getByTestId('homepage-card-monthly-bars').querySelector('desc')?.textContent;
+		const barsDesc = screen.getByTestId('homepage-card-monthly-bars').querySelector('#homepage-bars-desc')?.textContent;
 		expect(barsDesc).toContain('sur un mois');
 		b.unmount();
 	});
@@ -271,7 +279,8 @@ describe('liens et clic de souris (AC5, AC8, C-e332-18)', () => {
 		const row = screen.getByTestId('homepage-chart-others-row');
 		expect(row.querySelector('a')).toBeNull();
 		expect(row.textContent).toContain('Autres');
-		expect(row.textContent).toContain('2');
+		// Le rang du poste (« 2 ») est dans la rangée : le décompte se lit dans l'en-tête de ligne.
+		expect(within(row).getByRole('rowheader').textContent?.trim()).toBe('Autres (2)');
 		const others = screen.getByTestId('homepage-chart-others-mark');
 		expect(others.getAttribute('data-href')).toBeNull();
 		expect(others.closest('[data-href]')).toBeNull();
@@ -289,14 +298,17 @@ describe('AC2 — un exercice long', () => {
 		});
 		render(HomepageCharts, { state: 'ready', summary: summary({ months: m }) });
 		const card = screen.getByTestId('homepage-card-monthly-bars');
-		expect(card.className).toContain('lg:col-span-2');
+		expect(card.className).toContain('min-[1440px]:col-span-3');
+		expect(screen.getByTestId('homepage-card-expense-pie').className).toContain('min-[1440px]:col-span-3');
 		expect(card.querySelector('svg[role="img"]')?.getAttribute('viewBox')).toMatch(/^0 0 1200 /);
 	});
 
-	it('jusqu’à 12 mois : une colonne, viewBox de 720', () => {
+	it('jusqu’à 12 mois : carte sur deux colonnes de la grille, viewBox de 720', () => {
 		render(HomepageCharts, { state: 'ready', summary: summary() });
 		const card = screen.getByTestId('homepage-card-monthly-bars');
-		expect(card.className).not.toContain('lg:col-span-2');
+		expect(card.className).toContain('min-[1440px]:col-span-2');
+		expect(card.className).not.toContain('col-span-3');
+		expect(screen.getByTestId('homepage-card-expense-pie').className).not.toContain('col-span');
 		expect(card.querySelector('svg[role="img"]')?.getAttribute('viewBox')).toMatch(/^0 0 720 /);
 	});
 });
@@ -533,5 +545,149 @@ describe('Story 56-4 (AC-4) — le poste de charge, par AccountLink', () => {
 		expect(liens[0].getAttribute('href')).toBe(
 			'/reports?tab=general-ledger&accountId=6000&from=2026-01-01&to=2026-12-31',
 		);
+	});
+});
+
+// Story 95-5 (#1951) — la liste des exercices au-dessus des graphiques.
+const fy = (id: number, name: string, start: string, end: string, status: 'Open' | 'Closed') =>
+	({ id, name, startDate: start, endDate: end, status }) as unknown as FiscalYearResponse;
+
+const threeYears = [
+	fy(3, 'Exercice 2027', '2027-01-01', '2027-12-31', 'Open'),
+	fy(2, 'Exercice 2026', '2026-01-01', '2026-12-31', 'Closed'),
+	fy(1, 'Exercice 2025', '2025-01-01', '2025-12-31', 'Closed'),
+];
+
+describe('95-5 — la liste des exercices (AC2, AC7)', () => {
+	it('AC2 : un select étiqueté, tous les exercices, plus récent d’abord, « (Clôturé) » pour un clos', () => {
+		render(HomepageCharts, {
+			state: 'ready',
+			summary: populated(),
+			fiscalYears: threeYears,
+			fiscalYearsState: 'ready',
+			selectedId: 3,
+			onSelect: vi.fn(),
+		});
+		const select = screen.getByLabelText('Exercice affiché') as HTMLSelectElement;
+		expect(select.tagName).toBe('SELECT');
+		const options = [...select.options].map((o) => o.textContent?.trim());
+		expect(options).toEqual(['2027', '2026 (Clôturé)', '2025 (Clôturé)']);
+		expect(select.value).toBe('3');
+	});
+
+	it('AC2 : choisir un exercice appelle onSelect avec son identifiant', async () => {
+		const onSelect = vi.fn();
+		render(HomepageCharts, {
+			state: 'ready',
+			summary: populated(),
+			fiscalYears: threeYears,
+			fiscalYearsState: 'ready',
+			selectedId: 3,
+			onSelect,
+		});
+		await fireEvent.change(screen.getByLabelText('Exercice affiché'), { target: { value: '1' } });
+		expect(onSelect).toHaveBeenCalledWith(1);
+	});
+
+	it('LOW 4 : les deux cartes nomment l’exercice du même libellé que la liste, clos compris', () => {
+		const closed = summary({
+			fiscalYear: { id: 2, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31' },
+			months: months([['1000', '300'], ...zero12.slice(1)]),
+			expensePosts: [post(6000, 'Loyer', '300', '100.0')],
+			expensePostsBase: '300',
+			totalExpenses: '300',
+			totalRevenues: '1000',
+		});
+		render(HomepageCharts, {
+			state: 'ready',
+			summary: closed,
+			fiscalYears: threeYears,
+			fiscalYearsState: 'ready',
+			selectedId: 2,
+			onSelect: vi.fn(),
+		});
+		const optionText = (screen.getByLabelText('Exercice affiché') as HTMLSelectElement).selectedOptions[0]
+			.textContent!.trim();
+		expect(optionText).toBe('2026 (Clôturé)');
+		for (const id of ['homepage-card-monthly-bars', 'homepage-card-expense-pie']) {
+			const card = screen.getByTestId(id);
+			expect(card.textContent).toContain(optionText);
+			expect(card.textContent).not.toContain('Exercice 2026');
+		}
+	});
+
+	it('AC7 : chargement de la synthèse, la liste est là, active, et aucun message « aucun exercice »', () => {
+		render(HomepageCharts, {
+			state: 'loading',
+			summary: null,
+			fiscalYears: threeYears,
+			fiscalYearsState: 'ready',
+			selectedId: null,
+			onSelect: vi.fn(),
+		});
+		const select = screen.getByLabelText('Exercice affiché') as HTMLSelectElement;
+		expect(select.disabled).toBe(false);
+		expect(select.value).toBe('');
+		expect(screen.getByTestId('homepage-charts-loading').getAttribute('aria-busy')).toBe('true');
+		expect(screen.queryByTestId('homepage-charts-no-fiscal-year')).toBeNull();
+	});
+
+	it('AC7 : synthèse en échec, la liste reste en place', () => {
+		render(HomepageCharts, {
+			state: 'error',
+			summary: null,
+			fiscalYears: threeYears,
+			fiscalYearsState: 'ready',
+			selectedId: 1,
+			onSelect: vi.fn(),
+		});
+		expect(screen.getByTestId('homepage-charts-unavailable')).toBeTruthy();
+		expect((screen.getByLabelText('Exercice affiché') as HTMLSelectElement).value).toBe('1');
+	});
+
+	it('AC7 : liste en échec, les graphiques s’affichent, la liste manque et le dit, jamais « aucun exercice »', () => {
+		render(HomepageCharts, {
+			state: 'ready',
+			summary: populated(),
+			fiscalYears: null,
+			fiscalYearsState: 'error',
+			selectedId: null,
+			onSelect: vi.fn(),
+		});
+		expect(screen.getByTestId('homepage-fiscal-years-unavailable').textContent).toContain(
+			'La liste des exercices est indisponible.',
+		);
+		expect(screen.queryByLabelText('Exercice affiché')).toBeNull();
+		expect(screen.getByTestId('homepage-card-monthly-bars')).toBeTruthy();
+		expect(screen.queryByTestId('homepage-charts-no-fiscal-year')).toBeNull();
+		// Sans liste, les cartes gardent le nom de l’exercice de la réponse.
+		expect(screen.getByTestId('homepage-card-monthly-bars').textContent).toContain('Exercice 2026');
+	});
+
+	it('AC7 : exercices tous à venir, le message et la liste avec son placeholder', () => {
+		render(HomepageCharts, {
+			state: 'ready',
+			summary: summary({ state: 'noOpenFiscalYear', fiscalYear: null, months: [] }),
+			fiscalYears: [threeYears[0]],
+			fiscalYearsState: 'ready',
+			selectedId: null,
+			onSelect: vi.fn(),
+		});
+		expect(screen.getByTestId('homepage-charts-no-fiscal-year')).toBeTruthy();
+		const select = screen.getByLabelText('Exercice affiché') as HTMLSelectElement;
+		expect(select.selectedOptions[0].textContent?.trim()).toBe('Choisir un exercice');
+	});
+
+	it('AC7 : société sans exercice, le message et aucune liste', () => {
+		render(HomepageCharts, {
+			state: 'ready',
+			summary: summary({ state: 'noOpenFiscalYear', fiscalYear: null, months: [] }),
+			fiscalYears: [],
+			fiscalYearsState: 'ready',
+			selectedId: null,
+			onSelect: vi.fn(),
+		});
+		expect(screen.getByTestId('homepage-charts-no-fiscal-year')).toBeTruthy();
+		expect(screen.queryByLabelText('Exercice affiché')).toBeNull();
 	});
 });

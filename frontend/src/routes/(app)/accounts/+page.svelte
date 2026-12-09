@@ -32,7 +32,11 @@
 		mirrorFieldForCreate,
 		mirrorFieldForUpdate,
 	} from '$lib/features/accounts/mirror';
-	import { parentCandidates, parentFieldForUpdate } from '$lib/features/accounts/account-options';
+	import {
+		buildAccountTree,
+		parentCandidates,
+		parentFieldForUpdate,
+	} from '$lib/features/accounts/account-options';
 	import {
 		currencyFieldsForCreate,
 		currencyFieldsForUpdate,
@@ -189,37 +193,8 @@
 		);
 	}
 
-	// --- Computed: tree structure ---
-	interface TreeAccount extends AccountResponse {
-		level: number;
-	}
-
-	let treeAccounts = $derived.by(() => {
-		const idMap = new Map<number, AccountResponse>();
-		for (const a of accounts) {
-			idMap.set(a.id, a);
-		}
-
-		// Compute level for each account
-		function getLevel(a: AccountResponse): number {
-			let level = 0;
-			let current = a;
-			const visited = new Set<number>();
-			while (current.parentId && idMap.has(current.parentId)) {
-				if (visited.has(current.id)) break;
-				visited.add(current.id);
-				level++;
-				current = idMap.get(current.parentId)!;
-			}
-			return level;
-		}
-
-		// Accounts are already sorted by number from the API
-		return accounts.map((a): TreeAccount => ({
-			...a,
-			level: getLevel(a),
-		}));
-	});
+	// --- Computed: tree structure (ordre d'arbre, issue #1439) ---
+	let treeAccounts = $derived(buildAccountTree(accounts));
 
 	// Options de parent : les comptes actifs, sans ceux qui portent des écritures
 	// (#1431 à la création) ; à la modification (correctif
@@ -507,6 +482,8 @@
 				return i18nMsg('settings-invoicing-bank-fees-account', 'Compte de frais bancaires');
 			case 'badDebt':
 				return i18nMsg('settings-invoicing-bad-debt-account', 'Compte de pertes sur créances');
+			case 'dunningFeeIncome':
+				return i18nMsg('dunning-fee-account-heading', 'Compte de produit des frais de rappel');
 			default:
 				return code;
 		}
@@ -1024,7 +1001,7 @@
 			     ouvert au Comptable : le lien ne s'affiche qu'à qui peut le suivre. -->
 			<div class="mt-2 space-y-2 text-sm" role="alert" data-testid="account-archive-designated">
 				{#if archiveDesignated.length > 0}
-					<p>{i18nMsg('accounts-archive-designated-intro', 'Ce compte est désigné dans les paramètres de facturation :')}</p>
+					<p>{i18nMsg('accounts-archive-designated-intro', 'Ce compte est désigné dans les paramètres :')}</p>
 					<ul class="list-disc pl-5">
 						{#each archiveDesignated as code (code)}
 							<li data-testid="account-archive-designated-setting">{designatedSettingLabel(code)}</li>

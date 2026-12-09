@@ -24,6 +24,7 @@
 		LedgerSection,
 	} from './reports.types';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
 	import ReportPeriodHeading from './ReportPeriodHeading.svelte';
@@ -455,6 +456,13 @@
 						linked={titleLinked}
 					/></span
 				>
+				<AccountInfo
+					accountId={s.accountId}
+					number={s.accountNumber}
+					name={s.accountName}
+					date={dto.period.to}
+					testId="account-info-{s.accountNumber}"
+				/>
 				<span class="font-semibold">{s.accountName}</span>
 				{#if s.currency}
 					<span
@@ -615,7 +623,7 @@
 					{/each}
 				</tbody>
 				<tfoot>
-					<tr class="border-t">
+					<tr class="border-t border-text-muted">
 						<td class="px-2 py-1" colspan={MOVEMENTS_LABEL_SPAN}>
 							{i18nMsg('reports-ledger-movements-total', 'Total des mouvements')}
 							{#if s.currency}
@@ -632,7 +640,7 @@
 						<td class="px-2 py-1 text-right font-mono">{fmt(s.totalCredit)}</td>
 						{#each { length: AFTER_MOVEMENTS }, i (i)}<td class="px-2 py-1"></td>{/each}
 					</tr>
-					<tr class="border-t font-semibold">
+					<tr class="border-t border-text-muted font-semibold">
 						<td class="px-2 py-1" colspan={BALANCE_LABEL_SPAN}>
 							{i18nMsg('reports-ledger-closing', 'Solde de clôture')}
 							{@render fxBalance(s.currency, s.closingCurrency, 'ledger-closing-fx')}

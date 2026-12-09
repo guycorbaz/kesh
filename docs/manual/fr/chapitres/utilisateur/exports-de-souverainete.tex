@@ -1,0 +1,201 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\Needspace{14\baselineskip}
+\section{Export de souveraineté}\label{sec:exports}
+\keshdebuttroisparties
+
+%%── 1 ──
+\subsection{Ce que contient l'export}\label{sec:export-contenu}
+
+\keshconcept
+
+L'export de souveraineté est une copie de votre comptabilité dans un format ouvert, que d'autres logiciels lisent. Il sert à garder vos données hors de Kesh, ou à les transmettre. Le menu l'appelle \emph{Export global}.
+
+\keshmiseenoeuvre
+
+Avant de compter sur l'export pour changer de logiciel, lisez la liste de son contenu. L'écran \emph{Administration} → \emph{Export global} la donne aussi.
+
+\keshregles
+
+\begin{itemize}\sloppy
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} téléchargent l'export. Le rôle \emph{Consultation} n'a ni l'entrée de menu ni l'accès. % R001
+    \item Kesh refuse l'export à toute clé API, même en lecture seule. L'export se télécharge dans l'interface web. Une clé créée par un utilisateur devenu \emph{Consultation} est refusée comme ce rôle.
+    \item L'export contient tout le journal d'audit. Ceux qui le téléchargent sont donc ceux qui lisent le journal.
+    \item L'export est une archive ZIP. Elle contient un fichier CSV par sorte de données, et le manifeste \texttt{metadata.json} (\S\ref{sec:export-integrite}). % R002
+    \item L'export porte toute la comptabilité de votre société. Il n'y a ni exercice ni format à choisir. % R005
+    \item Il reprend aussi ce qui est archivé ou inactif~: comptes, contacts, produits, comptes analytiques et comptes bancaires clos. % R004
+    \item Le journal d'audit est le fichier \texttt{audit\_log.csv}. Il y est en entier, sans limite de date ni de nombre (\S\ref{sec:tracabilite}). % R006
+    \item Le fichier \texttt{projects.csv} donne les comptes analytiques, avec leur identifiant. % R007
+    \item Une opération cite le sien dans la colonne \texttt{project\_id}. Cette colonne est dans \texttt{journal\_entry\_\allowbreak lines.csv}, \texttt{invoices.csv} et \texttt{supplier\_\allowbreak invoices.csv}.
+    \item Une règle d'affectation cite le sien dans la colonne \texttt{default\_\allowbreak project\_id} de \texttt{reconciliation\_\allowbreak rules.csv}.
+    \item Le fichier des avoirs, \texttt{credit\_notes.csv}, n'a pas cette colonne. Lisez les lignes de l'écriture de l'avoir.
+    \item Dans \texttt{products.csv}, la colonne \texttt{unit\_price} donne le \textbf{dernier prix daté} de l'article, même s'il ne vaut qu'à une date future. Ce n'est donc pas toujours le prix du jour.
+    \item L'historique des prix est dans \texttt{product\_prices.csv}. Ce fichier a cinq colonnes~: \texttt{id}, \texttt{product\_id}, \texttt{valid\_from}, \texttt{unit\_price} et \texttt{created\_at}.
+    \item La dernière colonne de \texttt{products.csv}, \texttt{product\_type}, donne le type de l'article.
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Les fichiers}
+
+\begin{itemize}\raggedright
+    \item \textbf{Écritures et plan comptable}~: \texttt{accounts.csv}, \texttt{fiscal\_years.csv} (les exercices), \texttt{journal\_entries.csv}, \texttt{journal\_entry\_lines.csv}. % R003
+    \item \textbf{Ventes}~: \texttt{invoices.csv}, \texttt{invoice\_lines.csv}, \texttt{credit\_notes.csv} et \texttt{credit\_note\_lines.csv} (les avoirs), \texttt{invoice\_settlements.csv} (les règlements), \texttt{invoice\_reminders.csv} (les rappels).
+    \item \textbf{Achats}~: \texttt{supplier\_invoices.csv}, \texttt{supplier\_invoice\_lines.csv}, \texttt{imported\_supplier\_invoices.csv} (les pièces reçues), \texttt{payment\_batches.csv} et \texttt{payment\_batch\_items.csv} (les lots de paiement).
+    \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv}, \texttt{products.csv}, \texttt{product\_prices.csv} (l'historique des prix des articles), \texttt{projects.csv}.
+    \item \textbf{Banque}~: \texttt{bank\_accounts.csv}, \texttt{bank\_imports.csv}, \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv} (les règles d'affectation), \texttt{bank\_profiles.csv}.
+    \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv}, \texttt{exchange\_rates.csv} (les cours de change), \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv} et \texttt{company\_dunning\_settings.csv} (les rappels), \texttt{audit\_log.csv}.
+\end{itemize}
+
+%%── 2 ──
+\subsection{Ce que l'export ne contient pas}\label{sec:export-exclusions}
+
+\keshconcept
+
+L'export porte les données comptables. Il laisse de côté les documents, les secrets et les réglages propres à Kesh.
+
+\keshmiseenoeuvre
+
+Pour tout garder, documents compris, faites aussi une sauvegarde complète. L'\emph{Administrateur} la lance dans \emph{Administration} → \emph{Sauvegarde complète}.
+
+\keshregles
+
+\begin{itemize}\sloppy
+    \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce. Sauvegardez les documents à part. % R008
+    \item Les PDF des factures émises n'y sont pas non plus (\S\ref{sec:pdf-fige}). Ils se gardent avec le dossier des documents de l'installation. % R009
+    \item Le fichier \texttt{invoices.csv} donne l'empreinte de chaque PDF figé, la date et la langue~: \texttt{pdf\_\allowbreak sha256}, \texttt{pdf\_\allowbreak frozen\_at}, \texttt{pdf\_\allowbreak language}.
+    \item Les clés API, les clés du serveur MCP, les jetons de session et de réinitialisation du mot de passe n'y sont pas. Ce sont des secrets. % R010
+    \item Du serveur MCP, l'export ne reprend ni les réglages, ni les envois, ni les prompts et leur historique. % R011
+    \item Les compteurs de numérotation n'y sont pas. Les numéros attribués sont déjà sur les pièces. % R012
+    \item La liste des utilisateurs n'y est pas. Chaque entrée du journal d'audit garde le nom de son auteur au moment de l'opération. % R013
+    \item Les modèles d'e-mail et l'état de l'installation n'y sont pas. % R014
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{La sauvegarde complète}
+
+\begin{itemize}
+    \item Seul l'\emph{Administrateur} la télécharge. Kesh la refuse à toute clé API. % R015
+    \item Son fichier \texttt{.keshbackup} ne se relit que dans Kesh.
+    \item Il contient des secrets. Gardez-le en lieu sûr.
+    \item Le manuel d'administration la décrit (\emph{Sauvegarde et restauration}).
+\end{itemize}
+
+%%── 3 ──
+\subsection{Lire les fichiers CSV}\label{sec:export-format}
+
+\keshconcept
+
+Un fichier CSV est un tableau en texte simple. Un tableur l'ouvre, et un programme le lit.
+
+\keshmiseenoeuvre
+
+Décompressez l'archive, puis ouvrez le fichier voulu dans un tableur. Choisissez le point-virgule comme séparateur si le tableur le demande.
+
+\keshregles
+
+\begin{itemize}
+    \item La première ligne donne le nom des colonnes. Le point-virgule les sépare. % R016
+    \item Une cellule qui contient un point-virgule ou un guillemet est entre guillemets.
+    \item Le texte est en UTF-8. Un tableur affiche donc bien les accents.
+    \item Une date s'écrit \texttt{AAAA-MM-JJ}. % R017
+    \item Un instant s'écrit \texttt{AAAA-MM-JJThh:mm:ssZ}, en temps universel~: une heure de moins qu'à Zurich, deux en été.
+    \item Oui et non s'écrivent \texttt{true} et \texttt{false}. Une valeur absente laisse la cellule vide.
+    \item Un nombre s'écrit avec un point décimal, sans séparateur des milliers. Kesh ne l'arrondit pas. % R018
+    \item Les montants, les prix, les quantités et les totaux ont quatre décimales, comme \texttt{150.2500}.
+    \item Les taux de TVA, les frais de rappel, les montants et les soldes des relevés bancaires en ont deux.
+    \item Les cours de change en ont dix.
+    \item Un texte qui commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@}, même après une espace, reçoit une apostrophe devant lui. Le téléphone \texttt{+41…} devient \texttt{'+41…}. % R019
+    \item Le tableur ne prend donc pas ce texte pour une formule. Kesh ne touche jamais aux nombres.
+    \item Dans un texte, une tabulation ou un retour à la ligne devient une espace.
+\end{itemize}
+
+%%── 4 ──
+\subsection{Télécharger l'export}\label{sec:export-telecharger}
+
+\keshconcept
+
+Kesh prépare l'archive à votre demande, et votre navigateur la télécharge.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Attendez que personne ne saisisse.
+    \item Ouvrez \emph{Administration} → \emph{Export global}.
+    \item Cliquez sur \emph{Lancer l'export}.
+\end{keshetapes}
+
+\keshscreenshot{export-global.png}{Le bouton \emph{Lancer l'export}, et le message d'un export réussi.}
+
+\keshregles
+
+\begin{itemize}
+    \item Le fichier s'appelle \texttt{kesh-export-\allowbreak<société>-\allowbreak<AAAA-MM-JJ>.zip}. La date est celle du jour à Zurich (\S\ref{sec:date-du-jour}). % R020
+    \item Le nom de la société y est en minuscules, sans accents, coupé à 20 caractères. Les espaces et les signes deviennent un tiret~: «~Müller \& Fils SA~» donne \texttt{muller-fils-sa}.
+    \item Quand le fichier est prêt, l'écran dit «~Export téléchargé.~» % R021
+    \item En cas d'échec, l'écran dit «~Impossible de générer l'export global. Vérifiez votre connexion et réessayez.~» ou «~L'export global n'a pas pu être généré. Si le problème persiste, contactez le support.~» Relancez l'export.
+    \item Kesh lit les données l'une après l'autre. Une saisie faite pendant l'export peut n'y entrer qu'en partie, par exemple une ligne sans sa pièce. % R022
+    \item La sauvegarde complète lit toutes les données au même instant.
+    \item Chaque export s'inscrit au journal d'audit, sous «~Export global effectué~» (\S\ref{sec:tracabilite}). Deux exports des mêmes livres diffèrent donc par \texttt{audit\_log.csv}. % R023
+\end{itemize}
+
+%%── 5 ──
+\subsection{Vérifier l'intégrité}\label{sec:export-integrite}
+
+\keshconcept
+
+Une empreinte SHA-256 est une suite de caractères calculée sur un fichier. Si le fichier change, son empreinte change. Le manifeste \texttt{metadata.json} donne l'empreinte de chaque CSV.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Décompressez l'archive.
+    \item Calculez l'empreinte SHA-256 de chaque CSV.
+    \item Comparez-la à celle du manifeste.
+\end{keshetapes}
+
+Sur un ordinateur qui a les commandes \texttt{unzip}, \texttt{jq} et \texttt{sha256sum}~:
+
+\begin{lstlisting}[language=bash]
+unzip kesh-export-muller-fils-sa-2026-12-31.zip -d export
+cd export
+for f in *.csv; do
+    jq -r --arg f "$f" '.tables[$f].sha256 + "  " + $f' metadata.json
+done | sha256sum -c
+\end{lstlisting}
+
+Pour chaque fichier, la réponse se termine par \texttt{OK} s'il est intact. Sinon, elle signale un échec.
+
+\keshregles
+
+\begin{itemize}
+    \item Le manifeste donne la version de Kesh, la date de l'export en temps universel, l'identifiant et le nom de la société, et la langue. % R024
+    \item Il donne aussi la portée, toujours \texttt{all}, et le nombre de lignes de chaque CSV.
+    \item L'empreinte porte sur le fichier décompressé. Elle se lit sous \texttt{tables}, au nom du fichier, dans \texttt{sha256}. % R026
+    \item Kesh ne calcule pas l'empreinte de l'archive ZIP. Il n'horodate rien et ne signe rien. La preuve de l'intégrité reste à vous. % R025
+\end{itemize}
+
+%%── 6 ──
+\subsection{Conserver l'export}\label{sec:export-conserver}
+
+\keshconcept
+
+La loi suisse impose dix ans de conservation des livres. L'export peut faire partie de vos archives.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Téléchargez l'export à la clôture de chaque exercice. % R028
+    \item Calculez l'empreinte SHA-256 de l'archive ZIP, par exemple avec \texttt{sha256sum}.
+    \item Gardez l'archive et son empreinte sur un support sûr.
+    \item Gardez aussi le manuel de la version de Kesh que donne le manifeste.
+    \item Chaque année, recalculez l'empreinte et comparez-la.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne garde aucune copie de l'export. La conservation légale reste à vous (\S\ref{sec:ce-que-fait-kesh}). % R027
+    \item L'export ne remplace pas un archivage par un tiers. Prévoyez-en un si vos livres doivent résister à une contestation. % R029
+\end{itemize}
+
+\keshfintroisparties
+

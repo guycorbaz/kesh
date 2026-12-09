@@ -29,6 +29,7 @@
 		sendInvoiceEmail,
 		getInvoiceSettings,
 		writeOffInvoice,
+		fetchInvoicePdf,
 	} from '$lib/features/invoices/invoices.api';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
@@ -57,10 +58,16 @@
 	import ReminderHistory from '$lib/features/reminders/ReminderHistory.svelte';
 	import DunningPauseDialog from '$lib/features/reminders/DunningPauseDialog.svelte';
 	import {
+		cancelReminder,
 		listReminderHistory,
 		pauseDunning,
 		resumeDunning,
 	} from '$lib/features/reminders/reminders.api';
+	import { getDunningSettings } from '$lib/features/dunning/dunning.api';
+	import {
+		unpaidReminderFeesView,
+		type ReminderFeeLevel,
+	} from '$lib/features/invoices/unpaid-reminder-fees';
 	import type { ReminderResponse } from '$lib/features/reminders/reminders.types';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { featureFlags } from '$lib/shared/utils/feature-flags.svelte';
@@ -74,7 +81,8 @@
 		formatInvoiceTotal,
 		paymentStatusOf,
 	} from '$lib/features/invoices/invoice-helpers';
-	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import {
 		cancelRefusalMessage,
 		settlementCancelTailMessage,
@@ -112,10 +120,37 @@
 	// **là** qu'il se heurte au refus.
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
 
+	// Story 75-3 (#1357) — sans réponse, l'avoir a pu être écrit : l'écran relit la facture
+	// (annulée = avoir créé) et dit ce qu'il a vu, sans rien conclure de plus. Même motif que
+	// le règlement (`settleOutcome`), en plus court : la facture seule se relit.
+	// `verify` : relue, à vérifier ; `blocked` : pas encore relue, le geste reste fermé.
+	let creditNoteOutcome = $state<'known' | 'verify' | 'blocked'>('known');
+	let creditNoteRereading = $state(false);
+
+	/**
+	 * Relit la facture ; seule une relecture réussie rouvre le geste. Tant qu'elle n'a pas
+	 * réussi, l'écran reste `blocked` : « Relire » est le seul geste offert.
+	 */
+	async function rereadAfterCreditNote() {
+		creditNoteOutcome = 'blocked';
+		creditNoteRereading = true;
+		try {
+			invoice = await getInvoice(id);
+			creditNoteOutcome = 'verify';
+		} catch {
+			// `creditNoteOutcome` reste `blocked`.
+		} finally {
+			creditNoteRereading = false;
+		}
+	}
+
 	async function confirmCreateCreditNote() {
+		// Garde synchrone, lue avant tout `await` : `disabled` n'est posé qu'au rendu suivant.
+		if (creditNoteSubmitting) return;
 		if (!invoice) return;
 		creditNoteSubmitting = true;
 		creditNoteError = '';
+		creditNoteOutcome = 'known';
 		try {
 			// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
 			const cn = await createCreditNote({ invoiceId: invoice.id, date: todayLocal() });
@@ -123,7 +158,17 @@
 			notifySuccess(i18nMsg('credit-notes-created', 'Avoir créé'));
 			await goto(`/credit-notes/${cn.id}`);
 		} catch (err) {
-			if (isApiError(err)) creditNoteError = err.message;
+			// Issue inconnue, ou refus d'état (facture plus validée, avoir déjà présent) : la
+			// facture a changé ou a pu changer. Le dialogue se ferme, la page relit. Le refus se
+			// reconnaît à son `code`, non à son `status` : `CREDIT_NOTE_INVOICE_SETTLED` (409)
+			// reste l'erreur ordinaire du dialogue.
+			if (
+				isSettlementOutcomeUnknown(err) ||
+				(isApiError(err) && err.code === 'ILLEGAL_STATE_TRANSITION')
+			) {
+				creditNoteOpen = false;
+				void rereadAfterCreditNote();
+			} else if (isApiError(err)) creditNoteError = err.message;
 			else creditNoteError = i18nMsg('credit-notes-create-error', "Échec de la création de l'avoir");
 		} finally {
 			creditNoteSubmitting = false;
@@ -165,8 +210,111 @@
 	async function loadReminderHistory() {
 		try {
 			reminders = await listReminderHistory(id);
+			remindersInSync = true;
 		} catch {
 			// Historique secondaire — dégradation silencieuse.
+			remindersInSync = false;
+		}
+	}
+
+	/**
+	 * Story 67-1b (#401, D35) — l'historique est-il à jour **avec la facture
+	 * affichée** ? Le détail par niveau des frais de rappel (D31) additionne
+	 * l'historique et le compare à `unpaidReminderFees` de la facture : relus à des
+	 * moments différents, ils se contrediraient (un « déjà encaissé » faux). Faux, le
+	 * détail n'est pas montré — le montant et le total seuls.
+	 */
+	let remindersInSync = $state(false);
+
+	/**
+	 * Story 67-1b (#401, D35) — **la** relecture de la fiche : le détail de la facture
+	 * (seul porteur de `unpaidReminderFees`, que les réponses des gestes n'ont pas) et
+	 * l'historique des rappels, **ensemble**. Appelée après tout geste réussi sur la
+	 * fiche et après toute relecture sur refus ou conflit. Angle mort assumé :
+	 * `confirmValidate` relit la facture par `getInvoice` direct (validation d'un
+	 * brouillon, ou conflit de validation), sans l'historique ; sans effet, l'historique
+	 * d'un brouillon étant vide (somme des frais < X : ni détail ni « déjà encaissé »).
+	 *
+	 * Échec toléré : la facture affichée (la réponse du geste) reste, l'historique
+	 * aussi, et le détail par niveau est retiré tant que les deux ne sont pas relus
+	 * ensemble ; aucun échec n'est annoncé. Lève l'erreur de la lecture de la facture,
+	 * pour les appelants qui en dépendent (`rereadAfterSettle`).
+	 */
+	async function rereadInvoiceAndReminders(): Promise<InvoiceResponse> {
+		const [relue, historique] = await Promise.allSettled([
+			getInvoice(id),
+			listReminderHistory(id),
+		]);
+		if (relue.status === 'fulfilled') invoice = relue.value;
+		if (historique.status === 'fulfilled') reminders = historique.value;
+		remindersInSync = relue.status === 'fulfilled' && historique.status === 'fulfilled';
+		if (relue.status === 'rejected') throw relue.reason;
+		return relue.value;
+	}
+
+	/** Story 67-1b (D35) — la même relecture, dont l'échec est toléré sans bruit. */
+	async function rereadAfterGesture() {
+		try {
+			await rereadInvoiceAndReminders();
+		} catch {
+			// La réponse du geste reste affichée ; le geste a réussi, rien à annoncer.
+		}
+	}
+
+	/**
+	 * Story 67-1b (D31, D34) — les frais de rappel non encaissés de la fiche, avec
+	 * leur détail par niveau quand l'historique est à jour avec la facture.
+	 */
+	let reminderFees = $derived(
+		invoice ? unpaidReminderFeesView(invoice, remindersInSync ? reminders : null) : null,
+	);
+
+	/** Story 67-1b (D31) — le détail par niveau, en texte. */
+	function reminderFeeLevelsText(levels: ReminderFeeLevel[]): string {
+		return levels
+			.map((l) =>
+				i18nMsg('invoice-reminder-fee-level', 'niveau { $level } : { $fee } ({ $date })', {
+					level: l.levelNumber,
+					fee: formatExactAmount(l.feeAmount.toFixed(2)),
+					date: formatSwissDate(l.sentAt),
+				}),
+			)
+			.join(', ');
+	}
+
+	/**
+	 * Story 67-1b (D32) — le compte de produit des frais aux réglages des rappels :
+	 * `undefined` tant qu'il n'est pas lu (ou en échec : aucun avis, le serveur tranche).
+	 */
+	let feeIncomeAccountId = $state<number | null | undefined>(undefined);
+
+	// Story 67-1b (D30) — annuler un rappel (Administrateur).
+	let reminderCancelTarget = $state<ReminderResponse | null>(null);
+	let reminderCancelSubmitting = $state(false);
+	let reminderCancelError = $state('');
+
+	/**
+	 * Annule le rappel confirmé. Le refus du serveur (`REMINDER_FEE_COLLECTED`, 403,
+	 * 404) s'affiche DANS la confirmation, ouverte ; un 404 relit l'historique. Le
+	 * succès relit la facture et l'historique (D28 : `unpaidReminderFees` et la
+	 * version peuvent changer).
+	 */
+	async function confirmCancelReminder() {
+		if (!invoice || !reminderCancelTarget || reminderCancelSubmitting) return;
+		reminderCancelSubmitting = true;
+		reminderCancelError = '';
+		try {
+			await cancelReminder(invoice.id, reminderCancelTarget.id);
+			reminderCancelTarget = null;
+			notifySuccess(i18nMsg('reminders-cancel-done', 'Rappel annulé.'));
+			await rereadAfterGesture();
+		} catch (err) {
+			reminderCancelError = isApiError(err)
+				? err.message
+				: i18nMsg('common-error', 'Erreur inattendue');
+			if (isApiError(err) && err.code === 'NOT_FOUND') await rereadAfterGesture();
+		} finally {
+			reminderCancelSubmitting = false;
 		}
 	}
 
@@ -206,8 +354,9 @@
 	async function afterReconciliationCancelled() {
 		reconciliationTxId = null;
 		notifySuccess(i18nMsg('reconciliation-cancel-done', 'Rapprochement annulé.'));
+		// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
 		try {
-			invoice = await getInvoice(id);
+			await rereadInvoiceAndReminders();
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		}
@@ -238,6 +387,9 @@
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
 			invoice = res.invoice;
+			// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire la
+			// facture et l'historique ; en échec, la réponse du geste reste.
+			await rereadAfterGesture();
 			notifySuccess(
 				wasWriteOff
 					? i18nMsg(
@@ -260,11 +412,8 @@
 			// facture aussi (Story 34-5, revue P1, E1-4) : une annulation écrite malgré une
 			// réponse perdue a incrémenté la version, et le règlement suivant partirait
 			// avec l'ancienne (409). Un échec de cette relecture laisse la fiche telle quelle.
-			try {
-				invoice = await getInvoice(id);
-			} catch {
-				// La fiche garde la facture affichée ; un 409 ultérieur la relira.
-			}
+			// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
+			await rereadAfterGesture();
 			await loadSettlements();
 		} finally {
 			cancelSubmitting = false;
@@ -288,6 +437,12 @@
 		if (invoice) await loadReminderHistory();
 		// Story 25-3-a-1 : les règlements (échec toléré).
 		if (invoice) await loadSettlements();
+		// Story 67-1b (D32) : le compte de produit des frais (échec toléré : aucun avis).
+		if (invoice) {
+			void getDunningSettings()
+				.then((s) => (feeIncomeAccountId = s.feeIncomeAccountId ?? null))
+				.catch(() => (feeIncomeAccountId = undefined));
+		}
 		// Story 19-4 : référentiel projets (archivés inclus — un tag historique
 		// doit rester lisible). Échec toléré : libellé fallback `#id`.
 		try {
@@ -378,6 +533,8 @@
 		);
 		invoice = res.invoice;
 		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
+		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
+		await rereadAfterGesture();
 	}
 
 	const projectLabel = $derived.by(() => {
@@ -558,8 +715,11 @@
 		settleOutcome = blocking;
 		settleRereading = true;
 		try {
-			const [relue, reglements] = await Promise.all([getInvoice(id), listInvoiceSettlements(id)]);
-			invoice = relue;
+			// Story 67-1b (D35) : la facture avec l'historique des rappels.
+			const [, reglements] = await Promise.all([
+				rereadInvoiceAndReminders(),
+				listInvoiceSettlements(id),
+			]);
 			settlements = reglements;
 			settlementsLoaded = true;
 			settleOutcome = arrival;
@@ -589,6 +749,15 @@
 			new Big(invoice.amountDue).gt(0),
 	);
 
+	/**
+	 * Story 96-11 (#1878) — un avoir n'est pas possible tant que la liste « Règlements »
+	 * montre une ligne (règlement ou solde). Même condition que l'affichage de la liste
+	 * (`InvoiceSettlements.svelte`) : la page lit ce qu'elle montre, elle ne rejoue pas la
+	 * règle. `settlements` reste vide tant que la liste n'est pas chargée et après un
+	 * échec : le dialogue est alors ordinaire et le refus du serveur s'affiche.
+	 */
+	let creditNoteBlockedBySettlement = $derived(settlements.length > 0);
+
 	/** Les soldes de la liste, en big.js. */
 	let writtenOff = $derived(
 		settlements
@@ -599,7 +768,8 @@
 	/** Relit la facture et la liste des règlements (échecs tolérés). */
 	async function reloadInvoiceAndSettlements() {
 		try {
-			invoice = await getInvoice(id);
+			// Story 67-1b (D35) : la facture avec l'historique des rappels.
+			await rereadInvoiceAndReminders();
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		}
@@ -622,6 +792,8 @@
 				version: invoice.version,
 			});
 			invoice = res.invoice;
+			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
+			await rereadAfterGesture();
 			await loadSettlements();
 			notifySuccess(i18nMsg('invoices-write-off-success', 'Reste soldé — facture payée'));
 			writeOffOpen = false;
@@ -705,6 +877,8 @@
 			// réussi, que `invoice = res.invoice` reprend à chaque réponse.
 			const res = await settleInvoice(invoice.id, { ...payload, version: invoice.version });
 			invoice = res.invoice;
+			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
+			await rereadAfterGesture();
 			await loadSettlements();
 			notifySuccess(
 				res.fullySettled
@@ -769,12 +943,9 @@
 		// 409 (verrou optimiste) ou 422 (reprise d'une non-suspendue, race UI) :
 		// l'état local est périmé → refetch (filet du piège n°1).
 		if (err.code === 'OPTIMISTIC_LOCK_CONFLICT' || err.code === 'INVOICE_NOT_PAUSED') {
-			try {
-				invoice = await getInvoice(invoice.id);
-			} catch {
-				// laisser l'erreur affichée
-			}
-			await loadReminderHistory();
+			// Story 67-1b (D35) : la facture et l'historique, ensemble (L-P8-1 : un
+			// échec de la facture n'avance plus l'historique seul).
+			await rereadAfterGesture();
 			return true;
 		}
 		// Erreur métier non-conflictuelle (VALIDATION_ERROR, transitoire réseau) :
@@ -798,7 +969,9 @@
 			};
 			pauseOpen = false;
 			notifySuccess(i18nMsg('reminders-pause-success', 'Rappels suspendus'));
-			await loadReminderHistory();
+			// Story 67-1b (D35, M-P8-1) : la facture gardée par étalement a ses frais
+			// d'avant le geste — relire la facture AVEC l'historique.
+			await rereadAfterGesture();
 		} catch (err) {
 			// Review P1 ECH2 : ne fermer QUE si l'état a changé/navigué. Sur une
 			// erreur transitoire, garder la modale ouverte (le motif tapé est
@@ -829,7 +1002,8 @@
 				dunningPausedNote: res.dunningPausedNote,
 			};
 			notifySuccess(i18nMsg('reminders-resume-success', 'Rappels repris'));
-			await loadReminderHistory();
+			// Story 67-1b (D35, M-P8-1) : la facture AVEC l'historique.
+			await rereadAfterGesture();
 		} catch (err) {
 			await handleToggleError(err);
 		} finally {
@@ -879,12 +1053,10 @@
 			invoice = await sendInvoiceEmail(invoice.id, { subject, body });
 			// Story 25-4-d2b : la réponse de l'envoi ne calcule pas le reste dû
 			// (`amountDue: null`) — relire la facture, sans quoi le bouton « Solder
-			// le reste » et le récapitulatif resteraient sans reste connu.
-			try {
-				invoice = await getInvoice(invoice.id);
-			} catch {
-				// Échec toléré : la facture renvoyée par l'envoi reste affichée.
-			}
+			// le reste » et le récapitulatif resteraient sans reste connu. Story 67-1b
+			// (D35) : avec l'historique des rappels. Échec toléré : la facture renvoyée
+			// par l'envoi reste affichée.
+			await rereadAfterGesture();
 			notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
 			sendEmailOpen = false;
 		} catch (err) {
@@ -970,7 +1142,8 @@
 			// cette relecture ne doit pas faire croire que le refigeage a échoué
 			// (revue P3) — la fiche garde alors son état précédent.
 			try {
-				invoice = await getInvoice(invoice.id);
+				// Story 67-1b (D35) : la facture avec l'historique des rappels.
+				await rereadInvoiceAndReminders();
 			} catch {
 				notifyError(
 					i18nMsg('invoice-pdf-refreeze-reload-failed', 'Document refigé, mais la fiche n’a pas pu être relue : rechargez la page.'),
@@ -989,8 +1162,7 @@
 		if (!invoice) return;
 		pdfDownloading = true;
 		try {
-			const res = await apiClient.getBlob(`/api/v1/invoices/${invoice.id}/pdf`);
-			const blob = await res.blob();
+			const blob = await fetchInvoicePdf(invoice.id);
 			// Un téléchargement qui aboutit dit que le fichier est là (restauré
 			// depuis la sauvegarde, par exemple) : plus rien à refiger.
 			pdfGone = false;
@@ -998,20 +1170,9 @@
 				notifyError(i18nMsg('invoice-pdf-error-empty', 'Le PDF reçu est vide.'));
 				return;
 			}
-			const url = URL.createObjectURL(blob);
-			// D2 (review pass 1 G2 D) : pattern <a download> hidden — aligné
-			// sur le download CSV échéancier, évite popup-blocker (Firefox
-			// strict / Safari mobile) et garantit semantics de téléchargement.
-			const filename = `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`;
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = filename;
-			a.style.display = 'none';
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			// Revoke différé pour laisser le navigateur récupérer le blob.
-			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+			// D2 (review pass 1 G2 D) : ancre `<a download>` masquée, posée par `triggerDownload`
+			// (partagé, #438) : évite le popup-blocker (Firefox strict / Safari mobile).
+			triggerDownload(blob, `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`);
 		} catch (err) {
 			// Le 410 nomme le fichier à restaurer et ouvre le refigeage.
 			if (isApiError(err) && err.code === 'INVOICE_PDF_GONE') pdfGone = true;
@@ -1193,13 +1354,20 @@
 			     condition `!invoice.paidAt` est RETIRÉE. Elle masquait le bouton sur
 			     une facture payée mais pas sur une facture réglée en PARTIE, qui n'a
 			     pas de `paidAt` ; le serveur refuse désormais les deux, avec un motif
-			     nommé que le dialogue affiche (`creditNoteError`). L'écran ne rejoue
-			     pas la règle métier. -->
+			     nommé que le dialogue affiche (`creditNoteError`). Story 96-11 (#1878) :
+			     le dialogue lit désormais la liste « Règlements » (`creditNoteBlockedBySettlement`)
+			     pour dire l'avis avant le geste ; il ne rejoue pas la règle, il lit ce
+			     que la page montre déjà, et le serveur reste le filet des autres cas. -->
 			{#if canManage}
 				<Button
 					variant="outline"
 					data-testid="invoice-credit-note-button"
-					onclick={() => (creditNoteOpen = true)}
+					disabled={creditNoteOutcome === 'blocked'}
+					onclick={() => {
+						// L'avis (« encore validée ») reste affiché à l'ouverture : il ne s'efface
+						// qu'à l'envoi effectif (`confirmCreateCreditNote`).
+						creditNoteOpen = true;
+					}}
 				>
 					{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
 				</Button>
@@ -1209,7 +1377,8 @@
 				<!-- Une facture payée est hors du périmètre dunning (jamais candidate
 				     à un rappel) : les boutons Suspendre/Reprendre sont masqués (review
 				     P1 BH1). ⚠️ « Créer un avoir » ne l'est plus depuis la Story 25-4-a :
-				     il s'affiche, et le serveur refuse avec le motif nommé. -->
+				     il s'affiche ; sur une facture qui porte un règlement, son dialogue
+				     dit l'avis (Story 96-11), sinon le serveur refuse avec le motif nommé. -->
 				{#if invoice.dunningPausedAt === null}
 					<Button
 						variant="outline"
@@ -1253,13 +1422,58 @@
 			<!-- Story 25-6-b (#387) : une facture annulée par un avoir garde son PDF
 			     émis, s'il a été figé ; jamais rendue, elle n'en a pas. -->
 			{@render pdfButtons()}
-			<Button variant="outline" onclick={() => goto('/credit-notes')}>
+			<Button
+				variant="outline"
+				onclick={() => goto('/credit-notes')}
+				data-testid="invoice-view-credit-notes"
+			>
 				{i18nMsg('credit-notes-view-list', 'Voir les avoirs')}
 			</Button>
 			{@render reassignButton()}
 		</div>
 	{/if}
 </div>
+
+{#if creditNoteOutcome === 'verify' || creditNoteOutcome === 'blocked'}
+	<!-- Story 75-3 (#1357) : le texte suit le SEUL statut relu. `validated` ne conclut pas à
+	     l'absence d'avoir : après un délai dépassé, le serveur peut encore l'écrire. -->
+	<div
+		class="mb-6 space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+		role="alert"
+		data-testid="credit-note-unknown-outcome"
+	>
+		<p>
+			{#if creditNoteRereading}
+				{i18nMsg('credit-notes-unknown-rereading', 'Relecture en cours…')}
+			{:else if creditNoteOutcome === 'blocked'}
+				{i18nMsg(
+					'credit-notes-unknown-reread-failed',
+					'L’issue de la création de l’avoir n’est pas connue, et la facture n’a pas pu être relue. « Créer un avoir » reste indisponible tant qu’elle n’a pas été relue.',
+				)}
+			{:else if invoice?.status === 'cancelled'}
+				{i18nMsg(
+					'credit-notes-unknown-outcome-created',
+					'La facture est annulée : l’avoir a été créé. Vérifiez-le dans la liste des avoirs.',
+				)}
+			{:else if invoice?.status === 'validated'}
+				{i18nMsg(
+					'credit-notes-unknown-outcome-none',
+					'La facture est encore validée : aucun avoir n’est enregistré pour l’instant. Après un délai dépassé, Kesh peut encore l’écrire : relisez la facture avant de recommencer.',
+				)}
+			{:else}
+				{i18nMsg(
+					'credit-notes-unknown-outcome-not-validated',
+					'La facture n’est plus validée : aucun avoir n’a été créé.',
+				)}
+			{/if}
+		</p>
+		{#if (creditNoteOutcome === 'blocked' || invoice?.status === 'validated') && !creditNoteRereading}
+			<Button variant="outline" onclick={rereadAfterCreditNote} data-testid="credit-note-unknown-reread">
+				{i18nMsg('invoice-settle-unknown-reread', 'Relire')}
+			</Button>
+		{/if}
+	</div>
+{/if}
 
 {#if settleOutcome === 'verify' || settleOutcome === 'blocked'}
 	<div
@@ -1458,7 +1672,7 @@
 						<td colspan="5" class="py-1 text-right">
 							{i18nMsg('invoice-detail-subtotal-ht', 'Sous-total HT')}
 						</td>
-						<td class="py-1 text-right font-mono">{formatInvoiceTotal(invoice.totalAmount)}</td>
+						<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(invoice.totalAmount)}</td>
 					</tr>
 					{#each invoice.vatBreakdown as vb (vb.ratePercent)}
 						<tr>
@@ -1467,7 +1681,7 @@
 									rate: Number(vb.ratePercent),
 								})}
 							</td>
-							<td class="py-1 text-right font-mono">{formatInvoiceTotal(vb.vatAmount)}</td>
+							<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(vb.vatAmount)}</td>
 						</tr>
 					{/each}
 					{#if hasRounding}
@@ -1477,7 +1691,7 @@
 									? i18nMsg('invoice-detail-rounding-estimated', 'Arrondi (estimé)')
 									: i18nMsg('invoice-detail-rounding', 'Arrondi')}
 							</td>
-							<td class="py-1 text-right font-mono">{signedAmount(roundingCents)}</td>
+							<td class="py-1 pr-2 text-right font-mono">{signedAmount(roundingCents)}</td>
 						</tr>
 					{/if}
 					<tr>
@@ -1486,7 +1700,7 @@
 								? i18nMsg('invoice-detail-total-ttc-estimated', 'Total TTC (estimé)')
 								: i18nMsg('invoice-detail-total-ttc', 'Total TTC')}
 						</td>
-						<td class="py-3 text-right font-mono text-lg font-semibold">
+						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
 							{formatInvoiceTotal(displayedTotal)}
 						</td>
 					</tr>
@@ -1495,7 +1709,7 @@
 						<td colspan="5" class="py-3 text-right font-semibold">
 							{i18nMsg('invoice-detail-total', 'Total')}
 						</td>
-						<td class="py-3 text-right font-mono text-lg font-semibold">
+						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
 							{formatInvoiceTotal(invoice.totalTtc)}
 						</td>
 					</tr>
@@ -1522,7 +1736,7 @@
 								<td colspan="5" class="py-1 text-right">
 									{i18nMsg('invoice-amount-settled', 'Déjà réglé')}
 								</td>
-								<td class="py-1 text-right font-mono" data-testid="invoice-amount-settled">
+								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-settled">
 									{formatInvoiceTotal(paid.toFixed(4))}
 								</td>
 							</tr>
@@ -1532,7 +1746,7 @@
 								<td colspan="5" class="py-1 text-right">
 									{i18nMsg('invoices-amount-written-off', 'Soldé')}
 								</td>
-								<td class="py-1 text-right font-mono" data-testid="invoice-amount-written-off">
+								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-written-off">
 									{formatExactAmount(writtenOff.toFixed(4))}
 								</td>
 							</tr>
@@ -1543,12 +1757,58 @@
 							{i18nMsg('invoice-amount-due', 'Reste dû')}
 						</td>
 						<td
-							class="py-1 text-right font-mono font-semibold"
+							class="py-1 pr-2 text-right font-mono font-semibold"
 							data-testid="invoice-amount-due"
 						>
 							{formatExactAmount(invoice.amountDue ?? '0')}
 						</td>
 					</tr>
+				{/if}
+				<!--
+				  Story 67-1b (#401, D31, D34) — les frais de rappel non encaissés : le montant du
+				  serveur, cumulé d'un niveau à l'autre, détaillé par niveau quand l'historique est
+				  relu avec la facture ; puis le total réclamé au client (reste dû + frais). Sur
+				  une facture qui ne doit plus rien : « réclamés, non payés », sans total.
+				-->
+				{#if reminderFees}
+					<tr class="border-t" data-testid="invoice-reminder-fees-row">
+						<td colspan="5" class="py-1 text-right">
+							<span data-testid="invoice-reminder-fees-label">
+								{reminderFees.invoiceSettled
+									? i18nMsg('invoice-reminder-fees-claimed-unpaid', 'Frais de rappel réclamés, non payés')
+									: i18nMsg('invoice-reminder-fees-unpaid', 'Frais de rappel non encaissés')}
+							</span>
+							{#if reminderFees.levels}
+								<span class="block text-xs text-text-muted" data-testid="invoice-reminder-fees-detail">
+									{#if reminderFees.collected}
+										{i18nMsg(
+											'invoice-reminder-fees-detail-collected',
+											'réclamés : { $levels } ; déjà encaissé : { $collected }',
+											{
+												levels: reminderFeeLevelsText(reminderFees.levels),
+												collected: formatExactAmount(reminderFees.collected.toFixed(2)),
+											},
+										)}
+									{:else}
+										({reminderFeeLevelsText(reminderFees.levels)})
+									{/if}
+								</span>
+							{/if}
+						</td>
+						<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-reminder-fees">
+							{formatExactAmount(reminderFees.amount.toFixed(2))}
+						</td>
+					</tr>
+					{#if reminderFees.totalClaimed}
+						<tr>
+							<td colspan="5" class="py-1 text-right font-semibold">
+								{i18nMsg('invoice-total-claimed', 'Total réclamé au client')}
+							</td>
+							<td class="py-1 pr-2 text-right font-mono font-semibold" data-testid="invoice-total-claimed">
+								{formatExactAmount(reminderFees.totalClaimed.toFixed(2))}
+							</td>
+						</tr>
+					{/if}
 				{/if}
 			</tfoot>
 		</table>
@@ -1578,9 +1838,86 @@
 
 		{#if invoice.status === 'validated'}
 			<!-- Story 21-6c : historique des rappels (rappels uniquement sur factures validées). -->
-			<ReminderHistory {reminders} />
+			<ReminderHistory
+				{reminders}
+				canCancel={isAdmin}
+				onCancel={(r) => {
+					reminderCancelError = '';
+					reminderCancelTarget = r;
+				}}
+			/>
 		{/if}
 	</div>
+
+	<!-- Story 67-1b (#401, D30) — annuler un rappel (Administrateur) : la confirmation
+	     nomme le niveau et la date, dit qu'aucune écriture n'est passée et que le rappel
+	     précédent du même niveau refait foi ; un refus du serveur reste affiché ici. -->
+	<Dialog.Root
+		open={reminderCancelTarget !== null}
+		onOpenChange={(o) => {
+			if (!o && !reminderCancelSubmitting) {
+				reminderCancelTarget = null;
+				reminderCancelError = '';
+			}
+		}}
+	>
+		<Dialog.Content>
+			<Dialog.Header>
+				<Dialog.Title>
+					{i18nMsg('reminders-cancel-title', 'Annuler ce rappel ?')}
+				</Dialog.Title>
+			</Dialog.Header>
+			{#if reminderCancelTarget}
+				<div class="space-y-3 text-sm" data-testid="reminder-cancel-dialog">
+					<p data-testid="reminder-cancel-what">
+						{i18nMsg(
+							'reminders-cancel-body',
+							'Annuler le rappel de niveau { $level } du { $date } ?',
+							{
+								level: reminderCancelTarget.levelNumber,
+								date: formatSwissDate(reminderCancelTarget.sentAt),
+							},
+						)}
+					</p>
+					<p>
+						{i18nMsg(
+							'reminders-cancel-effect',
+							'Aucune écriture comptable n’est passée ; l’annulation est tracée au journal d’audit. Le rappel précédent du même niveau, s’il en est, fait de nouveau foi, avec ses frais.',
+						)}
+					</p>
+				</div>
+			{/if}
+			{#if reminderCancelError}
+				<div
+					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+					data-testid="reminder-cancel-error"
+				>
+					{reminderCancelError}
+				</div>
+			{/if}
+			<Dialog.Footer>
+				<Button
+					variant="outline"
+					disabled={reminderCancelSubmitting}
+					data-testid="reminder-cancel-back"
+					onclick={() => {
+						reminderCancelTarget = null;
+						reminderCancelError = '';
+					}}
+				>
+					{i18nMsg('reminders-cancel-back', 'Retour')}
+				</Button>
+				<Button
+					variant="destructive"
+					onclick={confirmCancelReminder}
+					disabled={reminderCancelSubmitting}
+					data-testid="reminder-cancel-confirm"
+				>
+					{i18nMsg('reminders-cancel-button', 'Annuler ce rappel')}
+				</Button>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 
 	<!-- Story 25-6-b (#387, arbitrage 7) — refiger : la confirmation dit ce que
 	     le geste fait (un NOUVEAU document, tracé), et conseille de restaurer
@@ -1765,7 +2102,7 @@
 			<p class="text-sm">
 				{i18nMsg(
 					'invoice-validate-confirm-body',
-					'Une fois validée, cette facture sera immuable, recevra un numéro définitif et générera une écriture comptable. Continuer ?',
+					"Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). Elle recevra un numéro définitif et générera une écriture comptable. Continuer ?",
 				)}
 			</p>
 			{#if validateError}
@@ -1799,6 +2136,9 @@
 		}}
 		invoiceDate={invoice.date}
 		amountDue={invoice.amountDue}
+		unpaidReminderFees={invoice.unpaidReminderFees ?? null}
+		{feeIncomeAccountId}
+		{isAdmin}
 		accounts={settleAccounts}
 		bankAccounts={settleBankAccounts}
 		submitting={markSubmitting}
@@ -1946,12 +2286,22 @@
 			<Dialog.Header>
 				<Dialog.Title>{i18nMsg('credit-notes-create-button', 'Créer un avoir')}</Dialog.Title>
 			</Dialog.Header>
-			<p class="text-sm">
-				{i18nMsg(
-					'credit-notes-confirm-body',
-					'Un avoir total sera créé et comptabilisé immédiatement : il contre-passe l’écriture de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
-				)}
-			</p>
+			{#if creditNoteBlockedBySettlement}
+				<p class="text-sm" data-testid="invoice-credit-note-blocked">
+					{i18nMsg(
+						'credit-notes-blocked-settled-body',
+						'Un avoir n’est pas possible : cette facture porte un règlement ou un solde. Annulez-les d’abord dans la liste « { $list } » de cette page ; si l’un d’eux ne peut pas s’annuler, la liste en donne le motif.',
+						{ list: i18nMsg('invoices-settlements-title', 'Règlements') },
+					)}
+				</p>
+			{:else}
+				<p class="text-sm">
+					{i18nMsg(
+						'credit-notes-confirm-body',
+						'Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
+					)}
+				</p>
+			{/if}
 			{#if creditNoteError}
 				<div
 					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
@@ -1961,16 +2311,28 @@
 				</div>
 			{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (creditNoteOpen = false)}>
-					{i18nMsg('common-cancel', 'Annuler')}
-				</Button>
 				<Button
-					onclick={confirmCreateCreditNote}
-					disabled={creditNoteSubmitting}
-					data-testid="invoice-credit-note-confirm"
+					variant="outline"
+					onclick={() => {
+						creditNoteOpen = false;
+						creditNoteError = '';
+					}}
+					data-testid="invoice-credit-note-close"
 				>
-					{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
+					{creditNoteBlockedBySettlement
+						? i18nMsg('common-back', 'Retour')
+						: i18nMsg('common-cancel', 'Annuler')}
 				</Button>
+				{#if !creditNoteBlockedBySettlement}
+					<Button
+						variant="destructive"
+						onclick={confirmCreateCreditNote}
+						disabled={creditNoteSubmitting}
+						data-testid="invoice-credit-note-confirm"
+					>
+						{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
+					</Button>
+				{/if}
 			</Dialog.Footer>
 		</Dialog.Content>
 	</Dialog.Root>

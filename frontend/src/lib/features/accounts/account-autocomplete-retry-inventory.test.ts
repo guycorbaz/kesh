@@ -1,0 +1,77 @@
+/**
+ * Story 89-8 (#1938, T3) — garde d'inventaire du geste « Réessayer ».
+ *
+ * Toute balise `<AccountAutocomplete` de `src/` (hors tests) qui passe `loadError=` passe aussi
+ * `onRetry=` : un champ en lecture seule sans geste de reprise perdrait la saisie en cours (il
+ * faudrait recharger la page). Inversement, une balise sans `loadError=` figure sur la liste
+ * fermée ci-dessous : les trois dialogues de rapprochement, dont l'échec de chargement laisse une
+ * liste vide silencieuse (angle mort assumé de la fiche 89-8 : aucun identifiant n'y part).
+ *
+ * Le relais des composants intermédiaires (`JournalEntryForm`, `VatPurchaseAssistant`,
+ * `ConversionAssistant`) est tenu par le typage (`onRetryAccounts` obligatoire), non par ce test.
+ * Une sonde positive prouve que la garde VOIT les dix balises de l'inventaire.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(process.cwd(), 'src');
+
+/** Les appelants sans mode dégradé (liste fermée : fichier -> nombre de balises). */
+const SANS_LOAD_ERROR: Record<string, number> = {
+	'lib/features/reconciliation/ManualMatchModal.svelte': 1,
+	'lib/features/reconciliation/TransactionSplitModal.svelte': 1,
+	'lib/features/reconciliation/GroupSettlementModal.svelte': 1,
+};
+
+function walk(dir: string, out: string[] = []): string[] {
+	for (const nom of readdirSync(dir)) {
+		const p = join(dir, nom);
+		if (statSync(p).isDirectory()) walk(p, out);
+		else if (p.endsWith('.svelte')) out.push(p);
+	}
+	return out;
+}
+
+/** Les balises ouvrantes `<AccountAutocomplete … />` d'un source, attributs compris. */
+export function balises(source: string): string[] {
+	return source.match(/<AccountAutocomplete\b[\s\S]*?\/>/g) ?? [];
+}
+
+function inventaire(): { fichier: string; balise: string }[] {
+	const r: { fichier: string; balise: string }[] = [];
+	for (const f of walk(ROOT)) {
+		const fichier = relative(ROOT, f).split('\\').join('/');
+		if (fichier.endsWith('AccountAutocomplete.svelte')) continue;
+		for (const balise of balises(readFileSync(f, 'utf-8'))) r.push({ fichier, balise });
+	}
+	return r;
+}
+
+describe('AccountAutocomplete — inventaire de « Réessayer » (Story 89-8)', () => {
+	const tout = inventaire();
+
+	it('sonde positive : la garde voit les dix balises (sept avec loadError, trois sans)', () => {
+		expect(tout.length).toBe(10);
+		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(7);
+		expect(new Set(tout.map((b) => b.fichier)).size).toBe(8);
+	});
+
+	it('toute balise qui passe loadError= passe aussi onRetry=', () => {
+		const sansGeste = tout.filter((b) => /\bloadError=/.test(b.balise) && !/\bonRetry=/.test(b.balise));
+		expect(sansGeste.map((b) => b.fichier)).toEqual([]);
+	});
+
+	it('une balise sans loadError= est sur la liste fermée des dialogues de rapprochement', () => {
+		const sans = tout.filter((b) => !/\bloadError=/.test(b.balise));
+		const parFichier: Record<string, number> = {};
+		for (const b of sans) parFichier[b.fichier] = (parFichier[b.fichier] ?? 0) + 1;
+		expect(parFichier).toEqual(SANS_LOAD_ERROR);
+	});
+
+	it('la détection voit une balise qui oublie onRetry (preuve que la garde peut rougir)', () => {
+		const faux = '<AccountAutocomplete accounts={a} value={v} loadError={e} onSelect={s} />';
+		const [b] = balises(faux);
+		expect(/\bloadError=/.test(b) && !/\bonRetry=/.test(b)).toBe(true);
+	});
+});

@@ -654,11 +654,16 @@ async fn a_paid_invoice_moves_with_all_its_entries(pool: MySqlPool) {
             .all(|p| *p == Some(ctx.q)),
         "toutes les lignes passent à Q"
     );
-    assert_eq!(
-        body["invoice"],
-        ctx.invoice(id).await,
-        "la réponse égale le GET qui la suit"
+    // Story 67-1a : `unpaidReminderFees` n'est rendu que par le détail (le geste ne
+    // relit rien après son commit, Story 33-6) ; retiré du GET avant la comparaison.
+    let mut lu = ctx.invoice(id).await;
+    assert!(
+        lu.as_object_mut()
+            .unwrap()
+            .remove("unpaidReminderFees")
+            .is_some()
     );
+    assert_eq!(body["invoice"], lu, "la réponse égale le GET qui la suit");
 }
 
 /// T1b (AC2) — une facture annulée par avoir : la facture, la vente et l'avoir.

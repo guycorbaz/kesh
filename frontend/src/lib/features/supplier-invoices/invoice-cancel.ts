@@ -98,7 +98,7 @@ export function supplierInvoiceCancelMessage(
     case "SUPPLIER_INVOICE_IN_PAYMENT_BATCH":
       return i18nMsg(
         "supplier-invoices-cancel-blocked-in-payment-batch",
-        "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot.",
+        "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.",
       );
     default: {
       const exhaustive: never = code;

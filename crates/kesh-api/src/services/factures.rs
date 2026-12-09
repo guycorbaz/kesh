@@ -149,6 +149,11 @@ pub struct FicheFacture {
     pub montant_regle: Decimal,
     /// Reste dû (forme scalaire).
     pub reste_du: Decimal,
+    /// Story 67-1a — les frais de rappel non encaissés (`F − Σ fee_amount`, forme
+    /// scalaire, `invoice_reminders::unpaid_fees`) : la borne que l'écran du
+    /// règlement lit. Hors de la projection MCP ([`FicheFactureSansFichier`]) :
+    /// décision de T0, le contrat de l'outil ne change pas.
+    pub frais_non_encaisses: Decimal,
     /// Le réglage `round_to_5_centimes`, lu pour un **brouillon** seulement ;
     /// `None` : facture émise, réglage non lu (son arrondi est figé).
     pub arrondi_5_centimes: Option<bool>,
@@ -317,6 +322,13 @@ pub async fn detail(
     let reste_du = invoice_settlements::amount_due(lecture.pool(), id)
         .await
         .map_err(AppError::Database)?;
+    let frais_non_encaisses = kesh_db::repositories::invoice_reminders::unpaid_fees(
+        lecture.pool(),
+        acces.company_id(),
+        id,
+    )
+    .await
+    .map_err(AppError::Database)?;
     let arrondi_5_centimes = if facture.status == "draft" {
         Some(
             company_invoice_settings::round_to_5_centimes(lecture.pool(), facture.company_id)
@@ -330,6 +342,7 @@ pub async fn detail(
         lignes,
         montant_regle,
         reste_du,
+        frais_non_encaisses,
         arrondi_5_centimes,
         aujourd_hui: lecture.aujourd_hui(),
     })

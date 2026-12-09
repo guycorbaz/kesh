@@ -16,6 +16,7 @@ import {
 	isBlankLine,
 	lineFaults,
 	manualSnapshotKey,
+	matchingStatements,
 	saveBlockReason,
 	screenRowOf,
 	screenRowsOf,
@@ -170,7 +171,9 @@ describe('saveBlockReason — une seule raison, la première de la séquence (AC
 		expect(saveBlockReason(input({ statementNumber: 'n'.repeat(256), openingBalance: '' }), OK)).toEqual({
 			kind: 'statement-number',
 		});
-		expect(saveBlockReason(input({ openingBalance: '' }), OK)).toEqual({ kind: 'balances' });
+		// 95-1 : un solde seul est un motif propre ; un solde mal formé reste « balances ».
+		expect(saveBlockReason(input({ openingBalance: '' }), OK)).toEqual({ kind: 'balances-incomplete' });
+		expect(saveBlockReason(input({ openingBalance: 'abc', closingBalance: '' }), OK)).toEqual({ kind: 'balances' });
 		expect(saveBlockReason(input({ closingBalance: '12345678901234' }), OK)).toEqual({ kind: 'balances' });
 		const trop = Array.from({ length: 501 }, () => line({ bookingDate: '2026-09-03', details: 'x', debit: '1' }));
 		expect(saveBlockReason(input({ lines: trop }), OK)).toEqual({ kind: 'line-count' });
@@ -194,6 +197,49 @@ describe('saveBlockReason — une seule raison, la première de la séquence (AC
 			OK,
 		);
 		expect(r).toBeNull();
+	});
+});
+
+// 95-1 (#1875) — les deux soldes sont facultatifs, les deux ou aucun.
+describe('soldes facultatifs (95-1, AC1)', () => {
+	const sans = { openingBalance: '', closingBalance: '' };
+
+	it('aucun solde : « Enregistrer » n’est bloqué ni par les soldes ni par l’écart', () => {
+		expect(saveBlockReason(input(sans), OK)).toBeNull();
+		expect(saveBlockReason(input({ openingBalance: '  ', closingBalance: '\t' }), OK)).toBeNull();
+	});
+
+	it('aucun solde : ni solde calculé ni écart', () => {
+		const t = computeManualTotals(input(sans));
+		expect(t.computedClosing).toBeNull();
+		expect(t.enteredClosing).toBeNull();
+		expect(t.gap).toBeNull();
+	});
+
+	it('un 0 saisi est un solde : l’écart reste exigé', () => {
+		expect(saveBlockReason(input({ openingBalance: '0', closingBalance: '0' }), OK)).toEqual({ kind: 'gap' });
+		expect(saveBlockReason(input({ openingBalance: '0', closingBalance: '-80.00' }), OK)).toBeNull();
+	});
+
+	it('un seul solde est refusé, dans les deux sens', () => {
+		expect(saveBlockReason(input({ closingBalance: '' }), OK)).toEqual({ kind: 'balances-incomplete' });
+		expect(saveBlockReason(input({ openingBalance: ' ' }), OK)).toEqual({ kind: 'balances-incomplete' });
+	});
+
+	it('« aucun solde » se juge sur la chaîne vide : un solde mal formé est une erreur, pas une absence', () => {
+		expect(saveBlockReason(input({ openingBalance: 'abc', closingBalance: '' }), OK)).toEqual({ kind: 'balances' });
+		expect(saveBlockReason(input({ openingBalance: '', closingBalance: '1,2,3' }), OK)).toEqual({ kind: 'balances' });
+		expect(saveBlockReason(input({ openingBalance: 'abc', closingBalance: 'abc' }), OK)).toEqual({ kind: 'balances' });
+	});
+
+	it('le corps envoie des chaînes vides pour les soldes absents', () => {
+		const { body } = buildManualStatementBody(input(sans), {
+			confirmDuplicateFile: false,
+			confirmDuplicateLines: false,
+			confirmOpeningBalanceGap: false,
+		});
+		expect(body.openingBalance).toBe('');
+		expect(body.closingBalance).toBe('');
 	});
 });
 
@@ -392,7 +438,27 @@ describe('describeManualError — les autres refus (AC-22)', () => {
 				{ status: 422, code: 'BANK_IMPORT_DUPLICATE_FILE', message: 'Ce fichier a déjà été importé.' },
 				[0],
 			),
-		).toEqual({ kind: 'duplicate-file' });
+		).toEqual({ kind: 'duplicate-file', existingImportId: null });
+	});
+
+	it('75-4 (D7) — le relevé identique porte l’identifiant de l’import existant, `null` sinon', () => {
+		expect(
+			describeManualError(
+				{
+					status: 422,
+					code: 'BANK_IMPORT_DUPLICATE_FILE',
+					message: 'x',
+					details: { existingImportId: 42, existingFilename: 'f' },
+				},
+				[0],
+			),
+		).toEqual({ kind: 'duplicate-file', existingImportId: 42 });
+		expect(
+			describeManualError(
+				{ status: 422, code: 'BANK_IMPORT_DUPLICATE_FILE', message: 'x', details: { existingImportId: '42' } },
+				[0],
+			),
+		).toEqual({ kind: 'duplicate-file', existingImportId: null });
 	});
 
 	it('les autres refus du serveur gardent leur message traduit', () => {
@@ -413,5 +479,72 @@ describe('describeManualError — les autres refus (AC-22)', () => {
 				[0, 1],
 			),
 		).toEqual({ kind: 'message', message });
+	});
+});
+
+// Story 75-4 (#1366, T9) — la relecture propose, elle ne tranche pas : les relevés du
+// compte qui couvrent la même période (et portent le même numéro si le corps en a un).
+describe('matchingStatements (75-4, T9)', () => {
+	const stmt = (o: Record<string, unknown> = {}) =>
+		({
+			id: 1,
+			bankAccountId: 3,
+			filename: 'f',
+			fileHash: 'h',
+			sourceFormat: 'manual',
+			statementId: null,
+			periodFrom: '2026-09-01',
+			periodTo: '2026-09-30',
+			openingBalance: null,
+			closingBalance: null,
+			transactionCount: 2,
+			importedAt: '2026-10-01T10:00:00',
+			...o,
+		}) as never;
+	const body = (o: Record<string, unknown> = {}) =>
+		({
+			bankAccountId: 3,
+			periodFrom: '2026-09-01',
+			periodTo: '2026-09-30',
+			statementNumber: null,
+			openingBalance: '1000.00',
+			closingBalance: '920.00',
+			lines: [],
+			confirmDuplicateFile: false,
+			confirmDuplicateLines: false,
+			confirmOpeningBalanceGap: false,
+			...o,
+		}) as never;
+
+	it('même période : proposé ; autre début ou autre fin : écarté', () => {
+		const items = [
+			stmt({ id: 1 }),
+			stmt({ id: 2, periodFrom: '2026-08-01' }),
+			stmt({ id: 3, periodTo: '2026-10-31' }),
+		];
+		expect(matchingStatements(items, body()).map((i) => i.id)).toEqual([1]);
+	});
+
+	it('numéro du corps `null` : le numéro du relevé est ignoré', () => {
+		const items = [stmt({ id: 1, statementId: 'A/1' }), stmt({ id: 2, statementId: null })];
+		expect(matchingStatements(items, body()).map((i) => i.id)).toEqual([1, 2]);
+	});
+
+	it('numéro du corps présent : égalité stricte', () => {
+		const items = [
+			stmt({ id: 1, statementId: 'A/1' }),
+			stmt({ id: 2, statementId: 'A/2' }),
+			stmt({ id: 3, statementId: null }),
+		];
+		expect(matchingStatements(items, body({ statementNumber: 'A/1' })).map((i) => i.id)).toEqual([1]);
+	});
+
+	it('plusieurs relevés de la période : tous, dans l’ordre reçu ; liste vide : rien', () => {
+		expect(matchingStatements([stmt({ id: 5 }), stmt({ id: 4 })], body()).map((i) => i.id)).toEqual([5, 4]);
+		expect(matchingStatements([], body())).toEqual([]);
+	});
+
+	it('ne retient que les relevés du compte du corps', () => {
+		expect(matchingStatements([stmt({ id: 1, bankAccountId: 9 })], body())).toEqual([]);
 	});
 });

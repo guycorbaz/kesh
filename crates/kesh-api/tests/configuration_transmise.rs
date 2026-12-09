@@ -372,6 +372,12 @@ fn lire(relatif: &str) -> String {
         .unwrap_or_else(|e| panic!("lecture de {} impossible : {e}", chemin.display()))
 }
 
+/// Un manuel coupé en chapitres (story 77-0), lu **assemblé** : le maître dont chaque
+/// `\input{chapitres/…}` est remplacé par son fichier. `lire` reste brut.
+fn lire_assemble(relatif: &str) -> String {
+    manuel::texte_manuel_assemble(&racine().join(relatif))
+}
+
 /// L'ensemble lu, **calculé** depuis le code par (L).
 fn lues() -> BTreeSet<&'static str> {
     analyse_depot().noms.iter().map(String::as_str).collect()
@@ -1197,26 +1203,49 @@ fn corpus_texte() -> Vec<(String, String)> {
     for locale in ["de-CH", "en-CH", "fr-CH", "it-CH"] {
         fichiers.push(format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
     }
-    let mut tex: Vec<String> = std::fs::read_dir(racine().join("docs/manual/fr"))
-        .expect("docs/manual/fr lisible")
-        .filter_map(|e| e.ok())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".tex"))
-        .map(|n| format!("docs/manual/fr/{n}"))
-        .collect();
+    // Maîtres bruts et chapitres (story 77-0) : marche récursive, triée, chaque texte lu une
+    // fois — un manuel coupé n'a plus de texte dans son maître.
+    let mut tex: Vec<String> = Vec::new();
+    let mut pile = vec!["docs/manual/fr".to_string()];
+    while let Some(dossier) = pile.pop() {
+        for e in std::fs::read_dir(racine().join(&dossier))
+            .unwrap_or_else(|e| panic!("{dossier} illisible : {e}"))
+            .filter_map(|e| e.ok())
+        {
+            let nom = format!("{dossier}/{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() {
+                pile.push(nom);
+            } else if nom.ends_with(".tex") {
+                tex.push(nom);
+            }
+        }
+    }
     tex.sort();
+    // Positif de lecture dérivé de la liste fermée (D7, D17) : les trois maîtres et chaque
+    // chapitre de la liste, non vide.
+    let liste = manuel::liste_chapitres();
     assert!(
-        !tex.is_empty(),
-        "aucun .tex dans docs/manual/fr — test muet"
+        tex.len() >= liste.len() + 3,
+        "corpus : {} .tex lus, {} chapitres listés + 3 maîtres attendus — test muet",
+        tex.len(),
+        liste.len()
     );
     fichiers.extend(tex);
-    fichiers
+    let corpus: Vec<(String, String)> = fichiers
         .into_iter()
         .map(|f| {
             let t = lire(&f);
             (f, t)
         })
-        .collect()
+        .collect();
+    for (m, nom) in &liste {
+        let f = format!("{}/{nom}.tex", manuel::dossier_chapitres(m));
+        assert!(
+            corpus.iter().any(|(n, t)| *n == f && !t.trim().is_empty()),
+            "corpus : {f} (chapitre de la liste) absent ou vide"
+        );
+    }
+    corpus
 }
 
 // ---------------------------------------------------------------------------
@@ -2369,19 +2398,28 @@ fn la_feature_de_test_n_entre_pas_en_production() {
 }
 
 /// Les features de chaque ligne de `paquet` (dépendance, donc précédée d'une espace) dans une
-/// sortie de `cargo tree -f "{p} {f}"` (`├── kesh-qrbill v0.19.0 (/chemin) test-support`,
-/// suivie de ` (*)` si le paquet est déjà développé plus haut) : la liste qui suit la
-/// parenthèse du chemin, séparée par des virgules. Une entrée par occurrence du paquet.
+/// sortie de `cargo tree -f "{p} {f}"`, suivie de ` (*)` si le paquet est déjà développé plus
+/// haut. Trois formes, lues **après la version** : un paquet du workspace porte un chemin
+/// (`├── kesh-qrbill v0.19.0 (/chemin) test-support`, que la dernière `)` termine : un chemin
+/// peut en porter, la marque `(proc-macro)` aussi) ; un paquet du registre n'en porte pas
+/// (`tiers v1.0.0 test-support,std`) et ses features suivent directement la version. Les
+/// features sont séparées par des virgules. Une entrée par occurrence du paquet.
 fn features_du_paquet(arbre: &str, paquet: &str) -> Vec<Vec<String>> {
     let marque = format!(" {paquet} v");
     arbre
         .lines()
         .filter_map(|l| {
-            let reste = &l[l.find(&marque)?..];
-            let reste = reste.trim_end().trim_end_matches("(*)").trim_end();
-            let apres = reste.rsplit_once(')').map_or("", |(_, f)| f);
+            let debut = l.find(&marque)? + marque.len();
+            let reste = l[debut..].trim_end().trim_end_matches("(*)").trim_end();
+            // Le jeton de version, puis ce qui le suit.
+            let apres_version = reste.split_once(' ').map_or("", |(_, suite)| suite.trim());
+            let features = if apres_version.starts_with('(') {
+                apres_version.rsplit_once(')').map_or("", |(_, f)| f)
+            } else {
+                apres_version
+            };
             Some(
-                apres
+                features
                     .split(',')
                     .map(|f| f.trim().to_string())
                     .filter(|f| !f.is_empty())
@@ -2392,17 +2430,55 @@ fn features_du_paquet(arbre: &str, paquet: &str) -> Vec<Vec<String>> {
 }
 
 /// Story 49-1b (revue P2, L1) — [`features_du_paquet`] sur des lignes de `cargo tree`.
+///
+/// Story 94-6 (#1402, #1403) : les trois formes de ligne — paquet du registre sans chemin,
+/// chemin portant une parenthèse, paquet racine — sont lues, et la chaîne d'essai porte bien
+/// chacune des lignes (assertions de montage). Mutations : M1 (rendre `[]` sans `)`) rougit
+/// l'assertion `tiers` ; M2 (`rsplit_once` → `split_once`) rougit la ligne à parenthèse ; M3
+/// (marque sans espace de tête) rougit l'assertion `kesh-qrbill` (la première des deux) ; M3r
+/// (la marque sans espace de tête pour `kesh-api` seul) rougit l'assertion de la racine.
 #[test]
 fn s_features_du_paquet() {
     let arbre = "kesh-api v0.19.0 (/d/crates/kesh-api)\n\
                  ├── kesh-qrbill v0.19.0 (/d/crates/kesh-qrbill) test-support\n\
                  │   └── tiers v1.0.0 test-support,std\n\
+                 ├── kesh-qrbill v0.19.0 (/d/crates (x)/kesh-qrbill) test-support  (*)\n\
                  └── kesh-qrbill v0.19.0 (/d/crates/kesh-qrbill)  (*)\n\
                  └── autre-kesh-qrbill v1.0.0 test-support\n";
+    // Montage : chaque ligne lue plus bas est bien dans la chaîne.
+    assert_eq!(
+        arbre.lines().filter(|l| l.contains("tiers v1.0.0")).count(),
+        1
+    );
+    assert_eq!(
+        arbre
+            .lines()
+            .filter(|l| l.contains("crates (x)/kesh-qrbill"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        arbre
+            .lines()
+            .filter(|l| l.starts_with("kesh-api v"))
+            .count(),
+        1
+    );
     assert_eq!(
         features_du_paquet(arbre, "kesh-qrbill"),
-        vec![vec!["test-support".to_string()], vec![]]
+        vec![
+            vec!["test-support".to_string()],
+            vec!["test-support".to_string()],
+            vec![]
+        ]
     );
+    // Un paquet du registre n'a pas de chemin : ses features suivent directement la version.
+    assert_eq!(
+        features_du_paquet(arbre, "tiers"),
+        vec![vec!["test-support".to_string(), "std".to_string()]]
+    );
+    // La racine (sans espace de tête) n'est pas une dépendance : la garde ne la cherche pas.
+    assert!(features_du_paquet(arbre, "kesh-api").is_empty());
     assert!(features_du_paquet(arbre, "absent").is_empty());
 }
 
@@ -3174,7 +3250,7 @@ const EXEC_SYNOLOGY_ATTENDUS: usize = 0;
 /// G16 garde leur réseau et leur service.
 #[test]
 fn les_services_cites_existent() {
-    let source = manuel::desechapper(&lire(MANUEL_ADMIN));
+    let source = manuel::desechapper(&lire_assemble(MANUEL_ADMIN));
     let synology = manuel::sections_synology(&source);
     let (prod, _) = services_et_volumes(&lire("docker-compose.prod.yml"));
     let (standard, _) = services_et_volumes(&lire("docker-compose.yml"));
@@ -3242,7 +3318,7 @@ fn les_services_cites_existent() {
 /// compose standard sur DSM y loge légitimement les siens).
 #[test]
 fn les_volumes_cites_existent() {
-    let source = manuel::desechapper(&lire(MANUEL_ADMIN));
+    let source = manuel::desechapper(&lire_assemble(MANUEL_ADMIN));
     let synology = manuel::sections_synology(&source);
     let (_, volumes) = services_et_volumes(&lire("docker-compose.yml"));
     assert!(!volumes.is_empty(), "docker-compose.yml : aucun volume lu");
@@ -3499,7 +3575,7 @@ fn defaut_script(texte: &str, var: &str) -> Option<String> {
 /// `pdftotext -layout` et `Overfull \hbox` journalisés au Dev Agent Record).
 #[test]
 fn synology_sauvegarde_la_base_par_le_dump() {
-    let brut = lire(MANUEL_ADMIN);
+    let brut = lire_assemble(MANUEL_ADMIN);
     let bornes = manuel::sections_synology(&brut);
     let parts: Vec<&str> = bornes.iter().map(|(d, f)| &brut[*d..*f]).collect();
     // Assertion de montage : les deux sections sont bien celles attendues.

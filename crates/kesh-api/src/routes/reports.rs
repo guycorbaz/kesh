@@ -22,7 +22,7 @@
 use axum::{
     Extension, Json,
     body::Body,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{StatusCode, header},
     response::Response,
 };
@@ -31,9 +31,9 @@ use kesh_db::entities::journal_entry::Journal;
 use kesh_report::pdf::{ProjectExpensesPdfLabels, ProjectReturnPdfLabels, VatPdfLabels};
 use kesh_report::project_report::ProjectPeriodMode;
 use kesh_report::{
-    AgedReceivables, AvecGroupes, BalanceSheet, GeneralLedger, HomepageSummary, IncomeStatement,
-    JournalReport, LigneBalanceGroupee, PdfContext, ProjectExpensesReport, ProjectReturnReport,
-    ReportPeriod, SectionsBilan, SectionsResultat, TrialBalance, VatReport,
+    AccountSummary, AgedReceivables, AvecGroupes, BalanceSheet, GeneralLedger, HomepageSummary,
+    IncomeStatement, JournalReport, LigneBalanceGroupee, PdfContext, ProjectExpensesReport,
+    ProjectReturnReport, ReportPeriod, SectionsBilan, SectionsResultat, TrialBalance, VatReport,
     render_aged_receivables_csv, render_general_ledger_csv, render_general_ledger_pdf,
     render_grouped_balance_sheet_csv, render_grouped_balance_sheet_pdf,
     render_grouped_income_statement_csv, render_grouped_income_statement_pdf,
@@ -347,8 +347,22 @@ pub async fn get_income_statement(
     Ok(Json(rapport.afficher(&state.trace()).await))
 }
 
+/// Query de [`homepage_summary`] (Story 95-5, #1951) : deux paramètres facultatifs,
+/// exclusifs l'un de l'autre. Une valeur mal formée (`fiscalYearId=abc`,
+/// `defaultFiscalYear=oui`) est refusée par l'extracteur en `400` au corps texte brut.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomepageSummaryQuery {
+    /// L'exercice demandé, quel que soit son statut ou sa date.
+    pub fiscal_year_id: Option<i64>,
+    /// `true` : le serveur applique la règle de défaut de l'accueil ; `false` = absent.
+    pub default_fiscal_year: Option<bool>,
+}
+
 /// `GET /api/v1/reports/homepage-summary` — les chiffres des graphiques de
-/// l'accueil, pour l'exercice ouvert à la date du jour (Story 33-3a, #918).
+/// l'accueil (Story 33-3a, #918) : sans paramètre, l'exercice ouvert à la date du
+/// jour ; `fiscalYearId` ou `defaultFiscalYear=true` (Story 95-5, #1951) choisissent
+/// l'exercice.
 ///
 /// Sans le préfixe `get_` des neuf autres handlers de rapport : celui-ci **ne
 /// trace pas** (`rapports::synthese_accueil`, C-e332-11), et la garde
@@ -356,10 +370,43 @@ pub async fn get_income_statement(
 pub async fn homepage_summary(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    Query(query): Query<HomepageSummaryQuery>,
 ) -> Result<Json<HomepageSummary>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
-    let synthese = rapports::synthese_accueil(&acces, &state.lecture()).await?;
+    let synthese = rapports::synthese_accueil(
+        &acces,
+        &state.lecture(),
+        query.fiscal_year_id,
+        query.default_fiscal_year.unwrap_or(false),
+    )
+    .await?;
     Ok(Json(synthese))
+}
+
+/// Query de [`account_summary`] : la date du résumé, facultative.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSummaryQuery {
+    pub date: Option<NaiveDate>,
+}
+
+/// `GET /api/v1/accounts/{id}/summary?date=AAAA-MM-JJ` — le résumé d'un compte
+/// pour la bulle d'information « i » (Story 74-4a) : nom, solde d'ouverture de
+/// l'exercice en cours à la date, solde à la date, cinq derniers mouvements.
+///
+/// Sans le préfixe `get_` des neuf handlers de rapport : celui-ci **ne trace
+/// pas** (`rapports::resume_compte`, comme `homepage_summary`), et la garde
+/// `ac10_vii_le_bon_usage_a_chaque_handler` les tient tous par ce préfixe.
+pub async fn account_summary(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(account_id): Path<i64>,
+    Query(query): Query<AccountSummaryQuery>,
+) -> Result<Json<AccountSummary>, AppError> {
+    crate::dates_recues::borner_opt(query.date, "date")?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let resume = rapports::resume_compte(&acces, &state.lecture(), account_id, query.date).await?;
+    Ok(Json(resume))
 }
 
 /// GET /api/v1/reports/trial-balance

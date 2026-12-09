@@ -40,10 +40,10 @@ describe('AccountLink (55-2)', () => {
 		expect(a.getAttribute('data-testid')).toBe('lien-1020');
 	});
 
-	it('la classe est la décision D17, à l’octet : couleur et soulignement léger au repos', () => {
+	it('la classe à l’octet : le bleu des liens (98-2, D1) et le soulignement léger au repos (D17)', () => {
 		// Mutation : `LINK_CLASS` sans `underline` (le lien ne se voit plus sans la couleur) → rouge.
 		expect(LINK_CLASS).toBe(
-			'text-indigo-700 underline decoration-indigo-700/40 underline-offset-2 hover:decoration-current',
+			'text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current',
 		);
 		expect(LINK_CLASS.split(' ')).toContain('underline');
 		expect(LINK_UNDERLINE_CLASS).toBe('underline decoration-current/40 underline-offset-2 hover:decoration-current');
@@ -229,5 +229,25 @@ describe('AccountLink (56-5, `hideUnresolved`)', () => {
 		expect(getByRole('link', { name: '1020' }).getAttribute('href')).toBe(
 			'/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31',
 		);
+	});
+
+	it('74-4a (AC-10) : `newTab` ajoute `target`, `rel` et la mention lue ; sans, rendu inchangé', () => {
+		const { getByTestId } = render(AccountLink, {
+			accountId: 5,
+			label: 'Ouvrir le grand livre',
+			from: '2026-01-01',
+			to: '2026-06-30',
+			newTab: true,
+			testId: 'nt',
+		});
+		const a = getByTestId('nt');
+		expect(a.getAttribute('target')).toBe('_blank');
+		expect(a.getAttribute('rel')).toBe('noopener');
+		expect(a.querySelector('.sr-only')).not.toBeNull();
+		const b = render(AccountLink, { accountId: 5, number: '1020', from: '2026-01-01', to: '2026-06-30', testId: 'sans' });
+		const c = b.getByTestId('sans');
+		expect(c.hasAttribute('target')).toBe(false);
+		expect(c.hasAttribute('rel')).toBe(false);
+		expect(c.textContent).toBe('1020');
 	});
 });

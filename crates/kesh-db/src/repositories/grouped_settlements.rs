@@ -261,6 +261,10 @@ pub enum GroupRefusal {
     DifferenceAccountInForeignCurrency { account_id: i64, currency: String },
     /// Une fraction de centime à passer sans compte de différences d'arrondi.
     RoundingAccountNotConfigured,
+    /// Story 67-1a (D27) — l'excédent du groupe porte des frais de rappel non
+    /// encaissés (`fees`, la part qui irait au produit), mais aucun compte de produit
+    /// des frais utilisable n'est désigné (`DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`).
+    DunningFeeAccountNotConfigured { fees: Decimal },
     /// La date de l'écriture est dans une période verrouillée.
     PeriodLocked {
         locked_through: NaiveDate,
@@ -399,6 +403,10 @@ pub struct GroupedInvoiceRef {
     pub line_id: i64,
     /// Le montant soldé, **brut** (quatre décimales).
     pub amount: Decimal,
+    /// Story 67-1a — la part de l'excédent portée au produit des frais de rappel
+    /// de cette facture (`invoice_settlements.fee_amount`), au centime ; 0 côté
+    /// fournisseur.
+    pub fee_amount: Decimal,
 }
 
 /// Ce que rend un règlement groupé réussi.
@@ -408,8 +416,13 @@ pub struct GroupedSettlement {
     pub journal_entry_id: i64,
     /// L'entrée `reconciliation.accepted` (les `invoice.paid` la citent).
     pub reconciliation_audit_id: i64,
-    /// La différence décomposée (D4 bis, décision de Guy du 2026-11-17).
+    /// La différence décomposée (D4 bis, décision de Guy du 2026-11-17), **nette
+    /// des frais de rappel** encaissés (Story 67-1a) : `d = |montant| − Σ apports
+    /// bruts − fees`.
     pub decomposition: Decomposition,
+    /// Story 67-1a — le total des frais de rappel encaissés par le groupe (la
+    /// ligne de produit des frais) ; 0 sans frais et côté fournisseur.
+    pub fees: Decimal,
     /// Le compte de l'écart `gap`, choisi par l'utilisateur ; `None` sans
     /// écart.
     pub difference_account_id: Option<i64>,
@@ -473,6 +486,27 @@ struct ClientMember {
     invoice: Invoice,
     raw_due: Decimal,
     receivable_account_id: i64,
+    /// Story 67-1a — les frais de rappel non encaissés, lus sur l'instantané du
+    /// geste (sans verrou des rappels : le contrôle de version de l'étape 9 garde).
+    unpaid_fees: Decimal,
+}
+
+/// Story 67-1a (D27, M-P2-2) — **la répartition de l'excédent d'un groupe client**
+/// aux frais de rappel non encaissés de ses factures, pure : `excess` est l'écart
+/// **au centime** `e₀` (sans plafond) ; s'il est positif, `min(e₀, Σ unpaid)` se
+/// répartit **dans l'ordre des membres** (identifiant de facture croissant), chaque
+/// facture recevant au plus ses frais non encaissés. Toutes les parts sont au
+/// centime (`unpaid` et `e₀` le sont). Rend une part par membre.
+pub fn allocate_group_fees(excess: Decimal, unpaid: &[Decimal]) -> Vec<Decimal> {
+    let mut rest = excess.max(Decimal::ZERO);
+    unpaid
+        .iter()
+        .map(|u| {
+            let part = rest.min((*u).max(Decimal::ZERO));
+            rest -= part;
+            part
+        })
+        .collect()
 }
 
 /// **Règle plusieurs factures clients par une transaction au crédit**, dans la
@@ -658,10 +692,12 @@ async fn settle_client_inner(
                 tolerance_days: window.tolerance_days,
             }));
         }
+        let unpaid_fees = super::invoice_reminders::unpaid_fees(&mut **tx, company_id, *id).await?;
         members.push(ClientMember {
             invoice,
             raw_due,
             receivable_account_id,
+            unpaid_fees,
         });
     }
 
@@ -707,13 +743,51 @@ async fn settle_client_inner(
         .await?));
     }
 
-    // (6) La différence (C-43-16, D4 bis), puis les comptes qu'elle exige — la
-    //     règle commune aux deux familles (`difference_accounts`), côté créance.
+    // (6) Story 67-1a (D27, M-P2-2) — d'abord l'excédent AU CENTIME, sans plafond
+    //     (`e₀`) ; s'il est positif, il va aux frais de rappel non encaissés des
+    //     membres, dans leur ordre (identifiant croissant), chacun à concurrence de
+    //     ses frais. Puis la différence (C-43-16, D4 bis) sur le montant NET des
+    //     frais, et les comptes qu'elle exige — la règle commune aux deux familles
+    //     (`difference_accounts`), côté créance : seul l'écart résiduel passe le
+    //     plafond et exige un compte d'écart.
     let gross: Vec<Decimal> = members.iter().map(|m| m.raw_due).collect();
+    let excess = group_difference(bt.amount, &gross, Decimal::MAX)
+        .map(|d| d.gap)
+        .unwrap_or(Decimal::ZERO);
+    let unpaid: Vec<Decimal> = members.iter().map(|m| m.unpaid_fees).collect();
+    let fee_parts = allocate_group_fees(excess, &unpaid);
+    let fees: Decimal = fee_parts.iter().copied().sum();
+    let fee_account_id = if fees > Decimal::ZERO {
+        match super::company_dunning_settings::fee_income_account_for_write(tx, company_id).await {
+            Ok(id) => {
+                if let Some(m) = members.iter().find(|m| m.receivable_account_id == id) {
+                    return Ok(Err(claim_refusal(
+                        tx,
+                        company_id,
+                        SettlementAccountRole::DunningFeeIncome,
+                        id,
+                        None,
+                        Some(GroupedPiece {
+                            document: GroupedDocument::Invoice(m.invoice.id),
+                            number: m.invoice.invoice_number.clone(),
+                        }),
+                    )
+                    .await?));
+                }
+                Some(id)
+            }
+            Err(DbError::DunningFeeAccountNotConfigured) => {
+                return Ok(Err(GroupRefusal::DunningFeeAccountNotConfigured { fees }));
+            }
+            Err(e) => return Err(e),
+        }
+    } else {
+        None
+    };
     let accounts = match difference_accounts(
         tx,
         company_id,
-        bt.amount,
+        bt.amount - fees,
         &gross,
         &receivables,
         ClaimSide::Receivable,
@@ -744,6 +818,18 @@ async fn settle_client_inner(
             credit: m.raw_due,
             // Le projet de la facture, estampillé sans validation (D7, C-43-20).
             project_id: m.invoice.project_id,
+            foreign: None,
+        });
+    }
+    // Story 67-1a (M-P2-3) : la ligne de produit des frais, APRÈS les lignes de
+    // tiers et AVANT l'arrondi et l'écart — sa place la fait reconnaître à la
+    // relecture (`difference_account_of`), jamais son compte.
+    if let Some(account_id) = fee_account_id {
+        lines.push(NewJournalEntryLine {
+            account_id,
+            debit: Decimal::ZERO,
+            credit: fees,
+            project_id: None,
             foreign: None,
         });
     }
@@ -783,7 +869,7 @@ async fn settle_client_inner(
 
     // (8) Une ligne `invoice_settlements` par facture.
     let mut refs: Vec<GroupedInvoiceRef> = Vec::with_capacity(members.len());
-    for (m, line_id) in members.iter().zip(&line_ids) {
+    for ((m, line_id), fee_amount) in members.iter().zip(&line_ids).zip(&fee_parts) {
         let s = super::invoice_settlements::create_in_tx(
             tx,
             NewInvoiceSettlement {
@@ -792,6 +878,9 @@ async fn settle_client_inner(
                 journal_entry_id,
                 journal_entry_line_id: Some(*line_id),
                 amount: m.raw_due,
+                // Story 67-1a (D27) : la part de l'excédent portée aux frais de
+                // rappel de cette facture.
+                fee_amount: *fee_amount,
                 settled_on: value_date,
                 kind: crate::entities::SettlementKind::Choice(
                     crate::entities::SettlementChoice::BankTransfer { bank_account_id },
@@ -806,6 +895,7 @@ async fn settle_client_inner(
             settlement_id: Some(s.id),
             line_id: *line_id,
             amount: m.raw_due,
+            fee_amount: *fee_amount,
         });
     }
 
@@ -882,15 +972,20 @@ async fn settle_client_inner(
                 "journal_entry_id": journal_entry_id,
                 "batch_size": batch_size,
                 "paid_amount": bt.amount,
+                // Story 67-1a (M-P2-4) : la différence est nette des frais ; ceux-ci
+                // à part, au total et par facture.
                 "difference": decomposition.difference,
                 "rounding_difference": decomposition.rounding_difference,
                 "gap": decomposition.gap,
                 "difference_account_id": difference_line_account_id,
+                "fees": fees,
+                "dunning_fee_account_id": fee_account_id,
                 "invoices": refs
                     .iter()
                     .map(|i| serde_json::json!({
                         "invoice_id": i.id,
                         "settled_amount": i.amount,
+                        "fee_amount": i.fee_amount,
                     }))
                     .collect::<Vec<_>>(),
             })),
@@ -927,6 +1022,7 @@ async fn settle_client_inner(
         journal_entry_id,
         reconciliation_audit_id: accepted.id,
         decomposition,
+        fees,
         difference_account_id: difference_line_account_id,
         invoices: refs,
     }))
@@ -1220,7 +1316,14 @@ pub struct GroupedViewInvoice {
     pub number: Option<String>,
     /// Le montant soldé, brut.
     pub amount: Decimal,
+    /// Story 67-1a — la part de frais de rappel encaissée pour cette facture
+    /// (`invoice_settlements.fee_amount`) ; 0 côté fournisseur.
+    pub fee_amount: Decimal,
 }
+
+/// Une facture client d'une écriture groupée : `(règlement, facture, numéro,
+/// montant soldé brut, part de frais de rappel)`.
+pub(crate) type ClientGroupMember = (i64, i64, Option<String>, Decimal, Decimal);
 
 /// Les factures clients d'une écriture groupée, par identifiant croissant, avec
 /// leur numéro — lecture **ordinaire** (jointure sur `invoices`, sans verrou).
@@ -1234,9 +1337,9 @@ pub(crate) async fn client_members(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     entry_id: i64,
-) -> Result<Vec<(i64, i64, Option<String>, Decimal)>, DbError> {
+) -> Result<Vec<ClientGroupMember>, DbError> {
     sqlx::query_as(
-        "SELECT s.id, s.invoice_id, i.invoice_number, s.amount \
+        "SELECT s.id, s.invoice_id, i.invoice_number, s.amount, s.fee_amount \
          FROM invoice_settlements s \
          JOIN invoices i ON i.id = s.invoice_id AND i.company_id = s.company_id \
          WHERE s.company_id = ? AND s.journal_entry_id = ? ORDER BY s.invoice_id",
@@ -1354,11 +1457,12 @@ pub(crate) async fn view_members(
     if !clients.is_empty() {
         return Ok(clients
             .into_iter()
-            .map(|(_, id, number, amount)| GroupedViewInvoice {
+            .map(|(_, id, number, amount, fee_amount)| GroupedViewInvoice {
                 kind: GroupFamily::Client,
                 id,
                 number,
                 amount,
+                fee_amount,
             })
             .collect());
     }
@@ -1370,6 +1474,7 @@ pub(crate) async fn view_members(
             id: m.id,
             number: m.number,
             amount: m.amount,
+            fee_amount: Decimal::ZERO,
         })
         .collect())
 }
@@ -1378,19 +1483,24 @@ pub(crate) async fn view_members(
 /// (pour la vue, 43-2) ; `None` sans écart.
 ///
 /// L'écriture porte, dans l'ordre d'insertion (`line_order`, D2) : la banque,
-/// une ligne de tiers par facture, la ligne d'arrondi si l'arrondi est non nul,
-/// puis la ligne d'écart si l'écart est non nul. Les deux se **recalculent**
-/// par [`group_difference`] — déterministe — depuis le montant de la ligne de
-/// banque et les montants bruts des règlements (plafond sans objet ici) : c'est
-/// ce qui sépare les deux lignes même quand l'utilisateur a choisi pour l'écart
-/// le compte d'arrondi, et même sous l'arrondi automatique.
+/// une ligne de tiers par facture, la ligne de produit des frais de rappel si le
+/// groupe en a encaissé (Story 67-1a), la ligne d'arrondi si l'arrondi est non
+/// nul, puis la ligne d'écart si l'écart est non nul. Les deux dernières se
+/// **recalculent** par [`group_difference`] — déterministe — depuis le montant de
+/// la ligne de banque **net des frais** (`Σ invoice_settlements.fee_amount` de
+/// l'écriture) et les montants bruts des règlements (plafond sans objet ici) :
+/// c'est ce qui sépare les lignes même quand l'utilisateur a choisi pour l'écart
+/// le compte d'arrondi ou celui des frais, et même sous l'arrondi automatique. La
+/// ligne de frais se reconnaît par sa **position**, jamais par le compte désigné,
+/// que la société peut changer après le règlement.
 pub(crate) async fn difference_account_of(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     entry_id: i64,
 ) -> Result<Option<i64>, DbError> {
-    let amounts: Vec<Decimal> = sqlx::query_scalar(
-        "SELECT amount FROM invoice_settlements WHERE company_id = ? AND journal_entry_id = ?",
+    let rows: Vec<(Decimal, Decimal)> = sqlx::query_as(
+        "SELECT amount, fee_amount FROM invoice_settlements \
+         WHERE company_id = ? AND journal_entry_id = ?",
     )
     .bind(company_id)
     .bind(entry_id)
@@ -1398,9 +1508,11 @@ pub(crate) async fn difference_account_of(
     .await
     .map_err(map_db_error)?;
     // Story 43-1b (AC6 bis) : sans règlement client, le groupe est fournisseur.
-    if amounts.is_empty() {
+    if rows.is_empty() {
         return supplier_difference_account_of(conn, company_id, entry_id).await;
     }
+    let amounts: Vec<Decimal> = rows.iter().map(|(a, _)| *a).collect();
+    let fees: Decimal = rows.iter().map(|(_, f)| *f).sum();
     let lines: Vec<(i64, Decimal)> = sqlx::query_as(
         "SELECT jel.account_id, jel.debit + jel.credit FROM journal_entry_lines jel \
          JOIN journal_entries je ON je.id = jel.entry_id \
@@ -1422,12 +1534,15 @@ pub(crate) async fn difference_account_of(
     let Some((_, paid)) = lines.first() else {
         return Err(malformee("aucune ligne"));
     };
-    let d = group_difference(*paid, &amounts, Decimal::MAX)
+    let d = group_difference(*paid - fees, &amounts, Decimal::MAX)
         .map_err(|r| malformee(&format!("décomposition {r:?}")))?;
     if d.gap.is_zero() {
         return Ok(None);
     }
-    let skip = 1 + amounts.len() + usize::from(!d.rounding_difference.is_zero());
+    let skip = 1
+        + amounts.len()
+        + usize::from(fees > Decimal::ZERO)
+        + usize::from(!d.rounding_difference.is_zero());
     lines
         .get(skip)
         .map(|(account, _)| Some(*account))
@@ -1630,10 +1745,10 @@ pub(crate) async fn group_cancel_blocker(
     DbError,
 > {
     let members = client_members(conn, company_id, entry_id).await?;
-    let Some((_, first_invoice, first_number, _)) = members.first().cloned() else {
+    let Some((_, first_invoice, first_number, _, _)) = members.first().cloned() else {
         return supplier_group_cancel_blocker(conn, company_id, entry_id, unlinking).await;
     };
-    for (settlement_id, invoice_id, number, _) in members {
+    for (settlement_id, invoice_id, number, _, _) in members {
         let (_, head) = super::invoice_settlements_write::settlement_cancel_head(
             conn,
             company_id,
@@ -1793,7 +1908,7 @@ pub async fn cancel_in_tx(
     super::bank_accounts::ensure_open_in_tx(tx, company_id, bt.bank_account_id).await?;
     // Les numéros, maintenant que l'instantané naît après le verrou.
     let members = client_members(tx, company_id, entry_id).await?;
-    let lus: Vec<(i64, i64)> = members.iter().map(|(s, i, _, _)| (*s, *i)).collect();
+    let lus: Vec<(i64, i64)> = members.iter().map(|(s, i, _, _, _)| (*s, *i)).collect();
     if lus != tenus {
         return Err(DbError::Invariant(format!(
             "dé-rapprochement groupé : les règlements lus ({lus:?}) ne sont pas ceux \
@@ -1817,7 +1932,7 @@ pub async fn cancel_in_tx(
     unlink_group_transaction_in_tx(tx, company_id, bt).await?;
 
     // (3) Le délettrage de chaque pièce.
-    for (_, invoice_id, _, _) in &members {
+    for (_, invoice_id, _, _, _) in &members {
         super::letterings::dissolve_invoice_document_group_in_tx(
             tx,
             company_id,
@@ -1853,7 +1968,7 @@ pub async fn cancel_in_tx(
     // (6) Chaque facture : `paid_at` projeté, version.
     let mut invoices = Vec::with_capacity(members.len());
     let mut dues = Vec::with_capacity(members.len());
-    for (_, invoice_id, number, amount) in &members {
+    for (_, invoice_id, number, amount, fee) in &members {
         let due_after = super::invoice_settlements::amount_due(&mut **tx, *invoice_id).await?;
         let sql = if due_after > Decimal::ZERO {
             "UPDATE invoices SET paid_at = NULL, version = version + 1, updated_at = NOW(3) \
@@ -1878,13 +1993,14 @@ pub async fn cancel_in_tx(
             id: *invoice_id,
             number: number.clone(),
             amount: *amount,
+            fee_amount: *fee,
         });
         dues.push(due_after);
     }
 
     // (7) La revérification du compte, puis l'audit.
     super::bank_accounts::recheck_open_locked_in_tx(tx, company_id, bt.bank_account_id).await?;
-    for ((settlement_id, invoice_id, _, amount), due_after) in members.iter().zip(&dues) {
+    for ((settlement_id, invoice_id, _, amount, fee), due_after) in members.iter().zip(&dues) {
         super::audit_log::insert_in_tx(
             tx,
             NewAuditLogEntry::par(
@@ -1895,6 +2011,7 @@ pub async fn cancel_in_tx(
                 Some(serde_json::json!({
                     "settlementId": settlement_id,
                     "settledAmount": amount,
+                    "feeAmount": fee,
                     "settlementJournalEntryId": entry_id,
                     "reversalJournalEntryId": reversal.entry.id,
                     "amountDueAfter": due_after,
@@ -1914,11 +2031,13 @@ pub async fn cancel_in_tx(
             "invoices",
             members
                 .iter()
-                .map(|(s, i, n, _)| {
+                .map(|(s, i, n, _, fee)| {
                     serde_json::json!({
                         "invoice_id": i,
                         "settlement_id": s,
                         "number": n,
+                        // Story 67-1a : la part de frais de rappel contre-passée.
+                        "feeAmount": fee,
                     })
                 })
                 .collect(),
@@ -2091,6 +2210,7 @@ async fn supplier_cancel_in_tx(
                 id: m.id,
                 number: m.number,
                 amount: m.amount,
+                fee_amount: Decimal::ZERO,
             })
             .collect(),
     })
@@ -2608,6 +2728,7 @@ async fn pay_supplier_inner(
             settlement_id: None,
             line_id: *line_id,
             amount: m.invoice.total_amount,
+            fee_amount: Decimal::ZERO,
         });
     }
 
@@ -2700,6 +2821,7 @@ async fn pay_supplier_inner(
         journal_entry_id,
         reconciliation_audit_id: accepted.id,
         decomposition,
+        fees: Decimal::ZERO,
         difference_account_id: difference_line_account_id,
         invoices: refs,
     }))

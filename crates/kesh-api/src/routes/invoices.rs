@@ -293,6 +293,12 @@ pub struct InvoiceResponse {
     /// produire un chiffre qu'on n'a pas calculé.
     pub amount_settled: Option<Decimal>,
     pub amount_due: Option<Decimal>,
+    /// Story 67-1a — les frais de rappel non encaissés (deux décimales, `0.00`
+    /// sans rappel), rendus par le **détail** d'une facture seulement : la borne
+    /// que l'écran du règlement lit, jamais recalculée côté client. Absent
+    /// ailleurs (non calculé, même discipline que `amountDue`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpaid_reminder_fees: Option<Decimal>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -309,6 +315,12 @@ impl InvoiceResponse {
     pub(crate) fn with_settlement(mut self, settled: Decimal, due: Decimal) -> Self {
         self.amount_settled = Some(settled);
         self.amount_due = Some(due);
+        self
+    }
+
+    /// Story 67-1a — renseigne les frais de rappel non encaissés (détail seul).
+    pub(crate) fn with_unpaid_reminder_fees(mut self, fees: Decimal) -> Self {
+        self.unpaid_reminder_fees = Some(fees);
         self
     }
 
@@ -414,6 +426,7 @@ impl InvoiceResponse {
             is_overdue,
             amount_settled: None,
             amount_due: None,
+            unpaid_reminder_fees: None,
             version: invoice.version,
             created_at: invoice.created_at,
             updated_at: invoice.updated_at,
@@ -769,7 +782,8 @@ pub async fn get_invoice(
     .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
     let response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)
-        .with_settlement(fiche.montant_regle, fiche.reste_du);
+        .with_settlement(fiche.montant_regle, fiche.reste_du)
+        .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
     Ok(Json(match fiche.arrondi_5_centimes {
         Some(arrondi) => response.with_rounding_preview(arrondi),
         None => response,

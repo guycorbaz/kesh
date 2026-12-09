@@ -2,19 +2,82 @@
  * Helpers purs pour les lots de paiement — Story 12.3 (#191).
  */
 
-import Big from 'big.js';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import type { PaymentBatchStatus } from './payment-batches.types';
+import type {
+	PaymentBatchItemResponse,
+	PaymentBatchResponse,
+	PaymentBatchStatus,
+} from './payment-batches.types';
+
+/**
+ * Story 89-1 (#1873, M-7) — pourquoi le fichier d'un lot ne se télécharge plus, ou `null`
+ * s'il se télécharge : lot annulé (`cancelled`), puis lot dont au moins une ligne est libérée
+ * (`partly_released`) — le fichier gardé, s'il en existe un (lot téléchargé), porte encore la
+ * facture libérée. Même ordre que le serveur (`download_pain001`).
+ */
+export function pain001Blocked(
+	batch: Pick<PaymentBatchResponse, 'status' | 'items'>,
+): 'cancelled' | 'partly_released' | null {
+	if (batch.status === 'cancelled') return 'cancelled';
+	if (batch.items.some((i) => i.releasedAt !== null)) return 'partly_released';
+	return null;
+}
+
+/**
+ * Story 89-1 (M-2) — l'avertissement que demande le téléchargement, ou `null`. Un lot confirmé
+ * reçoit toujours `confirmed`, à chaque téléchargement et quel que soit l'état de son fichier
+ * (ses paiements sont comptabilisés : le fichier ne se dépose jamais à la banque). Sinon,
+ * `downloaded` dès le second téléchargement, `unknown` pour un lot d'état inconnu, et aucun au
+ * premier téléchargement d'un lot créé.
+ */
+export function downloadWarningKind(
+	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
+): 'downloaded' | 'unknown' | 'confirmed' | null {
+	// `confirmed` d'abord : c'est l'avertissement le plus fort, il prime sur la date et l'inconnu.
+	if (batch.status === 'confirmed') return 'confirmed';
+	if (batch.pain001FileState === 'downloaded') return 'downloaded';
+	if (batch.pain001FileState === 'unknown') return 'unknown';
+	return null;
+}
+
+/**
+ * Story 89-1 (M-2 ; revue de code P3, LOW-5) — le téléchargement demande-t-il l'avertissement ?
+ * Oui dès que le fichier a déjà été téléchargé, que son état est inconnu, ou que le lot est
+ * confirmé ; jamais au premier téléchargement d'un lot créé tracé.
+ */
+export function needsDownloadWarning(
+	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
+): boolean {
+	return downloadWarningKind(batch) !== null;
+}
+
+/**
+ * Story 89-1 (M-5) — l'annulation ordinaire est-elle permise ? Seulement pour un lot créé
+ * dont le fichier n'a jamais été téléchargé ; sinon, un administrateur l'annule par
+ * `cancel-declared`.
+ */
+export function ordinaryCancelAllowed(
+	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
+): boolean {
+	return batch.status === 'generated' && batch.pain001FileState === 'not_downloaded';
+}
+
+/**
+ * Story 89-1 (M-4, revue de code P1 LOW-1) — le bouton « Libérer » d'une ligne s'affiche-t-il
+ * (pour un administrateur) ? Seulement si le serveur la dit libérable (`releasable`, calculé
+ * par la règle même de la libération : ligne non libérée, qui retient sa facture, lot créé
+ * téléchargé ou confirmé, sans le motif `debit_on_statement`, facture à payer). Une facture
+ * payée par un lot confirmé n'offre donc pas le bouton. Le serveur reste juge
+ * (`PAYMENT_BATCH_ITEM_NOT_RELEASABLE`).
+ */
+export function canReleaseItem(item: Pick<PaymentBatchItemResponse, 'releasable'>): boolean {
+	return item.releasable;
+}
 
 /** Formate un montant (string décimal) au format suisse. `''` si vide/invalide. */
 export function formatBatchTotal(d: string | null | undefined): string {
-	if (!d) return '';
-	try {
-		return formatSwissAmount(new Big(d));
-	} catch {
-		return '';
-	}
+	return formatAmountOr(d, '');
 }
 
 /**
@@ -56,7 +119,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * § *Pattern batch — FailedProposal per-proposal* de `CLAUDE.md`. Seul leur affichage est
  * traduit ; un code inconnu retombe sur sa valeur brute, ce qui vaut mieux qu'une case vide.
  *
- * ⚠️ **Huit codes. Les six premiers libellés sont RELEVÉS, pas inventés** : `SUPPLIER_INVOICE_NOT_FOUND` sur
+ * ⚠️ **Dix codes. Les six premiers libellés sont RELEVÉS, pas inventés** : `SUPPLIER_INVOICE_NOT_FOUND` sur
  * `reminders-error-invoice-not-found`, les deux IBAN sur
  * `imported-supplier-invoices-error-invalid-iban` — **sans** « du créancier », qui ne
  * s'applique pas ici. `SUPPLIER_INVOICE_NOT_OPEN` dit, depuis la Story v017-4b, « Facture qui
@@ -73,7 +136,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * désormais le mot exact de la colonne Statut. Laisser cette ligne de côté aurait rendu le
  * correctif incohérent avec lui-même.
  *
- * ⚠️ **Les deux derniers libellés sont ÉCRITS par la Story 15-6b (#474), non relevés du
+ * ⚠️ **Deux de ces libellés sont ÉCRITS par la Story 15-6b (#474), non relevés du
  * glossaire** : `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` — le compte bancaire du lot est lié au
  * compte créanciers de la facture, dont le règlement écrirait `D 2000 / C 2000` (la facture n'entre
  * pas dans le lot, aucun fichier pain.001 ne la porte) — et `SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED`
@@ -81,12 +144,12 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * pas le compte : le `failed[]` du lot n'affiche que `#id — libellé`, et le compte en cause est
  * celui du compte bancaire choisi à l'écran.
  *
- * ⚠️ **Les huit clés sont écrites en toutes lettres, jamais construites par gabarit.** Une
+ * ⚠️ **Les onze clés sont écrites en toutes lettres, jamais construites par gabarit.** Une
  * clé statique est vue par `i18n-keys.test.ts` dès qu'elle manque d'un catalogue ; une clé
  * dynamique demande un motif déclaré, et une carte peut grandir sans qu'aucune garde ne
  * rougisse — c'est exactement ce qui a été mesuré en passe 4 de la story 23-3.
  */
-export function failedItemLabel(code: string): string {
+export function failedItemLabel(code: string, details?: unknown): string {
 	switch (code) {
 		case 'SUPPLIER_INVOICE_NOT_FOUND':
 			return i18nMsg('payment-batches-failed-supplier-invoice-not-found', 'Facture introuvable');
@@ -115,6 +178,37 @@ export function failedItemLabel(code: string): string {
 				'payment-batches-failed-purchase-entry-malformed',
 				"Écriture d'achat sans ligne de crédit : facture à vérifier"
 			);
+		// Story 89-1 (#1873, #1913, M-3 ; revue de code P1 MEDIUM-4) — la facture est retenue
+		// par un lot téléchargé, à l'état inconnu, confirmé (téléchargé ou non) ou annulé
+		// alors que son fichier avait été téléchargé. Le libellé nomme le lot
+		// (`details.paymentBatchId`) et n'affirme rien du fichier ; `releasable: false`
+		// (lot annulé par le motif `debit_on_statement`) dit que la retenue est définitive.
+		case 'SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH': {
+			const d = (details ?? {}) as { paymentBatchId?: number; releasable?: boolean };
+			const lot = d.paymentBatchId ?? '';
+			return d.releasable === false
+				? i18nMsg(
+						'payment-batches-failed-held-by-payment-batch-final',
+						'Retenue par le lot de paiement n° { $batch } définitivement : réglez-la par la réconciliation',
+						{ batch: lot },
+					)
+				: i18nMsg(
+						'payment-batches-failed-held-by-payment-batch',
+						"Retenue par le lot de paiement n° { $batch } : un administrateur doit d'abord la libérer",
+						{ batch: lot },
+					);
+		}
+		// Story 96-1 (#1844) — facture d'avant la 0.17.0 au total sous le centime : le libellé
+		// montre le total **exact** (`details.totalAmount`, quatre décimales), que l'écran des
+		// lots arrondit à 100.00.
+		case 'SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME': {
+			const d = (details ?? {}) as { totalAmount?: string };
+			return i18nMsg(
+				'payment-batches-failed-supplier-invoice-total-not-at-centime',
+				'Total de { $amount } : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
+				{ amount: formatAmountOr(d.totalAmount, d.totalAmount ?? '', 4) },
+			);
+		}
 		default:
 			return code;
 	}

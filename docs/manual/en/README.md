@@ -1,6 +1,6 @@
 # Kesh Manuals — English translations
 
-⚠️ **Status** : English translations **not yet created**. The canonical version is French in `../fr/`.
+**Status** : the marketing brochure is translated (`marketing-brochure.tex`, built by `make brochure-en`). The user and administration manuals are **not yet translated**. The canonical version is French in `../fr/` : any change to the French brochure must be carried over here.
 
 ## How to contribute a translation
 
@@ -12,6 +12,7 @@ Summary for EN :
    ```bash
    cp ../fr/admin-manual.tex admin-manual.tex
    cp ../fr/user-manual.tex user-manual.tex
+   cp -r ../fr/chapitres chapitres
    cp ../fr/marketing-brochure.tex marketing-brochure.tex
    ```
 2. Adjust the preamble to load English babel :

@@ -1,0 +1,549 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\Needspace{12\baselineskip}
+\section{Installation}\label{sec:installation}
+\keshdebuttroisparties
+\sloppy % commandes et chemins en police fixe : étirer les espaces plutôt que déborder
+
+%%── 7 ──
+\subsection{Choisir la méthode d'installation}
+
+\keshconcept
+
+Docker Compose est la manière la plus simple d'installer Kesh. Il télécharge l'image publiée et la démarre avec sa base de données. Vous n'avez rien à construire.
+
+\keshmiseenoeuvre
+
+Le parcours dépend de votre machine.
+
+\begin{tabularx}{\linewidth}{lX}
+    \toprule
+    \keshtableheader{Votre machine} & \keshtableheader{Suivez} \\
+    \midrule
+    Une machine Linux & les \S\ref{sec:installer-docker} à \S\ref{sec:fermer-acces}, dans l'ordre \\
+    Un NAS Synology & le \S\ref{sec:synology} \\
+    \bottomrule
+\end{tabularx}
+
+Pour servir Kesh en HTTPS, continuez par le \S\ref{sec:servir-https}.
+
+\keshregles
+
+\begin{itemize}
+    \item \texttt{docker compose up -d} télécharge l'image publiée si elle manque sur la machine. Il ne construit rien depuis les sources. % R020
+    \item Une installation sans Docker est possible depuis les sources. Ce manuel n'en décrit pas la procédure. Ses réglages propres sont au \S\ref{sec:changer-port}. % R066
+\end{itemize}
+
+%%── 8 ──
+\subsection{Installer avec Docker Compose}\label{sec:installer-docker}
+
+\keshconcept
+
+Une installation tient dans un dossier. Il contient deux fichiers~: \keshpath{docker-compose.yml} décrit les conteneurs, \keshpath{.env} porte vos réglages et vos secrets.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Créez le dossier de l'installation~:
+\begin{lstlisting}[language=bash]
+sudo mkdir -p /opt/kesh
+sudo chown $USER:$USER /opt/kesh
+cd /opt/kesh
+\end{lstlisting}
+    \item Téléchargez les deux fichiers~:
+\begin{lstlisting}[language=bash]
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0
+curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
+curl -fsSL "$DEPOT/.env.example" -o .env
+\end{lstlisting}
+\end{keshetapes}
+
+Ne démarrez pas encore Kesh. Posez d'abord les secrets (\S\ref{sec:poser-secrets}), la version (\S\ref{sec:fixer-version}) et la protection du premier accès (\S\ref{sec:fermer-acces}).
+
+\keshregles
+
+\begin{itemize}
+    \item L'adresse porte la version que décrit ce manuel, \texttt{v\keshVersion}. Pour une autre version, changez ce numéro. N'employez pas la branche \texttt{main}~: elle peut être en avance sur l'image publiée. % R019
+    \item La deuxième commande \texttt{curl} remplace un fichier \keshpath{.env} déjà présent. Ne la relancez pas sur une installation en service. % R085
+    \item Lancez les commandes \texttt{docker compose} depuis ce dossier. % R086
+\end{itemize}
+
+%%── 9 ──
+\subsection{Poser les secrets du fichier \texttt{.env}}\label{sec:poser-secrets}
+
+\keshconcept
+
+Kesh a besoin de trois secrets~: une clé qui signe les sessions et deux mots de passe pour la base. Aucun n'a de valeur par défaut utilisable.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Générez trois valeurs, en lançant cette commande trois fois~:
+\begin{lstlisting}[language=bash]
+openssl rand -hex 32
+\end{lstlisting}
+    \item Ouvrez \keshpath{.env}.
+    \item Écrivez la première valeur à la ligne \texttt{KESH\_JWT\_SECRET}, à la place du texte entre chevrons.
+    \item Retirez le \texttt{\#} devant \texttt{MARIADB\_ROOT\_PASSWORD}, puis écrivez-y la deuxième valeur.
+    \item Retirez le \texttt{\#} devant \texttt{MARIADB\_PASSWORD}, puis écrivez-y la troisième valeur.
+    \item Réservez la lecture du fichier à son propriétaire~:
+\begin{lstlisting}[language=bash]
+chmod 600 .env
+\end{lstlisting}
+    \item Vérifiez que Compose lit le fichier. Cette commande n'affiche rien si tout va bien~:
+\begin{lstlisting}[language=bash]
+docker compose config --quiet
+\end{lstlisting}
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Les règles de chaque variable et l'écriture d'une valeur sont au \S\ref{sec:env-vars}.
+    \item Sans l'un des deux mots de passe de la base, Compose refuse de démarrer et nomme la variable. Une ligne sans valeur est refusée de même. % R025
+    \item Compose ne nomme qu'une variable à la fois. Posez les deux avant de relancer. % R049
+    \item Compose et MariaDB acceptent une valeur entre chevrons recopiée d'un exemple. Kesh l'écrit au journal pour \texttt{MARIADB\_PASSWORD}. Rien ne la signale pour \texttt{MARIADB\_ROOT\_PASSWORD}~: relisez cette ligne. % R027
+    \item \keshAttention\ MariaDB ne lit ces deux mots de passe qu'à la création de la base. Si vous les changez ensuite dans \keshpath{.env}, Kesh ne se connecte plus (erreur 1045). Suivez le \S\ref{sec:mariadb-mdp}. % R026
+    \item Une base déjà créée garde son mot de passe d'origine, même si c'est \texttt{kesh\_dev} ou un texte entre chevrons. Écrivez cette valeur dans \keshpath{.env}, jamais une neuve. % R050
+    \item \keshpath{docker-compose.yml} compose \texttt{DATABASE\_URL} lui-même. Il ignore cette ligne de \keshpath{.env}, qui sert à \keshpath{docker-compose.prod.yml}. % R028
+    \item Ne placez jamais \keshpath{.env} dans un dépôt Git~: il contient vos secrets. % R031
+\end{itemize}
+
+%%── 10 ──
+\subsection{Fixer la version de l'image}\label{sec:fixer-version}
+
+\keshconcept
+
+Le fichier fourni désigne l'image \texttt{gcorbaz/kesh:latest}, c'est-à-dire la dernière version publiée. Préférez un numéro précis, \texttt{gcorbaz/kesh:X.Y.Z}. Vous choisissez ainsi le moment de chaque mise à jour.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \keshpath{docker-compose.yml}.
+    \item Au service \texttt{kesh-api}, remplacez \texttt{latest} par le numéro de version~:
+\begin{lstlisting}[language=bash]
+    image: gcorbaz/kesh:X.Y.Z
+\end{lstlisting}
+    \item Vérifiez que l'image affichée porte le bon numéro~:
+\begin{lstlisting}[language=bash]
+docker compose config --images
+\end{lstlisting}
+\end{keshetapes}
+
+Ce manuel décrit la version \keshVersion.
+
+\keshregles
+
+\begin{itemize}
+    \item Le numéro s'écrit sans le \texttt{v} de la version publiée sur GitHub. Une version candidate ne déplace pas \texttt{latest}. % R022
+    \item Avec \texttt{latest}, \texttt{docker compose pull} suivi de \texttt{docker compose up -d} change de version sans que vous ayez choisi laquelle. Or une nouvelle version peut modifier la base. % R067
+    \item Avant toute mise à jour, sauvegardez la base, un fichier \texttt{.keshbackup} et le dossier des documents (\S\ref{sec:mise-a-jour}). La sauvegarde que Kesh écrit seul ne remplace pas la vôtre (\S\ref{sec:sauvegarde-avant-maj}).
+    \item Si le numéro n'existe pas, \texttt{docker compose up -d} tente une construction. Il échoue avec \texttt{failed to read dockerfile}. Corrigez le numéro. % R021
+    \item Depuis un clone du dépôt, l'option \texttt{-{}-build} construit l'image et lui donne le nom écrit dans le fichier. Les démarrages suivants emploient cette image. \texttt{docker compose pull kesh-api} reprend l'image publiée. % R087
+    \item La version et la ligne \texttt{ports:} sont vos adaptations. Si vous téléchargez de nouveau \keshpath{docker-compose.yml}, reportez-les (\S\ref{sec:mise-a-jour}). % R068
+\end{itemize}
+
+%%── 11 ──
+\subsection{Fermer l'accès, puis démarrer}\label{sec:fermer-acces}
+
+\keshconcept
+
+Tant qu'aucun utilisateur n'existe, la première personne qui atteint l'écran de création \keshpath{/setup} devient administrateur. Or \keshpath{docker-compose.yml} ouvre Kesh au réseau dès son démarrage. Protégez donc le premier accès \textbf{avant} de démarrer.
+
+\keshmiseenoeuvre
+
+Choisissez l'une des deux voies. La première convient partout.
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Première voie~: le compte dans \texttt{.env}}
+
+Kesh crée l'administrateur avant d'ouvrir son port. Personne ne peut le devancer.
+
+\begin{keshetapes}
+    \item Générez un mot de passe~:
+\begin{lstlisting}[language=bash]
+openssl rand -base64 24
+\end{lstlisting}
+    \item Dans \keshpath{.env}, retirez le \texttt{\#} devant \texttt{KESH\_ADMIN\_PASSWORD}.
+    \item Écrivez-y le mot de passe, à la place du texte entre chevrons. Notez-le aussi dans votre gestionnaire de mots de passe.
+    \item Vérifiez que Compose le lit. La ligne affichée doit porter votre mot de passe~:
+\begin{lstlisting}[language=bash]
+docker compose config | grep KESH_ADMIN_PASSWORD
+\end{lstlisting}
+\end{keshetapes}
+
+Si elle affiche \texttt{""}, ne démarrez pas~: relisez \keshpath{.env}.
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Seconde voie~: le compte à l'écran, depuis l'hôte}
+
+Elle demande un navigateur sur la machine elle-même.
+
+\begin{keshetapes}
+    \item Laissez \texttt{KESH\_ADMIN\_PASSWORD} en commentaire dans \keshpath{.env}.
+    \item Dans \keshpath{docker-compose.yml}, liez le port à \texttt{127.0.0.1:8080} (\S\ref{sec:ports-exposition}).
+\end{keshetapes}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Démarrer}
+
+\begin{keshetapes}
+    \item Démarrez Kesh et sa base~:
+\begin{lstlisting}[language=bash]
+docker compose up -d
+\end{lstlisting}
+    \item Vérifiez l'état des conteneurs~:
+\begin{lstlisting}[language=bash]
+docker compose ps
+\end{lstlisting}
+    \item Interrogez Kesh. Si la connexion est refusée, réessayez après quelques secondes. Si vous avez lié le port, écrivez \texttt{127.0.0.1:8080}~:
+\begin{lstlisting}[language=bash]
+curl http://127.0.0.1/health
+\end{lstlisting}
+\end{keshetapes}
+
+Kesh répond, sur une seule ligne~:
+
+\begin{lstlisting}
+{"db":true,"forgotPasswordEnabled":false,"smtpConfigured":false,
+ "status":"ok","version":"X.Y.Z"}
+\end{lstlisting}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Terminer la première voie}
+
+\begin{keshetapes}
+    \item Connectez-vous avec l'identifiant \texttt{admin} et le mot de passe posé. Employez une adresse en \texttt{https://}, ou \texttt{http://localhost} depuis la machine (\S\ref{sec:servir-https}). À une autre adresse en \texttt{http://}, la connexion échoue.
+    \item Remettez le \texttt{\#} devant \texttt{KESH\_ADMIN\_PASSWORD} et effacez sa valeur.
+    \item Appliquez le changement par \texttt{docker compose up -d}.
+\end{keshetapes}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Terminer la seconde voie}
+
+\begin{keshetapes}
+    \item Sur la machine, ouvrez \texttt{http://localhost:8080}. Selon le navigateur, la connexion peut y échouer (\S\ref{sec:servir-https}).
+    \item Créez le compte administrateur. Si la connexion échoue ensuite, ne recommencez pas la création : servez Kesh en HTTPS (\S\ref{sec:servir-https}).
+    \item Ensuite seulement, ouvrez l'accès~: par un proxy HTTPS (\S\ref{sec:servir-https}) ou par un autre port (\S\ref{sec:changer-port}).
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item \keshAttention\ Le mot de passe dans \keshpath{.env} est facultatif~: rien n'arrête un démarrage sans lui. L'écran \keshpath{/setup} est alors ouvert à toute machine qui atteint le port. % R035
+    \item Sans port lié ni mot de passe posé, ne démarrez pas Kesh, même sur un réseau local. Un pare-feu sur l'hôte ne suffit pas (\S\ref{sec:ports-exposition}). % R061
+    \item Avec les fichiers Compose, l'identifiant est \texttt{admin} si \texttt{KESH\_ADMIN\_USERNAME} manque. Sans Docker, Kesh ne crée un compte que si les deux variables sont posées. Dans tous les cas, sans \texttt{KESH\_ADMIN\_PASSWORD}, il n'en crée aucun, même si l'identifiant est posé. % R069
+    \item Dès qu'un utilisateur existe, \keshpath{/setup} ne crée plus de compte, et Kesh n'en crée plus d'après \keshpath{.env}. % R059
+    \item Retirez le mot de passe de \keshpath{.env} après la première connexion. Sinon, si vous le changez dans Kesh, le démarrage suivant remet celui de \keshpath{.env} et révoque les sessions. % R088
+    \item Par défaut, cinq échecs en quinze minutes bloquent pour trente minutes \keshpath{/setup} et la connexion, par adresse. Ce frein ne remplace pas la protection du premier accès. % R036
+    \item Au premier démarrage, Kesh prépare seul sa base. Il fait de même à chaque mise à jour qui la modifie. % R052
+    \item Une modification de \keshpath{.env} s'applique par \texttt{docker compose up -d}. \texttt{docker compose restart} ne relit pas ce fichier. % R032
+    \item Si la base ne répond pas, \texttt{/health} rend le code 503, avec \texttt{"status":"degraded"} et \texttt{"db":false}. % R034
+    \item Juste après le démarrage, \texttt{/health} peut être refusé. Attendez quelques secondes et relancez la commande. Si le refus dure, \texttt{docker compose logs kesh-api} affiche le motif. % R089
+    \item Quand la machine redémarre, Docker redémarre aussi Kesh, sauf si vous l'aviez arrêté vous-même. % R048
+\end{itemize}
+
+Kesh refuse de démarrer avec un mot de passe d'administrateur trop faible~:
+
+\begin{keshrefus}
+    un mot de passe de moins de 12 caractères & il se devine trop facilement & générez-en un par la commande ci-dessus \\ % R024
+    \texttt{changeme}, ou un texte resté entre chevrons & cette valeur est publiée, donc connue & remplacez-la par un mot de passe généré \\ % R090
+\end{keshrefus}
+
+%%── 12 ──
+\subsection{Servir Kesh en HTTPS}\label{sec:servir-https}
+
+\keshconcept
+
+Kesh ne chiffre pas lui-même ses échanges. En production, un proxy HTTPS reçoit les utilisateurs et transmet leurs requêtes à Kesh. Sans HTTPS, le navigateur refuse par défaut la session de Kesh.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Créez d'abord l'administrateur (\S\ref{sec:fermer-acces}).
+    \item Liez Kesh à \texttt{127.0.0.1:8080} (\S\ref{sec:ports-exposition}).
+    \item Réglez le proxy, sur la même machine~: Nginx (\S\ref{sec:reverse-proxy}), Caddy (\S\ref{sec:caddy}) ou celui d'un NAS Synology (\S\ref{sec:synology-proxy}).
+    \item Ouvrez votre adresse en \texttt{https://}, puis connectez-vous.
+\end{keshetapes}
+
+\keshregles
+
+Gardez le proxy sur la machine de Kesh~: depuis une autre, il n'atteint pas un port lié à \texttt{127.0.0.1}. % R100
+
+\Needspace{4\baselineskip}
+\noindent\textbf{La session et HTTPS}
+
+\begin{itemize}
+    \item À une adresse en \texttt{http://}, la connexion échoue, même avec le bon mot de passe. Kesh affiche «~Votre session a expiré. Veuillez vous reconnecter.~» % R038
+    \item De même, l'écran \keshpath{/setup} crée bien le compte, puis la connexion échoue. Ne recommencez pas la création~: servez Kesh en HTTPS, puis connectez-vous. % R091
+    \item Depuis la machine elle-même, \texttt{http://localhost} fait exception, selon le navigateur. Si la connexion y échoue, servez Kesh en HTTPS. % R092
+    \item Sur un réseau local de confiance sans HTTPS, posez \texttt{KESH\_COOKIE\_SECURE=false} dans \keshpath{.env}. Les sessions circulent alors en clair~: ne le faites jamais si Kesh est joignable depuis Internet (\S\ref{sec:lan-http-only}). % R093
+\end{itemize}
+
+\begin{keshrefus}
+    une valeur de \texttt{KESH\_COOKIE\_}\allowbreak\texttt{SECURE} autre que \texttt{true}, \texttt{1}, \texttt{false} ou \texttt{0} & vous pourriez croire la protection active, ou inactive, à tort & écrivez l'une des quatre valeurs, en minuscules \\ % R037
+\end{keshrefus}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce que le proxy doit admettre}
+
+\begin{tabularx}{\linewidth}{Xl}
+    \toprule
+    \keshtableheader{Opération} & \keshtableheader{Minimum} \\
+    \midrule
+    Import d'une sauvegarde, sous \texttt{/api/v1/admin/}~: taille & 2048~Mio \\
+    Export et import d'une sauvegarde~: durée & plusieurs minutes \\
+    Import de documents~: durée & 300 secondes \\
+    Envoi d'un lot de rappels~: durée & 105 secondes \\
+    \bottomrule
+\end{tabularx}
+
+\begin{itemize}
+    \item Les 2048~Mio sont la valeur par défaut de \texttt{KESH\_ADMIN\_IMPORT\_MAX\_MB}. Elle va de 1 à 10240. Si vous la changez, changez aussi la taille admise par le proxy. % R041
+    \item Si la taille admise est trop petite, le proxy refuse l'envoi, en général avec le code 413. % R070
+    \item Si la durée est trop courte, le proxy annonce une erreur alors que l'envoi des rappels continue. Vérifiez les rappels envoyés avant de relancer un lot. % R071
+    \item Un relevé bancaire importé peut peser jusqu'à \texttt{KESH\_BANK\_IMPORT\_MAX\_MB}, soit 10~Mio par défaut et 100 au plus. % R094
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce que Kesh voit derrière un proxy}
+
+\begin{itemize}
+    \item \keshAttention\ Kesh compte les échecs de connexion par adresse. Derrière un proxy, tous les utilisateurs ont la même. Par défaut, cinq échecs en quinze minutes bloquent donc la connexion de tous pendant trente minutes. % R039
+    \item Le mot de passe oublié a son propre compte, où chaque demande compte, même réussie. Cinq demandes en quinze minutes le bloquent pour tous pendant trente minutes. % R072
+    \item Kesh ne lit jamais \texttt{X-Real-IP} ni \texttt{X-Forwarded-Proto}. Il ne lit \texttt{X-Forwarded-For} que pour le serveur MCP, venant d'un mandataire déclaré (\S\ref{sec:mcp-filtre}). % R040
+    \item Kesh n'exige du proxy ni limite de débit ni en-tête de sécurité. Il pose lui-même \texttt{Content-Security-Policy} sur ses pages. Les autres en-têtes des exemples sont à la charge du proxy. % R062
+\end{itemize}
+
+%%── 13 ──
+\subsection{Exemple~: Nginx}\label{sec:reverse-proxy}
+
+\keshconcept
+
+Nginx reçoit les utilisateurs en HTTPS et transmet leurs requêtes à Kesh, sur \texttt{127.0.0.1:8080}. Il vous faut un certificat pour votre nom de domaine.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Créez \keshpath{/etc/nginx/sites-available/kesh}, avec votre nom de domaine et vos certificats~:
+\begin{lstlisting}[language=bash]
+server {
+    listen 443 ssl;
+    server_name compta.exemple.ch;
+
+    ssl_certificate     /etc/letsencrypt/live/compta.exemple.ch/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/compta.exemple.ch/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    # En-tetes de securite
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # En-tetes transmis a Kesh, pour les deux blocs location
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        client_max_body_size 100M;
+        proxy_read_timeout 300s;
+    }
+
+    # Export et import d'une sauvegarde d'installation
+    location /api/v1/admin/ {
+        proxy_pass http://127.0.0.1:8080;
+        client_max_body_size 2048M;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+
+server {
+    listen 80;
+    server_name compta.exemple.ch;
+    return 301 https://$host$request_uri;
+}
+\end{lstlisting}
+    \item Activez la configuration~:
+\begin{lstlisting}[language=bash]
+sudo ln -s /etc/nginx/sites-available/kesh /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+\end{lstlisting}
+    \item Vérifiez que Kesh répond par le proxy~:
+\begin{lstlisting}[language=bash]
+curl https://compta.exemple.ch/health
+\end{lstlisting}
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Cet exemple et celui de Caddy sont à adapter. Les essais automatiques de Kesh ne couvrent aucun proxy. % R042
+    \item Le bloc \texttt{location /api/v1/admin/} relève la taille et la durée pour les seules sauvegardes. Le bloc général les refuserait ou les couperait (\S\ref{sec:servir-https}). % R095
+    \item Les dossiers \keshpath{sites-available} et \keshpath{sites-enabled} sont ceux de Debian et d'Ubuntu. Ils peuvent différer ailleurs. % R096
+\end{itemize}
+
+%%── 14 ──
+\subsection{Exemple~: Caddy}\label{sec:caddy}
+
+\keshconcept
+
+Caddy remplit le même rôle, avec une configuration plus courte. Il obtient et renouvelle seul un certificat Let's Encrypt pour un nom de domaine public.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Écrivez dans \keshpath{/etc/caddy/Caddyfile}, avec votre nom de domaine~:
+\begin{lstlisting}[language=bash]
+compta.exemple.ch {
+    reverse_proxy 127.0.0.1:8080
+    encode gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+    }
+}
+\end{lstlisting}
+    \item Rechargez Caddy~:
+\begin{lstlisting}[language=bash]
+sudo systemctl reload caddy
+\end{lstlisting}
+    \item Vérifiez que Kesh répond par le proxy~:
+\begin{lstlisting}[language=bash]
+curl https://compta.exemple.ch/health
+\end{lstlisting}
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item L'exemple ne règle ni taille ni durée. Vérifiez que votre version de Caddy admet les valeurs du \S\ref{sec:servir-https}. % R097
+\end{itemize}
+
+%%── 15 ──
+\subsection{Installer sur un NAS Synology}\label{sec:synology}
+
+\keshconcept
+
+Sur un NAS Synology, Kesh s'installe avec un autre fichier, \keshpath{docker-compose.prod.yml}. Il ne contient que Kesh~: la base est la vôtre. Il faut le paquet \emph{Container Manager} et un accès SSH au NAS.
+
+\keshmiseenoeuvre
+
+Toutes les commandes se tapent par SSH, dans le dossier créé à la première étape.
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Préparer}
+
+\begin{keshetapes}
+    \item Connectez-vous au NAS par SSH, puis créez le dossier~:
+\begin{lstlisting}[language=bash]
+sudo mkdir -p /volume1/docker/kesh
+sudo chown -R $(id -u):$(id -g) /volume1/docker/kesh
+cd /volume1/docker/kesh
+\end{lstlisting}
+    \item Téléchargez les deux fichiers. Le premier prend le nom \keshpath{docker-compose.yml}~:
+\begin{lstlisting}[language=bash]
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0
+curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
+curl -fsSL "$DEPOT/.env.example" -o .env
+chmod 600 .env
+\end{lstlisting}
+    \item Créez la base et son compte dans votre MariaDB (\S\ref{sec:init-db-manuelle}).
+    \item Créez le réseau Docker \texttt{frontend}, une seule fois~:
+\begin{lstlisting}[language=bash]
+sudo docker network create frontend
+\end{lstlisting}
+\end{keshetapes}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Régler}
+
+\begin{keshetapes}
+    \item Dans \keshpath{.env}, posez \texttt{KESH\_JWT\_SECRET}, généré par \texttt{openssl rand -hex 32}.
+    \item Posez \texttt{DATABASE\_URL}, avec l'adresse et le port du tableau ci-dessous~:
+\begin{lstlisting}[language=bash]
+DATABASE_URL=mysql://kesh:<mot de passe>@<adresse>:<port>/kesh
+\end{lstlisting}
+    \item Posez \texttt{KESH\_ADMIN\_PASSWORD} (\S\ref{sec:fermer-acces}, première voie).
+    \item Dans \keshpath{docker-compose.yml}, fixez la version de l'image (\S\ref{sec:fixer-version}).
+    \item Dans ce même fichier, remplacez \texttt{"127.0.0.1:80:80"} par \texttt{"127.0.0.1:8080:80"}.
+\end{keshetapes}
+
+\begin{tabularx}{\linewidth}{XXl}
+    \toprule
+    \keshtableheader{Votre MariaDB} & \keshtableheader{Adresse} & \keshtableheader{Port} \\
+    \midrule
+    En conteneur, sur le réseau \texttt{frontend} & le nom de ce conteneur & 3306 \\
+    Le paquet MariaDB~10 de DSM & l'adresse IP du NAS sur le réseau local & 3307 par défaut \\
+    \bottomrule
+\end{tabularx}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Démarrer}
+
+\begin{keshetapes}
+    \item Démarrez Kesh~:
+\begin{lstlisting}[language=bash]
+sudo docker compose up -d
+\end{lstlisting}
+    \item Vérifiez sa réponse, avec \texttt{"status":"ok"} et \texttt{"db":true}. Si elle est refusée, relancez la commande après quelques secondes~:
+\begin{lstlisting}[language=bash]
+curl http://127.0.0.1:8080/health
+\end{lstlisting}
+    \item Ouvrez l'accès par le proxy de DSM (\S\ref{sec:synology-proxy}).
+    \item Connectez-vous, puis retirez \texttt{KESH\_ADMIN\_PASSWORD} de \keshpath{.env}.
+    \item Appliquez ce retrait par \texttt{sudo docker compose up -d}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le NAS doit avoir un processeur x86-64. L'image de Kesh ne fonctionne pas sur un modèle ARM. % R047
+    \item \texttt{DATABASE\_URL} ne désigne jamais \texttt{localhost} ni \texttt{127.0.0.1}~: ces noms désignent le conteneur de Kesh, non le NAS. % R060
+    \item Sans le réseau \texttt{frontend}, Compose refuse de démarrer~: \texttt{declared as external, but could not be found}. % R045
+    \item DSM peut occuper le port 80 du NAS. Le port 8080 évite ce conflit. S'il est pris, choisissez-en un autre, aussi dans le proxy. % R054
+    \item Appliquez toute modification de \keshpath{.env} ou de \keshpath{docker-compose.yml} par SSH, avec \texttt{sudo docker compose up -d}. Le geste équivalent de Container Manager n'est pas décrit ici. % R056
+    \item Le journal se lit par \texttt{sudo docker compose logs kesh-api}. % R098
+    \item Les sauvegardes ont leur propre chapitre, avec Hyper Backup, Snapshot Replication et le réseau des conteneurs de sauvegarde (\S\ref{sec:backup-dsm}). Une mise à jour se fait par SSH (\S\ref{sec:mise-a-jour}).
+\end{itemize}
+
+%%── 16 ──
+\subsection{Le proxy inversé et le certificat de DSM}\label{sec:synology-proxy}
+
+\keshconcept
+
+DSM contient un proxy inversé, qui peut servir Kesh en HTTPS. Il gère aussi les certificats, dont ceux de Let's Encrypt. Les noms des écrans changent selon votre version de DSM.
+
+\keshmiseenoeuvre
+
+Vérifiez d'abord que l'administrateur existe (\S\ref{sec:fermer-acces}).
+
+\begin{keshetapes}
+    \item Dans le \emph{Panneau de configuration}, ouvrez le \emph{Portail de connexion}, puis \emph{Avancé} et \emph{Proxy inversé}.
+    \item Créez une règle.
+    \item Comme source, donnez le protocole HTTPS, votre nom d'hôte et le port 443.
+    \item Comme destination, donnez le protocole HTTP, l'hôte \texttt{127.0.0.1} et le port 8080.
+    \item Enregistrez la règle.
+    \item Dans la gestion des certificats de DSM, ajoutez un certificat pour ce nom d'hôte.
+    \item Attribuez ce certificat à la règle.
+    \item Vérifiez que Kesh répond par le proxy~:
+\begin{lstlisting}[language=bash]
+curl https://kesh.exemple.ch/health
+\end{lstlisting}
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Avec un certificat auto-signé, \texttt{curl} refuse la connexion. Ajoutez l'option \texttt{-k} pour ce seul contrôle. % R058
+    \item Vérifiez la taille et la durée que votre version de DSM admet (\S\ref{sec:servir-https}). Ces limites ne sont pas connues de ce manuel. % R073
+    \item Kesh n'a besoin d'aucun en-tête personnalisé. Ce que le filtre du serveur MCP voit derrière ce proxy se lit au journal (\S\ref{sec:mcp-journal-filtre}). % R099
+\end{itemize}
+
+\fussy
+\keshfintroisparties

@@ -134,7 +134,8 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du 20.12.2025');
-		expect(t).toContain("dans l'exercice « FY 2025 »");
+		expect(t).toContain('dans « FY 2025 »');
+		expect(t).not.toContain("l'exercice « FY 2025 »");
 		expect(t).not.toContain("aujourd'hui");
 		const tva = (await findByTestId('reconciliation-cancel-vat')).textContent ?? '';
 		// Story 63-1 (revue P3, M2) — une écriture propre ne change la TVA que si elle porte le
@@ -173,7 +174,7 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du —');
-		expect(t).toContain("dans l'exercice « — »");
+		expect(t).toContain('dans « — »');
 	});
 
 	it('Story 53-6a — les cinq genres nomment la date (mutation : un message oublié)', async () => {
@@ -195,7 +196,7 @@ describe('CancelReconciliationDialog', () => {
 			const { findByTestId } = monter();
 			const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 			expect(t, JSON.stringify(partial)).toContain('datée du 14.03.2026');
-			expect(t, JSON.stringify(partial)).toContain("dans l'exercice « 2026 »");
+			expect(t, JSON.stringify(partial)).toContain('dans « 2026 »');
 			cleanup();
 		}
 	});
@@ -437,6 +438,26 @@ describe('CancelReconciliationDialog — règlement groupé (Story 43-3)', () =>
 		const { findByTestId, queryByTestId } = monter();
 		expect((await findByTestId('reconciliation-cancel-motif')).textContent).toContain(phrase);
 		expect(queryByTestId('reconciliation-cancel-submit')).toBeNull();
+	});
+
+	// Story 67-1b (#401, AC 7) — la part de frais de rappel encaissée, par facture et au total.
+	it('groupe à frais : la part de frais de chaque facture, et l’encaissement défait (mutation : `feeAmount` ignoré)', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(
+			view({
+				...groupe,
+				gap: '0.00',
+				differenceAccount: null,
+				groupedInvoices: [
+					{ kind: 'invoice', id: 12, number: 'F-12', amount: '500.0000', feeAmount: '10.00' },
+					{ kind: 'invoice', id: 15, number: null, amount: '300.0000', feeAmount: '0.00' },
+				],
+			}),
+		);
+		const { findByTestId, getAllByTestId } = monter();
+		expect((await findByTestId('reconciliation-cancel-group-fees')).textContent).toContain('10.00');
+		expect(getAllByTestId('reconciliation-cancel-group-invoice-fee').map((x) => x.textContent?.trim())).toEqual([
+			'(dont frais de rappel : 10.00)',
+		]);
 	});
 
 	it('un motif qui ne porte pas sur une facture garde son texte (exercice clôturé)', async () => {

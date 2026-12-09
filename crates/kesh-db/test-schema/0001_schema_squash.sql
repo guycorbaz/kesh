@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 100 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 102 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -398,8 +398,11 @@ CREATE TABLE `company_dunning_settings` (
   `version` int(11) NOT NULL DEFAULT 1,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `fee_income_account_id` bigint(20) DEFAULT NULL,
   PRIMARY KEY (`company_id`),
+  KEY `fk_cds_fee_income_account` (`fee_income_account_id`),
   CONSTRAINT `fk_cds_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_cds_fee_income_account` FOREIGN KEY (`fee_income_account_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `chk_cds_grace_nonneg` CHECK (`grace_period_days` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -855,6 +858,7 @@ CREATE TABLE `invoice_settlements` (
   `write_off_nature` varchar(20) DEFAULT NULL,
   `write_off_vat` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`write_off_vat`)),
   `journal_entry_line_id` bigint(20) DEFAULT NULL COMMENT 'Ligne de créance de ce règlement dans une écriture groupée ; NULL = règlement unitaire',
+  `fee_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoice_settlements_entry_invoice` (`journal_entry_id`,`invoice_id`),
   UNIQUE KEY `uq_invoice_settlements_entry_line` (`journal_entry_line_id`),
@@ -871,7 +875,8 @@ CREATE TABLE `invoice_settlements` (
   CONSTRAINT `chk_invoice_settlements_amount_positive` CHECK (`amount` > 0),
   CONSTRAINT `chk_invoice_settlements_type` CHECK (`settlement_type` in ('bank_transfer','internal_account','write_off')),
   CONSTRAINT `chk_invoice_settlements_counterparty` CHECK (`settlement_type` = 'bank_transfer' and `settlement_bank_account_id` is not null and `settlement_account_id` is null or `settlement_type` = 'internal_account' and `settlement_account_id` is not null and `settlement_bank_account_id` is null or `settlement_type` = 'write_off' and `settlement_account_id` is not null and `settlement_bank_account_id` is null),
-  CONSTRAINT `chk_invoice_settlements_write_off_nature` CHECK (`settlement_type` = 'write_off' = (`write_off_nature` is not null) and `settlement_type` = 'write_off' = (`write_off_vat` is not null) and (`write_off_nature` is null or `write_off_nature` in ('discount','bank_fees','bad_debt','rounding')))
+  CONSTRAINT `chk_invoice_settlements_write_off_nature` CHECK (`settlement_type` = 'write_off' = (`write_off_nature` is not null) and `settlement_type` = 'write_off' = (`write_off_vat` is not null) and (`write_off_nature` is null or `write_off_nature` in ('discount','bank_fees','bad_debt','rounding'))),
+  CONSTRAINT `chk_invoice_settlements_fee_nonneg` CHECK (`fee_amount` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoices`;
@@ -1191,6 +1196,7 @@ CREATE TABLE `payment_batch_items` (
   `position` int(11) NOT NULL,
   `end_to_end_id` varchar(35) NOT NULL,
   `amount` decimal(19,4) NOT NULL,
+  `released_at` datetime(3) DEFAULT NULL,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_payment_batch_items_batch_invoice` (`payment_batch_id`,`supplier_invoice_id`),
@@ -1214,6 +1220,10 @@ CREATE TABLE `payment_batches` (
   `msg_id` varchar(35) NOT NULL,
   `payment_info_id` varchar(35) NOT NULL,
   `confirmed_at` datetime(3) DEFAULT NULL,
+  `pain001_first_downloaded_at` datetime(3) DEFAULT NULL,
+  `pain001_download_tracked` tinyint(1) NOT NULL DEFAULT 0,
+  `pain001_xml` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  `cancel_declaration` varchar(32) DEFAULT NULL,
   `version` int(11) NOT NULL DEFAULT 1,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
@@ -1224,7 +1234,8 @@ CREATE TABLE `payment_batches` (
   CONSTRAINT `fk_payment_batches_bank_account` FOREIGN KEY (`bank_account_id`) REFERENCES `bank_accounts` (`id`),
   CONSTRAINT `fk_payment_batches_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `chk_payment_batches_status` CHECK (`status` in ('generated','confirmed','cancelled')),
-  CONSTRAINT `chk_payment_batches_total_non_negative` CHECK (`total_amount` >= 0)
+  CONSTRAINT `chk_payment_batches_total_non_negative` CHECK (`total_amount` >= 0),
+  CONSTRAINT `chk_payment_batches_cancel_declaration` CHECK (`cancel_declaration` is null or `cancel_declaration` in ('payments_rejected','debit_on_statement'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `product_prices`;

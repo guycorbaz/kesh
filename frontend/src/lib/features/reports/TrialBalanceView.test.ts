@@ -17,6 +17,16 @@ vi.mock("$lib/shared/utils/i18n.svelte", () => ({
     ),
 }));
 
+// Story 74-4a (AC-11) — un utilisateur connecté : la bulle « i » se rend ; sa lecture est simulée.
+vi.mock("$lib/app/stores/auth.svelte", () => ({
+  authState: { currentUser: { userId: "1", username: "a", role: "Consultation" } },
+}));
+const api = vi.hoisted(() => ({ getAccountSummary: vi.fn() }));
+vi.mock("./reports.api", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("./reports.api")>();
+  return { ...orig, getAccountSummary: api.getAccountSummary };
+});
+
 import TrialBalanceView from "./TrialBalanceView.svelte";
 import type { TrialBalanceDto, TrialBalanceGroupedRow } from "./reports.types";
 
@@ -317,5 +327,20 @@ describe("TrialBalanceView — Story 55-2, lien de compte", () => {
     );
     expect(a.getAttribute("title")).toBe("Voir le détail dans le grand livre");
     expect(a.getAttribute("class")).toBe(LINK_CLASS);
+  });
+});
+
+describe("TrialBalanceView — bulle « i » (74-4a, AC-11)", () => {
+  it("chaque compte porte sa « i » : survol = nom de la ligne, date = fin de la période", async () => {
+    api.getAccountSummary.mockReset();
+    api.getAccountSummary.mockRejectedValue(new Error("hors sujet"));
+    render(TrialBalanceView, { dto: makeDto() });
+    const btn = screen.getByTestId("account-info-1100");
+    expect(btn.getAttribute("title")).toBe("Banque");
+    expect(btn.getAttribute("aria-label")).toBe("Informations sur le compte 1100");
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    // Mutation : date = début de la période → rouge.
+    expect(api.getAccountSummary).toHaveBeenLastCalledWith(1, "2026-12-31");
   });
 });

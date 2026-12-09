@@ -141,4 +141,127 @@ test.describe('Assistant TVA achat', () => {
 		await expect(page.locator('table input[inputmode="decimal"]').nth(0)).toHaveValue('1234.50');
 		await expect(page.getByText(/✓ Équilibré/)).toBeVisible();
 	});
+
+	// Story 78-3 (#1655, #1787) — « Remplacer le brouillon ? » est un vrai dialogue : le
+	// focus y entre sur « Annuler », Tab n'en sort pas, Entrée sur « Annuler » ferme sans
+	// rien envoyer, et le focus revient sur « Insérer les lignes ». Le jsdom ne rejoue pas
+	// fidèlement le piège de focus : c'est ce test qui le prouve. Les boutons se désignent
+	// par leur rang (« Annuler » premier, « Remplacer » dernier), non par leur libellé.
+	test('la confirmation de remplacement garde le focus et le rend à « Insérer les lignes » (78-3)', async ({
+		page
+	}) => {
+		await goToCreateForm(page);
+
+		const panel = page.getByTestId('vat-purchase-assistant');
+		await panel.getByRole('button', { name: /Assistant TVA achat/ }).click();
+
+		// Brouillon valide et équilibré : un premier passage de l'assistant (HT 500, saisie
+		// vierge : aucune confirmation) pose trois lignes équilibrées et un libellé ;
+		// « Valider » est alors actif, ce qui donne son sens à « rien n'est envoyé ».
+		const accountInputs = panel.locator('input[aria-autocomplete="list"]');
+		const ht = panel.locator('input[inputmode="decimal"]').first();
+		await accountInputs.nth(0).fill('4000');
+		await panel.getByRole('option').first().click();
+		await ht.fill('500');
+		await panel.locator('[data-slot="select-trigger"]').click();
+		await page.getByRole('option', { name: /8\.10/ }).click();
+		await accountInputs.nth(1).fill('1100');
+		await panel.getByRole('option').first().click();
+		const insert = panel.getByTestId('vat-purchase-insert');
+		await insert.click();
+		await expect(page.getByText(/✓ Équilibré/)).toBeVisible();
+		await page.fill('#entry-description', 'Brouillon E2E 78-3');
+		const valider = page.getByTestId('journal-entry-submit');
+		await expect(valider).toBeEnabled();
+		const premiereLigne = page.locator('table input[inputmode="decimal"]').nth(0);
+		await expect(premiereLigne).toHaveValue('500.00');
+
+		// Deuxième passage : HT 1000, qui remplacera le brouillon si l'on confirme.
+		await ht.fill('1000');
+		await expect(insert).toBeEnabled();
+
+		// Aucune écriture ne doit partir pendant toute la suite, sauf à « Valider ».
+		let envois = 0;
+		page.on('request', (req) => {
+			if (req.method() === 'POST' && req.url().includes('/journal-entries')) envois++;
+		});
+
+		const dialog = page.getByRole('dialog');
+		const annuler = dialog.getByRole('button').first();
+		const remplacer = dialog.getByRole('button').last();
+		const focusDansDialogue = () =>
+			page.evaluate(() =>
+				Boolean(document.activeElement?.closest('[data-slot="dialog-content"]'))
+			);
+
+		// 1. Ouverture : focus initial sur « Annuler » ; Tab ×6 ne sort pas de la modale.
+		await insert.click();
+		await expect(dialog).toBeVisible();
+		await expect(annuler).toBeFocused();
+		for (let i = 0; i < 6; i++) {
+			await page.keyboard.press('Tab');
+			expect(await focusDansDialogue()).toBe(true);
+		}
+		// Maj+Tab non plus.
+		await page.keyboard.press('Shift+Tab');
+		expect(await focusDansDialogue()).toBe(true);
+		// « Valider » est grisé derrière la modale, et Ctrl+S n'envoie rien.
+		await expect(valider).toBeDisabled();
+		await page.keyboard.press('Control+s');
+		await expect(dialog).toBeVisible();
+
+		// 2. Entrée sur « Annuler » ferme ; rien n'est envoyé, le brouillon est gardé,
+		//    « Valider » est de nouveau actif, le focus revient sur « Insérer les lignes ».
+		await annuler.focus();
+		await page.keyboard.press('Enter');
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByText(/Saisie d'écriture/)).toBeVisible();
+		await expect(page.locator('#entry-description')).toHaveValue('Brouillon E2E 78-3');
+		await expect(premiereLigne).toHaveValue('500.00');
+		await expect(valider).toBeEnabled();
+		expect(envois).toBe(0);
+		await expect(insert).toBeFocused();
+
+		// 3. Seconde ouverture : Échap vaut « Annuler » ; le focus revient de même.
+		await insert.click();
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(dialog).toHaveCount(0);
+		await expect(page.locator('#entry-description')).toHaveValue('Brouillon E2E 78-3');
+		await expect(premiereLigne).toHaveValue('500.00');
+		await expect(insert).toBeFocused();
+
+		// 3b. Troisième ouverture : un clic sur le voile (hors du contenu) vaut « Annuler ».
+		await insert.click();
+		await expect(dialog).toBeVisible();
+		// Le clic n'est pris pour un clic extérieur qu'une fois l'animation d'ouverture finie
+		// (même attente que `reconciliation-already-booked-reject.spec.ts`).
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						document
+							.getAnimations()
+							.filter(
+								(a) =>
+									a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity
+							).length
+				)
+			)
+			.toBe(0);
+		await page.mouse.click(5, 5);
+		await expect(dialog).toHaveCount(0);
+		await expect(page.locator('#entry-description')).toHaveValue('Brouillon E2E 78-3');
+		await expect(premiereLigne).toHaveValue('500.00');
+		await expect(valider).toBeEnabled();
+		expect(envois).toBe(0);
+
+		// 4. Quatrième ouverture : « Remplacer » applique l'assistant et ferme.
+		await insert.click();
+		await expect(dialog).toBeVisible();
+		await remplacer.click();
+		await expect(dialog).toHaveCount(0);
+		await expect(page.locator('table input[inputmode="decimal"]').nth(0)).toHaveValue('1000.00');
+		await expect(page.getByText(/✓ Équilibré/)).toBeVisible();
+	});
 });

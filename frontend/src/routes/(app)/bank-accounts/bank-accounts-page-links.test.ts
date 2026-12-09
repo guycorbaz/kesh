@@ -24,8 +24,10 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
 }));
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const fetchAccountsMock = vi.fn<() => Promise<AccountResponse[]>>();
-vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: () => fetchAccountsMock() }));
+const fetchAccountsMock = vi.fn<(includeArchived?: boolean) => Promise<AccountResponse[]>>();
+vi.mock('$lib/features/accounts/accounts.api', () => ({
+	fetchAccounts: (includeArchived?: boolean) => fetchAccountsMock(includeArchived),
+}));
 const listBankAccountsMock =
 	vi.fn<(includeArchived?: boolean, includeClosed?: boolean) => Promise<BankAccountSummary[]>>();
 const updateBankAccountMock = vi.fn<(id: number, payload: unknown) => Promise<unknown>>();
@@ -101,7 +103,9 @@ function ba(o: Partial<BankAccountSummary>): BankAccountSummary {
 	};
 }
 const LIE = ba({ id: 5 });
+const ARCHIVE_COMPTE = account({ id: 99, number: '1099', name: 'Ancienne banque', active: false });
 const ARCHIVE_LIE = ba({ id: 6, bankName: 'UBS', isPrimary: false, journalAccountId: 99 });
+const ABSENT = ba({ id: 9, bankName: 'Migros', isPrimary: false, journalAccountId: 98 });
 const NON_CONFIGURE = ba({ id: 7, bankName: 'Raiffeisen', isPrimary: false, journalAccountId: null });
 const CLOS = ba({ id: 8, bankName: 'PostFinance', isPrimary: false, journalAccountId: 21, closedOn: '2026-09-30' });
 
@@ -127,8 +131,11 @@ beforeEach(() => {
 	vi.mocked(listFiscalYears).mockResolvedValue([
 		{ id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' } as FiscalYearResponse,
 	]);
-	fetchAccountsMock.mockResolvedValue(accounts);
-	listBankAccountsMock.mockResolvedValue([LIE, ARCHIVE_LIE, NON_CONFIGURE]);
+	// Le plan actif d'abord ; avec `includeArchived`, le compte archivé 99 s'y ajoute (le 98 n'existe nulle part).
+	fetchAccountsMock.mockImplementation(async (includeArchived) =>
+		includeArchived ? [...accounts, ARCHIVE_COMPTE] : accounts,
+	);
+	listBankAccountsMock.mockResolvedValue([LIE, ARCHIVE_LIE, ABSENT, NON_CONFIGURE]);
 });
 afterEach(() => {
 	cleanup();
@@ -153,11 +160,18 @@ describe('B1 — le compte comptable lié ouvre le grand livre (Story 56-3, AC-3
 		expect(a.className).not.toContain('opacity-50');
 	});
 
-	it('compte archivé, absent de la liste chargée : `#id`, lié (D3)', async () => {
+	it('compte archivé du plan : « numéro — nom (archivé) », lié (D3)', async () => {
 		const r = render(Page);
 		const a = await lienDe(r, 6);
-		expect(a.textContent).toBe('#99');
+		expect(a.textContent).toBe('1099 — Ancienne banque (archivé)');
 		expect(a.getAttribute('href')).toContain('accountId=99&');
+	});
+
+	it('compte réellement absent : « (compte introuvable) » (73-1a, L-5), lié', async () => {
+		const r = render(Page);
+		const a = await lienDe(r, 9);
+		expect(a.textContent).toBe('(compte introuvable)');
+		expect(a.getAttribute('href')).toContain('accountId=98&');
 	});
 
 	it('(filet) « Non configuré » reste du texte', async () => {

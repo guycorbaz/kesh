@@ -1399,7 +1399,8 @@ async fn synthese_accueil_motif(pool: MySqlPool) {
 
     let toutes: Vec<Portee> = TOUTES.into_iter().collect();
     for portees in [&[][..], &toutes[..]] {
-        let refuse = rapports::synthese_accueil(&mcp(&livres, portees), &lecture).await;
+        let refuse =
+            rapports::synthese_accueil(&mcp(&livres, portees), &lecture, None, false).await;
         assert!(
             matches!(refuse, Err(AppError::Forbidden)),
             "canal MCP, portées {portees:?} : {:?}",
@@ -1411,12 +1412,14 @@ async fn synthese_accueil_motif(pool: MySqlPool) {
     let refuse_sans_livres = rapports::synthese_accueil(
         &mcp_societe(INEXISTANT, livres.user_id(), &toutes),
         &lecture,
+        None,
+        false,
     )
     .await;
     assert!(matches!(refuse_sans_livres, Err(AppError::Forbidden)));
 
     // Contrôle positif, sur la connexion en lecture seule.
-    let lue = rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture)
+    let lue = rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture, None, false)
         .await
         .expect("lecture seule : aucune écriture ni verrou");
     assert_eq!(
@@ -1424,6 +1427,56 @@ async fn synthese_accueil_motif(pool: MySqlPool) {
         kesh_report::homepage_summary::SummaryState::Open,
         "contrôle : l'exercice des livres couvre le jour"
     );
+    // 95-5 : les deux paramètres lisent aussi sur la connexion en lecture seule, et
+    // leur exclusion se refuse avant toute lecture.
+    let par_defaut =
+        rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture, None, true)
+            .await
+            .expect("defaultFiscalYear : lecture seule");
+    assert_eq!(
+        par_defaut.state,
+        kesh_report::homepage_summary::SummaryState::Open
+    );
+    let les_deux =
+        rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture, Some(1), true)
+            .await;
+    assert!(
+        matches!(les_deux, Err(AppError::Validation(_))),
+        "{:?}",
+        les_deux.err()
+    );
+}
+
+/// Story 74-4a (D6) — le résumé d'un compte : le canal MCP est refusé quelle
+/// que soit la portée, avant toute lecture ; l'API le lit sur une `Lecture` en
+/// lecture seule, pour tous les rôles.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn resume_compte_motif(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(rapports::EXIGENCE_RESUME_COMPTE.portee_mcp, None);
+
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        let refuse =
+            rapports::resume_compte(&mcp(&livres, portees), &lecture, livres.compte(), None).await;
+        assert!(
+            matches!(refuse, Err(AppError::Forbidden)),
+            "canal MCP, portées {portees:?} : {:?}",
+            refuse.err()
+        );
+    }
+
+    // Contrôle positif, sur la connexion en lecture seule.
+    let lu = rapports::resume_compte(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        livres.compte(),
+        None,
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.account_id, livres.compte());
 }
 
 /// AC8 (d) — les exports ne sont jamais servis au MCP, même avec toutes les
@@ -2373,6 +2426,8 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/fiscal_years.rs", "list_fiscal_years"),
     // Story 32-9b (AC-b1) : la liste des pièces importées.
     ("routes/imported_supplier_invoices.rs", "list_imported"),
+    // Story 73-1b (#1404) : un document par identifiant.
+    ("routes/imported_supplier_invoices.rs", "get_imported"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -2401,8 +2456,8 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // `detach_source_document_once`) reçoivent le pool en paramètre.
     (
         "routes/imported_supplier_invoices.rs",
-        9,
-        12,
+        10,
+        13,
         &[
             "attach_source_document",
             "complete_import",

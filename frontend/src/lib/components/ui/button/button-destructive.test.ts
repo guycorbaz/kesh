@@ -58,8 +58,8 @@ describe('AC7 (1) — la variante destructive a un fond plein, sans dark:', () =
 		'text-destructive-foreground',
 		'hover:bg-destructive-hover',
 		'focus-visible:border-destructive',
-		// L'anneau de focus : sans lui, la base laisse `focus-visible:ring-ring/50`, jeton non
-		// défini (#645) — l'anneau retombe sur `currentcolor` (revue de code P1, E2).
+		// L'anneau de focus : sans lui, la base laisse `focus-visible:ring-ring/50`, le bleu
+		// du focus ordinaire, non la couleur de la variante (revue de code P1, E2).
 		'focus-visible:ring-destructive/40',
 	]) {
 		it(`contient « ${mot} » comme mot entier`, () => {

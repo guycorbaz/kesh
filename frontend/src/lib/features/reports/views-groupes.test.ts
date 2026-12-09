@@ -104,6 +104,26 @@ describe('BalanceSheetView — vue groupée', () => {
 		expect(getByTestId('grouped-subtotal-10').textContent).toContain('Total Actifs circulants');
 	});
 
+	it('Story 74-3 — seule la section Capitaux propres qualifie ses montants de groupe « (comptes seuls) »', () => {
+		const base = bilan(true, 'footer');
+		const g28 = groupe(92, '28', 'Capitaux propres', '500', 1, true);
+		const dto: BalanceSheetDto = {
+			...base,
+			groupedRows: {
+				...base.groupedRows!,
+				equity: [g28, ligne(capital, 2), { ...g28, kind: 'subtotal', open: undefined }],
+			},
+		};
+		const { getByTestId } = render(BalanceSheetView, { dto });
+		expect(getByTestId('grouped-subtotal-28').textContent).toContain('Total Capitaux propres (comptes seuls)');
+		expect(getByTestId('grouped-group-28').textContent).not.toContain('comptes seuls');
+		expect(getByTestId('grouped-subtotal-10').textContent).not.toContain('comptes seuls');
+		// Groupe fermé des Passifs : il porte son montant, mais hors des fonds propres.
+		expect(getByTestId('grouped-group-20').textContent).not.toContain('comptes seuls');
+		// Le vrai total des capitaux propres reste au pied de la section.
+		expect(getByTestId('balance-sheet-equity').textContent).toContain('Total capitaux propres');
+	});
+
 	it('clic sur un accordéon transmis à la page', async () => {
 		const onToggleGroup = vi.fn();
 		const { getByTestId } = render(BalanceSheetView, { dto: bilan(true), onToggleGroup });

@@ -572,11 +572,17 @@ pub(crate) fn normalize_description(description: Option<&str>) -> Result<Option<
             "La description ne peut pas dépasser {BANK_ACCOUNT_DESCRIPTION_MAX_CHARS} caractères"
         )));
     }
-    if trimmed.chars().any(is_forbidden_in_description) {
-        return Err(AppError::Validation(
-            "La description ne peut pas contenir de saut de ligne ni de caractère de contrôle ou de mise en page"
-                .into(),
-        ));
+    if let Some(rang) = trimmed.chars().position(is_forbidden_in_description) {
+        // Position 1-based en points de code dans le texte **reçu** : les
+        // caractères que `trim` a retirés en tête comptent, mais le prédicat ne
+        // juge toujours que le texte rogné (#763).
+        let rognes = description.map_or(0, |d| d.chars().count() - d.trim_start().chars().count());
+        let fautif = trimmed.chars().nth(rang).unwrap_or_default();
+        return Err(AppError::Validation(format!(
+            "La description contient un caractère interdit à la position {} (U+{:04X}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué",
+            rognes + rang + 1,
+            fautif as u32
+        )));
     }
     Ok(Some(trimmed.to_string()))
 }
@@ -2733,7 +2739,7 @@ mod tests {
 
     /// Story 32-8b0 (AC-03) — un point **hors de l'ancienne liste fermée** pour
     /// chaque voie neuve du prédicat partagé : contrôle de format attribué
-    /// (U+0600, Cf), usage privé (U+F8FF, le logo Apple), non attribué (U+0378),
+    /// (U+0600, Cf), usage privé (U+F8FF), non attribué (U+0378),
     /// remplissage `Lo` (U+115F), sélecteur de variante supplémentaire `Mn`
     /// (U+E0100). Tous étaient admis avant la 32-8b0 (M08).
     #[test]
@@ -2746,6 +2752,55 @@ mod tests {
                 "{saisie:?} doit être refusée"
             );
         }
+    }
+
+    /// Story 76-6 (#763) : le refus nomme la position (en points de code, dans
+    /// le texte reçu) et le point de code du premier caractère fautif.
+    #[test]
+    fn description_refus_nomme_position_et_point_de_code() {
+        fn refus(saisie: &str) -> String {
+            match normalize_description(Some(saisie)) {
+                Err(AppError::Validation(m)) => m,
+                autre => panic!("{saisie:?} doit être refusée : {autre:?}"),
+            }
+        }
+        let m = refus("Épargne \u{F8FF}");
+        assert!(m.contains("position 9") && m.contains("U+F8FF"), "{m}");
+        let m = refus("  a\u{200B}");
+        assert!(m.contains("position 4") && m.contains("U+200B"), "{m}");
+        let m = refus("\n a\u{200B}");
+        assert!(m.contains("position 4") && m.contains("U+200B"), "{m}");
+        // Blancs de tête sur plusieurs octets : la position se compte en
+        // caractères, non en octets (U+3000 : 3 octets, U+00A0 : 2 octets).
+        let m = refus("\u{3000}a\u{200B}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        let m = refus("\u{00A0}a\u{200B}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        // Au-delà de U+FFFF : cinq chiffres hexadécimaux, au moins quatre.
+        let m = refus("a\u{E0100}");
+        assert!(m.contains("position 2") && m.contains("(U+E0100)"), "{m}");
+        // Deux fautifs : le premier.
+        let m = refus("ab\u{200B}c\u{F8FF}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        // Points de code, non signes visibles.
+        let m = refus("Épargne \u{2764}\u{FE0F}");
+        assert!(m.contains("position 10") && m.contains("U+FE0F"), "{m}");
+        let m = refus("E\u{0301}\u{200B}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        assert_eq!(
+            normalize_description(Some("E\u{0301}")).unwrap().as_deref(),
+            Some("E\u{0301}")
+        );
+        // Non-régression : les caractères de bord rognés ne sont pas jugés.
+        assert_eq!(
+            normalize_description(Some("\nÉpargne\n"))
+                .unwrap()
+                .as_deref(),
+            Some("Épargne")
+        );
+        // Ordre : la longueur d'abord.
+        let long = format!("{}\u{200B}", "a".repeat(60));
+        assert!(refus(&long).contains("dépasser"), "{}", refus(&long));
     }
 
     /// Story 32-8b0 (AC-04), non-régression : un emoji simple est admis dans

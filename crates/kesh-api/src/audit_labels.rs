@@ -186,6 +186,10 @@ pub const ACTIONS: &[&str] = &[
     "payment_batch.cancelled",
     "payment_batch.confirmed",
     "payment_batch.generated",
+    // Story 89-1 (#1873, #1913) — la libération d'une facture d'un lot, et chaque
+    // téléchargement du fichier (`details.first` au premier, qui le fige).
+    "payment_batch.item_released",
+    "payment_batch.pain001_downloaded",
     // Story 38-12a — le téléchargement par l'API PayPal (une entrée par
     // téléchargement, en plus de `bank_import.created` par devise).
     "paypal_download.created",

@@ -1,0 +1,74 @@
+%% gabarit-section.tex — modèle d'une section en trois parties
+%% (docs/manual/guide-de-redaction.md, § 5).
+%%
+%% Ce fichier n'entre dans aucun manuel. Il se compile seul, depuis ce répertoire :
+%%     cd docs/manual/shared && xelatex gabarit-section.tex
+%% Il montre une section complète : un concept, ses trois parties, une procédure
+%% en keshetapes, des règles en liste et en tableau, et une entrée de glossaire.
+%% Une capture (\keshscreenshot, définie dans le préambule du manuel utilisateur)
+%% se placerait dans la partie « Comment faire », après l'étape qu'elle montre.
+%% Dans un manuel, une section (\section) est le contenu d'un fichier de chapitre,
+%% docs/manual/fr/chapitres/<manuel>/<nom>.tex, inclus par le maître (\input).
+
+\documentclass[a4paper,11pt,oneside]{article}
+
+\usepackage{polyglossia}
+\setdefaultlanguage{french}
+\usepackage{kesh-style}
+
+\begin{document}
+
+\section{Facturation}\label{sec:exemple-facturation}
+% Ouvre le chapitre en trois parties : aucun titre de \subsection ne reste seul en
+% bas de page. \keshfintroisparties le ferme, avant le \section suivant.
+\keshdebuttroisparties
+
+% Un concept par \subsection, et un seul.
+\subsection{Supprimer un brouillon}\label{sec:exemple-supprimer-brouillon}
+
+% (a) Le concept : ce que c'est, à quoi il sert, ce que Kesh fait.
+\keshconcept
+
+Un brouillon est une facture qui n'est pas encore validée. Il n'a ni numéro
+définitif ni écriture comptable. Vous pouvez le supprimer si vous n'en avez plus besoin.
+
+% (b) La mise en œuvre : une action par étape, à l'impératif, 20 mots au plus.
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez le brouillon.
+    \item Cliquez sur \emph{Supprimer}.
+    \item Confirmez dans la fenêtre qui s'ouvre.
+\end{keshetapes}
+
+% (c) Les règles et limites : une règle par puce, chacune vérifiée au code.
+% Chaque règle porte son identifiant en commentaire (% R###) dans un chapitre réécrit.
+\keshregles
+
+\begin{itemize}
+    \item Seul un \emph{Administrateur} supprime un brouillon.
+    \item Une facture validée ne se supprime pas. Dévalidez-la d'abord.
+\end{itemize}
+
+Une borne chiffrée s'écrit en tableau :
+
+\begin{tabularx}{\linewidth}{lX}
+    \toprule
+    \keshtableheader{Champ} & \keshtableheader{Longueur maximale} \\
+    \midrule
+    Rue & 70 caractères \\
+    Localité & 35 caractères \\
+    \bottomrule
+\end{tabularx}
+
+\keshfintroisparties
+
+\subsection*{Glossaire}
+
+% Une entrée du glossaire : terme, définition, termes à éviter (séparés par « ; »).
+% Le PDF n'imprime que le terme et sa définition.
+\begin{description}
+    \keshterme{Brouillon}{Facture enregistrée mais pas encore validée. Elle n'a ni numéro définitif ni écriture comptable, et reste modifiable.}{facture provisoire}
+\end{description}
+
+\end{document}

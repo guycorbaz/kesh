@@ -39,7 +39,7 @@ découlent, sans exception :
 1. **`CLAUDE.md`** (racine) — les règles du dépôt : tests, revues, migrations, priorités des défauts, commits. Il est
    long ; lisez au moins *Test Locally First*, *Review Iteration Rule*, *Priorités des défauts*, *Issue Tracking Rule*,
    *Migration breaking policy* et *Commits, branches et push*.
-2. **`README.md`** — l'aperçu, la structure du dépôt, le démarrage rapide.
+2. **`README.md`** — l'aperçu, la structure du dépôt, le lancement depuis les sources (§ *Développement*).
 3. **`docs/testing.md`** — les patterns de tests, la base de dev jetable, la recette E2E et **la liste des échecs E2E
    attendus** (§ *Les échecs attendus*).
 4. **`docs/ci.md`** — ce que la CI exécute, et ce qu'elle n'exécute pas.
@@ -65,7 +65,7 @@ docker compose -f docker-compose.dev.yml up -d mariadb
   lancement). Détail et remise à zéro : `docs/testing.md` § *Base de dev jetable*.
 - **Migrations et données de dev** : `sqlx migrate run --source crates/kesh-db/migrations`, puis
   `docker exec -i kesh-mariadb-dev mariadb -uroot -pkesh_dev_root kesh < scripts/seed-dev-db.sql`.
-- **Lancer l'application** : `README.md` § *Démarrage rapide* (backend `cargo run -p kesh-api`, frontend
+- **Lancer l'application** : `README.md` § *Développement* (backend `cargo run -p kesh-api`, frontend
   `cd frontend && npm install && npm run dev`). Au premier accès, l'écran `/setup` crée l'administrateur.
 - **Avant chaque gate complet, remettez la base à zéro**, même après un run vert : un test peut laisser des lignes qui
   font rougir le suivant (`CLAUDE.md` § *Base de gate*).
@@ -119,9 +119,10 @@ effet si systemd utilisateur est absent) ; `scripts/test-fast.sh` le fait seul.
   de fermeture** (`closes`, `fixes`, `resolves`) dans un message de commit : il ne s'écrit que dans le corps de la **PR**,
   que le dépôt fusionne en squash.
 - **PR** : gabarit `.github/PULL_REQUEST_TEMPLATE.md` ; la CI exécute quatre jobs (backend, frontend, image Docker, smoke
-  E2E), tous requis pour la fusion. Une PR qui ne touche que `_bmad-output/` les saute.
+  E2E), tous requis pour la fusion. Une PR qui ne touche que `_bmad-output/` les saute. Le job `audit` (avis de
+  sécurité des dépendances, `docs/ci.md`) tourne en plus, sur toute PR.
 - **Documentation dans la même PR que le code** : un comportement visible qui change met à jour le manuel concerné
-  (`docs/manual/fr/*.tex`, PDF régénéré à la release), les **quatre locales** (`crates/kesh-i18n/locales/*/messages.ftl`),
+  (le fichier du chapitre, `docs/manual/fr/chapitres/<manuel>/<nom>.tex`, PDF régénéré à la release), les **quatre locales** (`crates/kesh-i18n/locales/*/messages.ftl`),
   et la note de version au CHANGELOG à la release.
 - **Qualité** : DRY, code documenté (`///` en Rust), tout ce qui se teste est testé ; un test neuf doit **rougir sans le
   correctif** (le montrer). Une fonctionnalité visible s'accompagne de captures d'écran.
@@ -219,7 +220,7 @@ code métier. Chacun a sa règle :
 | Fichier | Règle |
 |---|---|
 | `CHANGELOG.md` | personne ne l'écrit en cours d'epic ; chaque story porte sa *Note de version*, assemblée à la release |
-| PDF des manuels | jamais commités dans une branche d'epic ou de story — un conflit sur un PDF ne se résout pas ; seul le `.tex` change |
+| PDF des manuels | jamais commités dans une branche d'epic ou de story — un conflit sur un PDF ne se résout pas ; seuls les `.tex` changent (maîtres et fichiers de chapitre, `docs/manual/fr/chapitres/`) |
 | catalogues i18n (quatre locales), `sprint-status.yaml` | chaque epic écrit dans son propre bloc ; le conflit se résout en gardant les deux côtés |
 | compteurs (`sitesTotal` de `i18n-keys.test.ts`, totaux de l'audit des migrations, schéma de test) | se **recomptent** depuis la source après la fusion |
 | migrations | un fichier chacune, nommé par horodatage ; l'ordre se contrôle à l'intégration |
@@ -364,18 +365,20 @@ ordonne les publications, et deux tags ne peuvent pas se croiser.
 
 ## 17. Les versions de l'API
 
-Règle décidée par le Project Lead le 2026-11-21 (`CLAUDE.md` § *Versions de l'API*). Sa mise en œuvre est l'objet d'une
-demande de changement (CR) à part : aujourd'hui, ce guide décrit la règle à venir, non le comportement du code.
+Règle décidée par le Project Lead le 2026-11-21, et pour la 0.x par Guy le 2026-12-04 (`CLAUDE.md` § *Versions de
+l'API*). Sa mise en œuvre est l'objet d'une demande de changement (CR) à part : aujourd'hui, ce guide décrit la règle à
+venir, non le comportement du code.
 
-- **Seul le majeur figure dans l'URL** : `/api/v1/`, `/api/v2/`. La version fine se lit dans `/health`, la description
-  OpenAPI et `docs/api-external.md`.
+- **Seul le majeur figure dans l'URL**, et il reste `/api/v1/` jusqu'à la 1.0 : pas de nouvelle version de l'API avant
+  la 1.x.y. La version fine se lit dans `/health`, la description OpenAPI et `docs/api-external.md`.
 - **Un ajout** (route, champ facultatif, code d'erreur neuf) ne change rien pour le client : `c` monte.
-- **Une rupture** (renommage, suppression, type changé, champ devenu obligatoire) : nouvelle version de l'API, et `b`
-  monte.
+- **Une rupture** (renommage, suppression, type changé, champ devenu obligatoire) reste sous `/api/v1/` avant la 1.0 :
+  annoncée ⚠️ en tête des notes de version, et `b` monte. À partir de la 1.0, elle ouvre une nouvelle version de l'API,
+  et `b` monte.
 - **La correction d'un comportement contraire au contrat documenté** : annoncée ⚠️ en tête des notes de version, `b`
   monte, sans nouvelle version de l'API.
-- **Deux versions sont servies**, l'actuelle et la précédente. Le retrait de la précédente est annoncé d'avance par les
-  en-têtes `Deprecation` et `Sunset`.
-- **Une route inchangée** garde le même handler sous les deux préfixes, testé une seule fois. **Une route modifiée** vit
-  en `v2` ; la `v1` devient un adaptateur, testé sur son seul contrat.
-- **Une garde statique** vérifie que chaque route `v1` est présente, adaptée ou déclarée retirée.
+- **À partir de la 1.0, deux versions sont servies**, l'actuelle et la précédente. Le retrait de la précédente est
+  annoncé d'avance par les en-têtes `Deprecation` et `Sunset`. Une route inchangée garde le même handler sous les deux
+  préfixes, testé une seule fois ; une route modifiée vit dans la nouvelle version, et l'ancienne devient un
+  adaptateur, testé sur son seul contrat. Une garde statique vérifie que chaque route de la version précédente est
+  présente, adaptée ou déclarée retirée.

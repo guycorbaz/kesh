@@ -92,7 +92,7 @@ test('un nom collé de 71 caractères n’est pas tronqué : il est refusé à l
 		await page.getByTestId('settings-company-name-save').click();
 
 		const erreur = page.getByTestId('settings-company-name-error');
-		await expect(erreur).toContainText('70');
+		await expect(erreur).toContainText(/\b70\b/);
 		await expect(erreur).toContainText('(71)');
 		await expect(page.getByTestId('settings-company-name-input')).toHaveValue(long);
 

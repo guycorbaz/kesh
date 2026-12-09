@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import * as Select from '$lib/components/ui/select';
 	import { toast } from 'svelte-sonner';
@@ -38,6 +39,7 @@
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
 	import { isDraftLineNonEmpty } from './vat-purchase';
 	import AccountAutocomplete from './AccountAutocomplete.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import VatPurchaseAssistant from './VatPurchaseAssistant.svelte';
 	import AccountingTooltip from '$lib/shared/components/AccountingTooltip.svelte';
 	// Story 37-3b (AC-2) — lignes en devise.
@@ -88,6 +90,8 @@
 	interface Props {
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
+		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
+		onRetryAccounts: () => void;
 		/** Projets analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
 		projects?: ProjectResponse[];
 		/**
@@ -136,6 +140,7 @@
 	let {
 		accounts,
 		accountsLoadError,
+		onRetryAccounts,
 		projects = [],
 		booksLockedThrough = null,
 		initialEntry = null,
@@ -577,6 +582,10 @@
 		// Story 53-1a (D8, revue P1 E1) : la modale de remplacement est hors du
 		// `<fieldset>` ; à partir de J2b elle ne doit plus écrire la saisie (le corps
 		// gardé divergerait de ce que l'écran montre).
+		// Défense en profondeur : inatteignable tant que `canSubmit` refuse l'envoi
+		// modale ouverte ET que l'assistant reste dans le `<fieldset>` figé (il est absent
+		// en modification, `{#if !isEdit}`) ; si l'assistant en sortait, cette garde
+		// redeviendrait atteignable. Non testé, voir 78-3 D7.
 		if (!canWriteEntry(phase)) return;
 		lines = result.lines;
 		// Les lignes sont remplacées : les refus par ligne ne visent plus rien.
@@ -600,6 +609,10 @@
 
 	// Story 53-1a (E1) : la confirmation de remplacement se ferme dès que la saisie
 	// n'est plus modifiable (J2a, J2b, J3, J5, J6 : la saisie est figée).
+	// Défense en profondeur : inatteignable tant que `canSubmit` refuse l'envoi modale
+	// ouverte ET que l'assistant reste dans le `<fieldset>` figé (absent en modification,
+	// `{#if !isEdit}`) ; si l'assistant en sortait, cet effet redeviendrait atteignable.
+	// Non testé, voir 78-3 D7.
 	$effect(() => {
 		if (!canWriteEntry(phase)) pendingAssistant = null;
 	});
@@ -635,6 +648,12 @@
 
 	const canSubmit = $derived.by(() => {
 		if (submitting) return false;
+		// Story 89-8 (D1-bis, décision de Guy du 2026-12-06) : rien ne s'enregistre tant que la
+		// liste des comptes n'est pas chargée. `canSubmit` porte le bouton, Ctrl+S,
+		// `handleSubmit` et la relance `fetchMissingMonth`.
+		if (accountsLoadError) return false;
+		// Story 78-3 (#1655, D3) : modale de remplacement ouverte, rien ne part.
+		if (pendingAssistant !== null) return false;
 		// Story 53-1a : à la création, l'envoi ne part que des états de saisie.
 		if (!isEdit && !canWriteEntry(phase)) return false;
 		if (description.trim() === '') return false;
@@ -896,12 +915,14 @@
 		// Ctrl+S → submit
 		if ((e.ctrlKey || e.metaKey) && e.key === 's') {
 			e.preventDefault();
+			// Story 53-1a (E1) : modale de remplacement ouverte, le raccourci n'envoie rien.
+			// Story 78-3 (#1787, D4) : cette garde précède le `blur()`, qui jetterait le
+			// brouillon d'un champ de compte resté actif.
+			if (pendingAssistant !== null) return;
 			// Story 35-7, revue P1 (E1, #1000) : le raccourci soumet sans quitter le
 			// champ. Rendre le focus fait passer un brouillon de compte par le `blur`
 			// d'`AccountAutocomplete`, qui le jette : le champ montre le compte qui part.
 			(document.activeElement as HTMLElement | null)?.blur();
-			// Story 53-1a (E1) : modale de remplacement ouverte, le raccourci n'envoie rien.
-			if (pendingAssistant !== null) return;
 			if (canSubmit) handleSubmit();
 		}
 	}
@@ -925,7 +946,10 @@
 	<!-- Story 53-1a (table J) — UN `<fieldset disabled>` enveloppe tous les contrôles qui
 	     écrivent la saisie (date, journal, libellé, lignes, assistant TVA, cours) ; figé en
 	     J2a, J2b, J3, J5, J6, sans rien vider. Atténué : un champ inactif doit en avoir l'air.
-	     Les avis (J5, J6) et les boutons d'action sont hors du fieldset, donc actifs. -->
+	     Les avis (J5, J6) et les boutons d'action sont hors du fieldset, donc actifs.
+	     La confirmation de remplacement de l'assistant (modale en fin de fichier) n'y est
+	     pas : c'est un dialogue à part, dont le composant `Dialog` du projet (78-3) rend
+	     le reste de l'écran inactif. -->
 	<fieldset
 		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
 		disabled={frozen}
@@ -977,6 +1001,7 @@
 		<VatPurchaseAssistant
 			{accounts}
 			{accountsLoadError}
+			{onRetryAccounts}
 			{recoverableAccountId}
 			onApply={handleAssistantApply}
 			{multiCurrency}
@@ -988,10 +1013,10 @@
 	<table class="w-full border-collapse">
 		<thead>
 			<tr class="border-b border-border">
-				<th class="text-left py-2 text-sm font-medium">
+				<th class="text-left py-2 pr-2 text-sm font-medium">
 					{i18nMsg('journal-entry-form-col-account', 'Compte')}
 				</th>
-				<th class="text-right py-2 text-sm font-medium w-32">
+				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="debit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
@@ -999,7 +1024,7 @@
 						</span>
 					</AccountingTooltip>
 				</th>
-				<th class="text-right py-2 text-sm font-medium w-32">
+				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="credit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
@@ -1020,13 +1045,32 @@
 				{@const status = lineStatuses[i]}
 				<tr class="border-b border-border/50">
 					<td class="py-2 pr-2">
-						<AccountAutocomplete
-							accounts={accountsForLine(i)}
-							value={line.accountId}
-							loadError={accountsLoadError}
-							excludeForeignCurrency={!multiCurrency}
-							onSelect={(id) => selectAccount(i, id)}
-						/>
+						<!-- Story 74-4b (D2) — la bulle « i » du compte choisi, liens en nouvel onglet : la saisie reste. -->
+						<div class="flex items-start gap-1">
+							<div class="min-w-0 flex-1">
+								<AccountAutocomplete
+									accounts={accountsForLine(i)}
+									value={line.accountId}
+									loadError={accountsLoadError}
+									onRetry={onRetryAccounts}
+									excludeForeignCurrency={!multiCurrency}
+									onSelect={(id) => selectAccount(i, id)}
+								/>
+							</div>
+							{#if line.accountId !== null}
+								{@const acc = accounts.find((a) => a.id === line.accountId)}
+								<span class="pt-1.5">
+									<AccountInfo
+										accountId={line.accountId}
+										number={acc?.number}
+										name={acc?.name}
+										date={entryDate}
+										newTab
+										testId="journal-entry-line-account-info-{i}"
+									/>
+								</span>
+							{/if}
+						</div>
 						{#if lineAccountUnusable(line.accountId)}
 							<p class="mt-1 text-xs text-destructive" data-testid="line-account-unusable">
 								{i18nMsg(
@@ -1363,15 +1407,15 @@
 	>
 		<div class="space-x-4 text-sm">
 			<span>
-				<strong>{i18nMsg('journal-entry-form-total-debit', 'Total débits')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-total-debit', 'Total débits :')}</strong>
 				{formatNumber(balance.totalDebit)}
 			</span>
 			<span>
-				<strong>{i18nMsg('journal-entry-form-total-credit', 'Total crédits')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-total-credit', 'Total crédits :')}</strong>
 				{formatNumber(balance.totalCredit)}
 			</span>
 			<span>
-				<strong>{i18nMsg('journal-entry-form-diff', 'Différence')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-diff', 'Différence :')}</strong>
 				{formatNumber(balance.diff)}
 			</span>
 		</div>
@@ -1481,33 +1525,34 @@
 	</div>
 </div>
 
-<!-- Modale de confirmation de remplacement par l'assistant TVA achat (Story 18-1c) -->
-{#if pendingAssistant}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="vat-replace-title"
-		aria-describedby="vat-replace-desc"
-	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 shadow-lg">
-			<h2 id="vat-replace-title" class="text-lg font-semibold mb-2">
+<!-- Modale de confirmation de remplacement par l'assistant TVA achat (Story 18-1c ;
+     composant de dialogue du projet depuis la 78-3, #1655) : piège de focus, Échap et clic
+     extérieur valent « Annuler ». Focus initial sur « Annuler » (premier tabulable). -->
+<Dialog.Root
+	open={pendingAssistant !== null}
+	onOpenChange={(v) => {
+		if (!v) pendingAssistant = null;
+	}}
+>
+	<Dialog.Content showCloseButton={false} class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>
 				{i18nMsg('vat-purchase-replace-title', 'Remplacer le brouillon ?')}
-			</h2>
-			<p id="vat-replace-desc" class="text-sm text-text-muted mb-4">
+			</Dialog.Title>
+			<Dialog.Description>
 				{i18nMsg(
 					'vat-purchase-replace-message',
 					'Des lignes ou un libellé ont déjà été saisis. Continuer écrasera le brouillon actuel.'
 				)}
-			</p>
-			<div class="flex justify-end gap-2">
-				<Button type="button" variant="outline" onclick={() => (pendingAssistant = null)}>
-					{i18nMsg('journal-entry-form-cancel', 'Annuler')}
-				</Button>
-				<Button type="button" onclick={confirmAssistantReplace}>
-					{i18nMsg('vat-purchase-replace-confirm', 'Remplacer')}
-				</Button>
-			</div>
-		</div>
-	</div>
-{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+		<Dialog.Footer>
+			<Button type="button" variant="outline" onclick={() => (pendingAssistant = null)}>
+				{i18nMsg('journal-entry-form-cancel', 'Annuler')}
+			</Button>
+			<Button type="button" onclick={confirmAssistantReplace}>
+				{i18nMsg('vat-purchase-replace-confirm', 'Remplacer')}
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

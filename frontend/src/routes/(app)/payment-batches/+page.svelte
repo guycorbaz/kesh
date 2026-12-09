@@ -26,6 +26,7 @@
 	import { bankAccountOptionLabel } from '$lib/features/bank-accounts/format';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 
@@ -36,7 +37,13 @@
 	let errorMsg = $state('');
 
 	let showForm = $state(false);
-	let saving = $state(false);
+	/**
+	 * Story 73-1b (#1356, D4) — état d'envoi de l'écran, porté par la page (il survit à la
+	 * fermeture du formulaire) : `saisie` (formulaire modifiable), `en-vol` (la requête est
+	 * partie), `fige` (réponse perdue : le lot a peut-être été créé ; rien ne part avant
+	 * « J'ai vérifié… »). Un succès ne fige rien : un autre lot reste possible aussitôt.
+	 */
+	let etat = $state<'saisie' | 'en-vol' | 'fige'>('saisie');
 	let formError = $state('');
 	let lastResult = $state<CreatePaymentBatchResponse | null>(null);
 
@@ -103,7 +110,15 @@
 		fSelected = next;
 	}
 
+	/** « J'ai vérifié, il n'existe pas » : retour à la saisie, sans rien envoyer ; saisie gardée. */
+	function resumeEntry() {
+		etat = 'saisie';
+	}
+
 	async function submit() {
+		// Garde synchrone, avant tout `await` (subsume « déjà en vol ») : Entrée, double
+		// clic ou écran figé n'envoient rien.
+		if (etat !== 'saisie') return;
 		formError = '';
 		lastResult = null;
 		if (!fBankAccountId) {
@@ -114,21 +129,39 @@
 			formError = i18nMsg('payment-batches-err-invoices', 'Sélectionnez au moins une facture.');
 			return;
 		}
-		saving = true;
+		etat = 'en-vol';
+		let created: CreatePaymentBatchResponse;
+		// L'issue inconnue ne se juge que sur l'échec de l'envoi lui-même (revue P1, V1-1) :
+		// les relectures qui suivent un succès sortent de ce `try`.
 		try {
-			lastResult = await createPaymentBatch({
+			created = await createPaymentBatch({
 				bankAccountId: fBankAccountId,
 				requestedExecutionDate: fExecutionDate,
 				supplierInvoiceIds: [...fSelected],
 			});
-			fSelected = new Set();
+		} catch (err) {
+			if (isSettlementOutcomeUnknown(err)) {
+				etat = 'fige';
+				// Le lot, s'il existe, apparaît dans la liste ; un échec de la relecture
+				// laisse l'avis et la liste telle quelle.
+				void reload().catch(() => {});
+			} else {
+				etat = 'saisie';
+				if (isApiError(err)) formError = err.message;
+			}
+			return;
+		}
+		lastResult = created;
+		fSelected = new Set();
+		try {
 			await reload();
 			// Recharger les factures validées (celles incluses sont maintenant verrouillées).
 			await loadOpenInvoices();
 		} catch (err) {
+			// Le lot est créé et affiché : l'échec d'une relecture ne fige rien.
 			if (isApiError(err)) formError = err.message;
 		} finally {
-			saving = false;
+			etat = 'saisie';
 		}
 	}
 </script>
@@ -161,6 +194,9 @@
 			submit();
 		}}
 	>
+		<!-- Figé après une issue inconnue (D4). L'avis et la reprise sont HORS du fieldset :
+		     un fieldset désactivé désactive aussi les boutons qu'il contient. -->
+		<fieldset class="min-w-0 space-y-4" disabled={etat !== 'saisie'}>
 		<div class="grid grid-cols-2 gap-4">
 			<label class="block text-sm">
 				{i18nMsg('payment-batches-field-bank', 'Compte bancaire source')}
@@ -188,32 +224,71 @@
 			{:else}
 				<div class="max-h-64 overflow-y-auto rounded border">
 					{#each openInvoices as inv (inv.id)}
-						<label class="flex items-center gap-2 border-b px-2 py-1 text-sm last:border-0">
+						<!-- Story 96-9 (#1879) : une facture déjà dans un lot créé reste visible, sa case
+						     est inactive, et la phrase entière renvoie au lot. Le serveur reste le seul
+						     juge (`ALREADY_IN_GENERATED_BATCH`) : la liste peut être antérieure au lot. -->
+						<label
+							class="flex items-center gap-2 border-b px-2 py-1 text-sm last:border-0"
+							class:text-text-muted={inv.openPaymentBatchId != null}
+						>
 							<input
 								type="checkbox"
 								checked={fSelected.has(inv.id)}
+								disabled={inv.openPaymentBatchId != null}
 								onchange={() => toggle(inv.id)}
 								data-testid="payment-batch-invoice-checkbox"
 							/>
 							<span class="flex-1">{supplierInvoiceLongLabel(inv)} — {inv.contactName}</span>
+							{#if inv.openPaymentBatchId != null}
+								<a
+									class="text-primary underline"
+									href={`/payment-batches/${inv.openPaymentBatchId}`}
+									data-testid="payment-batch-invoice-in-batch"
+								>
+									{i18nMsg('payment-batches-invoice-in-batch', 'Déjà dans le lot n° { $batch }', {
+										batch: inv.openPaymentBatchId,
+									})}
+								</a>
+							{/if}
 							<span class="tabular-nums">{formatBatchTotal(inv.totalAmount)}</span>
 						</label>
 					{/each}
 				</div>
 			{/if}
 		</div>
+		</fieldset>
 
-		{#if formError}
+		{#if etat === 'fige'}
+			<div class="space-y-2" data-testid="payment-batch-unknown-outcome" role="alert">
+				<p class="text-sm text-destructive">
+					{i18nMsg(
+						'payment-batches-unknown-outcome',
+						'Le lot a peut-être été créé : vérifiez dans la liste ci-dessous avant de recommencer.',
+					)}
+				</p>
+				<button
+					type="button"
+					class="rounded border border-border px-3 py-1 text-sm"
+					data-testid="payment-batch-resume-entry"
+					onclick={resumeEntry}
+				>
+					{i18nMsg(
+						'payment-batches-resume-entry',
+						'J’ai vérifié, il n’existe pas — reprendre la saisie',
+					)}
+				</button>
+			</div>
+		{:else if formError}
 			<p class="text-sm text-destructive" data-testid="payment-batch-form-error">{formError}</p>
 		{/if}
 
 		<button
 			type="submit"
-			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
+			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
 			data-testid="payment-batch-submit"
-			disabled={saving}
+			disabled={etat !== 'saisie'}
 		>
-			{saving ? '…' : i18nMsg('payment-batches-generate', 'Créer le lot')}
+			{etat === 'en-vol' ? '…' : i18nMsg('payment-batches-generate', 'Créer le lot')}
 		</button>
 	</form>
 {/if}
@@ -237,7 +312,7 @@
 					<li>
 						{supplierInvoiceShortLabel(
 							openInvoices.find((i) => i.id === f.supplierInvoiceId) ?? { id: f.supplierInvoiceId },
-						)} — {failedItemLabel(f.errorCode)}
+						)} — {failedItemLabel(f.errorCode, f.details)}
 					</li>
 				{/each}
 			</ul>
@@ -273,7 +348,27 @@
 					<td class="py-2 font-mono">#{b.id}</td>
 					<!-- Story v0171 (#871) : date en forme suisse. -->
 					<td class="py-2">{formatSwissDate(b.requestedExecutionDate)}</td>
-					<td class="py-2">{paymentBatchStatusLabel(b.status)}</td>
+					<td class="py-2">
+						{paymentBatchStatusLabel(b.status)}
+						<!-- Story 89-1 (AC 14) — la marque de l'état du fichier. -->
+						{#if b.pain001FileState === 'downloaded'}
+							<span
+								class="ml-2 text-xs text-text-muted"
+								data-testid="payment-batch-row-file-state"
+								data-state="downloaded"
+							>
+								{i18nMsg('payment-batches-mark-downloaded', 'fichier téléchargé')}
+							</span>
+						{:else if b.pain001FileState === 'unknown'}
+							<span
+								class="ml-2 text-xs text-text-muted"
+								data-testid="payment-batch-row-file-state"
+								data-state="unknown"
+							>
+								{i18nMsg('payment-batches-mark-unknown', 'téléchargement inconnu')}
+							</span>
+						{/if}
+					</td>
 					<td class="py-2 text-right">{formatBatchTotal(b.totalAmount)}</td>
 				</tr>
 			{/each}

@@ -51,7 +51,8 @@
 				<th class="py-2">{i18nMsg('credit-notes-col-number', 'N° d’avoir')}</th>
 				<th class="py-2">{i18nMsg('credit-notes-col-date', 'Date')}</th>
 				<th class="py-2">{i18nMsg('credit-notes-col-status', 'Statut')}</th>
-				<th class="py-2 text-right">{i18nMsg('credit-notes-col-total', 'Total HT')}</th>
+				<!-- Story 90-1 (#1874) : toutes les listes disent le total TVA comprise. -->
+				<th class="py-2 text-right">{i18nMsg('credit-notes-col-total-ttc', 'Total TTC')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -65,7 +66,9 @@
 					<!-- Story v0171 (#879) : date en forme suisse. -->
 					<td class="py-2">{formatSwissDate(cn.date)}</td>
 					<td class="py-2">{creditNoteStatusLabel(cn.status)}</td>
-					<td class="py-2 text-right">{formatCreditNoteTotal(cn.totalAmount)}</td>
+					<td class="py-2 text-right" data-testid="credit-note-row-total">
+						{formatCreditNoteTotal(cn.totalTtc)}
+					</td>
 				</tr>
 			{/each}
 		</tbody>
