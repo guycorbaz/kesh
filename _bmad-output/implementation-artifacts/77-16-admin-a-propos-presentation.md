@@ -245,7 +245,7 @@ Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4,
   liens corrects ; texte aplati des pages des deux chapitres : aucun terme d'AC3, « Un dossier = une instance » une fois, aucun `??`.
   PDF non commités.
 - **Gate ciblé** `cargo nextest run -p kesh-api -E 'binary(textes_coherents) | binary(configuration_transmise)'` par la file de la
-  station : **non terminé à la remise** (en file derrière une dizaine de gates ; lancé à 00:21 sous `flock /tmp/station-heavy.lock`, journal `kesh-gate-logs/s77-16/gate-textes.log`, fichier `.done` à sa fin). Le story file n'affirme donc aucun vert pour G18 et les autres gardes ; les contrôles par `grep` ci-dessus tiennent leur place en attendant.
+  station : **vert sur `9ef848c69`** : `79 tests run: 79 passed` (G18, G19, G26, G29 et `configuration_transmise` compris), journal `kesh-gate-logs/s77-16/gate-textes2.log`.
 - **Écarts à la fiche** : (1) A2-2 (b) renvoie au parcours de production de l'*Onboarding* (le texte de la fiche disait « choisir le
   type » sans lieu) ; (2) A1-1 place R001 en partie (c), la partie (a) ne disant que l'objet du manuel ; (3) R020 reste prouvée pour
   les deux dernières versions (`gh release view`, lecture seule), l'étape 0 n'ayant pas rouvert les versions antérieures.
@@ -284,3 +284,4 @@ Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4,
   image. Gate `textes_coherents` : l'attente en file sur l'ancienne tête est arrêtée et remise sur la nouvelle (journal
   `kesh-gate-logs/s77-16/gate-textes2.log`). Une passe P2 ciblée reste à lancer (`77-16-review-prompt-p2-ciblee.md`, Sonnet).
 - 2026-12-09 — **Revue P2 ciblée** (Sonnet, sur `9ef848c69`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 1 LOW, boucle terminée. Le LOW (dire à `mise-a-jour-de-kesh.tex:14` que les PDF sont aussi joints à la release) est laissé à la 77-21, qui réécrit ce chapitre. Reste `textes_coherents`, en file sur la station.
+- 2026-12-09 : gate ciblé `textes_coherents` + `configuration_transmise` vert sur `9ef848c69` (79/79).
