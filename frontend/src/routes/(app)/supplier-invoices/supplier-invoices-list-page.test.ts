@@ -509,9 +509,8 @@ describe('liste des factures fournisseurs — le filtre de statut (99-3, #1584)'
 	});
 
 	it('AC1 — le contrôle est là en erreur (M10)', async () => {
-		const { ApiError } = await import('$lib/shared/utils/api-client');
 		listMock.mockImplementation(async () => {
-			throw new ApiError(500, 'INTERNAL_ERROR', 'Erreur du serveur');
+			throw { code: 'INTERNAL_ERROR', status: 500, message: 'Erreur du serveur' };
 		});
 		const { findByText, queryByTestId } = render(Page);
 		await findByText('Erreur du serveur'); // sonde positive : l'erreur est affichée
