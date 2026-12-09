@@ -14,7 +14,7 @@ import { retirerInscriptions } from './helpers/vat-settings';
  *
  * 1. Société **non inscrite**, jeu installé : le formulaire n'a ni colonne ni avis.
  * 2. Inscription et année réglée en méthode effective (81-3), puis : vente au compte de
- *    produit → « Selon compte : Ventes au taux normal, 8,1 % (TVA · 303) », clic sur
+ *    produit → « Selon compte : Ventes au taux normal, 8.1 % (TVA · 303) », clic sur
  *    « Ajouter la ligne de TVA » → 8.10 au crédit de la TVA due, enregistrée ; fiche : `TVA` ;
  *    modification du seul libellé → codes gardés, aucune ligne ajoutée.
  * 3. Charge : code choisi dans le sélecteur par la recherche « 405 » → `IPI`.
@@ -215,7 +215,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await page.fill('#entry-description', 'Vente de marchandises');
 	await journalDesVentes(page);
 	await compte(page, 0, produit.number);
-	await expect(champCode(page, 0)).toHaveValue(/^Selon compte : Ventes au taux normal, 8,1\s%\s\(TVA · 303\)$/);
+	await expect(champCode(page, 0)).toHaveValue(/^Selon compte : Ventes au taux normal, 8\.1\s%\s\(TVA · 303\)$/);
 	await montant(page, 'credit', 0).fill('100.00');
 	await compte(page, 1, '1100');
 	await montant(page, 'debit', 1).fill('108.10');

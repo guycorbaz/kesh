@@ -190,7 +190,7 @@
 		{/if}
 
 		{#if data.designatedAccountMismatches.length > 0}
-			<div class="mb-2 rounded border border-amber-500 bg-amber-50 p-3 text-sm" role="status" data-testid="vat-concordance-designated">
+			<div class="mb-2 rounded border border-warning bg-warning-soft p-3 text-sm" role="status" data-testid="vat-concordance-designated">
 				{#each data.designatedAccountMismatches as m, i (i)}
 					<p data-testid="vat-concordance-designated-{m.side}">{avis(m)}</p>
 				{/each}

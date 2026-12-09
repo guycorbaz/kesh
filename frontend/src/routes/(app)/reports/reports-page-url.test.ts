@@ -450,7 +450,7 @@ describe('le chargement sans Générer (D16, AC-20 à AC-26)', () => {
 	it('AC-22 — focus qui part vers un onglet (relatedTarget dans la liste) : l’onglet quitté ne charge pas', async () => {
 		const r = await monter('/reports');
 		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
-		await fireEvent.focusOut(au(r), { relatedTarget: onglet(r, 'Balance') });
+		await fireEvent.focusOut(au(r), { relatedTarget: onglet(r, 'Balance des comptes') });
 		expect(appels(m.getBalanceSheet)).toBe(1);
 	});
 
@@ -765,7 +765,7 @@ describe('Story 74-5 (#1733) — navigation par l’adresse, critères de la 55-
 			retainedEarnings: '0',
 			openingBalanced: true,
 		}));
-		await fireEvent.click(onglet(r, 'Balance'));
+		await fireEvent.click(onglet(r, 'Balance des comptes'));
 		await tick();
 		expect(appels(m.getTrialBalance)).toBe(1); // D16 : le clic charge l'onglet
 		m.getIncomeStatement.mockImplementationOnce(async (q: ReportQuery) => resultatNomme('Ventes de la seconde demande')(q));

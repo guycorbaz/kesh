@@ -48,7 +48,7 @@ Swiss QR bill & SIX specification 2.2. Kesh generates the invoice as a PDF with 
 Bank statements & ISO 20022 camt.053, versions 001.04 and 001.08. CSV files in UTF-8 (with or without BOM) or ISO-8859-1/Windows-1252, detected automatically. Dedicated readers for Wise, PayPal and Stripe CSV files. \\
 Supplier payments & ISO 20022 pain.001.001.09 file, Swiss Payment Standards variant. \\
 VAT return & Federal Tax Administration form, effective method, drawn from the general ledger; eCH-0217 2.0.0 XML file to import into its portal. \\
-Exports & Export of all data as a ZIP archive of CSV files, with SHA-256 fingerprints. Reports as PDF. \\
+Exports & Accounting data and audit log as a ZIP archive of CSV files, with SHA-256 fingerprints; attached documents and invoice PDFs are in the full backup. Reserved to the accountant and the administrator, closed to API keys. Reports as PDF or CSV. \\
 \end{tabular}
 
 \fsection{Installation}
@@ -72,7 +72,7 @@ What it does not cover & The \texttt{.env} configuration file. The copies sit on
 \clearpage
 \fsection{Integration}
 \begin{tabular}{LW}
-API & HTTP API under \texttt{/api/v1/}, the same routes as the web interface, with an API key in the \texttt{Authorization: Bearer} header. \\
+API & HTTP API under \texttt{/api/v1/}, the same routes as the web interface, with an API key in the \texttt{Authorization: Bearer} header. Some are closed to keys, including administration, the audit log and the data export. \\
 MCP server & Endpoint \texttt{/mcp}: an agent reads the books there, and writes nothing to them. Off by default; its own key, created by the administrator. \\
 E-mail & Invoices sent by SMTP, set up by the administrator. \\
 Languages & Interface in French, German, Italian and English. The German, Italian and English translations have not been reviewed by native speakers; the manuals are in French. \\

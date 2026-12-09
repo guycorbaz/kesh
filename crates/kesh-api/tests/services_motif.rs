@@ -1650,7 +1650,8 @@ async fn synthese_accueil_motif(pool: MySqlPool) {
 
     let toutes: Vec<Portee> = TOUTES.into_iter().collect();
     for portees in [&[][..], &toutes[..]] {
-        let refuse = rapports::synthese_accueil(&mcp(&livres, portees), &lecture).await;
+        let refuse =
+            rapports::synthese_accueil(&mcp(&livres, portees), &lecture, None, false).await;
         assert!(
             matches!(refuse, Err(AppError::Forbidden)),
             "canal MCP, portées {portees:?} : {:?}",
@@ -1662,18 +1663,38 @@ async fn synthese_accueil_motif(pool: MySqlPool) {
     let refuse_sans_livres = rapports::synthese_accueil(
         &mcp_societe(INEXISTANT, livres.user_id(), &toutes),
         &lecture,
+        None,
+        false,
     )
     .await;
     assert!(matches!(refuse_sans_livres, Err(AppError::Forbidden)));
 
     // Contrôle positif, sur la connexion en lecture seule.
-    let lue = rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture)
+    let lue = rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture, None, false)
         .await
         .expect("lecture seule : aucune écriture ni verrou");
     assert_eq!(
         lue.state,
         kesh_report::homepage_summary::SummaryState::Open,
         "contrôle : l'exercice des livres couvre le jour"
+    );
+    // 95-5 : les deux paramètres lisent aussi sur la connexion en lecture seule, et
+    // leur exclusion se refuse avant toute lecture.
+    let par_defaut =
+        rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture, None, true)
+            .await
+            .expect("defaultFiscalYear : lecture seule");
+    assert_eq!(
+        par_defaut.state,
+        kesh_report::homepage_summary::SummaryState::Open
+    );
+    let les_deux =
+        rapports::synthese_accueil(&api(&livres, Role::Consultation), &lecture, Some(1), true)
+            .await;
+    assert!(
+        matches!(les_deux, Err(AppError::Validation(_))),
+        "{:?}",
+        les_deux.err()
     );
 }
 

@@ -361,7 +361,7 @@ describe('InvoiceForm — blocage global (Story 16-1b, AC8)', () => {
 		expect(getAllByText(MARKER)).toHaveLength(1);
 		const btn = getByTestId('create-invoice-button');
 		expect(isDisabled(btn)).toBe(true);
-		expect(btn.getAttribute('title')).toContain('4');
+		expect(btn.getAttribute('title')).toMatch(/\b4\b/);
 		expect(btn.getAttribute('title')).not.toContain('2, 4');
 	});
 

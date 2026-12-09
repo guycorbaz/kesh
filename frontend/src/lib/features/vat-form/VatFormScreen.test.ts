@@ -256,7 +256,7 @@ describe('VatFormScreen — détail et lectures', () => {
 	it('une adresse partagée ouvre le même détail ; rate comparé par valeur', async () => {
 		rendre('/vat?year=2025&period=2&box=303&rate=8.1');
 		const detail = await screen.findByTestId('vat-form-detail');
-		expect(detail.textContent).toContain('303');
+		expect(detail.textContent).toMatch(/\b303\b/);
 		expect(rechercheCourante()).toBe('year=2025&period=2&box=303&rate=8.1');
 	});
 

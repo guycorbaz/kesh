@@ -1089,7 +1089,7 @@
 	const tabs: { id: TabId; labelKey: string; fallback: string }[] = [
 		{ id: 'balance-sheet', labelKey: 'reports-balance-sheet', fallback: 'Bilan' },
 		{ id: 'income-statement', labelKey: 'reports-income-statement', fallback: 'Compte de résultat' },
-		{ id: 'trial-balance', labelKey: 'reports-trial-balance', fallback: 'Balance' },
+		{ id: 'trial-balance', labelKey: 'reports-trial-balance', fallback: 'Balance des comptes' },
 		{ id: 'journals', labelKey: 'reports-journals', fallback: 'Journaux' },
 		{
 			id: 'project-expenses',

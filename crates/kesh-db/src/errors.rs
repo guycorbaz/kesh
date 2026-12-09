@@ -3463,8 +3463,14 @@ impl DbError {
                 "SUPPLIER_INVOICE_HAS_PAYMENT_BATCH_HISTORY"
             }
             Self::SupplierInvoiceNotUnvalidatable { blocker, .. } => blocker.code(),
-            Self::SupplierInvoiceDuplicate { .. } => "SUPPLIER_INVOICE_DUPLICATE",
-            Self::SupplierInvoiceProbableDuplicate { .. } => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            Self::SupplierInvoiceDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameNumberSameYear
+                    .error_code()
+            }
+            Self::SupplierInvoiceProbableDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameDateSameTotal
+                    .error_code()
+            }
             Self::JournalEntryProbableDuplicate { .. } => "JOURNAL_ENTRY_PROBABLE_DUPLICATE",
             Self::EntryIsReversed => "ENTRY_IS_REVERSED",
             // ⚠️ Repli générique, comme `EntryNotReversable` : le code EXPOSÉ

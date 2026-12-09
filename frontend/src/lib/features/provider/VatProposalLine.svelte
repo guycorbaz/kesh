@@ -130,7 +130,7 @@
 			<p class="text-text-muted" data-testid="{idPrefix}-line">{line}</p>
 		{/each}
 		{#each texts.notices as notice, i (i)}
-			<p class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-amber-900" role="status" data-testid="{idPrefix}-notice">
+			<p class="rounded border border-warning bg-warning-soft px-2 py-1 text-warning" role="status" data-testid="{idPrefix}-notice">
 				{notice}
 			</p>
 		{/each}

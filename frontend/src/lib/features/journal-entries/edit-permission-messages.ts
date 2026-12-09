@@ -21,13 +21,13 @@ export function freezeCauseLabel(cause: FreezeCause): string {
 	const name = d.fiscalYearName ?? cause.label ?? '';
 	switch (cause.code) {
 		case 'FISCAL_YEAR_CLOSED':
-			return i18nMsg('journal-entries-freeze-fiscal-year-closed', 'L’exercice { $name } est clôturé.', {
+			return i18nMsg('journal-entries-freeze-fiscal-year-closed', '« { $name } » est clôturé.', {
 				name
 			});
 		case 'LATER_FISCAL_YEAR_CLOSED':
 			return i18nMsg(
 				'journal-entries-freeze-later-fiscal-year-closed',
-				'L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture.',
+				'« { $name } », postérieur, est clôturé, et son bilan reprend cette écriture.',
 				{ name }
 			);
 		case 'VAT_RETURN_FILED':

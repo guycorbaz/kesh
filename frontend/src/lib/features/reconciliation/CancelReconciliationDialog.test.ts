@@ -134,7 +134,8 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du 20.12.2025');
-		expect(t).toContain("dans l'exercice « FY 2025 »");
+		expect(t).toContain('dans « FY 2025 »');
+		expect(t).not.toContain("l'exercice « FY 2025 »");
 		expect(t).not.toContain("aujourd'hui");
 		const tva = (await findByTestId('reconciliation-cancel-vat')).textContent ?? '';
 		// Story 63-1 (revue P3, M2), réécrite par la 82-5b (C-82-5-44) puis par la 83-6 (lignes
@@ -175,7 +176,7 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du —');
-		expect(t).toContain("dans l'exercice « — »");
+		expect(t).toContain('dans « — »');
 	});
 
 	it('Story 53-6a — les cinq genres nomment la date (mutation : un message oublié)', async () => {
@@ -197,7 +198,7 @@ describe('CancelReconciliationDialog', () => {
 			const { findByTestId } = monter();
 			const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 			expect(t, JSON.stringify(partial)).toContain('datée du 14.03.2026');
-			expect(t, JSON.stringify(partial)).toContain("dans l'exercice « 2026 »");
+			expect(t, JSON.stringify(partial)).toContain('dans « 2026 »');
 			cleanup();
 		}
 	});

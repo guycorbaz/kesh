@@ -63,7 +63,10 @@ pub use groupes::{
     ArbreComptes, AvecGroupes, Grouping, LigneBalanceGroupee, LigneRapport, NiveauDetail,
     OptionsGroupes, PositionSousTotal, SectionsBilan, SectionsResultat,
 };
-pub use homepage_summary::{HomepageSummary, generate as generate_homepage_summary};
+pub use homepage_summary::{
+    FiscalYearChoice, HomepageSummary, generate as generate_homepage_summary,
+    generate_for as generate_homepage_summary_for,
+};
 pub use income_statement::{IncomeStatement, generate as generate_income_statement};
 pub use journal_report::{
     JournalEntryLineRow, JournalEntryRow, JournalReport, JournalSection,

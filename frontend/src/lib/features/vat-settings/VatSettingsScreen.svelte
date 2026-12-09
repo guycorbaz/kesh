@@ -12,6 +12,7 @@
   reçu.
 -->
 <script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
 	import { onMount } from 'svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
@@ -343,15 +344,13 @@
 </script>
 
 <div class="mx-auto max-w-4xl space-y-6 p-4">
-	<header>
-		<h1 class="text-2xl font-semibold">{i18nMsg('vat-settings-title', 'Paramètres TVA')}</h1>
-		<p class="text-muted-foreground text-sm">
-			{i18nMsg(
-				'vat-settings-subtitle',
-				"L'assujettissement se date au jour ; chaque année civile se règle à part (méthode, périodicité, convenu ou reçu). Une date est assujettie si une inscription la couvre et que son année est réglée.",
-			)}
-		</p>
-	</header>
+	<PageHeader
+		title={i18nMsg('vat-settings-title', 'Paramètres TVA')}
+		description={i18nMsg(
+			'vat-settings-subtitle',
+			"L'assujettissement se date au jour ; chaque année civile se règle à part (méthode, périodicité, convenu ou reçu). Une date est assujettie si une inscription la couvre et que son année est réglée.",
+		)}
+	/>
 
 	{#if loadError}
 		<p class="text-destructive" data-testid="vat-settings-load-error">{loadError}</p>

@@ -557,14 +557,7 @@ pub async fn set_coordinates(
     // Validate IDE via kesh-core if provided. Le message de `kesh-core` nomme
     // déjà le champ (« Numéro IDE invalide : … ») : servi tel quel, sans second
     // préfixe (Story v017-6, #832).
-    let normalized_ide = match &body.ide_number {
-        Some(ide) if !ide.trim().is_empty() => {
-            let che = kesh_core::types::CheNumber::new(ide)
-                .map_err(|e| AppError::Validation(e.to_string()))?;
-            Some(che.as_str().to_string())
-        }
-        _ => None,
-    };
+    let normalized_ide = super::companies::normalize_company_ide(body.ide_number.as_deref())?;
 
     get_or_init_state(&state).await?;
     let mut tx = state.pool.begin().await.map_err(map_db_error)?;

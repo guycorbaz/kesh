@@ -596,7 +596,7 @@
 				>
 					{#if invoicedDropped !== null}
 						<p
-							class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900"
+							class="rounded border border-warning bg-warning-soft px-2 py-1 text-xs text-warning"
 							data-testid="vat-assistant-invoiced-vat-dropped"
 						>
 							{#if invoicedDropped === 'code'}

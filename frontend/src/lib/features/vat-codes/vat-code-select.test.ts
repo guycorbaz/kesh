@@ -251,27 +251,26 @@ describe('etatDuCode', () => {
 	});
 });
 
-describe('tauxCourt (C-1d-6, L-6)', () => {
-	it('le nombre seul, sans zéro final, séparateur de la locale', () => {
-		expect(tauxCourt('8.10', 'fr-CH')).toBe('8,1');
-		expect(tauxCourt('8.10', 'de-CH')).toBe('8.1');
-		// `it-CH` écrit le point décimal, comme `de-CH` (CLDR).
-		expect(tauxCourt('2.60', 'it-CH')).toBe('2.6');
-		expect(tauxCourt('8.10', 'en-CH')).toBe('8.1');
-		expect(tauxCourt('0.00', 'fr-CH')).toBe('0');
-		expect(tauxCourt('100.00', 'fr-CH')).toBe('100');
+describe('tauxCourt (C-1d-6, L-6 ; fonction suisse commune depuis la fusion de la v0.26.0)', () => {
+	it('le nombre seul, sans zéro final, au point décimal quelle que soit la langue', () => {
+		expect(tauxCourt('8.10')).toBe('8.1');
+		expect(tauxCourt('2.60')).toBe('2.6');
+		expect(tauxCourt('7.70')).toBe('7.7');
+		expect(tauxCourt('0.00')).toBe('0');
+		expect(tauxCourt('100.00')).toBe('100');
+		expect(tauxCourt('3.75')).toBe('3.75');
 	});
 });
 
 describe('libelleOption (AC-1.3)', () => {
 	it('nom, taux à la date (CODE · chiffre)', () => {
-		expect(libelleOption(par(JEU, 'IPI'), 'fr-CH')).toBe('Impôt préalable — investissements et charges, 8,1 % (IPI · 405)');
+		expect(libelleOption(par(JEU, 'IPI'), 'fr-CH')).toBe('Impôt préalable — investissements et charges, 8.1 % (IPI · 405)');
 	});
 
 	it('chiffre déduit du taux, lu à la date', () => {
-		expect(libelleOption(par(JEU, 'TVA'), 'fr-CH')).toBe('Ventes au taux normal, 8,1 % (TVA · 303)');
+		expect(libelleOption(par(JEU, 'TVA'), 'fr-CH')).toBe('Ventes au taux normal, 8.1 % (TVA · 303)');
 		const en2023 = par(aLaDate(jeuSuisse(), '2023-06-01'), 'TVA');
-		expect(libelleOption(en2023, 'fr-CH')).toBe('Ventes au taux normal, 7,7 % (TVA · 302)');
+		expect(libelleOption(en2023, 'fr-CH')).toBe('Ventes au taux normal, 7.7 % (TVA · 302)');
 	});
 
 	it('sans taux (code sans catégorie) : « nom (CODE · chiffre) »', () => {
@@ -280,7 +279,7 @@ describe('libelleOption (AC-1.3)', () => {
 
 	it('sans chiffre à la date : « nom, taux (CODE) »', () => {
 		const tva = { ...par(JEU, 'TVA'), atDate: { date: '2026-06-15', rate: '8.10', formBox: null } };
-		expect(libelleOption(tva, 'fr-CH')).toBe('Ventes au taux normal, 8,1 % (TVA)');
+		expect(libelleOption(tva, 'fr-CH')).toBe('Ventes au taux normal, 8.1 % (TVA)');
 	});
 
 	it('ni taux ni chiffre : « nom (CODE) »', () => {
@@ -376,7 +375,7 @@ describe('filtrer (AC-1.4, C-1d-14)', () => {
 
 describe('texteDeValeur (AC-1.5)', () => {
 	const IPI = par(JEU, 'IPI');
-	const L_IPI = 'Impôt préalable — investissements et charges, 8,1 % (IPI · 405)';
+	const L_IPI = 'Impôt préalable — investissements et charges, 8.1 % (IPI · 405)';
 	const t = (over: Partial<Parameters<typeof texteDeValeur>[0]>) =>
 		texteDeValeur({
 			value: null,
@@ -424,7 +423,7 @@ describe('texteDeValeur (AC-1.5)', () => {
 	it('le libellé suit la date de la liste (un changement de date ne change que le texte)', () => {
 		const en2023 = aLaDate(jeuSuisse(), '2023-06-01');
 		const tva = par(JEU, 'TVA').id;
-		expect(t({ value: tva })).toBe('Ventes au taux normal, 8,1 % (TVA · 303)');
-		expect(t({ value: tva, codes: en2023 })).toBe('Ventes au taux normal, 7,7 % (TVA · 302)');
+		expect(t({ value: tva })).toBe('Ventes au taux normal, 8.1 % (TVA · 303)');
+		expect(t({ value: tva, codes: en2023 })).toBe('Ventes au taux normal, 7.7 % (TVA · 302)');
 	});
 });

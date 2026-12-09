@@ -46,7 +46,7 @@ describe('VatFormWarnings', () => {
 			{ code: 'VAT_FORM_BOX_UNRESOLVED', lineId: 1, category: 'normal', date: '2025-05-10', blocking: true },
 			{ code: 'VAT_FORM_BOX_UNRESOLVED', blocking: true },
 		]);
-		expect(screen.getByTestId('vat-form-warning-count-VAT_FORM_BOX_UNRESOLVED').textContent).toContain('2');
+		expect(screen.getByTestId('vat-form-warning-count-VAT_FORM_BOX_UNRESOLVED').textContent).toMatch(/\b2\b/);
 		const entrees = screen.getAllByTestId('vat-form-warning-entry');
 		expect(entrees).toHaveLength(2);
 		// La première porte sa date, sa catégorie et le lien vers l'écriture de sa ligne.

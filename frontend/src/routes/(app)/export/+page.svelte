@@ -64,7 +64,7 @@
 		<p class="text-sm text-gray-700">
 			{i18nMsg(
 				'export-global-description',
-				"Exportez toute votre comptabilité au format CSV dans un fichier ZIP : plan comptable, écritures, factures de vente et d'achat, avoirs, règlements, comptes analytiques, contacts, données bancaires et journal d'audit. Utilisez cet export pour archiver vos données 10 ans (CO suisse art. 958f) ou pour migrer vers un autre logiciel.",
+				"Exportez toute votre comptabilité au format CSV dans un fichier ZIP : plan comptable, écritures, factures de vente et d'achat, avoirs, règlements, comptes analytiques, contacts, données bancaires et journal d'audit. Cette copie se lit dans un autre logiciel ; elle ne remplace pas la conservation légale de vos livres, qui reste à votre charge.",
 			)}
 		</p>
 	</header>
@@ -73,13 +73,13 @@
 		<p>
 			{i18nMsg(
 				'export-global-content-includes',
-				"L'export contient 33 tables : plan comptable, exercices, écritures et leurs lignes, contacts et personnes de contact, produits, comptes analytiques, factures de vente et leurs lignes, avoirs et leurs lignes, règlements, factures fournisseurs et leurs lignes, pièces fournisseurs importées, lots de paiement et leurs postes, comptes bancaires, imports et transactions, taux de TVA, codes TVA et leurs équivalences, cours de change, paramètres de facturation et de rappel, règles de réconciliation, profils d'import, journal d'audit — et un manifeste metadata.json avec le hash SHA-256 de chaque fichier.",
+				"L'export contient 35 tables : plan comptable, exercices, écritures et leurs lignes, contacts et personnes de contact, produits, comptes analytiques, factures de vente et leurs lignes, avoirs et leurs lignes, règlements, factures fournisseurs et leurs lignes, pièces fournisseurs importées, lots de paiement et leurs postes, comptes bancaires, imports et transactions, taux de TVA, codes TVA et leurs équivalences, inscriptions au registre de la TVA et réglages TVA par année, cours de change, paramètres de facturation et de rappel, règles de réconciliation, profils d'import, journal d'audit — et un manifeste metadata.json avec le hash SHA-256 de chaque fichier.",
 			)}
 		</p>
 		<p class="mt-2">
 			{i18nMsg(
 				'export-global-content-excludes',
-				"Ne contient pas, délibérément : les compteurs de numérotation (les numéros attribués figurent déjà sur les pièces), les clés d'API et les jetons de session (ce sont des secrets), le registre des utilisateurs (le journal d'audit porte le nom de son auteur au moment de l'écriture), les gabarits d'e-mail et l'état d'installation (configuration, non comptabilité). Les pièces justificatives (fichiers) ne sont pas encore incluses.",
+				"Ne contient pas, délibérément : les compteurs de numérotation (les numéros attribués figurent déjà sur les pièces), les clés d'API et les jetons de session (ce sont des secrets), le registre des utilisateurs (le journal d'audit porte le nom de son auteur au moment de l'écriture), les gabarits d'e-mail et l'état d'installation (configuration, non comptabilité). Les fichiers des pièces justificatives et les PDF des factures n'y sont pas : la sauvegarde complète de l'Administrateur les contient.",
 			)}
 		</p>
 		<p class="mt-2 italic">

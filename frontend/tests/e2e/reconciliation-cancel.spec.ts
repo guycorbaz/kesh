@@ -133,7 +133,7 @@ test('rapprocher puis annuler le rapprochement depuis le détail de l’import',
 
 	await page.goto(`/bank-import/${importId}`);
 	const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${txId}"]`);
-	await expect(row).toContainText('reconciled');
+	await expect(row.getByTestId('detail-tx-status')).toHaveText('Rapprochée');
 	await expect(row.getByTestId('detail-tx-entry-link')).toBeVisible();
 
 	await row.getByTestId('detail-tx-cancel-reconciliation').click();
@@ -145,7 +145,7 @@ test('rapprocher puis annuler le rapprochement depuis le détail de l’import',
 
 	// Le détail est relu : la transaction est de nouveau « à rapprocher ».
 	await expect(dialog).toBeHidden();
-	await expect(row).toContainText('pending');
+	await expect(row.getByTestId('detail-tx-status')).toHaveText('À rapprocher');
 	await expect(row.getByTestId('detail-tx-cancel-reconciliation')).toHaveCount(0);
 
 	// ⛔ Et elle revient dans les propositions — c'est ce que l'écran de
@@ -197,7 +197,7 @@ test('53-6a — même exercice : le dialogue dit la date de l’écriture et son
 	const dialog = page.getByTestId('reconciliation-cancel-dialog');
 	const texte = dialog.getByTestId('reconciliation-cancel-confirm-text');
 	await expect(texte).toContainText('datée du 15.05.2026');
-	await expect(texte).toContainText("dans l'exercice « Exercice CI 2020-2030 »");
+	await expect(texte).toContainText("dans « Exercice CI 2020-2030 »");
 	await expect(texte).not.toContainText("aujourd'hui");
 	await expect(dialog.getByTestId('reconciliation-cancel-vat')).toContainText(
 		'Si cette écriture porte des lignes codées de TVA',
@@ -376,7 +376,7 @@ test.describe('53-6a — une écriture d’un exercice antérieur encore ouvert'
 		// *Voir l'écriture* de la ligne rapprochée : l'écriture d'origine, du 12.12.2025.
 		await page.goto(`/bank-import/${importId}`);
 		const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${txId}"]`);
-		await expect(row).toContainText('reconciled');
+		await expect(row.getByTestId('detail-tx-status')).toHaveText('Rapprochée');
 		const origine = row.getByTestId('detail-tx-entry-link');
 		await expect(origine).toHaveAttribute('href', `/journal-entries/${entryId}`);
 		await origine.click();
@@ -390,7 +390,7 @@ test.describe('53-6a — une écriture d’un exercice antérieur encore ouvert'
 		const dialog = page.getByTestId('reconciliation-cancel-dialog');
 		const texte = dialog.getByTestId('reconciliation-cancel-confirm-text');
 		await expect(texte).toContainText('datée du 12.12.2025');
-		await expect(texte).toContainText("dans l'exercice « Exercice 2025 »");
+		await expect(texte).toContainText("dans « Exercice 2025 »");
 		await expect(texte).not.toContainText('15.12.2025');
 		await expect(texte).not.toContainText("aujourd'hui");
 		await capture(page, testInfo, 'exercice-anterieur-confirmation');
@@ -403,7 +403,7 @@ test.describe('53-6a — une écriture d’un exercice antérieur encore ouvert'
 			reversalJournalEntryId: number;
 		};
 		await expect(dialog).toBeHidden();
-		await expect(row).toContainText('pending');
+		await expect(row.getByTestId('detail-tx-status')).toHaveText('À rapprocher');
 
 		// Le lien *Voir l'écriture* de la ligne a disparu avec le rapprochement : l'inverse se
 		// rejoint depuis l'écriture d'origine, par son renvoi « Contre-passée par l'écriture n° … ».

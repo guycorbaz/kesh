@@ -1036,7 +1036,7 @@
 				>
 					{i18nMsg(
 						'journal-entries-reverse-next-year-dialog-body',
-						'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans l’exercice « { $name } ».',
+						'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans « { $name } ».',
 						{
 							number: String(entry.entryNumber),
 							description: entry.description,

@@ -10,7 +10,9 @@
  * n'admet, dans le dossier de feature `vat-codes`, que les clés qui portent son nom.
  */
 
+import Big from 'big.js';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { formatSwissAmount } from '$lib/shared/utils/amount-format';
 import type { AccountType } from '$lib/features/accounts/accounts.types';
 import { codeDescription, codeLabel } from './vat-codes-labels';
 import type { VatCodeKind, VatCodeResponse, VatMethod } from './vat-codes.types';
@@ -160,26 +162,31 @@ export function optionsDuSelecteur(codes: readonly VatCodeResponse[], p: Paramet
 }
 
 /**
- * Un taux court (C-1d-6) : le **nombre** seul, sans zéro final, au séparateur décimal de la
- * locale (« 8,1 » en `fr-CH`, « 8.1 » en `de-CH`) ; le « % » est dans le gabarit. La chaîne
- * décimale reçue est passée telle quelle à `Intl.NumberFormat` (v3), sans `parseFloat`
- * (patron de `formatChfExact`, `features/bank-accounts/format.ts`).
+ * Un taux court (C-1d-6) : le **nombre** seul, sans zéro final, en forme suisse — point
+ * décimal, quelle que soit la langue (« 8.1 », « 2.6 », « 100 ») ; le « % » est dans le
+ * gabarit. Il passe par la fonction suisse commune des montants (`formatSwissAmount`,
+ * Story 94-10, #1953), avec autant de décimales que la chaîne en porte après les zéros finaux :
+ * aucun formateur `Intl` (garde `montants-sans-intl.test.ts`). La chaîne est lue par `Big`,
+ * exacte. *(Avant la fusion de la v0.26.0 dans la release des Epics 81 à 83, le séparateur
+ * suivait la locale : « 8,1 » en `fr-CH`.)*
  */
-export function tauxCourt(rate: string, locale: string): string {
-	const f = new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: false });
-	return (f.format as (value: string) => string)(rate);
+export function tauxCourt(rate: string): string {
+	const exact = new Big(rate);
+	const [, fraction = ''] = exact.toString().split('.');
+	return formatSwissAmount(exact, fraction.length);
 }
 
 /**
  * Le libellé d'une option (AC-1.3) : « nom clair, taux (CODE · chiffre) », le taux et le
  * chiffre lus dans `code.atDate`. Sans `atDate` (liste lue sans date) : aucun taux, le chiffre
  * posé s'il existe. Un code d'une autre juridiction porte sa juridiction à la place du chiffre
- * (celui-ci étant du décompte suisse, C-1d-2). Une clé littérale par variante.
+ * (celui-ci étant du décompte suisse, C-1d-2). Une clé littérale par variante. `_locale` est
+ * gardé pour les appelants : le taux ne dépend plus de la langue (`tauxCourt`).
  */
-export function libelleOption(code: VatCodeResponse, locale: string): string {
+export function libelleOption(code: VatCodeResponse, _locale: string): string {
 	const name = codeLabel(code);
 	const rate = code.atDate?.rate ?? null;
-	const taux = rate === null ? null : tauxCourt(rate, locale);
+	const taux = rate === null ? null : tauxCourt(rate);
 	const juridiction = juridictionDe(code);
 	if (juridiction !== SUISSE) {
 		if (taux === null) {

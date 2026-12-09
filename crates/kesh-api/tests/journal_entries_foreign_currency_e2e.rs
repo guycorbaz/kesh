@@ -171,22 +171,34 @@ fn corps(ctx: &Ctx, compte: i64, ligne: Value, contre: &str) -> Value {
     })
 }
 
-async fn post(ctx: &Ctx, body: &Value) -> (u16, Value) {
-    // Story 53-1a : ces cas saisissent la même écriture de référence plusieurs fois
-    // à dessein (ils jugent les devises, non le doublon) : confirmation explicite.
-    let mut body = body.clone();
-    body["confirmNotDuplicate"] = serde_json::json!(true);
+async fn envoyer(ctx: &Ctx, body: &Value) -> (u16, Value) {
     let r = ctx
         .app
         .client
         .post(format!("{}/api/v1/journal-entries", ctx.app.base_url))
         .bearer_auth(&ctx.jwt)
-        .json(&body)
+        .json(body)
         .send()
         .await
         .unwrap();
     let status = r.status().as_u16();
     (status, r.json().await.unwrap_or(Value::Null))
+}
+
+/// Saisie à la politique par défaut : un doublon est refusé.
+async fn post(ctx: &Ctx, body: &Value) -> (u16, Value) {
+    envoyer(ctx, body).await
+}
+
+/// Story 94-6 (#1652) — saisie avec `confirmNotDuplicate`, pour le seul cas qui saisit la même
+/// écriture de référence plusieurs fois à dessein (il juge les devises, non le doublon) :
+/// `cours_deduit_et_cote`. Relevé par exécution : lui seul rougit à la politique par défaut, les
+/// neuf autres cas non. **Tous les appels de ce cas** passent par cette fonction, collision ou
+/// non.
+async fn post_confirme(ctx: &Ctx, body: &Value) -> (u16, Value) {
+    let mut body = body.clone();
+    body["confirmNotDuplicate"] = serde_json::json!(true);
+    envoyer(ctx, &body).await
 }
 
 async fn put(ctx: &Ctx, id: i64, body: &Value) -> (u16, Value) {
@@ -450,7 +462,7 @@ async fn cours_deduit_et_cote(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     // `{ amount, chf }` sans cours ni débit/crédit, côté débit → cours de la
     // fixture, CHF au débit ; sans cours retenu → `manual`.
-    let (s, b) = post(
+    let (s, b) = post_confirme(
         &ctx,
         &corps(
             &ctx,
@@ -465,7 +477,7 @@ async fn cours_deduit_et_cote(pool: MySqlPool) {
     assert_eq!(b["lines"][0]["foreign"]["rate"], "0.9119281363");
     assert_eq!(b["lines"][0]["foreign"]["rateSource"], "manual");
     // CHF tiré de débit/crédit (un seul fourni : l'autre vaut 0).
-    let (s, b) = post(
+    let (s, b) = post_confirme(
         &ctx,
         &corps(
             &ctx,
@@ -480,7 +492,7 @@ async fn cours_deduit_et_cote(pool: MySqlPool) {
     // Cours déduit (A32) : le mois est retenu `afc` à 0.91193, qui redonne le
     // CHF → cours retenu, provenance `afc`.
     cours(&pool, &ctx, "USD", "0.91193", "afc").await;
-    let (s, b) = post(
+    let (s, b) = post_confirme(
         &ctx,
         &corps(
             &ctx,
@@ -501,7 +513,7 @@ async fn cours_deduit_et_cote(pool: MySqlPool) {
             { "accountId": ctx.usd, "foreign": { "amount": "10", "rate": "0.912", "rateSource": "manual", "side": "credit" } },
         ],
     });
-    let (s, b) = post(&ctx, &body).await;
+    let (s, b) = post_confirme(&ctx, &body).await;
     assert_eq!(s, 201, "{b}");
     assert_eq!(b["lines"][1]["credit"], "9.1200");
     // Refus de l'analyse.
@@ -558,11 +570,11 @@ async fn cours_deduit_et_cote(pool: MySqlPool) {
         ),
     ];
     for (libelle, ligne, attendu) in refus {
-        let (s, b) = post(&ctx, &corps(&ctx, ctx.usd, ligne, "9.12")).await;
+        let (s, b) = post_confirme(&ctx, &corps(&ctx, ctx.usd, ligne, "9.12")).await;
         assert_eq!((s, code(&b)), (400, attendu), "{libelle} : {b}");
     }
     // `side` avec deux colonnes non nulles : jugé par l'exclusivité, non par `side`.
-    let (s, b) = post(
+    let (s, b) = post_confirme(
         &ctx,
         &corps(&ctx, ctx.usd, json!({ "debit": "9", "credit": "0.12", "foreign": { "amount": "10", "rate": "0.912", "side": "credit" } }), "8.88"),
     )

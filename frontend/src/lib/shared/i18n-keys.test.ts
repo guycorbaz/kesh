@@ -1644,7 +1644,10 @@ const ATTENDU = {
 	// `vat-form-concordance-uncoded-link`) : **4918**, relevé par la garde après la fusion (« expected
 	// 4918 to be 4917 », 4917 = 4796 + 121, la part de l'Epic 83 depuis 4447), non additionné de
 	// confiance.
-	sitesTotal: 4918,
+	// Fusion de la v0.26.0 (`e2a8c9f53`) dans la release des Epics 81 à 83 : **4953**, relevé par la
+	// garde (« expected 4953 to be 4918 »), après les reprises (pastille, en-têtes de page, deux-points
+	// dans les clés) ; `sitesNonResolus` 33 inchangé.
+	sitesTotal: 4953,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1782,7 +1785,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'bank-import-manual-reason-': [
 		'required', 'invalid-date', 'invalid-number', 'period-inverted', 'too-many-lines',
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
-		'unknown-direction'
+		'unknown-direction',
+		'balances-incomplete'
 	],
 	// Story tva1-1b (#394, AC-2) — `lib/features/vat-codes/vat-codes-labels.ts`, trois tables
 	// gardées par G32 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
@@ -2007,7 +2011,7 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		'balance-sheet', 'income-statement', 'trial-balance', 'journals',
 		'project-expenses', 'project-return', 'aged-balance'
 	],
-	// lib/features/invoices/PaymentStatusBadge.svelte:24 — index `LABEL_KEY[status]`
+	// lib/features/invoices/PaymentStatusBadge.svelte:33 — index `LABEL_KEY[status]`
 	'payment-status-': ['paid', 'unpaid', 'overdue'],
 	// accounts/+page.svelte:62, opening-balances:133, BalanceSheetView:205 —
 	// clé FABRIQUÉE par `accountRoleKey()` depuis `ACCOUNT_ROLES`

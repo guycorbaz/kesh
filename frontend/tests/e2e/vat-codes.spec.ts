@@ -111,12 +111,12 @@ test.describe('Codes TVA — écran Paramètres → Codes TVA', () => {
 		await expect(page.getByTestId('vat-codes-row-TVA')).toBeVisible();
 		await expect(page.getByTestId('vat-codes-row-DONS')).toBeVisible();
 		// Le chiffre déduit du taux, à la date du jour (303 depuis 2024), et la description.
-		await expect(page.getByTestId('vat-codes-form-box-TVA')).toContainText('303');
+		await expect(page.getByTestId('vat-codes-form-box-TVA')).toContainText(/\b303\b/);
 		await expect(page.getByTestId('vat-codes-description-TVA')).not.toBeEmpty();
 		// Story 83-4a (AC-16) : une acquisition, sa dette du jour et sa déduction.
-		await expect(page.getByTestId('vat-codes-form-box-APSETRI')).toContainText('383');
-		await expect(page.getByTestId('vat-codes-form-box-APSETRI')).toContainText('405');
-		await expect(page.getByTestId('vat-codes-form-box-APSETRM')).toContainText('400');
+		await expect(page.getByTestId('vat-codes-form-box-APSETRI')).toContainText(/\b383\b/);
+		await expect(page.getByTestId('vat-codes-form-box-APSETRI')).toContainText(/\b405\b/);
+		await expect(page.getByTestId('vat-codes-form-box-APSETRM')).toContainText(/\b400\b/);
 		// Story 81-6 (AC-7) : le libellé de la méthode est celui des réglages, au singulier
 		// (`EXPORT` couvre les trois méthodes ; `TVA`, la seule méthode effective).
 		await expect(page.getByTestId('vat-codes-row-EXPORT')).toContainText(/Taux forfaitaire(?!s)/);

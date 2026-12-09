@@ -12,6 +12,7 @@
 <script lang="ts">
 	import Big from 'big.js';
 	import { Button } from '$lib/components/ui/button';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
@@ -199,9 +200,11 @@
 	     s'ouvre à l'envoi) ; pour le Comptable, la phrase qui dit pourquoi tout est désactivé. -->
 	{#snippet verrou()}
 		{#if role === 'Admin'}
-			<span class="rounded border border-warning px-1.5 py-0.5 text-xs font-medium" data-testid="vat-recoding-entry-locked-{e.entryId}">
-				{i18nMsg('vat-recoding-locked-badge', 'Période verrouillée — à confirmer')}
-			</span>
+			<StatusBadge
+				tone="warning"
+				label={i18nMsg('vat-recoding-locked-badge', 'Période verrouillée — à confirmer')}
+				data-testid="vat-recoding-entry-locked-{e.entryId}"
+			/>
 			{#if e.vatAttributes.cause?.details?.through}
 				{i18nMsg('vat-recoding-locked-through', 'Verrouillée jusqu’au { $date }.', {
 					date: formatSwissDate(e.vatAttributes.cause.details.through),
@@ -271,7 +274,7 @@
 				<th class="py-1 pr-2">{i18nMsg('vat-recoding-col-account', 'Compte')}</th>
 				<th class="py-1 pr-2 text-right">{i18nMsg('vat-recoding-col-debit', 'Débit')}</th>
 				<th class="py-1 pr-2 text-right">{i18nMsg('vat-recoding-col-credit', 'Crédit')}</th>
-				<!-- La moitié de la largeur : le libellé entier du code (« …, 8,1 % (CODE · chiffre) »)
+				<!-- La moitié de la largeur : le libellé entier du code (« …, 8.1 % (CODE · chiffre) »)
 				     tient dans le champ. -->
 				<th class="py-1 w-1/2">{i18nMsg('vat-recoding-col-code', 'Code TVA')}</th>
 			</tr>

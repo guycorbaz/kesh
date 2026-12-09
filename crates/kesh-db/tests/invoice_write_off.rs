@@ -149,7 +149,15 @@ async fn validated_invoice(
             project_id: None,
             lines: entry_lines,
         },
-        // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+        // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`) fait
+        // rougir 6 test(s) de ce binaire : `write_off_refusals`,
+        // `rounding_nature_is_refused_from_five_centimes`,
+        // `tva_due_type::what_does_not_correct_vat_passes_with_a_retyped_vat_payable`,
+        // `a_sub_half_centime_remainder_under_another_nature_goes_to_the_rounding_account`,
+        // `a_four_decimal_remainder_sends_its_sub_centime_to_the_rounding_account`,
+        // `tva_due_type::a_vat_payable_retyped_as_an_asset_keeping_its_role_is_refused`.
+        // Écritures identiques à dessein (décor, ce que ces tests jugent n'est pas le doublon)
+        // : tous les appels de cette fonction, collision ou non, restent `Confirmed`.
         kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
     )
     .await

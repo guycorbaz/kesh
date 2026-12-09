@@ -49,7 +49,7 @@ QR-facture & Spécification SIX 2.2. Kesh génère la facture en PDF avec récé
 Relevés bancaires & ISO 20022 camt.053, versions 001.04 et 001.08. Fichiers CSV en UTF-8 (avec ou sans BOM) ou en ISO-8859-1/Windows-1252, détectés automatiquement. Lecteurs propres aux CSV Wise, PayPal et Stripe. \\
 Paiements aux fournisseurs & Fichier ISO 20022 pain.001.001.09, variante Swiss Payment Standards. \\
 Décompte de TVA & Formulaire de l'AFC, méthode effective, tiré du grand livre ; fichier XML eCH-0217 2.0.0 à importer au portail de l'AFC. \\
-Exports & Export de l'ensemble des données en archive ZIP de fichiers CSV, avec empreintes SHA-256. Rapports en PDF. \\
+Exports & Données comptables et journal d'audit en archive ZIP de fichiers CSV, avec empreintes SHA-256 ; les pièces et les PDF des factures sont dans la sauvegarde complète. Réservé au comptable et à l'administrateur, hors clés d'API. Rapports en PDF ou en CSV. \\
 \end{tabular}
 
 \fsection{Installation}
@@ -73,7 +73,7 @@ Ce qu'elle ne couvre pas & Le fichier de configuration \texttt{.env}. Les copies
 \clearpage
 \fsection{Intégration}
 \begin{tabular}{LW}
-API & API HTTP sous \texttt{/api/v1/}, les mêmes routes que l'interface web, avec une clé d'API en en-tête \texttt{Authorization: Bearer}. \\
+API & API HTTP sous \texttt{/api/v1/}, les mêmes routes que l'interface web, avec une clé d'API en en-tête \texttt{Authorization: Bearer}. Certaines sont fermées aux clés, dont l'administration, le journal d'audit et l'export des données. \\
 Serveur MCP & Point d'accès \texttt{/mcp} : un agent y lit les livres, sans rien y écrire. Désactivé par défaut ; clé propre, créée par l'administrateur. \\
 Courriel & Envoi des factures par SMTP, à régler par l'administrateur. \\
 Langues & Interface en français, allemand, italien et anglais. Les traductions allemande, italienne et anglaise ne sont pas relues par des locuteurs natifs ; les manuels sont en français. \\

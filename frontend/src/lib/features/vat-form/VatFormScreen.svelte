@@ -15,6 +15,7 @@
   lignes viennent de la réponse, les totaux et les bornes des constantes de `vat-form-labels.ts`.
 -->
 <script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
 	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -445,7 +446,7 @@
 </script>
 
 <div class="space-y-4">
-	<h1 class="text-2xl font-semibold">{i18nMsg('vat-form-title', 'Décompte TVA')}</h1>
+	<PageHeader title={i18nMsg('vat-form-title', 'Décompte TVA')} />
 
 	{#if settingsError}
 		<p class="text-destructive" role="alert" data-testid="vat-form-error">{settingsError}</p>
@@ -520,7 +521,7 @@
 			</h2>
 			<div class="flex flex-wrap gap-x-6 gap-y-1 text-sm" data-testid="vat-form-header">
 				<span
-					><span class="text-muted-foreground">{i18nMsg('vat-form-header-method', 'Méthode')} :</span>
+					><span class="text-muted-foreground">{i18nMsg('vat-form-header-method', 'Méthode :')}</span>
 					{vatMethodLabel(list.method)}</span
 				>
 				<span>{periodicityLabel(list.periodicity)}</span>
@@ -528,7 +529,7 @@
 				{#if bornesInscrites(periodInfo)}
 					<span
 						><span class="text-muted-foreground"
-							>{i18nMsg('vat-form-header-registered-days', 'Jours inscrits')} :</span
+							>{i18nMsg('vat-form-header-registered-days', 'Jours inscrits :')}</span
 						>
 						{bornesInscrites(periodInfo)}</span
 					>
@@ -575,7 +576,7 @@
 			{:else if form && sections && payable}
 				<div data-testid="vat-form-view">
 					{#if form.period.provisional}
-						<p class="mb-4 rounded border border-amber-500 bg-amber-50 p-3" role="status" data-testid="vat-form-provisional">
+						<p class="mb-4 rounded border border-warning bg-warning-soft p-3" role="status" data-testid="vat-form-provisional">
 							{i18nMsg('vat-form-provisional', 'Provisoire — la période n’est pas terminée')}
 						</p>
 					{/if}
@@ -596,7 +597,7 @@
 								type="button"
 								class="underline decoration-dotted tabular-nums"
 								data-testid="vat-form-box-button-{b}"
-								aria-label="{b} {vatFormBoxLabel(b)} : {montant(amount)}"
+								aria-label="{b} {vatFormBoxLabel(b)}, {montant(amount)}"
 								aria-expanded={estOuvert(b, null)}
 								onclick={() => openDetail(b, null)}>{montant(amount)}</button
 							>
@@ -650,7 +651,7 @@
 													type="button"
 													class="underline decoration-dotted tabular-nums"
 													data-testid="vat-form-box-button-{l.box}-{l.rate}"
-													aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {l.rate} % : {montant(l.tax)}"
+													aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {montant(l.rate)} %, {montant(l.tax)}"
 													aria-expanded={estOuvert(l.box, l.rate)}
 													onclick={() => openDetail(l.box, l.rate)}>{montant(l.tax)}</button
 												></td

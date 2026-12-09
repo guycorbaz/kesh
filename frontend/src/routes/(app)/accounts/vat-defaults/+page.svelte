@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
 	/**
 	 * Story 82-3a (AC-7) — « Codes TVA par défaut » : Kesh propose un code par compte qui n'en a
 	 * pas (`GET /api/v1/accounts/vat-defaults/proposals`) ; l'utilisateur accepte (laisse),
@@ -129,8 +130,8 @@
 	<title>{i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')} - Kesh</title>
 </svelte:head>
 
-<div class="mb-4 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold text-text">{i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')}</h1>
+<PageHeader title={i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')} />
+<div class="mb-4">
 	<Button variant="outline" href="/accounts" data-testid="account-vat-defaults-back">
 		{i18nMsg('accounts-vat-defaults-back', 'Retour au plan comptable')}
 	</Button>
@@ -149,10 +150,10 @@
 			{i18nMsg('accounts-vat-defaults-result-applied', '{ $count } code(s) posé(s).', { count: resultat.poses })}
 		</p>
 		{#if resultat.refus.length > 0}
-			<p class="mt-1 font-medium text-red-800">
+			<p class="mt-1 font-medium text-error">
 				{i18nMsg('accounts-vat-defaults-result-refused', '{ $count } refus :', { count: resultat.refus.length })}
 			</p>
-			<ul class="mt-1 list-disc pl-5 text-red-800">
+			<ul class="mt-1 list-disc pl-5 text-error">
 				{#each resultat.refus as r (r.accountId)}
 					<li data-testid="account-vat-defaults-refusal-{r.accountId}" data-code={r.code}>
 						<span class="font-mono">{r.number}</span> {r.name} — {r.texte}
@@ -196,7 +197,7 @@
 	</p>
 
 	{#if codesLoader.etat === 'error'}
-		<p class="mb-3 text-sm text-red-800" role="alert" data-testid="account-vat-defaults-codes-error">
+		<p class="mb-3 text-sm text-error" role="alert" data-testid="account-vat-defaults-codes-error">
 			{i18nMsg(
 				'accounts-vat-defaults-codes-error',
 				"La liste des codes TVA n'a pas pu être chargée : rechargez la page.",

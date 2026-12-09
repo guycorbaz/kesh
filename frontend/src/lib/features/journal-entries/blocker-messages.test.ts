@@ -24,7 +24,7 @@ import type { ModificationBlocker } from './journal-entries.types';
 /** Les quatorze codes d'écran, et un fragment propre à chacun. */
 const ATTENDU: ReadonlyArray<[ModificationBlocker, string]> = [
 	['FISCAL_YEAR_CLOSED', 'exercice de cette écriture est clôturé'],
-	['LATER_FISCAL_YEAR_CLOSED', 'exercice postérieur Exercice 2027 est clôturé'],
+	['LATER_FISCAL_YEAR_CLOSED', '« Exercice 2027 », postérieur, est clôturé'],
 	// Story 88-2 (AC-6, AC-7) : le numéro du compte est dans le message.
 	['ACCOUNT_FROZEN_FULL', 'compte 3000 de cette écriture est gelé complètement'],
 	['IS_A_REVERSAL', 'elle-même une contre-passation'],

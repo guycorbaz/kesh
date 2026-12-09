@@ -348,8 +348,22 @@ pub async fn get_income_statement(
     Ok(Json(rapport.afficher(&state.trace()).await))
 }
 
+/// Query de [`homepage_summary`] (Story 95-5, #1951) : deux paramètres facultatifs,
+/// exclusifs l'un de l'autre. Une valeur mal formée (`fiscalYearId=abc`,
+/// `defaultFiscalYear=oui`) est refusée par l'extracteur en `400` au corps texte brut.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomepageSummaryQuery {
+    /// L'exercice demandé, quel que soit son statut ou sa date.
+    pub fiscal_year_id: Option<i64>,
+    /// `true` : le serveur applique la règle de défaut de l'accueil ; `false` = absent.
+    pub default_fiscal_year: Option<bool>,
+}
+
 /// `GET /api/v1/reports/homepage-summary` — les chiffres des graphiques de
-/// l'accueil, pour l'exercice ouvert à la date du jour (Story 33-3a, #918).
+/// l'accueil (Story 33-3a, #918) : sans paramètre, l'exercice ouvert à la date du
+/// jour ; `fiscalYearId` ou `defaultFiscalYear=true` (Story 95-5, #1951) choisissent
+/// l'exercice.
 ///
 /// Sans le préfixe `get_` des neuf autres handlers de rapport : celui-ci **ne
 /// trace pas** (`rapports::synthese_accueil`, C-e332-11), et la garde
@@ -357,9 +371,16 @@ pub async fn get_income_statement(
 pub async fn homepage_summary(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    Query(query): Query<HomepageSummaryQuery>,
 ) -> Result<Json<HomepageSummary>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
-    let synthese = rapports::synthese_accueil(&acces, &state.lecture()).await?;
+    let synthese = rapports::synthese_accueil(
+        &acces,
+        &state.lecture(),
+        query.fiscal_year_id,
+        query.default_fiscal_year.unwrap_or(false),
+    )
+    .await?;
     Ok(Json(synthese))
 }
 

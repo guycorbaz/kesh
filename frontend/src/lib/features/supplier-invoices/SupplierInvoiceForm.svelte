@@ -866,7 +866,7 @@
 			</span>
 			{#if scannedCreditorName}
 				<span class="text-xs" data-testid="supplier-invoice-scan-creditor">
-					{i18nMsg('supplier-invoices-scan-detected', 'Créancier détecté')} :
+					{i18nMsg('supplier-invoices-scan-detected', 'Créancier détecté :')}
 					<strong>{scannedCreditorName}</strong>
 				</span>
 			{/if}
@@ -1308,13 +1308,13 @@
 	</div>
 
 	<div class="text-sm" data-testid="supplier-invoice-sum-ttc">
-		{i18nMsg('supplier-invoices-sum-ttc', 'Total TTC des lignes')} :
+		{i18nMsg('supplier-invoices-sum-ttc', 'Total TTC des lignes :')}
 		<!-- Story v017-4b (#835, AC-24 (d)) : aux décimales exactes. -->
 		<span class:text-destructive={amountMismatch(fLines, target)}>
 			{formatLiveTotal(sumTtc(fLines))}
 		</span>
 		{#if target}
-			/ {i18nMsg('supplier-invoices-target', 'montant du QR')} : {fmt(target)}
+			/ {i18nMsg('supplier-invoices-target', 'montant du QR :')} {fmt(target)}
 			{#if amountMismatch(fLines, target)}
 				<span class="text-destructive" data-testid="supplier-invoice-mismatch"
 					>— {i18nMsg('supplier-invoices-mismatch', 'écart à corriger')}</span

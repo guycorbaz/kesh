@@ -1,50 +1,110 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{À propos de ce manuel}
+\Needspace{12\baselineskip}
+\section{À propos de ce manuel}\label{sec:a-propos-manuel}
+\keshdebuttroisparties
 
-Ce manuel s'adresse aux administrateurs système, responsables DevOps et fiduciaires souhaitant déployer et exploiter Kesh dans un environnement de production. Il couvre l'ensemble du cycle de vie opérationnel d'une instance Kesh : installation, configuration, sauvegarde, mise à jour, sécurité, conformité légale suisse et dépannage.
+%%── 1 ──
+\subsection{Pour qui est ce manuel}
 
-\subsection{Public cible}
+\keshconcept
 
-Ce document est rédigé pour :
+Ce manuel dit comment installer Kesh et le faire vivre sur une machine ou sur un NAS. Le manuel utilisateur, un document séparé, décrit l'usage de tous les jours.
 
-\begin{itemize}
-    \item Les administrateurs système (Linux) responsables de l'hébergement d'une instance Kesh pour une ou plusieurs PME.
-    \item Les fiduciaires souhaitant proposer Kesh comme solution comptable à leurs clients en mode self-hosting.
-    \item Les développeurs internes d'une PME prenant en charge l'auto-hébergement de leur instance.
-    \item Les responsables sécurité ou conformité devant valider la posture Kesh face aux exigences du Code des obligations suisse (CO Art. 957a, 958f) et de l'Ordonnance OLICo (RS 221.431).
-\end{itemize}
+\keshmiseenoeuvre
 
-\subsection{Pré-requis de lecture}
+Lisez les chapitres dans cet ordre~:
 
-Le lecteur est supposé familier avec :
+\begin{keshetapes}
+    \item \emph{Prérequis système} (\S\ref{sec:prerequis-systeme}).
+    \item \emph{Installation} (\S\ref{sec:installation}).
+    \item \emph{Configuration} (\S\ref{sec:configuration}).
+    \item \emph{Premier démarrage}.
+    \item \emph{Sauvegarde et restauration}.
+\end{keshetapes}
 
-\begin{itemize}
-    \item Les concepts de base de Docker et Docker Compose (images, volumes, networks).
-    \item L'administration d'un système Linux (CLI, systemd, gestion de paquets, permissions de fichiers).
-    \item Les principes d'une base de données relationnelle (MariaDB/MySQL).
-    \item Les concepts de reverse proxy HTTPS (Nginx, Caddy ou équivalent).
-    \item Les notions de base de cryptographie appliquée (TLS, certificats, secrets).
-\end{itemize}
-
-\subsection{Conventions typographiques}
+\keshregles
 
 \begin{itemize}
-    \item \keshcommand{commande shell} : commande à exécuter dans un terminal.
-    \item \keshpath{/chemin/fichier} : chemin vers un fichier ou répertoire sur le système.
-    \item \keshkey{Ctrl+S} : combinaison de touches clavier.
-    \item Les boîtes colorées : \emph{Note} (information), \emph{Astuce}, \emph{Attention} (avertissement), \emph{Danger} (risque critique).
+    \item Ce manuel s'adresse à qui installe Kesh~: un administrateur système, une PME qui s'héberge elle-même, un fiduciaire qui installe Kesh pour chacun de ses clients. % R001
 \end{itemize}
 
-\begin{keshnote}
-Ce manuel décrit Kesh version \keshVersion. Pour la dernière version, consultez \keshWebsite. Voir la section finale « \emph{À propos de cette version} » pour les modalités de mise à jour.
-\end{keshnote}
+%%── 2 ──
+\subsection{Ce qu'il faut savoir avant de commencer}
+
+\keshconcept
+
+Ce manuel donne chaque commande à lancer.
+
+\keshmiseenoeuvre
+
+Vérifiez vos outils avec le chapitre \emph{Prérequis système} (\S\ref{sec:prerequis-systeme}).
+
+\keshregles
+
+\begin{itemize}
+    \item Vous savez ouvrir un terminal sur la machine, y copier des fichiers et y lancer des commandes. % R008
+    \item Docker et son plugin Compose sont requis (\S\ref{sec:prerequis-systeme}).
+    \item Ce manuel donne les commandes pour installer Kesh avec Docker. Il ne décrit pas l'installation de Docker. % R061
+    \item En production, il faut un proxy HTTPS (\S\ref{sec:servir-https}).
+\end{itemize}
+
+%%── 3 ──
+\subsection{Lire ce manuel}
+
+\keshconcept
+
+Le manuel suit trois conventions~:
+
+\begin{itemize}
+    \item Une commande à lancer dans un terminal s'écrit en police fixe, dans un bloc ou dans le texte. % R012
+    \item Un nom de fichier ou de dossier s'écrit en police fixe colorée~: \keshpath{docker-compose.yml}. % R013
+    \item Quatre encadrés signalent un point~: \emph{Note}, \emph{Astuce}, \emph{Attention} et \emph{Danger}. Dans un chapitre réécrit, une puce marquée du signe \keshAttention\ joue le rôle d'un avertissement. % R015
+\end{itemize}
 
 \begin{keshnote}
 Ce manuel est réécrit chapitre par chapitre en langage clair. Déjà réécrits~:
 \begin{itemize}
+    \item \emph{À propos de ce manuel} (\S\ref{sec:a-propos-manuel})~;
+    \item \emph{Présentation de Kesh} (\S\ref{sec:presentation-kesh})~;
     \item \emph{Prérequis système} (\S\ref{sec:prerequis-systeme})~;
-    \item \emph{Installation} (\S\ref{sec:installation}).
+    \item \emph{Installation} (\S\ref{sec:installation})~;
+    \item \emph{Monitoring et logs} et \emph{Conformité légale suisse}.
 \end{itemize}
-Les autres chapitres gardent leur rédaction ancienne.
+Les autres chapitres gardent leur rédaction ancienne. % R019
 \end{keshnote}
 
+\keshmiseenoeuvre
+
+Lisez d'abord ce chapitre, puis le chapitre \emph{Présentation de Kesh} (\S\ref{sec:presentation-kesh}).
+
+\keshregles
+
+Rien à faire~: ces conventions valent dans tout le manuel.
+
+%%── 4 ──
+\subsection{La version décrite par ce manuel}
+
+\keshconcept
+
+Ce manuel décrit Kesh \keshVersion. % R016
+Les versions publiées et leurs notes se trouvent à l'adresse \keshpath{https://github.com/guycorbaz/kesh/releases}. % R017
+Le PDF de ce manuel se télécharge sur la page de la version. % R020
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez le numéro de version au bas de l'écran de Kesh.
+    \item Comparez-le à celui de ce manuel.
+    \item S'il est plus ancien, mettez Kesh à jour (\S\ref{sec:mise-a-jour}).
+    \item S'il est plus récent, téléchargez le manuel de votre version.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Ce manuel n'existe qu'en français. % R021
+    \item Ce que disent les chiffres du numéro de version se lit au \S\ref{sec:lire-numero-version}.
+    \item Les versions prises en charge et la montée directe se lisent au \S\ref{sec:versions-prises-en-charge}. Le retour à la version précédente se lit au \S\ref{sec:revenir-version-precedente}.
+\end{itemize}
+
+\keshfintroisparties

@@ -93,6 +93,10 @@ pub struct SupplierInvoiceListItem {
     pub invoice_date: chrono::NaiveDate,
     pub due_date: Option<chrono::NaiveDate>,
     pub total_amount: Decimal,
+    /// Story 96-9 (#1879) — le lot `generated` qui porte la facture (le plus ancien,
+    /// s'il y en a plusieurs), défini par `OPEN_BATCH_LINE_SQL` ; `None` sinon.
+    /// Toujours calculé : la liste n'a pas d'état « non lu ».
+    pub open_payment_batch_id: Option<i64>,
 }
 
 fn snapshot_json(inv: &SupplierInvoice, lines: &[SupplierInvoiceLine]) -> serde_json::Value {
@@ -350,9 +354,14 @@ pub async fn list_filtered(
     }
     let total: i64 = count.fetch_one(pool).await.map_err(map_db_error)?;
 
+    // Story 96-9 (#1879) — le lot d'une ligne non libérée (`OPEN_BATCH_LINE_SQL`, écrit
+    // une seule fois), en sous-requête corrélée de la liste SELECT ; même forme que
+    // `reconciliation.rs` (`find_open_supplier_invoice_in_account_batch`).
     let items_sql = format!(
         "SELECT si.id, si.contact_id, c.name AS contact_name, si.supplier_invoice_number, \
-         si.internal_number, si.status, si.invoice_date, si.due_date, si.total_amount \
+         si.internal_number, si.status, si.invoice_date, si.due_date, si.total_amount, \
+         (SELECT pb.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = si.id \
+          AND pb.company_id = si.company_id ORDER BY pb.id LIMIT 1) AS open_payment_batch_id \
          FROM supplier_invoices si JOIN contacts c ON c.id = si.contact_id \
          WHERE si.company_id = ?{filter} ORDER BY {} LIMIT ? OFFSET ?",
         filtre.sort.order_by()
@@ -469,6 +478,16 @@ impl DuplicateRule {
         match self {
             Self::SameNumberSameYear => 1,
             Self::SameDateSameTotal => 2,
+        }
+    }
+
+    /// Le code d'erreur exposé de cette règle — **sa table unique** (#1533) : la couche
+    /// base (`DbError::error_code`) et la réponse HTTP de `kesh-api` la relisent, sans
+    /// plus apparier chacune la variante à son code.
+    pub fn error_code(self) -> &'static str {
+        match self {
+            Self::SameNumberSameYear => "SUPPLIER_INVOICE_DUPLICATE",
+            Self::SameDateSameTotal => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
         }
     }
 
@@ -2388,7 +2407,7 @@ async fn guard_not_in_generated_batch(
     if exists.is_none() {
         return Err(DbError::NotFound);
     }
-    if in_generated_batch(tx, id).await?.is_some() {
+    if in_generated_batch(tx, company_id, id).await?.is_some() {
         return Err(DbError::IllegalStateTransition(
             "facture engagée dans un lot de paiement en cours (annuler le lot d'abord s'il n'a \
              pas été téléchargé ; sinon, un administrateur libère la facture du lot)"
@@ -2399,20 +2418,29 @@ async fn guard_not_in_generated_batch(
 }
 
 /// Le lot de paiement **`generated`** qui engage la facture, s'il y en a un —
-/// écrit une seule fois pour [`guard_not_in_generated_batch`] (`pay`) et pour
-/// le dernier rang de [`supplier_invoice_cancel_blocker`] (Story 25-3-c).
+/// `(id du lot, date d'exécution demandée)` —, écrit une seule fois pour
+/// [`guard_not_in_generated_batch`] (`pay`), pour le dernier rang de
+/// [`supplier_invoice_cancel_blocker`] (Story 25-3-c) et pour la vue de la fiche
+/// (`open_payment_batch`, Story 96-10, #1880).
+///
+/// Le lot est de **la société** (`pb.company_id`) : celui d'une autre n'est jamais
+/// lu. `ORDER BY pb.id` : si deux lignes non libérées portaient la facture (cas
+/// que `create_batch` interdit), le lot nommé est toujours le même.
 ///
 /// Lecture **non verrouillante** : un geste qui s'en sert pour refuser doit
 /// avoir verrouillé la facture avant — `payment_batches::create_batch`
 /// verrouille la même ligne, ce qui sérialise les deux.
 async fn in_generated_batch(
     conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
     supplier_invoice_id: i64,
-) -> Result<Option<i64>, DbError> {
-    sqlx::query_scalar(&format!(
-        "SELECT pbi.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1"
+) -> Result<Option<(i64, chrono::NaiveDate)>, DbError> {
+    sqlx::query_as(&format!(
+        "SELECT pb.id, pb.requested_execution_date {OPEN_BATCH_LINE_SQL} \
+         AND pbi.supplier_invoice_id = ? AND pb.company_id = ? ORDER BY pb.id LIMIT 1"
     ))
     .bind(supplier_invoice_id)
+    .bind(company_id)
     .fetch_optional(&mut *conn)
     .await
     .map_err(map_db_error)
@@ -3073,7 +3101,7 @@ pub async fn supplier_invoice_cancel_blocker(
     {
         return Ok(Some(hit));
     }
-    if in_generated_batch(conn, id).await?.is_some() {
+    if in_generated_batch(conn, company_id, id).await?.is_some() {
         return Ok(Some((
             SettlementCancelBlocker::SupplierInvoiceInPaymentBatch,
             None,
@@ -3689,6 +3717,11 @@ pub struct SupplierInvoiceSettlementView {
     /// retient la facture (le plus récent), `None` sinon. Cf.
     /// [`super::payment_batches::held_by_confirmed_batch_for_invoice`].
     pub held_by_confirmed_batch_id: Option<i64>,
+    /// Story 96-10 (#1880) — le lot **`generated`** (« Créé ») dont une ligne non
+    /// libérée engage la facture : `(id, date d'exécution demandée)`, `None` sinon.
+    /// Lu par [`in_generated_batch`], celui de la garde de `pay` : la fiche dit ce
+    /// que le paiement refusera.
+    pub open_payment_batch: Option<(i64, chrono::NaiveDate)>,
     /// Le document de la facture (Story 30-2c, AC18), `None` sans document —
     /// cf. [`super::imported_supplier_invoices::find_by_supplier_invoice_id_scoped`].
     pub source_document:
@@ -3781,6 +3814,9 @@ pub async fn get_settlement_view_in_tx(
     let held_by_confirmed_batch_id =
         super::payment_batches::held_by_confirmed_batch_for_invoice(&mut **tx, company_id, id)
             .await?;
+    // Story 96-10 (#1880) — le lot « Créé » qui engage la facture, dans le même
+    // instantané (lecture ordinaire, celle de la garde de `pay`).
+    let open_payment_batch = in_generated_batch(tx, company_id, id).await?;
     // Story 30-2c (AC18) — le document, lu dans le même instantané (lecture
     // ordinaire : la seule lecture du staging de ce fichier, jamais verrouillante).
     let source_document = super::imported_supplier_invoices::find_by_supplier_invoice_id_scoped(
@@ -3794,6 +3830,7 @@ pub async fn get_settlement_view_in_tx(
         invoice_cancel_blocker,
         last_confirmed_batch,
         held_by_confirmed_batch_id,
+        open_payment_batch,
         source_document,
     }))
 }

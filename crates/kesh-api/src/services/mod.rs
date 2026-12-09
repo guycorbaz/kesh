@@ -292,8 +292,8 @@
 //! | `rapports::synthese_accueil` | `GET /reports/homepage-summary` | `Consultation` / jamais servi |
 //!
 //! L'inventaire clos des écritures sur les chemins de lecture s'y étend :
-//! `kesh_report::homepage_summary::generate` et `fiscal_years::find_covering_date`
-//! ne font que des `SELECT` (établi par lecture, confirmé par
+//! `kesh_report::homepage_summary::generate_for` (et `generate`), `fiscal_years::find_covering_date`,
+//! `list_by_company` et `find_by_id_in_company` ne font que des `SELECT` (établi par lecture, confirmé par
 //! `tests/services_motif.rs`, sur une `Lecture` en lecture seule).
 //!
 //! # Le résumé d'un compte — Story 74-4a, sans trace

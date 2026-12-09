@@ -7,7 +7,7 @@
  * code neuf du serveur fait rougir le type-check au lieu d'afficher du vide.
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr, formatSwissAmount } from '$lib/shared/utils/amount-format';
 import { supplierInvoicePreferredNumber } from '$lib/features/supplier-invoices/supplier-invoice-label';
 import Big from 'big.js';
 import { sideOf, type LetterBlocker } from './open-items';
@@ -22,9 +22,13 @@ import type {
 
 /** Un montant décimal en notation suisse, deux décimales (quatre s'il porte une fraction de centime). */
 export function formatAmount(v: Big): string {
-	// Une fraction de centime (les montants sont à quatre décimales) s'affiche à
-	// quatre : « 0.00 » dirait nul un écart qui ne l'est pas (revue P1, E-7).
-	return formatSwissAmount(v, v.eq(v.round(2)) ? 2 : 4);
+	return formatSwissAmount(v, decimalesDe(v));
+}
+
+// Une fraction de centime (les montants sont à quatre décimales) s'affiche à
+// quatre : « 0.00 » dirait nul un écart qui ne l'est pas (revue P1, E-7).
+function decimalesDe(v: Big): number {
+	return v.eq(v.round(2)) ? 2 : 4;
 }
 
 /** `Exercice 2026 n° 12` — le numéro repart à 1 à chaque exercice (C127). */
@@ -94,11 +98,7 @@ function nothingDueLabel(): string {
 
 /** Montant décimal reçu en chaîne, formaté ; une chaîne illisible est rendue telle quelle. */
 export function formatAmountString(v: string): string {
-	try {
-		return formatAmount(new Big(v));
-	} catch {
-		return v;
-	}
+	return formatAmountOr(v, v, (r) => decimalesDe(new Big(r)));
 }
 
 /**

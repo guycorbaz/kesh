@@ -31,7 +31,7 @@ compris ceux que vous quittez avant leur réponse~: un changement d'onglet ou de
 
 L'en-tête du rapport dit la \textbf{période réelle} du rapport affiché~: «~Exercice 2025 --- du 01.01.2025 au
 31.12.2025~», «~Du 01.01.2026 au 31.03.2026 (partie de l'exercice 2025/2026)~», ou, pour le grand livre qui
-franchit la borne, «~(exercices 2024/2025 et 2025/2026)~» et «~(hors exercice)~». Les exports PDF et CSV portent
+franchit la borne, «~(sur les exercices~: 2024/2025 et 2025/2026)~» et «~(hors exercice)~». Les exports PDF et CSV portent
 sur le rapport \textbf{affiché}~: ils sont indisponibles pendant un chargement~; pour le bilan, le compte de
 résultat, la balance et les journaux, aussi tant que les dates saisies ne sont pas encore celles du
 rapport. Le grand livre et les rapports par compte analytique, qui gardent \emph{Générer}, exportent le rapport
@@ -496,7 +496,7 @@ d'écran). Sans ligne codée, le journal est celui d'avant. Comme au grand livre
 
 \emph{Paramètres} → \emph{TVA} (Administrateur). Kesh tient ici deux choses : \textbf{depuis quand la société est assujettie}, et \textbf{comment chaque année civile se décompte}. Une société sans réglage est \textbf{non assujettie} : rien n'est posé d'office, l'assujettissement se déclare.
 
-\paragraph{L'assujettissement se date au jour.} Une \textbf{inscription} au registre des assujettis porte son premier jour assujetti, son \textbf{dernier jour --- inclus} --- (vide tant qu'elle est en cours) et le numéro TVA, saisi sous la forme \texttt{CHE-109.322.551} (le suffixe \emph{TVA}, \emph{MWST}, \emph{IVA} ou \emph{VAT} est accepté et s'affiche dans la langue de l'interface). Plusieurs inscriptions se succèdent (cessation puis reprise) ; deux inscriptions de la société ne se chevauchent jamais. Deux inscriptions jointives --- la seconde commençant le lendemain de la fin de la première --- couvrent l'année sans trou.
+\paragraph{L'assujettissement se date au jour.} Une \textbf{inscription} au registre des assujettis porte son premier jour assujetti, son \textbf{dernier jour --- inclus} --- (vide tant qu'elle est en cours) et le numéro TVA, saisi sous la forme \texttt{CHE-109.322.551} --- proposé depuis l'IDE de la société à la création d'une inscription, il ne le suit plus ensuite~: une correction de l'IDE ne change pas le numéro TVA d'une inscription (le suffixe \emph{TVA}, \emph{MWST}, \emph{IVA} ou \emph{VAT} est accepté et s'affiche dans la langue de l'interface). Plusieurs inscriptions se succèdent (cessation puis reprise) ; deux inscriptions de la société ne se chevauchent jamais. Deux inscriptions jointives --- la seconde commençant le lendemain de la fin de la première --- couvrent l'année sans trou.
 
 \paragraph{L'année civile, non l'exercice.} La période fiscale de la TVA est l'\textbf{année civile} (art.~34 LTVA), même quand l'exercice comptable est décalé. Pour chaque année, \emph{Régler une année} choisit :
 \begin{itemize}
@@ -677,7 +677,7 @@ l'effacer~; \emph{Réactiver} le rend. \emph{Supprimer}, après confirmation, ef
 code TVA --- équivalences de ce dialogue, code TVA par défaut d'un compte
 (\S\ref{sec:code-tva-defaut}) ---, le même champ sert. Chaque code s'y nomme par son nom clair,
 son taux et son chiffre \textbf{à la date}~: par exemple «~Impôt préalable --- investissements et
-charges, 8,1~\% (IPI · 405)~»~; un code sans catégorie de taux n'a pas de taux («~Exportation de
+charges, 8.1~\% (IPI · 405)~»~; un code sans catégorie de taux n'a pas de taux («~Exportation de
 biens (EXPORT · 220)~»), et un code d'une autre juridiction porte celle-ci à la place du chiffre,
 qui est celui du décompte suisse. La date est celle du jour pour ces deux réglages, qui ne sont
 pas datés~: quand elle change, le libellé suit (le taux, et le chiffre déduit du taux), jamais

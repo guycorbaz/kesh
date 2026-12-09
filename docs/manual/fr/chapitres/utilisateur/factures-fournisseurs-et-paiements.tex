@@ -12,7 +12,7 @@ paiement à charger dans votre e-banking. Ces écrans sont dans le menu
 
 \emph{Quotidien} → \emph{Factures fournisseurs} → \textbf{« Enregistrer une facture »}
 ouvre la page de saisie (réservée aux rôles qui peuvent créer~; les autres n'y voient
-rien à saisir). Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
+rien à saisir). Le bouton, avec son «~+~», est à droite du titre de la liste. Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
 fournisseur} (facultatif~: celui qu'il a écrit sur sa facture ; Kesh attribue le sien à la validation,
 \S\ref{sec:numero-interne-fournisseur}), la date,
 l'échéance éventuelle, les coordonnées de paiement (IBAN ou QR-IBAN du créancier,
@@ -192,9 +192,13 @@ Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{va
 \subsection{Le brouillon~: modifier, valider, supprimer}\label{sec:brouillon-fournisseur}
 
 Une facture fournisseur suit le cycle \textbf{brouillon} → \textbf{validée} → \textbf{payée}
-(depuis la version~0.17.0). La liste dit son état par un badge, la fiche à côté de son
+(depuis la version~0.17.0). La liste dit son état par une pastille, la fiche à côté de son
 numéro interne (\S\ref{sec:numero-interne-fournisseur}~; un brouillon jamais validé n'en a pas, sa fiche se titre alors par le numéro du fournisseur, à défaut par son identifiant)~: \emph{Brouillon},
 \emph{Validée} --- validée et à payer ---, \emph{Payée}, \emph{Annulée}.
+
+Dans la liste, la couleur de la pastille suit l'état~: \emph{Brouillon} grise, \emph{Validée}
+bleue, \emph{Payée} verte, \emph{Annulée} rouge clair. Le mot est toujours écrit. Les montants
+s'alignent à droite, en chiffres de même largeur. Une apostrophe sépare les milliers~: 1'081.00.
 
 \textbf{Un brouillon} n'a rien passé au journal~: il n'entre dans aucun rapport ni solde, la
 réconciliation ne le propose jamais pour un débit, et aucun lot de paiement ne le prend. Sa
@@ -424,6 +428,14 @@ cas selon le moyen de paiement :
     choisissez un \emph{compte de contrepartie}.
 \end{itemize}
 
+\textbf{Facture déjà dans un lot «~Créé~»~:} fichier téléchargé ou non, elle
+ne se règle ni depuis sa fiche ni par l'API (\texttt{409 ILLEGAL\_STATE\_TRANSITION}). La fiche
+nomme le lot, donne sa date d'exécution et un lien vers lui, pour tous les rôles. Pour la payer
+seule, annulez le lot s'il n'a jamais été téléchargé~; sinon, un administrateur libère la facture
+du lot. Si la banque a exécuté le lot, confirmez-le. Pour un lot confirmé, ou annulé après
+téléchargement ou d'état inconnu, la facture se paie depuis sa fiche, mais n'entre dans aucun
+autre lot (\S\ref{sec:lot-telecharge}).
+
 La contrepartie \textbf{ne peut pas être le compte créanciers de la facture}~: l'écriture serait
 nulle, et la facture passerait «~payée~» sans paiement. Kesh le refuse dans tous les cas~--- de
 même qu'un compte bancaire lié au compte créanciers~--- et ne le propose pas dans les listes,
@@ -501,7 +513,7 @@ créanciers).
 Depuis la version~0.17.0, chaque ligne d'une facture fournisseur se saisit \textbf{au centime}
 (\S\ref{sec:saisie-facture-fournisseur}). Une facture enregistrée \textbf{avant} a pu garder un
 total à plus de deux décimales --- une quantité ou un prix fractionnaire, «~1 × 100.004~» par
-exemple. Kesh \textbf{ne la modifie pas}~: elle reste lisible, payable et annulable. Sa fiche
+exemple. Kesh \textbf{ne la modifie pas}~: elle reste lisible, annulable et payable depuis sa fiche ou par un règlement groupé (\S\ref{sec:reglement-groupe}), mais \textbf{un lot pain.001 la refuse} (voir ci-dessous). Sa fiche
 l'affiche aux décimales exactes (100.0040, non 100.00) et porte un avertissement qui renvoie
 ici, sauf si elle est annulée~; la liste des factures l'affiche aussi aux décimales exactes
 (depuis la version~0.17.0~: elle l'arrondissait à deux décimales).
@@ -512,19 +524,37 @@ est toujours au centime. La réconciliation ne la propose jamais pour un débit
 (\S\ref{sec:matching-fournisseur}). Tant qu'elle est validée et non payée, elle peut en outre retenir la
 proposition d'une règle d'affectation pour un débit égal à son total à 5~centimes près, lorsque
 la référence du paiement ou le nom du fournisseur la désigne (\S\ref{sec:regles-affectation}).
-Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas. \textbf{Sauf
-dans un lot pain.001}~: le fichier porte son montant arrondi au centime
+Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas.
+
+\textbf{Dans un lot pain.001, Kesh la refuse.} Le fichier porte le montant arrondi au centime
 (\S\ref{sec:paiements-fournisseurs}), et c'est ce montant que la banque débite, alors que le
-règlement écrit au compte de la banque le montant exact. L'écart, d'au plus un demi-centime par
-facture, s'additionne ou se compense sur le lot selon son sens, et reste au compte de la banque jusqu'à la correction de la
-facture, ci-dessous~; il ne disparaît que si la facture corrigée égale le montant débité.
+règlement écrit au compte de la banque le montant exact~: l'écart, d'au plus un demi-centime,
+ne se rapprocherait d'aucun débit. À la création du lot, la facture figure donc sous
+«~Factures non incluses~», nommée, avec le motif «~Total de \emph{montant}~: plus de deux
+décimales~» --- le \emph{montant} est son total exact, à quatre décimales --- et le conseil de la
+repasser en brouillon, de la corriger au centime et de la revalider. Les autres factures entrent
+dans le lot~; si toutes sont refusées, aucun lot n'est créé. Une facture qui est déjà dans un lot
+ou retenue par un lot (\S\ref{sec:lot-telecharge}) reçoit d'abord ce motif-là~; sans aucune
+coordonnée de paiement, elle reçoit celui des coordonnées manquantes. Corrigez-la ci-dessous~;
+ou payez-la sans lot, depuis sa fiche (\S\ref{sec:regler-facture-fournisseur}) ou par
+«~Régler plusieurs factures~» (\S\ref{sec:reglement-groupe}). L'écart est alors traité selon le chemin~:
+depuis la fiche, le règlement écrit le total exact au compte de la banque, et l'écart de
+quelques fractions de centime avec le débit du relevé y reste~; par le règlement groupé, la fraction sous le
+centime passe au compte de différences d'arrondi, qu'un administrateur doit avoir désigné. La
+réconciliation, elle, ne propose jamais cette facture pour un débit. Tout rôle qui
+peut créer un lot voit ce refus~; aucun droit nouveau n'est en jeu. \textbf{Un lot créé avant cette
+règle} avec une telle facture n'est pas modifié~: à sa confirmation, le règlement écrit le montant
+exact, et l'écart d'au plus un demi-centime par facture reste au compte de la banque jusqu'à la
+correction de la facture.
 
 \textbf{La corriger au centime}, selon son état (depuis la version~0.17.0, le repassage en
 brouillon remplace l'annulation suivie d'une nouvelle saisie, \S\ref{sec:repasser-brouillon})~:
 \begin{itemize}
     \item \textbf{validée}~: repassez-la en brouillon, corrigez la ligne au montant facturé par le
           fournisseur, au centime, puis revalidez-la. Tant que ses lignes ne sont pas au centime,
-          la revalidation est refusée~;
+          la revalidation est refusée. Si la date de l'achat est sous le \textbf{verrou de période}, le
+          repassage en brouillon est refusé~: un administrateur fait d'abord reculer le verrou avant
+          elle (\S\ref{sec:verrou-periode})~;
     \item \textbf{payée}~: annulez d'abord le \textbf{règlement}
           (\S\ref{sec:regler-facture-fournisseur}), puis repassez la facture en brouillon,
           corrigez-la et revalidez-la. Si l'achat est dans un exercice clôturé et le règlement
@@ -589,13 +619,15 @@ sous les gardes dites (\S\ref{sec:repasser-brouillon})~; depuis la version~0.20.
 facture équivalente est active, le repassage demande une confirmation, gardée au journal
 d'audit.
 
-\textbf{Une liste paginée et filtrée.} Depuis la version~0.17.2, la liste montre
-\textbf{50 factures par page}, avec leur nombre et les boutons \emph{Précédent} et \emph{Suivant}~:
-chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
+\textbf{Une liste paginée et filtrée.} La liste montre
+\textbf{50 factures par page}, avec leur nombre. S'il y a plus d'une page, elle ajoute la plage
+affichée («~51--100 sur 120~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif
+sur la première page, \emph{Suivant} sur la dernière~; à une seule page, ni plage ni boutons.
+Chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
 l'adresse}~: \texttt{/supplier-invoices?status=draft} ne montre que les brouillons (de tous les
 exercices), un bandeau le dit et son lien \emph{Afficher toutes les factures} revient à la liste
 complète, factures annulées comprises (la case \emph{Afficher les factures annulées} cochée)~;
-une liste filtrée sans facture le dit («~Aucune facture «~Brouillon~».~»)~; la page et le filtre suivent l'adresse, si bien que le retour arrière du navigateur les
+une liste filtrée sans facture le dit dans un cadre à bord pointillé («~Aucune facture «~Brouillon~».~»)~; la page et le filtre suivent l'adresse, si bien que le retour arrière du navigateur les
 retrouve.
 
 \textbf{Si la facture était payée}, son règlement \textbf{reste au grand livre}~: l'argent est
@@ -653,6 +685,14 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     payée est \textbf{lettrée} avec son achat, comme un paiement depuis sa fiche. Une facture
     \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
+
+Dans la liste des factures à payer, une facture déjà dans un lot «~Créé~» est \textbf{grisée},
+que son fichier soit téléchargé ou non. Sa case est inactive~; sa ligne porte «~Déjà dans le lot
+n°~\emph{N}~», un lien vers le lot. Une facture encore \textbf{retenue} (\S\ref{sec:lot-telecharge})
+n'est pas grisée~: lot confirmé, ou lot annulé dont le fichier avait été téléchargé ou dont l'état
+est inconnu. Kesh la refuse à l'envoi, en nommant le lot. «~Déjà dans un lot créé~» peut aussi
+paraître parmi les refus si la liste affichée est antérieure au lot (autre fenêtre, réponse
+perdue, relecture en échec).
 
 Une facture dont le compte créanciers est le compte lié au compte bancaire du lot
 \textbf{n'entre pas dans le lot}~: elle apparaît parmi les refus, avec son motif, et le fichier
@@ -831,14 +871,16 @@ de contrôle du fichier est la \textbf{somme des montants écrits}, et le \textb
 l'écran affiche est cette même somme. Un lot créé avant cette règle garde le total
 enregistré à sa création~: s'il porte une facture à plus de deux décimales, l'écran peut le
 montrer à l'écart de celui du fichier, figé au premier téléchargement, d'au plus un
-demi-centime par facture, dans un sens ou dans l'autre. Le règlement du lot, lui, écrit au compte
-de la banque le montant exact de chaque facture, non le montant arrondi du fichier
+demi-centime par facture, dans un sens ou dans l'autre. Le règlement d'un tel lot, lui, écrit au
+compte de la banque le montant exact de chaque facture, non le montant arrondi du fichier
 (\S\ref{sec:facture-fournisseur-sous-centime}).
 
 Une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales
-entre dans un lot~; le fichier en porte le montant arrondi au centime, selon la même règle, alors
-que le règlement, à la confirmation, s'écrit au montant exact
-(\S\ref{sec:facture-fournisseur-sous-centime}).
+\textbf{n'entre plus dans un lot}~: elle est refusée à la création, sous «~Factures non
+incluses~», avec son total exact et le conseil de la corriger au centime
+(\S\ref{sec:facture-fournisseur-sous-centime}). Seul un lot créé avant cette règle peut encore en
+porter une~: le fichier en écrit le montant arrondi au centime, selon la même règle, alors que le
+règlement, à la confirmation, s'écrit au montant exact.
 
 \begin{keshwarning}[title=\faExclamationTriangle\ Annuler le règlement d'une facture payée par lot]
 Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé, par le Comptable

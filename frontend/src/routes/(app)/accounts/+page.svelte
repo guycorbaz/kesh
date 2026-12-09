@@ -7,6 +7,7 @@
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Plus, Pencil, Archive, RotateCcw, FolderTree, Snowflake, LockOpen } from '@lucide/svelte';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		fetchAccounts,
@@ -546,6 +547,8 @@
 				return i18nMsg('settings-invoicing-bank-fees-account', 'Compte de frais bancaires');
 			case 'badDebt':
 				return i18nMsg('settings-invoicing-bad-debt-account', 'Compte de pertes sur créances');
+			case 'dunningFeeIncome':
+				return i18nMsg('dunning-fee-account-heading', 'Compte de produit des frais de rappel');
 			default:
 				return code;
 		}
@@ -849,13 +852,11 @@
 					{/if}
 					<!-- Story 88-1a (AC-9) : les bornes de gel du compte, en forme suisse. -->
 					{#each freezeMarks(account) as mark (mark.kind)}
-						<span
-							class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-800 whitespace-nowrap"
+						<StatusBadge
+							tone="info"
+							label={freezeMarkLabel(mark.kind, mark.through)}
 							data-testid="account-row-{account.number}-freeze-{mark.kind}"
-						>
-							<Snowflake class="h-3 w-3" aria-hidden="true" />
-							{freezeMarkLabel(mark.kind, mark.through)}
-						</span>
+						/>
 					{/each}
 				</div>
 				{#if canModify()}
@@ -1188,7 +1189,7 @@
 			     ouvert au Comptable : le lien ne s'affiche qu'à qui peut le suivre. -->
 			<div class="mt-2 space-y-2 text-sm" role="alert" data-testid="account-archive-designated">
 				{#if archiveDesignated.length > 0}
-					<p>{i18nMsg('accounts-archive-designated-intro', 'Ce compte est désigné dans les paramètres de facturation :')}</p>
+					<p>{i18nMsg('accounts-archive-designated-intro', 'Ce compte est désigné dans les paramètres :')}</p>
 					<ul class="list-disc pl-5">
 						{#each archiveDesignated as code (code)}
 							<li data-testid="account-archive-designated-setting">{designatedSettingLabel(code)}</li>

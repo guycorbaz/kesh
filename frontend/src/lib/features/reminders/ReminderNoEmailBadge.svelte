@@ -5,8 +5,7 @@
   papier reste possible). Teinte neutre, aria-label explicite.
 
   ⚠️ Contraste : texte en `--color-text` (pas `--color-text-muted` comme le fond).
-  Le gabarit `PaymentStatusBadge` colore texte ET fond avec la même variable →
-  sous AA (mesuré 3.69:1 en 21-6a). Ne pas « harmoniser » sans re-mesurer.
+  La même variable pour le texte et pour sa teinte tombe sous AA (mesuré 3.69:1 en 21-6a).
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';

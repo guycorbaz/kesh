@@ -143,12 +143,12 @@
 					{/if}
 					<div class="mt-2 flex justify-end gap-4 text-sm font-semibold">
 						<span
-							>{i18nMsg('reports-total-debit', 'Total débit')}: {fmt(
+							>{i18nMsg('reports-total-debit-colon', 'Total débit :')} {fmt(
 								section.sectionTotalDebit,
 							)}</span
 						>
 						<span
-							>{i18nMsg('reports-total-credit', 'Total crédit')}: {fmt(
+							>{i18nMsg('reports-total-credit-colon', 'Total crédit :')} {fmt(
 								section.sectionTotalCredit,
 							)}</span
 						>
@@ -158,7 +158,7 @@
 		{/each}
 
 		<p class="rounded border bg-gray-50 p-3 text-right font-semibold">
-			{i18nMsg('reports-grand-total', 'Total général')}:
+			{i18nMsg('reports-grand-total-colon', 'Total général :')}
 			{i18nMsg('reports-total-debit', 'Total débit')} = {fmt(dto.grandTotalDebit)} |
 			{i18nMsg('reports-total-credit', 'Total crédit')} = {fmt(dto.grandTotalCredit)}
 		</p>

@@ -32,12 +32,13 @@ use kesh_report::groupes::{
 use kesh_report::presentation::{present_balance_sheet, present_income_statement};
 use kesh_report::project_report::{ProjectPeriodMode, resolve_scope};
 use kesh_report::{
-    AccountSummary, AgedReceivables, BalanceSheet, GeneralLedger, HomepageSummary, IncomeStatement,
-    JournalReport, LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT, ProjectExpensesReport,
-    ProjectReportScope, ProjectReturnReport, ReportPeriod, TrialBalance, generate_account_summary,
-    generate_aged_receivables, generate_balance_sheet, generate_general_ledger,
-    generate_homepage_summary, generate_income_statement, generate_journal_report,
-    generate_project_expenses, generate_project_return, generate_trial_balance,
+    AccountSummary, AgedReceivables, BalanceSheet, FiscalYearChoice, GeneralLedger,
+    HomepageSummary, IncomeStatement, JournalReport, LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT,
+    ProjectExpensesReport, ProjectReportScope, ProjectReturnReport, ReportPeriod, TrialBalance,
+    generate_account_summary, generate_aged_receivables, generate_balance_sheet,
+    generate_general_ledger, generate_homepage_summary_for, generate_income_statement,
+    generate_journal_report, generate_project_expenses, generate_project_return,
+    generate_trial_balance,
 };
 
 use crate::errors::AppError;
@@ -1214,8 +1215,11 @@ pub const EXIGENCE_SYNTHESE_ACCUEIL: Exigence = Exigence {
     portee_mcp: None,
 };
 
-/// La synthèse des graphiques de l'accueil (Story 33-3a, #918), pour l'exercice
-/// ouvert à la date du jour.
+/// La synthèse des graphiques de l'accueil (Story 33-3a, #918) : sans paramètre,
+/// l'exercice ouvert à la date du jour ; avec `fiscal_year_id`, cet exercice (clos
+/// ou non, passé ou à venir ; `404` s'il est inconnu ou d'une autre société) ; avec
+/// `default_fiscal_year`, celui du jour (clos ou non), sinon le dernier terminé
+/// (Story 95-5, #1951). Les deux ensemble : `400`.
 ///
 /// Une lecture **sans trace**, qui rend directement (règle R5) : l'accueil se
 /// charge à chaque visite, une trace par visite noierait le journal, et les trois
@@ -1225,10 +1229,27 @@ pub const EXIGENCE_SYNTHESE_ACCUEIL: Exigence = Exigence {
 pub async fn synthese_accueil(
     acces: &ContexteAcces,
     lecture: &Lecture,
+    fiscal_year_id: Option<i64>,
+    default_fiscal_year: bool,
 ) -> Result<HomepageSummary, AppError> {
     acces.exiger(EXIGENCE_SYNTHESE_ACCUEIL)?;
+    // Les refus d'abord, avant toute lecture : deux demandes d'exercice qui se
+    // contredisent ne se tranchent pas, et un identifiant ≤ 0 est une erreur de forme.
+    let choice = match (fiscal_year_id, default_fiscal_year) {
+        (Some(_), true) => {
+            return Err(AppError::Validation(
+                "defaultFiscalYear=true et fiscalYearId s'excluent".into(),
+            ));
+        }
+        (Some(id), false) => {
+            validate_fiscal_year_id(id)?;
+            FiscalYearChoice::ById(id)
+        }
+        (None, true) => FiscalYearChoice::Default,
+        (None, false) => FiscalYearChoice::OpenCovering,
+    };
     let today = lecture.aujourd_hui();
-    Ok(generate_homepage_summary(lecture.pool(), acces.company_id(), today).await?)
+    Ok(generate_homepage_summary_for(lecture.pool(), acces.company_id(), today, choice).await?)
 }
 
 /// Exigence de [`resume_compte`] : tous rôles (les droits des rapports) ;

@@ -423,7 +423,7 @@ describe('remedeGel et phraseDeGel (AC-3)', () => {
 		expect(Object.keys(VAT_RECODING_REMEDY_LABELS)).toHaveLength(3);
 	});
 	it('la phrase de la cause par freezeCauseLabel, sans trou quand le nom manque', () => {
-		expect(phraseDeGel(CLOS.cause)).toBe('L’exercice 2023 est clôturé.');
+		expect(phraseDeGel(CLOS.cause)).toBe('« 2023 » est clôturé.');
 		expect(phraseDeGel({ code: 'FISCAL_YEAR_CLOSED', label: null, details: null })).toBe(
 			'L’exercice de cette écriture est clôturé.',
 		);

@@ -12,6 +12,7 @@
 		updateCompanyAddress,
 		updateCompanyContactDetails,
 		updateCompanyEmail,
+		updateCompanyIde,
 		updateCompanyName
 	} from '$lib/features/settings/settings.api';
 	import type { CompanyCurrentResponse, CompanyJson } from '$lib/features/settings/settings.types';
@@ -20,12 +21,14 @@
 		adoptionDecision,
 		companyEditConflict,
 		conflictNotice,
+		IDE_NORMALIZERS,
 		PENDING_FIELD_CLASS,
 		sameBlockValues,
 		type CompanyConflictNoticeState,
 		type CompanyEditConflict,
 		type CompanyFieldNormalizer,
 	} from '$lib/features/settings/company-conflict';
+	import { formatIdeNumber } from '$lib/features/contacts/contact-helpers';
 	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
 	import EmailTestSection from '$lib/features/settings/EmailTestSection.svelte';
 	import SessionIdleSection from '$lib/features/settings/SessionIdleSection.svelte';
@@ -55,7 +58,7 @@
 	let data = $state<CompanyCurrentResponse | null>(null);
 	let loading = $state(true);
 
-	// --- Story 34-6 (#953) : le conflit de version des trois éditions de la société ---
+	// --- Story 34-6 (#953) : le conflit de version des éditions de la société ---
 	//
 	// Chaque bloc garde, à l'ouverture de l'édition, une copie de ses valeurs enregistrées
 	// (`*Base`). Sur un 409, `reloadAfterConflict` relit la société et la juge contre cette
@@ -71,6 +74,16 @@
 	const NAME_FIELDS = ['name'] as const;
 	function nameValuesOf(c: CompanyJson): Record<(typeof NAME_FIELDS)[number], string> {
 		return { name: c.name ?? '' };
+	}
+
+	/**
+	 * Valeurs du bloc numéro IDE (Story 96-6, #1959), sous la forme que le champ montre :
+	 * `CHE-109.322.551`. La comparaison passe par `IDE_NORMALIZERS` (une autre écriture du même
+	 * numéro est le même numéro).
+	 */
+	const IDE_FIELDS = ['ideNumber'] as const;
+	function ideValuesOf(c: CompanyJson): Record<(typeof IDE_FIELDS)[number], string> {
+		return { ideNumber: formatIdeNumber(c.ideNumber) };
 	}
 
 	/** Valeurs du bloc e-mail, telles que le formulaire les porte. */
@@ -180,6 +193,14 @@
 		// Story v0190-nom-societe (#1097, C-v0190c-14) : le bloc nom suit la même règle.
 		if (nameEditing && v > nameVersion && sameBlockValues(nameBase, nameValuesOf(company), NAME_FIELDS)) {
 			nameVersion = v;
+		}
+		// Story 96-6 (#1959) : le bloc IDE suit la même règle, comparé à l'écriture près.
+		if (
+			ideEditing &&
+			v > ideVersion &&
+			sameBlockValues(ideBase, ideValuesOf(company), IDE_FIELDS, IDE_NORMALIZERS)
+		) {
+			ideVersion = v;
 		}
 		if (emailEditing && v > emailVersion && sameBlockValues(emailBase, emailValuesOf(company), EMAIL_FIELDS)) {
 			emailVersion = v;
@@ -450,6 +471,92 @@
 		}
 	}
 
+	// Story 96-6 (#1959) — le numéro IDE de la société, facultatif, imprimé sur les documents.
+	// Édition inline sur le patron du nom ci-dessus, sans ses deux refus locaux : le serveur seul
+	// juge la forme et la clé de contrôle (suffixe MWST/TVA/IVA toléré), et son message s'affiche
+	// tel quel ; la saisie reste. Le champ vidé envoie `null` : c'est l'effacement. Pas de
+	// `maxlength`, comme les autres blocs.
+	let ideEditing = $state(false);
+	let ideValue = $state('');
+	let ideSubmitting = $state(false);
+	let ideError = $state('');
+	let ideBase = $state<Record<(typeof IDE_FIELDS)[number], string>>({ ideNumber: '' });
+	let ideVersion = $state(0);
+	let ideConflict = $state<CompanyConflictNoticeState | null>(null);
+
+	function startIdeEdit() {
+		if (data) {
+			ideBase = ideValuesOf(data.company);
+			ideVersion = data.company.version;
+		}
+		ideValue = ideBase.ideNumber;
+		ideError = '';
+		ideConflict = null;
+		ideEditing = true;
+	}
+
+	function closeIdeEdit() {
+		ideEditing = false;
+		ideError = '';
+		ideConflict = null;
+	}
+
+	async function saveIde() {
+		if (!data) return;
+		ideSubmitting = true;
+		ideError = '';
+		ideConflict = null;
+		const seq = nextSeq();
+		try {
+			// Champ vidé = effacement : la ligne IDE disparaît des documents produits ensuite.
+			const updated = await updateCompanyIde({ ideNumber: ideValue.trim() || null, version: ideVersion });
+			closeIdeEdit();
+			adoptCompany(updated, seq);
+			notifySuccess(msg('settings-company-ide-saved', 'Numéro IDE de la société enregistré'));
+		} catch (err) {
+			if (isApiError(err)) {
+				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+					const r = await reloadAfterConflict(
+						ideBase,
+						{ ideNumber: ideValue },
+						IDE_FIELDS,
+						ideValuesOf,
+						IDE_NORMALIZERS,
+					);
+					if (r.status === 'reload-failed') {
+						ideConflict = null;
+						ideError = msg(
+							'settings-company-ide-conflict-reload-failed',
+							'Conflit de version et rechargement impossible — rechargez la page.',
+						);
+					} else if (r.conflict.kind === 'already-saved') {
+						ideBase = r.base;
+						closeIdeEdit();
+						notifySuccess(alreadySavedMessage());
+					} else {
+						ideBase = r.base;
+						ideVersion = r.version;
+						ideValue = r.conflict.input.ideNumber;
+						ideConflict = r.notice;
+						if (!r.notice) {
+							ideError = msg(
+								'settings-company-ide-conflict',
+								'Conflit de version — les données ont été rechargées, réessayez.',
+							);
+						}
+					}
+				} else {
+					// 400 : le message du serveur (forme, clé de contrôle), saisie conservée.
+					ideError = err.message;
+				}
+			} else {
+				ideError = msg('common-error', 'Erreur inattendue');
+			}
+		} finally {
+			ideSubmitting = false;
+		}
+	}
+
 	// Story 16-3a (#151) — téléphone et site web, rendus sur le PDF de facture.
 	// Édition inline sur le patron exact de l'e-mail ci-dessus : c'est le SEUL
 	// chemin de saisie pour une instance déjà installée, l'onboarding ne se
@@ -504,7 +611,7 @@
 					// e-mail : les deux libellés sont génériques aujourd'hui, mais
 					// les partager ferait s'afficher ici toute reformulation
 					// destinée au contexte e-mail, sans qu'aucun test ne le voie.
-					// (Passe 6 de revue.) L'avis de valeurs, lui, est commun aux trois
+					// (Passe 6 de revue.) L'avis de valeurs, lui, est commun à tous les
 					// blocs : il nomme le champ (Story 34-6, C-e343-7).
 					const r = await reloadAfterConflict(
 						contactBase,
@@ -750,7 +857,7 @@
 	 * Story 56-4 (AC-9, D12) — la page porte l'icône « Grand livre » des comptes de change (section des
 	 * devises) : une saisie non enregistrée, dans n'importe quelle section, retient tout départ par le
 	 * dialogue de confirmation. Chaque section garde sur sa propre référence :
-	 * - un bloc de la société **en édition** (nom, courriel, contact, adresse), sur la base qu'il tient déjà
+	 * - un bloc de la société **en édition** (nom, IDE, courriel, contact, adresse), sur la base qu'il tient déjà
 	 *   (`*Base`, relevée à l'ouverture et reprise après un 409), comparée par `sameBlockValues` ; fermer ou
 	 *   enregistrer le bloc lève sa garde ;
 	 * - le verrou des livres, dont les champs commencent vides : « modifié » veut dire « non vide », pour les
@@ -761,6 +868,8 @@
 	function companyBlocksDirty(): boolean {
 		return (
 			(nameEditing && !sameBlockValues(nameBase, { name: nameValue }, NAME_FIELDS)) ||
+			(ideEditing &&
+				!sameBlockValues(ideBase, { ideNumber: ideValue }, IDE_FIELDS, IDE_NORMALIZERS)) ||
 			(emailEditing && !sameBlockValues(emailBase, { email: emailValue }, EMAIL_FIELDS)) ||
 			(contactEditing &&
 				!sameBlockValues(contactBase, { phone: phoneValue, website: websiteValue }, CONTACT_FIELDS)) ||
@@ -917,12 +1026,53 @@
 						)}
 					</p>
 				</div>
-				{#if data.company.ideNumber}
-					<div>
-						<dt class="font-medium text-text-muted">{msg('settings-field-ide', 'IDE')}</dt>
-						<dd>{data.company.ideNumber}</dd>
-					</div>
-				{/if}
+				<!-- Story 96-6 (#1959) : le numéro IDE se complète, se corrige et s'efface ici
+				     (administrateurs) ; la ligne se montre à tous les rôles, « — » sans numéro. -->
+				<div class={ideEditing ? 'col-span-2' : ''}>
+					<dt class="font-medium text-text-muted">{msg('settings-field-ide', 'IDE')}</dt>
+					{#if ideEditing}
+						<dd class="mt-1 flex max-w-md items-start gap-2">
+							<div class="flex-1">
+								<Input
+									bind:value={ideValue}
+									readonly={ideSubmitting}
+									class={PENDING_FIELD}
+									data-testid="settings-company-ide-input"
+								/>
+								<CompanyConflictNotice notice={ideConflict} testid="settings-company-ide-conflict" field="ideNumber" />
+								{#if ideError}
+									<p class="mt-1 text-xs text-destructive" data-testid="settings-company-ide-error">
+										{ideError}
+									</p>
+								{/if}
+							</div>
+							<Button size="sm" onclick={saveIde} disabled={ideSubmitting} data-testid="settings-company-ide-save">
+								{msg('common-save', 'Enregistrer')}
+							</Button>
+							<Button size="sm" variant="outline" onclick={closeIdeEdit} disabled={ideSubmitting}>
+								{msg('common-cancel', 'Annuler')}
+							</Button>
+						</dd>
+						<dd class="max-w-md">
+							<CompanyConflictNotice notice={ideConflict} testid="settings-company-ide-conflict" />
+						</dd>
+					{:else}
+						<dd class="flex items-center gap-3">
+							<span data-testid="settings-company-ide">{formatIdeNumber(data.company.ideNumber) || '—'}</span>
+							{#if isAdmin}
+								<Button size="sm" variant="outline" onclick={startIdeEdit} data-testid="settings-company-ide-edit">
+									{msg('common-edit', 'Modifier')}
+								</Button>
+							{/if}
+						</dd>
+					{/if}
+					<p class="mt-1 text-xs text-text-muted">
+						{msg(
+							'settings-company-ide-help',
+							'Facultatif. S’imprime sur vos documents. Vide = pas de numéro imprimé. Un PDF déjà figé ne change pas.',
+						)}
+					</p>
+				</div>
 				<div>
 					<dt class="font-medium text-text-muted">{msg('settings-field-instance-language', 'Langue des documents')}</dt>
 					<dd>{data.company.instanceLanguage}</dd>
@@ -1279,7 +1429,7 @@
 		<!-- Section Codes TVA (Story tva1-1b, #394) — Administrateur seul : contrairement à la
 		     carte des taux, elle n'est pas montrée aux autres rôles (C-1-14). -->
 		{#if isAdmin}
-			<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
+			<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
 				<div class="flex items-center justify-between">
 					<h2 class="text-lg font-semibold">{msg('vat-codes-title', 'Codes TVA')}</h2>
 					<Button variant="outline" size="sm" href="/settings/vat-codes" data-testid="settings-vat-codes-manage-link">{msg('settings-manage', 'Gérer')}</Button>
@@ -1293,7 +1443,7 @@
 		{/if}
 
 		<!-- Section TVA (Story tva1-3, Administrateur) : assujettissement et réglages par année -->
-		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
+		<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
 			<div class="flex items-center justify-between">
 				<h2 class="text-lg font-semibold">{msg('vat-settings-card-title', 'TVA')}</h2>
 				<Button variant="outline" size="sm" href="/settings/vat" data-testid="settings-vat-settings-manage-link">{msg('settings-manage', 'Gérer')}</Button>

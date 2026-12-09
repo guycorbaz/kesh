@@ -9,7 +9,7 @@
 //! - (f) Empty company → 200 + rowCount map explicite (5 accounts + 4 vat_rates + 1 company + 1 cis seed defaults)
 //! - (g) Large dataset perf → < 10s + ZIP < 5 MB sur ~1000 entries (`#[ignore]` si CI lente)
 //! - (h) Auth 401 → pas de Bearer token
-//! - (i) RBAC Consultation 200 → role lecture seule autorisé
+//! - (i) RBAC Consultation 403 (#1982) ; Comptable/Admin 200 ; toute clé d'API refusée
 //! - (j) Content-Disposition `attachment` + RFC 5987 lang tag
 //! - (k) Filename pattern `kesh-export-.+-YYYY-MM-DD.zip`
 //! - (l) ZIP byte signature isolé (diagnostic)
@@ -1350,12 +1350,54 @@ async fn export_global_zip_auth_401(pool: MySqlPool) {
 }
 
 // ============================================================
-// AC #29(i) — RBAC Consultation 200
+// AC #29(i) — RBAC : Consultation 403 (#1982), Comptable et Admin 200, clés refusées
 // ============================================================
 
+/// Nombre de lignes d'audit `exports.global` (toutes sociétés : la base du test
+/// n'en porte qu'une). Lu **directement** : l'écriture est synchrone dans le handler.
+async fn compter_audits_export(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM audit_log WHERE action = 'exports.global'")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Code d'erreur (`error.code`) d'une réponse JSON de refus.
+async fn code_erreur(resp: reqwest::Response) -> String {
+    let statut = resp.status();
+    let corps: Value = resp
+        .json()
+        .await
+        .unwrap_or_else(|e| panic!("corps JSON attendu (statut {statut}) : {e}"));
+    corps["error"]["code"]
+        .as_str()
+        .unwrap_or_else(|| panic!("error.code attendu, reçu {corps}"))
+        .to_string()
+}
+
+/// Crée, par l'API et avec la session `jwt`, une clé de la portée donnée ;
+/// rend le secret en clair.
+async fn creer_cle_api(app: &TestApp, jwt: &str, portee: &str) -> String {
+    let resp = app
+        .client
+        .post(app.url("/api/v1/settings/api-keys"))
+        .bearer_auth(jwt)
+        .json(&serde_json::json!({ "name": format!("clé {portee}"), "scope": portee }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201, "création de la clé de test ({portee})");
+    let corps: Value = resp.json().await.unwrap();
+    corps["key"].as_str().unwrap().to_string()
+}
+
+/// AC 1 (#1982) — Consultation : 403 `FORBIDDEN`, aucune archive, aucune ligne
+/// d'audit. Mutations M1 (route remise dans `authenticated_routes`) et M4
+/// (route montée sans `require_comptable_role`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn export_global_zip_rbac_consultation_200(pool: MySqlPool) {
+async fn export_global_zip_rbac_consultation_403(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_i", Role::Consultation).await;
+    let pool_audit = pool.clone();
     let app = spawn_app(pool).await;
     let resp = app
         .client
@@ -1364,7 +1406,292 @@ async fn export_global_zip_rbac_consultation_200(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
+    assert_eq!(resp.status(), 403);
+    assert!(
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.as_bytes())
+            != Some(b"application/zip".as_slice()),
+        "un refus ne porte pas d'archive"
+    );
+    assert_eq!(code_erreur(resp).await, "FORBIDDEN");
+    assert_eq!(
+        compter_audits_export(&pool_audit).await,
+        0,
+        "aucune ligne exports.global après un refus"
+    );
+}
+
+/// AC 2 (#1982) — Comptable et Administrateur : 200, archive ZIP avec
+/// `audit_log.csv`, une ligne d'audit par export (sonde positive des refus).
+/// Mutation M7 (réservé à l'Administrateur seul : le Comptable rougit).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_rbac_comptable_et_admin_200(pool: MySqlPool) {
+    let comptable = seed_with_full_data(&pool, "co_ca", Role::Comptable).await;
+    let admin = seed_with_full_data(&pool, "co_ad", Role::Admin).await;
+    let pool_audit = pool.clone();
+    let app = spawn_app(pool).await;
+
+    for (attendu, (nom, ctx)) in [("Comptable", &comptable), ("Admin", &admin)]
+        .into_iter()
+        .enumerate()
+    {
+        let resp = app
+            .client
+            .get(app.url("/api/v1/exports/global.zip"))
+            .bearer_auth(&ctx.jwt)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200, "{nom}");
+        let body = resp.bytes().await.unwrap();
+        let entries = assert_zip_response(&body);
+        assert!(
+            entries.iter().any(|(n, _)| n == "audit_log.csv"),
+            "{nom} : audit_log.csv présent"
+        );
+        assert_eq!(
+            entries.len(),
+            kesh_api::exports::global::TABLES_EXPORTEES.len() + 1
+        );
+        assert_eq!(
+            compter_audits_export(&pool_audit).await,
+            (attendu + 1) as i64,
+            "{nom} : une ligne exports.global par export"
+        );
+    }
+}
+
+/// AC 4 (#1982, décision de Guy du 2026-12-08, variante A) — toute clé d'API
+/// est refusée, quelle que soit sa portée : `API_KEY_OPERATION_FORBIDDEN`
+/// pour une clé d'Administrateur (`read`) ou de Comptable (`read-write`) ;
+/// `FORBIDDEN` (la couche de rôle répond la première) pour une clé dont le
+/// créateur est devenu Consultation. Aucune ligne d'audit après un refus ;
+/// sonde positive : la session du créateur passe. Mutations M2 (refus de
+/// clé retiré) et M3 (refus placé après `emit_global_export_audit`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_cle_api_refusee(pool: MySqlPool) {
+    let admin = seed_company(&pool, "cle_admin", Role::Admin).await;
+    let comptable = seed_company(&pool, "cle_compta", Role::Comptable).await;
+    let futur_consultation = seed_company(&pool, "cle_consult", Role::Comptable).await;
+    let pool_audit = pool.clone();
+    let app = spawn_app(pool.clone()).await;
+
+    let cle_admin_read = creer_cle_api(&app, &admin.jwt, "read").await;
+    let cle_comptable_rw = creer_cle_api(&app, &comptable.jwt, "read-write").await;
+    let cle_consultation = creer_cle_api(&app, &futur_consultation.jwt, "read").await;
+    // Le rôle d'une clé est celui de son créateur, relu à chaque appel.
+    sqlx::query("UPDATE users SET role = 'Consultation' WHERE id = ?")
+        .bind(futur_consultation.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let audits_avant = compter_audits_export(&pool_audit).await;
+    for (nom, cle, code) in [
+        ("admin read", &cle_admin_read, "API_KEY_OPERATION_FORBIDDEN"),
+        (
+            "comptable read-write",
+            &cle_comptable_rw,
+            "API_KEY_OPERATION_FORBIDDEN",
+        ),
+        ("consultation read", &cle_consultation, "FORBIDDEN"),
+    ] {
+        let resp = app
+            .client
+            .get(app.url("/api/v1/exports/global.zip"))
+            .bearer_auth(cle)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 403, "clé {nom}");
+        assert_eq!(code_erreur(resp).await, code, "clé {nom} : code du refus");
+    }
+    assert_eq!(
+        compter_audits_export(&pool_audit).await,
+        audits_avant,
+        "aucune ligne exports.global après un refus de clé"
+    );
+
+    // Sonde positive : la même identité, en session, obtient l'archive.
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&admin.jwt)
+        .send()
+        .await
+        .unwrap();
     assert_eq!(resp.status(), 200);
+    assert_eq!(compter_audits_export(&pool_audit).await, audits_avant + 1);
+}
+
+/// Retire des sources les blocs `#[cfg(test)]` (module ou item), par
+/// appariement d'accolades, et les lignes de commentaire.
+fn sans_tests_ni_commentaires(src: &str) -> String {
+    // Commentaires d'abord : un `#[cfg(test)]` cité dans un commentaire ne doit
+    // pas ouvrir un bloc à retirer.
+    let src: String = src
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut reste = String::new();
+    let mut tail = src.as_str();
+    while let Some(pos) = tail.find("#[cfg(test)]") {
+        reste.push_str(&tail[..pos]);
+        let apres = &tail[pos + "#[cfg(test)]".len()..];
+        // fin de l'item : premier `;` à profondeur 0 ou fin du bloc `{ … }`
+        let mut profondeur = 0usize;
+        let mut fin = apres.len();
+        for (i, c) in apres.char_indices() {
+            match c {
+                '{' => profondeur += 1,
+                '}' => {
+                    profondeur = profondeur.saturating_sub(1);
+                    if profondeur == 0 {
+                        fin = i + 1;
+                        break;
+                    }
+                }
+                ';' if profondeur == 0 => {
+                    fin = i + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        tail = &apres[fin..];
+    }
+    reste.push_str(tail);
+    reste
+}
+
+fn fichiers_rs(dir: &Path, acc: &mut Vec<std::path::PathBuf>) {
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            fichiers_rs(&p, acc);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            acc.push(p);
+        }
+    }
+}
+
+/// Vrai si le texte lit le journal d'audit : SQL qui nomme la table, ou tout
+/// usage du dépôt `audit_log` (`audit_log::x`, `audit_log_repo::x`) dont le nom
+/// n'est pas une écriture (`insert…`). Les chemins des routes (`routes::audit_log::`)
+/// et des entités (`entities::audit_log::`) ne sont pas le dépôt.
+fn lit_le_journal(texte: &str) -> bool {
+    if texte.contains("FROM audit_log") || texte.contains("JOIN audit_log") {
+        return true;
+    }
+    for racine in ["audit_log::", "audit_log_repo::"] {
+        for (pos, _) in texte.match_indices(racine) {
+            let avant = &texte[..pos];
+            if avant.ends_with("routes::") || avant.ends_with("entities::") {
+                continue;
+            }
+            let suite = &texte[pos + racine.len()..];
+            let ident: String = suite
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if !ident.starts_with("insert") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// AC 5 (#1982) — inventaire des sites NON résolus : en production, dans
+/// `crates/kesh-api/src`, seuls `routes/audit_log.rs` et `exports/global.rs`
+/// lisent le journal d'audit ; la route de l'export vit dans le bloc
+/// `comptable_routes`. Le détecteur part du symptôme (toute lecture de la
+/// table ou du dépôt), non d'une liste de fonctions. Mutation M8.
+#[test]
+fn seuls_deux_fichiers_lisent_le_journal_en_production() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut fichiers = Vec::new();
+    fichiers_rs(&src, &mut fichiers);
+    assert!(fichiers.len() > 50, "les sources sont trouvées");
+
+    let mut lecteurs: Vec<String> = Vec::new();
+    for f in &fichiers {
+        let texte = sans_tests_ni_commentaires(&std::fs::read_to_string(f).unwrap());
+        if lit_le_journal(&texte) {
+            lecteurs.push(
+                f.strip_prefix(&src)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+        }
+    }
+    lecteurs.sort();
+    // Sonde positive : les deux lecteurs connus sont bien trouvés.
+    assert!(
+        lecteurs.contains(&"routes/audit_log.rs".to_string()),
+        "{lecteurs:?}"
+    );
+    assert!(
+        lecteurs.contains(&"exports/global.rs".to_string()),
+        "{lecteurs:?}"
+    );
+    assert_eq!(
+        lecteurs,
+        vec![
+            "exports/global.rs".to_string(),
+            "routes/audit_log.rs".to_string()
+        ],
+        "un lecteur du journal d'audit hors des deux fichiers connus"
+    );
+
+    // L'archive n'a qu'un appelant : le handler gardé (`routes/exports.rs`).
+    let mut appelants: Vec<String> = Vec::new();
+    for f in &fichiers {
+        let rel = f
+            .strip_prefix(&src)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel == "exports/global.rs" {
+            continue;
+        }
+        let texte = sans_tests_ni_commentaires(&std::fs::read_to_string(f).unwrap());
+        if texte.contains("build_global_export") {
+            appelants.push(rel);
+        }
+    }
+    appelants.sort();
+    assert_eq!(
+        appelants,
+        vec!["routes/exports.rs".to_string()],
+        "build_global_export n'a qu'un appelant, le handler gardé"
+    );
+
+    // La route de l'export vit dans `comptable_routes`, pas ailleurs.
+    let lib = std::fs::read_to_string(src.join("lib.rs")).unwrap();
+    let debut = lib.find("let comptable_routes").expect("comptable_routes");
+    let fin = lib[debut..]
+        .find("crate::middleware::rbac::require_comptable_role")
+        .map(|i| debut + i)
+        .expect("route_layer require_comptable_role");
+    assert!(
+        lib[debut..fin].contains("/api/v1/exports/global.zip"),
+        "l'export doit être monté dans comptable_routes"
+    );
+    let debut_auth = lib
+        .find("let authenticated_routes")
+        .expect("authenticated_routes");
+    let fin_auth = lib[debut_auth..]
+        .find("let protected")
+        .map(|i| debut_auth + i)
+        .unwrap();
+    assert!(
+        !lib[debut_auth..fin_auth].contains("/api/v1/exports/global.zip"),
+        "l'export ne doit plus être dans authenticated_routes"
+    );
 }
 
 // ============================================================

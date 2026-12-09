@@ -200,7 +200,7 @@ test('code TVA par défaut à l’écran, code de la ligne au grand livre et au 
 	await opt('IPI').click();
 	// Le taux à la date est dans le libellé (revue P1, M-1) : sans catégorie de taux au semis,
 	// `atDate.rate` valait `null` et ce libellé n'avait pas de taux.
-	await expect(champCharge).toHaveValue(/8,1\s%\s\(IPI · 405\)/);
+	await expect(champCharge).toHaveValue(/8\.1\s%\s\(IPI · 405\)/);
 	const putCharge = page.waitForResponse(
 		(r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/v1/accounts/${charge.id}`),
 	);

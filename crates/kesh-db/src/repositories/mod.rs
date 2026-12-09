@@ -60,6 +60,7 @@ pub mod reconciliation_group_candidates;
 pub mod reconciliation_link;
 pub mod reconciliation_rules;
 pub mod refresh_tokens;
+mod revocation_cle;
 pub mod settlement_cancellation;
 pub mod supplier_invoices;
 pub mod users;

@@ -326,6 +326,40 @@ fn periode() -> (NaiveDate, NaiveDate) {
     (ymd(DEBUT.0, DEBUT.1, DEBUT.2), ymd(FIN.0, FIN.1, FIN.2))
 }
 
+/// Le journal et le grand livre de la société A sur l'année de test (les mêmes appels pour
+/// AC-3 et AC-4).
+async fn rapports(pool: &MySqlPool, ctx: &Ctx) -> (JournalReport, GeneralLedger) {
+    let a = ctx.a.company_id;
+    let (from, to) = periode();
+    let journal = generate_journal_report(
+        pool,
+        a,
+        &ReportPeriod {
+            fiscal_year_id: ctx.a.fiscal_year_id,
+            start_date: from,
+            end_date: to,
+        },
+        None,
+    )
+    .await
+    .expect("journal");
+    let ledger = generate_general_ledger(
+        pool,
+        a,
+        &LedgerPeriod::new(from, to).unwrap(),
+        &LedgerOptions {
+            account_ids: None,
+            include_zero: false,
+            offset: 0,
+            limit: None,
+            focus_entry_id: None,
+        },
+    )
+    .await
+    .expect("grand livre");
+    (journal, ledger)
+}
+
 async fn avec_justificatifs(pool: &MySqlPool, company_id: i64) -> std::collections::HashSet<i64> {
     let (from, to) = periode();
     entries_with_documents(pool, company_id, from, to)
@@ -577,33 +611,7 @@ async fn ac3_chaque_rattachement_rend_sa_liste_et_le_booleen_la_suit(pool: MySql
     // Le booléen du journal et du grand livre est vrai SI ET SEULEMENT SI la
     // liste est non vide, sur tous les cas.
     let ensemble = avec_justificatifs(&pool, a).await;
-    let (from, to) = periode();
-    let journal = generate_journal_report(
-        &pool,
-        a,
-        &ReportPeriod {
-            fiscal_year_id: ctx.a.fiscal_year_id,
-            start_date: from,
-            end_date: to,
-        },
-        None,
-    )
-    .await
-    .expect("journal");
-    let ledger = generate_general_ledger(
-        &pool,
-        a,
-        &LedgerPeriod::new(from, to).unwrap(),
-        &LedgerOptions {
-            account_ids: None,
-            include_zero: false,
-            offset: 0,
-            limit: None,
-            focus_entry_id: None,
-        },
-    )
-    .await
-    .expect("grand livre");
+    let (journal, ledger) = rapports(&pool, &ctx).await;
     let mut vus_journal = 0;
     for row in journal.journals.iter().flat_map(|j| &j.entries) {
         let attendu = !liste(&pool, a, row.entry_id).await.is_empty();
@@ -732,6 +740,55 @@ async fn ac4_les_filtres_ecartent_ce_que_le_schema_admet(pool: MySqlPool) {
     // Contrôle positif : la vente de A est bien vue (le montage n'est pas vide).
     assert!(ensemble.contains(&e_fa));
     assert_eq!(liste(&pool, a, e_fa).await.len(), 1);
+
+    // Story 94-6 (#1737) — les mêmes négatifs lus par les rapports eux-mêmes, `has_documents`
+    // affirmé **faux** de façon indépendante (non dérivé de `liste`, qui peut se tromper avec
+    // le rapport). Montage : chaque écriture négative se retrouve au journal et au grand
+    // livre ; la vente de A en est le contrôle positif (`true` aux deux).
+    let (journal, ledger) = rapports(&pool, &ctx).await;
+    let lignes_du_journal: Vec<_> = journal.journals.iter().flat_map(|j| &j.entries).collect();
+    let lignes_du_livre: Vec<_> = ledger.sections.iter().flat_map(|s| &s.lines).collect();
+    for (filtre, e) in &negatifs {
+        let au_journal: Vec<_> = lignes_du_journal
+            .iter()
+            .filter(|r| r.entry_id == *e)
+            .collect();
+        assert_eq!(
+            au_journal.len(),
+            1,
+            "montage : filtre {filtre}, l'écriture {e} se lit au journal"
+        );
+        assert!(
+            !au_journal[0].has_documents,
+            "journal, filtre {filtre} : l'écriture {e} n'a aucun justificatif"
+        );
+        let au_livre: Vec<_> = lignes_du_livre
+            .iter()
+            .filter(|l| l.entry_id == *e)
+            .collect();
+        assert!(
+            !au_livre.is_empty(),
+            "montage : filtre {filtre}, l'écriture {e} se lit au grand livre"
+        );
+        assert!(
+            au_livre.iter().all(|l| !l.has_documents),
+            "grand livre, filtre {filtre} : l'écriture {e} n'a aucun justificatif"
+        );
+    }
+    assert!(
+        lignes_du_journal
+            .iter()
+            .any(|r| r.entry_id == e_fa && r.has_documents),
+        "contrôle positif : la vente de A a un justificatif au journal"
+    );
+    assert!(
+        lignes_du_livre
+            .iter()
+            .filter(|l| l.entry_id == e_fa)
+            .all(|l| l.has_documents)
+            && lignes_du_livre.iter().any(|l| l.entry_id == e_fa),
+        "contrôle positif : la vente de A a un justificatif au grand livre"
+    );
 
     // `je.company_id` : la société B ne voit aucune écriture de A, même celles
     // qui portent une ligne de B.

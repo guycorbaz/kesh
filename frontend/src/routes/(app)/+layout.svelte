@@ -105,7 +105,7 @@
 				{ i18nKey: 'nav-home', fallback: 'Accueil', href: '/' },
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
 				{ i18nKey: 'nav-products', fallback: 'Catalogue', href: '/products' },
-				{ i18nKey: 'nav-invoices', fallback: 'Facturer', href: '/invoices' },
+				{ i18nKey: 'nav-invoices', fallback: 'Factures', href: '/invoices' },
 				{ i18nKey: 'nav-invoicing-due-dates', fallback: 'Échéancier', href: '/invoices/due-dates' },
 				{ i18nKey: 'nav-invoicing-reminders', fallback: 'Rappels', href: '/invoices/reminders' },
 				{ i18nKey: 'nav-credit-notes', fallback: 'Avoirs', href: '/credit-notes' },
@@ -172,7 +172,6 @@
 				{ i18nKey: 'nav-bank-profiles', fallback: 'Profils bancaires', href: '/bank-import/profiles' },
 				{ i18nKey: 'nav-reconciliation-rules', fallback: "Règles d'affectation", href: '/reconciliation/rules' },
 				{ i18nKey: 'nav-projects', fallback: 'Comptes analytiques', href: '/settings/projects' },
-				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 				{ i18nKey: 'nav-settings', fallback: 'Paramètres', href: '/settings' },
 			],
 			// Story 14-4 — écran « Soldes de départ » (bilan d'ouverture),
@@ -186,6 +185,10 @@
 				// Story 25-1c-b1 (#378) — consulter le journal d'audit : Comptable et
 				// Admin (la route refuse Consultation et les clés API).
 				{ i18nKey: 'nav-audit-log', fallback: "Journal d'audit", href: '/audit-log' },
+				// Story 96-7 (#1982) — l'export de souveraineté contient tout le journal
+				// d'audit : Comptable et Admin seulement (la route refuse Consultation et
+				// toute clé API ; le 403 fait foi, le menu ne protège rien).
+				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 			],
 			// (Idem pour les deux items admin-only : traduits par la story 23-3b.)
 			adminOnly: [

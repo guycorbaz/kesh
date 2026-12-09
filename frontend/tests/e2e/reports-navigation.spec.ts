@@ -528,6 +528,6 @@ test('55-2 AC-11 à AC-14 — le sélecteur du Grand livre : exercice des rappor
 	await expect(menu).toHaveValue('__multiple');
 	await expect(page.getByTestId('report-needs-one-fy')).toHaveCount(0);
 	await page.getByTestId('ledger-generate').click();
-	await expect(page.getByTestId('report-period-heading')).toContainText(`(exercices ${PRECEDENTE} et ${ANNEE})`, { timeout: 10000 });
+	await expect(page.getByTestId('report-period-heading')).toContainText(`(sur les exercices : ${PRECEDENTE} et ${ANNEE})`, { timeout: 10000 });
 	await capture552(page, '8-grand-livre-plusieurs-et-en-tete');
 });
