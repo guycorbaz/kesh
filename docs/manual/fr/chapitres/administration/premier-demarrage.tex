@@ -10,17 +10,18 @@ Le \emph{bootstrap} crée seulement une \textbf{company provisoire} (placeholder
 \subsubsection{Procédure (nouveau flow recommandé v0.1.2+)}
 
 \begin{enumerate}
-    \item Démarrer la stack (\keshcommand{docker compose up -d}) \textbf{sans} renseigner \keshpath{KESH\_ADMIN\_*} dans \keshpath{.env}.
-    \item Ouvrir \keshpath{https://compta.exemple.ch} dans un navigateur. L'écran « \textbf{Bienvenue dans Kesh} » apparaît automatiquement.
+    \item Démarrer la stack (\keshcommand{docker compose up -d}) \textbf{sans} renseigner \keshpath{KESH\_ADMIN\_*} dans \keshpath{.env}, et seulement après avoir protégé le premier accès (\S\ref{sec:fermer-acces}).
+    \item Sur la machine elle-même, ouvrir \keshpath{http://localhost:8080} dans un navigateur. L'écran « \textbf{Bienvenue dans Kesh} » apparaît automatiquement.
     \item Saisir un nom d'utilisateur (ex. \keshcommand{admin}), un mot de passe fort (≥ 12 caractères) et sa confirmation.
     \item Cliquer sur « \textbf{Créer le compte administrateur} ».
     \item Le wizard d'onboarding démarre automatiquement (langue, mode, coordonnées de la société, banque).
+    \item Ensuite seulement, ouvrir l'accès par le proxy HTTPS (\S\ref{sec:servir-https}).
 \end{enumerate}
 
 \textbf{Vous remettez debout une installation existante} (panne, changement de serveur) ? Ne configurez rien : dès le premier écran de l'assistant, le lien \textbf{« Restaurer une sauvegarde »} importe votre dernier \keshcommand{.keshbackup} --- procédure complète en \S\ref{sec:restauration-machine-neuve}.
 
 \begin{keshwarning}
-\textbf{Sécurité — bloquer l'accès réseau public avant le 1\textsuperscript{er} démarrage.} La personne qui touche \keshpath{/api/v1/setup/admin} en premier devient administrateur. Recommandé : binder loopback \keshcommand{127.0.0.1} (mapping Docker par défaut en prod) ou LAN privé via reverse proxy en attendant la création du compte. Le rate-limit IP (5 tentatives/15~min) limite le brute-force du formulaire.
+\textbf{Sécurité — protéger le premier accès avant le 1\textsuperscript{er} démarrage.} Tant qu'aucun utilisateur n'existe, la première personne qui atteint l'écran \keshpath{/setup} devient administrateur. Avant de démarrer, posez le mot de passe de l'administrateur dans \keshpath{.env}, ou liez le port à \texttt{127.0.0.1} et créez le compte depuis la machine elle-même (\S\ref{sec:fermer-acces}). Ni un pare-feu sur l'hôte ni un réseau local ne suffisent.
 \end{keshwarning}
 
 \subsubsection{Procédure alternative — bootstrap déclaratif via \keshpath{.env}}
@@ -36,7 +37,7 @@ Pour les déploiements automatisés (CI, Test, scripts de provisioning), il rest
 \end{enumerate}
 
 \begin{keshtip}
-Le flow self-service \keshpath{/setup} est préférable pour les déploiements interactifs — il évite la mauvaise pratique consistant à laisser un mot de passe en clair dans \keshpath{.env}.
+Cette procédure protège le mieux le premier accès~: l'administrateur existe avant que Kesh n'ouvre son port. L'écran \keshpath{/setup} ne convient que si le port est d'abord lié à \texttt{127.0.0.1} (\S\ref{sec:fermer-acces}). Dans les deux cas, ne laissez pas de mot de passe dans \keshpath{.env} après la première connexion.
 \end{keshtip}
 
 \subsection{Récupération de mot de passe par email (SMTP)}\label{sec:recovery-smtp}
@@ -410,7 +411,7 @@ Selon l'état de la base de données et la présence des variables \keshpath{KES
 
 À \textbf{chaque} démarrage, \textbf{avant} ces cas, Kesh répare une installation touchée par le défaut \#528 ou \#542 (\S\ref{sec:reparation-installation}) ; sur une installation saine, il ne fait rien. Un échec de cette réparation est journalisé et \textbf{n'empêche pas} le démarrage.
 
-\subsection{Déploiement LAN HTTP-only (sans HTTPS) — v0.1.3+}
+\subsection{Déploiement LAN HTTP-only (sans HTTPS) — v0.1.3+}\label{sec:lan-http-only}
 
 \textbf{Contexte} : avant v0.1.3, Kesh émettait les cookies de session avec le flag \keshcommand{Secure} en mode production. Le navigateur refuse de stocker ces cookies sur une connexion HTTP non-TLS, rendant l'application inutilisable sur un déploiement LAN strict sans HTTPS (par exemple un NAS Synology privé sur un domaine RFC~8375 \keshpath{*.home.arpa} derrière un reverse proxy Traefik en HTTP).
 
