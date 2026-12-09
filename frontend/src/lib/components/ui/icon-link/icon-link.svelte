@@ -57,8 +57,9 @@ ligne qui s'ouvre au clic, le gestionnaire de la ligne doit ignorer les clics ve
 
 <style>
 	/* `disableHoverableContent` rend la bulle transparente aux clics, non l'enveloppe de même taille que
-	   `bits-ui` pose autour d'elle : ouverte au clavier, elle prendrait le clic de la ligne du dessus. */
+	   `bits-ui` pose autour d'elle : ouverte au clavier, elle prendrait le clic de la ligne du dessus.
+	   `!important` : `bits-ui` écrit `pointer-events: auto` dans l'attribut `style` de l'enveloppe. */
 	:global([data-bits-floating-content-wrapper]:has(> [data-icon-link-tooltip])) {
-		pointer-events: none;
+		pointer-events: none !important;
 	}
 </style>
