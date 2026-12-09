@@ -95,6 +95,13 @@ pub struct DemandeListeFactures {
     pub date_to: Option<NaiveDate>,
     /// Suspension des rappels (Story 21-6a) ; absente → toutes.
     pub paused: Option<PausedFilter>,
+    /// Paiement (Story 99-4, #1984) : `unpaid`, `overdue` ou `paid` ne gardent
+    /// que des factures **validées** ; absent ou `all` → aucune facture écartée.
+    /// Même définition que l'échéancier (`push_where_clauses` du dépôt), mais
+    /// `all` garde ici brouillons et annulées. Combiné à `status` = `draft` ou
+    /// `cancelled`, un paiement autre que `all` est refusé (une facture sans
+    /// paiement ne se filtre pas par paiement).
+    pub payment_status: Option<PaymentStatusFilter>,
     /// Colonne de tri ; absente → celle par défaut du dépôt (`Date`).
     pub sort_by: Option<InvoiceSortBy>,
     /// Sens du tri ; absent → descendant.
@@ -247,8 +254,9 @@ fn periode(date_from: Option<NaiveDate>, date_to: Option<NaiveDate>) -> Result<(
 ///
 /// La société est lue **d'abord** (`Internal` si elle manque — contrôle
 /// défensif de la fenêtre d'obsolescence du `company_id`), puis, dans l'ordre
-/// d'avant la 32-4b, cinq refus `AppError::Validation` : `limit`, `offset`,
-/// `search`, `status`, `dateFrom > dateTo` ; puis la page, triée par défaut par
+/// d'avant la 32-4b, six refus `AppError::Validation` : `limit`, `offset`,
+/// `search`, `status`, `status` sans paiement (`draft`/`cancelled`) combiné à un
+/// `paymentStatus` autre que `all`, `dateFrom > dateTo` ; puis la page, triée par défaut par
 /// `Date` descendante. Gardes : `ac324b_a_les_refus_de_la_liste_et_de_l_echeancier`,
 /// `ac324b_c_la_societe_est_lue_d_abord` et, pour la recopie de chaque filtre et
 /// de chaque tri, `ac324b_d_e_f_la_liste_des_factures_par_la_route`
@@ -270,6 +278,20 @@ pub async fn lister(
     {
         return Err(AppError::Validation("status invalide".into()));
     }
+    // Story 99-4 (#1984) : un brouillon ou une annulée n'a pas de paiement ; le
+    // dépôt ignorerait ce `status` en silence (« payment_status l'emporte »), la
+    // liste dirait « brouillon » sur des factures validées : refus net.
+    if matches!(demande.status.as_deref(), Some("draft" | "cancelled"))
+        && !matches!(
+            demande.payment_status,
+            None | Some(PaymentStatusFilter::All)
+        )
+    {
+        return Err(AppError::Validation(crate::errors::t(
+            "error-invoice-list-payment-needs-validated",
+            "Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements",
+        )));
+    }
     periode(demande.date_from, demande.date_to)?;
 
     let query = InvoiceListQuery {
@@ -278,7 +300,7 @@ pub async fn lister(
         contact_id: demande.contact_id,
         date_from: demande.date_from,
         date_to: demande.date_to,
-        payment_status: None,
+        payment_status: demande.payment_status,
         due_before: None,
         // Story 21-6a (D10) — seule surface qui expose ce filtre. `None` quand
         // le client ne fournit rien → `All` → no-op.

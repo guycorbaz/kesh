@@ -43,6 +43,7 @@ import { notifyError } from '$lib/shared/utils/notify';
 import { listContacts } from '$lib/features/contacts/contacts.api';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 import { page } from '$app/state';
+import { goto } from '$app/navigation';
 import Big from 'big.js';
 import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 
@@ -487,5 +488,235 @@ describe('liste des factures — le tableau commun (98-4)', () => {
 		const ftl = readFileSync(`../crates/kesh-i18n/locales/${langue}/messages.ftl`, 'utf8');
 		const cle = (k: string) => new RegExp(`^${k} = (.+)$`, 'm').exec(ftl)![1].trim().toLowerCase();
 		expect(cle('invoice-list-delete-aria')).toContain(cle('invoice-delete-button'));
+	});
+});
+
+// Story 99-4 (#1984) — le filtre de paiement de la liste des factures clients.
+describe('liste des factures — le filtre de paiement (99-4)', () => {
+	const adresse = (u: string) => new URL(u) as typeof page.url;
+	const reponse = (items: InvoiceListItemResponse[], total = items.length) => ({ items, total, offset: 0, limit: 20 });
+	const demarrer = (u = 'http://localhost/invoices', items = [facture({ status: 'validated' })]) => {
+		page.url = adresse(u);
+		vi.mocked(listInvoices).mockImplementation(async () => reponse(items) as never);
+		return render(Page);
+	};
+	const requetes = () => vi.mocked(listInvoices).mock.calls.map((c) => c[0] ?? {});
+	const adressesEcrites = () => vi.mocked(goto).mock.calls.map((c) => String(c[0]));
+	const options = (sel: HTMLElement) =>
+		[...(sel as HTMLSelectElement).options].map((o) => ({ v: o.value, t: o.textContent?.trim(), d: o.disabled }));
+	const choisir = async (sel: HTMLElement, valeur: string) => {
+		await fireEvent.change(sel, { target: { value: valeur } });
+		await tick();
+	};
+
+	it('AC7 — le contrôle est nommé par son label, quatre options dans l’ordre, valeur initiale all', async () => {
+		const { findByTestId, getByLabelText } = demarrer();
+		const sel = await findByTestId('invoice-payment-filter');
+		expect(getByLabelText('Paiement')).toBe(sel);
+		expect(options(sel).map((o) => [o.v, o.t])).toEqual([
+			['all', 'Toutes'],
+			['unpaid', 'Impayées'],
+			['overdue', 'En retard'],
+			['paid', 'Payées'],
+		]);
+		expect((sel as HTMLSelectElement).value).toBe('all');
+	});
+
+	it('AC7 — présent pendant le chargement, en erreur et sur liste vide ; même nœud avant et après un geste', async () => {
+		page.url = adresse('http://localhost/invoices');
+		let livrer!: (r: unknown) => void;
+		vi.mocked(listInvoices).mockImplementationOnce(() => new Promise((ok) => (livrer = ok)) as never);
+		const { container, findByTestId, getByTestId } = render(Page);
+		const sel = await findByTestId('invoice-payment-filter');
+		await waitFor(() => expect(container.textContent).toContain('Chargement'));
+		expect(getByTestId('invoice-payment-filter')).toBe(sel);
+		livrer(reponse([]));
+		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		expect(getByTestId('invoice-payment-filter')).toBe(sel);
+		vi.mocked(listInvoices).mockRejectedValueOnce(new Error('panne'));
+		await choisir(sel, 'paid');
+		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		expect(getByTestId('invoice-payment-filter')).toBe(sel);
+	});
+
+	it('AC8 — par défaut aucune requête ne porte paymentStatus', async () => {
+		const { findByTestId } = demarrer();
+		await findByTestId('invoice-row-date');
+		for (const q of requetes()) expect(q.paymentStatus === undefined || q.paymentStatus === 'all').toBe(true);
+	});
+
+	it.each(['unpaid', 'overdue', 'paid'])('AC8 — ?paymentStatus=%s : la première requête le porte', async (v) => {
+		const { findByTestId } = demarrer(`http://localhost/invoices?paymentStatus=${v}`);
+		const sel = await findByTestId('invoice-payment-filter');
+		await waitFor(() => expect(requetes().length).toBeGreaterThan(0));
+		expect(requetes()[0].paymentStatus).toBe(v);
+		expect((sel as HTMLSelectElement).value).toBe(v);
+	});
+
+	it.each(['bogus', 'PAID', ''])('AC8 — ?paymentStatus=%s : Toutes, rien envoyé', async (v) => {
+		const { findByTestId } = demarrer(`http://localhost/invoices?paymentStatus=${v}`);
+		const sel = await findByTestId('invoice-payment-filter');
+		await findByTestId('invoice-row-date');
+		expect((sel as HTMLSelectElement).value).toBe('all');
+		for (const q of requetes()) expect(q.paymentStatus === undefined || q.paymentStatus === 'all').toBe(true);
+	});
+
+	it('AC8 — paymentStatus répété : la première valeur', async () => {
+		const { findByTestId } = demarrer('http://localhost/invoices?paymentStatus=paid&paymentStatus=unpaid');
+		await findByTestId('invoice-payment-filter');
+		await waitFor(() => expect(requetes()[0].paymentStatus).toBe('paid'));
+	});
+
+	it('AC8 — choisir un paiement relit à offset 0 et écrit l’adresse ; all n’est pas écrit', async () => {
+		const { findByTestId } = demarrer('http://localhost/invoices?offset=20');
+		const sel = await findByTestId('invoice-payment-filter');
+		await findByTestId('invoice-row-date');
+		await choisir(sel, 'overdue');
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ paymentStatus: 'overdue', offset: 0 }),
+			),
+		);
+		expect(adressesEcrites().at(-1)).toBe('/invoices?paymentStatus=overdue');
+		await choisir(sel, 'all');
+		await waitFor(() => expect(adressesEcrites().at(-1)).toBe('/invoices'));
+	});
+
+	it('AC8 — plage de dates invalide : la branche d’erreur de syncUrl écrit quand même paymentStatus (M4)', async () => {
+		const { findByTestId } = demarrer('http://localhost/invoices?dateFrom=2026-05-02&dateTo=2026-05-01');
+		const sel = await findByTestId('invoice-payment-filter');
+		await choisir(sel, 'paid');
+		await waitFor(() => expect(adressesEcrites().some((a) => a.includes('paymentStatus=paid'))).toBe(true));
+		expect(adressesEcrites().at(-1)).not.toContain('dateFrom');
+	});
+
+	it('AC8 — le lien du contrôle de clôture (?status=draft&dateFrom…) : Brouillon, Paiement Toutes', async () => {
+		const { findByTestId } = demarrer(
+			'http://localhost/invoices?status=draft&dateFrom=2026-01-01&dateTo=2026-12-31',
+		);
+		const sel = await findByTestId('invoice-payment-filter');
+		await waitFor(() => expect(requetes().length).toBeGreaterThan(0));
+		expect(requetes()[0]).toEqual(expect.objectContaining({ status: 'draft', dateFrom: '2026-01-01' }));
+		expect(requetes()[0].paymentStatus === undefined || requetes()[0].paymentStatus === 'all').toBe(true);
+		expect((sel as HTMLSelectElement).value).toBe('all');
+		expect((document.getElementById('invoice-status-filter') as HTMLSelectElement).value).toBe('draft');
+	});
+
+	it('AC9 (a) — Paiement = Payées : Brouillon et Annulée du Statut grisées, Validée et Tous non (M11)', async () => {
+		const { findByTestId } = demarrer('http://localhost/invoices?paymentStatus=paid');
+		await findByTestId('invoice-payment-filter');
+		const statut = document.getElementById('invoice-status-filter') as HTMLElement;
+		expect(options(statut).map((o) => [o.v, o.d])).toEqual([
+			['', false],
+			['draft', true],
+			['validated', false],
+			['cancelled', true],
+		]);
+	});
+
+	it('AC9 (b) — Statut = Brouillon : les trois paiements grisés, Toutes non (M11)', async () => {
+		const { findByTestId } = demarrer('http://localhost/invoices?status=draft');
+		const sel = await findByTestId('invoice-payment-filter');
+		expect(options(sel).map((o) => [o.v, o.d])).toEqual([
+			['all', false],
+			['unpaid', true],
+			['overdue', true],
+			['paid', true],
+		]);
+	});
+
+	it.each([
+		['draft', 'paid'],
+		['cancelled', 'overdue'],
+	])('AC9 (c, d) — ?status=%s&paymentStatus=%s : le paiement l’emporte, adresse réécrite sans status', async (st, pay) => {
+		const { findByTestId } = demarrer(`http://localhost/invoices?status=${st}&paymentStatus=${pay}`);
+		const sel = await findByTestId('invoice-payment-filter');
+		await waitFor(() => expect(requetes().length).toBeGreaterThan(0));
+		expect((sel as HTMLSelectElement).value).toBe(pay);
+		expect((document.getElementById('invoice-status-filter') as HTMLSelectElement).value).toBe('');
+		expect(adressesEcrites().at(-1)).toBe(`/invoices?paymentStatus=${pay}`);
+	});
+
+	it('AC9 (e) — ?status=validated&paymentStatus=paid est gardé tel quel', async () => {
+		const { findByTestId } = demarrer('http://localhost/invoices?status=validated&paymentStatus=paid');
+		await findByTestId('invoice-payment-filter');
+		await waitFor(() => expect(requetes().length).toBeGreaterThan(0));
+		expect(requetes()[0]).toEqual(expect.objectContaining({ status: 'validated', paymentStatus: 'paid' }));
+		expect(adressesEcrites().at(-1)).toBe('/invoices?status=validated&paymentStatus=paid');
+	});
+
+	it('AC9 (f) — aucune requête ne porte à la fois un statut draft/cancelled et un paiement ≠ all (M10)', async () => {
+		for (const u of [
+			'http://localhost/invoices?status=draft&paymentStatus=paid',
+			'http://localhost/invoices?status=cancelled&paymentStatus=unpaid',
+			'http://localhost/invoices?status=draft',
+			'http://localhost/invoices?paymentStatus=overdue',
+		]) {
+			vi.mocked(listInvoices).mockClear();
+			const { findByTestId, unmount } = demarrer(u);
+			const sel = await findByTestId('invoice-payment-filter');
+			await findByTestId('invoice-row-date');
+			await choisir(sel, 'all');
+			await choisir(sel, 'paid');
+			const tout = requetes();
+			expect(tout.length).toBeGreaterThan(0);
+			for (const q of tout) {
+				const contradictoire =
+					(q.status === 'draft' || q.status === 'cancelled') && q.paymentStatus && q.paymentStatus !== 'all';
+				expect(contradictoire, `${u} : ${JSON.stringify(q)}`).toBeFalsy();
+			}
+			unmount();
+		}
+	});
+
+	it('AC10 — deux choix rapprochés : la réponse de la première, arrivée après la seconde, ne s’affiche pas', async () => {
+		const { findByTestId, container } = demarrer();
+		const sel = await findByTestId('invoice-payment-filter');
+		await findByTestId('invoice-row-date');
+		let premiere!: (r: unknown) => void;
+		vi.mocked(listInvoices).mockImplementationOnce(() => new Promise((ok) => (premiere = ok)) as never);
+		await choisir(sel, 'unpaid');
+		vi.mocked(listInvoices).mockImplementationOnce(
+			async () => reponse([facture({ id: 8, contactName: 'Seconde SA', status: 'validated' })]) as never,
+		);
+		await choisir(sel, 'paid');
+		await waitFor(() => expect(container.textContent).toContain('Seconde SA'));
+		premiere(reponse([facture({ id: 7, contactName: 'Première SA', status: 'validated' })]));
+		await tick();
+		expect(container.textContent).not.toContain('Première SA');
+	});
+
+	it('AC10 — la page au-delà du total ramène à la dernière page en gardant le paiement', async () => {
+		page.url = adresse('http://localhost/invoices?paymentStatus=unpaid&offset=40');
+		vi.mocked(listInvoices).mockImplementation(async (q) => {
+			const offset = q?.offset ?? 0;
+			return offset >= 20
+				? ({ items: [], total: 21, offset, limit: 20 } as never)
+				: ({ items: [facture({ id: 1, status: 'validated' })], total: 21, offset, limit: 20 } as never);
+		});
+		render(Page);
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ paymentStatus: 'unpaid', offset: 20 }),
+			),
+		);
+	});
+
+	it('AC11 — Réinitialiser ne touche ni au paiement ni au statut', async () => {
+		const { findByTestId, findByText } = demarrer(
+			'http://localhost/invoices?paymentStatus=paid&status=validated&dateFrom=2026-01-01',
+		);
+		const sel = await findByTestId('invoice-payment-filter');
+		await fireEvent.click(await findByText('Réinitialiser'));
+		await tick();
+		expect((sel as HTMLSelectElement).value).toBe('paid');
+		expect((document.getElementById('invoice-status-filter') as HTMLSelectElement).value).toBe('validated');
+	});
+
+	it('AC12 — liste vide sous un filtre : « Aucune facture. »', async () => {
+		page.url = adresse('http://localhost/invoices?paymentStatus=overdue');
+		vi.mocked(listInvoices).mockImplementation(async () => reponse([]) as never);
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
 	});
 });

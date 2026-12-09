@@ -28,8 +28,15 @@
 		InvoiceSortBy,
 		InvoiceStatus,
 		PausedFilter,
+		PaymentStatusFilter,
 		SortDirection,
 	} from '$lib/features/invoices/invoices.types';
+	import {
+		parsePaymentParam,
+		paymentOptionAllowed,
+		reconcileStatusAndPayment,
+		statusOptionAllowed,
+	} from '$lib/features/invoices/invoice-list-filters';
 	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
 	import { invoiceStatusTone } from '$lib/features/invoices/invoice-status-tone';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -53,6 +60,11 @@
 	let dateToFilter = $state('');
 	/** Story 21-6a (D10). `all` = défaut, ne filtre rien et n'est pas écrit en URL. */
 	let pausedFilter = $state<PausedFilter>('all');
+	/**
+	 * Story 99-4 (#1984). `all` = Toutes, défaut : aucune facture écartée, jamais écrit en
+	 * URL ni envoyé. Seules les factures validées ont un paiement (voir `invoice-list-filters`).
+	 */
+	let paymentFilter = $state<PaymentStatusFilter>('all');
 	let sortBy = $state<InvoiceSortBy>('Date');
 	let sortDirection = $state<SortDirection>('Desc');
 	let limit = $state(20);
@@ -91,6 +103,12 @@
 		pausedFilter = (VALID_PAUSED as string[]).includes(rawPaused)
 			? (rawPaused as PausedFilter)
 			: 'all';
+		// Story 99-4 : valeur inconnue → Toutes ; le paiement l'emporte sur un statut sans paiement
+		// (lien fait à la main) et `syncUrl` réécrit l'adresse cohérente.
+		({ status: statusFilter, payment: paymentFilter } = reconcileStatusAndPayment(
+			statusFilter,
+			parsePaymentParam(params.get('paymentStatus')),
+		));
 		const rawContactId = parseInt(params.get('contactId') ?? '', 10);
 		// Await avant `mounted = true` pour éviter qu'un premier `load()` parte
 		// sans le filtre contact — sinon l'utilisateur voit brièvement une liste
@@ -135,6 +153,8 @@
 			// syncUrl — l'omettre ici perdrait silencieusement le filtre dès
 			// qu'une plage de dates est invalide.
 			if (pausedFilter !== 'all') p.set('paused', pausedFilter);
+			// Story 99-4 : idem pour `paymentStatus` (les DEUX branches).
+			if (paymentFilter !== 'all') p.set('paymentStatus', paymentFilter);
 			if (sortBy !== 'Date') p.set('sortBy', sortBy);
 			if (sortDirection !== 'Desc') p.set('sortDirection', sortDirection);
 			if (limit !== 20) p.set('limit', String(limit));
@@ -153,6 +173,7 @@
 		if (dateFromFilter) p.set('dateFrom', dateFromFilter);
 		if (dateToFilter) p.set('dateTo', dateToFilter);
 		if (pausedFilter !== 'all') p.set('paused', pausedFilter);
+		if (paymentFilter !== 'all') p.set('paymentStatus', paymentFilter);
 		if (sortBy !== 'Date') p.set('sortBy', sortBy);
 		if (sortDirection !== 'Desc') p.set('sortDirection', sortDirection);
 		if (limit !== 20) p.set('limit', String(limit));
@@ -182,13 +203,16 @@
 		loading = true;
 		let replie = false;
 		try {
+			// Story 99-4 : jamais un statut sans paiement avec un paiement (le serveur le refuse).
+			const envoi = reconcileStatusAndPayment(statusFilter, paymentFilter);
 			const res = await listInvoices({
 				search: effectiveSearch || undefined,
-				status: statusFilter || undefined,
+				status: envoi.status || undefined,
 				contactId: contactFilter?.id,
 				dateFrom: dateFromFilter || undefined,
 				dateTo: dateToFilter || undefined,
 				paused: pausedFilter,
+				paymentStatus: envoi.payment,
 				sortBy,
 				sortDirection,
 				limit,
@@ -224,6 +248,7 @@
 		dateFromFilter;
 		dateToFilter;
 		pausedFilter;
+		paymentFilter;
 		sortBy;
 		sortDirection;
 		limit;
@@ -346,9 +371,26 @@
 			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
 		>
 			<option value="">{i18nMsg('invoice-filter-status-all', 'Tous les statuts')}</option>
-			<option value="draft">{i18nMsg('invoice-status-draft', 'Brouillon')}</option>
+			<option value="draft" disabled={!statusOptionAllowed('draft', paymentFilter)}>{i18nMsg('invoice-status-draft', 'Brouillon')}</option>
 			<option value="validated">{i18nMsg('invoice-status-validated', 'Validée')}</option>
-			<option value="cancelled">{i18nMsg('invoice-status-cancelled', 'Annulée')}</option>
+			<option value="cancelled" disabled={!statusOptionAllowed('cancelled', paymentFilter)}>{i18nMsg('invoice-status-cancelled', 'Annulée')}</option>
+		</select>
+	</div>
+	<div>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-payment-filter">
+			{i18nMsg('invoice-payment-filter-label', 'Paiement')}
+		</label>
+		<select
+			id="invoice-payment-filter"
+			data-testid="invoice-payment-filter"
+			bind:value={paymentFilter}
+			onchange={() => (offset = 0)}
+			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
+		>
+			<option value="all">{i18nMsg('due-dates-filter-all', 'Toutes')}</option>
+			<option value="unpaid" disabled={!paymentOptionAllowed('unpaid', statusFilter)}>{i18nMsg('due-dates-filter-unpaid', 'Impayées')}</option>
+			<option value="overdue" disabled={!paymentOptionAllowed('overdue', statusFilter)}>{i18nMsg('due-dates-filter-overdue', 'En retard')}</option>
+			<option value="paid" disabled={!paymentOptionAllowed('paid', statusFilter)}>{i18nMsg('due-dates-filter-paid', 'Payées')}</option>
 		</select>
 	</div>
 	<div>

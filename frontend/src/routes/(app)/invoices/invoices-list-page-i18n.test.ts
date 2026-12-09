@@ -113,6 +113,12 @@ const LITTERAUX_FRANCAIS = [
 	'Erreur lors de la suppression',
 	'doit être antérieure',
 	' facture',
+	// Story 99-4 (#1984) : le contrôle de paiement et ses quatre options.
+	'Paiement',
+	'Toutes',
+	'Impayées',
+	'En retard',
+	'Payées',
 ];
 
 function sansLitteraux(html: string) {
@@ -154,6 +160,11 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 			'invoice-status-draft',
 			'invoice-status-validated',
 			'invoice-status-cancelled',
+			'invoice-payment-filter-label',
+			'due-dates-filter-all',
+			'due-dates-filter-unpaid',
+			'due-dates-filter-overdue',
+			'due-dates-filter-paid',
 			'invoice-filter-contact-label',
 			'invoice-filter-contact-all',
 			'invoice-filter-date-from',

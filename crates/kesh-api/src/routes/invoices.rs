@@ -163,6 +163,13 @@ pub struct ListInvoicesQuery {
     /// Story 21-6a (D10) — `all` (défaut, no-op) | `paused` | `not-paused`.
     #[serde(default)]
     pub paused: Option<PausedParam>,
+    /// Story 99-4 (#1984) — `all` (défaut, aucune facture écartée) | `unpaid` |
+    /// `overdue` | `paid`, de même sens que `GET /invoices/due-dates` (l'enum
+    /// `PaymentStatusParam` est celui de l'échéancier). Une valeur inconnue est
+    /// rejetée par serde → 400. Associé à `status=draft|cancelled`, un paiement
+    /// autre que `all` est refusé par le service (400 `VALIDATION_ERROR`).
+    #[serde(default)]
+    pub payment_status: Option<PaymentStatusParam>,
     #[serde(default)]
     pub sort_by: Option<InvoiceSortBy>,
     #[serde(default)]
@@ -740,6 +747,7 @@ pub async fn list_invoices(
         date_from: params.date_from,
         date_to: params.date_to,
         paused: params.paused.map(PausedFilter::from),
+        payment_status: params.payment_status.map(PaymentStatusFilter::from),
         sort_by: params.sort_by,
         sort_direction: params.sort_direction,
         limit: params.limit,

@@ -344,6 +344,9 @@ impl McpTool for KeshFactures {
                 date_from: a.date_from,
                 date_to: a.date_to,
                 paused: a.paused.map(SuspensionArg::du_service),
+                // Story 99-4 : l'outil de la liste n'expose pas le paiement
+                // (celui de l'échéancier le fait).
+                payment_status: None,
                 sort_by: a.sort_by.map(TriFactures::du_service),
                 sort_direction: a.sort_direction.map(SensDuTri::du_service),
                 limit: Some(limit),

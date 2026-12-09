@@ -2058,3 +2058,313 @@ async fn settlement_cancel_blocked_by_closed_lettering(pool: MySqlPool) {
     assert_eq!(apres, ecritures, "aucune contre-passation");
     assert_eq!(document_group::lignes_du_groupe(&pool, cle).await, 2);
 }
+
+// --- Story 99-4 (#1984) : le filtre de paiement de la liste des factures -----
+
+/// Le jeu de la 99-4 : un brouillon, une annulée, une validée non échue, une
+/// validée échue, une validée échue réglée en partie, une validée soldée, et
+/// une validée sans échéance (donnée héritée, posée en base).
+struct JeuPaiement {
+    brouillon: i64,
+    annulee: i64,
+    non_echue: i64,
+    echue: i64,
+    partielle: i64,
+    soldee: i64,
+    sans_echeance: i64,
+}
+
+impl JeuPaiement {
+    fn tous(&self) -> std::collections::BTreeSet<i64> {
+        [
+            self.brouillon,
+            self.annulee,
+            self.non_echue,
+            self.echue,
+            self.partielle,
+            self.soldee,
+            self.sans_echeance,
+        ]
+        .into()
+    }
+}
+
+async fn poser_jeu_paiement(
+    pool: &MySqlPool,
+    app: &TestApp,
+    token: &str,
+    admin_id: i64,
+    company_id: i64,
+) -> JeuPaiement {
+    let contact_id = seed_contact(pool, company_id, admin_id).await;
+    let avril = NaiveDate::from_ymd_opt(2026, 4, 1).unwrap();
+    let fin_avril = NaiveDate::from_ymd_opt(2026, 4, 30).unwrap();
+    let loin = NaiveDate::from_ymd_opt(2099, 12, 31).unwrap();
+    let brouillon_nouveau = |description: &str| NewInvoice {
+        company_id,
+        contact_id,
+        date: avril,
+        due_date: Some(fin_avril),
+        payment_terms: None,
+        lines: vec![NewInvoiceLine {
+            revenue_account_id: None,
+            line_type: kesh_db::entities::LineType::Priced,
+            description: description.into(),
+            quantity: dec!(1),
+            unit_price: dec!(50.00),
+            vat_rate: dec!(8.10),
+        }],
+        project_id: None,
+    };
+    let brouillon = invoices::create(pool, admin_id, brouillon_nouveau("Brouillon"))
+        .await
+        .unwrap()
+        .0
+        .id;
+    // Une annulée : montage direct en base (aucune route ne la produit sur une
+    // facture jamais validée ; seul le statut compte pour le filtre).
+    let annulee = invoices::create(pool, admin_id, brouillon_nouveau("Annulée"))
+        .await
+        .unwrap()
+        .0
+        .id;
+    sqlx::query("UPDATE invoices SET status = 'cancelled' WHERE id = ?")
+        .bind(annulee)
+        .execute(pool)
+        .await
+        .unwrap();
+    let (non_echue, _) = create_validated_invoice(
+        pool,
+        company_id,
+        contact_id,
+        admin_id,
+        avril,
+        loin,
+        dec!(100.00),
+    )
+    .await;
+    let (echue, _) = create_validated_invoice(
+        pool,
+        company_id,
+        contact_id,
+        admin_id,
+        avril,
+        fin_avril,
+        dec!(100.00),
+    )
+    .await;
+    let partielle = partially_settled_invoice(pool, app, token, admin_id, company_id).await;
+    let (soldee, _) = settled_invoice(pool, app, token).await;
+    let (sans_echeance, _) = create_validated_invoice(
+        pool,
+        company_id,
+        contact_id,
+        admin_id,
+        avril,
+        fin_avril,
+        dec!(100.00),
+    )
+    .await;
+    sqlx::query("UPDATE invoices SET due_date = NULL WHERE id = ?")
+        .bind(sans_echeance)
+        .execute(pool)
+        .await
+        .unwrap();
+    JeuPaiement {
+        brouillon,
+        annulee,
+        non_echue,
+        echue,
+        partielle,
+        soldee,
+        sans_echeance,
+    }
+}
+
+async fn get_json_status(app: &TestApp, token: &str, chemin: &str) -> (u16, serde_json::Value) {
+    let resp = app
+        .client
+        .get(app.url(chemin))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status().as_u16();
+    let corps = resp.json().await.unwrap_or(serde_json::Value::Null);
+    (statut, corps)
+}
+
+fn ids_de(corps: &serde_json::Value) -> std::collections::BTreeSet<i64> {
+    corps["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|i| i["id"].as_i64().unwrap())
+        .collect()
+}
+
+/// AC1, AC4 (sonde positive) — la liste filtrée par paiement, le `total` suit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn list_invoices_filters_by_payment_status(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let j = poser_jeu_paiement(&pool, &app, &token, admin_id, company_id).await;
+
+    let attendu =
+        |ids: &[i64]| -> std::collections::BTreeSet<i64> { ids.iter().copied().collect() };
+    let cas: Vec<(&str, std::collections::BTreeSet<i64>)> = vec![
+        ("", j.tous()),
+        ("paymentStatus=all", j.tous()),
+        (
+            "paymentStatus=unpaid",
+            attendu(&[j.non_echue, j.echue, j.partielle, j.sans_echeance]),
+        ),
+        ("paymentStatus=overdue", attendu(&[j.echue, j.partielle])),
+        ("paymentStatus=paid", attendu(&[j.soldee])),
+        ("status=validated&paymentStatus=paid", attendu(&[j.soldee])),
+    ];
+    for (requete, ids) in cas {
+        let (s, corps) = get_json_status(
+            &app,
+            &token,
+            &format!("/api/v1/invoices?{requete}&limit=100"),
+        )
+        .await;
+        assert_eq!(s, 200, "{requete} : {corps}");
+        assert_eq!(ids_de(&corps), ids, "{requete}");
+        assert_eq!(
+            corps["total"].as_i64().unwrap() as usize,
+            ids.len(),
+            "le total suit le filtre : {requete}"
+        );
+    }
+}
+
+/// AC2 — mêmes ensembles que l'échéancier pour `unpaid`, `overdue`, `paid` ;
+/// pas pour `all` (l'échéancier force `validated`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn list_invoices_payment_filter_matches_due_dates(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let j = poser_jeu_paiement(&pool, &app, &token, admin_id, company_id).await;
+
+    for filtre in ["unpaid", "overdue", "paid"] {
+        let (s, liste) = get_json_status(
+            &app,
+            &token,
+            &format!("/api/v1/invoices?paymentStatus={filtre}&limit=100"),
+        )
+        .await;
+        assert_eq!(s, 200, "{liste}");
+        let (s, ech) = get_json_status(
+            &app,
+            &token,
+            &format!("/api/v1/invoices/due-dates?paymentStatus={filtre}&limit=100"),
+        )
+        .await;
+        assert_eq!(s, 200, "{ech}");
+        assert!(!ids_de(&liste).is_empty(), "sonde positive : {filtre}");
+        assert_eq!(ids_de(&liste), ids_de(&ech), "parité : {filtre}");
+    }
+    // `all` diffère : la liste garde le brouillon, l'échéancier non.
+    let (_, liste) =
+        get_json_status(&app, &token, "/api/v1/invoices?paymentStatus=all&limit=100").await;
+    let (_, ech) = get_json_status(
+        &app,
+        &token,
+        "/api/v1/invoices/due-dates?paymentStatus=all&limit=100",
+    )
+    .await;
+    assert!(ids_de(&liste).contains(&j.brouillon));
+    assert!(!ids_de(&ech).contains(&j.brouillon));
+}
+
+/// AC3 — une facture sans échéance n'est jamais en retard (`overdue` l'écarte,
+/// `unpaid` la garde), et l'indicateur `isOverdue` de l'élément le dit aussi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn list_invoices_overdue_never_includes_an_invoice_without_due_date(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let j = poser_jeu_paiement(&pool, &app, &token, admin_id, company_id).await;
+
+    let (_, unpaid) = get_json_status(
+        &app,
+        &token,
+        "/api/v1/invoices?paymentStatus=unpaid&limit=100",
+    )
+    .await;
+    assert!(ids_de(&unpaid).contains(&j.sans_echeance), "sonde positive");
+    let (_, overdue) = get_json_status(
+        &app,
+        &token,
+        "/api/v1/invoices?paymentStatus=overdue&limit=100",
+    )
+    .await;
+    assert!(ids_de(&overdue).contains(&j.echue), "sonde positive");
+    assert!(!ids_de(&overdue).contains(&j.sans_echeance));
+    assert!(!ids_de(&overdue).contains(&j.non_echue));
+}
+
+/// AC4 — les refus : valeur inconnue (serde), contradiction statut/paiement
+/// (service) ; sondes positives avant chaque absence.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn list_invoices_payment_status_refusals(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let j = poser_jeu_paiement(&pool, &app, &token, admin_id, company_id).await;
+
+    // Sondes positives : les combinaisons permises rendent 200 et des lignes.
+    let (s, c) = get_json_status(
+        &app,
+        &token,
+        "/api/v1/invoices?status=validated&paymentStatus=paid",
+    )
+    .await;
+    assert_eq!((s, ids_de(&c).len()), (200, 1), "{c}");
+    let (s, c) = get_json_status(
+        &app,
+        &token,
+        "/api/v1/invoices?status=draft&paymentStatus=all",
+    )
+    .await;
+    assert_eq!(s, 200, "{c}");
+    assert_eq!(ids_de(&c), [j.brouillon].into());
+
+    let (s, _) = get_json_status(&app, &token, "/api/v1/invoices?paymentStatus=bogus").await;
+    assert_eq!(s, 400, "valeur inconnue");
+    let (s, _) = get_json_status(&app, &token, "/api/v1/invoices?paymentStatus=PAID").await;
+    assert_eq!(s, 400, "la casse compte");
+    for (statut, paiement) in [
+        ("draft", "paid"),
+        ("cancelled", "unpaid"),
+        ("draft", "overdue"),
+    ] {
+        let (s, c) = get_json_status(
+            &app,
+            &token,
+            &format!("/api/v1/invoices?status={statut}&paymentStatus={paiement}"),
+        )
+        .await;
+        assert_eq!(s, 400, "{statut} + {paiement} : {c}");
+        assert_eq!(c["error"]["code"], "VALIDATION_ERROR", "{c}");
+        assert_eq!(
+            c["error"]["message"],
+            "Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements"
+        );
+    }
+}
+
+/// AC4 — `paymentStatus=` (vide) : la réponse que le service constate. Aucun
+/// précédent (`?paused=` vide n'est pas testé) : le test écrit ce qui est.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn list_invoices_empty_payment_status_is_what_serde_decides(pool: MySqlPool) {
+    let (_admin_id, _company_id) = seed_base(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let (s, c) = get_json_status(&app, &token, "/api/v1/invoices?paymentStatus=").await;
+    assert_eq!(s, 400, "{c}");
+}
