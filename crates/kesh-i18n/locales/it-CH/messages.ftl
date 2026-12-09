@@ -592,6 +592,17 @@ contact-error-not-found = Contatto non trovato
 contact-error-archived-no-modify = Contatto archiviato — modifica o ulteriore archiviazione vietata
 contact-conflict-title = Conflitto di versione
 contact-conflict-body = Questo contatto è stato modificato altrove. Vuoi ricaricare la versione attuale?
+contact-conflict-will-replace = Conflitto di versione: il contatto è stato modificato nel frattempo. Salvare di nuovo sostituirà i valori salvati indicati sotto i campi.
+contact-conflict-merged = Conflitto di versione: i campi che non avevate modificato hanno ripreso il valore salvato nel frattempo. Verificate, poi salvate di nuovo.
+contact-conflict-already-saved = Questi valori erano già salvati.
+contact-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricate la pagina.
+contact-conflict-reloaded = Conflitto di versione: il contatto è stato riletto, salvate di nuovo.
+contact-conflict-type-changed = Conflitto di versione: il tipo del contatto (azienda o persona) è stato modificato nel frattempo, nulla viene ripreso. Ricaricate la pagina, poi rifate la vostra modifica.
+contact-conflict-reload = Ricarica
+contact-conflict-yes = sì
+contact-conflict-no = no
+contact-conflict-days-one = 1 giorno
+contact-conflict-days = { $days } giorni
 error-ide-already-exists = Esiste già un contatto con questo numero IDI
 
 # Story 4.2 — Condizioni di pagamento e catalogo prodotti

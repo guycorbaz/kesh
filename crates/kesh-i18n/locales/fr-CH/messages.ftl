@@ -586,6 +586,17 @@ contact-error-not-found = Contact introuvable
 contact-error-archived-no-modify = Contact archivé — modification ou archivage supplémentaire interdit
 contact-conflict-title = Conflit de version
 contact-conflict-body = Ce contact a été modifié ailleurs. Voulez-vous recharger la version actuelle ?
+contact-conflict-will-replace = Conflit de version : le contact a été modifié entre-temps. Enregistrer de nouveau remplacera les valeurs enregistrées indiquées sous les champs.
+contact-conflict-merged = Conflit de version : les champs que vous n’aviez pas modifiés ont repris la valeur enregistrée entre-temps. Vérifiez, puis enregistrez de nouveau.
+contact-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
+contact-conflict-reload-failed = Conflit de version et relecture impossible — rechargez la page.
+contact-conflict-reloaded = Conflit de version : le contact a été relu, enregistrez de nouveau.
+contact-conflict-type-changed = Conflit de version : le type du contact (entreprise ou personne) a été modifié entre-temps, rien n’est repris. Rechargez la page, puis refaites votre modification.
+contact-conflict-reload = Recharger
+contact-conflict-yes = oui
+contact-conflict-no = non
+contact-conflict-days-one = 1 jour
+contact-conflict-days = { $days } jours
 error-ide-already-exists = Un contact avec ce numéro IDE existe déjà
 
 # Story 4.2 — Conditions de paiement & catalogue produits

@@ -4,6 +4,12 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import ContactPersonsManager from '$lib/features/contacts/ContactPersonsManager.svelte';
+	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
+	import {
+		companyEditConflict,
+		conflictNotice,
+		type CompanyConflictNoticeState
+	} from '$lib/features/settings/company-conflict';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -15,9 +21,18 @@
 	import {
 		archiveContact,
 		createContact,
+		getContact,
 		listContacts,
 		updateContact
 	} from '$lib/features/contacts/contacts.api';
+	import {
+		CONTACT_CONFLICT_FIELDS,
+		CONTACT_CONFLICT_NORMALIZERS,
+		contactConflictValues,
+		contactEditSourceOf,
+		type ContactConflictField,
+		type ContactEditSource
+	} from '$lib/features/contacts/contact-conflict';
 	import {
 		countOthers,
 		describeProches,
@@ -203,8 +218,35 @@
 	let archiveTarget = $state<ContactResponse | null>(null);
 	let archiveSubmitting = $state(false);
 
-	// --- Conflict modal (pattern Story 3.3) ---
+	// --- Conflict modal (pattern Story 3.3) : ne sert plus qu'à l'archivage ---
+	// (Story 99-1, #1370 : le conflit de version d'une MODIFICATION garde le formulaire, voir
+	// `resolveEditConflict`.)
 	let conflictOpen = $state(false);
+
+	// --- Conflit de version à la modification (Story 99-1, #1370) ---
+	// La copie des valeurs enregistrées prise à l'ouverture, et remise à jour à chaque relecture
+	// réussie : la base de `companyEditConflict` (règle de la 34-6).
+	let formBase = $state<Record<ContactConflictField, string> | null>(null);
+	// L'avis d'un conflit relu. `refusal` : la relecture a échoué, ou le type du contact a changé
+	// ailleurs (rien n'est fusionné, la saisie reste). `storedDays` : la valeur enregistrée des
+	// conditions de paiement est un délai — l'avis se pose alors sous le champ « Délai ».
+	let editConflict = $state<{
+		notice: CompanyConflictNoticeState | null;
+		refusal: 'reload-failed' | 'type-changed' | null;
+		storedDays: boolean;
+	} | null>(null);
+	// Jeton de séquence : incrémenté à l'ouverture ET à la fermeture du formulaire (un `$effect`,
+	// comme `resetProbes` : Échap et le clic hors cadre ne passent pas par un bouton). Une réponse
+	// partie d'un formulaire qui n'est plus celui-là ne s'applique pas.
+	let editSeq = 0;
+	$effect(() => {
+		void formOpen;
+		untrack(() => {
+			editSeq++;
+			editConflict = null;
+			formSubmitting = false;
+		});
+	});
 
 	// --- URL state sync ---
 	// Lecture initiale depuis l'URL dans onMount (PAS $effect, car $effect
@@ -435,6 +477,7 @@
 		formLanguage = '';
 		formSalutation = 'Neutre';
 		formError = '';
+		formBase = null;
 		formOpen = true;
 	}
 
@@ -464,6 +507,7 @@
 		formLanguage = c.language ?? '';
 		formSalutation = c.salutation;
 		formError = '';
+		formBase = contactConflictValues(contactEditSourceOf(c));
 		formOpen = true;
 	}
 
@@ -557,6 +601,10 @@
 		formError = formValidation;
 		if (formError) return;
 
+		// Story 99-1 : le contact et le jeton du formulaire d'où part cet envoi.
+		const sent = editing;
+		const seq = editSeq;
+		editConflict = null;
 		formSubmitting = true;
 		try {
 			const payload = {
@@ -599,14 +647,27 @@
 				notifySuccess(i18nMsg('contact-created-success', 'Contact créé'));
 			}
 
+			// Le formulaire d'où part cet envoi a été fermé (ou un autre ouvert) pendant l'attente :
+			// le contact est bien enregistré, la liste se relit, le formulaire ouvert n'est pas touché.
+			if (seq !== editSeq) {
+				await loadContacts();
+				return;
+			}
 			formOpen = false;
 			editing = null;
 			await loadContacts();
 		} catch (err) {
+			// Refus d'un envoi dont le formulaire n'est plus à l'écran : annoncé, jamais posé sur le
+			// formulaire ouvert depuis. Le conflit de version a sa propre garde (`resolveEditConflict`).
+			if (seq !== editSeq && !(isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT')) {
+				notifyError(isApiError(err) ? err.message : i18nMsg('error-unexpected', 'Erreur inattendue.'));
+				return;
+			}
 			if (isApiError(err)) {
-				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					formOpen = false;
-					conflictOpen = true;
+				// Le déclencheur est le CODE, jamais le statut : les autres 409 (IDE, numéro de client,
+				// contact archivé) gardent leur message, sans relecture.
+				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT' && sent) {
+					await resolveEditConflict(sent, seq);
 				} else if (err.code === 'IDE_ALREADY_EXISTS') {
 					formError = i18nMsg('contact-error-ide-duplicate', 'Un contact avec ce numéro IDE existe déjà');
 					// L'avertissement PRÉVENTIF s'efface quand `formError` prend le
@@ -634,8 +695,205 @@
 				notifyError(formError);
 			}
 		} finally {
-			formSubmitting = false;
+			// Un envoi périmé ne dégrise pas le bouton d'un formulaire ouvert depuis (l'effet de
+			// `formOpen` l'a déjà remis à zéro à la fermeture).
+			if (seq === editSeq) formSubmitting = false;
 		}
+	}
+
+	/** Ce que le formulaire porte à l'instant, sous la forme de la source (Story 99-1). */
+	function formSource(): ContactEditSource {
+		const personne = formContactType === 'Personne';
+		return {
+			contactType: formContactType,
+			name: personne ? '' : formName.trim(),
+			firstName: personne ? formFirstName.trim() : '',
+			lastName: personne ? formLastName.trim() : '',
+			isClient: formIsClient,
+			isSupplier: formIsSupplier,
+			email: formEmail.trim(),
+			phone: formPhone.trim(),
+			street: formStreet.trim(),
+			building: formBuilding.trim(),
+			postalCode: formPostalCode.trim(),
+			city: formCity.trim(),
+			country: formCountry,
+			ideNumber: formIde,
+			clientNumber: formClientNumber.trim(),
+			paymentTermsDays: formPaymentTermsDays.trim(),
+			paymentTerms: formPaymentTerms.trim(),
+			language: formLanguage,
+			salutation: personne ? formSalutation : ''
+		};
+	}
+
+	/** Un champ non touché adopte la valeur relue (fusion à trois voies de la 34-6). */
+	function adoptStoredField(field: ContactConflictField, src: ContactEditSource) {
+		switch (field) {
+			case 'contactType':
+				formContactType = src.contactType;
+				break;
+			case 'name':
+				formName = src.name;
+				break;
+			case 'firstName':
+				formFirstName = src.firstName;
+				break;
+			case 'lastName':
+				formLastName = src.lastName;
+				break;
+			case 'isClient':
+				formIsClient = src.isClient;
+				break;
+			case 'isSupplier':
+				formIsSupplier = src.isSupplier;
+				break;
+			case 'email':
+				formEmail = src.email;
+				break;
+			case 'phone':
+				formPhone = src.phone;
+				break;
+			case 'street':
+				formStreet = src.street;
+				break;
+			case 'building':
+				formBuilding = src.building;
+				break;
+			case 'postalCode':
+				formPostalCode = src.postalCode;
+				break;
+			case 'city':
+				formCity = src.city;
+				break;
+			case 'country':
+				formCountry = src.country;
+				break;
+			case 'ideNumber':
+				formIde = formatIdeNumber(src.ideNumber);
+				break;
+			case 'clientNumber':
+				formClientNumber = src.clientNumber;
+				break;
+			case 'paymentCondition':
+				// Le délai et le texte changent ENSEMBLE : un seul champ comparé.
+				formPaymentTermsDays = src.paymentTermsDays;
+				formPaymentTerms = src.paymentTerms;
+				break;
+			case 'language':
+				formLanguage = src.language;
+				break;
+			case 'salutation':
+				formSalutation = src.salutation === '' ? 'Neutre' : src.salutation;
+				break;
+			default: {
+				// Garde d'exhaustivité : un champ ajouté à `CONTACT_CONFLICT_FIELDS` sans son `case` ne compile plus.
+				const unhandled: never = field;
+				return unhandled;
+			}
+		}
+	}
+
+	/** Ce que l'écran montre d'une valeur relue : jamais un code, `true`, ni l'IDE sans ses points. */
+	function conflictDisplayValues(src: ContactEditSource): Record<ContactConflictField, string> {
+		const values = contactConflictValues(src);
+		const yesNo = (b: boolean) =>
+			b ? i18nMsg('contact-conflict-yes', 'oui') : i18nMsg('contact-conflict-no', 'non');
+		const days = Number(src.paymentTermsDays);
+		return {
+			...values,
+			contactType:
+				src.contactType === 'Personne'
+					? i18nMsg('contact-type-personne', 'Personne')
+					: i18nMsg('contact-type-entreprise', 'Entreprise'),
+			isClient: yesNo(src.isClient),
+			isSupplier: yesNo(src.isSupplier),
+			ideNumber: formatIdeNumber(src.ideNumber),
+			paymentCondition:
+				src.paymentTermsDays.trim() !== ''
+					? days === 1
+						? i18nMsg('contact-conflict-days-one', '1 jour')
+						: i18nMsg('contact-conflict-days', '{ $days } jours', { days })
+					: src.paymentTerms.trim(),
+			language:
+				src.language === ''
+					? i18nMsg('contact-form-language-inherited', "Héritée (langue de l'instance)")
+					: src.language,
+			salutation:
+				src.salutation === 'Monsieur'
+					? i18nMsg('contact-salutation-monsieur', 'Monsieur')
+					: src.salutation === 'Madame'
+						? i18nMsg('contact-salutation-madame', 'Madame')
+						: src.salutation === 'Neutre'
+							? i18nMsg('contact-salutation-neutre', 'Neutre')
+							: ''
+		};
+	}
+
+	/**
+	 * Story 99-1 (#1370) — après un `409 OPTIMISTIC_LOCK_CONFLICT` à la MODIFICATION : le
+	 * formulaire reste ouvert avec la saisie, le contact est relu (`getContact`), puis jugé champ
+	 * par champ avec la règle de la 34-6 (`companyEditConflict`). **Rien n'est renvoyé** : le clic
+	 * suivant part avec la version fraîche, une fois les valeurs montrées (motif de
+	 * `bank-accounts/+page.svelte`, `resolveEditConflict`, 73-1a).
+	 *
+	 * Le jeton `seq` et l'identifiant du contact sont revérifiés après chaque attente : une
+	 * réponse partie d'un autre formulaire ne s'applique pas. La version s'adopte par
+	 * `editing = fresh` (le contact relu), jamais par mutation de la ligne de la liste.
+	 */
+	async function resolveEditConflict(sent: ContactResponse, seq: number) {
+		const current = () => seq === editSeq && formOpen && editing?.id === sent.id;
+		if (!current()) return;
+		let fresh: ContactResponse;
+		try {
+			// `retry: false` : un échec de relecture s'affiche tout de suite, sans ~14 s de rejeu (motif de la 34-8).
+			fresh = await getContact(sent.id, { retry: false });
+		} catch {
+			// Relecture impossible : la saisie et la version restent, le clic suivant reçoit un nouveau 409.
+			if (current()) editConflict = { notice: null, refusal: 'reload-failed', storedDays: false };
+			return;
+		}
+		if (!current() || formBase === null) return;
+
+		const storedSource = contactEditSourceOf(fresh);
+		const stored = contactConflictValues(storedSource);
+		// La saisie se lit APRÈS la relecture : ce que l'utilisateur a tapé pendant l'attente compte.
+		const conflict = companyEditConflict(
+			formBase,
+			stored,
+			contactConflictValues(formSource()),
+			CONTACT_CONFLICT_FIELDS,
+			CONTACT_CONFLICT_NORMALIZERS
+		);
+		if (conflict.kind === 'already-saved') {
+			formOpen = false;
+			editing = null;
+			notifySuccess(
+				i18nMsg('contact-conflict-already-saved', 'Ces valeurs étaient déjà enregistrées.')
+			);
+			await loadContacts();
+			return;
+		}
+		if (stored.contactType !== formBase.contactType) {
+			// Le type a changé ailleurs : pas de fusion, un refus simple (la saisie reste).
+			editConflict = { notice: null, refusal: 'type-changed', storedDays: false };
+			await loadContacts();
+			return;
+		}
+		// La copie et la version prennent les valeurs relues ensemble : un second 409 se juge
+		// contre elles, et les champs repris ne passent pas pour « touchés ».
+		formBase = stored;
+		editing = fresh;
+		for (const field of conflict.merged) adoptStoredField(field, storedSource);
+		if (conflict.merged.includes('country')) {
+			unknownCountryCode = fresh.addressCountryKnown === false ? formCountry : null;
+		}
+		editConflict = {
+			notice: conflictNotice(conflict, conflictDisplayValues(storedSource)),
+			refusal: null,
+			storedDays: storedSource.paymentTermsDays.trim() !== ''
+		};
+		await loadContacts();
 	}
 
 	// --- Archive handlers ---
@@ -938,6 +1196,7 @@
 						</option>
 					{/each}
 				</select>
+				{@render conflictLine('contactType')}
 			</div>
 
 			{#if formContactType === 'Personne'}
@@ -954,6 +1213,7 @@
 							bind:value={formFirstName}
 							oninput={scheduleNameProbe}
 						/>
+						{@render conflictLine('firstName')}
 					</div>
 					<div>
 						<label for="form-lastname">{i18nMsg('field-last-name', 'Nom')} *</label>
@@ -963,6 +1223,7 @@
 							bind:value={formLastName}
 							oninput={scheduleNameProbe}
 						/>
+						{@render conflictLine('lastName')}
 					</div>
 				</div>
 				<div>
@@ -976,6 +1237,7 @@
 						<option value="Monsieur">{i18nMsg('contact-salutation-monsieur', 'Monsieur')}</option>
 						<option value="Madame">{i18nMsg('contact-salutation-madame', 'Madame')}</option>
 					</select>
+					{@render conflictLine('salutation')}
 				</div>
 			{:else}
 				<div>
@@ -991,6 +1253,7 @@
 							{nameTooLongMsg}
 						</p>
 					{/if}
+					{@render conflictLine('name')}
 				</div>
 			{/if}
 
@@ -1040,6 +1303,8 @@
 					{i18nMsg('contact-form-is-supplier', 'Fournisseur')}
 				</label>
 			</div>
+			{@render conflictLine('isClient')}
+			{@render conflictLine('isSupplier')}
 
 			<div>
 				<label for="form-email">{i18nMsg('contact-form-email', 'Email')}</label>
@@ -1047,11 +1312,13 @@
 				     silence un texte collé. Le serveur refuse au-delà de 320 et 50 caractères et le dit
 				     (`formError`), la saisie reste. -->
 				<Input id="form-email" type="email" bind:value={formEmail} />
+				{@render conflictLine('email')}
 			</div>
 
 			<div>
 				<label for="form-phone">{i18nMsg('contact-form-phone', 'Téléphone')}</label>
 				<Input id="form-phone" type="tel" bind:value={formPhone} />
+				{@render conflictLine('phone')}
 			</div>
 
 			<div>
@@ -1071,6 +1338,7 @@
 					<option value="IT">IT</option>
 					<option value="EN">EN</option>
 				</select>
+				{@render conflictLine('language')}
 			</div>
 
 			<fieldset class="rounded-md border border-input p-3">
@@ -1079,22 +1347,27 @@
 					<div class="col-span-2">
 						<label for="form-street" class="text-xs text-muted-foreground">{i18nMsg('field-street', 'Rue')}</label>
 						<Input id="form-street" type="text" bind:value={formStreet} />
+						{@render conflictLine('street')}
 					</div>
 					<div>
 						<label for="form-building" class="text-xs text-muted-foreground">{i18nMsg('field-building', 'N°')}</label>
 						<Input id="form-building" type="text" bind:value={formBuilding} />
+						{@render conflictLine('building')}
 					</div>
 					<div>
 						<label for="form-npa" class="text-xs text-muted-foreground">{i18nMsg('field-postal-code', 'NPA')}</label>
 						<Input id="form-npa" type="text" bind:value={formPostalCode} />
+						{@render conflictLine('postalCode')}
 					</div>
 					<div class="col-span-2">
 						<label for="form-city" class="text-xs text-muted-foreground">{i18nMsg('field-city', 'Localité')}</label>
 						<Input id="form-city" type="text" bind:value={formCity} />
+						{@render conflictLine('city')}
 					</div>
 					<div>
 						<label for="form-country" class="text-xs text-muted-foreground">{i18nMsg('field-country', 'Pays')}</label>
 						<Input id="form-country" type="text" bind:value={formCountry} placeholder="CH" />
+						{@render conflictLine('country')}
 					</div>
 					{#if countryUnknownNotice}
 						<p class="col-span-3 text-xs text-warning" data-testid="contact-country-unknown">
@@ -1117,6 +1390,7 @@
 						oninput={scheduleIdeProbe}
 						placeholder="CHE-123.456.789"
 					/>
+				{@render conflictLine('ideNumber')}
 				<!--
 					Signal FRANC (D-b2), sous le champ qui le déclenche : le dialogue défile
 					en interne, un avertissement rendu en bas serait hors écran pour qui tape
@@ -1154,6 +1428,7 @@
 					bind:value={formClientNumber}
 					placeholder="CLI-2026-00042"
 				/>
+				{@render conflictLine('clientNumber')}
 				<p class="text-xs text-muted-foreground mt-1">
 					{i18nMsg(
 						'contact-form-client-number-hint',
@@ -1173,6 +1448,9 @@
 					bind:value={formPaymentTermsDays}
 					placeholder="30"
 				/>
+				{#if editConflict?.storedDays}
+					{@render conflictLine('paymentCondition')}
+				{/if}
 				{#if paymentTermsDaysMsg}
 					<p class="text-xs text-destructive mt-1" data-testid="contact-payment-terms-days-error">
 						{paymentTermsDaysMsg}
@@ -1197,6 +1475,9 @@
 					disabled={paymentTermsDaysSet}
 					placeholder={i18nMsg('contact-form-payment-terms-placeholder', 'ex: 30 jours net')}
 				/>
+				{#if !editConflict?.storedDays}
+					{@render conflictLine('paymentCondition')}
+				{/if}
 				{#if paymentTermsDaysSet}
 					<p class="text-xs text-muted-foreground mt-1">
 						{i18nMsg(
@@ -1210,6 +1491,56 @@
 			{#if editing && formContactType === 'Entreprise'}
 				<!-- #213 : personnes de contact (CRM) — uniquement sur une entreprise existante. -->
 				<ContactPersonsManager contactId={editing.id} />
+			{/if}
+
+			<!-- Story 99-1 (#1370) — l'avis de bloc d'un conflit de version : il parle du contact. La
+			     région vive existe dès l'ouverture, vide ; seul son contenu apparaît au conflit (une
+			     région créée avec son texte n'est pas annoncée par tous les lecteurs d'écran). -->
+			<div role="status" aria-live="polite" data-testid="contact-conflict-region">
+				{#if editConflict && editConflict.refusal === null}
+					<div class="space-y-1 text-xs text-warning" data-testid="contact-conflict-notice">
+						{#if editConflict.notice === null}
+							<p>
+								{i18nMsg(
+									'contact-conflict-reloaded',
+									'Conflit de version : le contact a été relu, enregistrez de nouveau.'
+								)}
+							</p>
+						{:else}
+							{#if editConflict.notice.changed.length > 0}
+								<p>
+									{i18nMsg(
+										'contact-conflict-will-replace',
+										'Conflit de version : le contact a été modifié entre-temps. Enregistrer de nouveau remplacera les valeurs enregistrées indiquées sous les champs.'
+									)}
+								</p>
+							{/if}
+							{#if editConflict.notice.merged.length > 0}
+								<p>
+									{i18nMsg(
+										'contact-conflict-merged',
+										'Conflit de version : les champs que vous n’aviez pas modifiés ont repris la valeur enregistrée entre-temps. Vérifiez, puis enregistrez de nouveau.'
+									)}
+								</p>
+							{/if}
+						{/if}
+					</div>
+				{/if}
+			</div>
+			{#if editConflict?.refusal === 'reload-failed'}
+				<p class="text-sm text-destructive" role="alert" data-testid="contact-conflict-reload-failed">
+					{i18nMsg(
+						'contact-conflict-reload-failed',
+						'Conflit de version et relecture impossible — rechargez la page.'
+					)}
+				</p>
+			{:else if editConflict?.refusal === 'type-changed'}
+				<p class="text-sm text-destructive" role="alert" data-testid="contact-conflict-type-changed">
+					{i18nMsg(
+						'contact-conflict-type-changed',
+						'Conflit de version : le type du contact (entreprise ou personne) a été modifié entre-temps, rien n’est repris. Rechargez la page, puis refaites votre modification.'
+					)}
+				</p>
 			{/if}
 
 			{#if formErrorShown}
@@ -1270,9 +1601,15 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<!-- Version conflict dialog (pattern Story 3.3) -->
+{#snippet conflictLine(field: ContactConflictField)}
+	<!-- Story 99-1 (#1370) — la ligne « Enregistré entre-temps » ou « Repris de l'enregistrement
+	     entre-temps » sous un champ du formulaire de modification ; rien hors d'un conflit. -->
+	<CompanyConflictNotice notice={editConflict?.notice ?? null} testid="contact-conflict" {field} />
+{/snippet}
+
+<!-- Version conflict dialog (archivage seulement, pattern Story 3.3) -->
 <Dialog.Root bind:open={conflictOpen}>
-	<Dialog.Content class="max-w-sm">
+	<Dialog.Content class="max-w-sm" data-testid="contact-conflict-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('contact-conflict-title', 'Conflit de version')}</Dialog.Title>
 		</Dialog.Header>
@@ -1283,7 +1620,9 @@
 			)}
 		</p>
 		<div class="flex justify-end pt-4">
-			<Button onclick={reloadAfterConflict}>Recharger</Button>
+			<Button onclick={reloadAfterConflict} data-testid="contact-conflict-reload">
+				{i18nMsg('contact-conflict-reload', 'Recharger')}
+			</Button>
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

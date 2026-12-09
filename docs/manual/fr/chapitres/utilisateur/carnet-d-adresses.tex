@@ -64,6 +64,26 @@ fait seulement de caractères invisibles (traits d'union conditionnels, espaces 
 affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus de la liste.
 \end{keshnote}
 
+\subsubsection{Si le contact a changé entre-temps}\label{sec:conflit-contact}
+
+Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une clé d'API ou vous-même dans un autre onglet. La règle est celle de la société (\S\ref{sec:conflit-societe}) et du compte bancaire (\S\ref{sec:conflit-compte-bancaire}).
+
+\begin{itemize}
+    \item Votre enregistrement est refusé, et Kesh \textbf{relit le contact} avant de vous laisser recommencer. Le formulaire reste ouvert et votre saisie n'est pas perdue. % R480
+    \item Sous chaque champ que vous aviez modifié et qu'un autre a changé, Kesh montre la valeur \emph{enregistrée entre-temps}. Enregistrer de nouveau la remplacera. Les champs que vous n'aviez pas touchés prennent la valeur enregistrée, signalée par «~Repris de l'enregistrement entre-temps~». Kesh ne renvoie rien tout seul. % R481
+    \item Si le contact porte déjà vos valeurs, la réponse à votre premier clic s'est perdue. Le formulaire se ferme sur «~Ces valeurs étaient déjà enregistrées.~» % R482
+    \item Si la relecture est impossible, l'avis demande de recharger la page. Votre saisie reste à l'écran. % R483
+    \item Un contact \textbf{archivé} entre-temps ne se modifie plus. Le formulaire reste ouvert et affiche «~Transition d'état interdite~». % R484
+    \item À l'\textbf{archivage}, un conflit de version affiche un avis qui propose \emph{Recharger}. \emph{Recharger} relit la liste. % R485
+    \item Quand le conflit ne nomme aucun champ, l'avis dit seulement que le contact a été relu. Enregistrez de nouveau. % R486
+    \item Le numéro IDE s'affiche avec ses points. La civilité et la langue s'affichent par leur libellé, les cases par «~oui~» ou «~non~», le délai par «~N jours~». % R487
+    \item Si le type du contact (entreprise ou personne) a changé entre-temps, Kesh ne fusionne rien. Votre saisie reste à l'écran et l'avis demande de recharger la page. % R488
+    \item Le délai de paiement et le texte des conditions comptent pour un seul champ. Si vous avez tapé un texte et qu'un autre a posé un délai, l'avis s'affiche sous \emph{Délai}. L'envoi suivant écrit votre texte et retire le délai. % R489
+    \item Deux enregistrements presque simultanés se jugent par la version~: le second reçoit ce conflit. % R490
+    \item Les avertissements de doublon (IDE, nom proche) ne se relancent pas après une reprise de valeurs. Le serveur reste juge. % R491
+    \item Si vous avez changé le type du contact, une valeur enregistrée pour un champ que le nouveau type masque n'apparaît sous aucun champ. L'avis la compte quand même. % R492
+\end{itemize}
+
 \subsubsection{Recherche de contacts}
 
 La barre de recherche utilise l'index FULLTEXT MariaDB sur le \textbf{nom}, complété par une recherche sur l'\textbf{email}, le \textbf{numéro de client} et le \textbf{numéro IDE} --- y compris sur un fragment. Le wildcard \texttt{*} est supporté en suffixe du nom.

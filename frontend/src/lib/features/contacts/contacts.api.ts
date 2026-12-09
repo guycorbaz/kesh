@@ -2,7 +2,7 @@
  * Client API typé pour les contacts (Story 4.1).
  */
 
-import { apiClient } from '$lib/shared/utils/api-client';
+import { apiClient, type CallOptions } from '$lib/shared/utils/api-client';
 import type {
 	ArchiveContactRequest,
 	ContactResponse,
@@ -35,8 +35,14 @@ export async function listContacts(
 	);
 }
 
-export async function getContact(id: number): Promise<ContactResponse> {
-	return apiClient.get<ContactResponse>(`/api/v1/contacts/${id}`);
+/**
+ * Un contact par son identifiant. `call` : `{ retry: false }` pour une relecture dont l'échec est
+ * déjà traité par l'écran (Story 99-1, #1370 : la relecture après un conflit de version), sans
+ * les ~14 s de rejeu. ⚠️ `retry: false` n'évite PAS le bandeau « service dégradé » : le client
+ * l'allume au premier échec réseau, quel que soit `retry`.
+ */
+export async function getContact(id: number, call?: CallOptions): Promise<ContactResponse> {
+	return apiClient.get<ContactResponse>(`/api/v1/contacts/${id}`, call);
 }
 
 export async function createContact(req: CreateContactRequest): Promise<ContactResponse> {
