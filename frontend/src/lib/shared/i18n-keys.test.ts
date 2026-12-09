@@ -1493,8 +1493,12 @@ const ATTENDU = {
 	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = 4331, puis +1 (revue P1, L3 : `error-unexpected` du refus d'un envoi périmé) = **4332**, relevé par la garde.
 	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
 	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
-	// Fusion de la 98-4 dans la 99-4 : les deux côtés gardés ; 4332 + 3 = **4335**, à confirmer par la garde.
-	sitesTotal: 4335,
+	// Fusion de la 98-4 dans la 99-4 : les deux côtés gardés ; 4332 + 3 = 4335.
+	// Story 99-4 (#1984) : +5 = **4340**, relevé par la garde — le contrôle « Paiement » de la
+	// liste des factures clients : `invoice-payment-filter-label` et les quatre options
+	// `due-dates-filter-all`, `-unpaid`, `-overdue`, `-paid` (appels littéraux, déjà comptés
+	// ailleurs par l'échéancier sous forme composée, que le moissonneur ne résout pas).
+	sitesTotal: 4340,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
