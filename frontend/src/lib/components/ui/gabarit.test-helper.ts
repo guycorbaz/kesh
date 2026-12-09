@@ -1,7 +1,8 @@
 /**
  * Lecture du gabarit de page dans un source Svelte (Story 98-3, #1973), par `svelte/compiler`
  * et non par expression régulière : un `<h1>` ou un « Précédent » en commentaire ou dans le
- * script ne compte pas. Partagée par l'inventaire (`gabarit-inventory.test.ts`).
+ * script ne compte pas. Partagée par les inventaires du gabarit (`gabarit-inventory.test.ts`) et des tableaux
+ * (`tableaux-inventory.test.ts`, Story 98-4).
  */
 import { parse } from 'svelte/compiler';
 
@@ -28,9 +29,28 @@ function noeuds(source: string): Noeud[] {
 	return out;
 }
 
+/** Nombre d'éléments HTML d'un nom (`table`, `h1`) écrits dans le balisage d'un source Svelte. */
+export function compterElement(source: string, nom: string): number {
+	return noeuds(source).filter((n) => n.type === 'RegularElement' && n.name === nom).length;
+}
+
 /** Nombre de `<h1>` écrits dans le balisage d'un source Svelte. */
 export function compterH1(source: string): number {
-	return noeuds(source).filter((n) => n.type === 'RegularElement' && n.name === 'h1').length;
+	return compterElement(source, 'h1');
+}
+
+/** Les lignes et cellules de tableau (HTML ou composants `Table.*`) qui portent un `onclick`, par nom. */
+export function clicsDeTableau(source: string): Record<string, number> {
+	const out: Record<string, number> = {};
+	for (const n of noeuds(source)) {
+		if (n.type !== 'RegularElement' && n.type !== 'Component') continue;
+		if (!/^(tr|th|td|Table\.(Row|Head|Cell))$/.test(n.name ?? '')) continue;
+		const attributs = (n.attributes ?? []) as { type: string; name?: string }[];
+		if (attributs.some((a) => a.type === 'Attribute' && a.name === 'onclick')) {
+			out[n.name as string] = (out[n.name as string] ?? 0) + 1;
+		}
+	}
+	return out;
 }
 
 /** Nombre d'emplois d'un composant par son nom (`PageHeader`, `Pagination`, `EmptyState`). */
