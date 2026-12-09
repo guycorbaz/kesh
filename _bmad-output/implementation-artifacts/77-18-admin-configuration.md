@@ -1,6 +1,6 @@
 # Story 77-18 : Manuel d'administration, « Configuration » en langage clair
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-09 (Sonnet 5.5), selon le gabarit des fiches 77-17 et 77-23, dans le worktree `kesh-77-18`, branche `story/77-18-admin-configuration` (partie de `origin/main` à
 `60e5e665a`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Aucune compilation ni aucun gate lancé pour écrire la fiche : les mesures sont celles de
@@ -168,6 +168,22 @@ Inventaire des variables et des règles ; fiche ; prompt de la validation P1 ; p
 ### Contrôles
 
 Lectures de code citées par l'inventaire ; numéros R900 à R1112 vérifiés libres (la 77-24 garde R700 à R899) ; décomptes de l'inventaire recomptés par script.
+
+### Étape 0 (2026-12-09, Opus 5.5)
+
+- **Reprise de `main`** : `git merge --no-ff origin/main` (tête `38bd9bb91`, v0.26.0), sans conflit. Depuis `60e5e665a`, `config.rs` ne change que par un test (`env_lock_restitue_une_variable_kesh_effacee`, `config.rs:1809-1840`) : aucune règle de configuration n'a bougé. `installation.tex` ne change que le tag des URL, `premier-demarrage.tex` gagne quatre lignes sur le délai de changement de rôle (`KESH_JWT_EXPIRY_MINUTES`, de 1 à 1440 minutes) : doublon de S6, renvoi. Les numéros de ligne cités de `premier-demarrage.tex` (71, 114, 139, 457) se résolvent à nouveau à l'écriture des renvois.
+- **Épreuves** sur installation jetable (base `kesh_77_18`, binaire `cargo build -p kesh-api` du worktree, lancé par `scripts/mem-guard.sh`, `env -i`, hôte 127.0.0.1, port 18077, dossiers dans le répertoire de travail de l'agent) :
+  - `KESH_COOKIE_SECURE=oui` : arrêt, code 1, message **identique** à `config.rs:144-153`, glyphe « ⚠️ » compris (reste à éprouver à la compilation du PDF) ;
+  - `KESH_JWT_SECRET=abc` : « KESH_JWT_SECRET trop court : 3 bytes, minimum 32. Générer un secret via : openssl rand -hex 32 », code 1 ; secret `change-me-…` : message « contient un placeholder » ;
+  - `KESH_PORT=0` : « KESH_PORT=0 invalide, utilisation du port par défaut 80 » (avertissement, Kesh démarre) ;
+  - `DATABASE_URL` avec `#` au mot de passe : « Base de données indisponible au démarrage — l'authentification ne peut pas fonctionner sans DB. Arrêt. Erreur : error with configuration: invalid port number », code 1 ;
+  - `KESH_LOG_FILE_PATH=/` : « [kesh-api] chemin de log invalide: '/' — logs fichier désactivés, stdout conservé » sur la sortie d'erreur, Kesh démarre ;
+  - `KESH_FEATURE_FORGOT_PASSWORD=true` sans SMTP : « … incomplète : vars absentes/vides : KESH_SMTP_HOST, KESH_SMTP_USER, KESH_SMTP_PASSWORD, KESH_SMTP_FROM, KESH_PUBLIC_BASE_URL. … » ; valeur `True` : « non reconnu » ;
+  - `KESH_TEST_MODE=true` avec `KESH_HOST=0.0.0.0` : message de `config.rs:98-120`, code 1 ;
+  - port déjà pris : « Impossible de bind sur 127.0.0.1:18077 : Address already in use (os error 98) », code 1 ;
+  - `.env` lu par Kesh hors Docker (R967, R968, R970) : `KESH_LANG=de$zz` donne `de-CH` (tronquée au `$`, le reste est substitué) ; `'de$zz'` entre apostrophes simples garde la valeur entière (« Locale 'de$zz' non reconnue ») ; `de$$zz` donne `de-CH` : `$$` ne protège pas hors Docker ; `.env` placé dans le dossier parent du dossier courant : lu ; variable déjà posée (`KESH_LANG=en`) : l'emporte sur le `.env` ;
+  - **non éprouvée** : `KESH_SMTP_PORT=465` sur un faux serveur (F7) : un envoi exige une session, une base peuplée et un faux serveur ; l'épreuve n'est pas jouée. Le manuel n'écrit donc rien sur le port 465. Le comportement de Compose sur `$` et `$$` n'est pas non plus éprouvé (aucun `docker compose` permis à l'agent) : le chapitre ne le décrit que par la phrase de `.env.example` déjà reprise.
+- Epics 81 à 88 et 94 à 98 : aucune variable d'environnement nouvelle dans `config.rs` (diff ci-dessus). Fenêtre de l'annexe (F9) : fixée à l'écriture de T4.
 
 ### Non exercé
 
