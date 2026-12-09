@@ -1,6 +1,6 @@
 # Story 98.4 — Un même tableau pour les deux listes de factures, utilisable au clavier
 
-Status: in-progress
+Status: review
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.27.0 (18 décembre 2026, numéro provisoire ; milestone des trois issues). Issues : **#1974** (N5), **#1975** (N6), **#1976** (N7). Aucune migration, aucun changement d'API, aucune règle comptable. **Deux libellés neufs** (l'en-tête *Actions* et le nom du lien *Voir* des Factures fournisseurs), dans les quatre langues.
 
@@ -113,25 +113,25 @@ Données, colonnes existantes et leur ordre, libellés existants, critères et s
 
 ## Tâches
 
-- [ ] **T0 — Étape 0** : § *Vérification préalable* ; réponse à Q-A lue avant T4.
-- [ ] **T1 — Captures « avant »**.
-- [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
+- [x] **T0 — Étape 0** : § *Vérification préalable* ; réponse à Q-A lue avant T4.
+- [x] **T1 — Captures « avant »**.
+- [x] *(sauf la hauteur, Q-A)* **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
   - `ui/table/table.test.ts` (neuf) : `scope` par défaut et remplacé, classe de hauteur de ligne, `SortHead` (trois `aria-sort`, nom accessible sans l'icône, `onsort` appelé une fois, `data-testid` sur le bouton, place de l'icône à droite) ;
   - `ui/icon-link/icon-link.test.ts` (neuf) : `<a href>`, nom, icône, bulle au focus ; ni `aria-describedby`, bulle ouverte, ni `type` ;
   - `invoices-list-page.test.ts` : AC2, AC3 (lecture retenue par une promesse ; `document.activeElement` est **le même nœud** avant, pendant et après), AC4 (relecture retenue), AC8 ;
   - `supplier-invoices-list-page.test.ts` : AC6 (les trois replis du nom), AC7 (compter les appels à `goto`) ;
   - un test qui lit les quatre `messages.ftl` et exige que `invoice-list-delete-aria` contienne `invoice-delete-button`, sans égard à la casse (C-6, WCAG 2.5.3) ;
   - `ui/tableaux-inventory.test.ts` (neuf) : AC12.
-- [ ] **T3 — Tests existants à adapter** : § *Risques pour les tests*.
-- [ ] **T4 — `ui/table`** (C-2 à C-4) et **`ui/icon-link`** (C-5), en-têtes `@component` comme `Pagination`.
-- [ ] **T5 — Factures** (C-6, C-7, C-9, C-10).
-- [ ] **T6 — Factures fournisseurs** (C-6 à C-8, C-10).
-- [ ] **T7 — Catalogues** : fr « Actions », « Voir la facture { $ref } » ; de « Aktionen », « Rechnung { $ref } anzeigen » ; en « Actions », « View invoice { $ref } » ; it « Azioni », « Mostra la fattura { $ref } » (les textes des clés `invoice-*` jumelles), dans le bloc `supplier-invoices-col-*`. Recompter `sitesTotal` (`lib/shared/i18n-keys.test.ts`, 4314 à `fdc505370`) depuis la source.
-- [ ] **T8 — `/design-system`** (AC14).
-- [ ] **T9 — E2E** : § *Tests E2E*.
-- [ ] **T10 — Manuel**.
-- [ ] **T11 — Captures « après »**, mutations.
-- [ ] **T12 — Gates** : ciblé entre les passes ; complet et **E2E complet** au dernier commit de code, base remise à zéro avant.
+- [x] **T3 — Tests existants à adapter** : § *Risques pour les tests*.
+- [x] *(sauf la hauteur, Q-A)* **T4 — `ui/table`** (C-2 à C-4) et **`ui/icon-link`** (C-5), en-têtes `@component` comme `Pagination`.
+- [x] **T5 — Factures** (C-6, C-7, C-9, C-10).
+- [x] **T6 — Factures fournisseurs** (C-6 à C-8, C-10).
+- [x] **T7 — Catalogues** : fr « Actions », « Voir la facture { $ref } » ; de « Aktionen », « Rechnung { $ref } anzeigen » ; en « Actions », « View invoice { $ref } » ; it « Azioni », « Mostra la fattura { $ref } » (les textes des clés `invoice-*` jumelles), dans le bloc `supplier-invoices-col-*`. Recompter `sitesTotal` (`lib/shared/i18n-keys.test.ts`, 4314 à `fdc505370`) depuis la source.
+- [x] *(sauf la hauteur, Q-A)* **T8 — `/design-system`** (AC14).
+- [x] *(sauf la hauteur, Q-A)* **T9 — E2E** : § *Tests E2E*.
+- [x] *(sauf la hauteur, Q-A)* **T10 — Manuel**.
+- [x] *(sauf la hauteur, Q-A)* **T11 — Captures « après »**, mutations.
+- [ ] *(reste le gate complet et l'E2E complet)* **T12 — Gates** : ciblé entre les passes ; complet et **E2E complet** au dernier commit de code, base remise à zéro avant.
 
 ## Garde
 
@@ -274,9 +274,33 @@ Dans `frontend/src` : `lib/components/ui/table/` (`table-head`, `table-row`, `ta
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Développement : Opus 5.5, 2026-12-09, sur `494fdc12a` ; dernier commit de code `41ee44659`.
+
+**Ce qui a tourné, à `41ee44659`** : `npm run check` (0 erreur), `lint-i18n-ownership`, `test:unit` complet (427 fichiers, 7475 tests, verts), `build` ; E2E **ciblé**, 99 tests verts (`invoices`, les specs `supplier-invoice*`, `supplier-internal-number`, `theme-couleurs`, `date-filtre-frappe`, `invoice-create-unknown-outcome`, `users`, `fiscal-years`, `supplier-documents`, `backup-restore-new-install`). Binaire du serveur repris de la branche de release : aucun fichier Rust ne change ; catalogues lus dans la branche. **N'ont pas tourné** : `cargo` et l'E2E complet, à jouer au gate de la story.
+
+**Rouge d'abord** : `64091713e`, 27 échecs sur 261 tests ciblés.
+
+**Mutations** : 13 vues rouges puis restaurées (1, 2 en deux formes, 3, 4, 5 en deux formes, 6, 7, 8 en deux formes, 10 en deux formes), jouées à `50f1483a1`. Une quatorzième, rendre `type` à `IconLink`, est restée verte : `Button` écarte déjà `type` sur une ancre. La ligne était du code mort, retirée (`41ee44659`) ; le test reste. La mutation 9 attend Q-A.
+
+**Hauteur des lignes, mesurée avant et après** (px, 1440 de large, ligne la plus basse) : Factures 45 et 44,5 ; Factures fournisseurs 38 et 37,5 ; Utilisateurs et Exercices inchangés. Le demi-pixel est le filet que `ui/table` retire de la dernière ligne. Aucun défilement horizontal à 1440, 1280 ni 1024 px, en français ni en allemand.
+
+**Écarts à la fiche** :
+
+- L'en-tête des deux listes passe de 36,5 à 40 px : c'est le `h-10` de `ui/table`, gardé tant que Q-A est ouverte.
+- L'icône des Factures fournisseurs est dans un conteneur `-my-1`, pour ne pas agrandir la ligne ; à revoir avec Q-A.
+- À 1280 px, la colonne *Actions* prend de la place : un nom de fournisseur très long passe de deux à trois lignes (quatre en allemand).
+- `IconLink` tient sa bulle à 8 px du bord de la fenêtre (`collisionPadding`), que les captures montraient collée.
+- Le repère `invoice-open` est ajouté au lien *Voir* des Factures, pour l'E2E.
+- `i18n-un-repli-par-cle.test.ts` compte aussi les clés : 531 → 533. `sitesTotal` : 4314 → 4317.
+
+**Attend Q-A**, en un dernier commit non fait : hauteur des lignes et de l'en-tête, `py-1`, AC9 avec son test et ses E2E, mutation 9, captures par mode, `style="height: …"` de `/design-system` (fin d'AC14), phrase d'`onboarding.tex`, dernière note de version.
+
+**Manuel** : R448 complété, R469 à R474 neufs dans `facturation.tex` ; deux passages de `factures-fournisseurs-et-paiements.tex`. PDF construit hors du dépôt et relu aplati ; aucun PDF commité.
+
+**Captures** : `kesh-gate-logs/s98-4/avant-apres.html`, hors du dépôt.
 
 ## Change Log
 
 - 2026-12-09 — Fiche rédigée (Opus 5.5) d'après le code de `fdc505370`, `drafted`. Inventaire par `svelte/compiler` ; aucun test, aucun code lancé. N5 à N7 relevées comme tranchées (Q5, D1, D3), sauf le choix de la densité (Q-A).
 - 2026-12-09 — **Validation P1** (Sonnet, passe complète, tête `99d78df74`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW ; validation terminée. Les huit LOW corrigés en un lot de texte : dépendances de Q-A complétées ; Q5 ouvre les issues sans en trancher le contenu, porté par D1 et D3 (aucune question nouvelle) ; perte du focus « sans issue » ; `total` diminué avec la ligne supprimée ; `type` retiré aussi par `IconLink` ; test des quatre catalogues pour *Supprimer* ; `<svelte:element>` aux angles morts ; couleur des en-têtes des Factures fournisseurs dite, classe de survol nommée. Coupe : la 98-4a n'exige que les Factures dans la garde (c). Statut `ready-for-dev`, puis `in-progress` : développement sans la hauteur des lignes, qui attend Q-A.
+- 2026-12-09 — **Développement** (Opus 5.5), sauf ce qui dépend de Q-A. Statut `review` : la revue porte sur ce qui est livré ; la hauteur des lignes viendra en un commit à part, relu à son tour. C-5 demandait de retirer `type` dans `IconLink` : `Button` le fait déjà (Dev Agent Record).
