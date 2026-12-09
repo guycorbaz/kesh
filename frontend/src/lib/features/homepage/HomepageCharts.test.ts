@@ -1,7 +1,7 @@
 // Story 33-3b (#918) — les deux graphiques de l'accueil, états, tableaux, liens.
 // i18nMsg est mocké pour renvoyer le fallback interpolé ; `goto` est moqué.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto }));
@@ -271,7 +271,8 @@ describe('liens et clic de souris (AC5, AC8, C-e332-18)', () => {
 		const row = screen.getByTestId('homepage-chart-others-row');
 		expect(row.querySelector('a')).toBeNull();
 		expect(row.textContent).toContain('Autres');
-		expect(row.textContent).toContain('2');
+		// Le rang du poste (« 2 ») est dans la rangée : le décompte se lit dans l'en-tête de ligne.
+		expect(within(row).getByRole('rowheader').textContent?.trim()).toBe('Autres (2)');
 		const others = screen.getByTestId('homepage-chart-others-mark');
 		expect(others.getAttribute('data-href')).toBeNull();
 		expect(others.closest('[data-href]')).toBeNull();

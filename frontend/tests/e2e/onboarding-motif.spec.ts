@@ -80,7 +80,7 @@ test.describe('Assistant — le motif du refus (#809)', () => {
 		await page.locator('form button[type="submit"]').click();
 
 		const toast = page.locator('[data-sonner-toast]');
-		await expect(toast).toContainText('70');
+		await expect(toast).toContainText(/\b70\b/);
 		await expect(toast).toContainText('(71)');
 		await expect(page.locator('#coord-name')).toHaveValue(`${nom70}n`);
 

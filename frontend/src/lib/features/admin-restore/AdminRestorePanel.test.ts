@@ -226,7 +226,7 @@ describe('AdminRestorePanel — Story 31-1b', () => {
 		await importer(getByTestId, findByTestId);
 
 		const avis = await findByTestId('admin-restore-success');
-		expect(avis.textContent).toContain('2');
+		expect(avis.textContent).toMatch(/\b2\b/);
 		expect(queryByTestId('admin-restore-files-missing')).toBeNull();
 		expect(getByTestId('admin-restore-relogin')).toBeTruthy();
 		// Aucune redirection avant le clic (C-31-1-39), et plus de toast « vous allez être déconnecté ».
@@ -241,7 +241,7 @@ describe('AdminRestorePanel — Story 31-1b', () => {
 		await importer(getByTestId, findByTestId);
 
 		const avertissement = await findByTestId('admin-restore-files-missing');
-		expect(avertissement.textContent).toContain('3');
+		expect(avertissement.textContent).toMatch(/\b3\b/);
 		expect(avertissement.textContent).toContain('depuis une autre sauvegarde');
 		expect(getByTestId('admin-restore-relogin')).toBeTruthy();
 		expect(mockAuth.logout).not.toHaveBeenCalled();

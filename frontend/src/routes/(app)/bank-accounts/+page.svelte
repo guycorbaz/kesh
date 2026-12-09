@@ -619,9 +619,8 @@
 		openingError = null;
 		// Story 35-6 — la saisie est classée avant tout envoi ; seule une saisie claire part.
 		const reading = openingAmountKind(formOpeningAmount);
-		const refusal = openingAmountRefusal(reading.kind);
-		if (refusal !== null || reading.payload === undefined) {
-			openingError = refusal;
+		if (reading.kind !== 'clear') {
+			openingError = openingAmountRefusal(reading.kind);
 			return;
 		}
 		// Story 71-4 (#1048) : la route dédiée refuse un montant nul (`OPENING_COMPLEMENT_INVALID_AMOUNT`) ;
@@ -1021,7 +1020,7 @@
 			// Story 34-2 (#533, AC-7) — sans compte lié, les champs du solde sont
 			// masqués et rien n'est envoyé ; un montant vide n'envoie rien non plus. La
 			// charge est celle du classement (Story 35-6), que l'aperçu a montrée.
-			if (opening?.kind === 'clear' && opening.payload !== undefined) {
+			if (opening?.kind === 'clear') {
 				payload.openingBalance = { amount: opening.payload, side: formOpeningSide };
 			}
 			const created = await createBankAccount(payload);

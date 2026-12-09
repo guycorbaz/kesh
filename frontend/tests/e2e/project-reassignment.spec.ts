@@ -278,7 +278,8 @@ test('derrière le verrou des livres : avertissement, Confirmer, succès', async
 		await expect(page.getByTestId('project-reassign-warning-locked')).toContainText(
 			`${d}.${m}.${y}`,
 		);
-		await expect(warning).toContainText('2');
+		// Le décompte se lit dans sa ligne : tout l'avertissement porte aussi la date du verrou.
+		await expect(page.getByTestId('project-reassign-warning-entries')).toHaveText(/^2 écritures/);
 		await capture(page, testInfo, 'avertissement');
 		await page.getByTestId('project-reassign-confirm').click();
 

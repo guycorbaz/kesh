@@ -28,12 +28,16 @@ describe('gapSenseLabel — la casse selon la place et la langue', () => {
 		locale.value = 'fr-CH';
 	});
 
-	it('en tête de libellé, la majuscule reste, quelle que soit la langue', () => {
-		for (const l of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
-			locale.value = l;
-			const label = gapSenseLabel('client', -4000n);
-			expect(label.charAt(0)).toBe(label.charAt(0).toLocaleUpperCase());
-		}
+	// #1265 — le libellé exact, non « une majuscule en tête » : les quatre libellés du mock
+	// commencent déjà par une majuscule, l'ancienne assertion ne disait rien du texte.
+	it.each([
+		['fr-CH', 'Moins-payé de 0.40'],
+		['de-CH', 'Minderzahlung von 0.40'],
+		['it-CH', 'Pagamento inferiore di 0.40'],
+		['en-CH', 'Underpayment of 0.40'],
+	])('%s, en tête de libellé → le texte exact, majuscule initiale seule (« %s »)', (l, attendu) => {
+		locale.value = l;
+		expect(gapSenseLabel('client', -4000n)).toBe(attendu);
 	});
 
 	it.each([

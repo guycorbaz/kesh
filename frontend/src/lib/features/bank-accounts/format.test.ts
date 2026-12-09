@@ -16,6 +16,7 @@ import {
 	openingAmountPayload,
 	openingAmountPreview,
 	shortIban,
+	type OpeningAmountReading,
 } from './format';
 import openingAmountCases from './opening-amount-cases.json';
 import { admitsLedgerType } from './credit-card';
@@ -262,6 +263,19 @@ describe('Story 35-6 — la saisie du solde d’ouverture, table D3', () => {
 			formatChfBalance('1234.50'),
 		);
 		expect(openingAmountPreview('0.500')).toBe(formatChfExact('0.500'));
+	});
+});
+
+// #1071 — la saisie claire porte toujours sa charge : le type le dit, `npm run check` le contrôle
+// (le `@ts-expect-error` rougit s'il devient inutile, c'est-à-dire si l'union se relâche).
+describe('OpeningAmountReading — union discriminée (#1071)', () => {
+	it('une saisie claire sans charge ne compile pas ; une autre saisie n’en porte pas', () => {
+		// @ts-expect-error — `clear` exige `payload`
+		const sansCharge: OpeningAmountReading = { kind: 'clear' };
+		expect(sansCharge.kind).toBe('clear');
+		const claire: OpeningAmountReading = openingAmountKind('12.50');
+		expect(claire.kind === 'clear' ? claire.payload : null).toBe('12.50');
+		expect(openingAmountKind('').payload).toBeUndefined();
 	});
 });
 
