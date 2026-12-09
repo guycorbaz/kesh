@@ -33,13 +33,12 @@ ligne qui s'ouvre au clic, le gestionnaire de la ligne doit ignorer les clics ve
 <Tooltip.Root>
 	<Tooltip.Trigger>
 		{#snippet child({ props })}
-			<!-- `aria-describedby` ferait lire deux fois le nom ; une ancre ne porte pas `type="button"`. -->
+			<!-- `aria-describedby` ferait lire deux fois le nom. (`Button` ne rend pas `type` sur une ancre.) -->
 			<Button
 				{...props}
 				{href}
 				variant="ghost"
 				size="icon-sm"
-				type={undefined}
 				aria-describedby={undefined}
 				aria-label={label}
 				data-testid={testid}
