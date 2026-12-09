@@ -1653,7 +1653,7 @@ development_status:
   epic-94-retrospective: optional
 
   epic-99: in-progress  # 2026-12-09 kickoff : planning-artifacts/epic-99-listes-et-contacts.md, branche epic/99-listes-et-contacts ; v0.27.0 ; aucune migration ; #1370, #1985, #1584, #1984 ; 99-3 et 99-4 après la 98-4 ; pas de story de solde fixée (Q1)
-  99-1-contact-conflit-saisie-gardee: drafted  # 2026-12-09 fiche rédigée (Sonnet 5.5) ; #1370 (P3) ; motif de la 34-6 et de la 73-1a repris ; personnes de contact sans le défaut ; validation P1 à lancer (99-1-validation-prompt-p1.md, Opus)
+  99-1-contact-conflit-saisie-gardee: ready-for-dev  # 2026-12-09 validation terminée (0/0/3/6, 0/0/1/7, 0/0/0/2) ; 2026-12-09 fiche rédigée (Sonnet 5.5) ; #1370 (P3) ; motif de la 34-6 et de la 73-1a repris ; personnes de contact sans le défaut ; validation P1 à lancer (99-1-validation-prompt-p1.md, Opus)
   99-2-fiche-contact-deux-colonnes: backlog  # #1985 ; après la 99-1 (même fichier)
   99-3-factures-fournisseurs-statut-a-l-ecran: backlog  # #1584 ; après la 98-4
   99-4-factures-clients-filtre-paiement: backlog  # #1984 ; après la 98-4 ; paramètre facultatif de l'API
