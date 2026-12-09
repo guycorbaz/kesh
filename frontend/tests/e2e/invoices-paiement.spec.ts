@@ -235,7 +235,7 @@ test.describe('Factures — filtre de paiement (99-4)', () => {
 		await expect(ligne(page, j.echue)).toHaveCount(0);
 	});
 
-	test('AC14 — à 768 px : le contrôle Paiement est visible, dans l’écran, utilisable, aucun libellé coupé', async ({ page }) => {
+	test('AC14 — à 768 px : le contrôle Paiement est visible, dans l’écran, utilisable, aucun <label> débordant', async ({ page }) => {
 		await login(page);
 		// La mise en page de l'application garde une largeur minimale (document de 1280 px, défilement
 		// horizontal à 768 px), avant comme après la 99-4 : le contrôle doit rester dans les 768 px visibles.
@@ -247,7 +247,8 @@ test.describe('Factures — filtre de paiement (99-4)', () => {
 		expect(boite).not.toBeNull();
 		expect(boite!.x).toBeGreaterThanOrEqual(0);
 		expect(boite!.x + boite!.width).toBeLessThanOrEqual(768);
-		// Aucun libellé de la barre de filtres n'est coupé (texte plus large que son bloc).
+		// Aucun <label> de la page ne déborde de son bloc (texte plus large que lui). Mesure limitée aux
+		// <label> : le texte d'un <select> fermé et un `text-overflow` ne se voient qu'aux captures (T7).
 		const coupes = await page.evaluate(() =>
 			[...document.querySelectorAll('label')]
 				.filter((l) => l.scrollWidth > l.clientWidth + 1)

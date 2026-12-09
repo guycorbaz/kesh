@@ -2396,4 +2396,7 @@ async fn list_invoices_payment_filter_is_readable_by_consultation(pool: MySqlPoo
     .await;
     assert_eq!(s, 200, "{c}");
     assert!(ids_de(&c).contains(&j.echue));
+    // Le rôle a bien changé : le même jeton se voit refuser la liste des utilisateurs.
+    let (s_users, _) = get_json_status(&app, &consultation, "/api/v1/users").await;
+    assert_eq!(s_users, 403, "le jeton doit porter le rôle Consultation");
 }
