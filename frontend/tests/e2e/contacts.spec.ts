@@ -237,7 +237,7 @@ test.describe('Page contacts — CRUD', () => {
 		}
 
 		const dialog = page.getByRole('dialog');
-		await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+		await page.getByTestId('contact-form-submit').click();
 
 		// Le formulaire reste ouvert, la saisie est intacte, la valeur d'ailleurs est reprise et nommée.
 		await expect(page.getByTestId('contact-conflict-merged-email')).toContainText('apres@example.ch');
@@ -247,7 +247,7 @@ test.describe('Page contacts — CRUD', () => {
 		await expect(page.locator('#form-phone')).toHaveValue('021 555 00 00');
 
 		// Le clic suivant part à la version relue et enregistre.
-		await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+		await page.getByTestId('contact-form-submit').click();
 		await expect(page.locator('#form-phone')).toHaveCount(0, { timeout: 5000 });
 		await row.getByRole('button', { name: /Modifier/ }).click();
 		await expect(page.locator('#form-email')).toHaveValue('apres@example.ch');
