@@ -1514,7 +1514,7 @@ development_status:
   77-7-exercices-multi-devises: backlog
   77-8-carnet-adresses-comptes-bancaires: backlog
   77-9-factures-fournisseurs: backlog
-  77-10-import-bancaire: drafted  # 2026-12-09 fiche rédigée (Sonnet 5.5) ; Import bancaire (U14), 672 lignes, quatre sujets ; inventaire de 174 lignes (55 à relever à l'étape 0), 2 promesses non tenues retirées, 16 règles omises ; signal de splitting 77-10a/77-10b et questions Q1 à Q5 à Guy ; prochaine : validation P1 (Opus, 77-10-validate-prompt-p1.md)
+  77-10-import-bancaire: drafted  # 2026-12-09 fiche rédigée (Sonnet 5.5) ; Import bancaire (U14), 672 lignes, quatre sujets ; inventaire de 174 lignes (55 à relever à l'étape 0), 2 promesses non tenues retirées, 16 règles omises ; signal de splitting 77-10a/77-10b et questions Q1 à Q5 à Guy ; 2026-12-09 validation P1 (Opus) 0/0/4/9 remédiée ; prochaine : validation P2 (Sonnet, 77-10-validate-prompt-p2.md)
   77-11-reconciliation-lettrage: backlog
   77-12-rapports-comptables: backlog
   77-13-analytique-exports: done  # 2026-12-08 : développement terminé, 51 + 29 règles, gardes ciblées vertes ; revue P1 (Sonnet) à lancer ; 2 questions à Guy (Q1, Q2)

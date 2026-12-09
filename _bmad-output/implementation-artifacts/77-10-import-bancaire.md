@@ -48,8 +48,8 @@ compte (77-8, chapitre *Comptes bancaires*) ; le multi-devises (77-7) ; les clé
 - **Mentions de version et d'issue dans le corps** (recomptées le 2026-12-09, `grep -noE`) : **14 versions** (0.17.4 ×4, 0.17.5 ×3, 0.17.2, 0.12.1, 0.13.2, 0.19.0, 0.24.0 ×3) et **4 issues**
   (#710, #233, #922, #915). Tout sort du corps (guide, point 13). Les versions de l'annexe se lisent à l'étape 0.
 - **Bilan de l'inventaire** (recompté par script, `77-10-inventaire-regles.md`) : **174 lignes** = import et saisie 112, PayPal 29, Stripe 15, Wise 18 ; **144 vraies**, **16 omises** (règle
-  du code que le chapitre ne dit pas), **6 doublons**, **5 douteuses**, **2 promesses non tenues**, 1 nom de banque ; **55 lignes** dont la ligne de code reste « à relever » (surtout le bloc
-  prestataires : lecture au module nommé, ligne exacte à l'étape 0). Sorts : garde 157, renvoi 7, retire 9.
+  du code que le chapitre ne dit pas), **6 doublons**, **5 douteuses**, **2 promesses non tenues**, 1 nom de banque ; **42 lignes** dont la ligne de code reste « à relever » (surtout le bloc
+  prestataires : lecture au module nommé, ligne exacte à l'étape 0 ; 13 relevées par la validation P1 et l'orchestrateur). Sorts : garde 157, renvoi 7, retire 9.
 - **Captures** : trois, `import-camt.png`, `import-csv.png`, `import-doublons.png`, toutes en tête de sous-section (hors partie « mise en œuvre ») et marquées `TODO capture`.
 
 ## Promesses, affirmations douteuses et omissions trouvées
@@ -61,10 +61,12 @@ Une promesse fausse se retire dans la story qui la trouve, sans issue (CLAUDE.md
 | P1 | « L'import bancaire est l'étape clé pour **automatiser** votre comptabilité » (R001) | **promesse non tenue** : l'import ne crée aucune écriture ; elle naît du rapprochement | retiré |
 | P2 | « Les autres relevés en devise sont prévus pour une version ultérieure (#233) » (R112) | **promesse** : la documentation ne dit que ce que Kesh fait ; #233 est ouverte | retiré ; « Kesh importe en francs suisses seulement » |
 | P3 | « La plupart des banques suisses le proposent, pas toutes : certaines ne proposent que le CSV ou le MT940 » (R005) | affirmation sur des tiers, aucun code | retirée |
-| P4 | « Aucune limite de durée (un début plus de trente ans en arrière est refusé) » (Stripe, R307) | **se contredit** : la limite existe, trente ans (`api/stripe/mod.rs:91`) | corrigée |
+| P4 | « Aucune limite de durée (un début plus de trente ans en arrière est refusé) » (Stripe, R307) | **imprécise** : la durée est libre, mais le début a un plancher à trente ans, qui sert à refuser une date absurde (`api/stripe/mod.rs:85-91`) | précisée : « la durée est libre ; le début ne peut pas précéder de trente ans » |
 | P5 | « Ce profil importe le fichier d'UBS **tel quel** » (R068) | nom de banque (guide, point 14) ; la preuve est un test local sur un fichier réel, hors CI, jamais rejoué dans le dépôt (`imp/../tests/ubs_fichier_reel.rs`) | Q2 |
 | P6 | « Conseil : importez au moins une fois par semaine » (R111) ; « selon le navigateur, il recalcule ou l'envoi échoue » (R077) ; « la date de comptabilisation est celle que porte l'écriture » (R070) | conseil ou fait de tiers sans code | retirés ou réduits |
 | P7 | « L'écran d'annulation ne le dit pas encore » (Wise, R412) | « pas encore » promet un correctif | retiré |
+| P8 | « dans cette version » (R059, ligne 161 ; R073, ligne 208 ; trois fois dans le PDF) | mention de version déguisée : le corps décrit la dernière version | retiré |
+| P9 | l'exemple `FEE-TRANSFER` du filtre « Type chez le prestataire » (R225, ligne 590) | **faux** : une ligne `FEE-` est toujours un frais, jamais une règle (`kesh-reconciliation/src/wise.rs:50`, `provider_review.rs:231-232`) ; issue ouverte #1665 | retiré dans cette story ; la PR citera #1665 |
 
 **Règles du code absentes du chapitre** (16, R023-R030, R046, R050, R054, R065-R067, R083, R107 ; la fiche les écrit en partie (c)) : droits (Comptable et Administrateur importent ; Consultation
 lit) ; taille maximale 10 Mio (`KESH_BANK_IMPORT_MAX_MB`) ; format reconnu par l'extension (`.xml`, `.csv`, `.txt`) ; un CAMT.053 se choisit par l'IBAN du compte, un compte sans IBAN le
@@ -80,7 +82,7 @@ affichées au plus ; nom de profil unique par société ; séparateurs distincts
   | # | Section | Contenu |
   |---|---|---|
   | B1 | Importer un relevé bancaire | formats (CAMT.053, CSV, saisie), MT940 non lu, étapes, extension, 10 Mio, IBAN et versions, comptes refusés, droits, un enregistrement à la fois par compte (5 s), *Imports précédents* |
-  | B2 | Lire l'aperçu et confirmer les avertissements | **tableau** « avertissement, cause, ce qu'il faut faire » (fichier déjà importé, lignes invalides, encodage, solde incohérent à un centime, devise bloquante, relevé XML refusé) |
+  | B2 | Lire l'aperçu et confirmer les avertissements | **tableau** « avertissement, cause, ce qu'il faut faire » (fichier déjà importé, lignes invalides, encodage, solde incohérent à un centime, devise bloquante, relevé XML refusé ; les lignes invalides renvoient à B9) |
   | B3 | Les doublons | empreinte, ignorer ou importer quand même, fichier déjà importé par son contenu, relevé non relisible refusé, ligne qui ressemble, référence vide |
   | B4 | Un exemple de profil pour un CSV à préambule | tableau de réglages et « pourquoi 9 et non 10 » ; sans nom de banque (Q2) |
   | B5 | Supprimer un import | où, qui, quand, ce qui part, ce qui reste, compte clos ; refus d'annulation par renvoi (77-11) |
@@ -88,7 +90,7 @@ affichées au plus ; nom de profil unique par société ; séparateurs distincts
   | B7 | Régler le sens des montants et les lignes ignorées | sens des débits, trois refus, ligne à ignorer, formats de montant, années |
   | B8 | Importer un CSV avec un profil | étapes, auto-détection, recalcul, profil ou compte modifié ailleurs, colonne Devise, CHF supposé |
   | B9 | Les lignes invalides | rejet partiel, cent erreurs affichées, jamais partiel pour signe, devises |
-  | B10 | Saisir un relevé à la main | étapes, soldes (les deux ou aucun), vérifier, équilibre exact, avertissements, corriger, passage au CAMT, limites ; **réponse perdue : une règle** (Q4) |
+  | B10 | Saisir un relevé à la main | étapes, soldes (les deux ou aucun), vérifier, équilibre exact, avertissements, corriger, passage au CAMT, limites (**compte en devise refusé, sauf un compte PayPal, Stripe ou Wise**) ; **réponse perdue : une règle** (Q4) |
   | P | PayPal : créer les comptes, importer le relevé, télécharger, rapprocher | quatre sections |
   | S | Stripe : créer les comptes, importer le rapport, télécharger, rapprocher | quatre sections |
   | W1, W2, W3 | Wise : créer les comptes ; exporter et importer ; rapprocher | trois sections |
@@ -99,7 +101,7 @@ affichées au plus ; nom de profil unique par société ; séparateurs distincts
 - **F3 — Cas rares** (CLAUDE.md, décision du 2026-12-04) : la **réponse perdue** de la saisie (dix puces, 45 lignes) devient une règle (« ouvrez la liste des relevés avant de recommencer ») ; le détail
   des 14 s et 30 s sort (R092) ; l'identifiant de plus de 255 caractères (R105), le doublon de nom dans un zip (R416) et la limite du contrôle des frais Wise (R417) sont des angles morts (section ci-dessous).
 - **F4 — Noms de services et de banques** (guide, point 14) : le nom d'une banque sort (R068). PayPal, Stripe et Wise **nomment des écrans et des cases** (*Mensuel* → *PayPal*, case *Compte Wise*) :
-  ils s'écrivent comme libellés d'écran, jamais comme recommandation. La garde G26 (empreintes) dit ce qu'elle refuse ; **Q3**.
+  ils s'écrivent comme libellés d'écran, jamais comme recommandation. La garde G26 ne tranche pas : aucune empreinte de ces noms, et « ubs » est sous la longueur minimale ; **Q3** revient au guide et à Guy.
 - **F5 — Renvois, jamais de doublon** : le motif des refus d'annulation, le message du compte non lié, la tuile du tableau de bord, l'archivage d'un compte, les règles d'affectation, le compte de
   conversion (R013, R036, R039, R040, R085, R225, R403). Aucun `\ref` vers un chapitre d'un autre manuel.
 - **F6 — Marqueurs** : une règle possédée porte `% R###` (plages de l'inventaire : R001-R199, R201-R299, R301-R399, R401-R499) ; un renvoi n'en a pas. `structure` compte les marqueurs ; ils égalent les
@@ -107,11 +109,10 @@ affichées au plus ; nom de profil unique par société ; séparateurs distincts
 - **F7 — Captures** : trois captures à reprendre, chacune dans la partie (b) de sa section, une par tâche : `import-camt.png` (aperçu d'un CAMT.053, section B1), `import-csv.png` (le formulaire de profil,
   section B6), `import-doublons.png` (l'avertissement, section B3). Base de démonstration, thème clair, données inventées. Aucune capture d'un relevé réel.
 
-## Signal de splitting préventif (à déclarer au Project Lead)
+## Scission proposée (choix de taille soumis à Guy)
 
-Le chapitre porte **quatre sujets** (importer, PayPal, Stripe, Wise), **21 sections prévues**, **174 règles**, dont 62 dans le bloc des prestataires, lu à moitié seulement (55 lignes « à relever »).
-Les prestataires ne s'importent d'ailleurs « pas par l'import bancaire » (le chapitre le dit trois fois) : ils appartiennent à la réconciliation par leur sujet. La règle de splitting (CLAUDE.md) veut
-qu'on découpe **avant** `bmad-create-story` quand la fiche touche beaucoup ; ici un seul module (le manuel utilisateur), mais la validation recyclera probablement ses défauts. **Recommandation** : deux
+Le chapitre porte **quatre sujets** (importer, PayPal, Stripe, Wise), **21 sections prévues**, **174 règles**, dont 62 dans le bloc des prestataires, lu à moitié seulement (42 lignes « à relever »).
+Les prestataires ne s'importent d'ailleurs « pas par l'import bancaire » (le chapitre le dit trois fois) : ils appartiennent à la réconciliation par leur sujet. Ce n'est **pas** un signal de la règle de splitting préventif (un seul module, le manuel utilisateur, aucun recyclage constaté) : c'est un choix de taille, soumis à Guy. **Recommandation** : deux
 stories, **77-10a** (B1 à B10, 112 règles) et **77-10b** (PayPal, Stripe, Wise, 62 règles), la seconde dans un chapitre neuf ou dans le même fichier (Q1). La fiche se lit pour les deux cas : les tâches
 T1 à T4 sont la 77-10a, T5 à T7 la 77-10b. **Q1.**
 
@@ -124,13 +125,16 @@ T1 à T4 sont la 77-10a, T5 à T7 la 77-10b. **Q1.**
 | **77-4** (Tableau de bord) | tuile *Relevé du…*, solde de clôture (R003, R039, R085) | renvoi |
 | **77-7** (Exercices, multi-devises) | compte de conversion, cours mensuel retenu, écritures en devise (R403, R408) | renvoi |
 | **77-14** (Traçabilité) | libellés d'audit `bank_import.deleted`, `bank_import.entered_manually` (R038, R097) | relever les libellés au catalogue ; renvoi |
+| `plan-comptable.tex:47` et `comptes-bancaires.tex:89` | `sec:import-dans-kesh` (« l'import exige… », lien compte-plan comptable) tombe sur **B1** (étapes d'import) ; `sec:import-csv` (profil d'import d'un compte de carte) tombe sur **B6** (créer un profil) | étiquettes déplacées sur ces sections ; vérifier au PDF que le renvoi dit toujours la bonne chose |
+| `conseils-d-utilisation-au-quotidien.tex:24` | « Importez les relevés… » : renvoi à `sec:import-bancaire` ; redit la règle de fréquence que Q5 retire | vérifier avec Q5 ; renvoi à la 77-2 |
+| Issues ouvertes | **#1665** (exemple `FEE-TRANSFER` faux : retiré ici, la PR la cite) ; **#837** (période déjà saisie à la main non signalée par l'import : R098) ; **#1367** (réponse perdue suivie d'un second clic : Q4) ; **#1888** (entrées PayPal, Wise, Stripe du menu même sans compte : R202) ; **96-2** (Epic 96, versement de prestataire écrit deux fois, sorti vers la v0.27.0 : R226, R314) | citées au Dev Agent Record ; aucune ne se ferme ici sauf #1665 par la PR |
 | Chapitres qui citent le chapitre | 9 étiquettes citées de l'extérieur (liste du périmètre) ; `comptes-bancaires.tex:83-89` et `faq-et-depannage-utilisateur.tex:27-32` répètent la saisie manuelle et le relevé non relu | les étiquettes se gardent ; les deux répétitions sont relevées pour les fiches 77-8 et 77-15 |
 | **Epic 96 / Epic 98** (écrans) | les chemins de menu *Importer des relevés* et *Profils bancaires*, les libellés de la page | à l'étape 0, relire `sprint-status.yaml` ; si un libellé change, le catalogue fr-CH fait foi |
 
 ## Critères d'acceptation
 
 - **AC1 — Aucune règle sans preuve.** Chaque règle possédée figure à l'inventaire avec son fichier et sa ligne ; **zéro ligne « à relever »** à la fin de l'étape 0 ; le nombre de marqueurs égale celui des lignes « garde ».
-- **AC2 — Les promesses n'existent plus.** P1 à P7 : `grep -niE "automatiser|prévus? pour une version|la plupart des banques|aucune limite de durée|tel quel|au moins une fois par semaine|pas encore"` sur le chapitre
+- **AC2 — Les promesses n'existent plus.** P1 à P9 : `grep -niE "automatiser|prévus? pour une version|la plupart des banques|aucune limite de durée|tel quel|au moins une fois par semaine|pas encore|cette version|FEE-TRANSFER"` sur le chapitre
   ne rend que des usages justifiés par écrit.
 - **AC3 — Trois parties, langage clair.** `mesure` : aucune phrase au-dessus de 25 mots (20 dans une étape), aucun paragraphe de plus de cinq phrases ; `glossaire` : aucun terme à éviter (« relance »,
   « encaissement ») ; `structure` : aucune partie manquante, aucun `\subsubsection` ni `\paragraph`. Mesures avant et après au Dev Agent Record.
@@ -148,15 +152,15 @@ T1 à T4 sont la 77-10a, T5 à T7 la 77-10b. **Q1.**
 
 ## Tâches
 
-- [ ] **T0 — Étape 0** : relever les 55 lignes « à relever » de l'inventaire (surtout `provider_accept.rs`, `wise.rs`, `paypal.rs`, `stripe.rs`, `bank_accounts.rs`) ; relire `sprint-status.yaml` et les fichiers d'epic de `main`
-  (Epics 94 à 98 : libellés d'écran) ; relever au catalogue fr-CH les libellés d'audit et les messages cités ; fixer la fenêtre de l'annexe ; lancer G26 sur le chapitre actuel pour savoir ce qu'il refuse.
+- [ ] **T0 — Étape 0** : relever les 42 lignes « à relever » de l'inventaire (surtout `provider_accept.rs`, `wise.rs`, `paypal.rs`, `stripe.rs`, `bank_accounts.rs`) ; relire `sprint-status.yaml` et les fichiers d'epic de `main`
+  (Epics 94 à 98 : libellés d'écran) ; relever au catalogue fr-CH les libellés d'audit et les messages cités ; fixer la fenêtre de l'annexe ; relire G26 (`textes_coherents.rs`) pour confirmer ce qu'elle refuse.
 - [ ] **T1 — B1 à B3**, une section à la fois, mesure et commit après chacune ; `\keshdebuttroisparties` en tête.
 - [ ] **T2 — B4 à B6**, commit.
 - [ ] **T3 — B7 à B10**, commit.
-- [ ] **T4 — Annexe et note** : entrées de l'annexe pour les mentions retirées, ligne de la note « chapitres réécrits », inventaire final (marqueurs et décomptes recomptés), commit. *(Clôt la 77-10a si Q1 retient la scission.)*
+- [ ] **T4 — Annexe et note** : entrées de l'annexe pour les mentions retirées, ligne de la note « chapitres réécrits », inventaire final (marqueurs et décomptes recomptés), commit. *(Clôt la 77-10a si Q1 retient la scission : `\keshfintroisparties` se place alors après B10, et la section « Détection des doublons » (lignes 504-531, B3) se ramène avant « Comptes Wise » dans le fichier, pour que le chapitre de la 77-10a soit d'un seul tenant.)*
 - [ ] **T5 — PayPal** (quatre sections), commit.
 - [ ] **T6 — Stripe** (quatre sections), commit.
-- [ ] **T7 — Wise** (trois sections), `\keshfintroisparties`, commit.
+- [ ] **T7 — Wise** (trois sections), `\keshfintroisparties` déplacé après W3 si la scission a placé la fermeture après B10, commit.
 - [ ] **T8 — Manuel** : relever dans les autres chapitres les règles redites que ce chapitre possède désormais (`comptes-bancaires.tex`, `faq-et-depannage-utilisateur.tex`, `tableau-de-bord.tex`,
   `exercices-comptables.tex`, `reconciliation-bancaire.tex`) pour les fiches 77-4, 77-8, 77-11 et 77-15 ; aucune modification de leur texte ; commit.
 - [ ] **T9 — Captures** (F7), gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC6) ; poussée de la branche à chaque étape franchie.
@@ -189,7 +193,7 @@ une écriture passée à la main et non rattachée, que Kesh ne voit pas.
 - **Q2 — L'exemple du « profil UBS ».** Le guide interdit de nommer une banque, et la preuve de « s'importe tel quel » est un test local sur un fichier réel, hors CI. *Défaut* : section B4 « Un exemple de profil
   pour un CSV à préambule », sans nom de banque, sans « tel quel ». *Recommandation* : ce défaut, avec les numéros de colonnes présentés comme un exemple à adapter. Variante : retirer toute la recette.
 - **Q3 — PayPal, Stripe, Wise.** Ce sont des noms d'écrans et de cases (menu *Mensuel* → *PayPal*), mais le guide interdit tout nom de tiers. *Défaut* : ils restent comme libellés d'écran, jamais en
-  recommandation, et la garde G26 tranche à l'étape 0. *Recommandation* : une phrase au guide qui admet le nom d'un service quand il est le libellé d'un écran ; sinon la rédaction écrit « le prestataire » partout et perd les libellés.
+  recommandation, et G26 ne les refuse pas (aucune empreinte de ces noms). *Recommandation* : une phrase au guide qui admet le nom d'un service quand il est le libellé d'un écran ; sinon la rédaction écrit « le prestataire » partout et perd les libellés.
 - **Q4 — Les cas rares de la saisie.** La procédure « si la réponse se perd » (45 lignes) et les 14 s de reprises se réduisent à une règle. *Défaut* : une règle, « ouvrez la liste des relevés avant de recommencer ».
   *Recommandation* : ce défaut (décision du 2026-12-04 sur les cas rares). Variante : garder les cinq règles qui protègent contre un doublon.
 - **Q5 — Le conseil de fréquence** (« importez au moins une fois par semaine », R111) n'a aucun fondement dans le code. *Défaut* : retiré. *Variante* : le garder comme conseil, hors partie (c).
@@ -199,7 +203,7 @@ une écriture passée à la main et non rattachée, que Kesh ne voit pas.
 ### Modules touchés (règle de splitting)
 
 Aucun module de production. Fichiers : `import-bancaire.tex`, la note de `a-propos-de-ce-manuel.tex` (une ligne), `utilisateur/annexes.tex` (entrées de l'annexe), `77-10-inventaire-regles.md`, trois captures hors dépôt
-(`kesh-gate-logs/`). **Vingt et une sections pour un chapitre** : voir le signal de splitting.
+(`kesh-gate-logs/`). **Vingt et une sections pour un chapitre** : voir la scission proposée.
 
 ### Ce qui doit rester vrai
 
@@ -211,9 +215,10 @@ Aucun module de production. Fichiers : `import-bancaire.tex`, la note de `a-prop
 
 `docs/manual/guide-de-redaction.md`, `docs/manual/shared/gabarit-section.tex`, `utilisateur/facturation.tex` (modèle), `77-23-admin-monitoring-conformite.md` et `77-17-admin-prerequis-installation.md` (fiches modèles),
 `crates/kesh-api/src/routes/{bank_imports,bank_profiles,bank_statements_manual,bank_import_fingerprint,wise_imports,wise,paypal,stripe,provider_accept}.rs`, `crates/kesh-import/src/{csv,camt053,paypal,stripe,wise}`,
-`crates/kesh-core/src/bank_imports.rs`, `crates/kesh-core/src/bank_imports/manual.rs`, `frontend/src/lib/features/bank-import/`, `crates/kesh-i18n/locales/fr-CH/messages.ftl`.
+`crates/kesh-core/src/bank_imports.rs`, `crates/kesh-reconciliation/src/{wise,provider_review}.rs`, `crates/kesh-core/src/bank_imports/manual.rs`, `frontend/src/lib/features/bank-import/`, `crates/kesh-i18n/locales/fr-CH/messages.ftl`.
 
 ## Change Log
 
-- 2026-12-09 : fiche rédigée (Sonnet 5.5), inventaire de 174 lignes (112 + 29 + 15 + 18), 2 promesses non tenues, 5 affirmations douteuses, 16 règles omises, 55 lignes à relever à l'étape 0. Signal de splitting déclaré (Q1).
+- 2026-12-09 : fiche rédigée (Sonnet 5.5), inventaire de 174 lignes (112 + 29 + 15 + 18), 2 promesses non tenues, 5 affirmations douteuses, 16 règles omises, 42 lignes à relever à l'étape 0. Scission proposée (Q1).
   Validation non commencée ; la validation P1 (Opus, complète) est décrite dans `77-10-validate-prompt-p1.md`.
+- 2026-12-09 : validation P1 (Opus) 0/0/4/9, recomptes justes, remédiée en un lot (Sonnet 5.5), chaque prémisse relue au code. MEDIUM : M1 (R099 : l'exception de devise vaut pour tout prestataire, Wise compris, `bank_accounts.rs:505-512, 1069-1080, 1426`), M2 (R225 : exemple `FEE-TRANSFER` faux, P9, #1665), M3 (T4 et T7 : place de `\keshfintroisparties` et de « Détection des doublons »), M4 (P8 « dans cette version », regex d'AC2). LOW : G26 ne tranche pas Q3 (L1), place de `sec:import-dans-kesh` et `sec:import-csv` (L2), en-têtes de l'inventaire et renvois Q (L3), recoupements et issues (L4), scission = choix de taille (L5), B2 renvoie à B9 (L6), P4 précisée (L7), crate `kesh-reconciliation` (L8), R024 borne aussi PayPal, Stripe, Wise (L9). Treize lignes « à relever » relevées (R038, R097, R047, R209, R213, R216, R220, R223, R411, R416 et trois gardes de compte) : 42 restent. Passe P2 complète (Sonnet) : `77-10-validate-prompt-p2.md`.
