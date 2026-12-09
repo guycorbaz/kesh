@@ -3357,6 +3357,7 @@ supplier-invoices-detail-reference = Riferimento
 supplier-invoices-detail-title = Fattura fornitore
 supplier-invoices-empty = Nessuna fattura fornitore registrata.
 supplier-invoices-empty-filtered = Nessuna fattura « { $status } ».
+supplier-invoices-empty-filtered-several = Nessuna fattura corrisponde agli stati scelti.
 supplier-invoices-empty-active = Nessuna fattura fornitore da mostrare: le fatture annullate sono nascoste.
 supplier-invoices-err-lines = Ogni riga richiede una descrizione, un importo e un conto di costo.
 supplier-invoices-err-supplier = Seleziona un fornitore.
@@ -3414,9 +3415,9 @@ supplier-invoices-status-open = Convalidata
 supplier-invoices-status-paid = Pagata
 supplier-invoices-status-cancelled = Annullata
 # Story v017-4b (#849) — il ciclo bozza → convalidata → pagata.
-supplier-invoices-show-cancelled = Mostra le fatture annullate
-supplier-invoices-filter-status = Sono mostrate solo le fatture « { $status } », tutti gli esercizi.
-supplier-invoices-filter-show-all = Mostra tutte le fatture
+# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+supplier-invoices-status-filter-legend = Stato
+supplier-invoices-status-reset = Stati predefiniti
 supplier-invoices-count-one = { $count } fattura
 supplier-invoices-count-other = { $count } fatture
 supplier-invoices-purchase-entry-link = Vedi la scrittura d'acquisto

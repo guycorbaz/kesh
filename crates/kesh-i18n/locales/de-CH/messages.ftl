@@ -3356,6 +3356,7 @@ supplier-invoices-detail-reference = Referenz
 supplier-invoices-detail-title = Lieferantenrechnung
 supplier-invoices-empty = Keine Lieferantenrechnung erfasst.
 supplier-invoices-empty-filtered = Keine Rechnung mit dem Status « { $status } ».
+supplier-invoices-empty-filtered-several = Keine Rechnung entspricht den gewählten Status.
 supplier-invoices-empty-active = Keine Lieferantenrechnung anzuzeigen: stornierte Rechnungen sind ausgeblendet.
 supplier-invoices-err-lines = Jede Zeile erfordert eine Beschreibung, einen Betrag und ein Aufwandskonto.
 supplier-invoices-err-supplier = Wählen Sie einen Lieferanten.
@@ -3413,9 +3414,9 @@ supplier-invoices-status-open = Validiert
 supplier-invoices-status-paid = Bezahlt
 supplier-invoices-status-cancelled = Storniert
 # Story v017-4b (#849) — der Zyklus Entwurf → validiert → bezahlt.
-supplier-invoices-show-cancelled = Stornierte Rechnungen anzeigen
-supplier-invoices-filter-status = Nur Rechnungen mit dem Status « { $status } » werden angezeigt, alle Geschäftsjahre.
-supplier-invoices-filter-show-all = Alle Rechnungen anzeigen
+# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+supplier-invoices-status-filter-legend = Status
+supplier-invoices-status-reset = Standardstatus
 supplier-invoices-count-one = { $count } Rechnung
 supplier-invoices-count-other = { $count } Rechnungen
 supplier-invoices-purchase-entry-link = Einkaufsbuchung anzeigen

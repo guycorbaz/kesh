@@ -3397,6 +3397,7 @@ supplier-invoices-detail-reference = Référence
 supplier-invoices-detail-title = Facture fournisseur
 supplier-invoices-empty = Aucune facture fournisseur enregistrée.
 supplier-invoices-empty-filtered = Aucune facture « { $status } ».
+supplier-invoices-empty-filtered-several = Aucune facture ne correspond aux statuts choisis.
 supplier-invoices-empty-active = Aucune facture fournisseur à afficher : les factures annulées sont masquées.
 supplier-invoices-err-lines = Chaque ligne requiert une description, un montant et un compte de charge.
 supplier-invoices-err-supplier = Sélectionnez un fournisseur.
@@ -3456,9 +3457,9 @@ supplier-invoices-status-cancelled = Annulée
 # Story v017-4b (#849) — l'écran du cycle brouillon → validée → payée : liste, fiche,
 # édition d'un brouillon, formulaire (#853, #830, #835). L'état stocké `open` se nomme
 # « validée » (décision Q4, C-v017-4-24).
-supplier-invoices-show-cancelled = Afficher les factures annulées
-supplier-invoices-filter-status = Seules les factures « { $status } » sont affichées, tous exercices confondus.
-supplier-invoices-filter-show-all = Afficher toutes les factures
+# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+supplier-invoices-status-filter-legend = Statut
+supplier-invoices-status-reset = Statuts par défaut
 supplier-invoices-count-one = { $count } facture
 supplier-invoices-count-other = { $count } factures
 supplier-invoices-purchase-entry-link = Voir l'écriture d'achat

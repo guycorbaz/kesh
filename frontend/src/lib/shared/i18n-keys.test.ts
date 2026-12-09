@@ -1493,7 +1493,9 @@ const ATTENDU = {
 	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = 4331, puis +1 (revue P1, L3 : `error-unexpected` du refus d'un envoi périmé) = **4332**, relevé par la garde.
 	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
 	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
-	// Fusion de la 98-4 dans la 99-3 (étape 0) : les deux côtés gardés ; 4332 + 3 = **4335**, à confirmer par la garde.
+	// Fusion de la 98-4 dans la 99-3 (étape 0) : les deux côtés gardés ; 4332 + 3 = **4335**, confirmé par la garde.
+	// Story 99-3 (#1584) : **4335 → 4335** (inchangé, confirmé par la garde) — trois sites retirés (`supplier-invoices-show-cancelled`,
+	// `-filter-status`, `-filter-show-all`), trois neufs (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
 	sitesTotal: 4335,
 	sitesNonResolus: 31,
 	relais: 6,

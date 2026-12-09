@@ -3362,6 +3362,7 @@ supplier-invoices-detail-reference = Reference
 supplier-invoices-detail-title = Supplier invoice
 supplier-invoices-empty = No supplier invoice recorded.
 supplier-invoices-empty-filtered = No « { $status } » invoice.
+supplier-invoices-empty-filtered-several = No invoice matches the chosen statuses.
 supplier-invoices-empty-active = No supplier invoice to show: cancelled invoices are hidden.
 supplier-invoices-err-lines = Each line requires a description, an amount and an expense account.
 supplier-invoices-err-supplier = Select a supplier.
@@ -3419,9 +3420,9 @@ supplier-invoices-status-open = Validated
 supplier-invoices-status-paid = Paid
 supplier-invoices-status-cancelled = Cancelled
 # Story v017-4b (#849) — the draft → validated → paid cycle.
-supplier-invoices-show-cancelled = Show cancelled invoices
-supplier-invoices-filter-status = Only « { $status } » invoices are shown, all fiscal years.
-supplier-invoices-filter-show-all = Show all invoices
+# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+supplier-invoices-status-filter-legend = Status
+supplier-invoices-status-reset = Default statuses
 supplier-invoices-count-one = { $count } invoice
 supplier-invoices-count-other = { $count } invoices
 supplier-invoices-purchase-entry-link = View the purchase entry

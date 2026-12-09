@@ -70,6 +70,7 @@
 		SupplierInvoiceStatus,
 	} from '$lib/features/supplier-invoices/supplier-invoices.types';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
 	/** Taille de page par défaut et bornes de `?limit=` — celles du serveur. */
@@ -203,6 +204,12 @@
 		navigate({ status: statusFilterParam(next), cancelled: null, offset: null });
 	}
 
+	/** « Statuts par défaut » : retire `status` et `cancelled`, garde `q`, `sort`, `order`, `limit`. */
+	function resetStatuses(e: MouseEvent): void {
+		e.preventDefault();
+		navigate({ status: null, cancelled: null, offset: null });
+	}
+
 	/**
 	 * Revue P1 (B-4 = E-8) — le jeton de la dernière lecture : deux bascules rapprochées des
 	 * cases lancent deux lectures ; seule la réponse de la plus récente s'affiche, sans
@@ -291,13 +298,10 @@
 	{/each}
 	{#if !isDefault}
 		<a
-			class="text-primary underline"
+			class={LINK_CLASS}
 			href="/supplier-invoices"
 			data-testid="supplier-invoices-status-reset"
-			onclick={(e) => {
-				e.preventDefault();
-				navigate({ status: null, cancelled: null, offset: null });
-			}}
+			onclick={resetStatuses}
 		>
 			{i18nMsg('supplier-invoices-status-reset', 'Statuts par défaut')}
 		</a>
