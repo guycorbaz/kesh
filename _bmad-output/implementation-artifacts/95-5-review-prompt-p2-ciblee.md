@@ -2,7 +2,7 @@
 
 **Lentille unique : la remédiation de la revue P1 n'a-t-elle rien cassé ni laissé de symptôme ?** Elle ne porte que sur le commit de remédiation de la 95-5 (le dernier commit de la branche `story/95-5-accueil-graphiques-et-exercice`, titre « 95-5 : remédiation de la revue de code P1 ») ; la fusion de `origin/main` (v0.25.1) qui le précède n'est lue que pour ses conflits résolus.
 
-Lecture seule. **Interdits** : écrire un fichier du dépôt, `git commit`, `git push`, `git merge`, `scripts/prepare-release.sh` et tout script qui écrit, démarrer ou recréer le conteneur MariaDB, toucher une base autre que les bases éphémères de `#[sqlx::test]`, publier sur GitHub. Chemins absolus ; le worktree est `/home/gcorbaz/devel/kesh-95-5`.
+Lecture seule. **Interdits** : écrire un fichier du dépôt, `git commit`, `git push`, `git merge`, `scripts/prepare-release.sh` et tout script qui écrit, démarrer ou recréer le conteneur MariaDB, toucher une base autre que les bases éphémères de `#[sqlx::test]`, publier sur GitHub. Chemins absolus ; le worktree est `kesh-95-5`.
 
 ## À lire
 `git diff <commit-de-fusion>..HEAD` (un diff unique aplati), la fiche `_bmad-output/implementation-artifacts/95-5-accueil-graphiques-et-exercice.md` (Change Log, entrée « Passe P1 de revue de code »), `kesh-gate-logs/e95/95-5/revue-P1.md` (les neuf LOW).
@@ -18,7 +18,7 @@ Lecture seule. **Interdits** : écrire un fichier du dépôt, `git commit`, `git
 8. Captures : `kesh-gate-logs/e95/95-5/captures/1b-*` et `2-*` (1440 px et étroit) montrent les trois tuiles remplies et l'ordre voulu.
 
 ## Ce que tu ne fais pas
-Pas de relance de la suite complète ni de l'E2E. Un test ciblé en lecture seule est permis (`cargo nextest run -E 'binary(homepage_summary_e2e)'` sous `scripts/mem-guard.sh` et `flock /home/gcorbaz/devel/kesh-gate-logs/.gate.lock`).
+Pas de relance de la suite complète ni de l'E2E. Un test ciblé en lecture seule est permis (`cargo nextest run -E 'binary(homepage_summary_e2e)'` sous `scripts/mem-guard.sh` et `flock kesh-gate-logs/.gate.lock`).
 
 ## Rendu
 Décompte `CRITICAL/HIGH/MEDIUM/LOW`, chaque finding avec fichier et ligne, **liste des axes exercés et non exercés** (un « 0 finding » sans cette liste ne compte pas), et pour tout finding CRITICAL ou HIGH l'extrait de code cité (`grep -nF`).

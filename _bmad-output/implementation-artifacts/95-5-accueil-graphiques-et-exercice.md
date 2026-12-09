@@ -2,7 +2,7 @@
 
 Status: done
 
-*Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement). Worktree `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord` (partie de `origin/main` à la v0.25.0 ; la story se développera sur `story/95-5-accueil-graphiques-et-exercice`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issues : **#1950** (graphiques avant les tuiles, P3) et **#1951** (choix de l'exercice, P3), milestone v0.26.0. Décisions de Guy du 2026-12-07, lues dans les deux issues (aucun commentaire). Aucune migration.*
+*Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement). Worktree `kesh-e95`, branche `epic/95-tableau-de-bord` (partie de `origin/main` à la v0.25.0 ; la story se développera sur `story/95-5-accueil-graphiques-et-exercice`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issues : **#1950** (graphiques avant les tuiles, P3) et **#1951** (choix de l'exercice, P3), milestone v0.26.0. Décisions de Guy du 2026-12-07, lues dans les deux issues (aucun commentaire). Aucune migration.*
 
 ## Story
 

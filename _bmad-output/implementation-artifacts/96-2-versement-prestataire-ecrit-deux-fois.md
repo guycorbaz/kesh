@@ -2,7 +2,7 @@
 
 Status: drafted
 
-*Fiche réécrite le 2026-12-08 (agent de rédaction, Opus 5.5, pour l'orchestrateur) après la décision de Guy du 2026-12-08, qui remplace celle du 2026-12-07. Workflow `bmad-create-story`, sans développement. Worktree `/home/gcorbaz/devel/kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-2-versement-prestataire-ecrit-deux-fois`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1850 (P2, `bug`, milestone v0.26.0)**. Ex-89-3. Modèle de forme : `96-1-lot-reglement-arrondi.md`.*
+*Fiche réécrite le 2026-12-08 (agent de rédaction, Opus 5.5, pour l'orchestrateur) après la décision de Guy du 2026-12-08, qui remplace celle du 2026-12-07. Workflow `bmad-create-story`, sans développement. Worktree `kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-2-versement-prestataire-ecrit-deux-fois`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1850 (P2, `bug`, milestone v0.26.0)**. Ex-89-3. Modèle de forme : `96-1-lot-reglement-arrondi.md`.*
 
 **Décision de Guy du 2026-12-08 : « ok pour la version de Beat »** : des signaux gradués (bleu, jaune, orange, rouge) au lieu d'un refus fondé sur le montant. La décision du 2026-12-07 (refuser l'acceptation si une réception du même montant est comptabilisée à cinq jours près) est **retirée**. Cette fiche ne livre que ce qui ferme #1850 : le **bleu**, dans la revue des prestataires. Les autres niveaux relèvent d'autres écrans et vont en § *Suites proposées*, sous forme d'issues prêtes à ouvrir.
 

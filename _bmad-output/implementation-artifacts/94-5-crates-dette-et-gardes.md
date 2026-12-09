@@ -148,7 +148,7 @@ Opus 5.5 (développement, reprise du 2026-12-08 après arrêt de l'agent précé
 
 ### Debug Log References
 
-`/home/gcorbaz/devel/kesh-gate-logs/e94/94-5/` : `gate-fmt.log`, `gate-clippy.log`, `gate-nextest.log`. Recette visuelle : faite par l'orchestrateur, sept captures dans `kesh-gate-logs/e94/94-5/recette/` (`1-defaut-niveau3-{fr,de,it,en}.png`, `2-apercu-niveau3-fr.png`, `3-restauration-confirmation-fr.png`, `4-apres-restauration-fr.png`), relues et conformes ; **les traductions de, it et en sont soumises à Guy, non validées**.
+`kesh-gate-logs/e94/94-5/` : `gate-fmt.log`, `gate-clippy.log`, `gate-nextest.log`. Recette visuelle : faite par l'orchestrateur, sept captures dans `kesh-gate-logs/e94/94-5/recette/` (`1-defaut-niveau3-{fr,de,it,en}.png`, `2-apercu-niveau3-fr.png`, `3-restauration-confirmation-fr.png`, `4-apres-restauration-fr.png`), relues et conformes ; **les traductions de, it et en sont soumises à Guy, non validées**.
 
 ### Completion Notes List
 

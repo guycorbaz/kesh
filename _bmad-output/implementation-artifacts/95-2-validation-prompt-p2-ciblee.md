@@ -10,9 +10,9 @@ envoi, clôture…). » Q2, Q3, Q4 sont des choix de l'orchestrateur.
   règles). **Contexte frais. Passe ciblée** : une seule lentille, la **fidélité de la remédiation**, sur le seul commit
   `git log -1 --format=%h -- _bmad-output/implementation-artifacts/95-2-validation-prompt-p2-ciblee.md` (le commit qui ajoute ce fichier ;
   diff : `git show <hash>`). Donne-toi un diff unique aplati. Langue du rapport : français.
-- Worktree : `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord`. Fiche :
-  `/home/gcorbaz/devel/kesh-e95/_bmad-output/implementation-artifacts/95-2-validation-facture-immuable.md`. Rapport P1 (les findings
-  V1-1 à V1-10 et leur remède) : `/home/gcorbaz/devel/kesh-gate-logs/s95-2/validation-p1.md`.
+- Worktree : `kesh-e95`, branche `epic/95-tableau-de-bord`. Fiche :
+  `kesh-e95/_bmad-output/implementation-artifacts/95-2-validation-facture-immuable.md`. Rapport P1 (les findings
+  V1-1 à V1-10 et leur remède) : `kesh-gate-logs/s95-2/validation-p1.md`.
 - Lis d'abord le `CLAUDE.md` du worktree (Review Iteration Rule, passe ciblée, Propagation post-patch, Inventorier les sites NON
   RÉSOLUS, « Toute règle visible s'écrit au manuel », « Une promesse fausse dans la documentation »).
 
@@ -26,7 +26,7 @@ Tu n'écris **aucun fichier** hors de ton rapport. Tu ne lances **ni** `cargo`, 
 un fichier, **ni** `pkill`, `killall`, `kill` par motif, **ni** `python3` ou tout interpréteur. Rien sous `~/kesh/`. Permis : `git log`,
 `git show`, `git diff`, `git grep`, `grep`, `sed -n`, `cat`, `ls`, `wc`, `pdftotext … -` (en tube), `gh … view|list`.
 
-Rapport : **`/home/gcorbaz/devel/kesh-gate-logs/s95-2/validation-p2.md`** (le seul fichier que tu écris, par l'outil d'écriture).
+Rapport : **`kesh-gate-logs/s95-2/validation-p2.md`** (le seul fichier que tu écris, par l'outil d'écriture).
 
 ## Axes (chacun exercé, ou déclaré non exercé avec sa raison)
 

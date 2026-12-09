@@ -4,7 +4,7 @@ Tu es une lentille de validation **adversariale**, en contexte frais. Tu écris 
 
 ## Objet et périmètre
 
-Fiche `_bmad-output/implementation-artifacts/94-10-soldes-separateur-milliers.md`, branche `story/94-10-soldes-separateur-milliers` (worktree `/home/gcorbaz/devel/kesh-94-10`). Le diff à relire est celui du **dernier commit** (`git show HEAD`, hors le commit de fusion de la tête de l'Epic 94 qui le précède : ne relis pas la fusion). Il touche la fiche, ce prompt, `sprint-status.yaml` et `_bmad-output/planning-artifacts/epic-94-nettoyage-issues-simples.md`. Le rapport de la P1 : `/home/gcorbaz/devel/kesh-gate-logs/e94/94-10/validation-P1.md` (M1, L1 à L7). Lis d'abord `CLAUDE.md` (§ *Review Iteration Rule*, § *La passe ciblée*, § *Le prompt d'une passe doit NOMMER le manuel*, § *Une passe déclare ses axes exercés*, § *Les cas rares s'écrivent*).
+Fiche `_bmad-output/implementation-artifacts/94-10-soldes-separateur-milliers.md`, branche `story/94-10-soldes-separateur-milliers` (worktree `kesh-94-10`). Le diff à relire est celui du **dernier commit** (`git show HEAD`, hors le commit de fusion de la tête de l'Epic 94 qui le précède : ne relis pas la fusion). Il touche la fiche, ce prompt, `sprint-status.yaml` et `_bmad-output/planning-artifacts/epic-94-nettoyage-issues-simples.md`. Le rapport de la P1 : `kesh-gate-logs/e94/94-10/validation-P1.md` (M1, L1 à L7). Lis d'abord `CLAUDE.md` (§ *Review Iteration Rule*, § *La passe ciblée*, § *Le prompt d'une passe doit NOMMER le manuel*, § *Une passe déclare ses axes exercés*, § *Les cas rares s'écrivent*).
 
 ## Lentille unique : la remédiation est-elle vraie au code et complète ?
 

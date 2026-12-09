@@ -4,7 +4,7 @@ Tu es une lentille de revue de code **adversariale**, en contexte frais, **une s
 
 ## Objet
 
-Trois commits seulement : `188ace832` (sonde shellcheck réduite à une ligne), `e8153c8e7` (trois constats shellcheck de forme) et le commit de remédiation des six LOW de la P1 (`git log --grep '94-7 : six LOW de la revue P1' --format=%H`). Diff aplati : `git diff 188ace832^ HEAD -- scripts .github docs _bmad-output/implementation-artifacts/94-7-outillage-ci-scripts.md`. Rapport de la P1 : `/home/gcorbaz/devel/kesh-gate-logs/e94/94-7/revue-P1.md`. Lis d'abord `CLAUDE.md` (§ *Review Iteration Rule*, § *Les cas rares s'écrivent, ils ne se codent pas*).
+Trois commits seulement : `188ace832` (sonde shellcheck réduite à une ligne), `e8153c8e7` (trois constats shellcheck de forme) et le commit de remédiation des six LOW de la P1 (`git log --grep '94-7 : six LOW de la revue P1' --format=%H`). Diff aplati : `git diff 188ace832^ HEAD -- scripts .github docs _bmad-output/implementation-artifacts/94-7-outillage-ci-scripts.md`. Rapport de la P1 : `kesh-gate-logs/e94/94-7/revue-P1.md`. Lis d'abord `CLAUDE.md` (§ *Review Iteration Rule*, § *Les cas rares s'écrivent, ils ne se codent pas*).
 
 ## Lentille unique
 

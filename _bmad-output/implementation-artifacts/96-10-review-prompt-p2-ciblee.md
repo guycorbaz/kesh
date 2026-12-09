@@ -1,10 +1,10 @@
 # Prompt — passe ciblée P2 de la story 96-10 (#1880), Sonnet, une seule lentille
 
 Tu relis, en contexte frais, **le seul commit de remédiation** de la revue P1 (Opus, `73af4a76a`, 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW) de la
-story **96-10** de Kesh (Rust/Axum, SvelteKit 5), worktree `/home/gcorbaz/devel/kesh-96-10`, branche `story/96-10-payer-facture-en-lot`.
-Diff : `git -C /home/gcorbaz/devel/kesh-96-10 diff 73af4a76a HEAD -- . ':!_bmad-output'` (aplati ; les fiches se lisent à part). Rapport en français.
+story **96-10** de Kesh (Rust/Axum, SvelteKit 5), worktree `kesh-96-10`, branche `story/96-10-payer-facture-en-lot`.
+Diff : `git -C kesh-96-10 diff 73af4a76a HEAD -- . ':!_bmad-output'` (aplati ; les fiches se lisent à part). Rapport en français.
 Fiche : `_bmad-output/implementation-artifacts/96-10-payer-facture-en-lot.md` (Change Log, Dev Agent Record). Journaux (lecture seule) :
-`/home/gcorbaz/devel/kesh-gate-logs/s96-10/` (`front2.log`, `mut-l3.log`, `textes2.log`, `e2e-fr.log`, `e2e-de.log`, `captures/`).
+`kesh-gate-logs/s96-10/` (`front2.log`, `mut-l3.log`, `textes2.log`, `e2e-fr.log`, `e2e-de.log`, `captures/`).
 
 ## Lentille unique : chaque correctif L1 à L6 fait-il ce que le Change Log dit, sans rien casser ?
 
@@ -18,7 +18,7 @@ Greper le symptôme : « Zahlungslauf » restant dans les clés qui parlent d'un
 
 ## Interdits absolus
 
-Lecture seule : aucun fichier écrit hormis `/home/gcorbaz/devel/kesh-gate-logs/s96-10/review-p2-sonnet.md`. Aucun `rm`, `kill`, `pkill`, `killall` ; aucun `git` qui écrit ;
+Lecture seule : aucun fichier écrit hormis `kesh-gate-logs/s96-10/review-p2-sonnet.md`. Aucun `rm`, `kill`, `pkill`, `killall` ; aucun `git` qui écrit ;
 ni `python3`, `perl`, `node`/`npm`/`npx`, `bash -c`, `jq`, `make`, `latexmk`, `cargo`, `docker`, `mariadb`, `sqlx`, `curl`, `playwright`, `vitest` ; ni
 **`scripts/prepare-release.sh`**, `scripts/test-fast.sh`, `scripts/gate-ci.sh`, `scripts/recette-montee.sh`, `scripts/mem-guard.sh`, `scripts/langage-clair.py` ni aucun script mutant. Rien sous `~/kesh/`.
 

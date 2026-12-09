@@ -8,9 +8,9 @@ D1 (2026-12-07) et D2 (2026-12-08, voie A), non rejugées. Aucune migration.
 - **Modèle : Haiku** (la passe P1 était Opus 5.5, la remédiation Sonnet 5.5). **Contexte frais. Passe ciblée** : une seule lentille, la
   **fidélité de la remédiation**, sur le seul commit qui ajoute ce fichier : `git log -1 --format=%h -- _bmad-output/implementation-artifacts/95-1-validation-prompt-p2-ciblee.md`
   puis `git show <hash>` (donne-toi un diff unique aplati). Langue du rapport : français.
-- Worktree : `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord`. Fiche :
-  `/home/gcorbaz/devel/kesh-e95/_bmad-output/implementation-artifacts/95-1-accueil-ecart-releve-manuel.md`. Rapport P1 (M1, M2, L1 à L8) :
-  `/home/gcorbaz/devel/kesh-gate-logs/e95/95-1-validation-p1.md`.
+- Worktree : `kesh-e95`, branche `epic/95-tableau-de-bord`. Fiche :
+  `kesh-e95/_bmad-output/implementation-artifacts/95-1-accueil-ecart-releve-manuel.md`. Rapport P1 (M1, M2, L1 à L8) :
+  `kesh-gate-logs/e95/95-1-validation-p1.md`.
 - Lis d'abord le `CLAUDE.md` du worktree (Review Iteration Rule, passe ciblée, Propagation post-patch, Inventorier les sites NON RÉSOLUS,
   « Toute règle visible s'écrit au manuel », « Les cas rares s'écrivent, ils ne se codent pas », Haiku : grep ground-truth).
 
@@ -24,7 +24,7 @@ Tu n'écris **aucun fichier** hors de ton rapport. Tu ne lances **ni** `cargo`, 
 par motif, **ni** `python3` ou tout interpréteur. Rien sous `~/kesh/`. Permis : `git log`, `git show`, `git diff`, `git grep`, `grep -nF`,
 `sed -n`, `cat`, `ls`, `wc`, `pdftotext … -` (en tube), `gh … view|list`.
 
-Rapport : **`/home/gcorbaz/devel/kesh-gate-logs/e95/95-1-validation-p2.md`** (le seul fichier que tu écris, par l'outil d'écriture).
+Rapport : **`kesh-gate-logs/e95/95-1-validation-p2.md`** (le seul fichier que tu écris, par l'outil d'écriture).
 
 ## Axes (chacun exercé, ou déclaré non exercé avec sa raison)
 

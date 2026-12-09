@@ -6,16 +6,16 @@ champ additif `openPaymentBatch { id, requestedExecutionDate } | null` à la vue
 dont une ligne non libérée engage la facture) ; la fiche remplace alors le formulaire « Payer » par un avis qui nomme le lot et sa date
 et y mène, pour tous les rôles. **Le refus du serveur (`POST …/pay` → `409 ILLEGAL_STATE_TRANSITION`) ne change pas.**
 
-Worktree `/home/gcorbaz/devel/kesh-96-10`, branche `story/96-10-payer-facture-en-lot`, partie de `epic/96-corrections-p2` (fiche
-rédigée à `db823393a`). Diff à relire, **aplati** : `git -C /home/gcorbaz/devel/kesh-96-10 diff db823393a <dernier commit de code>` (le
+Worktree `kesh-96-10`, branche `story/96-10-payer-facture-en-lot`, partie de `epic/96-corrections-p2` (fiche
+rédigée à `db823393a`). Diff à relire, **aplati** : `git -C kesh-96-10 diff db823393a <dernier commit de code>` (le
 dernier commit de code est celui qui précède les commits « fiche » de fin ; vérifie par `git log --stat`). Langue du rapport : français.
 Modèle : **Opus**, contexte frais.
 
 Lis d'abord la fiche `_bmad-output/implementation-artifacts/96-10-payer-facture-en-lot.md` en entier (AC 1 à 7, tâches, Dev Agent Record,
 Change Log), puis recoupe le Dev Agent Record avec les journaux hors dépôt (lecture seule)
-`/home/gcorbaz/devel/kesh-gate-logs/s96-10/` : `db-tests.log`, `api-tests.log`, `mut-front.log`, `mut-rust.log`, `clippy.log`,
+`kesh-gate-logs/s96-10/` : `db-tests.log`, `api-tests.log`, `mut-front.log`, `mut-rust.log`, `clippy.log`,
 `front.log`, `guards.log`, `e2e-*.log`, scripts `mut-*.sh`, `e2e-*.sh`. **Captures** (thème clair, base jetable `kesh_e2e_96_10`, données
-factices) : `/home/gcorbaz/devel/kesh-gate-logs/s96-10/captures/` — `21-avis-administrateur.png`, `22-avis-consultation.png`,
+factices) : `kesh-gate-logs/s96-10/captures/` — `21-avis-administrateur.png`, `22-avis-consultation.png`,
 `23-formulaire-apres-annulation.png`, `24-avis-allemand.png`. **Regarde-les** si ton outil lit les images et dis ce que tu y vois. ⚠️ Au moment de la rédaction de ce prompt, l'E2E et les captures sont **en file** (journaux `e2e-fr.log`, `e2e-de.log`, drapeau `e2e.fin`) : si un fichier manque, déclare-le axe non exercé, n'en suppose rien.
 
 ## Ce que tu vérifies (axes)
@@ -46,7 +46,7 @@ factices) : `/home/gcorbaz/devel/kesh-gate-logs/s96-10/captures/` — `21-avis-a
 
 ## Interdits absolus
 
-- **Lecture seule.** N'écris aucun fichier hormis ton rapport `/home/gcorbaz/devel/kesh-gate-logs/s96-10/review-p1-opus.md`. Aucune redirection
+- **Lecture seule.** N'écris aucun fichier hormis ton rapport `kesh-gate-logs/s96-10/review-p1-opus.md`. Aucune redirection
   (`>`, `>>`, `tee`) ailleurs, aucun fichier temporaire.
 - Aucun `rm`, `pkill`, `killall`, `kill`. Aucun `git` qui écrit (`checkout`, `commit`, `push`, `stash`, `reset`, `merge`, `rebase`).
 - Aucun interpréteur ni script qui écrit ou compile : ni `python3`, `perl`, `node`/`npm`/`npx`, `bash -c`, `jq` ; ni **`scripts/prepare-release.sh`**,

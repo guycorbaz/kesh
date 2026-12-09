@@ -168,7 +168,7 @@ Accordée par Guy le 2026-12-05 : la 94-1 touche plus de cinq modules du fronten
 **Rien n'a tourné à la clôture de ce fichier que ce qui est écrit ci-dessous.**
 
 #### Agent
-Opus 5.5 (`bmad-dev-story`), worktree `/home/gcorbaz/devel/kesh-94-1`, branche `story/94-1-textes-et-presentation` partie de `origin/epic/94-nettoyage-issues-simples`, reprise de `main` (`772c228c1`, merge `b0a84b181`).
+Opus 5.5 (`bmad-dev-story`), worktree `kesh-94-1`, branche `story/94-1-textes-et-presentation` partie de `origin/epic/94-nettoyage-issues-simples`, reprise de `main` (`772c228c1`, merge `b0a84b181`).
 
 #### Étape 0 (tâche 0)
 - `main` repris dans la branche (commit de fusion `b0a84b181`) : `772c228c1` (G18-ter, `MULTI_SOCIETE_TOTAL`) est dans l'arbre.
@@ -205,7 +205,7 @@ Rust (test) : `crates/kesh-api/tests/textes_coherents.rs`. Catalogues : quatre `
 
 #### Recette visuelle et gate de l'idefix
 - **Recette visuelle : NON réalisée à la clôture du premier développement ; réalisée ensuite (§ *Reprise…*).** Elle demande un build `cargo build -p kesh-api` et un build du frontend sous le verrou `/tmp/station-heavy.lock`, saturé (treize processus en file) ; aucune capture n'a été prise, `kesh-gate-logs/e94/94-1/captures/` est vide. Préparés hors dépôt : la base jetable `kesh_94_1` (créée), et le décor Playwright `kesh-gate-logs/e94/94-1/recette/` (`playwright.recette.config.ts`, `recette-94-1.spec.ts`, jamais exécuté), à lancer contre un backend de la branche sur `KESH_PORT=3194` avec `RECETTE_LANG` (fr pour tout, de, it, en pour les écrans à jointure) et `RECETTE_BROWSER_LOCALE=en-US` pour AC-14. Le build en file (`build-recette.log`) peut encore aboutir. **Non vus à l'écran** : AC-1, AC-2, AC-3 (deux captures), AC-7, AC-8, AC-10, AC-12, AC-13, AC-14 (navigateur en anglais), l'espace insécable posée, la variante sobre de D3 à trancher par Guy.
-- **Gate de l'idefix** : `/home/gcorbaz/devel/kesh-gate-logs/serveur/gate-distant.sh story/94-1-textes-et-presentation tout`, lancé en arrière-plan sur la tête `82de5abd2` (les commits suivants ne touchent que `_bmad-output/`) : run **`20261205-190846-story_94-1-textes-et-presentation-tout`**, journaux sous `kesh-gate-logs/idefix/<run>/` ; au moment d'écrire, en attente du verrou Rust sur l'idefix. **Aucun résultat à citer.** E2E : les huit assertions `reconciliation-*` et la spec `company-name-header` sont à surveiller en tête.
+- **Gate de l'idefix** : `kesh-gate-logs/serveur/gate-distant.sh story/94-1-textes-et-presentation tout`, lancé en arrière-plan sur la tête `82de5abd2` (les commits suivants ne touchent que `_bmad-output/`) : run **`20261205-190846-story_94-1-textes-et-presentation-tout`**, journaux sous `kesh-gate-logs/idefix/<run>/` ; au moment d'écrire, en attente du verrou Rust sur l'idefix. **Aucun résultat à citer.** E2E : les huit assertions `reconciliation-*` et la spec `company-name-header` sont à surveiller en tête.
 
 #### Reprise du gate local et de la recette (2026-12-05, Opus 5.5, worktree `kesh-94-1`)
 

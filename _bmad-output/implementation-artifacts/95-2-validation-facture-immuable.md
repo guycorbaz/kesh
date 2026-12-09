@@ -2,7 +2,7 @@
 
 Status: done
 
-*Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement), révisée le 2026-12-08 après la réponse de Guy à la question Q1, puis remédiée le même jour après la validation P1 (Opus, 0/0/1/9). Worktree `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord` (la story se développera sur `story/95-2-validation-facture-immuable`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issue : **#1877** (P2, `bug`, milestone v0.26.0, aucun commentaire ; ex-90-4 ; voir aussi #1845 et #440). **Décision D2 de Guy du 2026-12-08** (elle remplace celle du 2026-12-07) : le dialogue de validation dit « Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). » Sans migration, sans changement de l'API. Validation P1 remédiée ; passe ciblée suivante : prompt `95-2-validation-prompt-p2-ciblee.md`.*
+*Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement), révisée le 2026-12-08 après la réponse de Guy à la question Q1, puis remédiée le même jour après la validation P1 (Opus, 0/0/1/9). Worktree `kesh-e95`, branche `epic/95-tableau-de-bord` (la story se développera sur `story/95-2-validation-facture-immuable`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issue : **#1877** (P2, `bug`, milestone v0.26.0, aucun commentaire ; ex-90-4 ; voir aussi #1845 et #440). **Décision D2 de Guy du 2026-12-08** (elle remplace celle du 2026-12-07) : le dialogue de validation dit « Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). » Sans migration, sans changement de l'API. Validation P1 remédiée ; passe ciblée suivante : prompt `95-2-validation-prompt-p2-ciblee.md`.*
 
 ## Story
 
@@ -139,7 +139,7 @@ Développement le 2026-12-08 (Sonnet 5.5), branche `story/95-2-validation-factur
 - **T6** : grep du symptôme (`immuable`, `immutable`, `unveränderlich`, `immutabile`, `ne se modifie plus`, `rend la facture définitive`) sur `crates frontend docs website README.md` : restent seulement les sites justifiés par la fiche (autres objets : compte bancaire, exercice, facture fournisseur ; `de-CH:515` ; refus de modification Q3, suite #1955 ; sites historiques `kesh-specifications.txt`, `epics.md`).
 - AC6 : diff vide sur `crates/kesh-db/src` et `crates/kesh-api/src` (contrôlé par `git diff origin/main...HEAD --stat`).
 
-**Gates joués** (journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e95/95-2/`) : `npm run check` 0 erreur, 30 avertissements préexistants ; `lint-i18n-ownership` PASS ; `test:unit` 394 fichiers, 7038 tests verts ; `npm run build` réussi ; `cargo fmt --all -- --check` propre ; `cargo test -p kesh-i18n` 43 verts ; `cargo test -p kesh-api --test textes_coherents` 44 verts. **Gate complet et E2E complet : non joués** (à l'orchestrateur).
+**Gates joués** (journaux dans `kesh-gate-logs/e95/95-2/`) : `npm run check` 0 erreur, 30 avertissements préexistants ; `lint-i18n-ownership` PASS ; `test:unit` 394 fichiers, 7038 tests verts ; `npm run build` réussi ; `cargo fmt --all -- --check` propre ; `cargo test -p kesh-i18n` 43 verts ; `cargo test -p kesh-api --test textes_coherents` 44 verts. **Gate complet et E2E complet : non joués** (à l'orchestrateur).
 
 ### File List
 

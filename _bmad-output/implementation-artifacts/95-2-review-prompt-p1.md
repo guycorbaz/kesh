@@ -9,11 +9,11 @@ non touché) et Q4 sont des choix de l'orchestrateur : tu les juges comme tels.
 
 - **Modèle : Opus ou Sonnet, différent de celui qui a développé (Sonnet 5.5 ; donc Opus). Contexte frais. Passe complète** (jamais
   ciblée, jamais Haiku). Langue du rapport : français.
-- Worktree : `/home/gcorbaz/devel/kesh-95-2`, branche `story/95-2-validation-facture-immuable`. Diff : `git diff origin/epic/95-tableau-de-bord...HEAD`
+- Worktree : `kesh-95-2`, branche `story/95-2-validation-facture-immuable`. Diff : `git diff origin/epic/95-tableau-de-bord...HEAD`
   (à aplatir). Fiche : `_bmad-output/implementation-artifacts/95-2-validation-facture-immuable.md` (Dev Agent Record, File List, Change Log).
 - Lis d'abord le `CLAUDE.md` (Qualité du code, Recette visuelle, Review Iteration Rule, Propagation post-patch, Documentation à
   synchroniser, « Toute règle visible s'écrit au manuel », « Une promesse fausse dans la documentation ») et `docs/agents-orchestration.md`.
-- Captures : `/home/gcorbaz/devel/kesh-gate-logs/e95/95-2/capture/dialogue-validation-{fr,de,it,en}.png` (à regarder avec l'outil de lecture d'images).
+- Captures : `kesh-gate-logs/e95/95-2/capture/dialogue-validation-{fr,de,it,en}.png` (à regarder avec l'outil de lecture d'images).
 
 ## Interdits
 
@@ -25,7 +25,7 @@ Tu n'écris **aucun fichier** hors de ton rapport. Tu ne lances **ni** `cargo`, 
 interpréteur. Permis : `git log|show|diff|grep`, `grep`, `sed -n`, `cat`, `ls`, `wc`, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`
 (en tube), `gh … view|list`.
 
-Rapport : `/home/gcorbaz/devel/kesh-gate-logs/s95-2/review-p1.md` (le seul fichier que tu écris).
+Rapport : `kesh-gate-logs/s95-2/review-p1.md` (le seul fichier que tu écris).
 
 ## Axes (chacun exercé, ou déclaré non exercé avec sa raison ; un « 0 finding » sans cette liste ne compte pas)
 

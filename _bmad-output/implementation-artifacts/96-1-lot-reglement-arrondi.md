@@ -2,7 +2,7 @@
 
 Status: done
 
-*Fiche rédigée le 2026-12-07 (Opus 5.5), reprise le même jour (agent de rédaction, Sonnet 5.5) après la décision de Guy. Workflow `bmad-create-story`, sans développement. Worktree `/home/gcorbaz/devel/kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-1-lot-reglement-arrondi`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1844 (P2, `bug`, milestone v0.26.0)**. Ex-89-2.*
+*Fiche rédigée le 2026-12-07 (Opus 5.5), reprise le même jour (agent de rédaction, Sonnet 5.5) après la décision de Guy. Workflow `bmad-create-story`, sans développement. Worktree `kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-1-lot-reglement-arrondi`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1844 (P2, `bug`, milestone v0.26.0)**. Ex-89-2.*
 
 **Décision de Guy du 2026-12-07 : refuser, dans un lot de paiement, une facture fournisseur dont le total est sous le centime, avec un message qui dit comment la corriger.** C'est le remède B de la première rédaction ; le remède A (écart écrit au compte de différences d'arrondi) est écarté, ainsi que C (écart aux créanciers).
 

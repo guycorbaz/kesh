@@ -9,9 +9,9 @@ Q2, Q3 et Q4 sont des **choix de l'orchestrateur**, non décidés par Guy : tu l
 
 - **Modèle : Opus** (ou Sonnet si Opus manque ; la passe suivante change de modèle). **Contexte frais. Passe complète** (première
   passe : jamais ciblée, jamais Haiku). Langue du rapport : français.
-- Worktree : `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord`. Fiche :
-  `/home/gcorbaz/devel/kesh-e95/_bmad-output/implementation-artifacts/95-2-validation-facture-immuable.md`. Fichier d'epic :
-  `/home/gcorbaz/devel/kesh-e95/_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`.
+- Worktree : `kesh-e95`, branche `epic/95-tableau-de-bord`. Fiche :
+  `kesh-e95/_bmad-output/implementation-artifacts/95-2-validation-facture-immuable.md`. Fichier d'epic :
+  `kesh-e95/_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`.
 - Lis d'abord : le `CLAUDE.md` du worktree (Qualité du code, Recette visuelle, Review Iteration Rule, Inventorier les sites NON
   RÉSOLUS, Propagation post-patch, Priorités des défauts, Issue Tracking Rule, Règle de splitting préventif, Documentation à
   synchroniser, « Toute règle visible s'écrit au manuel », « Une promesse fausse dans la documentation ») ;
@@ -29,7 +29,7 @@ même dans le scratchpad), **ni** `pkill`, `killall` ni `kill` par motif, **ni**
 `grep`, `sed -n`, `cat`). Rien sous `~/kesh/`. Permis : `git log`, `git show`, `git diff`, `git grep`, `grep`, `sed -n`, `cat`, `ls`,
 `wc`, `pdftotext … -` (vers la sortie standard, **en tube**, jamais vers un fichier), `gh … view|list`.
 
-Rapport : **`/home/gcorbaz/devel/kesh-gate-logs/s95-2/validation-p1.md`** (le seul fichier que tu écris, par l'outil d'écriture).
+Rapport : **`kesh-gate-logs/s95-2/validation-p1.md`** (le seul fichier que tu écris, par l'outil d'écriture).
 
 ## Axes (chacun exercé, ou déclaré non exercé avec sa raison)
 

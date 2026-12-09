@@ -2,7 +2,7 @@
 
 Status: done
 
-*Fiche rédigée le 2026-12-07 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur), réécrite le même jour sur le remède D après la validation P1 (Opus 5.5). Workflow `bmad-create-story`, sans développement. Worktree `/home/gcorbaz/devel/kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-4-comptes-bancaires-relecture-perimee`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1856 (P2, `bug`, milestone v0.26.0 ; priorité gardée par l'orchestrateur)**. Ex-89-5. Modèle de forme : `96-1-lot-reglement-arrondi.md`. Le remède est un **choix technique de l'orchestrateur**, non une décision de Guy.*
+*Fiche rédigée le 2026-12-07 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur), réécrite le même jour sur le remède D après la validation P1 (Opus 5.5). Workflow `bmad-create-story`, sans développement. Worktree `kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-4-comptes-bancaires-relecture-perimee`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1856 (P2, `bug`, milestone v0.26.0 ; priorité gardée par l'orchestrateur)**. Ex-89-5. Modèle de forme : `96-1-lot-reglement-arrondi.md`. Le remède est un **choix technique de l'orchestrateur**, non une décision de Guy.*
 
 ## Story
 

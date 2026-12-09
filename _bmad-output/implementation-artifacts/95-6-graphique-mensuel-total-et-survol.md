@@ -2,7 +2,7 @@
 
 Status: done
 
-*Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement). Worktree `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord` (partie de `origin/main` à la v0.25.0 ; la story se développera sur `story/95-6-graphique-mensuel-total-et-survol`, **après l'entrée de la 95-5** dans la branche d'epic). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issues : **#1273** (total de l'exercice à droite du graphique, P4, décisions de Guy du 2026-11-18 lues dans l'issue) et **#1155** (montant et mise en évidence au survol, P4) ; milestone v0.26.0 ; #1273 porte deux commentaires de renvoi (#1155, puis #9, #164, #197), #1155 un renvoi (#1156, #1273). Aucune migration, **aucun changement de l'API** : frontend seulement.*
+*Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement). Worktree `kesh-e95`, branche `epic/95-tableau-de-bord` (partie de `origin/main` à la v0.25.0 ; la story se développera sur `story/95-6-graphique-mensuel-total-et-survol`, **après l'entrée de la 95-5** dans la branche d'epic). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issues : **#1273** (total de l'exercice à droite du graphique, P4, décisions de Guy du 2026-11-18 lues dans l'issue) et **#1155** (montant et mise en évidence au survol, P4) ; milestone v0.26.0 ; #1273 porte deux commentaires de renvoi (#1155, puis #9, #164, #197), #1155 un renvoi (#1156, #1273). Aucune migration, **aucun changement de l'API** : frontend seulement.*
 
 ## Story
 
