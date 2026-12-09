@@ -41,3 +41,35 @@ describe('comptes analytiques — champs sans maxlength (Story 71-2b, #1337)', (
 		expect(champ.hasAttribute('maxlength')).toBe(false);
 	});
 });
+
+describe('comptes analytiques — le gabarit de page (98-3, #1973)', () => {
+	it('AC1 — un seul <h1> dans un <header>, l’aide juste dessous', async () => {
+		listMock.mockResolvedValue([]);
+		const { container, findByTestId } = render(Page);
+		await findByTestId('projects-empty');
+		const h1 = container.querySelectorAll('h1');
+		expect(h1.length).toBe(1);
+		expect(h1[0].closest('header')).not.toBeNull();
+		expect([...h1[0].classList].sort()).toEqual(['font-semibold', 'text-2xl', 'text-text']);
+		expect(h1[0].nextElementSibling?.textContent).toContain('Regroupez vos dépenses et revenus');
+	});
+
+	it('AC2 — « Nouveau compte analytique » : bouton avec « + », dans le <header>', async () => {
+		listMock.mockResolvedValue([]);
+		const { container, findByTestId } = render(Page);
+		const bouton = await findByTestId('project-new');
+		expect(bouton.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+		expect(bouton.textContent?.trim()).toBe('Nouveau compte analytique');
+		expect(container.querySelector('header')?.contains(bouton)).toBe(true);
+	});
+
+	it('AC6 — la liste vide est un EmptyState, texte inchangé', async () => {
+		listMock.mockResolvedValue([]);
+		const { findByTestId } = render(Page);
+		const vide = await findByTestId('projects-empty');
+		expect([...vide.classList]).toContain('border-dashed');
+		expect(vide.textContent?.trim()).toBe(
+			'Aucun compte analytique. Créez votre premier compte analytique pour commencer.',
+		);
+	});
+});

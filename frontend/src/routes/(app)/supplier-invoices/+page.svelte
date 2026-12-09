@@ -39,6 +39,11 @@
 	import { listSupplierInvoices } from '$lib/features/supplier-invoices/supplier-invoices.api';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { Button } from '$lib/components/ui/button';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { Pagination } from '$lib/components/ui/pagination';
+	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Plus } from '@lucide/svelte';
 	import { supplierInvoiceStatusLabel } from '$lib/features/supplier-invoices/supplier-invoice-helpers';
 	import { supplierInvoiceStatusTone } from '$lib/features/supplier-invoices/supplier-invoice-status-tone';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
@@ -215,20 +220,16 @@
 	<title>{i18nMsg('supplier-invoices-title', 'Factures fournisseurs')} — Kesh</title>
 </svelte:head>
 
-<div class="mb-6 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold">
-		{i18nMsg('supplier-invoices-title', 'Factures fournisseurs')}
-	</h1>
-	{#if canWrite}
-		<a
-			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
-			data-testid="supplier-invoice-new"
-			href="/supplier-invoices/new"
-		>
-			{i18nMsg('supplier-invoices-new', 'Enregistrer une facture')}
-		</a>
-	{/if}
-</div>
+<PageHeader title={i18nMsg('supplier-invoices-title', 'Factures fournisseurs')}>
+	{#snippet actions()}
+		{#if canWrite}
+			<Button data-testid="supplier-invoice-new" href="/supplier-invoices/new">
+				<Plus class="h-4 w-4" aria-hidden="true" />
+				{i18nMsg('supplier-invoices-new', 'Enregistrer une facture')}
+			</Button>
+		{/if}
+	{/snippet}
+</PageHeader>
 
 {#if statusFilter}
 	<div
@@ -281,7 +282,7 @@
 {:else if items.length === 0}
 	<!-- Revue de code P1 (B-4 = E-4) : le message dit ce qui est vide — le filtre, la liste
 	     sans les annulées, ou toute la liste. -->
-	<p class="text-sm text-text-muted" data-testid="supplier-invoices-empty">
+	<EmptyState data-testid="supplier-invoices-empty">
 		{#if searchTerm}
 			{i18nMsg('supplier-invoices-empty-search', 'Aucune facture ne correspond à « { $term } ».', {
 				term: searchTerm,
@@ -298,7 +299,7 @@
 		{:else}
 			{i18nMsg('supplier-invoices-empty', 'Aucune facture fournisseur enregistrée.')}
 		{/if}
-	</p>
+	</EmptyState>
 {:else}
 	<table class="w-full border-collapse text-sm" data-testid="supplier-invoices-table">
 		<thead>
@@ -359,31 +360,14 @@
 			{/each}
 		</tbody>
 	</table>
-	<div class="mt-4 flex items-center justify-between text-sm text-text-muted">
-		<span data-testid="supplier-invoices-count">
-			{total > 1
-				? i18nMsg('supplier-invoices-count-other', '{ $count } factures', { count: total })
-				: i18nMsg('supplier-invoices-count-one', '{ $count } facture', { count: total })}
-		</span>
-		<div class="flex gap-2">
-			<button
-				type="button"
-				class="rounded border border-border px-3 py-1 disabled:opacity-50"
-				data-testid="supplier-invoices-prev"
-				disabled={offset === 0}
-				onclick={() => navigate({ offset: String(Math.max(0, offset - limit)) })}
-			>
-				{i18nMsg('common-previous', 'Précédent')}
-			</button>
-			<button
-				type="button"
-				class="rounded border border-border px-3 py-1 disabled:opacity-50"
-				data-testid="supplier-invoices-next"
-				disabled={offset + limit >= total}
-				onclick={() => navigate({ offset: String(offset + limit) })}
-			>
-				{i18nMsg('common-next', 'Suivant')}
-			</button>
-		</div>
-	</div>
+	<Pagination
+		{total}
+		{offset}
+		{limit}
+		count={total > 1
+			? i18nMsg('supplier-invoices-count-other', '{ $count } factures', { count: total })
+			: i18nMsg('supplier-invoices-count-one', '{ $count } facture', { count: total })}
+		onoffset={(o) => navigate({ offset: String(o) })}
+		data-testid="supplier-invoices"
+	/>
 {/if}

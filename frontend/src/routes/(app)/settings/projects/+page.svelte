@@ -9,6 +9,9 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Plus } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		listProjects,
@@ -159,20 +162,20 @@
 	<title>{i18nMsg('projects-title', 'Comptes analytiques')} — Kesh</title>
 </svelte:head>
 
-<div class="mb-6 flex items-center justify-between">
-	<div>
-		<h1 class="text-2xl font-semibold">{i18nMsg('projects-title', 'Comptes analytiques')}</h1>
-		<p class="text-sm text-text-muted">
-			{i18nMsg(
-				'projects-subtitle',
-				'Regroupez vos dépenses et revenus par compte analytique (un immeuble, un véhicule, une rénovation, une activité) pour les analyser isolément.',
-			)}
-		</p>
-	</div>
-	<Button data-testid="project-new" onclick={openCreate}>
-		{i18nMsg('projects-new', 'Nouveau compte analytique')}
-	</Button>
-</div>
+<PageHeader
+	title={i18nMsg('projects-title', 'Comptes analytiques')}
+	description={i18nMsg(
+		'projects-subtitle',
+		'Regroupez vos dépenses et revenus par compte analytique (un immeuble, un véhicule, une rénovation, une activité) pour les analyser isolément.',
+	)}
+>
+	{#snippet actions()}
+		<Button data-testid="project-new" onclick={openCreate}>
+			<Plus class="h-4 w-4" aria-hidden="true" />
+			{i18nMsg('projects-new', 'Nouveau compte analytique')}
+		</Button>
+	{/snippet}
+</PageHeader>
 
 <label class="mb-4 flex items-center gap-2 text-sm">
 	<input type="checkbox" checked={includeArchived} onchange={onToggleArchivedFilter} />
@@ -248,9 +251,9 @@
 {:else if loadError}
 	<p class="text-sm text-destructive">{loadError}</p>
 {:else if projects.length === 0}
-	<p class="text-sm text-text-muted" data-testid="projects-empty">
+	<EmptyState data-testid="projects-empty">
 		{i18nMsg('projects-empty', 'Aucun compte analytique. Créez votre premier compte analytique pour commencer.')}
-	</p>
+	</EmptyState>
 {:else}
 	<ul class="space-y-2" data-testid="projects-list">
 		{#each roots as root (root.id)}
