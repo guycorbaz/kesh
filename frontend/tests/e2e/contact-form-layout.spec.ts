@@ -154,7 +154,7 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 		expect(b!.height).toBeLessThanOrEqual(500);
 	});
 
-	test('Débordement — une colonne ne déborde pas de la grille quand un avertissement porte un nom très long', async ({ page }) => {
+	test('Géométrie de la grille — une colonne ne déborde pas sur l’autre quand un avertissement porte un nom très long', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await login(page);
 		// Un contact au nom d'un seul tenant (255 caractères au plus) et à l'IDE connu : l'avertissement
