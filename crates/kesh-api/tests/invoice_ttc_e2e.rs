@@ -422,3 +422,126 @@ async fn multi_rate_total_ttc_matches_journal_receivable(pool: MySqlPool) {
     .expect("receivable debit");
     assert_eq!(receivable_debit.to_string(), "375.2000");
 }
+
+// ─── Story 90-1 (#1874, AC 9) — le TTC d'un avoir, sur la liste et le détail ──
+
+/// `GET` authentifié, corps JSON.
+async fn get_json(app: &TestApp, token: &str, path: &str) -> serde_json::Value {
+    let resp = app
+        .client
+        .get(app.url(path))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .expect("get");
+    assert_eq!(resp.status(), 200, "GET {path}");
+    resp.json().await.expect("json")
+}
+
+/// Valide la facture `id`, puis émet son avoir : rend la réponse du `POST`.
+async fn validate_then_credit(app: &TestApp, token: &str, id: i64) -> serde_json::Value {
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{id}/validate")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .expect("validate");
+    assert_eq!(resp.status(), 200);
+    let resp = app
+        .client
+        .post(app.url("/api/v1/credit-notes"))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({"invoiceId": id, "date": "2026-07-02"}))
+        .send()
+        .await
+        .expect("credit note");
+    assert_eq!(resp.status(), 201);
+    resp.json().await.expect("credit note json")
+}
+
+fn dec_of(v: &serde_json::Value) -> rust_decimal::Decimal {
+    v.as_str()
+        .unwrap_or_else(|| panic!("montant attendu en chaîne : {v}"))
+        .parse()
+        .expect("décimal")
+}
+
+/// La liste des avoirs rend `totalTtc` (le HT `totalAmount` reste, inchangé), le
+/// détail et le `POST` le même. Arrondi nul (100.00 à 8.1 % : 108.10).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_list_and_detail_carry_total_ttc(pool: MySqlPool) {
+    let company_id = create_seeded_company(&pool).await;
+    create_company_user(&pool, company_id, "ttc_avoir", "password-12345").await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app, "ttc_avoir", "password-12345").await;
+    let contact_id = create_contact(&app, &token, "TTC Avoir").await;
+    let invoice = create_invoice_81(&app, &token, contact_id).await;
+    let posted = validate_then_credit(&app, &token, invoice["id"].as_i64().unwrap()).await;
+    let cn_id = posted["id"].as_i64().unwrap();
+
+    let list = get_json(&app, &token, "/api/v1/credit-notes").await;
+    let item = &list["items"][0];
+    assert_eq!(item["id"], cn_id);
+    assert_eq!(item["totalTtc"], "108.1000");
+    assert_eq!(item["totalAmount"], "100.0000", "le HT reste sur le fil");
+
+    let detail = get_json(&app, &token, &format!("/api/v1/credit-notes/{cn_id}")).await;
+    assert_eq!(dec_of(&detail["totalTtc"]), dec_of(&item["totalTtc"]));
+    assert_eq!(dec_of(&posted["totalTtc"]), dec_of(&item["totalTtc"]));
+}
+
+/// Arrondi non nul (M1 de B2-P2) : 100.03 à 8.1 % = 108.13 brut, arrondi à 5
+/// centimes (108.15, +0.02). La liste (SQL) et le détail (Rust) rendent tous
+/// deux `invoice_total_ttc_rounded(lignes, rounding_amount)`, comparés en
+/// `Decimal`. Mutation : `from_parts` (ou le helper) sans `rounding_amount`
+/// rougit ce test.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_total_ttc_counts_its_copied_rounding(pool: MySqlPool) {
+    let company_id = create_seeded_company(&pool).await;
+    kesh_db::test_fixtures::designate_rounding_account(&pool, company_id)
+        .await
+        .expect("compte d'arrondi");
+    create_company_user(&pool, company_id, "ttc_arrondi", "password-12345").await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app, "ttc_arrondi", "password-12345").await;
+    let contact_id = create_contact(&app, &token, "TTC Arrondi").await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/invoices"))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({
+            "contactId": contact_id,
+            "date": "2026-07-01",
+            "lines": [
+                {"description": "Conseil", "quantity": "1", "unitPrice": "100.03", "vatRate": "8.10"}
+            ]
+        }))
+        .send()
+        .await
+        .expect("invoice create");
+    assert_eq!(resp.status(), 201);
+    let invoice: serde_json::Value = resp.json().await.expect("json");
+    let posted = validate_then_credit(&app, &token, invoice["id"].as_i64().unwrap()).await;
+    let cn_id = posted["id"].as_i64().unwrap();
+
+    let (cn, lines) = kesh_db::repositories::credit_notes::get(&pool, company_id, cn_id)
+        .await
+        .unwrap()
+        .expect("avoir");
+    assert!(
+        !cn.rounding_amount.is_zero(),
+        "l'avoir doit porter un arrondi non nul"
+    );
+    let attendu = kesh_core::accounting::vat::invoice_total_ttc_rounded(
+        lines.iter().map(|l| (l.line_total, l.vat_rate)),
+        cn.rounding_amount,
+    );
+    assert_eq!(attendu, "108.15".parse::<rust_decimal::Decimal>().unwrap());
+
+    let list = get_json(&app, &token, "/api/v1/credit-notes").await;
+    assert_eq!(dec_of(&list["items"][0]["totalTtc"]), attendu, "liste");
+    let detail = get_json(&app, &token, &format!("/api/v1/credit-notes/{cn_id}")).await;
+    assert_eq!(dec_of(&detail["totalTtc"]), attendu, "détail");
+    assert_eq!(dec_of(&posted["totalTtc"]), attendu, "POST");
+}

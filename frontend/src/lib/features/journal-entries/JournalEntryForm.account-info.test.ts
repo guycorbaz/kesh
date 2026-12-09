@@ -98,7 +98,7 @@ beforeEach(() => {
 describe('JournalEntryForm — bulle « i » (74-4b, AC-1)', () => {
 	it('création : rien sans compte ; le compte choisi, sa « i », la date saisie, nouvel onglet, saisie intacte', async () => {
 		render(JournalEntryForm, {
-			props: { accounts: [account(1, '1000'), account(2, '2000')], accountsLoadError: false, onSuccess: vi.fn(), onCancel: vi.fn() }
+			props: { accounts: [account(1, '1000'), account(2, '2000')], accountsLoadError: false, onRetryAccounts: () => {}, onSuccess: vi.fn(), onCancel: vi.fn() }
 		});
 		expect(screen.queryByTestId('journal-entry-line-account-info-0')).toBeNull();
 		await fireEvent.input(document.getElementById('entry-description')!, { target: { value: 'Loyer de mars' } });
@@ -153,6 +153,7 @@ describe('JournalEntryForm — bulle « i » (74-4b, AC-1)', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: entry,
 				entryFiscalYear: { startDate: '2026-01-01', endDate: '2026-12-31' },
 				onSuccess: vi.fn(),

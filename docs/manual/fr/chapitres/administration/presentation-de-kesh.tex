@@ -1,47 +1,84 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Présentation de Kesh}
+\Needspace{12\baselineskip}
+\section{Présentation de Kesh}\label{sec:presentation-kesh}
+\keshdebuttroisparties
 
-\subsection{Objectif du logiciel}
+%%── 1 ──
+\subsection{Ce qu'est Kesh}
 
-Kesh est un \textbf{logiciel de comptabilité et de gestion} destiné aux indépendants, petites et moyennes entreprises (PME) et associations en Suisse. Il fournit un système complet conforme aux exigences du Code des obligations suisse, incluant :
+\keshconcept
+
+Kesh est un logiciel de comptabilité en partie double pour les PME, les indépendants et les associations de Suisse. % R023
+C'est une application web~: vous l'utilisez dans un navigateur, sur la machine où vous l'installez ou depuis le réseau. % R057
+
+\keshmiseenoeuvre
+
+Pour les fonctions de Kesh, lisez le manuel utilisateur, chapitre \emph{Bienvenue dans Kesh}.
+
+\keshregles
+
+Les limites de Kesh se lisent dans ce même chapitre du manuel utilisateur.
+
+%%── 2 ──
+\subsection{Pour qui est Kesh}
+
+\keshconcept
+
+Au démarrage, Kesh demande le type de l'organisation~: PME, indépendant ou association. % R036
+Ce choix détermine le plan comptable.
+
+\keshmiseenoeuvre
+
+Faites ce choix dans l'assistant de la première connexion, parcours de production (manuel utilisateur, chapitre \emph{Onboarding}).
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Comptabilité en partie double} avec les plans comptables suisses PME, indépendant et association.
-    \item \textbf{Facturation QR Bill 2.2} conforme au standard SIX Interbank Clearing (norme suisse 2020+).
-    \item \textbf{Import bancaire} CAMT.053 (ISO 20022) et CSV multi-encodage avec profils banque réutilisables, et \textbf{saisie à la main} d'un relevé quand la banque n'en fournit aucun fichier (manuel utilisateur, § \emph{Saisir un relevé à la main}).
-    \item \textbf{Réconciliation automatique et manuelle} des transactions bancaires avec règles d'affectation.
-    \item \textbf{Rapports comptables} : bilan, compte de résultat, balance, journal.
-    \item \textbf{Exports} légaux : PDF par rapport, ZIP global de souveraineté avec SHA-256 d'intégrité.
-    \item \textbf{Multi-utilisateurs} avec contrôle d'accès basé sur les rôles (RBAC).
-    \item \textbf{Multi-tenant} : isolation stricte des données par société (\emph{company\_id}).
-    \item \textbf{Multilingue} : interface utilisateur en français, allemand, italien et anglais.
+    \item Un dossier = une instance : l'interface ne crée pas de seconde société. Chaque société demande sa propre installation. % R038
+    \item Le type d'organisation ne se modifie plus ensuite. % R062
+    \item Tels quels, les fichiers fournis ne servent qu'une installation par machine. Pour une seconde, il faut les adapter~; ce manuel ne décrit pas comment. % R054
+    \item Kesh tient une comptabilité en partie double. Il ne propose pas de comptabilité simplifiée. % R035
+    \item Kesh ne produit pas de comptes selon IFRS ni Swiss GAAP RPC. % R039
+    \item Une entreprise assujettie à la TVA ne peut pas encore tenir ses livres dans Kesh. % R060
+    \item La conformité légale de votre comptabilité relève de vous ou de votre comptable (manuel utilisateur, chapitre \emph{Bienvenue dans Kesh}, section \emph{Votre responsabilité}).
 \end{itemize}
 
-\subsection{Public cible du produit}
+%%── 3 ──
+\subsection{Ce qui tourne sur votre machine}
 
-Kesh est conçu pour :
+\keshconcept
+
+Avec \keshpath{docker-compose.yml}, Kesh tourne en deux conteneurs~: Kesh, qui sert l'application et ses pages web, et MariaDB, qui garde les données. % R058
+Sur un NAS Synology, le fichier prévu ne lance que Kesh~; la base est la vôtre.
+
+\keshmiseenoeuvre
+
+Rien à faire~: l'installation crée ces conteneurs (\S\ref{sec:installation}).
+
+\keshregles
 
 \begin{itemize}
-    \item Les \textbf{entreprises individuelles} et les \textbf{sociétés de personnes} avec un chiffre d'affaires supérieur à CHF 500'000 (régime « comptabilité complète » selon CO Art. 957 al. 1).
-    \item Les \textbf{entreprises individuelles} et \textbf{sociétés de personnes} avec un chiffre d'affaires inférieur à CHF 500'000, qui peuvent légalement se limiter au régime « recettes-dépenses + patrimoine » (CO Art. 957 al. 2). \keshAttention\ \emph{Kesh ne propose pas ce régime simplifié : il tient une comptabilité en partie double, ce qui est admis mais plus exigeant que ce que la loi leur impose.}
-    \item Les \textbf{personnes morales} (SA, Sàrl, coopératives, associations, fondations).
-    \item Les \textbf{fiduciaires} gérant plusieurs dossiers clients. \keshAttention\ \emph{Un dossier = une instance : l'interface ne crée pas de seconde société et ne permet pas d'en changer.}
+    \item Kesh emploie MariaDB. MySQL n'est pas pris en charge. % R044
+    \item Kesh ne contrôle pas la version de MariaDB. Si la base est la vôtre (NAS Synology), vérifiez sa version avant d'installer. % R059
+    \item La version exigée de MariaDB est au chapitre \emph{Prérequis système} (\S\ref{sec:prerequis-systeme}).
 \end{itemize}
 
-Kesh n'est pas conçu pour les grands groupes soumis à l'audit ordinaire (Art. 727 CO, seuils 20/40/250 selon Art. 727 al. 1 ch. 2 CO) ni aux entités cotées en bourse soumises à IFRS / Swiss GAAP RPC obligatoires.
+%%── 4 ──
+\subsection{La licence}
 
-\subsection{Architecture technique haute}
+\keshconcept
+
+Kesh est distribué sous licence EUPL~1.2. % R049
+
+\keshmiseenoeuvre
+
+Lisez le texte de la licence~: \href{https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12}{licence EUPL 1.2}.
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Backend} : Rust 1.97+ (édition 2024) avec le framework HTTP Axum et le client SQL SQLx.
-    \item \textbf{Frontend} : SvelteKit 2 avec Svelte 5 et TypeScript, bundler Vite, CSS via Tailwind 4.
-    \item \textbf{Base de données} : MariaDB 10.11+ (10.7 au minimum~: le tri des numéros internes emploie \texttt{NATURAL\_SORT\_KEY}, propre à MariaDB, si bien que MySQL n'est pas pris en charge). Kesh ne contrôle pas cette version au démarrage : sur une version plus ancienne, seule la liste des factures fournisseur triée par numéro interne échoue. Si DSM propose le paquet MariaDB~10, vérifier le numéro exact avant d'installer.
-    \item \textbf{Déploiement} : Docker Compose, image officielle \keshpath{gcorbaz/kesh:latest} sur Docker Hub.
-    \item \textbf{Authentification} : JWT (HS256) avec refresh tokens et rotation, jeton d'accès court (15 min) renouvelé à la première requête après son échéance ; la fin de session est fixée par la durée d'inactivité réglée dans l'interface (\S\ref{sec:duree-inactivite}).
-    \item \textbf{Multi-tenant} : claim \texttt{company\_id} dans le JWT et scoping strict sur toutes les requêtes API et toutes les requêtes SQL (depuis la v0.1).
+    \item La licence permet d'utiliser Kesh, même à titre commercial, de le modifier et de le redistribuer, aux conditions de son texte. % R051
+    \item La licence n'offre aucune garantie. % R053
 \end{itemize}
 
-\subsection{Licence}
-
-Kesh est distribué sous \href{https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12}{licence EUPL 1.2} (European Union Public Licence). Cette licence est compatible GPL et permet l'usage commercial, la modification et la redistribution sous réserve de conserver la licence et les mentions d'attribution.
-
+\keshfintroisparties

@@ -175,7 +175,7 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		const before = (await fetchSentEmails(page)).length;
 
 		await row.first().getByTestId('reminder-batch-checkbox').check();
-		await expect(page.getByTestId('reminder-selected-count')).toContainText('1');
+		await expect(page.getByTestId('reminder-selected-count')).toHaveText('1 sélectionnée(s)');
 		await page.getByTestId('reminder-batch-send').click();
 
 		await expect(page.getByTestId('reminder-batch-report')).toBeVisible({ timeout: 10000 });
@@ -252,7 +252,7 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		const count = await checkboxes.count();
 		for (let i = 0; i < count; i++) await checkboxes.nth(i).check();
 
-		await expect(page.getByTestId('reminder-selected-count')).toContainText('21');
+		await expect(page.getByTestId('reminder-selected-count')).toHaveText('21 sélectionnée(s)');
 		await expect(page.getByTestId('reminder-cap-warning')).toBeVisible();
 		await expect(page.getByTestId('reminder-batch-send')).toBeDisabled();
 	});

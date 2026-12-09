@@ -406,7 +406,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		const { r } = monter(proposal('-800.00'));
 		await r.findByTestId('group-held-by-batch');
 		expect(texte(r, 'group-held-by-batch')).toBe(
-			'Le montant de ce débit est retenu par le lot de paiement n° 31, en cours sur ce compte : ce débit en est peut-être le paiement. Pour régler ses factures ici, annulez d’abord le lot.',
+			'Le montant de ce débit est retenu par le lot de paiement n° 31, en cours sur ce compte : ce débit en est peut-être le paiement. Pour régler ses factures ici, annulez d’abord le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé).',
 		);
 		expect(r.queryByTestId('group-results-empty')).toBeNull();
 		// La même liste vide sans retenue : la phrase ordinaire.

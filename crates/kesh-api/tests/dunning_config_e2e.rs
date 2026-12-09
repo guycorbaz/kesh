@@ -186,6 +186,8 @@ async fn create_level_rbac(pool: MySqlPool) {
     let cid = create_company(&pool, "RBAC Co").await;
     let admin = create_user(&pool, "admin1", Role::Admin, cid).await;
     let comptable = create_user(&pool, "compt1", Role::Comptable, cid).await;
+    // Story 90-3 : des frais exigent un compte de produit des frais utilisable.
+    designate_fee_account(&pool, cid).await;
 
     let payload = json!({ "delayDays": 7, "feeAmount": "15.00" });
 
@@ -318,6 +320,8 @@ async fn update_level_cross_tenant_404(pool: MySqlPool) {
     let cid_b = create_company(&pool, "Co B").await;
     let admin_a = create_user(&pool, "admin_a", Role::Admin, cid_a).await;
     let admin_b = create_user(&pool, "admin_b", Role::Admin, cid_b).await;
+    // Story 90-3 : des frais exigent un compte de produit des frais utilisable.
+    designate_fee_account(&pool, cid_a).await;
 
     // A crée un niveau.
     let created: Value = app
@@ -343,4 +347,419 @@ async fn update_level_cross_tenant_404(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(res.status(), 404);
+}
+
+// ---------------------------------------------------------------------------
+// Story 90-3 (#1876) — des frais de rappel exigent un compte de produit des
+// frais utilisable. Rouges avant la story : création et modification d'un
+// niveau à frais sans compte, compte archivé, effacement du compte, règle (j),
+// « 0.01 ». Les autres sont des gardes (de non-régression ou d'ordre des
+// contrôles), vertes avant la story.
+// ---------------------------------------------------------------------------
+
+/// Société + administrateur ; rend `(company_id, jeton)`.
+async fn admin_company(pool: &MySqlPool, name: &str) -> (i64, String) {
+    let cid = create_company(pool, name).await;
+    let admin = create_user(pool, &format!("admin-{cid}"), Role::Admin, cid).await;
+    (cid, forge_jwt(admin, "Admin", cid))
+}
+
+/// Désigne un compte de produit des frais de rappel utilisable (fixture SQL).
+async fn designate_fee_account(pool: &MySqlPool, cid: i64) -> i64 {
+    kesh_db::test_fixtures::designate_dunning_fee_account(pool, cid)
+        .await
+        .unwrap()
+}
+
+/// Archive le compte (`active = FALSE`) : désigné, mais plus utilisable.
+async fn archive_account(pool: &MySqlPool, account_id: i64) {
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(account_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn count(pool: &MySqlPool, sql: &str, cid: i64) -> i64 {
+    sqlx::query_scalar::<_, i64>(sql)
+        .bind(cid)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn level_count(pool: &MySqlPool, cid: i64) -> i64 {
+    count(
+        pool,
+        "SELECT COUNT(*) FROM dunning_levels WHERE company_id = ?",
+        cid,
+    )
+    .await
+}
+
+async fn audit_count(pool: &MySqlPool, action: &str) -> i64 {
+    sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM audit_log WHERE action = ?")
+        .bind(action)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Insère un niveau directement (donnée existante, hors handler) ; rend son id.
+async fn insert_level(pool: &MySqlPool, cid: i64, number: i16, fee: &str) -> i64 {
+    sqlx::query(
+        "INSERT INTO dunning_levels (company_id, level_number, delay_days, fee_amount, version) \
+         VALUES (?, ?, 10, ?, 0)",
+    )
+    .bind(cid)
+    .bind(number)
+    .bind(fee.parse::<rust_decimal::Decimal>().unwrap())
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+async fn post_level(app: &TestApp, token: &str, fee: &str) -> reqwest::Response {
+    app.client
+        .post(app.url("/api/v1/dunning-levels"))
+        .bearer_auth(token)
+        .json(&json!({ "delayDays": 7, "feeAmount": fee }))
+        .send()
+        .await
+        .unwrap()
+}
+
+async fn put_level(
+    app: &TestApp,
+    token: &str,
+    id: i64,
+    delay: i64,
+    fee: &str,
+    version: i64,
+) -> reqwest::Response {
+    app.client
+        .put(app.url(&format!("/api/v1/dunning-levels/{id}")))
+        .bearer_auth(token)
+        .json(&json!({ "delayDays": delay, "feeAmount": fee, "version": version }))
+        .send()
+        .await
+        .unwrap()
+}
+
+async fn get_settings(app: &TestApp, token: &str) -> Value {
+    app.client
+        .get(app.url("/api/v1/company/dunning-settings"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+async fn put_settings(app: &TestApp, token: &str, body: Value) -> reqwest::Response {
+    app.client
+        .put(app.url("/api/v1/company/dunning-settings"))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+}
+
+async fn assert_fee_account_required(res: reqwest::Response) {
+    assert_eq!(res.status(), 400);
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "DUNNING_FEE_ACCOUNT_REQUIRED");
+    let message = body["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("compte de produit des frais de rappel"),
+        "message traduit attendu, reçu : {message}"
+    );
+}
+
+/// AC 1 (rouge) : création à frais sans compte → 400, rien n'est écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn create_fee_level_without_account_refused(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Frais Sans Compte").await;
+    let levels_before = level_count(&pool, cid).await;
+    let audit_before = audit_count(&pool, "dunning_level.created").await;
+
+    assert_fee_account_required(post_level(&app, &token, "15.00").await).await;
+
+    assert_eq!(level_count(&pool, cid).await, levels_before);
+    assert_eq!(
+        audit_count(&pool, "dunning_level.created").await,
+        audit_before
+    );
+}
+
+/// AC 1, comparaison décimale : « 0.01 » refusé (rouge) ; « 0 », « 0.0 » et
+/// « 0.00 » valent zéro et passent sans compte (gardes).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn fee_zero_is_decimal_zero(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (_cid, token) = admin_company(&pool, "Zero Decimal").await;
+
+    for zero in ["0", "0.0", "0.00"] {
+        assert_eq!(
+            post_level(&app, &token, zero).await.status(),
+            201,
+            "frais {zero}"
+        );
+    }
+    assert_fee_account_required(post_level(&app, &token, "0.01").await).await;
+}
+
+/// AC 1 (garde) : avec un compte utilisable, frais > 0 → 201 comme avant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn create_fee_level_with_account_accepted(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Frais Avec Compte").await;
+    designate_fee_account(&pool, cid).await;
+    assert_eq!(post_level(&app, &token, "15.00").await.status(), 201);
+}
+
+/// AC 2 (rouge) : compte désigné puis archivé — désigné n'est pas utilisable.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn create_fee_level_with_archived_account_refused(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Compte Archive").await;
+    let account = designate_fee_account(&pool, cid).await;
+    archive_account(&pool, account).await;
+    assert_fee_account_required(post_level(&app, &token, "15.00").await).await;
+}
+
+/// AC 2 (rouge) : un niveau existant à 20.00 dont seul le délai change est
+/// refusé sans compte, version et audit inchangés ; ramené à 0.00 il passe (garde).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn update_fee_level_without_account_refused(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Modif Sans Compte").await;
+    let id = insert_level(&pool, cid, 1, "20.00").await;
+    let audit_before = audit_count(&pool, "dunning_level.updated").await;
+
+    assert_fee_account_required(put_level(&app, &token, id, 15, "20.00", 0).await).await;
+    assert_fee_account_required(put_level(&app, &token, id, 10, "5.00", 0).await).await;
+    let (version, delay): (i32, i32) =
+        sqlx::query_as("SELECT version, delay_days FROM dunning_levels WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((version, delay), (0, 10));
+    assert_eq!(
+        audit_count(&pool, "dunning_level.updated").await,
+        audit_before
+    );
+
+    // Garde : frais ramenés à 0.00 → 200.
+    assert_eq!(
+        put_level(&app, &token, id, 15, "0.00", 0).await.status(),
+        200
+    );
+}
+
+/// Garde : un niveau à frais modifié avec un compte utilisable passe (200).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn update_fee_level_with_account_accepted(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Modif Avec Compte").await;
+    designate_fee_account(&pool, cid).await;
+    let id = insert_level(&pool, cid, 1, "20.00").await;
+    assert_eq!(
+        put_level(&app, &token, id, 15, "25.00", 0).await.status(),
+        200
+    );
+}
+
+/// Ordre des contrôles (gardes) : un 400 ne masque ni un 409 ni un 404.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn update_fee_level_checks_order(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Ordre Controles").await;
+    let id = insert_level(&pool, cid, 1, "20.00").await;
+
+    assert_eq!(
+        put_level(&app, &token, id, 10, "20.00", 7).await.status(),
+        409,
+        "version périmée"
+    );
+    assert_eq!(
+        put_level(&app, &token, id + 100_000, 10, "20.00", 0)
+            .await
+            .status(),
+        404,
+        "id inexistant"
+    );
+}
+
+/// AC 3 (rouge) : effacer un compte désigné quand un niveau porte des frais → 400,
+/// compte relu inchangé, version inchangée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn clearing_fee_account_with_fee_level_refused(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Effacement Refuse").await;
+    let account = designate_fee_account(&pool, cid).await;
+    let settings = get_settings(&app, &token).await;
+    let version = settings["version"].as_i64().unwrap();
+    insert_level(&pool, cid, 9, "20.00").await;
+    let audit_before = audit_count(&pool, "company_dunning_settings.updated").await;
+
+    let res = put_settings(
+        &app,
+        &token,
+        json!({ "gracePeriodDays": 5, "feeIncomeAccountId": null, "version": version }),
+    )
+    .await;
+    assert_fee_account_required(res).await;
+
+    let after = get_settings(&app, &token).await;
+    assert_eq!(after["feeIncomeAccountId"], json!(account));
+    assert_eq!(after["version"], json!(version));
+    assert_eq!(
+        audit_count(&pool, "company_dunning_settings.updated").await,
+        audit_before,
+        "un refus n'écrit aucun audit"
+    );
+}
+
+/// Règle (j) (rouge) : le compte désigné mais archivé compte comme désigné pour
+/// l'effacement : refusé tant qu'un niveau porte des frais.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn clearing_archived_fee_account_with_fee_level_refused(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Effacement Archive").await;
+    let account = designate_fee_account(&pool, cid).await;
+    let version = get_settings(&app, &token).await["version"]
+        .as_i64()
+        .unwrap();
+    insert_level(&pool, cid, 9, "20.00").await;
+    archive_account(&pool, account).await;
+    let audit_before = audit_count(&pool, "company_dunning_settings.updated").await;
+
+    let res = put_settings(
+        &app,
+        &token,
+        json!({ "gracePeriodDays": 5, "feeIncomeAccountId": null, "version": version }),
+    )
+    .await;
+    assert_fee_account_required(res).await;
+    assert_eq!(
+        get_settings(&app, &token).await["feeIncomeAccountId"],
+        json!(account)
+    );
+    assert_eq!(
+        audit_count(&pool, "company_dunning_settings.updated").await,
+        audit_before,
+        "un refus n'écrit aucun audit"
+    );
+}
+
+/// AC 3 (garde d'ordre) : version périmée → 409, même si l'effacement serait refusé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn clearing_fee_account_stale_version_409(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Effacement Perime").await;
+    designate_fee_account(&pool, cid).await;
+    let version = get_settings(&app, &token).await["version"]
+        .as_i64()
+        .unwrap();
+    insert_level(&pool, cid, 9, "20.00").await;
+
+    let res = put_settings(
+        &app,
+        &token,
+        json!({ "gracePeriodDays": 5, "feeIncomeAccountId": null, "version": version + 7 }),
+    )
+    .await;
+    assert_eq!(res.status(), 409);
+}
+
+/// AC 3 (garde) : tous les niveaux à 0.00 → l'effacement passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn clearing_fee_account_without_fee_levels_accepted(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Effacement Libre").await;
+    designate_fee_account(&pool, cid).await;
+    let version = get_settings(&app, &token).await["version"]
+        .as_i64()
+        .unwrap();
+    insert_level(&pool, cid, 9, "0.00").await;
+    // Le seed a pu poser ses niveaux : les ramener tous à 0.00.
+    sqlx::query("UPDATE dunning_levels SET fee_amount = 0 WHERE company_id = ?")
+        .bind(cid)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let res = put_settings(
+        &app,
+        &token,
+        json!({ "gracePeriodDays": 5, "feeIncomeAccountId": null, "version": version }),
+    )
+    .await;
+    assert_eq!(res.status(), 200);
+    assert!(get_settings(&app, &token).await["feeIncomeAccountId"].is_null());
+}
+
+/// AC 3 (gardes) : sur une installation sans compte et avec des niveaux à frais
+/// (données existantes), la grâce seule (champ absent) passe, et un `null` qui
+/// n'efface rien passe aussi, grâce modifiée dans la même requête.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn null_or_absent_without_designated_account_accepted(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Sans Compte Grace").await;
+    let version = get_settings(&app, &token).await["version"]
+        .as_i64()
+        .unwrap();
+    sqlx::query("UPDATE dunning_levels SET fee_amount = 20 WHERE company_id = ?")
+        .bind(cid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    insert_level(&pool, cid, 9, "40.00").await;
+
+    let res = put_settings(
+        &app,
+        &token,
+        json!({ "gracePeriodDays": 6, "version": version }),
+    )
+    .await;
+    assert_eq!(res.status(), 200, "grâce seule");
+    let version: i64 = res.json::<Value>().await.unwrap()["version"]
+        .as_i64()
+        .unwrap();
+
+    let res = put_settings(
+        &app,
+        &token,
+        json!({ "gracePeriodDays": 7, "feeIncomeAccountId": null, "version": version }),
+    )
+    .await;
+    assert_eq!(res.status(), 200, "null sur un compte déjà absent");
+}
+
+/// Garde : la suppression d'un niveau à frais n'est jamais refusée, même sans compte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn delete_fee_level_without_account_accepted(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Suppression Libre").await;
+    let id = insert_level(&pool, cid, 1, "20.00").await;
+    let res = app
+        .client
+        .delete(app.url(&format!("/api/v1/dunning-levels/{id}")))
+        .bearer_auth(&token)
+        .json(&json!({ "version": 0 }))
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        res.status() == 200 || res.status() == 204,
+        "statut {}",
+        res.status()
+    );
 }

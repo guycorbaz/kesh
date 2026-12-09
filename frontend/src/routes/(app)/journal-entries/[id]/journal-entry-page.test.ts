@@ -386,7 +386,7 @@ describe('fiche d’écriture — contre-passer au début de l’exercice suivan
 		screen.getByTestId(BUTTON).click();
 		await waitFor(() =>
 			expect(screen.getByTestId('reverse-entry-next-year-dialog-body').textContent?.trim()).toBe(
-				'La contre-passation de l’écriture n° 12 « Acompte » sera datée du 01.01.2027, dans l’exercice « Exercice 2027 ».'
+				'La contre-passation de l’écriture n° 12 « Acompte » sera datée du 01.01.2027, dans « Exercice 2027 ».'
 			)
 		);
 		expect(screen.getByTestId('reverse-entry-next-year-confirm')).toBeTruthy();
@@ -1048,5 +1048,32 @@ describe('fiche d’écriture — bulle « i » (74-4b, AC-2)', () => {
 			expect(a.getAttribute('target')).toBeNull();
 			expect(a.getAttribute('rel')).toBeNull();
 		}
+	});
+});
+
+// Story 89-8 (#1938, AC4b) — « Réessayer » sur la fiche d'une écriture en modification : ne relit
+// que les comptes (`fetchAccounts(true)`), jamais l'écriture.
+describe('fiche d’écriture — liste des comptes en échec (Story 89-8)', () => {
+	it('modification : champs en lecture seule, bouton désactivé ; Réessayer rouvre, sans relire l’écriture', async () => {
+		fetchAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		const { container } = await renderEntry(entry());
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		const champs = () =>
+			Array.from(container.querySelectorAll<HTMLInputElement>('input[aria-autocomplete="list"]'));
+		await waitFor(() => expect(champs().length).toBe(2));
+		for (const c of champs()) expect(c.readOnly).toBe(true);
+		expect((screen.getByTestId('journal-entry-submit') as HTMLButtonElement).disabled).toBe(true);
+
+		const lectures = getJournalEntryMock.mock.calls.length;
+		fetchAccountsMock.mockResolvedValue([
+			{ id: 10, companyId: 1, number: '1000', name: 'Banque', accountType: 'Asset', parentId: null, active: true, postable: true, version: 1, createdAt: '', updatedAt: '' },
+			{ id: 11, companyId: 1, number: '2000', name: 'Dettes', accountType: 'Liability', parentId: null, active: true, postable: true, version: 1, createdAt: '', updatedAt: '' }
+		] as AccountResponse[]);
+		await fireEvent.click(screen.getAllByTestId('account-retry')[0]);
+		await waitFor(() => expect(champs().every((c) => !c.readOnly)).toBe(true));
+		expect(champs().map((c) => c.value)).toEqual(['1000 — Banque', '2000 — Dettes']);
+		expect(screen.queryAllByTestId('account-retry').length).toBe(0);
+		expect((screen.getByTestId('journal-entry-submit') as HTMLButtonElement).disabled).toBe(false);
+		expect(getJournalEntryMock.mock.calls.length).toBe(lectures);
 	});
 });

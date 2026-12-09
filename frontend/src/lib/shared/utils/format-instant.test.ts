@@ -6,8 +6,8 @@
  * (fiche, prémisse P2) : `fr-CH` medium = « 25 nov. 2026, 00:30 », `de-CH` = « 25.11.2026, 00:30 ».
  */
 import { describe, expect, it } from 'vitest';
-import { formatInstant } from './reports.api';
-import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
+import { formatInstant } from './swiss-date';
+import { pinTimeZone } from './pin-time-zone.test-helper';
 
 for (const poste of ['America/New_York', 'UTC']) {
 	describe(`formatInstant, poste à ${poste}`, () => {

@@ -629,7 +629,7 @@ describe('page des rapports — vue groupée de la balance (Story 46-6b)', () =>
 	async function ouvrirBalance(r: {
 		getByRole: (role: 'tab' | 'button', opts: { name: string }) => HTMLElement;
 	}): Promise<void> {
-		await fireEvent.click(r.getByRole('tab', { name: 'Balance' }));
+		await fireEvent.click(r.getByRole('tab', { name: 'Balance des comptes' }));
 		await generer(r);
 	}
 

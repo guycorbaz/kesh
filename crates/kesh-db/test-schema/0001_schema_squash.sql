@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 101 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 102 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1256,6 +1256,7 @@ CREATE TABLE `payment_batch_items` (
   `position` int(11) NOT NULL,
   `end_to_end_id` varchar(35) NOT NULL,
   `amount` decimal(19,4) NOT NULL,
+  `released_at` datetime(3) DEFAULT NULL,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_payment_batch_items_batch_invoice` (`payment_batch_id`,`supplier_invoice_id`),
@@ -1279,6 +1280,10 @@ CREATE TABLE `payment_batches` (
   `msg_id` varchar(35) NOT NULL,
   `payment_info_id` varchar(35) NOT NULL,
   `confirmed_at` datetime(3) DEFAULT NULL,
+  `pain001_first_downloaded_at` datetime(3) DEFAULT NULL,
+  `pain001_download_tracked` tinyint(1) NOT NULL DEFAULT 0,
+  `pain001_xml` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  `cancel_declaration` varchar(32) DEFAULT NULL,
   `version` int(11) NOT NULL DEFAULT 1,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
@@ -1289,7 +1294,8 @@ CREATE TABLE `payment_batches` (
   CONSTRAINT `fk_payment_batches_bank_account` FOREIGN KEY (`bank_account_id`) REFERENCES `bank_accounts` (`id`),
   CONSTRAINT `fk_payment_batches_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `chk_payment_batches_status` CHECK (`status` in ('generated','confirmed','cancelled')),
-  CONSTRAINT `chk_payment_batches_total_non_negative` CHECK (`total_amount` >= 0)
+  CONSTRAINT `chk_payment_batches_total_non_negative` CHECK (`total_amount` >= 0),
+  CONSTRAINT `chk_payment_batches_cancel_declaration` CHECK (`cancel_declaration` is null or `cancel_declaration` in ('payments_rejected','debit_on_statement'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `products`;

@@ -418,7 +418,7 @@ fn build_qrbill_inputs(
     let Some(a) = contact.structured_address() else {
         return Err(refus(CauseRefusPdf::AdresseClientRequise));
     };
-    adresse_complete("debtor", &a.postal_code, &a.city)?;
+    adresse_complete(Partie::Client, &a.postal_code, &a.city)?;
     let debtor = Address {
         address_type: AddressType::Structured,
         name: contact.name.clone(),
@@ -603,7 +603,7 @@ pub(crate) fn adresse_qr_du_creancier(
     creditor_country: &str,
 ) -> Result<Address, AppError> {
     let ca = company.structured_address();
-    adresse_complete("creditor", &ca.postal_code, &ca.city)?;
+    adresse_complete(Partie::Entreprise, &ca.postal_code, &ca.city)?;
     let creditor = Address {
         address_type: AddressType::Structured,
         name: company.name.clone(),
@@ -865,7 +865,7 @@ pub(crate) fn refus_pdf(cause: &CauseRefusPdf) -> RefusPdf {
                 "unstructured_message" => (
                     "invoice-pdf-error-charset-invoice-number",
                     format!(
-                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
+                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Le numéro d'une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
                     ),
                 ),
                 _ => (
@@ -1084,10 +1084,10 @@ pub(crate) fn refus(cause: CauseRefusPdf) -> AppError {
 /// D6 (#964) — NPA et localité d'une partie, jugés par la règle de la
 /// QR-facture ; le premier vide est nommé, par la même phrase que si
 /// `kesh-qrbill` l'avait refusé.
-fn adresse_complete(partie: &'static str, npa: &str, localite: &str) -> Result<(), AppError> {
+fn adresse_complete(partie: Partie, npa: &str, localite: &str) -> Result<(), AppError> {
     let (champ_npa, champ_localite) = match partie {
-        "creditor" => ("creditor.postal_code", "creditor.town"),
-        _ => ("debtor.postal_code", "debtor.town"),
+        Partie::Entreprise => ("creditor.postal_code", "creditor.town"),
+        Partie::Client => ("debtor.postal_code", "debtor.town"),
     };
     if kesh_qrbill::champ_vide_pour_qr(npa) {
         return Err(refus(CauseRefusPdf::ChampVide { champ: champ_npa }));
@@ -2160,6 +2160,36 @@ mod tests {
         });
         assert_eq!(r.args[0], ("car", "\u{2013}".to_string()));
         assert_eq!(r.args[1], ("point", "U+2013".to_string()));
+    }
+
+    /// #1100 — `adresse_complete` nomme le champ de la partie demandée : l'entreprise
+    /// (`creditor.*`) ou le client (`debtor.*`), NPA d'abord puis localité ; une adresse
+    /// complète passe.
+    #[test]
+    fn adresse_complete_nomme_le_champ_de_la_partie() {
+        use CauseRefusPdf as C;
+        let message = |r: Result<(), AppError>| match r {
+            Err(AppError::InvoiceNotPdfReady(m)) => m,
+            autre => panic!("refus attendu : {autre:?}"),
+        };
+        let attendu = |champ: &'static str| match refus(C::ChampVide { champ }) {
+            AppError::InvoiceNotPdfReady(m) => m,
+            autre => panic!("{autre:?}"),
+        };
+        for (partie, npa, ville) in [
+            (Partie::Entreprise, "creditor.postal_code", "creditor.town"),
+            (Partie::Client, "debtor.postal_code", "debtor.town"),
+        ] {
+            assert_eq!(
+                message(adresse_complete(partie, " ", "Lausanne")),
+                attendu(npa)
+            );
+            assert_eq!(
+                message(adresse_complete(partie, "1003", "")),
+                attendu(ville)
+            );
+            assert!(adresse_complete(partie, "1003", "Lausanne").is_ok());
+        }
     }
 
     /// D5 — chaque variante de `QrBillError` qui refuse en 400 passe par la cause

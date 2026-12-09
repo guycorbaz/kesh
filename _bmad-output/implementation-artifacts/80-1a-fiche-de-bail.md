@@ -970,6 +970,40 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
 
 ## Change Log
 
+- 2026-12-09 — **Reprise de `main` (v0.26.0, `38bd9bb91`) dans la 80-1a, par fusion (`git merge --no-ff origin/main`) ;
+  quatorze conflits, aucun de fond.** Résolution :
+  - `sprint-status.yaml` : les deux blocs gardés (Epic 80, Epic 89/94), YAML relu par un parseur, aucune clé en double.
+  - `audit_route_registry.rs` : compteurs recomptés depuis les deux côtés (base 167/159/171/135/171) : inventaire
+    `LIB_ROUTES` 174 (+4 de la 80-1a, +3 de main), tracées 166, registre 179, `sans_ecriture` 143, `tout` 179 — dont
+    deux assertions (179, 143) que git avait fusionnées sans conflit à une valeur égale des deux côtés, donc fausse.
+  - `migrations.sha384` : les deux lignes gardées, dans l'ordre des versions (registre append-only) ; empreintes
+    recontrôlées par `sha384sum`, puis par `published_migrations_keep_their_checksums`.
+  - `migrations_upgrade_path.rs` : `total` 102, fenêtre `total - 68`, frontière inchangée à 34 (doc-comments compris).
+    P6 : les autres sites de `apply_migrations_up_to` résolvent par version (`migrations_before`). P7 :
+    `20261207000001_leases` reste du DDL seul, hors registre.
+  - Les quatre `messages.ftl` : la liste des tables de la 80-1a (33, baux compris), avec la correction allemande de
+    `main` (« Zahlungsstapel ») ; la phrase des exclusions de `main`.
+  - `docs/migrations-idempotence-audit.md` : les deux lignes ; totaux recomptés depuis le tableau : 102 = 14 `yes`
+    + 88 `tracked-by-sqlx` + 0 `no`, ventilation du `Total` = 102.
+  - Manuel : rédaction de `main` gardée dans les cinq chapitres ; réinsérés seulement le rôle Comptable (fiches de bail)
+    et Consultation (baux) dans `premier-demarrage` ; 166 des 174 routes tracées (166 + 4 + 4) dans `securite` ;
+    dans `exports-de-souverainete`, les fichiers `leases.csv` et `lease_rents.csv`, les fiches de bail archivées (R004)
+    et les deux décimales des loyers ; `facturation` : texte de `main`.
+  - **Numéro de version** : la 0.26.0 est publiée sans migration ; la section « Passer à la 0.26.0 » de la 80-1a devient
+    **« Passer à la 0.27.0 »** (`sec:maj-0-27-0`, numéro provisoire : `b` monte avec la migration), posée sur la
+    0.26.0, avec 102 migrations. Il en va de même pour la compatibilité des sauvegardes (`sauvegarde-et-restauration`)
+    et pour les quatre mentions « depuis la v0.26.0 » des baux dans `docs/api-external.md`. Les fichiers de
+    planification (fiche, epic, `sprint-status.yaml`) gardent « v0.26.0 visée » : à l'orchestrateur.
+  - Squash de test régénéré par `scripts/regen-test-schema.sh` (base jetable `_sqlx_test_kesh_80_1a_squash`) : seul
+    l'en-tête diffère de la fusion automatique (101 → 102 migrations).
+  - Ce qui a tourné, sur la base jetable `kesh_80_1a` (recréée, 102 migrations, seed), via `mem-guard` et le verrou
+    de gate : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert ; nextest
+    `binary(migrations_upgrade_path|audit_route_registry|test_schema_guard|textes_coherents|leases_e2e|leases_repository)`
+    + `kesh-core` `test(leases)` : **174 passés sur 174** (`kesh-gate-logs/e80/80-1a/reprise-main-0260.log`) ;
+    `textes_coherents`, `kesh-db` lib `post_restore` et `kesh-api` lib `export`, rejoués après les dernières
+    corrections de texte : **118 passés sur 118** (`reprise-main-0260-b.log`). **Non joués** : gate complet, frontend, E2E
+    (orchestrateur, serveur d'exécution).
+
 - 2026-12-06 — **Revue de code P2 (Sonnet) 0/0/0/6, LOW corrigés en un lot ; passe ciblée à suivre.** LOW-1 : test de
   bout en bout des décimales à zéros non significatifs, rouge sous mutation puis vert ; LOW-2 : décompte (41) et
   couverture des gates corrigés au Dev Agent Record, gate complet distant à rejouer sur la tête finale ; LOW-3 :

@@ -131,7 +131,14 @@ test.describe('Dévalidation — les deux cycles (25-2-b-2, #440)', () => {
 		// Revalidation depuis la fiche.
 		await page.goto(`/invoices/${invoiceId}`);
 		await page.getByRole('button', { name: /Valider/i }).first().click();
-		await page.getByTestId('invoice-validate-dialog').getByRole('button', { name: /Valider/i }).click();
+		// 95-2 (#1877) : le dialogue ne promet pas une facture « immuable » ; il dit ce qui reste
+		// possible après coup (la dévalidation, si rien ne retient la facture).
+		const dialogue = page.getByTestId('invoice-validate-dialog');
+		await expect(dialogue).toContainText(
+			'Une fois validée, la facture ne se modifie qu\'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…).',
+		);
+		await expect(dialogue).not.toContainText(/immuable/i);
+		await dialogue.getByRole('button', { name: /Valider/i }).click();
 		await expect(page.getByTestId('invoice-unvalidate-button')).toBeVisible();
 
 		// ⛔ **L'invariant-titre de l'epic** : le même numéro, et une écriture

@@ -300,7 +300,22 @@ async fn facture(
                 chf_line(s.accounts["3000"], Decimal::ZERO, amount),
             ],
         },
-        // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+        // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`) fait
+        // rougir 12 test(s) de ce binaire :
+        // `s671_group_fees_inverse_case_leaves_a_cent_for_the_chosen_account`,
+        // `s671_group_excess_goes_first_to_unpaid_reminder_fees`,
+        // `s671_group_fees_follow_the_sum_of_raw_dues_not_of_rounded_dues`,
+        // `s671_a_fee_group_is_read_back_net_of_its_fees`,
+        // `sub_centime_remainders_go_to_rounding_and_the_gap_to_the_chosen_account`,
+        // `s671_a_concurrent_fee_change_refuses_the_group`,
+        // `the_ceiling_set_through_the_settings_is_read_by_the_gesture`,
+        // `step_four_refuses_before_the_date_when_nothing_is_due_or_the_sale_is_malformed`,
+        // `the_gap_is_admitted_both_ways_up_to_the_ceiling`,
+        // `fifty_invoices_settle_and_the_label_is_cut_at_500`,
+        // `each_invoice_and_bank_account_refusal_writes_nothing`,
+        // `rounding_refusals_write_nothing`. Écritures identiques à dessein (décor, ce que ces
+        // tests jugent n'est pas le doublon) : tous les appels de cette fonction, collision ou
+        // non, restent `Confirmed`.
         kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
     )
     .await

@@ -374,3 +374,35 @@ describe('page détail d’import — espacement des colonnes (#1549)', () => {
 		expectTableauEspace(await findByTestId('detail-tx-table'), 'détail d’un import');
 	});
 });
+
+// Story 94-1 (#1894, D9) — le statut d'une transaction s'affiche dans la langue de l'interface,
+// jamais sous sa valeur brute `pending` / `reconciled` ; une valeur inconnue s'affiche telle quelle.
+describe('page détail d’import — le statut des transactions (Story 94-1, #1894)', () => {
+	it('« À rapprocher » / « Rapprochée » ; la rejetée reste « À rapprocher » et garde « Rejetée le »', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue(detailTroisLignes());
+		const { findAllByTestId, container } = render(Page);
+		await findAllByTestId('detail-tx-row');
+		const statut = (id: number) =>
+			container.querySelector(`[data-testid="detail-tx-row"][data-tx-id="${id}"]`)
+				?.querySelector('[data-testid="detail-tx-status"]')?.textContent?.trim();
+		expect(statut(1)).toBe('À rapprocher');
+		expect(statut(2)).toBe('À rapprocher');
+		expect(statut(3)).toBe('Rapprochée');
+		const texte = container.textContent ?? '';
+		expect(texte).not.toContain('pending');
+		expect(texte).not.toContain('reconciled');
+		expect(container.querySelector('[data-testid="detail-tx-rejected-on"]')).not.toBeNull();
+	});
+
+	it('une valeur inconnue s’affiche telle quelle (jamais une cellule vide)', async () => {
+		role.value = 'Comptable';
+		const d = detail();
+		getMock.mockResolvedValue({
+			...d,
+			transactions: [{ ...d.transactions[0], status: 'autre' as never }],
+		});
+		const { findByTestId } = render(Page);
+		expect((await findByTestId('detail-tx-status')).textContent?.trim()).toBe('autre');
+	});
+});

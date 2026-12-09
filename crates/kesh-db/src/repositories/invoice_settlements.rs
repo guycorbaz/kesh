@@ -73,6 +73,37 @@ pub const INVOICE_CREDITED_SUBQUERY_SQL: &str = concat!(
      WHERE cn.invoice_id = i.id AND cn.status = 'issued'))"
 );
 
+/// Le TTC **par avoir**, forme jointe (Story 90-1, #1874) : `LEFT JOIN` de la
+/// table dérivée `cl_ttc` (somme des lignes TTC de chaque avoir, arrondies par
+/// ligne par `line_ttc_sql!`). **Prérequis : alias `cn` sur `credit_notes`.**
+/// À lire avec [`credit_note_ttc_sql!`], qui y ajoute l'arrondi recopié.
+///
+/// Une macro et non une constante : `concat!` n'assemble que des littéraux.
+/// Source unique de [`INVOICE_CREDITED_DERIVED_JOIN_SQL`] (avoir émis d'une
+/// facture) et de la projection `total_ttc` de `credit_notes::list` (liste des
+/// avoirs) : les deux formes ne peuvent pas diverger.
+macro_rules! credit_note_ttc_derived_sql {
+    () => {
+        concat!(
+            "LEFT JOIN (SELECT cl.credit_note_id, SUM(",
+            line_ttc_sql!("cl."),
+            ") AS ttc FROM credit_note_lines cl GROUP BY cl.credit_note_id) cl_ttc \
+             ON cl_ttc.credit_note_id = cn.id"
+        )
+    };
+}
+pub(crate) use credit_note_ttc_derived_sql;
+
+/// Le TTC d'un avoir sur la table de [`credit_note_ttc_derived_sql!`] :
+/// lignes TTC + arrondi recopié de la facture (Story 25-4-c4-a), ajouté **hors**
+/// de la somme des lignes. ⛔ `COALESCE` : un avoir sans ligne garde son arrondi.
+macro_rules! credit_note_ttc_sql {
+    () => {
+        "(COALESCE(cl_ttc.ttc, 0) + cn.rounding_amount)"
+    };
+}
+pub(crate) use credit_note_ttc_sql;
+
 /// Forme **agrégat multi-factures** de l'avoir émis, **TTC** — table dérivée
 /// à joindre (alias `cnt`), puis `COALESCE(cnt.credited, 0)` côté requête
 /// externe. **Prérequis : alias `i` sur `invoices`.**
@@ -87,12 +118,11 @@ pub const INVOICE_CREDITED_SUBQUERY_SQL: &str = concat!(
 /// la forme scalaire — un `INNER JOIN` l'écarterait d'une seule des deux formes
 /// (revue de code P1 de la 25-4-c4-a).
 pub const INVOICE_CREDITED_DERIVED_JOIN_SQL: &str = concat!(
-    "LEFT JOIN (SELECT cn.invoice_id, SUM(COALESCE(cl_ttc.ttc, 0) + cn.rounding_amount) AS credited \
-     FROM credit_notes cn LEFT JOIN (SELECT cl.credit_note_id, SUM(",
-    line_ttc_sql!("cl."),
-    ") AS ttc FROM credit_note_lines cl GROUP BY cl.credit_note_id) cl_ttc \
-     ON cl_ttc.credit_note_id = cn.id \
-     WHERE cn.status = 'issued' GROUP BY cn.invoice_id) cnt ON cnt.invoice_id = i.id"
+    "LEFT JOIN (SELECT cn.invoice_id, SUM(",
+    credit_note_ttc_sql!(),
+    ") AS credited FROM credit_notes cn ",
+    credit_note_ttc_derived_sql!(),
+    " WHERE cn.status = 'issued' GROUP BY cn.invoice_id) cnt ON cnt.invoice_id = i.id"
 );
 
 /// Les trois tables dérivées du **reste dû sous forme jointe** — TTC (`lt`),
