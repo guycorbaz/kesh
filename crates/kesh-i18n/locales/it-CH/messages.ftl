@@ -3547,6 +3547,7 @@ credit-notes-col-total-ttc = Totale IVA inclusa
 credit-notes-col-unit-price = Prezzo unitario
 credit-notes-col-vat = IVA %
 credit-notes-confirm-body = Verrà creata e contabilizzata immediatamente una nota di credito totale: storna la scrittura di questa fattura (il saldo del cliente torna a zero) e la fattura passa allo stato «annullata». L’azione è definitiva. Continuare?
+credit-notes-blocked-settled-body = Una nota di credito non è possibile: questa fattura ha un pagamento o un saldo. Annullali prima nell’elenco «{ $list }» di questa pagina; se uno di essi non può essere annullato, l’elenco ne indica il motivo.
 credit-notes-create-button = Crea una nota di credito
 credit-notes-create-error = Creazione della nota di credito non riuscita
 credit-notes-unknown-rereading = Rilettura in corso…

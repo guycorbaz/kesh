@@ -3546,6 +3546,7 @@ credit-notes-col-total-ttc = Total inkl. MWST
 credit-notes-col-unit-price = Stückpreis
 credit-notes-col-vat = MWST %
 credit-notes-confirm-body = Eine vollständige Gutschrift wird erstellt und sofort verbucht: Sie storniert die Buchung dieser Rechnung (der Kundensaldo geht auf null zurück) und die Rechnung erhält den Status „storniert“. Diese Aktion ist endgültig. Fortfahren?
+credit-notes-blocked-settled-body = Eine Gutschrift ist nicht möglich: Diese Rechnung hat eine Zahlung oder eine Ausbuchung. Stornieren Sie diese zuerst in der Liste « { $list } » auf dieser Seite; lässt sich eine davon nicht stornieren, nennt die Liste den Grund.
 credit-notes-create-button = Gutschrift erstellen
 credit-notes-create-error = Erstellung der Gutschrift fehlgeschlagen
 credit-notes-unknown-rereading = Die Rechnung wird neu gelesen …

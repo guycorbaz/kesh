@@ -3552,6 +3552,7 @@ credit-notes-col-total-ttc = Total incl. VAT
 credit-notes-col-unit-price = Unit price
 credit-notes-col-vat = VAT %
 credit-notes-confirm-body = A full credit note will be created and posted immediately: it reverses this invoice’s journal entry (the customer balance returns to zero) and the invoice moves to “cancelled” status. This action is final. Continue?
+credit-notes-blocked-settled-body = A credit note is not possible: this invoice has a settlement or a write-off. Cancel them first in the “{ $list }” list on this page; if one of them cannot be cancelled, the list gives the reason.
 credit-notes-create-button = Create a credit note
 credit-notes-create-error = Credit note creation failed
 credit-notes-unknown-rereading = Reading again…

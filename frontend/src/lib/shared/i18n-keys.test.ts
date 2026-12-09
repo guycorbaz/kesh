@@ -1468,7 +1468,9 @@ const ATTENDU = {
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
 	// Story 96-1 (#1844) : le libellé du refus d'une facture au total sous le centime (`payment-batches-failed-supplier-invoice-total-not-at-centime`) : 4279 + 1 = **4280**, relevé par la garde (`expected 4280 to be 4279`).
 	// Story 96-6 (#1959) : le bloc IDE de la page Paramètres (`settings-company-ide-saved`, `-help`, `-conflict`, `-conflict-reload-failed`, et `common-edit`, `common-save`, `common-cancel`, `common-error` : huit sites d'appel ; `settings-field-ide` était déjà compté) : 4280 + 8 = **4288**.
-	sitesTotal: 4288,
+	// Story 96-11 (#1878) : l'avis « Créer un avoir » sur une facture réglée — `credit-notes-blocked-settled-body`, son argument `invoices-settlements-title` et le bouton de fermeture `common-back` : 4280 + 3 = **4283**, confirmé par la garde (vitest complet).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4288 + 3 = **4291**.
+	sitesTotal: 4291,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
