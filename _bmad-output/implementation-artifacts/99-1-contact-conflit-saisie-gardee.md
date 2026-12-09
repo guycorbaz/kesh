@@ -120,6 +120,7 @@ Les champs comparés (dans l'ordre d'affichage du formulaire) : type, nom, prén
 - **`Recharger` en dur ailleurs** : `frontend/src/lib/components/invoices/InvoiceForm.svelte:1477` (même forme) : hors story, à tracer par le nettoyage ; aucun autre site sous cette forme.
 - **Les personnes de contact** : pas d'édition à l'écran, donc pas de conflit ; si une édition y est ajoutée un jour, elle reprendra le motif.
 - **Le type qui change entre-temps** n'est pas fusionné : refus simple (R7), pas de reprise champ par champ.
+- **Champ masqué par le type saisi** : si l'utilisateur a changé le type, la ligne « Enregistré entre-temps » d'un champ que le nouveau type ne montre pas (civilité, nom) n'apparaît sous aucun champ ; l'avis de bloc la compte (revue P1, L2 ; manuel R492).
 
 ## Fichiers touchés (prévus)
 
@@ -154,10 +155,10 @@ Aucune. L'issue demande « garder la saisie, relire, montrer la valeur concurren
 ### Écarts à la fiche (déclarés)
 
 1. **Trois clés i18n de plus que T4** : `contact-conflict-type-changed` (R488 demande un avis au refus de fusion, la fiche ne lui donnait pas de clé), `contact-conflict-days` et `contact-conflict-days-one` (« N jours » / « 1 jour », sans pluriel Fluent côté client). `contact-conflict-yes`/`-no` créées (la paire existante est `bank-accounts-conflict-*`, hors du préfixe de la page).
-2. **`getContact(id, call?)` et `retry: false`** (`contacts.api.ts`, même module) : sans cela, une relecture qui échoue par le réseau est rejouée ~14 s, le bouton reste inactif et le bandeau « service dégradé » s'allume (vu à la première prise de vue de l'état « relecture impossible »). Motif de la 34-8. Le test d'AC1 vérifie l'appel `getContact(1, { retry: false })` ; M16 le rougit.
+2. **`getContact(id, call?)` et `retry: false`** (`contacts.api.ts`, même module) : sans cela, une relecture qui échoue par le réseau est rejouée ~14 s, le bouton restant inactif (vu à la première prise de vue). **`retry: false` n'évite que le rejeu** : `fetchWithRetry` allume le bandeau « service dégradé » au premier échec réseau, quel que soit `retry` (revue P1, L1 ; JSDoc corrigée). Motif de la 34-8. Le test d'AC1 vérifie l'appel `getContact(1, { retry: false })` ; M16 le rougit.
 3. **Manuel : douze règles au lieu de neuf.** R480 à R488 sont les R1 à R9 de la fiche, dans l'ordre de la liste ; R489 (délai et texte : un seul champ, sous *Délai* ou *Conditions*), R490 (deux enregistrements presque simultanés se jugent par la version) et R491 (les avertissements de doublon ne se relancent pas) écrivent des angles morts que la fiche demandait de dire au manuel ou que la règle « toute règle visible » impose. R480 à R491 : aucun marqueur `% R48x`/`% R49x` sur aucune branche locale ou distante (`git grep -I` sur 747 refs), plus haut marqueur relevé R468 sur les branches et R474 dans les worktrees ; la 98-4 porte R474.
 4. **Les tests rouges ont été corrigés après le commit rouge sur un point de test** : l'appel `relecture.resolve` (le helper rend `resoudre`) ne se voyait pas au rouge, la page échouant plus tôt. Corrigé au vert.
-5. **Mutations** : voir le tableau ; **M10 n'est pas tuée** (mutant équivalent, expliqué plus bas), M-seq et M16 sont des mutations ajoutées.
+5. **Mutations** : voir le tableau ; M10 d'abord déclarée équivalente, corrigée à la revue P1 (tuée) ; M-seq, M16 et M-L3a à c sont des mutations ajoutées ; M-L3b non tuée.
 6. **Message d'archivage** : l'avis qui « propose Recharger » est le dialogue existant (titre, texte, bouton) ; rien d'ajouté, seul le bouton est traduit.
 
 ### Mutations (T7)
@@ -175,18 +176,25 @@ Chaque mutation appliquée au fichier, `vitest run` des deux fichiers de la stor
 | M7 | retirer `already-saved` | 3 |
 | M8 | retirer la revérification après `getContact` | 3 |
 | M9 | ne comparer que le délai (conditions comme deux champs) | 3 |
-| **M10** | **adopter la version par la ligne (`sent.version = …`)** | **0 — équivalente** : `sent` et `editing` sont le même objet réactif, le résultat est identique, et la liste est remplacée par `loadContacts()` aussitôt ; un test de la ligne brute de la liste (écrit puis retiré) passait aussi sous la mutation, il ne prouvait rien |
+| **M10** | adopter la version par la ligne (`sent.version = …`) | 1 — **non équivalente** (revue P1, M1) : `editing = c` est le proxy de la ligne de la liste ; si `loadContacts` échoue, rouvrir la ligne repart à la version relue sous des champs périmés. Test : liste illisible avant le conflit, fermer, rouvrir, enregistrer : version de la liste attendue. Mon premier test relisait la liste avec succès et ne prouvait rien |
 | M11 | fusionner malgré un type changé ailleurs | 1 |
 | M12 | ne pas remettre `editConflict` à `null` à l'envoi | 1 |
 | M13 | omettre `loadContacts()` après la relecture | 1 |
 | M14 | ignorer l'échec de la relecture | 1 |
 | M15 / M15b | valeurs vides de la source laissées (nom, prénom, nom de famille / civilité) | 3 / 3 |
 | M16 | relecture avec rejeu (sans `retry: false`) | 1 |
-| M-seq | retirer `editSeq++` du `$effect` | 1 (test ajouté : fermer A, le rouvrir, réponse tardive du premier formulaire) |
+| M-seq | retirer `editSeq++` du `$effect` | 2 (fermer A puis le rouvrir ; succès de A après l'ouverture de B) |
+| M-L3a | retirer la garde `editSeq` du succès d'un envoi | 1 |
+| M-L3b | retirer la garde `editSeq` des refus d'un envoi | **0** : le `formError` posé sur B reste masqué par la signature de saisie (`formErrorShown`) ; garde défensive, non prouvée par un test |
+| M-L3c | retirer la remise à zéro de `formSubmitting` à l'ouverture/fermeture | 17 |
 
 ### Recette visuelle (T8)
 
 `kesh-gate-logs/s99-1/avant-apres.html` (hors dépôt) : quatre états, avant (commit `c3c55a372`, build séparé de l'arbre `git archive`) et après (tête), en français puis en allemand, 1280 × 1950 px, thème clair, contacts inventés (base `kesh_99_1`, port 3991, binaire de la 98-4 inchangé). États : formulaire après conflit (un champ en conflit, un repris, avis de bloc), « déjà enregistrées » (notification), relecture impossible (la lecture du contact répond 404), dialogue de conflit d'archivage. Les images ont été regardées une à une : le formulaire reste ouvert, les deux lignes sont sous leur champ, l'avis de bloc se lit sans défiler à cette hauteur ; en allemand, `Neu laden` remplace le `Recharger` resté français avant. Dans un écran de 900 px de haut, le formulaire défile (comportement existant du dialogue) et l'avis de bloc est en bas.
+
+### Revue P1 : remédiation (L3 comprise)
+
+L3 : le succès et les refus d'un envoi vérifient `editSeq` ; un envoi périmé ne ferme ni ne marque le formulaire ouvert (le succès relit la liste, le refus est annoncé). **`formSubmitting` est partagé** : sans remise à zéro, B restait grisé tant que l'envoi de A était en vol ; une ligne dans l'effet de `formOpen`, et le `finally` d'un envoi périmé ne le touche plus (M-L3c). Chaque défaut a son test rouge d'abord (le succès de A fermait B ; B grisé), M-L3b non prouvée (voir tableau).
 
 ### Gates (frontend), au dernier commit (`ce6035803`)
 
@@ -220,3 +228,4 @@ Chaque commande sous `flock .gate-front.lock` et `scripts/mem-guard.sh`, journau
 - 2026-12-09 — Validation P2 (Sonnet 5.5, 0/0/1/7), remédiée en un lot : M1 (AC 3 contradictoire, **défaut né de la rédaction de la remédiation M2 de la P1** : variante simple retenue, la saisie reste telle quelle dans les deux champs en conflit, seul « repris » les change ensemble) ; L1 refus de fusion sur `stored` ≠ `base` seulement ; L2 avis de bloc en ligne ; L3 R8, R9 et `Number` pour `days:` ; L4 `editSeq` par `$effect` sur `formOpen`, Échap testé ; L5 angle mort des doublons ; L6 M12 à M15 ; L7 `frontend/src/lib/components/invoices/InvoiceForm.svelte:1477` lu : même forme, hors story. Passe P3 ciblée (Haiku) sur ce commit : `99-1-validation-prompt-p3-ciblee.md`.
 - 2026-12-09 — **Validation P3 ciblée** (Haiku, commit `a13652471`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW, corrigés par l'orchestrateur et contrôlés par `grep` : « déjà enregistrées » se juge avant le changement de type, comme `company-conflict.ts` ; T6 nomme les clés. **Validation terminée** (0/0/3/6 Opus, 0/0/1/7 Sonnet, 0/0/0/2 Haiku).
 - 2026-12-09 — **Développement terminé** (Sonnet 5.5) : 5 commits, dernier commit de code de production `bbef9e8a9` (relecture sans rejeu), dernier commit `ce6035803` (E2E, `data-testid`). Rouge `279f42da5` (10 + 24 tests rouges), correctif `da78f945d`. Mutations M1 à M16 et M-seq : 17 tuées, M10 équivalente (expliquée). Gates frontend verts au dernier commit (7485 tests, check 0 erreur, build, lint-i18n), E2E ciblé 24 passés. Écarts : trois clés de plus, `getContact(id, call?)` avec `retry: false`, douze règles du manuel (R480 à R491). Cargo, `textes_coherents`, gate complet et E2E complet non joués. Revue de code P1 à lancer : `99-1-review-prompt-p1.md` (Opus).
+- 2026-12-09 — **Revue de code P1** (Opus) : 0 CRITICAL / 0 HIGH / 1 MEDIUM / 2 LOW + 1 LOW entré par l'orchestrateur, remédiés en un lot, chaque prémisse relue au code : M1 (M10 non équivalente, test rouge puis tué), L1 (JSDoc et écart 2 : `retry: false` ne retire pas le bandeau), L2 (angle mort et R492), L3 (envois périmés gardés par `editSeq`, `formSubmitting`). Prompt de la P2 complète (Sonnet) : `99-1-review-prompt-p2.md`.
