@@ -16,7 +16,7 @@ En tant que relecteur, je veux que chaque règle de ces sections soit prouvée a
 
 Le chapitre **entier** `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex` (créé par la 77-10a ; section « Comptes PayPal, Stripe et Wise », étiquette `sec:comptes-prestataires`), à ses lignes d'origine dans `import-bancaire.tex` : Wise 421-502, PayPal 544-603, Stripe 604-672.
 **Étiquettes à conserver** : `sec:comptes-paypal` (4 chapitres citent : annexes, exercices-comptables, reconciliation-bancaire, comptabilite-multi-devises), `sec:comptes-wise` (2), `sec:compte-stripe` (2) ; sans renvoi extérieur, gardées : `sec:wise-export`, `sec:paypal-telecharger`, `sec:stripe-telecharger`.
-`docs/manual/chapitres.txt`, les `\input` de `user-manual.tex` et la garde G29 sont **posés par la 77-10a** ; cette story ne les change que si le plan ajoute ou retire un chapitre (non prévu). Plus : annexe de l'utilisateur (mentions retirées dans la fenêtre), **une ligne** dans la note « chapitres réécrits », `77-10b-inventaire-regles.md`.
+`docs/manual/chapitres.txt`, les `\input` de `user-manual.tex` et la garde G29 sont **posés par la 77-10a (T0)** ; cette story ne les change que si le plan ajoute ou retire un chapitre (non prévu). Plus : annexe de l'utilisateur (mentions retirées dans la fenêtre), **une ligne** dans la note « chapitres réécrits », `77-10b-inventaire-regles.md`.
 **Hors périmètre** : le rapprochement générique, les règles d'affectation, *Déjà comptabilisée* (77-11) ; la création d'un compte bancaire (77-8) ; le compte de conversion et le cours mensuel (77-7) ; les clés et identifiants des téléchargements (manuel d'administration) ; l'import de fichiers (77-10a).
 
 ## Contexte relevé (à `1dda98627`)
@@ -32,7 +32,7 @@ Le chapitre **entier** `docs/manual/fr/chapitres/utilisateur/comptes-prestataire
 |---|---|---|---|
 | P1 | « Aucune limite de durée (un début plus de trente ans en arrière est refusé) » (Stripe, R307) | **imprécise** : durée libre, plancher de trente ans sur le début (`api/stripe/mod.rs:85-91`) | précisée |
 | P2 | « L'écran d'annulation ne le dit pas encore » (Wise, R412) | « pas encore » promet un correctif | retiré |
-| P3 | l'exemple `FEE-TRANSFER` du filtre « Type chez le prestataire » (R225, ligne 590) | **faux** : une ligne `FEE-` est toujours un frais (`kesh-reconciliation/src/wise.rs:50`, `provider_review.rs:231-232`) ; issue ouverte #1665 | retiré dans cette story ; **la PR citera #1665** |
+| P3 (déjà fait par la 77-10a, T0) | l'exemple `FEE-TRANSFER` du filtre « Type chez le prestataire » (R225, ligne 590) | **faux** : une ligne `FEE-` est toujours un frais (`kesh-reconciliation/src/wise.rs:50`, `provider_review.rs:231-232`) ; issue ouverte #1665 | retiré par la 77-10a (T0) ; **la PR de la 77-10a cite #1665** ; il reste ici P1, P2, P4, P5 et **le retrait de l'encadré « À revoir »** |
 | P4 | « la première heure du jour le plus ancien admis n'est pas lue » (R216) | détail interne (marge d'une heure du plancher, `api/provider_download.rs:154-158`) | retiré |
 | P5 | « sans le signaler » (deux entrées de même nom, R416), limite du contrôle des frais (R417) | cas rares sans effet sur les comptes | angles morts |
 
@@ -80,12 +80,12 @@ Le chapitre **entier** `docs/manual/fr/chapitres/utilisateur/comptes-prestataire
 
 ## Tâches
 
-- [ ] **T0 — Étape 0** : vérifier que la 77-10a est fusionnée dans la branche (chapitre neuf, étiquettes) ; relever les 33 lignes « à relever » (`provider_accept.rs`, `wise.rs`, `paypal.rs`, `stripe.rs`, `bank_accounts.rs`, `paypal_downloads.rs`, `stripe_downloads.rs`) ; lister au catalogue les motifs et écarts ; fixer la fenêtre de l'annexe ; décider les captures (F7) ; relire `sprint-status.yaml` (Epics 94 à 98).
+- [ ] **T0 — Étape 0** : vérifier que la 77-10a est fusionnée dans la branche (chapitre neuf, étiquettes, encadré « À revoir ») ; relever les 33 lignes « à relever » (`provider_accept.rs`, `wise.rs`, `paypal.rs`, `stripe.rs`, `bank_accounts.rs`, `paypal_downloads.rs`, `stripe_downloads.rs`) ; lister au catalogue les motifs et écarts ; fixer la fenêtre de l'annexe ; décider les captures (F7) ; relire `sprint-status.yaml` (Epics 94 à 98).
 - [ ] **T1 — PayPal** (quatre sections), mesure, commit.
 - [ ] **T2 — Stripe** (quatre sections), commit.
-- [ ] **T3 — Wise** (trois sections), `\keshfintroisparties` après W3, commit.
+- [ ] **T3 — Wise** (trois sections), `\keshfintroisparties` après W3, **retrait de l'encadré « À revoir »**, commit.
 - [ ] **T4 — Annexe, note, inventaire final** (marqueurs et décomptes recomptés), commit.
-- [ ] **T5 — Manuel** : relever dans `annexes.tex`, `exercices-comptables.tex`, `reconciliation-bancaire.tex`, `comptabilite-multi-devises.tex` les règles redites que ce chapitre possède, pour les fiches 77-7, 77-9 et 77-11 ; aucune modification de leur texte.
+- [ ] **T5 — Manuel** : lire le relevé des redites dressé par la 77-10a (T6) pour `annexes.tex`, `exercices-comptables.tex`, `reconciliation-bancaire.tex` et `comptabilite-multi-devises.tex` ; réécrire ce que ce relevé désigne comme possédé par ce chapitre ; ne pas refaire le relevé ; aucune modification du texte de ces chapitres.
 - [ ] **T6 — Captures** (si décidées), gardes ciblées, compilation hors dépôt, mesure après, PDF aplati (AC6) ; poussée à chaque étape.
 
 ## Gates
@@ -129,3 +129,4 @@ Les six étiquettes ; `chapitres.txt` et `user-manual.tex` tels que la 77-10a le
 ## Change Log
 
 - 2026-12-09 : fiche rédigée (Sonnet 5.5) par scission de la 77-10 décidée par Guy ; inventaire de 62 lignes repris de l'inventaire de la 77-10 (déjà remédié par les validations P1 et P2 de la 77-10 : #1665, 41 lignes « à relever » dont 33 ici). **Ce qui diffère de la 77-10** : la 77-10b ne crée ni le chapitre ni G29 (la 77-10a s'en charge) ; AC, tâches et mutations propres. Validation non commencée ; P1 (Opus) : `77-10b-validate-prompt-p1.md`.
+- 2026-12-09 : passe ciblée (Sonnet) sur 903139faa, 0/0/2/5, remédiée en un lot. M1 : P3 (`FEE-TRANSFER`) est déjà retiré par la 77-10a (T0) ; reste ici P1, P2, P4, P5 et le retrait de l'encadré « À revoir » (T3). L3 : une seule branche `story/77-10-import-bancaire` pour les deux fiches. L5 : le relevé des redites est dressé par la 77-10a (T6), la 77-10b réécrit.
