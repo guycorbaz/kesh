@@ -1490,8 +1490,8 @@ const ATTENDU = {
 	// Story 99-1 (#1370) : le conflit de version d'un contact — onze clés neuves (`contact-conflict-will-replace`,
 	// `-merged`, `-reloaded`, `-reload-failed`, `-type-changed`, `-already-saved`, `-reload`, `-yes`, `-no`, `-days-one`,
 	// `-days`) et six sites de clés déjà comptées ailleurs (`contact-type-personne`/`-entreprise`, les trois civilités,
-	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = **4331**, relevé par la garde.
-	sitesTotal: 4331,
+	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = 4331, puis +1 (revue P1, L3 : `error-unexpected` du refus d'un envoi périmé) = **4332**, relevé par la garde.
+	sitesTotal: 4332,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
