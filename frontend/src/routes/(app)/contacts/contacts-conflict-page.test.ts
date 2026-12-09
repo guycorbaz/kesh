@@ -646,6 +646,62 @@ describe('AC12 — les valeurs vides de la source ne font pas de faux conflit', 
 	});
 });
 
+describe('AC12 (suite) — « déjà enregistrées » ne se perd pas sur les valeurs vides de la source', () => {
+	it('une personne dont la saisie est déjà enregistrée : le formulaire se ferme (M15)', async () => {
+		liste(PERSONNE);
+		mount();
+		await ouvrirEdition();
+		await saisir('form-phone', '021 999 99 99');
+		getContactMock.mockResolvedValue({ ...PERSONNE, version: 4, phone: '021 999 99 99' });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+
+		await waitFor(() => expect(formOuvert()).toBe(false));
+		expect(notifySuccessMock).toHaveBeenCalledWith('Ces valeurs étaient déjà enregistrées.');
+	});
+
+	it('une entreprise dont la saisie est déjà enregistrée : le formulaire se ferme (M15)', async () => {
+		mount();
+		await ouvrirEdition();
+		await saisir('form-phone', '021 999 99 99');
+		getContactMock.mockResolvedValue({ ...A, version: 4, phone: '021 999 99 99' });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+
+		await waitFor(() => expect(formOuvert()).toBe(false));
+		expect(notifySuccessMock).toHaveBeenCalledWith('Ces valeurs étaient déjà enregistrées.');
+	});
+});
+
+describe('AC8 (suite) — le même contact rouvert : la réponse de l’ancien formulaire ne compte pas', () => {
+	it('fermer A puis le rouvrir : la relecture tardive du premier formulaire ne touche pas le second (M-seq)', async () => {
+		mount();
+		await ouvrirEdition();
+		const relecture = differe<ContactResponse>();
+		getContactMock.mockReturnValueOnce(relecture.promesse);
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await saisir('form-phone', '021 999 99 99');
+		await enregistrer();
+		await waitFor(() => expect(getContactMock).toHaveBeenCalledTimes(1));
+		const annuler = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Annuler');
+		await fireEvent.click(annuler!);
+		await waitFor(() => expect(formOuvert()).toBe(false));
+		await ouvrirEdition();
+		await saisir('form-phone', '079 000 00 00');
+
+		relecture.resoudre({ ...A, version: 9, email: 'autre@tilleuls.example' });
+		await new Promise((r) => setTimeout(r, 80));
+
+		expect(champ('form-email').value).toBe('contact@tilleuls.example');
+		expect(champ('form-phone').value).toBe('079 000 00 00');
+		expect(tid('contact-conflict-notice')).toBeNull();
+		updateContactMock.mockResolvedValueOnce({});
+		await enregistrer();
+		await waitFor(() => expect(updateContactMock).toHaveBeenCalledTimes(2));
+		expect(updateContactMock.mock.calls[1][1]).toMatchObject({ version: 3 });
+	});
+});
+
 describe('AC13 — l’avis de bloc est une région vive présente dès l’ouverture', () => {
 	it('vide à l’ouverture, remplie au conflit', async () => {
 		mount();
