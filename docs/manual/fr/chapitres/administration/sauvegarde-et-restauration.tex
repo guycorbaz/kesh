@@ -18,7 +18,7 @@ La sauvegarde régulière de l'instance Kesh est \textbf{critique} pour deux rai
     \item \textbf{Automatique, par Kesh} (depuis la 0.15.0) : la sauvegarde automatique écrit chaque jour, par défaut, une sauvegarde complète --- base \textbf{et} pièces --- dans \keshpath{./backup/auto}, et en garde les sept dernières (\S\ref{sec:sauvegarde-automatique}). Elle ne remplace pas une copie \textbf{hors du disque} : elle est sur le même disque que Kesh.
     \item \textbf{Avec le répertoire du compose} : le dossier \keshpath{./backup}, où Kesh écrit la sauvegarde de sécurité prise avant chaque import d'installation et, depuis la 0.15.0, les sauvegardes automatiques (base \textbf{et} pièces), est dans le périmètre du répertoire du compose --- il contient des \textbf{secrets} (\S\ref{sec:backup-ui-keshbackup}).
     \item \textbf{Hebdomadaire} : snapshot du volume Docker \keshpath{/var/lib/docker/volumes/<projet>\_kesh-mariadb-data} (volume \texttt{kesh-mariadb-data} de \keshpath{docker-compose.yml}, préfixé du nom du projet) (gel cohérent via \keshcommand{docker compose stop} puis snapshot, ou via LVM/ZFS).
-    \item \textbf{Mensuelle} : export ZIP de souveraineté de la société, depuis l'interface utilisateur.
+    \item \textbf{Mensuelle} : export ZIP de souveraineté de la société, depuis l'interface utilisateur, par un Comptable ou un Administrateur (jamais par une clé API).
     \item \textbf{Annuelle} : archivage long terme conforme OLICo Art. 9 (support non-modifiable type CD-R, ou hash signé sur support modifiable WORM).
 \end{itemize}
 
