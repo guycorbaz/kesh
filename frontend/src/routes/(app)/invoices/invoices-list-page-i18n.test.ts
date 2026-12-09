@@ -243,7 +243,8 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 		expect(supprimer).not.toBeNull();
 		await fireEvent.click(supprimer!);
 		const confirmer = await waitFor(() => {
-			const b = [...document.body.querySelectorAll('button')].find((x) =>
+			// Dans le dialogue : chaque ligne porte aussi un bouton « Supprimer » (98-4).
+			const b = [...document.body.querySelectorAll('[role="dialog"] button')].find((x) =>
 				x.textContent?.includes('⟦invoice-delete-button⟧'),
 			);
 			expect(b).toBeTruthy();
