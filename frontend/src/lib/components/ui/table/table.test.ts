@@ -89,6 +89,15 @@ describe('Table.SortHead', () => {
 		expect(document.activeElement).toBe(avant);
 	});
 
+	it('la zone du bouton couvre la cellule, sans onclick sur le <th> (rendu : invoices.spec.ts)', async () => {
+		const { th, bouton, onsort } = trier();
+		expect([...th.classList]).toContain('relative');
+		expect([...bouton.classList]).toEqual(expect.arrayContaining(['after:absolute', 'after:inset-0']));
+		expect([...bouton.classList]).not.toContain('relative');
+		await fireEvent.click(th);
+		expect(onsort).not.toHaveBeenCalled();
+	});
+
 	it('à droite : le <th> s’aligne à droite et l’icône passe avant le libellé', () => {
 		const gauche = trier();
 		expect([...gauche.th.classList]).toContain('text-left');

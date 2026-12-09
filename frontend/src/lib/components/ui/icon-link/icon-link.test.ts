@@ -1,6 +1,10 @@
 /**
  * Story 98-4 (#1976, règle D3) — `IconLink` : un vrai lien, nommé, dont la bulle d'aide dit le nom au
  * survol et au focus (AC6, AC8). L'infobulle de `bits-ui` est montée pour de bon.
+ *
+ * Ce fichier prouve l'ancre, son nom, la bulle au FOCUS et l'absence d'`aria-describedby`. La bulle au
+ * survol, et qu'elle ne prend pas le clic de la ligne du dessus, se prouvent au navigateur
+ * (`supplier-invoices.spec.ts`) : jsdom ne calcule ni position ni `pointer-events`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';

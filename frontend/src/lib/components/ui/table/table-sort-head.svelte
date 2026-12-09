@@ -3,6 +3,8 @@
 L'en-tête d'une colonne que l'on trie (Story 98-4, #1975) : un vrai bouton dans le `<th>`, donc *Tab*,
 *Entrée* et *Espace*, et le sens du tri dit au lecteur d'écran par `aria-sort`.
 
+Toute la cellule réagit au clic : la zone du bouton s'étend au `<th>` (`after:inset-0`), sans `onclick` sur lui.
+
 **À employer** pour toute colonne triable, dans `Table.Row`, à la place d'un `Table.Head` à `onclick`.
 Le composant ne trie rien et ne choisit pas le sens : la page reçoit `onsort` et rend `direction`
 (`null` : la liste n'est pas triée sur cette colonne). La page garde le tableau affiché pendant la
@@ -36,11 +38,11 @@ chiffres. Les attributs (`data-testid`…) vont au bouton. Aucune classe reçue 
 	const ariaSort = $derived(direction === null ? 'none' : direction === 'asc' ? 'ascending' : 'descending');
 </script>
 
-<Head aria-sort={ariaSort} class={align === 'right' ? 'text-right' : undefined}>
+<Head aria-sort={ariaSort} class={['relative', align === 'right' && 'text-right']}>
 	<button
 		type="button"
 		class={[
-			'inline-flex cursor-pointer items-center gap-1 rounded-sm align-middle underline-offset-2 hover:underline',
+			'inline-flex cursor-pointer items-center gap-1 rounded-sm align-middle underline-offset-2 after:absolute after:inset-0 hover:underline',
 			align === 'right' && 'flex-row-reverse',
 		]}
 		data-testid={testid}

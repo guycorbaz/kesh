@@ -4,15 +4,16 @@
  *
  * `ui/table` est le tableau commun. Cette garde lit le BALISAGE de chaque `.svelte` de `src/` (par
  * `svelte/compiler`) et exige que (a) les `<table>` faits à la main, par fichier, ÉGALENT
- * `TABLES_A_LA_MAIN` ; (b) les lignes et cellules à `onclick` ÉGALENT `CLICS` : un `<th onclick>` ne se
- * trie pas au clavier, un `<tr onclick>` ne s'ouvre pas au clavier ; (c) les deux listes pilotes
- * emploient `Table.Root` une fois.
+ * `TABLES_A_LA_MAIN` ; (b) les éléments de tableau à gestionnaire de souris ÉGALENT `CLICS` : un
+ * `<th onclick>` ne se trie pas au clavier, un `<tr onclick>` ne s'ouvre pas au clavier ; (c) les deux
+ * listes pilotes emploient `Table.Root` une fois ; (d) `ui/table` s'importe sous le nom `Table`, que (b)
+ * et (c) cherchent.
  *
  * **Les tables ne font que raccourcir.** Un tableau neuf s'écrit avec `ui/table` ; une entrée en plus
  * se justifie en revue, avec son motif.
  *
- * Ce qu'elle ne détecte pas : un `onclick` posé par décomposition (`{...props}`) ou par
- * `addEventListener` ; un tableau fait de `<div>` ; un `<svelte:element this="table">` (aucun au
+ * Ce qu'elle ne détecte pas : un geste de souris posé par décomposition (`{...props}`), par une action
+ * (`use:`, `{@attach}`) ou par `addEventListener`, ou sur un élément qui entoure le tableau (`<div onclick>`) ; un tableau fait de `<div>` ; un `<svelte:element this="table">` (aucun au
  * 2026-12-09) ; un `scope` absent dans un `<table>` encore à la main, que la table (a) borne.
  */
 import { describe, expect, it } from 'vitest';
@@ -80,7 +81,7 @@ const TABLES_A_LA_MAIN: Record<string, number> = {
 	'routes/(app)/supplier-invoices/[id]/+page.svelte': 1,
 };
 
-/** Les lignes et cellules de tableau à `onclick`. */
+/** Les éléments de tableau à gestionnaire de souris. */
 const CLICS: Record<string, Record<string, number>> = {
 	'routes/(app)/credit-notes/+page.svelte': { tr: 1 }, // ne s'ouvre pas au clavier : au déploiement
 	'routes/(app)/invoices/due-dates/+page.svelte': { th: 4 }, // ne se trie pas au clavier : au déploiement
@@ -96,6 +97,13 @@ function fichiersSvelte(dir: string): string[] {
 		if (e.isDirectory()) return fichiersSvelte(chemin);
 		return e.name.endsWith('.svelte') && !e.name.includes('.test.') ? [chemin] : [];
 	});
+}
+
+/** Pour chaque import de `ui/table` d'un source : est-ce `import * as Table` depuis l'index ? */
+function importsDeTable(source: string): boolean[] {
+	return [...source.matchAll(/import\s+([^;'"]*?)\s+from\s+['"]([^'"]*\/ui\/table(?:\/[^'"]*)?)['"]/g)].map(
+		([, quoi, chemin]) => quoi === '* as Table' && chemin === '$lib/components/ui/table',
+	);
 }
 
 const SOURCES = new Map(
@@ -116,6 +124,25 @@ describe('relevé — sondes sur source synthétique', () => {
 		expect(clicsDeTableau('<Table.Row onclick={f}><Table.Cell>x</Table.Cell></Table.Row>')).toEqual({ 'Table.Row': 1 });
 		expect(clicsDeTableau('<Table.Head onclick={f}>x</Table.Head>')).toEqual({ 'Table.Head': 1 });
 		expect(clicsDeTableau('<Table.Head><button onclick={f}>x</button></Table.Head>')).toEqual({});
+		expect(clicsDeTableau('<Table.SortHead direction={null} onsort={f}>x</Table.SortHead>')).toEqual({});
+	});
+
+	it('relève aussi tbody et thead, ondblclick, onmousedown et on:click ; non onkeydown ni onmouseenter', () => {
+		expect(clicsDeTableau('<table><thead ondblclick={f}></thead><tbody onclick={f}></tbody></table>')).toEqual({
+			thead: 1,
+			tbody: 1,
+		});
+		expect(clicsDeTableau('<Table.Body onmousedown={f}></Table.Body>')).toEqual({ 'Table.Body': 1 });
+		expect(clicsDeTableau('<table><tbody><tr on:click={f}></tr></tbody></table>')).toEqual({ tr: 1 });
+		expect(clicsDeTableau('<Table.Row onkeydown={f} onmouseenter={f}></Table.Row>')).toEqual({});
+	});
+
+	it('reconnaît l’import attendu de ui/table, et refuse un autre nom ou un import nommé', () => {
+		expect(importsDeTable("import * as Table from '$lib/components/ui/table';")).toEqual([true]);
+		expect(importsDeTable("import * as T from '$lib/components/ui/table';")).toEqual([false]);
+		expect(importsDeTable("import { Row as R } from '$lib/components/ui/table/index.js';")).toEqual([false]);
+		expect(importsDeTable("import {\n\tRoot,\n} from '$lib/components/ui/table';")).toEqual([false]);
+		expect(importsDeTable("import * as Tooltip from '$lib/components/ui/tooltip';")).toEqual([]);
 	});
 
 	it('compte Table.Root par son nom', () => {
@@ -137,7 +164,7 @@ describe('inventaire clos des tableaux', () => {
 		expect(compterElement(SOURCES.get(COMPOSANT) as string, 'table')).toBe(1);
 	});
 
-	it('(b) les lignes et cellules à onclick égalent la table close', () => {
+	it('(b) les éléments de tableau à gestionnaire de souris égalent la table close', () => {
 		const releve: Record<string, Record<string, number>> = {};
 		for (const [chemin, source] of SOURCES) {
 			const clics = clicsDeTableau(source);
@@ -145,8 +172,19 @@ describe('inventaire clos des tableaux', () => {
 		}
 		expect(
 			releve,
-			'onclick sur une ligne ou une cellule : inatteignable au clavier. Employer Table.SortHead pour trier, un lien pour ouvrir',
+			'geste de souris sur un élément de tableau : inatteignable au clavier. Employer Table.SortHead pour trier, un lien pour ouvrir',
 		).toEqual(CLICS);
+	});
+
+	it('(d) ui/table s’importe partout par `import * as Table`', () => {
+		const releve = [...SOURCES].map(([chemin, source]) => [chemin, importsDeTable(source)] as const);
+		expect(
+			releve.filter(([, i]) => i.includes(false)).map(([chemin]) => chemin),
+			"écrire import * as Table from '$lib/components/ui/table' : la garde cherche ce nom",
+		).toEqual([]);
+		// Le relevé ne passe pas à vide : les deux pilotes y sont.
+		const employeurs = releve.filter(([, i]) => i.length > 0).map(([chemin]) => chemin);
+		expect(employeurs).toEqual(expect.arrayContaining(PILOTES));
 	});
 
 	it('(c) les deux listes pilotes n’écrivent aucune balise de tableau et emploient Table.Root une fois', () => {

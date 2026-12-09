@@ -6,6 +6,11 @@ Un lien réduit à son icône, dans une ligne de tableau, avec une bulle d'aide 
 du milieu et « ouvrir dans un onglet » marchent. `label` est à la fois son nom pour le lecteur d'écran et
 le texte de la bulle, montrée au survol et au focus du clavier (`title` ne s'affiche pas au focus).
 
+La bulle s'ouvre après une demi-seconde de survol, tout de suite au focus. Elle ne se survole pas et laisse
+passer les clics : elle s'ouvre sur l'action de la ligne du dessus, qu'elle masquerait sinon. Contrepartie :
+son texte ne se sélectionne pas et elle se ferme dès que la souris quitte l'icône ; elle ne répète que le
+nom du lien.
+
 **À ne pas employer** pour un geste rare, irréversible ou réservé à un rôle : un bouton texte. Dans une
 ligne qui s'ouvre au clic, le gestionnaire de la ligne doit ignorer les clics venus d'un lien.
 
@@ -30,7 +35,7 @@ ligne qui s'ouvre au clic, le gestionnaire de la ligne doit ignorer les clics ve
 	let { href, label, children, 'data-testid': testid }: Props = $props();
 </script>
 
-<Tooltip.Root>
+<Tooltip.Root delayDuration={500} disableHoverableContent>
 	<Tooltip.Trigger>
 		{#snippet child({ props })}
 			<!-- `aria-describedby` ferait lire deux fois le nom. (`Button` ne rend pas `type` sur une ancre.) -->
@@ -47,5 +52,5 @@ ligne qui s'ouvre au clic, le gestionnaire de la ligne doit ignorer les clics ve
 			</Button>
 		{/snippet}
 	</Tooltip.Trigger>
-	<Tooltip.Content collisionPadding={8}>{label}</Tooltip.Content>
+	<Tooltip.Content collisionPadding={8} class="pointer-events-none">{label}</Tooltip.Content>
 </Tooltip.Root>

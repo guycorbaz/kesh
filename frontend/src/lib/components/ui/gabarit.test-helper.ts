@@ -39,14 +39,21 @@ export function compterH1(source: string): number {
 	return compterElement(source, 'h1');
 }
 
-/** Les lignes et cellules de tableau (HTML ou composants `Table.*`) qui portent un `onclick`, par nom. */
+const GESTE_DE_SOURIS = /^on(click|dblclick|auxclick|contextmenu|(mouse|pointer)(down|up))(capture)?$/;
+
+/**
+ * Les éléments de tableau (HTML ou composants `Table.*`) qui portent un gestionnaire de souris, par nom :
+ * `onclick`, `ondblclick`, `onmousedown`, `onpointerup`…, et l'ancienne forme `on:click`.
+ */
 export function clicsDeTableau(source: string): Record<string, number> {
 	const out: Record<string, number> = {};
 	for (const n of noeuds(source)) {
 		if (n.type !== 'RegularElement' && n.type !== 'Component') continue;
-		if (!/^(tr|th|td|Table\.(Row|Head|Cell))$/.test(n.name ?? '')) continue;
+		if (!/^(table|caption|thead|tbody|tfoot|tr|th|td|Table\.\w+)$/.test(n.name ?? '')) continue;
 		const attributs = (n.attributes ?? []) as { type: string; name?: string }[];
-		if (attributs.some((a) => a.type === 'Attribute' && a.name === 'onclick')) {
+		const geste = (a: { type: string; name?: string }) =>
+			GESTE_DE_SOURIS.test(a.type === 'OnDirective' ? `on${a.name}` : (a.name ?? ''));
+		if (attributs.some(geste)) {
 			out[n.name as string] = (out[n.name as string] ?? 0) + 1;
 		}
 	}
