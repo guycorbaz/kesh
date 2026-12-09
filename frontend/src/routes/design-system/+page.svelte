@@ -6,7 +6,8 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Plus } from '@lucide/svelte';
+	import { IconLink } from '$lib/components/ui/icon-link';
+	import { Eye, Pencil, Plus } from '@lucide/svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -222,6 +223,47 @@
 						<Table.Cell class="text-right tabular-nums">{row.credit}</Table.Cell>
 					</Table.Row>
 				{/each}
+			</Table.Body>
+		</Table.Root>
+	</section>
+
+	<!-- Tableau d'une liste (Story 98-4) : les trois états d'un en-tête triable, les actions de ligne. -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-list-table">
+		<h2 class="text-xl font-semibold mb-2">Tableau d'une liste</h2>
+		<p class="mb-2 text-sm text-text-muted">
+			Tri croissant, décroissant ou absent ; à droite pour un montant. Une icône à bulle d'aide pour voir et
+			modifier, un bouton texte pour un geste rare, irréversible ou réservé à un rôle.
+		</p>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.SortHead direction="asc" onsort={() => {}}>Date</Table.SortHead>
+					<Table.SortHead direction={null} onsort={() => {}}>Contact</Table.SortHead>
+					<Table.Head>N°</Table.Head>
+					<Table.SortHead align="right" direction="desc" onsort={() => {}}>Total TTC</Table.SortHead>
+					<Table.SortHead align="right" direction={null} onsort={() => {}}>Reste dû</Table.SortHead>
+					<Table.Head class="text-right">Actions</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				<Table.Row>
+					<Table.Cell>04.12.2026</Table.Cell>
+					<Table.Cell class="whitespace-normal">Menuiserie Perrin &amp; Fils</Table.Cell>
+					<Table.Cell class="tabular-nums">F-2026-0042</Table.Cell>
+					<Table.Cell class="text-right"><Amount value="1’081.00" /></Table.Cell>
+					<Table.Cell class="text-right"><Amount value="540.50" /></Table.Cell>
+					<Table.Cell>
+						<div class="flex items-center justify-end gap-1">
+							<IconLink href="#voir" label="Voir la facture F-2026-0042">
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+							<IconLink href="#modifier" label="Modifier la facture F-2026-0042">
+								<Pencil class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+							<Button variant="ghost" size="sm">Supprimer</Button>
+						</div>
+					</Table.Cell>
+				</Table.Row>
 			</Table.Body>
 		</Table.Root>
 	</section>
