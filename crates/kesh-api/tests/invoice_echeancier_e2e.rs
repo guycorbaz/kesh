@@ -2368,3 +2368,32 @@ async fn list_invoices_empty_payment_status_is_what_serde_decides(pool: MySqlPoo
     let (s, c) = get_json_status(&app, &token, "/api/v1/invoices?paymentStatus=").await;
     assert_eq!(s, 400, "{c}");
 }
+
+/// AC5 — un rôle Consultation lit la liste filtrée par paiement (200, comme la liste).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn list_invoices_payment_filter_is_readable_by_consultation(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let j = poser_jeu_paiement(&pool, &app, &token, admin_id, company_id).await;
+    let (_, admin_jwt_probe) =
+        get_json_status(&app, &token, "/api/v1/invoices?paymentStatus=overdue").await;
+    assert!(
+        ids_de(&admin_jwt_probe).contains(&j.echue),
+        "sonde positive (admin)"
+    );
+    sqlx::query("UPDATE users SET role = 'Consultation' WHERE id = ?")
+        .bind(admin_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let consultation = login(&app).await;
+    let (s, c) = get_json_status(
+        &app,
+        &consultation,
+        "/api/v1/invoices?paymentStatus=overdue",
+    )
+    .await;
+    assert_eq!(s, 200, "{c}");
+    assert!(ids_de(&c).contains(&j.echue));
+}

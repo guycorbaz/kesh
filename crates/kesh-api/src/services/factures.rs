@@ -254,9 +254,10 @@ fn periode(date_from: Option<NaiveDate>, date_to: Option<NaiveDate>) -> Result<(
 ///
 /// La société est lue **d'abord** (`Internal` si elle manque — contrôle
 /// défensif de la fenêtre d'obsolescence du `company_id`), puis, dans l'ordre
-/// d'avant la 32-4b, six refus `AppError::Validation` : `limit`, `offset`,
-/// `search`, `status`, `status` sans paiement (`draft`/`cancelled`) combiné à un
-/// `paymentStatus` autre que `all`, `dateFrom > dateTo` ; puis la page, triée par défaut par
+/// d'avant la 32-4b, cinq refus `AppError::Validation` : `limit`, `offset`,
+/// `search`, `status`, `dateFrom > dateTo`, plus celui de la 99-4 (`status`
+/// Brouillon ou Annulée avec un paiement autre que Toutes, posé après `status`
+/// et avant les dates) ; puis la page, triée par défaut par
 /// `Date` descendante. Gardes : `ac324b_a_les_refus_de_la_liste_et_de_l_echeancier`,
 /// `ac324b_c_la_societe_est_lue_d_abord` et, pour la recopie de chaque filtre et
 /// de chaque tri, `ac324b_d_e_f_la_liste_des_factures_par_la_route`

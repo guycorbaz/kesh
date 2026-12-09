@@ -235,6 +235,31 @@ test.describe('Factures — filtre de paiement (99-4)', () => {
 		await expect(ligne(page, j.echue)).toHaveCount(0);
 	});
 
+	test('AC14 — à 768 px : le contrôle Paiement est visible, dans l’écran, utilisable, aucun libellé coupé', async ({ page }) => {
+		await login(page);
+		// La mise en page de l'application garde une largeur minimale (document de 1280 px, défilement
+		// horizontal à 768 px), avant comme après la 99-4 : le contrôle doit rester dans les 768 px visibles.
+		await page.setViewportSize({ width: 768, height: 900 });
+		await page.goto('/invoices');
+		const filtre = page.getByTestId('invoice-payment-filter');
+		await expect(filtre).toBeVisible();
+		const boite = await filtre.boundingBox();
+		expect(boite).not.toBeNull();
+		expect(boite!.x).toBeGreaterThanOrEqual(0);
+		expect(boite!.x + boite!.width).toBeLessThanOrEqual(768);
+		// Aucun libellé de la barre de filtres n'est coupé (texte plus large que son bloc).
+		const coupes = await page.evaluate(() =>
+			[...document.querySelectorAll('label')]
+				.filter((l) => l.scrollWidth > l.clientWidth + 1)
+				.map((l) => l.textContent?.trim()),
+		);
+		expect(coupes).toEqual([]);
+		// Utilisable : un choix se fait et se lit dans l'adresse (clavier : `selectOption` passe par l'élément).
+		await filtre.selectOption('overdue');
+		await expect(page).toHaveURL(/paymentStatus=overdue/);
+		await expect(filtre).toHaveValue('overdue');
+	});
+
 	test('choisir un paiement depuis la page 2 revient à la page 1', async ({ page }) => {
 		await login(page);
 		await page.route(

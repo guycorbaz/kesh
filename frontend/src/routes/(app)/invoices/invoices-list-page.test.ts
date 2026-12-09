@@ -686,6 +686,20 @@ describe('liste des factures — le filtre de paiement (99-4)', () => {
 		expect(container.textContent).not.toContain('Première SA');
 	});
 
+	it('AC10 — avec 21 factures impayées, Suivant garde le paiement', async () => {
+		page.url = adresse('http://localhost/invoices?paymentStatus=unpaid');
+		vi.mocked(listInvoices).mockImplementation(
+			async (q) => ({ items: [facture({ id: 1, status: 'validated' })], total: 21, offset: q?.offset ?? 0, limit: 20 }) as never,
+		);
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('invoice-pagination-next'));
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ paymentStatus: 'unpaid', offset: 20 }),
+			),
+		);
+	});
+
 	it('AC10 — la page au-delà du total ramène à la dernière page en gardant le paiement', async () => {
 		page.url = adresse('http://localhost/invoices?paymentStatus=unpaid&offset=40');
 		vi.mocked(listInvoices).mockImplementation(async (q) => {
