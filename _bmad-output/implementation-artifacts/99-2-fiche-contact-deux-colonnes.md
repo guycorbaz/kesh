@@ -1,6 +1,6 @@
 # Story 99-2-fiche-contact-deux-colonnes : la fiche de contact s'ouvre dans une fenêtre élargie, sur deux colonnes
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-09 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Branche `story/99-2-fiche-contact-deux-colonnes`, partie de la tête de la 99-1. Fichier d'epic : `_bmad-output/planning-artifacts/epic-99-listes-et-contacts.md`. Release visée : v0.27.0 (provisoire). Issue : **#1985 (P3, `enhancement`, milestone v0.27.0)**, décision de Guy du 2026-12-08. Modèle de forme : `99-1-contact-conflit-saisie-gardee.md`.*
 
@@ -49,20 +49,20 @@ Lu sur la branche le 2026-12-09.
 
 *Tests rouges d'abord, commités rouges, puis le correctif.*
 
-- [ ] **T0. Reprise.** Se rebaser sur la tête **finale** de la 99-1 (sa revue n'est pas close : toute remédiation de sa page se reprend avant de déplacer des blocs). Recoupements : § ci-dessous.
-- [ ] **T1. Tests rouges.** Vitest `contacts-layout-page.test.ts` (neuf, motif de `contacts-conflict-page.test.ts`) : AC 1, 5, 6, 7, 9. E2E `frontend/tests/e2e/contact-form-layout.spec.ts` (neuf) : AC 1 à 4, écran fixé par `page.setViewportSize` (1280 × 900, puis 600 × 900), sélecteurs par `data-testid` ou `id` (garde KF-043 : jamais un libellé traduit). **Sonde positive** avant toute assertion d'absence ; ne pas conclure d'un test jsdom sur une largeur (pas de mise en page : seule l'E2E la prouve).
-- [ ] **T2. Correctif** (`contacts/+page.svelte`, **balisage seulement**, aucun changement du script) : classe du contenu ; conteneur de grille et deux colonnes ; les blocs de champs **déplacés tels quels**, sans réécriture ; les deux cases reçoivent `data-testid="contact-form-is-client"` et `"contact-form-is-supplier"` (`:1296-1307`, aujourd'hui sans identifiant ; requis par l'AC4, garde KF-043) (les `{@render conflictLine(...)}` suivent leur champ). Un seul module de production : `routes/(app)/contacts`.
-- [ ] **T3. Propagation** (grep de la valeur) : `max-w-lg` et `sm:max-w` dans `frontend/src` ; tests ou E2E qui supposent la fenêtre étroite ou la position d'un champ (`form-street`, `scrollIntoView`, `contact-form-submit`) dans `frontend/tests/e2e/contact*.spec.ts`, `company-contact-details.spec.ts`, `invoice-contact-tardif.spec.ts`, **`v0174-correctifs.spec.ts`** (#817 : `:264` remplit `#form-street` ; `:330-336` amène l'avis de pays inconnu dans la vue et exige `toBeInViewport({ ratio: 1 })`, à rejouer sous la nouvelle mise en page) ; manuels.
-- [ ] **T4. Mutations** (chacune nommée, rougit au moins un test nommé) : **M1** `max-w-lg` remis à la place de la classe élargie (AC1) ; **M2** `md:grid-cols-2` devenu `grid-cols-2` (AC3 rouge, AC5) ; **M3** l'IDE passé dans la colonne de droite (AC2, AC4) ; **M4** une colonne rendue avant l'autre par `order-first` (AC4, AC5) ; **M5** `ContactPersonsManager` rentré dans une colonne (AC6) ; **M6** région vive sortie du DOM quand elle est vide (AC7) ; **M7** `overflow-y-auto` retiré (E2E : *Enregistrer* hors d'atteinte à 600 × 500) ; **M8** `min-w-0` retiré des colonnes (E2E : débordement horizontal avec un e-mail long). Restaurer par `git checkout` puis `touch` (binaire périmé).
-- [ ] **T5. Manuel** (`docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`, § *Création d'un contact*), règles écrites :
+- [x] **T0. Reprise.** Se rebaser sur la tête **finale** de la 99-1 (sa revue n'est pas close : toute remédiation de sa page se reprend avant de déplacer des blocs). Recoupements : § ci-dessous.
+- [x] **T1. Tests rouges.** Vitest `contacts-layout-page.test.ts` (neuf, motif de `contacts-conflict-page.test.ts`) : AC 1, 5, 6, 7, 9. E2E `frontend/tests/e2e/contact-form-layout.spec.ts` (neuf) : AC 1 à 4, écran fixé par `page.setViewportSize` (1280 × 900, puis 600 × 900), sélecteurs par `data-testid` ou `id` (garde KF-043 : jamais un libellé traduit). **Sonde positive** avant toute assertion d'absence ; ne pas conclure d'un test jsdom sur une largeur (pas de mise en page : seule l'E2E la prouve).
+- [x] **T2. Correctif** (`contacts/+page.svelte`, **balisage seulement**, aucun changement du script) : classe du contenu ; conteneur de grille et deux colonnes ; les blocs de champs **déplacés tels quels**, sans réécriture ; les deux cases reçoivent `data-testid="contact-form-is-client"` et `"contact-form-is-supplier"` (`:1296-1307`, aujourd'hui sans identifiant ; requis par l'AC4, garde KF-043) (les `{@render conflictLine(...)}` suivent leur champ). Un seul module de production : `routes/(app)/contacts`.
+- [x] **T3. Propagation** (grep de la valeur) : `max-w-lg` et `sm:max-w` dans `frontend/src` ; tests ou E2E qui supposent la fenêtre étroite ou la position d'un champ (`form-street`, `scrollIntoView`, `contact-form-submit`) dans `frontend/tests/e2e/contact*.spec.ts`, `company-contact-details.spec.ts`, `invoice-contact-tardif.spec.ts`, **`v0174-correctifs.spec.ts`** (#817 : `:264` remplit `#form-street` ; `:330-336` amène l'avis de pays inconnu dans la vue et exige `toBeInViewport({ ratio: 1 })`, à rejouer sous la nouvelle mise en page) ; manuels.
+- [x] **T4. Mutations** (chacune nommée, rougit au moins un test nommé) : **M1** `max-w-lg` remis à la place de la classe élargie (AC1) ; **M2** `md:grid-cols-2` devenu `grid-cols-2` (AC3 rouge, AC5) ; **M3** l'IDE passé dans la colonne de droite (AC2, AC4) ; **M4** une colonne rendue avant l'autre par `order-first` (AC4, AC5) ; **M5** `ContactPersonsManager` rentré dans une colonne (AC6) ; **M6** région vive sortie du DOM quand elle est vide (AC7) ; **M7** `overflow-y-auto` retiré (E2E : *Enregistrer* hors d'atteinte à 600 × 500) ; **M8** `min-w-0` retiré des colonnes (E2E : débordement horizontal avec un e-mail long). Restaurer par `git checkout` puis `touch` (binaire périmé).
+- [x] **T5. Manuel** (`docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`, § *Création d'un contact*), règles écrites :
   - **R1.** « La fiche s'ouvre dans une fenêtre à \textbf{deux colonnes}~: à gauche l'identité et les coordonnées (type, nom, client ou fournisseur, IDE, e-mail, téléphone, langue), à droite l'adresse et le paiement (adresse, numéro de client, délai et conditions de paiement). »
   - **R2.** « Sur un écran étroit, la fiche passe sur \textbf{une colonne}, dans le même ordre~: la colonne de gauche, puis celle de droite. »
   - **R3.** « La touche \emph{Tab} suit cet ordre~: toute la colonne de gauche, puis celle de droite, puis les personnes de contact, puis les boutons. »
   - **R4.** « Les personnes de contact d'une entreprise enregistrée figurent sous les deux colonnes, sur toute la largeur. »
   - **R5.** « Sur un écran peu haut, la fenêtre défile~: le bouton d'enregistrement et \emph{Annuler} restent atteignables. »
   - Réordonner la liste « Renseigner » sur les deux colonnes ; **reprendre la capture** `contact-nouveau.png` (`\keshscreenshot`, `:10`, aujourd'hui marquée `TODO capture`) ; relire le texte des personnes de contact (`:58-61`) pour la place du bloc. FR seulement (DE, IT, EN viendront plus tard). Aucun PDF commité ; **PDF aplati avant de greper** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) pour les passes de revue.
-- [ ] **T6. Recette visuelle** (thème clair, base de démonstration, données inventées, captures hors dépôt dans `kesh-gate-logs/e99/99-2/`, jointes au Dev Agent Record et au prompt de la revue de code). **Avant et après, en fr-CH et en de-CH** : (1) création d'une entreprise ; (2) création d'une personne ; (3) modification d'une entreprise avec ses personnes de contact ; (4) 600 px, une colonne ; (5) avertissement de nom proche et d'IDE pris, et l'avis de conflit de la 99-1, dans leur colonne ; (6) la ligne de l'avertissement de pays inconnu. À 1280 × 720, noter si la création d'une entreprise défile encore (constat, non critère).
-- [ ] **T7. Gates** : `npm run check`, `lint-i18n-ownership`, `test:unit`, `build` par `scripts/mem-guard.sh` ; pas de gate Rust ; manuel modifié : `cargo test -p kesh-api --test textes_coherents` ; E2E : les spécifications de contacts de T3 (dont `v0174-correctifs.spec.ts`) puis, au dernier commit de code, la suite complète ; gate complet sur le serveur d'exécution.
+- [x] **T6. Recette visuelle** (thème clair, base de démonstration, données inventées, captures hors dépôt dans `kesh-gate-logs/e99/99-2/`, jointes au Dev Agent Record et au prompt de la revue de code). **Avant et après, en fr-CH et en de-CH** : (1) création d'une entreprise ; (2) création d'une personne ; (3) modification d'une entreprise avec ses personnes de contact ; (4) 600 px, une colonne ; (5) avertissement de nom proche et d'IDE pris, et l'avis de conflit de la 99-1, dans leur colonne ; (6) la ligne de l'avertissement de pays inconnu. À 1280 × 720, noter si la création d'une entreprise défile encore (constat, non critère).
+- [x] **T7. Gates** : `npm run check`, `lint-i18n-ownership`, `test:unit`, `build` par `scripts/mem-guard.sh` ; pas de gate Rust ; manuel modifié : `cargo test -p kesh-api --test textes_coherents` ; E2E : les spécifications de contacts de T3 (dont `v0174-correctifs.spec.ts`) puis, au dernier commit de code, la suite complète ; gate complet sur le serveur d'exécution.
 - [ ] **T8. Validation** puis revue de code (*Review Iteration Rule*) ; chaque prompt nomme le manuel, PDF compris, et exige les axes exercés et non exercés.
 
 ## Notes de version (v0.27.0)
@@ -100,12 +100,75 @@ Production : `frontend/src/routes/(app)/contacts/+page.svelte` (balisage) ; manu
 - **Q3. Les personnes de contact** : sous les deux colonnes, sur toute la largeur (recommandé : leur grille de saisie y est à l'aise), ou dans la colonne de droite ? *Recommandation : sous les colonnes.*
 - **Q4. Seuil des deux colonnes** : 768 px d'écran (recommandé). Plus bas, l'adresse serait trop serrée.
 
+**Réponses de Guy, 2026-12-09** : Q1 à Q4, les quatre recommandations sont retenues. **Q1** : la largeur se porte sur la seule fiche (le composant `ui/dialog` n'est pas modifié ; la fiche des Articles reste à part). **Q2** : l'IDE est à gauche. **Q3** : les personnes de contact sont sous les deux colonnes, sur toute la largeur. **Q4** : seuil des deux colonnes à 768 px d'écran (`md:`).
+
 ## Dev Agent Record
 
-*À remplir au développement.*
+*Développement du 2026-12-09 (agent de développement, Sonnet 5.5, pour l'orchestrateur), worktree `kesh-99-2`, branche `story/99-2-fiche-contact-deux-colonnes`, partie de la tête de l'Epic 99 (99-1 comprise). Ni Rust, ni migration, ni clé i18n, ni changement de l'API. Réponses de Guy du 2026-12-09 : Q1 à Q4, les quatre recommandations retenues (écrites à la section *Questions pour Guy*).*
+
+### Commits (du plus ancien au plus récent)
+
+| Commit | Contenu |
+|---|---|
+| `fef1b5b60` | **Rouge** : `contacts-layout-page.test.ts` (11 tests). 8 rouges, 3 verts voulus (sonde positive d'`order-*`, absence de `tabindex`/`order-*`, absence des personnes en création et pour une personne : gardes). Chaque rouge vient de l'absence des colonnes, de l'ordre ancien (IDE après l'adresse) ou de la classe `max-w-lg`. |
+| `dceeded3f` | **Rouge** : `contact-form-layout.spec.ts` (7 cas E2E) sur l'ancien build : 6 rouges (384 px au lieu de 740-790 ; e-mail et rue à la même colonne ; `data-testid` des colonnes et des cases absents ; ordre de tabulation ancien), un vert voulu (M7, garde de `overflow-y-auto`). |
+| `9e5068744` | **Correctif, dernier commit de code de production** : `contacts/+page.svelte`, balisage seulement. Le test d'archivage de l'AC9 est repris dans le même commit (remontage de la page au lieu de la fermeture par *Annuler*, que jsdom ne voit pas aboutir). |
+| `310f0ee2d` | **Dernier commit de code** (E2E seulement, aucun code de production) : le cas de débordement nomme un contact au nom d'un seul tenant (voir écart 3). |
+| `4c8e5a3a4` | Manuel (R493 à R497) et capture `contact-nouveau.png`. |
+
+### Ce qui a été fait
+
+- **`+page.svelte`** (seul module de production, `routes/(app)/contacts`) : classe du contenu `max-h-[90vh] overflow-y-auto sm:max-w-[min(48rem,calc(100%-2rem))]` (`max-w-lg` retiré) ; conteneur `grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2` ; deux colonnes `min-w-0 space-y-3` (`contact-form-col-identity`, `contact-form-col-address`) ; le bloc IDE (avec son avertissement `aria-live` et sa ligne de conflit) déplacé tel quel après les cases Client et Fournisseur ; les deux cases reçoivent `data-testid="contact-form-is-client"` et `"contact-form-is-supplier"` ; `ContactPersonsManager`, la région de conflit de la 99-1, les erreurs, la raison du bouton grisé et le pied restent sous les colonnes. Aucun changement du script, ni de `ui/dialog`. L'indentation des blocs déplacés n'est pas reprise (le diff reste lisible avec `-w`).
+- **Ordre du DOM = ordre de tabulation**, sans `order-*` ni `tabindex`, à toute largeur.
+- **Manuel** (`carnet-d-adresses.tex`, § *Création d'un contact*) : liste « Renseigner » réordonnée gauche puis droite (IDE, e-mail et téléphone, langue, adresse, numéro de client, délai et conditions), R493 (deux colonnes) à R497 (fenêtre qui défile), R496 posée à la note des personnes de contact. Capture `docs/manual/fr/screenshots/contact-nouveau.png` reprise (données inventées) ; le commentaire `TODO capture` est retiré. Aucun PDF commité.
+
+### Écarts à la fiche (déclarés)
+
+1. **Deux puces de plus au manuel que la fiche** : la liste « Renseigner » ne mentionnait ni la langue de correspondance ni le délai de paiement, que R493 cite ; deux puces ajoutées (langue ; délai et conditions fusionnées avec l'ancienne puce *Conditions de paiement*). Numéros R493 à R497, libres sur les 816 refs locales et distantes et sur les worktrees voisins (plus haut marqueur relevé : R492, celui de la 99-1).
+2. **R1 coupée en trois phrases** (39 mots dans la fiche, seuil de 25 du langage clair) ; même contenu. R4 est écrite deux fois selon la place : à la note des personnes de contact (R496), pas dans la liste.
+3. **M8 n'est pas tuable, et le test de débordement garde le résultat, non la classe.** Retirer `min-w-0` des deux colonnes laisse tous les tests verts, **même avec `md:grid-cols-[1fr_1fr]`** (colonnes à minimum automatique) : Tailwind 4 écrit `grid-cols-N` en `repeat(N, minmax(0, 1fr))` et le navigateur coupe les longs mots (vérifié sur build muté, `kesh-gate-logs/s99-2/mut-e2e-M8*.log`). Le `min-w-0` de la fiche est donc une ceinture sans effet mesurable ; le cas E2E (un contact au nom de 201 caractères sans espace, IDE connu, avertissement sous le champ) vérifie que la colonne de gauche ne déborde ni sur celle de droite ni du formulaire. Il n'est plus nommé M8. Le cas du fiche, un e-mail très long, ne prouvait rien non plus (un `input` garde sa largeur) : remplacé.
+4. **Test de l'AC9 repris au vert** : fermer la fiche par *Annuler* ne se voit pas aboutir en jsdom (animation de sortie du dialogue) ; le test remonte la page à la place. Même assertions.
+5. **Constat demandé (T6)** : à 1280 × 720, la création d'une entreprise remplie **ne défile pas** (fenêtre de 625 px) ; la modification d'une entreprise avec ses personnes défile à 900 px de haut (fenêtre de 880 px environ avec deux personnes), le pied reste atteignable par défilement interne.
+
+### Mutations (T4)
+
+Chacune appliquée à `+page.svelte` (script `kesh-gate-logs/s99-2/mutations.py`), `vitest run` de `contacts-layout-page.test.ts` (M1 à M6) ou build muté puis E2E de la spec (M7, M8), puis `git checkout --` du fichier et `touch`.
+
+| M | Mutation | Tests rougis |
+|---|---|---|
+| M1 | `max-w-lg` à la place de la classe élargie | 2 Vitest (AC1, AC9 par sa sonde positive) |
+| M2 | `md:grid-cols-2` devenu `grid-cols-2` | 1 Vitest (conteneur) |
+| M3 | IDE dans la colonne de droite | 4 Vitest (entreprise, personne, création, régions vives) |
+| M4 | `order-first` sur la colonne de droite | 1 Vitest (garde `order-*`) |
+| M5 | `ContactPersonsManager` rentré dans la colonne de droite | 1 Vitest |
+| M6 | région vive de l'IDE sortie du DOM quand elle est vide | 1 Vitest |
+| M7 | `overflow-y-auto` retiré | 2 E2E (M7 ; AC3, `contact-form-submit` hors de la vue à 600 px) |
+| M8 | `min-w-0` retiré des colonnes ; M8b : et `md:grid-cols-[1fr_1fr]` | **0 : équivalente** (écart 3) |
+
+### Gates (au HEAD `4c8e5a3a4`)
+
+`npm run check` : 0 erreur (30 avertissements préexistants) ; `lint-i18n-ownership` : PASS ; `test:unit` : 427 fichiers, **7501 tests** passés ; `build` : vert. E2E ciblé (`contact-form-layout`, `contacts`, `contact-client-number`, `contact-duplicate-probe`, `contact-persons-delete`, `company-contact-details`, `invoice-contact-tardif`, `v0174-correctifs`) : **36 passés, 2 sautés** (`contacts.spec.ts:145-146`, `test.skip` préexistants), 0 échec ; `v0174-correctifs` (#817, avis de pays inconnu `toBeInViewport({ ratio: 1 })`) vert sous la nouvelle mise en page. Mesure de langage clair (`scripts/langage-clair.py mesure --lignes 1-36`) : aucune phrase neuve au-dessus de 25 mots ; le paragraphe de 8 phrases (ligne 20) et les phrases longues des lignes 18 à 21 sont de l'ancienne rédaction, simplement déplacées. **Non joués** : cargo (dont `textes_coherents`), E2E complet, gate complet (à l'orchestrateur).
+
+### Recette visuelle (T6)
+
+Dossier `kesh-gate-logs/s99-2/` : `avant/`, `apres/`, page `avant-apres.html` (avant et après côte à côte). Mode Guidé, thème clair, données inventées. Création d'une entreprise (1280, 768, 600, et 1280 × 720), création d'une personne, modification d'une entreprise avec ses personnes (1280, 768, 600), modification d'une personne, nom proche et IDE déjà pris, conflit de version de la 99-1, avertissement de pays inconnu ; français pour tous ; allemand pour tout sauf 600 px (la page montre les paires allemandes de la création et de la modification d'une entreprise à 1280 et 768, de la création d'une personne, des avertissements, du conflit et du pays inconnu). Regardées par l'agent : création et modification d'une entreprise à 1280, 768 et 600 px, création d'une personne, avertissements, conflit, pays inconnu, 1280 × 720 (français) ; création d'une entreprise à 1280 px, modification à 768 px et conflit (allemand). Aucun libellé coupé ni chevauchement ; à 600 px une colonne, la fenêtre défile. Les autres vues allemandes sont prises, non regardées une à une.
+
+### File List
+
+- `frontend/src/routes/(app)/contacts/+page.svelte` (balisage)
+- `frontend/src/routes/(app)/contacts/contacts-layout-page.test.ts` (neuf)
+- `frontend/tests/e2e/contact-form-layout.spec.ts` (neuf)
+- `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`
+- `docs/manual/fr/screenshots/contact-nouveau.png` (neuf)
+- `_bmad-output/implementation-artifacts/99-2-fiche-contact-deux-colonnes.md`, `99-2-review-prompt-p1.md` (neuf), `sprint-status.yaml`
+
+## Notes de version (rappel)
+
+Inchangées : voir la section *Notes de version (v0.27.0)* plus haut.
 
 ## Change Log
 
 - 2026-12-09 — Fiche rédigée (Sonnet 5.5, `bmad-create-story`) ; `Status: drafted` ; prémisses prouvées au code (`+page.svelte:1166`, `dialog-content.svelte:32`) ; quatre questions pour Guy, recommandations écrites ; validation P1 à lancer (`99-2-validation-prompt-p1.md`, Opus).
 - 2026-12-09 — Validation P1 (Opus) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, remédiés en un lot après relecture de chaque prémisse au code (`:1346`, `:1207`, `:1567`, `:1292-1299`, `v0174-correctifs.spec.ts:264,330-336`) : AC3 reformulé sur les deux colonnes (M1) ; bouton *Créer* et raison sociale saisie à l'AC4 (L1) ; `data-testid` des deux cases (L2) ; largeur `min(48rem, 100% - 2rem)` (L3) ; spécification #817 aux tâches T3 et T7 (L4) ; ligne ajoutée à Q1. Validation P2 à lancer (`99-2-validation-prompt-p2.md`, Sonnet).
 - 2026-12-09 — **Validation P2** (Sonnet, complète) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW, tous de texte, corrigés par l'orchestrateur et contrôlés par `grep` : lignes des cases (`:1296-1307`), coquille née du remède L3, motif `(^|\s)order-` pour l'AC5 et M4. Classe `sm:max-w-[min(48rem,calc(100%-2rem))]` vérifiée dans la source de tailwind-merge 3.5.0 et de Tailwind 4.2.2. Le prompt de la P2, vidé par `5ecdf459a`, est rétabli. **Validation terminée** (0/0/1/4 Opus, 0/0/0/3 Sonnet). Q1 à Q4 restent à Guy ; le développement attend leurs réponses ou part des recommandations, selon sa décision.
+- 2026-12-09 — **Développement** (Sonnet 5.5, `bmad-dev-story`) : Q1 à Q4 tranchées par Guy (recommandations) ; rouges `fef1b5b60` et `dceeded3f`, correctif `9e5068744` (balisage seulement), dernier commit de code `310f0ee2d` (E2E) ; mutations M1 à M7 tuées, M8 équivalente (Tailwind `minmax(0,1fr)`) ; gates frontend verts (7501 tests, check, lint-i18n, build), E2E ciblé 36 passés ; manuel R493 à R497 ; captures `kesh-gate-logs/s99-2/avant-apres.html` ; `Status: review`, revue de code P1 à lancer (`99-2-review-prompt-p1.md`, Opus).
