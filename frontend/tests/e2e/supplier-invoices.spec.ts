@@ -182,8 +182,10 @@ test.describe('Factures fournisseurs', () => {
 
 		await page.goto('/supplier-invoices?status=draft');
 		const rows = page.getByTestId('supplier-invoice-row');
-		await expect(page.getByTestId('supplier-invoices-filter-banner')).toBeVisible();
-		await expect(page.getByTestId('supplier-invoices-show-cancelled')).toHaveCount(0);
+		// Le contrôle (sonde positive), Brouillon seul coché : plus de bandeau (99-3).
+		await expect(page.getByTestId('supplier-invoices-status-filter')).toBeVisible();
+		await expect(page.getByTestId('supplier-invoices-status-draft')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-open')).not.toBeChecked();
 		await expect(rows).toHaveCount(50);
 		await expect(page.getByTestId('supplier-invoices-count')).toHaveText(`${drafts} factures`);
 		await expect(page.getByTestId('supplier-invoices-prev')).toBeDisabled();
@@ -198,8 +200,12 @@ test.describe('Factures fournisseurs', () => {
 
 		await page.getByTestId('nav-link-supplier-invoices').click();
 		await expect(page).toHaveURL(/\/supplier-invoices$/);
-		await expect(page.getByTestId('supplier-invoices-filter-banner')).toHaveCount(0);
-		await expect(page.getByTestId('supplier-invoices-show-cancelled')).toBeVisible();
+		// L'adresse nue restaure le défaut : trois cases cochées, Annulée non (99-3).
+		await expect(page.getByTestId('supplier-invoices-status-draft')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-open')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-paid')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-cancelled')).not.toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-reset')).toHaveCount(0);
 		await expect(page.getByTestId('supplier-invoices-prev')).toBeDisabled();
 		await expect(rows).toHaveCount(50);
 	});

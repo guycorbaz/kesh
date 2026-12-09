@@ -565,10 +565,10 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 				.getByTestId('supplier-invoice-row')
 				.filter({ hasText: toCancel.supplierInvoiceNumber });
 			await expect(row.getByTestId('supplier-invoice-status-badge')).toHaveText('Brouillon');
-			await expect(page.getByTestId('supplier-invoices-show-cancelled')).not.toBeChecked();
+			await expect(page.getByTestId('supplier-invoices-status-cancelled')).not.toBeChecked();
 			await expect(cancelledRow).toHaveCount(0);
 			await capture(page, testInfo, 'liste-annulees-masquees');
-			await page.getByTestId('supplier-invoices-show-cancelled').check();
+			await page.getByTestId('supplier-invoices-status-cancelled').check();
 			await expect(cancelledRow.getByTestId('supplier-invoice-status-badge')).toHaveText('Annulée');
 			await expect(row).toBeVisible();
 			await capture(page, testInfo, 'liste-annulees-affichees');
@@ -587,7 +587,7 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 			const mesurees = axe.passes.find((r) => r.id === 'color-contrast')?.nodes.length ?? 0;
 			expect(mesurees, 'axe a mesuré chaque pastille').toBe(await pastilles.count());
 			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-			await page.getByTestId('supplier-invoices-show-cancelled').uncheck();
+			await page.getByTestId('supplier-invoices-status-cancelled').uncheck();
 			await expect(cancelledRow).toHaveCount(0);
 
 			// Revue P1 (E-2 = A-1, limite L4), reprise en P2 (B2-1) : une facture placée dans un
