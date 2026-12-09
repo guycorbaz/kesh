@@ -7,7 +7,7 @@
 
 \subsubsection{Création d'un contact}
 
-\keshscreenshot{contact-nouveau.png}{Création d'un contact client (société) avec IDE et conditions de paiement.}  % TODO capture: form nouveau contact (donnees factices : Boutique Pierre Exemple Sarl)
+\keshscreenshot{contact-nouveau.png}{Création d'un contact client (société) avec IDE et conditions de paiement.}
 
 \emph{Nouveau contact}. Renseigner :
 
@@ -15,11 +15,18 @@
     \item \textbf{Type} : \textbf{Entreprise} (raison sociale) ou \textbf{Personne} (prénom + nom séparés).
     \item \textbf{Nom} : raison sociale pour une entreprise ; \textbf{prénom et nom} pour une personne. Le prénom et le nom comptent 70 caractères au plus chacun~: plus longs, ils sont \textbf{refusés, jamais coupés}, et le message nomme le champ. Depuis la version~0.19.1, un prénom, un nom ou une raison sociale fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…), souvent collés d'un traitement de texte --- le champ paraît vide ---, est refusé~; le message nomme le champ et vous invite à l'effacer, puis à le saisir de nouveau.
     \item \textbf{IDE} (si société suisse soumise à inscription au RC).
-    \item \textbf{Numéro de client} (optionnel) : la référence sous laquelle \emph{vous} identifiez ce client. Elle est \textbf{libre} --- Kesh ne la génère pas et ne l'impose pas ---, doit être unique dans votre société, et figure sur le PDF de facture (voir \ref{sec:numero-client}).
-    \item \textbf{Adresse structurée} : rue, numéro, NPA, localité, pays en \emph{champs séparés}. Ce format « structuré » (type S) est celui exigé par les banques suisses sur les QR-factures — le NPA et la localité sont requis pour générer une facture. Le NPA reste libre (adresses étrangères possibles). Le pays est un code ISO à deux lettres \textbf{connu} («~CH~», «~FR~», «~DE~»…)~: depuis la version~0.17.4, un code inconnu («~SU~» pour «~Suisse~», «~XX~») est refusé à l'enregistrement, avec un message qui le nomme. Un contact enregistré avant la~0.17.4 avec un tel code se lit toujours et \textbf{se modifie} sans toucher au pays~; l'écran signale alors le code inconnu sous le champ \emph{Pays} --- la QR-facture de ce contact ne pourra pas être produite tant qu'il n'est pas corrigé. Un pays changé doit être valide. La rue compte 70 caractères au plus, le numéro et le NPA 16, la localité 35~: un champ trop long, même collé, est \textbf{refusé, jamais coupé}, le message nomme le champ et le nombre de caractères saisis, et votre saisie reste à l'écran. Depuis la version~0.19.1, un pays saisi seul, sans NPA ni localité, est refusé (sauf «~CH~», le pays proposé par défaut, qui veut dire~: pas d'adresse)~; pour retirer l'adresse d'un contact étranger, videz aussi le pays.
     \item \textbf{Email}, \textbf{Téléphone} (optionnels). L'email compte 320 caractères au plus, le téléphone 50~: plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran.
-    \item \textbf{Conditions de paiement} : par exemple « 30 jours net ».
+    \item \textbf{Langue de correspondance} (optionnelle)~: celle de la société tant que vous la laissez \emph{héritée}.
+    \item \textbf{Adresse structurée} : rue, numéro, NPA, localité, pays en \emph{champs séparés}. Ce format « structuré » (type S) est celui exigé par les banques suisses sur les QR-factures — le NPA et la localité sont requis pour générer une facture. Le NPA reste libre (adresses étrangères possibles). Le pays est un code ISO à deux lettres \textbf{connu} («~CH~», «~FR~», «~DE~»…)~: depuis la version~0.17.4, un code inconnu («~SU~» pour «~Suisse~», «~XX~») est refusé à l'enregistrement, avec un message qui le nomme. Un contact enregistré avant la~0.17.4 avec un tel code se lit toujours et \textbf{se modifie} sans toucher au pays~; l'écran signale alors le code inconnu sous le champ \emph{Pays} --- la QR-facture de ce contact ne pourra pas être produite tant qu'il n'est pas corrigé. Un pays changé doit être valide. La rue compte 70 caractères au plus, le numéro et le NPA 16, la localité 35~: un champ trop long, même collé, est \textbf{refusé, jamais coupé}, le message nomme le champ et le nombre de caractères saisis, et votre saisie reste à l'écran. Depuis la version~0.19.1, un pays saisi seul, sans NPA ni localité, est refusé (sauf «~CH~», le pays proposé par défaut, qui veut dire~: pas d'adresse)~; pour retirer l'adresse d'un contact étranger, videz aussi le pays.
+    \item \textbf{Numéro de client} (optionnel) : la référence sous laquelle \emph{vous} identifiez ce client. Elle est \textbf{libre} --- Kesh ne la génère pas et ne l'impose pas ---, doit être unique dans votre société, et figure sur le PDF de facture (voir \ref{sec:numero-client}).
+    \item \textbf{Délai de paiement} (en jours) et \textbf{conditions de paiement}~: par exemple « 30 jours net ». Avec un délai, Kesh écrit lui-même le libellé des conditions.
 \end{itemize}
+
+La fiche s'ouvre dans une fenêtre à \textbf{deux colonnes}. À gauche~: l'identité et les coordonnées (type, nom, client ou fournisseur, IDE, e-mail, téléphone, langue). À droite~: l'adresse et le paiement (adresse, numéro de client, délai et conditions de paiement). % R493
+Sur un écran étroit, la fiche passe sur \textbf{une colonne}, dans le même ordre~: la colonne de gauche, puis celle de droite. % R494
+
+La touche \emph{Tab} suit cet ordre~: toute la colonne de gauche, puis celle de droite, puis les personnes de contact, puis les boutons. % R495
+Sur un écran peu haut, la fenêtre défile~: le bouton d'enregistrement et \emph{Annuler} restent atteignables. % R497
 
 Tant que le bouton d'enregistrement reste grisé, la ligne au-dessus de lui, ou le champ en cause, dit pourquoi~: nom manquant, adresse partielle, pays seul, numéro IDE mal formé. Une raison sociale de plus de 255 caractères et un délai de paiement hors bornes ne s'affichent que sous leur champ.
 
@@ -56,7 +63,8 @@ recherche du carnet, elle, les trouve tous.
 \begin{keshnote}
 Pour un contact de type \textbf{Entreprise}, vous pouvez ajouter une ou plusieurs
 \textbf{personnes de contact} (interlocuteurs : prénom, nom, fonction, email,
-téléphone) depuis sa fiche. Ces personnes sont \emph{purement informatives} —
+téléphone) depuis sa fiche. Les personnes d'une entreprise enregistrée figurent sous les deux colonnes, sur toute la largeur. % R496
+Ces personnes sont \emph{purement informatives} —
 elles n'apparaissent jamais sur les factures ni les paiements. Le bouton
 \emph{Supprimer} d'une personne demande confirmation~: la personne quitte la fiche,
 et aucun écran ne permet de la rétablir. Un ajout refusé --- par exemple un prénom
