@@ -103,7 +103,7 @@ Données, colonnes existantes et leur ordre, libellés existants, critères et s
 6. **AC6 — Ouvrir une facture fournisseur au clavier.** Chaque ligne porte un lien `<a href="/supplier-invoices/{id}">` nommé « Voir la facture { numéro interne, à défaut numéro du fournisseur, à défaut nom du fournisseur } », atteint par Tab, ouvert par Entrée, pour tous les rôles. Il existe aussi sur un brouillon sans aucun numéro.
 7. **AC7 — Clic sur la ligne.** Un clic sur une cellule ouvre la facture, une seule navigation. Un clic, ou un Ctrl+clic, sur le lien n'appelle pas le gestionnaire de la ligne : la page courante ne bouge pas quand un onglet s'ouvre.
 8. **AC8 — Actions des Factures.** *Voir* et *Modifier* sont des liens à icône (`/invoices/{id}`, `/invoices/{id}/edit`), avec une bulle d'aide au survol **et** au focus, dont le texte est leur nom. *Supprimer* est un bouton texte. Conditions d'affichage inchangées.
-9. **AC9 — Densité.** (Selon Q-A, recommandation retenue.) Une ligne dont le contenu tient sur une ligne mesure entre 48 et 50 px en mode Guidé, entre 36 et 38 px en mode Expert, dans les deux listes, mesuré dans le navigateur.
+9. **AC9 — Densité.** (Q-A, tranchée par le Project Lead le 2026-12-09 : le mode.) Une ligne dont le contenu tient sur une ligne mesure entre 48 et 50 px en mode Guidé, entre 36 et 38 px en mode Expert, dans les deux listes, mesuré dans le navigateur.
 10. **AC10 — Largeur.** À 1280 px, aucune des deux listes ne défile horizontalement avec des noms ordinaires, en français et en allemand ; un nom de 120 caractères avec espaces passe à la ligne et le montant reste visible. À 1024 px, la page défile sur les 1280 px du cadre de Kesh (`min-w-[1280px]`, largeur minimale du PRD), comme partout ; la liste ne l'élargit pas.
 11. **AC11 — Accessibilité mesurée.** axe ne rend aucune violation sur la liste peuplée des Factures (test existant) **ni sur la page entière** des Factures fournisseurs : `supplier-invoice-draft-cycle.spec.ts:575-588` se bornait aux pastilles en renvoyant le reste « aux Stories 98-2 à 98-4 ». La mesure des pastilles reste.
 12. **AC12 — Garde.** § *Garde*.
@@ -115,7 +115,7 @@ Données, colonnes existantes et leur ordre, libellés existants, critères et s
 
 - [x] **T0 — Étape 0** : § *Vérification préalable* ; réponse à Q-A lue avant T4.
 - [x] **T1 — Captures « avant »**.
-- [x] *(sauf la hauteur, Q-A)* **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
+- [x] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
   - `ui/table/table.test.ts` (neuf) : `scope` par défaut et remplacé, classe de hauteur de ligne, `SortHead` (trois `aria-sort`, nom accessible sans l'icône, `onsort` appelé une fois, `data-testid` sur le bouton, place de l'icône à droite) ;
   - `ui/icon-link/icon-link.test.ts` (neuf) : `<a href>`, nom, icône, bulle au focus ; ni `aria-describedby`, bulle ouverte, ni `type` ;
   - `invoices-list-page.test.ts` : AC2, AC3 (lecture retenue par une promesse ; `document.activeElement` est **le même nœud** avant, pendant et après), AC4 (relecture retenue), AC8 ;
@@ -123,14 +123,14 @@ Données, colonnes existantes et leur ordre, libellés existants, critères et s
   - un test qui lit les quatre `messages.ftl` et exige que `invoice-list-delete-aria` contienne `invoice-delete-button`, sans égard à la casse (C-6, WCAG 2.5.3) ;
   - `ui/tableaux-inventory.test.ts` (neuf) : AC12.
 - [x] **T3 — Tests existants à adapter** : § *Risques pour les tests*.
-- [x] *(sauf la hauteur, Q-A)* **T4 — `ui/table`** (C-2 à C-4) et **`ui/icon-link`** (C-5), en-têtes `@component` comme `Pagination`.
+- [x] **T4 — `ui/table`** (C-2 à C-4) et **`ui/icon-link`** (C-5), en-têtes `@component` comme `Pagination`.
 - [x] **T5 — Factures** (C-6, C-7, C-9, C-10).
 - [x] **T6 — Factures fournisseurs** (C-6 à C-8, C-10).
 - [x] **T7 — Catalogues** : fr « Actions », « Voir la facture { $ref } » ; de « Aktionen », « Rechnung { $ref } anzeigen » ; en « Actions », « View invoice { $ref } » ; it « Azioni », « Mostra la fattura { $ref } » (les textes des clés `invoice-*` jumelles), dans le bloc `supplier-invoices-col-*`. Recompter `sitesTotal` (`lib/shared/i18n-keys.test.ts`, 4314 à `fdc505370`) depuis la source.
-- [x] *(sauf la hauteur, Q-A)* **T8 — `/design-system`** (AC14).
-- [x] *(sauf la hauteur, Q-A)* **T9 — E2E** : § *Tests E2E*.
-- [x] *(sauf la hauteur, Q-A)* **T10 — Manuel**.
-- [x] *(sauf la hauteur, Q-A)* **T11 — Captures « après »**, mutations.
+- [x] **T8 — `/design-system`** (AC14).
+- [x] **T9 — E2E** : § *Tests E2E*.
+- [x] **T10 — Manuel**.
+- [x] **T11 — Captures « après »**, mutations.
 - [ ] *(reste le gate complet et l'E2E complet)* **T12 — Gates** : ciblé entre les passes ; complet et **E2E complet** au dernier commit de code, base remise à zéro avant.
 
 ## Garde
@@ -213,7 +213,7 @@ Manuel utilisateur, `docs/manual/fr/chapitres/utilisateur/`. Aucune capture de c
 | *Voir* pour toutes les factures, *Modifier* pour un brouillon : des icônes dont la bulle dit le nom, au survol ou au clavier. *Supprimer*, en toutes lettres, pour un brouillon et pour l'administrateur seulement | idem |
 | Factures fournisseurs : cliquer une ligne, ou son icône *Voir*, ouvre la facture ; au clavier, *Tab* puis *Entrée* sur l'icône | `factures-fournisseurs-et-paiements.tex`, paragraphe « Une liste paginée et filtrée » (`:616`) |
 | *N° interne* : premier clic croissant, second décroissant ; seule colonne triable | même fichier, `:167` dit seulement « se trie » |
-| Les lignes sont plus serrées en mode Expert, dans les deux listes, chez les utilisateurs et dans les exercices (**selon Q-A**) | `onboarding.tex:29` (« une interface plus dense ») : préciser en une phrase |
+| Les lignes suivent le mode, 48 px en Guidé et 36 px en Expert, dans les deux listes, chez les utilisateurs et dans les exercices (Q-A tranchée) | `onboarding.tex:29` (« une interface plus dense ») : préciser en une phrase |
 
 Le PDF se relit aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`, motifs « trie », « en-tête », « plus dense », « Supprimer », « N° interne ») ; il ne se commite pas. Manuel d'administration, brochure, fiche technique, site et README : à contrôler par `grep`, rien d'attendu.
 
@@ -255,6 +255,7 @@ Aucune issue trouvée pour : la perte du focus quand *Suivant* ou *Précédent* 
 
 ## Questions au Project Lead
 
+- **Réponses du Project Lead, le 2026-12-09.** **Q-A : la hauteur des lignes suit le mode, 48 px en Guidé et 36 px en Expert** (la recommandation). **Q-B : pas de clic sur toute la ligne des Factures dans cette story.**
 - **Q-A. Qu'est-ce qui resserre les lignes d'un tableau ?** Deux règles existent. La règle D1, telle que vous l'avez approuvée le 2026-12-05 dans la page de décision, dit « serrée pour écritures et rapports, normale ailleurs » : c'est l'écran qui décide. La charte et l'issue #1974 disent 48 px en mode Guidé, 36 px en mode Expert : c'est le mode de l'installation. *Recommandation : le mode, pour les listes de factures ; le manuel promet déjà une interface « plus dense » en mode Expert. Les écritures et les rapports seront toujours serrés, le jour où on les reprendra : les deux règles tiennent ensemble.* *Variante simple : une seule hauteur pour les listes, 40 px, dans les deux modes.* Cette variante contredit les variables `--kesh-table-row-height` d'`app.css` (48 et 36 px) et la charte : il faudrait les changer aussi. **En dépendent** : la hauteur de C-3, `py-1`, AC9, la mutation 9, une phrase du manuel, une ligne des notes de version. **En dépendent aussi** : les E2E de hauteur (T9), la hauteur de C-11, le test de hauteur de T2, les captures par mode et le retrait des `style="height: …"` de `/design-system` (AC14). Tout le reste avance sans la réponse ; **d'ici là, la hauteur des lignes reste celle d'aujourd'hui**, et elle fera un dernier commit à part.
 - **Q-B. Cliquer n'importe où sur une ligne de la liste des Factures doit-il ouvrir la facture**, comme aux Factures fournisseurs ? *Recommandation : non pour cette story ; l'icône* Voir *suffit, et l'on peut sélectionner un numéro pour le copier sans quitter la liste.* *Variante simple, si vous voulez la même chose partout : ajouter ce clic aux Factures, une ligne de code et un test.* **N'en dépend** : rien ; sans réponse, chaque liste garde son comportement.
 
@@ -267,7 +268,7 @@ Développement : 5 à 7 heures (composants et tests 2 h, pages 1 h 30, E2E et mu
 - Listes des factures et des factures fournisseurs : un même tableau. Une flèche montre la colonne triée et son sens, et le tri se fait aussi au clavier.
 - Factures fournisseurs : une icône *Voir* sur chaque ligne ouvre la facture, à la souris ou au clavier. Cliquer la ligne marche toujours. Les en-têtes de colonne y sont plus foncés, comme dans la liste des factures.
 - Factures : une bulle d'aide nomme les icônes *Voir* et *Modifier* ; *Supprimer* s'écrit en toutes lettres.
-- Les lignes de ces listes, des utilisateurs et des exercices sont plus serrées en mode Expert (selon Q-A).
+- Les lignes des deux listes de factures, des utilisateurs et des exercices suivent le mode : 48 pixels de haut en mode Guidé, 36 en mode Expert.
 
 ## Fichiers touchés
 
@@ -287,14 +288,17 @@ Développement : Opus 5.5, 2026-12-09, sur `494fdc12a` ; dernier commit de code 
 
 **Écarts à la fiche** :
 
-- L'en-tête des deux listes passe de 36,5 à 40 px : c'est le `h-10` de `ui/table`, gardé tant que Q-A est ouverte.
-- L'icône des Factures fournisseurs est dans un conteneur `-my-1`, pour ne pas agrandir la ligne ; à revoir avec Q-A.
+- *(Jusqu'à `93dd1b3f9`, avant la réponse à Q-A : en-tête à 40 px par le `h-10` de `ui/table`, icône des Factures fournisseurs dans un conteneur `-my-1`. Les deux sont retirés par `3206f4a68`.)*
 - À 1280 px, la colonne *Actions* prend de la place : un nom de fournisseur très long passe de deux à trois lignes (quatre en allemand).
 - `IconLink` tient sa bulle à 8 px du bord de la fenêtre (`collisionPadding`), que les captures montraient collée.
 - Le repère `invoice-open` est ajouté au lien *Voir* des Factures, pour l'E2E.
 - `i18n-un-repli-par-cle.test.ts` compte aussi les clés : 531 → 533. `sitesTotal` : 4314 → 4317.
 
-**Attend Q-A**, en un dernier commit non fait : hauteur des lignes et de l'en-tête, `py-1`, AC9 avec son test et ses E2E, mutation 9, captures par mode, `style="height: …"` de `/design-system` (fin d'AC14), phrase d'`onboarding.tex`, dernière note de version.
+**Q-A et Q-B, réponses du Project Lead du 2026-12-09** : la hauteur suit le mode, 48 px en Guidé et 36 px en Expert ; pas de clic sur toute la ligne des Factures dans cette story. Dernier commit de code `3206f4a68` : `Table.Row` prend `h-(--kesh-table-row-height)`, la cellule `px-2 py-1`, l'en-tête perd `h-10` et prend la hauteur de sa ligne ; `-my-1` retiré aux Factures fournisseurs ; les quatre `style="height: …"` de `/design-system` retirés ; une phrase à `onboarding.tex`. AC9 : test unitaire et `verifierHauteurParMode` dans les deux specs, vus rouges sur le build d'avant (lignes de 40 px). Mutation 9, deux formes vues rouges puis restaurées : cellule remise à `p-2` (lignes de 44,5 et 45 px en Expert) ; hauteur retirée de la ligne (en-tête de 21,7 px en Guidé).
+
+**Gate à `3206f4a68`** : `check`, `lint-i18n-ownership`, `test:unit` complet (7480 tests), `build` verts ; E2E ciblé, 107 verts (`invoices`, les specs `supplier-invoice*`, `supplier-internal-number`, `theme-couleurs`, `date-filtre-frappe`, `invoice-create-unknown-outcome`, `users`, `fiscal-years`, `supplier-documents`, `backup-restore-new-install`, `destructive-buttons`). Ni `cargo` ni E2E complet, au gate de la story.
+
+**Hauteurs mesurées, 1440 px** (en-tête ; ligne la plus basse ; la plus haute) : Guidé, les quatre écrans 48 ; 48 ; 48 à 56 (deux pastilles, nom sur deux lignes). Expert : 36 ; 36 à 36,5 ; 36 à 56. Avant la story, en Expert : Factures 36,5 ; 45, Factures fournisseurs 36,5 ; 38, Utilisateurs et Exercices 40 ; 40,5. Captures dans les deux modes : `kesh-gate-logs/s98-4/avant-apres.html`.
 
 **Manuel** : R448 complété, R469 à R474 neufs dans `facturation.tex` ; deux passages de `factures-fournisseurs-et-paiements.tex`. PDF construit hors du dépôt et relu aplati ; aucun PDF commité.
 
@@ -322,3 +326,4 @@ Développement : Opus 5.5, 2026-12-09, sur `494fdc12a` ; dernier commit de code 
   - Gate ciblé, à `ee27817ba` : `npm run check` (0 erreur) et E2E des deux specs, 34 verts, sur le build de `0c25d7036`, dernier code de production. Gate et E2E complets au gate de la story.
 - **Tendance de la revue de code** (C/H/M/L) : P1 0/0/1/5 (Opus, erreur d'attribution), P2 0/0/1/1 (Sonnet). P3 **ciblée** sur `f45e1cdc9` et `ee27817ba`, par Haiku (`98-4-review-prompt-p3.md`) : aucun code de production n'a changé depuis la P2.
 - 2026-12-09 — **Revue P3 ciblée** (Haiku, commits de tests `f45e1cdc9` et `ee27817ba`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 1 LOW. Le LOW est écarté : `verifierLargeurDeListe` rougirait à tort avec une barre de défilement visible, donc seulement si la suite se lance en mode fenêtré, ce que ni la CI ni le gate ne font. Boucle terminée pour ce qui est développé (P1 Opus 0/0/1/5, P2 Sonnet 0/0/1/1, P3 Haiku 0/0/0/1) ; la hauteur des lignes attend Q-A et aura sa passe, puis le gate complet et l'E2E complet.
+- 2026-12-09 — **Q-A et Q-B tranchées par le Project Lead** : la hauteur suit le mode (48 px en Guidé, 36 px en Expert) ; pas de clic sur toute la ligne des Factures. Dernier commit prévu, `3206f4a68` (Dev Agent Record). P4 **ciblée** sur ce seul commit, par Sonnet, la P3 étant Haiku (`98-4-review-prompt-p4-ciblee.md`). Le commit touche la production d'un seul module, `components/ui`, et de deux pages déjà dans le périmètre.
