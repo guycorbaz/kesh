@@ -1487,7 +1487,11 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 96 : les deux côtés gardés ; 4290 + 15 = **4305**.
 	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
-	sitesTotal: 4314,
+	// Story 99-1 (#1370) : le conflit de version d'un contact — onze clés neuves (`contact-conflict-will-replace`,
+	// `-merged`, `-reloaded`, `-reload-failed`, `-type-changed`, `-already-saved`, `-reload`, `-yes`, `-no`, `-days-one`,
+	// `-days`) et six sites de clés déjà comptées ailleurs (`contact-type-personne`/`-entreprise`, les trois civilités,
+	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = **4331**, relevé par la garde.
+	sitesTotal: 4331,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

@@ -490,7 +490,7 @@ describe('AC8 — une réponse tardive ne touche pas le contact ouvert depuis', 
 			await fermerPuisOuvrirB(fermeture);
 			await saisir('form-phone', '079 000 00 00');
 
-			relecture.resolve({ ...A, version: 9, email: 'autre@tilleuls.example' });
+			relecture.resoudre({ ...A, version: 9, email: 'autre@tilleuls.example' });
 			await new Promise((r) => setTimeout(r, 80));
 
 			expect(champ('form-name').value).toBe('Menuiserie Perrin');
@@ -518,7 +518,7 @@ describe('AC8 — une réponse tardive ne touche pas le contact ouvert depuis', 
 		await waitFor(() => expect(formOuvert()).toBe(false));
 		const avant = listCalls();
 
-		relecture.resolve({ ...A, version: 9, phone: '021 999 99 99' });
+		relecture.resoudre({ ...A, version: 9, phone: '021 999 99 99' });
 		await new Promise((r) => setTimeout(r, 80));
 		expect(formOuvert()).toBe(false);
 		expect(notifySuccessMock).not.toHaveBeenCalled();
@@ -602,7 +602,7 @@ describe('AC11 — un second 409 se juge contre la copie relue', () => {
 		// Pendant la relecture, l'avis du premier conflit a disparu.
 		expect(tid('contact-conflict-merged-email')).toBeNull();
 		expect(tid('contact-conflict-notice')).toBeNull();
-		relecture.resolve({ ...A, version: 5, email: 'deux@tilleuls.example' });
+		relecture.resoudre({ ...A, version: 5, email: 'deux@tilleuls.example' });
 
 		await waitFor(() => expect(tid('contact-conflict-merged-email')).not.toBeNull());
 		expect(texte('contact-conflict-merged-email')).toBe('Repris de l’enregistrement entre-temps : deux@tilleuls.example');

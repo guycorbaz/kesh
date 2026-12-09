@@ -592,6 +592,17 @@ contact-error-not-found = Contact not found
 contact-error-archived-no-modify = Contact archived — no further modification or archiving allowed
 contact-conflict-title = Version conflict
 contact-conflict-body = This contact has been modified elsewhere. Reload the current version?
+contact-conflict-will-replace = Version conflict: the contact was changed in the meantime. Saving again will replace the saved values shown under the fields.
+contact-conflict-merged = Version conflict: the fields you had not changed have taken the value saved in the meantime. Check, then save again.
+contact-conflict-already-saved = These values were already saved.
+contact-conflict-reload-failed = Version conflict and reload impossible — reload the page.
+contact-conflict-reloaded = Version conflict: the contact was read again, save again.
+contact-conflict-type-changed = Version conflict: the contact type (company or person) was changed in the meantime, nothing is taken over. Reload the page, then make your change again.
+contact-conflict-reload = Reload
+contact-conflict-yes = yes
+contact-conflict-no = no
+contact-conflict-days-one = 1 day
+contact-conflict-days = { $days } days
 error-ide-already-exists = A contact with this UID number already exists
 
 # Story 4.2 — Payment terms & product catalog

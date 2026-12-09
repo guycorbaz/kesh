@@ -592,6 +592,17 @@ contact-error-not-found = Kontakt nicht gefunden
 contact-error-archived-no-modify = Kontakt archiviert — Änderung oder weitere Archivierung nicht erlaubt
 contact-conflict-title = Versionskonflikt
 contact-conflict-body = Dieser Kontakt wurde anderswo geändert. Möchten Sie die aktuelle Version neu laden?
+contact-conflict-will-replace = Versionskonflikt: Der Kontakt wurde inzwischen geändert. Erneutes Speichern ersetzt die unter den Feldern angegebenen gespeicherten Werte.
+contact-conflict-merged = Versionskonflikt: Die Felder, die Sie nicht geändert hatten, haben den inzwischen gespeicherten Wert übernommen. Prüfen Sie und speichern Sie erneut.
+contact-conflict-already-saved = Diese Werte waren bereits gespeichert.
+contact-conflict-reload-failed = Versionskonflikt, und das erneute Laden ist nicht möglich — laden Sie die Seite neu.
+contact-conflict-reloaded = Versionskonflikt: Der Kontakt wurde neu geladen, speichern Sie erneut.
+contact-conflict-type-changed = Versionskonflikt: Der Typ des Kontakts (Unternehmen oder Person) wurde inzwischen geändert, nichts wird übernommen. Laden Sie die Seite neu und wiederholen Sie Ihre Änderung.
+contact-conflict-reload = Neu laden
+contact-conflict-yes = ja
+contact-conflict-no = nein
+contact-conflict-days-one = 1 Tag
+contact-conflict-days = { $days } Tage
 error-ide-already-exists = Ein Kontakt mit dieser UID-Nummer existiert bereits
 
 # Story 4.2 — Zahlungsbedingungen & Produktkatalog
