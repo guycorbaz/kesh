@@ -328,7 +328,6 @@ describe('Story 74-5 (#1736) — la garde du soulignement léger', () => {
 	const AUTRES_COULEURS: Record<string, number> = {
 		'routes/(app)/+layout.svelte text-text': 3, // menu latéral
 		'routes/(app)/journal-entries/+page.svelte text-text-muted': 1, // chevron d'une écriture
-		'routes/(app)/supplier-invoices/+page.svelte text-primary-foreground': 1, // bouton plein
 		'routes/(app)/supplier-invoices/import/+page.svelte text-primary-foreground': 1, // bouton plein
 		'routes/(app)/bank-import/profiles/+page.svelte text-white': 1, // bouton plein
 	};

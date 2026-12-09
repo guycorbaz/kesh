@@ -3,6 +3,10 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge, type StatusTone } from '$lib/components/ui/status-badge';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { Pagination } from '$lib/components/ui/pagination';
+	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Plus } from '@lucide/svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -28,6 +32,14 @@
 		{ tone: 'success', label: 'Payée', usage: 'Terminé', amount: '14’860.00' },
 		{ tone: 'warning', label: 'À contrôler', usage: 'Demande une attention', amount: '106’230.75' },
 		{ tone: 'danger', label: 'Annulée', usage: 'Annulé ou en défaut', amount: '-640.00' },
+	];
+
+	/** Story 98-3 : les quatre états de la pagination, chacun avec son `offset` (sans effet ici). */
+	const paginations = [
+		{ nom: 'Page 1 sur 3', total: 120, offset: 0 },
+		{ nom: 'Page du milieu', total: 120, offset: 50 },
+		{ nom: 'Dernière page', total: 120, offset: 100 },
+		{ nom: 'Une seule page : le nombre seul', total: 3, offset: 0 },
 	];
 
 	let dialogOpen = $state(false);
@@ -105,6 +117,34 @@
 			<PaymentStatusBadge status="overdue" />
 			<span class="rounded bg-warning/10 px-4 py-2"><PaymentStatusBadge status="overdue" /></span>
 		</div>
+	</section>
+
+	<!-- Gabarit de page (Story 98-3) : plusieurs PageHeader, donc plusieurs <h1> — l'exception de la garde d'inventaire. -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-page-template">
+		<h2 class="text-xl font-semibold mb-2">Titre de page, pagination et liste vide</h2>
+		<p class="mb-2 text-sm font-medium">Titre avec aide et bouton principal</p>
+		<PageHeader
+			title="Comptes analytiques"
+			description="Regroupez vos dépenses et revenus par compte analytique pour les analyser isolément."
+		>
+			{#snippet actions()}
+				<Button><Plus class="h-4 w-4" aria-hidden="true" /> Nouveau compte analytique</Button>
+			{/snippet}
+		</PageHeader>
+		<p class="mb-2 text-sm font-medium">Titre seul</p>
+		<PageHeader title="Factures" />
+		{#each paginations as p (p.nom)}
+			<p class="mt-4 text-sm font-medium">{p.nom}</p>
+			<Pagination
+				total={p.total}
+				offset={p.offset}
+				limit={50}
+				count={`${p.total} factures`}
+				onoffset={() => {}}
+			/>
+		{/each}
+		<p class="mt-6 mb-2 text-sm font-medium">Liste vide</p>
+		<EmptyState>Aucune facture fournisseur enregistrée.</EmptyState>
 	</section>
 
 	<!-- Textes d'état (Story 98-2) -->

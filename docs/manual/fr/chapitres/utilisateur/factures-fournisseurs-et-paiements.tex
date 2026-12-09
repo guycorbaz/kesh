@@ -12,7 +12,7 @@ paiement à charger dans votre e-banking. Ces écrans sont dans le menu
 
 \emph{Quotidien} → \emph{Factures fournisseurs} → \textbf{« Enregistrer une facture »}
 ouvre la page de saisie (réservée aux rôles qui peuvent créer~; les autres n'y voient
-rien à saisir). Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
+rien à saisir). Le bouton, avec son «~+~», est à droite du titre de la liste. Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
 fournisseur} (facultatif~: celui qu'il a écrit sur sa facture ; Kesh attribue le sien à la validation,
 \S\ref{sec:numero-interne-fournisseur}), la date,
 l'échéance éventuelle, les coordonnées de paiement (IBAN ou QR-IBAN du créancier,
@@ -587,13 +587,15 @@ sous les gardes dites (\S\ref{sec:repasser-brouillon})~; depuis la version~0.20.
 facture équivalente est active, le repassage demande une confirmation, gardée au journal
 d'audit.
 
-\textbf{Une liste paginée et filtrée.} Depuis la version~0.17.2, la liste montre
-\textbf{50 factures par page}, avec leur nombre et les boutons \emph{Précédent} et \emph{Suivant}~:
-chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
+\textbf{Une liste paginée et filtrée.} La liste montre
+\textbf{50 factures par page}, avec leur nombre. S'il y a plus d'une page, elle ajoute la plage
+affichée («~51--100 sur 120~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif
+sur la première page, \emph{Suivant} sur la dernière~; à une seule page, ni plage ni boutons.
+Chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
 l'adresse}~: \texttt{/supplier-invoices?status=draft} ne montre que les brouillons (de tous les
 exercices), un bandeau le dit et son lien \emph{Afficher toutes les factures} revient à la liste
 complète, factures annulées comprises (la case \emph{Afficher les factures annulées} cochée)~;
-une liste filtrée sans facture le dit («~Aucune facture «~Brouillon~».~»)~; la page et le filtre suivent l'adresse, si bien que le retour arrière du navigateur les
+une liste filtrée sans facture le dit dans un cadre à bord pointillé («~Aucune facture «~Brouillon~».~»)~; la page et le filtre suivent l'adresse, si bien que le retour arrière du navigateur les
 retrouve.
 
 \textbf{Si la facture était payée}, son règlement \textbf{reste au grand livre}~: l'argent est

@@ -3,6 +3,9 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { Pagination } from '$lib/components/ui/pagination';
+	import { EmptyState } from '$lib/components/ui/empty-state';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Plus, Pencil, Trash2, Eye } from '@lucide/svelte';
 	import { onMount } from 'svelte';
@@ -175,6 +178,7 @@
 		}
 		const seq = ++loadSeq;
 		loading = true;
+		let replie = false;
 		try {
 			const res = await listInvoices({
 				search: effectiveSearch || undefined,
@@ -189,6 +193,14 @@
 				offset,
 			});
 			if (seq !== loadSeq) return;
+			// Page au-delà du total (la dernière facture de la dernière page vient d'être
+			// supprimée) : la dernière page, que `$effect` relit ; la liste n'est jamais vide.
+			const derniere = Math.floor((res.total - 1) / limit) * limit;
+			if (res.items.length === 0 && res.total > 0 && derniere < offset) {
+				replie = true;
+				offset = derniere;
+				return;
+			}
 			items = res.items;
 			total = res.total;
 		} catch (err) {
@@ -197,7 +209,8 @@
 			items = [];
 			total = 0;
 		} finally {
-			if (seq === loadSeq) loading = false;
+			// Un repli relance la lecture (`offset` a changé) : le chargement ne s'éteint pas entre deux.
+			if (seq === loadSeq && !replie) loading = false;
 		}
 	}
 
@@ -290,13 +303,14 @@
 	<title>{i18nMsg('invoices-page-title', 'Factures')} — Kesh</title>
 </svelte:head>
 
-<div class="mb-6 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold text-text">{i18nMsg('invoices-page-title', 'Factures')}</h1>
-	<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
-		<Plus class="h-4 w-4" aria-hidden="true" />
-		{i18nMsg('invoice-new-button', 'Nouvelle facture')}
-	</Button>
-</div>
+<PageHeader title={i18nMsg('invoices-page-title', 'Factures')}>
+	{#snippet actions()}
+		<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
+			<Plus class="h-4 w-4" aria-hidden="true" />
+			{i18nMsg('invoice-new-button', 'Nouvelle facture')}
+		</Button>
+	{/snippet}
+</PageHeader>
 
 <div class="mb-4 flex flex-wrap items-end gap-3">
 	<div class="flex-1 min-w-48 max-w-xs">
@@ -403,7 +417,7 @@
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if items.length === 0}
-	<p class="text-sm text-text-muted">{i18nMsg('invoice-empty-list', 'Aucune facture.')}</p>
+	<EmptyState>{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
 {:else}
 	<table class="w-full border-collapse text-sm">
 		<thead>
@@ -467,29 +481,18 @@
 			{/each}
 		</tbody>
 	</table>
-	<div class="mt-4 flex items-center justify-between text-sm text-text-muted">
-		<!-- Deux clés, choisies ici : le frontend reçoit les messages sans arguments, donc sans
-		     sélecteur de pluriel Fluent. -->
-		<span>{#if total > 1}{i18nMsg('invoice-list-count-other', '{ $count } factures', { count: total })}{:else}{i18nMsg('invoice-list-count-one', '{ $count } facture', { count: total })}{/if}</span>
-		<div class="flex gap-2">
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={offset === 0}
-				onclick={() => (offset = Math.max(0, offset - limit))}
-			>
-				{i18nMsg('common-previous', 'Précédent')}
-			</Button>
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={offset + limit >= total}
-				onclick={() => (offset = offset + limit)}
-			>
-				{i18nMsg('common-next', 'Suivant')}
-			</Button>
-		</div>
-	</div>
+	<!-- Deux clés, choisies ici : le frontend reçoit les messages sans arguments, donc sans
+	     sélecteur de pluriel Fluent. -->
+	<Pagination
+		{total}
+		{offset}
+		{limit}
+		count={total > 1
+			? i18nMsg('invoice-list-count-other', '{ $count } factures', { count: total })
+			: i18nMsg('invoice-list-count-one', '{ $count } facture', { count: total })}
+		onoffset={(o) => (offset = o)}
+		data-testid="invoice-pagination"
+	/>
 {/if}
 
 <Dialog.Root

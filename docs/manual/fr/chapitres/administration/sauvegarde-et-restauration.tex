@@ -130,7 +130,7 @@ L'article 10 al. 1 OLICo exige que « l'intégrité et la lisibilité des suppor
 \begin{enumerate}
     \item Provisionner une instance Kesh de test (machine virtuelle ou container isolé).
     \item Restaurer la sauvegarde la plus récente --- un \keshcommand{.keshbackup} se restaure sur l'instance neuve par la procédure \emph{Restaurer sur une nouvelle machine} (\S\ref{sec:restauration-machine-neuve}), qui vérifie aussi les pièces.
-    \item Se connecter à l'instance de test avec les identifiants de la sauvegarde, puis \textbf{aussitôt}, avant toute autre vérification, produire l'export ZIP de souveraineté de l'instance de test (manuel utilisateur, \emph{Exports de souveraineté}) et appliquer le \textbf{critère de réussite} ci-dessous. Cette vérification passe la première : un geste qui écrit dans l'instance de test --- le premier téléchargement du PDF d'une facture, par exemple --- ferait différer \texttt{invoices.csv}~; le premier téléchargement du fichier d'un lot de paiement ferait de même différer \texttt{payment\_batches.csv}.
+    \item Se connecter à l'instance de test avec les identifiants de la sauvegarde, puis \textbf{aussitôt}, avant toute autre vérification, produire l'export ZIP de souveraineté de l'instance de test (manuel utilisateur, \emph{Export de souveraineté}) et appliquer le \textbf{critère de réussite} ci-dessous. Cette vérification passe la première : un geste qui écrit dans l'instance de test --- le premier téléchargement du PDF d'une facture, par exemple --- ferait différer \texttt{invoices.csv}~; le premier téléchargement du fichier d'un lot de paiement ferait de même différer \texttt{payment\_batches.csv}.
     \item Vérifier que l'application démarre et que les écritures de la sauvegarde restent accessibles (une saisie passe), et que le bilan de l'import annonce autant de pièces restaurées que la sauvegarde en emporte, aucune manquante : les pièces ne sont pas dans ce que compare le critère, c'est le bilan de l'import qui les contrôle.
     \item Documenter le test dans un procès-verbal écrit : date, opérateur, version de Kesh, critère appliqué (« principal » ou « repli », ci-dessous), résultat de la comparaison, bilan des pièces, anomalies éventuelles. Conservation 10 ans avec les sauvegardes.
 \end{enumerate}
@@ -231,7 +231,7 @@ findmnt -T "$COPIE"
 \begin{lstlisting}[language=bash]
 curl -fsS https://<adresse de la production>/health
 \end{lstlisting}
-    \item pour comparer la copie à la production table par table (plus bas, \emph{L'export de souveraineté de la copie}), produisez l'\textbf{export de souveraineté} (manuel utilisateur, \emph{Exports de souveraineté}), enregistré sous le nom \keshpath{souverainete-production.zip} ;
+    \item pour comparer la copie à la production table par table (plus bas, \emph{L'export de souveraineté de la copie}), produisez l'\textbf{export de souveraineté} (manuel utilisateur, \emph{Export de souveraineté}), enregistré sous le nom \keshpath{souverainete-production.zip} ;
     \item \textbf{aussitôt après}, produisez le \keshcommand{.keshbackup} : \emph{Administration → Sauvegarde complète}, enregistré sous le nom \keshpath{production.keshbackup}. Le nombre de pièces annoncé se lit dans l'onglet \emph{Réseau} des outils du navigateur, en-tête \texttt{X-Kesh-Backup-Files} de la requête \texttt{full-export} --- l'écran ne l'affiche pas ---, ou dans le fichier lui-même, une fois en place (ci-dessous).
 \end{itemize}
 Les deux exports s'enchaînent, l'un \textbf{puis} l'autre, \textbf{sans aucune écriture} sur la production entre eux : ni saisie, ni import, ni autre utilisateur au travail (prévenez-les), ni intégration qui écrit par une \textbf{clé d'API}, ni téléchargement du PDF d'une facture qui n'a jamais été téléchargé --- le premier téléchargement \textbf{fige} ce PDF, ce qui écrit dans la table des factures ---, ni premier téléchargement du fichier d'un lot de paiement, qui le fige de même. Une écriture intercalée serait dans la sauvegarde, donc dans la copie, mais pas dans l'export de souveraineté de la production : elle apparaîtrait à la comparaison comme une différence d'une \textbf{autre} table qu'\texttt{audit\_log.csv}, que rien ne distingue d'une anomalie de la restauration.
@@ -593,7 +593,7 @@ SAUVEGARDE_BASE=<nom> bash /volume1/docker/kesh/kesh-dump.sh
 docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' <conteneur>
 \end{lstlisting}
 
-Un réseau \textbf{déclaré dans le compose} (et non \texttt{external}) porte le préfixe du projet : \texttt{<projet>\_kesh-internal} pour la recette Traefik de ce manuel (\S\ref{sec:traefik}). Exemple d'un Kesh derrière un reverse proxy, sur le réseau \keshcommand{proxy}, dont le service s'appelle \keshcommand{kesh} --- pour la tâche planifiée, puis pour le rechargement :
+Un réseau \textbf{déclaré dans le compose} (et non \texttt{external}) porte le préfixe du projet : \texttt{<projet>\_kesh-network} pour \keshpath{docker-compose.yml}. Exemple d'un Kesh derrière un reverse proxy, sur le réseau \keshcommand{proxy}, dont le service s'appelle \keshcommand{kesh} --- pour la tâche planifiée, puis pour le rechargement :
 
 \begin{lstlisting}[language=bash]
 SAUVEGARDE_RESEAU=proxy bash /volume1/docker/kesh/kesh-dump.sh
