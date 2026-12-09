@@ -1466,7 +1466,14 @@ const ATTENDU = {
 	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
 	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
-	sitesTotal: 4279,
+	// Story 95-5 (#1950, #1951) : **4279 → 4283** (+4 : `homepage-fiscal-year-label`, `-placeholder`,
+	// `homepage-fiscal-years-unavailable`, et `homepage-fiscal-year-closed` lu dans `HomepageCharts.svelte` seul ; `homepage-charts-no-open-year` devient `-no-fiscal-year`, net 0), relevé par la garde.
+	// Story 95-6 (#1273, #1155) : **4283 → 4286** (+3 : `homepage-charts-total-title`, `-total-desc`, `-month-revenues` et `-month-expenses`, quatre sites neufs, moins `homepage-charts-month-mark-title`, retiré avec le `<title>` des mois), relevé par la garde.
+	// Story 95-1 (#1875) : **4279 → 4283** (+4 : `bank-import-manual-blocked-balances-incomplete` dans
+	// `ManualStatementForm.svelte`, et la mention `bank-import-manual-optional` posée aux deux champs de solde, et
+	// `bank-import-manual-preview-ok-no-balances` de la vérification sans soldes), relevé par la garde.
+	// Fusion de la 95-1 dans l'Epic 95 (2026-12-08) : les deux côtés gardés ; 4286 + 4 = **4290**, confirmé par la garde.
+	sitesTotal: 4290,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -1545,7 +1552,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'bank-import-manual-reason-': [
 		'required', 'invalid-date', 'invalid-number', 'period-inverted', 'too-many-lines',
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
-		'unknown-direction'
+		'unknown-direction',
+		// Story 95-1 (#1875) — un solde seul.
+		'balances-incomplete'
 	]
 };
 

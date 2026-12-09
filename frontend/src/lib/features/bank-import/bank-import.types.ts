@@ -172,6 +172,7 @@ export interface ManualStatementBody {
 	periodFrom: string;
 	periodTo: string;
 	statementNumber: string | null;
+	/** Facultatifs, les deux ou aucun (95-1) : `''` sans solde. */
 	openingBalance: string;
 	closingBalance: string;
 	lines: ManualStatementLineBody[];
@@ -205,7 +206,8 @@ export interface ManualOverlappingStatement {
 export interface ManualStatementPreviewResponse {
 	totalCredits: string;
 	totalDebits: string;
-	computedClosingBalance: string;
+	/** `null` sans solde de départ (95-1). */
+	computedClosingBalance: string | null;
 	transactionCount: number;
 	warnings: {
 		duplicateFile: DuplicateFilePayload | null;
