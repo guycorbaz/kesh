@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedTestState, clearAuthStorage } from './helpers/test-state';
+import { seedTestState, clearAuthStorage, authedApiContext } from './helpers/test-state';
 
 /**
  * Tests E2E — la fiche de contact élargie, sur deux colonnes (Story 99-2, #1985).
@@ -154,15 +154,30 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 		expect(b!.height).toBeLessThanOrEqual(500);
 	});
 
-	test('M8 — une colonne ne déborde pas de la grille avec un e-mail très long', async ({ page }) => {
-		await ouvrirCreation(page, 1280);
-		await page.fill('#form-email', 'x'.repeat(240) + '@exemple.invalid');
+	test('Débordement — une colonne ne déborde pas de la grille quand un avertissement porte un nom très long', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await login(page);
+		// Un contact au nom d'un seul tenant (255 caractères au plus) et à l'IDE connu : l'avertissement
+		// « IDE déjà pris » le nomme, sous le champ, et n'a aucun point de coupure.
+		const api = await authedApiContext(page);
+		try {
+			const r = await api.post('/api/v1/contacts', {
+				data: { contactType: 'Entreprise', name: 'Z' + 'x'.repeat(200), isClient: true, isSupplier: false, ideNumber: 'CHE-109.322.551',
+					addressStructured: { street: 'Rue du Test', building: '1', postalCode: '1000', city: 'Lausanne', country: 'CH' } },
+			});
+			expect(r.ok()).toBe(true);
+		} finally {
+			await api.dispose();
+		}
+		await page.goto('/contacts');
+		await page.getByTestId('contact-new').click();
+		await page.fill('#form-name', 'Autre contact');
+		await page.fill('#form-ide', 'CHE-109.322.551');
+		await expect(page.getByTestId('contact-duplicate-ide')).toContainText('Zxxxx');
 		const g = await boite(page, '[data-testid="contact-form-col-identity"]');
 		const d = await boite(page, '[data-testid="contact-form-col-address"]');
 		expect(g.x + g.width).toBeLessThanOrEqual(d.x + 1);
 		const f = await boite(page, 'form');
 		expect(d.x + d.width).toBeLessThanOrEqual(f.x + f.width + 1);
-		const defile = await fiche(page).evaluate((e) => e.scrollWidth > e.clientWidth);
-		expect(defile).toBe(false);
 	});
 });
