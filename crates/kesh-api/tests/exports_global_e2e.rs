@@ -1211,7 +1211,7 @@ async fn export_global_zip_auth_401(pool: MySqlPool) {
 }
 
 // ============================================================
-// AC #29(i) — RBAC Consultation 200
+// AC #29(i) — RBAC : Consultation 403 (#1982), Comptable et Admin 200, clés refusées
 // ============================================================
 
 /// Nombre de lignes d'audit `exports.global` (toutes sociétés : la base du test
@@ -1389,8 +1389,15 @@ async fn export_global_zip_cle_api_refusee(pool: MySqlPool) {
 /// Retire des sources les blocs `#[cfg(test)]` (module ou item), par
 /// appariement d'accolades, et les lignes de commentaire.
 fn sans_tests_ni_commentaires(src: &str) -> String {
+    // Commentaires d'abord : un `#[cfg(test)]` cité dans un commentaire ne doit
+    // pas ouvrir un bloc à retirer.
+    let src: String = src
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut reste = String::new();
-    let mut tail = src;
+    let mut tail = src.as_str();
     while let Some(pos) = tail.find("#[cfg(test)]") {
         reste.push_str(&tail[..pos]);
         let apres = &tail[pos + "#[cfg(test)]".len()..];
@@ -1418,10 +1425,6 @@ fn sans_tests_ni_commentaires(src: &str) -> String {
     }
     reste.push_str(tail);
     reste
-        .lines()
-        .filter(|l| !l.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn fichiers_rs(dir: &Path, acc: &mut Vec<std::path::PathBuf>) {
@@ -1503,6 +1506,29 @@ fn seuls_deux_fichiers_lisent_le_journal_en_production() {
             "routes/audit_log.rs".to_string()
         ],
         "un lecteur du journal d'audit hors des deux fichiers connus"
+    );
+
+    // L'archive n'a qu'un appelant : le handler gardé (`routes/exports.rs`).
+    let mut appelants: Vec<String> = Vec::new();
+    for f in &fichiers {
+        let rel = f
+            .strip_prefix(&src)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel == "exports/global.rs" {
+            continue;
+        }
+        let texte = sans_tests_ni_commentaires(&std::fs::read_to_string(f).unwrap());
+        if texte.contains("build_global_export") {
+            appelants.push(rel);
+        }
+    }
+    appelants.sort();
+    assert_eq!(
+        appelants,
+        vec!["routes/exports.rs".to_string()],
+        "build_global_export n'a qu'un appelant, le handler gardé"
     );
 
     // La route de l'export vit dans `comptable_routes`, pas ailleurs.

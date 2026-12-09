@@ -530,6 +530,7 @@ il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de s
 L'écran \emph{Utilisateurs} et le menu utilisateur affichent le rôle dans la langue de l'interface.
 Ce sont les mêmes trois rôles que ceux du tableau ci-dessus.
 Le rôle enregistré ne change pas avec la langue.
+Un changement de rôle prend effet au renouvellement de la session de l'utilisateur, au plus tard après la durée du jeton d'accès : 15 minutes par défaut (\texttt{KESH\_JWT\_EXPIRY\_MINUTES}, de 1 à 1440). Une clé API suit le rôle de son créateur dès la requête suivante.
 La colonne française du tableau ci-dessous donne le nom enregistré, celui que l'API attend :
 \texttt{Admin}, \texttt{Comptable} ou \texttt{Consultation}.
 

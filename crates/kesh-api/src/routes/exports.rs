@@ -171,7 +171,8 @@ async fn emit_global_export_audit(
             // Pass 1 code-review H2 (C1 AA-MEDIUM-03) — clés snake_case pour
             // permettre les SQL JSON paths `details_json->>'$.company_id'`
             // (cohérent AC #23 + AC #29(m) ground-truth spec).
-            // Story 17-2a (DC5 cat ii) — actor_api_key_id threadé (export via PAT read).
+            // Story 17-2a (DC5 cat ii) — actor_api_key_id threadé. Depuis la 96-7
+            // (#1982) toute clé est refusée avant d'arriver ici : toujours `None`.
             NewAuditLogEntry::for_actor(
                 user_id,
                 actor_api_key_id,

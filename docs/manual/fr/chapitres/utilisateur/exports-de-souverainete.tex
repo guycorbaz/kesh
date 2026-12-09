@@ -18,7 +18,7 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
 
 \begin{itemize}\sloppy
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} téléchargent l'export. Le rôle \emph{Consultation} n'a ni l'entrée de menu ni l'accès. % R001
-    \item Kesh refuse l'export à toute clé API, même en lecture seule. Il le télécharge dans l'interface web. Une clé créée par un utilisateur devenu \emph{Consultation} est refusée comme ce rôle.
+    \item Kesh refuse l'export à toute clé API, même en lecture seule. L'export se télécharge dans l'interface web. Une clé créée par un utilisateur devenu \emph{Consultation} est refusée comme ce rôle.
     \item L'export contient tout le journal d'audit. Ceux qui le téléchargent sont donc ceux qui lisent le journal.
     \item L'export est une archive ZIP. Elle contient un fichier CSV par sorte de données, et le manifeste \texttt{metadata.json} (\S\ref{sec:export-integrite}). % R002
     \item L'export porte toute la comptabilité de votre société. Il n'y a ni exercice ni format à choisir. % R005
