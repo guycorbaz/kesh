@@ -79,6 +79,9 @@ test.describe('Page de modification d’une facture (64-1)', () => {
 		// Facture validée : l'avis et le lien, jamais le formulaire.
 		await page.goto(`/invoices/${validatedId}/edit`);
 		await expect(page.getByTestId('invoice-edit-not-draft')).toBeVisible();
+		// 95-4 (#1955) : le refus dit la sortie (la dévalidation), pas « ne se modifie plus ».
+		await expect(page.getByTestId('invoice-edit-not-draft')).toContainText('dévalidation');
+		await expect(page.getByTestId('invoice-edit-not-draft')).not.toContainText('ne se modifie plus');
 		await expect(page.getByTestId('invoice-edit-back')).toHaveAttribute(
 			'href',
 			`/invoices/${validatedId}`,

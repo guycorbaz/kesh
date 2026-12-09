@@ -54,6 +54,24 @@ export type HomepageSummary =
 	| (SummaryCommon & { state: 'open'; fiscalYear: SummaryFiscalYear })
 	| (SummaryCommon & { state: 'noOpenFiscalYear'; fiscalYear: null });
 
-export async function fetchHomepageSummary(): Promise<HomepageSummary> {
-	return apiClient.get<HomepageSummary>('/api/v1/reports/homepage-summary');
+/**
+ * Les deux paramètres facultatifs de la route (95-5, #1951), exclusifs l'un de l'autre :
+ * `defaultFiscalYear` fait choisir l'exercice par le serveur (celui du jour, sinon le dernier
+ * terminé) ; `fiscalYearId` désigne un exercice. Sans paramètre : l'exercice ouvert du jour.
+ */
+export interface HomepageSummaryParams {
+	fiscalYearId?: number;
+	defaultFiscalYear?: boolean;
+}
+
+export async function fetchHomepageSummary(
+	params: HomepageSummaryParams = {},
+): Promise<HomepageSummary> {
+	const query = new URLSearchParams();
+	if (params.fiscalYearId !== undefined) query.set('fiscalYearId', String(params.fiscalYearId));
+	if (params.defaultFiscalYear) query.set('defaultFiscalYear', 'true');
+	const qs = query.toString();
+	return apiClient.get<HomepageSummary>(
+		`/api/v1/reports/homepage-summary${qs === '' ? '' : `?${qs}`}`,
+	);
 }

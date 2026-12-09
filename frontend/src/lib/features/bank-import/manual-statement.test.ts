@@ -171,7 +171,9 @@ describe('saveBlockReason — une seule raison, la première de la séquence (AC
 		expect(saveBlockReason(input({ statementNumber: 'n'.repeat(256), openingBalance: '' }), OK)).toEqual({
 			kind: 'statement-number',
 		});
-		expect(saveBlockReason(input({ openingBalance: '' }), OK)).toEqual({ kind: 'balances' });
+		// 95-1 : un solde seul est un motif propre ; un solde mal formé reste « balances ».
+		expect(saveBlockReason(input({ openingBalance: '' }), OK)).toEqual({ kind: 'balances-incomplete' });
+		expect(saveBlockReason(input({ openingBalance: 'abc', closingBalance: '' }), OK)).toEqual({ kind: 'balances' });
 		expect(saveBlockReason(input({ closingBalance: '12345678901234' }), OK)).toEqual({ kind: 'balances' });
 		const trop = Array.from({ length: 501 }, () => line({ bookingDate: '2026-09-03', details: 'x', debit: '1' }));
 		expect(saveBlockReason(input({ lines: trop }), OK)).toEqual({ kind: 'line-count' });
@@ -195,6 +197,49 @@ describe('saveBlockReason — une seule raison, la première de la séquence (AC
 			OK,
 		);
 		expect(r).toBeNull();
+	});
+});
+
+// 95-1 (#1875) — les deux soldes sont facultatifs, les deux ou aucun.
+describe('soldes facultatifs (95-1, AC1)', () => {
+	const sans = { openingBalance: '', closingBalance: '' };
+
+	it('aucun solde : « Enregistrer » n’est bloqué ni par les soldes ni par l’écart', () => {
+		expect(saveBlockReason(input(sans), OK)).toBeNull();
+		expect(saveBlockReason(input({ openingBalance: '  ', closingBalance: '\t' }), OK)).toBeNull();
+	});
+
+	it('aucun solde : ni solde calculé ni écart', () => {
+		const t = computeManualTotals(input(sans));
+		expect(t.computedClosing).toBeNull();
+		expect(t.enteredClosing).toBeNull();
+		expect(t.gap).toBeNull();
+	});
+
+	it('un 0 saisi est un solde : l’écart reste exigé', () => {
+		expect(saveBlockReason(input({ openingBalance: '0', closingBalance: '0' }), OK)).toEqual({ kind: 'gap' });
+		expect(saveBlockReason(input({ openingBalance: '0', closingBalance: '-80.00' }), OK)).toBeNull();
+	});
+
+	it('un seul solde est refusé, dans les deux sens', () => {
+		expect(saveBlockReason(input({ closingBalance: '' }), OK)).toEqual({ kind: 'balances-incomplete' });
+		expect(saveBlockReason(input({ openingBalance: ' ' }), OK)).toEqual({ kind: 'balances-incomplete' });
+	});
+
+	it('« aucun solde » se juge sur la chaîne vide : un solde mal formé est une erreur, pas une absence', () => {
+		expect(saveBlockReason(input({ openingBalance: 'abc', closingBalance: '' }), OK)).toEqual({ kind: 'balances' });
+		expect(saveBlockReason(input({ openingBalance: '', closingBalance: '1,2,3' }), OK)).toEqual({ kind: 'balances' });
+		expect(saveBlockReason(input({ openingBalance: 'abc', closingBalance: 'abc' }), OK)).toEqual({ kind: 'balances' });
+	});
+
+	it('le corps envoie des chaînes vides pour les soldes absents', () => {
+		const { body } = buildManualStatementBody(input(sans), {
+			confirmDuplicateFile: false,
+			confirmDuplicateLines: false,
+			confirmOpeningBalanceGap: false,
+		});
+		expect(body.openingBalance).toBe('');
+		expect(body.closingBalance).toBe('');
 	});
 });
 

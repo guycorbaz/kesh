@@ -1,7 +1,7 @@
 //! Routes company — lecture de la configuration de l'organisation,
 //! et mise à jour de l'e-mail de contact (Story 20-3b1, Reply-To des
 //! e-mails métier), des coordonnées (16-3a), de l'adresse (33-5, #909) et du
-//! réglage multi-devises (37-1).
+//! réglage multi-devises (37-1), du nom (v0190-nom-societe) et du numéro IDE (96-6).
 
 use axum::Extension;
 use axum::Json;
@@ -591,6 +591,102 @@ pub async fn update_company_name(
                 Some(serde_json::json!({
                     "before": { "name": company.name },
                     "after": { "name": updated.name },
+                })),
+            ),
+        )
+        .await?;
+    }
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Database(map_db_error(e)))?;
+    Ok(Json(CompanyJson::from(updated)))
+}
+
+/// Payload de `PUT /api/v1/companies/current/ide` (Story 96-6, #1959).
+///
+/// ⚠️ La clé `ideNumber` est **exigée** : absente, la requête est refusée (400), jamais lue comme
+/// un effacement. `null`, la chaîne vide ou blanche effacent. Sans `default`, l'extracteur `Json`
+/// rendrait un 422 : l'absence est donc jugée par le handler.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCompanyIdeRequest {
+    #[serde(default, deserialize_with = "crate::helpers::double_option")]
+    pub ide_number: Option<Option<String>>,
+    pub version: i32,
+}
+
+/// Le numéro IDE de la société sous sa forme stockée (`CHE` + neuf chiffres), ou `None` s'il est
+/// vide ou blanc (l'IDE est facultatif). Même contrôle que l'assistant (étape 5) : forme **et**
+/// clé de contrôle, suffixe `MWST`/`TVA`/`IVA` toléré (`kesh_core::types::CheNumber`). Le message
+/// de `kesh-core` nomme déjà le champ (« Numéro IDE invalide : … ») : servi tel quel (#832).
+pub(crate) fn normalize_company_ide(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    match raw {
+        Some(ide) if !ide.trim().is_empty() => {
+            let che = kesh_core::types::CheNumber::new(ide)
+                .map_err(|e| AppError::Validation(e.to_string()))?;
+            Ok(Some(che.as_str().to_string()))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// PUT /api/v1/companies/current/ide — ajoute, corrige ou efface le numéro IDE de la société
+/// après l'assistant (Story 96-6, #1959), sur le patron d'[`update_company_name`].
+///
+/// La clé absente et le numéro refusé se jugent **avant** la lecture de la société : un refus de
+/// forme à version périmée est un `400`, non un `409`. Comme ses jumelles, la route reconstruit un
+/// `CompanyUpdate` complet depuis l'état courant (`update_in_tx` est un full-replace) : seul
+/// `ide_number` change. Une facture au PDF déjà figé ne change pas ; les documents produits
+/// ensuite (facture jamais ouverte, avoir, rappel) portent le nouveau numéro, l'audit garde
+/// l'ancien.
+pub async fn update_company_ide(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Json(req): Json<UpdateCompanyIdeRequest>,
+) -> Result<Json<CompanyJson>, AppError> {
+    let Some(raw) = req.ide_number else {
+        return Err(AppError::Validation(
+            "La clé « ideNumber » est obligatoire : null ou vide efface le numéro IDE.".to_string(),
+        ));
+    };
+    let ide_number = normalize_company_ide(raw.as_deref())?;
+    let company = get_company_for(&current_user, &state.pool).await?;
+
+    let changes = CompanyUpdate {
+        name: company.name.clone(),
+        first_name: company.first_name.clone(),
+        last_name: company.last_name.clone(),
+        address_structured: company.structured_address(),
+        ide_number,
+        org_type: company.org_type,
+        accounting_language: company.accounting_language,
+        instance_language: company.instance_language,
+        // Reportés à l'identique : `update_in_tx` est un full-replace.
+        email: company.email.clone(),
+        phone: company.phone.clone(),
+        website: company.website.clone(),
+    };
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Database(map_db_error(e)))?;
+    let updated = companies::update_in_tx(&mut tx, company.id, req.version, changes).await?;
+    // Le repository court-circuite le no-op sans incrémenter `version` (KF-004).
+    if updated.version != company.version {
+        audit_log::insert_in_tx(
+            &mut tx,
+            // `::user` est sûr : la route est dans `admin_routes`, seul bloc
+            // porteur de `require_not_pat`.
+            NewAuditLogEntry::user(
+                current_user.user_id,
+                "company.updated",
+                "company",
+                company.id,
+                Some(serde_json::json!({
+                    "before": { "ide_number": company.ide_number },
+                    "after": { "ide_number": updated.ide_number },
                 })),
             ),
         )

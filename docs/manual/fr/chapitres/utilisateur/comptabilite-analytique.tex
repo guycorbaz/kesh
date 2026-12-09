@@ -32,6 +32,8 @@ Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne.
     \item Le code a 32 caractères au plus, le nom 150. Kesh refuse un texte trop long, sans le couper. Le message dit le maximum, et votre saisie reste à l'écran. % R003
     \item \emph{Début} et \emph{Fin} bornent la vue cumulée des rapports (\S\ref{sec:analytique-rapports}). Ils n'empêchent pas d'imputer une opération d'une autre date.
     \item Le journal d'audit garde la création, la modification, l'archivage et la réactivation d'un compte (\S\ref{sec:tracabilite}). % R007
+    \item Le bouton \emph{Nouveau compte analytique}, marqué d'un «~+~», est à droite du titre de l'écran, sur la même ligne. % R052
+    \item Quand la liste est vide, l'écran le dit dans un cadre à bord pointillé et vous invite à créer un compte. Les comptes archivés n'y figurent que si vous cochez \emph{Afficher les comptes analytiques archivés}. % R053
 \end{itemize}
 
 \begin{keshrefus}
@@ -285,13 +287,16 @@ Générez le rapport \emph{Rendement par compte analytique} (\S\ref{sec:analytiq
 \keshregles
 
 \begin{itemize}
-    \item \emph{Coût investi} additionne les comptes de charge et les comptes d'actif dont le numéro ne commence pas par 10, débit moins crédit. Les créances clients et la TVA récupérable en font partie. % R045
+    \item \emph{Coût investi} additionne les comptes de charge et les comptes d'immobilisation, débit moins crédit. Une immobilisation est un compte d'actif dont le numéro commence par 14, 15, 16, 17 ou 18. Les créances clients, la TVA récupérable, la trésorerie et les autres actifs circulants n'en font pas partie. % R045
+    \item Un compte d'actif que vous créez vous-même n'est compté comme immobilisation que si son numéro commence par 14 à 18.
+    \item Avec \emph{Exercice}, le coût investi ne compte que les opérations de cet exercice. Pour un bien acheté un exercice précédent, choisissez \emph{Cumulé depuis l’origine}~: sinon, son prix d'achat manque au coût.
+    \item Un amortissement cumulé (par exemple 1509) est un compte d'immobilisation. Portez le compte analytique sur les deux lignes de l'écriture d'amortissement, la charge et l'amortissement cumulé~: l'amortissement ne change alors pas le coût investi.
     \item \emph{Revenus} additionne les comptes de produit, crédit moins débit. % R046
     \item \emph{Résultat net} est la différence entre les revenus et les charges.
     \item \emph{Rendement} divise les revenus par le coût investi. Il s'affiche en pour cent, à deux décimales. % R047
     \item Si le coût investi est nul ou négatif, \emph{Rendement} affiche «~—~».
     \item Le rendement du total se calcule sur les totaux. Il n'est pas la somme des rendements.
-    \item Le rapport omet un compte analytique sans mouvement. S'il n'y en a aucun à montrer, l'écran dit «~Aucun mouvement tagué sur ce compte analytique pour la période.~» % R048
+    \item Le rapport omet un compte analytique sans charge, produit ni immobilisation, y compris quand des montants s'y annulent. S'il n'en reste aucun, l'écran dit «~Aucun mouvement tagué sur ce compte analytique pour la période.~», même si une créance ou de la TVA récupérable y est taguée. % R048
 \end{itemize}
 
 \keshfintroisparties

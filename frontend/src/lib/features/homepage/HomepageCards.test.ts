@@ -271,3 +271,30 @@ describe('BankAccountsCard — compte non lié au nom long (#1008)', () => {
 		expect(ligne?.classList.contains('gap-3')).toBe(true);
 	});
 });
+
+// Story 94-10 (#1953, AC-4) — la tuile écrit les soldes avec l'apostrophe des milliers, jamais
+// l'espace fine. Un écart de 1250.30 (au-dessus de mille) : un écart plus petit ne prouverait
+// rien de `homepage-bank-gap`.
+describe('BankAccountsCard — apostrophe des milliers (#1953)', () => {
+	it('solde, relevé, écart et total : forme littérale, aucune U+202F', () => {
+		render(BankAccountsCard, {
+			accounts: [
+				account({
+					currentBalance: '18450.30',
+					statementClosingBalance: '17200.00',
+					statementDate: '2026-03-31',
+					ledgerBalanceAtStatement: '18450.3000',
+					statementGap: '1250.30',
+				}),
+			],
+		});
+		const lit = (id: string) => screen.getByTestId(id).textContent ?? '';
+		expect(lit('homepage-bank-balance-1')).toContain('18\u2019450.30\u00a0CHF');
+		expect(lit('homepage-bank-statement-1')).toContain('17\u2019200.00\u00a0CHF');
+		expect(lit('homepage-bank-gap-1')).toContain('1\u2019250.30\u00a0CHF');
+		expect(lit('homepage-bank-total')).toContain('18\u2019450.30\u00a0CHF');
+		for (const id of ['homepage-bank-balance-1', 'homepage-bank-statement-1', 'homepage-bank-gap-1', 'homepage-bank-total']) {
+			expect(lit(id), id).not.toContain(String.fromCharCode(0x202f));
+		}
+	});
+});

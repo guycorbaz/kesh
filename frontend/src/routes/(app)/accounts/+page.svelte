@@ -482,6 +482,8 @@
 				return i18nMsg('settings-invoicing-bank-fees-account', 'Compte de frais bancaires');
 			case 'badDebt':
 				return i18nMsg('settings-invoicing-bad-debt-account', 'Compte de pertes sur créances');
+			case 'dunningFeeIncome':
+				return i18nMsg('dunning-fee-account-heading', 'Compte de produit des frais de rappel');
 			default:
 				return code;
 		}
@@ -999,7 +1001,7 @@
 			     ouvert au Comptable : le lien ne s'affiche qu'à qui peut le suivre. -->
 			<div class="mt-2 space-y-2 text-sm" role="alert" data-testid="account-archive-designated">
 				{#if archiveDesignated.length > 0}
-					<p>{i18nMsg('accounts-archive-designated-intro', 'Ce compte est désigné dans les paramètres de facturation :')}</p>
+					<p>{i18nMsg('accounts-archive-designated-intro', 'Ce compte est désigné dans les paramètres :')}</p>
 					<ul class="list-disc pl-5">
 						{#each archiveDesignated as code (code)}
 							<li data-testid="account-archive-designated-setting">{designatedSettingLabel(code)}</li>

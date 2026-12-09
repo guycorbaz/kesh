@@ -320,6 +320,60 @@ describe('Story 74-5 (#1736) — la garde du soulignement léger', () => {
 		}
 	});
 
+	/**
+	 * Story 98-2 (D1, #1971) — une seule couleur de lien : `text-primary`. Un lien souligné sans couleur
+	 * écrite la prend d'`app.css` (`a:where(.underline)`). Liste close des autres couleurs de texte écrites
+	 * sur une balise de lien : elles ne sont pas des liens de texte.
+	 */
+	const AUTRES_COULEURS: Record<string, number> = {
+		'routes/(app)/+layout.svelte text-text': 3, // menu latéral
+		'routes/(app)/journal-entries/+page.svelte text-text-muted': 1, // chevron d'une écriture
+		'routes/(app)/supplier-invoices/import/+page.svelte text-primary-foreground': 1, // bouton plein
+		'routes/(app)/bank-import/profiles/+page.svelte text-white': 1, // bouton plein
+	};
+
+	/** Les couleurs de texte au repos d'une classe : `text-…` sans variante, hors taille et alignement. */
+	function couleursDeTexte(cls: string): string[] {
+		return cls
+			.replace(/[{}"'`]/g, ' ')
+			.split(/\s+/)
+			.map((j) => /^text-([a-z-]+(?:-\d+)?)(?:\/\d+)?$/.exec(j)?.[1])
+			.filter((n): n is string => n !== undefined)
+			.filter((n) => ['white', 'black', 'current'].includes(n) || PALETTE.has(n) || COULEURS_THEME.includes(n))
+			.map((n) => `text-${n}`);
+	}
+
+	it('une seule couleur de lien : `text-primary`, hors d’une liste close', () => {
+		expect(couleursDeTexte('"text-sm text-blue-700 hover:text-red-500 text-right"')).toEqual(['text-blue-700']);
+		const autres: Record<string, number> = {};
+		let bleus = 0;
+		for (const t of tags) {
+			for (const c of couleursDeTexte(t.cls ?? '')) {
+				if (c === 'text-primary') bleus++;
+				else autres[`${t.file} ${c}`] = (autres[`${t.file} ${c}`] ?? 0) + 1;
+			}
+		}
+		expect(bleus).toBeGreaterThan(50);
+		expect(autres).toEqual(AUTRES_COULEURS);
+	});
+
+	it('aucun indigo dans la classe des liens ni de leurs icônes, qui sont en `text-primary`', () => {
+		const constante = (fichier: string, nom: string) => {
+			const m = new RegExp(`const ${nom} =\\s*'([^']+)'`).exec(readFileSync(join(SRC, fichier), 'utf8'));
+			expect(m, `${fichier} : ${nom}`).not.toBeNull();
+			return m![1];
+		};
+		for (const classe of [
+			constante('lib/shared/navigation/link-class.ts', 'LINK_CLASS'),
+			constante('lib/features/reports/LedgerIconLink.svelte', 'ICON_LINK_CLASS'),
+			constante('lib/features/reports/AccountInfo.svelte', 'BUTTON_CLASS'),
+		]) {
+			expect(classe).not.toContain('indigo');
+			expect(couleursDeTexte(classe)).toEqual(['text-primary']);
+		}
+		expect(tags.filter((t) => (t.cls ?? '').includes('indigo'))).toEqual([]);
+	});
+
 	it('par site : « Exercice entier », la variante `link` des boutons et la classe des comptes du plan', () => {
 		const lire = (f: string) => readFileSync(join(SRC, f), 'utf8');
 		// Ancré sur le bouton lui-même (son `data-testid`), non sur n'importe quel `<button>` du fichier.

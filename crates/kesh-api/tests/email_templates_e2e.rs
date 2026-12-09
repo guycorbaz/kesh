@@ -597,7 +597,14 @@ async fn level_query_param_crud_and_validation(pool: MySqlPool) {
     assert_eq!(get3["levelNumber"].as_i64().unwrap(), 3);
     assert!(
         get3["subject"].as_str().unwrap().contains("Dernier rappel"),
-        "niveau 3 = défaut Rust « Dernier rappel avant poursuite »"
+        "niveau 3 = défaut Rust « Dernier rappel — facture … »"
+    );
+    assert!(
+        !get3["subject"]
+            .as_str()
+            .unwrap()
+            .contains("avant poursuite"),
+        "le niveau 3 ne promet plus de poursuite (#1927)"
     );
 
     // DELETE ?level=2 → 204, puis GET ?level=2 retombe sur le défaut Rust niveau 2

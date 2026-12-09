@@ -1013,10 +1013,10 @@
 	<table class="w-full border-collapse">
 		<thead>
 			<tr class="border-b border-border">
-				<th class="text-left py-2 text-sm font-medium">
+				<th class="text-left py-2 pr-2 text-sm font-medium">
 					{i18nMsg('journal-entry-form-col-account', 'Compte')}
 				</th>
-				<th class="text-right py-2 text-sm font-medium w-32">
+				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="debit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
@@ -1024,7 +1024,7 @@
 						</span>
 					</AccountingTooltip>
 				</th>
-				<th class="text-right py-2 text-sm font-medium w-32">
+				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="credit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
@@ -1407,15 +1407,15 @@
 	>
 		<div class="space-x-4 text-sm">
 			<span>
-				<strong>{i18nMsg('journal-entry-form-total-debit', 'Total débits')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-total-debit', 'Total débits :')}</strong>
 				{formatNumber(balance.totalDebit)}
 			</span>
 			<span>
-				<strong>{i18nMsg('journal-entry-form-total-credit', 'Total crédits')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-total-credit', 'Total crédits :')}</strong>
 				{formatNumber(balance.totalCredit)}
 			</span>
 			<span>
-				<strong>{i18nMsg('journal-entry-form-diff', 'Différence')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-diff', 'Différence :')}</strong>
 				{formatNumber(balance.diff)}
 			</span>
 		</div>

@@ -38,7 +38,7 @@
 	 * ⚠️ Chaîne littérale entière : Tailwind ne voit que les classes écrites telles quelles.
 	 */
 	const ICON_LINK_CLASS =
-		'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-indigo-700 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-700';
+		'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 </script>
 
 {#snippet icon()}<BookOpen class="h-4 w-4" aria-hidden="true" /><span class="sr-only"

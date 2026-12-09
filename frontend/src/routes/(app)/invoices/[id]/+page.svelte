@@ -29,6 +29,7 @@
 		sendInvoiceEmail,
 		getInvoiceSettings,
 		writeOffInvoice,
+		fetchInvoicePdf,
 	} from '$lib/features/invoices/invoices.api';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
@@ -80,7 +81,8 @@
 		formatInvoiceTotal,
 		paymentStatusOf,
 	} from '$lib/features/invoices/invoice-helpers';
-	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import {
 		cancelRefusalMessage,
 		settlementCancelTailMessage,
@@ -747,6 +749,15 @@
 			new Big(invoice.amountDue).gt(0),
 	);
 
+	/**
+	 * Story 96-11 (#1878) — un avoir n'est pas possible tant que la liste « Règlements »
+	 * montre une ligne (règlement ou solde). Même condition que l'affichage de la liste
+	 * (`InvoiceSettlements.svelte`) : la page lit ce qu'elle montre, elle ne rejoue pas la
+	 * règle. `settlements` reste vide tant que la liste n'est pas chargée et après un
+	 * échec : le dialogue est alors ordinaire et le refus du serveur s'affiche.
+	 */
+	let creditNoteBlockedBySettlement = $derived(settlements.length > 0);
+
 	/** Les soldes de la liste, en big.js. */
 	let writtenOff = $derived(
 		settlements
@@ -1151,8 +1162,7 @@
 		if (!invoice) return;
 		pdfDownloading = true;
 		try {
-			const res = await apiClient.getBlob(`/api/v1/invoices/${invoice.id}/pdf`);
-			const blob = await res.blob();
+			const blob = await fetchInvoicePdf(invoice.id);
 			// Un téléchargement qui aboutit dit que le fichier est là (restauré
 			// depuis la sauvegarde, par exemple) : plus rien à refiger.
 			pdfGone = false;
@@ -1160,20 +1170,9 @@
 				notifyError(i18nMsg('invoice-pdf-error-empty', 'Le PDF reçu est vide.'));
 				return;
 			}
-			const url = URL.createObjectURL(blob);
-			// D2 (review pass 1 G2 D) : pattern <a download> hidden — aligné
-			// sur le download CSV échéancier, évite popup-blocker (Firefox
-			// strict / Safari mobile) et garantit semantics de téléchargement.
-			const filename = `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`;
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = filename;
-			a.style.display = 'none';
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			// Revoke différé pour laisser le navigateur récupérer le blob.
-			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+			// D2 (review pass 1 G2 D) : ancre `<a download>` masquée, posée par `triggerDownload`
+			// (partagé, #438) : évite le popup-blocker (Firefox strict / Safari mobile).
+			triggerDownload(blob, `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`);
 		} catch (err) {
 			// Le 410 nomme le fichier à restaurer et ouvre le refigeage.
 			if (isApiError(err) && err.code === 'INVOICE_PDF_GONE') pdfGone = true;
@@ -1355,8 +1354,10 @@
 			     condition `!invoice.paidAt` est RETIRÉE. Elle masquait le bouton sur
 			     une facture payée mais pas sur une facture réglée en PARTIE, qui n'a
 			     pas de `paidAt` ; le serveur refuse désormais les deux, avec un motif
-			     nommé que le dialogue affiche (`creditNoteError`). L'écran ne rejoue
-			     pas la règle métier. -->
+			     nommé que le dialogue affiche (`creditNoteError`). Story 96-11 (#1878) :
+			     le dialogue lit désormais la liste « Règlements » (`creditNoteBlockedBySettlement`)
+			     pour dire l'avis avant le geste ; il ne rejoue pas la règle, il lit ce
+			     que la page montre déjà, et le serveur reste le filet des autres cas. -->
 			{#if canManage}
 				<Button
 					variant="outline"
@@ -1376,7 +1377,8 @@
 				<!-- Une facture payée est hors du périmètre dunning (jamais candidate
 				     à un rappel) : les boutons Suspendre/Reprendre sont masqués (review
 				     P1 BH1). ⚠️ « Créer un avoir » ne l'est plus depuis la Story 25-4-a :
-				     il s'affiche, et le serveur refuse avec le motif nommé. -->
+				     il s'affiche ; sur une facture qui porte un règlement, son dialogue
+				     dit l'avis (Story 96-11), sinon le serveur refuse avec le motif nommé. -->
 				{#if invoice.dunningPausedAt === null}
 					<Button
 						variant="outline"
@@ -1670,7 +1672,7 @@
 						<td colspan="5" class="py-1 text-right">
 							{i18nMsg('invoice-detail-subtotal-ht', 'Sous-total HT')}
 						</td>
-						<td class="py-1 text-right font-mono">{formatInvoiceTotal(invoice.totalAmount)}</td>
+						<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(invoice.totalAmount)}</td>
 					</tr>
 					{#each invoice.vatBreakdown as vb (vb.ratePercent)}
 						<tr>
@@ -1679,7 +1681,7 @@
 									rate: Number(vb.ratePercent),
 								})}
 							</td>
-							<td class="py-1 text-right font-mono">{formatInvoiceTotal(vb.vatAmount)}</td>
+							<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(vb.vatAmount)}</td>
 						</tr>
 					{/each}
 					{#if hasRounding}
@@ -1689,7 +1691,7 @@
 									? i18nMsg('invoice-detail-rounding-estimated', 'Arrondi (estimé)')
 									: i18nMsg('invoice-detail-rounding', 'Arrondi')}
 							</td>
-							<td class="py-1 text-right font-mono">{signedAmount(roundingCents)}</td>
+							<td class="py-1 pr-2 text-right font-mono">{signedAmount(roundingCents)}</td>
 						</tr>
 					{/if}
 					<tr>
@@ -1698,7 +1700,7 @@
 								? i18nMsg('invoice-detail-total-ttc-estimated', 'Total TTC (estimé)')
 								: i18nMsg('invoice-detail-total-ttc', 'Total TTC')}
 						</td>
-						<td class="py-3 text-right font-mono text-lg font-semibold">
+						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
 							{formatInvoiceTotal(displayedTotal)}
 						</td>
 					</tr>
@@ -1707,7 +1709,7 @@
 						<td colspan="5" class="py-3 text-right font-semibold">
 							{i18nMsg('invoice-detail-total', 'Total')}
 						</td>
-						<td class="py-3 text-right font-mono text-lg font-semibold">
+						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
 							{formatInvoiceTotal(invoice.totalTtc)}
 						</td>
 					</tr>
@@ -1734,7 +1736,7 @@
 								<td colspan="5" class="py-1 text-right">
 									{i18nMsg('invoice-amount-settled', 'Déjà réglé')}
 								</td>
-								<td class="py-1 text-right font-mono" data-testid="invoice-amount-settled">
+								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-settled">
 									{formatInvoiceTotal(paid.toFixed(4))}
 								</td>
 							</tr>
@@ -1744,7 +1746,7 @@
 								<td colspan="5" class="py-1 text-right">
 									{i18nMsg('invoices-amount-written-off', 'Soldé')}
 								</td>
-								<td class="py-1 text-right font-mono" data-testid="invoice-amount-written-off">
+								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-written-off">
 									{formatExactAmount(writtenOff.toFixed(4))}
 								</td>
 							</tr>
@@ -1755,7 +1757,7 @@
 							{i18nMsg('invoice-amount-due', 'Reste dû')}
 						</td>
 						<td
-							class="py-1 text-right font-mono font-semibold"
+							class="py-1 pr-2 text-right font-mono font-semibold"
 							data-testid="invoice-amount-due"
 						>
 							{formatExactAmount(invoice.amountDue ?? '0')}
@@ -1793,7 +1795,7 @@
 								</span>
 							{/if}
 						</td>
-						<td class="py-1 text-right font-mono" data-testid="invoice-reminder-fees">
+						<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-reminder-fees">
 							{formatExactAmount(reminderFees.amount.toFixed(2))}
 						</td>
 					</tr>
@@ -1802,7 +1804,7 @@
 							<td colspan="5" class="py-1 text-right font-semibold">
 								{i18nMsg('invoice-total-claimed', 'Total réclamé au client')}
 							</td>
-							<td class="py-1 text-right font-mono font-semibold" data-testid="invoice-total-claimed">
+							<td class="py-1 pr-2 text-right font-mono font-semibold" data-testid="invoice-total-claimed">
 								{formatExactAmount(reminderFees.totalClaimed.toFixed(2))}
 							</td>
 						</tr>
@@ -2100,7 +2102,7 @@
 			<p class="text-sm">
 				{i18nMsg(
 					'invoice-validate-confirm-body',
-					'Une fois validée, cette facture sera immuable, recevra un numéro définitif et générera une écriture comptable. Continuer ?',
+					"Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). Elle recevra un numéro définitif et générera une écriture comptable. Continuer ?",
 				)}
 			</p>
 			{#if validateError}
@@ -2284,12 +2286,22 @@
 			<Dialog.Header>
 				<Dialog.Title>{i18nMsg('credit-notes-create-button', 'Créer un avoir')}</Dialog.Title>
 			</Dialog.Header>
-			<p class="text-sm">
-				{i18nMsg(
-					'credit-notes-confirm-body',
-					'Un avoir total sera créé et comptabilisé immédiatement : il contre-passe l’écriture de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
-				)}
-			</p>
+			{#if creditNoteBlockedBySettlement}
+				<p class="text-sm" data-testid="invoice-credit-note-blocked">
+					{i18nMsg(
+						'credit-notes-blocked-settled-body',
+						'Un avoir n’est pas possible : cette facture porte un règlement ou un solde. Annulez-les d’abord dans la liste « { $list } » de cette page ; si l’un d’eux ne peut pas s’annuler, la liste en donne le motif.',
+						{ list: i18nMsg('invoices-settlements-title', 'Règlements') },
+					)}
+				</p>
+			{:else}
+				<p class="text-sm">
+					{i18nMsg(
+						'credit-notes-confirm-body',
+						'Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
+					)}
+				</p>
+			{/if}
 			{#if creditNoteError}
 				<div
 					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
@@ -2299,16 +2311,28 @@
 				</div>
 			{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (creditNoteOpen = false)}>
-					{i18nMsg('common-cancel', 'Annuler')}
-				</Button>
 				<Button
-					onclick={confirmCreateCreditNote}
-					disabled={creditNoteSubmitting}
-					data-testid="invoice-credit-note-confirm"
+					variant="outline"
+					onclick={() => {
+						creditNoteOpen = false;
+						creditNoteError = '';
+					}}
+					data-testid="invoice-credit-note-close"
 				>
-					{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
+					{creditNoteBlockedBySettlement
+						? i18nMsg('common-back', 'Retour')
+						: i18nMsg('common-cancel', 'Annuler')}
 				</Button>
+				{#if !creditNoteBlockedBySettlement}
+					<Button
+						variant="destructive"
+						onclick={confirmCreateCreditNote}
+						disabled={creditNoteSubmitting}
+						data-testid="invoice-credit-note-confirm"
+					>
+						{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
+					</Button>
+				{/if}
 			</Dialog.Footer>
 		</Dialog.Content>
 	</Dialog.Root>

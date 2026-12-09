@@ -37,7 +37,7 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({
 
 import { tick } from 'svelte';
 import Page from './+page.svelte';
-import { listInvoices } from '$lib/features/invoices/invoices.api';
+import { listInvoices, deleteInvoice } from '$lib/features/invoices/invoices.api';
 import { notifyError } from '$lib/shared/utils/notify';
 import { listContacts } from '$lib/features/contacts/contacts.api';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
@@ -219,5 +219,146 @@ describe('liste des factures — libellé Contact relié au champ (71-4, #1232)'
 		const champ = getByLabelText('Contact') as HTMLInputElement;
 		expect(champ.id).toBe('invoice-contact-filter');
 		expect(champ.getAttribute('placeholder')).toBe('Tous les contacts');
+	});
+});
+
+// Story 98-1 (#1970) — l'état se lit à une pastille commune, le total passe par `Amount`.
+describe('liste des factures — pastille d’état et montants (98-1, #1970)', () => {
+	/** Rend la liste avec ces factures, et rend les pastilles d'état. */
+	async function pastilles(items: InvoiceListItemResponse[]): Promise<HTMLElement[]> {
+		vi.mocked(listInvoices).mockResolvedValueOnce({ items, total: items.length, offset: 0, limit: 20 });
+		const { findAllByTestId } = render(Page);
+		await findAllByTestId('invoice-row-total');
+		return [...document.querySelectorAll<HTMLElement>('[data-testid="invoice-status-badge"]')];
+	}
+
+	it('brouillon gris, validée bleue, annulée rouge, le mot écrit (AC1 à AC3)', async () => {
+		const badges = await pastilles([
+			facture({ id: 1, status: 'draft' }),
+			facture({ id: 2, status: 'validated' }),
+			facture({ id: 3, status: 'cancelled' }),
+		]);
+		expect(badges.map((b) => b.textContent)).toEqual(['Brouillon', 'Validée', 'Annulée']);
+		expect(badges.map((b) => b.dataset.status)).toEqual(['draft', 'validated', 'cancelled']);
+		expect(badges.map((b) => [...b.classList].find((c) => c.startsWith('bg-')))).toEqual([
+			'bg-badge-neutral',
+			'bg-badge-info',
+			'bg-badge-danger',
+		]);
+	});
+
+	it('un état inconnu s’affiche en gris, avec son texte (AC6)', async () => {
+		const [badge] = await pastilles([facture({ status: 'archived' as never })]);
+		expect(badge?.textContent).toBe('archived');
+		expect([...badge.classList]).toContain('bg-badge-neutral');
+	});
+
+	it('« Suspendu » reste à côté de la pastille d’état (AC7)', async () => {
+		const [badge] = await pastilles([
+			facture({ status: 'cancelled', dunningPausedAt: '2026-03-10T09:00:00' }),
+		]);
+		expect(badge?.textContent).toBe('Annulée');
+		expect(badge.parentElement?.querySelector('[data-testid="invoice-paused-badge"]')).not.toBeNull();
+	});
+
+	it('le total : chiffres de même largeur, police du texte, texte inchangé (AC5)', async () => {
+		await pastilles([facture({ totalTtc: '1081.00' })]);
+		const cellule = document.querySelector<HTMLElement>('[data-testid="invoice-row-total"]')!;
+		expect(cellule.textContent?.trim()).toBe('1’081.00');
+		expect([...cellule.classList]).toContain('text-right');
+		expect([...cellule.classList]).not.toContain('font-mono');
+		expect(cellule.querySelector('.tabular-nums')?.textContent).toBe('1’081.00');
+	});
+});
+
+describe('liste des factures — le gabarit de page (98-3, #1973)', () => {
+	/** 21 factures, page de 20 : la dernière page n'en porte qu'une. */
+	let ids: number[] = [];
+	const adresse = (u: string) => new URL(u) as typeof page.url;
+	const serveur = () =>
+		vi.mocked(listInvoices).mockImplementation(async (q) => {
+			const { offset = 0, limit = 20 } = q ?? {};
+			return {
+				items: ids.slice(offset, offset + limit).map((id) => facture({ id })),
+				total: ids.length,
+				offset,
+				limit,
+			};
+		});
+
+	it('AC1 et AC2 — un seul <h1> dans un <header>, « Nouvelle facture » avec « + » dans le <header>', async () => {
+		page.url = adresse('http://localhost/invoices');
+		const { container, findByTestId } = render(Page);
+		const bouton = await findByTestId('invoice-create-button');
+		const h1 = container.querySelectorAll('h1');
+		expect(h1.length).toBe(1);
+		expect(h1[0].closest('header')).not.toBeNull();
+		expect([...h1[0].classList].sort()).toEqual(['font-semibold', 'text-2xl', 'text-text']);
+		expect(container.querySelector('header')?.contains(bouton)).toBe(true);
+		expect(bouton.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+	});
+
+	it('AC3 — 21 factures : plage 1–20 sur 21, Suivant demande offset 20, plage 21–21 sur 21', async () => {
+		ids = Array.from({ length: 21 }, (_, i) => i + 1);
+		serveur();
+		page.url = adresse('http://localhost/invoices');
+		const { container, findByRole } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('1–20 sur 21'));
+		expect(container.querySelector('nav')?.getAttribute('aria-label')).toBe('Pagination');
+		await fireEvent.click(await findByRole('button', { name: 'Suivant' }));
+		await waitFor(() => expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 20 })));
+		await waitFor(() => expect(container.textContent).toContain('21–21 sur 21'));
+		expect((await findByRole('button', { name: 'Suivant' })).hasAttribute('disabled')).toBe(true);
+	});
+
+	it('AC4 — une facture : « 1 facture », ni plage ni boutons', async () => {
+		ids = [1];
+		serveur();
+		page.url = adresse('http://localhost/invoices');
+		const { container, findByTestId, queryByRole } = render(Page);
+		await findByTestId('invoice-row-date');
+		expect(container.textContent).toContain('1 facture');
+		expect(container.textContent).not.toContain(' sur 1');
+		expect(queryByRole('button', { name: 'Suivant' })).toBeNull();
+		expect(queryByRole('button', { name: 'Précédent' })).toBeNull();
+		expect(container.querySelector('nav')).toBeNull();
+	});
+
+	it('AC5 — supprimer la 21e facture de la page 2 ramène à la page 1, sans liste vide', async () => {
+		ids = Array.from({ length: 21 }, (_, i) => i + 1);
+		serveur();
+		vi.mocked(deleteInvoice).mockImplementation(async (id) => {
+			ids = ids.filter((x) => x !== id);
+		});
+		page.url = adresse('http://localhost/invoices?offset=20');
+		const { container, findByLabelText, findAllByTestId } = render(Page);
+		await fireEvent.click(await findByLabelText('Supprimer la facture Client Démo SA'));
+		const confirmer = await waitFor(() => {
+			const b = [...document.body.querySelectorAll('button')].find((x) => x.textContent?.trim() === 'Supprimer');
+			expect(b).toBeTruthy();
+			return b!;
+		});
+		await fireEvent.click(confirmer);
+		await waitFor(() => expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+		expect(await findAllByTestId('invoice-row-date')).toHaveLength(20);
+		expect(container.textContent).not.toContain('Aucune facture.');
+	});
+
+	it('L1 — page vide à l’offset de la dernière page (total 21, offset 20) : pas de repli, pas de « Chargement… » figé', async () => {
+		vi.mocked(listInvoices).mockImplementation(async () => ({ items: [], total: 21, offset: 20, limit: 20 }));
+		page.url = adresse('http://localhost/invoices?offset=20');
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		expect(container.textContent).not.toContain('Chargement');
+	});
+
+	it('AC6 — la liste vide est un EmptyState, texte inchangé', async () => {
+		ids = [];
+		serveur();
+		page.url = adresse('http://localhost/invoices');
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		const vide = container.querySelector('.border-dashed') as HTMLElement;
+		expect(vide.textContent?.trim()).toBe('Aucune facture.');
 	});
 });
