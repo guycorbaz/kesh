@@ -819,7 +819,7 @@
 <div class="container mx-auto py-6">
 	<PageHeader title={i18nMsg('products-page-title', 'Catalogue produits/services')}>
 		{#snippet actions()}
-			<Button onclick={openCreate}>
+			<Button onclick={openCreate} data-testid="product-list-new">
 				<Plus class="w-4 h-4 mr-2" />
 				{i18nMsg('product-list-new', 'Nouveau produit')}
 			</Button>

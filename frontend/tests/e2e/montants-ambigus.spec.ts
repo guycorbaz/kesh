@@ -512,17 +512,20 @@ test('article, prix : « 1.250 » refusé comme ambigu, rien n’est écrit ; «
 		const [lu] = await productsNamed(ctx, name);
 		expect(new Big(lu.unitPrice).eq(1250), `prix relu : ${lu.unitPrice}`).toBe(true);
 
-		// AC1, AC11 — un article au prix 1.2340 se rouvre « 1.2340 », sans message.
+		// AC1, AC11 — un article au prix 1.2340 se lit « 1.2340 » (Story 70-1b-1 : en lecture seule,
+		// dans la colonne Prix et dans « Modifier », qui n'a plus de champ prix).
 		const millieme = `Article millième ${suffix()}`;
 		const created = await ctx.post('/api/v1/products', {
 			data: { name: millieme, description: null, unitPrice: '1.2340', vatRate: '8.10' },
 		});
 		expect(created.ok(), `article : ${created.status()} ${await created.text()}`).toBeTruthy();
 		await page.goto(`/products?search=${encodeURIComponent(millieme)}`);
-		// Premier bouton de la ligne : « Modifier » (le second archive).
-		await page.locator('tbody tr', { hasText: millieme }).locator('button').first().click();
-		await expect(page.locator('#form-price')).toHaveValue('1.2340');
-		await expect(page.getByTestId('product-form-price-error')).toHaveCount(0);
+		const ligne = page.locator('tbody tr', { hasText: millieme });
+		await expect(ligne).toContainText('1.2340');
+		await ligne.getByTestId('product-list-edit').click();
+		await expect(page.locator('#form-name')).toHaveValue(millieme);
+		await expect(page.locator('#form-price')).toHaveCount(0);
+		await expect(page.getByTestId('product-form-price-current')).toContainText('1.2340');
 		await capture(page, testInfo, 'article-rouvert-1.2340', 'e4810');
 	} finally {
 		await disposeContextSafe(ctx);
