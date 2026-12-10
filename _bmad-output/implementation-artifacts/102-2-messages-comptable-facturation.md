@@ -1,6 +1,6 @@
 # Story 102.2 : six messages qui renvoient un Comptable à une page qu'il ne peut pas ouvrir (#1924)
 
-Status: review
+Status: done
 
 *Epic 102 (correctifs v0.26.1), deuxième story ; issue [#1924](https://github.com/guycorbaz/kesh/issues/1924), **P3**, milestone v0.26.1. Fiche rédigée le 2026-12-10 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/102-2-messages-comptable-facturation`, partie de `origin/epic/102-correctifs-0261` (= `origin/main`, `9eba79416`, v0.26.0). **Aucune migration, textes seuls.** Validation à lancer par l'orchestrateur.*
 
@@ -106,3 +106,4 @@ Opus 5.5 (workflow `bmad-dev-story`, 2026-12-10).
 - 2026-12-10 — Développement terminé (Opus 5.5) ; statut `review` ; gate ciblé vert, gate complet et E2E complet à l'orchestrateur.
 - 2026-12-10 — revue de code P1 (Opus) 0/0/1/4 ; remédiée (manuel R1209 et R1206, tâches, sprint-status). R1209 : la phrase, sortie de la liste des deux boutons, suit le refus faute de compte de différences d'arrondi (et celui du compte d'arrondi égal au compte débiteurs) dans la puce *Accepter*. R1206 : « faites désigner ce compte par un administrateur~: le message le dit ». L4 : trou de preuve limité, déclaré, non codé : la liste des propositions de rapprochement n'est pas capturée ; son libellé est tenu par `failed-proposal-label.test.ts:517` (mutation M4 rouge), et les natures frais bancaires, pertes et arrondi de *Solder le reste* partagent le composant de la capture (a). T6 est cochée avec cette capture non prise, déclarée au Dev Agent Record. Au passage, la branche a repris `epic/102-correctifs-0261` pour porter la ligne 102-2 de `sprint-status.yaml`.
 - 2026-12-10 — revue de code P2, passe ciblée (Sonnet, commit `4c11d604d`) : 0/0/0/3, LOW de texte (R1209 et R1206 reformulées, ligne de sprint-status) corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus. **Boucle de revue close** : P1 Opus 0/0/1/4 ; P2 ciblée Sonnet 0/0/0/3. Gate complet et E2E complet lancés sur idefix.
+- 2026-12-10 — **story close** : gate complet vert sur idefix (gate-ci 7580 passés, 0 échoué ; E2E 689 passés, 23 ignorés, 7 échecs, tous de la KF-029 #97 au tableau de `docs/testing.md`), tête `209d7277c`.
