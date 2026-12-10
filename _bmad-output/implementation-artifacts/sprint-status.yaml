@@ -1591,7 +1591,7 @@ development_status:
   epic-80: in-progress  # 2026-12-05 kickoff (recadrage baux et loyers)
   80-0-kickoff: done  # 2026-12-05 : fichier d'epic, bloc du registre
   80-1a-fiche-de-bail: done  # 2026-12-10 close : gate complet vert sur idefix (gate-ci 7653/0, E2E 689 + 7 KF-029), tête fc91e5cf3 ; revue close le 2026-12-06 (P6) ; 2026-12-05 fiche rédigée (Opus 5.5)
-  80-1b-fiche-de-bail-ecran: ready-for-dev  # fiche de bail, écran (liste, fiche, menu) et chapitre « Factures récurrentes », recette visuelle, E2E ; dépend de 80-1a ; refs #223
+  80-1b-fiche-de-bail-ecran: ready-for-dev  # validation close le 2026-12-10 (P1 à P3) ; fiche de bail, écran (liste, fiche, menu) et chapitre « Factures récurrentes », recette visuelle, E2E ; dépend de 80-1a ; refs #223
   80-2a-lot-du-mois-serveur: backlog  # brouillon de la facture de loyer (une par bail), garde d'unicité (bail, période), période sur la facture et dans la QR, validation en lot (pattern batch) ; migration ; refs #223
   80-2b-lot-du-mois-ecran: backlog  # écran du lot, aperçu, compte rendu, PDF du lot ; refs #223
   80-2c-prorata-entree-sortie: backlog  # prorata du loyer du mois d'entrée et du mois de sortie (décision de Guy du 2026-12-05 : « à ajouter rapidement ») ; refs #223

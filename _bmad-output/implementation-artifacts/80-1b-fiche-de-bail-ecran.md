@@ -75,7 +75,7 @@ formes à la main :
 | Tableau de la liste **et tableau de l'historique du loyer** (section *Loyer* de `LeaseForm`) | `ui/table` (`Table.Root`, `Table.Header`, `Table.Head`, `Table.Body`, `Table.Row`, `Table.Cell`), importé **sous le nom `Table`**, jamais un `<table>` à la main ; à défaut de tableau, une liste sans `<table>` | la garde des `<table>` de la 98-4 (`tableaux-inventory.test.ts`, fusionnée dans `origin/epic/100-socle-interface-suite`, **absente d'`epic/80` à T0**) : un `<table>` à la main, dans la liste comme dans l'historique, la fait **rougir à l'intégration** avec l'Epic 100 (même release v0.27.0) |
 | Lien du locataire (liste) | `<a>` portant une classe soulignée (`underline` ou `LINK_CLASS`) | `lib/shared/navigation/link-class.test.ts` (74-5) : exige une classe soulignée, échoue fermée sur une classe illisible |
 | Sélecteurs de l'E2E | des `data-testid`, jamais un libellé | `e2e-selecteurs-traduits.test.ts` |
-| `AccountAutocomplete` de `LeaseForm` | `loadError={accountsLoadError}` et `onRetry={() => void loadAccounts()}`, patron de l'article (`products/+page.svelte` l. 856-857, `loadAccounts()` l. 143-150) | `features/accounts/account-autocomplete-retry-inventory.test.ts` (89-8) : la sonde positive passe de **10 balises, 8 fichiers (sept avec `loadError`)** à **11 balises, 9 fichiers (huit avec `loadError`)**, à mettre à jour dans le même commit que `LeaseForm` ; une balise sans `loadError` tomberait hors de sa liste close `SANS_LOAD_ERROR` (réservée aux trois dialogues de rapprochement). `fx-account-filter-inventory.test.ts` passe déjà : `LeaseForm` porte la marque `<AccountAutocomplete` |
+| `AccountAutocomplete` de `LeaseForm` | `loadError={accountsLoadError}` et `onRetry={() => void loadAccounts()}`, patron de l'article (`products/+page.svelte` l. 859-860, `loadAccounts()` l. 143-150) | `features/accounts/account-autocomplete-retry-inventory.test.ts` (89-8) : la sonde positive passe de **10 balises, 8 fichiers (sept avec `loadError`)** à **11 balises, 9 fichiers (huit avec `loadError`)**, à mettre à jour dans le même commit que `LeaseForm` ; une balise sans `loadError` tomberait hors de sa liste close `SANS_LOAD_ERROR` (réservée aux trois dialogues de rapprochement). `fx-account-filter-inventory.test.ts` passe déjà : `LeaseForm` porte la marque `<AccountAutocomplete` |
 | État d'un bail, marque « Taux désactivé » | `StatusBadge` (`tone`, `label`), le ton venant d'une table « état → ton » du domaine (patron `invoice-status-tone.ts`) ; **aucun `<span>` arrondi à la main** | `pastilles-inventory.test.ts` |
 | Loyer en vigueur (colonne) | `Amount` (`value` déjà formaté par `formatAmountOr`/`formatPrice`), cellule alignée à droite | — |
 | Boutons | `Button` ; **« Archiver » est un bouton par défaut, non rouge** (le geste est réversible par « Réactiver ») ; aucun jeton rouge à la main | `boutons-rouges-inventory.test.ts` |
@@ -206,10 +206,11 @@ désactivé » `warning`. `neutral` pour « terminé » : un bail terminé n'est
      d'un archivage s'affiche dans le dialogue** (`role="alert"`), non en bulle : un dialogue modal ouvert rend une bulle
      inatteignable (98-7, C-6) ; `LEASE_ARCHIVED` ferme le dialogue, **recharge la fiche d'office** et montre le bandeau
      de la table ci-dessous ; `OPTIMISTIC_LOCK_CONFLICT` ferme le dialogue et **propose de recharger** (bouton *Recharger*, la
-     fiche n'est rechargée qu'au clic, **patron de `products/+page.svelte` l. 502-507 et 545-549, `reloadAfterConflict`
-     l. 565-568**) ; **même comportement pour l'enregistrement, l'archivage et la réactivation**. **« Réactiver » n'ouvre aucun dialogue : son erreur va au bandeau
+     fiche n'est rechargée qu'au clic ; **patron du comportement seulement** (rechargement au clic, `editing` libéré : `products/+page.svelte`
+     l. 502-507 et 545-549, `reloadAfterConflict` l. 565-568) ; **la forme est le bandeau `role="alert"` de la fiche avec un bouton *Recharger*,
+     non le `Dialog` `conflictOpen` de l'article (l. 931-951) ni sa bulle `notifyError`**) ; **même comportement pour l'enregistrement, l'archivage et la réactivation**. **« Réactiver » n'ouvre aucun dialogue : son erreur va au bandeau
      `role="alert"` de la fiche**, comme celle de l'enregistrement ; `LEASE_NOT_ARCHIVED` y va **avec rechargement d'office** (comme
-     `ILLEGAL_STATE_TRANSITION` à l'article, l. 551-555), `OPTIMISTIC_LOCK_CONFLICT` y va **avec l'invite à recharger** (rechargement
+     `ILLEGAL_STATE_TRANSITION` à l'article, l. 549-553), `OPTIMISTIC_LOCK_CONFLICT` y va **avec l'invite à recharger** (rechargement
      au clic), tout autre échec (500, réseau) y va **sans rechargement** ; le bouton est `disabled` pendant
      l'envoi. Après un succès : `notifySuccess`, rechargement.
    - **Enregistrer.** Bouton d'enregistrement **verrouillé pendant l'envoi** ; **avertissement non bloquant** de doublon
@@ -390,7 +391,7 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
      compte, l'archiver de nouveau (F18) ;
    - les dates et leurs refus (F2) ; l'historique daté du loyer, la règle du montant en vigueur, la première ligne à la date
      d'entrée, une date par ligne, aucune ligne après la fin (F3) ; qu'une facture émise ne change pas quand on modifie
-     l'historique (F4) ; **une fiche archivée ne se modifie pas** (F11) ; **le libellé de l'objet est obligatoire** ; **l'angle
+     l'historique (F4) ; **une fiche archivée ne se modifie pas** (F11) : elle s'affiche en lecture seule, avec le seul bouton « Réactiver » ; **le libellé de l'objet est obligatoire** ; **l'angle
      mort de F16** : au-delà de 100 fiches, l'avertissement de doublon peut ne pas voir un doublon (sans effet sur les comptes) ;
      l'écran n'affiche pas plus de 100 fiches et n'a pas de recherche ;
    - **les acomptes de charges ne figurent pas sur la fiche** : ils se facturent à part, par des factures séparées (F3 ;
@@ -408,19 +409,15 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
    - **les règles d'écran d'AC-1** : le taux de TVA désactivé n'est pas conservé : le champ s'ouvre vide avec un avis et le
      choix d'un taux actif est exigé (décision de Guy du 2026-12-06) ; la liste marque les baux à taux désactivé ; à la
      création, sans taux 0,00 actif, aucun taux n'est proposé et le choix est exigé ; le compte archivé reste affiché en
-     modification ; le locataire se change en modification (Q-3) ; décocher la garantie vide les trois champs ; une modification
-     concurrente rend le bandeau qui propose de recharger (`OPTIMISTIC_LOCK_CONFLICT`) ; l'écran n'affiche pas plus de 100
-     fiches ; l'avertissement de doublon vaut à la création seulement ; un utilisateur Consultation est renvoyé à la liste
+     modification ; décocher la garantie vide les trois champs ; l'avertissement de doublon vaut à la création seulement ; un utilisateur Consultation est renvoyé à la liste
      depuis `/leases/new` ; **le locataire d'une ligne de la liste est un lien** ; le bouton « Nouveau bail » est à droite du
      titre ; une liste vide l'explique ;
    - **règles d'écran de la liste et de l'archivage (AC-1)** : la liste n'affiche que les baux actifs, la case « Afficher les
      baux archivés » ajoute les autres ; elle se trie par locataire, puis par objet, sans tri au clic ; l'archivage demande une
-     confirmation (« Le lot du mois ignorera ce bail. »), la réactivation n'en demande pas ; **après un changement de
-     locataire, les factures déjà émises restent au nom de l'ancien locataire** ; **la ligne la plus ancienne de
+     confirmation (« Le lot du mois ignorera ce bail. »), la réactivation n'en demande pas ; **le locataire se change en modification (Q-3), et les factures déjà émises restent au nom de l'ancien locataire** ; **la ligne la plus ancienne de
      l'historique n'a pas de bouton *Retirer* et suit la date d'entrée si on la corrige** ; l'historique s'affiche trié par
      date ; une modification concurrente propose de recharger (rechargement au clic), alors qu'une fiche archivée ou
-     réactivée entre-temps se recharge d'elle-même ; une fiche archivée s'affiche en lecture seule, avec le seul bouton
-     « Réactiver » ;
+     réactivée entre-temps se recharge d'elle-même  ;
    - **les informations de F8 et F9** et leurs bornes : préavis de 0 à 24 mois, taux de référence de 0 à 20 % à deux décimales
      au plus, garantie décochée avec un montant, une banque ou une date refusée, montant de la garantie de 0 à 1 000 000 000 ;
    - **trois règles d'écran de plus** : aucun compte n'est proposé si celui de la fiche la plus récente est inactif ; le loyer
@@ -447,9 +444,9 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
    depuis la liste au clavier** (focus posé sur un élément voisin du tableau, puis Tab jusqu'au lien du locataire et Entrée : depuis le haut de page, Tab
    traverserait toute la barre latérale ; sélecteurs `data-testid`, jamais un libellé) ; un refus « fin avant l'entrée » (message du serveur,
    L7) affiché près du champ ; le bouton d'enregistrement verrouillé pendant l'envoi (réponse retardée par `page.route`) ; **le
-   dialogue d'archivage verrouillé pendant l'envoi** (réponse retardée : Échap, clic extérieur et croix sans effet, « Annuler »
+   dialogue d'archivage verrouillé pendant l'envoi** (réponse retardée : Échap et clic extérieur sans effet, **croix absente** (`toHaveCount(0)`), « Annuler »
    désactivé) et **l'erreur d'un archivage affichée dans le dialogue** (réponse `500` simulée) et **l'erreur d'une réactivation refusée affichée au
-   bandeau** de la fiche (réponse `409 LEASE_NOT_ARCHIVED` ou `500` simulée, sans dialogue) ; Consultation en lecture seule ;
+   bandeau** de la fiche **en deux cas nommés** : réponse `409 LEASE_NOT_ARCHIVED` (bandeau, fiche relue d'office) et réponse `500` simulée (bandeau, fiche non relue), sans dialogue ; l'invite au clic d'`OPTIMISTIC_LOCK_CONFLICT` se prouve au test (d) de `lease-helpers`, qui rend pour chaque refus un mode de rechargement (`office` | `invite` | `aucun`) vérifié pour `LEASE_ARCHIVED`, `LEASE_NOT_ARCHIVED` et `OPTIMISTIC_LOCK_CONFLICT` ; Consultation en lecture seule ;
    **création d'une seconde fiche** qui reprend le compte de la première (F7), déclenche l'avertissement de doublon (F16) et
    propose la TVA à 0 % ; **modification d'une fiche dont le contact a été archivé** ; **modification d'une fiche dont le taux
    de TVA a été désactivé (H1, variante (b) de la 89-7)** : la liste porte « Taux désactivé » ; à l'ouverture le champ est
@@ -684,7 +681,8 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
   ligne 80-1b de `sprint-status.yaml` (YAML valide). **L-2** : un seul comportement, celui de `products/+page.svelte`
   (l. 502-507, 545-549, 565-568) : `OPTIMISTIC_LOCK_CONFLICT` propose de recharger (au clic), `LEASE_ARCHIVED` et
   `LEASE_NOT_ARCHIVED` rechargent d'office (comme `ILLEGAL_STATE_TRANSITION`), pour enregistrer, archiver et réactiver.
-  **L-3** : quatre lignes d'AC-4 réindentées. **L-4** : M-verrou couvre `showCloseButton`.
+  **L-3** : quatre lignes d'AC-4 réindentées. **L-4** : M-verrou couvre `showCloseButton`. Remédiation par Sonnet 5.5.
+- 2026-12-10 — Validation close (boucle du réalignement) : P1 Opus 0/0/4/9, P2 Sonnet 0/0/1/4, P3 Opus 0/0/0/5 ; remédiations Sonnet ; LOW de la P3 corrigés (texte seul) et vérifiés par grep, sans passe de plus. Questions Q-4 (attendre 98-5/98-6) et Q-5 (pagination) posées au Project Lead, recommandation : ne pas attendre, pas de pagination.
 
 
 ## Dev Agent Record
