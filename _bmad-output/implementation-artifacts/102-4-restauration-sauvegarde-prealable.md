@@ -20,65 +20,58 @@ afin qu'une erreur de fichier ou une restauration interrompue me laisse un moyen
    - la sauvegarde automatique (`auto_backup.rs`, `backup/auto/`) est périodique, sur le même disque, et rien ne garantit qu'elle date d'avant la saisie à protéger ;
    - **l'import d'un `.keshbackup` par l'écran** (`routes/admin.rs`, `write_pre_import_backup`, l. 397 et 724-760) **écrit d'abord une sauvegarde de sécurité** (`kesh-pre-import-…keshbackup`, pièces comprises) et **refuse d'importer si elle échoue** (`AppError::AdminPreImportBackupFailed`, « jamais d'import sans backup réussi ») ; le manuel le dit déjà (l. 812, 866-876). C'est donc le **seul** chemin où Kesh sauvegarde avant d'écraser, et il ne concerne pas la procédure de la l. 98 ;
    - sur Synology, `kesh-restore.sh` prend **un dump de la base** dans `avant-restauration/` avant de recharger (manuel l. 642-708) ; il **ne copie pas** le dossier `documents/`.
-4. **Inventaire clos des procédures de restauration** (`grep -n -i "restaur\|zcat\|recharg" ` sur `sauvegarde-et-restauration.tex`, puis sur les autres chapitres d'administration et d'utilisation ; le manuel n'est tenu qu'en français, `de/it/en` ne portent aucune procédure : `grep zcat` vide). Une procédure **écrase l'installation sans que Kesh sauvegarde d'abord** : elle reçoit l'étape 0 ou un renvoi à elle. Les autres sont **sans objet**, dit ici.
-
-   | # | Procédure | Écrase l'état présent ? | Traitement |
-   |---|---|---|---|
-   | 1 | `sauvegarde-et-restauration.tex` § *Restauration depuis sauvegarde* (l. 98-124, `zcat` + `rsync`) | oui, hors Kesh | **étape 0** (R1215, R1218) |
-   | 2 | même chapitre, § *Recovery depuis Snapshot* (l. 642-707, `kesh-restore.sh`, « Écraser le dossier original ») | oui : le script prend un dump de la base, sur le même NAS, **sans `documents/`** | **renvoi à l'étape 0** (R1216) |
-   | 3 | même chapitre, restauration du dossier du compose par **Hyper Backup** (l. 720) | oui : remplace `documents/` **avant** que l'on atteigne la procédure 2 | **renvoi à l'étape 0** (R1217) |
-   | 4 | même chapitre, § *Importer (restaurer la même installation)* (l. 805-812) et *Restaurer depuis elle* (l. 866-876) | oui, mais **Kesh écrit seul** `kesh-pre-import-…` et refuse d'importer s'il échoue (`admin.rs:182`, `:724-760`) | sans objet |
-   | 5 | même chapitre, § *Restaurer sur une nouvelle machine* (l. 957-985) | non : cible neuve ou presque vide, et l'import écrit sa sauvegarde de sécurité (l. 984) | sans objet |
-   | 6 | même chapitre, § *Test de restauration périodique* (l. 126-165) et *Répétition de clôture* (l. 173-381) | non : instance de test, copie isolée | sans objet |
-   | 7 | `mise-a-jour-de-kesh.tex:882-915` (« Revenir à la version précédente ») | oui, mais l'étape 3 exige déjà « d'abord un vidage de sécurité de la base actuelle » et renvoie à *Restauration* | **rien à changer** (hérite de l'étape 0 par le renvoi) |
-   | 8 | `mise-a-jour-de-kesh.tex:46, 687`, `depannage.tex:22, 92-93` (renvois à « restaurer depuis sauvegarde ») | renvois, pas de procédure ; `depannage.tex:92-93` est réécrit par la 77-24 | **rien à changer** ici |
-
-   Le manuel utilisateur (`conseils-d-utilisation-au-quotidien.tex:62, 69`, `exports-de-souverainete.tex:76`, `annexes.tex:168`) parle d'essai de restauration sur une installation de test : sans objet. `le-serveur-mcp.tex` décrit l'effet d'une restauration, non la procédure : sans objet. **Huit entrées, trois reçoivent un texte** (1, 2, 3).
+4. **Pas d'inventaire par procédure** (décision de Guy du 2026-12-10, variante simple). Le chapitre *Sauvegarde et restauration* porte toutes les procédures qui écrasent l'installation (restauration depuis sauvegarde, *Recovery* Synology, Hyper Backup) : **un avis en tête du chapitre les couvre toutes**, et **un renvoi** depuis le chapitre *Mise à jour* couvre ses retours en arrière. Les procédures elles-mêmes ne changent pas.
 
 ## Décision de conception
 
-**Variante la plus simple** (règle « les cas rares s'écrivent, ils ne se codent pas » ; décisions de Guy du 2026-12-10 : les procédures de copie sont à la 77-20, la situation grave se traite en arrêtant Kesh, sans rien toucher, et en demandant de l'aide). La fiche ne décrit **aucune commande de copie** (ni `cp -a`, ni `sudo`, ni variable d'hôte) : elle emploie le bouton qui existe déjà, et pour le reste elle écrit une règle.
+**Variante simple** (décision de Guy du 2026-12-10, au premier recyclage de la fiche : la validation P1 puis P2 trouvaient chaque procédure à retoucher). **Un seul avis `keshwarning`, en tête de la section « Sauvegarde et restauration »** (`sauvegarde-et-restauration.tex`, juste sous `\section{…}`, avant « Importance de la sauvegarde »), **et un renvoi d'une ligne** depuis `mise-a-jour-de-kesh.tex`. Aucune commande de copie (la 77-20 les porte), aucune étape insérée dans une procédure.
 
-**Étape 0, Kesh en marche** : *Administration → Sauvegarde complète* (entrée de menu `nav-admin-backup`, `messages.ftl:2504`), bouton **« Exporter toute l'installation »** (`AdminBackupPanel.svelte:125`) ; il écrit un `.keshbackup` qui emporte **la base et les pièces justificatives** (`routes/admin.rs`, `write_keshbackup(&export, &documents, …)`, l. 78-81 ; description de l'écran : « la société, les utilisateurs, les données système et les pièces justificatives »). Le fichier se range **hors du dossier des sauvegardes** (celui que le script purge à 30 jours) **et hors du serveur de Kesh** (autre disque ou autre ordinateur). Un `.keshbackup` est un secret (manuel, l. 182).
+**Texte de l'avis** (trois phrases ; à ajuster pour la langue, pas pour le fond), `% R1215` en fin de ligne, hors de tout `lstlisting` :
 
-**Kesh ne fonctionne plus, ou ne démarre plus** (corruption, `depannage.tex:91-92` : « Arrêter immédiatement l'instance ») : **on ne relance pas Kesh pour exporter**, et la fiche **n'improvise aucune copie**. La procédure de copie complète vit à la 77-20 (`sprint-status.yaml:1529`, `backlog`) : **elle n'est pas dans `main`**, donc rien à citer. Règle écrite à la place : **« Ne restaurez pas à la main sans une copie complète de l'installation (base et dossier des documents). Si vous ne savez pas la faire, arrêtez, ne touchez à rien et demandez de l'aide. »** *Retenu parce que* : la copie des documents dépend de l'hôte (`KESH_DOCUMENTS_DIR` vaut `/data/documents` dans le conteneur, `./documents` ou `KESH_DOCUMENTS_HOST_DIR` sur l'hôte ; fichiers de `root`), qu'aucune commande ne l'est au manuel et que l'inventer sans l'éprouver sur une installation jetable serait une promesse non vérifiée ; la 77-20 la porte (décision de Guy du 2026-12-10, citée par la 77-24, fiche l. 110 : « la 77-20 possède aussi toutes les procédures de copie des sauvegardes »). **Message à la 77-20** : reprendre l'étape 0 telle qu'entrée dans `main`, y ajouter la procédure de copie quand Kesh est arrêté, et lever alors la règle de renvoi.
+> Toute restauration remplace ce qui est en place. Si Kesh fonctionne, exportez d'abord toute l'installation (\emph{Administration → Sauvegarde complète}, bouton « Exporter toute l'installation »), vérifiez que l'écran n'annonce aucune pièce non incluse, et copiez le fichier téléchargé hors du serveur : pour revenir en arrière, vous l'importerez par \emph{Administration → Restaurer / Importer} (§\ref{sec:backup-ui-keshbackup}). Si Kesh ne fonctionne plus et que vous n'avez pas de copie complète (la base et le dossier des documents), ne restaurez pas seul : arrêtez-vous là et demandez de l'aide.
 
-**M3 sans objet.** Aucun dump n'est plus écrit par l'étape 0 : le script de sauvegarde n'est pas relancé, donc **rien n'écrit dans `/var/backups/kesh`** et la purge à 30 jours (`find … -mtime +30 -delete`, script l. 76-77) ne frappe ni le dump à recharger, ni la copie de l'étape 0 (rangée ailleurs par consigne). L'ancien « angle mort » des Dev Notes est retiré.
+**Renvoi** (`mise-a-jour-de-kesh.tex`, **un seul site** : une ligne sous `\subsection{Procédure de mise à jour standard}`, avant le `\begin{enumerate}` dont la première mention d'un retour en arrière est l. 36), `% R1216` en fin de ligne : « Avant toute restauration ou tout retour en arrière, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (§\ref{sec:sauvegarde-et-restauration}). » La section n'a pas de `\label` (grep vide à `9eba79416`) : T1 en pose un, après contrôle qu'aucun n'existe.
 
-**Texte proposé** (à ajuster pour la langue, pas pour le fond), en `keshwarning` juste avant le `lstlisting` de la procédure 1, ligne `# 0.` au début du listing (R1218) :
+**Faits de l'avis, vérifiés au code** (lus à `9eba79416`) :
+- **Bouton et chemin** : menu `nav-admin-backup = Sauvegarde complète` (`messages.ftl:2504`) ; bouton « Exporter toute l'installation » (`AdminBackupPanel.svelte:125`, clé `messages.ftl:2507`).
+- **L'import ramène l'état** : `nav-admin-restore = Restaurer / Importer` (`messages.ftl:2756`, route `/admin/restore`) ; l'import « remplace l'intégralité des données » par celles du fichier, pièces comprises pour un format 2 (manuel l. 805-812, 957-985 ; `admin.rs:78-81`, `write_keshbackup(&export, &documents, …)`) ; Kesh écrit d'abord seul `kesh-pre-import-…` (`admin.rs:182, 397`).
+- **`files_not_included`** : l'export peut écarter une pièce absente, altérée, illisible ou incohérente et l'annonce à l'écran (`messages.ftl:2563`, `AdminBackupPanel.svelte:81-84`) ; d'où la demi-phrase « vérifiez que l'écran n'annonce aucune pièce non incluse ».
 
-> **Avant de remplacer la base, sauvegardez ce qui s'y trouve maintenant.** Le fichier que vous allez recharger supprime la base actuelle et la recrée : si vous vous êtes trompé de fichier, ou si le rechargement s'interrompt, ce que vous avez saisi depuis cette sauvegarde est perdu, et rien ne le ramène. Kesh ne fait pas cette sauvegarde pour vous lors de ce rechargement.
-> - **Kesh fonctionne** : *Administration → Sauvegarde complète*, bouton **« Exporter toute l'installation »** (la base et les pièces justificatives). Rangez le fichier **hors du dossier des sauvegardes et hors du serveur de Kesh** (un disque externe, un autre ordinateur) : c'est un secret. Ne relancez jamais Kesh seulement pour faire cet export.
-> - **Kesh ne fonctionne plus ou ne démarre plus** : ne restaurez pas à la main sans une copie complète de l'installation (la base et le dossier des documents). Si vous ne savez pas la faire, arrêtez, ne touchez à rien et demandez de l'aide.
+**Les findings de la validation P2, un par un** (`kesh-gate-logs/e102/102-4/validation-P2.md`) :
+- **M1** (renvoi Hyper Backup après l'écrasement) : **tombe** ; plus de renvoi à la l. 720, l'avis est en tête du chapitre, avant tout geste.
+- **M2** (comment s'en servir) : **retenu**, intégré : la phrase dit d'importer le fichier par *Restaurer / Importer*.
+- **M3** (R1218 dans un `lstlisting`) : **tombe** ; plus de listing modifié, les marqueurs vont en fin de ligne de texte.
+- **M4** (inventaire non clos) : **tombe** ; plus d'inventaire.
+- **L1** (« hors du dossier des sauvegardes ») : **retenu** : « copiez le fichier téléchargé hors du serveur ».
+- **L2** (« arrêtez quoi ? ») : **retenu** : « ne restaurez pas seul : arrêtez-vous là ».
+- **L3** (`KESH_ADMIN_IMPORT_MAX_MB`) : **ne tient pas en demi-phrase** : l'écran d'export l'annonce lui-même (`AdminBackupPanel.svelte:91-101`, message `admin-backup-exceeds-import-limit`). Cas rare non codé, **angle mort assumé** : le manuel le dit déjà (l. 969).
+- **L4** (base vide ou perdue, rien à protéger) : **angle mort assumé** ; l'avis renvoie à « demander de l'aide » un cas que la procédure 1 traite, ce qui est prudent et ne fausse rien.
+- **L5** (pièces non incluses) : **retenu** : la demi-phrase « vérifiez que l'écran n'annonce aucune pièce non incluse ».
 
-**Procédure 2 (Synology, R1216), une phrase** au paragraphe *Recovery depuis Snapshot* (l. 642-648) : *si Kesh fonctionne encore, faites d'abord l'étape 0 de « Restauration depuis sauvegarde » (le script ne sauvegarde que la base, dans `avant-restauration/` **sur le même NAS**, et jamais `documents/`) ; sinon, la même règle.* **Écart avec l'issue #2045**, qui demande « le même geste dans la section Synology » (copie sur un autre support) : le dump de `avant-restauration/` reste sur le NAS, il ne le remplace pas, d'où le renvoi à l'export rangé ailleurs ; la fiche le dit en une ligne. **Procédure 3 (Hyper Backup, R1217)** : la phrase de la l. 720 reçoit le même renvoi, **avant** « arrêt de kesh-api » : restaurer le dossier du compose remplace aussi `documents/`.
-
-**Variante écartée** : une étape « 0 » numérotée dans la liste des huit points de *Recovery* : le texte qui suit en cite les étapes (« étape 6 » l. 644 ; « étape 4 » l. 720 ; « étape 5/6 » l. 673 renvoient à la liste du script `kesh-restore.sh`, non aux huit points) ; on ne renumérote pas.
-
-**Ce que la story ne fait pas** : pas de script, pas de changement de `kesh-restore.sh` ni de la route d'import, pas de commande de copie des documents, pas de réécriture du chapitre (77-20), pas de « Depuis la version X ».
+**Ce que la story ne fait pas** : pas de script, pas de changement de `kesh-restore.sh` ni de la route d'import, pas de commande de copie, pas de réécriture du chapitre (77-20), pas de modification des procédures, pas de « Depuis la version X ». Écart avec l'issue #2045 (qui demande aussi le geste à la section Synology) : l'avis en tête du chapitre couvre la section Synology et Hyper Backup, qui en font partie.
 
 ## Critères d'acceptation
 
-1. **L'étape est en tête.** La procédure 1 s'ouvre sur l'avis ci-dessus (les deux cas : Kesh fonctionne, Kesh ne fonctionne plus), **avant** le premier `docker compose stop` ; le `lstlisting` porte `# 0.`.
-2. **Rien de faux.** Le texte dit que Kesh ne fait pas cette sauvegarde lors de ce rechargement ; il ne dit pas que `backup/pre-upgrade/` ou `backup/auto/` la remplacent ; il ne contredit ni `depannage.tex:92-93`, ni les l. 812 et 866-876 ; il ne donne aucune commande de copie ; il ne promet pas que rien ne se perd.
-3. **Synology et Hyper Backup.** La phrase de la procédure 2 et celle de la l. 720 renvoient à l'étape 0, et la première dit que le dump de `avant-restauration/` est sur le même NAS et sans `documents/`.
-4. **Inventaire clos** (huit entrées de « Le défaut », point 4) : chaque entrée est traitée ou dite sans objet ; `mise-a-jour-de-kesh.tex`, le manuel utilisateur et `le-serveur-mcp.tex` restent intacts, vérifié au `grep`.
-5. **Manuel PDF** : vérifié à la release, **aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), sur l'une des phrases de l'étape ; PDF non commités ici.
-6. **Marqueurs** : bloc **R1215 à R1219** (fichier d'epic ; la 102-3 garde R1210 à R1214 ; aucune des branches `origin/story/102-*` n'emploie plus de R1211) : `% R1215` à l'avis, `% R1216` à la phrase Synology, `% R1217` à la phrase Hyper Backup, `% R1218` à la ligne `# 0.` du listing ; R1219 en réserve.
+1. **L'avis est en tête du chapitre** : un `keshwarning` de trois phrases au plus, du sens ci-dessus, juste sous `\section{Sauvegarde et restauration}`, avant tout `lstlisting`.
+2. **Rien de faux** : il nomme le bouton et les deux écrans comme au code ; il ne dit pas que `backup/pre-upgrade/` ou `backup/auto/` remplacent l'export ; il ne donne aucune commande de copie ; il ne promet pas que rien ne se perd.
+3. **Un renvoi, un seul site** : une ligne dans `mise-a-jour-de-kesh.tex` avant la première mention d'un retour en arrière ; `grep -c "R1216"` sur ce fichier vaut 1.
+4. **Procédures intactes** : `git diff --stat` ne montre que `sauvegarde-et-restauration.tex` (avis et `\label`) et `mise-a-jour-de-kesh.tex` (renvoi) ; aucun `lstlisting` touché ; manuel utilisateur et `depannage.tex` intacts.
+5. **Manuel PDF** : vérifié à la release, **aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), sur « Toute restauration remplace ce qui est en place » ; PDF non commités ici.
+6. **Marqueurs** : `% R1215` à l'avis, `% R1216` au renvoi, **en fin de ligne, hors de tout `lstlisting`** ; R1217 à R1219 en réserve (les autres branches `origin/story/102-*` n'emploient pas R1215+).
 
 ## Tâches
 
-- [ ] **T0 — Recontrôles** : relire sur la tête de la branche `sauvegarde-et-restauration.tex:39-64, 98-124, 642-648, 720, 812, 866-876, 947-955`, et le code cité (`routes/admin.rs:78-81, 182, 397, 724-760`, `AdminBackupPanel.svelte:125`, `messages.ftl:2504`) ; refaire l'inventaire (point 4) ; vérifier que la 77-20 n'est pas fusionnée (`git log origin/main -- docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`) : **si elle l'est**, renvoyer à sa procédure de copie au lieu de la règle d'arrêt ; sinon, appliquer la fiche.
-- [ ] **T1 — Étape 0** : avis `keshwarning` avant le `lstlisting`, ligne `# 0.`, marqueurs R1215 et R1218.
-- [ ] **T2 — Synology et Hyper Backup** : une phrase chacune, R1216 et R1217.
-- [ ] **T3 — Contrôle de cohérence** : `grep -n "avant la restauration\|avant-restauration\|Exporter toute" docs/manual/fr/chapitres/administration/*.tex` ; relire `depannage.tex:91-93` (aucune modification : 77-24) ; PDF à la release.
-- [ ] **T4 — Notes de version** : l'entrée ci-dessous ; le `CHANGELOG.md` s'assemble à l'intégration.
+- [ ] **T0 — Recontrôles** : relire le code cité (`admin.rs:78-81, 182, 397`, `AdminBackupPanel.svelte:81-101, 125`, `messages.ftl:2504, 2507, 2563, 2756`) ; `grep -rn "label{sec:sauvegarde-et-restauration" docs/manual/fr` (vide attendu) ; vérifier que la 77-20 n'est pas fusionnée (`git log origin/main -- docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`) : si elle l'est, renvoyer à sa procédure de copie dans l'avis.
+- [ ] **T1 — L'avis** : `keshwarning` sous `\section`, `\label{sec:sauvegarde-et-restauration}`, `% R1215`.
+- [ ] **T2 — Le renvoi** dans `mise-a-jour-de-kesh.tex`, `% R1216`.
+- [ ] **T3 — Contrôle** : `grep -n "R1215\|R1216" docs/manual/fr/chapitres/administration/*.tex` (une ligne chacun, hors `lstlisting`) ; `git diff --stat` conforme à l'AC4 ; PDF à la release.
+- [ ] **T4 — Notes de version** ; le `CHANGELOG.md` s'assemble à l'intégration.
 - [ ] **T5 — Gate** : documentation seule, ni `cargo`, ni `npm`, ni E2E.
 
-## Conflit possible avec la story 77-24, et avec la 77-20
+## Conflit possible avec les stories 77-24 et 77-20
 
-- **77-24** (`origin/story/77-24-admin-depannage-maintenance`, fiche seulement) réécrit `depannage.tex`, pas `sauvegarde-et-restauration.tex` : aucun conflit de texte. Elle demande « copier » avant de restaurer et renvoie à « Sauvegarde et restauration » pour la procédure ; la règle de la 102-4 (Kesh arrêté : pas d'improvisation) va dans le même sens que sa S1.
-- **77-20** (`backlog`) réécrit tout le chapitre : elle reprend l'étape 0 de la 102-4 telle qu'entrée dans `main` et y ajoute la procédure de copie (message de l'orchestrateur à passer à sa rédaction).
+- **77-24** réécrit `depannage.tex`, non `sauvegarde-et-restauration.tex` : aucun conflit ; sa règle « arrêter, ne rien toucher, demander de l'aide » va dans le sens de l'avis.
+- **77-20** (`backlog`) réécrit tout le chapitre : elle reprend l'avis tel qu'entré dans `main` et y ajoute la procédure de copie quand Kesh est arrêté (message de l'orchestrateur à passer à sa rédaction).
 
 ## Version, migration, contrat de l'API
 
@@ -90,14 +83,13 @@ Un fichier de manuel, aucun module de production. Règle non atteinte.
 
 ## Dev Notes
 
-- **P1 et fiche** : #2045 est un P1 (perte de données) ; le correctif est une phrase et un renvoi. Ne pas l'élargir.
-- **Pourquoi Kesh en marche** : l'export passe par l'écran ; si Kesh est arrêté, on ne le relance pas (règle d'arrêt).
-- **Cas rare écrit, non codé** : un `.keshbackup` exporté est restauré par l'écran d'import, non par la procédure 1 ; il sert ici de copie de sécurité, la relecture du dump rechargé restant à l'administrateur.
+- **P1 et fiche** : #2045 est un P1 (perte de données) ; le correctif est un avis et un renvoi. Ne pas l'élargir.
+- **Angles morts assumés** : base vide ou perdue (L4), export plus gros que `KESH_ADMIN_IMPORT_MAX_MB` (L3, l'écran le dit), import dans une version aux tables différentes (l'écran d'import le refuse).
 - **Rappel** : jamais de copie ni d'écriture sur `~/kesh/` ; toute recette se joue sur une installation jetable.
 
 ## Notes de version
 
-*Corrigé* : le manuel d'administration, procédure « Restauration depuis sauvegarde » (et ses renvois Synology et Hyper Backup), demande désormais d'exporter d'abord l'installation (« Exporter toute l'installation ») et de ranger le fichier hors du serveur ; si Kesh ne fonctionne plus, il dit de ne pas restaurer à la main sans copie complète et de demander de l'aide. Cette copie permet de retrouver ce qui avait été saisi depuis la dernière sauvegarde. *(refs #2045)*
+*Corrigé* : le manuel d'administration ouvre le chapitre « Sauvegarde et restauration » par un avis : toute restauration remplace ce qui est en place ; si Kesh fonctionne, exportez d'abord toute l'installation et gardez le fichier hors du serveur, pour pouvoir revenir en arrière par l'import ; si Kesh ne fonctionne plus et qu'il n'y a pas de copie complète, ne restaurez pas seul et demandez de l'aide. Le chapitre « Mise à jour » y renvoie. *(refs #2045)*
 
 ## Dev Agent Record
 
@@ -107,3 +99,4 @@ Un fichier de manuel, aucun module de production. Règle non atteinte.
 
 - 2026-12-10 — Fiche rédigée (Sonnet 5.5) ; statut `ready-for-dev` ; validation à lancer par l'orchestrateur.
 - 2026-12-10 — validation P1 (Opus) 0/0/4/5 ; remédiée (variante simple : étape 0 = bouton « Exporter toute l'installation » rangé hors du dossier des sauvegardes ; Kesh arrêté = règle « pas de restauration à la main sans copie complète, sinon demander de l'aide », copie renvoyée à la 77-20 non encore fusionnée ; M2 et M3 sans objet, plus aucune commande de copie ni dump de l'étape 0 ; M4 : inventaire clos de huit procédures, trois traitées ; L1 : 102-4 ajoutée à l'epic et à `sprint-status.yaml`, marqueurs R1215-R1219 ; L2 note de version ; L3 citations (`admin.rs:182`, « étape 5/6 » = script) ; L4 écart Synology et 77-20 justifiés ; L5 bouton nommé).
+- 2026-12-10 — validation P2 (Sonnet) 0/0/4/5, premier recyclage ; variante simple décidée par Guy (un avis en tête du chapitre, un renvoi depuis la mise à jour).
