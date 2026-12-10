@@ -333,6 +333,36 @@ describe('dialogue Prix — retrait (AC-9)', () => {
 	});
 });
 
+describe('dialogue Prix — clic extérieur (AC-9)', () => {
+	const clicDehors = async () => {
+		const fond = document.querySelector('[data-slot="dialog-overlay"]') ?? document.body;
+		await new Promise((r) => setTimeout(r, 20));
+		await fireEvent.pointerDown(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+		await fireEvent.pointerUp(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+		await new Promise((r) => setTimeout(r, 30));
+	};
+
+	it('sans envoi, le clic extérieur ferme (sonde positive) ; pendant une écriture, le dialogue reste ouvert', async () => {
+		await ouvrir('Admin');
+		await clicDehors();
+		expect(tid('product-prices-dialog')).toBeNull();
+		cleanup();
+
+		let resolve: (a: ProductResponse) => void = () => {};
+		removePriceMock.mockReturnValue(new Promise<ProductResponse>((r) => (resolve = r)));
+		await ouvrir('Admin');
+		await fireEvent.click(
+			document.querySelector<HTMLButtonElement>('tr[data-price-id="2"] [data-testid="price-remove"]')!
+		);
+		await fireEvent.click(btn('price-remove-confirm')!);
+		await settle();
+		await clicDehors();
+		expect(tid('product-prices-dialog')).not.toBeNull();
+		resolve(article({ version: 5 }));
+		await settle();
+	});
+});
+
 describe('dialogue Prix — refus et échecs (AC-10)', () => {
 	async function ajouterValide(role: 'Admin' | 'Comptable' = 'Admin') {
 		const r = await ouvrir(role);

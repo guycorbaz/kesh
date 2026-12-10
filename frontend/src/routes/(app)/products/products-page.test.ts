@@ -1047,6 +1047,44 @@ describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () =>
 			expect(updateProductMock).toHaveBeenLastCalledWith(1, expect.objectContaining({ name: 'Par un autre', version: 3 }));
 		});
 
+		it('409 (AC-6, trois cas) : champ non touché, taux non touché, saisie retapée — description, taux, type et version relus', async () => {
+			getVatRatesMock.mockResolvedValue([
+				{ rate: '8.10', label: 'product-vat-normal' },
+				{ rate: '2.60', label: 'product-vat-reduced' },
+			]);
+			await chargerListe([art(1, { name: 'Ancien', description: 'Ancienne', vatRate: '8.10', productType: 'other', version: 1 })]);
+			await cliquerModifier();
+			// Saisie retapée (nom), champ touché (description, type), taux touché.
+			await fireEvent.input(nomChamp()!, { target: { value: 'Ma saisie' } });
+			await fireEvent.input(q<HTMLTextAreaElement>('#form-description')!, { target: { value: 'Ma description' } });
+			await fireEvent.change(typeSelect(), { target: { value: 'goods' } });
+			await fireEvent.change(q<HTMLSelectElement>('#form-vat-rate')!, { target: { value: '2.60' } });
+			updateProductMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			const releve = art(1, { name: 'Par un autre', description: 'Relue', vatRate: '8.10', productType: 'service', version: 3 });
+			getProductMock.mockResolvedValue(releve);
+			await envoyer();
+			expect(nomChamp()!.value).toBe('Par un autre');
+			expect(q<HTMLTextAreaElement>('#form-description')!.value).toBe('Relue');
+			expect(q<HTMLSelectElement>('#form-vat-rate')!.value).toBe('8.10');
+			expect(typeSelect().value).toBe('service');
+			// Un champ que l'utilisateur n'a pas touché reprend aussi la valeur relue.
+			updateProductMock.mockResolvedValue(releve);
+			await envoyer();
+			expect(updateProductMock).toHaveBeenLastCalledWith(
+				1,
+				expect.objectContaining({ name: 'Par un autre', description: 'Relue', vatRate: '8.10', version: 3 })
+			);
+		});
+
+		it('409 : un article dont rien n’a été touché reprend sa valeur relue (champ non touché)', async () => {
+			await chargerListe([art(1, { description: 'Avant', version: 1 })]);
+			await cliquerModifier();
+			updateProductMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			getProductMock.mockResolvedValue(art(1, { description: 'Après', version: 4 }));
+			await envoyer();
+			expect(q<HTMLTextAreaElement>('#form-description')!.value).toBe('Après');
+		});
+
 		it('409, relecture en échec : rien remplacé, message « réessayez », version inchangée', async () => {
 			await ouvrirModifier([art(1, { version: 1 })]);
 			await fireEvent.input(nomChamp()!, { target: { value: 'Ma saisie' } });
@@ -1169,6 +1207,36 @@ describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () =>
 			await settle();
 			expect(updateProductMock).toHaveBeenCalledTimes(1);
 			await verrouille();
+			ecriture(art(1));
+			await settle();
+			expect(nomChamp()).toBeNull();
+		});
+
+		it('clic extérieur : sans envoi il ferme (sonde positive) ; pendant la relecture et le PUT il laisse le dialogue ouvert', async () => {
+			const clicDehors = async () => {
+				const fond = document.querySelector('[data-slot="dialog-overlay"]') ?? document.body;
+				await new Promise((r) => setTimeout(r, 20));
+				await fireEvent.pointerDown(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+				await fireEvent.pointerUp(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+				await new Promise((r) => setTimeout(r, 30));
+			};
+			await ouvrirModifier([art(1)]);
+			await clicDehors();
+			expect(nomChamp()).toBeNull();
+			cleanup();
+			await ouvrirModifier([art(1)]);
+			let relecture: (a: ProductResponse) => void = () => {};
+			getProductMock.mockImplementationOnce(() => new Promise<ProductResponse>((r) => (relecture = r)));
+			let ecriture: (a: ProductResponse) => void = () => {};
+			updateProductMock.mockImplementationOnce(() => new Promise<ProductResponse>((r) => (ecriture = r)));
+			await fireEvent.submit(formulaire());
+			await settle();
+			await clicDehors();
+			expect(nomChamp()).not.toBeNull();
+			relecture(art(1));
+			await settle();
+			await clicDehors();
+			expect(nomChamp()).not.toBeNull();
 			ecriture(art(1));
 			await settle();
 			expect(nomChamp()).toBeNull();
