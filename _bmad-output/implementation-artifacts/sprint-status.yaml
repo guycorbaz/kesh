@@ -1,3 +1,4 @@
+# last_updated: 2026-12-10 (102-1 : développement terminé, en review ; refs #2042)
 # last_updated: 2026-12-08 (Epic 95 : 95-5 et 95-2 done, 95-6 et 95-1 au gate, 95-4 solde validée P1 remédiée ; refs #1950, #1951, #1877)
 # last_updated: 2026-12-09 (Epic 96 : 96-1, 96-4 et 96-6 done ; 96-7 à 96-11 en review, revues terminées, gate commun story/96-lot-commun)
 # last_updated: 2026-12-08 (94-10 : validation terminée (P1 0/0/1/7, P2 ciblée 0/0/0/3), en développement ; #1953 en v0.26.0, dépassement de la borne de l'epic déclaré)
@@ -1652,3 +1653,6 @@ development_status:
   94-9-solde-dette-epic: backlog  # sortie vers la v0.27.0 ; story de solde, plafond proposé : 4 issues, à fixer par le Project Lead
   94-10-soldes-separateur-milliers: done  # 2026-12-08 gate complet et E2E verts sur d452ce88d ; 2026-12-08 fiche rédigée (Sonnet 5.5) : #1953 (P4, v0.26.0), frontend seul ; formatChfBalance et formatChfExact (douze appels, cinq fichiers) passent par formatSwissAmount, apostrophe des milliers, aucun appel ne change ; #1031 : la limite d'Intl disparaît ; aucun conflit avec les Epics 95, 96 et 98 ; onzième story de l'epic (dépassement de la borne déclaré, décision de Guy du 2026-12-08) ; 2026-12-08 validation P1 (Opus, 0/0/1/7) remédiée, passe P2 ciblée (0/0/0/3) remédiée, développement commencé le 2026-12-08
   epic-94-retrospective: optional
+
+  # Epic 102 — Correctifs v0.26.1 (la ligne `epic-102` et les stories 102-2 à 102-4 vivent sur epic/102-correctifs-0261 ; à l'intégration, garder les deux côtés, 102-1 à son état le plus avancé)
+  102-1-rappel-heure-suisse: review  # 2026-12-10 développement terminé (Opus 5.5) : refus du futur au début du jour de Zurich suivant, tests rouges puis verts, mutations jouées ; gate complet et E2E complet à l'orchestrateur ; refs #2042
