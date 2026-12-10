@@ -407,6 +407,22 @@ function amountError(raw: string): ClientError | null {
 }
 
 /**
+ * Faut-il un avis pour des taux de TVA illisibles ? Non en lecture seule (le champ n'est pas
+ * modifiable) ; non quand la liste a elle-même échoué (son avis suffit, un rechargement répare
+ * les deux) ; et seulement une fois la liste connue.
+ */
+export function shouldNotifyVatError(o: {
+	vatState: VatLoadState;
+	listLoading?: boolean;
+	listFailed?: boolean;
+	readonly?: boolean;
+}): boolean {
+	return (
+		o.vatState === 'error' && !o.readonly && !(o.listLoading ?? false) && !(o.listFailed ?? false)
+	);
+}
+
+/**
  * Les contrôles de l'écran, **avant** l'envoi : obligatoires, montant ambigu (« 1.250 ») ou
  * illisible, taux à choisir. Les clés sont celles des `id` des champs (`lease-f-<clé>`).
  *
@@ -438,8 +454,10 @@ export function validateLeaseForm(
 		if (a !== null) e.depositAmount = a === 'negative' ? 'negative-deposit' : a;
 	}
 	// Un préavis qui n'est pas un entier ne s'efface pas en silence (`integerOf` le rendrait `null`).
-	if (v.noticeMonths.trim() !== '' && integerOf(v.noticeMonths.trim()) === null) {
-		e.noticeMonths = 'invalid-notice';
+	// Borné de 0 à 24 comme le serveur : même refus, même message (« de 0 à 24 »).
+	if (v.noticeMonths.trim() !== '') {
+		const n = integerOf(v.noticeMonths.trim());
+		if (n === null || n < 0 || n > 24) e.noticeMonths = 'invalid-notice';
 	}
 	if (v.referenceRate.trim() !== '' && !/^\d+([.,]\d+)?$/.test(v.referenceRate.trim())) {
 		e.referenceRate = 'invalid';

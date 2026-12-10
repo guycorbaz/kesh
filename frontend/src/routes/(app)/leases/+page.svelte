@@ -25,6 +25,7 @@
 		lastPageOffset,
 		leaseStateLabel,
 		rowRateDisabled,
+		shouldNotifyVatError,
 		type VatLoadState
 	} from '$lib/features/leases/lease-helpers';
 
@@ -78,11 +79,22 @@
 				vatLoadState = 'ready';
 			} catch {
 				vatLoadState = 'error';
-				notifyError(
-					i18nMsg('leases-vat-load-error', 'Impossible de charger les taux de TVA : rechargez la page.')
-				);
 			}
 		})();
+	});
+
+	// Un seul avis : celui de la liste suffit quand elle a échoué aussi (L-2).
+	let vatErrorNotified = false;
+	$effect(() => {
+		if (
+			!vatErrorNotified &&
+			shouldNotifyVatError({ vatState: vatLoadState, listLoading: loading, listFailed: loadError })
+		) {
+			vatErrorNotified = true;
+			notifyError(
+				i18nMsg('leases-vat-load-error', 'Impossible de charger les taux de TVA : rechargez la page.')
+			);
+		}
 	});
 
 	// Relit à chaque changement de page ou de case.

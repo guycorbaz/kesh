@@ -27,6 +27,7 @@ import {
 	sortRents,
 	syncFirstRent,
 	validateLeaseForm,
+	shouldNotifyVatError,
 	vatChoiceMissing,
 	type VatLoadState
 } from './lease-helpers';
@@ -294,6 +295,12 @@ describe('corps envoyé et contrôles de l’écran', () => {
 			v.noticeMonths = raw;
 			expect(validateLeaseForm(v, ['0.00'], 'ready').noticeMonths, raw).toBe('invalid-notice');
 		}
+		// L-1 : la borne 0 à 24 annoncée par le message est contrôlée par l'écran.
+		for (const raw of ['25', '-1', '100', '99999999999999999999']) {
+			const v = valide();
+			v.noticeMonths = raw;
+			expect(validateLeaseForm(v, ['0.00'], 'ready').noticeMonths, raw).toBe('invalid-notice');
+		}
 		for (const raw of ['', '  ', '0', '3', ' 24 ']) {
 			const v = valide();
 			v.noticeMonths = raw;
@@ -302,6 +309,16 @@ describe('corps envoyé et contrôles de l’écran', () => {
 		const v = valide();
 		v.noticeMonths = ' 3 ';
 		expect(buildLeaseBody(v).noticeMonths).toBe(3);
+	});
+	it('avis des taux illisibles (L-2) : un seul, jamais en lecture seule', () => {
+		const e = { vatState: 'error' as const };
+		expect(shouldNotifyVatError({ ...e, listLoading: false, listFailed: false })).toBe(true);
+		expect(shouldNotifyVatError({ ...e })).toBe(true); // fiche : pas de liste
+		expect(shouldNotifyVatError({ ...e, listFailed: true })).toBe(false);
+		expect(shouldNotifyVatError({ ...e, listLoading: true })).toBe(false);
+		expect(shouldNotifyVatError({ ...e, readonly: true })).toBe(false);
+		expect(shouldNotifyVatError({ vatState: 'ready' })).toBe(false);
+		expect(shouldNotifyVatError({ vatState: 'loading' })).toBe(false);
 	});
 	it('garantie négative (L-11) : message propre, zéro admis', () => {
 		const v = valide();

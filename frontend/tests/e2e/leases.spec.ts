@@ -656,8 +656,8 @@ test('lecture de la liste ou des taux en échec : un avis, jamais « Aucun bail 
 	await page.goto('/leases');
 	await expect(page.getByTestId('leases-load-error')).toBeVisible();
 	await expect(page.getByTestId('leases-empty')).toHaveCount(0);
-	// Un avis pour la liste, un pour les taux.
-	await expect(page.locator(ERROR_TOAST)).toHaveCount(2);
+	// Un seul avis quand la liste et les taux échouent ensemble (L-2).
+	await expect(page.locator(ERROR_TOAST)).toHaveCount(1);
 
 	await page.goto('/leases/abc');
 	await expect(page.getByTestId('lease-notfound')).toBeVisible();

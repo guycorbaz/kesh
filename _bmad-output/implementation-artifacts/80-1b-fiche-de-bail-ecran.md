@@ -717,6 +717,11 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
     `lint-i18n-ownership`, `test:unit` complet, `build`, `leases.spec.ts` (14 verts), `textes_coherents` (49), `langage-clair.py`
     (une phrase au-dessus du seuil, comme avant). Gate complet et E2E complet : à l'orchestrateur, au dernier commit. Une
     passe ciblée suit (la remédiation touche du code de production : `features/leases` et `kesh-i18n`).
+- 2026-12-10 — revue de code P2 (Sonnet) 0/0/0/3 ; LOW corrigés en un lot, passe ciblée à suivre. **L-1** `validateLeaseForm`
+  borne le préavis de 0 à 24 (même clé `invalid-notice`, aucun texte neuf) ; test `préavis (M-2)` étendu (25, -1, 100, trop
+  grand), rouge quand la borne est retirée. **L-2** `shouldNotifyVatError` : pas d'avis des taux en lecture seule, ni quand la
+  liste a échoué aussi (un seul avis sur `/leases`) ; test unitaire et E2E `leases.spec.ts` passé de 2 à 1 avis (E2E non rejoué ici).
+  **L-3** non traité : voir le Dev Agent Record.
 
 
 ## Dev Agent Record
@@ -734,6 +739,7 @@ Claude Sonnet 5.5 (relève d'Opus 5.5 en cours de story).
 Ce qui a tourné : `npm run check` (0 erreur), `lint-i18n-ownership` (vert), `vitest run` complet vert après recomptage des compteurs de garde (`i18n-keys` 4417/32, `i18n-libelle-en-dur` 194, `i18n-replis-objets` 49, retry-inventory 11/9/8), `npm run build`, `cargo nextest -p kesh-i18n` (43 verts), `cargo nextest -p kesh-api --test textes_coherents` (49 verts), `leases.spec.ts` complet (12 tests verts, sous `LANG=fr_CH.UTF-8`), `make fr` (compilation ; PDF non commités), `langage-clair.py` (deux phrases trop longues corrigées ; glossaire 0 terme à éviter ; 6 sous-sections, 0 erreur de structure, 68 marqueurs R518 à R585).
 Ce qui n'a PAS tourné : le gate complet et l'E2E complet (à l'orchestrateur, sur idefix) ; clippy et fmt (aucun Rust touché, seulement des `.ftl`) ; les citations légales du chapitre (art. 257d, 257e, 266l, 269b, 269d CO ; art. 21 LTVA) n'ont pas été relues sur fedlex faute d'accès : à vérifier en revue.
 Écarts : `FormField`, `NativeSelect`, `DateInput` absents de la branche (déclarés à la 98-5 et 98-6) ; garde de table de la 98-4 absente ; deux fichiers d'aide édités par scripts Python de remplacement (relus par les tests). Captures reprises à la revue P1 (15, 16, 17a-c, 10) : voir le Change Log ; absents : les refus de compte et de contact archivé (même `fieldError` que la capture 09). Les noms de contact des captures portent un prénom « Pia » issu du fixture.
+Citations légales, P2 L-3 (2026-12-10) : art. 266 et 266l CO **non relus**. fedlex.admin.ch est servi par JavaScript : la lecture web ne rend que la page d'accueil (URL `eli/cc/27/317_321_377/fr` et son `filestore` HTML), sans le texte des articles. Aucune phrase du manuel n'a été changée ; la relecture sur fedlex (navigateur ou PDF officiel) reste à faire avant la release.
 Marqueurs R : R518 à R585 (dernier relevé toutes branches : 517 sur `epic/99`).
 
 ### File List

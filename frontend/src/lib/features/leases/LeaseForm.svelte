@@ -45,6 +45,7 @@
 		refusalPlace,
 		sameRate,
 		showVatNotice,
+		shouldNotifyVatError,
 		validateLeaseForm,
 		type ClientError,
 		type LeaseFormValues,
@@ -108,12 +109,14 @@
 			} catch {
 				if (!cancelled) {
 					vatLoadState = 'error';
-					notifyError(
-						i18nMsg(
-							'leases-vat-load-error',
-							'Impossible de charger les taux de TVA : rechargez la page.'
-						)
-					);
+					if (shouldNotifyVatError({ vatState: 'error', readonly })) {
+						notifyError(
+							i18nMsg(
+								'leases-vat-load-error',
+								'Impossible de charger les taux de TVA : rechargez la page.'
+							)
+						);
+					}
 				}
 			}
 		})();
