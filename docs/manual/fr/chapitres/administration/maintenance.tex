@@ -62,17 +62,17 @@ Plusieurs dossiers grossissent avec le temps. Le tableau dit où, et qui les net
 
 \keshmiseenoeuvre
 
-Rien à faire pour ce que Kesh nettoie. Purgez à la main ce que personne ne nettoie, après avoir copié les sauvegardes qui comptent sur un autre support.
+Rien à faire pour ce que Kesh nettoie. Purgez à la main ce que personne ne nettoie, selon la règle de la section de la colonne \emph{Voir}. Dans \keshpath{pre-upgrade/}, ne retirez rien avant que la mise à jour soit réussie et éprouvée. Dans \keshpath{avant-restauration/}, ne retirez rien avant que la restauration soit vérifiée.
 
 \keshregles
 
-Huit emplacements grossissent.
+Le tableau liste huit emplacements. Le dossier des documents et la base grossissent aussi, avec vos données.
 
 \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}X}
     \toprule
     \keshtableheader{Où} & \keshtableheader{Qui nettoie} & \keshtableheader{Voir} \\
     \midrule
-    \keshpath{./log} & Kesh. Rotation quotidienne, sept fichiers par défaut. % R820
+    \keshpath{./log}, ou le dossier de \texttt{KESH\_LOG\_HOST\_DIR} & Kesh. Rotation quotidienne, sept fichiers par défaut. % R820
     & \S\ref{sec:logs-fichier} \\
     Journal de Docker & Personne avec \keshpath{docker-compose.yml}. Bornez-le comme décrit plus haut. % R821
     & \S\ref{sec:maintenance-journal-docker} \\
@@ -114,6 +114,11 @@ FOUND=0
 cd "${BACKUP_DIR}" || { echo "Dossier introuvable : ${BACKUP_DIR}" >> "${LOG_FILE}"; exit 1; }
 echo "=== Contrôle $(date +%F) ===" >> "${LOG_FILE}"
 
+if [ -d .verrou ]; then
+    echo "Un dump est en cours : contrôle reporté" >> "${LOG_FILE}"
+    exit 1
+fi
+
 for backup in kesh_*.sql.gz; do
     [ -e "${backup}" ] || continue
     FOUND=1
@@ -136,17 +141,23 @@ exit "${STATUS}"
 \begin{lstlisting}[language=bash]
 0 3 1 * * /usr/local/bin/kesh-integrity-check.sh
 \end{lstlisting}
-    \item Faites signaler par votre planificateur un code de sortie différent de 0.
+    \item Relisez \keshpath{kesh-integrite.log} après chaque passage, ou confiez le code de sortie à un planificateur qui le signale.
 \end{keshetapes}
 
 \keshregles
 
 \begin{itemize}
-    \item Le script sort avec le code 1 si une empreinte ne correspond plus, si aucune sauvegarde n'existe ou si le dossier manque. % R831
+    \item Le script sort avec le code 1 dans quatre cas~: % R831
+\begin{itemize}
+    \item une empreinte a changé~;
+    \item le dossier manque~;
+    \item aucune sauvegarde n'existe~;
+    \item un dump est en cours.
+\end{itemize}
     \item Une empreinte juste prouve que le fichier n'a pas changé. Elle ne prouve pas qu'il se restaure (\S\ref{sec:test-restauration}).
     \item Les fichiers \texttt{.keshbackup} échappent à ce script. Kesh les contrôle seul~: il relit l'archive d'une sauvegarde automatique après l'écriture, et vérifie l'empreinte d'un fichier à l'import.
-    \item Sur Synology, le fichier à contrôler est \keshpath{dump/kesh\_pre\_backup.sql.gz}. Lancez le contrôle depuis \keshpath{dump/}, car son empreinte porte un nom relatif. % R834
-    \item Le dossier \keshpath{dump/} est réservé à \texttt{root} (droits \texttt{700}). Ne lancez pas le contrôle pendant un dump~: le dossier \keshpath{.verrou} en signale un en cours. % R835
+    \item Sur Synology, le fichier à contrôler est \keshpath{dump/kesh\_pre\_backup.sql.gz}. Dans le script, mettez \texttt{BACKUP\_DIR} sur le dossier \keshpath{dump/} de l'installation~: son empreinte porte un nom relatif. % R834
+    \item Le dossier \keshpath{dump/} est réservé à \texttt{root} (droits \texttt{700}). Le script se reporte de lui-même, avec le code 1, quand le dossier \keshpath{.verrou} signale un dump en cours. % R835
 \end{itemize}
 
 \keshfintroisparties

@@ -12,15 +12,15 @@ Quand Kesh s'arrête de lui-même, il écrit la cause dans son journal.
 
 \keshmiseenoeuvre
 
-Arrêtez d'abord le conteneur. Une migration en cours ne doit pas être coupée, et Docker coupe un conteneur après 10 secondes par défaut. L'option \texttt{-t} fixe une durée maximale, non une attente.
+Si le conteneur sort ou reste en \texttt{Restarting}, arrêtez-le d'abord. Une migration en cours ne doit pas être coupée, et Docker coupe un conteneur après 10 secondes par défaut. L'option \texttt{-t} fixe une durée maximale, non une attente. Un conteneur \texttt{unhealthy} pendant la sauvegarde d'avant mise à jour est un autre cas~: ne l'arrêtez pas (dernière ligne du tableau).
 
 \begin{keshetapes}
-    \item Arrêtez le conteneur~: \keshcommand{docker compose stop kesh-api -t 120}. % R703
-    \item Lisez le journal, depuis le début de l'incident~:
+    \item Si le conteneur sort ou boucle, arrêtez-le~: \keshcommand{docker compose stop kesh-api -t 120}. % R703
+    \item Lisez le journal. Ajustez \texttt{-{}-since} à l'heure où l'incident a commencé~:
 \begin{lstlisting}[language=bash]
 docker compose logs --since=30m kesh-api
 \end{lstlisting}
-    \item Cherchez le premier message d'erreur dans les deux tableaux de ce chapitre, puis suivez la colonne \emph{Que faire}. % R701
+    \item Trouvez le premier message d'erreur dans le tableau ci-dessous ou à la \S\ref{sec:depannage-base}. % R701
     \item Après la correction de \keshpath{.env}, démarrez de nouveau le conteneur~: \keshcommand{docker compose up -d kesh-api}. % R704
 \end{keshetapes}
 
@@ -28,9 +28,10 @@ docker compose logs --since=30m kesh-api
 
 \begin{itemize}
     \item Après \texttt{stop}, Docker ne redémarre plus \texttt{kesh-api}. Démarrez-le vous-même. \keshpath{.env} se relit par \texttt{up -d}, non par \texttt{restart} (\S\ref{sec:fermer-acces}). % R704
+    \item Suivez la colonne \emph{Que faire} de la ligne trouvée.
     \item Pour lire le journal et les autres lieux où Kesh écrit, voir \S\ref{sec:ou-lire-journal}.
     \item \keshAttention\ Si MariaDB ne démarre pas, Compose n'atteint jamais \texttt{kesh-api}, et Kesh n'écrit aucun message. Lisez alors \keshcommand{docker compose logs mariadb}. % R702
-    \item Si la base tombe après le démarrage, Kesh reste en marche. Le contrôle \texttt{/health} rend alors le code 503 (\S\ref{sec:ou-lire-journal}). % R702
+    \item Si la base tombe après le démarrage, Kesh reste en marche. Le contrôle \texttt{/health} rend alors le code 503 (chapitre \emph{Monitoring et logs}, section \emph{Contrôler que Kesh fonctionne}). % R702
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{Ce que vous voyez}\renewcommand{\keshtitrepourquoi}{Nature}\renewcommand{\keshtitrequefaire}{Que faire}%
@@ -41,7 +42,7 @@ docker compose logs --since=30m kesh-api
     \\
     « Erreur de configuration: » suivi d'un message qui nomme la variable & refus de configuration & Suivez \S\ref{sec:refus-demarrage}.
     \\
-    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Suivez \S\ref{sec:refus-demarrage}.
+    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Pour l'erreur 1045, suivez \S\ref{sec:mariadb-mdp}. Sinon, voir la section \emph{Les deux variables obligatoires} du chapitre \emph{Configuration}.
     \\
     « Impossible de bind sur » suivi d'une adresse & adresse d'écoute & Suivez \S\ref{sec:refus-demarrage}.
     \\
@@ -64,7 +65,7 @@ docker compose logs --since=30m kesh-api
 
 \keshconcept
 
-Kesh s'arrête aussi quand la base elle-même pose un problème. Il le fait avant de servir la moindre requête, et Docker le redémarre en boucle.
+Kesh s'arrête aussi pour des causes qui ne viennent pas de la configuration~: la base, ses migrations, les fichiers de langue. Au démarrage, il s'arrête avant de servir la moindre requête, et Docker le redémarre en boucle. Les deux derniers messages de la liste viennent après le démarrage.
 
 \keshmiseenoeuvre
 
@@ -101,7 +102,7 @@ Le journal porte « réparation de l'installation au démarrage », suivi de l'e
 
 \begin{keshetapes}
     \item Exportez une sauvegarde complète (\S\ref{sec:backup-ui-keshbackup}).
-    \item Redémarrez le service une fois~: \keshcommand{docker compose restart kesh-api}. % R722
+    \item Si \texttt{KESH\_ADMIN\_PASSWORD} est dans \keshpath{.env}, retirez-le puis lancez \keshcommand{docker compose up -d kesh-api}~; sinon redémarrez le service une fois~: \keshcommand{docker compose restart kesh-api}. % R722 R735
     \item Relisez le journal. Si le message revient, signalez-le en retirant d'abord noms, montants et secrets du texte joint. % R723
 \end{keshetapes}
 
@@ -127,7 +128,7 @@ Une connexion bloquée se voit par la réponse \texttt{429}.
 \begin{keshetapes}
     \item Reconnectez l'utilisateur.
     \item Si le refus touche tous les utilisateurs, vérifiez l'horloge du serveur. % R732
-    \item Si la connexion est bloquée, attendez la fin du blocage, ou redémarrez Kesh (voir les règles ci-dessous). % R734
+    \item Si la connexion est bloquée, attendez la fin du blocage, ou redémarrez Kesh~: \keshcommand{docker compose restart kesh-api}. % R734
 \end{keshetapes}
 
 \keshregles
@@ -149,7 +150,7 @@ Une connexion bloquée se voit par la réponse \texttt{429}.
     \item Le nombre d'échecs qui bloque, et la durée du blocage, se lisent aux \S\ref{sec:fermer-acces} et \S\ref{sec:servir-https}.
     \item Un mot de passe faux, un utilisateur inconnu et un utilisateur désactivé comptent chacun pour un échec. % R733
     \item Redémarrer Kesh lève le blocage, car le compteur vit en mémoire. Le mot de passe oublié et l'envoi de factures par e-mail ont leurs propres compteurs. Le redémarrage les lève aussi. % R734
-    \item \keshAttention\ Si \texttt{KESH\_ADMIN\_PASSWORD} est encore dans \keshpath{.env}, retirez-le d'abord, puis lancez \keshcommand{docker compose up -d kesh-api}. Un simple \texttt{restart} remet ce mot de passe et révoque les sessions (\S\ref{sec:admin-reset}). % R735
+    \item \keshAttention\ Si \texttt{KESH\_ADMIN\_PASSWORD} est encore dans \keshpath{.env}, retirez-le d'abord, puis lancez \keshcommand{docker compose up -d kesh-api}. Un simple \texttt{restart} remet ce mot de passe et révoque les sessions, ici comme en \S\ref{sec:depannage-reparation} (\S\ref{sec:admin-reset}). % R735
 \end{itemize}
 
 %%── 4 ──
@@ -224,7 +225,7 @@ Kesh ne propose ici aucun diagnostic ni aucune réparation.
 
 \begin{itemize}
     \item \keshAttention\ Ne modifiez rien à la main dans la base. Ni réparation, ni \texttt{UPDATE}, ni \texttt{INSERT}, ni \texttt{DELETE}, ni \texttt{OPTIMIZE TABLE}. % R761
-    \item Les tâches programmées continuent pendant l'arrêt, sur le NAS comme dans la crontab du script de sauvegarde. Elles purgent les anciennes sauvegardes. Demandez de l'aide sans tarder. % R760
+    \item Les tâches programmées continuent pendant l'arrêt, sur le NAS comme dans la crontab du script de sauvegarde. Elles purgent les anciennes sauvegardes, ou remplacent la dernière saine par une copie de l'état suspect. Demandez de l'aide sans tarder. % R760
     \item Les sauvegardes et leurs copies sont décrites au chapitre \emph{Sauvegarde et restauration}. Ce chapitre-ci ne décrit aucune copie.
 \end{itemize}
 

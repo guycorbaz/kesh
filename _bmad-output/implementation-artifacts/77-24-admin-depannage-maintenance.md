@@ -270,9 +270,11 @@ Après : `depannage.tex` 7 sous-sections, 0 erreur de structure, plus longue 19 
 
 ### Garde de texte
 
-`cargo nextest run -p kesh-api --test textes_coherents` sous `scripts/mem-guard.sh` et `flock …/.gate.lock` : voir `garde-textes.log` (49 tests, tous passés au dernier passage ; rejoué sur la tête finale, résultat au Change Log).
+`cargo nextest run -p kesh-api -E 'binary(textes_coherents) | binary(configuration_transmise)'` sous `scripts/mem-guard.sh` et `flock …/.gate.lock`, sur la tête de la remédiation de la revue P1 : sortie complète et `rc=` dans `kesh-gate-logs/e77/77-24/garde-textes.log` (voir le Change Log).
 
 ## Change Log
+
+- 2026-12-10 — revue P1 (Opus) 0/0/5/10, remédiée par l'agent de développement. Prémisses relues avant d'écrire : `arret.rs:1-2, 16-19`, `bootstrap.rs:300-308`, `mise-a-jour-de-kesh.tex:818` (`sec:mariadb-mdp`), `configuration.tex:71` (« Les deux variables obligatoires », sans étiquette), `sauvegarde-et-restauration.tex` (§ *Kesh n'en supprime aucune*), `main.rs:333-355, 592-597`, `kesh-dump.sh` (`.verrou`). M1 : l'étape d'arrêt est bornée au conteneur qui sort ou boucle, la ligne `unhealthy` dit de ne pas l'arrêter. M2 : réserve `KESH_ADMIN_PASSWORD` en S2. M3 : 1045 renvoie à `sec:mariadb-mdp`. M4 : conditions de purge de `pre-upgrade/` et `avant-restauration/`, plus de geste de copie. M5 : garde rejouée avec `configuration_transmise` (résultat ci-dessous). L1 à L8 et L10 corrigés en un lot (définition de S1b, `--since`, renvoi de la liste, `/health` par titre, `restart` en S3, script de T4 avec `.verrou` et `BACKUP_DIR` pour Synology, tableau de T3 non exhaustif, S6 « remplacent », sonde du journal PDF). **L9** : le `DELETE FROM _sqlx_migrations` de `mise-a-jour-de-kesh.tex:600` (retour à la 0.13.2) est dans le chapitre Mise à jour, hors périmètre : **leg à la 77-21**, qui décide comment le concilier avec « ne modifiez pas `_sqlx_migrations` » de S1b.
 
 - 2026-12-10 — développement (Opus 5.5) : `depannage.tex` (sept sections) et `maintenance.tex` (quatre) réécrits ; étape 0 relue (M1 à M5, lignes citées au Dev Agent Record) ; inventaire complété des marqueurs posés ; note « chapitres réécrits » ; statut `review`. Phrase R1218 de l'Epic 102 absente de `main` : non reprise, conflit attendu à l'intégration. Garde `textes_coherents` : 49 tests passés. Compilation hors dépôt sans erreur, deux avertissements `xltabular` hérités du tableau `keshrefus`.
 
