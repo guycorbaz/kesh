@@ -826,6 +826,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   du montant négatif nommé (E8 (b), AC-8), clés `products-prices-amount-negative` / `-amount-invalid` (AC-14) sous le préfixe
   autorisé à `features/products/`. **L4** : en-tête de statut. **L5** : l'ouverture d'un autre dialogue avance le jeton de « Modifier »
   (E4). Étiquettes de findings : P3-M1, P3-L1 à L5 de ce rapport. Passe suivante requise (Sonnet).
+- **2026-12-10 — validation close (boucle neuve ouverte par la réécriture sur main v0.26.0).** Tendance : P1 Opus 0/1/2/9 → P2 Sonnet 0/0/2/7 → P3 Opus 0/0/1/5 → P4 ciblée Haiku (commit d04abbc8b) 0/0/0/0. Recyclage déclaré au Project Lead en P3 (M1, mécanisme de verrou né du correctif P2), corrigé par le patron existant du dépôt. Axes non exercés de P4 repris par l'orchestrateur (bits-ui, manuel) : sans finding. Q2 reste ouverte au Project Lead (le développement suit la branche (i) tant qu'elle n'est pas tranchée).
 
 ## Dev Agent Record
 
@@ -836,4 +837,3 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 ### Completion Notes List
 
 ### File List
-- **2026-12-10 — validation close (boucle neuve ouverte par la réécriture sur main v0.26.0).** Tendance : P1 Opus 0/1/2/9 → P2 Sonnet 0/0/2/7 → P3 Opus 0/0/1/5 → P4 ciblée Haiku (commit d04abbc8b) 0/0/0/0. Recyclage déclaré au Project Lead en P3 (M1, mécanisme de verrou né du correctif P2), corrigé par le patron existant du dépôt. Axes non exercés de P4 repris par l'orchestrateur (bits-ui, manuel) : sans finding. Q2 reste ouverte au Project Lead (le développement suit la branche (i) tant qu'elle n'est pas tranchée).
