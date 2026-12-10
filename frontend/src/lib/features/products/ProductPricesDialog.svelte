@@ -481,6 +481,7 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 								type="date"
 								bind:value={dateAjout}
 								disabled={archive}
+								oninput={() => (erreurDate = '')}
 								aria-invalid={!!messageDate}
 								aria-describedby={messageDate ? 'price-valid-from-error' : undefined}
 								class="h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -507,6 +508,7 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 								placeholder="0.00"
 								bind:value={montantAjout}
 								disabled={archive}
+								oninput={() => (erreurMontant = '')}
 								aria-invalid={!!messageMontant}
 								aria-describedby={messageMontant ? 'price-amount-error' : undefined}
 							/>

@@ -363,6 +363,28 @@ describe('dialogue Prix — refus et échecs (AC-10)', () => {
 		expect(champMontant().value).toBe('1200');
 	});
 
+	it('refus de date : le message du serveur disparaît dès que la date change (aria-invalid suit)', async () => {
+		addPriceMock.mockReturnValue(refus('PRODUCT_PRICE_DATE_TAKEN', 409));
+		await ajouterValide();
+		expect(tid('price-date-error')?.textContent).toContain('msg PRODUCT_PRICE_DATE_TAKEN');
+		expect(champDate().getAttribute('aria-invalid')).toBe('true');
+		await taperDate('2027-02-01');
+		expect(tid('price-date-error')).toBeNull();
+		expect(champDate().getAttribute('aria-invalid')).toBe('false');
+	});
+
+	it('refus de montant : le message du serveur cède au refus local du montant retapé (1.250)', async () => {
+		addPriceMock.mockReturnValue(refus('VALIDATION_ERROR', 400, 'hors bornes'));
+		await ajouterValide();
+		expect(tid('price-amount-error')?.textContent).toContain('hors bornes');
+		await taperMontant('1.250');
+		expect(tid('price-amount-error')?.textContent).not.toContain('hors bornes');
+		expect(tid('price-amount-error')?.textContent ?? '').not.toBe('');
+		await taperMontant('1200');
+		expect(tid('price-amount-error')).toBeNull();
+		expect(champMontant().getAttribute('aria-invalid')).toBe('false');
+	});
+
 	it('400 VALIDATION_ERROR : sous le montant, focus sur le champ, saisie gardée', async () => {
 		addPriceMock.mockReturnValue(refus('VALIDATION_ERROR', 400, 'hors bornes'));
 		await ajouterValide();
