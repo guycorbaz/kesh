@@ -1,60 +1,163 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Maintenance}
+\section{Maintenance}\label{sec:maintenance}
+\keshdebuttroisparties
 
-\subsection{Rotation des logs}
+%%── 1 ──
+\subsection{Borner le journal de Docker}\label{sec:maintenance-journal-docker}
 
-Configurer logrotate pour éviter que les logs Docker ne saturent le disque :
+\keshconcept
 
+Docker garde la sortie de chaque conteneur dans un journal. \keshpath{docker-compose.yml} ne borne ce journal ni pour \texttt{kesh-api} ni pour \texttt{mariadb}. % R800
+Le fichier prévu pour un NAS Synology le borne à cinq fichiers de 10~Mo (\S\ref{sec:ou-lire-journal}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Faites une sauvegarde complète (\S\ref{sec:backup-ui-keshbackup}).
+    \item Dans \keshpath{docker-compose.yml}, ajoutez ce bloc sous \texttt{kesh-api} et sous \texttt{mariadb}~:
 \begin{lstlisting}[language=bash]
-# /etc/docker/daemon.json
-{
-  "log-driver": "json-file",
-  "log-opts": {
-    "max-size": "10m",
-    "max-file": "5"
-  }
-}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 \end{lstlisting}
+    \item Recréez les conteneurs~: \keshcommand{docker compose up -d}. % R801
+\end{keshetapes}
 
-Puis redémarrer Docker : \keshcommand{sudo systemctl restart docker}.
+\keshregles
 
-\subsection{Maintenance MariaDB}
+\begin{itemize}
+    \item \texttt{docker compose up -d} recrée un conteneur dont la configuration change. Le journal que Docker gardait pour l'ancien conteneur disparaît avec lui. % R801
+    \item \keshAttention\ N'écrivez jamais \texttt{docker compose down -v}. Cette commande supprime le volume \texttt{kesh-mariadb-data}, qui porte la base. % R802
+    \item Kesh écrit aussi son propre fichier de journal, avec sa propre rotation (\S\ref{sec:logs-fichier}).
+    \item Si vous téléchargez de nouveau \keshpath{docker-compose.yml}, reportez ce bloc (\S\ref{sec:fixer-version}).
+\end{itemize}
 
-Tâches périodiques recommandées :
+%%── 2 ──
+\subsection{Entretenir MariaDB}\label{sec:maintenance-mariadb}
 
-\begin{tabularx}{\linewidth}{>{\bfseries}lXl}
+\keshconcept
+
+Kesh ne demande aucune tâche d'entretien de la base et n'en lance aucune. % R810
+La seule tâche périodique que ce manuel établit est la sauvegarde (\S\ref{sec:script-sauvegarde}).
+
+\keshmiseenoeuvre
+
+Rien à faire~: la base n'a pas de tâche d'entretien.
+
+\keshregles
+
+\begin{itemize}
+    \item Les fichiers Compose fournis n'activent pas le journal binaire de MariaDB. Il n'y a rien à purger. % R811
+    \item \keshAttention\ Kesh ne prévoit ni \texttt{OPTIMIZE TABLE}, ni \texttt{ANALYZE TABLE}, ni \texttt{mariadb-check}. Si vous en lancez une, faites d'abord une sauvegarde complète, puis essayez-la sur une installation jetable. % R812
+\end{itemize}
+
+%%── 3 ──
+\subsection{Ce qui s'accumule sur le disque}\label{sec:maintenance-disque}
+
+\keshconcept
+
+Plusieurs dossiers grossissent avec le temps. Le tableau dit où, et qui les nettoie.
+
+\keshmiseenoeuvre
+
+Rien à faire pour ce que Kesh nettoie. Purgez à la main ce que personne ne nettoie, selon la règle de la section de la colonne \emph{Voir}. Dans \keshpath{pre-upgrade/}, ne retirez rien avant que la mise à jour soit réussie et éprouvée. Dans \keshpath{avant-restauration/}, ne retirez rien avant que la restauration soit vérifiée.
+
+\keshregles
+
+Le tableau liste huit emplacements. Le dossier des documents et la base grossissent aussi, avec vos données.
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}X}
     \toprule
-    \keshtableheader{Tâche} & \keshtableheader{Description} & \keshtableheader{Fréquence} \\
+    \keshtableheader{Où} & \keshtableheader{Qui nettoie} & \keshtableheader{Voir} \\
     \midrule
-    OPTIMIZE TABLE & Défragmentation des tables InnoDB. & Trimestrielle \\
-    ANALYZE TABLE & Mise à jour des statistiques d'optimiseur. & Mensuelle \\
-    Vérification cohérence & \texttt{mariadb-check --all-databases}. & Mensuelle \\
-    Purge binlog & Suppression des binary logs expirés (auto via \texttt{expire\_logs\_days}). & Quotidienne (auto) \\
+    \keshpath{./log}, ou le dossier de \texttt{KESH\_LOG\_HOST\_DIR} & Kesh. Rotation quotidienne, sept fichiers par défaut. % R820
+    & \S\ref{sec:logs-fichier} \\
+    Journal de Docker & Personne avec \keshpath{docker-compose.yml}. Bornez-le comme décrit plus haut. % R821
+    & \S\ref{sec:maintenance-journal-docker} \\
+    \keshpath{./backup/auto} & Kesh, selon la rétention réglée à l'écran. % R822
+    & \S\ref{sec:sauvegarde-automatique} \\
+    \keshpath{./backup/pre-upgrade} & Personne. Kesh n'en supprime aucune. % R823
+    & \S\ref{sec:sauvegarde-avant-maj} \\
+    Sauvegarde de sécurité d'avant un import & Vous. Il en reste une par import. % R824
+    & \S\ref{sec:backup-ui-keshbackup} \\
+    Synology, \keshpath{dump/} & Rien à faire. Le script réécrit toujours le même fichier. % R825
+    & \S\ref{sec:backup-dsm} \\
+    Synology, \keshpath{avant-restauration/} & Personne. Chaque restauration y laisse un dossier. % R826
+    & \S\ref{sec:backup-dsm-recovery} \\
+    Docker standard, \keshpath{/var/backups/kesh} & Le script de référence supprime les dumps de plus de 30 jours. % R827
+    & \S\ref{sec:script-sauvegarde} \\
     \bottomrule
 \end{tabularx}
 
-\subsection{Vérification périodique de l'intégrité (OLICo Art. 10)}
+%%── 4 ──
+\subsection{Contrôler l'empreinte des sauvegardes}\label{sec:maintenance-empreinte}
 
-Conformément à OLICo Art. 10 al. 1, vérifier l'intégrité des supports d'information régulièrement :
+\keshconcept
 
+Le script de sauvegarde de Docker écrit, pour chaque fichier \texttt{kesh\_*.sql.gz}, une empreinte SHA-256. Le script ci-dessous relit ces empreintes et signale tout fichier qui a changé. % R830
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Écrivez ce script dans \keshpath{/usr/local/bin/kesh-integrity-check.sh}~:
 \begin{lstlisting}[language=bash]
 #!/bin/bash
-# /usr/local/bin/kesh-integrity-check.sh
-# Verification mensuelle de l'integrite des sauvegardes
+# Contrôle de l'empreinte des sauvegardes du script de sauvegarde.
 
 BACKUP_DIR="/var/backups/kesh"
-LOG_FILE="/var/log/kesh-integrity.log"
+LOG_FILE="${HOME}/kesh-integrite.log"
+STATUS=0
+FOUND=0
 
-echo "=== Verification integrite $(date +%F) ===" >> "${LOG_FILE}"
+cd "${BACKUP_DIR}" || { echo "Dossier introuvable : ${BACKUP_DIR}" >> "${LOG_FILE}"; exit 1; }
+echo "=== Contrôle $(date +%F) ===" >> "${LOG_FILE}"
 
-cd "${BACKUP_DIR}"
+if [ -d .verrou ]; then
+    echo "Un dump est en cours : contrôle reporté" >> "${LOG_FILE}"
+    exit 1
+fi
+
 for backup in kesh_*.sql.gz; do
+    [ -e "${backup}" ] || continue
+    FOUND=1
     if sha256sum -c "${backup}.sha256" >> "${LOG_FILE}" 2>&1; then
-        echo "+ ${backup} OK" >> "${LOG_FILE}"
+        echo "OK ${backup}" >> "${LOG_FILE}"
     else
-        echo "x ${backup} INTEGRITE COMPROMISE — ALERTE" >> "${LOG_FILE}"
-        # Envoyer une alerte (mail, Slack, PagerDuty, etc.)
+        echo "ECHEC ${backup}" >> "${LOG_FILE}"
+        STATUS=1
     fi
 done
-\end{lstlisting}
 
+if [ "${FOUND}" = 0 ]; then
+    echo "Aucune sauvegarde trouvée dans ${BACKUP_DIR}" >> "${LOG_FILE}"
+    STATUS=1
+fi
+exit "${STATUS}"
+\end{lstlisting}
+    \item Rendez-le exécutable~: \keshcommand{chmod +x /usr/local/bin/kesh-integrity-check.sh}.
+    \item Planifiez-le, par exemple chaque mois, avec cette ligne de crontab~: % R831
+\begin{lstlisting}[language=bash]
+0 3 1 * * /usr/local/bin/kesh-integrity-check.sh
+\end{lstlisting}
+    \item Relisez \keshpath{kesh-integrite.log} après chaque passage, ou confiez le code de sortie à un planificateur qui le signale.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le script sort avec le code 1 dans quatre cas~: % R831
+\begin{itemize}
+    \item une empreinte a changé, ou son fichier \texttt{.sha256} manque~;
+    \item le dossier manque~;
+    \item aucune sauvegarde n'existe~;
+    \item un dump est en cours.
+\end{itemize}
+    \item Une empreinte juste prouve que le fichier n'a pas changé. Elle ne prouve pas qu'il se restaure (\S\ref{sec:test-restauration}).
+    \item Les fichiers \texttt{.keshbackup} échappent à ce script. Kesh les contrôle seul~: il relit l'archive d'une sauvegarde automatique après l'écriture, et vérifie l'empreinte d'un fichier à l'import.
+    \item Sur Synology, le fichier à contrôler est \keshpath{dump/kesh\_pre\_backup.sql.gz}. Dans le script, mettez \texttt{BACKUP\_DIR} sur le dossier \keshpath{dump/} de l'installation~: son empreinte porte un nom relatif. % R834
+    \item Le dossier \keshpath{dump/} est réservé à \texttt{root} (droits \texttt{700}). Le script se reporte de lui-même, avec le code 1, quand le dossier \keshpath{.verrou} signale un dump en cours. Un \keshpath{.verrou} laissé par l'arrêt brutal d'un dump ou d'une restauration, ou par un instantané restauré, bloque le contrôle~: supprimez-le quand aucun dump ne tourne et, sur Synology, aucune restauration, qui prend le même verrou. % R835
+\end{itemize}
+
+\keshfintroisparties
