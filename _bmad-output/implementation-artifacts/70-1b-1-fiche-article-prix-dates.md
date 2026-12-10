@@ -715,6 +715,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 - La page d'export annonce 32 tables, les prix des produits compris.
 - Corrigé : le prix d'un produit ne se rouvre plus sous une forme tronquée ou rallongée (le champ n'existe plus en
   modification) (#881) ; un produit modifié entre-temps ne perd plus la saisie sans le dire (#1371).
+- **2026-12-10 — revue de code close.** Tendance : P1 Opus 0/0/3/7 → P2 Sonnet 0/0/1/4 (MEDIUM né de la remédiation P1 : manuel contradictoire) → P3 ciblée Haiku (commit 4a9099248) 0/0/1/0. Reclassement par l'orchestrateur : le MEDIUM de P3 (« le comptable ne peut pas corriger un prix » faux de l'API, exception de création de `update`, défaut #1855 ouvert) devient une précision de texte — le manuel utilisateur décrit l'écran ; « à l'écran » ajouté aux deux phrases (l. 166 et 173 de `carnet-d-adresses.tex`), vérifié par grep, sans passe de plus (CLAUDE.md § LOW de texte). Prémisse du manuel vérifiée au code : `may_rewrite_prices` (`routes/products.rs` l. 437-439) réserve la date passée à l'administrateur connecté. Choix de produit de la correction du prix du jour (bouton « Remplacer ») posé au Project Lead ; s'il est retenu, il ouvre une boucle neuve. Restent : gate complet et E2E complet sur idefix.
 
 ## Dev Agent Record
 

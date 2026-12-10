@@ -163,14 +163,14 @@ Un produit a un historique de prix. Chaque entrée porte une date de début et u
 \end{itemize}
 
 \paragraph{Qui peut modifier les prix.} L'historique des prix d'un article ne fait que s'allonger pour un comptable.
-Un comptable ajoute un prix à partir d'aujourd'hui, ou à une date future. Il ne peut pas ajouter un prix à une date passée. Il ne peut pas remplacer le prix déjà fixé pour aujourd'hui. Il ne peut pas retirer un prix de l'historique.
+Un comptable ajoute un prix à partir d'aujourd'hui, ou à une date future. Il ne peut pas ajouter un prix à une date passée. À l'écran, il ne peut pas remplacer le prix déjà fixé pour aujourd'hui. Il ne peut pas retirer un prix de l'historique.
 Ces trois gestes sont réservés à l'administrateur. Un administrateur corrige une erreur de saisie en ajoutant un prix à une autre date, puis en retirant l'entrée fautive. L'écran ne remplace pas un prix à sa date.
 Un refus de Kesh n'enregistre rien : ni le prix, ni le nom, ni les autres champs de l'article. Le message dit ce que le comptable peut faire à la place.
 «~Aujourd'hui~» est le jour civil en Suisse, non celui du navigateur.
 Une facture déjà émise ne change jamais quand le prix de l'article change.
 Une clé d'API d'un administrateur se comporte comme un comptable : seul un administrateur connecté (jamais une clé) réécrit l'historique.
 Un prix futur saisi par erreur ne se corrige que par un administrateur : le comptable ne le remplace ni ne le retire.
-Le jour de la création de l'article, le comptable ne peut pas corriger un prix saisi par erreur. Il le demande à un administrateur. Celui-ci ajoute un prix daté de la veille (ou d'une autre date passée), puis retire l'entrée fautive du jour. Le prix corrigé porte alors la date choisie, non celle de la création. L'écran ne remplace pas un prix à sa date.
+Le jour de la création de l'article, le comptable ne peut pas corriger à l'écran un prix saisi par erreur. Il le demande à un administrateur. Celui-ci ajoute un prix daté de la veille (ou d'une autre date passée), puis retire l'entrée fautive du jour. Le prix corrigé porte alors la date choisie, non celle de la création. L'écran ne remplace pas un prix à sa date.
 
 \subsection{Conditions de paiement}
 
