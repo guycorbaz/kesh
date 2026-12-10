@@ -268,7 +268,7 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
     `aria-describedby` (non une infobulle). **Confirmation (DP13)** : un **panneau de confirmation dans le dialogue** (non un
     dialogue imbriqué : le comportement d'Échap de deux dialogues `bits-ui` imbriqués n'a jamais été éprouvé) nomme l'entrée
     (« Retirer le prix de <montant> valable à partir du <date> ? ») ; « Annuler » le ferme sans écrire ; seul « Retirer » du
-    panneau appelle `removeProductPrice(id, priceId, version)`. Corriger une entrée, c'est la retirer puis en ajouter une.
+    panneau appelle `removeProductPrice(id, priceId, version)`. Corriger une entrée, c'est ajouter un prix à une autre date, puis retirer l'entrée fautive (la dernière entrée ne se retire pas).
   - **Après un ajout ou un retrait réussi** : l'article rendu (nouvelle `version`, prix du jour, `priceDate`) remplace l'article
     tenu ; l'historique est relu ; la zone d'ajout revient à la `priceDate` et au montant vide ; le parent remplace **par son
     `id`** l'élément de `products` (callback `onChanged(article)`), si bien que le prix de la liste et la `version` suivent
@@ -551,7 +551,7 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
       le change pas, et si toutes les entrées sont futures une date antérieure à toutes le change ;
     - **Retirer un prix** : réservé à l'administrateur ; confirmation demandée ; la dernière entrée ne se retire pas ; retirer
       l'entrée en vigueur donne le prix de la précédente, ou, faute de précédente, celui de la plus ancienne entrée restante ;
-      **corriger une entrée, c'est la retirer puis en ajouter une** ;
+      **corriger une entrée, c'est ajouter un prix à une autre date, puis retirer l'entrée fautive** ;
     - **Droits** : un utilisateur en lecture seule lit les prix et ne voit ni *Ajouter* ni *Retirer* ; le paragraphe **« Qui peut
       modifier les prix »** (posé par la 70-1c) se **réconcilie avec l'écran** : le comptable ne remplace pas le prix déjà fixé
       pour aujourd'hui (l'exception du jour de création vaut pour l'API, non pour l'écran) ; une clé d'API d'un administrateur se
@@ -657,8 +657,8 @@ développe en même temps, elle prend d'autres ressources : port 3702, bases `ke
   issue, si le Project Lead le veut ; il n'est pas retenu ici.
 - **Q2 — corriger un prix saisi par erreur le jour de la création (conséquence à signaler).** Le serveur permet au comptable de
   remplacer le prix du jour le jour de la création (DP20) ; **plus aucun geste de l'écran** ne l'offre. Le comptable doit demander
-  à un administrateur de retirer l'entrée, puis d'en ajouter une. **Deux branches** : *(i)* acceptée (**la fiche est écrite pour elle**) : le comptable demande à un
-  administrateur, et le manuel le dit (AC-18) ; *(ii)* un geste de l'écran offre la correction au comptable le jour de
+  à un administrateur, qui ajoute un prix à une autre date, puis retire l'entrée fautive ; un article qui n'a qu'une entrée datée d'aujourd'hui ne se corrige pas à l'écran le jour même (revue P1, M1). **Deux branches** : *(i)* acceptée (**la fiche est écrite pour elle**) : le comptable demande à un
+  administrateur (ajouter à une autre date, puis retirer), et le manuel le dit (AC-18) ; *(ii)* un geste de l'écran offre la correction au comptable le jour de
   la création : cela change la règle visible (DP20 et l'écran), ajoute un geste, ses tests et ses mutations, et sort de cette
   story (nouvelle fiche ou issue). *Recommandation* : (i) ; si l'usage la rend gênante, une issue plus tard. **Question
   ouverte, au Project Lead : ne pas la trancher dans la fiche.** *Aussi à lui proposer* : donner à **#881** le milestone `v0.27.0`
@@ -720,7 +720,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 
 *(Développement du 2026-12-10, Opus 5.5, branche `story/70-1b-1-fiche-article-prix-dates`. Journaux : `kesh-gate-logs/e70/70-1b-1/`.)*
 
-**Branche Q2 : (i).** Le comptable qui s'est trompé de prix le jour de la création demande à un administrateur de retirer l'entrée, puis d'en ajouter une ; le manuel le dit ; la branche (ii) n'est pas implémentée. Q1 : option (a), relecture minimale d'*Enregistrer*, comme écrit.
+**Branche Q2 : (i).** Le comptable qui s'est trompé de prix le jour de la création demande à un administrateur d'ajouter un prix à une autre date, puis de retirer l'entrée fautive ; le manuel le dit ; la branche (ii) n'est pas implémentée. Q1 : option (a), relecture minimale d'*Enregistrer*, comme écrit.
 
 **Étape 0 (T0).** (a) sites relus ; (b) `git diff --name-only origin/main...origin/epic/100-socle-interface-suite` : `ui/table` y change (`table-sort-head.svelte` neuf, `index.ts`, `table-cell`, `table-head`, `table-header`, `table-row`) ; aucun `DateInput` : le champ de date est écrit à la main, importé `import * as Table from '$lib/components/ui/table'` ; les captures se refont après l'entrée de l'Epic 100 ; (c) `docs/manual/README.md` lu : texte neuf en sous-sections neuves du chapitre non réécrit ; (d) Q2 ouverte, branche (i).
 
@@ -733,7 +733,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 - **Mutations** (`mutations.py`, `mutations.log`) : 21 appliquées, restaurées par `git checkout` puis `touch`, **toutes rouges** — MU1, MU2, MU3, MU5, MU7, MU11, MU18, MU19, MU22, MU24, MU25, MU27, MU28, MU29, MU32, MU33, MU34, MU35, MU38, MU41, MU48. MU32 a d'abord survécu (la relecture réussie ferme déjà le panneau) : test ajouté (409 d'un retrait, relecture en échec), puis rouge. **Non jouées** (couvertes par un test, sans mutation) : MU4, MU6, MU8 à MU10, MU12 à MU17, MU20, MU21, MU23, MU26, MU30, MU31, MU36, MU37, MU39, MU40, MU42 à MU47, MU49.
 - **Défauts trouvés en route** : l'axe a relevé deux `<th>` vides du tableau des prix (corrigé : texte `sr-only`) ; le dialogue « Prix » restait à `sm:max-w-sm` (`max-w-2xl` perd contre la classe de base à partir de 640 px ; corrigé en `sm:max-w-2xl`) ; les gardes de texte ont refusé « 9999 » dans un message et dans le manuel (lu comme un numéro de compte) et « schliessen » en de-CH (réservé aux panneaux) : reformulés.
 
-**Recette visuelle (AC-17).** 19 captures, thème clair, base E2E de démonstration, dans `kesh-gate-logs/e70/70-1b-1/captures/` (script jetable conservé : `zz-captures-70-1b-1.spec.ts.txt`) : catalogue (colonne Type, bouton « Prix », `PageHeader`), « Modifier » avec prix en lecture seule, 409 « modifié entre-temps », prix changé sous la fiche, article archivé pendant la modification, TVA du loyer à la création, sélecteur réduit (types indisponibles), échec de `getProduct` (toast), dialogue « Prix » en administrateur, « Ajouter » inactif (date `0202`, montant `1.250`), date déjà portée, panneau de confirmation, 409 d'un ajout, 400 sous le montant, écriture en vol, dernière entrée, échec de lecture des prix, comptable (date passée), consultation. **Non capturés** : l'article au type non reconnu et l'article dont tous les prix sont futurs (le serveur refuse de les créer par l'API ; couverts par des tests Vitest), la marque « Taux désactivé » en `StatusBadge` (couverte par les tests de la 89-7, inchangés), le refus de relecture d'*Enregistrer* (test seul). Les captures se refont après l'entrée de l'Epic 100 (`ui/table`).
+**Recette visuelle (AC-17).** 19 captures, thème clair, base E2E de démonstration, dans `kesh-gate-logs/e70/70-1b-1/captures/` (script jetable conservé : `zz-captures-70-1b-1.spec.ts.txt`) : catalogue (colonne Type, bouton « Prix », `PageHeader`), « Modifier » avec prix en lecture seule, 409 « modifié entre-temps », prix changé sous la fiche, article archivé pendant la modification, TVA du loyer à la création, sélecteur réduit (types indisponibles), échec de `getProduct` (toast), dialogue « Prix » en administrateur, « Ajouter » inactif (date `0202`, montant `1.250`), date déjà portée, panneau de confirmation, 409 d'un ajout, 400 sous le montant, écriture en vol, dernière entrée, échec de lecture des prix, comptable (date passée), consultation. **Non capturés** : l'article au type non reconnu et l'article dont tous les prix sont futurs (l'article à prix tous futurs existe : un administrateur ajoute un prix futur, puis retire l'entrée du jour ; couverts par des tests Vitest), la marque « Taux désactivé » en `StatusBadge` (couverte par les tests de la 89-7, inchangés), le refus de relecture d'*Enregistrer* (test seul). Les captures se refont après l'entrée de l'Epic 100 (`ui/table`).
 
 **Manuel (AC-18).** Seul `carnet-d-adresses.tex` change (aucun PDF commité) ; `make fr/user-manual.pdf` compile (3 passes, stable), la sortie lue par `pdftotext` ; contrôle de forme : aucune phrase neuve de plus de 25 mots, aucune occurrence de `#NNN`, `version`, `DP`, décision, story, epic dans le texte neuf. `grep` de « 31 » ou « 32 tables » dans `docs/manual/fr` : rien (le chapitre des exports et le manuel d'administration n'écrivent pas le nombre). Le paragraphe « Qui peut modifier les prix » est réconcilié avec l'écran.
 
@@ -852,14 +852,5 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   autorisé à `features/products/`. **L4** : en-tête de statut. **L5** : l'ouverture d'un autre dialogue avance le jeton de « Modifier »
   (E4). Étiquettes de findings : P3-M1, P3-L1 à L5 de ce rapport. Passe suivante requise (Sonnet).
 - **2026-12-10 — validation close (boucle neuve ouverte par la réécriture sur main v0.26.0).** Tendance : P1 Opus 0/1/2/9 → P2 Sonnet 0/0/2/7 → P3 Opus 0/0/1/5 → P4 ciblée Haiku (commit d04abbc8b) 0/0/0/0. Recyclage déclaré au Project Lead en P3 (M1, mécanisme de verrou né du correctif P2), corrigé par le patron existant du dépôt. Axes non exercés de P4 repris par l'orchestrateur (bits-ui, manuel) : sans finding. Q2 reste ouverte au Project Lead (le développement suit la branche (i) tant qu'elle n'est pas tranchée).
-
-## Dev Agent Record
-
-### Agent Model Used
-
-### Debug Log References
-
-### Completion Notes List
-
-### File List
 - 2026-12-10 — développement (Opus 5.5) : rouge puis vert, 21 mutations rouges, contrôles locaux verts ; gate complet et E2E complet à l'orchestrateur ; statut `review`. Voir le Dev Agent Record.
+- 2026-12-10 — revue P1 (Opus) 0/0/3/7, remédiation ; M1 : texte corrigé, choix de produit posé au Project Lead. M2 : le refus serveur du dialogue « Prix » s'efface à la saisie. M3 : tests du 409 (trois cas) et du clic extérieur. L1, L2, L3, L4, L5, L6 corrigés ; L7 (vocabulaire et mise en page, cosmétique) reste, voir le rapport.

@@ -105,6 +105,7 @@ La fiche porte le nom, la description, le type, le taux de TVA et le compte de p
 \begin{itemize}
     \item À l'ouverture, Kesh relit l'article. La fiche montre le prix d'aujourd'hui, même si la liste date de la veille.
     \item Si Kesh ne peut pas lire l'article, la fiche ne s'ouvre pas et un message le dit. Réessayez.
+    \item Si la liste des types ne se charge pas, le sélecteur ne propose que le type courant. L'enregistrement reste possible.
     \item Un type non reconnu se lit «~Autre (type non reconnu)~». Il reste inchangé tant que vous ne touchez pas au sélecteur.
     \item Changer le type ne change jamais le taux de TVA. Kesh ne propose pas de compte de produit selon le type.
     \item Avant d'enregistrer, Kesh relit encore l'article. Si le prix en vigueur a changé, par exemple à minuit, l'enregistrement est refusé pour tous les rôles.
@@ -147,7 +148,7 @@ Un produit a un historique de prix. Chaque entrée porte une date de début et u
     \item Le bouton \emph{Retirer} ouvre une confirmation qui nomme l'entrée. \emph{Annuler} ferme la confirmation sans rien écrire.
     \item La dernière entrée ne se retire pas~: un produit garde toujours un prix. Un texte sous le bouton le dit.
     \item Si vous retirez l'entrée en vigueur, le prix du jour devient celui de l'entrée précédente. Sans entrée précédente, il devient celui de la plus ancienne entrée restante.
-    \item Pour corriger une entrée, retirez-la, puis ajoutez-en une autre.
+    \item Pour corriger une entrée, ajoutez d'abord un prix à une autre date, puis retirez l'entrée fautive~: la dernière entrée ne se retire pas, et une date déjà portée par une entrée ne s'ajoute pas une seconde fois.
 \end{itemize}
 
 \paragraph{Droits dans la fenêtre.} Un utilisateur en lecture seule lit les prix. Il ne voit ni \emph{Ajouter} ni \emph{Retirer}. Un comptable voit \emph{Ajouter}, mais pas \emph{Retirer}. Un administrateur voit les deux.
@@ -155,22 +156,21 @@ Un produit a un historique de prix. Chaque entrée porte une date de début et u
 \paragraph{Refus et échecs.}
 
 \begin{itemize}
-    \item Un refus d'ajout ou de retrait s'écrit dans la fenêtre. La saisie reste. L'historique est relu.
+    \item Un refus d'ajout ou de retrait s'écrit dans la fenêtre. La saisie reste. Pour un refus de date ou de montant, l'historique n'est pas relu~; pour un autre refus, il l'est.
     \item Si quelqu'un a modifié le produit entre-temps, le geste est refusé. La saisie est abandonnée, comme celle de la fiche. La confirmation de retrait ouverte se ferme. Vérifiez le tableau, puis recommencez.
     \item Si la lecture des prix échoue, la fenêtre le dit. Elle n'offre alors ni \emph{Ajouter} ni \emph{Retirer}.
-    \item Si la liste des types ne se charge pas, le sélecteur ne propose que le type courant. L'enregistrement reste possible.
     \item Pendant une écriture, les boutons d'écriture et \emph{Fermer} sont inactifs. La croix disparaît. \emph{Échap} et le clic à l'extérieur n'ont aucun effet jusqu'à la fin.
 \end{itemize}
 
 \paragraph{Qui peut modifier les prix.} L'historique des prix d'un article ne fait que s'allonger pour un comptable.
 Un comptable ajoute un prix à partir d'aujourd'hui, ou à une date future. Il ne peut pas ajouter un prix à une date passée. Il ne peut pas remplacer le prix déjà fixé pour aujourd'hui. Il ne peut pas retirer un prix de l'historique.
-Ces trois gestes sont réservés à l'administrateur. Un administrateur corrige ainsi une erreur de saisie.
+Ces trois gestes sont réservés à l'administrateur. Un administrateur corrige une erreur de saisie en ajoutant un prix à une autre date, puis en retirant l'entrée fautive. L'écran ne remplace pas un prix à sa date.
 Un refus de Kesh n'enregistre rien : ni le prix, ni le nom, ni les autres champs de l'article. Le message dit ce que le comptable peut faire à la place.
 «~Aujourd'hui~» est le jour civil en Suisse, non celui du navigateur.
 Une facture déjà émise ne change jamais quand le prix de l'article change.
 Une clé d'API d'un administrateur se comporte comme un comptable : seul un administrateur connecté (jamais une clé) réécrit l'historique.
 Un prix futur saisi par erreur ne se corrige que par un administrateur : le comptable ne le remplace ni ne le retire.
-Le jour de la création de l'article, l'interface ne permet pas au comptable de corriger un prix saisi par erreur. Il demande à un administrateur de retirer l'entrée, puis d'en ajouter une autre.
+Le jour de la création de l'article, le comptable ne peut pas corriger un prix saisi par erreur. Il le demande à un administrateur, qui ajoute un prix à une autre date (passée si besoin), puis retire l'entrée fautive. Un article qui n'a qu'une entrée, datée d'aujourd'hui, ne se corrige donc pas à l'écran le jour même.
 
 \subsection{Conditions de paiement}
 
