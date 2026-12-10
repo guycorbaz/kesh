@@ -77,8 +77,9 @@ leurs fiches.
 | 70-5-solde | dette des stories de l'epic (cinq stories : 70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5) |
 
 Depuis le découpage du 2026-12-03, l'epic compte **cinq stories** (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5), sous la
-borne de six ; les trois stories du contrat récurrent sont à l'Epic 80. La 70-1b-1 et la 70-1b-2 sont à réécrire sur
-`main` après la v0.23.1 (voir leurs fiches).
+borne de six ; les trois stories du contrat récurrent sont à l'Epic 80. La 70-1b-1 est close (2026-12-10) ; la 70-1b-2 a été **réalignée le 2026-12-10** sur
+`epic/70-factures-recurrentes` (75-2, 77-1a et `main` v0.26.0 dans la base), sa validation recommence à P1 (voir sa fiche,
+qui déclare un signal de recyclage au Project Lead).
 
 ## Dépendances
 
@@ -187,5 +188,5 @@ Décision du Project Lead du 2026-12-03 : l'epic comptait huit stories pour une 
   **80-2-lot-de-la-periode**, **80-3-rapprochement-ordres-permanents**, plus **80-4-solde**. #223 y reste entière.
   L'epic porte la **seconde migration** (tables du contrat), annoncée. Il **dépend de l'Epic 70**.
 - Les fiches 70-1b-1 et 70-1b-2 sont suspendues (« à réécrire » et « à réaligner ») jusqu'à la v0.23.1 : la 75-2 et le
-  chapitre réécrit de la 77-1a changent leur base.
+  chapitre réécrit de la 77-1a changent leur base. *(Levée le 2026-12-10 : la 70-1b-1 est close, la 70-1b-2 est réalignée.)*
 - Les lignes 70-2 à 70-4 de `sprint-status.yaml` prennent le statut `moved`.
