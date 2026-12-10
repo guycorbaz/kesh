@@ -2690,31 +2690,33 @@ async fn le_fichier_d_un_compte_suisse_porte_l_iid(pool: MySqlPool) {
 }
 
 /// D3, cas d'usage normal : un lot créé sur un compte suisse, dont le compte reçoit
-/// ensuite un IBAN étranger (ou un QR-IBAN), **rend son fichier** au premier
-/// téléchargement, avec l'ancienne identification : ni erreur nommée, ni `Invariant`.
+/// ensuite `iban`, **rend son fichier** au premier téléchargement, avec l'ancienne
+/// identification : ni erreur nommée, ni `Invariant`.
+async fn telechargement_apres_changement_d_iban(pool: &MySqlPool, iban: &str) {
+    let ctx = setup(pool).await;
+    let inv = make_invoice(pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
+    let batch_id =
+        payment_batches::create_batch(pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .unwrap()
+            .batch
+            .id;
+    poser_iban(pool, &ctx, iban).await;
+    let xml = telecharger(pool, &ctx, batch_id).await;
+    assert!(xml.contains("<Othr><Id>NOTPROVIDED</Id></Othr>"), "{iban}");
+    assert!(!xml.contains("<ClrSysMmbId>"), "{iban}");
+}
+
 #[sqlx::test(migrations = "./test-schema")]
-async fn le_telechargement_ne_refuse_jamais_un_compte_devenu_etranger_ou_a_qr_iban(
-    pool: MySqlPool,
-) {
-    for iban in [IBAN_DE, QR_IBAN] {
-        let ctx = setup(&pool).await;
-        let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
-        let batch_id = payment_batches::create_batch(
-            &pool,
-            new_batch(&ctx, vec![inv]),
-            ctx.seeded.admin_user_id,
-        )
-        .await
-        .unwrap()
-        .batch
-        .unwrap()
-        .batch
-        .id;
-        poser_iban(&pool, &ctx, iban).await;
-        let xml = telecharger(&pool, &ctx, batch_id).await;
-        assert!(xml.contains("<Othr><Id>NOTPROVIDED</Id></Othr>"), "{iban}");
-        assert!(!xml.contains("<ClrSysMmbId>"), "{iban}");
-    }
+async fn le_telechargement_ne_refuse_jamais_un_compte_devenu_etranger(pool: MySqlPool) {
+    telechargement_apres_changement_d_iban(&pool, IBAN_DE).await;
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_telechargement_ne_refuse_jamais_un_compte_devenu_a_qr_iban(pool: MySqlPool) {
+    telechargement_apres_changement_d_iban(&pool, QR_IBAN).await;
 }
 
 /// Un IBAN valide (clé recalculée) de pays `pays` dont le BBAN commence par `bban`.
