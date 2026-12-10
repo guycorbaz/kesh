@@ -195,4 +195,4 @@ le classement « exclue » d'un taux de 0 % (Q-E4).
 
 ## À l'intégration (relevé du 2026-12-10)
 
-- **Nombre de tables de l'export** : la 80-1a écrit « 33 tables » (31 de main + `leases` + `lease_rents`) dans `frontend/src/routes/(app)/export/+page.svelte` ; la 70-1b-1 (Epic 70) écrit « 32 tables » (31 + `product_prices`) et ajoute une garde G32 dans `crates/kesh-api/tests/textes_coherents.rs`. Les deux epics fusionnés donnent **34** : la branche de release recompte depuis l'exporteur et corrige le texte et la garde, des deux côtés.
+- **Nombre de tables de l'export** : la 80-1a écrit « 33 tables » (31 de main + `leases` + `lease_rents`) dans `frontend/src/routes/(app)/export/+page.svelte` ; la 70-1b-1 (Epic 70) écrit « 32 tables » (31 + `product_prices`) et ajoute la garde G32 (`crates/kesh-api/tests/textes_coherents.rs`), qui compte depuis `TABLES_EXPORTEES` : fusionnés, les deux epics donnent **34**, G32 rougira sur le texte, qui se corrige à 34 sur la branche de release.
