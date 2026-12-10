@@ -27,20 +27,22 @@ import type {
 } from './leases.types';
 
 // ---------------------------------------------------------------------------------------------
-// Liste : lecture bornée et avis (Q-5)
+// Liste : pagination (Q-5, décision de Guy du 2026-12-10)
 // ---------------------------------------------------------------------------------------------
 
-/** La liste est lue avec `limit=100`, le maximum de la route : pas de pagination à l'écran. */
-export const LEASE_LIST_LIMIT = 100;
+/** Fiches par page de la liste (le défaut de la route) ; navigation par « Précédent » / « Suivant ». */
+export const LEASE_PAGE_SIZE = 20;
 
 /**
- * Vrai quand la route compte plus de fiches que l'écran n'en montre : l'avis « seules les 100
- * premières s'affichent » se fonde sur `total` (relevé au code de la 80-1a), jamais sur la
- * longueur de la page. **Isolé ici** : si un jour la liste pagine (`Pagination`, route `offset`),
- * seul ce site et l'avis de la page changent.
+ * Lecture du formulaire pour F7 (compte proposé) et F16 (doublon) : la route donne au plus 100
+ * fiches. Angle mort assumé : au-delà, l'avertissement de doublon peut ne pas voir un doublon
+ * (sans effet sur les comptes).
  */
-export function leaseListTruncated(total: number, shown: number): boolean {
-	return total > shown;
+export const LEASE_LOOKUP_LIMIT = 100;
+
+/** L'`offset` de la dernière page non vide : où revenir quand la page courante s'est vidée. */
+export function lastPageOffset(total: number, limit: number): number {
+	return total <= 0 ? 0 : Math.floor((total - 1) / limit) * limit;
 }
 
 // ---------------------------------------------------------------------------------------------
