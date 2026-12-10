@@ -1,6 +1,6 @@
 # Story 77-18 : Manuel d'administration, « Configuration » en langage clair
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-09 (Sonnet 5.5), selon le gabarit des fiches 77-17 et 77-23, dans le worktree `kesh-77-18`, branche `story/77-18-admin-configuration` (partie de `origin/main` à
 `60e5e665a`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Aucune compilation ni aucun gate lancé pour écrire la fiche : les mesures sont celles de
