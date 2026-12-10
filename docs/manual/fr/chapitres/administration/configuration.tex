@@ -1,389 +1,669 @@
 %%─────────────────────────────────────────────────────────────────────────────
+% Dans ce chapitre, un tiret bas d'un nom de variable autorise une coupure de ligne :
+% les noms, longs, ne débordent pas des colonnes. L'ancienne définition revient à la fin.
+\let\keshsavedunderscore\_
+\renewcommand{\_}{\textunderscore\allowbreak}
+% Tableau des variables d'un thème : variable, défaut, bornes, effet. Les noms
+% restent d'une pièce (la garde de configuration lit ces jetons).
+\newenvironment{keshvariables}{%
+    \footnotesize\setlength{\LTpre}{0.3em}\setlength{\LTpost}{0.3em}%
+    \renewcommand{\arraystretch}{1.15}%
+    \xltabular{\linewidth}{@{}>{\ttfamily\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \keshtableheader{Variable} & \keshtableheader{Défaut} & \keshtableheader{Bornes} & \keshtableheader{Effet} \\
+    \midrule
+    \endhead
+}{%
+    \bottomrule
+    \endxltabular
+}
+
+\Needspace{12\baselineskip}
 \section{Configuration}\label{sec:configuration}
+\keshdebuttroisparties
+\sloppy % commandes et chemins en police fixe : étirer les espaces plutôt que déborder
 
-\subsection{Variables d'environnement complètes}\label{sec:env-vars}
+%%── 1 ──
+\subsection{Variables d'environnement}\label{sec:env-vars}
 
-Toute la configuration Kesh passe par des variables d'environnement, conformément à la philosophie \href{https://12factor.net/config}{Twelve-Factor App}.
+\keshconcept
 
-\begin{sloppypar}
-\textbf{Comment \keshpath{.env} atteint Kesh.} Docker Compose lit \keshpath{.env} pour remplir les \texttt{\$\{…\}} du fichier compose ; il ne le transmet pas au conteneur. \textbf{Seules les variables listées sous \texttt{environment:} du service \texttt{kesh-api} atteignent Kesh.} Les compose fournis les listent toutes, sauf \texttt{KESH\_STATIC\_DIR} et \texttt{KESH\_LOCALES\_DIR} (fixées par l'image Docker) et \texttt{KESH\_TEST\_MODE} (jamais en production). Une modification de \keshpath{.env} s'applique par \keshcommand{docker compose up -d}, \textbf{pas} par \keshcommand{docker compose restart}, qui redémarre le conteneur avec son environnement d'origine. Avec les compose fournis, une variable facultative que \keshpath{.env} ne pose pas, ou laisse vide, prend son défaut, sans avertissement. Plus généralement, une ligne laissée vide vaut une ligne absente, sauf, sous Docker, \texttt{KESH\_LOG\_FILE\_PATH} (vide = pas de journal fichier, absente = le défaut du compose ; hors Docker, vide et absente désactivent toutes deux le journal fichier) ; les espaces de tête et de fin sont ignorés.
-\end{sloppypar}
+Toute la configuration de Kesh passe par des variables d'environnement. Avec Docker Compose, vous les posez dans le fichier \keshpath{.env}, à côté du fichier compose. % R960
+Les fichiers compose fournis transmettent à Kesh presque toutes les variables.
 
-\begin{sloppypar}
-\textbf{Une valeur qui contient \texttt{\$} se met entre apostrophes simples} (\texttt{KESH\_SMTP\_PASSWORD='pa\$word'}), notamment pour \texttt{KESH\_SMTP\_PASSWORD} — sinon Compose la tronque au \texttt{\$}, avec un seul avertissement à \keshcommand{docker compose up}. L'écriture \texttt{\$\$} n'échappe le \texttt{\$} que pour Compose (un \keshcommand{cargo run} hors Docker lit \texttt{pa\$\$word} comme \texttt{pa}). Attention : \keshcommand{docker compose config} réaffiche tout \texttt{\$} en \texttt{\$\$} — ce n'est pas la valeur reçue par Kesh.
-\end{sloppypar}
+Le dépôt en fournit deux. Le compose avec MariaDB est \keshpath{docker-compose.yml}. Le compose du NAS, sans MariaDB, est \keshpath{docker-compose.prod.yml}~: l'installation sur Synology (\S\ref{sec:synology}) l'enregistre sous le nom \keshpath{docker-compose.yml}.
 
-\begin{sloppypar}
-Les tableaux ci-dessous listent \textbf{toutes} les variables lues par
-\texttt{kesh-api} (référence : \texttt{crates/kesh-api/src/config.rs} et
-\texttt{main.rs}), par thème. Une valeur hors borne ou invalide déclenche un
-warning au démarrage et retombe sur le défaut ; les variables « obligatoires »
-font échouer le démarrage si absentes ou vides.
-\end{sloppypar}
+Ouvrez votre fichier \keshpath{docker-compose.yml} et cherchez un service \texttt{mariadb:}. Si vous en trouvez un, c'est le compose avec MariaDB, même sur un NAS~: ce chapitre vous parle de \keshpath{docker-compose.yml}. Sinon, c'est le compose du NAS~: appliquez-lui ce que ce chapitre dit de \keshpath{docker-compose.prod.yml}. % R960
 
-\paragraph{Obligatoires (démarrage refusé si absentes ou vides).}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lX}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} \\
-    \midrule
-    DATABASE\_URL & URL de connexion MariaDB : \texttt{mysql://USER:PASS@}\allowbreak\texttt{HÔTE:PORT/BASE}. \\
-    KESH\_JWT\_SECRET & Secret HS256 des JWT. \textbf{$\geq$ 32 octets}. Générer : \keshcommand{openssl rand -hex 32}. Les espaces de tête et de fin ne font pas partie du secret et ne comptent pas dans les 32 octets. Rejeté s'il contient \texttt{change-me} ou \texttt{GENERATE\_ME} (sans égard à la casse), ou s'il est un gabarit entre chevrons \texttt{<…>}. \\
-    \bottomrule
-\end{tabularx}
+\keshmiseenoeuvre
 
-\begin{sloppypar}
-\emph{Note} — \texttt{MARIADB\_ROOT\_PASSWORD}, \texttt{MARIADB\_USER},
-\texttt{MARIADB\_PASSWORD}, \texttt{MARIADB\_DATABASE} ne sont pas lues par
-\texttt{kesh-api} : elles configurent le \textbf{conteneur MariaDB} de
-\keshpath{docker-compose.yml}, qui en compose \texttt{DATABASE\_URL}. Les deux
-mots de passe y sont \textbf{obligatoires} (sans eux, Compose refuse de
-démarrer) et ne sont lus par MariaDB qu'à la \textbf{création} de la base ---
-pour les changer : \S\ref{sec:mariadb-mdp}. \keshpath{docker-compose.prod.yml}
-ne les lit pas : \texttt{DATABASE\_URL} y vient de \keshpath{.env} (mot de passe
-hexadécimal).
-\end{sloppypar}
-
-\paragraph{Serveur \& réseau.}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_HOST & Adresse d'écoute (\texttt{0.0.0.0} en Docker, reverse proxy en frontal). & \texttt{127.0.0.1} \\
-    KESH\_PORT & Port d'écoute (0/invalide $\to$ 80). & \texttt{80} \\
-    KESH\_STATIC\_DIR & Répertoire du SPA compilé servi en fallback. Fixé par l'image Docker (\texttt{/app/static}) ; \texttt{frontend/build} hors Docker. & \texttt{frontend/build} \\
-    KESH\_LOCALES\_DIR & Répertoire des traductions (FTL). Fixé par l'image Docker (\texttt{/app/locales}) ; dossier du dépôt hors Docker. & \emph{embarqué} \\
-    KESH\_LANG & Langue de l'interface (locale de l'installation : \texttt{fr}/\texttt{de}/\texttt{it}/\texttt{en}). & \texttt{fr} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{Compte administrateur \& onboarding.}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_ADMIN\_USERNAME & Admin bootstrap (base vide) \emph{ou} recovery break-glass. Vide $\to$ onboarding \texttt{/setup}. & \emph{vide} \\
-    KESH\_ADMIN\_PASSWORD & Mot de passe admin. Si renseigné : $\geq$ 12 caractères, refusé s'il vaut \texttt{changeme}, contient \texttt{GENERATE\_ME} ou est un gabarit entre chevrons \texttt{<…>}. & \emph{vide} \\
-    KESH\_PRODUCTION\_RESET & Autorise la réinitialisation d'une \textbf{démonstration} au-delà de l'étape 2 --- donc \textbf{toute} sortie de la démonstration, qui est à l'étape 3 (une installation de production ne l'est jamais). À poser le temps de la réinitialisation, puis à retirer, chaque fois suivi de \keshcommand{docker compose up -d} (\keshcommand{restart} ne relit pas \keshpath{.env}) ; la réinitialisation vide alors \textbf{toutes} les données de la société. Valeurs \texttt{1}, \texttt{true}, \texttt{yes}, \texttt{on}, sans casse. & \texttt{false} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{Authentification, session \& sécurité.}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_JWT\_EXPIRY\_MINUTES & Durée du jeton d'accès (et de son cookie)~: rythme des renouvellements ; ne fixe pas la fin de session. Borne [1, 1440]. & \texttt{15} \\
-    KESH\_REFRESH\_TOKEN\_MAX\_LIFETIME\_DAYS & Durée de vie du \emph{cookie} de renouvellement, reposé à chaque renouvellement ; aucune durée absolue ne borne la session d'un utilisateur actif. Borne [1, 365]. & \texttt{30} \\
-    KESH\_RATE\_LIMIT\_WINDOW\_MINUTES & Fenêtre de comptage des échecs login. Borne [1, 1440]. & \texttt{15} \\
-    KESH\_RATE\_LIMIT\_MAX\_ATTEMPTS & Échecs login par IP avant blocage. Borne [1, 100]. & \texttt{5} \\
-    KESH\_RATE\_LIMIT\_BLOCK\_MINUTES & Durée de blocage d'une IP. Borne [1, 1440]. & \texttt{30} \\
-    KESH\_PASSWORD\_MIN\_LENGTH & Longueur min. des mots de passe. Borne [8, 128]. & \texttt{12} \\
-    KESH\_COOKIE\_SECURE & Flag \texttt{Secure} des cookies (\texttt{true}/\texttt{false}). \textbf{\texttt{false} uniquement en LAN HTTP strict}. & \texttt{true} \\
-    \bottomrule
-\end{tabularx}
-
-\begin{sloppypar}
-Depuis la 0.17.3, \textbf{l'ancienne variable de durée d'inactivité n'est plus lue} (voir le journal des modifications de la 0.17.3)~: la durée se règle dans l'interface (\S\ref{sec:duree-inactivite}). Retirez-la de votre \keshpath{.env} et de votre \keshpath{docker-compose.yml}. Si vous aviez posé \texttt{KESH\_JWT\_EXPIRY\_MINUTES=480} pour contourner \#876, retirez-le aussi.
-\end{sloppypar}
-
-\paragraph{Journalisation.}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    RUST\_LOG & Niveau/directives (\texttt{trace}..\texttt{error}). Baseline \texttt{sqlx=warn} maintenue en \texttt{debug} (anti-fuite SQL). & \texttt{info} \\
-    KESH\_LOG\_FILE\_PATH & Fichier de log (rotation). Vide $\to$ stdout seul. & \emph{\S\ref{sec:logs-fichier}} \\
-    KESH\_LOG\_FILE\_ROTATION & \texttt{daily}/\texttt{hourly}/\texttt{never}. & \texttt{daily} \\
-    KESH\_LOG\_FILE\_MAX\_FILES & Fichiers de log conservés. & \texttt{7} \\
-    KESH\_LOG\_FILE\_FORMAT & \texttt{pretty}/\texttt{json}. & \texttt{pretty} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{Import bancaire, export \& sauvegarde.}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_BANK\_IMPORT\_MAX\_MB & Taille max fichier bank-import (CAMT.053/CSV), MiB. Borne [1, 100]. & \texttt{10} \\
-    KESH\_ADMIN\_EXPORT\_INMEM\_MB & Plafond en mémoire de l'export \texttt{.keshbackup} (au-delà : débordement dans un temporaire du dossier de sauvegarde). Borne [1, 2048]. & \texttt{50} \\
-    KESH\_ADMIN\_IMPORT\_MAX\_MB & Taille max upload \texttt{.keshbackup} à l'import (à relever avec le proxy inverse). Borne [1, 10240]. & \texttt{2048} \\
-    KESH\_ADMIN\_BACKUP\_DIR & Dossier de la sauvegarde de sécurité pré-import, des sauvegardes automatiques (sous-dossier \texttt{auto/}, depuis la 0.15.0), des sauvegardes avant mise à jour (sous-dossier \texttt{pre-upgrade/}, depuis la 0.17.4) et des temporaires de l'export et de l'import, monté sur \texttt{./backup} par les compose fournis. Hors Docker : un dossier inscriptible. Vide = défaut. & \texttt{/data/backup} \\
-    KESH\_SKIP\_PRE\_UPGRADE\_BACKUP & Depuis la 0.17.4 : migrer \textbf{sans} la sauvegarde avant mise à jour, en connaissance de cause (\S\ref{sec:sauvegarde-avant-maj}). Ne vaut que si la valeur est \textbf{exactement} la version du binaire ; toute autre valeur est ignorée. À retirer après la mise à jour. & \textit{(vide)} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{Documents à traiter : import depuis un dossier (\S\ref{sec:inbox-import}).}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_DOCUMENTS\_DIR & Archivage des \textbf{documents fournisseur} importés (avec ou sans QR-code, depuis la 0.14.0) \textbf{et des PDF de factures émises} (\texttt{\{sha256\}.\{ext\}}, hors DB) --- \textbf{à sauvegarder}. & \texttt{/data/documents} \\
-    KESH\_INBOX\_DIR & Dossier inbox scruté à l'import. & \texttt{/data/inbox} \\
-    KESH\_INBOX\_MAX\_FILE\_BYTES & Taille max d'un fichier inbox (octets). Borne [1, 524288000]. & \texttt{26214400} \\
-    KESH\_INBOX\_MAX\_FILES\_PER\_RUN & Fichiers par déclenchement d'import. Borne [1, 10000]. & \texttt{200} \\
-    KESH\_INBOX\_MAX\_PDF\_PAGES & Pages PDF rendues par fichier (anti-DoS). Borne [1, 500]. & \texttt{20} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{E-mails sortants (SMTP) : envoi de factures et recovery de mot de passe.}\mbox{}\\
-La configuration SMTP sert \textbf{deux fonctions indépendantes} (v0.6) :
-l'\textbf{envoi de factures par e-mail} s'active dès que les quatre variables
-\texttt{KESH\_SMTP\_HOST/USER/PASSWORD/FROM} sont renseignées (sans elles, le
-bouton d'envoi est simplement grisé — jamais de refus de démarrage) ; le
-\textbf{recovery de mot de passe} exige \emph{en plus}
-\texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} et \texttt{KESH\_PUBLIC\_BASE\_URL}
-— et là, si le flag est actif, la config complète est \textbf{obligatoire}
-(démarrage refusé sinon).\par\noindent
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_FEATURE\_FORGOT\_PASSWORD & Active le recovery par email (sinon : break-glass via \texttt{KESH\_ADMIN\_*}). & \texttt{false} \\
-    KESH\_SMTP\_HOST & Hôte SMTP (sans port). & \emph{vide} \\
-    KESH\_SMTP\_PORT & Port SMTP (587 = STARTTLS). Borne [1, 65535]. & \texttt{587} \\
-    KESH\_SMTP\_USER & Utilisateur SMTP. & \emph{vide} \\
-    KESH\_SMTP\_PASSWORD & Secret SMTP (masqué dans les logs). & \emph{vide} \\
-    KESH\_SMTP\_FROM & Adresse expéditrice (email valide). & \emph{vide} \\
-    KESH\_SMTP\_TLS & STARTTLS sur la connexion. & \texttt{true} \\
-    KESH\_PUBLIC\_BASE\_URL & Base publique du lien de reset. & \emph{vide} \\
-    \bottomrule
-\end{tabularx}
-
-\noindent Un envoi (facture, rappel, lien de réinitialisation) que le serveur d'envoi ne conclut pas en \textbf{45 secondes} est abandonné et annoncé en échec. L'e-mail peut toutefois être parti si le serveur a tardé à répondre après avoir reçu le message : Kesh ne l'enregistre alors pas comme envoyé, et il faut vérifier avant de renvoyer (au pire, le destinataire reçoit deux messages). Un envoi \emph{par lot} de rappels s'arrête en outre au bout de \textbf{60 secondes} ou à la première échéance atteinte : les factures restantes ne sont pas tentées. La réponse d'un lot peut ainsi attendre jusqu'à environ \textbf{105 secondes} : un proxy inversé placé devant Kesh (\S\ref{sec:reverse-proxy}) doit attendre au moins aussi longtemps, faute de quoi il rend une erreur alors que Kesh poursuit ses envois ; le délai du portail de DSM n'étant pas documenté, vérifiez les rappels envoyés avant de relancer un lot.
-
-\paragraph{Téléchargement des transactions PayPal par l'API.}\mbox{}\\
-Une série de trois variables par compte PayPal, \texttt{n} de 1 à 9~; une
-série entièrement vide est absente, une série incomplète refuse le démarrage
-(détail~: \S\ref{sec:paypal-api}).\par\noindent
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_PAYPAL\_<n>\_ACCOUNT & Libellé du compte PayPal, identique à celui des comptes bancaires de Kesh. & \emph{vide} \\
-    KESH\_PAYPAL\_<n>\_CLIENT\_ID & Identifiant client de l'application PayPal (\textbf{secret}). & \emph{vide} \\
-    KESH\_PAYPAL\_<n>\_SECRET & Secret de l'application PayPal (\textbf{secret} --- jamais journalisé). & \emph{vide} \\
-    KESH\_PAYPAL\_BASE\_URL & Hôte de l'API (\texttt{https}). & \texttt{https://api-m.paypal.com} \\
-    KESH\_PAYPAL\_PARALLEL & Requêtes simultanées, de 1 à 6. & \texttt{1} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{Téléchargement des versements Stripe par l'API.}\mbox{}\\
-Une série de deux variables par compte Stripe, \texttt{n} de 1 à 9~; une
-série entièrement vide est absente, une série incomplète ou une clé qui n'est
-pas restreinte refuse le démarrage (détail~: \S\ref{sec:stripe-api}).\par\noindent
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_STRIPE\_<n>\_ACCOUNT & Libellé du compte Stripe, identique à celui des comptes bancaires de Kesh. & \emph{vide} \\
-    KESH\_STRIPE\_<n>\_KEY & Clé restreinte en lecture, \texttt{rk\_live\_…} ou \texttt{rk\_test\_…} (\textbf{secret} --- jamais journalisé). & \emph{vide} \\
-    KESH\_STRIPE\_BASE\_URL & Hôte de l'API (\texttt{https}). & \texttt{https://api.stripe.com} \\
-    KESH\_STRIPE\_PARALLEL & Versements lus en même temps (et requêtes simultanées), de 1 à 6. & \texttt{1} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{Développement / test (jamais en production).}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_TEST\_MODE & Expose \texttt{/api/v1/\_test/*} (reset+seed). \texttt{true}/\texttt{1} + bind loopback obligatoire. & \texttt{false} \\
-    \bottomrule
-\end{tabularx}
-
-\paragraph{Chemins host des bind mounts (\texttt{docker-compose}, pas lus par l'app).}\mbox{}\\
-Où les dossiers du conteneur sont montés sur l'hôte, pour un accès depuis le PC
-(SMB / Synology Drive). Ce tableau vaut pour \keshpath{docker-compose.yml}
-\textbf{seul} : pointez alors vers un dossier partagé DSM (\texttt{/volume1/...}).
-Avec \keshpath{docker-compose.prod.yml} (installation Synology de ce manuel), les
-montages sont fixes --- \keshpath{./inbox}, \keshpath{./documents}, \keshpath{./log}
-et \keshpath{./backup} dans le répertoire du compose --- et ces trois variables sont
-\textbf{sans effet} (une version configurable est suivie par l'issue \#558). Les deux
-compose montent en outre \keshpath{./backup} sur \texttt{/data/backup} (sauvegarde de
-sécurité pré-import, \S\ref{sec:backup-ui-keshbackup}), \textbf{sans} variable
-d'hôte : ce montage n'a pas de ligne dans le tableau.\par\noindent
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Monte sur} & \keshtableheader{Défaut host} \\
-    \midrule
-    KESH\_INBOX\_HOST\_DIR & \texttt{/data/inbox} & \texttt{./inbox} \\
-    KESH\_DOCUMENTS\_HOST\_DIR & \texttt{/data/documents} & \texttt{./documents} \\
-    KESH\_LOG\_HOST\_DIR & \texttt{/var/log/kesh} & \texttt{./log} \\
-    \bottomrule
-\end{tabularx}
-
-\subsubsection{Documents à traiter : import depuis un dossier}
-\label{sec:inbox-import}
-
-Kesh importe les documents fournisseurs (PDF ou images PNG, JPEG) déposés dans un
-dossier, cherche un Swiss QR Code côté serveur et place chaque document dans la liste
-« Documents à traiter ». Depuis la 0.14.0, \textbf{tout document entre}, avec ou sans
-QR-code~: un document sans QR, ou dont le QR est inexploitable, entre sans les données
-du QR~; l'IBAN et la référence de la facture se saisissent alors à la main, et se
-contrôlent (manuel utilisateur, \emph{Saisir une facture fournisseur}). La facture se crée
-à côté du document, sur la page de saisie. Restent refusés (sous-dossier \texttt{failed/})~: un type hors
-PDF/PNG/JPEG ou dont le contenu ne correspond pas à l'extension, une image illisible, un
-fichier trop volumineux, un lien symbolique, un doublon, une erreur de lecture~; depuis la
-0.17.6, le rapport d'import nomme chaque fichier, et pour un doublon le document déjà
-importé. Deux
-dossiers sont à configurer, montés en volumes persistants (cf. \texttt{docker-compose}) :
-
-\begin{itemize}
-    \item \texttt{KESH\_INBOX\_DIR} (défaut \texttt{/data/inbox}) — le dossier où
-    déposer les fichiers de factures. Sur un NAS Synology, montez-y un
-    \textbf{dossier partagé} accessible via File Station (par ex. un bind mount
-    \texttt{./inbox:/data/inbox}) pour pouvoir y glisser vos factures. À l'import
-    réussi, le fichier d'origine est \textbf{supprimé} de l'inbox (la copie
-    archivée fait foi) ; les fichiers en échec sont déplacés dans le
-    sous-dossier \texttt{failed/}, renommés \texttt{\{nom\}\_\{8 caractères\}.\{ext\}}
-    (huit caractères de l'empreinte du contenu, ou tirés au hasard pour un échec
-    survenu avant sa lecture) pour qu'un homonyme n'écrase pas le précédent. Kesh ne
-    vide \textbf{jamais} ce sous-dossier : il se vide à la main, et grossit sinon d'un
-    fichier par échec (il n'est pas dans le \texttt{.keshbackup},
-    \S\ref{sec:backup-ui-keshbackup}).
-    \item \texttt{KESH\_DOCUMENTS\_DIR} (défaut \texttt{/data/documents}) — le
-    dossier d'archivage des \textbf{documents fournisseur} (copies des fichiers
-    importés, nommées \texttt{\{sha256\}.\{ext\}}~; depuis la 0.14.0, tout document
-    déposé y entre, avec ou sans QR, et en devient la majeure partie --- jusqu'à
-    \texttt{KESH\_INBOX\_MAX\_FILE\_BYTES} par fichier, retiré de la liste ou non)
-    \textbf{et des PDF de factures émises} : depuis la
-    v0.12.1, le PDF d'une facture est figé au premier téléchargement ou envoi et
-    conservé ici (\texttt{\{sha256\}.pdf}). Ce sont des \textbf{pièces à conserver},
-    que la base ne contient pas : ce dossier \textbf{doit être sauvegardé avec la
-    base} (cf. \S\ref{sec:pdf-factures-sauvegarde}). \textbf{Ne jamais} pointer ces deux dossiers
-    vers \texttt{/tmp} : leur contenu serait perdu au redémarrage du conteneur.
-\end{itemize}
-
-\paragraph{Note Synology (chemins symboliques).} Sur DSM, un dossier partagé
-comme \texttt{/data/inbox} est souvent un lien symbolique vers
-\texttt{/volume1/.../inbox}. Kesh canonicalise automatiquement les chemins au
-démarrage pour que le contrôle anti-traversal fonctionne — aucune action requise.
-
-\paragraph{Réglage \texttt{KESH\_INBOX\_MAX\_PDF\_PAGES}.} Le décodage des PDF
-rend chaque page en image (via la bibliothèque native pdfium) jusqu'à trouver une
-QR-facture. Les pages, jusqu'à cette borne, sont rendues d'abord à 72~dpi~; depuis la
-0.17.0, si aucune ne livre de QR-facture, celles qui se sont rendues le sont une seconde
-fois, à la plus haute résolution que permet la borne de 2000~pixels par côté, au plus
-300~dpi (environ 170~dpi pour une A4)~; une page qui dépasse déjà cette borne dans les deux
-sens, aux mêmes proportions, n'est pas rendue une seconde fois, son premier rendu donnant la
-même image. Sur des scans de test, ce second rendu lit des QR-factures que le premier
-manquait~; une pièce réelle peut encore y échapper. Un document sans QR-facture lisible coûte donc \textbf{deux rendus par
-page}~: mesuré sur une station de développement, de l'ordre de 0,1~s par page scannée
-(0,4~s pour une page portant une douzaine de QR d'un autre usage), et sensiblement plus
-sur un NAS. Augmentez cette borne si vos factures dépassent 20 pages ; diminuez-la pour
-limiter la charge sur des PDF volumineux. La relever augmente ce coût d'autant~: elle va
-jusqu'à 500, et un seul document de quelques dizaines de pages scannées peut alors, à lui
-seul, dépasser le délai de l'écran.
-
-\paragraph{La durée d'un import.} L'import d'un dossier se fait en \textbf{une seule
-requête} synchrone~: l'écran \emph{Documents à traiter} l'attend jusqu'à 300~s, comme le
-proxy nginx de l'exemple documenté (\texttt{proxy\_read\_timeout 300s},
-\S\ref{sec:reverse-proxy}). \textbf{Derrière le proxy inversé de DSM} (Application Portal),
-aucun délai n'est documenté~: un import long peut y être coupé plus tôt --- vérifiez, pour
-la version de DSM utilisée, le délai que le proxy admet, comme pour la sauvegarde
-d'installation. Quand le navigateur ou le proxy abandonne la requête, \textbf{l'import
-s'arrête au fichier en cours}~: les documents déjà traités sont dans la liste, les autres
-restent dans le dossier et sont repris à l'import suivant (le fichier en cours peut y
-revenir en échec comme doublon, il est déjà dans la liste). Depuis la 0.17.0, la
-connexion à la base qui tient le verrou de l'import est fermée à l'abandon, ce qui rend
-le verrou~; jusqu'à la 0.16.x, elle retournait au pool en le gardant, et l'import suivant
-pouvait répondre « Un import est déjà en cours » jusqu'à ce que cette connexion soit
-fermée (après dix minutes d'inactivité, ou trente minutes après son ouverture si elle
-resservait~; issue \#863). Pour des
-documents scannés nombreux, faites-les déposer par petits lots, ou réduisez
-\texttt{KESH\_INBOX\_MAX\_FILES\_PER\_RUN} (défaut 200).
-
-\paragraph{Limitations connues.}
-\begin{itemize}
-    \item La bibliothèque pdfium n'est pas isolée : un PDF gravement malformé
-    peut faire planter le processus serveur (le conteneur redémarre alors
-    automatiquement). Limitez l'inbox aux fichiers de confiance.
-    \item L'inbox est un dossier \textbf{unique} par instance.
-\end{itemize}
-
-\subsubsection{Monitoring}
-
-Kesh n'expose pas encore d'endpoint de métriques Prometheus ni d'intégration
-Sentry en v0.x. Le monitoring se fait via le \textbf{healthcheck} \texttt{/health}
-(état DB + version, utilisé par le \texttt{healthcheck} Docker) et les
-\textbf{logs} (\S\ref{sec:logs-fichier}).
-
-\subsection{Configuration des logs fichier}\label{sec:logs-fichier}
-
-Depuis la version 0.1.1, Kesh peut écrire ses logs dans un fichier avec rotation native, \textbf{en plus} de la sortie standard consultable via \keshcommand{docker logs kesh-api}. C'est utile car la rétention de \texttt{docker logs} est purgée à chaque recréation du conteneur, alors qu'un fichier persiste et peut être inclus dans le backup.
-
-En production (\keshpath{docker-compose.prod.yml}), cette sortie est \textbf{activée par défaut} : les logs sont écrits dans le dossier \keshpath{/var/log/kesh/} à l'intérieur du conteneur, monté sur le répertoire \keshpath{./log/} de l'hôte (à côté du \keshpath{.env} et de la base, donc couvert par le même backup). Avec la rotation quotidienne (le défaut), le fichier du jour s'appelle \keshpath{kesh.\allowbreak AAAA-MM-JJ.log}, la date étant en \textbf{UTC} ; la rotation horaire donne \keshpath{kesh.\allowbreak AAAA-MM-JJ-HH.log} ; le préfixe et le suffixe viennent de \texttt{KESH\_LOG\_FILE\_PATH}. Le fichier d'un nouveau jour n'est créé qu'à la première écriture.
-
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_LOG\_FILE\_PATH & Chemin du fichier de log : dossier, préfixe et suffixe (rotation quotidienne ou horaire : le nom reçoit la date entre le préfixe et le suffixe ; \texttt{never} : le nom reste tel quel ; sans suffixe, \keshpath{/var/\allowbreak log/\allowbreak kesh/\allowbreak kesh} donne \keshpath{kesh.\allowbreak AAAA-MM-JJ}). \textbf{Vide} = logs fichier désactivés (sortie standard uniquement). & \texttt{/var/log/kesh/kesh.log} (en prod) \\
-    KESH\_LOG\_FILE\_ROTATION & Stratégie de rotation : \texttt{daily}, \texttt{hourly} ou \texttt{never}. & \texttt{daily} \\
-    KESH\_LOG\_FILE\_MAX\_FILES & Nombre de fichiers conservés. Ignoré si rotation = \texttt{never}. & \texttt{7} \\
-    KESH\_LOG\_FILE\_FORMAT & Format : \texttt{pretty} (lisible) ou \texttt{json} (ingestion outillée). & \texttt{pretty} \\
-    \bottomrule
-\end{tabularx}
-
-\begin{keshwarning}
-Le conteneur \texttt{kesh-api} s'exécute en tant que \texttt{root}, donc le répertoire \keshpath{./log/} et ses fichiers appartiennent à \texttt{root:root} sur l'hôte NAS. Hyper Backup (qui tourne en root) les sauvegarde sans problème. Pour consulter les logs avec un compte non-root, utilisez \keshcommand{sudo tail -F ./log/kesh.\$(date -u +\%F).log}, qui vaut pour la rotation quotidienne (avec la rotation horaire, \keshcommand{+\%F-\%H} remplace \keshcommand{+\%F}~; avec \texttt{never}, le fichier est \keshpath{kesh.log}). Le nom est calculé une fois à l'appel : relancez la commande après minuit UTC. \texttt{tail -F} attend le fichier d'un nouveau jour si la première écriture n'a pas encore eu lieu, là où \texttt{tail -f} s'arrêterait sur une erreur. Ou ajustez les permissions du répertoire.
-\end{keshwarning}
-
-Pour \textbf{désactiver} les logs fichier (sortie standard uniquement), définir \keshcommand{KESH\_LOG\_FILE\_PATH=} (valeur vide) dans le \keshpath{.env}.
-
-\subsection{Configuration MariaDB}
-
-\subsubsection{Paramètres recommandés}
-
-Modifier la configuration MariaDB pour optimiser l'usage Kesh. Créer \keshpath{/etc/mysql/mariadb.conf.d/99-kesh.cnf} :
-
+\begin{keshetapes}
+    \item Ouvrez le fichier \keshpath{.env} du dossier de l'installation.
+    \item Posez ou changez une ligne \texttt{NOM=valeur}.
+    \item Appliquez le changement~:
 \begin{lstlisting}[language=bash]
-[mariadb]
-# Encodage strict pour la conformite Unicode (factures multilingues)
-character-set-server  = utf8mb4
-collation-server      = utf8mb4_unicode_ci
+docker compose up -d
+\end{lstlisting}
+    \item Lisez la fin du journal pour voir si Kesh a démarré~:
+\begin{lstlisting}[language=bash]
+docker compose logs --tail=50 kesh-api
+\end{lstlisting}
+\end{keshetapes}
 
-# Niveau d'isolation : laisser REPEATABLE READ (defaut MariaDB).
-# Kesh protege ses operations critiques (numerotation des
-# factures, rapprochement bancaire) par des verrous de ligne
-# (SELECT ... FOR UPDATE) et des verrous nommes, et relance
-# automatiquement une operation interrompue par un
-# interblocage (jusqu'a trois tentatives).
-transaction-isolation = REPEATABLE-READ
+\keshregles
 
-# Detection des interblocages : laisser innodb_deadlock_detect
-# a sa valeur par defaut (ON). Desactivee, un interblocage n'est
-# plus detecte : il attend innodb_lock_wait_timeout et finit en
-# erreur, sans relance.
+\begin{itemize}
+    \item Seules les variables listées sous \texttt{environment:} du service \texttt{kesh-api} atteignent Kesh. Compose lit \keshpath{.env} pour remplir les \texttt{\$\{…\}} du compose, et ne le transmet pas au conteneur. % R961
+    \item Les fichiers compose fournis listent toutes les variables, sauf trois. L'image fixe \texttt{KESH\_STATIC\_DIR} et \texttt{KESH\_LOCALES\_DIR}. \texttt{KESH\_TEST\_MODE} ne sert jamais en production. % R962
+    \item Les séries PayPal et Stripe de 4 à 9 manquent aussi aux compose~: ajoutez-les à la main (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}). % R962
+    \item \keshcommand{docker compose up -d} applique un changement de \keshpath{.env}. \keshcommand{docker compose restart} ne le relit pas. % R963
+    \item Une variable facultative absente de \keshpath{.env}, ou laissée vide, prend son défaut. Kesh n'avertit pas. % R964
+    \item Les espaces de tête et de fin d'une valeur sont ignorés. % R966
+    \item Une valeur qui contient \texttt{\$} se met entre apostrophes simples, par exemple \texttt{KESH\_SMTP\_PASSWORD='pa\$word'}. Sinon Compose la tronque au \texttt{\$}. % R967
+    \item L'écriture \texttt{\$\$} ne protège pas le \texttt{\$} quand Kesh lit lui-même le fichier, hors Docker~: la valeur \texttt{pa\$\$word} y devient \texttt{pa}. % R968
+    \item Hors Docker, Kesh lit lui-même un fichier \keshpath{.env}. Il le cherche dans le dossier courant, puis dans les dossiers parents. % R970
+    \item Hors Docker, une variable déjà posée dans l'environnement l'emporte sur \keshpath{.env}. % R970
+    \item Hors Docker, mettez entre apostrophes une valeur qui contient une espace~: sinon Kesh cesse de lire \keshpath{.env} à cette ligne, sans avertir. % R970
+    \item Une valeur numérique hors de ses bornes, ou qui n'est pas un nombre, n'arrête pas Kesh~: il avertit au journal et prend le défaut. Quelques variables refusent au contraire le démarrage (\S\ref{sec:refus-demarrage}). % R971 R992
+\end{itemize}
 
-# Mode SQL strict pour eviter les coercions silencieuses
-sql_mode = STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION,ERROR_FOR_DIVISION_BY_ZERO
+%%── 2 ──
+\subsection{Les deux variables obligatoires}
 
-# Innodb buffer pool (~ 50% de la RAM disponible)
-innodb_buffer_pool_size = 1G
-innodb_log_file_size    = 256M
-innodb_flush_log_at_trx_commit = 1
-innodb_flush_method     = O_DIRECT
+\keshconcept
 
-# Logs lents pour audit performance
-slow_query_log          = 1
-slow_query_log_file     = /var/log/mysql/slow.log
-long_query_time         = 2
+Kesh ne démarre pas sans deux variables~: \texttt{DATABASE\_URL}, l'adresse de sa base MariaDB, et \texttt{KESH\_JWT\_SECRET}, le secret qui signe les sessions. Une valeur vide vaut une valeur absente. % R972
 
-# Binlog pour replication ou point-in-time recovery
-log_bin                 = /var/log/mysql/mariadb-bin
-binlog_format           = ROW
-expire_logs_days        = 14
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Générez le secret des sessions~:
+\begin{lstlisting}[language=bash]
+openssl rand -hex 32
+\end{lstlisting}
+    \item Avec \keshpath{docker-compose.yml}, générez deux mots de passe, un par compte~; avec le compose du NAS, un seul, celui de la base. Utilisez l'hexadécimal~:
+\begin{lstlisting}[language=bash]
+openssl rand -hex 32
+\end{lstlisting}
+    \item Posez le secret et les mots de passe dans \keshpath{.env}. Avec \keshpath{docker-compose.yml}, posez \texttt{MARIADB\_PASSWORD} et \texttt{MARIADB\_ROOT\_PASSWORD}~: le compose en tire \texttt{DATABASE\_URL}. Avec \keshpath{docker-compose.prod.yml}, posez \texttt{DATABASE\_URL} vous-même, le mot de passe de la base compris.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshvariables}
+    DATABASE\_URL & aucun & \texttt{mysql://\allowbreak utilisateur:\allowbreak motdepasse@\allowbreak hôte:\allowbreak port/\allowbreak base} & Adresse de la base. Absente ou vide, Kesh refuse de démarrer. % R900
+    \\
+    KESH\_JWT\_SECRET & aucun & 32 octets au moins & Secret qui signe les sessions. Absent, vide, trop court ou de gabarit, Kesh refuse de démarrer. % R909
+    \\
+    MARIADB\_ROOT\_PASSWORD & aucun & obligatoire avec \keshpath{docker-compose.yml} & Mot de passe du compte \texttt{root} du conteneur MariaDB. % R950
+    \\
+    MARIADB\_PASSWORD & aucun & obligatoire avec \keshpath{docker-compose.yml} & Mot de passe de l'utilisateur de la base. Le compose le met dans \texttt{DATABASE\_URL}. % R951
+    \\
+    MARIADB\_DATABASE & \texttt{kesh} & un nom de base & Nom de la base que le conteneur crée. % R952
+    \\
+    MARIADB\_USER & \texttt{kesh} & un nom & Utilisateur que le conteneur crée. % R953
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Les quatre variables \texttt{MARIADB\_…} ne sont pas lues par Kesh. Elles configurent le conteneur MariaDB de \keshpath{docker-compose.yml}. % R979
+    \item MariaDB ne lit les deux mots de passe qu'à la création de la base. Pour les changer ensuite~: \S\ref{sec:mariadb-mdp}. % R980
+    \item \keshpath{docker-compose.prod.yml} ne lit aucune variable \texttt{MARIADB\_…}. Il prend \texttt{DATABASE\_URL} dans \keshpath{.env}. % R980
+    \item Le secret des sessions compte au moins 32 octets, sans les espaces de tête et de fin. % R977
+    \item Kesh refuse un secret qui contient \texttt{change-me} ou \texttt{GENERATE\_ME}, sans égard à la casse. Il refuse aussi une valeur entre chevrons \texttt{<…>}. % R978
+    \item Gardez le mot de passe de la base en hexadécimal. Les caractères \texttt{/}, \texttt{?} et \texttt{\#} coupent l'adresse. Kesh ne joint plus sa base et s'arrête. Il écrit « Base de données indisponible au démarrage ». % R974
+    \item Si MariaDB refuse l'identifiant, Kesh le dit au journal. Il rappelle que \texttt{MARIADB\_PASSWORD} ne compte qu'à la création de la base. % R976
+    \item Si la base ne répond pas à la connexion, Kesh écrit « Base de données indisponible au démarrage » et s'arrête. % R976
+    \item Un mot de passe publié avec Kesh (\texttt{kesh\_dev}, \texttt{kesh\_dev\_root}) ou un gabarit entre chevrons déclenche un avertissement. Kesh démarre malgré tout. % R975
+\end{itemize}
+
+%%── 3 ──
+\subsection{Quand Kesh refuse de démarrer}\label{sec:refus-demarrage}
+
+\keshconcept
+
+Une variable fausse peut arrêter Kesh. Il écrit alors « Erreur de configuration » au journal et s'arrête avec le code~1. Docker le redémarre, et l'arrêt recommence jusqu'à la correction. % R981
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez le journal du conteneur~:
+\begin{lstlisting}[language=bash]
+docker compose logs --tail=50 kesh-api
+\end{lstlisting}
+    \item Cherchez la ligne \texttt{Erreur de configuration}. Repérez la variable qu'elle nomme dans le tableau ci-dessous.
+    \item Corrigez \keshpath{.env}, puis appliquez avec \keshcommand{docker compose up -d}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshrefus}
+    \texttt{DATABASE\_URL} ou \texttt{KESH\_JWT\_SECRET} absente ou vide, hors Docker ou avec \keshpath{docker-compose.prod.yml} & Kesh ne peut ni joindre sa base ni signer les sessions & Posez la variable dans \keshpath{.env}. % R982
+    \\
+    \texttt{KESH\_JWT\_SECRET} absente avec \keshpath{docker-compose.yml} & ce compose pose alors un secret de gabarit, que Kesh refuse & Posez un vrai secret dans \keshpath{.env}. Kesh ne dit jamais « manquante » dans ce cas. % R982 R984
+    \\
+    \texttt{MARIADB\_PASSWORD} ou \texttt{MARIADB\_ROOT\_PASSWORD} absente avec \keshpath{docker-compose.yml} & Compose refuse de démarrer, avant Kesh & Posez le mot de passe dans \keshpath{.env}. % R982
+    \\
+    \texttt{KESH\_JWT\_SECRET} de moins de 32 octets & un secret court se devine & Générez-en un avec \keshcommand{openssl rand -hex 32}. % R983
+    \\
+    \texttt{KESH\_JWT\_SECRET} de gabarit & la valeur vient de la documentation, tout le monde la connaît & Générez un vrai secret. % R984
+    \\
+    \texttt{KESH\_ADMIN\_PASSWORD} de gabarit & une valeur connue donnerait l'accès administrateur & Choisissez un vrai mot de passe, ou retirez la ligne de \keshpath{.env}. % R985
+    \\
+    \texttt{KESH\_ADMIN\_PASSWORD} de moins de 12 caractères & un mot de passe court se devine & Choisissez-en un de 12 caractères au moins. % R986
+    \\
+    \texttt{KESH\_COOKIE\_SECURE} illisible & Kesh ne devine pas si le cookie doit être protégé & Écrivez \texttt{true}, \texttt{1}, \texttt{false} ou \texttt{0}. % R987
+    \\
+    \texttt{KESH\_SMTP\_TLS} ou \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD} illisible & Kesh ne devine pas l'intention & Écrivez \texttt{true}, \texttt{1}, \texttt{false} ou \texttt{0}, ou laissez vide. % R988
+    \\
+    \texttt{KESH\_TEST\_MODE} illisible & le mode d'essai ouvre des routes réservées aux tests & Écrivez \texttt{true} ou \texttt{1}, ou laissez vide. % R989
+    \\
+    \texttt{KESH\_TEST\_MODE} avec un hôte d'écoute hors de la machine & les routes d'essai ne doivent jamais se voir du réseau & Retirez \texttt{KESH\_TEST\_MODE}, ou écoutez sur \texttt{127.0.0.1}. % R989
+    \\
+    \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} avec une configuration d'e-mail incomplète & le lien de récupération ne pourrait pas partir & Posez les cinq variables de la \S\ref{sec:smtp-variables}, ou mettez \texttt{false}. % R990
+    \\
+    une variable PayPal ou Stripe fausse & Kesh ne veut pas démarrer avec une clé mal posée & Lisez le motif du message, puis corrigez la variable (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}). % R991
+    \\
+\end{keshrefus}
+
+Kesh écrit chaque message mot pour mot. Le signe \texttt{N} marque un nombre, et \texttt{<valeur>} la valeur lue~:
+
+\begin{itemize}
+    \item Variable absente ou vide~: « Variable d'environnement manquante: DATABASE\_URL » (ou \texttt{KESH\_JWT\_SECRET}). % R982
+    \item Secret trop court~: « KESH\_JWT\_SECRET trop court : N bytes, minimum 32. Générer un secret via : openssl rand -hex 32 ». % R983
+    \item Secret de gabarit~: « KESH\_JWT\_SECRET contient un placeholder ('change-me', 'GENERATE\_ME', ou valeur entre chevrons <…>). Générer un vrai secret via : openssl rand -hex 32 ». % R984
+    \item Mot de passe administrateur de gabarit~: « KESH\_ADMIN\_PASSWORD est un placeholder ('changeme', contient 'GENERATE\_ME' --- sans égard à la casse ---, ou valeur entre chevrons <…>). Choisir un vrai mot de passe ($\geq$ 12 caractères), ou retirer la ligne de .env pour créer l'administrateur à l'écran /setup. » % R985
+    \item Mot de passe administrateur trop court~: « KESH\_ADMIN\_PASSWORD trop court : N chars, minimum 12. » % R986
+    \item Cookie illisible~: « KESH\_COOKIE\_SECURE='<valeur>' non reconnu --- valeurs acceptées : 'true'/'1' (cookies Secure activés, HTTPS requis client-side --- défaut) ou 'false'/'0' (cookies sans Secure, HTTP-only LAN strict --- \keshAttention\ cookies sniffables, ne jamais activer en prod Internet sans HTTPS). » % R987
+    \item Variable à deux valeurs illisible~: « <nom>='<valeur>' non reconnu --- valeurs acceptées : 'true'/'1' (actif), 'false'/'0' (inactif), ou vide/absente (défaut). 'True', 'yes', 'on', etc. sont refusés pour éviter les ambiguïtés. » % R988
+    \item Mode d'essai illisible~: « KESH\_TEST\_MODE='<valeur>' non reconnu --- valeurs acceptées : 'true', '1' (actif), ou vide/absente (inactif). 'True', 'TRUE', 'yes', 'on', etc. sont explicitement refusés pour éviter les ambiguïtés de configuration. » % R989
+    \item Mode d'essai et hôte public~: « KESH\_TEST\_MODE=true incompatible avec KESH\_HOST='<hôte>' --- l'endpoint /api/v1/\_test/* ne doit jamais être exposé publiquement. Utiliser KESH\_HOST=127.0.0.1 (ou ::1, localhost). 0.0.0.0 est rejeté (Docker -p expose au réseau hôte). » % R989
+    \item Récupération du mot de passe sans configuration complète~: « KESH\_FEATURE\_FORGOT\_PASSWORD=true mais la configuration SMTP/recovery est incomplète : <détail>. Renseigner toutes les vars (KESH\_SMTP\_HOST, KESH\_SMTP\_USER, KESH\_SMTP\_PASSWORD, KESH\_SMTP\_FROM, KESH\_PUBLIC\_BASE\_URL) ou désactiver le recovery par email (KESH\_FEATURE\_FORGOT\_PASSWORD=false ; le break-glass KESH\_ADMIN\_USERNAME/KESH\_ADMIN\_PASSWORD reste disponible). » Le détail liste les variables absentes. % R990
+    \item Variable PayPal ou Stripe fausse~: « <variable> refusée : <motif>. » Le message nomme la variable, jamais sa valeur. % R991
+\end{itemize}
+
+\begin{itemize}
+    \item Port déjà pris ou adresse inutilisable~: « Impossible de bind sur <adresse> : <erreur> ». Kesh s'arrête avec le code~1. % R1108
+    \item Avec la récupération du mot de passe activée, Kesh s'arrête si son client d'e-mail ne se construit pas~: « KESH\_FEATURE\_FORGOT\_PASSWORD=true mais le build du mailer SMTP a échoué (<détail>) --- abandon. » Sans le drapeau, Kesh démarre. L'envoi d'e-mails reste alors indisponible. % R1109
+    \item D'autres arrêts ne viennent pas de la configuration~: version de la base trop récente, sauvegarde d'avant mise à jour refusée, migrations en échec. Les \S\ref{sec:mise-a-jour} et \S\ref{sec:sauvegarde-avant-maj} les décrivent. % R1110
+\end{itemize}
+
+%%── 4 ──
+\subsection{Réseau, port, langue et cookies}
+
+\keshconcept
+
+Quatre variables règlent l'adresse d'écoute, le port, la langue de l'installation et la protection des cookies de session.
+
+\keshmiseenoeuvre
+
+Les fichiers compose fournis posent déjà les valeurs qui conviennent à Docker. Ne changez ces variables que pour un cas précis~: un autre port (\S\ref{sec:changer-port}), ou un réseau local sans HTTPS (\S\ref{sec:lan-http-only}).
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_HOST & \texttt{127.0.0.1} & un nom ou une adresse & Adresse d'écoute. Les compose fournis posent \texttt{0.0.0.0}~: voir \S\ref{sec:ports-exposition}. % R901 R993
+    \\
+    KESH\_PORT & \texttt{80} & 1 à 65535 & Port d'écoute. Hors borne ou illisible, Kesh avertit et prend 80. % R902 R995
+    \\
+    KESH\_LANG & \texttt{fr} & \texttt{fr}, \texttt{de}, \texttt{it}, \texttt{en} & Langue de l'installation~: interface, messages d'erreur, e-mails. Inconnue, Kesh avertit et prend \texttt{fr}. % R905 R1001
+    \\
+    KESH\_COOKIE\_SECURE & \texttt{true} & \texttt{true}, \texttt{1}, \texttt{false}, \texttt{0} & Protège les cookies de session. Autre valeur, Kesh refuse de démarrer (\S\ref{sec:servir-https}). % R916 R998 R999
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Avec \keshpath{docker-compose.prod.yml}, \texttt{KESH\_HOST} vaut toujours \texttt{0.0.0.0}. La variable de \keshpath{.env} n'a aucun effet. % R994
+    \item Le changement de \texttt{KESH\_PORT} ne change pas la publication du port dans le compose (\S\ref{sec:changer-port}). % R996
+    \item Hors Docker, un port inférieur à 1024 demande les droits \texttt{root} sous Linux (\S\ref{sec:changer-port}). % R997
+    \item Avec \texttt{KESH\_COOKIE\_SECURE=false}, Kesh avertit au démarrage que les cookies de session partent sans protection. % R1000
+\end{itemize}
+
+%%── 5 ──
+\subsection{Le compte administrateur par l'environnement}
+
+\keshconcept
+
+Deux variables peuvent créer l'administrateur au démarrage, ou remplacer son mot de passe. Kesh n'agit que si \textbf{les deux} sont posées. Sans elles, vous créez l'administrateur à l'écran \texttt{/setup}, comme au chapitre \emph{Premier démarrage}. % R1002
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Posez \texttt{KESH\_ADMIN\_USERNAME} et \texttt{KESH\_ADMIN\_PASSWORD} dans \keshpath{.env}.
+    \item Appliquez avec \keshcommand{docker compose up -d}. Kesh crée le compte, ou remplace le mot de passe.
+    \item Retirez les deux lignes de \keshpath{.env}, puis appliquez encore. % R1006
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_ADMIN\_USERNAME & \texttt{admin} dans les compose & un nom & Nom du compte à créer ou à reprendre. Sans mot de passe, il ne sert à rien. % R906 R1008
+    \\
+    KESH\_ADMIN\_PASSWORD & aucun & 12 caractères au moins & Mot de passe du compte. Refusé s'il est de gabarit, ou trop court (\S\ref{sec:refus-demarrage}). % R907 R1007
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Si la base ne contient aucun utilisateur, Kesh crée l'administrateur avec ces deux variables. % R1003
+    \item Si la base contient déjà l'utilisateur, et que le mot de passe posé diffère de celui enregistré, Kesh remplace le mot de passe. Il révoque les jetons de session de cet utilisateur. % R1004
+    \item Kesh écrit alors \texttt{admin\_break\_glass\_reset} au journal d'audit. % R1004
+    \item Si le mot de passe est identique, Kesh ne change rien. Il avertit au journal de retirer les variables. Si aucun utilisateur ne porte ce nom, Kesh ne change rien non plus, et l'avertit au journal. % R1005
+    \item Les contrôles de longueur et de gabarit ne valent que si \texttt{KESH\_ADMIN\_PASSWORD} est posée. Sa longueur minimale est fixe~: \texttt{KESH\_PASSWORD\_MIN\_LENGTH} ne la change pas. % R1007
+    \item Sans \texttt{KESH\_ADMIN\_PASSWORD}, Kesh ne crée aucun compte, même si l'identifiant est posé. La procédure complète est au \S\ref{sec:fermer-acces}. % R1008
+\end{itemize}
+
+%%── 6 ──
+\subsection{Session, tentatives de connexion et mots de passe}
+
+\keshconcept
+
+Six variables règlent le rythme des sessions, le blocage après des échecs de connexion et la longueur des mots de passe. Les défauts conviennent à la plupart des installations.
+
+\keshmiseenoeuvre
+
+Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpath{.env} seulement si votre usage l'exige.
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_JWT\_EXPIRY\_MINUTES & \texttt{15} & 1 à 1440 & Durée du jeton d'accès, donc rythme des renouvellements. Elle ne fixe pas la fin de session. % R910 R1009
+    \\
+    KESH\_REFRESH\_TOKEN\_MAX\_LIFETIME\_DAYS & \texttt{30} & 1 à 365 & Durée de vie du cookie de renouvellement, reposé à chaque renouvellement. % R911 R1010
+    \\
+    KESH\_RATE\_LIMIT\_WINDOW\_MINUTES & \texttt{15} & 1 à 1440 & Fenêtre où Kesh compte les échecs de connexion. % R912 R1011
+    \\
+    KESH\_RATE\_LIMIT\_MAX\_ATTEMPTS & \texttt{5} & 1 à 100 & Échecs permis par adresse IP avant le blocage. % R913
+    \\
+    KESH\_RATE\_LIMIT\_BLOCK\_MINUTES & \texttt{30} & 1 à 1440 & Durée du blocage d'une adresse IP. % R914
+    \\
+    KESH\_PASSWORD\_MIN\_LENGTH & \texttt{12} & 8 à 128 & Longueur minimale d'un mot de passe. Hors borne, Kesh avertit et prend le défaut. % R915
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Aucune durée absolue ne borne la session d'un utilisateur actif. La durée d'inactivité se règle dans l'interface (\S\ref{sec:duree-inactivite}). % R1010 R1009
+    \item Derrière un proxy, tous les utilisateurs ont la même adresse IP. Le blocage touche alors tout le monde (\S\ref{sec:servir-https}). % R1011
+    \item Le limiteur de la récupération du mot de passe est fixe~: cinq demandes en quinze minutes, puis trente minutes de blocage. Aucune variable ne le règle (\S\ref{sec:recovery-smtp}). % R1012
+    \item La longueur minimale s'applique à la création d'un utilisateur, au changement de mot de passe, à sa réinitialisation et à l'écran \texttt{/setup}. % R1013
+\end{itemize}
+
+%%── 7 ──
+\subsection{Le journal}\label{sec:logs-fichier}
+
+\keshconcept
+
+Kesh écrit toujours son journal sur la sortie standard. Avec les compose fournis, il l'écrit aussi dans un fichier avec rotation. Le nom, la lecture et la rotation du fichier sont décrits au \S\ref{sec:ou-lire-journal}. % R1021 R1023
+
+\keshmiseenoeuvre
+
+Pour couper le fichier, mettez une ligne vide dans \keshpath{.env}, puis appliquez avec \keshcommand{docker compose up -d}~:
+
+\begin{lstlisting}
+KESH_LOG_FILE_PATH=
 \end{lstlisting}
 
-\begin{keshtip}
-Pour une PME standard (1 société, < 50'000 écritures/an), les paramètres par défaut MariaDB suffisent largement. Cette configuration avancée n'est utile qu'à partir de très gros volumes.
-\end{keshtip}
+\keshregles
 
-\subsubsection{Initialisation manuelle de la base}\label{sec:init-db-manuelle}
+\begin{keshvariables}
+    RUST\_LOG & \texttt{info} & niveau ou directives & Niveau du journal. Kesh garde \texttt{sqlx=warn} même en \texttt{debug}, sauf directive explicite sur \texttt{sqlx}. % R917 R1015
+    \\
+    KESH\_LOG\_FILE\_PATH & aucun & chemin du fichier & Dossier, préfixe et suffixe du fichier. Vide, pas de fichier. Les compose posent \texttt{/var/log/kesh/kesh.log}. % R918 R1017 R1026
+    \\
+    KESH\_LOG\_FILE\_ROTATION & \texttt{daily} & \texttt{daily}, \texttt{hourly}, \texttt{never} & Rotation du fichier. Valeur inconnue, Kesh avertit et prend \texttt{daily}. % R919 R1018
+    \\
+    KESH\_LOG\_FILE\_MAX\_FILES & \texttt{7} & 1 ou plus & Nombre de fichiers gardés. Ignoré avec \texttt{never}. 0 ou illisible, Kesh avertit et prend 7. % R920 R1019
+    \\
+    KESH\_LOG\_FILE\_FORMAT & \texttt{pretty} & \texttt{pretty}, \texttt{json} & Format du fichier. Autre valeur, Kesh avertit et prend \texttt{pretty}. % R921 R1020
+    \\
+\end{keshvariables}
 
-Si vous ne passez pas par Docker Compose, voici comment initialiser manuellement la DB :
+\begin{itemize}
+    \item Avec la rotation \texttt{daily} ou \texttt{hourly}, le nom du fichier reçoit la date entre le préfixe et le suffixe. Avec \texttt{never}, il reste tel quel. % R1017
+    \item Sous Docker, une ligne \texttt{KESH\_LOG\_FILE\_PATH=} vide coupe le fichier. Une ligne absente laisse le défaut du compose. Hors Docker, vide et absente coupent toutes deux le fichier. % R965
+    \item Si le chemin se termine par \texttt{/}, ou si le dossier ne s'ouvre pas, Kesh démarre sans fichier. Il écrit l'erreur sur la sortie d'erreur. % R1022
+    \item Avec \texttt{RUST\_LOG=debug,sqlx=debug}, le SQL entre au journal avec ses valeurs. Ne le gardez pas en usage normal. % R1016
+\end{itemize}
 
+%%── 8 ──
+\subsection{Les dossiers de Kesh}
+
+\keshconcept
+
+Kesh range ses fichiers dans trois dossiers~: les sauvegardes, les documents archivés et les documents à traiter. Avec Docker, ils sont montés sur le dossier de l'installation.
+
+\keshmiseenoeuvre
+
+Avec \keshpath{docker-compose.yml}, changez le dossier de l'hôte par les variables \texttt{KESH\_…\_HOST\_DIR} du tableau. Avec \keshpath{docker-compose.prod.yml} (le compose du NAS), les montages sont fixes. Avec le compose du NAS, ce sont les dossiers \texttt{inbox}, \texttt{documents}, \texttt{backup} et \texttt{log} du dossier de l'installation. Sous Docker, laissez \texttt{KESH\_DOCUMENTS\_DIR}, \texttt{KESH\_INBOX\_DIR} et \texttt{KESH\_ADMIN\_BACKUP\_DIR} à leur défaut~: ce sont les dossiers montés.
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_ADMIN\_BACKUP\_DIR & \texttt{/data/backup} & un dossier inscriptible & Sauvegardes de sécurité, automatiques (sous-dossier \texttt{auto/}) et d'avant mise à jour (\texttt{pre-upgrade/}), et temporaires de l'export et de l'import. % R925 R1029
+    \\
+    KESH\_DOCUMENTS\_DIR & \texttt{/data/\allowbreak documents} & un dossier & Archive des documents fournisseur et des PDF des factures émises, chacun nommé \texttt{\{sha256\}.\{ext\}}. % R927 R1027
+    \\
+    KESH\_INBOX\_DIR & \texttt{/data/inbox} & un dossier & Dossier des documents à traiter (\S\ref{sec:inbox-import}). % R928 R1028
+    \\
+    KESH\_INBOX\_HOST\_DIR & \texttt{./inbox} & un dossier de l'hôte & Monte \texttt{/data/inbox}. Compose \keshpath{docker-compose.yml} seul. % R954
+    \\
+    KESH\_DOCUMENTS\_HOST\_DIR & \texttt{./documents} & un dossier de l'hôte & Monte \texttt{/data/documents}. Compose \keshpath{docker-compose.yml} seul. % R955
+    \\
+    KESH\_LOG\_HOST\_DIR & \texttt{./log} & un dossier de l'hôte & Monte \texttt{/var/log/kesh}. Compose \keshpath{docker-compose.yml} seul. % R956
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Les trois variables \texttt{KESH\_…\_HOST\_DIR} sont sans effet avec \keshpath{docker-compose.prod.yml}~: ses montages sont fixes. % R954 R955 R956
+    \item Les deux compose montent \keshpath{./backup} sur \texttt{/data/backup}, sans variable d'hôte. % R1032
+    \item Le dossier des documents contient des pièces que la base ne porte pas. Sauvegardez-le avec la base (\S\ref{sec:pdf-factures-sauvegarde}). % R1027
+    \item Le dossier des sauvegardes sert à l'export et à l'import d'une installation (\S\ref{sec:backup-ui-keshbackup}). % R1029
+    \item Hors Docker, \texttt{KESH\_ADMIN\_BACKUP\_DIR} doit être un dossier où Kesh peut écrire. Sinon Kesh refuse tout import et tout export. % R1030
+    \item Si Kesh ne peut pas écrire la sauvegarde d'avant mise à jour, il s'arrête avant les migrations (\S\ref{sec:sauvegarde-avant-maj}). % R1030
+    \item Sous Docker, un autre chemin que les trois dossiers montés est effacé quand le conteneur est recréé, par exemple par \keshcommand{docker compose up -d}. Hors Docker, ne placez pas ces dossiers dans \texttt{/tmp}, que le système peut vider au redémarrage de la machine. % R1031
+\end{itemize}
+
+%%── 9 ──
+\subsection{Les limites de taille des fichiers}
+
+\keshconcept
+
+Trois variables bornent la taille des fichiers que Kesh reçoit ou qu'il garde en mémoire~: les relevés importés, l'export et l'import d'une installation.
+
+\keshmiseenoeuvre
+
+Relevez une limite seulement quand Kesh refuse un fichier trop gros. Si un proxy se trouve devant Kesh, relevez aussi sa propre limite (\S\ref{sec:servir-https}).
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_BANK\_IMPORT\_MAX\_MB & \texttt{10} & 1 à 100 (Mio) & Taille maximale d'un fichier importé~: relevé bancaire, PayPal, Wise ou Stripe. % R922 R1034
+    \\
+    KESH\_ADMIN\_EXPORT\_INMEM\_MB & \texttt{50} & 1 à 2048 (Mio) & Plafond en mémoire de l'export. Au-delà, l'archive passe par un fichier temporaire du dossier des sauvegardes. % R923 R1035
+    \\
+    KESH\_ADMIN\_IMPORT\_MAX\_MB & \texttt{2048} & 1 à 10240 (Mio) & Taille maximale du fichier \texttt{.keshbackup} à l'import. % R924 R1036
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Au-delà de 500 Mio, Kesh avertit que l'export garde trop de données en mémoire. % R923
+    \item Le proxy doit accepter un fichier aussi gros que \texttt{KESH\_ADMIN\_IMPORT\_MAX\_MB}. % R1036
+\end{itemize}
+
+%%── 10 ──
+\subsection{Les e-mails sortants}\label{sec:smtp-variables}
+
+\keshconcept
+
+Un seul serveur d'envoi sert deux fonctions indépendantes~: l'envoi des factures et des rappels par e-mail, et la récupération du mot de passe. Les écrans et les modèles sont décrits au chapitre \emph{Premier démarrage} (\S\ref{sec:recovery-smtp}). % R1053
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Posez \texttt{KESH\_SMTP\_HOST}, \texttt{KESH\_SMTP\_USER}, \texttt{KESH\_SMTP\_PASSWORD} et \texttt{KESH\_SMTP\_FROM} dans \keshpath{.env}.
+    \item Pour la récupération du mot de passe, posez aussi \texttt{KESH\_PUBLIC\_BASE\_URL} et \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true}.
+    \item Appliquez avec \keshcommand{docker compose up -d}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_FEATURE\_FORGOT\_PASSWORD & \texttt{false} & \texttt{true}, \texttt{1}, \texttt{false}, \texttt{0} & Active la récupération du mot de passe par e-mail. Autre valeur, Kesh refuse de démarrer. % R932
+    \\
+    KESH\_SMTP\_HOST & aucun & un nom d'hôte, sans port & Serveur d'envoi. Avec la récupération activée, un \texttt{:} hors adresse IPv6 fait refuser le démarrage. % R933
+    \\
+    KESH\_SMTP\_PORT & \texttt{587} & 1 à 65535 & Port du serveur d'envoi. 0 ou illisible, Kesh avertit et prend 587. % R934
+    \\
+    KESH\_SMTP\_USER & aucun & texte & Utilisateur du serveur d'envoi. % R935
+    \\
+    KESH\_SMTP\_PASSWORD & aucun & texte & Mot de passe du serveur d'envoi. Kesh ne l'écrit jamais au journal. % R936 R1062
+    \\
+    KESH\_SMTP\_FROM & aucun & une adresse e-mail simple & Adresse de l'expéditeur, sans nom~: « Nom <adresse> » est refusé. % R937
+    \\
+    KESH\_SMTP\_TLS & \texttt{true} & \texttt{true}, \texttt{1}, \texttt{false}, \texttt{0} & Chiffre la connexion au serveur d'envoi. Autre valeur, Kesh refuse de démarrer. % R938
+    \\
+    KESH\_PUBLIC\_BASE\_URL & aucun & une adresse web & Base du lien de réinitialisation. Les \texttt{/} finaux sont retirés. % R939
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item L'envoi des factures s'active dès que les quatre premières variables sont posées, avec une adresse valide. Sinon le bouton d'envoi reste grisé. Kesh ne refuse jamais de démarrer pour cela. % R1054
+    \item La récupération du mot de passe demande en plus \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} et \texttt{KESH\_PUBLIC\_BASE\_URL}. Si le drapeau est actif, la configuration doit être complète. % R1055
+    \item Si l'adresse de l'expéditeur est invalide et que la récupération est activée, Kesh refuse de démarrer. Sinon l'envoi des factures est seulement indisponible. % R937
+    \item Le lien de réinitialisation vaut 30 minutes et un seul usage. % R1056
+    \item Kesh ne prend pas en charge le port 465 (chiffrement dès la connexion). Utilisez le port 587 avec STARTTLS. % R1061
+    \item Avec \texttt{KESH\_SMTP\_TLS=false}, les identifiants et le lien secret passent en clair. Réservez ce choix à un relais de confiance. % R1057
+    \item Kesh abandonne un envoi que le serveur ne conclut pas en 45 secondes, et l'annonce en échec. % R1058
+    \item L'e-mail peut pourtant être parti. Vérifiez avant de renvoyer~: le destinataire pourrait recevoir deux messages. % R1058
+    \item Un envoi par lot de rappels s'arrête au bout de 60 secondes, ou à la première échéance atteinte. Les factures restantes ne sont pas tentées. % R1059
+    \item La réponse d'un lot peut durer environ 105 secondes. Un proxy placé devant Kesh doit attendre au moins aussi longtemps (\S\ref{sec:reverse-proxy}). % R1060
+    \item Le délai du portail de DSM n'est pas documenté. Vérifiez les rappels envoyés avant de relancer un lot. % R1060
+    \item Avec la récupération activée, si le client d'e-mail ne se construit pas, Kesh s'arrête (\S\ref{sec:refus-demarrage}). % R1109
+\end{itemize}
+
+%%── 11 ──
+\subsection{Les documents à traiter}\label{sec:inbox-import}
+
+\keshconcept
+
+Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un dossier. Il cherche un code QR sur chacun, côté serveur. Il place chaque document dans la liste \emph{Documents à traiter}. % R1037
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Déposez les fichiers dans le dossier des documents à traiter (\texttt{KESH\_INBOX\_DIR}). Avec le compose du NAS, déposez-les dans le dossier \texttt{inbox} de l'installation, par File Station. % R1051
+    \item Dans l'écran \emph{Documents à traiter}, cliquez sur \emph{Importer le dossier}.
+    \item Lisez le rapport. Il nomme chaque fichier.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_INBOX\_MAX\_FILE\_BYTES & \texttt{26214400} & 1 à 524288000 (octets) & Taille maximale d'un fichier du dossier. Hors borne, Kesh avertit et prend le défaut. % R929
+    \\
+    KESH\_INBOX\_MAX\_FILES\_PER\_RUN & \texttt{200} & 1 à 10000 & Fichiers traités par import. Les autres attendent l'import suivant. % R930
+    \\
+    KESH\_INBOX\_MAX\_PDF\_PAGES & \texttt{20} & 1 à 500 & Pages rendues par PDF pour chercher un code QR. % R931
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item L'import se lance à la demande. Kesh ne balaie pas le dossier seul. % R1052
+    \item Tout document entre, avec ou sans code QR lisible. Sans code, saisissez l'IBAN et la référence à la main. % R1038
+    \item Après un import réussi, Kesh supprime le fichier d'origine du dossier. La copie archivée fait foi. % R1041
+    \item L'inbox est un dossier unique par installation. % R1100
+    \item Kesh refuse un fichier d'un autre type que PDF, PNG ou JPEG, ou dont le contenu ne correspond pas à l'extension. % R1039
+    \item Il refuse aussi une image illisible, un fichier trop gros, un lien symbolique, un doublon et une erreur de lecture. % R1039
+    \item Un fichier encore en cours d'écriture n'est pas refusé. Kesh le laisse en place et dit « relancez l'import ». % R1039 R1111
+    \item Un fichier qui disparaît pendant le traitement est ignoré pour ce tour. % R1111
+    \item Les fichiers refusés vont dans le sous-dossier \texttt{failed/}, renommés \texttt{\{nom\}\_\{8 caractères\}.\{ext\}}. Kesh ne vide jamais ce sous-dossier, et la sauvegarde \texttt{.keshbackup} ne le contient pas. % R1042
+    \item Le rapport nomme chaque fichier. Pour un doublon, il nomme le document déjà importé. % R1040
+    \item Un document déjà importé, puis retiré de la liste, n'est pas refusé s'il est redéposé. Kesh le remet dans la liste, sans nouvel archivage. % R1112
+    \item Les dossiers du compose peuvent être des liens symboliques, comme sur DSM. Kesh les résout seul au démarrage de l'import. % R1043
+    \item Deux imports à la fois sont impossibles. Le second reçoit « Un import est déjà en cours. Réessayez dans quelques instants. » % R1044
+    \item Au-delà de \texttt{KESH\_INBOX\_MAX\_FILES\_PER\_RUN}, le rapport écrit « Limite de N fichiers par import atteinte — relancez l'import pour traiter le reste. » Les autres fichiers attendent l'import suivant. % R1047
+    \item L'import d'un dossier est une seule requête. L'écran l'attend jusqu'à 300 secondes, comme l'exemple de proxy du \S\ref{sec:reverse-proxy}. Sur le NAS, le délai du proxy de DSM compte aussi (\S\ref{sec:synology-proxy}). % R1045
+    \item Si le navigateur ou le proxy abandonne la requête, l'import s'arrête au fichier en cours. Les documents déjà traités sont dans la liste. Les autres restent dans le dossier. % R1046
+    \item Le fichier en cours peut revenir en échec comme doublon à l'import suivant, car il est déjà dans la liste. % R1101
+    \item Un PDF sans code QR lisible coûte deux rendus par page. Le premier se fait à 72~dpi. Le second, à la plus haute résolution que permet la borne de 2000 pixels par côté, 300~dpi au plus. % R1048
+    \item Le temps d'un import croît avec \texttt{KESH\_INBOX\_MAX\_PDF\_PAGES} et avec le nombre de pages. Un seul document de quelques dizaines de pages scannées peut dépasser le délai de l'écran. % R1097 R1049
+    \item Pour de nombreux documents scannés, faites-les déposer par petits lots, ou réduisez \texttt{KESH\_INBOX\_MAX\_FILES\_PER\_RUN}. % R1049
+    \item La bibliothèque qui rend les PDF n'est pas isolée. Un PDF gravement malformé peut faire planter le processus, et le conteneur redémarre. Limitez le dossier aux fichiers de confiance. % R1050
+\end{itemize}
+
+%%── 12 ──
+\subsection{Sortir d'une démonstration}
+
+\keshconcept
+
+Une installation en démonstration se réinitialise pour passer en production. La variable \texttt{KESH\_PRODUCTION\_RESET} autorise cette réinitialisation, qui est le seul moyen de sortir de la démonstration. % R1063
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Posez \texttt{KESH\_PRODUCTION\_RESET=true} dans \keshpath{.env}. % R1065
+    \item Appliquez avec \keshcommand{docker compose up -d}. % R1065
+    \item Avec un compte administrateur, cliquez sur \emph{Réinitialiser pour la production} dans le bandeau de démonstration, puis sur \emph{Confirmer}.
+    \item Retirez la ligne de \keshpath{.env}, puis appliquez encore avec \keshcommand{docker compose up -d}. % R1065
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_PRODUCTION\_RESET & aucun & \texttt{1}, \texttt{true}, \texttt{yes}, \texttt{on}, sans casse & Autorise la réinitialisation d'une démonstration. Autre valeur, Kesh refuse la réinitialisation, sans arrêter. % R908 R1068
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item La réinitialisation vide toutes les données de la société. % R1066
+    \item Elle conserve les utilisateurs et les clés d'API. % R1067
+    \item Une installation de production n'est plus réinitialisée après l'étape 2 de sa mise en route, que la variable soit posée ou non. % R1064
+    \item La route est réservée aux administrateurs. Une clé d'API la refuse. % R1069
+\end{itemize}
+
+%%── 13 ──
+\subsection{Télécharger les transactions PayPal par l'API}\label{sec:paypal-api}
+
+\keshconcept
+
+Kesh importe le relevé d'un compte PayPal en CSV (manuel utilisateur, chapitre \emph{Comptes PayPal}). Il peut aussi le télécharger par l'API de PayPal, pour la période choisie par le comptable. Il faut pour cela une application PayPal en lecture seule par compte. Sans ses identifiants, le bouton \emph{Télécharger depuis PayPal} n'apparaît pas~: la page PayPal affiche « Téléchargement depuis PayPal non configuré pour ce compte : voir le manuel d'administration. » % R1070
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Chez PayPal, créez une application de type \emph{Live} avec le compte PayPal à télécharger. % R1071
+    \item Ne cochez que la fonction de recherche des transactions. % R1071
+    \item Posez dans \keshpath{.env} le libellé du compte, l'identifiant client et le secret de l'application (série~1)~:
+\begin{lstlisting}
+KESH_PAYPAL_1_ACCOUNT=Mon compte PayPal
+KESH_PAYPAL_1_CLIENT_ID=...
+KESH_PAYPAL_1_SECRET=...
+\end{lstlisting}
+    \item Appliquez avec \keshcommand{docker compose up -d}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_PAYPAL\_<n>\_ACCOUNT & aucun & \texttt{n} de 1 à 9 & Libellé du compte PayPal de Kesh. % R941 R1075
+    \\
+    KESH\_PAYPAL\_<n>\_CLIENT\_ID & aucun & \texttt{n} de 1 à 9 & Identifiant client de l'application. C'est un secret. % R942
+    \\
+    KESH\_PAYPAL\_<n>\_SECRET & aucun & \texttt{n} de 1 à 9 & Secret de l'application. Kesh ne l'écrit jamais au journal. % R943
+    \\
+    KESH\_PAYPAL\_BASE\_URL & \texttt{https://\allowbreak api-m.\allowbreak paypal.com} & \texttt{https}, ou \texttt{http} vers \texttt{127.0.0.1} ou \texttt{localhost} & Adresse de l'API. Autre valeur, Kesh refuse de démarrer. % R944 R1076
+    \\
+    KESH\_PAYPAL\_PARALLEL & \texttt{1} & 1 à 6, en chiffres & Requêtes simultanées. Autre valeur, Kesh refuse de démarrer. % R945 R1077
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Une série par compte PayPal, avec les trois variables. Une série entièrement vide est absente. % R941
+    \item Le libellé est identique à celui des comptes bancaires de Kesh. La casse et les accents ne comptent pas. % R1075
+    \item Les compose transmettent les séries 1 à 3. Au-delà, ajoutez les lignes aussi sous \texttt{environment:} du compose~: les poser dans \keshpath{.env} ne suffit pas. % R1078
+    \item Pour un essai, posez \texttt{KESH\_PAYPAL\_BASE\_URL=https://api-m.sandbox.paypal.com} avec une application \emph{Sandbox}. La page PayPal affiche « bac à sable ». % R1076
+    \item Plus de requêtes simultanées raccourcit un long téléchargement. PayPal limite alors le débit~: Kesh fait une pause et reprend la même requête, six essais au plus. % R1077
+    \item La pause suit \texttt{Retry-After} quand PayPal le donne, bornée à 120 secondes. Sinon elle dure 5, 10, 20, 40 puis 60 secondes. % R1104
+    \item Kesh ne connaît pas les écrans de PayPal. Leurs noms et leurs conditions d'accès peuvent changer~: suivez l'aide de PayPal. % R1072
+    \item L'application ne fait que lire~: un jeton et des pages de transactions. Kesh ne paie, ne rembourse et ne modifie rien chez PayPal. % R1074
+    \item Si PayPal refuse, la tâche échoue avec \texttt{PROVIDER\_PERMISSION\_DENIED} (fonction manquante) ou \texttt{PROVIDER\_AUTH\_FAILED} (identifiants refusés). Rien n'est écrit. % R1073
+    \item Les identifiants ne sont ni en base, ni dans la sauvegarde, ni dans un journal, une réponse de l'API ou une trace d'audit. Après une restauration sur un autre serveur, reposez-les. % R1079
+    \item Les routes du téléchargement sont réservées aux sessions du Comptable et de l'Administrateur. Une clé d'API reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}. % R1080
+    \item Pour changer le secret, changez-le chez PayPal, puis dans \texttt{KESH\_PAYPAL\_<n>\_SECRET}, puis redémarrez Kesh. Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire. % R1081
+    \item Les tâches de téléchargement vivent en mémoire. Un redémarrage les perd~; rien n'est écrit avant la fin. Recommencer la même période est sans risque. % R1087
+    \item L'accès réseau sortant est décrit au \S\ref{sec:acces-sortant-paypal}.
+\end{itemize}
+
+Kesh vérifie ces variables à chaque démarrage, même si vous n'utilisez pas le téléchargement. Il refuse de démarrer pour l'un de ces motifs~: % R991 R1082
+
+\begin{keshrefus}
+    « série incomplète : variable absente ou vide » & une série à moitié posée ne servirait à rien & Posez les trois variables de la série, ou videz-les toutes. % R1082
+    \\
+    « libellé déjà porté par une autre série » & Kesh ne saurait pas quel compte télécharger & Donnez un libellé différent à chaque série. % R1082
+    \\
+    « numéro de série hors de 1 à 9 » & Kesh ne lit que neuf séries & Renumérotez la série de 1 à 9. % R1082
+    \\
+    « champ inconnu » & le nom de la variable ne correspond à aucun champ & Corrigez le nom~: \texttt{ACCOUNT}, \texttt{CLIENT\_ID} ou \texttt{SECRET}. % R1082
+    \\
+    « valeur de gabarit <…> » & la valeur vient de la documentation & Posez la vraie valeur. % R1082
+    \\
+    « URL refusée : https, ou http vers 127.0.0.1 ou localhost seulement » & un hôte en clair exposerait les identifiants & Corrigez \texttt{KESH\_PAYPAL\_BASE\_URL}. % R1082
+    \\
+    « entier de 1 à 6 attendu » & Kesh ne lit pas d'autre valeur & Corrigez \texttt{KESH\_PAYPAL\_PARALLEL}. % R1082
+    \\
+\end{keshrefus}
+
+%%── 14 ──
+\subsection{Télécharger les versements Stripe par l'API}\label{sec:stripe-api}
+
+\keshconcept
+
+Kesh importe le rapport des versements Stripe en CSV (manuel utilisateur, chapitre \emph{Comptes Stripe}). Il peut aussi lire ces versements par l'API de Stripe, pour la période choisie. Il faut pour cela une clé restreinte en lecture par compte Stripe. Sans elle, le bouton \emph{Télécharger depuis Stripe} n'apparaît pas~: la page Stripe affiche « Téléchargement depuis Stripe non configuré pour ce compte : voir le manuel d'administration. » L'import du CSV reste disponible. % R1105
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Chez Stripe, créez une clé restreinte, et non une clé secrète. % R1083
+    \item Donnez-lui le droit de lecture sur les versements et sur les transactions de solde, et aucun droit sur le reste. % R1083
+    \item Posez dans \keshpath{.env} le libellé du compte et la clé (série~1)~:
+\begin{lstlisting}
+KESH_STRIPE_1_ACCOUNT=Mon compte Stripe
+KESH_STRIPE_1_KEY=rk_live_...
+\end{lstlisting}
+    \item Appliquez avec \keshcommand{docker compose up -d}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_STRIPE\_<n>\_ACCOUNT & aucun & \texttt{n} de 1 à 9 & Libellé du compte Stripe de Kesh. % R946
+    \\
+    KESH\_STRIPE\_<n>\_KEY & aucun & \texttt{rk\_live\_…} ou \texttt{rk\_test\_…} & Clé restreinte en lecture. Une clé \texttt{sk\_…} ou une autre forme fait refuser le démarrage. % R947
+    \\
+    KESH\_STRIPE\_BASE\_URL & \texttt{https://\allowbreak api.\allowbreak stripe.com} & \texttt{https}, ou \texttt{http} vers \texttt{127.0.0.1} ou \texttt{localhost} & Adresse de l'API. Ne la posez pas en production. % R948
+    \\
+    KESH\_STRIPE\_PARALLEL & \texttt{1} & 1 à 6, en chiffres & Versements lus en même temps. Autre valeur, Kesh refuse de démarrer. % R949
+    \\
+\end{keshvariables}
+
+\begin{itemize}
+    \item Une série par compte Stripe, avec les deux variables. Une série entièrement vide est absente. % R946
+    \item Le libellé est identique à celui des comptes bancaires de Kesh. % R1075
+    \item Le mode se lit à la clé, non à l'hôte. Une clé \texttt{rk\_test\_} fait afficher « bac à sable » à la page Stripe. % R1085
+    \item Kesh n'envoie que des requêtes \texttt{GET}~: les versements payés de la période, puis les transactions de solde de chaque versement automatique. % R1086
+    \item Kesh ne paie, ne rembourse et ne modifie rien chez Stripe. % R1086
+    \item Si Stripe limite le débit, Kesh fait une pause et reprend la même requête, avec les délais décrits pour PayPal (\S\ref{sec:paypal-api}). % R1104
+    \item Un droit manquant se lit en \texttt{PROVIDER\_PERMISSION\_DENIED} ou en \texttt{PROVIDER\_API\_ERROR}. Vérifiez d'abord les droits de la clé. % R1089
+    \item Une clé refusée, révoquée ou mal recopiée se lit en \texttt{PROVIDER\_AUTH\_FAILED}. Rien n'est écrit. % R1089
+    \item Kesh ne connaît pas les écrans de Stripe. Les noms des droits peuvent changer~: suivez l'aide de Stripe. % R1083
+    \item La clé n'est ni en base, ni dans la sauvegarde, ni dans un journal, une réponse de l'API ou une trace d'audit. Après une restauration sur un autre serveur, reposez-la. % R1107
+    \item Les routes du téléchargement, sous \texttt{/api/v1/stripe-downloads}, sont réservées aux sessions. Une clé d'API de Kesh reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}. % R1080
+    \item Pour révoquer ou changer la clé, révoquez-la chez Stripe~: elle cesse aussitôt de servir. Créez-en une autre avec les mêmes droits, posez-la dans \texttt{KESH\_STRIPE\_<n>\_KEY}, puis redémarrez Kesh. % R1106
+    \item Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire. % R1106
+    \item Les tâches de téléchargement vivent en mémoire~: un redémarrage les perd, et rien n'est écrit avant la fin. Recommencer la même période est sans risque. % R1087
+    \item Au refus « champ inconnu », les noms valides sont \texttt{ACCOUNT} et \texttt{KEY}. % R1082
+    \item L'accès réseau sortant est décrit au \S\ref{sec:acces-sortant-stripe}.
+\end{itemize}
+
+Kesh vérifie ces variables à chaque démarrage. Il refuse de démarrer pour les mêmes motifs que PayPal (\S\ref{sec:paypal-api}), plus deux motifs propres à la clé~: % R991
+
+\begin{keshrefus}
+    « clé secrète refusée : utilisez une clé restreinte en lecture (rk\_live\_… ou rk\_test\_…) » & une clé secrète donnerait tous les droits & Créez une clé restreinte chez Stripe. % R1084 R1088
+    \\
+    « clé restreinte attendue : préfixe rk\_live\_ ou rk\_test\_, suivi de lettres, chiffres ou \_ » & la valeur n'a pas la forme d'une clé restreinte & Recopiez la clé entière, sans espace ni coupure. % R1088
+    \\
+\end{keshrefus}
+
+%%── 15 ──
+\subsection{Initialisation manuelle de la base}\label{sec:init-db-manuelle}
+
+\keshconcept
+
+Sans Docker Compose, vous créez vous-même la base MariaDB et son utilisateur. Kesh crée ensuite ses tables au premier démarrage, par ses migrations.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Créez la base et l'utilisateur, avec un mot de passe hexadécimal~:
 \begin{lstlisting}[language=bash]
 mariadb -u root -p <<SQL
 CREATE DATABASE kesh CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -392,166 +672,68 @@ GRANT ALL PRIVILEGES ON kesh.* TO 'kesh'@'%';
 FLUSH PRIVILEGES;
 SQL
 \end{lstlisting}
+    \item Posez \texttt{DATABASE\_URL} dans \keshpath{.env}, avec cet utilisateur et ce mot de passe.
+    \item Démarrez Kesh. Il applique ses migrations.
+\end{keshetapes}
 
-Au premier démarrage, l'application exécute les migrations SQLx. Pour recharger un dump sur ce serveur (\S\ref{sec:backup-dsm-recovery}), la base ainsi créée, vide, n'a pas besoin de dump de sécurité : le script de rechargement le constate et la recharge.
-
-\subsection{Configuration multi-tenant}
-
-Le modèle de données de Kesh est multi-société : chaque enregistrement porte le \texttt{company\_id} de sa société, et l'isolation est stricte (défense contre les accès croisés, ci-dessous). Mais \textbf{une installation porte une société} : l'interface ne crée pas de seconde société et ne permet pas d'en changer.
-
-\subsubsection{Concept de \emph{company}}
-
-Une \emph{company} représente une entité comptable (PME, association, fondation). Chaque company possède :
+\keshregles
 
 \begin{itemize}
-    \item Un nom commercial et une raison sociale.
-    \item Un numéro IDE (Identifiant Unique des Entreprises suisse).
-    \item Une langue et timezone par défaut.
-    \item Un plan comptable propre.
-    \item Un ou plusieurs utilisateurs (avec rôles).
-    \item Un ou plusieurs exercices comptables.
-    \item Ses propres factures, contacts, écritures, transactions bancaires, rapports.
+    \item Utilisez le jeu de caractères \texttt{utf8mb4} et l'interclassement \texttt{utf8mb4\_unicode\_ci}.
+    \item \texttt{'kesh'@'\%'} ouvre le compte à tout hôte. Restreignez l'hôte si la base est sur la même machine. % R1092
+    \item Laissez le mode SQL strict de MariaDB, actif par défaut. Kesh ne le pose pas lui-même. % R1090
+    \item Laissez le niveau d'isolation par défaut de MariaDB, \texttt{REPEATABLE READ}. Le code de Kesh en dépend. % R1090
+    \item Kesh protège ses opérations critiques par des verrous. Il reprend, jusqu'à trois fois, une opération interrompue par un interblocage~: laissez \texttt{innodb\_deadlock\_detect} à \texttt{ON}. % R1091
+    \item Une base créée à la main, vide, n'a pas besoin de dump de sécurité avant un rechargement (\S\ref{sec:backup-dsm-recovery}). % R1102
 \end{itemize}
 
-\subsubsection{Isolation des données}
+%%── 16 ──
+\subsection{Une installation, une société}
 
-Toutes les requêtes API et toutes les requêtes SQL Kesh sont filtrées par \texttt{company\_id} (depuis la v0.1). Un utilisateur de la company A ne peut en aucun cas accéder aux données de la company B, même via une URL forgée (défense en profondeur contre IDOR).
+\keshconcept
 
-\subsubsection{Cas d'usage fiduciaire}
+Une installation de Kesh porte une société. L'interface ne crée pas de seconde société et ne permet pas d'en changer. Le chapitre \emph{Bienvenue dans Kesh} du manuel utilisateur le dit aussi. % R1093 R1094 R1095
 
-Un fiduciaire installe \textbf{une instance par dossier client} : chaque installation porte la société de son client, et ses utilisateurs --- créés par l'administrateur de l'installation --- appartiennent tous à cette société. Un utilisateur créé reçoit la société de celui qui le crée ; aucun écran ne rattache un compte à une autre société.
+\keshmiseenoeuvre
 
-\subsection{Télécharger les transactions PayPal par l'API}\label{sec:paypal-api}
+Rien à faire~: Kesh l'applique seul.
 
-Le relevé d'un compte PayPal s'importe en CSV depuis la page PayPal (manuel utilisateur, \emph{Comptes PayPal}). Kesh peut aussi le \textbf{télécharger} lui-même, par l'API de PayPal, pour une période que choisit le comptable~: les mêmes transactions, les mêmes doublons, le même rapprochement. Il faut pour cela une \textbf{application PayPal en lecture seule} par compte PayPal, dont l'administrateur pose les identifiants dans l'environnement du serveur, comme le mot de passe SMTP. Sans eux, le bouton \emph{Télécharger depuis PayPal} n'apparaît pas, et l'import du CSV reste seul~; l'administrateur voit alors, sur la page PayPal, la ligne «~Téléchargement depuis PayPal non configuré pour ce compte~».
+\keshregles
 
-\subsubsection{Créer l'application chez PayPal}
-
-\begin{enumerate}
-    \item Dans l'espace développeurs de PayPal (\emph{developer.paypal.com}), connecté avec le compte PayPal à télécharger, créez une application REST de type \textbf{Live} (une application \emph{Sandbox} ne lit que le bac à sable).
-    \item Dans ses fonctions, ne cochez \textbf{que} la fonction de recherche des transactions («~Transaction Search~»)~: \textbf{aucune fonction de paiement}. L'application ne peut alors que lire.
-    \item Recopiez son \textbf{identifiant client} et son \textbf{secret} dans l'environnement du serveur (ci-dessous).
-\end{enumerate}
-
-\begin{keshwarning}
-\textbf{À vérifier dans l'interface de PayPal} --- non confirmé par Kesh~: le nom exact de la fonction à cocher (l'API ne le dit pas~; le jeton obtenu porte la portée de lecture du rapport des transactions), et les conditions d'accès du compte (type de compte, activation de la fonction, délai éventuel après la création de l'application). L'hôte réel \texttt{api-m.paypal.com} a répondu aux essais de développement avec un compte réel. Si PayPal refuse, la tâche échoue en \texttt{PROVIDER\_PERMISSION\_DENIED} (fonction manquante) ou \texttt{PROVIDER\_AUTH\_FAILED} (identifiants refusés)~; rien n'est écrit.
-\end{keshwarning}
-
-\textbf{Ce que l'application ne fait jamais}~: écrire chez PayPal. Kesh ne demande qu'un jeton et des pages de transactions, en lecture~; il ne paie, ne rembourse et ne modifie rien.
-
-\subsubsection{Poser les identifiants}
-
-Une \textbf{série} par compte PayPal, \texttt{n} de 1 à 9~:
 \begin{itemize}
-    \item \texttt{KESH\_PAYPAL\_<n>\_ACCOUNT}~: le libellé du compte PayPal, \textbf{identique} à celui des comptes bancaires de ce compte dans Kesh (ni la casse ni les accents ne comptent)~;
-    \item \texttt{KESH\_PAYPAL\_<n>\_CLIENT\_ID} et \texttt{KESH\_PAYPAL\_<n>\_SECRET}~: l'identifiant client et le secret de l'application.
+    \item Un fiduciaire installe une instance par dossier client. % R1103
+    \item Un utilisateur créé reçoit la société de celui qui le crée. Aucun écran ne rattache un compte à une autre société. % R1103
 \end{itemize}
-Et, pour toutes les séries~:
+
+%%── 17 ──
+\subsection{Options de dépannage et de développement}
+
+\keshconcept
+
+Quatre variables servent au dépannage, à une sauvegarde sautée ou au développement. Une installation en production n'a normalement pas à les poser.
+
+\keshmiseenoeuvre
+
+Posez une de ces variables seulement pour le cas précis qu'elle décrit, puis retirez-la.
+
+\keshregles
+
+\begin{keshvariables}
+    KESH\_STATIC\_DIR & \texttt{frontend/build} & un dossier & Dossier de l'interface compilée. L'image Docker le fixe à \texttt{/app/static}. % R903
+    \\
+    KESH\_LOCALES\_DIR & \texttt{crates/\allowbreak kesh-i18n/\allowbreak locales} s'il existe, sinon \texttt{locales} & un dossier & Dossier des traductions. L'image Docker le fixe à \texttt{/app/locales}. % R904
+    \\
+    KESH\_SKIP\_PRE\_UPGRADE\_BACKUP & aucun & la version exacte du binaire & Migre sans la sauvegarde d'avant mise à jour (\S\ref{sec:sauvegarde-avant-maj}). % R926
+    \\
+    KESH\_TEST\_MODE & \texttt{false} & \texttt{true} ou \texttt{1} & Ouvre des routes de remise à zéro réservées aux tests. Jamais en production. % R940
+    \\
+\end{keshvariables}
+
 \begin{itemize}
-    \item \texttt{KESH\_PAYPAL\_BASE\_URL}~: l'hôte de l'API, \texttt{https://api-m.paypal.com} par défaut (données réelles)~; \texttt{https://api-m.sandbox.paypal.com} pour un essai avec une application \emph{Sandbox} --- la page PayPal le signale par la mention «~bac à sable~». Seul \texttt{https} est admis (\texttt{http} vers \texttt{127.0.0.1} ou \texttt{localhost} seulement, pour les tests)~;
-    \item \texttt{KESH\_PAYPAL\_PARALLEL}~: le nombre de requêtes simultanées, \textbf{1} par défaut, 6 au plus. Plus de parallélisme raccourcit un long téléchargement, mais atteint plus vite la limitation de débit de PayPal~: Kesh fait alors une pause et reprend la même requête (six essais au plus), ce qui reprend le temps gagné.
+    \item Si Kesh ne peut pas charger ses traductions, il s'arrête avec le code~1. Il n'a aucun repli intégré. % R904 R1110
+    \item \texttt{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP} ne vaut que si sa valeur est exactement la version du binaire. Toute autre valeur est ignorée, et le journal le dit. Retirez-la après la mise à jour. % R926
+    \item \texttt{KESH\_TEST\_MODE} exige un hôte d'écoute sur la machine seule~: \texttt{0.0.0.0} est refusé (\S\ref{sec:refus-demarrage}). % R940
 \end{itemize}
 
-\textbf{Où les poser.} Dans une installation par \keshcommand{docker compose}, au \keshpath{.env}~: \keshpath{docker-compose.yml} et \keshpath{docker-compose.prod.yml} transmettent au conteneur les séries \textbf{1 à 3}, \texttt{KESH\_PAYPAL\_BASE\_URL} et \texttt{KESH\_PAYPAL\_PARALLEL} (lignes commentées de \keshpath{.env.example}). Au-delà de trois comptes, ajoutez les lignes \texttt{KESH\_PAYPAL\_4\_ACCOUNT}, \texttt{KESH\_PAYPAL\_4\_CLIENT\_ID}, \texttt{KESH\_PAYPAL\_4\_SECRET} (et suivantes) \textbf{aussi} sous \texttt{environment:} du fichier de composition~: la poser dans \keshpath{.env} seul ne suffit pas. Une variable laissée vide vaut absente. Tout est lu \textbf{une fois}, au démarrage~: redémarrez le conteneur après un changement.
-
-\begin{center}
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_PAYPAL\_<n>\_ACCOUNT & Libellé du compte PayPal de Kesh. & --- \\
-    KESH\_PAYPAL\_<n>\_CLIENT\_ID & Identifiant client de l'application (\textbf{secret}). & --- \\
-    KESH\_PAYPAL\_<n>\_SECRET & Secret de l'application (\textbf{secret} --- jamais journalisé). & --- \\
-    KESH\_PAYPAL\_BASE\_URL & Hôte de l'API. & \texttt{https://api-m.paypal.com} \\
-    KESH\_PAYPAL\_PARALLEL & Requêtes simultanées (1 à 6). & \texttt{1} \\
-    \bottomrule
-\end{tabularx}
-\end{center}
-
-\textbf{Une installation, une société}~: le libellé d'une série vaut pour l'installation entière, non pour une société (\S\ref{sec:configuration}, \emph{Configuration multi-tenant}).
-
-\subsubsection{Les secrets restent à l'installation}
-
-Les identifiants ne sont \textbf{ni en base ni dans la sauvegarde} (\texttt{.keshbackup}), ni dans aucun journal, réponse de l'API ou trace d'audit~: ils appartiennent à l'installation, comme le mot de passe SMTP. Après une \textbf{restauration sur un autre serveur}, reposez-les dans son environnement~; sans eux, l'import du CSV continue. Les routes du téléchargement sont \textbf{réservées aux sessions}~: une clé d'API est refusée (\texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}).
-
-\textbf{Rotation}~: changez le secret de l'application chez PayPal, puis \texttt{KESH\_PAYPAL\_<n>\_SECRET} dans l'environnement, et redémarrez Kesh. Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire~: relancez-le après le redémarrage.
-
-\subsubsection{Refus de démarrage}
-
-La configuration est contrôlée \textbf{à chaque démarrage}, que le téléchargement serve ou non~; un défaut \textbf{refuse le démarrage} d'un message qui nomme la variable, jamais sa valeur (\texttt{<variable> refusée~: <motif>.})~:
-\begin{itemize}
-    \item «~série incomplète~: variable absente ou vide~» --- une série dont une variable est posée et une autre manque~;
-    \item «~libellé déjà porté par une autre série~» --- deux séries au même libellé (sans casse ni accents)~;
-    \item «~numéro de série hors de 1 à 9~» --- une série numérotée 0, 10 ou au-delà~;
-    \item «~champ inconnu~» --- une variable \texttt{KESH\_PAYPAL\_<n>\_…} qui n'est ni \texttt{ACCOUNT}, ni \texttt{CLIENT\_ID}, ni \texttt{SECRET}~;
-    \item «~valeur de gabarit <…>~» --- une valeur recopiée telle quelle de la documentation~;
-    \item «~URL refusée~: https, ou http vers 127.0.0.1 ou localhost seulement~» --- \texttt{KESH\_PAYPAL\_BASE\_URL}~;
-    \item «~entier de 1 à 6 attendu~» --- \texttt{KESH\_PAYPAL\_PARALLEL}.
-\end{itemize}
-
-L'accès réseau sortant que demande le téléchargement est décrit au \S\ref{sec:acces-sortant-paypal}.
-
-\subsection{Télécharger les versements Stripe par l'API}\label{sec:stripe-api}
-
-Le rapport des versements d'un compte Stripe s'importe en CSV depuis la page Stripe (manuel utilisateur, \emph{Comptes Stripe}). Kesh peut aussi lire ces versements \textbf{par l'API de Stripe}, pour une période que choisit le comptable~: les mêmes lignes que le rapport CSV, les mêmes doublons, le même rapprochement~; un CSV et un téléchargement de la même période se mélangent sans rien doubler. Il faut pour cela une \textbf{clé restreinte en lecture} par compte Stripe, que l'administrateur pose dans l'environnement du serveur. Sans elle, le bouton \emph{Télécharger depuis Stripe} n'apparaît pas, l'import du CSV reste seul, et l'administrateur voit sur la page Stripe la ligne «~Téléchargement depuis Stripe non configuré pour ce compte~».
-
-\subsubsection{Créer la clé restreinte chez Stripe}
-
-\begin{enumerate}
-    \item Au tableau de bord de Stripe, connecté au compte à télécharger, ouvrez \emph{Développeurs} → \emph{Clés API} et créez une \textbf{clé restreinte} (et non une clé secrète).
-    \item Donnez-lui le droit \textbf{Lecture} (\emph{Read}) sur les \textbf{versements} (\emph{Payouts}) et sur les \textbf{transactions de solde} (\emph{Balance}, \emph{Balance transactions}), et \textbf{Aucun} (\emph{None}) sur tout le reste. La clé ne peut alors que lire.
-    \item Recopiez la clé, qui commence par \texttt{rk\_live\_} (données réelles) ou \texttt{rk\_test\_} (environnement de test), dans l'environnement du serveur (ci-dessous). Une clé secrète \texttt{sk\_…} \textbf{refuse le démarrage}~: elle donnerait tous les droits.
-\end{enumerate}
-
-\begin{keshwarning}
-\textbf{À vérifier au tableau de bord de Stripe} --- non confirmé par Kesh~: les noms exacts des droits à donner (ils peuvent varier d'une version du tableau de bord à l'autre) et le statut que Stripe rend quand un droit manque. Un droit manquant se lit en \texttt{PROVIDER\_PERMISSION\_DENIED} ou en \texttt{PROVIDER\_API\_ERROR}~: devant l'un ou l'autre, \textbf{vérifiez d'abord les droits de la clé}. Une clé refusée (révoquée, mal recopiée) se lit en \texttt{PROVIDER\_AUTH\_FAILED}. Rien n'est écrit.
-\end{keshwarning}
-
-\textbf{Ce que la clé ne fait jamais}~: écrire chez Stripe. Kesh n'envoie que des requêtes \texttt{GET} --- la liste des versements payés de la période, puis les transactions de solde de chaque versement automatique~; il ne paie, ne rembourse et ne modifie rien.
-
-\subsubsection{Poser la clé}
-
-Une \textbf{série} par compte Stripe, \texttt{n} de 1 à 9~:
-\begin{itemize}
-    \item \texttt{KESH\_STRIPE\_<n>\_ACCOUNT}~: le libellé du compte Stripe, \textbf{identique} à celui des comptes bancaires de ce compte dans Kesh (ni la casse ni les accents ne comptent). Ce libellé est \textbf{propre à l'installation}~: deux sociétés de la même installation qui donnent le même libellé à leur compte Stripe atteignent le même compte chez Stripe~;
-    \item \texttt{KESH\_STRIPE\_<n>\_KEY}~: la clé restreinte.
-\end{itemize}
-Et, pour toutes les séries~:
-\begin{itemize}
-    \item \texttt{KESH\_STRIPE\_BASE\_URL}~: l'hôte de l'API, \texttt{https://api.stripe.com} par défaut~; ne pas le définir en production. Seul \texttt{https} est admis (\texttt{http} vers \texttt{127.0.0.1} ou \texttt{localhost} seulement, pour les tests). Le mode se lit à la clé, non à l'hôte~: une clé \texttt{rk\_test\_} fait montrer «~bac à sable~» à la page Stripe~;
-    \item \texttt{KESH\_STRIPE\_PARALLEL}~: le nombre de versements lus en même temps (et de requêtes simultanées), \textbf{1} par défaut, 6 au plus. Une requête à la fois suffit d'ordinaire~; au-delà, Stripe peut limiter le débit~: Kesh fait alors une pause et reprend la même requête (six essais au plus, attente de \texttt{Retry-After} bornée à 120~s, sinon 5, 10, 20, 40 puis 60~s).
-\end{itemize}
-
-\textbf{Où les poser.} Comme pour PayPal~: au \keshpath{.env}, que \keshpath{docker-compose.yml} et \keshpath{docker-compose.prod.yml} transmettent pour les séries \textbf{1 à 3}, \texttt{KESH\_STRIPE\_BASE\_URL} et \texttt{KESH\_STRIPE\_PARALLEL} (lignes commentées de \keshpath{.env.example}). \textbf{Au-delà de trois comptes}, ajoutez \texttt{KESH\_STRIPE\_4\_ACCOUNT} et \texttt{KESH\_STRIPE\_4\_KEY} (et suivantes) \textbf{aussi} sous \texttt{environment:} du fichier de composition. Tout est lu \textbf{une fois}, au démarrage~: redémarrez le conteneur après un changement.
-
-\begin{center}
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lXl}
-    \toprule
-    \keshtableheader{Variable} & \keshtableheader{Description} & \keshtableheader{Défaut} \\
-    \midrule
-    KESH\_STRIPE\_<n>\_ACCOUNT & Libellé du compte Stripe de Kesh. & --- \\
-    KESH\_STRIPE\_<n>\_KEY & Clé restreinte en lecture (\textbf{secret} --- jamais journalisé). & --- \\
-    KESH\_STRIPE\_BASE\_URL & Hôte de l'API. & \texttt{https://api.stripe.com} \\
-    KESH\_STRIPE\_PARALLEL & Versements lus en même temps (1 à 6). & \texttt{1} \\
-    \bottomrule
-\end{tabularx}
-\end{center}
-
-\subsubsection{La clé reste à l'installation}
-
-La clé n'est \textbf{ni en base ni dans la sauvegarde} (\texttt{.keshbackup}), ni dans aucun journal, réponse de l'API ou trace d'audit. Après une \textbf{restauration sur un autre serveur}, reposez-la dans son environnement~; sans elle, l'import du CSV continue. Les routes du téléchargement (\texttt{/api/v1/stripe-downloads}) sont \textbf{réservées aux sessions}~: une clé d'API de Kesh est refusée (\texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}).
-
-\textbf{Révocation et rotation}~: révoquez la clé au tableau de bord de Stripe (elle cesse aussitôt de servir), créez-en une autre avec les mêmes droits, posez-la dans \texttt{KESH\_STRIPE\_<n>\_KEY} et redémarrez Kesh. Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire~: relancez-le après le redémarrage.
-
-\textbf{Les tâches vivent en mémoire}~: le suivi d'un téléchargement se perd au redémarrage du serveur (le téléchargement interrompu n'a rien écrit, tout s'écrit d'un coup à la fin)~; relancer la même période est sans risque.
-
-\subsubsection{Refus de démarrage}
-
-Contrôlée \textbf{à chaque démarrage}, la configuration refuse le démarrage d'un message qui nomme la variable, jamais sa valeur, pour les mêmes motifs que celle de PayPal (\S\ref{sec:paypal-api}~: série incomplète, libellé en double, numéro hors de 1 à 9, champ inconnu --- ni \texttt{ACCOUNT} ni \texttt{KEY} ---, valeur de gabarit, URL refusée, parallélisme illisible), et pour deux motifs propres à la clé~:
-\begin{itemize}
-    \item «~clé secrète refusée~: utilisez une clé restreinte en lecture (rk\_live\_… ou rk\_test\_…)~» --- une clé \texttt{sk\_…}~;
-    \item «~clé restreinte attendue~: préfixe rk\_live\_ ou rk\_test\_, suivi de lettres, chiffres ou \_~» --- toute autre forme.
-\end{itemize}
-
-L'accès réseau sortant que demande le téléchargement est décrit au \S\ref{sec:acces-sortant-stripe}.
-
+\keshfintroisparties
+\let\_\keshsavedunderscore
