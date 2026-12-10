@@ -19,7 +19,7 @@ Causes courantes :
     \item \textbf{DATABASE\_URL invalide} : vérifier le format \texttt{mysql://user:pass@host:port/db}.
     \item \textbf{DB pas encore prête} : ajouter un \texttt{depends\_on} avec \texttt{condition: service\_healthy} dans \keshpath{docker-compose.yml}.
     \item \textbf{KESH\_JWT\_SECRET trop court} : doit faire au moins 32 octets (ex. \texttt{openssl rand -hex 32} = 64 caractères hexadécimaux).
-    \item \textbf{Migrations DB échouées} : voir log détaillé. Solution : restaurer depuis sauvegarde et investiguer.
+    \item \textbf{Migrations DB échouées} : voir log détaillé. Solution : restaurer depuis sauvegarde et investiguer. Avant de restaurer, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (\S\ref{sec:sauvegarde-et-restauration}). % R1218
 \end{itemize}
 
 \subsection{Réparation de l'installation en échec au démarrage}
