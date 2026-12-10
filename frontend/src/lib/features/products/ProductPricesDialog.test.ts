@@ -498,6 +498,23 @@ describe('dialogue Prix — refus et échecs (AC-10)', () => {
 		expect(addPriceMock).toHaveBeenLastCalledWith(7, expect.objectContaining({ version: 4 }));
 	});
 
+	it('409 puis relecture qui révèle l’article archivé : message « archivé » (non « modifié »), onArchived appelé', async () => {
+		addPriceMock.mockReturnValue(refus('OPTIMISTIC_LOCK_CONFLICT', 409));
+		getProductMock.mockResolvedValueOnce(article()).mockResolvedValue(article({ active: false, version: 6 }));
+		const { onArchived } = await ajouterValide();
+		expect(tid('price-error')?.textContent).toContain('archivé');
+		expect(tid('price-status')?.textContent ?? '').not.toContain('modifié');
+		expect(btn('price-add-submit')!.disabled).toBe(true);
+		expect(onArchived).toHaveBeenCalledTimes(1);
+	});
+
+	it('article lu archivé à l’ouverture : onArchived appelé', async () => {
+		getProductMock.mockResolvedValue(article({ active: false }));
+		const { onArchived } = await ouvrir('Admin');
+		expect(tid('price-error')?.textContent).toContain('archivé');
+		expect(onArchived).toHaveBeenCalledTimes(1);
+	});
+
 	it('ILLEGAL_STATE_TRANSITION : message, boutons neutralisés, onArchived appelé', async () => {
 		addPriceMock.mockReturnValue(refus('ILLEGAL_STATE_TRANSITION', 409));
 		const { onArchived } = await ajouterValide();

@@ -965,6 +965,14 @@ describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () =>
 			expect(soumettre().disabled).toBe(true);
 		});
 
+		it('article relu archivé à l’ouverture : la liste est rechargée', async () => {
+			await chargerListe([art(1)]);
+			getProductMock.mockResolvedValue(art(1, { active: false }));
+			listProductsMock.mockClear();
+			await cliquerModifier();
+			expect(listProductsMock).toHaveBeenCalled();
+		});
+
 		it('89-7 sur l’article relu : la liste dit 8.10, le serveur 7.70 → champ vide, avis, Enregistrer inactif', async () => {
 			getVatRatesMock.mockResolvedValue([
 				{ rate: '8.10', label: 'product-vat-normal' },

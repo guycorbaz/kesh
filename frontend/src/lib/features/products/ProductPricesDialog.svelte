@@ -153,6 +153,13 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 		retraitId = null;
 	}
 
+	/** L'article est archivé : message, et la liste du parent se recharge (elle l'affiche encore actif). */
+	function signalerArchive() {
+		archive = true;
+		erreurSection = i18nMsg('products-prices-error-archived', 'Ce produit a été archivé ; ses prix ne se modifient plus.');
+		onArchived?.();
+	}
+
 	async function lire(id: number, mien: number) {
 		etat = 'lecture';
 		try {
@@ -161,7 +168,7 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 			article = a;
 			prix = p;
 			archive = !a.active;
-			if (!a.active) erreurSection = i18nMsg('products-prices-error-archived', 'Ce produit a été archivé ; ses prix ne se modifient plus.');
+			if (!a.active) signalerArchive();
 			remettreAjout(a);
 			etat = 'pret';
 		} catch {
@@ -236,7 +243,9 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 				retraitId = null;
 				const ok = await relire(mien);
 				if (mien !== jeton) return;
-				if (ok) {
+				if (ok && archive) {
+					signalerArchive();
+				} else if (ok) {
 					avisConflit =
 						geste === 'ajout'
 							? i18nMsg(
@@ -258,11 +267,7 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 			case 'ILLEGAL_STATE_TRANSITION':
 				archive = true;
 				retraitId = null;
-				erreurSection = i18nMsg(
-					'products-prices-error-archived',
-					'Ce produit a été archivé ; ses prix ne se modifient plus.'
-				);
-				onArchived?.();
+				signalerArchive();
 				return;
 			case 'PRODUCT_PRICE_LAST_ENTRY':
 			default:

@@ -461,7 +461,10 @@
 		if (mien !== jeton) return;
 		replaceInList(relu);
 		fillFromArticle(relu);
-		if (!relu.active) showArchived();
+		if (!relu.active) {
+			showArchived();
+			void loadProducts();
+		}
 		formOpen = true;
 	}
 
