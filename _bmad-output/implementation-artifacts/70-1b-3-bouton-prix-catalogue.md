@@ -119,8 +119,8 @@ n'est pas touché (la 70-1b-2 a posé `priceDate` de la liste).
 
 ## Critères d'acceptation (reportés de la 70-1b-2, ex AC-3, AC-6 en partie, AC-8, AC-9 en partie, AC-10 en partie)
 
-**Mocks et aides de test** : ceux de la 70-1b-2 (articles A 501 et B 502, mock de `listProducts` et `getProduct` qui applique
-la règle du prix à une date, aides remontées au niveau du fichier). Le mock de `products.api` exporte `getProduct`.
+**Mocks et aides de test** : ceux de la 70-1b-2 (articles A 501 et B 502 posés par la 70-1b-2, mock de `listProducts` qui applique
+la règle du prix à une date, aides remontées au niveau du fichier ; la règle du mock de `getProduct` s'écrit ici, voir ci-dessous). Le mock de `products.api` exporte `getProduct`.
 
 **Restes reportés de la 70-1b-2 (validation v2-P1, L1 et L2)** : (a) le helper E2E `archiveProductViaApi` (absent d'`helpers/api-fixtures.ts`, seul AC-11 l'emploie : « article archivé » avant le clic) s'écrit ici ; (b) le mock de `getProduct` de la 70-1b-2 n'y est qu'un espion : **la règle du prix à une date au mock de `getProduct`**, et l'emploi de l'article B (502), s'écrivent ici, là où le bouton les lit.
 

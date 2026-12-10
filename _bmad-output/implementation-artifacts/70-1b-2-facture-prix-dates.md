@@ -77,9 +77,9 @@ nom de fonction font foi).*
   (`crates/kesh-db/migrations/20260416000001_invoices.sql` l. 47, `DECIMAL(19,4) NOT NULL` ; entité
   `crates/kesh-db/src/entities/invoice.rs` l. 84, qui n'a **aucun** `product_id` ; l. 3-5 : « modifier un produit catalogue ne
   doit PAS altérer une facture existante ») ; `build_qrbill_inputs(invoice, lines: &[InvoiceLine], …, document: PdfDocument, …)`
-  (`crates/kesh-api/src/routes/invoice_pdf_service.rs` l. 401-412) construit le PDF **d'une facture et d'un rappel** par le
-  même chemin : `lignes_pdf(lines)` (l. 102-116, `l.unit_price`, `l.description`, `l.vat_rate`, `l.line_total`, appelée
-  l. 517), le rappel ne différant que par `reminder` (l. 487-496 et 560 : montants dus et frais).
+  (`crates/kesh-api/src/routes/invoice_pdf_service.rs` l. 401-411) construit le PDF **d'une facture et d'un rappel** par le
+  même chemin : `lignes_pdf(lines)` (l. 103-117, `l.unit_price`, `l.description`, `l.vat_rate`, `l.line_total`, appelée
+  l. 517), le rappel ne différant que par `reminder` (bras `PdfDocument::Reminder` du `match`, l. 487-501, et `reminder,` l. 560 : montants dus et frais).
 - **E2E** : `frontend/tests/e2e/invoices.spec.ts` (l. 798 : « Depuis catalogue ») ; `product-dated-prices.spec.ts` (70-1b-1)
   crée ses articles et ses prix **par l'API, en ligne** (`ctx.post('/api/v1/products')`, `…/prices`) : **aucun helper
   partagé** (`createProductViaApi`, `addPriceViaApi` absents d'`helpers/api-fixtures.ts`) ;
@@ -112,7 +112,7 @@ nom de fonction font foi).*
 
 - **E1 — la date de la facture fixe le prix au choix de l'article.** Le sélecteur reçoit la date de la facture et
   appelle `listProducts({ …, priceDate: date })` ; la ligne reprend le prix **rendu pour cette date**. La liste du
-  sélecteur affiche le prix **à cette date** et l'étiquette « prix au <date> » (date par `formatSwissDate`, texte par
+  sélecteur affiche le prix **à cette date** et l'étiquette « prix au <date> », **par ligne, sous le prix** (lue de `p.priceDate` de chaque ligne ; `data-testid="product-picker-price-date"` ; date par `formatSwissDate`, texte par
   `i18nMsg`, clé `invoice-…`). La date n'est envoyée que si elle est **stockable** au sens d'`estDateStockable`,
   jamais par une expression réécrite à la main ; vide ou incomplète, le paramètre est **omis**, le serveur prend le
   jour de Zurich. **Source unique de l'étiquette** : elle lit **toujours** la `priceDate` **de la réponse** ; absente,
@@ -146,7 +146,7 @@ nom de fonction font foi).*
    **B** (id 502, « Loyer, objet B ») : 500.00 dès le 2026-11-01, 550.00 dès le 2027-01-01. Les prix sont rendus à
    quatre décimales (« 1100.0000 »), comme le serveur. Le mock de `listProducts` **applique la
    règle du prix à une date** (celui de `getProduct` n'est qu'un espion, asserté non appelé : sa règle datée et l'article B
-   servent à la 70-1b-3, qui les réemploie ; B est posé ici pour elle et pour tenir A parmi deux articles) :
+   est écrite par la 70-1b-3 ; B n'est posé ici que pour tenir A parmi deux articles) :
    - `priceDate` fourni → le prix en vigueur à cette date (avant le 2026-11-01, le premier prix : DP4) et
      `priceDate` = la date fournie ;
    - `priceDate` absent → la règle appliquée au **2026-11-06**, jour du serveur simulé, distinct du jour client
@@ -156,7 +156,7 @@ nom de fonction font foi).*
    `describe` « pré-remplissage depuis le catalogue (Story 16-2b, AC-B3) », l. 601) ; elle **prend la première entrée** du
    sélecteur. Elle se **remonte au niveau du fichier** (son corps ne change pas, les tests de la 16-2b restent verts) et
    gagne un **paramètre facultatif de nom** (`name?: string`) : absent, elle prend la première entrée comme avant ; donné
-   (« Loyer, objet A »), elle clique l'entrée dont le texte est ce nom. Les tests neufs choisissent ainsi A parmi A et B.
+   (« Loyer, objet A »), elle clique l'entrée dont le nom (`div.font-medium`) est ce nom. Les tests neufs choisissent ainsi A parmi A et B.
    (`choisir`, l. 2350, choisit un **contact** : sans rapport.)
 2. **Sélecteur (E1)**, Vitest :
    - (a) facture datée du 2027-01-15, article A choisi → la ligne porte `1100.00` **et**
@@ -194,7 +194,7 @@ nom de fonction font foi).*
    - Un prix de 1200.00 ajouté à V **par l'API** (`POST …/prices`, indépendant de l'écran de la 70-1b-1 ; il exige la
      `version` de l'article, relue après chaque ajout ; **session administrateur**).
    - **Non-vacuité** : avant de rouvrir les factures, le test asserte que `GET /products/{id}?priceDate=D` rend 1200.00.
-   - La facture validée et le brouillon rouverts montrent 1000.00.
+   - La facture validée et le brouillon rouverts montrent le prix 1000.00 : « 1’000.00 » (`formatInvoiceTotal`, apostrophe U+2019) dans la cellule du prix de la ligne de la fiche validée (locator de cellule, non `getByText` global : ce montant y figure aussi aux totaux) ; `1000.00` dans le champ du brouillon.
    - **Observateur réseau** : `page.on('request')` relève toute requête dont l'URL contient `/api/v1/products`, **posé
      après le chargement du brouillon** (réseau au repos). Dans le brouillon rouvert, la date passe à D+1 ; après une
      attente d'**une seconde** (seule elle compte : `waitForLoadState('networkidle')` sur un réseau déjà au repos se
@@ -205,7 +205,7 @@ nom de fonction font foi).*
    - **Helpers à écrire dans `helpers/api-fixtures.ts`** (aucun n'existe ; `product-dated-prices.spec.ts` les écrit en
      ligne) : `createProductViaApi`, `addPriceViaApi` (relit la `version`), et un
      **paramètre d'année** à `createFiscalYearViaApi(page, year?)` (défaut : l'année du jour ; **tolère un exercice déjà
-     présent**) : D et D_tard tombent dès décembre dans l'année suivante. Les deux specs partagent ces helpers (`archiveProductViaApi`, dont n'a besoin que le bouton, est écrit par la 70-1b-3).
+     présent**) : D et D_tard tombent dès décembre dans l'année suivante. AC-4 et AC-5 partagent ces helpers ; `product-dated-prices.spec.ts` n'est pas reprise (`archiveProductViaApi`, dont n'a besoin que le bouton, est écrit par la 70-1b-3).
 5. **E2E** `frontend/tests/e2e/invoice-dated-prices.spec.ts` (neuf) : parcours « préparer en décembre la facture de
    janvier », en dates relatives (mêmes helpers qu'AC-4) : article « Loyer, objet A » créé par l'API à 1000.00
    (premier prix daté de J), puis 1100.00 ajouté à V = J+30 (montants factices, **aucune donnée réelle**) ; D_tôt =
@@ -231,6 +231,7 @@ nom de fonction font foi).*
    - N5 l'étiquette lue de la date de la facture en repli quand la réponse n'a pas de `priceDate` → AC-2 (e) ;
    - N52 `buildQueryString` n'écrit pas `priceDate` → test d'AC-1 (`products.api.test.ts`, cas « présent ») ;
    - N6 un gestionnaire `onchange` (ou un `$effect`) sur `date` qui déclenche une relecture des prix → AC-3 (a) ;
+   - AC-3 (b) et (c) sont des **témoins, sans mutation propre** ; les deux E2E (AC-4, AC-5) ne nomment pas de mutation en plus des unitaires (N1 ferait rougir AC-5) ;
    - *Numéros retirés ou sortis, non réutilisés* : N7 à N51 sont retirés de cette fiche (ceux qui restent valables sont à la 70-1b-3, le bouton) ; N21, N22, N28, N29 et
      N32 portaient sur des états supprimés ; N33 à N37 étaient équivalentes.
 9. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent
@@ -287,7 +288,7 @@ nom de fonction font foi).*
 - [ ] T4 — texte et catalogues (AC-6).
 - [ ] T5 — helpers E2E, E2E (AC-4, AC-5) ; mutations (AC-8).
 - [ ] T6 — recette visuelle (AC-9) ; manuel (AC-10) ; notes de version. **Contrôle de forme avant la revue**, sur
-      `docs/manual/fr/chapitres/utilisateur/facturation.tex` **et** sur le PDF aplati : `python3 -I
+      `docs/manual/fr/chapitres/utilisateur/facturation.tex` **privé de ses commentaires** (le contrôle des motifs interdits, dont `\b[Ee]pic\b`, se fait sans eux ; `% report epic 70` est le seul reste admis) **et** sur le PDF aplati : `python3 -I
       scripts/langage-clair.py mesure … --label sec:prix-date-facture --detail` (mesure de la **sous-section neuve seule**,
       comme `sec:prix-taux-ligne` : phrases au-dessus de 25 mots, étapes au-dessus de 20 ; `exit=0`), `… glossaire …` et
       `… structure …` ; **l'extraction de la section est non vide** : le contrôle affiche un **nombre de phrases lues**
@@ -373,6 +374,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 
 ## Change Log
 
+- **2026-12-10 — validation v2-P2 (Sonnet) 0/0/0/8 ; LOW corrigés en un lot, passe ciblée à suivre.** Rapport : `kesh-gate-logs/e70/70-1b-2/validation-v2-P2.md`. Prémisses relues au code. L1 : AC-4 écrit « 1’000.00 » (fiche validée, cellule) et `1000.00` (champ). L2 : T6 contrôle les motifs interdits sur le `.tex` sans commentaires. L3 : `lignes_pdf` l. 103-117, `match` l. 487-501. L4 : `product-dated-prices.spec.ts` non reprise. L5 : B posé pour tenir A seulement (aligné dans la 70-1b-3). L6 : entrée par `div.font-medium`, étiquette par ligne, `data-testid`. L7 : (b) et (c) témoins. L8 : ligne de `sprint-status.yaml` raccourcie.
 - **2026-12-10 — validation v2-P1 (Opus) 0/0/2/14 ; remédiée.** Rapport : `kesh-gate-logs/e70/70-1b-2/validation-v2-P1.md`. Prémisses relues au code. M1 : AC-1 nomme `pickFirstProduct` (`InvoiceForm.test.ts` l. 629, première entrée) et lui donne un paramètre facultatif de nom pour choisir A parmi A et B ; `choisir` (contact) retiré. M2 : `\label{sec:prix-date-facture}` posé à AC-10, T6 mesure cette étiquette (la mesure du chapitre sort déjà en 1 à la base : 8 phrases). L1 et L2 : `archiveProductViaApi`, la règle datée de `getProduct` et B sortis vers la 70-1b-3. L3 : `% report epic 70` seul, sans `% Rnnn` ; dit qu'aucun script ne le lit (grep vide). L4 et L5 : « telles qu'enregistrées » (dévalidation relue : `facturation.tex` l. 16, 242), aussi dans `sec:rappel-reclame`. L6 : l. 401-412 et 102. L7 à L10, L12 à L14 : textes d'AC corrigés (N52 pour L8, une puce « article archivé » pour L13). L11 : Q10-13 partout.
 
 > **Variante A appliquée le 2026-12-10** (décision de Guy ; voir la dernière entrée). Le signal de recyclage déclaré
