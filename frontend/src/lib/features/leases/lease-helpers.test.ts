@@ -10,7 +10,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import {
-	LEASE_LIST_LIMIT,
+	LEASE_LOOKUP_LIMIT,
+	LEASE_PAGE_SIZE,
 	buildLeaseBody,
 	emptyFormValues,
 	fieldVatValue,
@@ -18,7 +19,7 @@ import {
 	formValuesFromLease,
 	initialCreateVat,
 	isRateDisabled,
-	leaseListTruncated,
+	lastPageOffset,
 	proposedRentAccountId,
 	refusalPlace,
 	rowRateDisabled,
@@ -328,11 +329,18 @@ describe('formValuesFromLease', () => {
 	});
 });
 
-describe('avis de liste tronquée — isolé pour qu’un ajout de Pagination reste local (Q-5)', () => {
-	it('fondé sur `total`, jamais sur la longueur', () => {
-		expect(LEASE_LIST_LIMIT).toBe(100);
-		expect(leaseListTruncated(100, 100)).toBe(false);
-		expect(leaseListTruncated(101, 100)).toBe(true);
-		expect(leaseListTruncated(0, 0)).toBe(false);
+describe('pagination de la liste — Q-5 (décision de Guy du 2026-12-10)', () => {
+	it('vingt fiches par page', () => {
+		expect(LEASE_PAGE_SIZE).toBe(20);
+	});
+	it('lastPageOffset : l’offset de la dernière page non vide, jamais négatif', () => {
+		expect(lastPageOffset(0, 20)).toBe(0);
+		expect(lastPageOffset(20, 20)).toBe(0);
+		expect(lastPageOffset(21, 20)).toBe(20);
+		expect(lastPageOffset(40, 20)).toBe(20);
+		expect(lastPageOffset(41, 20)).toBe(40);
+	});
+	it('la lecture de F7 et F16 reste bornée à 100 fiches (angle mort écrit)', () => {
+		expect(LEASE_LOOKUP_LIMIT).toBe(100);
 	});
 });
