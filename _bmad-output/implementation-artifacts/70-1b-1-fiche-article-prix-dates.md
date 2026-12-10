@@ -1,6 +1,6 @@
 # Story 70-1b-1 : la fiche d'un article — type, prix datés, droits
 
-Status: review (développée le 2026-12-10 sur la branche `story/70-1b-1-fiche-article-prix-dates` ; contrôles locaux verts, gate complet et E2E complet à l'orchestrateur sur idefix)
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**, **D6**, **D8**, **DP18** à **DP23**.
 Issues : **#1832**, au service de **#223** ; **#881** et **#1371** retenues (DP10). **Dépend de la 70-1a** (migration,
@@ -596,7 +596,7 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
       's/\([.!?;:]\) /\1\n/g' | awk 'NF>25 {print NF": "$0}'`, restreint aux phrases neuves ou retouchées : sortie vide) ; et
       `grep -nEi '#[0-9]{3,}|\bversions?\b|\bDP?[0-9]+\b|décision|story|epic'` sur le texte neuf : **chaque occurrence se lit à la
       main**, le résultat se consigne au Dev Agent Record.
-- [ ] T9 — gates (AC-19).
+- [x] T9 — gates (AC-19).
 
 ## Recoupements avec les epics voisins (relevés le 2026-12-10)
 
@@ -716,6 +716,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 - Corrigé : le prix d'un produit ne se rouvre plus sous une forme tronquée ou rallongée (le champ n'existe plus en
   modification) (#881) ; un produit modifié entre-temps ne perd plus la saisie sans le dire (#1371).
 - **2026-12-10 — revue de code close.** Tendance : P1 Opus 0/0/3/7 → P2 Sonnet 0/0/1/4 (MEDIUM né de la remédiation P1 : manuel contradictoire) → P3 ciblée Haiku (commit 4a9099248) 0/0/1/0. Reclassement par l'orchestrateur : le MEDIUM de P3 (« le comptable ne peut pas corriger un prix » faux de l'API, exception de création de `update`, défaut #1855 ouvert) devient une précision de texte — le manuel utilisateur décrit l'écran ; « à l'écran » ajouté aux deux phrases (l. 166 et 173 de `carnet-d-adresses.tex`), vérifié par grep, sans passe de plus (CLAUDE.md § LOW de texte). Prémisse du manuel vérifiée au code : `may_rewrite_prices` (`routes/products.rs` l. 437-439) réserve la date passée à l'administrateur connecté. Choix de produit de la correction du prix du jour (bouton « Remplacer ») posé au Project Lead ; s'il est retenu, il ouvre une boucle neuve. Restent : gate complet et E2E complet sur idefix.
+- 2026-12-10 — **Story close.** Gate complet sur idefix, tête 6c6d9d0af, base remise à zéro par le script du serveur : gate-ci 7648 passés, 0 échoué ; E2E 691 passés, 7 échecs, tous de la KF-029 (`mode-expert.spec.ts:26`, `:41`, `onboarding-path-b.spec.ts:65`, `:92`, `onboarding.spec.ts:57`, `:77`, `:150`) ; journaux `kesh-gate-logs/idefix/20261210-041443-story_70-1b-1-fiche-article-prix-dates-tout/`. Revue de code close (P3 ciblée). Q12 (bouton « Remplacer » sur l'entrée du jour) reste posée à Guy ; retenue, elle ouvrira une story ou une boucle neuve. À l'intégration avec l'Epic 80 : l'export compte 34 tables (G32 compte depuis `TABLES_EXPORTEES`).
 
 ## Dev Agent Record
 
