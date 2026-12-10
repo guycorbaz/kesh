@@ -491,6 +491,36 @@ pub fn traduire_par_l_installation(cle: &str, args: &FluentArgs<'_>) -> Option<S
     (s != cle).then_some(s)
 }
 
+/// La valeur d'un paramètre telle que le message l'écrit : un taux (`rate`,
+/// `expected_rate`) au séparateur de la langue, sans zéro final (« 8,1 » en français,
+/// `taux_court`) ; la liste `rates` (« 2.6 %, 8.1 % ») taux par taux, séparée par « ; »
+/// en français. Les autres valeurs, et `params` (la forme machine du compte rendu),
+/// ne changent pas. Décision du mainteneur, release des Epics 81 à 83.
+fn taux_pour_le_message(nom: &str, valeur: &str, locale: &str) -> String {
+    use std::str::FromStr;
+    let un = |v: &str| {
+        Decimal::from_str(v.trim())
+            .map(|d| kesh_core::accounting::vat::taux_court(d, locale))
+            .ok()
+    };
+    match nom {
+        "rate" | "expected_rate" => un(valeur).unwrap_or_else(|| valeur.to_string()),
+        "rates" => {
+            let lus: Option<Vec<String>> = valeur
+                .split(',')
+                .map(|t| un(t.trim().trim_end_matches('%')).map(|x| format!("{x} %")))
+                .collect();
+            let separateur = if locale.starts_with("fr") {
+                " ; "
+            } else {
+                ", "
+            };
+            lus.map_or_else(|| valeur.to_string(), |v| v.join(separateur))
+        }
+        _ => valeur.to_string(),
+    }
+}
+
 /// Rend une constatation : la clé de la règle si `params` porte `rule` et que
 /// la clé existe, sinon la clé de repli du code, sinon le message de repli.
 fn rendre(
@@ -500,9 +530,10 @@ fn rendre(
     repli: &str,
     traduire: Traduire<'_>,
 ) -> ConstatRendu {
+    let locale = crate::errors::locale_de_l_installation();
     let mut args = FluentArgs::new();
     for (nom, valeur) in params {
-        args.set(*nom, valeur.clone());
+        args.set(*nom, taux_pour_le_message(nom, valeur, locale));
     }
     let regle = params.iter().find(|(n, _)| *n == "rule").map(|(_, v)| v);
     let message = regle

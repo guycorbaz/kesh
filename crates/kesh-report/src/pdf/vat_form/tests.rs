@@ -85,6 +85,29 @@ fn rendre(form: &FormulaireTva) -> Vec<u8> {
     render_vat_form_pdf(form, &ctx, &entete(), &labels(form)).expect("rendu")
 }
 
+/// Release des Epics 81 à 83 (décision du mainteneur) : le taux suit la langue de la
+/// comptabilité — « 8,1 % » en français (`rendre`), « 8.1 % » en allemand, sans zéro final.
+#[test]
+fn le_taux_imprime_suit_la_langue_de_la_comptabilite() {
+    let form = formulaire_a_montants_uniques(ventes(), acquisitions_deux_taux());
+    let mut ctx = PdfContext::fr_ch_default("Societe Test");
+    ctx.locale = "de-CH".into();
+    let pdf = render_vat_form_pdf(&form, &ctx, &entete(), &labels(&form)).expect("rendu");
+    let l = lignes(&pdf);
+    assert!(
+        contient(
+            &l,
+            &format!("{CHIFFRE_VENTE_NORMAL_2024} LIBVENTE0 8.1 % 1'000.00 81.00")
+        ),
+        "{l:?}"
+    );
+    assert!(
+        !l.iter()
+            .any(|x| x.contains("8,1 %") || x.contains("8.10 %")),
+        "{l:?}"
+    );
+}
+
 /// Deux ventes au chiffre normal de 2024 à deux taux (changement de taux) et
 /// une au chiffre ancien (diminution d'une vente ancienne, Q-1-8).
 fn ventes() -> Vec<kesh_core::accounting::vat_form::LigneParTaux> {
@@ -154,15 +177,15 @@ fn signature_et_chaque_chiffre_avec_son_libelle_et_son_montant() {
     // Les deux taux du même chiffre de vente, et le chiffre ancien.
     assert!(contient(
         &l,
-        &format!("{CHIFFRE_VENTE_NORMAL_2024} LIBVENTE0 8.10 % 1'000.00 81.00")
+        &format!("{CHIFFRE_VENTE_NORMAL_2024} LIBVENTE0 8,1 % 1'000.00 81.00")
     ));
     assert!(contient(
         &l,
-        &format!("{CHIFFRE_VENTE_NORMAL_2024} LIBVENTE1 7.70 % 100.00 7.70")
+        &format!("{CHIFFRE_VENTE_NORMAL_2024} LIBVENTE1 7,7 % 100.00 7.70")
     ));
     assert!(contient(
         &l,
-        &format!("{CHIFFRE_VENTE_NORMAL_2018} LIBVENTE2 7.70 % -10.00 -0.77")
+        &format!("{CHIFFRE_VENTE_NORMAL_2018} LIBVENTE2 7,7 % -10.00 -0.77")
     ));
     // Les sections dans l'ordre : I, II, III.
     let rang = |t: &str| l.iter().position(|x| x.contains(t)).unwrap();
@@ -248,7 +271,7 @@ fn la_ligne_unique_d_acquisition_est_celle_de_la_crate() {
     let base = Decimal::new(attendu.line.turnover.cents(), 2);
     assert_ne!(base, dec!(200), "la base n'est pas la somme des bases");
     let texte = format!(
-        "{CHIFFRE_ACQUISITION_2024} TOTALACQ 8.10 % {} {}",
+        "{CHIFFRE_ACQUISITION_2024} TOTALACQ 8,1 % {} {}",
         format_swiss_amount(base),
         format_swiss_amount(Decimal::new(impot.cents(), 2))
     );
@@ -537,7 +560,7 @@ fn la_part_non_deductible_et_le_taux_inconnu() {
     };
     assert!(rang("TITRECORRECTIONS") < rang("TITRENONDED"));
     assert!(contient(&l, "NOTENONDED"));
-    assert!(contient(&l, "CODEND — 8.10% — PARTCODE: 50.00%"), "{l:?}");
+    assert!(contient(&l, "CODEND — 8,1% — PARTCODE: 50%"), "{l:?}");
     for t in [
         "LIBNDBASE 1'234.50",
         "LIBTVAATT 99.99",
@@ -548,7 +571,7 @@ fn la_part_non_deductible_et_le_taux_inconnu() {
         assert!(contient(&l, t), "{t} : {l:?}");
     }
     // Taux inconnu : la mention au lieu des trois attendus ; base et déduit imprimés.
-    let i = rang("CODEINC — TAUXINCONNU — PARTCODE: 50.00%");
+    let i = rang("CODEINC — TAUXINCONNU — PARTCODE: 50%");
     let suite = &l[i + 1..i + 6];
     assert!(suite[0].starts_with("LIBNDBASE"), "{suite:?}");
     for (j, lib) in ["LIBTVAATT", "LIBDEDATT", "LIBNONDEDATT"]

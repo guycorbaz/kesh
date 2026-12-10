@@ -407,8 +407,8 @@ pub(crate) fn format_currency_amount(currency: &str, amount: Decimal) -> String 
 /// `%`, zéros de queue retirés, au moins 4 décimales, au plus 10 (la précision
 /// stockée) — `0.8808`, `0.005751`, `1.5000`. Partagé par le PDF et le CSV.
 ///
-/// ⚠️ Ne pas confondre avec [`format_rate`], qui rend un taux de TVA
-/// (`"8.10 %"`) : il rendrait `0.88 %`.
+/// ⚠️ Ne pas confondre avec `kesh_core::accounting::vat::taux_court`, qui rend un
+/// taux de TVA au séparateur de la langue (`"8,1"` en français).
 pub(crate) fn format_exchange_rate(rate: Decimal) -> String {
     let r = rate
         .round_dp_with_strategy(10, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
@@ -1978,13 +1978,6 @@ pub fn render_journal_report_pdf(
     builder.cursor_y -= LINE_HEIGHT_MM;
 
     builder.finalize()
-}
-
-/// Formate un taux de TVA en pourcent pour l'affichage (ex. `8.10` → `"8.10 %"`).
-/// Employé par le PDF du formulaire de décompte (`pdf/vat_form.rs`, Story 83-2a) ;
-/// l'ancien rapport par taux, son premier appelant, est retiré par la Story 83-6.
-fn format_rate(rate: Decimal) -> String {
-    format!("{} %", format_two_decimals(rate))
 }
 
 // ============================================================================
@@ -3565,8 +3558,6 @@ mod tests {
         assert_eq!(format_exchange_rate(dec!(0.1234567891)), "0.1234567891");
         assert_eq!(format_exchange_rate(dec!(0.00575123456789)), "0.0057512346");
         assert_eq!(format_exchange_rate(dec!(108)), "108.0000");
-        // `format_rate` (TVA) ne s'emploie pas : il rendrait « 0.88 % ».
-        assert_eq!(format_rate(dec!(0.8808)), "0.88 %");
     }
 
     /// AC-5 — arrondi explicite, l'équidistant loin de zéro, avant formatage.
@@ -5230,8 +5221,7 @@ mod tests {
     /// Prouve le **formateur** seul : le rendement arrive déjà arrondi au pair
     /// de `project_report.rs` (`round_dp(2)`, #1442).
     #[test]
-    fn format_rate_et_rendement_arrondissent() {
-        assert_eq!(format_rate(dec!(8.125)), "8.13 %");
+    fn format_rendement_arrondit() {
         assert_eq!(format_rendement(Some(dec!(12.345))), "12.35%");
     }
 

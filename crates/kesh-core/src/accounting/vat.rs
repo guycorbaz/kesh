@@ -13,6 +13,22 @@ use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use std::collections::BTreeMap;
 
+/// Un taux court pour le texte, sans zéro final, au séparateur décimal de la
+/// langue : `8.10` → `"8,1"` pour une locale française (`fr-CH`, `fr`), `"8.1"`
+/// en allemand, en italien et en anglais ; `100.00` → `"100"`, `0.00` → `"0"`.
+/// Le « % » est l'affaire de l'appelant. Décision du mainteneur pour la release
+/// des Epics 81 à 83 : la virgule en français, le point ailleurs. Le pendant
+/// frontend est `formatSwissRate` (`frontend/src/lib/shared/utils/amount-format.ts`) ;
+/// les deux lisent la même table de cas, `kesh-core/tests/fixtures/taux-courts.json`.
+pub fn taux_court(rate: Decimal, locale: &str) -> String {
+    let texte = rate.normalize().to_string();
+    if locale.to_ascii_lowercase().starts_with("fr") {
+        texte.replace('.', ",")
+    } else {
+        texte
+    }
+}
+
 /// Calcule le montant de TVA d'une ligne à partir de sa base HT et de son
 /// taux, arrondi au centime en **arrondi commercial** (`MidpointAwayFromZero`,
 /// demi vers le haut) via [`Money::round_to_centimes`].
@@ -253,6 +269,27 @@ where
 
 #[cfg(test)]
 mod tests {
+    /// La table commune des taux courts, lue aussi par le frontend
+    /// (`amount-format.test.ts`) : les deux formats ne divergent pas.
+    #[test]
+    fn taux_court_suit_la_table_commune() {
+        use std::str::FromStr;
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/taux-courts.json"))
+                .expect("table des taux courts lisible");
+        let cas = table["cas"].as_array().expect("cas");
+        assert!(cas.len() >= 10, "table lue à vide");
+        for c in cas {
+            let taux = rust_decimal::Decimal::from_str(c["taux"].as_str().unwrap()).unwrap();
+            let locale = c["locale"].as_str().unwrap();
+            assert_eq!(
+                super::taux_court(taux, locale),
+                c["attendu"].as_str().unwrap(),
+                "{c}"
+            );
+        }
+    }
+
     #[test]
     fn invoice_rounding_examples_and_switch() {
         use rust_decimal_macros::dec;

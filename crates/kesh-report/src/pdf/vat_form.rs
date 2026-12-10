@@ -35,7 +35,7 @@ use rust_decimal::prelude::ToPrimitive;
 
 use super::{
     AMOUNT_RIGHT_MM, FONT_SIZE_PT, LINE_HEIGHT_MM, MARGIN_LEFT_MM, PdfBuilder, PdfContext,
-    draw_header_with_colon, format_rate, format_swiss_amount, format_swiss_date, largeur_mm,
+    draw_header_with_colon, format_swiss_amount, format_swiss_date, largeur_mm,
 };
 use crate::errors::ReportError;
 
@@ -242,6 +242,7 @@ fn ligne_par_taux(
     libelle: &str,
     (taux, base, impot): (Decimal, Decimal, Decimal),
     gras: bool,
+    locale: &str,
 ) {
     ligne(
         b,
@@ -249,7 +250,7 @@ fn ligne_par_taux(
         libelle,
         FIN_LIBELLE_TAUX_MM,
         &[
-            (format_rate(taux), TAUX_DROITE_MM),
+            (taux_du_pdf(taux, locale), TAUX_DROITE_MM),
             (format_swiss_amount(base), BASE_DROITE_MM),
             (format_swiss_amount(impot), AMOUNT_RIGHT_MM),
         ],
@@ -473,14 +474,26 @@ fn dessiner_section_chiffre_d_affaires(
 /// acquisitions (et, pour un chiffre à plusieurs lignes, sa ligne unique telle
 /// que la crate l'écrit), le total de l'impôt dû, l'impôt préalable, son total,
 /// puis le montant à payer ou l'avoir (et le solde arrondi si demandé).
-fn dessiner_section_impot(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatFormPdfLabels) {
+fn dessiner_section_impot(
+    b: &mut PdfBuilder,
+    form: &FormulaireTva,
+    labels: &VatFormPdfLabels,
+    locale: &str,
+) {
     titre_de_section(b, &labels.section_tax);
     en_tete_de_colonnes(b, labels, true);
     for (i, l) in form.supplies_per_rate.iter().enumerate() {
         let libelle = labels.supplies.get(i).map_or("", String::as_str);
-        ligne_par_taux(b, l.chiffre, libelle, (l.rate, l.base, l.tax), false);
+        ligne_par_taux(
+            b,
+            l.chiffre,
+            libelle,
+            (l.rate, l.base, l.tax),
+            false,
+            locale,
+        );
     }
-    dessiner_acquisitions(b, form, labels);
+    dessiner_acquisitions(b, form, labels, locale);
     ligne_de_chiffre(
         b,
         CHIFFRE_TOTAL_IMPOT_DU,
@@ -544,7 +557,12 @@ fn dessiner_section_impot(b: &mut PdfBuilder, form: &FormulaireTva, labels: &Vat
 /// unique que la crate écrit (en gras), et la mention « taux différents
 /// réunis » si les taux diffèrent. Une ligne qui ne se convertit pas omet le
 /// total et sa mention.
-fn dessiner_acquisitions(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatFormPdfLabels) {
+fn dessiner_acquisitions(
+    b: &mut PdfBuilder,
+    form: &FormulaireTva,
+    labels: &VatFormPdfLabels,
+    locale: &str,
+) {
     let mut chiffres: Vec<u16> = Vec::new();
     for l in &form.acquisitions {
         if !chiffres.contains(&l.chiffre) {
@@ -560,7 +578,14 @@ fn dessiner_acquisitions(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatF
             .collect();
         for (i, l) in &du_chiffre {
             let libelle = labels.acquisitions.get(*i).map_or("", String::as_str);
-            ligne_par_taux(b, l.chiffre, libelle, (l.rate, l.base, l.tax), false);
+            ligne_par_taux(
+                b,
+                l.chiffre,
+                libelle,
+                (l.rate, l.base, l.tax),
+                false,
+                locale,
+            );
         }
         if du_chiffre.len() < 2 {
             continue;
@@ -578,6 +603,7 @@ fn dessiner_acquisitions(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatF
             &labels.acquisition_total,
             (ecrite.rate, ecrite.base, ecrite.tax),
             true,
+            locale,
         );
         if fusion.rates.len() > 1 {
             ligne(
@@ -664,8 +690,16 @@ fn dessiner_corrections(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatFo
     }
 }
 
+/// Un taux imprimé (« 8,1 % » en français, « 8.1 % » ailleurs), dans la langue de la
+/// comptabilité (`PdfContext::locale`), par la fonction commune `taux_court` (décision du
+/// mainteneur, release des Epics 81 à 83 ; la colonne et la part déductible écrivaient
+/// « 8.10 % » avant).
+fn taux_du_pdf(taux: Decimal, locale: &str) -> String {
+    format!("{} %", kesh_core::accounting::vat::taux_court(taux, locale))
+}
+
 /// Revue de code P1 de 83-3b (L4) — un taux sans espace avant le signe
-/// (« 8.10% ») : la coupe des lignes se fait aux espaces
+/// (« 8,1% ») : la coupe des lignes se fait aux espaces
 /// (`split_whitespace`, qui compte aussi l'espace insécable), et « % » ne
 /// doit jamais commencer une ligne.
 fn taux_colle(taux: &str) -> String {
@@ -683,6 +717,7 @@ fn dessiner_part_non_deductible(
     b: &mut PdfBuilder,
     form: &FormulaireTva,
     labels: &VatFormPdfLabels,
+    locale: &str,
 ) {
     if form.non_deductible.is_empty() {
         return;
@@ -699,14 +734,14 @@ fn dessiner_part_non_deductible(
     for e in &form.non_deductible {
         let taux = e.rate.map_or_else(
             || labels.unknown_rate.clone(),
-            |r| taux_colle(&format_rate(r)),
+            |r| taux_colle(&taux_du_pdf(r, locale)),
         );
         let entete = format!(
             "{} — {} — {}: {}",
             e.vat_code,
             taux,
             labels.non_deductible_pct,
-            taux_colle(&format_rate(e.deductible_pct))
+            taux_colle(&taux_du_pdf(e.deductible_pct, locale))
         );
         ligne(b, None, &entete, AMOUNT_RIGHT_MM, &[], true);
         let montant = |b: &mut PdfBuilder, libelle: &str, v: Decimal| {
@@ -756,10 +791,10 @@ pub fn render_vat_form_pdf(
     dessiner_provisoire(&mut b, form, labels);
     dessiner_avertissements(&mut b, form, labels);
     dessiner_section_chiffre_d_affaires(&mut b, form, labels);
-    dessiner_section_impot(&mut b, form, labels);
+    dessiner_section_impot(&mut b, form, labels, &ctx.locale);
     dessiner_section_autres_flux(&mut b, form, labels);
     dessiner_corrections(&mut b, form, labels);
-    dessiner_part_non_deductible(&mut b, form, labels);
+    dessiner_part_non_deductible(&mut b, form, labels, &ctx.locale);
     b.finalize()
 }
 

@@ -1,0 +1,75 @@
+{
+  "_doc": "Table commune des taux courts (release des Epics 81 à 83, décision du mainteneur) : lue par kesh-core (accounting::vat::taux_court) et par le frontend (formatSwissRate). Virgule en français, point dans les autres langues, sans zéro final.",
+  "cas": [
+    {
+      "taux": "8.10",
+      "locale": "fr-CH",
+      "attendu": "8,1"
+    },
+    {
+      "taux": "8.10",
+      "locale": "de-CH",
+      "attendu": "8.1"
+    },
+    {
+      "taux": "2.60",
+      "locale": "it-CH",
+      "attendu": "2.6"
+    },
+    {
+      "taux": "8.10",
+      "locale": "en-CH",
+      "attendu": "8.1"
+    },
+    {
+      "taux": "3.75",
+      "locale": "fr-CH",
+      "attendu": "3,75"
+    },
+    {
+      "taux": "7.70",
+      "locale": "fr",
+      "attendu": "7,7"
+    },
+    {
+      "taux": "0.00",
+      "locale": "fr-CH",
+      "attendu": "0"
+    },
+    {
+      "taux": "100.00",
+      "locale": "fr-CH",
+      "attendu": "100"
+    },
+    {
+      "taux": "100.00",
+      "locale": "de-CH",
+      "attendu": "100"
+    },
+    {
+      "taux": "50",
+      "locale": "it-CH",
+      "attendu": "50"
+    },
+    {
+      "taux": "8.100",
+      "locale": "FR-ch",
+      "attendu": "8,1"
+    },
+    {
+      "taux": "-2.50",
+      "locale": "fr-CH",
+      "attendu": "-2,5"
+    },
+    {
+      "taux": "-2.50",
+      "locale": "en-CH",
+      "attendu": "-2.5"
+    },
+    {
+      "taux": "3.80",
+      "locale": "fr_CH",
+      "attendu": "3,8"
+    }
+  ]
+}

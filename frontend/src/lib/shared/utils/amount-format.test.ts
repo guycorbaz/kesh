@@ -56,6 +56,14 @@ describe('formatSwissRate (virgule en français, point ailleurs)', () => {
 		expect(formatSwissRate('8.10', 'en-CH')).toBe('8.1');
 		expect(formatSwissRate('3.75', 'fr-CH')).toBe('3,75');
 	});
+	it('suit la table commune au serveur (kesh-core, taux_court)', () => {
+		const ici = dirname(fileURLToPath(import.meta.url));
+		const table = JSON.parse(
+			readFileSync(resolve(ici, '../../../../../crates/kesh-core/tests/fixtures/taux-courts.json'), 'utf-8'),
+		) as { cas: { taux: string; locale: string; attendu: string }[] };
+		expect(table.cas.length).toBeGreaterThanOrEqual(10);
+		for (const c of table.cas) expect(formatSwissRate(c.taux, c.locale), JSON.stringify(c)).toBe(c.attendu);
+	});
 	it('un taux entier ou nul n’a pas de partie décimale', () => {
 		expect(formatSwissRate('0.00', 'fr-CH')).toBe('0');
 		expect(formatSwissRate('100.00', 'fr-CH')).toBe('100');

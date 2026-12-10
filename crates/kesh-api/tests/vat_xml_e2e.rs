@@ -695,7 +695,14 @@ async fn une_base_declaree_a_quatre_decimales(pool: MySqlPool) {
         de_la_ligne["message"]
             .as_str()
             .unwrap()
-            .contains(de_la_ligne["params"]["rate"].as_str().unwrap()),
+            // Le message écrit le taux dans la langue de l'instance (« 8,1 » en
+            // français), `params` garde la forme machine (décision du mainteneur).
+            .contains(
+                &de_la_ligne["params"]["rate"]
+                    .as_str()
+                    .unwrap()
+                    .replace('.', ",")
+            ),
         "{b}"
     );
     assert_eq!(b["error"]["details"]["warnings"], json!([]));

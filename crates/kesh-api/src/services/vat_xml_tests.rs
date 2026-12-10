@@ -772,3 +772,29 @@ fn une_regle_inconnue_retombe_sur_le_repli() {
     );
     assert_eq!(r.message.as_deref(), Some("message de la crate"));
 }
+
+/// Release des Epics 81 à 83 (décision du mainteneur) : un taux cité par un message de
+/// constatation s'écrit au séparateur de la langue ; la liste `rates` taux par taux, « ; »
+/// en français ; les autres paramètres ne changent pas.
+#[test]
+fn le_taux_d_un_message_suit_la_langue() {
+    assert_eq!(taux_pour_le_message("rate", "8.10", "fr-CH"), "8,1");
+    assert_eq!(taux_pour_le_message("rate", "8.10", "de-CH"), "8.1");
+    assert_eq!(taux_pour_le_message("expected_rate", "2.6", "fr-CH"), "2,6");
+    assert_eq!(
+        taux_pour_le_message("rates", "2.6 %, 3.8 %, 8.1 %", "fr-CH"),
+        "2,6 % ; 3,8 % ; 8,1 %"
+    );
+    assert_eq!(
+        taux_pour_le_message("rates", "2.6 %, 3.8 %, 8.1 %", "en-CH"),
+        "2.6 %, 3.8 %, 8.1 %"
+    );
+    assert_eq!(
+        taux_pour_le_message("turnover", "1000.50", "fr-CH"),
+        "1000.50"
+    );
+    assert_eq!(
+        taux_pour_le_message("rate", "illisible", "fr-CH"),
+        "illisible"
+    );
+}
