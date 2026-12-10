@@ -28,9 +28,14 @@ afin qu'une erreur de fichier ou une restauration interrompue me laisse un moyen
 
 **Texte de l'avis** (trois phrases ; à ajuster pour la langue, pas pour le fond), `% R1215` en fin de ligne, hors de tout `lstlisting` :
 
-> Toute restauration remplace ce qui est en place. Si Kesh fonctionne, exportez d'abord toute l'installation (\emph{Administration → Sauvegarde complète}, bouton « Exporter toute l'installation »), vérifiez que l'écran n'annonce aucune pièce non incluse, et copiez le fichier téléchargé hors du serveur : pour revenir en arrière, vous l'importerez par \emph{Administration → Restaurer / Importer} (§\ref{sec:backup-ui-keshbackup}). Si Kesh ne fonctionne plus et que vous n'avez pas de copie complète (la base et le dossier des documents), ne restaurez pas seul : arrêtez-vous là et demandez de l'aide.
+> Toute restauration remplace ce qui est en place. Si Kesh fonctionne, exportez d'abord toute l'installation (\emph{Administration → Sauvegarde complète}, bouton « Exporter toute l'installation »), vérifiez que l'écran n'annonce aucune pièce non incluse, et copiez le fichier téléchargé hors du serveur : pour revenir en arrière, vous l'importerez, dans la même version de Kesh, par \emph{Administration → Restaurer / Importer} (§\ref{sec:backup-ui-keshbackup}). Si Kesh ne fonctionne plus et que vous n'avez pas de copie de l'installation dans son état présent (la base et le dossier des documents), ne restaurez pas seul : arrêtez-vous là et demandez de l'aide ; pour revenir à la version précédente, la sauvegarde prise juste avant la mise à jour, suivant le chapitre Mise à jour (§\ref{sec:mise-a-jour}), en tient lieu.
 
-**Renvoi** (`mise-a-jour-de-kesh.tex`, **un seul site** : une ligne sous `\subsection{Procédure de mise à jour standard}`, avant le `\begin{enumerate}` dont la première mention d'un retour en arrière est l. 36), `% R1216` en fin de ligne : « Avant toute restauration ou tout retour en arrière, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (§\ref{sec:sauvegarde-et-restauration}). » La section n'a pas de `\label` (grep vide à `9eba79416`) : T1 en pose un, après contrôle qu'aucun n'existe.
+**Renvois** (`mise-a-jour-de-kesh.tex`, **deux sites**, une ligne chacun, hors de tout `lstlisting`) :
+- `% R1216` **au début de `\subsection{Revenir à la version précédente}`** (l. 882), avant le `lstlisting` dont la première commande est l'arrêt de Kesh : « Avant d'arrêter Kesh, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (§\ref{sec:sauvegarde-et-restauration}). » (M1 de la P3 : c'est la procédure vers laquelle renvoient les retours des l. 153, 228, 273, 347, 371.)
+- `% R1217` **gardé** sous `\subsection{Procédure de mise à jour standard}`, avant le `\begin{enumerate}` (l. 33) : « Avant toute restauration ou tout retour en arrière, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (§\ref{sec:sauvegarde-et-restauration}). » Lu au texte, l'étape 1 (l. 36) prescrit des retours par la sauvegarde pour les 0.13.0, 0.13.1 et 0.13.3, et les paragraphes 0.13.x (l. 588, 678) n'envoient pas à `sec:revenir-version-precedente` : ce site protège ces retours-là.
+- `% R1218` **sur `depannage.tex:22`** (« Migrations DB échouées… restaurer depuis sauvegarde ») : « Avant de restaurer, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (§\ref{sec:sauvegarde-et-restauration}). » (M3 de la P3.)
+
+La section n'a pas de `\label` (grep vide à `9eba79416`) : T1 en pose un, après contrôle qu'aucun n'existe.
 
 **Faits de l'avis, vérifiés au code** (lus à `9eba79416`) :
 - **Bouton et chemin** : menu `nav-admin-backup = Sauvegarde complète` (`messages.ftl:2504`) ; bouton « Exporter toute l'installation » (`AdminBackupPanel.svelte:125`, clé `messages.ftl:2507`).
@@ -53,24 +58,24 @@ afin qu'une erreur de fichier ou une restauration interrompue me laisse un moyen
 ## Critères d'acceptation
 
 1. **L'avis est en tête du chapitre** : un `keshwarning` de trois phrases au plus, du sens ci-dessus, juste sous `\section{Sauvegarde et restauration}`, avant tout `lstlisting`.
-2. **Rien de faux** : il nomme le bouton et les deux écrans comme au code ; il ne dit pas que `backup/pre-upgrade/` ou `backup/auto/` remplacent l'export ; il ne donne aucune commande de copie ; il ne promet pas que rien ne se perd.
-3. **Un renvoi, un seul site** : une ligne dans `mise-a-jour-de-kesh.tex` avant la première mention d'un retour en arrière ; `grep -c "R1216"` sur ce fichier vaut 1.
-4. **Procédures intactes** : `git diff --stat` ne montre que `sauvegarde-et-restauration.tex` (avis et `\label`) et `mise-a-jour-de-kesh.tex` (renvoi) ; aucun `lstlisting` touché ; manuel utilisateur et `depannage.tex` intacts.
+2. **Rien de faux** : la copie est celle de l'installation dans son état présent, et il ne contredit pas les retours prescrits par le chapitre Mise à jour (l. 228-230 : retour par la sauvegarde d'avant, que la phrase 3 nomme) ; il nomme le bouton et les deux écrans comme au code ; il ne dit pas que `backup/pre-upgrade/` ou `backup/auto/` remplacent l'export ; il ne donne aucune commande de copie ; il ne promet pas que rien ne se perd.
+3. **Trois renvois d'une ligne** : R1216 au début de « Revenir à la version précédente » (avant l'arrêt de Kesh) et R1217 sous « Procédure de mise à jour standard », dans `mise-a-jour-de-kesh.tex` (`grep -c` vaut 1 pour chacun) ; R1218 dans `depannage.tex` (ligne 22).
+4. **Procédures intactes** : `git diff --stat origin/epic/102-correctifs-0261 -- docs/` ne montre que `sauvegarde-et-restauration.tex` (avis et `\label`), `mise-a-jour-de-kesh.tex` (deux renvois) et `depannage.tex` (un renvoi) ; aucun `lstlisting` touché ; manuel utilisateur intact. (La story modifie aussi sa fiche et `sprint-status.yaml`, hors de ce périmètre.)
 5. **Manuel PDF** : vérifié à la release, **aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), sur « Toute restauration remplace ce qui est en place » ; PDF non commités ici.
-6. **Marqueurs** : `% R1215` à l'avis, `% R1216` au renvoi, **en fin de ligne, hors de tout `lstlisting`** ; R1217 à R1219 en réserve (les autres branches `origin/story/102-*` n'emploient pas R1215+).
+6. **Marqueurs** : `% R1215` à l'avis, `% R1216`, `% R1217` et `% R1218` aux renvois, **en fin de ligne, hors de tout `lstlisting`** ; R1219 en réserve (les autres branches `origin/story/102-*` n'emploient pas R1215+).
 
 ## Tâches
 
 - [ ] **T0 — Recontrôles** : relire le code cité (`admin.rs:78-81, 182, 397`, `AdminBackupPanel.svelte:81-101, 125`, `messages.ftl:2504, 2507, 2563, 2756`) ; `grep -rn "label{sec:sauvegarde-et-restauration" docs/manual/fr` (vide attendu) ; vérifier que la 77-20 n'est pas fusionnée (`git log origin/main -- docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`) : si elle l'est, renvoyer à sa procédure de copie dans l'avis.
 - [ ] **T1 — L'avis** : `keshwarning` sous `\section`, `\label{sec:sauvegarde-et-restauration}`, `% R1215`.
-- [ ] **T2 — Le renvoi** dans `mise-a-jour-de-kesh.tex`, `% R1216`.
-- [ ] **T3 — Contrôle** : `grep -n "R1215\|R1216" docs/manual/fr/chapitres/administration/*.tex` (une ligne chacun, hors `lstlisting`) ; `git diff --stat` conforme à l'AC4 ; PDF à la release.
+- [ ] **T2 — Les renvois** : `mise-a-jour-de-kesh.tex` (`% R1216` avant l'arrêt de Kesh de « Revenir à la version précédente », `% R1217` à la procédure standard) et `depannage.tex:22` (`% R1218`).
+- [ ] **T3 — Contrôle** : `grep -n "R121[5-8]" docs/manual/fr/chapitres/administration/*.tex` (une ligne chacun, hors `lstlisting`) ; `git diff --stat origin/epic/102-correctifs-0261 -- docs/` conforme à l'AC4 ; PDF à la release.
 - [ ] **T4 — Notes de version** ; le `CHANGELOG.md` s'assemble à l'intégration.
 - [ ] **T5 — Gate** : documentation seule, ni `cargo`, ni `npm`, ni E2E.
 
 ## Conflit possible avec les stories 77-24 et 77-20
 
-- **77-24** réécrit `depannage.tex`, non `sauvegarde-et-restauration.tex` : aucun conflit ; sa règle « arrêter, ne rien toucher, demander de l'aide » va dans le sens de l'avis.
+- **77-24** réécrit `depannage.tex` (branche `origin/story/77-24-admin-depannage-maintenance`, lue, non modifiée) : **recoupement** sur la ligne 22 (« Migrations DB échouées… restaurer depuis sauvegarde »), où la 102-4 pose le renvoi R1218. **La 77-24 doit garder ce renvoi** d'une ligne vers l'avis (message de l'orchestrateur à sa rédaction ; conflit textuel trivial, résolu par la seconde arrivée). Lu sur sa fiche (S1b, S6) : elle ramène tout message touchant la base ou les migrations à « arrêter Kesh, ne rien toucher, demander de l'aide », sans restauration à la main ; l'avis dit « ne restaurez pas seul… demandez de l'aide » quand il n'y a pas de copie : aucune contradiction, le renvoi précise seulement ce qu'une restauration remplace.
 - **77-20** (`backlog`) réécrit tout le chapitre : elle reprend l'avis tel qu'entré dans `main` et y ajoute la procédure de copie quand Kesh est arrêté (message de l'orchestrateur à passer à sa rédaction).
 
 ## Version, migration, contrat de l'API
@@ -84,7 +89,7 @@ Un fichier de manuel, aucun module de production. Règle non atteinte.
 ## Dev Notes
 
 - **P1 et fiche** : #2045 est un P1 (perte de données) ; le correctif est un avis et un renvoi. Ne pas l'élargir.
-- **Angles morts assumés** : base vide ou perdue (L4), export plus gros que `KESH_ADMIN_IMPORT_MAX_MB` (L3, l'écran le dit), import dans une version aux tables différentes (l'écran d'import le refuse).
+- **Angles morts assumés** : base vide ou perdue (L4 de la P2), export plus gros que `KESH_ADMIN_IMPORT_MAX_MB` (l'écran le dit), import dans une version aux tables différentes (l'écran d'import le refuse) ; **P3 L2** : l'avis ne dit pas quoi faire d'une pièce annoncée non incluse (l'écran la nomme ; le chapitre décrit ce que l'export écarte) ; **P3 L3** : « Toute restauration » vaut aussi, au texte, pour une installation jetable (test de restauration, répétition), où l'export préalable est sans objet : sans conséquence sur les données, non codé.
 - **Rappel** : jamais de copie ni d'écriture sur `~/kesh/` ; toute recette se joue sur une installation jetable.
 
 ## Notes de version
@@ -100,3 +105,4 @@ Un fichier de manuel, aucun module de production. Règle non atteinte.
 - 2026-12-10 — Fiche rédigée (Sonnet 5.5) ; statut `ready-for-dev` ; validation à lancer par l'orchestrateur.
 - 2026-12-10 — validation P1 (Opus) 0/0/4/5 ; remédiée (variante simple : étape 0 = bouton « Exporter toute l'installation » rangé hors du dossier des sauvegardes ; Kesh arrêté = règle « pas de restauration à la main sans copie complète, sinon demander de l'aide », copie renvoyée à la 77-20 non encore fusionnée ; M2 et M3 sans objet, plus aucune commande de copie ni dump de l'étape 0 ; M4 : inventaire clos de huit procédures, trois traitées ; L1 : 102-4 ajoutée à l'epic et à `sprint-status.yaml`, marqueurs R1215-R1219 ; L2 note de version ; L3 citations (`admin.rs:182`, « étape 5/6 » = script) ; L4 écart Synology et 77-20 justifiés ; L5 bouton nommé).
 - 2026-12-10 — validation P2 (Sonnet) 0/0/4/5, premier recyclage ; variante simple décidée par Guy (un avis en tête du chapitre, un renvoi depuis la mise à jour).
+- 2026-12-10 — validation P3 (Opus) 0/0/3/4 ; remédiée (renvois placés avant l'arrêt, copie précisée, renvoi depuis le dépannage). M1 : R1216 au début de « Revenir à la version précédente », R1217 gardé à la procédure standard (protège les retours 0.13.x, qui n'y passent pas) ; M2 : phrase 3 précisée (état présent ; sauvegarde d'avant la mise à jour en tient lieu), l. 228-230 non contredites ; M3 : R1218 à `depannage.tex:22`, à garder par la 77-24 ; L1 « dans la même version de Kesh » (`IMPORT_SCHEMA_MISMATCH`, l. 228) ; L2 et L3 angles morts ; L4 AC4.
