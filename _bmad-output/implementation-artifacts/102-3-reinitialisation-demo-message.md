@@ -1,6 +1,6 @@
 # Story 102.3 : le refus de réinitialiser une démonstration nomme le réglage du serveur qui manque (#1961)
 
-Status: review
+Status: done
 
 *Epic 102 (correctifs v0.26.1), troisième story ; issue [#1961](https://github.com/guycorbaz/kesh/issues/1961), **P3**, milestone v0.26.1. Fiche rédigée le 2026-12-10 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/102-3-reinitialisation-demo-message`, partie de `origin/epic/102-correctifs-0261` (= `origin/main`, `9eba79416`, v0.26.0). **Aucune migration.** Validation à lancer par l'orchestrateur.*
 
@@ -111,3 +111,4 @@ Opus 5.5 (workflow `bmad-dev-story`).
 - 2026-12-10 — développement (Opus 5.5) : test rouge, correctif, mutations, manuel, gate ciblé, recette T6 ; statut `review`.
 - 2026-12-10 — revue de code P1 (Opus) 0/0/1/3 ; remédiée (marqueur R1211, phrase du bouton, durée des avis déclarée, sprint-status)
 - 2026-12-10 — revue de code P2, passe ciblée (Sonnet, commit `c29cb02f7`) : 0/0/0/2, LOW de texte (phrase R1210 sur la session renouvelée, commentaire de sprint-status) corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus. **Boucle de revue close** : P1 Opus 0/0/1/3 ; P2 ciblée Sonnet 0/0/0/2. Gate complet et E2E complet lancés sur idefix.
+- 2026-12-10 — **story close** : gate complet vert sur idefix (gate-ci 7579 passés, 0 échoué ; E2E 689 passés, 23 ignorés, 7 échecs, tous de la KF-029 #97 au tableau de `docs/testing.md`), tête `a47b86902`.
