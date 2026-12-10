@@ -1,3 +1,4 @@
+# last_updated: 2026-12-10 (Epic 102 ouvert : correctifs v0.26.1, trois stories en backlog, fiches sur leurs branches ; refs #2042, #1924, #1961)
 # last_updated: 2026-12-08 (Epic 95 : 95-5 et 95-2 done, 95-6 et 95-1 au gate, 95-4 solde validée P1 remédiée ; refs #1950, #1951, #1877)
 # last_updated: 2026-12-09 (Epic 96 : 96-1, 96-4 et 96-6 done ; 96-7 à 96-11 en review, revues terminées, gate commun story/96-lot-commun)
 # last_updated: 2026-12-08 (94-10 : validation terminée (P1 0/0/1/7, P2 ciblée 0/0/0/3), en développement ; #1953 en v0.26.0, dépassement de la borne de l'epic déclaré)
@@ -1652,3 +1653,10 @@ development_status:
   94-9-solde-dette-epic: backlog  # sortie vers la v0.27.0 ; story de solde, plafond proposé : 4 issues, à fixer par le Project Lead
   94-10-soldes-separateur-milliers: done  # 2026-12-08 gate complet et E2E verts sur d452ce88d ; 2026-12-08 fiche rédigée (Sonnet 5.5) : #1953 (P4, v0.26.0), frontend seul ; formatChfBalance et formatChfExact (douze appels, cinq fichiers) passent par formatSwissAmount, apostrophe des milliers, aucun appel ne change ; #1031 : la limite d'Intl disparaît ; aucun conflit avec les Epics 95, 96 et 98 ; onzième story de l'epic (dépassement de la borne déclaré, décision de Guy du 2026-12-08) ; 2026-12-08 validation P1 (Opus, 0/0/1/7) remédiée, passe P2 ciblée (0/0/0/3) remédiée, développement commencé le 2026-12-08
   epic-94-retrospective: optional
+
+  # Epic 102 — Correctifs v0.26.1 (kickoff le 2026-12-10, décision de Guy) ; release corrective v0.26.1 (milestone n° 24, échéance 2026-12-15, coupure visée lundi 14.12) ; aucune migration ; une issue par story ; fichier : planning-artifacts/epic-102-correctifs-0261.md ; la mise à jour de lettre 0.11.26 (branche fix/lettre-0-11-26) entre hors story
+  epic-102: in-progress  # 2026-12-10 kickoff rédigé (Sonnet 5.5) ; branche epic/102-correctifs-0261 (partie de origin/main, v0.26.0) ; fiches rédigées le 2026-12-10 sur les branches story/ (ready-for-dev dans chacune), validation à lancer ; Q1 (contrat de l'API de la 102-1, c ou b) et Q2 (formule commune de la 102-2) au Project Lead
+  102-1-rappel-heure-suisse: backlog  # 2026-12-10 fiche rédigée (Sonnet 5.5) sur sa branche story/102-1-rappel-heure-suisse (ready-for-dev à son entrée dans l'epic) ; #2042 (P3) ; refus d'un rappel manuel daté du jour entre minuit et 1 h : comparer au jour de Zurich (horloge de l'état) et non à Utc::now ; validation à lancer
+  102-2-messages-comptable-facturation: backlog  # 2026-12-10 fiche rédigée (Sonnet 5.5) sur sa branche story/102-2-messages-comptable-facturation (ready-for-dev à son entrée dans l'epic) ; #1924 (P3) ; six messages qui renvoient un Comptable à Administration → Facturation ; textes seuls, quatre locales, replis Rust et Svelte ; validation à lancer
+  102-3-reinitialisation-demo-message: backlog  # 2026-12-10 fiche rédigée (Sonnet 5.5) sur sa branche story/102-3-reinitialisation-demo-message (ready-for-dev à son entrée dans l'epic) ; #1961 (P3) ; refus de la réinitialisation d'une démonstration : distinguer ONBOARDING_RESET_FORBIDDEN (réglage du serveur) du rôle ; validation à lancer
+  epic-102-retrospective: optional
