@@ -1,6 +1,6 @@
 # Story 70-1b-2 : la facture prend le prix à sa date — sélecteur d'articles
 
-Status: drafted (variante A décidée le 2026-12-10 ; boucle de validation neuve à ouvrir à P1)
+Status: ready-for-dev
 
 > **Variante A, décision de Guy du 2026-12-10** (premier recyclage, CLAUDE.md § *Les cas rares s'écrivent, ils ne se codent
 > pas*). Cette story ne livre que **le choix de l'article au prix valable à la date de la facture** (E1). Le bouton
@@ -79,7 +79,7 @@ nom de fonction font foi).*
   doit PAS altérer une facture existante ») ; `build_qrbill_inputs(invoice, lines: &[InvoiceLine], …, document: PdfDocument, …)`
   (`crates/kesh-api/src/routes/invoice_pdf_service.rs` l. 401-411) construit le PDF **d'une facture et d'un rappel** par le
   même chemin : `lignes_pdf(lines)` (l. 103-117, `l.unit_price`, `l.description`, `l.vat_rate`, `l.line_total`, appelée
-  l. 517), le rappel ne différant que par `reminder` (bras `PdfDocument::Reminder` du `match`, l. 487-501, et `reminder,` l. 560 : montants dus et frais).
+  l. 517), le rappel ne différant que par `reminder` (bras `PdfDocument::Reminder` du `match`, l. 489-500, et `reminder,` l. 560 : montants dus et frais).
 - **E2E** : `frontend/tests/e2e/invoices.spec.ts` (l. 798 : « Depuis catalogue ») ; `product-dated-prices.spec.ts` (70-1b-1)
   crée ses articles et ses prix **par l'API, en ligne** (`ctx.post('/api/v1/products')`, `…/prices`) : **aucun helper
   partagé** (`createProductViaApi`, `addPriceViaApi` absents d'`helpers/api-fixtures.ts`) ;
@@ -145,8 +145,8 @@ nom de fonction font foi).*
    **A** (id 501, « Loyer, objet A ») : 1000.00 dès le 2026-11-01 (son premier prix), 1100.00 dès le 2027-01-01 ;
    **B** (id 502, « Loyer, objet B ») : 500.00 dès le 2026-11-01, 550.00 dès le 2027-01-01. Les prix sont rendus à
    quatre décimales (« 1100.0000 »), comme le serveur. Le mock de `listProducts` **applique la
-   règle du prix à une date** (celui de `getProduct` n'est qu'un espion, asserté non appelé : sa règle datée et l'article B
-   est écrite par la 70-1b-3 ; B n'est posé ici que pour tenir A parmi deux articles) :
+   règle du prix à une date** (celui de `getProduct` n'est qu'un espion, asserté non appelé : sa règle datée est écrite par la 70-1b-3 ;
+   l'article B n'est posé ici que pour tenir A parmi deux articles) :
    - `priceDate` fourni → le prix en vigueur à cette date (avant le 2026-11-01, le premier prix : DP4) et
      `priceDate` = la date fournie ;
    - `priceDate` absent → la règle appliquée au **2026-11-06**, jour du serveur simulé, distinct du jour client
@@ -288,7 +288,7 @@ nom de fonction font foi).*
 - [ ] T4 — texte et catalogues (AC-6).
 - [ ] T5 — helpers E2E, E2E (AC-4, AC-5) ; mutations (AC-8).
 - [ ] T6 — recette visuelle (AC-9) ; manuel (AC-10) ; notes de version. **Contrôle de forme avant la revue**, sur
-      `docs/manual/fr/chapitres/utilisateur/facturation.tex` **privé de ses commentaires** (le contrôle des motifs interdits, dont `\b[Ee]pic\b`, se fait sans eux ; `% report epic 70` est le seul reste admis) **et** sur le PDF aplati : `python3 -I
+      `docs/manual/fr/chapitres/utilisateur/facturation.tex` **privé de ses commentaires** (le contrôle des motifs interdits, dont `\b[Ee]pic\b`, se fait sans eux ) **et** sur le PDF aplati : `python3 -I
       scripts/langage-clair.py mesure … --label sec:prix-date-facture --detail` (mesure de la **sous-section neuve seule**,
       comme `sec:prix-taux-ligne` : phrases au-dessus de 25 mots, étapes au-dessus de 20 ; `exit=0`), `… glossaire …` et
       `… structure …` ; **l'extraction de la section est non vide** : le contrôle affiche un **nombre de phrases lues**
@@ -503,6 +503,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
     recyclage (voir la variante A).
   Statut `drafted`, en attente de la validation P1 de la boucle neuve (modèle différent de celui de la réécriture, Sonnet 5.5 : Opus d'abord).
 - 2026-12-10 — décision de Guy : variante A ; bouton sorti en 70-1b-3 ; phrase du rappel ajoutée ; boucle de validation neuve à P1.
+- 2026-12-10 — validation v2-P3, passe ciblée (Haiku, commit `1a9e168fc` seul) : 0/0/0/4, LOW de texte corrigés par l'orchestrateur (accord de « sa règle datée », reste « `% report epic 70` » retiré de T6, bras `Reminder` cité l. 489-500, redite de la 70-1b-3), vérifiés par `grep`, sans passe de plus. **Boucle de validation close** : v2-P1 Opus 0/0/2/14, v2-P2 Sonnet 0/0/0/8, v2-P3 ciblée Haiku 0/0/0/4. Statut `ready-for-dev`.
   - **retiré de la fiche** (et reporté dans `70-1b-3-bouton-prix-catalogue.md`) : le bouton, E2 (éligibilité, lecture,
     tout ou rien, message), `saisieGelee` et DP17-bis, `_productId` et `_pickedPrice` (`invoice-lines.ts` sort des modules
     touchés), six des sept clés (il reste `invoice-product-price-date`), AC-3 (devenu : changer la date ne change aucun
