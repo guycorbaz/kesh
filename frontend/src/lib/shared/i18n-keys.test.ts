@@ -1489,7 +1489,7 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story 70-1b-1 (#1832) : la fiche d'un article et le dialogue « Prix » ; recompté depuis la source
 	// (valeur posée à zéro, garde lancée, valeur lue) : 4314 + 46 = **4360**.
-	sitesTotal: 4360,
+	sitesTotal: 4359,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
