@@ -44,8 +44,8 @@
 //! de la source factice des cours, à la 37-2) et sont montées par un `nest()`.
 //! *(Ces nombres sont l'historique de leur date ; les valeurs vivantes sont celles
 //! des assertions de `the_registry_partition_is_what_the_story_declares` et de
-//! `the_replay_partition_is_what_the_story_declares` : 171 routes de `lib.rs` et
-//! 175 au registre à la 80-1a, la fiche de bail.)*
+//! `the_replay_partition_is_what_the_story_declares` : 174 routes de `lib.rs` et
+//! 179 au registre à la 80-1a, la fiche de bail.)*
 //! D'où :
 //!
 //! - volet « route absente du registre » → sur les **deux** fichiers, faute de
