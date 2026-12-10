@@ -1,0 +1,80 @@
+# Story 102.3 : le refus de réinitialiser une démonstration nomme le réglage du serveur qui manque (#1961)
+
+Status: ready-for-dev
+
+*Epic 102 (correctifs v0.26.1), troisième story ; issue [#1961](https://github.com/guycorbaz/kesh/issues/1961), **P3**, milestone v0.26.1. Fiche rédigée le 2026-12-10 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/102-3-reinitialisation-demo-message`, partie de `origin/epic/102-correctifs-0261` (= `origin/main`, `9eba79416`, v0.26.0). **Aucune migration.** Validation à lancer par l'orchestrateur.*
+
+## Story
+
+En tant qu'administrateur d'une installation de démonstration qui clique sur « Réinitialiser pour la production »,
+je veux que le refus me dise que c'est un réglage du serveur qui manque, et lequel,
+afin de ne pas chercher un problème de droits que je n'ai pas.
+
+## Le défaut, au code (lu à `9eba79416`)
+
+1. **Un seul message pour tout 403.** `frontend/src/lib/shared/components/DemoBanner.svelte` `handleReset` (l. 24-42) : `const forbidden = isApiError(e) && e.status === 403` (l. 32) → toast `demo-reset-forbidden` (« Seul un administrateur peut réinitialiser cette instance », catalogues `crates/kesh-i18n/locales/{fr,en,de,it}-CH/messages.ftl`, **l. 118 dans chacun**) ; tout autre échec → `demo-reset-error`.
+2. **Le serveur refuse en 403 pour deux causes distinctes, avec deux codes.** (a) Le rôle : la route est dans `admin_routes` (`crates/kesh-api/src/lib.rs`, `/api/v1/onboarding/reset`, l. ~576-600 : « Story 25-1a (#377) ») ; un non-administrateur reçoit `403 FORBIDDEN` (`AppError::Forbidden`, `errors.rs:2958-2962`). (b) La politique de l'installation : `onboarding::reset` (`crates/kesh-api/src/routes/onboarding.rs:322-345`) lit `env_flag_enabled("KESH_PRODUCTION_RESET")` (l. 82-89 : « 1 », « true », « yes », « on », sans casse ; vide ou absente = refusé) et `kesh_seed::reset_demo` rend `SeedError::ResetForbidden` → `AppError::OnboardingResetForbidden` → **`403 ONBOARDING_RESET_FORBIDDEN`** (`errors.rs:3069-3076`, `error-onboarding-reset-forbidden` : « Le reset de l'onboarding n'est pas autorisé sur cette instance. »), pour une démonstration au-delà de l'étape 2 sans le drapeau, ou une installation de production au-delà de l'étape 2.
+3. **Le bouton n'est montré qu'aux administrateurs, dans une démonstration.** `DemoBanner.svelte:15-19, 54-58` (`isAdmin`), monté seulement si `onboardingState.isDemo` (`routes/(app)/+layout.svelte:394-395`). Le 403 que reçoit un administrateur depuis ce bouton est donc, **dans le cas courant, `ONBOARDING_RESET_FORBIDDEN` par le drapeau absent** ; le message actuel l'accuse d'un défaut de rôle. (Le cas « rôle » reste atteignable par un rôle rétrogradé en cours de session ; il garde son message.)
+4. **Le manuel écrit déjà ce mensonge.** `docs/manual/fr/chapitres/utilisateur/onboarding.tex:75` : « Sans la variable, Kesh refuse, même à un administrateur. Il affiche alors « Seul un administrateur peut réinitialiser cette instance ». » : à réécrire avec le code.
+5. **Rien d'autre dans le frontend ne lit ce 403** (`git grep -n "demo-reset-forbidden\|resetDemo"` : `onboarding.svelte.ts:81-84` et les tests de l'assistant ; `i18n-keys.test.ts:201` l'annote).
+
+## Décision de conception
+
+**Distinguer par le code d'erreur, non par le statut.** Dans `handleReset` : `ONBOARDING_RESET_FORBIDDEN` → message neuf `demo-reset-not-enabled` ; autre 403 → `demo-reset-forbidden` inchangé ; le reste → `demo-reset-error` inchangé. **Aucun changement serveur** : le code existe, il est stable (testé : `onboarding_e2e.rs:552-553`, `onboarding_audit_e2e.rs:2835-2836`) et documenté.
+
+**Texte retenu (fr-CH)** : « La réinitialisation n'est pas activée sur ce serveur : la variable KESH_PRODUCTION_RESET n'est pas posée. L'exploitant la pose à true, relance Kesh par `docker compose up -d`, puis la retire après la réinitialisation (manuel d'administration, Premier démarrage). » Le dev raccourcit si le toast déborde (une phrase pour le réglage, une pour la marche à suivre) ; il **garde** le nom exact de la variable et le renvoi au manuel.
+
+**Traductions** (reprendre le ton des catalogues voisins, relire contre eux) : de « Die Zurücksetzung ist auf diesem Server nicht aktiviert : … » ; it « Il ripristino non è attivato su questo server : … » ; en « Reset is not enabled on this server: … ». Le nom de la variable ne se traduit pas.
+
+**Variante écartée** : afficher le message du serveur (`error-onboarding-reset-forbidden`) tel quel : il ne nomme pas le réglage, et il sert aussi aux clés d'API et aux clients externes.
+
+## Critères d'acceptation
+
+1. **Drapeau absent → message du réglage.** Réinitialisation refusée par `403 ONBOARDING_RESET_FORBIDDEN` : le toast dit que la réinitialisation n'est pas activée sur ce serveur, nomme `KESH_PRODUCTION_RESET` et dit comment la poser ; il **n'accuse pas** le rôle.
+2. **Rôle → message du rôle, inchangé.** Un 403 d'un autre code (`FORBIDDEN`) garde « Seul un administrateur peut réinitialiser cette instance » ; tout autre échec, « Erreur lors de la réinitialisation ».
+3. **Quatre locales** pour la clé neuve `demo-reset-not-enabled` ; le repli du frontend égale le fr-CH ; `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` **recompté** (un site de plus : un troisième appel dans la même expression, à confirmer par la garde lancée, valeur posée à zéro puis lue).
+4. **Rien d'autre ne change** : l'endpoint, ses codes, la visibilité du bouton, la confirmation, la navigation après la réinitialisation (#1199, #534 : autres défauts, hors story).
+5. **Manuel** (T4) : la règle est écrite avec les deux messages.
+
+## Tâches
+
+- [ ] **T0 — Recontrôles** : relire les lignes citées sur la tête de la branche ; `git grep -n "demo-reset-forbidden"` sur tout le dépôt (catalogues, replis, tests, manuels, **PDF aplatis** : `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) ; dire au Dev Agent Record si les Epics 99 ou 100 (qui touchent `onboarding.tex` et `i18n-keys.test.ts`, lus au `git diff` du 2026-12-10, sans toucher à ces lignes) ont changé la donne.
+- [ ] **T1 — Test rouge d'abord** (commit « test rouge », `refs #1961`) : un test Vitest de composant, `frontend/src/lib/shared/components/DemoBanner.test.ts` (aucun n'existe aujourd'hui ; patron `AppBrand.test.ts` pour `render` de `@testing-library/svelte`) : l'état d'authentification est un administrateur, `onboardingState.resetDemo` est simulé en rejet `{ code: 'ONBOARDING_RESET_FORBIDDEN', status: 403, message: '…' }`, `svelte-sonner` est simulé (`toast.error`) ; **rouge aujourd'hui** : le toast reçoit « Seul un administrateur… ». Trois cas : drapeau absent (code `ONBOARDING_RESET_FORBIDDEN`) → `demo-reset-not-enabled` ; 403 `FORBIDDEN` → `demo-reset-forbidden` ; 500 → `demo-reset-error`. Les deux derniers sont verts aujourd'hui et le restent (non-régression).
+- [ ] **T2 — Correctif** : `handleReset` lit `isApiError(e) && e.code === 'ONBOARDING_RESET_FORBIDDEN'` d'abord ; les trois messages dans un `if` explicite (lisible), non une cascade de ternaires. Clé neuve dans les quatre catalogues (fin du bloc `demo-reset-*`, l. 113-118), repli français aligné.
+- [ ] **T3 — Mutations** : **M1** tester `e.status === 403` à la place du code → le cas 403 `FORBIDDEN` rougit (il prendrait le message du réglage) ; **M2** inverser les deux messages → rouge ; **M3** retirer la branche → rouge (AC 1) ; **M4** décaler le repli du texte d'un mot → le test qui tient les replis rouge **si** un tel test existe pour cette clé (sinon le dire, et asserter le repli dans `DemoBanner.test.ts`). Restauration `git checkout -- <fichier>` puis `touch`.
+- [ ] **T4 — Manuel** (« toute règle visible s'écrit au manuel ») : `docs/manual/fr/chapitres/utilisateur/onboarding.tex:75` : réécrire la ligne — sans la variable, Kesh refuse et le dit : la réinitialisation n'est pas activée sur ce serveur, avec le nom de la variable ; « Seul un administrateur… » ne paraît plus que pour un rôle autre qu'Administrateur. Un `% R` neuf (dernier du manuel au 2026-12-10 : R468). Vérifier `docs/manual/fr/chapitres/administration/premier-demarrage.tex:467` (« Sortir de la démonstration », qui décrit le geste de l'exploitant) : il dit déjà `docker compose up -d` et non `restart` ; le message de T2 s'y renvoie. PDF non commités ; manuel vérifié **PDF compris**.
+- [ ] **T5 — Gate ciblé** : `npm run check`, `npm run lint-i18n-ownership` (la clé neuve a son propriétaire : lire la règle avant de la placer), `npm run test:unit -- DemoBanner` puis `test:unit` complet (voie frontend, sous `mem-guard`) ; `cargo nextest run -E 'binary(textes_coherents) | binary(i18n_e2e)'` (les catalogues sont lus par des gardes Rust : G-clés présentes dans les quatre locales) ; `cargo fmt --all -- --check`. Gate complet et E2E complet à l'orchestrateur (voie rapide de la v0.26.1).
+- [ ] **T6 — Recette visuelle** : captures hors dépôt (`kesh-gate-logs/e102/`), thème clair, **installation de démonstration jetable** (jamais le NAS) : (1) drapeau absent → le toast neuf ; (2) un rôle non administrateur n'a pas le bouton (rien à capturer : dire que l'état est inchangé) ; (3) le 403 « rôle » : rétrograder l'administrateur dans une seconde session puis cliquer avec la première (si trop coûteux, le dire : couvert par le test de composant T1).
+
+## Version, migration, contrat de l'API
+
+- **Migration : aucune.** Release `c`. **Contrat de l'API : inchangé** (aucun code, aucun statut ne change) ; seul un texte du frontend et son catalogue changent.
+
+## Modules (règle de splitting)
+
+Frontend (`shared/components`) et `kesh-i18n` (catalogues) : deux modules ; manuel et test hors compte. Règle non atteinte.
+
+## Dev Notes
+
+- **Le défaut voisin** : la page de réinitialisation affiche aussi la confirmation (#534, texte du dialogue) et la navigation après coup (#1199) : autres issues, hors story.
+- Le cas « production configurée, au-delà de l'étape 2 » rend lui aussi `ONBOARDING_RESET_FORBIDDEN`, mais la bannière ne se montre que pour `isDemo` : il n'est pas atteignable depuis le bouton. Un client d'API qui l'appelle lit le message du serveur, inchangé.
+
+## Notes de version
+
+*Corrigé* : le refus de réinitialiser une démonstration, quand la variable `KESH_PRODUCTION_RESET` n'est pas posée sur le serveur, le dit au lieu d'affirmer que seul un administrateur le peut. *(refs #1961)*
+
+## Dev Agent Record
+
+### Agent Model Used
+
+*(à remplir au développement)*
+
+### Debug Log References
+
+### Completion Notes List
+
+### File List
+
+## Change Log
+
+- 2026-12-10 — Fiche rédigée (Sonnet 5.5) ; statut `ready-for-dev` ; validation à lancer par l'orchestrateur.
