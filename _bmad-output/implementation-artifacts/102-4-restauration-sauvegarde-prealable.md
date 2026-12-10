@@ -1,6 +1,6 @@
 # Story 102.4 : la procédure de restauration du manuel d'administration fait sauvegarder l'état présent d'abord (#2045)
 
-Status: review
+Status: done
 
 *Epic 102 (correctifs v0.26.1), quatrième story ; issue [#2045](https://github.com/guycorbaz/kesh/issues/2045), **P1** (perte de données possible), milestone v0.26.1, décision de Guy du 2026-12-10. Fiche rédigée le 2026-12-10 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/102-4-restauration-sauvegarde-prealable`, partie de `origin/epic/102-correctifs-0261` (= `origin/main`, `9eba79416`, v0.26.0). **Aucune migration, aucun code, aucun test Rust : correctif du manuel seulement.** Validation à lancer par l'orchestrateur ; la ligne `102-4-…` de `sprint-status.yaml` (ajoutée en `backlog` après la validation P1) passe à `ready-for-dev` à la fin de la boucle ; la story figure aussi au fichier d'epic.*
 
@@ -110,3 +110,4 @@ Développement le 2026-12-10 (Opus 5.5). T0 : 77-20 non fusionnée dans `main` (
 - 2026-12-10 — validation P5, passe ciblée (Haiku, commit `1d5eb33b1`) : 0/0/0/2 ; L1 (« dans la version qui l'a écrit » trop strict : l'import accepte une version aux mêmes tables et colonnes) corrigé par l'orchestrateur en « dans une version compatible (paragraphe Compatibilité) », vérifié par grep ; L2 (phrases 2 et 3 longues) accepté. **Validation close** : P1 Opus 0/0/4/5 ; P2 Sonnet 0/0/4/5 (premier recyclage, variante simple décidée par Guy : un seul avis en tête du chapitre, des renvois d'une ligne) ; P3 Opus 0/0/3/4 ; P4 Sonnet 0/0/2/5 (version courte de l'avis) ; P5 ciblée Haiku 0/0/0/2. Statut `ready-for-dev`.
 - 2026-12-10 — Développement : avis, trois renvois, contrôle PDF et garde de texte verts ; statut `review`.
 - 2026-12-10 — revue de code P1 (Opus) : 0/0/1/3. M1 (le lien « Restaurer une sauvegarde » de l'assistant n'existe que sur une installation neuve, `onboarding/+page.svelte:76-81`, prémisse lue) : l'avis dit « sur une installation neuve ». L3 : l'ancien `.env` nommé. L2 : « section Mise à jour de Kesh », sans « d'abord ». L1 : phrase de la tâche 5 alignée sur l'avis livré. Remédiation de l'orchestrateur, à passer en revue ciblée.
+- 2026-12-10 — revue P2 ciblée (Haiku, commit `29026cd27`) : 0/0/0/0 ; PDF recompilé hors dépôt, aucun `??`. **Revue close** : P1 Opus 0/0/1/3 (remédiée par l'orchestrateur), P2 ciblée Haiku 0/0/0/0. Story manuel seulement : garde `textes_coherents` 49/49 ; ni gate Rust ni E2E (aucun code exécutable touché, CLAUDE.md § Test Locally First). Statut `done`.
