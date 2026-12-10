@@ -1,6 +1,6 @@
 # Story 101-8 : Le test de la recette de montée réserve ses ports — deux exécutions simultanées ne se gênent plus (#1499)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-10 (`bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-101-8`, branche `story/101-8-recette-montee-ports`, partie de `origin/epic/101-corrections-0270` (`4c0c4ecb7`). Issue **#1499** (P3, `technical-debt`, milestone v0.27.0). **Décision de Guy du 2026-12-10** : #1499 a sa story dédiée. Validation à suivre, par l'orchestrateur. Tout le code cité est lu à `4c0c4ecb7` ; le développement relit chaque `chemin:ligne` à sa propre base.*
 
@@ -103,3 +103,4 @@ Claude Opus 5.5 (`bmad-dev-story`, 2026-12-10).
 | 2026-12-10 | revue de code P1 (Opus) 0/0/0/5 ; LOW corrigés en un lot, passe ciblée à suivre |
 | 2026-12-10 | Revue de code P2, passe ciblée (Haiku, commit `1a21254ee`) : 0/0/1/4 ; M-1 (D3 disait que le dossier garde ses droits, alors que `chmod 700` s'applique désormais à chaque appel) et L-1, L-2 corrigés dans la fiche par l'orchestrateur (angles morts assumés écrits) ; L-3 (journal de TP-2 en gabarit) et L-4 (journal de clippy sans en-tête) notés, sans effet sur la preuve. Passe ciblée de texte à suivre. |
 | 2026-12-10 | Revue de code P3, passe ciblée (Sonnet, commit `81516c590`) : 0/0/0/1, LOW de texte (angle mort du lien pendant et du tube nommé) corrigé par grep, sans passe de plus. **Boucle de revue close** : P1 Opus 0/0/0/5, P2 ciblée Haiku 0/0/1/4, P3 ciblée Sonnet 0/0/0/1. Gate complet à lancer sur idefix. |
+- 2026-12-10 — gate complet (gate-ci, serveur d'exécution) vert sur `ac9f4c49f` : 7580 passés, 0 échoué, recette de montée jouée (journal `kesh-gate-logs/idefix/20261210-150636-story_101-8-recette-montee-ports-gate-ci`). Story `done`.
