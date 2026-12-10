@@ -15,6 +15,7 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { InvoiceResponse } from '$lib/features/invoices/invoices.types';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nLocale: () => 'fr-CH',
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args
 			? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, k: string) => String(args[k] ?? ''))
@@ -856,7 +857,7 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 	// tva1-2b (#395, AC-2) : un taux désactivé n'est valide à aucune date ; la règle est celle
 	// du taux hors de la date de la facture (`2026-06-15`, `invoiceWith`).
 	const DISABLED_MSG =
-		'Ligne 1 : le taux de TVA 7.70% n’est pas en vigueur au 15.06.2026. Choisissez un taux valide à cette date.';
+		'Ligne 1 : le taux de TVA 7,7% n’est pas en vigueur au 15.06.2026. Choisissez un taux valide à cette date.';
 
 	beforeEach(async () => {
 		const { getVatRates } = await import('$lib/features/vat-rates/vat-rates.store.svelte');
@@ -1040,7 +1041,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
 		expect(getByTestId('invoice-form-error').textContent).toBe(
-			'Ligne 1 : le taux de TVA 7.70% n’est pas en vigueur au 15.06.2026. Choisissez un taux valide à cette date.',
+			'Ligne 1 : le taux de TVA 7,7% n’est pas en vigueur au 15.06.2026. Choisissez un taux valide à cette date.',
 		);
 	});
 
@@ -1107,7 +1108,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
-		expect(getByTestId('invoice-form-error').textContent).toBe(MSG_2023('7.70'));
+		expect(getByTestId('invoice-form-error').textContent).toBe(MSG_2023('7,7'));
 	});
 
 	it('bandeau du refus de taux retiré quand la date passe à une date où le taux est valide', async () => {
@@ -2072,7 +2073,7 @@ describe('InvoiceForm — ligne de commentaire (Story 49-1c)', () => {
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
 		expect(getByTestId('invoice-form-error').textContent).toBe(
-			'Ligne 2 : le taux de TVA 7.70% n’est pas en vigueur au 15.06.2026. Choisissez un taux valide à cette date.',
+			'Ligne 2 : le taux de TVA 7,7% n’est pas en vigueur au 15.06.2026. Choisissez un taux valide à cette date.',
 		);
 	});
 });

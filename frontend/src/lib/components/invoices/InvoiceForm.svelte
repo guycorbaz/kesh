@@ -40,7 +40,8 @@
 	import { createInvoice, getInvoice, updateInvoice, getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { getContact } from '$lib/features/contacts/contacts.api';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 
 	// Story 75-2 (#1354) — l'avis d'issue inconnue : le composant de la facture fournisseur,
@@ -761,7 +762,9 @@
 					return i18nMsg(
 						'invoice-line-vat-rate-not-valid-at-date-error',
 						'Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.',
-						{ line: i + 1, rate: l.vatRate, date: formatSwissDate(taux.date) },
+						// Le taux au séparateur de la langue (« 7,7 » en français), décision du mainteneur
+						// pour la release des Epics 81 à 83.
+						{ line: i + 1, rate: formatSwissRate(l.vatRate, i18nLocale()), date: formatSwissDate(taux.date) },
 					);
 				}
 				return `Ligne ${i + 1} : taux TVA invalide`;
