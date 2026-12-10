@@ -88,7 +88,10 @@ fn lot(debtor_iban: &str, transactions: Vec<Pain001Tx>) -> Pain001Batch {
 fn lot_de_reference_valide_contre_le_schema_six() {
     let b = lot(
         "CH9300762011623852957",
-        vec![tx_iban(1, "Fournisseur Alpha", "Facture A-2026-042"), tx_qr(2)],
+        vec![
+            tx_iban(1, "Fournisseur Alpha", "Facture A-2026-042"),
+            tx_qr(2),
+        ],
     );
     assert_valid("reference", &generate_pain001(&b).unwrap());
 }
@@ -108,7 +111,10 @@ fn lot_aux_caracteres_speciaux_valide_contre_le_schema_six() {
 
 #[test]
 fn debiteur_liechtensteinois_valide_contre_le_schema_six() {
-    let b = lot("LI21088100002324013AA", vec![tx_iban(1, "Fournisseur Alpha", "F 1")]);
+    let b = lot(
+        "LI21088100002324013AA",
+        vec![tx_iban(1, "Fournisseur Alpha", "F 1")],
+    );
     assert_valid("li", &generate_pain001(&b).unwrap());
 }
 
@@ -121,7 +127,9 @@ fn lot_d_une_seule_ligne_valide_contre_le_schema_six() {
 #[test]
 fn les_deux_fixtures_valident_contre_le_schema_six() {
     for f in ["pain001_sample.xml", "pain001_special_chars.xml"] {
-        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(f);
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(f);
         let xml = std::fs::read_to_string(&p).expect("fixture lisible");
         assert_valid(f, &xml);
     }
