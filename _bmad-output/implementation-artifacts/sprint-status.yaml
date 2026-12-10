@@ -1488,6 +1488,7 @@ development_status:
   70-2-contrats-recurrents: moved  # vers l'Epic 80 (80-1), décision du Project Lead du 2026-12-03
   70-3-lot-de-la-periode: moved  # vers l'Epic 80 (80-2), décision du Project Lead du 2026-12-03
   70-4-rapprochement-ordres-permanents: moved  # vers l'Epic 80 (80-3), décision du Project Lead du 2026-12-03
+  70-1b-4-remplacer-prix-du-jour: drafted  # 2026-12-10 : décision de Guy (bouton « Remplacer » sur le prix daté du jour, administrateur et comptable) ; esquisse seulement, à compléter et valider ; suite de la 70-1b-1 (#881, #1832)
   70-5-solde: backlog
   epic-70-retrospective: optional
   # 2026-12-03 — Epic 80 « Factures récurrentes » (#223), issu du découpage de l'Epic 70 ; dépend de l'Epic 70 ; la seconde migration (tables du contrat) ; après la v0.24.0 (provisoire) ; fichier epic-80-factures-recurrentes.md

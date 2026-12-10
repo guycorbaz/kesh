@@ -74,7 +74,10 @@ leurs fiches.
 | ~~70-2-contrats-recurrents~~ → **80-1-contrats-recurrents** (Epic 80) | contrat : client, lignes, périodicité (mois, trimestre, semestre, année), début et fin, prorata, réglage d'envoi ; liste, suspension, résiliation |
 | ~~70-3-lot-de-la-periode~~ → **80-2-lot-de-la-periode** (Epic 80) | préparation du lot de brouillons, validation en lot, PDF papier, envoi par e-mail en option par contrat (D9) |
 | ~~70-4-rapprochement-ordres-permanents~~ → **80-3-rapprochement-ordres-permanents** (Epic 80) | le rapprochement **propose** le lien d'un virement sans référence QR (débiteur, IBAN, montant) ; un montant différent se signale en paiement partiel ; sort de la release la première si le temps manque |
+| 70-1b-4-remplacer-prix-du-jour | décision de Guy du 2026-12-10 : bouton « Remplacer » sur l'entrée de prix datée du jour, administrateur et comptable, jamais un prix passé ; suite de la 70-1b-1 ; esquisse (`drafted`) ; à revoir si Kesh gère un jour offres et commandes |
 | 70-5-solde | dette des stories de l'epic (cinq stories : 70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5) |
+
+**Ajout du 2026-12-10 (décision de Guy)** : la **70-1b-4-remplacer-prix-du-jour** s'ajoute (suite de la 70-1b-1) ; l'epic compte alors **six stories** (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-1b-4, 70-5), à la borne de six ; la 70-1b-3 n'existe pas.
 
 Depuis le découpage du 2026-12-03, l'epic compte **cinq stories** (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5), sous la
 borne de six ; les trois stories du contrat récurrent sont à l'Epic 80. La 70-1b-1 et la 70-1b-2 sont à réécrire sur
