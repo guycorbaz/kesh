@@ -420,6 +420,22 @@ async fn run_backup_and_restore(
             })?
             .flatten();
 
+    // 4-bis bis (Story 88-1a, AC-2 bis) : RELEVER LES BORNES DE GEL DES
+    // COMPTES avant le restore, pour la même raison que la borne du verrou :
+    // `accounts` est vidée puis ré-insérée depuis l'archive. Seuls les comptes
+    // gelés comptent (un compte sans borne avant ne peut rien voir reculer) ;
+    // appariés après par NUMÉRO, unique par société — les identifiants de
+    // l'archive ne sont pas ceux de l'installation. La société est la
+    // première, comme pour le verrou de période.
+    let gels_avant: Vec<GelDeCompte> = sqlx::query_as(
+        "SELECT id, number, frozen_full_through, frozen_amounts_through FROM accounts \
+         WHERE company_id = (SELECT id FROM companies ORDER BY id LIMIT 1) \
+         AND (frozen_full_through IS NOT NULL OR frozen_amounts_through IS NOT NULL)",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| AppError::AdminFullImportFailed(format!("lecture des gels de compte : {e}")))?;
+
     // 4-ter (Story 31-1a, AC8) — LES PIÈCES AVANT LA BASE. Écrites sous
     //    `KESH_DOCUMENTS_DIR` avant le `DELETE` des tables : un refus d'écriture
     //    (dossier non inscriptible, disque plein) refuse la restauration, base
@@ -593,15 +609,9 @@ async fn run_backup_and_restore(
             })?
             .flatten();
 
-    // ⚠️ « Reculer » couvre AUSSI le passage à `NULL` (verrou retiré), qui est
-    // le recul maximal. `None > Some(_)` étant faux pour `Option<NaiveDate>`,
-    // la comparaison se fait à la main plutôt que par `<`.
-    let a_recule = match (books_lock_before, books_lock_after) {
-        (Some(_), None) => true,
-        (Some(avant), Some(apres)) => apres < avant,
-        (None, _) => false,
-    };
-    if a_recule {
+    // ⚠️ « Reculer » couvre AUSSI le passage à `NULL` (verrou retiré) : voir
+    // `borne_a_recule`.
+    if borne_a_recule(books_lock_before, books_lock_after) {
         kesh_db::repositories::audit_log::insert_in_tx(
             &mut tx,
             kesh_db::entities::NewAuditLogEntry::user(
@@ -621,6 +631,60 @@ async fn run_backup_and_restore(
         .map_err(|e| {
             AppError::AdminFullImportFailed(format!("audit du verrou de période : {e}"))
         })?;
+    }
+
+    // Story 88-1a (AC-2 bis) : une borne de gel a-t-elle RECULÉ ou disparu
+    // (compte absent compris) ? La restauration vaut alors levée, et se voit :
+    // une entrée `account.freeze_restored` par compte — jamais
+    // `account.unfrozen`, qui n'a qu'un producteur (la levée délibérée), pour
+    // la même raison que `books.restored`. Signée comme elle.
+    if !gels_avant.is_empty() {
+        let gels_apres: Vec<GelDeCompte> = sqlx::query_as(
+            "SELECT id, number, frozen_full_through, frozen_amounts_through FROM accounts \
+             WHERE company_id = (SELECT id FROM companies ORDER BY id LIMIT 1)",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| {
+            AppError::AdminFullImportFailed(format!("relecture des gels de compte : {e}"))
+        })?;
+        for avant in &gels_avant {
+            let apres = gels_apres.iter().find(|g| g.number == avant.number);
+            let (full_apres, amounts_apres) = apres.map_or((None, None), |g| {
+                (g.frozen_full_through, g.frozen_amounts_through)
+            });
+            if !borne_a_recule(avant.frozen_full_through, full_apres)
+                && !borne_a_recule(avant.frozen_amounts_through, amounts_apres)
+            {
+                continue;
+            }
+            kesh_db::repositories::audit_log::insert_in_tx(
+                &mut tx,
+                NewAuditLogEntry::user(
+                    audit_uid,
+                    "account.freeze_restored",
+                    "account",
+                    apres.map_or(AUDIT_ENTITY_ID_NONE, |g| g.id),
+                    Some(serde_json::json!({
+                        "number": avant.number,
+                        "before": kesh_db::repositories::accounts::freeze_bounds_json(
+                            avant.frozen_full_through,
+                            avant.frozen_amounts_through,
+                        ),
+                        "after": kesh_db::repositories::accounts::freeze_bounds_json(
+                            full_apres,
+                            amounts_apres,
+                        ),
+                        "motif": "restauration de sauvegarde",
+                        "triggered_by_user": current_user.user_id,
+                    })),
+                ),
+            )
+            .await
+            .map_err(|e| {
+                AppError::AdminFullImportFailed(format!("audit des gels de compte : {e}"))
+            })?;
+        }
     }
 
     // Story 31-1a (AC9) — pièces référencées par la base RESTAURÉE qui ne sont
@@ -692,6 +756,29 @@ async fn run_backup_and_restore(
         files_restored,
         files_missing,
     })
+}
+
+/// Story 88-1a (AC-2 bis) — les bornes de gel d'un compte, relevées avant et
+/// après la restauration.
+#[derive(sqlx::FromRow)]
+struct GelDeCompte {
+    id: i64,
+    number: String,
+    frozen_full_through: Option<chrono::NaiveDate>,
+    frozen_amounts_through: Option<chrono::NaiveDate>,
+}
+
+/// Une borne (verrou de période, gel de compte) a-t-elle **reculé** entre
+/// `avant` et `apres` ? « Reculer » couvre aussi le passage à `NULL` (borne
+/// retirée), le recul maximal ; une borne absente avant ne recule jamais.
+/// `None > Some(_)` étant faux pour `Option<NaiveDate>`, la comparaison se fait
+/// à la main plutôt que par `<`.
+fn borne_a_recule(avant: Option<chrono::NaiveDate>, apres: Option<chrono::NaiveDate>) -> bool {
+    match (avant, apres) {
+        (Some(_), None) => true,
+        (Some(avant), Some(apres)) => apres < avant,
+        (None, _) => false,
+    }
 }
 
 /// Story 15-13b (#576) — convertit, **à l'appel**, un échec né hors de ce

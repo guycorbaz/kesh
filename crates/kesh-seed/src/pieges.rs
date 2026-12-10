@@ -543,6 +543,7 @@ pub async fn semer(
                     project_id: None,
                     // Données de démonstration : en CHF (Story 37-3a).
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: k1.id,
@@ -550,6 +551,7 @@ pub async fn semer(
                     credit: cent,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

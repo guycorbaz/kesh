@@ -38,6 +38,9 @@ const AVEC_DEUX_POINTS = [
 	'reports-total-debit-colon',
 	'reports-total-credit-colon',
 	'reports-grand-total-colon',
+	// Release des Epics 81 à 83 (fusion de la v0.26.0) : l'en-tête du décompte de TVA.
+	'vat-form-header-method',
+	'vat-form-header-registered-days',
 	'settings-invoicing-format-preview-label'
 ];
 
@@ -53,9 +56,9 @@ describe('jointures libellé/valeur (Story 94-1, #1819)', () => {
 		expect(sites).toEqual([]);
 	});
 
-	it('sonde positive : le catalogue fr-CH contient les 21 clés', () => {
+	it('sonde positive : le catalogue fr-CH contient les 23 clés', () => {
 		const fr = catalogueDe(RACINE_FTL, 'fr-CH');
-		expect(AVEC_DEUX_POINTS.filter((k) => fr.has(k))).toHaveLength(21);
+		expect(AVEC_DEUX_POINTS.filter((k) => fr.has(k))).toHaveLength(23);
 	});
 
 	it.each([

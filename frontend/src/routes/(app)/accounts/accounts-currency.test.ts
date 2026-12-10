@@ -37,6 +37,11 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 // Story 56-4 (AC-1, AC-5) — le lien de chaque compte lit la liste des exercices (`link-period.ts`) :
 // simulée, sans exercice, les comptes restent du texte comme avant la story ; aucune assertion ne change.
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => [] }));
+// Story 81-5b (AC-1) — codes et réglages TVA : société non inscrite, champ du code masqué.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: async () => [] }));
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatSettings: async () => ({ registrations: [], years: [], rules: [] }),
+}));
 
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';

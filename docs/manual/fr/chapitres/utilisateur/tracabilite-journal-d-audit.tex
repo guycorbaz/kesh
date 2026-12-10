@@ -83,6 +83,7 @@ Pour suivre une facture, un contact ou un compte :
     \item \emph{N° d'entité} reste inactif tant qu'aucun type n'est choisi. Il se vide quand le type change. % R009
     \item Ce numéro est interne à Kesh. Ce n'est ni le numéro imprimé sur une facture, ni celui d'une écriture.
     \item Kesh ignore un numéro nul, négatif ou à virgule.
+    \item Le geste \emph{Modifier les attributs} d'une écriture (\S\ref{sec:modifier-attributs}) se retrouve sous l'action «~Attributs de ligne modifiés~». Son entrée porte l'écriture avant et après, et dit si l'Administrateur a confirmé l'avertissement de période close.
     \item Seule la fiche d'une écriture porte le lien \emph{Historique}.
     \item Les dates sont des jours de Zurich. Le tableau montre l'heure de Zurich, quel que soit le réglage de votre ordinateur. % R010
     \item Kesh refuse une date de début qui suit la date de fin~: «~La date de début doit précéder ou égaler la date de fin.~» Corrigez l'une des deux. % R011
@@ -255,10 +256,11 @@ Rien à faire~: Kesh l'inscrit seul. Pour relire ces étapes, choisissez l'actio
     \item Pour la société, ce sont la langue, le type d'organisation, la langue comptable et les coordonnées.
     \item Pour le compte bancaire, l'IBAN n'apparaît jamais au journal.
     \item À la fin, ce sont les réglages de facturation, les taux de TVA et le premier exercice.
+    \item S'y ajoute l'entrée «~Jeu suisse de codes TVA installé~», type \emph{Code TVA}. Son détail liste les codes et les taux installés.
     \item Le plan comptable s'inscrit en une seule entrée, «~Plan comptable chargé~», type \emph{Compte}. Son détail liste les comptes créés. % R034
     \item Chercher un de ces comptes par son \emph{N° d'entité} ne retrouve donc pas sa création. Ouvrez ce détail.
-    \item La démonstration entière s'inscrit en une seule entrée, «~Données de démonstration chargées~», suivie de l'étape. % R035
-    \item Son détail donne la société, l'exercice, et le nombre de comptes et de taux de TVA créés. Il dit aussi si les réglages de facturation ont été créés.
+    \item La démonstration entière s'inscrit en une seule entrée, «~Données de démonstration chargées~», précédée de l'entrée «~Jeu suisse de codes TVA installé~» et suivie de l'étape. % R035
+    \item Son détail donne la société, l'exercice, et le nombre de comptes et de taux de TVA créés~: les quatre taux en vigueur seulement, les codes et les taux de 2018 à 2023 étant au détail de l'entrée du jeu suisse. Il dit aussi si les réglages de facturation ont été créés.
     \item Kesh n'écrit cette entrée que si le chargement aboutit. Un chargement interrompu peut laisser des données de démonstration sans entrée. % R036
     \item Un nouveau chargement échoue alors, jusqu'à une réinitialisation. L'écran n'en propose pas dans ce cas~: adressez-vous à la personne qui a installé Kesh.
     \item Si quelqu'un choisit la production pendant le chargement, Kesh refuse la démonstration. Ses données déjà écrites restent sur l'installation, sans entrée.

@@ -5,7 +5,7 @@
 //
 // Story 16-1b — les props opt-in `allowClear` / `markInvalid` /
 // `requiredAccountType`. **Les tests d'ici sont orientés non-régression des
-// consommateurs stricts** (`JournalEntryForm`, `VatPurchaseAssistant`,
+// consommateurs stricts** (`JournalEntryForm`, `VatAssistant`,
 // `TransactionSplitModal`, `ManualMatchModal`) : le défaut de chaque prop doit
 // préserver le comportement antérieur — à une exception près, voulue : depuis la
 // Story 35-7 (#1000), un champ strict quitté jette son brouillon et réaffiche le
@@ -97,6 +97,30 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 			onSelect: () => {},
 		});
 		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+	});
+
+	// Revue de code P2 de la 81-5a, M-2 : un libellé coupé par la largeur de la colonne se relit au survol.
+	it('le champ porte le libellé complet du compte en `title`, et aucun `title` sans compte', () => {
+		const avec = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
+		expect((avec.getByRole('textbox') as HTMLInputElement).title).toBe('1000 — Caisse');
+		avec.unmount();
+		const sans = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
+		expect((sans.getByRole('textbox') as HTMLInputElement).hasAttribute('title')).toBe(false);
+	});
+
+	// Revue de code P3 de la 81-5a, L-3 : le `title` suit le compte choisi, non la frappe.
+	it('pendant la frappe, le `title` reste le libellé du compte choisi ; sans compte, rien', async () => {
+		const avec = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
+		const champ = avec.getByRole('textbox') as HTMLInputElement;
+		await fireEvent.focus(champ);
+		await fireEvent.input(champ, { target: { value: '44' } });
+		expect(champ.title).toBe('1000 — Caisse');
+		avec.unmount();
+		const sans = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
+		const vide = sans.getByRole('textbox') as HTMLInputElement;
+		await fireEvent.focus(vide);
+		await fireEvent.input(vide, { target: { value: '10' } });
+		expect(vide.hasAttribute('title')).toBe(false);
 	});
 
 	it("sans `allowClear` : vider le champ puis le quitter ne nullifie rien (dette #271) et réaffiche le compte (Story 35-7)", async () => {

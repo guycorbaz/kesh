@@ -1,0 +1,429 @@
+/**
+ * Story 81-1d (#394, AC-1) — les fonctions pures du sélecteur de code TVA : filtre par type
+ * de compte et par méthode, « Autres codes… », groupes par genre, valeurs gardées, libellé
+ * daté, recherche, texte du champ fermé.
+ *
+ * Le double d'`i18nMsg` **substitue les arguments** et sert les gabarits français (fallbacks,
+ * égaux au catalogue `fr-CH`) : sans quoi aucun libellé à arguments ne serait vérifié
+ * (validation P2, L-7).
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+const NOMS: Record<string, string> = {
+	'vat-code-std-tva': 'Ventes au taux normal',
+	'vat-code-std-tva-description': 'Livraisons et prestations au taux normal',
+	'vat-code-std-export': 'Exportation de biens',
+	'vat-code-std-ipm': 'Impôt préalable — matériel et prestations',
+	'vat-code-std-ipi': 'Impôt préalable — investissements et charges',
+	'vat-code-std-ipi-description': "Investissements et autres charges d'exploitation, taux normal",
+	'vat-code-std-ipired': 'Impôt préalable — investissements et charges (taux réduit)',
+	'vat-code-std-ipiheb': 'Impôt préalable — investissements et charges (taux spécial)',
+	'vat-code-std-subv': 'Subventions et taxes de séjour',
+	'vat-code-std-dons': 'Dons, dividendes, dédommagements',
+	'vat-code-std-degr': "Dégrèvement ultérieur de l'impôt préalable",
+};
+
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nMsg: (k: string, fallback: string, args?: Record<string, string | number>) => {
+		const brut = NOMS[k] ?? fallback;
+		return args ? brut.replace(/\{ \$(\w+) \}/g, (_m, a) => String(args[a] ?? '')) : brut;
+	},
+}));
+
+import {
+	GENRES_PAR_TYPE_DE_COMPTE,
+	etatDuCode,
+	filtrer,
+	libelleOption,
+	optionsDuSelecteur,
+	tauxCourt,
+	texteDeValeur,
+	type GroupeDOptions,
+	type OptionsDuSelecteur,
+} from './vat-code-select';
+import { aLaDate, codeDeFixture, jeuSuisse, par } from './jeu-suisse.test-helper';
+import type { VatMethod } from './vat-codes.types';
+import type { AccountType } from '$lib/features/accounts/accounts.types';
+
+const JEU = aLaDate(jeuSuisse(), '2026-06-15');
+
+/** Les codes d'une liste de groupes, à plat. */
+const codesDe = (groupes: GroupeDOptions[]) => groupes.flatMap((g) => g.options.map((o) => o.code.code));
+/** Les genres des groupes (`null` : valeurs gardées). */
+const genresDe = (groupes: GroupeDOptions[]) => groupes.map((g) => g.kind);
+const tous = (o: OptionsDuSelecteur) => [...codesDe(o.principales), ...codesDe(o.autres)];
+
+const BASE = {
+	accountType: null,
+	kind: null,
+	method: null,
+	jurisdiction: null,
+	stored: null,
+	value: null,
+	exclude: null,
+} as const;
+
+describe('GENRES_PAR_TYPE_DE_COMPTE (C-1d-1)', () => {
+	it('les quatre types d’AccountType', () => {
+		expect(GENRES_PAR_TYPE_DE_COMPTE).toEqual({
+			Revenue: ['sale', 'outside'],
+			Expense: ['purchase', 'acquisition', 'correction'],
+			Asset: ['purchase', 'acquisition'],
+			Liability: ['outside'],
+		});
+	});
+});
+
+describe('optionsDuSelecteur — type × méthode', () => {
+	const TYPES: AccountType[] = ['Revenue', 'Expense', 'Asset', 'Liability'];
+	const METHODES: (VatMethod | null)[] = ['effective', 'net_tax_rate', 'flat_rate', null];
+	for (const type of TYPES) {
+		for (const method of METHODES) {
+			it(`${type} × ${method ?? 'toutes méthodes'} : principales du filtre, autres hors filtre, rien d’invalide`, () => {
+				const o = optionsDuSelecteur(JEU, { ...BASE, accountType: type, method });
+				const genres = GENRES_PAR_TYPE_DE_COMPTE[type];
+				const valides = JEU.filter((c) => method === null || c.methods.includes(method));
+				for (const g of o.principales) {
+					expect(genres).toContain(g.kind);
+					for (const opt of g.options) expect(opt.code.kind).toBe(g.kind);
+				}
+				for (const g of o.autres) expect(genres).not.toContain(g.kind);
+				// Exactement les codes valides pour la méthode, une fois chacun.
+				expect(tous(o).sort()).toEqual(valides.map((c) => c.code).sort());
+				// Les principales sont exactement ceux du filtre.
+				expect(codesDe(o.principales).sort()).toEqual(
+					valides.filter((c) => genres.includes(c.kind)).map((c) => c.code).sort(),
+				);
+			});
+		}
+	}
+
+	it('sans type ni genre : aucun filtre, tout en principales, groupes par genre dans l’ordre reçu', () => {
+		const o = optionsDuSelecteur(JEU, BASE);
+		expect(o.autres).toEqual([]);
+		expect(genresDe(o.principales)).toEqual(['sale', 'purchase', 'acquisition', 'outside', 'correction']);
+		// Ordre de la liste reçue, jamais retrié (mutation : tri par code).
+		expect(codesDe(o.principales)).toEqual(JEU.map((c) => c.code));
+	});
+
+	it('net_tax_rate : un code de la méthode effective seule n’est jamais offert', () => {
+		const o = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'net_tax_rate' });
+		expect(tous(o)).not.toContain('IPI');
+		expect(tous(o)).not.toContain('TVA');
+		expect(codesDe(o.principales)).toEqual(['APSETRI', 'APSETRIRED', 'APSETRM', 'APSETRMRED', 'COR', 'CORRED']);
+	});
+
+	it('Story 83-4a (AC-15) : l’acquisition de la famille proposée en tête de son groupe, rien d’autre ne bouge', () => {
+		// Retrouvée par critère (genre, chiffre de déduction, catégorie), non par nom.
+		const famille = JEU.find((c) => c.kind === 'acquisition' && c.formBox === 400 && c.rateCategory === 'normal')!;
+		const sans = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'effective' });
+		const avec = optionsDuSelecteur(JEU, {
+			...BASE,
+			accountType: 'Expense',
+			method: 'effective',
+			acquisitionEnTete: famille.id,
+		});
+		const acquisitions = (o: OptionsDuSelecteur) =>
+			o.principales.find((g) => g.kind === 'acquisition')!.options.map((x) => x.code.id);
+		expect(acquisitions(avec)[0]).toBe(famille.id);
+		expect([...acquisitions(avec)].sort()).toEqual([...acquisitions(sans)].sort());
+		expect(acquisitions(sans)[0]).not.toBe(famille.id);
+		// Les autres groupes gardent l’ordre reçu ; aucune valeur n’est choisie.
+		const autresGroupes = (o: OptionsDuSelecteur) =>
+			o.principales.filter((g) => g.kind !== 'acquisition').map((g) => g.options.map((x) => x.code.id));
+		expect(autresGroupes(avec)).toEqual(autresGroupes(sans));
+		// Un identifiant absent des acquisitions offertes ne change rien.
+		expect(optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'effective', acquisitionEnTete: 99999 })).toEqual(sans);
+	});
+});
+
+describe('optionsDuSelecteur — genre préféré (`kind`, écran des codes)', () => {
+	it('son genre seul en principales ; ce groupe en tête des autres s’il y reste des codes', () => {
+		const etranger = codeDeFixture({ id: 90, code: 'DE19', kind: 'purchase', jurisdiction: 'DE', rateCategory: 'normal' });
+		const liste = [...JEU, etranger];
+		const o = optionsDuSelecteur(liste, { ...BASE, kind: 'purchase', method: 'effective' });
+		expect(genresDe(o.principales)).toEqual(['purchase']);
+		expect(codesDe(o.principales)).toEqual(['IPI', 'IPIHEB', 'IPIRED', 'IPM', 'IPMHEB', 'IPMRED']);
+		// Le code étranger du même genre reste aux autres, son groupe en tête.
+		expect(genresDe(o.autres)).toEqual(['purchase', 'sale', 'acquisition', 'outside', 'correction']);
+		expect(o.autres[0].options.map((x) => x.code.code)).toEqual(['DE19']);
+	});
+
+	it('`kind` l’emporte sur le type de compte', () => {
+		const o = optionsDuSelecteur(JEU, { ...BASE, kind: 'outside', accountType: 'Expense' });
+		expect(codesDe(o.principales)).toEqual(['DONS', 'SUBV']);
+	});
+});
+
+describe('optionsDuSelecteur — juridiction (C-1d-2, C-1d-9)', () => {
+	const DE19 = codeDeFixture({ id: 90, code: 'DE19', kind: 'sale', jurisdiction: 'DE', rateCategory: 'normal' });
+	const liste = [...JEU, DE19];
+
+	it('sans juridiction : le code DE sous « Autres codes… »', () => {
+		const o = optionsDuSelecteur(liste, { ...BASE, accountType: 'Revenue' });
+		expect(codesDe(o.principales)).not.toContain('DE19');
+		expect(codesDe(o.autres)).toContain('DE19');
+	});
+
+	it('jurisdiction CH : le code DE n’est offert nulle part', () => {
+		const o = optionsDuSelecteur(liste, { ...BASE, kind: 'sale', jurisdiction: 'CH' });
+		expect(tous(o)).not.toContain('DE19');
+	});
+
+	it('jurisdiction DE : le code DE en principales, aucun code suisse offert', () => {
+		const o = optionsDuSelecteur(liste, { ...BASE, kind: 'sale', jurisdiction: 'DE' });
+		expect(codesDe(o.principales)).toEqual(['DE19']);
+		expect(tous(o)).toEqual(['DE19']);
+	});
+
+	it('un code sans juridiction rendue compte pour CH (fixtures antérieures)', () => {
+		const sans = { ...par(JEU, 'TVA') };
+		delete sans.jurisdiction;
+		const o = optionsDuSelecteur([sans], { ...BASE, jurisdiction: 'CH' });
+		expect(codesDe(o.principales)).toEqual(['TVA']);
+	});
+});
+
+describe('optionsDuSelecteur — inactifs, exclusion, valeurs gardées (M-1, M-3)', () => {
+	const TVA = par(JEU, 'TVA');
+	const SUBV = par(JEU, 'SUBV');
+	const inactif = { ...par(JEU, 'EXPORT'), active: false };
+	const liste = JEU.map((c) => (c.id === inactif.id ? inactif : c));
+
+	it('un code inactif n’est jamais offert', () => {
+		const o = optionsDuSelecteur(liste, BASE);
+		expect(tous(o)).not.toContain('EXPORT');
+	});
+
+	it('`exclude` est retiré des deux listes', () => {
+		const o = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Revenue', exclude: TVA.id });
+		expect(tous(o)).not.toContain('TVA');
+		const o2 = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Revenue', exclude: par(JEU, 'IPI').id });
+		expect(tous(o2)).not.toContain('IPI');
+	});
+
+	it('valeur enregistrée inactive : en tête des principales, marquée, gardée après le choix d’un autre code', () => {
+		const avant = optionsDuSelecteur(liste, { ...BASE, stored: inactif.id, value: inactif.id });
+		expect(avant.principales[0]).toEqual({ kind: null, options: [{ code: inactif, inactive: true, horsMethode: false }] });
+		// L'utilisateur choisit un autre code : la valeur enregistrée reste offerte (mutation : tirée de `value`).
+		const apres = optionsDuSelecteur(liste, { ...BASE, stored: inactif.id, value: TVA.id });
+		expect(apres.principales[0].kind).toBeNull();
+		expect(apres.principales[0].options.map((x) => x.code.code)).toEqual(['EXPORT']);
+		// TVA, offerte, reste à sa place (une seule fois).
+		expect(tous(apres).filter((c) => c === 'TVA')).toHaveLength(1);
+	});
+
+	it('valeur enregistrée hors méthode : gardée, marquée « hors méthode »', () => {
+		const o = optionsDuSelecteur(JEU, { ...BASE, method: 'flat_rate', stored: TVA.id, value: TVA.id });
+		expect(o.principales[0]).toEqual({ kind: null, options: [{ code: TVA, inactive: false, horsMethode: true }] });
+	});
+
+	it('`stored` égale à `value` : une seule entrée gardée (L-4)', () => {
+		const o = optionsDuSelecteur(liste, { ...BASE, stored: inactif.id, value: inactif.id });
+		expect(o.principales[0].options).toHaveLength(1);
+	});
+
+	it('`stored` et `value` toutes deux non offertes : deux entrées gardées, `stored` d’abord', () => {
+		const o = optionsDuSelecteur(liste, { ...BASE, method: 'flat_rate', stored: inactif.id, value: TVA.id });
+		expect(o.principales[0].options.map((x) => x.code.code)).toEqual(['EXPORT', 'TVA']);
+	});
+
+	it('valeur courante offerte parmi les autres : elle y reste, rien de gardé', () => {
+		const o = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', value: SUBV.id });
+		expect(o.principales.every((g) => g.kind !== null)).toBe(true);
+		expect(codesDe(o.autres)).toContain('SUBV');
+		expect(codesDe(o.principales)).not.toContain('SUBV');
+	});
+
+	it('valeur absente de la liste (périmée) : rien n’est ajouté', () => {
+		const o = optionsDuSelecteur(JEU, { ...BASE, value: 999, stored: 999 });
+		expect(o.principales.every((g) => g.kind !== null)).toBe(true);
+	});
+});
+
+describe('etatDuCode', () => {
+	it('inactif, hors méthode, les deux, aucun ; méthode nulle : jamais hors méthode', () => {
+		const ipi = par(JEU, 'IPI');
+		expect(etatDuCode(ipi, 'effective')).toEqual({ inactive: false, horsMethode: false });
+		expect(etatDuCode(ipi, 'flat_rate')).toEqual({ inactive: false, horsMethode: true });
+		expect(etatDuCode({ ...ipi, active: false }, 'flat_rate')).toEqual({ inactive: true, horsMethode: true });
+		expect(etatDuCode({ ...ipi, active: false }, null)).toEqual({ inactive: true, horsMethode: false });
+	});
+});
+
+describe('tauxCourt (C-1d-6, L-6 ; fonction suisse commune depuis la fusion de la v0.26.0)', () => {
+	it('le nombre seul, sans zéro final, au point décimal quelle que soit la langue', () => {
+		expect(tauxCourt('8.10')).toBe('8.1');
+		expect(tauxCourt('2.60')).toBe('2.6');
+		expect(tauxCourt('7.70')).toBe('7.7');
+		expect(tauxCourt('0.00')).toBe('0');
+		expect(tauxCourt('100.00')).toBe('100');
+		expect(tauxCourt('3.75')).toBe('3.75');
+	});
+});
+
+describe('libelleOption (AC-1.3)', () => {
+	it('nom, taux à la date (CODE · chiffre)', () => {
+		expect(libelleOption(par(JEU, 'IPI'), 'fr-CH')).toBe('Impôt préalable — investissements et charges, 8.1 % (IPI · 405)');
+	});
+
+	it('chiffre déduit du taux, lu à la date', () => {
+		expect(libelleOption(par(JEU, 'TVA'), 'fr-CH')).toBe('Ventes au taux normal, 8.1 % (TVA · 303)');
+		const en2023 = par(aLaDate(jeuSuisse(), '2023-06-01'), 'TVA');
+		expect(libelleOption(en2023, 'fr-CH')).toBe('Ventes au taux normal, 7.7 % (TVA · 302)');
+	});
+
+	it('sans taux (code sans catégorie) : « nom (CODE · chiffre) »', () => {
+		expect(libelleOption(par(JEU, 'EXPORT'), 'fr-CH')).toBe('Exportation de biens (EXPORT · 220)');
+	});
+
+	it('sans chiffre à la date : « nom, taux (CODE) »', () => {
+		const tva = { ...par(JEU, 'TVA'), atDate: { date: '2026-06-15', rate: '8.10', formBox: null } };
+		expect(libelleOption(tva, 'fr-CH')).toBe('Ventes au taux normal, 8.1 % (TVA)');
+	});
+
+	it('ni taux ni chiffre : « nom (CODE) »', () => {
+		const tva = { ...par(JEU, 'TVA'), atDate: { date: '1990-01-01', rate: null, formBox: null } };
+		expect(libelleOption(tva, 'fr-CH')).toBe('Ventes au taux normal (TVA)');
+	});
+
+	it('code étranger : la juridiction à la place du chiffre ; sans taux de même (L-5)', () => {
+		const de = codeDeFixture({
+			id: 90,
+			code: 'DE19',
+			label: 'TVA allemande 19',
+			kind: 'sale',
+			jurisdiction: 'DE',
+			rateCategory: 'de-normal',
+			atDate: { date: '2026-06-15', rate: '19.00', formBox: null },
+		});
+		expect(libelleOption(de, 'fr-CH')).toBe('TVA allemande 19, 19 % (DE19 · DE)');
+		expect(libelleOption({ ...de, atDate: { date: '2026-06-15', rate: null, formBox: null } }, 'fr-CH')).toBe(
+			'TVA allemande 19 (DE19 · DE)',
+		);
+	});
+
+	it('code sans `atDate` (liste lue sans date) : aucun taux, le chiffre posé s’il existe (L-5)', () => {
+		const sans = jeuSuisse();
+		expect(libelleOption(par(sans, 'EXPORT'), 'fr-CH')).toBe('Exportation de biens (EXPORT · 220)');
+		expect(libelleOption(par(sans, 'TVA'), 'fr-CH')).toBe('Ventes au taux normal (TVA)');
+		// Story 83-4a (AC-16) : sans date, une acquisition n'affiche pas son chiffre de déduction.
+		const acquisition = sans.find((c) => c.kind === 'acquisition' && c.formBox === 405)!;
+		expect(libelleOption(acquisition, 'fr-CH')).not.toMatch(/405/);
+		// À la date, le chiffre de la dette.
+		expect(libelleOption(par(JEU, acquisition.code), 'fr-CH')).toMatch(/· 383\)$/);
+	});
+});
+
+describe('filtrer (AC-1.4, C-1d-14)', () => {
+	const toutes = optionsDuSelecteur(JEU, BASE);
+
+	it('« invest », « ipi » : les trois IPI* ; « 405 » : aussi les APSETRI* (Story 83-4a)', () => {
+		for (const saisie of ['invest', 'ipi', 'IPI']) {
+			expect(tous(filtrer(toutes, saisie)).sort(), saisie).toEqual(['IPI', 'IPIHEB', 'IPIRED']);
+		}
+		// Story 83-4a : une acquisition se trouve aussi par son chiffre de déduction (405).
+		for (const saisie of ['405', '  405  ']) {
+			expect(tous(filtrer(toutes, saisie)).sort(), saisie).toEqual([
+				'APSETRI',
+				'APSETRIRED',
+				'IPI',
+				'IPIHEB',
+				'IPIRED',
+			]);
+		}
+	});
+
+	it('sans casse ni accents : « prealable » trouve les codes d’impôt préalable nommés', () => {
+		const r = tous(filtrer(toutes, 'prealable'));
+		expect(r).toEqual(expect.arrayContaining(['IPM', 'IPI', 'IPIRED', 'IPIHEB', 'DEGR']));
+	});
+
+	it('description traduite : « exploitation » trouve IPI', () => {
+		expect(tous(filtrer(toutes, 'exploitation'))).toContain('IPI');
+	});
+
+	it('chiffre par début du nombre : « 40 » trouve 400 et 405, non 410 ; « 05 » ne trouve pas 405', () => {
+		const r = tous(filtrer(toutes, '40'));
+		expect(r).toEqual(expect.arrayContaining(['IPM', 'IPI']));
+		expect(r).not.toContain('DEGR');
+		expect(tous(filtrer(toutes, '05'))).not.toContain('IPI');
+	});
+
+	it('« 303 » trouve TVA à une date de 2024, non à une date de 2023 (chiffre à la date)', () => {
+		const en2024 = optionsDuSelecteur(aLaDate(jeuSuisse(), '2024-03-01'), BASE);
+		const en2023 = optionsDuSelecteur(aLaDate(jeuSuisse(), '2023-03-01'), BASE);
+		expect(tous(filtrer(en2024, '303'))).toEqual(['TVA']);
+		expect(tous(filtrer(en2023, '303'))).toEqual([]);
+	});
+
+	it('une saisie d’espaces seuls ne filtre rien', () => {
+		expect(filtrer(toutes, '   ')).toEqual(toutes);
+		expect(filtrer(toutes, '')).toEqual(toutes);
+	});
+
+	it('les groupes vidés disparaissent ; les valeurs gardées se filtrent aussi', () => {
+		const inactif = { ...par(JEU, 'EXPORT'), active: false };
+		const o = optionsDuSelecteur(
+			JEU.map((c) => (c.id === inactif.id ? inactif : c)),
+			{ ...BASE, stored: inactif.id },
+		);
+		expect(filtrer(o, 'export').principales).toEqual([{ kind: null, options: [{ code: inactif, inactive: true, horsMethode: false }] }]);
+		expect(filtrer(o, 'ipi').principales.every((g) => g.kind !== null && g.options.length > 0)).toBe(true);
+	});
+});
+
+describe('texteDeValeur (AC-1.5)', () => {
+	const IPI = par(JEU, 'IPI');
+	const L_IPI = 'Impôt préalable — investissements et charges, 8.1 % (IPI · 405)';
+	const t = (over: Partial<Parameters<typeof texteDeValeur>[0]>) =>
+		texteDeValeur({
+			value: null,
+			provenance: null,
+			accountDefault: null,
+			codes: JEU,
+			method: null,
+			locale: 'fr-CH',
+			...over,
+		});
+
+	it('sans code : « Aucune »', () => {
+		expect(t({})).toBe('Aucune');
+	});
+
+	it('proposée par le compte : « Selon compte : … »', () => {
+		expect(t({ value: IPI.id, provenance: 'account' })).toBe(`Selon compte : ${L_IPI}`);
+	});
+
+	it('proposée par équivalence : « Selon compte, équivalent pour la méthode : … »', () => {
+		expect(t({ value: IPI.id, provenance: 'equivalence' })).toBe(`Selon compte, équivalent pour la méthode : ${L_IPI}`);
+	});
+
+	it('choisie, égale au défaut du compte : « … (défaut du compte) »', () => {
+		expect(t({ value: IPI.id, accountDefault: IPI.id })).toBe(`${L_IPI} (défaut du compte)`);
+	});
+
+	it('choisie, autre que le défaut : le libellé', () => {
+		expect(t({ value: IPI.id, accountDefault: par(JEU, 'IPM').id })).toBe(L_IPI);
+	});
+
+	it('marques d’état : « (inactif) », « (hors méthode) », avant « (défaut du compte) » (M-1)', () => {
+		const liste = JEU.map((c) => (c.id === IPI.id ? { ...c, active: false } : c));
+		expect(t({ value: IPI.id, codes: liste })).toBe(`${L_IPI} (inactif)`);
+		expect(t({ value: IPI.id, method: 'flat_rate' })).toBe(`${L_IPI} (hors méthode)`);
+		expect(t({ value: IPI.id, codes: liste, accountDefault: IPI.id })).toBe(`${L_IPI} (inactif) (défaut du compte)`);
+		expect(t({ value: IPI.id, method: 'effective' })).toBe(L_IPI);
+	});
+
+	it('valeur absente de la liste : « #id », sans marque ni provenance (L-8, L-5)', () => {
+		expect(t({ value: 999 })).toBe('#999');
+		expect(t({ value: 999, provenance: 'account', accountDefault: 999 })).toBe('#999');
+	});
+
+	it('le libellé suit la date de la liste (un changement de date ne change que le texte)', () => {
+		const en2023 = aLaDate(jeuSuisse(), '2023-06-01');
+		const tva = par(JEU, 'TVA').id;
+		expect(t({ value: tva })).toBe('Ventes au taux normal, 8.1 % (TVA · 303)');
+		expect(t({ value: tva, codes: en2023 })).toBe('Ventes au taux normal, 7.7 % (TVA · 302)');
+	});
+});

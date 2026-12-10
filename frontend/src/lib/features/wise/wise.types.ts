@@ -13,6 +13,7 @@ import type {
 	ProviderReview,
 	ProviderReviewEntry,
 	ProviderReviewTransaction,
+	VatProposalView,
 } from '$lib/features/provider/provider-review.types';
 
 /**
@@ -84,6 +85,8 @@ export type WiseProposal = WiseProposalFields & {
 	transaction: ProviderReviewTransaction;
 	otherTransaction?: ProviderReviewTransaction;
 	entry?: ProviderReviewEntry;
+	/** Story 82-5b — le code TVA proposé d'un `fee`, d'une `rule`, d'un `card_group` (omis sinon). */
+	vat?: VatProposalView;
 };
 
 /** Réponse de `GET /api/v1/wise/review`. */
@@ -91,8 +94,18 @@ export type WiseReview = ProviderReview<WiseProposal>;
 
 /**
  * Une proposition envoyée à `POST /api/v1/wise/accept` : les champs du corps
- * seuls (un groupe sans `lines` ni `merchantAmount`).
+ * seuls (un groupe sans `lines` ni `merchantAmount`). Story 82-5b (AC-2) : `fee`,
+ * `rule` et `card_group` portent toujours `vatCodeId` (le code montré, ou `null`) ;
+ * celui d'un groupe vaut pour la charge seule.
  */
 export type WiseAcceptProposal =
-	| Exclude<WiseProposalFields, { type: 'card_group' }>
-	| { type: 'card_group'; bankTransactionIds: number[]; ruleId: number; counterpartyAccountId: number };
+	| Exclude<WiseProposalFields, { type: 'card_group' | 'fee' | 'rule' }>
+	| { type: 'fee'; bankTransactionId: number; feeAccountId: number; vatCodeId: number | null }
+	| { type: 'rule'; bankTransactionId: number; ruleId: number; counterpartyAccountId: number; vatCodeId: number | null }
+	| {
+			type: 'card_group';
+			bankTransactionIds: number[];
+			ruleId: number;
+			counterpartyAccountId: number;
+			vatCodeId: number | null;
+	  };

@@ -540,6 +540,7 @@ async fn les_ecritures_sans_justificatif_rendent_une_liste_vide(pool: MySqlPool)
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: banque,
@@ -547,6 +548,7 @@ async fn les_ecritures_sans_justificatif_rendent_une_liste_vide(pool: MySqlPool)
                         credit: dec!(10),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },

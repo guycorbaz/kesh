@@ -11,6 +11,9 @@ chrono = { version = "0.4", features = ["serde"] }
 # par `rxing` : aucun paquet ajouté.
 chrono-tz = "0.10.4"
 kesh-import = { path = "../kesh-import" }
+# Story 83-1a (AC-10, C-1-10) — l'arrondi des chiffres 500/510 (`kesh_vat::tax::round`).
+# Crate pure, sans aucune dépendance : pas de cycle.
+kesh-vat = { path = "../kesh-vat" }
 # Story 37-2 (AC-2) — analyse du XML des cours de l'AFC / OFDF
 # (`exchange_rates::parse`). Même version que `kesh-import` et `kesh-payment` :
 # déjà au graphe, aucun paquet ajouté.
@@ -24,3 +27,10 @@ unicode-normalization = "0.1"
 # Story 32-8b0 — catégorie générale Unicode du prédicat `text::is_hidden_format`.
 # Aucune crate de plus au graphe : la même version y est déjà par `stringprep`.
 unicode-properties = { version = "0.1.4", default-features = false, features = ["general-category"] }
+
+[features]
+# Story 83-1a (AC-6, C-1a-9) — le générateur des propriétés du formulaire de TVA
+# (`accounting::vat_form_generateur`), réemployé par les tests d'autres crates en
+# activant la feature dans leurs `[dev-dependencies]`. Sans dépendance, absente de
+# toute construction de production ; les tests de la crate le voient par `cfg(test)`.
+test-support = []

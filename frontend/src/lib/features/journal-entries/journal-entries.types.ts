@@ -31,6 +31,93 @@ export interface JournalEntryLineResponse {
 	 * `currency` est la devise **du compte**, lue par le serveur (T3).
 	 */
 	foreign?: ForeignLineResponse;
+	/**
+	 * Story 81-5a (AC-7) — attributs TVA de la ligne (81-4a) ; **omis** pour une ligne sans
+	 * TVA. Le rôle porte les quatre valeurs de l'API : une ligne relue les renvoie telles
+	 * quelles au `PUT`.
+	 */
+	vat?: VatLineResponse;
+}
+
+/** Story 81-5a (AC-7) — rôle d'une ligne codée, les quatre valeurs de l'API. */
+export type VatLineRole = 'base' | 'tax' | 'base_deferred' | 'tax_deferred';
+
+/** Story 81-5a (AC-7) — `vat` d'une ligne rendue (81-4a, `VatLineResponse`). */
+export interface VatLineResponse {
+	codeId: number;
+	role: VatLineRole;
+	group: number;
+	/** Base déclarée d'une ligne `tax`, chaîne décimale ; omise sans base. */
+	baseAmount?: string;
+}
+
+/** Story 81-5a (AC-7) — `vat` d'une ligne envoyée (`VatLineRequest` du serveur). */
+export interface VatLineRequest {
+	codeId: number;
+	role: VatLineRole;
+	group: number;
+	baseAmount?: string;
+}
+
+/**
+ * Story 81-5a (AC-6 b) — un avertissement de la réponse du `POST` / `PUT`, **à plat**, tel que
+ * le serveur l'écrit (`avertissement_json`, `kesh-db/src/repositories/vat_lines.rs`) :
+ * `line` est le rang 1-based de la ligne dans le corps envoyé.
+ */
+export interface VatEntryWarning {
+	code: string;
+	line: number;
+	group: number;
+	expected?: string;
+	found?: string;
+	category?: string;
+}
+
+/** Story 82-1b (AC-3) — genre de l'Assistant TVA. */
+export type VatAssistantKind = 'purchase' | 'sale';
+
+/**
+ * Story 82-1b (AC-3) — corps de `POST /api/v1/journal-entries/vat-assistant` (82-1a, AC-3).
+ * Montants normalisés (point décimal, sans apostrophe) ; `vatCodeId` absent = proposé par le
+ * compte ; `invoicedVat` absent = TVA calculée par Kesh.
+ */
+export interface VatAssistantRequest {
+	kind: VatAssistantKind;
+	date: string;
+	accountId: number;
+	counterpartyAccountId: number;
+	vatCodeId?: number;
+	amount: string;
+	invoicedVat?: string;
+}
+
+/** Story 82-1b — une ligne proposée par la route (forme d'une ligne du `POST`, plus `part`). */
+export interface VatAssistantLineResponse {
+	accountId: number;
+	debit: string;
+	credit: string;
+	vat?: VatLineResponse;
+	part: 'base' | 'tax' | 'nonDeductible' | 'counterparty';
+}
+
+/** Story 82-1b — réponse de la route de l'assistant (82-1a, AC-3). */
+export interface VatAssistantResponse {
+	kind: VatAssistantKind;
+	date: string;
+	subject: boolean;
+	reason: 'not_registered' | 'year_not_set' | null;
+	method: 'effective' | 'net_tax_rate' | 'flat_rate' | null;
+	consideration: 'agreed' | 'received' | null;
+	amountMode: 'net' | 'gross' | null;
+	pricesIncludeVat: boolean | null;
+	/** Toujours rendu (`null` sans code) ; lu aussi absent. */
+	vatCodeId?: number | null;
+	codeSource: 'entered' | 'account' | 'equivalence' | null;
+	rate: string | null;
+	vatSource: 'invoiced' | 'computed' | null;
+	lines: VatAssistantLineResponse[];
+	/** Omis sans avertissement. */
+	warnings?: VatEntryWarning[];
 }
 
 /** Story 37-3b (AC-3) — `foreign` d'une ligne rendue par le serveur. */
@@ -74,6 +161,11 @@ export interface JournalEntryResponse {
 	lines: JournalEntryLineResponse[];
 	createdAt: string;
 	updatedAt: string;
+	/**
+	 * Story 81-5a (AC-6 b) — avertissements TVA de la réponse du `POST` / `PUT` (81-4b) ;
+	 * omis sans avertissement. Jamais bloquants : l'écriture est enregistrée.
+	 */
+	warnings?: VatEntryWarning[];
 }
 
 /**
@@ -114,10 +206,16 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	modifiable: boolean;
 	modificationBlockedBy: ModificationBlocker | null;
 	/**
-	 * Numéro de pièce, nom de l'exercice postérieur clos, borne du verrou
-	 * (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
+	 * Numéro de pièce, nom de l'exercice postérieur clos, numéro du compte gelé,
+	 * borne du verrou (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
 	 */
 	modificationBlockedLabel: string | null;
+	/**
+	 * Story 88-2 (AC-6) — ce que les **gels** permettent, geste par geste, et les
+	 * gels actifs. ⚠️ Il ne décrit que les gels : `allowed` n'ouvre pas un geste
+	 * que `modifiable: false` ferme pour un autre motif.
+	 */
+	editPermission: EditPermission;
 	/**
 	 * Story 30-2c (AC21) — le document de la facture fournisseur dont l'écriture est
 	 * l'achat ou le règlement ; `null` = aucun document (le détail est le seul
@@ -137,9 +235,10 @@ export interface JournalEntrySourceDocument {
 
 /**
  * Motif pour lequel une écriture ne peut pas être **modifiée** (Story 15-8a,
- * D8) — les treize codes d'écran, dans l'ordre de précédence du serveur
+ * D8) — les quatorze codes d'écran, dans l'ordre de précédence du serveur
  * (`ENTRY_IS_FX_REVALUATION`, Story 37-3a, juste après la garde d'écriture,
- * avant `PERIOD_LOCKED` ; `ENTRY_LETTERED`, Story 15-1a-ii, en dernier : il
+ * avant `PERIOD_LOCKED` ; `ACCOUNT_FROZEN_FULL`, Story 88-2, juste avant
+ * `PERIOD_LOCKED` ; `ENTRY_LETTERED`, Story 15-1a-ii, en dernier : il
  * parle après le verrou de période).
  *
  * ⚠️ `ALREADY_REVERSED` est le code d'**écran** (vocabulaire de
@@ -152,8 +251,59 @@ export type ModificationBlocker =
 	| Exclude<ReversalBlocker, 'ACCOUNT_ARCHIVED'>
 	| 'DETACHED_SUPPLIER_SETTLEMENT'
 	| 'ENTRY_IS_FX_REVALUATION'
+	| 'ACCOUNT_FROZEN_FULL'
 	| 'PERIOD_LOCKED'
 	| 'ENTRY_LETTERED';
+
+/**
+ * Story 88-2 (AC-6) — les causes d'écran d'un gel. ⚠️ Ce ne sont pas des codes
+ * d'erreur : le refus HTTP d'un gel de compte reste `409 ACCOUNT_FROZEN`.
+ * `VAT_RETURN_FILED` est réservé (décompte déposé, TVA-4.1).
+ */
+export type FreezeCauseCode =
+	| 'FISCAL_YEAR_CLOSED'
+	| 'LATER_FISCAL_YEAR_CLOSED'
+	| 'VAT_RETURN_FILED'
+	| 'ACCOUNT_FROZEN_FULL'
+	| 'PERIOD_LOCKED'
+	| 'ACCOUNT_FROZEN_AMOUNTS';
+
+/** Une cause de gel : code, étiquette non traduite, données structurées. */
+export interface FreezeCause {
+	code: FreezeCauseCode;
+	/** Nom de l'exercice, borne `AAAA-MM-JJ` ou numéro du compte ; `null` sinon. */
+	label: string | null;
+	/**
+	 * `{ accountId, accountNumber, through }` pour un gel de compte, `{ through }`
+	 * pour le verrou de période, `{ fiscalYearName }` pour un exercice, `null` sinon.
+	 */
+	details: {
+		accountId?: number;
+		accountNumber?: string;
+		through?: string;
+		fiscalYearName?: string;
+	} | null;
+}
+
+/** Le verdict d'un geste. */
+export type EditVerdict = 'allowed' | 'needsAcknowledgement' | 'refused';
+
+export interface GestureVerdict {
+	verdict: EditVerdict;
+	cause: FreezeCause | null;
+}
+
+/** Story 88-2 (AC-6) — `editPermission` de la lecture d'une écriture. */
+export interface EditPermission {
+	/** Créer, supprimer, changer la date, un compte ou un montant. */
+	amounts: GestureVerdict;
+	/** Attributs de TVA d'une ligne. */
+	vatAttributes: GestureVerdict;
+	/** Journal, libellé, comptes analytiques. */
+	otherAttributes: GestureVerdict;
+	/** Tous les gels actifs, du plus strict au moins strict. */
+	freezes: FreezeCause[];
+}
 
 export interface CreateJournalEntryLineRequest {
 	accountId: number;
@@ -164,7 +314,17 @@ export interface CreateJournalEntryLineRequest {
 	projectId?: number | null;
 	/** Story 37-3b — partie en devise (absente pour une ligne CHF). */
 	foreign?: ForeignLineRequest;
+	/** Story 81-5a (AC-7) — attributs TVA ; absents pour une ligne sans code. */
+	vat?: VatLineRequest;
 }
+
+/**
+ * Story 81-5a (AC-7) — une entrée de la conversion : ses lignes ne portent pas `vat` (le
+ * serveur la refuse, C-4a-v1-1).
+ */
+export type ConversionEntryRequest = Omit<CreateJournalEntryRequest, 'lines'> & {
+	lines: Omit<CreateJournalEntryLineRequest, 'vat'>[];
+};
 
 /**
  * Story 37-3b (AC-2 bis) — corps de `POST /journal-entries/conversions` : deux
@@ -172,7 +332,7 @@ export interface CreateJournalEntryLineRequest {
  * différence (A31) — l'écran ne l'envoie pas, il porte la ligne qu'il montre.
  */
 export interface CreateConversionRequest {
-	entries: [CreateJournalEntryRequest, CreateJournalEntryRequest];
+	entries: [ConversionEntryRequest, ConversionEntryRequest];
 	completeDifference?: boolean;
 	/**
 	 * Story 53-1b (#1365) — la confirmation qui lève le refus
@@ -213,6 +373,37 @@ export type CreateJournalEntryBody = CreateJournalEntryRequest & {
 export interface UpdateJournalEntryRequest extends CreateJournalEntryRequest {
 	version: number;
 }
+
+/**
+ * Story 82-2b (AC-1) — un élément de `lines` du `PATCH /journal-entries/{id}/line-attributes`
+ * (82-2a) : la ligne désignée par son `id`, et, pour `vat` et `projectId`, **absent =
+ * inchangé, `null` = retiré, valeur = posée**. Un `vat` posé remplace l'objet entier.
+ */
+export interface LineAttributesLineRequest {
+	lineId: number;
+	vat?: VatLineRequest | null;
+	projectId?: number | null;
+}
+
+/**
+ * Story 82-2b (AC-1) — corps du geste « attributs de ligne » : la `version` lue, le libellé
+ * (absent = inchangé), les lignes changées seules, et l'accusé de période close.
+ */
+export interface LineAttributesRequest {
+	version: number;
+	description?: string;
+	lines?: LineAttributesLineRequest[];
+	acknowledgeClosedPeriods?: boolean;
+}
+
+/**
+ * Story 82-2b (AC-1) — les codes de refus propres au geste (82-2a, AC-5) ; `details
+ * { entryCount, fiscalYears, lockedThrough }`. Les autres refus (`ENTRY_NOT_MODIFIABLE`,
+ * `OPTIMISTIC_LOCK_CONFLICT`, les codes `VAT_*`…) sont ceux du `PUT`.
+ */
+export type LineAttributesErrorCode =
+	| 'LINE_ATTRIBUTES_CLOSED_PERIOD'
+	| 'LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY';
 
 // ---------------------------------------------------------------------------
 // Listing / pagination / tri (Story 3.4)

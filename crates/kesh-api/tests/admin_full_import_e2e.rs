@@ -859,6 +859,13 @@ async fn seed_business(pool: &MySqlPool, label: &str) -> Business {
     .expect("contact client")
     .id;
 
+    // Story tva1-2a (#395) : la validation contrôle les taux à la date ; la
+    // société montée à la main reçoit les quatre taux 2024 (dont le 0 % de ses
+    // factures), comme à l'onboarding.
+    kesh_db::repositories::vat_rates::seed_default_swiss_rates(pool, ctx.company_id)
+        .await
+        .expect("taux 2024");
+
     Business {
         ctx,
         accounts: accounts_map,
@@ -1797,6 +1804,7 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: payable,
@@ -1804,6 +1812,7 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
                     credit: dec!(20),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -5999,24 +6008,31 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
     manifest["keshVersion"] = Value::from("0.17.6");
     manifest["keshVersionMinRequired"] = Value::from("0.17.6");
     let mut retirees = 0;
+    // Les tables d'abord : une colonne d'une table absente (Story 81-1c :
+    // `vat_codes.jurisdiction`, `vat_registrations.jurisdiction` et `scheme`)
+    // part avec sa table.
     for entree in ABSENCES_ADMISES_EPIC_37 {
-        match entree.absence {
-            Absence::Colonne(table, colonne) => {
-                recrire_table(&mut manifest, &mut data, table, |o| {
-                    o.remove(colonne);
-                });
-                strip_column(&mut manifest, table, colonne);
-                retirees += 1;
+        if let Absence::Table(table) = entree.absence {
+            manifest["tables"].as_object_mut().unwrap().remove(table);
+            data.remove(table);
+        }
+    }
+    for entree in ABSENCES_ADMISES_EPIC_37 {
+        if let Absence::Colonne(table, colonne) = entree.absence {
+            if !data.contains_key(table) {
+                continue;
             }
-            Absence::Table(table) => {
-                manifest["tables"].as_object_mut().unwrap().remove(table);
-                data.remove(table);
-            }
+            recrire_table(&mut manifest, &mut data, table, |o| {
+                o.remove(colonne);
+            });
+            strip_column(&mut manifest, table, colonne);
+            retirees += 1;
         }
     }
     assert_eq!(
-        retirees, 13,
-        "les dix colonnes de la 37-1 et les trois de la 37-3a (lignes d'écriture)"
+        retirees, 14,
+        "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture) et \
+         `vat_rates.jurisdiction` de la 81-1c"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -6385,6 +6401,268 @@ async fn full_import_round_trip_keeps_the_company_exchange_rates(pool: MySqlPool
             .unwrap();
         assert_eq!(n, 0, "{table} : aucun appel sortant, rien d'écrit");
     }
+}
+
+/// Les codes TVA et leurs équivalences de la base, toutes colonnes, en texte.
+async fn codes_tva(pool: &MySqlPool) -> Vec<String> {
+    let mut v: Vec<String> = sqlx::query_scalar(
+        "SELECT CONCAT_WS('|', id, company_id, code, label, kind, IFNULL(form_box, '-'), \
+             IFNULL(rate_category, '-'), valid_effective, valid_net_tax_rate, valid_flat_rate, \
+             deductible_pct, active, version, created_at, updated_at, jurisdiction) \
+         FROM vat_codes ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let eq: Vec<String> = sqlx::query_scalar(
+        "SELECT CONCAT_WS('|', 'eq', id, code_id, method, equivalent_code_id) \
+         FROM vat_code_equivalences ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    v.extend(eq);
+    v
+}
+
+/// Story tva1-1a (AC-13) — **aller-retour** des codes TVA : le jeu suisse, un
+/// code modifié (part déductible, désactivé) et une équivalence reviennent
+/// identiques, toutes colonnes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Aller-retour tva1-1a").await;
+    let c = biz.ctx.company_id;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, c)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE vat_codes SET deductible_pct = 75.50, active = FALSE, version = 2 \
+         WHERE company_id = ? AND code = 'IPI'",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
+         SELECT s.id, 'net_tax_rate', t.id FROM vat_codes s, vat_codes t \
+         WHERE s.company_id = ? AND t.company_id = s.company_id \
+           AND s.code = 'TVA' AND t.code = 'EXPORT'",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Story 81-1c (AC-15) : un code, un taux et une inscription d'une autre
+    // juridiction (fixture) font l'aller-retour avec leur juridiction.
+    sqlx::query(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, rate_category, \
+         valid_effective) VALUES (?, 'DE', 'DEVENTE', 'Vente DE', 'sale', 'normal', TRUE)",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from) \
+         VALUES (?, 'DE', 'normal', 'Normal DE', 19.00, '2020-01-01')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+         vat_number) VALUES (?, 'DE', 'oss_union', '2025-01-01', 'DE123456789')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let juridictions = |pool: MySqlPool| async move {
+        sqlx::query_scalar::<_, String>(
+            "SELECT CONCAT_WS('|', 'r', jurisdiction, category, rate) FROM vat_rates \
+             UNION ALL SELECT CONCAT_WS('|', 'i', jurisdiction, scheme, vat_number) \
+             FROM vat_registrations ORDER BY 1",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let jur_avant = juridictions(pool.clone()).await;
+    assert!(
+        jur_avant.iter().any(|l| l == "i|DE|oss_union|DE123456789"),
+        "{jur_avant:?}"
+    );
+    assert!(
+        jur_avant.iter().any(|l| l == "r|DE|normal|19.00"),
+        "{jur_avant:?}"
+    );
+    let avant = codes_tva(&pool).await;
+    assert_eq!(
+        avant.len(),
+        31,
+        "montage : vingt-neuf codes du jeu, un code DE et une équivalence"
+    );
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query("DELETE FROM vat_code_equivalences")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM vat_codes")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(codes_tva(&pool).await, avant, "codes TVA identiques");
+    assert_eq!(
+        juridictions(pool.clone()).await,
+        jur_avant,
+        "taux et inscriptions identiques, juridiction et régime compris"
+    );
+}
+
+/// Story 81-1c (AC-15) — une sauvegarde **antérieure** à la migration
+/// `20261205000002` (simulée : les quatre colonnes de juridiction et de régime
+/// retirées du manifeste et des données) se réimporte : 200, colonnes à leur
+/// défaut (`CH`, `domestic`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_the_jurisdiction_columns(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans juridiction 81-1c").await;
+    let c = biz.ctx.company_id;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, c)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, registered_from, vat_number) \
+         VALUES (?, '2024-01-01', 'CHE109322551')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for (table, colonnes) in [
+        ("vat_codes", &["jurisdiction"][..]),
+        ("vat_rates", &["jurisdiction"][..]),
+        ("vat_registrations", &["jurisdiction", "scheme"][..]),
+    ] {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            for col in colonnes {
+                assert!(o.remove(*col).is_some(), "montage : {table}.{col}");
+            }
+        });
+        for col in colonnes {
+            strip_column(&mut manifest, table, col);
+        }
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let codes: Vec<String> = sqlx::query_scalar("SELECT DISTINCT jurisdiction FROM vat_codes")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(codes, ["CH"]);
+    let n_codes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n_codes, 29);
+    let taux: Vec<String> = sqlx::query_scalar("SELECT DISTINCT jurisdiction FROM vat_rates")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(taux, ["CH"]);
+    let inscriptions: Vec<(String, String)> =
+        sqlx::query_as("SELECT jurisdiction, scheme FROM vat_registrations")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(inscriptions, [("CH".to_string(), "domestic".to_string())]);
+}
+
+/// Story tva1-1a (AC-13, C-1-7) — une sauvegarde **antérieure**, sans les deux
+/// tables des codes TVA (simulée : retirées du manifeste et des données), se
+/// réimporte : 200, tables vides, même si la base portait des codes avant
+/// l'import.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_codes_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans codes tva1-1a").await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for table in ["vat_codes", "vat_code_equivalences"] {
+        assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+        manifest["tables"].as_object_mut().unwrap().remove(table);
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_codes::install_swiss_set_in_tx(&mut tx, biz.ctx.company_id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(
+        codes_tva(&pool).await.is_empty(),
+        "aucun code après l'import"
+    );
+}
+
+/// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables
+/// des réglages TVA (simulée : retirées du manifeste et des données), se
+/// réimporte : 200, tables vides — la société est non assujettie — même si la
+/// base portait des réglages avant l'import.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_settings_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans réglages tva1-3").await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for table in ["vat_registrations", "vat_years"] {
+        assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+        manifest["tables"].as_object_mut().unwrap().remove(table);
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, registered_from, vat_number) \
+         VALUES (?, '2024-01-01', 'CHE109322551')",
+    )
+    .bind(biz.ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+         VALUES (?, 2024, 'effective', 'quarterly', 'agreed')",
+    )
+    .bind(biz.ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let n: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM vat_registrations) + (SELECT COUNT(*) FROM vat_years)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 0, "aucun réglage TVA après l'import");
 }
 
 /// Revue P2 (E2) — un `.keshbackup` retouché à la main, `account_kind = "BANK"`
@@ -7343,4 +7621,416 @@ async fn full_import_of_a_0_19_1_backup_without_any_new_column(pool: MySqlPool) 
     .await
     .unwrap();
     assert_eq!(comptes, 2, "les comptes du miroir sont importés, sans lien");
+}
+
+/// Story tva1-4a (AC-7) — les attributs TVA des lignes d'une société (par
+/// numéro d'écriture et rang) et le code par défaut de ses comptes (par
+/// numéro), colonne par colonne.
+#[allow(clippy::type_complexity)]
+async fn colonnes_tva(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> (
+    Vec<(
+        i64,
+        i32,
+        Option<i64>,
+        Option<String>,
+        Option<i16>,
+        Option<String>,
+    )>,
+    Vec<(String, Option<i64>)>,
+) {
+    let lignes = sqlx::query_as(
+        "SELECT je.entry_number, jel.line_order, jel.vat_code_id, jel.vat_role, jel.vat_group, \
+         CAST(jel.vat_base_amount AS CHAR) FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id WHERE je.company_id = ? \
+         ORDER BY je.entry_number, jel.line_order",
+    )
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let comptes = sqlx::query_as(
+        "SELECT number, default_vat_code_id FROM accounts WHERE company_id = ? \
+         AND default_vat_code_id IS NOT NULL ORDER BY number",
+    )
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (lignes, comptes)
+}
+
+/// Story tva1-4a (AC-7) — pose une écriture codée (`base` et `tax` d'un même
+/// groupe, la `tax` avec `vat_base_amount`) et un compte avec défaut, en SQL.
+async fn poser_une_ecriture_codee(pool: &MySqlPool, biz: &Business) {
+    let c = biz.ctx.company_id;
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'V81', 'Vente 8.1', 'sale', 'normal', TRUE) RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let fy: i64 = sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ? LIMIT 1")
+        .bind(c)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let entry: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 9001, '2026-03-02', 'OD', 'Vente codée') RETURNING id",
+    )
+    .bind(c)
+    .bind(fy)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let ventes = biz.accounts["3200"];
+    for (ordre, compte, debit, credit, role, base) in [
+        (1, biz.accounts["1100"], "108.10", "0", None, None),
+        (2, ventes, "0", "100.00", Some("base"), None),
+        (
+            3,
+            biz.accounts["2200"],
+            "0",
+            "8.10",
+            Some("tax"),
+            Some("100.0000"),
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             vat_code_id, vat_role, vat_group, vat_base_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(entry)
+        .bind(compte)
+        .bind(ordre)
+        .bind(debit)
+        .bind(credit)
+        .bind(role.map(|_| code))
+        .bind(role)
+        .bind(role.map(|_| 1i16))
+        .bind(base)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")
+        .bind(code)
+        .bind(ventes)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Story tva1-4a (AC-7, C-4-11) — l'aller-retour d'une sauvegarde neuve garde
+/// les attributs TVA colonne par colonne ; une sauvegarde privée des cinq
+/// colonnes neuves s'importe (colonnes `NULL`), sans entrée à
+/// `ABSENCES_ADMISES_EPIC_37`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_keeps_vat_codes_on_lines_and_takes_a_backup_without_them(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Lignes codees").await;
+    let c = biz.ctx.company_id;
+    poser_une_ecriture_codee(&pool, &biz).await;
+    let avant = colonnes_tva(&pool, c).await;
+    assert_eq!(
+        avant.0.iter().filter(|l| l.2.is_some()).count(),
+        2,
+        "deux lignes codées : {avant:?}"
+    );
+    assert_eq!(avant.1.len(), 1, "{avant:?}");
+
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(colonnes_tva(&pool, c).await, avant, "relu à l'identique");
+
+    for colonne in [
+        "vat_code_id",
+        "vat_role",
+        "vat_group",
+        "vat_base_amount",
+        "default_vat_code_id",
+    ] {
+        assert!(
+            !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
+                .iter()
+                .any(|e| matches!(
+                    e.absence,
+                    kesh_db::backup::Absence::Colonne(_, col) if col == colonne
+                )),
+            "{colonne} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+        );
+    }
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for (table, colonnes) in [
+        (
+            "journal_entry_lines",
+            &["vat_code_id", "vat_role", "vat_group", "vat_base_amount"][..],
+        ),
+        ("accounts", &["default_vat_code_id"][..]),
+    ] {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            for col in colonnes {
+                o.remove(*col);
+            }
+        });
+        for col in colonnes {
+            strip_column(&mut manifest, table, col);
+        }
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let apres = colonnes_tva(&pool, c).await;
+    assert_eq!(apres.0.len(), avant.0.len(), "les lignes sont importées");
+    assert!(
+        apres
+            .0
+            .iter()
+            .all(|l| l.2.is_none() && l.3.is_none() && l.4.is_none() && l.5.is_none()),
+        "{apres:?}"
+    );
+    assert!(apres.1.is_empty(), "{apres:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Story 88-1a (AC-2, AC-2 bis) — les bornes de gel d'un compte voyagent dans
+// la sauvegarde ; une restauration qui en lève une se trace.
+// ---------------------------------------------------------------------------
+
+/// Un compte `number` de la société, avec ses bornes de gel, écrit en SQL.
+async fn compte_gele(
+    pool: &MySqlPool,
+    company_id: i64,
+    number: &str,
+    full: Option<chrono::NaiveDate>,
+    amounts: Option<chrono::NaiveDate>,
+) -> i64 {
+    sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, postable, \
+         frozen_full_through, frozen_amounts_through) VALUES (?, ?, ?, 'Asset', TRUE, ?, ?)",
+    )
+    .bind(company_id)
+    .bind(number)
+    .bind(format!("Compte {number}"))
+    .bind(full)
+    .bind(amounts)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Les bornes de gel des comptes gelés de la société, par numéro.
+async fn gels_par_numero(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> Vec<(String, Option<chrono::NaiveDate>, Option<chrono::NaiveDate>)> {
+    sqlx::query_as(
+        "SELECT number, frozen_full_through, frozen_amounts_through FROM accounts \
+         WHERE company_id = ? AND (frozen_full_through IS NOT NULL \
+         OR frozen_amounts_through IS NOT NULL) ORDER BY number",
+    )
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Les entrées `account.freeze_restored` : `(entity_id, user_id, details)`.
+async fn traces_de_gel_restaure(pool: &MySqlPool) -> Vec<(i64, i64, Value)> {
+    let lignes: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT entity_id, user_id, CAST(details_json AS CHAR) FROM audit_log \
+         WHERE action = 'account.freeze_restored' AND entity_type = 'account' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    lignes
+        .into_iter()
+        .map(|(e, u, d)| (e, u, serde_json::from_str(&d).unwrap()))
+        .collect()
+}
+
+fn jour(a: i32, m: u32, j: u32) -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(a, m, j).unwrap()
+}
+
+/// AC-2 — l'aller-retour d'une sauvegarde neuve conserve les bornes ; une
+/// sauvegarde antérieure (sans les deux colonnes) s'importe, bornes `NULL`
+/// (colonnes facultatives), sans entrée à `ABSENCES_ADMISES_EPIC_37`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_keeps_account_freezes_and_takes_a_backup_without_them(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Gels").await;
+    let c = admin.company_id;
+    compte_gele(
+        &pool,
+        c,
+        "1020",
+        Some(jour(2025, 12, 31)),
+        Some(jour(2026, 3, 31)),
+    )
+    .await;
+    compte_gele(&pool, c, "1021", None, Some(jour(2026, 1, 31))).await;
+    let attendu = gels_par_numero(&pool, c).await;
+    assert_eq!(attendu.len(), 2);
+
+    let backup = export_backup(&app, &admin.jwt).await;
+    let resp = post_import(&app, &admin.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        gels_par_numero(&pool, c).await,
+        attendu,
+        "bornes conservées"
+    );
+    assert!(
+        traces_de_gel_restaure(&pool).await.is_empty(),
+        "les mêmes bornes : aucune levée"
+    );
+
+    for col in ["frozen_full_through", "frozen_amounts_through"] {
+        assert!(
+            !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
+                .iter()
+                .any(|e| matches!(e.absence, kesh_db::backup::Absence::Colonne("accounts", c) if c == col)),
+            "{col} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+        );
+    }
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "accounts", |o| {
+        o.remove("frozen_full_through");
+        o.remove("frozen_amounts_through");
+    });
+    strip_column(&mut manifest, "accounts", "frozen_full_through");
+    strip_column(&mut manifest, "accounts", "frozen_amounts_through");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &admin.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(
+        gels_par_numero(&pool, c).await.is_empty(),
+        "aucun compte gelé après l'import d'une sauvegarde sans les colonnes"
+    );
+    let comptes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM accounts WHERE company_id = ? AND number IN ('1020', '1021')",
+    )
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(comptes, 2, "les comptes eux-mêmes sont importés");
+}
+
+/// AC-2 bis — une sauvegarde prise **avant** la pose d'un gel, importée après,
+/// écrit `account.freeze_restored` (et jamais `account.unfrozen`), avec les
+/// bornes d'avant et d'après ; un compte gelé absent de la sauvegarde aussi
+/// (identifiant `0`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_traces_a_receding_account_freeze(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Gel recule").await;
+    let c = admin.company_id;
+    compte_gele(&pool, c, "1020", None, Some(jour(2026, 1, 31))).await;
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    // Après la sauvegarde : le gel avance et un compte gelé naît.
+    sqlx::query(
+        "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ? \
+         WHERE company_id = ? AND number = '1020'",
+    )
+    .bind(jour(2025, 12, 31))
+    .bind(jour(2026, 3, 31))
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    compte_gele(&pool, c, "1099", Some(jour(2025, 6, 30)), None).await;
+    // Un compte gelé dont la borne ne bouge pas : aucune trace.
+
+    let resp = post_import(&app, &admin.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+
+    let restaure: i64 =
+        sqlx::query_scalar("SELECT id FROM accounts WHERE company_id = ? AND number = '1020'")
+            .bind(c)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let traces = traces_de_gel_restaure(&pool).await;
+    assert_eq!(traces.len(), 2, "{traces:?}");
+    let (id_1020, user, d1020) = traces
+        .iter()
+        .find(|t| t.2["number"] == json!("1020"))
+        .cloned()
+        .expect("trace du 1020");
+    assert_eq!(id_1020, restaure, "identifiant du compte restauré");
+    assert_eq!(
+        user, admin.user_id,
+        "signée par le premier administrateur restauré"
+    );
+    assert_eq!(
+        d1020["before"],
+        json!({ "fullThrough": "2025-12-31", "amountsThrough": "2026-03-31" })
+    );
+    assert_eq!(
+        d1020["after"],
+        json!({ "fullThrough": null, "amountsThrough": "2026-01-31" })
+    );
+    assert_eq!(d1020["motif"], json!("restauration de sauvegarde"));
+    assert!(d1020.get("triggered_by_user").is_some(), "{d1020}");
+
+    let (id_1099, _, d1099) = traces
+        .iter()
+        .find(|t| t.2["number"] == json!("1099"))
+        .cloned()
+        .expect("trace du 1099, absent de la sauvegarde");
+    assert_eq!(id_1099, 0, "compte qui n'existe plus : identifiant 0");
+    assert_eq!(
+        d1099["after"],
+        json!({ "fullThrough": null, "amountsThrough": null })
+    );
+
+    let usurpations: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'account.unfrozen'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        usurpations, 0,
+        "une restauration n'est pas une levée délibérée"
+    );
+}
+
+/// AC-2 bis — une sauvegarde qui porte le même gel, ou une borne plus tardive,
+/// n'écrit aucune trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_does_not_trace_a_kept_or_advancing_account_freeze(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Gel avance").await;
+    let c = admin.company_id;
+    compte_gele(&pool, c, "1020", Some(jour(2025, 12, 31)), None).await;
+    compte_gele(&pool, c, "1021", None, Some(jour(2026, 3, 31))).await;
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    // Le 1021 recule ici (la sauvegarde l'avance donc), le 1020 ne bouge pas.
+    sqlx::query(
+        "UPDATE accounts SET frozen_amounts_through = ? WHERE company_id = ? AND number = '1021'",
+    )
+    .bind(jour(2026, 1, 31))
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = post_import(&app, &admin.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(
+        traces_de_gel_restaure(&pool).await.is_empty(),
+        "rien ne recule : rien à tracer"
+    );
 }

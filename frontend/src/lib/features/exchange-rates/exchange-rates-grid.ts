@@ -10,6 +10,7 @@
 import Big from 'big.js';
 import { isValidAmount, type AmountFormatOptions } from '$lib/features/journal-entries/balance';
 import { formatSwissDate } from '$lib/features/reports/reports.api';
+import { dayAfter } from '$lib/shared/utils/local-date';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import type {
 	Cell,
@@ -166,13 +167,6 @@ function addMonths(iso: string, n: number): string {
 	const [y, m] = iso.split('-').map(Number);
 	const d = new Date(Date.UTC(y, m - 1 + n, 1));
 	return `${String(d.getUTCFullYear()).padStart(4, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`;
-}
-
-/** Le lendemain d'une date pure `AAAA-MM-JJ`, calculé sur le calendrier, sans fuseau. */
-export function dayAfter(iso: string): string {
-	const [y, m, d] = iso.split('-').map(Number);
-	const t = new Date(Date.UTC(y, m - 1, d + 1));
-	return `${String(t.getUTCFullYear()).padStart(4, '0')}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
 }
 
 /** Le 1er du mois d'une date. */

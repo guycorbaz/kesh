@@ -1,0 +1,12 @@
+[package]
+name = "kesh-vat"
+version = "0.23.0"
+edition.workspace = true
+license.workspace = true
+description = "Décompte de TVA suisse au format eCH-0217 2.0.0 (XML importé par le portail de l'AFC) : modèle, contrôles et écrivain, sans I/O"
+repository.workspace = true
+# Crate pure comme kesh-core, non publiée (fiche tva3-5a, D2).
+publish = false
+
+# Aucune dépendance, ni interne ni externe (fiche tva3-5a, D1).
+[dependencies]

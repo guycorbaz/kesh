@@ -9,6 +9,7 @@ import type {
 	ProviderReview,
 	ProviderReviewEntry,
 	ProviderReviewTransaction,
+	VatProposalView,
 } from '$lib/features/provider/provider-review.types';
 
 /** Un versement lu dans le rapport (40-7b) : son identifiant, sa devise, ses lignes et son net. */
@@ -57,6 +58,8 @@ export type StripeProposal = StripeProposalFields & {
 	transaction: ProviderReviewTransaction;
 	otherTransaction?: ProviderReviewTransaction;
 	entry?: ProviderReviewEntry;
+	/** Story 82-5b — le code TVA proposé d'un `fee` (omis sinon). */
+	vat?: VatProposalView;
 };
 
 /** Réponse de `GET /api/v1/stripe/review`. */
@@ -65,9 +68,10 @@ export type StripeReview = ProviderReview<StripeProposal>;
 /**
  * Une proposition envoyée à `POST /api/v1/stripe/accept` : ses seuls champs ;
  * le versement reprend le compte de versement que la revue a montré (une
- * destination changée depuis rend la proposition périmée).
+ * destination changée depuis rend la proposition périmée). Story 82-5b (AC-2) : un `fee` porte
+ * toujours `vatCodeId` (le code montré, ou `null`).
  */
 export type StripeAcceptProposal =
 	| { type: 'link_entry'; bankTransactionId: number; journalEntryId: number }
-	| { type: 'fee'; bankTransactionId: number; feeAccountId: number }
+	| { type: 'fee'; bankTransactionId: number; feeAccountId: number; vatCodeId: number | null }
 	| { type: 'payout'; bankTransactionId: number; payoutBankAccountId: number };

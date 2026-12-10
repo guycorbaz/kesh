@@ -36,7 +36,7 @@ import {
 import { lineResponseToDraft } from './form-helpers';
 import type { JournalEntryLineResponse } from './journal-entries.types';
 import { computeBalance, classifyLine, journalAmountReader } from './balance';
-import { isDraftLineNonEmpty } from './vat-purchase';
+import { isDraftLineNonEmpty } from './form-helpers';
 
 function acc(o: Partial<AccountResponse>): AccountResponse {
 	return {

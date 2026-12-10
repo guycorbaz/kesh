@@ -48,6 +48,8 @@ use crate::auth::api_key::generate_mcp_key;
 use crate::errors::{AppError, t, t_args};
 use crate::middleware::auth::CurrentUser;
 
+use super::tx::{begin, commit};
+
 /// Longueur maximale du nom d'une clé, en caractères (`mcp_keys.name`,
 /// `VARCHAR(255)`).
 pub const NAME_MAX_CHARS: usize = 255;
@@ -223,20 +225,6 @@ fn validate_version(version: i32) -> Result<(), AppError> {
 /// Les portées connues d'une clé, pour un détail d'audit.
 fn scopes_json(k: &McpKey) -> Vec<&'static str> {
     k.scopes.known().iter().map(McpScope::as_str).collect()
-}
-
-async fn begin(state: &AppState) -> Result<sqlx::Transaction<'static, sqlx::MySql>, AppError> {
-    state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))
-}
-
-async fn commit(tx: sqlx::Transaction<'static, sqlx::MySql>) -> Result<(), AppError> {
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))
 }
 
 /// La clé `id` de la société courante, ou 404 (anti-énumération KF-002 : une

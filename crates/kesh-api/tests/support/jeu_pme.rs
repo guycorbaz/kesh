@@ -79,6 +79,7 @@ async fn ecriture_pme(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: jeu.id(credit),
@@ -86,6 +87,7 @@ async fn ecriture_pme(
                     credit: montant,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

@@ -73,6 +73,32 @@ describe('paypal-review', () => {
 			bankTransactionId: 9,
 			counterpartyAccountId: 20,
 		});
+		// Story 82-5b (AC-2, C-82-5-31) — `vatCodeId` toujours présent sur `fee` et `rule`.
+		expect(acceptBody(fee, {})).toEqual({ type: 'fee', bankTransactionId: 3, feeAccountId: 60, vatCodeId: null });
+	});
+
+	it('Story 82-5b — règle codée : code proposé, choix, « Aucune », impôt préalable calculé sans choix → null', () => {
+		const rule: PaypalProposal = {
+			type: 'rule',
+			bankTransactionId: 4,
+			ruleId: 2,
+			counterpartyAccountId: 30,
+			transaction: tx(4, '2020-03-04'),
+			vat: { status: 'coded', vatCodeId: 12, code: 'X', label: 'x', method: 'effective' },
+		};
+		expect(acceptBody(rule, {})).toEqual({
+			type: 'rule',
+			bankTransactionId: 4,
+			ruleId: 2,
+			counterpartyAccountId: 30,
+			vatCodeId: 12,
+		});
+		expect(acceptBody(rule, {}, new Map([['rule-4', 13]]))).toMatchObject({ vatCodeId: 13 });
+		expect(acceptBody(rule, {}, new Map([['rule-4', null]]))).toMatchObject({ vatCodeId: null });
+		const achat = { ...rule, vat: { ...rule.vat!, explicitChoiceRequired: true } } as PaypalProposal;
+		expect(acceptBody(achat, {})).toMatchObject({ vatCodeId: null });
+		expect(selectedBodies([achat], new Set(['rule-4']), {}, new Map([['rule-4', 12]]))[0]).toMatchObject({ vatCodeId: 12 });
+		expect(acceptBody(retrait, { 'withdrawal-9': 20 }, new Map([['withdrawal-9', 5]]))).not.toHaveProperty('vatCodeId');
 	});
 
 	it('sélection : seulement les cochées, dans l’ordre des dates, incomplètes écartées', () => {

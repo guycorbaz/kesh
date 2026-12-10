@@ -215,6 +215,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts["2000"],
@@ -222,6 +223,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1530,6 +1532,7 @@ async fn poser_ecriture(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts[credit],
@@ -1537,6 +1540,7 @@ async fn poser_ecriture(
                     credit: montant,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1923,6 +1927,14 @@ impl Factures {
 
 async fn poser_factures(pool: &MySqlPool) -> Factures {
     let s = societe(pool).await;
+    // Story tva1-2a (#395) : les factures de 2021 (dates de l'objet du test,
+    // échues) portent 8,10 %, montants choisis pour un TTC rond aux 5 centimes ;
+    // la validation contrôle les taux à la date. Le test déclare ce taux
+    // (`custom`, dès 2018) plutôt que de reprendre ses montants au 7,70 de 2021 :
+    // le taux n'est pas l'objet de ces listes.
+    kesh_db::test_fixtures::declare_custom_vat_rate(pool, s.company_id, dec!(8.10))
+        .await
+        .expect("taux 8,10 déclaré dès 2018");
     let jour = |a, m, j| NaiveDate::from_ymd_opt(a, m, j).unwrap();
     let mut clients = [0; 5];
     for (i, nom) in ["Bravo SA", "Alpha SA", "Delta SA", "Charlie SA", "Echo SA"]
@@ -2158,6 +2170,14 @@ async fn ac324b_d_e_f_la_liste_des_factures_par_la_route(pool: MySqlPool) {
 async fn s901_le_tri_total_ttc_suit_le_ttc_dans_la_liste_et_l_echeancier(pool: MySqlPool) {
     let s = societe(&pool).await;
     let client = poser_contact_client(&pool, s.company_id, "Client TTC SA").await;
+    // Fusion de la v0.25.0 : depuis la tva1-2a (#395), la validation contrôle les taux à la
+    // date de la facture ; les deux taux du jeu (8,10 % et 0 %) sont déclarés dès 2018,
+    // comme dans `poser_factures` — le taux n'est pas l'objet de ce tri.
+    for taux in [dec!(8.10), dec!(0)] {
+        kesh_db::test_fixtures::declare_custom_vat_rate(&pool, s.company_id, taux)
+            .await
+            .expect("taux déclaré dès 2018");
+    }
     let jours = (
         NaiveDate::from_ymd_opt(2021, 3, 1).unwrap(),
         NaiveDate::from_ymd_opt(2021, 3, 31).unwrap(),

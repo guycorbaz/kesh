@@ -172,6 +172,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -309,6 +310,7 @@ async fn la_contre_passation_par_la_route_sous_un_posterieur_clos_rend_400(pool:
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: c,
@@ -316,6 +318,7 @@ async fn la_contre_passation_par_la_route_sous_un_posterieur_clos_rend_400(pool:
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

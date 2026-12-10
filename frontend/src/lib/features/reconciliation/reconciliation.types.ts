@@ -1,5 +1,8 @@
 // Story 8-4 — Types DTOs réconciliation (miroir kesh-api/routes/reconciliation.rs).
 
+import type { VatProposalView } from '$lib/features/provider/provider-review.types';
+import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
+
 export interface MatchScore {
 	total: number;
 	amountScore: number;
@@ -47,6 +50,11 @@ export interface ReconciliationCandidate {
 	counterpartyAccountId: number | null;
 	counterpartyAccountName: string | null;
 	score: MatchScore;
+	/**
+	 * Story 82-5b (AC-3) — le code TVA proposé pour la contrepartie d'un candidat de règle
+	 * (82-5a AC-7) ; **omis** quand aucun code n'est proposé et pour une facture.
+	 */
+	vat?: VatProposalView;
 }
 
 /**
@@ -134,6 +142,11 @@ export type AcceptProposalInput =
 			bankTransactionId: number;
 			ruleId: number;
 			counterpartyAccountId: number;
+			/**
+			 * Story 82-5b (AC-3, C-82-5-31) — toujours présent depuis l'écran : le code montré, ou
+			 * `null` (sans code) ; le serveur traite l'absence comme sa proposition (82-5a AC-5).
+			 */
+			vatCodeId: number | null;
 	  }
 	// Story 30-1b (#686) — régler une facture fournisseur par un débit.
 	| { type: 'supplier_invoice'; bankTransactionId: number; supplierInvoiceId: number }
@@ -186,6 +199,11 @@ export interface AcceptedProposal {
 	 * (`"0.00"` sans frais et pour un groupe fournisseur). `difference` en est net.
 	 */
 	fees?: string;
+	/**
+	 * Story 82-5b (AC-4) — les avertissements de TVA de l'écriture d'une règle à ligne codée
+	 * (82-5a AC-8, forme de la saisie), omis vides.
+	 */
+	warnings?: VatEntryWarning[];
 }
 
 /** Story 43-3 — une facture réglée par un groupe (`accepted[].settledInvoices`). */

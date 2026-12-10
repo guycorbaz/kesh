@@ -240,6 +240,7 @@ async fn ecriture(pool: &MySqlPool, c: &Ctx, debit: i64, credit: i64) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit,
@@ -247,6 +248,7 @@ async fn ecriture(pool: &MySqlPool, c: &Ctx, debit: i64, credit: i64) {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

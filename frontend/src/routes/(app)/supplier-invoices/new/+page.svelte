@@ -51,7 +51,11 @@
 	// fx-filtre-comptes : exempté — passe les comptes à `SupplierInvoiceForm`, qui
 	// filtre à son entrée.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { listVatRates } from '$lib/features/vat-rates/vat-rates.api';
+	// Story tva1-2b (#395, AC-3, C-2-9, C-2-12) : la liste des taux de la date initiale du
+	// formulaire (le jour même, pièce importée comprise : elle ne porte aucune date), par le
+	// store — cache vidé après une mutation des taux, et que le formulaire relit au montage.
+	import { getVatRates } from '$lib/features/vat-rates/vat-rates.store.svelte';
+	import { todayLocal } from '$lib/features/open-items/open-items';
 	import type { VatRateResponse } from '$lib/features/vat-rates/vat-rates.types';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
@@ -133,7 +137,7 @@
 			const [contactsRes, accountsRes, ratesRes, projectsRes, lu] = await Promise.all([
 				listContacts({ isSupplier: true, limit: 200 }),
 				fetchAccounts(),
-				listVatRates(),
+				getVatRates(todayLocal()),
 				listProjects(), // actifs uniquement (includeArchived=false)
 				lectureDocument,
 			]);

@@ -12,7 +12,7 @@
  * - **B** : le mot suivi du nom sans guillemets (`exercice postérieur { $name }`).
  *
  * Lus : le catalogue `fr-CH` (A et B) et les `.svelte` et `.ts` de `src` hors `*.test.ts` (A et B).
- * Pendant Rust : G31 de `crates/kesh-api/tests/textes_coherents.rs` (catalogue, et replis de
+ * Pendant Rust : G35 (G31 dans main avant la release des Epics 81 à 83) de `crates/kesh-api/tests/textes_coherents.rs` (catalogue, et replis de
  * `errors.rs`).
  *
  * Anti-test-muet : sondes positives (une par forme) et négatives (les formes admises), puis un

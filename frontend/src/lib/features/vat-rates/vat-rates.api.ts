@@ -22,9 +22,23 @@ export type {
 
 const BASE = '/api/v1/vat-rates';
 
-/** Liste les taux. `history=true` → actifs + expirés (vue admin). */
-export async function listVatRates(history = false): Promise<VatRateResponse[]> {
-	const url = history ? `${BASE}?history=true` : BASE;
+/**
+ * Liste les taux. Sans argument : les taux actifs non échus (liste par défaut).
+ * `history=true` → actifs + expirés (vue admin). Story tva1-2b (#395, AC-1) : `date`
+ * (`AAAA-MM-JJ`) → les taux actifs valides à cette date (`?date=`, tva1-1a).
+ *
+ * `history` et `date` ne se combinent jamais (le serveur rendrait `400`) : c'est une erreur
+ * de programmation, refusée ici sans requête (promesse rejetée).
+ */
+export async function listVatRates(history = false, date?: string): Promise<VatRateResponse[]> {
+	if (history && date !== undefined) {
+		throw new Error('listVatRates : `history` et `date` ne se combinent pas');
+	}
+	const url = history
+		? `${BASE}?history=true`
+		: date !== undefined
+			? `${BASE}?date=${encodeURIComponent(date)}`
+			: BASE;
 	return apiClient.get<VatRateResponse[]>(url);
 }
 

@@ -17,6 +17,7 @@
 	import { createJournalEntry, updateJournalEntry } from './journal-entries.api';
 	import type {
 		CreateJournalEntryRequest,
+		EditPermission,
 		Journal,
 		JournalEntryResponse,
 		UpdateJournalEntryRequest
@@ -34,13 +35,14 @@
 		editRefusalOutcome,
 		entryDateBounds,
 		fromJournalEntryResponse,
+		isDraftLineNonEmpty,
 		type LineDraft
 	} from './form-helpers';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
-	import { isDraftLineNonEmpty } from './vat-purchase';
 	import AccountAutocomplete from './AccountAutocomplete.svelte';
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
-	import VatPurchaseAssistant from './VatPurchaseAssistant.svelte';
+	import VatAssistant from './VatAssistant.svelte';
+	import type { VatAssistantResult } from './vat-assistant';
 	import AccountingTooltip from '$lib/shared/components/AccountingTooltip.svelte';
 	// Story 37-3b (AC-2) — lignes en devise.
 	import { untrack } from 'svelte';
@@ -86,6 +88,29 @@
 		type EntryDuplicateRefusal,
 		type EntrySubmitState
 	} from './entry-submit-state';
+	// Story 81-5a — la ligne d'écriture codée TVA.
+	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
+	import type { VatCodeProposal, VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import { VatEntry } from './vat-entry.svelte';
+	import {
+		applyCode,
+		baseGroups,
+		isVatAccountRole,
+		isVatDeferredRole,
+		isVatTaxRole,
+		rederiveRole,
+		shiftAfterInsertion,
+		shiftAfterRemoval,
+		taxLineOffer,
+		vatDeviations,
+		vatToPayload,
+		type TaxLineContext,
+		type TaxLineOffer,
+		type VatProposalProvenance
+	} from './vat-lines';
+	import { isVatCodeReferenceRefusal, isVatRefusalCode } from './vat-refusals';
+	import { vatWarningText } from './vat-entry-warnings';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -103,15 +128,20 @@
 		booksLockedThrough?: string | null;
 		/**
 		 * Si fourni → mode **édition** (Story 15-8a, #532), ouvert depuis la fiche
-		 * de l'écriture. Sinon mode création.
+		 * de l'écriture. Sinon mode création. La fiche passe sa lecture détaillée,
+		 * qui porte `editPermission` (Story 88-2, AC-8).
 		 */
-		initialEntry?: JournalEntryResponse | null;
+		initialEntry?: (JournalEntryResponse & { editPermission?: EditPermission }) | null;
 		/**
 		 * Exercice **de l'écriture** en édition — bornes `min`/`max` du champ date
 		 * (confort de saisie ; le serveur tranche). `null` en création.
 		 */
 		entryFiscalYear?: { startDate: string; endDate: string } | null;
-		/** Compte d'impôt préalable pour l'assistant TVA achat (Story 18-1c). Null si non configuré. */
+		/**
+		 * Compte d'impôt préalable désigné (`default_vat_recoverable_account_id`), `null` si non
+		 * configuré : lu par la règle du bouton « Ajouter la ligne de TVA » (81-5a, `vat-lines.ts`).
+		 * Story 82-1b (AC-6) : l'Assistant TVA ne le reçoit plus, la route choisit le compte de TVA.
+		 */
 		recoverableAccountId?: number | null;
 		onSuccess: () => void;
 		onCancel: () => void;
@@ -135,6 +165,13 @@
 		companyFx?: Pick<CompanyJson, 'fxGainAccountId' | 'fxLossAccountId'> | null;
 		/** Story 37-3b — cache des cours injectable (tests) ; défaut : appels de l'API. */
 		rateLookup?: RateLookupCache;
+		/**
+		 * Story 81-5a (AC-1) — les codes TVA de la société, inactifs compris, **sans date**
+		 * (chargés par la page, lot tolérant ; `[]` sur un échec). Décident de la colonne
+		 * « Code TVA » avec le statut de la date ; servent le sélecteur tant que la liste datée
+		 * n'est pas reçue. Vide : formulaire strictement inchangé, aucun appel neuf.
+		 */
+		vatCodes?: VatCodeResponse[];
 	}
 
 	let {
@@ -151,7 +188,8 @@
 		onStale,
 		multiCurrency = false,
 		companyFx = null,
-		rateLookup = undefined
+		rateLookup = undefined,
+		vatCodes = []
 	}: Props = $props();
 	// fx-filtre-comptes : exempté — le formulaire d'écriture saisit en devise : son
 	// sélecteur offre les comptes en devise si la société est multi-devises
@@ -159,6 +197,20 @@
 	// à une devise par écriture (R7, `allowedCurrencies`).
 
 	const isEdit = $derived(initialEntry !== null);
+
+	/**
+	 * Story 88-2 (AC-8) — écriture sous **gel des montants** (ou tout gel qui
+	 * refuse les montants sans fermer la modification) : la date, les comptes,
+	 * les montants, la partie en devise et l'ajout, le retrait ou l'ordre des
+	 * lignes sont figés, avec l'explication ; le journal, le libellé, le code
+	 * TVA et les comptes analytiques restent modifiables. Le serveur reste juge (`409
+	 * ACCOUNT_FROZEN`).
+	 */
+	const amountsFrozen = $derived(
+		isEdit &&
+			initialEntry?.editPermission !== undefined &&
+			initialEntry.editPermission.amounts.verdict !== 'allowed'
+	);
 
 	const JOURNALS: Journal[] = ['Achats', 'Ventes', 'Banque', 'Caisse', 'OD'];
 
@@ -177,14 +229,22 @@
 	let journal = $state<Journal>(initialEntry?.journal ?? 'Achats');
 	/* svelte-ignore state_referenced_locally */
 	let description = $state(initialEntry?.description ?? '');
+	// Story 81-5a (AC-7, C-5-23) — l'identité des lignes (`uid`), compteur du formulaire :
+	// les réponses tardives s'adressent par elle, jamais par le rang.
+	let nextUid = 1;
+	/** La ligne avec son `uid` (attribué s'il manque). */
+	function withUid(l: LineDraft): LineDraft {
+		return l.uid === undefined ? { ...l, uid: nextUid++ } : l;
+	}
 	/* svelte-ignore state_referenced_locally */
 	let lines = $state<LineDraft[]>(
-		initialEntry
+		(initialEntry
 			? fromJournalEntryResponse(initialEntry)
 			: [
 					{ accountId: null, debit: '', credit: '', projectId: null },
 					{ accountId: null, debit: '', credit: '', projectId: null }
 				]
+		).map(withUid)
 	);
 	/* svelte-ignore state_referenced_locally */
 	let version = $state(initialEntry?.version ?? 0);
@@ -196,7 +256,6 @@
 	const showProjectColumn = $derived(
 		projects.length > 0 || lines.some((l) => l.projectId !== null)
 	);
-	const tableColCount = $derived(showProjectColumn ? 5 : 4);
 
 	// Premier jour SAISISSABLE : le lendemain de la borne. La borne étant
 	// INCLUSIVE, `min` doit valoir borne + 1 jour — un `min` posé à la borne
@@ -247,6 +306,15 @@
 	const manualRequired = new SvelteSet<string>();
 	/** Promesses en cours, que l'envoi attend. */
 	const inflight = new Set<Promise<void>>();
+	/** Story 81-5a (AC-2) — une lecture TVA (statut, liste datée, proposition) rejoint `inflight`. */
+	function trackInflight(p: Promise<unknown>) {
+		const done: Promise<void> = p.then(
+			() => undefined,
+			() => undefined
+		);
+		inflight.add(done);
+		void done.finally(() => inflight.delete(done));
+	}
 
 	/** Une date complète dans les bornes du champ (aucun `lookup` sinon). */
 	function lookupDateValid(d: string): boolean {
@@ -306,7 +374,11 @@
 	// Changement de date : `lookup` (débounce) pour toutes les lignes en devise ;
 	// le cours n'est remplacé que pour les lignes proposées. En édition, aucun
 	// `lookup` au montage.
-	const refreshOnDate = debounce(() => refreshRates(), 300);
+	const refreshOnDate = debounce(() => {
+		refreshRates();
+		// Story 81-5a (AC-2, AC-3) : statut, liste datée et repropositions de la nouvelle date.
+		refreshVatOnDate();
+	}, 300);
 	/* svelte-ignore state_referenced_locally */
 	let lastDate = entryDate;
 	$effect(() => {
@@ -328,6 +400,7 @@
 		const account = id === null ? undefined : accounts.find((a) => a.id === id);
 		if (!multiCurrency) {
 			lines[index].accountId = id;
+			afterAccountChange(index);
 			return;
 		}
 		const next = applyAccountChange({ ...lines[index] }, account);
@@ -337,6 +410,271 @@
 		// ou `manual`) se juge sur le cours `afc` du mois, qu'il faut avoir lu
 		// (revue de code P1, 37-3b-CR-P1-10).
 		if (next.foreign) refreshRates(next.foreign.currency);
+		afterAccountChange(index);
+	}
+
+	// =========================================================================
+	// Story 81-5a — code TVA des lignes (AC-1 à AC-9). L'orchestration (statut, liste
+	// datée, propositions) est dans `VatEntry`, la règle dans `vat-lines.ts`, le choix du
+	// code au sélecteur `VatCodeSelect` ; ici, le câblage.
+	// =========================================================================
+
+	const vat = new VatEntry(trackInflight);
+	const hasActiveCode = $derived(vatCodes.some((c) => c.active));
+	const carriesCode = $derived(lines.some((l) => l.vat?.codeId != null));
+	/** Le statut se lit dès qu'un code est actif ou qu'une ligne en porte un (AC-2). */
+	const needsVatStatus = $derived(hasActiveCode || carriesCode);
+	/** Le prédicat partagé avec l'écran des comptes (81-5b, C-5-27). */
+	const showVatColumn = $derived(
+		showVatCodeField({ carriesCode, hasActiveCode, registration: vat.registration })
+	);
+	// `tableColCount` se déduit de toutes les colonnes optionnelles (4, 5 ou 6) : chaque
+	// `colspan` du tableau le lit (AC-1).
+	const tableColCount = $derived(4 + (showProjectColumn ? 1 : 0) + (showVatColumn ? 1 : 0));
+	/** Les codes du sélecteur : la liste datée reçue, sinon celle de la page (sans `atDate`). */
+	const selectCodes = $derived(vat.codes.etat === 'loaded' ? vat.codes.liste : vatCodes);
+	/**
+	 * Story 83-4a (AC-15) — par ligne (`uid`), l'acquisition de la famille du code proposé
+	 * (`acquisitionCodeId`), que le sélecteur met en tête du groupe des acquisitions.
+	 */
+	let famillesAcquisition = $state<Record<number, number | null>>({});
+	/** Ce que le bouton et l'écart lisent : statut et liste de la date courante (AC-2). */
+	const vatCtx = $derived<TaxLineContext>({
+		date: entryDate,
+		status: vat.status,
+		statusState: vat.statusState,
+		codes: vat.codes.etat === 'loaded' ? vat.codes.liste : null,
+		codesState:
+			vat.codes.etat === 'error' || vat.codes.dernierEchec
+				? 'error'
+				: vat.codes.etat === 'loaded'
+					? 'ok'
+					: 'pending',
+		accounts,
+		recoverableAccountId
+	});
+	/** Le statut de la date courante, s'il est reçu. */
+	const statusNow = $derived(
+		vat.statusState === 'ok' && vat.status !== null && vat.status.date === entryDate ? vat.status : null
+	);
+	/** La méthode de l'année à la date (`setting.method` si assujettie), passée au sélecteur. */
+	const vatMethod = $derived(statusNow?.subject ? (statusNow.setting?.method ?? null) : null);
+	const vatOffers = $derived<TaxLineOffer[]>(
+		showVatColumn ? baseGroups(lines).map((g) => taxLineOffer(lines, g, vatCtx)) : []
+	);
+	const deviations = $derived(
+		showVatColumn ? vatDeviations(lines, vatCtx) : { lines: {}, missing: {} }
+	);
+	/** Les boutons offerts, par rang de la dernière base de leur groupe. */
+	const offersAtLine = $derived.by(() => {
+		const out: Record<number, Extract<TaxLineOffer, { offered: true }>> = {};
+		for (const o of vatOffers) if (o.offered) out[o.at - 1] = o;
+		return out;
+	});
+	/** La TVA attendue d'un groupe sans ligne de TVA, par rang de sa dernière base. */
+	const missingAtLine = $derived.by(() => {
+		const out: Record<number, string> = {};
+		for (const m of Object.values(deviations.missing)) out[m.at] = m.expected;
+		return out;
+	});
+	const vatUnreadable = $derived(
+		showVatColumn && (vatCtx.statusState === 'error' || vatCtx.codesState === 'error')
+	);
+	/** Les avis des motifs d'absence du bouton qui appellent un geste (AC-4), sans doublon. */
+	const offerNotices = $derived.by(() => {
+		const out: string[] = [];
+		for (const o of vatOffers) {
+			if (o.offered) continue;
+			let text: string | null = null;
+			if (o.reason === 'no_rate') {
+				text = i18nMsg(
+					'common-vat-rates-none-at-date',
+					'Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA).',
+					{ date: formatSwissDate(entryDate) }
+				);
+			} else if (o.reason === 'no_account') {
+				text =
+					o.role === 'VatPayable'
+						? i18nMsg(
+								'journal-entries-vat-no-payable-account',
+								'Aucun compte actif et imputable ne porte le rôle « TVA due » : désignez-le dans le plan comptable pour ajouter la ligne de TVA.'
+							)
+						: i18nMsg(
+								'journal-entries-vat-no-recoverable-account',
+								'Aucun compte actif et imputable ne porte le rôle « Impôt préalable » : désignez-le dans le plan comptable pour ajouter la ligne de TVA.'
+							);
+			} else if (o.reason === 'untagged_line') {
+				text = i18nMsg(
+					'journal-entries-vat-untagged-line',
+					'Une ligne de TVA est déjà saisie sur le compte { $number } : codez-la pour la lier à sa base.',
+					{ number: o.accountNumber ?? '' }
+				);
+			}
+			if (text !== null && !out.includes(text)) out.push(text);
+		}
+		return out;
+	});
+	/** Le texte de l'avis « non assujettie », selon le motif du statut, jamais recomposé (AC-2). */
+	const notSubjectText = $derived.by(() => {
+		if (!showVatColumn || statusNow === null || statusNow.subject) return null;
+		return statusNow.reason === 'year_not_set'
+			? i18nMsg(
+					'journal-entries-vat-notice-year-not-set',
+					'Année non réglée dans Paramètres → TVA : aucune ligne de TVA n’est offerte, et les codes imposables seront refusés.'
+				)
+			: i18nMsg(
+					'journal-entries-vat-notice-not-registered',
+					'Société non assujettie à cette date : aucune ligne de TVA n’est offerte, et les codes imposables seront refusés.'
+				);
+	});
+	/** TDFN ou taux forfaitaire à la date : la base se saisit TVA comprise (§ 1.4). */
+	const flatMethod = $derived(
+		showVatColumn &&
+			statusNow?.subject === true &&
+			(statusNow.setting?.method === 'net_tax_rate' || statusNow.setting?.method === 'flat_rate')
+	);
+
+	/** L'`uid` de la ligne `index` (attribué s'il manque). */
+	function uidOf(index: number): number {
+		if (lines[index].uid === undefined) lines[index] = withUid(lines[index]);
+		return lines[index].uid!;
+	}
+
+	function accountOf(id: number | null): AccountResponse | undefined {
+		return id === null ? undefined : accounts.find((a) => a.id === id);
+	}
+
+	/**
+	 * Le geste de l'utilisateur dans le sélecteur (`onchoose`) : pose le code (ou « Aucune »),
+	 * marque la ligne « choisie » — aucune proposition ne la touche plus (AC-1, AC-3).
+	 */
+	function chooseCode(uid: number, codeId: number | null) {
+		if (!canWriteEntry(phase)) return;
+		vat.cancel(uid);
+		lines = applyCode(lines, uid, codeId, accounts, { source: 'chosen', provenance: null });
+		const i = lines.findIndex((l) => l.uid === uid);
+		if (i >= 0) clearLineRefusal(i);
+	}
+
+	/**
+	 * La réponse d'une proposition : pose le code et sa provenance, ligne non choisie ;
+	 * `null` retire le code proposé (AC-3). Même point d'arrivée que `chooseCode`.
+	 */
+	function proposeCode(uid: number, codeId: number | null, source: VatProposalProvenance) {
+		const line = lines.find((l) => l.uid === uid);
+		if (!line) return;
+		if (codeId === null && (line.vat?.codeId ?? null) === null) return;
+		lines = applyCode(lines, uid, codeId, accounts, {
+			source: 'proposed',
+			provenance: codeId === null ? null : source
+		});
+	}
+
+	/** Une ligne dont le code est choisi ou relu n'est jamais touchée par une proposition. */
+	function isProposable(index: number): boolean {
+		const source = lines[index]?.vat?.source;
+		return source !== 'chosen' && source !== 'read';
+	}
+
+	/**
+	 * Demande la proposition du compte de la ligne `index`, ou retire le code proposé quand
+	 * la demande ne peut pas partir (compte vidé, compte de TVA, colonne masquée, date
+	 * illisible) — aucun rattrapage (AC-3).
+	 */
+	function requestProposal(index: number) {
+		if (!isProposable(index)) return;
+		const uid = uidOf(index);
+		const line = lines[index];
+		const role = accountOf(line.accountId)?.role ?? null;
+		if (showVatColumn && lookupDateValid(entryDate) && line.accountId !== null && !isVatAccountRole(role)) {
+			const date = entryDate;
+			vat.propose(uid, line.accountId, date, (r) => onProposal(uid, date, r));
+		} else {
+			vat.cancel(uid);
+			famillesAcquisition[uid] = null;
+			proposeCode(uid, null, null);
+		}
+	}
+
+	/** Une réponse de proposition n'écrit la saisie qu'aux états de saisie, à la même date. */
+	function onProposal(uid: number, date: string, r: VatCodeProposal | null) {
+		if (!canWriteEntry(untrack(() => phase))) return;
+		if (date !== untrack(() => entryDate)) return;
+		const i = lines.findIndex((l) => l.uid === uid);
+		if (i < 0 || !isProposable(i)) return;
+		famillesAcquisition[uid] = r?.acquisitionCodeId ?? null;
+		if (r && r.vatCodeId !== null) proposeCode(uid, r.vatCodeId, r.source);
+		else proposeCode(uid, null, null);
+	}
+
+	/** Le compte de la ligne a changé : rôle re-dérivé (groupe gardé), puis proposition (AC-3, AC-7). */
+	function afterAccountChange(index: number) {
+		// La famille d'acquisition est celle du compte précédent : jamais gardée (83-4a, revue P1).
+		famillesAcquisition[uidOf(index)] = null;
+		if (lines[index]?.vat?.codeId != null) lines = rederiveRole(lines, index, accounts);
+		requestProposal(index);
+	}
+
+	/** Changement de date (rebond) : statut, liste datée, repropositions (AC-2, AC-3). */
+	function refreshVatOnDate() {
+		if (!lookupDateValid(entryDate)) return;
+		if (needsVatStatus) vat.loadStatus(entryDate);
+		if (showVatColumn) vat.loadCodes(entryDate);
+		lines.forEach((l, i) => {
+			if (l.vat?.source === 'proposed' && l.vat.codeId !== null) requestProposal(i);
+		});
+	}
+
+	// Statut au montage (et à l'arrivée tardive de la prop) : appel explicite, l'effet de la
+	// date ne programmant rien au montage (AC-2).
+	$effect(() => {
+		if (!needsVatStatus) return;
+		untrack(() => {
+			if (lookupDateValid(entryDate)) vat.loadStatus(entryDate);
+		});
+	});
+	// La liste datée seulement colonne affichée (AC-2, C-5a-u-7).
+	$effect(() => {
+		if (!showVatColumn) return;
+		untrack(() => {
+			if (lookupDateValid(entryDate)) vat.loadCodes(entryDate);
+		});
+	});
+
+	/** Le clic sur « Ajouter la ligne de TVA » : insère le plan, sans rien recalculer (AC-4). */
+	function addTaxLine(offer: Extract<TaxLineOffer, { offered: true }>) {
+		if (!canWriteEntry(phase)) return;
+		insertLines(offer.at, offer.lines);
+	}
+
+	/** La fonction unique d'insertion : les refus par ligne suivent (`shiftAfterInsertion`). */
+	function insertLines(at: number, added: LineDraft[]) {
+		lines = [...lines.slice(0, at), ...added.map(withUid), ...lines.slice(at)];
+		lineRefusals = shiftAfterInsertion(lineRefusals, at, added.length);
+		rateNotAfc = shiftAfterInsertion(rateNotAfc, at, added.length);
+	}
+
+	/** Une ligne `tax` sans base dans son groupe, ou relue avec une base déclarée (AC-4). */
+	function showsDeclaredBase(index: number): boolean {
+		const v = lines[index].vat;
+		if (!v || v.codeId === null || (v.role !== 'tax' && v.role !== 'tax_deferred')) return false;
+		if (v.baseAmount.trim() !== '') return true;
+		return !hasBaseInGroup(v.group);
+	}
+
+	function hasBaseInGroup(group: number | null): boolean {
+		return lines.some(
+			(l) =>
+				l.vat?.group === group &&
+				l.vat.codeId !== null &&
+				(l.vat.role === 'base' || l.vat.role === 'base_deferred')
+		);
+	}
+
+	function setDeclaredBase(index: number, value: string) {
+		const v = lines[index].vat;
+		if (!v) return;
+		lines[index] = { ...lines[index], vat: { ...v, baseAmount: value } };
 	}
 
 	/** Le montant en devise saisi dans la colonne `side`. */
@@ -534,12 +872,12 @@
 		if (plan.kind !== 'line') return;
 		lines = [
 			...lines,
-			{
+			withUid({
 				accountId: plan.accountId,
 				debit: plan.side === 'debit' ? plan.amount : '',
 				credit: plan.side === 'credit' ? plan.amount : '',
 				projectId: null
-			}
+			})
 		];
 	}
 	/** Un cours a changé depuis l'insertion de l'assistant TVA (lignes CHF dérivées gardées). */
@@ -573,12 +911,25 @@
 	/** « Valider » n'est offert ni en J5 ni en J6. */
 	const showSubmit = $derived(isEdit || (phase !== 'J5' && phase !== 'J6'));
 
-	// Assistant TVA achat (Story 18-1c) : lignes en attente de confirmation
+	// Assistant TVA (Story 18-1c, 82-1b) : lignes en attente de confirmation
 	// de remplacement (si le brouillon n'est pas vierge).
-	let pendingAssistant = $state<{ lines: LineDraft[]; description: string } | null>(null);
+	let pendingAssistant = $state<VatAssistantResult | null>(null);
 
-	/** Applique les lignes générées par l'assistant : remplace le brouillon. */
-	function applyAssistant(result: { lines: LineDraft[]; description: string }) {
+	/**
+	 * Story 82-1b (AC-3, C-82-1b-8) — **la** sortie de la confirmation en attente, pour tous les
+	 * chemins (Annuler, Échap ou clic à côté, gel, Remplacer) : vide `pendingAssistant` et dit à
+	 * l'assistant si ses lignes sont entrées.
+	 */
+	function settlePending(applied: boolean) {
+		const p = pendingAssistant;
+		pendingAssistant = null;
+		if (p === null) return;
+		if (applied) applyAssistant(p);
+		else p.settled?.(false);
+	}
+
+	/** Applique les lignes de l'assistant : remplace le brouillon. */
+	function applyAssistant(result: VatAssistantResult) {
 		// Story 53-1a (D8, revue P1 E1) : la modale de remplacement est hors du
 		// `<fieldset>` ; à partir de J2b elle ne doit plus écrire la saisie (le corps
 		// gardé divergerait de ce que l'écran montre).
@@ -586,19 +937,27 @@
 		// modale ouverte ET que l'assistant reste dans le `<fieldset>` figé (il est absent
 		// en modification, `{#if !isEdit}`) ; si l'assistant en sortait, cette garde
 		// redeviendrait atteignable. Non testé, voir 78-3 D7.
-		if (!canWriteEntry(phase)) return;
-		lines = result.lines;
+		if (!canWriteEntry(phase)) {
+			result.settled?.(false);
+			return;
+		}
+		// Story 82-1b (AC-3, C-82-1b-7) : les lignes de l'assistant arrivent codées par la
+		// route, leur code « choisi » (aucune proposition ne le touche) ; le formulaire leur
+		// attribue leurs `uid` et périme les propositions en vol.
+		lines = result.lines.map(withUid);
+		vat.reset();
 		// Les lignes sont remplacées : les refus par ligne ne visent plus rien.
 		lineRefusals = {};
 		rateNotAfc = {};
-		journal = 'Achats';
+		journal = result.journal;
 		if (description.trim() === '') {
 			description = result.description;
 		}
+		result.settled?.(true);
 	}
 
 	/** Reçu de l'assistant : confirme si le brouillon n'est pas vierge, sinon applique. */
-	function handleAssistantApply(result: { lines: LineDraft[]; description: string }) {
+	function handleAssistantApply(result: VatAssistantResult) {
 		const dirty = lines.some(isDraftLineNonEmpty) || description.trim() !== '';
 		if (dirty) {
 			pendingAssistant = result;
@@ -614,12 +973,11 @@
 	// `{#if !isEdit}`) ; si l'assistant en sortait, cet effet redeviendrait atteignable.
 	// Non testé, voir 78-3 D7.
 	$effect(() => {
-		if (!canWriteEntry(phase)) pendingAssistant = null;
+		if (!canWriteEntry(phase)) untrack(() => settlePending(false));
 	});
 
 	function confirmAssistantReplace() {
-		if (pendingAssistant) applyAssistant(pendingAssistant);
-		pendingAssistant = null;
+		settlePending(true);
 	}
 
 	// Story 36-3 (#1051, D3) : les montants se lisent par la lecture du journal —
@@ -665,21 +1023,7 @@
 	});
 
 	function addLine() {
-		lines = [...lines, { accountId: null, debit: '', credit: '', projectId: null }];
-	}
-
-	/**
-	 * Décale les refus par ligne quand la ligne `index` est retirée : un refus
-	 * reste sur sa ligne, jamais sur la suivante (revue de code P1, 37-3b-CR-P1-8).
-	 */
-	function shiftAfterRemoval<V>(table: Record<number, V>, index: number): Record<number, V> {
-		const out: Record<number, V> = {};
-		for (const [k, v] of Object.entries(table)) {
-			const i = Number(k);
-			if (i < index) out[i] = v;
-			else if (i > index) out[i - 1] = v;
-		}
-		return out;
+		lines = [...lines, withUid({ accountId: null, debit: '', credit: '', projectId: null })];
 	}
 
 	function removeLine(index: number) {
@@ -726,9 +1070,17 @@
 				: (() => {
 						const debit = journalAmountPayload(line.debit);
 						const credit = journalAmountPayload(line.credit);
+						// Story 81-5a (AC-7) : le code TVA par la fonction unique `vatToPayload`.
+						const lineVat = vatToPayload(line);
 						return debit === null || credit === null
 							? null
-							: { accountId: line.accountId!, debit, credit, projectId: line.projectId };
+							: {
+									accountId: line.accountId!,
+									debit,
+									credit,
+									projectId: line.projectId,
+									...(lineVat ? { vat: lineVat } : {})
+								};
 					})()
 		);
 		if (payloadLines.some((l) => l === null)) {
@@ -783,14 +1135,17 @@
 		confirm: boolean
 	) {
 		try {
+			let saved: JournalEntryResponse | undefined;
 			if (isEdit && initialEntry) {
 				const updatePayload: UpdateJournalEntryRequest = { ...payload, version };
-				await updateJournalEntry(initialEntry.id, updatePayload);
+				saved = await updateJournalEntry(initialEntry.id, updatePayload);
 			} else {
-				await createJournalEntry(confirm ? { ...payload, confirmNotDuplicate: true } : payload);
+				saved = await createJournalEntry(confirm ? { ...payload, confirmNotDuplicate: true } : payload);
 			}
 			if (!isEdit) phase = 'J3';
 			toast.success(i18nMsg('journal-entry-saved', 'Écriture enregistrée'));
+			// Story 81-5a (AC-6 b) — les avertissements TVA, non bloquants : un toast par ligne.
+			for (const w of saved?.warnings ?? []) toast.warning(vatWarningText(w, sentIndexes));
 			onSuccess();
 		} catch (err) {
 			// Story 53-1a (J6-m) : à la modification, une issue inconnue ne passe plus
@@ -831,7 +1186,7 @@
 					if (code === 'FISCAL_YEAR_CLOSED') {
 						message = i18nMsg(
 							'journal-entries-modify-blocked-fiscal-year-closed',
-							'L’exercice de cette écriture est clôturé : elle est figée. Corrigez-la par une contre-passation.'
+							'L’exercice de cette écriture est clôturé : ses montants restent figés. Corrigez-les par une contre-passation.'
 						);
 					} else if (code === 'OPTIMISTIC_LOCK_CONFLICT') {
 						message = i18nMsg(
@@ -841,6 +1196,15 @@
 					}
 					toast.error(message);
 					onStale?.();
+					return;
+				}
+				// Story 81-5a (AC-8) — refus TVA d'une ligne : le message du serveur (déjà
+				// traduit) sous la ligne de `details.line`, sinon au pied ; saisie conservée.
+				if (isVatRefusalCode(code) || isVatCodeReferenceRefusal(code, err.message)) {
+					const index = formIndexOfServerLine(sentIndexes, refusalLine(err.details));
+					if (index !== null) lineRefusals = { ...lineRefusals, [index]: err.message };
+					else formRefusal = err.message;
+					toast.error(err.message);
 					return;
 				}
 				// Story 37-3b (AC-2) — refus propres aux devises : message traduit sur la
@@ -888,6 +1252,9 @@
 					case 'ACCOUNT_NOT_POSTABLE':
 					// Story 15-8a — le message nomme la borne et la date refusée.
 					case 'PERIOD_LOCKED':
+					// Story 88-1b — le message nomme le compte gelé, sa borne et ce
+					// que le niveau laisse modifier (dates en forme suisse).
+					case 'ACCOUNT_FROZEN':
 					case 'VALIDATION_ERROR':
 						toast.error(err.message);
 						break;
@@ -955,6 +1322,15 @@
 		disabled={frozen}
 		data-testid="journal-entry-fields"
 	>
+	{#if amountsFrozen}
+		<!-- Story 88-2 (AC-8) — sous gel des montants, ce qui est figé et pourquoi. -->
+		<p class="text-sm text-text-muted" data-testid="journal-entry-amounts-frozen">
+			{i18nMsg(
+				'journal-entries-form-amounts-frozen',
+				'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé, le code TVA et les comptes analytiques restent modifiables.'
+			)}
+		</p>
+	{/if}
 	<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 		<div>
 			<label for="entry-date" class="block text-sm font-medium mb-1">
@@ -966,6 +1342,7 @@
 				bind:value={entryDate}
 				min={dateBounds.min}
 				max={dateBounds.max}
+				disabled={amountsFrozen}
 				required
 			/>
 		</div>
@@ -998,15 +1375,17 @@
 	</div>
 
 	{#if !isEdit}
-		<VatPurchaseAssistant
+		<!-- Story 82-1b (AC-1, C-82-1b-3) : codes et statut de la date tenus par le formulaire. -->
+		<VatAssistant
 			{accounts}
 			{accountsLoadError}
 			{onRetryAccounts}
-			{recoverableAccountId}
 			onApply={handleAssistantApply}
 			{multiCurrency}
 			{entryDate}
 			lookupRate={(currency, date) => cache.get(currency, date)}
+			vatCodes={selectCodes}
+			vatStatus={vat.statusState === 'ok' ? vat.status : null}
 		/>
 	{/if}
 
@@ -1037,6 +1416,16 @@
 						{i18nMsg('journal-entry-form-col-project', 'Compte analytique')}
 					</th>
 				{/if}
+				{#if showVatColumn}
+					<!-- Story 81-5a (AC-1) — colonne affichée pour une société inscrite à la TVA à la
+					     date de l'écriture, ou dès qu'une ligne porte un code. Colonne de 24rem, ramenée à
+				     18rem avec la colonne du compte analytique : elle laisse le compte lisible à
+				     1280 px ; le libellé fermé du sélecteur et celui du compte, s'ils sont coupés, se
+				     lisent en entier dans leur `title` (revue de code P1, M-2 ; P2, M-2). -->
+					<th class="text-left py-2 pl-2 text-sm font-medium {showProjectColumn ? 'w-72' : 'w-96'}">
+						{i18nMsg('journal-entries-vat-col-code', 'Code TVA')}
+					</th>
+				{/if}
 				<th class="w-10"></th>
 			</tr>
 		</thead>
@@ -1054,6 +1443,7 @@
 									loadError={accountsLoadError}
 									onRetry={onRetryAccounts}
 									excludeForeignCurrency={!multiCurrency}
+									disabled={amountsFrozen}
 									onSelect={(id) => selectAccount(i, id)}
 								/>
 							</div>
@@ -1095,6 +1485,7 @@
 											currency: f.currency
 										})}
 										value={f.side === side ? f.amount : ''}
+										disabled={amountsFrozen}
 										oninput={(e) =>
 											setForeignAmount(i, side, (e.currentTarget as HTMLInputElement).value)}
 										onkeydown={side === 'credit' ? (e) => handleLineCreditKeydown(e, i) : undefined}
@@ -1110,6 +1501,7 @@
 								type="text"
 								inputmode="decimal"
 								bind:value={lines[i].debit}
+								disabled={amountsFrozen}
 								data-testid="journal-entry-line-debit-{i}"
 								oninput={() => (lines[i].chfFromForeign = null)}
 								class={amountFlagged(line.debit) ? 'border-destructive' : 'tabular-nums text-right'}
@@ -1121,6 +1513,7 @@
 								type="text"
 								inputmode="decimal"
 								bind:value={lines[i].credit}
+								disabled={amountsFrozen}
 								data-testid="journal-entry-line-credit-{i}"
 								oninput={() => (lines[i].chfFromForeign = null)}
 								onkeydown={(e) => handleLineCreditKeydown(e, i)}
@@ -1157,8 +1550,83 @@
 							</select>
 						</td>
 					{/if}
+					{#if showVatColumn}
+						{@const lineAccount = accountOf(line.accountId)}
+						{@const accountRole = lineAccount?.role ?? null}
+						{@const offer = offersAtLine[i]}
+						<td class="py-2 pr-2 align-top">
+							<!-- Story 81-5a (AC-1, AC-3, AC-4) — le sélecteur unique de 81-1d : le formulaire
+							     n'écrit ni libellé, ni marque, ni texte de provenance. -->
+							<VatCodeSelect
+								idPrefix="journal-entry-line-{i}"
+								value={line.vat?.codeId ?? null}
+								codes={selectCodes}
+								accountType={isVatTaxRole(accountRole) ? null : (lineAccount?.accountType ?? null)}
+								method={vatMethod}
+								provenance={line.vat?.source === 'proposed' ? line.vat.provenance : null}
+								stored={line.vat?.storedCodeId ?? null}
+								accountDefault={lineAccount?.defaultVatCodeId ?? null}
+								acquisitionEnTete={line.uid === undefined ? null : (famillesAcquisition[line.uid] ?? null)}
+								disabled={isVatDeferredRole(accountRole) && (line.vat?.codeId ?? null) === null}
+								hint={isVatDeferredRole(accountRole) && (line.vat?.codeId ?? null) === null
+									? i18nMsg(
+											'journal-entries-vat-deferred-hint',
+											'Compte de TVA différée : pas de code TVA jusqu’à la saisie des contre-prestations reçues'
+										)
+									: undefined}
+								label={i18nMsg('journal-entries-vat-code-label', 'Code TVA, ligne { $n }', { n: i + 1 })}
+								onchoose={(codeId) => chooseCode(uidOf(i), codeId)}
+							/>
+							{#if showsDeclaredBase(i)}
+								<label class="mt-1 flex items-center gap-1 text-xs">
+									<span class="text-muted-foreground">
+										{i18nMsg('journal-entries-vat-declared-base', 'Base déclarée')}
+									</span>
+									<Input
+										type="text"
+										inputmode="decimal"
+										class="h-7 w-28 tabular-nums text-right"
+										data-testid="journal-entries-vat-declared-base-{i}"
+										value={line.vat?.baseAmount ?? ''}
+										oninput={(e) => setDeclaredBase(i, (e.currentTarget as HTMLInputElement).value)}
+										placeholder="0.00"
+									/>
+								</label>
+								{#if (line.vat?.baseAmount ?? '').trim() === '' && !hasBaseInGroup(line.vat?.group ?? null)}
+									<p class="mt-1 text-xs text-destructive" data-testid="journal-entries-vat-declared-base-missing-{i}">
+										{i18nMsg(
+											'journal-entries-vat-declared-base-missing',
+											'Ligne de TVA sans base : saisissez la base déclarée, sinon elle sera refusée.'
+										)}
+									</p>
+								{/if}
+							{/if}
+							{#if missingAtLine[i] !== undefined}
+								<p class="mt-1 text-xs text-muted-foreground" data-testid="journal-entries-vat-missing-{i}">
+									{i18nMsg(
+										'journal-entries-vat-missing-tax-line',
+										'TVA attendue { $expected }, aucune ligne de TVA',
+										{ expected: formatSwissAmount(new Big(missingAtLine[i])) }
+									)}
+								</p>
+							{/if}
+							{#if offer}
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									class="mt-1"
+									data-testid="journal-entries-vat-add-tax-line-{i}"
+									disabled={!canWriteEntry(phase) || amountsFrozen}
+									onclick={() => addTaxLine(offer)}
+								>
+									{i18nMsg('journal-entries-vat-add-tax-line', 'Ajouter la ligne de TVA')}
+								</Button>
+							{/if}
+						</td>
+					{/if}
 					<td class="py-2">
-						{#if lines.length > 2}
+						{#if lines.length > 2 && !amountsFrozen}
 							<button
 								type="button"
 								onclick={() => removeLine(i)}
@@ -1188,6 +1656,7 @@
 										class="w-32 tabular-nums text-right"
 										data-testid="journal-entry-line-fx-rate-{i}"
 										value={f.rate}
+										disabled={amountsFrozen}
 										oninput={(e) => setForeignRate(i, (e.currentTarget as HTMLInputElement).value)}
 										placeholder="0.0000"
 									/>
@@ -1204,12 +1673,13 @@
 										data-testid="journal-entry-line-fx-chf-{i}"
 										aria-label={i18nMsg('journal-entries-fx-chf-label', 'Montant CHF')}
 										value={chfFieldValue(i)}
+										disabled={amountsFrozen}
 										oninput={(e) => setForeignChf(i, (e.currentTarget as HTMLInputElement).value)}
 										onblur={() => commitForeignChf(i)}
 										placeholder="0.00"
 									/>
 								</label>
-								{#if hint}
+								{#if hint && !amountsFrozen}
 									<span class="text-xs" data-testid="journal-entry-line-fx-hint-{i}">{hint.label}</span>
 									<button
 										type="button"
@@ -1276,6 +1746,23 @@
 						</td>
 					</tr>
 				{/if}
+				{#if deviations.lines[i] !== undefined}
+					{@const d = deviations.lines[i]}
+					<!-- Story 81-5a (AC-6 a) — l'écart averti, jamais bloquant. -->
+					<tr>
+						<td colspan={tableColCount} class="pb-2 text-xs text-warning" data-testid="journal-entries-vat-deviation-{i}">
+							{i18nMsg(
+								'journal-entries-vat-deviation',
+								'TVA attendue { $expected }, saisie { $found } (écart { $diff })',
+								{
+									expected: formatSwissAmount(new Big(d.expected)),
+									found: formatSwissAmount(new Big(d.found)),
+									diff: formatSwissAmount(new Big(d.diff))
+								}
+							)}
+						</td>
+					</tr>
+				{/if}
 				{#if lineProblems[i] === 'ambiguous'}
 					<tr>
 						<td
@@ -1307,12 +1794,40 @@
 		</tbody>
 	</table>
 
+	{#if showVatColumn && (vatUnreadable || notSubjectText !== null || flatMethod || offerNotices.length > 0)}
+		<!-- Story 81-5a (AC-2, AC-4) — avis discrets sous le tableau. -->
+		<div class="space-y-1 text-xs text-muted-foreground" data-testid="journal-entries-vat-notices">
+			{#if vatUnreadable}
+				<p data-testid="journal-entries-vat-notice-unreadable">
+					{i18nMsg(
+						'journal-entries-vat-notice-unreadable',
+						'Réglage ou codes TVA illisibles : la ligne de TVA ne peut pas être calculée.'
+					)}
+				</p>
+			{/if}
+			{#if notSubjectText !== null}
+				<p data-testid="journal-entries-vat-notice-not-subject">{notSubjectText}</p>
+			{/if}
+			{#if flatMethod}
+				<p data-testid="journal-entries-vat-notice-net-tax-rate">
+					{i18nMsg(
+						'journal-entries-vat-notice-net-tax-rate',
+						'Méthode des taux de la dette fiscale nette ou des taux forfaitaires : la base se saisit TVA comprise, sans ligne de TVA.'
+					)}
+				</p>
+			{/if}
+			{#each offerNotices as text (text)}
+				<p>{text}</p>
+			{/each}
+		</div>
+	{/if}
+
 	<div class="flex flex-wrap items-center gap-2">
-		<Button type="button" variant="outline" size="sm" onclick={addLine}>
+		<Button type="button" variant="outline" size="sm" onclick={addLine} disabled={amountsFrozen}>
 			<Plus class="w-4 h-4 mr-1" />
 			{i18nMsg('journal-entry-form-add-line', '+ Ajouter une ligne')}
 		</Button>
-		{#if differencePlan.kind === 'line'}
+		{#if differencePlan.kind === 'line' && !amountsFrozen}
 			<Button
 				type="button"
 				variant="outline"
@@ -1525,13 +2040,13 @@
 	</div>
 </div>
 
-<!-- Modale de confirmation de remplacement par l'assistant TVA achat (Story 18-1c ;
+<!-- Modale de confirmation de remplacement par l'Assistant TVA (Story 18-1c, 82-1b ;
      composant de dialogue du projet depuis la 78-3, #1655) : piège de focus, Échap et clic
      extérieur valent « Annuler ». Focus initial sur « Annuler » (premier tabulable). -->
 <Dialog.Root
 	open={pendingAssistant !== null}
 	onOpenChange={(v) => {
-		if (!v) pendingAssistant = null;
+		if (!v) settlePending(false);
 	}}
 >
 	<Dialog.Content showCloseButton={false} class="sm:max-w-md">
@@ -1540,14 +2055,16 @@
 				{i18nMsg('vat-purchase-replace-title', 'Remplacer le brouillon ?')}
 			</Dialog.Title>
 			<Dialog.Description>
+				<!-- #1849 : `applyAssistant` remplace les lignes et le journal, et garde un libellé
+				     déjà saisi ; la phrase le dit (elle annonçait « écrasera le brouillon »). -->
 				{i18nMsg(
 					'vat-purchase-replace-message',
-					'Des lignes ou un libellé ont déjà été saisis. Continuer écrasera le brouillon actuel.'
+					'Des lignes ou un libellé ont déjà été saisis. Continuer remplacera les lignes et le journal ; un libellé déjà saisi est gardé.'
 				)}
 			</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer>
-			<Button type="button" variant="outline" onclick={() => (pendingAssistant = null)}>
+			<Button type="button" variant="outline" onclick={() => settlePending(false)}>
 				{i18nMsg('journal-entry-form-cancel', 'Annuler')}
 			</Button>
 			<Button type="button" onclick={confirmAssistantReplace}>

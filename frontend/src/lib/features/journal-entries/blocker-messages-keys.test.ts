@@ -25,7 +25,7 @@ const LOCALES = ['fr-CH', 'de-CH', 'it-CH', 'en-CH'] as const;
 const RACINE_FTL = '../crates/kesh-i18n/locales';
 
 /**
- * Les treize codes de modification et la clé de chacun (table littérale).
+ * Les quatorze codes de modification et la clé de chacun (table littérale).
  *
  * ⚠️ `Record<ModificationBlocker, string>` : le type est une union de chaînes, donc
  * sans existence à l'exécution — la seule liaison possible sans toucher la
@@ -35,6 +35,7 @@ const RACINE_FTL = '../crates/kesh-i18n/locales';
  */
 const CLES_MODIFICATION_PAR_CODE: Record<ModificationBlocker, string> = {
 	FISCAL_YEAR_CLOSED: 'journal-entries-modify-blocked-fiscal-year-closed',
+	ACCOUNT_FROZEN_FULL: 'journal-entries-modify-blocked-account-frozen-full',
 	LATER_FISCAL_YEAR_CLOSED: 'journal-entries-modify-blocked-later-fiscal-year-closed',
 	PERIOD_LOCKED: 'journal-entries-modify-blocked-period-locked',
 	DETACHED_SUPPLIER_SETTLEMENT: 'journal-entries-modify-blocked-detached-settlement',

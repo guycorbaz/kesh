@@ -109,6 +109,18 @@
 	// filtrées par `counterpartyAccounts`.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { listBankAccounts } from '$lib/features/bank-accounts/bank-accounts.api';
+	// Story 82-5b (AC-3, AC-4) — le code TVA d'un candidat de règle : le composant partagé de la
+	// feature `provider` (sens d'import `reconciliation` → `provider`), la liste des codes et les
+	// inscriptions, lues à chaque chargement des propositions.
+	import { SvelteMap } from 'svelte/reactivity';
+	import VatProposalLine from '$lib/features/provider/VatProposalLine.svelte';
+	import VatAcceptWarnings from '$lib/features/provider/VatAcceptWarnings.svelte';
+	import { bodyVatCodeId, choiceOf } from '$lib/features/provider/vat-proposal';
+	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+	import { registrationAt, type VatRegistrationsRead } from '$lib/features/vat-codes/vat-code-visibility';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 
 	type Props = {
 		bankAccountId: number;
@@ -141,6 +153,17 @@
 	// suit : un refus doit pouvoir nommer une transaction sortie de la liste.
 	let failedTx = $state<Map<number, ReconciliationProposal['transaction']>>(new Map());
 	let lastSuccessCount = $state(0);
+	// Story 82-5b (AC-3) — la liste des codes TVA (sans date) et les inscriptions, lues avec les
+	// propositions dans un lot tolérant ; les choix de code par transaction (clé = identifiant de
+	// la transaction : absente = aucun choix, `null` = « Aucune »), remis à zéro à chaque
+	// rechargement ; (AC-4) les avertissements des règles acceptées du dernier lot.
+	let vatCodes = $state<VatCodeResponse[]>([]);
+	let vatRegistrations = $state<VatRegistrationsRead>('pending');
+	// Codes et inscriptions arrivent ensemble : tant que la première lecture est en vol, la ligne
+	// ne dit rien de l'absence du code proposé (revue de code P1, L1).
+	const vatCodesPending = $derived(vatRegistrations === 'pending');
+	const vatChoices = new SvelteMap<string, number | null>();
+	let acceptedWarnings = $state<{ warning: VatEntryWarning; journalEntryId: number | null }[]>([]);
 
 	/** Relève, avant l'envoi d'un lot, les transactions qui le composent. */
 	function snapshotSelected(): void {
@@ -163,6 +186,7 @@
 		failed = [];
 		lastSuccessCount = 0;
 		failedTx = new Map();
+		acceptedWarnings = [];
 	}
 
 	/**
@@ -214,6 +238,21 @@
 		try {
 			// `limit` est lu ici, avant le premier `await` : l'`$effect` qui appelle `load()` le
 			// suit, si bien que changer `limit` recharge la liste.
+			// Story 82-5b (AC-3) — codes TVA et inscriptions, lus en même temps que la liste,
+			// tolérants (`[]`, `'unknown'`) : leur échec ne masque pas les propositions, et leur
+			// lecture ne retarde ni la liste ni la fin de `load()` (posés à leur arrivée, sous la
+			// même garde de génération).
+			void Promise.all([
+				listVatCodes().catch(() => [] as VatCodeResponse[]),
+				getVatSettings().then(
+					(s) => s.registrations as VatRegistrationsRead,
+					() => 'unknown' as const,
+				),
+			]).then(([codes, registrations]) => {
+				if (myGen !== loadGen) return;
+				vatCodes = codes;
+				vatRegistrations = registrations;
+			});
 			const r = await getProposals(bankAccountId, limit);
 			if (myGen !== loadGen) {
 				lastSuccessCount += settled;
@@ -222,6 +261,7 @@
 			proposals = r.proposals;
 			hasMore = r.hasMore;
 			selected = new Set();
+			vatChoices.clear();
 			lastSuccessCount += settled;
 		} catch (e) {
 			if (myGen !== loadGen) {
@@ -610,6 +650,8 @@
 						bankTransactionId: txId,
 						ruleId: c.ruleId,
 						counterpartyAccountId: c.counterpartyAccountId,
+						// Story 82-5b (AC-3) — ce qui a été montré : le code, ou `null`.
+						vatCodeId: bodyVatCodeId(c, String(txId), vatChoices),
 					};
 				}
 				if (c.candidateType === 'invoice' && c.invoiceId !== null) {
@@ -632,6 +674,9 @@
 			const r = await acceptProposals(bankAccountId, items);
 			lastSuccessCount = r.accepted.length;
 			failed = r.failed;
+			acceptedWarnings = r.accepted.flatMap((a) =>
+				(a.warnings ?? []).map((warning) => ({ warning, journalEntryId: a.journalEntryId })),
+			);
 			await load();
 		} catch (e) {
 			errorMsg = errorMessageOf(e);
@@ -675,6 +720,8 @@
 			{i18nMsg('reconciliation-labels-success-suffix', 'opération(s) réussie(s).')}
 		</p>
 	{/if}
+	<!-- Story 82-5b (AC-4) — les avertissements de TVA des règles acceptées du dernier lot. -->
+	<VatAcceptWarnings warnings={acceptedWarnings} testId="reconciliation" />
 	{#if loading}
 		<p class="text-text-muted" data-testid="reconciliation-loading">
 			{i18nMsg('reconciliation-labels-loading', 'Chargement des propositions…')}
@@ -851,6 +898,23 @@
 											testId="candidate-rule-counterparty-link-{p.bankTransactionId}"
 										/>
 									</span>
+									<!-- Story 82-5b (AC-3) — le code TVA de la contrepartie, le choix par transaction ; à la
+									     date que prendra l'écriture (valeur, sinon comptabilisation). -->
+									<VatProposalLine
+										kind="rule"
+										vat={p.candidates[0].vat}
+										codes={vatCodes}
+										codesPending={vatCodesPending}
+										{accounts}
+										counterpartyAccountId={p.candidates[0].counterpartyAccountId}
+										registration={registrationAt(vatRegistrations, p.transaction.valueDate ?? p.transaction.bookingDate)}
+										transactionCurrency={p.transaction.currency}
+										transactionId={p.bankTransactionId}
+										choice={choiceOf(vatChoices, String(p.bankTransactionId))}
+										onchoose={(id) => vatChoices.set(String(p.bankTransactionId), id)}
+										idPrefix="reconciliation-vat-{p.bankTransactionId}"
+										disabled={busy}
+									/>
 								{:else if p.candidates[0].candidateType === 'supplier_invoice'}
 									<!-- Story 30-1b (#686, AC-b11) — une facture fournisseur, pour un débit. -->
 									<span

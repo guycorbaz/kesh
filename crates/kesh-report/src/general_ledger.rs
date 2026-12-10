@@ -280,6 +280,12 @@ pub struct LedgerLine {
     /// recopie pas.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_documents: bool,
+    /// Code TVA de la ligne (`vat_codes.code`, Story 81-5b, AC-2) — omis quand
+    /// la ligne n'en porte pas (JSON identique à celui d'avant). Lu par une
+    /// jointure qui porte le prédicat de société : un code d'une autre société
+    /// rend `None`. Écran et API seulement : PDF, CSV et outil MCP inchangés.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat_code: Option<String>,
 }
 
 impl LedgerLine {
@@ -287,7 +293,8 @@ impl LedgerLine {
     /// revaluation`) : elle s'affiche « Réévaluation au cours X », sans montant
     /// en devise (AC-2).
     pub fn is_revaluation(&self) -> bool {
-        self.rate_source.as_deref() == Some("revaluation")
+        self.rate_source.as_deref()
+            == Some(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
     }
 }
 
@@ -309,6 +316,9 @@ pub(crate) struct RawLine {
     pub(crate) amount_currency: Option<Decimal>,
     pub(crate) exchange_rate: Option<Decimal>,
     pub(crate) rate_source: Option<String>,
+    /// Code TVA de la ligne (Story 81-5b) ; `NULL` sans code, ou si le code
+    /// appartient à une autre société (prédicat de la jointure).
+    pub(crate) vat_code: Option<String>,
 }
 
 impl RawLine {
@@ -506,14 +516,21 @@ const COLONNES_DES_LIGNES: &str =
     "SELECT jel.id AS line_id, je.id AS entry_id, je.entry_date, je.fiscal_year_id,
                fy.name AS fiscal_year_name,
                je.entry_number, je.journal, je.description, jel.debit, jel.credit,
-               jel.lettering_key, jel.amount_currency, jel.exchange_rate, jel.rate_source";
+               jel.lettering_key, jel.amount_currency, jel.exchange_rate, jel.rate_source,
+               vc.code AS vat_code";
 
 /// Les lignes d'un compte sur la période : `FROM` et `WHERE` communs à
 /// [`fetch_lines`], à [`fetch_last_lines`] et à [`focus_rank`], liés dans
 /// l'ordre `account_id`, `company_id`, `from`, `to`.
+///
+/// La jointure `vat_codes` (Story 81-5b, AC-2) porte le **prédicat de
+/// société** (`journal_entry_lines` n'a pas de `company_id`) : un code d'une
+/// autre société rend `NULL`. Jointure gauche sur clé primaire : cardinalité et
+/// rangs de [`focus_rank`] inchangés.
 const LIGNES_DU_COMPTE: &str = "FROM journal_entry_lines jel
         INNER JOIN journal_entries je ON je.id = jel.entry_id
         INNER JOIN fiscal_years fy ON fy.id = je.fiscal_year_id
+        LEFT JOIN vat_codes vc ON vc.id = jel.vat_code_id AND vc.company_id = je.company_id
         WHERE jel.account_id = ? AND je.company_id = ?
           AND je.entry_date >= ? AND je.entry_date <= ?";
 
@@ -1048,6 +1065,7 @@ pub async fn generate(
                     .lettering_key
                     .map(kesh_db::repositories::letterings::code_of),
                 has_documents: avec_justificatifs.contains(&r.entry_id),
+                vat_code: r.vat_code,
             });
         }
 
@@ -1203,6 +1221,7 @@ mod tests {
             rate_source: None,
             running_balance_currency: None,
             has_documents: false,
+            vat_code: None,
         }
     }
 

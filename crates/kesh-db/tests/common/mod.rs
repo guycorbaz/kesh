@@ -144,6 +144,44 @@ const COLONNES_MULTI_DEVISES: &[(&str, &str, &str)] = &[
 /// d'avant la 37-1 est aussi d'avant la 47-1), ou seule par [`colonne_miroir`].
 const COLONNES_MIROIR: &[(&str, &str, &str)] = &[("accounts", "mirror_account_id", "BIGINT NULL")];
 
+/// Les colonnes de `20261204000001_journal_lines_vat` (Story tva1-4a, AC-7 P6)
+/// que le dépôt courant **lit et écrit** : `LINE_COLUMNS` et les deux `INSERT`
+/// des lignes d'écriture (`insert_lines`, qui lie toujours les quatre colonnes
+/// de TVA), `columns!()` et les `INSERT` d'`Account`. Sans clé étrangère ni
+/// contrainte : le semis n'écrit que des lignes sans TVA. Posées et retirées
+/// avec les colonnes multi-devises et avec celle du miroir (toute base d'avant
+/// ces migrations est aussi d'avant la tva1-4a).
+///
+/// Story 81-1c (AC-1.7, P6) : `vat_rates.jurisdiction` de
+/// `20261205000002_vat_jurisdiction` s'y ajoute — le dépôt courant la lit
+/// (`VAT_RATE_COLS`) et filtre les taux par juridiction (`ensure_rates_valid`
+/// d'une facture validée par le semis). Les colonnes de juridiction de
+/// `vat_codes` et `vat_registrations` n'y sont pas : ces deux tables naissent
+/// des migrations `20261203…` (81-1a, 81-3), après toute base montée par ces
+/// helpers, et n'y existent donc pas.
+const COLONNES_TVA: &[(&str, &str, &str)] = &[
+    ("vat_rates", "jurisdiction", "CHAR(2) NOT NULL DEFAULT 'CH'"),
+    ("journal_entry_lines", "vat_code_id", "BIGINT NULL"),
+    ("journal_entry_lines", "vat_role", "VARCHAR(16) NULL"),
+    ("journal_entry_lines", "vat_group", "SMALLINT NULL"),
+    (
+        "journal_entry_lines",
+        "vat_base_amount",
+        "DECIMAL(19,4) NULL",
+    ),
+    ("accounts", "default_vat_code_id", "BIGINT NULL"),
+];
+
+/// Les deux colonnes de `20261210000001_account_freezes` (Story 88-1a) que le
+/// dépôt courant **lit** : `columns!()` d'`Account`, et, depuis la Story
+/// 88-1b, la lecture des bornes de gel de **toute** écriture
+/// (`accounts::freeze_bounds_in_tx`). Posées et retirées avec la colonne miroir
+/// (toute base d'avant la 47-1 est aussi d'avant la 88-1a).
+const COLONNES_GEL: &[(&str, &str, &str)] = &[
+    ("accounts", "frozen_full_through", "DATE NULL"),
+    ("accounts", "frozen_amounts_through", "DATE NULL"),
+];
+
 /// Les colonnes de `20261205000001_payment_batch_pain001_download` (Story 89-1)
 /// que le dépôt courant **lit** : `BATCH_COLS`, `ITEM_COLS` et les prédicats
 /// `OPEN_BATCH_LINE_SQL` / `HOLDING_BATCH_LINE_SQL`. Toute base d'avant la 47-1
@@ -169,14 +207,18 @@ const COLONNES_LOTS_TELECHARGES: &[(&str, &str, &str)] = &[
 /// Story 47-1 — pose (`true`) ou retire (`false`) la colonne du compte miroir
 /// sur une base d'**avant** la migration 47-1 mais d'après la 37-1 : un semis
 /// qui passe par le dépôt courant (écritures, comptes) la lit. ⚠️ Le retrait est
-/// **obligatoire** avant `MIGRATOR.run()`, qui l'ajoute lui-même. Story 89-1 :
-/// les colonnes des lots téléchargés avec elle.
+/// **obligatoire** avant `MIGRATOR.run()`, qui l'ajoute lui-même. Story
+/// tva1-4a : les colonnes de TVA ([`COLONNES_TVA`]) vont avec elle ; depuis la
+/// Story 88-1b, les deux colonnes du gel de compte (88-1a) suivent aussi ;
+/// Story 89-1 : les colonnes des lots téléchargés de même.
 #[allow(dead_code)]
 pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
     poser_ou_retirer(
         pool,
         COLONNES_MIROIR
             .iter()
+            .chain(COLONNES_TVA.iter())
+            .chain(COLONNES_GEL.iter())
             .chain(COLONNES_LOTS_TELECHARGES.iter()),
         poser,
     )
@@ -241,6 +283,8 @@ pub async fn colonnes_multi_devises(pool: &MySqlPool, poser: bool) {
             .iter()
             .chain(COLONNES_LIGNES_EN_DEVISE.iter())
             .chain(COLONNES_MIROIR.iter())
+            .chain(COLONNES_TVA.iter())
+            .chain(COLONNES_GEL.iter())
             .chain(COLONNES_LOTS_TELECHARGES.iter()),
         poser,
     )

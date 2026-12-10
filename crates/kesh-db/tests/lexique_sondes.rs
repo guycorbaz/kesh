@@ -219,7 +219,9 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
     // fichier, tête et forme, **sans numéro de ligne** (une ligne ajoutée plus haut dans un
     // fichier de production ne doit pas rougir ce test). Un item ajouté, retiré ou renommé
     // rougit : on le range alors ici, avec sa forme.
-    let attendus: [(&str, &str, FormeItem); 36] = [
+    // Une tranche, non un tableau de taille fixe : la taille n'est plus une copie du compte
+    // (revue P2 de la fusion de la v0.26.0 dans la release des Epics 81 à 83).
+    let attendus: &[(&str, &str, FormeItem)] = &[
         (
             "kesh-api/src/auth/bootstrap.rs",
             "mod installations_atteintes",
@@ -386,6 +388,88 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         (
             "kesh-report/src/lib.rs",
             "mod essai_groupes",
+            FormeItem::ModSansCorps,
+        ),
+        // Release des Epics 81, 82, 83 et des gels de l'Epic 88, à la fusion de la v0.26.0 : les
+        // modules de test de la TVA et des gels, hors `mod tests { }` ou nommés autrement.
+        (
+            "kesh-api/src/routes/contrepartie_tva.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-api/src/routes/vat.rs",
+            "mod tests_message_requete",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/services/formulaire_tva.rs",
+            "mod tests_83_2a",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/services/vat_xml.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_assistant.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_concordance.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_form.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines.rs",
+            "mod controles_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines.rs",
+            "mod plan_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_recoding.rs",
+            "mod appariement_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_recoding.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_settings.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-db/src/repositories/journal_entries.rs",
+            "mod conversion_des_gels",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-report/src/csv.rs",
+            "mod tests_formulaire_tva",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-report/src/lib.rs",
+            "mod vat_form_fixture",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-report/src/pdf/vat_form.rs",
+            "mod tests",
             FormeItem::ModSansCorps,
         ),
     ];

@@ -34,6 +34,11 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: () => Promise.reject(new Error('non simulée')),
 }));
+// Story 81-5b (AC-1) — codes et réglages TVA : société non inscrite, champ du code masqué.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: async () => [] }));
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatSettings: async () => ({ registrations: [], years: [], rules: [] }),
+}));
 
 import Page from './+page.svelte';
 

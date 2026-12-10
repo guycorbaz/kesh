@@ -228,6 +228,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -270,6 +271,7 @@ async fn post_entry(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -277,6 +279,7 @@ async fn post_entry(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1607,6 +1610,11 @@ async fn seed_open_invoice_for(pool: &MySqlPool, ctx: &Ctx, contact_name: &str) 
     .execute(pool)
     .await
     .unwrap();
+    // Story tva1-2a (#395) : la validation contrôle les taux à la date ; une
+    // société montée à la main reçoit les quatre taux 2024, comme à l'onboarding.
+    kesh_db::repositories::vat_rates::seed_default_swiss_rates(pool, ctx.company_id)
+        .await
+        .unwrap();
 
     let contact_id = contacts::create(
         pool,
@@ -1941,6 +1949,7 @@ async fn posting_to_a_closed_closing_account_is_refused(pool: MySqlPool) {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -2022,6 +2031,7 @@ async fn a_closed_closing_account_can_be_reopened_by_its_owner(pool: MySqlPool) 
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -2631,8 +2641,9 @@ async fn balance_groupee_niveau_2_et_tous(pool: MySqlPool) {
 }
 
 /// Revue P1, L-4 — un paramètre de groupes répété : refus clair sur les
-/// rapports groupés (400 `VALIDATION_ERROR` qui le nomme) ; ignoré, comme
-/// avant, par la TVA, qui partage `ReportQuery`. Story 46-6a : la balance, qui
+/// rapports groupés (400 `VALIDATION_ERROR` qui le nomme). (Le cas de l'ancien
+/// rapport par taux, qui l'ignorait, est retiré avec lui par la Story 83-6.)
+/// Story 46-6a : la balance, qui
 /// l'ignorait, le refuse désormais comme le bilan (adapté, Change Log). Story
 /// 46-6b : son export aussi (bascule déclarée au Change Log ; les refus de
 /// l'export sont dans `reports_export_e2e::export_groupes_refus_du_contrat`).
@@ -2669,21 +2680,6 @@ async fn groupes_parametre_repete(pool: MySqlPool) {
         400,
         "l'export de la balance lit les groupes (46-6b)"
     );
-    for route in ["vat"] {
-        let resp = get_pme(
-            &app,
-            &jeu,
-            route,
-            jeu.fy_2025,
-            "&format=csv&open=1&open=2&detailLevel=x&detailLevel=y",
-        )
-        .await;
-        assert_eq!(
-            resp.status(),
-            200,
-            "{route} doit ignorer les paramètres de groupes"
-        );
-    }
 }
 
 // ============================================================
@@ -2849,6 +2845,7 @@ async fn setup_fenetre(pool: &MySqlPool) -> (Ctx, i64, i64) {
                 credit,
                 project_id: None,
                 foreign: None,
+                vat: None,
             })
             .collect(),
         },
@@ -3180,6 +3177,7 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
                     currency: None,
                     own_fx_accounts: None,
                     mirror_account_id: mirror,
+                    default_vat_code_id: None,
                 },
             )
             .await
@@ -3229,6 +3227,7 @@ async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: Default::default(),
             mirror: MirrorChange::Set(mirror),
+            default_vat_code: Default::default(),
             parent: Default::default(),
         };
         accounts::update(&pool, source, a.version, user_id, changes, true)
@@ -3663,6 +3662,7 @@ async fn a_mirror_under_a_group_of_another_type_dissolves_it_and_its_ancestors(p
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: Default::default(),
             mirror: MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
             parent: ParentChange::Under(ex.id("10")),
         },
         true,

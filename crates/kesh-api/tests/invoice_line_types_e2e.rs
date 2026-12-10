@@ -680,7 +680,10 @@ async fn comment_ignores_the_vat_rate_whitelist(pool: MySqlPool) {
         )
         .await;
     assert_eq!(status, 400, "chiffrée à 0 % désactivé : {err}");
-    assert_eq!(err["error"]["code"], "VALIDATION_ERROR");
+    // Story tva1-2a (#395) : le refus d'un taux désactivé est celui du taux hors
+    // vigueur à la date du document (`400 VALIDATION_ERROR` jusque-là).
+    assert_eq!(err["error"]["code"], "VAT_RATE_NOT_VALID_AT_DATE");
+    assert_eq!(err["error"]["details"]["rates"], json!(["0.00"]), "{err}");
     assert!(message(&err).to_lowercase().contains("tva"), "{err}");
 
     let (status, seuls) = m

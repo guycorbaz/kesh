@@ -14,6 +14,7 @@ use std::str::FromStr;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::Journal as CoreJournal;
+pub use kesh_core::accounting::freezes::EditPermission;
 use kesh_core::listing::{SortBy, SortDirection};
 use kesh_db::entities::{Journal as DbJournal, JournalEntryWithLines, Role};
 use kesh_db::errors::{DbError, ModificationBlocker, map_db_error};
@@ -225,6 +226,10 @@ pub struct DetailEcriture {
     pub blocage_contre_passation: Option<ReversalBlockerHit>,
     /// Le motif qui interdit de la modifier (`None` : permis).
     pub blocage_modification: Option<ModificationBlocker>,
+    /// Story 88-2 (AC-6) — ce que les gels permettent, geste par geste, et les
+    /// gels actifs ; calculé avec le motif, sur les mêmes faits
+    /// (`journal_entries::modification_state`). Le serveur MCP ne l'expose pas.
+    pub permission: EditPermission,
     /// Le document de la facture fournisseur dont elle est l'écriture d'achat
     /// ou de règlement (Story 30-2c).
     pub piece_source: Option<EntrySourceDocument>,
@@ -259,8 +264,8 @@ pub async fn detail(
     let blocage_contre_passation =
         journal_entries::reversal_blocker(&mut tx, company.id, id).await?;
     let contre_passee_par = journal_entries::reversed_by(&mut *tx, company.id, id).await?;
-    let blocage_modification =
-        journal_entries::modification_blocker(&mut tx, company.id, id).await?;
+    // Story 88-2 (AC-6) — le motif et la permission, un calcul.
+    let etat_modification = journal_entries::modification_state(&mut tx, company.id, id).await?;
     // Story 30-2c (AC21) — le document de la facture fournisseur, dans le même
     // instantané (lecture ordinaire).
     let piece_source =
@@ -271,7 +276,8 @@ pub async fn detail(
         ecriture,
         contre_passee_par,
         blocage_contre_passation,
-        blocage_modification,
+        blocage_modification: etat_modification.blocker,
+        permission: etat_modification.permission,
         piece_source,
     })
 }
@@ -306,7 +312,7 @@ mod tests {
     /// Story 15-1b-0 (AC4, D2 ; C-15-1b-0-4) — garde LEXICALE de la
     /// transaction de lecture du détail d'une écriture, déplacée de
     /// `routes/journal_entries.rs` avec le corps qu'elle garde (Story 32-4a,
-    /// C-32-4a-7). Le compilateur garde `modification_blocker` (il exige une
+    /// C-32-4a-7). Le compilateur garde `modification_state` (il exige une
     /// `Transaction`) mais ne voit pas une connexion acquise à côté :
     /// `reversal_blocker` et `reversed_by` prennent une connexion, que
     /// `lecture.pool().acquire()` fournirait aussi. Lit ce fichier, tronqué à
@@ -348,7 +354,9 @@ mod tests {
         for (module, lecteur) in [
             ("journal_entries", "reversal_blocker"),
             ("journal_entries", "reversed_by"),
-            ("journal_entries", "modification_blocker"),
+            // Story 88-2 (AC-6) — `modification_state` remplace
+            // `modification_blocker` : le motif et la permission, une lecture.
+            ("journal_entries", "modification_state"),
             (
                 "imported_supplier_invoices",
                 "find_source_document_of_entry",

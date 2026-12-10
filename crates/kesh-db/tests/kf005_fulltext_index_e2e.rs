@@ -160,6 +160,7 @@ async fn seed_journal_entries(
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: asset,
@@ -167,6 +168,7 @@ async fn seed_journal_entries(
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         };
@@ -207,6 +209,7 @@ async fn seed_fiscal_year_and_accounts(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -227,6 +230,7 @@ async fn seed_fiscal_year_and_accounts(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await

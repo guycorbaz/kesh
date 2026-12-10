@@ -10,6 +10,7 @@ members = [
     "crates/kesh-import",
     "crates/kesh-payment",
     "crates/kesh-qrbill",
+    "crates/kesh-vat",
 ]
 resolver = "3"
 

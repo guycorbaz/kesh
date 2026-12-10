@@ -251,6 +251,7 @@ impl Ctx {
                 currency: None,
                 own_fx_accounts: None,
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -350,6 +351,7 @@ impl Ctx {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: self.s.accounts["1000"],
@@ -357,6 +359,7 @@ impl Ctx {
                         credit: dec!(100.00),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1006,6 +1009,7 @@ async fn ac7_les_services_jugent_au_jour_suisse(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["3000"],
@@ -1013,6 +1017,7 @@ async fn ac7_les_services_jugent_au_jour_suisse(pool: MySqlPool) {
                     credit: dec!(42.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1532,6 +1537,7 @@ async fn ac4_les_defauts_du_jour_la_nuit_du_nouvel_an(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: Some(projet),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["1000"],
@@ -1539,6 +1545,7 @@ async fn ac4_les_defauts_du_jour_la_nuit_du_nouvel_an(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1603,6 +1610,7 @@ async fn ac4_la_fin_donnee_d_un_projet_l_emporte_sur_le_jour(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: Some(projet),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.s.accounts["1000"],
@@ -1610,6 +1618,7 @@ async fn ac4_la_fin_donnee_d_un_projet_l_emporte_sur_le_jour(pool: MySqlPool) {
                     credit: dec!(100.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1660,6 +1669,7 @@ impl Ctx {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: self.s.accounts["3000"],
@@ -1667,6 +1677,7 @@ impl Ctx {
                         credit: dec!(42.00),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },

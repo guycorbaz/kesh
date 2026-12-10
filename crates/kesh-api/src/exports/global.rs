@@ -52,6 +52,10 @@ use crate::exports::csv_tables::{
 };
 // Story 37-2 — les cours de change retenus par la société.
 use crate::exports::csv_tables::serialize_exchange_rates_csv;
+// Story tva1-1a (#394) — les codes TVA et leurs équivalences.
+use crate::exports::csv_tables::{serialize_vat_code_equivalences_csv, serialize_vat_codes_csv};
+// Story tva1-3 — les réglages TVA par année.
+use crate::exports::csv_tables::{serialize_vat_registrations_csv, serialize_vat_years_csv};
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::Company;
@@ -156,6 +160,14 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story 37-2 : les cours de change retenus par la société (données
     // comptables : le cours qu'elle applique, et sa source).
     "exchange_rates",
+    // Story tva1-1a (#394) : les codes TVA et leurs équivalences — un autre
+    // logiciel doit relire les lignes codées avec eux.
+    "vat_codes",
+    "vat_code_equivalences",
+    // Story tva1-3 : l'assujettissement daté et le réglage de chaque année
+    // civile — un autre logiciel en a besoin pour relire les décomptes.
+    "vat_registrations",
+    "vat_years",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -169,9 +181,11 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 45 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 49 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
-/// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi).
+/// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
+/// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
+/// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -410,6 +424,28 @@ pub async fn build_global_export(
             .await
             .map_err(map_db)?
     };
+    // Story tva1-1a (#394) — tous les codes (actifs ou non) et leurs
+    // équivalences, scopées par la société de leur code.
+    let vat_codes_rows = kesh_db::repositories::vat_codes::list_by_company(pool, company_id, true)
+        .await
+        .map_err(map_db)?;
+    let vat_code_equivalences_rows =
+        kesh_db::repositories::vat_codes::list_equivalences_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
+    // Story tva1-3 — les inscriptions et les années de TVA de la société.
+    // Story 81-1c (AC-5, C-1c-23) : l'export n'est pas une lecture du réglage
+    // suisse — il lit TOUTES les inscriptions (toutes juridictions et tous
+    // régimes) ; les années, réglage du décompte suisse, restent celles du
+    // chargeur.
+    let vat_registrations_rows =
+        kesh_db::repositories::vat_settings::list_all_registrations_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
+    let (_, vat_years_rows) =
+        kesh_db::repositories::vat_settings::load_for_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
     //
@@ -558,6 +594,18 @@ pub async fn build_global_export(
         exchange_rates_rows,
         serialize_exchange_rates_csv
     );
+    push_csv!("vat_codes.csv", vat_codes_rows, serialize_vat_codes_csv);
+    push_csv!(
+        "vat_code_equivalences.csv",
+        vat_code_equivalences_rows,
+        serialize_vat_code_equivalences_csv
+    );
+    push_csv!(
+        "vat_registrations.csv",
+        vat_registrations_rows,
+        serialize_vat_registrations_csv
+    );
+    push_csv!("vat_years.csv", vat_years_rows, serialize_vat_years_csv);
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à
     // sept endroits — dont deux `debug_assert_eq!` qui **paniquaient en test**

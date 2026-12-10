@@ -2421,6 +2421,7 @@ async fn moteur_regle_ou_rattache_un_genre_propre_si_le_prestataire_le_declare(p
         bank_transaction_id: achat,
         rule_id,
         counterparty_account_id: ctx.charge,
+        vat_code_id: None,
     };
     let encaissement = ctx.tx("0TEST00000000001A").await;
     let lien = Proposal::LinkEntry {
@@ -2697,6 +2698,7 @@ async fn ecriture_au_chf_connu(pool: MySqlPool) {
             kind: EntryKind::Rule,
             project_id: None,
             known_chf: Some(dec!(47.00)),
+            codage: None,
         },
     )
     .await

@@ -214,6 +214,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -295,6 +296,7 @@ async fn post_normal_entry(pool: &MySqlPool, seed: &Seed, fy_id: i64, date: Naiv
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seed.liability,
@@ -302,6 +304,7 @@ async fn post_normal_entry(pool: &MySqlPool, seed: &Seed, fy_id: i64, date: Naiv
                     credit: dec!(50),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -959,6 +962,7 @@ async fn create_non_postable_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await

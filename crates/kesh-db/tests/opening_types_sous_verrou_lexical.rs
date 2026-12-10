@@ -12,12 +12,29 @@
 //! l'index (`FORCE INDEX (PRIMARY)`) ne sont observés par aucun test de
 //! comportement (le plan de la base de test reste `PRIMARY`) : cette garde en
 //! exige les motifs dans les **littéraux** de la requête.
+//!
+//! **Story 82-2a (AC-6, C-82-2-28)** — le SQL a quitté le corps de
+//! `lock_types_by_ids_in_tx` pour la **requête commune** [`REQUETE`]
+//! (`accounts::roles_types_by_ids`, paramétrée par `Lecture`) ; la fonction
+//! épinglée par la 53-3 en est devenue le mince appelant. Les deux tests de
+//! requête visent donc [`REQUETE`] ; deux tests neufs gardent ce que le
+//! déplacement aurait laissé sans garde : la **délégation sous
+//! `Lecture::Verrouillante`** et le **bras** du `match` qui porte le verrou.
+//! Les tests de l'appel de `create_opening_entry` gardent [`LECTURE`].
+//!
+//! **Limites écrites de ces deux tests** : ils exigent des chemins `Lecture::…`
+//! écrits en entier (un `use Lecture::*` ou un alias les contourne) ; le test de
+//! délégation ne lie pas `Lecture::Verrouillante` à l'argument de l'appel (un
+//! jeton écrit ailleurs dans le corps le satisferait) ; un appel conditionnel
+//! lui échappe.
 
 mod lexique;
 use lexique::{blocs_de_test, decouper, fonction_englobante, fonctions, racine_crates};
 
 const LECTURE: &str = "lock_types_by_ids_in_tx";
 const ANCIEN_NOM: &str = "find_types_by_ids_in_tx";
+/// La requête commune que `lock_types_by_ids_in_tx` délègue (Story 82-2a).
+const REQUETE: &str = "roles_types_by_ids";
 
 fn lire(relatif: &str) -> String {
     let chemin = racine_crates().join(relatif);
@@ -135,7 +152,7 @@ fn sonde_negative_un_appel_retire_rougit() {
 /// verrou partagé.
 #[test]
 fn la_requete_epingle_index_ordre_et_verrou() {
-    let requete = litteraux_de(&lire(ACCOUNTS), LECTURE);
+    let requete = litteraux_de(&lire(ACCOUNTS), REQUETE);
     for motif in ["FORCE INDEX (PRIMARY)", "ORDER BY id", "LOCK IN SHARE MODE"] {
         assert!(
             requete.contains(motif),
@@ -150,7 +167,7 @@ fn la_requete_epingle_index_ordre_et_verrou() {
 
 /// Sonde de **portée** de M11 : l'extracteur est borné à la fonction nommée. Une
 /// fonction voisine du même fichier qui prend `LOCK IN SHARE MODE` **sans**
-/// `FORCE INDEX` ne rend pas le motif de `lock_types_by_ids_in_tx` : si
+/// `FORCE INDEX` ne rend pas le motif de la requête commune [`REQUETE`] : si
 /// l'extracteur rendait les littéraux de tout le fichier, elle le rendrait.
 /// (Un `replace` global du motif dans le fichier serait vrai par construction.)
 #[test]
@@ -165,8 +182,164 @@ fn sonde_negative_l_extracteur_est_borne_a_la_fonction() {
         !voisine.contains("FORCE INDEX (PRIMARY)"),
         "l'extracteur déborde de la fonction nommée"
     );
-    let requete = litteraux_de(&source, LECTURE);
+    let requete = litteraux_de(&source, REQUETE);
     assert!(requete.contains("FORCE INDEX (PRIMARY)"));
+}
+
+/// Les occurrences de l'appel `nom(` dans `corps`, avec frontière d'identifiant
+/// (un `xroles_types_by_ids(` ne compte pas).
+fn appels_dans(corps: &str, nom: &str) -> usize {
+    let motif = format!("{nom}(");
+    let mut n = 0;
+    let mut depuis = 0;
+    while let Some(k) = corps[depuis..].find(&motif) {
+        let pos = depuis + k;
+        depuis = pos + motif.len();
+        let avant = corps[..pos].chars().last();
+        if avant.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+            continue;
+        }
+        n += 1;
+    }
+    n
+}
+
+/// `Err(raison)` si `lock_types_by_ids_in_tx` ne délègue pas **une** fois à la
+/// requête commune sous `Lecture::Verrouillante`, ou nomme `Lecture::Conseil`.
+fn delegation_sous_verrou(source: &str) -> Result<(), String> {
+    let corps = corps_masque(source, LECTURE);
+    let n = appels_dans(&corps, REQUETE);
+    if n != 1 {
+        return Err(format!("{REQUETE}( appelé {n} fois, attendu 1"));
+    }
+    if !corps.contains("Lecture::Verrouillante") {
+        return Err("Lecture::Verrouillante absente du corps".into());
+    }
+    if corps.contains("Lecture::Conseil") {
+        return Err("Lecture::Conseil présente dans le corps".into());
+    }
+    Ok(())
+}
+
+/// **Story 82-2a (AC-6, validation P7)** — `lock_types_by_ids_in_tx` (53-3)
+/// délègue à la requête commune sous `Lecture::Verrouillante` : un passage à
+/// `Lecture::Conseil` lirait les types **sans verrou** (#513, #669) en laissant
+/// verts les tests de requête et de l'appel.
+#[test]
+fn lock_types_by_ids_in_tx_delegue_sous_verrou() {
+    if let Err(e) = delegation_sous_verrou(&lire(ACCOUNTS)) {
+        panic!("{e}");
+    }
+}
+
+/// `source` où, dans le **seul intervalle du corps** de la fonction `nom`, les
+/// jetons `de` deviennent `vers` (et, si `permuter`, `vers` deviennent `de`).
+/// Le masque a la longueur de la source : ses positions valent pour elle.
+fn reecrire_dans_le_corps(source: &str, nom: &str, de: &str, vers: &str, permuter: bool) -> String {
+    let (_, masque) = decouper(source);
+    let (_, debut, fin) = fonctions(&masque)
+        .into_iter()
+        .find(|(n, _, _)| n == nom)
+        .unwrap_or_else(|| panic!("fonction {nom} introuvable"));
+    let corps = &source[debut..fin];
+    let reecrit = if permuter {
+        corps
+            .replace(de, "\u{0}JETON\u{0}")
+            .replace(vers, de)
+            .replace("\u{0}JETON\u{0}", vers)
+    } else {
+        corps.replace(de, vers)
+    };
+    format!("{}{reecrit}{}", &source[..debut], &source[fin..])
+}
+
+/// Sonde négative de la délégation : `Lecture::Verrouillante` réécrit en
+/// `Lecture::Conseil` **dans le seul corps** de `lock_types_by_ids_in_tx` (le
+/// jeton figure aussi ailleurs dans le fichier) fait rougir la garde.
+#[test]
+fn sonde_negative_la_delegation_sans_verrou_rougit() {
+    let source = lire(ACCOUNTS);
+    let sonde = reecrire_dans_le_corps(
+        &source,
+        LECTURE,
+        "Lecture::Verrouillante",
+        "Lecture::Conseil",
+        false,
+    );
+    assert_ne!(source, sonde, "la sonde n'a rien changé");
+    assert!(
+        sonde.contains("Lecture::Verrouillante"),
+        "le jeton doit rester ailleurs dans le fichier (sinon la sonde ne prouve pas la portée)"
+    );
+    assert!(
+        delegation_sous_verrou(&sonde).is_err(),
+        "la délégation sous Lecture::Conseil doit être vue"
+    );
+}
+
+/// `Err(raison)` si, dans le corps de la requête commune, le littéral qui porte
+/// `LOCK IN SHARE MODE` n'est pas précédé (dernier jeton `Lecture::` avant lui,
+/// dans le corps masqué) de `Lecture::Verrouillante`.
+fn bras_verrouillant(source: &str) -> Result<(), String> {
+    let (litteraux, masque) = decouper(source);
+    let (_, debut, fin) = fonctions(&masque)
+        .into_iter()
+        .find(|(n, _, _)| n == REQUETE)
+        .unwrap_or_else(|| panic!("fonction {REQUETE} introuvable"));
+    let porteurs: Vec<usize> = litteraux
+        .iter()
+        .filter(|l| l.debut >= debut && l.debut <= fin && l.texte.contains("LOCK IN SHARE MODE"))
+        .map(|l| l.debut)
+        .collect();
+    if porteurs.len() != 1 {
+        return Err(format!(
+            "{} littéral(aux) portant le verrou dans {REQUETE}, attendu 1",
+            porteurs.len()
+        ));
+    }
+    let avant = &masque[debut..porteurs[0]];
+    let Some(k) = avant.rfind("Lecture::") else {
+        return Err("aucun jeton Lecture:: avant le verrou".into());
+    };
+    if avant[k..].starts_with("Lecture::Verrouillante") {
+        Ok(())
+    } else {
+        Err(format!(
+            "le verrou suit {}",
+            avant[k..]
+                .split(|c: char| !(c.is_alphanumeric() || c == ':'))
+                .next()
+                .unwrap_or("")
+        ))
+    }
+}
+
+/// **Story 82-2a (AC-6, validation P7)** — le bras `Lecture::Verrouillante` du
+/// `match` de la requête commune est celui qui porte `LOCK IN SHARE MODE`.
+#[test]
+fn le_bras_verrouillant_porte_le_verrou() {
+    if let Err(e) = bras_verrouillant(&lire(ACCOUNTS)) {
+        panic!("{e}");
+    }
+}
+
+/// Sonde négative du bras : les deux noms de bras permutés dans le corps de la
+/// requête commune font rougir la garde.
+#[test]
+fn sonde_negative_les_bras_permutes_rougissent() {
+    let source = lire(ACCOUNTS);
+    let sonde = reecrire_dans_le_corps(
+        &source,
+        REQUETE,
+        "Lecture::Verrouillante",
+        "Lecture::Conseil",
+        true,
+    );
+    assert_ne!(source, sonde, "la sonde n'a rien changé");
+    assert!(
+        bras_verrouillant(&sonde).is_err(),
+        "les bras permutés doivent être vus"
+    );
 }
 
 /// Le corps **masqué** (commentaires et chaînes vides) de la fonction `nom`.

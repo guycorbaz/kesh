@@ -31,6 +31,7 @@ import {
 	type FxErrorCode,
 } from './fx';
 import { journalAmountPayload, readJournalAmount } from './balance';
+import { vatToPayload, type LineVatDraft } from './vat-lines';
 import type { CreateJournalEntryLineRequest, JournalEntryLineResponse } from './journal-entries.types';
 
 /** Provenance d'un cours envoyée par l'écran (jamais `revaluation`). */
@@ -187,7 +188,7 @@ export function rateSourceToSend(f: LineForeign, entryDate: string, dateChanged:
  * `debit`/`credit` son CHF dérivé. `null` si une valeur n'est pas envoyable.
  */
 export function lineToPayload(
-	line: FxLineLike & { projectId: number | null },
+	line: FxLineLike & { projectId: number | null; vat?: LineVatDraft },
 	entryDate: string,
 	dateChanged: boolean,
 ): CreateJournalEntryLineRequest | null {
@@ -200,6 +201,9 @@ export function lineToPayload(
 		credit,
 		projectId: line.projectId,
 	};
+	// Story 81-5a (AC-7) — le code TVA, par la fonction unique `vatToPayload`.
+	const vat = vatToPayload(line);
+	if (vat) out.vat = vat;
 	const f = line.foreign;
 	if (f) {
 		const amount = readForeignAmount(f.amount);

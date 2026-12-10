@@ -83,12 +83,15 @@ use rust_decimal::Decimal;
 use sqlx::mysql::MySqlPool;
 use sqlx::{QueryBuilder, Row};
 
+use kesh_core::accounting::freezes::{
+    self, EditPermission, EtatEcriture, FiscalYearFact, Gel, GelFacts, Gesture, LineAmounts,
+};
 use kesh_core::listing::{SortBy, SortDirection};
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::{
-    ForeignAmount, Journal, JournalEntry, JournalEntryLine, JournalEntryWithLines, NewJournalEntry,
-    NewJournalEntryLine, RateProvenance,
+    ForeignAmount, Journal, JournalEntry, JournalEntryLine, JournalEntryWithLines, LineVat,
+    NewJournalEntry, NewJournalEntryLine, RateProvenance,
 };
 use crate::errors::{
     ArchivedAccount, DbError, ExistingJournalEntry, ModificationBlocker, ModificationGuard,
@@ -99,15 +102,31 @@ use crate::repositories::duplicate_policy::DuplicatePolicy;
 use crate::repositories::journal_entry_fx::{self, PorteeDevises};
 use crate::util::search::escape_boolean_ft;
 
-const ENTRY_COLUMNS: &str = "id, company_id, fiscal_year_id, entry_number, entry_date, journal, description, \
+/// Colonnes d'un en-tête d'écriture. Visible du crate (Story 82-2a) : le geste
+/// « attributs de ligne » (`line_attributes`) lit l'en-tête entier sous verrou.
+pub(crate) const ENTRY_COLUMNS: &str = "id, company_id, fiscal_year_id, entry_number, entry_date, journal, description, \
      version, reverses_entry_id, created_at, updated_at";
+
+/// Les colonnes **propres** d'une ligne, qualifiées (`jel.`), sans la devise du
+/// compte — une macro pour que [`LINE_COLUMNS`] et [`LINE_OWN_COLUMNS`] n'en
+/// fassent qu'une liste (Story 82-2a, DRY).
+macro_rules! line_own_columns {
+    () => {
+        "jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
+         jel.project_id, jel.lettering_key, jel.lettering_origin, jel.amount_currency, jel.exchange_rate, \
+         jel.rate_source, jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount"
+    };
+}
 
 /// Colonnes d'une ligne, **qualifiées** (`jel.`), plus la devise du compte
 /// (`a.currency AS account_currency`, Story 37-3a, AC-2) : s'emploie toujours
 /// avec [`LINE_FROM`], qui porte la jointure.
-const LINE_COLUMNS: &str = "jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
-     jel.project_id, jel.lettering_key, jel.lettering_origin, jel.amount_currency, jel.exchange_rate, \
-     jel.rate_source, a.currency AS account_currency";
+const LINE_COLUMNS: &str = concat!(line_own_columns!(), ", a.currency AS account_currency");
+
+/// Les colonnes propres d'une ligne, **sans jointure** (Story 82-2a) : pour une
+/// lecture `FOR UPDATE` des lignes seules — la jointure de [`LINE_FROM`] y
+/// verrouillerait aussi les comptes. La devise du compte s'y lit à part.
+pub(crate) const LINE_OWN_COLUMNS: &str = line_own_columns!();
 
 /// Source des lectures de lignes (Story 37-3a, AC-2) : la ligne et son compte,
 /// dont elle lit la devise. Lectures **non verrouillantes** seulement — sous
@@ -135,6 +154,16 @@ fn take_controlled_currencies(
     }
 }
 
+/// La ligne, déjà lue, est-elle une ligne de **réévaluation** de change ? Le
+/// critère de [`has_revaluation_line`] (`BINARY rate_source = 'revaluation'`,
+/// comparaison à l'octet), en Rust — partagé par le geste « attributs de
+/// ligne » (82-2a) et la liste du recodage (Story 82-3b, AC-2), qui lisent les
+/// lignes avant de juger.
+pub(crate) fn est_ligne_de_reevaluation(l: &JournalEntryLine) -> bool {
+    l.rate_source.as_deref()
+        == Some(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
+}
+
 /// L'écriture porte-t-elle une ligne de réévaluation (Story 37-3a, AC-7) ?
 async fn has_revaluation_line(
     conn: &mut sqlx::MySqlConnection,
@@ -142,9 +171,10 @@ async fn has_revaluation_line(
 ) -> Result<bool, DbError> {
     sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM journal_entry_lines \
-         WHERE entry_id = ? AND BINARY rate_source = 'revaluation'",
+         WHERE entry_id = ? AND BINARY rate_source = ?",
     )
     .bind(entry_id)
+    .bind(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
     .fetch_one(conn)
     .await
     .map(|n| n > 0)
@@ -154,9 +184,14 @@ async fn has_revaluation_line(
 /// Insère les lignes d'une écriture (Story 37-3a, AC-2) — les deux seuls
 /// `INSERT INTO journal_entry_lines` de production, [`create_in_tx_inner`] et
 /// [`update_in_tx`], passent ici. Une ligne en devise écrit ses trois colonnes
-/// (jamais de devise) ; une ligne CHF ne les nomme pas, ce qui garde l'`INSERT`
-/// valide sur un schéma de test monté avant la migration
-/// `20261114000003` (même raison que `reverses_entry_id`, étape 4).
+/// (jamais de devise) ; une ligne CHF ne les nomme pas.
+///
+/// **Colonnes de TVA (Story tva1-4a, AC-3)** : les deux `INSERT` écrivent
+/// toujours les quatre colonnes de TVA (`NULL` liés pour une ligne sans
+/// `vat`). Un schéma de test monté avant la migration `20261204000001` ne
+/// convient donc plus tel quel : les montages des bases antérieures
+/// (`tests/common/mod.rs`) y posent les colonnes neuves, comme celles des
+/// lignes en devise (P6).
 ///
 /// Une ligne en devise sans provenance est un invariant violé.
 async fn insert_lines(
@@ -168,12 +203,18 @@ async fn insert_lines(
     for (idx, line) in lines.iter().enumerate() {
         let line_order = (idx as i32) + 1;
         let project_id = line.project_id.or(document_project_id);
+        let vat = line.vat.as_ref();
+        let vat_code_id = vat.map(|v| v.code_id);
+        let vat_role = vat.map(|v| v.role.as_str());
+        let vat_group = vat.map(|v| v.group);
+        let vat_base_amount = vat.and_then(|v| v.base_amount);
         match &line.foreign {
             None => {
                 sqlx::query(
                     "INSERT INTO journal_entry_lines \
-                     (entry_id, account_id, line_order, debit, credit, project_id) \
-                     VALUES (?, ?, ?, ?, ?, ?)",
+                     (entry_id, account_id, line_order, debit, credit, project_id, \
+                      vat_code_id, vat_role, vat_group, vat_base_amount) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(entry_id)
                 .bind(line.account_id)
@@ -181,6 +222,10 @@ async fn insert_lines(
                 .bind(line.debit)
                 .bind(line.credit)
                 .bind(project_id)
+                .bind(vat_code_id)
+                .bind(vat_role)
+                .bind(vat_group)
+                .bind(vat_base_amount)
                 .execute(&mut **tx)
                 .await
                 .map_err(map_db_error)?;
@@ -195,8 +240,9 @@ async fn insert_lines(
                 sqlx::query(
                     "INSERT INTO journal_entry_lines \
                      (entry_id, account_id, line_order, debit, credit, project_id, \
-                      amount_currency, exchange_rate, rate_source) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      amount_currency, exchange_rate, rate_source, \
+                      vat_code_id, vat_role, vat_group, vat_base_amount) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(entry_id)
                 .bind(line.account_id)
@@ -207,6 +253,10 @@ async fn insert_lines(
                 .bind(f.amount)
                 .bind(f.rate)
                 .bind(source.as_str())
+                .bind(vat_code_id)
+                .bind(vat_role)
+                .bind(vat_group)
+                .bind(vat_base_amount)
                 .execute(&mut **tx)
                 .await
                 .map_err(map_db_error)?;
@@ -266,12 +316,25 @@ async fn insert_lines(
 ///
 /// Précondition : `account_ids` non vide (garanti par les callers, qui rejettent
 /// une écriture sans lignes en amont — un `IN ()` serait du SQL invalide).
+///
+/// **Rend aussi le rôle et le type de chaque compte, en texte** (Story tva1-4b,
+/// AC-4) : la même requête, au même verrou partagé, lit deux colonnes de plus —
+/// un changement de rôle ou de type d'un compte se sérialise ainsi avec
+/// l'`INSERT` des lignes. Ils ne s'analysent que si le contrôle de TVA court
+/// (`vat_lines::controler_lignes`) ; le type de la table des devises ne change
+/// pas.
 async fn validate_lines_accounts_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     account_ids: &[i64],
     enforce_postable: bool,
-) -> Result<std::collections::HashMap<i64, Option<String>>, DbError> {
+) -> Result<
+    (
+        std::collections::HashMap<i64, Option<String>>,
+        super::vat_lines::RolesEtTypes,
+    ),
+    DbError,
+> {
     let placeholders = account_ids
         .iter()
         .map(|_| "?")
@@ -280,11 +343,19 @@ async fn validate_lines_accounts_in_tx(
     // Ni `active` ni `postable` dans le `WHERE` : la raison d'un refus se
     // décide ci-dessous, en Rust (Story 15-5a).
     let accounts_sql = format!(
-        "SELECT id, number, active, postable, currency FROM accounts \
+        "SELECT id, number, active, postable, currency, role, account_type FROM accounts \
          WHERE company_id = ? AND id IN ({placeholders}) LOCK IN SHARE MODE"
     );
 
-    type Row = (i64, String, bool, bool, Option<String>);
+    type Row = (
+        i64,
+        String,
+        bool,
+        bool,
+        Option<String>,
+        Option<String>,
+        String,
+    );
     let mut q = sqlx::query_as::<_, Row>(&accounts_sql).bind(company_id);
     for id in account_ids {
         q = q.bind(id);
@@ -296,12 +367,14 @@ async fn validate_lines_accounts_in_tx(
     unique_requested.dedup();
 
     // (1) Absent (inconnu / autre société) ou archivé — prime sur tout.
-    if found.len() != unique_requested.len() || found.iter().any(|(_, _, active, _, _)| !active) {
+    if found.len() != unique_requested.len() || found.iter().any(|r| !r.2) {
         return Err(DbError::InactiveOrInvalidAccounts);
     }
-    let devises: std::collections::HashMap<i64, Option<String>> = found
+    let devises: std::collections::HashMap<i64, Option<String>> =
+        found.iter().map(|r| (r.0, r.4.clone())).collect();
+    let roles_types: super::vat_lines::RolesEtTypes = found
         .iter()
-        .map(|(id, _, _, _, currency)| (*id, currency.clone()))
+        .map(|r| (r.0, (r.5.clone(), r.6.clone())))
         .collect();
 
     // (2) Story 47-1 (AC-6, R4) — les comptes désignés comme MIROIR par un
@@ -342,16 +415,16 @@ async fn validate_lines_accounts_in_tx(
     // message (`ACCOUNT_NOT_POSTABLE`).
     let non_postable: Vec<NonPostableAccount> = found
         .into_iter()
-        .filter(|(id, _, _, postable, _)| (enforce_postable && !postable) || mirrors.contains(id))
-        .map(|(account_id, account_number, _, _, _)| NonPostableAccount {
-            account_id,
-            account_number,
+        .filter(|r| (enforce_postable && !r.3) || mirrors.contains(&r.0))
+        .map(|r| NonPostableAccount {
+            account_id: r.0,
+            account_number: r.1,
         })
         .collect();
     if !non_postable.is_empty() {
         return Err(DbError::accounts_not_postable(non_postable));
     }
-    Ok(devises)
+    Ok((devises, roles_types))
 }
 
 /// Crée une écriture comptable (en-tête + lignes) dans une transaction
@@ -623,6 +696,25 @@ async fn create_in_tx_inner(
     .await
     .map_err(map_db_error)?;
 
+    // Étape 1-gel (Story 88-1b, AC-4) : LIRE les bornes de gel des comptes
+    // des lignes, juste après le verrou de l'exercice et AVANT la lecture
+    // ordinaire de l'étape 0-bis. Lecture VERROUILLANTE (`LOCK IN SHARE MODE`,
+    // scopée par société) : elle ne fait pas naître l'instantané `REPEATABLE
+    // READ`, que l'étape 0-bis continue de faire naître après l'attente de
+    // l'exercice ; et une pose de gel concurrente (`FOR UPDATE` sur le compte)
+    // se sérialise avec cette création. Ordre des verrous inchangé : exercice,
+    // puis comptes en partagé. La lecture se fait ici ; le refus se juge à son
+    // rang (AC-5 bis) — gel complet après `DateOutsideFiscalYear`, gel des
+    // montants après le verrou de période.
+    let comptes_des_lignes: Vec<i64> = new.lines.iter().map(|l| l.account_id).collect();
+    let bornes_gel = super::accounts::freeze_bounds_in_tx(
+        tx,
+        new.company_id,
+        &comptes_des_lignes,
+        Lecture::Verrouillante,
+    )
+    .await?;
+
     // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période —
     // **après** le verrou de l'exercice (Story 53-1a, D3).
     //
@@ -656,15 +748,21 @@ async fn create_in_tx_inner(
     let exercice_multi_devises = fy_row.as_ref().is_some_and(|r| r.4);
     match fy_row {
         None => return Err(DbError::NotFound),
-        Some((_, status, _, _, _)) if status == "Closed" => return Err(DbError::FiscalYearClosed),
-        Some((_, _, fy_start, fy_end, _)) => {
+        Some((_, status, fy_start, fy_end, _)) => {
+            // Story 88-2 (AC-3) — le RANG PRÉCOCE des exercices, une décision :
+            // `writer_refusal` sur les seuls gels d'exercice (ni borne des
+            // livres, pourtant lue, ni bornes de compte : le verrou parlerait
+            // ici). L'exercice postérieur ne se lit que si celui de l'écriture
+            // est ouvert (lecture conditionnelle inchangée).
+            //
             // Étape 1-a (Story 15-12b, #543) — LE FILET : un exercice
             // POSTÉRIEUR est clos. Le bilan est cumulatif depuis l'origine
             // (`kesh-report/src/balance_sheet.rs`) : une écriture créée ici
             // changerait en silence le bilan de l'exercice clos. Précédence,
             // celle du `PUT` : `NotFound` → `FISCAL_YEAR_CLOSED` →
             // `LATER_FISCAL_YEAR_CLOSED` → `DATE_OUTSIDE_FISCAL_YEAR` →
-            // `PERIOD_LOCKED`.
+            // `ACCOUNT_FROZEN` (gel complet, Story 88-1b) → `PERIOD_LOCKED`
+            // → `ACCOUNT_FROZEN` (gel des montants).
             //
             // ⚠️ Lecture NON verrouillante, et c'est un choix (C89, C100) : la
             // sûreté repose sur (α) l'invariant I du module `fiscal_years`, vrai
@@ -679,14 +777,22 @@ async fn create_in_tx_inner(
             // dix-neuf routes qui créent une écriture, sans gain de garantie.
             // Angle mort assumé : la restauration EN VOL (doc-comment du module
             // `fiscal_years`).
-            if let Some(later) =
-                super::fiscal_years::find_later_closed(tx, new.company_id, fy_start).await?
-            {
-                return Err(DbError::LaterFiscalYearClosed {
-                    fiscal_year_id: later.id,
-                    fiscal_year_name: later.name,
-                });
-            }
+            let closed = status == "Closed";
+            let later_closed = if closed {
+                None
+            } else {
+                super::fiscal_years::find_later_closed(tx, new.company_id, fy_start)
+                    .await?
+                    .map(|later| (later.id, later.name))
+            };
+            refuse_frozen(
+                &fiscal_year_facts(closed, later_closed),
+                &[EtatEcriture {
+                    date: new.entry_date,
+                    account_ids: &comptes_des_lignes,
+                }],
+                Gesture::Amounts,
+            )?;
             // Garde défensive symétrique à l'étape 5 de `update` — l'invariant
             // `entry_date ∈ [fy_start, fy_end]` est ce dont dépend l'équation du
             // bilan cumulatif (Story 14-1 Dev Note 4) : l'actif/passif cumulés
@@ -701,8 +807,23 @@ async fn create_in_tx_inner(
         }
     }
 
-    // Étape 1-bis (Story 24-4c, #380) : LE VERROU DE PÉRIODE, évalué en dernier
-    // des trois refus de date (cf. étape 0-bis).
+    // Étapes 1-ter, 1-bis et 1-quater — Story 88-2 (AC-3) : la POSITION DU
+    // VERROU DE PÉRIODE, **un** appel à `writer_refusal` sur tous les gels de
+    // l'état proposé (gel complet, verrou de période, gel des montants), qui
+    // rend la cause au rang :
+    //
+    // - 1-ter (Story 88-1b, AC-4, AC-5 bis) : le GEL COMPLET d'un compte des
+    //   lignes, juste avant le verrou de période — le plus strict l'emporte : il
+    //   refuse tout et se lève comme le verrou. Un compte inconnu ou d'une autre
+    //   société n'a pas de borne (son refus reste celui de l'étape 2) ; un compte
+    //   ARCHIVÉ de la société, gelé, rend `ACCOUNT_FROZEN` avant
+    //   `INACTIVE_OR_INVALID_ACCOUNTS` (conséquence assumée du rang). ⚠️ La
+    //   contre-passation traverse cette garde comme le verrou : datée après la
+    //   borne, elle passe ; datée de l'origine gelée (annulations `OriginDate`),
+    //   elle est refusée ici.
+    //
+    // - 1-bis (Story 24-4c, #380) : LE VERROU DE PÉRIODE, évalué en dernier
+    //   des trois refus de date (cf. étape 0-bis).
     //
     // ⛔ Le seuil est INCLUSIF : une borne au 31.03 verrouille le 31.03. C'est
     // ce que « jusqu'au 31 mars inclus » veut dire, et l'écart d'un jour est
@@ -718,14 +839,21 @@ async fn create_in_tx_inner(
     // l'exercice suivant est datée du premier jour de cet exercice, qui peut se
     // trouver dans la période verrouillée — elle est alors refusée ici, en
     // `PeriodLocked`, comme toute écriture.
-    if let Some(locked_through) = books_locked_through
-        && new.entry_date <= locked_through
-    {
-        return Err(DbError::PeriodLocked {
-            locked_through,
-            attempted: new.entry_date,
-        });
-    }
+    //
+    // - 1-quater (Story 88-1b, AC-4, AC-5 bis) : le GEL DES MONTANTS, juste
+    //   après le verrou de période — une création (`Amounts`) y est refusée.
+    refuse_frozen(
+        &GelFacts {
+            books_locked_through,
+            accounts: bornes_gel,
+            ..GelFacts::default()
+        },
+        &[EtatEcriture {
+            date: new.entry_date,
+            account_ids: &comptes_des_lignes,
+        }],
+        Gesture::Amounts,
+    )?;
 
     // Étape 2 : vérifier que tous les comptes existent, appartiennent
     // à la company, sont actifs et (saisie manuelle seulement) postables.
@@ -739,7 +867,7 @@ async fn create_in_tx_inner(
     // Validation factorisée (helper rollback-agnostique). La garde de
     // postabilité dépend de `enforce_postable` (D-A0) ; un compte non imputable
     // est refusé sous son nom, `AccountsNotPostable` (Story 15-5a).
-    let devises =
+    let (devises, roles_types) =
         validate_lines_accounts_in_tx(tx, new.company_id, &account_ids, enforce_postable).await?;
 
     // Étape 2-bis (Story 37-3a, AC-4 rangs 2 à 4) : le contrôle central des
@@ -759,6 +887,31 @@ async fn create_in_tx_inner(
         &mut new.lines,
     )
     .await?;
+
+    // Étape 2-ter (Story tva1-4b, AC-4, AC-5) : les contrôles de fond d'une
+    // écriture CODÉE — réglage TVA de la date, codes, taux —, après les comptes
+    // et les devises, avant le compteur et la règle anti-doublon (qui reste le
+    // dernier refus). Le verrou de période (étape 1-bis) les précède déjà : à la
+    // création, l'ordre des étapes n'est pas celui du `PUT`. ⛔ Ni lecture ni
+    // contrôle sans ligne codée, ni pour une contre-passation (C-4-10 : elle
+    // recopie les attributs sans contrôle) — `controle_tva_requis` est la seule
+    // porte.
+    let vat_warnings = if kesh_core::accounting::vat_lines::controle_tva_requis(
+        new.lines.iter().map(|l| l.vat.as_ref()),
+        reverses_entry_id.is_some(),
+    ) {
+        super::vat_lines::controler_lignes(
+            tx,
+            new.company_id,
+            new.entry_date,
+            &new.lines,
+            &roles_types,
+            &std::collections::HashSet::new(),
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
 
     // Étape 3 : consommer le prochain entry_number au COMPTEUR.
     //
@@ -901,7 +1054,8 @@ async fn create_in_tx_inner(
     // Étape 8 (Story 3.5) : INSERT audit_log avant le COMMIT.
     // Le caller qui appelle create_in_tx peut ajouter son propre audit
     // (ex. validate_invoice ajoute « invoice.validated » en complément).
-    let snapshot = entry_snapshot_json(&entry, &lines);
+    let mut snapshot = entry_snapshot_json(&entry, &lines);
+    with_vat_warnings(&mut snapshot, &vat_warnings);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -933,7 +1087,30 @@ async fn create_in_tx_inner(
         .await?;
     }
 
-    Ok(JournalEntryWithLines { entry, lines })
+    Ok(JournalEntryWithLines {
+        entry,
+        lines,
+        vat_warnings,
+    })
+}
+
+/// Story tva1-4b (AC-5, principe 5 de la conception) — pose la clé
+/// `vatWarnings` à la **racine** des détails d'audit d'une écriture quand il y a
+/// des avertissements de TVA ; sans avertissement, les détails restent ceux
+/// d'avant la story, à l'octet.
+pub(crate) fn with_vat_warnings(
+    details: &mut serde_json::Value,
+    warnings: &[kesh_core::accounting::vat_lines::AvertissementTva],
+) {
+    if warnings.is_empty() {
+        return;
+    }
+    if let Some(o) = details.as_object_mut() {
+        o.insert(
+            "vatWarnings".into(),
+            super::vat_lines::avertissements_json(warnings),
+        );
+    }
 }
 
 /// La clé d'égalité d'une ligne pour la règle anti-doublon (Story 53-1a, D1) :
@@ -1289,7 +1466,11 @@ pub async fn find_by_id(
         .await
         .map_err(map_db_error)?;
 
-    Ok(Some(JournalEntryWithLines { entry, lines }))
+    Ok(Some(JournalEntryWithLines {
+        entry,
+        lines,
+        vat_warnings: Vec::new(),
+    }))
 }
 
 /// Limites hard sur la pagination (borne défensive, la source canonique
@@ -1496,7 +1677,11 @@ pub async fn list_by_company_paginated(
             .fetch_all(pool)
             .await
             .map_err(map_db_error)?;
-        items.push(JournalEntryWithLines { entry, lines });
+        items.push(JournalEntryWithLines {
+            entry,
+            lines,
+            vat_warnings: Vec::new(),
+        });
     }
 
     Ok(JournalEntryListResult {
@@ -1513,7 +1698,13 @@ pub async fn list_by_company_paginated(
 /// Contient les champs utiles pour une reconstitution partielle :
 /// id, entryNumber, entryDate, journal, description, version, lines.
 /// Les montants sont sérialisés comme strings (évite erreurs d'arrondi JSON).
-fn entry_snapshot_json(entry: &JournalEntry, lines: &[JournalEntryLine]) -> serde_json::Value {
+///
+/// Visible du crate (Story 82-2a, AC-8) : l'audit du geste « attributs de
+/// ligne » porte le même instantané que le `PUT`.
+pub(crate) fn entry_snapshot_json(
+    entry: &JournalEntry,
+    lines: &[JournalEntryLine],
+) -> serde_json::Value {
     serde_json::json!({
         "id": entry.id,
         "entryNumber": entry.entry_number,
@@ -1544,6 +1735,20 @@ fn line_snapshot_json(l: &JournalEntryLine) -> serde_json::Value {
             "rate": f.rate.normalize().to_string(),
             "rateSource": f.source.as_str(),
         });
+    }
+    // Story tva1-4a (AC-3) : la clé `vat` n'est posée que pour une ligne codée
+    // — l'audit d'une écriture sans TVA reste identique à l'octet. Lue sur les
+    // colonnes (un rôle illisible s'écrit tel quel, il ne disparaît pas).
+    if let Some(code_id) = l.vat_code_id {
+        let mut vat = serde_json::json!({
+            "codeId": code_id,
+            "role": l.vat_role,
+            "group": l.vat_group,
+        });
+        if let Some(base) = l.vat_base_amount {
+            vat["baseAmount"] = serde_json::Value::String(base.to_string());
+        }
+        v["vat"] = vat;
     }
     v
 }
@@ -1684,19 +1889,107 @@ pub fn modification_refusal(guard: ModificationGuard) -> DbError {
     }
 }
 
-/// Mode de lecture de `lettering_guard` — **une** requête, un paramètre :
-/// pas deux fonctions qui divergeraient.
+// ---------------------------------------------------------------------------
+// Story 88-2 — les gels, une décision (`kesh_core::accounting::freezes`)
+// ---------------------------------------------------------------------------
+
+/// Les faits du **rang précoce** d'un écrivain (AC-3) : l'exercice de
+/// l'écriture (statut seul — les écrivains ne lisent pas son nom) et
+/// l'exercice postérieur clos. ⛔ Ni borne des livres ni bornes de compte : le
+/// verrou de période et les gels de compte parlent à leur propre position.
+fn fiscal_year_facts(closed: bool, later_closed: Option<(i64, String)>) -> GelFacts {
+    GelFacts {
+        fiscal_year: Some(FiscalYearFact { closed, name: None }),
+        later_closed,
+        ..GelFacts::default()
+    }
+}
+
+/// **La** conversion d'un gel en refus d'écrivain (Story 88-2, AC-3), avec la
+/// date tentée de l'état qui porte ce gel. Les gels de compte passent par le
+/// constructeur unique de [`DbError::AccountFrozen`]
+/// (`accounts::freeze_refusal`).
 ///
-/// Privé au module (revue de code P1, B-3/E-1) : ses trois appelants sont ici.
+/// `VatReturnFiled`, inerte jusqu'à TVA-4.1, n'est jamais construit en
+/// production : s'il l'était, c'est une erreur d'intégration — journalisée et
+/// rendue en `Invariant`, jamais un `unreachable!()` (§ *Pattern batch* de
+/// `CLAUDE.md`).
+pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
+    match gel {
+        Gel::FiscalYearClosed { .. } => DbError::FiscalYearClosed,
+        Gel::LaterFiscalYearClosed {
+            fiscal_year_id,
+            fiscal_year_name,
+        } => DbError::LaterFiscalYearClosed {
+            fiscal_year_id: *fiscal_year_id,
+            fiscal_year_name: fiscal_year_name.clone(),
+        },
+        Gel::PeriodLocked { through } => DbError::PeriodLocked {
+            locked_through: *through,
+            attempted,
+        },
+        Gel::AccountFrozenFull { .. } | Gel::AccountFrozenAmounts { .. } => match gel.frozen_by() {
+            Some(by) => super::accounts::freeze_refusal(by, attempted),
+            None => DbError::Invariant(format!("gel de compte sans compte : {gel:?}")),
+        },
+        Gel::VatReturnFiled { .. } => {
+            tracing::error!(
+                ?gel,
+                "gel VatReturnFiled construit en production avant TVA-4.1 (variante inerte)"
+            );
+            DbError::Invariant(
+                "décompte de TVA déposé : variante inerte jusqu'à TVA-4.1, aucun refus à rendre"
+                    .into(),
+            )
+        }
+    }
+}
+
+/// **Une** décision d'écrivain (Story 88-2, AC-1 bis, AC-3) : les gels de
+/// chaque état (`gels_from_facts`, un appel par état), concaténés dans l'ordre
+/// reçu — au `PUT`, « avant » puis « après » —, jugés par **un** appel à
+/// `writer_refusal` ; la cause retenue est convertie en refus avec la date de
+/// son état. Tout verdict autre que `Allowed` est un refus : l'écrivain n'a
+/// aucun canal d'accusé.
+fn refuse_frozen(
+    faits: &GelFacts,
+    etats: &[EtatEcriture<'_>],
+    geste: Gesture,
+) -> Result<(), DbError> {
+    let mut gels: Vec<Gel> = Vec::new();
+    let mut dates: Vec<NaiveDate> = Vec::new();
+    for etat in etats {
+        for gel in freezes::gels_from_facts(faits, *etat) {
+            gels.push(gel);
+            dates.push(etat.date);
+        }
+    }
+    match freezes::writer_refusal(&gels, geste) {
+        Some(i) => Err(refusal_of(&gels[i], dates[i])),
+        None => Ok(()),
+    }
+}
+
+/// Mode de lecture d'une garde — **une** requête, un paramètre : pas deux
+/// fonctions qui divergeraient. Employé par `lettering_guard` (ce module) et,
+/// depuis la Story 88-1b, par la lecture des bornes de gel
+/// (`accounts::freeze_bounds_in_tx`), si bien que le refus d'un geste et la
+/// prédiction d'une lecture lisent par le même code.
+///
+/// Visible du crate (Story 88-1b, AC-3) : appelants dans `journal_entries`,
+/// `accounts`, `letterings` et `project_reassignment`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Lecture {
-    /// `FOR UPDATE` — dans les transactions du `PUT` et du `DELETE`, sous le
-    /// verrou de l'en-tête (défense en profondeur : une lecture courante ne
-    /// dépend d'aucune vue).
+pub(crate) enum Lecture {
+    /// Lecture verrouillante, dont le verrou est celui de l'appelant (`FOR
+    /// UPDATE` pour les lignes du lettrage, `LOCK IN SHARE MODE` pour les
+    /// bornes d'un compte) — dans les transactions des gestes, sous le verrou
+    /// de l'en-tête (défense en profondeur : une lecture courante ne dépend
+    /// d'aucune vue).
     Verrouillante,
-    /// Sans verrou — [`modification_blocker`], dans la transaction de lecture
-    /// de la route : l'écran conseille, le `PUT` tranche. Une lecture
-    /// verrouillante y attendrait derrière tout lettrage en cours.
+    /// Sans verrou — [`modification_blocker`] et la lecture détaillée d'un
+    /// lettrage (`letterings::find_group_detail`), dans la transaction de
+    /// lecture de la route : l'écran conseille, le geste tranche. Une lecture
+    /// verrouillante y attendrait derrière tout geste en cours.
     Conseil,
 }
 
@@ -1758,11 +2051,165 @@ async fn lettering_guard(
         }))
 }
 
-/// **Motif d'écran** (Story 15-8a, D8) : pourquoi la fiche n'offre pas
-/// « Modifier ». Ordre = celui des refus du `PUT` qui ne dépendent pas du
+/// Ce que l'écran dit d'une écriture (Story 88-2, AC-6) : le motif qui
+/// interdit de la modifier ([`ModificationBlocker`], `None` : modifiable) et,
+/// geste par geste, ce que ses gels permettent ([`EditPermission`]) — **un**
+/// calcul, sur les mêmes faits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModificationState {
+    pub blocker: Option<ModificationBlocker>,
+    pub permission: EditPermission,
+}
+
+/// **La** lecture des faits de gel d'une écriture **existante**, pour l'écran
+/// seul (Story 88-2, AC-2) : l'exercice et son nom, l'exercice postérieur clos
+/// (lu seulement si l'exercice de l'écriture est ouvert, comme avant), la borne
+/// des livres, les bornes des comptes de ses lignes — scopés par société, en
+/// [`Lecture::Conseil`] (aucun verrou), dans la transaction de lecture de
+/// l'appelant. Rend aussi la date et les comptes de l'écriture (son état).
+///
+/// ⛔ Les écrivains ne l'appellent pas : ils lisent leurs faits à leurs rangs,
+/// sous leurs verrous.
+async fn screen_freeze_facts(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    id: i64,
+) -> Result<(GelFacts, NaiveDate, Vec<i64>), DbError> {
+    screen_freeze_facts_many(conn, company_id, &[id])
+        .await?
+        .remove(&id)
+        .ok_or(DbError::NotFound)
+}
+
+/// Les faits d'écran d'une écriture : ses faits de gel, sa date et les
+/// comptes de ses lignes ([`screen_freeze_facts_many`]).
+pub(crate) type FaitsEcran = (GelFacts, NaiveDate, Vec<i64>);
+
+/// [`screen_freeze_facts`] **en lot** (Story 82-3b, AC-3) : les faits d'écran
+/// de plusieurs écritures en un **nombre borné** de requêtes, quel que soit le
+/// nombre d'écritures — les écritures et leurs exercices (une requête),
+/// l'exercice postérieur clos **par exercice ouvert distinct**, la borne des
+/// livres (une), les comptes des lignes (une), les bornes de gel de tous ces
+/// comptes (une, [`super::accounts::freeze_bounds_in_tx`] en
+/// [`Lecture::Conseil`]). Sans verrou, dans la transaction de lecture de
+/// l'appelant ; scopé par société. Une écriture absente (ou d'une autre
+/// société) manque au résultat. Les faits de chaque écriture sont **ceux**
+/// de la lecture unitaire : bornes des seuls comptes de ses lignes.
+pub(crate) async fn screen_freeze_facts_many(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entry_ids: &[i64],
+) -> Result<std::collections::HashMap<i64, FaitsEcran>, DbError> {
+    use std::collections::HashMap;
+    let mut ids = entry_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let marques = vec!["?"; ids.len()].join(", ");
+    let sql = format!(
+        "SELECT je.id, fy.id, fy.status, fy.start_date, fy.name, je.entry_date \
+         FROM journal_entries je \
+         JOIN fiscal_years fy ON fy.id = je.fiscal_year_id AND fy.company_id = je.company_id \
+         WHERE je.company_id = ? AND je.id IN ({marques})"
+    );
+    type Ligne = (i64, i64, String, NaiveDate, String, NaiveDate);
+    let mut q = sqlx::query_as::<_, Ligne>(&sql).bind(company_id);
+    for id in &ids {
+        q = q.bind(id);
+    }
+    let ecritures = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    if ecritures.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    // L'exercice postérieur clos, une lecture par exercice ouvert distinct.
+    let mut posterieurs: HashMap<i64, Option<(i64, String)>> = HashMap::new();
+    for (_, fy_id, status, start, _, _) in &ecritures {
+        if status == "Closed" || posterieurs.contains_key(fy_id) {
+            continue;
+        }
+        let later = super::fiscal_years::find_later_closed(&mut *conn, company_id, *start)
+            .await?
+            .map(|later| (later.id, later.name));
+        posterieurs.insert(*fy_id, later);
+    }
+    let books_locked_through: Option<NaiveDate> =
+        sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
+            .bind(company_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(map_db_error)?
+            .flatten();
+    let presentes: Vec<i64> = ecritures.iter().map(|e| e.0).collect();
+    let sql = format!(
+        "SELECT entry_id, account_id FROM journal_entry_lines WHERE entry_id IN ({})",
+        vec!["?"; presentes.len()].join(", ")
+    );
+    let mut q = sqlx::query_as::<_, (i64, i64)>(&sql);
+    for id in &presentes {
+        q = q.bind(id);
+    }
+    let mut comptes_par_ecriture: HashMap<i64, Vec<i64>> = HashMap::new();
+    for (entry_id, account_id) in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
+        comptes_par_ecriture
+            .entry(entry_id)
+            .or_default()
+            .push(account_id);
+    }
+    let tous: Vec<i64> = comptes_par_ecriture.values().flatten().copied().collect();
+    let bornes =
+        super::accounts::freeze_bounds_in_tx(conn, company_id, &tous, Lecture::Conseil).await?;
+
+    let mut out = HashMap::with_capacity(ecritures.len());
+    for (id, fy_id, status, _, fy_name, entry_date) in ecritures {
+        let closed = status == "Closed";
+        let comptes = comptes_par_ecriture.remove(&id).unwrap_or_default();
+        let accounts = bornes
+            .iter()
+            .filter(|(a, _, _)| comptes.contains(a))
+            .cloned()
+            .collect();
+        let later_closed = if closed {
+            None
+        } else {
+            posterieurs.get(&fy_id).cloned().flatten()
+        };
+        out.insert(
+            id,
+            (
+                GelFacts {
+                    fiscal_year: Some(FiscalYearFact {
+                        closed,
+                        name: Some(fy_name),
+                    }),
+                    later_closed,
+                    books_locked_through,
+                    accounts,
+                    vat_returns_filed: Vec::new(),
+                },
+                entry_date,
+                comptes,
+            ),
+        );
+    }
+    Ok(out)
+}
+
+/// **Motif d'écran et permission** (Story 15-8a, D8 ; Story 88-2, AC-6) :
+/// pourquoi la fiche n'offre pas « Modifier », et ce que les gels permettent.
+///
+/// Les faits se lisent **une fois** ([`screen_freeze_facts`]) et deviennent
+/// l'[`EditPermission`] ; le motif se lit sur ce même calcul pour ses rangs de
+/// gel. Ordre du motif = celui des refus du `PUT` qui ne dépendent pas du
 /// corps : exercice clos, exercice postérieur clos, garde d'écriture
-/// ([`modification_guard`]), verrou de période sur la date **présente**, puis
-/// la marque de lettrage (`lettering_guard`, Story 15-1a-ii), en dernier.
+/// ([`modification_guard`]), réévaluation, **gel complet d'un compte** (Story
+/// 88-2, juste avant le verrou), verrou de période sur la date **présente**,
+/// puis la marque de lettrage (`lettering_guard`, Story 15-1a-ii), en dernier.
+/// Le gel des montants ne produit **aucun** motif : un `PUT` d'attributs y
+/// passe ; c'est `permission.amounts` qui dit qu'on n'y supprime ni ne déplace
+/// rien.
 ///
 /// Lecture **sans verrou**, dans la transaction de lecture de l'appelant —
 /// un instantané pour toutes ses lectures (Story 15-1b-0, D2 ; en `REPEATABLE
@@ -1774,62 +2221,75 @@ async fn lettering_guard(
 /// lecture ; le type fait du compilateur la garde de ce lecteur.
 ///
 /// Écriture introuvable (ou d'une autre société) → [`DbError::NotFound`].
+pub async fn modification_state(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<ModificationState, DbError> {
+    let conn: &mut sqlx::MySqlConnection = tx;
+
+    let (faits, entry_date, comptes) = screen_freeze_facts(&mut *conn, company_id, id).await?;
+    let permission = freezes::edit_permission(&freezes::gels_from_facts(
+        &faits,
+        EtatEcriture {
+            date: entry_date,
+            account_ids: &comptes,
+        },
+    ));
+    let gel = |pred: fn(&Gel) -> bool| permission.freezes.iter().find(|g| pred(g)).cloned();
+
+    let blocker = 'motif: {
+        if gel(|g| matches!(g, Gel::FiscalYearClosed { .. })).is_some() {
+            break 'motif Some(ModificationBlocker::FiscalYearClosed);
+        }
+        if let Some(Gel::LaterFiscalYearClosed {
+            fiscal_year_name, ..
+        }) = gel(|g| matches!(g, Gel::LaterFiscalYearClosed { .. }))
+        {
+            break 'motif Some(ModificationBlocker::LaterFiscalYearClosed { fiscal_year_name });
+        }
+        if let Some(guard) = modification_guard(&mut *conn, company_id, id).await? {
+            break 'motif Some(ModificationBlocker::Guard(guard));
+        }
+        // Story 37-3a (AC-7) — l'écriture de réévaluation, au rang de l'étape
+        // 3-bis du `PUT` : après la garde d'écriture, avant le verrou de période
+        // et la marque de lettrage.
+        if has_revaluation_line(&mut *conn, id).await? {
+            break 'motif Some(ModificationBlocker::FxRevaluation);
+        }
+        // Story 88-2 (AC-6) — le gel complet, juste avant le verrou de période.
+        if let Some(motif) = gel(|g| matches!(g, Gel::AccountFrozenFull { .. }))
+            .and_then(ModificationBlocker::account_frozen_full)
+        {
+            break 'motif Some(motif);
+        }
+        if let Some(Gel::PeriodLocked { through }) = gel(|g| matches!(g, Gel::PeriodLocked { .. }))
+        {
+            break 'motif Some(ModificationBlocker::PeriodLocked {
+                locked_through: through,
+            });
+        }
+        // Story 15-1a-ii (AC8) — la marque de lettrage, DERNIER motif (C126).
+        if let Some(guard) = lettering_guard(&mut *conn, id, Lecture::Conseil).await? {
+            break 'motif Some(ModificationBlocker::Guard(guard));
+        }
+        None
+    };
+    Ok(ModificationState {
+        blocker,
+        permission,
+    })
+}
+
+/// **Motif d'écran** seul (Story 15-8a, D8) — enveloppe de
+/// [`modification_state`] (Story 88-2, AC-6), gardée pour ses appelants qui
+/// n'ont pas l'usage de la permission. Mêmes lectures, même ordre.
 pub async fn modification_blocker(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     id: i64,
 ) -> Result<Option<ModificationBlocker>, DbError> {
-    let conn: &mut sqlx::MySqlConnection = tx;
-
-    let row: Option<(String, NaiveDate, NaiveDate)> = sqlx::query_as(
-        "SELECT fy.status, fy.start_date, je.entry_date \
-         FROM journal_entries je \
-         JOIN fiscal_years fy ON fy.id = je.fiscal_year_id AND fy.company_id = je.company_id \
-         WHERE je.id = ? AND je.company_id = ?",
-    )
-    .bind(id)
-    .bind(company_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
-    let (fy_status, fy_start, entry_date) = row.ok_or(DbError::NotFound)?;
-
-    if fy_status == "Closed" {
-        return Ok(Some(ModificationBlocker::FiscalYearClosed));
-    }
-    if let Some(later) =
-        super::fiscal_years::find_later_closed(&mut *conn, company_id, fy_start).await?
-    {
-        return Ok(Some(ModificationBlocker::LaterFiscalYearClosed {
-            fiscal_year_name: later.name,
-        }));
-    }
-    if let Some(guard) = modification_guard(&mut *conn, company_id, id).await? {
-        return Ok(Some(ModificationBlocker::Guard(guard)));
-    }
-    // Story 37-3a (AC-7) — l'écriture de réévaluation, au rang de l'étape
-    // 3-bis du `PUT` : après la garde d'écriture, avant le verrou de période et
-    // la marque de lettrage.
-    if has_revaluation_line(&mut *conn, id).await? {
-        return Ok(Some(ModificationBlocker::FxRevaluation));
-    }
-    let books_locked_through: Option<NaiveDate> =
-        sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
-            .bind(company_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(map_db_error)?
-            .flatten();
-    if let Some(locked_through) = books_locked_through
-        && entry_date <= locked_through
-    {
-        return Ok(Some(ModificationBlocker::PeriodLocked { locked_through }));
-    }
-    // Story 15-1a-ii (AC8) — la marque de lettrage, DERNIER motif (C126).
-    if let Some(guard) = lettering_guard(&mut *conn, id, Lecture::Conseil).await? {
-        return Ok(Some(ModificationBlocker::Guard(guard)));
-    }
-    Ok(None)
+    Ok(modification_state(tx, company_id, id).await?.blocker)
 }
 
 /// Compare l'état persisté (en-tête + lignes) au corps — `true` si aucun champ
@@ -1843,35 +2303,90 @@ pub async fn modification_blocker(
 /// comparaison — la devise suit le compte, déjà comparé. Appelée **après** la
 /// résolution de la provenance (AC-4, rang 4) : elle ne compare jamais un
 /// `None`.
+///
+/// ⛔ **DRY (Story 88-1b, AC-1)** : la comparaison des « montants » (date,
+/// comptes, débit, crédit, partie en devise, ordre des lignes) est celle de
+/// [`freezes::classify_update`], la même que juge le gel des montants ; s'y
+/// ajoutent ici les attributs — journal, libellé, comptes analytiques et, depuis
+/// la Story tva1-4a (AC-3), les attributs TVA de chaque ligne
+/// ([`vat_columns_match`]) : un `PUT` qui ne change qu'un code n'est pas un
+/// no-op. Au regard des gels, la TVA d'une ligne est un attribut (le gel des
+/// montants la laisse modifiable, conception de l'Epic 82).
 fn is_no_op_change(
     before_entry: &JournalEntry,
     before_lines: &[JournalEntryLine],
     updated: &NewJournalEntry,
 ) -> bool {
-    if before_entry.entry_date != updated.entry_date
-        || before_entry.journal != updated.journal
-        || before_entry.description != updated.description
-    {
-        return false;
+    update_gesture(before_entry.entry_date, before_lines, updated) == Gesture::OtherAttributes
+        && before_entry.journal == updated.journal
+        && before_entry.description == updated.description
+        && before_lines.iter().zip(updated.lines.iter()).all(|(b, c)| {
+            b.project_id == c.project_id.or(updated.project_id)
+                && vat_columns_match(b, c.vat.as_ref())
+        })
+}
+
+/// La partie « montants » d'une ligne persistée (vue de `kesh-core`).
+fn stored_line_amounts(l: &JournalEntryLine) -> LineAmounts<'_> {
+    LineAmounts {
+        account_id: l.account_id,
+        debit: l.debit,
+        credit: l.credit,
+        foreign: l
+            .amount_currency
+            .map(|amount| (amount, l.exchange_rate, l.rate_source.as_deref())),
     }
-    if before_lines.len() != updated.lines.len() {
-        return false;
+}
+
+/// La partie « montants » d'une ligne du corps (vue de `kesh-core`), après la
+/// résolution de la provenance (étape 6-bis du `PUT`).
+fn new_line_amounts(l: &NewJournalEntryLine) -> LineAmounts<'_> {
+    LineAmounts {
+        account_id: l.account_id,
+        debit: l.debit,
+        credit: l.credit,
+        foreign: l
+            .foreign
+            .as_ref()
+            .map(|f| (f.amount, Some(f.rate), f.source.map(|s| s.as_str()))),
     }
-    before_lines.iter().zip(updated.lines.iter()).all(|(b, c)| {
-        b.account_id == c.account_id
-            && b.debit == c.debit
-            && b.credit == c.credit
-            && b.project_id == c.project_id.or(updated.project_id)
-            && match (&c.foreign, b.amount_currency) {
-                (None, None) => true,
-                (Some(f), Some(amount)) => {
-                    amount == f.amount
-                        && b.exchange_rate == Some(f.rate)
-                        && b.rate_source.as_deref() == f.source.map(|s| s.as_str())
-                }
-                _ => false,
-            }
-    })
+}
+
+/// Le geste d'un `PUT` au regard des gels (Story 88-1b, AC-5 ; Story 88-2 :
+/// un [`Gesture`]) : [`freezes::classify_update`] sur l'état persisté et le
+/// corps.
+fn update_gesture(
+    before_date: NaiveDate,
+    before_lines: &[JournalEntryLine],
+    updated: &NewJournalEntry,
+) -> Gesture {
+    let avant: Vec<LineAmounts<'_>> = before_lines.iter().map(stored_line_amounts).collect();
+    let apres: Vec<LineAmounts<'_>> = updated.lines.iter().map(new_line_amounts).collect();
+    freezes::classify_update(before_date, &avant, updated.entry_date, &apres)
+}
+
+/// Story tva1-4a (AC-3) : les attributs TVA d'une ligne persistée égalent-ils
+/// ceux du corps ? Compare les **colonnes** (et non [`JournalEntryLine::vat`]),
+/// pour qu'un rôle illisible ne se confonde pas avec « sans TVA ». Un `PUT` qui
+/// ne change qu'un code n'est donc pas un no-op.
+///
+/// Visible du crate (Story 82-2a) : le « rien à faire » du geste « attributs
+/// de ligne » compare de même.
+pub(crate) fn vat_columns_match(b: &JournalEntryLine, c: Option<&LineVat>) -> bool {
+    match c {
+        None => {
+            b.vat_code_id.is_none()
+                && b.vat_role.is_none()
+                && b.vat_group.is_none()
+                && b.vat_base_amount.is_none()
+        }
+        Some(v) => {
+            b.vat_code_id == Some(v.code_id)
+                && b.vat_role.as_deref() == Some(v.role.as_str())
+                && b.vat_group == Some(v.group)
+                && b.vat_base_amount == v.base_amount
+        }
+    }
 }
 
 /// Issue de [`update_in_tx`] : la transaction se valide seulement si quelque
@@ -1931,7 +2446,9 @@ enum UpdateOutcome {
 /// # Ordre des verrous
 ///
 /// **écriture → [sentinelle `companies` → projets nouveaux] → exercice →
-/// exercices postérieurs (par `start_date` croissant) → lignes de l'écriture
+/// exercices postérieurs (par `start_date` croissant) → comptes des lignes
+/// nouvelles (étape 6) puis des lignes anciennes et nouvelles, en partagé, par
+/// `id` (étape 6-ter, bornes de gel, Story 88-1b) → lignes de l'écriture
 /// (étape 7-bis, `FOR UPDATE`, Story 15-1a-ii) → (comptes, en partagé, par
 /// les clés étrangères de l'`INSERT` ; intervalle des lignes, au `DELETE`)**.
 /// L'écriture se verrouille **seule** : la verrouiller avec son exercice puis
@@ -1949,7 +2466,10 @@ enum UpdateOutcome {
 /// quatrième, **non hérité** (Story 15-1a-ii) :
 ///
 /// - **exercice ↔ compte** : le `PUT` tient l'exercice puis demande le verrou
-///   partagé de clé étrangère d'un compte à l'`INSERT` des lignes ; le règlement
+///   partagé d'un compte (étapes 6 et 6-ter, et clé étrangère à l'`INSERT` des
+///   lignes ; depuis la Story 88-1b, aussi les comptes des lignes
+///   **anciennes**) ; une pose ou une levée de gel concurrente tient le compte
+///   `FOR UPDATE` (rejouée de son côté) ; le règlement
 ///   client et le complément 25-7 tiennent un compte `FOR UPDATE` puis
 ///   demandent l'exercice ;
 /// - **exercice ↔ `companies`** : le `PUT` tient la sentinelle (projets
@@ -1988,11 +2508,18 @@ enum UpdateOutcome {
 /// refusée, C-15-8-4) → contrôle central des lignes en devise (étape 6-bis,
 /// Story 37-3a : `MULTI_CURRENCY_DISABLED`, `FX_MULTIPLE_CURRENCIES` si
 /// l'ensemble des devises s'élargit, accord ligne-compte, provenance des seules
-/// lignes `afc` nouvelles ou modifiées) → verrou de période, ancienne puis nouvelle date (400)
+/// lignes `afc` nouvelles ou modifiées) → contrôles de fond d'une écriture codée
+/// (étape 6-ter, Story tva1-4b : les dix refus `VAT_*` (400), seulement si une
+/// ligne porte `vat`) → gel complet d'un compte, état « avant » puis « après »
+/// (409 `ACCOUNT_FROZEN`, étape 6-quater, Story 88-1b) → verrou de période,
+/// ancienne puis nouvelle date (400) → gel des montants, état « avant » puis
+/// « après », pour tout geste autre qu'un changement d'attributs (409
+/// `ACCOUNT_FROZEN`, étape 7-gel ; la TVA d'une ligne est un attribut)
 /// → marque de lettrage (409 `ENTRY_LETTERED`, étape 7-bis, Story 15-1a-ii :
 /// elle parle après tout refus que le délettrage ne lèverait pas, C126).
 /// Le court-circuit **no-op** vient après toutes les gardes (KF-004) : un `PUT`
-/// identique sur une écriture gelée rend le refus, pas un 200 trompeur.
+/// identique sur une écriture gelée rend le refus, pas un 200 trompeur — sauf
+/// sous gel des montants seul, où l'identique reste un no-op (C-1b-2).
 #[allow(clippy::too_many_arguments)]
 pub async fn update(
     pool: &MySqlPool,
@@ -2101,18 +2628,24 @@ async fn update_in_tx(
             .map_err(map_db_error)?
             .flatten();
 
-    // Étape 2 — exercice clos.
-    if fy_status == "Closed" {
-        return Err(DbError::FiscalYearClosed);
-    }
-    // Étape 2-bis — exercice postérieur clos (C-15-8-22) : le bilan cumulatif
-    // de cet exercice reprend l'écriture.
-    if let Some(later) = later_closed {
-        return Err(DbError::LaterFiscalYearClosed {
-            fiscal_year_id: later.id,
-            fiscal_year_name: later.name,
-        });
-    }
+    // Étapes 2 et 2-bis — Story 88-2 (AC-3), le RANG PRÉCOCE des exercices :
+    // **un** appel à `writer_refusal` sur les seuls gels d'exercice — exercice
+    // clos (étape 2), puis exercice postérieur clos (étape 2-bis, C-15-8-22 :
+    // son bilan cumulatif reprend l'écriture). Le geste n'est pas encore connu
+    // (`before_lines` se lit à l'étape 6-bis, à ne pas avancer) : il est jugé en
+    // `OtherAttributes`, le moins exigeant — un gel d'exercice n'y est jamais
+    // permis, et la cause est celle qu'aurait rendue le vrai geste.
+    refuse_frozen(
+        &fiscal_year_facts(
+            fy_status == "Closed",
+            later_closed.map(|later| (later.id, later.name)),
+        ),
+        &[EtatEcriture {
+            date: old_date,
+            account_ids: &[],
+        }],
+        Gesture::OtherAttributes,
+    )?;
 
     // Étape 3 — la garde d'écriture, DANS la transaction, sous le verrou.
     if let Some(guard) = modification_guard(tx, company_id, id).await? {
@@ -2148,7 +2681,8 @@ async fn update_in_tx(
         ));
     }
     let account_ids: Vec<i64> = updated.lines.iter().map(|l| l.account_id).collect();
-    let devises = validate_lines_accounts_in_tx(tx, company_id, &account_ids, true).await?;
+    let (devises, roles_types) =
+        validate_lines_accounts_in_tx(tx, company_id, &account_ids, true).await?;
 
     // Étape 6-bis (Story 37-3a, AC-4) — les lignes d'avant, lues ici (et non
     // plus à l'étape 8), sous le verrou de l'écriture : la règle d'une devise
@@ -2179,19 +2713,85 @@ async fn update_in_tx(
     )
     .await?;
 
-    // Étape 7 — verrou de période, seuil INCLUSIF : l'ancienne date, puis la
-    // nouvelle. Le verrou parle en dernier des refus de date, comme à la
-    // création.
-    if let Some(locked_through) = books_locked_through {
-        for attempted in [old_date, updated.entry_date] {
-            if attempted <= locked_through {
-                return Err(DbError::PeriodLocked {
-                    locked_through,
-                    attempted,
-                });
-            }
-        }
-    }
+    // Étape 6-ter (Story tva1-4b, AC-4, AC-5) — les contrôles de fond d'une
+    // écriture CODÉE, à la date d'APRÈS la modification, avec les codes des
+    // lignes d'avant (exception du rang 2, C-4-15). Après les comptes et les
+    // devises, avant le verrou de période (et, depuis la fusion des Epics 81
+    // et 88, avant les gels, jugés dans le même appel que ce verrou). Ni
+    // lecture ni contrôle sans ligne codée (`controle_tva_requis`).
+    let vat_warnings = if kesh_core::accounting::vat_lines::controle_tva_requis(
+        updated.lines.iter().map(|l| l.vat.as_ref()),
+        false,
+    ) {
+        let codes_avant: std::collections::HashSet<i64> =
+            before_lines.iter().filter_map(|l| l.vat_code_id).collect();
+        super::vat_lines::controler_lignes(
+            tx,
+            company_id,
+            updated.entry_date,
+            &updated.lines,
+            &roles_types,
+            &codes_avant,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+
+    // Étape 6-ter-gel (Story 88-1b, AC-5) — les bornes de gel des comptes des
+    // lignes ANCIENNES et NOUVELLES, en un appel, sous `LOCK IN SHARE MODE`
+    // (après le verrou de l'écriture et les exercices : comptes en partagé,
+    // par `id`). Le geste se classe sur les lignes APRÈS le contrôle central
+    // des lignes en devise (provenance résolue), comme le no-op — jamais sur
+    // le corps brut. Les deux états, « avant » (date et comptes anciens) et
+    // « après » (date et comptes nouveaux), sont jugés.
+    let comptes_avant: Vec<i64> = before_lines.iter().map(|l| l.account_id).collect();
+    let comptes_apres: Vec<i64> = updated.lines.iter().map(|l| l.account_id).collect();
+    let bornes_gel = super::accounts::freeze_bounds_in_tx(
+        tx,
+        company_id,
+        &[comptes_avant.as_slice(), comptes_apres.as_slice()].concat(),
+        Lecture::Verrouillante,
+    )
+    .await?;
+    let geste = update_gesture(old_date, &before_lines, &updated);
+
+    // Étapes 6-quater, 7 et 7-gel — Story 88-2 (AC-1 bis, AC-3) : la POSITION
+    // DU VERROU DE PÉRIODE, **un** appel à `writer_refusal` sur la tranche des
+    // gels des deux états, « avant » (ancienne date, comptes anciens) puis
+    // « après » (nouvelle date, comptes nouveaux), chacun jugé à sa date et sur
+    // ses comptes (`gels_from_facts`, jamais leur produit). Au rang :
+    //
+    // - 6-quater (Story 88-1b, AC-5 bis) — le GEL COMPLET, avant le verrou de
+    //   période : lecture seule, tout `PUT` est refusé, l'identique compris
+    //   (C-1b-2) ;
+    // - 7 — verrou de période, seuil INCLUSIF : l'ancienne date, puis la
+    //   nouvelle. Le verrou parle en dernier des refus de date, comme à la
+    //   création ; un `PUT` d'attributs seuls y est refusé (accusé, sans canal) ;
+    // - 7-gel (Story 88-1b, AC-5 bis) — le GEL DES MONTANTS, après le verrou de
+    //   période : seul un `PUT` qui ne change que le journal, le libellé ou les
+    //   comptes analytiques passe (`OtherAttributes`, C-1b-8) ; l'identique
+    //   reste un no-op.
+    //
+    // À rang égal, l'état « avant » parle d'abord.
+    refuse_frozen(
+        &GelFacts {
+            books_locked_through,
+            accounts: bornes_gel,
+            ..GelFacts::default()
+        },
+        &[
+            EtatEcriture {
+                date: old_date,
+                account_ids: &comptes_avant,
+            },
+            EtatEcriture {
+                date: updated.entry_date,
+                account_ids: &comptes_apres,
+            },
+        ],
+        geste,
+    )?;
 
     // Étape 7-bis (Story 15-1a-ii, AC8) — la marque de lettrage, APRÈS le
     // verrou de période (C126) et avant le court-circuit no-op : un `PUT`
@@ -2212,9 +2812,11 @@ async fn update_in_tx(
     .await
     .map_err(map_db_error)?;
     if is_no_op_change(&before_entry, &before_lines, &updated) {
+        // Les avertissements calculés sont rendus ; aucune entrée d'audit.
         return Ok(UpdateOutcome::NoOp(JournalEntryWithLines {
             entry: before_entry,
             lines: before_lines,
+            vat_warnings,
         }));
     }
     let before_json = entry_snapshot_json(&before_entry, &before_lines);
@@ -2273,6 +2875,8 @@ async fn update_in_tx(
         .map_err(map_db_error)?;
     take_controlled_currencies(&mut after_lines, &devises);
     let after_json = entry_snapshot_json(&after_entry, &after_lines);
+    let mut details = serde_json::json!({ "before": before_json, "after": after_json });
+    with_vat_warnings(&mut details, &vat_warnings);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -2280,7 +2884,7 @@ async fn update_in_tx(
             "journal_entry.updated",
             "journal_entry",
             id,
-            Some(serde_json::json!({ "before": before_json, "after": after_json })),
+            Some(details),
         ),
     )
     .await?;
@@ -2288,6 +2892,7 @@ async fn update_in_tx(
     Ok(UpdateOutcome::Updated(JournalEntryWithLines {
         entry: after_entry,
         lines: after_lines,
+        vat_warnings,
     }))
 }
 
@@ -2299,7 +2904,8 @@ async fn update_in_tx(
 /// `enforce_ownership = true` : la suppression suit **le cadre de la
 /// modification** ([`update`], Story 15-8a) — exercice ouvert, aucun exercice
 /// postérieur clos, ni contre-passée ni contre-passation, aucune pièce, pas un
-/// paiement détaché, date postérieure à la borne du verrou de période, aucune
+/// paiement détaché, date postérieure à la borne du verrou de période, aucun
+/// compte gelé à sa date (Story 88-1b), aucune
 /// ligne lettrée (Story 15-1a-ii). Les
 /// refus, leur ordre et la sérialisation sont au doc-comment de
 /// [`delete_in_tx`] — c'est cette fonction-ci qu'on ouvre en premier quand on
@@ -2353,9 +2959,15 @@ pub async fn delete_by_id(
 ///   ([`modification_guard`] → [`modification_refusal`]) : contre-passation,
 ///   pièce, rapprochement bancaire, paiement détaché →
 ///   [`DbError::EntryNotModifiable`] ;
+/// - **3-ter-ter** (Story 88-1b ; **quel que soit** `enforce_ownership`) —
+///   une ligne sur un compte **gelé complètement** à la date de l'écriture →
+///   [`DbError::AccountFrozen`] (niveau `full`) : juste avant le verrou de
+///   période ;
 /// - **3-quater** — date ≤ `books_locked_through` (seuil inclusif) →
-///   [`DbError::PeriodLocked`] : le verrou de période parle avant-dernier — la
-///   marque de lettrage parle après lui ;
+///   [`DbError::PeriodLocked`] : le verrou de période parle avant le gel des
+///   montants et la marque de lettrage ;
+/// - **3-quater-bis** (Story 88-1b) — une ligne sur un compte gelé **pour
+///   les montants** → [`DbError::AccountFrozen`] (niveau `amounts`) ;
 /// - **3-quinquies** (Story 15-1a-ii, AC8 ; **quel que soit**
 ///   `enforce_ownership`) — une ligne lettrée (`lettering_guard`) →
 ///   [`DbError::EntryNotModifiable`] (`ENTRY_LETTERED`) : après tout refus que
@@ -2387,7 +2999,14 @@ pub async fn delete_by_id(
 /// la requête de l'étape 2 à son texte (`je.fiscal_year_id`, `FOR UPDATE`) : la
 /// changer, c'est changer leurs motifs.
 ///
-/// La garde de lettrage (étape 3-quinquies, Story 15-1a-ii) verrouille ensuite
+/// Depuis la Story 88-1b, l'étape 3-ter-bis prend les **comptes** de
+/// l'écriture en partagé (`LOCK IN SHARE MODE`, par `id`, bornes de gel),
+/// après l'écriture et son exercice : cycle hérité exercice ↔ compte avec le
+/// règlement client et le complément 25-7 (qui tiennent un compte `FOR UPDATE`
+/// puis l'exercice), et avec une pose de gel concurrente ; défendu par le
+/// rejeu des routes (`journal_entries::delete`, `invoices::unvalidate`,
+/// `supplier_invoices::unvalidate`). La garde de lettrage (étape 3-quinquies,
+/// Story 15-1a-ii) verrouille ensuite
 /// les **lignes** de l'écriture : ordre écriture → lignes, opposé à l'acte 1 du
 /// lettrage (ligne → écriture) — cycle connu, défendu par le rejeu de la route
 /// (`retry_on_deadlock`, `"journal_entries::delete"`).
@@ -2407,7 +3026,8 @@ pub async fn delete_by_id(
 ///   dont l'étape 3-bis passe alors (`reversed_by` ne rend plus rien) ; ses
 ///   gardes propres y ajoutent le paiement détaché non contre-passé et le
 ///   rapprochement de la contre-passation. Les étapes 2-bis,
-///   3, 3-bis, 3-quater et 3-quinquies tiennent quand même — l'étape 2-bis depuis la
+///   3, 3-bis, 3-ter-ter, 3-quater, 3-quater-bis et 3-quinquies tiennent quand
+///   même (le gel de compte depuis la Story 88-1b) — l'étape 2-bis depuis la
 ///   Story 15-12b (#543) : avant elle, l'exercice postérieur clos n'était pas
 ///   contrôlé sur ce chemin (C-15-8-29).
 ///
@@ -2451,19 +3071,22 @@ pub(crate) async fn delete_in_tx(
     let later_closed =
         super::fiscal_years::find_later_closed_in_tx(tx, company_id, fy_start).await?;
 
-    // Étape 3 : exercice de l'écriture clos — il parle avant l'exercice
-    // postérieur (AC 4-bis).
-    if fy_status == "Closed" {
-        return Err(DbError::FiscalYearClosed);
-    }
-    // Étape 2-bis, verdict — exercice postérieur clos, rendu APRÈS l'étape 3
-    // (lu avant elle pour le verrou, il parle après l'exercice de l'écriture).
-    if let Some(later) = later_closed {
-        return Err(DbError::LaterFiscalYearClosed {
-            fiscal_year_id: later.id,
-            fiscal_year_name: later.name,
-        });
-    }
+    // Étape 3 et étape 2-bis, verdict — Story 88-2 (AC-3), le RANG PRÉCOCE des
+    // exercices : **un** appel à `writer_refusal` sur les seuls gels
+    // d'exercice. L'exercice de l'écriture clos parle avant l'exercice
+    // postérieur (AC 4-bis ; lu avant l'étape 3 pour le verrou, le postérieur
+    // parle après lui — c'est le rang).
+    refuse_frozen(
+        &fiscal_year_facts(
+            fy_status == "Closed",
+            later_closed.map(|later| (later.id, later.name)),
+        ),
+        &[EtatEcriture {
+            date: entry_date,
+            account_ids: &[],
+        }],
+        Gesture::Amounts,
+    )?;
 
     // Étape 3-bis (Story 24-4a, #380) : une écriture CONTRE-PASSÉE ne se
     // supprime pas — la supprimer effacerait la correction, ce que l'art. 958f
@@ -2487,11 +3110,28 @@ pub(crate) async fn delete_in_tx(
         return Err(modification_refusal(guard));
     }
 
-    // Étape 3-quater (Story 25-2-b-zero, #443) : le VERROU DE PÉRIODE. Une
-    // écriture datée d'une période verrouillée ne disparaît pas — sans quoi les
-    // totaux d'un trimestre déjà déclaré changeraient en silence, le rapport TVA
-    // se recalculant à la volée. Il parle avant-dernier : la marque de lettrage
-    // (3-quinquies) parle après lui.
+    // Étape 3-ter-bis (Story 88-1b, AC-6) : les LIGNES de l'écriture, lues
+    // UNE fois ici (l'écriture est tenue `FOR UPDATE` depuis l'étape 2 : ses
+    // lignes sont stables) — elles servent la garde du gel et l'instantané de
+    // l'étape 4 (DRY) ; puis les bornes de gel de leurs comptes, sous `LOCK IN
+    // SHARE MODE` (comptes en partagé, par `id`, après l'écriture et son
+    // exercice). La garde vit ICI, non chez l'appelant : elle tient quel que
+    // soit `enforce_ownership` (la dévalidation d'une facture en hérite).
+    let before_lines: Vec<JournalEntryLine> =
+        sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    let comptes: Vec<i64> = before_lines.iter().map(|l| l.account_id).collect();
+    let bornes_gel =
+        super::accounts::freeze_bounds_in_tx(tx, company_id, &comptes, Lecture::Verrouillante)
+            .await?;
+
+    // Étape 3-quater (Story 25-2-b-zero, #443) : LIRE la borne du VERROU DE
+    // PÉRIODE. Une écriture datée d'une période verrouillée ne disparaît pas —
+    // sans quoi les totaux d'un trimestre déjà déclaré changeraient en silence,
+    // le rapport TVA se recalculant à la volée.
     //
     // ⚠️ Lecture NON verrouillante, pour la raison écrite à l'étape 0-bis de
     // `create_in_tx_inner`. Seuil INCLUSIF, le même qu'à la création.
@@ -2502,14 +3142,25 @@ pub(crate) async fn delete_in_tx(
             .await
             .map_err(map_db_error)?
             .flatten();
-    if let Some(locked_through) = books_locked_through
-        && entry_date <= locked_through
-    {
-        return Err(DbError::PeriodLocked {
-            locked_through,
-            attempted: entry_date,
-        });
-    }
+
+    // Étapes 3-ter-ter, 3-quater et 3-quater-bis — Story 88-2 (AC-3) : la
+    // POSITION DU VERROU DE PÉRIODE, **un** appel à `writer_refusal` sur tous
+    // les gels de l'écriture, au rang : le GEL COMPLET (Story 88-1b, AC-5 bis),
+    // le VERROU DE PÉRIODE, puis le GEL DES MONTANTS — une suppression
+    // (`Amounts`) est refusée par chacun. Ils parlent avant la marque de
+    // lettrage (3-quinquies).
+    refuse_frozen(
+        &GelFacts {
+            books_locked_through,
+            accounts: bornes_gel,
+            ..GelFacts::default()
+        },
+        &[EtatEcriture {
+            date: entry_date,
+            account_ids: &comptes,
+        }],
+        Gesture::Amounts,
+    )?;
 
     // Étape 3-quinquies (Story 15-1a-ii, AC8) : la MARQUE DE LETTRAGE, hors du
     // drapeau `enforce_ownership`, APRÈS le verrou de période (C126) — quand
@@ -2520,7 +3171,7 @@ pub(crate) async fn delete_in_tx(
         return Err(modification_refusal(guard));
     }
 
-    // Étape 4 : snapshot avant suppression.
+    // Étape 4 : snapshot avant suppression (les lignes, lues à 3-ter-bis).
     let before_entry: JournalEntry = sqlx::query_as::<_, JournalEntry>(&format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"
     ))
@@ -2528,13 +3179,6 @@ pub(crate) async fn delete_in_tx(
     .fetch_one(&mut **tx)
     .await
     .map_err(map_db_error)?;
-
-    let before_lines: Vec<JournalEntryLine> =
-        sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
-            .bind(id)
-            .fetch_all(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
 
     let snapshot = entry_snapshot_json(&before_entry, &before_lines);
 
@@ -2604,6 +3248,7 @@ pub async fn list_all_lines_by_company(
         "SELECT jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
                 jel.project_id, jel.lettering_key, jel.lettering_origin, \
                 jel.amount_currency, jel.exchange_rate, jel.rate_source, \
+                jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount, \
                 a.currency AS account_currency \
          FROM journal_entry_lines jel \
          JOIN journal_entries je ON jel.entry_id = je.id \
@@ -3361,6 +4006,123 @@ pub(crate) fn cancellation_date_verdict(
     )
 }
 
+/// Story 88-2 (AC-3, AC-9) — la conversion d'un gel en refus d'écrivain, sans
+/// base : chaque variante, l'identifiant de l'exercice postérieur conservé, la
+/// date tentée portée, la variante inerte rendue en `Invariant`.
+#[cfg(test)]
+mod conversion_des_gels {
+    use super::{DbError, Gel, refusal_of};
+    use chrono::NaiveDate;
+    use kesh_core::accounting::freezes::FreezeLevel;
+
+    fn d(m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, j).unwrap()
+    }
+
+    /// Revue de code P1 de 88-2 (L2) — le motif `ACCOUNT_FROZEN_FULL` ne porte
+    /// qu'un gel complet.
+    #[test]
+    fn le_motif_de_gel_complet_ne_porte_qu_un_gel_complet() {
+        use crate::errors::ModificationBlocker;
+        let complet = Gel::AccountFrozenFull {
+            account_id: 5,
+            account_number: "1000".into(),
+            through: d(3, 31),
+        };
+        let motif = ModificationBlocker::account_frozen_full(complet).expect("gel complet");
+        assert_eq!(motif.code(), "ACCOUNT_FROZEN_FULL");
+        assert_eq!(motif.label().as_deref(), Some("1000"));
+        for autre in [
+            Gel::PeriodLocked { through: d(3, 31) },
+            Gel::AccountFrozenAmounts {
+                account_id: 5,
+                account_number: "1000".into(),
+                through: d(3, 31),
+            },
+        ] {
+            assert_eq!(ModificationBlocker::account_frozen_full(autre), None);
+        }
+    }
+
+    #[test]
+    fn chaque_gel_devient_son_refus() {
+        assert!(matches!(
+            refusal_of(
+                &Gel::FiscalYearClosed {
+                    fiscal_year_name: None
+                },
+                d(3, 1)
+            ),
+            DbError::FiscalYearClosed
+        ));
+        match refusal_of(
+            &Gel::LaterFiscalYearClosed {
+                fiscal_year_id: 77,
+                fiscal_year_name: "2027".into(),
+            },
+            d(3, 1),
+        ) {
+            DbError::LaterFiscalYearClosed {
+                fiscal_year_id,
+                fiscal_year_name,
+            } => assert_eq!((fiscal_year_id, fiscal_year_name.as_str()), (77, "2027")),
+            autre => panic!("{autre:?}"),
+        }
+        match refusal_of(&Gel::PeriodLocked { through: d(3, 31) }, d(3, 2)) {
+            DbError::PeriodLocked {
+                locked_through,
+                attempted,
+            } => assert_eq!((locked_through, attempted), (d(3, 31), d(3, 2))),
+            autre => panic!("{autre:?}"),
+        }
+        for (gel, niveau) in [
+            (
+                Gel::AccountFrozenFull {
+                    account_id: 5,
+                    account_number: "1000".into(),
+                    through: d(3, 31),
+                },
+                FreezeLevel::Full,
+            ),
+            (
+                Gel::AccountFrozenAmounts {
+                    account_id: 5,
+                    account_number: "1000".into(),
+                    through: d(3, 31),
+                },
+                FreezeLevel::Amounts,
+            ),
+        ] {
+            match refusal_of(&gel, d(3, 3)) {
+                DbError::AccountFrozen {
+                    account_id,
+                    account_number,
+                    level,
+                    frozen_through,
+                    attempted,
+                } => {
+                    assert_eq!((account_id, account_number.as_str()), (5, "1000"));
+                    assert_eq!(
+                        (level, frozen_through, attempted),
+                        (niveau, d(3, 31), d(3, 3))
+                    );
+                }
+                autre => panic!("{autre:?}"),
+            }
+        }
+        assert!(matches!(
+            refusal_of(
+                &Gel::VatReturnFiled {
+                    period_start: d(1, 1),
+                    period_end: d(3, 31)
+                },
+                d(3, 1)
+            ),
+            DbError::Invariant(_)
+        ));
+    }
+}
+
 /// Story 53-6a (#1674, AC-13) — la règle de datation, sans base : chaque
 /// datation × exercice de l'origine ouvert/clos × borne absente, antérieure,
 /// égale, postérieure à la date de l'inverse.
@@ -3524,8 +4286,10 @@ pub async fn reverse_at_next_fiscal_year_start_in_tx(
 
 /// Une ligne de l'origine lue par la contre-passation : `(id, account_id,
 /// debit, credit, project_id, lettering_key, amount_currency, exchange_rate,
-/// rate_source)` — Story 15-1a-ii (R6), Story 37-3a (AC-7 : les trois colonnes
-/// en devise, sans jointure — la devise suit le compte, inchangé).
+/// rate_source, vat_code_id, vat_role, vat_group, vat_base_amount)` — Story
+/// 15-1a-ii (R6), Story 37-3a (AC-7 : les trois colonnes en devise, sans
+/// jointure — la devise suit le compte, inchangé), Story tva1-4a (AC-6 : les
+/// quatre colonnes de TVA, recopiées telles quelles).
 type OriginLine = (
     i64,
     i64,
@@ -3536,6 +4300,10 @@ type OriginLine = (
     Option<Decimal>,
     Option<Decimal>,
     Option<String>,
+    Option<i64>,
+    Option<String>,
+    Option<i16>,
+    Option<Decimal>,
 );
 
 /// La contre-passation, **écrite une seule fois** (25-3-zero, 25-3-a-1).
@@ -3757,7 +4525,8 @@ async fn reverse_in_tx_inner(
     // contre-passation et des annulations qui l'appellent (toutes `Rejouee`).
     let origin_lines: Vec<OriginLine> = sqlx::query_as(
         "SELECT id, account_id, debit, credit, project_id, lettering_key, \
-                amount_currency, exchange_rate, rate_source \
+                amount_currency, exchange_rate, rate_source, \
+                vat_code_id, vat_role, vat_group, vat_base_amount \
          FROM journal_entry_lines WHERE entry_id = ? ORDER BY line_order FOR UPDATE",
     )
     .bind(id)
@@ -3781,8 +4550,30 @@ async fn reverse_in_tx_inner(
     // (réévaluation comprise), côtés inversés, sur le même compte ; la devise
     // annoncée est absente (chemin interne). Une provenance illisible est un
     // invariant violé (`chk_jel_fx_rate_source` l'interdit).
+    //
+    // Story tva1-4a (AC-6, C-4-10) — les quatre colonnes de TVA sont recopiées
+    // telles quelles (même code, rôle, groupe, base ; le sens vient du côté,
+    // inversé) et NE SONT PAS contrôlées : une contre-passation reste possible
+    // sur une année où le code n'aurait plus cours. Une ligne au rôle illisible
+    // est un invariant violé (`chk_jel_vat_role` l'interdit) ; des colonnes
+    // incomplètes, de même (`chk_jel_vat_all_or_none`).
     let mut reversal_lines: Vec<NewJournalEntryLine> = Vec::with_capacity(origin_lines.len());
-    for (_, account_id, debit, credit, project_id, _, amount, rate, source) in &origin_lines {
+    for (
+        _,
+        account_id,
+        debit,
+        credit,
+        project_id,
+        _,
+        amount,
+        rate,
+        source,
+        vat_code_id,
+        vat_role,
+        vat_group,
+        vat_base_amount,
+    ) in &origin_lines
+    {
         let foreign = match (amount, rate, source) {
             (Some(amount), Some(rate), Some(source)) => Some(ForeignAmount {
                 declared_currency: None,
@@ -3797,12 +4588,27 @@ async fn reverse_in_tx_inner(
             }),
             _ => None,
         };
+        let vat = match (vat_code_id, vat_role, vat_group) {
+            (None, None, None) => None,
+            (Some(code_id), Some(role), Some(group)) => Some(LineVat {
+                code_id: *code_id,
+                role: role.parse().map_err(DbError::Invariant)?,
+                group: *group,
+                base_amount: *vat_base_amount,
+            }),
+            _ => {
+                return Err(DbError::Invariant(
+                    "ligne à contre-passer aux colonnes de TVA incomplètes".into(),
+                ));
+            }
+        };
         reversal_lines.push(NewJournalEntryLine {
             account_id: *account_id,
             debit: *credit,
             credit: *debit,
             project_id: *project_id,
             foreign,
+            vat,
         });
     }
 
@@ -4294,6 +5100,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -4301,6 +5108,7 @@ mod tests {
                     credit: dec!(42),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -4364,6 +5172,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -4371,6 +5180,7 @@ mod tests {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -4416,6 +5226,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -4423,6 +5234,7 @@ mod tests {
                         credit: dec!(50),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -4462,6 +5274,7 @@ mod tests {
                 credit: dec!(0),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: a2,
@@ -4469,6 +5282,7 @@ mod tests {
                 credit: dec!(10),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ]
     }
@@ -5440,6 +6254,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5447,6 +6262,7 @@ mod tests {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5534,6 +6350,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a1,
@@ -5541,6 +6358,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5548,6 +6366,7 @@ mod tests {
                     credit: dec!(50),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5587,6 +6406,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -5594,6 +6414,7 @@ mod tests {
                             credit: dec!(10),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -5633,6 +6454,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5640,6 +6462,7 @@ mod tests {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5658,6 +6481,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5665,6 +6489,7 @@ mod tests {
                     credit: dec!(50),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5725,6 +6550,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5732,6 +6558,7 @@ mod tests {
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5753,6 +6580,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5760,6 +6588,7 @@ mod tests {
                     credit: dec!(20),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5810,6 +6639,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -5817,6 +6647,7 @@ mod tests {
                         credit: dec!(1),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -5868,6 +6699,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -5875,6 +6707,7 @@ mod tests {
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -5941,6 +6774,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -5948,6 +6782,7 @@ mod tests {
                             credit: amount,
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -5986,6 +6821,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -5993,6 +6829,7 @@ mod tests {
                         credit: dec!(10),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -6013,6 +6850,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -6020,6 +6858,7 @@ mod tests {
                     credit: dec!(20),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6061,6 +6900,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -6068,6 +6908,7 @@ mod tests {
                             credit: dec!(10),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -6139,6 +6980,7 @@ mod tests {
                             credit: dec!(0),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                         NewJournalEntryLine {
                             account_id: a2,
@@ -6146,6 +6988,7 @@ mod tests {
                             credit: dec!(10),
                             project_id: None,
                             foreign: None,
+                            vat: None,
                         },
                     ],
                 ),
@@ -6203,6 +7046,7 @@ mod tests {
                 currency: None,
                 own_fx_accounts: None,
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -6219,6 +7063,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -6226,6 +7071,7 @@ mod tests {
                     credit: dec!(42),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6244,6 +7090,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a2,
@@ -6251,6 +7098,7 @@ mod tests {
                     credit: dec!(7),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6307,6 +7155,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -6314,6 +7163,7 @@ mod tests {
                         credit: dec!(10),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             );
@@ -6354,6 +7204,7 @@ mod tests {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: a1,
@@ -6361,6 +7212,7 @@ mod tests {
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         );
@@ -6426,6 +7278,7 @@ mod tests {
             credit,
             project_id: None,
             foreign: None,
+            vat: None,
         }
     }
 
@@ -6441,6 +7294,7 @@ mod tests {
             credit,
             project_id: Some(project_id),
             foreign: None,
+            vat: None,
         }
     }
 
@@ -6894,6 +7748,7 @@ mod tests {
                         credit: dec!(0),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: a2,
@@ -6901,6 +7756,7 @@ mod tests {
                         credit: dec!(17),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             ),
@@ -7096,6 +7952,7 @@ mod tests {
                     credit: l.credit,
                     project_id: l.project_id,
                     foreign: None,
+                    vat: None,
                 })
                 .collect(),
         }
@@ -7660,6 +8517,7 @@ mod tests {
                 source: None,
                 rate_derived: false,
             }),
+            vat: None,
         };
         let e = insert_lines(&mut tx, entry_id, &[ligne], None)
             .await
@@ -7692,6 +8550,7 @@ mod tests {
                     source,
                     rate_derived: false,
                 }),
+                vat: None,
             };
         use crate::entities::RateProvenance as P;
         assert!(journal_entry_fx::verifier_provenances(&[ligne(None, false)]).is_ok());

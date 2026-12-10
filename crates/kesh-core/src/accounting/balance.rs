@@ -10,6 +10,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use super::fx::{ForeignAmount, FxLineError, check_foreign_line};
+use super::vat_lines::LineVat;
 use crate::errors::CoreError;
 use crate::types::Money;
 
@@ -105,6 +106,11 @@ pub struct JournalEntryLineDraft {
     /// [`check_foreign_line`](super::fx::check_foreign_line) ; la devise, qui
     /// est celle du compte, se contrôle côté persistance.
     pub foreign: Option<ForeignAmount>,
+    /// Attributs TVA de la ligne (Story tva1-4a, AC-3) : `None` pour une ligne
+    /// sans TVA. **Opaque** pour [`validate`], comme `project_id` : il traverse
+    /// la validation tel quel ; les contrôles de TVA viennent de la persistance
+    /// (tva1-4b).
+    pub vat: Option<LineVat>,
 }
 
 /// Brouillon d'écriture avant validation.
@@ -258,6 +264,7 @@ mod tests {
             credit,
             project_id: None,
             foreign: None,
+            vat: None,
         }
     }
 
@@ -278,7 +285,26 @@ mod tests {
                 source: Some(super::super::fx::RateProvenance::Afc),
                 rate_derived: false,
             }),
+            vat: None,
         }
+    }
+
+    /// tva1-4a (AC-3) : les attributs TVA traversent `validate` tels quels.
+    #[test]
+    fn la_tva_d_une_ligne_traverse_validate() {
+        use super::super::vat_lines::{LineVat, VatLineRole};
+        let tva = LineVat {
+            code_id: 7,
+            role: VatLineRole::Tax,
+            group: 3,
+            base_amount: Some(dec!(100)),
+        };
+        let mut l1 = line(1, Money::new(dec!(8.10)), Money::zero());
+        l1.vat = Some(tva.clone());
+        let d = draft(vec![l1, line(2, Money::zero(), Money::new(dec!(8.10)))]);
+        let rendu = validate(d).unwrap().into_draft();
+        assert_eq!(rendu.lines[0].vat.as_ref(), Some(&tva));
+        assert_eq!(rendu.lines[1].vat, None);
     }
 
     #[test]

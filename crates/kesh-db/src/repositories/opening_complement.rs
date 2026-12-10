@@ -688,6 +688,7 @@ pub async fn create_opening_complement_in_tx(
             // et contrôlée par la route (`check_foreign_line`) ; la devise et
             // la provenance sont jugées par le contrôle central.
             foreign: l.foreign.clone(),
+            vat: None,
         })
         .collect();
     if gap != Decimal::ZERO {
@@ -703,6 +704,7 @@ pub async fn create_opening_complement_in_tx(
             project_id: None,
             // Contrepartie sur le report à nouveau : toujours en CHF.
             foreign: None,
+            vat: None,
         });
     }
 
@@ -733,6 +735,7 @@ pub async fn create_opening_complement_in_tx(
                 credit: l.credit.amount(),
                 project_id: None,
                 foreign: l.foreign,
+                vat: None,
             })
             .collect(),
     };

@@ -582,6 +582,7 @@ async fn archived_vat_decompte_refuses_a_manual_entry_but_no_automatic_flow(pool
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: seeded.accounts["1000"],
@@ -589,6 +590,7 @@ async fn archived_vat_decompte_refuses_a_manual_entry_but_no_automatic_flow(pool
                         credit: dec!(5.00),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },

@@ -81,8 +81,10 @@
 //!
 //! # Inventaire clos des écritures sur les chemins de lecture des pilotes
 //!
-//! 1. Les **sept** fonctions d'audit des rapports (`rapports.rs`), dix-huit
-//!    sites d'appel — un par handler de rapport —, toutes sur la `Trace`.
+//! 1. Les fonctions d'audit des rapports (`rapports.rs`, **dix** depuis la
+//!    Story 83-1b, une par forme de rapport et par usage), un site d'appel par
+//!    handler de rapport — dix-neuf, la route du formulaire de TVA comprise —,
+//!    toutes sur la `Trace`.
 //! 2. `api_keys::touch_last_used` (`auth/api_key.rs`), écrite par le
 //!    **middleware** sur `AppState::pool` pour une requête par clé d'API — hors
 //!    service, inchangée. La clé MCP écrit la sienne
@@ -132,14 +134,17 @@
 //!
 //!    **Étendu par la 32-4a** aux cinq services du rollout : sur la fermeture
 //!    de leurs appels — appels directs (`journal_entries::{list_by_company_paginated,
-//!    find_by_id, reversal_blocker, reversed_by, modification_blocker}`,
-//!    `imported_supplier_invoices::find_source_document_of_entry`,
+//!    find_by_id, reversal_blocker, reversed_by, modification_state}` — la
+//!    Story 88-2 a remplacé `modification_blocker`, devenu son enveloppe, par
+//!    `modification_state` —, `imported_supplier_invoices::find_source_document_of_entry`,
 //!    `letterings::open_items`, `contacts::{list_by_company_paginated,
 //!    find_by_id_in_company}`, `companies::find_by_id`) **et** transitifs,
 //!    textes SQL en `const` compris —, aucune écriture ni `get_or_create`, et
-//!    un seul `FOR UPDATE` : la branche `Lecture::Verrouillante` de
-//!    `journal_entries::lettering_guard`, **non prise** (`modification_blocker`
-//!    passe `Lecture::Conseil`). Établi par lecture statique (relevé de
+//!    un seul verrou possible par lecteur, aucun pris : la branche
+//!    `Lecture::Verrouillante` de `journal_entries::lettering_guard` (`FOR
+//!    UPDATE`) et celle de `accounts::freeze_bounds_in_tx` (`LOCK IN SHARE
+//!    MODE`, Story 88-2), **non prises** (`modification_state` passe
+//!    `Lecture::Conseil` aux deux). Établi par lecture statique (relevé de
 //!    l'AC13 de la 32-4a, sur le code des fichiers de dépôts tronqué à leurs
 //!    tests) ; confirmé à l'exécution, sur les branches que ses fixtures
 //!    exercent, par `tests/services_rollout.rs` (AC11 (a)), qui les exécute sur
@@ -331,17 +336,59 @@
 //! vers `/mcp` avant l'authentification) **déroge** aux règles R1, R2 et R7 :
 //! aucune portée ne s'y applique, d'où ni `ContexteAcces`, ni `exiger`, ni
 //! test de refus. `serveur_mcp::etat` (l'outil `kesh_version`) suit le motif.
+//!
+//! # Le formulaire de décompte de la TVA — Story 83-1b
+//!
+//! `formulaire_tva::{formulaire_tva_et_entree, formulaire_tva_et_entree_sur,
+//! formulaire_tva, periodes_de_l_annee_tva}` : des lectures sans trace qui
+//! rendent directement (R5). Le formulaire se lit sur **un seul instantané de
+//! lecture** pris une fois au pool de la `Lecture` (le réglage, les
+//! inscriptions, les lignes, les codes et les taux se lisent sur lui ;
+//! `formulaire_tva_et_entree_sur` reçoit la connexion de l'instantané de
+//! l'appelant) ; `periodes_de_l_annee_tva` lit le réglage et les inscriptions
+//! sans instantané.
+//!
+//! Le calcul est celui, pur, de `kesh_core::accounting::vat_form` : aucun
+//! chiffre n'est calculé dans le service. La version tracée est
+//! `rapports::formulaire_tva_rapport` (dixième service de rapport, générique
+//! sur l'usage). Les dépôts lus (`vat_settings::load_for_company_on`,
+//! `vat_form::*`, `vat_codes::find_by_ids_for_company`,
+//! `vat_rates::{find_for_category_at_date_historique, historique_du_decompte}`)
+//! ne font que des `SELECT`.
+//!
+//! # La concordance de la TVA — Story 83-3a
+//!
+//! `concordance_tva::concordance_tva` : lecture sans trace qui rend directement
+//! (R5). Le formulaire et son entrée (`formulaire_tva_et_entree_sur`), le grand
+//! livre et les comptes désignés (`vat_concordance::*`, des `SELECT`) se lisent
+//! sur **un** instantané de lecture pris une fois au pool de la `Lecture` ; le
+//! calcul est celui, pur, de `kesh_core::accounting::vat_concordance`. La version
+//! tracée est `rapports::concordance_tva_rapport` (onzième service de rapport,
+//! affichage seul).
+//!
+//! # Le fichier XML du décompte de la TVA — Story 83-5b
+//!
+//! `vat_xml::xml_tva` : le formulaire et son entrée par le service non tracé
+//! `formulaire_tva_et_entree`, la société (`rapports::identite_societe`), les
+//! inscriptions suisses (`formulaire_tva::inscriptions_suisses`) et l'instant
+//! de l'horloge de la `Lecture` ; la conversion est pure
+//! (`vat_xml::vers_vat_return`), le contrôle et l'écriture du fichier ceux de
+//! `kesh_vat::generate`. Trace `report.exported` (format `xml`,
+//! `rapports::tracer_export_xml_tva`) après une génération réussie ; aucun refus
+//! tracé. Jamais servi au MCP.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
 pub mod acces;
 pub mod carnet;
 pub mod cles_mcp;
+pub mod concordance_tva;
 pub mod ecritures;
 pub mod envois_mcp;
 pub mod exercices;
 pub mod factures;
 pub mod factures_fournisseur;
+pub mod formulaire_tva;
 pub mod pieces;
 pub mod plan_comptable;
 pub mod poignees;
@@ -349,3 +396,4 @@ pub mod postes_ouverts;
 pub mod prompts_mcp;
 pub mod rapports;
 pub mod serveur_mcp;
+pub mod vat_xml;

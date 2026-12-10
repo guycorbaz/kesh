@@ -1,0 +1,663 @@
+<!--
+  Story tva1-3 (AC-15) — écran *Paramètres → TVA* (Administrateur).
+
+  En tête, le statut du jour ; puis les inscriptions au registre des assujettis
+  (datées au jour) et les années civiles réglées. Toute mutation passe d'abord
+  par une simulation (`dryRun`) : si elle rend des avertissements, ils
+  s'affichent groupés par nature, avec un motif obligatoire quand une exception
+  est présente ; puis l'enregistrement réel. Les périodicités viennent de
+  `rules` (jamais recopiées), le taux forfaitaire n'est offert qu'à une société
+  de type Association (la loi l'ouvre aussi aux collectivités publiques et aux
+  fondations, que Kesh ne modélise pas), les champs d'autorisation qu'en mode
+  reçu.
+-->
+<script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { onMount } from 'svelte';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { toast } from 'svelte-sonner';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import { todayLocal } from '$lib/shared/utils/local-date';
+	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
+	import {
+		createRegistration,
+		deleteRegistration,
+		deleteYear,
+		getVatSettings,
+		getVatStatus,
+		putYear,
+		updateRegistration,
+	} from './vat-settings.api';
+	import {
+		considerationLabel,
+		coverageLabel,
+		natureLabel,
+		periodicityLabel,
+		refusalText,
+		vatNumberDisplay,
+		warningText,
+	} from './vat-settings-labels';
+	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
+	import {
+		groupWarnings,
+		keepPeriodicity,
+		needsReason,
+		offeredMethods,
+		periodicitiesFor,
+		showsAuthorization,
+		yearPayload,
+	} from './vat-settings.validate';
+	import type {
+		VatConsideration,
+		VatMethod,
+		VatPeriodicity,
+		VatRegistration,
+		VatSettingsResponse,
+		VatStatusResponse,
+		VatWarning,
+		VatYear,
+	} from './vat-settings.types';
+
+	let data = $state<VatSettingsResponse | null>(null);
+	let status = $state<VatStatusResponse | null>(null);
+	let loadError = $state<string | null>(null);
+	let ideNumber = $state<string | null>(null);
+
+	/** Le dialogue ouvert : inscription, année, ou suppression. */
+	type Dialogue =
+		| { kind: 'none' }
+		| { kind: 'registration'; edit: VatRegistration | null }
+		| { kind: 'year'; edit: VatYear | null }
+		| { kind: 'delete-registration'; target: VatRegistration }
+		| { kind: 'delete-year'; target: VatYear };
+	let dialogue = $state<Dialogue>({ kind: 'none' });
+	let open = $state(false);
+	let submitting = $state(false);
+	let formError = $state<string | null>(null);
+	/** Les avertissements de la simulation, une fois rendus (étape 2). */
+	let warnings = $state<VatWarning[] | null>(null);
+	let reason = $state('');
+
+	// Champs du dialogue d'inscription.
+	let rFrom = $state('');
+	let rTo = $state('');
+	let rNumber = $state('');
+
+	// Champs du dialogue d'année.
+	/** L'année du jour, tirée de `todayLocal` (AAAA-MM-JJ). */
+	function anneeDuJour(): number {
+		return Number(todayLocal().slice(0, 4));
+	}
+	let yYear = $state<number>(anneeDuJour());
+	let yMethod = $state<VatMethod>('effective');
+	let yPeriodicity = $state<VatPeriodicity>('quarterly');
+	let yConsideration = $state<VatConsideration>('agreed');
+	let yAuthorizedOn = $state('');
+	let yReference = $state('');
+	let yPricesInclude = $state(false);
+	let yRound = $state(false);
+
+	const methods = $derived(
+		data
+			? offeredMethods(data.rules, dialogue.kind === 'year' ? dialogue.edit?.method : undefined)
+			: [],
+	);
+	const periodicities = $derived(data ? periodicitiesFor(data.rules, yMethod) : []);
+
+	async function load() {
+		loadError = null;
+		try {
+			const [s, st] = await Promise.all([getVatSettings(), getVatStatus()]);
+			data = s;
+			status = st;
+		} catch (e) {
+			loadError = errorMessageOf(
+				e,
+				i18nMsg('vat-settings-load-error', 'Impossible de charger les paramètres TVA.'),
+			);
+		}
+	}
+
+	onMount(async () => {
+		await load();
+		try {
+			ideNumber = (await fetchCompanyCurrent()).company.ideNumber;
+		} catch (e) {
+			// L'IDE ne sert qu'à pré-remplir le numéro : son absence ne bloque rien.
+			console.warn('[vat-settings] IDE', errorMessageOf(e));
+		}
+	});
+
+	function statusText(st: VatStatusResponse): string {
+		if (st.subject && st.setting) {
+			return i18nMsg(
+				'vat-settings-status-subject',
+				'Assujettie — { $method }, { $periodicity }, { $consideration }',
+				{
+					method: vatMethodLabel(st.setting.method),
+					periodicity: periodicityLabel(st.setting.periodicity),
+					consideration: considerationLabel(st.setting.consideration),
+				},
+			);
+		}
+		return st.reason === 'year_not_set'
+			? i18nMsg('vat-settings-status-year-not-set', 'Non assujettie (année non réglée)')
+			: i18nMsg('vat-settings-status-not-registered', 'Non assujettie (aucune inscription)');
+	}
+
+	function ouvrir(d: Dialogue) {
+		dialogue = d;
+		formError = null;
+		warnings = null;
+		reason = '';
+		open = true;
+	}
+
+	function fermer() {
+		open = false;
+		dialogue = { kind: 'none' };
+	}
+
+	function openRegistration(edit: VatRegistration | null) {
+		rFrom = edit?.registeredFrom ?? '';
+		rTo = edit?.registeredTo ?? '';
+		rNumber = edit ? edit.vatNumberFormatted : (ideNumber ?? '');
+		ouvrir({ kind: 'registration', edit });
+	}
+
+	function openYear(edit: VatYear | null) {
+		const annees = data?.years.map((y) => y.year) ?? [];
+		yYear = edit?.year ?? (annees.length ? Math.max(...annees) + 1 : anneeDuJour());
+		yMethod = edit?.method ?? 'effective';
+		yPeriodicity = edit?.periodicity ?? 'quarterly';
+		yConsideration = edit?.consideration ?? 'agreed';
+		yAuthorizedOn = edit?.receivedAuthorizedOn ?? '';
+		yReference = edit?.afcReference ?? '';
+		yPricesInclude = edit?.pricesIncludeVat ?? false;
+		yRound = edit?.roundPayableTo5ct ?? false;
+		ouvrir({ kind: 'year', edit });
+	}
+
+	function changeMethod(m: VatMethod) {
+		yMethod = m;
+		if (data) yPeriodicity = keepPeriodicity(data.rules, m, yPeriodicity);
+	}
+
+	/** L'appel de la mutation ouverte, en simulation ou réel. */
+	function appel(dryRun: boolean, motif: string | undefined): Promise<unknown> {
+		const d = dialogue;
+		switch (d.kind) {
+			case 'registration': {
+				const body = {
+					registeredFrom: rFrom,
+					registeredTo: rTo ? rTo : null,
+					vatNumber: rNumber,
+					reason: motif,
+				};
+				return d.edit
+					? updateRegistration(d.edit.id, { ...body, version: d.edit.version }, dryRun)
+					: createRegistration(body, dryRun);
+			}
+			case 'year':
+				return putYear(
+					yYear,
+					yearPayload({
+						method: yMethod,
+						periodicity: yPeriodicity,
+						consideration: yConsideration,
+						receivedAuthorizedOn: yAuthorizedOn || null,
+						afcReference: yReference || null,
+						pricesIncludeVat: yPricesInclude,
+						roundPayableTo5ct: yRound,
+						version: d.edit?.version,
+						reason: motif,
+					}),
+					dryRun,
+				);
+			case 'delete-registration':
+				return deleteRegistration(d.target.id, { version: d.target.version, reason: motif }, dryRun);
+			case 'delete-year':
+				return deleteYear(d.target.year, { version: d.target.version, reason: motif }, dryRun);
+			case 'none':
+				return Promise.resolve();
+		}
+	}
+
+	/**
+	 * Enregistre : la simulation d'abord ; si elle avertit, l'étape des
+	 * avertissements (motif exigé pour une exception), puis l'enregistrement réel.
+	 */
+	async function enregistrer() {
+		formError = null;
+		const motif = reason.trim();
+		if (warnings && needsReason(warnings) && motif === '') {
+			formError = i18nMsg('vat-settings-reason-required', 'Saisissez le motif de cet écart.');
+			return;
+		}
+		submitting = true;
+		try {
+			if (warnings === null) {
+				const simulation = (await appel(true, undefined)) as { warnings?: VatWarning[] };
+				const rendus = simulation?.warnings ?? [];
+				if (rendus.length > 0) {
+					warnings = rendus;
+					return;
+				}
+			}
+			await appel(false, motif === '' ? undefined : motif);
+			toast.success(i18nMsg('vat-settings-saved', 'Paramètres TVA enregistrés.'));
+			fermer();
+			await load();
+		} catch (e) {
+			formError = refusalText(e);
+			if (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+				await load();
+				rafraichirDialogue(formError);
+			}
+		} finally {
+			submitting = false;
+		}
+	}
+
+	/**
+	 * Après un conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`) et le
+	 * rechargement, le dialogue reprend la ligne **à jour** (sa `version`), en
+	 * gardant la saisie ; la simulation est à refaire sur l'état neuf. Une ligne
+	 * disparue ferme le dialogue, le refus passant en notification (revue de code
+	 * P1, L2 : sans cela, chaque nouvel essai rendait le même 409).
+	 */
+	function rafraichirDialogue(erreur: string) {
+		if (!data) return;
+		const d = dialogue;
+		const inscription = (id: number) => data?.registrations.find((r) => r.id === id) ?? null;
+		const annee = (y: number) => data?.years.find((a) => a.year === y) ?? null;
+		let suivant: Dialogue | null;
+		switch (d.kind) {
+			case 'registration': {
+				if (!d.edit) {
+					suivant = d;
+					break;
+				}
+				const r = inscription(d.edit.id);
+				suivant = r ? { kind: 'registration', edit: r } : null;
+				break;
+			}
+			case 'year': {
+				// Une année créée entre-temps devient la ligne modifiée.
+				const a = annee(d.edit?.year ?? yYear);
+				suivant = d.edit && !a ? null : { kind: 'year', edit: a };
+				break;
+			}
+			case 'delete-registration': {
+				const r = inscription(d.target.id);
+				suivant = r ? { kind: 'delete-registration', target: r } : null;
+				break;
+			}
+			case 'delete-year': {
+				const a = annee(d.target.year);
+				suivant = a ? { kind: 'delete-year', target: a } : null;
+				break;
+			}
+			case 'none':
+				suivant = d;
+				break;
+		}
+		if (suivant === null) {
+			fermer();
+			toast.error(erreur);
+			return;
+		}
+		dialogue = suivant;
+		warnings = null;
+	}
+
+	const groupes = $derived(warnings ? groupWarnings(warnings) : []);
+	const motifExige = $derived(warnings ? needsReason(warnings) : false);
+
+	function titreDialogue(d: Dialogue): string {
+		switch (d.kind) {
+			case 'registration':
+				return d.edit
+					? i18nMsg('vat-settings-registration-edit', "Modifier l'inscription")
+					: i18nMsg('vat-settings-registration-new', 'Nouvelle inscription');
+			case 'year':
+				return d.edit
+					? i18nMsg('vat-settings-year-edit', "Modifier le réglage de l'année { $year }", {
+							year: d.edit.year,
+						})
+					: i18nMsg('vat-settings-year-new', 'Régler une année');
+			case 'delete-registration':
+				return i18nMsg('vat-settings-registration-delete', "Supprimer l'inscription");
+			case 'delete-year':
+				return i18nMsg('vat-settings-year-delete', "Supprimer le réglage de l'année { $year }", {
+					year: d.target.year,
+				});
+			case 'none':
+				return '';
+		}
+	}
+</script>
+
+<div class="mx-auto max-w-4xl space-y-6 p-4">
+	<PageHeader
+		title={i18nMsg('vat-settings-title', 'Paramètres TVA')}
+		description={i18nMsg(
+			'vat-settings-subtitle',
+			"L'assujettissement se date au jour ; chaque année civile se règle à part (méthode, périodicité, convenu ou reçu). Une date est assujettie si une inscription la couvre et que son année est réglée.",
+		)}
+	/>
+
+	{#if loadError}
+		<p class="text-destructive" data-testid="vat-settings-load-error">{loadError}</p>
+	{:else if !data}
+		<p class="text-muted-foreground">{i18nMsg('common-loading', 'Chargement…')}</p>
+	{:else}
+		{#if status}
+			<p
+				class="rounded-lg border p-3 font-medium"
+				data-testid="vat-settings-status"
+				data-subject={status.subject ? 'true' : 'false'}
+			>
+				{i18nMsg('vat-settings-status-today', "Aujourd'hui ({ $date }) :", {
+					date: formatSwissDate(status.date),
+				})}
+				{statusText(status)}
+			</p>
+		{/if}
+
+		<section class="rounded-lg border p-4">
+			<div class="mb-3 flex items-center justify-between">
+				<h2 class="text-lg font-semibold">
+					{i18nMsg('vat-settings-registrations-title', 'Inscriptions au registre de la TVA')}
+				</h2>
+				<Button size="sm" onclick={() => openRegistration(null)} data-testid="vat-settings-registration-new">
+					{i18nMsg('vat-settings-registration-new', 'Nouvelle inscription')}
+				</Button>
+			</div>
+			{#if data.registrations.length === 0}
+				<p class="text-muted-foreground text-sm" data-testid="vat-settings-registrations-empty">
+					{i18nMsg(
+						'vat-settings-registrations-empty',
+						'Aucune inscription : la société est non assujettie.',
+					)}
+				</p>
+			{:else}
+				<table class="w-full text-sm">
+					<thead>
+						<tr class="text-muted-foreground text-left">
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-from', 'Du')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-to', 'Au')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-number', 'Numéro TVA')}</th>
+							<th class="py-1 text-right">{i18nMsg('vat-settings-col-actions', 'Actions')}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.registrations as r (r.id)}
+							<tr class="border-t" data-testid="vat-settings-registration-row">
+								<td class="py-2 pr-3">{formatSwissDate(r.registeredFrom)}</td>
+								<td class="py-2 pr-3">
+									{r.registeredTo
+										? formatSwissDate(r.registeredTo)
+										: i18nMsg('vat-settings-ongoing', 'en cours')}
+								</td>
+								<td class="py-2 pr-3">{vatNumberDisplay(r.vatNumberFormatted)}</td>
+								<td class="py-2 text-right">
+									<Button variant="outline" size="sm" onclick={() => openRegistration(r)} data-testid="vat-settings-registration-edit">
+										{i18nMsg('common-edit', 'Modifier')}
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										onclick={() => ouvrir({ kind: 'delete-registration', target: r })}
+										data-testid="vat-settings-registration-delete"
+									>
+										{i18nMsg('vat-settings-delete', 'Supprimer')}
+									</Button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+		</section>
+
+		<section class="rounded-lg border p-4">
+			<div class="mb-3 flex items-center justify-between">
+				<h2 class="text-lg font-semibold">{i18nMsg('vat-settings-years-title', 'Années')}</h2>
+				<Button size="sm" onclick={() => openYear(null)} data-testid="vat-settings-year-new">
+					{i18nMsg('vat-settings-year-new', 'Régler une année')}
+				</Button>
+			</div>
+			{#if data.years.length === 0}
+				<p class="text-muted-foreground text-sm" data-testid="vat-settings-years-empty">
+					{i18nMsg('vat-settings-years-empty', 'Aucune année réglée.')}
+				</p>
+			{:else}
+				<table class="w-full text-sm">
+					<thead>
+						<tr class="text-muted-foreground text-left">
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-year', 'Année')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-method', 'Méthode')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-periodicity', 'Périodicité')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-consideration', 'Mode')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-authorization', 'Autorisation')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-prices', 'Prix TTC')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-rounding', 'Arrondi')}</th>
+							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-coverage', 'Couverture')}</th>
+							<th class="py-1 text-right">{i18nMsg('vat-settings-col-actions', 'Actions')}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.years as y (y.year)}
+							<tr class="border-t" data-testid="vat-settings-year-row" data-year={y.year}>
+								<td class="py-2 pr-3 font-medium">{y.year}</td>
+								<td class="py-2 pr-3" data-testid="vat-settings-year-method">{vatMethodLabel(y.method)}</td>
+								<td class="py-2 pr-3">{periodicityLabel(y.periodicity)}</td>
+								<td class="py-2 pr-3">{considerationLabel(y.consideration)}</td>
+								<td class="py-2 pr-3">
+									{y.receivedAuthorizedOn ? formatSwissDate(y.receivedAuthorizedOn) : '—'}
+								</td>
+								<td class="py-2 pr-3">
+									{y.pricesIncludeVat ? i18nMsg('vat-settings-yes', 'Oui') : i18nMsg('vat-settings-no', 'Non')}
+								</td>
+								<td class="py-2 pr-3">
+									{y.roundPayableTo5ct ? i18nMsg('vat-settings-yes', 'Oui') : i18nMsg('vat-settings-no', 'Non')}
+								</td>
+								<td class="py-2 pr-3">{coverageLabel(y.registration)}</td>
+								<td class="py-2 text-right">
+									<Button variant="outline" size="sm" onclick={() => openYear(y)} data-testid="vat-settings-year-edit">
+										{i18nMsg('common-edit', 'Modifier')}
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										onclick={() => ouvrir({ kind: 'delete-year', target: y })}
+										data-testid="vat-settings-year-delete"
+									>
+										{i18nMsg('vat-settings-delete', 'Supprimer')}
+									</Button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+				<!-- Story 82-3c (AC-1) : le recodage des écritures passées, sous Écritures comptables. -->
+				<p class="mt-3 text-sm">
+					<a class="text-primary underline" href="/journal-entries/vat-recoding" data-testid="vat-settings-recoding-link">
+						{i18nMsg('vat-settings-recoding-link', 'Recoder la TVA des écritures')}
+					</a>
+				</p>
+			{/if}
+		</section>
+	{/if}
+</div>
+
+<Dialog.Root
+	bind:open
+	onOpenChange={(o) => {
+		if (!o) fermer();
+	}}
+>
+	<Dialog.Content class="max-w-2xl" data-testid="vat-settings-dialog">
+		<Dialog.Header>
+			<Dialog.Title>{titreDialogue(dialogue)}</Dialog.Title>
+		</Dialog.Header>
+
+		{#if warnings === null}
+			{#if dialogue.kind === 'registration'}
+				<div class="grid gap-3">
+					<label class="grid gap-1">
+						<span class="text-sm">{i18nMsg('vat-settings-field-from', 'Premier jour assujetti')}</span>
+						<Input type="date" bind:value={rFrom} data-testid="vat-settings-registration-from" />
+					</label>
+					<label class="grid gap-1">
+						<span class="text-sm">
+							{i18nMsg('vat-settings-field-to', 'Dernier jour assujetti (vide : en cours)')}
+						</span>
+						<Input type="date" bind:value={rTo} data-testid="vat-settings-registration-to" />
+					</label>
+					<label class="grid gap-1">
+						<span class="text-sm">{i18nMsg('vat-settings-field-number', 'Numéro TVA')}</span>
+						<Input bind:value={rNumber} placeholder="CHE-109.322.551" data-testid="vat-settings-registration-number" />
+					</label>
+				</div>
+			{:else if dialogue.kind === 'year'}
+				<div class="grid gap-3">
+					<label class="grid gap-1">
+						<span class="text-sm">{i18nMsg('vat-settings-field-year', 'Année civile')}</span>
+						<Input
+							type="number"
+							min="1000"
+							max="9999"
+							bind:value={yYear}
+							disabled={dialogue.edit !== null}
+							data-testid="vat-settings-year-year"
+						/>
+					</label>
+					<label class="grid gap-1">
+						<span class="text-sm">{i18nMsg('vat-settings-field-method', 'Méthode')}</span>
+						<select
+							class="border-input bg-background h-9 rounded-md border px-3"
+							value={yMethod}
+							onchange={(e) => changeMethod((e.currentTarget as HTMLSelectElement).value as VatMethod)}
+							data-testid="vat-settings-year-method-select"
+						>
+							{#each methods as m (m)}
+								<option value={m}>{vatMethodLabel(m)}</option>
+							{/each}
+						</select>
+					</label>
+					{#if data && !methods.includes('flat_rate')}
+						<p class="text-muted-foreground text-xs" data-testid="vat-settings-flat-rate-hint">
+							{i18nMsg(
+								'vat-settings-flat-rate-hint',
+								"Le taux forfaitaire n'est pas offert : la loi le réserve aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA), et Kesh ne l'offre aujourd'hui qu'aux sociétés de type Association.",
+							)}
+						</p>
+					{/if}
+					<label class="grid gap-1">
+						<span class="text-sm">{i18nMsg('vat-settings-field-periodicity', 'Périodicité')}</span>
+						<select
+							class="border-input bg-background h-9 rounded-md border px-3"
+							bind:value={yPeriodicity}
+							data-testid="vat-settings-year-periodicity-select"
+						>
+							{#each periodicities as p (p)}
+								<option value={p}>{periodicityLabel(p)}</option>
+							{/each}
+						</select>
+					</label>
+					<label class="grid gap-1">
+						<span class="text-sm">{i18nMsg('vat-settings-field-consideration', 'Mode de décompte')}</span>
+						<select
+							class="border-input bg-background h-9 rounded-md border px-3"
+							bind:value={yConsideration}
+							data-testid="vat-settings-year-consideration-select"
+						>
+							<option value="agreed">{considerationLabel('agreed')}</option>
+							<option value="received">{considerationLabel('received')}</option>
+						</select>
+					</label>
+					{#if showsAuthorization(yConsideration)}
+						<label class="grid gap-1">
+							<span class="text-sm">
+								{i18nMsg('vat-settings-field-authorized-on', "Date de l'autorisation de l'AFC")}
+							</span>
+							<Input type="date" bind:value={yAuthorizedOn} data-testid="vat-settings-year-authorized-on" />
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm">
+								{i18nMsg('vat-settings-field-reference', 'Référence de la décision (facultative)')}
+							</span>
+							<Input bind:value={yReference} maxlength={64} data-testid="vat-settings-year-reference" />
+						</label>
+					{/if}
+					<label class="flex items-center gap-2 text-sm">
+						<input type="checkbox" bind:checked={yPricesInclude} data-testid="vat-settings-year-prices" />
+						{i18nMsg('vat-settings-field-prices', 'Prix saisis TVA comprise (convention de saisie)')}
+					</label>
+					<label class="flex items-center gap-2 text-sm">
+						<input type="checkbox" bind:checked={yRound} data-testid="vat-settings-year-rounding" />
+						{i18nMsg('vat-settings-field-rounding', "Arrondir l'impôt dû aux 5 centimes")}
+					</label>
+				</div>
+			{:else if dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'}
+				<p class="text-sm">
+					{i18nMsg(
+						'vat-settings-delete-confirm',
+						'Supprimer ce réglage ? Les dates qu’il couvrait deviennent non assujetties.',
+					)}
+				</p>
+			{/if}
+		{:else}
+			<div class="grid gap-3" data-testid="vat-settings-warnings">
+				{#each groupes as g (g.nature)}
+					<div data-testid="vat-settings-warnings-{g.nature}">
+						<h3 class="text-sm font-semibold">{natureLabel(g.nature)}</h3>
+						<ul class="list-disc pl-5 text-sm">
+							{#each g.warnings as w, i (w.code + ':' + (w.params.year ?? '') + ':' + i)}
+								<li data-testid="vat-settings-warning" data-code={w.code}>{warningText(w)}</li>
+							{/each}
+						</ul>
+					</div>
+				{/each}
+				<label class="grid gap-1">
+					<span class="text-sm">
+						{motifExige
+							? i18nMsg('vat-settings-field-reason-required', 'Motif (obligatoire)')
+							: i18nMsg('vat-settings-field-reason', 'Motif (facultatif)')}
+					</span>
+					<Input bind:value={reason} maxlength={500} data-testid="vat-settings-reason" />
+				</label>
+			</div>
+		{/if}
+
+		{#if formError}
+			<p class="text-destructive text-sm" data-testid="vat-settings-error">{formError}</p>
+		{/if}
+
+		<Dialog.Footer class="mt-4">
+			<Button variant="outline" type="button" onclick={fermer} disabled={submitting} data-testid="vat-settings-cancel">
+				{i18nMsg('common-cancel', 'Annuler')}
+			</Button>
+			<Button
+				type="button"
+				variant={dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'
+					? 'destructive'
+					: 'default'}
+				onclick={enregistrer}
+				disabled={submitting}
+				data-testid="vat-settings-submit"
+			>
+				{warnings === null
+					? i18nMsg('common-save', 'Enregistrer')
+					: i18nMsg('vat-settings-confirm', 'Confirmer et enregistrer')}
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

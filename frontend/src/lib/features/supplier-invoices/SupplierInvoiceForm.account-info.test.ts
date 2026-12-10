@@ -13,6 +13,10 @@ vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn(), notifySuccess
 vi.mock('./supplier-invoices.api', () => ({ scanQrSupplierInvoice: vi.fn() }));
 vi.mock('./supplier-invoice-scan', () => ({ decodeQrFromImageFile: vi.fn(), scanToPrefill: vi.fn() }));
 vi.mock('$lib/features/contacts/contacts.api', () => ({ createContact: vi.fn(), listContacts: vi.fn() }));
+// Story tva1-2b (#395) : le formulaire recharge ses taux à la date par le store (fichier).
+vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
+	getVatRates: vi.fn(async () => []),
+}));
 vi.mock('$lib/app/stores/auth.svelte', () => ({
 	authState: { currentUser: { userId: '1', username: 'a', role: 'Comptable' } },
 }));
