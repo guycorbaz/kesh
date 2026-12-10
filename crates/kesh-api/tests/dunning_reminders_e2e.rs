@@ -387,9 +387,12 @@ async fn manual_reminder_level_jump_and_guards(pool: MySqlPool) {
     let inv = validated_invoice(&pool, cid, contact, fy, 40).await;
 
     // Rappel manuel niveau 3 (saut direct, D18) → 201, current_level avance à 3.
-    let sent_at = (Utc::now().naive_utc() - Duration::days(1))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let sent_at = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        - Duration::days(1))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     let res = app
         .client
         .post(app.url(&format!("/api/v1/invoices/{inv}/reminders/manual")))
@@ -418,9 +421,12 @@ async fn manual_reminder_level_jump_and_guards(pool: MySqlPool) {
     assert_eq!(hist.as_array().unwrap().len(), 1);
 
     // Garde : date future → 422.
-    let future = (Utc::now().naive_utc() + Duration::days(5))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let future = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        + Duration::days(5))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     let res = app
         .client
         .post(app.url(&format!("/api/v1/invoices/{inv}/reminders/manual")))
@@ -492,9 +498,12 @@ async fn cancel_reminder_admin_only_and_soft(pool: MySqlPool) {
     let inv = validated_invoice(&pool, cid, contact, fy, 40).await;
 
     // Enregistre un rappel niveau 1.
-    let sent_at = (Utc::now().naive_utc() - Duration::days(1))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let sent_at = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        - Duration::days(1))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     let created: Value = app
         .client
         .post(app.url(&format!("/api/v1/invoices/{inv}/reminders/manual")))

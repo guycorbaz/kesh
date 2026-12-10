@@ -4,7 +4,7 @@ import { todayLocal } from '$lib/shared/utils/local-date';
  * Calcule le `sent_at` (NaiveDateTime « YYYY-MM-DDTHH:MM:SS », UTC) transmis au
  * backend pour un rappel manuel enregistré à la date `sentAt` (« YYYY-MM-DD »).
  *
- * #259 : le backend rejette un `sent_at` dans le futur (422
+ * #259 : le backend rejette un `sent_at` à partir du début du jour de Zurich suivant (422
  * `REMINDER_DATE_IN_FUTURE`). L'ancien comportement suffixait midi
  * (`${sentAt}T12:00:00`), ce qui produisait un instant **futur** pour la date du
  * jour tant que l'heure UTC courante était < 12:00 → rappel manuel « aujourd'hui »
