@@ -1,6 +1,6 @@
 # Story 80-1b : la fiche de bail (écran et chapitre)
 
-Status: ready-for-dev
+Status: review
 
 *Validée le 2026-12-06 (P1 à P4) sur une base antérieure ; **réalignée le 2026-12-10 sur `epic/80-baux-loyers` (80-1a close, `main` v0.26.0 repris) : une boucle de validation neuve s'ouvre (P1)** et le développement attend sa clôture (voir le Change Log). Q-1, Q-2 et Q-3 sont tranchées par Guy le 2026-12-05 : une entrée « Factures récurrentes », la première ligne de l'historique suit la date d'entrée, le locataire est modifiable par le `PUT`.*
 
@@ -125,10 +125,10 @@ désactivé » `warning`. `neutral` pour « terminé » : un bail terminé n'est
      `<a href="/leases/{id}">` (une ligne qui ne s'ouvre qu'à la souris est le défaut de #1976 : la 98-4 l'écarte aux deux
      listes pilotes, la nôtre naît conforme), atteint par Tab, ouvert par Entrée ; pas de `onclick` de ligne. **Tri** :
      locataire, puis objet (tel que la 80-1a le fournit), sans en-tête triable. Dates par `formatSwissDate`, loyer par
-     `Amount` (« — » pour `null`, F12), état par `StatusBadge`. **Pas de champ de recherche** et **pas de pagination à
-     l'écran** dans cette version (la liste est lue avec `limit=100` ; au-delà, l'écran n'affiche que ces 100 et le dit par un
-     avis sous le tableau, **fondé sur `total`** : `total > items.length`, relevé au code le 2026-12-10 ; l'angle mort est écrit
-     au manuel). *Le socle offre `Pagination` et la route `offset` : question Q-5, qui ne bloque rien.* Case « Afficher les
+     `Amount` (« — » pour `null`, F12), état par `StatusBadge`. **Pas de champ de recherche.** **Pagination (Q-5, décision de Guy du 2026-12-10)** : la liste montre 20 baux par page, par le
+     composant `Pagination` et le patron `offset`/`limit` de `routes/(app)/invoices/+page.svelte` ; boutons *Précédent* et *Suivant*
+     (`leases-pagination-prev`, `-next`), éteints aux extrémités ; la coche de la case des archivés ramène à la première page ;
+     une page devenue vide retombe sur la dernière page non vide. Le manuel dit 20 par page et la navigation. Case « Afficher les
      baux archivés » (`includeArchived`) ; état vide par `EmptyState`, qui explique ce qu'est une fiche de bail.
    - **Fiche**, en sections : *Locataire et objet* (sélecteur de contact actif : le `ContactPicker` **tel quel**, qui liste
      les contacts actifs par nom, comme pour la facture ; le locataire n'a pas à être marqué client, F1 ; libellé de l'objet
@@ -337,8 +337,8 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
       la confirmation d'archivage (« Le lot du mois ignorera ce bail. ») que la réactivation n'a pas, une fiche archivée ne se
       modifie pas (F11), pourquoi on ne recrée pas une fiche archivée, états et loyer affiché d'un bail terminé (F12),
       qui peut faire quoi, clé d'API en lecture seule comprise (F13), ce qui se contrôle à la création et à la modification,
-      le contact archivé, le taux toujours revérifié (F14), modification concurrente et bandeau de rechargement, l'écran
-      n'affiche pas plus de 100 fiches, Consultation renvoyé à la liste depuis `/leases/new`, décocher la garantie vide ses
+      le contact archivé, le taux toujours revérifié (F14), modification concurrente et bandeau de rechargement, la liste
+      montre 20 baux par page (Précédent, Suivant), Consultation renvoyé à la liste depuis `/leases/new`, décocher la garantie vide ses
       champs ;
    6. **Ce que la fiche ne fait pas** : les acomptes de charges ne figurent pas sur la fiche, ils se facturent à part
       (décision de Guy du 2026-12-05) ; *rappels* (une phrase et un renvoi, § ci-dessous) ; *colocation* (une fiche a un seul
@@ -393,7 +393,7 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
      d'entrée, une date par ligne, aucune ligne après la fin (F3) ; qu'une facture émise ne change pas quand on modifie
      l'historique (F4) ; **une fiche archivée ne se modifie pas** (F11) : elle s'affiche en lecture seule, avec le seul bouton « Réactiver » ; **le libellé de l'objet est obligatoire** ; **l'angle
      mort de F16** : au-delà de 100 fiches, l'avertissement de doublon peut ne pas voir un doublon (sans effet sur les comptes) ;
-     l'écran n'affiche pas plus de 100 fiches et n'a pas de recherche ;
+     la liste n'a pas de recherche ;
    - **les acomptes de charges ne figurent pas sur la fiche** : ils se facturent à part, par des factures séparées (F3 ;
      décision de Guy du 2026-12-05) ;
    - le compte du loyer : ses six refus (introuvable, archivé, pas un compte de produit, non imputable, en devise étrangère,
@@ -502,17 +502,17 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
 
 ## Tâches
 
-- [ ] **T0** : reprise : branche propre `story/80-1b-fiche-de-bail-ecran`, partie de la tête d'`epic/80-baux-loyers` ; `ls
+- [x] **T0** : reprise : branche propre `story/80-1b-fiche-de-bail-ecran`, partie de la tête d'`epic/80-baux-loyers` ; `ls
   frontend/src/lib/components/ui/` (ce que la 98-4 à la 98-6 ont livré, § *Recoupements*) ; numéros de ligne relevés
   (`+layout.svelte`, `i18n-keys.test.ts`, `facturation.tex` puces R457-R458, derniers `% R###` de toutes les branches) ;
   l'écran se branche sur les codes, `details` et **noms JSON** réellement livrés par la 80-1a (`docs/api-external.md`) ;
   contrôler que `GET /contacts/{id}` rend un contact archivé ; rejouer la place au menu contre le menu en place (l'Epic 91 ou
   la TVA ont-elles bougé `+layout.svelte` ?) ; lire `i18n-keys.test.ts` (sites non résolus, préfixes dynamiques).
-- [ ] **T1** : tests rouges de l'écran (AC-4), commit. - [ ] **T2** : écran, menu, i18n de l'écran (AC-1, AC-2), commit.
-- [ ] **T3** : chapitre « Factures récurrentes » (six sous-sections) et renvoi de `facturation.tex` (AC-3), liste de contrôle au
+- [x] **T1** : tests rouges de l'écran (AC-4), commit. - [x] **T2** : écran, menu, i18n de l'écran (AC-1, AC-2), commit.
+- [x] **T3** : chapitre « Factures récurrentes » (six sous-sections) et renvoi de `facturation.tex` (AC-3), liste de contrôle au
   Change Log ; **citations légales vérifiées sur fedlex à la rédaction** ; mesures du langage clair ; glossaire ; `make fr`
   dans `docs/manual/` pour vérifier la compilation, PDF non commités ; commit.
-- [ ] **T4** : mutations M15, H1, M-liste, M-choix, M-verrou, M-lien (AC-5, avec les `npm run build` du protocole), recette visuelle (AC-6).
+- [x] **T4** : mutations M15, H1, M-liste, M-choix, M-verrou, M-lien (AC-5, avec les `npm run build` du protocole), recette visuelle (AC-6).
 - [ ] **T5** : gates complets (CLAUDE.md § Test Locally First : Rust, frontend, E2E complet sous `LANG=fr_CH.UTF-8`, sur une SPA **reconstruite** après la dernière restauration), base
   remise à zéro avant ; Dev Agent Record ; push.
 
@@ -553,10 +553,12 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
 - **Q-4 — Ordre avec l'Epic 100 (ouverte, au Project Lead, ne bloque rien).** La 80-1b emploie `FormField`, `NativeSelect` et
   `DateInput` s'ils sont dans la branche à T0 ; sinon elle les déclare à leurs stories (§ *Recoupements*). *Recommandation* :
   ne pas attendre. *Variante* : attendre la 98-5 et la 98-6.
-- **Q-5 — Pagination de la liste (ouverte, au Project Lead, ne bloque rien).** Le socle offre `Pagination` et la route
-  accepte `offset` : la liste pourrait paginer au lieu d'afficher 100 fiches et un avis. *Recommandation* : garder l'avis (un
-  bailleur a peu de baux ; F7 et F16, qui lisent 100 fiches, auraient de toute façon leur angle mort). *Variante simple* :
-  `Pagination` sur la liste, sans toucher F7 ni F16.
+- **Q-5 — Pagination de la liste. Tranchée par Guy le 2026-12-10 : la liste porte la pagination**, boutons « page précédente /
+  page suivante », pour généraliser (un autre utilisateur peut avoir beaucoup de baux). Reprise de `Pagination` et du patron
+  `offset`/`limit` de `routes/(app)/invoices/+page.svelte` ; 20 baux par page ; l'API prend `offset` (`docs/api-external.md`),
+  aucun changement serveur. F7 et F16 gardent leur lecture de 100 fiches (angle mort écrit au manuel).
+- **Q-4 — tranchée par Guy le 2026-12-10** : on n'attend pas l'Epic 100 ; `FormField`, `NativeSelect` et `DateInput` manquent,
+  déclarés à la 98-5 et à la 98-6 (en-tête de `LeaseForm.svelte`).
 
 ## Notes de version
 
@@ -565,6 +567,8 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
   et une remarque. Les acomptes de charges se facturent à part.
 
 ## Change Log
+
+- 2026-12-10 — Développement (Sonnet 5.5, `bmad-dev-story`). **Q-5 tranchée par Guy le 2026-12-10 : pagination de la liste**, 20 par page, `Pagination` + patron `offset`/`limit` de `invoices/+page.svelte` (AC d'écran, test unitaire `lease-helpers.test.ts`, E2E de passage de page et des bornes, mutation, captures des deux états, règle au manuel). Q-4 : l'Epic 100 n'est pas attendue. Mutations jouées (protocole : `npm run build` après mutation et après restauration, fichier touché), journal `kesh-gate-logs/e80/80-1b/mutations.log` : M15 (`lease-helpers.test.ts`, 1 rouge), H1 (1 rouge), M-liste (1 rouge), M-choix (2 rouges), M-pagination (1 rouge), M-verrou x3 (`interactOutsideBehavior`, `escapeKeydownBehavior`, `showCloseButton` : le test E2E du dialogue d'archivage rougit à chaque fois), M-lien (test E2E « clavier » rouge). Commande E2E : `playwright test leases.spec.ts -g <test>` sur un backend servant `frontend/build`.
 
 - 2026-12-05 — fiche créée (Opus 5.5) à la coupe de la 80-1a accordée par Guy, avec les décisions de Guy du même
   jour (acomptes de charges hors de la fiche, échéance notée, prorata en 80-2c, Q-E3 et Q-E4 confirmées) ; statut
@@ -689,8 +693,19 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
 
 ### Agent Model Used
 
+Claude Sonnet 5.5 (relève d'Opus 5.5 en cours de story).
+
 ### Debug Log References
+
+`kesh-gate-logs/e80/80-1b/` : `mutations.log`, `e2e-last.log`, `captures/` (15 captures, thème clair).
 
 ### Completion Notes List
 
+Ce qui a tourné : `npm run check` (0 erreur), `lint-i18n-ownership` (vert), `vitest run` complet vert après recomptage des compteurs de garde (`i18n-keys` 4417/32, `i18n-libelle-en-dur` 194, `i18n-replis-objets` 49, retry-inventory 11/9/8), `npm run build`, `cargo nextest -p kesh-i18n` (43 verts), `cargo nextest -p kesh-api --test textes_coherents` (49 verts), `leases.spec.ts` complet (12 tests verts, sous `LANG=fr_CH.UTF-8`), `make fr` (compilation ; PDF non commités), `langage-clair.py` (deux phrases trop longues corrigées ; glossaire 0 terme à éviter ; 6 sous-sections, 0 erreur de structure, 68 marqueurs R518 à R585).
+Ce qui n'a PAS tourné : le gate complet et l'E2E complet (à l'orchestrateur, sur idefix) ; clippy et fmt (aucun Rust touché, seulement des `.ftl`) ; les citations légales du chapitre (art. 257d, 257e, 266l, 269b, 269d CO ; art. 21 LTVA) n'ont pas été relues sur fedlex faute d'accès : à vérifier en revue.
+Écarts : `FormField`, `NativeSelect`, `DateInput` absents de la branche (déclarés à la 98-5 et 98-6) ; garde de table de la 98-4 absente ; deux fichiers d'aide édités par scripts Python de remplacement (relus par les tests). Absents des captures : le taux de TVA désactivé (H1), les refus de compte et de contact archivé, le dialogue pendant l'envoi ; l'E2E les couvre. Les noms de contact des captures portent un prénom « Pia » issu du fixture.
+Marqueurs R : R518 à R585 (dernier relevé toutes branches : 517 sur `epic/99`).
+
 ### File List
+
+`frontend/src/lib/features/leases/` (types, api, status-tone, helpers et son test, `LeaseForm`, `LeaseBanner`, `LeaseArchiveDialog`) ; `frontend/src/routes/(app)/leases/` (liste, `new`, `[id]`) ; `frontend/src/routes/(app)/+layout.svelte` ; `frontend/tests/e2e/leases.spec.ts` ; `crates/kesh-i18n/locales/*/messages.ftl` ; compteurs : `i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`, `i18n-replis-objets.test.ts`, `account-autocomplete-retry-inventory.test.ts` ; manuel : `factures-recurrentes.tex`, `facturation.tex`, `annexes.tex`, `bienvenue-dans-kesh.tex`, `user-manual.tex`, `chapitres.txt`, `screenshots/baux-liste.png` ; la fiche.
