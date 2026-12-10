@@ -68,8 +68,10 @@
 		readonly?: boolean;
 		onSaved: (lease: LeaseResponse) => void;
 		onFailure: (failure: LeaseFailure) => void;
+		/** Appelé au début de chaque envoi : la page efface le bandeau d'un échec précédent. */
+		onSubmitStart?: () => void;
 	};
-	let { lease = null, tenant = null, readonly = false, onSaved, onFailure }: Props = $props();
+	let { lease = null, tenant = null, readonly = false, onSaved, onFailure, onSubmitStart }: Props = $props();
 
 	// La fiche ne change pas sous le formulaire : la page le remonte (`{#key}`) après un rechargement.
 	// svelte-ignore state_referenced_locally
@@ -104,7 +106,15 @@
 					vatLoadState = 'ready';
 				}
 			} catch {
-				if (!cancelled) vatLoadState = 'error';
+				if (!cancelled) {
+					vatLoadState = 'error';
+					notifyError(
+						i18nMsg(
+							'leases-vat-load-error',
+							'Impossible de charger les taux de TVA : rechargez la page.'
+						)
+					);
+				}
 			}
 		})();
 		return () => {
@@ -191,8 +201,17 @@
 				);
 			case 'negative':
 				return i18nMsg('leases-err-negative', 'Le montant doit être supérieur à zéro.');
+			case 'negative-deposit':
+				return i18nMsg('leases-err-deposit-negative', 'La garantie ne peut pas être négative.');
+			case 'invalid-notice':
+				return i18nMsg('leases-err-notice-months', 'Écrivez un nombre entier de mois, de 0 à 24.');
 			case 'choose-rate':
 				return i18nMsg('leases-err-choose-rate', 'Choisissez un taux de TVA actif.');
+			case 'vat-unavailable':
+				return i18nMsg(
+					'leases-err-vat-unavailable',
+					'Les taux de TVA n’ont pas pu être chargés : rechargez la page, puis enregistrez de nouveau.'
+				);
 			default:
 				return i18nMsg('leases-err-invalid', 'Valeur illisible.');
 		}
@@ -259,6 +278,7 @@
 			return;
 		}
 		submitting = true;
+		onSubmitStart?.();
 		try {
 			const body = buildLeaseBody(values, lease?.version);
 			const saved = lease ? await updateLease(lease.id, body) : await createLease(body);
@@ -565,7 +585,7 @@
 					disabled={vatOptionDefs.length === 0}
 					aria-invalid={inv('vatRate')}
 					aria-describedby={desc('vatRate', vatNotice ? 'lease-vat-notice' : vatExempt ? 'lease-vat-exempt-help' : undefined)}
-					class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+					class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{#if shownVat === ''}
 						<option value="" disabled>{i18nMsg('leases-vat-choose', 'Choisir un taux')}</option>

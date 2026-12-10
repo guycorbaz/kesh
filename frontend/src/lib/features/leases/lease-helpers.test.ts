@@ -90,7 +90,9 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 
 	it('les refus d’une ligne : la ligne désignée, ou le tableau sans rentIndex', () => {
 		expect(refusalPlace('LEASE_AMOUNT_INVALID', { field: 'rentAmount', rentIndex: 2 })).toEqual({ kind: 'field', key: 'rent-2-rentAmount' });
-		expect(refusalPlace('LEASE_FIRST_RENT_NOT_AT_START', { field: 'validFrom', rentIndex: 0 })).toEqual({ kind: 'field', key: 'rent-0-validFrom' });
+		// La première ligne suit la date d'entrée et sa date est désactivée (Q-2) : le refus va à l'entrée (L-5).
+		expect(refusalPlace('LEASE_FIRST_RENT_NOT_AT_START', { field: 'validFrom', rentIndex: 0 })).toEqual({ kind: 'field', key: 'startDate' });
+		expect(refusalPlace('LEASE_RENT_AFTER_END', { field: 'validFrom', rentIndex: 0 })).toEqual({ kind: 'field', key: 'startDate' });
 		expect(refusalPlace('LEASE_RENT_AFTER_END', { field: 'validFrom', rentIndex: 1 })).toEqual({ kind: 'field', key: 'rent-1-validFrom' });
 		expect(refusalPlace('LEASE_RENT_DATE_DUPLICATE', { field: 'validFrom', rentIndex: 1 })).toEqual({ kind: 'field', key: 'rent-1-validFrom' });
 		// Doublon refusé par la base : `{ field: "validFrom" }` seul, près du tableau.
@@ -284,7 +286,30 @@ describe('corps envoyé et contrôles de l’écran', () => {
 	});
 	it('envoi refusé tant que les taux ne sont pas chargés', () => {
 		expect(validateLeaseForm(valide(), [], 'loading').vatRate).toBe('choose-rate');
-		expect(validateLeaseForm(valide(), [], 'error').vatRate).toBe('choose-rate');
+		expect(validateLeaseForm(valide(), [], 'error').vatRate).toBe('vat-unavailable');
+	});
+	it('préavis (M-2) : un texte qui n’est pas un entier est refusé, jamais effacé en silence', () => {
+		for (const raw of ['3 mois', '2,5', 'trois', '2.5']) {
+			const v = valide();
+			v.noticeMonths = raw;
+			expect(validateLeaseForm(v, ['0.00'], 'ready').noticeMonths, raw).toBe('invalid-notice');
+		}
+		for (const raw of ['', '  ', '0', '3', ' 24 ']) {
+			const v = valide();
+			v.noticeMonths = raw;
+			expect(validateLeaseForm(v, ['0.00'], 'ready').noticeMonths, raw).toBeUndefined();
+		}
+		const v = valide();
+		v.noticeMonths = ' 3 ';
+		expect(buildLeaseBody(v).noticeMonths).toBe(3);
+	});
+	it('garantie négative (L-11) : message propre, zéro admis', () => {
+		const v = valide();
+		v.depositHeld = true;
+		v.depositAmount = '-5';
+		expect(validateLeaseForm(v, ['0.00'], 'ready').depositAmount).toBe('negative-deposit');
+		v.depositAmount = '0';
+		expect(validateLeaseForm(v, ['0.00'], 'ready').depositAmount).toBeUndefined();
 	});
 });
 

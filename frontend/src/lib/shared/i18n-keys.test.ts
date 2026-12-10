@@ -1488,7 +1488,8 @@ const ATTENDU = {
 	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story 80-1b (fiche de bail, écran) : **4314 → 4417** (+103 sites d'appel, `features/leases/` et `routes/(app)/leases/`, la ligne de menu comprise), relevés par la garde (« expected 4417 to be 4314 »). `sitesNonResolus` **31 → 32** : le libellé du taux de TVA de `LeaseForm.svelte` passe par la clé dynamique du patron de l'article (`i18nMsg(opt.labelKey, opt.fallback)`, clés `product-vat-*`) — **angle mort assumé**, comme celui de `products/+page.svelte`.
-	sitesTotal: 4417,
+	// Story 80-1b, remédiation de la revue P1 (2026-12-10) : **4417 → 4423** (+6 sites : les refus « préavis non entier », « garantie négative » et « taux illisibles », l'avis des taux de TVA de la fiche et de la liste, l'avis de la liste), relevés par la garde (« expected 4423 to be 4417 »).
+	sitesTotal: 4423,
 	sitesNonResolus: 32,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

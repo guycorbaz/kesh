@@ -607,3 +607,58 @@ test('pagination de la liste : vingt par page, Précédent et Suivant, éteints 
 		await disposeContextSafe(ctx);
 	}
 });
+
+const ERROR_TOAST = '[data-sonner-toast][data-type="error"]';
+
+test('taux de TVA illisibles : un avis, un refus qui le dit ; préavis non entier refusé près du champ (M-2, M-3)', async ({
+	page,
+}) => {
+	await loginAdmin(page);
+	await page.route('**/api/v1/vat-rates**', (route) =>
+		route.fulfill({
+			status: 500,
+			contentType: 'application/json',
+			body: apiError('INTERNAL_ERROR', 'Erreur interne simulée.'),
+		}),
+	);
+	await page.goto('/leases/new');
+	await expect(page.locator(ERROR_TOAST)).toHaveCount(1);
+	await expect(page.locator('#lease-f-vatRate')).toBeDisabled();
+
+	await page.locator('#lease-f-noticeMonths').fill('3 mois');
+	await page.getByTestId('lease-save').click();
+	await expect(page.getByTestId('lease-error-noticeMonths')).toBeVisible();
+	await expect(page.getByTestId('lease-error-vatRate')).toBeVisible();
+	await expect(page.getByTestId('lease-error-vatRate')).not.toContainText('Choisissez');
+	// Une saisie corrigée efface son refus.
+	await page.locator('#lease-f-noticeMonths').fill('3');
+	await expect(page.getByTestId('lease-error-noticeMonths')).toHaveCount(0);
+});
+
+test('lecture de la liste ou des taux en échec : un avis, jamais « Aucun bail » (L-6) ; /leases/abc : fiche introuvable (L-9)', async ({
+	page,
+}) => {
+	await loginAdmin(page);
+	await page.route('**/api/v1/vat-rates**', (route) =>
+		route.fulfill({
+			status: 500,
+			contentType: 'application/json',
+			body: apiError('INTERNAL_ERROR', 'Erreur interne simulée.'),
+		}),
+	);
+	await page.route('**/api/v1/leases?**', (route) =>
+		route.fulfill({
+			status: 500,
+			contentType: 'application/json',
+			body: apiError('INTERNAL_ERROR', 'Erreur interne simulée.'),
+		}),
+	);
+	await page.goto('/leases');
+	await expect(page.getByTestId('leases-load-error')).toBeVisible();
+	await expect(page.getByTestId('leases-empty')).toHaveCount(0);
+	// Un avis pour la liste, un pour les taux.
+	await expect(page.locator(ERROR_TOAST)).toHaveCount(2);
+
+	await page.goto('/leases/abc');
+	await expect(page.getByTestId('lease-notfound')).toBeVisible();
+});

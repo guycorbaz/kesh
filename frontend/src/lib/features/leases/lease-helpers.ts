@@ -250,9 +250,10 @@ function field(key: string): RefusalPlace {
 /** Le refus d'une ligne : la ligne désignée, ou le tableau sans `rentIndex` (doublon de la base). */
 function rentPlace(name: 'rentAmount' | 'validFrom', details?: Record<string, unknown>): RefusalPlace {
 	const i = details?.rentIndex;
-	return typeof i === 'number' && Number.isInteger(i) && i >= 0
-		? field(`rent-${i}-${name}`)
-		: field('rents');
+	if (typeof i !== 'number' || !Number.isInteger(i) || i < 0) return field('rents');
+	// La date de la première ligne suit l'entrée et son champ est désactivé : le refus va à l'entrée.
+	if (i === 0 && name === 'validFrom') return field('startDate');
+	return field(`rent-${i}-${name}`);
 }
 
 /**
@@ -380,7 +381,15 @@ export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 }
 
 /** Nature d'un contrôle de l'écran ; l'écran en tire le message traduit. */
-export type ClientError = 'required' | 'ambiguous' | 'invalid' | 'negative' | 'choose-rate';
+export type ClientError =
+	| 'required'
+	| 'ambiguous'
+	| 'invalid'
+	| 'negative'
+	| 'negative-deposit'
+	| 'invalid-notice'
+	| 'choose-rate'
+	| 'vat-unavailable';
 
 function amountError(raw: string): ClientError | null {
 	switch (classifyPriceInput(raw)) {
@@ -414,7 +423,9 @@ export function validateLeaseForm(
 	if (v.objectLabel.trim() === '') e.objectLabel = 'required';
 	if (v.startDate === '') e.startDate = 'required';
 	if (v.rentAccountId === null) e.rentAccountId = 'required';
-	if (vatState !== 'ready' || vatChoiceMissing(v.vatRate, vatOptions, vatState)) e.vatRate = 'choose-rate';
+	// Taux illisibles : le refus le dit (et non « Choisissez un taux », sur un champ qu'on ne peut pas ouvrir).
+	if (vatState === 'error') e.vatRate = 'vat-unavailable';
+	else if (vatState !== 'ready' || vatChoiceMissing(v.vatRate, vatOptions, vatState)) e.vatRate = 'choose-rate';
 	v.rents.forEach((r, i) => {
 		// La première ligne prend la date d'entrée (M15) : sa date n'est jamais saisie.
 		if (i > 0 && r.validFrom === '') e[`rent-${i}-validFrom`] = 'required';
@@ -423,7 +434,12 @@ export function validateLeaseForm(
 	});
 	if (v.depositHeld && v.depositAmount.trim() !== '') {
 		const a = amountError(v.depositAmount);
-		if (a !== null) e.depositAmount = a;
+		// Zéro est admis pour la garantie : le refus d'un montant négatif ne dit pas « supérieur à zéro ».
+		if (a !== null) e.depositAmount = a === 'negative' ? 'negative-deposit' : a;
+	}
+	// Un préavis qui n'est pas un entier ne s'efface pas en silence (`integerOf` le rendrait `null`).
+	if (v.noticeMonths.trim() !== '' && integerOf(v.noticeMonths.trim()) === null) {
+		e.noticeMonths = 'invalid-notice';
 	}
 	if (v.referenceRate.trim() !== '' && !/^\d+([.,]\d+)?$/.test(v.referenceRate.trim())) {
 		e.referenceRate = 'invalid';

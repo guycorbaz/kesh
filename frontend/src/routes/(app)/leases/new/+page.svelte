@@ -23,4 +23,4 @@
 	<LeaseBanner message={banner.message} />
 {/if}
 
-<LeaseForm {onSaved} onFailure={(f) => (banner = f)} />
+<LeaseForm {onSaved} onFailure={(f) => (banner = f)} onSubmitStart={() => (banner = null)} />

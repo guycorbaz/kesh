@@ -52,6 +52,12 @@
 	}
 
 	async function load() {
+		// Un identifiant illisible (« /leases/abc ») n'est pas une fiche : pas d'appel, pas de page blanche.
+		if (!Number.isInteger(id)) {
+			notFound = true;
+			loading = false;
+			return;
+		}
 		try {
 			await apply(await getLease(id));
 			notFound = false;
@@ -163,7 +169,14 @@
 	{/if}
 
 	{#key loadCount}
-		<LeaseForm {lease} {tenant} readonly={!canWrite || !lease.active} {onSaved} {onFailure} />
+		<LeaseForm
+			{lease}
+			{tenant}
+			readonly={!canWrite || !lease.active}
+			{onSaved}
+			{onFailure}
+			onSubmitStart={() => (banner = null)}
+		/>
 	{/key}
 
 	{#if canWrite && lease.active}

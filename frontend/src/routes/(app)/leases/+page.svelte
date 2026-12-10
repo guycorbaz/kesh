@@ -31,6 +31,8 @@
 	let items = $state<LeaseListItem[]>([]);
 	let total = $state(0);
 	let loading = $state(true);
+	// La lecture a échoué : la liste ne dit pas « Aucun bail », qui serait faux.
+	let loadError = $state(false);
 	let includeArchived = $state(false);
 	let offset = $state(0);
 	// Seule la réponse la plus récente écrit (changements rapides de page ou de case).
@@ -47,6 +49,7 @@
 	async function load() {
 		const seq = ++loadSeq;
 		loading = true;
+		loadError = false;
 		try {
 			const res = await listLeases({ includeArchived, limit: LEASE_PAGE_SIZE, offset });
 			if (seq !== loadSeq) return;
@@ -60,6 +63,7 @@
 		} catch (err) {
 			if (seq !== loadSeq) return;
 			notifyError(errorMessageOf(err));
+			loadError = true;
 			items = [];
 			total = 0;
 		} finally {
@@ -74,6 +78,9 @@
 				vatLoadState = 'ready';
 			} catch {
 				vatLoadState = 'error';
+				notifyError(
+					i18nMsg('leases-vat-load-error', 'Impossible de charger les taux de TVA : rechargez la page.')
+				);
 			}
 		})();
 	});
@@ -137,6 +144,10 @@
 
 	{#if loading && items.length === 0}
 		<p class="text-sm text-text-muted" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+	{:else if loadError}
+		<p class="text-sm text-destructive" role="alert" data-testid="leases-load-error">
+			{i18nMsg('leases-list-load-error', 'Impossible de charger les baux : rechargez la page.')}
+		</p>
 	{:else if items.length === 0}
 		<EmptyState data-testid="leases-empty">
 			{i18nMsg(
