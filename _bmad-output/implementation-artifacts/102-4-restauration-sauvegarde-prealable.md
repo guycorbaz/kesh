@@ -1,6 +1,6 @@
 # Story 102.4 : la procédure de restauration du manuel d'administration fait sauvegarder l'état présent d'abord (#2045)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 102 (correctifs v0.26.1), quatrième story ; issue [#2045](https://github.com/guycorbaz/kesh/issues/2045), **P1** (perte de données possible), milestone v0.26.1, décision de Guy du 2026-12-10. Fiche rédigée le 2026-12-10 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/102-4-restauration-sauvegarde-prealable`, partie de `origin/epic/102-correctifs-0261` (= `origin/main`, `9eba79416`, v0.26.0). **Aucune migration, aucun code, aucun test Rust : correctif du manuel seulement.** Validation à lancer par l'orchestrateur ; la ligne `102-4-…` de `sprint-status.yaml` (ajoutée en `backlog` après la validation P1) passe à `ready-for-dev` à la fin de la boucle ; la story figure aussi au fichier d'epic.*
 
@@ -66,12 +66,12 @@ La section n'a pas de `\label` (grep vide à `9eba79416`) : T1 en pose un, aprè
 
 ## Tâches
 
-- [ ] **T0 — Recontrôles** : relire le code cité (`admin.rs:78-81, 182, 397`, `AdminBackupPanel.svelte:81-101, 125`, `messages.ftl:2504, 2507, 2563, 2756`) ; `grep -rn "label{sec:sauvegarde-et-restauration" docs/manual/fr` (vide attendu) ; vérifier que la 77-20 n'est pas fusionnée (`git log origin/main -- docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`) : si elle l'est, renvoyer à sa procédure de copie dans l'avis.
-- [ ] **T1 — L'avis** : `keshwarning` sous `\section`, `\label{sec:sauvegarde-et-restauration}`, `% R1215`.
-- [ ] **T2 — Les renvois** : `mise-a-jour-de-kesh.tex` (`% R1216` avant l'arrêt de Kesh de « Revenir à la version précédente », `% R1217` à la procédure standard) et `depannage.tex:22` (`% R1218`).
-- [ ] **T3 — Contrôle** : `grep -n "R121[5-8]" docs/manual/fr/chapitres/administration/*.tex` (une ligne chacun, hors `lstlisting`) ; `git diff --stat origin/epic/102-correctifs-0261 -- docs/` conforme à l'AC4 ; PDF à la release.
-- [ ] **T4 — Notes de version** ; le `CHANGELOG.md` s'assemble à l'intégration.
-- [ ] **T5 — Gate** : documentation seule, ni `cargo`, ni `npm`, ni E2E.
+- [x] **T0 — Recontrôles** : relire le code cité (`admin.rs:78-81, 182, 397`, `AdminBackupPanel.svelte:81-101, 125`, `messages.ftl:2504, 2507, 2563, 2756`) ; `grep -rn "label{sec:sauvegarde-et-restauration" docs/manual/fr` (vide attendu) ; vérifier que la 77-20 n'est pas fusionnée (`git log origin/main -- docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`) : si elle l'est, renvoyer à sa procédure de copie dans l'avis.
+- [x] **T1 — L'avis** : `keshwarning` sous `\section`, `\label{sec:sauvegarde-et-restauration}`, `% R1215`.
+- [x] **T2 — Les renvois** : `mise-a-jour-de-kesh.tex` (`% R1216` avant l'arrêt de Kesh de « Revenir à la version précédente », `% R1217` à la procédure standard) et `depannage.tex:22` (`% R1218`).
+- [x] **T3 — Contrôle** : `grep -n "R121[5-8]" docs/manual/fr/chapitres/administration/*.tex` (une ligne chacun, hors `lstlisting`) ; `git diff --stat origin/epic/102-correctifs-0261 -- docs/` conforme à l'AC4 ; PDF à la release.
+- [x] **T4 — Notes de version** ; le `CHANGELOG.md` s'assemble à l'intégration.
+- [x] **T5 — Gate** : documentation seule, ni `cargo`, ni `npm`, ni E2E.
 
 ## Conflit possible avec les stories 77-24 et 77-20
 
@@ -98,7 +98,7 @@ Un fichier de manuel, aucun module de production. Règle non atteinte.
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Développement le 2026-12-10 (Opus 5.5). T0 : 77-20 non fusionnée dans `main` (aucun commit à son nom sur le fichier), aucun `\label{sec:sauvegarde-et-restauration}` existant (posé en T1), paragraphe *Compatibilité* présent (l. 803). T1-T2 : avis `keshwarning` sous `\section`, R1215 ; R1216 et R1217 dans `mise-a-jour-de-kesh.tex`, R1218 à `depannage.tex:22`, tous en fin de ligne, hors `lstlisting`. PDF administrateur compilé dans une copie hors dépôt (3 passes, 0 erreur) ; aplati : l'avis est en tête du chapitre 7, renvois résolus (§7), aucun `??`, aucun marqueur R12xx imprimé ; journal `kesh-gate-logs/e102/102-4/pdf-controle.log`. Garde de texte : `cargo nextest run -p kesh-api --test textes_coherents` (équivalent de `binary(textes_coherents)`, le filtre complet ayant échoué disque plein à l’édition de liens) : 49 passés, 0 échec ; journal `kesh-gate-logs/e102/102-4/garde-texte.log`. Aucun PDF commité, aucun code.
 
 ## Change Log
 
@@ -108,3 +108,4 @@ Un fichier de manuel, aucun module de production. Règle non atteinte.
 - 2026-12-10 — validation P3 (Opus) 0/0/3/4 ; remédiée (renvois placés avant l'arrêt, copie précisée, renvoi depuis le dépannage). M1 : R1216 au début de « Revenir à la version précédente », R1217 gardé à la procédure standard (protège les retours 0.13.x, qui n'y passent pas) ; M2 : phrase 3 précisée (état présent ; sauvegarde d'avant la mise à jour en tient lieu), l. 228-230 non contredites ; M3 : R1218 à `depannage.tex:22`, à garder par la 77-24 ; L1 « dans la même version de Kesh » (`IMPORT_SCHEMA_MISMATCH`, l. 228) ; L2 et L3 angles morts ; L4 AC4.
 - 2026-12-10 — validation P4 (Sonnet) 0/0/2/5 ; remédiée (version courte de l'avis proposée par la passe, ajustée)
 - 2026-12-10 — validation P5, passe ciblée (Haiku, commit `1d5eb33b1`) : 0/0/0/2 ; L1 (« dans la version qui l'a écrit » trop strict : l'import accepte une version aux mêmes tables et colonnes) corrigé par l'orchestrateur en « dans une version compatible (paragraphe Compatibilité) », vérifié par grep ; L2 (phrases 2 et 3 longues) accepté. **Validation close** : P1 Opus 0/0/4/5 ; P2 Sonnet 0/0/4/5 (premier recyclage, variante simple décidée par Guy : un seul avis en tête du chapitre, des renvois d'une ligne) ; P3 Opus 0/0/3/4 ; P4 Sonnet 0/0/2/5 (version courte de l'avis) ; P5 ciblée Haiku 0/0/0/2. Statut `ready-for-dev`.
+- 2026-12-10 — Développement : avis, trois renvois, contrôle PDF et garde de texte verts ; statut `review`.
