@@ -342,8 +342,9 @@ describe('dialogue Prix — refus et échecs (AC-10)', () => {
 		await settle();
 		return r;
 	}
+	// Un « thenable » paresseux : une promesse rejetée créée d'avance serait signalée non gérée.
 	const refus = (code: string, status: number, message = `msg ${code}`) =>
-		Promise.reject({ code, message, status });
+		({ then: (_ok: unknown, ko: (e: unknown) => void) => ko({ code, message, status }) }) as unknown as Promise<never>;
 
 	it('PRODUCT_PRICE_DATE_TAKEN : message du serveur sous la date, saisie gardée, aucun getProduct de plus', async () => {
 		addPriceMock.mockReturnValue(refus('PRODUCT_PRICE_DATE_TAKEN', 409));

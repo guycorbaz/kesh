@@ -823,8 +823,9 @@ describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () =>
 			...over,
 		};
 	}
+	// Un « thenable » paresseux : une promesse rejetée créée d'avance serait signalée non gérée.
 	const refus = (code: string, status = 409, message = `msg ${code}`) =>
-		Promise.reject({ code, message, status });
+		({ then: (_ok: unknown, ko: (e: unknown) => void) => ko({ code, message, status }) }) as unknown as Promise<never>;
 	const q = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel);
 	const tid = (id: string) => q(`[data-testid="${id}"]`);
 	const nomChamp = () => q<HTMLInputElement>('#form-name');
