@@ -54,11 +54,14 @@ afin de saisir mes baux une fois, puis de laisser le lot du mois (80-2a) prépar
 **Deux** : `frontend/…/leases` (domaine neuf : liste, fiche, menu) et `kesh-i18n` (clés `leases-…` de l'écran, quatre
 locales). Le manuel n'est pas un module. Ne comptent pas : les pages de `routes/(app)/leases/` et le menu
 (`routes/(app)/+layout.svelte`), qui ne sont pas un domaine (même lecture que la 80-1a pour la page d'export) ; les tests
-d'inventaire (`i18n-keys.test.ts`). **Employés tels quels, sans modification** : `ContactPicker`, `AccountAutocomplete`,
+d'inventaire (`i18n-keys.test.ts` et `features/accounts/account-autocomplete-retry-inventory.test.ts`, dont la sonde positive
+se met à jour : voir le tableau du socle). **Employés tels quels, sans modification** : `ContactPicker`, `AccountAutocomplete`,
 `AccountInfo`, `distinctVatRates`, `getVatRates`, `product-helpers.classifyPriceInput` (couplage transverse assumé, comme
 celui de `ContactPicker` avec `account-autocomplete-classes`) et les composants du socle (§ ci-dessous). **Aucun fichier de
-`features/products`, de `features/contacts`, de `features/accounts` ni de `components/ui` n'est modifié** : la fiche
-reste à deux modules ; une modification d'un de ces domaines la porterait au-delà et se déclarerait au Project Lead.
+production de `features/products`, de `features/contacts`, de `features/accounts` ni de `components/ui` n'est modifié**
+(le seul fichier de `features/accounts` touché est la garde de test `account-autocomplete-retry-inventory.test.ts`, qui ne
+compte pas comme module : CLAUDE.md § *La passe ciblée*) : la fiche reste à deux modules ; une modification de production
+d'un de ces domaines la porterait au-delà et se déclarerait au Project Lead.
 
 ## Le socle employé (Epic 98, relevé le 2026-12-10)
 
@@ -69,17 +72,21 @@ formes à la main :
 |---|---|---|
 | Titre de chaque page (liste, fiche neuve, fiche) et bouton principal | `PageHeader` (`components/ui/page-header`) : `title`, `description`, emplacement `actions` ; **aucun `<h1>` à la main** | `gabarit-inventory.test.ts` (les `<h1>` à la main égalent une table close qui ne fait que raccourcir) |
 | Liste vide | `EmptyState` (`components/ui/empty-state`) | `gabarit-inventory.test.ts` (liste vide : non détectée, mais la règle D1 de l'Epic 98 l'exige) |
-| Tableau de la liste | `ui/table` (`Table.Root`, `Table.Header`, `Table.Head`, `Table.Body`, `Table.Row`, `Table.Cell`), jamais un `<table>` à la main | la garde des `<table>` de la 98-4 (`tableaux-inventory.test.ts`, Epic 100) : un `<table>` neuf la fait rougir |
+| Tableau de la liste **et tableau de l'historique du loyer** (section *Loyer* de `LeaseForm`) | `ui/table` (`Table.Root`, `Table.Header`, `Table.Head`, `Table.Body`, `Table.Row`, `Table.Cell`), importé **sous le nom `Table`**, jamais un `<table>` à la main ; à défaut de tableau, une liste sans `<table>` | la garde des `<table>` de la 98-4 (`tableaux-inventory.test.ts`, fusionnée dans `origin/epic/100-socle-interface-suite`, **absente d'`epic/80` à T0**) : un `<table>` à la main, dans la liste comme dans l'historique, la fait **rougir à l'intégration** avec l'Epic 100 (même release v0.27.0) |
+| Lien du locataire (liste) | `<a>` portant une classe soulignée (`underline` ou `LINK_CLASS`) | `lib/shared/navigation/link-class.test.ts` (74-5) : exige une classe soulignée, échoue fermée sur une classe illisible |
+| Sélecteurs de l'E2E | des `data-testid`, jamais un libellé | `e2e-selecteurs-traduits.test.ts` |
+| `AccountAutocomplete` de `LeaseForm` | `loadError={accountsLoadError}` et `onRetry={() => void loadAccounts()}`, patron de l'article (`products/+page.svelte` l. 856-857, `loadAccounts()` l. 143-150) | `features/accounts/account-autocomplete-retry-inventory.test.ts` (89-8) : la sonde positive passe de **10 balises, 8 fichiers (sept avec `loadError`)** à **11 balises, 9 fichiers (huit avec `loadError`)**, à mettre à jour dans le même commit que `LeaseForm` ; une balise sans `loadError` tomberait hors de sa liste close `SANS_LOAD_ERROR` (réservée aux trois dialogues de rapprochement). `fx-account-filter-inventory.test.ts` passe déjà : `LeaseForm` porte la marque `<AccountAutocomplete` |
 | État d'un bail, marque « Taux désactivé » | `StatusBadge` (`tone`, `label`), le ton venant d'une table « état → ton » du domaine (patron `invoice-status-tone.ts`) ; **aucun `<span>` arrondi à la main** | `pastilles-inventory.test.ts` |
 | Loyer en vigueur (colonne) | `Amount` (`value` déjà formaté par `formatAmountOr`/`formatPrice`), cellule alignée à droite | — |
 | Boutons | `Button` ; **« Archiver » est un bouton par défaut, non rouge** (le geste est réversible par « Réactiver ») ; aucun jeton rouge à la main | `boutons-rouges-inventory.test.ts` |
-| Dialogue d'archivage | `Dialog` (`components/ui/dialog`), patron de verrou de la 70-1b-1 (§ AC-1, *Archiver*) | — |
+| Dialogue d'archivage | `Dialog` (`components/ui/dialog`), patron de verrou de la 70-1b-1 (§ AC-1, *Archiver*) ; « Réactiver » n'a pas de dialogue | — |
 | Couleurs | jetons du `@theme` d'`app.css` (`text-text`, `text-text-muted`, `text-destructive`, `bg-surface…`), aucune couleur sans jeton défini | `jetons-non-definis.test.ts`, `theme-contrastes.test.ts` |
-| Erreurs | refus d'un champ : sous le champ ; refus général : bandeau `role="alert"` ; erreur d'un dialogue : **dans** le dialogue ; échec de lecture : `notifyError` | voir § *Recoupements* (98-5, 98-7) |
+| Erreurs | refus d'un champ : sous le champ ; refus général : bandeau `role="alert"` ; erreur du dialogue d'archivage : **dans** le dialogue ; erreur d'une réactivation (sans dialogue) : bandeau ; échec de lecture : `notifyError` | voir § *Recoupements* (98-5, 98-7) |
 
 **Tons** (table du domaine, `lease-helpers.ts` ou `lease-status-tone.ts` selon la taille, avec un test qui la confronte
 aux quatre états de l'API) : à venir `neutral`, en cours `info`, terminé `neutral`, archivé `neutral`, « Taux
-désactivé » `warning`. *Choix de l'orchestration, à juger en validation* : la couleur n'est jamais seule, le mot est écrit.
+désactivé » `warning`. `neutral` pour « terminé » : un bail terminé n'est pas un succès, et `success` est réservé à « terminé
+(payée) » dans `status-badge/tones.ts`. La couleur n'est jamais seule, le mot est écrit.
 
 ## Critères d'acceptation
 
@@ -92,8 +99,10 @@ désactivé » `warning`. *Choix de l'orchestration, à juger en validation* : l
    `titres-d-onglet.test.ts` parcourt `routes/(app)` et rougit une page sans titre (aucune table à compléter). Titres :
    « Factures récurrentes » pour `/leases` (clé `leases-page-title`), « Nouveau bail » (`leases-new-title`), « Fiche de
    bail » (`leases-detail-title`, avec en description « locataire — objet »). `leases-section-leases` (« Baux ») est le
-   titre de la section de la liste. **Les types** reprennent les noms JSON de la 80-1a (`docs/api-external.md`), `ListResponse`
-   comme `products.types.ts` l. 79 (`items`, `total`, `limit`, `offset`).
+   titre de la section de la liste. **Les types** reprennent les noms JSON de la 80-1a (`docs/api-external.md`), `ListResponse<T>`
+   (`items`, `total`, `limit`, `offset`) **importée de `contacts.types.ts`** (domaine déjà employé par l'écran via `getContact`),
+   non recopiée : l'interface existe déjà en sept copies (contacts l. 141, journal-entries l. 252, credit-notes l. 78,
+   payment-batches l. 91, supplier-invoices l. 240, products l. 80, invoices l. 457), règle DRY.
    - **Entrée de menu** « Factures récurrentes » (clé `nav-recurring-invoices` aux quatre locales ; `'recurring-invoices'`
      entre à `FAMILLES_RESOLUES['nav-']` de `i18n-keys.test.ts`, l. 1648-1650, comme les précédents de menu), qui mène à
      `/leases`. **Place** (Q-1, **tranchée par Guy le 2026-12-05** : une entrée « Factures récurrentes », non « Baux ») :
@@ -128,8 +137,9 @@ désactivé » `warning`. *Choix de l'orchestration, à juger en validation* : l
      la date d'entrée ; si l'on corrige la date d'entrée, cette ligne la suit** (Q-2, **tranchée par Guy le 2026-12-05**)) ;
      *Échéance* (champ texte facultatif, « information seulement », exemple en filigrane « payable d'avance le 1er du mois » ;
      aide : « Kesh date les factures du lot du 1er du mois, quoi que dise ce champ », F10) ; *Comptabilisation* (compte du
-     loyer, par `AccountAutocomplete` avec **`requiredAccountType="Revenue"`**, patron de `products/+page.svelte` l. 862 :
-     sans lui, le composant proposerait aussi des charges ; TVA — propositions de F6 et F7 à la création seulement, F7 par
+     loyer, par `AccountAutocomplete` avec **`requiredAccountType="Revenue"`**, `loadError={accountsLoadError}` et `onRetry={() => void loadAccounts()}`, patron de
+     `products/+page.svelte` l. 856-862 : sans `requiredAccountType`, le composant proposerait aussi des charges ; sans
+     `loadError`/`onRetry`, la garde 89-8 rougit (§ *Le socle employé*) ; TVA — propositions de F6 et F7 à la création seulement, F7 par
      la liste, archivées comprises) ; *Résiliation et adaptation* (préavis, termes, taux de référence, IPC, dernière
      adaptation, avec la mention « information seulement : Kesh ne calcule pas l'adaptation ») ; *Garantie de loyer* (case ;
      les trois champs n'apparaissent que cochée ; mention « aucune écriture ») ; *Remarque*. Aide du premier historique :
@@ -160,8 +170,7 @@ désactivé » `warning`. *Choix de l'orchestration, à juger en validation* : l
      près du champ) ; pendant le chargement ou après un échec de chargement, **aucun avis** ; le champ n'est jamais rempli
      par la première option. **Le serveur refuse toujours un taux désactivé, même inchangé** (F14 précisé de la 80-1a,
      `LEASE_VAT_RATE_INVALID`) : plus d'historique des taux à charger ;
-     - la **liste des baux** marque d'un **« Taux désactivé »** (`StatusBadge` `warning`, avec une bulle d'aide si le socle en
-       fournit une, sinon le mot seul) chaque bail **actif** dont le taux est désactivé (calculé à l'écran contre les taux
+     - la **liste des baux** marque d'un **« Taux désactivé »** (`StatusBadge` `warning`, avec une bulle d'aide `components/ui/tooltip`, qui existe dans la branche : « Choisissez-en un nouveau dans la fiche. ») chaque bail **actif** dont le taux est désactivé (calculé à l'écran contre les taux
        actifs, seulement à `'ready'`) ; le filtre sur ces baux n'est pas dans cette fiche ;
      - à la **création**, si le taux 0,00 n'est pas actif, **rien ne retombe sur 8,10** : le champ reste vide et
        l'enregistrement exige un choix explicite ;
@@ -194,12 +203,15 @@ désactivé » `warning`. *Choix de l'orchestration, à juger en validation* : l
      le parent à `true`, `DeleteBankImportAction.svelte` l. 129) et `Dialog.Content` porte
      **`escapeKeydownBehavior={enCours ? 'ignore' : 'close'}`**, **`interactOutsideBehavior={enCours ? 'ignore' : 'close'}`** et
      **`showCloseButton={!enCours}`** (l. 131-133) ; « Annuler » et « Archiver » sont `disabled` pendant l'envoi. **L'erreur
-     d'un archivage ou d'une réactivation s'affiche dans le dialogue** (`role="alert"`), non en bulle : un dialogue modal
-     ouvert rend une bulle inatteignable (98-7, C-6) ; `LEASE_ARCHIVED` et `OPTIMISTIC_LOCK_CONFLICT` ferment le dialogue,
-     rechargent la fiche et montrent le bandeau de la table ci-dessous. Après un succès : `notifySuccess`, rechargement.
+     d'un archivage s'affiche dans le dialogue** (`role="alert"`), non en bulle : un dialogue modal ouvert rend une bulle
+     inatteignable (98-7, C-6) ; `LEASE_ARCHIVED` et `OPTIMISTIC_LOCK_CONFLICT` ferment le dialogue, rechargent la fiche et
+     montrent le bandeau de la table ci-dessous. **« Réactiver » n'ouvre aucun dialogue : son erreur va au bandeau
+     `role="alert"` de la fiche**, comme celle de l'enregistrement ; `LEASE_NOT_ARCHIVED` et `OPTIMISTIC_LOCK_CONFLICT` y vont
+     **avec rechargement**, tout autre échec (500, réseau) y va **sans rechargement** ; le bouton est `disabled` pendant
+     l'envoi. Après un succès : `notifySuccess`, rechargement.
    - **Enregistrer.** Bouton d'enregistrement **verrouillé pendant l'envoi** ; **avertissement non bloquant** de doublon
-     (F16), **à la création seulement** ; en modification, la fiche éditée est exclue de la comparaison (sinon elle
-     s'avertirait elle-même, même contact, même objet, active). **Lecture de la liste (L7)** : le formulaire charge
+     (F16), **à la création seulement** (aucune comparaison en modification : la fiche éditée n'a donc pas à s'exclure ;
+     si l'avertissement s'étendait un jour à la modification, elle devrait être exclue de la comparaison). **Lecture de la liste (L7)** : le formulaire charge
      `GET /leases?includeArchived=true&limit=100` pour F7 (compte proposé, archivées comprises) et F16 ; à la création, **le
      compte proposé par F7 n'est pas proposé s'il est connu inactif** (le serveur le refuserait ; un refus survenu malgré tout
      s'affiche près du compte).
@@ -275,7 +287,7 @@ déclare à la story concernée.
 
 | Story | Ce qu'elle livre (état au 2026-12-10) | Conséquence pour la 80-1b |
 |---|---|---|
-| **98-4** tableau commun (#1974 à #1976) | `ui/table` complété (`Table.Head` en `scope="col"`, `Table.Row` à hauteur de densité, `Table.SortHead`, `IconLink`), et la garde des `<table>` (`tableaux-inventory.test.ts`) | la liste emploie `Table.Root` ; **elle n'écrit aucun `<table>`**, aucun `onclick` de ligne, aucun en-tête triable ; le lien du locataire est le moyen d'ouvrir la fiche au clavier. Si la garde est dans la branche à T0, vérifier qu'elle est verte ; sinon, **annoncer** à la 98-4 qu'un écran neuf (`leases`) emploie `ui/table` (ligne « 80, 70 » de son tableau de recoupements) |
+| **98-4** tableau commun (#1974 à #1976) | `ui/table` complété (`Table.Head` en `scope="col"`, `Table.Row` à hauteur de densité, `Table.SortHead`, `IconLink`), et la garde des `<table>` (`tableaux-inventory.test.ts`) | la liste emploie `Table.Root` ; **elle n'écrit aucun `<table>`**, aucun `onclick` de ligne, aucun en-tête triable ; le lien du locataire est le moyen d'ouvrir la fiche au clavier. Si la garde est dans la branche à T0, vérifier qu'elle est verte ; sinon (cas d'`epic/80` à T0), **annoncer** à la 98-4 qu'un écran neuf (`leases`) emploie `ui/table` **pour la liste et pour l'historique du loyer** (ligne « 80, 70 » de son tableau de recoupements) ; le recoupement se contrôle à l'intégration avec l'Epic 100 |
 | **98-5** formulaire qui dit où corriger (#1977) | `FormField` (`label for`, aide, erreur reliée, `aria-invalid`, focus sur le premier champ fautif : `focusFirstInvalid`), `NativeSelect` | **si présents à T0**, `LeaseForm` les emploie pour chaque champ et pour le sélecteur de TVA ; **sinon**, `<label for>` + `Input`, `<p id role="alert">` et un `focus()` sur le premier champ fautif, écrits **dans `LeaseForm`** de façon à ce que le passage à `FormField` ne change que le balisage. La table « refus → place » est la même dans les deux cas (une fonction pure, `lease-helpers.ts`, qui rend `champ → message` : c'est ce que `FormField` consomme). La règle de la 98-5 « erreur au clic sur Enregistrer, effacée dès que la valeur du champ change » est reprise telle quelle |
 | **98-6** champ de date suisse (#1978, #1897) | `DateInput` (04.12.2026) et la garde des `type="date"` restants | la fiche a **cinq dates** (entrée, fin, dernière adaptation, date de la garantie, une date par ligne de l'historique) : **`DateInput` si présent à T0** ; sinon `<Input type="date">` (valeur ISO, aucun format maison) **déclaré à la 98-6** pour qu'elle inscrive `LeaseForm.svelte` à sa table avec son motif ou le migre : un `type="date"` neuf non déclaré fait rougir sa garde |
 | **98-7** erreurs qui restent (#1893) | `toast.error` persistant (durée infinie, bouton Fermer, « Erreur : » pour le lecteur d'écran) ; **une erreur survenue dialogue ouvert s'affiche dans le dialogue** (C-6) | la fiche **n'emploie `notifyError` que pour un échec de lecture** (liste, fiche, comptes, taux) ; toute erreur d'enregistrement va sous le champ ou au bandeau, toute erreur du dialogue d'archivage **dans** le dialogue (déjà prescrit) ; `notifySuccess` après un succès |
@@ -291,7 +303,7 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
 3. *(Ancienne AC-14 de la 80-1a, part du chapitre neuf ; F18 aux chapitres existants est restée à la 80-1a, AC-15 : elle est
    faite, `plan-comptable.tex` l. 69, 149, 236-243 et `comptabilite-multi-devises.tex` l. 43-75.)* **Chapitre neuf « Factures
    récurrentes »** (Q-1), `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`, inclus par `user-manual.tex` après
-   la facturation, rédigé selon `docs/manual/guide-de-redaction.md` (version du 2026-12-10 : sections en trois parties, § 5)
+   la facturation, rédigé selon `docs/manual/guide-de-redaction.md` (version du 2026-12-05 : sections en trois parties, § 5)
    et le fichier de l'Epic 77 (§ *Contrôle commun*). **Sa ligne `utilisateur/factures-recurrentes` s'ajoute à
    `docs/manual/chapitres.txt` juste après `utilisateur/facturation`** (la garde G29 (i) exige l'ordre des `\input`), **et il ne
    porte qu'un seul `\section`, « Factures récurrentes »** (garde G29 (c), dont l'expression ne compte que `\section{`).
@@ -343,7 +355,8 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
      `\keshdebuttroisparties` et `\keshfintroisparties` (guide §5, modèle `docs/manual/shared/gabarit-section.tex`) ; les refus
      en `keshrefus` (refus, pourquoi, que faire) comme `comptabilite-analytique.tex` ; étiquette
      `\label{sec:factures-recurrentes}` ; marqueurs `% R###` : **les numéros suivent le dernier de toutes les branches**
-     (au 2026-12-10, R468 sur `epic/80` ; relever sur chaque branche à T0, la 98-5 le prescrit aussi) ;
+     (au 2026-12-10, R468 sur `epic/80` et **R474 sur `origin/epic/100-socle-interface-suite`**, `facturation.tex` l. 44-50 : le chapitre neuf
+     part de **R475** ; dans `epic/100`, les puces R457 et R458 sont à la l. 699-700, non 693-694 ; T0 recontrôle sur chaque branche) ;
    - les trois mesures `python3 -I scripts/langage-clair.py mesure|glossaire|structure … --label sec:factures-recurrentes`,
      lancées **avant le commit** (phrases de 25 mots au plus, étapes de 20, paragraphes de 5 phrases, guide §2) ;
    - les éléments d'écran nommés par leur **libellé exact du catalogue fr-CH**, en italique (guide §8) ; le chemin de menu est
@@ -359,7 +372,8 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
      G4-bis et G4-ter (aucun numéro de compte absent des plans livrés ; « Produits des loyers » s'écrit sans numéro), G18 et
      G18-ter (aucune promesse « toutes les sociétés »), G19 (URL au tag), G25 (jamais « projet » : « compte analytique »), G26
      (aucun nom d'entreprise ni de logiciel tiers) et G29 (un seul `\section`, ordre des `\input`) ; la **note en tête du manuel**
-     qui liste les chapitres réécrits (`bienvenue-dans-kesh.tex` l. 90, « Déjà réécrits ») se met à jour, et le chapitre est
+     qui liste les chapitres réécrits (`bienvenue-dans-kesh.tex` l. 90, « Déjà réécrits ») se met à jour (la note de `main` va jusqu'à `e2a8c9f53`, v0.26.0 ; `9eba79416`, chapitre *Import bancaire*, et `fded611e4`
+     ne sont pas encore dans `epic/80` : la liste se **reprend à l'intégration**, en gardant les deux côtés), et le chapitre est
      réécrit en langage clair d'emblée.
    Il dit **chaque règle visible** de la fiche. Liste de contrôle (au Change Log, règle → phrase) :
    - ce qu'est une fiche de bail, et qu'un nouveau locataire demande une nouvelle fiche (F1) ; que le locataire n'a pas à être
@@ -416,26 +430,37 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
 4. **Tests rouges** écrits et commités avant le code (un commit « test rouge ») : les tests de `lease-helpers.ts`, et l'E2E
    Playwright `frontend/tests/e2e/leases.spec.ts` : créer une fiche avec deux lignes d'historique, une échéance et une
    garantie, la relire, modifier le loyer par une ligne neuve, archiver, afficher les archivés, réactiver ; **ouvrir une fiche
-   depuis la liste au clavier** (Tab jusqu'au lien du locataire, Entrée) ; un refus « fin avant l'entrée » (message du serveur,
+   depuis la liste au clavier** (focus posé sur un élément voisin du tableau, puis Tab jusqu'au lien du locataire et Entrée : depuis le haut de page, Tab
+traverserait toute la barre latérale ; sélecteurs `data-testid`, jamais un libellé) ; un refus « fin avant l'entrée » (message du serveur,
    L7) affiché près du champ ; le bouton d'enregistrement verrouillé pendant l'envoi (réponse retardée par `page.route`) ; **le
    dialogue d'archivage verrouillé pendant l'envoi** (réponse retardée : Échap, clic extérieur et croix sans effet, « Annuler »
-   désactivé) et **l'erreur d'un archivage affichée dans le dialogue** (réponse `500` simulée) ; Consultation en lecture seule ;
+   désactivé) et **l'erreur d'un archivage affichée dans le dialogue** (réponse `500` simulée) et **l'erreur d'une réactivation refusée affichée au
+bandeau** de la fiche (réponse `409 LEASE_NOT_ARCHIVED` ou `500` simulée, sans dialogue) ; Consultation en lecture seule ;
    **création d'une seconde fiche** qui reprend le compte de la première (F7), déclenche l'avertissement de doublon (F16) et
    propose la TVA à 0 % ; **modification d'une fiche dont le contact a été archivé** ; **modification d'une fiche dont le taux
    de TVA a été désactivé (H1, variante (b) de la 89-7)** : la liste porte « Taux désactivé » ; à l'ouverture le champ est
    **vide**, l'avis dit le taux, l'enregistrement est refusé tant qu'aucun taux actif n'est choisi, puis réussi avec un taux
    actif ; **le test crée son propre taux** (`POST /vat-rates`, rôle Administrateur), s'en sert pour le bail, puis le désactive :
    il ne touche à aucun taux semé, pour ne pas faire rougir les autres specs qui partagent la société (`seedTestState` à part,
-   comme `products-vat-disabled.spec.ts`, qui sert de modèle). **La valeur du taux est unique** (par exemple 5,55 : à
-   changer si `products-vat-disabled.spec.ts` la prend déjà ; absente de tout taux semé, actif ou non : `validate_vat_rate`
+   comme `products-vat-disabled.spec.ts`, qui sert de modèle). **La valeur du taux est unique** (**4,44**, à vérifier ; **5,55 est déjà prise** par
+`products-vat-disabled.spec.ts` l. 30 ; absente de tout taux semé, actif ou non : `validate_vat_rate`
    juge par valeur et `distinctVatRates` fusionne les doublons, le test ne prouverait sinon rien) et `validFrom` ou la valeur
-   sont **propres à chaque exécution** (contrainte `uq_vat_rates_company_rate_valid_from`, `20260428000001_vat_rates.sql`
+   sont **propres à chaque exécution** si la spec se reprend dans la même base (avec `workers: 1` et `seedTestState`, qui tronque,
+c'est sans objet d'une exécution à l'autre ; contrainte `uq_vat_rates_company_rate_valid_from`, `20260428000001_vat_rates.sql`
    l. 26). **Piège de l'ordre (#1933)** : le cache de session des taux (`vat-rates.store.svelte.ts`) n'est rempli que par un
    composant qui appelle `getVatRates()` et n'est vidé que par la déconnexion et l'écran *Taux de TVA* : la spec ouvre l'écran
    des baux **avant** la désactivation et désactive le taux **par l'écran *Taux de TVA*** (ou recharge la page), comme
    `products-vat-disabled.spec.ts` l'a établi ; sinon l'étape voit encore le taux comme actif. Les tests de `lease-helpers.ts`
    sont ceux de l'AC-1 (a à f).
-5. **Mutations** (copie, mutation, `touch`, test, restauration, `touch`) ; un test nommé au Change Log doit rougir à chacune :
+5. **Mutations**. Protocole **par type de test** : pour un test vitest ou cargo, copie, mutation, `touch`, test, restauration, `touch`.
+   Pour une mutation que **seul l'E2E** fait rougir (M-verrou, M-lien, et M-liste si la marque n'est prouvée que par l'E2E), le
+   backend sert la SPA **buildée** (`KESH_STATIC_DIR=frontend/build`, `docs/testing.md` l. 197 et 306 ; `playwright.config.ts` n'a
+   pas de `webServer`) : mutation, **`npm run build`**, spec ciblée (`npx playwright test leases.spec.ts -g …`), restauration,
+   **`npm run build` de nouveau** (sinon l'E2E du gate T5 tourne sur la SPA mutée : piège « mutation restaurée, binaire périmé »,
+   version frontend), `git diff --quiet` sur le fichier. Le Change Log nomme, pour chaque mutation, le test qui rougit et la
+   commande jouée. *Variante moins coûteuse, permise* : prouver verrou et lien par un test de composant vitest (`href` du lien,
+   absence de croix, boutons `disabled` pendant l'envoi), sans build. **Le gate T5 se joue sur une SPA reconstruite** après la
+   dernière restauration. Un test nommé au Change Log doit rougir à chacune :
    - **M15** (numéro de la 80-1a, gardé) : l'écran n'envoie plus la date d'entrée comme date de la première ligne après un
      changement d'entrée (Q-2, tranchée) ;
    - **H1** : le taux de TVA enregistré mais désactivé est remplacé par la première option (ou conservé) ; **M-liste** : la
@@ -476,8 +501,8 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
 - [ ] **T3** : chapitre « Factures récurrentes » (six sous-sections) et renvoi de `facturation.tex` (AC-3), liste de contrôle au
   Change Log ; **citations légales vérifiées sur fedlex à la rédaction** ; mesures du langage clair ; glossaire ; `make fr`
   dans `docs/manual/` pour vérifier la compilation, PDF non commités ; commit.
-- [ ] **T4** : mutations M15, H1, M-liste, M-choix, M-verrou, M-lien (AC-5), recette visuelle (AC-6).
-- [ ] **T5** : gates complets (CLAUDE.md § Test Locally First : Rust, frontend, E2E complet sous `LANG=fr_CH.UTF-8`), base
+- [ ] **T4** : mutations M15, H1, M-liste, M-choix, M-verrou, M-lien (AC-5, avec les `npm run build` du protocole), recette visuelle (AC-6).
+- [ ] **T5** : gates complets (CLAUDE.md § Test Locally First : Rust, frontend, E2E complet sous `LANG=fr_CH.UTF-8`, sur une SPA **reconstruite** après la dernière restauration), base
   remise à zéro avant ; Dev Agent Record ; push.
 
 ## Dev Notes
@@ -498,8 +523,9 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
   un lot que la **80-2a** livrera. Si la 80-2a sort de l'epic, ces phrases deviennent des promesses fausses : elles se retirent
   alors dans la même fiche de sortie.
 - **Menu** : le menu de l'Epic 91 n'est pas dans `main` ; l'entrée se pose dans le menu en place, et l'Epic 91 la déplace.
-- **Mesure de liste** : au kickoff, `leases` n'a pas d'équivalent dans la garde `tableaux-inventory` (Epic 100) ; un écran neuf
-  y entre conforme (aucune entrée à ajouter à ses tables closes).
+- **Mesure de liste** : au kickoff, `leases` n'a pas d'équivalent dans la garde `tableaux-inventory` (Epic 100, absente d'`epic/80`) ;
+  un écran neuf y entre conforme (aucune entrée à ajouter à ses tables closes) **si ses deux tableaux (liste, historique) emploient
+  `ui/table`**.
 
 ## Questions à Guy
 
@@ -618,6 +644,24 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
     branches (R468 au 2026-12-10).
   - **Modules** : recompté, **deux** (`frontend/…/leases`, `kesh-i18n`) ; règle des cinq modules tenue, aucune modification
     de `features/products`, `contacts`, `accounts` ni `components/ui`. Release visée corrigée en **v0.27.0**.
+- 2026-12-10 — **validation P1 (Opus) 0/0/4/9, remédiée** (Sonnet 5.5, texte seul) ; rapport :
+  `kesh-gate-logs/e80/80-1b/validation-r1-p1.md`. Chaque prémisse relue au code : toutes confirmées, aucun finding réfuté.
+  - **M-1** réactivation sans dialogue : son erreur va au bandeau (`LEASE_NOT_ARCHIVED` et verrou avec rechargement, autre échec
+    sans) ; phrase du dialogue limitée à l'archivage ; cas E2E ajouté (AC-1, table du socle, AC-4). **M-2** garde 89-8
+    (`account-autocomplete-retry-inventory.test.ts`, l. 55-56) nommée au socle : `loadError`/`onRetry` prescrits sur
+    l'`AccountAutocomplete`, sonde 10/8 à 11/9 (huit avec `loadError`), fichier de test déclaré, « aucun fichier touché »
+    réécrit (test hors module) ; fichier d'epic aligné. **M-3** protocole des mutations par type de test : `npm run build` après
+    la mutation et après la restauration pour l'E2E, variante vitest, gate T5 sur SPA reconstruite (AC-5, T4, T5). **M-4**
+    historique du loyer en `ui/table` (importé sous `Table`) ou en liste ; garde `tableaux-inventory` absente d'`epic/80`,
+    rougira à l'intégration ; annonce à la 98-4 étendue à l'historique.
+  - **L-1** gardes `link-class` et `e2e-selecteurs-traduits` au socle ; **L-2** guide « version du 2026-12-05 » ; **L-3** R474
+    sur `epic/100` (départ R475), puces R457-R458 l. 699-700 ; **L-4** valeur 4,44 (5,55 prise, `products-vat-disabled.spec.ts`
+    l. 30), phrase sur `validFrom` nuancée ; **L-5** `ListResponse` importée de `contacts.types.ts` (sept copies recomptées) ;
+    **L-6** règle d'exclusion en modification retirée ; **L-7** bulle = `ui/tooltip` ; **L-8** `neutral` gardé, motif écrit,
+    « à juger » retiré ; **L-9** note « Déjà réécrits » reprise à l'intégration, focus voisin avant Tab (AC-4).
+  - **Écarts** : le fichier d'epic portait encore `baux-et-loyers.tex` (corrigé en `factures-recurrentes.tex`) ; l. 289-311 des
+    clés `error-lease-*` (rapport : l. 290-311) laissée, sans effet. Aucune règle de produit changée ; une passe de validation
+    suivante est à lancer (modèle différent d'Opus).
 
 ## Dev Agent Record
 
