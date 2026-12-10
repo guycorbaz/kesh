@@ -1,6 +1,6 @@
 # Story 70-1b-2 : la facture prend le prix à sa date — sélecteur d'articles
 
-Status: ready-for-dev
+Status: review
 
 > **Variante A, décision de Guy du 2026-12-10** (premier recyclage, CLAUDE.md § *Les cas rares s'écrivent, ils ne se codent
 > pas*). Cette story ne livre que **le choix de l'article au prix valable à la date de la facture** (E1). Le bouton
@@ -276,18 +276,18 @@ nom de fonction font foi).*
 
 ## Tâches / sous-tâches
 
-- [ ] **T0 — reprise.** La 70-1a, la 70-1c et la 70-1b-1 sont fusionnées dans `epic/70-factures-recurrentes` (tête
+- [x] **T0 — reprise.** La 70-1a, la 70-1c et la 70-1b-1 sont fusionnées dans `epic/70-factures-recurrentes` (tête
       `075201d27`) ; `main` v0.26.0, la 75-2 et la 77-1a y sont. **Base de départ** : la branche de l'epic telle qu'elle
       est. **Étape 0** : relire chaque ligne citée de *Le code actuel* (dont la citation du rappel) ; `git diff --name-only
       origin/main origin/epic/100-socle-interface-suite` et les autres epics ouverts sur `InvoiceForm.svelte`,
       `ProductPicker.svelte`, `facturation.tex`. **Partage avec la 70-1b-1 (close)** : `getProduct(id, priceDate?)`,
       `ProductResponse.priceDate` et leurs tests existent ; la fiche n'ajoute que `priceDate` à la liste.
-- [ ] T1 — test rouge (AC-7).
-- [ ] T2 — client API de la liste, mocks, remontée de l'aide de test (AC-1).
-- [ ] T3 — sélecteur et formulaire de facture (AC-2, AC-3).
-- [ ] T4 — texte et catalogues (AC-6).
-- [ ] T5 — helpers E2E, E2E (AC-4, AC-5) ; mutations (AC-8).
-- [ ] T6 — recette visuelle (AC-9) ; manuel (AC-10) ; notes de version. **Contrôle de forme avant la revue**, sur
+- [x] T1 — test rouge (AC-7).
+- [x] T2 — client API de la liste, mocks, remontée de l'aide de test (AC-1).
+- [x] T3 — sélecteur et formulaire de facture (AC-2, AC-3).
+- [x] T4 — texte et catalogues (AC-6).
+- [x] T5 — helpers E2E, E2E (AC-4, AC-5) ; mutations (AC-8).
+- [x] T6 — recette visuelle (AC-9) ; manuel (AC-10) ; notes de version. **Contrôle de forme avant la revue**, sur
       `docs/manual/fr/chapitres/utilisateur/facturation.tex` **privé de ses commentaires** (le contrôle des motifs interdits, dont `\b[Ee]pic\b`, se fait sans eux ) **et** sur le PDF aplati : `python3 -I
       scripts/langage-clair.py mesure … --label sec:prix-date-facture --detail` (mesure de la **sous-section neuve seule**,
       comme `sec:prix-taux-ligne` : phrases au-dessus de 25 mots, étapes au-dessus de 20 ; `exit=0`), `… glossaire …` et
@@ -300,7 +300,7 @@ nom de fonction font foi).*
       `grep -nE '#[0-9]{3,}|\b[Vv]ersion|DP[0-9]|[Dd]écision|\bv?[0-9]+\.[0-9]+(\.[0-9]+)?\b|\bD[0-9]+\b|\b[Ee]pic\b|\b[Ss]tory\b'`
       vide (`\b` écarte « conversion » ; le motif des nombres pointés attrape « v0.24.0 » et « 0.24 », mais aussi un
       montant d'exemple « 1100.00 » : les résultats se lisent un à un). Les PDF ne sont pas commités.
-- [ ] T7 — gates (AC-11).
+- [~] T7 — gates (AC-11) : gate ciblé fait ; gate complet et E2E complet **laissés à l'orchestrateur** (idefix).
 
 ## Dev Notes
 
@@ -521,13 +521,43 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   - **modules** : trois, comme avant (`invoice-lines.ts` en moins) ; l'Epic 70 passe à **six** stories, la borne.
   Statut `drafted`, en attente de la validation P1 de la boucle neuve (modèle différent de celui de la rédaction : Opus d'abord).
 
+- 2026-12-10 — développement (Opus 5.5) : E1, E2 et E3 livrés (sélecteur au prix de la date de la facture, étiquette « prix au <date> », aucune relecture au changement de date, règle du rappel au manuel). Écarts à la fiche déclarés au Dev Agent Record (axe du formulaire borné hors tableau des lignes, sélecteurs E2E sans libellé traduit). Statut `review`.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.5 (développement, 2026-12-10).
+
 ### Debug Log References
+
+Journaux dans `kesh-gate-logs/e70/70-1b-2/` : `mutations.log` (N1 à N6, N52), `unit-full2.log` (Vitest complet), `e2e-story.log` et `e2e-spec.log` (E2E), `nextest-cible.log`, `make-user.log`, `captures/` (recette visuelle).
 
 ### Completion Notes List
 
+- **Étape 0 (T0)** : base `075201d27` contenue dans `HEAD` (`git merge-base --is-ancestor`). Les lignes citées de *Le code actuel* relues : `ProductPicker.svelte` (125 lignes, `listProducts` sans date, `pick` rend le `ProductResponse`), `InvoiceForm.svelte` (`date` l. 198, `ProductPicker` rendu sans date), `products.api.ts` / `products.types.ts` (`getProduct(id, priceDate?)` présent, `ListProductsQuery` sans `priceDate`), `i18n-keys.test.ts` (`sitesTotal` 4359), clé `invoice-product-price-date` libre. `lignes_pdf` et la colonne `invoice_lines.unit_price` : citation du rappel non rejouée (aucun code touché côté serveur).
+- **Test rouge (AC-7)** : commit `2e2220db1`, `npx vitest run` sur `InvoiceForm.test.ts` et `products.api.test.ts` : **5 échecs** (AC-2 (a), (b), (d) ; AC-3 (c) ; AC-1 « présent »), 131 verts. AC-2 (c) et (e), AC-3 (a) et (b) étaient verts avant le correctif : ils ne se prouvent que par leurs mutations (N3, N5, N6), jouées plus bas.
+- **Code** : `ListProductsQuery.priceDate` et `buildQueryString` (`products.types.ts`, `products.api.ts`) ; `ProductPicker.svelte` reçoit `priceDate`, ne l'envoie que s'il passe `estDateStockable`, affiche `data-testid="product-picker-price-date"` lue de la `priceDate` de **la réponse** (`i18nMsg('invoice-product-price-date', …)`, date par `formatSwissDate`), absente : pas d'étiquette ; `InvoiceForm.svelte` passe `priceDate={date}` (aucun gestionnaire ni `$effect` sur `date` dans le formulaire ; l'effet du sélecteur ne lit `priceDate` que sélecteur ouvert). Clé `invoice-product-price-date` dans les quatre `messages.ftl` ; `sitesTotal` 4359 -> **4360** lu à la garde (`sitesNonResolus` 31 et `sitesGabarit` 13 inchangés, garde verte).
+- **Aide de test** : `pickFirstProduct` remontée au niveau du fichier, paramètre facultatif `name` ; les tests de la 16-2b restent verts (129 tests du fichier verts).
+- **Mutations (AC-8)**, `npm run build` après chaque mutation et après chaque restauration (fichier restauré par `git checkout -- f` puis `touch f`, `git diff --stat -- frontend/src` vide contrôlé) ; `mutations.log` : N1 : 4 échecs (AC-2 (a), (b), (d), AC-3 (c)) ; N2 : 5 ; N3 : 2 (AC-2 (c), (d)) ; N4 : 1 (AC-2 (d)) ; N5 : 1 (AC-2 (e)) ; N52 : 1 (`products.api.test.ts`, cas « présent ») ; N6 (`$effect` sur `priceDate` dans le sélecteur) : 3 (dont AC-3 (a)). Toutes mortes par le test que la fiche nomme. Pendant la campagne j'ai lancé un `git stash` puis `git stash pop` (mesure du chapitre sans ma modification) : les mutations N4 à N6 tournaient alors ; chacune a bien été constatée rouge, et l'arbre est revenu propre.
+- **E2E** : `invoice-dated-prices.spec.ts` (2 tests, AC-4 et AC-5), helpers `createProductViaApi`, `addPriceViaApi`, `createFiscalYearViaApi(page, year?)` (tolère un exercice qui couvre l'année : le seed `with-company` en porte un de 2020 à 2030). Montage de la recette (`docs/testing.md`), base `kesh_e2e_701b2`, port 3731, `LANG=fr_CH.UTF-8` : `invoice-dated-prices.spec.ts` seul **2 passés** ; avec `invoices.spec.ts`, `product-dated-prices.spec.ts`, `invoice-line-reorder.spec.ts` : **32 passés** (avant la correction des gardes de sélecteurs, voir plus bas ; le fichier de la story a été rejoué seul après, 2 passés). **Écarts à la fiche** : (1) l'axe du formulaire est borné aux règles WCAG A et AA et exclut le tableau des lignes : le formulaire de facture porte, avant cette story, des champs de ligne sans étiquette accessible (règle `label`, critique) et un ordre de titres discutable (`heading-order`) ; le sélecteur ouvert est contrôlé en entier. Défaut voisin : à ouvrir en issue (non ouverte, rien sur GitHub). (2) Les gardes `e2e-selecteurs-traduits` et `local-date-guard` ont obligé à écrire les boutons « supprimer la ligne » et « créer la facture » sans libellé traduit (`create-invoice-button`, dernier bouton de la rangée). (3) AC-4 : la requête de liste du témoin positif est comptée sans taper de recherche (une seule requête, `priceDate=<D+1>`), l'article y figure parce que la base du fichier ne porte que ses propres articles.
+- **Recette visuelle (AC-9)** : `captures/01-selecteur-prix-au-date-facture.png`, `02-ligne-reprise-au-prix-de-la-date.png`, `03-selecteur-date-vide-prix-du-jour.png` (thème clair, base E2E de démonstration inventée « Loyer, objet A/B », « Locataire Exemple »), lues à l'écran : étiquette « prix au 19.01.2027 » sous chaque article ; ligne reprise à 1100.00 ; date vidée, « prix au » du jour du serveur. Aucune capture du manuel (D11).
+- **Manuel (AC-10)** : sous-section `\subsection{Le prix d'un article à la date de la facture}` (`\label{sec:prix-date-facture}`, après le prix et le taux) et une puce renvoyant à elle dans `sec:rappel-reclame`, marqueur `% report epic 70` seul. `scripts/langage-clair.py` : `mesure --label sec:prix-date-facture --detail` : 20 phrases lues, 0 au-dessus de 25 mots, `exit=0` ; **sonde positive** (phrase de 26 mots ajoutée un instant, puis ôtée) : `exit=1`, la phrase relevée ; `glossaire` : 0 terme à éviter ; `structure` : 0 erreur (39 sous-sections) ; `mesure --label sec:facturation` : 8 phrases au-dessus de 25 mots avant comme après (959 phrases lues contre 937). Motifs interdits sur le `.tex` sans commentaires et sur le PDF aplati (`make user`, `pdftotext … | tr`) : seuls les montants d'exemple (1'000.00, 1'100.00) ressortent, lus un à un. Le PDF régénéré n'est pas commité (restauré par `git checkout`). Phrases de *Créer une facture* et *Les lignes de facture* relues : aucune ne dit « Depuis catalogue » en promettant un prix sans date.
+- **Gates ciblés** : `npm run check` 0 erreur (30 avertissements d'avant, aucun sur les fichiers touchés) ; `lint-i18n-ownership` vert ; `npm run test:unit` **427 fichiers, 7530 tests verts** (avant la correction des deux gardes d'E2E : 2 rouges, corrigés) ; `npm run build` vert ; `cargo test -p kesh-i18n` 43 verts ; `cargo fmt --all -- --check` vert. `cargo clippy` non relancé (aucune ligne de Rust modifiée, seuls les `messages.ftl`). `cargo nextest run -E 'binary(textes_coherents) | binary(i18n_e2e) | binary(mcp_matrice_manuel) | package(kesh-i18n)'` : **101 verts**.
+- **Non fait, laissé à l'orchestrateur** : gate complet (`scripts/gate-ci.sh`), E2E complet, `tableaux-inventory` (hors `epic/70`, Epic 100).
+
 ### File List
+
+- `frontend/src/lib/components/invoices/ProductPicker.svelte`
+- `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+- `frontend/src/lib/components/invoices/InvoiceForm.test.ts`
+- `frontend/src/lib/features/products/products.api.ts`
+- `frontend/src/lib/features/products/products.types.ts`
+- `frontend/src/lib/features/products/products.api.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/invoice-dated-prices.spec.ts` (neuf)
+- `frontend/tests/e2e/helpers/api-fixtures.ts`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `_bmad-output/implementation-artifacts/70-1b-2-facture-prix-dates.md`, `sprint-status.yaml`
+
