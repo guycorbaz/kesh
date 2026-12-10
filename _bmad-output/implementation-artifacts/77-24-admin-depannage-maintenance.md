@@ -1,6 +1,6 @@
 # Story 77-24 : Manuel d'administration, « Dépannage » et « Maintenance » (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5), selon le gabarit des fiches 77-13, 77-17 et 77-23, dans le worktree `kesh-77-24`, branche
 `story/77-24-admin-depannage-maintenance` (partie de `origin/main` à `60e5e665a`, v0.25.1, 77-16 et 77-23 fusionnées ; `main` reprise en `17c19f68a`, v0.26.0, le 2026-12-10). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de
@@ -296,3 +296,4 @@ Après : `depannage.tex` 7 sous-sections, 0 erreur de structure, plus longue 19 
 - 2026-12-10 — revue P3 ciblée (Haiku, commit `da2b7bf08`) : 0/0/1/1. M1 (la restauration prend aussi `.verrou`, prémisse lue `maintenance.tex:118`) et L1 (source des « anciennes valeurs » du `.env`, cas d'un mot de passe déjà changé dans MariaDB → arrêt et aide, `sec:depannage-donnees`) corrigés par l'orchestrateur ; passe ciblée suivante.
 - 2026-12-10 — revue P4 ciblée (Sonnet, commit `4ed608ac2`) : 0/0/1/2. Premier recyclage sur la ligne 1045 : variante la plus simple, dans la décision de Guy (anomalies de la base → arrêt et aide) : renvoi à `sec:mariadb-mdp` seul, et si la recette échoue, ne plus toucher à rien et demander de l'aide ; plus de consigne de remise des valeurs du `.env` (M1, L1). L2 : verrou de la restauration borné à Synology (`kesh-restore.sh:118`). Corrigé par l'orchestrateur ; passe ciblée suivante.
 - 2026-12-10 — revue P5 ciblée (Haiku, commit `8da450d8b`) : 0/0/0/1 ; L1 (`.verrou` laissé par une restauration tuée) corrigé par l'orchestrateur, texte seul, vérifié par grep. **Revue close** : P1 Opus 0/0/5/10, P2 Sonnet 0/0/1/4, P3 ciblée Haiku 0/0/1/1, P4 ciblée Sonnet 0/0/1/2 (premier recyclage sur la ligne 1045 : variante simple, dans la décision de Guy), P5 ciblée Haiku 0/0/0/1. Reste : garde `textes_coherents` + `configuration_transmise` et PDF sur la tête finale.
+- 2026-12-10 — garde `textes_coherents` + `configuration_transmise` verte sur la tête `0f90e4d7f` (84/84, `kesh-gate-logs/e77/77-24/garde-textes.log`) ; PDF administrateur recompilé hors dépôt sur la même tête (0 `??`, 0 marqueur imprimé, 0 undefined/Overfull). Story `done`.
