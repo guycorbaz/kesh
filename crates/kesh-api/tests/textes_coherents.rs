@@ -4847,8 +4847,14 @@ fn g32_la_page_d_export_annonce_le_nombre_de_tables_exportees() {
     assert!(attendu >= 30, "TABLES_EXPORTEES lue à vide ? {attendu}");
 
     // Sonde positive de l'extracteur : il lit un nombre, et rate un texte sans nombre.
-    assert_eq!(nombre_de_tables_annonce("L'export contient 32 tables : a"), Some(32));
-    assert_eq!(nombre_de_tables_annonce("Der Export enthält 7 Tabellen: a"), Some(7));
+    assert_eq!(
+        nombre_de_tables_annonce("L'export contient 32 tables : a"),
+        Some(32)
+    );
+    assert_eq!(
+        nombre_de_tables_annonce("Der Export enthält 7 Tabellen: a"),
+        Some(7)
+    );
     assert_eq!(nombre_de_tables_annonce("rien à lire"), None);
 
     for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {

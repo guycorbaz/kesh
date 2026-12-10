@@ -417,6 +417,21 @@ describe('dialogue Prix — refus et échecs (AC-10)', () => {
 		expect(notifySuccessMock).not.toHaveBeenCalled();
 	});
 
+	// Rouge par MU32 : la relecture, quand elle réussit, ferme déjà le panneau ; c'est le cas où elle
+	// échoue qui prouve que le 409 le ferme lui-même.
+	it("409 d'un retrait, relecture en échec : le panneau de confirmation se ferme quand même", async () => {
+		removePriceMock.mockReturnValue(refus('OPTIMISTIC_LOCK_CONFLICT', 409));
+		await ouvrir('Admin');
+		await fireEvent.click(
+			document.querySelector<HTMLButtonElement>('tr[data-price-id="2"] [data-testid="price-remove"]')!
+		);
+		getProductMock.mockRejectedValue({ code: 'UNKNOWN_ERROR', message: 'x', status: 500 });
+		await fireEvent.click(btn('price-remove-confirm')!);
+		await settle();
+		expect(tid('price-remove-panel')).toBeNull();
+		expect(tid('price-error')?.textContent).toContain('réessayez');
+	});
+
 	it('409 puis relecture en échec : rien n’est remplacé, version inchangée', async () => {
 		addPriceMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT', 409));
 		getProductMock

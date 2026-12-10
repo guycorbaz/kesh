@@ -1,6 +1,6 @@
 # Story 70-1b-1 : la fiche d'un article — type, prix datés, droits
 
-Status: ready-for-dev (réécrite le 2026-12-10 sur `main` v0.26.0 ; validation en cours : P3 faite, remédiée ; passe suivante requise)
+Status: review (développée le 2026-12-10 sur la branche `story/70-1b-1-fiche-article-prix-dates` ; contrôles locaux verts, gate complet et E2E complet à l'orchestrateur sur idefix)
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**, **D6**, **D8**, **DP18** à **DP23**.
 Issues : **#1832**, au service de **#223** ; **#881** et **#1371** retenues (DP10). **Dépend de la 70-1a** (migration,
@@ -571,7 +571,7 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
 
 ## Tâches / sous-tâches
 
-- [ ] **T0 — reprise et étape 0.** La 70-1a et la 70-1c sont fusionnées dans l'epic. **Base de départ** : la branche de l'epic
+- [x] **T0 — reprise et étape 0.** La 70-1a et la 70-1c sont fusionnées dans l'epic. **Base de départ** : la branche de l'epic
       telle qu'elle est (`main` v0.26.0 repris). **Étape 0 à rejouer** : (a) relire les sites de « Le code actuel » ; (b)
       `git diff --name-only origin/main...origin/epic/100-socle-interface-suite` : si l'Epic 100 est entré, voir le tableau des
       **recoupements** ; (c) lire `docs/manual/README.md` pour la forme d'une section neuve dans un chapitre non réécrit ;
@@ -581,17 +581,17 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
       repris l'epic (DRY), sans les réécrire. **Les tests du client API appartiennent à la seule 70-1b-1** (AC-1). Les deux
       touchent aussi les quatre catalogues et `i18n-keys.test.ts` (`sitesTotal`, chacune dans son bloc, recompté après la
       fusion). Tests neufs dans des `describe` à part, en fin de fichier.
-- [ ] T1 — test rouge (AC-15).
-- [ ] T2 — types, client API, `product-prices.ts` (AC-1, AC-2).
-- [ ] T3 — la liste : `PageHeader`, `StatusBadge`, colonne Type, bouton « Prix », `formatPrice` (`product-helpers.ts` et son
+- [x] T1 — test rouge (AC-15).
+- [x] T2 — types, client API, `product-prices.ts` (AC-1, AC-2).
+- [x] T3 — la liste : `PageHeader`, `StatusBadge`, colonne Type, bouton « Prix », `formatPrice` (`product-helpers.ts` et son
       test, doc-comment compris), ligne retirée de `pastilles-inventory.test.ts` (AC-3).
-- [ ] T4 — « Modifier » : relecture, sans champ prix, type, refus et 409 (AC-4 à AC-6) ; **la relecture minimale avant le
+- [x] T4 — « Modifier » : relecture, sans champ prix, type, refus et 409 (AC-4 à AC-6) ; **la relecture minimale avant le
       `PUT` (E6, Q1 tranchée : MU38 à MU40), le verrou de fermeture et l'ordre des gardes (MU47 à MU49)** ; la proposition du loyer (AC-11).
-- [ ] T5 — `ProductPricesDialog` : lecture, droits, ajout, retrait, refus (AC-7 à AC-10).
-- [ ] T6 — textes et catalogues (AC-14) ; « 32 tables » et sa garde (AC-13).
-- [ ] T7 — reprise des tests existants qui changent de sens (voir « Le code actuel », tests et E2E) ; E2E neuf (AC-12) ;
+- [x] T5 — `ProductPricesDialog` : lecture, droits, ajout, retrait, refus (AC-7 à AC-10).
+- [x] T6 — textes et catalogues (AC-14) ; « 32 tables » et sa garde (AC-13).
+- [x] T7 — reprise des tests existants qui changent de sens (voir « Le code actuel », tests et E2E) ; E2E neuf (AC-12) ;
       mutations (AC-16).
-- [ ] T8 — recette visuelle (AC-17) ; manuel (AC-18) ; notes de version. **Contrôle de forme avant la revue** : sur le `.tex` neuf
+- [x] T8 — recette visuelle (AC-17) ; manuel (AC-18) ; notes de version. **Contrôle de forme avant la revue** : sur le `.tex` neuf
       et sur le PDF aplati, aucune phrase de plus de 25 mots (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' ' | sed
       's/\([.!?;:]\) /\1\n/g' | awk 'NF>25 {print NF": "$0}'`, restreint aux phrases neuves ou retouchées : sortie vide) ; et
       `grep -nEi '#[0-9]{3,}|\bversions?\b|\bDP?[0-9]+\b|décision|story|epic'` sur le texte neuf : **chaque occurrence se lit à la
@@ -716,6 +716,31 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 - Corrigé : le prix d'un produit ne se rouvre plus sous une forme tronquée ou rallongée (le champ n'existe plus en
   modification) (#881) ; un produit modifié entre-temps ne perd plus la saisie sans le dire (#1371).
 
+## Dev Agent Record
+
+*(Développement du 2026-12-10, Opus 5.5, branche `story/70-1b-1-fiche-article-prix-dates`. Journaux : `kesh-gate-logs/e70/70-1b-1/`.)*
+
+**Branche Q2 : (i).** Le comptable qui s'est trompé de prix le jour de la création demande à un administrateur de retirer l'entrée, puis d'en ajouter une ; le manuel le dit ; la branche (ii) n'est pas implémentée. Q1 : option (a), relecture minimale d'*Enregistrer*, comme écrit.
+
+**Étape 0 (T0).** (a) sites relus ; (b) `git diff --name-only origin/main...origin/epic/100-socle-interface-suite` : `ui/table` y change (`table-sort-head.svelte` neuf, `index.ts`, `table-cell`, `table-head`, `table-header`, `table-row`) ; aucun `DateInput` : le champ de date est écrit à la main, importé `import * as Table from '$lib/components/ui/table'` ; les captures se refont après l'entrée de l'Epic 100 ; (c) `docs/manual/README.md` lu : texte neuf en sous-sections neuves du chapitre non réécrit ; (d) Q2 ouverte, branche (i).
+
+**Rouge d'abord (AC-15).** Premier commit `ec3cc7149` : 30 tests rouges sur 110 (`kesh-gate-logs/e70/70-1b-1/rouge-t1.log`) — AC-4 (article lu la veille, aucun `#form-price`), AC-5, AC-6, AC-11 de la page ; `ProductPricesDialog.test.ts` rouge par import manquant (AC-7 à AC-10, dont le 409 d'un ajout). Les tests du client API et de `product-prices.ts` étaient verts d'emblée (fonctions neuves, écrites avec leurs tests).
+
+**Ce qui a tourné (résultats).**
+- `npm run check` : 0 erreur (30 avertissements préexistants) ; `npm run lint-i18n-ownership` : PASS ; `npm run test:unit` : 427 fichiers, **7510 tests verts** ; `npm run build` : vert.
+- `cargo fmt --all -- --check` : vert ; `cargo clippy -p kesh-api --tests -- -D warnings` : vert ; `cargo test -p kesh-api --test textes_coherents` : 50 verts, dont la garde neuve **G32** (nombre de tables des quatre catalogues et du repli de la page d'export contre `TABLES_EXPORTEES.len()`, sonde positive de l'extracteur) ; `cargo test -p kesh-i18n` : 43 verts. Gate complet (`gate-ci`, nextest) et E2E complet **non lancés** (à l'orchestrateur, idefix).
+- **E2E local** (montage de `docs/testing.md`, port 3701, base `kesh_e2e_70_1b_1`, `LANG=fr_CH.UTF-8`) : les sept fichiers touchés ou voisins — `product-dated-prices.spec.ts` (neuf, 2 tests, axe sur le dialogue « Prix » compris), `montants-ambigus.spec.ts` (bloc « article, prix » reconverti), `products`, `product-revenue-account`, `products-vat-disabled`, `account-field-load-failure`, `export-global` : **34 passés, 0 échec** (`e2e-cible-final.log`). La suite complète n'a pas été jouée.
+- **Mutations** (`mutations.py`, `mutations.log`) : 21 appliquées, restaurées par `git checkout` puis `touch`, **toutes rouges** — MU1, MU2, MU3, MU5, MU7, MU11, MU18, MU19, MU22, MU24, MU25, MU27, MU28, MU29, MU32, MU33, MU34, MU35, MU38, MU41, MU48. MU32 a d'abord survécu (la relecture réussie ferme déjà le panneau) : test ajouté (409 d'un retrait, relecture en échec), puis rouge. **Non jouées** (couvertes par un test, sans mutation) : MU4, MU6, MU8 à MU10, MU12 à MU17, MU20, MU21, MU23, MU26, MU30, MU31, MU36, MU37, MU39, MU40, MU42 à MU47, MU49.
+- **Défauts trouvés en route** : l'axe a relevé deux `<th>` vides du tableau des prix (corrigé : texte `sr-only`) ; le dialogue « Prix » restait à `sm:max-w-sm` (`max-w-2xl` perd contre la classe de base à partir de 640 px ; corrigé en `sm:max-w-2xl`) ; les gardes de texte ont refusé « 9999 » dans un message et dans le manuel (lu comme un numéro de compte) et « schliessen » en de-CH (réservé aux panneaux) : reformulés.
+
+**Recette visuelle (AC-17).** 19 captures, thème clair, base E2E de démonstration, dans `kesh-gate-logs/e70/70-1b-1/captures/` (script jetable conservé : `zz-captures-70-1b-1.spec.ts.txt`) : catalogue (colonne Type, bouton « Prix », `PageHeader`), « Modifier » avec prix en lecture seule, 409 « modifié entre-temps », prix changé sous la fiche, article archivé pendant la modification, TVA du loyer à la création, sélecteur réduit (types indisponibles), échec de `getProduct` (toast), dialogue « Prix » en administrateur, « Ajouter » inactif (date `0202`, montant `1.250`), date déjà portée, panneau de confirmation, 409 d'un ajout, 400 sous le montant, écriture en vol, dernière entrée, échec de lecture des prix, comptable (date passée), consultation. **Non capturés** : l'article au type non reconnu et l'article dont tous les prix sont futurs (le serveur refuse de les créer par l'API ; couverts par des tests Vitest), la marque « Taux désactivé » en `StatusBadge` (couverte par les tests de la 89-7, inchangés), le refus de relecture d'*Enregistrer* (test seul). Les captures se refont après l'entrée de l'Epic 100 (`ui/table`).
+
+**Manuel (AC-18).** Seul `carnet-d-adresses.tex` change (aucun PDF commité) ; `make fr/user-manual.pdf` compile (3 passes, stable), la sortie lue par `pdftotext` ; contrôle de forme : aucune phrase neuve de plus de 25 mots, aucune occurrence de `#NNN`, `version`, `DP`, décision, story, epic dans le texte neuf. `grep` de « 31 » ou « 32 tables » dans `docs/manual/fr` : rien (le chapitre des exports et le manuel d'administration n'écrivent pas le nombre). Le paragraphe « Qui peut modifier les prix » est réconcilié avec l'écran.
+
+**À l'orchestrateur.** Gate complet et E2E complet sur idefix ; recomptage de `sitesTotal` (4360 ici) après la fusion de la branche de release et de l'Epic 100 ; une ligne de `TABLES_A_LA_MAIN` (liste des articles) et le `<select>` de la 98-5 à l'intégration ; `unit-price.ts` (`unitPriceFieldValue`) n'est plus employé que par les factures ; **#881** et **#1371** se ferment avec la story, preuves : tests de l'AC-4 (lecture seule `0.1250`) et de l'AC-6 (409 sans fusion) ; milestone `v0.27.0` proposé pour #881.
+
+**Réserve.** Les 28 mutations non jouées ci-dessus ne l'ont pas été faute de temps ; leurs tests existent. Le jeton de séquence de `ProductPricesDialog` (réouverture sur un autre article) est testé (AC-10), non muté.
+
 ## Change Log
 
 - 2026-12-03 — née du découpage de la 70-1b le 2026-12-03 (signal de splitting déclaré au Project Lead, décision de
@@ -837,3 +862,4 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 ### Completion Notes List
 
 ### File List
+- 2026-12-10 — développement (Opus 5.5) : rouge puis vert, 21 mutations rouges, contrôles locaux verts ; gate complet et E2E complet à l'orchestrateur ; statut `review`. Voir le Dev Agent Record.
