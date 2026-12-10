@@ -331,7 +331,7 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
      ni clic extérieur, ni croix : le refus arriverait dans un dialogue refermé. -->
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class="max-w-2xl"
+		class="sm:max-w-2xl"
 		escapeKeydownBehavior={enCours ? 'ignore' : 'close'}
 		interactOutsideBehavior={enCours ? 'ignore' : 'close'}
 		showCloseButton={!enCours}
