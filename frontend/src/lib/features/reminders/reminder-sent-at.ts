@@ -5,7 +5,7 @@ import { todayLocal } from '$lib/shared/utils/local-date';
  * backend pour un rappel manuel enregistré à la date `sentAt` (« YYYY-MM-DD »).
  *
  * #259 : le backend rejette un `sent_at` à partir du début du jour de Zurich suivant (422
- * `REMINDER_DATE_IN_FUTURE`). Avant la v0.26.1, il rejetait tout instant postérieur à
+ * `REMINDER_DATE_IN_FUTURE`). Avant la story 102-1 (#2042), il rejetait tout instant postérieur à
  * l'instant UTC courant : midi (`${sentAt}T12:00:00`) était alors futur pour la date du
  * jour tant que l'heure UTC était < 12:00, d'où l'envoi de l'instant courant. Cet instant
  * reste valable (il est du jour de Zurich, donc jamais refusé), sans plus être nécessaire.
