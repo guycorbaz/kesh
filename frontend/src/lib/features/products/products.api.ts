@@ -4,11 +4,14 @@
 
 import { apiClient } from '$lib/shared/utils/api-client';
 import type {
+	AddProductPriceRequest,
 	ArchiveProductRequest,
 	CreateProductRequest,
 	ListProductsQuery,
 	ListResponse,
+	ProductPriceEntry,
 	ProductResponse,
+	ProductTypeInfo,
 	UpdateProductRequest
 } from './products.types';
 
@@ -32,8 +35,42 @@ export async function listProducts(
 	);
 }
 
-export async function getProduct(id: number): Promise<ProductResponse> {
-	return apiClient.get<ProductResponse>(`/api/v1/products/${id}`);
+/**
+ * Lit un article (archivé compris). `priceDate` (`AAAA-MM-JJ`) : la date à laquelle `unitPrice`
+ * est lu ; absent, le serveur prend le jour de Zurich.
+ */
+export async function getProduct(id: number, priceDate?: string): Promise<ProductResponse> {
+	const qs = priceDate ? `?priceDate=${encodeURIComponent(priceDate)}` : '';
+	return apiClient.get<ProductResponse>(`/api/v1/products/${id}${qs}`);
+}
+
+/** L'historique des prix d'un article, par date croissante. */
+export async function listProductPrices(id: number): Promise<ProductPriceEntry[]> {
+	return apiClient.get<ProductPriceEntry[]>(`/api/v1/products/${id}/prices`);
+}
+
+/** Ajoute un prix daté ; rend l'article (nouvelle `version`, prix du jour). */
+export async function addProductPrice(
+	id: number,
+	req: AddProductPriceRequest
+): Promise<ProductResponse> {
+	return apiClient.post<ProductResponse>(`/api/v1/products/${id}/prices`, req);
+}
+
+/** Retire une entrée de l'historique (administrateur) ; rend l'article. */
+export async function removeProductPrice(
+	id: number,
+	priceId: number,
+	version: number
+): Promise<ProductResponse> {
+	return apiClient.delete<ProductResponse>(
+		`/api/v1/products/${id}/prices/${priceId}?version=${version}`
+	);
+}
+
+/** Les types d'article et le taux de TVA que le serveur propose pour chacun. */
+export async function listProductTypes(): Promise<ProductTypeInfo[]> {
+	return apiClient.get<ProductTypeInfo[]>('/api/v1/product-types');
 }
 
 export async function createProduct(req: CreateProductRequest): Promise<ProductResponse> {

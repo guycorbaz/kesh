@@ -1487,7 +1487,9 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 96 : les deux côtés gardés ; 4290 + 15 = **4305**.
 	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
-	sitesTotal: 4314,
+	// Story 70-1b-1 (#1832) : la fiche d'un article et le dialogue « Prix » ; recompté depuis la source
+	// (valeur posée à zéro, garde lancée, valeur lue) : 4314 + 46 − 1 = **4359** (revue P1 : `signalerArchive` retire un site `i18nMsg`).
+	sitesTotal: 4359,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -1496,13 +1498,13 @@ const ATTENDU = {
 	// Story v016-2b (#816, AC-24) : **11 → 12** — `lib/features/bank-import/
 	// manual-statement-reason-label.ts` (`bank-import-manual-reason-`), table littérale des
 	// `reason` d'un refus `BANK_STATEMENT_INVALID`, même patron.
-	sitesGabarit: 12,
+	sitesGabarit: 13,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 10 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 11 préfixes dynamiques et leurs valeurs, **écrites en dur**.
  *
  * (Story 26-1 : 8 → 9, avec `bank-import-csv-errors-` — les six codes d'erreur de ligne
  * de l'import CSV, dont `amount-sign-mismatch`.)
@@ -1569,7 +1571,11 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'unknown-direction',
 		// Story 95-1 (#1875) — un solde seul.
 		'balances-incomplete'
-	]
+	],
+	// Story 70-1b-1 (#1832) — `routes/(app)/products/+page.svelte`, `typeLabel` : les six codes de
+	// `kesh_core::products::ProductType::ALL`. Un code hors des six se lit « Autre (type non
+	// reconnu) » (`product-form-type-unknown`, hors de ce préfixe).
+	'product-type-': ['goods', 'service', 'rent', 'subscription', 'membership', 'other']
 };
 
 /**
@@ -1626,7 +1632,9 @@ const CARDINALITES: Record<string, number> = {
 	// Story 26-1 : LUE depuis la production, comme la carte des erreurs d'import.
 	'bank-import-csv-errors-': Object.keys(CSV_LINE_ERROR_LABELS).length,
 	// Story v016-2b (#816) : LUE depuis la production, comme les deux précédentes.
-	'bank-import-manual-reason-': Object.keys(MANUAL_STATEMENT_REASON_LABELS).length
+	'bank-import-manual-reason-': Object.keys(MANUAL_STATEMENT_REASON_LABELS).length,
+	// Story 70-1b-1 : les six types d'article, écrits en dur comme `reminders-error-`.
+	'product-type-': 6
 };
 
 /**
@@ -1696,10 +1704,11 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 12 sites de gabarit, **confrontés et non produits**.
+ * Les 13 sites de gabarit, **confrontés et non produits**.
  *
  * (Story 26-1 : 10 → 11, `csv-line-error-label.ts`. Story v016-2b, #816 : 11 → 12,
- * `manual-statement-reason-label.ts`.)
+ * `manual-statement-reason-label.ts`. Story 70-1b-1, #1832 : 12 → 13, le libellé du type
+ * d'article de `routes/(app)/products/+page.svelte`.)
  *
  * ⚠️ Le développeur ne doit pas *fabriquer* cette liste par l'extraction — c'est elle
  * qui a déjà échoué cinq fois. Il la *compare*. Un simple compte laisserait d'ailleurs
@@ -1717,7 +1726,8 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'routes/(app)/settings/vat-rates/+page.svelte  vat-category-',
 	'lib/features/imported-supplier-invoices/error-label.ts  imported-supplier-invoices-error-',
 	'lib/features/bank-import/csv-line-error-label.ts  bank-import-csv-errors-',
-	'lib/features/bank-import/manual-statement-reason-label.ts  bank-import-manual-reason-'
+	'lib/features/bank-import/manual-statement-reason-label.ts  bank-import-manual-reason-',
+	'routes/(app)/products/+page.svelte  product-type-'
 ];
 
 /**
@@ -1918,7 +1928,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 10 préfixes dynamiques sont déclarés, et leurs 12 sites confrontés', () => {
+	it('les 11 préfixes dynamiques sont déclarés, et leurs 13 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

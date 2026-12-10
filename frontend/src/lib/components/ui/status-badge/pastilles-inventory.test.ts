@@ -42,7 +42,6 @@ const RESTE: Record<string, number> = {
 	'routes/(app)/accounts/+page.svelte': 4, // étiquettes : type, devise, rôle, non postable
 	'routes/(app)/bank-accounts/+page.svelte': 3, // une étiquette (principal), deux états (archivé, clos)
 	'routes/(app)/contacts/+page.svelte': 2, // étiquettes : client, fournisseur
-	'routes/(app)/products/+page.svelte': 1, // état : taux désactivé, à corriger
 	'routes/(app)/settings/fiscal-years/+page.svelte': 2, // états : ouvert, clôturé
 	'routes/(app)/settings/opening-balances/+page.svelte': 1, // étiquette : rôle du compte
 	'routes/(app)/supplier-invoices/import/+page.svelte': 2, // étiquettes : avec ou sans QR
