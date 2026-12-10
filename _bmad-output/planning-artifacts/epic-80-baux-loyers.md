@@ -192,3 +192,7 @@ le classement « exclue » d'un taux de 0 % (Q-E4).
   **taux** (comme un article), proposé à 0 % ; le taux garde son libellé « 0,00 % — Exonéré », et l'écran porte à
   côté l'aide « exclue, art. 21 LTVA ». Kesh ne distingue pas « exclue » d'« exonérée » au décompte de TVA ; pour un
   bailleur non assujetti, sans effet. La distinction relève des epics de la TVA.
+
+## À l'intégration (relevé du 2026-12-10)
+
+- **Nombre de tables de l'export** : la 80-1a écrit « 33 tables » (31 de main + `leases` + `lease_rents`) dans `frontend/src/routes/(app)/export/+page.svelte` ; la 70-1b-1 (Epic 70) écrit « 32 tables » (31 + `product_prices`) et ajoute une garde G32 dans `crates/kesh-api/tests/textes_coherents.rs`. Les deux epics fusionnés donnent **34** : la branche de release recompte depuis l'exporteur et corrige le texte et la garde, des deux côtés.
