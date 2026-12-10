@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Confirm
 demo-reset-confirm-cancel = Cancel
 demo-reset-error = Error while resetting
 demo-reset-forbidden = Only an administrator can reset this instance
+demo-reset-not-enabled = Reset is not enabled on this server (setting KESH_PRODUCTION_RESET). Ask the person who manages the server; see the administration manual (in French), § “Premier démarrage”.
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Home

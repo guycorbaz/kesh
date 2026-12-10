@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Confirmer
 demo-reset-confirm-cancel = Annuler
 demo-reset-error = Erreur lors de la réinitialisation
 demo-reset-forbidden = Seul un administrateur peut réinitialiser cette instance
+demo-reset-not-enabled = La réinitialisation n'est pas activée sur ce serveur (réglage KESH_PRODUCTION_RESET). Demandez à la personne qui gère le serveur ; voir le manuel d'administration, Premier démarrage.
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Accueil
