@@ -34,3 +34,19 @@ export function sourceFormatLabel(sourceFormat: string): string {
 	if (sourceFormat === MANUAL_SOURCE_FORMAT) return i18nMsg('bank-import-detail-manual-name', 'Saisie manuelle');
 	return sourceFormat;
 }
+
+/**
+ * Le statut d'une transaction importée (#1894) : `pending` → « À rapprocher » (une transaction
+ * rejetée garde `pending` : la mention « Rejetée le … » est portée par la colonne *Rapprochement*),
+ * `reconciled` → « Rapprochée ». Une valeur inconnue s'affiche telle quelle.
+ */
+export function transactionStatusLabel(status: string): string {
+	switch (status) {
+		case 'pending':
+			return i18nMsg('bank-import-detail-status-pending', 'À rapprocher');
+		case 'reconciled':
+			return i18nMsg('bank-import-detail-status-reconciled', 'Rapprochée');
+		default:
+			return status;
+	}
+}

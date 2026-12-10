@@ -227,33 +227,8 @@ export function computeBalance(
  */
 export type LineStatus = 'empty' | 'partial' | 'valid';
 
-/**
- * Formate un montant Big.js en notation suisse avec apostrophe comme
- * séparateur de milliers et point comme séparateur décimal, à 2 décimales.
- *
- * P9 : passer par `Big.toFixed(2)` puis découper manuellement évite la
- * conversion `Number(string)` qui perd de la précision au-delà de
- * `Number.MAX_SAFE_INTEGER ≈ 9×10¹⁵`. Pour une application comptable,
- * l'affichage doit rester exact même pour des montants invraisemblables.
- *
- * Exemples :
- * - `new Big('1234.5')` → `"1'234.50"`
- * - `new Big('99999999999999.99')` → `"99'999'999'999'999.99"` (exact)
- * - `new Big('-1234567.89')` → `"-1'234'567.89"`
- */
-export function formatSwissAmount(big: Big, decimals = 2): string {
-	// Story 25-4-d2b : `decimals` (défaut 2) — un reste à fraction de centime
-	// (0.0040) s'affiche aux quatre décimales plutôt qu'en « 0.00 ».
-	const fixed = big.toFixed(decimals);
-	const negative = fixed.startsWith('-');
-	const unsigned = negative ? fixed.slice(1) : fixed;
-	const [intPart, decPart] = unsigned.split('.');
-	// Insérer une apostrophe tous les 3 chiffres en partant de la droite.
-	const withSeparators = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '\u2019');
-	// Story 33-3b : `toFixed(0)` n'a pas de point, donc pas de partie décimale.
-	const fraction = decPart === undefined ? '' : `.${decPart}`;
-	return `${negative ? '-' : ''}${withSeparators}${fraction}`;
-}
+/** `formatSwissAmount` vit dans `$lib/shared/utils/amount-format` (#1518) ; réexportée ici pour ses importeurs. */
+export { formatSwissAmount } from '$lib/shared/utils/amount-format';
 
 /**
  * Classe une ligne, ses montants lus par `read` (Story 36-3, D3 ; obligatoire depuis la

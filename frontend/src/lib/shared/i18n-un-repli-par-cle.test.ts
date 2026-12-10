@@ -311,8 +311,15 @@ const PREFIXES = [
  * Revue de code P3 (LOW-5) : **525 → 527**, relevé par la garde (`expected 527 to be 525`,
  * `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`) — `payment-batches-download-warning-confirmed`,
  * `payment-batches-download-warning-confirmed-title`.
+ * Story 96-1 (#1844) : **527 → 528**, relevé par la garde (`expected 528 to be 527`) —
+ * `payment-batches-failed-supplier-invoice-total-not-at-centime`.
+ * Story 96-9 (#1879) : **528 → 529**, relevé par la garde (`expected 529 to be 528`) —
+ * `payment-batches-invoice-in-batch`.
+ * Story 96-10 (#1880) : **528 → 530**, relevé par la garde (`expected 530 to be 528`) —
+ * `supplier-invoices-pay-in-batch`, `supplier-invoices-pay-in-batch-link`.
+ * Branche commune de l'Epic 96 : les deux côtés gardés ; 529 + 2 = **531**.
  */
-const CLES_RELEVEES = 527;
+const CLES_RELEVEES = 531;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

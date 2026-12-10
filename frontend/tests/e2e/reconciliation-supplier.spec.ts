@@ -289,7 +289,7 @@ test('avec QR — un débit propose la facture fournisseur, Accepter la règle, 
 		// 5. Le détail de l'import : rapprochée, pointant l'écriture de règlement.
 		await page.goto(`/bank-import/${d.importId}`);
 		const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${d.txId}"]`);
-		await expect(row).toContainText('reconciled');
+		await expect(row.getByTestId('detail-tx-status')).toHaveText('Rapprochée');
 		await expect(row.getByTestId('detail-tx-entry-link')).toHaveAttribute(
 			'href',
 			`/journal-entries/${paid.settlementJournalEntryId}`,
@@ -307,7 +307,7 @@ test('avec QR — un débit propose la facture fournisseur, Accepter la règle, 
 		await dialog.screenshot({ path: capturePath(testInfo, '30-1b-dialogue-annulation-clair') });
 		await dialog.getByTestId('reconciliation-cancel-submit').click();
 		await expect(dialog).toBeHidden();
-		await expect(row).toContainText('pending');
+		await expect(row.getByTestId('detail-tx-status')).toHaveText('À rapprocher');
 		const rouverte = await factureFournisseur(page, d.supplierInvoiceId);
 		expect(rouverte.status).toBe('open');
 

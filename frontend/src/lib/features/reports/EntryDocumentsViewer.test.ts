@@ -13,21 +13,28 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 vi.mock('./reports.api', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./reports.api')>()),
-	fetchInvoicePdf: vi.fn(),
-	fetchCreditNotePdf: vi.fn(),
 	fetchEntryDocuments: vi.fn(),
+}));
+vi.mock('$lib/features/invoices/invoices.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/invoices/invoices.api')>()),
+	fetchInvoicePdf: vi.fn(),
+}));
+vi.mock('$lib/features/credit-notes/credit-notes.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/credit-notes/credit-notes.api')>()),
+	fetchCreditNotePdf: vi.fn(),
 }));
 vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api', () => ({
 	fetchSupplierInvoiceSourceDocument: vi.fn(),
 }));
 
-import * as api from './reports.api';
+import * as invoicesApi from '$lib/features/invoices/invoices.api';
+import * as creditNotesApi from '$lib/features/credit-notes/credit-notes.api';
 import * as supplierApi from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 import EntryDocumentsViewer from './EntryDocumentsViewer.svelte';
 import type { EntryDocument } from './reports.types';
 
-const invoicePdf = vi.mocked(api.fetchInvoicePdf);
-const creditNotePdf = vi.mocked(api.fetchCreditNotePdf);
+const invoicePdf = vi.mocked(invoicesApi.fetchInvoicePdf);
+const creditNotePdf = vi.mocked(creditNotesApi.fetchCreditNotePdf);
 const supplierDoc = vi.mocked(supplierApi.fetchSupplierInvoiceSourceDocument);
 
 const pdf = () => new Blob(['%PDF-1.7'], { type: 'application/pdf' });

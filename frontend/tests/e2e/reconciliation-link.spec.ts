@@ -203,7 +203,7 @@ for (const [colorScheme, suffixe] of [
 			// Le rattachement a traversé la frontière HTTP : le détail de l'import le montre.
 			await page.goto(`/bank-import/${d.importId}`);
 			const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${d.txId}"]`);
-			await expect(row).toContainText('reconciled');
+			await expect(row.getByTestId('detail-tx-status')).toHaveText('Rapprochée');
 			// Le lien pointe l'écriture DU RÈGLEMENT, pas une autre (revue de code P1, A3).
 			await expect(row.getByTestId('detail-tx-entry-link')).toHaveAttribute(
 				'href',
@@ -224,7 +224,7 @@ for (const [colorScheme, suffixe] of [
 				const dialogue = page.getByTestId('reconciliation-cancel-dialog');
 				const texte = dialogue.getByTestId('reconciliation-cancel-confirm-text');
 				await expect(texte).toContainText('datée du 16.05.2026');
-				await expect(texte).toContainText("dans l'exercice « Exercice CI 2020-2030 »");
+				await expect(texte).toContainText("dans « Exercice CI 2020-2030 »");
 				await expect(texte).not.toContainText("aujourd'hui");
 				await page.screenshot({
 					path: capturePath(testInfo, '53-6a-dialogue-depuis-la-fiche-facture'),

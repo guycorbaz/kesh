@@ -699,6 +699,10 @@
 			// ils reparaîtraient, faux, au bloc rouvert. Revue P4 ciblée (C-1) : **seulement**
 			// alors ; un refus dont la relecture rend le même statut reste sous son bouton.
 			if (invoice.status !== statusBefore) clearBlockErrors();
+			// Story 96-10 (#1880, L4) : une facture relue qui porte le lot « Créé » a perdu son
+			// formulaire ; le refus du paiement qui l'a fait relire ne reparaît pas si le lot
+			// disparaît (relecture suivante) alors que le statut reste `open`.
+			if (invoice.openPaymentBatch) payError = '';
 			return true;
 		} catch {
 			// L'écran reste celui d'avant ; le message du refus suffit.
@@ -1081,7 +1085,7 @@
 	{#if invoice.sourceDocument}
 		<div class="mb-6 space-y-2" data-testid="supplier-invoice-document">
 			<p class="text-sm">
-				<span class="text-text-muted">{i18nMsg('supplier-invoices-doc-label', 'Document')} :</span>
+				<span class="text-text-muted">{i18nMsg('supplier-invoices-doc-label', 'Document :')}</span>
 				<span data-testid="supplier-invoice-document-name">{invoice.sourceDocument.originalFilename}</span>
 			</p>
 			<div class="flex flex-wrap gap-2">
@@ -1184,7 +1188,31 @@
 		</tbody>
 	</table>
 
-	{#if invoice.status === 'open'}
+	{#if invoice.status === 'open' && invoice.openPaymentBatch}
+		<!-- Story 96-10 (#1880) : la facture attend dans un lot « Créé » ; le serveur refuserait
+		     le paiement (409), l'avis le dit et mène au lot, pour tous les rôles. -->
+		<div
+			class="mb-6 rounded border border-border p-4 text-sm"
+			role="status"
+			data-testid="supplier-invoice-pay-in-batch"
+		>
+			<p class="mb-2">
+				{i18nMsg(
+					'supplier-invoices-pay-in-batch',
+					"En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. Si la banque l'a exécuté, confirmez le lot.",
+					{
+						batch: invoice.openPaymentBatch.id,
+						date: formatSwissDate(invoice.openPaymentBatch.requestedExecutionDate),
+					},
+				)}
+			</p>
+			<a class="underline" href="/payment-batches/{invoice.openPaymentBatch.id}">
+				{i18nMsg('supplier-invoices-pay-in-batch-link', 'Ouvrir le lot n° { $batch }', {
+					batch: invoice.openPaymentBatch.id,
+				})}
+			</a>
+		</div>
+	{:else if invoice.status === 'open'}
 		<div class="mb-6 rounded border border-border p-4" data-testid="supplier-invoice-pay">
 			<h2 class="mb-3 font-medium">{i18nMsg('supplier-invoices-pay-title', 'Payer la facture')}</h2>
 			<div class="mb-3 flex gap-4 text-sm">

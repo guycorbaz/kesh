@@ -14,7 +14,7 @@ Il tient vos livres en partie double, émet vos factures avec QR-facture et suit
 
 Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livres sont enregistrés chez vous.
 
-![Le tableau de bord de Kesh : revenus et dépenses par mois, principaux postes de charges](website/img/vitrine/accueil-graphiques.png)
+![Le tableau de bord de Kesh : revenus et dépenses par mois avec le total de l’exercice, principaux postes de charges](website/img/vitrine/accueil-graphiques.png)
 
 *Le tableau de bord : les revenus et les dépenses de l'exercice, mois par mois, et les principaux postes de charges.*
 
@@ -99,8 +99,8 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
    ```bash
    mkdir kesh && cd kesh
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/docker-compose.yml -o docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example -o .env
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0/docker-compose.yml -o docker-compose.yml
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0/.env.example -o .env
    ```
 
 2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.

@@ -1445,6 +1445,9 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
+	// Story 94-1 (2026-12-05) : + 9 sites — `common-close` (2), `common-notifications` (1), statuts des transactions
+	// d'un relevé (2), champ de fichier de la restauration (2), `dunningFeeIncome` du plan comptable (1), libellé du
+	// champ de contrepartie (1) : 4233 + 9 = **4242**, relevé par la garde.
 	// Story 89-1 (#1873, #1913) : la fiche et la liste des lots, le dialogue à case et la consigne de
 	// la fiche d'une facture fournisseur — **4265**, relevé par la garde (« expected 4265 to be
 	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné. Revue de code P1
@@ -1466,7 +1469,25 @@ const ATTENDU = {
 	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
 	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
-	sitesTotal: 4279,
+	// Story 95-5 (#1950, #1951) : **4279 → 4283** (+4 : `homepage-fiscal-year-label`, `-placeholder`,
+	// `homepage-fiscal-years-unavailable`, et `homepage-fiscal-year-closed` lu dans `HomepageCharts.svelte` seul ; `homepage-charts-no-open-year` devient `-no-fiscal-year`, net 0), relevé par la garde.
+	// Story 95-6 (#1273, #1155) : **4283 → 4286** (+3 : `homepage-charts-total-title`, `-total-desc`, `-month-revenues` et `-month-expenses`, quatre sites neufs, moins `homepage-charts-month-mark-title`, retiré avec le `<title>` des mois), relevé par la garde.
+	// Story 95-1 (#1875) : **4279 → 4283** (+4 : `bank-import-manual-blocked-balances-incomplete` dans
+	// `ManualStatementForm.svelte`, et la mention `bank-import-manual-optional` posée aux deux champs de solde, et
+	// `bank-import-manual-preview-ok-no-balances` de la vérification sans soldes), relevé par la garde.
+	// Fusion de la 95-1 dans l'Epic 95 (2026-12-08) : les deux côtés gardés ; 4286 + 4 = **4290**, confirmé par la garde.
+	// Story 96-1 (#1844) : le libellé du refus d'une facture au total sous le centime (`payment-batches-failed-supplier-invoice-total-not-at-centime`) : 4279 + 1 = **4280**, relevé par la garde (`expected 4280 to be 4279`).
+	// Story 96-6 (#1959) : le bloc IDE de la page Paramètres (`settings-company-ide-saved`, `-help`, `-conflict`, `-conflict-reload-failed`, et `common-edit`, `common-save`, `common-cancel`, `common-error` : huit sites d'appel ; `settings-field-ide` était déjà compté) : 4280 + 8 = **4288**.
+	// Story 96-11 (#1878) : l'avis « Créer un avoir » sur une facture réglée — `credit-notes-blocked-settled-body`, son argument `invoices-settlements-title` et le bouton de fermeture `common-back` : 4280 + 3 = **4283**, confirmé par la garde (vitest complet).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4288 + 3 = **4291**.
+	// Story 96-9 (#1879) : « Déjà dans le lot n° { $batch } » (`payment-batches-invoice-in-batch`) : 4280 + 1 = **4281**, relevé par la garde (`expected 4281 to be 4280`).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4291 + 1 = **4292**.
+	// Story 96-10 (#1880) : les deux clés de l'avis « facture dans un lot Créé » (`supplier-invoices-pay-in-batch`, `…-link`) : 4280 + 2 = **4282**, relevé par la garde (`expected 4282 to be 4280`).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4292 + 2 = **4294**.
+	// Intégration de la release du 2026-12-11, Epic 96 : les deux côtés gardés ; 4290 + 15 = **4305**.
+	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
+	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
+	sitesTotal: 4314,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -1545,7 +1566,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'bank-import-manual-reason-': [
 		'required', 'invalid-date', 'invalid-number', 'period-inverted', 'too-many-lines',
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
-		'unknown-direction'
+		'unknown-direction',
+		// Story 95-1 (#1875) — un solde seul.
+		'balances-incomplete'
 	]
 };
 
@@ -1647,7 +1670,7 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		'balance-sheet', 'income-statement', 'trial-balance', 'journals', 'vat',
 		'project-expenses', 'project-return', 'aged-balance'
 	],
-	// lib/features/invoices/PaymentStatusBadge.svelte:24 — index `LABEL_KEY[status]`
+	// lib/features/invoices/PaymentStatusBadge.svelte:33 — index `LABEL_KEY[status]`
 	'payment-status-': ['paid', 'unpaid', 'overdue'],
 	// accounts/+page.svelte:62, opening-balances:133, BalanceSheetView:205 —
 	// clé FABRIQUÉE par `accountRoleKey()` depuis `ACCOUNT_ROLES`

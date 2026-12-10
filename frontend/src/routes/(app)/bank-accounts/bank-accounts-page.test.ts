@@ -480,6 +480,19 @@ describe('page des comptes bancaires — clôture (Story 28-4b, AC11)', () => {
 		expect(avertissement.textContent).toContain('vérifiez-le avant de clore');
 	});
 
+	// Story 94-10 (#1953, AC-4) — la colonne solde et l'avertissement de clôture au-dessus de
+	// mille : apostrophe des milliers, jamais l'espace fine.
+	it('solde de plus de mille : tableau et avertissement de clôture à l’apostrophe', async () => {
+		listBankAccountsMock.mockResolvedValue([PRINCIPAL, { ...OUVERT, currentBalance: '18450.30' }]);
+		const r = render(Page);
+		const cellule = (await r.findByTestId('balance-cell-6')).textContent ?? '';
+		expect(cellule).toContain('18\u2019450.30\u00a0CHF');
+		await fireEvent.click(r.getByTestId('close-6'));
+		const avertissement = (await r.findByTestId('close-balance-warning')).textContent ?? '';
+		expect(avertissement).toContain('18\u2019450.30\u00a0CHF');
+		expect(cellule + avertissement).not.toContain(String.fromCharCode(0x202f));
+	});
+
 	it.each([
 		['nul', '0.00'],
 		['nul négatif', '-0.00'],
@@ -1079,7 +1092,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		expect('openingBalance' in payload).toBe(false);
 	});
 
-	it('création : « 1_000 » s’affiche et part 1000, l’avis dit 1 000.00 CHF (#1028)', async () => {
+	it('création : « 1_000 » s’affiche et part 1000, l’avis dit 1’000.00 CHF (#1028)', async () => {
 		createBankAccountMock.mockResolvedValue({
 			account: LIE,
 			openingEntry: { id: 1, entryNumber: 3, entryDate: '2026-01-01', fiscalYearId: 3 },
@@ -1097,6 +1110,8 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 				`Compte bancaire créé, avec l'écriture d'ouverture n° 3 du 01.01.2026 : ${formatChfBalance('1000')}.`,
 			),
 		);
+		// Story 94-10 (#1953, D5) : la forme littérale, que la comparaison croisée ne prouve pas.
+		expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('1\u2019000.00\u00a0CHF'));
 		expect(JSON.stringify(vi.mocked(toast.success).mock.calls)).not.toContain('NaN');
 	});
 
@@ -1122,7 +1137,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		expect((await r.findByTestId('form-opening-preview')).textContent).toContain('Montant nul');
 	});
 
-	it('compte existant : « 1_000 » part 1000, l’avis dit 1 000.00 CHF, jamais « NaN »', async () => {
+	it('compte existant : « 1_000 » part 1000, l’avis dit 1’000.00 CHF, jamais « NaN »', async () => {
 		enterOpeningBalanceMock.mockResolvedValue({
 			id: 2,
 			entryNumber: 6,
@@ -1144,6 +1159,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 				`Écriture d'ouverture n° 6 du 01.01.2026 passée : ${formatChfBalance('1000')}.`,
 			),
 		);
+		expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('1\u2019000.00\u00a0CHF'));
 	});
 
 	it('compte existant : « -0 » donne le refus du montant nul (Story 71-4, #1048)', async () => {

@@ -1994,3 +1994,144 @@ async fn l_import_d_une_sauvegarde_sans_les_colonnes_rend_les_lots_inconnus(pool
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Story 96-1 (#1844) — une facture au total sous le centime : refus per-facture
+// ---------------------------------------------------------------------------
+
+/// Une facture d'avant la 0.17.0 (total à `100.0050`) dans un lot avec une facture au
+/// centime : **200**, le lot est créé avec la seconde, la première est dans `failed[]`
+/// sous `SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME`, nommée par `supplierInvoiceId`, son
+/// total exact en `details.totalAmount` (chaîne à quatre décimales).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_facture_au_total_sous_le_centime_est_refusee_en_200(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    sqlx::query("UPDATE supplier_invoices SET total_amount = 100.0050 WHERE id = ?")
+        .bind(m.f1)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let body = creer_lot(&m, &m.compta, &[m.f1, m.f2]).await;
+    assert!(body["batch"]["id"].is_i64(), "{body}");
+    assert_eq!(body["batch"]["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(body["failed"].as_array().map(Vec::len), Some(1), "{body}");
+    let refus = refus_de(&body, m.f1);
+    assert_eq!(refus["errorCode"], "SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME");
+    assert_eq!(refus["details"]["totalAmount"], "100.0050");
+}
+
+// ---------------------------------------------------------------------------
+// Story 96-10 (#1880) — `openPaymentBatch` : le lot « Créé » qui engage la facture
+// ---------------------------------------------------------------------------
+
+/// `GET /supplier-invoices/{id}` ; rend le corps.
+async fn fiche(m: &Montage, token: &str, sid: i64) -> Value {
+    get(&m.app, token, &format!("/api/v1/supplier-invoices/{sid}"))
+        .await
+        .json()
+        .await
+        .unwrap()
+}
+
+/// ⛔ AC 1 — la fiche nomme le lot `generated` (id, date d'exécution) pour tous les
+/// rôles ; `null` pour une facture hors lot, un lot annulé, un lot confirmé, une
+/// ligne libérée. Les gestes qui écrivent portent le même champ.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_fiche_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let hors = open_invoice(&pool, &m.seeded, m.supplier, "FF-3").await;
+    assert!(fiche(&m, &m.compta, hors).await["openPaymentBatch"].is_null());
+
+    let a = lot(&m, &[m.f1, m.f2]).await;
+    for token in [&m.admin, &m.compta, &m.lecteur] {
+        let f = fiche(&m, token, m.f1).await;
+        assert_eq!(f["openPaymentBatch"]["id"], a, "{f}");
+        assert_eq!(
+            f["openPaymentBatch"]["requestedExecutionDate"],
+            "2026-07-01"
+        );
+    }
+    assert!(fiche(&m, &m.compta, hors).await["openPaymentBatch"].is_null());
+
+    // Ligne libérée (le lot téléchargé : un administrateur libère `f2`).
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    assert_eq!(
+        liberer(&m, &m.admin, a, m.f2, json!({ "confirmed": true }))
+            .await
+            .0,
+        200
+    );
+    assert!(fiche(&m, &m.compta, m.f2).await["openPaymentBatch"].is_null());
+    assert_eq!(
+        fiche(&m, &m.compta, m.f1).await["openPaymentBatch"]["id"],
+        a
+    );
+
+    // Lot confirmé : `f1` payée, puis règlement annulé (retenue, pas de lot « Créé »).
+    confirmer(&m, a).await;
+    assert!(fiche(&m, &m.compta, m.f1).await["openPaymentBatch"].is_null());
+    let v = annuler_reglement(&m, &m.admin, m.f1).await;
+    assert!(
+        v["invoice"]
+            .get("openPaymentBatch")
+            .is_some_and(Value::is_null),
+        "le champ figure dans la réponse d'un geste : {v}"
+    );
+}
+
+/// ⛔ AC 1 — un lot annulé ne nomme plus rien ; la facture se paie de nouveau.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_fiche_n_a_plus_de_lot_apres_son_annulation(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    assert_eq!(
+        fiche(&m, &m.compta, m.f1).await["openPaymentBatch"]["id"],
+        a
+    );
+    assert_eq!(annuler(&m, &m.compta, a).await.0, 200);
+    assert!(fiche(&m, &m.compta, m.f1).await["openPaymentBatch"].is_null());
+}
+
+/// ⛔ AC 4 (L6) — le refus du paiement d'une facture en lot est inchangé :
+/// `409 ILLEGAL_STATE_TRANSITION`, rien d'écrit ; le lot annulé, il passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn payer_une_facture_en_lot_reste_refuse_en_409(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    let corps = json!({
+        "settlementType": "bank_transfer",
+        "bankAccountId": m.bank_id,
+        "paymentDate": "2026-07-02"
+    });
+    let (status, body) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/supplier-invoices/{}/pay", m.f1),
+            corps.clone(),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["error"]["code"], "ILLEGAL_STATE_TRANSITION", "{body}");
+    assert_eq!(statut_facture(&pool, m.f1).await, "open");
+
+    assert_eq!(annuler(&m, &m.compta, a).await.0, 200);
+    let (status, body) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/supplier-invoices/{}/pay", m.f1),
+            corps,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        body.get("openPaymentBatch").is_some_and(Value::is_null),
+        "{body}"
+    );
+}

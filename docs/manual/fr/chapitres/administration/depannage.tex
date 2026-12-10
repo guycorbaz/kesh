@@ -89,7 +89,7 @@ Si une vérification d'intégrité (SHA-256 d'un export ZIP ne correspond plus, 
 
 \begin{enumerate}
     \item \textbf{Arrêter immédiatement} l'instance : \keshcommand{docker compose stop kesh-api}.
-    \item Conserver une copie de l'état actuel : \keshcommand{tar czf kesh-corrupted-\$(date +\%F).tar.gz /opt/kesh}.
+    \item Conserver une copie de l'état actuel, \textbf{base comprise}, avant toute restauration~: un dump de la base (\S\ref{sec:script-sauvegarde}), rangé à part de vos sauvegardes saines, et une copie du dossier d'installation~: \keshcommand{tar czf kesh-corrupted-\$(date +\%F).tar.gz /opt/kesh}. Le dossier seul ne suffit pas~: avec le fichier \keshpath{docker-compose.yml} livré, la base vit dans un volume Docker, hors de ce dossier. \textbf{Sur Synology}, suspendez la tâche nocturne et ne lancez pas \keshpath{kesh-dump.sh}~: il remplacerait le dernier dump sain. Copiez d'abord le dossier \keshpath{dump/} sous un autre nom~: \keshcommand{cp -a /volume1/docker/kesh/dump /volume1/docker/kesh/dump-sain}~; la restauration prend elle-même un dump de l'état actuel dans \keshpath{avant-restauration/} (\S\ref{sec:backup-dsm-recovery}).
     \item Restaurer depuis la dernière sauvegarde saine (vérifier le SHA-256 de la sauvegarde elle-même avant restauration). Sur Synology, si le dump de sécurité de \keshpath{kesh-restore.sh} échoue parce que la base est illisible, voir \S\ref{sec:backup-dsm-recovery}, \emph{Base présente mais illisible}.
     \item Analyser la cause racine : intrusion sécurité ? corruption disque ? bug applicatif ?
     \item Documenter l'incident pour l'audit OLICo.
