@@ -420,13 +420,13 @@ command -v flock >/dev/null 2>&1 || { echo "recette-montee.test.sh : flock (util
 port_libre() {
   local p=$1 largeur=${2:-1} dossier fd pris essais=0
   dossier=${KESH_RECETTE_TEST_VERROUS:-/tmp/kesh-recette-montee-test-$(id -u)}
-  mkdir -p -m 700 "$dossier" || { echo "port_libre : dossier des verrous $dossier impossible" >&2; exit 2; }
+  { mkdir -p "$dossier" && chmod 700 "$dossier"; } || { echo "port_libre : dossier des verrous $dossier impossible" >&2; exit 2; }
   while [ "$essais" -lt 50 ]; do
     essais=$((essais + 1))
     pris=$(ports_a_l_ecoute)
     if ! /usr/bin/grep -qx "$p" <<<"$pris" \
       && { [ "$largeur" -lt 2 ] || ! /usr/bin/grep -qx "$((p + 1))" <<<"$pris"; }; then
-      exec {fd}>"$dossier/port-$p.lock" || { echo "port_libre : ouverture de $dossier/port-$p.lock impossible" >&2; exit 2; }
+      exec {fd}>>"$dossier/port-$p.lock" || { echo "port_libre : ouverture de $dossier/port-$p.lock impossible" >&2; exit 2; }
       if flock -n "$fd"; then
         VERROUS_PORTS+=("$fd")
         PORT_RESERVE=$p
