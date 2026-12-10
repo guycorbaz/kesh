@@ -133,6 +133,15 @@ Code de production touché : `kesh-db` (`grouped_settlements.rs`, la règle) ; `
 
 - **Q2. Renversement de la décision de la 43-3.** Une facture seule à écart non nul dans le plafond est annoncée, avec le flash accepté au premier clic d'un règlement de plusieurs factures dont la première est presque tout le montant (*Décision de conception*). *Recommandation* : accepter. Variante : n'annoncer l'écart d'une facture seule que sur geste explicite (une case « Régler cette seule facture avec un écart »), plus lourd.
 
+## Décisions de Guy du 2026-12-11
+
+Elles changent le périmètre de la fiche, qui est à reprendre avant le développement (voir le Change Log).
+
+- **Compte proposé pour l'écart, selon un seuil réglable.** Jusqu'au seuil, Kesh propose le compte d'arrondi. Au-delà, il propose le compte des frais de rappel pour une facture client, et celui des frais bancaires pour une facture fournisseur. Le compte proposé reste toujours modifiable.
+- **Le seuil est réglable dès cette story**, sur une instance en service, sans redémarrage : par l'**administrateur** seul ; borné **de 0 à 1 CHF** ; **0.05 par défaut**. Un changement ne vaut que pour les écritures futures : **les écritures passées ne sont jamais touchées**.
+- **Conséquence : une migration** (une colonne de `company_invoice_settings` : chaque réglage de la société y est une colonne, il n'existe pas de table de paramètres libres, vérifié au code le 2026-12-11). La story sort donc de l'Epic 102 (v0.26.1, sans migration) pour la **v0.27.0** ; issue #2050 passée au milestone v0.27.0 le 2026-12-11. Son epic d'accueil reste à fixer. Le plafond de l'écart (`group_settlement_max_difference`, 5.00 par défaut) est un autre réglage, inchangé.
+- Restent ouvertes : Q1 (libellé), Q2 (renversement de la décision de la 43-3), et l'ouverture d'une issue pour un compte dédié aux frais de rappel payés aux fournisseurs (v0.27.0, avec migration).
+
 ## Notes de version
 
 *Corrigé* : une facture seule — client ou fournisseur — se rapproche désormais d'une transaction dont le montant en diffère d'un petit écart (arrondi, frais bancaires, frais de rappel), dans la fenêtre *Régler une ou plusieurs factures…* : l'écart passe sur le compte que vous choisissez, dans la limite du plafond de la société (5.00 par défaut), et la facture garde son montant. Il n'est plus nécessaire de modifier la facture pour qu'elle égale le paiement. API : les types `invoice_group` et `supplier_invoice_group` admettent une seule facture quand `differenceAccountId` est fourni. *(refs #2050)*
@@ -153,3 +162,4 @@ Code de production touché : `kesh-db` (`grouped_settlements.rs`, la règle) ; `
 
 - 2026-12-10 — Fiche rédigée (Opus 5.5) ; statut `ready-for-dev` ; variante retenue : groupe d'une pièce admis avec `differenceAccountId` ; aucune migration, aucune rupture ; cinq modules ; Q1 (libellé) à Guy ; validation à lancer par l'orchestrateur (modèle différent, première passe jamais ciblée).
 - 2026-12-10 — validation P1 (Sonnet) 0/0/5/7, remédiée par un agent : M1 renversement de la décision de la 43-3 déclaré, variante « écart dans le plafond » (test des l. 329-341 relu, resté vrai), Q2 ; M2 `imputed-empty` à T6 (neuf textes), grep élargi ; M3 AC14 (double règlement de la pièce seule) et mutation M7 ; M4 AC15 (détachement du seul membre) ; M5 sites du manuel et de `docs/api-external.md` ; L1 à L7 (décompte, numéros de ligne, phrase `min-two` « d'au moins un centime », annexe historique laissée, pluriels écrits comme angle mort, mutation de la borne basse). Prémisses relues au code et au manuel avant écriture. Passe suivante : contenu neuf (AC14, AC15, variante M1) à passer en revue.
+- 2026-12-11 — **Contenu neuf décidé par Guy en cours de boucle** (section *Décisions de Guy du 2026-12-11*) : seuil réglable (administrateur, 0 à 1 CHF, 0.05 par défaut, écritures futures seules), donc une migration ; la story quitte la v0.26.1 pour la v0.27.0. Cette entrée ouvre une **boucle de validation neuve**, déclarée ici au moment où elle s'ouvre. L'en-tête, le statut, les AC, les tâches, la règle de migration (P5 à P7) et les notes de version sont à reprendre avant la première passe.
