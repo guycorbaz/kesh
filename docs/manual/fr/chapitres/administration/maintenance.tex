@@ -66,6 +66,8 @@ Rien à faire pour ce que Kesh nettoie. Purgez à la main ce que personne ne net
 
 \keshregles
 
+Huit emplacements grossissent.
+
 \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}X}
     \toprule
     \keshtableheader{Où} & \keshtableheader{Qui nettoie} & \keshtableheader{Voir} \\
@@ -130,7 +132,10 @@ fi
 exit "${STATUS}"
 \end{lstlisting}
     \item Rendez-le exécutable~: \keshcommand{chmod +x /usr/local/bin/kesh-integrity-check.sh}.
-    \item Planifiez-le, par exemple chaque mois~: \keshcommand{0 3 1 * * /usr/local/bin/kesh-integrity-check.sh}. % R831
+    \item Planifiez-le, par exemple chaque mois, avec cette ligne de crontab~: % R831
+\begin{lstlisting}[language=bash]
+0 3 1 * * /usr/local/bin/kesh-integrity-check.sh
+\end{lstlisting}
     \item Faites signaler par votre planificateur un code de sortie différent de 0.
 \end{keshetapes}
 
