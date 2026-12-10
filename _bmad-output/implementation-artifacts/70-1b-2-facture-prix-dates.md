@@ -1,6 +1,6 @@
 # Story 70-1b-2 : la facture prend le prix à sa date — sélecteur d'articles
 
-Status: review
+Status: done
 
 > **Variante A, décision de Guy du 2026-12-10** (premier recyclage, CLAUDE.md § *Les cas rares s'écrivent, ils ne se codent
 > pas*). Cette story ne livre que **le choix de l'article au prix valable à la date de la facture** (E1). Le bouton
@@ -564,3 +564,4 @@ Journaux dans `kesh-gate-logs/e70/70-1b-2/` : `mutations.log` (N1 à N6, N52), `
 - 2026-12-10 — revue de code P3, passe ciblée (Sonnet) 0/0/1/1 ; remédiée sur preuve (axe sans withtags joué) : l'analyse du formulaire sans `withTags` rend 1 violation, `heading-order` (best-practice, 1 nœud, `h3` « Lignes »), seule règle écartée ; `withTags` conservé, commentaire de la spec corrigé, « onze specs » retiré ; défaut tracé par l'issue #2048 (ouverte par l'orchestrateur).
 - 2026-12-10 — revue de code P4, passe ciblée (Haiku, commits `359bd6be6` et `b1fa472d1`) : 0/0/1/3. M1 (Dev Agent Record : « règles WCAG A et AA retenues par le projet », que le PRD ne dit pas) et L1, L3 corrigés par l'orchestrateur (phrase rattachée à #2048 ; « dans le formulaire » ; chemin du journal hors dépôt retiré de la spec). L2 : la phrase du Dev Agent Record citée par l'entrée P2 a été réécrite par les remédiations de P3 et P4 ; cette entrée-ci en tient lieu d'annotation datée. Passe ciblée à suivre.
 - 2026-12-10 — revue de code P5, passe ciblée (Sonnet, commit `79af8aaa9`) : 0/0/0/1, LOW de texte corrigé et vérifié par grep, sans passe de plus. **Boucle de revue close** : P1 Opus 0/0/1/5 ; P2 ciblée Haiku 0/0/1/3 ; P3 ciblée Sonnet 0/0/1/1 ; P4 ciblée Haiku 0/0/1/3 ; P5 ciblée Sonnet 0/0/0/1. Issues ouvertes : #2047, #2048. Gate complet et E2E complet lancés sur idefix.
+- 2026-12-10 — **story close** : gate complet vert sur idefix (gate-ci 7648 passés, 0 échoué ; E2E 693 passés, 23 ignorés, 7 échecs, tous de la KF-029 #97 au tableau de `docs/testing.md`), tête `380bfc3c7`.
