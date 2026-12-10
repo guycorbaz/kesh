@@ -188,10 +188,9 @@ test('préparer en décembre la facture de janvier : le prix de la date, la date
 	await expect(prixDeLaLigne(page, 1)).toHaveValue('1100.00');
 	// Le formulaire, sans le tableau des lignes : ses champs de ligne n'ont pas d'étiquette accessible
 	// (défaut d'avant cette story, hors de son périmètre, tracé par l'issue #2047 : retirer `exclude`
-	// en la fermant). `withTags` écarte une règle de bonne pratique d'axe, prouvée en jouant l'analyse
-	// sans `withTags` (kesh-gate-logs/e70/70-1b-2/axe-sans-withtags.log) : `heading-order` (1 nœud,
-	// le `h3` « Lignes » sous le formulaire). Défaut tracé par l'issue #2048 ; retirer `withTags`
-	// en le fermant.
+	// en la fermant). `withTags` écarte une seule règle de bonne pratique d'axe, constatée en jouant
+	// l'analyse sans `withTags` le 2026-12-10 : `heading-order` (1 nœud, le `h3` « Lignes » dans le
+	// formulaire). Défaut tracé par l'issue #2048 ; retirer `withTags` en la fermant.
 	const axeFormulaire = await new AxeBuilder({ page })
 		.include('form')
 		.exclude('[data-testid="invoice-lines-table"]')
