@@ -102,7 +102,7 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
 
 \begin{itemize}
     \item À la création, Kesh propose le compte de la fiche la plus récente, archivées comprises. Il ne le propose pas si ce compte est archivé. % R541
-    \item À la création, Kesh propose la TVA à 0\,\%, libellée «~0,00 \% — Exonéré~», avec l'aide «~exclue~». Sans taux à 0\,\% actif, le champ reste vide et vous choisissez. % R542
+    \item À la création, Kesh propose la TVA à 0\,\%, libellée «~0,00 \% — Exonéré~». Son aide rappelle que le loyer de logement est exclu de la TVA (art.~21 LTVA). Sans taux à 0\,\% actif, le champ reste vide et vous choisissez. % R542
     \item Un loyer de logement est exclu de la TVA (art.~21 al.~2 ch.~21 LTVA). Une place de parc louée seule peut être imposable pour un bailleur assujetti. % R543
     \item Un taux désactivé depuis l'enregistrement du bail n'est pas conservé : le champ s'ouvre vide, avec un avis, et Kesh exige un taux actif. La liste marque ce bail «~Taux désactivé~». % R544
     \item Kesh contrôle le taux à chaque modification, même inchangé. % R545
@@ -141,12 +141,12 @@ La fiche garde des informations à titre de rappel : l'échéance, le préavis, 
 \begin{itemize}
     \item Kesh date les factures du lot du 1er du mois, quoi que dise l'\emph{Échéance du loyer}. % R554
     \item Kesh ne calcule ni l'adaptation du loyer ni les délais de résiliation. % R555
-    \item Le \emph{Préavis (mois)} va de 0 à 24. Le \emph{Taux de référence (\%)} va de 0 à 20, avec deux décimales au plus. % R556
+    \item Le \emph{Préavis (mois)} est un nombre entier, de 0 à 24~: un autre texte («~3 mois~», «~2,5~») est refusé sous le champ, jamais effacé. Le \emph{Taux de référence (\%)} va de 0 à 20, avec deux décimales au plus. % R556
     \item Les champs de la garantie n'apparaissent que si la case est cochée. Si vous la décochez, Kesh les vide. % R557
-    \item Le montant de la garantie va de 0 à 1\,000\,000\,000, avec deux décimales au plus. % R558
+    \item Le montant de la garantie va de 0 à 1\,000\,000\,000, avec deux décimales au plus. Un montant négatif est refusé~; zéro est admis. % R558
     \item Kesh n'écrit aucune écriture pour la garantie. Le Code des obligations demande au bailleur de la déposer sur un compte bancaire au nom du locataire (art.~257e CO). Elle reste donc hors des livres du bailleur. % R559
     \item Pour une adaptation du loyer, saisissez une ligne datée du jour d'effet dans l'historique. Kesh ne produit pas la formule officielle (art.~269d CO) et ne suit pas l'indice (art.~269b CO). % R560
-    \item Une date de fin ne résilie pas le bail (art.~266l CO). La résiliation se fait hors de Kesh. % R561
+    \item Saisir une date de fin dans Kesh ne vaut pas congé. Un congé se donne par écrit (art.~266l CO). Un bail de durée fixe prend fin à son terme, sans congé (art.~266 CO). La résiliation se fait hors de Kesh. % R561
 \end{itemize}
 
 \begin{tabularx}{\linewidth}{lX}
@@ -224,7 +224,7 @@ Rien à faire dans la fiche : chaque point ci-dessous se règle ailleurs.
     \item Une fiche a un seul locataire, celui de la QR-facture. Pour des colocataires solidaires, créez un contact «~A et B~». Kesh ne répartit pas le loyer. % R582
     \item Kesh ne calcule pas un mois partiel. Corrigez le brouillon du premier ou du dernier mois avant de le valider. % R583
     \item Les rappels suivent les règles de la facturation (\S\ref{sec:relances-user}). Réclamez des frais de rappel au locataire seulement si le bail les prévoit. Un administrateur règle ces frais sous \emph{Paramètres} → \emph{Rappels débiteurs}. % R584
-    \item Une mise en demeure (art.~257d CO) s'envoie hors de Kesh, en recommandé (\S\ref{sec:relances-user}). % R585
+    \item Une mise en demeure (art.~257d CO) s'envoie hors de Kesh, par écrit~; un envoi recommandé en garde la preuve (\S\ref{sec:relances-user}). % R585
 \end{itemize}
 
 \keshfintroisparties

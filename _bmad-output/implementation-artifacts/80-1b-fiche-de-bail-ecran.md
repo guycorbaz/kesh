@@ -688,6 +688,36 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
   **L-3** : quatre lignes d'AC-4 réindentées. **L-4** : M-verrou couvre `showCloseButton`. Remédiation par Sonnet 5.5.
 - 2026-12-10 — Validation close (boucle du réalignement) : P1 Opus 0/0/4/9, P2 Sonnet 0/0/1/4, P3 Opus 0/0/0/5 ; remédiations Sonnet ; LOW de la P3 corrigés (texte seul) et vérifiés par grep, sans passe de plus. Questions Q-4 (attendre 98-5/98-6) et Q-5 (pagination) posées au Project Lead, recommandation : ne pas attendre, pas de pagination.
 
+- 2026-12-10 — revue de code P1 (Opus) 0/0/4/11 ; remédiée (Sonnet 5.5, Opus 5.5 en signature des commits) ; rapport :
+  `kesh-gate-logs/e80/80-1b/revue-P1.md`. Chaque prémisse relue au code avant correction ; tests rouges d'abord (vitest) ou
+  mutation (E2E, `mutations.log`, section « Remédiation revue P1 »).
+  - **M-1** : les trois renvois visent `sec:ajout-compte` (compte de produit), `sec:creer-groupes` (compte de regroupement) et
+    `sec:carnet-d-adresses`, étiquette **posée** sur la section du carnet (aucune n'existait) ; `make fr` : 0 « undefined »
+    aux journaux, 0 « ?? » au PDF aplati (PDF non commités, restaurés). **M-2** : `noticeMonths` non vide qui n'est pas un entier
+    (`integerOf` rend `null`) est refusé sous le champ (`invalid-notice`, clé `leases-err-notice-months`, quatre locales) ; le
+    serveur refuse déjà un entier hors de 0 à 24 (`field("noticeMonths")`, `kesh-core/src/leases/mod.rs` l. 260) ; manuel R556.
+    **M-3** : l'échec de lecture des taux se dit par `notifyError` (fiche et liste, `leases-vat-load-error`) et le refus qui suit
+    n'est plus « Choisissez un taux » mais `vat-unavailable` (`leases-err-vat-unavailable`). **M-4** : captures 15 (liste, marque
+    « Taux désactivé »), 16 (fiche, champ vide et avis), 17a/17b/17c (dialogue ouvert, pendant l'envoi, avec son erreur) et 10
+    reprise (conflit réel du serveur, « Conflit de version — la ressource a été modifiée », page propre), prises sur la base
+    de l'E2E (`with-company`, noms inventés), thème clair. **Refus de compte et de contact archivé, non capturés** : ils passent
+    par le même `fieldError` que « fin avant l'entrée » (capture 09), seul le texte du serveur change ; l'E2E les couvre.
+  - **LOW** : **L-1** le manuel cite l'aide réelle ; **L-2** art. 257d CO : « par écrit », l'envoi recommandé n'étant qu'une
+    preuve (aussi `facturation.tex` R458) ; **L-3** la date de fin ne vaut pas congé, le congé se donne par écrit (art. 266l CO),
+    un bail de durée fixe prend fin à son terme sans congé (art. 266 CO) — les articles 266 et 266l ne sont lus que par leur
+    résumé (réserve de la revue) ; **L-4** `disabled:cursor-not-allowed disabled:opacity-50` sur le sélecteur de TVA ;
+    **L-5** le refus de la première ligne va à l'entrée (`startDate`) ; **L-6** liste en échec : un message, jamais « Aucun
+    bail » ; **L-9** `/leases/abc` : « Fiche introuvable » sans appel ; **L-10** `onSubmitStart` efface le bandeau périmé
+    (fiche et création) ; **L-11** garantie négative : « La garantie ne peut pas être négative » (zéro admis).
+    **L-7** et **L-8** : angles morts assumés — la construction des options de TVA recopie celle de `products/+page.svelte`
+    (une extraction dans `features/vat-rates` toucherait un troisième module : issue à ouvrir par l'orchestrateur) ; la branche
+    « page devenue vide » et le retour à la première page à la coche des archivés ne sont prouvés que par `lastPageOffset`
+    (fonction pure), sans E2E.
+  - Compteur `i18n-keys` : sitesTotal **4417 → 4423** (+6, relevé par la garde). Gates ciblés : `npm run check` (0 erreur),
+    `lint-i18n-ownership`, `test:unit` complet, `build`, `leases.spec.ts` (14 verts), `textes_coherents` (49), `langage-clair.py`
+    (une phrase au-dessus du seuil, comme avant). Gate complet et E2E complet : à l'orchestrateur, au dernier commit. Une
+    passe ciblée suit (la remédiation touche du code de production : `features/leases` et `kesh-i18n`).
+
 
 ## Dev Agent Record
 
@@ -703,7 +733,7 @@ Claude Sonnet 5.5 (relève d'Opus 5.5 en cours de story).
 
 Ce qui a tourné : `npm run check` (0 erreur), `lint-i18n-ownership` (vert), `vitest run` complet vert après recomptage des compteurs de garde (`i18n-keys` 4417/32, `i18n-libelle-en-dur` 194, `i18n-replis-objets` 49, retry-inventory 11/9/8), `npm run build`, `cargo nextest -p kesh-i18n` (43 verts), `cargo nextest -p kesh-api --test textes_coherents` (49 verts), `leases.spec.ts` complet (12 tests verts, sous `LANG=fr_CH.UTF-8`), `make fr` (compilation ; PDF non commités), `langage-clair.py` (deux phrases trop longues corrigées ; glossaire 0 terme à éviter ; 6 sous-sections, 0 erreur de structure, 68 marqueurs R518 à R585).
 Ce qui n'a PAS tourné : le gate complet et l'E2E complet (à l'orchestrateur, sur idefix) ; clippy et fmt (aucun Rust touché, seulement des `.ftl`) ; les citations légales du chapitre (art. 257d, 257e, 266l, 269b, 269d CO ; art. 21 LTVA) n'ont pas été relues sur fedlex faute d'accès : à vérifier en revue.
-Écarts : `FormField`, `NativeSelect`, `DateInput` absents de la branche (déclarés à la 98-5 et 98-6) ; garde de table de la 98-4 absente ; deux fichiers d'aide édités par scripts Python de remplacement (relus par les tests). Absents des captures : le taux de TVA désactivé (H1), les refus de compte et de contact archivé, le dialogue pendant l'envoi ; l'E2E les couvre. Les noms de contact des captures portent un prénom « Pia » issu du fixture.
+Écarts : `FormField`, `NativeSelect`, `DateInput` absents de la branche (déclarés à la 98-5 et 98-6) ; garde de table de la 98-4 absente ; deux fichiers d'aide édités par scripts Python de remplacement (relus par les tests). Captures reprises à la revue P1 (15, 16, 17a-c, 10) : voir le Change Log ; absents : les refus de compte et de contact archivé (même `fieldError` que la capture 09). Les noms de contact des captures portent un prénom « Pia » issu du fixture.
 Marqueurs R : R518 à R585 (dernier relevé toutes branches : 517 sur `epic/99`).
 
 ### File List
