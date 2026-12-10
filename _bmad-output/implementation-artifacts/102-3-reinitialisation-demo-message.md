@@ -39,7 +39,7 @@ Le nom de la variable ne se traduit pas. **Ponctuation** : le réglage est entre
 1. **Drapeau absent → message du réglage.** Réinitialisation refusée par `403 ONBOARDING_RESET_FORBIDDEN` : le toast dit que la réinitialisation n'est pas activée sur ce serveur, nomme `KESH_PRODUCTION_RESET`, dit de s'adresser à la personne qui gère le serveur et renvoie au manuel d'administration (Premier démarrage) ; il **n'accuse pas** le rôle ; il s'affiche par `notifyError` (durée des erreurs du projet).
 2. **Rôle → message du rôle, inchangé.** Un 403 d'un autre code (`FORBIDDEN`) garde « Seul un administrateur peut réinitialiser cette instance » ; tout autre échec, « Erreur lors de la réinitialisation ».
 3. **Quatre locales** pour la clé neuve `demo-reset-not-enabled` ; le repli du frontend égale le fr-CH ; `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` **recompté** (un site de plus, à confirmer par la garde lancée, valeur posée à zéro puis lue).
-4. **Rien d'autre ne change** : l'endpoint, ses codes, la visibilité du bouton, la confirmation, la navigation après la réinitialisation (#1199, #534 : autres défauts, hors story).
+4. **Rien d'autre ne change** (exception assumée, déclarée à la revue P1 : `notifyError` porte la durée des deux messages inchangés, rôle et échec générique, de la valeur par défaut à 6 s, comme tout avis d'erreur du projet) : l'endpoint, ses codes, la visibilité du bouton, la confirmation, la navigation après la réinitialisation (#1199, #534 : autres défauts, hors story).
 5. **Manuel** (T4) : la règle est écrite avec les deux messages.
 
 ## Tâches
@@ -93,6 +93,8 @@ Opus 5.5 (workflow `bmad-dev-story`).
 - **T5** : `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; `test:unit` 425 fichiers, 7444 tests verts ; `build` OK ; `cargo fmt --all -- --check` OK ; `cargo nextest` `textes_coherents` + `i18n_e2e` : 55 sur 55 verts. Gate complet et E2E complet non joués (orchestrateur). Le verrou `.gate.lock` n'a servi qu'au gate Rust ; les passes frontend sont passées par `mem-guard` seul (verrou occupé par d'autres gates).
 - **T6** : base jetable `kesh_1023`, backend du worktree sur le port 3023 sans `KESH_PRODUCTION_RESET`, démonstration par l'assistant, Réinitialiser puis Confirmer : le toast neuf s'affiche (`captures/3-toast-reglage-absent.png`, `1-banniere.png`, `2-dialogue.png`), thème clair. Le dialogue reste ouvert après le refus : comportement inchangé. Cas (2) : bouton masqué hors Admin, inchangé, rien à capturer. Cas (3) (403 de rôle) non rejoué en recette, couvert par le test de composant.
 
+- **Durée des avis** (revue P1, L2) : `notifyError` (`notify.ts`, `ERROR_DURATION` = 6000 ms) remplace `toast.error` sans durée pour les trois messages ; les deux messages inchangés (`demo-reset-forbidden`, `demo-reset-error`) passent donc à 6 s. Changement assumé, par cohérence avec les autres avis d'erreur ; aucun code.
+
 ### File List
 
 `frontend/src/lib/shared/components/DemoBanner.svelte`, `DemoBanner.test.ts` (neuf), `frontend/src/lib/shared/i18n-keys.test.ts`, `crates/kesh-i18n/locales/{fr,en,de,it}-CH/messages.ftl`, `docs/manual/fr/chapitres/utilisateur/onboarding.tex`, `docs/manual/fr/chapitres/administration/premier-demarrage.tex`, cette fiche.
@@ -107,3 +109,4 @@ Opus 5.5 (workflow `bmad-dev-story`).
 - 2026-12-10 — validation P5, passe ciblée (Haiku) 0/0/3/1 ; remédiée : M1 (traductions des deux phrases en toutes lettres, renvoi « en français »), M2 (T1 asserte `notifyError`, mutation M5, T2 nomme le changement), M3 (durée de 6 s : angle mort assumé, charte d'interface), L1 (T4 : « l'exploitant, la personne qui gère le serveur »).
 - 2026-12-10 — validation P6, passe ciblée (Sonnet) 0/0/0/4, LOW de texte corrigés par un agent, vérifiés par grep, sans passe de plus. **Validation close** : P1 Opus 0/0/1/5, P2 Sonnet 0/0/0/4, P3 ciblée Haiku 0/0/1/2, P4 ciblée Sonnet 0/0/2/2 (variante courte du message), P5 ciblée Haiku 0/0/3/1, P6 ciblée Sonnet 0/0/0/4.
 - 2026-12-10 — développement (Opus 5.5) : test rouge, correctif, mutations, manuel, gate ciblé, recette T6 ; statut `review`.
+- 2026-12-10 — revue de code P1 (Opus) 0/0/1/3 ; remédiée (marqueur R1211, phrase du bouton, durée des avis déclarée, sprint-status)
