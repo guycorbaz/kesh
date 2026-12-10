@@ -246,10 +246,10 @@ Avant le détail : ce qui revient sur presque chaque écran, et qu'un composant 
 | Menu | `R/+layout.svelte:156-160,178-182,194-237` | NA4 | pages cachées du menu mais ouvertes : Soldes de départ, Facturation, Modèles d'e-mail, MCP, PayPal / Wise / Stripe | P3 | #1885, #1886, #1887 |
 | Menu | `R/+layout.svelte:156-160` | NA5 | PayPal, Wise, Stripe montrés sans tel compte | P3 | #1888 |
 | Menu | `R/+layout.svelte:80-84` et chaque `+page.ts` | NA4 | aucune table des droits commune au menu et aux gardes : chaque `+page.ts` a la sienne | P3 | — |
-| En-tête | `R/+layout.svelte:44-50,331-337` | NA9 | recherche inerte (toast « bientôt disponible ») | P3 | #1882 |
-| En-tête | `R/+layout.svelte:356-360` | NA9 | quatre langues affichées, toutes désactivées | P3 | — |
-| En-tête | `R/+layout.svelte:487` | NA8 | aucun lien « Aller au contenu » ; jusqu'à 33 entrées avant le contenu | P3 | — |
-| En-tête | `R/+layout.svelte:320-389` | NA10 | aucun lien vers le manuel | P3 | — |
+| En-tête | `R/+layout.svelte:44-50,331-337` | NA11 | recherche inerte (toast « bientôt disponible ») | P3 | #1882 |
+| En-tête | `R/+layout.svelte:356-360` | NA11 | quatre langues affichées, toutes désactivées | P3 | — |
+| En-tête | `R/+layout.svelte:487` | NA10 | aucun lien « Aller au contenu » ; jusqu'à 33 entrées avant le contenu | P3 | — |
+| En-tête | `R/+layout.svelte:320-389` | NA12 | aucun lien vers le manuel | P3 | — |
 | En-tête | `R/+layout.svelte:348` | VO2 | le menu profil affiche le rôle, non le nom de l'utilisateur | P4 | — |
 | Raccourcis | `R/+layout.svelte:52-56` | FO12 | Ctrl+S intercepté (`preventDefault`) et sans effet : aucun écran n'écoute `kesh:save` | P3 | #1164 |
 | Bandeaux | `S/components/DemoBanner.svelte:45`, `DegradedBanner.svelte:8`, `IncompleteBanner.svelte:10`, `SessionIdleWarning.svelte:54,69` | ME4, CO1 | bandeaux en couleurs brutes, chacun sa forme | P3 | — |
@@ -287,7 +287,7 @@ grep -E '^\| (`|Menu|En-tête|Raccourcis|Bandeaux|Messages|Fenêtres)' charte-in
 
 **Les P2 sont de quatre sortes seulement** : un geste d'écriture montré à un rôle qui sera refusé (quinze écrans) ; une erreur de chargement présentée comme une liste vide (Factures, Écritures, Plan comptable, Exercices, Paramètres, Utilisateurs) ; une liste tronquée sans le dire (Avoirs, Paiements fournisseurs, transactions d'un relevé) ; un refus ou une information qui disparaît avant d'être lu (Utilisateurs, assistant de démarrage, copie d'une clé MCP). Aucune ne fausse les comptes ; aucune n'est un P1.
 
-**Issues qui couvrent déjà** : 34 numéros cités ; **la plupart des écarts n'en ont aucune**. Deux points d'attention : **#1985** (« fiche de contact : fenêtre élargie ») va contre la charte (TE2, TE5 ; question Q11 de la charte) ; **#1164** (Ctrl+S sans écouteur) couvre l'écart du raccourci (FO12, Q9).
+**Issues qui couvrent déjà** : 34 numéros cités ; **la plupart des écarts n'en ont aucune**. Deux points d'attention : **#1985** (« fiche de contact : fenêtre élargie ») va contre la charte (TE2, TE5 ; décision Q10 de la charte : remplacée par la fiche à son adresse) ; **#1164** (Ctrl+S sans écouteur) couvre l'écart du raccourci (FO12, Q9).
 
 ## Proposition de regroupement
 
@@ -324,8 +324,8 @@ Plus de six défauts au total : l'epic prend les plus gênants (K-1, K-2, K-4, p
 | Story | Contenu | Couvre |
 |---|---|---|
 | M-1 | `navigation/menu.ts` : le menu par domaine (cible C2), sept entrées au plus par groupe | NA1, NA2 |
-| M-2 | page courante marquée, groupe de la fiche ouvert, lien « Aller au contenu » | NA3, NA8 ; #1881, #1785 |
-| M-3 | retrait de la recherche inerte et du choix de langue désactivé ; lien « Aide » vers le manuel | NA9, NA10 ; #1882 |
+| M-2 | page courante marquée, groupe de la fiche ouvert, lien « Aller au contenu » | NA3, NA10 ; #1881, #1785 |
+| M-3 | retrait de la recherche inerte et du choix de langue désactivé ; lien « Aide » vers le manuel | NA11, NA12 ; #1882 |
 | M-4 | onglets de Réconciliation (Banque, PayPal, Wise, Stripe, Règles), PayPal / Wise / Stripe montrés seulement avec un tel compte | NA5, NA6 ; #1888 (onglets à coordonner avec le contributeur) |
 | M-5 | onglets d'Importer des relevés (Importer, Saisie manuelle, Profils) et du Plan comptable (Comptes, Groupes) | NA6 |
 | M-6 | solde | — |
@@ -343,3 +343,50 @@ Chaque story passe **un écran en entier** sur la charte (en-tête, tableau, for
 | **Exercice, réglages, administration** | R-1 Exercices (boutons texte de clôture, « Préparer la clôture » en page ou en assistant) ; R-2 Soldes de départ et Cours de change ; R-3 onglets de Paramètres (Facturation, Rappels, E-mails, TVA) ; R-4 Utilisateurs, Journal d'audit, Export ; R-5 Intégrations (Clés API, MCP) ; R-6 solde | après les Epics 91 et 97 ; R-1 avant la première clôture tenue dans Kesh (jalon J9) |
 
 **Hors de ces epics** : les écarts de texte seul (jargon, libellés en dur, « v0.1 ») vont à l'epic de nettoyage de la semaine, regroupés par module (10 à 15 issues par story), sauf quand un epic d'écran touche déjà l'écran.
+
+
+## Regroupements en onglets (NA8)
+
+*Relevé le 2026-12-10 sur `frontend/src/routes/` (64 pages `+page.svelte`, dont 57 sous `(app)`) et sur le menu, défini dans `R/+layout.svelte:100-240` (`navGroups` : Quotidien, Mensuel, Administration, 36 entrées au plus ; le menu par domaine de NA1 n'existe pas encore). Les adresses « actuelles » sont celles de ces fichiers ; les adresses « cibles » sont une **proposition**, à confirmer par Guy.*
+
+**Forme d'adresse proposée (NA9)** : `/<domaine>/<objet>[/<id>[/<onglet>]]`, avec les domaines de NA1 pour racines (`sales`, `purchases`, `banking`, `accounting`, `fiscal`, `catalog` pour Contacts et articles ; `settings` et `admin` restent). Un onglet est **toujours un segment** : le paramètre `?` ne porte que filtres, tri et page. **Contradiction relevée dans la charte** : TE4 écrivait l'onglet d'une fiche en paramètre (`?onglet=reglements`), alors que NA6 et TE10 parlent d'« adresse propre » (`/settings/organization`) ; et le code actuel des Rapports est en paramètre (`?tab=`, `reports-url.ts:117`) et les écrans Échéancier et Rappels en lient aussi. Je propose le **segment partout** : chaque onglet est une route avec son propre chargement et ses droits (NA4), le menu le rattache au plus long préfixe (NA3), et le paramètre reste libre pour la vue (TA10). TE4 et TE10 sont réécrites ainsi dans la charte ; **c'est à Guy de confirmer**, la charte ne le tranche pas à sa place. Les noms de segments restent en anglais, comme les routes d'aujourd'hui.
+
+### Groupes proposés (neuf)
+
+| Groupe (onglets) | Pages actuelles | Adresse cible | Raison |
+|---|---|---|---|
+| **Facturation clients** : Factures · Avoirs · Échéancier · Rappels (4) | `/invoices`, `/credit-notes`, `/invoices/due-dates`, `/invoices/reminders` | `/sales/invoices`, `/sales/credit-notes`, `/sales/due-dates`, `/sales/reminders` ; fiches `/sales/invoices/<id>`, `/sales/credit-notes/<id>` | Quatre entrées du menu sur le même sujet (R/+layout.svelte:108-111), consultées ensemble ; l'Échéancier et les Rappels sont des vues des factures. Même rôle. |
+| **Achats, documents** : Factures fournisseurs · Documents à traiter (2) | `/supplier-invoices`, `/supplier-invoices/import` | `/purchases/invoices`, `/purchases/inbox`| « Documents à traiter » est la file d'entrée des factures fournisseurs (nom de l'écran changé à la 30-2a, adresse restée). `inbox` est un nom proposé : l'adresse actuelle porte `import`. |
+| **Plan comptable** : Comptes · Groupes (2) | `/accounts`, `/accounts/groups` | `/accounting/accounts`, `/accounting/accounts/groups` | Même objet ; « Groupes » n'est aujourd'hui qu'un bouton de la page des comptes (`accounts/+page.svelte:631`). |
+| **Réconciliation** : Banque · PayPal · Wise · Stripe · Règles (5) | `/reconciliation`, `/reconciliation/paypal`, `/reconciliation/wise`, `/reconciliation/stripe`, `/reconciliation/rules` | `/banking/reconciliation`, `…/paypal`, `…/wise`, `…/stripe`, `…/rules` | Cible déjà dans la charte (NA6). Trois entrées de menu réservées à Comptable et plus (+layout:157-159), « Règles » dans Administration (+layout:171) : onglets montrés par rôle (NA4) et seulement si un compte existe (NA5). Cinq onglets : sous le plafond. |
+| **Relevés bancaires** : Importer · Saisie manuelle · Profils (3) | `/bank-import`, `/bank-import/manual`, `/bank-import/profiles` | `/banking/statements`, `/banking/statements/manual`, `/banking/statements/profiles` ; fiche d'un relevé `/banking/statements/<id>` | Un seul geste : importer un relevé, à la main ou par un profil. « Profils bancaires » est aujourd'hui dans Administration (+layout:170) ; la saisie manuelle n'est qu'un lien dans la page d'import (`bank-import/+page.svelte:69`). `profiles/new` et `profiles/<id>` deviennent un panneau et une fiche (TE2, TE5). |
+| **Rapports comptables** : Bilan · Résultat · Balance · Journaux · Grand livre · TVA (6) | `/reports`, onglets `?tab=balance-sheet`, `income-statement`, `trial-balance`, `journals`, `general-ledger`, `vat` | `/accounting/reports/balance-sheet`, … | Les Rapports ont **neuf** onglets (`reports-url.ts:21-31`) : plus que le plafond de NA8. Je propose de les couper en deux groupes (celui-ci et « Analyses »). À coordonner avec l'Epic 92, qui travaille la page. |
+| **Analyses** : Dépenses par projet · Retour par projet · Balance âgée (3) | `/reports`, `?tab=project-expenses`, `project-return`, `aged-receivables` | `/accounting/analyses/project-expenses`, `…/project-return`, `…/aged-receivables` | Les trois autres onglets des Rapports : contrôles dédiés (projet, mode ; sans exercice, `reports/+page.svelte:134-138`). |
+| **Paramètres** (TE10) : Organisation · Facturation · Rappels · Modèles d'e-mail · Taux de TVA · Cours de change (6) | `/settings`, `/settings/invoicing`, `/settings/dunning`, `/settings/email-templates`, `/settings/vat-rates`, `/settings/exchange-rates` | `/settings/organization`, `/settings/invoicing`, `/settings/dunning`, `/settings/email-templates`, `/settings/vat-rates`, `/settings/exchange-rates` | Aujourd'hui `/settings` est un carrefour de sections qui renvoient par des boutons « Gérer » (`settings/+page.svelte:1248-1457`) et deux entrées du menu en doublon (Facturation, Modèles d'e-mail). Six onglets, le plafond. **À trancher au kickoff** : Facturation et Modèles d'e-mail sont réservés à l'Administrateur (+layout:194-199) ; les autres rôles les voient en lecture seule (TE10) ou pas du tout (NA4). Cours de change seulement en multi-devises (NA5). |
+| **Serveur MCP** : Réglages · Envois · Prompts (3) | `/admin/mcp`, `/admin/mcp/sends`, `/admin/mcp/prompts` | `/admin/mcp`, `/admin/mcp/sends`, `/admin/mcp/prompts` ; fiches `…/sends/<id>`, `…/prompts/<id>` | Trois entrées du menu pour un seul sujet (+layout:220-233), tenues ensemble par la story 32-7 ; même rôle (Administrateur). Les adresses ne changent pas. |
+
+### Pages que je propose de NE PAS regrouper
+
+| Page(s) | Adresse actuelle | Raison (règle NA8) |
+|---|---|---|
+| Paiements fournisseurs | `/payment-batches`, `/payment-batches/[id]` | Autre objet que la facture : un lot a sa propre fiche et son historique ; page ouverte depuis le menu. |
+| Exercices comptables | `/settings/fiscal-years` | Page qui vit seule ; son rôle diffère de celui des Soldes de départ. |
+| Soldes de départ | `/settings/opening-balances` | Réservé à Comptable et plus (+layout:178-183) et geste rare : un onglet servirait un autre rôle que les Exercices. |
+| Comptes bancaires | `/bank-accounts` | Autre objet que les relevés ; page de base ouverte seule. |
+| Comptes analytiques | `/settings/projects` | Objet propre, vit seul. |
+| Clés d'API | `/settings/api-keys` | Rôle autre que celui du Serveur MCP : la route exige Comptable (en-tête de `api-keys/+page.svelte`), le MCP l'Administrateur. |
+| Utilisateurs | `/users` | Administrateur seul ; objet sans voisin. |
+| Journal d'audit, Export global | `/audit-log`, `/export` | Deux sujets distincts, vivent seuls ; un onglet « Export » dans un journal d'audit ne se devinerait pas. |
+| Sauvegarde complète, Restaurer / Importer | `/admin/backup`, `/admin/restore` | Deux gestes distincts dont l'un écrase la base : on ne les met pas côte à côte comme deux vues. Je soumets à Guy : un groupe « Sauvegarde » (deux onglets) reste possible. |
+| Contacts, Articles | `/contacts`, `/products` | Deux objets, chacun avec sa fiche (Q10) ; on ne les consulte pas ensemble. |
+| Écritures, Conversion de devises | `/journal-entries`, `/journal-entries/conversion` | La conversion est un geste, non une liste ; elle se lance depuis les Écritures. |
+| Postes ouverts | `/open-items` | Vit seul (lettrage). |
+| Accueil | `/` | Page d'entrée. |
+| Pages hors menu : connexion, mot de passe oublié ou réinitialisé, installation, onboarding (et sa restauration) | `/login`, `/forgot-password`, `/reset-password`, `/setup`, `/onboarding`, `/onboarding/restore` | Hors de l'application connectée ; assistants (TE9), pas des sujets à onglets. |
+| Page de démonstration | `/design-system` | Outil interne, pas un écran de l'utilisateur. |
+
+### Ce que le regroupement change au menu et au code
+
+- Le menu actuel compte 36 entrées (`R/+layout.svelte:105-233`, rôles confondus). Regroupées, les entrées fusionnées sont : Factures, Avoirs, Échéancier, Rappels (4 → 1) ; Factures fournisseurs, Documents à traiter (2 → 1) ; Réconciliation, PayPal, Wise, Stripe, Règles d'affectation (5 → 1) ; Importer des relevés, Profils bancaires (2 → 1) ; Paramètres, Facturation, Modèles d'e-mail (3 → 1) ; les trois du Serveur MCP (3 → 1) ; Rapports passe de 1 à 2. Reste **24 entrées** : le groupe de l'Administration actuelle est encore trop long, ce que le menu par domaine (NA1, NA2) règle.
+- Chaque changement d'adresse emporte : les liens du menu, `data-testid` des tests E2E (`navTestid` dérive du chemin, +layout:311), les liens croisés (`href="/reports"` des Soldes de départ, `?tab=` de l'Échéancier), **les liens des manuels** et la garde de titres d'onglet (`titres-d-onglet.test.ts`). **Sans redirection** depuis les anciennes adresses (décision de Guy du 2026-12-10).
+- Un regroupement relève des epics « Menu, tranche 2 » (M-4, M-5 : Réconciliation, Importer des relevés, Plan comptable) et des epics d'écrans pour les autres ; il suppose `NavTabs` (Epic 91). Le renommage d'adresses d'un domaine se fait **dans une seule story**, avec le manuel et la description de l'API le cas échéant.
