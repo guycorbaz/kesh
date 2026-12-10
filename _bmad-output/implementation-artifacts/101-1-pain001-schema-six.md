@@ -168,3 +168,4 @@ Journaux dans `kesh-gate-logs/e101/101-1/` : `rouge-xsd.log` (état rouge), `mut
 - 2026-12-10 — validation P6, passe ciblée (Haiku) 0/0/1/1 ; remédiée par un agent (règle de la sixième passe)
 - 2026-12-10 — validation P7, passe ciblée (Sonnet) 0/0/0/2, LOW de texte corrigés par grep, sans passe de plus. **Validation close** : P1 à P5 complètes, P6 ciblée Haiku 0/0/1/1, P7 ciblée Sonnet 0/0/0/2 ; recyclages tranchés par Guy (phrase unique, D2-bis, refus à la création seulement) ; P6 et P7 remédiées par un agent (règle de la sixième passe).
 - 2026-12-10 : développement (Opus 5.5, `bmad-dev-story`) terminé, statut `review` ; gate complet et E2E complet à l'orchestrateur.
+- 2026-12-10 — revue de code P1 (Opus) 0/0/2/2 ; remédiée (répertoires temporaires par test, 10 exécutions parallèles vertes ; api-external ; manuel)

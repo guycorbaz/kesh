@@ -12,6 +12,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::NaiveDate;
 use kesh_payment::pain001::{
@@ -29,7 +30,14 @@ fn xsd_path() -> PathBuf {
 fn assert_valid(nom: &str, xml: &str) {
     let xsd = xsd_path();
     assert!(xsd.exists(), "XSD de SIX absent : {}", xsd.display());
-    let dir = std::env::temp_dir().join(format!("kesh-pain001-xsd-{}", std::process::id()));
+    // Un répertoire propre à chaque appel (pid + compteur) : les tests tournent en
+    // parallèle dans un même processus et ne suppriment que le leur.
+    static COMPTEUR: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "kesh-pain001-xsd-{}-{}",
+        std::process::id(),
+        COMPTEUR.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&dir).expect("répertoire temporaire");
     let fichier = dir.join(format!("{nom}.xml"));
     std::fs::write(&fichier, xml).expect("écriture du XML");
