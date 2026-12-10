@@ -104,8 +104,8 @@ test('une facture émise et un brouillon gardent leurs prix quand le prix de l�
 	const D = ajouterJoursIso(J, 20);
 	const V = ajouterJoursIso(J, 10);
 	const D1 = ajouterJoursIso(D, 1);
-	await createFiscalYearViaApi(page, D.slice(0, 4));
-	await createFiscalYearViaApi(page, D1.slice(0, 4));
+	await createFiscalYearViaApi(page, D.slice(0, 4), { tolerateExisting: true });
+	await createFiscalYearViaApi(page, D1.slice(0, 4), { tolerateExisting: true });
 
 	const client = `Client prix ${suffix()}`;
 	await createContactWithAddressViaApi(page, client);
@@ -169,8 +169,8 @@ test('préparer en décembre la facture de janvier : le prix de la date, la date
 	const V = ajouterJoursIso(J, 30);
 	const D_tot = ajouterJoursIso(J, 10);
 	const D_tard = ajouterJoursIso(J, 40);
-	await createFiscalYearViaApi(page, D_tot.slice(0, 4));
-	await createFiscalYearViaApi(page, D_tard.slice(0, 4));
+	await createFiscalYearViaApi(page, D_tot.slice(0, 4), { tolerateExisting: true });
+	await createFiscalYearViaApi(page, D_tard.slice(0, 4), { tolerateExisting: true });
 
 	const client = `Client janvier ${suffix()}`;
 	await createContactWithAddressViaApi(page, client);
@@ -188,7 +188,8 @@ test('préparer en décembre la facture de janvier : le prix de la date, la date
 	await expect(prixDeLaLigne(page, 1)).toHaveValue('1100.00');
 	// Le formulaire, règles WCAG A et AA, sans le tableau des lignes : ses champs de ligne n'ont pas
 	// d'étiquette accessible, et l'ordre de ses titres est discutable (défauts d'avant cette story,
-	// hors de son périmètre) ; le reste du formulaire est contrôlé.
+	// hors de son périmètre, tracés par l'issue #2047 : retirer `exclude` et `withTags` en la fermant) ;
+	// le reste du formulaire est contrôlé.
 	const axeFormulaire = await new AxeBuilder({ page })
 		.include('form')
 		.exclude('[data-testid="invoice-lines-table"]')

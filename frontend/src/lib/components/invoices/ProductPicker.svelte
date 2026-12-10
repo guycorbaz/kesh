@@ -72,6 +72,9 @@
 		}
 	}
 
+	// Dépendances de l'effet : `open`, et `priceDate` (lue de façon synchrone par `load`, avant son
+	// premier `await`). Si la date change sélecteur ouvert, la liste est relue à la nouvelle date
+	// (inatteignable aujourd'hui : le dialogue est modal).
 	$effect(() => {
 		if (open) {
 			load('');
