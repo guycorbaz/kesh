@@ -42,7 +42,7 @@ docker compose logs --since=30m kesh-api
     \\
     « Erreur de configuration: » suivi d'un message qui nomme la variable & refus de configuration & Suivez \S\ref{sec:refus-demarrage}.
     \\
-    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Pour l'erreur 1045, si vous venez de changer un mot de passe dans \keshpath{.env} seulement, remettez-y les valeurs qui fonctionnaient avant ce changement, \texttt{MARIADB\_ROOT\_PASSWORD} comprise, puis suivez \S\ref{sec:mariadb-mdp}. Si le mot de passe a déjà été changé dans MariaDB, ou si vous ne savez plus, arrêtez-vous et demandez de l'aide (\S\ref{sec:depannage-donnees}). Sinon, voir \emph{Les deux variables obligatoires} (chapitre \emph{Configuration}).
+    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Pour l'erreur 1045, le mot de passe du \keshpath{.env} ne correspond plus à celui de la base~: suivez \S\ref{sec:mariadb-mdp}. Si cette recette échoue, ne touchez plus à rien et demandez de l'aide (annexe \emph{Support et communauté}). Sinon, voir \emph{Les deux variables obligatoires} (chapitre \emph{Configuration}).
     \\
     « Impossible de bind sur » suivi d'une adresse & adresse d'écoute & Suivez \S\ref{sec:refus-demarrage}.
     \\
