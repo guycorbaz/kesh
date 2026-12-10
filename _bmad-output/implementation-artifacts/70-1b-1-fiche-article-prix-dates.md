@@ -268,7 +268,7 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
     `aria-describedby` (non une infobulle). **Confirmation (DP13)** : un **panneau de confirmation dans le dialogue** (non un
     dialogue imbriqué : le comportement d'Échap de deux dialogues `bits-ui` imbriqués n'a jamais été éprouvé) nomme l'entrée
     (« Retirer le prix de <montant> valable à partir du <date> ? ») ; « Annuler » le ferme sans écrire ; seul « Retirer » du
-    panneau appelle `removeProductPrice(id, priceId, version)`. Corriger une entrée, c'est ajouter un prix à une autre date, puis retirer l'entrée fautive (la dernière entrée ne se retire pas).
+    panneau appelle `removeProductPrice(id, priceId, version)`. Corriger une entrée, c'est ajouter un prix à une autre date, puis retirer l'entrée fautive (la dernière entrée ne se retire pas) ; le jour de sa création, l'administrateur ajoute un prix daté de la veille (date passée admise pour lui seul), puis retire l'entrée du jour : le prix corrigé porte cette date.
   - **Après un ajout ou un retrait réussi** : l'article rendu (nouvelle `version`, prix du jour, `priceDate`) remplace l'article
     tenu ; l'historique est relu ; la zone d'ajout revient à la `priceDate` et au montant vide ; le parent remplace **par son
     `id`** l'élément de `products` (callback `onChanged(article)`), si bien que le prix de la liste et la `version` suivent
@@ -657,8 +657,8 @@ développe en même temps, elle prend d'autres ressources : port 3702, bases `ke
   issue, si le Project Lead le veut ; il n'est pas retenu ici.
 - **Q2 — corriger un prix saisi par erreur le jour de la création (conséquence à signaler).** Le serveur permet au comptable de
   remplacer le prix du jour le jour de la création (DP20) ; **plus aucun geste de l'écran** ne l'offre. Le comptable doit demander
-  à un administrateur, qui ajoute un prix à une autre date, puis retire l'entrée fautive ; un article qui n'a qu'une entrée datée d'aujourd'hui ne se corrige pas à l'écran le jour même (revue P1, M1). **Deux branches** : *(i)* acceptée (**la fiche est écrite pour elle**) : le comptable demande à un
-  administrateur (ajouter à une autre date, puis retirer), et le manuel le dit (AC-18) ; *(ii)* un geste de l'écran offre la correction au comptable le jour de
+  à un administrateur, qui, le jour même, ajoute un prix daté de la veille (ou d'une date passée), puis retire l'entrée fautive du jour : le prix corrigé porte cette date (revue P1 M1, P2 M1). **Deux branches** : *(i)* acceptée (**la fiche est écrite pour elle**) : le comptable demande à un
+  administrateur (ajouter un prix daté de la veille, puis retirer l'entrée du jour), et le manuel le dit (AC-18) ; *(ii)* un geste de l'écran offre la correction au comptable le jour de
   la création : cela change la règle visible (DP20 et l'écran), ajoute un geste, ses tests et ses mutations, et sort de cette
   story (nouvelle fiche ou issue). *Recommandation* : (i) ; si l'usage la rend gênante, une issue plus tard. **Question
   ouverte, au Project Lead : ne pas la trancher dans la fiche.** *Aussi à lui proposer* : donner à **#881** le milestone `v0.27.0`
@@ -853,4 +853,5 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   (E4). Étiquettes de findings : P3-M1, P3-L1 à L5 de ce rapport. Passe suivante requise (Sonnet).
 - **2026-12-10 — validation close (boucle neuve ouverte par la réécriture sur main v0.26.0).** Tendance : P1 Opus 0/1/2/9 → P2 Sonnet 0/0/2/7 → P3 Opus 0/0/1/5 → P4 ciblée Haiku (commit d04abbc8b) 0/0/0/0. Recyclage déclaré au Project Lead en P3 (M1, mécanisme de verrou né du correctif P2), corrigé par le patron existant du dépôt. Axes non exercés de P4 repris par l'orchestrateur (bits-ui, manuel) : sans finding. Q2 reste ouverte au Project Lead (le développement suit la branche (i) tant qu'elle n'est pas tranchée).
 - 2026-12-10 — développement (Opus 5.5) : rouge puis vert, 21 mutations rouges, contrôles locaux verts ; gate complet et E2E complet à l'orchestrateur ; statut `review`. Voir le Dev Agent Record.
+- 2026-12-10 — revue P2 (Sonnet) 0/0/1/4, remédiation (texte et tests seulement) : manuel § « Qui peut modifier les prix » et § « Refus et échecs », fiche (E8, Q2), commentaire de `sitesTotal`, test de la relecture de liste au 409, `mutations.log` (MU32 rejouée).
 - 2026-12-10 — revue P1 (Opus) 0/0/3/7, remédiation ; M1 : texte corrigé, choix de produit posé au Project Lead. M2 : le refus serveur du dialogue « Prix » s'efface à la saisie. M3 : tests du 409 (trois cas) et du clic extérieur. L1, L2, L3, L4, L5, L6 corrigés ; L7 (vocabulaire et mise en page, cosmétique) reste, voir le rapport.

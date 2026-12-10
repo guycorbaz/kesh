@@ -1115,6 +1115,18 @@ describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () =>
 			expect(statut() + pied()).toContain('archivé');
 		});
 
+		it('409 sur l’article relu archivé : la liste est rechargée', async () => {
+			await ouvrirModifier([art(1)]);
+			updateProductMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			// 1re relecture (avant l'envoi) : article actif ; 2e (après le 409) : archivé.
+			getProductMock.mockResolvedValueOnce(art(1)).mockResolvedValue(art(1, { active: false }));
+			listProductsMock.mockClear();
+			await envoyer();
+			expect(updateProductMock).toHaveBeenCalledTimes(1);
+			expect(statut() + pied()).toContain('archivé');
+			expect(listProductsMock).toHaveBeenCalled();
+		});
+
 		it('jeton : 409 sur l’article 1, dialogue fermé puis article 2 ouvert, la relecture arrive après → l’article 2 est gardé', async () => {
 			await chargerListe([art(1), art(2)]);
 			await cliquerModifier(0);
