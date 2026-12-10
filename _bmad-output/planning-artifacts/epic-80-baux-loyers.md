@@ -63,8 +63,8 @@ L'ancienne 80-2 (« préparation du lot du mois ») touchait six modules (`kesh-
 `kesh-i18n`, le frontend, `kesh-qrbill` pour le PDF du lot) : **découpée au kickoff** en 80-2a (serveur) et 80-2b
 (écran et PDF), règle de splitting préventif. Signal déclaré au Project Lead avec ce kickoff. La 80-1a touchait
 **cinq** modules ; sa validation a recyclé deux fois (P3, P4, défauts nés de F18). **Coupe accordée par Guy le
-2026-12-05** : la 80-1a garde le serveur (T1 à T5 de sa fiche), la **80-1b** prend l'écran, le chapitre « Baux et
-loyers », la recette visuelle et l'E2E de l'écran.
+2026-12-05** : la 80-1a garde le serveur (T1 à T5 de sa fiche), la **80-1b** prend l'écran, le chapitre « Factures
+récurrentes », la recette visuelle et l'E2E de l'écran.
 
 **Ordre** : 80-1a, puis 80-1b et 80-2a (indépendantes l'une de l'autre, toutes deux sur la 80-1a), puis 80-2b, puis
 80-2c, puis 80-3. La 80-2a dépend de la table des baux (80-1a), non de l'écran ; la 80-2b de la route du lot
@@ -81,7 +81,7 @@ touchés (§ Issues) s'y ajoutent sans dépasser cette borne.
   d'administration : sauvegarde d'avant la mise à jour (migration), paragraphe « Compatibilité » des sauvegardes (les
   deux directions), règle « mêmes tables », compte du registre d'audit. Le **texte du modèle d'e-mail** du niveau 3
   n'est pas dans l'epic : issue à ouvrir par l'orchestrateur, décision de Guy.
-- **80-1b** : chapitre neuf « Baux et loyers » du manuel de l'utilisateur (FR) : chaque règle et chaque refus de la
+- **80-1b** : chapitre neuf « Factures récurrentes » du manuel de l'utilisateur (FR) : chaque règle et chaque refus de la
   fiche de bail, les droits ; les phrases « hors sujet » de l'analyse des loyers (garantie hors des livres,
   adaptation du loyer non calculée, rappel de niveau 3 qui n'est pas la mise en demeure de l'art. 257d CO, colocation,
   résiliation dans Kesh qui ne vaut pas résiliation du bail, modèle d'e-mail du niveau 3 qui emploie le mot « mise en
