@@ -247,12 +247,12 @@ describe('colonne « Code TVA »', () => {
 // ---------------------------------------------------------------------------
 
 describe('proposition du code', () => {
-	it('compte de produit au défaut `TVA` : « Selon compte : Ventes au taux normal, 8.1 % (TVA · 303) »', async () => {
+	it('compte de produit au défaut `TVA` : « Selon compte : Ventes au taux normal, 8,1 % (TVA · 303) »', async () => {
 		mount();
 		await settle();
 		await pick(0, '3000');
 		expect(proposeMock).toHaveBeenCalledWith(VENTES, DATE);
-		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8.1 % (TVA · 303)');
+		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8,1 % (TVA · 303)');
 	});
 
 	it('code proposé retiré quand le compte passe à un compte sans défaut, ou à un compte de TVA (sans appel)', async () => {
@@ -898,7 +898,7 @@ describe('revue de code P1', () => {
 		await settle();
 		await pick(0, '3000');
 		expect(proposeMock).toHaveBeenCalledWith(VENTES, DATE);
-		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8.1 % (TVA · 303)');
+		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8,1 % (TVA · 303)');
 		await pick(0, '3200');
 		expect(champCode(0).value).toBe('Aucune');
 	});
@@ -942,7 +942,7 @@ describe('revue de code P1', () => {
 		await fireEvent.click(screen.getByTestId('journal-entries-vat-add-tax-line-0'));
 		await settle();
 		expect(credit(1).value).toBe('8.10');
-		// 2023 : taux normal de 7.7 % (liste datée de la nouvelle date).
+		// 2023 : taux normal de 7,7 % (liste datée de la nouvelle date).
 		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2023-06-01');
 		await new Promise((r) => setTimeout(r, 350));
 		await settle();

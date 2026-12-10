@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Big from 'big.js';
 import { describe, it, expect } from 'vitest';
-import { formatAmountOr, formatSwissAmount } from './amount-format';
+import { formatAmountOr, formatSwissAmount, formatSwissRate } from './amount-format';
 import * as balance from '$lib/features/journal-entries/balance';
 
 describe('formatAmountOr', () => {
@@ -45,6 +45,21 @@ describe('formatSwissAmount', () => {
 	it('vit ici ; balance.ts la réexporte à l’identique (mutation : une seconde définition dans balance.ts)', () => {
 		expect(balance.formatSwissAmount).toBe(formatSwissAmount);
 		expect(formatSwissAmount(new Big('99999999999999.99'))).toBe('99’999’999’999’999.99');
+	});
+});
+
+describe('formatSwissRate (virgule en français, point ailleurs)', () => {
+	it('sans zéro final, au séparateur de la langue (mutation : virgule partout, ou point partout)', () => {
+		expect(formatSwissRate('8.10', 'fr-CH')).toBe('8,1');
+		expect(formatSwissRate('8.10', 'de-CH')).toBe('8.1');
+		expect(formatSwissRate('2.60', 'it-CH')).toBe('2.6');
+		expect(formatSwissRate('8.10', 'en-CH')).toBe('8.1');
+		expect(formatSwissRate('3.75', 'fr-CH')).toBe('3,75');
+	});
+	it('un taux entier ou nul n’a pas de partie décimale', () => {
+		expect(formatSwissRate('0.00', 'fr-CH')).toBe('0');
+		expect(formatSwissRate('100.00', 'fr-CH')).toBe('100');
+		expect(formatSwissRate('1000.00', 'de-CH')).toBe('1000');
 	});
 });
 

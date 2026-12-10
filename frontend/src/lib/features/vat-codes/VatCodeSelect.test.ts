@@ -50,7 +50,7 @@ describe('VatCodeSelect — ouverture, ARIA', () => {
 		expect(c.getAttribute('aria-label')).toBe('Code TVA');
 		expect(c.getAttribute('aria-expanded')).toBe('false');
 		expect(c.getAttribute('aria-controls')).toBe('h-vat-code-listbox');
-		expect(c.value).toBe('Impôt préalable — investissements et charges, 8.1 % (IPI · 405)');
+		expect(c.value).toBe('Impôt préalable — investissements et charges, 8,1 % (IPI · 405)');
 		expect(listbox()).toBeNull();
 	});
 
@@ -83,7 +83,7 @@ describe('VatCodeSelect — ouverture, ARIA', () => {
 	// complet se lit au survol (`title`), et la recherche en cours ne le remplace pas.
 	it('champ fermé : le libellé complet en `title`, gardé pendant la frappe', async () => {
 		render(Harness, { codes: JEU, initial: id('IPI') });
-		const complet = 'Impôt préalable — investissements et charges, 8.1 % (IPI · 405)';
+		const complet = 'Impôt préalable — investissements et charges, 8,1 % (IPI · 405)';
 		expect(champ().getAttribute('title')).toBe(complet);
 		await fireEvent.input(champ(), { target: { value: 'expo' } });
 		expect(champ().getAttribute('title')).toBe(complet);
@@ -265,10 +265,10 @@ describe('VatCodeSelect — valeurs gardées, libellé, désactivé', () => {
 
 	it('le libellé se recalcule à un changement de `codes` (date) ; la valeur reste', async () => {
 		const r = render(Harness, { codes: JEU, initial: id('TVA') });
-		expect(champ().value).toBe('Ventes au taux normal, 8.1 % (TVA · 303)');
+		expect(champ().value).toBe('Ventes au taux normal, 8,1 % (TVA · 303)');
 		await r.rerender({ codes: aLaDate(jeuSuisse(), '2023-06-01') });
 		await tick();
-		expect(champ().value).toBe('Ventes au taux normal, 7.7 % (TVA · 302)');
+		expect(champ().value).toBe('Ventes au taux normal, 7,7 % (TVA · 302)');
 		expect(etat()).toBe(String(id('TVA')));
 	});
 

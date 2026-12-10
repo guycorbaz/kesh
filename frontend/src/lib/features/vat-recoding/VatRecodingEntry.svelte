@@ -274,7 +274,7 @@
 				<th class="py-1 pr-2">{i18nMsg('vat-recoding-col-account', 'Compte')}</th>
 				<th class="py-1 pr-2 text-right">{i18nMsg('vat-recoding-col-debit', 'Débit')}</th>
 				<th class="py-1 pr-2 text-right">{i18nMsg('vat-recoding-col-credit', 'Crédit')}</th>
-				<!-- La moitié de la largeur : le libellé entier du code (« …, 8.1 % (CODE · chiffre) »)
+				<!-- La moitié de la largeur : le libellé entier du code (« …, 8,1 % (CODE · chiffre) »)
 				     tient dans le champ. -->
 				<th class="py-1 w-1/2">{i18nMsg('vat-recoding-col-code', 'Code TVA')}</th>
 			</tr>
