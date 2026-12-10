@@ -54,7 +54,7 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 	});
 
 	it('chaque code du guide a une place, jamais le repli par défaut', () => {
-		const sansPlace = codes.filter((c) => refusalPlace(c, { field: 'endDate', rentIndex: 0 }).kind === 'general');
+		const sansPlace = codes.filter((c) => refusalPlace(c, { field: 'remark', rentIndex: 0 }).kind === 'general');
 		expect(sansPlace).toEqual([]);
 	});
 
