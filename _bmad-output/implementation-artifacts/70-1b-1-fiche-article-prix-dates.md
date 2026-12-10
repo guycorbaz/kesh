@@ -836,3 +836,4 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 ### Completion Notes List
 
 ### File List
+- **2026-12-10 — validation close (boucle neuve ouverte par la réécriture sur main v0.26.0).** Tendance : P1 Opus 0/1/2/9 → P2 Sonnet 0/0/2/7 → P3 Opus 0/0/1/5 → P4 ciblée Haiku (commit d04abbc8b) 0/0/0/0. Recyclage déclaré au Project Lead en P3 (M1, mécanisme de verrou né du correctif P2), corrigé par le patron existant du dépôt. Axes non exercés de P4 repris par l'orchestrateur (bits-ui, manuel) : sans finding. Q2 reste ouverte au Project Lead (le développement suit la branche (i) tant qu'elle n'est pas tranchée).
