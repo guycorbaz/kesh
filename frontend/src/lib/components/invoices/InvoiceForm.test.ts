@@ -53,8 +53,11 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 
 // Story 16-2b (#144) — le catalogue, consommé par `ProductPicker`.
 const listProductsMock = vi.fn();
+// 70-1b-2 : `getProduct` n'est qu'un espion (asserté non appelé : sa règle datée est écrite par la 70-1b-3).
+const getProductMock = vi.fn();
 vi.mock('$lib/features/products/products.api', () => ({
 	listProducts: (q?: unknown) => listProductsMock(q),
+	getProduct: (id: number, d?: string) => getProductMock(id, d),
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -146,6 +149,48 @@ function isDisabled(el: HTMLElement): boolean {
 /** Laisse passer les `$effect` asynchrones (comptes, réglages, TVA, projets). */
 async function settle() {
 	await new Promise((r) => setTimeout(r, 50));
+}
+
+/**
+ * Ouvre le picker, choisit le premier article proposé, et **vérifie qu'une
+ * ligne a bien été ajoutée** — en rendant le décompte avant/après.
+ *
+ * ⚠️ Rendre le décompte n'est pas une commodité : c'est ce qui empêche le
+ * test négatif de passer à vide. Si le picker cesse d'émettre sa sélection,
+ * aucune ligne n'est ajoutée, la dernière ligne préexistante est vide, et
+ * une assertion `value === ''` **passe** sur un pré-remplissage qui n'a pas
+ * eu lieu. *(Passe 1 de revue.)*
+ */
+async function pickFirstProduct(
+	container: HTMLElement,
+	getByText: (t: string) => HTMLElement,
+	name?: string,
+) {
+	const before = accountInputs(container).length;
+	await fireEvent.click(getByText('Depuis catalogue'));
+	await settle();
+	// Le dialog du picker est rendu en PORTAL, hors du conteneur du
+	// composant : le chercher dans `container` ne rendrait jamais rien.
+	//
+	// ⚠️ Ancré sur `[role="dialog"]` : un `document.querySelector('ul li
+	// button')` global ramasserait le premier `<ul>` monté n'importe où —
+	// menu, liste de suggestions d'un autre champ — et cliquerait à côté.
+	const picker = document.querySelector('[role="dialog"]');
+	expect(picker, 'le dialog du picker doit être monté').toBeTruthy();
+	// 70-1b-2 : `name` choisit l'entrée dont le nom (`div.font-medium`) est ce nom ; absent,
+	// la première entrée, comme avant.
+	const entries = Array.from(picker!.querySelectorAll<HTMLElement>('ul li button'));
+	const entry =
+		name === undefined
+			? (entries[0] ?? null)
+			: (entries.find((b) => b.querySelector('div.font-medium')?.textContent === name) ?? null);
+	expect(entry, 'le picker doit proposer au moins un article').toBeTruthy();
+	await fireEvent.click(entry!);
+	await settle();
+
+	const after = accountInputs(container).length;
+	expect(after, 'le choix dans le catalogue doit AJOUTER une ligne').toBe(before + 1);
+	return { before, after };
 }
 
 beforeEach(() => {
@@ -614,38 +659,6 @@ describe('InvoiceForm — pré-remplissage depuis le catalogue (Story 16-2b, AC-
 			createdAt: '2026-01-01T00:00:00',
 			updatedAt: '2026-01-01T00:00:00',
 		};
-	}
-
-	/**
-	 * Ouvre le picker, choisit le premier article proposé, et **vérifie qu'une
-	 * ligne a bien été ajoutée** — en rendant le décompte avant/après.
-	 *
-	 * ⚠️ Rendre le décompte n'est pas une commodité : c'est ce qui empêche le
-	 * test négatif de passer à vide. Si le picker cesse d'émettre sa sélection,
-	 * aucune ligne n'est ajoutée, la dernière ligne préexistante est vide, et
-	 * une assertion `value === ''` **passe** sur un pré-remplissage qui n'a pas
-	 * eu lieu. *(Passe 1 de revue.)*
-	 */
-	async function pickFirstProduct(container: HTMLElement, getByText: (t: string) => HTMLElement) {
-		const before = accountInputs(container).length;
-		await fireEvent.click(getByText('Depuis catalogue'));
-		await settle();
-		// Le dialog du picker est rendu en PORTAL, hors du conteneur du
-		// composant : le chercher dans `container` ne rendrait jamais rien.
-		//
-		// ⚠️ Ancré sur `[role="dialog"]` : un `document.querySelector('ul li
-		// button')` global ramasserait le premier `<ul>` monté n'importe où —
-		// menu, liste de suggestions d'un autre champ — et cliquerait à côté.
-		const picker = document.querySelector('[role="dialog"]');
-		expect(picker, 'le dialog du picker doit être monté').toBeTruthy();
-		const entry = picker!.querySelector('ul li button') as HTMLElement | null;
-		expect(entry, 'le picker doit proposer au moins un article').toBeTruthy();
-		await fireEvent.click(entry!);
-		await settle();
-
-		const after = accountInputs(container).length;
-		expect(after, 'le choix dans le catalogue doit AJOUTER une ligne').toBe(before + 1);
-		return { before, after };
 	}
 
 	it("la ligne créée porte le compte de l'article", async () => {
@@ -2628,6 +2641,227 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 			await choisir(container, AUTRE);
 			expect(champ.value).toBe('Client');
 			expect(valeurs(form)).toEqual(avant);
+		});
+	});
+});
+
+// Story 70-1b-2 (#1832, E1/E2, AC-2 et AC-3) — la ligne reprise du catalogue prend le prix en
+// vigueur à la date de la facture ; changer la date ensuite ne change aucun prix.
+//
+// Le mock de `listProducts` applique la règle du prix à une date (DP4 : avant le premier prix, le
+// premier prix) et rend la `priceDate` DEMANDÉE ; sans date, la règle s'applique au 2026-11-06, le
+// jour du SERVEUR simulé, distinct du jour client simulé (2026-11-05, `pinClock`) : sans quoi une
+// étiquette lue de `todayLocal()` passerait.
+describe('InvoiceForm — prix à la date de la facture (70-1b-2)', () => {
+	pinClock();
+
+	const JOUR_SERVEUR = '2026-11-06';
+	const PRIX: Record<number, [string, string][]> = {
+		501: [
+			['2026-11-01', '1000.0000'],
+			['2027-01-01', '1100.0000'],
+		],
+		502: [
+			['2026-11-01', '500.0000'],
+			['2027-01-01', '550.0000'],
+		],
+	};
+	const NOMS: Record<number, string> = { 501: 'Loyer, objet A', 502: 'Loyer, objet B' };
+
+	function prixA(id: number, date: string): string {
+		const entrees = PRIX[id];
+		let rendu = entrees[0][1];
+		for (const [depuis, prix] of entrees) if (depuis <= date) rendu = prix;
+		return rendu;
+	}
+
+	function article(id: number, priceDate: string | undefined) {
+		return {
+			id,
+			companyId: 1,
+			name: NOMS[id],
+			description: null,
+			unitPrice: prixA(id, priceDate ?? JOUR_SERVEUR),
+			vatRate: '8.10',
+			defaultRevenueAccountId: null,
+			active: true,
+			version: 1,
+			createdAt: '2026-01-01T00:00:00',
+			updatedAt: '2026-01-01T00:00:00',
+			...(priceDate === undefined ? {} : { priceDate }),
+		};
+	}
+
+	beforeEach(() => {
+		listProductsMock.mockImplementation(async (q?: { priceDate?: string }) => {
+			const date = q?.priceDate ?? JOUR_SERVEUR;
+			return {
+				items: [article(501, date), article(502, date)],
+				total: 2,
+				limit: 50,
+				offset: 0,
+			};
+		});
+	});
+
+	const rangs = (c: HTMLElement) =>
+		Array.from(c.querySelectorAll<HTMLElement>('[data-testid="invoice-lines-table"] tbody > tr'));
+
+	/** Les prix des lignes « Loyer, objet A », dans l'ordre. */
+	function prixDesLignes(c: HTMLElement): string[] {
+		return rangs(c)
+			.map((r) => Array.from(r.querySelectorAll<HTMLInputElement>('input[type="text"]')))
+			.filter((i) => i[0]?.value === NOMS[501])
+			.map((i) => i[2].value);
+	}
+
+	async function dater(c: HTMLElement, valeur: string) {
+		const champ = c.querySelector('#invoice-date') as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: valeur } });
+		await fireEvent.change(champ, { target: { value: valeur } });
+		await settle();
+	}
+
+	const dernierAppel = () =>
+		listProductsMock.mock.calls[listProductsMock.mock.calls.length - 1][0] as Record<
+			string,
+			unknown
+		>;
+
+	const etiquettes = () =>
+		Array.from(document.querySelectorAll('[data-testid="product-picker-price-date"]')).map(
+			(e) => e.textContent ?? '',
+		);
+
+	/** Le bouton « Fermer » du pied du dialogue (la croix en porte un second, en `sr-only`). */
+	async function fermerLeSelecteur() {
+		const bouton = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button')).find(
+			(b) => b.textContent?.trim() === 'Fermer' && !b.querySelector('.sr-only'),
+		);
+		expect(bouton, 'le bouton Fermer du pied du dialogue').toBeTruthy();
+		await fireEvent.click(bouton!);
+		await settle();
+	}
+
+	async function ouvrirLeSelecteur(getByText: (t: string) => HTMLElement) {
+		await fireEvent.click(getByText('Depuis catalogue'));
+		await settle();
+	}
+
+	describe('le sélecteur (E1, AC-2)', () => {
+		it('(a) facture du 2027-01-15 : la ligne prend 1100.00, la date part dans la requête', async () => {
+			const { container, getByText } = render(InvoiceForm, {});
+			await settle();
+			await dater(container, '2027-01-15');
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			expect(prixDesLignes(container)).toEqual(['1100.00']);
+			expect(dernierAppel().priceDate).toBe('2027-01-15');
+		});
+
+		it('(b) facture du 2026-12-20 : 1000.00 ; du 2026-10-15, avant le premier prix : 1000.00', async () => {
+			const { container, getByText } = render(InvoiceForm, {});
+			await settle();
+			await dater(container, '2026-12-20');
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			await dater(container, '2026-10-15');
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			expect(prixDesLignes(container)).toEqual(['1000.00', '1000.00']);
+			expect(dernierAppel().priceDate).toBe('2026-10-15');
+		});
+
+		it("(c) date incomplète ou vide : le paramètre priceDate est absent de l'appel, aucun toast", async () => {
+			const { container, getByText } = render(InvoiceForm, {});
+			await settle();
+			for (const valeur of ['0202-01-15', '']) {
+				await dater(container, valeur);
+				await ouvrirLeSelecteur(getByText);
+				expect(dernierAppel()).not.toHaveProperty('priceDate');
+				await fermerLeSelecteur();
+			}
+			expect(notifyError).not.toHaveBeenCalled();
+		});
+
+		it("(d) l'étiquette lit la priceDate de la réponse : 15.01.2027 ; date vide ou incomplète : 06.11.2026", async () => {
+			const { container, getByText } = render(InvoiceForm, {});
+			await settle();
+			await dater(container, '2027-01-15');
+			await ouvrirLeSelecteur(getByText);
+			expect(etiquettes()).toEqual(['prix au 15.01.2027', 'prix au 15.01.2027']);
+			await fermerLeSelecteur();
+			for (const valeur of ['', '0202-01-15']) {
+				await dater(container, valeur);
+				await ouvrirLeSelecteur(getByText);
+				expect(etiquettes()).toEqual(['prix au 06.11.2026', 'prix au 06.11.2026']);
+				await fermerLeSelecteur();
+			}
+		});
+
+		it("(e) article sans priceDate, même pour une date valide : pas d'étiquette, jamais la date de la facture", async () => {
+			listProductsMock.mockResolvedValue({
+				items: [{ ...article(501, undefined), id: 501 }],
+				total: 1,
+				limit: 50,
+				offset: 0,
+			});
+			const { container, getByText } = render(InvoiceForm, {});
+			await settle();
+			await dater(container, '2027-01-15');
+			await ouvrirLeSelecteur(getByText);
+			expect(etiquettes()).toEqual([]);
+			const dialogue = document.querySelector('[role="dialog"]')!;
+			expect(dialogue.textContent).not.toContain('undefined');
+			expect(dialogue.textContent).not.toContain('15.01.2027');
+		});
+	});
+
+	describe('changer la date ne change aucun prix (E2, AC-3)', () => {
+		it('(a) deux lignes prises le 2026-12-20, la date passe au 2027-01-15 : aucune relecture, prix gardés', async () => {
+			const { container, getByText } = render(InvoiceForm, {});
+			await settle();
+			await dater(container, '2026-12-20');
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			expect(prixDesLignes(container)).toEqual(['1000.00', '1000.00']);
+
+			const appels = listProductsMock.mock.calls.length;
+			await dater(container, '2027-01-15');
+			expect(listProductsMock.mock.calls.length).toBe(appels);
+			expect(getProductMock).not.toHaveBeenCalled();
+			expect(prixDesLignes(container)).toEqual(['1000.00', '1000.00']);
+		});
+
+		it('(b) brouillon rouvert : le changement de date ne lit rien et ne change aucune ligne', async () => {
+			const { container } = render(InvoiceForm, { invoice: invoiceWith([null, null]) });
+			await settle();
+			const avant = rangs(container).map((r) =>
+				Array.from(r.querySelectorAll<HTMLInputElement>('input[type="text"]')).map((i) => i.value),
+			);
+			expect(avant.length).toBe(2);
+			const appels = listProductsMock.mock.calls.length;
+			await dater(container, '2027-01-15');
+			expect(listProductsMock.mock.calls.length).toBe(appels);
+			expect(getProductMock).not.toHaveBeenCalled();
+			const apres = rangs(container).map((r) =>
+				Array.from(r.querySelectorAll<HTMLInputElement>('input[type="text"]')).map((i) => i.value),
+			);
+			expect(apres).toEqual(avant);
+		});
+
+		it('(c) témoin du geste explicite : une ligne retirée puis reprise prend 1100.00, l’autre reste à 1000.00', async () => {
+			const { container, getByText, getByRole } = render(InvoiceForm, {});
+			await settle();
+			await dater(container, '2026-12-20');
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			await dater(container, '2027-01-15');
+			expect(prixDesLignes(container)).toEqual(['1000.00', '1000.00']);
+
+			// Les lignes : 1 vide (d'origine), 2 et 3 prises au catalogue ; on retire la 3.
+			await fireEvent.click(getByRole('button', { name: 'Supprimer la ligne 3' }));
+			await settle();
+			expect(prixDesLignes(container)).toEqual(['1000.00']);
+			await pickFirstProduct(container, getByText, NOMS[501]);
+			expect(prixDesLignes(container)).toEqual(['1000.00', '1100.00']);
 		});
 	});
 });
