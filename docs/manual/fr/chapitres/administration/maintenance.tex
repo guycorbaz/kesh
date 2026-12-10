@@ -149,7 +149,7 @@ exit "${STATUS}"
 \begin{itemize}
     \item Le script sort avec le code 1 dans quatre cas~: % R831
 \begin{itemize}
-    \item une empreinte a changé~;
+    \item une empreinte a changé, ou son fichier \texttt{.sha256} manque~;
     \item le dossier manque~;
     \item aucune sauvegarde n'existe~;
     \item un dump est en cours.
@@ -157,7 +157,7 @@ exit "${STATUS}"
     \item Une empreinte juste prouve que le fichier n'a pas changé. Elle ne prouve pas qu'il se restaure (\S\ref{sec:test-restauration}).
     \item Les fichiers \texttt{.keshbackup} échappent à ce script. Kesh les contrôle seul~: il relit l'archive d'une sauvegarde automatique après l'écriture, et vérifie l'empreinte d'un fichier à l'import.
     \item Sur Synology, le fichier à contrôler est \keshpath{dump/kesh\_pre\_backup.sql.gz}. Dans le script, mettez \texttt{BACKUP\_DIR} sur le dossier \keshpath{dump/} de l'installation~: son empreinte porte un nom relatif. % R834
-    \item Le dossier \keshpath{dump/} est réservé à \texttt{root} (droits \texttt{700}). Le script se reporte de lui-même, avec le code 1, quand le dossier \keshpath{.verrou} signale un dump en cours. % R835
+    \item Le dossier \keshpath{dump/} est réservé à \texttt{root} (droits \texttt{700}). Le script se reporte de lui-même, avec le code 1, quand le dossier \keshpath{.verrou} signale un dump en cours. Un \keshpath{.verrou} laissé par un arrêt brutal ou un instantané restauré bloque le contrôle~: supprimez-le quand aucun dump ne tourne. % R835
 \end{itemize}
 
 \keshfintroisparties

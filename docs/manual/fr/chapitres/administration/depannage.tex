@@ -12,7 +12,7 @@ Quand Kesh s'arrête de lui-même, il écrit la cause dans son journal.
 
 \keshmiseenoeuvre
 
-Si le conteneur sort ou reste en \texttt{Restarting}, arrêtez-le d'abord. Une migration en cours ne doit pas être coupée, et Docker coupe un conteneur après 10 secondes par défaut. L'option \texttt{-t} fixe une durée maximale, non une attente. Un conteneur \texttt{unhealthy} pendant la sauvegarde d'avant mise à jour est un autre cas~: ne l'arrêtez pas (dernière ligne du tableau).
+Si le conteneur sort ou reste en \texttt{Restarting}, arrêtez-le d'abord. Une migration en cours ne doit pas être coupée, et Docker coupe un conteneur après 10 secondes par défaut. L'option \texttt{-t} fixe une durée maximale, non une attente. Un conteneur \texttt{unhealthy} pendant la sauvegarde d'avant mise à jour est un autre cas~: ne l'arrêtez pas (ligne \texttt{unhealthy} du tableau).
 
 \begin{keshetapes}
     \item Si le conteneur sort ou boucle, arrêtez-le~: \keshcommand{docker compose stop kesh-api -t 120}. % R703
@@ -42,7 +42,7 @@ docker compose logs --since=30m kesh-api
     \\
     « Erreur de configuration: » suivi d'un message qui nomme la variable & refus de configuration & Suivez \S\ref{sec:refus-demarrage}.
     \\
-    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Pour l'erreur 1045, suivez \S\ref{sec:mariadb-mdp}. Sinon, voir la section \emph{Les deux variables obligatoires} du chapitre \emph{Configuration}.
+    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Pour l'erreur 1045, remettez d'abord dans \keshpath{.env} les anciennes valeurs, \texttt{MARIADB\_ROOT\_PASSWORD} comprise, puis suivez \S\ref{sec:mariadb-mdp}. Sinon, voir \emph{Les deux variables obligatoires} (chapitre \emph{Configuration}).
     \\
     « Impossible de bind sur » suivi d'une adresse & adresse d'écoute & Suivez \S\ref{sec:refus-demarrage}.
     \\
@@ -128,7 +128,7 @@ Une connexion bloquée se voit par la réponse \texttt{429}.
 \begin{keshetapes}
     \item Reconnectez l'utilisateur.
     \item Si le refus touche tous les utilisateurs, vérifiez l'horloge du serveur. % R732
-    \item Si la connexion est bloquée, attendez la fin du blocage, ou redémarrez Kesh~: \keshcommand{docker compose restart kesh-api}. % R734
+    \item Si la connexion est bloquée, attendez la fin du blocage, ou redémarrez Kesh~: \keshcommand{docker compose restart kesh-api}. Si \texttt{KESH\_ADMIN\_PASSWORD} est dans \keshpath{.env}, voir la dernière règle. % R734
 \end{keshetapes}
 
 \keshregles
