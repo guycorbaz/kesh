@@ -1,101 +1,225 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Dépannage}
+\section{Dépannage}\label{sec:depannage}
+\keshdebuttroisparties
 
-\subsection{Kesh ne démarre pas}
+%%── 1 ──
+\subsection{Kesh ne démarre pas}\label{sec:depannage-demarrage}
 
-\paragraph{Symptômes} Le conteneur \texttt{kesh-api} sort immédiatement après \texttt{docker compose up}, ou \texttt{docker compose ps} montre \texttt{kesh-api} en \texttt{Restarting}.
+\keshconcept
 
-\paragraph{Diagnostic}
+Kesh ne démarre pas quand le conteneur \texttt{kesh-api} sort tout de suite, ou quand \keshcommand{docker compose ps} l'affiche en \texttt{Restarting}. Docker le redémarre seul, donc l'arrêt se répète. % R700
+Quand Kesh s'arrête de lui-même, il écrit la cause dans son journal.
 
+\keshmiseenoeuvre
+
+Arrêtez d'abord le conteneur. Une migration en cours ne doit pas être coupée, et Docker coupe un conteneur après 10 secondes par défaut. L'option \texttt{-t} fixe une durée maximale, non une attente.
+
+\begin{keshetapes}
+    \item Arrêtez le conteneur~: \keshcommand{docker compose stop kesh-api -t 120}. % R703
+    \item Lisez le journal, depuis le début de l'incident~:
 \begin{lstlisting}[language=bash]
-docker compose logs kesh-api | tail -50
+docker compose logs --since=30m kesh-api
 \end{lstlisting}
+    \item Cherchez le premier message d'erreur dans les deux tableaux de ce chapitre, puis suivez la colonne \emph{Que faire}. % R701
+    \item Après la correction de \keshpath{.env}, démarrez de nouveau le conteneur~: \keshcommand{docker compose up -d kesh-api}. % R704
+\end{keshetapes}
 
-Causes courantes :
+\keshregles
 
 \begin{itemize}
-    \item \begin{sloppypar}\textbf{Compose refuse de démarrer} (\keshpath{docker-compose.yml}, depuis la 0.13.0) : \texttt{required variable MARIADB\_PASSWORD is missing a value} (ou \texttt{MARIADB\_ROOT\_PASSWORD}), affiché \textbf{au terminal} de la commande --- aucun conteneur ne démarre, les journaux n'en disent rien. Compose ne nomme qu'une variable à la fois, pas toujours la même : posez les deux dans \keshpath{.env} --- sur une installation existante, les valeurs avec lesquelles la base a été créée (\S\ref{sec:maj-0-13}).\end{sloppypar}
-    \item \textbf{Erreur 1045} (« Access denied for user … ») dans les journaux de \texttt{kesh-api}, suivie d'un \textbf{indice} : MariaDB refuse le mot de passe de \texttt{DATABASE\_URL}. Avec \keshpath{docker-compose.yml}, presque toujours un \texttt{MARIADB\_PASSWORD} changé dans \keshpath{.env} alors que la base garde celui de sa création : revenir à l'ancienne valeur, puis suivre le \S\ref{sec:mariadb-mdp}.
-    \item \textbf{DATABASE\_URL invalide} : vérifier le format \texttt{mysql://user:pass@host:port/db}.
-    \item \textbf{DB pas encore prête} : ajouter un \texttt{depends\_on} avec \texttt{condition: service\_healthy} dans \keshpath{docker-compose.yml}.
-    \item \textbf{KESH\_JWT\_SECRET trop court} : doit faire au moins 32 octets (ex. \texttt{openssl rand -hex 32} = 64 caractères hexadécimaux).
-    \item \textbf{Migrations DB échouées} : voir log détaillé. Solution : restaurer depuis sauvegarde et investiguer.
+    \item Après \texttt{stop}, Docker ne redémarre plus \texttt{kesh-api}. Démarrez-le vous-même. \keshpath{.env} se relit par \texttt{up -d}, non par \texttt{restart} (\S\ref{sec:fermer-acces}). % R704
+    \item Pour lire le journal et les autres lieux où Kesh écrit, voir \S\ref{sec:ou-lire-journal}.
+    \item \keshAttention\ Si MariaDB ne démarre pas, Compose n'atteint jamais \texttt{kesh-api}, et Kesh n'écrit aucun message. Lisez alors \keshcommand{docker compose logs mariadb}. % R702
+    \item Si la base tombe après le démarrage, Kesh reste en marche. Le contrôle \texttt{/health} rend alors le code 503 (\S\ref{sec:ou-lire-journal}). % R702
 \end{itemize}
 
-\subsection{Réparation de l'installation en échec au démarrage}
+{\renewcommand{\keshtitrerefus}{Ce que vous voyez}\renewcommand{\keshtitrepourquoi}{Nature}\renewcommand{\keshtitrequefaire}{Que faire}%
+\begin{keshrefus}
+    Au terminal, Compose~: « required variable MARIADB\_PASSWORD is missing a value » (ou \texttt{MARIADB\_ROOT\_PASSWORD}) & refus de configuration, avant Kesh & Posez le mot de passe dans \keshpath{.env} (\S\ref{sec:refus-demarrage}). Sans lui, Compose refuse aussi \texttt{stop} et \texttt{logs}.
+    \\
+    « Variable d'environnement manquante: » suivi d'un nom & refus de configuration & Suivez \S\ref{sec:refus-demarrage}.
+    \\
+    « Erreur de configuration: » suivi d'un message qui nomme la variable & refus de configuration & Suivez \S\ref{sec:refus-demarrage}.
+    \\
+    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Suivez \S\ref{sec:refus-demarrage}.
+    \\
+    « Impossible de bind sur » suivi d'une adresse & adresse d'écoute & Suivez \S\ref{sec:refus-demarrage}.
+    \\
+    « KESH\_FEATURE\_FORGOT\_PASSWORD=true mais le build du mailer SMTP a échoué » & envoi d'e-mails & Suivez \S\ref{sec:refus-demarrage}.
+    \\
+    « FATAL : mise à jour refusée » & sauvegarde d'avant mise à jour & Lisez \S\ref{sec:sauvegarde-avant-maj}. Aucune migration n'a eu lieu.
+    \\
+    Au terminal, Docker~: « declared as external, but could not be found » & réseau \texttt{frontend} absent & Voir \S\ref{sec:synology}.
+    \\
+    Au terminal, Docker~: port 80 déjà pris, conteneur en état \texttt{Created} & port de l'hôte & Changez le port publié (\S\ref{sec:changer-port}).
+    \\
+    Conteneur \texttt{unhealthy} pendant l'écriture de la sauvegarde d'avant mise à jour & écriture en cours & Ne le redémarrez pas, ne l'arrêtez pas avant la fin (\S\ref{sec:sauvegarde-avant-maj}).
+    \\
+    MariaDB ne démarre pas, sans message de Kesh & volume ou droits & Lisez le journal de \texttt{mariadb}.
+    \\
+\end{keshrefus}}
 
-\paragraph{Symptômes} Kesh démarre, mais les écrans de la société restent en erreur ; le journal du serveur (\keshcommand{docker compose logs kesh-api}) porte « réparation de l'installation au démarrage » suivi de l'erreur.
+%%── 1b ──
+\subsection{Kesh refuse de migrer, ou la base est anormale}\label{sec:depannage-base}
 
-\paragraph{Conduite}\mbox{}\\
-\begin{sloppypar}
-Kesh démarre quand même, sur l'installation \textbf{inchangée} : la connexion et l'export d'une sauvegarde fonctionnent. Exportez une sauvegarde, puis redémarrez le service une fois (\keshcommand{docker compose restart kesh-api}) : chaque démarrage rejoue la réparation. \keshcommand{docker compose up -d} ne suffit pas ici --- sur un conteneur dont ni l'image ni la configuration n'ont changé, il ne redémarre rien. Si le message revient, ouvrez un ticket en le joignant. Une société provisoire laissée en place porte un avertissement distinct (« société provisoire … conservée »), sans effet sur le reste de la réparation. Pour revenir à la version précédente, voir \S\ref{sec:reparation-installation} et la section \emph{Revenir à la version précédente} (\S\ref{sec:revenir-version-precedente}).
-\end{sloppypar}
+\keshconcept
 
-\subsection{Erreurs 401 en cascade côté frontend}
+Kesh s'arrête aussi quand la base elle-même pose un problème. Il le fait avant de servir la moindre requête, et Docker le redémarre en boucle.
 
-\paragraph{Symptômes} Plusieurs appels API consécutifs échouent en \texttt{401 Unauthorized} alors que l'utilisateur est censé être authentifié.
+\keshmiseenoeuvre
 
-\paragraph{Cause} La cause ordinaire~: la \textbf{session a été fermée par inactivité} (\S\ref{sec:duree-inactivite}) --- la page de connexion le dit ; un onglet resté en arrière-plan peut n'afficher la connexion qu'au retour ; juste après une mise à jour vers la 0.17.4~: la reconnexion unique (\S\ref{sec:maj-0-17-4}). Sinon~: jeton de renouvellement expiré ou invalidé (cf. KF \#54 « E2E test helpers cascade 401 », fermée en v0.1).
+\begin{keshetapes}
+    \item Arrêtez Kesh~: \keshcommand{docker compose stop kesh-api -t 120}.
+    \item Cherchez le premier message d'erreur du journal dans la liste ci-dessous.
+    \item Appliquez la règle de la \S\ref{sec:depannage-donnees}~: ne touchez à rien, demandez de l'aide.
+\end{keshetapes}
 
-\paragraph{Solution} L'utilisateur doit se reconnecter. Si le problème persiste pour tous les utilisateurs, vérifier l'horloge système (drift NTP).
+\keshregles
 
-\subsection{Performance lente sur de gros datasets}
+\begin{itemize}
+    \item Chacun de ces messages relève de la règle de la \S\ref{sec:depannage-donnees}. La \S\ref{sec:refus-demarrage} les distingue des refus de configuration.
+    \item « FATAL : La base a été migrée par Kesh » suivi de deux versions.
+    \item « Vérification de version DB échouée ». Le message propose parfois une commande SQL. Ne la lancez pas.
+    \item « Échec des migrations », suivi de \texttt{previously applied but is missing}, \texttt{previously applied but has been modified}, \texttt{partially applied} ou d'un autre texte. Ne modifiez pas la table \texttt{\_sqlx\_migrations}.
+    \item « Backfill client\_number\_canonical refusé »~: des numéros de client se heurtent, ou sont trop longs une fois normalisés. Le message nomme chaque fiche.
+    \item « Backfill client\_number\_canonical : connexion impossible ».
+    \item « Échec du bootstrap admin ».
+    \item « Échec du chargement i18n ».
+    \item « Erreur serveur » ou « Tâche serveur interrompue », écrits après le démarrage.
+\end{itemize}
 
-\paragraph{Symptômes} Génération de rapports ou exports ZIP > 30 secondes sur une société de plus de 50'000 écritures.
+%%── 2 ──
+\subsection{La réparation de l'installation échoue}\label{sec:depannage-reparation}
 
-\paragraph{Diagnostic}
+\keshconcept
 
+À chaque démarrage, Kesh répare d'abord une installation touchée par d'anciens défauts. Si la réparation échoue, Kesh démarre quand même, sur l'installation inchangée. % R720
+La connexion et l'export d'une sauvegarde fonctionnent. Les écrans de la société restent en erreur. % R721
+Le journal porte « réparation de l'installation au démarrage », suivi de l'erreur.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Exportez une sauvegarde complète (\S\ref{sec:backup-ui-keshbackup}).
+    \item Redémarrez le service une fois~: \keshcommand{docker compose restart kesh-api}. % R722
+    \item Relisez le journal. Si le message revient, signalez-le en retirant d'abord noms, montants et secrets du texte joint. % R723
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Chaque démarrage rejoue la réparation. \texttt{docker compose up -d} ne suffit pas ici. Sur un conteneur dont ni l'image ni la configuration n'ont changé, il ne redémarre rien. % R722
+    \item Une société provisoire laissée en place porte un avertissement distinct~: « société provisoire … conservée ». Il ne gêne pas la réparation. % R724
+    \item Pour revenir à la version précédente, voir \S\ref{sec:reparation-installation} et \S\ref{sec:revenir-version-precedente}.
+    \item Le suivi public des incidents figure à l'annexe \emph{Support et communauté}.
+\end{itemize}
+
+%%── 3 ──
+\subsection{La session ou la connexion est refusée}\label{sec:depannage-session}
+
+\keshconcept
+
+Une session refusée se voit par la réponse \texttt{401}~: plusieurs actions de suite échouent alors que l'utilisateur était connecté. % R730
+Une connexion bloquée se voit par la réponse \texttt{429}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Reconnectez l'utilisateur.
+    \item Si le refus touche tous les utilisateurs, vérifiez l'horloge du serveur. % R732
+    \item Si la connexion est bloquée, attendez la fin du blocage, ou redémarrez Kesh (voir les règles ci-dessous). % R734
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshrefus}
+    la session après une longue inactivité & la durée d'inactivité est dépassée, et la page de connexion le dit & Reconnectez-vous. Un onglet en arrière-plan n'affiche la connexion qu'au retour (\S\ref{sec:duree-inactivite}).
+    \\
+    la session dont le jeton de renouvellement est arrivé à sa durée maximale ou révoqué & Kesh ne peut plus la renouveler & Reconnectez-vous (\S\ref{sec:auth-jwt}). % R731
+    \\
+    la session juste après une mise à jour qui le demande & la mise à jour impose une reconnexion & Reconnectez-vous une fois (\S\ref{sec:maj-0-17-4}).
+    \\
+    la session perdue aussitôt après la connexion, sur un réseau local sans HTTPS & le navigateur refuse le cookie protégé en HTTP simple & Voir \S\ref{sec:lan-http-only}.
+    \\
+    le jeton d'un serveur dont l'horloge dérive & Kesh tolère 60 secondes d'écart sur l'expiration du jeton, pas davantage & Remettez le serveur à l'heure. % R732
+    \\
+\end{keshrefus}
+
+\begin{itemize}
+    \item Le nombre d'échecs qui bloque, et la durée du blocage, se lisent aux \S\ref{sec:fermer-acces} et \S\ref{sec:servir-https}.
+    \item Un mot de passe faux, un utilisateur inconnu et un utilisateur désactivé comptent chacun pour un échec. % R733
+    \item Redémarrer Kesh lève le blocage, car le compteur vit en mémoire. Le mot de passe oublié et l'envoi de factures par e-mail ont leurs propres compteurs. Le redémarrage les lève aussi. % R734
+    \item \keshAttention\ Si \texttt{KESH\_ADMIN\_PASSWORD} est encore dans \keshpath{.env}, retirez-le d'abord, puis lancez \keshcommand{docker compose up -d kesh-api}. Un simple \texttt{restart} remet ce mot de passe et révoque les sessions (\S\ref{sec:admin-reset}). % R735
+\end{itemize}
+
+%%── 4 ──
+\subsection{Kesh est lent}\label{sec:depannage-lent}
+
+\keshconcept
+
+Kesh est lent quand les rapports et les exports mettent longtemps à se produire. Le temps dépend de la machine et du nombre d'écritures. Kesh ne fixe aucun seuil.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Comptez les écritures de la base~:
 \begin{lstlisting}[language=bash]
 docker compose exec -T mariadb sh -c 'mariadb -u root \
-    -p"$MARIADB_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM kesh.journal_entries
-    GROUP BY company_id;"'
+    -p"$MARIADB_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM kesh.journal_entries;"'
 \end{lstlisting}
+    \item Si la lenteur dure, demandez de l'aide (annexe \emph{Support et communauté}) en joignant ce nombre.
+\end{keshetapes}
 
-\paragraph{Solutions}
+\keshregles
 
 \begin{itemize}
-    \item Augmenter \texttt{innodb\_buffer\_pool\_size} (cf. config MariaDB).
-    \item Vérifier que les index FULLTEXT sont en place.
-    \item Surveiller \texttt{slow.log} et optimiser les requêtes lentes éventuelles.
-    \item Considérer une migration vers MariaDB 11.5+ qui inclut des optimisations supplémentaires.
+    \item La commande lit la base sans rien écrire. Elle ne marche qu'avec \keshpath{docker-compose.yml}. % R740
+    \item Sur Synology, la base n'est pas dans Docker. Lancez la même requête depuis votre client MariaDB. % R740
+    \item Kesh ne promet aucun gain de vitesse d'un réglage ou d'une autre version de MariaDB. % R741
 \end{itemize}
 
-\subsection{Reset du mot de passe administrateur (break-glass)}
-\label{sec:admin-reset}
+%%── 5 ──
+\subsection{Le mot de passe administrateur est perdu}\label{sec:admin-reset}
 
-Si l'administrateur a perdu son mot de passe et qu'il n'y a pas d'autre
-administrateur, utilisez le mécanisme \textbf{break-glass} par variables
-d'environnement (il n'existe pas d'outil en ligne de commande dédié). Dans le
-fichier \keshpath{.env}, renseignez \texttt{KESH\_ADMIN\_USERNAME} avec le nom de
-l'admin existant et \texttt{KESH\_ADMIN\_PASSWORD} avec le nouveau mot de passe
-(min. 12 caractères), puis redémarrez :
+\keshconcept
 
-\begin{lstlisting}[language=bash]
-docker compose up -d kesh-api   # relit .env au démarrage
-\end{lstlisting}
+Si le dernier administrateur a perdu son mot de passe, un accès de secours existe~: la procédure \emph{break-glass}. Elle passe par les variables \texttt{KESH\_ADMIN\_USERNAME} et \texttt{KESH\_ADMIN\_PASSWORD} de \keshpath{.env}. Kesh n'a pas d'outil en ligne de commande pour cela. % R750
 
-\begin{sloppypar}
-Au démarrage, si un admin portant ce nom d'utilisateur existe déjà, son mot de
-passe est réinitialisé sur la nouvelle valeur. Retirez ensuite
-\texttt{KESH\_ADMIN\_PASSWORD} du \keshpath{.env}, puis
-\keshcommand{docker compose up -d kesh-api}. Si le recovery par email est
-activé (\texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true}), l'utilisateur peut aussi
-passer par le lien « Mot de passe oublié ».
-\end{sloppypar}
+\keshmiseenoeuvre
 
-\subsection{Données corrompues détectées}
+La procédure est au chapitre \emph{Premier démarrage}, section \emph{J'ai oublié mon mot de passe administrateur}. Si la récupération par e-mail est activée, l'utilisateur peut aussi passer par « Mot de passe oublié » (\S\ref{sec:recovery-smtp}).
 
-Si une vérification d'intégrité (SHA-256 d'un export ZIP ne correspond plus, audit\_log incohérent, etc.) révèle une corruption :
+\keshregles
 
-\begin{enumerate}
-    \item \textbf{Arrêter immédiatement} l'instance : \keshcommand{docker compose stop kesh-api}.
-    \item Conserver une copie de l'état actuel, \textbf{base comprise}, avant toute restauration~: un dump de la base (\S\ref{sec:script-sauvegarde}), rangé à part de vos sauvegardes saines, et une copie du dossier d'installation~: \keshcommand{tar czf kesh-corrupted-\$(date +\%F).tar.gz /opt/kesh}. Le dossier seul ne suffit pas~: avec le fichier \keshpath{docker-compose.yml} livré, la base vit dans un volume Docker, hors de ce dossier. \textbf{Sur Synology}, suspendez la tâche nocturne et ne lancez pas \keshpath{kesh-dump.sh}~: il remplacerait le dernier dump sain. Copiez d'abord le dossier \keshpath{dump/} sous un autre nom~: \keshcommand{cp -a /volume1/docker/kesh/dump /volume1/docker/kesh/dump-sain}~; la restauration prend elle-même un dump de l'état actuel dans \keshpath{avant-restauration/} (\S\ref{sec:backup-dsm-recovery}).
-    \item Restaurer depuis la dernière sauvegarde saine (vérifier le SHA-256 de la sauvegarde elle-même avant restauration). Sur Synology, si le dump de sécurité de \keshpath{kesh-restore.sh} échoue parce que la base est illisible, voir \S\ref{sec:backup-dsm-recovery}, \emph{Base présente mais illisible}.
-    \item Analyser la cause racine : intrusion sécurité ? corruption disque ? bug applicatif ?
-    \item Documenter l'incident pour l'audit OLICo.
-\end{enumerate}
+\begin{itemize}
+    \item Kesh ne change que le mot de passe du compte nommé. Le rôle ne change pas~: un nom qui désigne un comptable ne donne pas un administrateur. % R751
+    \item Un compte désactivé reste désactivé. Sa connexion échoue encore. % R752
+    \item Aucun utilisateur ne porte ce nom~: Kesh n'écrit que « no user matches KESH\_ADMIN\_USERNAME, recovery skipped » au journal, et ne change rien. % R753
+    \item Le mot de passe posé est déjà celui du compte~: Kesh ne change rien. Il écrit un avertissement qui demande de retirer les variables. % R754
+    \item La réinitialisation révoque les sessions du compte et laisse une entrée au journal d'audit. % R755
+\end{itemize}
 
-\begin{keshdanger}
-Une corruption de données comptables peut avoir des implications légales sévères. Ne pas tenter de « réparer » manuellement les données corrompues — restaurer depuis sauvegarde et investiguer hors production.
-\end{keshdanger}
+%%── 6 ──
+\subsection{Les données semblent abîmées}\label{sec:depannage-donnees}
 
+\keshconcept
+
+Des données semblent abîmées dans trois cas~: l'import d'une \texttt{.keshbackup} est refusé comme corrompu, une sauvegarde de la base échoue, ou le journal montre des erreurs de la base. Kesh ne propose ici aucun diagnostic ni aucune réparation.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Arrêtez Kesh~: \keshcommand{docker compose stop kesh-api -t 120}. % R760
+    \item Ne restaurez, n'effacez et ne modifiez rien. % R761
+    \item Demandez de l'aide (annexe \emph{Support et communauté}), en retirant d'abord noms, montants et secrets de ce que vous joignez. % R762
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item \keshAttention\ Ne modifiez rien à la main dans la base. Ni réparation, ni \texttt{UPDATE}, ni \texttt{INSERT}, ni \texttt{DELETE}, ni \texttt{OPTIMIZE TABLE}. % R761
+    \item Les tâches programmées continuent pendant l'arrêt, sur le NAS comme dans la crontab du script de sauvegarde. Elles purgent les anciennes sauvegardes. Demandez de l'aide sans tarder. % R760
+    \item Les sauvegardes et leurs copies sont décrites au chapitre \emph{Sauvegarde et restauration}. Ce chapitre-ci ne décrit aucune copie.
+\end{itemize}
+
+\keshfintroisparties
