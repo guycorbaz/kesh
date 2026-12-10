@@ -81,11 +81,11 @@ Kesh ne démarre pas sans deux variables~: \texttt{DATABASE\_URL}, l'adresse de 
 \begin{lstlisting}[language=bash]
 openssl rand -hex 32
 \end{lstlisting}
-    \item Avec \keshpath{docker-compose.yml}, générez deux mots de passe, un par compte~; avec le compose du NAS, un seul. Utilisez l'hexadécimal~:
+    \item Avec \keshpath{docker-compose.yml}, générez deux mots de passe, un par compte~; avec le compose du NAS, un seul, celui de la base. Utilisez l'hexadécimal~:
 \begin{lstlisting}[language=bash]
 openssl rand -hex 32
 \end{lstlisting}
-    \item Posez le secret et les mots de passe dans \keshpath{.env}. Avec \keshpath{docker-compose.yml}, posez \texttt{MARIADB\_PASSWORD} et \texttt{MARIADB\_ROOT\_PASSWORD}~: le compose en tire \texttt{DATABASE\_URL}. Avec \keshpath{docker-compose.prod.yml}, posez \texttt{DATABASE\_URL} vous-même.
+    \item Posez le secret et les mots de passe dans \keshpath{.env}. Avec \keshpath{docker-compose.yml}, posez \texttt{MARIADB\_PASSWORD} et \texttt{MARIADB\_ROOT\_PASSWORD}~: le compose en tire \texttt{DATABASE\_URL}. Avec \keshpath{docker-compose.prod.yml}, posez \texttt{DATABASE\_URL} vous-même, le mot de passe de la base compris.
 \end{keshetapes}
 
 \keshregles
