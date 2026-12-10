@@ -1,6 +1,6 @@
 # Story 77-24 : Manuel d'administration, « Dépannage » et « Maintenance » (#1507)
 
-Status: drafted (en attente de la réponse du Project Lead à Q5 et de la reprise de `main` après la 0.26.0)
+Status: drafted
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5), selon le gabarit des fiches 77-13, 77-17 et 77-23, dans le worktree `kesh-77-24`, branche
 `story/77-24-admin-depannage-maintenance` (partie de `origin/main` à `60e5e665a`, v0.25.1, 77-16 et 77-23 fusionnées). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de
@@ -192,9 +192,7 @@ règle d'itération (contexte frais, modèles alternés, axes déclarés), promp
   chapitre. *Défaut* : oui. Variante : un renvoi d'une phrase vers *Sauvegarde et restauration*.
 - **Q4 — Écrire que redémarrer Kesh lève le blocage de connexion ?** C'est une conséquence du compteur tenu en mémoire (`middleware/rate_limit.rs`), vraie, et un administrateur bloqué à tort doit la connaître ;
   elle ouvre cependant la porte à contourner le frein pour qui a accès au serveur. *Défaut* : **l'écrire** (une phrase, avec « attendez sinon la fin du blocage »). La décision reste au Project Lead.
-- **Q5 — Procédure simple avec renvois, ou procédure détaillée ?** La validation P2 a trouvé quatre MEDIUM nés de la remédiation de la P1 (recyclage : S6 devenait une procédure de sauvegarde inventée). *Défaut recommandé* :
-  **procédure simple avec renvois** (S6 ci-dessus : le chapitre ne dit que l'ordre des gestes et renvoie à *Sauvegarde et restauration*). Variante : **procédure détaillée, copie du volume Docker comprise**, écrite
-  d'abord à l'étape 0 sur une installation jetable ; elle ajouterait une procédure à éprouver et relancerait les passes de validation. Aucune passe P3 n'est lancée avant la réponse.
+- **Q5 — Tranchée par Guy le 2026-12-10 : procédure simple avec renvois** (S6 : le chapitre ne dit que l'ordre des gestes et renvoie à *Sauvegarde et restauration* ; aucune procédure inventée, la copie du volume Docker est sortie de la fiche).
 
 ## Dev Notes
 
@@ -223,3 +221,4 @@ inventaire (fiches modèles), `crates/kesh-api/src/{main.rs,config.rs,auth/boots
   questions Q1 à Q4 (aucune ne bloque). Validation non commencée.
 - 2026-12-09 : validation P1 (Opus) 0/2/5/6, remédiée en un lot (Opus 5.5) après relecture des prémisses au code : H1 (S6 : suspendre la sauvegarde, `kesh-dump.sh` réécrit toujours le même fichier, procédure Synology et standard), H2 (S1 : « Échec des migrations » en trois lignes, `stop` d'abord ; messages sqlx lus dans `sqlx-core`), M1 (`1130a96a1` : étape 0 « reprendre `main` »), M2 (sauvegarde = base et documents, seulement avant ce qui écrase), M3 (volume copié par conteneur temporaire, jamais `down -v`, à éprouver), M4 (sorties de `main.rs` omises, D47 à D51 ; inventaire de 66 lignes), M5 (Q4 supprimée : l'adresse existe, `annexes.tex:74`), L1 à L6 appliqués ; ancienne Q5 devient Q4, recommandation inversée. Passe complète P2 (Sonnet) : `77-24-validate-prompt-p2.md`.
 - 2026-12-09 : validation P2 (Sonnet) 0/0/4/6 : les quatre MEDIUM naissent de la remédiation de la P1 (recyclage, règle de splitting préventif). **Variante simple** (Q5) appliquée sans P3 : S6 ne décrit plus de procédure, elle ordonne les gestes et renvoie au chapitre Sauvegarde ; la copie du volume Docker sort de la fiche. M1 (`restart` et `up -d` rejouent le démarrage, F4 et AC4), M3 (`KESH_ADMIN_PASSWORD` vide ignoré), L1 à L6 appliqués. Pas de nouveau prompt ; la story attend la réponse du Project Lead et la reprise de `main` après la 0.26.0.
+- 2026-12-10 — Q5 tranchée par Guy (procédure simple avec renvois) ; reprise de main après la 0.26.0
