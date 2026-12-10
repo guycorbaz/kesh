@@ -1,6 +1,6 @@
 # Story 101-8 : Le test de la recette de montée réserve ses ports — deux exécutions simultanées ne se gênent plus (#1499)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-10 (`bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-101-8`, branche `story/101-8-recette-montee-ports`, partie de `origin/epic/101-corrections-0270` (`4c0c4ecb7`). Issue **#1499** (P3, `technical-debt`, milestone v0.27.0). **Décision de Guy du 2026-12-10** : #1499 a sa story dédiée. Validation à suivre, par l'orchestrateur. Tout le code cité est lu à `4c0c4ecb7` ; le développement relit chaque `chemin:ligne` à sa propre base.*
 
@@ -44,13 +44,13 @@ Source : `git show 22b24fd55:_bmad-output/implementation-artifacts/49-5-lot-c-re
 
 ## Tâches
 
-- [ ] **T0** — Étape 0 : relire D4 et regreper les ports et les sites cités à la base courante (AC-1).
-- [ ] **T1** — TP-2 rouge (AC-5), journaux `kesh-gate-logs/e101/101-8/tp2-rouge-copie1.log` et `tp2-rouge-copie2.log`. Commit `refs #1499`.
-- [ ] **T2** — D1 à D3 : `port_libre`, sites `:409` / `:410`, commentaires (AC-1, AC-2) ; lignes du test imprimant `PA`, `PB` et les horodatages (AC-5) ; `env_remove` de l'enveloppe (AC-6).
-- [ ] **T3** — TP-1 (AC-3), puis M4, M5, M6, M7 (AC-4), journaux `m4.log` à `m7.log` sous `kesh-gate-logs/e101/101-8/`.
-- [ ] **T4** — TP-2 vert (AC-5).
-- [ ] **T5** — Documentation (AC-6) et vérification du manuel (AC-7).
-- [ ] **T6** — Gates : `shellcheck` au seuil de la CI (`scripts/shellcheck-scripts.sh`, `docs/testing.md`), `cargo fmt`/`clippy`, `cargo nextest run -E 'binary(recette_montee_script)'` ; gate complet au push. Le Dev Agent Record n'affirme que ce qui a tourné.
+- [x] **T0** — Étape 0 : relire D4 et regreper les ports et les sites cités à la base courante (AC-1).
+- [x] **T1** — TP-2 rouge (AC-5), journaux `kesh-gate-logs/e101/101-8/tp2-rouge-copie1.log` et `tp2-rouge-copie2.log`. Commit `refs #1499`.
+- [x] **T2** — D1 à D3 : `port_libre`, sites `:409` / `:410`, commentaires (AC-1, AC-2) ; lignes du test imprimant `PA`, `PB` et les horodatages (AC-5) ; `env_remove` de l'enveloppe (AC-6).
+- [x] **T3** — TP-1 (AC-3), puis M4, M5, M6, M7 (AC-4), journaux `m4.log` à `m7.log` sous `kesh-gate-logs/e101/101-8/`.
+- [x] **T4** — TP-2 vert (AC-5).
+- [x] **T5** — Documentation (AC-6) et vérification du manuel (AC-7).
+- [x] **T6** — Gates : `shellcheck` au seuil de la CI (`scripts/shellcheck-scripts.sh`, `docs/testing.md`), `cargo fmt`/`clippy`, `cargo nextest run -E 'binary(recette_montee_script)'` ; gate complet au push. Le Dev Agent Record n'affirme que ce qui a tourné.
 
 ## Notes de développement
 
@@ -76,7 +76,17 @@ Claude Opus 5.5 (`bmad-dev-story`, 2026-12-10).
 
 ### Completion Notes List
 
+- **T0** : D4 relu : `exec 3>&1` / `3>&-` (`recette-montee.sh:317`, `:409`, `:423`) ne touchent que le descripteur 3 ; la relance `env -i … bash` (`:96`, `exec`) ne ferme rien. Ports 23310 / 23410 : aucun autre site dans `scripts` ni `crates` (seul `arret_propre.rs` a son propre `port_libre` Rust, sans rapport).
+- **T2** : `port_libre` (verrou `flock -n` par port, shell principal, `PORT_RESERVE`, 50 essais, `exit 2` si `flock` manque ou ouverture impossible), appels directs `port_libre 23310; PA=…` / `port_libre 23410 2; PB=…`, lignes `ports réservés` et `fin` horodatées, `env_remove("KESH_RECETTE_TEST_VERROUS")` dans l'enveloppe. AC-1 : `git grep -n '\$(port_libre' -- scripts | grep -v ':[0-9]*: *#'` est vide ; témoin positif : 18 lignes `port_libre` sous `scripts`. Les chemins `exit 2` ne sont pas testés (angle mort assumé de la fiche).
+- **T3, TP-1** : six cas (i) à (v) verts. **Mutations** (journaux `m4.log` à `m7.log`, chaque fichier restauré par `git checkout`, `git diff` vide lu à la fin de chaque journal) : M4 (`if true`) : (i), (ii), (iv) rouges, (iii) reste vert (le `mkdir` est conservé) ; M5 (ouverture et `flock` dans un sous-shell, `fd=0` posé avant : une première écriture sans lui s'arrêtait sur `fd` sans liaison, rouge par plantage, rejetée) : (i), (ii), (iv) rouges ; M6 (variable ignorée) : (i) (code 66), (iii) (code 66), (iv) rouges, (ii) vert ; M7 (`ss` ne contrôle que `p`) : (v) rouge. Une mutation de M5 en `( flock -n "$fd" )` seul laisse tout vert (le verrou appartient à la description de fichier, que le sous-shell hérite) : non retenue, elle ne coupe pas la tenue du verrou.
+- **T1 / T4, TP-2** : rouge (code de `4c0c4ecb7`) : deux copies, 12:08:58 à 12:14:14, copie 1 en échec (3 assertions), copie 2 verte ; reproduit au premier tirage. Vert : deux copies, 12:21:29 à 12:25:49 (4 min 20 s chacune, recouvrement complet), `PA`/`PB` = 23312/23412 et 23310/23410, deux `rc=0`, « aucune assertion en échec ». Journaux `tp2-rouge-copie{1,2}.log`, `tp2-copie{1,2}.log`.
+- **Gate ciblé** : `scripts/shellcheck-scripts.sh` (seuil `error`) vert ; `cargo fmt --all -- --check` vert ; `cargo nextest run -E 'binary(recette_montee_script)'` sous mem-guard et verrous, avec `KESH_RECETTE_TEST_VERROUS` exportée à un dossier piège : 1 passé en 258 s, dossier piège vide (`nextest.log`). **Le gate complet n'a pas tourné** (à l'orchestrateur) ; `clippy` non lancé (aucun code Rust de production touché).
+- **AC-6** : `docs/testing.md` (ligne « Son test ») réécrit ; `docs/ci.md:117` : `flock` ajouté, 99 à 104 s remplacé par 337 à 389 s, « une à deux minutes » par « près de six minutes ». `99 à 104` reste à `docs/testing.md:720` (historique daté, exact : durée d'avant la Story 49-1d) et dans des fiches (`_bmad-output`, historiques). Les expressions « deux copies / mêmes ports » ne subsistent que dans la phrase réécrite.
+- **AC-7** : aucun `port-api`, `port-base`, `recette-montee.test` ni `KESH_RECETTE_TEST` dans `docs/manual/` (sources) ni dans les PDF (pdftotext, aplati) : le manuel ne décrit pas ces ports ; rien à changer.
+
 ### File List
+
+`scripts/tests/recette-montee.test.sh`, `crates/kesh-db/tests/recette_montee_script.rs`, `docs/testing.md`, `docs/ci.md`, cette fiche, `sprint-status.yaml`.
 
 ## Change Log
 
@@ -88,3 +98,4 @@ Claude Opus 5.5 (`bmad-dev-story`, 2026-12-10).
 | 2026-12-10 | validation P3 (Opus) 0/0/1/5 ; remédiée |
 | 2026-12-10 | validation P4 (Sonnet) 0/0/0/4 ; LOW corrigés en un lot, passe ciblée à suivre |
 | 2026-12-10 | validation P5, passe ciblée (Haiku, commit `cdbbd00c4` seul) : 0/0/0/3, LOW de texte corrigés par l'orchestrateur (cas (v) : comment le cas connaît `p` ; angle mort d'AC-1 étendu aux accents graves et à `$( port_libre` ; dossier squatté en 777 écrit comme cas rare), vérifiés par `grep`, sans passe de plus. **Boucle de validation close** : P1 Opus 0/0/2/7, P2 Sonnet 0/0/1/4, P3 Opus 0/0/1/5, P4 Sonnet 0/0/0/4, P5 ciblée Haiku 0/0/0/3 ; recyclage de la P2 tranché par Guy (garde statique retirée). |
+| 2026-12-10 | Développement (`bmad-dev-story`) : TP-2 rouge puis vert, TP-1, M4 à M7, gate ciblé ; statut `review`. |
