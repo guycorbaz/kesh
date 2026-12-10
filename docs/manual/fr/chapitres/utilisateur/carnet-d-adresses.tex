@@ -90,29 +90,87 @@ dans la recherche. La forme imprimée sur les documents officiels,
 \begin{itemize}
     \item \textbf{Nom} : libellé qui apparaîtra sur les factures, 255~caractères au plus. Kesh refuse un nom déjà pris par un autre article de la société, même archivé.
     \item \textbf{Description} (facultative) : 1000~caractères au plus.
-    \item \textbf{Prix unitaire}. Il se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ, l'article n'est pas enregistré et votre saisie reste. Un prix de 1 à 999~francs, sans apostrophe, à trois décimales s'écrit avec la quatrième~: \texttt{12.1250}, non \texttt{12.125}~; \texttt{0.125} et \texttt{1'234.125} ne sont pas concernés.
-    \item \textbf{Taux TVA} : le sélecteur propose les taux actifs de la société, ceux de l'écran \emph{Paramètres} → \emph{Taux de TVA}. À la création de la société, Kesh y pose les taux suisses en vigueur depuis le 1\textsuperscript{er} janvier 2024 (0\%, 2.6\%, 3.8\%, 8.1\%).
+    \item \textbf{Type} : Marchandise, Prestation de service, Loyer, Abonnement, Cotisation ou Autre. Sans choix, le type est \emph{Autre}. Le type classe l'article~; il ne change aucun compte.
+    \item \textbf{Prix unitaire}. C'est le premier prix de l'article. Il vaut dès sa création. Il est positif ou nul, et ne dépasse pas 1~000~000~000. Il se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ, l'article n'est pas enregistré et votre saisie reste. Un prix de 1 à 999~francs, sans apostrophe, à trois décimales s'écrit avec la quatrième~: \texttt{12.1250}, non \texttt{12.125}~; \texttt{0.125} et \texttt{1'234.125} ne sont pas concernés.
+    \item \textbf{Taux TVA} : le sélecteur propose les taux actifs de la société, ceux de l'écran \emph{Paramètres} → \emph{Taux de TVA}. À la création de la société, Kesh y pose les taux suisses en vigueur depuis le 1\textsuperscript{er} janvier 2024 (0\%, 2.6\%, 3.8\%, 8.1\%). Choisir le type \emph{Loyer} propose le taux de 0\% et affiche un avis. Kesh ne le propose que si vous n'avez pas déjà choisi de taux et si un taux à 0\% est actif. Repasser à un autre type ne remet pas l'ancien taux.
     \item \textbf{Compte de produit} (facultatif) : le compte du plan comptable sur lequel le chiffre d'affaires de cet article sera crédité — par exemple 3200 \emph{Prestations de services} pour du conseil, ou un sous-compte 3200.1 \emph{Maintenance}, à créer d'abord dans le plan, pour un abonnement. Quand vous montez une facture depuis le catalogue, la ligne créée reprend ce compte automatiquement ; vous pouvez encore le changer sur la ligne. \textbf{Laissé vide}, l'article n'impose rien : la ligne suit alors le compte de produit par défaut de la société. Si la liste des comptes ne se charge pas, ce champ se bloque (il dit «~Liste des comptes indisponible~») et \textbf{Kesh refuse d'enregistrer l'article}, \emph{Entrée} comprise, tant qu'elle manque ou se charge~; le bouton d'enregistrement reste grisé pendant ce temps~; \emph{Réessayer} relance le chargement sans perdre la saisie (voir \S\ref{sec:champ-compte-indisponible}, chapitre \emph{Écritures comptables}).
 \end{itemize}
 
 \subsubsection{Modification d'un produit}
 
-Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre la fiche \emph{Modifier le produit}, avec les mêmes champs et les mêmes règles. Un article archivé ne se modifie plus~: sa ligne n'a pas de bouton \emph{Modifier}.
+Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre la fiche \emph{Modifier le produit}. Un article archivé ne se modifie plus. Sa ligne n'a ni bouton \emph{Modifier} ni bouton \emph{Prix}. L'historique de ses prix ne s'affiche pas à l'écran.
+
+La fiche porte le nom, la description, le type, le taux de TVA et le compte de produit. Elle n'a pas de champ prix. Elle affiche le prix en vigueur aujourd'hui, en lecture seule. Pour le changer, utilisez le bouton \emph{Prix} de la ligne.
 
 \begin{itemize}
+    \item À l'ouverture, Kesh relit l'article. La fiche montre le prix d'aujourd'hui, même si la liste date de la veille.
+    \item Si Kesh ne peut pas lire l'article, la fiche ne s'ouvre pas et un message le dit. Réessayez.
+    \item Un type non reconnu se lit «~Autre (type non reconnu)~». Il reste inchangé tant que vous ne touchez pas au sélecteur.
+    \item Changer le type ne change jamais le taux de TVA. Kesh ne propose pas de compte de produit selon le type.
+    \item Avant d'enregistrer, Kesh relit encore l'article. Si le prix en vigueur a changé, par exemple à minuit, l'enregistrement est refusé pour tous les rôles.
+    \item Dans ce cas, la fiche se recharge avec le prix à jour. Vérifiez-la, puis recommencez.
+    \item Si quelqu'un d'autre a modifié l'article entre-temps, l'enregistrement est refusé. La fiche montre l'article relu. Rien de ce que vous aviez tapé n'est enregistré. Vérifiez-la, puis ressaisissez vos modifications.
+    \item Si la relecture échoue, un message le dit et votre saisie reste. Réessayez.
+    \item Un article archivé pendant que vous le modifiez ne s'enregistre plus. Un message le dit.
+    \item Dès la relecture qui précède l'enregistrement, le bouton d'enregistrement est inactif et \emph{Annuler} aussi. La croix disparaît. \emph{Échap} et le clic à l'extérieur n'ont aucun effet jusqu'à la réponse. Les refus s'écrivent dans la fiche.
     \item Si le taux d'un article a été désactivé depuis (il figure alors comme \emph{Inactif} sur l'écran \emph{Taux de TVA}, et aucun autre taux actif ne porte la même valeur~: Kesh juge un taux désactivé par sa valeur), la fiche s'ouvre avec le champ \emph{Taux TVA} \textbf{vide} et un avis qui nomme ce taux. Kesh ne choisit pas un autre taux à votre place~: choisissez un taux actif, sans quoi la fiche ne s'enregistre pas. Kesh refuse un taux désactivé, même inchangé. Une facture n'accepte pas non plus de ligne à ce taux (\S~\ref{sec:prix-taux-ligne}).
     \item Dans le \emph{Catalogue}, un article actif dont le taux est désactivé porte la marque \emph{Taux désactivé}~: ouvrez sa fiche par le bouton \emph{Modifier} et choisissez un taux actif. Un article archivé ne porte pas la marque~: il ne se modifie plus.
 \end{itemize}
 
+La liste du \emph{Catalogue} a une colonne \emph{Type}. La colonne \emph{Prix} montre le prix d'aujourd'hui, avec quatre décimales quand le prix en porte. Le prochain prix annoncé ne s'y lit pas~: il s'affiche dans la fenêtre \emph{Prix}.
+
+\subsubsection{Les prix datés d'un produit}
+
+Un produit a un historique de prix. Chaque entrée porte une date de début et un montant. Le bouton \emph{Prix} d'une ligne ouvre la fenêtre de cet historique.
+
+\begin{itemize}
+    \item Le prix en vigueur à une date est celui de l'entrée la plus récente, au plus tard à cette date. Avant la première entrée, c'est le prix de la première entrée.
+    \item Le prix du jour est le prix en vigueur aujourd'hui. «~Aujourd'hui~» est le jour civil en Suisse.
+    \item La marque \emph{En vigueur} désigne l'entrée du prix du jour. Si toutes les entrées sont futures, elle désigne la plus ancienne.
+    \item Le \emph{Prochain prix annoncé} s'affiche au-dessus du tableau. C'est le prix futur le plus proche. Sans prix futur, la ligne n'existe pas.
+\end{itemize}
+
+\paragraph{Ajouter un prix.} Saisissez une date de début et un montant, puis cliquez sur \emph{Ajouter}.
+
+\begin{itemize}
+    \item La date proposée est celle du jour, relue à l'ouverture de la fenêtre. Une fenêtre ouverte au passage de minuit peut encore proposer la veille.
+    \item L'année va de 1000 à 9999. Une date déjà portée par une autre entrée est refusée.
+    \item Le montant se lit comme le prix d'un nouveau produit. Un montant ambigu, illisible, négatif ou à plus de quatre décimales est refusé sous le champ.
+    \item Un comptable ajoute un prix daté d'aujourd'hui ou d'une date future, jamais d'une date passée. Le bouton \emph{Ajouter} reste inactif et un motif s'affiche.
+    \item Une date postérieure à l'entrée en vigueur et au plus égale à aujourd'hui change le prix du jour. Une date future ne le change pas.
+    \item Si toutes les entrées sont futures, une date antérieure à toutes change le prix du jour.
+\end{itemize}
+
+\paragraph{Retirer un prix.} Seul l'administrateur retire un prix.
+
+\begin{itemize}
+    \item Le bouton \emph{Retirer} ouvre une confirmation qui nomme l'entrée. \emph{Annuler} ferme la confirmation sans rien écrire.
+    \item La dernière entrée ne se retire pas~: un produit garde toujours un prix. Un texte sous le bouton le dit.
+    \item Si vous retirez l'entrée en vigueur, le prix du jour devient celui de l'entrée précédente. Sans entrée précédente, il devient celui de la plus ancienne entrée restante.
+    \item Pour corriger une entrée, retirez-la, puis ajoutez-en une autre.
+\end{itemize}
+
+\paragraph{Droits dans la fenêtre.} Un utilisateur en lecture seule lit les prix. Il ne voit ni \emph{Ajouter} ni \emph{Retirer}. Un comptable voit \emph{Ajouter}, mais pas \emph{Retirer}. Un administrateur voit les deux.
+
+\paragraph{Refus et échecs.}
+
+\begin{itemize}
+    \item Un refus d'ajout ou de retrait s'écrit dans la fenêtre. La saisie reste. L'historique est relu.
+    \item Si quelqu'un a modifié le produit entre-temps, le geste est refusé. La saisie est abandonnée, comme celle de la fiche. La confirmation de retrait ouverte se ferme. Vérifiez le tableau, puis recommencez.
+    \item Si la lecture des prix échoue, la fenêtre le dit. Elle n'offre alors ni \emph{Ajouter} ni \emph{Retirer}.
+    \item Si la liste des types ne se charge pas, le sélecteur ne propose que le type courant. L'enregistrement reste possible.
+    \item Pendant une écriture, les boutons d'écriture et \emph{Fermer} sont inactifs. La croix disparaît. \emph{Échap} et le clic à l'extérieur n'ont aucun effet jusqu'à la fin.
+\end{itemize}
+
 \paragraph{Qui peut modifier les prix.} L'historique des prix d'un article ne fait que s'allonger pour un comptable.
-Un comptable ajoute un prix à partir d'aujourd'hui, ou à une date future. Il ne peut pas ajouter un prix à une date passée. Il ne peut pas remplacer le prix déjà fixé pour aujourd'hui, sauf le jour où l'article a été créé. Il ne peut pas retirer un prix de l'historique.
+Un comptable ajoute un prix à partir d'aujourd'hui, ou à une date future. Il ne peut pas ajouter un prix à une date passée. Il ne peut pas remplacer le prix déjà fixé pour aujourd'hui. Il ne peut pas retirer un prix de l'historique.
 Ces trois gestes sont réservés à l'administrateur. Un administrateur corrige ainsi une erreur de saisie.
 Un refus de Kesh n'enregistre rien : ni le prix, ni le nom, ni les autres champs de l'article. Le message dit ce que le comptable peut faire à la place.
 «~Aujourd'hui~» est le jour civil en Suisse, non celui du navigateur.
 Une facture déjà émise ne change jamais quand le prix de l'article change.
 Une clé d'API d'un administrateur se comporte comme un comptable : seul un administrateur connecté (jamais une clé) réécrit l'historique.
 Un prix futur saisi par erreur ne se corrige que par un administrateur : le comptable ne le remplace ni ne le retire.
-Le jour de la création, un comptable peut encore remplacer un prix déjà porté par une facture validée du jour.
+Le jour de la création de l'article, l'interface ne permet pas au comptable de corriger un prix saisi par erreur. Il demande à un administrateur de retirer l'entrée, puis d'en ajouter une autre.
 
 \subsection{Conditions de paiement}
 

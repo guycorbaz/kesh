@@ -373,8 +373,12 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 					<Table.Row>
 						<Table.Head>{i18nMsg('products-prices-col-date', 'Valable à partir du')}</Table.Head>
 						<Table.Head class="text-right">{i18nMsg('products-prices-col-price', 'Prix')}</Table.Head>
-						<Table.Head></Table.Head>
-						{#if estAdmin}<Table.Head></Table.Head>{/if}
+						<Table.Head><span class="sr-only">{i18nMsg('products-prices-col-state', 'État')}</span></Table.Head>
+						{#if estAdmin}
+							<Table.Head>
+								<span class="sr-only">{i18nMsg('products-prices-col-actions', 'Actions')}</span>
+							</Table.Head>
+						{/if}
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
