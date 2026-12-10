@@ -492,6 +492,7 @@ const QUOTIDIEN = [
 	'nav-link-contacts',
 	'nav-link-products',
 	'nav-link-invoices',
+	'nav-link-leases',
 	'nav-link-invoices-due-dates',
 	'nav-link-invoices-reminders',
 	'nav-link-credit-notes',
@@ -639,7 +640,7 @@ async function showBackupBanner(page: Page): Promise<void> {
 
 /** Les entrées de chaque groupe, avec le nombre attendu (recomptées dans `navGroups`). */
 const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
-	quotidien: { ids: QUOTIDIEN, attendu: 11 },
+	quotidien: { ids: QUOTIDIEN, attendu: 12 },
 	mensuel: { ids: MENSUEL, attendu: 7 },
 	administration: { ids: ADMINISTRATION, attendu: 18 },
 };
