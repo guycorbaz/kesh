@@ -1,6 +1,6 @@
 # Story 80-1a : la fiche de bail (serveur)
 
-Status: review
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md` — décisions de Guy du 2026-12-05 **B1** (contenu de
 la fiche), **B2** (le loyer n'est pas un article), **B3** (réécrite le 2026-12-05 au soir : une seule facture, celle
@@ -889,7 +889,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
 - [x] **T5a** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
   garde du contact, export et ses textes, `api-external.md`, **F18 aux chapitres existants, manuel d'administration
   et corrections voisines** (AC-6, AC-9 à AC-11, AC-13, AC-15), mutations du serveur (M1 à M14, M16 à M21), commit.
-- [ ] **T5b** — **Les gates de clôture** (validation P4, M3 ; CLAUDE.md § Test Locally First), **base remise à zéro au
+- [x] **T5b** — **Les gates de clôture** (validation P4, M3 ; CLAUDE.md § Test Locally First), **base remise à zéro au
   préalable** (§ Base de gate) : gate complet du backend ; frontend (`npm run check`, `npm run
   lint-i18n-ownership`, `npm run test:unit`, `npm run build` — T5 touche les quatre catalogues et
   `routes/(app)/export/+page.svelte`) ; **E2E complet** sous `LANG=fr_CH.UTF-8`, échecs jugés fichier par fichier
@@ -1245,6 +1245,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   fonction est partagée, la mutation ne rougit pas le `PUT` seul. T2, T3 (MEDIUM) : Dev Agent Record réécrit selon les
   journaux (`cible-4.log` rouge, `cible-5.log` 1 échec, `cible-6.log` vert ; gate distant sans résultat, code 255).
   T4 (LOW) : angle mort LOW-5 complété (verrou de la société). Aucun code de production touché.
+- 2026-12-10 — **Story close.** Gate complet sur idefix, tête fc91e5cf3, base remise à zéro par le script du serveur : gate-ci 7653 passés, 0 échoué ; E2E 689 passés, 7 échecs, tous de la KF-029 (`mode-expert.spec.ts:26`, `:41`, `onboarding-path-b.spec.ts:65`, `:92`, `onboarding.spec.ts:57`, `:77`, `:150`) ; journaux `kesh-gate-logs/idefix/20261210-040139-story_80-1a-fiche-de-bail-tout/`. Deux gates précédents rouges, corrigés : `prompts_lus_par_leur_service` (témoin lexical sans source après la 80-1a, 031537394), `chaque_item_de_test_des_sources_se_range_dans_une_forme_connue` (module `leases::tests` entré à l'inventaire clos, 37 items, fc91e5cf3, passe ciblée Haiku 0/0/0/0). Rouge hors périmètre constaté, préexistant : `reminder-fees.spec.ts:291` entre minuit et 1 h, ouvert en #2042.
 
 ## Dev Agent Record
 
