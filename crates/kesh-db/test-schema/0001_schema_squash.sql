@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 100 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 102 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1015,6 +1015,66 @@ CREATE TABLE `journal_entry_number_sequences` (
   CONSTRAINT `chk_jens_next_positive` CHECK (`next_number` >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `lease_rents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `lease_rents` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `lease_id` bigint(20) NOT NULL,
+  `valid_from` date NOT NULL,
+  `rent_amount` decimal(19,2) NOT NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_lease_rents_lease_date` (`lease_id`,`valid_from`),
+  CONSTRAINT `fk_lease_rents_lease` FOREIGN KEY (`lease_id`) REFERENCES `leases` (`id`),
+  CONSTRAINT `chk_lease_rents_rent` CHECK (`rent_amount` > 0 and `rent_amount` <= 1000000000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `leases`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `leases` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `contact_id` bigint(20) NOT NULL,
+  `object_label` varchar(255) NOT NULL,
+  `object_address` varchar(500) DEFAULT NULL,
+  `start_date` date NOT NULL,
+  `fixed_term` tinyint(1) NOT NULL DEFAULT 0,
+  `end_date` date DEFAULT NULL,
+  `due_terms` varchar(255) DEFAULT NULL,
+  `notice_months` smallint(6) DEFAULT NULL,
+  `termination_terms` varchar(255) DEFAULT NULL,
+  `reference_rate` decimal(4,2) DEFAULT NULL,
+  `cpi_at_signature` varchar(64) DEFAULT NULL,
+  `last_adjustment_date` date DEFAULT NULL,
+  `deposit_held` tinyint(1) NOT NULL DEFAULT 0,
+  `deposit_amount` decimal(19,2) DEFAULT NULL,
+  `deposit_bank` varchar(255) DEFAULT NULL,
+  `deposit_date` date DEFAULT NULL,
+  `remark` text DEFAULT NULL,
+  `rent_account_id` bigint(20) NOT NULL,
+  `vat_rate` decimal(5,2) NOT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `version` int(11) NOT NULL DEFAULT 1,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_leases_company_active` (`company_id`,`active`),
+  KEY `idx_leases_contact` (`contact_id`),
+  KEY `idx_leases_rent_account` (`rent_account_id`),
+  CONSTRAINT `fk_leases_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_leases_contact` FOREIGN KEY (`contact_id`) REFERENCES `contacts` (`id`),
+  CONSTRAINT `fk_leases_rent_account` FOREIGN KEY (`rent_account_id`) REFERENCES `accounts` (`id`),
+  CONSTRAINT `chk_leases_object_label_not_empty` CHECK (char_length(trim(`object_label`)) > 0),
+  CONSTRAINT `chk_leases_end_after_start` CHECK (`end_date` is null or `end_date` >= `start_date`),
+  CONSTRAINT `chk_leases_fixed_term_end` CHECK (`fixed_term` = 0 or `end_date` is not null),
+  CONSTRAINT `chk_leases_notice_months` CHECK (`notice_months` is null or `notice_months` >= 0 and `notice_months` <= 24),
+  CONSTRAINT `chk_leases_reference_rate` CHECK (`reference_rate` is null or `reference_rate` >= 0 and `reference_rate` <= 20),
+  CONSTRAINT `chk_leases_deposit` CHECK (`deposit_held` = 1 or `deposit_amount` is null and `deposit_bank` is null and `deposit_date` is null),
+  CONSTRAINT `chk_leases_deposit_amount` CHECK (`deposit_amount` is null or `deposit_amount` >= 0 and `deposit_amount` <= 1000000000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `mcp_keys`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -1196,6 +1256,7 @@ CREATE TABLE `payment_batch_items` (
   `position` int(11) NOT NULL,
   `end_to_end_id` varchar(35) NOT NULL,
   `amount` decimal(19,4) NOT NULL,
+  `released_at` datetime(3) DEFAULT NULL,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_payment_batch_items_batch_invoice` (`payment_batch_id`,`supplier_invoice_id`),
@@ -1219,6 +1280,10 @@ CREATE TABLE `payment_batches` (
   `msg_id` varchar(35) NOT NULL,
   `payment_info_id` varchar(35) NOT NULL,
   `confirmed_at` datetime(3) DEFAULT NULL,
+  `pain001_first_downloaded_at` datetime(3) DEFAULT NULL,
+  `pain001_download_tracked` tinyint(1) NOT NULL DEFAULT 0,
+  `pain001_xml` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  `cancel_declaration` varchar(32) DEFAULT NULL,
   `version` int(11) NOT NULL DEFAULT 1,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
@@ -1229,7 +1294,8 @@ CREATE TABLE `payment_batches` (
   CONSTRAINT `fk_payment_batches_bank_account` FOREIGN KEY (`bank_account_id`) REFERENCES `bank_accounts` (`id`),
   CONSTRAINT `fk_payment_batches_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `chk_payment_batches_status` CHECK (`status` in ('generated','confirmed','cancelled')),
-  CONSTRAINT `chk_payment_batches_total_non_negative` CHECK (`total_amount` >= 0)
+  CONSTRAINT `chk_payment_batches_total_non_negative` CHECK (`total_amount` >= 0),
+  CONSTRAINT `chk_payment_batches_cancel_declaration` CHECK (`cancel_declaration` is null or `cancel_declaration` in ('payments_rejected','debit_on_statement'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `products`;

@@ -109,7 +109,7 @@ test("fiche facture : réponse coupée après l'écriture, aucun second geste à
   await expect(page.getByTestId("settle-unknown-outcome")).toBeVisible();
   await expect(page.getByTestId("settle-confirm")).toHaveCount(0);
   // Le règlement était écrit : la relecture le montre, et la facture est soldée.
-  await expect(page.getByTestId("invoice-amount-settled")).toContainText("108");
+  await expect(page.getByTestId("invoice-amount-settled")).toHaveText("108.10");
   await expect(page.getByTestId("settle-open")).toHaveCount(0);
   expect(await settlementCount(page, id)).toBe(1);
 });

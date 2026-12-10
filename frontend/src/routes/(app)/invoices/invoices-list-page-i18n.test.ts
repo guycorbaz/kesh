@@ -119,9 +119,9 @@ function sansLitteraux(html: string) {
 	for (const texte of LITTERAUX_FRANCAIS) {
 		expect(html, `« ${texte} » est resté en dur`).not.toContain(texte);
 	}
-	// « Date », « Contact » et « Total » : en-têtes de colonne, cherchés comme mots entiers
-	// (les clés `invoice-col-date`… sont en minuscules).
-	for (const mot of ['Date', 'Contact', 'Total']) {
+	// « Date », « Contact », « Total » et « Total TTC » (90-1, #1874) : en-têtes de colonne,
+	// cherchés comme expressions entières (les clés `invoice-col-date`… sont en minuscules).
+	for (const mot of ['Date', 'Contact', 'Total', 'Total TTC']) {
 		expect(html, `« ${mot} » est resté en dur`).not.toMatch(new RegExp(`>\\s*${mot}\\s*<`));
 	}
 }
@@ -136,9 +136,10 @@ afterEach(() => {
 });
 
 describe('liste des factures — aucun texte français en dur (#339)', () => {
-	it('liste remplie : balisage, attributs, en-têtes, pagination', async () => {
+	it('liste remplie, deux pages : balisage, attributs, en-têtes, pagination', async () => {
 		etat.items = [facture()];
-		etat.total = 1;
+		// 21 factures pour une page de 20 : les deux boutons et la plage se lisent (98-3).
+		etat.total = 21;
 		const { container, findByTestId } = render(Page);
 		await findByTestId('invoice-row-date');
 		const html = container.innerHTML;
@@ -161,17 +162,32 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 			'invoice-col-contact',
 			'invoice-col-number',
 			'invoice-col-status',
-			'invoice-col-total',
+			'invoice-col-total-ttc',
 			'invoice-col-actions',
 			'common-previous',
 			'common-next',
+			'common-pagination',
 		]) {
 			expect(html, cle).toContain(`⟦${cle}⟧`);
 		}
+		expect(html).toContain('⟦common-pagination-range {"from":1,"to":20,"total":21}⟧');
 		// Les trois `aria-label`, avec la référence de la facture.
 		expect(html).toContain('⟦invoice-list-view-aria {&quot;ref&quot;:&quot;F-1&quot;}⟧');
 		expect(html).toContain('⟦invoice-list-edit-aria {&quot;ref&quot;:&quot;F-1&quot;}⟧');
 		expect(html).toContain('⟦invoice-list-delete-aria {&quot;ref&quot;:&quot;F-1&quot;}⟧');
+	});
+
+	it('une seule page : ni plage, ni boutons, ni navigation (AC4)', async () => {
+		etat.items = [facture()];
+		etat.total = 3;
+		const { container, findByTestId } = render(Page);
+		await findByTestId('invoice-row-date');
+		const html = container.innerHTML;
+		expect(html).toContain('⟦invoice-list-count-other {"count":3}⟧');
+		for (const cle of ['common-previous', 'common-next', 'common-pagination']) {
+			expect(html, cle).not.toContain(cle);
+		}
+		expect(container.querySelector('nav')).toBeNull();
 	});
 
 	it('<title> : la clé du titre, suffixe « — Kesh » gardé', async () => {

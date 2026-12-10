@@ -152,23 +152,14 @@ pub async fn revoke_in_tx(
     id: i64,
     version: i32,
 ) -> Result<(), DbError> {
-    let rows = sqlx::query(
-        "UPDATE api_keys \
-         SET revoked_at = NOW(3), version = version + 1 \
-         WHERE id = ? AND company_id = ? AND version = ? AND revoked_at IS NULL",
+    super::revocation_cle::revoke_cle_in_tx(
+        tx,
+        super::revocation_cle::TableCle::Api,
+        company_id,
+        id,
+        version,
     )
-    .bind(id)
-    .bind(company_id)
-    .bind(version)
-    .execute(&mut **tx)
     .await
-    .map_err(map_db_error)?
-    .rows_affected();
-
-    if rows == 0 {
-        return Err(DbError::OptimisticLockConflict);
-    }
-    Ok(())
 }
 
 /// Met à jour `last_used_at = NOW(3)` (best-effort, AC5). Non-transactionnel,

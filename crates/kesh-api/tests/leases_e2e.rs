@@ -1,0 +1,1478 @@
+//! Story 80-1a (#223) — la fiche de bail à travers la frontière HTTP.
+//!
+//! Couvre (AC-9 à AC-11, AC-16) : les noms JSON du corps, des réponses et de
+//! `details.field` ; chaque refus `LEASE_*` avec ses `details` ; ce qui se
+//! contrôle au `PUT` (F14) ; les droits (Consultation, clé en lecture seule,
+//! clé d'écriture auditée comme clé) ; l'anti-IDOR (404) ; le corps illisible
+//! (400 `VALIDATION_ERROR`) ; les gardes du plan comptable sur le compte du
+//! loyer (F18 : regroupement, devise, compte de gains ou de pertes de change)
+//! et la garde symétrique ; les messages de contact de la facture, figés avant
+//! l'extraction de la garde partagée.
+//!
+//! Harnais repris de `account_currency_e2e.rs` (JWT forgé, `spawn_app` éphémère).
+
+mod common;
+
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::{TimeDelta, Utc};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use kesh_api::auth::jwt::Claims;
+use kesh_api::config::Config;
+use kesh_api::{AppState, build_router};
+use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use serde_json::{Value, json};
+use sqlx::MySqlPool;
+
+const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
+
+// ============================================================
+// Harnais
+// ============================================================
+
+struct TestApp {
+    base_url: String,
+    client: reqwest::Client,
+}
+
+fn test_config() -> Config {
+    Config::from_fields_for_test(
+        "mysql://test:test@localhost:3306/test".to_string(),
+        "admin".to_string(),
+        "e2e-test-admin-password".to_string(),
+        String::from_utf8(TEST_JWT_SECRET.to_vec()).unwrap(),
+        TimeDelta::minutes(15),
+        TimeDelta::days(30),
+        TimeDelta::minutes(15),
+        100,
+        TimeDelta::minutes(30),
+        12,
+    )
+}
+
+async fn spawn_app(pool: MySqlPool) -> TestApp {
+    let config = test_config();
+    let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
+    let i18n = Arc::new(
+        kesh_i18n::I18nBundle::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("kesh-i18n/locales")
+                .as_path(),
+        )
+        .expect("load test i18n"),
+    );
+    kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
+    let state = AppState::new_for_tests(pool, Arc::new(config), Arc::new(rate_limiter), i18n);
+    let app = build_router(state, "nonexistent-static-dir".to_string());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    TestApp {
+        base_url: format!("http://{addr}"),
+        client: reqwest::Client::new(),
+    }
+}
+
+fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
+    let now = Utc::now().timestamp();
+    let claims = Claims {
+        sub: user_id.to_string(),
+        role: role.to_string(),
+        company_id,
+        iat: now,
+        exp: now + 3600,
+    };
+    jsonwebtoken::encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(TEST_JWT_SECRET),
+    )
+    .unwrap()
+}
+
+struct Ctx {
+    app: TestApp,
+    /// Jeton de l'administrateur (ou d'une clé d'API, `Bearer`).
+    jwt: String,
+    s: SeededCompany,
+    /// Le locataire.
+    contact: i64,
+    /// « Produits des loyers », compte de produit imputable.
+    loyers: i64,
+}
+
+async fn compte(pool: &MySqlPool, company_id: i64, numero: &str, type_: &str) -> i64 {
+    sqlx::query("INSERT INTO accounts (company_id, number, name, account_type) VALUES (?, ?, ?, ?)")
+        .bind(company_id)
+        .bind(numero)
+        .bind(format!("Compte {numero}"))
+        .bind(type_)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64
+}
+
+async fn contact(pool: &MySqlPool, company_id: i64, nom: &str) -> i64 {
+    sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client, is_supplier) \
+         VALUES (?, 'Personne', ?, FALSE, FALSE)",
+    )
+    .bind(company_id)
+    .bind(nom)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+async fn monter(pool: &MySqlPool) -> Ctx {
+    let s = seed_accounting_company(pool).await.unwrap();
+    let app = spawn_app(pool.clone()).await;
+    let jwt = forge_jwt(s.admin_user_id, "Admin", s.company_id);
+    let contact = contact(pool, s.company_id, "Jean Exemple").await;
+    let loyers = compte(pool, s.company_id, "3400", "Revenue").await;
+    Ctx {
+        app,
+        jwt,
+        s,
+        contact,
+        loyers,
+    }
+}
+
+/// Une seconde société, avec son administrateur et un compte de produit (le
+/// montage `seed_accounting_company` ne se joue qu'une fois par base : son
+/// administrateur porte un nom fixe).
+struct Autre {
+    company_id: i64,
+    admin_user_id: i64,
+    produit: i64,
+}
+
+async fn autre_societe(pool: &MySqlPool) -> Autre {
+    let company_id = sqlx::query(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre SA', 'Rue Autre 1, 1000 Lausanne', 'Pme', 'FR', 'FR')",
+    )
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let admin_user_id = sqlx::query(
+        "INSERT INTO users (username, password_hash, role, active, company_id) \
+         VALUES ('admin-autre', ?, 'Admin', TRUE, ?)",
+    )
+    .bind(kesh_db::test_fixtures::ADMIN_PASSWORD_HASH)
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let produit = compte(pool, company_id, "3000", "Revenue").await;
+    Autre {
+        company_id,
+        admin_user_id,
+        produit,
+    }
+}
+
+async fn envoyer_avec(
+    ctx: &Ctx,
+    jeton: &str,
+    methode: reqwest::Method,
+    chemin: &str,
+    corps: Option<Value>,
+) -> (u16, Value) {
+    let mut req = ctx
+        .app
+        .client
+        .request(methode, format!("{}{chemin}", ctx.app.base_url))
+        .bearer_auth(jeton);
+    if let Some(c) = corps {
+        req = req.json(&c);
+    }
+    let resp = req.send().await.unwrap();
+    let status = resp.status().as_u16();
+    (status, resp.json().await.unwrap_or(Value::Null))
+}
+
+async fn envoyer(
+    ctx: &Ctx,
+    methode: reqwest::Method,
+    chemin: &str,
+    corps: Option<Value>,
+) -> (u16, Value) {
+    envoyer_avec(ctx, &ctx.jwt, methode, chemin, corps).await
+}
+
+fn code(corps: &Value) -> &str {
+    corps["error"]["code"].as_str().unwrap_or("")
+}
+
+/// Un corps de création valide : entrée le 1er avril 2020, deux lignes.
+fn corps(ctx: &Ctx) -> Value {
+    json!({
+        "contactId": ctx.contact,
+        "objectLabel": "Appartement 3 pièces",
+        "objectAddress": "Rue du Lac 4, 1000 Lausanne",
+        "startDate": "2020-04-01",
+        "fixedTerm": false,
+        "endDate": null,
+        "dueTerms": "payable d'avance le 1er du mois",
+        "noticeMonths": 3,
+        "terminationTerms": "pour la fin d'un mois, sauf décembre",
+        "referenceRate": "1.75",
+        "cpiAtSignature": "101.2",
+        "lastAdjustmentDate": "2021-04-01",
+        "depositHeld": true,
+        "depositAmount": "4500.00",
+        "depositBank": "Banque cantonale",
+        "depositDate": "2020-03-15",
+        "remark": "Clés remises le 31 mars",
+        "rentAccountId": ctx.loyers,
+        "vatRate": "0.00",
+        "rents": [
+            { "validFrom": "2021-04-01", "rentAmount": "1550.00" },
+            { "validFrom": "2020-04-01", "rentAmount": "1500.00" }
+        ],
+    })
+}
+
+async fn creer(ctx: &Ctx, c: Value) -> (u16, Value) {
+    envoyer(ctx, reqwest::Method::POST, "/api/v1/leases", Some(c)).await
+}
+
+async fn creer_ok(ctx: &Ctx) -> Value {
+    let (st, b) = creer(ctx, corps(ctx)).await;
+    assert_eq!(st, 201, "{b}");
+    b
+}
+
+/// Le corps d'un `PUT` qui reprend la fiche `fiche` telle qu'elle est.
+fn corps_put(ctx: &Ctx, fiche: &Value) -> Value {
+    let mut c = corps(ctx);
+    c["version"] = fiche["version"].clone();
+    c
+}
+
+async fn modifier(ctx: &Ctx, id: i64, c: Value) -> (u16, Value) {
+    envoyer(
+        ctx,
+        reqwest::Method::PUT,
+        &format!("/api/v1/leases/{id}"),
+        Some(c),
+    )
+    .await
+}
+
+async fn geste(ctx: &Ctx, id: i64, quoi: &str, version: &Value) -> (u16, Value) {
+    envoyer(
+        ctx,
+        reqwest::Method::PUT,
+        &format!("/api/v1/leases/{id}/{quoi}"),
+        Some(json!({ "version": version })),
+    )
+    .await
+}
+
+async fn nombre_de_baux(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM leases")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Les clés d'un objet JSON, triées.
+fn cles(v: &Value) -> Vec<String> {
+    let mut k: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
+    k.sort();
+    k
+}
+
+// ============================================================
+// Lecture, noms JSON
+// ============================================================
+
+/// AC-9 — les noms JSON de la réponse sont figés, l'historique est trié par
+/// date, les montants voyagent en chaînes ; `state` et `currentRent` au détail.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let mut attendus: Vec<String> = [
+        "id",
+        "contact",
+        "objectLabel",
+        "objectAddress",
+        "startDate",
+        "fixedTerm",
+        "endDate",
+        "dueTerms",
+        "noticeMonths",
+        "terminationTerms",
+        "referenceRate",
+        "cpiAtSignature",
+        "lastAdjustmentDate",
+        "depositHeld",
+        "depositAmount",
+        "depositBank",
+        "depositDate",
+        "remark",
+        "rentAccountId",
+        "vatRate",
+        "rents",
+        "state",
+        "currentRent",
+        "active",
+        "version",
+        "createdAt",
+        "updatedAt",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    attendus.sort();
+    assert_eq!(cles(&b), attendus);
+    assert_eq!(
+        b["contact"],
+        json!({ "id": ctx.contact, "name": "Jean Exemple" })
+    );
+    assert_eq!(
+        b["rents"],
+        json!([
+            { "validFrom": "2020-04-01", "rentAmount": "1500.00" },
+            { "validFrom": "2021-04-01", "rentAmount": "1550.00" }
+        ])
+    );
+    assert_eq!(b["depositAmount"], "4500.00");
+    assert_eq!(b["referenceRate"], "1.75");
+    assert_eq!(b["noticeMonths"], 3);
+    assert_eq!(b["dueTerms"], "payable d'avance le 1er du mois");
+    assert_eq!(b["state"], "current");
+    assert_eq!(b["currentRent"], "1550.00");
+    assert_eq!(b["version"], 1);
+
+    let id = b["id"].as_i64().unwrap();
+    let (st, detail) = envoyer(
+        &ctx,
+        reqwest::Method::GET,
+        &format!("/api/v1/leases/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{detail}");
+    assert_eq!(detail, b, "le détail égale la réponse de la création");
+}
+
+/// Les décimales se jugent sur la valeur : un loyer `"1500.000"`, un taux
+/// `"1.250"` et une garantie `"4500.000"` sont acceptés (`201`) et relus
+/// normalisés à deux décimales, au `POST` comme au `PUT`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn decimales_a_zeros_non_significatifs_acceptees_et_normalisees(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let mut c = corps(&ctx);
+    c["referenceRate"] = json!("1.250");
+    c["depositAmount"] = json!("4500.000");
+    c["rents"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1500.000" }]);
+    let (st, b) = creer(&ctx, c).await;
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(b["rents"][0]["rentAmount"], "1500.00");
+    assert_eq!(b["referenceRate"], "1.25");
+    assert_eq!(b["depositAmount"], "4500.00");
+
+    let id = b["id"].as_i64().unwrap();
+    let mut put = corps_put(&ctx, &b);
+    put["depositAmount"] = json!("0.000");
+    put["referenceRate"] = json!("1.250");
+    put["rents"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1600.500" }]);
+    let (st, b2) = modifier(&ctx, id, put).await;
+    assert_eq!(st, 200, "{b2}");
+    assert_eq!(b2["rents"][0]["rentAmount"], "1600.50");
+    assert_eq!(b2["depositAmount"], "0.00");
+    assert_eq!(b2["referenceRate"], "1.25");
+}
+
+/// AC-9, F7, F12 — l'élément de liste porte `rentAccountId`, `createdAt`, et
+/// le loyer en vigueur d'un bail terminé est sa dernière ligne ; un bail à
+/// venir n'a pas de loyer en vigueur ; les archivées n'apparaissent qu'avec
+/// `includeArchived=true`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let mut termine = corps(&ctx);
+    termine["objectLabel"] = json!("Place de parc n° 4");
+    termine["fixedTerm"] = json!(true);
+    termine["endDate"] = json!("2021-12-31");
+    let (st, t) = creer(&ctx, termine).await;
+    assert_eq!(st, 201, "{t}");
+    let mut avenir = corps(&ctx);
+    avenir["objectLabel"] = json!("Cave");
+    avenir["startDate"] = json!("2099-01-01");
+    avenir["rents"] = json!([{ "validFrom": "2099-01-01", "rentAmount": "80.00" }]);
+    let (st, a) = creer(&ctx, avenir).await;
+    assert_eq!(st, 201, "{a}");
+    let (st, _) = geste(&ctx, a["id"].as_i64().unwrap(), "archive", &a["version"]).await;
+    assert_eq!(st, 200);
+
+    let (st, l) = envoyer(&ctx, reqwest::Method::GET, "/api/v1/leases", None).await;
+    assert_eq!(st, 200, "{l}");
+    assert_eq!(l["total"], 1, "l'archivée est cachée par défaut");
+    let item = &l["items"][0];
+    let mut attendus = vec![
+        "id",
+        "contact",
+        "objectLabel",
+        "startDate",
+        "endDate",
+        "state",
+        "currentRent",
+        "rentAccountId",
+        "vatRate",
+        "createdAt",
+        "active",
+        "version",
+    ];
+    attendus.sort();
+    assert_eq!(cles(item), attendus);
+    assert_eq!(
+        item["vatRate"], "0.00",
+        "le taux de la fiche, pour la marque « taux désactivé »"
+    );
+    assert_eq!(item["state"], "ended");
+    assert_eq!(
+        item["currentRent"], "1550.00",
+        "bail terminé : la dernière ligne"
+    );
+    assert_eq!(item["rentAccountId"], ctx.loyers);
+    assert!(item["createdAt"].is_string());
+
+    let (st, l) = envoyer(
+        &ctx,
+        reqwest::Method::GET,
+        "/api/v1/leases?includeArchived=true&limit=100",
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{l}");
+    assert_eq!(l["total"], 2);
+    let archive = l["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["objectLabel"] == "Cave")
+        .unwrap();
+    assert_eq!(archive["state"], "archived");
+    assert_eq!(
+        archive["currentRent"],
+        Value::Null,
+        "avant l'entrée : aucun loyer"
+    );
+
+    // Recherche sur le nom du locataire, puis sur l'objet (LIKE, motif échappé).
+    for (q, n) in [("Exemple", 1), ("parc", 1), ("100%", 0), ("Inconnu", 0)] {
+        let (st, l) = envoyer(
+            &ctx,
+            reqwest::Method::GET,
+            &format!("/api/v1/leases?search={}", urlencoding(q)),
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "{l}");
+        assert_eq!(l["total"], n, "recherche « {q} »");
+    }
+    let long = "a".repeat(101);
+    let (st, l) = envoyer(
+        &ctx,
+        reqwest::Method::GET,
+        &format!("/api/v1/leases?search={long}"),
+        None,
+    )
+    .await;
+    assert_eq!((st, code(&l)), (400, "VALIDATION_ERROR"));
+}
+
+fn urlencoding(s: &str) -> String {
+    s.replace('%', "%25").replace(' ', "%20")
+}
+
+// ============================================================
+// Refus de kesh-core, avec details
+// ============================================================
+
+/// AC-9, AC-16 — un refus par règle de `kesh-core`, son code et ses `details`
+/// (noms JSON des champs, `rentIndex` dans la liste envoyée) ; rien n'est créé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn chaque_regle_rend_son_code_et_son_champ(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    type Muter = fn(&mut Value);
+    let cas: Vec<(Muter, &str, Value)> = vec![
+        (
+            |c| c["objectLabel"] = json!("   "),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "objectLabel" }),
+        ),
+        (
+            |c| c["dueTerms"] = json!("x".repeat(256)),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "dueTerms" }),
+        ),
+        (
+            |c| c["noticeMonths"] = json!(25),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "noticeMonths" }),
+        ),
+        (
+            |c| c["referenceRate"] = json!("20.01"),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "referenceRate" }),
+        ),
+        (
+            |c| c["depositAmount"] = json!("-1.00"),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "depositAmount" }),
+        ),
+        (
+            |c| c["endDate"] = json!("2020-03-31"),
+            "LEASE_END_BEFORE_START",
+            json!({ "field": "endDate" }),
+        ),
+        (
+            |c| c["fixedTerm"] = json!(true),
+            "LEASE_FIXED_TERM_WITHOUT_END",
+            json!({ "field": "endDate" }),
+        ),
+        (
+            |c| c["rents"] = json!([]),
+            "LEASE_RENTS_EMPTY",
+            json!({ "field": "rents" }),
+        ),
+        (
+            |c| {
+                c["rents"] = json!(
+                    (0..121)
+                        .map(|i| json!({
+                            "validFrom": (chrono::NaiveDate::from_ymd_opt(2020, 4, 1).unwrap()
+                                + chrono::Days::new(i)).to_string(),
+                            "rentAmount": "100.00"
+                        }))
+                        .collect::<Vec<_>>()
+                )
+            },
+            "LEASE_RENTS_TOO_MANY",
+            json!({ "field": "rents" }),
+        ),
+        (
+            |c| c["rents"][1]["validFrom"] = json!("2020-05-01"),
+            "LEASE_FIRST_RENT_NOT_AT_START",
+            json!({ "field": "validFrom", "rentIndex": 1, "validFrom": "2020-05-01" }),
+        ),
+        (
+            |c| c["rents"][0]["validFrom"] = json!("2020-04-01"),
+            "LEASE_RENT_DATE_DUPLICATE",
+            json!({ "field": "validFrom", "rentIndex": 1, "validFrom": "2020-04-01" }),
+        ),
+        (
+            |c| c["endDate"] = json!("2021-03-31"),
+            "LEASE_RENT_AFTER_END",
+            json!({ "field": "validFrom", "rentIndex": 0, "validFrom": "2021-04-01" }),
+        ),
+        (
+            |c| c["rents"][0]["rentAmount"] = json!("0.00"),
+            "LEASE_AMOUNT_INVALID",
+            json!({ "field": "rentAmount", "rentIndex": 0, "validFrom": "2021-04-01" }),
+        ),
+        (
+            |c| c["rents"][0]["rentAmount"] = json!("1550.005"),
+            "LEASE_AMOUNT_INVALID",
+            json!({ "field": "rentAmount", "rentIndex": 0, "validFrom": "2021-04-01" }),
+        ),
+        (
+            |c| c["depositHeld"] = json!(false),
+            "LEASE_DEPOSIT_INCONSISTENT",
+            json!({ "field": "depositHeld" }),
+        ),
+    ];
+    for (muter, attendu, details) in cas {
+        let mut c = corps(&ctx);
+        muter(&mut c);
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!((st, code(&b)), (400, attendu), "{b}");
+        assert_eq!(b["error"]["details"], details, "{attendu}");
+        assert!(
+            b["error"]["message"]
+                .as_str()
+                .is_some_and(|m| !m.is_empty()),
+            "{b}"
+        );
+    }
+    assert_eq!(nombre_de_baux(&pool).await, 0, "rien n'est créé");
+}
+
+/// AC-9 (B2-P3, L6) — un montant illisible rend 400 `VALIDATION_ERROR` (et non
+/// le 422 natif d'Axum), sans créer de fiche ; de même un `contactId` absent au
+/// `POST`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn corps_illisible_rend_400_validation_error(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for champ in ["rentAmount", "depositAmount", "referenceRate"] {
+        let mut c = corps(&ctx);
+        if champ == "rentAmount" {
+            c["rents"][0]["rentAmount"] = json!("abc");
+        } else {
+            c[champ] = json!("abc");
+        }
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!((st, code(&b)), (400, "VALIDATION_ERROR"), "{champ} : {b}");
+    }
+    let mut c = corps(&ctx);
+    c.as_object_mut().unwrap().remove("contactId");
+    let (st, b) = creer(&ctx, c).await;
+    assert_eq!((st, code(&b)), (400, "VALIDATION_ERROR"), "{b}");
+    assert_eq!(nombre_de_baux(&pool).await, 0);
+}
+
+// ============================================================
+// Locataire, TVA, compte du loyer
+// ============================================================
+
+/// AC-9 — locataire introuvable, d'une autre société (indiscernables), archivé ;
+/// un contact qui n'est pas client est accepté (F1).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn locataire_controle_a_la_creation(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let autre = autre_societe(&pool).await;
+    let etranger = contact(&pool, autre.company_id, "Hors société").await;
+    let archive = contact(&pool, ctx.s.company_id, "Ancien").await;
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(archive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (id, attendu) in [
+        (i64::MAX, "LEASE_TENANT_INVALID"),
+        (etranger, "LEASE_TENANT_INVALID"),
+        (archive, "LEASE_TENANT_ARCHIVED"),
+    ] {
+        let mut c = corps(&ctx);
+        c["contactId"] = json!(id);
+        let (st, b) = creer(&ctx, c).await;
+        assert_eq!((st, code(&b)), (400, attendu), "{b}");
+        assert_eq!(b["error"]["details"], json!({ "field": "contactId" }));
+    }
+    assert_eq!(nombre_de_baux(&pool).await, 0);
+    creer_ok(&ctx).await;
+}
+
+/// AC-9 — un taux qui n'est pas un taux actif de la société → 400
+/// `LEASE_VAT_RATE_INVALID`, `details.field = vatRate`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn taux_de_tva_inconnu_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let mut c = corps(&ctx);
+    c["vatRate"] = json!("7.70");
+    let (st, b) = creer(&ctx, c).await;
+    assert_eq!((st, code(&b)), (400, "LEASE_VAT_RATE_INVALID"), "{b}");
+    assert_eq!(b["error"]["details"], json!({ "field": "vatRate" }));
+}
+
+/// Pose le multi-devises par SQL : `(gain, perte, conversion)`.
+async fn multi(pool: &MySqlPool, ctx: &Ctx) -> (i64, i64, i64) {
+    let c = ctx.s.company_id;
+    let gain = compte(pool, c, "6950", "Revenue").await;
+    let perte = compte(pool, c, "6960", "Expense").await;
+    let transit = compte(pool, c, "1090", "Asset").await;
+    sqlx::query(
+        "UPDATE companies SET multi_currency_enabled = TRUE, fx_gain_account_id = ?, \
+         fx_loss_account_id = ?, fx_transit_account_id = ? WHERE id = ?",
+    )
+    .bind(gain)
+    .bind(perte)
+    .bind(transit)
+    .bind(c)
+    .execute(pool)
+    .await
+    .unwrap();
+    (gain, perte, transit)
+}
+
+/// AC-9, F5 — les six raisons du refus du compte du loyer, au `POST`, sur le
+/// champ `rentAccountId` ; le compte de change propre nomme son titulaire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_du_loyer_six_raisons(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let c = ctx.s.company_id;
+    let autre = autre_societe(&pool).await;
+    let archive = compte(&pool, c, "3410", "Revenue").await;
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(archive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let charge = compte(&pool, c, "6000", "Expense").await;
+    let titre = compte(&pool, c, "3420", "Revenue").await;
+    sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ?")
+        .bind(titre)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (gain, _, _) = multi(&pool, &ctx).await;
+    let en_devise = compte(&pool, c, "3430", "Revenue").await;
+    sqlx::query("UPDATE accounts SET currency = 'EUR' WHERE id = ?")
+        .bind(en_devise)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Un compte de pertes propre à un compte en devise : une charge, mais la
+    // désignation propre suffit au refus.
+    let perte_propre = compte(&pool, c, "3440", "Revenue").await;
+    let titulaire = compte(&pool, c, "1025", "Asset").await;
+    sqlx::query("UPDATE accounts SET currency = 'USD', fx_gain_account_id = ?, fx_loss_account_id = ? WHERE id = ?")
+        .bind(gain)
+        .bind(perte_propre)
+        .bind(titulaire)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let cas = [
+        (
+            i64::MAX,
+            json!({ "field": "rentAccountId", "reason": "UNKNOWN_OR_CROSS_COMPANY" }),
+        ),
+        (
+            autre.produit,
+            json!({ "field": "rentAccountId", "reason": "UNKNOWN_OR_CROSS_COMPANY" }),
+        ),
+        (
+            archive,
+            json!({ "field": "rentAccountId", "reason": "INACTIVE" }),
+        ),
+        (
+            charge,
+            json!({ "field": "rentAccountId", "reason": "NOT_REVENUE" }),
+        ),
+        (
+            titre,
+            json!({ "field": "rentAccountId", "reason": "NOT_POSTABLE" }),
+        ),
+        (
+            en_devise,
+            json!({ "field": "rentAccountId", "reason": "FOREIGN_CURRENCY" }),
+        ),
+        (
+            gain,
+            json!({ "field": "rentAccountId", "reason": "FX_DIFFERENCE_ACCOUNT", "designation": "gain" }),
+        ),
+        (
+            perte_propre,
+            json!({ "field": "rentAccountId", "reason": "FX_DIFFERENCE_ACCOUNT", "designation": "loss",
+                    "holderAccountId": titulaire, "holderNumber": "1025" }),
+        ),
+    ];
+    for (compte_loyer, details) in cas {
+        let mut corps_ = corps(&ctx);
+        corps_["rentAccountId"] = json!(compte_loyer);
+        let (st, b) = creer(&ctx, corps_).await;
+        assert_eq!((st, code(&b)), (400, "LEASE_ACCOUNT_INVALID"), "{b}");
+        assert_eq!(b["error"]["details"], details);
+    }
+    let mut corps_ = corps(&ctx);
+    corps_["rentAccountId"] = json!(perte_propre);
+    let (_, b) = creer(&ctx, corps_).await;
+    assert!(
+        b["error"]["message"].as_str().unwrap().contains("1025"),
+        "le compte propre nomme son titulaire : {b}"
+    );
+    assert_eq!(nombre_de_baux(&pool).await, 0);
+}
+
+/// F14, AC-16 — le contact puis le compte du loyer archivés après la création :
+/// un `PUT` qui n'y touche pas réussit ; un `PUT` qui remplace le compte par un
+/// compte archivé est refusé ; la garde symétrique au `PUT` qui change le
+/// compte (compte de gains de change) ; inchangé, il n'est pas recontrôlé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_ne_recontrole_que_ce_qui_change(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(ctx.contact)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(ctx.loyers)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Le locataire part : fin posée, une ligne corrigée.
+    let mut c = corps_put(&ctx, &b);
+    c["endDate"] = json!("2026-03-31");
+    c["rents"][0]["rentAmount"] = json!("1560.00");
+    let (st, apres) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{apres}");
+    assert_eq!(apres["version"], 2);
+
+    // Le compte remplacé par un autre compte archivé : refusé.
+    let archive2 = compte(&pool, ctx.s.company_id, "3450", "Revenue").await;
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(archive2)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = corps_put(&ctx, &apres);
+    c["endDate"] = json!("2026-03-31");
+    c["rentAccountId"] = json!(archive2);
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&e)), (400, "LEASE_ACCOUNT_INVALID"), "{e}");
+    assert_eq!(e["error"]["details"]["reason"], "INACTIVE");
+
+    // Garde symétrique : un compte de gains de change ne devient pas compte du loyer.
+    let (gain, _, _) = multi(&pool, &ctx).await;
+    let mut c = corps_put(&ctx, &apres);
+    c["endDate"] = json!("2026-03-31");
+    c["rentAccountId"] = json!(gain);
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&e)), (400, "LEASE_ACCOUNT_INVALID"), "{e}");
+    assert_eq!(e["error"]["details"]["reason"], "FX_DIFFERENCE_ACCOUNT");
+    assert_eq!(e["error"]["details"]["designation"], "gain");
+
+    // Un taux changé vers un inconnu : refusé.
+    let mut c = corps_put(&ctx, &apres);
+    c["endDate"] = json!("2026-03-31");
+    c["vatRate"] = json!("7.70");
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&e)), (400, "LEASE_VAT_RATE_INVALID"), "{e}");
+}
+
+/// Décision de Guy du 2026-12-06 — le taux de TVA se contrôle à chaque `PUT`,
+/// même **inchangé** : un taux désactivé depuis la création est refusé
+/// (`LEASE_VAT_RATE_INVALID`), et la fiche ne s'enregistre qu'avec un taux
+/// actif.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn taux_desactive_refuse_meme_inchange(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    sqlx::query("UPDATE vat_rates SET active = FALSE WHERE company_id = ? AND rate = 0")
+        .bind(ctx.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("autre remarque");
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&e)), (400, "LEASE_VAT_RATE_INVALID"), "{e}");
+    assert_eq!(e["error"]["details"], json!({ "field": "vatRate" }));
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("autre remarque");
+    c["vatRate"] = json!("8.10");
+    let (st, ok) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{ok}");
+}
+
+/// F14 — le compte du loyer **inchangé**, devenu compte de change depuis, ne
+/// bloque pas la modification d'un autre champ.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_inchange_devenu_compte_de_change_n_est_pas_recontrole(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    sqlx::query(
+        "UPDATE companies SET multi_currency_enabled = TRUE, fx_gain_account_id = ? WHERE id = ?",
+    )
+    .bind(ctx.loyers)
+    .bind(ctx.s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("Remarque changée");
+    let (st, apres) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{apres}");
+    assert_eq!(apres["remark"], "Remarque changée");
+}
+
+// ============================================================
+// PUT, archivage, réactivation
+// ============================================================
+
+/// AC-9 — version périmée (même corps identique), fiche archivée, archivage
+/// d'une archivée, réactivation d'une active, no-op, `contactId` absent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_archive_reactive_et_leurs_refus(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+
+    // No-op : corps identique, lignes permutées → version inchangée.
+    let (st, same) = modifier(&ctx, id, corps_put(&ctx, &b)).await;
+    assert_eq!(st, 200, "{same}");
+    assert_eq!(same["version"], 1, "aucun changement : version inchangée");
+
+    // contactId absent : le locataire reste.
+    let mut c = corps_put(&ctx, &b);
+    c.as_object_mut().unwrap().remove("contactId");
+    c["remark"] = json!("modifiée");
+    let (st, v2) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v2}");
+    assert_eq!(v2["version"], 2);
+
+    // Version périmée, même avec un corps identique à la base.
+    let mut c = corps_put(&ctx, &v2);
+    c["remark"] = json!("modifiée");
+    c["version"] = json!(1);
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 409, "{e}");
+    assert_eq!(code(&e), "OPTIMISTIC_LOCK_CONFLICT");
+
+    // Réactiver une fiche active.
+    let (st, e) = geste(&ctx, id, "reactivate", &v2["version"]).await;
+    assert_eq!((st, code(&e)), (409, "LEASE_NOT_ARCHIVED"), "{e}");
+    // Archiver, puis de nouveau.
+    let (st, arch) = geste(&ctx, id, "archive", &v2["version"]).await;
+    assert_eq!(st, 200, "{arch}");
+    assert_eq!(arch["active"], false);
+    assert_eq!(arch["state"], "archived");
+    let (st, e) = geste(&ctx, id, "archive", &arch["version"]).await;
+    assert_eq!((st, code(&e)), (409, "LEASE_ARCHIVED"), "{e}");
+    // Une fiche archivée ne se modifie pas.
+    let mut c = corps_put(&ctx, &arch);
+    c["remark"] = json!("encore");
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&e)), (409, "LEASE_ARCHIVED"), "{e}");
+    // Réactiver : sans recontrôle du locataire archivé entre-temps.
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(ctx.contact)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (st, re) = geste(&ctx, id, "reactivate", &arch["version"]).await;
+    assert_eq!(st, 200, "{re}");
+    assert_eq!(re["active"], true);
+    assert_eq!(re["version"], 4);
+
+    // Les quatre actions au journal, dans l'ordre.
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM audit_log WHERE entity_type = 'lease' AND entity_id = ? ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        actions,
+        [
+            "lease.created",
+            "lease.updated",
+            "lease.archived",
+            "lease.reactivated"
+        ]
+    );
+}
+
+/// Anti-IDOR — la fiche d'une autre société est introuvable (404) sur toutes
+/// les routes, jamais 403.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn fiche_d_une_autre_societe_est_introuvable(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let autre = autre_societe(&pool).await;
+    let jeton = forge_jwt(autre.admin_user_id, "Admin", autre.company_id);
+    let (st, _) = envoyer_avec(
+        &ctx,
+        &jeton,
+        reqwest::Method::GET,
+        &format!("/api/v1/leases/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 404);
+    let (st, _) = envoyer_avec(
+        &ctx,
+        &jeton,
+        reqwest::Method::PUT,
+        &format!("/api/v1/leases/{id}"),
+        Some(corps_put(&ctx, &b)),
+    )
+    .await;
+    assert_eq!(st, 404);
+    for quoi in ["archive", "reactivate"] {
+        let (st, _) = envoyer_avec(
+            &ctx,
+            &jeton,
+            reqwest::Method::PUT,
+            &format!("/api/v1/leases/{id}/{quoi}"),
+            Some(json!({ "version": 1 })),
+        )
+        .await;
+        assert_eq!(st, 404, "{quoi}");
+    }
+    let (st, l) = envoyer_avec(&ctx, &jeton, reqwest::Method::GET, "/api/v1/leases", None).await;
+    assert_eq!(st, 200);
+    assert_eq!(l["total"], 0);
+}
+
+// ============================================================
+// Droits et acteur d'audit
+// ============================================================
+
+/// F13 — Consultation lit mais n'écrit pas (403) ; une clé en lecture seule
+/// reçoit 403 `API_KEY_READ_ONLY` ; une clé d'écriture crée, modifie, archive
+/// et réactive, chaque entrée d'audit portant la clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn droits_et_cle_d_api(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let lecteur = kesh_db::repositories::users::create(
+        &pool,
+        kesh_db::entities::NewUser {
+            username: "lecteur".into(),
+            password_hash: kesh_db::test_fixtures::ADMIN_PASSWORD_HASH.into(),
+            role: kesh_db::entities::Role::Consultation,
+            active: true,
+            company_id: ctx.s.company_id,
+            email: None,
+        },
+    )
+    .await
+    .unwrap();
+    let jeton_lecteur = forge_jwt(lecteur.id, "Consultation", ctx.s.company_id);
+    let (st, _) = envoyer_avec(
+        &ctx,
+        &jeton_lecteur,
+        reqwest::Method::POST,
+        "/api/v1/leases",
+        Some(corps(&ctx)),
+    )
+    .await;
+    assert_eq!(st, 403);
+    let (st, _) = envoyer_avec(
+        &ctx,
+        &jeton_lecteur,
+        reqwest::Method::GET,
+        "/api/v1/leases",
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "Consultation lit");
+
+    let (_, cle_lecture) = common::audit_traces::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "lecture",
+        "read",
+    )
+    .await;
+    let (st, e) = envoyer_avec(
+        &ctx,
+        &cle_lecture,
+        reqwest::Method::POST,
+        "/api/v1/leases",
+        Some(corps(&ctx)),
+    )
+    .await;
+    assert_eq!((st, code(&e)), (403, "API_KEY_READ_ONLY"), "{e}");
+
+    let (cle_id, cle) = common::audit_traces::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "ecriture",
+        "read-write",
+    )
+    .await;
+    let (st, b) = envoyer_avec(
+        &ctx,
+        &cle,
+        reqwest::Method::POST,
+        "/api/v1/leases",
+        Some(corps(&ctx)),
+    )
+    .await;
+    assert_eq!(st, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("par la clé");
+    let (st, b) = envoyer_avec(
+        &ctx,
+        &cle,
+        reqwest::Method::PUT,
+        &format!("/api/v1/leases/{id}"),
+        Some(c),
+    )
+    .await;
+    assert_eq!(st, 200, "{b}");
+    let (st, b) = envoyer_avec(
+        &ctx,
+        &cle,
+        reqwest::Method::PUT,
+        &format!("/api/v1/leases/{id}/archive"),
+        Some(json!({ "version": b["version"] })),
+    )
+    .await;
+    assert_eq!(st, 200, "{b}");
+    let (st, b) = envoyer_avec(
+        &ctx,
+        &cle,
+        reqwest::Method::PUT,
+        &format!("/api/v1/leases/{id}/reactivate"),
+        Some(json!({ "version": b["version"] })),
+    )
+    .await;
+    assert_eq!(st, 200, "{b}");
+    let lignes: Vec<(String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT action, actor_type, actor_api_key_id FROM audit_log \
+         WHERE entity_type = 'lease' AND entity_id = ? ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lignes.len(), 4, "{lignes:?}");
+    for (action, actor_type, cle_audit) in &lignes {
+        assert_eq!(actor_type, "api_key", "{action}");
+        assert_eq!(*cle_audit, Some(cle_id), "{action}");
+    }
+}
+
+/// AC-8 — le snapshot d'audit porte la fiche **et** ses lignes ; un `PUT` sans
+/// changement n'écrit aucune entrée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn audit_porte_les_lignes_et_rien_pour_un_no_op(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE entity_type = 'lease' AND entity_id = ? \
+         AND action = 'lease.created'",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["objectLabel"], "Appartement 3 pièces");
+    assert_eq!(
+        details["rents"],
+        json!([
+            { "validFrom": "2020-04-01", "rentAmount": "1500.00" },
+            { "validFrom": "2021-04-01", "rentAmount": "1550.00" }
+        ])
+    );
+    let avant: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (st, _) = modifier(&ctx, id, corps_put(&ctx, &b)).await;
+    assert_eq!(st, 200);
+    let apres: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(avant, apres, "aucune entrée pour un PUT sans changement");
+}
+
+// ============================================================
+// F18 — le compte du loyer protégé par le plan comptable
+// ============================================================
+
+async fn creer_sous_compte(ctx: &Ctx, numero: &str, parent: i64) -> (u16, Value) {
+    envoyer(
+        ctx,
+        reqwest::Method::POST,
+        "/api/v1/accounts",
+        Some(json!({
+            "number": numero,
+            "name": format!("Sous-compte {numero}"),
+            "accountType": "Revenue",
+            "parentId": parent,
+        })),
+    )
+    .await
+}
+
+/// F18 — le compte du loyer ne devient pas compte de regroupement : fiche
+/// active, puis fiche archivée ; `details` nomme le bail, son locataire et son
+/// état ; le message dit la marche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn regroupement_du_compte_du_loyer_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let (st, e) = creer_sous_compte(&ctx, "3401", ctx.loyers).await;
+    assert_eq!((st, code(&e)), (409, "ACCOUNT_PARENT_DESIGNATED"), "{e}");
+    assert_eq!(
+        e["error"]["details"],
+        json!({
+            "parentAccountId": ctx.loyers,
+            "parentNumber": "3400",
+            "designation": "lease",
+            "leaseId": id,
+            "objectLabel": "Appartement 3 pièces",
+            "tenantName": "Jean Exemple",
+            "active": true,
+        })
+    );
+    let m = e["error"]["message"].as_str().unwrap();
+    assert!(
+        m.contains("Appartement 3 pièces") && m.contains("Jean Exemple") && m.contains("réactiver"),
+        "{m}"
+    );
+
+    let (st, _) = geste(&ctx, id, "archive", &b["version"]).await;
+    assert_eq!(st, 200);
+    let (st, e) = creer_sous_compte(&ctx, "3401", ctx.loyers).await;
+    assert_eq!((st, code(&e)), (409, "ACCOUNT_PARENT_DESIGNATED"), "{e}");
+    assert_eq!(
+        e["error"]["details"]["active"], false,
+        "fiche archivée comprise"
+    );
+}
+
+/// F18 — la réactivation d'un sous-compte dont le parent est le compte du loyer
+/// d'un bail est refusée, avec le message de la réactivation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_d_un_enfant_du_compte_du_loyer_refusee(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // Un groupe et son sous-compte archivé ; le groupe redevient imputable.
+    let enfant = compte(&pool, ctx.s.company_id, "3402", "Revenue").await;
+    sqlx::query("UPDATE accounts SET parent_id = ?, active = FALSE WHERE id = ?")
+        .bind(ctx.loyers)
+        .bind(enfant)
+        .execute(&pool)
+        .await
+        .unwrap();
+    creer_ok(&ctx).await;
+    let version: i32 = sqlx::query_scalar("SELECT version FROM accounts WHERE id = ?")
+        .bind(enfant)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (st, e) = envoyer(
+        &ctx,
+        reqwest::Method::PUT,
+        &format!("/api/v1/accounts/{enfant}/reactivate"),
+        Some(json!({ "version": version })),
+    )
+    .await;
+    assert_eq!((st, code(&e)), (409, "ACCOUNT_PARENT_DESIGNATED"), "{e}");
+    assert_eq!(e["error"]["details"]["designation"], "lease");
+    let m = e["error"]["message"].as_str().unwrap();
+    assert!(m.contains("3402") && m.contains("reste archivé"), "{m}");
+}
+
+/// PUT /accounts/{id} ne changeant que la devise.
+async fn mettre_en_devise(ctx: &Ctx, pool: &MySqlPool, id: i64) -> (u16, Value) {
+    let (name, account_type, postable, version): (String, String, bool, i32) =
+        sqlx::query_as("SELECT name, account_type, postable, version FROM accounts WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    envoyer(
+        ctx,
+        reqwest::Method::PUT,
+        &format!("/api/v1/accounts/{id}"),
+        Some(json!({
+            "name": name, "accountType": account_type, "role": null,
+            "postable": postable, "version": version, "currency": "EUR",
+        })),
+    )
+    .await
+}
+
+/// F18 — le compte du loyer ne passe pas en devise (`site: lease`) ; un compte
+/// désigné à la fois par un article et par un bail rend `product` (ordre des
+/// sites : l'article avant le bail).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn devise_du_compte_du_loyer_refusee(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    multi(&pool, &ctx).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let (st, e) = mettre_en_devise(&ctx, &pool, ctx.loyers).await;
+    assert_eq!((st, code(&e)), (409, "ACCOUNT_CURRENCY_IN_USE"), "{e}");
+    assert_eq!(
+        e["error"]["details"],
+        json!({ "site": "lease", "leaseId": id })
+    );
+
+    let produit: i64 = sqlx::query(
+        "INSERT INTO products (company_id, name, unit_price, vat_rate, default_revenue_account_id) \
+         VALUES (?, 'Conseil', 10, 8.1, ?)",
+    )
+    .bind(ctx.s.company_id)
+    .bind(ctx.loyers)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let (st, e) = mettre_en_devise(&ctx, &pool, ctx.loyers).await;
+    assert_eq!((st, code(&e)), (409, "ACCOUNT_CURRENCY_IN_USE"), "{e}");
+    assert_eq!(
+        e["error"]["details"],
+        json!({ "site": "product", "productId": produit })
+    );
+}
+
+/// F18, troisième garde — le compte du loyer d'un bail n'est désigné ni compte
+/// de gains, ni compte de pertes de change (`FX_ACCOUNT_INVALID`,
+/// `revenueAccount`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_du_loyer_refuse_comme_compte_de_change(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    creer_ok(&ctx).await;
+    let c = ctx.s.company_id;
+    let gain = compte(&pool, c, "6950", "Revenue").await;
+    let perte = compte(&pool, c, "6960", "Expense").await;
+    let transit = compte(&pool, c, "1090", "Asset").await;
+    let version: i64 = sqlx::query_scalar("SELECT version FROM companies WHERE id = ?")
+        .bind(c)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for (g, p, champ) in [
+        (ctx.loyers, perte, "fxGainAccountId"),
+        (gain, ctx.loyers, "fxLossAccountId"),
+    ] {
+        let (st, e) = envoyer(
+            &ctx,
+            reqwest::Method::PUT,
+            "/api/v1/companies/current/currency-settings",
+            Some(json!({
+                "multiCurrencyEnabled": true,
+                "fxGainAccountId": g,
+                "fxLossAccountId": p,
+                "fxTransitAccountId": transit,
+                "version": version,
+            })),
+        )
+        .await;
+        assert_eq!((st, code(&e)), (400, "FX_ACCOUNT_INVALID"), "{e}");
+        assert_eq!(e["error"]["details"]["field"], champ, "{e}");
+        assert_eq!(e["error"]["details"]["reason"], "revenueAccount", "{e}");
+    }
+}
+
+// ============================================================
+// La facture garde ses messages de contact
+// ============================================================
+
+/// AC-9 — la garde du contact de la facture, extraite dans un module partagé,
+/// garde ses messages et son `VALIDATION_ERROR` (figé avant l'extraction).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn facture_garde_ses_messages_de_contact(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let autre = autre_societe(&pool).await;
+    let etranger = contact(&pool, autre.company_id, "Hors société").await;
+    let archive = contact(&pool, ctx.s.company_id, "Ancien client").await;
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(archive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let jour = common::jour::aujourd_hui_test().to_string();
+    for (id, message) in [
+        (i64::MAX, "Contact introuvable"),
+        (etranger, "Contact introuvable"),
+        (archive, "Contact archivé"),
+    ] {
+        let (st, e) = envoyer(
+            &ctx,
+            reqwest::Method::POST,
+            "/api/v1/invoices",
+            Some(json!({
+                "contactId": id,
+                "date": jour,
+                "lines": [{ "description": "Conseil", "quantity": "1",
+                            "unitPrice": "100.00", "vatRate": "0.00" }],
+            })),
+        )
+        .await;
+        assert_eq!((st, code(&e)), (400, "VALIDATION_ERROR"), "{e}");
+        assert_eq!(e["error"]["message"], message, "{e}");
+    }
+}
+
+// ============================================================
+// Locataire modifiable (décision de Guy du 2026-12-05)
+// ============================================================
+
+/// Le locataire se change par le `PUT` (un couple se sépare, l'un reprend le
+/// bail) ; il n'est contrôlé que s'il change : introuvable ou d'une autre
+/// société → `LEASE_TENANT_INVALID`, archivé → `LEASE_TENANT_ARCHIVED`. L'audit
+/// porte l'ancien et le nouveau locataire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn locataire_se_change_au_put_et_n_est_controle_que_s_il_change(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let archive = contact(&pool, ctx.s.company_id, "Ancien").await;
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(archive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let autre = autre_societe(&pool).await;
+    let etranger = contact(&pool, autre.company_id, "Hors société").await;
+    for (cible, attendu) in [
+        (i64::MAX, "LEASE_TENANT_INVALID"),
+        (etranger, "LEASE_TENANT_INVALID"),
+        (archive, "LEASE_TENANT_ARCHIVED"),
+    ] {
+        let mut c = corps_put(&ctx, &b);
+        c["contactId"] = json!(cible);
+        let (st, e) = modifier(&ctx, id, c).await;
+        assert_eq!((st, code(&e)), (400, attendu), "{e}");
+        assert_eq!(e["error"]["details"], json!({ "field": "contactId" }));
+    }
+
+    let repreneuse = contact(&pool, ctx.s.company_id, "Marie Exemple").await;
+    let mut c = corps_put(&ctx, &b);
+    c["contactId"] = json!(repreneuse);
+    let (st, apres) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{apres}");
+    assert_eq!(
+        apres["contact"],
+        json!({ "id": repreneuse, "name": "Marie Exemple" })
+    );
+    assert_eq!(apres["version"], 2);
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE entity_type = 'lease' AND entity_id = ? \
+         AND action = 'lease.updated'",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["before"]["contactId"], ctx.contact);
+    assert_eq!(details["before"]["contactName"], "Jean Exemple");
+    assert_eq!(details["after"]["contactId"], repreneuse);
+    assert_eq!(details["after"]["contactName"], "Marie Exemple");
+
+    // Le nouveau locataire archivé depuis, inchangé : la fiche se modifie encore.
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(repreneuse)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = corps_put(&ctx, &apres);
+    c["contactId"] = json!(repreneuse);
+    c["remark"] = json!("après la séparation");
+    let (st, v3) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v3}");
+    assert_eq!(v3["version"], 3);
+}

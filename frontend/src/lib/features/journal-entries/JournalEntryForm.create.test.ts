@@ -84,6 +84,7 @@ describe('JournalEntryForm — mode création', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				onSuccess,
 				onCancel: vi.fn(),
 				onStale
@@ -126,6 +127,7 @@ describe('JournalEntryForm — montant ambigu (Story 36-3)', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				onSuccess: vi.fn(),
 				onCancel: vi.fn(),
 				onStale: vi.fn()
@@ -215,6 +217,7 @@ describe('JournalEntryForm — date par défaut locale (#889)', () => {
 			props: {
 				accounts: [account(1, '1000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				onSuccess: vi.fn(),
 				onCancel: vi.fn(),
 				onStale: vi.fn()

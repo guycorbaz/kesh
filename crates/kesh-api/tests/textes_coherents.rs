@@ -19,7 +19,7 @@
 //! | G9 | #569, #547 | les replis Rust égalent la valeur fr-CH de leur clé |
 //! | G12 | #569 | le manuel et le guide d'API disent l'ordre de réouverture |
 //! | G18 | #127 | une installation porte une société (Story 15-14b) |
-//! | G18-ter | #127 | les textes d'écran « toutes les sociétés » (sauvegarde d'installation) sont une liste fermée assumée |
+//! | G18-ter | #127 | aucun texte d'écran ne promet « toutes les sociétés » (sauvegarde d'installation comprise) hors une liste fermée assumée |
 //! | G18-bis | #127 | le manuel utilisateur dit comment on entre : compte créé par l'administrateur, connexion par identifiant |
 //! | G19 | release 0.13.0 | toute URL `raw.githubusercontent.com` du dépôt (manuels, README, site) pointe sur le tag `v<\keshVersion>`, jamais sur `main` |
 //! | G20 | #616, #617, #619 | ni case « Compte de banque » au plan comptable, ni CAMT.053 présenté comme universel ; l'écran d'import dit « CAMT.053 ou CSV » dans les quatre langues |
@@ -32,6 +32,7 @@
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
+//! | G31 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -81,6 +82,7 @@ fn manuels_fr() -> Vec<(&'static str, String)> {
         "docs/manual/fr/user-manual.tex",
         "docs/manual/fr/admin-manual.tex",
         "docs/manual/fr/marketing-brochure.tex",
+        "docs/manual/fr/datasheet.tex",
     ];
     let lus: Vec<_> = manuels.iter().map(|m| (*m, lire(m))).collect();
     // Positif : chacun est bien un document LaTeX non vide.
@@ -905,6 +907,9 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // `DefaultInvoiceAccountsUnavailable`, qu'aucune route n'atteint.
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
                 ("error-fiscal-year-create-later-closed", 1, NOM),
+                // Story 94-8 (#1864) — le refus de clôture sous un exercice plus ancien resté
+                // ouvert : un seul site, au repli aux apostrophes typographiques du catalogue.
+                ("error-fiscal-year-close-earlier-open", 1, NOM),
                 ("error-later-fiscal-year-closed", 1, NOM),
                 // Story 58-4 (#1049, #908) — l'apostrophe typographique du solde
                 // d'ouverture, et les dates du verrou au format suisse.
@@ -1106,6 +1111,66 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     ARCHIVEES,
                 ),
+                // Story 80-1a (AC-9, AC-13) — les 22 clés des refus de la fiche de
+                // bail (15 simples, 7 de raison du compte du loyer), et les deux
+                // refus du regroupement d'un compte du loyer (F18).
+                ("error-lease-field-invalid", 1, &[]),
+                ("error-lease-end-before-start", 1, &[]),
+                ("error-lease-fixed-term-without-end", 1, &[]),
+                ("error-lease-rents-empty", 1, &[]),
+                ("error-lease-rents-too-many", 1, &[]),
+                ("error-lease-first-rent-not-at-start", 1, &[]),
+                // Deux sites : la règle de `kesh-core` et la contrainte en base.
+                ("error-lease-rent-date-duplicate", 2, &[]),
+                ("error-lease-rent-after-end", 1, &[]),
+                ("error-lease-amount-invalid", 1, &[]),
+                ("error-lease-deposit-inconsistent", 1, &[]),
+                ("error-lease-tenant-invalid", 1, &[]),
+                ("error-lease-tenant-archived", 1, &[]),
+                ("error-lease-vat-rate-invalid", 1, &[]),
+                ("error-lease-archived", 1, &[]),
+                ("error-lease-not-archived", 1, &[]),
+                (
+                    "error-lease-account-invalid-unknown-or-cross-company",
+                    1,
+                    &[],
+                ),
+                ("error-lease-account-invalid-inactive", 1, &[]),
+                ("error-lease-account-invalid-not-revenue", 1, &[]),
+                ("error-lease-account-invalid-not-postable", 1, &[]),
+                ("error-lease-account-invalid-foreign-currency", 1, &[]),
+                ("error-lease-account-invalid-fx-difference-account", 1, &[]),
+                (
+                    "error-lease-account-invalid-fx-difference-account-own",
+                    1,
+                    &[("{ $number }", "{number}")],
+                ),
+                (
+                    "error-account-parent-designated-lease",
+                    1,
+                    &[
+                        ("{ $number }", "{parent_number}"),
+                        ("{ $lease }", "{object_label}"),
+                        ("{ $tenant }", "{tenant_name}"),
+                    ],
+                ),
+                (
+                    "error-account-reactivate-parent-designated-lease",
+                    1,
+                    &[
+                        ("{ $child }", "{child}"),
+                        ("{ $number }", "{parent_number}"),
+                        ("{ $lease }", "{object_label}"),
+                        ("{ $tenant }", "{tenant_name}"),
+                    ],
+                ),
+                // Les deux énumérations qui reçoivent le bail (F18).
+                ("error-account-currency-in-use", 1, &[]),
+                (
+                    "error-fx-account-revenue-account",
+                    1,
+                    &[("{ $subject }", "{subject}")],
+                ),
             ],
         ),
         (
@@ -1301,6 +1366,15 @@ fn sans_modules_de_test(source: &str) -> String {
     out
 }
 
+/// Un `r` en position `i` peut ouvrir une chaîne brute (`r"…"`, `r#"…"#`, `br"…"`,
+/// `br#"…"#`) : le caractère qui précède n'est pas un identifiant, **ou** c'est un `b`
+/// lui-même non précédé d'un identifiant (#1099 : `br"…"` était lu comme une chaîne
+/// échappée, et son `\"` final ne la fermait pas).
+fn debut_de_brute_possible(b: &[u8], i: usize) -> bool {
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    i == 0 || !ident(b[i - 1]) || (b[i - 1] == b'b' && (i == 1 || !ident(b[i - 2])))
+}
+
 /// Position, dans `corps` (qui suit une `{` ouvrante), juste après l'accolade qui
 /// la ferme ; `None` si elle manque.
 fn fin_du_bloc(corps: &str) -> Option<usize> {
@@ -1322,7 +1396,7 @@ fn fin_du_bloc(corps: &str) -> Option<usize> {
                 i += 1;
             }
             b'r' if (b.get(i + 1) == Some(&b'"') || b.get(i + 1) == Some(&b'#'))
-                && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')) =>
+                && debut_de_brute_possible(b, i) =>
             {
                 let mut j = i + 1;
                 let mut dieses = 0;
@@ -1431,28 +1505,46 @@ fn l_etat_i18n_global_ne_s_initialise_qu_au_demarrage() {
     );
 }
 
-/// **Story 35-2a, AC14** (D3) — le refus `INVOICE_NOT_PDF_READY` ne se construit
-/// qu'à un endroit, la fonction `refus` d'`invoice_pdf_service.rs`, qui le rend
-/// localisé ; l'autre occurrence est le motif de `classify_render_error`
-/// (`invoice_email.rs`). Hors `errors.rs` (la variante et sa réponse) et hors
-/// modules de test.
-#[test]
-fn le_refus_du_pdf_ne_se_construit_qu_a_un_endroit() {
+/// Les sites où s'écrit le **nom** `InvoiceNotPdfReady` dans des sources de
+/// `kesh-api/src` : mot entier (la construction `AppError::InvoiceNotPdfReady(…)`, un
+/// `.map_err(AppError::InvoiceNotPdfReady)` et un `use … as …` s'y comptent tous),
+/// hors `errors.rs`, hors modules de test, **lignes de commentaire écartées** (premier
+/// contenu `//`, donc `///` et `//!`).
+///
+/// **Angle mort assumé** (cas rare, sans effet sur les comptes) : un commentaire en fin
+/// de ligne de code (`x(); // InvoiceNotPdfReady`) compte.
+fn sites_du_refus_pdf(sources: &[(String, String)]) -> Vec<String> {
+    let nom = Regex::new(r"\bInvoiceNotPdfReady\b").unwrap();
     let mut sites: Vec<String> = Vec::new();
-    for (fichier, texte) in sources_kesh_api() {
+    for (fichier, texte) in sources {
         if fichier.ends_with("/errors.rs") {
             continue;
         }
-        for (n, ligne) in sans_modules_de_test(&texte).lines().enumerate() {
-            for _ in ligne.matches("InvoiceNotPdfReady(") {
+        for (n, ligne) in sans_modules_de_test(texte).lines().enumerate() {
+            if ligne.trim_start().starts_with("//") {
+                continue;
+            }
+            for _ in nom.find_iter(ligne) {
                 sites.push(format!("{fichier}:{} {}", n + 1, ligne.trim()));
             }
         }
     }
+    sites
+}
+
+/// **Story 35-2a, AC14** (D3) ; **94-5, #1099** — le refus `INVOICE_NOT_PDF_READY` ne
+/// se construit qu'à un endroit, la fonction `refus` d'`invoice_pdf_service.rs`, qui le
+/// rend localisé ; l'autre occurrence est le motif de `classify_render_error`
+/// (`invoice_email.rs`). On compte le **nom** (voir [`sites_du_refus_pdf`]), non le
+/// motif d'appel : un alias ou un `.map_err(AppError::InvoiceNotPdfReady)` ne lui
+/// échappe plus.
+#[test]
+fn le_refus_du_pdf_ne_se_construit_qu_a_un_endroit() {
+    let sites = sites_du_refus_pdf(&sources_kesh_api());
     assert_eq!(
         sites.len(),
         2,
-        "InvoiceNotPdfReady( hors de ses deux sites : {sites:#?}"
+        "InvoiceNotPdfReady hors de ses deux sites : {sites:#?}"
     );
     assert!(
         sites
@@ -1466,6 +1558,77 @@ fn le_refus_du_pdf_ne_se_construit_qu_a_un_endroit() {
             .any(|s| s.starts_with("crates/kesh-api/src/routes/invoice_pdf_service.rs:")),
         "{sites:#?}"
     );
+}
+
+/// Sondes de [`sites_du_refus_pdf`] (#1099) : ce que la garde annonce rougit.
+#[test]
+fn sites_du_refus_pdf_voit_le_nom_sous_toutes_ses_formes() {
+    let src = |texte: &str| {
+        vec![(
+            "crates/kesh-api/src/routes/x.rs".to_string(),
+            texte.to_string(),
+        )]
+    };
+    // La forme d'appel, la forme passée en fonction et l'alias : trois sites.
+    assert_eq!(
+        sites_du_refus_pdf(&src("fn f() { AppError::InvoiceNotPdfReady(m) }")).len(),
+        1
+    );
+    assert_eq!(
+        sites_du_refus_pdf(&src("fn f() { r.map_err(AppError::InvoiceNotPdfReady) }")).len(),
+        1,
+        "`.map_err(AppError::InvoiceNotPdfReady)` doit compter"
+    );
+    assert_eq!(
+        sites_du_refus_pdf(&src(
+            "use crate::errors::AppError::InvoiceNotPdfReady as P;\n"
+        ))
+        .len(),
+        1,
+        "un alias doit compter"
+    );
+    // Mot entier seulement.
+    assert_eq!(
+        sites_du_refus_pdf(&src("fn f() { InvoiceNotPdfReadyX }")).len(),
+        0
+    );
+    // Un commentaire (`//`, `///`, `//!`) ne compte pas ; ni un module de test.
+    for commentaire in [
+        "/// InvoiceNotPdfReady",
+        "    // InvoiceNotPdfReady",
+        "//! InvoiceNotPdfReady",
+    ] {
+        assert_eq!(
+            sites_du_refus_pdf(&src(commentaire)).len(),
+            0,
+            "{commentaire}"
+        );
+    }
+    assert_eq!(
+        sites_du_refus_pdf(&src(
+            "#[cfg(test)]\nmod tests { fn t() { InvoiceNotPdfReady(1) } }\n"
+        ))
+        .len(),
+        0
+    );
+    // Angle mort écrit : un commentaire en fin de ligne de code compte.
+    assert_eq!(
+        sites_du_refus_pdf(&src("x(); // InvoiceNotPdfReady")).len(),
+        1
+    );
+}
+
+/// #1099 — `fin_du_bloc` lit `br"…"` / `br#"…"#` comme une chaîne brute : l'antislash
+/// final ne l'échappe pas et l'accolade qui suit n'est pas fermée à tort.
+#[test]
+fn fin_du_bloc_lit_les_chaines_brutes_d_octets() {
+    let source = "#[cfg(test)]\nmod tests {\n    fn t() { let _ = br\"\\\"; let _ = br#\"}\"#; X(2); }\n}\nfn b() { X(3) }\n";
+    let reste = sans_modules_de_test(source);
+    assert!(reste.contains("X(3)") && !reste.contains("X(2)"), "{reste}");
+    // Un identifiant qui finit par `b` n'ouvre pas une chaîne brute (`ab` + `r"`…) : inchangé.
+    assert!(!debut_de_brute_possible(b"abr\"x\"", 2));
+    assert!(debut_de_brute_possible(b"(br\"x\"", 2));
+    assert!(debut_de_brute_possible(b"br\"x\"", 1));
 }
 
 /// **G12** (#569) — le manuel utilisateur et le guide d'API disent l'ordre de
@@ -1572,26 +1735,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société",
     ),
-    // Dit l'absence.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "Il n'y a pas de sélecteur permettant de basculer entre plusieurs dossiers depuis un même compte",
-    ),
-    // Intention de feuille de route.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "Un sélecteur multi-dossiers est envisagé pour une version ultérieure",
-    ),
-    // Dit l'absence.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "ne propose pas encore de créer ni de basculer entre plusieurs sociétés",
-    ),
-    // Intention de feuille de route, au même titre que la ligne qui précède.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Un sélecteur permettant de basculer entre dossiers depuis un même compte est prévu pour une version ultérieure",
-    ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
     // Nom de table : la clé étrangère recréée par le remède de moteur (Story
@@ -1620,16 +1763,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     (
         "docs/manual/fr/admin-manual.tex",
         "aucun écran ne rattache un compte à une autre société",
-    ),
-    // Le modèle de données.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Le modèle de données est multi-société",
-    ),
-    // L'absence, et l'intention de feuille de route.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "(La bascule entre sociétés depuis l'interface reste à venir.)",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1680,10 +1813,14 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// puis + 1 le 2026-11-16, Story 37-1 : le chemin de la route du réglage multi-devises,
 /// au manuel utilisateur ; + 2 le 2026-12-02, Story 76-4 : le nom de table
 /// `companies` de la commande du repli du test de restauration, au manuel
-/// d'administration).
+/// d'administration ; − 6 le 2026-12-05, Story 77-32a : la brochure ne parle plus
+/// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
+/// soit 25 − 6 = 19 ; − 3 le 2026-12-08, Story 77-14 : le chapitre « Isolation des
+/// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
+/// Kesh », soit 19 − 3 = 16).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 25;
+const MULTI_SOCIETE_TOTAL: usize = 16;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -1764,7 +1901,8 @@ fn une_installation_une_societe() {
 /// compte est créé par l'administrateur, `CreateUserRequest`), aucune connexion
 /// par e-mail (on se connecte par son identifiant, `LoginRequest`), aucun
 /// renvoi à un écran de changement de mot de passe en session (il n'en existe
-/// pas). Sur le texte normalisé, commentaires retirés.
+/// pas). Les motifs interdits se lisent à l'infinitif comme à l'impératif, la
+/// forme des étapes du manuel. Sur le texte normalisé, commentaires retirés.
 #[test]
 fn le_manuel_utilisateur_dit_comment_on_entre() {
     let texte = normaliser(&manuel::sans_commentaires(&lire(
@@ -1773,16 +1911,16 @@ fn le_manuel_utilisateur_dit_comment_on_entre() {
     let mut erreurs = Vec::new();
     for interdit in [
         r"(?i)invitation par (?:e-?mail|courriel)",
-        r"(?i)saisir votre (?:adresse )?(?:e-?mail|courriel|adresse électronique) et votre mot de passe",
-        r"(?i)passez par votre compte une fois connecté",
+        r"(?i)sais(?:ir|issez) votre (?:adresse )?(?:e-?mail|courriel|adresse électronique) et votre mot de passe",
+        r"(?i)pass(?:ez|er) par votre compte une fois connecté",
     ] {
         if let Some(m) = Regex::new(interdit).unwrap().find(&texte) {
             erreurs.push(format!("« {} »", m.as_str()));
         }
     }
     for exige in [
-        "Saisir votre identifiant (nom d'utilisateur) et votre mot de passe",
-        "L'administrateur de l'installation crée votre compte",
+        "Saisissez votre Identifiant (nom d'utilisateur) et votre mot de passe",
+        "L'administrateur crée votre compte",
     ] {
         if !texte.contains(exige) {
             erreurs.push(format!("phrase absente : « {exige} »"));
@@ -1797,25 +1935,20 @@ fn le_manuel_utilisateur_dit_comment_on_entre() {
 }
 
 /// Les textes d'écran et commentaires du catalogue fr-CH et du panneau de
-/// sauvegarde que le motif [`MULTI_SOCIETE`] attrape, **assumés** (revue de code P2,
-/// A2-5 = E2-5 ; C-15-14-70) : la sauvegarde d'une installation contient
-/// « toutes les sociétés » de l'installation — vrai, il y en a une —, et la
-/// réécrire toucherait le code de production (quatre catalogues et un repli)
-/// pour une nuance. Les locales de-CH (« alle Firmen »), it-CH (« tutte le
-/// società ») et en-CH (« all companies ») portent la même clé traduite ; elles
-/// ne sont pas lues ici (motif français), et suivent la valeur fr-CH par la garde
-/// G9 de la 15-14a pour le repli.
+/// sauvegarde que le motif [`MULTI_SOCIETE`] attrape, **assumés**. La sauvegarde
+/// d'une installation ne dit plus « toutes les sociétés » : une instance ne tient
+/// qu'une société (décision du Project Lead du 2026-12-03, appliquée par la
+/// Story 94-1, #1858), le texte de `admin-backup-page-description` et son repli
+/// disent « la société ». Il ne reste ici que le nom de colonne du catalogue et
+/// l'option non rendue de la correction de l'AFC ; l'entrée du panneau de sauvegarde
+/// garde ce fichier **dans la liste scannée** : une promesse « toutes les sociétés »
+/// qui y reviendrait rougirait. Les locales de-CH, it-CH et en-CH ne sont pas lues
+/// (motif français) : leurs textes sont couverts par un contrôle de la Story 94-1.
 const ECRANS_ASSUMES: &[(&str, &str)] = &[
     // Nom de colonne, dans un commentaire du catalogue.
     (
         "crates/kesh-i18n/locales/fr-CH/messages.ftl",
         "locale = companies.accounting_language",
-    ),
-    // admin-backup-page-description : le contenu d'une sauvegarde d'installation
-    // (complétée des pièces justificatives par la Story 31-1b, AC22).
-    (
-        "crates/kesh-i18n/locales/fr-CH/messages.ftl",
-        "(toutes les sociétés, les utilisateurs, les données système et les pièces justificatives :",
     ),
     // exchange-rates-correction-scope-managed (Story 37-2, AC-6, U3, A23) : l'option
     // « toutes les sociétés sous votre gestion » du dialogue du ↑ d'une correction de
@@ -1827,15 +1960,11 @@ const ECRANS_ASSUMES: &[(&str, &str)] = &[
         "crates/kesh-i18n/locales/fr-CH/messages.ftl",
         "Corriger pour toutes les sociétés sous votre gestion (exercices ouverts seulement)",
     ),
-    // Commentaire de tête du composant : même contenu.
+    // Commentaire de tête du composant, réécrit par la Story 94-1 : le fragment neutre
+    // tient `AdminBackupPanel.svelte` dans la liste scannée sans rien assumer.
     (
         "frontend/src/lib/features/admin-backup/AdminBackupPanel.svelte",
-        "(toutes sociétés + utilisateurs + système)",
-    ),
-    // Repli de admin-backup-page-description (égal à la valeur fr-CH).
-    (
-        "frontend/src/lib/features/admin-backup/AdminBackupPanel.svelte",
-        "(toutes les sociétés, les utilisateurs, les données système et les pièces justificatives :",
+        "c'est l'installation COMPLÈTE",
     ),
 ];
 
@@ -1887,6 +2016,40 @@ fn les_ecrans_multi_societe_sont_assumes() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// **G18-ter, sonde** (Story 94-1, #1858) — le panneau de sauvegarde reste dans la liste
+/// scannée par [`les_ecrans_multi_societe_sont_assumes`] : sans entrée, il en sortirait et une
+/// promesse « toutes les sociétés » y reviendrait sans rougir.
+#[test]
+fn le_panneau_de_sauvegarde_reste_scanne_par_g18_ter() {
+    assert!(
+        ECRANS_ASSUMES
+            .iter()
+            .any(|(f, _)| f.ends_with("admin-backup/AdminBackupPanel.svelte")),
+        "AdminBackupPanel.svelte n'est plus dans ECRANS_ASSUMES : il sortirait de la garde G18-ter"
+    );
+}
+
+/// **#1858** (Story 94-1) — le texte de la sauvegarde complète ne parle plus de plusieurs
+/// sociétés, aux quatre locales (G18-ter ne lit que le français) : une instance ne tient qu'une
+/// société (décision du Project Lead du 2026-12-03).
+#[test]
+fn la_sauvegarde_complete_ne_parle_plus_de_plusieurs_societes() {
+    let motif =
+        Regex::new(r"(?i)toutes les sociétés|alle Firmen|tutte le società|all companies").unwrap();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let chemin = format!("crates/kesh-i18n/locales/{locale}/messages.ftl");
+        let texte = lire(&chemin);
+        let ligne = texte
+            .lines()
+            .find(|l| l.starts_with("admin-backup-page-description = "))
+            .unwrap_or_else(|| panic!("{locale} : admin-backup-page-description absente"));
+        assert!(
+            !motif.is_match(ligne),
+            "{locale} : la sauvegarde complète parle encore de plusieurs sociétés : {ligne}"
+        );
+    }
 }
 
 /// Version publiée que portent les manuels : argument de `\providecommand{\keshVersion}`
@@ -2886,7 +3049,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 14] = [
+const G25_EXCEPTIONS: [ExceptionG25; 10] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -2896,24 +3059,10 @@ const G25_EXCEPTIONS: [ExceptionG25; 14] = [
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "le projet dans Container Manager",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "projet Docker Compose du Synology (:602)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "onglet \\textbf{Projet}",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "onglet de Container Manager (:608)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "nom du projet",
-        lignes: 2,
+        lignes: 1,
         ligne_entiere: false,
-        motif: "champ de Container Manager (:612), préfixe Compose (:1535)",
+        motif: "préfixe Compose (sauvegarde)",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
@@ -2921,13 +3070,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 14] = [
         lignes: 3,
         ligne_entiere: false,
         motif: "nom de projet Compose (:1676, :1766, :1975)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "Démarrer le projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "bouton de Container Manager (:617)",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
@@ -2963,13 +3105,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 14] = [
         lignes: 1,
         ligne_entiere: false,
         motif: "dépôt de Claude Code, `.mcp.json` (:3616)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/marketing-brochure.tex",
-        extrait: "documentation projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "documentation du projet Kesh (:498)",
     },
     ExceptionG25 {
         fichier: "README.md",
@@ -3104,7 +3239,7 @@ fn litteraux_de_chaine(source: &str) -> Vec<(usize, String)> {
                 i += 2;
             }
             b'r' if (b.get(i + 1) == Some(&b'"') || b.get(i + 1) == Some(&b'#'))
-                && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')) =>
+                && debut_de_brute_possible(b, i) =>
             {
                 let mut j = i + 1;
                 let mut dieses = 0;
@@ -4630,4 +4765,122 @@ fn g29_temoins_sur_textes_fabriques() {
     );
     assert_eq!(e.len(), 1, "{e:#?}");
     assert!(e[0].contains("scripts/disparu.sh") && e[0].contains("le retirer"));
+}
+
+/// Motif A de **G31** (#1864) : le mot « exercice » suivi d'un guillemet ouvrant puis d'une
+/// variable — `{ $name }` (Fluent), `{fiscal_year_name}` (Rust), `${x.name}` (gabarit JS). `\s`
+/// couvre un retour à la ligne d'une valeur Fluent.
+static G31_MOT_COLLE_AU_NOM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)exercices?\s*«\s*\$?\{").unwrap());
+
+/// Motif B de **G31** : le nom d'un exercice sans guillemets (`exercice postérieur { $name }`).
+static G31_NOM_SANS_GUILLEMETS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)exercices?\s+(postérieur\s+)?\$?\{\s*\$?[A-Za-z_.]*name").unwrap()
+});
+
+/// Les sites d'un texte où le mot « exercice » redouble un nom d'exercice, avec leur ligne.
+/// `avec_b` ajoute le motif B (le catalogue ; non `errors.rs`, dont deux `#[error]` sont des
+/// textes de journal et qui n'a pas de nom sans guillemets).
+fn g31_sites(texte: &str, avec_b: bool) -> Vec<String> {
+    let mut sites = Vec::new();
+    let motifs: Vec<(&str, &Regex)> = if avec_b {
+        vec![
+            ("A", &*G31_MOT_COLLE_AU_NOM),
+            ("B", &*G31_NOM_SANS_GUILLEMETS),
+        ]
+    } else {
+        vec![("A", &*G31_MOT_COLLE_AU_NOM)]
+    };
+    for (nom, motif) in motifs {
+        for m in motif.find_iter(texte) {
+            let ligne = texte[..m.start()].matches('\n').count() + 1;
+            sites.push(format!("motif {nom} :{ligne} « {} »", m.as_str()));
+        }
+    }
+    sites
+}
+
+/// `errors.rs` sans les lignes `#[error(` (textes de journal, jamais montrés), lignes
+/// conservées vides pour que les numéros restent justes.
+fn g31_sans_lignes_error(texte: &str) -> String {
+    texte
+        .lines()
+        .map(|l| if l.contains("#[error(") { "" } else { l })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// **G31** (#1864) — le nom d'un exercice se cite seul entre guillemets : « dans « Exercice
+/// 2026 » », jamais « dans l'exercice Exercice 2026 ».
+///
+/// Anti-test-muet : sondes positives (une par forme) et négatives (les formes admises) sur des
+/// textes fabriqués, puis un plancher de lecture (nombre de clés du catalogue, de lignes de
+/// `errors.rs`) en borne `>=`. Son pendant frontend est
+/// `frontend/src/lib/shared/exercice-en-double.test.ts`.
+#[test]
+fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
+    // Sondes positives : la garde rougit sur chaque forme.
+    for rouge in [
+        "dans l'exercice « { $name } »",
+        "dans l’exercice «{ $name }»",
+        "dans l'exercice\n« { $name } »",
+        "sera passée dans l'exercice « {fiscal_year_name} »",
+        "dans l'exercice « ${x.name} »",
+        "Les exercices « { $name } »",
+    ] {
+        assert!(
+            !g31_sites(rouge, false).is_empty(),
+            "motif A muet : {rouge}"
+        );
+    }
+    assert!(
+        !g31_sites("L’exercice postérieur { $name } est clôturé", true).is_empty(),
+        "motif B muet"
+    );
+    assert!(
+        g31_sites("L’exercice postérieur { $name } est clôturé", false).is_empty(),
+        "motif B seul : errors.rs ne le lit pas"
+    );
+    // Sondes négatives : la garde reste verte.
+    for verte in [
+        "l'exercice suivant, « { $name } »",
+        "Le premier exercice, « { $name } », est clôturé",
+        "Exercice { $years }",
+        "(partie de l'exercice { $fiscalYear })",
+        "(partie de « { $name } »)",
+        "Solde d'ouverture de « { $name } »",
+        "« { $name } », postérieur, est clôturé",
+    ] {
+        assert!(g31_sites(verte, true).is_empty(), "faux positif : {verte}");
+    }
+    // `#[error(` n'est pas lu.
+    assert!(
+        g31_sites(
+            &g31_sans_lignes_error(
+                "#[error(\"Aucun exercice ne suit l'exercice « {x} »\")]\nfn a() {}"
+            ),
+            false
+        )
+        .is_empty()
+    );
+
+    // Le catalogue `fr-CH` : motifs A et B.
+    let catalogue = lire("crates/kesh-i18n/locales/fr-CH/messages.ftl");
+    let cles = Regex::new(r"(?m)^[a-zA-Z][\w-]* =")
+        .unwrap()
+        .find_iter(&catalogue)
+        .count();
+    assert!(cles >= 4500, "catalogue lu à vide ? {cles} clés");
+    let sites = g31_sites(&catalogue, true);
+    assert!(sites.is_empty(), "catalogue fr-CH : {sites:#?}");
+
+    // Les replis de `errors.rs` : motif A, hors `#[error(`.
+    let errors = lire("crates/kesh-api/src/errors.rs");
+    assert!(
+        errors.lines().count() >= 6000,
+        "errors.rs lu à vide ? {} lignes",
+        errors.lines().count()
+    );
+    let sites = g31_sites(&g31_sans_lignes_error(&errors), false);
+    assert!(sites.is_empty(), "errors.rs : {sites:#?}");
 }

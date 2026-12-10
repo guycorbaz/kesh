@@ -158,18 +158,28 @@ pub enum InvoiceSortBy {
     #[default]
     Date,
     DueDate,
+    /// Le HT comptable (`i.total_amount`) — gardé pour les clients de l'API et
+    /// l'outil MCP ; les écrans trient sur [`Self::TotalTtc`].
     TotalAmount,
+    /// Le total TVA comprise, arrondi figé compris (Story 90-1, #1874) : le
+    /// montant que montrent la liste des factures et l'Échéancier.
+    /// **Prérequis** : les tables dérivées d'`amount_due_derived_joins()` (`lt`)
+    /// dans la requête — c'est le cas de [`list_by_company_paginated`].
+    TotalTtc,
     ContactName,
     CreatedAt,
 }
 
 impl InvoiceSortBy {
-    /// Colonne SQL qualifiée (compatible JOIN).
+    /// Colonne SQL qualifiée (compatible JOIN), ou expression pour `TotalTtc`.
+    /// Jamais NULL pour `TotalTtc` (`COALESCE` + `rounding_amount NOT NULL`) :
+    /// le `IS NULL` d'en-tête du tri reste valide, et sans effet.
     pub fn as_sql_column(&self) -> &'static str {
         match self {
             Self::Date => "i.date",
             Self::DueDate => "i.due_date",
             Self::TotalAmount => "i.total_amount",
+            Self::TotalTtc => INVOICE_TTC_DERIVED_SQL,
             Self::ContactName => "c.name",
             Self::CreatedAt => "i.created_at",
         }
@@ -707,16 +717,14 @@ async fn validate_line_revenue_accounts_in_tx(
         };
         // Une seule raison par site — la plus bloquante d'abord. Empiler les
         // quatre n'aiderait pas : l'utilisateur corrige en choisissant un autre
-        // compte, quel que soit le nombre de critères violés.
-        let reason = if !*active {
-            Some(RevenueAccountRejection::Inactive)
-        } else if *account_type != AccountType::Revenue {
-            Some(RevenueAccountRejection::NotRevenue)
-        } else if !*postable && Some(*account_id) != default_revenue_account_id {
-            Some(RevenueAccountRejection::NotPostable)
-        } else {
-            None
-        };
+        // compte, quel que soit le nombre de critères violés. L'échelle est la
+        // fonction pure partagée avec la fiche de bail (Story 80-1a).
+        let reason = crate::errors::revenue_account_rejection(
+            *active,
+            *account_type,
+            *postable,
+            Some(*account_id) == default_revenue_account_id,
+        );
         if let Some(reason) = reason {
             rejected.push(RejectedRevenueAccount {
                 line_number: *line_number,

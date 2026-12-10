@@ -224,14 +224,32 @@
 			{:else}
 				<div class="max-h-64 overflow-y-auto rounded border">
 					{#each openInvoices as inv (inv.id)}
-						<label class="flex items-center gap-2 border-b px-2 py-1 text-sm last:border-0">
+						<!-- Story 96-9 (#1879) : une facture déjà dans un lot créé reste visible, sa case
+						     est inactive, et la phrase entière renvoie au lot. Le serveur reste le seul
+						     juge (`ALREADY_IN_GENERATED_BATCH`) : la liste peut être antérieure au lot. -->
+						<label
+							class="flex items-center gap-2 border-b px-2 py-1 text-sm last:border-0"
+							class:text-text-muted={inv.openPaymentBatchId != null}
+						>
 							<input
 								type="checkbox"
 								checked={fSelected.has(inv.id)}
+								disabled={inv.openPaymentBatchId != null}
 								onchange={() => toggle(inv.id)}
 								data-testid="payment-batch-invoice-checkbox"
 							/>
 							<span class="flex-1">{supplierInvoiceLongLabel(inv)} — {inv.contactName}</span>
+							{#if inv.openPaymentBatchId != null}
+								<a
+									class="text-primary underline"
+									href={`/payment-batches/${inv.openPaymentBatchId}`}
+									data-testid="payment-batch-invoice-in-batch"
+								>
+									{i18nMsg('payment-batches-invoice-in-batch', 'Déjà dans le lot n° { $batch }', {
+										batch: inv.openPaymentBatchId,
+									})}
+								</a>
+							{/if}
 							<span class="tabular-nums">{formatBatchTotal(inv.totalAmount)}</span>
 						</label>
 					{/each}
@@ -294,7 +312,7 @@
 					<li>
 						{supplierInvoiceShortLabel(
 							openInvoices.find((i) => i.id === f.supplierInvoiceId) ?? { id: f.supplierInvoiceId },
-						)} — {failedItemLabel(f.errorCode)}
+						)} — {failedItemLabel(f.errorCode, f.details)}
 					</li>
 				{/each}
 			</ul>
@@ -330,7 +348,27 @@
 					<td class="py-2 font-mono">#{b.id}</td>
 					<!-- Story v0171 (#871) : date en forme suisse. -->
 					<td class="py-2">{formatSwissDate(b.requestedExecutionDate)}</td>
-					<td class="py-2">{paymentBatchStatusLabel(b.status)}</td>
+					<td class="py-2">
+						{paymentBatchStatusLabel(b.status)}
+						<!-- Story 89-1 (AC 14) — la marque de l'état du fichier. -->
+						{#if b.pain001FileState === 'downloaded'}
+							<span
+								class="ml-2 text-xs text-text-muted"
+								data-testid="payment-batch-row-file-state"
+								data-state="downloaded"
+							>
+								{i18nMsg('payment-batches-mark-downloaded', 'fichier téléchargé')}
+							</span>
+						{:else if b.pain001FileState === 'unknown'}
+							<span
+								class="ml-2 text-xs text-text-muted"
+								data-testid="payment-batch-row-file-state"
+								data-state="unknown"
+							>
+								{i18nMsg('payment-batches-mark-unknown', 'téléchargement inconnu')}
+							</span>
+						{/if}
+					</td>
 					<td class="py-2 text-right">{formatBatchTotal(b.totalAmount)}</td>
 				</tr>
 			{/each}

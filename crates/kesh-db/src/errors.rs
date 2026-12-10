@@ -51,7 +51,8 @@ pub enum FxAccountReason {
     ForeignCurrency,
     /// Le compte est un compte de chiffre d'affaires (rôle `DefaultRevenue`,
     /// ou désigné `default_revenue_account_id` des réglages de facturation ou
-    /// d'un article) — les gains de change n'y vont pas (CO 959b).
+    /// d'un article, ou compte du loyer d'un bail, Story 80-1a) — les gains de
+    /// change n'y vont pas (CO 959b).
     RevenueAccount,
 }
 
@@ -291,9 +292,10 @@ impl FxDesignation {
 ///
 /// Inventaire **clos** des sites de configuration : les dix rôles, les dix
 /// colonnes désignées des réglages de facturation, le lien d'un compte
-/// bancaire, le compte de produit par défaut d'un article et la contrepartie
-/// d'une règle de réconciliation. Un lien compte **quel que soit l'état** de
-/// l'objet qui désigne (archivé, supprimé logiquement).
+/// bancaire, le compte de produit par défaut d'un article, le compte du loyer
+/// d'un bail (Story 80-1a) et la contrepartie d'une règle de réconciliation.
+/// Un lien compte **quel que soit l'état** de l'objet qui désigne (archivé,
+/// supprimé logiquement).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurrencyUseSite {
     /// Le compte porte un rôle (`AccountRole::as_str`).
@@ -305,6 +307,8 @@ pub enum CurrencyUseSite {
     BankAccount(i64),
     /// Compte de produit par défaut d'un article.
     Product(i64),
+    /// Compte du loyer d'un bail, actif ou archivé (Story 80-1a).
+    Lease(i64),
     /// Contrepartie d'une règle de réconciliation.
     ReconciliationRule(i64),
 }
@@ -321,6 +325,7 @@ impl CurrencyUseSite {
                 serde_json::json!({ "site": "bankAccount", "bankAccountId": id })
             }
             Self::Product(id) => serde_json::json!({ "site": "product", "productId": id }),
+            Self::Lease(id) => serde_json::json!({ "site": "lease", "leaseId": id }),
             Self::ReconciliationRule(id) => {
                 serde_json::json!({ "site": "reconciliationRule", "ruleId": id })
             }
@@ -335,7 +340,8 @@ impl CurrencyUseSite {
 /// sans que rien ne l'ait annoncé. Rendue par
 /// [`DbError::AccountParentDesignated`] ; les codes de `details` reprennent
 /// ceux de [`CurrencyUseSite`] (`invoiceSettings` avec `setting`, `product`
-/// avec `productId`).
+/// avec `productId`, `lease` avec `leaseId`). Inventaire clos : réglages de
+/// facturation, article, bail (Story 80-1a), dans cet ordre de recherche.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParentDesignation {
     /// Désigné dans les réglages de facturation (code de
@@ -349,6 +355,25 @@ pub enum ParentDesignation {
         /// Nom de l'article, pour le message.
         product_name: String,
     },
+    /// Compte du loyer d'un bail, actif ou archivé (le premier par
+    /// identifiant ; Story 80-1a, F18). En boîte : deux chaînes de plus
+    /// grossiraient toute `DbError` (et `AppError`, garde `result_large_err`).
+    Lease(Box<LeaseDesignation>),
+}
+
+/// Le bail qui désigne un compte comme compte du loyer (Story 80-1a, F18) —
+/// [`ParentDesignation::Lease`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaseDesignation {
+    /// Identifiant de la fiche de bail.
+    pub lease_id: i64,
+    /// Libellé de l'objet loué, pour le message.
+    pub object_label: String,
+    /// Nom du locataire, pour distinguer deux baux du même objet.
+    pub tenant_name: String,
+    /// La fiche est active (`false` : archivée) — le message dit la marche
+    /// selon l'état.
+    pub active: bool,
 }
 
 impl DbError {
@@ -399,8 +424,9 @@ impl DbError {
 
 impl ParentDesignation {
     /// La part propre à la désignation des `details` de la réponse :
-    /// `{ designation: "invoiceSettings", setting }` ou `{ designation:
-    /// "product", productId, productName }`.
+    /// `{ designation: "invoiceSettings", setting }`, `{ designation:
+    /// "product", productId, productName }` ou `{ designation: "lease",
+    /// leaseId, objectLabel, tenantName, active }`.
     pub fn details(&self) -> serde_json::Value {
         match self {
             Self::InvoiceSettings(setting) => {
@@ -413,6 +439,13 @@ impl ParentDesignation {
                 "designation": "product",
                 "productId": product_id,
                 "productName": product_name,
+            }),
+            Self::Lease(l) => serde_json::json!({
+                "designation": "lease",
+                "leaseId": l.lease_id,
+                "objectLabel": l.object_label,
+                "tenantName": l.tenant_name,
+                "active": l.active,
             }),
         }
     }
@@ -440,6 +473,96 @@ pub enum RevenueAccountRejection {
     /// Compte non imputable (`postable = FALSE`) **et** différent du compte de
     /// produit par défaut de la société, qui bénéficie de l'exemption D3-bis.
     NotPostable,
+}
+
+/// La raison de refuser un compte de la société comme compte de produit, sur
+/// ses critères lus (Story 80-1a, extraite de la validation des lignes de
+/// facture) — la plus bloquante d'abord : archivé, non `Revenue`, non imputable
+/// sauf s'il est le compte de produit par défaut de la société (`is_default`,
+/// exemption D3-bis). Le cas « introuvable ou d'une autre société » se juge
+/// avant, chez l'appelant, qui n'a alors aucun critère à passer.
+///
+/// Appelée par la validation des lignes de facture et par la fiche de bail
+/// (`is_default = false` : la fiche n'exempte aucun compte, F5).
+pub fn revenue_account_rejection(
+    active: bool,
+    account_type: AccountType,
+    postable: bool,
+    is_default: bool,
+) -> Option<RevenueAccountRejection> {
+    if !active {
+        Some(RevenueAccountRejection::Inactive)
+    } else if account_type != AccountType::Revenue {
+        Some(RevenueAccountRejection::NotRevenue)
+    } else if !postable && !is_default {
+        Some(RevenueAccountRejection::NotPostable)
+    } else {
+        None
+    }
+}
+
+/// Pourquoi le compte du loyer d'une fiche de bail est refusé (Story 80-1a,
+/// F5) — `details.reason` de `LEASE_ACCOUNT_INVALID`. Six raisons : les quatre
+/// de [`RevenueAccountRejection`], la devise étrangère, et le compte de gains ou
+/// de pertes de change désigné (CO 959b : un loyer n'est pas un gain de change).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseAccountReason {
+    /// Introuvable ou d'une autre société, archivé, non produit, non imputable.
+    Rejection(RevenueAccountRejection),
+    /// Le compte est tenu en devise étrangère.
+    ForeignCurrency,
+    /// Le compte est un compte de gains ou de pertes de change, de la société
+    /// (`holder` vide) ou propre au compte en devise `holder` (`(id, numéro)`).
+    FxDifference {
+        /// Gains ou pertes.
+        designation: FxDesignation,
+        /// Le compte en devise qui le désigne, pour une désignation propre.
+        holder: Option<(i64, String)>,
+    },
+}
+
+impl LeaseAccountReason {
+    /// La valeur de `details.reason`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Rejection(RevenueAccountRejection::UnknownOrCrossCompany) => {
+                "UNKNOWN_OR_CROSS_COMPANY"
+            }
+            Self::Rejection(RevenueAccountRejection::Inactive) => "INACTIVE",
+            Self::Rejection(RevenueAccountRejection::NotRevenue) => "NOT_REVENUE",
+            Self::Rejection(RevenueAccountRejection::NotPostable) => "NOT_POSTABLE",
+            Self::ForeignCurrency => "FOREIGN_CURRENCY",
+            Self::FxDifference { .. } => "FX_DIFFERENCE_ACCOUNT",
+        }
+    }
+}
+
+/// Les refus d'une fiche de bail que décide le dépôt, dans sa transaction
+/// (Story 80-1a) ; la route les rend sous les codes `LEASE_*`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseRefusal {
+    /// La fiche est archivée : elle ne se modifie ni ne s'archive (409
+    /// `LEASE_ARCHIVED`).
+    Archived,
+    /// La fiche est active : elle ne se réactive pas (409 `LEASE_NOT_ARCHIVED`).
+    NotArchived,
+    /// Deux lignes de l'historique à la même date, vues par la contrainte
+    /// `uq_lease_rents_lease_date` (course que `kesh-core` n'a pas vue).
+    RentDateDuplicate,
+    /// Le compte du loyer est refusé.
+    AccountInvalid(LeaseAccountReason),
+}
+
+impl LeaseRefusal {
+    /// Le code d'erreur de l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Archived => "LEASE_ARCHIVED",
+            Self::NotArchived => "LEASE_NOT_ARCHIVED",
+            Self::RentDateDuplicate => "LEASE_RENT_DATE_DUPLICATE",
+            Self::AccountInvalid(_) => "LEASE_ACCOUNT_INVALID",
+        }
+    }
 }
 
 /// Un site en défaut lors du contrôle des comptes de produit (Story 16-1a).
@@ -772,7 +895,9 @@ pub enum SupplierUnvalidationBlocker {
     /// rapprochement. `document_id` = la transaction.
     PaidReconciled,
     /// La facture est engagée dans un lot de paiement `generated` : le fichier
-    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord.
+    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord s'il
+    /// n'a jamais été téléchargé ; sinon, un administrateur libère la facture
+    /// du lot (Story 89-1).
     InPaymentBatch,
     /// Facture **annulée alors qu'elle était payée** (Story v0172-annulees,
     /// C-v0172a-5, AC-6) : la trace `supplier_invoice.cancelled` nomme un
@@ -1009,8 +1134,9 @@ pub enum SettlementCancelBlocker {
     NoOpenFiscalYearToday,
     /// Annulation d'une facture fournisseur (Story 25-3-c), **dernier** rang :
     /// la facture est engagée dans un lot de paiement `generated`. Dernier
-    /// parce que le lever est le geste le plus lourd — annuler le lot — et
-    /// qu'il serait vain avant un exercice clos.
+    /// parce que le lever est le geste le plus lourd — annuler le lot, ou, s'il
+    /// a été téléchargé, faire libérer la facture par un administrateur (Story
+    /// 89-1) — et qu'il serait vain avant un exercice clos.
     SupplierInvoiceInPaymentBatch,
 }
 
@@ -1427,6 +1553,11 @@ pub enum DbError {
     /// Entité introuvable (SELECT sans résultat sur une opération qui en attend un).
     #[error("Entité non trouvée")]
     NotFound,
+
+    /// Un refus de la fiche de bail décidé dans la transaction du dépôt (Story
+    /// 80-1a) — rendu par la route sous un code `LEASE_*`.
+    #[error("Fiche de bail refusée : {0:?}")]
+    Lease(LeaseRefusal),
 
     /// Verrouillage optimiste : version en base ≠ version fournie dans l'UPDATE.
     #[error("Conflit de version — l'entité a été modifiée par un autre utilisateur")]
@@ -1956,6 +2087,14 @@ pub enum DbError {
     #[error("Le compte {account_id} ne peut pas recevoir les frais de rappel")]
     DunningFeeAccountInvalid { account_id: i64 },
 
+    /// Des frais de rappel ne s'enregistrent pas sans compte de produit des frais
+    /// de rappel utilisable (Story 90-3, #1876) : création ou modification d'un
+    /// niveau dont les frais dépassent 0.00 alors qu'aucun compte utilisable n'est
+    /// désigné, ou effacement du compte désigné alors qu'un niveau porte des frais.
+    /// HTTP **400** `DUNNING_FEE_ACCOUNT_REQUIRED`.
+    #[error("Des frais de rappel exigent un compte de produit des frais de rappel utilisable")]
+    DunningFeeAccountRequired,
+
     /// Les frais d'un rappel de la facture ont été encaissés (Story 67-1a, D12) :
     /// `Σ invoice_settlements.fee_amount > 0` sur les règlements non annulés. Le
     /// rappel ne s'annule pas ; pour revenir en arrière, on annule d'abord
@@ -2384,8 +2523,8 @@ pub enum DbError {
 
     /// Un brouillon de facture fournisseur garde l'**historique d'un lot de
     /// paiement** (Story v017-4a, AC-9, limite L8) : validé, placé dans un lot
-    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'ordre
-    /// transmis à la banque se garde (`payment_batch_items` en `RESTRICT`) : le
+    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'historique
+    /// du lot se garde (`payment_batch_items` en `RESTRICT`) : le
     /// brouillon ne se supprime pas. → **409**, `details.paymentBatchId`.
     #[error("Brouillon présent dans le lot de paiement {payment_batch_id}")]
     SupplierInvoiceHasPaymentBatchHistory { payment_batch_id: i64 },
@@ -2810,6 +2949,57 @@ pub enum DbError {
     #[error("Le compte bancaire source n'a pas d'IBAN : id={bank_account_id}")]
     PaymentBatchAccountHasNoIban { bank_account_id: i64 },
 
+    /// Story 89-1 (#1873, M-5) — l'annulation **ordinaire** d'un lot dont le
+    /// fichier a été téléchargé, ou dont l'état est inconnu (lot d'avant la
+    /// migration, lot restauré). Rien n'est écrit, quel que soit le rôle : un
+    /// administrateur libère les factures ou annule le lot par
+    /// `cancel-declared`. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_DOWNLOADED`,
+    /// `details { paymentBatchId, downloadedAt, fileState }`.
+    #[error("Le fichier du lot {payment_batch_id} a été téléchargé ({file_state})")]
+    PaymentBatchFileDownloaded {
+        payment_batch_id: i64,
+        downloaded_at: Option<chrono::NaiveDateTime>,
+        file_state: &'static str,
+    },
+
+    /// Story 89-1 (M-5, B3-P1 MEDIUM-1) — l'annulation **par un
+    /// administrateur** d'un lot dont le fichier n'a jamais été téléchargé :
+    /// l'annulation ordinaire suffit. Rien n'est écrit. Mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_FILE_NOT_DOWNLOADED`, `details { paymentBatchId }`.
+    #[error("Le fichier du lot {payment_batch_id} n'a jamais été téléchargé")]
+    PaymentBatchFileNotDownloaded { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7) — le téléchargement du fichier d'un lot annulé. Rien
+    /// n'est écrit ni audité. Mappé vers HTTP `409` `PAYMENT_BATCH_CANCELLED`,
+    /// `details { paymentBatchId }`.
+    #[error("Le lot {payment_batch_id} est annulé : son fichier ne se télécharge plus")]
+    PaymentBatchCancelled { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7, B3-P1 HIGH-1) — le téléchargement du fichier d'un lot
+    /// dont au moins une ligne est libérée : le fichier gardé porte encore la
+    /// facture libérée, qui a pu entrer dans un autre lot. Rien n'est écrit ni
+    /// audité. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_PARTLY_RELEASED`,
+    /// `details { paymentBatchId, releasedCount }`.
+    #[error("Le lot {payment_batch_id} porte {released_count} ligne(s) libérée(s)")]
+    PaymentBatchFilePartlyReleased {
+        payment_batch_id: i64,
+        released_count: i64,
+    },
+
+    /// Story 89-1 (M-4) — la libération d'une ligne refusée. `reason`, évalué
+    /// dans cet ordre : `already_released`, `not_holding`,
+    /// `file_not_downloaded`, `debit_on_statement`, `invoice_not_open`. Rien
+    /// n'est écrit. Mappé vers HTTP `409` `PAYMENT_BATCH_ITEM_NOT_RELEASABLE`,
+    /// `details { paymentBatchId, supplierInvoiceId, reason }`.
+    #[error(
+        "La ligne de la facture {supplier_invoice_id} du lot {payment_batch_id} ne se libère pas : {reason}"
+    )]
+    PaymentBatchItemNotReleasable {
+        payment_batch_id: i64,
+        supplier_invoice_id: i64,
+        reason: &'static str,
+    },
+
     /// Pool épuisé ou timeout d'acquisition (retry-able côté API → 503).
     #[error("Pool de connexions épuisé ou timeout : {0}")]
     ConnectionUnavailable(String),
@@ -3062,6 +3252,7 @@ impl DbError {
     pub fn error_code(&self) -> &'static str {
         match self {
             Self::NotFound => "NOT_FOUND",
+            Self::Lease(refusal) => refusal.code(),
             Self::OptimisticLockConflict => "OPTIMISTIC_LOCK_CONFLICT",
             Self::UniqueConstraintViolation(_) => "UNIQUE_CONSTRAINT_VIOLATION",
             Self::ForeignKeyViolation(_) => "FOREIGN_KEY_VIOLATION",
@@ -3106,6 +3297,7 @@ impl DbError {
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
             Self::DunningFeeAccountNotConfigured => "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
             Self::DunningFeeAccountInvalid { .. } => "DUNNING_FEE_ACCOUNT_INVALID",
+            Self::DunningFeeAccountRequired => "DUNNING_FEE_ACCOUNT_REQUIRED",
             Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
@@ -3154,8 +3346,14 @@ impl DbError {
                 "SUPPLIER_INVOICE_HAS_PAYMENT_BATCH_HISTORY"
             }
             Self::SupplierInvoiceNotUnvalidatable { blocker, .. } => blocker.code(),
-            Self::SupplierInvoiceDuplicate { .. } => "SUPPLIER_INVOICE_DUPLICATE",
-            Self::SupplierInvoiceProbableDuplicate { .. } => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            Self::SupplierInvoiceDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameNumberSameYear
+                    .error_code()
+            }
+            Self::SupplierInvoiceProbableDuplicate { .. } => {
+                crate::repositories::supplier_invoices::DuplicateRule::SameDateSameTotal
+                    .error_code()
+            }
             Self::JournalEntryProbableDuplicate { .. } => "JOURNAL_ENTRY_PROBABLE_DUPLICATE",
             Self::EntryIsReversed => "ENTRY_IS_REVERSED",
             // ⚠️ Repli générique, comme `EntryNotReversable` : le code EXPOSÉ
@@ -3185,6 +3383,11 @@ impl DbError {
             Self::ConfigurationRequired(_) => "CONFIGURATION_REQUIRED",
             Self::BankAccountClosed { .. } => "BANK_ACCOUNT_CLOSED",
             Self::PaymentBatchAccountHasNoIban { .. } => "PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN",
+            Self::PaymentBatchFileDownloaded { .. } => "PAYMENT_BATCH_FILE_DOWNLOADED",
+            Self::PaymentBatchFileNotDownloaded { .. } => "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
+            Self::PaymentBatchCancelled { .. } => "PAYMENT_BATCH_CANCELLED",
+            Self::PaymentBatchFilePartlyReleased { .. } => "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+            Self::PaymentBatchItemNotReleasable { .. } => "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
             Self::ConnectionUnavailable(_) => "CONNECTION_UNAVAILABLE",
             Self::InvalidInput(_) => "INVALID_INPUT",
             Self::Invariant(_) => "INVARIANT_VIOLATION",

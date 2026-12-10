@@ -39,7 +39,7 @@
 	{:else if enTete.key === 'reports-nav-heading-part-named'}
 		{i18nMsg('reports-nav-heading-part-named', 'Du { $from } au { $to } (partie de « { $name } »)', { from: enTete.args.from, to: enTete.args.to, name: enTete.args.name })}
 	{:else if enTete.key === 'reports-nav-heading-several'}
-		{i18nMsg('reports-nav-heading-several', 'Du { $from } au { $to } (exercices { $fiscalYears })', { from: enTete.args.from, to: enTete.args.to, fiscalYears: enTete.args.fiscalYears })}
+		{i18nMsg('reports-nav-heading-several', 'Du { $from } au { $to } (sur les exercices : { $fiscalYears })', { from: enTete.args.from, to: enTete.args.to, fiscalYears: enTete.args.fiscalYears })}
 	{:else}
 		{i18nMsg('reports-nav-heading-outside', 'Du { $from } au { $to } (hors exercice)', { from: enTete.args.from, to: enTete.args.to })}
 	{/if}

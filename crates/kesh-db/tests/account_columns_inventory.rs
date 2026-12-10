@@ -265,6 +265,15 @@ const INVENTAIRE: &[Colonne] = &[
         ]),
         note: "400 ACCOUNT_IN_FOREIGN_CURRENCY (37-1).",
     },
+    // --- Fiche de bail (80-1a) ---------------------------------------------
+    Colonne {
+        colonne: "leases.rent_account_id",
+        preuve: Preuve::Tests(&[
+            "kesh-api/tests/leases_e2e.rs::compte_du_loyer_six_raisons",
+            "kesh-api/tests/leases_e2e.rs::devise_du_compte_du_loyer_refusee",
+        ]),
+        note: "400 LEASE_ACCOUNT_INVALID / FOREIGN_CURRENCY à la fiche ; 409 ACCOUNT_CURRENCY_IN_USE (site lease) au plan comptable (80-1a, F18).",
+    },
     Colonne {
         colonne: "reconciliation_rules.counterparty_account_id",
         preuve: Preuve::Tests(&[

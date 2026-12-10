@@ -1,28 +1,112 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Bienvenue dans Kesh}
+\section{Bienvenue dans Kesh}\label{sec:bienvenue}
+\keshdebuttroisparties
 
-\subsection{Qu'est-ce que Kesh ?}
+%%── 1 ──
+\subsection{Ce que fait Kesh}\label{sec:ce-que-fait-kesh}
 
-Kesh est un logiciel de comptabilité et de gestion conçu pour les PME, indépendants et associations en Suisse. Il vous permet de tenir votre comptabilité en partie double, d'émettre des factures avec QR Bill conformes au standard suisse, d'importer vos relevés bancaires (CAMT.053 et CSV) --- ou de les saisir à la main quand la banque n'en fournit aucun fichier ---, de réconcilier automatiquement vos paiements et de générer tous les rapports légaux nécessaires.
+\keshconcept
 
-\subsection{Pour qui est ce manuel ?}
-
-Ce manuel s'adresse aux utilisateurs finaux : comptables internes d'une PME, indépendants tenant leur propre comptabilité, fiduciaires gérant des dossiers clients, ou trésoriers d'association. Il ne suppose aucune connaissance technique préalable, mais une familiarité avec les concepts comptables de base (débit, crédit, plan comptable, exercice) est nécessaire.
-
-\subsection{Votre responsabilité}\label{sec:responsabilite-utilisateur}
-
-Kesh vous aide à tenir vos livres : il calcule, contrôle et rappelle. Il ne se substitue ni à votre jugement ni à celui de votre comptable. \textbf{La conformité légale de votre comptabilité relève de vous ou de votre comptable, et Kesh ne la garantit pas à lui seul} : les pièces justificatives, la TVA, la durée de conservation des documents et la signature des comptes restent de votre responsabilité. Relisez vos écritures et vos déclarations avant de vous en servir, et faites-les contrôler par un professionnel quand la loi ou l'enjeu l'exige.
-
-\subsection{Conventions du manuel}
+Kesh est un logiciel de comptabilité pour les PME, les indépendants et les associations en Suisse. Il tient une comptabilité en partie double. Il prend aussi en charge~:
 
 \begin{itemize}
-    \item Les \emph{noms d'écrans} et \emph{libellés de boutons} apparaissent en italique.
-    \item Les chemins de navigation utilisent → : \emph{Paramètres} → \emph{Utilisateurs} signifie « cliquer sur Paramètres dans le menu, puis sur Utilisateurs ».
-    \item \keshkey{Ctrl+S} indique une combinaison de touches clavier.
-    \item Les boîtes colorées : \emph{Note} (information), \emph{Astuce}, \emph{Attention} (avertissement).
+    \item les factures, qui portent une QR-facture conforme à la directive suisse (\S\ref{sec:facturation})~;
+    \item les factures fournisseurs et leur paiement (\S\ref{sec:factures-fournisseurs})~;
+    \item l'import des relevés bancaires, en CAMT.053 ou en CSV, ou leur saisie à la main (\S\ref{sec:import-bancaire})~;
+    \item la réconciliation bancaire, qui passe les transactions du relevé en comptabilité (\S\ref{sec:reconciliation})~;
+    \item les rapports~: bilan, compte de résultat, balance des comptes, grand livre, balance âgée, journal et décompte de TVA.
+\end{itemize}
+
+\keshmiseenoeuvre
+
+Commencez par le chapitre \emph{Premiers pas}~: la connexion, le menu et le choix de la langue.
+
+\keshregles
+
+Ce que Kesh ne fait pas~:
+
+\begin{itemize}
+    \item La TVA suisse n'est pas encore complète dans Kesh~: une entreprise assujettie à la TVA ne peut pas encore y tenir ses livres.
+    \item Kesh ne tient qu'une société par installation. Chaque société demande sa propre installation. % R002
+    \item Kesh ne passe pas seul les transactions du relevé. Pour une transaction, il propose au plus une facture ou une règle d'affectation. Vous acceptez la proposition dans l'écran \emph{Réconciliation} (\S\ref{sec:reconciliation}). % R003
+    \item Kesh n'envoie de lui-même ni e-mail ni rappel. Chaque envoi part d'un geste de votre part. Certains états s'affichent dans un bandeau sous l'en-tête~: pour l'administrateur, par exemple, l'échec de la sauvegarde automatique. % R004
+    \item La clôture d'un exercice ne produit aucun rapport. Elle verrouille l'exercice~: plus rien ne s'y enregistre. Le \emph{Comptable} et l'\emph{Administrateur} clôturent un exercice. % R005
+    \item Seul l'\emph{Administrateur} rouvre un exercice, avec un motif (\S\ref{sec:reouverture-exercice}).
+    \item Kesh garde vos données, mais la conservation légale sur dix ans (sauvegardes, export, supports) reste à vous (\S\ref{sec:exports}). % R006
+\end{itemize}
+
+Tous les utilisateurs d'une installation appartiennent à sa société. Un cabinet qui tient plusieurs dossiers installe Kesh une fois par dossier. % R007
+
+%%── 2 ──
+\subsection{Pour qui est ce manuel}
+
+\keshconcept
+
+Ce manuel s'adresse à qui tient la comptabilité d'une PME, d'un indépendant ou d'une association. Il ne demande aucune connaissance technique. Les notions de base de la comptabilité aident~; le glossaire (\S\ref{sec:glossaire-comptable}) explique les mots du métier. Le manuel d'administration, un document séparé, décrit l'installation, la sauvegarde et la restauration.
+
+\keshmiseenoeuvre
+
+Cherchez un sujet dans la table des matières, et un mot dans le glossaire.
+
+\keshregles
+
+Rien à faire~: Kesh l'applique seul.
+
+%%── 3 ──
+\subsection{Votre responsabilité}\label{sec:responsabilite-utilisateur}
+
+\keshconcept
+
+Kesh vous aide à tenir vos livres. Il calcule et contrôle. Il ne remplace ni votre jugement ni celui de votre comptable.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Relisez vos écritures et vos déclarations avant de vous en servir.
+    \item Faites-les contrôler par un professionnel quand la loi ou l'enjeu l'exige.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item \textbf{La conformité légale de votre comptabilité relève de vous ou de votre comptable.} Kesh ne la garantit pas à lui seul. Les pièces justificatives, la TVA, la conservation des documents et la signature des comptes restent à vous. % R001
+\end{itemize}
+
+%%── 4 ──
+\subsection{Lire ce manuel}
+
+\keshconcept
+
+Le manuel suit quatre conventions~:
+
+\begin{itemize}
+    \item Les noms d'écrans, de boutons et de champs s'écrivent en italique~: \emph{Accueil}.
+    \item Une flèche marque un chemin de menu. \emph{Administration} → \emph{Utilisateurs} veut dire «~cliquez sur Administration dans le menu, puis sur Utilisateurs~».
+    \item \keshkey{Échap} désigne une touche du clavier.
+    \item Trois encadrés~: \emph{Note} donne une information, \emph{Astuce} un conseil, \emph{Attention} un avertissement.
 \end{itemize}
 
 \begin{keshnote}
-Ce manuel décrit Kesh version \keshVersion. Les captures d'écran et libellés exacts peuvent varier légèrement selon la version utilisée et les traductions activées. Pour la dernière version du manuel, consultez \keshWebsite.
+Ce manuel est réécrit chapitre par chapitre en langage clair. Déjà réécrits~:
+\begin{itemize}
+    \item \emph{Bienvenue dans Kesh} (\S\ref{sec:bienvenue})~;
+    \item \emph{Premiers pas} (\S\ref{sec:premiers-pas})~;
+    \item \emph{Onboarding} (\S\ref{sec:onboarding})~;
+    \item \emph{Facturation} (\S\ref{sec:facturation})~;
+    \item \emph{Comptabilité analytique} (\S\ref{sec:comptabilite-analytique})~;
+    \item \emph{Export de souveraineté} (\S\ref{sec:exports})~;
+    \item \emph{Traçabilité (journal d'audit)} (\S\ref{sec:tracabilite})~;
+    \item \emph{Conseils d'utilisation au quotidien} (\S\ref{sec:conseils-quotidien}).
+\end{itemize}
+Les autres chapitres gardent leur rédaction ancienne. Ce manuel accompagne Kesh \keshVersion. Les versions publiées et leurs notes se trouvent à l'adresse \keshpath{https://github.com/guycorbaz/kesh/releases}.
 \end{keshnote}
 
+\keshmiseenoeuvre
+
+Lisez d'abord ce chapitre, puis le chapitre \emph{Premiers pas}.
+
+\keshregles
+
+Rien à faire~: Kesh l'applique seul.
+
+\keshfintroisparties

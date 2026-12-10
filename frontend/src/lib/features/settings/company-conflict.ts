@@ -1,6 +1,6 @@
 /**
- * Story 34-6 (#953) — la règle du conflit de version des trois éditions de la société
- * (e-mail, téléphone et site, adresse), dans *Paramètres* → *Organisation*.
+ * Story 34-6 (#953) — la règle du conflit de version des éditions de la société (nom, numéro
+ * IDE, e-mail, téléphone et site, adresse), dans *Paramètres* → *Organisation*.
  *
  * Chaque édition envoie sa saisie avec la version de la société. Un `409
  * OPTIMISTIC_LOCK_CONFLICT` dit que la société a changé depuis : l'écran la relit. Avant
@@ -67,6 +67,28 @@ export function normalizeCountry(value: CompanyFieldValue): string {
 
 /** Les normalisations propres au bloc adresse : le pays seul diffère de la règle commune. */
 export const ADDRESS_NORMALIZERS = { country: normalizeCountry } as const;
+
+/**
+ * Le numéro IDE sous une forme **de comparaison** (Story 96-6, #1959) : rogné, en majuscules,
+ * suffixe `MWST`/`TVA`/`IVA` puis séparateurs (`[\s\-.]`) ôtés, et cette forme n'est rendue que si
+ * elle vaut `CHE` + neuf chiffres. Sinon la saisie rognée est rendue telle quelle.
+ *
+ * ⚠️ Ne sert qu'à comparer, jamais à envoyer : le serveur seul juge la forme et la clé de contrôle.
+ * Ôter les séparateurs sans condition ferait de « - » une chaîne vide, donc un « déjà enregistré »
+ * à tort quand l'IDE a été effacé ailleurs, et une saisie que la garde de navigation ne verrait pas.
+ */
+export function normalizeIde(value: CompanyFieldValue): string {
+	const trimmed = normalizeCompanyValue(value);
+	const compact = trimmed
+		.toUpperCase()
+		.replace(/\s+(MWST|TVA|IVA)$/, '')
+		.replace(/(MWST|TVA|IVA)$/, '')
+		.replace(/[\s\-.]/g, '');
+	return /^CHE[0-9]{9}$/.test(compact) ? compact : trimmed;
+}
+
+/** La normalisation du bloc IDE (Story 96-6). */
+export const IDE_NORMALIZERS = { ideNumber: normalizeIde } as const;
 
 /**
  * Juge un `409` d'une édition de la société, champ par champ. Fonction pure.
@@ -167,10 +189,9 @@ export function adoptionDecision(current: CompanyStamp | null, incoming: Company
 
 /**
  * Classe des champs d'une édition de la société pendant l'envoi et la relecture, où ils sont
- * en lecture seule (C-e346-9). Revue P4 (B4-1 = E4-1 = A4-1) : `bg-input` n'est pas un jeton
- * du thème (`src/app.css`), et Tailwind 4 ne produit aucune règle pour lui. Le fond
- * `surface-alt` seul ne se distingue guère du blanc (1,05:1) ; le texte passe donc aussi en
- * `text-muted` (4,55:1 sur `surface-alt`, au-dessus du seuil AA). Un test vérifie que chaque
+ * en lecture seule (C-e346-9). Le fond `surface-alt` seul ne se distingue guère du blanc
+ * (1,05:1) ; le texte passe donc aussi en `text-text-muted` (5,68:1 sur `surface-alt`, au-dessus
+ * du seuil AA). Un test vérifie que chaque
  * couleur nommée ici est un jeton défini.
  */
 export const PENDING_FIELD_CLASS = 'read-only:bg-surface-alt read-only:text-text-muted read-only:cursor-progress';

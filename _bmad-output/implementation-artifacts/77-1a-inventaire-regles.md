@@ -49,7 +49,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | 19 | La section de paiement | R189-R205 |
 | 20 | Le PDF figé (`sec:pdf-fige`) | R206-R226 |
 | 21 | Envoyer une facture par e-mail (`sec:envoi-email`) | R227-R243 |
-| 22 | Les modèles d'e-mail | R244-R253 |
+| 22 | Les modèles d'e-mail | R244-R253, R456-R458 |
 | 23 | La langue et la civilité du contact | R254-R257 |
 | 24 | L'échéancier | R258-R264 |
 | 25 | Enregistrer un règlement (`sec:reglement-client`) | R265-R283, R421, R423-R425 |
@@ -645,5 +645,6 @@ aucun écart). Source : le diff de l'epic sur `user-manual.tex` (`kesh-gate-logs
 | R426-R429 | rappels : date d'un rappel manuel (D29), champ « Frais de ce rappel », texte retouché (D36) | 30 |
 | R430-R434 | annuler un rappel (D30) : Administrateur, sans écriture, rappel précédent refait foi, refus si frais encaissés, note | 33 |
 | R435-R446 | frais dans les livres (D27, D28, D31, D34) : à l'encaissement, cumul, réémission, TVA, fiche | 33a |
+| R456-R458 | modèles d'e-mail (94-5, #1927) : un modèle enregistré garde son texte et *Restaurer le défaut* le remplace ; texte par défaut du niveau 3 sans mise en demeure ; la mise en demeure s'envoie hors de Kesh | 22 |
 
-Marqueurs distincts du chapitre après report : **443** (421 + 24 − 2).
+Marqueurs distincts du chapitre après report : **443** (421 + 24 − 2) à la date du report ; **recomptés le 2026-12-08 : 455** (`grep -hoE "% R[0-9]+[a-z]?" facturation.tex | sort -u | wc -l`), dont R456-R458 de la 94-5 ; R447 à R455 viennent d'autres stories.

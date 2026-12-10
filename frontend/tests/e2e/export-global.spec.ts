@@ -30,6 +30,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { seedTestState, clearAuthStorage } from './helpers/test-state';
+import { createUser, USER_PASSWORD } from './helpers/api-fixtures';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -48,10 +49,10 @@ test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 });
 
-async function login(page: Page): Promise<void> {
+async function login(page: Page, username = 'admin', password = 'admin123'): Promise<void> {
 	await page.goto('/login');
-	await page.fill('#username', 'admin');
-	await page.fill('#password', 'admin123');
+	await page.fill('#username', username);
+	await page.fill('#password', password);
 	await page.click('button[type="submit"]');
 	await expect(page).toHaveURL('/');
 }
@@ -107,4 +108,34 @@ test('export global ZIP via UI (AC #32)', async ({ page }) => {
 	// AC #25 — bouton redevient enabled post-download
 	await expect(startButton).toBeEnabled({ timeout: 5000 });
 	// Cleanup délégué à `test.afterEach` via `savedZipPath`.
+});
+
+// Story 96-7 (#1982) — l'export contient tout le journal d'audit : réservé au
+// Comptable et à l'Administrateur. Le test d'Administrateur ci-dessus garde l'AC 6 a.
+test("un Comptable voit l'entrée de menu Export global et ouvre l'écran", async ({ page }) => {
+	const comptable = await createUser(page, 'Comptable');
+	await login(page, comptable, USER_PASSWORD);
+
+	await page.getByTestId('nav-group-administration-toggle').click();
+	await expect(page.getByTestId('nav-link-export')).toHaveCount(1);
+	await page.goto('/export');
+	await expect(page).toHaveURL('/export');
+	await expect(page.getByTestId('export-global-start')).toBeVisible();
+});
+
+test("un Consultation ne voit pas l'entrée de menu, et /export le redirige", async ({ page }) => {
+	const lecteur = await createUser(page, 'Consultation');
+	await login(page, lecteur, USER_PASSWORD);
+
+	await page.getByTestId('nav-group-administration-toggle').click();
+	// Anti-vacuité : une entrée du même groupe, visible de tous, est rendue
+	// AVANT qu'on constate l'absence.
+	await expect(page.getByTestId('nav-link-settings')).toHaveCount(1);
+	await expect(page.getByTestId('nav-link-export')).toHaveCount(0);
+
+	// La redirection porte à elle seule la preuve : rien d'autre que la garde
+	// ne mène un Consultation sur `/` depuis `/export`.
+	await page.goto('/export');
+	await expect(page).toHaveURL('/');
+	await expect(page.getByTestId('homepage-card-open-invoices')).toBeVisible();
 });

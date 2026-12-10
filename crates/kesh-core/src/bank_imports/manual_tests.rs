@@ -31,8 +31,8 @@ fn input() -> ManualStatementInput {
         period_from: d("2026-09-01"),
         period_to: d("2026-09-30"),
         statement_number: Some("9/2026".into()),
-        opening_balance: dec!(1000.00),
-        closing_balance: dec!(729.75),
+        opening_balance: Some(dec!(1000.00)),
+        closing_balance: Some(dec!(729.75)),
         lines: vec![
             line("2026-09-03", dec!(320.25), ManualDirection::Debit),
             line("2026-09-15", dec!(50.00), ManualDirection::Credit),
@@ -100,6 +100,7 @@ fn reason_codes_are_pinned_to_the_closed_set() {
         "too_many_decimals",
         "too_many_digits",
         "unknown_direction",
+        "balances_incomplete",
     ];
     let got: std::collections::BTreeSet<&str> = ManualStatementReason::ALL
         .iter()
@@ -185,7 +186,7 @@ fn count_source_variants(name: &str) -> usize {
 #[test]
 fn all_covers_every_declared_variant() {
     let n = count_source_variants("ManualStatementReason");
-    assert_eq!(n, 11, "variantes de ManualStatementReason dans le source");
+    assert_eq!(n, 12, "variantes de ManualStatementReason dans le source");
     assert_eq!(n, ManualStatementReason::COUNT);
     assert_eq!(n, ManualStatementReason::ALL.len());
     let n = count_source_variants("ManualStatementField");
@@ -248,9 +249,27 @@ fn parse_refuses_missing_and_malformed_strings_with_their_field() {
             Box::new(|r| r.period_to = Some("2026-02-30".into())),
             invalid(None, F::PeriodTo, R::InvalidDate),
         ),
+        // 95-1 : un solde vide n'est plus `required` ; seul, il est refusé par
+        // `balances_incomplete` (le solde manquant en champ).
         (
             Box::new(|r| r.opening_balance = Some(" ".into())),
-            invalid(None, F::OpeningBalance, R::Required),
+            invalid(None, F::OpeningBalance, R::BalancesIncomplete),
+        ),
+        (
+            Box::new(|r| r.closing_balance = None),
+            invalid(None, F::ClosingBalance, R::BalancesIncomplete),
+        ),
+        // Un solde mal formé reste une erreur de forme, jamais « sans solde ».
+        (
+            Box::new(|r| r.opening_balance = Some("abc".into())),
+            invalid(None, F::OpeningBalance, R::InvalidNumber),
+        ),
+        (
+            Box::new(|r| {
+                r.opening_balance = Some("abc".into());
+                r.closing_balance = None;
+            }),
+            invalid(None, F::OpeningBalance, R::InvalidNumber),
         ),
         (
             Box::new(|r| r.closing_balance = Some("12,50".into())),
@@ -330,8 +349,81 @@ fn nominal_statement_is_valid_and_summed() {
     let s = validate_manual_statement(&input()).unwrap();
     assert_eq!(s.total_credits, dec!(50.00));
     assert_eq!(s.total_debits, dec!(320.25));
-    assert_eq!(s.computed_closing_balance, dec!(729.75));
+    assert_eq!(s.computed_closing_balance, Some(dec!(729.75)));
     assert_eq!(s.transaction_count, 2);
+}
+
+/// 95-1 (AC2, AC3) : absent, `null`, `""` et blancs valent « sans solde » ;
+/// aucun équilibre n'est contrôlé et la somme calculée est absente.
+#[test]
+fn a_statement_without_balances_is_accepted_and_not_balanced() {
+    for (o, c) in [
+        (None, None),
+        (Some(""), Some("")),
+        (Some("  "), Some("\t")),
+        (None, Some("")),
+    ] {
+        let mut r = raw();
+        r.opening_balance = o.map(Into::into);
+        r.closing_balance = c.map(Into::into);
+        let p = parse_manual_statement(&r).unwrap();
+        assert_eq!((p.opening_balance, p.closing_balance), (None, None));
+        let s = validate_manual_statement(&p).unwrap();
+        assert_eq!(s.total_credits, dec!(50.00));
+        assert_eq!(s.total_debits, dec!(320.25));
+        assert_eq!(s.computed_closing_balance, None);
+        assert_eq!(s.transaction_count, 2);
+    }
+    // `null` JSON ≡ absent (le formulaire envoie `""`).
+    let r: ManualStatementRaw = serde_json::from_str(
+        r#"{"bankAccountId":3,"periodFrom":"2026-09-01","periodTo":"2026-09-30",
+            "openingBalance":null,"closingBalance":null,"lines":[]}"#,
+    )
+    .unwrap();
+    let p = parse_manual_statement(&r).unwrap();
+    assert_eq!((p.opening_balance, p.closing_balance), (None, None));
+}
+
+/// Un 0 saisi est un solde, non une absence ; deux soldes à 0 restent contrôlés.
+#[test]
+fn a_typed_zero_is_a_balance() {
+    let mut r = raw();
+    r.opening_balance = Some("0".into());
+    r.closing_balance = Some("0.00".into());
+    let p = parse_manual_statement(&r).unwrap();
+    assert_eq!(
+        (p.opening_balance, p.closing_balance),
+        (Some(Decimal::ZERO), Some(Decimal::ZERO))
+    );
+    assert!(matches!(
+        validate_manual_statement(&p),
+        Err(ManualStatementError::Unbalanced { .. })
+    ));
+}
+
+/// Un seul solde est refusé, côté domaine aussi ; le solde manquant est le champ.
+#[test]
+fn a_single_balance_is_refused_by_the_domain_validation_too() {
+    let mut i = input();
+    i.opening_balance = None;
+    assert_eq!(
+        validate_manual_statement(&i).unwrap_err(),
+        invalid(
+            None,
+            ManualStatementField::OpeningBalance,
+            ManualStatementReason::BalancesIncomplete
+        )
+    );
+    let mut i = input();
+    i.closing_balance = None;
+    assert_eq!(
+        validate_manual_statement(&i).unwrap_err(),
+        invalid(
+            None,
+            ManualStatementField::ClosingBalance,
+            ManualStatementReason::BalancesIncomplete
+        )
+    );
 }
 
 #[test]
@@ -364,9 +456,9 @@ fn rule_1_period_inverted() {
 #[test]
 fn rule_2_too_many_lines() {
     let mut i = input();
-    i.opening_balance = Decimal::ZERO;
+    i.opening_balance = Some(Decimal::ZERO);
     i.lines = vec![line("2026-09-10", dec!(1), ManualDirection::Credit); 501];
-    i.closing_balance = dec!(501);
+    i.closing_balance = Some(dec!(501));
     assert_eq!(
         validate_manual_statement(&i).unwrap_err(),
         invalid(
@@ -510,7 +602,7 @@ fn rule_5_scale_is_checked_after_normalize_on_the_domain_input() {
     i.lines[1].amount = Decimal::new(50_000, 3);
     assert_eq!(i.lines[1].amount.scale(), 3);
     assert!(validate_manual_statement(&i).is_ok());
-    i.opening_balance = Decimal::new(1_000_000, 3);
+    i.opening_balance = Some(Decimal::new(1_000_000, 3));
     assert!(validate_manual_statement(&i).is_ok());
 }
 
@@ -572,13 +664,13 @@ fn parse_reads_amounts_exactly_and_refuses_long_fractions() {
     r.opening_balance = Some("-0".into());
     r.closing_balance = Some("0.00".into());
     let p = parse_manual_statement(&r).unwrap();
-    assert!(p.opening_balance.is_zero());
+    assert!(p.opening_balance.unwrap().is_zero());
     assert!(validate_manual_statement(&p).is_ok());
     assert_eq!(
         manual_statement_canonical_bytes(&p),
         {
             let mut q = p.clone();
-            q.opening_balance = Decimal::ZERO;
+            q.opening_balance = Some(Decimal::ZERO);
             manual_statement_canonical_bytes(&q)
         },
         "-0 et 0 ont la même empreinte"
@@ -588,7 +680,7 @@ fn parse_reads_amounts_exactly_and_refuses_long_fractions() {
     r.opening_balance = Some("-1250.40".into());
     assert_eq!(
         parse_manual_statement(&r).unwrap().opening_balance,
-        dec!(-1250.40)
+        Some(dec!(-1250.40))
     );
 }
 
@@ -643,10 +735,10 @@ fn lines_are_capped_at_deserialization() {
 fn rule_5_integer_digits_and_balances() {
     let mut i = input();
     i.lines.clear();
-    i.opening_balance = dec!(-9999999999999.99); // treize chiffres, signe libre
+    i.opening_balance = Some(dec!(-9999999999999.99)); // treize chiffres, signe libre
     i.closing_balance = i.opening_balance;
     assert!(validate_manual_statement(&i).is_ok());
-    i.opening_balance = dec!(10000000000000); // quatorze chiffres
+    i.opening_balance = Some(dec!(10000000000000)); // quatorze chiffres
     i.closing_balance = i.opening_balance;
     assert_eq!(
         validate_manual_statement(&i).unwrap_err(),
@@ -657,7 +749,7 @@ fn rule_5_integer_digits_and_balances() {
         )
     );
     let mut i = input();
-    i.closing_balance = dec!(729.755);
+    i.closing_balance = Some(dec!(729.755));
     assert_eq!(
         validate_manual_statement(&i).unwrap_err(),
         invalid(
@@ -672,7 +764,7 @@ fn rule_5_integer_digits_and_balances() {
 #[test]
 fn rule_6_balance_is_exact() {
     let mut i = input();
-    i.closing_balance = dec!(729.76);
+    i.closing_balance = Some(dec!(729.76));
     assert_eq!(
         validate_manual_statement(&i).unwrap_err(),
         ManualStatementError::Unbalanced {
@@ -682,7 +774,7 @@ fn rule_6_balance_is_exact() {
             diff: dec!(0.01),
         }
     );
-    i.closing_balance = dec!(729.74);
+    i.closing_balance = Some(dec!(729.74));
     assert!(matches!(
         validate_manual_statement(&i),
         Err(ManualStatementError::Unbalanced { .. })
@@ -695,6 +787,55 @@ fn rule_6_balance_is_exact() {
 
 fn bytes(i: &ManualStatementInput) -> Vec<u8> {
     manual_statement_canonical_bytes(i)
+}
+
+/// AC7 (95-1) : valeur de **référence** des octets canoniques d'un relevé à
+/// deux soldes, calculée indépendamment (script externe, avant le correctif) et
+/// figée en hexadécimal. Un relevé enregistré avant une mise à jour doit rester
+/// reconnu « identique » : ces octets ne changent pas d'un seul.
+#[test]
+fn canonical_bytes_of_a_two_balance_statement_are_pinned() {
+    let expected = "000000186b6573682d6d616e75616c2d73746174656d656e742d763100000001330000000a323032362d30392d30310000000a323032362d30392d333000000006392f323032360000000431303030000000063732392e373500000001320000000a323032362d30392d303300000000000000054c69676e650000000000000000000000063332302e32350000000564656269740000000a323032362d30392d313500000000000000054c69676e65000000000000000000000002353000000006637265646974";
+    let got: String = bytes(&input()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(got, expected);
+}
+
+/// AC7 (95-1) : un solde absent s'encode par un champ vide, distinct de « 0 » ;
+/// deux relevés sans soldes identiques ont les mêmes octets, et leurs octets
+/// diffèrent de ceux du même relevé à deux soldes.
+#[test]
+fn canonical_bytes_of_an_absent_balance_differ_from_zero() {
+    let mut none = input();
+    none.opening_balance = None;
+    none.closing_balance = None;
+    let mut zero = input();
+    zero.opening_balance = Some(Decimal::ZERO);
+    zero.closing_balance = Some(Decimal::ZERO);
+    assert_ne!(bytes(&none), bytes(&zero), "absent ≠ 0/0");
+    assert_ne!(bytes(&none), bytes(&input()));
+    assert_eq!(bytes(&none), bytes(&none.clone()));
+    // Deux champs vides (longueur 0) à la place des soldes, aucun autre octet changé.
+    let with = bytes(&input());
+    let without = bytes(&none);
+    let balances = {
+        let mut v = Vec::new();
+        push_field(&mut v, "1000");
+        push_field(&mut v, "729.75");
+        v
+    };
+    let blanks = {
+        let mut v = Vec::new();
+        push_field(&mut v, "");
+        push_field(&mut v, "");
+        v
+    };
+    let pos = with
+        .windows(balances.len())
+        .position(|w| w == balances.as_slice())
+        .unwrap();
+    let mut expected = with.clone();
+    expected.splice(pos..pos + balances.len(), blanks);
+    assert_eq!(without, expected);
 }
 
 #[test]
@@ -738,8 +879,14 @@ fn canonical_bytes_are_sensitive_to_every_field() {
             Box::new(|i| i.statement_number = Some("10/2026".into())),
         ),
         ("numéro absent", Box::new(|i| i.statement_number = None)),
-        ("départ", Box::new(|i| i.opening_balance = dec!(1000.01))),
-        ("arrivée", Box::new(|i| i.closing_balance = dec!(729.76))),
+        (
+            "départ",
+            Box::new(|i| i.opening_balance = Some(dec!(1000.01))),
+        ),
+        (
+            "arrivée",
+            Box::new(|i| i.closing_balance = Some(dec!(729.76))),
+        ),
         (
             "date",
             Box::new(|i| i.lines[0].booking_date = d("2026-09-04")),
@@ -831,6 +978,12 @@ fn drafts_carry_manual_format_balances_and_signed_amounts() {
     assert_eq!(h.filename, "saisie-manuelle-2026-09-01-2026-09-30");
     assert_eq!(h.statement_id.as_deref(), Some("9/2026"));
     assert_eq!(h.opening_balance, Some(Money::new(dec!(1000.00))));
+    // 95-1 : sans soldes, l'entête n'en porte aucun (NULL en base).
+    let mut sans = input();
+    sans.opening_balance = None;
+    sans.closing_balance = None;
+    let (hs, _) = manual_statement_to_drafts(&sans, 3, 7, "ab".repeat(32), String::new(), at, 11);
+    assert_eq!((hs.opening_balance, hs.closing_balance), (None, None));
     assert_eq!(h.closing_balance, Some(Money::new(dec!(729.75))));
     assert_eq!(h.transaction_count, 2);
     assert_eq!(

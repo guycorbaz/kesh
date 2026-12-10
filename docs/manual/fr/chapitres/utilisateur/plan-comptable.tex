@@ -29,7 +29,7 @@ Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{
     \item \textbf{Numéro} : par exemple 1020.1 pour un sous-compte de la banque.
     \item \textbf{Nom} : par exemple « UBS compte courant ».
     \item \textbf{Type} : Actif, Passif, Produit ou Charge.
-    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Depuis la version~0.22.0, ne reçoit pas non plus de sous-compte un compte qui \textbf{porte des écritures} --- son solde ne se corrigerait plus ---, ni un compte que la \textbf{facturation} emploie : désigné dans \emph{Administration} → \emph{Facturation} (créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes) ou compte de produit d'un \textbf{article} --- devenu compte de regroupement, il ne serait plus imputable, et la validation des factures ou des règlements qui l'emploient serait refusée. Le message nomme le réglage ou l'article ; désignez-y d'abord un autre compte, ou choisissez un autre parent (\S\ref{sec:reorganiser-plan}). Le champ ne propose pas les comptes qui portent des écritures. Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
+    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Depuis la version~0.22.0, ne reçoit pas non plus de sous-compte un compte qui \textbf{porte des écritures} --- son solde ne se corrigerait plus ---, ni un compte que la \textbf{facturation} emploie : désigné dans \emph{Administration} → \emph{Facturation} (créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes) ou compte de produit d'un \textbf{article}, ou compte du loyer d'un \textbf{bail} --- devenu compte de regroupement, il ne serait plus imputable, et la validation des factures ou des règlements qui l'emploient serait refusée. Le message nomme le réglage, l'article ou le bail ; désignez-y d'abord un autre compte, ou choisissez un autre parent (\S\ref{sec:reorganiser-plan}). Le champ ne propose pas les comptes qui portent des écritures. Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
     \item \textbf{Rôle} : fonction du compte dans l'application (\emph{Créances clients}, \emph{TVA due}, \emph{Capital}, \emph{Résultat de l'exercice}\ldots) ou \emph{Aucun}. Voir la section \emph{Rôles des comptes} ci-dessous.
     \item \textbf{Postable} : décocher pour un compte de regroupement (compte titre) sur lequel on ne saisit pas d'écriture.
     \item \textbf{Compte miroir} : \emph{Aucun}, ou le compte de présentation sur lequel le solde de ce compte paraîtra s'il est de sens inverse (\S\ref{sec:compte-miroir}).
@@ -65,8 +65,8 @@ sous-comptes (un compte ne se range pas sous lui-même), ni les comptes qui port
 Kesh refuse aussi, comme à la création, un parent archivé et un compte de différence de change,
 le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
 PayPal, Wise ou Stripe), qui reçoit des écritures automatiques, et --- depuis la version~0.22.0
---- un compte désigné dans \emph{Administration} → \emph{Facturation} ou compte de produit d'un
-article, qui doit rester imputable~; le message dit lequel. Depuis la version~0.22.0, la
+--- un compte désigné dans \emph{Administration} → \emph{Facturation}, compte de produit d'un
+article ou compte du loyer d'un bail, qui doit rester imputable~; le message dit lequel. Depuis la version~0.22.0, la
 \emph{création} d'un compte refuse elle aussi un parent qui porte des écritures. Pour restructurer autour d'un tel compte, voir \S\ref{sec:reorganiser-plan}.
 
 \begin{keshwarning}
@@ -104,7 +104,7 @@ En multi-devises, désignez 6950.1 comme compte des gains \textbf{et} des pertes
 \paragraph{Ce qui est refusé tant qu'un compte est miroir.} Tant qu'au moins un compte le désigne, un compte miroir n'accepte \textbf{aucune écriture} (il est non postable), \textbf{ne redevient pas postable}, \textbf{ne change pas de type}, \textbf{ne reçoit pas de rôle}, \textbf{ne reçoit pas de sous-compte} (ni à la création d'un compte sous lui, ni en changeant le parent d'un compte, ni par \emph{Créer des groupes}) et \textbf{ne s'archive pas} (voir \emph{Suppression d'un compte}) ; le message nomme les comptes qui le désignent. Retirez d'abord le lien (\emph{Aucun}) sur chacun d'eux.
 
 \begin{keshwarning}
-\textbf{Ne choisissez pas comme miroir un compte que les réglages de facturation, un article ou une règle de rapprochement désignent.} Un compte miroir est non postable : le flux qui l'emploierait --- une facture, une facture fournisseur, un rapprochement --- serait refusé, et le message nommerait le compte. Désignez d'abord un autre compte dans ces réglages.
+\textbf{Ne choisissez pas comme miroir un compte que les réglages de facturation, un article, un bail ou une règle de rapprochement désignent.} Un compte miroir est non postable : le flux qui l'emploierait --- une facture, une facture fournisseur, un rapprochement --- serait refusé, et le message nommerait le compte. Désignez d'abord un autre compte dans ces réglages.
 \end{keshwarning}
 \subsection{Créer des groupes d'après les numéros}\label{sec:creer-groupes}
 
@@ -146,9 +146,9 @@ trois zones. \textbf{Rien n'est créé ni déplacé avant votre confirmation.}
     le refuse aussi à la confirmation, et quand on y range un compte dessous, à la création d'un
     compte comme à \emph{Modifier le compte}. Ranger ces comptes \emph{dans} un groupe reste possible : ils restent imputables.
     De même, depuis la version~0.22.0, un compte désigné dans \emph{Administration} →
-    \emph{Facturation} ou compte de produit d'un article ne devient pas groupe~: la page ne le
-    signale pas d'avance, Kesh le refuse à la confirmation, avec un message qui nomme le réglage ou
-    l'article~; rangé \emph{dans} un groupe, il reste imputable.
+    \emph{Facturation}, compte de produit d'un article ou compte du loyer d'un bail ne devient pas
+    groupe~: la page ne le signale pas d'avance, Kesh le refuse à la confirmation, avec un message
+    qui nomme le réglage, l'article ou le bail~; rangé \emph{dans} un groupe, il reste imputable.
     \textbf{Un compte miroir ne devient jamais un groupe} non plus (\S\ref{sec:compte-miroir}) : ni groupe réutilisé, ni
     parent d'un groupe créé ; la page le signale par une erreur qui nomme les comptes qui le désignent, et ne l'offre
     pas comme parent.
@@ -233,18 +233,24 @@ On ne transforme donc pas l'ancien compte en groupe~: on le remplace, en trois t
 \end{enumerate}
 
 \paragraph{Un compte désigné par la facturation.} Un compte désigné dans \emph{Administration} →
-\emph{Facturation}, ou compte de produit d'un article du \emph{Catalogue}, doit rester imputable~:
+\emph{Facturation}, compte de produit d'un article du \emph{Catalogue} ou compte du loyer d'un
+\textbf{bail} (fiche active ou archivée), doit rester imputable~:
 il ne devient pas parent, même sans écriture (\texttt{ACCOUNT\_\allowbreak PARENT\_\allowbreak
-DESIGNATED}~; le message nomme le réglage ou l'article et renvoie lui aussi à cette section).
+DESIGNATED}~; le message nomme le réglage, l'article ou le bail --- son objet et son locataire ---
+et renvoie lui aussi à cette section). Kesh cherche dans cet ordre~: réglages, articles, baux~;
+le premier trouvé est nommé.
 \textbf{On change d'abord la désignation, puis on restructure}~: désignez un autre compte dans le
-réglage, ou changez le compte de produit de l'article, puis suivez la marche ci-dessus --- ou,
-si l'ancien compte ne porte aucune écriture, choisissez-le directement comme parent.
+réglage, ou changez le compte de produit de l'article, ou le compte du loyer du bail --- si sa
+fiche est archivée, il faut la réactiver, changer son compte, puis l'archiver de nouveau, une
+fiche archivée ne se modifiant pas~; sinon, changez simplement son compte ---, puis suivez la
+marche ci-dessus --- ou, si l'ancien compte ne porte aucune écriture, choisissez-le directement
+comme parent.
 
 \subsection{Suppression d'un compte}\label{sec:suppression-compte}
 
 Un compte ne peut être supprimé que s'il n'a aucune écriture ni sous-compte. Sinon, vous pouvez l'\textbf{archiver} (le compte reste visible dans les écritures historiques mais n'est plus proposé à la saisie).
 
-Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Depuis la version~0.22.0, elle est aussi refusée, comme la création d'un sous-compte, si son compte parent --- repassé imputable pendant l'archivage --- \textbf{porte des écritures}, en CHF compris, ou s'il est \textbf{désigné dans \emph{Administration} → \emph{Facturation}} ou compte de produit d'un \textbf{article}~; le sous-compte reste archivé, et le message nomme le compte parent et ce qui le retient. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
+Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Depuis la version~0.22.0, elle est aussi refusée, comme la création d'un sous-compte, si son compte parent --- repassé imputable pendant l'archivage --- \textbf{porte des écritures}, en CHF compris, ou s'il est \textbf{désigné dans \emph{Administration} → \emph{Facturation}}, compte de produit d'un \textbf{article} ou compte du loyer d'un \textbf{bail}~; le sous-compte reste archivé, et le message nomme le compte parent et ce qui le retient. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
 
 \paragraph{Archiver un compte miroir.} Un compte qui est le compte miroir d'au moins un compte ne s'archive pas : le dialogue d'archivage le dit, nomme les comptes qui le désignent, et ne propose que \emph{Annuler}. Retirez d'abord le lien sur chacun d'eux (\emph{Modifier le compte}, \textbf{Compte miroir} : \emph{Aucun}), puis archivez. Si l'un de ces comptes est \textbf{archivé}, il ne se modifie pas : le message vous dit de le \textbf{réactiver} d'abord (\emph{Afficher les archivés}, \textbf{Réactiver}), puis de retirer son lien, avant d'archiver le compte miroir.
 
@@ -256,7 +262,7 @@ Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut 
 Ce n'est pas bloquant : la marche à suivre est de \textbf{réactiver} le compte, d'émettre l'avoir, puis de le \textbf{ré-archiver}. Les deux mouvements étant journalisés, la manœuvre reste traçable.
 \end{keshwarning}
 
-\paragraph{Archiver un compte désigné dans les paramètres.} Si le compte est désigné dans \emph{Administration} → \emph{Facturation} --- créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes ---, le dialogue d'archivage vous le dit, nomme les réglages concernés et dit ce que l'archivage entraîne. Rien n'est archivé tant que vous n'avez pas cliqué sur \textbf{Archiver quand même}. Ce choix reste possible, y compris pour un comptable, qui ne peut pas changer ces paramètres (un administrateur voit un lien pour y aller)~: une société qui n'accorde pas d'escompte peut vouloir ranger ce compte, désigné d'office. \textbf{Le réglage ne bouge pas}~: le compte archivé y reste désigné. \textbf{Tant que ce compte est archivé, toute écriture qui l'emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.} Un compte archivé n'empêche pas d'enregistrer les autres paramètres, et il reste affiché dans son champ, marqué «~(archivé)~»~: seul le fait de \emph{choisir} un compte archivé est refusé.
+\paragraph{Archiver un compte désigné dans les paramètres.} Si le compte est désigné dans \emph{Administration} → \emph{Facturation} --- créance, produit, TVA (TVA due, TVA récupérable et décompte de TVA), créanciers, arrondi, escompte, frais bancaires, pertes --- ou, pour le compte de produit des frais de rappel, dans \emph{Paramètres} → \emph{Rappels débiteurs}, le dialogue d'archivage vous le dit, nomme les réglages concernés (le compte de produit des frais de rappel s'y lit sous ce nom) et dit ce que l'archivage entraîne. Rien n'est archivé tant que vous n'avez pas cliqué sur \textbf{Archiver quand même}. Ce choix reste possible, y compris pour un comptable, qui ne peut pas changer ces paramètres (un administrateur voit un lien pour y aller, qui mène à l'écran \emph{Facturation} --- y compris pour le compte de produit des frais de rappel, qui se règle dans \emph{Paramètres} → \emph{Rappels débiteurs})~: une société qui n'accorde pas d'escompte peut vouloir ranger ce compte, désigné d'office. \textbf{Le réglage ne bouge pas}~: le compte archivé y reste désigné. \textbf{Tant que ce compte est archivé, toute écriture qui l'emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.} Un compte archivé n'empêche pas d'enregistrer les autres paramètres, et il reste affiché dans son champ, marqué «~(archivé)~»~: seul le fait de \emph{choisir} un compte archivé est refusé.
 
 \subsection{Rôles des comptes}
 

@@ -59,7 +59,7 @@
  *
  * Une entrée est `{ fichier, fragment, motif, lignes? }` ; `lignes` (défaut 1) est le nombre de lignes
  * **identiques** qu'elle couvre (`premier-exercice.ts`, deux fois `const d = new Date(2000, 0, 1);`). Le
- * format d'un instant passe par `formatInstant` (`reports.api.ts`), à l'heure de Zurich. **Angles morts
+ * format d'un instant passe par `formatInstant` (`swiss-date.ts`), à l'heure de Zurich. **Angles morts
  * assumés** : un alias (`const F = Intl.DateTimeFormat; new F(…)`, `const D = Date; new D(x)`), un jeton
  * coupé (`Intl.DateTime\nFormat(`), `Reflect.construct(Date, [x])`, `Temporal`, `new window.Date(x)`,
  * `new self.Date(x)`, `new Date (x)`, les composants calendaires du poste (`.getFullYear(`, `.getMonth(`, `.getDate(`,
@@ -473,11 +473,6 @@ function releverInstants(sources: Map<string, string>): Releve[] {
  */
 const ALLOWLIST_INSTANTS: Entree[] = [
 	{
-		fichier: 'routes/(app)/settings/api-keys/+page.svelte',
-		fragment: 'return new Date(utc).getTime() < Date.now();',
-		motif: 'comparaison d’instants (`Z` ajouté), indépendante du fuseau ; copie de lecture, I1',
-	},
-	{
 		fichier: 'routes/(app)/users/+page.svelte',
 		fragment: '`new Date(iso)` le',
 		motif: 'commentaire',
@@ -506,10 +501,10 @@ const ALLOWLIST_INSTANTS: Entree[] = [
 	{
 		fichier: 'lib/shared/utils/swiss-date.ts',
 		fragment: "const d = new Date(`${m[1]}T${m[2]}${m[3] ?? 'Z'}`);",
-		motif: 'module de référence : `instantDuServeur`, la seule lecture « naïf = UTC », décalage honoré',
+		motif: 'module de référence : `instantDuServeur`, la lecture « naïf = UTC » partagée, décalage honoré',
 	},
 	{
-		fichier: 'lib/features/reports/reports.api.ts',
+		fichier: 'lib/shared/utils/swiss-date.ts',
 		fragment: 'formateur = new Intl.DateTimeFormat(locale, {',
 		motif: "module de référence : le formateur de `formatInstant`, `timeZone: ZONE_SUISSE`, mis en cache",
 	},

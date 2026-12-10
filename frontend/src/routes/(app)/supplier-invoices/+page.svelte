@@ -8,8 +8,8 @@
 	 * pour les rôles qui peuvent créer (Comptable+).
 	 *
 	 * Story v017-4b (#849, #831 ; AC-21) :
-	 * - le statut s'affiche en **badge** — « Brouillon », « Validée » (l'état stocké
-	 *   `open`, décision Q4), « Payée », « Annulée » ;
+	 * - le statut s'affiche en **pastille** (`StatusBadge`, Story 98-1) — « Brouillon »,
+	 *   « Validée » (l'état stocké `open`, décision Q4), « Payée », « Annulée » ;
 	 * - les factures **annulées** sont masquées par défaut (C-v017-4-14, C-v017-4-21) : la
 	 *   liste demande `?status=draft,open,paid` ; la case « Afficher les factures
 	 *   annulées » la relit sans filtre. Leur écriture d'achat et sa contre-passation
@@ -37,7 +37,15 @@
 	import { page } from '$app/state';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { listSupplierInvoices } from '$lib/features/supplier-invoices/supplier-invoices.api';
+	import { Amount } from '$lib/components/ui/amount';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { Button } from '$lib/components/ui/button';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { Pagination } from '$lib/components/ui/pagination';
+	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Plus } from '@lucide/svelte';
 	import { supplierInvoiceStatusLabel } from '$lib/features/supplier-invoices/supplier-invoice-helpers';
+	import { supplierInvoiceStatusTone } from '$lib/features/supplier-invoices/supplier-invoice-status-tone';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import type {
@@ -152,20 +160,6 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
 
-	/** Classe du badge de statut : le brouillon se distingue, l'annulée s'efface. */
-	function badgeClass(status: SupplierInvoiceStatus): string {
-		switch (status) {
-			case 'draft':
-				// Revue P1 : `bg-warning-soft` n'est défini nulle part (#645) ; le fond
-				// pâle se dit par le jeton défini `warning` à 10 %.
-				return 'border-warning bg-warning/10';
-			case 'cancelled':
-				return 'border-border text-text-muted';
-			default:
-				return 'border-border';
-		}
-	}
-
 	/**
 	 * Revue P1 (B-4 = E-8) — le jeton de la dernière lecture : deux bascules rapprochées de
 	 * la case lancent deux lectures ; seule la réponse de la plus récente s'affiche, sans
@@ -226,20 +220,16 @@
 	<title>{i18nMsg('supplier-invoices-title', 'Factures fournisseurs')} — Kesh</title>
 </svelte:head>
 
-<div class="mb-6 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold">
-		{i18nMsg('supplier-invoices-title', 'Factures fournisseurs')}
-	</h1>
-	{#if canWrite}
-		<a
-			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
-			data-testid="supplier-invoice-new"
-			href="/supplier-invoices/new"
-		>
-			{i18nMsg('supplier-invoices-new', 'Enregistrer une facture')}
-		</a>
-	{/if}
-</div>
+<PageHeader title={i18nMsg('supplier-invoices-title', 'Factures fournisseurs')}>
+	{#snippet actions()}
+		{#if canWrite}
+			<Button data-testid="supplier-invoice-new" href="/supplier-invoices/new">
+				<Plus class="h-4 w-4" aria-hidden="true" />
+				{i18nMsg('supplier-invoices-new', 'Enregistrer une facture')}
+			</Button>
+		{/if}
+	{/snippet}
+</PageHeader>
 
 {#if statusFilter}
 	<div
@@ -292,7 +282,7 @@
 {:else if items.length === 0}
 	<!-- Revue de code P1 (B-4 = E-4) : le message dit ce qui est vide — le filtre, la liste
 	     sans les annulées, ou toute la liste. -->
-	<p class="text-sm text-text-muted" data-testid="supplier-invoices-empty">
+	<EmptyState data-testid="supplier-invoices-empty">
 		{#if searchTerm}
 			{i18nMsg('supplier-invoices-empty-search', 'Aucune facture ne correspond à « { $term } ».', {
 				term: searchTerm,
@@ -309,7 +299,7 @@
 		{:else}
 			{i18nMsg('supplier-invoices-empty', 'Aucune facture fournisseur enregistrée.')}
 		{/if}
-	</p>
+	</EmptyState>
 {:else}
 	<table class="w-full border-collapse text-sm" data-testid="supplier-invoices-table">
 		<thead>
@@ -356,44 +346,28 @@
 						{inv.dueDate ? formatSwissDate(inv.dueDate) : '—'}
 					</td>
 					<td class="py-2">
-						<span
-							class="inline-block rounded border px-2 py-0.5 text-xs {badgeClass(inv.status)}"
+						<StatusBadge
+							tone={supplierInvoiceStatusTone(inv.status)}
+							label={supplierInvoiceStatusLabel(inv.status)}
 							data-testid="supplier-invoice-status-badge"
-							data-status={inv.status}>{supplierInvoiceStatusLabel(inv.status)}</span
-						>
+							data-status={inv.status}
+						/>
 					</td>
 					<td class="py-2 text-right" data-testid="supplier-invoice-row-total"
-						>{formatExactAmount(inv.totalAmount)}</td
+						><Amount value={formatExactAmount(inv.totalAmount)} /></td
 					>
 				</tr>
 			{/each}
 		</tbody>
 	</table>
-	<div class="mt-4 flex items-center justify-between text-sm text-text-muted">
-		<span data-testid="supplier-invoices-count">
-			{total > 1
-				? i18nMsg('supplier-invoices-count-other', '{ $count } factures', { count: total })
-				: i18nMsg('supplier-invoices-count-one', '{ $count } facture', { count: total })}
-		</span>
-		<div class="flex gap-2">
-			<button
-				type="button"
-				class="rounded border border-border px-3 py-1 disabled:opacity-50"
-				data-testid="supplier-invoices-prev"
-				disabled={offset === 0}
-				onclick={() => navigate({ offset: String(Math.max(0, offset - limit)) })}
-			>
-				{i18nMsg('common-previous', 'Précédent')}
-			</button>
-			<button
-				type="button"
-				class="rounded border border-border px-3 py-1 disabled:opacity-50"
-				data-testid="supplier-invoices-next"
-				disabled={offset + limit >= total}
-				onclick={() => navigate({ offset: String(offset + limit) })}
-			>
-				{i18nMsg('common-next', 'Suivant')}
-			</button>
-		</div>
-	</div>
+	<Pagination
+		{total}
+		{offset}
+		{limit}
+		count={total > 1
+			? i18nMsg('supplier-invoices-count-other', '{ $count } factures', { count: total })
+			: i18nMsg('supplier-invoices-count-one', '{ $count } facture', { count: total })}
+		onoffset={(o) => navigate({ offset: String(o) })}
+		data-testid="supplier-invoices"
+	/>
 {/if}

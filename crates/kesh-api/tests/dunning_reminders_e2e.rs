@@ -366,6 +366,15 @@ async fn manual_reminder_level_jump_and_guards(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
+    // Story 90-3 (#1876) : les niveaux d'origine sont sans frais ; ceux du niveau 3 sont
+    // posés directement (donnée de l'administrateur), pour garder le snapshot des frais.
+    sqlx::query(
+        "UPDATE dunning_levels SET fee_amount = 40 WHERE company_id = ? AND level_number = 3",
+    )
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
     let inv = validated_invoice(&pool, cid, contact, fy, 40).await;
 
     // Rappel manuel niveau 3 (saut direct, D18) → 201, current_level avance à 3.

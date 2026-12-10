@@ -44,6 +44,17 @@ pub struct CreditNote {
     pub updated_at: NaiveDateTime,
 }
 
+/// Une ligne de la **liste** des avoirs (Story 90-1, #1874) : l'avoir et son TTC,
+/// calculé par la requête (lignes TTC + arrondi recopié), jamais stocké.
+/// `CreditNote` reste inchangé pour ses autres lecteurs (détail, sauvegarde).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct CreditNoteListItem {
+    #[sqlx(flatten)]
+    pub credit_note: CreditNote,
+    /// Total TVA comprise, arrondi recopié de la facture compris.
+    pub total_ttc: Decimal,
+}
+
 /// Ligne d'avoir persistée (snapshot d'une ligne de facture).
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]

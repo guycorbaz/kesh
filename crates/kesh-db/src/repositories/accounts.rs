@@ -21,8 +21,8 @@ use crate::entities::account::{
 use crate::entities::audit_log::NewAuditLogEntry;
 use crate::errors::{
     AccountGroupReason, AccountIsMirrorReason, CurrencyUseSite, DbError, FxAccountField,
-    FxAccountReason, FxDesignation, GroupStepError, MirrorReason, MirrorSourceAccount,
-    ParentDesignation, map_db_error,
+    FxAccountReason, FxDesignation, GroupStepError, LeaseDesignation, MirrorReason,
+    MirrorSourceAccount, ParentDesignation, map_db_error,
 };
 use crate::repositories::{audit_log, company_invoice_settings};
 
@@ -2737,7 +2737,8 @@ pub struct FxAccountCheck {
 /// conversion), sans devise (`foreignCurrency`), et — gains et pertes seulement
 /// — ni au rôle `DefaultRevenue`, ni désigné compte de produit par défaut
 /// (`revenueAccount`, CO 959b ; `revenue_designated` dit si les réglages de
-/// facturation ou un article le désignent). Les autres désignations (arrondi,
+/// facturation, un article ou un bail — compte du loyer, Story 80-1a — le
+/// désignent). Les autres désignations (arrondi,
 /// frais bancaires…) restent admises.
 pub fn fx_account_rejection(
     field: FxAccountField,
@@ -2798,7 +2799,9 @@ pub fn fx_account_rejection(
 /// `accounts`) : les réglages de facturation `LOCK IN SHARE MODE` (s'il y a un
 /// compte de gains ou de pertes à juger), puis les comptes, en une requête
 /// triée par `id`, sous `lock`, puis les articles qui les désignent compte de
-/// produit (`LOCK IN SHARE MODE`). L'appelant qui verrouille `companies` ou des
+/// produit (`LOCK IN SHARE MODE`), puis les baux qui les désignent compte du
+/// loyer (Story 80-1a, F18 ; `LOCK IN SHARE MODE`, par l'index forcé
+/// `idx_leases_rent_account`). L'appelant qui verrouille `companies` ou des
 /// exercices le fait **avant**. Aucune lecture simple ne précède ces lectures
 /// verrouillantes dans la fonction (REPEATABLE READ : une lecture simple
 /// figerait l'instantané avant l'attente des verrous).
@@ -2874,10 +2877,31 @@ pub async fn check_fx_accounts_in_tx(
         product_revenue = query.fetch_all(&mut *conn).await.map_err(map_db_error)?;
     }
 
+    // 4. Les baux qui désignent l'un d'eux compte du loyer, en partage (Story
+    // 80-1a, F18 : un loyer est un produit, non un écart de change). Une seule
+    // colonne, par son index forcé : aucun `OR`.
+    let mut lease_revenue: Vec<i64> = Vec::new();
+    if !revenue_ids.is_empty() {
+        let placeholders = std::iter::repeat_n("?", revenue_ids.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT DISTINCT rent_account_id FROM leases FORCE INDEX (idx_leases_rent_account) \
+             WHERE company_id = ? AND rent_account_id IN ({placeholders}) \
+             LOCK IN SHARE MODE"
+        );
+        let mut query = sqlx::query_scalar::<_, i64>(&sql).bind(company_id);
+        for id in &revenue_ids {
+            query = query.bind(id);
+        }
+        lease_revenue = query.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    }
+
     for check in checks {
         let account = accounts.iter().find(|a| a.id == check.account_id);
         let revenue_designated = settings_revenue == Some(check.account_id)
-            || product_revenue.contains(&check.account_id);
+            || product_revenue.contains(&check.account_id)
+            || lease_revenue.contains(&check.account_id);
         if let Some(reason) =
             fx_account_rejection(check.field, company_id, account, revenue_designated)
         {
@@ -3300,6 +3324,28 @@ pub async fn currency_in_share_mode(
     .map_err(map_db_error)
 }
 
+/// Les critères d'un compte de produit (`active`, `account_type`, `postable`)
+/// d'un compte de la société, lus **`LOCK IN SHARE MODE`** — `None` si la ligne
+/// est absente ou d'une autre société (Story 80-1a, compte du loyer d'un bail,
+/// jugé par [`crate::errors::revenue_account_rejection`]). Sous REPEATABLE
+/// READ, une lecture simple ouvrirait l'instantané avant l'attente du verrou
+/// et accepterait un compte qu'un geste concurrent archive.
+pub async fn revenue_criteria_in_share_mode(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Option<(bool, AccountType, bool)>, DbError> {
+    sqlx::query_as::<_, (bool, AccountType, bool)>(
+        "SELECT active, account_type, postable FROM accounts \
+         WHERE id = ? AND company_id = ? LOCK IN SHARE MODE",
+    )
+    .bind(account_id)
+    .bind(company_id)
+    .fetch_optional(conn)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Refuse, parmi les comptes d'une **pièce** (lignes de facture, d'avoir, de
 /// facture fournisseur ; compte de règlement), le premier compte **en devise**,
 /// par identifiant croissant (Story 37-3a, AC-5) → 400
@@ -3398,7 +3444,10 @@ async fn refuse_bank_linked_parent_in_tx(
 /// escompte, frais bancaires, pertes sur créances — le premier dans l'ordre de
 /// [`company_invoice_settings::DESIGNATED_ACCOUNT_COLUMNS`]), puis compte de
 /// produit par défaut d'un article, **actif ou archivé** (un article archivé se
-/// réactive ; le premier par identifiant) → [`DbError::AccountParentDesignated`].
+/// réactive ; le premier par identifiant), puis compte du loyer d'un bail,
+/// actif ou archivé (Story 80-1a, F18 ; le premier par identifiant) →
+/// [`DbError::AccountParentDesignated`]. Ordre de recherche : réglages →
+/// article → bail ; le premier trouvé donne le message.
 /// Devenu parent, le compte passerait non imputable, et la validation d'une
 /// facture ou d'un règlement qui l'emploie serait refusée (`400
 /// ACCOUNT_NOT_POSTABLE`) sans que rien ne l'ait annoncé.
@@ -3409,7 +3458,8 @@ async fn refuse_bank_linked_parent_in_tx(
 /// **Verrous** : l'appelant tient les réglages de facturation en partage
 /// (avant le `FOR UPDATE` du parent) ; ils sont relus ici en partage, puis les
 /// articles en lecture verrouillante par l'index
-/// `idx_products_default_revenue_account` — un article qui désigne le parent
+/// `idx_products_default_revenue_account`, puis les baux par l'index forcé
+/// `idx_leases_rent_account` — un article ou un bail qui désigne le parent
 /// pendant le geste attend sa fin, ou est vu.
 async fn refuse_designated_parent_in_tx(
     conn: &mut sqlx::MySqlConnection,
@@ -3425,12 +3475,15 @@ async fn refuse_designated_parent_in_tx(
     .next()
     {
         Some(setting) => Some(ParentDesignation::InvoiceSettings(setting)),
-        None => first_product_designating_in_tx(&mut *conn, company_id, parent_id)
-            .await?
-            .map(|(product_id, product_name)| ParentDesignation::Product {
+        None => match first_product_designating_in_tx(&mut *conn, company_id, parent_id).await? {
+            Some((product_id, product_name)) => Some(ParentDesignation::Product {
                 product_id,
                 product_name,
             }),
+            None => first_lease_designating_in_tx(&mut *conn, company_id, parent_id)
+                .await?
+                .map(|l| ParentDesignation::Lease(Box::new(l))),
+        },
     };
     match designation {
         Some(designation) => Err(DbError::AccountParentDesignated {
@@ -3447,7 +3500,8 @@ async fn refuse_designated_parent_in_tx(
 /// le compte de produit par défaut — `(id, nom)` —, en lecture verrouillante
 /// par l'index `idx_products_default_revenue_account`. Partagé par la garde des
 /// parents ([`refuse_designated_parent_in_tx`], #1431) et celle de la devise
-/// ([`currency_use_site_in_tx`]).
+/// ([`currency_use_site_in_tx`]) ; son pendant pour les baux est
+/// [`first_lease_designating_in_tx`] (Story 80-1a), cherché juste après lui.
 async fn first_product_designating_in_tx(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -3462,6 +3516,47 @@ async fn first_product_designating_in_tx(
     .fetch_optional(conn)
     .await
     .map_err(map_db_error)
+}
+
+/// Le premier bail (par identifiant, actif ou archivé) dont `account_id` est le
+/// compte du loyer (Story 80-1a, F18) — patron de
+/// [`first_product_designating_in_tx`]. Lecture verrouillante de `leases`
+/// **seule**, par l'index forcé `idx_leases_rent_account` (une jointure
+/// verrouillerait aussi la ligne du contact) ; le nom du locataire vient d'une
+/// **seconde** lecture, simple, de `contacts`. Partagé par la garde des parents
+/// ([`refuse_designated_parent_in_tx`]) et celle de la devise
+/// ([`currency_use_site_in_tx`]), qui le cherchent juste après l'article.
+async fn first_lease_designating_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Option<LeaseDesignation>, DbError> {
+    let Some((lease_id, object_label, contact_id, active)) =
+        sqlx::query_as::<_, (i64, String, i64, bool)>(
+            "SELECT id, object_label, contact_id, active FROM leases \
+             FORCE INDEX (idx_leases_rent_account) \
+             WHERE rent_account_id = ? AND company_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
+        )
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?
+    else {
+        return Ok(None);
+    };
+    let tenant_name: String = sqlx::query_scalar("SELECT name FROM contacts WHERE id = ?")
+        .bind(contact_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?
+        .unwrap_or_default();
+    Ok(Some(LeaseDesignation {
+        lease_id,
+        object_label,
+        tenant_name,
+        active,
+    }))
 }
 
 /// Les refus d'un compte qui **deviendrait parent** — et donc non imputable —,
@@ -3587,8 +3682,10 @@ async fn provider_bank_account_linked_in_tx(
 
 /// Le premier **site de configuration** (hors rôle, que l'appelant juge sur
 /// l'état résultant) qui débite le compte en CHF (Story 37-1, AC-4) : réglages
-/// de facturation, compte bancaire, article, règle de réconciliation — chacun
-/// compté **quel que soit l'état** de l'objet qui désigne. Lectures
+/// de facturation, compte bancaire, article, bail (compte du loyer, Story
+/// 80-1a), règle de réconciliation — dans cet ordre, le premier trouvé donnant
+/// `details.site`, et chacun compté **quel que soit l'état** de l'objet qui
+/// désigne. Lectures
 /// verrouillantes, après le `FOR UPDATE` du compte (les réglages sont déjà
 /// tenus en partage par l'appelant).
 async fn currency_use_site_in_tx(
@@ -3621,6 +3718,9 @@ async fn currency_use_site_in_tx(
         first_product_designating_in_tx(&mut *conn, company_id, account_id).await?
     {
         return Ok(Some(CurrencyUseSite::Product(id)));
+    }
+    if let Some(lease) = first_lease_designating_in_tx(&mut *conn, company_id, account_id).await? {
+        return Ok(Some(CurrencyUseSite::Lease(lease.lease_id)));
     }
     let rule: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM reconciliation_rules WHERE counterparty_account_id = ? AND company_id = ? \

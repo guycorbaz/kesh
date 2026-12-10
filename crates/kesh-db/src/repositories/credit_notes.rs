@@ -20,10 +20,25 @@ use rust_decimal::Decimal;
 use sqlx::MySqlPool;
 
 use crate::entities::{
-    CreditNote, CreditNoteLine, InvoiceLine, JournalEntryWithLines, NewAuditLogEntry, NewCreditNote,
+    CreditNote, CreditNoteLine, CreditNoteListItem, InvoiceLine, JournalEntryWithLines,
+    NewAuditLogEntry, NewCreditNote,
 };
 use crate::errors::{DbError, NumberedDocument, map_db_error};
 use crate::repositories::audit_log;
+use crate::repositories::invoice_settlements::{credit_note_ttc_derived_sql, credit_note_ttc_sql};
+use crate::repositories::invoices::line_ttc_sql;
+
+/// La liste des avoirs, TTC compris (Story 90-1, #1874) : même table dérivée
+/// `cl_ttc` que l'avoir émis du reste dû (`INVOICE_CREDITED_DERIVED_JOIN_SQL`).
+const LIST_CREDIT_NOTES_SQL: &str = concat!(
+    "SELECT cn.id, cn.company_id, cn.contact_id, cn.invoice_id, cn.credit_note_number, \
+     cn.status, cn.date, cn.total_amount, cn.rounding_amount, cn.journal_entry_id, \
+     cn.version, cn.created_at, cn.updated_at, ",
+    credit_note_ttc_sql!(),
+    " AS total_ttc FROM credit_notes cn ",
+    credit_note_ttc_derived_sql!(),
+    " WHERE cn.company_id = ? ORDER BY cn.date DESC, cn.id DESC LIMIT ? OFFSET ?"
+);
 
 /// SELECT scopé multi-tenant (anti-IDOR — toujours `AND company_id = ?`).
 const FIND_CREDIT_NOTE_SCOPED_SQL: &str = "SELECT id, company_id, contact_id, invoice_id, \
@@ -143,30 +158,30 @@ pub async fn get(
     Ok(Some((cn, lines)))
 }
 
-/// Liste paginée des avoirs d'une company (les plus récents d'abord).
+/// Liste paginée des avoirs d'une company (les plus récents d'abord), chacun
+/// avec son TTC (lignes TTC + arrondi recopié, Story 90-1), égal à la forme
+/// Rust `invoice_total_ttc_rounded` du détail et du PDF — parité tenue par
+/// `tests/invoice_amount_due_parity.rs`. Aucun filtre de statut : un avoir
+/// annulé garderait son TTC affiché, comme une facture annulée.
 pub async fn list(
     pool: &MySqlPool,
     company_id: i64,
     limit: i64,
     offset: i64,
-) -> Result<(Vec<CreditNote>, i64), DbError> {
+) -> Result<(Vec<CreditNoteListItem>, i64), DbError> {
     let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM credit_notes WHERE company_id = ?")
         .bind(company_id)
         .fetch_one(pool)
         .await
         .map_err(map_db_error)?;
 
-    let items = sqlx::query_as::<_, CreditNote>(
-        "SELECT id, company_id, contact_id, invoice_id, credit_note_number, status, date, \
-         total_amount, rounding_amount, journal_entry_id, version, created_at, updated_at \
-         FROM credit_notes WHERE company_id = ? ORDER BY date DESC, id DESC LIMIT ? OFFSET ?",
-    )
-    .bind(company_id)
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(pool)
-    .await
-    .map_err(map_db_error)?;
+    let items = sqlx::query_as::<_, CreditNoteListItem>(LIST_CREDIT_NOTES_SQL)
+        .bind(company_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
 
     Ok((items, total))
 }
@@ -546,14 +561,13 @@ pub async fn create_credit_note(
         } else {
             None
         };
-        let revenue_ids: Vec<i64> = triplets
-            .iter()
-            .map(|(_, _, a)| a.unwrap_or(revenue_account_id))
-            .collect();
+        // #571 — les comptes de produit effectifs se dérivent UNE fois : le verrou
+        // (ci-dessous) et le contrôle des archivés (6 ter) lisent ce même résultat.
+        let sites = revenue_sites(&invoice_lines, revenue_account_id);
         let mut ids: Vec<i64> = std::iter::once(receivable_account_id)
             .chain(rounding_account_id)
             .chain(vat_payable_to_lock)
-            .chain(revenue_ids)
+            .chain(sites.iter().map(|(_, a)| *a))
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -664,16 +678,8 @@ pub async fn create_credit_note(
         // configuration entre-temps. Seule l'inactivité est bloquante, parce
         // qu'elle l'est en base.
         {
-            // Story 49-1a (AC9 b) : les lignes chiffrées seules.
-            let priced = || invoice_lines.iter().filter(|l| l.line_type.is_priced());
-            let mut sites: Vec<(i32, i64)> = priced()
-                .filter_map(|l| l.revenue_account_id.map(|a| (l.position + 1, a)))
-                .collect();
-            if priced().any(|l| l.revenue_account_id.is_none()) {
-                // Ligne 0 = le compte par défaut de la société, qu'aucune ligne
-                // ne porte (miroir du `None` côté facture).
-                sites.push((0, revenue_account_id));
-            }
+            // Story 49-1a (AC9 b) : les lignes chiffrées seules — `sites` est le
+            // résultat de `revenue_sites`, dérivé en (3 ter) et déjà verrouillé.
             // ⚠️ `active` se lit dans le résultat du verrou (3 ter), jamais dans
             // une lecture simple : sous REPEATABLE READ, celle-ci rendrait
             // l'instantané d'avant le verrou (Story 15-6a, AC6). Chaque compte
@@ -977,6 +983,24 @@ pub async fn list_all_lines_by_company(
     .map_err(map_db_error)
 }
 
+/// #571 — les comptes de produit effectifs d'un avoir, **dérivés une seule fois** :
+/// l'ensemble des `(rang de ligne, compte)` des lignes **chiffrées** (Story 49-1a,
+/// `is_priced()`). Le rang est la position 1-based de la ligne (`position + 1`) ; une
+/// ligne chiffrée sans compte (`None`) prend le compte par défaut de la société sous le
+/// rang `0` (présent une seule fois, miroir du `None` côté facture). Une ligne
+/// commentaire ou titre n'y figure pas. Le verrou des comptes et le contrôle des comptes
+/// archivés lisent ce même résultat.
+fn revenue_sites(invoice_lines: &[InvoiceLine], revenue_account_id: i64) -> Vec<(i32, i64)> {
+    let priced = || invoice_lines.iter().filter(|l| l.line_type.is_priced());
+    let mut sites: Vec<(i32, i64)> = priced()
+        .filter_map(|l| l.revenue_account_id.map(|a| (l.position + 1, a)))
+        .collect();
+    if priced().any(|l| l.revenue_account_id.is_none()) {
+        sites.push((0, revenue_account_id));
+    }
+    sites
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -988,6 +1012,53 @@ mod tests {
     ) -> (i64, Decimal, Decimal) {
         let l = &lines[idx];
         (l.account_id, l.debit, l.credit)
+    }
+
+    fn ligne(
+        position: i32,
+        compte: Option<i64>,
+        line_type: crate::entities::LineType,
+    ) -> InvoiceLine {
+        InvoiceLine {
+            id: 0,
+            invoice_id: 1,
+            position,
+            description: String::new(),
+            quantity: dec!(1),
+            unit_price: dec!(1),
+            vat_rate: dec!(0),
+            line_total: dec!(1),
+            revenue_account_id: compte,
+            line_type,
+            created_at: chrono::NaiveDateTime::default(),
+        }
+    }
+
+    /// #571 — `revenue_sites` : attendus littéraux (jamais recalculés par la fonction
+    /// testée), quatre cas.
+    #[test]
+    fn revenue_sites_derive_les_comptes_de_produit_des_lignes_chiffrees() {
+        use crate::entities::LineType::{Comment, Heading, Priced};
+        // Toutes les lignes ont un compte : rang = position + 1, pas de rang 0.
+        let l = [ligne(0, Some(30), Priced), ligne(1, Some(31), Priced)];
+        assert_eq!(revenue_sites(&l, 99), vec![(1, 30), (2, 31)]);
+        // Une ligne sans compte : le rang 0 porte le défaut, une fois (même avec deux).
+        let l = [
+            ligne(0, Some(30), Priced),
+            ligne(1, None, Priced),
+            ligne(2, None, Priced),
+        ];
+        assert_eq!(revenue_sites(&l, 99), vec![(1, 30), (0, 99)]);
+        // Une ligne non chiffrée est ignorée (même avec un compte, même sans).
+        let l = [
+            ligne(0, None, Heading),
+            ligne(1, Some(30), Priced),
+            ligne(2, Some(77), Comment),
+        ];
+        assert_eq!(revenue_sites(&l, 99), vec![(2, 30)]);
+        // Aucune ligne chiffrée : rien, ni rang 0.
+        let l = [ligne(0, None, Heading), ligne(1, None, Comment)];
+        assert_eq!(revenue_sites(&l, 99), Vec::<(i32, i64)>::new());
     }
 
     #[test]

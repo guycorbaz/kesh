@@ -32,7 +32,6 @@ utilisateur/lettrage-et-postes-ouverts
 utilisateur/rapports-comptables
 utilisateur/comptabilite-analytique
 utilisateur/exports-de-souverainete
-utilisateur/isolation-des-donnees-par-societe
 utilisateur/tracabilite-journal-d-audit
 utilisateur/l-agent-ia-et-le-serveur-mcp
 utilisateur/faq-et-depannage-utilisateur

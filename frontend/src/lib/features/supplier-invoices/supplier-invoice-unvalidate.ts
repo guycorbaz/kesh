@@ -92,7 +92,7 @@ export function supplierInvoiceUnvalidateMessage(
 		case 'SUPPLIER_INVOICE_IN_PAYMENT_BATCH':
 			return i18nMsg(
 				'error-supplier-invoice-unvalidate-blocked-in-payment-batch',
-				"Cette facture figure dans le lot de paiement n° { $batch }, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon.",
+				"Cette facture figure dans le lot de paiement n° { $batch }, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon.",
 				{ batch: d.batchId ?? '' },
 			);
 		case 'SUPPLIER_INVOICE_DETACHED_PAYMENT':

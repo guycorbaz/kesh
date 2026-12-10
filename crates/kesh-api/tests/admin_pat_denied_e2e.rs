@@ -43,9 +43,9 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **57 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **60 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
-/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a), un par couple
+/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la 89-1, 59 avant la 96-6), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -61,6 +61,9 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/profile/mode"),
     // Story 66-1a (#1771) — l'e-mail d'essai de l'Administrateur.
     ("POST", "/api/v1/admin/email-test"),
+    // Story 89-1 (#1873, #1913) — libérer une facture d'un lot, annuler un lot téléchargé.
+    ("POST", "/api/v1/payment-batches/1/items/1/release"),
+    ("POST", "/api/v1/payment-batches/1/cancel-declared"),
     ("GET", "/api/v1/users"),
     ("POST", "/api/v1/users"),
     ("GET", "/api/v1/users/1"),
@@ -93,6 +96,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/companies/current/currency-settings"),
     // Story v0190-nom-societe (#1097) : le nom de la société.
     ("PUT", "/api/v1/companies/current/name"),
+    // Story 96-6 (#1959) : le numéro IDE de la société.
+    ("PUT", "/api/v1/companies/current/ide"),
     ("POST", "/api/v1/fiscal-years/1/reopen"),
     // Story 24-4c (#380) : DÉVERROUILLER une période. Admin-only, comme la
     // réouverture d'exercice ci-dessus et pour la même raison — la POSE, elle,
@@ -805,7 +810,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 57 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 60 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -896,7 +901,12 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // est arrêté par le gate de portée.
         // (15, 41) → (15, 42) : Story 66-1a (refs #1771) — le `POST` de l'e-mail
         // d'essai est arrêté par le gate de portée.
-        (15, 42),
+        // (15, 42) → (15, 44) : Story 89-1 (refs #1873) — les `POST` de la libération
+        // d'une facture d'un lot et de l'annulation d'un lot téléchargé sont arrêtés
+        // par le gate de portée.
+        // (15, 44) → (15, 45) : Story 96-6 (refs #1959) — le `PUT` du numéro IDE de la
+        // société est arrêté par le gate de portée.
+        (15, 45),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

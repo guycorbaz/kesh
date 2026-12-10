@@ -116,6 +116,9 @@ const DEC_18_2: usize = 2;
 const DEC_7_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(5,2)` du schéma.
 const DEC_5_2: usize = 2;
+/// Échelle des colonnes `DECIMAL(4,2)` du schéma (taux de référence d'un bail,
+/// Story 80-1a).
+const DEC_4_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(20,10)` du schéma.
 const DEC_20_10: usize = 10;
 
@@ -980,6 +983,102 @@ pub fn serialize_exchange_rates_csv<W: Write>(
     csv.flush().map_err(|e| map_flush_err("exchange_rates", e))
 }
 
+/// Sérialise les fiches de bail (Story 80-1a, `leases`), archivées comprises :
+/// loyers et garantie à deux décimales (`DECIMAL(19,2)`), taux de référence à
+/// deux (`DECIMAL(4,2)`), taux de TVA à deux ; chaque cellule de **texte
+/// libre** passe par [`txt`] (une cellule `=1+1` ne sort pas en formule).
+pub fn serialize_leases_csv<W: Write>(
+    rows: &[kesh_db::entities::lease::Lease],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "contact_id",
+        "object_label",
+        "object_address",
+        "start_date",
+        "fixed_term",
+        "end_date",
+        "due_terms",
+        "notice_months",
+        "termination_terms",
+        "reference_rate",
+        "cpi_at_signature",
+        "last_adjustment_date",
+        "deposit_held",
+        "deposit_amount",
+        "deposit_bank",
+        "deposit_date",
+        "remark",
+        "rent_account_id",
+        "vat_rate",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("leases", e))?;
+    for l in rows {
+        csv.write_record([
+            l.id.to_string(),
+            l.company_id.to_string(),
+            l.contact_id.to_string(),
+            txt(l.object_label.clone()),
+            fmt_opt_str(&l.object_address),
+            fmt_date(l.start_date),
+            fmt_bool(l.fixed_term),
+            fmt_opt_date(l.end_date),
+            fmt_opt_str(&l.due_terms),
+            l.notice_months.map(|n| n.to_string()).unwrap_or_default(),
+            fmt_opt_str(&l.termination_terms),
+            fmt_opt_decimal_scale(l.reference_rate, DEC_4_2),
+            fmt_opt_str(&l.cpi_at_signature),
+            fmt_opt_date(l.last_adjustment_date),
+            fmt_bool(l.deposit_held),
+            fmt_opt_decimal_scale(l.deposit_amount, DEC_19_2),
+            fmt_opt_str(&l.deposit_bank),
+            fmt_opt_date(l.deposit_date),
+            fmt_opt_str(&l.remark),
+            l.rent_account_id.to_string(),
+            fmt_decimal_scale(l.vat_rate, DEC_5_2),
+            fmt_bool(l.active),
+            l.version.to_string(),
+            fmt_dt(l.created_at),
+            fmt_dt(l.updated_at),
+        ])
+        .map_err(|e| map_csv_err("leases", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("leases", e))
+}
+
+/// Sérialise l'historique daté des loyers (Story 80-1a, `lease_rents`) : aucune
+/// cellule de texte ; loyer à deux décimales (`DECIMAL(19,2)`).
+pub fn serialize_lease_rents_csv<W: Write>(
+    rows: &[kesh_db::entities::lease::LeaseRent],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record(["id", "lease_id", "valid_from", "rent_amount", "created_at"])
+        .map_err(|e| map_csv_err("lease_rents", e))?;
+    for r in rows {
+        csv.write_record([
+            r.id.to_string(),
+            r.lease_id.to_string(),
+            fmt_date(r.valid_from),
+            fmt_decimal_scale(r.rent_amount, DEC_19_2),
+            fmt_dt(r.created_at),
+        ])
+        .map_err(|e| map_csv_err("lease_rents", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("lease_rents", e))
+}
+
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
 pub fn serialize_dunning_levels_csv<W: Write>(
     rows: &[DunningLevel],
@@ -1495,6 +1594,11 @@ pub fn serialize_payment_batches_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 89-1 (#1873) — en fin d'en-tête. Ni `pain001_download_tracked`
+        // (état technique que la restauration réécrit), ni `pain001_xml` (le
+        // fichier, déjà téléchargé, multiligne).
+        "pain001_first_downloaded_at",
+        "cancel_declaration",
     ])
     .map_err(|e| map_csv_err("payment_batches", e))?;
     for b in rows {
@@ -1511,6 +1615,8 @@ pub fn serialize_payment_batches_csv<W: Write>(
             b.version.to_string(),
             fmt_dt(b.created_at),
             fmt_dt(b.updated_at),
+            fmt_opt_dt(b.pain001_first_downloaded_at),
+            fmt_opt_str(&b.cancel_declaration),
         ])
         .map_err(|e| map_csv_err("payment_batches", e))?;
     }
@@ -1532,6 +1638,8 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
         "end_to_end_id",
         "amount",
         "created_at",
+        // Story 89-1 (#1873) — la libération de la ligne, en fin d'en-tête.
+        "released_at",
     ])
     .map_err(|e| map_csv_err("payment_batch_items", e))?;
     for it in rows {
@@ -1543,6 +1651,7 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
             txt(it.end_to_end_id.clone()),
             fmt_decimal_scale(it.amount, DEC_19_4),
             fmt_dt(it.created_at),
+            fmt_opt_dt(it.released_at),
         ])
         .map_err(|e| map_csv_err("payment_batch_items", e))?;
     }
@@ -2710,6 +2819,55 @@ mod tests {
         );
     }
 
+    /// Story 80-1a (AC-6) — le libellé de l'objet d'un bail, texte libre saisi
+    /// par un comptable ou une clé d'écriture, ne sort pas en formule ; montants
+    /// et taux de référence à deux décimales.
+    #[test]
+    fn serialize_leases_csv_neutralise_le_libelle_de_l_objet() {
+        let dt = NaiveDate::from_ymd_opt(2026, 6, 1)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let l = kesh_db::entities::lease::Lease {
+            id: 1,
+            company_id: 1,
+            contact_id: 1,
+            object_label: "=1+1".into(),
+            object_address: None,
+            start_date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
+            fixed_term: false,
+            end_date: None,
+            due_terms: None,
+            notice_months: Some(3),
+            termination_terms: None,
+            reference_rate: Some(Decimal::new(175, 2)),
+            cpi_at_signature: None,
+            last_adjustment_date: None,
+            deposit_held: true,
+            deposit_amount: Some(Decimal::new(4500, 0)),
+            deposit_bank: None,
+            deposit_date: None,
+            remark: None,
+            rent_account_id: 1,
+            vat_rate: Decimal::ZERO,
+            active: true,
+            version: 1,
+            created_at: dt,
+            updated_at: dt,
+        };
+        let mut buf = Vec::new();
+        serialize_leases_csv(&[l], &mut buf).expect("serialize ok");
+        let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
+        let ligne = text.lines().nth(1).expect("une ligne");
+        let cellules: Vec<&str> = ligne.split(';').collect();
+        assert_eq!(cellules[3], "'=1+1", "`object_label` neutralisé : {ligne}");
+        assert_eq!(cellules[11], "1.75", "taux de référence : {ligne}");
+        assert_eq!(
+            cellules[15], "4500.00",
+            "garantie à deux décimales : {ligne}"
+        );
+    }
+
     /// Une adresse « combinée » (type K) tient dans `creditor_line1` et
     /// `creditor_line2` : les deux colonnes sortent.
     #[test]
@@ -2921,6 +3079,8 @@ mod tests {
                 "exchange_rates",
                 entete(|w| serialize_exchange_rates_csv(&[], w)),
             ),
+            ("leases", entete(|w| serialize_leases_csv(&[], w))),
+            ("lease_rents", entete(|w| serialize_lease_rents_csv(&[], w))),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table
         // ajoutée demain à `TABLES_EXPORTEES` sans entrer ici échapperait,
@@ -2980,6 +3140,16 @@ mod tests {
     /// leur motif. Chacune est une colonne **technique** : aucune ne porte une
     /// information que l'export ne dirait pas déjà ailleurs.
     const COLONNES_HORS_EXPORT: &[(&str, &str, &str)] = &[
+        (
+            "payment_batches",
+            "pain001_xml",
+            "fichier pain.001 gardé au premier téléchargement (Story 89-1, M-1) : un ordre de paiement, que le CSV ne doit jamais porter (décision de la fiche, B2-P2 MEDIUM-3) ; la date du premier téléchargement est exportée",
+        ),
+        (
+            "payment_batches",
+            "pain001_download_tracked",
+            "marque technique du suivi des téléchargements (Story 89-1, M-8) : son état se lit dans `pain001_first_downloaded_at` (exporté) ; hors CSV par décision de la fiche (B2-P2 MEDIUM-3)",
+        ),
         (
             "fiscal_years",
             "supplier_invoice_next_number",

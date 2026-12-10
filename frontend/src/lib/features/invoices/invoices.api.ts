@@ -204,3 +204,14 @@ export async function exportDueDatesCsv(query: DueDatesQuery = {}): Promise<Blob
 	);
 	return res.blob();
 }
+
+/**
+ * Story 55-3b (AC-3, D12) — le PDF d'une facture, en `Blob`.
+ *
+ * ⚠️ `GET /invoices/{id}/pdf` **fige** une facture qui ne l'est pas encore : l'écran des Rapports ne l'appelle
+ * que pour un justificatif dont `pdfStatus` vaut `'frozen'` (le PDF figé, servi sans rien écrire).
+ */
+export async function fetchInvoicePdf(invoiceId: number): Promise<Blob> {
+	const response = await apiClient.getBlob(`/api/v1/invoices/${invoiceId}/pdf`);
+	return response.blob();
+}

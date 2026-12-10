@@ -86,7 +86,7 @@ test('round-trip rappels : config → envoi unitaire + lot → historique → su
 	// niveau 1 ; B reste sélectionnable.
 	before = (await fetchSentEmails(page)).length;
 	await groupB.getByTestId('reminder-row').first().getByTestId('reminder-batch-checkbox').check();
-	await expect(page.getByTestId('reminder-selected-count')).toContainText('1');
+	await expect(page.getByTestId('reminder-selected-count')).toHaveText('1 sélectionnée(s)');
 	await page.getByTestId('reminder-batch-send').click();
 	await expect(page.getByTestId('reminder-batch-report')).toBeVisible({ timeout: 10000 });
 	await expect
