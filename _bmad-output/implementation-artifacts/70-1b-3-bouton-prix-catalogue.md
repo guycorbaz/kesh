@@ -122,6 +122,8 @@ n'est pas touché (la 70-1b-2 a posé `priceDate` de la liste).
 **Mocks et aides de test** : ceux de la 70-1b-2 (articles A 501 et B 502, mock de `listProducts` et `getProduct` qui applique
 la règle du prix à une date, aides remontées au niveau du fichier). Le mock de `products.api` exporte `getProduct`.
 
+**Restes reportés de la 70-1b-2 (validation v2-P1, L1 et L2)** : (a) le helper E2E `archiveProductViaApi` (absent d'`helpers/api-fixtures.ts`, seul AC-11 l'emploie : « article archivé » avant le clic) s'écrit ici ; (b) le mock de `getProduct` de la 70-1b-2 n'y est qu'un espion : **la règle du prix à une date au mock de `getProduct`**, et l'emploi de l'article B (502), s'écrivent ici, là où le bouton les lit.
+
 3. **Le bouton (E2)**, Vitest. Sauf mention, deux lignes prises au catalogue le 2026-12-20 (A, puis A de nouveau) à
    `1000.00`, puis la date changée au 2027-01-15. Les réponses de `getProduct` sont des promesses différées quand le
    test le demande. **Une ligne retapée, puis remise à la valeur d'origine, redevient éligible** (règle visible, (c)).
