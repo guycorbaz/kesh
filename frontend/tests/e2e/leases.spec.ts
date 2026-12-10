@@ -562,3 +562,47 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 	await page.goto('/leases/new');
 	await expect(page).toHaveURL(/\/leases$/);
 });
+
+test('pagination de la liste : vingt par page, Précédent et Suivant, éteints aux extrémités (Q-5)', async ({
+	page,
+}) => {
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const name = `Locataire pages ${uniq()}`;
+		const contactId = await createContactWithAddressViaApi(page, name);
+		const account = await revenueAccount(ctx, 'Loyers pages');
+		// Au moins 21 fiches actives : deux pages.
+		let total = (await (await ctx.get('/api/v1/leases?limit=1')).json()).total as number;
+		for (let i = 0; total + i < 21; i += 1) {
+			await leaseViaApi(ctx, { contactId, objectLabel: `Objet page ${i}`, rentAccountId: account.id });
+		}
+		total = (await (await ctx.get('/api/v1/leases?limit=1')).json()).total as number;
+		expect(total).toBeGreaterThan(20);
+		const lastCount = total - Math.floor((total - 1) / 20) * 20;
+
+		await page.getByTestId('nav-link-leases').click();
+		const rows = page.locator('[data-testid^="lease-row-"]');
+		await expect(rows).toHaveCount(20);
+		// Première page : Précédent éteint, Suivant actif.
+		await expect(page.getByTestId('leases-pagination-prev')).toBeDisabled();
+		await expect(page.getByTestId('leases-pagination-next')).toBeEnabled();
+
+		// Jusqu'à la dernière page.
+		while (await page.getByTestId('leases-pagination-next').isEnabled()) {
+			await page.getByTestId('leases-pagination-next').click();
+			await expect(page.getByTestId('leases-pagination-prev')).toBeEnabled();
+		}
+		await expect(rows).toHaveCount(lastCount);
+		await expect(page.getByTestId('leases-pagination-next')).toBeDisabled();
+
+		// Retour à la première page.
+		while (await page.getByTestId('leases-pagination-prev').isEnabled()) {
+			await page.getByTestId('leases-pagination-prev').click();
+		}
+		await expect(rows).toHaveCount(20);
+		await expect(page.getByTestId('leases-pagination-prev')).toBeDisabled();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
