@@ -31,7 +31,9 @@
 Toute la configuration de Kesh passe par des variables d'environnement. Avec Docker Compose, vous les posez dans le fichier \keshpath{.env}, à côté du fichier compose. % R960
 Les fichiers compose fournis transmettent à Kesh presque toutes les variables.
 
-Le dépôt en fournit deux. Le compose avec MariaDB est \keshpath{docker-compose.yml}. Le compose du NAS, sans MariaDB, est \keshpath{docker-compose.prod.yml}~: l'installation sur Synology (\S\ref{sec:synology}) l'enregistre sous le nom \keshpath{docker-compose.yml}. Sur le NAS, votre fichier \keshpath{docker-compose.yml} est ce compose du NAS. Appliquez-lui ce que ce chapitre dit de \keshpath{docker-compose.prod.yml}, et ignorez ce qu'il dit de \keshpath{docker-compose.yml}. % R960
+Le dépôt en fournit deux. Le compose avec MariaDB est \keshpath{docker-compose.yml}. Le compose du NAS, sans MariaDB, est \keshpath{docker-compose.prod.yml}~: l'installation sur Synology (\S\ref{sec:synology}) l'enregistre sous le nom \keshpath{docker-compose.yml}.
+
+Ouvrez votre fichier \keshpath{docker-compose.yml} et cherchez un service \texttt{mariadb:}. Si vous en trouvez un, c'est le compose avec MariaDB, même sur un NAS~: ce chapitre vous parle de \keshpath{docker-compose.yml}. Sinon, c'est le compose du NAS~: appliquez-lui ce que ce chapitre dit de \keshpath{docker-compose.prod.yml}. % R960
 
 \keshmiseenoeuvre
 
@@ -79,11 +81,11 @@ Kesh ne démarre pas sans deux variables~: \texttt{DATABASE\_URL}, l'adresse de 
 \begin{lstlisting}[language=bash]
 openssl rand -hex 32
 \end{lstlisting}
-    \item Générez un mot de passe par compte, deux en tout, en hexadécimal~:
+    \item Avec \keshpath{docker-compose.yml}, générez deux mots de passe, un par compte~; avec le compose du NAS, un seul. Utilisez l'hexadécimal~:
 \begin{lstlisting}[language=bash]
 openssl rand -hex 32
 \end{lstlisting}
-    \item Posez les deux valeurs dans \keshpath{.env}. Avec \keshpath{docker-compose.yml}, posez \texttt{MARIADB\_PASSWORD} et \texttt{MARIADB\_ROOT\_PASSWORD}~: le compose en tire \texttt{DATABASE\_URL}. Avec \keshpath{docker-compose.prod.yml}, posez \texttt{DATABASE\_URL} vous-même.
+    \item Posez le secret et les mots de passe dans \keshpath{.env}. Avec \keshpath{docker-compose.yml}, posez \texttt{MARIADB\_PASSWORD} et \texttt{MARIADB\_ROOT\_PASSWORD}~: le compose en tire \texttt{DATABASE\_URL}. Avec \keshpath{docker-compose.prod.yml}, posez \texttt{DATABASE\_URL} vous-même.
 \end{keshetapes}
 
 \keshregles
@@ -93,9 +95,9 @@ openssl rand -hex 32
     \\
     KESH\_JWT\_SECRET & aucun & 32 octets au moins & Secret qui signe les sessions. Absent, vide, trop court ou de gabarit, Kesh refuse de démarrer. % R909
     \\
-    MARIADB\_ROOT\_PASSWORD & aucun & obligatoire pour Compose & Mot de passe du compte \texttt{root} du conteneur MariaDB. % R950
+    MARIADB\_ROOT\_PASSWORD & aucun & obligatoire avec \keshpath{docker-compose.yml} & Mot de passe du compte \texttt{root} du conteneur MariaDB. % R950
     \\
-    MARIADB\_PASSWORD & aucun & obligatoire pour Compose & Mot de passe de l'utilisateur de la base. Le compose le met dans \texttt{DATABASE\_URL}. % R951
+    MARIADB\_PASSWORD & aucun & obligatoire avec \keshpath{docker-compose.yml} & Mot de passe de l'utilisateur de la base. Le compose le met dans \texttt{DATABASE\_URL}. % R951
     \\
     MARIADB\_DATABASE & \texttt{kesh} & un nom de base & Nom de la base que le conteneur crée. % R952
     \\
@@ -140,7 +142,7 @@ docker compose logs --tail=50 kesh-api
     \\
     \texttt{KESH\_JWT\_SECRET} absente avec \keshpath{docker-compose.yml} & ce compose pose alors un secret de gabarit, que Kesh refuse & Posez un vrai secret dans \keshpath{.env}. Kesh ne dit jamais « manquante » dans ce cas. % R982 R984
     \\
-    \texttt{MARIADB\_PASSWORD} absente avec \keshpath{docker-compose.yml} & Compose refuse de démarrer, avant Kesh & Posez le mot de passe dans \keshpath{.env}. % R982
+    \texttt{MARIADB\_PASSWORD} ou \texttt{MARIADB\_ROOT\_PASSWORD} absente avec \keshpath{docker-compose.yml} & Compose refuse de démarrer, avant Kesh & Posez le mot de passe dans \keshpath{.env}. % R982
     \\
     \texttt{KESH\_JWT\_SECRET} de moins de 32 octets & un secret court se devine & Générez-en un avec \keshcommand{openssl rand -hex 32}. % R983
     \\
@@ -331,7 +333,7 @@ Kesh range ses fichiers dans trois dossiers~: les sauvegardes, les documents arc
 
 \keshmiseenoeuvre
 
-Avec \keshpath{docker-compose.yml}, changez le dossier de l'hôte par les variables \texttt{KESH\_…\_HOST\_DIR} du tableau. Avec \keshpath{docker-compose.prod.yml} (le compose du NAS), les montages sont fixes. Sur le NAS, ce sont les dossiers \texttt{inbox}, \texttt{documents}, \texttt{backup} et \texttt{log} du dossier de l'installation. Sous Docker, laissez \texttt{KESH\_DOCUMENTS\_DIR}, \texttt{KESH\_INBOX\_DIR} et \texttt{KESH\_ADMIN\_BACKUP\_DIR} à leur défaut~: ce sont les dossiers montés.
+Avec \keshpath{docker-compose.yml}, changez le dossier de l'hôte par les variables \texttt{KESH\_…\_HOST\_DIR} du tableau. Avec \keshpath{docker-compose.prod.yml} (le compose du NAS), les montages sont fixes. Avec le compose du NAS, ce sont les dossiers \texttt{inbox}, \texttt{documents}, \texttt{backup} et \texttt{log} du dossier de l'installation. Sous Docker, laissez \texttt{KESH\_DOCUMENTS\_DIR}, \texttt{KESH\_INBOX\_DIR} et \texttt{KESH\_ADMIN\_BACKUP\_DIR} à leur défaut~: ce sont les dossiers montés.
 
 \keshregles
 
@@ -448,7 +450,7 @@ Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un doss
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Déposez les fichiers dans le dossier des documents à traiter (\texttt{KESH\_INBOX\_DIR}). Sur le NAS, déposez-les dans le dossier \texttt{inbox} de l'installation, par File Station. % R1051
+    \item Déposez les fichiers dans le dossier des documents à traiter (\texttt{KESH\_INBOX\_DIR}). Avec le compose du NAS, déposez-les dans le dossier \texttt{inbox} de l'installation, par File Station. % R1051
     \item Dans l'écran \emph{Documents à traiter}, cliquez sur \emph{Importer le dossier}.
     \item Lisez le rapport. Il nomme chaque fichier.
 \end{keshetapes}
@@ -638,8 +640,7 @@ KESH_STRIPE_1_KEY=rk_live_...
     \item Pour révoquer ou changer la clé, révoquez-la chez Stripe~: elle cesse aussitôt de servir. Créez-en une autre avec les mêmes droits, posez-la dans \texttt{KESH\_STRIPE\_<n>\_KEY}, puis redémarrez Kesh. % R1106
     \item Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire. % R1106
     \item Les tâches de téléchargement vivent en mémoire~: un redémarrage les perd, et rien n'est écrit avant la fin. Recommencer la même période est sans risque. % R1087
-    \item Pour un champ inconnu, les noms sont \texttt{ACCOUNT} et \texttt{KEY}.
-    \item Les séries 4 à 9 s'ajoutent aux compose comme pour PayPal.
+    \item Au refus « champ inconnu », les noms valides sont \texttt{ACCOUNT} et \texttt{KEY}. % R1082
     \item L'accès réseau sortant est décrit au \S\ref{sec:acces-sortant-stripe}.
 \end{itemize}
 
