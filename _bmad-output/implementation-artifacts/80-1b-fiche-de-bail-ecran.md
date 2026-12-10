@@ -658,15 +658,6 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
     branches (R468 au 2026-12-10).
   - **Modules** : recompté, **deux** (`frontend/…/leases`, `kesh-i18n`) ; règle des cinq modules tenue, aucune modification
     de `features/products`, `contacts`, `accounts` ni `components/ui`. Release visée corrigée en **v0.27.0**.
-- 2026-12-10 — validation P2 (Sonnet) 0/0/1/4, remédiée ; rapport : `kesh-gate-logs/e80/80-1b/validation-r1-p2.md`. Prémisses relues
-  au fichier. **M-1** : AC-3 reçoit, en liste de contrôle et aux sous-sections 2 et 5, les règles d'AC-1 omises (factures émises
-  au nom de l'ancien locataire ; plus ancienne ligne sans *Retirer* ; confirmation d'archivage ; baux actifs seuls, case des
-  archivés, tri ; historique trié par date) ; AC-1 et AC-2 relus en entier, ajoutés en plus : lecture seule de la fiche
-  archivée avec « Réactiver », et le rechargement. **L-1** : « Factures récurrentes » au fichier d'epic (l. 65-66 et 84) et à la
-  ligne 80-1b de `sprint-status.yaml` (YAML valide). **L-2** : un seul comportement, celui de `products/+page.svelte`
-  (l. 502-507, 545-549, 565-568) : `OPTIMISTIC_LOCK_CONFLICT` propose de recharger (au clic), `LEASE_ARCHIVED` et
-  `LEASE_NOT_ARCHIVED` rechargent d'office (comme `ILLEGAL_STATE_TRANSITION`), pour enregistrer, archiver et réactiver.
-  **L-3** : quatre lignes d'AC-4 réindentées. **L-4** : M-verrou couvre `showCloseButton`.
 - 2026-12-10 — **validation P1 (Opus) 0/0/4/9, remédiée** (Sonnet 5.5, texte seul) ; rapport :
   `kesh-gate-logs/e80/80-1b/validation-r1-p1.md`. Chaque prémisse relue au code : toutes confirmées, aucun finding réfuté.
   - **M-1** réactivation sans dialogue : son erreur va au bandeau (`LEASE_NOT_ARCHIVED` et verrou avec rechargement, autre échec
@@ -695,3 +686,12 @@ la 98-6, au prix de retarder l'écran des loyers (échéance de Guy : janvier 20
 ### Completion Notes List
 
 ### File List
+- 2026-12-10 — validation P2 (Sonnet) 0/0/1/4, remédiée ; rapport : `kesh-gate-logs/e80/80-1b/validation-r1-p2.md`. Prémisses relues
+  au fichier. **M-1** : AC-3 reçoit, en liste de contrôle et aux sous-sections 2 et 5, les règles d'AC-1 omises (factures émises
+  au nom de l'ancien locataire ; plus ancienne ligne sans *Retirer* ; confirmation d'archivage ; baux actifs seuls, case des
+  archivés, tri ; historique trié par date) ; AC-1 et AC-2 relus en entier, ajoutés en plus : lecture seule de la fiche
+  archivée avec « Réactiver », et le rechargement. **L-1** : « Factures récurrentes » au fichier d'epic (l. 65-66 et 84) et à la
+  ligne 80-1b de `sprint-status.yaml` (YAML valide). **L-2** : un seul comportement, celui de `products/+page.svelte`
+  (l. 502-507, 545-549, 565-568) : `OPTIMISTIC_LOCK_CONFLICT` propose de recharger (au clic), `LEASE_ARCHIVED` et
+  `LEASE_NOT_ARCHIVED` rechargent d'office (comme `ILLEGAL_STATE_TRANSITION`), pour enregistrer, archiver et réactiver.
+  **L-3** : quatre lignes d'AC-4 réindentées. **L-4** : M-verrou couvre `showCloseButton`.
