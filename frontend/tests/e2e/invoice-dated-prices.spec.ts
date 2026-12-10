@@ -186,10 +186,11 @@ test('préparer en décembre la facture de janvier : le prix de la date, la date
 	expect(axeSelecteur.violations).toEqual([]);
 	await entree(page, article).click();
 	await expect(prixDeLaLigne(page, 1)).toHaveValue('1100.00');
-	// Le formulaire, règles WCAG A et AA, sans le tableau des lignes : ses champs de ligne n'ont pas
-	// d'étiquette accessible, et l'ordre de ses titres est discutable (défauts d'avant cette story,
-	// hors de son périmètre, tracés par l'issue #2047 : retirer `exclude` et `withTags` en la fermant) ;
-	// le reste du formulaire est contrôlé.
+	// Le formulaire, sans le tableau des lignes : ses champs de ligne n'ont pas d'étiquette accessible
+	// (défaut d'avant cette story, hors de son périmètre, tracé par l'issue #2047 : retirer `exclude`
+	// en la fermant). `withTags` borne l'analyse aux règles WCAG A et AA, sans les règles de bonne
+	// pratique d'axe (dont `heading-order`), qui ne sont pas des exigences du projet ; le reste du
+	// formulaire est contrôlé.
 	const axeFormulaire = await new AxeBuilder({ page })
 		.include('form')
 		.exclude('[data-testid="invoice-lines-table"]')
