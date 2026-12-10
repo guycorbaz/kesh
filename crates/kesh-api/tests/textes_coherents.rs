@@ -1692,17 +1692,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     ),
     (
         "docs/manual/fr/admin-manual.tex",
-        "Mais une installation porte une société : l'interface ne crée pas de seconde société",
+        "L'interface ne crée pas de seconde société et ne permet pas d'en changer",
     ),
-    // Le modèle de données.
+    // L'absence (chapitre « Configuration », section « Une installation, une société »).
     (
         "docs/manual/fr/admin-manual.tex",
-        "Le modèle de données de Kesh est multi-société",
-    ),
-    // L'absence.
-    (
-        "docs/manual/fr/admin-manual.tex",
-        "aucun écran ne rattache un compte à une autre société",
+        "Aucun écran ne rattache un compte à une autre société",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1757,10 +1752,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
 /// soit 25 − 6 = 19 ; − 3 le 2026-12-08, Story 77-14 : le chapitre « Isolation des
 /// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
-/// Kesh », soit 19 − 3 = 16).
+/// Kesh », soit 19 − 3 = 16 ; − 1 le 2026-12-09, Story 77-18 : le chapitre « Configuration »
+/// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
+/// soit 16 − 1 = 15).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 16;
+const MULTI_SOCIETE_TOTAL: usize = 15;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
