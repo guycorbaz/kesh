@@ -1,6 +1,6 @@
 # Story 101-1-pain001-schema-six : pain.001 — l'agent du débiteur s'écrit par l'identifiant de sa banque (IID) et le fichier valide contre le schéma SIX
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-10 (Sonnet 5.5) par `bmad-create-story`, en autonomie. Branche `story/101-1-pain001-dbtragt` (partie de `origin/epic/101-corrections-0270`, `4c0c4ecb7`). Epic 101, release visée du 2026-12-18 (v0.27.0, numéro provisoire). Une issue : **#1843** (bug, P2). **Sans migration. Sans BIC** (le BIC et les paiements à l'étranger relèvent de #2039, hors périmètre ; #1830, virement de 0.00, hors périmètre).*
 
@@ -129,11 +129,32 @@ Quatre : `kesh-payment` (code, tests, fixtures), `kesh-db` (`payment_batches.rs`
 
 ### Agent Model Used
 
+Opus 5.5 (`bmad-dev-story`), 2026-12-10.
+
 ### Debug Log References
+
+Journaux dans `kesh-gate-logs/e101/101-1/` : `rouge-xsd.log` (état rouge), `mutations.log`, `nextest1.log`, `nextest2.log`, `fe1.log`, `clippy1.log`, `captures/formulaire-lot-comptes-proposes.png`.
 
 ### Completion Notes List
 
+- **T0 (confirmé à la source)** : guide SIX *Swiss Payment Standards 2026, Customer Credit Transfer Initiation, version 2.3 du 20.02.2026* (`ig-credit-transfer-sps-2026-de.pdf`, téléchargé le 2026-12-10), § `DbtrAgt` (pain.001, B-Level, p. 49 et 50) : `ClrSysId/Cd` « In der Schweiz ist nur CHBCC zugelassen » ; `MmbId` « IID des Finanzinstituts des Zahlungspflichtigen » ; `BICFI` et `ClrSysMmbId` s'excluent. `DbtrAcct/Id/IBAN` : « Darf keine QR-IBAN sein » (D2-bis confirmée, `DbtrAcct`, p. 47 environ). Le guide ne dit pas expressément « cinq chiffres complétés de zéros » : la forme retenue est les positions 5 à 9 de l'IBAN telles quelles (`00762`), valide au XSD. Rien ne dément D1.
+- **Rouge d'abord** : `tests/pain001_xsd.rs` (xmllint) : 5 échecs sur `Othr` avant le correctif (`rouge-xsd.log`) ; commit du rouge séparé.
+- **T1** : `debtor_agent_iid` (seule règle, `get(4..9)`, refus pays/longueur/non ASCII/non numérique, QR-IID 30000-31999) ; le générateur écrit `ClrSysMmbId` (`CHBCC` + IID), repli `Othr/NOTPROVIDED` sans erreur pour un IBAN étranger ou à QR-IBAN (D3). Les deux fixtures sont corrigées **à la main** sur le seul bloc `DbtrAgt` (la régénération `KESH_GOLDEN_REGEN` est verrouillée à quick-xml 0.39, le lock résout 0.42) : `git diff` des deux fixtures = une ligne chacune, `<Othr><Id>NOTPROVIDED</Id></Othr>` remplacé par `<ClrSysMmbId><ClrSysId><Cd>CHBCC</Cd></ClrSysId><MmbId>00762</MmbId></ClrSysMmbId>` ; `golden_file_matches` et `pain001_special_chars` verts prouvent l'égalité avec la sortie du générateur ; les deux fixtures valident au XSD.
+- **T2/T3** : `DbError::PaymentBatchAccountNotSwiss` / `PaymentBatchAccountIsQrIban`, contrôle de `create_batch` par `debtor_agent_iid` (autres variantes : `tracing::error!` + `Invariant`), 409 avec `details.bankAccountId`, clés i18n dans les quatre `messages.ftl`. `generate_pain001_xml_in` inchangé.
+- **T4** : helper `canDebitPaymentBatch` (`payment-batch-helpers.ts`, emploie `qrIbanHasValidQrIid`), appelé par la page ; test du helper, test de page (liste) et test de page 409.
+- **T5** : étape « Install xmllint » du job `backend` de `ci.yml` ; `docs/ci.md` et `docs/testing.md`. **Non prouvé ici** : la ligne `pain001_xsd … ok` du journal CI de la PR sera citée quand la PR existera.
+- **T6** : manuel FR (`factures-fournisseurs-et-paiements.tex`, `comptes-bancaires.tex`), `docs/api-external.md` ; la règle 3 reprend la phrase unique de Guy mot pour mot ; « depuis la version 0.17.4 » retiré de la section. Les PDF ne sont pas régénérés (release).
+- **T7** : les huit sites de QR-IBAN débiteur passés à un IBAN ordinaire (`fournisseur_rapproche.rs`, `dates_bornes_e2e.rs`, `rejeu_interblocage_e2e.rs`, `bank_accounts_closed_e2e.rs` ×2, `reconciliation_link_entry_e2e.rs`, `reconciliation-group.spec.ts`, `reconciliation-supplier.spec.ts` avec réécriture de l'IBAN du relevé). Grep de `NOTPROVIDED` : plus aucun site hors code et tests de la story. **Les deux specs Playwright ne sont pas rejouées** (E2E complet à l'orchestrateur) ; leur compte `LI21088100002324013AA` est créé par `wiredBankAccountViaApi` avec `isPrimary: true` : risque d'interférence avec le compte principal des autres specs, à juger à l'E2E.
+- **Mutations jouées** (`mutations.log`, fichiers restaurés puis touchés, `git diff` vide) : M1 générateur remet `Othr` : rougit `dbtr_agt_porte_l_iid_de_l_iban`, `aucun_notprovided_dans_le_fichier`, `golden_file_matches`, `iban_li_donne_son_iid` et 4 des 5 tests XSD ; M2 `xmllint` absent : les 5 tests échouent (« xmllint est requis… ») ; M3 filtre en ligne dans la page : rougit le test de page ; M4 `err.message` non recopié : rougit les deux tests de refus. **Non jouée** : la mutation CI « retirer `libxml2-utils` » (nécessite la CI) ; M2 en est l'équivalent local.
+- **Recette visuelle** : `captures/formulaire-lot-comptes-proposes.png` (base jetable `kesh_1011e`, thème clair, backend sur le port 3101, démo `with-company`) : comptes CH et LI proposés, DE et QR-IBAN absents. Seule capture : le refus 409 en cas de liste périmée n'a pas de capture (couvert par le test de page).
+
+### Gates exécutés
+
+`cargo fmt --all -- --check` (via `cargo fmt --all`) et `cargo clippy --workspace --all-targets -- -D warnings` : verts. `nextest` ciblé (`nextest1.log`) : `kesh-payment`, `payment_batches_repository`, `payment_batches_telechargement_e2e`, `bank_accounts_closed_e2e`, `dates_bornes_e2e`, `rejeu_interblocage_e2e`, `reconciliation_link_entry_e2e`, `bank_accounts_e2e`, `textes_coherents`, `kesh-i18n` : 444 passés, 1 échec (mon test à boucle, corrigé) ; `nextest2.log` : `payment_batches_repository` + les trois tests de `reconciliation_e2e` touchés : 50 passés. Frontend : `vitest` des dossiers `payment-batches` 63 passés, `lint-i18n-ownership` vert, `npm run check` 0 erreur. **Gate complet, E2E complet, `test:unit` complet, `build` complet : à l'orchestrateur.** Le manuel (PDF) et le build LaTeX n'ont pas été lancés.
+
 ### File List
+
+`crates/kesh-payment/src/pain001/mod.rs`, `crates/kesh-payment/tests/pain001_xsd.rs`, `crates/kesh-payment/tests/fixtures/pain001_sample.xml`, `…/pain001_special_chars.xml`, `crates/kesh-db/src/errors.rs`, `crates/kesh-db/src/repositories/payment_batches.rs`, `crates/kesh-db/tests/payment_batches_repository.rs`, `crates/kesh-db/tests/support/fournisseur_rapproche.rs`, `crates/kesh-api/src/errors.rs`, `crates/kesh-api/tests/{payment_batches_telechargement_e2e,bank_accounts_closed_e2e,dates_bornes_e2e,rejeu_interblocage_e2e,reconciliation_link_entry_e2e}.rs`, `crates/kesh-i18n/locales/*/messages.ftl` (4), `frontend/src/lib/features/payment-batches/payment-batch-helpers{,.test}.ts`, `frontend/src/routes/(app)/payment-batches/{+page.svelte,payment-batches-page.test.ts}`, `frontend/tests/e2e/reconciliation-{group,supplier}.spec.ts`, `.github/workflows/ci.yml`, `docs/{ci,testing,api-external}.md`, `docs/manual/fr/chapitres/utilisateur/{factures-fournisseurs-et-paiements,comptes-bancaires}.tex`.
 
 ## Change Log
 
@@ -146,3 +167,4 @@ Quatre : `kesh-payment` (code, tests, fixtures), `kesh-db` (`payment_batches.rs`
 - 2026-12-10 — validation P5 (Opus) 0/0/0/5 ; LOW corrigés en un lot, passe ciblée à suivre
 - 2026-12-10 — validation P6, passe ciblée (Haiku) 0/0/1/1 ; remédiée par un agent (règle de la sixième passe)
 - 2026-12-10 — validation P7, passe ciblée (Sonnet) 0/0/0/2, LOW de texte corrigés par grep, sans passe de plus. **Validation close** : P1 à P5 complètes, P6 ciblée Haiku 0/0/1/1, P7 ciblée Sonnet 0/0/0/2 ; recyclages tranchés par Guy (phrase unique, D2-bis, refus à la création seulement) ; P6 et P7 remédiées par un agent (règle de la sixième passe).
+- 2026-12-10 : développement (Opus 5.5, `bmad-dev-story`) terminé, statut `review` ; gate complet et E2E complet à l'orchestrateur.

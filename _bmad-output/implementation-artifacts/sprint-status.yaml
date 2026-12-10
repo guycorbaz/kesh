@@ -1651,7 +1651,7 @@ development_status:
 
   # Epic 101 — Corrections v0.27.0 (kickoff le 2026-12-09, décisions de Guy) ; release visée du 2026-12-18 (v0.27.0, numéro provisoire) ; aucune migration a priori ; une issue de comportement par story ; fichier : planning-artifacts/epic-101-corrections-0270.md
   epic-101: in-progress  # 2026-12-09 kickoff rédigé (Sonnet 5.5) ; branche epic/101-corrections-0270 (partie de origin/main, v0.26.0) ; 101-2, 101-3 et 101-4 attendent l'entrée de l'Epic 99 (mêmes écrans de factures) ; liste à soumettre à l'agent du contributeur (Epics 81 à 88) avant les fiches ; réserve sans story : #465, #957, #1450
-  101-1-pain001-schema-six: ready-for-dev  # 2026-12-10 fiche rédigée (IID/CHBCC, décision du Project Lead) ; #1843 (P2) ; l'agent du débiteur écrit en NOTPROVIDED ne valide pas contre le schéma SIX ; première (impact : fichier de paiement refusé par une banque) ; validation close le 2026-12-10
+  101-1-pain001-schema-six: review  # 2026-12-10 fiche rédigée (IID/CHBCC, décision du Project Lead) ; #1843 (P2) ; l'agent du débiteur écrit en NOTPROVIDED ne valide pas contre le schéma SIX ; première (impact : fichier de paiement refusé par une banque) ; validation close le 2026-12-10
   101-2-nouvelle-facture-role-consultation: backlog  # #1986 (P2) ; après l'entrée de l'Epic 99 dans main
   101-3-factures-erreur-de-chargement: backlog  # #1987 (P2) ; après l'entrée de l'Epic 99 dans main ; contrôler aussi la liste des factures fournisseurs
   101-4-facture-dialogues-ancien-message: backlog  # #1990 (P2) ; après l'entrée de l'Epic 99 dans main ; recoupe la PR #1997 (invoices/[id]/+page.svelte)
