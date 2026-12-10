@@ -6,6 +6,7 @@
 		listPaymentBatches,
 	} from '$lib/features/payment-batches/payment-batches.api';
 	import {
+		canDebitPaymentBatch,
 		failedItemLabel,
 		formatBatchTotal,
 		paymentBatchStatusLabel,
@@ -91,11 +92,12 @@
 			// Story 34-11a1 (#972, AC-5) — un compte sans IBAN ne peut pas débiter
 			// un `pain.001` : il n'est pas proposé (le serveur le refuse en 409
 			// PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN).
+			// Story 101-1 (#1843) — ni un compte à IBAN étranger, ni un QR-IBAN (409
+			// PAYMENT_BATCH_ACCOUNT_NOT_SWISS / PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN) :
+			// `canDebitPaymentBatch` porte la règle.
 			// Story 38-11d (AC-1) — ni un compte de prestataire (PayPal), même porteur d'un
 			// IBAN : le serveur refuse le lot (409 BANK_ACCOUNT_IS_PROVIDER, 38-11b).
-			bankAccounts = withoutProviders(banks).filter(
-				(b) => b.journalAccountId !== null && b.iban !== null,
-			);
+			bankAccounts = withoutProviders(banks).filter(canDebitPaymentBatch);
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		} finally {

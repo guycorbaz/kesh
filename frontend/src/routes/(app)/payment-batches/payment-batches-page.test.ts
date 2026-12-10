@@ -121,6 +121,34 @@ describe('page des lots de virements — compte source (Story 26-2b, D4)', () =>
 		expect(labels.some((l) => l.includes('Visa'))).toBe(false);
 	});
 
+	// Story 101-1 (#1843, AC-5) — le fichier désigne la banque par l'IID de l'IBAN : un
+	// compte à IBAN étranger ou à QR-IBAN n'est pas proposé ; un IBAN suisse ou
+	// liechtensteinois ordinaire l'est.
+	it('un compte à IBAN étranger ou à QR-IBAN n’est pas proposé', async () => {
+		const avecIban = (id: number, bankName: string, iban: string): BankAccountSummary => ({
+			...compte(id, null),
+			bankName,
+			iban,
+			isPrimary: false,
+		});
+		listBankAccountsMock.mockResolvedValue([
+			avecIban(1, 'Banque CH', 'CH9300762011623852957'),
+			avecIban(2, 'Banque LI', 'LI21088100002324013AA'),
+			avecIban(3, 'Banque DE', 'DE89370400440532013000'),
+			avecIban(4, 'Banque QR', 'CH4431999123000889012'),
+		]);
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const form = await findByTestId('payment-batch-form');
+		const labels = Array.from(form.querySelectorAll('select option')).map(
+			(o) => o.textContent?.trim() ?? '',
+		);
+		expect(labels.some((l) => l.includes('Banque CH'))).toBe(true);
+		expect(labels.some((l) => l.includes('Banque LI'))).toBe(true);
+		expect(labels.some((l) => l.includes('Banque DE'))).toBe(false);
+		expect(labels.some((l) => l.includes('Banque QR'))).toBe(false);
+	});
+
 	// Story 38-11d (AC-1) — un compte PayPal, même porteur d'un IBAN, n'est pas proposé : le
 	// serveur refuse le lot (409 BANK_ACCOUNT_IS_PROVIDER, 38-11b).
 	it('un compte de prestataire n’est pas proposé, même avec un IBAN', async () => {
@@ -373,6 +401,23 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
 		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
 		expect((await findByTestId('payment-batch-submit') as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	// Story 101-1 (#1843, AC-5) — liste périmée : le serveur refuse le compte (409) ; son
+	// message s'affiche, le formulaire reste modifiable.
+	it('409 PAYMENT_BATCH_ACCOUNT_NOT_SWISS : le message du serveur s’affiche, formulaire modifiable', async () => {
+		createPaymentBatchMock.mockRejectedValueOnce({
+			code: 'PAYMENT_BATCH_ACCOUNT_NOT_SWISS',
+			status: 409,
+			message: 'Ce compte n’a pas d’IBAN suisse ou liechtensteinois',
+		});
+		const { form, findByTestId, queryByTestId } = await remplir();
+		soumettre(form);
+		expect((await findByTestId('payment-batch-form-error')).textContent).toContain(
+			'Ce compte n’a pas d’IBAN suisse ou liechtensteinois',
+		);
+		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
 	});
 
 	it('AC7bis — lot créé, relecture en échec : pas figé, résultat affiché', async () => {

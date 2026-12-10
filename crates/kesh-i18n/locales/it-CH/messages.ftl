@@ -1385,6 +1385,8 @@ bank-import-errors-unsupported-currency = Valuta non supportata. In questa versi
 bank-import-errors-no-matching-statement = Nessun estratto del file corrisponde al conto bancario selezionato.
 bank-import-errors-camt-needs-iban = Questo conto non ha IBAN: un estratto CAMT.053 non gli può essere attribuito. Importi un file CSV o inserisca l'estratto a mano.
 payment-batches-errors-account-has-no-iban = Questo conto non ha IBAN: non può servire da conto addebitato di un lotto di pagamento.
+payment-batches-errors-account-not-swiss = Questo conto non ha un IBAN svizzero o liechtensteinese: non può servire da conto addebitato di un lotto di pagamento.
+payment-batches-errors-account-is-qr-iban = Questo conto ha un QR-IBAN: inserite il suo IBAN ordinario per usarlo come conto addebitato di un lotto di pagamento.
 # Story 89-1 (#1873, #1913) — i rifiuti dei lotti scaricati.
 payment-batches-errors-file-downloaded = Il file di questo lotto è stato scaricato: il lotto non si annulla più con questa operazione. Un amministratore può liberarne le fatture o annullarlo dalla pagina del lotto.
 payment-batches-errors-file-not-downloaded = Il file di questo lotto non è mai stato scaricato: annullatelo con l'operazione ordinaria.

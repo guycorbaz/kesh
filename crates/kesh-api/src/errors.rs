@@ -5373,6 +5373,34 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 101-1 (#1843) — **409** à la création du lot : le compte
+                // débité n'a pas d'IBAN suisse ou liechtensteinois, ou a un QR-IBAN.
+                DbError::PaymentBatchAccountNotSwiss { bank_account_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ACCOUNT_NOT_SWISS",
+                            "message": t(
+                                "payment-batches-errors-account-not-swiss",
+                                "Ce compte n'a pas d'IBAN suisse ou liechtensteinois : il ne peut pas servir de compte débité d'un lot de paiement.",
+                            ),
+                            "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchAccountIsQrIban { bank_account_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN",
+                            "message": t(
+                                "payment-batches-errors-account-is-qr-iban",
+                                "Ce compte a un QR-IBAN : saisissez son IBAN ordinaire pour l'utiliser comme compte débité d'un lot de paiement.",
+                            ),
+                            "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 89-1 (#1873, #1913) — les refus des lots téléchargés,
                 // tous en **409** : la requête est valide, c'est l'état du lot
                 // (fichier téléchargé, ligne libérée, lot annulé) qui la refuse.

@@ -1385,6 +1385,8 @@ bank-import-errors-unsupported-currency = Währung nicht unterstützt. In dieser
 bank-import-errors-no-matching-statement = Kein Auszug der Datei entspricht dem ausgewählten Bankkonto.
 bank-import-errors-camt-needs-iban = Dieses Konto hat keine IBAN: Ein CAMT.053-Auszug kann ihm nicht zugeordnet werden. Importieren Sie eine CSV-Datei oder erfassen Sie den Auszug von Hand.
 payment-batches-errors-account-has-no-iban = Dieses Konto hat keine IBAN: Es kann nicht als Belastungskonto eines Zahlungsstapels dienen.
+payment-batches-errors-account-not-swiss = Dieses Konto hat keine Schweizer oder liechtensteinische IBAN: Es kann nicht als Belastungskonto eines Zahlungsstapels dienen.
+payment-batches-errors-account-is-qr-iban = Dieses Konto hat eine QR-IBAN: Erfassen Sie seine gewöhnliche IBAN, um es als Belastungskonto eines Zahlungsstapels zu verwenden.
 # Story 89-1 (#1873, #1913) — die Ablehnungen heruntergeladener Stapel.
 payment-batches-errors-file-downloaded = Die Datei dieses Stapels wurde heruntergeladen: Der Stapel lässt sich auf diesem Weg nicht mehr stornieren. Ein Administrator kann seine Rechnungen freigeben oder ihn auf der Seite des Stapels stornieren.
 payment-batches-errors-file-not-downloaded = Die Datei dieses Stapels wurde nie heruntergeladen: Stornieren Sie ihn auf dem gewöhnlichen Weg.
