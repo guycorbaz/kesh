@@ -114,3 +114,27 @@ Lignes `D` : 64 (`D01` à `D64`) ; lignes `M` : 15 (`M01` à `M15`) ; total : 79
 **Marqueurs de S6** : trois lignes « garde, S6 », `D41` (`R760`, arrêter), `D46` (`R761`, ne rien toucher), `D58` (`R762`, demander de l'aide) ; `D56` et `D59` déménagent à la 77-20, `D57` est retirée. Tout refus de démarrage et toute anomalie de la base sont ramenés à la règle de S6 et renvoient à `sec:refus-demarrage` (77-18), sans répéter son explication (décision de Guy du 2026-12-10, P7) : `D03` à `D05`, `D08`, `D09` à `D13`, `D47` à `D51` sont des renvois, aucun marqueur ; S1 garde `D01` (`R700`), `D02` (`R701`) et `D06` (`R702`), S1b aucun.
 Périmètre : les deux fichiers entiers, à `04ebb2a73` (`grep -c '^| D[0-9]'` et `grep -c '^| M[0-9]'` sur ce fichier). La ventilation par classe se recompte à la validation (tâche T0 de la fiche) :
 une ligne peut porter deux classes.
+
+## Marqueurs posés au développement (2026-12-10)
+
+Chaque marqueur renvoie à la ligne d'inventaire qui possède la règle ; une ligne peut en porter plusieurs ; une règle dite deux fois (étape et puce) porte le même marqueur aux deux endroits. Recompté par `structure` : 27 marqueurs distincts pour `depannage.tex`, 18 pour `maintenance.tex`, 45 au total. Les lignes de renvoi (D03 à D05, D07 à D13, D19, D21, D22, D24, D38, D47 à D51, D60 à D64, M04, M05, M13, M14) n'en portent aucun, comme décidé.
+
+| Chapitre | Marqueur | Ligne | Règle écrite |
+|---|---|---|---|
+| Dépannage S1 | R700 | D01 | le conteneur sort ou boucle, Docker le redémarre seul |
+| Dépannage S1 | R703 | D01 | première consigne : `docker compose stop kesh-api -t 120` |
+| Dépannage S1 | R701 | D02 | lire le journal depuis le début de l'incident, premier message d'erreur, tableaux |
+| Dépannage S1 | R704 | D01 | après `stop`, Docker ne redémarre plus `kesh-api` ; `up -d` relit `.env` (renvoi R032) |
+| Dépannage S1 | R702 | D06 | MariaDB ne démarre pas : aucun message de Kesh ; base tombée ensuite : Kesh reste en marche, `/health` 503 |
+| Dépannage S1b | aucun | D09 à D13, D47 à D49 | liste des messages de la base, règle de S6 |
+| Dépannage S2 | R720, R721, R722, R723, R724 | D14, D15, D16, D17, D18 | réparation en échec : démarrage poursuivi, restart, signalement, société provisoire |
+| Dépannage S3 | R730, R731, R732, R733, R734, R735 | D20, D23, D26, D25, D25, D25 | `401`, jeton de renouvellement, horloge (60 s), ce qui compte comme échec, redémarrage lève le `429`, `KESH_ADMIN_PASSWORD` encore au `.env` (M5 de la P8) |
+| Dépannage S4 | R740, R741 | D28, D27/D31/D32 | commande de comptage (lecture seule, compose standard), aucune promesse de gain |
+| Dépannage S5 | R750 à R755 | D33, D36, D39 | entrée `sec:admin-reset`, rôle inchangé, compte désactivé, aucun utilisateur, hash identique, sessions révoquées et audit |
+| Dépannage S6 | R760, R761, R762 | D41, D46, D58 | arrêter, ne rien toucher (y compris SQL), demander de l'aide |
+| Maintenance T1 | R800, R801, R802 | M04, M02/M03, M03 | journal de Docker non borné par le compose standard ; bloc `logging:` et recréation ; jamais `down -v` |
+| Maintenance T2 | R810, R811, R812 | M06, M09, M07/M08 | aucune tâche d'entretien ; pas de journal binaire ; commandes non prévues, sauvegarde d'abord |
+| Maintenance T3 | R820 à R827 | M15 | huit lignes du tableau « où / qui nettoie / voir » |
+| Maintenance T4 | R830, R831, R834, R835 | M11 | ce que le script contrôle, script corrigé et son code de sortie, Synology (`dump/`, `700`, `.verrou`) |
+
+Retirées du chapitre, sans issue : D22 (version), D23 (numéro d'issue), D27, D29 à D32, D40, D42 à D45, D52 à D59 (copies, restauration, avis juridique), M01, M06 à M10, M12 (noms de tiers).

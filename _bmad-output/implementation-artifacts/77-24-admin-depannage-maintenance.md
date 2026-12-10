@@ -1,6 +1,6 @@
 # Story 77-24 : Manuel d'administration, « Dépannage » et « Maintenance » (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5), selon le gabarit des fiches 77-13, 77-17 et 77-23, dans le worktree `kesh-77-24`, branche
 `story/77-24-admin-depannage-maintenance` (partie de `origin/main` à `60e5e665a`, v0.25.1, 77-16 et 77-23 fusionnées ; `main` reprise en `17c19f68a`, v0.26.0, le 2026-12-10). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de
@@ -149,18 +149,18 @@ Ni issue ni ligne de dette : la règle du 2026-12-05 (une promesse fausse du man
 
 ## Tâches
 
-- [ ] **Étape 0** : **relire au code et au manuel M1 à M5 de la P8 avant d'écrire** (M1 : `-t 120` et la demi-phrase de la migration, `arret.rs:1-23`, `mise-a-jour-de-kesh.tex:4` ; M2 : crontab du script, `sauvegarde-et-restauration.tex:70-71, 76` ; M3 : tri configuration/base, `sec:refus-demarrage` ; M4 : `sec:lan-http-only`, `premier-demarrage.tex:414` ; M5 : `bootstrap.rs:300-381`) ; **vérifier que `sec:refus-demarrage` existe sur la base reprise (la 77-18 est entrée dans `main`, dépendance de la fiche)** ; relire l'inventaire contre le code à la tête de la branche (`main` est reprise après la 0.26.0, P1 et D42 reclassées le 2026-12-10) ; relever à l'exécution le message de Compose d'une variable manquante (sa seconde moitié vient du dépôt : `docker-compose.yml:12, 15, 66`) ; fixer la fenêtre de l'annexe (F8) ; lire les kickoffs des Epics 81 à 88 et
+- [x] **Étape 0** : **relire au code et au manuel M1 à M5 de la P8 avant d'écrire** (M1 : `-t 120` et la demi-phrase de la migration, `arret.rs:1-23`, `mise-a-jour-de-kesh.tex:4` ; M2 : crontab du script, `sauvegarde-et-restauration.tex:70-71, 76` ; M3 : tri configuration/base, `sec:refus-demarrage` ; M4 : `sec:lan-http-only`, `premier-demarrage.tex:414` ; M5 : `bootstrap.rs:300-381`) ; **vérifier que `sec:refus-demarrage` existe sur la base reprise (la 77-18 est entrée dans `main`, dépendance de la fiche)** ; relire l'inventaire contre le code à la tête de la branche (`main` est reprise après la 0.26.0, P1 et D42 reclassées le 2026-12-10) ; relever à l'exécution le message de Compose d'une variable manquante (sa seconde moitié vient du dépôt : `docker-compose.yml:12, 15, 66`) ; fixer la fenêtre de l'annexe (F8) ; lire les kickoffs des Epics 81 à 88 et
   94 à 98 de `main` ; relire `D12` au code (cause des collisions de numéros de client, geste du rapport d'erreur, `kesh_db::backfill`) ; **épreuves sur une installation jetable** (jamais sur la base du NAS) : sortie de
   `docker compose up` sans `MARIADB_PASSWORD` ; indice 1045 ; `Restarting` ; l'effet d'un bloc `logging:` et d'un `daemon.json` sur un conteneur déjà créé ; `mariadb-check` présent dans l'image ; `OPTIMIZE TABLE` sur une base de démonstration
   (si Q2 la garde) ; script d'intégrité sans fichier correspondant ; redémarrage et blocage `429` (Q4) ; effet de la recréation d'un conteneur sur son journal ; `SHOW INDEX FROM journal_entries` ; migration qui échoue sur sa première instruction DDL puis au milieu ; l'arrêt (`unless-stopped` : le conteneur arrêté reste arrêté après un redémarrage de l'hôte) ; `docker compose stop` et `logs` sans `MARIADB_PASSWORD` ; `head -50` contre `--since` après un redémarrage de l'hôte .
-- [ ] T0 — Recompter l'inventaire par script (lignes `D`, `M`, ventilation par classe) et le consigner au Dev Agent Record.
-- [ ] T1 — Réécrire `depannage.tex` : S1, S1b, S2 et S3 ; `\keshdebuttroisparties` en tête, `\keshfintroisparties` en queue ; mesurer ; commit.
-- [ ] T2 — S4 à S6 (`sec:admin-reset` selon Q1) ; commit.
-- [ ] T3 — Réécrire `maintenance.tex` : T1 à T4 ; commit.
-- [ ] T4 — La note « chapitres réécrits », l'annexe si F8, l'inventaire final (marqueurs, décomptes recomptés) ; commit.
-- [ ] T5 — **Manuel** : relever dans les autres chapitres les règles redites que S1, S5 et T1 possèdent désormais, et les mentions de loi, de version et d'issue des chapitres voisins
+- [x] T0 — Recompter l'inventaire par script (lignes `D`, `M`, ventilation par classe) et le consigner au Dev Agent Record.
+- [x] T1 — Réécrire `depannage.tex` : S1, S1b, S2 et S3 ; `\keshdebuttroisparties` en tête, `\keshfintroisparties` en queue ; mesurer ; commit.
+- [x] T2 — S4 à S6 (`sec:admin-reset` selon Q1) ; commit.
+- [x] T3 — Réécrire `maintenance.tex` : T1 à T4 ; commit.
+- [x] T4 — La note « chapitres réécrits », l'annexe si F8, l'inventaire final (marqueurs, décomptes recomptés) ; commit.
+- [x] T5 — **Manuel** : relever dans les autres chapitres les règles redites que S1, S5 et T1 possèdent désormais, et les mentions de loi, de version et d'issue des chapitres voisins
   (`premier-demarrage.tex:368-412`, `sauvegarde-et-restauration.tex:98-126`, `configuration.tex:337-381`, `mise-a-jour-de-kesh.tex:903`) pour les fiches des 77-18, 77-19, 77-20, 77-21 et 77-25 ; aucune modification de leur texte ; commit.
-- [ ] T6 — Gardes ciblées, compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape franchie.
+- [x] T6 — Gardes ciblées, compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape franchie.
 
 ## Gates
 
@@ -222,7 +222,59 @@ S1 à S6, la plus lourde : la validation P1 y a trouvé les deux HIGH) et 77-24b
 inventaire (fiches modèles), `crates/kesh-api/src/{main.rs,config.rs,auth/bootstrap.rs,auth/jwt.rs,pre_upgrade_backup.rs,middleware/rate_limit.rs,routes/auth.rs}`,
 `crates/kesh-db/src/version.rs`, `docker-compose.yml`, `docker-compose.prod.yml`, `scripts/synology/kesh-dump.sh`, `.env.example`.
 
+## Dev Agent Record
+
+Développé le 2026-12-10 (Opus 5.5), worktree `kesh-77-24`, branche `story/77-24-admin-depannage-maintenance`, reprise de `main` à `e3976bf75` (chapitre Configuration de la 77-18 entré : `sec:refus-demarrage` à `configuration.tex:121`, relu). Journaux : `kesh-gate-logs/e77/77-24/` (`pdf-controle.log`, `garde-textes.log`).
+
+### Étape 0 : M1 à M5 de la P8, relus au code et au manuel
+
+- **M1 (`-t 120`)** : `arret.rs:1-2` « un signal reçu pendant le démarrage est mémorisé … la sauvegarde et les migrations vont à leur terme » ; `arret.rs:16-19` « Inférieur aux 10 s que Docker laisse avant SIGKILL » (`DELAI_ARRET` = 8 s) ; `mise-a-jour-de-kesh.tex:4` « seul le SIGKILL de Docker, après 10 secondes, peut la couper : … `docker compose stop kesh-api -t 120` ». Retenu : S1, S1b et S6 écrivent `docker compose stop kesh-api -t 120`, avec la raison (migration non coupée, 10 secondes) et « `-t` fixe une durée maximale, non une attente ». La ligne `unhealthy` du tableau de S1 dit « ne le redémarrez pas, ne l'arrêtez pas avant la fin ».
+- **M2 (tâches programmées)** : `sauvegarde-et-restauration.tex:70-71` (`find … -mtime +${RETENTION_DAYS} -delete`, 30 jours) et `:76-78` (`0 2 * * * /usr/local/bin/kesh-backup.sh`). Retenu : S6 dit que les tâches programmées continuent, « sur le NAS comme dans la crontab du script de sauvegarde », et purgent les anciennes sauvegardes (aucun nom de produit, G16 (e)).
+- **M3 (tri configuration ou base)** : `configuration.tex:121-130` (`sec:refus-demarrage` : « Corrigez `.env`, puis appliquez avec `docker compose up -d` »), et `:155-170` (R1108, R1109, R1110 : version de la base, sauvegarde d'avant mise à jour, migrations renvoyées aux chapitres de mise à jour). Retenu : S1 renvoie les refus de configuration à `sec:refus-demarrage` et laisse leur remède à la 77-18 ; S1b ramène les messages de la base à S6 ; « mise à jour refusée » renvoie à `sec:sauvegarde-avant-maj`, non à S6 (aucune migration n'a eu lieu, `pre_upgrade_backup.rs:392-402`).
+- **M4 (cookie `Secure`)** : `docker-compose.yml:81-85` (« le navigateur refuse un cookie Secure → login impossible »), `premier-demarrage.tex:414` (`sec:lan-http-only`). Retenu : une ligne de S3, renvoi sans recopie.
+- **M5 (`restart` et `KESH_ADMIN_PASSWORD`)** : `bootstrap.rs:300-308` (cas 5, « si vous avez changé votre mot de passe via l'UI, votre mdp sera écrasé ») et `:364-372` (révocation des jetons) ; `premier-demarrage.tex:390` (« un `restart` garderait les variables dans le conteneur »). Retenu : S3 dit de retirer la variable de `.env` puis de lancer `docker compose up -d kesh-api`, non `restart`, avec renvoi à `sec:admin-reset`.
+- **Autres relevés de l'étape 0** : message de Compose rejoué sur une copie hors dépôt, sans toucher à aucune base : `docker compose config -q`, `stop kesh-api -t 120` et `logs kesh-api` refusent tous trois (`rc=1`) avec « required variable MARIADB_PASSWORD is missing a value: à poser dans .env… » ; Compose nomme une seule variable à la fois, pas toujours la même (`MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD`, `DATABASE_URL`) ; la seconde moitié du texte est `docker-compose.yml:12, 15, 66`. **Épreuve du bloc `logging:`** (projet Compose jetable, image locale, projet supprimé ensuite) : `up -d` après l'ajout du bloc rend « Recreated », `docker inspect` montre `json-file` `max-size 10m`, `max-file 5`, et `logs` ne montre plus la ligne de l'ancien conteneur (le journal disparaît avec lui). `up -d` sans changement rend « Running » : il ne redémarre rien. Script d'intégrité corrigé essayé sur un dossier jetable : OK, empreinte fausse (code 1), dossier vide (code 1), dossier absent (code 1). Fenêtre de l'annexe : `utilisateur/annexes.tex`, de 0.26.0 à 0.17.8, ni `0.13.0` ni `0.17.4` : aucune entrée à écrire (F8). **Non épreuvé** (aucune installation montée) : `mariadb-check` dans l'image, `OPTIMIZE TABLE`, `SHOW INDEX`, migration en échec, `head -50` contre `--since` ; le manuel n'affirme rien de tout cela.
+- **Phrase R1218 de `depannage.tex`** : elle n'est **pas sur `main`**. Elle vit sur `story/102-4-restauration-sauvegarde-prealable` (commit `ac80efbeb`, `epic/102-correctifs-0261`), qui ajoute à l'ancien `depannage.tex:22` « Avant de restaurer, lisez l'avis en tête de la section *Sauvegarde et restauration* (`\S\ref{sec:sauvegarde-et-restauration}`) » ; `sec:sauvegarde-et-restauration` n'existe pas sur `main` (le chapitre n'a pas d'étiquette). Je ne l'ai donc pas gardée, et le nouveau Dépannage ne conseille aucune restauration (S1, S1b et S6). **À l'intégration de l'Epic 102** : conflit de texte attendu sur `depannage.tex` ; résoudre en retirant la phrase (la ligne qui la portait n'existe plus) et en posant l'étiquette du chapitre dans la 77-20.
+
+### T0 : recompte de l'inventaire
+
+`grep -cE '^\| D[0-9]{2} \|'` = 64, `^\| M[0-9]{2} \|` = 15, `^\| [DM][0-9]{2} \|` = 79, `(omise)` = 18 : conforme à la fiche. Marqueurs posés : tableau « Marqueurs posés au développement » de l'inventaire (27 distincts au Dépannage, 18 à la Maintenance, 45 au total, recomptés par `structure`).
+
+### Mesures (`scripts/langage-clair.py`, `--lignes 1-999`)
+
+| Fichier | Phrases avant | Au-dessus du seuil avant | Plus longue avant | Paragraphes > 5 avant | Erreurs de structure avant |
+|---|---|---|---|---|---|
+| `depannage.tex` | 46 | 6 | 41 mots | 1 | 16 |
+| `maintenance.tex` | 19 | 0 | 13 mots | 0 | 3 |
+
+Après : `depannage.tex` 7 sous-sections, 0 erreur de structure, plus longue 19 mots, 0 phrase au-dessus du seuil, 0 paragraphe de plus de cinq phrases, 0 terme à éviter, 27 marqueurs ; `maintenance.tex` 4 sous-sections, 0 erreur, plus longue 22 mots, 0 au-dessus du seuil, 0 paragraphe long, 0 terme à éviter, 18 marqueurs. Une première version avait 29 mots (S6) et trois « relance » (terme à éviter) : corrigées avant le premier commit.
+
+### Critères d'acceptation, relevés
+
+- **AC1** : sonde positive, rejouée sur les chapitres d'avant (`git show HEAD~3`) : `depannage.tex:20, 59, 60` et `maintenance.tex:6, 23, 29, 32, 56`. Sur les chapitres neufs : seuls deux usages justifiés, `depannage.tex:226` (`OPTIMIZE TABLE` interdit à la main) et `maintenance.tex:53` (`OPTIMIZE TABLE` et `ANALYZE TABLE` que Kesh ne prévoit pas).
+- **AC2** : aucune loi ; seul résultat du motif de version, la largeur d'un tableau (`maintenance.tex:71`) ; aucun numéro d'issue.
+- **AC4** : commandes des deux chapitres, avec leur sauvegarde : `docker compose stop kesh-api -t 120` (S1, S1b, S6 : n'écrit rien) ; `docker compose logs …` et `SELECT COUNT(*)` (lecture) ; `docker compose up -d kesh-api` après correction du `.env` (S1 : même image, pas de sauvegarde exigée, jamais dite « sans écriture ») ; `docker compose restart kesh-api` (S2, S3 : précédé d'un export de sauvegarde en S2) ; `docker compose up -d` après ajout du bloc `logging:` (T1 : précédé d'une sauvegarde complète, étape 1) ; `down -v` interdit (T1) ; `OPTIMIZE TABLE` et autres (T2 : sauvegarde d'abord) ; `chmod +x` et la crontab (T4 : sans effet sur les données). Aucune procédure de copie ; la restauration n'est décrite nulle part ; « procédure de retour non éprouvée » n'a plus d'objet (S1 et S6 ne décrivent aucun retour).
+- **AC5** : les 14 sorties `process::exit(1)` de `main.rs` (`grep -n "process::exit(1)"` : lignes 91, 135, 162, 169, 212, 239, 260, 266, 284, 355, 439, 569, 593, 597 ; 67 et 146 sont des commentaires) sont au tableau de S1 ou à la liste de S1b ; `ConfigError` renvoie à `sec:refus-demarrage` ; `EmptyAdminPassword`, `TestModeWithPublicBind` et `InvalidTestModeValue` restent des angles morts assumés.
+- **AC8** : `pre-upgrade` : 1 (T3) ; `kesh_*.sql.gz` : T4 seulement (concept et script) ; `admin_break_glass_reset` : 0 (le Dépannage dit « une entrée au journal d'audit ») ; aucun marqueur sur les renvois.
+- **AC10, AC11** : compilation `make admin user` dans une copie hors dépôt (`/tmp/claude-1000/s/832623881637/scratchpad/77-24-pdf/`) : `rc=0`, 0 `undefined reference`, 0 `??`, 0 marqueur imprimé, 0 `Overfull` dans les deux chapitres (trois d'abord, corrigés : une chaîne `KESH_FEATURE_FORGOT_PASSWORD=true` sans coupure, un tableau collé à l'intertitre, une crontab en `\keshcommand`). **Deux « ignored error: Infinite glue shrinkage »** (`depannage.tex:60` et `:146`, deux tableaux `keshrefus`) : le même avertissement que trois tableaux de `configuration.tex` (`:167, 426, 730`), propre à `xltabular`, sans effet sur la page ; **angle mort assumé, non corrigé**. PDF aplati : une phrase par section trouvée (douze, journal `pdf-controle.log`) ; `tar czf`, « Purge binlog », « MariaDB 11.5 », `logrotate`, `PagerDuty`, `slow.log` : 0 ; `depends_on` : 0 dans tout le manuel d'administration ; `OLICo` : 18 occurrences dans d'autres chapitres, 0 dans les deux chapitres.
+- **AC12** : la note de `a-propos-de-ce-manuel.tex` liste « Dépannage » et « Maintenance » (renvois `sec:depannage`, `sec:maintenance`).
+
+### Écarts à la fiche
+
+- **S1, tableau** : le tableau de S1 emploie `keshrefus` avec les intitulés « Ce que vous voyez », « Nature », « Que faire » (renommés localement, comme `import-bancaire.tex:410`). Le tableau des causes de S3 garde « Kesh refuse… ».
+- **S1b** : liste de messages plutôt que tableau ; aucune règle d'explication recopiée.
+- **S5** : la procédure du break-glass reste à *Premier démarrage* (Q1, défaut) ; le renvoi se fait par le titre de la section, faute d'étiquette (à poser à la 77-19, comme la fiche le demandait).
+- **Support** : « annexe *Support et communauté* » sans `\ref` (la section de `annexes.tex` n'a pas d'étiquette) ; à poser à la 77-25.
+- **`sec:synology`** : renvoi pour la ligne « réseau `frontend` absent » (R045, `installation.tex:508`, dans `sec:synology`).
+- **Aucun fichier de TVA, aucun PDF, aucune annexe touchés** ; T5 (relevé des autres chapitres) : rien à modifier, les legs de la fiche (77-18 à 77-21, 77-25) restent ceux du Change Log et du tableau des recoupements.
+
+### Garde de texte
+
+`cargo nextest run -p kesh-api --test textes_coherents` sous `scripts/mem-guard.sh` et `flock …/.gate.lock` : voir `garde-textes.log` (49 tests, tous passés au dernier passage ; rejoué sur la tête finale, résultat au Change Log).
+
 ## Change Log
+
+- 2026-12-10 — développement (Opus 5.5) : `depannage.tex` (sept sections) et `maintenance.tex` (quatre) réécrits ; étape 0 relue (M1 à M5, lignes citées au Dev Agent Record) ; inventaire complété des marqueurs posés ; note « chapitres réécrits » ; statut `review`. Phrase R1218 de l'Epic 102 absente de `main` : non reprise, conflit attendu à l'intégration. Garde `textes_coherents` : 49 tests passés. Compilation hors dépôt sans erreur, deux avertissements `xltabular` hérités du tableau `keshrefus`.
 
 - 2026-12-10 — validation P8 (Sonnet) 0/0/5/3 ; remédiée par un agent. **Validation close au plafond (8 passes)** sur des MEDIUM corrigés sans passe de plus : recontrôle à l'étape 0 du développement (M1 à M5, lignes de la fiche citées : M1 S1 et S6, `stop kesh-api -t 120` ; M2 S6, phrase des tâches programmées ; M3 S1 et notes de version, tri configuration/base ; M4 S3, D64 ; M5 S3 et Q4). LOW : L1 (AC8 : valeurs attendues), L2 (angle mort retiré, R974), L3 (symptômes de S6). Prémisses relues au code : `arret.rs:1-23`, `mise-a-jour-de-kesh.tex:4`, `sauvegarde-et-restauration.tex:70-76`, `premier-demarrage.tex:414`, `bootstrap.rs:300-381`. Décomptes recomptés : 64 D + 15 M = 79, dont 18 omises. Tendance : P1 0/2/5/6, P2 0/0/4/6, P3 0/1/4/10, P4 0/0/4/9, P5 0/2/4/9, P6 0/1/5/7, P7 (Opus) 0/1/4/11, P8 (Sonnet) 0/0/5/3.
 - 2026-12-10 — validation P7 (Opus) 0/1/4/11 ; décisions de Guy (Q6 consigne seule, #2049 ; refus de démarrage et anomalies de la base ramenés à S6 avec renvoi à la 77-18 ; phrase des tâches du NAS) ; remédiée par un agent (sixième passe passée). **H1** (D47, restaurer la sauvegarde d'avant) et **M3** (D10, conseil de restaurer du message) : tombent, S1 et S1b ne conseillent plus aucune restauration, la règle est celle de S6 ; **M1** : phrase fausse retirée, D06 garde la seule règle d'amont vraie, renvoi à R015-R017 (Kesh reste en marche, `/health` 503) ; **M2** : dépendance à la 77-18 déclarée (fiche, étape 0, recoupement), report à l'epic par l'orchestrateur ; **M4** : phrase des tâches programmées du NAS ajoutée à S6 (D41), aucune procédure. Q6 tranchée (consigne seule, #2049). S1 scindée en S1 (`R700`-`R709`) et S1b (`R710`-`R719`) au tableau de F1 et aux tâches (L3). **LOW corrigés** : L1 (AC1), L2 (« trois lignes » : la ligne de migrations n'existe plus, notes de version réécrites), L3, L4 (D29 retirée, recoupement 77-18), L5 (D03, D04, D05, D49 en renvoi : R976, R982, R1108, R1109 à la 77-18), L6 (F5), L11 (#2045 cité, phrase d'AC4, espace de F4, F8 : annexe du manuel utilisateur, fenêtre 0.26.0 à 0.17.8, aucune entrée à écrire). **Tombent avec la réduction** : la description des deux cas de `pre-upgrade/` de S1 (D09) ; aucun autre LOW. **Hors périmètre, notés tels quels** : L7 (`--since=` et garde G14, à la rédaction du chapitre), L8 (`.keshbackup.partial` supprimés au démarrage, `main.rs:95-104`), L9 (verrou `dump/.verrou` de T4), L10 (D61 : épreuve du port pris à l'étape 0), et D61. Décomptes recomptés par `grep -cE` sur l'inventaire : 63 + 15 = 78, dont 18 omises (inchangés). L'entrée historique « cinq marqueurs » (P5) reste, juste à sa date.

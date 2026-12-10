@@ -31,7 +31,7 @@ Le fichier prévu pour un NAS Synology le borne à cinq fichiers de 10~Mo (\S\re
     \item \texttt{docker compose up -d} recrée un conteneur dont la configuration change. Le journal que Docker gardait pour l'ancien conteneur disparaît avec lui. % R801
     \item \keshAttention\ N'écrivez jamais \texttt{docker compose down -v}. Cette commande supprime le volume \texttt{kesh-mariadb-data}, qui porte la base. % R802
     \item Kesh écrit aussi son propre fichier de journal, avec sa propre rotation (\S\ref{sec:logs-fichier}).
-    \item Si vous téléchargez de nouveau \keshpath{docker-compose.yml}, reportez ce bloc (\S\ref{sec:fixer-version}). % R803
+    \item Si vous téléchargez de nouveau \keshpath{docker-compose.yml}, reportez ce bloc (\S\ref{sec:fixer-version}).
 \end{itemize}
 
 %%── 2 ──
@@ -143,8 +143,8 @@ exit "${STATUS}"
 
 \begin{itemize}
     \item Le script sort avec le code 1 si une empreinte ne correspond plus, si aucune sauvegarde n'existe ou si le dossier manque. % R831
-    \item Une empreinte juste prouve que le fichier n'a pas changé. Elle ne prouve pas qu'il se restaure (\S\ref{sec:test-restauration}). % R832
-    \item Les fichiers \texttt{.keshbackup} échappent à ce script. Kesh les contrôle seul~: il relit l'archive d'une sauvegarde automatique après l'écriture, et vérifie l'empreinte d'un fichier à l'import. % R833
+    \item Une empreinte juste prouve que le fichier n'a pas changé. Elle ne prouve pas qu'il se restaure (\S\ref{sec:test-restauration}).
+    \item Les fichiers \texttt{.keshbackup} échappent à ce script. Kesh les contrôle seul~: il relit l'archive d'une sauvegarde automatique après l'écriture, et vérifie l'empreinte d'un fichier à l'import.
     \item Sur Synology, le fichier à contrôler est \keshpath{dump/kesh\_pre\_backup.sql.gz}. Lancez le contrôle depuis \keshpath{dump/}, car son empreinte porte un nom relatif. % R834
     \item Le dossier \keshpath{dump/} est réservé à \texttt{root} (droits \texttt{700}). Ne lancez pas le contrôle pendant un dump~: le dossier \keshpath{.verrou} en signale un en cours. % R835
 \end{itemize}
