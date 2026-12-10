@@ -429,7 +429,8 @@ test('modifier une fiche dont le contact a été archivé : le locataire reste a
 		expect(arch.ok(), `archivage du contact : ${arch.status()}`).toBeTruthy();
 
 		await page.goto(`/leases/${id}`);
-		await expect(page.locator('#lease-f-contactId')).toHaveValue(name);
+		// Le sélecteur écrit le nom d'affichage du contact (prénom compris) : le nom y figure.
+		await expect(page.locator('#lease-f-contactId')).toHaveValue(new RegExp(name));
 		await page.locator('#lease-f-remark').fill('contact archivé depuis');
 		await page.getByTestId('lease-save').click();
 		await expect
