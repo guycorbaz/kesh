@@ -1,6 +1,6 @@
 # Story 102.2 : six messages qui renvoient un Comptable à une page qu'il ne peut pas ouvrir (#1924)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 102 (correctifs v0.26.1), deuxième story ; issue [#1924](https://github.com/guycorbaz/kesh/issues/1924), **P3**, milestone v0.26.1. Fiche rédigée le 2026-12-10 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/102-2-messages-comptable-facturation`, partie de `origin/epic/102-correctifs-0261` (= `origin/main`, `9eba79416`, v0.26.0). **Aucune migration, textes seuls.** Validation à lancer par l'orchestrateur.*
 
@@ -71,13 +71,31 @@ D'autres messages envoient aussi à *Administration → Facturation* sans nommer
 
 ### Agent Model Used
 
-*(à remplir au développement)*
+Opus 5.5 (workflow `bmad-dev-story`, 2026-12-10).
 
 ### Debug Log References
 
+`kesh-gate-logs/e102/102-2/` : `mutations.log` (M1 à M4), `unit.log` (Vitest complet), `build-api.log`, `build-front.log`, `backend.log`, `captures/`.
+
 ### Completion Notes List
 
+- **T0** : `git grep` de la valeur « choisissez-en un dans Administration » : seuls sites, les six clés (catalogue fr-CH, `errors.rs` x6, `failed-proposal-label.ts:545`) ; aucun dans les manuels `.tex` ni dans le texte aplati des PDF (`pdftotext | tr`) ; aucun site neuf. Les `choisissez-en un autre` des PDF sont d'autres phrases. Les clés voisines (`invoices-write-off-missing-*`, `reconciliation-failed-group-rounding-not-configured`) nomment déjà l'administrateur.
+- **T1** : test rouge commité d'abord (`626a5cb37`) : garde `les_six_refus_de_compte_non_designe_renvoient_a_l_administrateur` rouge (« le mot administrateur manque »), six clés inscrites à G9 (verte avant la correction : les six replis égalaient bien le fr-CH), `.contains("administrateur")` ajouté à `invoice_echeancier_e2e.rs`, assertion du repli du frontend (`valeurFr`).
+- **T2** : 24 valeurs (catalogues), six replis `errors.rs`, repli frontend ; un commit par couche. de-CH : « Eine Administratorin oder ein Administrator muss eines unter … festlegen » ; pour les trois natures, la section précède le verbe (« …, Abschnitt Restbetrag ausbuchen, festlegen »). Aucune clé neuve ni supprimée.
+- **T3** : M1 (de-CH, impératif remis, mot Administrator gardé), M2 (en-CH, nom de page retiré), M3 (`errors.rs`, repli décalé d'un mot, G9), M4 (`failed-proposal-label.ts`, Vitest) : les quatre rouges ; fichiers restaurés par `git checkout --` puis `touch`, `git status` vide ensuite.
+- **T4** : `facturation.tex` (R1205 émission, R1206 règlement, R1207/R1208 *Solder le reste*) et `reconciliation-bancaire.tex` (R1209, nouvelle puce, car l'item d'origine est une seule ligne où un `%` en milieu de ligne commenterait la suite). Phrase du rapprochement alignée (« un administrateur doit en désigner un »). **Manuel non compilé** (`make` non lancé : pas de PDF commité, pas de LaTeX joué) ; PDF existants vérifiés par grep seulement.
+- **T5** : `cargo fmt --check` OK ; `cargo clippy --workspace --all-targets -- -D warnings` OK ; `cargo nextest run -E 'binary(textes_coherents) | binary(invoice_echeancier_e2e)'` : 84/84 verts ; `npm run check` 0 erreur (30 avertissements préexistants), `lint-i18n-ownership` PASS, `npm run test:unit` 424 fichiers / 7441 tests verts. Gate complet et E2E complet : non lancés (orchestrateur).
+- **T6** : recette sur base jetable `kesh_1022`, backend sur le port 3122, Comptable `compta`, spec Playwright jetable (supprimée, non commitée). Trois captures, thème clair : (a) *Solder le reste*, compte d'escompte désigné puis désactivé : message du serveur affiché dans le dialogue ; (b1) règlement de 10.01 sur une facture à 10.0050, compte d'arrondi non désigné : message dans le dialogue et en toast ; (b2) validation d'une pièce arrondie à 5 centimes sans compte d'arrondi : message de l'émission. **Non atteint** : la liste des propositions de rapprochement (demande un import bancaire et des propositions ; non monté) ; son libellé unitaire est tenu par le test Vitest et le repli aligné. La base `kesh_1022` n'a pas pu être supprimée (commande refusée par les permissions) : à supprimer par l'orchestrateur.
+- Non retenu : la dette de la fiche (autres messages vers *Administration → Facturation*) reste à ouvrir en issues par l'orchestrateur ; constat de plus, hors périmètre : rien d'autre.
+
 ### File List
+
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`, `crates/kesh-api/tests/invoice_echeancier_e2e.rs`
+- `frontend/src/lib/features/reconciliation/failed-proposal-label.ts`, `failed-proposal-label.test.ts`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `reconciliation-bancaire.tex`
+- `_bmad-output/implementation-artifacts/102-2-messages-comptable-facturation.md`
 
 ## Change Log
 
@@ -85,3 +103,4 @@ D'autres messages envoient aussi à *Administration → Facturation* sans nommer
 - 2026-12-10 — validation P1 (Opus) 0/1/1/4 ; remédiée : H1 (les six clés inscrites à la table de G9, prémisse § 3 et mutation M3 réécrites), M1 (recette T6 en deux états), L1 à L4.
 - 2026-12-10 — validation P2 (Sonnet) 0/0/0/3 ; remédiée : L1 (fichiers déclarés, recoupement de la table G9 avec les Epics 70 et 80), L2 (marqueurs `% R` du bloc R1205-R1209), L3 (la garde de T1 exige l'absence de la forme impérative ancienne, par locale).
 - 2026-12-10 — validation P3, passe ciblée (Haiku) 0/0/0/1, LOW de texte corrigé, vérifié par grep, sans passe de plus. **Validation close** : P1 Opus 0/1/1/4, P2 Sonnet 0/0/0/3, P3 ciblée Haiku 0/0/0/1.
+- 2026-12-10 — Développement terminé (Opus 5.5) ; statut `review` ; gate ciblé vert, gate complet et E2E complet à l'orchestrateur.
