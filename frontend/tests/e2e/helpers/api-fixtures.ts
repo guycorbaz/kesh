@@ -532,7 +532,7 @@ export function todayInZurich(): string {
  * Story 33-3b — crée l'exercice civil de douze mois de l'année `year` (défaut : l'année du jour, à
  * Zurich). Pour une société sans exercice (`with-company-no-fy`), ou pour un exercice futur (70-1b-2 :
  * une facture datée dès décembre de l'année suivante). **Tolère un exercice déjà présent** : s'il en
- * existe un qui commence le 1er janvier de `year`, rien n'est créé. Renvoie l'année.
+ * existe un qui couvre toute l'année `year`, rien n'est créé. Renvoie l'année.
  */
 export async function createFiscalYearViaApi(page: Page, year?: string): Promise<string> {
 	const annee = year ?? todayInZurich().slice(0, 4);
@@ -540,12 +540,14 @@ export async function createFiscalYearViaApi(page: Page, year?: string): Promise
 	try {
 		const liste = await ctx.get('/api/v1/fiscal-years');
 		expect(liste.ok(), `list fiscal years: ${liste.status()}`).toBeTruthy();
-		const existants = (await liste.json()) as Array<{ startDate: string }>;
-		if (existants.some((e) => e.startDate === `${annee}-01-01`)) return annee;
+		const existants = (await liste.json()) as Array<{ startDate: string; endDate: string }>;
+		if (existants.some((e) => e.startDate <= `${annee}-01-01` && e.endDate >= `${annee}-12-31`)) {
+			return annee;
+		}
 		const res = await ctx.post('/api/v1/fiscal-years', {
 			data: { name: `Exercice ${annee}`, startDate: `${annee}-01-01`, endDate: `${annee}-12-31` },
 		});
-		expect(res.ok(), `create fiscal year: ${res.status()}`).toBeTruthy();
+		expect(res.ok(), `create fiscal year: ${res.status()} ${await res.text()}`).toBeTruthy();
 		return annee;
 	} finally {
 		await disposeContextSafe(ctx);
