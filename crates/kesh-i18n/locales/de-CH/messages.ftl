@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Bestätigen
 demo-reset-confirm-cancel = Abbrechen
 demo-reset-error = Fehler beim Zurücksetzen
 demo-reset-forbidden = Nur ein Administrator kann diese Instanz zurücksetzen
+demo-reset-not-enabled = Die Zurücksetzung ist auf diesem Server nicht aktiviert (Einstellung KESH_PRODUCTION_RESET). Wenden Sie sich an die Person, die den Server verwaltet; siehe Administrationshandbuch (auf Französisch), § «Premier démarrage».
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Startseite

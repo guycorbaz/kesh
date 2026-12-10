@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Conferma
 demo-reset-confirm-cancel = Annulla
 demo-reset-error = Errore durante la reimpostazione
 demo-reset-forbidden = Solo un amministratore può reimpostare questa istanza
+demo-reset-not-enabled = La reimpostazione non è attivata su questo server (impostazione KESH_PRODUCTION_RESET). Rivolgiti alla persona che gestisce il server; vedi il manuale di amministrazione (in francese), § «Premier démarrage».
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Home
