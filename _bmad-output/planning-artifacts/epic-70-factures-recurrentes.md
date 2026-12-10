@@ -1,6 +1,6 @@
 # Epic 70 — Prix datés et types de produit (initialement : factures récurrentes)
 
-> **Découpage du 2026-12-03 (décision du Project Lead).** L'Epic 70 ne porte plus que les **prix datés** (#1832), pour la **v0.24.0** : cinq stories (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5). Les **factures récurrentes** (#223) passent à l'**Epic 80** (`epic-80-factures-recurrentes.md`), qui dépend de celui-ci. Le fichier garde son nom ; les sections ci-dessous qui parlent du contrat, du lot et de l'envoi (D1 à D4, D7 à D11, stories 70-2 à 70-4) sont reprises par l'Epic 80 (voir § *Découpage du 2026-12-03*).
+> **Découpage du 2026-12-03 (décision du Project Lead).** L'Epic 70 ne porte plus que les **prix datés** (#1832), pour la **v0.24.0** : six stories (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-1b-3, 70-5). Les **factures récurrentes** (#223) passent à l'**Epic 80** (`epic-80-factures-recurrentes.md`), qui dépend de celui-ci. Le fichier garde son nom ; les sections ci-dessous qui parlent du contrat, du lot et de l'envoi (D1 à D4, D7 à D11, stories 70-2 à 70-4) sont reprises par l'Epic 80 (voir § *Découpage du 2026-12-03*).
 
 
 *Ouvert le 2026-11-29 à la demande du Project Lead (cadrage oral du même jour). Branche `epic/70-factures-recurrentes`,
@@ -63,7 +63,7 @@ leurs fiches.
   migration ; deux codes d'erreur neufs. **Décision du Project Lead (DP19, 2026-12-03)** : une clé d'API se comporte comme un comptable, même créée par un
   administrateur (fiche, section « Décisions du Project Lead »).
 
-## Stories (borne de six : cinq)
+## Stories (borne de six : six)
 
 | Story | Objet |
 |---|---|
@@ -74,12 +74,12 @@ leurs fiches.
 | ~~70-2-contrats-recurrents~~ → **80-1-contrats-recurrents** (Epic 80) | contrat : client, lignes, périodicité (mois, trimestre, semestre, année), début et fin, prorata, réglage d'envoi ; liste, suspension, résiliation |
 | ~~70-3-lot-de-la-periode~~ → **80-2-lot-de-la-periode** (Epic 80) | préparation du lot de brouillons, validation en lot, PDF papier, envoi par e-mail en option par contrat (D9) |
 | ~~70-4-rapprochement-ordres-permanents~~ → **80-3-rapprochement-ordres-permanents** (Epic 80) | le rapprochement **propose** le lien d'un virement sans référence QR (débiteur, IBAN, montant) ; un montant différent se signale en paiement partiel ; sort de la release la première si le temps manque |
-| 70-5-solde | dette des stories de l'epic (cinq stories : 70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5) |
+| 70-1b-3-bouton-prix-catalogue | le bouton « Prix du catalogue à cette date » (DP17, DP17-bis), **sorti de la 70-1b-2 le 2026-12-10** (variante A, décision de Guy) ; dépend de la 70-1b-2 |
+| 70-5-solde | dette des stories de l'epic (six stories : 70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-1b-3, 70-5) |
 
-Depuis le découpage du 2026-12-03, l'epic compte **cinq stories** (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5), sous la
-borne de six ; les trois stories du contrat récurrent sont à l'Epic 80. La 70-1b-1 est close (2026-12-10) ; la 70-1b-2 a été **réalignée le 2026-12-10** sur
-`epic/70-factures-recurrentes` (75-2, 77-1a et `main` v0.26.0 dans la base), sa validation recommence à P1 (voir sa fiche,
-qui déclare un signal de recyclage au Project Lead).
+Depuis le découpage du 2026-12-03, l'epic compte **six stories** (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-1b-3, 70-5), à la
+borne de six (la 70-1b-3 est sortie de la 70-1b-2 le 2026-12-10, variante A, décision de Guy) ; les trois stories du contrat récurrent sont à l'Epic 80. La 70-1b-1 est close (2026-12-10) ; la 70-1b-2 a été **réalignée le 2026-12-10** sur
+`epic/70-factures-recurrentes` (75-2, 77-1a et `main` v0.26.0 dans la base), sa validation recommence à P1 ; **variante A du 2026-12-10** : elle ne livre que le sélecteur au prix de la date, le bouton passe à la 70-1b-3.
 
 ## Dépendances
 
@@ -181,7 +181,7 @@ Factures de janvier 2027 à préparer fin décembre.
 Décision du Project Lead du 2026-12-03 : l'epic comptait huit stories pour une borne de six (70-1a, 70-1c, 70-1b-1,
 70-1b-2, 70-2, 70-3, 70-4, 70-5). Il se découpe en deux :
 
-- **Epic 70 — prix datés (#1832), v0.24.0** : 70-1a (done), 70-1c, 70-1b-1, 70-1b-2, 70-5 (solde). **Cinq stories.**
+- **Epic 70 — prix datés (#1832), v0.24.0** : 70-1a (done), 70-1c, 70-1b-1, 70-1b-2, 70-1b-3, 70-5 (solde). **Six stories.**
   Une migration (celle de la 70-1a, déjà annoncée). Les décisions D5, D6 et D8 (prorata d'une période, réglée par
   l'Epic 80 sur la base de l'historique des prix) restent ici ; DP4 à DP20 sont dans les fiches.
 - **Epic 80 — factures récurrentes (#223)** : 70-2, 70-3 et 70-4, renommées **80-1-contrats-recurrents**,
