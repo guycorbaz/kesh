@@ -149,7 +149,8 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
   texte neuf : seuls les jetons d'`app.css` (`text-destructive`, `text-text-muted`…). Les montants d'une colonne ou d'un
   tableau passent par `Amount`, **déjà formatés** par `formatPrice`. **`formatPrice` change** (`product-helpers.ts`, tâche
   T3) : il **passera** par `formatAmountOr(d, d ?? '', (r) => hasSubCentime(r) ? 4 : 2)`, la règle de `formatExactAmount`
-  (DRY) ; **le repli brut est gardé** (une valeur illisible est rendue telle quelle), si bien que `product-helpers.test.ts`
+  (`hasSubCentime` vient de `features/invoices/invoice-helpers.ts` : **import d'un domaine dans l'autre, assumé** ; aucune règle
+  ESLint ne l'interdit ; l'extraction de la règle des décimales dans `shared/utils/amount-format.ts` n'est pas faite ici) ; **le repli brut est gardé** (une valeur illisible est rendue telle quelle), si bien que `product-helpers.test.ts`
   l. 33 ne change pas ; seul change l'affichage d'un prix qui porte une fraction de centime : `0.1250` s'affiche `0.1250`,
   non `0.13` (changement visible voulu, dit dans la note de version) ; le doc-comment de `formatPrice` (« 2 décimales »)
   se réécrit ; les tests de `product-helpers.test.ts` gagnent le cas `0.1250` → `0.1250` et `1500.0000` → `1’500.00`. L'avis de la 89-7 (`text-amber-900`) n'est pas
@@ -193,12 +194,19 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
   l'article relu, tel que le serveur l'a rendu** (le serveur l'exige ; égal au prix du jour, il n'écrit aucune entrée),
   `vatRate`, `defaultRevenueAccountId` (toujours), `version` de l'article relu, `productType` selon E5.
   **Relecture minimale avant le `PUT` (décision de l'orchestrateur du 2026-12-10, Q1, option (a))** : *Enregistrer* appelle
-  d'abord `getProduct(id)` (sans `priceDate`), sous le jeton et sous le drapeau d'envoi (« Enregistrer » et « Fermer » inactifs
-  pendant la relecture comme pendant l'envoi). Si le **prix en vigueur relu** diffère (comparé en `Big`) de celui que la
+  d'abord `getProduct(id)` (sans `priceDate`), sous le jeton et sous le drapeau d'envoi `formSubmitting`. **Les gardes locales
+  (`accountsLoaded`, taux manquant, nom ; en modification le prix n'est plus saisi, la validation `priceMessage`
+  ne vaut qu'à la création) se jugent avant la relecture** : un formulaire invalide ne relit pas.
+  **Verrou de fermeture (même mécanisme que E8)** : tant que `formSubmitting` est vrai, pendant la relecture comme pendant
+  le `PUT`, `onOpenChange` du `Dialog.Root` **ignore toute demande de fermeture**, si bien que **Échap, la croix, le clic
+  extérieur et « Annuler »** (le bouton réel du pied, désactivé aussi) ne ferment pas le dialogue, et « Enregistrer » est
+  inactif : l'utilisateur ne ferme jamais sans savoir si son geste a eu lieu, et un refus arrive toujours dans un dialogue
+  ouvert. Aucun composant neuf. Si le **prix en vigueur relu** diffère (comparé en `Big`) de celui que la
   fiche affiche, **rien n'est envoyé** : le cas est traité comme un 409 (ci-dessous : dialogue ouvert, **tout le formulaire**
   et la `version` prennent la valeur relue, le prix affiché aussi) avec le message de `product-error-price-changed`. Si la
   relecture échoue : **rien n'est envoyé**, message « Impossible de relire le produit ; réessayez » (`product-error-reread-failed`),
-  saisie et `version` inchangées. Si le prix est identique, le `PUT` part avec la `version` **tenue** (une `version` plus
+  saisie et `version` inchangées. Si l'article relu est **archivé (`active = false`) et que son prix diffère aussi**, E7 prime
+  (message « archivé », rien n'est envoyé). Si le prix est identique, le `PUT` part avec la `version` **tenue** (une `version` plus
   récente se heurte au 409 ci-dessous). Les refus sont
   affichés **dans le dialogue** (`role="alert"`, `data-testid="product-form-error"`), **sans `notifyError`** : un toast
   d'erreur n'est pas atteignable à la souris ni au clavier tant qu'un dialogue modal est ouvert (story 98-7, Epic 100) ; les
@@ -237,7 +245,10 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
   - **Droits (DP13, DP18)** selon le rôle de `authState` : **Consultation** ne voit ni la zone « Ajouter un prix » ni « Retirer »
     (absents du DOM), le tableau reste lisible ; **Comptable** ajoute, ne retire pas ; **Administrateur** ajoute et retire.
     Une clé d'API n'atteint pas l'écran. Le serveur refuse déjà les gestes interdits (E9 les traite en filet).
-  - **Ajouter un prix** : champs *Valable à partir du* (`<input type="date" id="price-valid-from">`) et *Prix*
+  - **Ajouter un prix** : champs *Valable à partir du* (`<input type="date" id="price-valid-from">` **à la main** : `DateInput` de la 98-6 n'est ni dans
+    `main` ni dans `epic/100-socle-interface-suite` au 2026-12-10, la 98-6 y est `backlog` et sortie vers la v0.27.0 ; **la 98-6 reprendra ce
+    champ, qui doit figurer à l'inventaire de sa garde des `type="date"` restants** ; `estDateStockable` reste la garde de la
+    règle, la 98-6 ne change que la forme de la saisie) et *Prix*
     (`id="price-amount"`). La date proposée est la **`priceDate` de la dernière lecture** de l'article (le jour de Zurich),
     jamais `todayLocal()`. « Ajouter » est **inactif** tant que (a) la date n'est pas stockable (`estDateStockable` : vide,
     incomplète comme `0202`, hors des années 1000 à 9999), motif sous le champ ; (b) le montant est vide, illisible ou ambigu
@@ -255,8 +266,8 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
     `id`** l'élément de `products` (callback `onChanged(article)`), si bien que le prix de la liste et la `version` suivent
     sans rechargement ; un `notifySuccess` (« Prix ajouté » / « Prix retiré ») s'efface seul.
   - **Exclusion et fermeture** : un seul drapeau `enCours` ; tant qu'une écriture est en vol, « Ajouter », « Retirer » et le
-    bouton du panneau sont **inactifs**, et « Fermer » comme Échap **ne ferment pas** le dialogue (l'utilisateur ne ferme jamais
-    sans savoir si son geste a eu lieu). Le jeton avance à l'ouverture et à la fermeture.
+    bouton du panneau sont **inactifs**, et la croix, « Fermer », Échap et le clic extérieur **ne ferment pas** le dialogue (`onOpenChange` ignoré tant que `enCours`, comme
+    E6 ; l'utilisateur ne ferme jamais sans savoir si son geste a eu lieu). Le jeton avance à l'ouverture et à la fermeture.
 - **E9 — refus et échecs du dialogue « Prix », par `err.code`**, tous affichés **dans le dialogue** (aucun toast d'erreur, E6) :
   - `PRODUCT_PRICE_DATE_TAKEN` (409) : message du serveur **sous le champ de la date**, saisie gardée, aucune relecture.
   - **`PRODUCT_PRICE_PAST_FORBIDDEN` (403)** : message du serveur sous le champ de la date, saisie gardée (filet : l'écran
@@ -288,20 +299,23 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
   la date du dialogue « Prix », le focus va sur ce champ (`document.getElementById(…)?.focus()`, comme la 89-7 pour le taux).
   Aucune dépendance à `FormField` ni à `focusFirstInvalid`.
 - **E12 — #881 et #1371 (DP10).** **#881** (le prix d'un article rouvert garde des zéros de fin) **disparaît avec le champ** :
-  il n'existe plus de champ prix en modification ; le prix lu s'affiche par `formatExactAmount` (E1) ; le champ « Prix » de
+  il n'existe plus de champ prix en modification ; le prix lu s'affiche par `formatPrice` (E1) ; le champ « Prix » de
   la section ne s'ouvre jamais pré-rempli. L'issue se ferme avec la story, **preuve à l'appui** (test de l'AC-4). **#1371** est
   traitée par E6 (refus simple, sans fusion). `unitPriceFieldValue` n'est **plus** employé par la page.
 
 ### Angles morts assumés
 
-- **Fenêtre résiduelle de quelques millisecondes** : entre la relecture d'*Enregistrer* et l'arrivée du `PUT` (E6), un prix
-  annoncé peut entrer en vigueur à la seconde exacte de minuit. Un comptable reçoit alors `PRODUCT_PRICE_TODAY_LOCKED`
-  (rien n'est écrit, E6) ; un administrateur remplacerait l'entrée du jour. Cas de deux instants confondus, assumé ; **le cas
+- **Fenêtre résiduelle de quelques millisecondes** : entre la relecture d'*Enregistrer* et l'arrivée du `PUT` (E6), **deux
+  causes** : un prix annoncé entre en vigueur à la seconde exacte de minuit, **ou** un autre utilisateur ajoute, dans ces
+  quelques millisecondes, un prix daté d'aujourd'hui sur un article qui n'en avait pas. Un comptable reçoit alors
+  `PRODUCT_PRICE_TODAY_LOCKED` (rien n'est écrit, E6) ; **un administrateur remplace l'entrée neuve ou l'entrée du jour par le prix
+  qu'il tenait** (le `PUT` écrit `ON DUPLICATE KEY UPDATE` quand le prix envoyé diffère). Cas de deux gestes confondus à la
+  milliseconde, assumé ; la fermeture complète serait un `unitPrice` facultatif au `PUT` (issue à proposer, Q1) ; **le cas
   principal (fiche ouverte au passage de minuit) est fermé par la relecture** (Q1, tranchée le 2026-12-10).
 - **Un prix saisi par erreur à la création, le jour même, par un comptable** : le serveur l'accepterait (DP20, le comptable
   remplace le prix du jour de création), mais **aucun geste de l'écran ne le fait plus** (le champ n'existe plus ; « Ajouter »
   à la même date est refusé, « Retirer » est réservé à l'administrateur). **Q2, restée ouverte** (la fiche dit les deux branches).
-- **Écriture déjà partie, dialogue fermé** : exclue par construction (« Fermer » et Échap inactifs pendant l'envoi, E8).
+- **Écriture déjà partie, dialogue fermé** : exclue par construction (croix, « Fermer »/« Annuler », Échap et clic extérieur sans effet pendant la relecture et l'envoi, E6 et E8).
 
 ## Critères d'acceptation
 
@@ -356,7 +370,12 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
      `updateProduct`**, message « réessayez », saisie et `version` inchangées ; prix identique → un seul `updateProduct`
      avec la `version` tenue ; `PRODUCT_PRICE_TODAY_LOCKED` (filet) → même traitement que le changement détecté (relecture
      sous le jeton, formulaire remplacé, message `product-error-price-changed`), ni succès ni fermeture ; `ILLEGAL_STATE_TRANSITION` → état « archivé », `listProducts` rappelé ; `RESOURCE_CONFLICT` → doublon de nom ;
-   - **aucun `notifyError`** sur un refus d'enregistrement (le message est dans le dialogue).
+   - **aucun `notifyError`** sur un refus d'enregistrement (le message est dans le dialogue) ;
+   - **verrou de fermeture (E6)** : pendant la relecture d'*Enregistrer* (promesse différée) **et** pendant le `PUT`,
+     « Enregistrer » et « Annuler » sont inactifs, Échap, la croix et le clic extérieur laissent le dialogue ouvert ; la réponse
+     (refus compris) arrive dans le dialogue ouvert ; après la fin, la fermeture redevient possible ;
+   - **ordre (E6)** : formulaire invalide (nom vide, taux manquant, plan comptable non chargé) → **aucun `getProduct`** de
+     relecture ; relecture rendant `active = false` **et** un prix différent → état « archivé », aucun `updateProduct`.
 7. **« Prix » : lecture et droits (E8).** Vitest (`ProductPricesDialog.test.ts`, neuf) :
    - **marque** du prix en vigueur à la `priceDate` du serveur ; toutes futures → marque sur la plus ancienne ; « Prochain
      prix annoncé » du **plus proche** de deux prix futurs ; aucune ligne sans prix futur ;
@@ -430,44 +449,47 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
 15. **Test rouge d'abord.** AC-4 (article lu la veille : l'envoi porte le prix relu ; aucun `#form-price` en modification) et AC-10
     (409 d'un ajout : ni fermeture ni succès) **rouges au premier commit**, hash et sortie au Dev Agent Record.
 16. **Mutations** (chacune appliquée, test rouge constaté, fichier restauré **puis touché**) :
-    - M1 la relecture retirée à l'ouverture de « Modifier » (champ rempli depuis `products`) → AC-4 (prix B) rouge ;
-    - M2 la garde de séquence de l'ouverture retirée → AC-4 (réponses inversées) rouge ;
-    - M3 un `#form-price` rétabli en modification → AC-4 rouge ;
-    - M4 le `PUT` renvoie le `unitPrice` de la **liste** et non celui de l'article relu → AC-4 rouge ;
-    - M5 le `PUT` envoie le code de type inconnu → AC-5 rouge ; M6 l'option « type non reconnu », revenue après un geste,
-      envoie le code inconnu → AC-5 rouge ; M7 la création n'envoie pas `productType` → AC-5 rouge ;
-    - M8 le 409 du `PUT` referme le dialogue ou ouvre « Conflit de version » → AC-6 rouge ; M9 la `version` relue n'est pas
-      adoptée → AC-6 rouge ; M10 **un champ de l'ancienne saisie survit au 409** → AC-6 rouge ; M11 le 409 adopte la `version`
-      sans relire les champs → AC-6 rouge ; M12 la relecture en échec fait avancer la `version` ou remplace des champs → AC-6
-      rouge ; M13 la relecture d'un 409 n'est pas sous le jeton → AC-6 (jeton) rouge ;
-    - M14 `PRODUCT_PRICE_TODAY_LOCKED` traité comme une erreur sans message propre ni relecture → AC-6 rouge ; M15 un refus
-      d'enregistrement notifié par un toast (`notifyError` rétabli) → AC-6 rouge ; M16 `ILLEGAL_STATE_TRANSITION` traité comme
+    - MU1 la relecture retirée à l'ouverture de « Modifier » (champ rempli depuis `products`) → AC-4 (prix B) rouge ;
+    - MU2 la garde de séquence de l'ouverture retirée → AC-4 (réponses inversées) rouge ;
+    - MU3 un `#form-price` rétabli en modification → AC-4 rouge ;
+    - MU4 le `PUT` renvoie le `unitPrice` de la **liste** et non celui de l'article relu → AC-4 rouge ;
+    - MU5 le `PUT` envoie le code de type inconnu → AC-5 rouge ; MU6 l'option « type non reconnu », revenue après un geste,
+      envoie le code inconnu → AC-5 rouge ; MU7 la création n'envoie pas `productType` → AC-5 rouge ;
+    - MU8 le 409 du `PUT` referme le dialogue ou ouvre « Conflit de version » → AC-6 rouge ; MU9 la `version` relue n'est pas
+      adoptée → AC-6 rouge ; MU10 **un champ de l'ancienne saisie survit au 409** → AC-6 rouge ; MU11 le 409 adopte la `version`
+      sans relire les champs → AC-6 rouge ; MU12 la relecture en échec fait avancer la `version` ou remplace des champs → AC-6
+      rouge ; MU13 la relecture d'un 409 n'est pas sous le jeton → AC-6 (jeton) rouge ;
+    - MU14 `PRODUCT_PRICE_TODAY_LOCKED` traité comme une erreur sans message propre ni relecture → AC-6 rouge ; MU15 un refus
+      d'enregistrement notifié par un toast (`notifyError` rétabli) → AC-6 rouge ; MU16 `ILLEGAL_STATE_TRANSITION` traité comme
       une erreur quelconque → AC-6 et AC-10 rouges ;
-    - M17 « Ajouter » et « Retirer » affichés quel que soit le rôle → AC-7 rouge ; **M18 « Retirer » affiché au comptable** →
+    - MU17 « Ajouter » et « Retirer » affichés quel que soit le rôle → AC-7 rouge ; **MU18 « Retirer » affiché au comptable** →
       AC-7 rouge ;
-    - M19 la garde `estDateStockable` retirée de `validFrom` → AC-8 (`0202`, appel parti) rouge ; M20 le lecteur du montant
-      retiré (saisie brute envoyée) → AC-8 rouge ; M21 la date proposée lue de `todayLocal()` → AC-8 rouge ; M22 **le
-      comptable peut ajouter une date passée** → AC-8 rouge ; M23 le rappel prend le plus lointain des prix futurs, ou
-      s'affiche sans prix futur → AC-7 rouge ; M24 la marque ne va pas sur la plus ancienne quand toutes sont futures →
+    - MU19 la garde `estDateStockable` retirée de `validFrom` → AC-8 (`0202`, appel parti) rouge ; MU20 le lecteur du montant
+      retiré (saisie brute envoyée) → AC-8 rouge ; MU21 la date proposée lue de `todayLocal()` → AC-8 rouge ; MU22 **le
+      comptable peut ajouter une date passée** → AC-8 rouge ; MU23 le rappel prend le plus lointain des prix futurs, ou
+      s'affiche sans prix futur → AC-7 rouge ; MU24 la marque ne va pas sur la plus ancienne quand toutes sont futures →
       AC-2 et AC-7 rouges ;
-    - M25 « Retirer » actif sur la dernière entrée → AC-9 rouge ; M26 la confirmation retirée (« Retirer » appelle directement
-      `removeProductPrice`) → AC-9 (« Annuler ») rouge ; M27 le drapeau `enCours` ne neutralise pas les boutons (double clic :
-      deux appels) → AC-8 et AC-9 rouges ; M28 « Fermer » ou Échap actifs pendant l'envoi → AC-9 rouge ;
-    - M29 `PRODUCT_PRICE_DATE_TAKEN` traité comme un conflit (relecture) → AC-10 (aucun `getProduct`) rouge ; M30
-      `PRODUCT_PRICE_PAST_FORBIDDEN` rendu en message générique → AC-10 rouge ; M31 le 409 d'un ajout ferme le dialogue sur
-      un message de succès → AC-10 rouge ; M32 le panneau de retrait reste ouvert après un 409 → AC-10 rouge ;
-    - M33 à la création, « Loyer » écrase un taux déjà choisi (`vatTouched` ignoré) → AC-11 rouge ; M34 la proposition joue aussi
-      en modification → AC-11 rouge ; M35 `vatTouched` n'est pas remis à `false` à `openCreate` → AC-11 rouge ; M36 E10 propose
+    - MU25 « Retirer » actif sur la dernière entrée → AC-9 rouge ; MU26 la confirmation retirée (« Retirer » appelle directement
+      `removeProductPrice`) → AC-9 (« Annuler ») rouge ; MU27 le drapeau `enCours` ne neutralise pas les boutons (double clic :
+      deux appels) → AC-8 et AC-9 rouges ; MU28 « Fermer » ou Échap actifs pendant l'envoi → AC-9 rouge ;
+    - MU29 `PRODUCT_PRICE_DATE_TAKEN` traité comme un conflit (relecture) → AC-10 (aucun `getProduct`) rouge ; MU30
+      `PRODUCT_PRICE_PAST_FORBIDDEN` rendu en message générique → AC-10 rouge ; MU31 le 409 d'un ajout ferme le dialogue sur
+      un message de succès → AC-10 rouge ; MU32 le panneau de retrait reste ouvert après un 409 → AC-10 rouge ;
+    - MU33 à la création, « Loyer » écrase un taux déjà choisi (`vatTouched` ignoré) → AC-11 rouge ; MU34 la proposition joue aussi
+      en modification → AC-11 rouge ; MU35 `vatTouched` n'est pas remis à `false` à `openCreate` → AC-11 rouge ; MU36 E10 propose
       un taux quand aucun taux à 0 % n'est actif → AC-11 rouge ;
-    - M37 la règle de la 89-7 (champ vidé) retirée de l'article relu → AC-4 (89-7) rouge ;
-    - **M38** la relecture d'*Enregistrer* retirée (le `PUT` part avec le prix tenu) → AC-6 (prix C) rouge ; **M39** la
-      relecture en échec n'empêche pas le `PUT` → AC-6 rouge ; **M40** le prix relu différent est ignoré (le `PUT` part
+    - MU37 la règle de la 89-7 (champ vidé) retirée de l'article relu → AC-4 (89-7) rouge ;
+    - **MU38** la relecture d'*Enregistrer* retirée (le `PUT` part avec le prix tenu) → AC-6 (prix C) rouge ; **MU39** la
+      relecture en échec n'empêche pas le `PUT` → AC-6 rouge ; **MU40** le prix relu différent est ignoré (le `PUT` part
       quand même) pour l'administrateur → AC-6 rouge ;
-    - **M41** `formatPrice` revient à deux décimales → AC-3 (`0.1250`) et `product-helpers.test.ts` rouges ;
-    - **M42** (E10) repasser à un autre type remet l'ancien taux → AC-11 rouge ; **M43** (E2) le bouton « Prix » s'affiche
-      sur un article archivé → AC-3 rouge ; **M44** (E8) la relecture en échec du dialogue « Prix » fait avancer la
-      `version` → AC-10 rouge ; **M45** (E9) le focus ne va pas sur le champ après un 400 → AC-10 rouge ; **M46** (E5)
-      `listProductTypes` en échec bloque l'enregistrement ou vide le sélecteur → AC-5 rouge.
+    - **MU41** `formatPrice` revient à deux décimales → AC-3 (`0.1250`) et `product-helpers.test.ts` rouges ;
+    - **MU42** (E10) repasser à un autre type remet l'ancien taux → AC-11 rouge ; **MU43** (E2) le bouton « Prix » s'affiche
+      sur un article archivé → AC-3 rouge ; **MU44** (E8) la relecture en échec du dialogue « Prix » fait avancer la
+      `version` → AC-10 rouge ; **MU45** (E9) le focus ne va pas sur le champ après un 400 → AC-10 rouge ; **MU46** (E5)
+      `listProductTypes` en échec bloque l'enregistrement ou vide le sélecteur → AC-5 rouge ;
+    - **MU47** (E6) la relecture d'*Enregistrer* n'est pas sous le jeton (ou sous `formSubmitting`) → AC-6 (verrou, jeton) rouge ;
+      **MU48** (E6) Échap, la croix ou « Annuler » ferment pendant la relecture ou le `PUT` → AC-6 (verrou) rouge ; **MU49** (E6)
+      les gardes locales se jugent après la relecture → AC-6 (ordre) rouge.
 17. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent Record et
     au prompt de la revue de code) : catalogue avec colonne Type, bouton « Prix » et `PageHeader` ; marque « Taux désactivé »
     en `StatusBadge` ; « Modifier » avec prix en lecture seule et son aide ; article au type non reconnu (« Autre (type non
@@ -478,7 +500,8 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
     refus de la date déjà portée (sous le champ) ; dialogue « Prix » en **comptable** (sans « Retirer ») et en
     **consultation** (tableau seul) ; message « modifié entre-temps » de « Modifier » et du dialogue « Prix » ; message
     `product-error-price-changed` ; article archivé pendant sa modification ; échec de lecture des prix ; message d'échec de
-    `getProduct` (toast, hors dialogue) ; boutons inactifs pendant une écriture ; refus 400 du montant sous le champ avec le
+    `getProduct` (toast, hors dialogue) ; boutons inactifs pendant une écriture **et pendant la relecture d'*Enregistrer*** ; message `product-error-reread-failed`
+    de la relecture d'*Enregistrer* ; refus 400 du montant sous le champ avec le
     focus. *Les captures du **manuel** ne se font plus à la main* (D11 de l'Epic 77) : la ligne `produit-nouveau.png` reste sous
     `% TODO capture`, et les nouvelles captures s'y ajoutent en `% TODO capture` jusqu'au mécanisme de la 77-1b.
 18. **Manuel FR** — `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`, désignations **par titre**, jamais par ligne.
@@ -519,7 +542,7 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
       modifier les prix »** (posé par la 70-1c) se **réconcilie avec l'écran** : le comptable ne remplace pas le prix déjà fixé
       pour aujourd'hui (l'exception du jour de création vaut pour l'API, non pour l'écran) ; une clé d'API d'un administrateur se
       comporte comme un comptable ;
-    - **Pendant une écriture** : les boutons d'écriture sont inactifs, « Fermer » et Échap ne ferment pas la fenêtre avant la fin ;
+    - **Pendant une écriture** : les boutons d'écriture sont inactifs, « Fermer », Échap, la croix et le clic extérieur ne ferment pas la fenêtre avant la fin ; **la fiche *Modifier* de même, dès la relecture qui précède l'enregistrement** ;
     - **Un autre refus d'un ajout ou d'un retrait** : écrit dans la fenêtre ; la saisie reste ; l'historique est relu ; **un 409**
       (produit modifié entre-temps) : la saisie de la fenêtre est abandonnée comme celle de la fiche, la confirmation de
       retrait ouverte se ferme ; si la lecture des prix échoue, la fenêtre l'écrit et n'offre ni *Ajouter* ni *Retirer*, si
@@ -549,7 +572,7 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
 - [ ] T3 — la liste : `PageHeader`, `StatusBadge`, colonne Type, bouton « Prix », `formatPrice` (`product-helpers.ts` et son
       test, doc-comment compris), ligne retirée de `pastilles-inventory.test.ts` (AC-3).
 - [ ] T4 — « Modifier » : relecture, sans champ prix, type, refus et 409 (AC-4 à AC-6) ; **la relecture minimale avant le
-      `PUT` (E6, Q1 tranchée : M38 à M40)** ; la proposition du loyer (AC-11).
+      `PUT` (E6, Q1 tranchée : MU38 à MU40), le verrou de fermeture et l'ordre des gardes (MU47 à MU49)** ; la proposition du loyer (AC-11).
 - [ ] T5 — `ProductPricesDialog` : lecture, droits, ajout, retrait, refus (AC-7 à AC-10).
 - [ ] T6 — textes et catalogues (AC-14) ; « 32 tables » et sa garde (AC-13).
 - [ ] T7 — reprise des tests existants qui changent de sens (voir « Le code actuel », tests et E2E) ; E2E neuf (AC-12) ;
@@ -565,9 +588,10 @@ petite que celle du 2026-12-03 ; **aucun signal de splitting**.
 
 | Epic ou story | Fichiers communs | Conduite |
 |---|---|---|
-| **Epic 100, 98-4** (tableau commun ; **close le 2026-12-09 dans `epic/100-socle-interface-suite`**, pas encore dans `main` ; `ui/table` existe déjà dans `main`) | `ui/gabarit.test-helper.ts`, `tableaux-inventory.test.ts` (« les tables ne font que raccourcir : un tableau neuf s'écrit avec `ui/table` »), catalogues, `i18n-keys.test.ts` | **Tranché** : la table des prix du dialogue, **neuve**, s'écrit avec `ui/table`, importé sous le nom `Table`, quel que soit l'ordre d'entrée des epics ; la liste des articles reste à la main (une ligne de `TABLES_A_LA_MAIN` à l'intégration). Rien n'est « repris » plus tard. Contrôler à l'étape 0 que `ui/table` est inchangé. |
-| **Epic 100, 98-5** (formulaire qui dit où corriger, `FormField`, `NativeSelect`) | catalogues, `i18n-keys.test.ts`, `formulaires-inventory.test.ts` (inventaire des `<select>` bruts par fichier) | Déploiement aux articles **après** l'Epic 70 (E11). La page porte un `<select>` brut (taux de TVA) et en gagne **un second** (type) ; le dialogue « Prix » n'en porte aucun : **la ligne de la page passe à 2** si la 98-5 est entrée, sinon elle la reprend. Aucune dépendance de la story à ses composants. |
+| **Epic 100, 98-4** (tableau commun ; **close le 2026-12-09 dans `epic/100-socle-interface-suite`**, pas encore dans `main` ; `ui/table` existe déjà dans `main`) | `ui/gabarit.test-helper.ts`, `tableaux-inventory.test.ts` (« les tables ne font que raccourcir : un tableau neuf s'écrit avec `ui/table` »), catalogues, `i18n-keys.test.ts` | **Tranché** : la table des prix du dialogue, **neuve**, s'écrit avec `ui/table`, importé sous le nom `Table`, quel que soit l'ordre d'entrée des epics ; la liste des articles reste à la main (une ligne de `TABLES_A_LA_MAIN` à l'intégration). Rien n'est « repris » plus tard. Contrôler à l'étape 0 que `ui/table` est inchangé **dans `main`** (l'Epic 100 le modifie : `table-sort-head.svelte` neuf, `index.ts`, `p-2` devenu `px-2 py-1` ; les captures de la recette se refont après son entrée) ; l'import s'écrit sous la **forme exacte** `import * as Table from '$lib/components/ui/table'` (garde `tableaux-inventory.test.ts`, d). |
+| **Epic 100, 98-5** (formulaire qui dit où corriger, `FormField`, `NativeSelect`) | catalogues, `i18n-keys.test.ts`, le fichier d'inventaire des `<select>` bruts, **à créer par la 98-5** (nom provisoire ; il n'existe ni dans `main` ni dans `epic/100`) | Déploiement aux articles **après** l'Epic 70 (E11). La page porte un `<select>` brut (taux de TVA) et en gagne **un second** (type) ; le dialogue « Prix » n'en porte aucun : **la ligne de la page passe à 2** si la 98-5 est entrée, sinon elle la reprend. Aucune dépendance de la story à ses composants. |
 | **Epic 100, 98-7** (les erreurs restent à l'écran) | catalogues, `i18n-keys.test.ts` | Aucun fichier de production commun. **Règle suivie** : une erreur survenue dialogue ouvert s'écrit **dans** le dialogue (E6, E9) ; le seul `notifyError` neuf (E4) part **sans dialogue ouvert**. |
+| **Epic 100, 98-6** (`DateInput`, champ de date suisse ; `backlog`, sortie vers la v0.27.0, même release que l'Epic 70) | garde des `type="date"` restants (inventaire par fichier), catalogues | `DateInput` n'est dans aucune branche : le dialogue « Prix » écrit `<input type="date">` à la main (E8). **La 98-6 reprend ce champ à son déploiement et inscrit `ProductPricesDialog.svelte` à l'inventaire de sa garde** ; à contrôler à l'étape 0 (`git diff --name-only origin/main...origin/epic/100-socle-interface-suite`) : si `DateInput` est entré, l'employer. |
 | **Epic 99** (listes et contacts) | `carnet-d-adresses.tex` (sections *Contacts*), catalogues, `i18n-keys.test.ts` | Pas de recouvrement de section : conflit de texte seulement. `sitesTotal` recompté après chaque fusion (AC-14). |
 | **Epic 80** (factures récurrentes, dépend de celui-ci) | produits, `products.types.ts` | Ne touche pas aux écrans des articles ; reprend les prix datés. |
 | **70-1b-2** (la facture) | `products.types.ts`, `products.api.ts`, catalogues, `i18n-keys.test.ts`, `carnet-d-adresses.tex`/`facturation.tex` | T0. |
@@ -721,7 +745,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   comptage des mots écrite en T8, occurrences du grep relues à la main. Étiquettes de findings : M1-M3, L1-L7 de ce
   rapport. Passe suivante requise.
 - 2026-12-10 — **réécriture sur `main` v0.26.0** (Sonnet 5.5 ; le Project Lead l'avait décidée le 2026-12-03, après la v0.23.1).
-  **La validation repart de P1** (boucle neuve : le contenu change). Les étiquettes E1 à E12, AC-1 à AC-19, M1 à M37 sont
+  **La validation repart de P1** (boucle neuve : le contenu change). Les étiquettes E1 à E12, AC-1 à AC-19, MU1 à MU37 sont
   **neuves** et ne renvoient pas à celles des rapports du 2026-12-03 (`kesh-gate-logs/701/70-1b-1-validation-P1.md`, `-P2.md`,
   qui restent des relevés datés). **Ce qui change** :
   1. **Deux dialogues séparés** (décision du 2026-12-03) : « Modifier le produit » sans champ prix, prix en vigueur en lecture
@@ -757,17 +781,26 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   nomme le manuel, PDF aplati compris, et exige les axes exercés et non exercés).
 
 - 2026-12-10 — validation P1 (Opus) 0/1/2/9, remédiée. Rapport : `kesh-gate-logs/e70/70-1b-1/validation-p1.md`. **H1** : Q1
-  tranchée par l'orchestrateur, option (a) : relecture minimale d'*Enregistrer* avant le `PUT` (E6, AC-6, M38 à M40, T4,
+  tranchée par l'orchestrateur, option (a) : relecture minimale d'*Enregistrer* avant le `PUT` (E6, AC-6, MU38 à MU40, T4,
   manuel, note de version) ; le prix relu différent ne part pas, le formulaire se recharge comme sur un 409 ; `PRODUCT_PRICE_TODAY_LOCKED`
   devient le filet de la fenêtre de quelques millisecondes ; l'« angle mort » de Q1 est remplacé par cette seule fenêtre.
   **M1** : `formatPrice` ne « délègue » pas : E1 le dit au futur, repli brut gardé (le test l. 33 ne change pas), tâche T3,
-  AC-3, mutation M41, doc-comment à réécrire ; l'affichage à quatre décimales est un changement visible, dit en note de
+  AC-3, mutation MU41, doc-comment à réécrire ; l'affichage à quatre décimales est un changement visible, dit en note de
   version. **M2** : la table des prix s'écrit avec `ui/table` (98-4 close le 2026-12-09) ; ligne du tableau « Recoupements »
   réécrite. **L1** `pastilles-inventory.test.ts` ; **L2** trois sites de `i18n-keys.test.ts` ; **L3** G29 et `chapitres.txt`
-  au lieu de la garde « structure » ; **L4** mutations M42 à M46 ; **L5** `proposedVatRate` nullable ; **L6** #881 sans
+  au lieu de la garde « structure » ; **L4** mutations MU42 à MU46 ; **L5** `proposedVatRate` nullable ; **L6** #881 sans
   milestone : proposé au Project Lead (Q2), rien écrit sur GitHub ; **L7** E2E : changer le type et enregistrer ; **L8** bloc
   1.2340 de `montants-ambigus.spec.ts` reconverti ; **L9** règle de l'ancien taux écrite à l'AC-18. Q2 reste ouverte (deux
-  branches écrites). Étiquettes de findings : H1, M1-M2, L1-L9 de ce rapport. Passe suivante requise (Sonnet).
+  branches écrites). Étiquettes de findings : P1-H1, P1-M1-M2, P1-L1-L9 de ce rapport. Passe suivante requise (Sonnet).
+- 2026-12-10 — validation P2 (Sonnet) 0/0/2/7, remédiation. Rapport : `kesh-gate-logs/e70/70-1b-1/validation-p2.md`.
+  **P2-M1** : « Modifier » se verrouille pendant la relecture et le `PUT` comme le dialogue « Prix » (`onOpenChange` ignoré tant
+  que `formSubmitting` : Échap, croix, clic extérieur, « Annuler » ; l'erreur s'écrit dans le dialogue) ; angle mort corrigé
+  (E6, E8, AC-6, MU47 à MU49). **P2-M2** : recoupement 98-6 (`DateInput` absent de `main` et de `epic/100`) : `<input type="date">`
+  gardé, la 98-6 le reprend et l'inscrit à sa garde (E8, Recoupements). **P2-L1** angle mort à deux causes ; **L2** `formatPrice`
+  en E12, import de `hasSubCentime` nommé ; **L3** mutations renommées MU1 à MU49 (les findings gardent M/L, préfixés P1-/P2-
+  quand ils se croisent) ; **L4** `ui/table` inchangé dans `main`, import exact ; **L5** inventaire des `<select>` « à créer par la
+  98-5 » ; **L6** validation du prix à la création seulement, gardes avant relecture, archivé prime (E6, AC-6) ; **L7** deux
+  captures ajoutées (AC-17). Étiquettes de findings : P2-M1-M2, P2-L1-L7 de ce rapport. Passe suivante requise (Opus).
 
 ## Dev Agent Record
 
