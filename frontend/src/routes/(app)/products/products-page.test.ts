@@ -170,6 +170,8 @@ describe('fiche produit — Entrée dans le compte de produit (Story 36-1)', () 
 		unitPrice: '150.0000',
 		vatRate: '8.10',
 		defaultRevenueAccountId: SALES.id,
+		productType: 'other',
+		priceDate: '2026-12-10',
 		active: true,
 		version: 1,
 		createdAt: '',
@@ -279,6 +281,8 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 			unitPrice,
 			vatRate: '8.10',
 			defaultRevenueAccountId: null,
+			productType: 'other',
+			priceDate: '2026-12-10',
 			active: true,
 			version: 4,
 			createdAt: '',
@@ -526,6 +530,8 @@ describe('fiche produit — taux de TVA désactivé (Story 89-7, #1854)', () => 
 			unitPrice: '100.0000',
 			vatRate,
 			defaultRevenueAccountId: null,
+			productType: 'other',
+			priceDate: '2026-12-10',
 			active,
 			version: 3,
 			createdAt: '',
@@ -803,7 +809,12 @@ describe('fiche produit — liste des comptes en échec (Story 89-8, #1938)', ()
 // relecture, 409 sans fusion, proposition de TVA du loyer. Tests neufs, en fin de fichier.
 // =====================================================================================
 describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () => {
-	beforeEach(() => cleanup());
+	beforeEach(() => {
+		cleanup();
+		// Les `…Once` et les résolutions persistantes d'un test ne passent pas au suivant.
+		updateProductMock.mockReset();
+		createProductMock.mockReset();
+	});
 
 	function art(id: number, over: Partial<ProductResponse> = {}): ProductResponse {
 		return {
@@ -1118,11 +1129,11 @@ describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () =>
 
 		it('ILLEGAL_STATE_TRANSITION : état « archivé » et liste rechargée ; RESOURCE_CONFLICT : doublon de nom', async () => {
 			await ouvrirModifier([art(1)]);
-			listProductsMock.mockClear();
+			const appelsAvant = listProductsMock.mock.calls.length;
 			updateProductMock.mockReturnValueOnce(refus('ILLEGAL_STATE_TRANSITION'));
 			await envoyer();
 			expect(statut() + pied()).toContain('archivé');
-			expect(listProductsMock).toHaveBeenCalled();
+			expect(listProductsMock.mock.calls.length).toBeGreaterThan(appelsAvant);
 			cleanup();
 			await ouvrirModifier([art(1)]);
 			updateProductMock.mockReturnValueOnce(refus('RESOURCE_CONFLICT'));

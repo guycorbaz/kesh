@@ -93,12 +93,11 @@ Les libellés `products-prices-…` sont résolus ici ; le nom de l'article vien
 
 	const messageDate = $derived.by(() => {
 		if (erreurDate) return erreurDate;
-		if (dateAjout !== '' && !dateStockable)
+		if (!dateStockable)
 			return i18nMsg(
 				'products-prices-date-invalid',
-				'Date invalide : écrivez une date complète, année entre 1000 et 9999.'
+				'Date invalide : écrivez une date complète, avec une année à quatre chiffres.'
 			);
-		if (dateAjout === '') return i18nMsg('products-prices-date-invalid', 'Date invalide : écrivez une date complète, année entre 1000 et 9999.');
 		if (datePasseeInterdite)
 			return i18nMsg(
 				'products-prices-past-admin-only',

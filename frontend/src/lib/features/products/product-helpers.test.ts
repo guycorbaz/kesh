@@ -32,6 +32,12 @@ describe('formatPrice', () => {
 	it('retourne la string brute si non parsable (défensif)', () => {
 		expect(formatPrice('not-a-number')).toBe('not-a-number');
 	});
+
+	// Story 70-1b-1 (E1) : une fraction de centime se lit, un prix au centime reste à 2 décimales.
+	it('quatre décimales pour une fraction de centime, deux sinon', () => {
+		expect(formatPrice('0.1250')).toBe('0.1250');
+		expect(formatPrice('1500.0000')).toBe('1\u2019500.00');
+	});
 });
 
 describe('formatVatRate', () => {

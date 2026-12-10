@@ -1,7 +1,7 @@
 /**
  * Helpers purs pour les produits (Story 4.2).
  *
- * - `formatPrice(d)` : string décimal (ex: `"1500.0000"`) → `"1’500.00"`
+ * - `formatPrice(d)` : string décimal (ex: `"1500.0000"`) → `"1’500.00"` (quatre décimales si le prix en porte)
  *   (apostrophe typographique U+2019, norme Swiss SN01 / BFS).
  * - `formatVatRate(d)` : `"8.10"` → `"8.10%"`.
  *
@@ -13,6 +13,7 @@
 
 import Big from 'big.js';
 import { formatAmountOr } from '$lib/shared/utils/amount-format';
+import { hasSubCentime } from '$lib/features/invoices/invoice-helpers';
 import {
 	amountEntryPayload,
 	readJournalAmount,
@@ -20,15 +21,17 @@ import {
 
 /**
  * Formate un prix (string décimal backend, ex: `"1500.0000"`) avec le
- * séparateur suisse : `"1’500.00"` (2 décimales, apostrophe typographique
- * U+2019 `’` comme séparateur milliers).
+ * séparateur suisse : `"1’500.00"` (apostrophe typographique U+2019 `’` comme
+ * séparateur milliers), **au centime — ou aux quatre décimales quand le prix porte une
+ * fraction de centime** (`0.1250` se lit `0.1250`, jamais `0.13` : Story 70-1b-1, règle de
+ * `formatExactAmount`, `hasSubCentime` venant du domaine des factures, import assumé).
  *
  * Passe par `formatAmountOr` (`shared/utils/amount-format`) pour garder **une seule**
  * implémentation du pattern comptable. Retourne `""` si l'input est falsy ;
  * une valeur non parsable est rendue **telle quelle** (repli brut).
  */
 export function formatPrice(d: string | null | undefined): string {
-	return formatAmountOr(d, d ?? '');
+	return formatAmountOr(d, d ?? '', (r) => (hasSubCentime(r) ? 4 : 2));
 }
 
 /**

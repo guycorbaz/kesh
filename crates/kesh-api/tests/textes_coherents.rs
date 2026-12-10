@@ -4829,3 +4829,63 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
     let sites = g31_sites(&g31_sans_lignes_error(&errors), false);
     assert!(sites.is_empty(), "errors.rs : {sites:#?}");
 }
+
+// ---------------------------------------------------------------------------
+// G32 — Story 70-1b-1 (AC-13) : la page d'export annonce le bon nombre de tables.
+// ---------------------------------------------------------------------------
+
+/// Le nombre de tables annoncé par un texte de la page d'export (`« 32 tables »`,
+/// `« 32 Tabellen »`, `« 32 tabelle »`) : le premier entier suivi d'un mot « tabl… »/« Tabell… ».
+fn nombre_de_tables_annonce(texte: &str) -> Option<usize> {
+    let motif = Regex::new(r"(\d+) (?:[Tt]ables?|Tabellen|tabelle)\b").unwrap();
+    motif.captures(texte).map(|c| c[1].parse().unwrap())
+}
+
+#[test]
+fn g32_la_page_d_export_annonce_le_nombre_de_tables_exportees() {
+    let attendu = kesh_api::exports::global::TABLES_EXPORTEES.len();
+    assert!(attendu >= 30, "TABLES_EXPORTEES lue à vide ? {attendu}");
+
+    // Sonde positive de l'extracteur : il lit un nombre, et rate un texte sans nombre.
+    assert_eq!(nombre_de_tables_annonce("L'export contient 32 tables : a"), Some(32));
+    assert_eq!(nombre_de_tables_annonce("Der Export enthält 7 Tabellen: a"), Some(7));
+    assert_eq!(nombre_de_tables_annonce("rien à lire"), None);
+
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        let texte = cat
+            .get("export-global-content-includes")
+            .unwrap_or_else(|| panic!("clé absente de {locale}"));
+        assert_eq!(
+            nombre_de_tables_annonce(texte),
+            Some(attendu),
+            "{locale} : `export-global-content-includes` n'annonce pas {attendu} tables"
+        );
+        assert!(
+            texte.contains("product_prices")
+                || texte.contains("prix datés")
+                || texte.contains("datierte Preise")
+                || texte.contains("prezzi datati")
+                || texte.contains("dated prices"),
+            "{locale} : le texte n'énumère pas les prix des articles"
+        );
+    }
+
+    // Le repli de la page, identique au texte fr-CH.
+    let page = lire("frontend/src/routes/(app)/export/+page.svelte");
+    let repli = page
+        .lines()
+        .find(|l| l.contains("L'export contient"))
+        .expect("repli de la page d'export absent");
+    assert_eq!(
+        nombre_de_tables_annonce(repli),
+        Some(attendu),
+        "le repli de la page d'export n'annonce pas {attendu} tables"
+    );
+    let fr = catalogue("fr-CH");
+    let fr = fr.get("export-global-content-includes").unwrap();
+    assert!(
+        repli.contains(fr.as_str()),
+        "le repli de la page n'est pas identique au texte fr-CH"
+    );
+}

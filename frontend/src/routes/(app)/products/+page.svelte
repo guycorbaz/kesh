@@ -8,20 +8,28 @@
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { Plus, Pencil, Archive, Search } from '@lucide/svelte';
+	import { Plus, Pencil, Archive, Search, Tag } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { Amount } from '$lib/components/ui/amount';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import ProductPricesDialog from '$lib/features/products/ProductPricesDialog.svelte';
 
 	import {
 		archiveProduct,
 		createProduct,
+		getProduct,
 		listProducts,
+		listProductTypes,
 		updateProduct
 	} from '$lib/features/products/products.api';
 	import type {
 		ProductResponse,
 		ProductSortBy,
+		ProductTypeInfo,
 		ListProductsQuery,
 		SortDirection
 	} from '$lib/features/products/products.types';
@@ -104,6 +112,19 @@
 	let formPrice = $state('');
 	let formVatRate = $state('8.10');
 	let formRevenueAccountId = $state<number | null>(null);
+	// Story 70-1b-1 (E5) : le type de l'article ; `typeTouched` = le sélecteur a été manipulé
+	// (à la modification, `productType` n'est envoyé qu'alors : absent = inchangé).
+	let formType = $state('other');
+	let typeTouched = $state(false);
+	let productTypes = $state<ProductTypeInfo[]>([]);
+	// Story 70-1b-1 (E10) : un taux déjà choisi dans ce dialogue n'est pas écrasé par la
+	// proposition du loyer. Remis à `false` à chaque `openCreate` : les `$state` de la page
+	// survivent à la fermeture du dialogue.
+	let vatTouched = $state(false);
+	let rentNotice = $state(false);
+	// Story 70-1b-1 (E6, E7) : région d'état du dialogue (conflit, prix changé) et article archivé.
+	let formStatus = $state('');
+	let editingArchived = $state(false);
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
 	// Story 89-8 (D1-bis) : vrai au PREMIER chargement réussi seulement. Tant qu'il est
@@ -122,6 +143,14 @@
 
 	// --- Conflict modal ---
 	let conflictOpen = $state(false);
+
+	// --- Dialogue « Prix » (Story 70-1b-1, E8) ---
+	let pricesOpen = $state(false);
+	let pricesTarget = $state<ProductResponse | null>(null);
+
+	// Garde de séquence (E4) : avancé à chaque ouverture et à chaque fermeture d'un dialogue ;
+	// une réponse de `getProduct` dont le jeton n'est plus le dernier est ignorée.
+	let jeton = 0;
 
 	// Garde : empêche le `$effect` de déclencher un premier `loadProducts()`
 	// avec les valeurs par défaut avant que `onMount` n'ait lu l'URL.
@@ -165,8 +194,19 @@
 		}
 	}
 
+	// Story 70-1b-1 (E5) : la liste des types est lue une fois, au montage, comme les taux de TVA.
+	// Un échec laisse le sélecteur réduit au type courant : l'enregistrement reste possible.
+	async function loadProductTypes() {
+		try {
+			productTypes = await listProductTypes();
+		} catch {
+			productTypes = [];
+		}
+	}
+
 	onMount(() => {
 		void loadAccounts();
+		void loadProductTypes();
 		const params = page.url.searchParams;
 		search = params.get('search') ?? '';
 		effectiveSearch = search;
@@ -290,12 +330,78 @@
 	}
 
 	// --- Form handlers ---
+
+	/** Les six codes de type du serveur (`ProductType::ALL`) et leur libellé de repli. */
+	const TYPE_FALLBACK: Record<string, string> = {
+		goods: 'Marchandise',
+		service: 'Prestation de service',
+		rent: 'Loyer',
+		subscription: 'Abonnement',
+		membership: 'Cotisation',
+		other: 'Autre'
+	};
+
+	/** Le libellé d'un type ; un code hors des six se lit « Autre (type non reconnu) » (E2). */
+	function typeLabel(code: string): string {
+		if (!Object.hasOwn(TYPE_FALLBACK, code)) {
+			return i18nMsg('product-form-type-unknown', 'Autre (type non reconnu)');
+		}
+		return i18nMsg(`product-type-${code}`, TYPE_FALLBACK[code]);
+	}
+
+	function isKnownType(code: string): boolean {
+		return Object.hasOwn(TYPE_FALLBACK, code);
+	}
+
+	// Les options du sélecteur : les types du serveur ; si la liste manque, le type courant seul ;
+	// un code inconnu de l'article en modification s'y ajoute (« type non reconnu »).
+	let typeOptions = $derived.by(() => {
+		const courant = editing?.productType ?? formType;
+		let codes = productTypes.map((t) => t.code);
+		if (codes.length === 0) codes = [courant];
+		else if (editing && !codes.includes(courant)) codes = [...codes, courant];
+		return codes.map((code) => ({ value: code, label: typeLabel(code) }));
+	});
+
+	/** Le taux proposé pour le type choisi, retrouvé en `Big` parmi les taux ACTIFS (E10). */
+	function proposedActiveRate(code: string): string | null {
+		const proposed = productTypes.find((t) => t.code === code)?.proposedVatRate;
+		if (proposed === null || proposed === undefined) return null;
+		for (const o of vatOptions) {
+			try {
+				if (new Big(o.value).eq(new Big(proposed))) return o.value;
+			} catch {
+				/* un taux illisible ne correspond à rien */
+			}
+		}
+		return null;
+	}
+
+	/** Le sélecteur de type a été manipulé : à la création seulement, un loyer propose son taux. */
+	function onTypeChange() {
+		typeTouched = true;
+		if (editing || vatTouched) return;
+		const rate = proposedActiveRate(formType);
+		if (rate === null) return;
+		formVatRate = rate;
+		rentNotice = true;
+	}
+
+	let showRentNotice = $derived(!editing && rentNotice && proposedActiveRate(formType) !== null);
+
 	function openCreate() {
+		jeton++;
 		editing = null;
+		editingArchived = false;
 		formName = '';
 		formDescription = '';
 		formPrice = '';
 		formVatRate = vatOptions[0]?.value ?? '8.10';
+		formType = 'other';
+		typeTouched = false;
+		vatTouched = false;
+		rentNotice = false;
+		formStatus = '';
 		// ⚠️ SANS CE RESET, un nouvel article HÉRITE du compte de celui qu'on
 		// vient d'éditer : les champs sont des `$state` de niveau PAGE, ils
 		// survivent à la fermeture du dialogue. Et rien ne le signalerait —
@@ -307,28 +413,67 @@
 		formOpen = true;
 	}
 
-	function openEdit(p: ProductResponse) {
-		editing = p;
-		formName = p.name;
-		formDescription = p.description ?? '';
-		// Préserve les 4 décimales backend pour éviter toute troncature à la
-		// prochaine soumission ; on retire seulement les zéros non significatifs
-		// au-delà des 2 décimales pour garder un affichage lisible.
-		try {
-			const fixed = new Big(p.unitPrice).toFixed(4);
-			formPrice = fixed.replace(/(\.\d{2})0+$/, '$1');
-		} catch {
-			formPrice = p.unitPrice;
-		}
+	/** Remplace, par son `id`, l'élément de la liste (le prix de la liste et la `version` suivent). */
+	function replaceInList(article: ProductResponse) {
+		products = products.map((x) => (x.id === article.id ? article : x));
+	}
+
+	/** Remplit tout le formulaire depuis l'article **relu** (jamais depuis l'élément de la liste). */
+	function fillFromArticle(a: ProductResponse) {
+		editing = a;
+		formName = a.name;
+		formDescription = a.description ?? '';
+		formPrice = '';
 		// Story 89-7 (#1854, P1) : la valeur enregistrée, TOUJOURS — jamais une option de
 		// remplacement. Si ce taux n'est plus actif, le `$effect` ci-dessous vide le champ
 		// une fois les taux chargés, et l'avis demande un choix.
-		formVatRate = p.vatRate;
-		formRevenueAccountId = p.defaultRevenueAccountId;
+		formVatRate = a.vatRate;
+		formRevenueAccountId = a.defaultRevenueAccountId;
+		formType = a.productType;
+		typeTouched = false;
 		formError = '';
+		formStatus = '';
+		editingArchived = false;
 		// En édition, les champs sont déjà remplis : afficher la validation dès l'ouverture.
 		formTouched = true;
+	}
+
+	/** Story 70-1b-1 (E7) : l'article est archivé ; il ne se modifie plus. */
+	function showArchived() {
+		editingArchived = true;
+		formError = i18nMsg('product-error-archived-meanwhile', 'Ce produit a été archivé ; il ne se modifie plus.');
+	}
+
+	/**
+	 * « Modifier » relit l'article (E4, DP15) : la liste peut dater de la veille d'un prix annoncé.
+	 * Le dialogue ne s'ouvre qu'à la réponse ; un échec ne remplit rien depuis la liste.
+	 */
+	async function openEdit(p: ProductResponse) {
+		const mien = ++jeton;
+		let relu: ProductResponse;
+		try {
+			relu = await getProduct(p.id);
+		} catch {
+			if (mien !== jeton) return;
+			notifyError(i18nMsg('product-error-open-failed', 'Impossible de lire le produit ; réessayez.'));
+			return;
+		}
+		if (mien !== jeton) return;
+		replaceInList(relu);
+		fillFromArticle(relu);
+		if (!relu.active) showArchived();
 		formOpen = true;
+	}
+
+	// Un dialogue qui se ferme avance le jeton : une réponse tardive n'ouvre rien (E4).
+	$effect(() => {
+		if (!formOpen) untrack(() => jeton++);
+	});
+
+	function openPrices(p: ProductResponse) {
+		jeton++;
+		pricesTarget = p;
+		pricesOpen = true;
 	}
 
 	/** Vrai si `rate` n'est porté par aucun taux actif chargé (comparaison de chaînes : les deux
@@ -396,6 +541,8 @@
 		if (!formName.trim()) return i18nMsg('product-error-name-required', 'Le nom est obligatoire');
 		if ([...formName.trim()].length > 255)
 			return i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères');
+		// Story 70-1b-1 (E3) : à la modification, il n'y a plus de champ prix.
+		if (editing) return '';
 		if (priceClass === 'empty')
 			return i18nMsg('product-error-price-required', 'Le prix est obligatoire');
 		return priceMessage;
@@ -436,6 +583,47 @@
 		if (formError !== '' && !nonPriceMessages().includes(formError)) formError = '';
 	}
 
+	/** `a` et `b` sont deux prix décimaux de même valeur ? (`false` si l'un est illisible.) */
+	function samePrice(a: string, b: string): boolean {
+		try {
+			return new Big(a).eq(new Big(b));
+		} catch {
+			return false;
+		}
+	}
+
+	/**
+	 * Relit l'article et **remplace tout le formulaire** par la valeur relue (E6) : aucune fusion,
+	 * aucune saisie gardée. `message` (région d'état) dit pourquoi. Relecture en échec : rien n'est
+	 * remplacé, `version` inchangée, message « réessayez ». Sous le jeton `mien`.
+	 */
+	async function rereadAndReplace(mien: number, message: string) {
+		if (!editing) return;
+		let relu: ProductResponse;
+		try {
+			relu = await getProduct(editing.id);
+		} catch {
+			if (mien !== jeton) return;
+			formError = i18nMsg('product-error-reread-failed', 'Impossible de relire le produit ; réessayez.');
+			return;
+		}
+		if (mien !== jeton) return;
+		replaceInList(relu);
+		fillFromArticle(relu);
+		if (!relu.active) {
+			showArchived();
+			void loadProducts();
+			return;
+		}
+		formStatus = message;
+	}
+
+	const priceChangedMessage = () =>
+		i18nMsg(
+			'product-error-price-changed',
+			"Le prix en vigueur a changé pendant que la fiche était ouverte. Rien n'a été enregistré ; la fiche montre maintenant le prix à jour : vérifiez-la, puis recommencez."
+		);
+
 	async function submitForm() {
 		// Story 89-8 (D1-bis) : rien ne s'enregistre tant que les comptes ne sont pas chargés
 		// (Entrée comprise). Sans message : le motif est déjà sous le champ.
@@ -443,6 +631,8 @@
 		// Garde anti double-submit : la touche Entrée peut déclencher le form
 		// même si le bouton est `disabled`.
 		if (formSubmitting) return;
+		// Story 70-1b-1 (E7) : un article archivé ne s'enregistre plus.
+		if (editingArchived) return;
 		// Pass 1 remediation #7 + Pass 2 LOW : la touche Entrée peut soumettre
 		// alors que le `<select disabled>` n'est pas encore peuplé (store en
 		// vol) ou que le fetch a échoué. Sans ce guard, `formVatRate` reste
@@ -466,31 +656,67 @@
 			document.getElementById('form-vat-rate')?.focus();
 			return;
 		}
+		// Les gardes locales se jugent AVANT la relecture : un formulaire invalide ne relit pas (E6).
 		formError = formValidation;
 		if (formError) return;
-		// Story 48-10 (D1) : la charge d'une lecture claire (« 1'250 » → `1250`, « 10,50 » →
-		// `10.50`). `formValidation` vide garantit qu'elle existe ; la garde reste, défensive.
-		const unitPrice = normalizePriceInput(formPrice);
-		if (unitPrice === null) return;
+		// Story 48-10 (D1) : à la création, la charge d'une lecture claire (« 1'250 » → `1250`,
+		// « 10,50 » → `10.50`). `formValidation` vide garantit qu'elle existe ; la garde reste, défensive.
+		const created = editing ? null : normalizePriceInput(formPrice);
+		if (!editing && created === null) return;
 
+		const mien = ++jeton;
 		formSubmitting = true;
+		formStatus = '';
 		try {
-			const payload = {
-				name: formName.trim(),
-				description: formDescription.trim() || null,
-				unitPrice,
-				vatRate: formVatRate,
-				// TOUJOURS envoyé, valeur ou `null`, jamais omis : le `PUT` est
-				// full-replace (D5 de 16-2a) et une clé absente EFFACERAIT le
-				// compte sans erreur.
-				defaultRevenueAccountId: formRevenueAccountId
-			};
-
 			if (editing) {
-				await updateProduct(editing.id, { ...payload, version: editing.version });
+				const tenu = editing;
+				// Relecture minimale (E6, Q1) : si le prix en vigueur n'est plus celui que la fiche
+				// affiche, rien n'est envoyé (un administrateur remplacerait l'entrée du jour).
+				let relu: ProductResponse;
+				try {
+					relu = await getProduct(tenu.id);
+				} catch {
+					if (mien !== jeton) return;
+					formError = i18nMsg('product-error-reread-failed', 'Impossible de relire le produit ; réessayez.');
+					return;
+				}
+				if (mien !== jeton) return;
+				if (!relu.active) {
+					replaceInList(relu);
+					showArchived();
+					void loadProducts();
+					return;
+				}
+				if (!samePrice(relu.unitPrice, tenu.unitPrice)) {
+					replaceInList(relu);
+					fillFromArticle(relu);
+					formStatus = priceChangedMessage();
+					return;
+				}
+				await updateProduct(tenu.id, {
+					name: formName.trim(),
+					description: formDescription.trim() || null,
+					// Le prix tel que le serveur l'a rendu : égal au prix du jour, il n'écrit aucune entrée.
+					unitPrice: tenu.unitPrice,
+					vatRate: formVatRate,
+					// TOUJOURS envoyé, valeur ou `null`, jamais omis : le `PUT` est
+					// full-replace (D5 de 16-2a) et une clé absente EFFACERAIT le
+					// compte sans erreur.
+					defaultRevenueAccountId: formRevenueAccountId,
+					// Absent = inchangé : jamais un code inconnu, jamais sans geste de l'utilisateur.
+					...(typeTouched && isKnownType(formType) ? { productType: formType } : {}),
+					version: tenu.version
+				});
 				notifySuccess(i18nMsg('product-updated-success', 'Produit modifié'));
 			} else {
-				await createProduct(payload);
+				await createProduct({
+					name: formName.trim(),
+					description: formDescription.trim() || null,
+					unitPrice: created as string,
+					vatRate: formVatRate,
+					defaultRevenueAccountId: formRevenueAccountId,
+					productType: formType
+				});
 				notifySuccess(i18nMsg('product-created-success', 'Produit créé'));
 			}
 
@@ -498,26 +724,32 @@
 			editing = null;
 			await loadProducts();
 		} catch (err) {
-			if (isApiError(err)) {
-				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					// Libère la référence stale pour éviter un second conflit garanti
-					// si l'utilisateur rouvre le formulaire sans recharger.
-					editing = null;
-					formOpen = false;
-					conflictOpen = true;
-				} else if (err.code === 'RESOURCE_CONFLICT') {
-					formError = i18nMsg(
-						'product-error-name-duplicate',
-						'Un produit avec ce nom existe déjà'
-					);
-					notifyError(formError);
-				} else {
-					formError = err.message;
-					notifyError(err.message);
-				}
+			if (mien !== jeton) return;
+			const code = isApiError(err) ? err.code : '';
+			if (code === 'OPTIMISTIC_LOCK_CONFLICT' || code === 'PRODUCT_PRICE_TODAY_LOCKED') {
+				// Aucune fusion (DP15) : le dialogue reste ouvert, l'article est relu, la saisie
+				// abandonnée ; jamais de succès ni de « Conflit de version ». Le verrou se lève
+				// avant la relecture, pour qu'on puisse fermer le dialogue pendant qu'elle dure.
+				formSubmitting = false;
+				await rereadAndReplace(
+					mien,
+					code === 'PRODUCT_PRICE_TODAY_LOCKED'
+						? priceChangedMessage()
+						: i18nMsg(
+								'product-error-modified-meanwhile',
+								"Le produit a été modifié entre-temps ; vos modifications n'ont pas été enregistrées. Vérifiez-le, puis ressaisissez-les."
+							)
+				);
+			} else if (code === 'ILLEGAL_STATE_TRANSITION') {
+				showArchived();
+				void loadProducts();
+			} else if (code === 'RESOURCE_CONFLICT') {
+				formError = i18nMsg('product-error-name-duplicate', 'Un produit avec ce nom existe déjà');
+			} else if (isApiError(err)) {
+				// Dialogue ouvert : le refus s'écrit dans le dialogue, pas par un toast (98-7).
+				formError = err.message;
 			} else {
 				formError = i18nMsg('error-unexpected', 'Erreur inattendue.');
-				notifyError(formError);
 			}
 		} finally {
 			formSubmitting = false;
@@ -585,15 +817,14 @@
 </svelte:head>
 
 <div class="container mx-auto py-6">
-	<div class="flex items-center justify-between mb-6">
-		<h1 class="text-2xl font-bold">
-			{i18nMsg('products-page-title', 'Catalogue produits/services')}
-		</h1>
-		<Button onclick={openCreate}>
-			<Plus class="w-4 h-4 mr-2" />
-			{i18nMsg('product-list-new', 'Nouveau produit')}
-		</Button>
-	</div>
+	<PageHeader title={i18nMsg('products-page-title', 'Catalogue produits/services')}>
+		{#snippet actions()}
+			<Button onclick={openCreate}>
+				<Plus class="w-4 h-4 mr-2" />
+				{i18nMsg('product-list-new', 'Nouveau produit')}
+			</Button>
+		{/snippet}
+	</PageHeader>
 
 	<!-- Filtres -->
 	<div class="flex flex-wrap gap-3 mb-4 items-end">
@@ -640,6 +871,7 @@
 					<th class="text-left px-3 py-2">
 						{i18nMsg('product-col-description', 'Description')}
 					</th>
+					<th class="text-left px-3 py-2">{i18nMsg('product-col-type', 'Type')}</th>
 					<th class="text-right px-3 py-2">
 						<button type="button" class="font-medium hover:underline" onclick={() => toggleSort('UnitPrice')}>
 							{i18nMsg('product-col-price', 'Prix')}
@@ -661,10 +893,10 @@
 			</thead>
 			<tbody>
 				{#if loading}
-					<tr><td colspan="5" class="text-center py-8 text-muted-foreground">…</td></tr>
+					<tr><td colspan="6" class="text-center py-8 text-muted-foreground">…</td></tr>
 				{:else if products.length === 0}
 					<tr>
-						<td colspan="5" class="text-center py-8 text-muted-foreground">
+						<td colspan="6" class="text-center py-8 text-muted-foreground">
 							{i18nMsg(
 								'product-empty-list',
 								'Aucun produit. Créez votre premier produit avec le bouton « Nouveau produit ».'
@@ -676,16 +908,16 @@
 						<tr class="border-t" class:opacity-60={!p.active}>
 							<td class="px-3 py-2">{p.name}</td>
 							<td class="px-3 py-2 text-muted-foreground">{p.description ?? ''}</td>
-							<td class="px-3 py-2 text-right font-mono">{formatPrice(p.unitPrice)}</td>
+							<td class="px-3 py-2" data-testid="product-list-type">{typeLabel(p.productType)}</td>
+							<td class="px-3 py-2 text-right font-mono"><Amount value={formatPrice(p.unitPrice)} /></td>
 							<td class="px-3 py-2 text-right font-mono">
 								{formatVatRate(p.vatRate)}
 								{#if rowVatRateDisabled(p)}
-									<span
-										class="ml-2 inline-block rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs text-amber-900"
+									<StatusBadge
+										tone="warning"
+										label={i18nMsg('product-list-vat-disabled-badge', 'Taux désactivé')}
 										data-testid="product-list-vat-disabled-badge"
-									>
-										{i18nMsg('product-list-vat-disabled-badge', 'Taux désactivé')}
-									</span>
+									/>
 								{/if}
 							</td>
 							<td class="px-3 py-2 text-right">
@@ -698,6 +930,15 @@
 										data-testid="product-list-edit"
 									>
 										<Pencil class="w-4 h-4" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										onclick={() => openPrices(p)}
+										aria-label={i18nMsg('product-list-prices', 'Prix')}
+										data-testid="product-list-prices"
+									>
+										<Tag class="w-4 h-4" />
 									</Button>
 									<Button
 										variant="ghost"
@@ -734,7 +975,15 @@
 
 <!-- Create/Edit dialog -->
 <Dialog.Root bind:open={formOpen}>
-	<Dialog.Content class="max-w-lg">
+	<!-- Story 70-1b-1 (E6) : pendant la relecture et l'envoi, ni Échap, ni clic extérieur, ni croix
+	     (garde dans `Dialog.Content`, patron de `DeleteBankImportAction` : le wrapper tient sa propre
+	     copie d'`open`) — un refus arrive toujours dans un dialogue ouvert. -->
+	<Dialog.Content
+		class="max-w-lg"
+		escapeKeydownBehavior={formSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={formSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!formSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{editing
@@ -773,38 +1022,78 @@
 			</div>
 
 			<div>
-				<label for="form-price">{i18nMsg('product-form-price', 'Prix unitaire')} *</label>
-				<!-- Story 48-10 (#1173, D1 ; D3 de la 36-18a) : le refus du prix sous le champ,
-				     désigné par `aria-describedby` ; le prix vide garde son motif au pied. -->
-				<Input
-					id="form-price"
-					type="text"
-					inputmode="decimal"
-					bind:value={formPrice}
-					oninput={onPriceInput}
-					placeholder="0.00"
-					required
-					class={priceMessage ? 'border-destructive' : undefined}
-					aria-invalid={!!priceMessage}
-					aria-describedby={priceMessage ? 'form-price-error' : undefined}
-				/>
-				{#if priceMessage}
-					<p
-						id="form-price-error"
-						class="mt-1 text-xs text-destructive"
-						role="alert"
-						data-testid="product-form-price-error"
-					>
-						{priceMessage}
-					</p>
-				{/if}
+				<label for="form-type">{i18nMsg('product-form-type', 'Type')}</label>
+				<select
+					id="form-type"
+					bind:value={formType}
+					onchange={onTypeChange}
+					class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
+				>
+					{#each typeOptions as opt (opt.value)}
+						<option value={opt.value}>{opt.label}</option>
+					{/each}
+				</select>
 			</div>
+
+			{#if editing}
+				<!-- Story 70-1b-1 (E3) : plus de champ prix en modification. Le prix en vigueur se lit ;
+				     il se change par le bouton « Prix » de la liste. -->
+				<div data-testid="product-form-price-current">
+					<p class="text-xs text-text-muted">
+						{i18nMsg('product-form-price-current', "Prix en vigueur aujourd'hui")}
+					</p>
+					<p class="text-sm">
+						<Amount value={formatPrice(editing.unitPrice)} />
+						({i18nMsg('product-form-price-current-date', 'au { $date }', {
+							date: formatSwissDate(editing.priceDate)
+						})})
+					</p>
+					<p class="text-xs text-text-muted mt-1">
+						{i18nMsg(
+							'product-form-price-current-help',
+							'Pour changer ce prix ou en annoncer un nouveau, utilisez le bouton Prix de la liste.'
+						)}
+					</p>
+				</div>
+			{:else}
+				<div>
+					<label for="form-price">{i18nMsg('product-form-price', 'Prix unitaire')} *</label>
+					<!-- Story 48-10 (#1173, D1 ; D3 de la 36-18a) : le refus du prix sous le champ,
+					     désigné par `aria-describedby` ; le prix vide garde son motif au pied. -->
+					<Input
+						id="form-price"
+						type="text"
+						inputmode="decimal"
+						bind:value={formPrice}
+						oninput={onPriceInput}
+						placeholder="0.00"
+						required
+						class={priceMessage ? 'border-destructive' : undefined}
+						aria-invalid={!!priceMessage}
+						aria-describedby={priceMessage ? 'form-price-error' : undefined}
+					/>
+					{#if priceMessage}
+						<p
+							id="form-price-error"
+							class="mt-1 text-xs text-destructive"
+							role="alert"
+							data-testid="product-form-price-error"
+						>
+							{priceMessage}
+						</p>
+					{/if}
+				</div>
+			{/if}
 
 			<div>
 				<label for="form-vat-rate">{i18nMsg('product-form-vat-rate', 'Taux TVA')} *</label>
 				<select
 					id="form-vat-rate"
 					bind:value={formVatRate}
+					onchange={() => {
+						vatTouched = true;
+						rentNotice = false;
+					}}
 					disabled={vatOptions.length === 0}
 					aria-describedby={showVatNotice ? 'form-vat-rate-notice' : 'form-vat-rate-help'}
 					class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -827,6 +1116,17 @@
 							'product-form-vat-disabled-help',
 							'Le taux de cet article ({ $rate }%) a été désactivé : choisissez-en un.',
 							{ rate: editing?.vatRate ?? '' }
+						)}
+					</p>
+				{:else if showRentNotice}
+					<p
+						id="form-vat-rate-help"
+						class="mt-1 text-xs text-text-muted"
+						data-testid="product-form-type-rent-vat"
+					>
+						{i18nMsg(
+							'product-form-type-rent-vat',
+							'Proposé pour un loyer : TVA exclue (art. 21 LTVA), sauf option.'
 						)}
 					</p>
 				{:else}
@@ -878,19 +1178,27 @@
 			</div>
 
 			<!-- Story 48-10 (D1) : le pied ne répète pas le refus du prix, déjà sous le champ. -->
+			<!-- Région annoncée dès l'ouverture : le message d'un conflit ou d'un prix changé y arrive. -->
+			<div role="status" data-testid="product-form-status" class="text-sm text-destructive">{formStatus}</div>
 			{#if formError && formError !== priceMessage}
-				<p class="text-sm text-destructive" data-testid="product-form-error">{formError}</p>
+				<p class="text-sm text-destructive" role="alert" data-testid="product-form-error">{formError}</p>
 			{:else if formTouched && formValidation && formValidation !== priceMessage}
 				<p class="text-sm text-muted-foreground">{formValidation}</p>
 			{/if}
 
 			<div class="flex justify-end gap-2 pt-2">
-				<Button type="button" variant="outline" onclick={() => (formOpen = false)}>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={formSubmitting}
+					data-testid="product-form-cancel"
+					onclick={() => (formOpen = false)}
+				>
 					{i18nMsg('product-form-cancel', 'Annuler')}
 				</Button>
 				<Button
 					type="submit"
-					disabled={formSubmitting || !!formValidation || vatChoiceMissing || !accountsLoaded}
+					disabled={formSubmitting || !!formValidation || vatChoiceMissing || !accountsLoaded || editingArchived}
 					data-testid="product-form-submit"
 				>
 					{editing
@@ -926,6 +1234,15 @@
 		</div>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- Story 70-1b-1 (E8) : l'historique des prix datés, l'ajout et le retrait. -->
+<ProductPricesDialog
+	bind:open={pricesOpen}
+	productId={pricesTarget?.id ?? null}
+	productName={pricesTarget?.name ?? ''}
+	onChanged={replaceInList}
+	onArchived={() => void loadProducts()}
+/>
 
 <!-- Version conflict dialog -->
 <Dialog.Root bind:open={conflictOpen}>
