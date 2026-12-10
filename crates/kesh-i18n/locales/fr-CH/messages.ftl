@@ -804,6 +804,7 @@ invoice-error-vat-invalid = Taux TVA non autorisé. Valeurs acceptées : 0.00%, 
 invoice-product-picker-title = Sélectionner un produit
 invoice-product-picker-search = Rechercher un produit…
 invoice-product-picker-empty = Aucun produit
+invoice-product-price-date = prix au { $date }
 invoice-contact-picker-placeholder = Rechercher un contact…
 invoice-contact-picker-empty = Aucun contact
 

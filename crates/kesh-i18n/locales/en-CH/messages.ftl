@@ -808,6 +808,7 @@ invoice-error-vat-invalid = VAT rate not allowed. Accepted: 0.00%, 2.60%, 3.80%,
 invoice-product-picker-title = Select a product
 invoice-product-picker-search = Search product…
 invoice-product-picker-empty = No products
+invoice-product-price-date = price on { $date }
 invoice-contact-picker-placeholder = Search contact…
 invoice-contact-picker-empty = No contacts
 

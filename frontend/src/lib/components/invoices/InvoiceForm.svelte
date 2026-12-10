@@ -1440,6 +1440,7 @@
 	open={productPickerOpen}
 	onOpenChange={(o) => (productPickerOpen = o)}
 	onSelect={onProductSelect}
+	priceDate={date}
 />
 
 <Dialog.Root

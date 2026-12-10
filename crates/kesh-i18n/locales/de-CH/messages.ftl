@@ -808,6 +808,7 @@ invoice-error-vat-invalid = MWST-Satz nicht erlaubt. Akzeptiert: 0.00%, 2.60%, 3
 invoice-product-picker-title = Produkt auswählen
 invoice-product-picker-search = Produkt suchen…
 invoice-product-picker-empty = Keine Produkte
+invoice-product-price-date = Preis am { $date }
 invoice-contact-picker-placeholder = Kontakt suchen…
 invoice-contact-picker-empty = Keine Kontakte
 

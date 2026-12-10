@@ -808,6 +808,7 @@ invoice-error-vat-invalid = Aliquota IVA non consentita. Valori: 0.00%, 2.60%, 3
 invoice-product-picker-title = Seleziona prodotto
 invoice-product-picker-search = Cerca prodotto…
 invoice-product-picker-empty = Nessun prodotto
+invoice-product-price-date = prezzo al { $date }
 invoice-contact-picker-placeholder = Cerca contatto…
 invoice-contact-picker-empty = Nessun contatto
 
