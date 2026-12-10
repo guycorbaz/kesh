@@ -70,7 +70,7 @@ Conséquence **voulue**, à écrire au manuel et à l'API : un `sentAt` encore �
 ## Version, migration, contrat de l'API
 
 - **Migration : aucune.** `kesh_version_min_required` inchangé.
-- **Contrat** : un seul comportement change (refus à l'instant → refus au jour de Zurich), en **assouplissement** ; code, statut, forme inchangés. **Question Q1 de l'epic** (annoncée ⚠️ et `b`, ou `c`) : à trancher par le Project Lead (Guy), non par cette fiche. Éléments (revue P1) : l'ancien comportement n'était **pas** documenté comme contrat (`api-external.md:120` ne parle que de l'année future), l'assouplissement ne casse aucun client ; le fichier d'epic (l. 34) le présente comme « correction d'un comportement contraire au contrat documenté » (→ `b`) : les deux textes doivent dire la même chose une fois la décision prise.
+- **Contrat** : un seul comportement change (refus à l'instant → refus au jour de Zurich), en **assouplissement** ; code, statut, forme inchangés. **Question Q1 de l'epic, tranchée par Guy le 2026-12-10 : `c`, sans ⚠️** (assouplissement non documenté comme contrat). Éléments (revue P1) : l'ancien comportement n'était **pas** documenté comme contrat (`api-external.md:120` ne parle que de l'année future), l'assouplissement ne casse aucun client ; le fichier d'epic (l. 34) le présente comme « correction d'un comportement contraire au contrat documenté » (→ `b`) : les deux textes doivent dire la même chose une fois la décision prise.
 
 ## Modules (règle de splitting)
 
@@ -108,3 +108,4 @@ Un seul module de production : `kesh-api` (une route). Tests (`kesh-api`, E2E Pl
 - 2026-12-10 — validation P3 (Opus) 0/0/1/4 ; remédiée.
 - 2026-12-10 — validation P4, passe ciblée (Sonnet) 0/0/1/1 ; remédiée par l'orchestrateur (prédiction de M2a : R2 rougit aussi ; angle mort de `invoice_send_email_e2e.rs` précisé jour par jour). Passe ciblée à suivre.
 - 2026-12-10 — validation P5, passe ciblée (Haiku) 0/0/0/2, LOW de texte corrigés par l'orchestrateur (T3 bis : `docs/testing.md:119`), vérifiés par grep, sans passe de plus. **Validation close** : P1 Opus 0/1/3/5, P2 Sonnet 0/0/2/4, P3 Opus 0/0/1/4, P4 ciblée Sonnet 0/0/1/1, P5 ciblée Haiku 0/0/0/2. Q1 (`c` ou `b`) reste à Guy.
+- 2026-12-10 — Q1 tranchée par Guy : release `c`, sans ⚠️ ; développement lancé.
