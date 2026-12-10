@@ -399,15 +399,75 @@ chmod +x "$FX/docker" "$FX/curl" "$FX/mutool" "$DEPOT/target/debug/kesh-api"
 
 # Deux ports libres, trouvés au moment du test, sous la plage éphémère du système : les
 # connexions à la base des autres tests y prendraient sinon le port entre deux contrôles.
+#
+# Chaque port est RÉSERVÉ (Story 101-8, #1499) par un verrou `flock` exclusif non bloquant, pris
+# dans le shell principal : deux copies du test lancées ensemble (campagne de mutations, lancement
+# hors verrou) ne prennent jamais le même port. D'où l'appel DIRECT (jamais `$(port_libre …)` : le
+# descripteur ouvert dans une substitution se fermerait avec le sous-shell, et le verrou avec lui) ;
+# le résultat est dans `PORT_RESERVE`. Les descripteurs restent ouverts jusqu'à la fin du processus
+# (`VERROUS_PORTS`). Largeur 2 (pour `PB`, dont `PB + 1` est écouté par le crochet) : seul `p` se
+# verrouille ; `p + 1` ne se contrôle qu'à `ss`, car les candidats avancent de 2 depuis des départs
+# pairs : `p + 1` est toujours impair, aucune copie ne le prend jamais pour candidat, un verrou n'y
+# aurait pas de vis-à-vis. Les fichiers de verrou ne se retirent pas (retirer un fichier dont le
+# verrou vient d'être relâché rouvre la course). Un verrou peut survivre quelques secondes à la fin
+# d'une copie (les écoutes de fond héritent du descripteur) : la copie suivante saute au port
+# d'après, sans effet sur le verdict. Dossier : `KESH_RECETTE_TEST_VERROUS` (relue à chaque appel ;
+# ne sert qu'au TP-1, en affectation préfixée), sinon `/tmp/kesh-recette-montee-test-<uid>`.
 ports_a_l_ecoute() { ss -ltn | awk '{print $4}' | sed 's/.*://'; }
+VERROUS_PORTS=()
+PORT_RESERVE=
+command -v flock >/dev/null 2>&1 || { echo "recette-montee.test.sh : flock (util-linux) manquant" >&2; exit 2; }
 port_libre() {
-  local p=$1 pris
-  pris=$(ports_a_l_ecoute)
-  while /usr/bin/grep -qx "$p" <<<"$pris"; do p=$((p + 2)); done
-  echo "$p"
+  local p=$1 largeur=${2:-1} dossier fd pris essais=0
+  dossier=${KESH_RECETTE_TEST_VERROUS:-/tmp/kesh-recette-montee-test-$(id -u)}
+  { mkdir -p "$dossier" && chmod 700 "$dossier"; } || { echo "port_libre : dossier des verrous $dossier impossible" >&2; exit 2; }
+  while [ "$essais" -lt 50 ]; do
+    essais=$((essais + 1))
+    pris=$(ports_a_l_ecoute)
+    if ! /usr/bin/grep -qx "$p" <<<"$pris" \
+      && { [ "$largeur" -lt 2 ] || ! /usr/bin/grep -qx "$((p + 1))" <<<"$pris"; }; then
+      exec {fd}>>"$dossier/port-$p.lock" || { echo "port_libre : ouverture de $dossier/port-$p.lock impossible" >&2; exit 2; }
+      if flock -n "$fd"; then
+        VERROUS_PORTS+=("$fd")
+        PORT_RESERVE=$p
+        return 0
+      fi
+      exec {fd}>&-
+    fi
+    p=$((p + 2))
+  done
+  echo "port_libre : aucun port réservable en 50 essais depuis $1" >&2
+  exit 2
 }
-PA=$(port_libre 23310)
-PB=$(port_libre 23410)
+port_libre 23310; PA=$PORT_RESERVE
+port_libre 23410 2; PB=$PORT_RESERVE
+echo "ports réservés : PA=$PA PB=$PB (début $(date +%T.%N))"
+
+# TP-1 (Story 101-8, AC-3) : la réservation des ports, sans processus de fond. Chaque cas a son
+# dossier de verrous et ses ports, hors de 23310 / 23410 : deux copies jouent ces cas ensemble.
+echo "  ports (101-8)"
+verrou_rc() { local rc=0; flock -n -E 10 "$1" true || rc=$?; echo "$rc"; }
+d="$WORK/verrous-tp1-a"
+KESH_RECETTE_TEST_VERROUS="$d" port_libre 24100; p1=$PORT_RESERVE
+rc=$(verrou_rc "$d/port-$p1.lock")
+[ "$rc" = 10 ] && ok "port rendu tenu par le shell principal" || fail "port rendu non tenu (flock : $rc, attendu 10)"
+KESH_RECETTE_TEST_VERROUS="$d" port_libre 24100; p2=$PORT_RESERVE
+{ [ "$p2" != "$p1" ] && [ "$p2" -gt "$p1" ]; } && ok "port tenu sauté" || fail "second appel : $p2 après $p1"
+rc=$(verrou_rc "$d/port-$((p1 + 100)).lock")
+[ "$rc" = 0 ] && ok "témoin : port jamais réservé, verrou libre" || fail "témoin : flock rend $rc, attendu 0"
+d1="$WORK/verrous-tp1-b1"; d2="$WORK/verrous-tp1-b2"
+KESH_RECETTE_TEST_VERROUS="$d1" port_libre 24200; q1=$PORT_RESERVE
+KESH_RECETTE_TEST_VERROUS="$d2" port_libre 24200; q2=$PORT_RESERVE
+KESH_RECETTE_TEST_VERROUS="$d1" port_libre 24200; q3=$PORT_RESERVE
+{ [ "$q1" = "$q2" ] && [ "$q3" != "$q1" ]; } && ok "dossier des verrous lu à chaque appel" || fail "dossiers : $q1 $q2 $q3"
+# (v) `p + 1` écouté : le candidat est sauté ; rien n'écoute : il est pris.
+d="$WORK/verrous-tp1-c"; e=24300
+r=$( ports_a_l_ecoute() { echo $((e + 1)); }; KESH_RECETTE_TEST_VERROUS="$d" port_libre "$e" 2; echo "$PORT_RESERVE" )
+[ "$r" -gt "$e" ] && ok "écouteur sur p + 1 : candidat sauté" || fail "écouteur sur p + 1 : rendu $r"
+d="$WORK/verrous-tp1-d"
+r=$( ports_a_l_ecoute() { :; }; KESH_RECETTE_TEST_VERROUS="$d" port_libre "$e" 2; echo "$PORT_RESERVE" )
+[ "$r" = "$e" ] && ok "témoin : rien n'écoute, p pris" || fail "témoin : rendu $r, attendu $e"
+unset d d1 d2 e p1 p2 q1 q2 q3 r rc
 
 # Remet les factices à neuf. Arguments : lignes de `conf`.
 preparer() {
@@ -934,6 +994,7 @@ if /usr/bin/grep -rn gcorbaz "$SCRIPT_SRC" "$FIXTURES_SRC" | /usr/bin/grep -v 'g
 /usr/bin/grep -q 'CH4431999123000889012' "$FIXTURES_SRC/releve-A.xml" && ok "IBAN d'exemple" || fail "IBAN du relevé"
 
 echo
+echo "fin $(date +%T.%N)"
 RESUME_ECRIT=1
 if [ "$ECHECS" -gt 0 ]; then
   echo "❌ $ECHECS assertion(s) en échec"
