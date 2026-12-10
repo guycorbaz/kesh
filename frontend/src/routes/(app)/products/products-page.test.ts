@@ -46,11 +46,21 @@ const listProductsMock = vi.fn();
 // Story 36-1 (AC4) : nommés, pour constater qu'aucun envoi ne part.
 const createProductMock = vi.fn();
 const updateProductMock = vi.fn();
+// Story 70-1b-1 : « Modifier » relit l'article (`getProduct`), la fiche lit les types ; le
+// dialogue « Prix » lit et écrit l'historique.
+const getProductMock = vi.fn();
+const listProductTypesMock = vi.fn();
+const listProductPricesMock = vi.fn();
 vi.mock('$lib/features/products/products.api', () => ({
 	listProducts: (q?: unknown) => listProductsMock(q),
 	createProduct: (...a: unknown[]) => createProductMock(...a),
 	updateProduct: (...a: unknown[]) => updateProductMock(...a),
 	archiveProduct: vi.fn(),
+	getProduct: (...a: unknown[]) => getProductMock(...a),
+	listProductTypes: () => listProductTypesMock(),
+	listProductPrices: (...a: unknown[]) => listProductPricesMock(...a),
+	addProductPrice: vi.fn(),
+	removeProductPrice: vi.fn(),
 }));
 
 const fetchAccountsMock = vi.fn();
@@ -81,6 +91,15 @@ function acc(partial: Partial<AccountResponse> & { id: number; number: string })
 	} as AccountResponse;
 }
 
+const TYPES = [
+	{ code: 'goods', proposedVatRate: null },
+	{ code: 'service', proposedVatRate: null },
+	{ code: 'rent', proposedVatRate: '0' },
+	{ code: 'subscription', proposedVatRate: null },
+	{ code: 'membership', proposedVatRate: null },
+	{ code: 'other', proposedVatRate: null },
+];
+
 const SALES = acc({ id: 3000, number: '3000', name: 'Ventes' });
 const ARCHIVED = acc({ id: 3900, number: '3900', name: 'Ventes closes', active: false });
 
@@ -94,6 +113,16 @@ beforeEach(() => {
 	getVatRatesMock.mockResolvedValue([{ rate: '8.10', label: 'product-vat-normal' }]);
 	fetchAccountsMock.mockResolvedValue([SALES, ARCHIVED]);
 	listProductsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+	// Par défaut, la relecture rend l'article de la dernière liste (le même prix, la même version).
+	getProductMock.mockImplementation(async (id: number) => {
+		const derniere = listProductsMock.mock.results.at(-1)?.value;
+		const liste = await derniere;
+		const trouve = liste?.items?.find((i: ProductResponse) => i.id === id);
+		if (!trouve) throw new Error(`getProduct(${id}) : article absent de la liste simulée`);
+		return { productType: 'other', priceDate: '2026-12-10', ...trouve };
+	});
+	listProductTypesMock.mockResolvedValue(TYPES);
+	listProductPricesMock.mockResolvedValue([]);
 });
 
 describe('fiche produit — chargement du plan comptable (Story 16-2b, AC-B2)', () => {
@@ -280,14 +309,6 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 		await fireEvent.input(nom, { target: { value: 'Conseil' } });
 	}
 
-	async function ouvrirEdition(unitPrice: string): Promise<void> {
-		listProductsMock.mockResolvedValue({ items: [article(unitPrice)], total: 1, limit: 20, offset: 0 });
-		const { getByLabelText } = render(Page);
-		await settle();
-		await fireEvent.click(getByLabelText('Modifier'));
-		await settle();
-	}
-
 	async function taper(valeur: string): Promise<void> {
 		await fireEvent.input(prix(), { target: { value: valeur } });
 		await settle();
@@ -313,15 +334,6 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 		expect(createProductMock).not.toHaveBeenCalled();
 		expect(updateProductMock).not.toHaveBeenCalled();
 		expect(prix().value).toBe('1.250');
-	});
-
-	it('modification : « 1,250 » → message ambigu, `updateProduct` non appelé', async () => {
-		await ouvrirEdition('150.0000');
-		await taper('1,250');
-		expect(messageSousLeChamp()?.textContent).toContain(AMBIGU);
-		await entree();
-		expect(updateProductMock).not.toHaveBeenCalled();
-		expect(prix().value).toBe('1,250');
 	});
 
 	// AC1 — rouge avant le correctif : « 1'250 » était refusé (« Format de prix invalide »).
@@ -374,35 +386,9 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 		expect(createProductMock).not.toHaveBeenCalled();
 	});
 
-	// AC1, AC7 — un article rouvert sans toucher au prix : aucun message, la valeur d'origine
-	// repart (jamais un montant reformaté qui change de valeur). FILETS (M3 les tue).
-	for (const [serveur, champ] of [
-		['1.2340', '1.2340'],
-		['1.2500', '1.25'],
-		['1500.0000', '1500.00'],
-		['0.1230', '0.1230'],
-	]) {
-		it(`rouvert au prix ${serveur} → champ « ${champ} », sans message, enregistrable à la même valeur (M3)`, async () => {
-			updateProductMock.mockResolvedValue(article(serveur));
-			await ouvrirEdition(serveur);
-			expect(prix().value).toBe(champ);
-			expect(messageSousLeChamp()).toBeNull();
-			expect(soumettre().disabled).toBe(false);
-			await entree();
-			expect(updateProductMock).toHaveBeenCalledTimes(1);
-			const envoye = (updateProductMock.mock.calls[0][1] as { unitPrice: string }).unitPrice;
-			expect(new Big(envoye).eq(new Big(serveur))).toBe(true);
-		});
-	}
-
-	// AC1 — prix effacé : le motif reste visible au pied (M20), bouton désactivé.
-	it('prix effacé à l’édition → « Le prix est obligatoire » visible au pied, bouton désactivé (M20)', async () => {
-		await ouvrirEdition('150.0000');
-		await taper('');
-		expect(prix().form!.textContent).toContain('Le prix est obligatoire');
-		expect(messageSousLeChamp()).toBeNull();
-		expect(soumettre().disabled).toBe(true);
-	});
+	// Story 70-1b-1 (AC-4) : le prix d'un article existant ne se saisit plus à la modification
+	// (le champ n'existe plus) : sa lecture se teste sur la création et sur le dialogue « Prix ».
+	// Les cas « rouvert au prix … » (M3) et « prix effacé à l'édition » (M20) sont devenus sans objet.
 
 	// AC12 — accessibilité du refus, et retour à l'état neutre après correction (M16).
 	it('« 1.250 » : aria-invalid et aria-describedby nomment le message ; corrigé, ils le quittent', async () => {
@@ -809,5 +795,458 @@ describe('fiche produit — liste des comptes en échec (Story 89-8, #1938)', ()
 		await ouvrirCreationRemplie();
 		expect(champCompte().readOnly).toBe(false);
 		expect(submitBtn().disabled).toBe(false);
+	});
+});
+
+// =====================================================================================
+// Story 70-1b-1 (#1832, #881, #1371) — la fiche d'un article : type, prix en lecture seule,
+// relecture, 409 sans fusion, proposition de TVA du loyer. Tests neufs, en fin de fichier.
+// =====================================================================================
+describe('fiche produit — type, prix datés, relecture (Story 70-1b-1)', () => {
+	beforeEach(() => cleanup());
+
+	function art(id: number, over: Partial<ProductResponse> = {}): ProductResponse {
+		return {
+			id,
+			companyId: 1,
+			name: `Article ${id}`,
+			description: null,
+			unitPrice: '100.0000',
+			vatRate: '8.10',
+			defaultRevenueAccountId: null,
+			productType: 'other',
+			priceDate: '2026-12-10',
+			active: true,
+			version: 1,
+			createdAt: '',
+			updatedAt: '',
+			...over,
+		};
+	}
+	const refus = (code: string, status = 409, message = `msg ${code}`) =>
+		Promise.reject({ code, message, status });
+	const q = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel);
+	const tid = (id: string) => q(`[data-testid="${id}"]`);
+	const nomChamp = () => q<HTMLInputElement>('#form-name');
+	const formulaire = () => nomChamp()!.form!;
+	const soumettre = () => q<HTMLButtonElement>('[data-testid="product-form-submit"]')!;
+	const annuler = () => q<HTMLButtonElement>('[data-testid="product-form-cancel"]')!;
+	const typeSelect = () => q<HTMLSelectElement>('#form-type')!;
+	const statut = () => tid('product-form-status')?.textContent ?? '';
+	const pied = () => tid('product-form-error')?.textContent ?? '';
+
+	async function chargerListe(items: ProductResponse[]) {
+		listProductsMock.mockResolvedValue({ items, total: items.length, limit: 20, offset: 0 });
+		render(Page);
+		await settle();
+	}
+	async function cliquerModifier(index = 0) {
+		await fireEvent.click(document.querySelectorAll<HTMLElement>('[data-testid="product-list-edit"]')[index]);
+		await settle();
+	}
+	async function ouvrirModifier(items: ProductResponse[]) {
+		await chargerListe(items);
+		await cliquerModifier();
+	}
+	async function envoyer() {
+		await fireEvent.submit(formulaire());
+		await settle();
+	}
+	async function ouvrirCreation() {
+		await fireEvent.click(
+			[...document.querySelectorAll('button')].find((b) => /Nouveau produit/.test(b.textContent ?? ''))!
+		);
+		await settle();
+	}
+
+	describe('la liste (AC-3)', () => {
+		it('colonne Type : libellé du code ; un code inconnu se lit « Autre (type non reconnu) »', async () => {
+			await chargerListe([art(1, { productType: 'rent' }), art(2, { productType: 'zzz' })]);
+			const cellules = [...document.querySelectorAll('[data-testid="product-list-type"]')].map(
+				(c) => c.textContent?.trim()
+			);
+			expect(cellules).toEqual(['Loyer', 'Autre (type non reconnu)']);
+		});
+
+		it('prix d’aujourd’hui : 0.1250 reste 0.1250, 1500.0000 devient 1’500.00 ; colspan 6', async () => {
+			await chargerListe([art(1, { unitPrice: '0.1250' }), art(2, { unitPrice: '1500.0000' })]);
+			expect(document.body.textContent).toContain('0.1250');
+			expect(document.body.textContent).toContain('1’500.00');
+			expect(document.body.textContent).not.toContain('0.13');
+			listProductsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+		});
+
+		it('bouton « Prix » : présent pour un article actif, absent pour un archivé', async () => {
+			await chargerListe([art(1), art(2, { active: false })]);
+			const lignes = [...document.querySelectorAll('tbody tr')];
+			expect(lignes[0].querySelector('[data-testid="product-list-prices"]')).not.toBeNull();
+			expect(lignes[1].querySelector('[data-testid="product-list-prices"]')).toBeNull();
+		});
+
+		it('un seul <h1> (PageHeader)', async () => {
+			await chargerListe([]);
+			expect(document.querySelectorAll('h1').length).toBe(1);
+		});
+	});
+
+	describe('« Modifier » relit l’article, sans champ prix (AC-4)', () => {
+		it('article lu la veille : la liste dit A, le serveur dit B ; le prix lu est B et l’envoi porte B et la version relue', async () => {
+			const liste = art(1, { unitPrice: '100.0000', version: 1 });
+			const relu = art(1, { unitPrice: '120.0000', version: 2 });
+			await chargerListe([liste]);
+			getProductMock.mockResolvedValue(relu);
+			await cliquerModifier();
+			expect(getProductMock).toHaveBeenCalledWith(1);
+			expect(tid('product-form-price-current')?.textContent).toContain('120.00');
+			expect(q('#form-price')).toBeNull();
+			updateProductMock.mockResolvedValue(relu);
+			await envoyer();
+			expect(updateProductMock).toHaveBeenCalledTimes(1);
+			expect(updateProductMock.mock.calls[0][1]).toMatchObject({ unitPrice: '120.0000', version: 2 });
+			expect(getProductMock).toHaveBeenCalledTimes(2);
+		});
+
+		it('création : #form-price existe encore', async () => {
+			await chargerListe([]);
+			await ouvrirCreation();
+			expect(q('#form-price')).not.toBeNull();
+		});
+
+		it('#881 : 0.1250 se lit 0.1250, 100.0000 se lit 100.00 (lecture seule)', async () => {
+			await ouvrirModifier([art(1, { unitPrice: '0.1250' })]);
+			expect(tid('product-form-price-current')?.textContent).toContain('0.1250');
+			cleanup();
+			await ouvrirModifier([art(1, { unitPrice: '100.0000' })]);
+			expect(tid('product-form-price-current')?.textContent).toContain('100.00');
+			expect(tid('product-form-price-current')?.textContent).not.toContain('100.0000');
+		});
+
+		it('réponses inversées : le dialogue montre l’article 2', async () => {
+			await chargerListe([art(1), art(2)]);
+			const resolveurs: Record<number, (a: ProductResponse) => void> = {};
+			getProductMock.mockImplementation(
+				(id: number) => new Promise<ProductResponse>((r) => (resolveurs[id] = r))
+			);
+			const boutons = document.querySelectorAll<HTMLElement>('[data-testid="product-list-edit"]');
+			await fireEvent.click(boutons[0]);
+			await fireEvent.click(boutons[1]);
+			resolveurs[2](art(2));
+			await settle();
+			resolveurs[1](art(1));
+			await settle();
+			expect(nomChamp()!.value).toBe('Article 2');
+		});
+
+		it('getProduct en échec : dialogue non ouvert, notifyError appelé, rien rempli depuis la liste', async () => {
+			await chargerListe([art(1)]);
+			getProductMock.mockRejectedValue({ code: 'UNKNOWN_ERROR', message: 'x', status: 500 });
+			await cliquerModifier();
+			expect(nomChamp()).toBeNull();
+			expect(notifyErrorMock).toHaveBeenCalled();
+		});
+
+		it('article relu archivé : état « archivé », Enregistrer neutralisé', async () => {
+			await chargerListe([art(1)]);
+			getProductMock.mockResolvedValue(art(1, { active: false }));
+			await cliquerModifier();
+			expect(statut() + pied()).toContain('archivé');
+			expect(soumettre().disabled).toBe(true);
+		});
+
+		it('89-7 sur l’article relu : la liste dit 8.10, le serveur 7.70 → champ vide, avis, Enregistrer inactif', async () => {
+			getVatRatesMock.mockResolvedValue([
+				{ rate: '8.10', label: 'product-vat-normal' },
+				{ rate: '2.60', label: 'product-vat-reduced' },
+			]);
+			await chargerListe([art(1, { vatRate: '8.10' })]);
+			getProductMock.mockResolvedValue(art(1, { vatRate: '7.70' }));
+			await cliquerModifier();
+			expect(q<HTMLSelectElement>('#form-vat-rate')!.value).toBe('');
+			expect(tid('product-form-vat-disabled-help')).not.toBeNull();
+			expect(soumettre().disabled).toBe(true);
+		});
+
+		it('89-8 sur l’article relu : plan comptable non chargé → envoi refusé', async () => {
+			fetchAccountsMock.mockReturnValue(new Promise(() => {}));
+			await ouvrirModifier([art(1)]);
+			await envoyer();
+			expect(updateProductMock).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('le type (AC-5)', () => {
+		it('création : le code du type choisi part dans createProduct', async () => {
+			createProductMock.mockResolvedValue(art(5));
+			await chargerListe([]);
+			await ouvrirCreation();
+			await fireEvent.input(nomChamp()!, { target: { value: 'Loyer A' } });
+			await fireEvent.input(q('#form-price')!, { target: { value: '1000' } });
+			await fireEvent.change(typeSelect(), { target: { value: 'service' } });
+			await envoyer();
+			expect(createProductMock.mock.calls[0][0]).toMatchObject({ productType: 'service' });
+		});
+
+		it('modification : un code inconnu affiché « Autre (type non reconnu) » est omis du PUT tant que le sélecteur n’est pas touché', async () => {
+			updateProductMock.mockResolvedValue(art(1));
+			await ouvrirModifier([art(1, { productType: 'zzz' })]);
+			expect(typeSelect().selectedOptions[0].textContent).toBe('Autre (type non reconnu)');
+			await envoyer();
+			expect(updateProductMock.mock.calls[0][1]).not.toHaveProperty('productType');
+		});
+
+		it('touché : le code choisi part ; touché puis remis sur « type non reconnu » : toujours omis', async () => {
+			updateProductMock.mockResolvedValue(art(1));
+			await ouvrirModifier([art(1, { productType: 'zzz' })]);
+			await fireEvent.change(typeSelect(), { target: { value: 'goods' } });
+			await envoyer();
+			expect(updateProductMock.mock.calls[0][1]).toMatchObject({ productType: 'goods' });
+			cleanup();
+			updateProductMock.mockClear();
+			await ouvrirModifier([art(1, { productType: 'zzz' })]);
+			await fireEvent.change(typeSelect(), { target: { value: 'goods' } });
+			await fireEvent.change(typeSelect(), { target: { value: 'zzz' } });
+			await envoyer();
+			expect(updateProductMock.mock.calls[0][1]).not.toHaveProperty('productType');
+		});
+
+		it('listProductTypes rejeté : le sélecteur se réduit au type courant et Enregistrer reste actif', async () => {
+			listProductTypesMock.mockRejectedValue(new Error('réseau'));
+			await ouvrirModifier([art(1, { productType: 'rent' })]);
+			expect([...typeSelect().options].map((o) => o.value)).toEqual(['rent']);
+			expect(soumettre().disabled).toBe(false);
+		});
+	});
+
+	describe('enregistrer, 409 et prix qui change (AC-6)', () => {
+		it('409 : dialogue ouvert, tous les champs reprennent la valeur relue, aucun succès, pas de « Conflit de version »', async () => {
+			await chargerListe([art(1, { name: 'Ancien', version: 1 })]);
+			await cliquerModifier();
+			await fireEvent.input(nomChamp()!, { target: { value: 'Ma saisie' } });
+			updateProductMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			const releve = art(1, { name: 'Par un autre', version: 3 });
+			getProductMock.mockResolvedValue(releve);
+			await envoyer();
+			expect(nomChamp()!.value).toBe('Par un autre');
+			expect(statut()).toContain('modifié entre-temps');
+			expect(document.body.textContent).not.toContain('Conflit de version');
+			expect(notifyErrorMock).not.toHaveBeenCalled();
+			updateProductMock.mockResolvedValue(releve);
+			await envoyer();
+			expect(updateProductMock).toHaveBeenLastCalledWith(1, expect.objectContaining({ name: 'Par un autre', version: 3 }));
+		});
+
+		it('409, relecture en échec : rien remplacé, message « réessayez », version inchangée', async () => {
+			await ouvrirModifier([art(1, { version: 1 })]);
+			await fireEvent.input(nomChamp()!, { target: { value: 'Ma saisie' } });
+			updateProductMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			getProductMock.mockRejectedValue({ code: 'UNKNOWN_ERROR', message: 'x', status: 500 });
+			await envoyer();
+			expect(nomChamp()!.value).toBe('Ma saisie');
+			expect(pied() + statut()).toContain('réessayez');
+			updateProductMock.mockResolvedValue(art(1));
+			getProductMock.mockResolvedValue(art(1, { version: 1 }));
+			await envoyer();
+			expect(updateProductMock).toHaveBeenLastCalledWith(1, expect.objectContaining({ version: 1 }));
+		});
+
+		it('409 sur l’article relu archivé : état « archivé »', async () => {
+			await ouvrirModifier([art(1)]);
+			updateProductMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			getProductMock.mockResolvedValue(art(1, { active: false }));
+			await envoyer();
+			expect(statut() + pied()).toContain('archivé');
+		});
+
+		it('jeton : 409 sur l’article 1, dialogue fermé puis article 2 ouvert, la relecture arrive après → l’article 2 est gardé', async () => {
+			await chargerListe([art(1), art(2)]);
+			await cliquerModifier(0);
+			updateProductMock.mockReturnValueOnce(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			let tardive: (a: ProductResponse) => void = () => {};
+			getProductMock.mockImplementationOnce(() => new Promise<ProductResponse>((r) => (tardive = r)));
+			await fireEvent.submit(formulaire());
+			await settle();
+			await fireEvent.click(annuler());
+			await settle();
+			getProductMock.mockResolvedValue(art(2));
+			await cliquerModifier(1);
+			expect(nomChamp()!.value).toBe('Article 2');
+			tardive(art(1, { name: 'Article 1 relu' }));
+			await settle();
+			expect(nomChamp()!.value).toBe('Article 2');
+		});
+
+		it('prix changé sous la fiche : C ≠ B à la relecture d’Enregistrer → aucun updateProduct, formulaire et version relus, message propre', async () => {
+			await chargerListe([art(1, { unitPrice: '100.0000', version: 1 })]);
+			await cliquerModifier();
+			getProductMock.mockResolvedValue(art(1, { unitPrice: '130.0000', version: 2, name: 'Relu' }));
+			await envoyer();
+			expect(updateProductMock).not.toHaveBeenCalled();
+			expect(tid('product-form-price-current')?.textContent).toContain('130.00');
+			expect(nomChamp()!.value).toBe('Relu');
+			expect(statut()).toContain('Le prix en vigueur a changé');
+			expect(notifyErrorMock).not.toHaveBeenCalled();
+		});
+
+		it('relecture d’Enregistrer en échec : aucun updateProduct, « réessayez », saisie inchangée', async () => {
+			await ouvrirModifier([art(1)]);
+			await fireEvent.input(nomChamp()!, { target: { value: 'Ma saisie' } });
+			getProductMock.mockRejectedValue({ code: 'UNKNOWN_ERROR', message: 'x', status: 500 });
+			await envoyer();
+			expect(updateProductMock).not.toHaveBeenCalled();
+			expect(pied() + statut()).toContain('réessayez');
+			expect(nomChamp()!.value).toBe('Ma saisie');
+		});
+
+		it('prix identique : un seul updateProduct, avec la version tenue', async () => {
+			await ouvrirModifier([art(1, { version: 4 })]);
+			updateProductMock.mockResolvedValue(art(1, { version: 5 }));
+			await envoyer();
+			expect(updateProductMock).toHaveBeenCalledTimes(1);
+			expect(updateProductMock.mock.calls[0][1]).toMatchObject({ version: 4 });
+		});
+
+		it('PRODUCT_PRICE_TODAY_LOCKED (filet) : même traitement que le prix changé', async () => {
+			await ouvrirModifier([art(1, { unitPrice: '100.0000' })]);
+			updateProductMock.mockReturnValueOnce(refus('PRODUCT_PRICE_TODAY_LOCKED', 403));
+			getProductMock.mockResolvedValue(art(1, { unitPrice: '140.0000', version: 2 }));
+			await envoyer();
+			expect(tid('product-form-price-current')?.textContent).toContain('140.00');
+			expect(statut()).toContain('Le prix en vigueur a changé');
+			expect(nomChamp()).not.toBeNull();
+		});
+
+		it('ILLEGAL_STATE_TRANSITION : état « archivé » et liste rechargée ; RESOURCE_CONFLICT : doublon de nom', async () => {
+			await ouvrirModifier([art(1)]);
+			listProductsMock.mockClear();
+			updateProductMock.mockReturnValueOnce(refus('ILLEGAL_STATE_TRANSITION'));
+			await envoyer();
+			expect(statut() + pied()).toContain('archivé');
+			expect(listProductsMock).toHaveBeenCalled();
+			cleanup();
+			await ouvrirModifier([art(1)]);
+			updateProductMock.mockReturnValueOnce(refus('RESOURCE_CONFLICT'));
+			await envoyer();
+			expect(pied()).toContain('existe déjà');
+		});
+
+		it('aucun notifyError sur un refus d’enregistrement', async () => {
+			await ouvrirModifier([art(1)]);
+			updateProductMock.mockReturnValueOnce(refus('VALIDATION_ERROR', 400, 'refusé'));
+			await envoyer();
+			expect(pied()).toContain('refusé');
+			expect(notifyErrorMock).not.toHaveBeenCalled();
+		});
+
+		it('verrou de fermeture : pendant la relecture puis le PUT, Annuler inactif, croix absente, Échap sans effet', async () => {
+			await ouvrirModifier([art(1)]);
+			let relecture: (a: ProductResponse) => void = () => {};
+			getProductMock.mockImplementationOnce(() => new Promise<ProductResponse>((r) => (relecture = r)));
+			let ecriture: (a: ProductResponse) => void = () => {};
+			updateProductMock.mockImplementationOnce(() => new Promise<ProductResponse>((r) => (ecriture = r)));
+			await fireEvent.submit(formulaire());
+			await settle();
+			const verrouille = async () => {
+				expect(soumettre().disabled).toBe(true);
+				expect(annuler().disabled).toBe(true);
+				expect(q('[data-slot="dialog-close"]')).toBeNull();
+				await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+				expect(nomChamp()).not.toBeNull();
+			};
+			await verrouille();
+			relecture(art(1));
+			await settle();
+			expect(updateProductMock).toHaveBeenCalledTimes(1);
+			await verrouille();
+			ecriture(art(1));
+			await settle();
+			expect(nomChamp()).toBeNull();
+		});
+
+		it('ordre : formulaire invalide (nom vide) → aucune relecture ; relecture archivée ET prix différent → « archivé », aucun envoi', async () => {
+			await ouvrirModifier([art(1)]);
+			await fireEvent.input(nomChamp()!, { target: { value: '' } });
+			getProductMock.mockClear();
+			await envoyer();
+			expect(getProductMock).not.toHaveBeenCalled();
+			await fireEvent.input(nomChamp()!, { target: { value: 'Valide' } });
+			getProductMock.mockResolvedValue(art(1, { active: false, unitPrice: '999.0000' }));
+			await envoyer();
+			expect(updateProductMock).not.toHaveBeenCalled();
+			expect(statut() + pied()).toContain('archivé');
+		});
+	});
+
+	describe('proposition de TVA du loyer (AC-11)', () => {
+		const ZERO = [
+			{ rate: '8.10', label: 'product-vat-normal' },
+			{ rate: '0.00', label: 'product-vat-exempt' },
+		];
+		const vat = () => q<HTMLSelectElement>('#form-vat-rate')!;
+
+		it('création : « Loyer » sans taux touché → 0 % et avis', async () => {
+			getVatRatesMock.mockResolvedValue(ZERO);
+			await chargerListe([]);
+			await ouvrirCreation();
+			await fireEvent.change(typeSelect(), { target: { value: 'rent' } });
+			await settle();
+			expect(vat().value).toBe('0.00');
+			expect(tid('product-form-type-rent-vat')).not.toBeNull();
+		});
+
+		it('taux déjà choisi : inchangé', async () => {
+			getVatRatesMock.mockResolvedValue(ZERO);
+			await chargerListe([]);
+			await ouvrirCreation();
+			await fireEvent.change(vat(), { target: { value: '8.10' } });
+			await fireEvent.change(typeSelect(), { target: { value: 'rent' } });
+			await settle();
+			expect(vat().value).toBe('8.10');
+			expect(tid('product-form-type-rent-vat')).toBeNull();
+		});
+
+		it('aucun taux à 0 % actif : rien proposé, pas d’avis', async () => {
+			getVatRatesMock.mockResolvedValue([{ rate: '8.10', label: 'product-vat-normal' }]);
+			await chargerListe([]);
+			await ouvrirCreation();
+			await fireEvent.change(typeSelect(), { target: { value: 'rent' } });
+			await settle();
+			expect(vat().value).toBe('8.10');
+			expect(tid('product-form-type-rent-vat')).toBeNull();
+		});
+
+		it('deux créations de suite, taux choisi à la première : la seconde propose de nouveau', async () => {
+			getVatRatesMock.mockResolvedValue(ZERO);
+			await chargerListe([]);
+			await ouvrirCreation();
+			await fireEvent.change(vat(), { target: { value: '8.10' } });
+			await fireEvent.click(annuler());
+			await settle();
+			await ouvrirCreation();
+			await fireEvent.change(typeSelect(), { target: { value: 'rent' } });
+			await settle();
+			expect(vat().value).toBe('0.00');
+		});
+
+		it('repasser à un autre type ne remet pas l’ancien taux', async () => {
+			getVatRatesMock.mockResolvedValue(ZERO);
+			await chargerListe([]);
+			await ouvrirCreation();
+			await fireEvent.change(typeSelect(), { target: { value: 'rent' } });
+			await fireEvent.change(typeSelect(), { target: { value: 'goods' } });
+			await settle();
+			expect(vat().value).toBe('0.00');
+		});
+
+		it('modification : un article à 8.10 passé à « Loyer » garde 8.10, sans avis, et le PUT envoie 8.10', async () => {
+			getVatRatesMock.mockResolvedValue(ZERO);
+			updateProductMock.mockResolvedValue(art(1));
+			await ouvrirModifier([art(1, { vatRate: '8.10' })]);
+			await fireEvent.change(typeSelect(), { target: { value: 'rent' } });
+			await settle();
+			expect(vat().value).toBe('8.10');
+			expect(tid('product-form-type-rent-vat')).toBeNull();
+			await envoyer();
+			expect(updateProductMock.mock.calls[0][1]).toMatchObject({ vatRate: '8.10', productType: 'rent' });
+		});
 	});
 });
