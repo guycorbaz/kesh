@@ -1,6 +1,6 @@
 # Story 101-8 : Le test de la recette de montée réserve ses ports — deux exécutions simultanées ne se gênent plus (#1499)
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-10 (`bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-101-8`, branche `story/101-8-recette-montee-ports`, partie de `origin/epic/101-corrections-0270` (`4c0c4ecb7`). Issue **#1499** (P3, `technical-debt`, milestone v0.27.0). **Décision de Guy du 2026-12-10** : #1499 a sa story dédiée. Validation à suivre, par l'orchestrateur. Tout le code cité est lu à `4c0c4ecb7` ; le développement relit chaque `chemin:ligne` à sa propre base.*
 
@@ -68,7 +68,11 @@ Source : `git show 22b24fd55:_bmad-output/implementation-artifacts/49-5-lot-c-re
 
 ### Agent Model Used
 
+Claude Opus 5.5 (`bmad-dev-story`, 2026-12-10).
+
 ### Debug Log References
+
+- **T1, TP-2 rouge** (base `9740ff540`, code de la 4c0c4ecb7 inchangé pour le test) : deux copies en même temps, une place de `mem-guard`, de 12:08:58 à 12:14:14 (5 min 16 s chacune ; recouvrement complet). Copie 1 : `rc=1`, « 3 assertion(s) en échec » dont « port de la seconde base muet » et un arrêt avant le résumé ; copie 2 : `rc=0`. Journaux `kesh-gate-logs/e101/101-8/tp2-rouge-copie1.log` et `tp2-rouge-copie2.log`. Reproduit au premier tirage.
 
 ### Completion Notes List
 
