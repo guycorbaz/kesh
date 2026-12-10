@@ -109,6 +109,11 @@ export interface ListProductsQuery {
 	sortDirection?: SortDirection;
 	limit?: number;
 	offset?: number;
+	/**
+	 * `AAAA-MM-JJ` : la date à laquelle chaque `unitPrice` est lu ; absent, le serveur prend le
+	 * jour de Zurich. L'appelant n'envoie qu'une date stockable (`estDateStockable`).
+	 */
+	priceDate?: string;
 }
 
 /** Enveloppe paginée générique (miroir backend `ListResponse<T>`). */

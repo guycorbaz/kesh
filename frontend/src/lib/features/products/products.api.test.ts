@@ -5,6 +5,7 @@ import {
 	addProductPrice,
 	getProduct,
 	listProductPrices,
+	listProducts,
 	listProductTypes,
 	removeProductPrice
 } from './products.api';
@@ -29,6 +30,17 @@ describe('products.api — prix datés (Story 70-1b-1)', () => {
 	it('getProduct avec priceDate : la date est dans la requête', async () => {
 		await getProduct(7, '2027-01-01');
 		expect(get).toHaveBeenCalledWith('/api/v1/products/7?priceDate=2027-01-01');
+	});
+
+	it('listProducts avec priceDate : la date est dans la requête (70-1b-2, AC-1)', async () => {
+		await listProducts({ search: 'loyer', includeArchived: false, limit: 50, priceDate: '2027-01-15' });
+		const url = get.mock.calls[0][0] as string;
+		expect(new URLSearchParams(url.split('?')[1]).get('priceDate')).toBe('2027-01-15');
+	});
+
+	it('listProducts sans priceDate : aucun priceDate dans la requête (70-1b-2, AC-1)', async () => {
+		await listProducts({ search: 'loyer', limit: 50 });
+		expect(get.mock.calls[0][0] as string).not.toContain('priceDate');
 	});
 
 	it("listProductPrices et listProductTypes lisent leurs routes", async () => {

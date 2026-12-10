@@ -187,6 +187,39 @@ Saisissez le prix, par exemple \texttt{1'250.50}, puis choisissez le taux.
     l'enregistrement, taux inactif & un taux désactivé ne s'applique plus & choisissez un taux actif pour la ligne que nomme le message \\ % R044
 \end{keshrefus}
 
+%%── 5-bis ──
+\subsection{Le prix d'un article à la date de la facture}
+\label{sec:prix-date-facture}
+
+\keshconcept
+
+Une ligne reprise du catalogue prend le prix de l'article en vigueur à la date de la facture. Vous préparez en décembre une facture de janvier, au prix de janvier.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Saisissez la date de la facture.
+    \item Cliquez sur \emph{Depuis catalogue}.
+    \item Lisez, sous chaque article, le prix et la mention \emph{prix au} suivie de la date.
+    \item Cliquez sur l'article. La ligne reprend ce prix.
+\end{keshetapes}
+
+\noindent\emph{Exemple.} Un loyer coûte 1'000.00 jusqu'au 31 décembre, puis 1'100.00 dès le premier janvier. Une facture datée du 15 janvier reprend 1'100.00.
+
+\keshregles
+
+\begin{itemize}
+    \item Le prix repris est celui de la date de la facture au moment du choix de l'article. % report epic 70
+    \item Une date vide ou incomplète donne le prix du jour, à Zurich. La mention \emph{prix au} porte alors cette date. % report epic 70
+    \item Une facture datée d'avant le premier prix de l'article reprend ce premier prix. % report epic 70
+    \item Changer ensuite la date de la facture ne change aucun prix. % report epic 70
+    \item Pour recalculer une ligne à une autre date, retirez-la, puis reprenez l'article au catalogue. % report epic 70
+    \item Les lignes déjà enregistrées d'un brouillon rouvert gardent leur prix. % report epic 70
+    \item Une facture émise garde ses prix, comme un brouillon, quand le prix de l'article change. % report epic 70
+    \item Un article archivé n'est pas proposé par le sélecteur. % report epic 70
+    \item Un rappel reprend les lignes de la facture d'origine telles qu'elles sont enregistrées. Un changement de prix de l'article ensuite n'y change rien. % report epic 70
+\end{itemize}
+
 %%── 6 ──
 \subsection{Le compte de produit d'une ligne}
 
@@ -950,6 +983,7 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % report main
     \item Le compte-rendu du lot donne réussites et échecs, chacun avec son motif, le même qu'en envoi seul. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
+    \item Les lignes du rappel sont celles de la facture d'origine, telles qu'elles sont enregistrées. Un changement de prix de l'article ensuite n'y change rien (\S\ref{sec:prix-date-facture}). % report epic 70
     \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3~; sa date n'est pas future. % R342
     \item Kesh refuse un rappel manuel daté d'avant le dernier rappel non annulé du même niveau, et donne la date de ce rappel. Le même jour passe~; le jour est celui de Zurich, que montre l'historique. Pour un rappel papier plus ancien, l'\emph{Administrateur} annule d'abord le dernier rappel du niveau (\S\ref{sec:historique-rappels})~; un \emph{Comptable} le lui demande. % R426
     \item L'envoi par e-mail et le rappel manuel ont un champ \emph{Frais de ce rappel}, prérempli avec les frais du niveau. Il va de 0 à ces frais, au centime, et y revient à chaque changement de niveau et à chaque ouverture. Un lot garde les frais du niveau. % R427

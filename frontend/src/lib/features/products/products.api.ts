@@ -23,6 +23,7 @@ function buildQueryString(q: ListProductsQuery): string {
 	if (q.sortDirection) params.set('sortDirection', q.sortDirection);
 	if (q.limit !== undefined) params.set('limit', String(q.limit));
 	if (q.offset !== undefined) params.set('offset', String(q.offset));
+	if (q.priceDate) params.set('priceDate', q.priceDate);
 	const s = params.toString();
 	return s ? `?${s}` : '';
 }

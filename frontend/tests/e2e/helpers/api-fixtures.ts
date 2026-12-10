@@ -529,18 +529,86 @@ export function todayInZurich(): string {
 }
 
 /**
- * Story 33-3b — crée l'exercice civil de douze mois de l'année du jour, à Zurich. Pour une
- * société sans exercice (`with-company-no-fy`). Renvoie l'année.
+ * Story 33-3b — crée l'exercice civil de douze mois de l'année `year` (défaut : l'année du jour, à
+ * Zurich). Pour une société sans exercice (`with-company-no-fy`), ou pour un exercice futur (70-1b-2 :
+ * une facture datée dès décembre de l'année suivante). Par défaut, la création échoue si l'exercice
+ * existe déjà (contrôle de précondition des appelants d'avant). Avec `{ tolerateExisting: true }`
+ * (70-1b-2 : le seed `with-company` porte un exercice 2020-2030), s'il en existe un qui couvre toute
+ * l'année `year`, rien n'est créé. Renvoie l'année.
  */
-export async function createFiscalYearViaApi(page: Page): Promise<string> {
-	const year = todayInZurich().slice(0, 4);
+export async function createFiscalYearViaApi(
+	page: Page,
+	year?: string,
+	opts: { tolerateExisting?: boolean } = {},
+): Promise<string> {
+	const annee = year ?? todayInZurich().slice(0, 4);
 	const ctx = await authedApiContext(page);
 	try {
+		if (opts.tolerateExisting) {
+			const liste = await ctx.get('/api/v1/fiscal-years');
+			expect(liste.ok(), `list fiscal years: ${liste.status()}`).toBeTruthy();
+			const existants = (await liste.json()) as Array<{ startDate: string; endDate: string }>;
+			if (existants.some((e) => e.startDate <= `${annee}-01-01` && e.endDate >= `${annee}-12-31`)) {
+				return annee;
+			}
+		}
 		const res = await ctx.post('/api/v1/fiscal-years', {
-			data: { name: `Exercice ${year}`, startDate: `${year}-01-01`, endDate: `${year}-12-31` },
+			data: { name: `Exercice ${annee}`, startDate: `${annee}-01-01`, endDate: `${annee}-12-31` },
 		});
-		expect(res.ok(), `create fiscal year: ${res.status()}`).toBeTruthy();
-		return year;
+		expect(res.ok(), `create fiscal year: ${res.status()} ${await res.text()}`).toBeTruthy();
+		return annee;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Story 70-1b-2 — crée un article par l'API ; son premier prix est daté du jour de sa création.
+ * Session administrateur. Rend son id.
+ */
+export async function createProductViaApi(
+	page: Page,
+	name: string,
+	unitPrice: string,
+	opts: { vatRate?: string; productType?: string } = {},
+): Promise<number> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/products', {
+			data: {
+				name,
+				description: null,
+				unitPrice,
+				vatRate: opts.vatRate ?? '0.00',
+				productType: opts.productType ?? 'rent',
+			},
+		});
+		expect(res.ok(), `createProductViaApi: ${res.status()} ${await res.text()}`).toBeTruthy();
+		return ((await res.json()) as { id: number }).id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Story 70-1b-2 — ajoute un prix daté à un article par l'API. Relit la `version` de l'article avant
+ * chaque ajout (elle change à chaque prix). Session administrateur.
+ */
+export async function addPriceViaApi(
+	page: Page,
+	productId: number,
+	validFrom: string,
+	unitPrice: string,
+): Promise<void> {
+	const ctx = await authedApiContext(page);
+	try {
+		const lu = await ctx.get(`/api/v1/products/${productId}`);
+		expect(lu.ok(), `lecture de l'article : ${lu.status()}`).toBeTruthy();
+		const version = ((await lu.json()) as { version: number }).version;
+		const res = await ctx.post(`/api/v1/products/${productId}/prices`, {
+			data: { validFrom, unitPrice, version },
+		});
+		expect(res.ok(), `addPriceViaApi: ${res.status()} ${await res.text()}`).toBeTruthy();
 	} finally {
 		await disposeContextSafe(ctx);
 	}
