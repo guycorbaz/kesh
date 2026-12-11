@@ -442,8 +442,18 @@ async fn settlement_entry_unique(pool: MySqlPool) {
         .bind(e)
         .bind(v2.id)
         .execute(&pool)
-        .await;
-    assert!(r.is_err(), "une écriture, un seul décompte");
+        .await
+        .map_err(kesh_db::errors::map_db_error);
+    // Revue de code P1 (L2) : l'erreur d'unicité de CETTE contrainte (1062),
+    // non n'importe quel refus — une clé étrangère ou un `CHECK` la
+    // rendraient verte à tort.
+    match r {
+        Err(DbError::UniqueConstraintViolation(m)) => assert!(
+            m.contains("uq_vat_returns_settlement_entry"),
+            "une écriture, un seul décompte : {m}"
+        ),
+        autre => panic!("une écriture, un seul décompte : attendu 1062, reçu {autre:?}"),
+    }
     // Plusieurs NULL : admis (v2 n'en porte pas, comme tout brouillon).
     let n: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM vat_returns WHERE settlement_entry_id IS NULL")

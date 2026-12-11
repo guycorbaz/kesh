@@ -6180,7 +6180,7 @@ vat-returns-documents-duplicate = Questo documento è già allegato a questo dep
 vat-returns-documents-already-attached = Questo file era già allegato come { $existing }: vi resta con questo genere.
 vat-returns-documents-unknown-outcome = La risposta non è arrivata. Verificate l’elenco: se il documento non vi figura, allegatelo di nuovo (uno stesso file non si allega mai due volte).
 # Story 84-6a — i documenti del deposito (rifiuti dell'API, avvertenze, audit)
-error-vat-return-not-filed = Questo rendiconto non è depositato allo stato attuale: allegare un documento o contabilizzare si fa solo su un rendiconto depositato.
+error-vat-return-not-filed = Questo rendiconto non è in uno stato che lo consenta: a una bozza non si allega alcun documento, e si contabilizza solo un rendiconto depositato.
 
 ## Story tva4b-1 (Epic TVA-4b) — la scrittura di rendiconto: rifiuti e avvisi
 error-vat-return-already-settled = Questo rendiconto è già contabilizzato: annulla la sua contabilizzazione per registrarne un'altra.

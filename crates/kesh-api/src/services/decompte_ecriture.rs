@@ -894,17 +894,26 @@ pub async fn vue_du_decompte(
 ) -> Result<VueComptabilisation, AppError> {
     acces.exiger(crate::services::depots_tva::EXIGENCE_LIRE_DEPOT)?;
     let company_id = acces.company_id();
-    let v = vat_returns::find_by_id(lecture.pool(), company_id, id)
+    // Le `404` sur le pool ; l'année et la période d'un décompte ne changent
+    // jamais.
+    let v0 = vat_returns::find_by_id(lecture.pool(), company_id, id)
         .await?
         .ok_or(AppError::VatReturnNotFound { vat_return_id: id })?;
-    // Une transaction de lecture : les faits de la proposition se lisent sur
-    // un seul instantané.
+    // Une transaction de lecture : le décompte et les faits de la proposition
+    // se lisent sur un seul instantané — revue de code P1 (L5) : le décompte
+    // est relu parmi les versions de la période, dans la transaction, pour que
+    // `cancelBlockedBy` ne mêle pas deux instantanés.
     let mut tx = lecture
         .pool()
         .begin()
         .await
         .map_err(kesh_db::errors::map_db_error)?;
-    let versions = versions_de_la_periode(&mut tx, company_id, &v).await?;
+    let versions = versions_de_la_periode(&mut tx, company_id, &v0).await?;
+    let v = versions
+        .iter()
+        .find(|x| x.id == id)
+        .cloned()
+        .ok_or(AppError::VatReturnNotFound { vat_return_id: id })?;
     if v.settlement_entry_id.is_some() {
         let entry = ecriture_de(&mut tx, company_id, &v).await?.ok_or_else(|| {
             AppError::Internal(format!("vat_returns {id} : écriture introuvable"))

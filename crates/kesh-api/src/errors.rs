@@ -2482,6 +2482,14 @@ pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
         DbError::VatLineRefused(_) => vat_line_db_refusal(e).map(|r| r.3),
         DbError::VatRecodingRefused(_) => vat_recoding_db_refusal(e).map(|r| r.3),
         DbError::VatReturnFrozen { .. } | DbError::VatPeriodFiled { .. } => vat_freeze_details(e),
+        // Story tva4b-1 (revue de code P1, H1) — l'écriture de décompte : les
+        // `details` du 409 unitaire (`documentId` = le décompte de TVA).
+        DbError::EntryNotModifiable(
+            guard @ ModificationGuard::Owned {
+                blocker: ReversalBlocker::OwnedByVatReturn,
+                ..
+            },
+        ) => Some(document_refusal_details(guard.document_id(), guard.label())),
         _ => None,
     }
 }
@@ -3522,11 +3530,21 @@ fn entry_document_refusal_response(
     document_id: Option<i64>,
     document_label: Option<String>,
 ) -> Response {
-    let details = serde_json::json!({
+    let details = document_refusal_details(document_id, document_label.clone());
+    refusal_409(code, fallback_key, fallback, document_label, details)
+}
+
+/// Les `details` d'un refus nommant une pièce : `documentId`, `documentNumber`
+/// — source unique du 409 unitaire et de l'élément refusé d'un lot
+/// ([`details_d_element`]).
+fn document_refusal_details(
+    document_id: Option<i64>,
+    document_label: Option<String>,
+) -> serde_json::Value {
+    serde_json::json!({
         "documentId": document_id,
         "documentNumber": document_label,
-    });
-    refusal_409(code, fallback_key, fallback, document_label, details)
+    })
 }
 
 /// Le **409** commun : message traduit, suffixé de l'étiquette entre
@@ -5485,7 +5503,7 @@ impl IntoResponse for AppError {
                 "VAT_RETURN_NOT_FILED",
                 t(
                     "error-vat-return-not-filed",
-                    "Ce décompte n’est pas déposé en l’état : joindre une pièce ou comptabiliser ne se fait que sur un décompte déposé.",
+                    "Ce décompte n’est pas dans un état qui le permet : une pièce ne se joint pas à un brouillon, et seul un décompte déposé se comptabilise.",
                 ),
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
             ),

@@ -1232,7 +1232,13 @@ async fn comptabiliser(
     ));
     details["rounding_amount"] =
         serde_json::json!(kesh_core::types::format_two_decimals(calcul.arrondi));
-    details["rounding_account_id"] = serde_json::json!(calcul.compte_d_arrondi);
+    // Revue de code P1 (L4) : le compte d'arrondi n'est tracé que s'il y a un
+    // arrondi — sans écart, le compte proposé par défaut n'a servi à rien.
+    details["rounding_account_id"] = serde_json::json!(
+        calcul
+            .compte_d_arrondi
+            .filter(|_| !calcul.arrondi.is_zero())
+    );
     details["warnings"] = serde_json::json!(codes);
     details["fingerprint_checked"] = serde_json::json!(body.fingerprint.is_some());
     auditer(

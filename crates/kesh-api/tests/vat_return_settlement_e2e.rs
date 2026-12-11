@@ -682,6 +682,38 @@ async fn arrondi_et_compte_d_arrondi(pool: MySqlPool) {
         );
     }
 
+    // `in_movement` (revue de code P1, M2) : un compte du mouvement qui a perdu
+    // son rôle de TVA depuis la saisie n'est plus refusé comme `vat_role`, mais
+    // reste refusé — il porte déjà une ligne de l'écriture.
+    let role_avant: Option<String> = sqlx::query_scalar("SELECT role FROM accounts WHERE id = ?")
+        .bind(m.c.impot_prealable)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET role = NULL WHERE id = ?")
+        .bind(m.c.impot_prealable)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, b) = comptabiliser(
+        &m.c,
+        id,
+        json!({ "version": v, "roundingAccountId": m.c.impot_prealable }),
+    )
+    .await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (400, "VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID"),
+        "in_movement : {b}"
+    );
+    assert_eq!(b["error"]["details"]["reason"], "in_movement", "{b}");
+    sqlx::query("UPDATE accounts SET role = ? WHERE id = ?")
+        .bind(role_avant)
+        .bind(m.c.impot_prealable)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     // Le compte proposé par le réglage de la société.
     kesh_db::repositories::company_invoice_settings::get_or_create_default(&pool, cid)
         .await
@@ -1134,6 +1166,9 @@ async fn rbac_et_societe(pool: MySqlPool) {
 async fn ecriture_en_lecture_seule(pool: MySqlPool) {
     let m = monter(&pool).await;
     ecritures_t1(&m).await;
+    // Le témoin positif de la page du recodage (revue de code P1, M2) : une
+    // écriture codable du même compte et de la même période.
+    let temoin = saisir(&m.c, ecriture_sans_code(&m, "2025-03-20", m.decompte)).await;
     let (id, _) = deposer_initial(&m.c, 1, false).await;
     let r = comptabiliser_ok(&m.c, id).await;
     let entree = r["entry"]["id"].as_i64().unwrap();
@@ -1218,21 +1253,252 @@ async fn ecriture_en_lecture_seule(pool: MySqlPool) {
         "PATCH libellé {b}"
     );
 
-    // La page du recodage ne la propose pas (son compte de décompte compris).
+    // La page du recodage ne la propose pas (son compte de décompte compris),
+    // et propose le témoin du même compte et de la même période.
+    let listees = ecritures_du_recodage(&m, "2025-01-01", "2025-12-31").await;
+    assert!(
+        listees.contains(&temoin),
+        "le témoin manque à la page : {listees:?}"
+    );
+    assert!(
+        !listees.contains(&entree),
+        "l'écriture de décompte est proposée au recodage : {listees:?}"
+    );
+}
+
+/// Une écriture sans code TVA : 10.00 au débit de `compte`, au crédit de la
+/// caisse.
+fn ecriture_sans_code(m: &Montage, date: &str, compte: i64) -> Value {
+    json!({
+        "entryDate": date,
+        "journal": "OD",
+        "description": format!("sans code {date}"),
+        "lines": [
+            { "accountId": compte, "debit": "10.00", "credit": "0" },
+            { "accountId": m.c.seeded.accounts["1000"], "debit": "0", "credit": "10.00" },
+        ],
+    })
+}
+
+/// Les écritures que la page du recodage propose sur le compte de décompte,
+/// dans `[from, to]`.
+async fn ecritures_du_recodage(m: &Montage, from: &str, to: &str) -> Vec<i64> {
     let (s, page) = get(
         &m.c,
         &format!(
-            "/api/v1/vat-recoding/lines?from=2025-01-01&to=2025-12-31&accountIds={}",
+            "/api/v1/vat-recoding/lines?from={from}&to={to}&accountIds={}",
             m.decompte
         ),
     )
     .await;
     assert_eq!(s, 200, "{page}");
-    assert!(
-        !page.to_string().contains(&format!("\"entryId\":{entree}"))
-            && !page.to_string().contains(&format!("\"id\":{entree},")),
-        "l'écriture de décompte est proposée au recodage : {page}"
+    page["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["entryId"].as_i64().unwrap())
+        .collect()
+}
+
+/// `(version, [(lineId, accountId)])` d'une écriture.
+async fn lignes_de(m: &Montage, entree: i64) -> (i64, Vec<(i64, i64)>) {
+    let (s, e) = get(&m.c, &format!("/api/v1/journal-entries/{entree}")).await;
+    assert_eq!(s, 200, "{e}");
+    (
+        e["version"].as_i64().unwrap(),
+        e["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| (l["id"].as_i64().unwrap(), l["accountId"].as_i64().unwrap()))
+            .collect(),
+    )
+}
+
+fn ligne_du_compte(lignes: &[(i64, i64)], compte: i64) -> i64 {
+    lignes
+        .iter()
+        .find(|(_, a)| *a == compte)
+        .unwrap_or_else(|| panic!("aucune ligne sur {compte} : {lignes:?}"))
+        .0
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 (H1) — le refus d'AC-20 dans les lots : par élément
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn recodage_lot_refus_par_element(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    ecritures_t1(&m).await;
+    let (id, _) = deposer_initial(&m.c, 1, false).await;
+    let r = comptabiliser_ok(&m.c, id).await;
+    let entree = r["entry"]["id"].as_i64().unwrap();
+    let (ve, le) = lignes_de(&m, entree).await;
+    // Un élément légitime du même lot : une charge sans code, hors de la
+    // période déposée.
+    let legitime = saisir(
+        &m.c,
+        ecriture_sans_code(&m, "2025-05-10", m.c.seeded.accounts["4000"]),
+    )
+    .await;
+    let (vl, ll) = lignes_de(&m, legitime).await;
+    let charge = ligne_du_compte(&ll, m.c.seeded.accounts["4000"]);
+    let (s, b) = post(
+        &m.c,
+        "/api/v1/vat-recoding/apply",
+        json!({ "entries": [
+            { "entryId": entree, "version": ve,
+              "lines": [ { "lineId": ligne_du_compte(&le, m.decompte), "vatCodeId": m.achat } ] },
+            { "entryId": legitime, "version": vl,
+              "lines": [ { "lineId": charge, "vatCodeId": m.achat } ] },
+        ]}),
+    )
+    .await;
+    assert_eq!(s, 200, "le lot entier refusé : {b}");
+    assert_eq!(
+        b["failed"],
+        json!([{ "entryId": entree, "errorCode": "OWNED_BY_VAT_RETURN",
+                 "details": { "documentId": id, "documentNumber": null } }]),
+        "{b}"
     );
+    let acceptees: Vec<i64> = b["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["entryId"].as_i64().unwrap())
+        .collect();
+    assert_eq!(acceptees, vec![legitime], "{b}");
+    let codee: Option<i64> =
+        sqlx::query_scalar("SELECT vat_code_id FROM journal_entry_lines WHERE id = ?")
+            .bind(charge)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(codee, Some(m.achat));
+
+    // L'appariement : l'écriture de décompte, nommée dans un lot, y est refusée
+    // par élément ; le lot répond 200. Le recalcul de l'appariement ne propose
+    // aucune paire sur ses lignes : le refus est
+    // `VAT_PAIRING_NO_LONGER_MATCHES`, rendu avant la règle 5 bis (la
+    // classification `OWNED_BY_VAT_RETURN`, partagée par `appliquer_lot`, est
+    // prouvée par le lot du recodage ci-dessus).
+    let (ve, _) = lignes_de(&m, entree).await;
+    let (s, b) = post(
+        &m.c,
+        "/api/v1/vat-recoding/pairings/apply",
+        json!({ "entries": [
+            { "entryId": entree, "version": ve,
+              "pairs": [ { "taxLineId": ligne_du_compte(&le, m.c.tva_due), "vatCodeId": m.normal,
+                           "baseLineIds": [ ligne_du_compte(&le, m.decompte) ] } ] },
+        ]}),
+    )
+    .await;
+    assert_eq!(s, 200, "le lot d'appariement entier refusé : {b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(b["failed"][0]["entryId"], entree, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "VAT_PAIRING_NO_LONGER_MATCHES",
+        "{b}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 (M1) — la paire d'une comptabilisation annulée
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn paire_annulee_non_recodable(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    ecritures_t1(&m).await;
+    let (id, v) = deposer_initial(&m.c, 1, false).await;
+    // Datée dans la période suivante, non déposée : la paire n'est sous aucun
+    // gel de dépôt.
+    let (s, r) = comptabiliser(&m.c, id, json!({ "version": v, "date": "2025-04-01" })).await;
+    assert_eq!(s, 200, "{r}");
+    let entree = r["entry"]["id"].as_i64().unwrap();
+    let (s, b) = annuler(&m.c, id, r["vatReturn"]["version"].as_i64().unwrap()).await;
+    assert_eq!(s, 200, "{b}");
+    let inverse = b["reversalEntry"]["id"].as_i64().unwrap();
+    let temoin = saisir(&m.c, ecriture_sans_code(&m, "2025-05-10", m.decompte)).await;
+
+    for ecriture in [entree, inverse] {
+        let (ve, le) = lignes_de(&m, ecriture).await;
+        let ligne = ligne_du_compte(&le, m.decompte);
+        let (s, b) = envoyer(
+            &m.c,
+            reqwest::Method::PATCH,
+            &format!("/api/v1/journal-entries/{ecriture}/line-attributes"),
+            json!({ "version": ve, "lines": [ { "lineId": ligne, "vat": vat(m.achat, "base", 1) } ] }),
+        )
+        .await;
+        assert_eq!(
+            (s, code_erreur(&b)),
+            (409, "OWNED_BY_VAT_RETURN"),
+            "PATCH {ecriture} : {b}"
+        );
+        assert_eq!(b["error"]["details"]["documentId"], id, "{b}");
+        // Le lot du recodage : refus par élément.
+        let (s, b) = post(
+            &m.c,
+            "/api/v1/vat-recoding/apply",
+            json!({ "entries": [ { "entryId": ecriture, "version": ve,
+                                   "lines": [ { "lineId": ligne, "vatCodeId": m.achat } ] } ] }),
+        )
+        .await;
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(b["failed"][0]["errorCode"], "OWNED_BY_VAT_RETURN", "{b}");
+    }
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entry_lines WHERE entry_id IN (?, ?) \
+         AND vat_code_id IS NOT NULL",
+    )
+    .bind(entree)
+    .bind(inverse)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 0, "aucun code posé sur la paire");
+
+    // La page du recodage : le témoin, jamais la paire.
+    let listees = ecritures_du_recodage(&m, "2025-04-01", "2025-06-30").await;
+    assert!(listees.contains(&temoin), "témoin absent : {listees:?}");
+    assert!(
+        !listees.contains(&entree) && !listees.contains(&inverse),
+        "la paire annulée est proposée au recodage : {listees:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 (L4) — l'audit ne nomme un compte d'arrondi que s'il y a un
+// arrondi
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn audit_sans_arrondi_sans_compte_d_arrondi(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    kesh_db::repositories::company_invoice_settings::get_or_create_default(&pool, cid)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_rounding_account_id = ? WHERE company_id = ?",
+    )
+    .bind(m.arrondi)
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    ecritures_t1(&m).await;
+    let (id, _) = deposer_initial(&m.c, 1, false).await;
+    // Sans écart, la proposition ne montre aucun arrondi ; le compte proposé
+    // par le réglage était pourtant tracé avant le correctif.
+    let p = proposition(&m.c, id).await;
+    assert!(p["proposal"]["rounding"].is_null(), "{p}");
+    comptabiliser_ok(&m.c, id).await;
+    let t = traces(&pool, "vat_return.settled").await;
+    assert_eq!(t[0].2["rounding_amount"], "0.00", "{:?}", t[0].2);
+    assert!(t[0].2["rounding_account_id"].is_null(), "{:?}", t[0].2);
 }
 
 // ---------------------------------------------------------------------------

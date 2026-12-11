@@ -91,16 +91,19 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
     ),
     // Story tva4b-1 — l'historique des comptabilisations annulées : traces, non
     // propriétaires ; les deux écritures sont gelées par les motifs de
-    // contre-passation existants.
+    // contre-passation existants pour le `PUT`, le `DELETE` et la
+    // contre-passation, et — revue de code P1 (M1) — pour leurs attributs de
+    // TVA par la règle 5 bis de `line_attributes` (`OWNED_BY_VAT_RETURN`),
+    // que ces motifs ne couvrent pas.
     (
         "vat_return_settlement_cancellations",
         "journal_entry_id",
-        "AlreadyReversed — trace d'une écriture de décompte annulée, non propriétaire (elle est contre-passée)",
+        "AlreadyReversed — trace d'une écriture de décompte annulée, non propriétaire (elle est contre-passée) ; attributs de TVA refusés par line_attributes 5 bis",
     ),
     (
         "vat_return_settlement_cancellations",
         "reversal_entry_id",
-        "IsAReversal — trace de la contre-passation, non propriétaire",
+        "IsAReversal — trace de la contre-passation, non propriétaire ; attributs de TVA refusés par line_attributes 5 bis",
     ),
 ];
 

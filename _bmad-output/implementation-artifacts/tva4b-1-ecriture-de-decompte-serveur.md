@@ -666,7 +666,8 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
 | `POST /journal-entries/{id}/reverse` (et contre-passation au début de l'exercice suivant, `reverse_at_next_fiscal_year_start_in_tx`, `:4493`) | contre-passer hors du décompte, laisser `settlement_entry_id` sur une écriture annulée | **résolu** : `reversal_blockers` (`reverse_in_tx_inner` sans autorité, `:4721-4734`) ; T0 vérifie que la seconde passe par `reverse_in_tx_inner` ; test 24 |
 | `DELETE /vat-returns/{id}/settlement` | contre-passer | **le** chemin : `reverse_owned_in_tx` + autorité étroite + `clear_settlement_in_tx` dans la même transaction |
 | `PATCH …/line-attributes` — libellé, projet | changer des attributs hors TVA | **résolu** : garde de propriété existante (étape 5) — refusés, comme pour toute écriture de pièce |
-| `PATCH …/line-attributes` — attributs de TVA ; lots du recodage et de l'appariement | coder une ligne → comptée par un décompte suivant | **résolu** : règle neuve d'AC-20 ; lecture du recodage filtrée ; tests 13 |
+| `PATCH …/line-attributes` — attributs de TVA ; lots du recodage et de l'appariement | coder une ligne → comptée par un décompte suivant | **résolu** : règle neuve d'AC-20 ; lecture du recodage filtrée ; tests 13 ; lots : refus par élément (`failed[]`, `OWNED_BY_VAT_RETURN`, revue de code P1, H1), `recodage_lot_refus_par_element` |
+| `PATCH …/line-attributes` — attributs de TVA de la **paire annulée** (écriture de décompte contre-passée et sa contre-passation) ; lots du recodage et de l'appariement | hors de la période déposée (date déplacée, période rouverte), coder une ligne de l'une des deux → impôt déjà déclaré compté par un décompte suivant | **résolu** (revue de code P1, M1) : la règle 5 bis lit aussi `vat_return_settlement_cancellations` (`journal_entry_id`, `reversal_entry_id`) → `409 OWNED_BY_VAT_RETURN`, `documentId` = le décompte ; lecture du recodage filtrée de même ; `PUT`, `DELETE`, contre-passation : `AlreadyReversed` / `IsAReversal` existants ; test `paire_annulee_non_recodable` |
 | Réaffectation de projet (36-16a, `project_reassignment.rs`) | changer le projet des lignes | **permis, assumé** : la réaffectation ne consulte pas la propriété (elle change aussi le projet d'une écriture de facture) ; attribut analytique, sans effet sur la TVA ni les montants (C-1-10) |
 | Lettrage manuel (`letterings.rs`, R5) | lettrer la ligne du compte de décompte avec son paiement | **permis, voulu** : `blocks_manual_lettering = false` (C-1-8) ; le lettrage ne change aucun montant ; l'annulation d'une écriture lettrée suit la contre-passation telle qu'elle est (R6, `:4743-4748`) |
 | Rapprochement : rattacher une transaction à une écriture déjà passée (#671, `reconciliation_link.rs:488-540`) | faire de l'écriture de décompte l'écriture d'une transaction | **résolu par construction** : condition 3 (mouvement sur le compte du grand livre de la banque égal au montant) — l'écriture de décompte n'a aucune ligne bancaire ; T0 le confirme, test négatif dans tva4b-4 si elle y touche |
@@ -942,6 +943,10 @@ terminé.
 - **Limites de la preuve** : le `409 VAT_SETTLEMENT_PROPOSAL_CHANGED` sur une date proposée qui change entre le calcul
   sur le pool et les verrous n'est pas exercé de bout en bout (aucune injection entre les deux) ; sa décision est
   la fonction pure `controle_de_date`, testée (`controle_de_date_sous_verrou`). L'empreinte périmée, elle, l'est.
+- **Rectifié à la revue de code P1 (2026-12-11)** : le relevé ci-dessus taisait trois tests prescrits manquants ou
+  muets — le test de lot du test 13 (`recodage_lot_refus_par_element`, absent), la page du recodage du test 13
+  (assertion négative seule, sans témoin), la raison `in_movement` du test 18 (non exercée) ; et M5 « couverte » n'avait
+  pas été jouée. Écrits ou joués à la revue de code P1 (voir le Change Log).
 - **Gates réellement exécutés** (place 1, `kesh-mariadb-dev2`, cible `kesh-targets/e84b`) :
   `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`clippy3`, arbre de
   `78f8db3d5`) ; nextest complète `complet1` : 8880 exécutés, 8863 passés, 17 échecs (gardes à recompter, montages de
@@ -1099,3 +1104,51 @@ terminé.
   (la seule lecture de la table est celle de l'export, `list_all_settlement_cancellations_by_company`) ; refus de
   forme `400 VALIDATION_ERROR` (`impl_validation_extractor!`, `routes::vat::requete`) ; codes au § 10 ; routes et
   actions d'audit à `securite.tex`. Choix C-1-19 à C-1-27. Gates et mutations : Dev Agent Record. Statut `review`.
+- 2026-12-11 — **Revue de code P1** — passe complète, modèle A : **0 CRITICAL, 1 HIGH, 2 MEDIUM, 5 LOW**. Prémisses
+  relues au code avant remédiation. **Corrigés** :
+  (H1) le refus d'AC-20 dans un lot faisait échouer le lot entier — `refus_d_element` (`vat_recoding.rs`) rangeait
+  `EntryNotModifiable(_)` au bras `false`, `appliquer_lot` rendait alors `Err` ; désormais
+  `EntryNotModifiable(Owned { blocker: OwnedByVatReturn, .. })` est un refus d'élément (les autres gardes restent des
+  erreurs du lot), `code_d_element` rend le code de la garde (`OWNED_BY_VAT_RETURN`, et non le repli
+  `ENTRY_NOT_MODIFIABLE`) pour `FailedRecoding::refus`, `details_d_element` rend `{ documentId, documentNumber }`
+  (`document_refusal_details`, source unique du 409 unitaire) ; tests `recodage_lot_refus_par_element` (élément
+  légitime accepté dans le même lot, l'écriture de décompte dans `failed[]` ; dans le lot d'appariement, l'écriture
+  est refusée par élément, `VAT_PAIRING_NO_LONGER_MATCHES`, avant la règle 5 bis : le recalcul ne propose aucune paire
+  sur ses lignes) et unitaires `chaque_refus_d_element_…` / `les_erreurs_non_metier_…` complétés ;
+  (M1) la paire annulée était recodable — la règle 5 bis de `line_attributes` lit aussi
+  `vat_return_settlement_cancellations` (`journal_entry_id`, `reversal_entry_id`, fonction
+  `decompte_d_une_paire_annulee`) et `HORS_ECRITURE_DE_DECOMPTE` écarte les deux écritures ; inventaire d'AC-22 (ligne
+  ajoutée), justification de `journal_entries_modification.rs`, doc-comment de `line_attributes`,
+  `docs/api-external.md` (§ attributs de ligne, § écriture de décompte, § 10) et manuel FR (`rapports-comptables.tex`,
+  « Annuler la comptabilisation ») corrigés ; test `paire_annulee_non_recodable` (écriture datée hors de la période
+  déposée, `PATCH` et lot sur les deux écritures, page du recodage avec témoin) ;
+  (M2) tests prescrits écrits : lot du test 13 (ci-dessus), témoin positif de la page du recodage dans
+  `ecriture_en_lecture_seule`, raison `in_movement` du test 18 dans `arrondi_et_compte_d_arrondi` (compte du
+  mouvement dont le rôle de TVA est retiré après la saisie) ; déclaration du Dev Agent Record rectifiée (puce datée) ;
+  LOW du périmètre, en un lot : (L3) `VAT_RETURN_NOT_FILED` : message exact pour les deux routes, quatre locales et
+  repli (« une pièce ne se joint pas à un brouillon, et seul un décompte déposé se comptabilise »), § 10 et § des
+  pièces de `api-external.md` ; (L4) audit `vat_return.settled` : `rounding_account_id` nul sans arrondi, test
+  `audit_sans_arrondi_sans_compte_d_arrondi` ; (L5) `GET …/settlement` relit le décompte parmi les versions lues dans
+  sa transaction de lecture (le `404` reste jugé sur le pool) — aucun test : la course n'est pas injectable ; (L2)
+  `settlement_entry_unique` attend `UniqueConstraintViolation` sur `uq_vat_returns_settlement_entry` ; M5 jouée.
+  **Rejeté (motif écrit)** : (L1) le squash n'est pas régénéré : la branche de l'epic portait les directives brutes d'un
+  client MariaDB (`/*!40101 SET NAMES`, `NOTE_VERBOSITY`, ligne *sandbox*), `scripts/regen-test-schema.sh` les ramène,
+  par `scripts/normaliser-dump-schema.sh` (#1471), à la forme versionnée sur `main` (`/*!50503 …*/`, `SQL_NOTES`) ;
+  le changement d'en-tête est donc le retour à la forme canonique de l'outillage, sans effet sur le schéma (P8 ne
+  s'applique pas au squash) ; l'intégration avec le squash de l'Epic 85 le régénère de toute façon après fusion.
+  **Renvoyé en issue (texte proposé à l'orchestrateur)** : M10 (entrelacement des rangs 3 et 4 de
+  `lock_for_settlement_in_tx` sans test capable de rougir), hors du périmètre de cette passe. **Mutations jouées**
+  (journaux `e84b1/mutp1/`) : mut-A (bras H1 retiré, lecture de l'historique 5 bis neutralisée, filtre L4 retiré) →
+  `recodage_lot_refus_par_element` (409 au lieu de 200), `paire_annulee_non_recodable` (`PATCH` accepté, 200),
+  `audit_sans_arrondi_sans_compte_d_arrondi` ; mut-B (filtre `HORS_ECRITURE_DE_DECOMPTE` neutralisé) →
+  `ecriture_en_lecture_seule`, `paire_annulee_non_recodable` (pages) ; M5 (arrondi porté sur le compte de décompte) →
+  `arrondi_cinq_centimes`. Valeurs grepées après patch : `déposé en l’état` (aucune hors historique),
+  `ne se joint qu'à un décompte déposé` (corrigée), `rounding_account_id`, `HORS_ECRITURE_DE_DECOMPTE`,
+  `OWNED_BY_VAT_RETURN` (doc, manuel). **Gates réellement passés** (place 1, `kesh-mariadb-dev2`) : `cargo fmt --check`
+  vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`clippy-p1b`, arbre final) ; nextest ciblée
+  `p1-cible` 37/37 (avant l'ajout d'`in_movement`) ; **nextest complète `review-p1` : 8883 exécutés, 8883 passés,
+  28 ignorés** ; gate frontend `front.sh 1 review-p1` : `check` vert (0 erreur, 31 avertissements préexistants), `lint-i18n-ownership`
+  vert, `test:unit` 507 fichiers, 8925 tests passés, `build` vert. E2E non lancé : aucun écran ne change.
+  Fichiers de production touchés : oui (`kesh-db` `line_attributes.rs`, `vat_recoding.rs` ; `kesh-api` `errors.rs`,
+  `routes/vat_recoding.rs`, `routes/vat_returns.rs`, `services/decompte_ecriture.rs` ; quatre `.ftl`) — la boucle
+  n'est pas close.
