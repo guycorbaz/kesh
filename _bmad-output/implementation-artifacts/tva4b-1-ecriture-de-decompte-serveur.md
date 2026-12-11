@@ -948,7 +948,8 @@ terminé.
   bases anciennes, trois tests de la story), 28 ignorés ; après correction, `complet2` : **8880 exécutés, 8880 passés,
   28 ignorés** (arbre de `78f8db3d5`, dernier commit de code Rust) ; `kesh-core` ciblé : 32/32 ; gate frontend
   `front1` : `check`, `lint-i18n-ownership`, `build` verts, `test:unit` 1 fichier rouge (garde des codes `VAT_*` du
-  § 10, `vat-refusals.test.ts`, 2 tests), corrigée (`1a434624f`) ; gate frontend `final` : voir le Change Log. E2E
+  § 10, `vat-refusals.test.ts`, 2 tests), corrigée (`1a434624f`) ; gate frontend `final` (arbre de `1a434624f`) : `check`, `lint-i18n-ownership`, `test:unit` (507 fichiers,
+  8925 tests passés), `build` verts. E2E
   Playwright non lancé : aucun écran ni spec ne change (consigne du prompt).
 
 ### File List
