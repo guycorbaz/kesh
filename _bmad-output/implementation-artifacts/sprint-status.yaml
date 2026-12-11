@@ -1636,7 +1636,7 @@ development_status:
   98-8-solde-dette-epic: backlog  # sortie vers la v0.27.0 ; trois issues au plus (Project Lead, 2026-12-08)
   epic-98-retrospective: optional
   epic-100: in-progress  # 2026-12-09 ouvert sur décision de Guy (« Socle de l'interface, suite ») : stories 98-4 à 98-8, sorties de l'Epic 98 réduit, gardent leurs clés ci-dessus ; branche epic/100-socle-interface-suite partie de main e2a8c9f53 (v0.26.0) ; 98-4 fusionnée (4b0df5c34) ; v0.27.0
-  100-1-plan-comptable-imprimable: ready-for-dev  # 2026-12-11 validation terminée en 6 passes (P6-1 : variante simple de Guy) ; T0 : après la fusion de la 98-7 ; # Avant : 2026-12-11 fiche rédigée (Sonnet 5.5), validation P1 à lancer ; #2056 (P2, v0.27.0), décision de Guy du 2026-12-11 ; PDF + CSV du plan comptable avec ou sans archivés, route GET /accounts/export, tous rôles, sans migration ; quatre modules ; Q1 à Q4 posées à Guy (archivé/désactivé, langue du PDF, trace d'audit, case indépendante)
+  100-1-plan-comptable-imprimable: review  # 2026-12-11 validation terminée en 6 passes (P6-1 : variante simple de Guy) ; T0 : après la fusion de la 98-7 ; # Avant : 2026-12-11 fiche rédigée (Sonnet 5.5), validation P1 à lancer ; #2056 (P2, v0.27.0), décision de Guy du 2026-12-11 ; PDF + CSV du plan comptable avec ou sans archivés, route GET /accounts/export, tous rôles, sans migration ; quatre modules ; Q1 à Q4 posées à Guy (archivé/désactivé, langue du PDF, trace d'audit, case indépendante)
   epic-100-retrospective: optional
 
   # Epic 94: Nettoyage d'issues simples (ouvert le 2026-12-05 à la demande de Guy ; v0.25.0 si terminé à la coupure, sinon la suivante ; sans
