@@ -96,19 +96,15 @@ async function invoice100(ctx: APIRequestContext, contactId: number): Promise<nu
 }
 
 /**
- * Instant d'envoi d'un rappel daté de `day` : midi, sauf si midi est encore à venir.
- * Le serveur compare `sentAt` à l'heure UTC (`REMINDER_DATE_IN_FUTURE`), alors que
- * `day` est la date de Zurich : le jour même, avant midi UTC, midi serait refusé.
- * On prend alors le début du jour (encore refusé entre 00 h et 01 h/02 h à Zurich,
- * quand la date de Zurich devance celle d'UTC : aucun instant « aujourd'hui » n'existe).
+ * Instant d'envoi d'un rappel daté de `day` : midi. Le serveur refuse `sentAt` à partir du
+ * début du jour de Zurich suivant (`REMINDER_DATE_IN_FUTURE`, Story 102-1) : midi du jour
+ * de Zurich passe à toute heure, y compris entre 00 h et 01 h (02 h en été).
  */
 function sentAtFor(day: string): string {
-	const noon = `${day}T12:00:00`;
-	const nowUtc = new Date().toISOString().slice(0, 19);
-	return noon > nowUtc ? `${day}T00:00:00` : noon;
+	return `${day}T12:00:00`;
 }
 
-/** Enregistre un rappel manuel du niveau `level`, daté de `day` (midi, ou le début du jour si midi est à venir). */
+/** Enregistre un rappel manuel du niveau `level`, daté de `day` (midi). */
 async function manualReminder(
 	ctx: APIRequestContext,
 	invoiceId: number,

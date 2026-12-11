@@ -3093,7 +3093,8 @@ async fn get_preview(
 }
 
 fn today_sent_at() -> String {
-    chrono::Utc::now()
+    kesh_api::horloge::horloge_de_test()
+        .maintenant()
         .naive_utc()
         .format("%Y-%m-%dT%H:%M:%S")
         .to_string()
