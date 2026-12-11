@@ -1913,7 +1913,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// Story 83-3b (AC-12) — `lib/features/vat-form/vat-concordance-labels.ts`.
 	'vat-form-concordance-kind-': [
 		'uncoded-line-on-vat-account', 'coded-line-not-counted', 'tax-line-off-vat-account',
-		'tax-line-on-other-side', 'tax-amount-deviation'
+		'tax-line-on-other-side', 'tax-amount-deviation',
+		// Story tva4b-2 (AC-6).
+		'settlement-entry-of-other-period'
 	],
 	'vat-form-concordance-reason-': ['foreign-code', 'deferred-role', 'base-role', 'form-warning'],
 	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies'],

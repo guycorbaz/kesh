@@ -5910,6 +5910,7 @@ vat-form-concordance-kind-coded-line-not-counted = Ligne codée sur un compte de
 vat-form-concordance-kind-tax-line-off-vat-account = TVA comptée au formulaire hors des comptes de TVA
 vat-form-concordance-kind-tax-line-on-other-side = TVA comptée sur le compte de TVA de l’autre côté
 vat-form-concordance-kind-tax-amount-deviation = TVA qui s’écarte de base × taux
+vat-form-concordance-kind-settlement-entry-of-other-period = Écriture de décompte d’une autre période
 vat-form-concordance-reason-foreign-code = code d’une autre juridiction
 vat-form-concordance-reason-deferred-role = TVA différée (contre-prestations reçues)
 vat-form-concordance-reason-base-role = ligne de base sur un compte de TVA

@@ -882,12 +882,36 @@ fn documents_nommes(code: &str) -> Vec<&'static str> {
     DOCUMENTS.into_iter().filter(|d| code.contains(d)).collect()
 }
 
+/// Story tva4b-2 : la lecture des écritures de décompte joint l'historique des
+/// annulations, dont une colonne s'appelle `journal_entry_id` — la clé de
+/// l'écriture annulée, non celle d'un document. Ses branches (la constante
+/// `BRANCHES_DES_ECRITURES_DE_DECOMPTE`) sont retirées du code examiné, et
+/// elles-mêmes ne nomment que cette clé, aucune table de document.
+fn sans_les_branches_des_ecritures_de_decompte(code: &str) -> String {
+    let Some(debut) = code.find("const BRANCHES_DES_ECRITURES_DE_DECOMPTE") else {
+        return code.to_string();
+    };
+    let fin = debut
+        + code[debut..]
+            .find("];")
+            .expect("fin de BRANCHES_DES_ECRITURES_DE_DECOMPTE");
+    let branches = &code[debut..fin];
+    assert_eq!(
+        documents_nommes(branches),
+        ["journal_entry_id"],
+        "{branches}"
+    );
+    assert!(branches.contains("vat_return_settlement_cancellations"));
+    format!("{}{}", &code[..debut], &code[fin..])
+}
+
 #[test]
 fn aucune_jointure_a_un_document() {
     for (f, code) in sources_de_la_concordance()
         .into_iter()
         .filter(|(f, _)| !f.starts_with("kesh-core"))
     {
+        let code = sans_les_branches_des_ecritures_de_decompte(&code);
         assert!(
             documents_nommes(&code).is_empty(),
             "{f} nomme {:?}",
@@ -947,4 +971,171 @@ fn un_seul_instantane_de_lecture() {
         !sur.contains("pool()") && !sur.contains("acquire()"),
         "formulaire_tva_et_entree_sur ne lit que par la connexion reçue"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-2 — l'écriture de décompte dans la concordance (test 20)
+// ---------------------------------------------------------------------------
+
+mod decompte {
+    //! Données écrites par l'application : dépôt (84-3a), comptabilisation et
+    //! annulation (tva4b-1). Montage : `common::decompte_tva`.
+    use super::*;
+    use common::decompte_tva::{
+        INSTANT, Montage, annuler, comptabiliser, deposer_initial, monter_sur, reference_initiale,
+        vente_et_achat,
+    };
+
+    async fn monter(pool: &MySqlPool) -> Montage {
+        monter_sur(pool, setup_a(pool, Some(instant(INSTANT))).await).await
+    }
+
+    /// Les écritures exclues : `(écriture, état)`.
+    fn exclues(b: &Value) -> Vec<(i64, String)> {
+        b["settlementEntries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                (
+                    s["entryId"].as_i64().unwrap(),
+                    s["state"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+
+    /// Le grand livre et les écarts, ce que la comptabilisation ne doit pas
+    /// changer.
+    fn compare(b: &Value) -> (Value, Value, Value) {
+        (
+            b["ledger"].clone(),
+            b["discrepancies"].clone(),
+            b["status"].clone(),
+        )
+    }
+
+    /// AC-2, M1, M10 — la comptabilisation, son annulation et la
+    /// comptabilisation refaite ne changent rien à la concordance de la période ;
+    /// chaque écriture exclue est nommée.
+    #[sqlx::test(migrations = "../kesh-db/test-schema")]
+    async fn la_comptabilisation_ne_change_pas_la_concordance_de_sa_periode(pool: MySqlPool) {
+        let m = monter(&pool).await;
+        vente_et_achat(&m, ("2025-02-03", "2025-02-05")).await;
+        let avant = concordance(&m.c, 2025, 1).await;
+        assert_eq!(avant["status"], "balanced", "{avant}");
+        assert_eq!(avant["settlementEntries"], json!([]));
+
+        let id = deposer_initial(&m.c, 1).await;
+        let e = comptabiliser(&m.c, id, "2025-03-31").await;
+        let apres = concordance(&m.c, 2025, 1).await;
+        assert_eq!(compare(&apres), compare(&avant), "{apres}");
+        assert_eq!(exclues(&apres), [(e, "live".to_string())]);
+        let s = &apres["settlementEntries"][0];
+        assert_eq!(dec_de(&s["effectTaxDue"]), dec!(-81));
+        assert_eq!(dec_de(&s["effectInputTax"]), dec!(-16.2));
+        assert_eq!(s["entryDate"], "2025-03-31");
+        assert_eq!(s["settledVatReturn"], reference_initiale(id, 1));
+        // Les comptes lus ne nomment pas le compte de décompte.
+        assert!(
+            apres["ledger"]["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["accountId"] != m.decompte)
+        );
+
+        // L'annulation, puis la comptabilisation refaite.
+        let inverse = annuler(&m.c, id).await;
+        let annulee = concordance(&m.c, 2025, 1).await;
+        assert_eq!(compare(&annulee), compare(&avant), "{annulee}");
+        assert_eq!(
+            exclues(&annulee),
+            [
+                (e, "cancelled".to_string()),
+                (inverse, "reversal".to_string())
+            ]
+        );
+        let (a, r) = (
+            &annulee["settlementEntries"][0],
+            &annulee["settlementEntries"][1],
+        );
+        assert_eq!(dec_de(&a["effectTaxDue"]), -dec_de(&r["effectTaxDue"]));
+        assert_eq!(dec_de(&a["effectInputTax"]), -dec_de(&r["effectInputTax"]));
+        let neuve = comptabiliser(&m.c, id, "2025-03-31").await;
+        let refaite = concordance(&m.c, 2025, 1).await;
+        assert_eq!(compare(&refaite), compare(&avant), "{refaite}");
+        assert_eq!(
+            exclues(&refaite),
+            [
+                (e, "cancelled".to_string()),
+                (inverse, "reversal".to_string()),
+                (neuve, "live".to_string())
+            ]
+        );
+    }
+
+    /// AC-3 (a), M2 — une écriture datée de la période suivante y est un écart,
+    /// avec son décompte ; la période de son décompte ne la lit pas.
+    #[sqlx::test(migrations = "../kesh-db/test-schema")]
+    async fn ecriture_de_decompte_datee_de_la_periode_suivante(pool: MySqlPool) {
+        let m = monter(&pool).await;
+        vente_et_achat(&m, ("2025-02-03", "2025-02-05")).await;
+        let id = deposer_initial(&m.c, 1).await;
+        let e = comptabiliser(&m.c, id, "2025-04-15").await;
+        let t1 = concordance(&m.c, 2025, 1).await;
+        assert_eq!(t1["status"], "balanced", "{t1}");
+        assert_eq!(t1["settlementEntries"], json!([]));
+        let t2 = concordance(&m.c, 2025, 2).await;
+        assert_eq!(t2["status"], "discrepancies", "{t2}");
+        assert_eq!(t2["settlementEntries"], json!([]));
+        let ecarts = t2["discrepancies"].as_array().unwrap();
+        assert_eq!(ecarts.len(), 2, "{t2}");
+        for x in ecarts {
+            assert_eq!(
+                x["kind"],
+                genre(GenreEcartConcordance::EcritureDeDecompteHorsPeriode)
+            );
+            assert_eq!(x["entryId"], e);
+            assert_eq!(x["settledVatReturn"], reference_initiale(id, 1));
+        }
+        assert_eq!(dec_de(&t2["difference"]["taxDue"]), dec!(-81));
+        assert_eq!(dec_de(&t2["difference"]["inputTax"]), dec!(-16.2));
+    }
+
+    /// AC-3 (d), M2 bis, M10 — l'écriture datée hors de sa période, annulée :
+    /// elle et son inverse sont exclues, sans écart.
+    #[sqlx::test(migrations = "../kesh-db/test-schema")]
+    async fn annulation_d_une_ecriture_hors_place_sans_ecart(pool: MySqlPool) {
+        let m = monter(&pool).await;
+        vente_et_achat(&m, ("2025-02-03", "2025-02-05")).await;
+        let id = deposer_initial(&m.c, 1).await;
+        let e = comptabiliser(&m.c, id, "2025-04-15").await;
+        let inverse = annuler(&m.c, id).await;
+        let t2 = concordance(&m.c, 2025, 2).await;
+        assert_eq!(t2["status"], "balanced", "{t2}");
+        assert_eq!(t2["discrepancies"], json!([]));
+        assert_eq!(
+            exclues(&t2),
+            [
+                (e, "cancelled".to_string()),
+                (inverse, "reversal".to_string())
+            ]
+        );
+    }
+
+    /// AC-4 — la concordance annuelle ne change pas avec la comptabilisation.
+    #[sqlx::test(migrations = "../kesh-db/test-schema")]
+    async fn concordance_annuelle_inchangee(pool: MySqlPool) {
+        let m = monter(&pool).await;
+        vente_et_achat(&m, ("2025-02-03", "2025-02-05")).await;
+        let id = deposer_initial(&m.c, 1).await;
+        let chemin = "/api/v1/vat-returns/annual-reconciliation?year=2025";
+        let (s, avant) = get(&m.c, chemin).await;
+        assert_eq!(s, 200, "{avant}");
+        comptabiliser(&m.c, id, "2025-03-31").await;
+        let (s, apres) = get(&m.c, chemin).await;
+        assert_eq!(s, 200, "{apres}");
+        assert_eq!(apres, avant);
+    }
 }

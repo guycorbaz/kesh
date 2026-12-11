@@ -19,9 +19,14 @@
 
 use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
-use kesh_core::accounting::vat_concordance::{ComptesDesignes, LigneDeConcordance};
+use kesh_core::accounting::vat_concordance::{
+    ComptesDesignes, EtatDEcritureDeDecompte, LigneDeConcordance, ReferenceDeDecompte,
+};
 use kesh_core::accounting::vat_lines::VatLineRole;
+use kesh_core::accounting::vat_returns::VatReturnKind;
+use kesh_core::accounting::vat_settings::VatPeriodicity;
 use kesh_core::chart_of_accounts::AccountRole;
+use kesh_db::errors::DbError;
 use kesh_db::repositories::vat_concordance;
 use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
 use rust_decimal::Decimal;
@@ -305,5 +310,335 @@ async fn comptes_designes_et_roles(pool: MySqlPool) {
             role_impot_prealable: Some(prealable),
         },
         "l'archivé {archive} n'est pas le compte du rôle"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-2 — `ecritures_de_decompte` (tests 9 à 12 de la fiche)
+// ---------------------------------------------------------------------------
+
+/// Une autre société, avec son exercice ; rend `(société, exercice)`.
+async fn autre_societe(pool: &MySqlPool) -> (i64, i64) {
+    let autre: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, address_street, address_building, \
+             address_postal_code, address_city, address_country, org_type, \
+             accounting_language, instance_language) \
+         VALUES ('Autre Société Fictive', 'Rue 1\n1000 Lausanne', 'Rue', '1', '1000', \
+             'Lausanne', 'CH', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let fy: i64 = sqlx::query_scalar(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, 'Exercice', '2020-01-01', '2030-12-31', 'Open') RETURNING id",
+    )
+    .bind(autre)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (autre, fy)
+}
+
+/// Un décompte posé en SQL direct (les états de version qu'il faut monter sans
+/// rejouer dépôt et rectificatif) ; rend son identifiant.
+#[allow(clippy::too_many_arguments)]
+async fn decompte(
+    pool: &MySqlPool,
+    company_id: i64,
+    user_id: i64,
+    (period, debut, fin): (i16, NaiveDate, NaiveDate),
+    (kind, revision, status): (&str, i32, &str),
+    supersedes: Option<i64>,
+    ecriture: Option<i64>,
+) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+         filed_at, filed_by, supersedes_id, settlement_entry_id, created_by) \
+         VALUES (?, 2025, ?, ?, ?, ?, ?, ?, 'effective', 'quarterly', 'agreed', '{}', FALSE, \
+         '2025-07-10 10:00:00', ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(period)
+    .bind(debut)
+    .bind(fin)
+    .bind(kind)
+    .bind(revision)
+    .bind(status)
+    .bind(user_id)
+    .bind(supersedes)
+    .bind(ecriture)
+    .bind(user_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Une ligne d'historique d'annulation posée en SQL direct.
+async fn annulation(
+    pool: &MySqlPool,
+    company_id: i64,
+    user_id: i64,
+    vat_return_id: i64,
+    (annulee, inverse): (i64, i64),
+) {
+    sqlx::query(
+        "INSERT INTO vat_return_settlement_cancellations (company_id, vat_return_id, \
+         journal_entry_id, reversal_entry_id, cancelled_at, cancelled_by) \
+         VALUES (?, ?, ?, ?, '2025-07-20 09:00:00', ?)",
+    )
+    .bind(company_id)
+    .bind(vat_return_id)
+    .bind(annulee)
+    .bind(inverse)
+    .bind(user_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn t2() -> (i16, NaiveDate, NaiveDate) {
+    (2, d(2025, 4, 1), d(2025, 6, 30))
+}
+
+/// L'ensemble lu, trié par écriture : `(écriture, état, décompte)`.
+async fn ensemble(
+    pool: &MySqlPool,
+    company_id: i64,
+    du: NaiveDate,
+    au: NaiveDate,
+) -> Vec<(i64, EtatDEcritureDeDecompte, i64)> {
+    let mut v: Vec<_> = vat_concordance::ecritures_de_decompte(pool, company_id, du, au)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(e, d)| (e, d.state, d.vat_return.vat_return_id))
+        .collect();
+    v.sort();
+    v
+}
+
+/// Test 9 (AC-1, M7) — toutes les versions et la concordance annuelle ; une
+/// écriture ordinaire absente ; bornes incluses.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ecritures_de_decompte_toutes_versions(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let (cid, u, fy) = (s.company_id, s.admin_user_id, s.fiscal_year_id);
+    let e_v1 = ecriture(&pool, cid, fy, 1, d(2025, 6, 30)).await;
+    let e_v2 = ecriture(&pool, cid, fy, 2, d(2025, 4, 1)).await;
+    let e_annuelle = ecriture(&pool, cid, fy, 3, d(2025, 5, 15)).await;
+    let ordinaire = ecriture(&pool, cid, fy, 4, d(2025, 5, 16)).await;
+    let hors_dates = ecriture(&pool, cid, fy, 5, d(2025, 7, 1)).await;
+    let v1 = decompte(
+        &pool,
+        cid,
+        u,
+        t2(),
+        ("initial", 1, "superseded"),
+        None,
+        Some(e_v1),
+    )
+    .await;
+    let v2 = decompte(
+        &pool,
+        cid,
+        u,
+        t2(),
+        ("correction", 2, "filed"),
+        Some(v1),
+        Some(e_v2),
+    )
+    .await;
+    let annuelle = decompte(
+        &pool,
+        cid,
+        u,
+        (0, d(2025, 1, 1), d(2025, 12, 31)),
+        ("annual", 1, "filed"),
+        None,
+        Some(e_annuelle),
+    )
+    .await;
+    let t3 = decompte(
+        &pool,
+        cid,
+        u,
+        (3, d(2025, 7, 1), d(2025, 9, 30)),
+        ("initial", 1, "filed"),
+        None,
+        Some(hors_dates),
+    )
+    .await;
+    let (_, du, au) = t2();
+    let lu = vat_concordance::ecritures_de_decompte(&pool, cid, du, au)
+        .await
+        .unwrap();
+    assert_eq!(lu.len(), 3, "{lu:#?}");
+    assert!(!lu.contains_key(&ordinaire) && !lu.contains_key(&hors_dates));
+    let r1 = &lu[&e_v1];
+    assert_eq!(r1.state, EtatDEcritureDeDecompte::Live);
+    assert_eq!(
+        r1.vat_return,
+        ReferenceDeDecompte {
+            vat_return_id: v1,
+            year: 2025,
+            period: 2,
+            periodicity: VatPeriodicity::Quarterly,
+            kind: VatReturnKind::Initial,
+            revision: 1,
+            period_start: d(2025, 4, 1),
+            period_end: d(2025, 6, 30),
+        }
+    );
+    let r2 = &lu[&e_v2].vat_return;
+    assert_eq!(
+        (r2.vat_return_id, r2.kind, r2.revision),
+        (v2, VatReturnKind::Correction, 2)
+    );
+    let ra = &lu[&e_annuelle].vat_return;
+    assert_eq!(
+        (ra.vat_return_id, ra.period, ra.kind, ra.period_end),
+        (annuelle, 0, VatReturnKind::Annual, d(2025, 12, 31))
+    );
+    // Hors des dates de la lecture : absente ; lue sur ses propres dates.
+    assert_eq!(
+        ensemble(&pool, cid, d(2025, 7, 1), d(2025, 7, 1)).await,
+        [(hors_dates, EtatDEcritureDeDecompte::Live, t3)]
+    );
+}
+
+/// Test 10 (AC-12, M6) — le filtre de société de chaque table jointe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ecritures_de_decompte_filtre_de_societe(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let (cid, u, fy) = (s.company_id, s.admin_user_id, s.fiscal_year_id);
+    let (autre, fy_autre) = autre_societe(&pool).await;
+    let (_, du, au) = t2();
+    // Un décompte de l'autre société qui désigne une écriture de la société.
+    let e1 = ecriture(&pool, cid, fy, 1, d(2025, 5, 1)).await;
+    decompte(
+        &pool,
+        autre,
+        u,
+        t2(),
+        ("initial", 1, "filed"),
+        None,
+        Some(e1),
+    )
+    .await;
+    // Une ligne d'historique de l'autre société qui nomme deux écritures de la
+    // société (son décompte est de l'autre société).
+    let e2 = ecriture(&pool, cid, fy, 2, d(2025, 5, 2)).await;
+    let e3 = ecriture(&pool, cid, fy, 3, d(2025, 5, 2)).await;
+    let vr_autre = decompte(
+        &pool,
+        autre,
+        u,
+        (3, d(2025, 7, 1), d(2025, 9, 30)),
+        ("initial", 1, "filed"),
+        None,
+        None,
+    )
+    .await;
+    annulation(&pool, autre, u, vr_autre, (e2, e3)).await;
+    // Une ligne d'historique de la société dont le décompte est de l'autre.
+    let e4 = ecriture(&pool, cid, fy, 4, d(2025, 5, 3)).await;
+    let e5 = ecriture(&pool, cid, fy, 5, d(2025, 5, 3)).await;
+    annulation(&pool, cid, u, vr_autre, (e4, e5)).await;
+    // L'écriture de décompte de l'autre société.
+    let e6 = ecriture(&pool, autre, fy_autre, 1, d(2025, 5, 4)).await;
+    decompte(
+        &pool,
+        autre,
+        u,
+        (1, d(2025, 1, 1), d(2025, 3, 31)),
+        ("initial", 1, "filed"),
+        None,
+        Some(e6),
+    )
+    .await;
+    assert_eq!(ensemble(&pool, cid, du, au).await, []);
+    // Témoin : l'autre société lit les siennes.
+    assert_eq!(
+        ensemble(&pool, autre, du, au).await.len(),
+        1,
+        "e6 seule : e1 à e5 ne sont pas de l'autre société"
+    );
+}
+
+/// Test 11 (AC-1) — une écriture rendue deux fois par l'historique.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ecriture_rendue_deux_fois_est_un_invariant(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let (cid, u, fy) = (s.company_id, s.admin_user_id, s.fiscal_year_id);
+    let (_, du, au) = t2();
+    // Vivante et annulée.
+    let e1 = ecriture(&pool, cid, fy, 1, d(2025, 6, 30)).await;
+    let e2 = ecriture(&pool, cid, fy, 2, d(2025, 6, 30)).await;
+    let vr = decompte(&pool, cid, u, t2(), ("initial", 1, "filed"), None, Some(e1)).await;
+    annulation(&pool, cid, u, vr, (e1, e2)).await;
+    let Err(DbError::Invariant(m)) =
+        vat_concordance::ecritures_de_decompte(&pool, cid, du, au).await
+    else {
+        panic!("invariant attendu");
+    };
+    assert!(m.contains(&format!("journal_entries {e1}")), "{m}");
+    // Annulée et inverse : une seconde ligne d'historique nomme e2 en annulée.
+    sqlx::query("DELETE FROM vat_return_settlement_cancellations")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE vat_returns SET settlement_entry_id = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let e3 = ecriture(&pool, cid, fy, 3, d(2025, 6, 30)).await;
+    annulation(&pool, cid, u, vr, (e1, e2)).await;
+    annulation(&pool, cid, u, vr, (e2, e3)).await;
+    let Err(DbError::Invariant(m)) =
+        vat_concordance::ecritures_de_decompte(&pool, cid, du, au).await
+    else {
+        panic!("invariant attendu");
+    };
+    assert!(m.contains(&format!("journal_entries {e2}")), "{m}");
+}
+
+/// Test 12 (AC-1, M10) — l'annulée et son inverse, puis la neuve.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ecriture_annulee_et_son_inverse(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let (cid, u, fy) = (s.company_id, s.admin_user_id, s.fiscal_year_id);
+    let (_, du, au) = t2();
+    let annulee = ecriture(&pool, cid, fy, 1, d(2025, 6, 30)).await;
+    let inverse = ecriture(&pool, cid, fy, 2, d(2025, 6, 30)).await;
+    let vr = decompte(&pool, cid, u, t2(), ("initial", 1, "filed"), None, None).await;
+    annulation(&pool, cid, u, vr, (annulee, inverse)).await;
+    let lu = vat_concordance::ecritures_de_decompte(&pool, cid, du, au)
+        .await
+        .unwrap();
+    assert_eq!(lu[&annulee].vat_return, lu[&inverse].vat_return);
+    assert_eq!(
+        ensemble(&pool, cid, du, au).await,
+        [
+            (annulee, EtatDEcritureDeDecompte::Cancelled, vr),
+            (inverse, EtatDEcritureDeDecompte::Reversal, vr),
+        ]
+    );
+    // La comptabilisation refaite.
+    let neuve = ecriture(&pool, cid, fy, 3, d(2025, 6, 30)).await;
+    sqlx::query("UPDATE vat_returns SET settlement_entry_id = ? WHERE id = ?")
+        .bind(neuve)
+        .bind(vr)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        ensemble(&pool, cid, du, au).await,
+        [
+            (annulee, EtatDEcritureDeDecompte::Cancelled, vr),
+            (inverse, EtatDEcritureDeDecompte::Reversal, vr),
+            (neuve, EtatDEcritureDeDecompte::Live, vr),
+        ]
     );
 }

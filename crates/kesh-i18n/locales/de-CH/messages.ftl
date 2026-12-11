@@ -5813,6 +5813,7 @@ vat-form-concordance-kind-coded-line-not-counted = Codierte Zeile auf einem MWST
 vat-form-concordance-kind-tax-line-off-vat-account = Im Formular gezählte MWST ausserhalb der MWST-Konten
 vat-form-concordance-kind-tax-line-on-other-side = Auf dem MWST-Konto der anderen Seite gezählte MWST
 vat-form-concordance-kind-tax-amount-deviation = MWST, die von Basis × Satz abweicht
+vat-form-concordance-kind-settlement-entry-of-other-period = Abrechnungsbuchung einer anderen Periode
 vat-form-concordance-reason-foreign-code = Code einer anderen Rechtsordnung
 vat-form-concordance-reason-deferred-role = aufgeschobene MWST (vereinnahmte Entgelte)
 vat-form-concordance-reason-base-role = Basiszeile auf einem MWST-Konto
