@@ -29,8 +29,12 @@
  * synthétique sur ce bouton ; un seul écouteur suffit, et il évite qu'un `submit` suivant le
  * `click` n'efface une erreur émise par le gestionnaire de ce clic.
  * **Angle mort assumé** : une action sans clic (raccourci clavier, Entrée dans un formulaire
- * sans bouton d'envoi) n'efface rien ; un toast fermé revit ~200 ms dans l'état de la
- * bibliothèque, la même erreur renvoyée dans ce délai est avalée (cf. C-3).
+ * sans bouton d'envoi) n'efface rien.
+ * **Réémission après fermeture** : un toast fermé par `toast.dismiss` reste ~200 ms dans l'état de
+ * la bibliothèque, marqué `dismiss: true`, puis est retiré **par son `id`**. Un nouveau toast de même
+ * `id` émis dans ce délai serait donc une mise à jour du toast fermé (qui resterait invisible) puis
+ * retiré avec lui. L'écouteur de clic incrémente donc `generationClic`, qui entre dans l'`id` calculé
+ * : la même erreur réémise après le clic reçoit un `id` neuf et s'affiche, quel que soit le délai.
  */
 
 import { goto } from '$app/navigation';
@@ -51,6 +55,12 @@ const TEMOIN_ENVELOPPE = Symbol.for('kesh.toast.error.enveloppe');
 type ToastError = typeof toast.error;
 type ToastErrorOptions = Parameters<ToastError>[1];
 
+/**
+ * Génération des `id` calculés : incrémentée à chaque clic qui ferme des erreurs, pour qu'une
+ * erreur réémise ensuite n'hérite pas de l'`id` d'un toast fermé encore présent ~200 ms.
+ */
+let generationClic = 0;
+
 /** Empreinte stable (djb2) du message et de la description : l'`id` du toast d'erreur. */
 function empreinte(message: unknown, description: unknown): string {
 	const texte = `${String(message)}\u0000${typeof description === 'string' ? description : ''}`;
@@ -58,7 +68,7 @@ function empreinte(message: unknown, description: unknown): string {
 	for (let i = 0; i < texte.length; i++) {
 		h = ((h << 5) + h + texte.charCodeAt(i)) | 0;
 	}
-	return `erreur-${(h >>> 0).toString(36)}`;
+	return `erreur-${(h >>> 0).toString(36)}-${generationClic}`;
 }
 
 /**
@@ -114,7 +124,11 @@ function effacerErreursAuClic(event: Event): void {
 	if (!cible.closest(SELECTEUR_BOUTON)) return;
 	if (cible.closest('[data-sonner-toaster]')) return;
 	for (const t of toast.getActiveToasts()) {
-		if (t.type === 'error') toast.dismiss(t.id);
+		if (t.type === 'error') {
+			toast.dismiss(t.id);
+			// `id` neuf pour toute réémission : l'ancien toast est retiré par `id` à la fin de sa sortie.
+			generationClic++;
+		}
 	}
 }
 

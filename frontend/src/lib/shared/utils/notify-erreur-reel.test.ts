@@ -208,8 +208,8 @@ describe('toast.error enveloppé — vraie bibliothèque (Story 98-7, T1)', () =
 			await avancer(100);
 			cliquer('#b1');
 			toast.error('Même erreur serveur'); // 0 ms : l’ancienne vit encore dans l’état
-			await avancer(100);
-			expect(compter('error')).toBe(1);
+			await avancer(100); // l’ancienne s’efface encore (animation), la nouvelle est déjà là
+			expect(document.querySelectorAll('[data-sonner-toast][data-type="error"][data-removed="false"]').length).toBe(1);
 			await avancer(1000); // au-delà de la fin d’animation de l’ancienne
 			expect(compter('error')).toBe(1);
 			expect(document.querySelector('[data-sonner-toast][data-type="error"]')?.textContent).toContain(
