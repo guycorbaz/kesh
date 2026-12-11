@@ -87,6 +87,42 @@ describe('validateProjectForm — bornes (AC4)', () => {
 	});
 });
 
+describe('validateProjectForm — dates illisibles (98-6, C-5, C-9)', () => {
+	const FORMAT = 'Saisissez une date au format 04.12.2026.';
+
+	it('Début illisible : le message de format sous Début', () => {
+		expect(erreurs({ startInvalide: true })).toEqual({ start: FORMAT });
+	});
+
+	it('Fin illisible : le message de format sous Fin', () => {
+		expect(erreurs({ endInvalide: true })).toEqual({ end: FORMAT });
+	});
+
+	it('Début et Fin illisibles : deux messages, Début d’abord', () => {
+		const e = erreurs({ startInvalide: true, endInvalide: true });
+		expect(Object.keys(e)).toEqual(['start', 'end']);
+	});
+
+	it('Début valide et Fin illisible : le format, pas « postérieure »', () => {
+		expect(erreurs({ startDate: '2026-12-31', endDate: '2026-01-01', endInvalide: true })).toEqual({ end: FORMAT });
+	});
+
+	it('Début illisible avec une ancienne valeur gardée : pas « postérieure » sous Fin', () => {
+		expect(erreurs({ startDate: '2026-06-01', endDate: '2026-03-01', startInvalide: true })).toEqual({ start: FORMAT });
+	});
+
+	it('deux dates lisibles : « postérieure » comme avant', () => {
+		expect(erreurs({ startDate: '2026-12-31', endDate: '2026-01-01' })).toEqual({
+			end: 'La date de début est postérieure à la date de fin.',
+		});
+	});
+
+	it('l’ordre : nom, puis début, puis fin', () => {
+		const e = erreurs({ name: '', startInvalide: true, endInvalide: true });
+		expect(Object.keys(e)).toEqual(['name', 'start', 'end']);
+	});
+});
+
 describe('validateProjectForm — dates (AC5)', () => {
 	it('début après fin : sous end, jamais sous start', () => {
 		expect(erreurs({ startDate: '2026-12-31', endDate: '2026-01-01' })).toEqual({
