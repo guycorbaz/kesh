@@ -129,7 +129,7 @@ propres passes (relecture, P1, P2).
     - **Défense en profondeur** : la garde du gestionnaire (`prixCatalogueInactif`) n'est pas atteignable **par un clic
       réel** (le bouton est alors inactif) ; elle se teste comme les gardes de la 75-2, par
       `fireEvent.click` sur le bouton lui-même (AC-1 (j''') ; précédent : `InvoiceForm.test.ts` l. 2604-2640, `fireEvent.click`
-      sur le bouton lui-même, l. 2630), qui ne retire aucun attribut. De même la condition `lineType`.
+      sur le bouton lui-même, l. 2630), qui ne retire aucun attribut. La condition `lineType` n'est pas dans `prixCatalogueInactif` : elle est couverte par `estEligiblePrixCatalogue` (AC-1 (e)), donc par `uneLigneEligible`.
     - **Un échec de lecture** ne change aucune ligne et affiche le message d'échec **dans la zone `role="status"`,
       jamais dans un toast** (« Annuler » reste actif pendant la lecture : un échec arrivant après la navigation
       s'écrit dans un composant démonté, sans effet, et ne doit pas faire surgir un toast sur une autre page) ; le
@@ -162,7 +162,7 @@ propres passes (relecture, P1, P2).
     ni un changement de date ou de ligne ne peuvent donc survenir pendant elle ; **aucune réponse n'est jamais à écarter**.
     Il n'y a pas de raccourci à garder : Ctrl+S envoie `kesh:save`, que seul `JournalEntryForm` écoute. **Le gel grise le
     formulaire** (`disabled:opacity-60`, hérité de la 75-2) : c'est un état visible, écrit au manuel et à Q10.
-  - **Lecture sans relance (choix de l'orchestrateur du 2026-12-11, non du Project Lead ; à confirmer avec Q10-13, sans bloquer).**
+  - **Lecture sans relance (choix de l'orchestrateur du 2026-12-11, non du Project Lead ; à confirmer avec le choix 13 de Q10, sans bloquer).**
     `getProduct` passe par `apiClient.get`, qui rejoue un GET (`DEGRADED_RETRY_DELAYS_MS` = 300, 1000, 3000, 10000 ms ;
     `api-client.ts` l. 39 et 430) : sans option, une lecture en échec durerait jusqu'à cinq tentatives de 30 s plus 14,3 s
     d'attentes, soit environ **164 s** de formulaire gelé, « Annuler » (qui jette la saisie) étant le seul recours. Le bouton
@@ -374,8 +374,8 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
    *Angles morts assumés (gardes de fonction sans test, inventaire clos des dix sites de `saisieGelee`)* : (i) `onProductSelect`
    (l. 566) : le sélecteur d'article ne s'ouvre que par « Depuis catalogue » (gelé) et la modale de dialogue est hors du `<form>` ;
    aucun geste de l'utilisateur n'atteint la fonction pendant la lecture, et la garde est équivalente sous « Depuis catalogue » ;
-   (ii) le choix du compte de ligne (l. 1303) : le champ est dans le `fieldset`, donc `disabled`, comme pour N33 à N37 ; une
-   mutation retirant `lectureCatalogue` de cette seule garde est équivalente ; (iii) `verrouille` (l. 1139, ↑, ↓ et poubelle) :
+   (ii) le choix du compte de ligne (l. 1303) : le champ est dans le `fieldset`, donc `disabled` (même raisonnement que pour les mutations retirées N33 à N37) ; la
+   mutation de cette garde `if (!saisieGelee)` en `if (!unknownOutcome)` (forme d'avant, comme N40 et N41) est équivalente ; (iii) `verrouille` (l. 1139, ↑, ↓ et poubelle) :
    équivalente sous le `fieldset`, même raisonnement. Les sept autres sites (`onContactSelect`, `addFreeLine`, `addCommentLine`,
    `removeLine`, `moveLine`, `onSubmit`, « Depuis catalogue ») sont testés par (j''') et N40 à N42, N48, N49, N54.
    *État `created`* (angle mort assumé, sans code) : après un envoi réussi, `created` est vrai, `goto` n'est pas attendu, et le
@@ -421,7 +421,7 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
   - **le bouton ne modifie que l'écran** : rien n'est écrit au serveur par le clic ; il faut enregistrer la facture pour
     garder les prix ;
   - **le message de la dernière lecture reste affiché** tant qu'on ne clique pas de nouveau ni ne recharge la facture, même
-    après d'autres modifications (Q10-14).
+    après d'autres modifications (choix 14 de Q10).
    **Trois lignes existantes à reprendre dans la même release** : (0) **R022** (`facturation.tex` l. 127, « Chaque bouton ajoute sa
 ligne en fin de tableau. % R022 ») : le bouton neuf se range dans la même rangée sous le tableau (« Sous le tableau, cliquez sur
 *Ligne libre*, *Depuis catalogue* ou *Commentaire*, l. 120) mais **n'ajoute aucune ligne** : la phrase se réécrit (« Chacun de ces
@@ -502,7 +502,7 @@ du clic).
 ## Questions au Project Lead
 
 - **Q10 (ouverte, sans bloquer le travail)** — choix de produit que la fiche a tranchés seule, à confirmer ; recommandation de
-  l'orchestrateur : les garder, tous conformes à « rien ne change sans geste ». Quatorze choix (la « Q10-13 » de la 70-1b-2, `Amount`, est un autre
+  l'orchestrateur : les garder, tous conformes à « rien ne change sans geste ». Quatorze choix, numérotés « choix 1 » à « choix 14 » de Q10 (la « Q10-13 » de la 70-1b-2, `Amount`, est un autre
   point, d'une autre fiche : ici 13 et 14 sont les numéros de cette liste) :
   1. « 1'000 » retapé sur « 1000.00 » **ne compte pas comme retapé** (comparaison en `Big`) ;
   2. le message compte les lignes **dont le prix a changé**, non les lignes éligibles ;
@@ -665,3 +665,4 @@ du clic).
 ### Completion Notes List
 
 ### File List
+- 2026-12-11 — validation P3, passe ciblée (Haiku, commit `c968e12c2` seul) : 0/0/0/3 ; rapport `kesh-gate-logs/e70/70-1b-3/validation-P3-ciblee.md`. Prémisses relues par l'orchestrateur (`InvoiceForm.svelte:1303` : `if (!unknownOutcome)` à la tête, devenant `if (!saisieGelee)` par la story). LOW-1 (deux « Q10-13 » distinctes : les choix de Q10 s'écrivent désormais « choix 13 », « choix 14 » ; l'entrée du Change Log de la P2 garde sa forme), LOW-2 (angle mort (ii) réécrit avec la mutation réelle ; N33 à N37 cités comme retirés), LOW-3 (`lineType` couverte par `estEligiblePrixCatalogue`) corrigés, LOW de texte vérifiés par grep, sans passe de plus. **Validation close** : P1 Opus 0/0/6/11, P2 Sonnet 0/0/1/9, P3 ciblée Haiku 0/0/0/3. À confirmer au développement : la mutation N50 rougit (5) en exécution réelle.
