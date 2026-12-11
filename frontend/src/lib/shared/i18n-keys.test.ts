@@ -1496,7 +1496,10 @@ const ATTENDU = {
 	// `common-close` et `common-error-label` au `<Toaster>` de `routes/+layout.svelte` (+2), et
 	// `common-error-label` dans l'alerte du dialogue d'archivage de `routes/(app)/accounts` (+1).
 	// Fusion de la 98-7 dans l'Epic 100 (2026-12-11) : les deux côtés gardés ; 4317 + 6 + 3 = **4326**, recompté par la garde.
-	sitesTotal: 4326,
+	// Story 98-6 (#1978) : **4326 → 4331**, relevé par la garde (`expected 4331 to be 4326`) — `date-input-placeholder`
+	// au composant `DateInput` (+1), `common-err-date-format` à `project-form.ts` (Début et Fin, +2) et aux deux
+	// filtres de la page des Factures (+2).
+	sitesTotal: 4331,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

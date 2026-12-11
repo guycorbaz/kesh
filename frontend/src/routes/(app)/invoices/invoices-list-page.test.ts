@@ -107,7 +107,7 @@ describe('liste des factures — les filtres de date à la forme suisse (98-6)',
 	const POSTERIEURE = 'La date « Depuis » doit être antérieure ou égale à « Jusqu\'à »';
 	const adresse = (u: string) => new URL(u) as typeof page.url;
 	const appels = () => vi.mocked(listInvoices).mock.calls.length;
-	const filtre = (id: string, r: ReturnType<typeof render>) => r.container.querySelector(`#${id}`) as HTMLInputElement;
+	const filtre = (id: string, r: { container: HTMLElement }) => r.container.querySelector(`#${id}`) as HTMLInputElement;
 	const taper = (input: HTMLInputElement, v: string) => fireEvent.input(input, { target: { value: v } });
 	const quitter = async (input: HTMLInputElement, v: string) => {
 		await taper(input, v);
