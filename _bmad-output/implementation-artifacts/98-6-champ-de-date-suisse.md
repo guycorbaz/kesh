@@ -1,6 +1,6 @@
 # Story 98.6 — Un champ de date à la forme suisse : saisi et affiché 04.12.2026
 
-Status: ready-for-dev
+Status: review
 
 Epic 100 « Socle de l'interface, suite » (story sortie de l'Epic 98 ; fichier de l'epic d'origine : `planning-artifacts/epic-98-socle-interface.md`, § *Stories*), release visée : v0.27.0 (numéro provisoire). Issue : **#1978** (N9, P4, milestone v0.27.0, `enhancement`). **#1897** (« Champs de date : saisie au format du navigateur… », autres écrans) **garde le déploiement** : elle n'est pas traitée ici. Aucune migration, aucun changement d'API, aucune règle comptable. **Deux libellés neufs**, dans les quatre langues (§ *i18n*).
 
@@ -270,7 +270,27 @@ Tranchées par Guy le 2026-12-11.
 
 ## Dev Agent Record
 
-(à remplir au développement : étape 0 des prémisses relues, choix de l'agent, mutations jouées, captures, chiffres des gates.)
+### Étape 0 (prémisses relues à l'arbre)
+Tête de départ `bb71423b6`. `type="date"` : 46 lignes / 29 fichiers (comme la fiche). Appelants de `load()` : l.232 (effet) et l.280 (`confirmDelete`) ; l.95 est un commentaire. Dernières R : `comptabilite-analytique.tex` R061, `facturation.tex` R474 (comme la fiche). Issues « champ de date » : #2057, #1978, #1897, #950 ouvertes. L'extracteur de la garde trouve 27 fichiers avant la migration de `/design-system`, 26 après (prévu).
+
+### Ce qui a tourné (gates ciblés ; pas de gate complet ni d'E2E complet : hors mandat)
+- Vitest complet `npm run test:unit` : 437 fichiers, 7740 tests verts (journal `kesh-gate-logs/e100/98-6/unit-final.log`) ; `npm run check` : 0 erreur (30 avertissements d'accessibilité préexistants) ; `lint-i18n-ownership` : PASS ; `npm run build` : rc 0.
+- E2E ciblés (`projects`, `date-filtre-frappe`, `theme-couleurs`, base `kesh_e2e_98_6`, port 3142) : 30 verts, rejoués après les derniers changements de sélecteurs.
+- Aucun test Rust rejoué (seuls les quatre `.ftl` changent) : gate complet de l'orchestrateur.
+- Manuel : `.tex` seuls ; PDF régénéré en local (`make user`) pour la lecture aplatie (« 04.12.2026 » x8, « Saisissez une date » x2, « quatre chiffres » x5), puis restauré, non commité.
+
+### Mutations (journal `kesh-gate-logs/e100/98-6/mutations-1.log`)
+Tuées, rouges sur assertion : M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15, M16, M17, M18, M20, M21. M14 a d'abord SURVÉCU (jsdom : l'aller-retour `fStartDate = ''` puis la date relance l'effet du champ, qui réécrit le texte pour un compte daté) : test ajouté « Modifier sur un compte sans date après un texte illisible » (là seulement la clé est nécessaire), rouge ensuite. **M19 survit : mutant équivalent** (avec `{#key}`, le champ recréé remet `invalide` à faux à son montage et le remonte par `bind:`; le reset de `resetForm()` reste une défense en profondeur, non distinguable). M11, M12, M17 se jouent sur le dépôt (ligne de table ajoutée ou retirée, `type={…}` posé dans `/design-system`) : la garde rougit. Deux lignes du journal (« M14 », « M19 », 63 verts) sont nulles : l'`Edit` avait été refusé, la mutation n'était pas posée ; refaites, et annotées au journal.
+
+### Captures (`kesh-gate-logs/e100/98-6/captures/`, `avant-apres.html`)
+Base de démonstration, thème clair, 1440 et 1280 px, allemand, navigateur en-US, `/design-system`. Lues : le message de format des Factures est posé en bas du champ, sans déplacer la liste (premier essai : message coupé à droite de la barre à 1280 px, corrigé : champs larges de 9 rem, message aligné vers l'intérieur, `Depuis` à droite, `Jusqu'à` à gauche).
+
+### Écarts de méthode (aveux)
+1. Pour bâtir l'interface « avant » j'ai extrait temporairement `frontend/src` de `bb71423b6` dans mon worktree (`git checkout bb71423b6 -- frontend/src`) : la reprise a écrasé un en-tête non commité de `project-form.test.ts`, refait ensuite ; le build « avant » contient donc aussi le composant neuf, inutilisé.
+2. Mes specs E2E employaient des sélecteurs sur texte traduit : la garde `e2e-selecteurs-traduits` a rougi au Vitest complet ; corrigé (ids et `data-testid`, ajout de `data-testid="invoice-date-range-error"`).
+3. Deux mutations (M14, M19) ont été journalisées « 63 verts » alors que l'édition avait été refusée ; détecté, refaites.
+4. Ajouts hors fiche : le test M14 ci-dessus ; largeur `w-36` des champs de date des Factures et place du message, après la capture.
+5. Ces mises à jour de manuel demeurent : « Depuis la version 0.17.5 » apparaît encore dans deux AUTRES chapitres (hors périmètre).
 
 ## Change Log
 
@@ -283,3 +303,4 @@ Tranchées par Guy le 2026-12-11.
 - 2026-12-11 — **Validation P5 ciblée (Haiku) 0/0/1/2** (rapport `kesh-gate-logs/e100/98-6/validation-P5-ciblee.md`). **M1** (suppression de la dernière facture de la dernière page pendant qu'un champ est illisible : « Aucune facture. » alors que le total est positif) : cas rare sans effet sur les comptes ni les données, **écrit en angle mort assumé et au manuel, sans code** (règle de Guy du 2026-12-04) ; le test de T5 est aligné (il constate l'absence de repli, sans l'exiger). **L1** : M21 décrite conformément à C-9. **L2** : « Réinitialiser » entre dans la table du manuel. Passe suivante : P6 ciblée, Sonnet, sur ce commit ; dès la P6, l'orchestrateur ne remédie plus lui-même.
 - 2026-12-11 — **Validation P6 ciblée (Sonnet) 0/0/0/2** (rapport `kesh-gate-logs/e100/98-6/validation-P6-ciblee.md`) : aucun finding au-dessus de LOW. **LOW 1** (requête déjà en vol à l'entrée dans l'état illisible, qui peut encore écrire `items`) : cas rare sans effet sur les comptes, **angle mort assumé**, une phrase, sans code (§ *Angles morts assumés*). **LOW 2** : M21 isole le second appelant, le test de suppression remet `listInvoices` à zéro (`mockClear`) avant la suppression, et M21 ne fait rougir que ce test (§ *Tests*, ligne M21). LOW de texte corrigés et vérifiés par `grep -nF` (sorties : `grep -nF "mockClear"` → l. 121 et l. 284 ; `grep -nF "déjà partie"` → l. 218 ; `grep -nF "ne doit faire rougir que"` → l. 162 (sorties relevées par l'agent de clôture, citées ici par l'orchestrateur)), sans passe de plus : **validation terminée**.
 - 2026-12-11 — **Boucle de validation terminée, 6 passes** (entrée finale). **Tendance (CRITICAL/HIGH/MEDIUM/LOW, recomptée depuis les rapports `validation-P1.md` à `validation-P6-ciblee.md`)** : P1 0/0/6/12, P2 0/0/2/6, P3 0/0/2/5, P4 0/0/1/5, P5 0/0/1/2, P6 0/0/0/2 ; total 0/0/12/32 ; MEDIUM 6, 2, 2, 1, 1, 0. **Modèles** : P1 Opus, P2 Sonnet, P3 Opus, P4 Sonnet, P5 ciblée Haiku, P6 ciblée Sonnet. **Recyclages déclarés** : premier à la P2 (panneau des projets M-A, plage des Factures M-B, nés de la remédiation P1 ; variantes simples retenues par Guy), deuxième à la P3 (panneau des projets P1-M2, P2-M-A, P3-M1 ; plage des Factures P1-M4, P2-M-B, P3-M2), troisième de la plage des Factures à la P4 (P4-M1, traité par l'application complète de la variante A). **Décisions de Guy** : Q1 à Q5 (Q3 contraire à la recommandation : année complète sur quatre chiffres), variantes simples du premier recyclage, story unique avec « Dérogation règle de splitting », variante A du deuxième recyclage, cas rares écrits en angle mort (règle du 2026-12-04). **Contenus neufs déclarés, boucle reprise** : Q1 à Q5 (P1), variantes simples (P2), variante A (P3). **Aucun reclassement en dette.** Écart rapports/fiche : le rapport P2 numérote L1 à L7 mais compte 6 LOW au bilan (L7 est une note) ; la fiche suit le bilan. Statut : `ready-for-dev`.
+- 2026-12-11 — **Développement (Sonnet 5.5)** : T1 à T10 faits, tests d'abord (rouge puis vert), gates ciblés verts, mutations M1 à M21 jouées (M19 équivalent, M14 renforcée par un test), captures et manuel faits ; statut `review`. Aucune décision de Guy rouverte.

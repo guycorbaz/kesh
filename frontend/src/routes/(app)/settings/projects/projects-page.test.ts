@@ -738,6 +738,14 @@ describe('comptes analytiques — les dates à la forme suisse (98-6)', () => {
 		expect(updateMock.mock.calls[0][1]).toMatchObject({ startDate: '2026-06-01', endDate: '2026-12-31' });
 	});
 
+	it('« Modifier » sur un compte sans date après un texte illisible : le champ repart vide (M14)', async () => {
+		const r = await ouvrir([racine()], 'Modifier');
+		await saisir(r, 'project-start', 'abc');
+		await fireEvent.blur(r.champ('project-start'));
+		await rouvrir(r, 'project-edit');
+		expect(texteDe(r, 'project-start')).toBe('');
+	});
+
 	it('« Annuler » puis réouverture : les champs repartent de la date enregistrée', async () => {
 		const r = await ouvrir([daté()], 'Modifier');
 		await saisir(r, 'project-start', '5.5.2026');
