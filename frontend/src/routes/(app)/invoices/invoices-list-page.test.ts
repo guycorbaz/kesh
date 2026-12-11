@@ -6,7 +6,7 @@
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
 import { readFileSync } from 'node:fs';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 import type { InvoiceListItemResponse } from '$lib/features/invoices/invoices.types';
 
@@ -43,6 +43,7 @@ import { notifyError } from '$lib/shared/utils/notify';
 import { listContacts } from '$lib/features/contacts/contacts.api';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 import { page } from '$app/state';
+import { goto } from '$app/navigation';
 import Big from 'big.js';
 import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 
@@ -97,42 +98,217 @@ describe('liste des factures — dates (v0171)', () => {
 	});
 });
 
-describe('liste des factures — une date en cours de frappe (Story 33-4)', () => {
-	const frappe = ['0002-11-06', '0020-11-06', '0202-11-06'];
+// Story 33-4 (#606) puis 98-6 (#1978) — les filtres de date sont des `DateInput` à la forme suisse : le
+// texte tapé n'interroge rien avant la sortie du champ (l'année `0002`, `0020`… n'existe plus), un texte
+// illisible garde la dernière date et se signale sous le champ, la liste ne se relance pas tant qu'un des
+// deux champs est illisible (C-9, variante A).
+describe('liste des factures — les filtres de date à la forme suisse (98-6)', () => {
+	const FORMAT = 'Saisissez une date au format 04.12.2026.';
+	const POSTERIEURE = 'La date « Depuis » doit être antérieure ou égale à « Jusqu\'à »';
+	const adresse = (u: string) => new URL(u) as typeof page.url;
+	const appels = () => vi.mocked(listInvoices).mock.calls.length;
+	const filtre = (id: string, r: ReturnType<typeof render>) => r.container.querySelector(`#${id}`) as HTMLInputElement;
+	const taper = (input: HTMLInputElement, v: string) => fireEvent.input(input, { target: { value: v } });
+	const quitter = async (input: HTMLInputElement, v: string) => {
+		await taper(input, v);
+		await fireEvent.blur(input);
+		await tick();
+	};
+	const message = (id: string) => document.getElementById(`${id}-error`);
+
+	beforeEach(() => {
+		page.url = adresse('http://localhost/invoices');
+		vi.mocked(listInvoices).mockImplementation(async () => ({ items: [facture()], total: 1, offset: 0, limit: 20 }));
+	});
 
 	for (const id of ['invoice-date-from', 'invoice-date-to']) {
-		it(`#${id} : l’année tapée n’interroge pas, ne notifie rien, ne vide pas la liste (mutation : valeur appliquée sans contrôle)`, async () => {
-			const { findByTestId, container } = render(Page);
-			await findByTestId('invoice-row-date');
-			const input = container.querySelector(`#${id}`) as HTMLInputElement;
-			const avant = vi.mocked(listInvoices).mock.calls.length;
-			for (const v of frappe) {
-				await fireEvent.input(input, { target: { value: v } });
+		const cle = id === 'invoice-date-from' ? 'dateFrom' : 'dateTo';
+
+		it(`#${id} : la frappe n’interroge rien ; la date complète quittée filtre à 2026-12-04 et se réécrit 04.12.2026`, async () => {
+			const r = render(Page);
+			await r.findByTestId('invoice-row-date');
+			const input = filtre(id, r);
+			expect(input.type).toBe('text');
+			const avant = appels();
+			for (const v of ['4', '4.12', '4.12.20', '4.12.202']) {
+				await taper(input, v);
 				expect(input.value, 'le champ garde la frappe').toBe(v);
 			}
 			await tick();
-			expect(vi.mocked(listInvoices).mock.calls.length).toBe(avant);
+			expect(appels()).toBe(avant);
 			expect(notifyError).not.toHaveBeenCalled();
-			expect((await findByTestId('invoice-row-date')).textContent?.trim()).toBe('02.03.2026');
+			expect((await r.findByTestId('invoice-row-date')).textContent?.trim()).toBe('02.03.2026');
 
-			await fireEvent.input(input, { target: { value: '2026-11-06' } });
-			const cle = id === 'invoice-date-from' ? 'dateFrom' : 'dateTo';
+			await taper(input, '4.12.2026');
+			await fireEvent.blur(input);
 			await waitFor(() =>
-				expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
-					expect.objectContaining({ [cle]: '2026-11-06' }),
-				),
+				expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ [cle]: '2026-12-04' })),
 			);
+			expect(input.value).toBe('04.12.2026');
+			expect(appels()).toBe(avant + 1);
+		});
+
+		it(`#${id} : Entrée lit comme la sortie du champ`, async () => {
+			const r = render(Page);
+			await r.findByTestId('invoice-row-date');
+			const input = filtre(id, r);
+			await taper(input, '6.11.2026');
+			await fireEvent.keyDown(input, { key: 'Enter' });
+			await waitFor(() =>
+				expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ [cle]: '2026-11-06' })),
+			);
+		});
+
+		it.each(['4.12.26', '4.12', 'abc'])(
+			`#${id} : « %s » ne change ni le filtre ni la liste, se signale sous le champ (Q2)`,
+			async (texte) => {
+				const r = render(Page);
+				await r.findByTestId('invoice-row-date');
+				const input = filtre(id, r);
+				const avant = appels();
+				await quitter(input, texte);
+				expect(appels()).toBe(avant);
+				expect(notifyError).not.toHaveBeenCalled();
+				expect((await r.findByTestId('invoice-row-date')).textContent?.trim()).toBe('02.03.2026');
+				expect(input.value).toBe(texte);
+				const m = message(id);
+				expect(m?.textContent?.trim()).toBe(FORMAT);
+				expect(input.getAttribute('aria-describedby')).toBe(m?.id);
+				expect(input.getAttribute('aria-invalid')).toBe('true');
+			},
+		);
+
+		it(`#${id} : aucun message ni aria-invalid avant toute saisie`, async () => {
+			const r = render(Page);
+			await r.findByTestId('invoice-row-date');
+			expect(message(id)).toBeNull();
+			expect(filtre(id, r).hasAttribute('aria-invalid')).toBe(false);
 		});
 	}
 
-	it('la sortie du champ restaure la dernière date valide', async () => {
-		const { findByTestId, container } = render(Page);
-		await findByTestId('invoice-row-date');
-		const input = container.querySelector('#invoice-date-from') as HTMLInputElement;
-		await fireEvent.input(input, { target: { value: '2026-01-31' } });
-		await fireEvent.input(input, { target: { value: '0202-01-31' } });
-		await fireEvent.blur(input);
-		expect(input.value).toBe('2026-01-31');
+	it('une adresse ?dateFrom=2026-12-04 affiche 04.12.2026 ; la liste est demandée avec l’ISO', async () => {
+		page.url = adresse('http://localhost/invoices?dateFrom=2026-12-04&dateTo=2026-12-31');
+		const r = render(Page);
+		await r.findByTestId('invoice-row-date');
+		expect(filtre('invoice-date-from', r).value).toBe('04.12.2026');
+		expect(filtre('invoice-date-to', r).value).toBe('31.12.2026');
+		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+			expect.objectContaining({ dateFrom: '2026-12-04', dateTo: '2026-12-31' }),
+		);
+	});
+
+	it('un texte corrigé et quitté retire le message et relance la liste une seule fois, aux filtres courants', async () => {
+		const r = render(Page);
+		await r.findByTestId('invoice-row-date');
+		const input = filtre('invoice-date-from', r);
+		await quitter(input, '4.12.26');
+		expect(message('invoice-date-from')).not.toBeNull();
+		const avant = appels();
+		await quitter(input, '4.12.2026');
+		await waitFor(() => expect(appels()).toBe(avant + 1));
+		expect(message('invoice-date-from')).toBeNull();
+		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ dateFrom: '2026-12-04' }));
+	});
+
+	it('« Réinitialiser » vide les deux champs', async () => {
+		page.url = adresse('http://localhost/invoices?dateFrom=2026-12-04&dateTo=2026-12-31');
+		const r = render(Page);
+		await r.findByTestId('invoice-row-date');
+		await fireEvent.click(r.getByRole('button', { name: 'Réinitialiser' }));
+		await tick();
+		expect(filtre('invoice-date-from', r).value).toBe('');
+		expect(filtre('invoice-date-to', r).value).toBe('');
+	});
+
+	it('Depuis après Jusqu’à, deux dates lisibles : l’erreur existante, la liste n’est pas demandée', async () => {
+		const r = render(Page);
+		await r.findByTestId('invoice-row-date');
+		await quitter(filtre('invoice-date-from', r), '1.6.2026');
+		await quitter(filtre('invoice-date-to', r), '1.3.2026');
+		expect(r.getByText(POSTERIEURE)).toBeTruthy();
+	});
+
+	describe('un champ illisible gèle la liste (C-9, variante A)', () => {
+		/** Depuis = 01.06.2026 posé, retapé illisible ; Jusqu'à = 01.03.2026 antérieur à l'ancienne valeur. */
+		async function etatIllisible() {
+			const r = render(Page);
+			await r.findByTestId('invoice-row-date');
+			await quitter(filtre('invoice-date-from', r), '1.6.2026');
+			await waitFor(() =>
+				expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ dateFrom: '2026-06-01' })),
+			);
+			await quitter(filtre('invoice-date-from', r), 'abc');
+			return r;
+		}
+
+		it('Jusqu’à antérieur à l’ancienne valeur : ni bandeau de plage, ni requête, ni liste vidée', async () => {
+			const r = await etatIllisible();
+			const avant = appels();
+			await quitter(filtre('invoice-date-to', r), '1.3.2026');
+			expect(appels()).toBe(avant);
+			for (const [, requete] of vi.mocked(listInvoices).mock.calls.map((c) => [0, c[0]] as const)) {
+				const q = requete as { dateFrom?: string; dateTo?: string };
+				if (q.dateFrom && q.dateTo) expect(q.dateFrom <= q.dateTo).toBe(true);
+			}
+			expect(r.queryByText(POSTERIEURE)).toBeNull();
+			expect(message('invoice-date-from')?.textContent?.trim()).toBe(FORMAT);
+			expect((await r.findByTestId('invoice-row-date')).textContent?.trim()).toBe('02.03.2026');
+		});
+
+		it('tri, page et recherche : aucune requête, l’adresse n’est pas écrite, la flèche du tri avance seule', async () => {
+			const r = await etatIllisible();
+			vi.mocked(goto).mockClear();
+			const avant = appels();
+			await fireEvent.click(r.getByTestId('invoices-sort-total'));
+			await tick();
+			await taper(r.container.querySelector('#invoice-search') as HTMLInputElement, 'abc');
+			await new Promise((ok) => setTimeout(ok, 350));
+			expect(appels()).toBe(avant);
+			expect(goto).not.toHaveBeenCalled();
+			expect(r.getByTestId('invoices-sort-total').closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+		});
+
+		it('suppression d’un brouillon : la facture quitte la liste, aucune requête, pas de notification, pas de « Chargement… »', async () => {
+			const r = await etatIllisible();
+			await fireEvent.click(await r.findByLabelText('Supprimer la facture Client Démo SA'));
+			const confirmer = await waitFor(() => {
+				const b = [...document.body.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent?.trim() === 'Supprimer');
+				expect(b).toBeTruthy();
+				return b!;
+			});
+			vi.mocked(listInvoices).mockClear();
+			await fireEvent.click(confirmer);
+			await waitFor(() => expect(deleteInvoice).toHaveBeenCalled());
+			await waitFor(() => expect(r.queryByTestId('invoice-row-date')).toBeNull());
+			await tick();
+			expect(vi.mocked(listInvoices)).not.toHaveBeenCalled();
+			expect(notifyError).not.toHaveBeenCalled();
+			expect(r.container.textContent).not.toContain('Chargement');
+		});
+
+		it('suppression de la dernière facture de la dernière page : pas de repli, pas de « Chargement… » (angle mort assumé)', async () => {
+			const ids = Array.from({ length: 21 }, (_, i) => i + 1);
+			vi.mocked(listInvoices).mockImplementation(async (q) => {
+				const { offset = 0, limit = 20 } = q ?? {};
+				return { items: ids.slice(offset, offset + limit).map((id) => facture({ id })), total: ids.length, offset, limit };
+			});
+			page.url = adresse('http://localhost/invoices?offset=20');
+			const r = render(Page);
+			await r.findByTestId('invoice-row-date');
+			await quitter(filtre('invoice-date-from', r), 'abc');
+			await fireEvent.click(await r.findByLabelText('Supprimer la facture Client Démo SA'));
+			const confirmer = await waitFor(() => {
+				const b = [...document.body.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent?.trim() === 'Supprimer');
+				expect(b).toBeTruthy();
+				return b!;
+			});
+			vi.mocked(listInvoices).mockClear();
+			await fireEvent.click(confirmer);
+			await waitFor(() => expect(deleteInvoice).toHaveBeenCalled());
+			await tick();
+			expect(vi.mocked(listInvoices)).not.toHaveBeenCalled();
+			expect(r.container.textContent).not.toContain('Chargement');
+		});
 	});
 });
 
