@@ -414,9 +414,11 @@ mod tests {
         assert_eq!(titre, "Plan comptable");
     }
 
-    /// Revue P1, L2 : un titre de groupe n'est jamais la dernière ligne d'une page.
+    /// Revue P1, L2 : un titre de groupe suivi d'un compte n'est jamais la dernière
+    /// ligne d'une page. Une chaîne classe → groupe → compte n'est pas couverte
+    /// (angle mort assumé de la fiche).
     #[test]
-    fn un_titre_de_groupe_n_est_jamais_seul_en_bas_de_page() {
+    fn un_groupe_suivi_d_un_compte_ne_finit_jamais_une_page() {
         for k in 0..130 {
             let mut lignes: Vec<LignePlan> = (0..k)
                 .map(|n| ligne(1, &format!("{}", 1000 + n), "Feuille", false, false))
