@@ -43,6 +43,9 @@ enum NaturePiece {
     SupplierInvoice,
     Settlement,
     BankTransaction,
+    /// Story tva4b-1 — l'écriture de décompte d'un décompte de TVA (valeur
+    /// additive de la sortie).
+    VatReturn,
 }
 
 /// Pourquoi une ligne est ouverte (miroir d'`OpenReason`).
@@ -81,6 +84,7 @@ fn nature(k: DocumentKind) -> NaturePiece {
         DocumentKind::SupplierInvoice => NaturePiece::SupplierInvoice,
         DocumentKind::Settlement => NaturePiece::Settlement,
         DocumentKind::BankTransaction => NaturePiece::BankTransaction,
+        DocumentKind::VatReturn => NaturePiece::VatReturn,
     }
 }
 

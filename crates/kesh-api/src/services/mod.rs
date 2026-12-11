@@ -388,6 +388,16 @@
 //! `enregistrer_brouillon_in_tx` y insère par le dépôt `kesh-db` de 84-1.
 //! L'audit et le commit restent au handler (`routes/vat_returns.rs`). Jamais
 //! servi au MCP.
+//!
+//! # L'écriture de décompte — Story tva4b-1
+//!
+//! `decompte_ecriture::proposition_in` : la proposition de l'écriture de
+//! décompte, partagée par le `GET` (transaction de lecture, sans verrou ni
+//! trace) et par le `POST` (recalculée sous les verrous de la transaction
+//! d'écriture). **Même dérogation écrite à R4** que `depots_tva` : elle reçoit
+//! la connexion de l'appelant et n'en ouvre aucune ; la création de l'écriture,
+//! sa contre-passation, l'audit et le commit restent au handler
+//! (`routes/vat_returns.rs`). Jamais servi au MCP.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
@@ -396,6 +406,7 @@ pub mod carnet;
 pub mod cles_mcp;
 pub mod concordance_annuelle;
 pub mod concordance_tva;
+pub mod decompte_ecriture;
 pub mod depots_tva;
 pub mod ecritures;
 pub mod envois_mcp;

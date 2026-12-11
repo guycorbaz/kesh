@@ -61,13 +61,21 @@
 //!   ([`mark_reopened_refiled_in_tx`], C-0-16) — colonnes de statut, de
 //!   réouverture (posées par la première, laissées telles par la troisième) et
 //!   `version` ;
-//! - les colonnes `rf_reference`, `amount_due` et `settlement_entry_id`, écrites
-//!   par la story « Comptabiliser et payer », hors de l'Epic 84 (C-0-3, C-0-11) ;
-//!   aucune fonction de ce module n'y touche.
+//! - `settlement_entry_id` (et `version`), écrite par **deux** fonctions de la
+//!   Story tva4b-1 seulement : [`mark_settled_in_tx`] (la comptabilisation d'un
+//!   décompte `filed` qui n'en porte pas) et [`clear_settlement_in_tx`]
+//!   (l'annulation, sur un décompte non payé) ;
+//! - les colonnes `rf_reference` et `amount_due` (tva4b-3) et
+//!   `payment_entry_id` (tva4b-4), écrites par l'Epic TVA-4b hors de ce module
+//!   d'ici là.
 //!
 //! Toute fonction neuve qui écrit `vat_returns` s'inscrit à cet inventaire.
 //! Aucune ligne de `vat_return_lines` d'un non-brouillon ne s'écrit ni ne se
-//! supprime ; `vat_return_documents` ne se supprime jamais.
+//! supprime ; `vat_return_documents` ne se supprime jamais ;
+//! `vat_return_settlement_cancellations` (l'historique des comptabilisations
+//! annulées, tva4b-1) ne s'écrit que par insertion
+//! ([`insert_settlement_cancellation_in_tx`]), jamais ne se met à jour ni ne se
+//! supprime.
 //!
 //! # Lectures du gel
 //!
@@ -88,7 +96,10 @@ use kesh_core::accounting::vat_returns::{
 };
 use sqlx::{Acquire, MySql, MySqlConnection, QueryBuilder, Transaction};
 
-use crate::entities::vat_return::{VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord};
+use crate::entities::vat_return::{
+    VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord,
+    VatReturnSettlementCancellationRecord,
+};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::bank_accounts::acquire_company_sentinel_lock;
 pub use crate::repositories::journal_entries::Lecture;
@@ -97,7 +108,8 @@ pub use crate::repositories::journal_entries::Lecture;
 const COLONNES: &str = "id, company_id, year, period, period_start, period_end, kind, revision, \
      status, method, periodicity, consideration, CAST(figures AS CHAR) AS figures_json, \
      rounding_5ct, xml_sha256, rf_reference, amount_due, filed_at, filed_by, supersedes_id, \
-     settlement_entry_id, reopened_at, reopened_by, reopen_reason, version, created_at, \
+     settlement_entry_id, payment_entry_id, reopened_at, reopened_by, reopen_reason, version, \
+     created_at, \
      created_by, updated_at";
 
 /// Les colonnes lues d'une ligne comptée.
@@ -685,6 +697,346 @@ pub async fn mark_reopened_refiled_in_tx(
         regelees.push(relire_pour_maj(tx, company_id, id).await?);
     }
     Ok(regelees)
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-1 — l'écriture de décompte (comptabiliser, annuler)
+// ---------------------------------------------------------------------------
+
+/// Verrouille un décompte pour sa comptabilisation ou son annulation (AC-14) :
+/// rang 1 (sentinelle et localisation), rang 2 (`vat_years`), rang 3
+/// **l'exercice qui couvre `date`** (sauté sans date : aucune écriture ne
+/// pourra alors s'écrire, le refus est certain), rang 4 toutes les versions de
+/// la période. Rend la version `id` et toutes les versions verrouillées (elle
+/// comprise). Le rang 5 (les écritures) est pris par la création ou la
+/// contre-passation, qui reprennent l'exercice déjà tenu. `NotFound` pour un
+/// `id` absent ou d'une autre société.
+pub async fn lock_for_settlement_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    date: Option<NaiveDate>,
+) -> Result<(VatReturnRecord, Vec<VatReturnRecord>), DbError> {
+    let loc = sentinelle_et_localisation(tx, company_id, id).await?;
+    let versions = verrouiller_rangs_2_a_4(
+        tx,
+        company_id,
+        loc.year,
+        Some(loc.period),
+        date.map(|d| (d, d)),
+    )
+    .await?;
+    let v = versions
+        .iter()
+        .find(|v| v.id == id)
+        .cloned()
+        .ok_or(DbError::NotFound)?;
+    Ok((v, versions))
+}
+
+/// Pose l'écriture de décompte d'un décompte déposé (AC-15) : **seule**
+/// écriture de `settlement_entry_id` vers une écriture, gardée par
+/// `settlement_entry_id IS NULL AND status = 'filed'`. Les refus d'état sont
+/// rendus par l'appelant, sous verrou, avant l'appel ; une garde qui ne tient
+/// plus ici rend [`DbError::OptimisticLockConflict`] (ligne changée), jamais
+/// une seconde comptabilisation. `version` + 1. Rend la ligne relue.
+pub async fn mark_settled_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    entry_id: i64,
+) -> Result<VatReturnRecord, DbError> {
+    let r = sqlx::query(
+        "UPDATE vat_returns SET settlement_entry_id = ?, version = version + 1 \
+         WHERE id = ? AND company_id = ? AND settlement_entry_id IS NULL AND status = ?",
+    )
+    .bind(entry_id)
+    .bind(id)
+    .bind(company_id)
+    .bind(VatReturnStatus::Filed.as_str())
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    if r.rows_affected() != 1 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    relire_pour_maj(tx, company_id, id).await
+}
+
+/// Retire l'écriture de décompte d'un décompte, à son annulation (AC-15) :
+/// **seule** écriture qui remet `settlement_entry_id` à `NULL`, gardée par
+/// `settlement_entry_id = entry_id AND payment_entry_id IS NULL` (un décompte
+/// payé ne se décomptabilise pas). Une garde qui ne tient plus rend
+/// [`DbError::OptimisticLockConflict`]. `version` + 1. Rend la ligne relue.
+pub async fn clear_settlement_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    entry_id: i64,
+) -> Result<VatReturnRecord, DbError> {
+    let r = sqlx::query(
+        "UPDATE vat_returns SET settlement_entry_id = NULL, version = version + 1 \
+         WHERE id = ? AND company_id = ? AND settlement_entry_id = ? \
+         AND payment_entry_id IS NULL",
+    )
+    .bind(id)
+    .bind(company_id)
+    .bind(entry_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    if r.rows_affected() != 1 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    relire_pour_maj(tx, company_id, id).await
+}
+
+/// Une ligne de l'historique des comptabilisations annulées, à insérer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSettlementCancellation {
+    pub company_id: i64,
+    pub vat_return_id: i64,
+    /// L'écriture de décompte annulée.
+    pub journal_entry_id: i64,
+    /// Sa contre-passation.
+    pub reversal_entry_id: i64,
+    /// L'instant de l'horloge de l'application, lu après les verrous.
+    pub cancelled_at: NaiveDateTime,
+    pub cancelled_by: i64,
+}
+
+/// **Seule** écriture de `vat_return_settlement_cancellations` (AC-15) :
+/// insertion, jamais de mise à jour ni de suppression. Une écriture ne s'y
+/// inscrit qu'une fois (`UNIQUE`). Rend l'identifiant de la ligne.
+pub async fn insert_settlement_cancellation_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    c: &NewSettlementCancellation,
+) -> Result<i64, DbError> {
+    let r = sqlx::query(
+        "INSERT INTO vat_return_settlement_cancellations (company_id, vat_return_id, \
+         journal_entry_id, reversal_entry_id, cancelled_at, cancelled_by) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(c.company_id)
+    .bind(c.vat_return_id)
+    .bind(c.journal_entry_id)
+    .bind(c.reversal_entry_id)
+    .bind(c.cancelled_at)
+    .bind(c.cancelled_by)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    i64::try_from(r.last_insert_id())
+        .map_err(|_| DbError::Invariant("identifiant d'annulation hors de i64".into()))
+}
+
+/// Une écriture de décompte encore passée d'une autre version de la période
+/// (`previousEntries`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EcriturePassee {
+    pub entry_id: i64,
+    pub entry_number: i64,
+    pub entry_date: NaiveDate,
+    pub return_id: i64,
+    pub revision: i32,
+}
+
+/// Le « déjà passé » d'une période (AC-8, C-1-3) : pour les écritures de
+/// décompte **encore passées** des versions `autres` (celles dont
+/// `settlement_entry_id` n'est pas `NULL` ; la version comptabilisée est à
+/// exclure par l'appelant), la somme `débit − crédit` par compte de **toutes**
+/// leurs lignes, et la liste de ces écritures (par révision). Les écritures
+/// d'une autre société ne sont jamais lues.
+pub async fn settled_postings_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    autres: &[VatReturnRecord],
+) -> Result<(BTreeMap<i64, rust_decimal::Decimal>, Vec<EcriturePassee>), DbError> {
+    let mut passees: Vec<(&VatReturnRecord, i64)> = autres
+        .iter()
+        .filter_map(|v| v.settlement_entry_id.map(|e| (v, e)))
+        .collect();
+    passees.sort_by_key(|(v, _)| (v.revision, v.id));
+    let mut sommes: BTreeMap<i64, rust_decimal::Decimal> = BTreeMap::new();
+    let mut ecritures = Vec::with_capacity(passees.len());
+    for (v, entry_id) in passees {
+        let tete: Option<(i64, NaiveDate)> = sqlx::query_as(
+            "SELECT entry_number, entry_date FROM journal_entries WHERE id = ? AND company_id = ?",
+        )
+        .bind(entry_id)
+        .bind(company_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
+        let (entry_number, entry_date) = tete.ok_or_else(|| {
+            DbError::Invariant(format!(
+                "vat_returns {} : écriture de décompte {entry_id} introuvable",
+                v.id
+            ))
+        })?;
+        let lignes: Vec<(i64, rust_decimal::Decimal)> = sqlx::query_as(
+            "SELECT account_id, SUM(debit - credit) FROM journal_entry_lines \
+             WHERE entry_id = ? GROUP BY account_id",
+        )
+        .bind(entry_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
+        for (account_id, montant) in lignes {
+            *sommes.entry(account_id).or_default() += montant;
+        }
+        ecritures.push(EcriturePassee {
+            entry_id,
+            entry_number,
+            entry_date,
+            return_id: v.id,
+            revision: v.revision,
+        });
+    }
+    sommes.retain(|_, m| !m.is_zero());
+    Ok((sommes, ecritures))
+}
+
+/// Un compte tel que l'écriture de décompte le lit (lignes de la proposition,
+/// contrôle du compte d'arrondi, rôle de TVA des comptes du mouvement).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct CompteDuDecompte {
+    pub id: i64,
+    pub number: String,
+    pub name: String,
+    pub active: bool,
+    pub postable: bool,
+    pub currency: Option<String>,
+    pub role: Option<crate::entities::AccountRole>,
+    /// Un autre compte le désigne comme son miroir (Story 47-1).
+    pub is_mirror: bool,
+}
+
+/// Les comptes `ids` de la société (les autres sont absents du résultat), par
+/// `id` croissant ; `Lecture::Verrouillante` → `LOCK IN SHARE MODE`, jamais
+/// `FOR UPDATE` (C-1-6 : `create_in_tx` lit les comptes en partagé).
+pub async fn settlement_accounts_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    ids: &[i64],
+    lecture: Lecture,
+) -> Result<Vec<CompteDuDecompte>, DbError> {
+    let mut ids = ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let verrou = match lecture {
+        Lecture::Verrouillante => " LOCK IN SHARE MODE",
+        Lecture::Conseil => "",
+    };
+    let sql = format!(
+        "SELECT a.id, a.number, a.name, a.active, a.postable, a.currency, a.role, \
+         EXISTS (SELECT 1 FROM accounts m WHERE m.company_id = a.company_id \
+                 AND m.mirror_account_id = a.id) AS is_mirror \
+         FROM accounts a WHERE a.company_id = ? AND a.id IN ({}) ORDER BY a.id{verrou}",
+        vec!["?"; ids.len()].join(",")
+    );
+    let mut q = sqlx::query_as::<_, CompteDuDecompte>(&sql).bind(company_id);
+    for id in &ids {
+        q = q.bind(id);
+    }
+    q.fetch_all(&mut *conn).await.map_err(map_db_error)
+}
+
+/// Les bornes qui peuvent déplacer la date de l'écriture de décompte (AC-9) :
+/// le verrou de période, tous les exercices de la société, et les bornes de
+/// gel des comptes `account_ids` (`accounts::freeze_bounds_in_tx`, en partagé
+/// sous `Lecture::Verrouillante`).
+pub async fn settlement_date_constraints_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    account_ids: &[i64],
+    lecture: Lecture,
+) -> Result<kesh_core::accounting::vat_settlement::ContraintesDeDate, DbError> {
+    use kesh_core::accounting::vat_settlement::{ContraintesDeDate, ExerciceDeDate};
+    let books_locked_through: Option<NaiveDate> =
+        sqlx::query_scalar("SELECT books_locked_through FROM companies WHERE id = ?")
+            .bind(company_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(map_db_error)?
+            .flatten();
+    let exercices: Vec<(NaiveDate, NaiveDate, String)> = sqlx::query_as(
+        "SELECT start_date, end_date, status FROM fiscal_years WHERE company_id = ? \
+         ORDER BY start_date",
+    )
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let gels =
+        crate::repositories::accounts::freeze_bounds_in_tx(conn, company_id, account_ids, lecture)
+            .await?
+            .into_iter()
+            .map(|(id, _, f)| (id, f))
+            .collect();
+    Ok(ContraintesDeDate {
+        books_locked_through,
+        exercices: exercices
+            .into_iter()
+            .map(|(start_date, end_date, status)| ExerciceDeDate {
+                start_date,
+                end_date,
+                closed: status == "Closed",
+            })
+            .collect(),
+        gels,
+    })
+}
+
+/// La concordance annuelle **comptabilisée** d'une année (`kind = annual`,
+/// `settlement_entry_id` non nul), avec ses lignes comptées — l'avertissement
+/// `VAT_SETTLEMENT_AFTER_ANNUAL` d'un rectificatif (AC-8, Q-1-2).
+pub async fn settled_annual_of_year_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    year: i16,
+) -> Result<Option<(VatReturnRecord, Vec<VatReturnLineRecord>)>, DbError> {
+    let v = sqlx::query_as::<_, VatReturnRecord>(&format!(
+        "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? AND year = ? AND kind = ? \
+         AND settlement_entry_id IS NOT NULL ORDER BY id LIMIT 1"
+    ))
+    .bind(company_id)
+    .bind(year)
+    .bind(VatReturnKind::Annual.as_str())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    match v {
+        None => Ok(None),
+        Some(v) => {
+            let lignes = list_lines_on(conn, company_id, v.id).await?;
+            Ok(Some((v, lignes)))
+        }
+    }
+}
+
+/// L'historique des comptabilisations annulées de la société (export global
+/// et sauvegarde ; tva4b-2 lit la table par sa propre requête, C-2-8).
+pub async fn list_all_settlement_cancellations_by_company<'a, A>(
+    acq: A,
+    company_id: i64,
+) -> Result<Vec<VatReturnSettlementCancellationRecord>, DbError>
+where
+    A: Acquire<'a, Database = MySql>,
+{
+    let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    sqlx::query_as::<_, VatReturnSettlementCancellationRecord>(
+        "SELECT id, company_id, vat_return_id, journal_entry_id, reversal_entry_id, \
+         cancelled_at, cancelled_by FROM vat_return_settlement_cancellations \
+         WHERE company_id = ? ORDER BY id",
+    )
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Un décompte de la société, ou `None`.

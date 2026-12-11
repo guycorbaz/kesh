@@ -392,6 +392,12 @@ struct Selection {
     annees: Vec<ReglageAnnee>,
 }
 
+/// Story tva4b-1 (AC-20) — le prédicat qui écarte l'écriture de décompte d'un
+/// décompte de TVA (alias `je`) : écrit une fois, lu par les deux requêtes de
+/// [`selectionner`].
+const HORS_ECRITURE_DE_DECOMPTE: &str = "NOT EXISTS (SELECT 1 FROM vat_returns vr \
+     WHERE vr.company_id = je.company_id AND vr.settlement_entry_id = je.id)";
+
 async fn selectionner(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -417,13 +423,17 @@ async fn selectionner(
         return Ok(vide(Some(annee), inscriptions, annees));
     }
 
-    // Le compte des candidates du filtre entier.
+    // Le compte des candidates du filtre entier. Story tva4b-1 (AC-20) :
+    // l'écriture de décompte d'un décompte de TVA n'est jamais proposée (le
+    // geste la refuserait, `line_attributes` 5 bis) — un seul site, partagé par
+    // le recodage et l'appariement.
     let comptes_in = marques(filtre.comptes.len());
     let sql = format!(
         "SELECT COUNT(*) FROM journal_entries je \
          JOIN journal_entry_lines jel ON jel.entry_id = je.id \
          WHERE je.company_id = ? AND je.entry_date BETWEEN ? AND ? \
-           AND jel.vat_code_id IS NULL AND jel.account_id IN ({comptes_in})"
+           AND jel.vat_code_id IS NULL AND jel.account_id IN ({comptes_in}) \
+           AND {HORS_ECRITURE_DE_DECOMPTE}"
     );
     let mut q = sqlx::query_scalar::<_, i64>(&sql)
         .bind(company_id)
@@ -450,6 +460,7 @@ async fn selectionner(
          WHERE je.company_id = ? AND je.entry_date BETWEEN ? AND ?{curseur} \
            AND EXISTS (SELECT 1 FROM journal_entry_lines jel WHERE jel.entry_id = je.id \
              AND jel.vat_code_id IS NULL AND jel.account_id IN ({comptes_in})) \
+           AND {HORS_ECRITURE_DE_DECOMPTE} \
          ORDER BY je.entry_date, je.id LIMIT ?"
     );
     let mut q = sqlx::query_as::<_, (i64, NaiveDate, i64)>(&sql)

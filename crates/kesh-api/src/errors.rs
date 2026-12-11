@@ -1175,12 +1175,22 @@ pub enum AppError {
     VatReturnImmutable { status: &'static str },
 
     /// Story 84-6a (AC-4, C-6a-3) — une pièce ne se joint pas à un brouillon :
-    /// `409 VAT_RETURN_NOT_FILED`, `details: { vatReturnId, status }`.
+    /// `409 VAT_RETURN_NOT_FILED`, `details: { vatReturnId, status }`. Story
+    /// tva4b-1 la réemploie, élargie : un décompte `draft`, `reopened` ou
+    /// `superseded` jamais comptabilisé ne se comptabilise pas (`status` porte
+    /// la valeur réelle) ; le message ne dit plus « brouillon ».
     #[error("Décompte de TVA non déposé : {vat_return_id}")]
     VatReturnNotFiled {
         vat_return_id: i64,
         status: &'static str,
     },
+
+    /// Story tva4b-1 (AC-11 à AC-13) — un refus de la comptabilisation d'un
+    /// décompte ou de son annulation : statut, code, message et `details` tirés
+    /// de [`crate::services::decompte_ecriture::RefusComptabilisation`] (une
+    /// table).
+    #[error("Comptabilisation du décompte refusée : {}", .0.code())]
+    VatSettlementRefused(Box<crate::services::decompte_ecriture::RefusComptabilisation>),
 
     /// Story 84-6a (AC-2) — pièce au-delà de `VAT_DOCUMENT_MAX_BYTES`, vue par
     /// la couche `DefaultBodyLimit` ou par le handler : `413
@@ -3479,6 +3489,11 @@ fn reversal_blocker_message(blocker: ReversalBlocker) -> (&'static str, &'static
             "journal-entries-reverse-blocked-bank-match",
             "Cette écriture est rapprochée d'une transaction bancaire : annulez le rapprochement depuis le détail de l'import bancaire.",
         ),
+        // Story tva4b-1 (AC-19).
+        ReversalBlocker::OwnedByVatReturn => (
+            "journal-entries-reverse-blocked-vat-return",
+            "Cette écriture est l'écriture de décompte d'un décompte de TVA : annulez la comptabilisation depuis le décompte, qui indique si c'est possible.",
+        ),
         // ⚠️ **Aucun chemin ne construit ce cas aujourd'hui** :
         // l'écriture l'exclut délibérément pour atteindre
         // `ReversalAccountsArchived`, un 400 qui NOMME tous les
@@ -5470,10 +5485,14 @@ impl IntoResponse for AppError {
                 "VAT_RETURN_NOT_FILED",
                 t(
                     "error-vat-return-not-filed",
-                    "Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.",
+                    "Ce décompte n’est pas déposé en l’état : joindre une pièce ou comptabiliser ne se fait que sur un décompte déposé.",
                 ),
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
             ),
+            // ----- Story tva4b-1 — l'écriture de décompte -----
+            AppError::VatSettlementRefused(r) => {
+                coded_response(r.status(), r.code(), r.message(), r.details())
+            }
             AppError::VatDocumentTooLarge { max_bytes } => {
                 // La borne vient de la constante, jamais écrite dans le texte
                 // (revue P1, L3) : `{ $maxMib }`.

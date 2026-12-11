@@ -269,6 +269,10 @@ pub const ACTIONS: &[&str] = &[
     "vat_return.filed",
     // Story 84-4a — la réouverture d'un décompte déposé (motif aux `details`).
     "vat_return.reopened",
+    // Story tva4b-1 — la comptabilisation d'un décompte déposé (écriture de
+    // décompte) et son annulation par contre-passation.
+    "vat_return.settled",
+    "vat_return.settlement_cancelled",
     // Story tva1-3 — toute mutation d'un réglage TVA (inscription ou année).
     "vat_settings.changed",
     // Story 39-11b — l'import des relevés CSV d'un compte Wise (une entrée par

@@ -25,9 +25,13 @@
 //! brouillon à `filed` ([`mark_filed_in_tx`]) ; seul un brouillon se supprime
 //! ([`delete_draft_in_tx`]) ; les insertions créent un brouillon
 //! ([`create_draft_in_tx`]) ou une pièce ([`insert_in_tx`]). Aucune pièce ne se
-//! modifie ni ne se supprime (art. 70 LTVA). Les colonnes `rf_reference`,
-//! `amount_due` et `settlement_entry_id` sont de la story « Comptabiliser et
-//! payer », hors de l'Epic 84 : aucun site ici.
+//! modifie ni ne se supprime (art. 70 LTVA). Story tva4b-1 : `settlement_entry_id`
+//! s'écrit par [`mark_settled_in_tx`] (la comptabilisation) et
+//! [`clear_settlement_in_tx`] (son annulation) seulement ; l'historique
+//! `vat_return_settlement_cancellations` par insertion seule
+//! ([`insert_settlement_cancellation_in_tx`]). Les colonnes `rf_reference`,
+//! `amount_due` (tva4b-3) et `payment_entry_id` (tva4b-4) n'ont encore aucun
+//! site.
 //!
 //! **Angles morts assumés** : (1) la restauration d'une sauvegarde complète
 //! vide et remplit les tables par un nom de table **composé** (`format!`,
@@ -44,6 +48,9 @@
 //! [`delete_draft_in_tx`]: kesh_db::repositories::vat_returns::delete_draft_in_tx
 //! [`create_draft_in_tx`]: kesh_db::repositories::vat_returns::create_draft_in_tx
 //! [`insert_in_tx`]: kesh_db::repositories::vat_return_documents::insert_in_tx
+//! [`mark_settled_in_tx`]: kesh_db::repositories::vat_returns::mark_settled_in_tx
+//! [`clear_settlement_in_tx`]: kesh_db::repositories::vat_returns::clear_settlement_in_tx
+//! [`insert_settlement_cancellation_in_tx`]: kesh_db::repositories::vat_returns::insert_settlement_cancellation_in_tx
 
 use std::collections::BTreeMap;
 
@@ -60,7 +67,11 @@ use lexique::{
 };
 
 /// Les tables gardées.
-const TABLES: [&str; 2] = ["vat_returns", "vat_return_documents"];
+const TABLES: [&str; 3] = [
+    "vat_returns",
+    "vat_return_documents",
+    "vat_return_settlement_cancellations",
+];
 
 /// Verbe d'une insertion qui réécrit une ligne existante.
 const UPSERT: &str = "INSERT … ON DUPLICATE KEY UPDATE";
@@ -117,6 +128,30 @@ const SITES_ATTENDUS: &[(&str, &str, &str, &str, usize)] = &[
         "insert_in_tx",
         "INSERT",
         "vat_return_documents",
+        1,
+    ),
+    // Story tva4b-1 — la comptabilisation (`settlement_entry_id` posé sur un
+    // `filed` qui n'en porte pas) et son annulation (retiré, non payé).
+    (
+        "kesh-db/src/repositories/vat_returns.rs",
+        "mark_settled_in_tx",
+        "UPDATE",
+        "vat_returns",
+        1,
+    ),
+    (
+        "kesh-db/src/repositories/vat_returns.rs",
+        "clear_settlement_in_tx",
+        "UPDATE",
+        "vat_returns",
+        1,
+    ),
+    // L'historique des annulations : insertion seule.
+    (
+        "kesh-db/src/repositories/vat_returns.rs",
+        "insert_settlement_cancellation_in_tx",
+        "INSERT",
+        "vat_return_settlement_cancellations",
         1,
     ),
 ];
