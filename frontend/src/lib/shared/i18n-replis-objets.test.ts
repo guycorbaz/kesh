@@ -28,7 +28,8 @@ const RACINE_FTL = '../crates/kesh-i18n/locales';
 const RACINE_SRC = 'src';
 
 /** Le nombre exact de couples relevés (45 objets plats + 3 groupes de navigation). */
-const COUPLES_ATTENDUS = 48;
+// Story 80-1b : 48 → 49 — l'entrée de menu « Factures récurrentes » (`nav-recurring-invoices`, `routes/(app)/+layout.svelte`).
+const COUPLES_ATTENDUS = 49;
 
 export interface Couple {
 	fichier: string;

@@ -24,6 +24,7 @@ utilisateur/exercices-comptables
 utilisateur/comptabilite-multi-devises
 utilisateur/carnet-d-adresses
 utilisateur/facturation
+utilisateur/factures-recurrentes
 utilisateur/factures-fournisseurs-et-paiements
 utilisateur/comptes-bancaires
 utilisateur/import-bancaire

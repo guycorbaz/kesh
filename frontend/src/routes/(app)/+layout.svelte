@@ -106,6 +106,8 @@
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
 				{ i18nKey: 'nav-products', fallback: 'Catalogue', href: '/products' },
 				{ i18nKey: 'nav-invoices', fallback: 'Factures', href: '/invoices' },
+				// Story 80-1b (Q-1) : « Factures récurrentes » mène à `/leases` (un seul onglet, « Baux »).
+				{ i18nKey: 'nav-recurring-invoices', fallback: 'Factures récurrentes', href: '/leases' },
 				{ i18nKey: 'nav-invoicing-due-dates', fallback: 'Échéancier', href: '/invoices/due-dates' },
 				{ i18nKey: 'nav-invoicing-reminders', fallback: 'Rappels', href: '/invoices/reminders' },
 				{ i18nKey: 'nav-credit-notes', fallback: 'Avoirs', href: '/credit-notes' },

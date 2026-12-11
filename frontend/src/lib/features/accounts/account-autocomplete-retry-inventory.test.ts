@@ -51,10 +51,10 @@ function inventaire(): { fichier: string; balise: string }[] {
 describe('AccountAutocomplete — inventaire de « Réessayer » (Story 89-8)', () => {
 	const tout = inventaire();
 
-	it('sonde positive : la garde voit les dix balises (sept avec loadError, trois sans)', () => {
-		expect(tout.length).toBe(10);
-		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(7);
-		expect(new Set(tout.map((b) => b.fichier)).size).toBe(8);
+	it('sonde positive : la garde voit les onze balises (huit avec loadError, trois sans)', () => {
+		expect(tout.length).toBe(11);
+		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(8);
+		expect(new Set(tout.map((b) => b.fichier)).size).toBe(9);
 	});
 
 	it('toute balise qui passe loadError= passe aussi onRetry=', () => {

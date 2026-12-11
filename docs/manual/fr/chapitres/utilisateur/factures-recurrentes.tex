@@ -1,0 +1,230 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\Needspace{14\baselineskip}
+\section{Factures récurrentes}\label{sec:factures-recurrentes}
+\keshdebuttroisparties
+
+%%── 1 ──
+\subsection{Créer une fiche de bail}\label{sec:bail-creer}
+
+\keshconcept
+
+Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son historique, le compte et la TVA. Elle sert à préparer les factures de loyer du mois. Un nouveau locataire demande une nouvelle fiche.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Factures récurrentes}.
+    \item Cliquez sur \emph{Nouveau bail}.
+    \item Choisissez le \emph{Locataire}, puis saisissez l'\emph{Objet loué}.
+    \item Saisissez la \emph{Date d'entrée} et le loyer de la première ligne.
+    \item Choisissez le \emph{Compte du loyer} et le \emph{Taux de TVA}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshscreenshot{baux-liste.png}{La liste des baux, sous \emph{Factures récurrentes}.}
+
+\keshregles
+
+\begin{itemize}
+    \item Le locataire est un contact de votre carnet d'adresses. Il n'a pas à être marqué client. La liste de choix présente les contacts actifs, par nom. % R518
+    \item Le libellé de l'objet est obligatoire. La date d'entrée l'est aussi. % R519
+    \item Le PDF d'une facture de loyer imprime l'adresse du locataire. Complétez-la dans le carnet d'adresses avant de facturer (\S\ref{sec:carnet-d-adresses}). % R520
+    \item Si le locataire a déjà une fiche active pour le même objet, Kesh l'avertit. L'avertissement ne bloque pas l'enregistrement. Il ne s'affiche qu'à la création. % R521
+    \item L'avertissement lit au plus les 100 premières fiches. Au-delà, il peut ne pas voir un doublon. Cela ne change aucun compte. % R522
+    \item Une fin avant l'entrée, ou une durée fixe sans fin, est refusée. Le message s'affiche sous le champ \emph{Fin du bail}. % R523
+\end{itemize}
+
+\begin{keshrefus}
+    une \emph{Fin du bail} avant la \emph{Date d'entrée}, par «~La date de fin du bail précède sa date d'entrée.~» & le bail finirait avant de commencer & corrigez l'une des deux dates \\ % R524
+    une \emph{Durée fixe} sans \emph{Fin du bail}, par «~Un bail de durée fixe doit avoir une date de fin.~» & un bail à durée fixe se termine à une date connue & saisissez la \emph{Fin du bail} \\ % R525
+    un locataire archivé ou introuvable, par «~Le locataire est un contact archivé~» ou «~Le locataire est introuvable.~» & la facture irait à un contact que le carnet ne propose plus & réactivez le contact, ou choisissez-en un autre \\ % R526
+\end{keshrefus}
+
+%%── 2 ──
+\subsection{Saisir l'historique du loyer}\label{sec:bail-loyer}
+
+\keshconcept
+
+Le loyer d'un bail change dans le temps. Chaque ligne de l'historique porte une date et un montant. Le loyer en vigueur est celui de la ligne la plus récente, au jour d'aujourd'hui. Kesh trie les lignes par date.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Saisissez le loyer de la première ligne.
+    \item Pour un changement de loyer, cliquez sur \emph{Ajouter une ligne}.
+    \item Saisissez la date d'effet dans \emph{Dès le}.
+    \item Saisissez le nouveau montant dans \emph{Loyer (CHF)}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+Pour un bail ancien, saisissez la date d'entrée réelle avec le loyer actuel. Vous n'avez pas à reconstituer les loyers passés.
+
+\keshregles
+
+\begin{itemize}
+    \item La première ligne prend toujours la date d'entrée. Si vous corrigez la date d'entrée, cette ligne la suit. Elle n'a pas de bouton \emph{Retirer}. % R527
+    \item Une ligne porte une seule date, et aucune ligne ne suit la fin du bail. % R528
+    \item Une facture déjà émise ne change pas quand vous modifiez l'historique. % R529
+    \item Un bail à venir affiche «~—~» comme loyer en vigueur. Un bail terminé ou archivé affiche son dernier loyer. % R530
+    \item Une ligne datée un 15 ne s'applique qu'au mois suivant : le lot du mois prend le loyer en vigueur au 1er du mois. % R531
+    \item Pour un mois offert, ne mettez pas un loyer nul : corrigez le brouillon de la facture avant de le valider. % R532
+    \item L'historique compte 120 lignes au plus. % R533
+    \item Le loyer est supérieur à zéro et vaut au plus 1\,000\,000\,000, avec deux décimales au plus. % R534
+\end{itemize}
+
+\begin{keshrefus}
+    un loyer nul, négatif, trop grand ou à plus de deux décimales, par «~Un loyer doit être supérieur à zéro et d'au plus 1~000~000~000, avec deux décimales au plus.~» & une facture de loyer ne peut pas être nulle & corrigez le montant de la ligne que Kesh signale \\ % R535
+    un montant ambigu, comme «~1.250~», par un message qui propose «~1'250~» ou «~1.25~» & un point suivi de trois chiffres peut séparer les milliers & écrivez le montant sans ambiguïté \\ % R536
+    deux lignes à la même date, par «~Deux lignes de l'historique du loyer portent la même date.~» & Kesh ne saurait pas quel loyer retenir & changez l'une des deux dates \\ % R537
+    une ligne avant l'entrée, par «~La ligne la plus ancienne de l'historique du loyer doit être datée de l'entrée, et aucune ligne ne peut la précéder.~» & le bail n'existe pas avant son entrée & datez la ligne à partir de l'entrée \\ % R538
+    une ligne après la fin du bail, par «~Une ligne de l'historique du loyer est datée après la fin du bail.~» & elle ne s'appliquerait jamais & retirez la ligne, ou corrigez la fin du bail \\ % R539
+    un historique vide ou de plus de 120 lignes & il faut un loyer, et pas plus de 120 changements & gardez entre 1 et 120 lignes \\ % R540
+\end{keshrefus}
+
+%%── 3 ──
+\subsection{Choisir le compte du loyer et la TVA}\label{sec:bail-compte-tva}
+
+\keshconcept
+
+Le compte du loyer reçoit le produit de chaque facture de loyer. Le taux de TVA s'applique à ces factures. Kesh ne crée aucun compte à votre place.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Choisissez un compte dans \emph{Compte du loyer}.
+    \item Choisissez un taux dans \emph{Taux de TVA}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un, par exemple «~Produits des loyers~» (\S\ref{sec:ajout-compte}).
+
+\keshregles
+
+\begin{itemize}
+    \item À la création, Kesh propose le compte de la fiche la plus récente, archivées comprises. Il ne le propose pas si ce compte est archivé. % R541
+    \item À la création, Kesh propose la TVA à 0\,\%, libellée «~0,00 \% — Exonéré~». Son aide rappelle que le loyer de logement est exclu de la TVA (art.~21 LTVA). Sans taux à 0\,\% actif, le champ reste vide et vous choisissez. % R542
+    \item Un loyer de logement est exclu de la TVA (art.~21 al.~2 ch.~21 LTVA). Une place de parc louée seule peut être imposable pour un bailleur assujetti. % R543
+    \item Un taux désactivé depuis l'enregistrement du bail n'est pas conservé : le champ s'ouvre vide, avec un avis, et Kesh exige un taux actif. La liste marque ce bail «~Taux désactivé~». % R544
+    \item Kesh contrôle le taux à chaque modification, même inchangé. % R545
+    \item Un compte désigné par un bail ne devient pas un compte de regroupement. Il ne devient pas non plus un compte en devise étrangère ni un compte de gains ou de pertes de change (\S\ref{sec:creer-groupes}, \S\ref{sec:multi-devises}). % R546
+    \item Un compte de gains ou de pertes de change ne devient pas compte du loyer. % R547
+    \item Pour libérer le compte d'un bail archivé, réactivez la fiche, changez son compte, puis archivez-la de nouveau. % R548
+    \item Un compte archivé depuis l'enregistrement reste affiché dans la fiche. Vous pouvez la modifier tant que vous ne touchez pas à ce compte. % R549
+\end{itemize}
+
+\begin{keshrefus}
+    un compte introuvable, archivé, qui n'est pas un compte de produit ou qui est un compte de regroupement, par un message qui commence par «~Le compte du loyer~» & une facture de loyer doit alimenter un compte de produit où l'on peut écrire & choisissez un compte de produit actif et imputable \\ % R550
+    un compte en devise étrangère, par «~un loyer se comptabilise en CHF~» & les loyers se comptent en francs suisses & choisissez un compte en CHF \\ % R551
+    un compte de gains ou de pertes de change & un loyer n'est pas un gain de change & choisissez un autre compte de produit \\ % R552
+    un taux qui n'est pas un taux actif de la société, par «~Ce taux de TVA n'est pas un taux actif de la société.~» & une facture ne doit pas porter un taux qui n'existe plus & choisissez un taux actif dans la liste \\ % R553
+\end{keshrefus}
+
+%%── 4 ──
+\subsection{Noter les informations du bail}\label{sec:bail-informations}
+
+\keshconcept
+
+La fiche garde des informations à titre de rappel : l'échéance, le préavis, les termes de résiliation, le taux de référence, l'indice des prix, la dernière adaptation, la garantie de loyer et une remarque. Kesh ne les calcule pas. Il n'en tire aucune écriture.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Saisissez l'\emph{Échéance du loyer}, par exemple «~payable d'avance le 1er du mois~».
+    \item Dans \emph{Résiliation et adaptation}, remplissez les champs utiles.
+    \item Pour une garantie, cochez \emph{Une garantie de loyer est détenue}.
+    \item Saisissez son montant, sa banque et sa date.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh date les factures du lot du 1er du mois, quoi que dise l'\emph{Échéance du loyer}. % R554
+    \item Kesh ne calcule ni l'adaptation du loyer ni les délais de résiliation. % R555
+    \item Le \emph{Préavis (mois)} est un nombre entier, de 0 à 24~: un autre texte («~3 mois~», «~2,5~») est refusé sous le champ, jamais effacé. Le \emph{Taux de référence (\%)} va de 0 à 20, avec deux décimales au plus. % R556
+    \item Les champs de la garantie n'apparaissent que si la case est cochée. Si vous la décochez, Kesh les vide. % R557
+    \item Le montant de la garantie va de 0 à 1\,000\,000\,000, avec deux décimales au plus. Un montant négatif est refusé~; zéro est admis. % R558
+    \item Kesh n'écrit aucune écriture pour la garantie. Le Code des obligations demande au bailleur de la déposer sur un compte bancaire au nom du locataire (art.~257e CO). Elle reste donc hors des livres du bailleur. % R559
+    \item Pour une adaptation du loyer, saisissez une ligne datée du jour d'effet dans l'historique. Kesh ne produit pas la formule officielle (art.~269d CO) et ne suit pas l'indice (art.~269b CO). % R560
+    \item Saisir une date de fin dans Kesh ne vaut pas congé. Un congé se donne par écrit (art.~266l CO). Un bail de durée fixe prend fin à son terme, sans congé (art.~266 CO). La résiliation se fait hors de Kesh. % R561
+\end{itemize}
+
+\begin{tabularx}{\linewidth}{lX}
+    \toprule
+    \keshtableheader{Champ} & \keshtableheader{Longueur maximale} \\
+    \midrule
+    Objet loué, \emph{Échéance du loyer}, \emph{Termes de résiliation}, \emph{Banque} & 255 caractères \\
+    Adresse de l'objet & 500 caractères \\
+    Indice des prix (IPC) & 64 caractères \\
+    Remarque & 2000 caractères \\
+    \bottomrule
+\end{tabularx} % R562
+
+\begin{keshrefus}
+    un champ trop long, un préavis, un taux de référence ou un montant de garantie hors de ses bornes, par «~Un champ de la fiche de bail sort de ses bornes~» & une valeur hors bornes ne se retrouverait pas à l'impression & corrigez le champ que Kesh signale sous lui \\ % R563
+    une garantie décochée qui garde un montant, une banque ou une date, par «~Sans garantie, le montant, la banque et la date de la garantie restent vides.~» & la fiche se contredirait & cochez la case, ou videz les champs \\ % R564
+\end{keshrefus}
+
+%%── 5 ──
+\subsection{Modifier, archiver et réactiver une fiche}\label{sec:bail-modifier}
+
+\keshconcept
+
+Tout se modifie dans une fiche active, le locataire compris : un couple se sépare, et l'un reprend le bail. Les factures déjà émises restent au nom de l'ancien locataire. Archiver une fiche la retire du lot du mois.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Factures récurrentes}.
+    \item Cliquez sur le nom du locataire.
+    \item Modifiez la fiche, puis cliquez sur \emph{Enregistrer}.
+    \item Pour l'archiver, cliquez sur \emph{Archiver}, puis confirmez.
+    \item Pour la reprendre, cochez \emph{Afficher les baux archivés}, ouvrez la fiche et cliquez sur \emph{Réactiver}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Les rôles \emph{Comptable} et \emph{Administrateur} créent, modifient, archivent et réactivent. Le rôle \emph{Consultation} lit, sans bouton d'écriture. Une clé d'API en lecture seule lit aussi. % R565
+    \item Un utilisateur \emph{Consultation} qui ouvre l'adresse d'un nouveau bail revient à la liste. % R566
+    \item La liste n'affiche que les baux actifs. La case \emph{Afficher les baux archivés} ajoute les autres. % R567
+    \item La liste se trie par locataire, puis par objet. Elle n'a ni recherche ni tri au clic. % R568
+    \item La liste montre 20 baux par page. Les boutons \emph{Précédent} et \emph{Suivant} changent de page. Ils sont éteints à la première et à la dernière page. % R569
+    \item Le nom du locataire est un lien : il s'ouvre au clavier avec Tab, puis Entrée. % R570
+    \item Le bouton \emph{Nouveau bail} est à droite du titre. Une liste vide l'explique. % R571
+    \item Un bail a quatre états : à venir, en cours, terminé, archivé. L'état archivé prime. % R572
+    \item L'archivage demande une confirmation, qui dit : «~Le lot du mois ignorera ce bail.~» La réactivation n'en demande pas. % R573
+    \item Une fiche archivée ne se modifie pas : elle s'affiche en lecture seule, avec le seul bouton \emph{Réactiver}. On ne recrée pas une fiche archivée, on la réactive. % R574
+    \item Kesh contrôle le locataire et le compte seulement s'ils changent. Un locataire archivé depuis, laissé tel quel, n'empêche pas la modification. % R575
+    \item Si quelqu'un d'autre a modifié la fiche entre-temps, un bandeau propose \emph{Recharger}. Kesh ne recharge qu'au clic, sans perdre votre saisie avant. % R576
+    \item Si la fiche a été archivée ou réactivée entre-temps, Kesh la recharge seul et le dit dans un bandeau. % R577
+    \item Une fiche introuvable affiche «~Fiche introuvable~», avec un lien vers la liste. % R578
+\end{itemize}
+
+\begin{keshrefus}
+    de modifier ou d'archiver une fiche déjà archivée, par «~Cette fiche de bail est archivée~» & une fiche archivée est figée & réactivez-la d'abord \\ % R579
+    de réactiver une fiche active, par «~Cette fiche de bail est active~» & rien à réactiver & rechargez la page \\ % R580
+\end{keshrefus}
+
+%%── 6 ──
+\subsection{Ce que la fiche ne fait pas}\label{sec:bail-limites}
+
+\keshconcept
+
+La fiche tient le loyer et ses règles. Elle ne couvre pas tout ce qui entoure un bail. Cette section dit ce que vous gérez à côté.
+
+\keshmiseenoeuvre
+
+Rien à faire dans la fiche : chaque point ci-dessous se règle ailleurs.
+
+\keshregles
+
+\begin{itemize}
+    \item Les acomptes de charges ne figurent pas sur la fiche. Facturez-les à part, par des factures séparées. % R581
+    \item Une fiche a un seul locataire, celui de la QR-facture. Pour des colocataires solidaires, créez un contact «~A et B~». Kesh ne répartit pas le loyer. % R582
+    \item Kesh ne calcule pas un mois partiel. Corrigez le brouillon du premier ou du dernier mois avant de le valider. % R583
+    \item Les rappels suivent les règles de la facturation (\S\ref{sec:relances-user}). Réclamez des frais de rappel au locataire seulement si le bail les prévoit. Un administrateur règle ces frais sous \emph{Paramètres} → \emph{Rappels débiteurs}. % R584
+    \item Une mise en demeure (art.~257d CO) s'envoie hors de Kesh, par écrit~; un envoi recommandé en garde la preuve (\S\ref{sec:relances-user}). % R585
+\end{itemize}
+
+\keshfintroisparties
