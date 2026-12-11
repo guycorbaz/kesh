@@ -15,13 +15,16 @@ function champ(props: Record<string, unknown> = {}) {
 }
 
 describe('FormField — le libellé (AC1)', () => {
-	it('le <label for> est relié au contrôle : cliquer le libellé focalise le champ', async () => {
+	it('le <label for> est relié au contrôle : cliquer le libellé active le champ (jsdom : clic relayé)', async () => {
 		const { container, input } = champ();
 		const label = container.querySelector('label') as HTMLLabelElement;
 		expect(label.getAttribute('for')).toBe(input.id);
 		expect(input.id).not.toBe('');
+		expect(label.control).toBe(input);
+		let clics = 0;
+		input.addEventListener('click', () => clics++);
 		await fireEvent.click(label);
-		expect(document.activeElement).toBe(input);
+		expect(clics).toBe(1);
 	});
 
 	it('deux instances n’ont jamais le même id', () => {
