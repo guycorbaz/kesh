@@ -16,15 +16,21 @@
  * reste donc à l'écran jusqu'à fermeture, avec un bouton Fermer. Les
  * réussites, informations et avertissements gardent leur durée.
  *
- * **Un envoi de formulaire efface les erreurs affichées (Q7, Guy, 2026-12-11)** : un
- * toast d'erreur durable en bas à droite peut recouvrir le bouton « Enregistrer » sur un
- * petit écran. {@link configurerToastErreur} pose donc, sur `document` et en phase de
- * capture, un écouteur de l'événement `submit` qui ferme tous les toasts d'erreur actifs
- * avant que le gestionnaire de l'envoi ne s'exécute : l'erreur est dépassée, et s'il en
- * reste une, un nouveau toast la dit. Les réussites et avertissements ne sont pas touchés.
- * **Angle mort assumé** : un bouton `onclick` hors `<form>` n'émet pas `submit` et
- * n'efface rien ; un toast fermé revit ~200 ms dans l'état de la bibliothèque, la même
- * erreur renvoyée dans ce délai est avalée (cf. C-3).
+ * **Un clic sur un bouton efface les erreurs affichées (Q7, variante A, Guy, 2026-12-11)** :
+ * un toast d'erreur durable en bas à droite peut recouvrir le bouton « Valider » ou
+ * « Enregistrer » sur un petit écran. {@link configurerToastErreur} pose donc, sur `document`
+ * et en phase de capture, un écouteur `click` : si la cible est (dans) un bouton
+ * (`button`, `[role="button"]`, `input[type=submit|button]`) qui n'est pas dans le toaster
+ * (`[data-sonner-toaster]`, croix de fermeture et boutons d'action compris), il ferme tous les
+ * toasts d'erreur actifs avant que le gestionnaire du bouton ne s'exécute : l'erreur est
+ * dépassée, et s'il en reste une, un nouveau toast la dit. Les réussites et avertissements ne
+ * sont pas touchés. **Pas d'écouteur `submit`** : la touche Entrée dans un formulaire qui a un
+ * bouton d'envoi déclenche, par la soumission implicite de la spécification HTML, un `click`
+ * synthétique sur ce bouton ; un seul écouteur suffit, et il évite qu'un `submit` suivant le
+ * `click` n'efface une erreur émise par le gestionnaire de ce clic.
+ * **Angle mort assumé** : une action sans clic (raccourci clavier, Entrée dans un formulaire
+ * sans bouton d'envoi) n'efface rien ; un toast fermé revit ~200 ms dans l'état de la
+ * bibliothèque, la même erreur renvoyée dans ce délai est avalée (cf. C-3).
  */
 
 import { goto } from '$app/navigation';
@@ -91,12 +97,22 @@ export function configurerToastErreur(): void {
 	toast.error = enveloppe;
 	// Idempotent comme l'enveloppe : on n'arrive ici qu'une fois par objet `toast`.
 	if (typeof document !== 'undefined') {
-		document.addEventListener('submit', effacerErreursAffichees, { capture: true });
+		document.addEventListener('click', effacerErreursAuClic, { capture: true });
 	}
 }
 
-/** Ferme les toasts d'erreur actifs (écouteur `submit`, Q7) ; ne touche à aucun autre type. */
-function effacerErreursAffichees(): void {
+/** Sélecteur des éléments qui comptent comme un bouton (Q7). */
+const SELECTEUR_BOUTON = 'button, [role="button"], input[type="submit"], input[type="button"]';
+
+/**
+ * Écouteur `click` (capture, Q7) : ferme les toasts d'erreur actifs si la cible est un bouton
+ * hors du toaster ; ne touche à aucun autre type de toast.
+ */
+function effacerErreursAuClic(event: Event): void {
+	const cible = event.target;
+	if (!(cible instanceof Element)) return;
+	if (!cible.closest(SELECTEUR_BOUTON)) return;
+	if (cible.closest('[data-sonner-toaster]')) return;
 	for (const t of toast.getActiveToasts()) {
 		if (t.type === 'error') toast.dismiss(t.id);
 	}
