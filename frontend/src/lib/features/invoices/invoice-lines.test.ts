@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	deplacerLigne,
 	estChiffree,
+	estEligiblePrixCatalogue,
 	estLigneDeTexte,
 	ligneAEnvoyer,
 	ligneDepuisReponse,
@@ -223,5 +224,76 @@ describe('deplacerLigne (Story 49-2, D4)', () => {
 		expect(sortie[0]).toBe(b);
 		expect(sortie[1]).toBe(a);
 		expect(sortie[2]).toBe(c);
+	});
+});
+
+// Story 70-1b-3 (#1832, AC-1 (m) et (m')) — le lien ligne -> article, à l'écran seulement, et
+// l'éligibilité du bouton « Prix du catalogue à cette date ».
+describe('lien ligne → article et éligibilité (70-1b-3)', () => {
+	const prise: LigneFormulaire = {
+		lineType: 'priced',
+		description: 'Loyer, objet A',
+		quantity: '1',
+		unitPrice: '1000.00',
+		vatRate: '8.10',
+		revenueAccountId: null,
+		_uiKey: 'k',
+		_productId: 501,
+		_pickedPrice: '1000.00',
+	};
+
+	it('(m) _productId et _pickedPrice ne partent jamais au serveur (toStrictEqual)', () => {
+		const { _productId, _pickedPrice, ...sans } = prise;
+		expect(_productId).toBe(501);
+		expect(_pickedPrice).toBe('1000.00');
+		expect(ligneAEnvoyer(prise)).toStrictEqual(ligneAEnvoyer(sans));
+		expect(Object.keys(ligneAEnvoyer(prise))).not.toContain('_productId');
+		expect(Object.keys(ligneAEnvoyer(prise))).not.toContain('_pickedPrice');
+	});
+
+	it('(m) une ligne relue du serveur ne pose aucun lien', () => {
+		const l = ligneDepuisReponse(reponse(), 'k2');
+		expect(l._productId).toBeUndefined();
+		expect(l._pickedPrice).toBeUndefined();
+		expect(estEligiblePrixCatalogue(l)).toBe(false);
+	});
+
+	it('(m\') prise au catalogue, prix intact : éligible', () => {
+		expect(estEligiblePrixCatalogue(prise)).toBe(true);
+	});
+
+	it('(m\') prix retapé : inéligible ; remis à la valeur d’origine : redevient éligible (c)', () => {
+		expect(estEligiblePrixCatalogue({ ...prise, unitPrice: '1050' })).toBe(false);
+		expect(estEligiblePrixCatalogue({ ...prise, unitPrice: '1000.00' })).toBe(true);
+	});
+
+	it('(m\') le même montant écrit autrement reste éligible (c\')', () => {
+		expect(estEligiblePrixCatalogue({ ...prise, unitPrice: "1'000" })).toBe(true);
+		expect(estEligiblePrixCatalogue({ ...prise, unitPrice: '1000' })).toBe(true);
+	});
+
+	it('(m\') la description ne compte pas (d)', () => {
+		expect(estEligiblePrixCatalogue({ ...prise, description: 'Loyer janvier' })).toBe(true);
+	});
+
+	it('(m\') ligne libre ou de commentaire : jamais éligible (e)', () => {
+		expect(estEligiblePrixCatalogue({ ...prise, lineType: 'comment' })).toBe(false);
+		expect(estEligiblePrixCatalogue({ ...prise, lineType: 'heading' })).toBe(false);
+	});
+
+	it('(m\') prix vide, ambigu, illisible : inéligible, sans exception', () => {
+		for (const unitPrice of ['', '   ', '1.250', 'abc', '1,2,3']) {
+			expect(estEligiblePrixCatalogue({ ...prise, unitPrice }), unitPrice).toBe(false);
+		}
+	});
+
+	it('(m\') lien absent, ou prix pris non posé : inéligible', () => {
+		const { _productId, ...sansId } = prise;
+		expect(_productId).toBe(501);
+		expect(estEligiblePrixCatalogue(sansId)).toBe(false);
+		expect(estEligiblePrixCatalogue({ ...prise, _pickedPrice: null })).toBe(false);
+		const { _pickedPrice, ...sansPrix } = prise;
+		expect(_pickedPrice).toBe('1000.00');
+		expect(estEligiblePrixCatalogue(sansPrix)).toBe(false);
 	});
 });

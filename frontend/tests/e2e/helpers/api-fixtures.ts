@@ -615,6 +615,23 @@ export async function addPriceViaApi(
 }
 
 /**
+ * Story 70-1b-3 — archive un article par l'API : relit sa `version`, puis `PUT …/archive`. Comme
+ * `addPriceViaApi`. Session administrateur.
+ */
+export async function archiveProductViaApi(page: Page, productId: number): Promise<void> {
+	const ctx = await authedApiContext(page);
+	try {
+		const lu = await ctx.get(`/api/v1/products/${productId}`);
+		expect(lu.ok(), `lecture de l'article : ${lu.status()}`).toBeTruthy();
+		const version = ((await lu.json()) as { version: number }).version;
+		const res = await ctx.put(`/api/v1/products/${productId}/archive`, { data: { version } });
+		expect(res.ok(), `archiveProductViaApi: ${res.status()} ${await res.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
  * Story 33-3b — poste une charge : débit d'un compte de charges, crédit d'un compte de
  * classe 10. Par défaut, le premier compte de charges et la date du jour à Zurich ; `number`
  * désigne un compte de charges, créé s'il n'existe pas ; `date`, un autre jour. Renvoie l'id
