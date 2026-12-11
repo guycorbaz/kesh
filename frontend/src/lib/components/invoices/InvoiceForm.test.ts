@@ -3272,6 +3272,13 @@ describe('InvoiceForm — bouton « Prix du catalogue à cette date » (70-1b-3)
 			expect(prixDesLignes(r.container)).toEqual(['1100.00', '1100.00']);
 			expect(messageDe(r)).toMatch(ECHEC);
 			expect(notifyError).not.toHaveBeenCalled();
+			// La couleur : l'échec est en rouge ; un succès qui suit repasse en neutre.
+			expect(zoneDe(r).classList.contains('text-destructive')).toBe(true);
+			getProductMock.mockReset();
+			getProductMock.mockImplementation(async (id: number, d?: string) => articleRelu(id, d));
+			await cliquer(r);
+			expect(messageDe(r)).not.toMatch(ECHEC);
+			expect(zoneDe(r).classList.contains('text-destructive')).toBe(false);
 		});
 
 		it('(j\'\') le composant démonté pendant la lecture : aucune exception non rattrapée à la réponse (N51)', async () => {

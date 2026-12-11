@@ -248,7 +248,7 @@ test('le bouton « Prix du catalogue à cette date » relit les prix : au clic, 
 
 	// La date passe à D_tard : rien ne change tant qu'on ne clique pas.
 	await page.locator('#invoice-date').fill(D_tard);
-	await page.waitForTimeout(500);
+	await expect(page.locator('#invoice-date')).toHaveValue(D_tard);
 	await expect(prixDeLaLigne(page, 1)).toHaveValue('1000.00');
 	await expect(zone).toHaveText('');
 
@@ -298,8 +298,13 @@ test('le bouton « Prix du catalogue à cette date » relit les prix : au clic, 
 	// Le formulaire gelé pendant la lecture (ralentie), lu à `axe` : bouton, zone, champs grisés.
 	// Mêmes exclusions que le test précédent (tableau des lignes : #2047 ; `heading-order` : #2048),
 	// à retirer quand ces issues se ferment.
+	// La lecture reste suspendue jusqu'à ce que le test la libère, après l'analyse d'`axe`.
+	let libererLecture: () => void = () => {};
+	const lectureRetenue = new Promise<void>((fin) => {
+		libererLecture = fin;
+	});
 	await page.route(/\/api\/v1\/products\/\d+\?priceDate=/, async (route) => {
-		await new Promise((fin) => setTimeout(fin, 4000));
+		await lectureRetenue;
 		await route.continue();
 	});
 	await bouton.click();
@@ -316,8 +321,11 @@ test('le bouton « Prix du catalogue à cette date » relit les prix : au clic, 
 		.withTags(['wcag2a', 'wcag2aa'])
 		.analyze();
 	expect(axeGele.violations).toEqual([]);
+	// Le formulaire était encore gelé pendant l'analyse, et la lecture n'est libérée qu'ici.
+	await expect(page.getByTestId('invoice-fields')).toHaveAttribute('disabled', '');
+	libererLecture();
 	await expect(page.getByTestId('invoice-catalog-prices-reading')).toBeHidden();
 	await expect(zone).toHaveText('Aucune ligne à mettre à jour');
-	await expect(page.getByTestId('invoice-fields')).not.toHaveAttribute('disabled', '');
+	await expect(page.getByTestId('invoice-fields')).not.toHaveAttribute('disabled');
 	await expect(page.locator('#invoice-date')).toBeEnabled();
 });

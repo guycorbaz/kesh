@@ -325,6 +325,8 @@
 	 * garde de fonction ; « Annuler » n'y figure pas (une navigation, non une modification).
 	 */
 	const saisieGelee = $derived(unknownOutcome || lectureCatalogue);
+	/** Le formulaire est occupé : enregistrement, conflit, rechargement ou saisie gelée. */
+	const formulaireOccupe = $derived(submitting || conflictOpen || reloading || saisieGelee);
 	/** Au moins une ligne pour laquelle le bouton « Prix du catalogue à cette date » agirait. */
 	const uneLigneEligible = $derived(lines.some((l) => estEligiblePrixCatalogue(l)));
 	/**
@@ -332,12 +334,7 @@
 	 * servent au `disabled` du bouton et à la garde de son gestionnaire.
 	 */
 	const prixCatalogueInactif = $derived(
-		saisieGelee ||
-			submitting ||
-			conflictOpen ||
-			reloading ||
-			!estDateStockable(date) ||
-			!uneLigneEligible,
+		formulaireOccupe || !estDateStockable(date) || !uneLigneEligible,
 	);
 	let conflictError = $state<string>('');
 	// Compteur de séquence : garantit qu'un double-click « Recharger » ne laisse
@@ -697,7 +694,7 @@
 	 * ou un rechargement : la charge envoyée et l'écran ne doivent pas diverger (revue P1 de la 49-2).
 	 */
 	function removeLine(i: number) {
-		if (submitting || conflictOpen || reloading || saisieGelee) return;
+		if (formulaireOccupe) return;
 		lines.splice(i, 1);
 	}
 
@@ -720,7 +717,7 @@
 	 * bouton de la ligne déplacée, ou sur l'autre si celui-ci est devenu désactivé.
 	 */
 	async function moveLine(i: number, sens: -1 | 1) {
-		if (submitting || conflictOpen || reloading || saisieGelee) return;
+		if (formulaireOccupe) return;
 		const cible = i + sens;
 		if (i < 0 || i >= lines.length || cible < 0 || cible >= lines.length) return;
 		const key = lines[i]._uiKey;
@@ -1247,7 +1244,7 @@
 		<!-- Story 49-2 (D2) — la cellule d'actions d'une ligne, écrite une fois : monter, descendre,
 		     supprimer. Rendue par la rangée de texte comme par la rangée chiffrée. -->
 		{#snippet actionsDeLigne(line: LineState, i: number)}
-			{@const verrouille = submitting || conflictOpen || reloading || saisieGelee}
+			{@const verrouille = formulaireOccupe}
 			<div class="flex gap-0.5">
 				<Button
 					type="button"
