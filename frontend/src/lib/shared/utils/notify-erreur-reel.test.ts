@@ -90,14 +90,18 @@ describe('toast.error enveloppé — vraie bibliothèque (Story 98-7, T1)', () =
 		expect(compter('error')).toBe(2);
 	});
 
-	it('fermer au bouton retire ce toast (le premier) et laisse l’autre', async () => {
+	it('fermer au bouton retire « Erreur un » et laisse « Erreur deux »', async () => {
 		render(Toaster);
 		toast.error('Erreur un');
 		toast.error('Erreur deux');
 		await avancer(100);
 		const boutons = document.querySelectorAll('[data-close-button]');
 		expect(boutons.length).toBe(2);
-		(boutons[0] as HTMLElement).click();
+		// Le bouton du toast « Erreur un » (l'ordre du DOM place le plus récent en premier).
+		const premier = [...document.querySelectorAll('[data-sonner-toast]')].find((t) =>
+			t.textContent?.includes('Erreur un')
+		);
+		(premier!.querySelector('[data-close-button]') as HTMLElement).click();
 		await avancer(1000);
 		expect(compter('error')).toBe(1);
 		const reste = document.querySelector('[data-sonner-toast][data-type="error"]');
