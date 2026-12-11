@@ -1,6 +1,6 @@
 # Story 101-1-pain001-schema-six : pain.001 — l'agent du débiteur s'écrit par l'identifiant de sa banque (IID) et le fichier valide contre le schéma SIX
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-10 (Sonnet 5.5) par `bmad-create-story`, en autonomie. Branche `story/101-1-pain001-dbtragt` (partie de `origin/epic/101-corrections-0270`, `4c0c4ecb7`). Epic 101, release visée du 2026-12-18 (v0.27.0, numéro provisoire). Une issue : **#1843** (bug, P2). **Sans migration. Sans BIC** (le BIC et les paiements à l'étranger relèvent de #2039, hors périmètre ; #1830, virement de 0.00, hors périmètre).*
 
@@ -170,3 +170,4 @@ Journaux dans `kesh-gate-logs/e101/101-1/` : `rouge-xsd.log` (état rouge), `mut
 - 2026-12-10 : développement (Opus 5.5, `bmad-dev-story`) terminé, statut `review` ; gate complet et E2E complet à l'orchestrateur.
 - 2026-12-10 — revue de code P1 (Opus) 0/0/2/2 ; remédiée (répertoires temporaires par test, 10 exécutions parallèles vertes ; api-external ; manuel)
 - 2026-12-10 — revue de code P2, passe ciblée (Sonnet, commit `b36ccd91c`) : 0/0/0/2 ; L2 (phrase du manuel sur l'IBAN du compte débité) corrigé par l'orchestrateur et vérifié par grep ; L1 (répertoire laissé si xmllint manque, panique avant le nettoyage) accepté, sans effet. **Boucle de revue close** : P1 Opus 0/0/2/2 ; P2 ciblée Sonnet 0/0/0/2. Gate complet et E2E complet lancés sur idefix.
+- 2026-12-11 — **gate complet et E2E complet verts sur idefix**, à la tête `f012768ce` (run `20261210-231218-story_101-1-pain001-dbtragt-tout`) : `gate-ci` 7603 passés, 0 échoué ; frontend (check, lint, unitaires, build) vert ; E2E 689 passés, 7 échoués, 23 ignorés — les sept échecs sont exactement ceux de la KF-029 (#97) listés à `docs/testing.md` (`mode-expert:26`, `:41` ; `onboarding-path-b:65`, `:92` ; `onboarding:57`, `:77`, `:150`). Story close (statut `done`), décision de Guy du 2026-12-11 (« clos 101-1 s'il est ok »).
