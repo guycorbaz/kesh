@@ -1,8 +1,9 @@
 /**
  * Story 98-5 (#1977) — la validation du formulaire des comptes analytiques (C-4) : fonction pure,
  * qui rend TOUTES les erreurs d'un coup, dans l'ordre de l'écran, aux mots du serveur
- * (`routes/projects.rs`). La date à moitié saisie n'y figure pas : indiscernable ici d'une date
- * vide, le navigateur la refuse (constaté au E2E et en capture).
+ * (`routes/projects.rs`). Depuis la 98-6 (#1978), un texte de date illisible est signalé par les
+ * drapeaux `startInvalide` et `endInvalide` (le champ `DateInput` les lève) : le message de format
+ * prend alors la place de « postérieure ».
  */
 import { describe, expect, it, vi } from 'vitest';
 
