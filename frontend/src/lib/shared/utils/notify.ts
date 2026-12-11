@@ -56,7 +56,7 @@ type ToastError = typeof toast.error;
 type ToastErrorOptions = Parameters<ToastError>[1];
 
 /**
- * Génération des `id` calculés : incrémentée à chaque clic qui ferme des erreurs, pour qu'une
+ * Génération des `id` calculés : incrémentée pour chaque erreur qu'un clic ferme, pour qu'une
  * erreur réémise ensuite n'hérite pas de l'`id` d'un toast fermé encore présent ~200 ms.
  */
 let generationClic = 0;
