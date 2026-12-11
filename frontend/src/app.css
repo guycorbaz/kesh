@@ -174,3 +174,12 @@ body {
   outline: 2px solid var(--color-primary-light);
   outline-offset: 2px;
 }
+
+/* === Toast d'erreur : bouton de fermeture à la cible minimale de la charte (AC9) ===
+   Story 98-7 (#1893) : la bibliothèque le dessine en 20 × 20 px ; la charte demande 32 px
+   (Expert) ou 44 px (Guidé). `!important` : la feuille de la bibliothèque est injectée par le
+   composant et passerait sinon après celle-ci. */
+[data-sonner-toast] [data-close-button] {
+  width: var(--kesh-target-min-height, 32px) !important;
+  height: var(--kesh-target-min-height, 32px) !important;
+}
