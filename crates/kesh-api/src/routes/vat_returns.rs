@@ -35,7 +35,15 @@
 //! **moyen**, non une défense : un écrivain du journal tient l'exercice puis prend
 //! le verrou partagé de la clé étrangère sur `companies`, quand le dépôt tient la
 //! sentinelle de société puis attend l'exercice — un cycle réel (1213), dont la
-//! victime est rejouée.
+//! victime est rejouée. Les deux côtés sont prouvés par
+//! `ecriture_rejouee_quand_elle_perd_le_cycle_du_depot` et
+//! `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain` (`vat_returns_e2e.rs`,
+//! Story 84-7).
+//!
+//! Story 84-7 : au dépôt d'une concordance, les brouillons rectificatifs des
+//! versions regelées sont signalés (notice `CORRECTION_DRAFT_ORPHANED`, audit
+//! `orphaned_correction_drafts`) ; le dépôt d'un tel brouillon est refusé avant
+//! le recalcul, `VAT_RETURN_NOT_CORRECTABLE` avec `details.annualReturnId`.
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -61,15 +69,15 @@ use crate::routes::vat_periods::reponse_du_xml_avec;
 use crate::routes::vat_settings::annee_du_chemin;
 use crate::services::acces::ContexteAcces;
 use crate::services::concordance_annuelle::{
-    creer_concordance_in_tx, ecarts_de_la_concordance_in_tx, lecture_de_la_concordance,
-    notices_du_depot_in_tx,
+    brouillons_orphelins_in_tx, creer_concordance_in_tx, ecarts_de_la_concordance_in_tx,
+    lecture_de_la_concordance, notices_du_depot_in_tx,
 };
 use crate::services::depots_tva::{
     self, EXIGENCE_DEPOSER, Ecarts, Notice, codes_des_notices, concordance_deposee_in_tx,
     controler_periode_finie, controler_periode_libre_in_tx, creer_brouillon_in_tx, delta_du_depot,
     delta_totals_pour_audit, ecarts_du_brouillon_in_tx, erreur_du_depot, instant_de_reouverture,
     montant_calcule, notices_d_etat, notices_de_reouverture, refus_de_reouverture,
-    xml_de_l_instantane,
+    refus_du_brouillon_orphelin_in_tx, xml_de_l_instantane,
 };
 use crate::services::vat_xml::traduire_par_l_installation;
 
@@ -524,6 +532,11 @@ async fn deposer(
     let v = vat_returns::lock_for_filing_in_tx(&mut tx, company_id, id, body.version)
         .await
         .map_err(|e| erreur_du_depot(e, id))?;
+    // Story 84-7 (AC-10) : un rectificatif dont la version remplacée a été
+    // regelée par la concordance se refuse ici, avant le recalcul (C-7-3).
+    if let Some(refus) = refus_du_brouillon_orphelin_in_tx(&mut tx, company_id, &v).await? {
+        return Err(refus);
+    }
     // Étape 3 : une autre version déposée de la période (défense).
     controler_periode_libre_in_tx(&mut tx, acces, &v).await?;
     let i = v.instantane()?;
@@ -581,6 +594,7 @@ async fn deposer(
             status: status.map(|s| s.as_str()),
             kind: kind.map(|k| k.as_str()),
             revision,
+            annual: None,
         },
         autre => erreur_du_depot(autre, id),
     })?;
@@ -626,15 +640,30 @@ async fn deposer(
             vat_returns::mark_reopened_refiled_in_tx(&mut tx, company_id, i32::from(v.year), id)
                 .await
                 .map_err(|e| erreur_du_depot(e, id))?;
+        // Story 84-7 (AC-8, AC-9) : les brouillons rectificatifs des versions
+        // regelées, devenus sans objet — signalés, jamais supprimés (C-7-4).
+        let orphelins =
+            brouillons_orphelins_in_tx(&mut tx, company_id, i32::from(v.year), &regelees).await?;
         notices = notices_du_depot_in_tx(
             &mut tx,
             acces,
             calcul.as_ref(),
             &i,
             &regelees,
+            &orphelins,
             state.horloge.aujourd_hui(),
         )
         .await?;
+        details["orphaned_correction_drafts"] = serde_json::json!(
+            orphelins
+                .iter()
+                .map(|o| serde_json::json!({
+                    "return_id": o.id,
+                    "period": o.period,
+                    "supersedes_id": o.supersedes_id,
+                }))
+                .collect::<Vec<_>>()
+        );
         details["irreversible_acknowledged"] = serde_json::json!(true);
         details["basis"] = basis_pour_audit(&i);
         details["notices"] = codes_des_notices(&notices);
@@ -919,6 +948,7 @@ async fn corriger(
             status: Some(status.as_str()),
             kind: Some(v.kind()?.as_str()),
             revision: Some(v.revision),
+            annual: None,
         });
     }
     if v.version != version {

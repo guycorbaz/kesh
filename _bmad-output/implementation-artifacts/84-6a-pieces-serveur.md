@@ -1,6 +1,6 @@
 # Story 84-6a : Les pièces du dépôt, côté serveur
 
-Status: ready-for-dev
+Status: done
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-07 en mode non
 interactif ; les choix sont écrits sous « Choix autonomes et questions produit » (C-6a-k, Q-6a-k), à reporter au
@@ -203,11 +203,11 @@ elles par la sauvegarde complète**.
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Étape 0 (recontrôle)** : lire ce qu'ont livré 84-1 et 84-3a (Dépendances) ; citer au Change Log les
+- [x] **T0 — Étape 0 (recontrôle)** : lire ce qu'ont livré 84-1 et 84-3a (Dépendances) ; citer au Change Log les
   lignes lues (entité `VatReturnDocumentRecord`, `lock_for_update_in_tx`, code de décompte introuvable, forme du
   détail, AC-13 déjà fait ou non). `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` sans objet (aucune
   migration).
-- [ ] **T1 — kesh-db, tests d'abord** (AC-4, AC-6, AC-9, AC-13, AC-16 ; **nextest complète obligatoire**)
+- [x] **T1 — kesh-db, tests d'abord** (AC-4, AC-6, AC-9, AC-13, AC-16 ; **nextest complète obligatoire**)
   - [ ] Dépôt `repositories/vat_return_documents.rs` si 84-1 ne l'a pas écrit : `insert_in_tx`
     (reçoit `uploaded_at: NaiveDateTime`, instant de l'horloge injectable, AC-5 : jamais le défaut SQL),
     `find_same_in_tx(company, return, sha)` (sans `kind` : clé unique de 84-1, AC-6), `list_by_return(company, return)`,
@@ -221,7 +221,7 @@ elles par la sauvegarde complète**.
     Le test d'export qui voit la pièce (patron `backup.rs:2700-2726`) est `read_referenced_files_lit_les_pieces_tva`,
     **écrit par 84-1** (C-1-23, d) : aucun second test d'export ici ; le seul test de sauvegarde de cette story est le
     test 12 de bout en bout (Tests prescrits, kesh-api). Si 84-1 ne l'a pas livré à la reprise, l'écrire sous ce nom.
-- [ ] **T2 — kesh-api, primitives** (AC-3, AC-5, AC-10, AC-12)
+- [x] **T2 — kesh-api, primitives** (AC-3, AC-5, AC-10, AC-12)
   - [ ] `document_storage.rs` : `ContentKind`, `detect_content_kind`, `mime_for_ext("xml")`,
     `content_disposition` partagé ; `inbox_import.rs` appelle `detect_content_kind`. La garde
     `appelants_de_store_document_inventaire_clos` (`document_storage.rs:588`) gagne
@@ -229,7 +229,7 @@ elles par la sauvegarde complète**.
     colonne : AC-13).
   - [ ] Contrôle XML bien formé (`quick-xml = "0.42"`, déjà au `Cargo.lock` par `kesh-import/Cargo.toml:14` : seule
     l'arête `kesh-api → quick-xml` s'ajoute) : racine unique, pas de `DOCTYPE`, UTF-8, déséchappement lu (AC-3).
-- [ ] **T3 — kesh-api, routes** (AC-1 à AC-11, AC-14)
+- [x] **T3 — kesh-api, routes** (AC-1 à AC-11, AC-14)
   - [ ] `routes/vat_return_documents.rs` (fichier propre, pour ne pas croiser `routes/vat_returns.rs` de 84-3a) :
     `post_document`, `list_documents`, `get_document` ; les deux lectures appellent des fonctions de
     `services/depots_tva.rs` (84-3a) sous `EXIGENCE_LIRE_DEPOT` (AC-9) ; l'écriture reste au handler (C-3a-12),
@@ -243,17 +243,17 @@ elles par la sauvegarde complète**.
     `VatReturnDocument` pour la liste (AC-9).
   - [ ] Avertissements `{ code, message, details? }` (messages i18n côté serveur ; `details` porté par
     `VAT_DOCUMENT_ALREADY_ATTACHED { existingKind, requestedKind }`).
-- [ ] **T4 — Sauvegarde, côté import** (AC-13) : le troisième triplet de `admin_backup/import.rs:115` est **écrit par
+- [x] **T4 — Sauvegarde, côté import** (AC-13) : le troisième triplet de `admin_backup/import.rs:115` est **écrit par
   84-1** (tableau des interfaces § 1, sauvegarde) ; repris ici seulement si 84-1 ne l'a pas livré (même signalement
   que T1) ; tests de bout en bout (Tests prescrits, kesh-api, 12).
-- [ ] **T5 — Audit, registres, i18n** (AC-8, AC-15) : `audit_labels::ACTIONS`, libellé quatre locales,
+- [x] **T5 — Audit, registres, i18n** (AC-8, AC-15) : `audit_labels::ACTIONS`, libellé quatre locales,
   `audit_route_registry.rs` (une entrée, compteurs recomptés), messages d'erreur quatre locales
   (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/`), `sitesTotal` de `i18n-keys.test.ts` recompté si une clé
   frontend est touchée (aucune attendue : l'écran est 84-6b).
-- [ ] **T6 — Garde de l'AC-16** : `tests/vat_returns_ecritures_closes.rs`.
-- [ ] **T7 — Documentation** (AC-15, AC-17) : `docs/api-external.md`, manuel administration
+- [x] **T6 — Garde de l'AC-16** : `tests/vat_returns_ecritures_closes.rs`.
+- [x] **T7 — Documentation** (AC-15, AC-17) : `docs/api-external.md`, manuel administration
   (`sauvegarde-et-restauration.tex`, `securite.tex`) et utilisateur (sous-section `sec:pieces-depot-tva`) (`.tex`).
-- [ ] **T8 — Gates** au dernier commit de code : `cargo fmt`, clippy workspace, **nextest complète** (place 2),
+- [x] **T8 — Gates** au dernier commit de code : `cargo fmt`, clippy workspace, **nextest complète** (place 2),
   `front.sh` (aucun fichier frontend attendu, mais `lint-i18n-ownership` lit les catalogues), aucun E2E Playwright
   (aucun écran) ; ne déclarer que ce qui a tourné, avec ses chiffres.
 
@@ -529,11 +529,46 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
 
 ### Agent Model Used
 
+Agent de développement (mode non interactif), skill `bmad-dev-story` suivie à la lettre de son prompt.
+
 ### Debug Log References
+
+Journaux des gates sous `kesh-gate-logs/epic-tva/epic-84/e846a/` (hors dépôt).
 
 ### Completion Notes List
 
+- **Étape 0** : voir l'entrée du Change Log du 2026-12-09 (lignes lues et ce qui en est fait).
+- **Écrit** : dépôt `kesh-db` `repositories/vat_return_documents.rs` (`insert_in_tx`, `find_same_in_tx`,
+  `list_by_return`, `find_scoped` ; aucune suppression ni mise à jour ; `uploaded_at` passé par l'appelant) ;
+  `document_storage` : `ContentKind`, `detect_content_kind`, `xml_bien_forme`, `mime_for_ext("xml")`,
+  `content_disposition` partagé (retiré de `imported_supplier_invoices.rs`), `inbox_import::magic_matches` sur
+  `detect_signature` (les seules signatures, sans lecture XML, depuis la revue P1, L4 ; `detect_content_kind` = signatures puis XML) ; route `routes/vat_return_documents.rs` (`post_document`, `list_documents`,
+  `get_document`, `enregistrer_piece_in_tx` publique pour la sonde de verrou) ; lectures au service
+  `depots_tva` (`GenreDePiece`, `PieceDuDepot`, `pieces_du_depot`, `piece_a_servir`,
+  `piece_de_l_enregistrement`, `concordance_avec_l_instantane`) ; cinq codes de refus (`errors.rs`) ; action
+  d'audit ; registre des routes (compteurs recomptés) ; i18n quatre locales ; garde de l'AC-16 ; docs.
+- **Non écrit, déjà livré par 84-1** (AC-13, T1, T4) : la troisième requête de `read_referenced_files`
+  (`backup.rs:651`), le troisième triplet de `ParsedBackup::referenced_files` (`import.rs:121`), la garde
+  `colonnes_storage_path_inventaire_clos` (`backup.rs:2839`) et `read_referenced_files_lit_les_pieces_tva`
+  (`backup.rs:2780`). Ici, le seul test de sauvegarde est le test 12 de bout en bout.
+- **Aucun fichier frontend** ; aucune clé frontend : `sitesTotal` non touché. Aucun écran, donc **aucune capture** (les
+  captures sont de 84-6b, fiche AC-17). Aucun E2E Playwright touché ni neuf (aucune spec à lancer).
+
 ### File List
+
+- `crates/kesh-db/src/repositories/vat_return_documents.rs` (neuf)
+- `crates/kesh-db/src/repositories/mod.rs`, `crates/kesh-db/src/repositories/vat_returns.rs` (`COLONNES_PIECES` en `pub(crate)`)
+- `crates/kesh-db/tests/vat_return_documents_repository.rs` (neuf)
+- `crates/kesh-api/src/routes/vat_return_documents.rs` (neuf), `crates/kesh-api/src/routes/mod.rs`
+- `crates/kesh-api/src/document_storage.rs`, `crates/kesh-api/src/inbox_import.rs`,
+  `crates/kesh-api/src/routes/imported_supplier_invoices.rs`
+- `crates/kesh-api/src/services/depots_tva.rs`, `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/lib.rs`,
+  `crates/kesh-api/src/audit_labels.rs`, `crates/kesh-api/Cargo.toml` (`quick-xml` promue des dev-dependencies)
+- `crates/kesh-api/tests/vat_return_documents_e2e.rs` (neuf), `crates/kesh-api/tests/vat_returns_ecritures_closes.rs`
+  (neuf), `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/api-external.md`, `docs/manual/fr/chapitres/administration/{sauvegarde-et-restauration,securite}.tex`,
+  `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
 
 ## Change Log
 
@@ -713,3 +748,79 @@ rédaction d'origine, et le signal de découpage de la validation P1, n'ont plus
   l'horloge). Statut laissé `drafted` : un MEDIUM, remédié sans toucher la production ; passe suivante à demander.
 
 - **Clôture de la validation au plafond (orchestrateur, 2026-12-07)** — Huit passes faites ; la P8 a rendu un MEDIUM (test de la source de `uploaded_at`) remédié dans la fiche sans toucher la production. Clôture au plafond selon la règle du `CLAUDE.md` (« une validation peut se clore au plafond de huit passes sur des MEDIUM corrigés ») : **recontrôle obligatoire à l'étape 0 du développement**, ligne lue citée au Change Log — test 1 (`uploaded_at` égal à l'horloge arrêtée) et mutation 9, confrontés au code livré par 84-1 (règle des horodatages). Statut `ready-for-dev`.
+
+- **2026-12-09 — Développement, étape 0 (recontrôle, lignes lues)**.
+  (1) **Horloge de `uploaded_at`** (recontrôle exigé par la clôture au plafond) : `routes/vat_return_documents.rs:263`
+  `let uploaded_at = horloge.maintenant().naive_utc();`, lu dans la transaction **après** `lock_for_update_in_tx`
+  (C-0-18), l'horloge étant `&*state.horloge` (`AppState.horloge`, `kesh-api/src/horloge.rs:21`) ; jamais `Utc::now()`
+  ni le défaut SQL. Doc du dépôt de 84-1 (`kesh-db/src/repositories/vat_returns.rs:12-15`) : « `created_at`, `filed_at`
+  et `reopened_at` sont passés par l'appelant » ; `insert_in_tx` de 84-6a reçoit `uploaded_at` au même titre. Test 1 et
+  mutation 9 : `piece_du_portail_jointe_a_un_depot` compare `CAST(uploaded_at AS CHAR)` à l'instant de l'horloge arrêtée.
+  (2) **Entité** `VatReturnDocumentRecord` : `kesh-db/src/entities/vat_return.rs:178` (11 colonnes, `uploaded_at:
+  NaiveDateTime`) — réemployée. (3) **Verrou** `lock_for_update_in_tx(tx, company_id, id) -> VatReturnRecord`
+  (`vat_returns.rs:221`, rangs 1, 2 et 4, sentinelle prise par `sentinelle_et_localisation`) — appelé seul, aucun appel
+  séparé à la sentinelle. (4) **Introuvable** : `AppError::VatReturnNotFound { vat_return_id }` (`errors.rs:1103`,
+  `404 VAT_RETURN_NOT_FOUND`, C-0-10) — la reprise croisée « 84-3a a choisi `404 NOT_FOUND` » est caduque : le code livré
+  est bien `VAT_RETURN_NOT_FOUND`. (5) **AC-13 déjà fait par 84-1** : `backup.rs:651` (troisième requête), `import.rs:121`
+  (troisième triplet), `colonnes_storage_path_inventaire_clos` (`backup.rs:2839`), `read_referenced_files_lit_les_pieces_tva`
+  (`backup.rs:2780`) : rien réécrit ici. (6) **P6** : aucune migration, `grep migrations.len()` sans objet.
+  (7) **Interfaces partagées** § 6 : constante sous la forme exacte (`routes/vat_return_documents.rs`), enveloppe du
+  `POST`, tableau nu, codes de refus et d'avertissement, audit — conformes. (8) **Reprises croisées** : l. 8 (pas de
+  `DELETE`, 405) appliquée ; l. 27 (`VAT_DOCUMENT_MAX_BYTES`, `details { existingKind, requestedKind }`) appliquée ;
+  l. 69 (pièces de la concordance `annual`) : la route ne regarde pas le genre, test
+  `concordance_annuelle_porte_ses_pieces` ; après la fusion de 84-5 (`a4ae2d9c5`, fusion `6212a4c55`), le manuel de
+  84-5 (« Le fichier envoyé et la confirmation du portail se joignent au dépôt comme pièces ») est rendu vrai.
+  (9) Registre : aucune décision C-0-* contredite.
+- **2026-12-09 — Écarts et choix du développement**. **C-6a-18** : la signature PDF de `detect_content_kind` est
+  `%PDF-` (AC-3) ; `inbox_import::magic_matches` la partage et passe de `%PDF` à `%PDF-` (en-tête ISO 32000 ; aucun
+  test ni fichier réel n'est concerné). Alternative : garder `%PDF` à l'import seul (deux règles). Réversible.
+  **C-6a-19** : `Attribute::unescape_value` est dépréciée en quick-xml 0.42 (clippy `-D warnings` la refuserait) :
+  `normalized_value(XmlVersion::Implicit1_0)`, même résolution des entités prédéfinies, est employée ; et les références
+  d'entité, émises à part (`Event::GeneralRef`) depuis 0.39, sont résolues explicitement (caractère ou entité prédéfinie,
+  sinon mal formé) — l'`unescape` du texte de la fiche reste appelé. **C-6a-20** : `details` ajoutés aux refus neufs
+  (`VAT_RETURN_NOT_FILED { vatReturnId, status }`, `VAT_DOCUMENT_TOO_LARGE { maxBytes }`, `VAT_RETURN_DOCUMENT_NOT_FOUND
+  { vatReturnId, documentId }`, `VAT_RETURN_DOCUMENT_GONE { documentId }`), la fiche n'en fixant pas. **C-6a-21** : nom
+  d'origine absent → `piece.<ext>` plutôt qu'un refus. **C-6a-22** : `enregistrer_piece_in_tx` publique (sonde de verrou
+  de la mutation 8 sur la transaction de la route elle-même). Clés des avertissements :
+  `vat-return-document-warning-*` (pas d'espace de noms `warning-`). Tests écrits avant le code mais compilés après
+  (aucune commande cargo permise avant la libération de la cible) : le rouge se constate par les mutations.
+- **2026-12-09 — Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW**, toutes
+  prémisses vérifiées au code. Corrigés (commit `1574614a6`) : **M1** — la garde de l'AC-16 énumérait des formes
+  (motif `UPDATE\s+vat_returns…`) et laissait passer l'upsert, `TRUNCATE`, la suppression multi-tables, la jointure
+  d'un `UPDATE`, les accents graves : réécrite sur le classeur du dépôt `kesh_db::sql_lexical` (`est_ecriture`,
+  `tables_nommees`, `premier_mot_cle`) et l'analyse lexicale partagée `kesh-db/tests/lexique`, liste close par
+  `(fichier, fonction, verbe, table)` insertions comprises, `INSERT … ON DUPLICATE KEY UPDATE` classé à part et
+  jamais admis ; anti-test-muet sur chacune des formes. **L1** blanc avant la déclaration XML refusé (cas ajouté à
+  `xml_bien_forme_refuse`). **L2** nom de l'auteur illisible après le commit : `null` et `warn`, plus de `500` pour
+  une pièce enregistrée. **L3** borne du message tirée de la constante (`{ $maxMib }`, quatre locales, `t_args`) ;
+  `api-external.md` et le manuel gardent « 10 Mio », valeur documentée (accepté). **L4** `detect_signature` (octets de
+  tête seuls) pour l'import de la boîte de réception, `detect_content_kind` = signatures puis XML ; écart à la lettre
+  de l'AC-12 (a) (« `detect_content_kind` remplace `magic_matches` ») : la règle partagée est la même fonction de
+  signatures, l'import ne lit pas en XML ce qu'il refuse ; C-6a-18 vaut pour `detect_signature`. **L5** fiche
+  `review`, T0 à T7 cochées (T8 au relevé des gates). **L6** champ multipart sans nom nommé « (sans nom) ».
+- **2026-12-09 — Revue de code P2** (passe ciblée sur `1574614a6`, modèle B) : **0/0/0/5**. Corrigés : L1 (fiche :
+  statut, cases, entrées P1/P2, Dev Agent Record juste sur `detect_signature`, commité) ; L2 (`taille_bornee` asserte
+  le message exact « … de 10 Mio. » et l'absence de `{`/`$` : la variable résolue ; une borne réécrite en dur à la
+  même valeur reste invisible, accepté) ; L3 (test du champ sans nom par un corps multipart écrit à la main ; le nom
+  `null` après une panne de base, non provocable, accepté sans test) ; L4 (commentaire du détecteur : « la lecture la
+  plus riche », non une union). Renvoyé : L5 (`vat_return_lines` hors de la garde) en texte d'issue au rapport.
+- **2026-12-10 — Gates** (au commit `07ae0bf6a`, dernier commit de code Rust). `cargo fmt --check` vert ;
+  `clippy --workspace --all-targets -D warnings` vert (à `bf84e92ac`, code Rust de `07ae0bf6a` identique hors tests,
+  compilés par la nextest) ; **nextest complète** (profil ci, place 1, base remise à zéro) : **8757 passés, 0 échec**,
+  28 ignorés, 1529 s. nextest ciblée d'abord : deux attentes de test fausses corrigées (`07ae0bf6a` : repli ASCII de
+  « été » qui garde le « t » ; le doublon d'un `xml_sent` différent porte aussi `VAT_XML_SENT_DIFFERS`, AC-7 ; le refus
+  d'import d'une pièce altérée est le refus existant, au message générique, la pièce n'étant nommée qu'au journal du
+  serveur — écart au test 12 de la fiche, qui la voulait nommée dans la réponse). **Mutations** (relevées sur les
+  binaires ciblés, journaux `e846a/mut/`) : 1 (extension) → test 4 ; 2 (filtre `vat_return_id`) → test 9 et
+  `pieces_listees_par_societe_et_decompte` ; 3 (filtre `company_id` de la liste) → `pieces_listees_par_societe_et_decompte`
+  seul (le test 9 passe : le décompte est contrôlé par société avant la liste) ; 4 (toujours `true`) → tests 2 et 3 ;
+  5 (refus du XML différent) → tests 2 et 3 ; 7 (entité ignorée) → `xml_bien_forme_refuse` et test 4 ; 9 (heure système)
+  → test 1. Non rejouées : 6 (code de 84-1, tenu par `read_referenced_files_lit_les_pieces_tva`) et 8 (sonde verte
+  sans mutation, deux tests). **Gate frontend** (`front.sh 6a final`) : check vert, lint-i18n-ownership vert, build
+  vert, **test:unit rouge : 2 échecs / 8417** (`vat-refusals.test.ts` : la garde du tableau des codes `VAT_*` de la § 10
+  de `api-external.md` ne connaissait pas les cinq refus neufs) ; corrigé (codes ajoutés à `AUTRES_CODES_VAT`,
+  commit suivant) **sans relance** (pause demandée par l'orchestrateur) : le gate frontend reste à rejouer. Aucun E2E :
+  aucune spec ni aucun écran touchés. T8 non cochée tant que le gate frontend n'a pas été rejoué.
+- **2026-12-10 — Gate frontend rejoué** (`front.sh 6a final2`, à `5b75b5278`, npm seul) : check, lint-i18n-ownership,
+  build verts ; **test:unit 8417/8417** (473 fichiers). T8 cochée : tous les gates du dernier commit de code sont verts
+  (nextest complète 8757/8757 à `07ae0bf6a`, code Rust inchangé depuis ; aucun E2E, aucune spec ni écran touchés).

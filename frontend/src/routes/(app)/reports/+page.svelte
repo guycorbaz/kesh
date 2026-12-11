@@ -19,7 +19,6 @@
 	import TrialBalanceView from '$lib/features/reports/TrialBalanceView.svelte';
 	import GeneralLedgerView from '$lib/features/reports/GeneralLedgerView.svelte';
 	import JournalReportView from '$lib/features/reports/JournalReportView.svelte';
-	import VatReportView from '$lib/features/reports/VatReportView.svelte';
 	import GroupingControls from '$lib/features/reports/GroupingControls.svelte';
 	import {
 		groupingParamsOf,
@@ -42,7 +41,6 @@
 		getProjectExpenses,
 		getProjectReturn,
 		getTrialBalance,
-		getVatReport,
 		getGeneralLedger,
 		downloadGeneralLedger,
 		getAgedReceivables,
@@ -68,8 +66,6 @@
 	import ProjectReturnView from '$lib/features/reports/ProjectReturnView.svelte';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
-	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	// fx-filtre-comptes : exempté — rapports (consultation, comptes en devise compris).
 	import { letterableAccountIds as letterableIdsOf } from '$lib/features/open-items/open-items';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -87,10 +83,8 @@
 		ReportQuery,
 		ReportType,
 		TrialBalanceDto,
-		VatReportDto,
 		GeneralLedgerDto,
 		LedgerQuery,
-		AccountRef,
 		AgedReceivablesDto,
 		GroupedRowBase,
 		GroupingParams,
@@ -186,36 +180,7 @@
 	// Story 55-2 (AC-4, C-55-2-3) — numéro → compte, de la même liste : les contreparties du grand livre (des
 	// numéros seuls) deviennent des liens ; recalculée quand la liste arrive après le rapport.
 	const accountIdByNumber = $derived(new Map(accounts.map((a) => [a.number, a.id])));
-	const accountById = $derived(new Map(accounts.map((a) => [a.id, a])));
 
-	// Story 55-2 (AC-6, D7) — les comptes de TVA désignés (réglages de facturation, tout rôle), lus UNE fois,
-	// au premier affichage d'un décompte TVA (génération, adresse, Retour, clic sur l'onglet qui le montre) ;
-	// aucune lecture tant qu'aucun décompte n'est affiché. En échec : silence, la ligne des comptes est omise,
-	// et la lecture se refait au PROCHAIN affichage (retour sur l'onglet, nouveau décompte ; Story 55-4, L8) —
-	// jamais en boucle : `vatSettingsRequested` n'est pas un `$state`, sa remise à faux dans le `catch`, hors de
-	// l'effet, ne le relance pas ; seul un changement de ses dépendances le fait.
-	let vatSettings = $state<InvoiceSettingsResponse | null>(null);
-	let vatSettingsRequested = false;
-	$effect(() => {
-		if (activeTab !== 'vat' || vatReport === null || hiddenByMenu || vatSettingsRequested) return;
-		vatSettingsRequested = true;
-		getInvoiceSettings()
-			.then((s) => (vatSettings = s))
-			.catch(() => {
-				vatSettings = null;
-				vatSettingsRequested = false;
-			});
-	});
-	/** Un compte désigné résolu par la liste des comptes ; non désigné ou absent de la liste : `null`. */
-	function accountRefOf(id: number | null | undefined): AccountRef | null {
-		if (id == null) return null;
-		const a = accountById.get(id);
-		return a ? { id: a.id, number: a.number } : null;
-	}
-	const vatAccounts = $derived({
-		payable: accountRefOf(vatSettings?.defaultVatPayableAccountId),
-		recoverable: accountRefOf(vatSettings?.defaultVatRecoverableAccountId),
-	});
 	// Story 9-2a — flag dédié pour l'export (PAS partagé avec `loading` qui contrôle
 	// uniquement `generate()`). Pass 1 ECH-H2 + AC #36 + Pass 2 AA2-C1.
 	let exporting = $state(false);
@@ -224,7 +189,6 @@
 	let incomeStatement = $state<IncomeStatementDto | null>(null);
 	let trialBalance = $state<TrialBalanceDto | null>(null);
 	let journalReport = $state<JournalReportDto | null>(null);
-	let vatReport = $state<VatReportDto | null>(null);
 
 	// P20 — race guard : sequence counter pattern (cf. ReconciliationProposals).
 	let genSeq = 0;
@@ -841,14 +805,6 @@
 					}
 					break;
 				}
-				case 'vat': {
-					const result = await getVatReport(query);
-					if (mySeq === genSeq) {
-						vatReport = result;
-						accept();
-					}
-					break;
-				}
 			}
 		} catch (e) {
 			failureIfCurrent(mySeq, myTab, e);
@@ -875,8 +831,6 @@
 				return trialBalance !== null;
 			case 'journals':
 				return journalReport !== null;
-			case 'vat':
-				return vatReport !== null;
 			case 'general-ledger':
 				return generalLedger !== null;
 			case 'aged-receivables':
@@ -945,8 +899,6 @@
 				return trialBalance?.period ?? null;
 			case 'journals':
 				return journalReport?.period ?? null;
-			case 'vat':
-				return vatReport?.period ?? null;
 			default:
 				// 'project-expenses' — géré via son propre chemin (projectExpenses).
 				return null;
@@ -1137,9 +1089,8 @@
 	const tabs: { id: TabId; labelKey: string; fallback: string }[] = [
 		{ id: 'balance-sheet', labelKey: 'reports-balance-sheet', fallback: 'Bilan' },
 		{ id: 'income-statement', labelKey: 'reports-income-statement', fallback: 'Compte de résultat' },
-		{ id: 'trial-balance', labelKey: 'reports-trial-balance', fallback: 'Balance' },
+		{ id: 'trial-balance', labelKey: 'reports-trial-balance', fallback: 'Balance des comptes' },
 		{ id: 'journals', labelKey: 'reports-journals', fallback: 'Journaux' },
-		{ id: 'vat', labelKey: 'reports-vat', fallback: 'TVA' },
 		{
 			id: 'project-expenses',
 			labelKey: 'reports-project-expenses',
@@ -1314,7 +1265,16 @@
 		untrack(() => {
 			if (search === lastHandledKey) return;
 			lastHandledKey = search;
-			applyUrl(new URLSearchParams(search));
+			const sp = new URLSearchParams(search);
+			// Story 83-6 (AC-4, C-2-10) — l'onglet TVA (l'ancien rapport par taux) est retiré : une ancienne
+			// adresse (signet, lien partagé) mène au décompte, sans paramètre (les dates d'exercice ne se
+			// traduisent pas en période de TVA), et remplace l'entrée d'historique. Avant la lecture de l'URL :
+			// `parseReportUrl` ignorerait l'onglet inconnu et ouvrirait le Bilan.
+			if (sp.get('tab') === 'vat') {
+				void goto('/vat', { replaceState: true });
+				return;
+			}
+			applyUrl(sp);
 		});
 	});
 
@@ -1812,8 +1772,6 @@
 					<TrialBalanceView dto={trialBalance} {onToggleGroup} fiscalYears={data.fiscalYears} />
 				{:else if activeTab === 'journals' && journalReport}
 					<JournalReportView dto={journalReport} fiscalYears={data.fiscalYears} />
-				{:else if activeTab === 'vat' && vatReport}
-					<VatReportView dto={vatReport} fiscalYears={data.fiscalYears} {vatAccounts} />
 				{:else if activeTab === 'project-expenses' && projectExpenses}
 					<ProjectExpensesView report={projectExpenses} period={projectExpensesPeriod} />
 				{:else if activeTab === 'project-return' && projectReturn}

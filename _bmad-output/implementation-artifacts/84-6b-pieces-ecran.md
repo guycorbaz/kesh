@@ -1,6 +1,6 @@
 # Story 84-6b : Les pièces du dépôt, l'écran
 
-Status: ready-for-dev
+Status: done
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-07 en mode non
 interactif ; les choix sont écrits sous « Choix autonomes et questions produit » (C-6b-k, Q-6b-k), à reporter au
@@ -219,7 +219,7 @@ ajouter.
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Étape 0 (recontrôle des Dépendances)**, lignes lues citées au Change Log : forme livrée des réponses
+- [x] **T0 — Étape 0 (recontrôle des Dépendances)**, lignes lues citées au Change Log : forme livrée des réponses
   de 84-6a après C-0-11 (`{ document: VatReturnDocument, duplicate, xmlMatchesSnapshot, warnings }` du `POST`,
   tableau nu du `GET`, `sizeBytes`, `xmlMatchesSnapshot` de `VatReturnDocument`, `details` des avertissements, codes),
   présence de `pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize = 10 * 1024 * 1024;` dans
@@ -232,25 +232,25 @@ ajouter.
   section `api-external.md` de 84-6a, présence des trois tables de 84-1 dans `TABLES_TO_TRUNCATE`
   (`kesh-db/src/backup.rs`, la remise à zéro de `seedTestState`). Toute divergence : adapter cette fiche au Change
   Log, sans toucher au serveur.
-- [ ] **T1 — Tests d'abord** (Vitest, rouges sans le code) : `vat-return-documents.test.ts`,
+- [x] **T1 — Tests d'abord** (Vitest, rouges sans le code) : `vat-return-documents.test.ts`,
   `VatReturnDocumentsPanel.test.ts` (AC-1 à AC-13).
-- [ ] **T2 — Types et appels** (`vat-returns/vat-return-documents.types.ts`, `vat-return-documents.api.ts`) :
+- [x] **T2 — Types et appels** (`vat-returns/vat-return-documents.types.ts`, `vat-return-documents.api.ts`) :
   `listVatReturnDocuments`, `addVatReturnDocument`, `downloadVatReturnDocument` ; types `VatReturnDocument`,
   `VatReturnDocumentKind`, `VatReturnWarning`. (AC-6, AC-9)
-- [ ] **T3 — Règles pures** : `vat-return-documents.ts` (constantes `VAT_DOCUMENT_MAX_BYTES` et
+- [x] **T3 — Règles pures** : `vat-return-documents.ts` (constantes `VAT_DOCUMENT_MAX_BYTES` et
   `VAT_DOCUMENT_UPLOAD_TIMEOUT_MS`, `checkDocumentFile`, `defaultKind`, `acceptFor`, tables de libellés) ;
   `canWriteVatReturns` réemployé de `vat-returns-access.ts` et `shortHash` réemployée de `vat-returns-labels.ts` (84-3b, C-6b-5), toutes deux
   non recréées. (AC-3, AC-8, AC-9, AC-11)
-- [ ] **T4 — Composant** `VatReturnDocumentsPanel.svelte` (props `returnId`, `status`, `onStale`) ; montage dans
+- [x] **T4 — Composant** `VatReturnDocumentsPanel.svelte` (props `returnId`, `status`, `onStale`) ; montage dans
   `VatFilingPanel.svelte` (repère `<!-- 84-6b : pièces -->` de la lecture seule, et branche du brouillon ; `onStale`
   = le rappel `onStale()` de l'hôte) et dans `VatAnnualReconciliation.svelte` (repère
   `<!-- 84-6b : pièces (concordance) -->` : concordance déposée, brouillon de concordance) — une ligne chacun. (AC-1 à AC-12)
-- [ ] **T5 — i18n** quatre locales, `MOTIFS_DYNAMIQUES`, `sitesTotal` recompté (AC-13).
-- [ ] **T6 — E2E** `frontend/tests/e2e/vat-return-documents.spec.ts` (ci-dessous).
-- [ ] **T7 — Manuel** (AC-14).
-- [ ] **T8 — Captures** (AC-15).
-- [ ] **T9 — Mutations** jouées et consignées (rouge constaté, code rétabli).
-- [ ] **T10 — Gates** au dernier commit de code : `front.sh 6b final` (check, lint-i18n-ownership, test:unit,
+- [x] **T5 — i18n** quatre locales, `MOTIFS_DYNAMIQUES`, `sitesTotal` recompté (AC-13).
+- [x] **T6 — E2E** `frontend/tests/e2e/vat-return-documents.spec.ts` (ci-dessous).
+- [x] **T7 — Manuel** (AC-14).
+- [x] **T8 — Captures** (AC-15).
+- [x] **T9 — Mutations** jouées et consignées (rouge constaté, code rétabli).
+- [x] **T10 — Gates** au dernier commit de code : `front.sh 6b final` (check, lint-i18n-ownership, test:unit,
   build) et `place.sh 2 e2e.sh 6b final <port> vat-return-documents.spec.ts` (`<port>` : un port libre, jamais 8888
   ni 8889 — `e2e.sh` refuse un port déjà servi ; + les specs de 84-3b et de 84-5 touchées par le montage, `vat-returns.spec.ts` et `vat-annual-reconciliation.spec.ts`). Aucun fichier Rust :
   la nextest n'est pas exigée par cette story ; la déclarer « non lancée ». Ne déclarer que ce qui a tourné, avec ses
@@ -520,11 +520,91 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-84/e846b/` : `vitest-rouge.log` (rouge
+constaté, trois fichiers de test sans leurs modules), `vitest-1.log` à `vitest-3.log`,
+`vitest-i18n*.log`, `check.log`, `lint.log`, `mut1.log` à `mut10.log`.
 
 ### Completion Notes List
 
+- **Gates réellement exécutés** (sans cargo : la cible de l'epic est prise par 84-6a, contrainte de la
+  station ; aucune commande cargo, nextest, `front.sh`, `npm run build` ni E2E lancée à ce stade) :
+  - Vitest ciblé `src/lib/features/vat-returns`, `src/lib/shared`, `src/lib/features/vat-form`
+    (`vitest-3.log`) : **1046 passés, 1 rouge sur 1047**, 80 fichiers — le rouge est la garde de la
+    borne de taille (AC-8), qui lit `crates/kesh-api/src/routes/vat_return_documents.rs`, livré par
+    84-6a et absent de cette branche tant que 84-6a n'y est pas fusionnée : elle échoue, comme la
+    fiche l'exige (« elle ne saute jamais »). Elle a été vérifiée à vide sur la source de 84-6a lue
+    par `git show story/84-6a-pieces-serveur:…` (`pub(crate) const VAT_DOCUMENT_MAX_BYTES: usize =
+    10 * 1024 * 1024;`, une seule déclaration) et sur ses trois textes synthétiques.
+  - `npm run check` : 0 erreur, 31 avertissements, aucun dans `vat-returns/` (`check.log`).
+  - `npm run lint-i18n-ownership` : PASS (`lint.log`).
+  - **Non lancés à cette date** : nextest, `front.sh 6b final`, E2E, captures — en attente de
+    `cible-libre-6b` et de la fusion de 84-6a dans la branche. *(Lancés le 2026-12-10, ci-dessous.)*
+- **Gates finals, 2026-12-10, après la fusion de `epic/tva-4-depots` (tête `9026c6ae5`, 84-6a et
+  release v0.26.0)**, au dernier commit de code `13815eb1e` :
+  - `cargo fmt --all -- --check` : vert ; `cargo clippy --workspace --all-targets -D warnings`
+    (`e846b/clippy.log`) : vert, 0 avertissement.
+  - nextest complète, profil ci, place 1 (dev2, base remise à zéro par `nextest.sh`), au commit de
+    fusion `fd775cc44` (`e846b/final.log`) : **8808 exécutés, 8808 passés**, 28 ignorés. Le commit
+    `13815eb1e` ne touche qu'un fichier Svelte (aucun Rust).
+  - `front.sh 6b final2` au commit `13815eb1e` : check 0 erreur (31 avertissements, aucun dans
+    `vat-returns/`), lint-i18n-ownership PASS, test:unit **8918/8918** (507 fichiers), build vert.
+    Le premier passage (`final`, au commit précédent) avait rendu 1 rouge sur 8918 : la garde #1953
+    (`montants-sans-intl.test.ts`) refusait l'`Intl.NumberFormat` du correctif L1, remplacé par
+    `formatSwissAmount` (le nombre d'octets s'écrit « 10’485’760 »).
+  - E2E partiel, place 1, port 3849 (`e846b/e2e-final/`) : `vat-return-documents.spec.ts` (6 tests),
+    `vat-returns.spec.ts`, `vat-annual-reconciliation.spec.ts` : **8 passés sur 8**.
+  - Captures (thème clair) a à j sous `kesh-gate-logs/epic-tva/epic-84/84-6b/captures/` (hors dépôt),
+    produites par l'E2E. Limite vue sur la capture (f) : à la largeur de la capture, le tableau des
+    pièces défile horizontalement (`overflow-x-auto`) ; les colonnes *Empreinte* et *Télécharger* sont
+    hors du cadre de l'image, non de l'écran.
+  - Volets E2E des mutations 2, 3 et 8 : couverts par les tests E2E 4, 3 et 1, verts sur le code
+    rétabli (mutations non rejouées en E2E).
+- **Mutations** (T9), chacune appliquée à l'outil d'édition, rouge constaté, code rétabli par
+  `git checkout --` du fichier : (1) `>=` → « exactement la borne → ok » et « exactement la borne :
+  envoyé » rouges ; (2) XML différent non signalé → AC-4 « false » rouge ; (3) formulaire pour
+  Consultation → AC-11 rouge ; (4) bouton « Supprimer » → AC-5 rouge ; (5) réponse périmée non
+  ignorée → AC-2 rouge ; (6) envoi sans `retry: false` ni délai → AC-9 (client) rouge ; (7) issue
+  inconnue sans relecture → AC-10 rouge ; (8) `VAT_DOCUMENT_ALREADY_ATTACHED` ignoré → AC-9 rouge ;
+  (9) garde qui rend la borne quand la déclaration manque → « échoue sur une déclaration absente »
+  rouge ; (10) panneau retiré de `VatAnnualReconciliation` → AC-1 (concordance) rouge. Les volets
+  E2E des mutations 2, 3 et 8 attendent l'E2E.
+- `grep -rn '{@html' frontend/src/lib/features/vat-returns` : seules des mentions en commentaire
+  (`VatReturnFiledView`, `VatReturnReopenDialog`) ; aucune directive. Gardé par
+  `vat-return-documents.test.ts` (commentaires exclus).
+- Inventaire des sites qui écrivent : un seul appel à `addVatReturnDocument`, dans le panneau ;
+  aucun `/payment` dans les fichiers de la story ; aucun `apiClient.delete|put|patch` vers
+  `/documents` (garde Vitest).
+- i18n : 29 clés `vat-returns-documents-*` dans les quatre catalogues (bloc `# Story 84-6b`),
+  traductions réelles ; `MOTIFS_DYNAMIQUES` 27 → 29 préfixes, `sitesGabarit` 28 → 30,
+  `sitesTotal` 5173 → **5201** relevé par la garde (« expected 5201 to be 5173 ») ;
+  `i18n-libelle-en-dur.test.ts` : candidates 238 → **241**, `conforme` 211 → 214, relevés par la
+  garde.
+
 ### File List
+
+Neufs :
+- `frontend/src/lib/features/vat-returns/VatReturnDocumentsPanel.svelte`
+- `frontend/src/lib/features/vat-returns/VatReturnDocumentsPanel.test.ts`
+- `frontend/src/lib/features/vat-returns/vat-return-documents.ts`
+- `frontend/src/lib/features/vat-returns/vat-return-documents.test.ts`
+- `frontend/src/lib/features/vat-returns/vat-return-documents.api.ts`
+- `frontend/src/lib/features/vat-returns/vat-return-documents.api.test.ts`
+- `frontend/src/lib/features/vat-returns/vat-return-documents.types.ts`
+- `frontend/tests/e2e/vat-return-documents.spec.ts`
+
+Modifiés :
+- `frontend/src/lib/features/vat-returns/VatFilingPanel.svelte` (deux montages : lecture seule, brouillon)
+- `frontend/src/lib/features/vat-returns/VatAnnualReconciliation.svelte` (deux montages : déposée, brouillon)
+- `frontend/src/lib/features/vat-returns/VatFilingSection.svelte` (vue d'une version passée, D-6b-1)
+- `frontend/src/lib/features/vat-returns/{VatFilingPanel,VatFilingPanel.correction,VatFilingSection,VatFilingSection.correction,VatAnnualReconciliation}.test.ts` (simulation du client des pièces ; tests de montage)
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/vat-annual-reconciliation.spec.ts` (commentaire d'en-tête seulement)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
 
 ## Change Log
 
@@ -613,3 +693,125 @@ modules, plus un chapitre du manuel ; aucun crate Rust. Pas de découpage ; la s
   « Abréviation d'empreinte » (déjà à jour) : registre à corriger par l'orchestrateur. Statut laissé `drafted` : un
   MEDIUM ouvert, dans 84-3b.
 - 2026-12-07 — **Validation P5** (« Validation P5 (ciblée sur la P4) », passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de la P4 (commit `cd79f17ee`). **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW, corrigé.** Le MEDIUM de la P4 (84-3b n'exporte pas `shortHash`) est levé : 84-3b le livre en C-3b-14 (validation P6 de 84-3b, `7325c37a6`), en AC-8, en T3 et par un test Vitest dans `vat-returns-labels.test.ts` ; la décision de l'orchestrateur (84-6b réemploie, ne recrée pas) concorde avec cette fiche. LOW, corrigé : la fiche ne nommait pas le fichier de l'export (AC-3 l. 91-92, T3 l. 242, test l. 266, Dépendances 84-3b l. 412, C-6b-5 l. 471), et la phrase « qui ne la nomme pas encore » était devenue fausse ; remplacée par le renvoi à `vat-returns-labels.ts` et à C-3b-14. Grep de la valeur après patch (`shortHash`, `abréviation`, `vat-returns-labels`, « ne la nomme pas ») : aucun résidu dans cette fiche. Vérifié aux fiches sœurs sans écart : `canWriteVatReturns` (84-3b l. 203) et `fileVatReturnViaApi` (84-3b l. 212) nommés et exportés là-bas ; `VAT_DOCUMENT_MAX_BYTES` (84-6a AC-2, l. 54) inchangé. Axes non exercés : pas de compilation, pas de test, pas de lecture du code de 84-3b ni de 84-6a (fiches non développées). **À reprendre ailleurs** (hors fiche, rapport) : `epic-84-choix-autonomes.md`, C-6b-5, à vérifier au registre contre C-3b-14. Statut : `ready-for-dev` (aucun finding au-dessus de LOW).
+- 2026-12-09 — **Développement (étape 0, tests d'abord, code, i18n, manuel, E2E écrite, mutations)**, statut
+  `in-progress`. **T0, lignes lues** (worktree à `a4ae2d9c5`, branche de 84-6a lue par `git show
+  story/84-6a-pieces-serveur:…`, en lecture seule) :
+  - `crates/kesh-api/src/routes/vat_return_documents.rs` (84-6a) : « `pub(crate) const VAT_DOCUMENT_MAX_BYTES:
+    usize = 10 * 1024 * 1024;` », une seule déclaration ; `PieceAjoutee { document, duplicate,
+    xml_matches_snapshot, warnings }` (`rename_all = "camelCase"`) ; avertissements
+    `VAT_DOCUMENT_ALREADY_ATTACHED` (`details: { existingKind, requestedKind }`, seulement quand le genre
+    diffère) et `VAT_XML_SENT_DIFFERS` ; `201` / `200` doublon ; `exiger_un_depot` (brouillon →
+    `409 VAT_RETURN_NOT_FILED`) ; `list_documents` → `Json<Vec<PieceDuDepot>>` (tableau nu) ; `get_document` →
+    `410 VAT_RETURN_DOCUMENT_GONE` (fichier absent ou empreinte différente), `Content-Disposition`
+    par `document_storage::content_disposition`. **Conforme** à la fiche.
+  - `services/depots_tva.rs` (84-6a) : `PieceDuDepot { id, kind, original_filename, mime_type, size_bytes,
+    sha256, uploaded_at: NaiveDateTime, uploaded_by: AuteurDePiece, xml_matches_snapshot: Option<bool> }`,
+    `AuteurDePiece { id, username: Option<String> }`. **Écart mineur** : `username` peut être `null` (non dit
+    par la fiche) → l'écran affiche « — » (testé). `uploadedAt` sans décalage, lu comme UTC par
+    `formatSwissDateTime` (`swiss-date.ts:79`, inchangé).
+  - `errors.rs` (84-6a) l. 1176-1200 : `413 VAT_DOCUMENT_TOO_LARGE`, `400 VAT_DOCUMENT_INVALID_TYPE { kind,
+    detected }`, `404 VAT_RETURN_DOCUMENT_NOT_FOUND`, `410 VAT_RETURN_DOCUMENT_GONE`. Conformes.
+  - `docs/api-external.md` (84-6a) l. 247 et § « Les pièces du dépôt » l. 2975-3030 : routes, rôles,
+    exemple de réponse (`sizeBytes`, `xmlMatchesSnapshot`), `VAT_DOCUMENT_ALREADY_ATTACHED` décrits.
+    Inchangé ici, comme la fiche le dit.
+  - `VatFilingPanel.svelte` (84-3b) l. 12-14 (rappels `onUpdated`/`onStale` passés aux panneaux insérés),
+    l. 527 « `<!-- 84-6b : pièces (brouillon) -->` », l. 646 « `<!-- 84-6b : pièces -->` » ;
+    `vat-returns-access.ts:10` `canWriteVatReturns` ; `vat-returns-labels.ts:236` `shortHash` (« Réemployée
+    par 84-6b ») ; `VatAnnualReconciliation.svelte` l. 593-610 (deux repères `<!-- 84-6b : pièces
+    (concordance) -->`, `filedId`, `draftId`, `relire()`) ; `helpers/vat-form-fixtures.ts:66`
+    `fileVatReturnViaApi` ; `backup.rs` l. 67-69 (trois tables à `TABLES_TO_TRUNCATE`). Conformes.
+  - **Écart D-6b-1** : la fiche dit que la lecture d'une version remplacée (84-4b) rend le panneau « sans
+    autre code » par `VatFilingPanel`. Au code, une version passée s'affiche dans `VatFilingSection.svelte`
+    (l. 309, `<VatReturnFiledView vatReturn={version} …>`), hors de `VatFilingPanel`. Le panneau y est
+    donc monté par une ligne de plus (`status={version.status}`, `onStale` = `reload()` de la section) :
+    sans elle, une pièce ne se joindrait jamais à une version remplacée depuis l'écran (conception § 6.2,
+    84-6a admet `superseded`).
+  - Manuel : `rapports-comptables.tex` `sec:depot-tva` l. 597, `sec:concordance-tva` l. 679 ; 84-6a crée
+    `sec:pieces-depot-tva` **après** `sec:concordance-tva` (diff de sa branche). **Écart D-6b-2** : la
+    sous-section est placée là où 84-6a la met (non juste après `sec:depot-tva`, AC-14), pour ne faire
+    qu'une description ; son texte de règles est repris mot pour mot, une phrase d'introduction près
+    (« Elles se joignent depuis l'écran … ou par l'API »), et l'écran le complète. ⚠️ La fusion de 84-6a
+    dans cette branche donnera un conflit sur ce paragraphe : le résoudre en gardant la version de
+    84-6b, qui contient celle de 84-6a.
+  - `reprises-croisees.md` l. 14-15, 27, 29, 39-40, 49, 58, 69 et `interfaces-partagees.md` § 6 (l. 84-94)
+    et l. 100-104 : lus ; la l. 69 (le manuel de 84-5 promet de joindre les pièces d'une concordance) est
+    rendue vraie par le montage dans `VatAnnualReconciliation` et le renvoi de `sec:concordance-tva`.
+  - **Autres écarts** : (D-6b-3) les tests des hôtes (`VatFilingPanel*.test.ts`, `VatFilingSection*.test.ts`,
+    `VatAnnualReconciliation.test.ts`) simulent désormais le client des pièces, leurs assertions
+    inchangées, et portent les tests de montage de l'AC-1 ; (D-6b-4) clés d'écran que la fiche ne
+    nommait pas : titre, colonnes, légende du genre, zone de dépôt, nom accessible de l'empreinte et
+    du bouton, `vat-returns-documents-empty-file` (« Ce fichier est vide : choisissez la pièce
+    elle-même. ») ; (D-6b-5) tests du client dans un fichier propre, `vat-return-documents.api.test.ts`
+    (forme du `FormData`, options, nom du téléchargement), le composant simulant le client.
+  - **Choix** (à reporter au registre) : **C-6b-15** — la présélection du genre se refait à chaque lecture
+    de la liste tant que l'utilisateur n'a pas choisi lui-même (remise à zéro après un envoi réussi) ;
+    réversible. **C-6b-16** — le contrôle du vide et de la taille se fait dès le choix du fichier
+    (message sous le formulaire, *Joindre* inactif), puis de nouveau au clic ; alternative : au clic
+    seul, écartée (l'utilisateur apprendrait le refus plus tard) ; réversible. **C-6b-17** — deux tables
+    de libellés à clé composée (`vat-returns-documents-kind-<genre>`, `vat-returns-documents-<avertissement>`),
+    le second préfixe gardant les noms de clés de la fiche (`…-already-attached`, `…-xml-differs`) ;
+    la ligne d'un XML différent et la notification passent par la même fonction
+    (`vatDocumentWarningLabel`), une seule traduction.
+  - Questions produit : aucune neuve.
+  - ⚠️ Écart de méthode, signalé : une insertion (`untrack` dans l'effet du panneau) a été faite par un
+    court script de remplacement au lieu de l'outil d'édition ; le résultat est relu et testé ; toutes
+    les autres modifications sont faites à l'outil d'édition.
+  - Gates : voir le Dev Agent Record (Vitest ciblé, `npm run check`, lint i18n, mutations ; front.sh,
+    E2E et captures en attente de `cible-libre-6b` et de la fusion de 84-6a).
+- 2026-12-09 — **Revue de code P1** (passe complète, modèle A, lecture seule ; rapport `84-6b-review-p1.md`) :
+  0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Corrigés en un lot (commit `3b8c0987f`), sans compiler :
+  - **L1** — message de taille contradictoire entre 10,00 et 10,49 Mo décimaux : la borne se dit en Mio
+    et en octets exacts (`vat-returns-documents-too-large` : « dépasse la taille maximale de { $mib } Mio
+    ({ $max } octets) », mêmes variables dans les quatre locales). Test : fichier de 10 486 000 octets,
+    le message ne contient plus « 10,5 Mo ».
+  - **L2** — commentaire de `VatFilingSection.svelte` (version passée « sans geste d'écriture ») amendé :
+    seules ses pièces s'y joignent (D-6b-1).
+  - **L3** — le nom accessible de la zone de dépôt dit le fichier choisi
+    (`vat-returns-documents-file-chosen`). Test : `aria-label` avant et après le choix.
+  - **L4** — bouton *Réessayer* (`vat-returns-documents-retry`) sur l'erreur de lecture ; le formulaire
+    d'ajout ne paraît qu'une fois la liste lue. Test : erreur → pas de formulaire → *Réessayer* → liste
+    et formulaire ; le test du `returnId` changé en vol attend le formulaire du nouveau décompte.
+  - **L5** — `VAT_DOCUMENT_ALREADY_ATTACHED` sans `details.existingKind` textuel : repli sur le message du
+    serveur. Test dans `vat-return-documents.test.ts`.
+  - **L6** — garde de la borne rouge jusqu'à la fusion de 84-6a : laissée (échec voulu, C-6b-11), à
+    rejouer à l'intégration avec les gardes i18n.
+  - i18n : `sitesTotal` 5201 → **5203**, relevé par la garde (« expected 5203 to be 5201 ») ; 31 clés
+    `vat-returns-documents-*` par locale. *(Annoté le 2026-12-10, revue P2 F1 : faux à sa date —
+    `grep -c '^vat-returns-documents-'` rend **32** dans chacune des quatre locales, 30 + 2 neuves.)*
+  - Gates du lot (sans cargo) : Vitest vat-returns + shared + vat-form (`vitest-p1.log`) : 1049 passés,
+    2 rouges sur 1051 avant le recompte de `sitesTotal` ; après (`vitest-p1b.log` : gardes i18n, règles,
+    panneau) : 132 passés, 1 rouge sur 133, la garde L6 seule *(annoté le 2026-12-10, revue P2 F3 : ce
+    journal ne nomme que le fichier rouge ; que `i18n-keys.test.ts` ait passé après le recompte n'y est
+    pas vérifiable — c'est le rejeu `vitest-fusion2.log`, au reporter `verbose`, qui l'établit après la
+    fusion de 84-6a, onze tests de `i18n-keys.test.ts` nommés verts)* ; `npm run check` : 0 erreur. Les tests de
+    L1, L3, L4, L5 assertent la forme neuve et rougiraient sans leur correctif. Grep de « 10,5 Mo » dans
+    l'écran : seule la colonne de taille d'une pièce de 10 500 000 octets (test AC-3), juste.
+  - Une passe ciblée sur ce lot reste à faire (le correctif touche la production).
+- 2026-12-10 — **Revue de code P2** (ciblée sur le lot de la P1, modèle B ; rapport
+  `84-6b-review-p2.md`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW. Traités : **F1** (le Change Log de la P1
+  disait 31 clés par locale ; il y en a 32) et **F3** (le journal `vitest-p1b.log` ne nomme pas les
+  fichiers verts) par deux annotations datées dans l'entrée de la P1 (`3f52638a6`), F3 levé par le
+  rejeu `vitest-fusion2.log` au reporter `verbose`. Non traités : **F2** (la condition du repli de
+  L5 nomme le code `VAT_DOCUMENT_ALREADY_ATTACHED` en plus de la table ; facultatif, sans défaut
+  fonctionnel, laissé) ; **F4** (division entière de `maxMib` côté 84-6a, latente tant que la borne
+  est un multiple de 1 Mio ; hors de cette story).
+- 2026-12-10 — **Fusion de `epic/tva-4-depots`** (tête `9026c6ae5` : 84-6a, release v0.26.0 des
+  Epics 81-83, gels 88, jetons de 98-2) dans la branche (`fd775cc44`). Conflits : quatre catalogues
+  (les deux blocs gardés, 84-6a puis 84-6b) ; manuel `sec:pieces-depot-tva` (version de 84-6b, qui
+  contient le texte de 84-6a, D-6b-2) ; compteurs relevés par les gardes après la fusion, non
+  additionnés : `sitesTotal` **5226** (« expected 5226 to be 5196 »), candidates des libellés en dur
+  **242**, `conforme` **215** (« expected 242 to be 239 »). Après la fusion : la garde de la borne
+  (L6) est verte (elle lit la source de 84-6a) ; l'encart du XML différent prend les jetons de la
+  release (`border-warning`, `bg-warning-soft`, `text-warning`, comme `VatReturnXmlButton`) ;
+  l'assistant `espaces` du test du panneau n'écrit plus d'espace fin (garde G1 de
+  `gardes-assertions.test.ts`, classe `\s`) — ce changement de deux lignes a été appliqué par une
+  copie d'un fichier préparé (`awk`, diff relu), l'outil d'édition ne sachant pas viser les espaces
+  insécables littéraux : écart de méthode signalé.
+- 2026-12-10 — **Correctif de gate** (`13815eb1e`) : la garde #1953 (`montants-sans-intl.test.ts`)
+  interdit `Intl.NumberFormat` hors de deux exemptions ; le nombre d'octets du message de L1 passe par
+  `formatSwissAmount(new Big(…), 0)` (« 10’485’760 octets »), le formateur de Kesh.
+- 2026-12-10 — **Règle d'interface du 10.12** (formulaire de quatre champs ou plus dans un panneau de
+  la page) : vérifiée — le panneau des pièces est une section de la page (deux champs : genre et
+  fichier), jamais une fenêtre ; aucun dialogue.
+- 2026-12-10 — **Gates finals** au dernier commit de code `13815eb1e` : voir le Dev Agent Record
+  (fmt, clippy, nextest 8808/8808, front.sh 8918/8918, E2E 8/8, captures a à j). Statut **`review`**.

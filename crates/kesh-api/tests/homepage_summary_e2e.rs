@@ -73,6 +73,25 @@ impl TestApp {
         resp.json().await.unwrap()
     }
 
+    /// La synthèse avec une chaîne de requête : statut et corps bruts.
+    async fn summary_with(&self, jwt: &str, query: &str) -> (u16, String) {
+        let resp = self
+            .client
+            .get(self.url(&format!("{ROUTE}?{query}")))
+            .bearer_auth(jwt)
+            .send()
+            .await
+            .unwrap();
+        (resp.status().as_u16(), resp.text().await.unwrap())
+    }
+
+    /// Comme [`Self::summary_with`], `200` exigé et corps lu en JSON.
+    async fn summary_ok(&self, jwt: &str, query: &str) -> Value {
+        let (status, body) = self.summary_with(jwt, query).await;
+        assert_eq!(status, 200, "{query} : {body}");
+        serde_json::from_str(&body).unwrap()
+    }
+
     /// Les deux totaux du compte de résultat d'un exercice.
     async fn income_totals(&self, jwt: &str, fy_id: i64) -> (Decimal, Decimal) {
         let body: Value = self
@@ -1540,4 +1559,308 @@ async fn mirror_leaves_the_homepage_on_real_balances(pool: MySqlPool) {
         rev - exp,
         dec_of(&b["totalRevenues"]) - dec_of(&b["totalExpenses"])
     );
+}
+
+// ============================================================
+// Story 95-5 (#1951) — l'exercice choisi : `fiscalYearId`, `defaultFiscalYear`
+// ============================================================
+
+/// Un exercice de plus, `N+1`, immédiatement après celui du montage.
+async fn next_year(c: &Ctx, pool: &MySqlPool) -> i64 {
+    let start = year_start().checked_add_months(Months::new(12)).unwrap();
+    let end = last_day_before(start.checked_add_months(Months::new(12)).unwrap());
+    new_fy(pool, c.user_id, c.company_id, "N+1", start, end).await
+}
+
+/// AC10 — `fiscalYearId` rend la synthèse de cet exercice, clos, passé ou à venir.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn fiscal_year_id_serves_closed_past_and_future(pool: MySqlPool) {
+    let c = setup(&pool, "choix").await;
+    let prev = c.previous_year(&pool).await;
+    let next = next_year(&c, &pool).await;
+    let (u, co) = (c.user_id, c.company_id);
+    c.charge(&pool, month_k(0), c.expense, dec!(40)).await;
+    post(
+        &pool,
+        u,
+        c.fy_id,
+        co,
+        month_k(1),
+        c.bank,
+        c.revenue,
+        dec!(900),
+    )
+    .await;
+    let past_date = year_start().checked_sub_months(Months::new(2)).unwrap();
+    post(&pool, u, prev, co, past_date, c.expense, c.bank, dec!(15)).await;
+    fiscal_years::close(&pool, u, co, prev).await.unwrap();
+    fiscal_years::close(&pool, u, co, c.fy_id).await.unwrap();
+    let app = spawn_app(pool).await;
+
+    // Clos, et celui du jour : ses chiffres égalent le compte de résultat.
+    let b = app
+        .summary_ok(&c.jwt, &format!("fiscalYearId={}", c.fy_id))
+        .await;
+    assert_eq!(b["state"], "open", "{b}");
+    assert_eq!(b["fiscalYear"]["id"], c.fy_id, "{b}");
+    assert_eq!(b["asOf"], today().to_string(), "asOf reste le jour : {b}");
+    assert_eq!(dec_of(&b["totalExpenses"]), dec!(40), "{b}");
+    assert_eq!(dec_of(&b["totalRevenues"]), dec!(900), "{b}");
+    assert_invariant(&app, &c.jwt, &b).await;
+
+    // Clos et passé.
+    let b = app
+        .summary_ok(&c.jwt, &format!("fiscalYearId={prev}"))
+        .await;
+    assert_eq!(b["fiscalYear"]["id"], prev, "{b}");
+    assert_eq!(b["months"].as_array().unwrap().len(), 12, "{b}");
+    assert_eq!(dec_of(&b["totalExpenses"]), dec!(15), "{b}");
+    assert_invariant(&app, &c.jwt, &b).await;
+
+    // À venir : synthèse à zéro, mais `state` vaut `open`.
+    let b = app
+        .summary_ok(&c.jwt, &format!("fiscalYearId={next}"))
+        .await;
+    assert_eq!(b["state"], "open", "{b}");
+    assert_eq!(b["fiscalYear"]["id"], next, "{b}");
+    assert_eq!(dec_of(&b["totalExpenses"]), Decimal::ZERO, "{b}");
+    assert_eq!(b["asOf"], today().to_string(), "{b}");
+}
+
+/// AC12 — chaque refus de `fiscalYearId` a son jumeau qui réussit, et n'écrit rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn fiscal_year_id_refusals_and_their_twins(pool: MySqlPool) {
+    let a = setup(&pool, "ra").await;
+    let z = setup(&pool, "rz").await;
+    let audit = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM audit_log")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let app = spawn_app(pool.clone()).await;
+    let before = audit().await;
+
+    // Les jumeaux d'abord : l'exercice de la société.
+    let ok = app
+        .summary_ok(&a.jwt, &format!("fiscalYearId={}", a.fy_id))
+        .await;
+    assert_eq!(ok["fiscalYear"]["id"], a.fy_id, "{ok}");
+
+    for bad in ["0", "-4"] {
+        let (s, body) = app
+            .summary_with(&a.jwt, &format!("fiscalYearId={bad}"))
+            .await;
+        assert_eq!(s, 400, "{bad} : {body}");
+        let v: Value = serde_json::from_str(&body).expect("corps JSON");
+        assert_eq!(v["error"]["code"], "VALIDATION_ERROR", "{bad} : {body}");
+    }
+    // Non entier : refusé par l'extracteur d'axum, en texte brut (non JSON).
+    let (s, body) = app.summary_with(&a.jwt, "fiscalYearId=abc").await;
+    assert_eq!(s, 400, "{body}");
+    assert!(
+        serde_json::from_str::<Value>(&body).is_err(),
+        "corps texte brut attendu : {body}"
+    );
+
+    // Inconnu, et d'une autre société : le même 404, au même corps.
+    let (s_unknown, b_unknown) = app.summary_with(&a.jwt, "fiscalYearId=99999999").await;
+    assert_eq!(s_unknown, 404, "{b_unknown}");
+    let v: Value = serde_json::from_str(&b_unknown).unwrap();
+    assert_eq!(v["error"]["code"], "FISCAL_YEAR_NOT_FOUND", "{b_unknown}");
+    let (s_other, b_other) = app
+        .summary_with(&a.jwt, &format!("fiscalYearId={}", z.fy_id))
+        .await;
+    assert_eq!(s_other, 404, "{b_other}");
+    let w: Value = serde_json::from_str(&b_other).unwrap();
+    assert_eq!(w["error"]["code"], "FISCAL_YEAR_NOT_FOUND", "{b_other}");
+    assert_eq!(
+        w["error"]["message"], v["error"]["message"],
+        "inconnu et d'une autre société ne se distinguent pas"
+    );
+    assert_eq!(
+        w["error"]["details"]["fiscalYearId"], z.fy_id,
+        "n'écho que l'identifiant demandé"
+    );
+    assert!(
+        w.get("fiscalYear").is_none(),
+        "aucune donnée de l'autre société : {b_other}"
+    );
+    assert_eq!(audit().await, before, "aucun refus n'écrit");
+}
+
+/// AC11 — `defaultFiscalYear=true` dans les cinq cas du § 1 de la fiche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn default_fiscal_year_in_the_five_cases(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let q = "defaultFiscalYear=true";
+
+    // (a) Aucun exercice.
+    let a = new_company(&pool, "da").await;
+    let ua = new_user(&pool, "da_admin", Role::Admin, a).await;
+    assert_no_open_year(&app.summary_ok(&forge_jwt(ua, "Admin", a), q).await);
+
+    // (b) L'exercice du jour est clos, le suivant ouvert : le clos s'affiche.
+    let c = setup(&pool, "db").await;
+    let next = next_year(&c, &pool).await;
+    fiscal_years::close(&pool, c.user_id, c.company_id, c.fy_id)
+        .await
+        .unwrap();
+    let b = app.summary_ok(&c.jwt, q).await;
+    assert_eq!(b["state"], "open", "{b}");
+    assert_eq!(
+        b["fiscalYear"]["id"], c.fy_id,
+        "ni le suivant ({next}) : {b}"
+    );
+    // Sans paramètre, la réponse reste celle d'origine.
+    assert_no_open_year(&app.summary(&c.jwt).await);
+
+    // (c) Seul un exercice fini : il s'affiche ; et un trou entre deux exercices.
+    let d = new_company(&pool, "dc").await;
+    let ud = new_user(&pool, "dc_admin", Role::Admin, d).await;
+    let past_end = last_day_before(year_start());
+    let past_start = year_start().checked_sub_months(Months::new(12)).unwrap();
+    let past = new_fy(&pool, ud, d, "Passé", past_start, past_end).await;
+    let jwt_d = forge_jwt(ud, "Admin", d);
+    let b = app.summary_ok(&jwt_d, q).await;
+    assert_eq!(b["fiscalYear"]["id"], past, "{b}");
+    assert_no_open_year(&app.summary(&jwt_d).await);
+    let gap_start = today().checked_add_months(Months::new(2)).unwrap();
+    let gap_end = last_day_before(gap_start.checked_add_months(Months::new(12)).unwrap());
+    new_fy(&pool, ud, d, "Après le trou", gap_start, gap_end).await;
+    let b = app.summary_ok(&jwt_d, q).await;
+    assert_eq!(b["fiscalYear"]["id"], past, "trou : le précédent : {b}");
+
+    // (d) L'exercice du jour est ouvert.
+    let e = setup(&pool, "dd").await;
+    let b = app.summary_ok(&e.jwt, q).await;
+    assert_eq!(b["state"], "open", "{b}");
+    assert_eq!(b["fiscalYear"]["id"], e.fy_id, "{b}");
+
+    // (e) Tous les exercices commencent après le jour : le message, pas d'exercice.
+    let f = new_company(&pool, "de").await;
+    let uf = new_user(&pool, "de_admin", Role::Admin, f).await;
+    let fs = today().checked_add_months(Months::new(2)).unwrap();
+    new_fy(
+        &pool,
+        uf,
+        f,
+        "Futur",
+        fs,
+        last_day_before(fs.checked_add_months(Months::new(12)).unwrap()),
+    )
+    .await;
+    assert_no_open_year(&app.summary_ok(&forge_jwt(uf, "Admin", f), q).await);
+}
+
+/// AC11 — l'exclusion des deux paramètres, `false`, et les valeurs refusées.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn default_fiscal_year_flag_contract(pool: MySqlPool) {
+    let c = setup(&pool, "drapeau").await;
+    let prev = c.previous_year(&pool).await;
+    c.charge(&pool, month_k(0), c.expense, dec!(8)).await;
+    let app = spawn_app(pool).await;
+
+    // Les deux ensemble : 400 VALIDATION_ERROR (JSON), avant toute lecture.
+    let (s, body) = app
+        .summary_with(
+            &c.jwt,
+            &format!("defaultFiscalYear=true&fiscalYearId={prev}"),
+        )
+        .await;
+    assert_eq!(s, 400, "{body}");
+    let v: Value = serde_json::from_str(&body).expect("corps JSON");
+    assert_eq!(v["error"]["code"], "VALIDATION_ERROR", "{body}");
+    // L'exclusion se refuse même pour un identifiant inconnu (aucune lecture avant).
+    let (s, body) = app
+        .summary_with(&c.jwt, "defaultFiscalYear=true&fiscalYearId=99999999")
+        .await;
+    assert_eq!(s, 400, "{body}");
+
+    // `false` : comme sans paramètre ; et avec `fiscalYearId`, l'exercice demandé.
+    let plain = app.summary(&c.jwt).await;
+    assert_eq!(
+        app.summary_ok(&c.jwt, "defaultFiscalYear=false").await,
+        plain
+    );
+    let b = app
+        .summary_ok(
+            &c.jwt,
+            &format!("defaultFiscalYear=false&fiscalYearId={prev}"),
+        )
+        .await;
+    assert_eq!(b["fiscalYear"]["id"], prev, "{b}");
+
+    // `true` seul : la réponse du jour, ici l'exercice ouvert du montage.
+    let b = app.summary_ok(&c.jwt, "defaultFiscalYear=true").await;
+    assert_eq!(b["fiscalYear"]["id"], c.fy_id, "{b}");
+
+    // Toute autre valeur : 400, corps texte brut de l'extracteur.
+    for bad in ["oui", "1", "TRUE", ""] {
+        let (s, body) = app
+            .summary_with(&c.jwt, &format!("defaultFiscalYear={bad}"))
+            .await;
+        assert_eq!(s, 400, "defaultFiscalYear={bad:?} : {body}");
+    }
+}
+
+/// AC13 — tout rôle et les clés en lecture lisent avec paramètre ; sans jeton, 401 ;
+/// rien ne s'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn choice_parameters_follow_the_same_access_rules(pool: MySqlPool) {
+    let c = setup(&pool, "acces").await;
+    let prev = c.previous_year(&pool).await;
+    let consult = new_user(&pool, "acces_consult", Role::Consultation, c.company_id).await;
+    let (token, key_hash) = kesh_api::auth::api_key::generate_pat();
+    let mut tx = pool.begin().await.unwrap();
+    api_keys::create_in_tx(
+        &mut tx,
+        NewApiKey {
+            company_id: c.company_id,
+            created_by_user_id: c.user_id,
+            name: "lecture".into(),
+            key_hash,
+            scope: ApiKeyScope::Read,
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let app = spawn_app(pool.clone()).await;
+    let count = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM audit_log")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let before = count().await;
+
+    for q in [
+        format!("fiscalYearId={prev}"),
+        "defaultFiscalYear=true".to_string(),
+    ] {
+        let anonymous = app
+            .client
+            .get(app.url(&format!("{ROUTE}?{q}")))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(anonymous.status(), 401, "{q}");
+        for jwt in [
+            forge_jwt(consult, "Consultation", c.company_id),
+            c.jwt.clone(),
+            token.clone(),
+        ] {
+            let b = app.summary_ok(&jwt, &q).await;
+            assert_eq!(b["state"], "open", "{q} : {b}");
+            let expected = if q.starts_with("fiscalYearId") {
+                prev
+            } else {
+                c.fy_id
+            };
+            assert_eq!(b["fiscalYear"]["id"], expected, "{q} : {b}");
+        }
+    }
+    assert_eq!(count().await, before, "aucune écriture, aucune trace");
 }

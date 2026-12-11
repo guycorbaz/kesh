@@ -95,7 +95,7 @@
 						<td>
 							{vatReturnStatusLabel(v.status)}
 							{#if v.status === 'filed'}
-								<span class="ml-1 rounded bg-green-100 px-1 text-xs font-medium" data-testid="vat-return-history-authoritative"
+								<span class="ml-1 rounded bg-success/10 px-1 text-xs font-medium" data-testid="vat-return-history-authoritative"
 									>{i18nMsg('vat-returns-history-authoritative', 'fait foi')}</span
 								>
 							{/if}

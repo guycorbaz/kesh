@@ -1,140 +1,208 @@
 %%─────────────────────────────────────────────────────────────────────────────
+\Needspace{12\baselineskip}
 \section{Monitoring et logs}
+\keshdebuttroisparties
+\sloppy % commandes et chemins en police fixe : étirer les espaces plutôt que déborder
 
-\subsection{Logs applicatifs}
+%%── 1 ──
+\subsection{Où lire le journal de Kesh}
 
-Par défaut, Kesh écrit ses logs sur \texttt{stdout} (capturés par Docker) et, en Docker, \textbf{aussi} dans un fichier avec rotation (\S\ref{sec:logs-fichier}). Le format du fichier est contrôlé par \texttt{KESH\_LOG\_FILE\_FORMAT} (défaut \texttt{pretty} ; \texttt{json} disponible pour l'ingestion Loki/ELK). Consulter le flux stdout :
+\keshconcept
 
+Kesh écrit un journal du serveur. Il y note les erreurs, les avertissements et ce qu'il décide. Avec les fichiers Compose fournis, ce journal va à deux endroits~: la sortie standard, que Docker garde, et un fichier avec rotation.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez la fin du journal que Docker garde~:
+\begin{lstlisting}[language=bash]
+docker compose logs --tail=100 kesh-api
+\end{lstlisting}
+    \item Suivez-le en direct, ou limitez-le à la dernière heure~:
 \begin{lstlisting}[language=bash]
 docker compose logs -f kesh-api
-docker compose logs --tail=100 kesh-api
 docker compose logs --since=1h kesh-api
 \end{lstlisting}
+    \item Lisez la fin du fichier du jour, depuis le dossier de l'installation~:
+\begin{lstlisting}[language=bash]
+sudo tail -n 100 ./log/kesh.$(date -u +%F).log
+\end{lstlisting}
+\end{keshetapes}
 
-\subsection{Diagnostiquer le filtre d'adresse du serveur MCP}\label{sec:mcp-journal-filtre}
+\keshregles
 
-Depuis la 0.16.0, chaque décision du filtre d'adresse du serveur MCP (\keshpath{/mcp}) s'écrit au journal du serveur : \textbf{une ligne par société} dont le serveur MCP est activé, et par requête. La ligne dit ce que voit Kesh --- le pair TCP, la forme des en-têtes de mandataire reçus, le client que le filtre retient --- et le verdict. C'est ce qui permet de vérifier, derrière un proxy inversé (celui de DSM, \S\ref{sec:synology}), si le filtre distingue vraiment les postes, et de régler les mandataires de confiance en connaissance de cause.
+\begin{itemize}
+    \item Avec \keshpath{docker-compose.yml} et \keshpath{docker-compose.prod.yml}, Kesh écrit aussi dans le dossier \keshpath{./log}, avec une rotation quotidienne qui garde sept fichiers. Les variables sont au \S\ref{sec:logs-fichier}. % R001
+    \item Sans Docker, Kesh n'écrit aucun fichier tant que \texttt{KESH\_LOG\_FILE\_PATH} est absent ou vide. % R002
+    \item Sous Docker, une ligne \texttt{KESH\_LOG\_FILE\_PATH=} vide dans \keshpath{.env} coupe le fichier. Seule la sortie standard reste. % R003
+    \item Le fichier s'appelle \keshpath{kesh.AAAA-MM-JJ.log}, avec la date en UTC. Avec la rotation horaire, il s'appelle \keshpath{kesh.AAAA-MM-JJ-HH.log}. Avec la rotation \texttt{never}, il s'appelle \keshpath{kesh.log}. % R004
+    \item \keshpath{docker-compose.yml} place le dossier où \texttt{KESH\_LOG\_HOST\_DIR} le dit. Le fichier prévu pour un NAS Synology monte toujours \keshpath{./log}. % R005
+    \item Le conteneur écrit en \texttt{root}~: les fichiers de \keshpath{./log} appartiennent à \texttt{root}. Lisez-les avec \keshcommand{sudo}. % R006
+    \item Le fichier est sans couleurs, au format \texttt{pretty} par défaut. Avec \texttt{KESH\_LOG\_FILE\_FORMAT=json}, chaque évènement tient sur une ligne JSON. % R007
+    \item La sortie standard porte des codes couleur, qui coupent une recherche sur \texttt{champ=valeur}. Cherchez dans le fichier. % R008
+    \item \keshpath{docker-compose.yml} ne borne pas le journal que Docker garde lui-même. Le fichier prévu pour un NAS Synology le borne à cinq fichiers de 10~Mo. % R009
+\end{itemize}
 
-\paragraph{Ce qui s'écrit, et à quel niveau.} Un \textbf{refus} s'écrit toujours, au niveau \texttt{warn}. Une \textbf{admission} ne s'écrit qu'au niveau \texttt{debug}.
+%%── 2 ──
+\subsection{Contrôler que Kesh fonctionne}
 
-\begin{keshwarning}
-Le cas qu'une mise à jour derrière DSM doit établir --- le proxy vu comme un poste du réseau local, \textbf{admis} par les plages par défaut --- n'écrit \textbf{rien} au niveau par défaut (\texttt{info}). Pour le vérifier, passez le filtre au niveau \texttt{debug} le temps du test (paragraphe suivant).
-\end{keshwarning}
+\keshconcept
 
-\paragraph{Passer le filtre au niveau \texttt{debug}.} La variable \keshcommand{RUST\_LOG} est décrite au tableau \emph{Journalisation} (\S\ref{sec:env-vars}). Dans le \keshpath{.env} de l'installation, remplacez la ligne \keshcommand{RUST\_LOG=info} par :
+Kesh répond à \texttt{GET /health} sans connexion. La réponse dit si la base répond. Docker interroge cette adresse toutes les dix secondes. Kesh n'expose aucune métrique et aucun suivi d'erreurs.
 
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Interrogez Kesh. Si vous avez lié le port à l'hôte, écrivez \texttt{127.0.0.1:8080}~:
+\begin{lstlisting}[language=bash]
+curl -i http://127.0.0.1/health
+\end{lstlisting}
+    \item Lisez l'état que Docker en tire~:
+\begin{lstlisting}[language=bash]
+docker compose ps
+\end{lstlisting}
+\end{keshetapes}
+
+Une réponse en bon état~:
+
+\begin{lstlisting}
+{"db":true,"forgotPasswordEnabled":false,"smtpConfigured":false,
+ "status":"ok","version":"X.Y.Z"}
+\end{lstlisting}
+
+\keshregles
+
+La réponse porte cinq champs.
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}X}
+    \toprule
+    \keshtableheader{Champ} & \keshtableheader{Ce qu'il dit} \\
+    \midrule
+    \texttt{\bfseries status} & \texttt{ok}, ou \texttt{degraded} si la base ne répond pas. % R010
+    \\
+    \texttt{\bfseries db} & \texttt{true} si la base répond, \texttt{false} sinon. % R011
+    \\
+    \texttt{\bfseries version} & La version de Kesh. % R012
+    \\
+    \texttt{\bfseries forgotPasswordEnabled} & L'oubli de mot de passe est-il activé ? % R013
+    \\
+    \texttt{\bfseries smtpConfigured} & L'envoi d'e-mails est-il prêt ? % R014
+    \\
+    \bottomrule
+\end{tabularx}
+
+\begin{itemize}
+    \item Kesh rend le code 200 quand la base répond, et le code 503 sinon. Les cinq champs figurent dans les deux cas. % R015
+    \item Le contrôle de Docker marque le conteneur \texttt{unhealthy} après cinq échecs de suite. Docker ne le redémarre pas pour autant. % R016
+    \item Docker redémarre un conteneur seulement s'il s'arrête. Pour redémarrer un conteneur \texttt{unhealthy}, mettez en place votre propre moyen. % R017
+    \item Le contrôle de Docker interroge le port 80. Avec un autre \texttt{KESH\_PORT}, Docker affiche \texttt{unhealthy} (\S\ref{sec:changer-port}). % R018
+    \item \keshpath{/health} est public. Tout outil qui appelle une adresse peut l'interroger. % R019
+    \item Kesh ne mesure ni les erreurs HTTP, ni les délais, ni la place du disque de la base. Surveillez-les hors de Kesh. % R020
+    \item La sauvegarde automatique écrit ses échecs au journal et son état à l'écran (\S\ref{sec:sauvegarde-automatique}). % R021
+\end{itemize}
+
+%%── 3 ──
+\subsection{Activer la trace du filtre d'adresse du serveur MCP}\label{sec:mcp-journal-filtre}
+
+\keshconcept
+
+Le serveur MCP (\keshpath{/mcp}) refuse les adresses que son filtre n'admet pas. Kesh écrit sa décision au journal, une ligne par société dont le serveur MCP est activé. Cette trace montre ce que Kesh voit derrière un proxy, celui de DSM par exemple (\S\ref{sec:synology}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans \keshpath{.env}, remplacez la ligne \keshcommand{RUST\_LOG=info} par~:
 \begin{lstlisting}[language=bash]
 RUST_LOG=info,kesh_api::mcp::reseau=debug
 \end{lstlisting}
-
-puis appliquez-la par \keshcommand{sudo docker compose up -d}. Seul le filtre d'adresse passe en \texttt{debug} : le reste de Kesh reste en \texttt{info}, la couche SQL en \texttt{warn}. N'employez pas \keshcommand{RUST\_LOG=debug} tout court, qui fait passer tout Kesh en \texttt{debug}. \textbf{Vérifiez l'effet} : provoquez une requête vers \keshpath{/mcp} depuis un poste du réseau local (l'agent configuré, ou \keshcommand{curl -k -X POST https://kesh.local/mcp} --- la réponse importe peu, la ligne de décision s'écrit avant), puis cherchez une ligne \texttt{DEBUG} de décision au journal ; si aucune n'apparaît, voyez le cas \emph{aucune ligne de décision} ci-dessous. \textbf{Revenez ensuite à} \keshcommand{RUST\_LOG=info}, par le même geste.
-
-\paragraph{Où lire.} Dans le \textbf{fichier de log}, qui est sans couleurs, depuis le dossier de l'installation :
-
+    \item Appliquez le changement~:
+\begin{lstlisting}[language=bash]
+sudo docker compose up -d
+\end{lstlisting}
+    \item Depuis un poste du réseau local, provoquez une requête vers \keshpath{/mcp}. L'agent configuré convient. La réponse importe peu.
+    \item Cherchez la ligne de décision dans le fichier~:
 \begin{lstlisting}[language=bash]
 sudo grep "filtre d'adresse" ./log/kesh.*.log
 \end{lstlisting}
+    \item Revenez à \keshcommand{RUST\_LOG=info}, puis relancez \keshcommand{sudo docker compose up -d}.
+\end{keshetapes}
 
-Avec la rotation quotidienne (le défaut), le fichier s'appelle \keshpath{kesh.<AAAA-MM-JJ>.log}. Les limites de cette commande, en une phrase : avec la rotation \texttt{never} le fichier s'appelle \keshpath{kesh.log} ; avec le compose \keshpath{docker-compose.yml} du dépôt et \keshcommand{KESH\_LOG\_HOST\_DIR}, il est dans ce dossier-là (le compose du Synology monte toujours \keshpath{./log}) ; avec \keshcommand{KESH\_LOG\_FILE\_PATH} vide, le journal fichier est désactivé et la commande ne trouve rien ; et le motif \keshpath{kesh.*.log} est développé par le shell de l'utilisateur \textbf{avant} \keshcommand{sudo}, si bien que le dossier \keshpath{./log} doit lui être lisible (\S\ref{sec:logs-fichier}). Le format est \texttt{pretty} par défaut ; avec \keshcommand{KESH\_LOG\_FILE\_FORMAT=json}, chaque évènement est une ligne JSON, avec les mêmes champs. La sortie standard (\keshcommand{docker compose logs}) porte des codes couleur qui coupent les recherches sur \texttt{champ=valeur} : lisez le fichier.
+\keshregles
 
-\paragraph{Une ligne.} Un refus, tel que l'écrit le fichier de log : le mandataire déclaré (ici \texttt{127.0.0.1}) transmet \texttt{X-Forwarded-For: 198.51.100.7}, adresse que les plages n'admettent pas (adresses de bouclage et de documentation) :
+\begin{itemize}
+    \item Kesh écrit toujours un refus, au niveau \texttt{warn}. Il n'écrit une admission qu'au niveau \texttt{debug}. % R022
+    \item \keshAttention\ Au niveau par défaut (\texttt{info}), une admission n'écrit rien. Un proxy vu comme un poste du réseau local, admis par les plages par défaut, ne laisse donc aucune trace. % R023
+    \item Cette directive n'ouvre que le filtre au niveau \texttt{debug}. Le reste de Kesh reste en \texttt{info}, et la couche SQL en \texttt{warn}. % R024
+    \item N'écrivez pas \texttt{RUST\_LOG=debug} seul~: tout Kesh passerait en \texttt{debug}. La couche SQL resterait en \texttt{warn}. % R025
+    \item Si aucune ligne n'apparaît, lisez la fin de la section suivante. % R026
+    \item Votre shell développe le motif \texttt{kesh.*.log} avant \keshcommand{sudo}. Si \keshpath{./log} ne vous est pas lisible, la commande ne trouve rien. % R027
+    \item Avec \texttt{KESH\_LOG\_FILE\_PATH} vide, il n'y a pas de fichier et la commande ne trouve rien (\S\ref{sec:logs-fichier}). % R028
+\end{itemize}
+
+%%── 4 ──
+\subsection{Lire une ligne de décision du filtre}
+
+\keshconcept
+
+Une ligne de décision dit ce que Kesh voit. Elle donne l'adresse qui a ouvert la connexion, la forme des en-têtes du proxy, le client retenu et le verdict. Voici un refus. Le proxy déclaré, ici \texttt{127.0.0.1}, transmet \texttt{X-Forwarded-For: 198.51.100.7}, une adresse que les plages n'admettent pas.
 
 \begin{lstlisting}[]
 2026-10-25T21:22:45.945713Z  WARN kesh_api::mcp::reseau: serveur MCP : décision du filtre d'adresse company_id=1 filtre=true plages=7 pair=127.0.0.1 pair_mandataire=true xff_lignes=1 xff_entrees=1 x_real_ip=false forwarded=false client=198.51.100.7 verdict="refuse"
 \end{lstlisting}
 
-Une admission a la même forme, au niveau \texttt{DEBUG}, avec \texttt{verdict="admis"}.
+\keshmiseenoeuvre
 
-\paragraph{Les champs.}\mbox{}\\
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lX}
+Comparez \texttt{pair}, \texttt{pair\_mandataire}, \texttt{xff\_lignes} et \texttt{client}. Cherchez le cas dans la liste des règles.
+
+\keshregles
+
+La ligne porte onze champs, dans cet ordre.
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}X}
     \toprule
     \keshtableheader{Champ} & \keshtableheader{Ce qu'il dit} \\
     \midrule
-    company\_id & La société dont le réglage a décidé. \\
-    filtre & Le filtre d'adresse est-il activé ? \\
-    plages & Le nombre d'entrées des réseaux autorisés, valides ou non. \\
-    pair & L'adresse qui a ouvert la connexion TCP vers Kesh (une IPv4 mappée s'écrit en IPv4). \\
-    pair\_mandataire & Le pair est-il un mandataire de confiance déclaré ? \\
-    xff\_lignes & Le nombre de lignes \texttt{X-Forwarded-For} reçues (\texttt{0} : absent). \\
-    xff\_entrees & Le nombre d'entrées séparées par des virgules, toutes lignes comprises. \\
-    x\_real\_ip & Un en-tête \texttt{X-Real-IP} est-il présent ? \\
-    forwarded & Un en-tête \texttt{Forwarded} est-il présent ? \\
-    client & L'adresse que le filtre compare aux plages, ou \texttt{aucun}. \\
-    verdict & \texttt{admis} ou \texttt{refuse}. \\
+    \texttt{\bfseries company\_id} & La société dont le réglage a décidé. % R029
+    \\
+    \texttt{\bfseries filtre} & Le filtre d'adresse est-il activé ? % R030
+    \\
+    \texttt{\bfseries plages} & Le nombre d'entrées des réseaux autorisés, valides ou non. % R031
+    \\
+    \texttt{\bfseries pair} & L'adresse qui a ouvert la connexion vers Kesh. Une IPv4 mappée s'écrit en IPv4. % R032
+    \\
+    \texttt{\bfseries pair\_mandataire} & Le pair est-il un mandataire de confiance déclaré ? % R033
+    \\
+    \texttt{\bfseries xff\_lignes} & Le nombre de lignes \texttt{X-Forwarded-For} reçues. \texttt{0}~: aucune. % R034
+    \\
+    \texttt{\bfseries xff\_entrees} & Le nombre d'entrées séparées par des virgules, toutes lignes comprises. % R035
+    \\
+    \texttt{\bfseries x\_real\_ip} & Un en-tête \texttt{X-Real-IP} est-il présent ? % R036
+    \\
+    \texttt{\bfseries forwarded} & Un en-tête \texttt{Forwarded} est-il présent ? % R037
+    \\
+    \texttt{\bfseries client} & L'adresse que le filtre compare aux plages, ou \texttt{aucun}. % R038
+    \\
+    \texttt{\bfseries verdict} & \texttt{admis} ou \texttt{refuse}. % R039
+    \\
     \bottomrule
 \end{tabularx}
 
-\paragraph{Lire une ligne.}
 \begin{itemize}
-    \item \texttt{pair} = une adresse de passerelle Docker, \texttt{pair\_mandataire=false}, \texttt{xff\_lignes=0} : le proxy ne pose pas \texttt{X-Forwarded-For} ; Kesh voit tous les clients sous l'adresse du proxy, et le filtre \textbf{ne distingue personne}. L'adresse de la passerelle vient de la publication de port de Docker (son mandataire en espace utilisateur) ; l'absence d'en-tête vient du proxy. La protection de \keshpath{/mcp} repose alors sur l'infrastructure (réseau, pare-feu), non sur le filtre.
-    \item \texttt{pair\_mandataire=false}, \texttt{xff\_lignes} $\geq$ 1 : l'en-tête est posé, mais \textbf{ignoré}, le pair n'étant pas déclaré ; le filtre ne distingue pas davantage --- par exemple un Traefik non déclaré, dont le pair est l'adresse du conteneur (non éprouvé). Pour que le filtre voie le poste, déclarez ce pair parmi les mandataires de confiance, avec la réserve qui suit.
+    \item \texttt{pair\_mandataire=false} et \texttt{xff\_lignes=0}, avec une adresse de passerelle Docker en \texttt{pair}~: le proxy ne pose pas \texttt{X-Forwarded-For}. Kesh voit tous les clients sous l'adresse du proxy. Le filtre ne distingue personne. % R040
+    \item \texttt{pair\_mandataire=false} et \texttt{xff\_lignes} d'au moins 1~: Kesh ignore l'en-tête, puisque le pair n'est pas déclaré. Pour que le filtre voie le poste, déclarez ce pair parmi les mandataires de confiance. % R041
+    \item La limite d'un mandataire par lequel passent tous les clients est au chapitre du serveur MCP (\S\ref{sec:mcp-filtre}). % R042
+    \item \texttt{pair\_mandataire=true}~: \texttt{client} est l'adresse du poste. Si \texttt{xff\_lignes=0}, c'est le pair lui-même. % R043
+    \item \texttt{client=aucun}~: l'en-tête du proxy porte une entrée qui n'est pas une adresse nue, par exemple avec un port ou \texttt{unknown}. Filtre activé, Kesh refuse. Filtre coupé, il admet. % R044
+    \item Kesh ne lit jamais \texttt{X-Real-IP} ni \texttt{Forwarded} pour \keshpath{/mcp}. Seul \texttt{X-Forwarded-For} compte, et seulement venant d'un mandataire déclaré. % R045
+    \item \texttt{filtre=false}~: la ligne dit ce que le filtre retiendrait. Kesh ne refuse rien. Vérifiez ainsi le client vu avant d'activer le filtre. % R046
+    \item \texttt{filtre=true} et \texttt{plages=0}~: Kesh n'admet personne. % R047
+    \item Aucune ligne pour une société, avec une erreur du serveur MCP au journal~: Kesh n'a rien décidé pour elle. \emph{«~réglages illisibles, /mcp n'est pas servi~»}~: la base n'a pas pu être lue, aucune société n'est servie. % R048
+    \item \emph{«~ligne de réglages illisible, la société n'est pas servie~»}~: les réglages de cette société (\texttt{company\_id}) ne se décodent pas. \emph{«~une entrée de trusted\_proxies ne s'analyse pas~»}~: Kesh écarte la société. % R049
+    \item Trace activée, aucune ligne et aucune erreur~: le serveur MCP n'est pas activé pour cette société, ou la requête n'est pas arrivée à Kesh. % R050
+    \item Aucune ligne non plus si la requête arrive sur un chemin voisin (\keshpath{/mcp/}, \keshpath{/MCP}), servi comme une page absente. % R051
+    \item Avec plusieurs sociétés activées, chaque requête écrit une ligne par société. Un refus pour l'une n'empêche pas l'autre de servir le même client. % R052
+    \item Kesh écrit la ligne de chaque société qui refuse, sans limite de débit. % R053
+    \item Ce journal ne contient jamais de clé, d'en-tête \texttt{Authorization}, de corps de requête, de valeur d'en-tête reçue ni de donnée comptable. Il contient l'adresse des clients, comme les lignes du journal du serveur à la connexion. % R054
 \end{itemize}
 
-\begin{keshwarning}
-Si le mandataire déclaré est une adresse par laquelle passent \textbf{tous} les clients (la passerelle Docker), tout poste qui joint directement le port publié de Kesh peut forger \texttt{X-Forwarded-For}, ou, sans en-tête, être vu comme la passerelle elle-même, admise par les plages par défaut. Le filtre est une défense en profondeur, non une barrière.
-\end{keshwarning}
-
-\begin{itemize}
-    \item \texttt{pair\_mandataire=true}, \texttt{client} = l'adresse du poste : le filtre voit le vrai client.
-    \item \texttt{pair\_mandataire=true}, \texttt{xff\_lignes=0}, \texttt{client} = le pair : le mandataire est déclaré mais ne pose pas \texttt{X-Forwarded-For} ; le client est le mandataire lui-même.
-    \item \texttt{client=aucun} : l'en-tête du mandataire porte une entrée qui n'est pas une adresse nue (un port, \texttt{unknown}) ; filtre activé, la requête est refusée ; filtre coupé, elle est admise.
-    \item \texttt{x\_real\_ip=true} ou \texttt{forwarded=true} : ces en-têtes ne sont \textbf{jamais} lus par \keshpath{/mcp} ; seul \texttt{X-Forwarded-For} compte, et seulement venant d'un mandataire déclaré.
-    \item \texttt{filtre=false} : la ligne dit ce que le filtre retiendrait ; rien n'est refusé. C'est le moyen de vérifier le client vu \textbf{avant} d'activer le filtre.
-    \item \texttt{filtre=true}, \texttt{plages=0} : personne n'est admis.
-    \item \textbf{Aucune ligne de décision pour une société}, le filtre étant en \texttt{debug} : Kesh n'a rien décidé pour elle. Avec une erreur du serveur MCP au journal : \emph{« réglages illisibles, /mcp n'est pas servi »} --- la base n'a pas pu être lue, aucune société n'est servie ; \emph{« ligne de réglages illisible, la société n'est pas servie »} --- les réglages de cette société (\texttt{company\_id} donné) ne se décodent pas ; \emph{« une entrée de trusted\_proxies ne s'analyse pas »} --- la société est écartée. Sans erreur : le serveur MCP n'est pas activé pour cette société (sans aucune ligne de décision pour aucune société, il ne l'est pour aucune) ; ou la requête est arrivée sur un chemin voisin (\keshpath{/mcp/}, \keshpath{/MCP}), servi comme une page absente ; ou elle n'est pas parvenue à Kesh.
-\end{itemize}
-
-Avec plusieurs sociétés activées, chaque requête écrit \textbf{une ligne par société} (\texttt{company\_id}) : un refus pour l'une n'empêche pas l'autre de servir le même client. Une requête refusée écrit sa ligne pour chaque société qui la refuse, sans limite de débit.
-
-\textbf{Ce que ce journal ne contient jamais} : aucune clé, aucun en-tête \texttt{Authorization}, aucun corps de requête, aucune valeur d'en-tête reçue (des comptes et des présences seulement), aucune donnée comptable. Il contient en revanche l'\textbf{adresse} des clients, comme le journal de connexion.
-
-\subsection{Centralisation des logs}
-
-En production multi-instances, centraliser via :
-
-\begin{itemize}
-    \item \textbf{ELK Stack} : Elasticsearch + Logstash + Kibana.
-    \item \textbf{Loki + Grafana} : plus léger, recommandé pour les déploiements modestes.
-    \item \textbf{Syslog distant} : configuration via le driver Docker logging \texttt{syslog}.
-\end{itemize}
-
-Exemple de driver logging Loki dans \keshpath{docker-compose.yml} :
-
-\begin{lstlisting}[]
-services:
-  kesh:
-    image: gcorbaz/kesh:latest
-    logging:
-      driver: loki
-      options:
-        loki-url: "https://loki.exemple.ch/loki/api/v1/push"
-        loki-retries: "5"
-        loki-batch-size: "400"
-\end{lstlisting}
-
-\subsection{Supervision (état de santé)}
-
-Kesh n'expose pas d'endpoint de métriques Prometheus ni d'intégration Sentry en
-v0.x. La supervision repose sur deux mécanismes :
-
-\begin{itemize}
-    \item \textbf{Healthcheck} \texttt{GET /health} — retourne
-    \texttt{\{"status":"ok","db":true,"version":...,"forgotPasswordEnabled":...\}}.
-    Utilisé par le \texttt{healthcheck} Docker (redémarrage automatique si la DB
-    est injoignable). Interrogeable par une sonde externe (Uptime Kuma, cron curl…).
-    \item \textbf{Logs} avec rotation (\S\ref{sec:logs-fichier}) — pour l'analyse
-    a posteriori et l'ingestion éventuelle dans un collecteur (Loki, ELK…).
-\end{itemize}
-
-\subsection{Alerting recommandé}
-
-Alertes Prometheus / AlertManager suggérées :
-
-\begin{itemize}
-    \item Taux d'erreurs HTTP 5xx > 1\% sur 5 minutes.
-    \item Latence p95 > 2 secondes sur les requêtes API.
-    \item Connexion DB perdue (échec \texttt{kesh\_db\_queries\_total}).
-    \item Disque DB > 80\% utilisé.
-    \item Backup quotidien échoué (exit code non-zéro).
-\end{itemize}
-
+\keshfintroisparties

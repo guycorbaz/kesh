@@ -1,7 +1,7 @@
 // Story 88-2 (AC-8) — le formulaire d'édition sous GEL DES MONTANTS : la date,
 // les comptes, les montants et l'ajout ou le retrait de lignes sont figés, avec
-// l'explication ; le journal, le libellé et les comptes analytiques restent
-// modifiables, et le `PUT` d'attributs part. Sans gel, rien n'est figé.
+// l'explication ; le journal, le libellé, le code TVA et les comptes analytiques
+// restent modifiables, et le `PUT` d'attributs part. Sans gel, rien n'est figé.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, screen } from '@testing-library/svelte';
@@ -128,7 +128,7 @@ describe('JournalEntryForm — gel des montants (88-2, AC-8)', () => {
 	it('date, comptes, montants et lignes figés, avec l’explication', () => {
 		monter(entree(GEL_MONTANTS, 3));
 		expect(screen.getByTestId('journal-entry-amounts-frozen').textContent).toContain(
-			'le journal, le libellé et les comptes analytiques restent modifiables'
+			'le journal, le libellé, le code TVA et les comptes analytiques restent modifiables'
 		);
 		expect((document.getElementById('entry-date') as HTMLInputElement).disabled).toBe(true);
 		for (const champ of document.querySelectorAll<HTMLInputElement>(

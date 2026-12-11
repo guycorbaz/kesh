@@ -766,6 +766,80 @@ inutilisés).*
   devient un UID fictif valide (`CHE100000012`) : la ligne 24 (XML) l'exige. Réversible.
 
 - **C-0-12** (orchestrateur, 2026-12-06) — La partie B de 83-4a (familles d'acquisition de la décision Q-1-4) reste dans 83-4a, à six modules, par dérogation écrite à la règle de splitting : l'epic est à sa borne de dix stories, et le changement du jeu suisse se fait d'un seul tenant (gardes qui compteraient un jeu à moitié changé entre deux stories). Alternative écartée : une fille 83-4c (onzième story). Réversible : découpage possible au développement si la revue le demande.
+- **C-0-13** (intégration de fin d'epic, 2026-12-08, après la fusion de l'Epic 82) — **#1849 (P4) traitée** : le
+  dialogue « Remplacer le brouillon ? » de l'assistant TVA, désormais monté par `JournalEntryForm.svelte` pour
+  `VatAssistant` (82-1b), disait encore « Continuer écrasera le brouillon actuel » (`vat-purchase-replace-message`, les
+  quatre locales et le repli), alors que `applyAssistant` remplace les lignes et le journal et garde un libellé déjà
+  saisi (`if (description.trim() === '') { description = result.description; }`, ligne lue). Phrase corrigée dans
+  les quatre locales et le repli : « Continuer remplacera les lignes et le journal ; un libellé déjà saisi est
+  gardé. » Le manuel (`ecritures-comptables.tex`, § « Remplacer le brouillon ») le disait déjà juste (« remplace les
+  lignes, passe le journal … et garde un libellé déjà saisi ») : inchangé. Test :
+  `JournalEntryForm.assistant.test.ts` (phrase lue dans le dialogue, libellé « Vente 1 » gardé après *Remplacer*). La
+  clé garde son nom `vat-purchase-*` (renommer toucherait les gardes i18n sans effet visible). Réversible.
+- **C-0-14** (intégration de fin d'epic, 2026-12-08) — Deux interactions sans conflit de texte entre les Epics 82 et
+  83, résolues à la fusion : (1) **deux fonctions de tolérance identiques** — `tolerance_base_par_taux` (83-1a) et
+  `tolerance_tva` (82-4a), toutes deux « seule écriture » de `0,01 × max(1, n)` — fondues en `tolerance_tva` (la
+  83-1a l'appelait aussi depuis `vat_form.rs`) ; (2) **la phrase d'annulation d'un rapprochement**
+  (`reconciliation-cancel-confirm-vat`), réécrite par les deux epics (82-5b : « une ligne de TVA ou un code TVA, la TVA
+  de sa période » ; 83-6 : « des lignes codées de TVA, le décompte de sa période ») : la forme de l'Epic 83 est
+  gardée, elle dit la même chose depuis que le décompte lit les lignes codées, et l'explication de la 82-5b (une
+  règle codée écrit une ligne de TVA due ou une base codée) passe au commentaire et au manuel. Journal :
+  `fusions.md` de l'epic. Réversible.
+- **C-0-15** (intégration de fin d'epic, 2026-12-08) — Le lien de la phrase des documents non codés de la concordance
+  (83-3b, AC-6, L7) vers l'écran du recodage de l'Epic 82 (`/journal-entries/vat-recoding`) n'est montré qu'à
+  l'Administrateur et au Comptable, les seuls rôles que cet écran admet (sa garde de route renvoie la Consultation à
+  la liste des écritures). Clé neuve `vat-form-concordance-uncoded-link` (quatre locales), manuel complété, tests
+  `VatConcordanceSection.test.ts`. Alternative : le lien pour tous — écartée, il mènerait la Consultation à une
+  redirection muette. Réversible.
+
+- **C-6-8** (développement de 83-6, solde ; revue P2 de 83-3b, L1) — **Règle du PDF du décompte : le deux-points
+  s'écrit collé au mot qui le précède (« Numéro TVA: CHE-… », « Établi le: 10.07.2025 »), en dur dans le code, jamais
+  dans une locale** — comme les sections de la 83-3b. Les deux lignes d'en-tête de la 83-2a (`pdf/vat_form.rs`, numéro
+  TVA et date d'établissement) s'y alignent. Hors de la règle : l'en-tête commun des rapports (`draw_header_with`,
+  « Période : … »), partagé par tous les PDF, non touché. Alternative : l'espace insécable avant « : » partout (usage
+  français) — écartée, la 83-3b ayant fixé l'autre forme. Sans effet sur les livres. Réversible. *(Annoté le
+  2026-12-08 : le correctif, d'abord fait, a été retiré par un commit de retour — le mainteneur avait fait entrer
+  #1692 et #1849 dans le plafond de trois du solde (C-6-15) —, puis **rétabli** (`eaa3d6079`, C-6-16) : la règle est
+  appliquée. Revue P1 : la ligne « Période » de l'en-tête du seul PDF du décompte s'y aligne aussi ; l'en-tête des autres rapports garde « Période : » (exports figés par la NFR-46-1).)*
+- **C-6-9** (développement de 83-6, AC-15) — Le solde retient, par la règle de tri de l'AC-15 (bug avant test ou dette,
+  puis priorité, puis coût ; modules hors des six exclus) : (1) l'export en vol qui grise les boutons de la période
+  suivante (83-2b P3-L2, P4, `bug`), (2) le deux-points du PDF (83-3b L1, P4, `bug` cosmétique), (3) le test de la
+  branche « taux postérieur, base au débit » (83-4a P2 L3, P3, test manquant), écrit **dans `kesh-api`** (par HTTP)
+  et non dans `kesh-core`, hors des six modules. Écartés : le CSV sans catégorie (#1 de `issues-a-ouvrir.md`, exige
+  `kesh-core`), la concordance en 500 sur donnée corrompue (#6, `kesh-core` et `kesh-db`), le code d'acquisition de
+  développement (#5, `kesh-db`), le test `VatRecoverableDeferred` (83-3a LOW-3, test pur de `kesh-core`), les libellés
+  cp1252 (#2, issue antérieure #943), `span.enter()` (#3) et le montage e2e commun (#4) (dette, au-delà du plafond).
+  Réversible (le mainteneur peut échanger un retenu contre un écarté). *(Annoté le 2026-12-08 : remplacé par
+  C-6-15.)*
+- **C-6-15** (développement de 83-6, AC-15, décision du mainteneur transmise par l'orchestrateur le 2026-12-08) — Le
+  mainteneur fait entrer **#1692** (P3, le manuel ne dit pas ce que le décompte ne lit pas) et **#1849** (P4, texte
+  du dialogue de l'assistant TVA, traitée par l'orchestrateur après la fusion de l'Epic 82) **dans** le plafond de
+  trois. Le solde de 83-6 garde donc #1692 (paragraphe « Ce que le décompte ne lit pas » du § du décompte, partie B)
+  et le premier de son propre tri, l'export en vol (83-2b P3-L2) ; le deux-points du PDF (83-3b L1) et le test de la
+  branche « taux postérieur, base au débit » (83-4a L3), déjà commités, sont retirés par deux commits de retour
+  (jamais de `reset`) et restent en issues à ouvrir. Réversible.
+- **C-6-10** (développement de 83-6, AC-4) — La redirection de `/reports?tab=vat…` se fait dans l'effet qui applique
+  l'adresse, **avant** `parseReportUrl` (qui ignorerait l'onglet inconnu et ouvrirait le Bilan), par
+  `goto('/vat', { replaceState: true })` ; un E2E la joue de plus (`reports.spec.ts`). Réversible.
+- **C-6-11** (développement de 83-6, AC-5) — Les scénarios neufs du test de la recette s'appellent `S19a` à `S19d`
+  (`S18` était déjà pris par « identite.txt ») ; la sonde lit `.year` sur un `200` et `.error.code` sur un `409`, et
+  son échec est un code 12 (phase 2). Le contrôle « aucun exercice ne couvre le jour », qui ne servait qu'à la requête
+  de l'ancien rapport, part avec elle. Réversible.
+- **C-6-12** (développement de 83-6, solde) — L'export en vol de l'écran du décompte porte la période qu'il exporte
+  (`$state.raw`, identité d'objet) : il ne grise que les boutons de sa période, et sa fin ne libère que lui. Réversible.
+- **C-6-13** (développement de 83-6, AC-1) — Le test de l'AC-1 vit dans un fichier dédié court,
+  `crates/kesh-api/tests/ancienne_route_tva_e2e.rs`, et non dans `vat_form_export_e2e.rs` (montage différent : deux
+  serveurs, dont un sur un dossier statique réel). Réversible.
+- **C-6-14** (développement de 83-6, AC-2) — Le commentaire d'en-tête du groupe des clés `reports-vat*` existait dans les
+  **quatre** catalogues (traduit : « MWST-Bericht », « Rapporto IVA », « VAT report »), non dans le seul fr-CH : retiré
+  des quatre, avec le commentaire de `reports-nav-vat-accounts` (« Story 55-2 (AC-6) … »). Sans effet. Réversible.
+
+- **C-6-16** (orchestrateur, 2026-12-08) — Plafond du solde de 83-6 (trois issues) dépassé de deux : le deux-points du PDF (83-3b L1) et le test « taux postérieur, base au débit » (83-4a L3) sont des LOW du périmètre de l'epic, corrigés dans la story selon la règle du mainteneur du 27.11 (un LOW du périmètre se corrige dans la story ou la PR ; seuls les LOW hors périmètre vont en issue). Rétablis par `6239495cd` et `eaa3d6079` après leur retrait. *(Annoté le 2026-12-08 : avec le LOW-3 de la 83-3a, corrigé à la même règle, le plafond est dépassé de **trois**.)*
+  *(Annoté le 2026-12-08, revue de code P1 : même règle, le LOW-3 de la 83-3a — test pur de la concordance rendu vrai
+  d'avance par le filtre de son montage, cas `VatRecoverableDeferred` absent — est corrigé dans la story
+  (`vat_concordance_tests.rs`, `kesh-core`, hors des six modules : un test seul, aucune ligne de production), et sort de
+  la liste des issues à ouvrir ; le plafond du solde est dépassé de trois en tout. Mutations jouées, consignées au
+  Change Log.)*
 
 ## Questions produit
 

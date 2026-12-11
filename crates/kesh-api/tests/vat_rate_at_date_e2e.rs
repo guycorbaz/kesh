@@ -201,7 +201,8 @@ fn corps_facture(contact_id: i64, date: &str, taux: &[&str]) -> Value {
     json!({ "contactId": contact_id, "date": date, "lines": lignes })
 }
 
-/// Le message fr-CH du refus d'un document (`documentDate`).
+/// Le message fr-CH du refus d'un document (`documentDate`). Le taux s'y écrit à la
+/// virgule, sans zéro final (`taux_court`) ; `details.rates` garde la forme de l'API.
 fn message_document(date: &str, taux: &str) -> String {
     format!(
         "Taux de TVA hors vigueur au {date} : {taux} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
@@ -329,7 +330,7 @@ async fn facture_jugee_a_sa_date(pool: MySqlPool) {
     refus(status, &body, "2023-06-30", &["8.10"], "documentDate");
     assert_eq!(
         body["error"]["message"],
-        message_document("30.06.2023", "8.10")
+        message_document("30.06.2023", "8,1")
     );
 
     // 2026 à 7,70 (échu) : refusée, code, détails, message.
@@ -342,7 +343,7 @@ async fn facture_jugee_a_sa_date(pool: MySqlPool) {
     refus(status, &body, "2026-01-10", &["7.70"], "documentDate");
     assert_eq!(
         body["error"]["message"],
-        message_document("10.01.2026", "7.70")
+        message_document("10.01.2026", "7,7")
     );
 
     // Normalisation : `8.1` sur 2023 s'écrit `8.10` ; `8.101` tel quel.
@@ -482,7 +483,7 @@ async fn la_validation_refuse_un_brouillon_hors_date_sans_rien_ecrire(pool: MySq
     refus(status, &body, "2026-04-14", &["7.70"], "documentDate");
     assert_eq!(
         body["error"]["message"],
-        message_document("14.04.2026", "7.70")
+        message_document("14.04.2026", "7,7")
     );
     assert_eq!(etat(&pool, s.company_id, id).await, avant, "rien d'écrit");
 }
@@ -558,7 +559,7 @@ async fn articles_non_echus_au_jour(pool: MySqlPool) {
     assert_eq!(status, 201, "taux futur admis : {body}");
     let (status, body) = app.post("/api/v1/products", article("B", "7.70")).await;
     refus(status, &body, AUJOURD_HUI, &["7.70"], "today");
-    assert_eq!(body["error"]["message"], message_article("7.70"));
+    assert_eq!(body["error"]["message"], message_article("7,7"));
 
     // Un article à un taux échu (posé par la base) : sa modification est refusée,
     // même pour un changement de nom.
@@ -639,10 +640,7 @@ async fn avoirs_juges_a_la_date_de_la_facture(pool: MySqlPool) {
         )
         .await;
     refus(status, &body, "2023-05-15", &["7.70"], "invoiceDate");
-    assert_eq!(
-        body["error"]["message"],
-        message_avoir("15.05.2023", "7.70")
-    );
+    assert_eq!(body["error"]["message"], message_avoir("15.05.2023", "7,7"));
     let avoirs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM credit_notes WHERE invoice_id = ?")
         .bind(b)
         .fetch_one(&pool)

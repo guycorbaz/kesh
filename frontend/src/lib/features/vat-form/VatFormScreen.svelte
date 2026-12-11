@@ -15,6 +15,7 @@
   lignes viennent de la réponse, les totaux et les bornes des constantes de `vat-form-labels.ts`.
 -->
 <script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
 	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -83,7 +84,13 @@
 	let readToken: object | null = null;
 
 	let uncountedOpen = $state(false);
-	let exporting = $state<VatFormExportFormat | null>(null);
+	/**
+	 * L'export en vol, avec la période (`key`) qu'il exporte. Story 83-6 (solde, 83-2b P3-L2) : il ne grise
+	 * que les boutons de SA période — un changement de période les rend aussitôt ; sa fin ne libère que lui
+	 * (identité de l'objet), jamais un export lancé depuis sur la nouvelle période.
+	 */
+	// `$state.raw` : l'objet n'est pas mandaté (proxy), l'identité `exporting === moi` tient.
+	let exporting = $state.raw<{ key: string | null } | null>(null);
 	let exportError = $state<string | null>(null);
 
 	const listInFlight = new Map<number, Promise<VatPeriodsResponse>>();
@@ -102,7 +109,7 @@
 	const form = $derived(shown?.status === 'ok' ? shown.form : null);
 	const target = $derived(form && box !== null ? detailTarget(form, box, rate) : null);
 	const provisional = $derived(form ? form.period.provisional : (periodInfo?.provisional ?? false));
-	const exportable = $derived(form !== null && exporting === null);
+	const exportable = $derived(form !== null && (exporting === null || exporting.key !== currentKey));
 
 	// ---------------------------------------------------------------- lectures
 
@@ -406,7 +413,8 @@
 	async function exporter(format: VatFormExportFormat): Promise<void> {
 		if (year === null || period === null) return;
 		const key = cle(year, period);
-		exporting = format;
+		const moi = { key };
+		exporting = moi;
 		exportError = null;
 		try {
 			await downloadVatForm(year, period, format);
@@ -414,7 +422,7 @@
 			// Un export dont le couple n'est plus courant n'écrit rien sur la période affichée.
 			if (cle(year, period) === key) exportError = errorMessageOf(e);
 		} finally {
-			exporting = null;
+			if (exporting === moi) exporting = null;
 		}
 	}
 
@@ -462,7 +470,7 @@
 </script>
 
 <div class="space-y-4">
-	<h1 class="text-2xl font-semibold">{i18nMsg('vat-form-title', 'Décompte TVA')}</h1>
+	<PageHeader title={i18nMsg('vat-form-title', 'Décompte TVA')} />
 
 	{#if settingsError}
 		<p class="text-destructive" role="alert" data-testid="vat-form-error">{settingsError}</p>
@@ -553,7 +561,7 @@
 			</h2>
 			<div class="flex flex-wrap gap-x-6 gap-y-1 text-sm" data-testid="vat-form-header">
 				<span
-					><span class="text-muted-foreground">{i18nMsg('vat-form-header-method', 'Méthode')} :</span>
+					><span class="text-muted-foreground">{i18nMsg('vat-form-header-method', 'Méthode :')}</span>
 					{vatMethodLabel(list.method)}</span
 				>
 				<span>{periodicityLabel(list.periodicity)}</span>
@@ -561,7 +569,7 @@
 				{#if bornesInscrites(periodInfo)}
 					<span
 						><span class="text-muted-foreground"
-							>{i18nMsg('vat-form-header-registered-days', 'Jours inscrits')} :</span
+							>{i18nMsg('vat-form-header-registered-days', 'Jours inscrits :')}</span
 						>
 						{bornesInscrites(periodInfo)}</span
 					>
@@ -608,7 +616,7 @@
 			{:else if form}
 				<div data-testid="vat-form-view">
 					{#if form.period.provisional}
-						<p class="mb-4 rounded border border-amber-500 bg-amber-50 p-3" role="status" data-testid="vat-form-provisional">
+						<p class="mb-4 rounded border border-warning bg-warning-soft p-3" role="status" data-testid="vat-form-provisional">
 							{i18nMsg('vat-form-provisional', 'Provisoire — la période n’est pas terminée')}
 						</p>
 					{/if}

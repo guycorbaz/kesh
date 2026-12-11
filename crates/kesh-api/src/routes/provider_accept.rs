@@ -80,7 +80,6 @@ use std::future::Future;
 use std::pin::Pin;
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, Request};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
@@ -625,18 +624,10 @@ where
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Json::<AcceptBody<P>>::from_request(req, state).await {
             Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => {
-                let message = match &rej {
-                    JsonRejection::JsonDataError(_) | JsonRejection::JsonSyntaxError(_) => {
-                        "corps JSON invalide : `account` et `proposals` attendus, chaque proposition avec son `type` et ses champs".to_string()
-                    }
-                    JsonRejection::MissingJsonContentType(_) => {
-                        "Content-Type attendu : application/json".to_string()
-                    }
-                    _ => "requête invalide (corps non lisible)".to_string(),
-                };
-                Err(AppError::Validation(message).into_response())
-            }
+            Err(rej) => Err(crate::extractors::rejet_json(&rej, "provider_accept::AcceptBodyExtractor", || {
+                "corps JSON invalide : `account` et `proposals` attendus, chaque proposition avec son `type` et ses champs".to_string()
+            })
+            .into_response()),
         }
     }
 }

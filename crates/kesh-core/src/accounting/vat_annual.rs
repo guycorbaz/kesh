@@ -1023,6 +1023,9 @@ pub fn delais_de_correction(
 
 /// Les codes des notices de la concordance, dans l'ordre où elles sont rendues.
 pub const NOTICE_PERIOD_REOPENED: &str = "PERIOD_REOPENED";
+/// Story 84-7 (AC-8) : au dépôt de la concordance, les brouillons rectificatifs
+/// des versions regelées (C-0-16), devenus sans objet.
+pub const NOTICE_CORRECTION_DRAFT_ORPHANED: &str = "CORRECTION_DRAFT_ORPHANED";
 pub const NOTICE_FISCAL_YEAR_OPEN: &str = "FISCAL_YEAR_OPEN";
 pub const NOTICE_CORRECTION_DEADLINE_PASSED: &str = "CORRECTION_DEADLINE_PASSED";
 pub const NOTICE_PERIOD_FINALIZED: &str = "PERIOD_FINALIZED";
@@ -1032,8 +1035,9 @@ pub const NOTICE_PORTAL_IMPORT_UNCONFIRMED: &str = "PORTAL_IMPORT_UNCONFIRMED";
 pub const NOTICE_NO_DIFFERENCE: &str = "NO_DIFFERENCE";
 
 /// La liste fermée des notices de la concordance, dans l'ordre de [`notices`].
-pub const NOTICE_CODES: [&str; 8] = [
+pub const NOTICE_CODES: [&str; 9] = [
     NOTICE_PERIOD_REOPENED,
+    NOTICE_CORRECTION_DRAFT_ORPHANED,
     NOTICE_FISCAL_YEAR_OPEN,
     NOTICE_CORRECTION_DEADLINE_PASSED,
     NOTICE_PERIOD_FINALIZED,
@@ -1059,10 +1063,22 @@ pub struct PeriodeRouverte {
     pub declared_delta: Vec<MontantDeclare>,
 }
 
+/// Un brouillon rectificatif devenu sans objet au dépôt de la concordance
+/// (Story 84-7, AC-8) : sa période et son identifiant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrouillonOrphelin {
+    pub period: u32,
+    pub return_id: i64,
+}
+
 /// Ce que lit [`notices`].
 #[derive(Debug, Clone, Default)]
 pub struct FaitsDesNotices<'a> {
     pub rouvertes: Vec<PeriodeRouverte>,
+    /// Les brouillons rectificatifs rendus orphelins par la regel (C-0-16) ;
+    /// rempli au seul dépôt de la concordance, vide ailleurs.
+    pub brouillons_orphelins: Vec<BrouillonOrphelin>,
     pub exercices: &'a [ExerciceResume],
     pub year: i32,
     pub delais: &'a [DelaiDeCorrection],
@@ -1101,6 +1117,12 @@ pub fn notices(f: &FaitsDesNotices<'_>) -> Vec<NoticeConcordance> {
         v.push(NoticeConcordance {
             code: NOTICE_PERIOD_REOPENED,
             params: serde_json::json!({ "periods": f.rouvertes }),
+        });
+    }
+    if !f.brouillons_orphelins.is_empty() {
+        v.push(NoticeConcordance {
+            code: NOTICE_CORRECTION_DRAFT_ORPHANED,
+            params: serde_json::json!({ "periods": f.brouillons_orphelins }),
         });
     }
     let annee = periode_de_l_annee(f.year);

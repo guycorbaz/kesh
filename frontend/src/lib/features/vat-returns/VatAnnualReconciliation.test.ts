@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
 	downloadVatReturnXml: vi.fn(),
 	lockBooks: vi.fn(),
 	goto: vi.fn(),
+	listVatReturnDocuments: vi.fn(),
 }));
 
 vi.mock('./vat-returns.api', () => ({
@@ -27,6 +28,12 @@ vi.mock('./vat-returns.api', () => ({
 	fileVatReturn: m.fileVatReturn,
 	deleteVatReturn: m.deleteVatReturn,
 	downloadVatReturnXml: m.downloadVatReturnXml,
+}));
+// Story 84-6b (AC-1) — le panneau des pièces monté dans la section lit ses propres données.
+vi.mock('./vat-return-documents.api', () => ({
+	listVatReturnDocuments: m.listVatReturnDocuments,
+	addVatReturnDocument: vi.fn(),
+	downloadVatReturnDocument: vi.fn(),
 }));
 vi.mock('$lib/features/settings/settings.api', () => ({ lockBooks: m.lockBooks }));
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -49,6 +56,7 @@ const onChanged = vi.fn();
 
 beforeEach(() => {
 	for (const f of Object.values(m)) f.mockReset();
+	m.listVatReturnDocuments.mockResolvedValue([]);
 	onChanged.mockReset();
 	connecter('Comptable');
 });
@@ -84,7 +92,7 @@ describe('prête', () => {
 		const repli = screen.getByTestId('vat-returns-annual-figures-same');
 		expect(repli.tagName).toBe('DETAILS');
 		expect(within(repli).getByTestId('vat-returns-annual-figure-400')).toBeTruthy();
-		expect(screen.getByTestId('vat-returns-annual-rate-supply-303').textContent).toContain('8.10 %');
+		expect(screen.getByTestId('vat-returns-annual-rate-supply-303').textContent).toContain('8,1 %');
 		expect(screen.getByTestId('vat-returns-annual-total-payable').textContent).toContain('16.20');
 		expect(screen.queryByTestId('vat-returns-annual-col-declared')).toBeNull();
 		expect(screen.queryByTestId('vat-returns-annual-provisional')).toBeNull();
@@ -306,6 +314,24 @@ describe('déposée', () => {
 			expect(screen.queryByTestId(t)).toBeNull();
 		}
 		expect(m.getVatReturn).not.toHaveBeenCalled();
+	});
+
+	it('Story 84-6b (AC-1) — le panneau des pièces de la concordance déposée, lu sur filedId', async () => {
+		await rendre(deposee());
+		const panneau = await screen.findByTestId('vat-return-documents');
+		expect(within(screen.getByTestId('vat-returns-annual-filed')).getByTestId('vat-return-documents')).toBe(panneau);
+		await waitFor(() => expect(m.listVatReturnDocuments).toHaveBeenCalledWith(31));
+		expect(await screen.findByTestId('vat-return-documents-form')).toBeTruthy();
+	});
+});
+
+describe('Story 84-6b (AC-1) — brouillon de concordance', () => {
+	it('la phrase, aucune lecture des pièces', async () => {
+		m.getVatReturn.mockResolvedValue(brouillon());
+		await rendre(concordanceAnnuelle({ ready: false, annual: { draftId: 30, filedId: null, filedAt: null } }));
+		const panneau = await screen.findByTestId('vat-return-documents');
+		expect(panneau.textContent).toContain('Les pièces se joignent une fois le décompte déposé.');
+		expect(m.listVatReturnDocuments).not.toHaveBeenCalled();
 	});
 });
 

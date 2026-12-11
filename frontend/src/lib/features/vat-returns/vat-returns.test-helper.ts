@@ -49,7 +49,7 @@ export function concordanceAnnuelle(p: Partial<VatAnnualReconciliation> = {}): V
 		deadlines: [
 			{
 				fiscalYearId: 1,
-				fiscalYearName: '2025',
+				fiscalYearName: 'Exercice 2025',
 				fiscalYearEnd: '2025-12-31',
 				assumedFiscalYearEnd: false,
 				correctionDay: '2026-06-29',

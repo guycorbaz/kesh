@@ -509,7 +509,7 @@ describe('ReconciliationProposals — refus par lot lisibles (Story 15-5c, AC3)'
 		await findByTestId('reconciliation-empty');
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(2);
 		// …et le bilan du lot reste affiché.
-		expect((await findByTestId('reconciliation-success')).textContent).toContain('1');
+		expect((await findByTestId('reconciliation-success')).textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		const item = await findByTestId('reconciliation-failed-item');
 		expect(item.getAttribute('data-tx-id')).toBe('2');
 		expect(item.textContent).toContain('Compte non imputable : 3000');
@@ -576,7 +576,7 @@ describe('ReconciliationProposals — refus par lot lisibles (Story 15-5c, AC3)'
 		for (const cb of await findAllByTestId('tx-checkbox')) await fireEvent.click(cb);
 		await fireEvent.click(getByTestId('reconciliation-accept-btn'));
 
-		expect((await findByTestId('reconciliation-success')).textContent).toContain('1');
+		expect((await findByTestId('reconciliation-success')).textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		const item = await findByTestId('reconciliation-failed-item');
 		expect(item.getAttribute('data-tx-id')).toBe('2');
 		expect(item.getAttribute('data-error-code')).toBe('BANK_TRANSACTION_NOT_FOUND');
@@ -1118,7 +1118,7 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		expect(ouverte.getAttribute('data-modal')).toBe('group');
 		await fireEvent.click(ouverte);
 		await vi.waitFor(() => {
-			expect(getByTestId('reconciliation-success').textContent).toContain('1');
+			expect(getByTestId('reconciliation-success').textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		});
 		expect(mockApi.getProposals.mock.calls.length).toBeGreaterThan(appelsAvant);
 	});
@@ -1147,7 +1147,7 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		await fireEvent.click(await findByTestId('stub-modal-success'));
 		await vi.waitFor(() => {
 			expect(queryByTestId('reconciliation-failed')).toBeNull();
-			expect(getByTestId('reconciliation-success').textContent).toContain('1');
+			expect(getByTestId('reconciliation-success').textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 			expect(getByTestId('reconciliation-success').textContent).toContain(
 				'opération(s) réussie(s).',
 			);
@@ -1181,8 +1181,8 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		mockApi.getProposals.mockResolvedValue({ proposals: lignes(100), hasMore: true } satisfies GetProposalsResponse);
 		const { findByTestId, getByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
 		const avis = await findByTestId('reconciliation-more');
-		expect(avis.textContent).toContain('100');
-		expect(getByTestId('reconciliation-show-older-btn').textContent).toContain('500');
+		expect(avis.textContent).toMatch(/\b100\b/);
+		expect(getByTestId('reconciliation-show-older-btn').textContent).toMatch(/\b500\b/);
 		expect(mockApi.getProposals).toHaveBeenCalledWith(17, 100);
 	});
 
@@ -1206,7 +1206,7 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		const { findByTestId, queryByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
 		await fireEvent.click(await findByTestId('reconciliation-show-older-btn'));
 		const capped = await findByTestId('reconciliation-more-capped');
-		expect(capped.textContent).toContain('500');
+		expect(capped.textContent).toMatch(/\b500\b/);
 		expect(capped.textContent?.toLowerCase()).not.toContain('rejet');
 		expect(queryByTestId('reconciliation-show-older-btn')).toBeNull();
 		expect(queryByTestId('reconciliation-more')).toBeNull();
@@ -1959,6 +1959,40 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
 	});
 
+	// #1094 — un double clic sur *Rejeter quand même* ne rejette qu'une fois : `confirmGesture` consomme
+	// le geste (`pendingGesture = null`) avant de lancer le lot ; le second clic le trouve vide.
+	it('Rejeter quand même cliqué deux fois de suite ⇒ un seul rejet part (#1094, M2)', async () => {
+		const view = await monter([signalee(1, [0, 1, 0]), signalee(2, null)]);
+		await cocherEtRejeter(view, [0, 1]);
+		const continuer = await view.findByTestId('already-booked-confirm-continue');
+		// Les deux clics partent avant tout tour de boucle : le second arrive sur le même nœud.
+		await Promise.all([fireEvent.click(continuer), fireEvent.click(continuer)]);
+		await vi.waitFor(() => expect(mockApi.rejectProposals).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
+		expect(mockApi.rejectProposals).toHaveBeenCalledTimes(1);
+	});
+
+	// #1094 — un lot qui n'aboutit qu'en partie, après confirmation : le compteur dit 1, la ligne
+	// refusée est nommée par son libellé et sa cause en clair, jamais par son code (M3).
+	it('Rejeter quand même, lot partiel ⇒ compteur 1 et la ligne refusée nommée, sans son code (#1094, M3)', async () => {
+		mockApi.rejectProposals.mockResolvedValue({
+			rejected: [{ bankTransactionId: 1, rejectedAt: '2026-05-15T00:00:00Z' }],
+			failed: [{ bankTransactionId: 2, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
+		} satisfies RejectResponse);
+		const view = await monter([signalee(1, [0, 1, 0]), signalee(2, null, 'AUTRE SARL')]);
+		await cocherEtRejeter(view, [0, 1]);
+		await fireEvent.click(await view.findByTestId('already-booked-confirm-continue'));
+		const item = await view.findByTestId('reconciliation-failed-item');
+		expect(item.getAttribute('data-tx-id')).toBe('2');
+		expect(item.textContent).toContain('AUTRE SARL');
+		expect(item.textContent).toContain('Cette transaction est déjà réconciliée.');
+		expect(item.textContent).not.toContain('RECONCILIATION_ALREADY_RECONCILED');
+		expect(view.getAllByTestId('reconciliation-failed-item')).toHaveLength(1);
+		expect(view.getByTestId('reconciliation-success').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'1 opération(s) réussie(s).',
+		);
+	});
+
 	it.each([
 		['Échap', 'escape'],
 		['le X', 'x'],
@@ -1969,7 +2003,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		if (geste === 'escape') {
 			await fireEvent.keyDown(dialogue, { key: 'Escape' });
 		} else {
-			await fireEvent.click(within(dialogue).getByRole('button', { name: 'Close' }));
+			await fireEvent.click(within(dialogue).getByRole('button', { name: 'Fermer' }));
 		}
 		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
 		expect(mockApi.rejectProposals).not.toHaveBeenCalled();

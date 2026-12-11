@@ -450,7 +450,7 @@ describe('le chargement sans Générer (D16, AC-20 à AC-26)', () => {
 	it('AC-22 — focus qui part vers un onglet (relatedTarget dans la liste) : l’onglet quitté ne charge pas', async () => {
 		const r = await monter('/reports');
 		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
-		await fireEvent.focusOut(au(r), { relatedTarget: onglet(r, 'Balance') });
+		await fireEvent.focusOut(au(r), { relatedTarget: onglet(r, 'Balance des comptes') });
 		expect(appels(m.getBalanceSheet)).toBe(1);
 	});
 
@@ -765,7 +765,7 @@ describe('Story 74-5 (#1733) — navigation par l’adresse, critères de la 55-
 			retainedEarnings: '0',
 			openingBalanced: true,
 		}));
-		await fireEvent.click(onglet(r, 'Balance'));
+		await fireEvent.click(onglet(r, 'Balance des comptes'));
 		await tick();
 		expect(appels(m.getTrialBalance)).toBe(1); // D16 : le clic charge l'onglet
 		m.getIncomeStatement.mockImplementationOnce(async (q: ReportQuery) => resultatNomme('Ventes de la seconde demande')(q));
@@ -1701,5 +1701,30 @@ describe('56-5 — ouvrir une pièce du Grand livre : un changement d’`entryId
 		// Mutation : `entryId` dans la clé de requête, ou une requête `focusEntryId` → deux requêtes, rouge.
 		expect(appels(m.getGeneralLedger)).toBe(1);
 		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 2');
+	});
+});
+
+describe('Story 83-6 (AC-4) — l’ancienne adresse de l’onglet TVA mène au décompte', () => {
+	it('/reports?tab=vat… : redirection vers /vat, sans paramètre, en remplaçant l’entrée ; aucun rapport demandé', async () => {
+		// `goto('/vat')` quitte la page dans l'application : le simulacre ne réécrit pas l'adresse des Rapports.
+		m.goto.mockImplementation(() => Promise.resolve());
+		await monter('/reports?tab=vat&fy=2&from=2026-01-01&to=2026-12-31');
+		expect(m.goto).toHaveBeenCalledTimes(1);
+		expect(m.goto).toHaveBeenCalledWith('/vat', { replaceState: true });
+		expect(appels(m.getBalanceSheet)).toBe(0);
+		expect(appels(m.getIncomeStatement)).toBe(0);
+	});
+
+	it('/reports?tab=vat seul : la même redirection', async () => {
+		m.goto.mockImplementation(() => Promise.resolve());
+		await monter('/reports?tab=vat');
+		expect(m.goto).toHaveBeenCalledWith('/vat', { replaceState: true });
+		expect(appels(m.getBalanceSheet)).toBe(0);
+	});
+
+	it('une autre adresse des Rapports (tab=journals) est inchangée : aucune redirection', async () => {
+		const r = await monter('/reports?tab=journals&fy=2&from=2026-01-01&to=2026-12-31');
+		expect(m.goto.mock.calls.some((c) => c[0] === '/vat')).toBe(false);
+		expect(onglet(r, 'Journaux').getAttribute('aria-selected')).toBe('true');
 	});
 });

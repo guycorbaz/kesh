@@ -290,7 +290,7 @@ Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut 
 Ce n'est pas bloquant : la marche à suivre est de \textbf{réactiver} le compte, d'émettre l'avoir, puis de le \textbf{ré-archiver}. Les deux mouvements étant journalisés, la manœuvre reste traçable.
 \end{keshwarning}
 
-\paragraph{Archiver un compte désigné dans les paramètres.} Si le compte est désigné dans \emph{Administration} → \emph{Facturation} --- créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes ---, le dialogue d'archivage vous le dit, nomme les réglages concernés et dit ce que l'archivage entraîne. Rien n'est archivé tant que vous n'avez pas cliqué sur \textbf{Archiver quand même}. Ce choix reste possible, y compris pour un comptable, qui ne peut pas changer ces paramètres (un administrateur voit un lien pour y aller)~: une société qui n'accorde pas d'escompte peut vouloir ranger ce compte, désigné d'office. \textbf{Le réglage ne bouge pas}~: le compte archivé y reste désigné. \textbf{Tant que ce compte est archivé, toute écriture qui l'emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.} Un compte archivé n'empêche pas d'enregistrer les autres paramètres, et il reste affiché dans son champ, marqué «~(archivé)~»~: seul le fait de \emph{choisir} un compte archivé est refusé.
+\paragraph{Archiver un compte désigné dans les paramètres.} Si le compte est désigné dans \emph{Administration} → \emph{Facturation} --- créance, produit, TVA (TVA due, TVA récupérable et décompte de TVA), créanciers, arrondi, escompte, frais bancaires, pertes --- ou, pour le compte de produit des frais de rappel, dans \emph{Paramètres} → \emph{Rappels débiteurs}, le dialogue d'archivage vous le dit, nomme les réglages concernés (le compte de produit des frais de rappel s'y lit sous ce nom) et dit ce que l'archivage entraîne. Rien n'est archivé tant que vous n'avez pas cliqué sur \textbf{Archiver quand même}. Ce choix reste possible, y compris pour un comptable, qui ne peut pas changer ces paramètres (un administrateur voit un lien pour y aller, qui mène à l'écran \emph{Facturation} --- y compris pour le compte de produit des frais de rappel, qui se règle dans \emph{Paramètres} → \emph{Rappels débiteurs})~: une société qui n'accorde pas d'escompte peut vouloir ranger ce compte, désigné d'office. \textbf{Le réglage ne bouge pas}~: le compte archivé y reste désigné. \textbf{Tant que ce compte est archivé, toute écriture qui l'emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.} Un compte archivé n'empêche pas d'enregistrer les autres paramètres, et il reste affiché dans son champ, marqué «~(archivé)~»~: seul le fait de \emph{choisir} un compte archivé est refusé.
 
 \subsection{Geler un compte}\label{sec:gel-compte}
 
@@ -304,7 +304,7 @@ Un compte porte \textbf{deux bornes}, indépendantes l'une de l'autre~:
   \item le \textbf{gel complet}~: aucune ligne de ce compte datée jusqu'à la borne ne se crée, ne
         se modifie, ne se supprime ni ne se recode --- son écriture est en lecture seule~;
   \item le \textbf{gel des montants}~: jusqu'à la borne, le montant, le compte, la date, la
-        création et la suppression d'une ligne sont figés~; le journal, le libellé, le compte
+        création et la suppression d'une ligne sont figés~; le journal, le libellé, le code TVA, le compte
         analytique, le lettrage et les justificatifs restent modifiables.
 \end{itemize}
 
@@ -339,7 +339,7 @@ pour tout utilisateur, Administrateur compris~:
         compte analytique d'une facture quand l'une des écritures qu'il changerait est gelée~;
   \item sous \textbf{gel des montants}~: la création, la suppression et toute modification de la
         date, d'un compte, d'un montant ou de l'ordre des lignes~; une modification qui ne change
-        que le journal, le libellé ou les comptes analytiques reste permise.
+        que le journal, le libellé, les codes TVA ou les comptes analytiques reste permise.
 \end{itemize}
 
 Déplacer une écriture \textbf{dans} la période gelée d'un compte, ou y ajouter une ligne sur un

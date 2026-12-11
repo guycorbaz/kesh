@@ -647,6 +647,22 @@ async fn validate_invoice_for_batch(
         }));
     }
 
+    // Story 96-1 (#1844) — un total sous le centime est refusé : le fichier pain.001
+    // débiterait `instructed_amount(total)` (arrondi au centime), alors que le
+    // règlement écrirait le TTC exact au compte de la banque ; l'écart ne se
+    // rapprocherait d'aucun débit. Le prédicat emploie **la fonction du fichier**, jamais
+    // une règle d'arrondi recopiée (`la_garde_du_centime_emploie_la_fonction_du_fichier`) ;
+    // la comparaison est décimale, l'échelle n'y compte pas. Après les retenues par un
+    // autre lot (la facture dit d'abord cela), avant la validation des IBAN. Le lot déjà
+    // créé n'est pas touché : sa confirmation règle le TTC exact (angle mort assumé).
+    if total_amount != kesh_payment::pain001::instructed_amount(total_amount) {
+        return Ok(Err(PaymentBatchFailedItem {
+            supplier_invoice_id: sid,
+            error_code: "SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME".to_string(),
+            details: Some(serde_json::json!({ "totalAmount": total_amount.to_string() })),
+        }));
+    }
+
     // Validation des coordonnées (kesh-qrbill). Préférence QR-IBAN si présent.
     if let Some(qr) = &qr_iban {
         if kesh_qrbill::validation::validate_qr_iban(qr).is_err() {

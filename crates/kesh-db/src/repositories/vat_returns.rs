@@ -105,8 +105,9 @@ const COLONNES_LIGNES: &str = "id, vat_return_id, company_id, journal_entry_id, 
      journal_entry_line_id, entry_number, entry_date, account_id, account_number, vat_code_id, \
      vat_code, rate_category, vat_role, line_amount, form_box, rate, amount, base_amount";
 
-/// Les colonnes lues d'une pièce.
-const COLONNES_PIECES: &str = "id, vat_return_id, company_id, kind, storage_path, \
+/// Les colonnes lues d'une pièce (partagées avec
+/// [`super::vat_return_documents`], Story 84-6a).
+pub(crate) const COLONNES_PIECES: &str = "id, vat_return_id, company_id, kind, storage_path, \
      original_filename, mime_type, size_bytes, sha256, uploaded_at, uploaded_by";
 
 /// Taille des paquets d'insertion et de verrouillage.

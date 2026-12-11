@@ -288,7 +288,7 @@ async fn any_level_has_fee(
 }
 
 /// Niveaux par défaut seedés au premier accès : (délai depuis étape précédente, frais CHF).
-/// 1er rappel +10j, 2e +10j, mise en demeure +10j (D7), **tous sans frais** (Story 90-3,
+/// 1er rappel +10j, 2e +10j, dernier rappel +10j (D7), **tous sans frais** (Story 90-3,
 /// #1876, décision Q1 = A du Project Lead) : des frais exigent un compte de produit des
 /// frais utilisable, que l'administrateur désigne avant de les fixer.
 const DEFAULT_LEVELS: [(i32, &str); 3] = [(10, "0.00"), (10, "0.00"), (10, "0.00")];

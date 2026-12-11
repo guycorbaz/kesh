@@ -76,6 +76,12 @@ export interface SupplierInvoiceResponse {
 	 */
 	heldByConfirmedBatchId: number | null;
 	/**
+	 * Story 96-10 (#1880) — le lot **« Créé »** (`generated`) dont une ligne non libérée engage
+	 * la facture : `POST …/pay` la refuserait (`409 ILLEGAL_STATE_TRANSITION`). `null` : aucun
+	 * lot de ce genre (lot confirmé ou annulé, ligne libérée, facture hors lot) ou non calculé.
+	 */
+	openPaymentBatch: { id: number; requestedExecutionDate: string } | null;
+	/**
 	 * Story 25-3-c (#454) — la **facture** peut-elle être annulée ?
 	 *
 	 * ⚠️ Même discipline que `settlementCancellable` : `null` = non calculé,
@@ -151,6 +157,8 @@ export interface SupplierInvoiceListItemResponse {
 	invoiceDate: string;
 	dueDate: string | null;
 	totalAmount: string;
+	/** Le lot `generated` qui porte la facture (ligne non libérée), sinon `null` ; toujours présent. */
+	openPaymentBatchId: number | null;
 }
 
 export interface CreateSupplierInvoiceLineRequest {

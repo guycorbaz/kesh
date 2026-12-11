@@ -17,13 +17,15 @@ import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { groupingFromParams } from './reports-grouping';
 import type { GroupingParams } from './reports.types';
 
-/** Les neuf onglets de la page des Rapports, dans l'ordre de l'écran. */
+/**
+ * Les huit onglets de la page des Rapports, dans l'ordre de l'écran (Story 83-6 : l'onglet TVA est retiré, le
+ * décompte vit sur `/vat`).
+ */
 export const REPORT_TABS = [
 	'balance-sheet',
 	'income-statement',
 	'trial-balance',
 	'journals',
-	'vat',
 	'project-expenses',
 	'project-return',
 	'aged-receivables',
@@ -34,9 +36,9 @@ export const REPORT_TABS = [
 export type TabId = (typeof REPORT_TABS)[number];
 
 /** Les onglets « classiques » : une période dans un seul exercice (`fiscalYearId` exigé par l'API). */
-export type ClassicTab = 'balance-sheet' | 'income-statement' | 'trial-balance' | 'journals' | 'vat';
+export type ClassicTab = 'balance-sheet' | 'income-statement' | 'trial-balance' | 'journals';
 
-const CLASSIC: readonly TabId[] = ['balance-sheet', 'income-statement', 'trial-balance', 'journals', 'vat'];
+const CLASSIC: readonly TabId[] = ['balance-sheet', 'income-statement', 'trial-balance', 'journals'];
 
 /** Les onglets qui ont une présentation groupée (Epic 46) : le bilan, le compte de résultat, la balance. */
 const GROUPED: readonly TabId[] = ['balance-sheet', 'income-statement', 'trial-balance'];

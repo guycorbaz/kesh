@@ -112,7 +112,7 @@ Total débit = Total crédit = CHF 1'081.00. L'écriture peut être validée.
 
 Une société \textbf{inscrite à la TVA à la date de l'écriture} voit, dans le formulaire de saisie,
 une colonne \textbf{Code TVA}~: chaque ligne y porte le code TVA de l'opération (\S\ref{sec:codes-tva}).
-Le décompte de TVA se tirera de ces codes, ligne par ligne. Une société qui n'est pas inscrite à
+Le décompte de TVA se tire de ces codes, ligne par ligne (\S\ref{sec:decompte-tva}). Une société qui n'est pas inscrite à
 cette date, ou qui n'a aucun code actif, ne voit \textbf{aucune} colonne~: son formulaire est
 celui d'avant. La colonne apparaît aussi dès qu'une ligne porte un code (une écriture relue,
 par exemple), pour que ce code reste visible et se retire. Si le réglage de l'année n'est pas fait
@@ -253,9 +253,10 @@ Le bouton n'est offert que si \textbf{toutes} ces conditions tiennent~:
           et la nouvelle date aussi~;
     \item aucun de ses comptes n'est \textbf{gelé complètement} à sa date
           (\S\ref{sec:gel-compte})~; sous \textbf{gel des montants}, \emph{Modifier} reste
-          offert pour le journal, le libellé et les comptes analytiques
-          (\S\ref{sec:ecriture-lecture-seule})~; de même sous le gel d'un \textbf{décompte de
-          TVA déposé} (\S\ref{sec:depot-tva})~: le formulaire grise alors aussi les codes TVA et
+          offert pour le journal, le libellé, les codes TVA et les comptes analytiques
+          (\S\ref{sec:ecriture-lecture-seule})~; sous le gel d'un \textbf{décompte de
+          TVA déposé} (\S\ref{sec:depot-tva}), il reste offert pour le journal, le libellé et
+          les comptes analytiques~: le formulaire grise alors les codes TVA et
           la base déclarée, et dit pourquoi --- une écriture sans code datée d'une période
           déposée garde ses montants modifiables, mais ne reçoit pas de code TVA~;
     \item \textbf{aucune pièce} ne la possède~: l'écriture d'une facture, d'un avoir, d'une
@@ -835,7 +836,7 @@ s'annule~: c'est ce que fait la contre-passation, datée du premier jour de cet 
     \item Sur sa fiche, cliquez \textbf{Contre-passer au début de l'exercice suivant}. La
           confirmation nomme l'écriture, la date et l'exercice («~La contre-passation de
           l'écriture n°~42 «~Loyer de janvier payé d'avance~» sera datée du 01.01.2027, dans
-          l'exercice «~Exercice 2027~».~»)~: relisez-la avant de confirmer.
+          «~Exercice 2027~».~»)~: relisez-la avant de confirmer.
     \item Kesh crée l'écriture inverse, datée du premier jour de l'exercice qui suit celui de
           l'écriture --- même s'il ne commence pas le lendemain ---, liée à l'origine et
           lettrée avec elle comme toute contre-passation (\S\ref{sec:contre-passation}). Au

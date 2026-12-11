@@ -26,6 +26,7 @@ describe('manualStatementReasonLabel', () => {
 			too_many_decimals: 'bank-import-manual-reason-too-many-decimals',
 			too_many_digits: 'bank-import-manual-reason-too-many-digits',
 			unknown_direction: 'bank-import-manual-reason-unknown-direction',
+			balances_incomplete: 'bank-import-manual-reason-balances-incomplete',
 		};
 		expect(Object.keys(MANUAL_STATEMENT_REASON_LABELS).sort()).toEqual(Object.keys(attendu).sort());
 		for (const [reason, cle] of Object.entries(attendu)) {

@@ -369,7 +369,15 @@ impl Ctx {
                     },
                 ],
             },
-            // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+            // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`)
+            // fait rougir 8 test(s) de ce binaire : `le_tableau_de_la_decision`,
+            // `les_controles_du_compte_choisi`, `projet_archive_et_paiement_anterieur`,
+            // `la_vue_selon_l_ecart_et_la_facture_qui_bloque`,
+            // `deux_lots_concurrents_ne_reglent_pas_deux_fois`,
+            // `cinquante_factures_sont_admises`, `l_ecart_dans_les_deux_sens`,
+            // `l_ordre_des_controles_de_la_difference`. Écritures identiques à dessein (décor,
+            // ce que ces tests jugent n'est pas le doublon) : tous les appels de cette
+            // fonction, collision ou non, restent `Confirmed`.
             kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
         )
         .await
@@ -1752,7 +1760,10 @@ impl Ctx {
                     },
                 ],
             },
-            // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+            // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`)
+            // fait rougir 1 test(s) de ce binaire : `un_groupe_fournisseur_se_regle`. Écritures
+            // identiques à dessein (décor, ce que ces tests jugent n'est pas le doublon) : tous
+            // les appels de cette fonction, collision ou non, restent `Confirmed`.
             kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
         )
         .await

@@ -53,6 +53,10 @@ import {
 	CONCORDANCE_REASON_LABELS,
 	CONCORDANCE_STATUS_LABELS,
 } from '$lib/features/vat-form/vat-concordance-labels';
+import {
+	VAT_DOCUMENT_WARNING_LABELS,
+	VAT_RETURN_DOCUMENT_KIND_LABELS,
+} from '$lib/features/vat-returns/vat-return-documents';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 // Seul import de production autorisé (AC7 / D1-bis) : un utilitaire de lecture, sans
@@ -1662,8 +1666,28 @@ const ATTENDU = {
 	// `vat-returns-delta-sign-change`, `vat-returns-stale-later-correction`), relevé par la garde
 	// (« expected 5090 to be 5087 »).
 	// Fusion de epic/tva-4-depots (84-4b) dans story/84-5 (2026-12-09) : relevé par la garde après
-	// la fusion.
-	sitesTotal: 5173,
+	// la fusion (5173).
+	// Côté release des Epics 81 à 83 : Story 83-6 (AC-2) −14 (la vue de l'onglet TVA des Rapports,
+	// l'ancien rapport par taux, supprimée) ; fusion de l'Epic 82 dans l'Epic 83, puis le lien
+	// `vat-form-concordance-uncoded-link` (83-3b L7) : 4918 ; fusion de la v0.26.0 : 4953.
+	// Fusion de release/tva-81-83 (v0.26.0) dans epic/tva-4-depots (2026-12-10) : les deux côtés
+	// gardés, **5195**, relevé par la garde (« expected 5195 to be 5173 »), non additionné.
+	// Revue du code d'intégration (M1) : **5196** (+1 : `journal-entries-freeze-remaining-other-attributes`
+	// dans `JournalEntryForm.svelte`, sous gel des montants et de TVA), relevé par la garde.
+	// Passe ciblée PI2 (MEDIUM-1) : **5197** (+1 : `journal-entries-freeze-remaining-read-only`
+	// dans `JournalEntryForm.svelte`, sous gel complet d'un compte), relevé par la garde.
+	// Story 84-6b (AC-13, 2026-12-09) : **5173 → 5201** sur sa branche, relevé par la garde
+	// (« expected 5201 to be 5173 ») — `VatReturnDocumentsPanel.svelte` +26,
+	// `vat-return-documents.ts` +2 (les deux sites de gabarit).
+	// Revue de code P1 de 84-6b : **5203** (+2 : `vat-returns-documents-file-chosen`,
+	// `vat-returns-documents-retry`), relevé par la garde (« expected 5203 to be 5201 »).
+	// Fusion de epic/tva-4-depots (84-6a, release v0.26.0) dans story/84-6b (2026-12-10) : les deux
+	// côtés gardés, **5226** (5196 + les 30 sites de 84-6b), relevé par la garde (« expected 5226 to
+	// be 5196 »), non additionné.
+	// Fusion de 84-6b dans l'epic (après la PI2) : 5197 + 30 = **5227**, à relever par la garde.
+	// Story 84-7 : **5229** (`vat-returns-notice-correction-draft-orphaned`,
+	// `vat-returns-notice-draft-link`), relevé par la garde (« expected 5229 to be 5227 »).
+	sitesTotal: 5229,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1706,13 +1730,19 @@ const ATTENDU = {
 	// `…-status-`, liées au serveur par G33 (g).
 	// Fusion de epic/tva-3-xml (83-5b) dans epic/tva-4-depots (2026-12-08) : les deux côtés
 	// gardés (21 côté 82, 25 côté 83, base 18), **28**, relevé par la garde.
-	sitesGabarit: 28,
+	// Story 84-6b (AC-13) : **28 → 30** — `lib/features/vat-returns/vat-return-documents.ts`, deux
+	// tables à clé composée, un site chacune : `vat-returns-documents-kind-` (les genres d'une pièce)
+	// et `vat-returns-documents-` (les deux avertissements connus de l'ajout d'une pièce).
+	sitesGabarit: 30,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 27 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 29 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ *
+ * (Story 84-6b : 27 → 29, avec `vat-returns-documents-kind-` et `vat-returns-documents-` — les
+ * genres d'une pièce d'un dépôt et les avertissements connus de son ajout ; recompté sur la table.)
  *
  * (Fusion de epic/tva-3-xml dans epic/tva-4-depots, 2026-12-08 : 23 côté 83, plus les quatre
  * tables du recodage et de l'appariement de l'Epic 82, `vat-recoding-refusal-`, `-reason-`,
@@ -1772,7 +1802,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'journal-': ['achats', 'ventes', 'banque', 'caisse', 'od'],
 	'account-type-': ['asset', 'liability', 'revenue', 'expense'],
 	'due-dates-filter-': ['all', 'unpaid', 'overdue', 'paid'],
-	'reports-filename-': ['balance-sheet', 'income-statement', 'trial-balance', 'journals', 'vat'],
+	'reports-filename-': ['balance-sheet', 'income-statement', 'trial-balance', 'journals'],
 	// ⚠️ angle mort assumé — colonne libre, cf. le commentaire ci-dessus
 	'vat-category-': ['normal', 'reduced', 'special', 'exempt', 'custom'],
 	'reminders-error-': [
@@ -1806,7 +1836,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'bank-import-manual-reason-': [
 		'required', 'invalid-date', 'invalid-number', 'period-inverted', 'too-many-lines',
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
-		'unknown-direction'
+		'unknown-direction',
+		'balances-incomplete'
 	],
 	// Story tva1-1b (#394, AC-2) — `lib/features/vat-codes/vat-codes-labels.ts`, trois tables
 	// gardées par G32 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
@@ -1885,7 +1916,13 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'tax-line-on-other-side', 'tax-amount-deviation'
 	],
 	'vat-form-concordance-reason-': ['foreign-code', 'deferred-role', 'base-role', 'form-warning'],
-	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies']
+	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies'],
+	// Story 84-6b (AC-13) — `lib/features/vat-returns/vat-return-documents.ts` : les genres d'une
+	// pièce (`xml_sent`, `portal_pdf`, `other`) et les deux avertissements connus de l'ajout
+	// (`VAT_DOCUMENT_ALREADY_ATTACHED`, `VAT_XML_SENT_DIFFERS`) ; un code inconnu s'affiche par le
+	// message du serveur.
+	'vat-returns-documents-kind-': ['xml-sent', 'portal-pdf', 'other'],
+	'vat-returns-documents-': ['already-attached', 'xml-differs']
 };
 
 /**
@@ -1958,7 +1995,7 @@ const CARDINALITES: Record<string, number> = {
 	'journal-': 5,
 	'account-type-': 4,
 	'due-dates-filter-': 4,
-	'reports-filename-': 5,
+	'reports-filename-': 4,
 	'vat-category-': 5,
 	'reminders-error-': 15,
 	'imported-supplier-invoices-error-': Object.keys(IMPORT_ERROR_LABELS).length,
@@ -1991,7 +2028,10 @@ const CARDINALITES: Record<string, number> = {
 	// Story 83-3b (AC-12) : LUES depuis la production, comme les précédentes.
 	'vat-form-concordance-kind-': Object.keys(CONCORDANCE_KIND_LABELS).length,
 	'vat-form-concordance-reason-': Object.keys(CONCORDANCE_REASON_LABELS).length,
-	'vat-form-concordance-status-': Object.keys(CONCORDANCE_STATUS_LABELS).length
+	'vat-form-concordance-status-': Object.keys(CONCORDANCE_STATUS_LABELS).length,
+	// Story 84-6b (AC-13) : LUES depuis la production, comme les précédentes.
+	'vat-returns-documents-kind-': Object.keys(VAT_RETURN_DOCUMENT_KIND_LABELS).length,
+	'vat-returns-documents-': Object.keys(VAT_DOCUMENT_WARNING_LABELS).length
 };
 
 /**
@@ -2032,12 +2072,13 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
 		'vat-form'
 	],
-	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets
+	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
+	// l'onglet TVA retiré, sa clé de libellé avec lui)
 	'reports-': [
-		'balance-sheet', 'income-statement', 'trial-balance', 'journals', 'vat',
+		'balance-sheet', 'income-statement', 'trial-balance', 'journals',
 		'project-expenses', 'project-return', 'aged-balance'
 	],
-	// lib/features/invoices/PaymentStatusBadge.svelte:24 — index `LABEL_KEY[status]`
+	// lib/features/invoices/PaymentStatusBadge.svelte:33 — index `LABEL_KEY[status]`
 	'payment-status-': ['paid', 'unpaid', 'overdue'],
 	// accounts/+page.svelte:62, opening-balances:133, BalanceSheetView:205 —
 	// clé FABRIQUÉE par `accountRoleKey()` depuis `ACCOUNT_ROLES`
@@ -2065,7 +2106,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 28 sites de gabarit, **confrontés et non produits**.
+ * Les 30 sites de gabarit, **confrontés et non produits**.
+ *
+ * (Story 84-6b : 28 → 30, les deux tables de `vat-return-documents.ts`.)
  *
  * (Fusion de epic/tva-3-xml dans epic/tva-4-depots, 2026-12-08 : les quatre sites de
  * `vat-recoding.ts` et `vat-pairing.ts` (82-3c, 82-4b) et les sept de `vat-form-labels.ts` et
@@ -2121,7 +2164,10 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-form/vat-form-labels.ts  vat-form-period-',
 	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-kind-',
 	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-reason-',
-	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-status-'
+	'lib/features/vat-form/vat-concordance-labels.ts  vat-form-concordance-status-',
+	// Story 84-6b — les genres d'une pièce et les avertissements de son ajout.
+	'lib/features/vat-returns/vat-return-documents.ts  vat-returns-documents-kind-',
+	'lib/features/vat-returns/vat-return-documents.ts  vat-returns-documents-'
 ];
 
 /**
@@ -2132,7 +2178,7 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
  * ⚠️ **Ne se généralise PAS** : le catalogue sert aussi `kesh-qrbill` et `kesh-report`
  * pour les PDF, si bien qu'une clé sans demandeur côté frontend n'est pas orpheline pour
  * autant — `reports-filename-*` en donne le contre-exemple, avec 7 clés déclarées pour
- * 5 valeurs de `ReportType`. La liste s'étend story par story, jamais par défaut.
+ * 4 valeurs de `ReportType` (5 jusqu'à la Story 83-6, qui retire `vat`). La liste s'étend story par story, jamais par défaut.
  */
 const PREFIXES_A_COUVERTURE_CLOSE: readonly string[] = ['contact-duplicate-', 'settings-invoicing-'];
 

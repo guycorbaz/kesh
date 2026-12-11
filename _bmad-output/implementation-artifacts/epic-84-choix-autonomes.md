@@ -661,3 +661,5 @@ Fixés à l'harmonisation des neuf fiches (table des interfaces partagées du 20
 - **C-7-10** — Test Playwright de la notice seulement si son coût est faible ; sinon Vitest et le test Rust.
 - **Q-7-1** — Marquer à l'écran un brouillon devenu sans objet ? Non dans cette story ; issue P4.
 - **Q-7-2** — Refuser la concordance quand un brouillon est en attente ? Non (C-0-15, C-5-8) ; la notice suffit.
+
+- **C-0-21** (orchestrateur, 2026-12-12, règle d'interface du mainteneur du 10.12 : un formulaire de quatre champs ou plus s'ouvre dans un panneau de la page) — Dialogues de l'Epic 84 vérifiés : dépôt (`VatReturnFileDialog`, deux cases), réouverture (`VatReturnReopenDialog`, un motif), suppression d'un brouillon (aucun champ), confirmation de la concordance (cases) ; les pièces (84-6b) sont un panneau de la page. Aucun n'atteint quatre champs : rien à adapter. 84-7 n'ajoute pas de dialogue de quatre champs ou plus.

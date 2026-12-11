@@ -12,6 +12,7 @@
 	import { page } from '$app/state';
 
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import { filtreDeLAdresse, saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
@@ -363,15 +364,8 @@
 				sortBy,
 				sortDirection,
 			});
-			const url = URL.createObjectURL(blob);
-			const a = document.createElement('a');
-			a.href = url;
 			// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
-			a.download = `echeancier-${todayLocal()}.csv`;
-			document.body.appendChild(a);
-			a.click();
-			a.remove();
-			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+			triggerDownload(blob, `echeancier-${todayLocal()}.csv`);
 		} catch (err) {
 			if (isApiError(err)) notifyError(err.message);
 			else notifyError(i18nMsg('common-error', 'Erreur inattendue'));

@@ -171,6 +171,19 @@ describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et
 		// Les lignes de l'assistant (50.00) remplacent celles du brouillon (100.00).
 		expect((screen.getAllByPlaceholderText('0.00')[0] as HTMLInputElement).value).toBe('50.00');
 	});
+
+	// #1849 — la phrase de la modale dit ce que « Remplacer » fait : les lignes et le journal
+	// sont remplacés, le libellé saisi est gardé (et non « tout le brouillon écrasé »).
+	it('la phrase annonce les lignes et le journal remplacés, le libellé gardé — et le libellé l’est', async () => {
+		await saisieAvecModale();
+		const phrase = within(screen.getByRole('dialog')).getByText(/Continuer/).textContent ?? '';
+		expect(phrase).toContain('remplacera les lignes et le journal');
+		expect(phrase).toContain('un libellé déjà saisi est gardé');
+		expect(phrase).not.toContain('écrasera');
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remplacer' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect((document.getElementById('entry-description') as HTMLInputElement).value).toBe('Vente 1');
+	});
 });
 
 // Story 82-1b (AC-3, AC-9, C-82-1b-8) — le journal rendu par l'assistant, et le rappel

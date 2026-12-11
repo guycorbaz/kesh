@@ -215,6 +215,7 @@ describe('reports.api — Story 9-2a', () => {
 		});
 
 		afterEach(() => {
+			vi.useRealTimers();
 			vi.unstubAllGlobals();
 			authState.clearSession();
 		});
@@ -231,6 +232,7 @@ describe('reports.api — Story 9-2a', () => {
 			} as unknown as Response);
 			vi.stubGlobal('fetch', mockFetch);
 
+			vi.useFakeTimers();
 			await downloadReport(
 				'balance-sheet',
 				{ fiscalYearId: 1 },
@@ -245,6 +247,9 @@ describe('reports.api — Story 9-2a', () => {
 			expect(calledUrl).toContain('fiscalYearId=1');
 			expect(calledUrl).toContain('format=pdf');
 			expect(createObjectURLSpy).toHaveBeenCalledOnce();
+			// Libération différée de 5 s (download.ts) : pas avant, puis une fois.
+			expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(5000);
 			expect(revokeObjectURLSpy).toHaveBeenCalledOnce();
 		});
 
@@ -286,6 +291,7 @@ describe('reports.api — Story 9-2a', () => {
 			});
 		});
 		afterEach(() => {
+			vi.useRealTimers();
 			vi.unstubAllGlobals();
 			authState.clearSession();
 		});
@@ -508,18 +514,5 @@ describe('reports.api — Story 55-3b, les lecteurs des justificatifs (URL exact
 		const { fetchEntryDocuments } = await import('./reports.api');
 		expect(await fetchEntryDocuments(17)).toEqual([]);
 		expect(get).toHaveBeenCalledWith('/api/v1/journal-entries/17/documents');
-	});
-
-	it('fetchInvoicePdf vise /invoices/{id}/pdf et fetchCreditNotePdf /credit-notes/{id}/pdf, en Blob', async () => {
-		const { apiClient } = await import('$lib/shared/utils/api-client');
-		const getBlob = vi
-			.spyOn(apiClient, 'getBlob')
-			.mockImplementation(async () => new Response('%PDF'));
-		const { fetchInvoicePdf, fetchCreditNotePdf } = await import('./reports.api');
-		expect((await fetchInvoicePdf(42)).size).toBe(4);
-		expect(getBlob).toHaveBeenLastCalledWith('/api/v1/invoices/42/pdf');
-		await fetchCreditNotePdf(3);
-		expect(getBlob).toHaveBeenLastCalledWith('/api/v1/credit-notes/3/pdf');
-		expect(getBlob).toHaveBeenCalledTimes(2);
 	});
 });

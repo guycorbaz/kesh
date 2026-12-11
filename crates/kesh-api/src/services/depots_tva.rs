@@ -4,8 +4,10 @@
 //! **Lectures** (règles R1 à R7) : la liste d'une année et le statut de dépôt
 //! de chaque période ([`depots_de_l_annee`]), le détail
 //! ([`detail_du_depot`]), les lignes de l'instantané ([`lignes_du_depot`]) et
-//! le XML de l'instantané ([`xml_du_depot`], tracé `report.exported`). Toutes
-//! exigent [`EXIGENCE_LIRE_DEPOT`] avant toute lecture.
+//! le XML de l'instantané ([`xml_du_depot`], tracé `report.exported`) ;
+//! depuis la Story 84-6a, les pièces du dépôt ([`pieces_du_depot`],
+//! [`piece_a_servir`], [`piece_de_l_enregistrement`]). Toutes exigent
+//! [`EXIGENCE_LIRE_DEPOT`] avant toute lecture.
 //!
 //! **Construction d'un brouillon et recalcul du dépôt** : des fonctions qui
 //! reçoivent la **transaction d'écriture du handler** (`*_in_tx`) et n'y font
@@ -40,9 +42,11 @@ use kesh_core::accounting::vat_returns::{
 };
 use kesh_core::horloge::Horloge;
 use kesh_db::entities::Role;
-use kesh_db::entities::vat_return::VatReturnRecord;
+use kesh_db::entities::vat_return::{VatReturnDocumentRecord, VatReturnRecord};
 use kesh_db::errors::{DbError, map_db_error};
-use kesh_db::repositories::{bank_accounts, users, vat_returns, vat_settings};
+use kesh_db::repositories::{
+    bank_accounts, users, vat_return_documents, vat_returns, vat_settings,
+};
 use kesh_vat::{SubmissionType, Timestamp};
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -1606,6 +1610,48 @@ pub async fn concordance_deposee_in_tx(
     Ok(None)
 }
 
+/// Story 84-7 (AC-10) : le refus d'un brouillon rectificatif **rendu orphelin**
+/// par la concordance — sa version remplacée a été regelée par elle (statut
+/// `filed`, `reopened_at` renseigné : seule la concordance fait passer
+/// `reopened → filed`, A-1) et la concordance de l'année est déposée. `None`
+/// pour tout autre décompte, et le dépôt suit son cours.
+///
+/// À appeler dans le dépôt juste **après** `lock_for_filing_in_tx` (les
+/// versions de la période sont verrouillées au rang 4) et **avant** le
+/// recalcul : un brouillon orphelin dont le grand livre a bougé rendrait sinon
+/// `VAT_RETURN_STALE`, accusable pour rien (C-7-3). Aucun verrou neuf.
+pub async fn refus_du_brouillon_orphelin_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    v: &VatReturnRecord,
+) -> Result<Option<AppError>, AppError> {
+    let Some(sid) = v.supersedes_id else {
+        return Ok(None);
+    };
+    if v.kind()? != VatReturnKind::Correction || v.status()? != VatReturnStatus::Draft {
+        return Ok(None);
+    }
+    let versions = vat_returns::list_by_year_on(tx, company_id, i32::from(v.year)).await?;
+    let Some(remplacee) = versions.iter().find(|r| r.id == sid) else {
+        return Ok(None);
+    };
+    if remplacee.status()? != VatReturnStatus::Filed || remplacee.reopened_at.is_none() {
+        return Ok(None);
+    }
+    for a in &versions {
+        if a.kind()? == VatReturnKind::Annual && a.status()? == VatReturnStatus::Filed {
+            return Ok(Some(AppError::VatReturnNotCorrectable {
+                reason: "not_reopened",
+                status: Some(VatReturnStatus::Filed.as_str()),
+                kind: Some(remplacee.kind()?.as_str()),
+                revision: Some(remplacee.revision),
+                annual: Some((a.id, a.year)),
+            }));
+        }
+    }
+    Ok(None)
+}
+
 /// Les notices **d'état** d'une version (AC-6) : `ANNUAL_RECONCILIATION_FILED`
 /// et `PRESCRIPTION_*`. Une seule fonction pour la réouverture, la création
 /// d'un rectificatif et son dépôt (DRY) ; à appeler dans la transaction, après
@@ -1773,6 +1819,172 @@ pub fn delta_du_depot(
         previous_revision: r.revision,
         delta: delta_entre_instantanes(&instantane_de(r)?, &instantane_de(v)?),
     }))
+}
+
+// ---------------------------------------------------------------------------
+// Story 84-6a — les pièces du dépôt, en lecture (AC-9, AC-10 ; C-3a-12)
+// ---------------------------------------------------------------------------
+
+/// Le genre d'une pièce (colonne `vat_return_documents.kind`, contrainte
+/// `CHECK` de la migration de 84-1) : `match` exhaustif, aucun littéral épars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GenreDePiece {
+    /// Le XML réellement envoyé au portail (`xml_sent`).
+    XmlEnvoye,
+    /// Le PDF rendu par le portail de l'AFC (`portal_pdf`).
+    PdfDuPortail,
+    /// Toute autre pièce reçue (`other`).
+    Autre,
+}
+
+impl GenreDePiece {
+    /// Les trois genres, dans l'ordre de la contrainte.
+    pub const TOUS: [GenreDePiece; 3] = [Self::XmlEnvoye, Self::PdfDuPortail, Self::Autre];
+
+    /// La valeur de la colonne et du champ `kind`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::XmlEnvoye => "xml_sent",
+            Self::PdfDuPortail => "portal_pdf",
+            Self::Autre => "other",
+        }
+    }
+
+    /// Le genre d'une valeur de `kind`, `None` hors de la liste.
+    pub fn depuis(valeur: &str) -> Option<Self> {
+        Self::TOUS.into_iter().find(|g| g.as_str() == valeur)
+    }
+}
+
+/// L'auteur d'une pièce : son identifiant et son nom d'utilisateur (`null`
+/// s'il n'est plus lisible dans la société).
+#[derive(Debug, Clone, Serialize)]
+pub struct AuteurDePiece {
+    pub id: i64,
+    pub username: Option<String>,
+}
+
+/// Une pièce telle que l'API la rend (`VatReturnDocument`, AC-9) : jamais de
+/// chemin de stockage.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceDuDepot {
+    pub id: i64,
+    pub kind: String,
+    pub original_filename: String,
+    pub mime_type: String,
+    pub size_bytes: i64,
+    pub sha256: String,
+    pub uploaded_at: NaiveDateTime,
+    pub uploaded_by: AuteurDePiece,
+    /// `true`/`false` pour un `xml_sent` selon que son empreinte est celle du
+    /// XML de l'instantané (`vat_returns.xml_sha256`), `null` sans empreinte
+    /// au décompte et pour les autres genres (AC-7).
+    pub xml_matches_snapshot: Option<bool>,
+}
+
+/// La concordance d'une pièce avec le XML de l'instantané (AC-7) : `None`
+/// hors `xml_sent` ou sans `xml_sha256` au décompte.
+pub fn concordance_avec_l_instantane(
+    kind: &str,
+    sha256: &str,
+    xml_sha256: Option<&str>,
+) -> Option<bool> {
+    if GenreDePiece::depuis(kind) != Some(GenreDePiece::XmlEnvoye) {
+        return None;
+    }
+    xml_sha256.map(|attendu| attendu == sha256)
+}
+
+/// La forme publique d'une pièce, son auteur déjà nommé.
+fn piece_publique(
+    r: &VatReturnDocumentRecord,
+    xml_sha256: Option<&str>,
+    username: Option<String>,
+) -> PieceDuDepot {
+    PieceDuDepot {
+        id: r.id,
+        kind: r.kind.clone(),
+        original_filename: r.original_filename.clone(),
+        mime_type: r.mime_type.clone(),
+        size_bytes: r.size_bytes,
+        sha256: r.sha256.clone(),
+        uploaded_at: r.uploaded_at,
+        uploaded_by: AuteurDePiece {
+            id: r.uploaded_by,
+            username,
+        },
+        xml_matches_snapshot: concordance_avec_l_instantane(&r.kind, &r.sha256, xml_sha256),
+    }
+}
+
+/// `GET /api/v1/vat-returns/{id}/documents` (AC-9) : les pièces d'un décompte
+/// de la société, tout statut (brouillon compris : liste vide), triées par
+/// `uploaded_at` puis `id` ; lecture sans trace. Décompte inconnu ou d'une
+/// autre société : `404 VAT_RETURN_NOT_FOUND`.
+pub async fn pieces_du_depot(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    id: i64,
+) -> Result<Vec<PieceDuDepot>, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    let v = trouver(acces, lecture, id).await?;
+    let lignes =
+        vat_return_documents::list_by_return(lecture.pool(), acces.company_id(), id).await?;
+    let mut cache = BTreeMap::new();
+    let mut pieces = Vec::with_capacity(lignes.len());
+    for r in &lignes {
+        let nom =
+            libelle_en_cache(lecture, acces.company_id(), Some(r.uploaded_by), &mut cache).await?;
+        pieces.push(piece_publique(r, v.xml_sha256.as_deref(), nom));
+    }
+    Ok(pieces)
+}
+
+/// Une pièce **déjà lue** dans la transaction d'écriture (`POST …/documents`),
+/// rendue après le commit ; seul le nom de son auteur se lit encore. Une
+/// erreur de cette lecture ne fait pas annoncer en échec une pièce enregistrée
+/// (revue P1, L2) : le nom vaut alors `null`, et l'erreur va au journal du
+/// serveur.
+pub async fn piece_de_l_enregistrement(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    r: &VatReturnDocumentRecord,
+    xml_sha256: Option<&str>,
+) -> Result<PieceDuDepot, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    let nom = match libelle(lecture, acces.company_id(), Some(r.uploaded_by)).await {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::warn!(
+                document_id = r.id,
+                "pièce de décompte enregistrée ; nom de l'auteur illisible : {e}"
+            );
+            None
+        }
+    };
+    Ok(piece_publique(r, xml_sha256, nom))
+}
+
+/// La ligne d'une pièce à télécharger (AC-10), patron de
+/// `services::pieces::lire_entiere` : l'exigence, le décompte de la société
+/// (`404 VAT_RETURN_NOT_FOUND`), puis la pièce filtrée par société, décompte
+/// **et** identifiant (`404 VAT_RETURN_DOCUMENT_NOT_FOUND`). Le handler lit le
+/// fichier et rend les octets.
+pub async fn piece_a_servir(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    id: i64,
+    document_id: i64,
+) -> Result<VatReturnDocumentRecord, AppError> {
+    acces.exiger(EXIGENCE_LIRE_DEPOT)?;
+    trouver(acces, lecture, id).await?;
+    vat_return_documents::find_scoped(lecture.pool(), acces.company_id(), id, document_id)
+        .await?
+        .ok_or(AppError::VatReturnDocumentNotFound {
+            vat_return_id: id,
+            document_id,
+        })
 }
 
 #[cfg(test)]

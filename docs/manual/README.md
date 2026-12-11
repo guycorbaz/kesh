@@ -7,6 +7,7 @@ Documentation officielle Kesh au format LaTeX → PDF, organisée en trois manue
 | **Manuel administrateur** | `fr/admin-manual.tex` (maître) et `fr/chapitres/administration/` | Administrateurs système / DevOps PME | Installation, configuration, déploiement, sauvegarde, mise à jour, conformité OLICo |
 | **Manuel utilisateur** | `fr/user-manual.tex` (maître) et `fr/chapitres/utilisateur/` | Utilisateurs finaux (PME, fiduciaires, comptables) | Toutes les fonctionnalités Kesh : auth, plan comptable, écritures, factures QR Bill, import bancaire, rapports, exports |
 | **Brochure marketing** | `fr/marketing-brochure.tex` (traduite : `en/marketing-brochure.tex`) | Prospects, partenaires, presse | Présentation commerciale courte, différenciateurs, cas d'usage, call-to-action |
+| **Fiche technique** | `fr/datasheet.tex` (traduite : `en/datasheet.tex`) | Intégrateurs, administrateurs, prospects techniques | Normes et formats, installation, sécurité, intégration, technologies, licence et limites, sur deux pages ; `make datasheet`, `make datasheet-en` |
 
 **Rédaction** : tout texte neuf ou réécrit suit le [guide de rédaction](guide-de-redaction.md) (langage clair, ISO 24495-1, sections en trois parties, glossaire comptable).
 

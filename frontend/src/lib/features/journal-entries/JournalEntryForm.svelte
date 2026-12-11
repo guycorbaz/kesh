@@ -203,8 +203,8 @@
 	 * Story 88-2 (AC-8) — écriture sous **gel des montants** (ou tout gel qui
 	 * refuse les montants sans fermer la modification) : la date, les comptes,
 	 * les montants, la partie en devise et l'ajout, le retrait ou l'ordre des
-	 * lignes sont figés, avec l'explication ; le journal, le libellé et les
-	 * comptes analytiques restent modifiables. Le serveur reste juge (`409
+	 * lignes sont figés, avec l'explication ; le journal, le libellé, le code
+	 * TVA et les comptes analytiques restent modifiables. Le serveur reste juge (`409
 	 * ACCOUNT_FROZEN`).
 	 */
 	const amountsFrozen = $derived(
@@ -226,6 +226,14 @@
 		isEdit &&
 			initialEntry?.editPermission !== undefined &&
 			initialEntry.editPermission.vatAttributes.verdict !== 'allowed'
+	);
+	/**
+	 * Fusion de la v0.26.0 dans l'Epic 84 — le geste « autres attributs » (journal, libellé,
+	 * comptes analytiques) refusé : gel complet d'un compte. La phrase des montants gelés dit
+	 * alors l'écriture en lecture seule, sans rien annoncer de modifiable.
+	 */
+	const otherAttributesRefused = $derived(
+		isEdit && initialEntry?.editPermission?.otherAttributes.verdict === 'refused'
 	);
 	/** La phrase de la cause du gel de TVA (`freezeCauseLabel`), ou `''` sans cause. */
 	const vatFrozenCause = $derived(
@@ -1355,11 +1363,25 @@
 	>
 	{#if amountsFrozen}
 		<!-- Story 88-2 (AC-8) — sous gel des montants, ce qui est figé et pourquoi. -->
+		<!-- Fusion de la v0.26.0 dans l'Epic 84 : la phrase ne dit modifiable que ce que la table
+		     des gels permet (`verdict_of`, freezes.rs) — rien sous un gel qui refuse aussi les
+		     autres attributs (gel complet d'un compte) ; ni le code TVA sous un gel de TVA. Même
+		     choix de phrase que `editPermissionMessages` (edit-permission-messages.ts), qui juge
+		     la fiche sur la cause, ce formulaire sur les verdicts. -->
 		<p class="text-sm text-text-muted" data-testid="journal-entry-amounts-frozen">
-			{i18nMsg(
-				'journal-entries-form-amounts-frozen',
-				'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé et les comptes analytiques restent modifiables.'
-			)}
+			{#if otherAttributesRefused}
+				{i18nMsg('journal-entries-freeze-remaining-read-only', 'L’écriture est en lecture seule.')}
+			{:else if vatFrozen}
+				{i18nMsg(
+					'journal-entries-freeze-remaining-other-attributes',
+					'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+				)}
+			{:else}
+				{i18nMsg(
+					'journal-entries-form-amounts-frozen',
+					'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé, le code TVA et les comptes analytiques restent modifiables.'
+				)}
+			{/if}
 		</p>
 	{/if}
 	{#if vatFrozen}
@@ -1435,10 +1457,10 @@
 	<table class="w-full border-collapse">
 		<thead>
 			<tr class="border-b border-border">
-				<th class="text-left py-2 text-sm font-medium">
+				<th class="text-left py-2 pr-2 text-sm font-medium">
 					{i18nMsg('journal-entry-form-col-account', 'Compte')}
 				</th>
-				<th class="text-right py-2 text-sm font-medium w-32">
+				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="debit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
@@ -1446,7 +1468,7 @@
 						</span>
 					</AccountingTooltip>
 				</th>
-				<th class="text-right py-2 text-sm font-medium w-32">
+				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="credit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
@@ -1661,7 +1683,7 @@
 									size="sm"
 									class="mt-1"
 									data-testid="journal-entries-vat-add-tax-line-{i}"
-									disabled={!canWriteEntry(phase)}
+									disabled={!canWriteEntry(phase) || amountsFrozen}
 									onclick={() => addTaxLine(offer)}
 								>
 									{i18nMsg('journal-entries-vat-add-tax-line', 'Ajouter la ligne de TVA')}
@@ -1794,7 +1816,7 @@
 					{@const d = deviations.lines[i]}
 					<!-- Story 81-5a (AC-6 a) — l'écart averti, jamais bloquant. -->
 					<tr>
-						<td colspan={tableColCount} class="pb-2 text-xs text-amber-700" data-testid="journal-entries-vat-deviation-{i}">
+						<td colspan={tableColCount} class="pb-2 text-xs text-warning" data-testid="journal-entries-vat-deviation-{i}">
 							{i18nMsg(
 								'journal-entries-vat-deviation',
 								'TVA attendue { $expected }, saisie { $found } (écart { $diff })',
@@ -1966,15 +1988,15 @@
 	>
 		<div class="space-x-4 text-sm">
 			<span>
-				<strong>{i18nMsg('journal-entry-form-total-debit', 'Total débits')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-total-debit', 'Total débits :')}</strong>
 				{formatNumber(balance.totalDebit)}
 			</span>
 			<span>
-				<strong>{i18nMsg('journal-entry-form-total-credit', 'Total crédits')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-total-credit', 'Total crédits :')}</strong>
 				{formatNumber(balance.totalCredit)}
 			</span>
 			<span>
-				<strong>{i18nMsg('journal-entry-form-diff', 'Différence')} :</strong>
+				<strong>{i18nMsg('journal-entry-form-diff', 'Différence :')}</strong>
 				{formatNumber(balance.diff)}
 			</span>
 		</div>
@@ -2099,9 +2121,11 @@
 				{i18nMsg('vat-purchase-replace-title', 'Remplacer le brouillon ?')}
 			</Dialog.Title>
 			<Dialog.Description>
+				<!-- #1849 : `applyAssistant` remplace les lignes et le journal, et garde un libellé
+				     déjà saisi ; la phrase le dit (elle annonçait « écrasera le brouillon »). -->
 				{i18nMsg(
 					'vat-purchase-replace-message',
-					'Des lignes ou un libellé ont déjà été saisis. Continuer écrasera le brouillon actuel.'
+					'Des lignes ou un libellé ont déjà été saisis. Continuer remplacera les lignes et le journal ; un libellé déjà saisi est gardé.'
 				)}
 			</Dialog.Description>
 		</Dialog.Header>

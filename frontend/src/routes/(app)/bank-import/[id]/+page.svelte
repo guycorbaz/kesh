@@ -29,6 +29,7 @@
 		importDisplayName,
 		isManualImport,
 		sourceFormatLabel,
+		transactionStatusLabel,
 	} from '$lib/features/bank-import/bank-import-display';
 
 	// Story 25-3-b (#418) — annuler un rapprochement depuis le détail d'import,
@@ -183,7 +184,7 @@
 						<td class="pr-4 text-right">{tx.amount} {tx.currency}</td>
 						<td class="pr-4">{tx.reference ?? '—'}</td>
 						<td class="pr-4">{tx.details}</td>
-						<td class="pr-4">{tx.status}</td>
+						<td class="pr-4" data-testid="detail-tx-status">{transactionStatusLabel(tx.status)}</td>
 						<td>
 							{#if tx.matchedEntryId !== null}
 								<a

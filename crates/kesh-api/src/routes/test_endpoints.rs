@@ -26,7 +26,6 @@
 //! des doublons (pas d'UNIQUE sur company name) ou des FK partielles.
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -123,28 +122,13 @@ where
         match Json::<SeedRequest>::from_request(req, state).await {
             Ok(Json(body)) => Ok(Self(body)),
             Err(rej) => {
-                let message = match &rej {
-                    JsonRejection::JsonDataError(_) | JsonRejection::JsonSyntaxError(_) => {
+                let message =
+                    crate::extractors::message_de_rejet(&rej, "SeedRequestExtractor", || {
                         format!(
                             "preset invalide ou corps JSON malformé, valeurs acceptées : {}",
                             VALID_PRESETS
                         )
-                    }
-                    JsonRejection::MissingJsonContentType(_) => {
-                        "Content-Type attendu : application/json".to_string()
-                    }
-                    // Code review pass 2 E3 : message générique pour éviter
-                    // de leaker les détails internes des variants futurs
-                    // (ex: `BytesRejection` peut inclure des infos hyper/h2
-                    // sensibles dans son Display). Les détails vont en log.
-                    _ => {
-                        tracing::warn!(
-                            rejection = %rej,
-                            "SeedRequestExtractor: unhandled JsonRejection variant"
-                        );
-                        "requête invalide (corps non-parsable)".to_string()
-                    }
-                };
+                    });
                 Err((
                     StatusCode::BAD_REQUEST,
                     Json(serde_json::json!({ "error": message })),

@@ -132,9 +132,94 @@ modification), de la sauvegarde (`.keshbackup`) et des écrans de TVA.
 
 ## Notes de version
 
-*À assembler à la release depuis les « Notes de version » des fiches.* En tête : ⚠️ sauvegarde complète avant la
-mise à jour (migration) ; ⚠️ changement de contrat de l'API (`409 VAT_RETURN_FROZEN`, `409 VAT_PERIOD_FILED`,
-`409 VAT_RATE_FROZEN`) ; type 3 du XML servi (fin de la limite de l'Epic 83).
+*Assemblées par la Story 84-7 (AC-19) depuis les « Notes de version » des dix fiches (84-1 à 84-7), dédoublonnées ;
+le `CHANGELOG.md` s'écrit à la release, depuis ce texte.*
+
+- ⚠️ **Sauvegarde complète avant la mise à jour** (base, `.keshbackup` **et** dossier des documents). La release
+  porte une migration, `20261211000001_vat_returns` : trois tables neuves (décomptes de TVA, lignes comptées, pièces),
+  DDL seul, non breaking, `kesh_version_min_required` inchangé ; comme toute migration, la version précédente refuse
+  de démarrer sur une base qui la porte. Retour : la sauvegarde, ou le SQL en tête de la migration.
+- ⚠️ **Import d'une sauvegarde antérieure à la migration** : la restauration complète **vide** les trois tables et
+  recrée l'installation sans décompte déposé ni pièce — le seul chemin, hors du dépôt, qui fasse disparaître des
+  décomptes déposés. Sur une installation qui a déjà déposé des décomptes, n'importer qu'une sauvegarde postérieure à
+  leur dépôt, et garder le dossier des documents. Une version antérieure refuse une sauvegarde qui porte ces tables
+  (`INVALID_BACKUP_STRUCTURE`) ; phrase à porter au manuel d'administration (*Compatibilité*) avec le numéro de la
+  release.
+- ⚠️ **Changement de contrat de l'API** : une écriture comptée dans un décompte de TVA déposé refuse le `PUT` qui
+  change ses montants ou ses codes TVA, et la suppression (`409 VAT_RETURN_FROZEN`) ; une ligne codée datée d'une
+  période déposée et non rouverte est refusée à la création, à la modification, au recodage et à la suppression
+  (`409 VAT_PERIOD_FILED`, dans les lots en `failed[]`) ; un taux qui couvre une ligne comptée ne change plus de
+  validité et ne se désactive plus (`409 VAT_RATE_FROZEN`). Journal, libellé et comptes analytiques restent
+  modifiables ; une écriture sans code TVA reste permise, une contre-passation datée d'une période ouverte aussi. Le
+  refus `409 VAT_YEAR_FILED` (Epic 81) devient atteignable dès qu'un décompte est déposé.
+- ⚠️ **Le type 3 du XML est servi**, depuis une concordance annuelle (fin de la limite de l'Epic 83) ; la route XML du
+  grand livre garde son refus du type 3 et renvoie à la concordance.
+
+### Ajouté
+
+- **Déposer un décompte de TVA**, à l'écran (*Mensuel* → *Décompte TVA*) et par l'API (`/api/v1/vat-returns`) : le
+  statut de chaque période de l'année (non déposée, brouillon, déposée, rouverte) ; *Préparer le dépôt* fige les
+  chiffres d'une période terminée dans un brouillon, dont le fichier XML eCH-0217, toujours le même, se télécharge
+  pour le portail de l'AFC ; *J'ai déposé ce décompte* l'enregistre après une confirmation qui dit ce que le dépôt
+  gèle, signale un brouillon devenu différent des livres (accusé explicite) et propose d'avancer le verrou de période,
+  sans l'imposer. Un décompte déposé se lit tel qu'il a été déposé et ne se supprime jamais (`409
+  VAT_RETURN_IMMUTABLE`, art. 70 LTVA). Lecture : tous rôles ; dépôt : Comptable et Administrateur, clés `read-write`.
+  Actions d'audit `vat_return.created`, `.filed`, `.draft_deleted`.
+- **Corriger un décompte déposé** : l'Administrateur rouvre la dernière version déposée, avec un motif inscrit au
+  journal d'audit (`vat_return.reopened`) ; la période et les écritures que cette version comptait sont dégelées, et
+  elles seules ; Kesh dit ce qui reste à faire (verrou de période, exercice clôturé, concordance déjà déposée,
+  prescription probable ou absolue). Le **décompte rectificatif** de la période entière se prépare, montre l'écart
+  chiffre par chiffre avec la version déposée, se télécharge en XML (`typeOfSubmission = 2`) et se dépose ; l'ancienne
+  version passe « Remplacée » et reste lisible avec son XML et ses pièces. L'**historique** d'une période liste chaque
+  version et celle qui fait foi. La fiche d'une écriture gelée mène au décompte et dit comment la corriger.
+- La **concordance annuelle** : Kesh compare, chiffre par chiffre, la dernière version déposée de chaque période au
+  grand livre de l'année, liste les écarts par chiffre, par période et par ligne, signale le délai de l'art. 72 LTVA
+  (période du 180e jour après la fin de l'exercice, finalisation au 240e) et prépare le **seul delta** en XML
+  `typeOfSubmission = 3`. Une erreur se corrige à sa date dans sa période rouverte, et la concordance la déclare. Son
+  dépôt est **irréversible** (accusé `acknowledgeIrreversible`) ; une période encore rouverte à son dépôt est regelée
+  par lui ; rouvrir ensuite une période reste permis, avec un avertissement (le rectificatif pourrait redéclarer ce
+  que la concordance a déjà déclaré, montant affiché).
+- Les **pièces d'un décompte déposé** : le XML envoyé, le PDF rendu par le portail et toute autre pièce se joignent au
+  décompte (et à la concordance), se listent et se téléchargent ; leur type est contrôlé par leur contenu ; un XML
+  envoyé qui n'est pas celui du dépôt est signalé ; un fichier déjà joint ne se joint pas deux fois ; elles ne se
+  suppriment pas (conservation légale) et la sauvegarde complète les emporte et les vérifie. Audit
+  `vat_return.document_added`.
+- Export de souveraineté : trois fichiers neufs, `vat_returns.csv`, `vat_return_lines.csv`, `vat_return_documents.csv`.
+- **API** (ajouts) : routes `…/reopen`, `…/corrections`, `…/documents`, `…/annual-reconciliation`, filtre `period` de
+  la liste, champ `delta` du détail d'un rectificatif ; codes `VAT_RETURN_NOT_REOPENABLE`, `VAT_RETURN_NOT_CORRECTABLE`,
+  `VAT_ANNUAL_RECONCILIATION_NOT_READY`, `VAT_ANNUAL_IRREVERSIBLE` et ceux des pièces ; notices
+  `ANNUAL_RECONCILIATION_FILED` (avec `declaredDelta`), `PERIOD_REOPENED` et `CORRECTION_DRAFT_ORPHANED` ;
+  `basisChanged` et `blocking` de `VAT_RETURN_STALE` ; `details.annualReturnId` de `VAT_RETURN_NOT_CORRECTABLE` quand la
+  concordance a regelé la version remplacée.
+
+- Au dépôt de la concordance annuelle, Kesh signale les brouillons rectificatifs devenus sans objet (période regelée
+  par la concordance) et dit de les supprimer ; leur dépôt est refusé avec un message qui nomme la concordance.
+- Le dépôt d'un décompte et une écriture saisie au même instant aboutissent tous deux : celle des deux opérations qui
+  perd l'interblocage est rejouée, jamais une erreur serveur.
+
+### Modifié
+
+- Le formulaire d'une écriture comptée dans un décompte déposé grise ses montants et ses codes TVA, et dit pourquoi.
+
+### Sécurité
+
+- Rouvrir un décompte déposé est réservé à l'Administrateur, avec un motif inscrit au journal d'audit, et fermé aux
+  clés d'API (`403 API_KEY_ADMIN_FORBIDDEN`) ; déposer, préparer un rectificatif ou une concordance et joindre une
+  pièce : Comptable et Administrateur, clés `read-write` du même rang ; lectures : tous les rôles.
+- Un décompte déposé et ses pièces ne se suppriment jamais (art. 70 LTVA) ; le type d'une pièce se juge à ses octets,
+  jamais à son nom ; chaque geste qui écrit s'inscrit au journal d'audit, au nom de la clé d'API le cas échéant.
+
+### Limites
+
+- Une année en méthode des taux de la dette fiscale nette ou des taux forfaitaires ne se dépose pas encore (Epic 86) ;
+  le décompte d'une période en cours non plus.
+- Une réouverture ne s'annule pas sans déposer de rectificatif (ou la concordance de l'année) ; les prescriptions (5
+  et 10 ans) sont signalées, non contrôlées ; les avertissements ne s'affichent qu'au geste qui les rend.
+- Une concordance ne se corrige plus et ne se dépose qu'une fois par année ; une période déposée hors de Kesh l'empêche ;
+  un delta nul ne se dépose pas ; l'import du type 3 au portail n'est confirmé par aucune page de l'AFC (le tableau
+  des différences, imprimé, sert alors de modèle à une saisie manuelle).
+- La comptabilisation et le paiement du décompte, du rectificatif et de la différence annuelle (motif « J<année> »)
+  suivent avec « Comptabiliser et payer » (#397).
 
 ## Décisions du mainteneur
 

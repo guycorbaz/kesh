@@ -2302,7 +2302,7 @@ async fn close_with_an_earlier_open_year_returns_409_earlier_fiscal_year_open(po
     assert_eq!(body["error"]["details"]["fiscalYearName"], "Exercice 2026");
     let msg = body["error"]["message"].as_str().unwrap_or("");
     assert!(
-        msg.contains("« Exercice 2026 », plus ancien et encore ouvert"),
+        msg.starts_with("Clôturez d’abord « Exercice 2026 », plus ancien et encore ouvert"),
         "message attendu de error-fiscal-year-close-earlier-open, obtenu : {msg}"
     );
 
@@ -2339,7 +2339,7 @@ async fn create_before_a_closed_year_returns_400_later_fiscal_year_closed(pool: 
     assert_eq!(body["error"]["details"]["fiscalYearName"], "Exercice 2026");
     let msg = body["error"]["message"].as_str().unwrap_or("");
     assert!(
-        msg.contains("« Exercice 2026 », postérieur, est clôturé")
+        msg.starts_with("« Exercice 2026 », postérieur, est clôturé (le plus proche)")
             && msg.contains("aucun exercice ne peut être créé avant sa date de début"),
         "message de création attendu, obtenu : {msg}"
     );
@@ -2412,7 +2412,7 @@ async fn create_before_a_mono_currency_year_returns_400_later_fiscal_year_mono_c
     assert_eq!(body["error"]["details"]["fiscalYearName"], "Exercice 2026");
     let msg = body["error"]["message"].as_str().unwrap_or("");
     assert!(
-        msg.contains("« Exercice 2026 », postérieur, est mono-devise"),
+        msg.starts_with("« Exercice 2026 », postérieur, est mono-devise"),
         "message de error-fiscal-year-create-later-mono-currency attendu, obtenu : {msg}"
     );
     let n: i64 =

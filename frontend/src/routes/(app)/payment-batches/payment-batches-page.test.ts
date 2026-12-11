@@ -10,7 +10,9 @@ import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accoun
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	// Story 96-9 (#1879) : le repli s'interpole (`{ $batch }`), comme le vrai `i18nMsg`.
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
 }));
 // Story 73-1b (#1356) : `vi.fn` pour compter la relecture de la liste et l'envoi.
 const createPaymentBatchMock = vi.fn();
@@ -173,6 +175,7 @@ describe('page des lots de virements — factures proposées (Story v017-4b, AC-
 			invoiceDate: '2026-05-10',
 			dueDate: null,
 			totalAmount: '100.00',
+			openPaymentBatchId: null,
 		};
 	}
 
@@ -223,6 +226,7 @@ describe('page des lots de virements — toutes les factures validées (#888)', 
 			invoiceDate: '2026-05-10',
 			dueDate: null,
 			totalAmount: '100.00',
+			openPaymentBatchId: null,
 		};
 	}
 	function range(from: number, count: number) {
@@ -293,6 +297,7 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 			invoiceDate: '2026-05-10',
 			dueDate: null,
 			totalAmount: '100.00',
+			openPaymentBatchId: null,
 		};
 	}
 	const RESULT = { batch: { id: 9 }, failed: [] };
@@ -391,5 +396,105 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 		await new Promise((r) => setTimeout(r, 0));
 		expect(await findByTestId('payment-batch-unknown-outcome')).toBeTruthy();
 		expect(await findByTestId('payment-batch-resume-entry')).toBeTruthy();
+	});
+});
+
+// Story 96-9 (#1879, AC 3 à 5) — une facture déjà dans un lot créé reste visible, sa case
+// est inactive, et « Déjà dans le lot n° N » renvoie au lot.
+describe('page des lots de virements — factures déjà dans un lot (Story 96-9, #1879)', () => {
+	function facture(id: number, lot: number | null = null) {
+		return {
+			id,
+			contactId: 1,
+			contactName: `Fournisseur ${id}`,
+			supplierInvoiceNumber: `FF-${id}`,
+			status: 'open' as const,
+			invoiceDate: '2026-05-10',
+			dueDate: null,
+			totalAmount: '100.00',
+			openPaymentBatchId: lot,
+		};
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		createPaymentBatchMock.mockReset();
+		listPaymentBatchesMock.mockReset();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listSupplierInvoicesMock.mockReset();
+		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
+	});
+
+	async function ouvrir() {
+		const utils = render(Page);
+		await fireEvent.click(await utils.findByTestId('payment-batch-new'));
+		const form = await utils.findByTestId('payment-batch-form');
+		const boxes = (await utils.findAllByTestId(
+			'payment-batch-invoice-checkbox',
+		)) as HTMLInputElement[];
+		return { ...utils, form, boxes };
+	}
+
+	it('case inactive, libellé « Déjà dans le lot n° 7 » et lien vers le lot', async () => {
+		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1, 7), facture(2)], total: 2 });
+		const { boxes, form } = await ouvrir();
+		expect(boxes.map((b) => b.disabled)).toEqual([true, false]);
+		const liens = Array.from(form.querySelectorAll('a'));
+		expect(liens).toHaveLength(1);
+		expect(liens[0].textContent?.trim()).toBe('Déjà dans le lot n° 7');
+		expect(liens[0].getAttribute('href')).toBe('/payment-batches/7');
+	});
+
+	it('un clic sur la case grisée ne la sélectionne pas ; l’envoi ne porte pas la facture', async () => {
+		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1, 7), facture(2)], total: 2 });
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		const { boxes, form } = await ouvrir();
+		// `click()` natif : sur une case inactive, il ne fait rien (un `fireEvent.click`
+		// synthétique, lui, force le `checked` dans jsdom).
+		boxes[0].click();
+		expect(boxes[0].checked).toBe(false);
+		await fireEvent.click(boxes[1]);
+		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {
+			target: { value: '1' },
+		});
+		form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(1));
+		expect(createPaymentBatchMock.mock.calls[0][0].supplierInvoiceIds).toEqual([2]);
+	});
+
+	it('une facture sans lot est inchangée : case active, aucun lien', async () => {
+		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(2)], total: 1 });
+		const { boxes, form } = await ouvrir();
+		expect(boxes[0].disabled).toBe(false);
+		expect(form.querySelector('a')).toBeNull();
+	});
+
+	it('AC 4 — toutes dans un lot : la liste s’affiche, sans « Aucune facture »', async () => {
+		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1, 7), facture(2, 8)], total: 2 });
+		const { boxes, form } = await ouvrir();
+		expect(boxes).toHaveLength(2);
+		expect(boxes.every((b) => b.disabled)).toBe(true);
+		expect(form.textContent).not.toContain('Aucune facture fournisseur validée à payer');
+	});
+
+	it('AC 5 — après la création d’un lot, la relecture grise les factures qui y sont entrées', async () => {
+		listSupplierInvoicesMock
+			.mockResolvedValueOnce({ items: [facture(1), facture(2)], total: 2 })
+			.mockResolvedValueOnce({ items: [facture(1, 9), facture(2)], total: 2 });
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		const { boxes, form, findByTestId } = await ouvrir();
+		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {
+			target: { value: '1' },
+		});
+		await fireEvent.click(boxes[0]);
+		form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+		await findByTestId('payment-batch-result');
+		await vi.waitFor(() => {
+			const apres = Array.from(
+				form.querySelectorAll('[data-testid="payment-batch-invoice-checkbox"]'),
+			) as HTMLInputElement[];
+			expect(apres.map((b) => b.disabled)).toEqual([true, false]);
+		});
+		expect(form.querySelector('a')?.getAttribute('href')).toBe('/payment-batches/9');
 	});
 });

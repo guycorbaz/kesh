@@ -1305,7 +1305,40 @@ async fn coordinates_accept_a_mixed_first_name_as_typed_1343(pool: MySqlPool) {
     .await;
     assert_eq!(status, 200, "{body}");
     let lignes = companies_snapshot(&pool).await;
+    assert_eq!(lignes.len(), 1);
+    // Story 94-6 (#1586) : le nom composé (celui qui part au PDF) est « prénom nom », tel que saisi.
+    assert_eq!(lignes[0].0, "Jean\u{AD}Pierre Dupont");
     assert_eq!(lignes[0].1.as_deref(), Some("Jean\u{AD}Pierre"));
+    assert_eq!(lignes[0].2.as_deref(), Some("Dupont"));
+}
+
+/// Story 94-6 (#1586) — prénom ET nom fournis : le nom de la société est « prénom nom », la
+/// raison sociale `name` (non vide) est écartée. Mutations : M4 (`{l} {f}`) et M5 (bras
+/// unique `body.name.trim()`) rougissent `lignes[0].0`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn coordinates_compose_the_name_from_first_and_last_name_1586(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    create_test_company(&pool).await;
+    ensure_admin_user(&pool, &test_config()).await.unwrap();
+    let token = login(&app).await;
+    advance_to_step_5(&app, &token).await;
+    let (status, body) = post_coordinates(
+        &app,
+        &token,
+        json!({
+            "name": "Démo SA",
+            "firstName": "Marie",
+            "lastName": "Dupont",
+            "address": adresse_valide(),
+            "ideNumber": null
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let lignes = companies_snapshot(&pool).await;
+    assert_eq!(lignes.len(), 1);
+    assert_eq!(lignes[0].0, "Marie Dupont");
+    assert_eq!(lignes[0].1.as_deref(), Some("Marie"));
     assert_eq!(lignes[0].2.as_deref(), Some("Dupont"));
 }
 
@@ -1544,7 +1577,11 @@ async fn assert_lone_70_accepted(pool: MySqlPool, cle: &str, valeur: &str) -> Co
     assert_eq!(body["stepCompleted"], 6);
     let mut lignes = companies_snapshot(&pool).await;
     assert_eq!(lignes.len(), 1);
-    lignes.remove(0)
+    let ligne = lignes.remove(0);
+    // Story 94-6 (#1586) : un prénom ou un nom seul ne compose jamais le nom de la société
+    // (mutation M6 : un bras `(Some(f), None) => f`).
+    assert_eq!(ligne.0, "Démo SA");
+    ligne
 }
 
 /// Revue P1 (B4, E3) — la borne compte des **caractères** sur la valeur

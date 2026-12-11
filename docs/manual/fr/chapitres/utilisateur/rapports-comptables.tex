@@ -1,15 +1,16 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Rapports comptables}
 
-\paragraph{Choisir la période.} Le bilan, le compte de résultat, la balance, les journaux, la TVA et les deux
-rapports par compte analytique se règlent par le même bandeau~: le menu \emph{Exercice}, puis \emph{Du} et
+\paragraph{Choisir la période.} Le bilan, le compte de résultat, la balance, les journaux et les deux
+rapports par compte analytique se règlent par le même bandeau (le décompte TVA, qui a sa propre page, se
+règle par année et par période de TVA, \S\ref{sec:decompte-tva})~: le menu \emph{Exercice}, puis \emph{Du} et
 \emph{Au}. Le menu montre l'exercice seul, en gras~: ses années («~2025~», ou «~2025/2026~» pour un exercice
 décalé) si son nom est celui que Kesh lui a donné, sinon le nom que vous lui avez donné~; deux exercices qui
 s'écriraient de même reçoivent leurs bornes («~2025 (01.03--30.06)~»). Les dates sont toujours remplies~:
 choisir un exercice met \emph{Du} et \emph{Au} à ses bornes. Vous pouvez ensuite les changer à la main~: si
 elles restent dans le même exercice, le menu le montre toujours, et le lien \emph{Exercice entier} remet ses
 bornes~; si elles tombent dans deux exercices, le menu affiche \emph{Plusieurs}, et si l'une d'elles est hors de
-tout exercice, \emph{Hors exercice}. Le bilan, le compte de résultat, la balance, les journaux, la TVA et les
+tout exercice, \emph{Hors exercice}. Le bilan, le compte de résultat, la balance, les journaux et les
 rapports par compte analytique en mode \emph{Exercice} ne portent que sur \textbf{un seul exercice}~: avec
 \emph{Plusieurs} ou \emph{Hors exercice}, rien n'est chargé, le rapport affiché est retiré de l'écran et un
 message le dit~; revenir à deux dates du même exercice le recharge. Une date de début postérieure à la date de
@@ -30,9 +31,9 @@ compris ceux que vous quittez avant leur réponse~: un changement d'onglet ou de
 
 L'en-tête du rapport dit la \textbf{période réelle} du rapport affiché~: «~Exercice 2025 --- du 01.01.2025 au
 31.12.2025~», «~Du 01.01.2026 au 31.03.2026 (partie de l'exercice 2025/2026)~», ou, pour le grand livre qui
-franchit la borne, «~(exercices 2024/2025 et 2025/2026)~» et «~(hors exercice)~». Les exports PDF et CSV portent
+franchit la borne, «~(sur les exercices~: 2024/2025 et 2025/2026)~» et «~(hors exercice)~». Les exports PDF et CSV portent
 sur le rapport \textbf{affiché}~: ils sont indisponibles pendant un chargement~; pour le bilan, le compte de
-résultat, la balance, les journaux et la TVA, aussi tant que les dates saisies ne sont pas encore celles du
+résultat, la balance et les journaux, aussi tant que les dates saisies ne sont pas encore celles du
 rapport. Le grand livre et les rapports par compte analytique, qui gardent \emph{Générer}, exportent le rapport
 affiché même si vous avez changé les dates sans le régénérer~; un rapport retiré de l'écran (\emph{Plusieurs},
 \emph{Hors exercice}) ne s'exporte pas.
@@ -352,8 +353,8 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           — une caisse créditrice, un fournisseur débiteur — est signalé. C'est une alerte, pas
           une erreur : elle mérite un regard.
     \item \textbf{Accès direct depuis tous les rapports} : dans le bilan, le compte de résultat, la
-          balance, les journaux et les comptes de TVA du décompte, le numéro de compte est un lien
-          qui ouvre son grand livre sur la même période~; dans le grand livre, chaque
+          balance, les journaux et la concordance du décompte TVA (ses comptes de TVA), le numéro de
+          compte est un lien qui ouvre son grand livre sur la même période~; dans le grand livre, chaque
           \textbf{contrepartie} ouvre le sien, et le numéro en tête d'un compte aussi quand plusieurs
           comptes sont affichés. Le retour arrière du navigateur ramène au rapport d'où vous veniez,
           avec son exercice et sa période, sans le recharger. Un lien se reconnaît à son
@@ -452,7 +453,7 @@ comme en PDF, et ses exports CSV avec les mêmes colonnes (seul l'échappement d
           au centime, le cours est écrit par unité (de quatre à dix décimales).
     \item \textbf{Journal.} À l'écran, une ligne en devise porte sous elle son montant et son cours~;
           le PDF et le CSV du journal ne changent pas.
-    \item \textbf{Restent en CHF}~: l'accueil, les rapports par compte analytique, le rapport TVA et la balance
+    \item \textbf{Restent en CHF}~: l'accueil, les rapports par compte analytique, le décompte TVA et la balance
           âgée --- une écriture en devise y compte pour son montant en CHF ---, ainsi que les postes
           ouverts et le lettrage.
 \end{itemize}
@@ -495,7 +496,7 @@ d'écran). Sans ligne codée, le journal est celui d'avant. Comme au grand livre
 
 \emph{Paramètres} → \emph{TVA} (Administrateur). Kesh tient ici deux choses : \textbf{depuis quand la société est assujettie}, et \textbf{comment chaque année civile se décompte}. Une société sans réglage est \textbf{non assujettie} : rien n'est posé d'office, l'assujettissement se déclare.
 
-\paragraph{L'assujettissement se date au jour.} Une \textbf{inscription} au registre des assujettis porte son premier jour assujetti, son \textbf{dernier jour --- inclus} --- (vide tant qu'elle est en cours) et le numéro TVA, saisi sous la forme \texttt{CHE-109.322.551} (le suffixe \emph{TVA}, \emph{MWST}, \emph{IVA} ou \emph{VAT} est accepté et s'affiche dans la langue de l'interface). Plusieurs inscriptions se succèdent (cessation puis reprise) ; deux inscriptions de la société ne se chevauchent jamais. Deux inscriptions jointives --- la seconde commençant le lendemain de la fin de la première --- couvrent l'année sans trou.
+\paragraph{L'assujettissement se date au jour.} Une \textbf{inscription} au registre des assujettis porte son premier jour assujetti, son \textbf{dernier jour --- inclus} --- (vide tant qu'elle est en cours) et le numéro TVA, saisi sous la forme \texttt{CHE-109.322.551} --- proposé depuis l'IDE de la société à la création d'une inscription, il ne le suit plus ensuite~: une correction de l'IDE ne change pas le numéro TVA d'une inscription (le suffixe \emph{TVA}, \emph{MWST}, \emph{IVA} ou \emph{VAT} est accepté et s'affiche dans la langue de l'interface). Plusieurs inscriptions se succèdent (cessation puis reprise) ; deux inscriptions de la société ne se chevauchent jamais. Deux inscriptions jointives --- la seconde commençant le lendemain de la fin de la première --- couvrent l'année sans trou.
 
 \paragraph{L'année civile, non l'exercice.} La période fiscale de la TVA est l'\textbf{année civile} (art.~34 LTVA), même quand l'exercice comptable est décalé. Pour chaque année, \emph{Régler une année} choisit :
 \begin{itemize}
@@ -520,13 +521,15 @@ Un écart déjà enregistré n'exige pas de nouveau un motif : seuls les avertis
 
 \subsection{Décompte TVA}\label{sec:decompte-tva}
 
-\emph{Mensuel} → \emph{Décompte TVA}. L'écran montre, pour l'année et la période que vous choisissez, le \textbf{formulaire de décompte de l'AFC} (méthode effective) rempli depuis vos livres, et, pour chaque chiffre, les lignes du grand livre qui le font. Il est ouvert à tous les rôles. L'assujettissement, la méthode et la périodicité de chaque année se règlent dans \emph{Paramètres} → \emph{TVA} (\S\ref{sec:parametres-tva}).
+\emph{Mensuel} → \emph{Décompte TVA}. L'écran montre, pour l'année et la période que vous choisissez, le \textbf{formulaire de décompte de l'AFC} (méthode effective) rempli depuis vos livres, et, pour chaque chiffre, les lignes du grand livre qui le font. Il est ouvert à tous les rôles. L'assujettissement, la méthode et la périodicité de chaque année se règlent dans \emph{Paramètres} → \emph{TVA} (\S\ref{sec:parametres-tva}). Depuis la release des Epics 81 à 83, il remplace l'onglet \emph{TVA} des Rapports, l'ancien rapport par taux calculé depuis les factures~; une ancienne adresse de cet onglet (un signet, un lien partagé) mène à cette page.
 
-\paragraph{Ce que le décompte lit.} Les \textbf{lignes codées} du grand livre --- celles qui portent un code TVA (\S\ref{sec:codes-tva}) --- datées dans la période et dans les jours couverts par une inscription. Chaque ligne apporte sa base et son impôt aux chiffres de son code ; aucun montant n'est repris des factures. Une facture validée dont l'écriture n'est pas codée ne compte donc à \textbf{aucun} chiffre : c'est le code de la ligne qui la fait entrer au décompte. Les lignes d'un code d'une TVA étrangère n'entrent pas au décompte suisse ; un avertissement non bloquant les signale.
+\paragraph{Ce que le décompte lit.} Les \textbf{lignes codées} du grand livre --- celles qui portent un code TVA (\S\ref{sec:codes-tva}) --- datées dans la période et dans les jours couverts par une inscription. Chaque ligne apporte sa base et son impôt aux chiffres de son code ; aucun montant n'est repris des factures. Une facture validée dont l'écriture n'est pas codée ne compte donc à \textbf{aucun} chiffre : c'est le code de la ligne qui la fait entrer au décompte. Aujourd'hui, la validation d'une facture, d'un avoir ou d'un solde n'écrit pas encore de lignes codées~: leur TVA n'entre au décompte qu'une fois leur écriture recodée, et la concordance la montre d'ici là (\S\ref{sec:decompte-tva-concordance}). Les bases et les impôts se somment chacun de son côté, ligne par ligne~; une diminution de contre-prestation codée compte au 235, dans la période de son écriture~; le chiffre d'une vente ou d'une acquisition par taux suit la version du formulaire à la date de l'écriture (\S\ref{sec:codes-tva}). Les lignes d'un code d'une TVA étrangère n'entrent pas au décompte suisse ; un avertissement non bloquant les signale.
+
+\paragraph{Ce que le décompte ne lit pas.} Aucun chiffre ne vient~: d'une ligne \textbf{sans code TVA}, même sur un compte de TVA (la concordance la montre, \S\ref{sec:decompte-tva-concordance})~; d'une ligne d'un code d'une \textbf{autre juridiction} que la Suisse (avertissement non bloquant, sans lien)~; d'une ligne au rôle de \textbf{TVA différée} (base ou impôt différés, du mode des contre-prestations reçues)~; d'une ligne datée hors de la période, ou d'un \textbf{jour non couvert} par une inscription (cette dernière est listée aux lignes non comptées)~; de la \textbf{base} d'un achat ou d'une correction, l'impôt préalable se lisant sur sa ligne de TVA~; d'aucune facture, d'aucun avoir, d'aucun solde, d'aucun document~: seulement de leurs écritures, et une fois codées. Une ligne codée qui n'apporte rien au formulaire figure aux \emph{Lignes codées non comptées}, avec ce qui l'écarte.
 
 \paragraph{Choisir la période.} Deux listes, \emph{Année} (les années réglées) et \emph{Période} (celles de la périodicité de l'année : mois, trimestre, semestre ou année). À l'ouverture, Kesh choisit la dernière période \textbf{terminée} de l'année la plus récente qui en a une ; à défaut, la période en cours, et, si aucune période n'est servie, la dernière période commencée, avec le motif pour lequel elle ne l'est pas. L'année et la période s'écrivent dans l'adresse de la page : la touche Retour du navigateur revient à la période précédente, et une adresse copiée rouvre le même décompte. Une période \textbf{en cours} est marquée « provisoire » par un bandeau et dans son titre : ses chiffres changent tant que la période n'est pas terminée.
 
-\paragraph{Les périodes indisponibles.} Une période dont Kesh ne produit pas le décompte reste dans la liste, grisée, avec son motif ; choisie, elle affiche ce motif à la place du formulaire. Les motifs sont : l'année n'est pas réglée ; aucun jour de la période n'est couvert par une inscription au registre ; la méthode de l'année est la TDFN ou le taux forfaitaire ; l'année se décompte selon les contre-prestations reçues. Pour les deux derniers, Kesh ne produit \textbf{pas encore} le décompte. Sans aucune année réglée, l'écran le dit et renvoie l'administrateur à \emph{Paramètres} → \emph{TVA}.
+\paragraph{Les périodes indisponibles.} Une période dont Kesh ne produit pas le décompte reste dans la liste, grisée, avec son motif ; choisie, elle affiche ce motif à la place du formulaire. Les motifs sont : l'année n'est pas réglée ; aucun jour de la période n'est couvert par une inscription au registre ; la méthode de l'année est la TDFN ou le taux forfaitaire ; l'année se décompte selon les contre-prestations reçues. Les deux derniers ne sont pas encore produits (\emph{Ce que Kesh ne fait pas encore}, ci-dessous). Les deux premiers se lèvent dans \emph{Paramètres} → \emph{TVA}~: régler l'année, ou étendre l'inscription aux jours de la période. Sans aucune année réglée, l'écran le dit et renvoie l'administrateur à \emph{Paramètres} → \emph{TVA}.
 
 \keshscreenshot{tva-decompte-formulaire-periode-close.png}{Décompte TVA d'un trimestre terminé : chiffre d'affaires, calcul de l'impôt par taux, impôt préalable et montant à payer.}
 
@@ -554,7 +557,7 @@ Un écart déjà enregistré n'exige pas de nouveau un motif : seuls les avertis
 
 \keshscreenshot{tva-decompte-periode-indisponible.png}{Une période d'une année en TDFN : option grisée et motif à la place du formulaire.}
 
-\paragraph{Ce que Kesh ne fait pas encore.} Kesh ne tient pas de décompte \textbf{déposé} : un décompte relu plus tard reflète les livres du moment. Conservez vos décomptes déposés hors de Kesh.
+\paragraph{Ce que Kesh ne fait pas encore.} Kesh ne tient pas de décompte \textbf{déposé} : un décompte relu plus tard reflète les livres du moment. Conservez vos décomptes déposés hors de Kesh. Le décompte selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires, et selon les contre-prestations reçues, n'est pas encore produit.
 
 \subsubsection{Concordance}\label{sec:decompte-tva-concordance}
 
@@ -572,7 +575,7 @@ Sous le formulaire, la section \emph{Concordance avec les comptes de TVA} compar
 \end{itemize}
 Une écriture peut porter plusieurs lignes, et une ligne deux écarts (un écart de mouvement, puis un écart base × taux) ; deux écarts de signes opposés peuvent laisser une différence nulle.
 
-\paragraph{Les documents non codés.} Tant que les factures et les avoirs ne sont pas codés, leur TVA paraît comme TVA sans code : \textbf{recodez ces écritures} pour qu'elles entrent au formulaire. \textbf{Ne recodez pas} la TVA reportée par l'écriture d'ouverture : elle n'appartient pas à la période, et la coder la ferait entrer au formulaire, qu'elle fausserait. Une phrase sous la liste le rappelle dès qu'un écart sans code existe.
+\paragraph{Les documents non codés.} Tant que les factures et les avoirs ne sont pas codés, leur TVA paraît comme TVA sans code : \textbf{recodez ces écritures} pour qu'elles entrent au formulaire (\S\ref{sec:recodage-tva}). \textbf{Ne recodez pas} la TVA reportée par l'écriture d'ouverture : elle n'appartient pas à la période, et la coder la ferait entrer au formulaire, qu'elle fausserait. Une phrase sous la liste le rappelle dès qu'un écart sans code existe ; pour un Administrateur ou un Comptable, elle porte le lien \emph{Recoder la TVA des écritures}, qui ouvre l'écran du recodage.
 
 \paragraph{Les comptes désignés.} Les factures et les factures fournisseur passent leur TVA sur les comptes désignés dans \emph{Administration} → \emph{Facturation}. Si l'un d'eux n'est pas le compte qui porte le rôle correspondant, un avis le dit, avec les deux numéros (ou sans numéro si un compte ne se retrouve pas), et renvoie à \emph{Administration} → \emph{Facturation} : la TVA de ces documents est passée hors de la concordance. L'avis ne change ni le statut ni les montants.
 
@@ -584,9 +587,11 @@ Une écriture peut porter plusieurs lignes, et une ligne deux écarts (un écart
 
 \paragraph{Télécharger.} Le bouton \emph{XML}, à côté de \emph{PDF} et \emph{CSV}, télécharge le décompte de la période au format que le portail de l'AFC importe (eCH-0217 2.0.0), rempli depuis le formulaire de l'écran : aucun chiffre n'est recalculé. Le fichier porte la période aux \textbf{jours inscrits} : une inscription commencée le 15~avril donne un décompte du 15~avril au 30~juin, que le portail signale comme une période inhabituelle, ce qui est admis au début ou à la fin de l'assujettissement. Le numéro TVA est celui de l'inscription qui couvre le dernier jour inscrit de la période ; si le numéro a changé en cours de période, le fichier ne porte que celui du dernier jour (première limite). Seconde limite : le numéro est lu à part du formulaire ; si vous modifiez vos réglages TVA à l'instant même du téléchargement, Kesh peut répondre par une erreur du serveur (\texttt{500}) sans rien avoir écrit, et il suffit de relancer le téléchargement. Sous les boutons, un compte rendu s'affiche après chaque téléchargement : les points à vérifier, puis, toujours, la remarque sur le portail (ci-dessous). Une période \textbf{en cours} se télécharge, avec l'avertissement que le décompte est provisoire et le mot « provisoire » dans le nom du fichier.
 
-\paragraph{Décompte rectificatif.} Cochez \emph{Décompte rectificatif} pour remplacer un décompte déjà déposé pour la période : le fichier porte la période \textbf{entière}, non la seule différence, et son nom se termine par « rectificatif ». Kesh ne vérifie pas qu'un premier décompte a été déposé. La concordance annuelle, qui ne porte que les différences avec les décomptes déposés, ne se télécharge pas ici : elle se prépare depuis la concordance annuelle de l'année (section~\ref{sec:concordance-tva}). Aucune page de l'AFC ne confirme que le portail importe un décompte rectificatif : s'il le refuse, saisissez-le à la main en suivant le PDF.
+\paragraph{Décompte rectificatif.} Cochez \emph{Décompte rectificatif} pour remplacer un décompte déjà déposé pour la période : le fichier porte la période \textbf{entière}, non la seule différence, et son nom se termine par « rectificatif ». Kesh ne vérifie pas qu'un premier décompte a été déposé. Ce fichier est tiré des livres du jour et n'enregistre rien : pour un rectificatif que Kesh garde, avec son écart et son historique, passez par la correction d'un décompte déposé (section~\ref{sec:decompte-tva-corriger}), dont le fichier est figé. La concordance annuelle, qui ne porte que les différences avec les décomptes déposés, ne se télécharge pas ici : elle se prépare depuis la concordance annuelle de l'année (section~\ref{sec:concordance-tva}). Aucune page de l'AFC ne confirme que le portail importe un décompte rectificatif : s'il le refuse, saisissez-le à la main en suivant le PDF.
 
 \paragraph{Ce que Kesh refuse, et pourquoi.} Le bouton est inactif quand le formulaire laisse des lignes non comptées (un avertissement bloquant) : corrigez-les d'abord (\emph{voir les lignes non comptées}). Kesh refuse aussi un fichier que l'AFC refuserait, en listant tous les motifs qu'il a trouvés : un chiffre qui porte des \textbf{fractions de centime} (une écriture saisie à quatre décimales, par exemple une base déclarée de 100.0050) --- Kesh ne l'arrondit jamais, car le fichier déclarerait alors un montant que vos livres ne portent pas ; le refus nomme le chiffre (ou la ligne au taux concernée) ; ouvrez le détail de ce chiffre : les montants qui portent une fraction de centime y paraissent à quatre décimales, et une écriture de correction au centime règle le refus ---, un taux que l'AFC ne publie pas, un numéro IDE au chiffre de contrôle faux (à corriger dans \emph{Paramètres} → \emph{TVA}). Quand Kesh refuse un chiffre à fractions de centime, le contrôle de l'AFC n'est pas encore joué : un second motif, comme ceux du contrôle de l'AFC, ne paraît qu'une fois ce refus corrigé, au téléchargement suivant.
+
+\paragraph{Les motifs du compte rendu.} Chaque motif dit ce qu'il vise. Ceux de Kesh~: un chiffre à \textbf{fractions de centime} (refus), un taux qui n'est pas un nombre de centièmes de pour cent (refus), un numéro TVA qui n'a pas la forme d'un numéro IDE (refus), un \textbf{500 du fichier différent de celui du grand livre} (avertissement, ci-dessous), une période non terminée, donc \textbf{provisoire} (avertissement). Ceux du contrôle de l'AFC, que Kesh joue avant de rendre le fichier~: une forme que le schéma de l'AFC refuse (longueur d'un texte, caractère interdit, période à l'envers, montant trop grand, plus de cent lignes) ; une \textbf{période inhabituelle} (bornes qui ne sont pas des débuts et des fins de mois, durée autre que celle de la périodicité~: avertissement, admis au début ou à la fin de l'assujettissement ou par dérogation de l'AFC)~; un chiffre d'affaires imposable qui n'égale pas la somme des chiffres d'affaires par taux~; un impôt mal calculé~; un taux que l'AFC ne publie pas~; un numéro IDE au chiffre de contrôle faux~; un code d'activité refusé~; la méthode simple pour une période antérieure au 1\textsuperscript{er}~janvier~2025~; deux lignes au même taux, qui doivent être cumulées~; la ligne unique des acquisitions qui réunit plusieurs taux (avertissement, ci-dessous)~; le faux écart du portail sur le 500 ou le 510 (remarque, ci-dessous)~; un calcul hors des nombres représentables. Un motif de Kesh qui refuse passe avant ceux de l'AFC~: un fichier qui en cumule ne montre d'abord que les premiers.
 
 \paragraph{Le faux avertissement du portail sur le 500 ou le 510.} Le portail de l'AFC peut afficher un avertissement d'écart sur le chiffre 500 ou 510 à l'import de ce fichier. Cet avertissement est connu et faux : le montant du fichier est égal à la somme des chiffres, calculée selon la norme eCH-0217. Kesh le rappelle dans chaque compte rendu.
 
@@ -610,7 +615,7 @@ Le dépôt se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, sous
 
 \paragraph{Un décompte figé.} Une fois la période \textbf{terminée} --- le lendemain de son dernier jour inscrit ---, Kesh fige son décompte dans un \textbf{brouillon} : les chiffres, les lignes par taux, les totaux et chaque ligne comptée sont recopiés tels qu'ils sont ce jour-là, avec le numéro TVA, le nom de la société, l'instant et la version de Kesh qu'écrit le fichier XML. Une période en cours ne se fige pas : elle se consulte, et son fichier se télécharge, comme décompte provisoire (ci-dessus). Un seul brouillon par période : pour reprendre les chiffres du grand livre, supprimez le brouillon et recréez-le. L'arrondi aux 5~centimes du solde est celui de l'année, sauf choix contraire à la création (par l'API seulement : l'écran n'offre pas ce choix) ; il s'applique au fichier du brouillon.
 
-\paragraph{Le fichier XML du décompte.} Le fichier d'un brouillon ou d'un dépôt est tiré de ce qui a été figé, jamais du grand livre courant : téléchargé deux fois, avant ou après le dépôt, il est identique à l'octet près. Après une mise à jour de Kesh, le fichier d'un ancien dépôt est réécrit depuis ce qui a été figé, version de Kesh comprise ; si la manière d'écrire le fichier a changé entre-temps, ses octets peuvent différer de ceux déposés, et le compte rendu du téléchargement le dit (\texttt{matchesFiledSha256}). Le fichier réellement envoyé, joint au dépôt comme pièce, reste la preuve.
+\paragraph{Le fichier XML du décompte.} Le fichier d'un brouillon ou d'un dépôt est tiré de ce qui a été figé, jamais du grand livre courant : téléchargé deux fois, avant ou après le dépôt, il est identique à l'octet près. Après une mise à jour de Kesh, le fichier d'un ancien dépôt est réécrit depuis ce qui a été figé, version de Kesh comprise ; si la manière d'écrire le fichier a changé entre-temps, ses octets peuvent différer de ceux déposés, et le compte rendu du téléchargement le dit (\texttt{matchesFiledSha256}). Le fichier réellement envoyé, joint au dépôt comme pièce (section~\ref{sec:pieces-depot-tva}), reste la preuve.
 
 \paragraph{« J'ai déposé ce décompte ».} Quand vous avez transmis le fichier au portail de l'AFC, enregistrez le dépôt : Kesh garde l'empreinte du fichier (SHA-256), l'instant et l'auteur, et le décompte ne change plus jamais. Le dépôt \textbf{gèle} ce qu'il compte : une écriture comptée ne se modifie plus, et aucune ligne codée ne se crée plus dans la période. Kesh \textbf{propose} alors d'avancer le verrou de période à la fin de la période déposée, sans le faire : c'est votre geste (\emph{verrou de période}), que vous pouvez faire ou non.
 
@@ -628,7 +633,7 @@ Le dépôt se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, sous
 
 \paragraph{Le décompte déposé.} Une période déposée montre son décompte en lecture seule : la date et l'auteur du dépôt, l'empreinte du fichier (abrégée ; entière au survol), les chiffres déposés et le montant, et \emph{Télécharger le XML}. Aucun geste n'y modifie ni n'y supprime le décompte. Le formulaire affiché plus bas est calculé depuis vos livres actuels et peut différer des chiffres déposés. Si le fichier téléchargé après une mise à jour de Kesh n'a plus l'empreinte du dépôt, l'écran le dit : le fichier que vous avez envoyé fait foi.
 
-\paragraph{Supprimer un brouillon.} \emph{Supprimer le brouillon} demande confirmation, puis la période retombe à \emph{Non déposée} (ou à \emph{Rouverte}, pour le brouillon d'un rectificatif). Un décompte déposé n'offre jamais ce geste.
+\paragraph{Supprimer un brouillon.} \emph{Supprimer le brouillon} demande confirmation, puis la période retombe à \emph{Non déposée} (ou à \emph{Rouverte}, pour le brouillon d'un rectificatif dont la période est encore rouverte ; un brouillon rectificatif devenu sans objet laisse la période \emph{Déposée}, section~\ref{sec:concordance-tva}). Un décompte déposé n'offre jamais ce geste.
 
 \paragraph{Le rôle Consultation.} Le rôle \emph{Consultation} voit le statut des périodes, les décomptes déposés et leurs fichiers ; il ne prépare, ne dépose ni ne supprime rien.
 
@@ -690,13 +695,37 @@ La correction se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, d
 
 \paragraph{Ce qui empêche de la préparer.} Une période de l'année sans décompte déposé, un brouillon de décompte en attente dans une période, une année pas encore finie, ou aucune différence. Une période déposée \textbf{hors de Kesh} (avant son adoption, sur papier ou au portail) n'est pas connue : elle empêche la concordance.
 
-\paragraph{Une concordance ne se corrige plus.} Le dépôt d'une concordance exige que vous confirmiez l'avoir compris : ni l'AFC ni Kesh n'admettent de corriger une concordance, et une seconde concordance de l'année n'est plus possible. La concordance déposée \textbf{gèle} ce qu'elle compte : toute l'année et ses écritures. Une période encore \textbf{rouverte} au dépôt est \textbf{regelée} par lui : ses corrections sont déclarées par la concordance. Si les chiffres ont changé depuis la préparation (un rectificatif déposé, une écriture ajoutée dans une période rouverte), Kesh le signale au dépôt ; vous l'enregistrez tel qu'envoyé, en le confirmant, ou vous supprimez le brouillon et le recréez. Comme pour un décompte, un réglage TVA de l'année changé depuis la préparation fait refuser le dépôt.
+\paragraph{Une concordance ne se corrige plus.} Le dépôt d'une concordance exige que vous confirmiez l'avoir compris : ni l'AFC ni Kesh n'admettent de corriger une concordance, et une seconde concordance de l'année n'est plus possible. La concordance déposée \textbf{gèle} ce qu'elle compte : toute l'année et ses écritures. Une période encore \textbf{rouverte} au dépôt est \textbf{regelée} par lui : ses corrections sont déclarées par la concordance. Si les chiffres ont changé depuis la préparation (un rectificatif déposé, une écriture ajoutée dans une période rouverte) ou si un brouillon rectificatif est en attente, Kesh le signale au dépôt ; vous l'enregistrez tel qu'envoyé, en le confirmant, ou vous supprimez le brouillon et le recréez. Comme pour un décompte, un réglage TVA de l'année changé depuis la préparation fait refuser le dépôt.
+
+\paragraph{Un brouillon rectificatif devenu sans objet.} Si une période rouverte avait un \textbf{brouillon rectificatif} en attente au dépôt de la concordance, ce dépôt la regèle et déclare ses corrections : le brouillon devient \textbf{sans objet}. Kesh ne le supprime pas à votre place ; il le signale à la réponse du dépôt (« Brouillons rectificatifs devenus sans objet (périodes~…) : la concordance a déclaré les corrections de ces périodes et les a regelées ; ces brouillons ne se déposent plus. Supprimez-les ; si une correction reste à faire, rouvrez la période. »), avec un lien vers le brouillon quand il n'y en a qu'un. Son dépôt est refusé, avec un message qui nomme la concordance. Supprimez-le ; si une correction de la période reste à déclarer, rouvrez la période et préparez de préférence un nouveau rectificatif. Le brouillon gardé redevient certes déposable, mais il reprend la période entière, ce que la concordance a déjà déclaré compris : Kesh le rappelle à la réouverture et au dépôt (paragraphe \emph{Après la concordance annuelle}, section~\ref{sec:decompte-tva-corriger}).
 
 \paragraph{Ce qui reste ouvert.} Rouvrir une période de l'année reste permis, y compris une période regelée par la concordance, pour corriger une erreur trouvée plus tard. Kesh avertit alors, avec les montants que la concordance a déjà déclarés pour la période : son rectificatif, qui reprend la période entière, pourrait les redéclarer. Après le dépôt, l'écran ajoute la colonne \emph{Déclaré par la concordance}, à côté de l'écart du moment, et marque une période modifiée depuis la concordance.
 
-\paragraph{Le paiement.} La différence se paie (ou se rembourse) avec le motif \og{}J\emph{année}\fg{}, par exemple \og{}J2025\fg{} ; Kesh ne la comptabilise pas. Le fichier envoyé et la confirmation du portail se joignent au dépôt comme pièces (\og{}Les pièces du dépôt\fg{}).
+\paragraph{Le paiement.} La différence se paie (ou se rembourse) avec le motif \og{}J\emph{année}\fg{}, par exemple \og{}J2025\fg{} ; Kesh ne la comptabilise pas. Le fichier envoyé et la confirmation du portail se joignent au dépôt comme pièces, depuis le panneau \emph{Pièces du dépôt} affiché sous le bandeau de la concordance déposée (section~\ref{sec:pieces-depot-tva}).
 
 \paragraph{Limites.} Une période déposée hors de Kesh empêche la concordance ; une concordance sans différence ne se dépose pas ; l'import du type 3 au portail n'est pas confirmé par l'AFC.
+
+\subsubsection{Les pièces du dépôt}\label{sec:pieces-depot-tva}
+
+Un décompte déposé garde ses \textbf{pièces} : le \textbf{fichier XML réellement envoyé} au portail de l'AFC, le \textbf{PDF que rend le portail} après l'envoi, et \textbf{toute autre pièce} reçue à son sujet (une lettre de l'AFC, un scan). Elles se joignent depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, panneau \emph{Pièces du dépôt}, ou par l'API, \texttt{/api/v1/vat-returns/\{id\}/documents} ; les règles viennent d'abord, l'écran ensuite.
+
+\paragraph{À quel décompte.} Une pièce se joint à un décompte \textbf{déposé}, rouvert ou remplacé --- une lettre de l'AFC peut viser une version qu'un rectificatif a remplacée ---, jamais à un brouillon, qui se supprime : le PDF du portail n'existe qu'après l'envoi. Tout genre de décompte porte ses pièces : le décompte d'une période, son rectificatif et la concordance annuelle. Les rôles Comptable et Administrateur joignent une pièce ; tous les rôles les lisent et les téléchargent.
+
+\paragraph{Le type, jugé au contenu.} Kesh contrôle chaque pièce à ses octets, jamais à son nom : le \emph{XML envoyé} doit être un XML bien formé (un seul élément racine, aucune déclaration de type de document, aucune entité inconnue) ; le \emph{PDF du portail} doit être un PDF ; une \emph{autre pièce} peut être un PDF, une image PNG ou JPEG, ou un XML bien formé. Un fichier qui ne l'est pas est refusé, avec le type reconnu. Une pièce pèse au plus 10~Mio.
+
+\paragraph{Le XML envoyé et celui du dépôt.} Kesh compare l'empreinte du XML envoyé à celle du fichier du dépôt (« J'ai déposé ce décompte ») : s'ils diffèrent --- vous avez transmis un autre fichier que celui du brouillon, ou un fichier modifié ---, Kesh le \textbf{signale} et garde la pièce : c'est le fichier réellement envoyé qui fait preuve.
+
+\paragraph{Conservée, jamais supprimée.} Une pièce ne se supprime pas et ne se remplace pas : elle se conserve avec le décompte pendant le délai légal --- dix ans, vingt pour les pièces relatives à un immeuble (art.~70 al.~2-3 et 42 al.~6 LTVA). Joindre deux fois la même pièce ne crée pas de doublon : Kesh rend la pièce déjà jointe, avec son genre d'origine, et signale un genre différent. Le nom d'origine ne sert qu'à l'affichage ; Kesh garde le fichier sous son \textbf{empreinte} (SHA-256), la vérifie à chaque téléchargement --- un fichier absent ou altéré n'est pas servi, et la sauvegarde complète le restaure --- et l'emporte dans la sauvegarde complète, qui la vérifie aussi à la restauration. Joindre une pièce s'inscrit au journal d'audit.
+
+\paragraph{Où, à l'écran.} Le panneau \emph{Pièces du dépôt} paraît sous le décompte déposé ou rouvert d'une période (section~\ref{sec:depot-tva}), sous une version remplacée ouverte depuis l'historique de la période, et sous le bandeau de la concordance annuelle déposée (section~\ref{sec:concordance-tva}). Sous un brouillon, il dit seulement que les pièces se joignent une fois le décompte déposé. Après l'envoi sur le portail, joignez-y le XML envoyé, puis le PDF que rend le portail.
+
+\paragraph{La liste.} Une ligne par pièce, dans l'ordre où elles ont été jointes : le genre (\emph{XML envoyé}, \emph{PDF du portail}, \emph{Autre pièce}), le nom d'origine, la taille, la date et l'heure, l'auteur, l'empreinte abrégée à ses douze premiers caractères (entière au survol) et le bouton \emph{Télécharger}. Un XML envoyé qui n'est pas celui que Kesh a figé au dépôt porte un avertissement sur sa ligne ; celui qui l'est porte la mention \og{}Identique au XML du dépôt\fg{}.
+
+\paragraph{Joindre une pièce.} Choisissez le genre --- Kesh présélectionne le premier que le dépôt n'a pas encore, dans l'ordre XML, PDF, autre ---, déposez le fichier dans la zone prévue ou choisissez-le, puis \emph{Joindre}. Kesh refuse sur-le-champ un fichier vide ou plus grand que 10~Mio (soit environ 10,5~Mo), sans rien envoyer ; le type, lui, se contrôle au serveur, qui dit pourquoi il refuse et vous invite à vérifier le genre choisi. Le même fichier ne se joint jamais deux fois : rejoint, il est signalé comme déjà joint, et s'il l'était sous un autre genre, il le reste. Si la réponse n'arrive pas (coupure, délai), la pièce a pu être enregistrée : Kesh relit la liste ; joignez-la de nouveau si elle n'y figure pas. Le rôle Consultation voit la liste et télécharge, sans formulaire d'ajout.
+
+\paragraph{Télécharger.} \emph{Télécharger} remet la pièce sous son nom d'origine, octets identiques à ceux joints. Si Kesh répond que le fichier n'est plus la pièce conservée (absent ou altéré dans le dossier des documents), restaurez la sauvegarde complète, qui emporte les pièces (manuel d'administration, chapitre sur la sauvegarde et la restauration).
+
+\paragraph{Aucune suppression.} Le panneau n'offre aucun moyen de supprimer une pièce, et le rappelle : une pièce jointe par erreur reste ; joignez la bonne à côté.
 
 \subsection{Codes TVA}\label{sec:codes-tva}
 
@@ -880,7 +909,8 @@ Tous les rapports se \textbf{consultent à l'écran}. Pour les emporter :
 
 \begin{itemize}
     \item \textbf{PDF et CSV} — bilan, compte de résultat, balance des comptes, grand livre,
-          journal des écritures, décompte TVA, et les deux rapports par compte analytique.
+          journal des écritures, et les deux rapports par compte analytique. Le décompte TVA
+          s'exporte depuis sa page (\S\ref{sec:decompte-tva}).
     \item \textbf{CSV seulement} — la \textbf{balance âgée des créances}, dont l'export est de
           surcroît réservé aux rôles \emph{Comptable} et \emph{Administrateur}.
 \end{itemize}
@@ -902,7 +932,7 @@ les décimales l'une sous l'autre, totaux compris~; au bilan et au compte de ré
 devise («~USD 1'233.57~») l'est dans sa propre colonne. Les secondes lignes en petit du grand livre
 et de la balance, qui sont des phrases, restent alignées à gauche.
 Le titre du rapport, dans les propriétés du fichier PDF, garde ses accents («~Compte de
-résultat~», «~Décompte TVA~»).
+résultat~»).
 \end{keshnote}
 
 \paragraph{Le bilan, le compte de résultat et la balance par groupes.} L'export du bilan, du

@@ -171,9 +171,9 @@ describe('Story 84-4b, revue P1 (L5) — brouillon périmé d’un rectificatif'
 describe('étape 2 — brouillon périmé', () => {
 	it('écarts listés ; bouton désactivé, actif après la case ; renvoi avec l’accusé', async () => {
 		await jusquAuPerime();
-		expect(screen.getByTestId('vat-returns-stale-figure').textContent).toContain('200');
+		expect(screen.getByTestId('vat-returns-stale-figure').textContent).toMatch(/\b200\b/);
 		expect(screen.getByTestId('vat-returns-stale-figure').textContent).toContain('brouillon 4’321.00, grand livre 4’521.00');
-		expect(screen.getByTestId('vat-returns-stale-rate').textContent).toContain('8.10 %');
+		expect(screen.getByTestId('vat-returns-stale-rate').textContent).toContain('8,1 %');
 		expect(screen.getByTestId('vat-returns-stale-lines').textContent).toContain('1 ajoutée(s), 0 retirée(s), 2 modifiée(s)');
 		expect(screen.getByTestId('vat-returns-stale-header-name')).toBeTruthy();
 		expect(screen.queryByTestId('vat-returns-stale-header-uid')).toBeNull();

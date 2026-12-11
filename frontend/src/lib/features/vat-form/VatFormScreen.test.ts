@@ -268,7 +268,7 @@ describe('VatFormScreen — détail et lectures', () => {
 	it('une adresse partagée ouvre le même détail ; rate comparé par valeur', async () => {
 		rendre('/vat?year=2025&period=2&box=303&rate=8.1');
 		const detail = await screen.findByTestId('vat-form-detail');
-		expect(detail.textContent).toContain('303');
+		expect(detail.textContent).toMatch(/\b303\b/);
 		expect(rechercheCourante()).toBe('year=2025&period=2&box=303&rate=8.1');
 	});
 
@@ -698,6 +698,36 @@ describe('VatFormScreen — revue de code P2 (83-2b)', () => {
 		export_.reject(erreur(500, 'INTERNAL'));
 		await new Promise((r) => setTimeout(r, 20));
 		expect(screen.queryByTestId('vat-form-export-error')).toBeNull();
+	});
+
+	it('Story 83-6 (solde, 83-2b P3-L2) : un export en vol ne grise pas les boutons de la période suivante', async () => {
+		rendre('/vat?year=2025&period=2');
+		await screen.findByTestId('vat-form-view');
+		const ancien = differee<undefined>();
+		m.downloadVatForm.mockReturnValueOnce(ancien.promise);
+		await fireEvent.click(screen.getByTestId('vat-form-export-pdf'));
+		// Pendant l'export, sur sa période, les deux boutons sont grisés.
+		expect((screen.getByTestId('vat-form-export-csv') as HTMLButtonElement).disabled).toBe(true);
+		naviguer('?year=2025&period=1');
+		await waitFor(() => expect(m.getVatForm).toHaveBeenCalledWith(2025, 1));
+		await screen.findByTestId('vat-form-view');
+		// Rouge sans le correctif : l'export de la période 2, encore en vol, grise ceux de la période 1.
+		await waitFor(() =>
+			expect((screen.getByTestId('vat-form-export-pdf') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect((screen.getByTestId('vat-form-export-csv') as HTMLButtonElement).disabled).toBe(false);
+		// Un export de la période 1 lancé pendant que l'ancien vole : la fin de l'ancien ne le libère pas.
+		const nouveau = differee<undefined>();
+		m.downloadVatForm.mockReturnValueOnce(nouveau.promise);
+		await fireEvent.click(screen.getByTestId('vat-form-export-csv'));
+		expect(m.downloadVatForm).toHaveBeenLastCalledWith(2025, 1, 'csv');
+		ancien.resolve(undefined);
+		await new Promise((r) => setTimeout(r, 20));
+		expect((screen.getByTestId('vat-form-export-pdf') as HTMLButtonElement).disabled).toBe(true);
+		nouveau.resolve(undefined);
+		await waitFor(() =>
+			expect((screen.getByTestId('vat-form-export-pdf') as HTMLButtonElement).disabled).toBe(false),
+		);
 	});
 });
 

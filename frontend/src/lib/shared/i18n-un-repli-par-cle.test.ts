@@ -324,7 +324,8 @@ const PREFIXES = [
  * Fusion de `main` (v0.25.0) dans epic/82-saisie-recodage (2026-12-07), les deux côtés gardés :
  * 497 + 32 (89-1 : 495 → 527) = **529**, relevé par la garde.
  */
-const CLES_RELEVEES = 529;
+// Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
+const CLES_RELEVEES = 533;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

@@ -14,6 +14,11 @@
 #[path = "support/jour.rs"]
 mod jour;
 
+/// Story 96-1 (#1844) — une facture existante au TTC sous le centime (`100.0040`).
+#[allow(dead_code)]
+#[path = "support/sous_centime.rs"]
+mod sous_centime;
+
 use chrono::NaiveDate;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{
@@ -215,6 +220,10 @@ async fn create_batch_accepts_valid_invoices(pool: MySqlPool) {
     assert_eq!(batch.batch.status, "generated");
     assert_eq!(batch.items.len(), 2);
     assert_eq!(batch.batch.total_amount, dec!(300.00));
+    // La ligne d'un lot neuf porte le montant de la facture (ce que le fichier lit).
+    let mut montants: Vec<String> = batch.items.iter().map(|i| i.amount.to_string()).collect();
+    montants.sort();
+    assert_eq!(montants, vec!["100.0000", "200.0000"]);
     assert!(outcome.failed.is_empty());
     assert!(batch.batch.msg_id.starts_with("KESH-"));
 }
@@ -429,22 +438,16 @@ async fn generate_pain001_xml_is_well_formed(pool: MySqlPool) {
 // Story 75-1 (#1441, #822) — montants du fichier et total du lot au centime
 // ===========================================================================
 
-/// Un lot de deux factures d'avant la 0.17.0, à `100.0050` et `200.0050` : créées au
-/// centime (la saisie refuse un total sous le centime), puis leur total forgé en base
-/// avant `create_batch`, qui lit `supplier_invoices.total_amount`. Rend l'id du lot et
-/// son total enregistré.
-async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> (i64, Decimal) {
+/// Un lot de deux factures au total sous le centime, `100.0050` et `200.0050`. Depuis la
+/// story 96-1 (#1844), `create_batch` refuse une telle facture : **le lot se crée
+/// d'abord**, à `100.00` et `200.00`, puis la base est amenée à l'état d'un lot créé
+/// avant cette règle — total des factures, montant des lignes du lot (que le fichier lit)
+/// et total du lot (la somme des montants du fichier, règle de la 0.23.1 : `300.02`).
+/// Rend l'id du lot.
+async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> i64 {
     let inv1 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F1"), dec!(100.00)).await;
     let inv2 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F2"), dec!(200.00)).await;
-    for (id, total) in [(inv1, dec!(100.0050)), (inv2, dec!(200.0050))] {
-        sqlx::query("UPDATE supplier_invoices SET total_amount = ? WHERE id = ?")
-            .bind(total)
-            .bind(id)
-            .execute(pool)
-            .await
-            .unwrap();
-    }
-    let batch = payment_batches::create_batch(
+    let batch_id = payment_batches::create_batch(
         pool,
         new_batch(ctx, vec![inv1, inv2]),
         ctx.seeded.admin_user_id,
@@ -453,17 +456,38 @@ async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> (i64, Decimal) {
     .unwrap()
     .batch
     .expect("lot créé")
-    .batch;
-    (batch.id, batch.total_amount)
+    .batch
+    .id;
+    for (id, total) in [(inv1, dec!(100.0050)), (inv2, dec!(200.0050))] {
+        sqlx::query("UPDATE supplier_invoices SET total_amount = ? WHERE id = ?")
+            .bind(total)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE payment_batch_items SET amount = ? WHERE supplier_invoice_id = ?")
+            .bind(total)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("UPDATE payment_batches SET total_amount = 300.02 WHERE id = ?")
+        .bind(batch_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    batch_id
 }
 
 /// AC 9 et 11 (#1441, #822, D6) — chaque montant du fichier est arrondi loin de zéro,
 /// le `CtrlSum` est leur somme (`300.02`, non l'arrondi `300.01` de la somme brute
-/// `300.0100`), et le total d'un lot neuf est ce même `CtrlSum`.
+/// `300.0100`). (Le total d'un lot **neuf** égale son `CtrlSum` : c'est
+/// `une_facture_au_centime_reste_acceptee` qui le lit au fichier.)
 #[sqlx::test(migrations = "./test-schema")]
 async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MySqlPool) {
     let ctx = setup(&pool).await;
-    let (batch_id, total) = lot_a_demi_centimes(&pool, &ctx).await;
+    let batch_id = lot_a_demi_centimes(&pool, &ctx).await;
 
     let xml = telecharger(&pool, &ctx, batch_id).await;
     assert!(
@@ -479,11 +503,6 @@ async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MyS
         2,
         "CtrlSum au GrpHdr et au PmtInf : {xml}"
     );
-    assert_eq!(
-        total,
-        dec!(300.02),
-        "total du lot neuf = CtrlSum du fichier"
-    );
 }
 
 /// AC 11 (D4, D6) — un lot créé avant la mise à jour garde son total enregistré (la
@@ -491,7 +510,7 @@ async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MyS
 #[sqlx::test(migrations = "./test-schema")]
 async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
     let ctx = setup(&pool).await;
-    let (batch_id, _) = lot_a_demi_centimes(&pool, &ctx).await;
+    let batch_id = lot_a_demi_centimes(&pool, &ctx).await;
     sqlx::query("UPDATE payment_batches SET total_amount = 300.0100 WHERE id = ?")
         .bind(batch_id)
         .execute(&pool)
@@ -508,20 +527,271 @@ async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
     assert_eq!(lot.batch.total_amount.to_string(), "300.0100");
 }
 
-/// Les lignes du lot gardent le montant **brut** de la facture (que le fichier arrondit) :
-/// `payment_batch_items.amount` n'est pas le montant du fichier. Rougit si l'INSERT des
-/// lignes écrit `instructed_amount(acc.amount)`.
-#[sqlx::test(migrations = "./test-schema")]
-async fn les_lignes_du_lot_gardent_le_montant_brut(pool: MySqlPool) {
-    let ctx = setup(&pool).await;
-    let (batch_id, _) = lot_a_demi_centimes(&pool, &ctx).await;
-    let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
+// ===========================================================================
+// Story 96-1 (#1844) — un lot refuse une facture au total sous le centime
+// ===========================================================================
+
+/// Forge le total d'une facture ouverte (une facture d'avant la 0.17.0). La garde du
+/// lot ne lit que `supplier_invoices.total_amount`.
+async fn forger_total(pool: &MySqlPool, id: i64, total: Decimal) {
+    sqlx::query("UPDATE supplier_invoices SET total_amount = ? WHERE id = ?")
+        .bind(total)
+        .bind(id)
+        .execute(pool)
         .await
-        .unwrap()
-        .expect("lot");
-    let mut montants: Vec<String> = lot.items.iter().map(|i| i.amount.to_string()).collect();
-    montants.sort();
-    assert_eq!(montants, vec!["100.0050", "200.0050"]);
+        .unwrap();
+}
+
+/// Le code de refus d'une facture dans `failed[]`.
+fn code_de(outcome: &payment_batches::CreateBatchOutcome, sid: i64) -> Option<String> {
+    outcome
+        .failed
+        .iter()
+        .find(|f| f.supplier_invoice_id == sid)
+        .map(|f| f.error_code.clone())
+}
+
+/// AC 1 et 6 — **la facture au total sous le centime est refusée**, l'autre est
+/// créée (200, `failed[]`) ; `details.totalAmount` porte le total exact. Rouge sans la
+/// garde (la facture entrerait dans le lot).
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_facture_au_total_sous_le_centime_est_refusee_les_autres_creees(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    for (total, texte) in [(dec!(100.0050), "100.0050"), (dec!(100.0040), "100.0040")] {
+        let bonne = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(50.00)).await;
+        let sous = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("S"), dec!(100.00)).await;
+        forger_total(&pool, sous, total).await;
+
+        let outcome = payment_batches::create_batch(
+            &pool,
+            new_batch(&ctx, vec![bonne, sous]),
+            ctx.seeded.admin_user_id,
+        )
+        .await
+        .unwrap();
+
+        let lot = outcome.batch.as_ref().expect("lot créé avec la bonne");
+        assert_eq!(lot.items.len(), 1, "{total}");
+        assert_eq!(lot.items[0].supplier_invoice_id, bonne, "{total}");
+        assert_eq!(lot.batch.total_amount, dec!(50.00), "{total}");
+        assert_eq!(outcome.failed.len(), 1, "{total}");
+        let refus = &outcome.failed[0];
+        assert_eq!(refus.supplier_invoice_id, sous);
+        assert_eq!(refus.error_code, "SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME");
+        assert_eq!(
+            refus.details.as_ref().unwrap()["totalAmount"],
+            texte,
+            "le total exact, à quatre décimales"
+        );
+    }
+}
+
+/// AC 2 — toutes les factures refusées : pas de lot.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_lot_dont_toutes_les_factures_sont_sous_le_centime_n_existe_pas(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let sous = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("S"), dec!(100.00)).await;
+    forger_total(&pool, sous, dec!(100.0050)).await;
+
+    let outcome =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![sous]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap();
+    assert!(outcome.batch.is_none());
+    assert_eq!(
+        code_de(&outcome, sous).as_deref(),
+        Some("SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME")
+    );
+    assert_eq!(batch_count(&pool, &ctx).await, 0);
+}
+
+/// AC 3 et 6 — une facture au centime (`100.00`, ou `100.0000` à l'échelle de la
+/// base) est acceptée : lot, fichier, confirmation et règlement au compte de la banque
+/// comme en v0.25.0.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_facture_au_centime_reste_acceptee(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let a = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("A"), dec!(100.00)).await;
+    let b = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(100.00)).await;
+    forger_total(&pool, b, dec!(100.0000)).await;
+
+    let outcome =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a, b]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap();
+    assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+    let lot = outcome.batch.expect("lot créé");
+    assert_eq!(lot.items.len(), 2);
+    assert_eq!(lot.batch.total_amount, dec!(200.00));
+    let xml = telecharger(&pool, &ctx, lot.batch.id).await;
+    assert_eq!(
+        xml.matches("<InstdAmt Ccy=\"CHF\">100.00</InstdAmt>")
+            .count(),
+        2
+    );
+    assert!(xml.contains("<CtrlSum>200.00</CtrlSum>"));
+    payment_batches::confirm_batch(
+        &pool,
+        ctx.seeded.company_id,
+        lot.batch.id,
+        d(2026, 7, 2),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .expect("confirmation");
+    let banque = account_balance(&pool, ctx.seeded.company_id, ctx.seeded.accounts["1100"]).await;
+    assert_eq!(banque, dec!(-200.00));
+}
+
+/// AC 4 — **l'ordre des gardes** : une facture sous le centime déjà dans un lot
+/// `generated`, ou retenue par un lot annulé après téléchargement, reçoit ce refus-là,
+/// non le code neuf ; un IBAN invalide laisse passer le code neuf (la garde précède la
+/// validation des IBAN) ; sans aucune coordonnée, `NO_PAYMENT_COORDINATES` (garde
+/// antérieure).
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+
+    // Déjà dans un lot `generated` : le lot se crée AVANT que la facture ne passe sous le centime.
+    let dans_un_lot = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("L"), dec!(10.00)).await;
+    payment_batches::create_batch(
+        &pool,
+        new_batch(&ctx, vec![dans_un_lot]),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .unwrap();
+    forger_total(&pool, dans_un_lot, dec!(10.0050)).await;
+
+    // Retenue par un lot annulé (motif « débit sur le relevé ») dont le fichier avait été téléchargé.
+    let (lot_telecharge, retenue, _) = lot_telecharge_de_deux(&pool, &ctx).await;
+    payment_batches::release_items(
+        &pool,
+        ctx.seeded.company_id,
+        lot_telecharge,
+        payment_batches::ReleaseWhich::AllForCancel(
+            payment_batches::CancelDeclaration::DebitOnStatement,
+        ),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect("annulation déclarée");
+    forger_total(&pool, retenue, dec!(100.0050)).await;
+
+    let iban_invalide = make_invoice(
+        &pool,
+        &ctx,
+        Some("CH0000000000000000000"),
+        None,
+        Some("I"),
+        dec!(20.00),
+    )
+    .await;
+    forger_total(&pool, iban_invalide, dec!(20.0050)).await;
+    let sans_coordonnees = make_invoice(&pool, &ctx, None, None, None, dec!(30.00)).await;
+    forger_total(&pool, sans_coordonnees, dec!(30.0050)).await;
+    let bonne = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(5.00)).await;
+
+    let outcome = payment_batches::create_batch(
+        &pool,
+        new_batch(
+            &ctx,
+            vec![dans_un_lot, retenue, iban_invalide, sans_coordonnees, bonne],
+        ),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        code_de(&outcome, dans_un_lot).as_deref(),
+        Some("ALREADY_IN_GENERATED_BATCH")
+    );
+    assert_eq!(
+        code_de(&outcome, retenue).as_deref(),
+        Some("SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH")
+    );
+    assert_eq!(
+        code_de(&outcome, iban_invalide).as_deref(),
+        Some("SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME")
+    );
+    assert_eq!(
+        code_de(&outcome, sans_coordonnees).as_deref(),
+        Some("NO_PAYMENT_COORDINATES")
+    );
+    assert_eq!(code_de(&outcome, bonne), None);
+}
+
+/// AC 5 — **un lot déjà créé ne change pas à sa confirmation** : la facture, validée à
+/// `100.00` et mise dans le lot, passe ensuite à `100.0040` (lignes, total **et
+/// écriture d'achat**, par `amener_sous_le_centime` ; la ligne du lot, par l'`UPDATE` du
+/// test). La confirmation écrit au compte de la banque le TTC exact `100.0040`, alors que le
+/// fichier débite `100.00`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_lot_existant_garde_l_ecart_a_sa_confirmation(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("E"), dec!(100.00)).await;
+    let batch_id =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![id]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .expect("lot créé")
+            .batch
+            .id;
+    sous_centime::amener_sous_le_centime(&pool, id).await;
+    // La ligne du lot, que le fichier lit, passe elle aussi à 100.0040 : `InstdAmt` 100.00
+    // ne vaut alors que par l'arrondi du fichier.
+    sqlx::query("UPDATE payment_batch_items SET amount = 100.0040 WHERE supplier_invoice_id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    payment_batches::confirm_batch(
+        &pool,
+        ctx.seeded.company_id,
+        batch_id,
+        d(2026, 7, 2),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .expect("confirmation inchangée");
+
+    let banque = account_balance(&pool, ctx.seeded.company_id, ctx.seeded.accounts["1100"]).await;
+    assert_eq!(
+        banque,
+        dec!(-100.0040),
+        "le règlement écrit le TTC exact au compte de la banque"
+    );
+    let xml = telecharger(&pool, &ctx, batch_id).await;
+    assert!(
+        xml.contains("<InstdAmt Ccy=\"CHF\">100.00</InstdAmt>"),
+        "{xml}"
+    );
+}
+
+/// AC 6, mutation (d) — la garde emploie **la fonction du fichier**, `instructed_amount`,
+/// et jamais une règle d'arrondi recopiée : si l'arrondi du fichier change, la garde le
+/// suit. Garde de source sur le corps de `validate_invoice_for_batch`.
+#[test]
+fn la_garde_du_centime_emploie_la_fonction_du_fichier() {
+    let source = include_str!("../src/repositories/payment_batches.rs");
+    let debut = source
+        .find("async fn validate_invoice_for_batch")
+        .expect("validate_invoice_for_batch");
+    let fin = source[debut..]
+        .find("\n/// Confirme un lot `generated`")
+        .expect("fin de la fonction")
+        + debut;
+    let corps = &source[debut..fin];
+    assert!(
+        corps.contains("kesh_payment::pain001::instructed_amount(total_amount)"),
+        "la garde du centime doit employer `instructed_amount`"
+    );
+    assert!(
+        !corps.contains("round_dp"),
+        "aucune règle d'arrondi recopiée dans la garde"
+    );
 }
 
 /// D1, AC 1 (#1441) — **parité avec l'écran**. `kesh-payment`, sans dépendance
@@ -2173,4 +2443,130 @@ async fn cancel_then_download_never_hands_out_the_file(pool: MySqlPool) {
     .await
     .unwrap();
     assert_eq!((date, xml_pose, audits), (None, 0, 0), "rien d'écrit");
+}
+
+// ===========================================================================
+// Story 96-10 (#1880) — le lot « Créé » qui engage la facture, dans sa vue
+// ===========================================================================
+
+/// Le lot ouvert que la vue de la fiche nomme : `(id, date d'exécution)`.
+async fn lot_ouvert_de(pool: &MySqlPool, ctx: &Ctx, inv: i64) -> Option<(i64, NaiveDate)> {
+    supplier_invoices::get_settlement_view(pool, ctx.seeded.company_id, inv)
+        .await
+        .unwrap()
+        .expect("facture")
+        .open_payment_batch
+}
+
+/// ⛔ AC 1 — la vue nomme le lot `generated` (id et date) tant que la ligne n'est
+/// pas libérée ; `None` pour une facture hors lot, un lot annulé, un lot
+/// confirmé, une ligne libérée. Le refus du paiement reste celui de `pay`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_vue_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let hors = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R0"), dec!(10.00)).await;
+    let a = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
+    let b = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R2"), dec!(200.00)).await;
+    let c = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R3"), dec!(300.00)).await;
+    assert_eq!(lot_ouvert_de(&pool, &ctx, hors).await, None, "hors lot");
+
+    let lot_a =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a, b]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .expect("lot")
+            .batch
+            .id;
+    assert_eq!(
+        lot_ouvert_de(&pool, &ctx, a).await,
+        Some((lot_a, d(2026, 7, 1)))
+    );
+    assert_eq!(
+        lot_ouvert_de(&pool, &ctx, b).await,
+        Some((lot_a, d(2026, 7, 1)))
+    );
+    assert_eq!(lot_ouvert_de(&pool, &ctx, hors).await, None);
+
+    // Le refus du paiement ne change pas.
+    let err = supplier_invoices::pay(
+        &pool,
+        ctx.seeded.company_id,
+        a,
+        SettlementChoice::InternalAccount {
+            account_id: ctx.seeded.accounts["1000"],
+        },
+        d(2026, 7, 2),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
+
+    // Ligne libérée : plus de lot pour `b`, `a` reste engagée.
+    telecharger(&pool, &ctx, lot_a).await;
+    payment_batches::release_items(
+        &pool,
+        ctx.seeded.company_id,
+        lot_a,
+        payment_batches::ReleaseWhich::One(b),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
+    assert_eq!(lot_ouvert_de(&pool, &ctx, b).await, None, "ligne libérée");
+    assert!(lot_ouvert_de(&pool, &ctx, a).await.is_some());
+
+    // Lot confirmé : `c` payée par son lot, plus de lot « Créé ».
+    let lot_c = confirmed_batch(&pool, &ctx, c, d(2026, 7, 2)).await;
+    assert!(lot_c > lot_a);
+    assert_eq!(lot_ouvert_de(&pool, &ctx, c).await, None, "lot confirmé");
+}
+
+/// AC 1 — un lot annulé ne nomme plus rien ; le lot d'une **autre société** n'est
+/// jamais lu (mutation : la lecture sans `pb.company_id`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_vue_ignore_un_lot_annule_et_un_lot_d_une_autre_societe(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let a = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
+    let lot =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .expect("lot")
+            .batch
+            .id;
+    assert!(lot_ouvert_de(&pool, &ctx, a).await.is_some());
+
+    let other = sqlx::query(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre', 'Rue 1\n1000 Lausanne', 'Independant', 'FR', 'FR')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query("UPDATE payment_batches SET company_id = ? WHERE id = ?")
+        .bind(other)
+        .bind(lot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        lot_ouvert_de(&pool, &ctx, a).await,
+        None,
+        "le lot d'une autre société n'est jamais lu"
+    );
+    sqlx::query("UPDATE payment_batches SET company_id = ? WHERE id = ?")
+        .bind(ctx.seeded.company_id)
+        .bind(lot)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    payment_batches::cancel_batch(&pool, ctx.seeded.company_id, lot, ctx.seeded.admin_user_id)
+        .await
+        .unwrap();
+    assert_eq!(lot_ouvert_de(&pool, &ctx, a).await, None, "lot annulé");
 }

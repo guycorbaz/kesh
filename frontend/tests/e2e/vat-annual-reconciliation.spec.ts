@@ -12,6 +12,8 @@ import { codesDeRecette, compteDeRole, creerCompte, fileVatReturnViaApi, saisir 
  * d'irréversibilité (case requise), brouillon périmé par un rectificatif de T1 déposé entre la
  * préparation et le dépôt (étape « périmé », case, avertissement, dépôt accepté), bandeau
  * « Concordance déposée », regel du T2 rouvert, écritures gelées, T2 rouvert de nouveau, Lecteur.
+ * Story 84-7 (AC-12, AC-13) : un brouillon rectificatif du T2 en attente au dépôt devient sans
+ * objet — notice et lien au dépôt, refus qui nomme la concordance au dépôt du brouillon.
  *
  * Mise en place par l'API (préréglage `with-company`), patron de `vat-returns.spec.ts` : jeu suisse,
  * inscription, année **précédente** (passée à l'horloge du serveur) en méthode effective,
@@ -20,8 +22,8 @@ import { codesDeRecette, compteDeRole, creerCompte, fileVatReturnViaApi, saisir 
  * réouvertures et rectificatif par l'API (`…/reopen`, `…/corrections`).
  *
  * ⚠️ Aucun nettoyage des réglages TVA en fin de spec : un décompte déposé les fige ; la spec suivante
- * repart de `seedTestState`. Le panneau des pièces (84-6b) n'est pas encore fusionné : l'endroit est
- * marqué dans la section, rien ne s'y vérifie ici.
+ * repart de `seedTestState`. Le panneau des pièces de la concordance déposée (84-6b) se vérifie dans
+ * `vat-return-documents.spec.ts` (test 6), non ici.
  *
  * Un seul test séquentiel, état partagé. Captures (thème clair) dans `KESH_E2E_CAPTURES_DIR` s'il
  * est posé, sinon dans le dossier de sortie du test.
@@ -98,6 +100,7 @@ test('concordance annuelle : non prête, prête, brouillon, XML type 3, périmé
 	const ids: number[] = [];
 	let venteT1 = 0;
 	let venteT2 = 0;
+	let brouillonT2 = 0;
 	/** Saisit une vente codée au taux normal par le contexte donné (comptes et code posés à la mise en place). */
 	let vente: (c: APIRequestContext, date: string, base: string, tva: string, libelle: string) => Promise<number> = async () => 0;
 
@@ -205,6 +208,11 @@ test('concordance annuelle : non prête, prête, brouillon, XML type 3, périmé
 		const cr = (await c.json()) as { id: number; version: number };
 		const f = await ctx5.post(`/api/v1/vat-returns/${cr.id}/file`, { data: { version: cr.version, acknowledgeStale: true } });
 		expect(f.status(), `dépôt du rectificatif T1 : ${await f.text()}`).toBe(200);
+		// Story 84-7 (AC-12) : un brouillon rectificatif du T2 rouvert, en attente au dépôt de la
+		// concordance, qui le rendra sans objet.
+		const c2 = await ctx5.post(`/api/v1/vat-returns/${ids[1]}/corrections`, { data: { version: await versionDe(ctx5, ids[1]) } });
+		expect(c2.status(), `rectificatif T2 : ${await c2.text()}`).toBe(201);
+		brouillonT2 = ((await c2.json()) as { id: number }).id;
 	} finally {
 		await disposeContextSafe(ctx5);
 	}
@@ -238,6 +246,12 @@ test('concordance annuelle : non prête, prête, brouillon, XML type 3, périmé
 	const noticePortail = page.locator('[data-testid="vat-returns-file-notice"][data-code="PORTAL_IMPORT_UNCONFIRMED"]');
 	await expect(noticePortail).toContainText('n’est confirmé par aucune page de l’AFC');
 	await expect(page.getByTestId('vat-returns-file-after')).not.toContainText('point à vérifier');
+	// Story 84-7 (AC-12, AC-13) : le brouillon rectificatif du T2, devenu sans objet, signalé avec
+	// son lien (un seul brouillon).
+	const orphelin = page.locator('[data-testid="vat-returns-file-notice"][data-code="CORRECTION_DRAFT_ORPHANED"]');
+	await expect(orphelin).toContainText('devenus sans objet (périodes 2)');
+	await expect(orphelin.getByTestId('vat-return-notice-link')).toHaveAttribute('href', `/vat?returnId=${brouillonT2}`);
+	await dialogue.screenshot({ path: capturePath(testInfo, '10-brouillon-rectificatif-sans-objet') });
 	if (await page.getByTestId('vat-returns-lock-skip').isVisible()) await page.getByTestId('vat-returns-lock-skip').click();
 	else await page.getByTestId('vat-returns-file-close').click();
 	await expect(dialogue).toBeHidden();
@@ -250,6 +264,16 @@ test('concordance annuelle : non prête, prête, brouillon, XML type 3, périmé
 	}
 	await expect(statut(2)).toContainText('Déposée');
 	await capturer(page, testInfo, '06-concordance-deposee');
+
+	// (7 bis) Story 84-7 (AC-10, AC-13) : le dépôt du brouillon sans objet est refusé, le message
+	// nomme la concordance.
+	await page.goto(`/vat?year=${prec}&period=2`);
+	await page.getByTestId('vat-returns-file').click();
+	await page.getByTestId('vat-returns-file-confirm-button').click();
+	await expect(page.getByTestId('vat-returns-file-error')).toContainText(`La concordance annuelle ${prec} a déclaré les corrections`);
+	await dialogue.screenshot({ path: capturePath(testInfo, '11-brouillon-sans-objet-refuse') });
+	await page.keyboard.press('Escape');
+	await expect(dialogue).toBeHidden();
 
 	// (8) Une écriture d'une période non rouverte (T1), puis du T2 regelé : lecture seule, décompte déposé.
 	for (const id of [venteT1, venteT2]) {

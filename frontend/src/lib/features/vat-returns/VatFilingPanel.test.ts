@@ -13,7 +13,15 @@ const m = vi.hoisted(() => ({
 	fileVatReturn: vi.fn(),
 	deleteVatReturn: vi.fn(),
 	downloadVatReturnXml: vi.fn(),
+	listVatReturnDocuments: vi.fn(),
 	messages: {} as Record<string, string>,
+}));
+
+// Story 84-6b (AC-1) — le panneau des pièces monté dans la vue lit ses propres données.
+vi.mock('./vat-return-documents.api', () => ({
+	listVatReturnDocuments: m.listVatReturnDocuments,
+	addVatReturnDocument: vi.fn(),
+	downloadVatReturnDocument: vi.fn(),
 }));
 
 vi.mock('./vat-returns.api', () => ({
@@ -62,6 +70,7 @@ function rendre(o: Options = {}) {
 
 beforeEach(() => {
 	for (const f of [m.createVatReturn, m.fileVatReturn, m.deleteVatReturn, m.downloadVatReturnXml, onStale, onUpdated, onShowUncounted]) f.mockReset();
+	m.listVatReturnDocuments.mockReset().mockResolvedValue([]);
 	m.messages = {};
 });
 
@@ -195,6 +204,34 @@ describe('AC-8 — le décompte déposé, entourage', () => {
 		rendre({ filingPeriod: deposee(), current: depose(), canWrite });
 		for (const t of BOUTONS_D_ECRITURE) expect(screen.queryByTestId(t)).toBeNull();
 		expect(screen.getByTestId('vat-returns-download-xml')).toBeTruthy();
+	});
+});
+
+describe('Story 84-6b (AC-1) — le panneau des pièces', () => {
+	it('décompte déposé : le panneau lit les pièces du décompte affiché', async () => {
+		rendre({
+			filingPeriod: periodeDeDepot(2, { status: 'filed', currentReturnId: 8, revision: 1, filedAt: '2025-07-10T09:30:00' }),
+			current: depose(),
+		});
+		const panneau = screen.getByTestId('vat-return-documents');
+		expect(panneau.textContent).toContain('Pièces du dépôt');
+		await waitFor(() => expect(m.listVatReturnDocuments).toHaveBeenCalledWith(8));
+	});
+
+	it('période rouverte avec un brouillon : les pièces du décompte rouvert, jamais celles du brouillon', async () => {
+		rendre({
+			filingPeriod: periodeDeDepot(2, { status: 'reopened', currentReturnId: 8, revision: 1, draftId: 9 }),
+			current: depose({ status: 'reopened', reopenedAt: '2025-08-01T10:00:00', reopenedByLabel: 'admin', reopenReason: 'Oubli' }),
+			draft: decompte({ id: 9, kind: 'correction' }),
+		});
+		await waitFor(() => expect(m.listVatReturnDocuments).toHaveBeenCalledWith(8));
+		expect(m.listVatReturnDocuments).not.toHaveBeenCalledWith(9);
+	});
+
+	it('brouillon : la phrase, aucune lecture', () => {
+		rendre({ filingPeriod: periodeDeDepot(2, { status: 'draft', draftId: 7 }), draft: decompte() });
+		expect(screen.getByTestId('vat-return-documents').textContent).toContain('Les pièces se joignent une fois le décompte déposé.');
+		expect(m.listVatReturnDocuments).not.toHaveBeenCalled();
 	});
 });
 

@@ -120,6 +120,48 @@ describe('ManualStatementForm', () => {
 		expect((q(c, 'bank-import-manual-verify') as HTMLButtonElement).disabled).toBe(false);
 	});
 
+	// 95-1 (#1875) : soldes facultatifs.
+	it('95-1 — sans aucun solde, « Enregistrer » s’active après l’aperçu ; ni solde calculé ni écart', async () => {
+		mockApi.previewManualStatement.mockResolvedValue({ ...previewOk(), computedClosingBalance: null });
+		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+		await fill(c, { opening: '', closing: '' });
+		expect(q(c, 'bank-import-manual-gap')).toBeNull();
+		expect(q(c, 'bank-import-manual-computed-closing')).toBeNull();
+		await fireEvent.click(q(c, 'bank-import-manual-verify')!);
+		await flush();
+		expect(saveDisabled(c)).toBe(false);
+		const body = mockApi.previewManualStatement.mock.calls[0][0];
+		expect(body.openingBalance).toBe('');
+		expect(body.closingBalance).toBe('');
+		// Le texte compte : sans soldes, Kesh n'atteste aucun équilibre.
+		const ok = q(c, 'bank-import-manual-preview-ok')?.textContent ?? '';
+		expect(ok).toContain('sans soldes');
+		expect(ok).not.toContain('est équilibré');
+	});
+
+	it('95-1 — avec deux soldes, la vérification réussie atteste l’équilibre', async () => {
+		mockApi.previewManualStatement.mockResolvedValue(previewOk());
+		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+		await fill(c, {});
+		await fireEvent.click(q(c, 'bank-import-manual-verify')!);
+		await flush();
+		expect(q(c, 'bank-import-manual-preview-ok')?.textContent).toContain('le relevé est équilibré');
+	});
+
+	it('95-1 — un seul solde : raison « balances-incomplete », « Enregistrer » inactif', async () => {
+		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+		await fill(c, { opening: '1000', closing: '' });
+		expect(saveDisabled(c)).toBe(true);
+		expect(q(c, 'bank-import-manual-block-reason')?.dataset.reason).toBe('balances-incomplete');
+	});
+
+	it('95-1 — les deux champs de solde portent la mention « facultatif »', async () => {
+		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+		await flush();
+		expect(q(c, 'bank-import-manual-opening-optional')).not.toBeNull();
+		expect(q(c, 'bank-import-manual-closing-optional')).not.toBeNull();
+	});
+
 	it('M14 — un aperçu réussi sur un relevé déséquilibré : « Enregistrer » inactif, raison « écart »', async () => {
 		mockApi.previewManualStatement.mockResolvedValue(previewOk());
 		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });

@@ -48,7 +48,7 @@
 
 {#if warnings.length > 0}
 	<div
-		class="mb-4 rounded border p-4 {bloquant ? 'border-destructive bg-destructive/10' : 'border-amber-500 bg-amber-50'}"
+		class="mb-4 rounded border p-4 {bloquant ? 'border-destructive bg-destructive/10' : 'border-warning bg-warning-soft'}"
 		role={bloquant ? 'alert' : 'status'}
 		data-testid="vat-form-warnings"
 	>

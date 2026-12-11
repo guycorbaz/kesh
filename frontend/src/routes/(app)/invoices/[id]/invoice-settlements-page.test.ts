@@ -10,7 +10,7 @@
  * — mocks hoistés AVANT l'import du composant.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, cleanup, waitFor } from "@testing-library/svelte";
+import { render, fireEvent, cleanup, waitFor, within } from "@testing-library/svelte";
 import type {
   InvoiceResponse,
   InvoiceSettlementResponse,
@@ -238,6 +238,10 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
         "Cette facture porte un règlement, même partiel : annulez-le d'abord pour pouvoir émettre un avoir. (F-2026-005)",
       status: 409,
     });
+    // Story 96-11 (AC 4) : la liste est VIDE malgré `paidAt` (facture réglée avant la
+    // gestion des règlements) : le signal se tait, le dialogue est ordinaire et le serveur tranche.
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
     const { findByTestId, getByTestId } = render(Page);
 
     await fireEvent.click(await findByTestId("invoice-credit-note-button"));
@@ -260,6 +264,13 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
       message: msg,
       status: 400,
     });
+    // Fusion de la v0.26.0 (Story 96-11) : une facture réglée n'ouvre plus la confirmation de
+    // l'avoir ; le refus du taux se joue sur une facture sans règlement.
+    getInvoiceMock.mockResolvedValue(
+      invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00" }),
+    );
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
     const { findByTestId, getByTestId } = render(Page);
     await fireEvent.click(await findByTestId("invoice-credit-note-button"));
     await fireEvent.click(getByTestId("invoice-credit-note-confirm"));
@@ -673,5 +684,148 @@ describe("fiche facture — changer le compte analytique, puis régler", () => {
     expect((settleMock.mock.calls[0][1] as { version: number }).version).toBe(4);
     // Chargement, puis une relecture (en échec) après chacun des deux gestes (D35).
     await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(3));
+  });
+});
+
+// Story 96-11 (#1878) — la fenêtre « Créer un avoir » dit, avant le geste, qu'un avoir n'est pas
+// possible sur une facture qui porte un règlement ou un solde. Le signal est la liste « Règlements »
+// elle-même (`settlements.length > 0`) : l'écran lit ce qu'il montre, il ne rejoue pas la règle.
+describe("fiche facture — créer un avoir : l'avis avant le geste (Story 96-11)", () => {
+  const solde: InvoiceSettlementResponse = {
+    ...reglement,
+    id: 8,
+    amount: "5.00",
+    settlementType: "write_off",
+    writeOffNature: "discount",
+  };
+  const rapproche: InvoiceSettlementResponse = {
+    ...reglement,
+    settlementType: "bank_transfer",
+    cancellable: false,
+    cancelBlockedBy: "MATCHED_BANK_TRANSACTION",
+    cancelBlockedDocumentId: 42,
+  };
+
+  /** Ouvre le dialogue APRÈS que la liste est affichée (le signal est la liste, L3). */
+  async function ouvrir(attendreListe = true) {
+    const r = render(Page);
+    const bouton = await r.findByTestId("invoice-credit-note-button");
+    if (attendreListe) await r.findByTestId("invoice-settlements");
+    await fireEvent.click(bouton);
+    return r;
+  }
+
+  const cas: Array<[string, Partial<InvoiceResponse>, InvoiceSettlementResponse[]]> = [
+    ["réglée en partie (sans paidAt)", { paidAt: null, amountSettled: "40.00", amountDue: "60.00" }, [{ ...reglement, amount: "40.00" }]],
+    ["entièrement payée", {}, [reglement]],
+    ["solde du reste seul", { paidAt: null, amountSettled: "100.00", amountDue: "0.00" }, [solde]],
+    ["règlement rapproché d'une transaction bancaire", {}, [rapproche]],
+  ];
+
+  for (const [nom, facture, liste] of cas) {
+    it(`${nom} : l'avis remplace la confirmation, le serveur n'est pas appelé (AC 1 ; mutations a et c)`, async () => {
+      getInvoiceMock.mockResolvedValue(invoice(facture));
+      listSettlementsMock.mockReset();
+      listSettlementsMock.mockResolvedValue(liste);
+      const { findByTestId, queryByTestId } = await ouvrir();
+
+      const avis = await findByTestId("invoice-credit-note-blocked");
+      expect(avis.textContent).toContain("Un avoir n’est pas possible");
+      expect(document.body.textContent ?? "").not.toContain("le solde du client revient à zéro");
+      expect(queryByTestId("invoice-credit-note-confirm")).toBeNull();
+      expect(createCreditNoteMock).not.toHaveBeenCalled();
+    });
+  }
+
+  it("l'avis nomme le titre de la liste tel que la liste l'affiche, sans nommer de bouton (AC 2 ; mutation d)", async () => {
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([reglement]);
+    const { findByTestId } = await ouvrir();
+
+    const liste = await findByTestId("invoice-settlements");
+    const titre = liste.querySelector("h2, h3")?.textContent?.trim() ?? "";
+    expect(titre).not.toBe("");
+    const avis = (await findByTestId("invoice-credit-note-blocked")).textContent ?? "";
+    expect(avis).toContain(`« ${titre} »`);
+    expect(avis).not.toContain("Annuler le règlement");
+    expect(avis).not.toContain("Annuler le solde");
+  });
+
+  it("à l'avis, le bouton de fermeture dit « Retour » et ferme le dialogue (L2)", async () => {
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([reglement]);
+    const { findByTestId, getByRole, queryByTestId } = await ouvrir();
+    await findByTestId("invoice-credit-note-blocked");
+
+    await fireEvent.click(within(getByRole("dialog")).getByRole("button", { name: "Retour" }));
+    await waitFor(() => expect(queryByTestId("invoice-credit-note-blocked")).toBeNull());
+    expect(createCreditNoteMock).not.toHaveBeenCalled();
+  });
+
+  it("sans règlement : dialogue ordinaire, confirmation en `destructive`, l'avoir se crée (AC 3, mutation b ; Q1)", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00" }),
+    );
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
+    createCreditNoteMock.mockResolvedValue({ id: 1 });
+    const { findByTestId, queryByTestId, getByRole } = await ouvrir(false);
+
+    const confirmer = await findByTestId("invoice-credit-note-confirm");
+    expect(queryByTestId("invoice-credit-note-blocked")).toBeNull();
+    expect(document.body.textContent ?? "").toContain("le solde du client revient à zéro");
+    expect(document.body.textContent ?? "").toContain("il passe l’écriture inverse de celle de cette facture");
+    expect(confirmer.className).toContain("bg-destructive");
+    // Le bouton de fermeture reste « Annuler » dans le dialogue ordinaire.
+    expect(within(getByRole("dialog")).getByRole("button", { name: "Annuler" })).toBeTruthy();
+    await fireEvent.click(confirmer);
+    await waitFor(() => expect(createCreditNoteMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("liste non chargée (échec toléré) : dialogue ordinaire, le serveur tranche (AC 4)", async () => {
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockRejectedValue(new Error("réseau"));
+    const { findByTestId, queryByTestId } = await ouvrir(false);
+
+    expect(await findByTestId("invoice-credit-note-confirm")).toBeTruthy();
+    expect(queryByTestId("invoice-credit-note-blocked")).toBeNull();
+  });
+
+  it("après l'annulation du dernier règlement, la liste est relue et le dialogue redevient ordinaire (AC 5)", async () => {
+    const annulee = invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00", version: 4 });
+    cancelSettlementMock.mockResolvedValue({ invoice: annulee, reversalJournalEntryId: 12 });
+    getInvoiceMock.mockResolvedValueOnce(invoice()).mockResolvedValue(annulee);
+    // beforeEach : [reglement] à la première lecture, [] ensuite.
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-settlement-cancel"));
+    await fireEvent.click(r.getByTestId("invoice-settlement-cancel-confirm"));
+    await waitFor(() => expect(listSettlementsMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(r.queryByTestId("invoice-settlements")).toBeNull());
+
+    await fireEvent.click(await r.findByTestId("invoice-credit-note-button"));
+    expect(await r.findByTestId("invoice-credit-note-confirm")).toBeTruthy();
+    expect(r.queryByTestId("invoice-credit-note-blocked")).toBeNull();
+  });
+
+  it("le refus du serveur ne reste pas affiché après « Annuler » puis réouverture du dialogue (revue P1 L3)", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00" }),
+    );
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
+    createCreditNoteMock.mockRejectedValue({
+      code: "CREDIT_NOTE_INVOICE_SETTLED",
+      message: "Cette facture porte un règlement, même partiel.",
+      status: 409,
+    });
+    const { findByTestId, queryByTestId, getByRole } = await ouvrir(false);
+    await fireEvent.click(await findByTestId("invoice-credit-note-confirm"));
+    expect(await findByTestId("invoice-credit-note-error")).toBeTruthy();
+
+    await fireEvent.click(within(getByRole("dialog")).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(queryByTestId("invoice-credit-note-error")).toBeNull());
+    await fireEvent.click(await findByTestId("invoice-credit-note-button"));
+    await findByTestId("invoice-credit-note-confirm");
+    expect(queryByTestId("invoice-credit-note-error")).toBeNull();
   });
 });

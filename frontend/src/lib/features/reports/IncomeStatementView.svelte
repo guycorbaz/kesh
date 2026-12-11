@@ -93,7 +93,7 @@
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-revenues', 'Total produits')}</td
 							>
@@ -135,7 +135,7 @@
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-expenses', 'Total charges')}</td
 							>
@@ -147,7 +147,7 @@
 		</div>
 
 		<p class="rounded border bg-gray-50 p-3">
-			<span class="font-semibold">{i18nMsg('reports-net-result', 'Résultat net')}:</span>
+			<span class="font-semibold">{i18nMsg('reports-net-result', 'Résultat net :')}</span>
 			<span class="ml-2 font-mono {netClass}">{fmt(dto.netResult)}</span>
 		</p>
 	{/if}

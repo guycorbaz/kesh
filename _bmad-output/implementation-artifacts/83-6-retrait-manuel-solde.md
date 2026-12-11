@@ -1,6 +1,6 @@
 # Story 83-6 — L'ancien rapport retiré, le manuel achevé, le solde de l'epic
 
-Status: ready-for-dev
+Status: done
 
 <!-- Écrite par bmad-create-story le 2026-12-06, en autonomie, sur `epic/tva-3-xml` (tête 40f1fe303 ; le code est
 celui de 7e80b426e : aucun commit hors `_bmad-output/` depuis). Regroupe l'ex-83-2c (retrait de l'ancien rapport,
@@ -398,28 +398,28 @@ tête si elles changent le contrat de l'API.
 
 ## Tâches
 
-- [ ] T0 — Étape 0 : rejouer l'inventaire du retrait (AC-9, commande) et celui de la partie B (AC-14) sur la tête de
+- [x] T0 — Étape 0 : rejouer l'inventaire du retrait (AC-9, commande) et celui de la partie B (AC-14) sur la tête de
   branche après 83-5b ; comparer à l'AC-2 ; noter tout site neuf (83-1a à 83-5b, Epic 82 fusionné ?) au Change Log
   et le traiter. Relever la liste de la dette (AC-15) et l'écrire triée au Dev Agent Record.
-- [ ] T1 — AC-3 : tableau des tests supprimés (35 aux quatre fichiers, plus `tva_en_chf` et les tests unitaires de
+- [x] T1 — AC-3 : tableau des tests supprimés (35 aux quatre fichiers, plus `tva_en_chf` et les tests unitaires de
   `vat_report.rs`, recomptés), portages éventuels **d'abord**.
-- [ ] T2 — Retraits serveur (`kesh-report`, `kesh-api`), AC-1 et son test.
-- [ ] T3 — Retraits écran et catalogues, redirection (AC-4), tests Vitest ; `sitesTotal` recompté.
-- [ ] T4 — E2E retirés et ajustés ; captures AC-4.
-- [ ] T5 — Recette de montée (AC-5) et son test shell ; `docs/testing.md`.
-- [ ] T6 — Sites de documentation du retrait (AC-2 : `api-external.md:352`, `:415`, manuel `:455`, `:773`, README),
+- [x] T2 — Retraits serveur (`kesh-report`, `kesh-api`), AC-1 et son test.
+- [x] T3 — Retraits écran et catalogues, redirection (AC-4), tests Vitest ; `sitesTotal` recompté.
+- [x] T4 — E2E retirés et ajustés ; captures AC-4.
+- [x] T5 — Recette de montée (AC-5) et son test shell ; `docs/testing.md`.
+- [x] T6 — Sites de documentation du retrait (AC-2 : `api-external.md:352`, `:415`, manuel `:455`, `:773`, README),
   commentaires ; AC-9.
-- [ ] T7 — Manuel utilisateur (AC-10) : table phrase → ligne de code ; encadré de l'ancien rapport retiré.
-- [ ] T8 — Manuel d'administration (AC-11).
-- [ ] T9 — `docs/api-external.md` (AC-12, AC-6).
-- [ ] T10 — Brochure, annexes, renvois (AC-14).
-- [ ] T11 — Solde (AC-15, AC-16) : un correctif par commit, test rouge avant.
-- [ ] T12 — Gates au dernier commit de code : nextest complète (`nextest.sh 6 final` : `kesh-report` et `kesh-api`
+- [x] T7 — Manuel utilisateur (AC-10) : table phrase → ligne de code ; encadré de l'ancien rapport retiré.
+- [x] T8 — Manuel d'administration (AC-11).
+- [x] T9 — `docs/api-external.md` (AC-12, AC-6).
+- [x] T10 — Brochure, annexes, renvois (AC-14).
+- [x] T11 — Solde (AC-15, AC-16) : un correctif par commit, test rouge avant.
+- [x] T12 — Gates au dernier commit de code : nextest complète (`nextest.sh 6 final` : `kesh-report` et `kesh-api`
   perdent des tests, le décompte se vérifie aux deux bornes), `front.sh 6 final`, E2E partiel `reports*.spec.ts`,
   `invoice-write-off.spec.ts` (bloc TVA retiré, AC-2), `vat-form.spec.ts` et toute spec touchée par la partie C (`e2e.sh`), `bash scripts/tests/recette-montee.test.sh` ;
   `cargo build --workspace --all-targets` et `clippy` sans `dead_code` neuf (une aide privée devenue sans appelant
   est retirée) ; `make fr` puis AC-13 (PDF non commités).
-- [ ] T13 — Notes de version assemblées (AC-17).
+- [x] T13 — Notes de version assemblées (AC-17).
 
 ## Dev Notes
 
@@ -512,19 +512,303 @@ tête si elles changent le contrat de l'API.
   (chemins exacts : `docs/api-external.md`). Il n'y a ni
   période de transition ni `/api/v2`. L'ancien rapport calculait la TVA due depuis les factures validées : il ne se
   reproduisait pas depuis le grand livre (#390) et perdait les avoirs d'une période déjà passée (#391).
+- ⚠️ **Changement de contrat de l'API (83-4a)** — Un code d'acquisition porte désormais un chiffre (`formBox`),
+  **obligatoire** : 400 ou 405, le chiffre de sa déduction (un `formBox` 383 est refusé, `FormBoxNotAllowed`) ;
+  `atDate.formBox` reste le chiffre de la dette. `GET /api/v1/vat-codes/proposal` rend `acquisitionCodeId` ;
+  `POST /api/v1/vat-codes/swiss-set` rend `codesRetired`.
 - **Retiré** — L'onglet *Rapports* → *TVA* ; une ancienne adresse `/reports?tab=vat` mène au décompte.
-- *(Au développement : notes des fiches 83-1b, 83-2a, 83-2b, 83-3a, 83-3b, 83-4a, 83-5b, recopiées ; une ligne par
-  correctif de la partie C.)*
+- **Ajouté (83-1)** — Le formulaire de décompte de TVA (méthode effective) se calcule depuis les lignes codées du
+  grand livre : `GET /api/v1/vat-periods/{year}` (périodes de l'année selon sa périodicité) et
+  `GET /api/v1/vat-periods/{year}/{period}/form` (chiffres 200 à 910, ventes et acquisitions par taux, impôt dû ou
+  avoir, et, pour chaque chiffre, les lignes comptées). Une diminution de contre-prestation compte dans la période de
+  son écriture ; une écriture compte quelle que soit sa provenance (#390, #391, #1605).
+- **Ajouté (83-2)** — L'écran *Mensuel* → *Décompte TVA* : le formulaire de l'AFC (méthode effective) d'une période,
+  ses chiffres et leurs libellés, la mention « provisoire » d'une période en cours, les avertissements, et, pour
+  chaque chiffre, les lignes du grand livre qui le font, chacune avec un lien vers son écriture ; PDF au format du
+  formulaire, dans la langue de la société, et CSV des lignes comptées chiffre par chiffre.
+- **Ajouté (83-3a)** — La concordance de la TVA : `GET /api/v1/vat-periods/{year}/{period}/concordance` compare
+  l'impôt du formulaire au mouvement complet des comptes de TVA due et d'impôt préalable, et liste chaque ligne
+  d'écriture qui explique la différence : TVA sans code sur un compte de TVA, TVA comptée hors d'un compte de TVA ou
+  sur le compte de l'autre côté, ligne codée que le formulaire ne compte pas, TVA qui s'écarte de base × taux. La
+  différence est toujours égale à la somme des écarts listés. Un avoir y est vu comme toute autre écriture (#392).
+- **Ajouté (83-3b)** — L'écran du décompte de TVA montre la **concordance** de la période : le formulaire en regard
+  des comptes de TVA due et d'impôt préalable, et la liste des écritures qui expliquent la différence, avec un lien
+  vers chacune (#392).
+- **Ajouté (83-3b, 83-4a)** — Le formulaire, l'écran et le PDF du décompte de TVA listent les corrections de
+  l'impôt préalable (410, 415, 420) écriture par écriture, avec leur motif, le libellé de l'écriture ; pour chaque
+  code d'achat partiellement déductible, ils montrent à titre d'information la base, la part déductible et la part
+  non déductible attendues, et l'impôt préalable effectivement déduit ; ils avertissent quand l'impôt préalable
+  déduit dépasse la part déductible (part non déductible non scindée), et quand un chiffre de correction est négatif
+  sur la période. Aucun chiffre du formulaire ne change (#393, en partie).
+- **Modifié (83-4a)** — L'impôt sur les acquisitions a deux familles de codes dans le jeu suisse, comme l'impôt
+  préalable : `APSETRM` et `APSETRMRED` (impôt préalable déduit sur charges, chiffre 400), `APSETRI` et `APSETRIRED`
+  (déduit sur investissements, chiffre 405) ; elles remplacent `APSETR` et `APSETRRED`. La dette reste au chiffre 382
+  ou 383 selon la date. Le formulaire porte la déduction au 400 ou au 405 selon le code. Kesh propose la famille qui
+  correspond au code par défaut du compte (charges ou investissements). Le jeu compte vingt-neuf codes.
+- **Modifié (83-4a)** — Au formulaire de TVA, une vente dont la TVA correspond à un **ancien taux** va au chiffre de
+  l'ancien taux (302, 312, 342), qu'elle soit au crédit (vente) ou au débit (diminution), et non au chiffre du taux
+  de la date.
+- **Ajouté (83-4a)** — Le formulaire de TVA **signale, sans bloquer**, une vente datée d'après un changement de taux
+  mais saisie à l'ancien taux, et une ligne datée d'avant un changement mais saisie au nouveau taux
+  (`VAT_FORM_RATE_OF_OTHER_PERIOD`). Une contre-passation n'est jamais signalée : elle reprend à dessein le taux de
+  l'écriture qu'elle annule ; la diminution d'une vente ancienne à son taux non plus.
+- **Ajouté (83-5b)** — Le décompte de TVA se télécharge au format XML que le portail de l'AFC importe (eCH-0217
+  2.0.0) : `GET /api/v1/vat-periods/{year}/{period}/xml` et bouton *XML* de l'écran du décompte. Le fichier se
+  remplit depuis le formulaire tiré du grand livre ; Kesh refuse un formulaire qui laisse des lignes non comptées,
+  réunit tous les refus de l'AFC qu'il sait contrôler (TVA-0005 à TVA-0007, chiffre de contrôle de l'UID) et dit les
+  avertissements (période inhabituelle, ligne 383 unique, écart entre l'impôt du grand livre et celui du fichier,
+  période en cours). Décompte rectificatif (type 2) servi.
+- **Corrigé (83-6, solde)** — À l'écran du décompte, un export PDF ou CSV encore en cours ne grise plus les boutons
+  d'export de la période choisie entre-temps.
+- **Corrigé (83-6, solde)** — PDF du décompte : le deux-points s'écrit collé au mot, sur les lignes *Numéro TVA*,
+  *Établi le* et *Période* du PDF du décompte, comme le reste du formulaire.
+- **Documentation (83-6, solde)** — Le manuel dit ce que le décompte de TVA ne lit pas (lignes sans code, autre
+  juridiction, TVA différée, jours non inscrits, documents non codés, méthodes et mode non servis) (#1692).
+- **À savoir** —
+  - Seules les lignes **codées** comptent. Jusqu'aux documents codés (Epic 85), une vente facturée, un avoir ou un
+    solde n'entrent au formulaire qu'une fois leur écriture recodée ; d'ici là, leur TVA — et la TVA reportée par
+    l'écriture d'ouverture — apparaissent à la concordance comme « TVA sans code sur un compte de TVA » : ces écarts
+    ne sont pas des erreurs (limite acceptée par le décideur TVA, 2026-12-06).
+  - Le formulaire n'est servi qu'en méthode effective et en contre-prestations convenues ; une année non réglée, non
+    assujettie, en TDFN, en taux forfaitaire ou en contre-prestations reçues est refusée par
+    `409 VAT_FORM_UNAVAILABLE`, qui en dit la raison.
+  - La part déductible d'un code d'achat est celle du code **aujourd'hui** : la changer modifie l'information de la
+    part non déductible et fait apparaître des écarts base × taux sur les périodes passées, jamais leurs chiffres.
+    Les factures fournisseur déduisent encore la TVA en entier jusqu'aux documents codés ; Kesh ne calcule pas les
+    corrections de la double affectation, de la part privée ou des subventions : l'écriture codée 410, 415 ou 420 se
+    passe à la main, avec son motif en libellé.
+  - Le décompte de concordance annuelle (type 3) est refusé jusqu'aux décomptes déposés (Epic 84) ; quand l'impôt
+    calculé par le fichier XML (base × taux) diffère de celui du grand livre, Kesh le signale par un avertissement,
+    sans refuser le fichier ni proposer d'écriture d'ajustement : l'écart se lit et se corrige à la concordance
+    (limites acceptées par le décideur TVA, 2026-12-06).
+  - Le portail de l'AFC affiche à l'import un avertissement d'écart sur le chiffre 500 ou 510 : il est connu et
+    faux ; le manuel l'explique.
+  - Une installation qui portait les anciens codes `APSETR` ou `APSETRRED` (versions de développement) les voit
+    désactivés par *Installer le jeu suisse*, leurs écritures intactes et déduites au 400 comme avant.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Agent de développement (modèle A), mode non interactif, 2026-12-08.
+
 ### Debug Log References
+
+Journaux hors dépôt : `kesh-gate-logs/epic-tva/epic-83/e836/` (`rouge-*`, `vert-*`, `vitest-*`, `recette-test-*`,
+`final*`, `e2e-final*`).
+
+### Étape 0 (T0)
+
+- **Base** : `epic/tva-3-xml` à `6c848c3b8` (83-1a à 83-4a, 83-3a, 83-3b fusionnées ; 83-5b en revue ailleurs).
+- **Change Log de la fiche, renvois « à l'étape 0 »** : la fiche n'en porte aucun sous cette forme ; les vérifications
+  qu'elle demande « à l'étape 0 » ont été faites : `grep -rn credit_note_excludes_vat_from_report crates/` ne rend plus
+  que des commentaires (le test est retiré par 83-3a ; son successeur est `vat_concordance_e2e.rs:258`) ;
+  `grep -rn "parse_write_off_vat\|write_off_vat" crates --include=*.rs` : seul lecteur de production de
+  `parse_write_off_vat`, `vat_report.rs:317` — la colonne n'a plus de lecteur de rapport après le retrait (issue
+  ci-dessous) ; `format_rate` garde ses appelants (`pdf/vat_form.rs:38`, `:252`, `:693`, `:700`) : gardé.
+- **Inventaire AC-9 rejoué** sur la base : seuls les sites de l'AC-2, plus un **site neuf** :
+  `crates/kesh-api/tests/vat_concordance_e2e.rs:7` et `:259` (commentaires de 83-3a qui nomment
+  `vat_report_reconciliation.rs`, le fichier retiré) — réécrits sans le chemin.
+- **Tests supprimés recomptés** (`grep -cE "#\[(sqlx::)?test|#\[tokio::test"`) : `vat_report_reconciliation.rs` 11,
+  `vat_report_recoverable.rs` 7, `vat_report_write_off.rs` 7, `vat_report_e2e.rs` 10 (= 35), plus `tva_en_chf` (1) et
+  les 6 tests unitaires de `vat_report.rs`.
+- **Reprises croisées** (`reprises-croisees.md`) appliquées à cette story :
+  - « 83-6 AC-5 : ajouter les trois codes `KESH_*` et les douze `FindingCode` » → partie B (AC-10), après la fusion de
+    83-5b.
+  - « 83-1b : notes de version, la rupture … écrite par 83-2 → 83-6 » → AC-17, l'entrée ⚠️ de tête est celle de
+    cette fiche.
+  - « 83-1b:409 : 83-2c → 83-6, partie A » → sans action ici (fiche 83-1b, renvoi historique).
+  - « Décisions du décideur TVA (Q-5b-1/2, Q-3-3/4) » → bloc « À savoir » des notes assemblées (AC-17).
+  - « 83-6 (revue P2 de 83-4a, L3) », « 83-6 (revue P1 de 83-3a, LOW-3) », « 83-6 (revue P2 de 83-3b, L1) » →
+    candidats du solde, triés ci-dessous (AC-15).
+  - Points « fin d'epic » (fusion de l'Epic 82, `onRetryAccounts`, recomptes) : non traités ici (orchestrateur).
+- **Epic 82** : non fusionné dans la branche ; la relecture conjointe des passages TVA se fait à l'intégration (fichier
+  d'epic, § *Fichiers communs*).
+
+### AC-15 — La dette de l'epic, triée (écrite au T0)
+
+Source : `issues-a-ouvrir.md` (1 à 7), `reprises-croisees.md` (lignes « 83-6 »), rapports de revue `83-*-review-p*.md`.
+Règle : modules hors des six exclus ; bug avant test/dette/doc ; priorité ; coût.
+
+| Candidat | Nature, priorité | Module | Sort |
+|---|---|---|---|
+| Export en vol qui grise les boutons de la période suivante (83-2b P3-L2, `issues-a-ouvrir` 7) | bug, P4 | frontend | **retenu (1)** |
+| Deux-points du PDF, lignes UID et date (83-3b P2 L1) | bug cosmétique, P4 | kesh-report | **retenu (2)** |
+| Test « taux postérieur, base au débit » de `VAT_FORM_RATE_OF_OTHER_PERIOD` (83-4a P2 L3) | test manquant, P3 | kesh-api (par HTTP) | **retenu (3)** |
+| CSV du formulaire sans catégorie (83-2a LOW-2, `issues-a-ouvrir` 1) | bug, P3 | kesh-core (`Contribution`) | écarté : module hors des six |
+| Concordance en 500 sur une ligne d'une autre société (83-3a LOW-1, `issues-a-ouvrir` 6) | bug, P3 | kesh-core, kesh-db | écarté : modules hors des six |
+| Ancien code d'acquisition de développement proposé (83-4a, `issues-a-ouvrir` 5) | bug, P4 | kesh-db | écarté : module hors des six |
+| Cas `VatRecoverableDeferred` du test pur de la concordance (83-3a P1 LOW-3) | test, P3 | kesh-core | écarté : module hors des six |
+| Libellés dynamiques du PDF hors cp1252 (83-2a LOW-5, `issues-a-ouvrir` 2) | P3 | kesh-report | écarté : prolonge #943, antérieure à l'epic |
+| `span.enter()` à travers `.await` (83-2a LOW-10, `issues-a-ouvrir` 3) | dette, P3 | kesh-api | écarté : au-delà du plafond |
+| Montage e2e commun (`issues-a-ouvrir` 4) | dette, P3 | kesh-api | écarté : au-delà du plafond |
+
+Aucun `P1`. Les écartés restent à ouvrir en issue par l'orchestrateur (texte dans `issues-a-ouvrir.md`).
+
+**Révisé le 2026-12-08 (décision du mainteneur, C-6-15)** : #1692 (P3, manuel) et #1849 (P4, dialogue de
+l'assistant TVA, traitée par l'orchestrateur après la fusion de l'Epic 82) entrent **dans** le plafond de trois. Le
+solde de 83-6 est donc : **#1692** (partie B, paragraphe « Ce que le décompte ne lit pas », `ed41aa3a5`) et
+**l'export en vol** (`a114232ac`, test rouge constaté : `vitest-rouge-c7.log`, « expected true to be false »). Le
+deux-points du PDF (`e16aba1c4`, test rouge constaté : `rouge-pdf-deuxpoints.log`) et le test « taux postérieur,
+base au débit » (`9a9b254fc`, vert d'emblée, aucune mutation jouée) sont **retirés** par les commits de retour
+`02466b38f` et `a84f0d480` et passent aux issues à ouvrir (ci-dessous).
+
+*(Annoté le 2026-12-08, revue de code P1 — état final : ces deux correctifs sont **rétablis** (`6239495cd`, `eaa3d6079`,
+C-6-16), car un LOW du périmètre se corrige dans la story (règle du 27.11) ; le solde compte donc **quatre**
+correctifs — #1692, l'export en vol, le deux-points du PDF, le test « taux postérieur, base au débit » — et le plafond
+de trois est dépassé de deux (C-6-16). S'y ajoute, à la même règle, le LOW-3 de la 83-3a (test pur de la concordance
+rendu vrai d'avance par son montage, cas `VatRecoverableDeferred` manquant), corrigé par la remédiation P1, qui en
+tire aussi le deux-points de la ligne « Période » du PDF du décompte, le texte du dialogue de rapprochement et
+quelques LOW du manuel.)*
+
+### AC-3 — Les tests supprimés, et ce qui survit
+
+| Fichier | Test | Prouvait | Sort |
+|---|---|---|---|
+| `vat_report_reconciliation.rs` | `reconciliation_nominal_delta_zero`, `_unaffected_by_multi_account_ventilation`, `_manual_edit_detected`, `_isolates_non_invoice_entries`, `_payable_account_null`, `_scoped_by_company`, `_threshold_one_centime`, `_preserves_existing_totals`, `_rendered_in_csv`, `_negative_delta_detected` (10) | l'écart « réconciliation » de l'ancien rapport (TVA dérivée des factures contre le compte de TVA due) | seulement l'ancien rapport : supprimés ; le rapprochement du décompte et des comptes de TVA est la concordance (83-3a, `vat_concordance_e2e.rs`) |
+| idem | `vat_report_ignores_unpriced_lines` (#1242) | un fait des factures (ligne sans prix) | sans objet : le formulaire ne lit pas les factures |
+| `vat_report_recoverable.rs` | les 7 `recoverable_*` | la TVA récupérable de l'ancien rapport (solde du compte d'impôt préalable) | seulement l'ancien rapport : l'impôt préalable du décompte est aux chiffres 400/405 (`vat_form_e2e.rs`) |
+| `vat_report_write_off.rs` | `a_discount_in_the_period_is_subtracted_per_rate`, `write_offs_of_several_invoices_merge_per_rate`, `a_write_off_of_an_earlier_invoice_keeps_the_delta_null`, `out_of_period_bank_fees_and_other_companies_are_ignored`, `a_cancelled_write_off_disappears` | la section des soldes de l'ancien rapport (ventilation figée relue) | seulement l'ancien rapport |
+| idem | `s631_ac3_a_cancelled_discount_is_reversed_in_its_own_period` | **aussi** un fait du grand livre : la contre-passation d'un solde annulé est datée du solde | porté : successeur `jour_suisse_nuit_e2e.rs::s631_ac3_un_escompte_se_contre_passe_tva_comprise_dans_sa_periode` (relu : inverse datée du solde, dans son exercice, ligne de TVA nettée à zéro) |
+| idem | `a_malformed_breakdown_is_an_error` | **aussi** le contrôle de forme de `write_off_vat` | survit au niveau de l'analyseur (`invoice_settlements.rs`, tests unitaires de `parse_write_off_vat`) ; l'appelant de production disparaît (issue de dette) ; `ReportError::CorruptData` reste (lu par `documents.rs:76`, test `report_corrupt_data_maps_to_500_without_leak`) |
+| `vat_report_e2e.rs` | les 10 `vat_report_*` (401, agrégat par taux, arrondi par ligne, taux nul, export PDF, export CSV, annulées exclues, format invalide, période hors exercice, multi-société) | les routes et le calcul de l'ancien rapport | seulement l'ancien rapport ; les mêmes faits du décompte sont aux e2e de 83-1b/83-2a (`vat_form_e2e.rs`, `vat_form_export_e2e.rs`) |
+| `rapports_chf_seulement.rs` | `tva_en_chf` | l'ancien rapport en CHF | seulement l'ancien rapport (le formulaire lit les montants CHF des lignes, 83-1a) |
+| `vat_report.rs` (unitaires) | `rounding_per_line_not_global`, `sorted_by_rate_ascending_and_totals`, `balance_equals_due_when_recoverable_zero`, `category_is_none_in_11_2`, `exempt_zero_rate_row_present`, `generate_sql_is_line_granular_and_validated_only` | l'ancien calcul | seulement l'ancien calcul |
 
 ### Completion Notes List
 
+**Commits** (de `6c848c3b8`) : `2e3477fbe` partie A (tests rouges puis code) ; `a114232ac` solde, export en vol ;
+`e16aba1c4`, `9a9b254fc` solde retiré ensuite *(annoté le 2026-12-08 : rétabli par `eaa3d6079` et `6239495cd`, C-6-16 ; voir AC-15)* ; `d8849f8b2` docs du retrait ; `06325de51` fusion de
+`epic/tva-3-xml` (83-5b, `c66827d75`) ; `e217bd71b` partie B ; `a84f0d480`, `02466b38f` retours (C-6-15) ;
+`ed41aa3a5` #1692. **Dernier commit de code : `02466b38f`** (les suivants ne touchent que le manuel, le registre et
+cette fiche) ; gates finaux à `ed41aa3a5` (`final-head.txt`).
+
+*(Annoté le 2026-12-08, revue de code P1 — état final. **Dernier commit de code : `9dc5f7271`** (remédiation P1 :
+`05ed3d567`, `9dc5f7271`). Gates réellement exécutés à ce commit (journaux `e836/`, étiquettes `final2`, `final2b`,
+`clippy-final2`, `e2e-final2`) : fmt vert ; clippy du workspace `-D warnings` vert (`clippy-final2.log`) ; **nextest
+complète, profil ci : 7994 passés, 26 ignorés** (`final2b.log`, base remise à zéro ; la première exécution, `final2.log`,
+à `05ed3d567`, avait rougi quatre tests d'export figés par la NFR-46-1 — le deux-points commun —, corrigé à
+`9dc5f7271`) ; **gate frontend** (`final2/`, à `05ed3d567`, le frontend n'ayant pas changé depuis) : check,
+lint-i18n-ownership, test:unit **7554 tests, 431 fichiers**, build verts ; **E2E partiel : 47 passés** (douze `reports-*`,
+`invoice-write-off`, `vat-form`, `reconciliation-cancel`). Ces chiffres remplacent ceux de `ed41aa3a5` ci-dessous.)*
+
+**Rouges constatés avant le code** : AC-1 (`rouge-ac1.log` : « (a) session /api/v1/reports/vat … left: 200 right:
+404 ») ; AC-4 (`vitest-rouge-ac4.log` : deux cas `tab=vat` rouges, `tab=journals` vert) ; AC-5 (`recette-test-rouge.log` :
+le script de la base échoue contre le faux serveur sans `/reports/vat`, « rapport TVA sans chiffre d'affaires ») ;
+solde export en vol (`vitest-rouge-c7.log`).
+
+**Gates réellement exécutés** (journaux `kesh-gate-logs/epic-tva/epic-83/e836/`) :
+- `cargo fmt --all -- --check` vert ; clippy workspace `-D warnings` vert avant (`clippy-a.log`) et après la fusion
+  (`clippy-fusion.log`, à `06325de51`, avant les deux retours, qui ne rétablissent que du code déjà passé à clippy).
+- nextest ciblée (`cible-a.log`) : 528 passés, 1 ignoré.
+- **nextest complète, profil ci, à `ed41aa3a5`** (`final.log`) : **7993 passés, 26 ignorés** (6 lents), base remise à
+  zéro par `nextest.sh`.
+- **gate frontend** (`final/`) : check, lint-i18n-ownership, test:unit (**7554 tests, 431 fichiers**), build verts.
+- **E2E partiel** (`e2e-final/`) : `reports.spec.ts`, `reports-navigation.spec.ts`, `reports-currency.spec.ts`,
+  `invoice-write-off.spec.ts`, `vat-form.spec.ts` — **31 passés** ; complément des sept autres `reports-*.spec.ts`
+  (`e2e-final-2/`) — **11 passés**, aucun échec.
+- `bash scripts/tests/recette-montee.test.sh` vert (`recette-test-final.log`) ; scénarios **45 → 48** (`grep -c
+  '^scenario '` : −1 `S10 rapport TVA vide`, +4 `S19a`–`S19d`) ; `S3g` reporté sur la réponse d'une facture
+  (C-6-5), `S3a` renommé.
+- `make fr` (`make-fr.log`) : trois PDF, `grep -c undefined fr/*.log` = **0 / 0 / 0** ; PDF aplati du manuel
+  utilisateur : « Mensuel → Décompte TVA » 1, « l’année n’est pas réglée » 1, « taux d’une autre période » 1,
+  « Concordance avec les comptes de TVA » 1, « eCH-0217 » 2, « Les motifs du compte rendu » 1, « Rapports → TVA » 0,
+  « Alerte d'écart » 0. PDF restaurés après la génération : `git diff --name-only 6c848c3b8..HEAD -- '*.pdf'` vide.
+- Captures (thème clair) : `e836/captures/01-rapports-sans-onglet-tva.png` (huit onglets),
+  `02-ancienne-adresse-menee-au-decompte.png` (la page `/vat` après `/reports?tab=vat…`).
+
+**AC-9, au dernier commit** (sorties) — première commande : `docs/testing.md:706`, `docs/api-external.md` (note de
+rupture), `crates/kesh-api/tests/ancienne_route_tva_e2e.rs` (test de l'AC-1), `scripts/recette-montee.sh:472` et
+`scripts/tests/recette-montee.test.sh:199`, `:242` (commentaires datés), `frontend/src/lib/shared/i18n-keys.test.ts:467`,
+`:1291` (récits historiques admis) — rien d'autre. Deuxième (slug) : `GeneralLedgerView.svelte` (colonne *TVA* du
+grand livre), la redirection de `+page.svelte` et ses tests, `reports.spec.ts` (E2E de la redirection),
+`reports-url.test.ts:120` (assertion que `vat` n'est **pas** un onglet). Troisième : vide. Quatrième
+(`rapport (de |par )?TVA`) : vide.
+
+**AC-12** — `grep -n "vat-periods" crates/kesh-api/src/lib.rs` : `:1376` `/{year}`, `:1380` `/form`, `:1386`
+`/concordance`, `:1392` `/form/export`, `:1398` `/xml` ; chacune a sa sous-section dans la note ¹ᵉ de
+`api-external.md` (écrites par 83-1b à 83-5b, relues : ordre des refus, codes, champs, trace), la ligne du § 7,
+les codes du § 10 (`VAT_FORM_UNAVAILABLE` complété de la route XML) ; exemples `curl` des cinq routes ajoutés ;
+note de rupture (AC-6).
+
+**AC-10, table phrase → code** (relues contre la tête de branche ; verdicts) :
+| Phrase du § | Code lu | Verdict |
+|---|---|---|
+| accès *Mensuel* → *Décompte TVA*, tous rôles | `routes/(app)/vat/+page.svelte`, `EXIGENCES_FORMULAIRE_TVA` (`services/rapports.rs:173`) | juste |
+| ancienne adresse menée au décompte | `+page.svelte` des Rapports (effet de l'adresse, `goto('/vat', { replaceState: true })`) | ajoutée |
+| lignes codées, juridiction suisse, période, jours inscrits | `kesh-core/src/accounting/vat_form.rs:972-985` (rôles différés et hors période écartés), lecture `CH` de 83-1b | juste |
+| documents non codés, recodage | `invoice_settlements_write.rs`, `credit_notes.rs` (lignes sans `vat`) | ajoutée |
+| bases et impôts sommés à part, 235, chiffre daté | `vat_form.rs` (`TableParTaux`, `chiffre_du_code`, `version_a_la_date`) | ajoutée |
+| « Ce que le décompte ne lit pas » (#1692) | `vat_form.rs:974` (différés), `ForeignLineIgnored`, `LineOutsideRegistration`, `MotifFormulaireIndisponible::ALL` | ajoutée |
+| quatre refus et leur geste | `MotifFormulaireIndisponible::ALL` (`vat_form.rs:342`, quatre) | juste, geste ajouté |
+| neuf avertissements (bloquants / non) | `CodeAvertissementFormulaire::ALL` (`vat_form.rs:608`, neuf) | juste (inventaire : chacun nommé) |
+| détail, lien, lignes non comptées | 83-2b, `VatFormBoxDetail.svelte`, `VatFormUncounted.svelte` | juste |
+| PDF (langue de la comptabilité), CSV | `routes/vat_periods.rs` (`load_pdf_context`), `csv.rs::render_vat_form_csv` | juste |
+| concordance, cinq genres, ce qu'elle ne lit pas | `GenreEcartConcordance::ALL` (83-3a) | juste |
+| 410/415/420, part non déductible | 83-4a, 83-3b | juste |
+| XML : bouton, types, refus, 383, 500/510, compte rendu | `services/vat_xml.rs`, `routes/vat_periods.rs`, `VatFormXmlExport.svelte` | juste (83-5b) ; motifs ajoutés : trois `KESH_*`, douze `FindingCode` (`kesh-vat/src/checks.rs:159`), deux `VAT_XML_*` d'avertissement ; ordre Kesh puis AFC |
+| ce que Kesh ne fait pas encore | `MotifFormulaireIndisponible::{MethodNotServed, ConsiderationNotServed}` ; aucun décompte déposé | complétée (TDFN, forfaitaires, reçues) |
+
+**AC-11, manuel d'administration** : `premier-demarrage.tex:518` (liste générique `report.generated` /
+`report.exported`) relu, juste ; `securite.tex:106` (compteurs des routes **mutantes** : le retrait ne retire que
+des `GET`) relu, juste ; passage des clés d'API : n'énumère pas les ressources, rien ajouté ; `le-serveur-mcp.tex:182`
+réécrit (le décompte, sa concordance et son XML ne sont pas servis) ; `conformite-legale-suisse.tex:57`, `:67`, `:85`
+réécrits (décompte du grand livre, concordance, XML à importer, ce que la concordance ne fait pas) ; aucune variable
+d'environnement neuve.
+
+**AC-14, renvois** : brochure `:409`, `:411`, `:489` réécrits ; `annexes.tex:133` réécrit (`:118` historique, laissé) ;
+`rapports-comptables.tex:4`, `:12`, `:35` (TVA retirée du bandeau des Rapports), `:355` (« concordance du décompte
+TVA »), `:455`, `:765`, `:787` ; `facturation.tex:824`, `:1066` réécrits (écritures non codées : décompte après
+recodage, concordance d'ici là) ; `reconciliation-bancaire.tex:144` réécrit ; `ecritures-comptables.tex:73` au
+présent ; `:283`, `:338`, `factures-fournisseurs-et-paiements.tex:490`, `:563`, `:564`, `reconciliation-bancaire.tex:307`,
+`:310`, `securite.tex:120`, `facturation.tex:1032` (décompte déposé, verrou) relus, justes ; `mise-a-jour-de-kesh.tex:197`
+historique. Aucun manuel DE, IT ou EN n'existe (`docs/manual/{de,en,it}/` : un `README.md`).
+
+**Écarts à la fiche** : (1) le commentaire d'en-tête des clés `reports-vat*` existait dans les quatre catalogues
+(C-6-14) ; (2) un site neuf à l'inventaire (`vat_concordance_e2e.rs`, commentaires) ; (3) l'écriture d'impôt
+préalable de `rapports_chf_seulement.rs` retirée (ne servait qu'à `tva_en_chf`) ; celle de `services_motif.rs` gardée
+(peuple les journaux) ; (4) le solde refait à la décision du mainteneur (C-6-15) ; (5) `EXIGENCE_IDENTITE_SOCIETE` :
+« dix routes d'export », XML compris, après la fusion.
+
+**Issues à ouvrir** (par l'orchestrateur ; textes proposés) :
+1. *[dette, P3, technical-debt]* « Commentaires périmés sur l'ancien rapport de TVA par taux hors de kesh-api et
+   kesh-report, et colonne `invoice_settlements.write_off_vat` sans lecteur de rapport » — `kesh-core/src/accounting/vat.rs:160`,
+   `kesh-db/src/entities/invoice_settlement.rs:51`, `kesh-db/src/repositories/vat_rates.rs:249`, `:632`,
+   `journal_entries.rs:2661` nomment l'ancien rapport ; `parse_write_off_vat` n'a plus d'appelant de production
+   (son seul lecteur était `vat_report.rs`, retiré par 83-6) : la ventilation figée reste écrite et exportée, plus lue.
+2. *[enhancement ou bug, P3]* « Une route `/api/` absente rend la page de l'application en `200 text/html` là où Kesh
+   sert le frontend » — repli du routeur (`service_statique`, `lib.rs`) : un client d'une route retirée ou mal
+   écrite reçoit `200` ; proposer `404` JSON pour tout chemin `/api/` non monté (change toutes les routes absentes ;
+   C-6-7).
+3. *(retirée le 2026-12-08 : le deux-points du PDF est rétabli dans la story, `eaa3d6079`, C-6-16.)*
+4. *(retirée le 2026-12-08 : le test « taux postérieur, base au débit » est rétabli dans la story, `6239495cd`, C-6-16.)*
+5. *(retirée le 2026-12-08 : le LOW-3 de la 83-3a est un LOW du périmètre de l'epic, corrigé dans la story par la
+   revue de code P1 ; C-6-16.)*
+6. Les écartés de `issues-a-ouvrir.md` (1 à 6) tels qu'écrits ; le 7 est soldé ici.
+
+**Questions produit** : Q-2-4 (garder la redirection au-delà de la release ?) et Q-2-5 (perte de la sonde « lecteur
+filtré par type de ligne ») restent ouvertes ; suivi : redirection gardée, sonde retirée.
+
 ### File List
+
+Ajouté : `crates/kesh-api/tests/ancienne_route_tva_e2e.rs`.
+Supprimés : `crates/kesh-report/src/vat_report.rs`, `crates/kesh-report/tests/vat_report_reconciliation.rs`,
+`vat_report_recoverable.rs`, `vat_report_write_off.rs`, `crates/kesh-api/tests/vat_report_e2e.rs`,
+`frontend/src/lib/features/reports/VatReportView.svelte`, `VatReportView.test.ts`.
+Modifiés : `crates/kesh-api/src/lib.rs`, `src/routes/reports.rs`, `src/services/rapports.rs`,
+`tests/services_motif.rs`, `tests/reports_e2e.rs`, `tests/vat_concordance_e2e.rs`, `tests/period_lock_e2e.rs` ;
+`crates/kesh-report/src/lib.rs`, `src/pdf.rs`, `src/csv.rs`, `tests/rapports_chf_seulement.rs` ;
+`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` ; `frontend/src/routes/(app)/reports/+page.svelte`,
+`reports-page.test.ts`, `reports-page-55-2.test.ts`, `reports-page-url.test.ts` ;
+`frontend/src/lib/features/reports/reports-url.ts`, `reports-url.test.ts`, `reports.api.ts`,
+`reports.api.groupes.test.ts`, `reports.types.ts` ; `frontend/src/lib/features/reconciliation/CancelReconciliationDialog.svelte` ;
+`frontend/src/lib/features/vat-form/VatFormScreen.svelte`, `VatFormScreen.test.ts` ;
+`frontend/src/lib/shared/i18n-keys.test.ts` ; `frontend/tests/e2e/reports.spec.ts`, `reports-navigation.spec.ts`,
+`invoice-write-off.spec.ts` ; `scripts/recette-montee.sh`, `scripts/tests/recette-montee.test.sh` ;
+`docs/api-external.md`, `docs/testing.md`, `README.md` ; `docs/manual/fr/marketing-brochure.tex`,
+`chapitres/utilisateur/{rapports-comptables,facturation,annexes,ecritures-comptables,reconciliation-bancaire}.tex`,
+`chapitres/administration/{conformite-legale-suisse,le-serveur-mcp}.tex` ;
+`_bmad-output/implementation-artifacts/epic-83-choix-autonomes.md` (C-6-8 à C-6-15), cette fiche.
 
 ## Change Log
 
@@ -623,3 +907,46 @@ tête si elles changent le contrat de l'API.
   limites acceptées (type 3 refusé jusqu'à l'Epic 84, Q-5b-2 ; écart XML / grand livre signalé, Q-5b-1 ; écarts de
   concordance jusqu'à l'Epic 85, Q-3-3, Q-3-4) et les notes de la partie B de 83-4a (familles d'acquisitions) ; AC-10 :
   « langue de la comptabilité » (Q-2-1 tranchée). Statut inchangé.
+- 2026-12-08 — **Développement** (agent de développement, modèle A). Partie A : l'ancien rapport par taux retiré
+  (routes, calcul, rendus, service, vue, onglet, 13 clés × 4 catalogues, tests ; 35 + 1 + 6 tests supprimés, AC-3),
+  test e2e de l'AC-1 aux deux montages, redirection `/reports?tab=vat` → `/vat` (Vitest + E2E), recette de montée
+  (sonde à sens unique, scénarios 45 → 48), `sitesTotal` 4575 → 4561 sur la branche, 4568 après la fusion de 83-5b.
+  Fusion de `epic/tva-3-xml` (83-5b) : conflits de `services_motif.rs` (22 lignes, 21 couples, ligne XML renumérotée
+  22) et de la garde i18n résolus en gardant les deux intentions. Partie B : § du décompte achevé (table phrase → code
+  au Dev Agent Record), manuel d'administration, brochure, annexes, renvois, `api-external.md` (note de rupture,
+  exemples `curl`). Partie C : solde refait à la décision du mainteneur (C-6-15) — #1692 et l'export en vol ; deux
+  correctifs déjà commités retirés par commits de retour. Notes de version assemblées (AC-17). Gates finaux verts
+  (nextest 7993, Vitest 7554, E2E 31, recette, `make fr` sans référence indéfinie). Statut : `review`.
+
+- **Correction de l'orchestrateur** (2026-12-08) : la règle du mainteneur du 27.11 prime sur le plafond du solde — un
+  LOW du périmètre se corrige dans la story, seuls les LOW hors périmètre vont en issue. Les deux correctifs retirés par
+  `02466b38f` et `a84f0d480` sont **rétablis** par des retours des retours (`6239495cd`, test « taux postérieur, base
+  au débit » ; `eaa3d6079`, deux-points du PDF), sans `reset` ; les issues proposées 3 et 4 sont retirées de la liste.
+  Plafond du solde dépassé de deux (C-6-16). Ces deux rétablissements entrent dans le périmètre de la revue P1.
+
+- 2026-12-08 — **Revue de code P1** (passe complète, modèle A ; rapport `83-6-review-p1.md`). Décompte : 0 CRITICAL,
+  0 HIGH, 3 MEDIUM, 6 LOW. Prémisses relues au code : toutes vraies. **Corrigés** — M1 : gates rejoués au dernier commit de
+  code (chiffres ci-dessus, Dev Agent Record) ; M2 : fiche (AC-15, Completion Notes), registre (C-6-8, C-6-16) et notes
+  de version (ligne « Corrigé » du deux-points du PDF) alignés sur les rétablissements, par annotations datées ; M3 :
+  message `reconciliation-cancel-confirm-vat` des quatre locales, phrase de `reconciliation-bancaire.tex`, phrase de
+  `securite.tex` (même symptôme, trouvée au grep) et commentaire et tests du dialogue (Vitest, E2E) réécrits sur les
+  lignes codées ; L1, L2 : § du décompte sans la triple répétition de la limite TDFN / forfaitaire / reçues, parenthèse
+  des lignes non comptées replacée ; L3 : « Période: » collé au mot dans l'en-tête du seul PDF du décompte
+  (`draw_header_with_colon`, test ajusté) — l'en-tête commun garde « Période : », figé par les exports de la NFR-46-1
+  (une première version qui le changeait pour tous a rougi quatre tests de cette garde à la nextest, puis a été
+  reprise) ; L4 : champ `format` mort de `exporting` retiré ; L5 : mutation jouée (garde `base > 0` sur `posterieur`,
+  `vat_form.rs`) : le test rétabli rougit (`mut-l5.log`, `vat_form_e2e.rs:1037`), code restauré ; L6 : LOW-3 de la 83-3a
+  corrigé dans la story (`vat_concordance_tests.rs` : grand livre non filtré, cas `VatRecoverableDeferred` et
+  `ForeignVatRecoverable`, `ROLES_AJOUTES` à huit ; mutation de `du_role` : deux tests rouges, `mut-l6.log`), retiré de
+  la liste des issues. **Rejetés** : aucun. **Renvoyés en issue** : aucun LOW hors périmètre nouveau. Code de production
+  touché : oui (catalogues i18n, `pdf.rs`, `pdf/vat_form.rs`, `VatFormScreen.svelte`, `CancelReconciliationDialog.svelte`).
+  Gates : voir les Completion Notes (nextest 7994 passés, Vitest 7554, E2E 47, clippy vert). Une passe ciblée de ce seul
+  lot reste à faire (règle de clôture).
+
+- **Revue de code P2** (2026-12-08, passe ciblée sur `6b7001113..ea0eb8095`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  3 LOW — boucle de revue terminée. L-a : le plafond du solde est dépassé de **trois** en tout (deux rétablissements
+  et le LOW-3 de la 83-3a), C-6-16 annoté au registre ; L-b : l'ajout de `VatRecoverableDeferred` à `ROLES_AJOUTES`
+  reste inerte dans la propriété (filtre de la ligne 998), le test à grand livre entier le couvre — noté ; L-c :
+  phrase d'origine gardée avec son annotation datée, sans objet. Trend : P1 complète 0/0/3/6 → P2 ciblée 0/0/0/3.
+  Gate final au dernier commit de code `9dc5f7271` : nextest complète 7994/7994, clippy vert, front vert (Vitest 7554),
+  E2E partiel 47/47. Statut : done.

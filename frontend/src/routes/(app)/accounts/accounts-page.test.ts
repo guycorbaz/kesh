@@ -282,6 +282,17 @@ describe('archivage d’un compte désigné — avertissement, puis confirmation
 		);
 	});
 
+	// Story 94-1 (#1825, AC-8) — le compte de produit des frais de rappel s'affiche par son libellé.
+	it('frais de rappel : « Compte de produit des frais de rappel », jamais le code brut', async () => {
+		archiveAccountMock.mockRejectedValueOnce(designated(['dunningFeeIncome']));
+		render(Page);
+		await openAndConfirm();
+		const items = await screen.findAllByTestId('account-archive-designated-setting');
+		expect(items).toHaveLength(1);
+		expect(items[0].textContent).toContain('Compte de produit des frais de rappel');
+		expect(items[0].textContent).not.toContain('dunningFeeIncome');
+	});
+
 	it('Comptable : aucun lien, le texte « Un administrateur… », et sa confirmation archive', async () => {
 		await authState.logout();
 		authState.login({ userId: '2', username: 'compta', role: 'Comptable', expiresIn: 3600 });

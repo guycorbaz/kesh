@@ -8,6 +8,8 @@
 #   make user        — build uniquement le manuel utilisateur FR
 #   make brochure    — build uniquement la brochure marketing FR
 #   make brochure-en — build la brochure marketing EN (en/marketing-brochure.pdf)
+#   make datasheet   — build uniquement la fiche technique FR (fr/datasheet.pdf)
+#   make datasheet-en — build la fiche technique EN (en/datasheet.pdf)
 #   make all-langs   — build tous les manuels dans toutes les langues disponibles (FR + traductions)
 #   make clean       — supprime les fichiers temporaires LaTeX
 #   make distclean   — supprime aussi les PDF générés
@@ -33,10 +35,10 @@ MAX_PASSES   := 6
 LANGS_AVAILABLE := fr en
 LANGS_FUTURE    := de it
 
-DOCS := admin-manual user-manual marketing-brochure
+DOCS := admin-manual user-manual marketing-brochure datasheet
 
 # Cibles par défaut : tous les PDF FR
-.PHONY: all fr admin user brochure brochure-en all-langs clean distclean help
+.PHONY: all fr admin user brochure brochure-en datasheet datasheet-en all-langs clean distclean help
 
 all: fr
 
@@ -48,11 +50,13 @@ help:
 	@echo "  make user        — manuel utilisateur FR"
 	@echo "  make brochure    — brochure marketing FR"
 	@echo "  make brochure-en — brochure marketing EN"
+	@echo "  make datasheet   — fiche technique FR"
+	@echo "  make datasheet-en — fiche technique EN"
 	@echo "  make all-langs   — toutes les langues disponibles"
 	@echo "  make clean       — supprime fichiers temporaires"
 	@echo "  make distclean   — supprime aussi les PDF"
 
-fr: fr/admin-manual.pdf fr/user-manual.pdf fr/marketing-brochure.pdf
+fr: fr/admin-manual.pdf fr/user-manual.pdf fr/marketing-brochure.pdf fr/datasheet.pdf
 
 admin: fr/admin-manual.pdf
 
@@ -62,6 +66,11 @@ brochure: fr/marketing-brochure.pdf
 
 # La brochure anglaise est traduite de la française ; les manuels ne le sont pas encore.
 brochure-en: en/marketing-brochure.pdf
+
+# La fiche technique (deux pages) : française, et sa jumelle anglaise.
+datasheet: fr/datasheet.pdf
+
+datasheet-en: en/datasheet.pdf
 
 # Les deux manuels sont coupés en un fichier par chapitre (story 77-0) : chaque PDF
 # dépend aussi de ses chapitres, pour qu'un chapitre modifié le reconstruise. `\input`

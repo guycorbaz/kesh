@@ -52,7 +52,7 @@
 	 * quelles.
 	 */
 	const BUTTON_CLASS =
-		'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded align-middle text-indigo-700 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-700';
+		'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded align-middle text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 	/** Une date ISO `AAAA-MM-JJ` valide, sinon rien (le champ d'une saisie peut être vide pendant la frappe). */
 	function isoDate(d: string | null | undefined): string | undefined {

@@ -269,6 +269,10 @@ pub async fn settle_at_current_version(
 /// Témoin du rejeu sur interblocage (Story 15-5e1, choix C74).
 pub mod capture_rejeu;
 
+/// La transaction de test alourdie des interblocages déterministes (Story
+/// 84-7, C-7-1).
+pub mod interblocage;
+
 /// La `Lecture` de test en lecture seule (Story 32-4a, C-32-4a-9).
 pub mod lecture_seule;
 

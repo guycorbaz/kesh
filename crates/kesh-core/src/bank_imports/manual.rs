@@ -9,8 +9,13 @@
 //!   ([`parse_manual_statement`]) — toute chaîne absente, vide ou mal formée rend
 //!   [`ManualStatementError::Invalid`] avec son rang, son champ et son motif ;
 //! - les règles du relevé ([`validate_manual_statement`]) : période, nombre de
-//!   lignes, dates dans la période, longueurs, montants, et l'**équilibre exact**
-//!   `départ + crédits − débits = arrivée`, sans tolérance (C-v016-2-4) ;
+//!   lignes, dates dans la période, longueurs, montants, et — **si les soldes
+//!   sont saisis** — l'**équilibre exact** `départ + crédits − débits = arrivée`,
+//!   sans tolérance (C-v016-2-4). Les deux soldes sont **facultatifs, les deux
+//!   ou aucun** (95-1, #1875) : un relevé sans soldes s'enregistre avec deux
+//!   soldes à `None`, n'est contrôlé en équilibre par personne, et n'est lu ni
+//!   par la tuile, ni par K3, ni par le relevé précédent (qui ne retiennent que
+//!   les relevés à solde) ;
 //! - l'empreinte canonique ([`manual_statement_canonical_bytes`]), dont le SHA-256
 //!   tient lieu de `file_hash` : chaque champ encodé par sa longueur sur quatre
 //!   octets gros-boutiens suivie de ses octets UTF-8, si bien qu'aucun contenu ne
@@ -74,6 +79,9 @@ pub enum ManualStatementReason {
     TooManyDigits,
     /// Sens autre que `credit` ou `debit`.
     UnknownDirection,
+    /// 95-1 : un seul des deux soldes est saisi (les deux ou aucun) ; le champ
+    /// désigné est le solde **manquant**.
+    BalancesIncomplete,
 }
 
 impl ManualStatementReason {
@@ -81,10 +89,10 @@ impl ManualStatementReason {
     /// une variante neuve impose un bras d'`index`, et le test d'exhaustivité
     /// rougit à l'exécution si `COUNT` ou [`Self::ALL`] ne suivent pas
     /// (C-v016-2-20).
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 12;
 
     /// Toutes les variantes, dans l'ordre de [`Self::index`].
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Required,
         Self::InvalidDate,
         Self::InvalidNumber,
@@ -96,6 +104,7 @@ impl ManualStatementReason {
         Self::TooManyDecimals,
         Self::TooManyDigits,
         Self::UnknownDirection,
+        Self::BalancesIncomplete,
     ];
 
     /// Position de la variante — `match` exhaustif **sans joker**.
@@ -112,6 +121,7 @@ impl ManualStatementReason {
             Self::TooManyDecimals => 8,
             Self::TooManyDigits => 9,
             Self::UnknownDirection => 10,
+            Self::BalancesIncomplete => 11,
         }
     }
 
@@ -129,6 +139,7 @@ impl ManualStatementReason {
             Self::TooManyDecimals => "too_many_decimals",
             Self::TooManyDigits => "too_many_digits",
             Self::UnknownDirection => "unknown_direction",
+            Self::BalancesIncomplete => "balances_incomplete",
         }
     }
 }
@@ -296,8 +307,10 @@ pub struct ManualStatementInput {
     pub period_from: NaiveDate,
     pub period_to: NaiveDate,
     pub statement_number: Option<String>,
-    pub opening_balance: Decimal,
-    pub closing_balance: Decimal,
+    /// Solde de départ ; `None` sans soldes (95-1 : les deux ou aucun).
+    pub opening_balance: Option<Decimal>,
+    /// Solde d'arrivée ; `None` sans soldes (95-1 : les deux ou aucun).
+    pub closing_balance: Option<Decimal>,
     pub lines: Vec<ManualStatementLine>,
 }
 
@@ -319,7 +332,8 @@ pub struct ManualStatementLine {
 pub struct ManualStatementSums {
     pub total_credits: Decimal,
     pub total_debits: Decimal,
-    pub computed_closing_balance: Decimal,
+    /// `départ + crédits − débits` ; `None` sans solde de départ (95-1).
+    pub computed_closing_balance: Option<Decimal>,
     pub transaction_count: usize,
 }
 
@@ -370,7 +384,10 @@ impl ManualStatementError {
 /// absente ou vide (`required`), une date qui n'est pas `AAAA-MM-JJ`
 /// (`invalid_date`), un nombre illisible (`invalid_number`), un sens inconnu
 /// (`unknown_direction`), et plus de 500 lignes (`too_many_lines`, avant
-/// l'analyse des lignes). Les autres règles sont celles de
+/// l'analyse des lignes). Un solde absent, vide ou fait de blancs vaut « sans
+/// solde » ; un solde **mal formé** est refusé comme avant (`invalid_number`,
+/// …) ; un solde seul est refusé (`balances_incomplete`, le solde manquant en
+/// champ) — après le contrôle de forme des deux. Les autres règles sont celles de
 /// [`validate_manual_statement`].
 pub fn parse_manual_statement(
     raw: &ManualStatementRaw,
@@ -382,10 +399,11 @@ pub fn parse_manual_statement(
     let period_to = parse_required_date(raw.period_to.as_deref())
         .map_err(|r| ManualStatementError::header(F::PeriodTo, r))?;
     let statement_number = optional_text(raw.statement_number.as_deref());
-    let opening_balance = parse_required_decimal(raw.opening_balance.as_deref())
+    let opening_balance = parse_optional_decimal(raw.opening_balance.as_deref())
         .map_err(|r| ManualStatementError::header(F::OpeningBalance, r))?;
-    let closing_balance = parse_required_decimal(raw.closing_balance.as_deref())
+    let closing_balance = parse_optional_decimal(raw.closing_balance.as_deref())
         .map_err(|r| ManualStatementError::header(F::ClosingBalance, r))?;
+    check_balances_together(opening_balance, closing_balance)?;
     let raw_lines = raw.lines.as_ref().ok_or(ManualStatementError::header(
         F::Lines,
         ManualStatementReason::Required,
@@ -477,11 +495,16 @@ pub fn validate_manual_statement(
     {
         return Err(ManualStatementError::header(F::StatementNumber, R::TooLong));
     }
+    // 95-1 : les deux soldes ou aucun (défense en profondeur : l'analyse le
+    // refuse déjà, une entrée construite à la main aussi).
+    check_balances_together(input.opening_balance, input.closing_balance)?;
     // Règle 5 (soldes : signe libre).
-    check_amount_scale(input.opening_balance)
-        .map_err(|r| ManualStatementError::header(F::OpeningBalance, r))?;
-    check_amount_scale(input.closing_balance)
-        .map_err(|r| ManualStatementError::header(F::ClosingBalance, r))?;
+    if let Some(o) = input.opening_balance {
+        check_amount_scale(o).map_err(|r| ManualStatementError::header(F::OpeningBalance, r))?;
+    }
+    if let Some(c) = input.closing_balance {
+        check_amount_scale(c).map_err(|r| ManualStatementError::header(F::ClosingBalance, r))?;
+    }
     // Règle 2.
     if input.lines.len() > MANUAL_STATEMENT_MAX_LINES {
         return Err(ManualStatementError::header(F::Lines, R::TooManyLines));
@@ -532,14 +555,20 @@ pub fn validate_manual_statement(
         }
     }
 
-    // Règle 6 — égalité exacte, sans tolérance (C-v016-2-4).
-    let computed = input.opening_balance + total_credits - total_debits;
-    if computed != input.closing_balance {
+    // Règle 6 — égalité exacte, sans tolérance (C-v016-2-4) ; sans soldes
+    // (95-1), aucun équilibre à contrôler.
+    let computed = input
+        .opening_balance
+        .map(|o| o + total_credits - total_debits);
+    if let (Some(opening), Some(closing), Some(computed)) =
+        (input.opening_balance, input.closing_balance, computed)
+        && computed != closing
+    {
         return Err(ManualStatementError::Unbalanced {
-            opening: input.opening_balance,
-            closing: input.closing_balance,
+            opening,
+            closing,
             computed_closing: computed,
-            diff: input.closing_balance - computed,
+            diff: closing - computed,
         });
     }
 
@@ -555,7 +584,9 @@ pub fn validate_manual_statement(
 ///
 /// Préfixe de domaine, compte, période, numéro, soldes, nombre de lignes, puis
 /// chaque ligne dans l'ordre avec tous ses champs. Textes `trim`-és, absence ≡
-/// chaîne vide, montants `normalize()`-és (`"50"` ≡ `"50.00"`). **Chaque champ
+/// chaîne vide, montants `normalize()`-és (`"50"` ≡ `"50.00"`). **Un solde absent
+/// (95-1) est un champ vide, distinct de « 0 »** ; les octets d'un relevé à deux
+/// soldes sont ceux d'avant la 95-1 (test de référence). **Chaque champ
 /// est encodé par sa longueur sur quatre octets gros-boutiens suivie de ses
 /// octets UTF-8** : aucun contenu ne peut imiter une frontière de champ.
 pub fn manual_statement_canonical_bytes(input: &ManualStatementInput) -> Vec<u8> {
@@ -568,8 +599,8 @@ pub fn manual_statement_canonical_bytes(input: &ManualStatementInput) -> Vec<u8>
         &mut out,
         input.statement_number.as_deref().unwrap_or("").trim(),
     );
-    push_field(&mut out, &input.opening_balance.normalize().to_string());
-    push_field(&mut out, &input.closing_balance.normalize().to_string());
+    push_balance(&mut out, input.opening_balance);
+    push_balance(&mut out, input.closing_balance);
     push_field(&mut out, &input.lines.len().to_string());
     for l in &input.lines {
         push_field(&mut out, &l.booking_date.to_string());
@@ -596,7 +627,8 @@ pub fn manual_statement_filename(period_from: NaiveDate, period_to: NaiveDate) -
 
 /// Convertit un relevé validé en brouillons d'entête et de transactions.
 ///
-/// `source_format = Manual`, soldes à `Some`, `statement_id` = numéro, montants
+/// `source_format = Manual`, soldes à `Some` s'ils sont saisis et à `None` sinon
+/// (95-1), `statement_id` = numéro, montants
 /// signés selon le sens (`credit` positif, `debit` négatif), devise CHF ;
 /// identifiants de bout en bout, de transaction et IBAN de contrepartie absents.
 pub fn manual_statement_to_drafts(
@@ -636,8 +668,8 @@ pub fn manual_statement_to_drafts(
         statement_id: input.statement_number.clone(),
         period_from: input.period_from,
         period_to: input.period_to,
-        opening_balance: Some(Money::new(input.opening_balance)),
-        closing_balance: Some(Money::new(input.closing_balance)),
+        opening_balance: input.opening_balance.map(Money::new),
+        closing_balance: input.closing_balance.map(Money::new),
         transaction_count: i32::try_from(transactions.len()).unwrap_or(i32::MAX),
         imported_at,
         imported_by_user_id: user_id,
@@ -737,6 +769,39 @@ fn parse_required_decimal(s: Option<&str>) -> Result<Decimal, ManualStatementRea
     match optional_text(s) {
         None => Err(ManualStatementReason::Required),
         Some(t) => parse_decimal(&t),
+    }
+}
+
+/// Solde facultatif (95-1) : absent, vide ou fait de blancs → `None` ; un `0`
+/// saisi est un solde ; une chaîne mal formée reste une erreur de forme.
+fn parse_optional_decimal(s: Option<&str>) -> Result<Option<Decimal>, ManualStatementReason> {
+    optional_text(s).map(|t| parse_decimal(&t)).transpose()
+}
+
+/// Les deux soldes ou aucun (95-1) : un seul est refusé, le solde **manquant**
+/// en champ.
+fn check_balances_together(
+    opening: Option<Decimal>,
+    closing: Option<Decimal>,
+) -> Result<(), ManualStatementError> {
+    match (opening, closing) {
+        (Some(_), None) => Err(ManualStatementError::header(
+            ManualStatementField::ClosingBalance,
+            ManualStatementReason::BalancesIncomplete,
+        )),
+        (None, Some(_)) => Err(ManualStatementError::header(
+            ManualStatementField::OpeningBalance,
+            ManualStatementReason::BalancesIncomplete,
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Un solde dans l'empreinte : normalisé, ou champ **vide** s'il est absent.
+fn push_balance(out: &mut Vec<u8>, balance: Option<Decimal>) {
+    match balance {
+        Some(b) => push_field(out, &b.normalize().to_string()),
+        None => push_field(out, ""),
     }
 }
 

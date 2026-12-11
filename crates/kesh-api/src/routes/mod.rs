@@ -68,6 +68,7 @@ pub mod vat;
 pub mod vat_codes;
 pub mod vat_periods;
 pub mod vat_recoding;
+pub mod vat_return_documents;
 pub mod vat_returns;
 pub mod vat_settings;
 pub mod wise;

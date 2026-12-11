@@ -11,8 +11,9 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import { rateEquals } from './vat-form-url';
 	import {
 		VAT_FORM_BOX_INPUT_TAX,
@@ -63,6 +64,11 @@
 		return formatReportAmount(v);
 	}
 
+	/** Un taux à la langue (« 8,1 » en français, « 8.1 » ailleurs), comme le sélecteur de code. */
+	function taux(v: string): string {
+		return formatSwissRate(v, i18nLocale());
+	}
+
 	function valeurAbsolue(v: string): string {
 		return v.trim().replace(/^-/, '');
 	}
@@ -90,7 +96,7 @@
 			type="button"
 			class="underline decoration-dotted tabular-nums"
 			data-testid="{testIdPrefix}-box-button-{b}"
-			aria-label="{b} {vatFormBoxLabel(b)} : {montant(amount)}"
+			aria-label="{b} {vatFormBoxLabel(b)}, {montant(amount)}"
 			aria-expanded={isOpen(b, null)}
 			onclick={() => onOpenDetail(b, null)}>{montant(amount)}</button
 		>
@@ -137,14 +143,14 @@
 					<tr class="border-b" data-box={l.box} data-testid="{testIdPrefix}-row-{l.box}-{l.rate}">
 						<td class="px-2 py-1 font-mono">{l.box}</td>
 						<td class="px-2 py-1">{libelleDeTaux(groupe.kind, l)}</td>
-						<td class="px-2 py-1 text-right tabular-nums">{montant(l.rate)} %</td>
+						<td class="px-2 py-1 text-right tabular-nums">{taux(l.rate)} %</td>
 						<td class="px-2 py-1 text-right tabular-nums">{montant(l.base)}</td>
 						<td class="px-2 py-1 text-right tabular-nums"
 							>{#if interactive}<button
 									type="button"
 									class="underline decoration-dotted tabular-nums"
 									data-testid="{testIdPrefix}-box-button-{l.box}-{l.rate}"
-									aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {l.rate} % : {montant(l.tax)}"
+									aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {taux(l.rate)} %, {montant(l.tax)}"
 									aria-expanded={isOpen(l.box, l.rate)}
 									onclick={() => onOpenDetail(l.box, l.rate)}>{montant(l.tax)}</button
 								>{:else}{montant(l.tax)}{/if}</td

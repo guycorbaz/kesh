@@ -21,13 +21,13 @@ export function freezeCauseLabel(cause: FreezeCause): string {
 	const name = d.fiscalYearName ?? cause.label ?? '';
 	switch (cause.code) {
 		case 'FISCAL_YEAR_CLOSED':
-			return i18nMsg('journal-entries-freeze-fiscal-year-closed', 'L’exercice { $name } est clôturé.', {
+			return i18nMsg('journal-entries-freeze-fiscal-year-closed', '« { $name } » est clôturé.', {
 				name
 			});
 		case 'LATER_FISCAL_YEAR_CLOSED':
 			return i18nMsg(
 				'journal-entries-freeze-later-fiscal-year-closed',
-				'L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture.',
+				'« { $name } », postérieur, est clôturé, et son bilan reprend cette écriture.',
 				{ name }
 			);
 		// Story 84-2 (AC-10) — les deux gels d'un décompte de TVA déposé, dates
@@ -169,6 +169,10 @@ export function editPermissionNotice(
 	// sur le geste « attributs de TVA » (refusé par un gel de TVA), non sur la
 	// seule cause des montants — une écriture sans code d'une période déposée,
 	// sous gel des montants d'un compte, a pour cause des montants le compte.
+	// ⚠️ Deux lectures du « gel de TVA », voulues : la fiche (ici) juge sur la CAUSE (un
+	// décompte déposé) pour choisir sa phrase ; le formulaire (`JournalEntryForm.svelte`,
+	// `vatFrozen`) juge sur le VERDICT du geste, qui fige aussi les codes sous verrou de
+	// période. Les phrases « restantes » sont les mêmes clés des deux côtés.
 	const deTva = (code: string | undefined) =>
 		code === 'VAT_RETURN_FROZEN' || code === 'VAT_PERIOD_FILED';
 	const vatFrozen =

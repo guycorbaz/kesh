@@ -138,7 +138,7 @@ passage des rollouts qui touchent ces domaines, pas ici.
 | **localité** | **Ort** | **località** | **Town/city** | `field-city` (story 23-1b) |
 | **prénom** | **Vorname** | **nome** | **first name** | `field-first-name` (story 23-1b) |
 | **personne de contact** | **Kontaktperson** | **persona di contatto** | **contact person** | `contact-persons-title` — au pluriel dans les quatre catalogues (`Personnes de contact`, `Kontaktpersonen`, `Persone di contatto`, `Contact persons`), mis au singulier comme partout ailleurs ici (story 23-1b) |
-| **immuable** | **unveränderlich** | **immutabile** | **immutable** | `invoice-validate-confirm-body` (story 23-2) |
+| **immuable** | **unveränderlich** | **immutabile** | **immutable** | `invoice-validate-confirm-body` (story 23-2). *(2026-12-08, Story 95-2 : le terme n'a plus de clé qui l'emploie pour une facture ; l'allemand garde « unveränderlich » pour un règlement, dans `journal-entries-modify-blocked-detached-settlement` ; le dialogue de validation dit « ne se modifie qu'après dévalidation » et aucun libellé des catalogues ne promet plus une facture « immuable ».)* |
 | **validité** | **Gültigkeit** | **validità** | **validity** | `vat-rates-subtitle` (story 23-2) |
 | **bascule** (*changement de taux*) | **Umstellungsdatum** | **data di cambiamento** | **changeover date** | `vat-rates-field-switch-date` (story 23-2). ⚠️ **HOMONYME** — rien à voir avec la bascule-interrupteur de la partie B |
 | **virement** | **Überweisung** (`Banküberweisung` si le mode de paiement) | **bonifico** | **bank transfer** | `supplier-invoices-pay-transfer` (story 23-3). Usage bancaire suisse standard |

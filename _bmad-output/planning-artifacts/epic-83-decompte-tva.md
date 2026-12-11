@@ -79,9 +79,99 @@ TVA-3 ». À l'intégration des trois epics, relire ensemble le manuel, `api-ext
 
 ## Notes de version
 
-*À assembler à la release depuis les « Notes de version » des fiches.* ⚠️ En tête : changement de contrat de l'API —
-`GET /api/v1/reports/vat` et `GET /api/v1/reports/vat/export` remplacés par les routes du décompte
-(`/api/v1/vat-periods/…`).
+*Assemblées le 2026-12-08 à l'intégration de fin d'epic (après la fusion de l'Epic 82) depuis la section « Notes de
+version » de la fiche 83-6 (AC-17, qui recopie celles des fiches 83-1b, 83-2, 83-3a, 83-3b, 83-4a, 83-5b), plus les
+reprises de l'intégration. Le `CHANGELOG.md` s'assemble à la release commune des Epics 81, 82 et 83.*
+
+- ⚠️ **En tête — changement de contrat de l'API** : `GET /api/v1/reports/vat` et `GET /api/v1/reports/vat/export`
+  **n'existent plus** (route absente : `404`, ou, là où Kesh sert l'application, la page de l'application — lire le
+  corps, non le seul code d'état). Le décompte se lit par `GET /api/v1/vat-periods/{year}` (périodes de l'année),
+  `GET /api/v1/vat-periods/{year}/{period}/form` (le formulaire, chiffre par chiffre, et les lignes comptées),
+  s'exporte par `GET /api/v1/vat-periods/{year}/{period}/form/export?format=pdf|csv`, se contrôle par
+  `…/concordance` et se télécharge au format XML de l'AFC par `…/xml`, fichier à importer au portail de l'AFC
+  (chemins exacts : `docs/api-external.md`). Il n'y a ni période de transition ni `/api/v2`. L'ancien rapport
+  calculait la TVA due depuis les factures validées : il ne se reproduisait pas depuis le grand livre (#390) et
+  perdait les avoirs d'une période déjà passée (#391).
+- ⚠️ **Changement de contrat de l'API (83-4a)** — Un code d'acquisition porte désormais un chiffre (`formBox`),
+  **obligatoire** : 400 ou 405, le chiffre de sa déduction (un `formBox` 383 est refusé, `FormBoxNotAllowed`) ;
+  `atDate.formBox` reste le chiffre de la dette. `GET /api/v1/vat-codes/proposal` rend `acquisitionCodeId` ;
+  `POST /api/v1/vat-codes/swiss-set` rend `codesRetired`.
+- **Retiré** — L'onglet *Rapports* → *TVA* ; une ancienne adresse `/reports?tab=vat` mène au décompte.
+- **Ajouté (83-1)** — Le formulaire de décompte de TVA (méthode effective) se calcule depuis les lignes codées du
+  grand livre : `GET /api/v1/vat-periods/{year}` (périodes de l'année selon sa périodicité) et
+  `GET /api/v1/vat-periods/{year}/{period}/form` (chiffres 200 à 910, ventes et acquisitions par taux, impôt dû ou
+  avoir, et, pour chaque chiffre, les lignes comptées). Une diminution de contre-prestation compte dans la période de
+  son écriture ; une écriture compte quelle que soit sa provenance (#390, #391, #1605).
+- **Ajouté (83-2)** — L'écran *Mensuel* → *Décompte TVA* : le formulaire de l'AFC (méthode effective) d'une période,
+  ses chiffres et leurs libellés, la mention « provisoire » d'une période en cours, les avertissements, et, pour
+  chaque chiffre, les lignes du grand livre qui le font, chacune avec un lien vers son écriture ; PDF au format du
+  formulaire, dans la langue de la société, et CSV des lignes comptées chiffre par chiffre.
+- **Ajouté (83-3a)** — La concordance de la TVA : `GET /api/v1/vat-periods/{year}/{period}/concordance` compare
+  l'impôt du formulaire au mouvement complet des comptes de TVA due et d'impôt préalable, et liste chaque ligne
+  d'écriture qui explique la différence : TVA sans code sur un compte de TVA, TVA comptée hors d'un compte de TVA ou
+  sur le compte de l'autre côté, ligne codée que le formulaire ne compte pas, TVA qui s'écarte de base × taux. La
+  différence est toujours égale à la somme des écarts listés. Un avoir y est vu comme toute autre écriture (#392).
+- **Ajouté (83-3b)** — L'écran du décompte de TVA montre la **concordance** de la période : le formulaire en regard
+  des comptes de TVA due et d'impôt préalable, et la liste des écritures qui expliquent la différence, avec un lien
+  vers chacune (#392). Pour un Administrateur ou un Comptable, la phrase des documents non codés mène à l'écran
+  *Recoder la TVA des écritures* (intégration avec l'Epic 82).
+- **Ajouté (83-3b, 83-4a)** — Le formulaire, l'écran et le PDF du décompte de TVA listent les corrections de
+  l'impôt préalable (410, 415, 420) écriture par écriture, avec leur motif, le libellé de l'écriture ; pour chaque
+  code d'achat partiellement déductible, ils montrent à titre d'information la base, la part déductible et la part
+  non déductible attendues, et l'impôt préalable effectivement déduit ; ils avertissent quand l'impôt préalable
+  déduit dépasse la part déductible (part non déductible non scindée), et quand un chiffre de correction est négatif
+  sur la période. Aucun chiffre du formulaire ne change (#393, en partie).
+- **Modifié (83-4a)** — L'impôt sur les acquisitions a deux familles de codes dans le jeu suisse, comme l'impôt
+  préalable : `APSETRM` et `APSETRMRED` (impôt préalable déduit sur charges, chiffre 400), `APSETRI` et `APSETRIRED`
+  (déduit sur investissements, chiffre 405) ; elles remplacent `APSETR` et `APSETRRED`. La dette reste au chiffre 382
+  ou 383 selon la date. Le formulaire porte la déduction au 400 ou au 405 selon le code. Kesh propose la famille qui
+  correspond au code par défaut du compte (charges ou investissements). Le jeu compte vingt-neuf codes.
+- **Modifié (83-4a)** — Au formulaire de TVA, une vente dont la TVA correspond à un **ancien taux** va au chiffre de
+  l'ancien taux (302, 312, 342), qu'elle soit au crédit (vente) ou au débit (diminution), et non au chiffre du taux
+  de la date.
+- **Ajouté (83-4a)** — Le formulaire de TVA **signale, sans bloquer**, une vente datée d'après un changement de taux
+  mais saisie à l'ancien taux, et une ligne datée d'avant un changement mais saisie au nouveau taux
+  (`VAT_FORM_RATE_OF_OTHER_PERIOD`). Une contre-passation n'est jamais signalée : elle reprend à dessein le taux de
+  l'écriture qu'elle annule ; la diminution d'une vente ancienne à son taux non plus.
+- **Ajouté (83-5b)** — Le décompte de TVA se télécharge au format XML que le portail de l'AFC importe (eCH-0217
+  2.0.0) : `GET /api/v1/vat-periods/{year}/{period}/xml` et bouton *XML* de l'écran du décompte. Le fichier se
+  remplit depuis le formulaire tiré du grand livre ; Kesh refuse un formulaire qui laisse des lignes non comptées,
+  réunit tous les refus de l'AFC qu'il sait contrôler (TVA-0005 à TVA-0007, chiffre de contrôle de l'UID) et dit les
+  avertissements (période inhabituelle, ligne 383 unique, écart entre l'impôt du grand livre et celui du fichier,
+  période en cours). Décompte rectificatif (type 2) servi.
+- **Corrigé (83-6, solde)** — À l'écran du décompte, un export PDF ou CSV encore en cours ne grise plus les boutons
+  d'export de la période choisie entre-temps.
+- **Corrigé (83-6, solde)** — PDF du décompte : le deux-points s'écrit collé au mot, sur les lignes *Numéro TVA*,
+  *Établi le* et *Période* du PDF du décompte, comme le reste du formulaire.
+- **Corrigé (intégration)** — La confirmation « Remplacer le brouillon ? » de l'Assistant TVA dit ce que *Remplacer*
+  fait : les lignes et le journal sont remplacés, un libellé déjà saisi est gardé (elle annonçait le brouillon entier
+  écrasé) (#1849).
+- **Documentation (83-6, solde)** — Le manuel dit ce que le décompte de TVA ne lit pas (lignes sans code, autre
+  juridiction, TVA différée, jours non inscrits, documents non codés, méthodes et mode non servis) (#1692).
+- **À savoir** —
+  - Seules les lignes **codées** comptent. Jusqu'aux documents codés (Epic 85), une vente facturée, un avoir ou un
+    solde n'entrent au formulaire qu'une fois leur écriture recodée ; d'ici là, leur TVA — et la TVA reportée par
+    l'écriture d'ouverture — apparaissent à la concordance comme « TVA sans code sur un compte de TVA » : ces écarts
+    ne sont pas des erreurs (limite acceptée par le décideur TVA, 2026-12-06).
+  - Le formulaire n'est servi qu'en méthode effective et en contre-prestations convenues ; une année non réglée, non
+    assujettie, en TDFN, en taux forfaitaire ou en contre-prestations reçues est refusée par
+    `409 VAT_FORM_UNAVAILABLE`, qui en dit la raison.
+  - La part déductible d'un code d'achat est celle du code **aujourd'hui** : la changer modifie l'information de la
+    part non déductible et fait apparaître des écarts base × taux sur les périodes passées, jamais leurs chiffres.
+    Les factures fournisseur déduisent encore la TVA en entier jusqu'aux documents codés ; Kesh ne calcule pas les
+    corrections de la double affectation, de la part privée ou des subventions : l'écriture codée 410, 415 ou 420 se
+    passe à la main, avec son motif en libellé.
+  - Le décompte de concordance annuelle (type 3) est refusé jusqu'aux décomptes déposés (Epic 84) ; quand l'impôt
+    calculé par le fichier XML (base × taux) diffère de celui du grand livre, Kesh le signale par un avertissement,
+    sans refuser le fichier ni proposer d'écriture d'ajustement : l'écart se lit et se corrige à la concordance
+    (limites acceptées par le décideur TVA, 2026-12-06).
+  - Le portail de l'AFC affiche à l'import un avertissement d'écart sur le chiffre 500 ou 510 : il est connu et
+    faux ; le manuel l'explique.
+  - Une installation qui portait les anciens codes `APSETR` ou `APSETRRED` (versions de développement) les voit
+    désactivés par *Installer le jeu suisse*, leurs écritures intactes et déduites au 400 comme avant.
+
+**Issues** — la PR de la release commune porte `closes` : #390, #391, #392, #1605, #1692, #1849 ; et `refs` : #393
+(fermeture partielle : les corrections et la part non déductible sont lues ; leur calcul reste à venir).
 
 ## Décisions du mainteneur
 

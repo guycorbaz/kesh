@@ -428,24 +428,6 @@ test('55-2 AC-4, AC-5, AC-7 — Grand livre de tous les comptes : titres et cont
 	await expect(page.locator('[data-testid^="ledger-section-"]')).toHaveCount(3);
 });
 
-test('55-2 AC-6, AC-7 — TVA : la ligne des comptes ouvre le grand livre de l’impôt préalable, Retour ramène au décompte', async ({ page }) => {
-	await seedTestState('with-company');
-	await login(page);
-	const d = await preparer552(page);
-	await page.goto(`/reports?tab=vat&${periodeDe(d)}`);
-	const ligne = page.getByTestId('vat-accounts');
-	// Rouge sans le correctif : aucune ligne `vat-accounts`.
-	await expect(ligne).toBeVisible({ timeout: 10000 });
-	await expect(ligne.getByRole('link')).toHaveCount(2);
-	await capture552(page, '4-tva-ligne-des-comptes');
-	await ligne.getByRole('link', { name: d.impotPrealable.number }).click();
-	await expect(page).toHaveURL(new RegExp(`tab=general-ledger&accountId=${d.impotPrealable.id}&from=${d.fy.startDate}&to=${d.fy.endDate}`));
-	await expect(page.getByTestId('general-ledger')).toBeVisible({ timeout: 10000 });
-	await page.goBack();
-	await ongletActif(page, 'vat');
-	await expect(page.getByTestId('vat-accounts')).toBeVisible();
-});
-
 test('55-2 AC-2 — Compte de résultat à plat : le numéro de chaque compte est un lien', async ({ page }) => {
 	await seedTestState('with-company');
 	await login(page);
@@ -546,6 +528,6 @@ test('55-2 AC-11 à AC-14 — le sélecteur du Grand livre : exercice des rappor
 	await expect(menu).toHaveValue('__multiple');
 	await expect(page.getByTestId('report-needs-one-fy')).toHaveCount(0);
 	await page.getByTestId('ledger-generate').click();
-	await expect(page.getByTestId('report-period-heading')).toContainText(`(exercices ${PRECEDENTE} et ${ANNEE})`, { timeout: 10000 });
+	await expect(page.getByTestId('report-period-heading')).toContainText(`(sur les exercices : ${PRECEDENTE} et ${ANNEE})`, { timeout: 10000 });
 	await capture552(page, '8-grand-livre-plusieurs-et-en-tete');
 });

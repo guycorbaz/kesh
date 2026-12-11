@@ -23,6 +23,7 @@
 	import VatReturnFiledView from './VatReturnFiledView.svelte';
 	import VatReturnDelta from './VatReturnDelta.svelte';
 	import VatReturnHistory from './VatReturnHistory.svelte';
+	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
 	import { getVatReturn, listVatReturns } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
 	import { vatReturnStatusLabel } from './vat-returns-labels';
@@ -266,7 +267,8 @@
 			</p>
 		{/if}
 		{#if showsVersion}
-			<!-- Story 84-4b (AC-13) : une version passée, en lecture seule (aucun geste d'écriture). -->
+			<!-- Story 84-4b (AC-13) : une version passée, en lecture seule (aucun geste d'écriture sur le
+			     décompte) ; seules ses pièces peuvent s'y joindre (Story 84-6b, D-6b-1). -->
 			<section class="space-y-3 rounded border p-4" data-testid="vat-return-version">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					{#if version}
@@ -307,6 +309,8 @@
 						<VatReturnDelta delta={version.delta} />
 					{/if}
 					<VatReturnFiledView vatReturn={version} onGone={() => void reload()} />
+					<!-- Story 84-6b (AC-1) : les pièces de la version lue (remplacée, le plus souvent). -->
+					<VatReturnDocumentsPanel returnId={version.id} status={version.status} onStale={() => void reload()} />
 				{:else}
 					<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 				{/if}

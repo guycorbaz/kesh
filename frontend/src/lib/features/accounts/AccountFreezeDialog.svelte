@@ -156,7 +156,7 @@
 				<p class="mt-1 text-xs text-text-muted">
 					{i18nMsg(
 						'accounts-freeze-amounts-help',
-						"Jusqu'à cette date, montants, comptes et dates sont figés ; le libellé, le compte analytique, le lettrage et les justificatifs restent modifiables.",
+						"Jusqu'à cette date, montants, comptes et dates sont figés ; le libellé, le code TVA, le compte analytique, le lettrage et les justificatifs restent modifiables.",
 					)}
 				</p>
 				{#if amountsOut}

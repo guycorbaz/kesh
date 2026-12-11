@@ -15,7 +15,7 @@
     \keshterme{Brouillon}{Facture enregistrée mais pas encore validée. Elle n'a ni numéro définitif ni écriture comptable, et reste modifiable.}{facture provisoire}
     \keshterme{Capitaux propres}{Fonds appartenant aux propriétaires (capital, réserves, résultat reporté). Différence entre actifs et dettes.}{}
     \keshterme{Charge}{Coût supporté par l'entreprise (achats, salaires, loyer). Classes 4 à 6.}{}
-    \keshterme{Compte analytique}{Repère qui rattache une opération à ce que vous suivez à part~: un immeuble, un véhicule, une activité. Il s'ajoute au compte du plan comptable, sans le remplacer. Une facture entière peut porter un compte analytique.}{}
+    \keshterme{Compte analytique}{Repère qui rattache une opération à ce que vous suivez à part~: un immeuble, un véhicule, une activité. Il s'ajoute au compte du plan comptable, sans le remplacer. Une facture entière peut porter un compte analytique. Il s'archive~; il ne se supprime pas (\S\ref{sec:comptabilite-analytique}).}{}
     \keshterme{Compte de produit}{Compte du plan comptable que crédite une ligne de facture. Il reçoit le chiffre d'affaires de la ligne.}{compte de revenu; compte de vente}
     \keshterme{Compte de résultat}{État des produits et charges d'une période (bénéfice ou perte).}{}
     \keshterme{Contre-passation}{Écriture inverse qui annule une écriture sans l'effacer. L'écriture d'origine et sa contre-passation restent toutes deux au grand livre.}{}
@@ -27,12 +27,14 @@
     \keshterme{Échéance}{Date à laquelle une facture devient exigible.}{date limite de paiement}
     \keshterme{Échéancier}{Écran qui liste les factures avec leur échéance et leur reste dû.}{liste des échéances}
     \keshterme{Exercice}{Période sur laquelle s'établissent les comptes annuels.}{}
+    \keshterme{Export de souveraineté}{Archive ZIP des données comptables de la société en CSV, avec un manifeste. Elle se télécharge dans \emph{Administration} → \emph{Export global}, par un Comptable ou un Administrateur (\S\ref{sec:exports}).}{}
     \keshterme{Facture}{Document qui réclame à un client le prix d'une vente ou d'une prestation. Une facture validée crée une créance.}{note d'honoraires}
     \keshterme{Frais de rappel}{Frais qu'un rappel réclame en plus du reste dû. Kesh ne les comptabilise pas.}{frais de relance}
     \keshterme{Grand livre}{Ensemble des comptes individuels reprenant toutes les écritures qui les concernent.}{}
     \keshterme{IDE}{Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.}{}
+    \keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société.}{}
     \keshterme{Journal}{Enregistrement chronologique de toutes les écritures comptables.}{}
-    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision --- voir la section «~Traçabilité~».} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucune entrée ne peut y être modifiée, ni supprimée sur une installation en service.}{}
+    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision.} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucun écran n'y modifie une entrée, ni n'en supprime une sur une installation en service.}{}
     \keshterme{Lettrage}{Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
           somme est nulle, pour dire qu'elles se soldent entre elles (une écriture et sa
           contre-passation, un acompte et sa reprise\ldots). Le lettrage manuel, les
@@ -45,7 +47,7 @@
           défairait est refusée (\S\ref{sec:verrou-periode}). Une écriture dont une
           ligne est lettrée ne se modifie ni ne se supprime~: elle se délettre d'abord.}{}
     \keshterme{Liquidités}{Avoirs immédiatement disponibles (caisse, comptes bancaires et postaux).}{}
-    \keshterme{Mise en demeure}{Rappel ferme qui somme le débiteur de payer dans un délai. Elle est en général le dernier niveau de rappel, avant une poursuite. Dans Kesh, c'est le niveau 3 par défaut.}{}
+    \keshterme{Mise en demeure}{Sommation de payer dans un délai, qui a des effets juridiques propres~: pour un loyer, l'avis comminatoire de l'art.~257d CO. Le dernier niveau de rappel de Kesh n'en tient pas lieu~: c'est un rappel, quel que soit le mot de son modèle.}{}
     \keshterme{Numéro de client}{Référence sous laquelle vous identifiez un client, saisie sur sa fiche. Elle s'imprime sur ses factures.}{code client; référence client}
     \keshterme{Partie double}{Principe selon lequel toute opération s'enregistre sur au moins deux comptes, la somme des débits égalant celle des crédits. Une écriture en partie double respecte ce principe.}{}
     \keshterme{Passif}{Origine des ressources de l'entreprise (dettes + capitaux propres). Classe 2.}{}
@@ -56,7 +58,7 @@
     \keshterme{Provision}{Charge estimée et comptabilisée d'avance pour un risque ou une dépense future probable.}{}
     \keshterme{QR-facture}{Standard suisse de facture avec code QR.}{QR Bill; QR-bill; bulletin de versement QR}
     \keshterme{QR-IBAN}{IBAN spécial pour les paiements par QR-facture avec référence structurée.}{}
-    \keshterme{Rappel}{Courrier qui réclame à un débiteur une facture échue. Il porte un niveau, du premier rappel à la mise en demeure.}{relance; sommation}
+    \keshterme{Rappel}{Courrier qui réclame à un débiteur une facture échue. Il porte un niveau, du premier rappel au plus ferme.}{relance; sommation}
     \keshterme{Réconciliation bancaire}{Passage en comptabilité des transactions du relevé bancaire~: Kesh crée l'écriture, en réglant une facture client (crédit) ou fournisseur (débit), ou en imputant un compte de contrepartie~; une transaction déjà comptabilisée --- règlement saisi depuis une fiche, écriture saisie au journal --- se rattache à cette écriture déjà passée, sans écriture nouvelle.}{}
     \keshterme{Référence structurée}{Référence numérique unique attachée à un paiement (QRR ou ISO 11649). Kesh produit une référence QRR quand le compte principal porte un QR-IBAN, et aucune sinon.}{}
     \keshterme{Règlement}{Somme reçue d'un client et enregistrée contre une de ses factures. Il réduit le reste dû.}{encaissement}
@@ -64,8 +66,9 @@
     \keshterme{Reste dû}{Part d'une facture que le client n'a pas encore payée~: le total moins les règlements. Solder le reste le ramène à zéro.}{solde dû; montant restant}
     \keshterme{Solder le reste}{Éteindre le reste dû d'une facture que le client ne paiera pas, en le passant au compte d'une nature (escompte, frais, perte, arrondi).}{radier}
     \keshterme{Sous-compte (auxiliaire)}{Compte de détail rattaché à un compte principal (ex. 1100.1 pour un client important).}{}
+    \keshterme{Sous-compte analytique}{Compte analytique rattaché à un autre. Un compte analytique a au plus un niveau de sous-comptes (\S\ref{sec:analytique-sous-comptes}).}{}
     \keshterme{TVA}{Taxe sur la valeur ajoutée (Loi LTVA, RS 641.20).}{}
-    \keshterme{Valider}{Rendre une facture définitive. Kesh lui attribue son numéro et passe son écriture comptable.}{finaliser}
+    \keshterme{Valider}{Numéroter une facture et passer son écriture comptable. Le numéro est définitif ; la facture reste dévalidable tant que rien ne la retient.}{finaliser}
 \end{description}
 
 \subsection{Ce qui a changé, version par version}\label{sec:evolutions-par-version}
@@ -77,6 +80,16 @@
 Ce manuel décrit la dernière version de Kesh. Si votre installation est plus ancienne, cette annexe dit ce qui a changé et à partir de quelle version.
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
+
+\paragraph{Version 0.26.0.}
+L'\emph{Export global} est réservé au \emph{Comptable} et à l'\emph{Administrateur}, et fermé à toute clé API (\S\ref{sec:export-contenu}). Avant, tous les rôles et toutes les clés le téléchargeaient.
+Un lot de paiement refuse une facture fournisseur dont le total a plus de deux décimales (\S\ref{sec:facture-fournisseur-sous-centime})~; avant, l'écart d'arrondi restait au compte de la banque.
+Le \emph{Coût investi} du rendement par compte analytique ne compte plus que les charges et les immobilisations (\S\ref{sec:analytique-rendement}). Avant, il comptait aussi les créances clients, la TVA récupérable et les autres actifs hors trésorerie~: le rendement affiché change, vos écritures non.
+Un administrateur ajoute, corrige ou efface le numéro IDE de la société dans \emph{Paramètres} (\S\ref{sec:corriger-adresse-nom})~; avant, seul l'assistant de démarrage le demandait.
+Un relevé se saisit à la main sans ses soldes (\S\ref{sec:releve-manuel})~; avant, les deux soldes étaient obligatoires.
+Le tableau de bord montre les graphiques avant les tuiles, permet de choisir l'exercice et donne le total de l'exercice (\S\ref{sec:graphiques-accueil}).
+Une facture déjà dans un lot «~Créé~» ne se coche plus pour un autre lot, et sa fiche n'offre plus de la payer~; avant, Kesh ne le refusait qu'à l'envoi.
+Le modèle d'e-mail par défaut du rappel de niveau~3 ne parle plus de mise en demeure. Un modèle que vous avez enregistré garde son texte.
 
 \paragraph{Version 0.25.0.}
 Les factures d'un lot de paiement téléchargé n'entrent dans aucun autre lot tant qu'un administrateur ne les a pas libérées (\S\ref{sec:lot-telecharge}).
@@ -94,13 +107,34 @@ La QR-facture d'un rappel porte le reste dû plus les frais non encaissés~; ava
 Chaque rappel a ses propres frais, un administrateur peut annuler un rappel, et un rappel manuel ne se date plus d'avant le dernier de son niveau.
 Après la mise à jour, faites désigner le compte de produit des frais de rappel.
 
+\paragraph{Version 0.23.0.}
+Le titre du PDF d'un rapport par compte analytique garde en entier le nom du rapport et le code du compte (\S\ref{sec:analytique-rapports}).
+
+\paragraph{Version 0.20.0.}
+Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
+L'export des réglages de facturation écrit le plafond du règlement groupé à quatre décimales, tel que la base le garde.
+
 \paragraph{Version 0.19.1.}
 Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
 Cela vaut pour le prix d'un article, les frais d'un niveau de rappel, le montant minimal d'une facture et les bornes du filtre des écritures.
 Avant cette version, un prix d'article ou un montant minimal tapé ainsi était lu comme un franc vingt-cinq, sans avertissement.
 Relisez donc vos articles et votre montant minimal. Relisez aussi les factures qui ont repris un tel prix.
 Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
+L'assistant de démarrage contrôle le nom et l'adresse de la société comme la QR-facture. Avant cette version, un nom trop long ou un caractère refusé ne l'était qu'à la première QR-facture.
 
+\paragraph{Version 0.19.0.}
+Le plafond de l'écart admis pour un règlement de plusieurs factures se règle à la page \emph{Facturation} de l'administration.
+
+\paragraph{Version 0.18.0.}
+L'assistant de démarrage affiche «~Configuration en cours…~», puis la page «~Configuration terminée~». Avant cette version, la page restait blanche à la fin.
+La mise en place n'est plus refusée quand vous avez ouvert le journal, les comptes bancaires, une facture ou les réglages de facturation avant de la terminer.
+Elle ne désigne plus comme compte débiteurs ou créanciers un compte lié à un compte bancaire.
+Les dates du journal d'audit filtrent des jours de Zurich, à l'écran comme à l'export. Avant cette version, elles filtraient des jours UTC~: une opération faite entre minuit et une heure du matin (deux en été) paraissait à la veille.
+Un solde du reste en escompte ou en perte qui corrige de la TVA refuse un compte de TVA due qui n'est plus un passif.
+
+\paragraph{Version 0.17.8.}
+Quand une clé API annule un règlement ou un solde, le journal d'audit ajoute «~(clé API)~» au nom de l'auteur (\S\ref{sec:tracabilite-auteur}).
+Cela vaut pour une facture client et pour le paiement d'une facture fournisseur. Les entrées d'avant cette version ne portent pas cette marque.
 
 \subsection{Raccourcis clavier}
 
@@ -108,14 +142,13 @@ Relisez donc vos articles et votre montant minimal. Relisez aussi les factures q
     \toprule
     \keshtableheader{Raccourci} & \keshtableheader{Action} \\
     \midrule
-    \keshkey{Ctrl+S} & Sauvegarder / soumettre le formulaire en cours \\
-    \keshkey{Ctrl+N} & Nouveau (en \emph{mode expert}, après l'onboarding : ouvre le formulaire de création adapté au contexte) \\
+    \keshkey{Ctrl+S} & Dans la saisie d'une écriture, enregistre l'écriture, comme \emph{Valider}. Ailleurs, n'a aucun effet \\
+    \keshkey{Ctrl+N} & Sur la page des écritures, ouvre la saisie d'une écriture. En mode \emph{Expert}, ailleurs, ouvre la page des écritures. Selon le navigateur, ouvre une nouvelle fenêtre au lieu d'agir dans Kesh (\S\ref{sec:choisir-point-de-depart}) \\
     \bottomrule
 \end{tabularx}
 
 \begin{keshnote}
-La recherche globale (\keshkey{Ctrl+K}), l'export rapide et l'aide contextuelle
-sont prévus pour une version ultérieure. \keshkey{Échap} ferme les boîtes de
+\keshkey{Échap} ferme les boîtes de
 dialogue qui le prennent en charge.
 \end{keshnote}
 
@@ -124,7 +157,7 @@ dialogue qui le prennent en charge.
 Nouveautés de la version 0.3.0 :
 
 \begin{itemize}
-    \item TVA suisse comptabilisée : TVA due aux ventes (comptabilisée automatiquement à la validation des factures), impôt préalable sur les achats et TVA due sur les ventes saisis à la main via l'Assistant TVA, décompte TVA (solde net dû à l'AFC, après les diminutions de contre-prestation des soldes) et contrôle de cohérence entre le décompte et les écritures des factures et des soldes qu'il retient (cf. \emph{Décompte TVA}, dont l'encadré dit ce que ce contrôle ne voit pas). Le décompte officiel AFC / e-décompte ESTV et le taux de la dette fiscale nette restent à venir.
+    \item TVA suisse comptabilisée : TVA due aux ventes (comptabilisée automatiquement à la validation des factures, sans code TVA tant que les factures ne sont pas codées --- elle se recode, \S\ref{sec:recodage-tva}), impôt préalable sur les achats et TVA due sur les ventes saisis à la main via l'Assistant TVA, en lignes codées ; décompte TVA de l'AFC (méthode effective, contre-prestations convenues) tiré du grand livre, chiffre par chiffre, avec sa concordance avec les comptes de TVA et son fichier XML à importer au portail de l'AFC (\S\ref{sec:decompte-tva}). Le décompte selon les taux de la dette fiscale nette, les taux forfaitaires ou les contre-prestations reçues reste à venir.
 \end{itemize}
 
 Disponibles depuis la version 0.2.0 :
@@ -135,15 +168,14 @@ Disponibles depuis la version 0.2.0 :
     \item Clés API (jetons d'accès personnels) pour les intégrations tierces (cf. \emph{Gestion de votre compte → Clés API}).
 \end{itemize}
 
-Fonctionnalités non encore disponibles :
+Ce que Kesh ne fait pas :
 
 \begin{itemize}
     \item Factures, factures fournisseur et relevés bancaires en devise (la comptabilité multi-devises, ses écritures et ses rapports sont disponibles depuis la version~0.19.0, \S\ref{sec:multi-devises}~; les pièces et les relevés restent en CHF, sauf le relevé PayPal, importé dans la devise de chaque solde, \S\ref{sec:comptes-paypal}). Le lettrage manuel d'un compte en devise raisonne en CHF, et le règlement de plusieurs factures par une transaction est réservé au CHF.
-    \item Décompte TVA au format officiel AFC / e-décompte ESTV (les montants du décompte Kesh sont à reporter manuellement sur le formulaire AFC).
+    \item Décompte TVA selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires, ou selon les contre-prestations reçues (le décompte de la méthode effective, selon les contre-prestations convenues, et son fichier XML à importer au portail de l'AFC sont disponibles~: \S\ref{sec:decompte-tva}).
     \item Avoir \emph{partiel} et avoir sur facture \emph{déjà encaissée}, même en partie (l'avoir total sur une facture sans aucun règlement est, lui, disponible — cf. \S\ref{sec:avoirs}).
-    \item Sélecteur de langue dans l'interface (la langue de l'interface est celle de l'installation, \texttt{KESH\_LANG} ; le sélecteur est prévu pour une version ultérieure).
-    \item Pas de signature électronique qualifiée (QES) sur les exports (verdict (b) de la recherche réglementaire, prévu dans une version ultérieure).
-    \item Format PDF standard, non PDF/A (migration prévue selon ISO 19005).
+    \item Signature électronique qualifiée (QES) des exports.
+    \item PDF au format PDF/A (les PDF sont au format standard).
 \end{itemize}
 
 \subsection{Liens externes utiles}

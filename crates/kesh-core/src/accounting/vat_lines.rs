@@ -733,7 +733,7 @@ pub struct UniteDeComparaison {
     /// Sa base, positive : la base déclarée, ou `|Σ (débit − crédit)|` des lignes
     /// de base du groupe.
     pub base: Decimal,
-    /// L'écart admis ([`tolerance_base_par_taux`]).
+    /// L'écart admis ([`tolerance_tva`]).
     pub tolerance: Decimal,
 }
 
@@ -758,7 +758,7 @@ pub fn unites_de_comparaison(lignes: &[LigneDeComparaison]) -> Vec<UniteDeCompar
                 cote_impot_prealable: est_cote_impot_prealable(l.role_du_compte),
                 impots: vec![i],
                 base,
-                tolerance: tolerance_base_par_taux(1),
+                tolerance: tolerance_tva(1),
             });
         }
     }
@@ -778,7 +778,7 @@ pub fn unites_de_comparaison(lignes: &[LigneDeComparaison]) -> Vec<UniteDeCompar
                 cote_impot_prealable: cote,
                 impots,
                 base: base_des_lignes,
-                tolerance: tolerance_base_par_taux(bases.len()),
+                tolerance: tolerance_tva(bases.len()),
             });
         }
     }
@@ -865,14 +865,6 @@ pub fn scinder_tva(montant: Decimal, deductible_pct: Decimal) -> (Decimal, Decim
     (deductible, montant - deductible)
 }
 
-/// L'écart admis entre une TVA et son attendu base × taux : un centime par ligne
-/// de base (au moins un). **Seule** écriture de la tolérance : l'avertissement
-/// base × taux et le formulaire (Story 83-1a, taux d'une diminution, Q-1-8) la
-/// lisent.
-pub fn tolerance_base_par_taux(lignes_de_base: usize) -> Decimal {
-    dec!(0.01) * Decimal::from(lignes_de_base.max(1))
-}
-
 /// L'attendu de l'avertissement base × taux (AC-5) : [`line_vat_amount`]`(base,
 /// taux)`, puis, si `deductible_pct` est donné et inférieur à 100, sa part
 /// déductible ([`scinder_tva`]).
@@ -885,15 +877,14 @@ pub fn tva_attendue(base: Decimal, taux: Decimal, deductible_pct: Option<Decimal
 }
 
 /// La tolérance de l'avertissement base × taux (AC-5 de 81-4b) : un centime par
-/// ligne de base du groupe, au moins un — `0,01 × max(1, lignes_base)`. Partagée
-/// avec l'appariement des lignes de TVA (Story 82-4a, C-82-4a-1, C-82-4a-3) :
-/// un lien proposé ne fait jamais naître `VAT_AMOUNT_DEVIATION`.
-///
-/// Fusion des Epics 82 et 83 : la règle n'est écrite qu'une fois, dans
-/// [`tolerance_base_par_taux`] (Story 83-4a) ; ce nom la délègue, pour que
-/// l'appariement, l'avertissement et le formulaire lisent la même tolérance.
+/// ligne de base du groupe, au moins un — `0,01 × max(1, lignes_base)`. **Seule**
+/// écriture de la tolérance : l'avertissement base × taux, le formulaire (Story
+/// 83-1a, taux d'une diminution, Q-1-8) et l'appariement des lignes de TVA
+/// (Story 82-4a, C-82-4a-1, C-82-4a-3 : un lien proposé ne fait jamais naître
+/// `VAT_AMOUNT_DEVIATION`) la lisent. (À l'intégration des Epics 82 et 83, la
+/// `tolerance_base_par_taux` de 83-1a, identique, s'est fondue dans celle-ci.)
 pub fn tolerance_tva(lignes_base: usize) -> Decimal {
-    tolerance_base_par_taux(lignes_base)
+    dec!(0.01) * Decimal::from(lignes_base.max(1))
 }
 
 // ---------------------------------------------------------------------------

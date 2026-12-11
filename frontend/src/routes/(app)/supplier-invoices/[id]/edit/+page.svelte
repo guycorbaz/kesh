@@ -235,7 +235,7 @@
 {:else if invoice}
 	{#if invoice.sourceDocument}
 		<p class="mb-4 text-sm text-text-muted" data-testid="supplier-invoice-edit-document">
-			{i18nMsg('supplier-invoices-doc-label', 'Document')} : {invoice.sourceDocument.originalFilename}
+			{i18nMsg('supplier-invoices-doc-label', 'Document :')} {invoice.sourceDocument.originalFilename}
 		</p>
 	{/if}
 	<SupplierInvoiceForm

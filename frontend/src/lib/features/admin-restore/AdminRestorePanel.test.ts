@@ -226,7 +226,7 @@ describe('AdminRestorePanel — Story 31-1b', () => {
 		await importer(getByTestId, findByTestId);
 
 		const avis = await findByTestId('admin-restore-success');
-		expect(avis.textContent).toContain('2');
+		expect(avis.textContent).toMatch(/\b2\b/);
 		expect(queryByTestId('admin-restore-files-missing')).toBeNull();
 		expect(getByTestId('admin-restore-relogin')).toBeTruthy();
 		// Aucune redirection avant le clic (C-31-1-39), et plus de toast « vous allez être déconnecté ».
@@ -241,7 +241,7 @@ describe('AdminRestorePanel — Story 31-1b', () => {
 		await importer(getByTestId, findByTestId);
 
 		const avertissement = await findByTestId('admin-restore-files-missing');
-		expect(avertissement.textContent).toContain('3');
+		expect(avertissement.textContent).toMatch(/\b3\b/);
 		expect(avertissement.textContent).toContain('depuis une autre sauvegarde');
 		expect(getByTestId('admin-restore-relogin')).toBeTruthy();
 		expect(mockAuth.logout).not.toHaveBeenCalled();
@@ -698,5 +698,44 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 			unmount();
 			espion.mockRestore();
 		}
+	});
+});
+
+// Story 94-1 (#1896, D10) — le champ de fichier est dans la langue de l'interface : l'`input`
+// natif (« Choose File / No file chosen » du navigateur) est caché, un bouton et un texte traduits
+// le remplacent ; les `data-testid` et l'`id` de l'`input` restent.
+describe('AdminRestorePanel — champ de fichier traduit (Story 94-1, #1896)', () => {
+	it('l’input natif est caché ; bouton « Choisir un fichier » et « Aucun fichier choisi » visibles', () => {
+		const { getByTestId } = render(AdminRestorePanel);
+		const input = getByTestId('admin-restore-file-input') as HTMLInputElement;
+		expect(input.id).toBe('admin-restore-file');
+		expect(input.classList.contains('hidden')).toBe(true);
+		expect(getByTestId('admin-restore-choose-button').textContent?.trim()).toBe('Choisir un fichier');
+		expect(getByTestId('admin-restore-file-name').textContent?.trim()).toBe('Aucun fichier choisi');
+	});
+
+	it('le bouton ouvre le sélecteur (clic sur l’input caché) ; le nom du fichier choisi s’affiche', async () => {
+		const { getByTestId } = render(AdminRestorePanel);
+		const input = getByTestId('admin-restore-file-input') as HTMLInputElement;
+		const clic = vi.spyOn(input, 'click');
+		await fireEvent.click(getByTestId('admin-restore-choose-button'));
+		expect(clic).toHaveBeenCalledTimes(1);
+		await selectFile(input);
+		expect(getByTestId('admin-restore-file-name').textContent?.trim()).toBe('inst.keshbackup');
+	});
+
+	it('le bouton reprend l’état désactivé de l’input (import en cours)', async () => {
+		let fin: (v: never) => void = () => {};
+		mockApi.uploadFullImport.mockReturnValue(new Promise((r) => (fin = r as typeof fin)));
+		const { getByTestId, findByTestId } = render(AdminRestorePanel);
+		await selectFile(getByTestId('admin-restore-file-input') as HTMLInputElement);
+		expect((getByTestId('admin-restore-choose-button') as HTMLButtonElement).disabled).toBe(false);
+		await fireEvent.click(getByTestId('admin-restore-import-button'));
+		await fireEvent.click(await findByTestId('admin-restore-confirm'));
+		await vi.waitFor(() =>
+			expect((getByTestId('admin-restore-choose-button') as HTMLButtonElement).disabled).toBe(true),
+		);
+		expect((getByTestId('admin-restore-file-input') as HTMLInputElement).disabled).toBe(true);
+		fin(undefined as never);
 	});
 });

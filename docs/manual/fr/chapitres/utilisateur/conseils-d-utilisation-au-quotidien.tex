@@ -1,45 +1,94 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Conseils d'utilisation au quotidien}
+\section{Conseils d'utilisation au quotidien}\label{sec:conseils-quotidien}
+\keshdebuttroisparties
 
-\subsection{Routine recommandée}
+%%── 1 ──
+\subsection{La routine régulière}
 
-\paragraph{Quotidienne (5--10 min)}
+\keshconcept
+
+Une comptabilité à jour se tient par petits gestes réguliers. Ces rythmes sont des conseils~: Kesh n'en impose aucun.
+
+\keshmiseenoeuvre
+
+\noindent\textbf{Chaque jour}
+
+\begin{keshetapes}
+    \item Lisez l'\emph{Accueil} et les bandeaux sous l'en-tête.
+    \item Saisissez les écritures du jour, s'il y en a.
+\end{keshetapes}
+
+\noindent\textbf{Chaque semaine}
+
+\begin{keshetapes}
+    \item Importez les relevés dans \emph{Quotidien} → \emph{Importer des relevés} (\S\ref{sec:import-bancaire}).
+    \item Dans \emph{Mensuel} → \emph{Réconciliation}, acceptez les propositions justes (\S\ref{sec:reconciliation}).
+    \item Passez les autres transactions par une écriture manuelle (\S\ref{sec:ecriture-manuelle}).
+    \item Relisez les écritures de la semaine dans \emph{Mensuel} → \emph{Écritures}.
+    \item Émettez les factures de la semaine dans \emph{Quotidien} → \emph{Factures} (\S\ref{sec:facturation}).
+\end{keshetapes}
+
+\noindent\textbf{Chaque mois}
+
+\begin{keshetapes}
+    \item Contrôlez la balance des comptes dans \emph{Mensuel} → \emph{Rapports}.
+    \item Cherchez tout de suite la cause d'un écart suspect.
+    \item Suivez les factures échues dans \emph{Quotidien} → \emph{Échéancier}.
+    \item Rappelez les débiteurs en retard dans \emph{Quotidien} → \emph{Rappels} (\S\ref{sec:relances-user}).
+\end{keshetapes}
+
+\keshregles
+
+Kesh ne vous rappelle aucune de ces tâches (\S\ref{sec:ce-que-fait-kesh}).
+
+%%── 2 ──
+\subsection{La fin d'exercice}
+
+\keshconcept
+
+La fin d'exercice arrête les comptes de l'année. Elle passe par des contrôles, la clôture et l'export, puis par l'exercice suivant.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans \emph{Administration} → \emph{Exercices comptables}, cliquez sur l'icône \emph{Préparer la clôture} de l'exercice (\S\ref{sec:preparer-cloture}). Son nom s'affiche au survol.
+    \item Corrigez ce que les contrôles signalent.
+    \item Faites une \emph{Sauvegarde complète}, ou demandez-la à l'administrateur.
+    \item Sur la ligne de l'exercice, cliquez sur l'icône \emph{Clôturer}. Elle reste grisée tant qu'un exercice plus ancien est ouvert.
+    \item Consultez et exportez les rapports de l'exercice (\S\ref{sec:rapports-exports}).
+    \item Dans \emph{Administration} → \emph{Export global}, cliquez sur \emph{Lancer l'export}, si vous êtes Comptable ou Administrateur (\S\ref{sec:exports}).
+    \item Rangez l'export et les sauvegardes sur un support que vous conservez dix ans.
+    \item Dans \emph{Administration} → \emph{Exercices comptables}, cliquez sur \emph{Nouvel exercice}.
+    \item Avec l'administrateur, essayez de restaurer une sauvegarde.
+\end{keshetapes}
+
+\keshregles
+
 \begin{itemize}
-    \item Vérifier les notifications.
-    \item Saisir les écritures du jour (s'il y en a).
+    \item Qui clôture, qui rouvre, et ce que la clôture produit~: \S\ref{sec:ce-que-fait-kesh}. La conservation légale reste à vous (\S\ref{sec:responsabilite-utilisateur}).
+    \item Faites l'essai de restauration sur une installation de test, jamais sur celle qui tient vos livres. \emph{Restaurer / Importer} remplace toute l'installation. Le manuel d'administration décrit l'essai, au chapitre \emph{Sauvegarde et restauration}. % R008
 \end{itemize}
 
-\paragraph{Hebdomadaire (30--60 min)}
-\begin{itemize}
-    \item Importer les relevés bancaires de la semaine.
-    \item Réconcilier les nouveaux mouvements (acceptation des propositions auto + manuelle pour le reste).
-    \item Relire les écritures saisies dans la semaine.
-    \item Émettre les factures de la semaine.
-\end{itemize}
+%%── 3 ──
+\subsection{Bien saisir}
 
-\paragraph{Mensuelle (2--4 h)}
-\begin{itemize}
-    \item Pointage du bilan et du compte de résultat.
-    \item Génération des rapports d'analyse.
-    \item Suivi des impayés (rappels de factures en retard).
-\end{itemize}
+\keshconcept
 
-\paragraph{Annuelle (1--2 jours)}
-\begin{itemize}
-    \item Contrôles préalables (\emph{Préparer la clôture}, \S\ref{sec:preparer-cloture}), puis clôture de l'exercice (génération bilan, P\&L, balance définitifs).
-    \item Génération de l'export ZIP de souveraineté.
-    \item Archivage légal 10 ans.
-    \item Création du nouvel exercice.
-    \item Test de restauration de sauvegarde (avec l'administrateur).
-\end{itemize}
+Une saisie soignée rend les rapports lisibles et la réconciliation plus sûre. Ces conseils ne sont pas des règles de Kesh, sauf la référence du paiement.
 
-\subsection{Bonnes pratiques}
+\keshmiseenoeuvre
 
 \begin{itemize}
-    \item Saisissez les écritures \textbf{le plus tôt possible}, idéalement le jour même de la transaction.
-    \item Utilisez des libellés \textbf{descriptifs et standardisés} : facilite la recherche et la lecture des rapports.
-    \item Faites figurer le \textbf{numéro de la facture} dans la référence du paiement~: c'est lui que la réconciliation compare à la référence de la transaction.
-    \item Vérifiez votre balance mensuellement : tout écart suspect doit être investigué immédiatement.
-    \item Gardez votre plan comptable \textbf{simple et stable}. Évitez de créer des sous-comptes inutiles : ils alourdissent l'analyse.
+    \item Saisissez chaque écriture tôt, le jour même si possible.
+    \item Écrivez des libellés clairs et réguliers. La recherche et les rapports se lisent mieux.
+    \item Gardez un plan comptable simple et stable. Évitez les sous-comptes inutiles~: ils alourdissent l'analyse.
+    \item Faites figurer le numéro de la facture dans la référence du paiement.
 \end{itemize}
 
+\keshregles
+
+\begin{itemize}
+    \item La réconciliation compare la référence du paiement à la facture. Pour une facture client, une référence qui contient le numéro de la facture compte pleinement~; un début commun d'au moins quatre caractères compte à moitié. Pour une facture fournisseur, la référence doit égaler en entier la référence de paiement de la facture, ou le numéro du fournisseur. Elle doit compter six caractères alphanumériques au moins. Pour une facture fournisseur, Kesh ignore aussi les espaces et les majuscules. % R007
+\end{itemize}
+
+\keshfintroisparties

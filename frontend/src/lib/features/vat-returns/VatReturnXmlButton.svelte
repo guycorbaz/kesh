@@ -56,7 +56,7 @@
 			<VatXmlReport {report} testIdPrefix="vat-returns-xml" />
 		</div>
 		{#if report.matchesFiledSha256 === false}
-			<p class="rounded border border-amber-500 bg-amber-50 p-3 text-sm" role="status" data-testid="vat-returns-xml-hash-differs">
+			<p class="rounded border border-warning bg-warning-soft p-3 text-sm" role="status" data-testid="vat-returns-xml-hash-differs">
 				{i18nMsg(
 					'vat-returns-xml-hash-differs',
 					'Ce fichier n’a plus exactement l’empreinte de celui que vous avez déposé (Kesh a été mis à jour depuis) ; le fichier que vous avez envoyé à l’AFC fait foi — gardez-le, ou joignez-le au dépôt comme pièce.',

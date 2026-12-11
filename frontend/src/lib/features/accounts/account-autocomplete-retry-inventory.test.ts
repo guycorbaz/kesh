@@ -16,6 +16,11 @@
  * `onRetry=` ; les écrans neufs de l'Epic 82 (dialogue des attributs de ligne, codes TVA par
  * défaut, recodage, appariement, revue des prestataires) n'emploient pas `AccountAutocomplete`
  * (recompté à la fusion) : l'inventaire reste de dix balises dans huit fichiers.
+ *
+ * Fusion de l'Epic 82 dans l'Epic 83 (2026-12-08) : les écrans de l'Epic 83 (formulaire de
+ * décompte, concordance, export XML, page `/vat`) ne montent ni `AccountAutocomplete`, ni
+ * `JournalEntryForm`, `VatAssistant` ou `ConversionAssistant` (recompté par `grep` sur
+ * `src/` à la fusion) : l'inventaire reste de dix balises dans huit fichiers.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';

@@ -61,7 +61,7 @@ describe('délais', () => {
 		expect(vatAnnualDeadlineText(d)).toBe(
 			'Corrections au plus tard dans le décompte du 01.04.2026 au 30.06.2026 (dû le 31.08.2026) ; année finalisée par l’AFC le 28.08.2026',
 		);
-		expect(vatAnnualDeadlineFiscalYear(d)).toBe('Exercice 2025');
+		expect(vatAnnualDeadlineFiscalYear(d)).toBe('« Exercice 2025 »');
 		expect(vatAnnualDeadlineFiscalYear({ ...d, fiscalYearName: null, assumedFiscalYearEnd: true })).toBe(
 			'Exercice supposé clos le 31.12.2025',
 		);
@@ -113,10 +113,12 @@ describe('blocages', () => {
 });
 
 describe('notices', () => {
-	it('les huit codes traduits, jamais le code brut', () => {
+	it('les neuf codes traduits, jamais le code brut', () => {
 		const cas: [string, Record<string, unknown>, string][] = [
 			['PERIOD_REOPENED', { periods: [{ period: 2, declaredDelta: [] }] }, 'Périodes rouvertes (2)'],
-			['FISCAL_YEAR_OPEN', { fiscalYearName: 'Ex 2025' }, 'L’exercice Ex 2025 n’est pas clos'],
+			// Story 84-7 (AC-12) : la phrase de l'écran, non celle du serveur.
+			['CORRECTION_DRAFT_ORPHANED', { periods: [{ period: 2, returnId: 41 }] }, 'devenus sans objet (périodes 2)'],
+			['FISCAL_YEAR_OPEN', { fiscalYearName: 'Ex 2025' }, '« Ex 2025 » n’est pas clos'],
 			['CORRECTION_DEADLINE_PASSED', { filingDue: '2026-08-31' }, 'dû le 31.08.2026, art. 72 LTVA'],
 			['PERIOD_FINALIZED', { finalizedOn: '2026-08-28' }, 'finalisée depuis le 28.08.2026'],
 			['PERIOD_SPLIT_MISMATCH', { boxes: [200, 302] }, 'aux chiffres 200, 302'],

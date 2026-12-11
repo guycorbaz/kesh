@@ -44,7 +44,6 @@ pub mod texte_pdf;
 pub mod trial_balance;
 #[cfg(test)]
 mod vat_form_fixture;
-pub mod vat_report;
 
 pub use account_summary::{AccountSummary, generate as generate_account_summary};
 pub use aged_receivables::{
@@ -64,7 +63,10 @@ pub use groupes::{
     ArbreComptes, AvecGroupes, Grouping, LigneBalanceGroupee, LigneRapport, NiveauDetail,
     OptionsGroupes, PositionSousTotal, SectionsBilan, SectionsResultat,
 };
-pub use homepage_summary::{HomepageSummary, generate as generate_homepage_summary};
+pub use homepage_summary::{
+    FiscalYearChoice, HomepageSummary, generate as generate_homepage_summary,
+    generate_for as generate_homepage_summary_for,
+};
 pub use income_statement::{IncomeStatement, generate as generate_income_statement};
 pub use journal_report::{
     JournalEntryLineRow, JournalEntryRow, JournalReport, JournalSection,
@@ -73,7 +75,6 @@ pub use journal_report::{
 pub use pdf::render_general_ledger_pdf;
 pub use period::ReportPeriod;
 pub use trial_balance::{TrialBalance, TrialBalanceRow, generate as generate_trial_balance};
-pub use vat_report::{VatReport, VatReportRow, generate as generate_vat_report};
 
 // Story 9-2a — re-exports PDF & CSV
 pub use csv::{
@@ -95,10 +96,6 @@ pub use pdf::{
     render_grouped_balance_sheet_pdf, render_grouped_income_statement_pdf,
     render_grouped_trial_balance_pdf,
 };
-
-// Story 11-2 — re-exports rapport TVA
-pub use csv::render_vat_report_csv;
-pub use pdf::{VatPdfLabels, render_vat_report_pdf};
 
 // Story 19-6a — rapports analytiques par projet
 pub use csv::render_project_expenses_csv;

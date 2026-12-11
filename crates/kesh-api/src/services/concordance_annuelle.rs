@@ -20,8 +20,8 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::vat_annual::{
-    BaseDePeriode, Blocage, DelaiDeCorrection, ExerciceResume, FaitsDesNotices, PeriodeRouverte,
-    Preparation, VersionResume, chiffres_compares, delais_de_correction,
+    BaseDePeriode, Blocage, BrouillonOrphelin, DelaiDeCorrection, ExerciceResume, FaitsDesNotices,
+    PeriodeRouverte, Preparation, VersionResume, chiffres_compares, delais_de_correction,
     delta_declare_de_la_periode, ecart_de_ventilation, entree_de_la_periode, est_sans_difference,
     instantane_de_la_concordance, lignes_du_delta, modifiee_depuis_la_concordance, notices,
     periode_de_l_annee, periodes_requises, preparation, somme_des_instantanes,
@@ -336,12 +336,21 @@ fn notice_traduite(n: &kesh_core::accounting::vat_annual::NoticeConcordance) -> 
                 ),
             )
         }
+        a::NOTICE_CORRECTION_DRAFT_ORPHANED => {
+            let p = liste("periods");
+            (
+                vec![("periods", p.clone())],
+                format!(
+                    "Brouillons rectificatifs devenus sans objet (périodes {p}) : la concordance a déclaré les corrections de ces périodes et les a regelées ; ces brouillons ne se déposent plus. Supprimez-les ; si une correction reste à faire, rouvrez la période."
+                ),
+            )
+        }
         a::NOTICE_FISCAL_YEAR_OPEN => {
             let nom = n.params["fiscalYearName"].as_str().unwrap_or_default().to_string();
             (
                 vec![("name", nom.clone())],
                 format!(
-                    "L'exercice {nom} n'est pas clos : la concordance annuelle s'établit après la clôture des comptes."
+                    "« {nom} » n'est pas clos : la concordance annuelle s'établit après la clôture des comptes."
                 ),
             )
         }
@@ -412,6 +421,20 @@ pub async fn notices_de_la_concordance(
     aujourd_hui: NaiveDate,
     rouvertes: Vec<PeriodeRouverte>,
 ) -> Result<(Vec<Notice>, Vec<DelaiDeCorrection>), AppError> {
+    notices_de_la_concordance_avec(conn, acces, c, aujourd_hui, rouvertes, Vec::new()).await
+}
+
+/// [`notices_de_la_concordance`] avec les brouillons rectificatifs rendus
+/// orphelins par la regel (Story 84-7, AC-8) : non vides au seul dépôt de la
+/// concordance ([`notices_du_depot_in_tx`]).
+async fn notices_de_la_concordance_avec(
+    conn: &mut MySqlConnection,
+    acces: &ContexteAcces,
+    c: &ConcordanceCalculee,
+    aujourd_hui: NaiveDate,
+    rouvertes: Vec<PeriodeRouverte>,
+    brouillons_orphelins: Vec<BrouillonOrphelin>,
+) -> Result<(Vec<Notice>, Vec<DelaiDeCorrection>), AppError> {
     let company_id = acces.company_id();
     let exercices = exercices_sur(conn, company_id).await?;
     let (_, annees) = vat_settings::load_for_company_on(conn, company_id).await?;
@@ -429,6 +452,7 @@ pub async fn notices_de_la_concordance(
     );
     let n = notices(&FaitsDesNotices {
         rouvertes,
+        brouillons_orphelins,
         exercices: &exercices,
         year: c.reglage.year,
         delais: &delais,
@@ -568,14 +592,27 @@ pub async fn creer_concordance_in_tx(
 /// `declaredDelta` lu dans l'instantané déposé (ce qui a été envoyé au portail,
 /// jamais le recalcul) ; les autres notices viennent du recalcul s'il a eu
 /// lieu, sinon seule celle du portail s'y ajoute.
+///
+/// Story 84-7 (AC-8) : `orphelins` — les brouillons rectificatifs des versions
+/// regelées ([`brouillons_orphelins_in_tx`]) — donne la notice
+/// `CORRECTION_DRAFT_ORPHANED`, rangée après `PERIOD_REOPENED`.
 pub async fn notices_du_depot_in_tx(
     tx: &mut Transaction<'_, MySql>,
     acces: &ContexteAcces,
     calcul: Option<&ConcordanceCalculee>,
     instantane: &InstantaneDecompte,
     regelees: &[VatReturnRecord],
+    orphelins: &[VatReturnRecord],
     aujourd_hui: NaiveDate,
 ) -> Result<Vec<Notice>, AppError> {
+    let mut brouillons_orphelins = Vec::new();
+    for o in orphelins {
+        brouillons_orphelins.push(BrouillonOrphelin {
+            period: u32::try_from(o.period)
+                .map_err(|_| AppError::Internal(format!("vat_returns {} : période", o.id)))?,
+            return_id: o.id,
+        });
+    }
     let mut rouvertes = Vec::new();
     for r in regelees {
         let period = u32::try_from(r.period)
@@ -590,13 +627,19 @@ pub async fn notices_du_depot_in_tx(
         });
     }
     match calcul {
-        Some(c) => Ok(
-            notices_de_la_concordance(tx, acces, c, aujourd_hui, rouvertes)
-                .await?
-                .0,
-        ),
+        Some(c) => Ok(notices_de_la_concordance_avec(
+            tx,
+            acces,
+            c,
+            aujourd_hui,
+            rouvertes,
+            brouillons_orphelins,
+        )
+        .await?
+        .0),
         None => Ok(notices(&FaitsDesNotices {
             rouvertes,
+            brouillons_orphelins,
             year: instantane.period.year,
             ..FaitsDesNotices::default()
         })
@@ -604,6 +647,33 @@ pub async fn notices_du_depot_in_tx(
         .map(notice_traduite)
         .collect()),
     }
+}
+
+/// Story 84-7 (AC-8, AC-9) : les brouillons rectificatifs (`correction`,
+/// `draft`) dont la version remplacée vient d'être **regelée** par le dépôt de
+/// la concordance (C-0-16) — devenus sans objet. Lus sur la transaction du
+/// dépôt, après `mark_reopened_refiled_in_tx` : les versions de l'année sont
+/// déjà verrouillées au rang 4 par `lock_for_filing_in_tx` d'un `annual`
+/// (A-1) ; aucun verrou neuf. Société de la session seule.
+pub async fn brouillons_orphelins_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    year: i32,
+    regelees: &[VatReturnRecord],
+) -> Result<Vec<VatReturnRecord>, AppError> {
+    if regelees.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: BTreeSet<i64> = regelees.iter().map(|r| r.id).collect();
+    Ok(vat_returns::list_by_year_on(tx, company_id, year)
+        .await?
+        .into_iter()
+        .filter(|r| {
+            r.kind == VatReturnKind::Correction.as_str()
+                && r.status == VatReturnStatus::Draft.as_str()
+                && r.supersedes_id.is_some_and(|s| ids.contains(&s))
+        })
+        .collect())
 }
 
 /// L'ensemble `(période, returnId, révision)` des bases comptées.

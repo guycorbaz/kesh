@@ -728,6 +728,45 @@ const APPELANTS_LIEN_GROUPE: [(&str, &str); 2] = [
 /// L'appel de l'aide de lien.
 const APPEL_LIEN_GROUPE: &str = "unlink_group_transaction_in_tx(";
 
+/// #1452 — le corps contient l'appel **qualifié** `bank_accounts::ensure_open_in_tx(`
+/// (le préfixe `super::` ou `crate::repositories::` reste admis : le jeton est un
+/// suffixe de chemin). Le caractère qui précède `bank_accounts::` n'est pas un
+/// identifiant : `foo_bank_accounts::…` ne compte pas, pas plus qu'une homonyme
+/// (`autre::ensure_open_in_tx(`), un suffixe (`foo_ensure_open_in_tx(`) ou une
+/// méthode (`.ensure_open_in_tx(`).
+fn contient_garde_qualifiee(corps: &str) -> bool {
+    const JETON: &str = "bank_accounts::ensure_open_in_tx(";
+    corps.match_indices(JETON).any(|(p, _)| {
+        !corps[..p]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+    })
+}
+
+/// #1452 — sondes de [`contient_garde_qualifiee`] : les formes qui ne sont pas la
+/// garde rougissent, les deux formes qualifiées passent.
+#[test]
+fn la_garde_du_compte_clos_se_juge_par_chemin() {
+    for faux in [
+        "autre::ensure_open_in_tx(tx)",
+        "foo_ensure_open_in_tx(tx)",
+        "x.ensure_open_in_tx(tx)",
+        "ensure_open_in_tx(tx)",
+        "foo_bank_accounts::ensure_open_in_tx(tx)",
+        "ensure_open_in_tx(tx) // bank_accounts:: plus loin",
+    ] {
+        assert!(!contient_garde_qualifiee(faux), "{faux}");
+    }
+    for vrai in [
+        "super::bank_accounts::ensure_open_in_tx(tx)",
+        "bank_accounts::ensure_open_in_tx(tx)",
+        "crate::repositories::bank_accounts::ensure_open_in_tx(tx)",
+    ] {
+        assert!(contient_garde_qualifiee(vrai), "{vrai}");
+    }
+}
+
 /// Les fautes de l'inventaire des appelants de l'aide de lien : tout appelant
 /// hors de `attendus`, toute entrée de `attendus` sans appel, et tout appel que
 /// `bank_accounts::ensure_open_in_tx(` ne précède pas dans le corps de son
@@ -747,6 +786,9 @@ const APPEL_LIEN_GROUPE: &str = "unlink_group_transaction_in_tx(";
 /// - (iii) la définition est écartée sur le texte qui précède le jeton
 ///   (`ends_with("fn")`) : un appel écrit juste après le mot `fn` d'une autre
 ///   construction le serait aussi.
+/// - (iv) **#1452** : la garde est jugée **par chemin** (`bank_accounts::ensure_open_in_tx(`,
+///   précédé ou non de `super::` ou `crate::repositories::`), non par résolution
+///   d'import : un `use … as alias` n'est pas reconnu (il rougirait, jamais l'inverse).
 fn fautes_des_appelants_du_lien(
     sources: &[(String, String)],
     attendus: &[(&str, &str)],
@@ -771,7 +813,7 @@ fn fautes_des_appelants_du_lien(
                 continue;
             };
             vus.insert((fichier.clone(), nom.clone()));
-            if !masque[*de..p].contains("ensure_open_in_tx(") {
+            if !contient_garde_qualifiee(&masque[*de..p]) {
                 fautes.push(format!(
                     "{fichier}::{nom} : l'appel de l'aide de lien n'est précédé d'aucun \
                      bank_accounts::ensure_open_in_tx("
@@ -875,7 +917,7 @@ fn the_group_unlink_caller_inventory_reports_each_fault_on_built_cases() {
     let garde_masquee = base.replacen(
         "super::bank_accounts::ensure_open_in_tx(tx, c, b).await?;",
         "// super::bank_accounts::ensure_open_in_tx(tx, c, b) en commentaire\n\
-         let _ = \"ensure_open_in_tx(\";",
+         let _ = \"bank_accounts::ensure_open_in_tx(\";",
         1,
     );
     assert_ne!(garde_masquee, base, "montage du cas masqué");
@@ -886,6 +928,23 @@ fn the_group_unlink_caller_inventory_reports_each_fault_on_built_cases() {
              bank_accounts::ensure_open_in_tx("
         )],
         "garde seulement en commentaire et en chaîne"
+    );
+    // #1452 (revue P1, L2) — une homonyme `autre::ensure_open_in_tx(` n'est pas la garde :
+    // le branchement de `fautes_des_appelants_du_lien` juge par chemin (remettre
+    // `contains("ensure_open_in_tx(")` rendrait ce cas vert).
+    let homonyme = base.replacen(
+        "super::bank_accounts::ensure_open_in_tx(tx, c, b).await?;",
+        "autre::ensure_open_in_tx(tx, c, b).await?;",
+        1,
+    );
+    assert_ne!(homonyme, base, "montage du cas homonyme");
+    assert_eq!(
+        jouer(homonyme),
+        vec![format!(
+            "{fichier}::cancel_in_tx : l'appel de l'aide de lien n'est précédé d'aucun \
+             bank_accounts::ensure_open_in_tx("
+        )],
+        "homonyme d'un autre chemin"
     );
     // Un bras classé qui n'appelle plus l'aide.
     let sans_appel = base.replacen("unlink_group_transaction_in_tx(tx, c, bt).await?;", "", 1);

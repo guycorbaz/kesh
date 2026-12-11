@@ -17,9 +17,24 @@ COMPOSE="$SCRIPTS_DIR/../docker-compose.dev.yml"
 
 # Sous /tmp : la racine jetable doit y être.
 WORK=$(mktemp -d /tmp/recette-montee-test.XXXXXX)
-trap 'rm -rf "$WORK"' EXIT
 
 ECHECS=0
+# Un arrêt avant le résumé (une commande en échec sous `set -e`) est compté comme UN échec,
+# avec la dernière ligne de la sortie du script éprouvé : le test n'est jamais muet (#1547).
+RESUME_ECRIT=0
+fin_du_test() {
+  local rc=$?
+  trap - EXIT
+  if [ "$RESUME_ECRIT" != 1 ]; then
+    ECHECS=$((ECHECS + 1))
+    echo "    ✗ arrêt avant le résumé (code $rc), dernière ligne de la sortie : $(tail -1 "${FX:-/dev/null}/sortie" 2>/dev/null || true)"
+    echo "❌ $ECHECS assertion(s) en échec"
+    rc=1
+  fi
+  rm -rf "$WORK"
+  exit "$rc"
+}
+trap fin_du_test EXIT
 fail() { echo "    ✗ $*"; ECHECS=$((ECHECS + 1)); }
 ok()   { echo "    ✓ $*"; }
 
@@ -195,7 +210,9 @@ chemin=${chemin%%\?*}
 migre=$(cat "$FX/migre" 2>/dev/null || echo non)
 reponse='{"id":1,"version":1,"status":"x","remainingAmount":"1.00"}'
 code=200
-# Story 49-1d : les pièces, leurs PDF, l'avoir, le groupe, le rapport TVA.
+# Story 49-1d : les pièces, leurs PDF, l'avoir, le groupe. Story 83-6 (AC-5, 2026-12-08) : l'ancien
+# rapport par taux (`/reports/vat`) n'est plus servi ni sondé ; la sonde du décompte
+# (`/vat-periods/{année}`) l'est, après la montée.
 case "$methode /$chemin" in
   "POST /api/v1/invoices")
     n=$(( $(cat "$FX/compteur-factures" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FX/compteur-factures"
@@ -236,18 +253,25 @@ case "$methode /$chemin" in
       [ "${ECART_VIDE:-}" != api ] || reponse=$(printf '%s' "$reponse" | jq -c '.vatBreakdown = null')
       # Revue P3 (E-P3-3) : une valeur d'avant de `api` changée sous le seul binaire de l'import.
       if [ "${ECART_IMPORT:-}" = api ] && binaire_import; then reponse=$(printf '%s' "$reponse" | jq -c '.status = "importé"'); fi
+      # Revue P1 (B1) : un document de plus dans `api` (deux objets dans la même réponse) — porté ici
+      # par la Story 83-6 (C-6-5), la réponse qui le portait (`/reports/vat`) n'existant plus.
+      [ "${ECART_NB:-}" != api ] || reponse="$reponse$reponse"
     fi ;;
   "GET /api/v1/credit-notes/"[0-9]*)
     n=${chemin##*/}
     reponse="{\"id\":$n,\"creditNoteNumber\":\"AV-$n\",\"lines\":[{\"description\":\"Conseil\"}]}" ;;
   "POST /api/v1/bank-imports/manual") : > "$FX/releve-saisi"; reponse='{"id":2}' ;;
   "POST /api/v1/reconciliation/accept") reponse='{"accepted":[{"id":1}],"failed":[]}' ;;
-  "GET /api/v1/reports/vat")
-    if [ "${TVA_VIDE:-non}" = oui ]; then base=0.00; else base=1000.00; fi
-    reponse="{\"totalBaseHt\":\"$base\",\"totalVatDue\":\"81.00\",\"rows\":[{\"rate\":\"8.10\",\"baseHt\":\"$base\"}]}"
-    [ "$migre" != oui ] || [ "${ECART_ANCIEN:-}" != api ] || reponse=$(printf '%s' "$reponse" | jq -c '.totalVatDue = "81.05"')
-    # Revue P1 (B1) : un document de plus dans `api` (deux objets dans la même réponse).
-    [ "$migre" != oui ] || [ "${ECART_NB:-}" != api ] || reponse="$reponse$reponse" ;;
+  "GET /api/v1/vat-periods/"[0-9]*)
+    # Story 83-6 (AC-5) : la sonde du décompte. `SONDE_TVA` : 200 (défaut), 409, 500, html, autre409.
+    annee=${chemin##*/}
+    case "${SONDE_TVA:-200}" in
+      200) reponse="{\"year\":$annee,\"periods\":[]}" ;;
+      409) code=409; reponse='{"error":{"code":"VAT_FORM_UNAVAILABLE","reason":"YEAR_NOT_CONFIGURED"}}' ;;
+      autre409) code=409; reponse='{"error":{"code":"CONFLICT"}}' ;;
+      500) code=500; reponse='{"error":{"code":"INTERNAL_ERROR"}}' ;;
+      html) reponse='<!doctype html><title>Kesh</title>' ;;
+    esac ;;
 esac
 # Un refus de l'API sur un chemin choisi : `--fail-with-body` rend alors 22.
 if [ -n "${API_ECHEC:-}" ]; then
@@ -414,6 +438,15 @@ lancer() {
     bash "$DEPOT/scripts/recette-montee.sh" "$@" > "$FX/sortie" 2>&1 || RC=$?
 }
 sortie_dit() { /usr/bin/grep -qF -- "$1" "$FX/sortie"; }
+# Le dossier que le script nomme à sa dernière ligne (« dossier <chemin> »), vide s'il a refusé
+# avant de l'écrire. Elle ne fait que lire, sans tube sous `set -e` : `fail` appelé ici
+# tournerait en sous-shell, il reste chez l'appelant.
+dossier_de_la_sortie() {
+  local l
+  l=$(/usr/bin/grep -oE 'dossier .*$' "$FX/sortie" || true)
+  l=$(tail -1 <<<"$l")
+  echo "${l#dossier }"
+}
 
 # Refus attendu, ZÉRO appel docker et curl.
 refuse() {
@@ -489,6 +522,12 @@ avec --port-base "$PRIS"; refuse "port-base pris" "${AV[@]}"
 avec --port-base "$((PRIS - 1))"; refuse "--port-base + 1 pris, avec --import" "${AV[@]}" --import
 kill "$ECOUTE" 2>/dev/null; wait "$ECOUTE" 2>/dev/null || true
 
+echo "  un refus avant « dossier » n'arrête pas le test avant son résumé (#1547)"
+preparer "N=1"
+lancer "${BASE_ARGS[@]}" --option-inconnue
+D=$(dossier_de_la_sortie)
+[ "$RC" -eq 2 ] && [ -z "$D" ] && ok "option inconnue : refus (code 2), aucun dossier, le test continue" || fail "option inconnue : code $RC, dossier « $D »"
+
 echo "  dossier jetable"
 RC2=0
 preparer "N=1"
@@ -560,6 +599,15 @@ echo "  chaque appel curl est borné dans le temps (revue P2, L7)"
 nb_curl=$(/usr/bin/grep -c '^ARGV ' "$FX/curl.log" || true)
 sans_borne=$(/usr/bin/grep '^ARGV ' "$FX/curl.log" | /usr/bin/grep -vc -- '--max-time' || true)
 [ "$nb_curl" -gt 10 ] && [ "$sans_borne" -eq 0 ] && ok "$nb_curl appels, tous à --max-time" || fail "$sans_borne appel(s) sur $nb_curl sans --max-time"
+# #960 point 10 : la VALEUR, non la seule présence. L'export et l'import du .keshbackup portent 600 s.
+for chemin in full-export full-import; do
+  l=$(/usr/bin/grep -E "^ARGV .*/api/v1/admin/$chemin( |$)" "$FX/curl.log" | head -1 || true)
+  case "$l" in
+    *" --max-time 600 "*) ok "$chemin : --max-time 600" ;;
+    "") fail "$chemin : aucun appel curl" ;;
+    *) fail "$chemin : délai autre que 600 s : $l" ;;
+  esac
+done
 echo "  chemin nominal, six phases"
 [ "$RC" -eq 0 ] && ok "code 0" || { fail "code $RC"; tail -5 "$FX/sortie"; }
 for p in "phase 1" "phase 2" "phase 3" "phase 4" "phase 5" "phase 6"; do sortie_dit "▶ $p" && ok "$p jouée" || fail "$p"; done
@@ -586,7 +634,7 @@ ordre_rendus=$(awk '/^stop kesh-recette-image-/ {n++; print "stop" n} /^GET imag
   && ok "aucun rendu de l'image après l'arrêt du conteneur du retour" || fail "un rendu après l'arrêt du retour : $ordre_rendus"
 
 echo "  environnement fermé du binaire"
-D=$(/usr/bin/grep -oE 'dossier .*$' "$FX/sortie" | tail -1 | sed 's/^dossier //')
+D=$(dossier_de_la_sortie)
 case "$D" in "$WORK/jetable/"*) ok "dossier sous la racine jetable" ;; *) fail "dossier : $D" ;; esac
 noms=$(cut -d= -f1 "$FX/binaire-env.txt" | /usr/bin/grep -vxE 'PWD|SHLVL|_|OLDPWD' | LC_ALL=C sort | tr '\n' ' ')
 attendu="DATABASE_URL HOME KESH_ADMIN_BACKUP_DIR KESH_ADMIN_PASSWORD KESH_ADMIN_USERNAME KESH_COOKIE_SECURE KESH_DOCUMENTS_DIR KESH_HOST KESH_INBOX_DIR KESH_JWT_SECRET KESH_LOCALES_DIR KESH_PORT KESH_SMTP_FROM KESH_SMTP_HOST KESH_SMTP_PASSWORD KESH_SMTP_USER KESH_STATIC_DIR PATH "
@@ -721,7 +769,7 @@ echo "  S1 à S4 : --diff-attendu n'admet qu'un ajout (D2)"
 scenario "S1 colonne ajoutée à invoice_lines, nommée" 0 "" ECART=invoice_lines -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 [ -s "$FX/mutool.log" ] && ok "S1 : le mutool factice est appelé" || fail "S1 : mutool factice jamais appelé"
 scenario "S2 valeur d'avant changée dans invoice_lines, nommée" 12 invoice_lines ECART_ANCIEN=invoice_lines -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
-scenario "S3a clé d'avant changée dans api (rapport TVA compris), nommée" 12 "api (valeurs d'avant changées" ECART_ANCIEN=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
+scenario "S3a clé d'avant changée dans api, nommée" 12 "api (valeurs d'avant changées" ECART_ANCIEN=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 scenario "S3b clé ajoutée à api, nommée" 0 "" ECART=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 scenario "S3c objet devenu scalaire dans api, nommée" 12 "api (valeurs d'avant changées" ECART_TYPE=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 scenario "S3d tableau vide devenu null dans api, nommée" 12 "api (valeurs d'avant changées" ECART_VIDE=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
@@ -752,13 +800,18 @@ scenario "S16e valeur d'avant de api changée par l'import, nommée" 15 "api (va
 echo "  S17 : la ligne finale dit ce qui a été joué (revue P3, E-P3-2)"
 echo 'true' > "$WORK/kesh-gate-logs/verifs-vert.sh"
 scenario "S17a import et crochet joués" 0 "vert ; phase 3 : jouée ; import : joué ; crochet : joué en phases 2 et 5" -- "${BASE_ARGS[@]}" --import --apres "$WORK/kesh-gate-logs/verifs-vert.sh"
-D=$(/usr/bin/grep -oE 'dossier .*$' "$FX/sortie" | tail -1 | sed 's/^dossier //')
+D=$(dossier_de_la_sortie)
 /usr/bin/grep -qx "vert ; phase 3 : jouée ; import : joué ; crochet : joué en phases 2 et 5 ; --diff-attendu : migrations" "$D/journal/verdict" \
   && ok "S17a : \$L/verdict écrit" || fail "S17a : verdict « $(cat "$D/journal/verdict" 2>/dev/null) »"
 # S18 (passe ciblée de la revue P3, LOW-3) : `identite.txt` porte l'empreinte du binaire joué.
+# Il relit le `$D` de S17a et le dit s'il manque (#1556) : il ne lit jamais un chemin vide.
 EMPREINTE=$(sha256sum < "$DEPOT/target/debug/kesh-api" | cut -d' ' -f1)
-/usr/bin/grep -q "^$EMPREINTE  " "$D/journal/identite.txt" \
-  && ok "S18 identite.txt : empreinte du binaire relevée" || fail "S18 identite.txt : « $(cat "$D/journal/identite.txt" 2>/dev/null) »"
+if [ -z "$D" ] || [ ! -d "$D/journal" ]; then
+  fail "S18 : S17a n'a pas posé son dossier"
+else
+  /usr/bin/grep -q "^$EMPREINTE  " "$D/journal/identite.txt" \
+    && ok "S18 identite.txt : empreinte du binaire relevée" || fail "S18 identite.txt : « $(cat "$D/journal/identite.txt" 2>/dev/null) »"
+fi
 scenario "S17b ni import ni crochet : dit NON JOUÉ" 0 "vert ; phase 3 : jouée ; import : NON JOUÉ ; crochet : NON JOUÉ" -- "${BASE_ARGS[@]}"
 echo "  S6, S7, S14 : rendus (D4 b, D5)"
 scenario "S6 trame différente, texte égal" 16 "F4 : page 1, trame différente" RENDU_ECART=oui -- "${BASE_ARGS[@]}"
@@ -779,7 +832,11 @@ scenario "S10 aucun avoir" 11 "avoir absent" NB_AVOIRS=0 -- "${BASE_ARGS[@]}"
 scenario "S10 aucun compte principal" 11 "compte bancaire principal" PRINCIPAL=0 -- "${BASE_ARGS[@]}"
 scenario "S10 compte principal non lié au 1020" 11 "compte bancaire principal" LIEN_1020=0 -- "${BASE_ARGS[@]}"
 scenario "S10 aucun compte d'arrondi" 11 "différences d'arrondi" ARRONDI_COMPTE=null -- "${BASE_ARGS[@]}"
-scenario "S10 rapport TVA vide" 11 "rapport TVA sans chiffre d'affaires" TVA_VIDE=oui -- "${BASE_ARGS[@]}"
+echo "  S19 : sonde du décompte de la TVA après la montée (Story 83-6, AC-5)"
+scenario "S19a sonde en 409 VAT_FORM_UNAVAILABLE : passe" 0 "" SONDE_TVA=409 -- "${BASE_ARGS[@]}"
+scenario "S19b sonde en 500 : échec" 12 "sonde du décompte : HTTP 500" SONDE_TVA=500 -- "${BASE_ARGS[@]}"
+scenario "S19c sonde en 200 avec une page HTML (repli du routeur) : échec" 12 "sonde du décompte : HTTP 200 sans la liste" SONDE_TVA=html -- "${BASE_ARGS[@]}"
+scenario "S19d sonde en 409 d'un autre code : échec" 12 "d'un autre code que VAT_FORM_UNAVAILABLE" SONDE_TVA=autre409 -- "${BASE_ARGS[@]}"
 echo "  S11 : mutool exigé (D9)"
 preparer "N_REEL=1"
 RC=0
@@ -855,7 +912,7 @@ preparer "N_REEL=1"
 RC=0
 DOCKER_HOST=tcp://sonde.invalid:2375 KESH_DOCKER="$FX/docker" KESH_CURL="$FX/curl" KESH_MUTOOL="$FX/mutool" RECETTE_RACINE_JETABLE="$WORK/jetable" \
   bash "$DEPOT/scripts/recette-montee.sh" "${BASE_ARGS[@]}" --apres "$WORK/kesh-gate-logs/verifs.sh" > "$FX/sortie" 2>&1 || RC=$?
-D=$(/usr/bin/grep -oE 'dossier .*$' "$FX/sortie" | tail -1 | sed 's/^dossier //')
+D=$(dossier_de_la_sortie)
 [ "$RC" -eq 0 ] && [ "$(cat "$D/journal/crochet-pwd.txt")" = "$D/cwd" ] && [ "$(cat "$D/journal/crochet-home.txt")" = "$D/home" ] \
   && ok "le crochet tourne dans \$D/cwd, HOME sous \$D" || fail "crochet : code $RC"
 /usr/bin/grep -q sonde "$D/journal/crochet-env.txt" && fail "une sonde atteint le crochet" || ok "aucune sonde au crochet"
@@ -872,7 +929,7 @@ s.bind((\"127.0.0.1\", int(sys.argv[1]))); s.listen(1); time.sleep(30)" "$((PORT
   > "$WORK/kesh-gate-logs/verifs.sh"
 preparer "N_REEL=1"
 lancer "${BASE_ARGS[@]}" --import --apres "$WORK/kesh-gate-logs/verifs.sh"
-D=$(/usr/bin/grep -oE 'dossier .*$' "$FX/sortie" | tail -1 | sed 's/^dossier //')
+D=$(dossier_de_la_sortie)
 PID_ECOUTE=$(cat "$D/journal/ecoute.pid" 2>/dev/null || true)
 [ -n "$PID_ECOUTE" ] && kill -0 "$PID_ECOUTE" 2>/dev/null && ok "écoute du crochet vivante à la sortie (sonde)" || fail "montage : l'écoute du crochet est morte"
 [ "$RC" -eq 0 ] && sortie_dit "un port de la recette écoute encore" \
@@ -890,6 +947,7 @@ if /usr/bin/grep -rn gcorbaz "$SCRIPT_SRC" "$FIXTURES_SRC" | /usr/bin/grep -v 'g
 /usr/bin/grep -q 'CH4431999123000889012' "$FIXTURES_SRC/releve-A.xml" && ok "IBAN d'exemple" || fail "IBAN du relevé"
 
 echo
+RESUME_ECRIT=1
 if [ "$ECHECS" -gt 0 ]; then
   echo "❌ $ECHECS assertion(s) en échec"
   exit 1

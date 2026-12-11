@@ -1312,6 +1312,10 @@ fn les_notices_dans_l_ordre() {
                 amount: dec!(5),
             }],
         }],
+        brouillons_orphelins: vec![BrouillonOrphelin {
+            period: 2,
+            return_id: 41,
+        }],
         exercices: &ex,
         year: 2025,
         delais: &delais,
@@ -1322,7 +1326,9 @@ fn les_notices_dans_l_ordre() {
     let codes: Vec<&str> = n.iter().map(|x| x.code).collect();
     assert_eq!(codes, NOTICE_CODES.to_vec());
     assert_eq!(n[0].params["periods"][0]["declaredDelta"][0]["box"], 200);
-    assert_eq!(n[1].params["fiscalYearName"], "Exercice 1");
+    // Story 84-7 : la notice des brouillons orphelins suit `PERIOD_REOPENED`.
+    assert_eq!(n[1].params["periods"][0]["returnId"], 41);
+    assert_eq!(n[2].params["fiscalYearName"], "Exercice 1");
     // Minimum : la seule notice du portail.
     let n = notices(&FaitsDesNotices {
         year: 2025,
@@ -1331,6 +1337,46 @@ fn les_notices_dans_l_ordre() {
     assert_eq!(
         n.iter().map(|x| x.code).collect::<Vec<_>>(),
         [NOTICE_PORTAL_IMPORT_UNCONFIRMED]
+    );
+}
+
+/// Story 84-7 (AC-8) : `CORRECTION_DRAFT_ORPHANED` vient juste après
+/// `PERIOD_REOPENED` dans la liste fermée, porte `{ periods: [{ period,
+/// returnId }] }` dans l'ordre reçu, et n'apparaît pas sans brouillon orphelin.
+#[test]
+fn notices_rangent_le_brouillon_orphelin_apres_les_periodes_rouvertes() {
+    assert_eq!(NOTICE_CODES[0], NOTICE_PERIOD_REOPENED);
+    assert_eq!(NOTICE_CODES[1], NOTICE_CORRECTION_DRAFT_ORPHANED);
+    assert_eq!(NOTICE_CODES.len(), 9);
+    let n = notices(&FaitsDesNotices {
+        year: 2025,
+        brouillons_orphelins: vec![
+            BrouillonOrphelin {
+                period: 1,
+                return_id: 7,
+            },
+            BrouillonOrphelin {
+                period: 3,
+                return_id: 9,
+            },
+        ],
+        ..FaitsDesNotices::default()
+    });
+    assert_eq!(n[0].code, NOTICE_CORRECTION_DRAFT_ORPHANED);
+    assert_eq!(
+        n[0].params,
+        serde_json::json!({ "periods": [
+            { "period": 1, "returnId": 7 },
+            { "period": 3, "returnId": 9 },
+        ] })
+    );
+    let sans = notices(&FaitsDesNotices {
+        year: 2025,
+        ..FaitsDesNotices::default()
+    });
+    assert!(
+        sans.iter()
+            .all(|x| x.code != NOTICE_CORRECTION_DRAFT_ORPHANED)
     );
 }
 

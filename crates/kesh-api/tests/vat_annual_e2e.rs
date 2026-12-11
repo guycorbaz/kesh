@@ -711,6 +711,8 @@ async fn le_depot_exige_l_accuse_puis_regele_le_t2(pool: MySqlPool) {
     let (_, d) = t.last().unwrap();
     assert_eq!(d["kind"], "annual");
     assert_eq!(d["irreversible_acknowledged"], true);
+    // Story 84-7 (AC-9) : aucun brouillon rectificatif en attente, tableau vide.
+    assert_eq!(d["orphaned_correction_drafts"], json!([]));
     assert_eq!(d["refiled_return_ids"].as_array().unwrap().len(), 1);
     assert_eq!(d["refiled_return_ids"][0]["return_id"], json!(t2));
     assert_eq!(d["refiled_return_ids"][0]["period"], 2);
@@ -1954,4 +1956,267 @@ async fn societes_roles_et_cles(pool: MySqlPool) {
     .await;
     assert_eq!((s, code_erreur(&e)), (409, "VAT_FORM_UNAVAILABLE"), "{e}");
     assert_eq!(e["error"]["details"]["reason"], "year_not_set");
+}
+
+// ---------------------------------------------------------------------------
+// Story 84-7 (entrée 22) — le brouillon rectificatif rendu orphelin par la
+// concordance : notice au dépôt, refus clair, suppression
+// ---------------------------------------------------------------------------
+
+/// C-7-8 : une **seconde société**, posée par SQL avant la concordance de la
+/// première (ses identifiants sont donc plus petits) : sa concordance 2025
+/// déposée, son T2 regelé (`filed`, `reopened_at` renseigné) et un brouillon
+/// rectificatif de ce T2. Rien d'elle ne doit apparaître dans la notice ni dans
+/// les `details` de la première. Rend `(concordance, brouillon)`.
+async fn seconde_societe_au_brouillon_orphelin(pool: &MySqlPool) -> (i64, i64) {
+    let b: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Société voisine SA', 'Rue fictive 2', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let u = un_utilisateur(pool, b, "adminvoisine847", Role::Admin).await;
+    let poser = |period: i16, kind: &'static str, revision: i32, statut: &'static str| {
+        let (debut, fin) = match period {
+            0 => ("2025-01-01", "2025-12-31"),
+            _ => ("2025-04-01", "2025-06-30"),
+        };
+        sqlx::query_scalar::<_, i64>(
+            "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+             revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+             filed_at, filed_by, reopened_at, reopened_by, reopen_reason, supersedes_id, \
+             created_by) VALUES (?, 2025, ?, ?, ?, ?, ?, ?, 'effective', 'quarterly', 'agreed', \
+             '{}', FALSE, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        )
+        .bind(b)
+        .bind(period)
+        .bind(debut)
+        .bind(fin)
+        .bind(kind)
+        .bind(revision)
+        .bind(statut)
+        .bind((statut != "draft").then_some("2026-03-01 10:00:00"))
+        .bind((statut != "draft").then_some(u))
+        .bind((kind == "initial").then_some("2026-02-01 10:00:00"))
+        .bind((kind == "initial").then_some(u))
+        .bind((kind == "initial").then_some("Erreur fictive"))
+    };
+    let annuel = poser(0, "annual", 1, "filed")
+        .bind(None::<i64>)
+        .bind(u)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let t2 = poser(2, "initial", 1, "filed")
+        .bind(None::<i64>)
+        .bind(u)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let brouillon = poser(2, "correction", 2, "draft")
+        .bind(Some(t2))
+        .bind(u)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    (annuel, brouillon)
+}
+
+/// L'année au T2 rouvert et corrigé, sa concordance créée **puis** le brouillon
+/// rectificatif du T2 (créée après lui, la concordance serait refusée,
+/// `period_draft_pending`). Rend `(versions, concordance (id, version),
+/// brouillon (id, version))`.
+async fn concordance_et_brouillon_en_attente(
+    c: &Ctx,
+    k: &Codes,
+) -> (Vec<(i64, i64)>, (i64, i64), (i64, i64)) {
+    let v = annee_avec_t2_corrige(c, k).await;
+    let (s, a) = creer_concordance(c).await;
+    assert_eq!(s, 201, "{a}");
+    let (s, cr) = post(
+        c,
+        &format!("/api/v1/vat-returns/{}/corrections", v[1].0),
+        json!({ "version": v[1].1 }),
+    )
+    .await;
+    assert_eq!(s, 201, "{cr}");
+    (
+        v,
+        (a["id"].as_i64().unwrap(), a["version"].as_i64().unwrap()),
+        (cr["id"].as_i64().unwrap(), cr["version"].as_i64().unwrap()),
+    )
+}
+
+/// Le dépôt de la concordance avec ses deux accusés (le brouillon en attente est
+/// à lui seul un écart, C-5-8) ; `200` exigé.
+async fn deposer_la_concordance_accusee(c: &Ctx, a: (i64, i64)) -> Value {
+    let (s, r) = deposer_concordance(
+        c,
+        a.0,
+        a.1,
+        json!({ "acknowledgeIrreversible": true, "acknowledgeStale": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    r
+}
+
+/// AC-8, AC-9, AC-21 (84-7) : la concordance qui regèle le T2 signale son
+/// brouillon rectificatif devenu sans objet — notice `CORRECTION_DRAFT_ORPHANED`
+/// juste après `PERIOD_REOPENED`, et l'audit `orphaned_correction_drafts` ;
+/// rien de la seconde société. Sans le calcul (mutation M3), la notice manque.
+/// ⚠️ Le volet de la seconde société ne discrimine pas ici un filtre `company_id`
+/// absent : son brouillon remplace sa propre version, jamais regelée par cette
+/// concordance (revue P1 de 84-7, L1) ; c'est le refus
+/// (`brouillon_orphelin_refuse`, `annualReturnId`) qui le discrimine.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn concordance_signale_le_brouillon_rectificatif_orphelin(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let (_, brouillon_b) = seconde_societe_au_brouillon_orphelin(&pool).await;
+    let (v, a, (brouillon, _)) = concordance_et_brouillon_en_attente(&c, &k).await;
+    let r = deposer_la_concordance_accusee(&c, a).await;
+    assert_eq!(
+        codes_des_notices(&r)[..2],
+        ["PERIOD_REOPENED", "CORRECTION_DRAFT_ORPHANED"]
+    );
+    let n = &r["notices"][1];
+    assert_eq!(
+        n["params"],
+        json!({ "periods": [{ "period": 2, "returnId": brouillon }] }),
+        "la seconde société ({brouillon_b}) n'y figure pas"
+    );
+    let message = n["message"].as_str().unwrap();
+    assert!(
+        message.contains("(périodes 2)") && message.contains("Supprimez-les"),
+        "{message}"
+    );
+    // Le brouillon n'est pas supprimé d'office (C-7-4).
+    assert_eq!(statut(&pool, brouillon).await.0, "draft");
+    let t = traces(&pool, "vat_return.filed").await;
+    let (_, d) = t.last().unwrap();
+    assert_eq!(
+        d["orphaned_correction_drafts"],
+        json!([{ "return_id": brouillon, "period": 2, "supersedes_id": v[1].0 }])
+    );
+    assert!(
+        d["notices"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("CORRECTION_DRAFT_ORPHANED")),
+        "{d}"
+    );
+}
+
+/// AC-10, AC-11, AC-21 (84-7), volet 1 (brouillon à jour) : le dépôt du
+/// brouillon orphelin rend `409 VAT_RETURN_NOT_CORRECTABLE` (`not_reopened`,
+/// contrat inchangé) avec `details.annualReturnId` — la concordance de la
+/// société, non celle de la seconde — et le message qui la nomme ; puis la
+/// réouverture de la version regelée le rend de nouveau déposable.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_brouillon_orphelin_se_refuse_en_nommant_la_concordance(pool: MySqlPool) {
+    brouillon_orphelin_refuse(pool, false).await;
+}
+
+/// Volet 2 (brouillon périmé) : une écriture codée saisie dans le T2 encore
+/// rouvert, **après** le brouillon et avant la concordance, rend le brouillon
+/// périmé ; son dépôt reste refusé en `not_reopened`, non en
+/// `VAT_RETURN_STALE` : la détection précède le recalcul (C-7-3).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_brouillon_orphelin_perime_se_refuse_en_nommant_la_concordance(pool: MySqlPool) {
+    brouillon_orphelin_refuse(pool, true).await;
+}
+
+async fn brouillon_orphelin_refuse(pool: MySqlPool, perime: bool) {
+    let (c, k) = monter(&pool).await;
+    let (annuel_b, _) = seconde_societe_au_brouillon_orphelin(&pool).await;
+    let (v, a, (brouillon, version)) = concordance_et_brouillon_en_attente(&c, &k).await;
+    if perime {
+        saisir(&c, vente(&c, "2025-06-10", k.normal, "20.00", "1.62")).await;
+    }
+    deposer_la_concordance_accusee(&c, a).await;
+    let (s, e) = post(
+        &c,
+        &format!("/api/v1/vat-returns/{brouillon}/file"),
+        json!({ "version": version }),
+    )
+    .await;
+    assert_eq!(
+        (s, code_erreur(&e)),
+        (409, "VAT_RETURN_NOT_CORRECTABLE"),
+        "{e}"
+    );
+    let details = &e["error"]["details"];
+    assert_eq!(details["reason"], "not_reopened");
+    assert_eq!(details["status"], "filed");
+    assert_eq!(details["annualReturnId"], json!(a.0));
+    assert_ne!(details["annualReturnId"], json!(annuel_b));
+    let message = e["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("concordance annuelle 2025") && message.contains("Supprimez-le"),
+        "{message}"
+    );
+    assert_eq!(statut(&pool, brouillon).await.0, "draft");
+    if perime {
+        return;
+    }
+    // Rouvrir la version regelée sans supprimer le brouillon : il se dépose.
+    let plus_tard = servir(etat(&pool, Some(instant(PLUS_TARD)))).await;
+    let (_, ver) = statut(&pool, v[1].0).await;
+    let (s, r) = rouvrir_a(&c, &plus_tard, v[1].0, i64::from(ver)).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = req(
+        &c,
+        &plus_tard,
+        &c.admin,
+        reqwest::Method::POST,
+        &format!("/api/v1/vat-returns/{brouillon}/file"),
+        Some(json!({ "version": version })),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+}
+
+/// AC-11 (84-7) : le brouillon orphelin se supprime (`204`, audit inchangé),
+/// puis la période se rouvre et se corrige comme toute période (C-0-12).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_brouillon_orphelin_se_supprime_puis_la_periode_se_corrige(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let (v, a, (brouillon, version)) = concordance_et_brouillon_en_attente(&c, &k).await;
+    deposer_la_concordance_accusee(&c, a).await;
+    let (s, r) = req(
+        &c,
+        &c.base_url,
+        &c.admin,
+        reqwest::Method::DELETE,
+        &format!("/api/v1/vat-returns/{brouillon}"),
+        Some(json!({ "version": version })),
+    )
+    .await;
+    assert_eq!(s, 204, "{r}");
+    assert_eq!(traces(&pool, "vat_return.draft_deleted").await.len(), 1);
+    let plus_tard = servir(etat(&pool, Some(instant(PLUS_TARD)))).await;
+    let (_, ver) = statut(&pool, v[1].0).await;
+    let (s, r) = rouvrir_a(&c, &plus_tard, v[1].0, i64::from(ver)).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, cr) = req(
+        &c,
+        &plus_tard,
+        &c.admin,
+        reqwest::Method::POST,
+        &format!("/api/v1/vat-returns/{}/corrections", v[1].0),
+        Some(json!({ "version": r["version"] })),
+    )
+    .await;
+    assert_eq!(s, 201, "{cr}");
+    let (s, r) = req(
+        &c,
+        &plus_tard,
+        &c.admin,
+        reqwest::Method::POST,
+        &format!("/api/v1/vat-returns/{}/file", cr["id"]),
+        Some(json!({ "version": cr["version"] })),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
 }

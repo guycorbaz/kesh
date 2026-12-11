@@ -20,7 +20,7 @@
 </script>
 
 {#if warnings.length > 0}
-	<ul class="mt-1 list-disc pl-5 text-amber-900" role="status" data-testid="{testId}-accept-warnings">
+	<ul class="mt-1 list-disc pl-5 text-warning" role="status" data-testid="{testId}-accept-warnings">
 		{#each warnings as w, i (i)}
 			<li data-testid="{testId}-accept-warning">
 				<!-- Sans formulaire, aucun rang à traduire : `line` tel quel. -->

@@ -53,6 +53,7 @@ function item(over: Partial<SupplierInvoiceListItemResponse>): SupplierInvoiceLi
 		invoiceDate: '2026-05-10',
 		dueDate: null,
 		totalAmount: '100.00',
+		openPaymentBatchId: null,
 		...over,
 	};
 }
@@ -445,5 +446,132 @@ describe('liste des factures fournisseurs — le numéro interne (33-1b, #926)',
 			rappel({ to: { url: new URL('http://localhost/supplier-invoices?sort=internalNumber') } });
 		}
 		await waitFor(() => expect(pageState.url.searchParams.get('q')).toBe('Dupont'));
+	});
+});
+
+// Story 98-1 (#1970) — l'état se lit à une pastille commune, le total passe par `Amount`.
+describe('liste des factures fournisseurs — pastille d’état et montants (98-1, #1970)', () => {
+	function liste(items: SupplierInvoiceListItemResponse[]): void {
+		listMock.mockImplementation(async () => ({ items, total: items.length, offset: 0, limit: 50 }));
+	}
+	const fond = (b: HTMLElement) => [...b.classList].find((c) => c.startsWith('bg-'));
+
+	it('brouillon gris, validée bleue, payée verte, annulée rouge (AC1 à AC3)', async () => {
+		liste([
+			item({ id: 1, status: 'draft' }),
+			item({ id: 2, status: 'open' }),
+			item({ id: 3, status: 'paid' }),
+			item({ id: 4, status: 'cancelled' }),
+		]);
+		const { findAllByTestId } = render(Page);
+		const badges = await findAllByTestId('supplier-invoice-status-badge');
+		expect(badges.map((b) => b.textContent)).toEqual(['Brouillon', 'Validée', 'Payée', 'Annulée']);
+		expect(badges.map((b) => b.dataset.status)).toEqual(['draft', 'open', 'paid', 'cancelled']);
+		expect(badges.map(fond)).toEqual([
+			'bg-badge-neutral',
+			'bg-badge-info',
+			'bg-badge-success',
+			'bg-badge-danger',
+		]);
+	});
+
+	it('un état inconnu s’affiche en gris, avec son texte (AC6)', async () => {
+		liste([item({ status: 'archived' as never })]);
+		const { findByTestId } = render(Page);
+		const badge = await findByTestId('supplier-invoice-status-badge');
+		expect(badge.textContent).toBe('archived');
+		expect(fond(badge)).toBe('bg-badge-neutral');
+	});
+
+	it('le total : chiffres de même largeur, texte inchangé, quatre décimales gardées (AC5)', async () => {
+		liste([item({ id: 1, totalAmount: '1081.00' }), item({ id: 2, totalAmount: '100.0040' })]);
+		const { findAllByTestId } = render(Page);
+		const totaux = await findAllByTestId('supplier-invoice-row-total');
+		expect(totaux.map((t) => t.querySelector('.tabular-nums')?.textContent)).toEqual([
+			'1’081.00',
+			'100.0040',
+		]);
+		expect(totaux.every((t) => t.classList.contains('text-right'))).toBe(true);
+	});
+});
+
+// Story 98-3 (#1973) — le gabarit de page : titre, bouton principal, plage, liste vide.
+describe('liste des factures fournisseurs — le gabarit de page (98-3, #1973)', () => {
+	function serveur(total: number) {
+		listMock.mockImplementation(async (q: { limit: number; offset: number }) => ({
+			items: Array.from({ length: Math.max(0, Math.min(q.limit, total - q.offset)) }, (_, i) =>
+				item({ id: q.offset + i + 1, supplierInvoiceNumber: `FF-${q.offset + i + 1}` }),
+			),
+			total,
+			offset: q.offset,
+			limit: q.limit,
+		}));
+	}
+
+	it('AC1 — un seul <h1>, dans un <header>, de classe text-2xl font-semibold text-text', async () => {
+		const { container, findByTestId } = render(Page);
+		await findByTestId('supplier-invoices-count');
+		const h1 = container.querySelectorAll('h1');
+		expect(h1.length).toBe(1);
+		expect(h1[0].closest('header')).not.toBeNull();
+		expect([...h1[0].classList].sort()).toEqual(['font-semibold', 'text-2xl', 'text-text']);
+		expect(h1[0].textContent?.trim()).toBe('Factures fournisseurs');
+	});
+
+	it('AC2 — « Enregistrer une facture » : un lien rendu par Button, avec « + », dans le <header>', async () => {
+		const { container, findByTestId } = render(Page);
+		const bouton = await findByTestId('supplier-invoice-new');
+		expect(bouton.tagName).toBe('A');
+		expect(bouton.getAttribute('href')).toBe('/supplier-invoices/new');
+		expect(bouton.getAttribute('data-slot')).toBe('button');
+		expect(bouton.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+		expect(bouton.textContent?.trim()).toBe('Enregistrer une facture');
+		expect(container.querySelector('header')?.contains(bouton)).toBe(true);
+		expect([...bouton.classList]).not.toContain('px-4');
+	});
+
+	it('AC2 — sans le droit d’écrire, le bouton est absent', async () => {
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		const avant = authState.currentUser?.role;
+		(authState.currentUser as { role: string }).role = 'Consultation';
+		try {
+			const { queryByTestId, findByTestId } = render(Page);
+			await findByTestId('supplier-invoices-count');
+			expect(queryByTestId('supplier-invoice-new')).toBeNull();
+		} finally {
+			(authState.currentUser as { role: string }).role = avant as string;
+		}
+	});
+
+	it('AC3 — 120 factures : plage 1–50, 51–100, 101–120 sur 120, navigation nommée', async () => {
+		serveur(120);
+		const { container, findByTestId } = render(Page);
+		await findByTestId('supplier-invoices-count');
+		expect(container.querySelector('nav')?.getAttribute('aria-label')).toBe('Pagination');
+		expect(container.textContent).toContain('1–50 sur 120');
+		await fireEvent.click(await findByTestId('supplier-invoices-next'));
+		await waitFor(() => expect(container.textContent).toContain('51–100 sur 120'));
+		await fireEvent.click(await findByTestId('supplier-invoices-next'));
+		await waitFor(() => expect(container.textContent).toContain('101–120 sur 120'));
+	});
+
+	it('AC4 — une seule page : le nombre, ni plage, ni boutons, ni navigation', async () => {
+		serveur(3);
+		const { container, findByTestId, queryByTestId } = render(Page);
+		expect((await findByTestId('supplier-invoices-count')).textContent?.trim()).toBe('3 factures');
+		expect(queryByTestId('supplier-invoices-prev')).toBeNull();
+		expect(queryByTestId('supplier-invoices-next')).toBeNull();
+		expect(container.querySelector('nav')).toBeNull();
+		expect(container.textContent).not.toContain(' sur 3');
+	});
+
+	it('AC6 — la liste vide est un EmptyState, texte inchangé', async () => {
+		listMock.mockImplementation(async () => ({ items: [], total: 0, offset: 0, limit: 50 }));
+		const { findByTestId } = render(Page);
+		const vide = await findByTestId('supplier-invoices-empty');
+		expect([...vide.classList]).toContain('border-dashed');
+		expect(vide.textContent).toBe(
+			'Aucune facture fournisseur à afficher : les factures annulées sont masquées.',
+		);
 	});
 });

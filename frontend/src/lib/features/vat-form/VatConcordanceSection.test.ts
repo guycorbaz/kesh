@@ -13,12 +13,18 @@ const m = vi.hoisted(() => ({ getVatConcordance: vi.fn(), fetchAccounts: vi.fn()
 
 vi.mock('./vat-concordance.api', () => ({ getVatConcordance: m.getVatConcordance }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: m.fetchAccounts }));
+// Intégration des Epics 82 et 83 (83-3b, L7) : le lien vers le recodage dépend du rôle.
+const auth = vi.hoisted(() => ({
+	authState: { currentUser: { role: 'Comptable' } as { role: string } | null }
+}));
+vi.mock('$lib/app/stores/auth.svelte', () => auth);
 
 import VatConcordanceSection from './VatConcordanceSection.svelte';
 
 beforeEach(() => {
 	m.getVatConcordance.mockReset();
 	m.fetchAccounts.mockReset();
+	auth.authState.currentUser = { role: 'Comptable' };
 });
 
 async function rendre(data: VatConcordance, year = 2025, period = 2) {
@@ -185,6 +191,24 @@ describe('VatConcordanceSection — la liste des écarts', () => {
 		r.unmount();
 		await rendre(concordance({ discrepancies: [ecart({ lineId: 6, kind: 'TAX_LINE_OFF_VAT_ACCOUNT' })] }));
 		expect(screen.queryByTestId('vat-concordance-uncoded-help')).toBeNull();
+	});
+
+	// Intégration des Epics 82 et 83 (83-3b, L7) — la phrase mène à l'écran du recodage (82-3c),
+	// pour les seuls rôles que cet écran admet.
+	it.each(['Admin', 'Comptable'])('phrase des documents non codés : lien vers le recodage (%s)', async (role) => {
+		auth.authState.currentUser = { role };
+		await rendre(concordance());
+		const lien = screen.getByTestId('vat-concordance-recoding-link');
+		expect(screen.getByTestId('vat-concordance-uncoded-help').contains(lien)).toBe(true);
+		expect(lien.getAttribute('href')).toBe('/journal-entries/vat-recoding');
+		expect(lien.textContent).toContain('Recoder la TVA des écritures');
+	});
+
+	it('phrase des documents non codés : aucun lien pour la Consultation, que le recodage renvoie', async () => {
+		auth.authState.currentUser = { role: 'Consultation' };
+		await rendre(concordance());
+		expect(screen.getByTestId('vat-concordance-uncoded-help')).toBeTruthy();
+		expect(screen.queryByTestId('vat-concordance-recoding-link')).toBeNull();
 	});
 });
 

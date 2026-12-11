@@ -14,7 +14,7 @@ Il tient vos livres en partie double, émet vos factures avec QR-facture et suit
 
 Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livres sont enregistrés chez vous.
 
-![Le tableau de bord de Kesh : revenus et dépenses par mois, principaux postes de charges](website/img/vitrine/accueil-graphiques.png)
+![Le tableau de bord de Kesh : revenus et dépenses par mois avec le total de l’exercice, principaux postes de charges](website/img/vitrine/accueil-graphiques.png)
 
 *Le tableau de bord : les revenus et les dépenses de l'exercice, mois par mois, et les principaux postes de charges.*
 
@@ -56,7 +56,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 ### Tenir les comptes
 
 - Comptabilité en partie double, sur un plan comptable suisse : PME, indépendant ou association.
-- TVA suisse : taux, TVA sur les factures et rapport par période.
+- TVA suisse : taux, TVA sur les factures et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML.
 - Comptes analytiques, pour suivre un immeuble, un véhicule ou une activité.
 - Comptabilité en plusieurs devises, si vous l'activez.
 
@@ -99,12 +99,15 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
    ```bash
    mkdir kesh && cd kesh
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/docker-compose.yml -o docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example -o .env
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0/docker-compose.yml -o docker-compose.yml
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0/.env.example -o .env
    ```
 
 2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.
    Générez chacun par `openssl rand -hex 32`.
+   Décommentez aussi `KESH_ADMIN_PASSWORD` et remplacez sa valeur par un mot de passe généré par `openssl rand -base64 24`.
+   Kesh crée alors l'administrateur avant d'ouvrir son port : personne ne peut le prendre à votre place.
+   Notez ce mot de passe dans votre gestionnaire de mots de passe, puis réservez la lecture du fichier à son propriétaire : `chmod 600 .env`.
 3. Dans `docker-compose.yml`, remplacez `latest` par le numéro de version de la release, sans le `v` du tag (`gcorbaz/kesh:X.Y.Z`).
    Vous choisissez ainsi le moment des mises à jour, et vous faites votre sauvegarde avant.
 4. Démarrez Kesh :
@@ -113,7 +116,9 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
    docker compose up -d
    ```
 
-5. Ouvrez `http://localhost` dans votre navigateur. L'écran `/setup` crée l'administrateur.
+5. Ouvrez `http://localhost` dans votre navigateur et connectez-vous avec l'identifiant `admin` et le mot de passe de l'étape 2. Retirez ensuite `KESH_ADMIN_PASSWORD` de `.env`, puis relancez `docker compose up -d`.
+
+Pour créer le compte à l'écran `/setup` plutôt que dans `.env`, liez d'abord le port à `127.0.0.1` : voir le chapitre « Installation » du manuel d'administration.
 
 Depuis un autre ordinateur en HTTP simple, la connexion échoue tant que le cookie de session exige HTTPS : posez `KESH_COOKIE_SECURE=false` dans `.env` (section « Déploiement LAN HTTP-only » du manuel d'administration), ou placez Kesh derrière un reverse proxy HTTPS.
 

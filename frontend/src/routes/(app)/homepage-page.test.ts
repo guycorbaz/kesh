@@ -28,6 +28,9 @@ vi.mock('$lib/features/reminders/reminders.api', () => ({
 vi.mock('$lib/features/homepage/homepage-summary.api', () => ({
 	fetchHomepageSummary: vi.fn().mockRejectedValue(new Error('réseau')),
 }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
+	listFiscalYears: vi.fn().mockResolvedValue([]),
+}));
 
 import Page from './+page.svelte';
 

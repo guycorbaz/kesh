@@ -23,6 +23,12 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock('./vat-returns.api', () => m);
+// Story 84-6b (AC-1) — le panneau des pièces monté dans la vue d'une version : aucune pièce.
+vi.mock('./vat-return-documents.api', () => ({
+	listVatReturnDocuments: vi.fn(async () => []),
+	addVatReturnDocument: vi.fn(),
+	downloadVatReturnDocument: vi.fn(),
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('$lib/shared/utils/i18n.svelte', async () => {

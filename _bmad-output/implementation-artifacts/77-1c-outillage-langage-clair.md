@@ -365,3 +365,4 @@ seulement dans ce que citent les fiches ; décisions du 2026-12-03 non contrôl�
 - 2026-12-03 — validation P1 (Opus 5.5, contexte frais) : 0 HIGH, 4 MEDIUM, 6 LOW (10 findings), corrigés dans la fiche
   (Contexte, C1, C2, C4, C5, tests, AC1, AC2, AC6, Gates, Dev Notes, tâches) sauf C3 et la règle de C7, posés au Project
   Lead. Aucun reclassement. Statut maintenu `drafted` : P2 sur Sonnet à lancer.
+- 2026-12-04 — note de passe (validation P1 de la 77-0) : la 77-0 rend fausses les lignes 38-39, 81, 96-101 et 216 (glossaire « aucun `.tex` neuf », données TOML avec le fichier `user-manual.tex`) : les chapitres vivent dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex`, le glossaire dans `chapitres/utilisateur/annexes.tex`, et `langage-clair.py glossaire` lit déjà `--glossaire` (D8 de la 77-0). À relire à la prochaine passe.

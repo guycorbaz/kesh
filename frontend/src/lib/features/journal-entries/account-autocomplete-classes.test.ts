@@ -83,7 +83,7 @@ describe('AC8 — tout jeton employé est défini dans le @theme', () => {
 		expect(absents, `jetons non définis dans @theme : ${absents.join(', ')}`).toEqual([]);
 	});
 
-	it('ni accent ni muted (absents du thème : rendu nul)', () => {
+	it('ni accent ni muted : la désignation reste `primary`', () => {
 		for (const c of [CLASSE_DESIGNEE, CLASSE_SURVOL]) {
 			const noms = jetonsDesClasses(c).map((j) => j.jeton);
 			expect(noms).not.toContain('accent');

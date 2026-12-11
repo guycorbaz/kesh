@@ -203,7 +203,7 @@ describe('filtres et borne (AC-2)', () => {
 	it('total des lignes de TVA sans code', async () => {
 		render(VatRecodingScreen);
 		await afficher();
-		expect(screen.getByTestId('vat-recoding-pairing-total').textContent).toContain('12');
+		expect(screen.getByTestId('vat-recoding-pairing-total').textContent).toMatch(/\b12\b/);
 	});
 
 	it('refus de borne et société sans année : les affichages de 82-3c', async () => {

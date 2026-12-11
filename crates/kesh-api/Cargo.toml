@@ -1,6 +1,6 @@
 [package]
 name = "kesh-api"
-version = "0.25.1"
+version = "0.26.0"
 edition.workspace = true
 license.workspace = true
 
@@ -126,6 +126,12 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # fermée (revue P2 de la 38-12a, G1).
 hyper = "1"
 
+# Story 84-6a (AC-3) — le contrôle « XML bien formé » des pièces d'un décompte de
+# TVA (`document_storage::xml_bien_forme`), promue des dev-dependencies (Story
+# 83-5b). Même version que `crates/kesh-import/Cargo.toml` ; déjà au Cargo.lock :
+# aucun paquet neuf, seule l'arête `kesh-api → quick-xml` s'ajoute.
+quick-xml = "0.42"
+
 [dev-dependencies]
 # `tower` (avec `util`) et `http-body-util` sont des dépendances normales depuis
 # la Story 32-6a : les tests les reçoivent de là (revue P1, A6).
@@ -166,6 +172,6 @@ kesh-core = { path = "../kesh-core", features = ["test-support"] }
 # Story 83-1b (AC-9) — `kesh_vat::tax::merge_acquisitions` dans le test de bout en bout des
 # acquisitions à deux taux (`tests/vat_form_e2e.rs`) : depuis la Story 83-5b, `kesh-vat` est
 # une dépendance normale (ci-dessus), que les tests reçoivent de là.
-# Story 83-5b (AC-11) — le XML rendu par la route, relu dans les tests (même version que
-# `crates/kesh-core/Cargo.toml` ; le workspace ne la déclare pas ; déjà au Cargo.lock).
-quick-xml = "0.42"
+# Story 83-5b (AC-11) — le XML rendu par la route, relu dans les tests : depuis la
+# Story 84-6a, `quick-xml` est une dépendance normale (ci-dessus), que les tests
+# reçoivent de là.

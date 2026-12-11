@@ -3918,3 +3918,251 @@ async fn s631_ac12_l_annulation_tient_l_exercice_de_l_achat_et_non_celui_du_jour
         "(exercice de l'achat tenu, exercice du jour libre)"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 96-9 (#1879) — `openPaymentBatchId` : le lot `generated` qui porte la
+// facture, rendu par la liste (la définition est `OPEN_BATCH_LINE_SQL`).
+// ---------------------------------------------------------------------------
+
+/// Une facture ouverte neuve ; rend `(id, numéro du fournisseur)`.
+async fn s969_facture(pool: &MySqlPool, ctx: &Ctx, prix: Decimal) -> (i64, String) {
+    let c = supplier_invoices::create_validated(
+        pool,
+        one_line(ctx, prix, dec!(0)),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .expect("facture");
+    (c.invoice.id, c.invoice.supplier_invoice_number.unwrap())
+}
+
+/// Un compte bancaire de la société du contexte.
+async fn s969_compte(pool: &MySqlPool, ctx: &Ctx) -> i64 {
+    bank_accounts::create(
+        pool,
+        NewBankAccount {
+            company_id: ctx.seeded.company_id,
+            bank_name: "Banque Test".into(),
+            iban: "CH9300762011623852957".into(),
+            qr_iban: None,
+            is_primary: true,
+        },
+    )
+    .await
+    .unwrap()
+    .id
+}
+
+/// Un lot de test : `libere` pose `released_at` de la ligne ; `suivi` et
+/// `telecharge` posent l'état du fichier (`pain001_download_tracked`,
+/// `pain001_first_downloaded_at`).
+#[derive(Clone, Copy, Debug)]
+struct S969Lot {
+    statut: &'static str,
+    libere: bool,
+    suivi: bool,
+    telecharge: bool,
+}
+
+/// Un lot de forme `forme` qui porte `facture`. Rend le numéro du lot.
+async fn s969_lot(pool: &MySqlPool, ctx: &Ctx, compte: i64, facture: i64, forme: S969Lot) -> i64 {
+    let S969Lot {
+        statut,
+        libere,
+        suivi,
+        telecharge,
+    } = forme;
+    let lot = sqlx::query(
+        "INSERT INTO payment_batches (company_id, bank_account_id, status, \
+         requested_execution_date, total_amount, msg_id, payment_info_id, \
+         pain001_download_tracked, pain001_first_downloaded_at) \
+         VALUES (?, ?, ?, '2026-06-01', 1, CONCAT('MSG-', UUID_SHORT()), \
+         CONCAT('PMT-', UUID_SHORT()), ?, IF(?, NOW(3), NULL))",
+    )
+    .bind(ctx.seeded.company_id)
+    .bind(compte)
+    .bind(statut)
+    .bind(suivi)
+    .bind(telecharge)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO payment_batch_items (payment_batch_id, supplier_invoice_id, position, \
+         end_to_end_id, amount, released_at) \
+         VALUES (?, ?, 1, CONCAT('E2E-', UUID_SHORT()), 1, IF(?, NOW(3), NULL))",
+    )
+    .bind(lot)
+    .bind(facture)
+    .bind(libere)
+    .execute(pool)
+    .await
+    .unwrap();
+    lot
+}
+
+const GENERATED: S969Lot = S969Lot {
+    statut: "generated",
+    libere: false,
+    suivi: true,
+    telecharge: false,
+};
+
+/// Le champ lu dans la liste pour la facture `id`.
+async fn s969_champ(pool: &MySqlPool, ctx: &Ctx, id: i64) -> Option<i64> {
+    let (items, _) = supplier_invoices::list(pool, ctx.seeded.company_id, &[], 100, 0)
+        .await
+        .unwrap();
+    items
+        .iter()
+        .find(|i| i.id == id)
+        .expect("la facture est listée")
+        .open_payment_batch_id
+}
+
+/// AC 1 — lot `generated` non libéré : son numéro. Tue M2 (champ toujours `None`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s969_liste_rend_le_lot_generated(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let compte = s969_compte(&pool, &ctx).await;
+    let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;
+    assert_eq!(s969_champ(&pool, &ctx, id).await, None, "sans lot");
+    let lot = s969_lot(&pool, &ctx, compte, id, GENERATED).await;
+    assert_eq!(s969_champ(&pool, &ctx, id).await, Some(lot));
+}
+
+/// AC 1 — tout ce que `OPEN_BATCH_LINE_SQL` ne retient pas rend `None` : ligne
+/// libérée d'un lot `generated`, lot `confirmed`, lot `cancelled` (ligne libérée,
+/// puis ligne non libérée non téléchargée). Tue M1 (sous-requête sans le prédicat).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s969_liste_ne_rend_pas_ce_que_le_predicat_ne_retient_pas(pool: MySqlPool) {
+    use kesh_db::repositories::payment_batches::HOLDING_BATCH_LINE_SQL;
+    let ctx = setup(&pool).await;
+    let compte = s969_compte(&pool, &ctx).await;
+    let forme = |statut, libere, telecharge| S969Lot {
+        statut,
+        libere,
+        suivi: true,
+        telecharge,
+    };
+    let cas = [
+        forme("generated", true, false),
+        forme("confirmed", false, true),
+        forme("cancelled", true, false),
+        forme("cancelled", false, false),
+    ];
+    // Lots annulés à ligne non libérée dont le fichier retient la facture : le champ
+    // reste `None` (la facture est retenue, non « en cours »). Téléchargé, puis suivi: false.
+    let retenus = [
+        S969Lot {
+            statut: "cancelled",
+            libere: false,
+            suivi: true,
+            telecharge: true,
+        },
+        S969Lot {
+            statut: "cancelled",
+            libere: false,
+            suivi: false,
+            telecharge: false,
+        },
+    ];
+    for lot in retenus {
+        let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;
+        s969_lot(&pool, &ctx, compte, id, lot).await;
+        let retenue: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) {HOLDING_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ?"
+        ))
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(retenue, 1, "sonde : la facture est bien retenue");
+        assert_eq!(
+            s969_champ(&pool, &ctx, id).await,
+            None,
+            "annulé retenu : {lot:?}"
+        );
+    }
+    for lot in cas {
+        let (statut, libere) = (lot.statut, lot.libere);
+        let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;
+        s969_lot(&pool, &ctx, compte, id, lot).await;
+        assert_eq!(
+            s969_champ(&pool, &ctx, id).await,
+            None,
+            "{statut}, libérée={libere} : aucun lot « en cours »"
+        );
+        if statut == "cancelled" && !libere {
+            // Sonde : la ligne est bien non libérée, et non retenue.
+            let non_liberee: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM payment_batch_items \
+                 WHERE supplier_invoice_id = ? AND released_at IS NULL",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let retenue: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(*) {HOLDING_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ?"
+            ))
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!((non_liberee, retenue), (1, 0), "sonde du cas annulé");
+        }
+    }
+}
+
+/// AC 1 — deux lots, deux factures : chacune son lot ; AC 2 — page 2 et `q`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s969_liste_chacune_son_lot_page_2_et_recherche(pool: MySqlPool) {
+    use kesh_db::repositories::supplier_invoices::SupplierInvoiceListFilter;
+    let ctx = setup(&pool).await;
+    let compte = s969_compte(&pool, &ctx).await;
+    let (a, num_a) = s969_facture(&pool, &ctx, dec!(10)).await;
+    let (b, num_b) = s969_facture(&pool, &ctx, dec!(20)).await;
+    let (libre, _) = s969_facture(&pool, &ctx, dec!(30)).await;
+    let lot_a = s969_lot(&pool, &ctx, compte, a, GENERATED).await;
+    let telecharge = S969Lot {
+        telecharge: true,
+        ..GENERATED
+    };
+    let lot_b = s969_lot(&pool, &ctx, compte, b, telecharge).await;
+    assert_ne!(lot_a, lot_b);
+    let attendu = [(a, Some(lot_a)), (b, Some(lot_b)), (libre, None)];
+    // Une ligne par page : les trois pages rendent le champ juste.
+    for page in 0..3 {
+        let (items, total) = supplier_invoices::list(&pool, ctx.seeded.company_id, &[], 1, page)
+            .await
+            .unwrap();
+        assert_eq!((items.len(), total), (1, 3));
+        let (id, champ) = (items[0].id, items[0].open_payment_batch_id);
+        let (_, voulu) = attendu.iter().find(|(i, _)| *i == id).unwrap();
+        assert_eq!(champ, *voulu, "page {page}, facture {id}");
+    }
+    // `q` : le numéro de la facture B ne rend qu'elle, avec son lot.
+    let (items, total) = supplier_invoices::list_filtered(
+        &pool,
+        ctx.seeded.company_id,
+        SupplierInvoiceListFilter {
+            q: Some(num_b.as_str()),
+            ..Default::default()
+        },
+        100,
+        0,
+    )
+    .await
+    .unwrap();
+    assert_eq!(total, 1);
+    assert_eq!(
+        items
+            .iter()
+            .map(|i| (i.id, i.open_payment_batch_id))
+            .collect::<Vec<_>>(),
+        vec![(b, Some(lot_b))]
+    );
+    assert_ne!(num_a, num_b);
+}

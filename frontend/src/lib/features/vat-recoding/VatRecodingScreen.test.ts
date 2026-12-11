@@ -453,7 +453,7 @@ describe('aperçu, écriture par écriture (AC-3)', () => {
 		await afficher();
 		await pret(4050);
 		const c = screen.getByTestId('vat-recoding-entry-cause-401');
-		expect(c.textContent).toContain('L’exercice 2023 est clôturé.');
+		expect(c.textContent).toContain('« 2023 » est clôturé.');
 		expect(c.textContent).toContain('en commençant par le plus récent.');
 		expect(screen.getByTestId('vat-recoding-entry-401').getAttribute('aria-describedby')).toBe('vat-recoding-entry-401-cause');
 		expect(caseDe(4010).disabled).toBe(true);
@@ -606,7 +606,7 @@ describe('envoi, accusé, compte rendu (AC-4 à AC-6)', () => {
 		await fireEvent.click(caseDe(4040));
 		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
 		const d = await screen.findByTestId('vat-recoding-ack-dialog');
-		expect(within(d).getByTestId('vat-recoding-ack-count').textContent).toContain('1');
+		expect(within(d).getByTestId('vat-recoding-ack-count').textContent).toMatch(/\b1\b/);
 		expect(within(d).getByTestId('vat-recoding-ack-through').textContent).toContain('30.06.2024');
 		expect(within(d).getByTestId('vat-recoding-ack-range').textContent).toContain('04.03.2024');
 		await fireEvent.click(within(d).getByTestId('vat-recoding-ack-cancel'));
@@ -944,7 +944,7 @@ describe('bornes de l’aperçu (AC-2, AC-3)', () => {
 		render(VatRecodingScreen);
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-account-1200')).not.toBeNull());
 		for (let i = 0; i < 200; i++) await fireEvent.click(screen.getByTestId(`vat-recoding-account-${1000 + i}`));
-		expect(screen.getByTestId('vat-recoding-accounts-max').textContent).toContain('200');
+		expect(screen.getByTestId('vat-recoding-accounts-max').textContent).toMatch(/\b200\b/);
 		expect((screen.getByTestId('vat-recoding-account-1200') as HTMLInputElement).disabled).toBe(true);
 		expect((screen.getByTestId('vat-recoding-account-1000') as HTMLInputElement).disabled).toBe(false);
 	});

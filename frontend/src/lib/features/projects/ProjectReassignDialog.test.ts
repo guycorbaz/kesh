@@ -96,7 +96,7 @@ describe('ProjectReassignDialog', () => {
 		await fireEvent.click(r.getByTestId('project-reassign-save'));
 
 		const warning = await r.findByTestId('project-reassign-warning');
-		expect(warning.textContent).toContain('3');
+		expect(r.getByTestId('project-reassign-warning-entries').textContent?.trim()).toMatch(/^3 écritures/);
 		expect(r.getByTestId('project-reassign-warning-fiscal-years').textContent).toContain(
 			'Exercice 2025',
 		);

@@ -705,6 +705,59 @@ async fn changement_de_parent_vers_un_compte_designe_refuse(pool: MySqlPool) {
     assert_eq!(relu.version, v_deplace);
 }
 
+/// Story 94-6 (#1705, D4 d) — `PUT /accounts/{id}` avec `parentId` vers le compte du plan d'un
+/// compte bancaire → `409 ACCOUNT_PARENT_BANK_LINKED`, `details` lus **tous les quatre**
+/// (`parentAccountId`, `parentNumber`, `bankAccountId`, `bankName`), le compte n'est pas
+/// déplacé, le parent garde `postable` et `version`. Le test apporte que `update_account`
+/// atteint la garde pour un lien bancaire (la désignation est déjà couverte plus haut) ; il
+/// n'a **pas de mutation propre** : M11 (`bankName` retiré des `details`, `errors.rs`) le
+/// fait rougir en rouge partagé avec `account_groups_e2e.rs` (`reuse`, `reactivation_…`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changement_de_parent_vers_un_compte_lie_a_une_banque_refuse_1705(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let lie = compte(&pool, &c, "1020", AccountType::Asset, None).await;
+    let banque = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, description, iban, journal_account_id) \
+         VALUES (?, 'Banque Test', 'Courant', 'CH9300762011623852957', ?)",
+    )
+    .bind(c.company_id)
+    .bind(lie)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let deplace = compte(&pool, &c, "1110", AccountType::Asset, None).await;
+    // Montage : le lien est posé, et le compte déplacé est bien racine.
+    let lies: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM bank_accounts WHERE journal_account_id = ?")
+            .bind(lie)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(lies, 1);
+    let avant = etat(&pool, lie).await;
+    let v_deplace = etat(&pool, deplace).await.1;
+
+    let (status, json) = ranger_sous(&app, &pool, &c, deplace, lie).await;
+    assert_eq!(status, 409, "{json}");
+    let e = &json["error"];
+    assert_eq!(e["code"], "ACCOUNT_PARENT_BANK_LINKED");
+    assert_eq!(
+        e["details"],
+        json!({
+            "parentAccountId": lie,
+            "parentNumber": "1020",
+            "bankAccountId": banque,
+            "bankName": "Banque Test — Courant",
+        })
+    );
+    assert_eq!(etat(&pool, lie).await, avant, "parent inchangé");
+    let relu = accounts::find_by_id(&pool, deplace).await.unwrap().unwrap();
+    assert_eq!(relu.parent_id, None, "le compte n'est pas déplacé");
+    assert_eq!(relu.version, v_deplace);
+}
+
 /// `POST /accounts/groups`, qui partage la garde du changement de parent : un
 /// compte désigné dans les réglages, réutilisé comme groupe → `409
 /// ACCOUNT_PARENT_DESIGNATED` avec `details.groupStep` ; le même compte rangé

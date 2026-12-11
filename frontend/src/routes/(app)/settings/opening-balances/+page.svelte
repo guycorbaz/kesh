@@ -667,7 +667,7 @@
 				{:else if status.reason === 'FIRST_YEAR_CLOSED'}
 					{i18nMsg(
 						'opening-balances-locked-first-year-closed',
-						'Le premier exercice « { $name } » est clôturé : avant la saisie des soldes de départ, un administrateur doit rouvrir les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.',
+						'Le premier exercice, « { $name } », est clôturé : avant la saisie des soldes de départ, un administrateur doit rouvrir les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.',
 						{ name: status.fiscalYear?.name ?? '' }
 					)}
 				{:else if status.reason === 'ALREADY_HAS_ENTRIES'}
@@ -732,7 +732,7 @@
 						{#if status.complementDateKind === 'TODAY'}
 							{i18nMsg(
 								'opening-balances-complete-date-today',
-								'L’écriture sera datée du { $date }, dans l’exercice « { $name } » : une régularisation, le premier jour de l’ouverture n’acceptant plus d’écriture (exercice clôturé ou période verrouillée).',
+								'L’écriture sera datée du { $date }, dans « { $name } » : une régularisation, le premier jour de l’ouverture n’acceptant plus d’écriture (exercice clôturé ou période verrouillée).',
 								{
 									date: formatSwissDate(status.complementDate ?? ''),
 									name: status.complementFiscalYear?.name ?? ''
@@ -741,7 +741,7 @@
 						{:else}
 							{i18nMsg(
 								'opening-balances-complete-date-opening',
-								'L’écriture sera datée du { $date }, premier jour de l’exercice « { $name } » : le compte oublié faisait partie de l’ouverture.',
+								'L’écriture sera datée du { $date }, premier jour de « { $name } » : le compte oublié faisait partie de l’ouverture.',
 								{
 									date: formatSwissDate(status.complementDate ?? ''),
 									name: status.complementFiscalYear?.name ?? ''
@@ -888,7 +888,7 @@
 		<p class="text-sm text-text-muted" data-testid="opening-balances-intro">
 			{i18nMsg(
 				'opening-balances-intro',
-				'Saisissez les soldes de vos comptes de bilan repris de votre ancienne comptabilité. Une écriture d’ouverture équilibrée sera générée au { $date } (premier jour de l’exercice « { $name } »). Posez votre report à-nouveau accumulé sur votre compte de report pour équilibrer l’écriture.',
+				'Saisissez les soldes de vos comptes de bilan repris de votre ancienne comptabilité. Une écriture d’ouverture équilibrée sera générée au { $date } (premier jour de « { $name } »). Posez votre report à-nouveau accumulé sur votre compte de report pour équilibrer l’écriture.',
 				{
 					// Format suisse dd.mm.yyyy (Pass 3 review, BH3-LOW) — pas l'ISO brut.
 					date: formatSwissDate(status.fiscalYear?.startDate ?? ''),
@@ -1007,15 +1007,15 @@
 		>
 			<div class="space-x-4 text-sm">
 				<span>
-					<strong>{i18nMsg('opening-balances-total-debit', 'Total débits')} :</strong>
+					<strong>{i18nMsg('opening-balances-total-debit', 'Total débits :')}</strong>
 					<span data-testid="opening-balances-total-debit">{formatExact(balance.totalDebit)}</span>
 				</span>
 				<span>
-					<strong>{i18nMsg('opening-balances-total-credit', 'Total crédits')} :</strong>
+					<strong>{i18nMsg('opening-balances-total-credit', 'Total crédits :')}</strong>
 					<span data-testid="opening-balances-total-credit">{formatExact(balance.totalCredit)}</span>
 				</span>
 				<span>
-					<strong>{i18nMsg('opening-balances-diff', 'Différence')} :</strong>
+					<strong>{i18nMsg('opening-balances-diff', 'Différence :')}</strong>
 					<span data-testid="opening-balances-diff">{formatExact(balance.diff)}</span>
 				</span>
 			</div>

@@ -170,7 +170,7 @@
 			</div>
 
 			{#if infoMsg}
-				<p class="rounded border border-amber-500 bg-amber-50 p-2" role="status" data-testid="vat-return-reopen-info">{infoMsg}</p>
+				<p class="rounded border border-warning bg-warning-soft p-2" role="status" data-testid="vat-return-reopen-info">{infoMsg}</p>
 			{/if}
 			{#if errorMsg}
 				<div

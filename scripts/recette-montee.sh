@@ -469,11 +469,12 @@ empreinte() { # $1 = étiquette
   for id in $(cat "$L/ids-factures"); do api GET "/api/v1/invoices/$id" | jq -S . >> "$o/api" || return 1; done
   for id in $(cat "$L/ids-fournisseur"); do api GET "/api/v1/supplier-invoices/$id" | jq -S . >> "$o/api" || return 1; done
   for id in $(cat "$L/ids-avoirs"); do api GET "/api/v1/credit-notes/$id" | jq -S . >> "$o/api" || return 1; done
-  # Le rapport TVA de la période du peuplement (D10) : le seul lecteur filtré par le type de
-  # ligne que la recette fait tourner sur les données d'avant. Gardé aussi à part, pour le
-  # contrôle de non-vacuité de la phase 1.
-  api GET "/api/v1/reports/vat?$(cat "$L/requete-tva")" | jq -S . > "$L/tva-$1.json" || return 1
-  cat "$L/tva-$1.json" >> "$o/api"
+  # Story 83-6 (AC-5, C-2-12, 2026-12-08) : l'ancien rapport par taux, `GET /api/v1/reports/vat`,
+  # n'existe plus depuis la release des Epics 81 à 83 ; sa sonde (D10) est retirée des DEUX côtés —
+  # l'image de départ le sert, le binaire neuf non : la comparaison avant = après était impossible
+  # par construction. Elle était le seul lecteur filtré par le type de ligne de facture ; le
+  # décompte qui le remplace lit le grand livre codé, non les factures. La route neuve est sondée
+  # après la montée, à sens unique (phase 2).
   (cd "$o" && md5sum -- *) | awk '{print $2, $1}' | sort > "$L/empreinte-$1.md5"
 }
 # Les fichiers qui diffèrent entre deux empreintes, un par ligne.
@@ -777,19 +778,14 @@ while read -r piece id; do
   [ -n "$num" ] || echec 1 "numéro de $piece illisible"
   printf '%s %s %s\n' "$piece" "$id" "$num" >> "$L/pieces"
 done < "$L/pieces-ids"
-# Le rapport TVA de la période du peuplement (D10), sur l'exercice du jour.
-EXERCICE=$(SQL "SELECT id FROM fiscal_years WHERE start_date <= '$JOUR' AND end_date >= '$JOUR' ORDER BY id LIMIT 1")
-[[ "$EXERCICE" =~ ^[0-9]+$ ]] || echec 1 "aucun exercice ne couvre le $JOUR"
-printf 'fiscalYearId=%s&periodStart=%s&periodEnd=%s' "$EXERCICE" "$JOUR" "$JOUR" > "$L/requete-tva"
+# Story 83-6 (AC-5, 2026-12-08) : la requête de l'ancien rapport par taux (D10) et son contrôle de
+# non-vacuité (AC8, « sans chiffre d'affaires ») sont retirés avec la route.
 
 empreinte avant || echec 1 "empreinte avant"
 # Une table vide des deux côtés serait égale à vide (revue P2, B-P2-1) : chaque table de l'empreinte est peuplée.
 for t in $TABLES; do
   [ -s "$L/empreinte-avant/$t" ] || echec 1 "table $t vide à l'empreinte d'avant : sa comparaison serait à vide"
 done
-# AC8 : un rapport vide des deux côtés ne prouverait rien.
-jq -e '(.totalBaseHt | tonumber) != 0' "$L/tva-avant.json" >/dev/null 2>&1 \
-  || echec 1 "rapport TVA sans chiffre d'affaires ($L/tva-avant.json)"
 C -f --max-time 600 -o "$D/avant.keshbackup" "$URL/api/v1/admin/full-export" -H "Authorization: Bearer $TOKEN" \
   || echec 1 "export .keshbackup en échec"
 [ -s "$D/avant.keshbackup" ] || echec 1 ".keshbackup vide"
@@ -828,6 +824,19 @@ else
 fi
 empreinte apres || echec 2 "empreinte après"
 ecarts_hors_attendu 2 avant apres
+# Story 83-6 (AC-5, C-2-12, C-6-7) — sonde à sens unique du décompte de la TVA, après la montée :
+# `GET /api/v1/vat-periods/<année du jour>` rend 200 (la liste des périodes, `.year`) ou
+# 409 VAT_FORM_UNAVAILABLE (l'année n'est pas réglée), jamais 404 ni 500. Le corps se lit en JSON :
+# là où Kesh sert l'application, une route absente rend 200 et la page HTML (repli du routeur).
+ANNEE_TVA=${JOUR%%-*}
+CODE=$(telecharger "/api/v1/vat-periods/$ANNEE_TVA" "$L/sonde-vat-periods.json")
+case "$CODE" in
+  200) jq -e --argjson a "$ANNEE_TVA" '.year == $a' "$L/sonde-vat-periods.json" >/dev/null 2>&1 \
+         || echec 2 "sonde du décompte : HTTP 200 sans la liste des périodes de $ANNEE_TVA ($L/sonde-vat-periods.json)" ;;
+  409) jq -e '.error.code == "VAT_FORM_UNAVAILABLE"' "$L/sonde-vat-periods.json" >/dev/null 2>&1 \
+         || echec 2 "sonde du décompte : HTTP 409 d'un autre code que VAT_FORM_UNAVAILABLE ($L/sonde-vat-periods.json)" ;;
+  *) echec 2 "sonde du décompte : HTTP $CODE au lieu de 200 ou 409 ($L/sonde-vat-periods.json)" ;;
+esac
 # Le crochet `--apres`, joué après l'empreinte de la montée (phase 2) et après celle de l'import (phase 5, revue P2,
 # E-P2-6) : ce qui ne vaut que pour la release doit tenir sur les deux bases. `PHASE_APRES` lui dit laquelle.
 jouer_crochet() { # $1 = phase

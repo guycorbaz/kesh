@@ -259,7 +259,14 @@ RAW=$(mktemp)
 # 6. Normalisation — LISTE EXACTE, que le garde-fou exclut symétriquement
 #
 #   (a) `AUTO_INCREMENT=<n>` — volatil (dépend des insertions du run) ;
-#   (b) lignes de commentaire `--` résiduelles et lignes vides multiples.
+#   (b) lignes de commentaire `--` résiduelles et lignes vides multiples ;
+#   (c) les directives qu'un client MariaDB écrit autrement que le client de la station
+#       (`mysqldump` 8.4, celui du squash versionné) sont RÉÉCRITES vers la forme
+#       versionnée : `SET NAMES` et `SET character_set_client` en `/*!50503 … */`, les deux
+#       lignes `NOTE_VERBOSITY` en `SQL_NOTES` ;
+#   (d) la ligne `/*M!999999\- enable the sandbox mode */` d'un client MariaDB récent est
+#       RETIRÉE.
+# (c) et (d) vivent dans `scripts/normaliser-dump-schema.sh` (testé à part, #1471).
 #
 # Rien d'autre n'est retouché : les directives `/*!40101 … */` d'en-tête et de
 # pied (dont la sauvegarde/restauration de FOREIGN_KEY_CHECKS et de SQL_MODE)
@@ -267,7 +274,7 @@ RAW=$(mktemp)
 # l'ordre alphabétique des tables face aux clés étrangères.
 # ---------------------------------------------------------------------------
 NORM=$(mktemp)
-sed -E 's/ AUTO_INCREMENT=[0-9]+//g' "$RAW" | grep -vE '^--' | cat -s > "$NORM"
+bash scripts/normaliser-dump-schema.sh < "$RAW" > "$NORM"
 
 # ---------------------------------------------------------------------------
 # 7. Réinjection de la ligne `_kesh_version`

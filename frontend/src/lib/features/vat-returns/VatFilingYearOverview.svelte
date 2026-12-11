@@ -40,9 +40,9 @@
 	function repere(status: string): string {
 		switch (status) {
 			case 'filed':
-				return 'bg-green-600';
+				return 'bg-success';
 			case 'draft':
-				return 'bg-amber-500';
+				return 'bg-warning';
 			case 'reopened':
 				return 'bg-orange-600';
 			default:

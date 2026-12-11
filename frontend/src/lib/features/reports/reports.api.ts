@@ -2,10 +2,11 @@
 
 import Big from 'big.js';
 import { apiClient } from '$lib/shared/utils/api-client';
+import { triggerDownload } from '$lib/shared/utils/download';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { todayLocal } from '$lib/shared/utils/local-date';
-import { ZONE_SUISSE, instantDuServeur, formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { isPositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { reportHref } from './reports-url';
 import type {
@@ -25,7 +26,6 @@ import type {
 	GroupingParams,
 	LedgerQuery,
 	TrialBalanceDto,
-	VatReportDto,
 	EntryDocument,
 } from './reports.types';
 
@@ -125,15 +125,6 @@ export async function getJournalReport(query: JournalReportQuery): Promise<Journ
 	return apiClient.get<JournalReportDto>(`/api/v1/reports/journals?${qs}`);
 }
 
-export async function getVatReport(query: ReportQuery): Promise<VatReportDto> {
-	const qs = buildQuery({
-		fiscalYearId: query.fiscalYearId,
-		periodStart: query.periodStart,
-		periodEnd: query.periodEnd,
-	});
-	return apiClient.get<VatReportDto>(`/api/v1/reports/vat?${qs}`);
-}
-
 // ============================================================================
 // Story 19-6a — Rapport « Dépenses par projet »
 // ============================================================================
@@ -217,7 +208,6 @@ export function isReportEmpty(
 		| IncomeStatementDto
 		| TrialBalanceDto
 		| JournalReportDto
-		| VatReportDto
 		| null
 		| undefined,
 ): boolean {
@@ -250,18 +240,6 @@ export function isReportEmpty(
 			const jr = dto as JournalReportDto;
 			return jr.journals.every((s) => s.entries.length === 0);
 		}
-		case 'vat': {
-			// Story 18-1d : un décompte sans vente (rows vide) mais avec de la TVA
-			// récupérable (achats seuls) n'est PAS vide — il doit afficher le pied
-			// de tableau (récupérable + solde). Vide = aucune vente ET récupérable 0.
-			// Story 25-4-d2c : ni avec des soldes dans la période.
-			const vr = dto as VatReportDto;
-			return (
-				vr.rows.length === 0 &&
-				Number(vr.totalVatRecoverable) === 0 &&
-				vr.writeOffRows.length === 0
-			);
-		}
 	}
 }
 
@@ -269,50 +247,14 @@ export function isReportEmpty(
 // ré-exportés ici pour les imports historiques.
 export { formatSwissDate, formatSwissDateTime };
 
-/** Les styles de `formatInstant` : la date seule, ou la date et l'heure (les styles d'avant la 0.20.0). */
-const STYLES_D_INSTANT = {
-	date: { dateStyle: 'medium' },
-	dateHeure: { dateStyle: 'medium', timeStyle: 'short' },
-} as const;
-
-/** Les formateurs de `formatInstant`, construits au premier appel de chaque `langue|style`. */
-const FORMATEURS_D_INSTANT = new Map<string, Intl.DateTimeFormat>();
 
 /**
- * Montre un instant enregistré par Kesh **à l'heure de Zurich**, dans la langue de l'interface
- * (`locale`), quel que soit le fuseau du poste (Story 50-6, #1511) : `date` = `25 nov. 2026`,
- * `dateHeure` = `25 nov. 2026, 00:30` (`fr-CH`). Lit le `Z`, un décalage, ou rien (UTC), avec
- * jusqu'à neuf décimales. Rend `null` pour une valeur absente ou illisible : chaque appelant
- * garde son repli. Les dates **saisies** (expiration d'une clé) n'en relèvent pas.
- */
-export function formatInstant(
-	iso: string | null | undefined,
-	style: 'date' | 'dateHeure',
-	locale: string,
-): string | null {
-	if (!iso) return null;
-	const instant = instantDuServeur(iso);
-	if (!instant) return null;
-	const cle = `${locale}|${style}`;
-	let formateur = FORMATEURS_D_INSTANT.get(cle);
-	if (!formateur) {
-		formateur = new Intl.DateTimeFormat(locale, { ...STYLES_D_INSTANT[style], timeZone: ZONE_SUISSE });
-		FORMATEURS_D_INSTANT.set(cle, formateur);
-	}
-	return formateur.format(instant);
-}
-
-/**
- * Formate un montant décimal suisse — wrapper sûr autour de `formatSwissAmount`.
+ * Formate un montant décimal suisse — wrapper sûr autour de `formatAmountOr`.
  * Si la valeur ne peut être parsée (NaN, vide, malformée), retourne la chaîne brute.
  * Pass 1 code review patch P22 — DRY (anciennement dupliqué dans les 4 vues).
  */
 export function formatReportAmount(v: string): string {
-	try {
-		return formatSwissAmount(new Big(v));
-	} catch {
-		return v;
-	}
+	return formatAmountOr(v, v);
 }
 
 /**
@@ -427,7 +369,6 @@ const TYPE_SLUGS_FALLBACK: Record<ReportType, string> = {
 	'income-statement': 'compte-resultat',
 	'trial-balance': 'balance-comptes',
 	journals: 'journaux',
-	vat: 'decompte-tva',
 };
 
 /**
@@ -513,29 +454,6 @@ export async function downloadReport(
 }
 
 /**
- * Helper interne : déclenche le download navigateur via un lien éphémère.
- *
- * Pass 1 code-review M11 (BH4-F-01) : `removeChild` + `revokeObjectURL` dans
- * un `finally` pour garantir le cleanup même si `a.click()` jette (e.g. CSP
- * bloque le download, ou popup blocker). Sans ce garde, un crash de click
- * laisserait l'objet URL et le `<a>` éphémère attachés au DOM — fuite mémoire.
- */
-function triggerDownload(blob: Blob, filename: string): void {
-	const objectUrl = URL.createObjectURL(blob);
-	const a = document.createElement('a');
-	a.href = objectUrl;
-	a.download = filename;
-	try {
-		document.body.appendChild(a);
-		a.click();
-	} finally {
-		// Cleanup robuste — pas de remove() si appendChild a échoué
-		if (a.parentNode) a.parentNode.removeChild(a);
-		URL.revokeObjectURL(objectUrl);
-	}
-}
-
-/**
  * Grand livre — l'extrait d'un ou plusieurs comptes.
  *
  * ⚠️ Ne prend **pas** de `fiscalYearId` : ce rapport franchit la borne
@@ -612,21 +530,4 @@ export function ledgerHref(
  */
 export async function fetchEntryDocuments(entryId: number): Promise<EntryDocument[]> {
 	return apiClient.get<EntryDocument[]>(`/api/v1/journal-entries/${entryId}/documents`);
-}
-
-/**
- * Story 55-3b (AC-3, D12) — le PDF d'une facture, en `Blob`.
- *
- * ⚠️ `GET /invoices/{id}/pdf` **fige** une facture qui ne l'est pas encore : l'écran des Rapports ne l'appelle
- * que pour un justificatif dont `pdfStatus` vaut `'frozen'` (le PDF figé, servi sans rien écrire).
- */
-export async function fetchInvoicePdf(invoiceId: number): Promise<Blob> {
-	const response = await apiClient.getBlob(`/api/v1/invoices/${invoiceId}/pdf`);
-	return response.blob();
-}
-
-/** Story 55-3b (AC-3) — le PDF d'un avoir, en `Blob` (`GET /credit-notes/{id}/pdf`). */
-export async function fetchCreditNotePdf(creditNoteId: number): Promise<Blob> {
-	const response = await apiClient.getBlob(`/api/v1/credit-notes/${creditNoteId}/pdf`);
-	return response.blob();
 }

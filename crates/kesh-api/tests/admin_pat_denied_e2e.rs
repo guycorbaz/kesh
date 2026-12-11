@@ -43,12 +43,13 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **70 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **71 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
 /// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
 /// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux —, 69 avant
-/// la 84-4a, qui en ajoute un), un par couple
+/// la 84-4a et la 96-6, qui en ajoutent un chacune, unies par la fusion de la
+/// v0.26.0 dans l'Epic 84), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -110,6 +111,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/companies/current/currency-settings"),
     // Story v0190-nom-societe (#1097) : le nom de la société.
     ("PUT", "/api/v1/companies/current/name"),
+    // Story 96-6 (#1959) : le numéro IDE de la société.
+    ("PUT", "/api/v1/companies/current/ide"),
     ("POST", "/api/v1/fiscal-years/1/reopen"),
     // Story 84-4a : rouvrir un décompte de TVA déposé, comme un exercice.
     ("POST", "/api/v1/vat-returns/1/reopen"),
@@ -825,7 +828,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 70 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 71 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -925,9 +928,12 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // (15, 52) → (15, 54) : Story 89-1 (refs #1873), à la fusion de la v0.25.0 —
         // les `POST` de la libération d'une facture d'un lot et de l'annulation d'un
         // lot téléchargé sont arrêtés par le gate de portée.
-        // (15, 54) → (15, 55) : Story 84-4a — le `POST` de la réouverture d'un
-        // décompte de TVA est arrêté par le gate de portée.
-        (15, 55),
+        // (15, 54) → (15, 55) : Story 96-6 (refs #1959), à la fusion de la v0.26.0 — le
+        // `PUT` du numéro IDE de la société est arrêté par le gate de portée.
+        // (15, 55) → (15, 56) : Story 84-4a, unie par la fusion de la v0.26.0 dans
+        // l'Epic 84 — le `POST` de la réouverture d'un décompte de TVA est arrêté par
+        // le gate de portée.
+        (15, 56),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

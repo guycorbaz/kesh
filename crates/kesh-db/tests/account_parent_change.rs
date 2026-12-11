@@ -636,3 +636,222 @@ async fn reactivation_sous_un_parent_en_devise_mouvemente_refusee(pool: MySqlPoo
     );
     assert!(lire(&pool, usd).await.postable, "rien n'est écrit");
 }
+
+// --- Story 94-6 (#1708, D6) — l'ordre des refus de la réactivation quand le parent réunit
+// DEUX conditions. Aucun test n'en réunissait deux à la réactivation. Chaque test pose les
+// deux conditions et les relit par une requête AVANT `reactivate` (sans quoi il passerait
+// avec n'importe quel ordre), puis affirme le code rendu, le sous-compte toujours archivé
+// et le parent inchangé. Les paires « change + devise mouvementée » et « désignation de
+// facturation + devise mouvementée » sont des états que l'application interdit : angle mort
+// assumé (Dev Agent Record de la 94-6).
+
+/// Un compte bancaire lié au compte du plan `compte`, en SQL direct.
+async fn banque_liee(pool: &MySqlPool, s: &SeededCompany, compte: i64) {
+    sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, journal_account_id) \
+         VALUES (?, 'Banque Test', 'CH9300762011623852957', ?)",
+    )
+    .bind(s.company_id)
+    .bind(compte)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Le compte `parent`, désigné par un compte bancaire : vrai au sens de la requête de montage.
+async fn est_lie_a_une_banque(pool: &MySqlPool, parent: i64) -> bool {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM bank_accounts WHERE journal_account_id = ? OR fee_account_id = ?",
+    )
+    .bind(parent)
+    .bind(parent)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+        > 0
+}
+
+/// Un sous-compte archivé de `parent`, posé en SQL direct (l'état atteignable : le parent
+/// est repassé imputable). Rend le sous-compte.
+async fn sous_compte_archive(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    numero: &str,
+    parent: i64,
+) -> i64 {
+    let enfant = compte(pool, s, numero, None).await;
+    sqlx::query("UPDATE accounts SET parent_id = ?, active = FALSE WHERE id = ?")
+        .bind(parent)
+        .bind(enfant)
+        .execute(pool)
+        .await
+        .unwrap();
+    enfant
+}
+
+/// Réactive `enfant` et rend l'erreur ; le sous-compte reste archivé et le parent inchangé
+/// (version, imputabilité) ; si la variante porte `reactivated_number`, c'est le sien.
+async fn reactivation_refusee(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    enfant: i64,
+    parent: i64,
+) -> DbError {
+    let avant = lire(pool, parent).await;
+    let v = lire(pool, enfant).await.version;
+    let numero = lire(pool, enfant).await.number;
+    let err = accounts::reactivate(pool, enfant, v, s.admin_user_id, false)
+        .await
+        .unwrap_err();
+    assert!(
+        !lire(pool, enfant).await.active,
+        "le sous-compte reste archivé"
+    );
+    let apres = lire(pool, parent).await;
+    assert_eq!(
+        (apres.postable, apres.version),
+        (avant.postable, avant.version),
+        "le parent est inchangé"
+    );
+    match &err {
+        DbError::AccountParentBankLinked {
+            reactivated_number, ..
+        }
+        | DbError::AccountParentDesignated {
+            reactivated_number, ..
+        } => assert_eq!(reactivated_number.as_deref(), Some(numero.as_str())),
+        _ => {}
+    }
+    err
+}
+
+/// Paire 1 — change + lien bancaire : le compte de gains de la société est aussi le compte du
+/// plan d'un compte bancaire ; la réactivation rend `AccountIsFxDifferenceAccount` (les
+/// désignations de change sont jugées avant `refuse_unfit_parent_in_tx`). Mutation M12
+/// (`fx_designations_of_in_tx` après `refuse_unfit_parent_in_tx`) : rouge propre à la
+/// réactivation, le refus devient `AccountParentBankLinked`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn reactivation_sous_un_compte_de_change_et_lie_refusee_par_le_change(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let gain = compte(&pool, &s, "6950", None).await;
+    sqlx::query("UPDATE accounts SET account_type = 'Revenue' WHERE id = ?")
+        .bind(gain)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE companies SET multi_currency_enabled = TRUE, fx_gain_account_id = ? WHERE id = ?",
+    )
+    .bind(gain)
+    .bind(s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    banque_liee(&pool, &s, gain).await;
+    let enfant = sous_compte_archive(&pool, &s, "69501", gain).await;
+    // Montage : les deux conditions sont posées.
+    let designe: Option<i64> =
+        sqlx::query_scalar("SELECT fx_gain_account_id FROM companies WHERE id = ?")
+            .bind(s.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(designe, Some(gain), "compte de gains désigné");
+    assert!(est_lie_a_une_banque(&pool, gain).await, "lié à une banque");
+
+    let err = reactivation_refusee(&pool, &s, enfant, gain).await;
+    assert!(
+        matches!(&err, DbError::AccountIsFxDifferenceAccount { designation, .. }
+            if *designation == kesh_db::errors::FxDesignation::Gain),
+        "{err:?}"
+    );
+}
+
+/// Paire 3 — lien bancaire + désignation de facturation : `AccountParentBankLinked` (le lien
+/// est jugé avant la désignation). Test de bout en bout **sans mutation propre** : rouge
+/// partagé avec `accounts_parent_guard_e2e.rs` (`ordre_des_refus_lien_bancaire_puis_…`) sous
+/// M13 (échange des deux gardes de `refuse_unfit_parent_in_tx`), fonction commune aux trois
+/// chemins ; le seul fait propre à la réactivation, qu'elle l'appelle, est prouvé par
+/// `account_groups.rs` (`reactivation_sous_un_compte_lie_refusee`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn reactivation_sous_un_compte_lie_et_designe_refusee_par_le_lien(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    // 1100 est le compte de créances du décor (`seed_accounting_company`).
+    let parent = s.accounts["1100"];
+    banque_liee(&pool, &s, parent).await;
+    sqlx::query(
+        "INSERT INTO company_invoice_settings (company_id, default_receivable_account_id) \
+         VALUES (?, ?) ON DUPLICATE KEY UPDATE default_receivable_account_id = VALUES(default_receivable_account_id)",
+    )
+    .bind(s.company_id)
+    .bind(parent)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let enfant = sous_compte_archive(&pool, &s, "11001", parent).await;
+    // Montage : les deux conditions sont posées.
+    assert!(
+        est_lie_a_une_banque(&pool, parent).await,
+        "lié à une banque"
+    );
+    let creance: Option<i64> = sqlx::query_scalar(
+        "SELECT default_receivable_account_id FROM company_invoice_settings WHERE company_id = ?",
+    )
+    .bind(s.company_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(creance, Some(parent), "désigné par la facturation");
+
+    let err = reactivation_refusee(&pool, &s, enfant, parent).await;
+    assert!(
+        matches!(&err, DbError::AccountParentBankLinked { parent_account_id, .. } if *parent_account_id == parent),
+        "{err:?}"
+    );
+}
+
+/// Paire 5 — lien bancaire + devise mouvementée : `AccountParentBankLinked` (le lien est jugé
+/// avant le parent en devise qui porte des écritures). Rouge partagé sous M14 (le lien déplacé
+/// après `refuse_foreign_parent_with_entries_in_tx`) avec `accounts_parent_guard_e2e.rs`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn reactivation_sous_un_compte_lie_et_en_devise_mouvemente_refusee_par_le_lien(
+    pool: MySqlPool,
+) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    sqlx::query("UPDATE companies SET multi_currency_enabled = TRUE WHERE id = ?")
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let usd = compte(&pool, &s, "1021", None).await;
+    let enfant = sous_compte_archive(&pool, &s, "10211", usd).await;
+    ligne(&pool, &s, usd).await;
+    sqlx::query("UPDATE accounts SET currency = 'USD' WHERE id = ?")
+        .bind(usd)
+        .execute(&pool)
+        .await
+        .unwrap();
+    banque_liee(&pool, &s, usd).await;
+    // Montage : les deux conditions sont posées.
+    assert!(est_lie_a_une_banque(&pool, usd).await, "lié à une banque");
+    let (devise, lignes): (Option<String>, i64) = (
+        sqlx::query_scalar("SELECT currency FROM accounts WHERE id = ?")
+            .bind(usd)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entry_lines WHERE account_id = ?")
+            .bind(usd)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+    );
+    assert_eq!(devise.as_deref(), Some("USD"));
+    assert_eq!(lignes, 1, "mouvementé");
+
+    let err = reactivation_refusee(&pool, &s, enfant, usd).await;
+    assert!(
+        matches!(&err, DbError::AccountParentBankLinked { parent_account_id, .. } if *parent_account_id == usd),
+        "{err:?}"
+    );
+}

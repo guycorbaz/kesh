@@ -65,6 +65,8 @@ export const VAT_RETURN_NOTICE_CODES: readonly string[] = [
 	'PRESCRIPTION_ABSOLUTE',
 	// Story 84-5 (arbitrage A7) : la notice de la création et du dépôt d'une concordance annuelle.
 	'PERIOD_REOPENED',
+	// Story 84-7 (AC-12) : au dépôt d'une concordance, les brouillons rectificatifs devenus sans objet.
+	'CORRECTION_DRAFT_ORPHANED',
 ];
 
 /** Une chaîne d'un paramètre de notice, sinon `''` (paramètre absent ou d'un autre type). */
@@ -108,6 +110,12 @@ export function vatReturnNoticeLabel(notice: VatReturnNotice): string {
 			return i18nMsg(
 				'vat-returns-notice-period-reopened',
 				'Périodes rouvertes ({ $periods }) : elles sont regelées au dépôt de la concordance annuelle ; leurs corrections sont déclarées par elle.',
+				{ periods: periodNumbersOf(notice.params?.periods).join(', ') },
+			);
+		case 'CORRECTION_DRAFT_ORPHANED':
+			return i18nMsg(
+				'vat-returns-notice-correction-draft-orphaned',
+				'Brouillons rectificatifs devenus sans objet (périodes { $periods }) : la concordance a déclaré les corrections de ces périodes et les a regelées ; ces brouillons ne se déposent plus. Supprimez-les ; si une correction reste à faire, rouvrez la période.',
 				{ periods: periodNumbersOf(notice.params?.periods).join(', ') },
 			);
 		case 'BOOKS_LOCK_COVERS_PERIOD':
@@ -175,6 +183,18 @@ export function vatReturnNoticeAction(notice: VatReturnNotice): VatReturnNoticeL
 			return {
 				href: `/vat?${buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: id })}`,
 				label: i18nMsg('vat-returns-notice-annual-link', 'Voir la concordance'),
+			};
+		}
+		case 'CORRECTION_DRAFT_ORPHANED': {
+			// Story 84-7 (C-7-5) : un lien vers le brouillon s'il n'y en a qu'un ; la phrase nomme les
+			// périodes quand il y en a plusieurs.
+			const periodes = notice.params?.periods;
+			if (!Array.isArray(periodes) || periodes.length !== 1) return null;
+			const id = (periodes[0] as { returnId?: unknown } | null)?.returnId;
+			if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
+			return {
+				href: `/vat?${buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: id })}`,
+				label: i18nMsg('vat-returns-notice-draft-link', 'Voir le brouillon'),
 			};
 		}
 		default:

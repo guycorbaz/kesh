@@ -255,6 +255,19 @@ fn concorde(jeu: &[L]) -> ConcordanceTva {
     c
 }
 
+/// La concordance d'un jeu dont le grand livre n'est **pas** filtré par
+/// [`lue_par_le_grand_livre`] : toutes les lignes atteignent `concorder`, qui
+/// doit elle-même écarter celles que le rôle ne fait pas lire (Story 83-6, revue
+/// P1 de la 83-3a, LOW-3 : le montage filtré rendait ces assertions vraies d'avance).
+fn concorde_grand_livre_entier(jeu: &[L]) -> ConcordanceTva {
+    let mut entree = entree_de(jeu, toujours());
+    let codes = codes();
+    entree.grand_livre = jeu.iter().map(|x| du_grand_livre(x, &codes)).collect();
+    let c = concorder(&entree).expect("concordance");
+    invariant(&c);
+    c
+}
+
 /// `difference = Σ effets` et `ledger.accounts` somme aux totaux, côté par côté.
 fn invariant(c: &ConcordanceTva) {
     let (mut du, mut prealable) = (Decimal::ZERO, Decimal::ZERO);
@@ -607,10 +620,13 @@ fn une_ligne_porte_deux_ecarts_le_mouvement_d_abord() {
 fn les_comptes_differes_etrangers_et_de_decompte_ne_sont_pas_lus_par_leur_role() {
     for role in [
         AccountRole::VatPayableDeferred,
+        AccountRole::VatRecoverableDeferred,
         AccountRole::ForeignVatPayable,
+        AccountRole::ForeignVatRecoverable,
         AccountRole::VatSettlement,
     ] {
-        let c = concorde(&[l(1, 1, Some(role), None, dec!(0), dec!(50))]);
+        // Grand livre non filtré : c'est `concorder` qui écarte la ligne par son rôle.
+        let c = concorde_grand_livre_entier(&[l(1, 1, Some(role), None, dec!(0), dec!(50))]);
         assert_eq!(c.status, StatutConcordance::Equilibree);
         assert!(c.ledger.accounts.is_empty());
     }
@@ -910,10 +926,11 @@ fn depuis_le_tirage(
 }
 
 /// Les rôles de compte des lignes ajoutées au tirage.
-const ROLES_AJOUTES: [Option<AccountRole>; 7] = [
+const ROLES_AJOUTES: [Option<AccountRole>; 8] = [
     Some(AccountRole::VatPayable),
     Some(AccountRole::VatRecoverable),
     Some(AccountRole::VatPayableDeferred),
+    Some(AccountRole::VatRecoverableDeferred),
     Some(AccountRole::ForeignVatPayable),
     Some(AccountRole::ForeignVatRecoverable),
     Some(AccountRole::VatSettlement),

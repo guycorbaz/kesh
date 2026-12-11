@@ -266,40 +266,7 @@ export interface JournalReportDto {
 	grandTotalCredit: string;
 }
 
-// Story 11-2 — Rapport TVA (TVA due / vente).
-export interface VatReportRow {
-	rate: string; // Decimal string, % (ex. "8.10")
-	category: string | null; // null en v0.2 (grouping par taux)
-	baseHt: string; // Decimal string
-	vatDue: string; // Decimal string
-}
-
-/** Story 25-4-d2c — une diminution de contre-prestation (TVA des soldes), par taux. */
-export interface VatWriteOffRow {
-	rate: string; // Decimal string, %
-	baseHt: string; // Decimal string
-	vat: string; // Decimal string
-}
-
-export interface VatReportDto {
-	period: ReportPeriod;
-	rows: VatReportRow[];
-	totalBaseHt: string;
-	totalVatDue: string;
-	/** Story 25-4-d2c — la TVA des soldes (escompte, perte) datés dans la période. */
-	writeOffRows: VatWriteOffRow[];
-	totalVatWriteOff: string;
-	/** TVA due nette = TVA facturée − TVA des soldes ; le solde (`vatBalance`) en part. */
-	totalVatDueNet: string;
-	totalVatRecoverable: string; // solde compte impôt préalable (Story 18-1d)
-	vatBalance: string;
-	/** Écart de réconciliation TVA due (dérivée − solde grand livre périmètre ventes), Story 18-1e. */
-	reconciliationDelta: string;
-	/** "delta" si |écart| >= 0.01 (écriture validée modifiée à la main), sinon "ok". */
-	reconciliationStatus: 'ok' | 'delta';
-}
-
-export type ReportType = 'balance-sheet' | 'income-statement' | 'trial-balance' | 'journals' | 'vat';
+export type ReportType = 'balance-sheet' | 'income-statement' | 'trial-balance' | 'journals';
 
 // --- Story 21-7 : Balance âgée débiteurs (montants string, rust_decimal serde-str) ---
 

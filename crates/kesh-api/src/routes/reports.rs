@@ -28,19 +28,18 @@ use axum::{
 };
 use chrono::NaiveDate;
 use kesh_db::entities::journal_entry::Journal;
-use kesh_report::pdf::{ProjectExpensesPdfLabels, ProjectReturnPdfLabels, VatPdfLabels};
+use kesh_report::pdf::{ProjectExpensesPdfLabels, ProjectReturnPdfLabels};
 use kesh_report::project_report::ProjectPeriodMode;
 use kesh_report::{
     AccountSummary, AgedReceivables, AvecGroupes, BalanceSheet, GeneralLedger, HomepageSummary,
     IncomeStatement, JournalReport, LigneBalanceGroupee, PdfContext, ProjectExpensesReport,
-    ProjectReturnReport, ReportPeriod, SectionsBilan, SectionsResultat, TrialBalance, VatReport,
+    ProjectReturnReport, ReportPeriod, SectionsBilan, SectionsResultat, TrialBalance,
     render_aged_receivables_csv, render_general_ledger_csv, render_general_ledger_pdf,
     render_grouped_balance_sheet_csv, render_grouped_balance_sheet_pdf,
     render_grouped_income_statement_csv, render_grouped_income_statement_pdf,
     render_grouped_trial_balance_csv, render_grouped_trial_balance_pdf, render_journal_report_csv,
     render_journal_report_pdf, render_project_expenses_csv, render_project_expenses_pdf,
-    render_project_return_csv, render_project_return_pdf, render_vat_report_csv,
-    render_vat_report_pdf,
+    render_project_return_csv, render_project_return_pdf,
 };
 use serde::Deserialize;
 
@@ -89,8 +88,7 @@ const PARAMETRES_GROUPES: [&str; 4] = ["detailLevel", "subtotalPosition", "open"
 ///
 /// Les paires brutes, et non des champs de [`ReportQuery`] : un paramètre
 /// répété y serait un rejet de désérialisation d'Axum, sans le code
-/// `VALIDATION_ERROR`, et frapperait aussi la TVA, qui partage `ReportQuery` et
-/// doit ignorer ces paramètres. Ici, un paramètre de groupes répété est un 400
+/// `VALIDATION_ERROR`. Ici, un paramètre de groupes répété est un 400
 /// `VALIDATION_ERROR` qui le nomme.
 fn groupes_de(paires: &[(String, String)]) -> Result<Option<DemandeGroupes>, AppError> {
     lire_groupes(paires, None)
@@ -350,8 +348,22 @@ pub async fn get_income_statement(
     Ok(Json(rapport.afficher(&state.trace()).await))
 }
 
+/// Query de [`homepage_summary`] (Story 95-5, #1951) : deux paramètres facultatifs,
+/// exclusifs l'un de l'autre. Une valeur mal formée (`fiscalYearId=abc`,
+/// `defaultFiscalYear=oui`) est refusée par l'extracteur en `400` au corps texte brut.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomepageSummaryQuery {
+    /// L'exercice demandé, quel que soit son statut ou sa date.
+    pub fiscal_year_id: Option<i64>,
+    /// `true` : le serveur applique la règle de défaut de l'accueil ; `false` = absent.
+    pub default_fiscal_year: Option<bool>,
+}
+
 /// `GET /api/v1/reports/homepage-summary` — les chiffres des graphiques de
-/// l'accueil, pour l'exercice ouvert à la date du jour (Story 33-3a, #918).
+/// l'accueil (Story 33-3a, #918) : sans paramètre, l'exercice ouvert à la date du
+/// jour ; `fiscalYearId` ou `defaultFiscalYear=true` (Story 95-5, #1951) choisissent
+/// l'exercice.
 ///
 /// Sans le préfixe `get_` des neuf autres handlers de rapport : celui-ci **ne
 /// trace pas** (`rapports::synthese_accueil`, C-e332-11), et la garde
@@ -359,9 +371,16 @@ pub async fn get_income_statement(
 pub async fn homepage_summary(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    Query(query): Query<HomepageSummaryQuery>,
 ) -> Result<Json<HomepageSummary>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
-    let synthese = rapports::synthese_accueil(&acces, &state.lecture()).await?;
+    let synthese = rapports::synthese_accueil(
+        &acces,
+        &state.lecture(),
+        query.fiscal_year_id,
+        query.default_fiscal_year.unwrap_or(false),
+    )
+    .await?;
     Ok(Json(synthese))
 }
 
@@ -1004,75 +1023,6 @@ pub async fn export_journal_report(
     // Pass 1 code-review H10 : type_slug localisé via i18n.
     let type_slug = resolve_type_slug(&state, &ctx.locale, "journals");
     // Pass 1 code-review M14 : Content-Disposition `filename*=UTF-8'<lang>'…`
-    build_export_response_with_locale(
-        format,
-        body,
-        &type_slug,
-        &company_name,
-        &period,
-        &ctx.locale,
-    )
-}
-
-// ===========================================================================
-// Story 11-2 — Rapport TVA (JSON + export PDF/CSV)
-// ===========================================================================
-
-/// GET /api/v1/reports/vat
-///
-/// Rapport TVA due (vente) par taux pour la période. Lecture seule, tous rôles
-/// authentifiés (FR65). Anti-IDOR via `current_user.company_id`.
-pub async fn get_vat_report(
-    State(state): State<AppState>,
-    Extension(current_user): Extension<CurrentUser>,
-    Query(query): Query<ReportQuery>,
-) -> Result<Json<VatReport>, AppError> {
-    let acces = ContexteAcces::depuis_api(&current_user);
-    let rapport = rapports::tva(&acces, &state.lecture(), query.demande(), Affichage).await?;
-    Ok(Json(rapport.afficher(&state.trace()).await))
-}
-
-/// GET /api/v1/reports/vat/export?format=pdf|csv
-pub async fn export_vat_report(
-    State(state): State<AppState>,
-    Extension(current_user): Extension<CurrentUser>,
-    Query(query): Query<ExportQuery>,
-) -> Result<Response, AppError> {
-    let format = validate_format(&query.format)?;
-
-    let span = tracing::info_span!(
-        "report_export",
-        report_type = "vat",
-        format = format.as_str(),
-        byte_size = tracing::field::Empty,
-        duration_ms = tracing::field::Empty
-    );
-    let _enter = span.enter();
-    let start = std::time::Instant::now();
-
-    let acces = ContexteAcces::depuis_api(&current_user);
-    let lecture = state.lecture();
-    let rapport = rapports::tva(&acces, &lecture, query.demande(), Export(format)).await?;
-
-    let (ctx, company_name) = load_pdf_context(&acces, &lecture).await?;
-    let period = attendu(rapport.periode())?.clone();
-
-    let body = rapport
-        .exporter(&state.trace(), |report| {
-            let body: Vec<u8> = match format {
-                // Libellés PDF = defaults FR-CH v0.1 (cohérent `load_pdf_context` /
-                // `PdfContext::fr_ch_default` ; i18n PDF complète déférée v0.2+).
-                ExportFormat::Pdf => {
-                    render_vat_report_pdf(report, &ctx, &VatPdfLabels::fr_ch_defaults())?
-                }
-                ExportFormat::Csv => render_csv_to_vec(|w| render_vat_report_csv(report, w))?,
-            };
-            mesurer(&span, start, &body);
-            Ok(body)
-        })
-        .await?;
-
-    let type_slug = resolve_type_slug(&state, &ctx.locale, "vat");
     build_export_response_with_locale(
         format,
         body,

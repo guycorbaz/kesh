@@ -339,7 +339,12 @@
 			case 'balances':
 				return i18nMsg(
 					'bank-import-manual-blocked-balances',
-					"Saisissez les soldes de départ et d'arrivée, sans séparateur de milliers : deux décimales au plus, treize chiffres avant la virgule.",
+					"Corrigez les soldes de départ et d'arrivée, sans séparateur de milliers : deux décimales au plus, treize chiffres avant la virgule.",
+				);
+			case 'balances-incomplete':
+				return i18nMsg(
+					'bank-import-manual-blocked-balances-incomplete',
+					'Saisissez les deux soldes, ou aucun : un solde seul est refusé.',
 				);
 			case 'line-count':
 				return i18nMsg('bank-import-manual-blocked-line-count', 'Un relevé saisi compte 500 lignes au plus.');
@@ -471,7 +476,10 @@
 			/>
 		</div>
 		<div>
-			<label class="block text-sm font-medium" for="manual-opening">{fieldLabel('openingBalance')} (CHF)</label>
+			<label class="block text-sm font-medium" for="manual-opening">
+				{fieldLabel('openingBalance')} (CHF)
+				<span class="text-text-muted" data-testid="bank-import-manual-opening-optional">({i18nMsg('bank-import-manual-optional', 'facultatif')})</span>
+			</label>
 			<input
 				id="manual-opening"
 				type="text"
@@ -486,7 +494,10 @@
 			/>
 		</div>
 		<div>
-			<label class="block text-sm font-medium" for="manual-closing">{fieldLabel('closingBalance')} (CHF)</label>
+			<label class="block text-sm font-medium" for="manual-closing">
+				{fieldLabel('closingBalance')} (CHF)
+				<span class="text-text-muted" data-testid="bank-import-manual-closing-optional">({i18nMsg('bank-import-manual-optional', 'facultatif')})</span>
+			</label>
 			<input
 				id="manual-closing"
 				type="text"
@@ -766,7 +777,14 @@
 	{#if previewFresh && warnings}
 		<div class="mt-4 space-y-3">
 			<p class="text-sm text-success" data-testid="bank-import-manual-preview-ok">
-				{i18nMsg('bank-import-manual-preview-ok', 'Vérification réussie : le relevé est équilibré.')}
+				{#if preview?.response.computedClosingBalance === null}
+					{i18nMsg(
+						'bank-import-manual-preview-ok-no-balances',
+						'Vérification réussie : sans soldes, l’équilibre n’est pas contrôlé.',
+					)}
+				{:else}
+					{i18nMsg('bank-import-manual-preview-ok', 'Vérification réussie : le relevé est équilibré.')}
+				{/if}
 			</p>
 			{#if warnings.duplicateFile}
 				<div class="rounded border border-warning bg-warning/10 p-3 text-sm" data-testid="bank-import-manual-warning-duplicate-file">

@@ -46,7 +46,7 @@ use crate::accounting::vat_chiffres::{
 };
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_lines::{
-    CodeLu, VatLineRole, est_cote_impot_prealable, tolerance_base_par_taux, tva_attendue,
+    CodeLu, VatLineRole, est_cote_impot_prealable, tolerance_tva, tva_attendue,
 };
 use crate::accounting::vat_settings::{
     Inscription, MotifNonAssujetti, ReglageAnnee, VatConsideration, VatPeriodicity,
@@ -1491,7 +1491,7 @@ struct Groupe {
 /// **au crédit** : la contre-passation d'une diminution reprend son taux — et qui
 /// porte une TVA : si cette TVA ne
 /// correspond pas au taux à la date et correspond (à la tolérance de 81-4b, un
-/// centime par ligne de base, [`tolerance_base_par_taux`]) à un taux antérieur
+/// centime par ligne de base, [`tolerance_tva`]) à un taux antérieur
 /// de la catégorie dont le chiffre de vente est encore porté par la version du
 /// formulaire à la date de l'écriture ([`VersionDesChiffres::porte_la_vente_ancienne`]),
 /// toutes les lignes du groupe comptent à ce chiffre et à ce taux. Sinon, chiffre
@@ -1587,7 +1587,7 @@ fn ventes_anciennes_des_groupes(e: &EntreeFormulaire) -> TauxDesGroupes {
         let Some(version) = version_a_la_date(date) else {
             continue;
         };
-        let tolerance = tolerance_base_par_taux(lignes);
+        let tolerance = tolerance_tva(lignes);
         let sens = if base > Decimal::ZERO {
             Decimal::ONE
         } else {

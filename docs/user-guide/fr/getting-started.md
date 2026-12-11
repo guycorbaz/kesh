@@ -93,4 +93,4 @@ Menu **Mensuel → Rapports** : balance, résultat, bilan.
 
 ## 9. Export
 
-Menu **Administration → Export global** : ZIP complet de toutes les données comptables (CO Art. 957 — souveraineté sur 10 ans).
+Menu **Administration → Export global** : ZIP complet de toutes les données comptables, journal d'audit compris. Cette entrée est réservée au Comptable et à l'Administrateur. L'export est une copie lisible dans un autre logiciel ; il ne remplace pas la conservation légale de vos livres, qui reste à votre charge.

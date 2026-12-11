@@ -11,6 +11,7 @@
  */
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { formatSwissRate } from '$lib/shared/utils/amount-format';
 import type { AccountType } from '$lib/features/accounts/accounts.types';
 import { codeDescription, codeLabel } from './vat-codes-labels';
 import type { VatCodeKind, VatCodeResponse, VatMethod } from './vat-codes.types';
@@ -161,13 +162,12 @@ export function optionsDuSelecteur(codes: readonly VatCodeResponse[], p: Paramet
 
 /**
  * Un taux court (C-1d-6) : le **nombre** seul, sans zéro final, au séparateur décimal de la
- * locale (« 8,1 » en `fr-CH`, « 8.1 » en `de-CH`) ; le « % » est dans le gabarit. La chaîne
- * décimale reçue est passée telle quelle à `Intl.NumberFormat` (v3), sans `parseFloat`
- * (patron de `formatChfExact`, `features/bank-accounts/format.ts`).
+ * langue (« 8,1 » en `fr-CH`, « 8.1 » en `de-CH`, `it-CH` et `en-CH`) ; le « % » est dans le
+ * gabarit. Il passe par la fonction suisse commune des taux (`formatSwissRate`), sans formateur
+ * `Intl` (garde de la Story 94-10, `montants-sans-intl.test.ts`).
  */
 export function tauxCourt(rate: string, locale: string): string {
-	const f = new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: false });
-	return (f.format as (value: string) => string)(rate);
+	return formatSwissRate(rate, locale);
 }
 
 /**

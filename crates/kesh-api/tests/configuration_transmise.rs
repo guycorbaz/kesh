@@ -2444,19 +2444,28 @@ fn la_feature_de_test_n_entre_pas_en_production() {
 }
 
 /// Les features de chaque ligne de `paquet` (dépendance, donc précédée d'une espace) dans une
-/// sortie de `cargo tree -f "{p} {f}"` (`├── kesh-qrbill v0.19.0 (/chemin) test-support`,
-/// suivie de ` (*)` si le paquet est déjà développé plus haut) : la liste qui suit la
-/// parenthèse du chemin, séparée par des virgules. Une entrée par occurrence du paquet.
+/// sortie de `cargo tree -f "{p} {f}"`, suivie de ` (*)` si le paquet est déjà développé plus
+/// haut. Trois formes, lues **après la version** : un paquet du workspace porte un chemin
+/// (`├── kesh-qrbill v0.19.0 (/chemin) test-support`, que la dernière `)` termine : un chemin
+/// peut en porter, la marque `(proc-macro)` aussi) ; un paquet du registre n'en porte pas
+/// (`tiers v1.0.0 test-support,std`) et ses features suivent directement la version. Les
+/// features sont séparées par des virgules. Une entrée par occurrence du paquet.
 fn features_du_paquet(arbre: &str, paquet: &str) -> Vec<Vec<String>> {
     let marque = format!(" {paquet} v");
     arbre
         .lines()
         .filter_map(|l| {
-            let reste = &l[l.find(&marque)?..];
-            let reste = reste.trim_end().trim_end_matches("(*)").trim_end();
-            let apres = reste.rsplit_once(')').map_or("", |(_, f)| f);
+            let debut = l.find(&marque)? + marque.len();
+            let reste = l[debut..].trim_end().trim_end_matches("(*)").trim_end();
+            // Le jeton de version, puis ce qui le suit.
+            let apres_version = reste.split_once(' ').map_or("", |(_, suite)| suite.trim());
+            let features = if apres_version.starts_with('(') {
+                apres_version.rsplit_once(')').map_or("", |(_, f)| f)
+            } else {
+                apres_version
+            };
             Some(
-                apres
+                features
                     .split(',')
                     .map(|f| f.trim().to_string())
                     .filter(|f| !f.is_empty())
@@ -2467,17 +2476,55 @@ fn features_du_paquet(arbre: &str, paquet: &str) -> Vec<Vec<String>> {
 }
 
 /// Story 49-1b (revue P2, L1) — [`features_du_paquet`] sur des lignes de `cargo tree`.
+///
+/// Story 94-6 (#1402, #1403) : les trois formes de ligne — paquet du registre sans chemin,
+/// chemin portant une parenthèse, paquet racine — sont lues, et la chaîne d'essai porte bien
+/// chacune des lignes (assertions de montage). Mutations : M1 (rendre `[]` sans `)`) rougit
+/// l'assertion `tiers` ; M2 (`rsplit_once` → `split_once`) rougit la ligne à parenthèse ; M3
+/// (marque sans espace de tête) rougit l'assertion `kesh-qrbill` (la première des deux) ; M3r
+/// (la marque sans espace de tête pour `kesh-api` seul) rougit l'assertion de la racine.
 #[test]
 fn s_features_du_paquet() {
     let arbre = "kesh-api v0.19.0 (/d/crates/kesh-api)\n\
                  ├── kesh-qrbill v0.19.0 (/d/crates/kesh-qrbill) test-support\n\
                  │   └── tiers v1.0.0 test-support,std\n\
+                 ├── kesh-qrbill v0.19.0 (/d/crates (x)/kesh-qrbill) test-support  (*)\n\
                  └── kesh-qrbill v0.19.0 (/d/crates/kesh-qrbill)  (*)\n\
                  └── autre-kesh-qrbill v1.0.0 test-support\n";
+    // Montage : chaque ligne lue plus bas est bien dans la chaîne.
+    assert_eq!(
+        arbre.lines().filter(|l| l.contains("tiers v1.0.0")).count(),
+        1
+    );
+    assert_eq!(
+        arbre
+            .lines()
+            .filter(|l| l.contains("crates (x)/kesh-qrbill"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        arbre
+            .lines()
+            .filter(|l| l.starts_with("kesh-api v"))
+            .count(),
+        1
+    );
     assert_eq!(
         features_du_paquet(arbre, "kesh-qrbill"),
-        vec![vec!["test-support".to_string()], vec![]]
+        vec![
+            vec!["test-support".to_string()],
+            vec!["test-support".to_string()],
+            vec![]
+        ]
     );
+    // Un paquet du registre n'a pas de chemin : ses features suivent directement la version.
+    assert_eq!(
+        features_du_paquet(arbre, "tiers"),
+        vec![vec!["test-support".to_string(), "std".to_string()]]
+    );
+    // La racine (sans espace de tête) n'est pas une dépendance : la garde ne la cherche pas.
+    assert!(features_du_paquet(arbre, "kesh-api").is_empty());
     assert!(features_du_paquet(arbre, "absent").is_empty());
 }
 

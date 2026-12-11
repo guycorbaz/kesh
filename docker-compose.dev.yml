@@ -95,14 +95,19 @@ services:
     # a réfuté l'affirmation « 4 Go couvrent largement un run complet ».)*
     #
     # ⚠️ Et le tmpfs se remplit AUSSI d'un gate VERT à l'autre, sans restart :
-    # `ibdata1`, le tablespace système, porte l'historique d'annulation (undo,
-    # `innodb_undo_tablespaces=0`) et ne rétrécit jamais. Mesuré le 2026-10-09 :
-    # 3,5 Go après une journée de gates complets menés en parallèle dans
-    # plusieurs worktrees, puis `1114 table is full` sur des tests sains ; après
-    # restart, +0,3 à +0,7 Go par gate complet. D'où 8 Go (décision de Guy, le
-    # même jour) au lieu de 4 : le restart reste le remède, le plafond n'en fait
-    # qu'espacer le besoin. Le coût est de la mémoire non recyclable — 8 Go sur
-    # les 30 de la station, à garder en tête avant un build lourd.
+    # l'historique d'annulation (undo) d'InnoDB s'écrit dans `ibdata1`, le
+    # tablespace système, qui ne rétrécit jamais. Mesuré le 2026-10-09 : 3,5 Go
+    # après une journée de gates complets menés en parallèle dans plusieurs
+    # worktrees, puis `1114 table is full` sur des tests sains ; après restart,
+    # +0,3 à +0,7 Go par gate complet. D'où 8 Go (décision de Guy, le même jour)
+    # au lieu de 4. Les trois options de `command:` ci-dessous sortent l'historique
+    # d'annulation d'`ibdata1` (quatre tablespaces d'annulation séparés, tronqués
+    # au-delà de 256 Mo) pour que l'espace se rende entre deux gates (#1457).
+    # ⚠️ Elles n'ont d'effet qu'APRÈS RECRÉATION du conteneur, depuis le dépôt
+    # principal : un `restart` garde la commande d'origine. Leur gain n'est PAS
+    # mesuré : seule une journée de gates le dira ; le plafond de 8 Go reste, et le
+    # restart reste le remède. Le coût du plafond est de la mémoire non recyclable
+    # — 8 Go sur les 30 de la station, à garder en tête avant un build lourd.
     tmpfs:
       - /var/lib/mysql:size=8g
     # Corollaire du tmpfs : les tables système repartent vierges à chaque
@@ -122,6 +127,10 @@ services:
       - --innodb_flush_log_at_trx_commit=0
       - --sync_binlog=0
       - --innodb-doublewrite=0
+      # Historique d'annulation hors d'ibdata1 (#1457) : voir le bloc ci-dessus.
+      - --innodb-undo-tablespaces=4
+      - --innodb-undo-log-truncate=ON
+      - --innodb-max-undo-log-size=256M
     # ⚠️ Le budget d'attente a été élargi avec le tmpfs : CHAQUE démarrage est
     # désormais un démarrage à froid (`mysql_install_db` + les scripts de
     # /docker-entrypoint-initdb.d), là où un restart retrouvait auparavant un

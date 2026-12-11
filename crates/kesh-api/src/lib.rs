@@ -326,7 +326,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 69 (fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 71 (84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -576,6 +576,12 @@ pub fn build_router_avec_registre(
             "/api/v1/companies/current/name",
             put(routes::companies::update_company_name),
         )
+        // Story 96-6 (#1959) : ajouter, corriger ou effacer le numéro IDE de la
+        // société (clé `ideNumber` exigée, `null` ou vide efface).
+        .route(
+            "/api/v1/companies/current/ide",
+            put(routes::companies::update_company_ide),
+        )
         // Story 14-2 : réouverture d'un exercice clôturé (Admin uniquement +
         // motif obligatoire + audit + garde LIFO). Plus strict que la clôture
         // (Comptable+, comptable_routes) — opération réglementaire sensible.
@@ -782,6 +788,20 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}",
             delete(routes::vat_returns::delete_vat_return),
+        )
+        // Story 84-6a : joindre une pièce à un décompte déposé (multipart ;
+        // Admin + Comptable, clé `read-write`). Limite propre : la pièce
+        // (`VAT_DOCUMENT_MAX_BYTES`) et son enveloppe multipart. Aucune route
+        // de suppression : une pièce se conserve (art. 70 LTVA), un `DELETE`
+        // rend 405. Les lectures sont aux `authenticated_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/documents",
+            post(routes::vat_return_documents::post_document).layer(
+                axum::extract::DefaultBodyLimit::max(
+                    routes::vat_return_documents::VAT_DOCUMENT_MAX_BYTES
+                        + routes::vat_return_documents::VAT_DOCUMENT_ENVELOPE_BYTES,
+                ),
+            ),
         )
         // Story 24-4c (#380) : POSER ou AVANCER le verrou de période.
         // ⛔ Admin + Comptable : verrouiller doit pouvoir se faire souvent et
@@ -1378,6 +1398,15 @@ pub fn build_router_avec_registre(
             "/api/v1/audit-log/export.csv",
             get(routes::audit_log::export_audit_log_csv),
         )
+        // Story 96-7 (#1982) — l'export de souveraineté (`audit_log.csv` compris)
+        // se lit comme le journal : Comptable et Admin. Le refus des clés est en
+        // tête du handler (`ApiKeyOperationForbidden`), pas en couche (second
+        // consommateur de `require_not_pat` interdit). L'anti-IDOR tient au
+        // `route_layer(require_auth)` de `protected`, que ce bloc partage.
+        .route(
+            "/api/v1/exports/global.zip",
+            get(routes::exports::export_global),
+        )
         .route_layer(axum::middleware::from_fn(
             crate::middleware::rbac::require_comptable_role,
         ));
@@ -1524,6 +1553,16 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}/xml",
             get(routes::vat_returns::export_vat_return_xml),
+        )
+        // Story 84-6a : les pièces d'un décompte, en lecture (tout rôle, clés
+        // d'API comprises) ; l'ajout est aux `comptable_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/documents",
+            get(routes::vat_return_documents::list_documents),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/documents/{doc_id}",
+            get(routes::vat_return_documents::get_document),
         )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.
@@ -1775,13 +1814,6 @@ pub fn build_router_avec_registre(
             "/api/v1/reports/journals/export",
             get(routes::reports::export_journal_report),
         )
-        // Story 11-2 : rapport TVA (JSON + export PDF/CSV). DOIT rester dans
-        // `authenticated_routes` AVANT le `;` (anti-IDOR cross-tenant, cf. BH-H1).
-        .route("/api/v1/reports/vat", get(routes::reports::get_vat_report))
-        .route(
-            "/api/v1/reports/vat/export",
-            get(routes::reports::export_vat_report),
-        )
         // Story 19-6a : rapport « Dépenses par projet » (JSON + export PDF/CSV).
         // DOIT rester dans `authenticated_routes` AVANT le `;` (anti-IDOR, BH-H1).
         .route(
@@ -1801,13 +1833,6 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/reports/project-return/export",
             get(routes::reports::export_project_return),
-        )
-        // Story 9-2b : export global ZIP de souveraineté. Route DOIT rester
-        // dans `authenticated_routes` AVANT le `;` (Pass 1 BH-H1 anti-IDOR) ;
-        // sinon middleware auth bypass silencieux → IDOR cross-tenant.
-        .route(
-            "/api/v1/exports/global.zip",
-            get(routes::exports::export_global),
         );
 
     // Merge + auth JWT (couche de base pour toutes les routes protégées)

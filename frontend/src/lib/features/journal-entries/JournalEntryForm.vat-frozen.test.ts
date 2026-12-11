@@ -201,6 +201,11 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 		expect(debit(2).disabled).toBe(true);
 		expect(credit(0).disabled).toBe(true);
 		expect(libelle().disabled).toBe(false);
+		// Fusion de la v0.26.0 : la phrase des montants gelés ne dit pas le code TVA modifiable
+		// quand un gel de TVA le fige (sinon l'écran se contredit).
+		const montants = screen.getByTestId('journal-entry-amounts-frozen').textContent ?? '';
+		expect(montants).toContain('ni les montants ni les codes TVA');
+		expect(montants).not.toContain('le code TVA et les comptes analytiques restent modifiables');
 	});
 
 	it('écriture comptée sans ligne de TVA : « Ajouter la ligne de TVA » non offert (offert sans gel)', async () => {
@@ -262,6 +267,23 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 		monter(CODEE, SOUS_VERROU);
 		await settle();
 		expect(champCode(0).disabled).toBe(true);
+	});
+
+	it('gel complet d’un compte : la phrase dit l’écriture en lecture seule, rien de modifiable', async () => {
+		const GEL_COMPLET: FreezeCause = {
+			code: 'ACCOUNT_FROZEN_FULL',
+			label: '1000',
+			details: { accountNumber: '1000', through: '2026-06-30' },
+		};
+		monter(CODEE, {
+			amounts: { verdict: 'refused', cause: GEL_COMPLET },
+			vatAttributes: { verdict: 'refused', cause: GEL_COMPLET },
+			otherAttributes: { verdict: 'refused', cause: GEL_COMPLET },
+			freezes: [GEL_COMPLET],
+		});
+		await settle();
+		const montants = screen.getByTestId('journal-entry-amounts-frozen').textContent?.trim();
+		expect(montants).toBe('L’écriture est en lecture seule.');
 	});
 
 	it('le PUT d’un libellé changé part sous VAT_RETURN_FROZEN, attributs de TVA à l’identique', async () => {

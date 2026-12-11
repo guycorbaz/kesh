@@ -28,6 +28,12 @@ vi.mock('./vat-returns.api', () => ({
 	reopenVatReturn: m.reopenVatReturn,
 	createVatReturnCorrection: m.createVatReturnCorrection,
 }));
+// Story 84-6b (AC-1) — le panneau des pièces monté dans la vue : aucune pièce.
+vi.mock('./vat-return-documents.api', () => ({
+	listVatReturnDocuments: vi.fn(async () => []),
+	addVatReturnDocument: vi.fn(),
+	downloadVatReturnDocument: vi.fn(),
+}));
 vi.mock('$lib/app/stores/auth.svelte', () => ({ authState: { hydrate: m.hydrate, currentUser: null } }));
 vi.mock('svelte-sonner', () => ({ toast: { success: m.toastSuccess, error: vi.fn() } }));
 vi.mock('$lib/shared/utils/i18n.svelte', async () => {

@@ -13,6 +13,7 @@
   demande d'affichage de l'onglet (envoi de son formulaire de filtres).
 -->
 <script lang="ts">
+	import { PageHeader } from '$lib/components/ui/page-header';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -253,7 +254,7 @@
 </script>
 
 <div class="space-y-4" data-testid="vat-recoding-screen">
-	<h1 class="text-2xl font-semibold">{i18nMsg('vat-recoding-title', 'Recoder la TVA des écritures')}</h1>
+	<PageHeader title={i18nMsg('vat-recoding-title', 'Recoder la TVA des écritures')} />
 
 	{#if montrerBarre}
 		<div role="tablist" class="flex gap-2 border-b" data-testid="vat-recoding-tabs">

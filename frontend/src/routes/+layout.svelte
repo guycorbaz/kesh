@@ -10,7 +10,7 @@
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { featureFlags } from '$lib/shared/utils/feature-flags.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
-	import { loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
+	import { i18nMsg, loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
 	import { Toaster } from 'svelte-sonner';
 
 	let { children } = $props();
@@ -116,4 +116,5 @@
 {/if}
 
 {@render children()}
-<Toaster theme="light" />
+<!-- #1727 : l'aria-label du conteneur dans la langue de l'interface (la bibliothèque y ajoute seule « alt+T »). -->
+<Toaster theme="light" containerAriaLabel={i18nMsg('common-notifications', 'Notifications')} />

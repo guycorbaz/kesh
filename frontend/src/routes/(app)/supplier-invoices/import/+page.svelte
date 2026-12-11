@@ -549,10 +549,10 @@
 								>
 								<span class="ml-1">{row.creditorName}</span>
 								<span class="text-text-muted">
-									· {i18nMsg('imported-supplier-invoices-amount', 'Montant')}: {fmt(row.amount)}
+									· {i18nMsg('imported-supplier-invoices-amount', 'Montant :')} {fmt(row.amount)}
 									{row.currency}
 									{#if row.referenceValue}
-										· {i18nMsg('imported-supplier-invoices-reference', 'Réf.')}: <span
+										· {i18nMsg('imported-supplier-invoices-reference', 'Réf. :')} <span
 											class="font-mono">{row.referenceValue}</span
 										>
 									{/if}

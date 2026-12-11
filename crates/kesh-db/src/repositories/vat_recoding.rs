@@ -896,12 +896,10 @@ fn entree_du_compte<'a>(
         article: None,
         defaut,
         equivalences,
-        // Fusion des Epics 82 et 83 : le recodage et l'appariement ne posent
-        // qu'un code en rôle `base` (ou apparient une ligne de TVA) ; un code
-        // d'acquisition, qui exige ses deux lignes de TVA, n'est jamais appliqué
-        // par le lot (genre non automatisé, C-82-5-8). La proposition d'une
-        // acquisition jumelle (Story 83-4a, AC-15) ne sert qu'à la saisie :
-        // aucune candidate ici, la proposition reste celle de l'Epic 82.
+        // Intégration des Epics 82 et 83 : la famille d'acquisition (83-4a, AC-15) n'est qu'un
+        // ordre d'affichage du sélecteur de la saisie ; elle ne choisit aucun code
+        // (`proposer_code` n'en tire que `Proposition::acquisition`), et le recodage ne
+        // l'affiche pas — aucune lecture des acquisitions ici.
         acquisitions: &[],
         statut,
     }

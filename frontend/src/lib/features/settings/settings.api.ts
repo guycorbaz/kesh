@@ -8,6 +8,7 @@ import type {
 	UpdateCompanyAddressRequest,
 	UpdateCompanyContactDetailsRequest,
 	UpdateCompanyEmailRequest,
+	UpdateCompanyIdeRequest,
 	UpdateCompanyNameRequest,
 	UpdateCurrencySettingsRequest,
 	UpdateSessionSettingsRequest
@@ -62,6 +63,14 @@ export async function updateCompanyAddress(req: UpdateCompanyAddressRequest): Pr
  */
 export async function updateCompanyName(req: UpdateCompanyNameRequest): Promise<CompanyJson> {
 	return apiClient.put<CompanyJson>('/api/v1/companies/current/name', req);
+}
+
+/**
+ * Ajoute, corrige ou efface le numéro IDE de la société (Story 96-6, #1959). Admin-only, verrou
+ * optimiste ; `ideNumber: null` efface. Le serveur seul juge la forme et la clé de contrôle.
+ */
+export async function updateCompanyIde(req: UpdateCompanyIdeRequest): Promise<CompanyJson> {
+	return apiClient.put<CompanyJson>('/api/v1/companies/current/ide', req);
 }
 
 /**

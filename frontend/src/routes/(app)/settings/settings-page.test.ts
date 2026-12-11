@@ -31,7 +31,9 @@ const updateCompanyAddressMock = vi.fn();
 const updateCompanyContactDetailsMock = vi.fn();
 const updateCompanyEmailMock = vi.fn();
 const updateCompanyNameMock = vi.fn();
+const updateCompanyIdeMock = vi.fn();
 vi.mock('$lib/features/settings/settings.api', () => ({
+	updateCompanyIde: (...a: unknown[]) => updateCompanyIdeMock(...a),
 	updateCompanyName: (...a: unknown[]) => updateCompanyNameMock(...a),
 	fetchCompanyCurrent: () => fetchCompanyCurrentMock(),
 	updateCompanyAddress: (...a: unknown[]) => updateCompanyAddressMock(...a),
@@ -1665,6 +1667,398 @@ describe('page Paramètres — nom de la société (Story v0190-nom-societe)', (
 	});
 });
 
+// Story 96-6 (#1959) — le numéro IDE de la société : cinquième bloc d'édition en ligne de la page,
+// sur le patron du nom. Le serveur seul juge la forme : l'écran n'applique aucun contrôle et envoie
+// la saisie rognée, ou `null` si elle est vide (effacement).
+describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => {
+	const CONFLIT = { code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'conflit', status: 409 };
+	const IDE = 'CHE109322551';
+	const IDE_FORMATE = 'CHE-109.322.551';
+	const AUTRE_IDE = 'CHE100000006';
+	const AUTRE_IDE_FORMATE = 'CHE-100.000.006';
+
+	function societe(overrides: Record<string, unknown> = {}): CompanyCurrentResponse {
+		const base = reponse(null);
+		return {
+			...base,
+			company: {
+				...base.company,
+				addressStructured: {
+					street: 'Rue Test',
+					building: '1',
+					postalCode: '1000',
+					city: 'Lausanne',
+					country: 'CH',
+				},
+				addressCountryKnown: true,
+				email: 'info@test.ch',
+				...overrides,
+			} as CompanyCurrentResponse['company'],
+		};
+	}
+
+	function connecter(role: string) {
+		authState.login({ userId: '1', username: 'u', role, expiresIn: 900 }, { broadcast: false });
+	}
+
+	async function saisir(getByTestId: (id: string) => HTMLElement, id: string, value: string) {
+		await fireEvent.input(getByTestId(id), { target: { value } });
+	}
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		nav.before.length = 0;
+		resetUnsavedChangesForTests();
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+	});
+
+	afterEach(() => {
+		authState.clearSession({ broadcast: false });
+	});
+
+	/** Navigation simulée : retenue ? */
+	function retenue(): boolean {
+		const cancel = vi.fn();
+		const n = { type: 'link', to: { url: new URL('http://localhost/reports') }, cancel };
+		for (const fn of [...nav.before]) fn(n);
+		resetUnsavedChangesForTests();
+		return cancel.mock.calls.length > 0;
+	}
+
+	it('la ligne IDE s’affiche toujours : valeur formatée, ou « — » ; l’administrateur voit Modifier', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: IDE }));
+		const a = render(Page);
+		expect((await a.findByTestId('settings-company-ide')).textContent).toBe(IDE_FORMATE);
+		expect(a.getByTestId('settings-company-ide-edit')).toBeTruthy();
+		a.unmount();
+
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		const b = render(Page);
+		expect((await b.findByTestId('settings-company-ide')).textContent).toBe('—');
+		expect(b.getByTestId('settings-company-ide-edit')).toBeTruthy();
+	});
+
+	for (const role of ['Comptable', 'Consultation']) {
+		it(`${role} : lit la ligne IDE (valeur et « — »), sans bouton Modifier`, async () => {
+			connecter(role);
+			fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: IDE }));
+			const a = render(Page);
+			expect((await a.findByTestId('settings-company-ide')).textContent).toBe(IDE_FORMATE);
+			expect(a.queryByTestId('settings-company-ide-edit')).toBeNull();
+			a.unmount();
+
+			fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+			const b = render(Page);
+			expect((await b.findByTestId('settings-company-ide')).textContent).toBe('—');
+			expect(b.queryByTestId('settings-company-ide-edit')).toBeNull();
+		});
+	}
+
+	it('Modifier préremplit la valeur formatée, sans maxlength ; l’aide dit qu’un PDF figé ne change pas', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: IDE }));
+		const { findByTestId, getByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		const input = getByTestId('settings-company-ide-input') as HTMLInputElement;
+		expect(input.value).toBe(IDE_FORMATE);
+		expect(input.hasAttribute('maxlength')).toBe(false);
+		expect(container.textContent).toContain('Un PDF déjà figé ne change pas');
+	});
+
+	it('Enregistrer envoie la saisie rognée et la version, sans contrôle de forme local ; affiche le numéro reçu', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: null }));
+		updateCompanyIdeMock.mockResolvedValue(societe({ ideNumber: IDE, version: 2 }).company);
+		const { findByTestId, getByTestId, queryByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe('');
+		await saisir(getByTestId, 'settings-company-ide-input', '  CHE-109.322.551 MWST  ');
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1));
+		expect(updateCompanyIdeMock).toHaveBeenCalledWith({ ideNumber: 'CHE-109.322.551 MWST', version: 1 });
+		await vi.waitFor(() => expect(queryByTestId('settings-company-ide-input')).toBeNull());
+		expect(getByTestId('settings-company-ide').textContent).toBe(IDE_FORMATE);
+		expect(notifySuccessMock).toHaveBeenCalledWith('Numéro IDE de la société enregistré');
+	});
+
+	// Le serveur seul juge : TVA, IVA, espace insécable et « - » seul partent tels quels.
+	for (const saisie of ['CHE-109.322.551 TVA', 'CHE-109.322.551 IVA', 'CHE-109.322 551', '-']) {
+		it(`la saisie ${JSON.stringify(saisie)} part telle quelle (aucun contrôle à l’écran)`, async () => {
+			connecter('Admin');
+			fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: null }));
+			updateCompanyIdeMock.mockResolvedValue(societe({ ideNumber: IDE, version: 2 }).company);
+			const { findByTestId, getByTestId } = render(Page);
+			await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+			await saisir(getByTestId, 'settings-company-ide-input', saisie);
+			await fireEvent.click(getByTestId('settings-company-ide-save'));
+			await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1));
+			expect(updateCompanyIdeMock.mock.calls[0][0]).toEqual({ ideNumber: saisie.trim(), version: 1 });
+		});
+	}
+
+	it('un champ vidé (ou blanc) envoie null : l’effacement ; la ligne montre « — »', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: IDE }));
+		updateCompanyIdeMock.mockResolvedValue(societe({ ideNumber: null, version: 2 }).company);
+		const { findByTestId, getByTestId, queryByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', '   ');
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1));
+		expect(updateCompanyIdeMock).toHaveBeenCalledWith({ ideNumber: null, version: 1 });
+		await vi.waitFor(() => expect(queryByTestId('settings-company-ide-input')).toBeNull());
+		expect(getByTestId('settings-company-ide').textContent).toBe('—');
+	});
+
+	it('un refus du serveur s’affiche sous le champ, la saisie reste', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: null }));
+		updateCompanyIdeMock.mockRejectedValueOnce({
+			code: 'VALIDATION_ERROR',
+			message: 'Numéro IDE invalide : checksum invalide',
+			status: 400,
+		});
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', 'CHE-123.456.789');
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		expect((await findByTestId('settings-company-ide-error')).textContent).toBe(
+			'Numéro IDE invalide : checksum invalide',
+		);
+		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe('CHE-123.456.789');
+		expect(notifySuccessMock).not.toHaveBeenCalled();
+	});
+
+	it('une erreur imprévue affiche le message générique, la saisie reste', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: null }));
+		updateCompanyIdeMock.mockRejectedValueOnce(new Error('réseau'));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', IDE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		expect((await findByTestId('settings-company-ide-error')).textContent).toBe('Erreur inattendue');
+		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe(IDE);
+	});
+
+	it('conflit de version : la valeur relue est montrée, la saisie gardée, le second envoi part avec la version relue', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: AUTRE_IDE, version: 9 }));
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', IDE_FORMATE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		expect(
+			(await findByTestId('settings-company-ide-conflict-changed-ide-number')).textContent,
+		).toContain(AUTRE_IDE_FORMATE);
+		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe(IDE_FORMATE);
+		updateCompanyIdeMock.mockResolvedValue(societe({ ideNumber: IDE, version: 10 }).company);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(2));
+		expect(updateCompanyIdeMock.mock.calls[1][0]).toEqual({ ideNumber: IDE_FORMATE, version: 9 });
+	});
+
+	it('l’IDE effacé ailleurs se dit « (vide) » dans l’avis', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: IDE }));
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null, version: 9 }));
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', AUTRE_IDE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		expect(
+			(await findByTestId('settings-company-ide-conflict-changed-ide-number')).textContent,
+		).toContain('(vide)');
+	});
+
+	it('valeur relue égale à la saisie à l’écriture près : « déjà enregistré », l’édition se ferme, un seul envoi', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: IDE, version: 9 }));
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId, queryByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', `${IDE} MWST`);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(queryByTestId('settings-company-ide-input')).toBeNull());
+		expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1);
+		expect(notifySuccessMock).toHaveBeenCalledWith(expect.stringContaining('déjà enregistr'));
+	});
+
+	it('« - » saisi quand l’IDE a été effacé ailleurs : conflit, jamais « déjà enregistré »', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: IDE }));
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null, version: 9 }));
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', '-');
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await findByTestId('settings-company-ide-conflict-changed-ide-number');
+		expect(getByTestId('settings-company-ide-input')).toBeTruthy();
+		expect(notifySuccessMock).not.toHaveBeenCalled();
+	});
+
+	it('relecture impossible après un conflit : le message le dit, la saisie reste', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		fetchCompanyCurrentMock.mockRejectedValueOnce(new Error('réseau'));
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', IDE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		expect((await findByTestId('settings-company-ide-error')).textContent).toContain('rechargez la page');
+		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe(IDE);
+	});
+
+	it('Annuler n’envoie rien ; Modifier repart de la valeur enregistrée, sans avis ni erreur', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: IDE }));
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: AUTRE_IDE, version: 9 }));
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId, queryByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', 'CHE-100.000.012');
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await findByTestId('settings-company-ide-conflict-changed-ide-number');
+		const cancel = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Annuler');
+		await fireEvent.click(cancel!);
+		expect(queryByTestId('settings-company-ide-input')).toBeNull();
+		await fireEvent.click(getByTestId('settings-company-ide-edit'));
+		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe(AUTRE_IDE_FORMATE);
+		expect(queryByTestId('settings-company-ide-conflict-changed-ide-number')).toBeNull();
+		expect(queryByTestId('settings-company-ide-error')).toBeNull();
+	});
+
+	it('l’avis est effacé au départ du nouvel envoi', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: AUTRE_IDE, version: 9 }));
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId, queryByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', IDE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await findByTestId('settings-company-ide-conflict-changed-ide-number');
+		let release: (v: unknown) => void = () => {};
+		updateCompanyIdeMock.mockReturnValueOnce(new Promise((r) => (release = r)));
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(2));
+		expect(queryByTestId('settings-company-ide-conflict-changed-ide-number')).toBeNull();
+		release(societe({ ideNumber: IDE, version: 10 }).company);
+	});
+
+	it('le champ porte la classe du champ en vol et passe en lecture seule pendant l’envoi, boutons désactivés', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		let release: (v: unknown) => void = () => {};
+		updateCompanyIdeMock.mockReturnValueOnce(new Promise((r) => (release = r)));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		const champ = getByTestId('settings-company-ide-input') as HTMLInputElement;
+		for (const classe of PENDING_FIELD_CLASS.split(' ')) {
+			expect(champ.classList.contains(classe), classe).toBe(true);
+		}
+		await saisir(getByTestId, 'settings-company-ide-input', IDE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(champ.readOnly).toBe(true));
+		expect((getByTestId('settings-company-ide-save') as HTMLButtonElement).disabled).toBe(true);
+		release(societe({ ideNumber: IDE, version: 2 }).company);
+	});
+
+	// Un autre bloc enregistré pendant l'édition ne provoque pas de conflit parasite (dans les deux sens).
+	it('IDE ouvert, nom enregistré : l’IDE part avec la version neuve, sans conflit', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		updateCompanyNameMock.mockResolvedValueOnce(societe({ ideNumber: null, version: 2, name: 'Moi SA' }).company);
+		updateCompanyIdeMock.mockResolvedValueOnce(societe({ ideNumber: IDE, version: 3 }).company);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await fireEvent.click(getByTestId('settings-company-name-edit'));
+		await saisir(getByTestId, 'settings-company-name-input', 'Moi SA');
+		await fireEvent.click(getByTestId('settings-company-name-save'));
+		await vi.waitFor(() => expect(updateCompanyNameMock).toHaveBeenCalledTimes(1));
+		await saisir(getByTestId, 'settings-company-ide-input', IDE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1));
+		expect(updateCompanyIdeMock.mock.calls[0][0]).toEqual({ ideNumber: IDE, version: 2 });
+	});
+
+	it('nom ouvert, IDE enregistré : le nom part avec la version neuve, sans conflit', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		updateCompanyIdeMock.mockResolvedValueOnce(societe({ ideNumber: IDE, version: 2 }).company);
+		updateCompanyNameMock.mockResolvedValueOnce(societe({ ideNumber: IDE, version: 3, name: 'Moi SA' }).company);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-name-edit'));
+		await fireEvent.click(getByTestId('settings-company-ide-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', IDE);
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1));
+		await saisir(getByTestId, 'settings-company-name-input', 'Moi SA');
+		await fireEvent.click(getByTestId('settings-company-name-save'));
+		await vi.waitFor(() => expect(updateCompanyNameMock).toHaveBeenCalledTimes(1));
+		expect(updateCompanyNameMock.mock.calls[0][0]).toEqual({ name: 'Moi SA', version: 2 });
+	});
+
+	it('IDE changé ailleurs, révélé par la relecture d’un autre bloc : l’IDE n’adopte pas la version, son envoi reçoit son propre 409', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: null }));
+		// Relue au 409 de l'e-mail : l'IDE a été saisi par un autre.
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: AUTRE_IDE, version: 9 }));
+		updateCompanyEmailMock.mockRejectedValueOnce(CONFLIT);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await fireEvent.click(getByTestId('settings-company-email-edit'));
+		await saisir(getByTestId, 'settings-company-ide-input', IDE);
+		await saisir(getByTestId, 'settings-company-email-input', 'moi@test.ch');
+		await fireEvent.click(getByTestId('settings-company-email-save'));
+		await findByTestId('settings-company-email-error');
+
+		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ ideNumber: AUTRE_IDE, version: 9 }));
+		await fireEvent.click(getByTestId('settings-company-ide-save'));
+		await vi.waitFor(() => expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1));
+		// La version des valeurs montrées (1), non la version relue par l'e-mail (9).
+		expect(updateCompanyIdeMock.mock.calls[0][0].version).toBe(1);
+		expect(
+			(await findByTestId('settings-company-ide-conflict-changed-ide-number')).textContent,
+		).toContain(AUTRE_IDE_FORMATE);
+	});
+
+	// La garde de navigation de la page (hôte de plus).
+	it('garde de navigation : modifié retient ; remis (même sous une autre écriture) ne retient plus ; Annuler lève', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: IDE }));
+		const { findByTestId, getByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		expect(retenue()).toBe(false);
+		const champ = getByTestId('settings-company-ide-input');
+		await fireEvent.input(champ, { target: { value: AUTRE_IDE } });
+		expect(retenue()).toBe(true);
+		await fireEvent.input(champ, { target: { value: 'che109322551 mwst' } });
+		expect(retenue()).toBe(false);
+		await fireEvent.input(champ, { target: { value: AUTRE_IDE } });
+		const cancel = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Annuler');
+		await fireEvent.click(cancel!);
+		expect(retenue()).toBe(false);
+	});
+
+	it('garde de navigation : « - » saisi sur un IDE vide retient', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: null }));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
+		await fireEvent.input(getByTestId('settings-company-ide-input'), { target: { value: '-' } });
+		expect(retenue()).toBe(true);
+	});
+});
+
 // Story 48-13 (#1243, D4) — l'adresse, le téléphone et le site web de la société ne
 // tronquent plus un texte trop long : sans `maxlength`, le texte part entier, le serveur
 // le refuse (il nomme le champ et le nombre pour l'adresse, le maximum pour le téléphone
@@ -1859,7 +2253,7 @@ describe('page Paramètres — l’e-mail de la société ne coupe pas un texte 
 	});
 });
 
-describe('page Paramètres — la garde des sept hôtes (Story 56-4, AC-9)', () => {
+describe('page Paramètres — la garde des huit hôtes (Story 56-4, AC-9 ; l’IDE, Story 96-6)', () => {
 	/** Une navigation simulée (l'icône de S1), passée à tous les rappels ; rend son `cancel`. */
 	function naviguer() {
 		const n = {
@@ -1928,6 +2322,17 @@ describe('page Paramètres — la garde des sept hôtes (Story 56-4, AC-9)', () 
 		await saisir(champ, 'Autre SA');
 		expect(retenue()).toBe(true);
 		await saisir(champ, 'Test SA');
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 8, le numéro IDE (96-6) : modifié retient, remis ne retient plus (mutation : l’IDE hors de la garde)', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('settings-company-ide-edit'));
+		expect(retenue()).toBe(false);
+		const champ = await r.findByTestId('settings-company-ide-input');
+		await saisir(champ, 'CHE-109.322.551');
+		expect(retenue()).toBe(true);
+		await saisir(champ, '');
 		expect(retenue()).toBe(false);
 	});
 

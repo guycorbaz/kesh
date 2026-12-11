@@ -35,6 +35,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use chrono::{NaiveDate, TimeDelta, Utc};
 use common::capture_rejeu::CaptureRejeu;
+use common::interblocage::transaction_lourde;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
@@ -211,26 +212,6 @@ async fn exercice_du_jour(pool: &MySqlPool, company_id: i64) -> i64 {
     .await
     .unwrap()
     .last_insert_id() as i64
-}
-
-/// Une transaction de test **alourdie** : 500 lignes insérées dans une table de
-/// lest, hors de tout flux métier (le DDL se fait hors transaction).
-async fn transaction_lourde(pool: &MySqlPool) -> Transaction<'static, MySql> {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS lest_rejeu (id INT AUTO_INCREMENT PRIMARY KEY, x INT) \
-         ENGINE=InnoDB",
-    )
-    .execute(pool)
-    .await
-    .unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    for _ in 0..10 {
-        sqlx::query("INSERT INTO lest_rejeu (x) SELECT seq FROM seq_1_to_50")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx
 }
 
 /// Lance une requête en tâche ; rend `(statut, corps)`.

@@ -1289,7 +1289,7 @@ mod tests {
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
         // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
         // rouvrir une période après la concordance annuelle, même objet).
-        const EXEMPTEES: [&str; 39] = [
+        const EXEMPTEES: [&str; 42] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1312,6 +1312,12 @@ mod tests {
             "error-vat-return-already-filed",
             "error-vat-return-immutable",
             "error-vat-return-not-correctable",
+            // Story 84-7 : rouvrir la PÉRIODE DE TVA d'un brouillon rectificatif
+            // rendu sans objet par la concordance (refus et notices) — aucun
+            // exercice, aucun ordre.
+            "error-vat-return-not-correctable-annual",
+            "vat-return-notice-correction-draft-orphaned",
+            "vat-returns-notice-correction-draft-orphaned",
             // Story 84-4a : les refus et le motif de cette réouverture.
             "error-vat-return-not-reopenable-not-filed",
             "error-vat-return-not-reopenable-superseded",
@@ -1438,7 +1444,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 39] = [
+        const EXEMPTEES: [&str; 42] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1461,6 +1467,12 @@ mod tests {
             "error-vat-return-already-filed",
             "error-vat-return-immutable",
             "error-vat-return-not-correctable",
+            // Story 84-7 : rouvrir la PÉRIODE DE TVA d'un brouillon rectificatif
+            // rendu sans objet par la concordance (refus et notices) — aucun
+            // exercice, aucune borne.
+            "error-vat-return-not-correctable-annual",
+            "vat-return-notice-correction-draft-orphaned",
+            "vat-returns-notice-correction-draft-orphaned",
             // Story 84-4a : les refus et le motif de cette réouverture.
             "error-vat-return-not-reopenable-not-filed",
             "error-vat-return-not-reopenable-superseded",

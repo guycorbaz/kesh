@@ -29,7 +29,6 @@
 //! 8-1b — RBAC `Comptable` requis).
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
 use axum::extract::{Extension, FromRequest, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
@@ -1170,26 +1169,12 @@ where
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Json::<AcceptBody>::from_request(req, state).await {
             Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => {
-                let message = match &rej {
-                    JsonRejection::JsonDataError(_) | JsonRejection::JsonSyntaxError(_) => {
-                        format!(
-                            "corps JSON invalide : champ mal formé, ou champ `type` manquant — valeurs acceptées pour `type` : {ACCEPT_PROPOSAL_TYPES}"
-                        )
-                    }
-                    JsonRejection::MissingJsonContentType(_) => {
-                        "Content-Type attendu : application/json".to_string()
-                    }
-                    _ => {
-                        tracing::warn!(
-                            rejection = %rej,
-                            "AcceptBodyExtractor: unhandled JsonRejection variant"
-                        );
-                        "requête invalide (corps non-parsable)".to_string()
-                    }
-                };
-                Err(AppError::Validation(message).into_response())
-            }
+            Err(rej) => Err(crate::extractors::rejet_json(&rej, "reconciliation::AcceptBodyExtractor", || {
+                format!(
+                    "corps JSON invalide : champ mal formé, ou champ `type` manquant — valeurs acceptées pour `type` : {ACCEPT_PROPOSAL_TYPES}"
+                )
+            })
+            .into_response()),
         }
     }
 }

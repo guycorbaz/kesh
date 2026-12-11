@@ -18,6 +18,7 @@
 -->
 <script lang="ts">
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
@@ -89,6 +90,14 @@
 	const piedTaxDue = $derived(data ? sumAmounts(data.discrepancies.map((d) => d.effectTaxDue)) : null);
 	const piedInputTax = $derived(data ? sumAmounts(data.discrepancies.map((d) => d.effectInputTax)) : null);
 	const sansCode = $derived(data ? data.discrepancies.some((d) => d.kind === 'UNCODED_LINE_ON_VAT_ACCOUNT') : false);
+	/**
+	 * Intégration des Epics 82 et 83 (83-3b, L7) — le lien de la phrase des documents non codés
+	 * vers l'écran du recodage (Story 82-3c), réservé comme lui à l'Administrateur et au
+	 * Comptable (`journal-entries/vat-recoding/+page.ts`) : la Consultation n'y est pas renvoyée.
+	 */
+	const peutRecoder = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
 
 	function montant(v: string | null): string {
 		return v === null ? '—' : formatReportAmount(v);
@@ -169,7 +178,7 @@
 
 		{#if data.ledger.accounts.length > 0}
 			<p class="mb-2 text-sm" data-testid="vat-concordance-accounts">
-				<span class="text-muted-foreground">{i18nMsg('vat-form-concordance-accounts', 'Comptes lus :')}</span>
+				<span class="text-muted-foreground">{i18nMsg('vat-form-concordance-accounts', 'Comptes lus :')}</span>
 				{#each data.ledger.accounts as a, i (a.accountId)}{i > 0 ? ', ' : ' '}<AccountLink
 						accountId={a.accountId}
 						number={a.accountNumber}
@@ -181,7 +190,7 @@
 		{/if}
 
 		{#if data.designatedAccountMismatches.length > 0}
-			<div class="mb-2 rounded border border-amber-500 bg-amber-50 p-3 text-sm" role="status" data-testid="vat-concordance-designated">
+			<div class="mb-2 rounded border border-warning bg-warning-soft p-3 text-sm" role="status" data-testid="vat-concordance-designated">
 				{#each data.designatedAccountMismatches as m, i (i)}
 					<p data-testid="vat-concordance-designated-{m.side}">{avis(m)}</p>
 				{/each}
@@ -259,6 +268,11 @@
 		{#if sansCode}
 			<p class="mt-2 text-sm" data-testid="vat-concordance-uncoded-help">
 				{i18nMsg('vat-form-concordance-uncoded-help', 'Une ligne sans code sur un compte de TVA vient le plus souvent d’une facture ou d’un avoir, dont la TVA n’est pas encore codée : recodez ces écritures pour qu’elles entrent au formulaire. Ne recodez pas la TVA reportée par l’écriture d’ouverture : elle n’appartient pas à la période.')}
+				{#if peutRecoder}
+					<a class="text-primary underline" href="/journal-entries/vat-recoding" data-testid="vat-concordance-recoding-link">
+						{i18nMsg('vat-form-concordance-uncoded-link', 'Recoder la TVA des écritures')}
+					</a>
+				{/if}
 			</p>
 		{/if}
 	{/if}

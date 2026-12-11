@@ -1,11 +1,18 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Amount } from '$lib/components/ui/amount';
+	import { StatusBadge, type StatusTone } from '$lib/components/ui/status-badge';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { Pagination } from '$lib/components/ui/pagination';
+	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Plus } from '@lucide/svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import PaymentStatusBadge from '$lib/features/invoices/PaymentStatusBadge.svelte';
 	import { toast } from 'svelte-sonner';
 	import { modeState, toggleMode } from '$lib/app/stores/mode.svelte';
 
@@ -16,6 +23,23 @@
 		{ id: 2, account: '1100', label: 'Banque UBS', debit: '0.00', credit: "1'250.00" },
 		{ id: 3, account: '3200', label: "Ventes de marchandises", debit: '0.00', credit: "5'430.50" },
 		{ id: 4, account: '4200', label: "Achats de marchandises", debit: "5'430.50", credit: '0.00' },
+	];
+
+	/** Story 98-1 : les cinq tons de la pastille, et des montants de longueurs différentes. */
+	const sampleStatuses: { tone: StatusTone; label: string; usage: string; amount: string }[] = [
+		{ tone: 'neutral', label: 'Brouillon', usage: 'Pas encore fait', amount: '54.20' },
+		{ tone: 'info', label: 'Validée', usage: 'En vigueur', amount: '1’081.00' },
+		{ tone: 'success', label: 'Payée', usage: 'Terminé', amount: '14’860.00' },
+		{ tone: 'warning', label: 'À contrôler', usage: 'Demande une attention', amount: '106’230.75' },
+		{ tone: 'danger', label: 'Annulée', usage: 'Annulé ou en défaut', amount: '-640.00' },
+	];
+
+	/** Story 98-3 : les quatre états de la pagination, chacun avec son `offset` (sans effet ici). */
+	const paginations = [
+		{ nom: 'Page 1 sur 3', total: 120, offset: 0 },
+		{ nom: 'Page du milieu', total: 120, offset: 50 },
+		{ nom: 'Dernière page', total: 120, offset: 100 },
+		{ nom: 'Une seule page : le nombre seul', total: 3, offset: 0 },
 	];
 
 	let dialogOpen = $state(false);
@@ -61,6 +85,83 @@
 		</div>
 	</section>
 
+	<!-- Pastille d'état et montant (Story 98-1) -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-status-badge">
+		<h2 class="text-xl font-semibold mb-2">Pastille d'état et montant</h2>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row style="height: var(--kesh-table-row-height);">
+					<Table.Head>Ton</Table.Head>
+					<Table.Head>Pastille</Table.Head>
+					<Table.Head>Sens</Table.Head>
+					<Table.Head class="text-right">Montant</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each sampleStatuses as row (row.tone)}
+					<Table.Row style="height: var(--kesh-table-row-height);">
+						<Table.Cell><code>{row.tone}</code></Table.Cell>
+						<Table.Cell><StatusBadge tone={row.tone} label={row.label} /></Table.Cell>
+						<Table.Cell>{row.usage}</Table.Cell>
+						<Table.Cell class="text-right"><Amount value={row.amount} /></Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+		<!-- Story 98-2 : les quatre états de paiement, sur blanc et sur la teinte d'une ligne en retard. -->
+		<p class="mt-4 mb-2 text-sm font-medium">État de paiement d'une facture</p>
+		<div class="flex flex-wrap items-center gap-2" data-testid="ds-payment-status">
+			<PaymentStatusBadge status="paid" />
+			<PaymentStatusBadge status="partial" />
+			<PaymentStatusBadge status="unpaid" />
+			<PaymentStatusBadge status="overdue" />
+			<span class="rounded bg-warning/10 px-4 py-2"><PaymentStatusBadge status="overdue" /></span>
+		</div>
+	</section>
+
+	<!-- Gabarit de page (Story 98-3) : plusieurs PageHeader, donc plusieurs <h1> — l'exception de la garde d'inventaire. -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-page-template">
+		<h2 class="text-xl font-semibold mb-2">Titre de page, pagination et liste vide</h2>
+		<p class="mb-2 text-sm font-medium">Titre avec aide et bouton principal</p>
+		<PageHeader
+			title="Comptes analytiques"
+			description="Regroupez vos dépenses et revenus par compte analytique pour les analyser isolément."
+		>
+			{#snippet actions()}
+				<Button><Plus class="h-4 w-4" aria-hidden="true" /> Nouveau compte analytique</Button>
+			{/snippet}
+		</PageHeader>
+		<p class="mb-2 text-sm font-medium">Titre seul</p>
+		<PageHeader title="Factures" />
+		{#each paginations as p (p.nom)}
+			<p class="mt-4 text-sm font-medium">{p.nom}</p>
+			<Pagination
+				total={p.total}
+				offset={p.offset}
+				limit={50}
+				count={`${p.total} factures`}
+				onoffset={() => {}}
+			/>
+		{/each}
+		<p class="mt-6 mb-2 text-sm font-medium">Liste vide</p>
+		<EmptyState>Aucune facture fournisseur enregistrée.</EmptyState>
+	</section>
+
+	<!-- Textes d'état (Story 98-2) -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-state-text">
+		<h2 class="text-xl font-semibold mb-2">Textes d'état et liens</h2>
+		<div class="space-y-1 text-sm">
+			<p class="text-success">Succès — Rien à signaler</p>
+			<p class="text-warning">Attention — Une facture est en retard</p>
+			<p class="text-info">Info — Import en cours</p>
+			<p class="text-error">Erreur — Écriture déséquilibrée</p>
+			<p class="text-text-muted">Texte secondaire — Libellé, description</p>
+			<p><a class="underline" href="#liens">Lien de texte</a> : bleu et souligné, où qu'il soit</p>
+			<p class="rounded border border-warning bg-warning-soft p-2 text-warning">Avertissement sur son fond</p>
+			<p class="rounded border border-error bg-error-soft p-2 text-error">Erreur sur son fond</p>
+		</div>
+	</section>
+
 	<!-- Boutons -->
 	<section style="margin-block: var(--kesh-section-margin);">
 		<h2 class="text-xl font-semibold mb-2">Boutons</h2>
@@ -87,6 +188,16 @@
 				<label class="text-sm font-medium mb-1 block">Montant</label>
 				<Input type="text" placeholder="1'250.00" class="tabular-nums text-right" />
 			</div>
+		</div>
+		<!-- Story 98-2 : les trois écritures d'un champ ont le même bord. -->
+		<div class="mt-4 flex flex-wrap items-end text-sm" style="gap: var(--kesh-gap);" data-testid="ds-fields">
+			<label>Composant <Input value="ui/input" /></label>
+			<label class="flex flex-col">Champ nu <input class="rounded border px-2 py-1" value="border" /></label>
+			<label class="flex flex-col"
+				>Liste <select class="rounded border border-border px-2 py-1"><option>border-border</option></select></label
+			>
+			<label>En erreur <Input value="12,3,4" aria-invalid="true" /></label>
+			<label>Désactivé <Input value="30 jours net" disabled /></label>
 		</div>
 	</section>
 

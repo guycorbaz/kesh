@@ -203,7 +203,8 @@ e=$(cd "$d" && bash "$SCRIPT" pull_request "$(g rev-parse base)" HEAD 2>&1 >/dev
 
 # --- La garde de ci.yml ----------------------------------------------------------
 # Le bloc d'un job : de sa clé (deux espaces d'indentation) à la clé suivante.
-bloc() { awk -v j="  $1:" '$0 == j {p=1; print; next} p && /^  [A-Za-z0-9_-]+:$/ {exit} p {print}' "$CI_YML"; }
+# La clé se compare sans commentaire final ni guillemets (`  "job": # note` est la même clé).
+bloc() { awk -v j="  $1:" '{k=$0; sub(/ +#.*$/, "", k); gsub(/"/, "", k)} k == j {p=1; print; next} p && k ~ /^  [A-Za-z0-9_-]+:$/ {exit} p {print}' "$CI_YML"; }
 
 SAUT="!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
 # Ouverture de la condition (AC-3 ; AC-6 (d), si le relevé impose `always()`). Elle se lit sur
@@ -272,6 +273,84 @@ if [ -n "$l_test" ] && [ -n "$l_sortie" ] && [ "$l_test" -lt "$l_sortie" ]; then
 else
   fail "ordre des étapes : tests ligne ${l_test:-?}, sortie ligne ${l_sortie:-?}"
 fi
+
+# --- L'ensemble des jobs, les runners et Node (#961, #1055, #1146) -------------------------
+# Jobs EXEMPTÉS, nommément : la garde par nom ci-dessus ne voit que les quatre jobs requis ;
+# un job hors de cette liste et de celle des requis fait rougir la garde en étant nommé.
+#   changes : il porte la décision (pas de needs ni de condition) ;
+#   audit   : sans needs ni condition, décision de Guy du 2026-12-04 (ci.yml, job `audit`).
+JOBS_EXEMPTES="changes audit"
+JOBS_REQUIS="backend frontend docker-build e2e-smoke"
+
+# Les problèmes d'un ci.yml, un par ligne sur la sortie ; vide = conforme.
+# Clés lues SOUS `jobs:` seulement (`push:` et `pull_request:` répondent au même motif).
+problemes_ci() { # <fichier>
+  local f=$1 job b
+  b_de() { awk -v j="  $1:" '{k=$0; sub(/ +#.*$/, "", k); gsub(/"/, "", k)} k == j {p=1; print; next} p && k ~ /^  [A-Za-z0-9_-]+:$/ {exit} p {print}' "$f"; }
+  for job in $(awk '{k=$0; sub(/ +#.*$/, "", k); gsub(/"/, "", k)} /^jobs:$/ {p=1; next} p && /^[^ #]/ {exit} p && k ~ /^  [A-Za-z0-9_-]+:$/ {sub(/^  /, "", k); sub(/:$/, "", k); print k}' "$f"); do
+    case " $JOBS_EXEMPTES $JOBS_REQUIS " in
+      *" $job "*) ;;
+      *) echo "job « $job » ni requis ni exempté nommément" ;;
+    esac
+  done
+  for job in $JOBS_EXEMPTES $JOBS_REQUIS; do
+    [ -n "$(b_de "$job")" ] || echo "job « $job » absent de ci.yml"
+  done
+  for job in backend frontend docker-build; do
+    b=$(b_de "$job")
+    grep -qxF "    needs: changes" <<<"$b" || echo "job « $job » sans needs: changes"
+    grep -qxF "    $COND" <<<"$b" || echo "job « $job » sans sa condition"
+  done
+  b=$(b_de e2e-smoke)
+  grep -qxF "    needs: [changes, docker-build]" <<<"$b" || echo "job « e2e-smoke » sans ses needs"
+  grep -qxF "    $COND_SMOKE" <<<"$b" || echo "job « e2e-smoke » sans sa condition"
+  # Une seule valeur de runs-on, jamais `ubuntu-latest`.
+  local n
+  n=$(grep -E '^    runs-on:' "$f" | sort -u | wc -l)
+  [ "$n" -eq 1 ] || echo "runs-on : $n valeurs différentes, une seule attendue"
+  if grep -qE '^    runs-on: *ubuntu-latest' "$f"; then echo "runs-on : ubuntu-latest"; fi
+  # Chaque node-version est exacte (X.Y.Z).
+  grep -E '\bnode-version:' "$f" | grep -vE 'node-version: *[0-9]+\.[0-9]+\.[0-9]+ *$' \
+    | sed 's/^ *//; s/^/node-version non exacte : /' || true
+  # Angles morts assumés : `node-version-file:` (autre clé) échappe à la garde ; un job dont la
+  # clé s'écrit sur plusieurs lignes, entre guillemets simples ou en ancre YAML n'est pas lu ; `runs-on` en liste ou
+  # en mapping de flux n'est pas compté (il fait rougir : échec fermé).
+}
+
+echo "  ci.yml : tous les jobs sont requis ou exemptés nommément, runners et Node épinglés"
+p=$(problemes_ci "$CI_YML")
+if [ -z "$p" ]; then ok "ci.yml conforme"; else fail "ci.yml : $p"; fi
+
+# Sondes : un ci.yml de test altéré par jobs, la garde doit rougir en nommant la cause.
+sonde_ci() { # <libellé> <motif attendu dans le rapport> <fichier altéré>
+  local r
+  r=$(problemes_ci "$3")
+  if grep -qF -- "$2" <<<"$r"; then ok "sonde « $1 » : rouge, $2"; else fail "sonde « $1 » : rapport « $r », sans « $2 »"; fi
+}
+cp "$CI_YML" "$WORK/a.yml"
+printf '\n  septieme:\n    runs-on: ubuntu-24.04\n    steps: []\n' >> "$WORK/a.yml"
+sonde_ci "septième job sans condition" "job « septieme » ni requis ni exempté" "$WORK/a.yml"
+sed 's/^  audit:$/  audits:/' "$CI_YML" > "$WORK/b.yml"
+for forme in '  septieme: # note' '  "septieme":'; do
+  cp "$CI_YML" "$WORK/a2.yml"
+  printf '\n%s\n    runs-on: ubuntu-24.04\n    steps: []\n' "$forme" >> "$WORK/a2.yml"
+  sonde_ci "septième job, clé « ${forme# } »" "job « septieme » ni requis ni exempté" "$WORK/a2.yml"
+done
+sed 's/^  audit:$/  audit: # le job des avis/' "$CI_YML" > "$WORK/a3.yml"
+p=$(problemes_ci "$WORK/a3.yml")
+[ -z "$p" ] && ok "clé suivie d'un commentaire : toujours lue, ci.yml conforme" || fail "clé commentée : $p"
+sonde_ci "exempté sous un nom faux" "job « audits » ni requis ni exempté" "$WORK/b.yml"
+sed 's/^  audit:$/  audits:/' "$CI_YML" > "$WORK/b2.yml"
+sonde_ci "exempté absent sous son nom" "job « audit » absent" "$WORK/b2.yml"
+awk '/^  frontend:$/ {p=1} p && /^    if: / && !f {f=1; next} {print}' "$CI_YML" > "$WORK/c.yml"
+sonde_ci "job requis sans sa condition" "job « frontend » sans sa condition" "$WORK/c.yml"
+awk '/^  backend:$/ {p=1} p && /^    runs-on:/ && !f {f=1; sub(/ubuntu-[0-9.a-z]+/, "ubuntu-latest")} {print}' "$CI_YML" > "$WORK/d.yml"
+sonde_ci "ubuntu-latest" "runs-on : ubuntu-latest" "$WORK/d.yml"
+sonde_ci "deux valeurs de runs-on" "valeurs différentes" "$WORK/d.yml"
+awk '/node-version:/ && !f {f=1; sub(/node-version:.*/, "node-version: 22")} {print}' "$CI_YML" > "$WORK/e.yml"
+sonde_ci "node-version: 22" "node-version non exacte : node-version: 22" "$WORK/e.yml"
+awk '/node-version:/ && !f {f=1; sub(/node-version:.*/, "with: { node-version: 22 }")} {print}' "$CI_YML" > "$WORK/e2.yml"
+sonde_ci "node-version en mapping de flux" "node-version non exacte" "$WORK/e2.yml"
 
 echo
 if [ "$ECHECS" -gt 0 ]; then

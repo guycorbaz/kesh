@@ -442,7 +442,7 @@ describe('fiche d’écriture — contre-passer au début de l’exercice suivan
 		screen.getByTestId(BUTTON).click();
 		await waitFor(() =>
 			expect(screen.getByTestId('reverse-entry-next-year-dialog-body').textContent?.trim()).toBe(
-				'La contre-passation de l’écriture n° 12 « Acompte » sera datée du 01.01.2027, dans l’exercice « Exercice 2027 ».'
+				'La contre-passation de l’écriture n° 12 « Acompte » sera datée du 01.01.2027, dans « Exercice 2027 ».'
 			)
 		);
 		expect(screen.getByTestId('reverse-entry-next-year-confirm')).toBeTruthy();

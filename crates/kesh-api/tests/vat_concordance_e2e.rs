@@ -3,8 +3,8 @@
 //! sa lecture.
 //!
 //! - AC-11 : `credit_note_vat_seen_by_concordance`, **réécriture de
-//!   `credit_note_excludes_vat_from_report`** (`kesh-report/tests/
-//!   vat_report_reconciliation.rs`), qui gravait #392 : l'avoir est vu par le
+//!   `credit_note_excludes_vat_from_report`** (test de `kesh-report` de l'ancien
+//!   calcul par taux, retiré par la Story 83-6), qui gravait #392 : l'avoir est vu par le
 //!   membre grand livre ; sa variante codée, contre-passée à horloge arrêtée ;
 //! - AC-12 : chaque genre et chaque motif, codes `DE` sans effet, écriture
 //!   mixte, #1605 (journal Banque), jours non inscrits (C-3a-9), limite de la
@@ -255,8 +255,8 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
 // AC-11 — les tests qui ferment #392
 // ---------------------------------------------------------------------------
 
-/// Réécriture de `credit_note_excludes_vat_from_report`
-/// (`kesh-report/tests/vat_report_reconciliation.rs`), qui gravait #392 : la
+/// Réécriture de `credit_note_excludes_vat_from_report` (test de `kesh-report`
+/// de l'ancien calcul par taux, retiré par la Story 83-6), qui gravait #392 : la
 /// facture du T2 et son avoir du T3, non codés, sont **vus** par le membre grand
 /// livre, chacun dans sa période.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

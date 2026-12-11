@@ -55,9 +55,9 @@
 //! pour le décompte suisse). **Toute** lecture qui choisit, contrôle ou compare
 //! un taux prend une [`Juridiction`] et filtre `jurisdiction = ?` — l'accès aux
 //! taux se fait par `(juridiction, catégorie, date)` : [`find_for_category_at_date`]
-//! (le document, #395 ; [`periodes_des_categories`] pour un intervalle) et
-//! [`find_for_category_at_date_historique`] (le décompte, Story 83-1b),
-//! [`historique_du_decompte`], [`list_valid_for_company`],
+//! (le document, #395), [`periodes_des_categories`] (le même accès pour un
+//! intervalle, Story 82-3b) et [`find_for_category_at_date_historique`] (le
+//! décompte, Story 83-1b), [`historique_du_decompte`], [`list_valid_for_company`],
 //! [`rates_not_valid`], [`ensure_rates_valid`], [`key_exists_in_tx`] (clé
 //! `(company_id, jurisdiction, rate, valid_from)`), [`canonical_category_in_tx`],
 //! [`has_overlap_in_category`] (le non-chevauchement se juge par juridiction et

@@ -18,6 +18,7 @@
  * visuelle (thème clair) s'écrivent dans `KESH_E2E_CAPTURES_DIR`, sinon dans la sortie du test.
  */
 import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import {
 	seedTestState,
@@ -541,6 +542,21 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 			expect(cancelled.status(), await cancelled.text()).toBe(200);
 			expect((await cancelled.json()).status).toBe('cancelled');
 
+			// Story 98-1 (#1970) : une facture PAYÉE, pour que les quatre pastilles soient à l'écran.
+			const toPayRes = await ctx.post('/api/v1/supplier-invoices', {
+				data: body(d.supplierId, d.right, '1081.00', `FF-PAYEE-${token()}`),
+			});
+			expect(toPayRes.status()).toBe(201);
+			const toPay = await toPayRes.json();
+			const valToPay = await ctx.post(`/api/v1/supplier-invoices/${toPay.id}/validate`, {
+				data: { version: toPay.version },
+			});
+			expect(valToPay.status(), await valToPay.text()).toBe(200);
+			const payRes = await ctx.post(`/api/v1/supplier-invoices/${toPay.id}/pay`, {
+				data: { settlementType: 'bank_transfer', bankAccountId, paymentDate: todayInZurich() },
+			});
+			expect(payRes.ok(), await payRes.text()).toBeTruthy();
+
 			// La liste : le brouillon porte son badge ; l'annulée est absente case décochée,
 			// présente (badge « Annulée ») case cochée.
 			await page.goto('/supplier-invoices');
@@ -556,6 +572,20 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 			await expect(cancelledRow.getByTestId('supplier-invoice-status-badge')).toHaveText('Annulée');
 			await expect(row).toBeVisible();
 			await capture(page, testInfo, 'liste-annulees-affichees');
+			// Story 98-1 (#1970, AC4) : contraste des pastilles mesuré sur le rendu réel. Borné
+			// aux pastilles : le reste de l'écran revient aux Stories 98-2 à 98-4.
+			const pastilles = page.getByTestId('supplier-invoice-status-badge');
+			for (const status of ['draft', 'open', 'paid', 'cancelled']) {
+				await expect(
+					page.locator(`[data-testid="supplier-invoice-status-badge"][data-status="${status}"]`).first(),
+				).toBeVisible();
+			}
+			const axe = await new AxeBuilder({ page })
+				.include('[data-testid="supplier-invoice-status-badge"]')
+				.analyze();
+			expect(axe.violations).toEqual([]);
+			const mesurees = axe.passes.find((r) => r.id === 'color-contrast')?.nodes.length ?? 0;
+			expect(mesurees, 'axe a mesuré chaque pastille').toBe(await pastilles.count());
 			await page.getByTestId('supplier-invoices-show-cancelled').uncheck();
 			await expect(cancelledRow).toHaveCount(0);
 

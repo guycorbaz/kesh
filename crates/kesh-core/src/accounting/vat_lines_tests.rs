@@ -1570,9 +1570,9 @@ const DUE: Option<AccountRole> = Some(AccountRole::VatPayable);
 
 #[test]
 fn tolerance_un_centime_par_base_au_moins_un() {
-    assert_eq!(tolerance_base_par_taux(0), dec!(0.01));
-    assert_eq!(tolerance_base_par_taux(1), dec!(0.01));
-    assert_eq!(tolerance_base_par_taux(2), dec!(0.02));
+    assert_eq!(tolerance_tva(0), dec!(0.01));
+    assert_eq!(tolerance_tva(1), dec!(0.01));
+    assert_eq!(tolerance_tva(2), dec!(0.02));
 }
 
 #[test]

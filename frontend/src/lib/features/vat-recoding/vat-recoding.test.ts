@@ -438,7 +438,7 @@ describe('remedeGel et phraseDeGel (AC-3)', () => {
 		expect(phraseDeGel({ code: 'VAT_RETURN_FROZEN', label: null, details: null })).toBe('VAT_RETURN_FROZEN');
 	});
 	it('la phrase de la cause par freezeCauseLabel, sans trou quand le nom manque', () => {
-		expect(phraseDeGel(CLOS.cause)).toBe('L’exercice 2023 est clôturé.');
+		expect(phraseDeGel(CLOS.cause)).toBe('« 2023 » est clôturé.');
 		expect(phraseDeGel({ code: 'FISCAL_YEAR_CLOSED', label: null, details: null })).toBe(
 			'L’exercice de cette écriture est clôturé.',
 		);

@@ -224,14 +224,32 @@
 			{:else}
 				<div class="max-h-64 overflow-y-auto rounded border">
 					{#each openInvoices as inv (inv.id)}
-						<label class="flex items-center gap-2 border-b px-2 py-1 text-sm last:border-0">
+						<!-- Story 96-9 (#1879) : une facture déjà dans un lot créé reste visible, sa case
+						     est inactive, et la phrase entière renvoie au lot. Le serveur reste le seul
+						     juge (`ALREADY_IN_GENERATED_BATCH`) : la liste peut être antérieure au lot. -->
+						<label
+							class="flex items-center gap-2 border-b px-2 py-1 text-sm last:border-0"
+							class:text-text-muted={inv.openPaymentBatchId != null}
+						>
 							<input
 								type="checkbox"
 								checked={fSelected.has(inv.id)}
+								disabled={inv.openPaymentBatchId != null}
 								onchange={() => toggle(inv.id)}
 								data-testid="payment-batch-invoice-checkbox"
 							/>
 							<span class="flex-1">{supplierInvoiceLongLabel(inv)} — {inv.contactName}</span>
+							{#if inv.openPaymentBatchId != null}
+								<a
+									class="text-primary underline"
+									href={`/payment-batches/${inv.openPaymentBatchId}`}
+									data-testid="payment-batch-invoice-in-batch"
+								>
+									{i18nMsg('payment-batches-invoice-in-batch', 'Déjà dans le lot n° { $batch }', {
+										batch: inv.openPaymentBatchId,
+									})}
+								</a>
+							{/if}
 							<span class="tabular-nums">{formatBatchTotal(inv.totalAmount)}</span>
 						</label>
 					{/each}

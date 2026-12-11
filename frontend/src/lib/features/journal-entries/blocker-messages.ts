@@ -93,7 +93,7 @@ export function modificationBlockerLabel(
 		case 'LATER_FISCAL_YEAR_CLOSED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-later-fiscal-year-closed',
-				'L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : ses montants restent figés tant qu’il l’est. Corrigez-les par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.',
+				'« { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend cette écriture : ses montants restent figés tant qu’il l’est. Corrigez-les par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.',
 				{ name: label ?? '' }
 			);
 		case 'ACCOUNT_FROZEN_FULL':

@@ -1,60 +1,175 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Onboarding}
+\Needspace{12\baselineskip}
+\section{Onboarding}\label{sec:onboarding}
+\keshdebuttroisparties
 
-À votre première connexion sur une nouvelle installation, Kesh vous guide via un assistant d'onboarding. Deux parcours sont proposés :
+%%── 1 ──
+\subsection{Choisir son point de départ}\label{sec:choisir-point-de-depart}
+
+\keshconcept
+
+Sur une installation neuve, Kesh ouvre un assistant à la première connexion. Il demande la langue des documents, le mode, puis le parcours. Le parcours \emph{démonstration} prépare des données fictives. Le parcours \emph{production} prépare vos livres réels.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Choisissez la langue des documents (\S\ref{sec:la-langue}).
+    \item Choisissez le mode, \emph{Guidé} ou \emph{Expert}.
+    \item Choisissez le parcours, \emph{Explorer avec des données de démo} ou \emph{Configurer pour la production}.
+\end{keshetapes}
 
 \keshscreenshot{onboarding-welcome.png}{Écran d'accueil de l'assistant d'onboarding : choix entre le mode exploration et le mode production.}  % TODO capture: 1er ecran onboarding
 
-\subsection{Chemin A — Mode exploration}
+Pour restaurer une sauvegarde au lieu de choisir un parcours, cliquez sur \emph{Restaurer une sauvegarde}.
 
-Si vous souhaitez \textbf{tester Kesh sans données réelles}, choisissez le mode exploration. Kesh prépare :
+\keshregles
 
 \begin{itemize}
-    \item Une société fictive (« Démo SA », ou sa traduction dans la langue de l'installation), avec une adresse et un numéro IDE d'exemple.
-    \item Le plan comptable PME, dans la langue de l'installation.
-    \item L'exercice de l'année en cours.
-    \item Les quatre taux de TVA suisses en vigueur, le jeu suisse de codes TVA avec les taux de 2018 à 2023 qu'il installe (\S\ref{sec:codes-tva}), et les réglages de facturation par défaut, dont les comptes de TVA (TVA due, impôt préalable, décompte)~: une facture avec TVA s'y valide sans réglage préalable.
+    \item Le mode est un réglage de l'installation~: il vaut pour tous les utilisateurs. L'administrateur créé au premier démarrage le choisit à l'assistant. Il le change ensuite dans le menu utilisateur. % R009
+    \item Le mode \emph{Expert} affiche une interface plus dense. Il change aussi les indications de la page d'accueil.
+    \item En mode \emph{Expert}, une fois l'assistant passé, \keshkey{Ctrl+N} ouvre la page des écritures. Sur cette page, \keshkey{Ctrl+N} ouvre la saisie d'une écriture, quel que soit le mode.
+    \item Selon le navigateur, \keshkey{Ctrl+N} ouvre une nouvelle fenêtre au lieu d'agir dans Kesh. Cliquez alors sur \emph{Nouvelle écriture}, dans la page des écritures.
+    \item Le mode n'ouvre aucun droit. Malgré la description du mode \emph{Guidé} à l'écran, Kesh ne demande pas plus de confirmations en mode \emph{Guidé}.
+    \item Le lien \emph{Restaurer une sauvegarde} n'apparaît qu'à l'administrateur. Il reste affiché jusqu'au choix du parcours. % R010
+    \item La restauration remplace toute l'installation (manuel d'administration, \emph{Sauvegarde et restauration}).
 \end{itemize}
 
-\textbf{Rien d'autre} : aucun contact, aucun produit, aucune écriture. Les listes sont vides~; c'est à vous de saisir les données sur lesquelles vous voulez essayer Kesh.
+%%── 2 ──
+\subsection{Explorer avec la démonstration}\label{sec:explorer-demonstration}
 
-Vous pouvez librement créer, modifier, supprimer des données dans ce mode. L'installation ne porte qu'une société~: pour passer en mode production, réinitialisez-la par le bouton \emph{Réinitialiser pour la production} de la bannière de démonstration, qui ramène l'assistant au début. \keshAttention\ \emph{Ce bouton n'agit que si l'administrateur de l'installation l'a autorisé au préalable} (variable \texttt{KESH\_PRODUCTION\_RESET}, voir le manuel d'administration)~: sans cette autorisation, la réinitialisation est refusée, \textbf{même à un administrateur}. Elle vide \textbf{toutes} les données de la société --- y compris ce que vous avez saisi pendant l'exploration --- et \textbf{conserve} les utilisateurs, les clés d'API et les clés du serveur MCP~; elle désactive le serveur MCP (manuel d'administration, § \emph{Le serveur MCP}).
+\keshconcept
 
-\subsection{Chemin B — Mode production}\label{sec:premier-exercice}
+La démonstration permet d'essayer Kesh sans données réelles. Kesh prépare~:
 
-Si vous souhaitez \textbf{tenir votre comptabilité réelle}, choisissez le mode production. L'assistant vous guide à travers une série d'écrans :
+\begin{itemize}
+    \item une société fictive («~Démo SA~», ou sa traduction dans la langue de l'installation), avec une adresse et un numéro IDE d'exemple~;
+    \item le plan comptable PME, dans la langue de l'installation~;
+    \item l'exercice de l'année en cours~;
+    \item les quatre taux de TVA suisses en vigueur, le jeu suisse de codes TVA avec les taux de 2018 à 2023 qu'il installe (\S\ref{sec:codes-tva}), et les réglages de facturation par défaut, dont les comptes de TVA.
+\end{itemize}
+
+Kesh ne crée aucun contact, aucun produit et aucune écriture. Vous pouvez créer, modifier et supprimer des données à votre gré.
+
+\keshmiseenoeuvre
+
+Pour entrer dans la démonstration :
+
+\begin{keshetapes}
+    \item À l'écran du parcours, cliquez sur \emph{Explorer avec des données de démo}.
+    \item Attendez la fin du chargement. Kesh s'ouvre ensuite.
+\end{keshetapes}
+
+Pour quitter la démonstration :
+
+\begin{keshetapes}
+    \item Cliquez sur \emph{Réinitialiser pour la production}, dans la bannière de démonstration.
+    \item Cliquez sur \emph{Confirmer}.
+    \item Refaites l'assistant, en choisissant le parcours production.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item L'installation ne porte qu'une société. La réinitialisation est la seule sortie de la démonstration.
+    \item Le bouton n'agit que si la personne qui a installé Kesh a posé la variable \texttt{KESH\_PRODUCTION\_RESET}, hors de l'application (manuel d'administration, \emph{Premier démarrage}, «~Sortir de la démonstration~»). % R011
+    \item Le bouton n'apparaît qu'à l'administrateur. Sans la variable, Kesh refuse, même à un administrateur. Il affiche alors «~Seul un administrateur peut réinitialiser cette instance~».
+    \item Une installation configurée pour la production ne se réinitialise jamais.
+    \item \keshAttention\ La réinitialisation vide toutes les données de la société, y compris ce que vous avez saisi. Le dialogue ne parle que des données de démonstration. % R012
+    \item Elle garde les utilisateurs, les clés d'API et les clés du serveur MCP. Elle garde aussi la durée de session et la sauvegarde automatique. Elle désactive le serveur MCP.
+    \item Elle efface le journal d'audit, sauf l'entrée \emph{Installation réinitialisée} (\S\ref{sec:tracabilite}).
+    \item Elle ne supprime ni les documents ni les sauvegardes déjà écrits sur le disque.
+    \item Cette opération est sans retour. Ne la lancez jamais sur vos livres réels.
+\end{itemize}
+
+%%── 3 ──
+\subsection{Configurer pour la production}\label{sec:premier-exercice}
+
+\keshconcept
+
+Le parcours production prépare votre comptabilité réelle. Vous choisissez le type d'organisation et la langue comptable~: Kesh crée aussitôt le plan comptable. Vous saisissez ensuite vos coordonnées, le premier exercice et le compte bancaire. Kesh crée alors l'exercice, les taux de TVA, le jeu suisse de codes TVA (\S\ref{sec:codes-tva}) et les réglages de facturation.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Choisissez le type d'organisation~: \emph{Indépendant}, \emph{Association} ou \emph{PME}.
+    \item Choisissez la langue comptable.
+    \item Saisissez les coordonnées de l'organisation, puis cliquez sur \emph{Continuer}.
+    \item Vérifiez les dates du premier exercice, \emph{Début} et \emph{Fin}.
+    \item Saisissez le compte bancaire, puis cliquez sur \emph{Enregistrer}. Ou cliquez sur \emph{Configurer plus tard}.
+    \item Attendez la fin de la mise en place. Ne fermez pas la page.
+    \item Lisez la page \emph{Configuration terminée}, puis cliquez sur \emph{Commencer}.
+\end{keshetapes}
 
 \keshscreenshot{onboarding-production.png}{Saisie des coordonnées légales en mode production (raison sociale, adresse, IDE).}  % TODO capture: ecran coordonnees production (donnees factices : ABC Web Sarl, CHE-123.456.789)
 
-\begin{enumerate}
-    \item \textbf{Type d'organisation} : indépendant, association ou PME. Ce choix détermine le plan comptable que Kesh met en place (voir ci-dessous) ; il ne se modifie plus après l'onboarding.
-    \item \textbf{Langue comptable} : langue des comptes et des rapports, indépendante de la langue de l'interface (utile si vous travaillez en français mais produisez des rapports en allemand, par exemple).
-    \item \textbf{Coordonnées légales} : raison sociale (ou nom pour un indépendant), adresse (le pays en code ISO à deux lettres \textbf{connu} --- «~CH~», «~FR~», «~DE~»… ---, CH par défaut~; depuis la version~0.17.4, un code inconnu comme «~SU~» pour «~Suisse~» ou «~XX~» est refusé, avec un message qui le nomme~; l'adresse se corrige ensuite dans les paramètres, cf. \S\ref{sec:coordonnees-emetteur}), et IDE (CHE-XXX.XXX.XXX), facultatif quel que soit le type d'organisation --- une entité inscrite au registre du commerce a intérêt à le renseigner. Si Kesh refuse une saisie --- par exemple un pays écrit en toutes lettres au lieu de son code ---, l'assistant affiche le motif que le serveur donne, \textbf{qui peut être rédigé en français quelle que soit la langue de l'interface} (\#710)~; corrigez le champ et continuez. Depuis la version~0.19.1, l'assistant applique au nom et à l'adresse \textbf{les mêmes contrôles} que la QR-facture et que leur correction dans les paramètres~: un nom (ou «~prénom nom~») de plus de 70 caractères, ou qui porte un caractère que la QR-facture n'admet pas, et une adresse qui porte un tel caractère sont refusés à cette étape, avec leur motif, au lieu de faire refuser plus tard votre première QR-facture. De même, un prénom ou un nom fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…), souvent collés d'un traitement de texte, est refusé~; quand le prénom et le nom sont tous deux remplis, le message nomme le champ et invite à l'effacer, puis à le saisir de nouveau~; sinon, l'assistant demande le nom (ou le prénom et le nom).
-    \item \textbf{Premier exercice} (en tête de la dernière page, au-dessus du compte bancaire) : la \textbf{date de début} et la \textbf{date de fin} de votre premier exercice, en forme suisse (JJ.MM.AAAA). Le début proposé est le 1\textsuperscript{er} janvier de l'année en cours (selon la date de votre poste)~; la fin proposée est la \textbf{veille du même jour un an plus tard} --- 31.12 pour un début au 1\textsuperscript{er} janvier, 31.03.2027 pour un début au 01.04.2026 ---, recalculée quand vous changez le début, tant que vous ne l'avez pas retouchée vous-même. Les deux dates se modifient librement~: un exercice décalé, court (six mois) ou long (dix-huit mois) est admis, \textbf{sans borne de durée}~; la page rappelle la période retenue sous les champs («~Du 01.04.2026 au 31.03.2027~»). Seules une fin qui ne suit pas le début, ou une date vide ou invalide, sont refusées, et les boutons \emph{Enregistrer} et \emph{Configurer plus tard} restent alors désactivés, avec le motif. L'exercice se nomme «~Exercice 2026~» quand il tient dans une année, «~Exercice 2026/2027~» sinon. \textbf{Les dates d'un exercice ne se modifient plus une fois créé} (seul son nom se change ensuite)~: vérifiez-les avant de terminer --- le premier jour de l'exercice date aussi votre écriture d'ouverture (\S\ref{sec:soldes-depart}). Les deux boutons de la page, \emph{Enregistrer} comme \emph{Configurer plus tard}, créent l'exercice à ces dates.
-    \item \textbf{Compte bancaire} : nom de la banque, IBAN et QR-IBAN éventuel, puis, facultatifs, la \textbf{description} du compte, de 60 caractères au plus. Certains caractères y sont refusés (cf. \S\ref{sec:comptes-bancaires}). Le refus indique le code Unicode du caractère fautif et sa position, comptée dans l'assistant à partir du premier caractère non blanc du champ. Le second champ facultatif est le \textbf{compte comptable lié}, celui que la réconciliation passe en écriture. La liste ne propose que les comptes actifs et imputables de type actif ou passif, sans le compte débiteurs ni le compte créanciers~; le compte \textbf{1020} y est \textbf{présélectionné s'il existe} --- une simple proposition de l'écran, que vous changez ou retirez (\emph{Non configuré}). La description et le compte lié \textbf{se modifient ensuite} dans \emph{Administration} → \emph{Comptes bancaires}, comme la page le rappelle. Cette étape peut aussi être passée et complétée plus tard (cf. \S\ref{sec:comptes-bancaires}). Un compte bancaire créé sans compte lié ne se réconcilie pas tant qu'on ne l'a pas lié.
-\end{enumerate}
-
-Dès que vous avez choisi la langue comptable, Kesh met en place le plan comptable de votre type d'organisation, libellé dans cette langue. À la finalisation, il crée votre premier exercice aux dates choisies sur la dernière page (l'année civile en cours si vous gardez les dates proposées~; un client de l'API qui finalise sans donner de dates obtient l'année civile en cours), et désigne les comptes par défaut de facturation que votre plan comptable fournit (compte débiteurs, compte de produit par défaut, compte créanciers, comptes d'arrondi, d'escompte, de frais bancaires et de pertes)~: depuis la version~0.18.0, il le fait \textbf{même si vous avez ouvert avant} le journal, les comptes bancaires, une facture ou les réglages de facturation, et \textbf{sans remplacer un compte que vous y avez déjà choisi}~; si vous avez déjà modifié et enregistré ces réglages (un \emph{Enregistrer} sans rien changer ne compte pas), seuls le compte débiteurs et le compte de produit par défaut, s'ils sont vides, sont complétés. S'il ne peut pas terminer, le message nomme le réglage en défaut, sa cause et le geste qui la lève (par exemple désigner le compte dans \emph{Administration} → \emph{Facturation}). Un compte facultatif inutilisable --- un compte créanciers lié à un compte bancaire, un compte devenu non imputable parce que vous y avez créé un sous-compte, un compte tenu en devise --- n'est pas désigné~: le réglage reste vide, à désigner dans \emph{Administration} → \emph{Facturation}. Si vous avez activé le multi-devises avant la fin de l'assistant, la finalisation suit les règles de l'écran \emph{Facturation} (\S\ref{sec:multi-devises-comptes})~: un compte tenu en devise n'est désigné à aucun réglage, et un compte de gains ou de pertes de change ne devient pas compte de produit par défaut --- s'il porte ce rôle, le message le dit, en nommant, pour un compte propre, le compte en devise qui le désigne~; aux autres réglages (frais bancaires, arrondi…) il est désigné, comme le compte de conversion. L'exercice est créé \emph{mono-devise} (tout en francs suisses), et la finalisation ne règle aucun des trois comptes de change de la société (gains de change, pertes de change, conversion)~: ceux-là, comme le reste de la comptabilité multi-devises, se règlent ensuite, dans les paramètres (\S\ref{sec:multi-devises}).
-
-\paragraph{La fin de l'assistant.} Depuis la version~0.18.0 (\#1187), chaque étape de l'assistant a son écran, jusqu'au bout~:
+\keshregles
 
 \begin{itemize}
-    \item après l'étape du compte bancaire (\emph{Enregistrer} ou \emph{Configurer plus tard}), l'écran «~Configuration en cours…~» s'affiche pendant que Kesh met en place les réglages de facturation, les taux de TVA, le jeu suisse de codes TVA (\S\ref{sec:codes-tva}) et le premier exercice~; ne fermez pas la page~;
-    \item vient ensuite la page \textbf{«~Configuration terminée~»}, qui rappelle ce qui a été créé --- la société, le plan comptable (type d'organisation et langue comptable), l'exercice et ses dates, le compte bancaire s'il a été saisi (nom de la banque et description, jamais l'IBAN) --- et ce qui reste à faire~: désigner les comptes de TVA si vous êtes assujetti, ajouter le compte bancaire si vous l'avez passé. Le bouton \emph{Commencer} ouvre Kesh~; si le récapitulatif ne peut pas être lu, une ligne le dit, et \emph{Commencer} reste disponible~;
-    \item si la mise en place échoue, son motif reste affiché --- \textbf{il peut être rédigé en français quelle que soit la langue de l'interface} (\#710) ---, avec \emph{Réessayer}~; aucune page vide, aucun rechargement nécessaire~; quand le motif nomme un réglage de facturation en défaut, un lien ouvre \emph{Administration} → \emph{Facturation}. Les dates du premier exercice restent affichées sous le motif, et modifiables~: \emph{Réessayer} --- ou la touche Entrée dans un champ de date --- crée l'exercice aux dates affichées, et reste désactivé, avec le motif, tant qu'elles ne conviennent pas~;
-    \item si vous rechargez la page ou revenez à l'assistant avant la fin de la mise en place, il affiche «~Configuration incomplète : terminez-la avant d'utiliser Kesh.~» et \emph{Terminer la configuration}, qui la reprend --- il ne la relance jamais de lui-même~; les dates du premier exercice choisies sont de nouveau affichées au-dessus du bouton, et modifiables, et \emph{Terminer la configuration} crée l'exercice aux dates affichées --- c'est le cas aussi quand vous revenez après avoir suivi le lien vers \emph{Administration} → \emph{Facturation}. Kesh garde ces dates pour l'onglet du navigateur~: dans un autre onglet, ou si le navigateur ne conserve rien (navigation privée stricte, stockage bloqué), ce sont les dates proposées (l'année civile en cours) qui s'affichent --- vérifiez-les avant de terminer. Dans l'application, une bannière porte la même phrase tant que la configuration n'est pas terminée. Rechargée une fois la configuration terminée, la page de l'assistant montre de nouveau la page «~Configuration terminée~»~;
-    \item en mode démonstration, «~Chargement des données de démonstration…~» s'affiche pendant leur chargement, puis Kesh s'ouvre.
+    \item Le type d'organisation détermine le plan comptable~: indépendant, association ou PME. Vous adaptez ensuite les comptes (\S\ref{sec:ajout-compte}, \S\ref{sec:modification-compte}).
+    \item La langue comptable est celle des noms de comptes et des rapports exportés. Elle ne dépend pas de la langue de l'interface. Vous pouvez travailler en français et produire des rapports en allemand.
+    \item Un écran validé ne se rouvre pas~: l'assistant n'a pas de retour en arrière. Le type d'organisation, la langue des documents et la langue comptable ne se modifient plus ensuite. Le numéro IDE, lui, se complète ou se corrige dans les paramètres. % R013
 \end{itemize}
 
-Vous êtes alors prêt à saisir vos premières écritures.
+\Needspace{4\baselineskip}
+\noindent\textbf{Le premier exercice}
 
-Les comptes de TVA ne sont pas désignés d'office~: un assujetti les désigne dans \emph{Administration} → \emph{Facturation} (TVA due, impôt préalable, décompte) avant sa première facture avec TVA, sans quoi la validation est refusée («~Configuration incomplète : configurez les paramètres de facturation avant de valider.~»). Sur cette page, une icône «~Grand livre~» à côté de chacun des trois comptes de TVA ouvre son grand livre sur l'exercice en cours (le compte affiché, enregistré ou non)~; elle n'apparaît pas tant qu'aucun compte n'est choisi. Un réglage modifié et non enregistré, sur n'importe quel champ de la page, retient tout départ par le dialogue «~Vous avez des modifications non enregistrées~» (\emph{Rester sur la page}, par défaut, ou \emph{Quitter sans enregistrer})~; enregistré, ou remis à sa valeur, il ne retient plus rien. Une déconnexion n'est jamais retenue~: la saisie est perdue.
+\begin{itemize}
+    \item Kesh propose de commencer au 1\textsuperscript{er} janvier de l'année en cours, selon la date de votre ordinateur.
+    \item Il propose de finir la veille du même jour, un an plus tard~: le 31.03.2027 pour un début au 01.04.2026. Cette fin suit le début tant que vous ne l'avez pas changée vous-même.
+    \item Kesh nomme l'exercice d'après ses dates~: «~Exercice 2026~», ou «~Exercice 2026/2027~» s'il touche deux années.
+    \item Les dates du premier exercice ne se modifient plus une fois l'exercice créé, à la fin de la mise en place. Seul son nom change ensuite. Vérifiez-les avant de terminer.
+    \item Le premier jour du premier exercice date l'écriture d'ouverture (\S\ref{sec:soldes-depart}).
+    \item Kesh ne borne pas la durée d'un exercice. Un exercice court, long ou décalé est admis. \emph{Enregistrer} et \emph{Configurer plus tard} créent tous deux l'exercice aux dates affichées.
+\end{itemize}
 
-\begin{keshnote}
-Vous pourrez à tout moment ajouter ou modifier vos comptes bancaires après l'onboarding (\emph{Administration} → \emph{Comptes bancaires}) et adapter votre plan comptable (cf. section \emph{Plan comptable}).
-\end{keshnote}
+\begin{keshrefus}
+    une date de fin qui ne suit pas le début & l'exercice serait vide ou à l'envers & corrigez la date de fin \\
+    une date de début ou de fin vide ou invalide & Kesh ne peut pas créer l'exercice sans ses deux dates & saisissez des dates valides \\
+\end{keshrefus}
 
-\begin{keshtip}
-Le mode guidé pas-à-pas est recommandé pour les nouveaux utilisateurs. Le \emph{Mode expert} se règle par l'\textbf{Administrateur} seul, via le \emph{menu utilisateur} (coin supérieur droit) : c'est un réglage de \textbf{l'installation}, qui vaut pour tous les utilisateurs ; les autres rôles suivent le mode choisi. Il change la présentation (affichage plus dense, raccourci \keshkey{Ctrl+N}, indications de la page d'accueil) et ne supprime aucune confirmation ni n'ouvre aucun droit.
-\end{keshtip}
+Tant qu'une date ne convient pas, les boutons \emph{Enregistrer} et \emph{Configurer plus tard} restent inactifs, avec le motif.
 
+\Needspace{4\baselineskip}
+\noindent\textbf{Les coordonnées}
+
+\begin{itemize}
+    \item Il faut une raison sociale, ou bien un prénom et un nom pour une personne. Le NPA et la localité sont obligatoires. % R014
+    \item Le prénom et le nom comptent 70 caractères au plus chacun. Un prénom ou un nom fait de caractères invisibles est refusé. Le message nomme le champ~: effacez-le, puis saisissez-le de nouveau.
+    \item L'IDE (CHE-XXX.XXX.XXX) est facultatif, mais Kesh le refuse s'il est mal formé. Laissé vide, il s'ajoute plus tard dans les paramètres (\S\ref{sec:corriger-adresse-nom}).
+    \item Le pays s'écrit en code de deux lettres, comme «~CH~» ou «~FR~». Sans saisie, c'est «~CH~».
+    \item Chaque refus s'affiche avec son motif. Les longueurs et les caractères admis du nom et de l'adresse sont ceux de la QR-facture (\S\ref{sec:corriger-adresse-nom}). Le nom, l'adresse et le numéro IDE se corrigent ensuite au même endroit.
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Le compte bancaire}
+
+\begin{itemize}
+    \item Le compte bancaire est facultatif. Vous pouvez en ajouter un plus tard (\S\ref{sec:comptes-bancaires}). % R015
+    \item Pour l'enregistrer, il faut le nom de la banque et l'IBAN. Le QR-IBAN, la description et le compte comptable lié sont facultatifs.
+    \item Sans compte comptable lié, un compte bancaire ne se réconcilie pas. Kesh propose le compte 1020 s'il existe. Vous pouvez le changer, ou choisir \emph{Non configuré}.
+    \item La liste ne propose que des comptes d'actif ou de passif en service, imputables et en francs suisses. Elle exclut le compte débiteurs et le compte créanciers.
+    \item La description compte 60 caractères au plus, et certains caractères y sont refusés (\S\ref{sec:comptes-bancaires}).
+    \item La description et le compte lié se changent ensuite dans \emph{Administration} → \emph{Comptes bancaires}.
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{La mise en place}
+
+\begin{itemize}
+    \item Kesh désigne les comptes de facturation par défaut de votre plan. Il ne remplace pas un choix que vous avez déjà fait. % R016
+    \item Le compte débiteurs et le compte de produit par défaut sont obligatoires. Si Kesh ne peut pas les désigner, il refuse de terminer.
+    \item Les comptes créanciers, d'arrondi, d'escompte, de frais bancaires et de pertes sont facultatifs. Kesh laisse vide un compte facultatif inutilisable. Désignez-le ensuite dans \emph{Administration} → \emph{Facturation}.
+    \item Un compte non imputable ou tenu en devise est inutilisable. Un compte lié à un compte bancaire l'est aussi, comme compte débiteurs ou créanciers.
+    \item Si vous avez déjà modifié et enregistré les réglages de facturation, Kesh ne complète que les deux comptes obligatoires, s'ils sont vides.
+    \item Il ne règle ni les comptes de change ni ceux de TVA. L'exercice est créé en francs suisses seulement (\S\ref{sec:multi-devises}).
+    \item Un assujetti à la TVA désigne les comptes de TVA dans \emph{Administration} → \emph{Facturation} avant sa première facture avec TVA. Sinon Kesh refuse la validation~: «~Configuration incomplète : configurez les paramètres de facturation avant de valider.~» La TVA suisse n'est pas encore complète dans Kesh~: seul le décompte selon la méthode effective est servi (\S\ref{sec:ce-que-fait-kesh}).
+    \item Dans \emph{Administration} → \emph{Facturation}, une icône à côté de chaque compte de TVA choisi ouvre son grand livre.
+    \item Si vous quittez cette page sans enregistrer, Kesh demande~: \emph{Rester sur la page} ou \emph{Quitter sans enregistrer}. Une déconnexion n'est jamais retenue~: la saisie est perdue.
+    \item La page \emph{Configuration terminée} rappelle ce qui a été créé~: société, plan comptable, exercice et compte bancaire, sans l'IBAN. Elle liste ce qui reste à faire. Le réglage de la facturation se décrit au chapitre \emph{Facturation} (\S\ref{sec:facturation}).
+    \item Si la mise en place échoue, Kesh garde le motif affiché. Il peut être en français, quelle que soit la langue. Les dates du premier exercice restent modifiables.
+    \item Si un réglage de facturation est en cause, le motif nomme ce réglage et le geste qui le corrige. Le lien \emph{Ouvrir Administration → Facturation} y mène. Corrigez d'abord, puis cliquez sur \emph{Réessayer}~: sans correction, le refus se répète.
+    \item Si la mise en place s'interrompt, une bannière affiche «~Configuration incomplète : terminez-la avant d'utiliser Kesh.~» \emph{Terminer la configuration} la reprend avec les dates affichées, que vous pouvez encore changer. Kesh ne la reprend jamais seul.
+    \item Kesh garde ces dates pour l'onglet seulement. Dans un autre onglet, ou si le navigateur ne garde rien, Kesh propose l'année civile en cours~: vérifiez les dates.
+\end{itemize}
+
+\keshfintroisparties

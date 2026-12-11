@@ -10,7 +10,9 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
 	import VatFormFigures from '$lib/features/vat-form/VatFormFigures.svelte';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import VatReturnXmlButton from './VatReturnXmlButton.svelte';
+	import { vatReturnStatusTone } from './vat-return-status-tone';
 	import { shortHash, vatReturnPayablePhrase, vatReturnStatusLabel } from './vat-returns-labels';
 	import type { VatReturnDetail } from './vat-returns.types';
 
@@ -37,9 +39,11 @@
 				{i18nMsg('vat-returns-filed-title', 'Décompte déposé')}
 			{/if}
 		</h3>
-		<span class="rounded border px-2 py-0.5 text-xs font-medium" data-testid="vat-returns-filed-status"
-			>{vatReturnStatusLabel(vatReturn.status)}</span
-		>
+		<StatusBadge
+			tone={vatReturnStatusTone(vatReturn.status)}
+			label={vatReturnStatusLabel(vatReturn.status)}
+			data-testid="vat-returns-filed-status"
+		/>
 	</div>
 	<p class="text-sm" data-testid="vat-returns-filed-by">
 		{#if vatReturn.filedByLabel}
@@ -53,7 +57,7 @@
 	</p>
 	{#if vatReturn.xmlSha256}
 		<p class="text-sm" data-testid="vat-returns-filed-hash">
-			<span class="text-muted-foreground">{i18nMsg('vat-returns-filed-hash', 'Empreinte du fichier')} :</span>
+			<span class="text-muted-foreground">{i18nMsg('vat-returns-filed-hash', 'Empreinte du fichier :')}</span>
 			<span class="font-mono" title={vatReturn.xmlSha256} data-value={vatReturn.xmlSha256}
 				><span aria-hidden="true">{shortHash(vatReturn.xmlSha256)}</span><span class="sr-only">{vatReturn.xmlSha256}</span></span
 			>

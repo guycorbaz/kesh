@@ -70,6 +70,29 @@ describe('FiscalYearChecks — K9', () => {
 		expect(screen.getByTestId('revaluation-submit').textContent).toMatch(/Réévaluer/);
 	});
 
+	// Story 94-10 (#1953, AC-4) — l'écart de K9 au-dessus de mille : apostrophe, jamais l'espace fine.
+	it('l’écart à réévaluer de plus de mille s’écrit avec l’apostrophe des milliers', () => {
+		previewMock.mockResolvedValue(preview());
+		render(FiscalYearChecks, {
+			loadState: 'ready',
+			checks: closingChecks({
+				FOREIGN_ACCOUNTS_NOT_REVALUED: {
+					status: 'attention',
+					count: 1,
+					details: {
+						accounts: [
+							{ accountId: 10, number: '1020', name: 'PayPal USD', currency: 'USD', delta: '1031.93', reason: 'NOT_REVALUED' }
+						]
+					}
+				}
+			}),
+			canRevalue: false
+		});
+		const texte = screen.getByTestId('fiscal-year-checks-status-FOREIGN_ACCOUNTS_NOT_REVALUED').textContent ?? '';
+		expect(texte).toContain('écart de 1\u2019031.93\u00a0CHF à réévaluer');
+		expect(texte).not.toContain(String.fromCharCode(0x202f));
+	});
+
 	it('« Réévaluer » passe les écritures montrées, puis demande la relecture des contrôles', async () => {
 		previewMock.mockResolvedValue(preview());
 		postMock.mockResolvedValue({ entryIds: [7] });

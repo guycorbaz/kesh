@@ -103,6 +103,15 @@ export interface UpdateCompanyNameRequest {
 	version: number;
 }
 
+/**
+ * Payload de `PUT /companies/current/ide` (Admin-only, Story 96-6, #1959). La clé `ideNumber`
+ * n'est jamais omise : `null` ou vide efface le numéro, absente elle serait refusée.
+ */
+export interface UpdateCompanyIdeRequest {
+	ideNumber: string | null;
+	version: number;
+}
+
 export interface BankAccountJson {
 	id: number;
 	bankName: string;

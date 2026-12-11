@@ -437,7 +437,7 @@ describe('LineAttributesDialog — verdicts, garde, accusé', () => {
 		open({ entry: entry({ modificationBlockedBy: 'FISCAL_YEAR_CLOSED', editPermission: perm('refused', 'refused', 'needsAcknowledgement', clos) }) });
 		const field = (await screen.findByTestId('line-attributes-2-vat-code')) as HTMLInputElement;
 		expect(field.disabled).toBe(true);
-		expect(screen.getByTestId('line-attributes-2-vat-code-hint').textContent).toContain('L’exercice 2025 est clôturé');
+		expect(screen.getByTestId('line-attributes-2-vat-code-hint').textContent).toContain('« 2025 » est clôturé');
 		expect((screen.getByTestId('line-attributes-description') as HTMLInputElement).disabled).toBe(false);
 		expect((screen.getByTestId('line-attributes-project-1') as HTMLSelectElement).disabled).toBe(false);
 	});

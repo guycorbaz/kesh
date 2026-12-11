@@ -5,7 +5,8 @@ L'import bancaire est l'étape clé pour automatiser votre comptabilité. Kesh l
 fichier, le CAMT.053 et le CSV, et accepte aussi un relevé \textbf{saisi à la main}, pour un compte
 dont la banque ne fournit aucun fichier (\S\ref{sec:releve-manuel}). Le CAMT.053 et le relevé saisi
 portent le \textbf{solde de clôture} du relevé, que le tableau de bord confronte au solde
-comptable ; un import CSV n'en a pas :
+comptable (pour un relevé saisi, quand on a saisi ses soldes, qui sont facultatifs) ; un
+import CSV n'en a pas :
 
 \subsection{Import CAMT.053 (ISO 20022)}
 
@@ -111,7 +112,7 @@ puis se ressaisit (\S\ref{sec:releve-manuel}).
           déjà importé~», s'il n'en reste aucun autre import (un fichier importé deux fois
           garde l'avertissement tant que l'un des deux imports subsiste). La tuile
           \emph{Relevé du \dots} de \emph{Comptes bancaires} reprend le relevé restant
-          \textbf{portant un solde de clôture} (un CAMT.053 ou un relevé saisi) dont la période
+          \textbf{portant un solde de clôture} (un CAMT.053 ou un relevé saisi avec ses soldes) dont la période
           se termine le plus tard, ou disparaît s'il n'en reste aucun
           (\S\ref{sec:solde-comptable}). Un compte bancaire qui porte des transactions,
           importées ou saisies, ne s'archive pas~; supprimer ses relevés peut le rendre
@@ -257,8 +258,9 @@ qu'aucune de ses transactions n'est rapprochée, puis se réimporte avec le bon 
 Certaines banques ne fournissent, pour un compte donné, ni CAMT.053 ni CSV~: le relevé n'existe
 que sur papier ou en PDF. Pour ce compte, \textbf{saisissez le relevé à la main}~: il entre alors
 dans le même circuit qu'un relevé importé --- transactions à rapprocher, propositions,
-annulation, suppression, solde de clôture confronté aux livres sur la tuile du tableau de bord
-(\S\ref{sec:solde-comptable}) et au contrôle de clôture (\S\ref{sec:preparer-cloture}). N'employez
+annulation, suppression, et --- si vous saisissez ses soldes --- solde de clôture confronté aux
+livres sur la tuile du tableau de bord (\S\ref{sec:solde-comptable}) et au contrôle de clôture
+(\S\ref{sec:preparer-cloture}). N'employez
 cette voie que pour un compte sans relevé électronique~: un fichier, quand il existe, s'importe.
 
 \begin{enumerate}
@@ -267,7 +269,14 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
     \item Choisir le \textbf{compte bancaire} (les comptes ni archivés ni clos), la
     \textbf{période} (du, au), le \textbf{numéro du relevé} s'il en porte un (facultatif), le
     \textbf{solde de départ} et le \textbf{solde d'arrivée} tels qu'imprimés --- signés, deux
-    décimales au plus, la virgule ou le point.
+    décimales au plus, la virgule ou le point. Les deux soldes sont \textbf{facultatifs, les deux
+    ou aucun}~: saisissez les deux, ou laissez les deux vides. Un \textbf{seul} solde est refusé
+    («~saisissez les deux soldes, ou aucun~»). Un \textbf{zéro saisi est un solde}~: il se
+    compare aux livres comme les autres, et ne vaut pas «~sans solde~».
+    \emph{Sans soldes}, Kesh enregistre le relevé et ses lignes, mais ne contrôle \textbf{aucun
+    équilibre}, n'affiche \textbf{aucun écart} sur la tuile du tableau de bord, et le contrôle de
+    clôture ne le lit pas~: un relevé sans soldes n'est ni confronté aux livres, ni repris comme
+    «~relevé du \dots~».
     \item Saisir les \textbf{lignes}, comme sur le papier~: \emph{Date} (de comptabilisation,
     dans la période), \emph{Valeur} (facultative, libre), \emph{Libellé} (requis, 500 caractères
     au plus), \emph{Contrepartie} et \emph{Référence} (facultatives, 255 caractères au plus ---
@@ -278,9 +287,11 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
     \item Sous la table, Kesh affiche à chaque frappe le total des débits, le total des crédits,
     le \textbf{solde calculé} (départ + crédits − débits), le solde d'arrivée saisi et
     l'\textbf{écart}. Tant qu'un solde est vide, aucun écart ne s'affiche~: un solde vide n'est
-    pas zéro.
+    pas zéro, et sans aucun solde ni solde calculé ni écart ne s'affichent.
     \item \emph{Vérifier}~: Kesh contrôle le relevé et dit ce qu'il a trouvé, sans rien
-    enregistrer (ci-dessous). Toute modification du relevé après la vérification demande de
+    enregistrer (ci-dessous). Avec les deux soldes, la vérification réussie dit que le relevé
+    est équilibré~; sans soldes, elle dit que l'équilibre n'est pas contrôlé~: elle n'atteste
+    alors rien du total des lignes. Toute modification du relevé après la vérification demande de
     vérifier de nouveau.
     \item \emph{Enregistrer}. Le relevé paraît en tête des \emph{Imports précédents}, sous le
     nom «~Saisie manuelle~» (et son numéro s'il en a un)~; son détail dit «~Saisie manuelle~»
@@ -333,11 +344,12 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
           verrouillé) ne fige rien~: il se lit et se corrige comme avant.
 \end{itemize}
 
-\paragraph{Le contrôle d'équilibre est exact.} \emph{Enregistrer} reste inactif tant que le solde
+\paragraph{Le contrôle d'équilibre est exact.} \emph{Si les deux soldes sont saisis},
+\emph{Enregistrer} reste inactif tant que le solde
 calculé ne donne pas \textbf{au centime près} le solde d'arrivée~: aucune tolérance, aucune
 confirmation «~malgré l'écart~». Un relevé papier dont les soldes ne se retrouvent pas (page
 manquante, ligne illisible, report) ne s'enregistre pas tant que la ligne manquante n'est pas
-saisie. Le bouton reste aussi inactif tant qu'il manque le compte, la période, un solde, qu'une
+saisie~; sans soldes, ce contrôle est inactif. Le bouton reste aussi inactif tant qu'il manque le compte, la période, l'un des deux soldes seulement, qu'une
 ligne est incomplète, que la vérification n'a pas réussi ou qu'une confirmation qu'elle demande
 n'est pas cochée~; la raison --- une seule, la première --- est dite à côté du bouton.
 \emph{Vérifier}, lui, est actif dès que le compte et la période sont saisis~: une valeur refusée
@@ -347,7 +359,10 @@ par Kesh y est désignée par sa ligne et sa colonne.
 cocher avant d'enregistrer~:
 \begin{itemize}
     \item \textbf{Relevé identique} --- même compte, même période, même numéro, mêmes soldes et
-          mêmes lignes, dans le même ordre, qu'un relevé saisi déjà enregistré~: à confirmer.
+          mêmes lignes, dans le même ordre, qu'un relevé saisi déjà enregistré~: à confirmer. Un relevé
+          saisi sans soldes se reconnaît de même, mais \textbf{pas} le même relevé saisi une fois
+          sans, une fois avec ses soldes~: ce sont deux relevés différents (les lignes en double,
+          ci-dessous, prennent alors le relais).
     \item \textbf{Lignes en double} --- une ligne dont l'empreinte (date, montant, référence ou
           identifiant, compte~: \emph{Détection des doublons}, ci-dessous) égale celle d'une
           transaction déjà enregistrée sur ce compte~: la saisie \textbf{n'offre pas
@@ -362,7 +377,9 @@ cocher avant d'enregistrer~:
 \paragraph{Corriger un relevé saisi.} Un relevé saisi ne se modifie pas~: on le
 \textbf{supprime} entier, puis on le \textbf{ressaisit} (\S\ref{sec:supprimer-import}). Si une
 de ses transactions est déjà rapprochée, annulez d'abord ce rapprochement
-(\S\ref{sec:annuler-rapprochement}). La piste de contrôle garde les deux gestes~: \emph{Relevé
+(\S\ref{sec:annuler-rapprochement}). C'est aussi le geste pour un relevé déjà saisi avec des soldes à
+zéro faute de les avoir~: Kesh ne peut pas le distinguer d'un vrai relevé à zéro, et en
+compare le solde de clôture aux livres~; supprimez-le, puis ressaisissez-le sans soldes. La piste de contrôle garde les deux gestes~: \emph{Relevé
 bancaire saisi à la main} à l'enregistrement, \emph{Import bancaire supprimé} à la suppression.
 
 \paragraph{Si la banque passe un jour au CAMT.} Une ligne déjà saisie est reconnue dans un
@@ -393,8 +410,12 @@ fichier ne signale pas une période déjà saisie à la main.
     \item Un \textbf{compte clos} refuse la saisie, comme l'import
           (\S\ref{sec:clore-compte-bancaire}).
     \item Le solde de départ n'est comparé qu'au \textbf{relevé précédent qui porte un solde}
-          --- un CAMT.053 ou un relevé saisi, non un import CSV --- et dont la période finit
-          \textbf{avant} le premier jour de la nouvelle.
+          --- un CAMT.053 ou un relevé saisi avec ses soldes, non un import CSV ni un relevé saisi
+          sans soldes --- et dont la période finit \textbf{avant} le premier jour de la nouvelle.
+          Un relevé intermédiaire sans soldes est donc \textbf{sauté}~: si janvier est clos à 1'000,
+          février saisi sans soldes et mars ouvert à 800, Kesh attend 1'000 pour mars, signale
+          l'écart et demande la confirmation, comme avec un CSV intercalé. Sans solde de départ
+          saisi, Kesh n'a rien à comparer et ne demande rien.
 \end{itemize}
 
 \subsection{Comptes Wise}\label{sec:comptes-wise}

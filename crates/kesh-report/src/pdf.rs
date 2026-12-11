@@ -40,7 +40,6 @@ use crate::groupes::{
 use crate::income_statement::IncomeStatement;
 use crate::journal_report::JournalReport;
 use crate::trial_balance::TrialBalance;
-use crate::vat_report::VatReport;
 
 // Story 83-2a — le PDF du formulaire de décompte de la TVA, module **enfant** :
 // il voit `PdfBuilder`, ses champs, ses méthodes et les constantes de mise en
@@ -408,8 +407,8 @@ pub(crate) fn format_currency_amount(currency: &str, amount: Decimal) -> String 
 /// `%`, zéros de queue retirés, au moins 4 décimales, au plus 10 (la précision
 /// stockée) — `0.8808`, `0.005751`, `1.5000`. Partagé par le PDF et le CSV.
 ///
-/// ⚠️ Ne pas confondre avec [`format_rate`], qui rend un taux de TVA
-/// (`"8.10 %"`) : il rendrait `0.88 %`.
+/// ⚠️ Ne pas confondre avec `kesh_core::accounting::vat::taux_court`, qui rend un
+/// taux de TVA au séparateur de la langue (`"8,1"` en français).
 pub(crate) fn format_exchange_rate(rate: Decimal) -> String {
     let r = rate
         .round_dp_with_strategy(10, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
@@ -769,7 +768,9 @@ fn draw_header(
 }
 
 /// [`draw_header`], et, si `detail` est donné, une ligne de plus sous la
-/// période (Story 46-3 : le niveau d'un rapport groupé).
+/// période (Story 46-3 : le niveau d'un rapport groupé). Le deux-points de la
+/// ligne de période garde son espace (« Période : »), que les exports des
+/// rapports figent (NFR-46-1).
 fn draw_header_with(
     builder: &mut PdfBuilder,
     ctx: &PdfContext,
@@ -778,6 +779,21 @@ fn draw_header_with(
     period_end: NaiveDate,
     detail: Option<&str>,
 ) {
+    draw_header_with_colon(builder, ctx, title, period_start, period_end, detail, " :");
+}
+
+/// [`draw_header_with`] avec le deux-points de la ligne de période au choix :
+/// `" :"` (usage français, rapports) ou `":"` (collé au mot, formulaire de TVA,
+/// Story 83-6, C-6-8).
+fn draw_header_with_colon(
+    builder: &mut PdfBuilder,
+    ctx: &PdfContext,
+    title: &str,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+    detail: Option<&str>,
+    colon: &str,
+) {
     // Company name (gras, taille 14)
     builder.write_line(&ctx.company_name, FONT_SIZE_HEADER_PT, true, 0.0);
     // Title (gras, taille 12)
@@ -785,8 +801,9 @@ fn draw_header_with(
     // Période (taille 10)
     builder.write_line(
         &format!(
-            "{} : {} – {}",
+            "{}{} {} – {}",
             ctx.section_labels.header_period,
+            colon,
             format_swiss_date(period_start),
             format_swiss_date(period_end)
         ),
@@ -1964,183 +1981,11 @@ pub fn render_journal_report_pdf(
 }
 
 // ============================================================================
-// Rapport TVA — Story 11-2
-// ============================================================================
-
-/// Libellés localisés du rapport TVA, résolus côté handler `kesh-api`.
-///
-/// Struct **dédié** (séparé de [`SectionLabels`]) pour ne pas toucher au type
-/// partagé par les 4 rapports existants (non-régression).
-#[derive(Debug, Clone)]
-pub struct VatPdfLabels {
-    /// Titre du rapport (ex. « Décompte TVA »).
-    pub title: String,
-    /// Colonne taux.
-    pub col_rate: String,
-    /// Colonne chiffre d'affaires HT.
-    pub col_base_ht: String,
-    /// Colonne TVA due.
-    pub col_vat_due: String,
-    /// Libellé total CA HT.
-    pub total_base_ht: String,
-    /// Libellé total TVA due.
-    pub total_vat_due: String,
-    /// Titre de la section des diminutions de contre-prestation (Story 25-4-d2c).
-    pub write_off_title: String,
-    /// Libellé total de la TVA des soldes (Story 25-4-d2c).
-    pub total_vat_write_off: String,
-    /// Libellé TVA due nette (Story 25-4-d2c).
-    pub total_vat_due_net: String,
-    /// Libellé TVA récupérable.
-    pub vat_recoverable: String,
-    /// Libellé solde.
-    pub balance: String,
-    /// Libellé écart de réconciliation (Story 18-1e). En dur FR — l'i18n des
-    /// exports PDF est déférée v0.2 (cohérent avec les autres libellés).
-    pub reconciliation_delta: String,
-}
-
-impl VatPdfLabels {
-    /// Libellés par défaut FR-CH (tests unit / fallback).
-    pub fn fr_ch_defaults() -> Self {
-        Self {
-            title: "Décompte TVA".into(),
-            col_rate: "Taux".into(),
-            col_base_ht: "Chiffre d'affaires HT".into(),
-            col_vat_due: "TVA due".into(),
-            total_base_ht: "Total chiffre d'affaires HT".into(),
-            total_vat_due: "Total TVA due".into(),
-            write_off_title: "Diminutions de contre-prestation (soldes)".into(),
-            total_vat_write_off: "Total TVA des soldes".into(),
-            total_vat_due_net: "TVA due nette".into(),
-            vat_recoverable: "TVA récupérable".into(),
-            balance: "Solde".into(),
-            reconciliation_delta: "Écart de réconciliation".into(),
-        }
-    }
-}
-
-// Colonnes du tableau TVA (mm depuis le bord gauche de la page) : le taux à
-// gauche ; la base HT et la TVA, en-têtes compris, alignées à droite sur leur
-// bord — celui de la TVA est celui des totaux (`draw_totals_footer`).
-const VAT_COL_RATE_X: f32 = MARGIN_LEFT_MM;
-const VAT_BASE_RIGHT_MM: f32 = AMOUNT_RIGHT_MM - 45.0;
-const VAT_DUE_RIGHT_MM: f32 = AMOUNT_RIGHT_MM;
-
-/// Formate un taux en pourcent pour l'affichage (ex. `8.10` → `"8.10 %"`).
-fn format_rate(rate: Decimal) -> String {
-    format!("{} %", format_two_decimals(rate))
-}
-
-/// Dessine une ligne du tableau TVA (3 colonnes, les deux montants alignés à
-/// droite).
-fn draw_vat_row(builder: &mut PdfBuilder, rate: &str, base_ht: &str, vat_due: &str, bold: bool) {
-    builder.ensure_space_for_row();
-    builder.write_inline(rate, FONT_SIZE_PT, bold, VAT_COL_RATE_X);
-    builder.write_right(base_ht, FONT_SIZE_PT, bold, VAT_BASE_RIGHT_MM);
-    builder.write_right(vat_due, FONT_SIZE_PT, bold, VAT_DUE_RIGHT_MM);
-    builder.cursor_y -= LINE_HEIGHT_MM;
-}
-
-/// Génère le PDF du rapport TVA (Story 11-2).
-pub fn render_vat_report_pdf(
-    report: &VatReport,
-    ctx: &PdfContext,
-    labels: &VatPdfLabels,
-) -> Result<Vec<u8>, ReportError> {
-    let mut builder = PdfBuilder::new(&labels.title)?;
-    draw_header(
-        &mut builder,
-        ctx,
-        &labels.title,
-        report.period.start_date,
-        report.period.end_date,
-    );
-
-    // Story 18-1d : un rapport sans vente (rows vide) mais avec de la TVA
-    // récupérable (achats seuls) n'est PAS vide — on rend le bloc totaux
-    // (récupérable + solde). On ne court-circuite que si AUSSI récupérable == 0.
-    // Story 25-4-d2c : ni avec des soldes.
-    if report.rows.is_empty()
-        && report.total_vat_recoverable == Decimal::ZERO
-        && report.write_off_rows.is_empty()
-    {
-        draw_empty_message(&mut builder, ctx);
-        return builder.finalize();
-    }
-
-    // En-tête de colonnes.
-    draw_vat_row(
-        &mut builder,
-        &labels.col_rate,
-        &labels.col_base_ht,
-        &labels.col_vat_due,
-        true,
-    );
-
-    // Lignes par taux.
-    for row in &report.rows {
-        draw_vat_row(
-            &mut builder,
-            &format_rate(row.rate),
-            &format_swiss_amount(row.base_ht),
-            &format_swiss_amount(row.vat_due),
-            false,
-        );
-    }
-
-    builder.cursor_y -= LINE_HEIGHT_MM * 0.5;
-
-    // Totaux + récupérable + solde.
-    draw_totals_footer(&mut builder, &labels.total_base_ht, report.total_base_ht);
-    draw_totals_footer(&mut builder, &labels.total_vat_due, report.total_vat_due);
-    // Story 25-4-d2c : les diminutions (soldes) — seulement s'il y en a.
-    if !report.write_off_rows.is_empty() {
-        builder.cursor_y -= LINE_HEIGHT_MM * 0.5;
-        draw_vat_row(&mut builder, &labels.write_off_title, "", "", true);
-        for row in &report.write_off_rows {
-            draw_vat_row(
-                &mut builder,
-                &format_rate(row.rate),
-                &format_swiss_amount(row.base_ht),
-                &format_swiss_amount(row.vat),
-                false,
-            );
-        }
-        draw_totals_footer(
-            &mut builder,
-            &labels.total_vat_write_off,
-            report.total_vat_write_off,
-        );
-        draw_totals_footer(
-            &mut builder,
-            &labels.total_vat_due_net,
-            report.total_vat_due_net,
-        );
-    }
-    draw_totals_footer(
-        &mut builder,
-        &labels.vat_recoverable,
-        report.total_vat_recoverable,
-    );
-    draw_totals_footer(&mut builder, &labels.balance, report.vat_balance);
-    // Story 18-1e : écart de réconciliation (TVA due dérivée − solde compte TVA due
-    // au grand livre, périmètre ventes). 0.00 dans le cas nominal.
-    draw_totals_footer(
-        &mut builder,
-        &labels.reconciliation_delta,
-        report.reconciliation_delta,
-    );
-
-    builder.finalize()
-}
-
-// ============================================================================
 // Story 19-6a — Rapport « Dépenses par projet »
 // ============================================================================
 
-/// Libellés du PDF « Dépenses par projet » (précédent `VatPdfLabels` — labels
-/// dédiés en dur FR-CH, i18n PDF déférée v0.2).
+/// Libellés du PDF « Dépenses par projet » (labels dédiés en dur FR-CH, i18n
+/// PDF déférée v0.2).
 #[derive(Debug, Clone)]
 pub struct ProjectExpensesPdfLabels {
     pub title: String,
@@ -3130,118 +2975,6 @@ mod tests {
         assert!(bytes.starts_with(b"%PDF-1."));
     }
 
-    fn fixture_vat(empty: bool) -> VatReport {
-        VatReport {
-            period: period(),
-            rows: if empty {
-                vec![]
-            } else {
-                vec![crate::vat_report::VatReportRow {
-                    rate: dec!(8.10),
-                    category: None,
-                    base_ht: dec!(1000),
-                    vat_due: dec!(81.00),
-                }]
-            },
-            total_base_ht: if empty { Decimal::ZERO } else { dec!(1000) },
-            total_vat_due: if empty { Decimal::ZERO } else { dec!(81.00) },
-            write_off_rows: vec![],
-            total_vat_write_off: Decimal::ZERO,
-            total_vat_due_net: if empty { Decimal::ZERO } else { dec!(81.00) },
-            total_vat_recoverable: Decimal::ZERO,
-            vat_balance: if empty { Decimal::ZERO } else { dec!(81.00) },
-            reconciliation_delta: Decimal::ZERO,
-            reconciliation_status: "ok".to_string(),
-        }
-    }
-
-    #[test]
-    fn vat_report_pdf_starts_with_pdf_signature() {
-        let ctx = PdfContext::fr_ch_default("CI Test Company");
-        let bytes =
-            render_vat_report_pdf(&fixture_vat(false), &ctx, &VatPdfLabels::fr_ch_defaults())
-                .unwrap();
-        assert!(bytes.starts_with(b"%PDF-1."));
-    }
-
-    #[test]
-    fn vat_report_pdf_empty_does_not_crash() {
-        let ctx = PdfContext::fr_ch_default("CI Test Company");
-        let bytes =
-            render_vat_report_pdf(&fixture_vat(true), &ctx, &VatPdfLabels::fr_ch_defaults())
-                .unwrap();
-        assert!(bytes.starts_with(b"%PDF-1."));
-    }
-
-    /// Story 18-1d (AC10/T-D2b) : « achats seuls » — rows vide MAIS récupérable > 0
-    /// ne doit PAS court-circuiter sur le message vide ; le PDF rend le bloc totaux
-    /// (récupérable + solde) sans panic.
-    #[test]
-    fn vat_report_pdf_recoverable_only_renders() {
-        let ctx = PdfContext::fr_ch_default("CI Test Company");
-        let report = VatReport {
-            period: period(),
-            rows: vec![],
-            total_base_ht: Decimal::ZERO,
-            total_vat_due: Decimal::ZERO,
-            write_off_rows: vec![],
-            total_vat_write_off: Decimal::ZERO,
-            total_vat_due_net: Decimal::ZERO,
-            total_vat_recoverable: dec!(81.00),
-            vat_balance: dec!(-81.00),
-            reconciliation_delta: Decimal::ZERO,
-            reconciliation_status: "ok".to_string(),
-        };
-        let bytes = render_vat_report_pdf(&report, &ctx, &VatPdfLabels::fr_ch_defaults()).unwrap();
-        assert!(bytes.starts_with(b"%PDF-1."));
-        // Un PDF avec le tableau + bloc totaux est plus volumineux que le simple
-        // message « aucune écriture » (cas fixture_vat(true)).
-        let empty_bytes =
-            render_vat_report_pdf(&fixture_vat(true), &ctx, &VatPdfLabels::fr_ch_defaults())
-                .unwrap();
-        assert!(
-            bytes.len() > empty_bytes.len(),
-            "le PDF achats-seuls (totaux rendus) doit être plus gros que le message vide"
-        );
-    }
-
-    /// Story 25-4-d2c — un rapport avec des soldes : sans vente ni récupérable,
-    /// il n'est PAS vide (garde de `render_vat_report_pdf`) ; avec des ventes, la
-    /// section des soldes l'allonge.
-    fn with_write_off(mut report: VatReport) -> VatReport {
-        report.write_off_rows = vec![crate::vat_report::VatWriteOffRow {
-            rate: dec!(8.10),
-            base_ht: dec!(20.00),
-            vat: dec!(1.62),
-        }];
-        report.total_vat_write_off = dec!(1.62);
-        report.total_vat_due_net = report.total_vat_due - dec!(1.62);
-        report
-    }
-
-    #[test]
-    fn vat_report_pdf_write_off_only_is_not_empty() {
-        let ctx = PdfContext::fr_ch_default("CI Test Company");
-        let labels = VatPdfLabels::fr_ch_defaults();
-        let empty = render_vat_report_pdf(&fixture_vat(true), &ctx, &labels).unwrap();
-        let write_off_only =
-            render_vat_report_pdf(&with_write_off(fixture_vat(true)), &ctx, &labels).unwrap();
-        assert!(
-            write_off_only.len() > empty.len(),
-            "un rapport avec des soldes ne court-circuite pas sur le message vide"
-        );
-    }
-
-    #[test]
-    fn vat_report_pdf_draws_the_write_off_section_only_with_write_offs() {
-        let ctx = PdfContext::fr_ch_default("CI Test Company");
-        let labels = VatPdfLabels::fr_ch_defaults();
-        let plain = render_vat_report_pdf(&fixture_vat(false), &ctx, &labels).unwrap();
-        let with =
-            render_vat_report_pdf(&with_write_off(fixture_vat(false)), &ctx, &labels).unwrap();
-        assert!(with.len() > plain.len(), "la section des soldes s'ajoute");
-    }
-
     // --- AC #8 — empty report : génère un PDF valide avec empty_message ---
 
     #[test]
@@ -3825,8 +3558,6 @@ mod tests {
         assert_eq!(format_exchange_rate(dec!(0.1234567891)), "0.1234567891");
         assert_eq!(format_exchange_rate(dec!(0.00575123456789)), "0.0057512346");
         assert_eq!(format_exchange_rate(dec!(108)), "108.0000");
-        // `format_rate` (TVA) ne s'emploie pas : il rendrait « 0.88 % ».
-        assert_eq!(format_rate(dec!(0.8808)), "0.88 %");
     }
 
     /// AC-5 — arrondi explicite, l'équidistant loin de zéro, avant formatage.
@@ -4179,10 +3910,9 @@ mod tests {
         }
         // Le solde en devise des lignes d'encadrement, avant le débit.
         assert!(LEDGER_FX_RIGHT_MM < debut(long, LEDGER_FONT_PT, LEDGER_DEBIT_RIGHT_MM));
-        // Journaux, TVA, rendement : deux colonnes voisines.
+        // Journaux, rendement : deux colonnes voisines.
         for (a, b) in [
             (JR_DEBIT_RIGHT_MM, JR_CREDIT_RIGHT_MM),
-            (VAT_BASE_RIGHT_MM, VAT_DUE_RIGHT_MM),
             (RET_COUT_RIGHT_MM, RET_REV_RIGHT_MM),
             (RET_REV_RIGHT_MM, RET_RES_RIGHT_MM),
         ] {
@@ -4287,20 +4017,6 @@ mod tests {
             "journaux",
             &render_journal_report_pdf(&jr, &ctx).unwrap(),
             &[JR_DEBIT_RIGHT_MM, JR_CREDIT_RIGHT_MM],
-        );
-    }
-
-    /// Bout en bout — TVA (avec soldes) : base HT et TVA ; les totaux finissent
-    /// sur le bord de la TVA.
-    #[test]
-    fn tva_pdf_aligne_base_et_tva_a_droite() {
-        let mut vat = with_write_off(fixture_vat(false));
-        vat.rows[0].base_ht = dec!(152340.80);
-        let ctx = PdfContext::fr_ch_default("Test SA");
-        assert_montants_alignes(
-            "TVA",
-            &render_vat_report_pdf(&vat, &ctx, &VatPdfLabels::fr_ch_defaults()).unwrap(),
-            &[VAT_BASE_RIGHT_MM, VAT_DUE_RIGHT_MM],
         );
     }
 
@@ -4473,9 +4189,6 @@ mod tests {
             pdf_title(&render_balance_sheet_pdf(&fixture_bs(false), &ctx).unwrap()),
             "Bilan"
         );
-        let vat = render_vat_report_pdf(&fixture_vat(false), &ctx, &VatPdfLabels::fr_ch_defaults())
-            .unwrap();
-        assert_eq!(pdf_title(&vat), "Décompte TVA");
         let mut de = PdfContext::fr_ch_default("Test SA");
         de.section_labels.ledger_title = "Hauptbuch — Prüfung 𝄞".into();
         // Plusieurs pages : le titre se pose aussi sur un gros document.
@@ -5508,8 +5221,7 @@ mod tests {
     /// Prouve le **formateur** seul : le rendement arrive déjà arrondi au pair
     /// de `project_report.rs` (`round_dp(2)`, #1442).
     #[test]
-    fn format_rate_et_rendement_arrondissent() {
-        assert_eq!(format_rate(dec!(8.125)), "8.13 %");
+    fn format_rendement_arrondit() {
         assert_eq!(format_rendement(Some(dec!(12.345))), "12.35%");
     }
 

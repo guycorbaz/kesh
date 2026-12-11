@@ -23,6 +23,10 @@ const AUTRES_CODES_VAT = [
 	// Story 83-1b : les refus du formulaire de décompte (routes `/vat-periods`).
 	'VAT_FORM_UNAVAILABLE',
 	'VAT_PERIOD_NOT_FOUND',
+	// Story 83-5b : les refus du fichier XML du décompte (`…/xml`).
+	'VAT_XML_SUBMISSION_TYPE_NOT_SERVED',
+	'VAT_XML_FORM_NOT_FILEABLE',
+	'VAT_XML_REJECTED',
 	// Story 82-3b — le recodage des lignes sans code TVA : la lecture hors borne et
 	// les éléments refusés du lot (`failed[]`), non des refus de ligne du formulaire.
 	'VAT_RECODING_BEFORE_FIRST_YEAR',
@@ -51,10 +55,6 @@ const AUTRES_CODES_VAT = [
 	// refus par proposition au § 7) et `VAT_CODE_KIND_NOT_AUTOMATED` (refus par proposition, § 7),
 	// tous deux de 82-5a ; `VAT_DEFAULT_ALREADY_SET` de 82-3a (ligne « — (`failed[]`) »). Les
 	// nommer ici rougirait la garde (`absentsDuTableau`).
-	// Story 83-5b : les refus du fichier XML du décompte (`…/xml`).
-	'VAT_XML_SUBMISSION_TYPE_NOT_SERVED',
-	'VAT_XML_FORM_NOT_FILEABLE',
-	'VAT_XML_REJECTED',
 	// Story 84-3a — les refus des décomptes déposés (`/vat-returns`) : ce ne sont pas
 	// des refus de ligne d'écriture.
 	'VAT_RETURN_NOT_FOUND',
@@ -70,6 +70,12 @@ const AUTRES_CODES_VAT = [
 	// attente, aucune différence) et dépôt sans l'accusé d'irréversibilité.
 	'VAT_ANNUAL_RECONCILIATION_NOT_READY',
 	'VAT_ANNUAL_IRREVERSIBLE',
+	// Story 84-6a — les refus des pièces d'un décompte déposé (`…/documents`).
+	'VAT_RETURN_NOT_FILED',
+	'VAT_DOCUMENT_TOO_LARGE',
+	'VAT_DOCUMENT_INVALID_TYPE',
+	'VAT_RETURN_DOCUMENT_NOT_FOUND',
+	'VAT_RETURN_DOCUMENT_GONE',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

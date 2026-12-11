@@ -203,7 +203,7 @@
 		if (view?.kind === 'invoice_settlement') {
 			return i18nMsg(
 				'reconciliation-cancel-confirm-invoice',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le règlement de la facture { $invoice } sera retiré et la facture redeviendra à régler ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le règlement de la facture { $invoice } sera retiré et la facture redeviendra à régler ; la transaction redeviendra à rapprocher.",
 				{ date, fiscalYear, invoice: view.invoiceNumber ?? String(view.invoiceId ?? '') },
 			);
 		}
@@ -212,7 +212,7 @@
 		if (view?.kind === 'supplier_settlement') {
 			return i18nMsg(
 				'reconciliation-cancel-confirm-supplier-invoice',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le paiement de la facture fournisseur { $invoice } sera retiré et la facture redeviendra validée, à payer ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement de la facture fournisseur { $invoice } sera retiré et la facture redeviendra validée, à payer ; la transaction redeviendra à rapprocher.",
 				{
 					date,
 					fiscalYear,
@@ -231,19 +231,19 @@
 			if ((view.groupedInvoices ?? []).some((g) => g.kind === 'supplier_invoice')) {
 				return i18nMsg(
 					'reconciliation-cancel-confirm-group-supplier',
-					"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le paiement des factures fournisseur { $invoices } sera retiré et elles redeviendront validées, à payer ; la transaction redeviendra à rapprocher.",
+					"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement des factures fournisseur { $invoices } sera retiré et elles redeviendront validées, à payer ; la transaction redeviendra à rapprocher.",
 					{ date, fiscalYear, invoices },
 				);
 			}
 			return i18nMsg(
 				'reconciliation-cancel-confirm-group',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le règlement des factures { $invoices } sera retiré et elles redeviendront à régler ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le règlement des factures { $invoices } sera retiré et elles redeviendront à régler ; la transaction redeviendra à rapprocher.",
 				{ date, fiscalYear, invoices },
 			);
 		}
 		return i18nMsg(
 			'reconciliation-cancel-confirm-entry',
-			"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », et la transaction redeviendra à rapprocher.",
+			"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », et la transaction redeviendra à rapprocher.",
 			{ date, fiscalYear },
 		);
 	});
@@ -251,9 +251,10 @@
 	/**
 	 * Story 53-6a (#1674, D4), corrigée par la 63-1 — la contre-passation d'une **écriture propre**
 	 * (`kind === 'entry'` : éclatement, règle, rapprochement manuel, écriture saisie au journal)
-	 * ne change la TVA de sa période que si l'écriture porte une ligne de TVA ou un code TVA —
-	 * depuis la Story 82-5b, une règle codée écrit une ligne de TVA due ou une base codée, et
-	 * plus seulement le compte d'impôt préalable (C-82-5-44). Un règlement
+	 * ne change la TVA de sa période que si l'écriture porte des lignes codées de TVA : le décompte lit les
+	 * lignes codées du grand livre (Epic 83 ; l'ancien calcul par taux, depuis les factures, est retiré
+	 * par la Story 83-6) — et, depuis la Story 82-5b, une règle codée écrit une ligne de TVA due ou une
+	 * base codée, et plus seulement le compte d'impôt préalable (C-82-5-44). Un règlement
 	 * client, un paiement fournisseur ou un règlement groupé ne portent aucune ligne de TVA : leurs
 	 * seuls effets sont les soldes de la période (contrepartie, débiteurs ou créanciers) — aucune
 	 * phrase de TVA n'est montrée. Jamais pour un retrait seul (aucune écriture inverse).
@@ -262,7 +263,7 @@
 		view && !view.unlinkOnly && (view.kind === 'entry' || view.kind == null)
 			? i18nMsg(
 					'reconciliation-cancel-confirm-vat',
-					"Si cette écriture porte une ligne de TVA ou un code TVA, la TVA de sa période change : si cette période a déjà été déclarée, faites d'abord verrouiller la période — l'annulation sera alors refusée, ce qui protège la déclaration.",
+					"Si cette écriture porte des lignes codées de TVA, le décompte de sa période change : si cette période a déjà été déclarée, faites d'abord verrouiller la période — l'annulation sera alors refusée, ce qui protège la déclaration.",
 				)
 			: null,
 	);

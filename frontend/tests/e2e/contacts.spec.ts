@@ -282,7 +282,7 @@ test.describe('Page contacts — CRUD', () => {
 			await page.getByTestId('contact-form-submit').click();
 
 			// Message du serveur (`contacts.rs`, `MAX_EMAIL_LEN`), non traduit.
-			await expect(page.getByTestId('contact-form-error')).toContainText('320', {
+			await expect(page.getByTestId('contact-form-error')).toContainText(/\b320\b/, {
 				timeout: 5000
 			});
 			await expect(page.locator('#form-email')).toHaveValue(courriel);

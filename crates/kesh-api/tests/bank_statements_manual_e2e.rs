@@ -1642,3 +1642,400 @@ async fn create_accepts_an_account_without_iban(pool: MySqlPool) {
     assert_eq!(b["bankAccountId"], carte);
     assert_eq!(b["sourceFormat"], "MANUAL");
 }
+
+// ---------------------------------------------------------------------------
+// Story 95-1 (#1875) — soldes facultatifs, les deux ou aucun
+// ---------------------------------------------------------------------------
+
+/// Le relevé de septembre sans ses soldes (lignes inchangées, donc **sans**
+/// équilibre : 50.00 − 320.25 ne tombe sur aucun solde).
+fn body_sans_soldes(bank_account_id: i64) -> Value {
+    let mut b = body(bank_account_id);
+    b["openingBalance"] = json!("");
+    b["closingBalance"] = json!("");
+    b
+}
+
+/// Les comptes lus par `GET /api/v1/bank-accounts`.
+async fn account_row(app: &TestApp, c: &Ctx) -> Value {
+    let accounts: Value = app
+        .client
+        .get(app.url("/api/v1/bank-accounts"))
+        .bearer_auth(&c.jwt)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let list = accounts
+        .as_array()
+        .cloned()
+        .or_else(|| accounts["items"].as_array().cloned())
+        .expect("liste des comptes");
+    list.iter()
+        .find(|a| a["id"] == c.bank_account_id)
+        .cloned()
+        .expect("le compte")
+}
+
+/// Pose au grand livre, sur le compte lié, un solde de `amount` au 2026-09-10.
+async fn post_ledger_balance(pool: &MySqlPool, c: &Ctx, amount: Decimal) {
+    let je = sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 1, '2026-09-10', 'Banque', 'Apport')",
+    )
+    .bind(c.company_id)
+    .bind(c.fiscal_year_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    for (order, account, debit, credit) in [
+        (1, c.bank_ledger_account_id, amount, Decimal::ZERO),
+        (2, c.revenue_account_id, Decimal::ZERO, amount),
+    ] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(je)
+        .bind(account)
+        .bind(order)
+        .bind(debit)
+        .bind(credit)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+async fn k3(app: &TestApp, c: &Ctx) -> Value {
+    app.client
+        .get(app.url(&format!(
+            "/api/v1/fiscal-years/{}/closing-checks",
+            c.fiscal_year_id
+        )))
+        .bearer_auth(&c.jwt)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+/// AC2, AC3 : absent, `null`, `""` et blancs valent « sans solde » ; le relevé
+/// s'enregistre avec deux `NULL`, ses lignes et une trace aux clés `null`, sans
+/// contrôle d'équilibre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn create_without_balances_records_nulls_and_checks_no_balance(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    // Les quatre formes de l'absence passent l'aperçu, sans écrire.
+    let before = counts(&pool).await;
+    for (o, cl) in [
+        (Value::Null, Value::Null),
+        (json!(""), json!("")),
+        (json!("   "), json!(" ")),
+        (json!(null), json!("")),
+    ] {
+        let mut b = body(c.bank_account_id);
+        b["openingBalance"] = o;
+        b["closingBalance"] = cl;
+        let (s, r) = preview(&app, &c.jwt, &b).await;
+        assert_eq!(s, 200, "{b} : {r}");
+        assert_eq!(
+            r["computedClosingBalance"],
+            Value::Null,
+            "clé présente, null"
+        );
+        assert!(
+            r.as_object()
+                .unwrap()
+                .contains_key("computedClosingBalance")
+        );
+        assert_eq!(r["totalCredits"], "50.00");
+        assert_eq!(r["totalDebits"], "320.25");
+    }
+    // Clés absentes du corps.
+    let mut b = body(c.bank_account_id);
+    b.as_object_mut().unwrap().remove("openingBalance");
+    b.as_object_mut().unwrap().remove("closingBalance");
+    let (s, r) = preview(&app, &c.jwt, &b).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(counts(&pool).await, before, "l'aperçu n'écrit rien");
+
+    let (s, r) = create(&app, &c.jwt, &body_sans_soldes(c.bank_account_id)).await;
+    assert_eq!(s, 201, "{r}");
+    let id = r["id"].as_i64().unwrap();
+    assert_eq!(r["openingBalance"], Value::Null);
+    assert_eq!(r["closingBalance"], Value::Null);
+    assert_eq!(r["transactionCount"], 2);
+    let (o, cl): (Option<Decimal>, Option<Decimal>) =
+        sqlx::query_as("SELECT opening_balance, closing_balance FROM bank_imports WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((o, cl), (None, None));
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bank_transactions WHERE import_id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+    let d = common::audit_details(&pool, "bank_imports", id, "bank_import.entered_manually")
+        .await
+        .unwrap();
+    let obj = d.as_object().unwrap();
+    assert!(
+        obj.contains_key("opening_balance") && obj.contains_key("closing_balance"),
+        "clés présentes : {d}"
+    );
+    assert_eq!(d["opening_balance"], Value::Null);
+    assert_eq!(d["closing_balance"], Value::Null);
+}
+
+/// Avec les deux soldes, le contrôle d'avant est inchangé (`422`, au centime) ;
+/// un `0` saisi est un solde, non une absence.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_typed_zero_is_still_a_balance_and_checked(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let mut b = body(c.bank_account_id);
+    b["openingBalance"] = json!("0");
+    b["closingBalance"] = json!("0.00");
+    let before = counts(&pool).await;
+    for path in [
+        "/api/v1/bank-imports/manual",
+        "/api/v1/bank-imports/manual/preview",
+    ] {
+        let (s, r) = post(&app, path, &c.jwt, &b).await;
+        assert_eq!(s, 422, "{path} : {r}");
+        assert_eq!(code(&r), "BANK_STATEMENT_UNBALANCED");
+    }
+    assert_eq!(counts(&pool).await, before);
+}
+
+/// AC1 : un seul solde est refusé (`balances_incomplete`, champ = le solde
+/// manquant, `line` nul) ; un solde mal formé reste `invalid_number`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_single_balance_is_refused_with_the_missing_field(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let before = counts(&pool).await;
+    type BodyMutation = Box<dyn Fn(&mut Value)>;
+    let cases: Vec<(BodyMutation, Value)> = vec![
+        (
+            Box::new(|b| b["openingBalance"] = json!("")),
+            json!({ "line": null, "field": "openingBalance", "reason": "balances_incomplete" }),
+        ),
+        (
+            Box::new(|b| b["closingBalance"] = json!("  ")),
+            json!({ "line": null, "field": "closingBalance", "reason": "balances_incomplete" }),
+        ),
+        (
+            Box::new(|b| b["closingBalance"] = Value::Null),
+            json!({ "line": null, "field": "closingBalance", "reason": "balances_incomplete" }),
+        ),
+        (
+            Box::new(|b| {
+                b.as_object_mut().unwrap().remove("openingBalance");
+            }),
+            json!({ "line": null, "field": "openingBalance", "reason": "balances_incomplete" }),
+        ),
+        (
+            Box::new(|b| {
+                b["openingBalance"] = json!("abc");
+                b["closingBalance"] = json!("");
+            }),
+            json!({ "line": null, "field": "openingBalance", "reason": "invalid_number" }),
+        ),
+    ];
+    for (i, (mutate, details)) in cases.into_iter().enumerate() {
+        let mut b = body(c.bank_account_id);
+        mutate(&mut b);
+        for path in [
+            "/api/v1/bank-imports/manual",
+            "/api/v1/bank-imports/manual/preview",
+        ] {
+            let (s, r) = post(&app, path, &c.jwt, &b).await;
+            assert_eq!(s, 400, "cas {i}, {path} : {r}");
+            assert_eq!(code(&r), "BANK_STATEMENT_INVALID", "cas {i}");
+            assert_eq!(r["error"]["details"], details, "cas {i}");
+        }
+    }
+    assert_eq!(counts(&pool).await, before, "rien d'écrit");
+}
+
+/// AC3 : un relevé sans solde de départ ne demande jamais de « solde de départ
+/// attendu », même après un relevé à soldes ; et un relevé sans soldes ne sert
+/// pas de relevé précédent (il est sauté).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn no_opening_gap_without_balances_and_the_previous_skips_them(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (s, r) = create(&app, &c.jwt, &body(c.bank_account_id)).await;
+    assert_eq!(s, 201, "{r}");
+    let mut oct = october(c.bank_account_id, "", "");
+    let (s, r) = preview(&app, &c.jwt, &oct).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["warnings"]["openingBalanceGap"], Value::Null);
+    let (s, r) = create(&app, &c.jwt, &oct).await;
+    assert_eq!(s, 201, "{r}");
+    // Novembre ouvert à 800 : le précédent à solde est septembre (729.75),
+    // octobre sans soldes est sauté.
+    oct["periodFrom"] = json!("2026-11-01");
+    oct["periodTo"] = json!("2026-11-30");
+    oct["openingBalance"] = json!("800.00");
+    oct["closingBalance"] = json!("900.00");
+    oct["lines"][0]["bookingDate"] = json!("2026-11-10");
+    let (s, r) = preview(&app, &c.jwt, &oct).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["warnings"]["openingBalanceGap"]["expected"], "729.75");
+}
+
+/// AC7 : deux relevés sans soldes identiques → `BANK_IMPORT_DUPLICATE_FILE` ;
+/// le même relevé avec soldes a une autre empreinte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn file_hash_of_a_statement_without_balances(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (s, first) = create(&app, &c.jwt, &body_sans_soldes(c.bank_account_id)).await;
+    assert_eq!(s, 201, "{first}");
+    let (s, r) = create(&app, &c.jwt, &body_sans_soldes(c.bank_account_id)).await;
+    assert_eq!(s, 422, "{r}");
+    assert_eq!(code(&r), "BANK_IMPORT_DUPLICATE_FILE");
+    // Autre forme de l'absence : même empreinte.
+    let mut b = body(c.bank_account_id);
+    b.as_object_mut().unwrap().remove("openingBalance");
+    b["closingBalance"] = Value::Null;
+    let (s, r) = create(&app, &c.jwt, &b).await;
+    assert_eq!(s, 422, "{r}");
+    assert_eq!(code(&r), "BANK_IMPORT_DUPLICATE_FILE");
+    // Avec soldes, une autre empreinte : le refus qui reste est celui des lignes.
+    let (s, r) = preview(&app, &c.jwt, &body(c.bank_account_id)).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["warnings"]["duplicateFile"], Value::Null);
+    // Un 0 saisi n'est pas une absence : autre empreinte aussi.
+    let mut z = body(c.bank_account_id);
+    z["openingBalance"] = json!("0");
+    z["closingBalance"] = json!("-270.25");
+    let (s, r) = preview(&app, &c.jwt, &z).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["warnings"]["duplicateFile"], Value::Null);
+}
+
+/// AC4 : sur la tuile, un compte dont le seul relevé est sans soldes n'affiche
+/// ni relevé ni écart ; avec un relevé à soldes, le plus tardif **des relevés à
+/// soldes** l'emporte, qu'il soit plus ancien ou plus récent que le relevé sans
+/// soldes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn tile_ignores_statements_without_balances(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    post_ledger_balance(&pool, &c, dec!(700.00)).await;
+    let app = spawn_app(pool.clone()).await;
+
+    let (s, r) = create(&app, &c.jwt, &body_sans_soldes(c.bank_account_id)).await;
+    assert_eq!(s, 201, "{r}");
+    let a = account_row(&app, &c).await;
+    assert_eq!(a["statementClosingBalance"], Value::Null, "{a}");
+    assert_eq!(a["statementDate"], Value::Null, "{a}");
+    assert_eq!(a["statementGap"], Value::Null, "{a}");
+
+    // Un relevé à soldes plus ancien (août) : la tuile le reprend, malgré un
+    // relevé sans soldes plus tardif (septembre).
+    let aout = json!({
+        "bankAccountId": c.bank_account_id,
+        "periodFrom": "2026-08-01", "periodTo": "2026-08-31",
+        "openingBalance": "0.00", "closingBalance": "650.00",
+        "lines": [ { "bookingDate": "2026-08-10", "details": "Apport",
+                     "amount": "650.00", "direction": "credit" } ]
+    });
+    let (s, r) = create(&app, &c.jwt, &aout).await;
+    assert_eq!(s, 201, "{r}");
+    let a = account_row(&app, &c).await;
+    assert_eq!(a["statementClosingBalance"], "650.00", "{a}");
+    assert_eq!(a["statementDate"], "2026-08-31", "{a}");
+    // Livres à la date du relevé (31 août) : 0.00, l'écriture de 700.00 datant du 10 septembre.
+    assert_eq!(
+        a["statementGap"], "-650.00",
+        "livres 0.00, relevé 650.00 : {a}"
+    );
+
+    // Un relevé sans soldes encore plus tardif ne change rien.
+    let mut nov = october(c.bank_account_id, "", "");
+    nov["periodFrom"] = json!("2026-11-01");
+    nov["periodTo"] = json!("2026-11-30");
+    nov["lines"][0]["bookingDate"] = json!("2026-11-10");
+    let (s, r) = create(&app, &c.jwt, &nov).await;
+    assert_eq!(s, 201, "{r}");
+    let b = account_row(&app, &c).await;
+    assert_eq!(b["statementClosingBalance"], "650.00", "{b}");
+    assert_eq!(b["statementDate"], "2026-08-31", "{b}");
+    assert_eq!(b["statementGap"], a["statementGap"], "{b}");
+
+    // Un relevé à soldes plus récent que les relevés sans soldes (décembre) : la tuile
+    // le reprend, avec sa date, son solde et son écart (livres 700.00, relevé 600.00).
+    let dec = json!({
+        "bankAccountId": c.bank_account_id,
+        "periodFrom": "2026-12-01", "periodTo": "2026-12-31",
+        "openingBalance": "650.00", "closingBalance": "600.00",
+        "lines": [ { "bookingDate": "2026-12-10", "details": "Frais",
+                     "amount": "50.00", "direction": "debit" } ]
+    });
+    let (s, r) = create(&app, &c.jwt, &dec).await;
+    assert_eq!(s, 201, "{r}");
+    let d = account_row(&app, &c).await;
+    assert_eq!(d["statementClosingBalance"], "600.00", "{d}");
+    assert_eq!(d["statementDate"], "2026-12-31", "{d}");
+    assert_eq!(
+        d["statementGap"], "100.00",
+        "livres 700.00, relevé 600.00 : {d}"
+    );
+}
+
+/// AC5 : K3 — un compte dont les seuls relevés sont sans soldes est « non
+/// vérifiable » ; cas mixte : un relevé à soldes ancien et un relevé de fin
+/// d'exercice sans soldes donnent `ENDS_BEFORE_YEAR_END`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn k3_ignores_statements_without_balances(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    post_ledger_balance(&pool, &c, dec!(729.75)).await;
+    let app = spawn_app(pool.clone()).await;
+
+    let (s, r) = create(&app, &c.jwt, &body_sans_soldes(c.bank_account_id)).await;
+    assert_eq!(s, 201, "{r}");
+    let only = k3(&app, &c).await.to_string();
+    assert!(
+        only.contains("NO_BALANCE_STATEMENT"),
+        "seuls des relevés sans soldes : non vérifiable — {only}"
+    );
+
+    // Cas mixte : un relevé à soldes ancien (août), un relevé de fin d'exercice sans soldes.
+    let aout = json!({
+        "bankAccountId": c.bank_account_id,
+        "periodFrom": "2026-08-01", "periodTo": "2026-08-31",
+        "openingBalance": "0.00", "closingBalance": "650.00",
+        "lines": [ { "bookingDate": "2026-08-10", "details": "Apport",
+                     "amount": "650.00", "direction": "credit" } ]
+    });
+    let (s, r) = create(&app, &c.jwt, &aout).await;
+    assert_eq!(s, 201, "{r}");
+    let mut dec_stmt = october(c.bank_account_id, "", "");
+    dec_stmt["periodFrom"] = json!("2026-12-01");
+    dec_stmt["periodTo"] = json!("2026-12-31");
+    dec_stmt["lines"][0]["bookingDate"] = json!("2026-12-10");
+    let (s, r) = create(&app, &c.jwt, &dec_stmt).await;
+    assert_eq!(s, 201, "{r}");
+    let mixed = k3(&app, &c).await.to_string();
+    assert!(
+        !mixed.contains("NO_BALANCE_STATEMENT"),
+        "un relevé à soldes existe — {mixed}"
+    );
+    assert!(
+        mixed.contains("ENDS_BEFORE_YEAR_END"),
+        "le relevé de fin d'exercice sans soldes n'est pas lu — {mixed}"
+    );
+}

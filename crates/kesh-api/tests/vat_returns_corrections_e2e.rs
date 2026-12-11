@@ -1268,7 +1268,8 @@ async fn deux_reouvertures_et_deux_rectificatifs_simultanes(pool: MySqlPool) {
 /// notice, et `reopened_at` vaudrait l'instant de l'horloge. ⚠️ Seule la lecture
 /// de la concordance est discriminante ici : l'horloge étant arrêtée, lire
 /// l'instant avant ou après les verrous rend la même valeur ; l'ordre de la
-/// lecture de l'instant n'est gardé que par le code (horloge qui avance : 84-5).
+/// lecture de l'instant est gardé par `la_reouverture_lit_l_instant_apres_ses_verrous`
+/// (Story 84-7, horloge réglable). Ce test garde la borne `filed_at + 1 ms`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
@@ -1323,6 +1324,128 @@ async fn la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous(pool: 
             .unwrap();
     assert_eq!(reouvert, "2025-07-15 10:00:05.001");
     invariant(&pool).await;
+}
+
+// ---------------------------------------------------------------------------
+// Story 84-7 (entrée 24) — l'instant lu après les verrous, discriminé par une
+// horloge que le test déplace pendant l'attente
+// ---------------------------------------------------------------------------
+
+/// Une requête `POST` lancée en tâche, et son attente vue sur la sentinelle de
+/// la société (tenue par le test) ; rend la tâche.
+async fn en_attente_de_la_sentinelle(
+    c: &Ctx,
+    chemin: String,
+    corps: Value,
+) -> tokio::task::JoinHandle<(u16, Value)> {
+    let (url, jeton) = (format!("{}{chemin}", c.base_url), c.admin.clone());
+    let tache = tokio::spawn(async move {
+        let resp = reqwest::Client::new()
+            .post(url)
+            .bearer_auth(jeton)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        (resp.status().as_u16(), resp.json::<Value>().await.unwrap())
+    });
+    let vu = kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &c.pool,
+        &["companies", "FOR UPDATE"],
+        || tache.is_finished(),
+    )
+    .await;
+    assert!(vu, "la requête n'a pas attendu la sentinelle");
+    tache
+}
+
+/// Le montage à horloge réglable, arrêtée sur [`INSTANT`] (T1) : la société et
+/// son code, une vente du T1 2025 ; rend `(contexte, horloge)`.
+async fn monter_reglable(pool: &MySqlPool) -> (Ctx, common::horloge::HorlogeReglable) {
+    let horloge = common::horloge::HorlogeReglable::arretee_sur(instant(INSTANT));
+    let c = setup_avec_horloge(pool, std::sync::Arc::new(horloge.clone())).await;
+    let cid = c.seeded.company_id;
+    inscrire(pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2025)]).await;
+    common::xml_tva::uid_valide(pool, cid).await;
+    let normal = code(pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
+    saisir(&c, vente(&c, "2025-02-03", normal, "1000.00", "81.00")).await;
+    (c, horloge)
+}
+
+/// AC-15 (84-7, C-4a-16, C-0-18) : la réouverture attend la sentinelle que tient
+/// le test ; pendant l'attente, l'horloge passe de T1 à T2 = T1 + 1 h ; la
+/// réouverture rend `reopened_at = T2`. Lu avant les verrous (mutation M5),
+/// l'instant vaudrait T1. Sans concordance déposée : la borne `filed_at + 1 ms`
+/// ne s'applique pas (gardée par le test précédent).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_reouverture_lit_l_instant_apres_ses_verrous(pool: MySqlPool) {
+    let (c, horloge) = monter_reglable(&pool).await;
+    let (r1, v1) = deposer_initial(&c, 1).await;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::bank_accounts::acquire_company_sentinel_lock(
+        &mut tx,
+        c.seeded.company_id,
+    )
+    .await
+    .unwrap();
+    let reouverture = en_attente_de_la_sentinelle(
+        &c,
+        format!("/api/v1/vat-returns/{r1}/reopen"),
+        json!({ "version": v1, "motif": "Erreur trouvée" }),
+    )
+    .await;
+    horloge.regler(instant("2025-07-15T11:00:00Z"));
+    tx.commit().await.unwrap();
+    let (s, b) = reouverture.await.unwrap();
+    assert_eq!(s, 200, "{b}");
+    let (reouvert,): (String,) =
+        sqlx::query_as("SELECT CAST(reopened_at AS CHAR) FROM vat_returns WHERE id = ?")
+            .bind(r1)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(reouvert, "2025-07-15 11:00:00.000");
+    invariant(&pool).await;
+}
+
+/// C-7-7 (84-7, recommandé) : la même preuve pour l'instant du dépôt
+/// (`filed_at`, C-0-18) — le dépôt attend la sentinelle (rang 1 de
+/// `lock_for_filing_in_tx`), l'horloge passe à T2, `filed_at = T2`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_depot_lit_l_instant_apres_ses_verrous(pool: MySqlPool) {
+    let (c, horloge) = monter_reglable(&pool).await;
+    let (s, b) = post(
+        &c,
+        "/api/v1/vat-returns",
+        json!({ "year": 2025, "period": 1 }),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::bank_accounts::acquire_company_sentinel_lock(
+        &mut tx,
+        c.seeded.company_id,
+    )
+    .await
+    .unwrap();
+    let depot = en_attente_de_la_sentinelle(
+        &c,
+        format!("/api/v1/vat-returns/{id}/file"),
+        json!({ "version": b["version"] }),
+    )
+    .await;
+    horloge.regler(instant("2025-07-15T11:00:00Z"));
+    tx.commit().await.unwrap();
+    let (s, r) = depot.await.unwrap();
+    assert_eq!(s, 200, "{r}");
+    let (depose,): (String,) =
+        sqlx::query_as("SELECT CAST(filed_at AS CHAR) FROM vat_returns WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(depose, "2025-07-15 11:00:00.000");
 }
 
 // ---------------------------------------------------------------------------

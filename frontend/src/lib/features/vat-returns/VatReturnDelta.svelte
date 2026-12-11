@@ -6,8 +6,9 @@
   83-2b). Aucun écart → la phrase « Aucun écart » et le tableau replié. Aucun montant confirmé.
 -->
 <script lang="ts">
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import {
 		VAT_FORM_BOX_CREDIT,
 		VAT_FORM_BOX_INPUT_TAX,
@@ -95,7 +96,7 @@
 				{#each delta.figures as f (f.box)}
 					{@const nonNul = isNonZeroDelta(f.delta)}
 					<tr
-						class={nonNul ? 'bg-amber-50 font-medium' : ''}
+						class={nonNul ? 'bg-warning-soft font-medium' : ''}
 						data-testid="vat-return-delta-row"
 						data-box={f.box}
 						data-delta={nonNul ? 'nonzero' : 'zero'}
@@ -107,12 +108,12 @@
 					</tr>
 				{/each}
 				{#each [...supplies.map((r) => ({ r, kind: 'supply' as const })), ...acquisitions.map((r) => ({ r, kind: 'acquisition' as const }))] as { r, kind }, i (`${kind}-${r.box}-${r.category}-${r.rate}-${i}`)}
-					<tr class="bg-amber-50" data-testid="vat-return-delta-rate" data-box={r.box}>
+					<tr class="bg-warning-soft" data-testid="vat-return-delta-rate" data-box={r.box}>
 						<td>
 							{i18nMsg('vat-returns-delta-rate', '{ $box } { $label } { $rate } % : base { $base }, impôt', {
 								box: r.box,
 								label: vatFormRateLineLabel(kind, r.category),
-								rate: formatReportAmount(r.rate),
+								rate: formatSwissRate(r.rate, i18nLocale()),
 								base: formatSignedAmount(r.deltaBase),
 							})}
 						</td>
@@ -124,7 +125,7 @@
 				{#each totaux as t (t.key)}
 					{@const nonNul = isNonZeroDelta(t.total.delta)}
 					<tr
-						class="border-t {nonNul ? 'bg-amber-50 font-medium' : ''}"
+						class="border-t {nonNul ? 'bg-warning-soft font-medium' : ''}"
 						data-testid="vat-return-delta-total"
 						data-total={t.key}
 						data-delta={nonNul ? 'nonzero' : 'zero'}

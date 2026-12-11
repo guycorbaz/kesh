@@ -110,18 +110,23 @@ describe('companyIdentity (Story 1582)', () => {
 
 	// M11a : une séquence en `$state` ferait dépendre l'effet de ce que `load()` écrit
 	// (`effect_update_depth_exceeded`). Le layout appelle `load()` depuis un `$effect`.
-	it('load() appelé depuis un $effect ne le relance pas (séquence non réactive)', () => {
+	it('load() appelé depuis un $effect ne le relance pas (séquence non réactive), et la lecture aboutit (#1589)', async () => {
 		fetchCompanyCurrentMock.mockResolvedValue(reponse('Effet SA'));
 		let lancements = 0;
+		const lectures: Promise<void>[] = [];
 		const stop = $effect.root(() => {
 			$effect(() => {
 				lancements++;
-				void companyIdentity.load();
+				lectures.push(companyIdentity.load());
 			});
 		});
 		try {
 			flushSync();
+			// La lecture lancée par l'effet est attendue : le nom final est celui du serveur.
+			await Promise.all(lectures);
+			await vi.waitFor(() => expect(companyIdentity.name).toBe('Effet SA'));
 			expect(lancements).toBe(1);
+			expect(lectures).toHaveLength(1);
 			expect(fetchCompanyCurrentMock).toHaveBeenCalledTimes(1);
 		} finally {
 			stop();

@@ -30,6 +30,8 @@ use sha2::{Digest, Sha256};
 use sqlx::MySqlPool;
 
 use common::audit_traces::create_key_via_http;
+use common::capture_rejeu::CaptureRejeu;
+use common::interblocage::transaction_lourde;
 use common::tva::*;
 use common::xml_tva::{
     UID_FICTIF, achat, chemin_xml, diminution, saisir_une_vente_etrangere, toutes, valeur,
@@ -1317,6 +1319,120 @@ async fn la_transaction_de_depot_serialise_les_ecrivains(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// Story 84-7 (entrée 12) — le cycle dépôt ↔ écrivain du journal, des deux côtés
+// ---------------------------------------------------------------------------
+
+/// Une requête `POST` lancée en tâche ; rend `(statut, corps)`.
+fn en_tache(c: &Ctx, chemin: &str, corps: Value) -> tokio::task::JoinHandle<(u16, Value)> {
+    let client = c.client.clone();
+    let url = format!("{}{chemin}", c.base_url);
+    let jeton = c.admin.clone();
+    tokio::spawn(async move {
+        let resp = client
+            .post(url)
+            .bearer_auth(jeton)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        let s = resp.status().as_u16();
+        (s, resp.json::<Value>().await.unwrap_or(Value::Null))
+    })
+}
+
+/// AC-4 (84-7) : **l'écrivain est la victime**. Une transaction de test alourdie
+/// tient la sentinelle de la société (rang 1) ; `POST /journal-entries`, lancé
+/// en tâche, tient l'exercice de sa date et attend, à l'`INSERT INTO
+/// journal_entries`, le verrou partagé de la clé étrangère sur `companies` ; la
+/// transaction de test prend alors les verrous du **vrai** dépôt
+/// (`lock_for_filing_in_tx`, rangs 2 à 5 : l'exercice tenu par l'écrivain) —
+/// cycle ; InnoDB annule la plus légère, l'écrivain, que son enveloppe rejoue.
+/// Sans l'enveloppe (mutation M1), la route rend 500.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_rejouee_quand_elle_perd_le_cycle_du_depot(pool: MySqlPool) {
+    let capture = CaptureRejeu::installer();
+    let (c, k) = monter(&pool).await;
+    ecritures_t1(&c, &k).await;
+    let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
+    let cid = c.seeded.company_id;
+    let mut lourde = transaction_lourde(&pool).await;
+    kesh_db::repositories::bank_accounts::acquire_company_sentinel_lock(&mut lourde, cid)
+        .await
+        .unwrap();
+    let ecrivain = en_tache(
+        &c,
+        "/api/v1/journal-entries",
+        vente(&c, "2025-03-20", k.normal, "10.00", "0.81"),
+    );
+    let vu = kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &pool,
+        &["INSERT INTO journal_entries"],
+        || ecrivain.is_finished(),
+    )
+    .await;
+    assert!(vu, "l'écrivain n'a pas attendu la société");
+    vr::lock_for_filing_in_tx(&mut lourde, cid, id, 0)
+        .await
+        .expect("la transaction de test doit gagner le cycle (sinon le test ne prouve rien)");
+    lourde.rollback().await.unwrap();
+    let (s, b) = ecrivain.await.unwrap();
+    assert_eq!(s, 201, "l'écrivain victime du cycle : {b}");
+    capture.exiger_un_rejeu("journal_entries::create_with_policy");
+}
+
+/// AC-5 (84-7) : **le dépôt est la victime**. Une transaction de test alourdie
+/// tient l'exercice (même texte que l'étape 1 de `create_in_tx_inner`) ; le
+/// dépôt, lancé en tâche, prend la sentinelle et `vat_years`, puis attend
+/// l'exercice ; la transaction de test insère alors une écriture de la société
+/// (clé étrangère sur `companies`, tenue par le dépôt) — cycle ; le dépôt, plus
+/// léger, est annulé et rejoué. Sans l'enveloppe (mutation M2), 500.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain(pool: MySqlPool) {
+    let capture = CaptureRejeu::installer();
+    let (c, k) = monter(&pool).await;
+    ecritures_t1(&c, &k).await;
+    let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
+    let cid = c.seeded.company_id;
+    let fy = c.seeded.fiscal_year_id;
+    let mut lourde = transaction_lourde(&pool).await;
+    sqlx::query(
+        "SELECT id, status, start_date, end_date, multi_currency FROM fiscal_years \
+         WHERE id = ? AND company_id = ? FOR UPDATE",
+    )
+    .bind(fy)
+    .bind(cid)
+    .fetch_optional(&mut *lourde)
+    .await
+    .unwrap()
+    .expect("l'exercice du montage");
+    let depot = en_tache(
+        &c,
+        &format!("/api/v1/vat-returns/{id}/file"),
+        json!({ "version": 0 }),
+    );
+    let vu = kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &pool,
+        &["fiscal_years", "FOR UPDATE"],
+        || depot.is_finished(),
+    )
+    .await;
+    assert!(vu, "le dépôt n'a pas attendu l'exercice");
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 9200, '2025-06-12', 'OD', 'Écriture fictive')",
+    )
+    .bind(cid)
+    .bind(fy)
+    .execute(&mut *lourde)
+    .await
+    .expect("la transaction de test doit gagner le cycle (sinon le test ne prouve rien)");
+    lourde.rollback().await.unwrap();
+    let (s, b) = depot.await.unwrap();
+    assert_eq!(s, 200, "le dépôt victime du cycle : {b}");
+    capture.exiger_un_rejeu("vat_returns::file");
+}
+
+// ---------------------------------------------------------------------------
 // AC-13, AC-14 — la suppression et les refus
 // ---------------------------------------------------------------------------
 
@@ -1900,104 +2016,39 @@ fn la_garde_de_source_des_depots_voit_un_texte_fautif() {
 }
 
 /// Le dépôt (sentinelle de société puis exercice) et une création d'écriture
-/// codée (exercice puis clé étrangère sur la société) peuvent s'interbloquer
-/// (1213, constaté par 84-2) : le dépôt est rejoué (`retry_app_on_deadlock`),
-/// l'écrivain aussi ; les deux aboutissent — le dépôt en `200`, ou en `409
-/// VAT_RETURN_STALE` s'il voit l'écriture commise avant lui —, jamais en `500`.
-/// ⚠️ L'écrivain écrit par SQL brut, **sans** la garde de 84-2 : le test ne prouve
-/// que l'absence de 500 et l'aboutissement des deux gestes, non le gel (que tient
-/// `le_depot_gele_l_ecriture_et_la_periode`) (revue P1, L3).
+/// codée **par la route réelle** `POST /api/v1/journal-entries` (exercice, garde
+/// du gel de 84-2, puis clé étrangère sur la société) peuvent s'interbloquer
+/// (1213) : chacun est rejoué par son enveloppe. Les seules issues admises
+/// (C-7-2) : `(201, 409 VAT_RETURN_STALE)` — l'écriture est commise avant le
+/// dépôt, dont le recalcul la voit, et le dépôt lancé sans accusé est refusé —
+/// et `(409 VAT_PERIOD_FILED, 200)` — le dépôt a gagné, l'écrivain lit la
+/// période déposée. Jamais de `500`, jamais `(201, 200)` ni `(409, 409)`.
+/// ⚠️ Les deux requêtes partent ensemble, sans temporisation : le test ne force
+/// plus le croisement et ne prétend pas discriminer le rejeu — la preuve du
+/// rejeu, des deux côtés, est portée par
+/// `ecriture_rejouee_quand_elle_perd_le_cycle_du_depot` et
+/// `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain` (Story 84-7, AC-6).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn depot_et_creation_concurrents_aboutissent_tous_deux(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
     ecritures_t1(&c, &k).await;
     let id = creer(&c, 2025, 1).await["id"].as_i64().unwrap();
-    // L'écrivain : l'exercice d'abord, puis l'écriture et sa ligne codée ;
-    // rejoué sur 1213.
-    let ecrire = |pool: MySqlPool,
-                  cid: i64,
-                  fy: i64,
-                  a1100: i64,
-                  a3000: i64,
-                  x: i64,
-                  attendre: bool| async move {
-        for _ in 0..5 {
-            let mut tx = pool.begin().await.unwrap();
-            let _: Vec<(i64,)> =
-                sqlx::query_as("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
-                    .bind(fy)
-                    .fetch_all(&mut *tx)
-                    .await
-                    .unwrap();
-            if attendre {
-                // Laisse au dépôt le temps de prendre la sentinelle.
-                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            }
-            let essai = async {
-                let e: i64 = sqlx::query_scalar(
-                    "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, \
-                     entry_date, journal, description) VALUES (?, ?, 9100, '2025-03-14', 'OD', \
-                     'Écriture fictive') RETURNING id",
-                )
-                .bind(cid)
-                .bind(fy)
-                .fetch_one(&mut *tx)
-                .await?;
-                for (rang, compte, debit, credit, code) in [
-                    (1, a1100, "300.00", "0", None),
-                    (2, a3000, "0", "300.00", Some(x)),
-                ] {
-                    sqlx::query(
-                        "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, \
-                         debit, credit, vat_code_id, vat_role, vat_group) \
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    )
-                    .bind(e)
-                    .bind(compte)
-                    .bind(rang)
-                    .bind(debit)
-                    .bind(credit)
-                    .bind(code)
-                    .bind(code.map(|_| "base"))
-                    .bind(code.map(|_| 1i16))
-                    .execute(&mut *tx)
-                    .await?;
-                }
-                Ok::<(), sqlx::Error>(())
-            }
-            .await;
-            match essai {
-                Ok(()) => {
-                    tx.commit().await.unwrap();
-                    return true;
-                }
-                Err(e) => {
-                    let numero = e
-                        .as_database_error()
-                        .and_then(|d| d.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
-                        .map(|m| m.number());
-                    assert_eq!(numero, Some(1213), "{e:?}");
-                    let _ = tx.rollback().await;
-                }
-            }
-        }
-        false
-    };
-    let ecrivain = tokio::spawn(ecrire(
-        pool.clone(),
-        c.seeded.company_id,
-        c.seeded.fiscal_year_id,
-        c.seeded.accounts["1100"],
-        c.seeded.accounts["3000"],
-        k.exportation,
-        true,
-    ));
-    // Le dépôt part pendant que l'écrivain tient l'exercice.
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    let (s, b) = deposer(&c, id, 0, false).await;
-    assert!(ecrivain.await.unwrap(), "l'écrivain n'a pas abouti");
+    let ecrivain = en_tache(
+        &c,
+        "/api/v1/journal-entries",
+        vente_sans_tva(&c, "2025-03-14", k.exportation, "300.00"),
+    );
+    let depot = en_tache(
+        &c,
+        &format!("/api/v1/vat-returns/{id}/file"),
+        json!({ "version": 0, "acknowledgeStale": false }),
+    );
+    let (se, be) = ecrivain.await.unwrap();
+    let (sd, bd) = depot.await.unwrap();
+    let issue = ((se, code_erreur(&be)), (sd, code_erreur(&bd)));
     assert!(
-        s == 200 || (s == 409 && code_erreur(&b) == "VAT_RETURN_STALE"),
-        "dépôt : {s} {b}"
+        issue == ((201, ""), (409, "VAT_RETURN_STALE"))
+            || issue == ((409, "VAT_PERIOD_FILED"), (200, "")),
+        "issue non admise : écrivain {se} {be} ; dépôt {sd} {bd}"
     );
 }

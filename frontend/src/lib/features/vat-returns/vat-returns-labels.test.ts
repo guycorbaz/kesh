@@ -52,7 +52,20 @@ describe('vatReturnNoticeLabel (C-3b-13, Story 84-4b AC-5)', () => {
 			'PRESCRIPTION_LIKELY',
 			'PRESCRIPTION_ABSOLUTE',
 			'PERIOD_REOPENED',
+			'CORRECTION_DRAFT_ORPHANED',
 		]);
+	});
+
+	it('Story 84-7 (AC-12) — CORRECTION_DRAFT_ORPHANED : les périodes, sans avertissement', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const t = vatReturnNoticeLabel({
+			code: 'CORRECTION_DRAFT_ORPHANED',
+			params: { periods: [{ period: 2, returnId: 41 }, { period: 3, returnId: 42 }] },
+		});
+		expect(t).toBe(
+			'Brouillons rectificatifs devenus sans objet (périodes 2, 3) : la concordance a déclaré les corrections de ces périodes et les a regelées ; ces brouillons ne se déposent plus. Supprimez-les ; si une correction reste à faire, rouvrez la période.',
+		);
+		expect(warn).not.toHaveBeenCalled();
 	});
 
 	it('une phrase par code, variables en forme suisse, jamais le code brut ni de console.warn', () => {
@@ -126,6 +139,25 @@ describe('vatReturnNoticeAction et vatReturnNoticeDeclaredDelta (AC-5)', () => {
 		expect(vatReturnNoticeAction({ code: 'X', params: {} })).toBeNull();
 		// identifiant invalide : pas de lien
 		expect(vatReturnNoticeAction({ code: 'ANNUAL_RECONCILIATION_FILED', params: { annualReturnId: 'a' } })).toBeNull();
+	});
+
+	it('Story 84-7 (AC-12, C-7-5) — brouillon orphelin : un lien s’il n’y en a qu’un, aucun s’il y en a plusieurs', () => {
+		const un = vatReturnNoticeAction({
+			code: 'CORRECTION_DRAFT_ORPHANED',
+			params: { periods: [{ period: 2, returnId: 41 }] },
+		});
+		expect(un?.href).toBe('/vat?returnId=41');
+		expect(un?.label).toBe('Voir le brouillon');
+		expect(
+			vatReturnNoticeAction({
+				code: 'CORRECTION_DRAFT_ORPHANED',
+				params: { periods: [{ period: 2, returnId: 41 }, { period: 3, returnId: 42 }] },
+			}),
+		).toBeNull();
+		expect(
+			vatReturnNoticeAction({ code: 'CORRECTION_DRAFT_ORPHANED', params: { periods: [{ period: 2, returnId: 'x' }] } }),
+		).toBeNull();
+		expect(vatReturnNoticeAction({ code: 'CORRECTION_DRAFT_ORPHANED', params: {} })).toBeNull();
 	});
 
 	it('declaredDelta : une ligne par élément dans l’ordre servi, libellé du chiffre, montant suisse ; vide → rien', () => {

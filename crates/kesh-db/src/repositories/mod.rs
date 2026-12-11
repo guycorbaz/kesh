@@ -60,6 +60,7 @@ pub mod reconciliation_group_candidates;
 pub mod reconciliation_link;
 pub mod reconciliation_rules;
 pub mod refresh_tokens;
+mod revocation_cle;
 pub mod settlement_cancellation;
 pub mod supplier_invoices;
 pub mod users;
@@ -69,6 +70,7 @@ pub mod vat_form;
 pub mod vat_lines;
 pub mod vat_rates;
 pub mod vat_recoding;
+pub mod vat_return_documents;
 pub mod vat_returns;
 pub mod vat_settings;
 

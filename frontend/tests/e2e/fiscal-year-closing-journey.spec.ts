@@ -268,7 +268,7 @@ test('parcours de la première clôture : préparer, régulariser, contre-passer
 		await page.getByTestId('reverse-entry-next-year').click();
 		// La confirmation nomme l'écriture, la date et l'exercice (revue P1, B-1).
 		await expect(page.getByTestId('reverse-entry-next-year-dialog-body')).toHaveText(
-			`La contre-passation de l’écriture n° ${origineNumber} « Charge payée d’avance (transitoire) » sera datée du 01.01.2026, dans l’exercice « Exercice 2026 ».`,
+			`La contre-passation de l’écriture n° ${origineNumber} « Charge payée d’avance (transitoire) » sera datée du 01.01.2026, dans « Exercice 2026 ».`,
 		);
 		await captureBothSchemes(page, testInfo, '29-1b-confirmation');
 		await page.getByTestId('reverse-entry-next-year-confirm').click();

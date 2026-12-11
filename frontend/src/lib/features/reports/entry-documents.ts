@@ -10,7 +10,8 @@ import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-suppl
 import { isApiError } from '$lib/shared/utils/api-client';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
-import { fetchCreditNotePdf, fetchInvoicePdf } from './reports.api';
+import { fetchCreditNotePdf } from '$lib/features/credit-notes/credit-notes.api';
+import { fetchInvoicePdf } from '$lib/features/invoices/invoices.api';
 import type { EntryDocument, EntryDocumentKind } from './reports.types';
 
 /** Le nom de l'erreur « document vide » (une `Error` nommée, pas de classe : garde des libellés en dur). */

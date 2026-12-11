@@ -82,13 +82,13 @@
 			case 'MISSING':
 				return i18nMsg(
 					'fiscal-years-checks-k3-missing',
-					'{ $name } : aucun relevé arrêté dans l’exercice.',
+					'{ $name } : aucun relevé avec solde arrêté dans l’exercice.',
 					{ name }
 				);
 			case 'ENDS_BEFORE_YEAR_END':
 				return i18nMsg(
 					'fiscal-years-checks-k3-ends-before',
-					'{ $name } : le dernier relevé de l’exercice s’arrête le { $date }, avant sa fin.',
+					'{ $name } : le dernier relevé avec solde de l’exercice s’arrête le { $date }, avant sa fin.',
 					{ name, date: issue.statementDate ? formatSwissDate(issue.statementDate) : '' }
 				);
 			case 'GAP':
@@ -208,7 +208,7 @@
 							{:else if check.code === 'EARLIER_FISCAL_YEAR_OPEN'}
 								{i18nMsg(
 									'fiscal-years-checks-k1-attention',
-									'L’exercice « { $name } », plus ancien, est encore ouvert : clôturez-le d’abord.',
+									'« { $name } », plus ancien, est encore ouvert : clôturez-le d’abord.',
 									{ name: earlierName(check) }
 								)}
 							{:else if check.code === 'PENDING_BANK_TRANSACTIONS'}

@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { sansCommentaires } from '$lib/shared/utils/sans-commentaires.test-helper';
 
 const RACINE = join(process.cwd(), 'src/routes/(app)');
 
@@ -14,11 +15,6 @@ function pages(dossier: string): string[] {
 		if (e.isDirectory()) return pages(chemin);
 		return e.name === '+page.svelte' ? [chemin] : [];
 	});
-}
-
-/** Le texte sans commentaires HTML ni commentaires JS : un `<title` ou un nom cité dans l'un d'eux ne compte pas. */
-function sansCommentaires(texte: string): string {
-	return texte.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
 
 /** Vrai si le texte pose un `<title>` réel dans un `<svelte:head>` (hors commentaire). */

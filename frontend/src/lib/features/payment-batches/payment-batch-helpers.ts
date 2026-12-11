@@ -2,8 +2,7 @@
  * Helpers purs pour les lots de paiement — Story 12.3 (#191).
  */
 
-import Big from 'big.js';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type {
 	PaymentBatchItemResponse,
@@ -78,12 +77,7 @@ export function canReleaseItem(item: Pick<PaymentBatchItemResponse, 'releasable'
 
 /** Formate un montant (string décimal) au format suisse. `''` si vide/invalide. */
 export function formatBatchTotal(d: string | null | undefined): string {
-	if (!d) return '';
-	try {
-		return formatSwissAmount(new Big(d));
-	} catch {
-		return '';
-	}
+	return formatAmountOr(d, '');
 }
 
 /**
@@ -125,7 +119,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * § *Pattern batch — FailedProposal per-proposal* de `CLAUDE.md`. Seul leur affichage est
  * traduit ; un code inconnu retombe sur sa valeur brute, ce qui vaut mieux qu'une case vide.
  *
- * ⚠️ **Huit codes. Les six premiers libellés sont RELEVÉS, pas inventés** : `SUPPLIER_INVOICE_NOT_FOUND` sur
+ * ⚠️ **Dix codes. Les six premiers libellés sont RELEVÉS, pas inventés** : `SUPPLIER_INVOICE_NOT_FOUND` sur
  * `reminders-error-invoice-not-found`, les deux IBAN sur
  * `imported-supplier-invoices-error-invalid-iban` — **sans** « du créancier », qui ne
  * s'applique pas ici. `SUPPLIER_INVOICE_NOT_OPEN` dit, depuis la Story v017-4b, « Facture qui
@@ -142,7 +136,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * désormais le mot exact de la colonne Statut. Laisser cette ligne de côté aurait rendu le
  * correctif incohérent avec lui-même.
  *
- * ⚠️ **Les deux derniers libellés sont ÉCRITS par la Story 15-6b (#474), non relevés du
+ * ⚠️ **Deux de ces libellés sont ÉCRITS par la Story 15-6b (#474), non relevés du
  * glossaire** : `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` — le compte bancaire du lot est lié au
  * compte créanciers de la facture, dont le règlement écrirait `D 2000 / C 2000` (la facture n'entre
  * pas dans le lot, aucun fichier pain.001 ne la porte) — et `SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED`
@@ -150,7 +144,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * pas le compte : le `failed[]` du lot n'affiche que `#id — libellé`, et le compte en cause est
  * celui du compte bancaire choisi à l'écran.
  *
- * ⚠️ **Les huit clés sont écrites en toutes lettres, jamais construites par gabarit.** Une
+ * ⚠️ **Les onze clés sont écrites en toutes lettres, jamais construites par gabarit.** Une
  * clé statique est vue par `i18n-keys.test.ts` dès qu'elle manque d'un catalogue ; une clé
  * dynamique demande un motif déclaré, et une carte peut grandir sans qu'aucune garde ne
  * rougisse — c'est exactement ce qui a été mesuré en passe 4 de la story 23-3.
@@ -203,6 +197,17 @@ export function failedItemLabel(code: string, details?: unknown): string {
 						"Retenue par le lot de paiement n° { $batch } : un administrateur doit d'abord la libérer",
 						{ batch: lot },
 					);
+		}
+		// Story 96-1 (#1844) — facture d'avant la 0.17.0 au total sous le centime : le libellé
+		// montre le total **exact** (`details.totalAmount`, quatre décimales), que l'écran des
+		// lots arrondit à 100.00.
+		case 'SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME': {
+			const d = (details ?? {}) as { totalAmount?: string };
+			return i18nMsg(
+				'payment-batches-failed-supplier-invoice-total-not-at-centime',
+				'Total de { $amount } : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
+				{ amount: formatAmountOr(d.totalAmount, d.totalAmount ?? '', 4) },
+			);
 		}
 		default:
 			return code;

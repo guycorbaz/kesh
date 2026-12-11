@@ -58,7 +58,7 @@
 <p class="mt-2 max-w-3xl text-sm text-text-muted">
 	{i18nMsg(
 		'bank-import-manual-intro',
-		"Pour un compte dont la banque ne fournit ni CAMT.053 ni CSV : recopiez le relevé papier ou PDF. Le solde de départ, augmenté des crédits et diminué des débits, doit donner exactement le solde d'arrivée. Les montants sont en CHF.",
+		"Pour un compte dont la banque ne fournit ni CAMT.053 ni CSV : recopiez le relevé papier ou PDF. Les soldes de départ et d'arrivée sont facultatifs, les deux ou aucun : si vous les saisissez, le solde de départ, augmenté des crédits et diminué des débits, doit donner exactement le solde d'arrivée ; sans eux, le relevé n'est ni contrôlé ni comparé au grand livre. Les montants sont en CHF.",
 	)}
 </p>
 

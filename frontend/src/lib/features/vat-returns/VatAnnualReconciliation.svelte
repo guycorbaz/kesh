@@ -16,7 +16,8 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { authState } from '$lib/app/stores/auth.svelte';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
@@ -32,6 +33,7 @@
 	import VatReturnXmlButton from './VatReturnXmlButton.svelte';
 	import VatReturnFileDialog from './VatReturnFileDialog.svelte';
 	import VatReturnDeleteDialog from './VatReturnDeleteDialog.svelte';
+	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
 	import { createAnnualReconciliation, getAnnualReconciliation, getVatReturn } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
 	import { vatReturnStatusLabel } from './vat-returns-labels';
@@ -218,7 +220,7 @@
 	}
 
 	function libelleDuTaux(kind: 'supply' | 'acquisition', l: VatAnnualRateLine): string {
-		return `${vatFormRateLineLabel(kind, l.category)} ${formatReportAmount(l.rate)} %`;
+		return `${vatFormRateLineLabel(kind, l.category)} ${formatSwissRate(l.rate, i18nLocale())} %`;
 	}
 
 	function staleLabels(blocking: NonNullable<VatReturnStaleDetails['blocking']>): string[] {
@@ -395,7 +397,7 @@
 				>
 			</div>
 			{#if shown.provisional}
-				<p class="rounded border border-amber-500 bg-amber-50 p-3 text-sm" role="status" data-testid="vat-returns-annual-provisional">
+				<p class="rounded border border-warning bg-warning-soft p-3 text-sm" role="status" data-testid="vat-returns-annual-provisional">
 					{i18nMsg(
 						'vat-returns-annual-provisional',
 						'Chiffres provisoires : une période sans décompte déposé compte pour zéro, ou l’année n’est pas finie ; la différence changera.',
@@ -578,7 +580,7 @@
 									<td class="px-2 py-1">{l.accountNumber}</td>
 									<td class="px-2 py-1">{l.vatCode || '—'}</td>
 									<td class="px-2 py-1">{l.formBox ?? '—'}</td>
-									<td class="px-2 py-1 text-right tabular-nums">{l.rate === null ? '—' : `${formatReportAmount(String(l.rate))} %`}</td>
+									<td class="px-2 py-1 text-right tabular-nums">{l.rate === null ? '—' : `${formatSwissRate(String(l.rate), i18nLocale())} %`}</td>
 									<td class="px-2 py-1 text-right tabular-nums">{montant(l.baseAmount)}</td>
 									<td class="px-2 py-1 text-right tabular-nums">{montant(l.amount)}</td>
 								</tr>
@@ -592,7 +594,7 @@
 		<!-- (7) Les gestes. -->
 		{#if isFiled && filedId !== null}
 			<div class="space-y-2" data-testid="vat-returns-annual-filed">
-				<p class="rounded border border-green-700 bg-green-50 p-3 text-sm font-medium" role="status" data-testid="vat-returns-annual-filed-banner">
+				<p class="rounded border border-success/40 bg-success/10 p-3 text-sm font-medium" role="status" data-testid="vat-returns-annual-filed-banner">
 					{i18nMsg('vat-returns-annual-filed-banner', 'Concordance annuelle déposée le { $filedAt } : elle ne se corrige plus ; une période de { $year } peut encore être rouverte, avec un avertissement.', {
 						filedAt: formatSwissDate(shown.annual?.filedAt ?? ''),
 						year: shown.year,
@@ -600,6 +602,7 @@
 				</p>
 				<!-- 84-6b : pièces (concordance) -->
 				<VatReturnXmlButton vatReturnId={filedId} onGone={relire} />
+				<VatReturnDocumentsPanel returnId={filedId} status="filed" onStale={relire} />
 			</div>
 		{:else if draftId !== null}
 			<div class="space-y-2" data-testid="vat-returns-annual-draft">
@@ -608,6 +611,7 @@
 					<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-annual-draft-error">{draftError}</p>
 				{/if}
 				<!-- 84-6b : pièces (concordance) -->
+				<VatReturnDocumentsPanel returnId={draftId} status="draft" onStale={relire} />
 				<div class="flex flex-wrap items-start gap-2">
 					<VatReturnXmlButton vatReturnId={draftId} onGone={relire} />
 					{#if canWrite}

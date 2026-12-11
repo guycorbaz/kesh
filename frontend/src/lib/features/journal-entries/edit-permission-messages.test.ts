@@ -89,8 +89,8 @@ describe('freezeCauseLabel — une phrase par cause', () => {
 		[COMPLET, 'Le compte 3000 est gelé complètement jusqu’au 31.03.2026'],
 		[MONTANTS, 'Les montants du compte 1000 sont gelés jusqu’au 30.06.2026'],
 		[VERROU, 'La période est verrouillée jusqu’au 31.03.2026'],
-		[CLOS, 'L’exercice Exercice 2025 est clôturé'],
-		[POSTERIEUR, 'L’exercice postérieur Exercice 2027 est clôturé'],
+		[CLOS, '« Exercice 2025 » est clôturé'],
+		[POSTERIEUR, '« Exercice 2027 », postérieur, est clôturé'],
 		[COMPTEE, 'Le décompte de TVA déposé du 01.01.2026 au 31.03.2026 compte cette écriture'],
 		[PERIODE, 'La période de TVA du 01.01.2026 au 31.03.2026 est déposée']
 	] as const)('%o', (cause, attendu) => {

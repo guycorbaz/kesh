@@ -40,7 +40,7 @@
 			{@const lien = vatReturnNoticeAction(n)}
 			{@const declare = vatReturnNoticeDeclaredDelta(n)}
 			<div
-				class="rounded border border-amber-500 bg-amber-50 p-3 text-sm"
+				class="rounded border border-warning bg-warning-soft p-3 text-sm"
 				role={statusPerItem ? 'status' : undefined}
 				data-code={n.code}
 				data-testid={itemTestId}

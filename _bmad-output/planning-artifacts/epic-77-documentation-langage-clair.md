@@ -201,6 +201,7 @@ peuvent se scinder à la fiche, par la règle de splitting. Les clés ci-dessous
 
 | Story | Contenu | Chapitres |
 |---|---|---|
+| **77-0-un-fichier-par-chapitre** | un fichier `.tex` par chapitre, manuels utilisateur (25) puis d'administration (15), par `\input` ; preuve d'identité du PDF par script, gardes adaptées ; **avant toute autre story qui touche le manuel** (décision du Project Lead du 2026-12-03) | — |
 | **77-1a-guide-gabarit-glossaire-pilote** | guide de rédaction, gabarit en trois parties, glossaire (dans l'annexe existante), **chapitre pilote Facturation réécrit** ; le script de mesure n'y est qu'un outil | U11 |
 | **77-1b-captures-generees** | outil de capture, garde des captures, captures du chapitre pilote ; dépend de la 77-1a | U11 (captures) |
 | **77-1c-outillage-langage-clair** | script de mesure complet et testé, liste fermée en CI (D16), contrôle automatique des versions et des issues (D17), règles de mesure fines ; part de la 77-1a fusionnée | — |
@@ -243,7 +244,7 @@ ci-dessous).*
 | 77-32 | Vitrine : page d'accueil du site, feuille de route du site, brochure (décisions du Project Lead du 2026-12-04 ; touche la brochure malgré D4) ; dépend de la 77-33 | — |
 | 77-33 | README en vitrine (découpée de la 77-32 le 2026-12-04, passe en premier ; réécrit des règles de `CLAUDE.md` malgré D18, décision du Project Lead du 2026-12-04) | — |
 
-**Estimation : 33 stories** (77-1a, 77-1b et 77-1c, 28 stories de chapitres, les aide-mémoire, la solde), **35 environ** si
+**Estimation : 34 stories** (77-0, 77-1a, 77-1b et 77-1c, 28 stories de chapitres, les aide-mémoire, la solde), **35 environ** si
 les trois chapitres les plus longs (U12, A7, A8) se scindent. Le guide de l'API ne suit pas la règle « un ou deux
 chapitres » à la lettre : ses parties §1 à §6 sont courtes, et §7 compte à lui seul environ 1370 lignes ;
 il se découpe par taille (D12). Les annexes des deux manuels tiennent dans la seule 77-25 (D14). Les traductions DE, IT
@@ -281,6 +282,15 @@ Ce qui reste de la règle : les gates de la release (gate complet et E2E complet
 comme pour tout epic ; une story de l'Epic 77 qui change une garde de test (`crates/kesh-api/tests/`) ou le harnais de
 capture passe le gate complet de la story avant sa clôture. Les PDF ne se commitent jamais dans `epic/…` ni dans
 `story/…` : ils se régénèrent à la release.
+
+### Dérogation datée du 2026-12-04 : la 77-0 entre seule dans `main`
+
+Décision du Project Lead du 2026-12-04 (Q1 de la fiche 77-0). La 77-0 (un fichier `.tex` par chapitre) est une seconde
+dérogation : elle entre **seule** dans `main`, avant les autres epics, alors que l'Epic 77 reste un grand epic dans sa
+branche. `story/77-0` part de `main` au tag v0.24.0 et sa PR va directement vers `main` ; les autres epics qui touchent
+les manuels reprennent ensuite `main` et reportent leurs changements par la procédure de la fiche (D15). La branche
+`epic/77` reprend `main` après la fusion, avec les fiches 77-1b et 77-1c. Si autre chose touche les manuels dans `main`
+avant cette fusion, on relance la coupe sur le nouveau `main` et l'on rejoue la preuve d'identité.
 
 ## Livraison au fil des releases (décisions du Project Lead du 2026-12-03)
 

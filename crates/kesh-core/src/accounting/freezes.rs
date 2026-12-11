@@ -8,7 +8,8 @@
 //!   modification, ni suppression, ni geste sur ses attributs ;
 //! - **gel des montants** jusqu'à `amounts_through` : création, suppression et
 //!   toute modification du montant, du compte ou de la date refusées ; les
-//!   **attributs** (journal, libellé, comptes analytiques) restent modifiables.
+//!   **attributs** (journal, libellé, codes TVA, comptes analytiques) restent
+//!   modifiables.
 //!
 //! ⛔ **Le gel se juge au niveau de l'écriture**, non de la ligne : la
 //! modification d'une écriture remplace toutes ses lignes, un gel tenu par

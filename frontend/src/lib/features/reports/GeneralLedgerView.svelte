@@ -639,7 +639,7 @@
 					{/each}
 				</tbody>
 				<tfoot>
-					<tr class="border-t">
+					<tr class="border-t border-text-muted">
 						<td class="px-2 py-1" colspan={MOVEMENTS_LABEL_SPAN}>
 							{i18nMsg('reports-ledger-movements-total', 'Total des mouvements')}
 							{#if s.currency}
@@ -656,7 +656,7 @@
 						<td class="px-2 py-1 text-right font-mono">{fmt(s.totalCredit)}</td>
 						{#each { length: AFTER_MOVEMENTS }, i (i)}<td class="px-2 py-1"></td>{/each}
 					</tr>
-					<tr class="border-t font-semibold">
+					<tr class="border-t border-text-muted font-semibold">
 						<td class="px-2 py-1" colspan={BALANCE_LABEL_SPAN}>
 							{i18nMsg('reports-ledger-closing', 'Solde de clôture')}
 							{@render fxBalance(s.currency, s.closingCurrency, 'ledger-closing-fx')}

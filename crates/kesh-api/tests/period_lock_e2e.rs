@@ -9,7 +9,7 @@
 //! rouvert par la Story 15-8b, l'est sur la date de l'écriture (même fichier).
 //! Ce qui restait ouvert ici, c'est l'**ANTIDATAGE** —
 //! créer aujourd'hui une écriture datée d'un trimestre déjà déclaré, ce qui
-//! change ses totaux de TVA sans que rien ne le signale, le rapport TVA se
+//! change ses totaux de TVA sans que rien ne le signale, le décompte de TVA se
 //! recalculant à la volée.
 //!
 //! Couvre : la garde au point de passage unique (`create_in_tx_inner`, que la

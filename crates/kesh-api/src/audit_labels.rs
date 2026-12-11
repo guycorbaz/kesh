@@ -262,6 +262,9 @@ pub const ACTIONS: &[&str] = &[
     "vat_rate.updated",
     // Story 84-3a — le brouillon d'un décompte de TVA, son dépôt et sa suppression.
     "vat_return.created",
+    // Story 84-6a — une pièce jointe à un décompte déposé (XML envoyé, PDF du
+    // portail, autre pièce).
+    "vat_return.document_added",
     "vat_return.draft_deleted",
     "vat_return.filed",
     // Story 84-4a — la réouverture d'un décompte déposé (motif aux `details`).

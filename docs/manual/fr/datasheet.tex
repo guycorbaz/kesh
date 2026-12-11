@@ -1,0 +1,102 @@
+%% Fiche technique Kesh
+%% Version canonique française (jumelle : ../en/datasheet.tex)
+%% Chaque affirmation a sa source dans le dépôt ; la version et la date viennent des macros.
+
+\documentclass[a4paper,11pt,oneside]{article}
+
+\usepackage{polyglossia}
+\setdefaultlanguage{french}
+\setotherlanguage{english}
+\usepackage{../shared/kesh-style}
+
+\geometry{
+    a4paper,
+    top=1.5cm,
+    bottom=1.4cm,
+    left=1.7cm,
+    right=1.7cm,
+    headheight=0pt,
+    headsep=0pt,
+    footskip=0.6cm
+}
+
+% Adresse affichée exactement, sans l'espace de la typographie française avant « : »
+\newcommand{\keshaddrlink}[1]{\href{#1}{\foreignlanguage{english}{\nolinkurl{#1}}}}
+\pagestyle{empty}
+\singlespacing
+\setlength{\parskip}{0pt}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.55}
+\setlist[itemize]{itemsep=0.2em,leftmargin=1.1em}
+
+% Titres de section compacts
+\newcommand{\fsection}[1]{\Needspace{6\baselineskip}\vspace{1.3em}{\sffamily\large\bfseries\color{keshPrimary}#1}\par\vspace{-0.3em}{\color{keshBorder}\rule{\linewidth}{0.5pt}}\par\vspace{0.1em}}
+\newcolumntype{L}{>{\bfseries\color{keshPrimary}\raggedright\arraybackslash}m{3.4cm}}
+\newcolumntype{W}{>{\raggedright\arraybackslash}m{\dimexpr\linewidth-3.4cm-4\tabcolsep\relax}}
+
+\begin{document}
+\sffamily\normalsize
+
+\begin{tcolorbox}[enhanced, colback=keshPrimary, colframe=keshPrimary, boxrule=0pt, arc=4pt, top=4pt, bottom=4pt, coltext=white]
+{\Large\bfseries Kesh --- fiche technique}\hfill
+{\small Version \keshVersion\ \textbar\ \keshReleaseDate}\\
+Comptabilité suisse pour indépendants, petites entreprises et associations. Logiciel libre, installé sur votre serveur.
+\end{tcolorbox}
+
+\fsection{Normes et formats}
+\begin{tabular}{LW}
+QR-facture & Spécification SIX 2.2. Kesh génère la facture en PDF avec récépissé et section de paiement, et lit le code QR des factures fournisseur. \\
+Relevés bancaires & ISO 20022 camt.053, versions 001.04 et 001.08. Fichiers CSV en UTF-8 (avec ou sans BOM) ou en ISO-8859-1/Windows-1252, détectés automatiquement. Lecteurs propres aux CSV Wise, PayPal et Stripe. \\
+Paiements aux fournisseurs & Fichier ISO 20022 pain.001.001.09, variante Swiss Payment Standards. \\
+Décompte de TVA & Formulaire de l'AFC, méthode effective, tiré du grand livre ; fichier XML eCH-0217 2.0.0 à importer au portail de l'AFC. \\
+Exports & Données comptables et journal d'audit en archive ZIP de fichiers CSV, avec empreintes SHA-256 ; les pièces et les PDF des factures sont dans la sauvegarde complète. Réservé au comptable et à l'administrateur, hors clés d'API. Rapports en PDF ou en CSV. \\
+\end{tabular}
+
+\fsection{Installation}
+\begin{tabular}{LW}
+Déploiement & Docker Compose ; image Docker \texttt{gcorbaz/kesh}. Le conteneur écoute sur le port 80. \\
+Base de données & MariaDB 10.11 (image du fichier compose) ; 10.7 au minimum. MySQL n'est pas pris en charge. \\
+Matériel & Minimum : 1 processeur, 1 Go de mémoire, 5 Go de disque. Recommandé : 2 à 4 processeurs, 4 Go, 50 Go (conservation de dix ans comprise). \\
+En production & Accès par HTTPS seulement, derrière un reverse proxy qui termine TLS. Ne jamais exposer directement le port 80 de Kesh ni le port 3306 de MariaDB sur Internet. \\
+\end{tabular}
+
+\fsection{Sécurité et données}
+\begin{tabular}{LW}
+Connexion & Mots de passe hachés avec Argon2id. Session par jeton court (15 minutes par défaut), renouvelé avec rotation ; fermeture après une durée d'inactivité réglable. \\
+Rôles & Administrateur, Comptable (saisie et consultation), Consultation (lecture seule). \\
+Clés d'API & Une clé par société, en lecture seule ou en lecture-écriture, au nom de son créateur ; seule son empreinte SHA-256 est conservée. \\
+Sauvegarde complète & Un fichier \texttt{.keshbackup} contient la société, les utilisateurs, les données système et les pièces (documents fournisseur, PDF des factures émises). Réservée à l'administrateur, hors clés d'API. \\
+Sauvegarde automatique & Active par défaut : chaque jour, sept copies conservées (fréquence et nombre réglables). Copie avant toute mise à jour qui migre la base ; si elle échoue, Kesh ne migre pas. \\
+Ce qu'elle ne couvre pas & Le fichier de configuration \texttt{.env}. Les copies sont sur le disque de Kesh : à recopier ailleurs. Ces fichiers sont confidentiels. \\
+\end{tabular}
+
+\clearpage
+\fsection{Intégration}
+\begin{tabular}{LW}
+API & API HTTP sous \texttt{/api/v1/}, les mêmes routes que l'interface web, avec une clé d'API en en-tête \texttt{Authorization: Bearer}. Certaines sont fermées aux clés, dont l'administration, le journal d'audit et l'export des données. \\
+Serveur MCP & Point d'accès \texttt{/mcp} : un agent y lit les livres, sans rien y écrire. Désactivé par défaut ; clé propre, créée par l'administrateur. \\
+Courriel & Envoi des factures par SMTP, à régler par l'administrateur. \\
+Langues & Interface en français, allemand, italien et anglais. Les traductions allemande, italienne et anglaise ne sont pas relues par des locuteurs natifs ; les manuels sont en français. \\
+\end{tabular}
+
+\fsection{Technologies et licence}
+\begin{tabular}{LW}
+Serveur & Rust 1.97 (édition 2024), Axum 0.8, SQLx 0.8. PDF : printpdf ; codes QR : qrcodegen. Traductions : Fluent. \\
+Interface & SvelteKit 2, Svelte 5, TypeScript 5, Tailwind CSS 4. \\
+Tests & cargo test, Vitest, Playwright. \\
+Licence & EUPL 1.2 (European Union Public Licence) : usage, modification et redistribution libres, usage commercial compris. Aucun coût de licence. \\
+\end{tabular}
+
+\fsection{Limites connues}
+\begin{itemize}
+    \item La TVA suisse n'est pas complète : seul le décompte selon la méthode effective (contre-prestations convenues) est servi. Restent à venir les factures codées dès la saisie, le dépôt figé d'un décompte et le décompte annuel de concordance, les taux de la dette fiscale nette, les taux forfaitaires et les contre-prestations reçues.
+    \item La gestion des salaires n'est pas dans Kesh.
+    \item La présentation légale des comptes annuels est à produire avec votre fiduciaire.
+    \item Aucun exercice n'a encore été clôturé dans Kesh.
+    \item Une installation par base de données : deux processus Kesh sur la même base ne sont pas prévus.
+\end{itemize}
+
+\vspace{0.6em}
+{\footnotesize\color{keshTextMuted}Code source et documentation : \keshaddrlink{\keshWebsite}. Cette fiche décrit Kesh à la version et à la date indiquées en tête.}
+
+\end{document}

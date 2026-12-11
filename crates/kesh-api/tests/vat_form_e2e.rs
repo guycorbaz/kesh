@@ -1007,6 +1007,42 @@ async fn la_vente_a_l_ancien_taux_signalee_la_contre_passation_non(pool: MySqlPo
     assert_eq!(chiffre(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE), dec!(300));
 }
 
+/// Story 83-6 (solde ; revue P2 de 83-4a, L3) — la branche « taux postérieur »
+/// de `VAT_FORM_RATE_OF_OTHER_PERIOD` vaut **quel que soit le sens** (C-4a-14) :
+/// une diminution de 2023 (base au **débit**) saisie au taux de 2024 est signalée,
+/// comme une vente (base au crédit) ; le test pur de 83-4a ne posait qu'une base
+/// au crédit. Une garde de `posterieur` par le sens (comme `ancien`, `base > 0`)
+/// rendrait ce test rouge.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_diminution_au_taux_posterieur_est_signalee_base_au_debit(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    let a = c.seeded.accounts.clone();
+    taux_2018_2023(&pool, cid).await;
+    inscrire(&pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2023)]).await;
+    let normal = code(&pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
+    // Diminution du 15 novembre 2023, saisie à tort au taux de 2024 (8,1 %).
+    let diminution = poser_sql(
+        &c,
+        d(2023, 11, 15),
+        &[
+            (a["3000"], "100.00", "0", Some((normal, "base", 1))),
+            (c.tva_due, "8.10", "0", Some((normal, "tax", 1))),
+            (a["1100"], "0", "108.10", None),
+        ],
+    )
+    .await;
+    let f = formulaire(&c, 2023, 4).await;
+    let w = avertissements_de(&f, CodeAvertissementFormulaire::RateOfOtherPeriod);
+    assert_eq!(w.len(), 1, "{f}");
+    assert_eq!(w[0]["lineId"], json!(diminution[1]));
+    assert_eq!(w[0]["blocking"], json!(false));
+    assert_eq!(w[0]["category"], json!("normal"));
+    assert_eq!(w[0]["date"], json!("2023-11-15"));
+    assert_eq!(w[0]["expected"], json!("7.70"));
+    assert_eq!(w[0]["found"], json!("8.10"));
+}
+
 /// Deux acquisitions de catégories `normal` et `reduced` : deux lignes au
 /// chiffre des acquisitions, et `merge_acquisitions` en voit deux taux.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

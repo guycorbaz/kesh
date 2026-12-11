@@ -558,3 +558,165 @@ test.describe("Lots de paiement — fichier téléchargé, libération, annulati
     await expect(page.getByTestId("payment-batch-status")).toHaveAttribute("data-status", "cancelled");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Story 96-9 (#1879) — le formulaire grise les factures déjà dans un lot créé.
+// ---------------------------------------------------------------------------
+
+/** Le numéro interne d'une facture fournisseur (la ligne du formulaire le porte). */
+async function numeroInterne(
+  page: import("@playwright/test").Page,
+  id: number,
+): Promise<string> {
+  const res = await api(page, "get", `/api/v1/supplier-invoices/${id}`);
+  return (res.body as { internalNumber: string }).internalNumber;
+}
+
+test.describe("Lots de paiement — factures déjà dans un lot (Story 96-9, #1879)", () => {
+  test("case inactive, « Déjà dans le lot n° N » et lien ; la facture libre reste cochable", async ({
+    page,
+  }, testInfo) => {
+    await login(page);
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const dansLot = await createSupplierWithInvoice(page, expenseAccountId);
+    const libre = await createSupplierWithInvoice(page, expenseAccountId);
+    const lot = await lotParApi(page, bankAccountId, [dansLot]);
+    const numDansLot = await numeroInterne(page, dansLot);
+    const numLibre = await numeroInterne(page, libre);
+
+    await page.goto("/payment-batches");
+    await page.getByTestId("payment-batch-new").click();
+    const form = page.getByTestId("payment-batch-form");
+    const ligneLot = form.locator("label").filter({ hasText: numDansLot });
+    const ligneLibre = form.locator("label").filter({ hasText: numLibre });
+    await expect(ligneLot.getByTestId("payment-batch-invoice-checkbox")).toBeDisabled();
+    const lien = ligneLot.getByTestId("payment-batch-invoice-in-batch");
+    await expect(lien).toHaveText(`Déjà dans le lot n° ${lot}`);
+    await expect(lien).toHaveAttribute("href", `/payment-batches/${lot}`);
+    await expect(ligneLibre.getByTestId("payment-batch-invoice-checkbox")).toBeEnabled();
+    await expect(ligneLibre.getByTestId("payment-batch-invoice-in-batch")).toHaveCount(0);
+    await page.screenshot({
+      path: capturePath(testInfo, "96-9-a-formulaire-factures-grisees"),
+      fullPage: true,
+      animations: "disabled",
+    });
+
+    await lien.click();
+    await expect(page).toHaveURL(`/payment-batches/${lot}`);
+  });
+
+  test("toutes les factures dans un lot : la liste reste, sans « Aucune facture »", async ({
+    page,
+  }, testInfo) => {
+    await login(page);
+    const { expenseAccountId } = await ensureSetup(page);
+    await createSupplierWithInvoice(page, expenseAccountId);
+    // Toutes grisées : la réponse de la liste est réécrite (le décor partagé de la
+    // suite garde des factures libres), le rendu seul est en jeu.
+    await page.route("**/api/v1/supplier-invoices?*status=open*", async (route) => {
+      const res = await route.fetch();
+      const corps = await res.json();
+      corps.items = corps.items.map((i: object) => ({ ...i, openPaymentBatchId: 1 }));
+      await route.fulfill({ response: res, json: corps });
+    });
+    await page.goto("/payment-batches");
+    await page.getByTestId("payment-batch-new").click();
+    const form = page.getByTestId("payment-batch-form");
+    const cases = form.getByTestId("payment-batch-invoice-checkbox");
+    await expect(cases.first()).toBeDisabled();
+    expect(await cases.evaluateAll((l) => l.every((c) => (c as HTMLInputElement).disabled))).toBe(
+      true,
+    );
+    await expect(form).not.toContainText("Aucune facture fournisseur validée à payer");
+    await page.screenshot({
+      path: capturePath(testInfo, "96-9-b-toutes-grisees"),
+      fullPage: true,
+      animations: "disabled",
+    });
+  });
+
+  test("liste antérieure au lot : le serveur refuse encore « Déjà dans un lot créé »", async ({
+    page,
+  }, testInfo) => {
+    await login(page);
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const f = await createSupplierWithInvoice(page, expenseAccountId);
+    const num = await numeroInterne(page, f);
+    await page.goto("/payment-batches");
+    await page.getByTestId("payment-batch-new").click();
+    const form = page.getByTestId("payment-batch-form");
+    const ligne = form.locator("label").filter({ hasText: num });
+    await expect(ligne.getByTestId("payment-batch-invoice-checkbox")).toBeEnabled();
+    // Un autre onglet crée le lot : la liste affichée ne le sait pas.
+    await lotParApi(page, bankAccountId, [f]);
+    await form.locator("select").selectOption({ index: 1 });
+    await ligne.getByTestId("payment-batch-invoice-checkbox").check();
+    await page.getByTestId("payment-batch-submit").click();
+    await expect(page.getByTestId("payment-batch-result")).toContainText(
+      "Déjà dans un lot créé",
+    );
+    await page.screenshot({
+      path: capturePath(testInfo, "96-9-c-refus-inchange"),
+      fullPage: true,
+      animations: "disabled",
+    });
+  });
+});
+
+test.describe("Facture dans un lot « Créé » — l'avis de la fiche (Story 96-10, #1880)", () => {
+  test("l'avis remplace le formulaire, mène au lot ; le lot annulé, le formulaire revient ; Consultation voit l'avis", async ({
+    page,
+  }, testInfo) => {
+    await login(page);
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const f = await createSupplierWithInvoice(page, expenseAccountId);
+    const lot = await lotParApi(page, bankAccountId, [f]);
+    const jour = todayInZurich().split("-").reverse().join(".");
+
+    await page.goto(`/supplier-invoices/${f}`);
+    const avis = page.getByTestId("supplier-invoice-pay-in-batch");
+    await expect(avis).toContainText(`lot n° ${lot}`);
+    await expect(avis).toContainText(jour);
+    await expect(page.getByTestId("supplier-invoice-pay")).toHaveCount(0);
+    await expect(page.getByTestId("supplier-invoice-pay-submit")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "21-avis-administrateur"), fullPage: true });
+
+    // Le lien mène au lot.
+    await avis.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/payment-batches/${lot}$`));
+
+    // Consultation voit le même avis.
+    const username = `consult-lot-${Date.now()}`;
+    const ctx = await authedApiContext(page);
+    try {
+      const res = await ctx.post("/api/v1/users", {
+        data: { username, password: "MotDePasse12345", role: "Consultation" },
+      });
+      expect(res.ok(), `create user: ${res.status()}`).toBeTruthy();
+    } finally {
+      await disposeContextSafe(ctx);
+    }
+    await clearAuthStorage(page);
+    await page.goto("/login");
+    await page.fill("#username", username);
+    await page.fill("#password", "MotDePasse12345");
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL("/");
+    await page.goto(`/supplier-invoices/${f}`);
+    await expect(page.getByTestId("supplier-invoice-pay-in-batch")).toContainText(`lot n° ${lot}`);
+    await expect(page.getByTestId("supplier-invoice-pay")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "22-avis-consultation"), fullPage: true });
+
+    // Le lot annulé (administrateur), la fiche rouvre son formulaire.
+    await clearAuthStorage(page);
+    await login(page);
+    await page.goto(`/payment-batches/${lot}`);
+    page.once("dialog", (d) => d.accept());
+    await page.getByTestId("payment-batch-cancel").click();
+    await expect(page.getByTestId("payment-batch-status")).toHaveAttribute("data-status", "cancelled");
+    await page.goto(`/supplier-invoices/${f}`);
+    await expect(page.getByTestId("supplier-invoice-pay-submit")).toBeEnabled();
+    await expect(page.getByTestId("supplier-invoice-pay-in-batch")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "23-formulaire-apres-annulation"), fullPage: true });
+  });
+});

@@ -29,15 +29,20 @@ const listBankAccountsMock =
 	vi.fn<(includeArchived?: boolean, includeClosed?: boolean) => Promise<BankAccountSummary[]>>();
 const updateBankAccountMock = vi.fn<(id: number, payload: unknown) => Promise<unknown>>();
 const archiveBankAccountMock = vi.fn<(id: number, version: number) => Promise<unknown>>();
+const closeBankAccountMock = vi.fn<(id: number, version: number, date: string) => Promise<unknown>>();
+const reopenBankAccountMock = vi.fn<(id: number, version: number) => Promise<unknown>>();
+const createBankAccountMock = vi.fn<(payload: unknown) => Promise<unknown>>();
+const enterOpeningBalanceMock = vi.fn<(id: number, payload: unknown) => Promise<unknown>>();
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
-	enterOpeningBalance: vi.fn(),
+	enterOpeningBalance: (id: number, payload: unknown) => enterOpeningBalanceMock(id, payload),
 	listBankAccounts: (includeArchived?: boolean, includeClosed?: boolean) =>
 		listBankAccountsMock(includeArchived, includeClosed),
-	createBankAccount: vi.fn(),
+	createBankAccount: (payload: unknown) => createBankAccountMock(payload),
 	updateBankAccount: (id: number, payload: unknown) => updateBankAccountMock(id, payload),
 	archiveBankAccount: (id: number, version: number) => archiveBankAccountMock(id, version),
-	closeBankAccount: vi.fn(),
-	reopenBankAccount: vi.fn(),
+	closeBankAccount: (id: number, version: number, date: string) =>
+		closeBankAccountMock(id, version, date),
+	reopenBankAccount: (id: number, version: number) => reopenBankAccountMock(id, version),
 	updateBankAccountJournalLink: vi.fn(),
 }));
 
@@ -449,4 +454,162 @@ describe('archivage (Story 73-1a, D2, AC3)', () => {
 		await openArchive(r);
 		expect(r.queryByTestId('archive-error')).toBeNull();
 	});
+});
+
+// Story 96-4 (#1856) — pendant un envoi (`submitting`), les deux bascules sont inactives : aucune
+// autre lecture ne peut supplanter la relecture d'un conflit de version, ni celles de l'archivage,
+// de la clôture, de la réouverture, de la création et du solde d'ouverture.
+describe('bascules « archivés » et « clos » inactives pendant un envoi (Story 96-4, #1856)', () => {
+	function deferred<T>() {
+		let resolve!: (v: T) => void;
+		let reject!: (e: unknown) => void;
+		const promise = new Promise<T>((res, rej) => {
+			resolve = res;
+			reject = rej;
+		});
+		return { promise, resolve, reject };
+	}
+	const BASCULES = ['toggle-archived', 'toggle-closed'] as const;
+
+	function bascules(r: Rendered) {
+		return BASCULES.map((id) => r.getByTestId(id) as HTMLButtonElement);
+	}
+	async function expectInactives(r: Rendered) {
+		await waitFor(() => expect(bascules(r).map((b) => b.disabled)).toEqual([true, true]));
+	}
+	async function expectActives(r: Rendered) {
+		await waitFor(() => expect(bascules(r).map((b) => b.disabled)).toEqual([false, false]));
+	}
+	// Un clic sur un bouton désactivé : `fireEvent.click` (événement synthétique) atteint le gestionnaire
+	// délégué de Svelte (`events.js:291`), pas `HTMLElement.click()` natif, qui respecte `disabled`
+	// comme un navigateur ; seul ce dernier simule un vrai clic.
+	// L'assertion dit l'effet (aucune lecture), mais ne peut rougir que si `disabled` tombe :
+	// la preuve reste `expectInactives`.
+	function cliquerLesBascules(r: Rendered, avant: number) {
+		for (const b of bascules(r)) b.click();
+		expect(listCalls()).toBe(avant);
+	}
+
+	it('conflit de version : bascules inactives pendant la relecture, actives ensuite (AC1, AC2)', async () => {
+		const r = render(Page);
+		await openEdit(r);
+		await fill(r.getByTestId('edit-bank-name'), 'BCV 2');
+		const lecture = deferred<BankAccountSummary[]>();
+		listBankAccountsMock.mockImplementation(async (a, c) =>
+			a && c ? [BA, AUTRE_COMPTE] : lecture.promise,
+		);
+		updateBankAccountMock.mockRejectedValueOnce(conflict409());
+		const avant = listCalls();
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		await waitFor(() => expect(listCalls()).toBe(avant + 1)); // la relecture du conflit est partie
+		await expectInactives(r);
+		cliquerLesBascules(r, avant + 1);
+
+		lecture.resolve([{ ...BA, version: 3, description: 'Épargne' }, AUTRE_COMPTE]);
+		expect((await r.findByTestId('edit-conflict-merged-description')).textContent).toContain('Épargne');
+		expect(r.queryByTestId('edit-conflict-reload-failed')).toBeNull();
+		await expectActives(r);
+	});
+
+	it('conflit de version dont la relecture échoue : avis « impossible », bascules actives de nouveau (AC2)', async () => {
+		const r = render(Page);
+		await openEdit(r);
+		await fill(r.getByTestId('edit-bank-name'), 'BCV 2');
+		const lecture = deferred<BankAccountSummary[]>();
+		listBankAccountsMock.mockImplementation(async (a, c) =>
+			a && c ? [BA, AUTRE_COMPTE] : lecture.promise,
+		);
+		updateBankAccountMock.mockRejectedValueOnce(conflict409());
+		const avant = listCalls();
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		await waitFor(() => expect(listCalls()).toBe(avant + 1));
+		await expectInactives(r);
+
+		lecture.reject(new Error('réseau coupé'));
+		expect((await r.findByTestId('edit-conflict-reload-failed')).textContent).toContain('relecture impossible');
+		await expectActives(r);
+	});
+
+	const GESTES: {
+		nom: string;
+		mock: { mockReturnValueOnce: (p: Promise<unknown>) => unknown };
+		lancer: (r: Rendered) => Promise<void>;
+		reussite: unknown;
+		avantEnvoi?: (r: Rendered) => Promise<void>;
+	}[] = [
+		{
+			nom: 'création',
+			mock: createBankAccountMock,
+			lancer: async (r) => {
+				await fireEvent.click(await r.findByTestId('create-bank-account-button'));
+				await fill(await r.findByTestId('form-bank-name'), 'Raiffeisen');
+				await fill(await r.findByTestId('form-iban'), 'CH9300762011623852957');
+				await fireEvent.change(await r.findByTestId('form-journal-account'), {
+					target: { value: String(BANQUE.id) },
+				});
+				await fireEvent.click(await r.findByTestId('form-submit'));
+			},
+			reussite: {},
+		},
+		{
+			nom: 'solde d’ouverture',
+			mock: enterOpeningBalanceMock,
+			lancer: async (r) => {
+				await fireEvent.click(await r.findByTestId('opening-balance-button-5'));
+				await fill(await r.findByTestId('row-opening-amount'), '100');
+				await fireEvent.click(await r.findByTestId('opening-confirm-button'));
+			},
+			reussite: { entryNumber: 1, entryDate: '2026-01-01' },
+		},
+		{
+			nom: 'archivage',
+			mock: archiveBankAccountMock,
+			lancer: async (r) => {
+				await fireEvent.click(await r.findByTestId('archive-button-5'));
+				await fireEvent.click(await r.findByTestId('archive-confirm-button'));
+			},
+			reussite: {},
+		},
+		{
+			nom: 'clôture',
+			mock: closeBankAccountMock,
+			lancer: async (r) => {
+				await fireEvent.click(await r.findByTestId('close-5'));
+				await fireEvent.click(await r.findByTestId('close-confirm-button'));
+			},
+			reussite: {},
+		},
+		{
+			nom: 'réouverture',
+			mock: reopenBankAccountMock,
+			avantEnvoi: async (r) => {
+				listBankAccountsMock.mockResolvedValue([{ ...BA, closedOn: '2026-09-30' }, AUTRE_COMPTE]);
+				await fireEvent.click(await r.findByTestId('toggle-closed'));
+			},
+			lancer: async (r) => {
+				await fireEvent.click(await r.findByTestId('reopen-5'));
+				await fireEvent.click(await r.findByTestId('reopen-confirm-button'));
+			},
+			reussite: {},
+		},
+	];
+
+	it.each(GESTES.flatMap((g) => [[g.nom, 'accepté', g] as const, [g.nom, 'refusé', g] as const]))(
+		'%s (%s par le serveur) : bascules inactives pendant l’envoi, actives ensuite (AC4)',
+		async (_nom, issue, g) => {
+			const r = render(Page);
+			await r.findByTestId('edit-button-5');
+			await g.avantEnvoi?.(r);
+			const envoi = deferred<unknown>();
+			g.mock.mockReturnValueOnce(envoi.promise);
+			if (!g.avantEnvoi) await expectActives(r);
+			await g.lancer(r);
+			await expectInactives(r);
+			cliquerLesBascules(r, listCalls());
+
+			if (issue === 'accepté') envoi.resolve(g.reussite);
+			else envoi.reject({ code: 'INTERNAL', message: 'refus du serveur', status: 500 });
+			await expectActives(r);
+		},
+	);
 });

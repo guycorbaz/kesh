@@ -77,7 +77,7 @@ describe('VatFormBoxDetail', () => {
 		render(VatFormBoxDetail, { form, box: 302, rate: '7.7', onClose: vi.fn() });
 		expect(valeur('vat-form-detail-total-base')).toBe(parseUnits('100.00'));
 		expect(valeur('vat-form-detail-total-tax')).toBe(parseUnits('7.70'));
-		expect(screen.getByTestId('vat-form-detail').textContent).toContain('302');
+		expect(screen.getByTestId('vat-form-detail').textContent).toMatch(/\b302\b/);
 	});
 
 	it('un montant à reste sous le centime se lit à quatre décimales, un autre à deux (revue P1, M1)', () => {
