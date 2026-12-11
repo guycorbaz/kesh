@@ -166,6 +166,7 @@ impl LigneBrute {
             debit: self.debit,
             credit: self.credit,
             vat,
+            decompte: None,
         })
     }
 }
