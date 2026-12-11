@@ -70,13 +70,13 @@ pub enum RefusComptabilisation {
 }
 
 impl RefusComptabilisation {
-    /// Le statut HTTP.
-    pub fn status(&self) -> axum::http::StatusCode {
-        use axum::http::StatusCode;
+    /// Le statut HTTP, en nombre (la couche de services ne nomme pas les types
+    /// d'Axum, AC10 (vi) ; `errors.rs` le convertit).
+    pub fn status(&self) -> u16 {
         match self {
             Self::AccountMissing
             | Self::RoundingAccountInvalid { .. }
-            | Self::RoundingAccountMissing => StatusCode::BAD_REQUEST,
+            | Self::RoundingAccountMissing => 400,
             Self::DateUnavailable
             | Self::NothingToPost
             | Self::ProposalChanged { .. }
@@ -84,7 +84,7 @@ impl RefusComptabilisation {
             | Self::NotSettled
             | Self::Paid { .. }
             | Self::LaterVersionSettled { .. }
-            | Self::MethodNotServed { .. } => StatusCode::CONFLICT,
+            | Self::MethodNotServed { .. } => 409,
         }
     }
 

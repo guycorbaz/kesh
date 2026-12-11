@@ -126,10 +126,13 @@ fn ligne(account_id: i64, debit: Decimal, credit: Decimal) -> NewJournalEntryLin
     }
 }
 
-/// Une écriture `D 2000 / C 1000` de `montant`, datée du 31.03.2026.
+/// Une écriture `D 2000 / C 1000` de `montant`, datée du 31.03.2026 — par
+/// `create_in_tx`, comme les flux automatiques (sans la règle anti-doublon de
+/// la saisie : deux écritures identiques sont voulues ici).
 async fn ecriture(pool: &MySqlPool, s: &SeededCompany, montant: Decimal) -> i64 {
-    journal_entries::create(
-        pool,
+    let mut tx = pool.begin().await.unwrap();
+    let e = journal_entries::create_in_tx(
+        &mut tx,
         s.fiscal_year_id,
         Acteur::utilisateur(s.admin_user_id),
         NewJournalEntry {
@@ -143,11 +146,14 @@ async fn ecriture(pool: &MySqlPool, s: &SeededCompany, montant: Decimal) -> i64 
                 ligne(s.accounts["1000"], Decimal::ZERO, montant),
             ],
         },
+        false,
     )
     .await
     .unwrap()
     .entry
-    .id
+    .id;
+    tx.commit().await.unwrap();
+    e
 }
 
 async fn monter(pool: &MySqlPool) -> SeededCompany {
@@ -377,11 +383,15 @@ async fn mark_settled_une_fois_et_version_incrementee(pool: MySqlPool) {
     drop(tx);
     // Un décompte qui n'est plus déposé ne se comptabilise pas.
     let autre = decompte_depose(&pool, &s, 2).await;
-    sqlx::query("UPDATE vat_returns SET status = 'reopened' WHERE id = ?")
-        .bind(autre.id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE vat_returns SET status = 'reopened', reopened_at = '2026-07-02 08:00:00', \
+         reopened_by = ?, reopen_reason = 'Erreur' WHERE id = ?",
+    )
+    .bind(s.admin_user_id)
+    .bind(autre.id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut tx = pool.begin().await.unwrap();
     let r = vr::mark_settled_in_tx(&mut tx, s.company_id, autre.id, e2).await;
     assert!(matches!(r, Err(DbError::OptimisticLockConflict)), "{r:?}");

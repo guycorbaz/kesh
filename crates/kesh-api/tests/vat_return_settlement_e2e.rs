@@ -590,7 +590,7 @@ async fn refus_dans_l_ordre(pool: MySqlPool) {
 async fn arrondi_et_compte_d_arrondi(pool: MySqlPool) {
     let m = monter(&pool).await;
     let cid = m.c.seeded.company_id;
-    // 81.03 − 16.20 = 64.83, arrondi à 64.85.
+    // 81.03 − 16.20 = 64.83, arrondi à 64.80 par le formulaire.
     saisir(
         &m.c,
         vente(&m.c, "2025-02-03", m.normal, "1000.37", "81.03"),
@@ -698,17 +698,19 @@ async fn arrondi_et_compte_d_arrondi(pool: MySqlPool) {
     assert_eq!(p["proposal"]["blockers"], json!([]), "{p}");
     assert_eq!(p["proposal"]["rounding"]["proposedAccountId"], m.arrondi);
     assert_eq!(p["proposal"]["rounding"]["accountId"], m.arrondi);
-    assert_eq!(dec_de(&p["proposal"]["rounding"]["amount"]), dec!(0.02));
+    // L'arrondi du formulaire (`arrondir_solde`) : 64.83 → 64.80, écart −0.03,
+    // un produit, au crédit du compte d'arrondi.
+    assert_eq!(dec_de(&p["proposal"]["rounding"]["amount"]), dec!(-0.03));
     let l = ligne_de(&p, m.arrondi);
     assert_eq!(
-        (l["kind"].as_str(), dec_de(&l["debit"])),
-        (Some("rounding"), dec!(0.02))
+        (l["kind"].as_str(), dec_de(&l["credit"])),
+        (Some("rounding"), dec!(0.03))
     );
     let r = comptabiliser_ok(&m.c, id).await;
-    assert_eq!(solde_crediteur(&pool, m.decompte).await, dec!(64.85));
-    assert_eq!(dec_de(&r["vatReturn"]["computedAmountDue"]), dec!(64.85));
+    assert_eq!(solde_crediteur(&pool, m.decompte).await, dec!(64.8));
+    assert_eq!(dec_de(&r["vatReturn"]["computedAmountDue"]), dec!(64.8));
     let t = traces(&pool, "vat_return.settled").await;
-    assert_eq!(t[0].2["rounding_amount"], "0.02");
+    assert_eq!(t[0].2["rounding_amount"], "-0.03");
     assert_eq!(t[0].2["rounding_account_id"], m.arrondi);
 }
 

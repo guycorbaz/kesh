@@ -1227,9 +1227,11 @@ async fn comptabiliser(
             .map(|p| p.entry_id)
             .collect::<Vec<_>>()
     );
-    details["settlement_amount"] =
-        serde_json::json!(format!("{:.2}", calcul.vue.settlement_amount));
-    details["rounding_amount"] = serde_json::json!(format!("{:.2}", calcul.arrondi));
+    details["settlement_amount"] = serde_json::json!(kesh_core::types::format_two_decimals(
+        calcul.vue.settlement_amount
+    ));
+    details["rounding_amount"] =
+        serde_json::json!(kesh_core::types::format_two_decimals(calcul.arrondi));
     details["rounding_account_id"] = serde_json::json!(calcul.compte_d_arrondi);
     details["warnings"] = serde_json::json!(codes);
     details["fingerprint_checked"] = serde_json::json!(body.fingerprint.is_some());

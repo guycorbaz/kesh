@@ -452,6 +452,12 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod tests",
             FormeItem::ModSansCorps,
         ),
+        // Story tva4b-1 — les tests de l'écriture de décompte (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_settlement.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
         (
             "kesh-db/src/repositories/journal_entries.rs",
             "mod conversion_des_gels",

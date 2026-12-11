@@ -5490,9 +5490,12 @@ impl IntoResponse for AppError {
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
             ),
             // ----- Story tva4b-1 — l'écriture de décompte -----
-            AppError::VatSettlementRefused(r) => {
-                coded_response(r.status(), r.code(), r.message(), r.details())
-            }
+            AppError::VatSettlementRefused(r) => coded_response(
+                StatusCode::from_u16(r.status()).unwrap_or(StatusCode::CONFLICT),
+                r.code(),
+                r.message(),
+                r.details(),
+            ),
             AppError::VatDocumentTooLarge { max_bytes } => {
                 // La borne vient de la constante, jamais écrite dans le texte
                 // (revue P1, L3) : `{ $maxMib }`.
