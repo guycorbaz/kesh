@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { DateInput } from '$lib/components/ui/date-input';
 	import { NativeSelect } from '$lib/components/ui/native-select';
 	import { FormField } from '$lib/components/ui/form-field';
 	import { Amount } from '$lib/components/ui/amount';
@@ -241,10 +242,16 @@
 			</FormField>
 			<FormField label="Fin" optional error="La date de début est postérieure à la date de fin.">
 				{#snippet children(control)}
-					<Input type="date" value="2026-01-01" {...control} />
+					<DateInput value="2026-01-01" {...control} />
 				{/snippet}
 			</FormField>
 		</form>
+		<p class="mt-3 max-w-3xl text-sm text-text-muted" data-testid="ds-date-input-note">
+			<code>DateInput</code> : la date se saisit et s'affiche <code>04.12.2026</code>, quelle que soit la langue du
+			navigateur. On peut taper <code>4.12.2026</code>, <code>4/12/2026</code> ou <code>4-12-2026</code> ; l'année
+			s'écrit sur quatre chiffres. Kesh lit la date à la sortie du champ ou à Entrée et la réécrit en entier ; pas de
+			calendrier.
+		</p>
 		<pre class="mt-3 max-w-3xl overflow-x-auto rounded bg-surface-alt p-3 text-xs"><code
 				>{`<FormField label="Code" required help="32 caractères au plus." error={erreur}>
   {#snippet children(control)}
