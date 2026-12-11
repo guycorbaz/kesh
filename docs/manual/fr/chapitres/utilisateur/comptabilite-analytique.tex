@@ -14,22 +14,27 @@ Un compte analytique rattache une opération à ce que vous suivez à part~: un 
 
 \begin{keshetapes}
     \item Ouvrez \emph{Administration} → \emph{Comptes analytiques}.
-    \item Cliquez sur \emph{Nouveau compte analytique}.
+    \item Cliquez sur \emph{Nouveau compte analytique}. Un panneau s'ouvre sous le titre, et la liste reste visible dessous. Le curseur est déjà sur le \emph{Code}.
     \item Saisissez le \emph{Code} et le \emph{Nom}.
-    \item Au besoin, remplissez les champs facultatifs.
+    \item Au besoin, remplissez les champs facultatifs, ceux dont le nom porte «~(facultatif)~».
     \item Cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
 \keshscreenshot{comptes-analytiques.png}{L'écran \emph{Comptes analytiques}, avec le formulaire d'un nouveau compte.}
 
-Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne.
+Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne~: le même panneau s'ouvre, rempli.
 
 \keshregles
 
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent cet écran. Le rôle \emph{Consultation} voit l'entrée de menu, mais Kesh le renvoie à l'accueil. % R001
-    \item Le \emph{Code} et le \emph{Nom} sont obligatoires. \emph{Description (optionnel)}, \emph{Compte analytique parent (optionnel)}, \emph{Début} et \emph{Fin} sont facultatifs. % R002
-    \item Le code a 32 caractères au plus, le nom 150. Kesh refuse un texte trop long, sans le couper. Le message dit le maximum, et votre saisie reste à l'écran. % R003
+    \item Le \emph{Code} et le \emph{Nom} sont obligatoires. \emph{Description}, \emph{Compte analytique parent}, \emph{Début} et \emph{Fin} sont facultatifs, et leur nom porte «~(facultatif)~»~: un champ sans cette mention est obligatoire. % R002
+    \item Le code a 32 caractères au plus, le nom 150, et chaque limite est rappelée sous le champ. Les espaces au début et à la fin ne comptent pas. Kesh refuse un texte trop long, sans le couper~: le message s'affiche sous le champ, et votre saisie reste à l'écran. % R003
+    \item Le formulaire est un panneau, sous le titre de l'écran, et la liste reste visible dessous. \emph{Annuler} le ferme sans rien enregistrer, et la saisie est perdue~; un enregistrement réussi le ferme aussi. \emph{Échap}, quand le curseur est dans le panneau, le ferme de même, sans rien enregistrer. Un clic ailleurs dans la page ne le ferme pas. Cliquer sur \emph{Nouveau compte analytique} ou sur \emph{Modifier} pendant qu'un panneau est ouvert le remplace sans confirmation, et la saisie en cours est perdue. Pendant l'envoi, \emph{Annuler} est grisé et \emph{Échap} reste sans effet~; si le serveur ne répond pas dans les 30~secondes, un message le dit et le panneau se libère. % R054
+    \item Quand Kesh refuse l'enregistrement, il signale d'un coup tous les champs à corriger, chacun par son message sous lui, et place le curseur sur le premier. Rien n'est signalé avant que vous cliquiez sur \emph{Enregistrer}. % R055
+    \item Un champ signalé se contrôle de nouveau quand vous le quittez, jamais pendant la frappe~: son message disparaît si la saisie est devenue valide. Un champ qui n'était pas signalé n'est pas contrôlé à sa sortie. % R056
+    \item Au clavier, \emph{Tab} parcourt les champs et \emph{Entrée} enregistre. À l'ouverture du panneau, le curseur est sur le \emph{Code}. Après \emph{Annuler} ou \emph{Échap}, il revient au bouton qui a ouvert le panneau, \emph{Nouveau compte analytique} ou \emph{Modifier}~; après un enregistrement, il va sur \emph{Nouveau compte analytique}. % R057
+    \item Une date à moitié saisie, le jour et le mois sans l'année, est signalée par le navigateur sur le champ, et l'enregistrement attend~: Kesh n'affiche pas de message pour ce cas. % R058
     \item \emph{Début} et \emph{Fin} bornent la vue cumulée des rapports (\S\ref{sec:analytique-rapports}). Ils n'empêchent pas d'imputer une opération d'une autre date.
     \item Le journal d'audit garde la création, la modification, l'archivage et la réactivation d'un compte (\S\ref{sec:tracabilite}). % R007
     \item Le bouton \emph{Nouveau compte analytique}, marqué d'un «~+~», est à droite du titre de l'écran, sur la même ligne. % R052
@@ -37,9 +42,11 @@ Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne.
 \end{itemize}
 
 \begin{keshrefus}
-    un code vide ou un nom vide, par «~Le code du compte analytique est requis.~» ou «~Le nom du compte analytique est requis.~» & le compte ne se reconnaîtrait pas dans les listes & saisissez le champ que nomme le message \\ % R004
-    un code déjà pris, même par un compte archivé, par «~Ressource déjà existante~» & un code désigne un seul compte & choisissez un autre code~; majuscules et accents ne comptent pas~: «~Été~» et «~ete~» sont le même code \\ % R005
-    un \emph{Début} après la \emph{Fin}, par «~La date de début est postérieure à la date de fin.~» & aucune opération ne tiendrait entre les deux dates & corrigez l'une des deux dates \\ % R006
+    un code vide ou un nom vide, par «~Le code du compte analytique est requis.~» ou «~Le nom du compte analytique est requis.~», sous le champ concerné & le compte ne se reconnaîtrait pas dans les listes & saisissez le champ que nomme le message \\ % R004
+    un code déjà pris, même par un compte archivé, par «~Ressource déjà existante~», sous \emph{Code} & un code désigne un seul compte & choisissez un autre code~; majuscules et accents ne comptent pas~: «~Été~» et «~ete~» sont le même code \\ % R005
+    un \emph{Début} après la \emph{Fin}, par «~La date de début est postérieure à la date de fin.~», sous \emph{Fin} & aucune opération ne tiendrait entre les deux dates & corrigez l'une des deux dates \\ % R006
+    un code de plus de 32 caractères ou un nom de plus de 150, par «~Le code du compte analytique dépasse 32 caractères.~» ou «~Le nom du compte analytique dépasse 150 caractères.~», sous le champ concerné & les listes et les rapports ne montrent que des textes de cette longueur & raccourcissez le texte, qui reste à l'écran \\ % R059
+    toute autre erreur, comme une coupure du réseau, une erreur du serveur ou un compte modifié entre-temps par quelqu'un d'autre, par un message en tête du panneau & le compte n'a pas été enregistré & lisez le message~: le panneau reste ouvert avec votre saisie~; après une coupure ou une erreur du serveur, vous pouvez réessayer, mais pour un compte modifié entre-temps par quelqu'un d'autre, rechargez d'abord la page, puis refaites la modification \\ % R060
 \end{keshrefus}
 
 %%── 2 ──
@@ -53,7 +60,7 @@ Un sous-compte analytique détaille un compte analytique. Pour un immeuble, il s
 
 \begin{keshetapes}
     \item Créez un compte analytique, ou cliquez sur \emph{Modifier} à la ligne d'un compte existant.
-    \item Choisissez un compte dans \emph{Compte analytique parent (optionnel)}.
+    \item Choisissez un compte dans \emph{Compte analytique parent}.
     \item Cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
@@ -67,9 +74,9 @@ Pour en refaire un compte de premier niveau, choisissez «~— Aucun (compte ana
 \end{itemize}
 
 \begin{keshrefus}
-    un parent archivé, par «~Le compte analytique parent est archivé — désarchivez-le d'abord.~» & le sous-compte ne se verrait plus dans la liste & désarchivez le parent, ou choisissez-en un autre \\ % R009
-    un sous-compte comme parent, par «~Un sous-compte analytique ne peut pas être parent (hiérarchie limitée à 2 niveaux).~» & il y aurait un troisième niveau & choisissez un compte de premier niveau \\
-    un parent pour un compte qui a des sous-comptes, même archivés, par un message qui finit par «~il ne peut pas devenir lui-même sous-compte analytique.~» & il y aurait un troisième niveau & donnez d'abord un autre parent à ses sous-comptes, ou faites-en des comptes de premier niveau \\ % R010
+    un parent archivé, par «~Le compte analytique parent est archivé — désarchivez-le d'abord.~», sous \emph{Compte analytique parent} & le sous-compte ne se verrait plus dans la liste & désarchivez le parent, ou choisissez-en un autre \\ % R009
+    un sous-compte comme parent, par «~Un sous-compte analytique ne peut pas être parent (hiérarchie limitée à 2 niveaux).~», sous \emph{Compte analytique parent} & il y aurait un troisième niveau & choisissez un compte de premier niveau \\ % R061
+    un parent pour un compte qui a des sous-comptes, même archivés, par un message qui finit par «~il ne peut pas devenir lui-même sous-compte analytique.~», sous \emph{Compte analytique parent} & il y aurait un troisième niveau & donnez d'abord un autre parent à ses sous-comptes, ou faites-en des comptes de premier niveau \\ % R010
 \end{keshrefus}
 
 %%── 3 ──

@@ -1489,7 +1489,14 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
 	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
-	sitesTotal: 4317,
+	// Story 98-5 (#1977) : **4317 → 4323**, relevé par la garde — les six clés neuves (`projects-err-code-too-long`,
+	// `projects-err-name-too-long`, `projects-err-dates`, `projects-help-code`, `projects-help-name`,
+	// `common-optional`) ; les deux messages « requis » ont changé de fichier (`project-form.ts`), non de nombre.
+	// Story 98-7 (#1893) : **4317 → 4320**, relevé par la garde (`expected 4320 to be 4319`) —
+	// `common-close` et `common-error-label` au `<Toaster>` de `routes/+layout.svelte` (+2), et
+	// `common-error-label` dans l'alerte du dialogue d'archivage de `routes/(app)/accounts` (+1).
+	// Fusion de la 98-7 dans l'Epic 100 (2026-12-11) : les deux côtés gardés ; 4317 + 6 + 3 = **4326**, recompté par la garde.
+	sitesTotal: 4326,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

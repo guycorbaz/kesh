@@ -12,8 +12,14 @@
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg, loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
 	import { Toaster } from 'svelte-sonner';
+	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
+	import { configurerToastErreur } from '$lib/shared/utils/notify';
 
 	let { children } = $props();
+
+	// Story 98-7 (#1893) : les messages d'erreur restent à l'écran jusqu'à fermeture. Un seul point :
+	// l'enveloppe de `toast.error`, idempotente, couvre tous les appels (directs ou par `notifyError`).
+	configurerToastErreur();
 
 	// Appliquer data-mode sur <html> pour activer les CSS custom properties
 	// du mode Guidé/Expert. Safe car ssr = false (pas de SSR).
@@ -117,4 +123,15 @@
 
 {@render children()}
 <!-- #1727 : l'aria-label du conteneur dans la langue de l'interface (la bibliothèque y ajoute seule « alt+T »). -->
-<Toaster theme="light" containerAriaLabel={i18nMsg('common-notifications', 'Notifications')} />
+<!-- Story 98-7 (#1893) : le bouton de fermeture des erreurs est nommé dans la langue de l'interface,
+     et l'icône d'erreur porte le mot « Erreur : » masqué visuellement (lu avant le titre). -->
+<Toaster
+	theme="light"
+	containerAriaLabel={i18nMsg('common-notifications', 'Notifications')}
+	closeButtonAriaLabel={i18nMsg('common-close', 'Fermer')}
+>
+	{#snippet errorIcon()}
+		<OctagonXIcon class="size-4" aria-hidden="true" />
+		<span class="sr-only">{i18nMsg('common-error-label', 'Erreur :')}</span>
+	{/snippet}
+</Toaster>
