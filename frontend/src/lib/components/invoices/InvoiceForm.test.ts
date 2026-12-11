@@ -14,12 +14,9 @@ import { render, fireEvent } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { InvoiceResponse } from '$lib/features/invoices/invoices.types';
 
-vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
-		args
-			? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, k: string) => String(args[k] ?? ''))
-			: fallback,
-}));
+// Story 70-1b-3 (T0) : le module `i18n.svelte` est le module RÉEL (l'ancien mock ne reprenait que
+// `i18nMsg`, sans `loadI18nMessages`, qu'exigent (b) et (b') du bouton « Prix du catalogue »).
+// Dictionnaire vide : le vrai `i18nMsg` rend le repli, interpolé comme le mock le faisait.
 
 const fetchAccountsMock = vi.fn();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
