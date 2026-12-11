@@ -1489,7 +1489,9 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
 	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
-	sitesTotal: 4317,
+	// Story 98-7 (#1893) : **4317 → 4319**, relevé par la garde (`expected 4319 to be 4317`) —
+	// `common-close` et `common-error-label` au `<Toaster>` de `routes/+layout.svelte`.
+	sitesTotal: 4319,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

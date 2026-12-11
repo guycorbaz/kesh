@@ -4983,6 +4983,8 @@ common-link-new-tab = (opens in a new tab)
 # statuts des transactions d'un relevé, champ de fichier de la restauration.
 common-close = Close
 common-notifications = Notifications
+# Story 98-7 (#1893)
+common-error-label = Error:
 bank-import-detail-status-pending = To reconcile
 bank-import-detail-status-reconciled = Reconciled
 admin-restore-choose-file = Choose a file
