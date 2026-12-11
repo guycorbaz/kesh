@@ -98,7 +98,6 @@ test('Comptable : le plan se télécharge en PDF et en CSV, avec ou sans les arc
 	expect(avec.octets.toString('utf8')).toContain(`;${NUMERO_ARCHIVE};Export archive;charge;archive`);
 	const pdfAvec = await telecharger(page, 'account-print-pdf-button');
 	expect(pdfAvec.octets.subarray(0, 5).toString('latin1')).toBe('%PDF-');
-	expect(pdfAvec.octets.length).toBeGreaterThan(0);
 
 	// La case d'impression ne suit pas celle de l'écran, ni l'inverse.
 	await expect(page.getByTestId('account-show-archived-toggle')).not.toBeChecked();

@@ -1,11 +1,11 @@
 {
-  "commentaire": "Story 100-1, AC-4 : l'entrée (comptes dans l'ordre de l'API : par numéro entre frères ; 1100, qui n'est le frère d'aucun compte précédent, précède 1010 sans conséquence ; aucun groupe de frères n'est non trié ici, ce cas n'est couvert que par le test Rust `freres_dans_l_ordre_recu`) et la suite attendue (numéro, niveau) ECRITE A LA MAIN, lue par le test Rust (tests/plan_parite.rs) et par le test Vitest de buildAccountTree. Chaque côté se compare à cette suite, jamais à la sortie de l'autre. Sans cycle (écart assumé, voir la fiche).",
+  "commentaire": "Story 100-1, AC-4 : l'entrée (1010 précède 1000, frères non triés à l'entrée : les deux côtés gardent l'ordre reçu, que l'API livre par numéro) et la suite attendue (numéro, niveau) ECRITE A LA MAIN, lue par le test Rust (tests/plan_parite.rs) et par le test Vitest de buildAccountTree. Chaque côté se compare à cette suite, jamais à la sortie de l'autre. Sans cycle (écart assumé, voir la fiche).",
   "comptes": [
     { "id": 1, "number": "1", "name": "Actifs", "parentId": null, "active": true, "accountType": "Asset" },
     { "id": 2, "number": "10", "name": "Actifs circulants", "parentId": 1, "active": true, "accountType": "Asset" },
+    { "id": 5, "number": "1010", "name": "Poste", "parentId": 2, "active": false, "accountType": "Asset" },
     { "id": 3, "number": "1000", "name": "Caisse", "parentId": 2, "active": true, "accountType": "Asset" },
     { "id": 4, "number": "1100", "name": "Débiteurs", "parentId": 9, "active": true, "accountType": "Asset" },
-    { "id": 5, "number": "1010", "name": "Poste", "parentId": 2, "active": false, "accountType": "Asset" },
     { "id": 6, "number": "2", "name": "Passifs", "parentId": null, "active": true, "accountType": "Liability" },
     { "id": 7, "number": "2000", "name": "Créanciers", "parentId": 6, "active": true, "accountType": "Liability" },
     { "id": 8, "number": "5000", "name": "Salaires", "parentId": 99, "active": true, "accountType": "Expense" },
@@ -15,8 +15,8 @@
   "attendu": [
     ["1", 0],
     ["10", 1],
-    ["1000", 2],
     ["1010", 2],
+    ["1000", 2],
     ["2", 0],
     ["2000", 1],
     ["29", 1],

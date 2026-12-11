@@ -666,7 +666,7 @@
 		</label>
 		<!-- Story 100-1 (#2056) : l'impression et l'export du plan, à tous les rôles (Consultation compris). La case est
 		     propre à l'impression : indépendante de « Afficher les comptes archivés », décochée à chaque ouverture. -->
-		<div class="flex items-center gap-3" data-testid="account-print-group">
+		<div class="flex flex-wrap items-center gap-3" data-testid="account-print-group">
 			<label class="flex items-center gap-2 text-sm text-text-muted">
 				<input type="checkbox" data-testid="account-print-include-archived" bind:checked={printIncludeArchived} class="h-4 w-4 rounded border-border" />
 				{i18nMsg('accounts-print-include-archived', "Inclure les comptes archivés dans l'impression")}
