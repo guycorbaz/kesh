@@ -141,13 +141,13 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 		await ouvrir(page);
 		await code(page).fill(`D-${uniq}`);
 		await nom(page).fill('Dates');
-		await page.getByTestId('project-start').fill('2026-12-31');
-		await page.getByTestId('project-end').fill('2026-01-01');
+		await page.getByTestId('project-start').fill('31.12.2026');
+		await page.getByTestId('project-end').fill('01.01.2026');
 		await page.getByTestId('project-submit').click();
 		await expect(page.getByTestId('project-end')).toHaveAttribute('aria-invalid', 'true');
 		await expect(page.getByTestId('project-start')).not.toHaveAttribute('aria-invalid', 'true');
 		await expect(page.getByTestId('project-end')).toBeFocused();
-		await page.getByTestId('project-end').fill('2027-01-01');
+		await page.getByTestId('project-end').fill('01.01.2027');
 		await page.getByTestId('project-submit').click();
 		await expect(page.getByTestId('project-form')).toBeHidden();
 	});
@@ -220,19 +220,73 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 		await expect(page.getByTestId('project-new')).toBeFocused();
 	});
 
-	test('7. une date à moitié saisie : le navigateur refuse l’envoi (pas de novalidate)', async ({ page }) => {
+	test('7. une date à moitié saisie : message sous le champ, rien d’enregistré ; puis la date complète passe (98-6)', async ({ page }) => {
 		const uniq = `${Date.now()}`;
 		await ouvrir(page);
 		await code(page).fill(`H-${uniq}`);
 		await nom(page).fill('Date incomplète');
 		await page.getByTestId('project-start').click();
-		await page.keyboard.type('0501'); // jour et mois, sans année
-		const invalide = await page.getByTestId('project-start').evaluate((e: HTMLInputElement) => e.validity.badInput);
-		expect(invalide).toBe(true);
+		await page.keyboard.type('4.12.20'); // année incomplète
+		await page.getByTestId('project-end').click(); // quitte le champ
 		await page.getByTestId('project-submit').click();
 		await expect(page.getByTestId('project-form')).toBeVisible();
+		await expect(page.getByText('Saisissez une date au format 04.12.2026.')).toBeVisible();
+		await expect(page.getByTestId('project-start')).toHaveAttribute('aria-invalid', 'true');
+		await expect(page.getByTestId('project-start')).toBeFocused();
 		await expect(page.getByTestId('project-row').filter({ hasText: `H-${uniq}` })).toHaveCount(0);
-		expect(await page.getByTestId('project-start').evaluate((e: HTMLInputElement) => e.validationMessage)).not.toBe('');
+		await page.getByTestId('project-start').fill('4.12.2026');
+		await page.getByTestId('project-start').blur();
+		await expect(page.getByTestId('project-start')).toHaveValue('04.12.2026');
+		await expect(page.getByText('Saisissez une date au format 04.12.2026.')).toHaveCount(0);
+		await page.getByTestId('project-submit').click();
+		await expect(page.getByTestId('project-form')).toBeHidden();
+		await expect(page.getByTestId('project-row').filter({ hasText: `H-${uniq}` })).toBeVisible();
+	});
+
+	test('7b. année sur deux chiffres ou absente : refusées avec le message ; texte illisible sous le champ', async ({ page }) => {
+		const uniq = `${Date.now()}`;
+		await ouvrir(page);
+		await code(page).fill(`Y-${uniq}`);
+		await nom(page).fill('Année abrégée');
+		for (const texte of ['4.12.26', '4.12', 'demain']) {
+			await page.getByTestId('project-start').fill(texte);
+			await page.getByTestId('project-submit').click();
+			await expect(page.getByText('Saisissez une date au format 04.12.2026.')).toBeVisible();
+			await expect(page.getByTestId('project-start')).toBeFocused();
+		}
+		await expect(page.getByTestId('project-row').filter({ hasText: `Y-${uniq}` })).toHaveCount(0);
+	});
+
+	test('7c. parcours : Début 4.12.2026 et Fin 31.12.2026, la liste montre le compte, « Modifier » rend les dates à la suisse', async ({ page }) => {
+		const uniq = `${Date.now()}`;
+		await ouvrir(page);
+		await code(page).fill(`P98-${uniq}`);
+		await nom(page).fill('Parcours dates');
+		await page.getByTestId('project-start').fill('4.12.2026');
+		await page.getByTestId('project-end').fill('31.12.2026');
+		await page.getByTestId('project-submit').click();
+		const ligne = page.getByTestId('project-row').filter({ hasText: `P98-${uniq}` });
+		await expect(ligne).toBeVisible();
+		await ligne.getByTestId('project-edit').click();
+		await expect(page.getByTestId('project-start')).toHaveValue('04.12.2026');
+		await expect(page.getByTestId('project-end')).toHaveValue('31.12.2026');
+	});
+
+	test('7d. langue du navigateur en-US : le champ montre 04.12.2026, non « mm/dd/yyyy » (#1978)', async ({ browser }) => {
+		const contexte = await browser.newContext({ locale: 'en-US' });
+		const page = await contexte.newPage();
+		try {
+			const uniq = `${Date.now()}`;
+			await ouvrir(page);
+			await code(page).fill(`E-${uniq}`);
+			await nom(page).fill('Locale');
+			await page.getByTestId('project-start').fill('4.12.2026');
+			await page.getByTestId('project-start').blur();
+			await expect(page.getByTestId('project-start')).toHaveValue('04.12.2026');
+			expect(await page.getByTestId('project-start').getAttribute('type')).toBe('text');
+		} finally {
+			await contexte.close();
+		}
 	});
 
 	test('8. axe : aucune violation sur le panneau vide, puis avec deux erreurs', async ({ page }) => {
