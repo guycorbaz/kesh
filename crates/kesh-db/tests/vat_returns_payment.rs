@@ -1,0 +1,374 @@
+//! Story tva4b-3 — la référence RF et le montant à payer d'un décompte de TVA,
+//! au dépôt `kesh-db` (T9 et T10 de la fiche) : `set_payment_in_tx` et
+//! l'inventaire clos des écrivains de `rf_reference` et `amount_due`
+//! (AC-8, AC-18). Fixtures fictives.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use chrono::NaiveDate;
+use kesh_core::accounting::vat_codes::VatMethod;
+use kesh_core::accounting::vat_form::{EntreeFormulaire, PeriodeCalendaire, calculer_formulaire};
+use kesh_core::accounting::vat_returns::{EnteteFige, VatReturnKind, instantane_du_formulaire};
+use kesh_core::accounting::vat_settings::{
+    Inscription, ReglageAnnee, VatConsideration, VatPeriodicity,
+};
+use kesh_db::entities::vat_return::VatReturnRecord;
+use kesh_db::errors::DbError;
+use kesh_db::repositories::vat_returns as vr;
+use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use rust_decimal_macros::dec;
+use sqlx::MySqlPool;
+
+fn d(y: i32, m: u32, j: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, j).unwrap()
+}
+
+async fn monter(pool: &MySqlPool) -> SeededCompany {
+    let s = seed_accounting_company(pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+         VALUES (?, 2026, 'effective', 'quarterly', 'agreed')",
+    )
+    .bind(s.company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    s
+}
+
+/// Le brouillon initial du premier trimestre 2026, sans ligne ; déposé si
+/// `deposer`.
+async fn decompte(pool: &MySqlPool, s: &SeededCompany, deposer: bool) -> VatReturnRecord {
+    let e = EntreeFormulaire {
+        reglage: ReglageAnnee {
+            year: 2026,
+            method: VatMethod::Effective,
+            periodicity: VatPeriodicity::Quarterly,
+            consideration: VatConsideration::Agreed,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+        periode: PeriodeCalendaire {
+            numero: 1,
+            du: d(2026, 1, 1),
+            au: d(2026, 3, 31),
+        },
+        inscriptions: vec![Inscription {
+            id: None,
+            du: d(2010, 1, 1),
+            au: None,
+        }],
+        lignes: Vec::new(),
+        codes: HashMap::new(),
+        taux: HashMap::new(),
+        historique_des_taux: Vec::new(),
+        aujourd_hui: d(2027, 1, 1),
+    };
+    let entete = EnteteFige {
+        uid: "CHE-109.322.551".into(),
+        organisation_name: "Société de fixture SA".into(),
+        generation_time: 1_765_000_000,
+        product_version: "0.0.0-test".into(),
+        text280: None,
+    };
+    let i = instantane_du_formulaire(&calculer_formulaire(&e), &HashMap::new(), entete)
+        .unwrap()
+        .0;
+    let instant = d(2026, 7, 1).and_hms_opt(8, 0, 0).unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let mut v = vr::create_draft_in_tx(
+        &mut tx,
+        s.company_id,
+        s.admin_user_id,
+        instant,
+        VatReturnKind::Initial,
+        None,
+        &i,
+        &[],
+    )
+    .await
+    .unwrap();
+    if deposer {
+        vr::lock_for_filing_in_tx(&mut tx, s.company_id, v.id, v.version)
+            .await
+            .unwrap();
+        v = vr::mark_filed_in_tx(&mut tx, s.company_id, v.id, s.admin_user_id, instant, None)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    v
+}
+
+async fn poser(
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    rf: Option<&str>,
+    montant: rust_decimal::Decimal,
+) -> Result<VatReturnRecord, DbError> {
+    let mut tx = pool.begin().await.unwrap();
+    vr::lock_for_update_in_tx(&mut tx, company_id, id).await?;
+    let r = vr::set_payment_in_tx(&mut tx, company_id, id, version, rf, montant).await?;
+    tx.commit().await.unwrap();
+    Ok(r)
+}
+
+// ---------------------------------------------------------------------------
+// T9 — set_payment_in_tx
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t9_ecrit_incremente_et_relit(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, &s, true).await;
+    let r = poser(
+        &pool,
+        s.company_id,
+        v.id,
+        v.version,
+        Some("RF18539007547034"),
+        dec!(1234.55),
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.rf_reference.as_deref(), Some("RF18539007547034"));
+    assert_eq!(r.amount_due, Some(dec!(1234.55)));
+    assert_eq!(r.version, v.version + 1);
+    // Rien d'autre ne bouge.
+    assert_eq!(r.figures_json, v.figures_json);
+    assert_eq!(r.status, v.status);
+    assert_eq!(r.filed_at, v.filed_at);
+    // `NULL` de la référence écrit `NULL`.
+    let r2 = poser(&pool, s.company_id, v.id, r.version, None, dec!(-80))
+        .await
+        .unwrap();
+    assert_eq!(r2.rf_reference, None);
+    assert_eq!(r2.amount_due, Some(dec!(-80)));
+    assert_eq!(r2.version, r.version + 1);
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t9_defense_brouillon_paye_version_societe(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    // Brouillon.
+    let b = decompte(&pool, &s, false).await;
+    let e = poser(&pool, s.company_id, b.id, b.version, None, dec!(1)).await;
+    assert!(matches!(e, Err(DbError::OptimisticLockConflict)), "{e:?}");
+    sqlx::query("DELETE FROM vat_returns WHERE id = ?")
+        .bind(b.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let v = decompte(&pool, &s, true).await;
+    // Version périmée.
+    let e = poser(&pool, s.company_id, v.id, v.version - 1, None, dec!(1)).await;
+    assert!(matches!(e, Err(DbError::OptimisticLockConflict)), "{e:?}");
+    // Autre société : `NotFound` par le verrou.
+    let e = poser(&pool, s.company_id + 9_999, v.id, v.version, None, dec!(1)).await;
+    assert!(matches!(e, Err(DbError::NotFound)), "{e:?}");
+    // Paiement rapproché (écriture de fixture posée en SQL direct).
+    let entry: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 9001, '2026-04-30', 'Banque', 'Paiement fictif') \
+         RETURNING id",
+    )
+    .bind(s.company_id)
+    .bind(s.fiscal_year_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE vat_returns SET payment_entry_id = ? WHERE id = ?")
+        .bind(entry)
+        .bind(v.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let e = poser(&pool, s.company_id, v.id, v.version, None, dec!(1)).await;
+    assert!(matches!(e, Err(DbError::OptimisticLockConflict)), "{e:?}");
+    let relu = vr::find_by_id(&pool, s.company_id, v.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(relu.amount_due, None, "aucun refus n'écrit");
+}
+
+// ---------------------------------------------------------------------------
+// T10 — l'inventaire clos des écrivains (AC-18)
+// ---------------------------------------------------------------------------
+
+/// Les fichiers `.rs` de production de `crates/*/src` : hors `*_tests.rs`,
+/// `test_fixtures` et les modules `#[cfg(test)] mod …`, coupés à leur début.
+fn sources_de_production() -> Vec<(PathBuf, String)> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut pile: Vec<PathBuf> = std::fs::read_dir(crates)
+        .unwrap()
+        .map(|e| e.unwrap().path().join("src"))
+        .filter(|p| p.is_dir())
+        .collect();
+    let mut fichiers = Vec::new();
+    while let Some(p) = pile.pop() {
+        for e in std::fs::read_dir(&p).unwrap() {
+            let chemin = e.unwrap().path();
+            let nom = chemin.file_name().unwrap().to_string_lossy().to_string();
+            if chemin.is_dir() {
+                if nom != "test_fixtures" {
+                    pile.push(chemin);
+                }
+            } else if nom.ends_with(".rs")
+                && !nom.ends_with("_tests.rs")
+                && !nom.contains("test_fixtures")
+            {
+                let texte = std::fs::read_to_string(&chemin).unwrap();
+                fichiers.push((chemin, sans_module_de_test(&texte)));
+            }
+        }
+    }
+    fichiers
+}
+
+/// Le texte coupé au premier `#[cfg(test)]` suivi d'une ligne `mod …`.
+fn sans_module_de_test(texte: &str) -> String {
+    let lignes: Vec<&str> = texte.lines().collect();
+    for (k, l) in lignes.iter().enumerate() {
+        if l.trim() == "#[cfg(test)]"
+            && lignes[k + 1..]
+                .iter()
+                .find(|x| !x.trim().starts_with("#["))
+                .is_some_and(|x| x.trim_start().starts_with("mod "))
+        {
+            return lignes[..k].join("\n");
+        }
+    }
+    texte.to_string()
+}
+
+/// Les sites qui **affectent** `rf_reference` ou `amount_due` de la table
+/// `vat_returns` : `(fichier relatif, fonction englobante)`.
+fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
+    let mut sites = Vec::new();
+    for (chemin, texte) in fichiers {
+        let bas = texte.to_lowercase();
+        for amorce in ["update vat_returns", "insert into vat_returns"] {
+            let mut depuis = 0;
+            while let Some(k) = bas[depuis..].find(amorce) {
+                let debut = depuis + k;
+                depuis = debut + amorce.len();
+                // La table exacte : `vat_returns` suivie d'un blanc ou de `(`.
+                if !bas[depuis..].starts_with([' ', '(', '\n', '\\']) {
+                    continue;
+                }
+                let reste = &bas[depuis..];
+                let fin = ["where", "values", "select"]
+                    .iter()
+                    .filter_map(|m| reste.find(m))
+                    .min()
+                    .unwrap_or(reste.len());
+                let clause = &reste[..fin];
+                let nomme = |col: &str| {
+                    clause.match_indices(col).any(|(i, _)| {
+                        let avant = clause[..i].chars().last();
+                        let apres = clause[i + col.len()..].chars().next();
+                        let mot =
+                            |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+                        !mot(avant) && !mot(apres)
+                    })
+                };
+                if nomme("rf_reference") || nomme("amount_due") {
+                    let fonction = bas[..debut]
+                        .rfind("fn ")
+                        .map(|f| {
+                            bas[f + 3..]
+                                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                                .next()
+                                .unwrap()
+                                .to_string()
+                        })
+                        .unwrap_or_default();
+                    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+                    let relatif = chemin
+                        .strip_prefix(crates)
+                        .unwrap()
+                        .to_string_lossy()
+                        .to_string();
+                    sites.push((relatif, fonction));
+                }
+            }
+        }
+    }
+    sites.sort();
+    sites.dedup();
+    sites
+}
+
+/// Angle mort assumé (conception § 11, risque 5) : la restauration
+/// (`TABLES_TO_TRUNCATE`, import d'installation) réécrit toutes les colonnes
+/// par un `INSERT` générique qui ne nomme aucune colonne : elle n'est pas
+/// relevée ici.
+#[test]
+fn t10_inventaire_clos_des_ecrivains_du_paiement() {
+    let sites = ecrivains(&sources_de_production());
+    assert_eq!(
+        sites,
+        vec![(
+            "kesh-db/src/repositories/vat_returns.rs".to_string(),
+            "set_payment_in_tx".to_string()
+        )],
+        "seule set_payment_in_tx écrit rf_reference et amount_due (l'INSERT du brouillon ne les nomme pas)"
+    );
+}
+
+#[test]
+fn t10_sonde_negative() {
+    let factice = (
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/factice.rs"),
+        "fn ecrivain_pirate() { sqlx::query(\"UPDATE vat_returns SET amount_due = ? \\\n WHERE id = ?\") }\n\
+         fn lecteur() { sqlx::query(\"SELECT amount_due FROM vat_returns\") }\n\
+         fn autre_table() { sqlx::query(\"UPDATE invoices SET amount_due = ? WHERE id = ?\") }\n\
+         fn alias() { sqlx::query(\"UPDATE vat_returns SET status = ? WHERE amount_due IS NULL\") }"
+            .to_string(),
+    );
+    assert_eq!(
+        ecrivains(&[factice]),
+        vec![(
+            "kesh-db/src/factice.rs".to_string(),
+            "ecrivain_pirate".to_string()
+        )]
+    );
+}
+
+#[test]
+fn t10_set_payment_ne_nomme_aucune_colonne_figee() {
+    let texte = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/repositories/vat_returns.rs"),
+    )
+    .unwrap();
+    let debut = texte
+        .find("pub async fn set_payment_in_tx")
+        .expect("set_payment_in_tx");
+    let fin = texte[debut..].find("relire_pour_maj").unwrap() + debut;
+    let corps = &texte[debut..fin];
+    let set = &corps[corps.find("SET").unwrap()..corps.find("WHERE").unwrap()];
+    for figee in [
+        "figures",
+        "status",
+        "kind",
+        "revision",
+        "filed_",
+        "xml_sha256",
+        "supersedes_id",
+        "reopen",
+        "period",
+        "settlement_entry_id",
+        "payment_entry_id",
+    ] {
+        assert!(
+            !set.contains(figee),
+            "set_payment_in_tx écrit {figee} : {set}"
+        );
+    }
+}

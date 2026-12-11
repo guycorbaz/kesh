@@ -140,6 +140,12 @@ pub async fn setup_avec_horloge(pool: &MySqlPool, horloge: Arc<dyn Horloge>) -> 
     monter_sur(pool, etat_avec_horloge(pool, horloge)).await
 }
 
+/// [`setup_a`] sur l'état donné (Story tva4b-3 : un dossier des documents
+/// propre au test).
+pub async fn setup_sur(pool: &MySqlPool, state: AppState) -> Ctx {
+    monter_sur(pool, state).await
+}
+
 /// Le montage de [`setup_a`] sur l'état donné.
 async fn monter_sur(pool: &MySqlPool, state: AppState) -> Ctx {
     let seeded = seed_accounting_company(pool).await.expect("seed");
