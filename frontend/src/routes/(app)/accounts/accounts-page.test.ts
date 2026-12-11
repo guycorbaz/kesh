@@ -286,11 +286,40 @@ describe('archivage d’un compte désigné — avertissement, puis confirmation
 		});
 		render(Page);
 		await openAndConfirm();
-		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith('Les données ont été modifiées. Rechargez la page.'),
-		);
+		// Story 98-7 (#1893, AC11) : l'erreur s'affiche DANS le dialogue resté ouvert, sans toast.
+		const alerte = await screen.findByTestId('account-archive-error');
+		expect(alerte.getAttribute('role')).toBe('alert');
+		expect(alerte.textContent).toContain('Les données ont été modifiées. Rechargez la page.');
+		expect(alerte.getAttribute('data-stale')).toBe('true');
+		expect(toast.error).not.toHaveBeenCalled();
 		expect(screen.queryByTestId('account-archive-designated')).toBeNull();
 		expect(screen.queryByTestId('account-archive-dialog-anyway')).toBeNull();
+		// Les boutons restent (le dialogue n'est pas fermé).
+		expect(screen.getByTestId('account-archive-dialog-confirm')).toBeTruthy();
+		expect(screen.getByTestId('account-archive-dialog-cancel')).toBeTruthy();
+	});
+
+	it('une autre erreur (serveur) s’affiche dans le dialogue ; la nouvelle tentative l’efface (AC11)', async () => {
+		archiveAccountMock.mockRejectedValueOnce({ code: 'INTERNAL', message: 'Panne serveur', status: 500 });
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		render(Page);
+		await openAndConfirm();
+		const alerte = await screen.findByTestId('account-archive-error');
+		expect(alerte.textContent).toContain('Panne serveur');
+		expect(alerte.getAttribute('data-stale')).toBe('false');
+		expect(toast.error).not.toHaveBeenCalled();
+		// Nouvelle tentative : l'alerte part dès le début de `submitArchive`.
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
+		await waitFor(() => expect(screen.queryByTestId('account-archive-error')).toBeNull());
+	});
+
+	it('une erreur inattendue (non ApiError) s’affiche aussi dans le dialogue (AC11)', async () => {
+		archiveAccountMock.mockRejectedValueOnce(new Error('boom'));
+		render(Page);
+		await openAndConfirm();
+		const alerte = await screen.findByTestId('account-archive-error');
+		expect(alerte.textContent).toContain('Erreur inattendue.');
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 
 	// Revue P1 (A L-2) : le Comptable n'est jamais enfermé, même si `details` est illisible.

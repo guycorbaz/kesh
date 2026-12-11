@@ -141,6 +141,19 @@
 	// dialogue (le message du serveur nomme les sources et le remède) : rien à
 	// confirmer, seul *Annuler* reste. Vide tant que le serveur n'a rien refusé.
 	let archiveMirrorMessage = $state('');
+	// Story 98-7 (#1893, C-6) — toute autre erreur de l'archivage, affichée dans le dialogue
+	// (alerte en ligne) : un toast ne serait pas atteignable dialogue ouvert (modal : souris et
+	// focus verrouillés). Les boutons restent ; effacée à l'ouverture, à la fermeture et au début
+	// de chaque tentative.
+	let archiveErrorMessage = $state('');
+	// Le 409 de version rejouerait le même conflit : l'alerte demande de recharger la page.
+	let archiveErrorIsStale = $state(false);
+	$effect(() => {
+		if (!archiveOpen) {
+			archiveErrorMessage = '';
+			archiveErrorIsStale = false;
+		}
+	});
 
 	// Réactivation (Story 14-3a, #269) — action directe idempotente.
 	//
@@ -456,6 +469,8 @@
 		archiveTarget = account;
 		archiveDesignated = null;
 		archiveMirrorMessage = '';
+		archiveErrorMessage = '';
+		archiveErrorIsStale = false;
 		archiveOpen = true;
 	}
 
@@ -492,6 +507,8 @@
 	async function submitArchive(confirmDesignated = false) {
 		if (!archiveTarget) return;
 		archiveSubmitting = true;
+		archiveErrorMessage = '';
+		archiveErrorIsStale = false;
 		try {
 			await archiveAccount(archiveTarget.id, {
 				version: archiveTarget.version,
@@ -515,12 +532,16 @@
 					archiveDesignated = null;
 					archiveMirrorMessage = err.message;
 				} else if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					toast.error(i18nMsg('accounts-error-stale', 'Les données ont été modifiées. Rechargez la page.'));
+					archiveErrorIsStale = true;
+					archiveErrorMessage = i18nMsg(
+						'accounts-error-stale',
+						'Les données ont été modifiées. Rechargez la page.'
+					);
 				} else {
-					toast.error(err.message);
+					archiveErrorMessage = err.message;
 				}
 			} else {
-				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
+				archiveErrorMessage = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
 		} finally {
 			archiveSubmitting = false;
@@ -1030,6 +1051,12 @@
 		{#if archiveMirrorMessage}
 			<p class="mt-2 text-sm text-destructive" role="alert" data-testid="account-archive-mirror">
 				{archiveMirrorMessage}
+			</p>
+		{/if}
+		{#if archiveErrorMessage}
+			<p class="mt-2 text-sm text-destructive" role="alert" data-testid="account-archive-error" data-stale={archiveErrorIsStale}>
+				<span class="sr-only">{i18nMsg('common-error-label', 'Erreur :')}</span>
+				{archiveErrorMessage}
 			</p>
 		{/if}
 		<Dialog.Footer class="mt-4">
