@@ -116,9 +116,15 @@ describe('liste des factures — les filtres de date à la forme suisse (98-6)',
 	};
 	const message = (id: string) => document.getElementById(`${id}-error`);
 
+	const parDefaut = async () => ({ items: [facture()], total: 1, offset: 0, limit: 20 });
 	beforeEach(() => {
 		page.url = adresse('http://localhost/invoices');
-		vi.mocked(listInvoices).mockImplementation(async () => ({ items: [facture()], total: 1, offset: 0, limit: 20 }));
+		vi.mocked(listInvoices).mockImplementation(parDefaut);
+	});
+	// Les tests qui suivent attendent le simulé d'origine : une implémentation posée ici ne fuit pas.
+	afterEach(() => {
+		vi.mocked(listInvoices).mockImplementation(parDefaut);
+		page.url = adresse('http://localhost/invoices');
 	});
 
 	for (const id of ['invoice-date-from', 'invoice-date-to']) {

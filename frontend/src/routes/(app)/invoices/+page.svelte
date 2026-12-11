@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { DateInput } from '$lib/components/ui/date-input';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { PageHeader } from '$lib/components/ui/page-header';
@@ -14,7 +15,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { isApiError } from '$lib/shared/utils/api-client';
-	import { filtreDeLAdresse, saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
+	import { filtreDeLAdresse } from '$lib/shared/utils/date-filtre';
+	import { REPLI_ERR_DATE_FORMAT } from '$lib/shared/utils/swiss-date-parse';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 
 	import { listInvoices, deleteInvoice } from '$lib/features/invoices/invoices.api';
@@ -51,6 +53,9 @@
 	let contactFilter = $state<ContactResponse | null>(null);
 	let dateFromFilter = $state('');
 	let dateToFilter = $state('');
+	/** Le texte d'un champ de date est-il illisible (98-6) ? Le filtre garde alors sa dernière date (Q2) et la liste ne se relance pas (C-9). */
+	let fromInvalide = $state(false);
+	let toInvalide = $state(false);
 	/** Story 21-6a (D10). `all` = défaut, ne filtre rien et n'est pas écrit en URL. */
 	let pausedFilter = $state<PausedFilter>('all');
 	let sortBy = $state<InvoiceSortBy>('Date');
@@ -161,8 +166,10 @@
 		goto(`/invoices${s ? `?${s}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });
 	}
 
+	// La plage ne se juge que si les deux dates sont lisibles (C-9) : sinon, elle porterait sur une date que
+	// l'écran ne montre plus (la valeur gardée), et seul le message de format s'affiche.
 	let dateRangeError = $derived(
-		dateFromFilter && dateToFilter && dateFromFilter > dateToFilter
+		!fromInvalide && !toInvalide && dateFromFilter && dateToFilter && dateFromFilter > dateToFilter
 			? i18nMsg(
 					'invoice-filter-date-range-error',
 					'La date « Depuis » doit être antérieure ou égale à « Jusqu\'à »',
@@ -171,6 +178,13 @@
 	);
 
 	async function load() {
+		// Un champ de date illisible gèle la liste (C-9, variante A), pour TOUS les appelants (l'effet,
+		// la suppression d'un brouillon) : aucune requête, donc jamais de plage inversée gardée envoyée au
+		// serveur (400), ni liste vidée ni notification. La garde précède `loadSeq`.
+		if (fromInvalide || toInvalide) {
+			loading = false;
+			return;
+		}
 		// Guard client : évite l'aller-retour 400 et l'affichage d'une liste vide trompeuse.
 		if (dateRangeError) {
 			items = [];
@@ -228,7 +242,10 @@
 		sortDirection;
 		limit;
 		offset;
-		syncUrl();
+		fromInvalide;
+		toInvalide;
+		// L'adresse garde sa dernière valeur tant qu'un champ de date est illisible.
+		if (!fromInvalide && !toInvalide) syncUrl();
 		load();
 	});
 
@@ -379,33 +396,38 @@
 			placeholder={i18nMsg('invoice-filter-contact-all', 'Tous les contacts')}
 		/>
 	</div>
-	<div>
+	<div class="relative">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-from">{i18nMsg('invoice-filter-date-from', 'Depuis')}</label>
-		<Input
+		<DateInput
 			id="invoice-date-from"
-			type="date"
-			value={dateFromFilter}
-			oninput={(e: Event) =>
-				saisieDeFiltre(e, (date) => {
-					dateFromFilter = date;
-					offset = 0;
-				})}
-			onblur={(e: Event) => sortieDeFiltre(e, dateFromFilter)}
+			bind:value={dateFromFilter}
+			bind:invalide={fromInvalide}
+			onchange={() => (offset = 0)}
+			aria-invalid={fromInvalide ? 'true' : undefined}
+			aria-describedby={fromInvalide ? 'invoice-date-from-error' : undefined}
 		/>
+		{#if fromInvalide}
+			<!-- La place est réservée : le message se pose dans la marge de la barre, la liste ne bouge pas (Q2). -->
+			<p id="invoice-date-from-error" class="absolute left-0 top-full mt-0.5 whitespace-nowrap text-xs text-error">
+				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
+			</p>
+		{/if}
 	</div>
-	<div>
+	<div class="relative">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-to">{i18nMsg('invoice-filter-date-to', "Jusqu'à")}</label>
-		<Input
+		<DateInput
 			id="invoice-date-to"
-			type="date"
-			value={dateToFilter}
-			oninput={(e: Event) =>
-				saisieDeFiltre(e, (date) => {
-					dateToFilter = date;
-					offset = 0;
-				})}
-			onblur={(e: Event) => sortieDeFiltre(e, dateToFilter)}
+			bind:value={dateToFilter}
+			bind:invalide={toInvalide}
+			onchange={() => (offset = 0)}
+			aria-invalid={toInvalide ? 'true' : undefined}
+			aria-describedby={toInvalide ? 'invoice-date-to-error' : undefined}
 		/>
+		{#if toInvalide}
+			<p id="invoice-date-to-error" class="absolute left-0 top-full mt-0.5 whitespace-nowrap text-xs text-error">
+				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
+			</p>
+		{/if}
 	</div>
 	{#if contactFilter || dateFromFilter || dateToFilter}
 		<Button
