@@ -3316,7 +3316,9 @@ describe('InvoiceForm — bouton « Prix du catalogue à cette date » (70-1b-3)
 
 			// La cible est le bouton lui-même (jamais son icône) : `fireEvent` n'écarte pas un `disabled`.
 			await fireEvent.click(r.getByRole('button', { name: 'Supprimer la ligne 2' })); // (1) removeLine
-			await fireEvent.click(r.getByRole('button', { name: 'Descendre la ligne 2' })); // (2) moveLine
+			// (2) moveLine : la ligne 1 (libre) descend sous une ligne A. Les lignes 2 et 3 étant deux lignes A
+			// identiques, un échange entre elles ne se verrait pas (N41 survivait).
+			await fireEvent.click(r.getByRole('button', { name: 'Descendre la ligne 1' }));
 			await fireEvent.click(r.getByRole('button', { name: 'Depuis catalogue' })); // (3)
 			await fireEvent.click(r.getByRole('button', { name: 'Ligne libre' })); // (4)
 			await fireEvent.click(r.getByTestId('invoice-add-comment-line')); // (4)
