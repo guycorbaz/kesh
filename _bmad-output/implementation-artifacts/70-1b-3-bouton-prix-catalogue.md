@@ -1,6 +1,6 @@
 # Story 70-1b-3 : le bouton « Prix du catalogue à cette date »
 
-Status: ready-for-dev (relue au code le 2026-12-11, tête `50e1a68d9` ; validation P1 (Opus) 0/0/6/11 puis P2 (Sonnet) 0/0/1/9 remédiées le 2026-12-11 ; **passe suivante à faire** : ciblée, Haiku, une lentille : N50 et la garde partagée du gestionnaire)
+Status: review (développée le 2026-12-11 par Sonnet 5.5 ; gate complet et E2E complet à l'orchestrateur, sur le serveur d'exécution ; relue au code le 2026-12-11, tête `50e1a68d9` ; validation close : P1 (Opus) 0/0/6/11, P2 (Sonnet) 0/0/1/9, P3 ciblée (Haiku) 0/0/0/3)
 
 *(Sortie de la 70-1b-2 le 2026-12-10, variante A, décision de Guy. La 70-1b-2 est développée, close et fusionnée dans
 `epic/70-factures-recurrentes` : cette fiche s'écrit sur son code, non plus sur son texte d'avant la variante A.)*
@@ -438,16 +438,16 @@ trois boutons ajoute sa ligne… », le bouton « Prix du catalogue à cette dat
 
 ## Tâches / sous-tâches
 
-- [ ] T0 — reprise : relire chaque ligne citée à la tête de la branche de la story (`InvoiceForm.svelte`, `invoice-lines.ts`,
+- [x] T0 — reprise : relire chaque ligne citée à la tête de la branche de la story (`InvoiceForm.svelte`, `invoice-lines.ts`,
   `InvoiceForm.test.ts`, `facturation.tex`, `i18n-keys.test.ts`) ; vérifier la 75-2 (`fieldset` l. 1024, gardes) ; prouver que
   le fichier de test passe avec le module `i18n.svelte` réel (piège du dictionnaire).
-- [ ] T1 — test rouge : AC-1 (b) rouge ; aides de test remontées ; règle datée du mock de `getProduct`.
-- [ ] T2 — `LigneFormulaire` (`_productId`, `_pickedPrice`), `onProductSelect`, éligibilité pure (`invoice-lines.ts`), AC-1 (m).
-- [ ] T3 — bouton, `saisieGelee`, gardes, message, focus (`InvoiceForm.svelte`) ; `getProduct(id, priceDate?, call?)` et son test
+- [x] T1 — test rouge : AC-1 (b) rouge ; aides de test remontées ; règle datée du mock de `getProduct`.
+- [x] T2 — `LigneFormulaire` (`_productId`, `_pickedPrice`), `onProductSelect`, éligibilité pure (`invoice-lines.ts`), AC-1 (m).
+- [x] T3 — bouton, `saisieGelee`, gardes, message, focus (`InvoiceForm.svelte`) ; `getProduct(id, priceDate?, call?)` et son test
   (`products.api.ts`, `products.api.test.ts`), appel du bouton en `{ retry: false }`.
-- [ ] T4 — textes et catalogues (AC-2).
-- [ ] T5 — helper `archiveProductViaApi` et E2E (AC-3) ; mutations (AC-4).
-- [ ] T6 — recette visuelle (AC-5) ; manuel (AC-6) ; notes de version ; contrôle de forme comme à la 70-1b-2.
+- [x] T4 — textes et catalogues (AC-2).
+- [x] T5 — helper `archiveProductViaApi` et E2E (AC-3) ; mutations (AC-4).
+- [x] T6 — recette visuelle (AC-5) ; manuel (AC-6) ; notes de version ; contrôle de forme comme à la 70-1b-2.
 - [ ] T7 — gates (frontend, `cargo test -p kesh-i18n`, E2E complet).
 
 ## Dev Notes
@@ -656,13 +656,54 @@ du clic).
     `30 s` (l. 165 et 616, historique de P1 ; § *Charge des lectures* et le gel corrigés), `Enregistrer` (désignations de test
     corrigées, les autres sites sont des libellés ou des mutations), `N50` (trois sites alignés), « revérifi » (réécrit).
 
+- 2026-12-11 — **développement** (Sonnet 5.5) : tests rouges puis verts, bouton, gel `saisieGelee`, six clés, E2E, manuel, mutations jouées (une survivante équivalente, N43 ; N41 tuée après renforcement du test) ; statut `review`. Détail et chiffres au Dev Agent Record. Aucune prémisse fausse qui change une règle.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Sonnet 5.5 (développement, 2026-12-11).
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/e70/70-1b-3/` : `mutations.log` (une ligne par mutation), `build-api.log`, `backend.log`, `captures/`.
 
 ### Completion Notes List
 
+**Étape 0 (prémisses relues au code).** Exactes : `getProduct(id, priceDate?)` sans `CallOptions` ; `Button` expose `ref = $bindable(null)` ; `fieldset` et gardes de la 75-2 aux sites nommés ; `invoice-form-cancel` hors du `fieldset` ; clés `invoice-catalog-prices-*` libres ; `sitesTotal` 4360. **T0 prouvé** : `InvoiceForm.test.ts` passe avec le module `i18n.svelte` **réel** (le mock retiré, 129 tests verts avant tout ajout) : choix « module réel », pas de fichier neuf. Aucune prémisse fausse qui change une règle. Trois écarts de réalisation, sans effet sur une règle :
+- **N43 est équivalente** (survivante) : la zone `role="status"` rend l'indicateur **à la place** du message tant que `lectureCatalogue` est vrai, puis le résultat (succès ou échec) remplace l'indicateur ; le message du clic précédent n'est donc jamais visible pendant la lecture, avec ou sans l'effacement de l'étape 1. L'effacement est gardé (il suit la fiche, et défendrait un balisage où l'indicateur ne remplacerait plus le message) ; (j) asserte quand même l'absence du message ancien.
+- **N41 survivait** au premier jeu : (j''') (2) descendait la ligne 2, échangée avec une ligne A identique, donc invisible. (2) descend maintenant la ligne 1 (libre) sous une ligne A ; N41 rouge au rejeu.
+- **Playwright ne tient pas un `fieldset` pour un contrôle désactivable** (`toBeDisabled` rend « enabled » sur `<fieldset disabled>`) : l'E2E lit l'attribut `disabled` du `fieldset` et `toBeDisabled` d'un champ du `fieldset` (la date) et du bouton d'enregistrement.
+
+**Réalisé.** `LigneFormulaire` gagne `_productId` et `_pickedPrice` ; `estEligiblePrixCatalogue` (pure, `invoice-lines.ts`, comparaison en `Big`) ; `onProductSelect` pose le lien ; `saisieGelee = unknownOutcome || lectureCatalogue` remplace `unknownOutcome` aux dix sites de la fiche (`disabled` du `fieldset` compris) ; `prixCatalogueInactif` (un seul `$derived`) sert au `disabled` du bouton et à `if (prixCatalogueInactif) return;` ; `lirePrixCatalogue` (une lecture par article distinct, `getProduct(id, dateDuClic, { retry: false })`, `Promise.all`, tout calculé avant d'écrire, `finally` : `lectureCatalogue = false`, `await tick()`, `boutonCatalogue?.focus()`) ; message et indicateur dans la zone `role="status"` (dans le `fieldset`, près du bouton) ; « Enregistrer » gagne `|| lectureCatalogue` ; `reloadFromServer` efface le message ; `getProduct(id, priceDate?, call?)` ne transmet `call` que s'il est défini ; six clés dans les quatre `messages.ftl` ; `sitesTotal` 4366 (6 appels `i18nMsg`, lu à la garde).
+
+**Tests, ce qui a tourné (chiffres).**
+- Rouge puis vert : `invoice-lines.test.ts` 8 rouges → 27 verts ; `InvoiceForm.test.ts` 23 rouges → 152 verts (129 avant) ; `products.api.test.ts` 2 tests ajoutés, `{ retry: false }` transmis et appel à un seul argument sans option (les deux assertions existantes, non modifiées, passent).
+- Aides remontées au niveau du fichier : `listContactsMock`, `CLIENT`, `AUTRE`, `choisir`, `rangs` (une seule définition), `monter`, `soumettre`, `valeurs`, `gele`, `PRIX`, `NOMS`, `JOUR_SERVEUR`, `prixA`, `article`, `prixDesLignes`, `dater`, `dernierAppel` ; ajoutées : `prixDeLaLigne(c, rang)` et `articleRelu` (nom, taux `8.10` et compte distincts de la ligne, taux `2.60` et compte `SERVICES` posés avant le clic). Le `beforeEach` de `listProducts` est rejoué dans le `describe` neuf, non remonté. Le mock de `getProduct` reçoit sa règle datée et transmet le troisième argument.
+- Final, rejoué après la dernière correction du code et des tests : `npm run test:unit` **427 fichiers, 7564 tests verts** (157 s) ; `npm run check` **0 erreur** (30 avertissements, 4 fichiers, hors fiche) ; `npm run lint-i18n-ownership` vert ; `npm run build` vert ; `cargo test -p kesh-i18n` 43 verts ; `cargo fmt --all -- --check` vert ; `cargo build -p kesh-api` vert (rien de Rust ne change).
+- **Playwright** (backend 3113, `kesh_e2e_7013`, build du frontend à la tête) : `invoice-dated-prices.spec.ts` **3 verts** (23,7 s), dont le troisième (bouton, article archivé relu, brouillon rouvert, une seule requête de lecture, formulaire gelé lu à `axe` avec les exclusions #2047 et #2048 : **aucune violation `color-contrast`**, le risque noté à AC-3 ne s'est pas produit, zone et indicateur restent dans le `fieldset`) ; en voisinage, `invoice-comment-lines`, `invoice-create-unknown-outcome`, `invoice-line-reorder`, `invoice-revenue-account`, `invoice-edit-guard` : **8 verts**. **Le gate complet et l'E2E complet ne sont pas joués ici.**
+
+**Mutations jouées** (`mutations.log` ; chacune : motif vérifié unique avant écriture, rouge lu, restauration par `git checkout -- <fichier>` puis `touch`, `git status` propre ensuite ; `npm run build` rejoué à la fin sur l'arbre restauré). Trois fichiers de test à chaque rejeu : `invoice-lines`, `products.api`, `InvoiceForm`. **Rouges** : N7, N8, N9, N10, N11, N12, N13, N14, N15, N16, N16-bis, N16-ter, N16-quater, N53, N17, N18, N19, N20, N23, N47, N46, N24, N25, N26, N27, N30 (rouge aussi à l'E2E : « 1 lignes mises à jour », dictionnaire réel du serveur), N31, N40, N41 (après renforcement de (2), voir ci-dessus), N42 (les deux formes : garde retirée, garde avant `preventDefault`), N48, N49 (`addFreeLine` et `addCommentLine`), N54, N50, N38, N39, N44, N45, N51. **N50 rouge, comme la fiche le demandait** : (j''') (5) rougit (un second `getProduct` part), ainsi que (g). **Survivante : N43**, équivalente (voir plus haut). Formes données aux mutations que la fiche ne figeait pas : N7 `dateDuClic = todayLocal()` ; N11 l'éligibilité exige une description commençant par « Loyer, objet » ; N13 `ligneDepuisReponse` pose `_productId: l.id` et `_pickedPrice` ; N16* écrivent description, taux, compte (valeurs de l'article relu) et quantité `'1'` ; N20 `Promise.allSettled` et application ligne à ligne.
+
+**Recette visuelle** (thème clair, base E2E de démonstration, `kesh-gate-logs/e70/70-1b-3/captures/`) : `01-bouton-actif`, `02-bouton-inactif-date-incomplete`, `03-message-pluriel`, `04-aucune-ligne`, `05-message-singulier`, `06-message-echec` (échec simulé par une réponse 500), `07-formulaire-gele-lecture` (page entière : champs grisés, « lecture des prix… », « Annuler » actif), `08-brouillon-rouvert-bouton-inactif`. Un premier essai de l'échec par `route.abort()` a allumé le bandeau « Base de données temporairement indisponible » (comportement existant du client API pour une coupure, non lié au bouton) : la capture est refaite avec une réponse 500. La spec de capture, temporaire, n'est pas versionnée.
+
+**Manuel FR** : sous-section `\subsection{Le bouton «~Prix du catalogue à cette date~»}` (`sec:bouton-prix-catalogue`), seize règles qui couvrent toutes celles de la liste de la fiche (la règle du bouton inactif scindée en deux : état courant, et réponse perdue) ; les trois lignes existantes reprises (R022, la règle « retirez-la, puis reprenez » de la section voisine, R047). `scripts/langage-clair.py` : `mesure --label sec:bouton-prix-catalogue` 0 phrase au-dessus de 25 mots (sonde positive : trois phrases détectées à la première rédaction, réécrites), `structure` 0 erreur ; `glossaire` : un seul terme (« relance », ligne 270, section du compte de produit, **d'avant cette story**). Aucun PDF commité.
+
+**Écarts de méthode à connaître.** Quelques remplacements de texte ont été faits par un script Python et non par l'outil d'édition : trois sur `InvoiceForm.test.ts` (mock de `getProduct`, ajout d'imports lors du déplacement des aides, suppression de blocs) et l'insertion des six clés dans les quatre `messages.ftl` ; contenu relu au `git diff` et tests verts. Les mutations passent par un script (permis, § 7 de `docs/agents-orchestration.md`).
+
+**Reste à l'orchestrateur** : gate complet (`gate-ci.sh`), E2E complet, revue de code, `epic/70` ; Q10 (choix 1 à 14) et DP17-bis toujours à confirmer par Guy ; notes de version de la fiche inchangées (vraies).
+
 ### File List
+
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` (six clés)
+- `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+- `frontend/src/lib/components/invoices/InvoiceForm.test.ts`
+- `frontend/src/lib/features/invoices/invoice-lines.ts`, `invoice-lines.test.ts`
+- `frontend/src/lib/features/products/products.api.ts`, `products.api.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal` 4366)
+- `frontend/tests/e2e/invoice-dated-prices.spec.ts`, `frontend/tests/e2e/helpers/api-fixtures.ts` (`archiveProductViaApi`)
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `_bmad-output/implementation-artifacts/70-1b-3-bouton-prix-catalogue.md`, `sprint-status.yaml`
+
+*Entrée de la validation P3 (historique, rangée ici par la fiche de validation) :*
 - 2026-12-11 — validation P3, passe ciblée (Haiku, commit `c968e12c2` seul) : 0/0/0/3 ; rapport `kesh-gate-logs/e70/70-1b-3/validation-P3-ciblee.md`. Prémisses relues par l'orchestrateur (`InvoiceForm.svelte:1303` : `if (!unknownOutcome)` à la tête, devenant `if (!saisieGelee)` par la story). LOW-1 (deux « Q10-13 » distinctes : les choix de Q10 s'écrivent désormais « choix 13 », « choix 14 » ; l'entrée du Change Log de la P2 garde sa forme), LOW-2 (angle mort (ii) réécrit avec la mutation réelle ; N33 à N37 cités comme retirés), LOW-3 (`lineType` couverte par `estEligiblePrixCatalogue`) corrigés, LOW de texte vérifiés par grep, sans passe de plus. **Validation close** : P1 Opus 0/0/6/11, P2 Sonnet 0/0/1/9, P3 ciblée Haiku 0/0/0/3. À confirmer au développement : la mutation N50 rougit (5) en exécution réelle.

@@ -304,7 +304,11 @@ test('le bouton « Prix du catalogue à cette date » relit les prix : au clic, 
 	});
 	await bouton.click();
 	await expect(page.getByTestId('invoice-catalog-prices-reading')).toBeVisible();
-	await expect(page.getByTestId('invoice-fields')).toBeDisabled();
+	// Playwright ne tient pas le `fieldset` pour un contrôle qu'on désactive : on lit l'attribut, puis un
+	// contrôle du `fieldset` (le champ date) et le bouton d'enregistrement, hors du `fieldset`.
+	await expect(page.getByTestId('invoice-fields')).toHaveAttribute('disabled', '');
+	await expect(page.locator('#invoice-date')).toBeDisabled();
+	await expect(enregistrer(page)).toBeDisabled();
 	await expect(page.getByTestId('invoice-form-cancel')).toBeEnabled();
 	const axeGele = await new AxeBuilder({ page })
 		.include('form')
@@ -314,5 +318,6 @@ test('le bouton « Prix du catalogue à cette date » relit les prix : au clic, 
 	expect(axeGele.violations).toEqual([]);
 	await expect(page.getByTestId('invoice-catalog-prices-reading')).toBeHidden();
 	await expect(zone).toHaveText('Aucune ligne à mettre à jour');
-	await expect(page.getByTestId('invoice-fields')).toBeEnabled();
+	await expect(page.getByTestId('invoice-fields')).not.toHaveAttribute('disabled', '');
+	await expect(page.locator('#invoice-date')).toBeEnabled();
 });
