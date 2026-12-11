@@ -350,6 +350,24 @@ fn t8_qr_facture_prime() {
     assert_eq!(p.montant.source, Some(SourceProposition::QrBill));
     assert_eq!(p.montant.direction, Direction::Payment);
     assert!(p.avis.is_empty(), "{:?}", p.avis);
+    // La QR-facture prime même quand son montant n'est pas le montant calculé :
+    // le montant du texte n'est pas lu (sinon deux candidats, ambigus).
+    let p = proposer(
+        &[piece(
+            7,
+            Some(QrLue {
+                reference_scor: Some(REF_A.into()),
+                amount: Some(dec!(1234.55)),
+            }),
+            &["Référence RF18 5390 0754 7034\nMontant CHF 1'000.00"],
+        )],
+        &[],
+        &comparaison_initiale(dec!(999)),
+    );
+    assert_eq!(p.montant.status, StatutProposition::Proposed);
+    assert_eq!(p.montant.value, Some(dec!(1234.55)));
+    assert_eq!(p.montant.candidates.len(), 1);
+    assert_eq!(codes(&p.avis), vec![NOTICE_AMOUNT_DUE_DIFFERS]);
 }
 
 #[test]
