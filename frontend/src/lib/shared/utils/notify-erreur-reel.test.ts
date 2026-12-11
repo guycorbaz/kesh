@@ -202,6 +202,27 @@ describe('toast.error enveloppé — vraie bibliothèque (Story 98-7, T1)', () =
 			expect(compter('warning')).toBe(1);
 		});
 
+		it('la même erreur réémise juste après le clic s’affiche, et survit à la fin de l’animation de l’ancienne', async () => {
+			render(Toaster);
+			toast.error('Même erreur serveur');
+			await avancer(100);
+			cliquer('#b1');
+			toast.error('Même erreur serveur'); // 0 ms : l’ancienne vit encore dans l’état
+			await avancer(100);
+			expect(compter('error')).toBe(1);
+			await avancer(1000); // au-delà de la fin d’animation de l’ancienne
+			expect(compter('error')).toBe(1);
+			expect(document.querySelector('[data-sonner-toast][data-type="error"]')?.textContent).toContain(
+				'Même erreur serveur'
+			);
+			await avancer(60_000);
+			expect(compter('error')).toBe(1);
+			// la déduplication d’un toast encore affiché demeure
+			toast.error('Même erreur serveur');
+			await avancer(100);
+			expect(compter('error')).toBe(1);
+		});
+
 		it('l’erreur émise pendant le clic (après l’écouteur en capture) reste', async () => {
 			render(Toaster);
 			toast.error('Erreur ancienne');
