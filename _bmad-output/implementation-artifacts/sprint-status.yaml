@@ -1654,8 +1654,8 @@ development_status:
   epic-94-retrospective: optional
 
   # Epic 103 — Modules activables (#1808 ; décision de Guy du 2026-12-11, premier des trois chantiers neufs ; une migration probable, `b` ;
-  # release visée à décider par Guy, proposition v0.28.0 provisoire ; dépend des Epics 91 et 100 ; fichier planning-artifacts/epic-103-modules-activables.md).
-  epic-103: backlog  # 2026-12-11 kickoff rédigé (Sonnet 5.5), planification seulement ; questions Q1 à Q8 au Project Lead ; branche epic/103-modules-activables à créer au démarrage
+  # release visée v0.28.0 provisoire (décision de Guy du 2026-12-11) ; grand epic par dérogation ; dépend des Epics 91 et 100 ; fichier planning-artifacts/epic-103-modules-activables.md).
+  epic-103: backlog  # 2026-12-11 kickoff rédigé (Sonnet 5.5), planification seulement ; Q1 à Q8 closes par les décisions de Guy du 2026-12-11 ; grand epic par dérogation (un seul bloc, deux releases environ, v0.28.0 provisoire), onze stories ; branche epic/103-modules-activables à créer au démarrage
   103-1-socle-registre-et-pilotes: backlog  # story zéro : registre, table, API, refus MODULE_DISABLED, filtre du menu, garde de couverture ; pilotes Analytique et Rappels
   103-2-ecran-modules: backlog  # écran Administrateur, dépendances annoncées, avis sur les données vivantes
   103-3-deploiement-fournisseurs-et-paiements: backlog
@@ -1664,6 +1664,7 @@ development_status:
   103-6-deploiement-facturation-clients: backlog  # la plus large ; à couper si la fiche dépasse une journée et demie
   103-7-deploiement-api-mcp-et-tva: backlog  # la TVA seulement après l'entrée de la PR #1997
   103-8-profil-au-demarrage: backlog  # jeu de modules selon le profil, société neuve seulement
-  103-9-garde-transversale-et-recette: backlog  # garde de disparition, recette visuelle, recette de montée
-  103-10-solde-dette-epic: backlog  # plafond proposé : quatre issues
+  103-9-verrou-des-modules: backlog  # 2026-12-11 décision de Guy : un module se verrouille dès une écriture comptabilisée (TVA, Devises, Facturation clients, Fournisseurs et paiements) ; drapeau verrouillable, refus serveur, écran, manuel
+  103-10-garde-transversale-et-recette: backlog  # garde de disparition, recette visuelle, recette de montée (modules déjà utilisés restent allumés)
+  103-11-solde-dette-epic: backlog  # plafond proposé : quatre issues
   epic-103-retrospective: optional
