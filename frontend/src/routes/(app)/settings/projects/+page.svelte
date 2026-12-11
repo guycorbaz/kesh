@@ -4,15 +4,23 @@
   filtre « afficher archivés ». Calque l'UI CRUD vat-rates. Pas d'API secure-context-only.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { NativeSelect } from '$lib/components/ui/native-select';
+	import { FormField, focusFirstInvalid } from '$lib/components/ui/form-field';
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Plus } from '@lucide/svelte';
+	import { CircleAlert, Plus } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
+	import {
+		classerRefusServeur,
+		validateProjectForm,
+		type ChampCompte,
+		type ValeursCompte,
+	} from '$lib/features/projects/project-form';
 	import {
 		listProjects,
 		createProject,
@@ -39,6 +47,52 @@
 	let fDescription = $state('');
 	let fStartDate = $state('');
 	let fEndDate = $state('');
+
+	// Les erreurs affichées sous les champs, et parmi elles celles que SEUL le serveur peut lever.
+	let errors = $state<Partial<Record<ChampCompte, string>>>({});
+	let erreursServeur = $state<ChampCompte[]>([]);
+	// Le panneau (racine du focus après un refus, éléments rendus au focus à la fermeture).
+	let formEl = $state<HTMLFormElement | null>(null);
+	let codeRef = $state<HTMLInputElement | null>(null);
+	let nouveauRef = $state<HTMLElement | null>(null);
+	/** Le bouton qui a ouvert le panneau (dernier clic) : le focus lui revient à Annuler ou Échap. */
+	let origine: HTMLElement | null = null;
+
+	function valeurs(): ValeursCompte {
+		return {
+			code: fCode,
+			name: fName,
+			description: fDescription,
+			parentId: fParentId,
+			startDate: fStartDate,
+			endDate: fEndDate,
+		};
+	}
+
+	/** Retire l'erreur d'un champ (une erreur du serveur part dès que la valeur du champ change). */
+	function effacerErreur(champ: ChampCompte) {
+		if (!(champ in errors)) return;
+		const { [champ]: _retire, ...reste } = errors;
+		errors = reste;
+		erreursServeur = erreursServeur.filter((c) => c !== champ);
+	}
+
+	/** Une erreur du serveur part dès que la valeur de son champ change : seul le serveur peut la reconfirmer. */
+	function valeurChangee(champ: ChampCompte) {
+		if (erreursServeur.includes(champ)) effacerErreur(champ);
+	}
+
+	/**
+	 * FO3 : à la sortie d'un champ DÉJÀ signalé (jamais à la frappe, jamais un champ non signalé), l'erreur
+	 * se revalide pour ce champ seul. L'erreur de dates, sous Fin, se revalide à la sortie de Début ou de Fin.
+	 */
+	function revalider(champ: ChampCompte) {
+		const cible: ChampCompte = champ === 'start' ? 'end' : champ;
+		if (!(cible in errors) || erreursServeur.includes(cible)) return;
+		const message = validateProjectForm(valeurs()).errors[cible];
+		if (message) errors = { ...errors, [cible]: message };
+		else effacerErreur(cible);
+	}
 
 	/** Projets racines (parentId null), pour l'affichage arborescent et le sélecteur de parent. */
 	const roots = $derived(projects.filter((p) => p.parentId === null));
@@ -71,40 +125,63 @@
 		fStartDate = '';
 		fEndDate = '';
 		formError = null;
+		errors = {};
+		erreursServeur = [];
 	}
 
-	function openCreate() {
+	/** Le focus sur Code dès l'ouverture, posé explicitement (le panneau n'est pas un dialogue). */
+	async function focusCode() {
+		await tick();
+		codeRef?.focus();
+	}
+
+	function openCreate(e: Event) {
+		origine = e.currentTarget as HTMLElement;
 		resetForm();
 		mode = { kind: 'create' };
+		focusCode();
 	}
 
-	function openEdit(p: ProjectResponse) {
+	function openEdit(p: ProjectResponse, e: Event) {
+		origine = e.currentTarget as HTMLElement;
+		resetForm();
 		fParentId = p.parentId;
 		fCode = p.code;
 		fName = p.name;
 		fDescription = p.description ?? '';
 		fStartDate = p.startDate ?? '';
 		fEndDate = p.endDate ?? '';
-		formError = null;
 		mode = { kind: 'edit', project: p };
+		focusCode();
 	}
 
-	function cancel() {
+	/** Ferme sans enregistrer (Annuler, Échap) : le focus revient au bouton qui a ouvert le panneau. */
+	async function cancel() {
 		mode = { kind: 'none' };
 		resetForm();
+		await tick();
+		const cible = origine?.isConnected ? origine : nouveauRef;
+		cible?.focus();
+	}
+
+	function onFormKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && !e.defaultPrevented) {
+			e.preventDefault();
+			cancel();
+		}
 	}
 
 	async function submit() {
 		formError = null;
-		if (!fCode.trim()) {
-			formError = i18nMsg('projects-err-code', 'Le code du compte analytique est requis.');
-			return;
-		}
-		if (!fName.trim()) {
-			formError = i18nMsg('projects-err-name', 'Le nom du compte analytique est requis.');
+		erreursServeur = [];
+		const verdict = validateProjectForm(valeurs());
+		errors = verdict.errors;
+		if (Object.keys(verdict.errors).length > 0) {
+			await focusFirstInvalid(formEl);
 			return;
 		}
 		submitting = true;
+		let reussi = false;
 		try {
 			const base = {
 				parentId: fParentId,
@@ -122,13 +199,28 @@
 				toast.success(i18nMsg('projects-created', 'Compte analytique créé.'));
 			}
 			mode = { kind: 'none' };
+			reussi = true;
 			await load();
 		} catch (err) {
-			formError = isApiError(err)
+			const message = isApiError(err)
 				? err.message
 				: i18nMsg('projects-save-error', 'Enregistrement impossible.');
+			// Le serveur ne nomme pas le champ : le client le déduit du CODE d'erreur (C-4).
+			const classe = classerRefusServeur(err, { parentChoisi: fParentId !== null });
+			if ('champ' in classe) {
+				errors = { [classe.champ]: message };
+				erreursServeur = [classe.champ];
+			} else {
+				formError = message;
+			}
+			await focusFirstInvalid(formEl);
 		} finally {
 			submitting = false;
+		}
+		if (reussi) {
+			// Q6 : la liste est relue (la ligne « Modifier » d'origine est recréée) ; le focus va sur « Nouveau ».
+			await tick();
+			nouveauRef?.focus();
 		}
 	}
 
@@ -170,7 +262,7 @@
 	)}
 >
 	{#snippet actions()}
-		<Button data-testid="project-new" onclick={openCreate}>
+		<Button data-testid="project-new" bind:ref={nouveauRef} onclick={openCreate}>
 			<Plus class="h-4 w-4" aria-hidden="true" />
 			{i18nMsg('projects-new', 'Nouveau compte analytique')}
 		</Button>
@@ -183,64 +275,150 @@
 </label>
 
 {#if mode.kind !== 'none'}
+	<!-- Un panneau de page (charte TE5, DE3, FO10) : dans la page, sous l'en-tête, la liste dessous ; largeur
+	     bornée à 48 rem ; se ferme par « Annuler », Échap (focus dans le panneau) ou un enregistrement réussi. -->
+	<!-- Échap n'agit que sur un focus DANS le panneau : l'écouteur est sur le <form> (décision du 2026-12-11),
+	     non sur la fenêtre. -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<form
-		class="mb-6 space-y-3 rounded border border-border p-4"
+		bind:this={formEl}
+		class="mb-6 max-w-3xl space-y-4 rounded border border-border p-4"
 		data-testid="project-form"
 		onsubmit={(e) => {
 			e.preventDefault();
 			submit();
 		}}
+		onkeydown={onFormKeydown}
 	>
 		<h2 class="font-medium">
 			{mode.kind === 'edit'
 				? i18nMsg('projects-form-edit', 'Modifier le compte analytique')
 				: i18nMsg('projects-form-create', 'Nouveau compte analytique')}
 		</h2>
-		<div class="grid grid-cols-2 gap-3">
-			<label class="block text-sm">
-				{i18nMsg('projects-field-code', 'Code')}
-				<Input data-testid="project-code" bind:value={fCode} />
-			</label>
-			<label class="block text-sm">
-				{i18nMsg('projects-field-name', 'Nom')}
-				<Input data-testid="project-name" bind:value={fName} />
-			</label>
-			<label class="col-span-2 block text-sm">
-				{i18nMsg('projects-field-description', 'Description (optionnel)')}
-				<Input bind:value={fDescription} />
-			</label>
-			<label class="block text-sm">
-				{i18nMsg('projects-field-parent', 'Compte analytique parent (optionnel)')}
-				<select class="mt-1 w-full rounded border px-2 py-1" bind:value={fParentId}>
-					<option value={null}>{i18nMsg('projects-parent-none', '— Aucun (compte analytique racine)')}</option>
-					{#each roots as r (r.id)}
-						<!-- Une racine archivée ne peut pas être parent (le backend rejette) → exclue. -->
-						{#if !r.archived && !(mode.kind === 'edit' && mode.project.id === r.id)}
-							<option value={r.id}>{r.code} — {r.name}</option>
-						{/if}
-					{/each}
-				</select>
-			</label>
+		{#if formError}
+			<p
+				class="flex items-start gap-1 rounded text-sm text-error outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+				role="alert"
+				tabindex="-1"
+				data-form-alert
+				data-testid="project-form-error"
+			>
+				<CircleAlert class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+				<span>{formError}</span>
+			</p>
+		{/if}
+		<div class="grid grid-cols-2 gap-x-3 gap-y-4">
+			<FormField
+				label={i18nMsg('projects-field-code', 'Code')}
+				required
+				help={i18nMsg('projects-help-code', '32 caractères au plus.')}
+				error={errors.code}
+			>
+				{#snippet children(control)}
+					<Input
+						data-testid="project-code"
+						bind:ref={codeRef}
+						bind:value={fCode}
+						oninput={() => valeurChangee('code')}
+						onblur={() => revalider('code')}
+						{...control}
+					/>
+				{/snippet}
+			</FormField>
+			<FormField
+				label={i18nMsg('projects-field-name', 'Nom')}
+				required
+				help={i18nMsg('projects-help-name', '150 caractères au plus.')}
+				error={errors.name}
+			>
+				{#snippet children(control)}
+					<Input
+						data-testid="project-name"
+						bind:value={fName}
+						oninput={() => valeurChangee('name')}
+						onblur={() => revalider('name')}
+						{...control}
+					/>
+				{/snippet}
+			</FormField>
+			<div class="col-span-2">
+				<FormField
+					label={i18nMsg('projects-field-description', 'Description')}
+					optional
+					error={errors.description}
+				>
+					{#snippet children(control)}
+						<Input data-testid="project-description" bind:value={fDescription} {...control} />
+					{/snippet}
+				</FormField>
+			</div>
+			<FormField
+				label={i18nMsg('projects-field-parent', 'Compte analytique parent')}
+				optional
+				error={errors.parent}
+			>
+				{#snippet children(control)}
+					<NativeSelect
+						data-testid="project-parent"
+						bind:value={fParentId}
+						onchange={() => valeurChangee('parent')}
+						{...control}
+					>
+						<option value={null}>{i18nMsg('projects-parent-none', '— Aucun (compte analytique racine)')}</option>
+						{#each roots as r (r.id)}
+							<!-- Une racine archivée ne peut pas être parent (le backend rejette) → exclue. -->
+							{#if !r.archived && !(mode.kind === 'edit' && mode.project.id === r.id)}
+								<option value={r.id}>{r.code} — {r.name}</option>
+							{/if}
+						{/each}
+					</NativeSelect>
+				{/snippet}
+			</FormField>
 			<div class="grid grid-cols-2 gap-2">
-				<label class="block text-sm">
-					{i18nMsg('projects-field-start', 'Début')}
-					<input type="date" class="mt-1 w-full rounded border px-2 py-1" bind:value={fStartDate} />
-				</label>
-				<label class="block text-sm">
-					{i18nMsg('projects-field-end', 'Fin')}
-					<input type="date" class="mt-1 w-full rounded border px-2 py-1" bind:value={fEndDate} />
-				</label>
+				<FormField label={i18nMsg('projects-field-start', 'Début')} optional error={errors.start}>
+					{#snippet children(control)}
+						<Input
+							type="date"
+							data-testid="project-start"
+							bind:value={fStartDate}
+							onblur={() => revalider('start')}
+							{...control}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField label={i18nMsg('projects-field-end', 'Fin')} optional error={errors.end}>
+					{#snippet children(control)}
+						<Input
+							type="date"
+							data-testid="project-end"
+							bind:value={fEndDate}
+							onblur={() => revalider('end')}
+							{...control}
+						/>
+					{/snippet}
+				</FormField>
 			</div>
 		</div>
-		{#if formError}
-			<p class="text-sm text-destructive" data-testid="project-form-error">{formError}</p>
-		{/if}
-		<div class="flex gap-2">
-			<Button type="submit" data-testid="project-submit" disabled={submitting}>
-				{submitting ? '…' : i18nMsg('projects-save', 'Enregistrer')}
-			</Button>
-			<Button type="button" variant="outline" onclick={cancel}>
+		<!-- `mousedown` ne prend pas le focus aux boutons du pied : le champ en cours ne se « quitte » pas
+		     (donc ne se revalide pas) AVANT le clic. Sinon son message disparaît, le pied remonte, et
+		     le clic, parti de la place d'avant, manque le bouton (constaté au E2E, FO3). -->
+		<div class="flex justify-end gap-2">
+			<Button
+				type="button"
+				variant="outline"
+				data-testid="project-cancel"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={cancel}
+			>
 				{i18nMsg('common-cancel', 'Annuler')}
+			</Button>
+			<Button
+				type="submit"
+				data-testid="project-submit"
+				disabled={submitting}
+				onmousedown={(e) => e.preventDefault()}
+			>
+				{submitting ? '…' : i18nMsg('projects-save', 'Enregistrer')}
 			</Button>
 		</div>
 	</form>
@@ -268,7 +446,7 @@
 						{/if}
 					</div>
 					<div class="flex gap-2">
-						<Button variant="outline" size="sm" onclick={() => openEdit(root)}>
+						<Button variant="outline" size="sm" data-testid="project-edit" onclick={(e) => openEdit(root, e)}>
 							{i18nMsg('projects-edit', 'Modifier')}
 						</Button>
 						<Button variant="outline" size="sm" onclick={() => toggleArchive(root)}>
@@ -292,7 +470,7 @@
 							{/if}
 						</div>
 						<div class="flex gap-2">
-							<Button variant="outline" size="sm" onclick={() => openEdit(child)}>
+							<Button variant="outline" size="sm" data-testid="project-edit" onclick={(e) => openEdit(child, e)}>
 								{i18nMsg('projects-edit', 'Modifier')}
 							</Button>
 							<Button variant="outline" size="sm" onclick={() => toggleArchive(child)}>

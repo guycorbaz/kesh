@@ -558,3 +558,18 @@ describe('comptes analytiques — les champs (AC10, AC12)', () => {
 		expect(r.getByTestId('project-cancel').textContent?.trim()).toBe('Abbrechen');
 	});
 });
+
+describe('comptes analytiques — le clic sur le pied ne fait pas bouger le pied (FO3)', () => {
+	it.each(['project-submit', 'project-cancel'])(
+		'%s : mousedown est annulé, le champ en cours n’est pas « quitté » avant le clic',
+		async (testid) => {
+			const r = await ouvrir();
+			await envoyer(r); // signale Code et Nom
+			await saisir(r, 'project-code', 'X-1');
+			r.champ('project-code').focus();
+			// `fireEvent` rend false quand le gestionnaire a appelé `preventDefault()`.
+			expect(await fireEvent.mouseDown(r.getByTestId(testid))).toBe(false);
+			expect(invalides(r)).toEqual(['project-code', 'project-name']); // Code n'a pas été revalidé
+		},
+	);
+});

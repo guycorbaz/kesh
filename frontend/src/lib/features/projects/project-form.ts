@@ -11,10 +11,10 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError } from '$lib/shared/utils/api-error';
 
 /** Les champs du formulaire, dans l'ordre de l'écran. */
-export type ChampProjet = 'code' | 'name' | 'description' | 'parent' | 'start' | 'end';
+export type ChampCompte = 'code' | 'name' | 'description' | 'parent' | 'start' | 'end';
 
 /** Les valeurs saisies. */
-export interface ValeursProjet {
+export interface ValeursCompte {
 	code: string;
 	name: string;
 	description: string;
@@ -35,8 +35,8 @@ const longueur = (s: string): number => [...s].length;
  * Valide les valeurs saisies. L'objet rendu ne contient que les champs en erreur, dans l'ordre de
  * l'écran. Le `trim` précède le décompte ; rien n'est coupé (le texte saisi reste entier).
  */
-export function validateProjectForm(v: ValeursProjet): { errors: Partial<Record<ChampProjet, string>> } {
-	const errors: Partial<Record<ChampProjet, string>> = {};
+export function validateProjectForm(v: ValeursCompte): { errors: Partial<Record<ChampCompte, string>> } {
+	const errors: Partial<Record<ChampCompte, string>> = {};
 	const code = v.code.trim();
 	const name = v.name.trim();
 	if (!code) {

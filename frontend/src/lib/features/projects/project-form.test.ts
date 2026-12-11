@@ -13,10 +13,10 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 import {
 	classerRefusServeur,
 	validateProjectForm,
-	type ValeursProjet,
+	type ValeursCompte,
 } from './project-form';
 
-const valide: ValeursProjet = {
+const valide: ValeursCompte = {
 	code: 'RENOV-1',
 	name: 'Rénovation',
 	description: '',
@@ -24,8 +24,8 @@ const valide: ValeursProjet = {
 	startDate: '',
 	endDate: '',
 };
-const avec = (p: Partial<ValeursProjet>): ValeursProjet => ({ ...valide, ...p });
-const erreurs = (p: Partial<ValeursProjet>) => validateProjectForm(avec(p)).errors;
+const avec = (p: Partial<ValeursCompte>): ValeursCompte => ({ ...valide, ...p });
+const erreurs = (p: Partial<ValeursCompte>) => validateProjectForm(avec(p)).errors;
 
 describe('validateProjectForm — vides (AC2, AC3)', () => {
 	it('un formulaire valide ne rend aucune erreur', () => {

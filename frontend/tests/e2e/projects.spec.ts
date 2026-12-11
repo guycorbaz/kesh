@@ -89,7 +89,7 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 		await expect(code(page)).toBeFocused();
 		await expect(code(page)).toHaveAccessibleDescription(/requis/);
 		const champ = (await code(page).boundingBox())!;
-		const message = (await page.getByText('Le code du compte analytique est requis.').boundingBox())!;
+		const message = (await page.locator('[data-testid="project-form"] p[id$="-error"]').first().boundingBox())!;
 		expect(message.y).toBeGreaterThanOrEqual(champ.y + champ.height - 1);
 	});
 
@@ -198,7 +198,7 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 		await expect(ligne).toBeVisible();
 		await expect(page.getByTestId('project-new')).toBeFocused();
 		// Modifier : reprend le compte ; Annuler puis Échap rendent le focus au bouton Modifier
-		const modifier = ligne.getByRole('button', { name: 'Modifier' });
+		const modifier = ligne.getByTestId('project-edit').first();
 		await modifier.click();
 		await expect(code(page)).toHaveValue(`P-${uniq}`);
 		await expect(code(page)).toBeFocused();
