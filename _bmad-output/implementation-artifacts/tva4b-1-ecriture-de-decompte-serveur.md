@@ -1,6 +1,6 @@
 # Story tva4b-1 : L'écriture de décompte, côté serveur
 
-Status: review
+Status: done
 
 <!-- Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (numéro d'epic à attribuer, clés provisoires
 `tva4b-…`), refs #397. Fiche écrite le 2026-12-10 en mode non interactif, sur la tête de
@@ -1186,3 +1186,10 @@ terminé.
 - 2026-12-11 — **Gates du lot de l'orchestrateur (P3)** : `npm run lint-i18n-ownership` vert ; `cargo nextest run -p
   kesh-i18n` 43/43 (journal `e84b1/orch-p3-i18n.log`). Contenu des messages inchangé : la nextest complète
   `review-p2-final` (8883/8883) et le gate frontend `review-p2` restent ceux de l'arbre fonctionnel.
+- 2026-12-11 — **Revue de code P4** (passe ciblée sur `ff9ab557e`, lot de l'orchestrateur) : 0 CRITICAL / 0 HIGH / 0
+  MEDIUM / 2 LOW — **boucle close** (aucun finding au-dessus de LOW ; ce dernier lot ne touche aucune ligne de code).
+  L1 : le `lint-i18n-ownership` de l'entrée P3 avait tourné sans journal ; rejoué sur `ff9ab557e`, vert
+  (`e84b1/orch-p4-lint.log`). L2 : la nextest complète porte sur `c72ff09cf` ; `ff9ab557e` ne fait que déplacer une
+  ligne par `.ftl`, et la nextest complète de la branche d'epic après la fusion de la story couvre l'arbre final.
+  Tendance de la revue : P1 complète (modèle A) 0/1/2/5 → P2 complète (modèle B) 0/0/0/6 → P3 ciblée 0/0/0/2 → P4
+  ciblée 0/0/0/2. Statut `done`.
