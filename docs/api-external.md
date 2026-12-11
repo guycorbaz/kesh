@@ -246,7 +246,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
 | Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA), `GET /vat-periods/{year}/{period}/xml` (le décompte au format XML eCH-0217 du portail de l'AFC : `submissionType` `1` ou `2`, `rounding` `cent` ou `fiveCents`) (*depuis la release de l'Epic 83*) | — |
-| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané), `GET /vat-returns/annual-reconciliation?year=` (la concordance annuelle), `GET /vat-returns/{id}/documents` et `GET /vat-returns/{id}/documents/{docId}` (les pièces du dépôt) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés »), `GET /vat-returns/{id}/settlement` (l'écriture de décompte proposée ou passée, *depuis la release de l'Epic TVA-4b* ; § « Comptabiliser un décompte ») | `POST /vat-returns` (brouillon, `kind: "annual"` pour la concordance annuelle), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif), `POST /vat-returns/{id}/documents` (une pièce ; aucune suppression), `POST` et `DELETE /vat-returns/{id}/settlement` (comptabiliser, annuler la comptabilisation ; *depuis la release de l'Epic TVA-4b*) — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
+| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané), `GET /vat-returns/annual-reconciliation?year=` (la concordance annuelle), `GET /vat-returns/{id}/documents` et `GET /vat-returns/{id}/documents/{docId}` (les pièces du dépôt) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés »), `GET /vat-returns/{id}/settlement` (l'écriture de décompte proposée ou passée, *depuis la release de l'Epic TVA-4b* ; § « Comptabiliser un décompte ») | `POST /vat-returns` (brouillon, `kind: "annual"` pour la concordance annuelle), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif), `POST /vat-returns/{id}/documents` (une pièce ; aucune suppression), `POST` et `DELETE /vat-returns/{id}/settlement` (comptabiliser, annuler la comptabilisation ; *depuis la release de l'Epic TVA-4b*), `PUT /vat-returns/{id}/payment` (la référence RF et le montant à payer) et `GET /vat-returns/{id}/payment/proposal` (leur proposition d'après le PDF du portail, clés `read` admises ; *depuis la release de l'Epic TVA-4b*, § « Référence de paiement et montant ») — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
 | Recodage TVA | `GET /vat-recoding/lines` (lignes sans code TVA et code proposé ; clés d'un Administrateur ou d'un Comptable, § « Recoder les écritures sans code TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Appariement TVA | `GET /vat-recoding/pairings` (lignes de TVA sans code et lien base ↔ TVA proposé ; clés d'un Administrateur ou d'un Comptable, § « Apparier les lignes de TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/pairings/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
@@ -2695,6 +2695,8 @@ identifiant inconnu. Aucun outil MCP.
 | `POST /vat-returns` | Comptable, Administrateur | crée le brouillon d'une période, `201` |
 | `POST /vat-returns/{id}/file` | Comptable, Administrateur | « J'ai déposé ce décompte », `200` |
 | `DELETE /vat-returns/{id}` | Comptable, Administrateur | supprime un brouillon, `204` |
+| `PUT /vat-returns/{id}/payment` | Comptable, Administrateur (clés `read-write` du même rang) | enregistre la référence RF et le montant à payer, `200` (*depuis la release de l'Epic TVA-4b*, § « Référence de paiement et montant ») |
+| `GET /vat-returns/{id}/payment/proposal` | Comptable, Administrateur, clés `read` admises | les propose d'après le PDF du portail ; aucune écriture, aucune trace (*depuis la release de l'Epic TVA-4b*) |
 
 **La liste d'une année** (`GET /vat-returns?year=`, `year` obligatoire, `400
 VALIDATION_ERROR` sinon) : `periodicity` (`monthly`, `quarterly`, `half_yearly`,
@@ -2714,12 +2716,16 @@ de version du décompte de la période), `status` (`draft`, `filed`, `reopened`,
 `figures`, `suppliesPerRate`, `acquisitions` et `totals` **à la forme de `GET
 /vat-periods/{year}/{period}/form`**, `computedAmountDue` (le solde calculé par Kesh :
 `totals.payableRounded` de l'instantané, positif pour le 500, négatif pour le 510),
-`amountDue` (toujours `null` dans cette release), `xmlSha256`, `rfReference`,
+`amountDue` (le montant confirmé par `PUT …/payment`, `null` avant ; positif dû,
+négatif remboursé), `xmlSha256`, `rfReference` (la référence RF confirmée, normalisée,
+`null` avant ou sans référence),
 `filedAt`, `filedBy`, `filedByLabel` (le nom de l'utilisateur, `null` s'il a
 disparu), `supersedesId`, `settlementEntryId` (l'écriture de décompte encore passée,
 *depuis la release de l'Epic TVA-4b*, § « Comptabiliser un décompte »), `paymentEntryId`
 (l'écriture de paiement rapprochée, *depuis la release de l'Epic TVA-4b* ; `null` tant
-qu'aucun paiement n'est rapproché), `reopenedAt`, `reopenedBy`,
+qu'aucun paiement n'est rapproché), `paymentDueDate`, `paymentStatus` et `interestFrom`
+(l'échéance et le statut du paiement, *depuis la release de l'Epic TVA-4b*, § « Échéance
+et statut du paiement » ; `null` pour un brouillon), `reopenedAt`, `reopenedBy`,
 `reopenedByLabel`, `reopenReason`, `version` (verrou optimiste), `createdAt`,
 `createdBy`, `updatedAt`. Montants en chaînes. **Les lignes** (`…/lines`) : une par
 (ligne d'écriture comptée, chiffre, taux), `{ journalEntryId, journalEntryLineId,
@@ -3140,6 +3146,78 @@ annule d'abord la dernière) ; puis les refus de la contre-passation, inchangés
 forfaitaires ne sont pas encore comptabilisées ; l'écriture porte l'impôt déclaré, non le
 reste à payer après acomptes.
 
+#### Référence de paiement et montant — `/api/v1/vat-returns/{id}/payment`
+
+*(depuis la release de l'Epic TVA-4b.)* Le portail de l'AFC rend, au dépôt, un PDF dont
+la partie paiement porte l'IBAN de l'AFC, une **référence SCOR « RF… »** et le montant ;
+Kesh les enregistre une fois confirmés par l'utilisateur, et les contrôle contre le
+décompte.
+
+**Référence de paiement et montant** (`PUT /vat-returns/{id}/payment`, corps `{ version,
+rfReference?, amountDue }`) — Comptable et Administrateur, clés `read-write` du même
+rang. `amountDue` est une chaîne décimale signée, **positive** pour un montant dû à
+l'AFC, **négative** pour un remboursement, au plus deux décimales (zéros de fin ignorés),
+le point seul séparateur, valeur absolue inférieure à 10¹⁵ ; ni virgule, ni `+`, ni
+séparateur de milliers ; `-0` vaut zéro. `rfReference` est facultative (`null`, vide ou
+blanche : aucune — un remboursement n'en a pas) ; sinon elle est normalisée (blancs
+retirés, majuscules) et contrôlée selon **ISO 11649**. Statuts admis : `filed`,
+`reopened`, `superseded` (le dépôt a été envoyé et peut rester à payer), tous genres.
+Refus, dans cet ordre : rôle (`403`) ; corps de forme invalide (`400 VALIDATION_ERROR`
+de l'extracteur, avant tout) ; décompte inconnu ou d'une autre société (`404
+VAT_RETURN_NOT_FOUND`) ; `amountDue` refusé (`400 VALIDATION_ERROR`, le message nomme
+`amountDue`) ; `400 VAT_RF_REFERENCE_INVALID`, `details { reason }` — `format`,
+`length`, `check_digits` (chiffres de contrôle `00`, `01` ou `99`), `checksum` ; puis,
+sous verrou : `409 VAT_RETURN_NOT_FILED` (brouillon), `409 VAT_RETURN_PAID` (le paiement
+est rapproché, `details { paymentEntryId }` : référence et montant ne se changent plus),
+`409 OPTIMISTIC_LOCK_CONFLICT`. `200` : le décompte (forme de `GET /vat-returns/{id}`)
+et `notices`, calculées sur les valeurs écrites, qui **signalent sans refuser** :
+`VAT_AMOUNT_DUE_DIFFERS` (`params { amountDue, computedAmountDue, difference, basis }` :
+le montant diffère du montant calculé ; un signe contraire est un écart),
+`VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL` (un rectificatif saisi au total de la période :
+seule la différence avec la version remplacée reste due si celle-ci est payée) et
+`VAT_RF_REFERENCE_MISSING` (montant dû sans référence). Le montant de comparaison est
+`totals.payableRounded` de l'instantané (`basis: "return"` ; pour une concordance
+annuelle, l'instantané porte déjà la différence), et, pour un rectificatif, la
+différence avec la version remplacée (`basis: "delta"`). Des valeurs **identiques** à
+celles du décompte n'écrivent rien : ni trace, ni `version` + 1. Sinon `version` + 1 et
+trace `vat_return.payment_set` (`previous` et `new` `{ rf_reference, amount_due }`,
+`computed_amount_due`, `comparison_basis`, `period_total`, `notices`), au nom de la clé
+d'API le cas échéant. Le geste n'écrit aucune écriture comptable.
+
+**La proposition** (`GET /vat-returns/{id}/payment/proposal`) — Comptable et
+Administrateur, clés `read` admises ; jamais au MCP. Kesh lit les pièces `portal_pdf` du
+décompte (les cinq plus récentes, cinq pages chacune) : le montant d'une **QR-facture en
+francs** prime ; sinon les montants du texte des seules pages qui portent une référence
+RF (la partie paiement), sur les lignes qui nomment un montant ou la référence. Chaque
+valeur a un `status` : `proposed` (une seule trouvée, ou, pour un montant, la seule égale
+au montant calculé — `matchesComputed`), `ambiguous` (plusieurs, toutes dans
+`candidates`, aucune proposée) ou `not_found`. Le PDF ne porte pas de signe : une
+référence proposée vaut paiement (positif) ; sinon le signe du montant calculé
+(`direction` : `payment` ou `refund`). `200 { vatReturnId, version, current: {
+rfReference, amountDue }, comparison: { basis, computedAmountDue, periodTotal },
+rfReference: { status, value, formatted, source, documentId, candidates }, amountDue: {
+status, value, direction, source, documentId, matchesComputed, candidates }, documents: [{
+documentId, originalFilename, read, reason }], notices }` — `source` : `qr_bill` ou
+`text` ; `reason` d'une pièce non lue : `gone` (fichier absent), `altered` (empreinte
+différente), `io`, `pdf_unreadable` ; `notices` : celles du montant proposé, plus
+`VAT_PAYMENT_NO_PORTAL_PDF` (aucune pièce du portail) et
+`VAT_PAYMENT_DOCUMENT_UNREADABLE` (`params { documentId, reason }`). Refus : `404` ;
+`409 VAT_RETURN_NOT_FILED` (brouillon). Une pièce illisible ne rend jamais d'erreur. La
+proposition **n'écrit rien** : la confirmer est un `PUT …/payment`, avec la `version`
+rendue.
+
+**Échéance et statut du paiement** — trois champs du décompte (`GET /vat-returns/{id}`
+et toute réponse qui le rend), calculés à la lecture au jour de Zurich, jamais stockés ;
+`null` pour un brouillon. Le montant qui les fixe est le montant confirmé s'il est posé,
+sinon le montant calculé. `paymentDueDate` : pour un montant dû, l'échéance de remise de
+la période (60 jours après sa fin, le dernier jour de février de l'année suivante en
+périodicité annuelle ; un rectificatif garde celle de sa période) ; pour un remboursement,
+60 jours après le jour du dépôt ; `null` pour une concordance annuelle (l'AFC fixe
+l'échéance du solde) et pour un montant nul. `paymentStatus` : `paid` (paiement
+rapproché), `nothing_due` (montant nul), `overdue` (le jour est après l'échéance),
+`open` sinon (le jour de l'échéance compris). `interestFrom` : le premier jour de retard
+d'un `overdue`, `null` sinon. **Kesh ne calcule aucun intérêt** : l'AFC l'applique.
+
 #### Les pièces du dépôt — `/api/v1/vat-returns/{id}/documents`
 
 *(depuis la release de l'Epic 84.)* Chaque dépôt garde ses pièces : le **XML réellement
@@ -3333,7 +3411,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` : le brouillon diffère du grand livre (accusable : `acknowledgeable: true`, levé par `acknowledgeStale: true`) ou du réglage de l'année, changé ou supprimé depuis le brouillon (refus de certitude : `acknowledgeable: false`, `reason.code` `settings_changed`). `details` : les écarts (§ « Les décomptes déposés ») ; pour une concordance annuelle, aussi `basisChanged` et `blocking` (§ « La concordance annuelle »). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
-| `409` | `VAT_RETURN_NOT_FILED` | `POST /vat-returns/{id}/documents` sur un brouillon : une pièce ne se joint qu'à un décompte déposé. `details { vatReturnId, status }`. *(depuis la release de l'Epic 84.)* *Depuis la release de l'Epic TVA-4b*, aussi `GET` et `POST /vat-returns/{id}/settlement` d'un décompte qui n'est pas déposé en l'état et n'a jamais été comptabilisé (`status` : `draft`, `reopened` ou `superseded`) ; le message ne dit plus « brouillon ». |
+| `409` | `VAT_RETURN_NOT_FILED` | `POST /vat-returns/{id}/documents` sur un brouillon : une pièce ne se joint qu'à un décompte déposé. `details { vatReturnId, status }`. *(depuis la release de l'Epic 84.)* *Depuis la release de l'Epic TVA-4b*, aussi `GET` et `POST /vat-returns/{id}/settlement` d'un décompte qui n'est pas déposé en l'état et n'a jamais été comptabilisé (`status` : `draft`, `reopened` ou `superseded`) ; le message ne dit plus « brouillon ». Et `PUT /vat-returns/{id}/payment` et `GET /vat-returns/{id}/payment/proposal` d'un brouillon (`status: "draft"`). |
 | `409` | `VAT_RETURN_ALREADY_SETTLED` | `POST /vat-returns/{id}/settlement` : le décompte porte déjà une écriture de décompte (même remplacé depuis). `details { entryId }`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `VAT_RETURN_NOT_SETTLED` | `DELETE /vat-returns/{id}/settlement` : le décompte n'est pas comptabilisé. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `VAT_SETTLEMENT_PAID` | `DELETE /vat-returns/{id}/settlement` : le paiement du décompte est rapproché. `details { paymentEntryId }`. *(depuis la release de l'Epic TVA-4b.)* |
@@ -3345,6 +3423,8 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_SETTLEMENT_DATE_UNAVAILABLE` | `POST /vat-returns/{id}/settlement` sans `date` : aucune date proposable après la fin de la période. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `VAT_SETTLEMENT_NOTHING_TO_POST` | `POST /vat-returns/{id}/settlement` : le delta est nul. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `VAT_SETTLEMENT_PROPOSAL_CHANGED` | `POST /vat-returns/{id}/settlement` : la proposition recalculée au moment d'écrire n'est plus celle qui a été vue (`fingerprint`, ou date proposée changée entre-temps). `details { proposal }` (la nouvelle proposition). *(depuis la release de l'Epic TVA-4b.)* |
+| `400` | `VAT_RF_REFERENCE_INVALID` | `PUT /vat-returns/{id}/payment` : la référence RF n'est pas une référence ISO 11649. `details { reason }`, `reason` : `format`, `length`, `check_digits`, `checksum`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_RETURN_PAID` | `PUT /vat-returns/{id}/payment` : le paiement du décompte est rapproché ; sa référence et son montant ne se changent plus. `details { paymentEntryId }`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `OWNED_BY_VAT_RETURN` | `PUT`, `DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/reverse`, et un attribut de TVA de `PATCH …/line-attributes` (et des lots du recodage et de l'appariement) sur l'écriture de décompte d'un décompte de TVA : elle se corrige par l'annulation de la comptabilisation. `details { documentId, documentNumber }` (`documentId` = le décompte). *(depuis la release de l'Epic TVA-4b.)* |
 | `413` | `VAT_DOCUMENT_TOO_LARGE` | `POST /vat-returns/{id}/documents` : la pièce dépasse 10 Mio. `details { maxBytes }`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_DOCUMENT_INVALID_TYPE` | `POST /vat-returns/{id}/documents` : le contenu ne correspond pas au genre (jugé aux octets). `details { kind, detected }`. *(depuis la release de l'Epic 84.)* |
