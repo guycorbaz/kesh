@@ -1192,6 +1192,18 @@ pub enum AppError {
     #[error("Comptabilisation du décompte refusée : {}", .0.code())]
     VatSettlementRefused(Box<crate::services::decompte_ecriture::RefusComptabilisation>),
 
+    /// Story tva4b-3 (AC-5, AC-19) — la référence RF du `PUT …/payment` n'est
+    /// pas une référence ISO 11649 : `400 VAT_RF_REFERENCE_INVALID`, `details:
+    /// { reason }` (`format`, `length`, `check_digits`, `checksum`).
+    #[error("Référence RF refusée : {reason}")]
+    VatRfReferenceInvalid { reason: &'static str },
+
+    /// Story tva4b-3 (AC-5, AC-19 ; Q-0-2) — le paiement du décompte est
+    /// rapproché : sa référence et son montant ne se changent plus : `409
+    /// VAT_RETURN_PAID`, `details: { paymentEntryId }`.
+    #[error("Décompte de TVA payé : {payment_entry_id}")]
+    VatReturnPaid { payment_entry_id: i64 },
+
     /// Story 84-6a (AC-2) — pièce au-delà de `VAT_DOCUMENT_MAX_BYTES`, vue par
     /// la couche `DefaultBodyLimit` ou par le handler : `413
     /// VAT_DOCUMENT_TOO_LARGE`, `details: { maxBytes }`.
@@ -5496,6 +5508,42 @@ impl IntoResponse for AppError {
                 r.message(),
                 r.details(),
             ),
+            // ----- Story tva4b-3 — la référence RF et le montant à payer -----
+            AppError::VatRfReferenceInvalid { reason } => {
+                let message = match reason {
+                    "format" => t(
+                        "error-vat-rf-reference-invalid-format",
+                        "La référence RF doit commencer par RF, suivi de deux chiffres de contrôle, puis de lettres ou de chiffres seulement.",
+                    ),
+                    "length" => t(
+                        "error-vat-rf-reference-invalid-length",
+                        "La référence RF compte de 5 à 25 caractères, blancs non comptés.",
+                    ),
+                    "check_digits" => t(
+                        "error-vat-rf-reference-invalid-check-digits",
+                        "Les chiffres de contrôle d’une référence RF valent de 02 à 98 : vérifiez la référence recopiée.",
+                    ),
+                    _ => t(
+                        "error-vat-rf-reference-invalid-checksum",
+                        "La référence RF ne passe pas son contrôle (ISO 11649) : vérifiez-la dans la partie paiement du PDF du portail.",
+                    ),
+                };
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_RF_REFERENCE_INVALID",
+                    message,
+                    serde_json::json!({ "reason": reason }),
+                )
+            }
+            AppError::VatReturnPaid { payment_entry_id } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_PAID",
+                t(
+                    "error-vat-return-paid",
+                    "Le paiement de ce décompte est rapproché : sa référence et son montant ne se changent plus. Annulez d’abord le rapprochement du paiement.",
+                ),
+                serde_json::json!({ "paymentEntryId": payment_entry_id }),
+            ),
             AppError::VatDocumentTooLarge { max_bytes } => {
                 // La borne vient de la constante, jamais écrite dans le texte
                 // (revue P1, L3) : `{ $maxMib }`.
@@ -9697,6 +9745,39 @@ mod tests {
         let bytes = body.collect().await.expect("body collect").to_bytes();
         let json: serde_json::Value = serde_json::from_slice(&bytes).expect("body should be JSON");
         (parts.status, json)
+    }
+
+    /// Story tva4b-3 (T18) — les deux refus du `PUT …/payment` : statut, code,
+    /// `details`, et un message propre à chaque raison de la référence RF.
+    #[tokio::test]
+    async fn refus_du_paiement_rendent_statut_code_et_details() {
+        let mut messages = std::collections::BTreeSet::new();
+        for raison in ["format", "length", "check_digits", "checksum"] {
+            let (s, b) =
+                response_body(AppError::VatRfReferenceInvalid { reason: raison }.into_response())
+                    .await;
+            assert_eq!(s, StatusCode::BAD_REQUEST);
+            assert_eq!(b["error"]["code"], "VAT_RF_REFERENCE_INVALID");
+            assert_eq!(
+                b["error"]["details"],
+                serde_json::json!({ "reason": raison })
+            );
+            messages.insert(b["error"]["message"].as_str().unwrap().to_string());
+        }
+        assert_eq!(messages.len(), 4, "un message par raison : {messages:?}");
+        let (s, b) = response_body(
+            AppError::VatReturnPaid {
+                payment_entry_id: 42,
+            }
+            .into_response(),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CONFLICT);
+        assert_eq!(b["error"]["code"], "VAT_RETURN_PAID");
+        assert_eq!(
+            b["error"]["details"],
+            serde_json::json!({ "paymentEntryId": 42 })
+        );
     }
 
     /// Story 84-1 (AC-7) — le bras générique de `DbError::VatReturnRefused` :

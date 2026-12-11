@@ -35,7 +35,7 @@ fn lire<T: FromStr>(table: &str, id: i64, colonne: &str, valeur: &str) -> Result
 ///
 /// Un décompte déposé ne se réécrit jamais : seules les transitions de statut
 /// (avec les colonnes de réouverture et `version`) et, hors de l'Epic 84,
-/// `rf_reference`, `amount_due` (tva4b-3), `settlement_entry_id` (tva4b-1 :
+/// `rf_reference`, `amount_due` (tva4b-3 : `set_payment_in_tx`), `settlement_entry_id` (tva4b-1 :
 /// `mark_settled_in_tx`, `clear_settlement_in_tx`) et `payment_entry_id`
 /// (tva4b-4) changent après le dépôt (inventaire clos du doc-comment de
 /// `repositories::vat_returns`).
@@ -60,9 +60,13 @@ pub struct VatReturnRecord {
     pub figures_json: String,
     pub rounding_5ct: bool,
     pub xml_sha256: Option<String>,
-    /// Hors de l'Epic 84 (C-0-11) : `None` dans tout l'epic.
+    /// La référence de paiement RF confirmée par l'utilisateur (ISO 11649,
+    /// forme normalisée), posée par `set_payment_in_tx` (Story tva4b-3) ;
+    /// `None` avant la confirmation, et pour un remboursement sans référence.
     pub rf_reference: Option<String>,
-    /// Hors de l'Epic 84 (C-0-9, C-0-11) : `None` dans tout l'epic.
+    /// Le montant confirmé par l'utilisateur (`set_payment_in_tx`, Story
+    /// tva4b-3) : positif dû à l'AFC, négatif remboursé ; `None` avant la
+    /// confirmation (C-0-9 de l'Epic 84 : jamais posé au dépôt).
     pub amount_due: Option<Decimal>,
     pub filed_at: Option<NaiveDateTime>,
     pub filed_by: Option<i64>,

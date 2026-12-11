@@ -65,8 +65,10 @@
 //!   Story tva4b-1 seulement : [`mark_settled_in_tx`] (la comptabilisation d'un
 //!   décompte `filed` qui n'en porte pas) et [`clear_settlement_in_tx`]
 //!   (l'annulation, sur un décompte non payé) ;
-//! - les colonnes `rf_reference` et `amount_due` (tva4b-3) et
-//!   `payment_entry_id` (tva4b-4), écrites par l'Epic TVA-4b hors de ce module
+//! - `rf_reference` et `amount_due` (et `version`) : [`set_payment_in_tx`]
+//!   seule (Story tva4b-3), sur un décompte non brouillon dont le paiement
+//!   n'est pas rapproché (`payment_entry_id IS NULL`) ;
+//! - `payment_entry_id` (tva4b-4), écrite par l'Epic TVA-4b hors de ce module
 //!   d'ici là.
 //!
 //! Toute fonction neuve qui écrit `vat_returns` s'inscrit à cet inventaire.
@@ -782,6 +784,41 @@ pub async fn clear_settlement_in_tx(
     .bind(id)
     .bind(company_id)
     .bind(entry_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    if r.rows_affected() != 1 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    relire_pour_maj(tx, company_id, id).await
+}
+
+/// Pose la référence RF et le montant à payer d'un décompte déposé (Story
+/// tva4b-3, AC-8) : **seule** écriture de `rf_reference` et `amount_due`,
+/// appelée **après** [`lock_for_update_in_tx`]. Gardée par la version, un statut
+/// autre que `draft` et `payment_entry_id IS NULL` : les refus d'état sont
+/// rendus par l'appelant sous les mêmes verrous ; une garde qui ne tient plus
+/// ici rend [`DbError::OptimisticLockConflict`]. `version` + 1. Rend la ligne
+/// relue. La référence est déjà normalisée par l'appelant (`CreditorReference`).
+pub async fn set_payment_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    expected_version: i32,
+    rf_reference: Option<&str>,
+    amount_due: rust_decimal::Decimal,
+) -> Result<VatReturnRecord, DbError> {
+    let r = sqlx::query(
+        "UPDATE vat_returns SET rf_reference = ?, amount_due = ?, version = version + 1 \
+         WHERE id = ? AND company_id = ? AND version = ? AND status <> ? \
+         AND payment_entry_id IS NULL",
+    )
+    .bind(rf_reference)
+    .bind(amount_due)
+    .bind(id)
+    .bind(company_id)
+    .bind(expected_version)
+    .bind(VatReturnStatus::Draft.as_str())
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;

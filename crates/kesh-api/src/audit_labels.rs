@@ -267,6 +267,8 @@ pub const ACTIONS: &[&str] = &[
     "vat_return.document_added",
     "vat_return.draft_deleted",
     "vat_return.filed",
+    // Story tva4b-3 — la référence RF et le montant à payer confirmés.
+    "vat_return.payment_set",
     // Story 84-4a — la réouverture d'un décompte déposé (motif aux `details`).
     "vat_return.reopened",
     // Story tva4b-1 — la comptabilisation d'un décompte déposé (écriture de
