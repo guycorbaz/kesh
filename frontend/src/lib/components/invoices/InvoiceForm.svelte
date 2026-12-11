@@ -15,6 +15,9 @@
 
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 	import type { ProductResponse } from '$lib/features/products/products.types';
+	import { getProduct } from '$lib/features/products/products.api';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import type {
 		CreateInvoiceLineRequest,
 		CreateInvoiceRequest,
@@ -35,6 +38,7 @@
 		estLigneDeTexte,
 		ligneAEnvoyer,
 		ligneDepuisReponse,
+		estEligiblePrixCatalogue,
 		type LigneFormulaire,
 	} from '$lib/features/invoices/invoice-lines';
 	import { createInvoice, getInvoice, updateInvoice, getInvoiceSettings } from '$lib/features/invoices/invoices.api';
@@ -305,6 +309,36 @@
 	let productPickerOpen = $state(false);
 	let conflictOpen = $state(false);
 	let reloading = $state(false);
+	/**
+	 * Story 70-1b-3 (DP17-bis) — le bouton « Prix du catalogue à cette date » lit les prix : le
+	 * formulaire est figé jusqu'à la réponse, réussie ou non.
+	 */
+	let lectureCatalogue = $state(false);
+	/** Le message de la dernière lecture (vide avant tout clic) ; `…Echec` : il s'écrit en rouge. */
+	let messageCatalogue = $state('');
+	let messageCatalogueEchec = $state(false);
+	/** Le bouton « Prix du catalogue à cette date » (`bind:ref`) : le focus y revient après la lecture. */
+	let boutonCatalogue = $state<HTMLButtonElement | null>(null);
+	/**
+	 * Story 75-2 + 70-1b-3 — **la** condition de gel de la saisie : une issue inconnue (75-2) ou une
+	 * lecture des prix du catalogue en cours. Un seul état, pour le `disabled` du `fieldset` et chaque
+	 * garde de fonction ; « Annuler » n'y figure pas (une navigation, non une modification).
+	 */
+	const saisieGelee = $derived(unknownOutcome || lectureCatalogue);
+	/** Au moins une ligne pour laquelle le bouton « Prix du catalogue à cette date » agirait. */
+	const uneLigneEligible = $derived(lines.some((l) => estEligiblePrixCatalogue(l)));
+	/**
+	 * Story 70-1b-3 — les conditions où le bouton est inactif, écrites **une seule fois** : elles
+	 * servent au `disabled` du bouton et à la garde de son gestionnaire.
+	 */
+	const prixCatalogueInactif = $derived(
+		saisieGelee ||
+			submitting ||
+			conflictOpen ||
+			reloading ||
+			!estDateStockable(date) ||
+			!uneLigneEligible,
+	);
 	let conflictError = $state<string>('');
 	// Compteur de séquence : garantit qu'un double-click « Recharger » ne laisse
 	// qu'une seule réponse écrire dans l'état (la plus récente).
@@ -508,8 +542,8 @@
 	});
 
 	function onContactSelect(c: ContactResponse) {
-		// Story 75-2 (D2) : gelé (issue inconnue), aucun geste n'écrit la saisie.
-		if (unknownOutcome) return;
+		// Story 75-2 (D2) : gelé (issue inconnue ou lecture des prix), aucun geste n'écrit la saisie.
+		if (saisieGelee) return;
 		// Story 48-13 (D1) : le choix jette la réponse tardive du chargement initial.
 		contactGen++;
 		selectedContact = c;
@@ -527,7 +561,7 @@
 	}
 
 	function addFreeLine() {
-		if (unknownOutcome) return;
+		if (saisieGelee) return;
 		lines.push({
 			lineType: 'priced',
 			description: '',
@@ -550,7 +584,7 @@
 	 * type ne change plus : on la supprime et on en ajoute une autre.
 	 */
 	function addCommentLine() {
-		if (unknownOutcome) return;
+		if (saisieGelee) return;
 		lines.push({
 			lineType: 'comment',
 			description: '',
@@ -563,13 +597,19 @@
 	}
 
 	function onProductSelect(p: ProductResponse) {
-		if (unknownOutcome) return;
+		if (saisieGelee) return;
+		const prixDuChamp = unitPriceFieldValue(p.unitPrice);
 		lines.push({
 			lineType: 'priced',
 			description: p.name,
 			quantity: '1',
-			unitPrice: unitPriceFieldValue(p.unitPrice),
+			unitPrice: prixDuChamp,
 			vatRate: p.vatRate,
+			// Story 70-1b-3 (DP17) — le lien ligne → article, à l'écran seulement (jamais envoyé) : le
+			// bouton « Prix du catalogue à cette date » relit le prix de cet article tant que le prix
+			// de la ligne n'a pas été retapé (`_pickedPrice`, la charge du prix tel qu'écrit).
+			_productId: p.id,
+			_pickedPrice: unitPricePayload(prixDuChamp),
 			// AC9-bis — site 3/5. Le compte de l'article est recopié tel quel
 			// (Story 16-2b, #144) ; `null` s'il n'en impose aucun, la ligne suit
 			// alors le défaut société.
@@ -585,11 +625,79 @@
 	}
 
 	/**
+	 * Story 70-1b-3 (DP17, DP17-bis) — « Prix du catalogue à cette date » : relit, à la date affichée
+	 * **au clic**, le prix de chaque article des lignes éligibles (`estEligiblePrixCatalogue`) ; une
+	 * lecture par article distinct, sans relance (`retry: false` : une tentative, puis le message).
+	 * **Tout ou rien** : une lecture qui échoue ne change aucune ligne. Seul le prix change (ni
+	 * description, ni quantité, ni taux, ni compte). Le formulaire est figé pendant la lecture
+	 * (`lectureCatalogue`, donc `saisieGelee`) : rien ne peut changer entre le clic et la réponse,
+	 * aucune réponse n'est jamais à écarter. L'échec s'écrit dans la zone `role="status"`, jamais
+	 * dans un toast (« Annuler » reste actif : l'échec peut arriver sur une autre page).
+	 */
+	async function lirePrixCatalogue() {
+		if (prixCatalogueInactif) return;
+		messageCatalogue = '';
+		messageCatalogueEchec = false;
+		const dateDuClic = date;
+		lectureCatalogue = true;
+		try {
+			const eligibles = lines.filter((l) => estEligiblePrixCatalogue(l));
+			const ids = [...new Set(eligibles.map((l) => l._productId as number))];
+			const lus = await Promise.all(ids.map((id) => getProduct(id, dateDuClic, { retry: false })));
+			const prixLus = new Map(ids.map((id, k) => [id, lus[k].unitPrice]));
+			// Tout se calcule d'abord : une exception ici ne laisse aucune ligne à moitié changée.
+			const changements: { cle: string; champ: string; pris: string | null }[] = [];
+			for (const l of eligibles) {
+				const rendu = prixLus.get(l._productId as number) as string;
+				if (!new Big(rendu).eq(new Big(l._pickedPrice as string))) {
+					const champ = unitPriceFieldValue(rendu);
+					changements.push({ cle: l._uiKey, champ, pris: unitPricePayload(champ) });
+				}
+			}
+			for (const c of changements) {
+				const ligne = lines.find((l) => l._uiKey === c.cle);
+				if (ligne) {
+					ligne.unitPrice = c.champ;
+					ligne._pickedPrice = c.pris;
+				}
+			}
+			const n = changements.length;
+			const dateAffichee = formatSwissDate(dateDuClic);
+			// Deux clés plates : le dictionnaire du serveur est pré-résolu sans arguments, un sélecteur
+			// Fluent y serait figé sur sa branche `other`.
+			messageCatalogue =
+				n === 0
+					? i18nMsg('invoice-catalog-prices-none', 'Aucune ligne à mettre à jour')
+					: n === 1
+						? i18nMsg('invoice-catalog-prices-updated-one', '1 ligne mise à jour au { $date }', {
+								date: dateAffichee,
+							})
+						: i18nMsg(
+								'invoice-catalog-prices-updated-other',
+								'{ $count } lignes mises à jour au { $date }',
+								{ count: n, date: dateAffichee },
+							);
+		} catch {
+			messageCatalogueEchec = true;
+			messageCatalogue = i18nMsg(
+				'invoice-catalog-prices-failed',
+				"Impossible de lire les prix du catalogue : aucune ligne n'a été modifiée. Cliquez de nouveau pour réessayer.",
+			);
+		} finally {
+			lectureCatalogue = false;
+			// Le bouton cliqué était inactif pendant la lecture : sans cela le focus tombe sur `body`.
+			// Composant parti pendant la lecture (« Annuler ») : la référence vaut `null`.
+			await tick();
+			boutonCatalogue?.focus();
+		}
+	}
+
+	/**
 	 * Supprime la ligne `i`. Refusé comme un déplacement pendant un envoi, une modale de conflit
 	 * ou un rechargement : la charge envoyée et l'écran ne doivent pas diverger (revue P1 de la 49-2).
 	 */
 	function removeLine(i: number) {
-		if (submitting || conflictOpen || reloading || unknownOutcome) return;
+		if (submitting || conflictOpen || reloading || saisieGelee) return;
 		lines.splice(i, 1);
 	}
 
@@ -612,7 +720,7 @@
 	 * bouton de la ligne déplacée, ou sur l'autre si celui-ci est devenu désactivé.
 	 */
 	async function moveLine(i: number, sens: -1 | 1) {
-		if (submitting || conflictOpen || reloading || unknownOutcome) return;
+		if (submitting || conflictOpen || reloading || saisieGelee) return;
 		const cible = i + sens;
 		if (i < 0 || i >= lines.length || cible < 0 || cible >= lines.length) return;
 		const key = lines[i]._uiKey;
@@ -799,7 +907,7 @@
 			return;
 		}
 		// Story 75-2 (D2, D3) : issue inconnue ou envoi abouti — rien ne repart, avant tout `await`.
-		if (unknownOutcome || created) return;
+		if (saisieGelee || created) return;
 		// Positionner submitting EN PREMIER pour fermer la fenêtre de double-submit
 		// (clics rapides avant que la propagation $state n'atteigne le disabled du bouton).
 		if (submitting) return;
@@ -964,6 +1072,9 @@
 			// `ligneDepuisReponse` que l'ouverture du brouillon — un champ (compte, type)
 			// ne peut plus manquer à l'un des deux sites seulement.
 			lines = fresh.lines.map((l) => ligneDepuisReponse(l, nextUiKey()));
+			// Story 70-1b-3 : le message du bouton « Prix du catalogue » parlait des anciennes lignes.
+			messageCatalogue = '';
+			messageCatalogueEchec = false;
 			// Await explicite + fallback UI si le contact devient indisponible.
 			// FK RESTRICT en DB garantit qu'un contact référencé existe toujours,
 			// mais une race théorique (archivage pendant la requête) peut rendre
@@ -1023,7 +1134,7 @@
 	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
 	<fieldset
 		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
-		disabled={unknownOutcome}
+		disabled={saisieGelee}
 		data-testid="invoice-fields"
 	>
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1136,7 +1247,7 @@
 		<!-- Story 49-2 (D2) — la cellule d'actions d'une ligne, écrite une fois : monter, descendre,
 		     supprimer. Rendue par la rangée de texte comme par la rangée chiffrée. -->
 		{#snippet actionsDeLigne(line: LineState, i: number)}
-			{@const verrouille = submitting || conflictOpen || reloading || unknownOutcome}
+			{@const verrouille = submitting || conflictOpen || reloading || saisieGelee}
 			<div class="flex gap-0.5">
 				<Button
 					type="button"
@@ -1299,8 +1410,8 @@
 										placeholder={defaultAccountPlaceholder}
 										ariaLabel={`${i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')} — ${i18nMsg('invoice-line-aria-line', 'ligne { $n }', { n: i + 1 })}`}
 										onSelect={(id) => {
-											// Story 75-2 (D2) : gelé (issue inconnue), le choix d'un compte n'écrit rien.
-											if (!unknownOutcome) line.revenueAccountId = id;
+											// Story 75-2 (D2) : gelé (issue inconnue ou lecture des prix), le choix d'un compte n'écrit rien.
+											if (!saisieGelee) line.revenueAccountId = id;
 										}}
 									/>
 								</div>
@@ -1371,12 +1482,12 @@
 			</tfoot>
 		</table>
 
-		<div class="mt-3 flex gap-2">
+		<div class="mt-3 flex flex-wrap gap-2">
 			<Button type="button" variant="outline" onclick={addFreeLine}>
 				<Plus class="h-4 w-4" aria-hidden="true" />
 				Ligne libre
 			</Button>
-			<Button type="button" variant="outline" onclick={() => { if (!unknownOutcome) productPickerOpen = true; }}>
+			<Button type="button" variant="outline" onclick={() => { if (!saisieGelee) productPickerOpen = true; }}>
 				<Package class="h-4 w-4" aria-hidden="true" />
 				Depuis catalogue
 			</Button>
@@ -1391,6 +1502,32 @@
 				<MessageSquareText class="h-4 w-4" aria-hidden="true" />
 				{i18nMsg('invoice-line-add-comment', 'Commentaire')}
 			</Button>
+			<!-- Story 70-1b-3 (DP17) : relit les prix du catalogue à la date affichée, au clic seulement.
+			     Inactif quand rien n'est à lire ou que la facture est occupée (`prixCatalogueInactif`). -->
+			<Button
+				bind:ref={boutonCatalogue}
+				type="button"
+				variant="outline"
+				disabled={prixCatalogueInactif}
+				onclick={lirePrixCatalogue}
+				data-testid="invoice-catalog-prices-button"
+			>
+				{i18nMsg('invoice-catalog-prices-button', 'Prix du catalogue à cette date')}
+			</Button>
+		</div>
+		<!-- La zone d'état, présente avant tout clic (vide) : l'indicateur de lecture, puis le résultat. -->
+		<div
+			role="status"
+			class="mt-2 min-h-5 text-sm {messageCatalogueEchec ? 'text-destructive' : 'text-muted-foreground'}"
+			data-testid="invoice-catalog-prices-status"
+		>
+			{#if lectureCatalogue}
+				<span data-testid="invoice-catalog-prices-reading">
+					{i18nMsg('invoice-catalog-prices-reading', 'lecture des prix…')}
+				</span>
+			{:else}
+				{messageCatalogue}
+			{/if}
 		</div>
 	</div>
 	</fieldset>
@@ -1427,7 +1564,7 @@
 		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"
-			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
+			disabled={submitting || created || conflictOpen || lectureCatalogue || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
 			{invoice ? 'Enregistrer' : 'Créer la facture'}

@@ -2944,7 +2944,11 @@ describe('InvoiceForm — bouton « Prix du catalogue à cette date » (70-1b-3)
 		return { promise, resolve, reject };
 	}
 
-	type Rendu = ReturnType<typeof render>;
+	/** Ce que ces aides lisent d'un `render` : des requêtes par identifiant de test. */
+	type Rendu = {
+		getByTestId: (id: string) => HTMLElement;
+		queryByTestId: (id: string) => HTMLElement | null;
+	};
 	const boutonDe = (r: Rendu) => r.getByTestId('invoice-catalog-prices-button') as HTMLButtonElement;
 	const zoneDe = (r: Rendu) => r.getByTestId('invoice-catalog-prices-status') as HTMLElement;
 	const messageDe = (r: Rendu) => (zoneDe(r).textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -3110,7 +3114,8 @@ describe('InvoiceForm — bouton « Prix du catalogue à cette date » (70-1b-3)
 			expect(getProductMock).toHaveBeenCalledTimes(1);
 			expect(getProductMock).toHaveBeenCalledWith(501, '2027-01-15', { retry: false });
 			expect(prixDeLaLigne(r.container, 0)).toBe(libre);
-			expect(prixDeLaLigne(r.container, 1)).toBe('1100.00');
+			// Les rangs : 0 libre, 1 commentaire, 2 la ligne A.
+			expect(prixDeLaLigne(r.container, 2)).toBe('1100.00');
 		});
 
 		it('(g) date vide ou incomplète : bouton inactif, aucun appel', async () => {

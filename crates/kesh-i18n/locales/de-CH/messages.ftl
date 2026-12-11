@@ -809,6 +809,12 @@ invoice-product-picker-title = Produkt auswählen
 invoice-product-picker-search = Produkt suchen…
 invoice-product-picker-empty = Keine Produkte
 invoice-product-price-date = Preis am { $date }
+invoice-catalog-prices-button = Katalogpreise zu diesem Datum
+invoice-catalog-prices-reading = Preise werden gelesen…
+invoice-catalog-prices-updated-one = 1 Zeile am { $date } aktualisiert
+invoice-catalog-prices-updated-other = { $count } Zeilen am { $date } aktualisiert
+invoice-catalog-prices-none = Keine Zeile zu aktualisieren
+invoice-catalog-prices-failed = Die Katalogpreise konnten nicht gelesen werden: Keine Zeile wurde geändert. Klicken Sie erneut, um es noch einmal zu versuchen.
 invoice-contact-picker-placeholder = Kontakt suchen…
 invoice-contact-picker-empty = Keine Kontakte
 

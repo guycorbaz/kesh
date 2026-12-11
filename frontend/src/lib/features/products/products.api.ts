@@ -2,7 +2,7 @@
  * Client API typé pour le catalogue produits (Story 4.2).
  */
 
-import { apiClient } from '$lib/shared/utils/api-client';
+import { apiClient, type CallOptions } from '$lib/shared/utils/api-client';
 import type {
 	AddProductPriceRequest,
 	ArchiveProductRequest,
@@ -39,10 +39,20 @@ export async function listProducts(
 /**
  * Lit un article (archivé compris). `priceDate` (`AAAA-MM-JJ`) : la date à laquelle `unitPrice`
  * est lu ; absent, le serveur prend le jour de Zurich.
+ *
+ * `call` (Story 70-1b-3) : les options d'appel du client API ; le bouton « Prix du catalogue à cette
+ * date » lit sans relance (`{ retry: false }`) pour ne pas figer le formulaire pendant les rejeux
+ * d'un GET. Transmis **seulement s'il est défini** : sans lui, `apiClient.get` reste appelé à un seul
+ * argument, comme pour les autres appelants.
  */
-export async function getProduct(id: number, priceDate?: string): Promise<ProductResponse> {
+export async function getProduct(
+	id: number,
+	priceDate?: string,
+	call?: CallOptions
+): Promise<ProductResponse> {
 	const qs = priceDate ? `?priceDate=${encodeURIComponent(priceDate)}` : '';
-	return apiClient.get<ProductResponse>(`/api/v1/products/${id}${qs}`);
+	const url = `/api/v1/products/${id}${qs}`;
+	return call ? apiClient.get<ProductResponse>(url, call) : apiClient.get<ProductResponse>(url);
 }
 
 /** L'historique des prix d'un article, par date croissante. */

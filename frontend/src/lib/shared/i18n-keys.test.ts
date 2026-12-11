@@ -1490,7 +1490,9 @@ const ATTENDU = {
 	// Story 70-1b-1 (#1832) : la fiche d'un article et le dialogue « Prix » ; recompté depuis la source
 	// (valeur posée à zéro, garde lancée, valeur lue) : 4314 + 46 − 1 = **4359** (revue P1 : `signalerArchive` retire un site `i18nMsg`).
 	// Story 70-1b-2 (#1832) : l'étiquette « prix au <date> » du sélecteur d'articles ; +1, lu à la garde : **4360**.
-	sitesTotal: 4360,
+	// Story 70-1b-3 (#1832) : le bouton « Prix du catalogue à cette date » (libellé, indicateur, `-one`, `-other`, `-none`,
+	// `-failed` : six appels `i18nMsg` à clé littérale) ; valeur posée à zéro, garde lancée, valeur lue : **4366**.
+	sitesTotal: 4366,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
