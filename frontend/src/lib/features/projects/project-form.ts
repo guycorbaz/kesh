@@ -9,6 +9,7 @@
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError } from '$lib/shared/utils/api-error';
+import { REPLI_ERR_DATE_FORMAT } from '$lib/shared/utils/swiss-date-parse';
 
 /** Les champs du formulaire, dans l'ordre de l'écran. */
 export type ChampCompte = 'code' | 'name' | 'description' | 'parent' | 'start' | 'end';
@@ -21,6 +22,10 @@ export interface ValeursCompte {
 	parentId: number | null;
 	startDate: string;
 	endDate: string;
+	/** Le texte du champ Début n'est pas une date (Story 98-6) : `startDate` garde alors sa dernière valeur. */
+	startInvalide?: boolean;
+	/** Idem pour Fin. */
+	endInvalide?: boolean;
 }
 
 /** Longueur maximale du code, comptée en points de code comme le serveur (`code VARCHAR(32)`). */
@@ -49,8 +54,13 @@ export function validateProjectForm(v: ValeursCompte): { errors: Partial<Record<
 	} else if (longueur(name) > NAME_MAX) {
 		errors.name = i18nMsg('projects-err-name-too-long', 'Le nom du compte analytique dépasse 150 caractères.');
 	}
+	// Un texte de date illisible (98-6) : le message de format, sous le champ fautif. Il prend la place de
+	// « postérieure » : la comparaison ne se juge que si les deux dates sont lisibles (C-9), puisque `startDate`
+	// ou `endDate` y garderait une valeur que l'écran ne montre plus.
+	if (v.startInvalide) errors.start = i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT);
+	if (v.endInvalide) errors.end = i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT);
 	// Dates ISO `AAAA-MM-JJ` : la comparaison de chaînes est exacte jusqu'à quatre chiffres d'année.
-	if (v.startDate && v.endDate && v.startDate > v.endDate) {
+	if (!v.startInvalide && !v.endInvalide && v.startDate && v.endDate && v.startDate > v.endDate) {
 		errors.end = i18nMsg('projects-err-dates', 'La date de début est postérieure à la date de fin.');
 	}
 	return { errors };
