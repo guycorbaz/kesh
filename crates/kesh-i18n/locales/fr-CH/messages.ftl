@@ -249,6 +249,21 @@ accounts-updated = Compte { $number } modifié
 accounts-archived = Compte { $number } archivé
 accounts-count = { $count } comptes
 accounts-show-archived = Afficher les comptes archivés
+# Story 100-1 — plan comptable imprimable (PDF) et exportable (CSV) ; les libellés accounts-pdf-* sont sans argument.
+accounts-print-pdf-button = Imprimer (PDF)
+accounts-export-csv-button = Exporter (CSV)
+accounts-print-include-archived = Inclure les comptes archivés dans l'impression
+accounts-export-error = Impossible d'exporter le plan comptable. Vérifiez votre connexion et réessayez.
+accounts-pdf-title = Plan comptable
+accounts-pdf-printed-on = Imprimé le
+accounts-pdf-filter-active = Comptes actifs seulement
+accounts-pdf-filter-with-archived = Comptes actifs et archivés
+accounts-pdf-col-number = Numéro
+accounts-pdf-col-name = Libellé
+accounts-pdf-col-type = Type
+accounts-pdf-archived-mark = (archivé)
+accounts-pdf-empty = Aucun compte.
+reports-filename-chart-of-accounts = plan-comptable
 # Story 14-3a — code review : libellés des dialogs et erreurs de rôle
 accounts-create-description = Ajoutez un compte au plan comptable.
 accounts-edit-title = Modifier le compte { $number }

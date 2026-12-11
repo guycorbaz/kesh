@@ -35,6 +35,17 @@ pub struct ListAccountsQuery {
     pub include_archived: bool,
 }
 
+/// Paramètres de `GET /api/v1/accounts/export` (Story 100-1, #2056).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPlanQuery {
+    /// `pdf` ou `csv`, minuscules strictes ; contrôlé avant tout accès.
+    pub format: Option<String>,
+    /// Inclure les comptes archivés (faux par défaut).
+    #[serde(default)]
+    pub include_archived: bool,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateAccountRequest {
@@ -485,6 +496,82 @@ pub async fn list_accounts(
             .map(|c| AccountResponse::new(c.compte, c.lettrable, c.devise_verrouillee))
             .collect(),
     ))
+}
+
+/// Les libellés du PDF du plan, dans la langue de la comptabilité de la société
+/// (Story 100-1, Q2) : clés `accounts-pdf-*` et `account-type-*` du catalogue.
+/// Aucun libellé « page » : le pied est celui du moteur PDF, en français (Q5).
+fn libelles_pdf_du_plan(state: &AppState, locale_bcp47: &str) -> kesh_report::PlanPdfLabels {
+    let locale = kesh_i18n::Locale::from(locale_bcp47);
+    let t = |cle: &str| state.i18n.format(&locale, cle, None);
+    kesh_report::PlanPdfLabels {
+        title: t("accounts-pdf-title"),
+        printed_on: t("accounts-pdf-printed-on"),
+        filter_active_only: t("accounts-pdf-filter-active"),
+        filter_with_archived: t("accounts-pdf-filter-with-archived"),
+        col_number: t("accounts-pdf-col-number"),
+        col_name: t("accounts-pdf-col-name"),
+        col_type: t("accounts-pdf-col-type"),
+        type_asset: t("account-type-asset"),
+        type_liability: t("account-type-liability"),
+        type_revenue: t("account-type-revenue"),
+        type_expense: t("account-type-expense"),
+        archived_mark: t("accounts-pdf-archived-mark"),
+        empty_message: t("accounts-pdf-empty"),
+    }
+}
+
+/// GET /api/v1/accounts/export?format=pdf|csv&includeArchived=true|false —
+/// le plan comptable imprimé (PDF) ou exporté (CSV), dans l'ordre et les groupes
+/// de l'écran, sans solde (Story 100-1, #2056).
+///
+/// Tous rôles, Consultation compris ; **aucune trace d'audit** (décision de Guy
+/// du 2026-12-11, Q3). La langue du PDF est celle de la comptabilité de la société
+/// (Q2) ; les en-têtes du CSV sont fixes (Q6). Le format est contrôlé avant tout
+/// accès.
+pub async fn export_plan_comptable(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Query(query): Query<ExportPlanQuery>,
+) -> Result<Response, AppError> {
+    use crate::routes::reports::{render_csv_to_vec, reponse_binaire, resolve_type_slug};
+    use crate::services::rapports::FormatExport;
+
+    let format = crate::routes::reports::validate_format(&query.format)?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let plan = plan_comptable::exporter(&acces, &state.lecture(), query.include_archived).await?;
+    let locale = crate::util::map_language_to_bcp47(&plan.langue_comptable);
+    let lignes = kesh_report::ordonner_plan(&plan.comptes);
+
+    let body = match format {
+        FormatExport::Pdf => {
+            let mut ctx = kesh_report::PdfContext::fr_ch_default(plan.nom_societe.clone());
+            ctx.locale = locale.to_string();
+            kesh_report::render_plan_comptable_pdf(
+                &lignes,
+                &ctx,
+                &libelles_pdf_du_plan(&state, locale),
+                plan.date,
+                query.include_archived,
+            )?
+        }
+        FormatExport::Csv => {
+            render_csv_to_vec(|w| kesh_report::render_plan_comptable_csv(&lignes, w))?
+        }
+    };
+
+    let slug_type = crate::util::slugify_max(
+        &resolve_type_slug(&state, locale, "chart-of-accounts"),
+        "report",
+        crate::util::LONGUEUR_MAX_SLUG_DE_TYPE,
+    );
+    let slug_societe = crate::util::slugify(&plan.nom_societe, "company");
+    let filename = format!(
+        "kesh-{slug_type}-{slug_societe}-{}.{}",
+        plan.date.format("%Y-%m-%d"),
+        format.extension()
+    );
+    reponse_binaire(format, body, &filename, locale)
 }
 
 /// POST /api/v1/accounts — crée un compte.

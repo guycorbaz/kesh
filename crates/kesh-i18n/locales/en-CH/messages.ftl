@@ -249,6 +249,21 @@ accounts-updated = Account { $number } updated
 accounts-archived = Account { $number } archived
 accounts-count = { $count } accounts
 accounts-show-archived = Show archived accounts
+# Story 100-1 — chart of accounts printed (PDF) and exported (CSV); the accounts-pdf-* labels take no argument.
+accounts-print-pdf-button = Print (PDF)
+accounts-export-csv-button = Export (CSV)
+accounts-print-include-archived = Include archived accounts in the printout
+accounts-export-error = Unable to export the chart of accounts. Check your connection and try again.
+accounts-pdf-title = Chart of accounts
+accounts-pdf-printed-on = Printed on
+accounts-pdf-filter-active = Active accounts only
+accounts-pdf-filter-with-archived = Active and archived accounts
+accounts-pdf-col-number = Number
+accounts-pdf-col-name = Name
+accounts-pdf-col-type = Type
+accounts-pdf-archived-mark = (archived)
+accounts-pdf-empty = No accounts.
+reports-filename-chart-of-accounts = chart-of-accounts
 # Story 14-3a — code review: dialog labels and role errors
 accounts-create-description = Add an account to the chart of accounts.
 accounts-edit-title = Edit account { $number }

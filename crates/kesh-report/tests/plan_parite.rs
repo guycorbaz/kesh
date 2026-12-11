@@ -45,7 +45,12 @@ fn comptes_de_la_fixture() -> (Vec<Account>, Vec<(String, u32)>) {
         .as_array()
         .unwrap()
         .iter()
-        .map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_u64().unwrap() as u32))
+        .map(|p| {
+            (
+                p[0].as_str().unwrap().to_string(),
+                p[1].as_u64().unwrap() as u32,
+            )
+        })
         .collect();
     (comptes, attendu)
 }

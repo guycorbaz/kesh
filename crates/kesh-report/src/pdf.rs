@@ -5712,7 +5712,10 @@ mod tests {
         let poses = pdf_poses(&pdf);
         let gras_de = |t: &str| poses.iter().find(|p| p.text == t).unwrap().bold;
         assert!(gras_de("1") && gras_de("Nom 1"), "le groupe est en gras");
-        assert!(!gras_de("1000") && !gras_de("Nom 1000"), "le compte ne l'est pas");
+        assert!(
+            !gras_de("1000") && !gras_de("Nom 1000"),
+            "le compte ne l'est pas"
+        );
         // Le titre du document reste en gras, l'en-tête de colonnes aussi.
         assert!(gras_de("Plan comptable") && gras_de("Numéro"));
     }
