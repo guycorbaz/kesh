@@ -157,6 +157,8 @@
 
 	/** Ferme sans enregistrer (Annuler, Échap) : le focus revient au bouton qui a ouvert le panneau. */
 	async function cancel() {
+		// Pendant l'envoi, ni Annuler ni Échap : sinon la réponse d'un envoi abandonné ferme ou salit un panneau rouvert.
+		if (submitting) return;
 		mode = { kind: 'none' };
 		resetForm();
 		await tick();
@@ -401,12 +403,16 @@
 		</div>
 		<!-- `mousedown` ne prend pas le focus aux boutons du pied : le champ en cours ne se « quitte » pas
 		     (donc ne se revalide pas) AVANT le clic. Sinon son message disparaît, le pied remonte, et
-		     le clic, parti de la place d'avant, manque le bouton (constaté au E2E, FO3). -->
+		     le clic, parti de la place d'avant, manque le bouton (constaté au E2E, FO3).
+		     Limite assumée : le même décalage fait manquer son clic à tout autre élément placé sous le champ
+		     signalé (Modifier, Archiver, la liste) ; il se perd sans autre effet. À reprendre dans le futur
+		     `FormFooter` (98-6). -->
 		<div class="flex justify-end gap-2">
 			<Button
 				type="button"
 				variant="outline"
 				data-testid="project-cancel"
+				disabled={submitting}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={cancel}
 			>

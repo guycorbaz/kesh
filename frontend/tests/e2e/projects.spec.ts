@@ -87,9 +87,13 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 		await expect(code(page)).toHaveAttribute('aria-invalid', 'true');
 		await expect(nom(page)).toHaveAttribute('aria-invalid', 'true');
 		await expect(code(page)).toBeFocused();
-		await expect(code(page)).toHaveAccessibleDescription(/requis/);
+		// La description accessible entière : l'aide d'abord, puis l'erreur de CE champ.
+		await expect(code(page)).toHaveAccessibleDescription(
+			/^32 caractères au plus\.\s*Le code du compte analytique est requis\.$/,
+		);
+		const idCode = (await code(page).getAttribute('id'))!;
 		const champ = (await code(page).boundingBox())!;
-		const message = (await page.locator('[data-testid="project-form"] p[id$="-error"]').first().boundingBox())!;
+		const message = (await page.locator(`[id="${idCode}-error"]`).boundingBox())!;
 		expect(message.y).toBeGreaterThanOrEqual(champ.y + champ.height - 1);
 	});
 
@@ -234,7 +238,7 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 	test('8. axe : aucune violation sur le panneau vide, puis avec deux erreurs', async ({ page }) => {
 		await ouvrir(page);
 		const analyser = () =>
-			new AxeBuilder({ page }).include('[data-testid="project-form"]').disableRules(['color-contrast']).analyze();
+			new AxeBuilder({ page }).include('[data-testid="project-form"]').analyze();
 		expect((await analyser()).violations).toEqual([]);
 		await page.getByTestId('project-submit').click();
 		await expect(code(page)).toHaveAttribute('aria-invalid', 'true');

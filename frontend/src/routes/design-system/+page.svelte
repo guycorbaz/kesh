@@ -245,6 +245,13 @@
 				{/snippet}
 			</FormField>
 		</form>
+		<pre class="mt-3 max-w-3xl overflow-x-auto rounded bg-surface-alt p-3 text-xs"><code
+				>{`<FormField label="Code" required help="32 caractères au plus." error={erreur}>
+  {#snippet children(control)}
+    <Input bind:value={code} {...control} />
+  {/snippet}
+</FormField>`}</code
+			></pre>
 	</section>
 
 	<!-- Table -->

@@ -232,7 +232,7 @@ Dans `frontend/src` : `lib/components/ui/{form-field,native-select}/` (neufs, av
 |---|---|---|---|---|
 | `projects-err-code-too-long` | Le code du compte analytique dépasse 32 caractères. | Der Code des analytischen Kontos überschreitet 32 Zeichen. | The analytical account code exceeds 32 characters. | Il codice del conto analitico supera i 32 caratteri. |
 | `projects-err-name-too-long` | Le nom du compte analytique dépasse 150 caractères. | Der Name des analytischen Kontos überschreitet 150 Zeichen. | The analytical account name exceeds 150 characters. | Il nome del conto analitico supera i 150 caratteri. |
-| `projects-err-dates` | La date de début est postérieure à la date de fin. | Das Startdatum liegt nach dem Enddatum. | The start date is after the end date. | La data di inizio è successiva alla data di fine. |
+| `projects-err-dates` | La date de début est postérieure à la date de fin. | Der Beginn liegt nach dem Ende. | The start date is after the end date. | La data di inizio è successiva alla data di fine. |
 | `projects-help-code` | 32 caractères au plus. | Höchstens 32 Zeichen. | 32 characters at most. | Al massimo 32 caratteri. |
 | `projects-help-name` | 150 caractères au plus. | Höchstens 150 Zeichen. | 150 characters at most. | Al massimo 150 caratteri. |
 | `common-optional` | (facultatif) | (optional) | (optional) | (facoltativo) |

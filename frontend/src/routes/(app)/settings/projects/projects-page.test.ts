@@ -439,6 +439,25 @@ describe('comptes analytiques — le panneau (AC8)', () => {
 		await waitFor(() => expect(actif()).toBe(r.getByTestId('project-new')));
 	});
 
+	it('Annuler pendant submitting : bouton grisé, Échap sans effet, rien n’est fermé ni envoyé de plus', async () => {
+		let fin!: (v: unknown) => void;
+		createMock.mockReturnValue(new Promise((res) => (fin = res)));
+		const r = await ouvrir();
+		await saisir(r, 'project-code', 'X-1');
+		await saisir(r, 'project-name', 'Nom');
+		await envoyer(r);
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+		const annuler = r.getByTestId('project-cancel') as HTMLButtonElement;
+		expect(annuler.disabled).toBe(true);
+		await fireEvent.click(annuler);
+		await fireEvent.keyDown(r.getByTestId('project-form'), { key: 'Escape' });
+		expect(r.queryByTestId('project-form')).not.toBeNull();
+		expect(r.champ('project-code').value).toBe('X-1');
+		fin(racine());
+		await waitFor(() => expect(r.queryByTestId('project-form')).toBeNull());
+		expect(createMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('un enregistrement réussi (modification) : même fin, focus sur « Nouveau » (Q6)', async () => {
 		updateMock.mockResolvedValue(racine());
 		const r = await ouvrir([racine()], 'Modifier');
