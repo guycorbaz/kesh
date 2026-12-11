@@ -1,0 +1,222 @@
+import { test, expect, type Page } from '@playwright/test';
+import {
+	seedTestState,
+	clearAuthStorage,
+	authedApiContext,
+	disposeContextSafe
+} from './helpers/test-state';
+
+/**
+ * Tests E2E — un message d'erreur reste à l'écran jusqu'à fermeture (Story 98-7, #1893).
+ *
+ * 1. Archivage d'un compte refusé (409 de version) : l'erreur s'affiche DANS le dialogue,
+ *    resté ouvert, sans toast ; elle y est encore après 9 s. Hors dialogue : une erreur de
+ *    chargement donne un toast qui reste 9 s, porte « Fermer », et un clic le retire.
+ * 2. Une réussite s'efface seule.
+ * 3. Au clavier : Alt+T, deux Tab, Entrée ferme le toast ; le focus d'arrivée est consigné.
+ * 4. La même erreur deux fois : un seul toast, toujours là après 9 s.
+ *
+ * `KESH_TEST_MODE=true`, `LANG=fr_CH.UTF-8`.
+ */
+
+// Captures de la recette visuelle à 1440 px.
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test.beforeAll(async () => {
+	await seedTestState('with-company');
+});
+
+test.afterEach(async ({ page }) => {
+	await clearAuthStorage(page);
+});
+
+const TOAST = '[data-sonner-toast]';
+const TOAST_ERREUR = '[data-sonner-toast][data-type="error"]';
+
+async function login(page: Page) {
+	await page.goto('/login');
+	await page.fill('#username', 'admin');
+	await page.fill('#password', 'admin123');
+	await page.click('button[type="submit"]');
+	await expect(page).toHaveURL('/');
+}
+
+/** Crée un compte à numéro unique par l'API ; rend son numéro. */
+async function creerCompte(page: Page, number: string): Promise<string> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/accounts', {
+			data: { number, name: `Toast E2E ${number}`, accountType: 'Asset', postable: true }
+		});
+		expect(res.ok(), `création de ${number} : ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	return number;
+}
+
+/** Fait échouer le chargement de la liste des comptes (erreur hors dialogue). */
+async function casserChargement(page: Page) {
+	await casserChargementAvec(page, () => 'Panne du serveur');
+}
+
+/** Fait répondre 500 à la lecture de la liste des comptes, avec le message donné (lu à chaque appel). */
+async function casserChargementAvec(page: Page, message: () => string) {
+	await page.route('**/api/v1/accounts?*', (route) =>
+		route.fulfill({
+			status: 500,
+			contentType: 'application/json',
+			body: JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: message() } })
+		})
+	);
+}
+
+test('1a. archivage en conflit : l’erreur reste dans le dialogue, sans toast, après 9 s', async ({
+	page
+}) => {
+	await login(page);
+	const number = await creerCompte(page, `98${Date.now().toString().slice(-6)}`);
+	await page.route('**/api/v1/accounts/*/archive', (route) =>
+		route.fulfill({
+			status: 409,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				error: { code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'conflit de version' }
+			})
+		})
+	);
+	await page.goto('/accounts');
+	await page.locator(`[data-testid="account-row-${number}-archive-button"]`).click();
+	await page.getByTestId('account-archive-dialog-confirm').click();
+
+	const alerte = page.getByTestId('account-archive-error');
+	// Texte du catalogue fr-CH de `accounts-error-stale` (le repli du code, plus court, n'est qu'un secours).
+	await expect(alerte).toContainText("La page n'est plus à jour. Rechargez-la avant de réessayer.");
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1a-archivage-conflit-t0.png'
+	});
+	await page.waitForTimeout(9000);
+	await expect(alerte).toBeVisible();
+	await expect(page.getByTestId('account-archive-dialog-confirm')).toBeVisible();
+	await expect(page.locator(TOAST)).toHaveCount(0);
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1a-archivage-conflit-9s.png'
+	});
+});
+
+test('1b. hors dialogue : le toast d’erreur reste 9 s, porte « Fermer », un clic le retire', async ({
+	page
+}) => {
+	await login(page);
+	await page.goto('/accounts');
+	await expect(page.getByTestId('account-create-button')).toBeVisible();
+	await casserChargement(page);
+	await page.reload();
+
+	const toast = page.locator(TOAST_ERREUR);
+	await expect(toast).toHaveCount(1);
+	await expect(toast).toHaveAttribute('aria-live', 'assertive');
+	await expect(toast.locator('[data-icon] .sr-only')).toHaveText('Erreur :');
+	const fermer = toast.getByRole('button', { name: 'Fermer' });
+	await expect(fermer).toBeVisible();
+	await page.mouse.move(0, 0);
+	await page.waitForTimeout(800); // l'animation d'entrée se termine
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1b-toast-erreur-t0.png'
+	});
+	await page.waitForTimeout(9000);
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1b-toast-erreur-9s.png'
+	});
+	await fermer.click();
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(0);
+});
+
+test('2. une réussite s’efface seule', async ({ page }) => {
+	await login(page);
+	const number = await creerCompte(page, `97${Date.now().toString().slice(-6)}`);
+	await page.goto('/accounts');
+	await page.locator(`[data-testid="account-row-${number}-archive-button"]`).click();
+	await page.getByTestId('account-archive-dialog-confirm').click();
+	const succes = page.locator('[data-sonner-toast][data-type="success"]');
+	await expect(succes).toHaveCount(1);
+	await expect(succes.locator('.sr-only')).toHaveCount(0);
+	// Écarter le pointeur : le survol suspend la minuterie (opening-balances.spec.ts).
+	await page.mouse.move(0, 0);
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/4-reussite-t0.png'
+	});
+	await expect(succes).toHaveCount(0, { timeout: 10000 });
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/4-reussite-6s.png'
+	});
+});
+
+test('3. au clavier : Alt+T, deux Tab, Entrée ferme le toast (le focus d’arrivée est consigné)', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Firefox : Alt+T ouvre le menu Outils.');
+	await login(page);
+	await page.goto('/accounts');
+	await expect(page.getByTestId('account-create-button')).toBeVisible();
+	await casserChargement(page);
+	await page.reload();
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
+
+	await page.keyboard.press('Alt+KeyT');
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Tab');
+	const fermer = page.locator(TOAST_ERREUR).getByRole('button', { name: 'Fermer' });
+	await expect(fermer).toBeFocused();
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/3-clavier-focus-fermer.png'
+	});
+	await page.keyboard.press('Enter');
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(0);
+
+	// Consigné, non exigé (C-5) : où va le focus après la fermeture.
+	const arrivee = await page.evaluate(() => {
+		const a = document.activeElement;
+		return a ? `${a.tagName.toLowerCase()}${a.id ? '#' + a.id : ''}` : 'aucun';
+	});
+	console.log(`98-7 focus après Entrée sur Fermer : ${arrivee}`);
+	test.info().annotations.push({ type: 'focus-apres-fermeture', description: arrivee });
+});
+
+test('4. la même erreur deux fois : un seul toast, toujours là après 9 s ; une autre erreur s’empile', async ({
+	page
+}) => {
+	await login(page);
+	await page.goto('/accounts');
+	await expect(page.getByTestId('account-create-button')).toBeVisible();
+	await casserChargementAvec(page, () => 'Panne A');
+	await page.getByTestId('account-show-archived-toggle').check();
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
+	// Même erreur : la liste est relue une seconde fois (décochage de la case).
+	await page.getByTestId('account-show-archived-toggle').uncheck();
+	await page.waitForTimeout(1000);
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
+	await page.mouse.move(0, 0);
+	await page.waitForTimeout(9000);
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
+});
+
+test('5. deux erreurs différentes s’empilent', async ({ page }) => {
+	await login(page);
+	await page.goto('/accounts');
+	await expect(page.getByTestId('account-create-button')).toBeVisible();
+	let texte = 'Panne A';
+	await casserChargementAvec(page, () => texte);
+	await page.getByTestId('account-show-archived-toggle').check();
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
+	texte = 'Panne B';
+	await page.getByTestId('account-show-archived-toggle').uncheck();
+	await expect(page.locator(TOAST_ERREUR)).toHaveCount(2);
+	await page.mouse.move(0, 0);
+	await page.waitForTimeout(800); // l'animation d'entrée se termine
+	await page.screenshot({
+		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/2-deux-erreurs.png'
+	});
+});
