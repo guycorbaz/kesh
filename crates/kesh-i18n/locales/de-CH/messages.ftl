@@ -542,6 +542,7 @@ journal-entries-reverse-blocked-credit-note = Diese Buchung gehört zu einer Gut
 journal-entries-reverse-blocked-supplier-invoice = Diese Buchung gehört zu einer Lieferantenrechnung: Sie wird auf der Rechnungsseite korrigiert, die angibt, was möglich ist.
 journal-entries-reverse-blocked-settlement = Diese Buchung ist eine Rechnungszahlung: Stornieren Sie die Zahlung auf der Rechnungsseite, die angibt, ob dies möglich ist.
 journal-entries-reverse-blocked-bank-match = Diese Buchung ist mit einer Banktransaktion abgeglichen: Heben Sie den Abgleich im Detail des Bankimports auf.
+journal-entries-reverse-blocked-vat-return = Diese Buchung ist die Abrechnungsbuchung einer MWST-Abrechnung: Heben Sie die Verbuchung in der Abrechnung auf, die angibt, ob dies möglich ist.
 journal-entries-reverse-blocked-account-archived = Ein Konto dieser Buchung wurde archiviert: Reaktivieren Sie es, um stornieren zu können.
 journal-entries-reverse-account-archived = Stornierung nicht möglich — archivierte(s) Konto/Konten: { $detail }. Reaktivieren Sie die betroffenen Konten.
 # Story 29-1b (#232) — Stornierung zu Beginn des folgenden Geschäftsjahres (Rechnungsabgrenzungen).
@@ -5902,6 +5903,8 @@ vat-return-notice-annual-reconciliation-filed = Die Jahresabstimmung { $year } i
 vat-return-notice-prescription-likely = Die Steuerperiode { $year } ist seit mehr als fünf Jahren abgelaufen: Die Forderung ist wahrscheinlich seit dem { $date } verjährt (Art. 42 Abs. 1 MWSTG), ausser bei Unterbrechung.
 vat-return-notice-prescription-absolute = Die Steuerperiode { $year } ist seit mehr als zehn Jahren abgelaufen: absolute Verjährung seit dem { $date } (Art. 42 Abs. 6 MWSTG).
 audit-log-action-vat-return-reopened = MWST-Abrechnung wieder geöffnet
+audit-log-action-vat-return-settled = MWST-Abrechnung verbucht
+audit-log-action-vat-return-settlement-cancelled = Verbuchung der MWST-Abrechnung aufgehoben
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.
 ## Story 84-5 — die Jahresabstimmung (Server: Ablehnungen, Hinweise, Name der XML-Datei)
@@ -6176,7 +6179,26 @@ vat-returns-documents-duplicate = Dieser Beleg ist dieser Einreichung bereits an
 vat-returns-documents-already-attached = Diese Datei war bereits als { $existing } angehängt: Sie bleibt unter dieser Art.
 vat-returns-documents-unknown-outcome = Die Antwort ist nicht eingetroffen. Prüfen Sie die Liste: Fehlt der Beleg dort, hängen Sie ihn erneut an (dieselbe Datei wird nie zweimal angehängt).
 # Story 84-6a — die Belege der Einreichung (API-Ablehnungen, Warnungen, Protokoll)
-error-vat-return-not-filed = Ein Beleg wird nur einer eingereichten Abrechnung beigefügt, nie einem Entwurf.
+error-vat-return-not-filed = Diese Abrechnung ist derzeit nicht eingereicht: Belege beifügen oder verbuchen ist nur bei einer eingereichten Abrechnung möglich.
+
+## Story tva4b-1 (Epic TVA-4b) — die Abrechnungsbuchung: Ablehnungen und Hinweise
+error-vat-return-already-settled = Diese Abrechnung ist bereits verbucht: Heben Sie ihre Verbuchung auf, um eine andere vorzunehmen.
+error-vat-return-not-settled = Diese Abrechnung ist nicht verbucht: Es gibt nichts aufzuheben.
+error-vat-settlement-paid = Die Zahlung dieser Abrechnung ist abgeglichen: Heben Sie zuerst diesen Abgleich auf, dann die Verbuchung.
+error-vat-settlement-later-version-settled = Die Version { $revision } dieser Abrechnung ist verbucht: Heben Sie zuerst deren Verbuchung auf.
+error-vat-settlement-method-not-served = Kesh verbucht noch keine Abrechnung nach der Saldosteuersatz- oder der Pauschalsteuersatzmethode.
+error-vat-settlement-nothing-to-post = Nichts zu verbuchen: Diese Abrechnung ändert keinen bereits verbuchten Betrag.
+error-vat-settlement-proposal-changed = Die vorgeschlagene Buchung hat sich seit der Anzeige geändert: Prüfen Sie den neuen Vorschlag und bestätigen Sie erneut.
+error-vat-settlement-account-missing = Kein verwendbares MWST-Abrechnungskonto: Bestimmen Sie im Kontenplan ein aktives, bebuchbares Konto mit der Rolle «MWST-Abrechnung».
+error-vat-settlement-rounding-account-missing = Die Rundung auf 5 Rappen hinterlässt eine Differenz: Wählen Sie das Konto dafür, oder bestimmen Sie das Konto für Rundungsdifferenzen in den Rechnungseinstellungen.
+error-vat-settlement-rounding-account-invalid = Dieses Konto kann die Rundungsdifferenz nicht aufnehmen: Wählen Sie ein aktives, bebuchbares Konto in Franken, das weder ein MWST-Konto noch das Abrechnungskonto ist.
+error-vat-settlement-date-unavailable = Kein Datum nach dem Ende der Periode erlaubt die Buchung: Die folgenden Geschäftsjahre sind abgeschlossen oder gesperrt. Öffnen Sie ein Geschäftsjahr oder wählen Sie ein Datum.
+vat-settlement-warning-date-moved = Das Ende der Periode ist abgeschlossen, gesperrt oder eingefroren: Die Buchung wird zum ersten freien Datum vorgeschlagen.
+vat-settlement-warning-date-outside-period = Das gewählte Datum liegt ausserhalb der Periode der Abrechnung.
+vat-settlement-warning-lines-mismatch = Die deklarierten Zeilen ergeben nicht den berechneten Betrag: Der Saldo des Abrechnungskontos wird von diesem Betrag abweichen.
+vat-settlement-warning-previous-not-settled = Die ersetzte Version wurde nie verbucht: Diese Buchung trägt die ganze Abrechnung.
+vat-settlement-warning-after-annual = Die Jahresabstimmung dieses Jahres ist verbucht und hat für diese Periode eine Differenz deklariert: Prüfen Sie, dass sie nicht doppelt gezählt wird.
+vat-settlement-warning-non-vat-account = Eine deklarierte MWST-Zeile betrifft ein Konto ohne MWST-Rolle: Die Buchung gleicht sie trotzdem auf diesem Konto aus.
 error-vat-document-too-large = Der Beleg überschreitet die Höchstgrösse von { $maxMib } MiB.
 error-vat-document-invalid-type = Der Inhalt des Belegs entspricht nicht seiner Art: Das gesendete XML muss ein wohlgeformtes XML sein, das PDF des Portals ein PDF, ein anderer Beleg ein PDF, ein PNG- oder JPEG-Bild oder ein wohlgeformtes XML.
 error-vat-return-document-not-found = Dieser Beleg existiert für diese Abrechnung nicht.

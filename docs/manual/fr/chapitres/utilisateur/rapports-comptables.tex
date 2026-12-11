@@ -655,7 +655,7 @@ La correction se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, d
 
 \paragraph{La correction, à sa vraie date.} Pendant la réouverture, écrivez ou corrigez les écritures \textbf{à leur date réelle dans la période}, comme toute écriture.
 
-\paragraph{Le décompte rectificatif.} Préparez ensuite le rectificatif depuis la version rouverte : Kesh fige un brouillon de la \textbf{période entière}, tiré du grand livre du jour, à l'arrondi de la version qu'il remplace. Son fichier XML porte le type \og{}2\fg{} (décompte rectificatif) et remplit la période entière, comme lors du premier dépôt. Kesh montre l'\textbf{écart}, chiffre par chiffre, entre la version remplacée et le rectificatif ; il ne le comptabilise pas. Supprimer le brouillon rectificatif laisse la période rouverte.
+\paragraph{Le décompte rectificatif.} Préparez ensuite le rectificatif depuis la version rouverte : Kesh fige un brouillon de la \textbf{période entière}, tiré du grand livre du jour, à l'arrondi de la version qu'il remplace. Son fichier XML porte le type \og{}2\fg{} (décompte rectificatif) et remplit la période entière, comme lors du premier dépôt. Kesh montre l'\textbf{écart}, chiffre par chiffre, entre la version remplacée et le rectificatif ; une fois le rectificatif déposé, cet écart se comptabilise (section~\ref{sec:decompte-tva-comptabiliser}). Supprimer le brouillon rectificatif laisse la période rouverte.
 
 \paragraph{Le dépôt du rectificatif.} Quand vous avez transmis le rectificatif au portail, enregistrez son dépôt comme celui d'un décompte ordinaire : la version précédente passe \og{}remplacée\fg{} et la période est de nouveau \textbf{gelée}. La version remplacée reste lisible, avec son fichier et ses pièces ; une écriture qu'elle seule comptait (dédatée pendant la réouverture, par exemple) n'est plus gelée par elle. Une correction peut à son tour se corriger : la dernière version déposée fait foi.
 
@@ -679,7 +679,7 @@ La correction se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, d
 
 \paragraph{À l'écran : après la concordance annuelle.} Si la concordance annuelle de l'année est déposée, la fenêtre de réouverture et le panneau, avant \emph{Préparer le rectificatif}, le rappellent ; l'avertissement de la réouverture montre ce que la concordance a déjà déclaré pour la période. Le bouton reste offert : à vous de ne pas déclarer deux fois la même différence (concordance annuelle : voir sa section).
 
-\paragraph{Limites.} Une réouverture ne s'annule pas sans déposer de rectificatif, ou la concordance annuelle de l'année : rouvrir par erreur laisse la période dégelée jusqu'à l'un de ces dépôts. La prescription est signalée, non contrôlée. L'écart n'est pas comptabilisé par Kesh : l'écriture de décompte viendra avec la comptabilisation du décompte. Les avertissements ne s'affichent qu'au geste qui les rend (réouverture, préparation, dépôt) : une relecture de la page ne les montre plus.
+\paragraph{Limites.} Une réouverture ne s'annule pas sans déposer de rectificatif, ou la concordance annuelle de l'année : rouvrir par erreur laisse la période dégelée jusqu'à l'un de ces dépôts. La prescription est signalée, non contrôlée. L'écart d'un rectificatif déposé se comptabilise par l'écriture de décompte du rectificatif, qui ne passe que la différence (section~\ref{sec:decompte-tva-comptabiliser}). Les avertissements ne s'affichent qu'au geste qui les rend (réouverture, préparation, dépôt) : une relecture de la page ne les montre plus.
 
 \subsubsection{La concordance annuelle}\label{sec:concordance-tva}
 
@@ -701,7 +701,7 @@ La correction se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, d
 
 \paragraph{Ce qui reste ouvert.} Rouvrir une période de l'année reste permis, y compris une période regelée par la concordance, pour corriger une erreur trouvée plus tard. Kesh avertit alors, avec les montants que la concordance a déjà déclarés pour la période : son rectificatif, qui reprend la période entière, pourrait les redéclarer. Après le dépôt, l'écran ajoute la colonne \emph{Déclaré par la concordance}, à côté de l'écart du moment, et marque une période modifiée depuis la concordance.
 
-\paragraph{Le paiement.} La différence se paie (ou se rembourse) avec le motif \og{}J\emph{année}\fg{}, par exemple \og{}J2025\fg{} ; Kesh ne la comptabilise pas. Le fichier envoyé et la confirmation du portail se joignent au dépôt comme pièces, depuis le panneau \emph{Pièces du dépôt} affiché sous le bandeau de la concordance déposée (section~\ref{sec:pieces-depot-tva}).
+\paragraph{Le paiement.} La différence se comptabilise comme un décompte, par son écriture de décompte (section~\ref{sec:decompte-tva-comptabiliser}) ; elle se paie (ou se rembourse) avec le motif \og{}J\emph{année}\fg{}, par exemple \og{}J2025\fg{}. Le fichier envoyé et la confirmation du portail se joignent au dépôt comme pièces, depuis le panneau \emph{Pièces du dépôt} affiché sous le bandeau de la concordance déposée (section~\ref{sec:pieces-depot-tva}).
 
 \paragraph{Limites.} Une période déposée hors de Kesh empêche la concordance ; une concordance sans différence ne se dépose pas ; l'import du type 3 au portail n'est pas confirmé par l'AFC.
 
@@ -726,6 +726,24 @@ Un décompte déposé garde ses \textbf{pièces} : le \textbf{fichier XML réell
 \paragraph{Télécharger.} \emph{Télécharger} remet la pièce sous son nom d'origine, octets identiques à ceux joints. Si Kesh répond que le fichier n'est plus la pièce conservée (absent ou altéré dans le dossier des documents), restaurez la sauvegarde complète, qui emporte les pièces (manuel d'administration, chapitre sur la sauvegarde et la restauration).
 
 \paragraph{Aucune suppression.} Le panneau n'offre aucun moyen de supprimer une pièce, et le rappelle : une pièce jointe par erreur reste ; joignez la bonne à côté.
+
+\subsubsection{Comptabiliser le décompte}\label{sec:decompte-tva-comptabiliser}
+
+\emph{(Depuis la version qui introduit la comptabilisation des décomptes. Les gestes ci-dessous passent par l'API, \texttt{/api/v1/vat-returns/\{id\}/settlement} ; l'écran les reprend.)}
+
+\paragraph{Ce que Kesh propose.} Un décompte \textbf{déposé} se comptabilise par une \textbf{écriture de décompte} que Kesh propose et que vous confirmez. Elle reprend ce que vous avez \textbf{déclaré} --- la TVA due et l'impôt préalable de l'instantané déposé, compte par compte --- et le passe au \textbf{compte de décompte TVA} (le compte actif et imputable qui porte le rôle \og{}Décompte TVA\fg{}) : les comptes de TVA due et d'impôt préalable sont soldés pour ce qui a été déclaré, et le solde créditeur du compte de décompte est le montant que vous devez à l'AFC (débiteur : un remboursement). Un écart entre le grand livre et ce qui a été déclaré reste sur les comptes de TVA, où la concordance le montre (section~\ref{sec:decompte-tva-concordance}). L'écriture est passée au journal des opérations diverses, sans code TVA ni compte analytique, avec un libellé comme « Décompte TVA du 01.07.2026 au 30.09.2026 ». Une ligne de TVA déclarée sur un compte qui n'a pas de rôle de TVA est soldée quand même sur ce compte, avec un avertissement.
+
+\paragraph{L'arrondi.} Si le décompte est arrondi aux 5~centimes, l'écart d'arrondi va sur le compte que vous choisissez ; Kesh propose le compte de différences d'arrondi des réglages de facturation. Sans compte d'arrondi utilisable, la comptabilisation est refusée tant qu'il reste un écart. Un compte d'arrondi archivé, non imputable, en devise, de TVA ou de décompte est refusé.
+
+\paragraph{La date.} Kesh propose la \textbf{fin de la période} (le 31~décembre pour une concordance annuelle). Si cette date tombe dans un exercice clôturé, hors de tout exercice, sous le verrou de période ou sous le gel d'un compte de l'écriture, il propose la première date libre et le dit. Le dépôt du décompte ne la déplace pas : l'écriture ne porte aucun code TVA. Vous pouvez choisir une autre date, par exemple dans l'exercice suivant ; une date hors de la période est permise, avec un avertissement, et les verrous la refusent comme pour toute écriture.
+
+\paragraph{Un rectificatif, une concordance : le seul delta.} L'écriture d'un \textbf{rectificatif} ne passe que la \textbf{différence} avec ce que les versions précédentes de la période ont déjà comptabilisé : si la version remplacée est comptabilisée, le rectificatif passe l'écart, compte par compte (arrondi compris) ; si elle ne l'a jamais été, le rectificatif passe tout, et Kesh le signale ; une version dont la comptabilisation a été annulée n'est plus déduite. Une \textbf{concordance annuelle} passe ses propres lignes, qui sont déjà la différence de l'année. \keshAttention\ \emph{Le rectificatif d'une période déjà couverte par une concordance comptabilisée n'est pas réduit de ce que la concordance a déclaré pour la période : Kesh l'avertit et donne ce montant, à vous de ne pas le compter deux fois.} Un décompte qui ne change aucun montant déjà passé n'a rien à comptabiliser.
+
+\paragraph{Une écriture qui appartient au décompte.} L'écriture de décompte ne se modifie, ne se supprime et ne se contre-passe pas depuis le journal, et ses lignes ne reçoivent pas de code TVA (le recodage ne la propose pas) : elle se corrige depuis le décompte. Le lettrage de ses lignes reste permis.
+
+\paragraph{Annuler la comptabilisation.} L'annulation \textbf{contre-passe} l'écriture de décompte, datée de l'écriture elle-même, dans son exercice ; la paire reste au journal et dans l'historique du décompte, qui redevient comptabilisable. Elle est refusée si le paiement du décompte est rapproché, ou si une version plus récente de la période est comptabilisée (annulez d'abord la plus récente), et les verrous s'y appliquent comme à toute contre-passation.
+
+\paragraph{Limites.} La méthode des taux de la dette fiscale nette et celle des taux forfaitaires ne sont pas encore comptabilisées : Kesh refuse la comptabilisation en le disant. L'écriture porte l'impôt déclaré, non le reste à payer après acomptes.
 
 \subsection{Codes TVA}\label{sec:codes-tva}
 

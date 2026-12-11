@@ -542,6 +542,7 @@ journal-entries-reverse-blocked-credit-note = Questa scrittura appartiene a una 
 journal-entries-reverse-blocked-supplier-invoice = Questa scrittura appartiene a una fattura fornitore: si corregge dalla scheda della fattura, che indica cosa è possibile.
 journal-entries-reverse-blocked-settlement = Questa scrittura è un pagamento di fattura: annulla il pagamento dalla scheda della fattura, che indica se è possibile.
 journal-entries-reverse-blocked-bank-match = Questa scrittura è riconciliata con una transazione bancaria: annulla la riconciliazione dal dettaglio dell'importazione bancaria.
+journal-entries-reverse-blocked-vat-return = Questa scrittura è la scrittura di rendiconto di un rendiconto IVA: annulla la contabilizzazione dal rendiconto, che indica se è possibile.
 journal-entries-reverse-blocked-account-archived = Un conto di questa scrittura è stato archiviato: riattivatelo per poterla stornare.
 journal-entries-reverse-account-archived = Impossibile stornare — conto/conti archiviato/i: { $detail }. Riattivate i conti interessati.
 # Story 29-1b (#232) — stornare all'inizio dell'esercizio successivo (ratei e risconti).
@@ -5903,6 +5904,8 @@ vat-return-notice-annual-reconciliation-filed = La concordanza annuale { $year }
 vat-return-notice-prescription-likely = Il periodo fiscale { $year } è terminato da più di cinque anni: il credito è probabilmente prescritto dal { $date } (art. 42 cpv. 1 LIVA), salvo interruzione.
 vat-return-notice-prescription-absolute = Il periodo fiscale { $year } è terminato da più di dieci anni: prescrizione assoluta dal { $date } (art. 42 cpv. 6 LIVA).
 audit-log-action-vat-return-reopened = Rendiconto IVA riaperto
+audit-log-action-vat-return-settled = Rendiconto IVA contabilizzato
+audit-log-action-vat-return-settlement-cancelled = Contabilizzazione del rendiconto IVA annullata
 # Story 84-3a — revisione del codice P1 (C-0-20)
 error-vat-return-stale-settings-changed = L'impostazione IVA dell'anno è cambiata dopo la bozza: ripristinatela prima del deposito, oppure eliminate la bozza e ricreatela secondo l'impostazione attuale.
 ## Story 84-5 — la concordanza annuale (server: rifiuti, avvisi, nome del file XML)
@@ -6177,7 +6180,26 @@ vat-returns-documents-duplicate = Questo documento è già allegato a questo dep
 vat-returns-documents-already-attached = Questo file era già allegato come { $existing }: vi resta con questo genere.
 vat-returns-documents-unknown-outcome = La risposta non è arrivata. Verificate l’elenco: se il documento non vi figura, allegatelo di nuovo (uno stesso file non si allega mai due volte).
 # Story 84-6a — i documenti del deposito (rifiuti dell'API, avvertenze, audit)
-error-vat-return-not-filed = Un documento si allega solo a un rendiconto depositato, mai a una bozza.
+error-vat-return-not-filed = Questo rendiconto non è depositato allo stato attuale: allegare un documento o contabilizzare si fa solo su un rendiconto depositato.
+
+## Story tva4b-1 (Epic TVA-4b) — la scrittura di rendiconto: rifiuti e avvisi
+error-vat-return-already-settled = Questo rendiconto è già contabilizzato: annulla la sua contabilizzazione per registrarne un'altra.
+error-vat-return-not-settled = Questo rendiconto non è contabilizzato: non c'è nulla da annullare.
+error-vat-settlement-paid = Il pagamento di questo rendiconto è riconciliato: annulla prima questa riconciliazione, poi la contabilizzazione.
+error-vat-settlement-later-version-settled = La versione { $revision } di questo rendiconto è contabilizzata: annulla prima la sua contabilizzazione.
+error-vat-settlement-method-not-served = Kesh non contabilizza ancora un rendiconto secondo il metodo delle aliquote saldo o delle aliquote forfettarie.
+error-vat-settlement-nothing-to-post = Nulla da contabilizzare: questo rendiconto non cambia alcun importo già registrato.
+error-vat-settlement-proposal-changed = La scrittura proposta è cambiata dalla sua visualizzazione: verifica la nuova proposta, poi conferma di nuovo.
+error-vat-settlement-account-missing = Nessun conto di rendiconto IVA utilizzabile: designa nel piano contabile un conto attivo e imputabile con il ruolo «Rendiconto IVA».
+error-vat-settlement-rounding-account-missing = L'arrotondamento a 5 centesimi lascia una differenza: scegli il conto su cui registrarla, o designa il conto delle differenze di arrotondamento nelle impostazioni di fatturazione.
+error-vat-settlement-rounding-account-invalid = Questo conto non può ricevere la differenza di arrotondamento: scegli un conto attivo, imputabile, in franchi, diverso dai conti IVA e dal conto di rendiconto.
+error-vat-settlement-date-unavailable = Nessuna data dopo la fine del periodo permette di registrare la scrittura: gli esercizi seguenti sono chiusi o bloccati. Apri un esercizio o scegli una data.
+vat-settlement-warning-date-moved = La fine del periodo è chiusa, bloccata o congelata: la scrittura è proposta alla prima data libera.
+vat-settlement-warning-date-outside-period = La data scelta è fuori dal periodo del rendiconto.
+vat-settlement-warning-lines-mismatch = Le righe dichiarate non corrispondono all'importo calcolato: il saldo del conto di rendiconto differirà da questo importo.
+vat-settlement-warning-previous-not-settled = La versione sostituita non è mai stata contabilizzata: questa scrittura porta tutto il rendiconto.
+vat-settlement-warning-after-annual = La riconciliazione annuale di quest'anno è contabilizzata e ha dichiarato una differenza per questo periodo: verifica che non sia contata due volte.
+vat-settlement-warning-non-vat-account = Una riga IVA dichiarata riguarda un conto senza ruolo IVA: la scrittura la salda comunque su questo conto.
 error-vat-document-too-large = Il documento supera la dimensione massima di { $maxMib } MiB.
 error-vat-document-invalid-type = Il contenuto del documento non corrisponde al suo genere: l'XML inviato deve essere un XML ben formato, il PDF del portale un PDF, un altro documento un PDF, un'immagine PNG o JPEG, o un XML ben formato.
 error-vat-return-document-not-found = Questo documento non esiste per questo rendiconto.
