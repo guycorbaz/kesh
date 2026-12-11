@@ -628,6 +628,39 @@ type Langue = (
     &'static str,
 );
 
+/// Par langue (même ordre que `langues`) : passif, produit, charge, filtre avec
+/// archivés, marque d'archivage.
+const AUTRES: [(&str, &str, &str, &str, &str); 4] = [
+    (
+        "Passif",
+        "Produit",
+        "Charge",
+        "Comptes actifs et archivés",
+        "(archivé)",
+    ),
+    (
+        "Passiv",
+        "Ertrag",
+        "Aufwand",
+        "Aktive und archivierte Konten",
+        "(archiviert)",
+    ),
+    (
+        "Passivo",
+        "Ricavo",
+        "Costo",
+        "Conti attivi e archiviati",
+        "(archiviato)",
+    ),
+    (
+        "Liability",
+        "Revenue",
+        "Expense",
+        "Active and archived accounts",
+        "(archived)",
+    ),
+];
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn le_pdf_suit_la_langue_comptable_et_le_pied_reste_francais(pool: MySqlPool) {
     let langues: [Langue; 4] = [
@@ -693,7 +726,28 @@ async fn le_pdf_suit_la_langue_comptable_et_le_pied_reste_francais(pool: MySqlPo
         .await;
         // Le nom du compte, saisi en neutre, sort tel quel.
         compte(&pool, &ctx, "1000", "XYZ", AccountType::Asset, None).await;
+        // Revue P1 (M1, L12) : un compte de chaque autre type et un compte archivé.
+        compte(&pool, &ctx, "2000", "PAS", AccountType::Liability, None).await;
+        compte(&pool, &ctx, "3000", "PRO", AccountType::Revenue, None).await;
+        compte(&pool, &ctx, "4000", "CHA", AccountType::Expense, None).await;
+        let ancien = compte(&pool, &ctx, "1090", "ANC", AccountType::Asset, None).await;
+        let a = accounts::find_by_id(&pool, ancien).await.unwrap().unwrap();
+        accounts::archive(&pool, ancien, a.version, ctx.user_id)
+            .await
+            .unwrap();
         let app = spawn_app(pool.clone()).await;
+        let (passif, produit, charge, filtre_archives, marque) = AUTRES[i];
+        let (_, _, pdf_a) = get_export(&app, &ctx.jwt, "?format=pdf&includeArchived=true").await;
+        let la = texte_pdf::lignes(&pdf_a);
+        assert_eq!(la[3], filtre_archives, "{la:?}");
+        for attendu in [
+            format!("2000 PAS {passif}"),
+            format!("3000 PRO {produit}"),
+            format!("4000 CHA {charge}"),
+            format!("1090 ANC {marque} {actif}"),
+        ] {
+            assert!(la.contains(&attendu), "{attendu} : {la:?}");
+        }
         let (_, h, pdf) = get_export(&app, &ctx.jwt, "?format=pdf").await;
         let l = texte_pdf::lignes(&pdf);
         assert_eq!(l[1], titre, "{l:?}");
@@ -787,7 +841,7 @@ async fn la_liste_et_la_modification_d_un_compte_sont_inchangees(pool: MySqlPool
     assert_eq!(r.status(), 200);
     let liste: serde_json::Value = r.json().await.unwrap();
     assert_eq!(liste.as_array().unwrap().len(), 1);
-    // `PUT /accounts/{id}` répond encore (la route statique `export` ne la capture pas).
+    // Non-régression : `PUT /accounts/{id}` répond toujours après l'ajout de la route.
     let r = app
         .client
         .put(app.url(&format!("/api/v1/accounts/{id}")))

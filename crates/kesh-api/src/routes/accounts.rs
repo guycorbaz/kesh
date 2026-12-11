@@ -534,7 +534,9 @@ pub async fn export_plan_comptable(
     Extension(current_user): Extension<CurrentUser>,
     Query(query): Query<ExportPlanQuery>,
 ) -> Result<Response, AppError> {
-    use crate::routes::reports::{render_csv_to_vec, reponse_binaire, resolve_type_slug};
+    use crate::routes::reports::{
+        nom_de_fichier_kesh, render_csv_to_vec, reponse_binaire, resolve_type_slug,
+    };
     use crate::services::rapports::FormatExport;
 
     let format = crate::routes::reports::validate_format(&query.format)?;
@@ -560,16 +562,11 @@ pub async fn export_plan_comptable(
         }
     };
 
-    let slug_type = crate::util::slugify_max(
+    let filename = nom_de_fichier_kesh(
         &resolve_type_slug(&state, locale, "chart-of-accounts"),
-        "report",
-        crate::util::LONGUEUR_MAX_SLUG_DE_TYPE,
-    );
-    let slug_societe = crate::util::slugify(&plan.nom_societe, "company");
-    let filename = format!(
-        "kesh-{slug_type}-{slug_societe}-{}.{}",
-        plan.date.format("%Y-%m-%d"),
-        format.extension()
+        &plan.nom_societe,
+        &plan.date.format("%Y-%m-%d").to_string(),
+        format.extension(),
     );
     reponse_binaire(format, body, &filename, locale)
 }

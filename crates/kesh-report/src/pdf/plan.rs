@@ -176,7 +176,9 @@ pub fn render_plan_comptable_pdf(
 
     for ligne in lignes {
         let pages_avant = builder.pages.len();
-        builder.ensure_space_for_row();
+        // Un titre de groupe (compte en gras) reste avec sa première ligne : jamais seul
+        // en bas de page (keep-with-next du builder).
+        builder.ensure_space_for_rows(if ligne.a_des_sous_comptes { 2.0 } else { 1.0 });
         if builder.pages.len() > pages_avant {
             // Page neuve : le builder n'a pas de crochet, l'en-tête est écrit ici.
             ecrire_en_tete_colonnes(&mut builder, labels);
@@ -358,6 +360,78 @@ mod tests {
         let l = texte_pdf::lignes(&pdf);
         assert_eq!(l[1], "Kontenplan");
         assert_eq!(l.last().unwrap(), "page 1 / 1");
+    }
+
+    /// Un LignePlan d'un type donné.
+    fn ligne_typee(numero: &str, nom: &str, t: AccountType) -> LignePlan {
+        LignePlan {
+            account_type: t,
+            ..ligne(0, numero, nom, false, false)
+        }
+    }
+
+    /// Revue P1, M1 : chaque type s'imprime avec son libellé ; intervertir
+    /// Passif et Charge (ou toute paire) rougit ce test.
+    #[test]
+    fn chaque_type_s_imprime_avec_son_libelle() {
+        let l = texte_pdf::lignes(&rendre(
+            &[
+                ligne_typee("1", "A", AccountType::Asset),
+                ligne_typee("2", "P", AccountType::Liability),
+                ligne_typee("3", "R", AccountType::Revenue),
+                ligne_typee("4", "C", AccountType::Expense),
+            ],
+            false,
+        ));
+        for attendu in ["1 A Actif", "2 P Passif", "3 R Produit", "4 C Charge"] {
+            assert!(l.iter().any(|x| x == attendu), "{attendu} absent : {l:?}");
+        }
+    }
+
+    /// Revue P1, L8 : le titre des propriétés du PDF est le titre du document.
+    #[test]
+    fn le_titre_des_proprietes_est_le_titre_du_plan() {
+        let pdf = rendre(&[], false);
+        let doc = lopdf::Document::load_mem(&pdf).expect("PDF lisible");
+        let info = doc.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let raw = doc
+            .get_dictionary(info)
+            .unwrap()
+            .get(b"Title")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_vec();
+        let titre = match raw.strip_prefix(&[0xFE, 0xFF]) {
+            Some(u) => String::from_utf16(
+                &u.chunks(2)
+                    .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap(),
+            None => raw.iter().map(|b| char::from(*b)).collect(),
+        };
+        assert_eq!(titre, "Plan comptable");
+    }
+
+    /// Revue P1, L2 : un titre de groupe n'est jamais la dernière ligne d'une page.
+    #[test]
+    fn un_titre_de_groupe_n_est_jamais_seul_en_bas_de_page() {
+        for k in 0..130 {
+            let mut lignes: Vec<LignePlan> = (0..k)
+                .map(|n| ligne(1, &format!("{}", 1000 + n), "Feuille", false, false))
+                .collect();
+            lignes.push(ligne(0, "GRP", "GROUPE", false, true));
+            lignes.push(ligne(1, "ENF", "Enfant", false, false));
+            let l = texte_pdf::lignes(&rendre(&lignes, false));
+            for (i, x) in l.iter().enumerate() {
+                // Le pied d'une page (« page n / m ») précède le contenu de la suivante.
+                if l.get(i + 1).is_some_and(|s| s.starts_with("page ")) && l.get(i + 2).is_some() {
+                    assert!(!x.contains("GROUPE"), "k={k} : titre seul en bas : {x}");
+                }
+            }
+            assert!(l.iter().any(|x| x.contains("ENF")));
+        }
     }
 
     #[test]

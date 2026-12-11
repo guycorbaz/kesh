@@ -1,5 +1,5 @@
 {
-  "commentaire": "Story 100-1, AC-4 : l'entrée (comptes dans l'ordre de l'API, par numéro) et la suite attendue (numéro, niveau) ECRITE A LA MAIN, lue par le test Rust (tests/plan_parite.rs) et par le test Vitest de buildAccountTree. Chaque côté se compare à cette suite, jamais à la sortie de l'autre. Sans cycle (écart assumé, voir la fiche).",
+  "commentaire": "Story 100-1, AC-4 : l'entrée (comptes dans l'ordre de l'API : par numéro entre frères ; 1100, qui n'est le frère d'aucun compte précédent, précède 1010 sans conséquence ; aucun groupe de frères n'est non trié ici, ce cas n'est couvert que par le test Rust `freres_dans_l_ordre_recu`) et la suite attendue (numéro, niveau) ECRITE A LA MAIN, lue par le test Rust (tests/plan_parite.rs) et par le test Vitest de buildAccountTree. Chaque côté se compare à cette suite, jamais à la sortie de l'autre. Sans cycle (écart assumé, voir la fiche).",
   "comptes": [
     { "id": 1, "number": "1", "name": "Actifs", "parentId": null, "active": true, "accountType": "Asset" },
     { "id": 2, "number": "10", "name": "Actifs circulants", "parentId": 1, "active": true, "accountType": "Asset" },

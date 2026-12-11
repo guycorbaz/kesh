@@ -1217,14 +1217,30 @@ pub(crate) fn reponse_binaire(
 /// Story 9-2b §util : `slugify` factorisé dans `crate::util` (réutilisé par
 /// `routes::exports::build_global_filename`).
 fn build_filename(type_slug: &str, company_name: &str, period: &ReportPeriod, ext: &str) -> String {
+    let period_start = period.start_date.format("%Y-%m-%d").to_string();
+    let period_end = period.end_date.format("%Y-%m-%d").to_string();
+    nom_de_fichier_kesh(
+        type_slug,
+        company_name,
+        &format!("{period_start}_{period_end}"),
+        ext,
+    )
+}
+
+/// `kesh-<type>-<société>-<suffixe>.<ext>` : le gabarit commun des fichiers
+/// exportés (rapports, plan comptable). Revue P1 (100-1, L10).
+pub(crate) fn nom_de_fichier_kesh(
+    type_slug: &str,
+    company_name: &str,
+    suffixe: &str,
+    ext: &str,
+) -> String {
     // Même borne du type que les rapports analytiques (Story 36-15) : aucun type de ces
     // rapports ne dépasse 20 caractères, le nom ne change donc pas pour eux.
     let slug_type =
         crate::util::slugify_max(type_slug, "report", crate::util::LONGUEUR_MAX_SLUG_DE_TYPE);
     let slug_company = crate::util::slugify(company_name, "company");
-    let period_start = period.start_date.format("%Y-%m-%d").to_string();
-    let period_end = period.end_date.format("%Y-%m-%d").to_string();
-    format!("kesh-{slug_type}-{slug_company}-{period_start}_{period_end}.{ext}")
+    format!("kesh-{slug_type}-{slug_company}-{suffixe}.{ext}")
 }
 
 // ===========================================================================
