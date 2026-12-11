@@ -408,7 +408,7 @@
 		/>
 		{#if fromInvalide}
 			<!-- La place est réservée : le message se pose dans la marge de la barre, la liste ne bouge pas (Q2). -->
-			<p id="invoice-date-from-error" class="absolute right-0 top-full mt-0.5 whitespace-nowrap text-xs text-error">
+			<p id="invoice-date-from-error" class="absolute left-0 top-full z-10 mt-0.5 w-full break-words text-xs leading-tight text-error">
 				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
 			</p>
 		{/if}
@@ -424,7 +424,7 @@
 			aria-describedby={toInvalide ? 'invoice-date-to-error' : undefined}
 		/>
 		{#if toInvalide}
-			<p id="invoice-date-to-error" class="absolute left-0 top-full mt-0.5 whitespace-nowrap text-xs text-error">
+			<p id="invoice-date-to-error" class="absolute left-0 top-full z-10 mt-0.5 w-full break-words text-xs leading-tight text-error">
 				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
 			</p>
 		{/if}

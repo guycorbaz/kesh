@@ -21,7 +21,7 @@
  * un champ de date écrit en `type="text"` ; un `<input type="date">` hors de `src/` (aucun).
  *
  * **Relevé du 2026-12-11, par cet extracteur** (périmètre : les `.svelte` de `frontend/src`, tests
- * exclus) : voir `TOTAL_LIGNES`, recompté depuis la source par le test « le total ».
+ * exclus) : voir `TOTAL_FICHIERS`, recompté depuis la source par le test « le total ».
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -186,7 +186,7 @@ describe('dates — les champs de date natifs sont un ensemble clos (98-6, FO6)'
 
 	it('le total : la table et le relevé disent le même nombre de fichiers (périmètre : .svelte de src, hors tests)', () => {
 		expect(Object.keys(DATES_NATIVES).length).toBe(relevé.length);
-		expect(relevé.length).toBe(TOTAL_LIGNES);
+		expect(relevé.length).toBe(TOTAL_FICHIERS);
 	});
 });
 
@@ -237,4 +237,4 @@ describe('dates — sondes positives de l’extracteur', () => {
 });
 
 /** 26 fichiers : 29 au `grep` (46 lignes), moins les pages des projets et des Factures et `/design-system` (le `grep` voit aussi le commentaire d'`onboarding`, qui porte de vrais champs). */
-const TOTAL_LIGNES = 26;
+const TOTAL_FICHIERS = 26;

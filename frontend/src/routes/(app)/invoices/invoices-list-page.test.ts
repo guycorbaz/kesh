@@ -238,7 +238,7 @@ describe('liste des factures — les filtres de date à la forme suisse (98-6)',
 		/** Depuis = 01.06.2026 posé, retapé illisible ; Jusqu'à = 01.03.2026 antérieur à l'ancienne valeur. */
 		async function etatIllisible() {
 			const r = render(Page);
-			await r.findByTestId('invoice-row-date');
+			await r.findAllByTestId('invoice-row-date');
 			await quitter(filtre('invoice-date-from', r), '1.6.2026');
 			await waitFor(() =>
 				expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ dateFrom: '2026-06-01' })),
@@ -262,9 +262,17 @@ describe('liste des factures — les filtres de date à la forme suisse (98-6)',
 		});
 
 		it('tri, page et recherche : aucune requête, l’adresse n’est pas écrite, la flèche du tri avance seule', async () => {
+			// 21 factures : la pagination existe, « Suivant » est cliquable.
+			const toutes = Array.from({ length: 21 }, (_, i) => i + 1);
+			vi.mocked(listInvoices).mockImplementation(async (q) => {
+				const { offset = 0, limit = 20 } = q ?? {};
+				return { items: toutes.slice(offset, offset + limit).map((id) => facture({ id })), total: toutes.length, offset, limit };
+			});
 			const r = await etatIllisible();
 			vi.mocked(goto).mockClear();
 			const avant = appels();
+			await fireEvent.click(await r.findByRole('button', { name: 'Suivant' }));
+			await tick();
 			await fireEvent.click(r.getByTestId('invoices-sort-total'));
 			await tick();
 			await taper(r.container.querySelector('#invoice-search') as HTMLInputElement, 'abc');
