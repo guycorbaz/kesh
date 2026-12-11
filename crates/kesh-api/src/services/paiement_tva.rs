@@ -106,6 +106,19 @@ pub fn comparaison_de(
         .map_err(|e| invariant(v, e))
 }
 
+/// La raison d'une pièce illisible, dite à l'utilisateur (message par défaut,
+/// en français ; les locales la choisissent par `$reason`) — jamais le code
+/// brut (revue de code P1, L4). `pdf_unreadable` et toute raison inconnue :
+/// le PDF illisible.
+pub fn raison_lisible(raison: &str) -> &'static str {
+    match raison {
+        "gone" => "le fichier est introuvable dans le dossier des documents",
+        "altered" => "le fichier a changé depuis qu’il a été joint",
+        "io" => "le dossier des documents n’a pas pu être lu",
+        _ => "le PDF n’a pas pu être décodé",
+    }
+}
+
 /// Les avertissements traduits (forme `Notice` de 84-4a).
 pub fn notices(avis: &[Avis]) -> Vec<Notice> {
     avis.iter()
@@ -136,7 +149,7 @@ pub fn notices(avis: &[Avis]) -> Vec<Notice> {
                 NOTICE_PAYMENT_DOCUMENT_UNREADABLE => format!(
                     "La pièce {} n’a pas pu être lue ({}) : Kesh n’en propose rien.",
                     texte("documentId"),
-                    texte("reason")
+                    raison_lisible(&texte("reason"))
                 ),
                 autre => autre.to_string(),
             };

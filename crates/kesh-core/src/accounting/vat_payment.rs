@@ -266,6 +266,11 @@ const SEPARATEURS_DE_MILLIERS: [char; 5] = ['\'', '’', '\u{00A0}', '\u{202F}',
 /// ou une apostrophe qui suit un chiffre, et non suivi d'un chiffre ni d'un
 /// `.`/`,` suivi d'un chiffre (une date n'est pas un montant). Le point des
 /// milliers n'est pas lu : ambigu, la proposition rend alors « aucun ».
+///
+/// L'espace ordinaire sépare aussi des mots d'un nombre (« Page 3 100.00 ») :
+/// un montant groupé par des espaces ordinaires rend **aussi** la lecture nue
+/// de son dernier groupe (`3100.00` et `100.00`), si bien que la proposition
+/// les dit ambigus, sauf égalité au montant calculé (revue de code P1, L2).
 pub fn montants_du_texte(ligne: &str) -> Vec<Decimal> {
     let c: Vec<char> = ligne.chars().collect();
     let mut montants = Vec::new();
@@ -276,8 +281,9 @@ pub fn montants_du_texte(ligne: &str) -> Vec<Decimal> {
             continue;
         }
         match lire_un_montant(&c, i) {
-            Some((valeur, fin)) => {
+            Some((valeur, fin, dernier_groupe)) => {
                 montants.push(valeur);
+                montants.extend(dernier_groupe);
                 i = fin;
             }
             None => i += 1,
@@ -300,8 +306,10 @@ fn debut_admis(c: &[char], i: usize) -> bool {
     !(colle && i >= 2 && c[i - 2].is_ascii_digit())
 }
 
-/// Le montant qui commence à `i` (un chiffre) et l'indice qui le suit.
-fn lire_un_montant(c: &[char], i: usize) -> Option<(Decimal, usize)> {
+/// Le montant qui commence à `i` (un chiffre), l'indice qui le suit et, pour
+/// un montant groupé par des espaces ordinaires, la lecture nue de son dernier
+/// groupe.
+fn lire_un_montant(c: &[char], i: usize) -> Option<(Decimal, usize, Option<Decimal>)> {
     let mut j = i;
     while j < c.len() && c[j].is_ascii_digit() {
         j += 1;
@@ -309,9 +317,9 @@ fn lire_un_montant(c: &[char], i: usize) -> Option<(Decimal, usize)> {
     let tete: String = c[i..j].iter().collect();
     // (a) partie entière nue.
     if tete.len() <= MONTANT_DU_CHIFFRES_ENTIERS_MAX
-        && let Some(r) = decimales(c, j, &tete)
+        && let Some((valeur, fin)) = decimales(c, j, &tete)
     {
-        return Some(r);
+        return Some((valeur, fin, None));
     }
     // (b) groupée par milliers, au même séparateur.
     if tete.len() > 3 {
@@ -336,7 +344,14 @@ fn lire_un_montant(c: &[char], i: usize) -> Option<(Decimal, usize)> {
     if k == j {
         return None;
     }
-    decimales(c, k, &entier)
+    let (valeur, fin) = decimales(c, k, &entier)?;
+    let dernier_groupe = if sep == ' ' {
+        let groupe: String = c[k - 3..k].iter().collect();
+        decimales(c, k, &groupe).map(|(v, _)| v)
+    } else {
+        None
+    };
+    Some((valeur, fin, dernier_groupe))
 }
 
 /// Le séparateur décimal à `k`, deux chiffres exactement, et la fin admise.
@@ -483,7 +498,8 @@ fn ajouter<T: PartialEq>(liste: &mut Vec<Candidat<T>>, c: Candidat<T>) {
 ///    [`MOTS_DU_MONTANT`] ou de la référence ; un seul → proposé ; plusieurs →
 ///    celui qui égale `|computed_amount_due|` s'il est seul, sinon ambigus ;
 /// 3. signe : une référence proposée → paiement ; sinon le signe du calcul ;
-/// 4. avertissements : [`notices_du_montant`] du montant proposé, l'absence de
+/// 4. avertissements : [`notices_du_montant`] du montant proposé (sans
+///    `VAT_RF_REFERENCE_MISSING` quand la référence est ambiguë), l'absence de
 ///    toute pièce, une notice par pièce illisible (`illisibles` :
 ///    `(document_id, raison)`).
 ///
@@ -635,11 +651,16 @@ pub fn proposer(
     // 4. Avertissements.
     let mut avis = Vec::new();
     if let Some(v) = montant.value {
-        avis.extend(notices_du_montant(
-            v,
-            reference.value.as_ref().map(|r| r.as_str()),
-            comparaison,
-        ));
+        avis.extend(
+            notices_du_montant(v, reference.value.as_ref().map(|r| r.as_str()), comparaison)
+                .into_iter()
+                // Une référence ambiguë n'est pas absente : ses candidates sont
+                // listées, l'utilisateur choisit (revue de code P1, L1).
+                .filter(|(code, _)| {
+                    *code != NOTICE_RF_REFERENCE_MISSING
+                        || reference.status == StatutProposition::NotFound
+                }),
+        );
     }
     if lectures.is_empty() && illisibles.is_empty() {
         avis.push((NOTICE_PAYMENT_NO_PORTAL_PDF, json!({})));

@@ -5925,7 +5925,12 @@ vat-return-notice-vat-amount-due-differs = The amount entered ({ $amountDue }) d
 vat-return-notice-vat-amount-due-equals-period-total = The amount entered ({ $amountDue }) is the period total: if the previous version is paid, only the difference ({ $computedAmountDue }) remains due.
 vat-return-notice-vat-rf-reference-missing = Amount to pay ({ $amountDue }) without an RF reference: reconciliation can only propose this payment by its amount.
 vat-return-notice-vat-payment-no-portal-pdf = No portal PDF is attached to this return: Kesh cannot propose anything. Enter the RF reference and the amount from the payment part of the portal PDF, or attach it to the filing.
-vat-return-notice-vat-payment-document-unreadable = Document { $documentId } could not be read ({ $reason }): Kesh proposes nothing from it.
+vat-return-notice-vat-payment-document-unreadable = Document { $documentId } could not be read ({ $reason ->
+        [gone] the file cannot be found in the documents folder
+        [altered] the file has changed since it was attached
+        [io] the documents folder could not be read
+       *[other] the PDF could not be decoded
+    }): Kesh proposes nothing from it.
 # Story 84-3a — code review P1 (C-0-20)
 error-vat-return-stale-settings-changed = The VAT setting of the year has changed since the draft: restore it before filing, or delete the draft and create it again under the current setting.
 ## Story 84-5 — the annual reconciliation (server: refusals, notices, XML file name)

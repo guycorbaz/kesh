@@ -247,12 +247,37 @@ fn sans_module_de_test(texte: &str) -> String {
     texte.to_string()
 }
 
+/// Le texte en minuscules, accents graves retirés (`` `vat_returns` ``), et
+/// chaque suite de blancs — continuation de chaîne Rust (`\` suivi d'un saut
+/// de ligne) comprise — réduite à une espace : `UPDATE\n   vat_returns` ou
+/// deux espaces ne passent pas sous le détecteur (revue de code P1, L6 :
+/// « détecter, c'est chercher LARGE »).
+fn normaliser(texte: &str) -> String {
+    let mut sortie = String::with_capacity(texte.len());
+    let mut car = texte.chars().filter(|c| *c != '`').peekable();
+    let mut blanc = false;
+    while let Some(c) = car.next() {
+        let est_blanc = c.is_whitespace()
+            || (c == '\\' && car.peek().is_some_and(|n| *n == '\n' || *n == '\r'));
+        if est_blanc {
+            if !blanc {
+                sortie.push(' ');
+            }
+            blanc = true;
+        } else {
+            sortie.extend(c.to_lowercase());
+            blanc = false;
+        }
+    }
+    sortie
+}
+
 /// Les sites qui **affectent** `rf_reference` ou `amount_due` de la table
 /// `vat_returns` : `(fichier relatif, fonction englobante)`.
 fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
     let mut sites = Vec::new();
     for (chemin, texte) in fichiers {
-        let bas = texte.to_lowercase();
+        let bas = normaliser(texte);
         for amorce in ["update vat_returns", "insert into vat_returns"] {
             let mut depuis = 0;
             while let Some(k) = bas[depuis..].find(amorce) {
@@ -338,6 +363,33 @@ fn t10_sonde_negative() {
             "kesh-db/src/factice.rs".to_string(),
             "ecrivain_pirate".to_string()
         )]
+    );
+}
+
+/// Revue de code P1, L6 : les blancs et les accents graves ne cachent pas un
+/// écrivain (saut de ligne, deux espaces, tabulation, continuation de chaîne).
+#[test]
+fn t10_sonde_negative_blancs_et_accents_graves() {
+    let factice = (
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/factice.rs"),
+        "fn saut() { sqlx::query(\"UPDATE\n    vat_returns SET rf_reference = ? WHERE id = ?\") }\n\
+         fn deux_espaces() { sqlx::query(\"UPDATE  vat_returns  SET  amount_due = ?\") }\n\
+         fn accents() { sqlx::query(\"UPDATE `vat_returns` SET `amount_due` = ?\") }\n\
+         fn tabulation() { sqlx::query(\"INSERT\tINTO vat_returns (rf_reference) VALUES (?)\") }\n\
+         fn continuation() { sqlx::query(\"UPDATE \\\n vat_returns SET rf_reference = NULL\") }\n\
+         fn autre_table() { sqlx::query(\"UPDATE\n  vat_returns_documents SET amount_due = ?\") }"
+            .to_string(),
+    );
+    let fonctions: Vec<String> = ecrivains(&[factice]).into_iter().map(|(_, f)| f).collect();
+    assert_eq!(
+        fonctions,
+        vec![
+            "accents",
+            "continuation",
+            "deux_espaces",
+            "saut",
+            "tabulation"
+        ]
     );
 }
 

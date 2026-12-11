@@ -154,6 +154,20 @@ fn t4_candidats_imbriques_tous_rendus() {
 }
 
 #[test]
+fn t4_deux_references_collees_sur_une_ligne() {
+    // Revue de code P1, L3 : la seconde référence, imprimée par groupes juste
+    // après la première, est lue comme groupes de la première ; elle doit
+    // être essayée à son tour, et les deux rendues.
+    let a = "RF18539007547034";
+    let b = CreditorReference::parse(&avec_controle("1234567")).unwrap();
+    let texte = format!("RF18 5390 0754 7034 {}", b.formatted());
+    assert_eq!(
+        trouvees(&texte),
+        vec![a.to_string(), b.as_str().to_string()]
+    );
+}
+
+#[test]
 fn t4_groupe_au_dela_de_25_non_lu() {
     // 16 + 4 = 20, puis un groupe de 6 porterait à 26 : non lu, la référence
     // de 16 caractères reste trouvée.

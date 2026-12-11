@@ -112,7 +112,9 @@ impl CreditorReference {
     /// les concaténations des groupes `1..k` que [`Self::parse`] accepte sont
     /// rendues — un groupe n'est jamais coupé, et aucune n'est choisie : une
     /// référence suivie de chiffres peut valider une concaténation plus longue
-    /// par hasard (une fois sur 97), l'appelant dit alors l'ambiguïté.
+    /// par hasard (une fois sur 97), l'appelant dit alors l'ambiguïté. Un
+    /// groupe lu qui commence par `RF` est aussi essayé comme début d'une
+    /// autre référence.
     pub fn trouver_dans(texte: &str) -> Vec<CreditorReference> {
         let car: Vec<char> = texte.chars().collect();
         let mut trouvees: Vec<CreditorReference> = Vec::new();
@@ -129,7 +131,6 @@ impl CreditorReference {
             let mut groupes: Vec<String> = Vec::new();
             let mut total = 0usize;
             let mut j = i;
-            let mut fin = i + 1;
             loop {
                 let g_debut = j;
                 while j < car.len() && car[j].is_ascii_alphanumeric() {
@@ -141,7 +142,6 @@ impl CreditorReference {
                 }
                 total += longueur;
                 groupes.push(car[g_debut..j].iter().collect());
-                fin = j;
                 // Un seul blanc (hors saut de ligne), suivi d'un groupe.
                 if j + 1 < car.len() && est_separateur(car[j]) && car[j + 1].is_ascii_alphanumeric()
                 {
@@ -159,7 +159,12 @@ impl CreditorReference {
                     trouvees.push(r);
                 }
             }
-            i = fin.max(i + 1);
+            // La recherche reprend juste après ce `RF`, non après les groupes
+            // lus : un groupe lu qui commence lui-même par `RF` (une seconde
+            // référence sur la même ligne) est essayé à son tour (revue de
+            // code P1, L3) — deux références rendues, l'appelant dit
+            // l'ambiguïté.
+            i += 2;
         }
         trouvees
     }

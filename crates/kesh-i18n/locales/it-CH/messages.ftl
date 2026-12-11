@@ -5920,7 +5920,12 @@ vat-return-notice-vat-amount-due-differs = L'importo inserito ({ $amountDue }) d
 vat-return-notice-vat-amount-due-equals-period-total = L'importo inserito ({ $amountDue }) è il totale del periodo: se la versione precedente è pagata, resta dovuta solo la differenza ({ $computedAmountDue }).
 vat-return-notice-vat-rf-reference-missing = Importo da pagare ({ $amountDue }) senza riferimento RF: la riconciliazione potrà proporre questo pagamento solo in base all'importo.
 vat-return-notice-vat-payment-no-portal-pdf = Nessun PDF del portale è allegato a questo rendiconto: Kesh non può proporre nulla. Inserisca riferimento RF e importo dalla sezione pagamento del PDF del portale, oppure lo alleghi al deposito.
-vat-return-notice-vat-payment-document-unreadable = Il documento { $documentId } non ha potuto essere letto ({ $reason }): Kesh non ne propone nulla.
+vat-return-notice-vat-payment-document-unreadable = Il documento { $documentId } non ha potuto essere letto ({ $reason ->
+        [gone] il file non si trova nella cartella dei documenti
+        [altered] il file è cambiato da quando è stato allegato
+        [io] la cartella dei documenti non ha potuto essere letta
+       *[other] il PDF non ha potuto essere decodificato
+    }): Kesh non ne propone nulla.
 # Story 84-3a — revisione del codice P1 (C-0-20)
 error-vat-return-stale-settings-changed = L'impostazione IVA dell'anno è cambiata dopo la bozza: ripristinatela prima del deposito, oppure eliminate la bozza e ricreatela secondo l'impostazione attuale.
 ## Story 84-5 — la concordanza annuale (server: rifiuti, avvisi, nome del file XML)

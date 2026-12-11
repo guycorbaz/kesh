@@ -127,7 +127,6 @@ fn t5_montants_du_texte() {
     for (ligne, attendu) in [
         ("CHF 1'234.55", dec!(1234.55)),
         ("1’234.55", dec!(1234.55)),
-        ("1 234,55", dec!(1234.55)),
         ("1\u{202F}234.55", dec!(1234.55)),
         ("1\u{00A0}234.55", dec!(1234.55)),
         ("1234.55", dec!(1234.55)),
@@ -150,6 +149,42 @@ fn t5_montants_du_texte() {
         montants_du_texte("Montant 10.00 et 20,50"),
         vec![dec!(10.00), dec!(20.50)]
     );
+    // Revue de code P1, L2 : l'espace ordinaire peut séparer un mot de son
+    // nombre (« Page 3 », « Ziffer 2 ») ; le groupement rend aussi la lecture
+    // nue du dernier groupe, pour que la proposition dise l'ambiguïté.
+    assert_eq!(
+        montants_du_texte("Page 3 100.00"),
+        vec![dec!(3100.00), dec!(100.00)]
+    );
+    assert_eq!(
+        montants_du_texte("1 234,55"),
+        vec![dec!(1234.55), dec!(234.55)]
+    );
+    assert_eq!(
+        montants_du_texte("Total 1 234 567.00"),
+        vec![dec!(1234567.00), dec!(567.00)]
+    );
+}
+
+#[test]
+fn t8_espace_groupe_ambigu_sauf_egalite() {
+    // « Ziffer 2 450.00 » : 2450.00 ou 450.00 — ambigus sans égalité au calcul…
+    let page = format!("{REF_A}\nZiffer 2 450.00 CHF");
+    let p = proposer(
+        &[piece(1, None, &[&page])],
+        &[],
+        &comparaison_initiale(dec!(9)),
+    );
+    assert_eq!(p.montant.status, StatutProposition::Ambiguous);
+    assert_eq!(p.montant.value, None);
+    // …et départagés par le calcul quand l'un l'égale.
+    let p = proposer(
+        &[piece(1, None, &[&page])],
+        &[],
+        &comparaison_initiale(dec!(450)),
+    );
+    assert_eq!(p.montant.status, StatutProposition::Proposed);
+    assert_eq!(p.montant.value, Some(dec!(450.00)));
 }
 
 // ---------------------------------------------------------------------------
@@ -426,6 +461,47 @@ fn t8_deux_references_ambigues() {
     assert!(p.montant.matches_computed);
     // Sans référence proposée, le signe suit le calcul (positif).
     assert_eq!(p.montant.direction, Direction::Payment);
+    // Revue de code P1, L1 : une référence ambiguë n'est pas absente — aucune
+    // `VAT_RF_REFERENCE_MISSING` (le montant égale le calcul : aucune notice).
+    assert!(p.avis.is_empty(), "{:?}", p.avis);
+}
+
+#[test]
+fn t8_deux_references_sur_une_ligne_ambigues() {
+    // Revue de code P1, L3 : deux références collées sur une ligne.
+    let b = CreditorReference::parse(&ref_b()).unwrap();
+    let page = format!(
+        "Référence RF18 5390 0754 7034 {}\nMontant 50.00",
+        b.formatted()
+    );
+    let p = proposer(
+        &[piece(1, None, &[&page])],
+        &[],
+        &comparaison_initiale(dec!(50)),
+    );
+    assert_eq!(p.reference.status, StatutProposition::Ambiguous);
+    assert_eq!(p.reference.candidates.len(), 2);
+}
+
+#[test]
+fn t8_reference_absente_signalee() {
+    // Aucune référence, montant de la QR-facture positif : l'absence est dite.
+    let c = comparaison_initiale(dec!(80));
+    let p = proposer(
+        &[piece(
+            1,
+            Some(QrLue {
+                reference_scor: None,
+                amount: Some(dec!(80.00)),
+            }),
+            &[],
+        )],
+        &[],
+        &c,
+    );
+    assert_eq!(p.reference.status, StatutProposition::NotFound);
+    assert_eq!(p.montant.value, Some(dec!(80.00)));
+    assert_eq!(codes(&p.avis), vec![NOTICE_RF_REFERENCE_MISSING]);
 }
 
 #[test]

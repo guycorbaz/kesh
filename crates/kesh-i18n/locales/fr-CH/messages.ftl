@@ -6017,7 +6017,12 @@ vat-return-notice-vat-amount-due-differs = Le montant saisi ({ $amountDue }) dif
 vat-return-notice-vat-amount-due-equals-period-total = Le montant saisi ({ $amountDue }) est le total de la période : si la version précédente est payée, seule la différence ({ $computedAmountDue }) reste due.
 vat-return-notice-vat-rf-reference-missing = Montant à payer ({ $amountDue }) sans référence RF : le rapprochement ne pourra proposer ce paiement que par son montant.
 vat-return-notice-vat-payment-no-portal-pdf = Aucun PDF du portail n’est joint à ce décompte : Kesh ne peut rien proposer. Saisissez la référence RF et le montant depuis la partie paiement du PDF du portail, ou joignez-le au dépôt.
-vat-return-notice-vat-payment-document-unreadable = La pièce { $documentId } n’a pas pu être lue ({ $reason }) : Kesh n’en propose rien.
+vat-return-notice-vat-payment-document-unreadable = La pièce { $documentId } n’a pas pu être lue ({ $reason ->
+        [gone] le fichier est introuvable dans le dossier des documents
+        [altered] le fichier a changé depuis qu’il a été joint
+        [io] le dossier des documents n’a pas pu être lu
+       *[other] le PDF n’a pas pu être décodé
+    }) : Kesh n’en propose rien.
 # Story 84-3a — revue de code P1 (C-0-20)
 error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.
 ## Story 84-5 — la concordance annuelle (serveur : refus, notices, nom du fichier XML)

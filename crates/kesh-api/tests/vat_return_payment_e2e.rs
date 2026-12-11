@@ -507,6 +507,19 @@ async fn t13_rouvert_remplace_et_rectificatif(pool: MySqlPool) {
     .await;
     assert_eq!(codes(&b), vec!["VAT_RF_REFERENCE_MISSING".to_string()]);
     assert_eq!(b["rfReference"], Value::Null);
+    // Revue de code P1, L7 : un rectificatif dont la version remplacée manque
+    // (invariant rompu à la main) — le détail se rend, comme avant la story,
+    // l'échéance et le statut du paiement à `null` ; jamais un `500`.
+    sqlx::query("UPDATE vat_returns SET supersedes_id = NULL WHERE id = ?")
+        .bind(r2)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let d2 = detail(&m.c, r2).await;
+    assert_eq!(d2["kind"], "correction", "{d2}");
+    assert_eq!(d2["paymentStatus"], Value::Null, "{d2}");
+    assert_eq!(d2["paymentDueDate"], Value::Null, "{d2}");
+    assert_eq!(d2["interestFrom"], Value::Null, "{d2}");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -737,6 +750,10 @@ async fn t16_proposition(pool: MySqlPool) {
         codes(&p),
         vec!["VAT_PAYMENT_DOCUMENT_UNREADABLE".to_string()]
     );
+    // Revue de code P1, L4 : le message dit la raison, jamais son code brut.
+    let message = |p: &Value| p["notices"][0]["message"].as_str().unwrap().to_string();
+    assert!(message(&p).contains("le PDF n’a pas pu être décodé"), "{p}");
+    assert!(!message(&p).contains("pdf_unreadable"), "{p}");
     // Le fichier retiré du dossier : `gone`.
     let chemin_stocke: String =
         sqlx::query_scalar("SELECT storage_path FROM vat_return_documents WHERE id = ?")
@@ -748,6 +765,11 @@ async fn t16_proposition(pool: MySqlPool) {
     let (s, p) = get(&m.c, &proposition_chemin(id)).await;
     assert_eq!(s, 200, "{p}");
     assert_eq!(p["documents"][0]["reason"], "gone");
+    assert!(
+        message(&p).contains("le fichier est introuvable dans le dossier des documents"),
+        "{p}"
+    );
+    assert!(!message(&p).contains("(gone)"), "{p}");
     // Aucune trace écrite par la route (seule la pièce jointe en a écrit une).
     assert_eq!(nombre_de_traces(&pool).await, apres_piece);
     assert_eq!(apres_piece, avant_pieces + 1, "la seule pièce jointe trace");

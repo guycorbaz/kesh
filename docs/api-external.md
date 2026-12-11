@@ -3191,7 +3191,11 @@ francs** prime ; sinon les montants du texte des seules pages qui portent une r�
 RF (la partie paiement), sur les lignes qui nomment un montant ou la référence. Chaque
 valeur a un `status` : `proposed` (une seule trouvée, ou, pour un montant, la seule égale
 au montant calculé — `matchesComputed`), `ambiguous` (plusieurs, toutes dans
-`candidates`, aucune proposée) ou `not_found`. Le PDF ne porte pas de signe : une
+`candidates`, aucune proposée) ou `not_found`. Deux références écrites sur une même ligne
+sont toutes deux lues (`ambiguous`) ; un montant groupé par des espaces ordinaires
+(`2 450.00`) se lit aussi par son dernier groupe (`450.00`), l'espace pouvant séparer un
+mot de son nombre : les deux candidats sont `ambiguous`, sauf égalité de l'un au montant
+calculé. Le PDF ne porte pas de signe : une
 référence proposée vaut paiement (positif) ; sinon le signe du montant calculé
 (`direction` : `payment` ou `refund`). `200 { vatReturnId, version, current: {
 rfReference, amountDue }, comparison: { basis, computedAmountDue, periodTotal },
@@ -3199,7 +3203,8 @@ rfReference: { status, value, formatted, source, documentId, candidates }, amoun
 status, value, direction, source, documentId, matchesComputed, candidates }, documents: [{
 documentId, originalFilename, read, reason }], notices }` — `source` : `qr_bill` ou
 `text` ; `reason` d'une pièce non lue : `gone` (fichier absent), `altered` (empreinte
-différente), `io`, `pdf_unreadable` ; `notices` : celles du montant proposé, plus
+différente), `io`, `pdf_unreadable` ; `notices` : celles du montant proposé (sans
+`VAT_RF_REFERENCE_MISSING` quand la référence est `ambiguous`), plus
 `VAT_PAYMENT_NO_PORTAL_PDF` (aucune pièce du portail) et
 `VAT_PAYMENT_DOCUMENT_UNREADABLE` (`params { documentId, reason }`). Refus : `404` ;
 `409 VAT_RETURN_NOT_FILED` (brouillon). Une pièce illisible ne rend jamais d'erreur. La
@@ -3208,7 +3213,8 @@ rendue.
 
 **Échéance et statut du paiement** — trois champs du décompte (`GET /vat-returns/{id}`
 et toute réponse qui le rend), calculés à la lecture au jour de Zurich, jamais stockés ;
-`null` pour un brouillon. Le montant qui les fixe est le montant confirmé s'il est posé,
+`null` pour un brouillon (et pour un rectificatif dont la version remplacée manque, un
+invariant rompu, pour que le détail se rende). Le montant qui les fixe est le montant confirmé s'il est posé,
 sinon le montant calculé. `paymentDueDate` : pour un montant dû, l'échéance de remise de
 la période (60 jours après sa fin, le dernier jour de février de l'année suivante en
 périodicité annuelle ; un rectificatif garde celle de sa période) ; pour un remboursement,

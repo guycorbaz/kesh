@@ -826,7 +826,9 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-84b/e84b3/` (`core-rouge`, `core-1`,
   **195, 186, 200, 159, 200, « quarante-sept »** — chacun recompté par la garde au gate (voir plus bas).
   Recompte lexical du point (vi) (`retry_` dans le corps des handlers `SansEcritureAuJournal`, script jetable) :
   50 sites, contre 46 écrits — le motif compte aussi des faux positifs (`retry_after`…) ; le chiffre écrit est
-  augmenté de un, l'écart est signalé comme issue (ci-dessous), non corrigé ici.
+  augmenté de un, l'écart est signalé comme issue au registre des issues de l'epic tenu par l'orchestrateur
+  (point (vi) tenu par aucun test, à recompter par un détecteur ou à retirer), non corrigé ici. *(Phrase corrigée à
+  la revue de code P1, L5 : elle renvoyait à une issue « ci-dessous » qui n'y figurait pas.)*
 - `docs/manual/fr/chapitres/administration/securite.tex:107` : « 185 des 194 routes à verbe mutant » et
   « 185 + 4 + 5 = 194 » → **186 des 195** et **186 + 4 + 5 = 195** ; `:113` : item des décomptes déposés,
   complété (deux routes, rangs, `vat_return.payment_set`).
@@ -1083,3 +1085,40 @@ Modifiés :
   la garde — et `securite.tex:107` à 186/195). Tests d'abord (kesh-core rouge à la compilation, puis vert),
   code, docs ; choix C-3-22 à C-3-26 ; mutations jouées (Completion Notes). Gates réels au Dev Agent Record.
   Statut `review`.
+
+- 2026-12-11 — **Revue de code P1** (passe complète, modèle A ; remédiation par l'agent de l'epic). Rapport :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW** — rien de rejeté, rien renvoyé en issue par cette passe ; chaque
+  prémisse vérifiée au code avant correction.
+  - **M1** (T17 non joué, T8 cochée) : T17 joué avec la `libpdfium.so` extraite de l'image publiée
+    (`LD_LIBRARY_PATH`, `--run-ignored only`, place 2) : **1/1 vert** (journal `e84b3/t17.log`) — le texte réel
+    de pdfium donne la référence et le montant proposés. La case T8 est désormais vraie. La CI n'a toujours pas
+    libpdfium (issue déjà au registre de l'orchestrateur).
+  - **L1** : `proposer` n'émet plus `VAT_RF_REFERENCE_MISSING` quand la référence est `ambiguous` (seulement si
+    elle est `not_found`) ; test T8 complété (`t8_deux_references_ambigues`) et `t8_reference_absente_signalee`.
+  - **L2** : un montant groupé par des **espaces ordinaires** rend aussi la lecture nue de son dernier groupe
+    (« Page 3 100.00 » → 3100.00 et 100.00), donc `ambiguous` sauf égalité au montant calculé ; les séparateurs
+    `'`, `’`, U+00A0, U+202F restent univoques. Tests T5 (« 3 100.00 », « 1 234,55 », « 1 234 567.00 ») et
+    `t8_espace_groupe_ambigu_sauf_egalite`. Écart à la lettre de T5 de la fiche (« 1 234,55 » → un seul
+    montant) : assumé, la fiche n'est pas réécrite.
+  - **L3** : `trouver_dans` reprend la recherche juste après chaque `RF` (et non après les groupes lus) : une
+    seconde référence collée sur la ligne est rendue → `ambiguous`. Tests `t4_deux_references_collees_sur_une_ligne`
+    et `t8_deux_references_sur_une_ligne_ambigues`.
+  - **L4** : message de `VAT_PAYMENT_DOCUMENT_UNREADABLE` lisible par raison (sélecteur Fluent sur `$reason`, quatre
+    locales ; défaut français `paiement_tva::raison_lisible`), jamais le code brut ; clé inscrite à
+    `SELECTEURS_RESOLUS_COTE_SERVEUR` (`kesh-i18n/src/loader.rs`, le message est résolu côté serveur, aucun écran
+    ne lit la clé) ; T16 vérifie le message pour `pdf_unreadable` et `gone`.
+  - **L5** : phrase du Dev Agent Record qui renvoyait à une issue « ci-dessous » absente, corrigée (issue au
+    registre de l'orchestrateur).
+  - **L6** : détecteur d'écrivains de T10 normalisé (blancs réduits, continuation `\` + saut de ligne, accents
+    graves retirés) ; sonde `t10_sonde_negative_blancs_et_accents_graves`.
+  - **L7** : le détail d'un rectificatif dont la version remplacée manque rend l'échéance et le statut à `null`
+    au lieu d'un `500` (tolérance de `delta_du_depot`) ; T13 complété. **Mutation jouée** : sans le correctif,
+    T13 rougit (`500`, journal `e84b3/mut-L7.log`).
+  - Propagation grepée : `docs/api-external.md` (deux références sur une ligne, groupement par espaces, notice
+    absente si `ambiguous`, `null` du rectificatif sans remplacée) ; aucun manuel concerné.
+  - **Gates réellement passés** (place 2, kesh-mariadb-dev4) : `cargo fmt --check` vert ; clippy workspace
+    `-D warnings` vert (`clippy-p1`) ; kesh-core **970/970** (`core-p1`) ; nextest complète `review-p1` : 8926,
+    **1 échec** (garde `no_new_select_expression_reaches_the_frontend_dictionary`, sélecteur neuf de L4 non
+    inscrit) → inscrit, kesh-i18n 43/43 (`i18n-p1`), puis nextest complète **`review-p1-final` : 8926 exécutés,
+    8926 passés, 29 ignorés** ; frontend `review-p1` : check (0 erreur), lint-i18n-ownership, test:unit
+    **507 fichiers / 8925 tests**, build — verts. E2E : non lancé (aucun écran changé).

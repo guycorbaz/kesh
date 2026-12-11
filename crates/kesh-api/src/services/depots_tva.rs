@@ -763,7 +763,8 @@ pub struct DetailDuDepot {
     /// brouillon, une concordance annuelle ou un montant nul.
     pub payment_due_date: Option<NaiveDate>,
     /// Story tva4b-3 (AC-22, AC-23) : `open`, `paid`, `overdue` ou
-    /// `nothing_due` ; `null` pour un brouillon.
+    /// `nothing_due` ; `null` pour un brouillon (ou un rectificatif dont la
+    /// version remplacée manque, invariant rompu).
     pub payment_status: Option<&'static str>,
     /// Story tva4b-3 (AC-22, AC-23) : le premier jour de retard (`overdue`
     /// seulement) ; Kesh ne calcule aucun intérêt.
@@ -871,7 +872,11 @@ async fn detail_de(
     // Story tva4b-3 (AC-23) : l'échéance et le statut du paiement, calculés à
     // la lecture au jour de Zurich de l'horloge de l'application (la `Lecture`
     // porte `state.horloge`), jamais stockés ; trois `null` pour un brouillon.
-    let paiement = if v.status()? == VatReturnStatus::Draft {
+    // Un rectificatif dont la version remplacée manque (un invariant rompu) :
+    // trois `null` aussi, comme `delta_du_depot` le tolère — la lecture du
+    // détail n'échoue pas là où elle se rendait avant (revue de code P1, L7).
+    let sans_remplacee = v.kind()? == VatReturnKind::Correction && remplacee.is_none();
+    let paiement = if v.status()? == VatReturnStatus::Draft || sans_remplacee {
         None
     } else {
         let comparaison = paiement_tva::comparaison_de(v, remplacee.as_ref())?;

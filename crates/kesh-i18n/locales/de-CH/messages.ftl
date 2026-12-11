@@ -5919,7 +5919,12 @@ vat-return-notice-vat-amount-due-differs = Der erfasste Betrag ({ $amountDue }) 
 vat-return-notice-vat-amount-due-equals-period-total = Der erfasste Betrag ({ $amountDue }) ist der Gesamtbetrag der Periode: Ist die vorherige Version bezahlt, bleibt nur die Differenz ({ $computedAmountDue }) geschuldet.
 vat-return-notice-vat-rf-reference-missing = Zu zahlender Betrag ({ $amountDue }) ohne RF-Referenz: Der Abgleich kann diese Zahlung nur über ihren Betrag vorschlagen.
 vat-return-notice-vat-payment-no-portal-pdf = Dieser Abrechnung ist kein PDF aus dem Portal beigefügt: Kesh kann nichts vorschlagen. Erfassen Sie RF-Referenz und Betrag aus dem Zahlteil des PDF aus dem Portal, oder fügen Sie es der Einreichung bei.
-vat-return-notice-vat-payment-document-unreadable = Der Beleg { $documentId } konnte nicht gelesen werden ({ $reason }): Kesh schlägt daraus nichts vor.
+vat-return-notice-vat-payment-document-unreadable = Der Beleg { $documentId } konnte nicht gelesen werden ({ $reason ->
+        [gone] die Datei ist im Dokumentenordner nicht auffindbar
+        [altered] die Datei hat sich seit dem Beifügen verändert
+        [io] der Dokumentenordner konnte nicht gelesen werden
+       *[other] das PDF konnte nicht entschlüsselt werden
+    }): Kesh schlägt daraus nichts vor.
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.
 ## Story 84-5 — die Jahresabstimmung (Server: Ablehnungen, Hinweise, Name der XML-Datei)
