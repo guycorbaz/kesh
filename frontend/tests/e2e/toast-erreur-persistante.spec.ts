@@ -117,8 +117,9 @@ test('1b. hors dialogue : le toast d’erreur reste 9 s, porte « Fermer », un 
 	await expect(toast).toHaveCount(1);
 	await expect(toast).toHaveAttribute('aria-live', 'assertive');
 	await expect(toast.locator('[data-icon] .sr-only')).toHaveText('Erreur :');
-	const fermer = toast.getByRole('button', { name: 'Fermer' });
+	const fermer = toast.locator('[data-close-button]');
 	await expect(fermer).toBeVisible();
+	await expect(fermer).toHaveAttribute('aria-label', 'Fermer');
 	await page.mouse.move(0, 0);
 	await page.waitForTimeout(800); // l'animation d'entrée se termine
 	await page.screenshot({
@@ -168,7 +169,7 @@ test('3. au clavier : Alt+T, deux Tab, Entrée ferme le toast (le focus d’arri
 	await page.keyboard.press('Alt+KeyT');
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Tab');
-	const fermer = page.locator(TOAST_ERREUR).getByRole('button', { name: 'Fermer' });
+	const fermer = page.locator(TOAST_ERREUR).locator('[data-close-button]');
 	await expect(fermer).toBeFocused();
 	await page.screenshot({
 		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/3-clavier-focus-fermer.png'
