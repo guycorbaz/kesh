@@ -1489,7 +1489,10 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
 	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
-	sitesTotal: 4317,
+	// Story 98-5 (#1977) : **4317 → 4323**, relevé par la garde — les six clés neuves (`projects-err-code-too-long`,
+	// `projects-err-name-too-long`, `projects-err-dates`, `projects-help-code`, `projects-help-name`,
+	// `common-optional`) ; les deux messages « requis » ont changé de fichier (`project-form.ts`), non de nombre.
+	sitesTotal: 4323,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

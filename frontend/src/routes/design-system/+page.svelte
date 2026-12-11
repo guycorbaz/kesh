@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { NativeSelect } from '$lib/components/ui/native-select';
+	import { FormField } from '$lib/components/ui/form-field';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge, type StatusTone } from '$lib/components/ui/status-badge';
 	import { PageHeader } from '$lib/components/ui/page-header';
@@ -195,11 +197,61 @@
 			<label>Composant <Input value="ui/input" /></label>
 			<label class="flex flex-col">Champ nu <input class="rounded border px-2 py-1" value="border" /></label>
 			<label class="flex flex-col"
-				>Liste <select class="rounded border border-border px-2 py-1"><option>border-border</option></select></label
+				>Liste <NativeSelect class="w-48"><option>NativeSelect</option></NativeSelect></label
 			>
 			<label>En erreur <Input value="12,3,4" aria-invalid="true" /></label>
 			<label>Désactivé <Input value="30 jours net" disabled /></label>
 		</div>
+	</section>
+
+	<!-- Story 98-5 (#1977) : le champ de formulaire — libellé, aide, contrôle, erreur sous le champ. -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-form-field">
+		<h2 class="text-xl font-semibold mb-2">Champ de formulaire</h2>
+		<p class="mb-3 text-sm text-text-muted">
+			<code>FormField</code> relie le libellé, l'aide et l'erreur au champ ; <code>NativeSelect</code> est la liste
+			de tout formulaire. L'erreur se place sous le champ, avec une icône, et le curseur va sur le premier champ à
+			corriger.
+		</p>
+		<form
+			class="grid max-w-3xl grid-cols-2 gap-x-3 gap-y-4 rounded border border-border p-4"
+			onsubmit={(e) => e.preventDefault()}
+		>
+			<FormField label="Code" required help="32 caractères au plus.">
+				{#snippet children(control)}
+					<Input value="" {...control} />
+				{/snippet}
+			</FormField>
+			<FormField label="Nom" required help="150 caractères au plus." error="Le nom du compte analytique est requis.">
+				{#snippet children(control)}
+					<Input value="" {...control} />
+				{/snippet}
+			</FormField>
+			<FormField label="Description" optional>
+				{#snippet children(control)}
+					<Input value="Champ facultatif, sans erreur" {...control} />
+				{/snippet}
+			</FormField>
+			<FormField label="Compte analytique parent" optional>
+				{#snippet children(control)}
+					<NativeSelect {...control}>
+						<option>— Aucun (compte analytique racine)</option>
+						<option>IMM — Immeuble des Tilleuls</option>
+					</NativeSelect>
+				{/snippet}
+			</FormField>
+			<FormField label="Fin" optional error="La date de début est postérieure à la date de fin.">
+				{#snippet children(control)}
+					<Input type="date" value="2026-01-01" {...control} />
+				{/snippet}
+			</FormField>
+		</form>
+		<pre class="mt-3 max-w-3xl overflow-x-auto rounded bg-surface-alt p-3 text-xs"><code
+				>{`<FormField label="Code" required help="32 caractères au plus." error={erreur}>
+  {#snippet children(control)}
+    <Input bind:value={code} {...control} />
+  {/snippet}
+</FormField>`}</code
+			></pre>
 	</section>
 
 	<!-- Table -->
