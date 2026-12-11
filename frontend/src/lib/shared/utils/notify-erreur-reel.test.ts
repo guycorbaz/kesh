@@ -151,5 +151,4 @@ describe('toast.error enveloppé — vraie bibliothèque (Story 98-7, T1)', () =
 			);
 		});
 	});
-	});
 });
