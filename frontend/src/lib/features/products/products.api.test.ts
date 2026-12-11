@@ -32,6 +32,19 @@ describe('products.api — prix datés (Story 70-1b-1)', () => {
 		expect(get).toHaveBeenCalledWith('/api/v1/products/7?priceDate=2027-01-01');
 	});
 
+	it('getProduct avec { retry: false } : l’option est transmise à apiClient.get (70-1b-3, N53)', async () => {
+		await getProduct(7, '2027-01-15', { retry: false });
+		expect(get).toHaveBeenCalledWith('/api/v1/products/7?priceDate=2027-01-15', { retry: false });
+	});
+
+	it('getProduct sans option : apiClient.get reçoit un seul argument (70-1b-3, les autres appelants)', async () => {
+		await getProduct(7, '2027-01-15');
+		expect(get.mock.calls[0]).toHaveLength(1);
+		get.mockClear();
+		await getProduct(7);
+		expect(get.mock.calls[0]).toHaveLength(1);
+	});
+
 	it('listProducts avec priceDate : la date est dans la requête (70-1b-2, AC-1)', async () => {
 		await listProducts({ search: 'loyer', includeArchived: false, limit: 50, priceDate: '2027-01-15' });
 		const url = get.mock.calls[0][0] as string;

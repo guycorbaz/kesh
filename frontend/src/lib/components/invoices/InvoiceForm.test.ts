@@ -67,6 +67,8 @@ import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
 import * as contactsApi from '$lib/features/contacts/contacts.api';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
+import { apiClient } from '$lib/shared/utils/api-client';
+import { loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
 
 const MARKER = /Compte invalide/;
 const BLOCK_MSG = /Compte de produit invalide sur les lignes suivantes/;
@@ -2888,6 +2890,543 @@ describe('InvoiceForm — prix à la date de la facture (70-1b-2)', () => {
 			expect(prixDesLignes(container)).toEqual(['1000.00']);
 			await pickFirstProduct(container, getByText, NOMS[501]);
 			expect(prixDesLignes(container)).toEqual(['1000.00', '1100.00']);
+		});
+	});
+});
+
+// Story 70-1b-3 (#1832, E2, AC-1) — le bouton « Prix du catalogue à cette date » (DP17) : au clic
+// seulement, les lignes prises au catalogue et au prix non retapé reprennent le prix du catalogue à
+// la date affichée ; tout ou rien ; lecture bloquante (DP17-bis) par le gel de la 75-2.
+describe('InvoiceForm — bouton « Prix du catalogue à cette date » (70-1b-3)', () => {
+	pinClock();
+
+	beforeEach(() => {
+		// Rejoué ici et non remonté : au niveau du fichier, il remplacerait la liste vide du
+		// `beforeEach` global pour tous les `describe`.
+		listProductsMock.mockImplementation(async (q?: { priceDate?: string }) => {
+			const date = q?.priceDate ?? JOUR_SERVEUR;
+			return { items: [article(501, date), article(502, date)], total: 2, limit: 50, offset: 0 };
+		});
+	});
+
+	// Le dictionnaire tel que le sert le serveur : messages pré-résolus SANS arguments, la variable
+	// non résolue entourée des marques d'isolation (`i18n.svelte.ts`). `_messages`, état du module,
+	// est remis à vide après chaque test pour ne pas fuir vers les suivants du fichier.
+	const FSI = '⁨';
+	const PDI = '⁩';
+	const DICTIONNAIRE = {
+		'invoice-catalog-prices-updated-one': `1 ligne mise à jour au ${FSI}{ $date }${PDI}`,
+		'invoice-catalog-prices-updated-other': `${FSI}{ $count }${PDI} lignes mises à jour au ${FSI}{ $date }${PDI}`,
+	};
+	let espionGet: ReturnType<typeof vi.spyOn> | null = null;
+	async function servirLeDictionnaire() {
+		espionGet = vi
+			.spyOn(apiClient, 'get')
+			.mockResolvedValue({ locale: 'fr-CH', messages: DICTIONNAIRE } as never);
+		await loadI18nMessages();
+	}
+	afterEach(async () => {
+		if (espionGet) {
+			espionGet.mockResolvedValue({ locale: 'fr-CH', messages: {} } as never);
+			await loadI18nMessages();
+			espionGet.mockRestore();
+			espionGet = null;
+		}
+	});
+
+	function differe<T>() {
+		let resolve!: (v: T) => void;
+		let reject!: (e: unknown) => void;
+		const promise = new Promise<T>((a, b) => {
+			resolve = a;
+			reject = b;
+		});
+		return { promise, resolve, reject };
+	}
+
+	type Rendu = ReturnType<typeof render>;
+	const boutonDe = (r: Rendu) => r.getByTestId('invoice-catalog-prices-button') as HTMLButtonElement;
+	const zoneDe = (r: Rendu) => r.getByTestId('invoice-catalog-prices-status') as HTMLElement;
+	const messageDe = (r: Rendu) => (zoneDe(r).textContent ?? '').replace(/\s+/g, ' ').trim();
+	const indicateurDe = (r: Rendu) => r.queryByTestId('invoice-catalog-prices-reading');
+	const ECHEC = /Impossible de lire les prix du catalogue/;
+
+	async function cliquer(r: Rendu) {
+		await fireEvent.click(boutonDe(r));
+		await settle();
+	}
+
+	/** Facture neuve : la ligne vide d'origine, puis `n` lignes A prises au catalogue à `date`. */
+	async function lignesA(n: number, date = '2026-12-20') {
+		const r = render(InvoiceForm, {});
+		await settle();
+		await dater(r.container, date);
+		for (let k = 0; k < n; k++) await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+		return r;
+	}
+
+	async function retaper(c: HTMLElement, rang: number, valeur: string) {
+		const champ = rangs(c)[rang].querySelectorAll<HTMLInputElement>('input[type="text"]')[2];
+		await fireEvent.input(champ, { target: { value: valeur } });
+		await settle();
+	}
+
+	/** Ce que le bouton ne doit jamais toucher, lu par rang de ligne. */
+	function champsDe(c: HTMLElement, rang: number) {
+		const rang_ = rangs(c)[rang];
+		const textes = rang_.querySelectorAll<HTMLInputElement>('input[type="text"]');
+		return {
+			description: textes[0].value,
+			quantity: textes[1].value,
+			vat: (rang_.querySelector('select[data-testid="invoice-line-vat-rate"]') as HTMLSelectElement)
+				.value,
+			compte: (rang_.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement).value,
+		};
+	}
+
+	/** Les contrôles du formulaire actifs à cet instant, hors « Annuler » (qui reste actif, AC-1 (j')). */
+	function controlesActifs(c: HTMLElement): HTMLElement[] {
+		const form = c.querySelector('form') as HTMLFormElement;
+		return Array.from(form.querySelectorAll<HTMLElement>('input, select, textarea, button')).filter(
+			(el) => !gele(el) && el.getAttribute('data-testid') !== 'invoice-form-cancel',
+		);
+	}
+
+	describe('AC-1 (a) : changer la date ne déclenche rien', () => {
+		it('(a) aucune lecture, zone de message vide ; (a\') le bouton et la zone se retrouvent par leur identifiant', async () => {
+			const r = await lignesA(2);
+			expect(boutonDe(r)).toBeTruthy();
+			expect(messageDe(r)).toBe('');
+			await dater(r.container, '2027-01-15');
+			expect(getProductMock).not.toHaveBeenCalled();
+			expect(messageDe(r)).toBe('');
+			expect(indicateurDe(r)).toBeNull();
+		});
+	});
+
+	describe('AC-1 (b) : le clic', () => {
+		it('(b) une lecture par article distinct, avec { retry: false } ; seul le prix change ; message au pluriel ; retour à la date d’origine', async () => {
+			await servirLeDictionnaire();
+			// Le compte de l'article du catalogue : celui de la ligne, distinct de celui que rend `getProduct`.
+			listProductsMock.mockImplementation(async (q?: { priceDate?: string }) => {
+				const date = q?.priceDate ?? JOUR_SERVEUR;
+				return {
+					items: [{ ...article(501, date), defaultRevenueAccountId: SERVICES.id }],
+					total: 1,
+					limit: 50,
+					offset: 0,
+				};
+			});
+			const r = await lignesA(2);
+			for (const rang of [1, 2]) {
+				const textes = rangs(r.container)[rang].querySelectorAll<HTMLInputElement>('input[type="text"]');
+				await fireEvent.input(textes[1], { target: { value: '3' } });
+				const taux = rangs(r.container)[rang].querySelector(
+					'select[data-testid="invoice-line-vat-rate"]',
+				) as HTMLSelectElement;
+				await fireEvent.change(taux, { target: { value: '2.60' } });
+			}
+			await settle();
+			const avant = [champsDe(r.container, 1), champsDe(r.container, 2)];
+			for (const a of avant) {
+				expect(a).toMatchObject({ quantity: '3', vat: '2.60' });
+				expect(a.compte, 'la ligne porte le compte de l’article du catalogue').not.toBe('');
+			}
+			expect(prixDesLignes(r.container)).toEqual(['1000.00', '1000.00']);
+
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(getProductMock).toHaveBeenCalledTimes(1);
+			expect(getProductMock).toHaveBeenCalledWith(501, '2027-01-15', { retry: false });
+			expect(prixDesLignes(r.container)).toEqual(['1100.00', '1100.00']);
+			expect([champsDe(r.container, 1), champsDe(r.container, 2)]).toEqual(avant);
+			expect(messageDe(r)).toBe('2 lignes mises à jour au 15.01.2027');
+
+			// Retour à la date d'origine, sans retoucher les prix : `_pickedPrice` a suivi.
+			await dater(r.container, '2026-12-20');
+			await cliquer(r);
+			expect(prixDesLignes(r.container)).toEqual(['1000.00', '1000.00']);
+			expect(messageDe(r)).toBe('2 lignes mises à jour au 20.12.2026');
+		});
+
+		it('(b\') une seule ligne : « 1 ligne mise à jour » (une seule clé afficherait « 1 lignes »)', async () => {
+			await servirLeDictionnaire();
+			const r = await lignesA(1);
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(messageDe(r)).toBe('1 ligne mise à jour au 15.01.2027');
+			expect(messageDe(r)).not.toContain('1 lignes');
+		});
+	});
+
+	describe('AC-1 (c) à (h) : quelles lignes', () => {
+		it('(c) une ligne retapée n’est pas touchée ; remise à la valeur d’origine, elle redevient éligible', async () => {
+			const r = await lignesA(2);
+			await retaper(r.container, 1, '1050');
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect([prixDeLaLigne(r.container, 1), prixDeLaLigne(r.container, 2)]).toEqual(['1050', '1100.00']);
+			expect(messageDe(r)).toBe('1 ligne mise à jour au 15.01.2027');
+
+			await retaper(r.container, 1, '1000.00');
+			await cliquer(r);
+			expect(prixDeLaLigne(r.container, 1)).toBe('1100.00');
+			expect(messageDe(r)).toBe('1 ligne mise à jour au 15.01.2027');
+		});
+
+		it('(c\') le même montant écrit autrement (« 1\'000 ») reste éligible', async () => {
+			const r = await lignesA(1);
+			await retaper(r.container, 1, "1'000");
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(prixDeLaLigne(r.container, 1)).toBe('1100.00');
+		});
+
+		it('(d) seule la description a changé : la ligne est mise à jour, sa description reste', async () => {
+			const r = await lignesA(1);
+			const description = rangs(r.container)[1].querySelector('input[type="text"]') as HTMLInputElement;
+			await fireEvent.input(description, { target: { value: 'Loyer janvier' } });
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(prixDeLaLigne(r.container, 1)).toBe('1100.00');
+			expect(champsDe(r.container, 1).description).toBe('Loyer janvier');
+		});
+
+		it('(e) ligne libre et commentaire seuls : bouton inactif ; avec une ligne A, le clic ne touche qu’elle', async () => {
+			const r = render(InvoiceForm, {});
+			await settle();
+			await fireEvent.click(r.getByTestId('invoice-add-comment-line'));
+			await settle();
+			expect(gele(boutonDe(r))).toBe(true);
+			await fireEvent.click(boutonDe(r));
+			expect(getProductMock).not.toHaveBeenCalled();
+
+			await dater(r.container, '2026-12-20');
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			expect(gele(boutonDe(r))).toBe(false);
+			const libre = prixDeLaLigne(r.container, 0);
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(getProductMock).toHaveBeenCalledTimes(1);
+			expect(getProductMock).toHaveBeenCalledWith(501, '2027-01-15', { retry: false });
+			expect(prixDeLaLigne(r.container, 0)).toBe(libre);
+			expect(prixDeLaLigne(r.container, 1)).toBe('1100.00');
+		});
+
+		it('(g) date vide ou incomplète : bouton inactif, aucun appel', async () => {
+			const r = await lignesA(2);
+			expect(gele(boutonDe(r))).toBe(false);
+			for (const valeur of ['0202-01-15', '']) {
+				await dater(r.container, valeur);
+				expect(gele(boutonDe(r)), valeur).toBe(true);
+				await fireEvent.click(boutonDe(r));
+				await settle();
+			}
+			expect(getProductMock).not.toHaveBeenCalled();
+		});
+
+		it('(h) aucun écart : lignes inchangées, « Aucune ligne à mettre à jour »', async () => {
+			const r = await lignesA(2);
+			await cliquer(r);
+			expect(getProductMock).toHaveBeenCalledTimes(1);
+			expect(prixDesLignes(r.container)).toEqual(['1000.00', '1000.00']);
+			expect(messageDe(r)).toBe('Aucune ligne à mettre à jour');
+		});
+	});
+
+	describe('AC-1 (f) : un brouillon rouvert', () => {
+		it('(f) lignes enregistrées : bouton inactif, aucun getProduct, à l’ouverture et après un changement de date', async () => {
+			const r = render(InvoiceForm, { invoice: invoiceWith([null, null]) });
+			await settle();
+			expect(gele(boutonDe(r))).toBe(true);
+			await dater(r.container, '2027-01-15');
+			expect(gele(boutonDe(r))).toBe(true);
+			await fireEvent.click(boutonDe(r));
+			await settle();
+			expect(getProductMock).not.toHaveBeenCalled();
+		});
+
+		it('(f\') une ligne ajoutée depuis le catalogue : bouton actif, seule elle est relue et changée', async () => {
+			const r = render(InvoiceForm, { invoice: invoiceWith([null, null]) });
+			await settle();
+			await dater(r.container, '2026-12-20');
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			expect(gele(boutonDe(r))).toBe(false);
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(getProductMock).toHaveBeenCalledTimes(1);
+			expect(getProductMock).toHaveBeenCalledWith(501, '2027-01-15', { retry: false });
+			expect([0, 1, 2].map((k) => prixDeLaLigne(r.container, k))).toEqual(['100.00', '100.00', '1100.00']);
+		});
+
+		it('(f\'\') après un « Recharger » (reloadFromServer ne pose aucun lien) : mêmes règles', async () => {
+			updateInvoiceMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'conflit' });
+			getInvoiceMock.mockResolvedValue({ ...invoiceWith([null, null]), version: 2 });
+			const r = render(InvoiceForm, { invoice: invoiceWith([null, null]) });
+			await settle();
+			await dater(r.container, '2026-12-20');
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			expect(gele(boutonDe(r))).toBe(false);
+			await fireEvent.click(r.getByTestId('create-invoice-button'));
+			await settle();
+			await fireEvent.click(r.getByText('Recharger'));
+			await settle();
+			// Les lignes sont celles du serveur : aucune n'est liée à un article.
+			expect(rangs(r.container).length).toBe(2);
+			expect(gele(boutonDe(r))).toBe(true);
+			await fireEvent.click(boutonDe(r));
+			await settle();
+			expect(getProductMock).not.toHaveBeenCalled();
+			// Une ligne prise au catalogue après le rechargement l'est.
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			expect(gele(boutonDe(r))).toBe(false);
+		});
+	});
+
+	describe('AC-1 (i) : tout ou rien', () => {
+		it('(i) la lecture de B échoue : aucune ligne ne change, message d’échec dans la zone, aucun toast', async () => {
+			const r = render(InvoiceForm, {});
+			await settle();
+			await dater(r.container, '2026-12-20');
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			await pickFirstProduct(r.container, r.getByText, NOMS[502]);
+			expect([prixDeLaLigne(r.container, 1), prixDeLaLigne(r.container, 2)]).toEqual(['1000.00', '500.00']);
+			// La date change AVANT le clic : sans écart de prix, une mutation qui appliquerait les
+			// lectures réussies resterait invisible.
+			await dater(r.container, '2027-01-15');
+			getProductMock.mockImplementation(async (id: number, d?: string) => {
+				if (id === 502) throw { code: 'INTERNAL_ERROR', status: 500, message: 'boum' };
+				return articleRelu(id, d);
+			});
+			await cliquer(r);
+			expect(getProductMock).toHaveBeenCalledTimes(2);
+			expect([prixDeLaLigne(r.container, 1), prixDeLaLigne(r.container, 2)]).toEqual(['1000.00', '500.00']);
+			expect(messageDe(r)).toMatch(ECHEC);
+			expect(notifyError).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('AC-1 (j) : pendant la lecture, le formulaire est gelé (DP17-bis)', () => {
+		/** Deux lignes A, un premier clic abouti (message), puis un second clic dont la lecture traîne. */
+		async function lectureEnCours() {
+			const r = await lignesA(2);
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(messageDe(r)).toBe('2 lignes mises à jour au 15.01.2027');
+			await dater(r.container, '2026-12-20');
+			const lecture = differe<ReturnType<typeof articleRelu>>();
+			getProductMock.mockReset();
+			getProductMock.mockImplementation(() => lecture.promise);
+			const avant = controlesActifs(r.container);
+			await fireEvent.click(boutonDe(r));
+			await settle();
+			return { r, lecture, avant };
+		}
+
+		it('(j) le bouton est gelé, l’indicateur est là, le message du clic précédent a disparu', async () => {
+			const { r } = await lectureEnCours();
+			expect(getProductMock).toHaveBeenCalledTimes(1);
+			expect(gele(boutonDe(r))).toBe(true);
+			expect(indicateurDe(r)).not.toBeNull();
+			expect(zoneDe(r).contains(indicateurDe(r))).toBe(true);
+			expect(messageDe(r)).not.toContain('lignes mises à jour');
+		});
+
+		it('(j\') tout ce qui était actif (hors « Annuler ») est gelé ; « Annuler » reste actif', async () => {
+			const { r, avant } = await lectureEnCours();
+			expect(avant.length).toBeGreaterThan(0);
+			expect(avant).toContain(r.getByTestId('create-invoice-button'));
+			expect(avant).toContain(r.container.querySelector('#invoice-date'));
+			expect(avant).toContain(
+				rangs(r.container)[1].querySelectorAll<HTMLInputElement>('input[type="text"]')[2],
+			);
+			expect(avant).toContain(r.getByRole('button', { name: 'Supprimer la ligne 2' }));
+			expect(avant).toContain(r.getByRole('button', { name: 'Descendre la ligne 2' }));
+			for (const el of avant) expect(gele(el), el.outerHTML.slice(0, 120)).toBe(true);
+			expect(controlesActifs(r.container)).toEqual([]);
+			expect(gele(r.getByTestId('invoice-form-cancel'))).toBe(false);
+		});
+
+		it('(j\'\') la réponse résolue : tout se réactive, l’indicateur disparaît, le focus revient sur le bouton, les lignes changent', async () => {
+			const { r, lecture, avant } = await lectureEnCours();
+			lecture.resolve(articleRelu(501, '2026-12-20'));
+			await settle();
+			for (const el of avant) expect(gele(el), el.outerHTML.slice(0, 120)).toBe(false);
+			expect(indicateurDe(r)).toBeNull();
+			expect(document.activeElement).toBe(boutonDe(r));
+			expect(prixDesLignes(r.container)).toEqual(['1000.00', '1000.00']);
+		});
+
+		it('(j\'\') la lecture échoue : contrôles réactivés, focus sur le bouton, lignes inchangées, message d’échec dans la zone, aucun toast', async () => {
+			const { r, lecture, avant } = await lectureEnCours();
+			lecture.reject({ code: 'INTERNAL_ERROR', status: 500, message: 'boum' });
+			await settle();
+			for (const el of avant) expect(gele(el), el.outerHTML.slice(0, 120)).toBe(false);
+			expect(indicateurDe(r)).toBeNull();
+			expect(document.activeElement).toBe(boutonDe(r));
+			expect(prixDesLignes(r.container)).toEqual(['1100.00', '1100.00']);
+			expect(messageDe(r)).toMatch(ECHEC);
+			expect(notifyError).not.toHaveBeenCalled();
+		});
+
+		it('(j\'\') le composant démonté pendant la lecture : aucune exception non rattrapée à la réponse (N51)', async () => {
+			const erreurs: unknown[] = [];
+			const ecoute = (e: unknown) => erreurs.push(e);
+			process.on('unhandledRejection', ecoute);
+			try {
+				const r = await lignesA(1);
+				await dater(r.container, '2027-01-15');
+				const lecture = differe<ReturnType<typeof articleRelu>>();
+				getProductMock.mockReset();
+				getProductMock.mockImplementation(() => lecture.promise);
+				await fireEvent.click(boutonDe(r));
+				await settle();
+				expect(getProductMock).toHaveBeenCalledTimes(1);
+				// `goto` est un `vi.fn()` : rien ne navigue, on démonte à la main.
+				r.unmount();
+				lecture.resolve(articleRelu(501, '2027-01-15'));
+				await settle();
+				// Un rejet non géré se déclare à la boucle d'événements, après le tour courant.
+				await new Promise((fin) => setTimeout(fin, 20));
+				expect(erreurs).toEqual([]);
+			} finally {
+				process.off('unhandledRejection', ecoute);
+			}
+		});
+	});
+
+	describe('AC-1 (j\'\'\') : les gardes de fonction, sans retirer aucun attribut', () => {
+		it('(1) à (5) suppression, déplacement, catalogue, ajouts et seconde lecture sont sans effet pendant la lecture', async () => {
+			const r = await lignesA(2);
+			await dater(r.container, '2027-01-15');
+			const lecture = differe<ReturnType<typeof articleRelu>>();
+			getProductMock.mockImplementation(() => lecture.promise);
+			await fireEvent.click(boutonDe(r));
+			await settle();
+			expect(gele(boutonDe(r))).toBe(true);
+			const form = r.container.querySelector('form') as HTMLFormElement;
+			const avant = valeurs(form);
+			const nbRangs = rangs(r.container).length;
+			const appelsListe = listProductsMock.mock.calls.length;
+
+			// La cible est le bouton lui-même (jamais son icône) : `fireEvent` n'écarte pas un `disabled`.
+			await fireEvent.click(r.getByRole('button', { name: 'Supprimer la ligne 2' })); // (1) removeLine
+			await fireEvent.click(r.getByRole('button', { name: 'Descendre la ligne 2' })); // (2) moveLine
+			await fireEvent.click(r.getByRole('button', { name: 'Depuis catalogue' })); // (3)
+			await fireEvent.click(r.getByRole('button', { name: 'Ligne libre' })); // (4)
+			await fireEvent.click(r.getByTestId('invoice-add-comment-line')); // (4)
+			await fireEvent.click(boutonDe(r)); // (5) la garde du gestionnaire
+			await settle();
+			expect(rangs(r.container).length).toBe(nbRangs);
+			expect(valeurs(form)).toEqual(avant);
+			expect(listProductsMock.mock.calls.length).toBe(appelsListe);
+			expect(document.querySelector('[role="dialog"]')).toBeNull();
+			expect(getProductMock).toHaveBeenCalledTimes(1);
+			lecture.resolve(articleRelu(501, '2027-01-15'));
+			await settle();
+		});
+
+		it('(6) un submit envoyable est annulé et n’envoie rien, puis part après la lecture ; (7) le choix d’un contact est sans effet', async () => {
+			createInvoiceMock.mockResolvedValue({ id: 9 });
+			const r = await monter();
+			await dater(r.container, '2026-12-20');
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			await dater(r.container, '2027-01-15');
+			const lecture = differe<ReturnType<typeof articleRelu>>();
+			getProductMock.mockImplementation(() => lecture.promise);
+			await fireEvent.click(boutonDe(r));
+			await settle();
+			expect(gele(boutonDe(r))).toBe(true);
+
+			getInvoiceSettingsMock.mockClear();
+			createInvoiceMock.mockClear();
+			updateInvoiceMock.mockClear();
+			// `fireEvent` rend le résultat de `dispatchEvent` : faux si `preventDefault` a été appelé.
+			expect(await fireEvent.submit(r.form)).toBe(false);
+			await settle();
+			expect(getInvoiceSettingsMock).not.toHaveBeenCalled();
+			expect(createInvoiceMock).not.toHaveBeenCalled();
+			expect(updateInvoiceMock).not.toHaveBeenCalled();
+
+			// (7) la liste s'ouvre sur un champ `disabled`, le contact ne change pas.
+			await choisir(r.container, AUTRE);
+			expect(r.champ.value).toBe('Client');
+
+			lecture.resolve(articleRelu(501, '2027-01-15'));
+			await settle();
+			// Témoin positif : sans lui, un formulaire non envoyable rendrait (6) vert à vide.
+			await fireEvent.submit(r.form);
+			await settle();
+			expect(getInvoiceSettingsMock).toHaveBeenCalled();
+			expect(createInvoiceMock).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	describe('AC-1 (k) : les états que le gel de la lecture ne couvre pas', () => {
+		/** Un brouillon rouvert, une ligne A prise au catalogue, la date changée, un clic abouti. */
+		async function brouillonAvecMessage() {
+			const r = render(InvoiceForm, { invoice: invoiceWith([null]) });
+			await settle();
+			await dater(r.container, '2026-12-20');
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			await dater(r.container, '2027-01-15');
+			await cliquer(r);
+			expect(messageDe(r)).toBe('1 ligne mise à jour au 15.01.2027');
+			expect(gele(boutonDe(r))).toBe(false);
+			return r;
+		}
+
+		it('pendant un enregistrement (submitting), le bouton est inactif (N24)', async () => {
+			updateInvoiceMock.mockReturnValue(new Promise(() => {}));
+			const r = await brouillonAvecMessage();
+			await fireEvent.click(r.getByTestId('create-invoice-button'));
+			await settle();
+			expect(gele(boutonDe(r))).toBe(true);
+		});
+
+		it('modale de conflit (N25), rechargement (N26) puis réponse : le message est effacé (N27)', async () => {
+			updateInvoiceMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'conflit' });
+			const rechargement = differe<InvoiceResponse>();
+			getInvoiceMock.mockReturnValue(rechargement.promise);
+			const r = await brouillonAvecMessage();
+			await fireEvent.click(r.getByTestId('create-invoice-button'));
+			await settle();
+			// La modale est ouverte : `conflictOpen` seul (l'envoi est terminé, aucun rechargement).
+			expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+			expect(gele(boutonDe(r))).toBe(true);
+
+			await fireEvent.click(r.getByText('Recharger')); // la réponse tarde
+			await settle();
+			expect(gele(boutonDe(r))).toBe(true);
+
+			// « Annuler » de la modale : `reloading` seul (la modale est fermée), le bouton reste inactif.
+			const dialogue = document.querySelector('[role="dialog"]') as HTMLElement;
+			const annuler = Array.from(dialogue.querySelectorAll('button')).find(
+				(b) => b.textContent?.trim() === 'Annuler',
+			) as HTMLButtonElement;
+			await fireEvent.click(annuler);
+			await settle();
+			expect(gele(boutonDe(r))).toBe(true);
+
+			rechargement.resolve({ ...invoiceWith([null]), version: 2 });
+			await settle();
+			expect(messageDe(r)).toBe('');
+		});
+	});
+
+	describe('AC-1 (l) : issue inconnue (75-2)', () => {
+		it('le bouton est inactif sous unknownOutcome, sans indicateur, et se réactive à « reprendre la saisie »', async () => {
+			createInvoiceMock.mockRejectedValueOnce({ code: 'GATEWAY_TIMEOUT', status: 504, message: 'délai' });
+			const r = await monter();
+			await pickFirstProduct(r.container, r.getByText, NOMS[501]);
+			expect(gele(boutonDe(r))).toBe(false);
+			await soumettre(r.form);
+			expect(r.getByTestId('invoice-unknown-outcome')).toBeTruthy();
+			expect(gele(boutonDe(r))).toBe(true);
+			expect(indicateurDe(r)).toBeNull();
+			await fireEvent.click(r.getByTestId('invoice-resume-entry'));
+			await settle();
+			expect(gele(boutonDe(r))).toBe(false);
 		});
 	});
 });
