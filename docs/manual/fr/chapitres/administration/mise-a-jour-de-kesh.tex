@@ -76,6 +76,15 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.26.1}\label{sec:maj-0-26-1}
+\sloppy
+
+La 0.26.1 se pose sur la 0.26.0 (\S\ref{sec:maj-0-26-0})~: elle ne porte \textbf{aucune migration}, aucune rupture du contrat de l'API, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour})~; pour revenir à la 0.26.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. La sauvegarde reste recommandée. Depuis une version antérieure à la 0.26.0, appliquez d'abord la section suivante.
+
+\paragraph{Ce qu'il faut savoir.} Un rappel manuel daté d'aujourd'hui, saisi par l'API ou un script, n'est plus refusé entre minuit et 1~h (2~h en été), heure suisse (\#2042). Les messages qui renvoyaient un Comptable à l'administration de la facturation disent désormais qu'un administrateur doit désigner le compte (\#1924), et le refus de réinitialiser une démonstration nomme la variable \texttt{KESH\_PRODUCTION\_RESET} quand elle n'est pas posée (\#1961). Le chapitre \emph{Sauvegarde et restauration} s'ouvre par un avis~: restaurer remplace les données en place (\#2045).
+
+\fussy
+
 \subsubsection{Passer à la 0.26.0}\label{sec:maj-0-26-0}
 \sloppy
 
