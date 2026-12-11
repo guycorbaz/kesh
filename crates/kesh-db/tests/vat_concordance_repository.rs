@@ -546,6 +546,21 @@ async fn ecritures_de_decompte_filtre_de_societe(pool: MySqlPool) {
     let e4 = ecriture(&pool, cid, fy, 4, d(2025, 5, 3)).await;
     let e5 = ecriture(&pool, cid, fy, 5, d(2025, 5, 3)).await;
     annulation(&pool, cid, u, vr_autre, (e4, e5)).await;
+    // Une ligne d'historique de l'autre société dont le décompte et les
+    // écritures sont de la société : seul `c.company_id` l'écarte (M6).
+    let e7 = ecriture(&pool, cid, fy, 7, d(2025, 5, 5)).await;
+    let e8 = ecriture(&pool, cid, fy, 8, d(2025, 5, 5)).await;
+    let vr_sien = decompte(
+        &pool,
+        cid,
+        u,
+        (4, d(2025, 10, 1), d(2025, 12, 31)),
+        ("initial", 1, "filed"),
+        None,
+        None,
+    )
+    .await;
+    annulation(&pool, autre, u, vr_sien, (e7, e8)).await;
     // L'écriture de décompte de l'autre société.
     let e6 = ecriture(&pool, autre, fy_autre, 1, d(2025, 5, 4)).await;
     decompte(
