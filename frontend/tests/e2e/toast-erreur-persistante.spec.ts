@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import {
 	seedTestState,
 	clearAuthStorage,
@@ -34,6 +34,17 @@ test.afterEach(async ({ page }) => {
 async function capture(page: Page, nom: string): Promise<void> {
 	if (!process.env.KESH_CAPTURES_DIR) return;
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png` });
+}
+
+/** Attend la fin de l'animation d'entrée : le toast est entièrement dans la fenêtre (sans délai fixe). */
+async function attendreEntree(page: Page, toast: Locator): Promise<void> {
+	const hauteur = page.viewportSize()?.height ?? 900;
+	await expect
+		.poll(async () => {
+			const b = await toast.boundingBox();
+			return b ? b.y + b.height <= hauteur - 8 : false;
+		})
+		.toBe(true);
 }
 
 const TOAST = '[data-sonner-toast]';
@@ -99,6 +110,7 @@ test('1a. archivage en conflit : l’erreur reste dans le dialogue, sans toast, 
 	// Texte du catalogue fr-CH de `accounts-error-stale` (le repli du code, plus court, n'est qu'un secours).
 	await expect(alerte).toContainText("La page n'est plus à jour. Rechargez-la avant de réessayer.");
 	await capture(page, '1a-archivage-conflit-t0');
+	// Attente fixe voulue : absence d'événement (l'alerte du dialogue ne s'efface pas seule).
 	await page.waitForTimeout(9000);
 	await expect(alerte).toBeVisible();
 	await expect(page.getByTestId('account-archive-dialog-confirm')).toBeVisible();
@@ -123,8 +135,9 @@ test('1b. hors dialogue : le toast d’erreur reste 9 s, porte « Fermer », un 
 	await expect(fermer).toBeVisible();
 	await expect(fermer).toHaveAttribute('aria-label', 'Fermer');
 	await page.mouse.move(0, 0);
-	await page.waitForTimeout(800); // l'animation d'entrée se termine
+	await attendreEntree(page, toast);
 	await capture(page, '1b-toast-erreur-t0');
+	// Attente fixe voulue : prouver qu'une erreur ne s'efface pas seule, c'est attendre une absence d'événement.
 	await page.waitForTimeout(9000);
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 	await capture(page, '1b-toast-erreur-9s');
@@ -143,6 +156,7 @@ test('2. une réussite s’efface seule', async ({ page }) => {
 	await expect(succes.locator('.sr-only')).toHaveCount(0);
 	// Écarter le pointeur : le survol suspend la minuterie (opening-balances.spec.ts).
 	await page.mouse.move(0, 0);
+	await attendreEntree(page, succes); // visible en entier sur la capture
 	await capture(page, '4-reussite-t0');
 	await expect(succes).toHaveCount(0, { timeout: 10000 });
 	await capture(page, '4-reussite-6s');
@@ -195,6 +209,7 @@ test('4. la même erreur deux fois : un seul toast, toujours là après 9 s ; un
 	await secondeLecture; // la seconde erreur est bien arrivée avant de compter
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 	await page.mouse.move(0, 0);
+	// Attente fixe voulue : absence d'événement (le toast ne disparaît pas seul).
 	await page.waitForTimeout(9000);
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 });
@@ -211,6 +226,7 @@ test('5. deux erreurs différentes s’empilent', async ({ page }) => {
 	await page.getByTestId('account-show-archived-toggle').uncheck();
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(2);
 	await page.mouse.move(0, 0);
-	await page.waitForTimeout(800); // l'animation d'entrée se termine
+	await attendreEntree(page, page.locator(TOAST_ERREUR).first());
+	await attendreEntree(page, page.locator(TOAST_ERREUR).last());
 	await capture(page, '2-deux-erreurs');
 });
