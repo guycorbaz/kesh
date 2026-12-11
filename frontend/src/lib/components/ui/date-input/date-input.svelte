@@ -63,12 +63,9 @@ lecture. Pas de calendrier : la date se saisit au clavier.
 	$effect(() => {
 		const v = value;
 		untrack(() => {
-			if (lireDateSuisse(texte).sorte === 'ok' && (lireDateSuisse(texte) as { iso: string }).iso === v) {
-				// Le texte dit déjà cette date (sous une autre forme, ou celle de notre lecture) : on ne le touche pas.
-				if (invalide) invalide = false;
-				return;
-			}
-			texte = formatSwissDate(v);
+			const lecture = lireDateSuisse(texte);
+			// Le texte dit déjà cette date (notre propre lecture vient de la poser) : on ne le touche pas.
+			if (!(lecture.sorte === 'ok' && lecture.iso === v)) texte = formatSwissDate(v);
 			if (invalide) invalide = false;
 		});
 	});
