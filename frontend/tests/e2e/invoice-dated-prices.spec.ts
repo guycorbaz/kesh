@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import {
 	addPriceViaApi,
+	archiveProductViaApi,
 	createContactWithAddressViaApi,
 	createFiscalYearViaApi,
 	createProductViaApi,
@@ -16,6 +17,8 @@ import { ajouterJoursIso } from './helpers/dates';
  * vigueur à la date de la facture ; changer la date ne change aucun prix ; une facture émise ou un
  * brouillon garde ses prix. Dates relatives au jour (J = `todayInZurich()`).
  * Articles et prix créés par l'API (indépendants de l'écran de la 70-1b-1) ; montants factices.
+ *
+ * Story 70-1b-3 : le troisième test joue le bouton « Prix du catalogue à cette date » (E2).
  */
 
 test.beforeAll(async () => {
@@ -214,4 +217,102 @@ test('préparer en décembre la facture de janvier : le prix de la date, la date
 	await ouvrirLeSelecteur(page);
 	await entree(page, article).click();
 	await expect(prixDeLaLigne(page, 1)).toHaveValue('1100.00');
+});
+
+test('le bouton « Prix du catalogue à cette date » relit les prix : au clic, article archivé compris, brouillon rouvert, formulaire gelé', async ({
+	page,
+}) => {
+	await login(page);
+	const J = todayInZurich();
+	const V = ajouterJoursIso(J, 30);
+	const D_tot = ajouterJoursIso(J, 10);
+	const D_tard = ajouterJoursIso(J, 40);
+	await createFiscalYearViaApi(page, D_tot.slice(0, 4), { tolerateExisting: true });
+	await createFiscalYearViaApi(page, D_tard.slice(0, 4), { tolerateExisting: true });
+
+	const client = `Client bouton ${suffix()}`;
+	await createContactWithAddressViaApi(page, client);
+	const bouton = page.getByTestId('invoice-catalog-prices-button');
+	const zone = page.getByTestId('invoice-catalog-prices-status');
+	const article = `Loyer bouton A ${suffix()}`;
+	const articleId = await createProductViaApi(page, article, '1000.00');
+	await addPriceViaApi(page, articleId, V, '1100.00');
+
+	// Facture datée de D_tôt : 1000.00. Le bouton est actif (une ligne prise au catalogue).
+	await commencerUneFacture(page, client, D_tot);
+	await ouvrirLeSelecteur(page);
+	await entree(page, article).click();
+	await expect(prixDeLaLigne(page, 1)).toHaveValue('1000.00');
+	await expect(bouton).toBeEnabled();
+	await expect(zone).toHaveText('');
+
+	// La date passe à D_tard : rien ne change tant qu'on ne clique pas.
+	await page.locator('#invoice-date').fill(D_tard);
+	await page.waitForTimeout(500);
+	await expect(prixDeLaLigne(page, 1)).toHaveValue('1000.00');
+	await expect(zone).toHaveText('');
+
+	// Le clic : 1100.00 et le message, avec le dictionnaire RÉEL du serveur (singulier, N30).
+	await bouton.click();
+	await expect(prixDeLaLigne(page, 1)).toHaveValue('1100.00');
+	await expect(zone).toHaveText(`1 ligne mise à jour au ${suisse(D_tard)}`);
+	await expect(bouton).toBeFocused();
+
+	// Un article ARCHIVÉ depuis sa prise au catalogue : le bouton relit quand même son prix.
+	await commencerUneFacture(page, client, D_tot);
+	await ouvrirLeSelecteur(page);
+	await entree(page, article).click();
+	await expect(prixDeLaLigne(page, 1)).toHaveValue('1000.00');
+	await archiveProductViaApi(page, articleId);
+	await page.locator('#invoice-date').fill(D_tard);
+	await bouton.click();
+	await expect(prixDeLaLigne(page, 1)).toHaveValue('1100.00');
+	await expect(zone).toHaveText(`1 ligne mise à jour au ${suisse(D_tard)}`);
+	await expect(zone).not.toContainText('Impossible');
+
+	// Un brouillon rouvert : ses lignes enregistrées ne portent aucun lien, le bouton est inactif.
+	const articleB = `Loyer bouton B ${suffix()}`;
+	const articleBId = await createProductViaApi(page, articleB, '1000.00');
+	await addPriceViaApi(page, articleBId, V, '1100.00');
+	const brouillon = await creerUneFactureParLEcran(page, client, D_tot, articleB, '1000.00');
+	await page.goto(`/invoices/${brouillon}/edit`);
+	await expect(prixDeLaLigne(page, 0)).toHaveValue('1000.00');
+	await expect(bouton).toBeDisabled();
+
+	// Une ligne prise au catalogue APRÈS la réouverture est concernée : une seule requête de lecture.
+	await ouvrirLeSelecteur(page);
+	await entree(page, articleB).click();
+	await expect(prixDeLaLigne(page, 1)).toHaveValue('1000.00');
+	await page.locator('#invoice-date').fill(D_tard);
+	await expect(bouton).toBeEnabled();
+	const lectures: string[] = [];
+	page.on('request', (r) => {
+		if (new RegExp(`/api/v1/products/${articleBId}\\?priceDate=`).test(r.url())) lectures.push(r.url());
+	});
+	await bouton.click();
+	await expect(prixDeLaLigne(page, 1)).toHaveValue('1100.00');
+	await expect(prixDeLaLigne(page, 0)).toHaveValue('1000.00');
+	expect(lectures).toHaveLength(1);
+	expect(new URL(lectures[0]).searchParams.get('priceDate')).toBe(D_tard);
+
+	// Le formulaire gelé pendant la lecture (ralentie), lu à `axe` : bouton, zone, champs grisés.
+	// Mêmes exclusions que le test précédent (tableau des lignes : #2047 ; `heading-order` : #2048),
+	// à retirer quand ces issues se ferment.
+	await page.route(/\/api\/v1\/products\/\d+\?priceDate=/, async (route) => {
+		await new Promise((fin) => setTimeout(fin, 4000));
+		await route.continue();
+	});
+	await bouton.click();
+	await expect(page.getByTestId('invoice-catalog-prices-reading')).toBeVisible();
+	await expect(page.getByTestId('invoice-fields')).toBeDisabled();
+	await expect(page.getByTestId('invoice-form-cancel')).toBeEnabled();
+	const axeGele = await new AxeBuilder({ page })
+		.include('form')
+		.exclude('[data-testid="invoice-lines-table"]')
+		.withTags(['wcag2a', 'wcag2aa'])
+		.analyze();
+	expect(axeGele.violations).toEqual([]);
+	await expect(page.getByTestId('invoice-catalog-prices-reading')).toBeHidden();
+	await expect(zone).toHaveText('Aucune ligne à mettre à jour');
+	await expect(page.getByTestId('invoice-fields')).toBeEnabled();
 });

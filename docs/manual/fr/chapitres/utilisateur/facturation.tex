@@ -124,7 +124,7 @@ Une facture compte trois sortes de lignes. La \textbf{ligne libre} et la ligne \
 \keshregles
 
 \begin{itemize}
-    \item Chaque bouton ajoute sa ligne en fin de tableau. % R022
+    \item Chacun de ces trois boutons ajoute sa ligne en fin de tableau. Le bouton \emph{Prix du catalogue à cette date}, rangé à leur côté, n'en ajoute aucune~: il est décrit à part (\S\ref{sec:bouton-prix-catalogue}). % R022
     \item Le type d'une ligne ne change plus. Supprimez-la et ajoutez-en une autre. % R023
     \item Un commentaire vide bloque l'enregistrement~; le message nomme la ligne. % R024
     \item Une description compte 1000 caractères au plus, commentaire compris. % R025
@@ -213,11 +213,51 @@ Une ligne reprise du catalogue prend le prix de l'article en vigueur à la date 
     \item Une date vide ou incomplète donne le prix du jour, à Zurich. La mention \emph{prix au} porte alors cette date. % report epic 70
     \item Une facture datée d'avant le premier prix de l'article reprend ce premier prix. % report epic 70
     \item Changer ensuite la date de la facture ne change aucun prix. % report epic 70
-    \item Pour recalculer une ligne à une autre date, retirez-la, puis reprenez l'article au catalogue. % report epic 70
+    \item Pour recalculer à une autre date une ligne prise au catalogue pendant la saisie, cliquez sur \emph{Prix du catalogue à cette date} (\S\ref{sec:bouton-prix-catalogue}). Pour une autre ligne, retirez-la, puis reprenez l'article au catalogue. % report epic 70
     \item Les lignes déjà enregistrées d'un brouillon rouvert gardent leur prix. % report epic 70
     \item Une facture émise garde ses prix, comme un brouillon, quand le prix de l'article change. % report epic 70
     \item Un article archivé n'est pas proposé par le sélecteur. % report epic 70
     \item Un rappel reprend les lignes de la facture d'origine telles qu'elles sont enregistrées. Un changement de prix de l'article ensuite n'y change rien. % report epic 70
+\end{itemize}
+
+%%── 5-ter ──
+\subsection{Le bouton «~Prix du catalogue à cette date~»}
+\label{sec:bouton-prix-catalogue}
+
+\keshconcept
+
+Vous changez la date d'une facture dont les lignes viennent du catalogue. Les prix restent ceux de l'ancienne date. Le bouton \emph{Prix du catalogue à cette date} les relit au prix de la date affichée, d'un seul clic.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Reprenez les articles au catalogue, puis changez la date de la facture. Les prix ne bougent pas.
+    \item Sous le tableau, cliquez sur \emph{Prix du catalogue à cette date}.
+    \item Lisez le message près du bouton~: il dit combien de lignes ont changé.
+    \item Enregistrez la facture.
+\end{keshetapes}
+
+\noindent\emph{Exemple.} Vous reprenez un loyer le 20 décembre, à 1'000.00. Vous datez la facture du 15 janvier. Le loyer coûte 1'100.00 dès le premier janvier. Le bouton met la ligne à 1'100.00 et le message dit «~1 ligne mise à jour au 15.01.2027~».
+
+\keshregles
+
+\begin{itemize}
+    \item Le bouton relit les prix à la date affichée au moment du clic. % report epic 70
+    \item Seules les lignes prises au catalogue pendant la saisie sont concernées, tant que vous n'avez pas retapé leur prix. Une ligne dont vous avez retapé le prix n'est pas touchée. % report epic 70
+    \item Le même montant écrit autrement (\texttt{1'000} pour \texttt{1000.00}) ne compte pas comme retapé. % report epic 70
+    \item Une ligne dont vous remettez le prix redevient concernée. Ce prix est le dernier que le catalogue a donné~: celui de la prise au catalogue, ou de la dernière mise à jour. % report epic 70
+    \item La description ne compte pas~: une ligne dont seule la description a changé est mise à jour. % report epic 70
+    \item Seul le prix change. La description, la quantité, le taux de TVA et le compte restent ceux de la ligne. % report epic 70
+    \item Le message dit combien de lignes ont changé, ou qu'aucune n'était à mettre à jour. Il reste affiché jusqu'au prochain clic sur le bouton ou jusqu'au rechargement de la facture, même si vous modifiez d'autres champs. % report epic 70
+    \item Le bouton est inactif quand la date est vide ou incomplète, ou quand aucune ligne n'est concernée. Il l'est aussi pendant une lecture, un enregistrement, un conflit de version ou un rechargement. % report epic 70
+    \item Après une réponse perdue du serveur, le bouton reste inactif. Il se réactive avec le reste du formulaire quand vous cliquez sur \emph{reprendre la saisie}. % report epic 70
+    \item Un article archivé depuis sa prise au catalogue est relu quand même. % report epic 70
+    \item Tout ou rien~: si la lecture échoue pour un seul article, aucune ligne ne change et un message le dit, dans la page. Ce message ne disparaît pas tout seul. % report epic 70
+    \item Le bouton ne retente pas la lecture. Si elle échoue, le formulaire se libère aussitôt~; cliquez de nouveau pour réessayer. % report epic 70
+    \item Pendant la lecture des prix, la facture ne se modifie pas. Les champs, les lignes et l'enregistrement sont inactifs et grisés, sauf \emph{Annuler} et les liens. Ils se réactivent à la réponse, réussie ou non. % report epic 70
+    \item Les lignes déjà enregistrées d'un brouillon rouvert, ou rechargées après un conflit de version, ne sont pas concernées. Corrigez-les à la main, ou reprenez l'article au catalogue. Une ligne prise au catalogue après la réouverture l'est. % report epic 70
+    \item Le bouton ne modifie que l'écran~: rien n'est écrit tant que vous n'enregistrez pas la facture. % report epic 70
+    \item La ligne reste une copie de l'article~: le bouton ne change que son prix (\S\ref{sec:lignes-facture}). % report epic 70
 \end{itemize}
 
 %%── 6 ──
@@ -236,7 +276,7 @@ Choisissez le compte dans la colonne \emph{Compte de produit}. Videz le champ po
 
 \begin{itemize}
     \item Une ligne du catalogue reçoit une copie du compte de produit de l'article, s'il en porte un. Vous pouvez le changer. % R046
-    \item La copie a lieu une fois~: la ligne ne reste pas liée à l'article. % R047
+    \item La description, le taux et le compte sont copiés une fois~: la ligne ne reste pas liée à l'article. Seul le prix peut être relu, par le bouton \emph{Prix du catalogue à cette date} (\S\ref{sec:bouton-prix-catalogue}). % R047
     \item Un champ vidé suit le défaut de la société, non le compte de l'article. Il l'affiche suivi de \emph{(défaut société)}. % R048 % R049
     \item Dans l'écriture, les lignes sans compte se regroupent sur le compte par défaut. % R050
     \item Le compte se modifie tant que la facture est un brouillon. La validation le fige. % R051
