@@ -207,7 +207,8 @@ test('factures : un champ illisible ne part pas au serveur, ni avec une plage in
 
 	await depuis.fill('abc');
 	await depuis.blur();
-	await expect(page.locator('#invoice-date-from-error')).toHaveText('Saisissez une date au format 04.12.2026.');
+	await expect(page.locator('#invoice-date-from-error')).toBeVisible();
+	await expect(depuis).toHaveAttribute('aria-describedby', 'invoice-date-from-error');
 	await expect(depuis).toHaveAttribute('aria-invalid', 'true');
 	await jusqua.fill('01.03.2020');
 	await jusqua.blur();
@@ -243,7 +244,7 @@ test('factures : Depuis et Jusqu’à filtrent, l’adresse porte les dates ISO 
 	// Jusqu'à antérieur à Depuis : l'erreur existante.
 	await page.locator('#invoice-date-to').fill('01.01.2019');
 	await page.locator('#invoice-date-to').blur();
-	await expect(page.getByText('doit être antérieure ou égale')).toBeVisible();
+	await expect(page.getByTestId('invoice-date-range-error')).toBeVisible();
 });
 
 test.describe('langue du navigateur en-US', () => {

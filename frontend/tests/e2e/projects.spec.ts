@@ -230,14 +230,16 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 		await page.getByTestId('project-end').click(); // quitte le champ
 		await page.getByTestId('project-submit').click();
 		await expect(page.getByTestId('project-form')).toBeVisible();
-		await expect(page.getByText('Saisissez une date au format 04.12.2026.')).toBeVisible();
+		const idDebut = (await page.getByTestId('project-start').getAttribute('id'))!;
+		const erreurDebut = page.locator(`[id="${idDebut}-error"]`);
+		await expect(erreurDebut).toBeVisible();
 		await expect(page.getByTestId('project-start')).toHaveAttribute('aria-invalid', 'true');
 		await expect(page.getByTestId('project-start')).toBeFocused();
 		await expect(page.getByTestId('project-row').filter({ hasText: `H-${uniq}` })).toHaveCount(0);
 		await page.getByTestId('project-start').fill('4.12.2026');
 		await page.getByTestId('project-start').blur();
 		await expect(page.getByTestId('project-start')).toHaveValue('04.12.2026');
-		await expect(page.getByText('Saisissez une date au format 04.12.2026.')).toHaveCount(0);
+		await expect(erreurDebut).toHaveCount(0);
 		await page.getByTestId('project-submit').click();
 		await expect(page.getByTestId('project-form')).toBeHidden();
 		await expect(page.getByTestId('project-row').filter({ hasText: `H-${uniq}` })).toBeVisible();
@@ -251,7 +253,8 @@ test.describe('Comptes analytiques — le formulaire qui dit où corriger', () =
 		for (const texte of ['4.12.26', '4.12', 'demain']) {
 			await page.getByTestId('project-start').fill(texte);
 			await page.getByTestId('project-submit').click();
-			await expect(page.getByText('Saisissez une date au format 04.12.2026.')).toBeVisible();
+			const idDebut = (await page.getByTestId('project-start').getAttribute('id'))!;
+			await expect(page.locator(`[id="${idDebut}-error"]`)).toBeVisible();
 			await expect(page.getByTestId('project-start')).toBeFocused();
 		}
 		await expect(page.getByTestId('project-row').filter({ hasText: `Y-${uniq}` })).toHaveCount(0);

@@ -445,7 +445,10 @@
 	{/if}
 </div>
 {#if dateRangeError}
-	<div class="mb-4 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+	<div
+		class="mb-4 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+		data-testid="invoice-date-range-error"
+	>
 		{dateRangeError}
 	</div>
 {/if}
