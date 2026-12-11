@@ -88,10 +88,11 @@ pub fn lire_montant_du(texte: &str) -> Result<Decimal, MotifMontantDu> {
     })
 }
 
-/// Un montant en chaîne à deux décimales, zéro sans signe (params et audit).
+/// Un montant en chaîne à deux décimales, zéro sans signe (params et audit) :
+/// la règle commune de `types::format_two_decimals` (arrondi au centime, puis
+/// deux décimales). Les montants d'ici en ont déjà deux au plus.
 pub fn montant_en_texte(m: Decimal) -> String {
-    let m = if m.is_zero() { Decimal::ZERO } else { m };
-    format!("{m:.2}")
+    crate::types::format_two_decimals(m)
 }
 
 // ---------------------------------------------------------------------------

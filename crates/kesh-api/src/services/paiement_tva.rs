@@ -59,7 +59,7 @@ pub fn montant_du_corps(texte: &str) -> Result<Decimal, AppError> {
         AppError::Validation(match m {
             MotifMontantDu::Invalide => t(
                 "error-vat-amount-due-invalid",
-                "amountDue : un montant décimal est attendu, avec le point comme séparateur (par exemple 1234.55 ou -80.00).",
+                "amountDue : un montant décimal est attendu, avec le point comme séparateur (par exemple 81.00 ou -80.00).",
             ),
             MotifMontantDu::Echelle => t(
                 "error-vat-amount-due-scale",

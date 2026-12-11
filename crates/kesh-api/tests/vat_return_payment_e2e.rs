@@ -362,7 +362,14 @@ async fn t12_refus_dans_l_ordre(pool: MySqlPool) {
     .await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_NOT_FILED"), "{b}");
     assert_eq!(b["error"]["details"]["status"], "draft");
-    assert_eq!(nombre_de_traces(&pool).await, avant, "aucun refus ne trace");
+    // Seule la création du brouillon a tracé (`vat_return.created`) : aucun
+    // refus du paiement.
+    assert_eq!(
+        nombre_de_traces(&pool).await,
+        avant + 1,
+        "aucun refus ne trace"
+    );
+    assert!(traces(&pool, "vat_return.payment_set").await.is_empty());
     assert_eq!(detail(&m.c, id).await["amountDue"], Value::Null);
 
     // Les formes admises.
@@ -665,7 +672,7 @@ async fn joindre_pdf(c: &Ctx, id: i64, octets: &[u8]) -> i64 {
     let s = resp.status().as_u16();
     let b: Value = resp.json().await.unwrap();
     assert_eq!(s, 201, "pièce : {b}");
-    b["id"].as_i64().unwrap()
+    b["document"]["id"].as_i64().unwrap()
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
