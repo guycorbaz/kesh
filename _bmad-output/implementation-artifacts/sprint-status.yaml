@@ -1667,7 +1667,7 @@ development_status:
   # tva4b-…) ; branche epic/tva-4b-comptabiliser partie de epic/tva-4-depots (75f6a73c5) ; une migration (tva4b-1) ;
   # fichier planning-artifacts/epic-tva4b-comptabiliser-payer.md ; registre epic-tva4b-choix-autonomes.md.
   epic-tva4b: in-progress  # 2026-12-10 kickoff ; sept stories, solde compris ; plafond du solde : 2 issues
-  tva4b-1-ecriture-de-decompte-serveur: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  tva4b-1-ecriture-de-decompte-serveur: done  # 2026-12-11 revue close P1 0/1/2/5 → P2 0/0/0/6 → P3 ciblée 0/0/0/2 → P4 ciblée 0/0/0/2 ; fusionnée dans epic/tva-4b-comptabiliser ; dev : nextest 8880/8880 puis 8883/8883 (review-p2-final), front vert ; migration 20261215000001 ; 2026-12-10 fiche validée
   tva4b-2-concordance-et-pieces: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
   tva4b-3-reference-rf-montant-serveur: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
   tva4b-4-paiement-rapprochement-serveur: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
