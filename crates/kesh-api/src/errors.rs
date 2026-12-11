@@ -1178,11 +1178,13 @@ pub enum AppError {
     /// `409 VAT_RETURN_NOT_FILED`, `details: { vatReturnId, status }`. Story
     /// tva4b-1 la réemploie, élargie : un décompte `draft`, `reopened` ou
     /// `superseded` jamais comptabilisé ne se comptabilise pas (`status` porte
-    /// la valeur réelle) ; le message ne dit plus « brouillon ».
+    /// la valeur réelle). Le code reste le même ; le message dépend de la route
+    /// (`settlement` : la comptabilisation, sinon la pièce d'un brouillon).
     #[error("Décompte de TVA non déposé : {vat_return_id}")]
     VatReturnNotFiled {
         vat_return_id: i64,
         status: &'static str,
+        settlement: bool,
     },
 
     /// Story tva4b-1 (AC-11 à AC-13) — un refus de la comptabilisation d'un
@@ -5498,13 +5500,21 @@ impl IntoResponse for AppError {
             AppError::VatReturnNotFiled {
                 vat_return_id,
                 status,
+                settlement,
             } => coded_response(
                 StatusCode::CONFLICT,
                 "VAT_RETURN_NOT_FILED",
-                t(
-                    "error-vat-return-not-filed",
-                    "Ce décompte n’est pas dans un état qui le permet : une pièce ne se joint pas à un brouillon, et seul un décompte déposé se comptabilise.",
-                ),
+                if settlement {
+                    t(
+                        "error-vat-return-not-filed-settlement",
+                        "Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.",
+                    )
+                } else {
+                    t(
+                        "error-vat-return-not-filed",
+                        "Ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé.",
+                    )
+                },
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
             ),
             // ----- Story tva4b-1 — l'écriture de décompte -----

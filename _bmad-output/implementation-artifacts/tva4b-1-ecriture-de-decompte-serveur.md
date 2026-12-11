@@ -1152,3 +1152,26 @@ terminé.
   Fichiers de production touchés : oui (`kesh-db` `line_attributes.rs`, `vat_recoding.rs` ; `kesh-api` `errors.rs`,
   `routes/vat_recoding.rs`, `routes/vat_returns.rs`, `services/decompte_ecriture.rs` ; quatre `.ftl`) — la boucle
   n'est pas close.
+- 2026-12-11 — **Revue de code P2** — passe complète, modèle B : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW**. Aucune
+  régression de la remédiation P1 trouvée. Prémisses relues au code (lignes citées) puis traitées :
+  **L1** corrigé — le test du lot d'appariement (`vat_return_settlement_e2e.rs`, `recodage_lot_refus_par_element`) accepte
+  désormais un élément légitime (achat sans code, paire proposée par la page puis confirmée) à côté de l'écriture de décompte
+  refusée `VAT_PAIRING_NO_LONGER_MATCHES` ; `docs/api-external.md` (§ attributs de ligne, § 10, table des refus) dit ce que
+  l'API rend : `OWNED_BY_VAT_RETURN` par élément dans le lot du **recodage**, `VAT_PAIRING_NO_LONGER_MATCHES` dans celui de
+  l'appariement. **L2** — mutation `in_movement` jouée seule (`if false && mouvement.contains_key(&c.id)`,
+  `decompte_ecriture.rs:389`) : `arrondi_et_compte_d_arrondi` rougit (journal `mut-in-movement.log`, 1 échec) ; mutation
+  retirée ; les trois mutations de `mut-A` ne sont pas rejouées séparément (le lot d'origine reste attribué par lecture).
+  **L3** — clippy relancé sur l'arbre final (`clippy-p2b`, vert). **L4** corrigé — deux clés et deux messages
+  (`error-vat-return-not-filed` : pièce d'un brouillon ; `error-vat-return-not-filed-settlement` : comptabilisation),
+  quatre locales, repli Rust, doc ; même code `VAT_RETURN_NOT_FILED`, `AppError::VatReturnNotFiled` porte un
+  booléen `settlement` ; deux assertions de message ajoutées (`statut_du_decompte`, test du refus de
+  comptabilisation). **L5** déjà traité par l'orchestrateur (`issues-a-ouvrir.md`). **L6** corrigé (commentaire :
+  « état imité d'un cycle comptabiliser / annuler / comptabiliser »). Rejeté : aucun. Renvoyé en issue : aucun.
+  Valeurs grepées après patch : `n’est pas dans un état qui le permet`, `not in a state that allows` (aucune
+  résiduelle), `VatReturnNotFiled` (deux sites, tous mis à jour). **Gates réellement passés** (place 1) : `cargo fmt
+  --check` vert ; nextest ciblée `review-p2-cible` 1170/1170 passés, 5 ignorés ; **nextest complète `review-p2-final` :
+  8883 exécutés, 8883 passés (8 lents), 28 ignorés** ; `cargo clippy --workspace --all-targets -D warnings`
+  (`clippy-p2b`) vert, ces deux derniers runs sur l'arbre final après la remise à niveau de fraîcheur de la cible ;
+  gate frontend `front.sh 1 review-p2` : `check` vert, `lint-i18n-ownership` vert, `test:unit` 507 fichiers, 8925 tests passés, `build` vert. E2E non lancé : aucun écran ne change. Fichiers de production
+  touchés : oui (`errors.rs`, `services/decompte_ecriture.rs`, `routes/vat_return_documents.rs`, quatre `.ftl`) — le lot
+  se relit par une passe ciblée.

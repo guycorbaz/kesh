@@ -959,6 +959,7 @@ pub fn controler_l_etat(v: &VatReturnRecord) -> Result<(), AppError> {
         return Err(AppError::VatReturnNotFiled {
             vat_return_id: v.id,
             status: status.as_str(),
+            settlement: true,
         });
     }
     controler_methode(v)

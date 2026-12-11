@@ -6868,8 +6868,8 @@ async fn full_import_of_a_backup_without_settlement_history_leaves_it_empty(pool
 /// Story tva4b-1 (test 26) — **aller-retour** d'un décompte comptabilisé, puis
 /// annulé, puis comptabilisé de nouveau : `settlement_entry_id` et la ligne
 /// d'historique reviennent intacts, et la propriété de l'écriture de décompte
-/// est rétablie (`document_owners` la rend au décompte). Montage brut, état
-/// produit par les routes de la story.
+/// est rétablie (`document_owners` la rend au décompte). Montage brut : état
+/// imité d'un cycle comptabiliser / annuler / comptabiliser.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn full_import_round_trip_keeps_the_settlement_and_its_history(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;

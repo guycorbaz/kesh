@@ -498,6 +498,12 @@ async fn refus_dans_l_ordre(pool: MySqlPool) {
     assert_eq!(b["error"]["details"]["status"], "draft");
     let (s, b) = comptabiliser(&c, brouillon, json!({ "version": 0 })).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_NOT_FILED"), "{b}");
+    // Le message de la comptabilisation ne parle pas de pièce (revue P2, L4).
+    let message = b["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("comptabilise") && !message.contains("pièce"),
+        "{b}"
+    );
 
     // Aucun compte de décompte : empêchement au `GET`, 400 au `POST`.
     let p = proposition(&c, id).await;
@@ -1378,11 +1384,54 @@ async fn recodage_lot_refus_par_element(pool: MySqlPool) {
     assert_eq!(codee, Some(m.achat));
 
     // L'appariement : l'écriture de décompte, nommée dans un lot, y est refusée
-    // par élément ; le lot répond 200. Le recalcul de l'appariement ne propose
-    // aucune paire sur ses lignes : le refus est
+    // par élément ; le lot répond 200 et l'élément légitime du même lot est
+    // accepté. Le recalcul de l'appariement ne propose aucune paire sur les
+    // lignes de l'écriture de décompte : le refus est
     // `VAT_PAIRING_NO_LONGER_MATCHES`, rendu avant la règle 5 bis (la
     // classification `OWNED_BY_VAT_RETURN`, partagée par `appliquer_lot`, est
     // prouvée par le lot du recodage ci-dessus).
+    sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")
+        .bind(m.achat)
+        .bind(m.c.seeded.accounts["4000"])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let a_apparier = saisir(
+        &m.c,
+        json!({
+            "entryDate": "2025-05-20",
+            "journal": "OD",
+            "description": "achat sans code",
+            "lines": [
+                { "accountId": m.c.seeded.accounts["4000"], "debit": "100.00", "credit": "0" },
+                { "accountId": m.c.impot_prealable, "debit": "8.10", "credit": "0" },
+                { "accountId": m.c.seeded.accounts["1100"], "debit": "0", "credit": "108.10" },
+            ],
+        }),
+    )
+    .await;
+    let (s, page) = get(
+        &m.c,
+        "/api/v1/vat-recoding/pairings?from=2025-05-01&to=2025-05-31",
+    )
+    .await;
+    assert_eq!(s, 200, "{page}");
+    let proposee = page["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["entryId"] == a_apparier)
+        .unwrap_or_else(|| panic!("l'écriture à apparier n'est pas proposée : {page}"));
+    let paires: Vec<Value> = proposee["pairing"]["pairs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            json!({ "taxLineId": p["taxLineId"], "vatCodeId": p["vatCodeId"],
+                    "baseLineIds": p["baseLineIds"] })
+        })
+        .collect();
+    assert!(!paires.is_empty(), "aucune paire proposée : {proposee}");
     let (ve, _) = lignes_de(&m, entree).await;
     let (s, b) = post(
         &m.c,
@@ -1391,11 +1440,19 @@ async fn recodage_lot_refus_par_element(pool: MySqlPool) {
             { "entryId": entree, "version": ve,
               "pairs": [ { "taxLineId": ligne_du_compte(&le, m.c.tva_due), "vatCodeId": m.normal,
                            "baseLineIds": [ ligne_du_compte(&le, m.decompte) ] } ] },
+            { "entryId": a_apparier, "version": proposee["version"], "pairs": paires },
         ]}),
     )
     .await;
     assert_eq!(s, 200, "le lot d'appariement entier refusé : {b}");
-    assert_eq!(b["accepted"], json!([]), "{b}");
+    let acceptees: Vec<i64> = b["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["entryId"].as_i64().unwrap())
+        .collect();
+    assert_eq!(acceptees, vec![a_apparier], "{b}");
+    assert_eq!(b["failed"].as_array().unwrap().len(), 1, "{b}");
     assert_eq!(b["failed"][0]["entryId"], entree, "{b}");
     assert_eq!(
         b["failed"][0]["errorCode"], "VAT_PAIRING_NO_LONGER_MATCHES",

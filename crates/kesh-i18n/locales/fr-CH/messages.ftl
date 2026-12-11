@@ -6277,7 +6277,8 @@ vat-returns-documents-duplicate = Cette pièce est déjà jointe à ce dépôt.
 vat-returns-documents-already-attached = Ce fichier était déjà joint comme { $existing } : il y reste sous ce genre.
 vat-returns-documents-unknown-outcome = La réponse n’est pas arrivée. Vérifiez la liste : si la pièce n’y figure pas, joignez-la de nouveau (un même fichier ne se joint jamais deux fois).
 # Story 84-6a — les pièces du dépôt (refus de l'API, avertissements, audit)
-error-vat-return-not-filed = Ce décompte n’est pas dans un état qui le permet : une pièce ne se joint pas à un brouillon, et seul un décompte déposé se comptabilise.
+error-vat-return-not-filed = Ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé.
+error-vat-return-not-filed-settlement = Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.
 
 ## Story tva4b-1 (Epic TVA-4b) — l'écriture de décompte : refus et avertissements
 error-vat-return-already-settled = Ce décompte est déjà comptabilisé : annulez sa comptabilisation pour en passer une autre.
