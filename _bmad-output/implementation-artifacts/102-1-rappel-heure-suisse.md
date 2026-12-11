@@ -1,6 +1,6 @@
 # Story 102.1 : un rappel manuel daté d'aujourd'hui se juge au jour de Zurich (#2042)
 
-Status: review
+Status: done
 
 *Epic 102 (correctifs v0.26.1), première story ; issue [#2042](https://github.com/guycorbaz/kesh/issues/2042), **P3**, milestone v0.26.1. Fiche rédigée le 2026-12-10 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/102-1-rappel-heure-suisse`, partie de `origin/epic/102-correctifs-0261` (= `origin/main`, `9eba79416`, v0.26.0). **Aucune migration.** Validation à lancer par l'orchestrateur.*
 
@@ -127,3 +127,4 @@ Journaux hors dépôt : `kesh-gate-logs/e102/102-1/` (`rouge.log`, `vert.log`, `
 - 2026-12-10 — Développement terminé (Opus 5.5) ; statut `review`. Écart avec la fiche (T3 bis) : sous `KESH_TEST_INSTANT=2026-03-10T23:30:00Z`, `s671_a_reissue_at_lower_fees_replaces_the_level` rougit aussi, l'envoi par e-mail étant horodaté à l'heure réelle ; le compte reste onze (le test était déjà compté) et la phrase de `docs/testing.md` le dit. Gate complet et E2E complet à l'orchestrateur.
 - 2026-12-10 — revue P1 (Opus) 0/0/0/6 ; L1 à L5 corrigés en un lot, L6 en issue (`invoice_email.rs:727`, horodatage de l'envoi par e-mail à `Utc::now()` : hors périmètre, l'orchestrateur ouvre l'issue). L4 (fichier d'epic) : hors du worktree de la story, laissé à l'orchestrateur.
 - 2026-12-10 — revue P2 ciblée (Haiku, commit `96f0cd4d9`) : 0/0/0/3, texte seul, corrigés par l'orchestrateur et vérifiés par grep (R1200 : un rappel daté du jour du poste peut s'enregistrer au lendemain de Zurich ; citation du journal M3 ; « v0.26.1 » retiré de l'en-tête de `reminder-sent-at.ts`). **Revue close** : P1 Opus 0/0/0/6 (L1-L5 en lot, L6 en issue #2052, L4 à faire sur la branche d'epic), P2 ciblée Haiku 0/0/0/3. Reste : gate complet et E2E complet (spec `reminder-fees.spec.ts` compris) sur le serveur d'exécution.
+- 2026-12-11 — Gate complet sur le serveur d'exécution (run `20261211-013624`, tête `96e0293b3`) : gate-ci 7583 passés, 0 échoué ; frontend vert ; E2E 687 passés, 8 échoués, 23 ignorés. Échecs : les sept de la KF-029 (`docs/testing.md`) et `fx-entries.spec.ts:457` (un toast d'erreur intercepte le clic sur `journal-entry-submit`), déjà rouge dans des runs antérieurs (0.20.2, 76-4, 99-1) ; rejouée seule trois fois sur la branche, la spec passe 10/10 à chaque passage (`kesh-gate-logs/e102/102-1/fx-entries-seule-*.log`) : pollution d'état entre specs. **Story close.**

@@ -1655,4 +1655,4 @@ development_status:
   epic-94-retrospective: optional
 
   # Epic 102 — Correctifs v0.26.1 (la ligne `epic-102` et les stories 102-2 à 102-4 vivent sur epic/102-correctifs-0261 ; à l'intégration, garder les deux côtés, 102-1 à son état le plus avancé)
-  102-1-rappel-heure-suisse: review  # 2026-12-10 développement terminé (Opus 5.5) : refus du futur au début du jour de Zurich suivant, tests rouges puis verts, mutations jouées ; gate complet et E2E complet à l'orchestrateur ; refs #2042
+  102-1-rappel-heure-suisse: done  # 2026-12-11 close : gate complet vert sur le serveur d'exécution (KF-029 + une pollution prouvée, fx-entries:457 vert seul 3/3) ; refs #2042
