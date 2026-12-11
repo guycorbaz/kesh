@@ -4,6 +4,8 @@
 // réintroduit, dans les deux sens : ce qu'il doit rendre, et ce qu'il ne doit
 // PAS ouvrir.
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import type { AccountResponse } from './accounts.types';
 import {
@@ -256,5 +258,29 @@ describe('buildAccountTree', () => {
 		const b = acc({ id: 2, number: '2', name: 'B', parentId: 1 });
 		const arbre = buildAccountTree([a, b]);
 		expect(arbre.map((n) => n.id).sort()).toEqual([1, 2]);
+	});
+
+	// Story 100-1 (AC-4) — parité avec le plan imprimé : la même fixture que le
+	// test Rust `tests/plan_parite.rs`, dont la suite attendue est écrite à la
+	// main ; chaque côté se compare à elle, jamais à la sortie de l'autre.
+	it('suit la suite écrite à la main de la fixture partagée avec le plan imprimé', () => {
+		const brut = JSON.parse(
+			readFileSync(
+				resolve(process.cwd(), '../crates/kesh-report/tests/fixtures/plan-parite.json'),
+				'utf-8',
+			),
+		) as {
+			comptes: {
+				id: number;
+				number: string;
+				name: string;
+				parentId: number | null;
+				active: boolean;
+				accountType: AccountResponse['accountType'];
+			}[];
+			attendu: [string, number][];
+		};
+		const arbre = buildAccountTree(brut.comptes.map((c) => acc(c)));
+		expect(arbre.map((n) => [n.number, n.level])).toEqual(brut.attendu);
 	});
 });
