@@ -396,7 +396,7 @@
 			placeholder={i18nMsg('invoice-filter-contact-all', 'Tous les contacts')}
 		/>
 	</div>
-	<div class="relative">
+	<div class="relative w-36">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-from">{i18nMsg('invoice-filter-date-from', 'Depuis')}</label>
 		<DateInput
 			id="invoice-date-from"
@@ -408,12 +408,12 @@
 		/>
 		{#if fromInvalide}
 			<!-- La place est réservée : le message se pose dans la marge de la barre, la liste ne bouge pas (Q2). -->
-			<p id="invoice-date-from-error" class="absolute left-0 top-full mt-0.5 whitespace-nowrap text-xs text-error">
+			<p id="invoice-date-from-error" class="absolute right-0 top-full mt-0.5 whitespace-nowrap text-xs text-error">
 				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
 			</p>
 		{/if}
 	</div>
-	<div class="relative">
+	<div class="relative w-36">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-to">{i18nMsg('invoice-filter-date-to', "Jusqu'à")}</label>
 		<DateInput
 			id="invoice-date-to"
