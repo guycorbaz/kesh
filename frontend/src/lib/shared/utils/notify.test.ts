@@ -120,7 +120,7 @@ describe('notify helpers', () => {
 			expect(options.action.label).toBeTruthy();
 		});
 
-		it('AC4 : réussite et info 4000, avertissement 6000 ; le toast.warning direct n’est pas touché', () => {
+		it('AC4 : notifySuccess et notifyInfo gardent 4000 ms, notifyWarning 6000 ms', () => {
 			configurerToastErreur();
 			notifySuccess('a');
 			notifyInfo('b');

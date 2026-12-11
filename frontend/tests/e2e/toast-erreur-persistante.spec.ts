@@ -16,7 +16,7 @@ import {
  * 3. Au clavier : Alt+T, deux Tab, Entrée ferme le toast ; le focus d'arrivée est consigné.
  * 4. La même erreur deux fois : un seul toast, toujours là après 9 s.
  *
- * `KESH_TEST_MODE=true`, `LANG=fr_CH.UTF-8`.
+ * `KESH_TEST_MODE=true`, `LANG=fr_CH.UTF-8`. Captures (thème clair) dans `KESH_CAPTURES_DIR` quand il est posé.
  */
 
 // Captures de la recette visuelle à 1440 px.
@@ -29,6 +29,12 @@ test.beforeAll(async () => {
 test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 });
+
+/** Capture de la recette visuelle : seulement quand `KESH_CAPTURES_DIR` est posé (aucune assertion n'en dépend). */
+async function capture(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png` });
+}
 
 const TOAST = '[data-sonner-toast]';
 const TOAST_ERREUR = '[data-sonner-toast][data-type="error"]';
@@ -92,16 +98,12 @@ test('1a. archivage en conflit : l’erreur reste dans le dialogue, sans toast, 
 	const alerte = page.getByTestId('account-archive-error');
 	// Texte du catalogue fr-CH de `accounts-error-stale` (le repli du code, plus court, n'est qu'un secours).
 	await expect(alerte).toContainText("La page n'est plus à jour. Rechargez-la avant de réessayer.");
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1a-archivage-conflit-t0.png'
-	});
+	await capture(page, '1a-archivage-conflit-t0');
 	await page.waitForTimeout(9000);
 	await expect(alerte).toBeVisible();
 	await expect(page.getByTestId('account-archive-dialog-confirm')).toBeVisible();
 	await expect(page.locator(TOAST)).toHaveCount(0);
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1a-archivage-conflit-9s.png'
-	});
+	await capture(page, '1a-archivage-conflit-9s');
 });
 
 test('1b. hors dialogue : le toast d’erreur reste 9 s, porte « Fermer », un clic le retire', async ({
@@ -122,14 +124,10 @@ test('1b. hors dialogue : le toast d’erreur reste 9 s, porte « Fermer », un 
 	await expect(fermer).toHaveAttribute('aria-label', 'Fermer');
 	await page.mouse.move(0, 0);
 	await page.waitForTimeout(800); // l'animation d'entrée se termine
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1b-toast-erreur-t0.png'
-	});
+	await capture(page, '1b-toast-erreur-t0');
 	await page.waitForTimeout(9000);
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/1b-toast-erreur-9s.png'
-	});
+	await capture(page, '1b-toast-erreur-9s');
 	await fermer.click();
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(0);
 });
@@ -145,13 +143,9 @@ test('2. une réussite s’efface seule', async ({ page }) => {
 	await expect(succes.locator('.sr-only')).toHaveCount(0);
 	// Écarter le pointeur : le survol suspend la minuterie (opening-balances.spec.ts).
 	await page.mouse.move(0, 0);
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/4-reussite-t0.png'
-	});
+	await capture(page, '4-reussite-t0');
 	await expect(succes).toHaveCount(0, { timeout: 10000 });
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/4-reussite-6s.png'
-	});
+	await capture(page, '4-reussite-6s');
 });
 
 test('3. au clavier : Alt+T, deux Tab, Entrée ferme le toast (le focus d’arrivée est consigné)', async ({
@@ -171,9 +165,7 @@ test('3. au clavier : Alt+T, deux Tab, Entrée ferme le toast (le focus d’arri
 	await page.keyboard.press('Tab');
 	const fermer = page.locator(TOAST_ERREUR).locator('[data-close-button]');
 	await expect(fermer).toBeFocused();
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/3-clavier-focus-fermer.png'
-	});
+	await capture(page, '3-clavier-focus-fermer');
 	await page.keyboard.press('Enter');
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(0);
 
@@ -196,8 +188,11 @@ test('4. la même erreur deux fois : un seul toast, toujours là après 9 s ; un
 	await page.getByTestId('account-show-archived-toggle').check();
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 	// Même erreur : la liste est relue une seconde fois (décochage de la case).
+	const secondeLecture = page.waitForResponse(
+		(r) => /\/api\/v1\/accounts\?/.test(r.url()) && r.status() === 500
+	);
 	await page.getByTestId('account-show-archived-toggle').uncheck();
-	await page.waitForTimeout(1000);
+	await secondeLecture; // la seconde erreur est bien arrivée avant de compter
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 	await page.mouse.move(0, 0);
 	await page.waitForTimeout(9000);
@@ -217,7 +212,5 @@ test('5. deux erreurs différentes s’empilent', async ({ page }) => {
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(2);
 	await page.mouse.move(0, 0);
 	await page.waitForTimeout(800); // l'animation d'entrée se termine
-	await page.screenshot({
-		path: '/home/gcorbaz/devel/kesh-gate-logs/e100/98-7/captures/2-deux-erreurs.png'
-	});
+	await capture(page, '2-deux-erreurs');
 });
