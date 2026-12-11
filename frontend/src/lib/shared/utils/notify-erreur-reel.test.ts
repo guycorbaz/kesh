@@ -108,4 +108,48 @@ describe('toast.error enveloppé — vraie bibliothèque (Story 98-7, T1)', () =
 		expect(reste?.textContent).toContain('Erreur deux');
 		expect(reste?.textContent).not.toContain('Erreur un');
 	});
+
+	// Q7 (Guy, 2026-12-11) : un toast d'erreur durable s'efface au prochain envoi d'un formulaire.
+	describe('envoi d’un formulaire (Q7)', () => {
+		const envoyer = () =>
+			document.body.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+		it('un événement submit efface les toasts d’erreur durables', async () => {
+			render(Toaster);
+			toast.error('Erreur un');
+			toast.error('Erreur deux');
+			await avancer(100);
+			expect(compter('error')).toBe(2);
+			envoyer();
+			await avancer(1000);
+			expect(compter('error')).toBe(0);
+		});
+
+		it('un toast de réussite et un avertissement ne sont pas touchés', async () => {
+			render(Toaster);
+			toast.error('Erreur un');
+			notifySuccess('Enregistré');
+			toast.warning('Attention');
+			await avancer(100);
+			envoyer();
+			await avancer(300);
+			expect(compter('error')).toBe(0);
+			expect(compter('success')).toBe(1);
+			expect(compter('warning')).toBe(1);
+		});
+
+		it('l’erreur émise pendant l’envoi (après l’événement) reste', async () => {
+			render(Toaster);
+			toast.error('Erreur ancienne');
+			await avancer(100);
+			envoyer();
+			toast.error('Erreur nouvelle');
+			await avancer(60_000);
+			expect(compter('error')).toBe(1);
+			expect(document.querySelector('[data-sonner-toast][data-type="error"]')?.textContent).toContain(
+				'Erreur nouvelle'
+			);
+		});
+	});
+	});
 });
