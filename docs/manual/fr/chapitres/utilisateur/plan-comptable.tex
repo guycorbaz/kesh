@@ -248,6 +248,8 @@ Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut 
 
 \paragraph{Archiver un compte miroir.} Un compte qui est le compte miroir d'au moins un compte ne s'archive pas : le dialogue d'archivage le dit, nomme les comptes qui le désignent, et ne propose que \emph{Annuler}. Retirez d'abord le lien sur chacun d'eux (\emph{Modifier le compte}, \textbf{Compte miroir} : \emph{Aucun}), puis archivez. Si l'un de ces comptes est \textbf{archivé}, il ne se modifie pas : le message vous dit de le \textbf{réactiver} d'abord (\emph{Afficher les archivés}, \textbf{Réactiver}), puis de retirer son lien, avant d'archiver le compte miroir.
 
+\paragraph{Une erreur à l'archivage.} Si l'archivage échoue --- données modifiées entre-temps, panne du serveur, erreur inattendue ---, le message s'affiche \textbf{dans la fenêtre d'archivage}, qui reste ouverte, et non en bas à droite de l'écran. Il disparaît à la fermeture de la fenêtre et à chaque nouvelle tentative. Quand les données ont été modifiées, le message demande de recharger la page : une nouvelle tentative rejouerait le même conflit. Pour une panne ou une erreur inattendue, vous pouvez réessayer.
+
 \label{sec:plan-comptable-archivage}
 
 \begin{keshwarning}

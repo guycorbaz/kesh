@@ -91,4 +91,33 @@ Une saisie soignée rend les rapports lisibles et la réconciliation plus sûre.
     \item La réconciliation compare la référence du paiement à la facture. Pour une facture client, une référence qui contient le numéro de la facture compte pleinement~; un début commun d'au moins quatre caractères compte à moitié. Pour une facture fournisseur, la référence doit égaler en entier la référence de paiement de la facture, ou le numéro du fournisseur. Elle doit compter six caractères alphanumériques au moins. Pour une facture fournisseur, Kesh ignore aussi les espaces et les majuscules. % R007
 \end{itemize}
 
+%%── 4 ──
+\subsection{Les messages qui s'affichent en bas à droite}
+
+\keshconcept
+
+Quand Kesh confirme ou refuse un geste, il l'écrit dans un petit encadré en bas à droite de l'écran. Un message d'erreur y reste jusqu'à ce que vous le fermiez, ou jusqu'au prochain clic sur un bouton~: vous avez le temps de le lire, de le noter, de vérifier ce qui a été enregistré.
+
+\keshmiseenoeuvre
+
+\begin{itemize}
+    \item Lisez le message d'erreur en entier avant de le fermer. Il dit la cause du refus.
+    \item Fermez-le avec la petite croix en haut à gauche du message (un lecteur d'écran l'annonce comme le bouton \textbf{Fermer}), ou au clavier~: \textbf{Alt}+\textbf{T} place le curseur sur la zone des messages, puis \textbf{Tab} deux fois jusqu'à cette croix, puis \textbf{Entrée}. Avec Firefox, \textbf{Alt}+\textbf{T} ouvre le menu \emph{Outils}~: atteignez le message avec \textbf{Tab}.
+    \item Après la fermeture au clavier, le curseur ne revient pas à sa place~: reprenez la navigation avec \textbf{Tab}.
+    \item En cas de doute sur ce qui a été enregistré, ouvrez l'écran concerné (le journal, la liste)~: il fait foi.
+\end{itemize}
+
+\keshregles
+
+\begin{itemize}
+    \item Un message d'\textbf{erreur} reste affiché tant que vous ne le fermez pas, ou jusqu'au prochain clic sur un bouton~; il porte une petite croix de fermeture en haut à gauche (bouton \textbf{Fermer} pour un lecteur d'écran). Échap ne le ferme pas. % 98-7 R1
+    \item Les messages de \textbf{réussite}, d'\textbf{information} et d'\textbf{avertissement} s'effacent seuls après quelques secondes. Ils ne restent pas~: un avertissement peut donc disparaître avant que vous l'ayez lu, comme celui des montants changés au règlement groupé. % 98-7 R2
+    \item Une \textbf{même erreur répétée} n'apparaît qu'une fois. Des erreurs \textbf{différentes} s'empilent~: trois sont visibles à la fois, les autres attendent derrière. % 98-7 R3
+    \item Un message d'erreur \textbf{ne disparaît pas quand vous changez d'écran}~: il reste jusqu'à ce que vous le fermiez ou que vous cliquiez sur un bouton. Un rechargement de la page l'efface, de même que la déconnexion, une session expirée ou l'inactivité. % 98-7 R4
+    \item \textbf{Quand une fenêtre (dialogue) est ouverte}, les messages en bas à droite ne sont pas atteignables. Les erreurs de l'archivage d'un compte s'affichent donc dans la fenêtre même. Pour les autres fenêtres, le message d'erreur reste à l'écran jusqu'au prochain clic sur un bouton, y compris un bouton de la fenêtre (« Valider », « Annuler », sa croix)~: une nouvelle tentative l'efface donc. Une fenêtre fermée sans bouton (touche Échap, clic à côté) le laisse affiché, et vous pouvez alors le fermer (une fenêtre faite à la main, comme celle d'annulation d'une écriture, le laisse atteignable tout de suite). % 98-7 R5
+    \item \textbf{Un clic sur un bouton efface les messages d'erreur affichés}~: le message est alors dépassé~; s'il reste une erreur, un nouveau message la dit. Les messages de réussite et d'avertissement ne sont pas touchés. La croix de fermeture d'un message ne ferme que ce message. % 98-7 Q7
+    \item Un lecteur d'écran peut annoncer le message d'erreur avec le mot «~Erreur~»~; les réussites sont annoncées sans interrompre. L'instant et l'ordre de lecture dépendent du lecteur. % 98-7 R6
+    \item Un message d'erreur n'est pas une preuve~: pour une opération dont le résultat est incertain (avis «~a peut-être abouti~»), l'écran concerné fait foi. % 98-7 R7
+\end{itemize}
+
 \keshfintroisparties
