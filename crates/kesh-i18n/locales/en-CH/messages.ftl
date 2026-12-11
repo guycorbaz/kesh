@@ -6186,9 +6186,9 @@ vat-returns-documents-already-attached = This file was already attached as { $ex
 vat-returns-documents-unknown-outcome = The response did not arrive. Check the list: if the document is not there, attach it again (the same file is never attached twice).
 # Story 84-6a — the filing documents (API refusals, warnings, audit)
 error-vat-return-not-filed = This return is a draft: a document is attached only to a filed return.
-error-vat-return-not-filed-settlement = This return is not filed: only a filed return can be posted.
 
 ## Story tva4b-1 (Epic TVA-4b) — the settlement entry: refusals and warnings
+error-vat-return-not-filed-settlement = This return is not filed: only a filed return can be posted.
 error-vat-return-already-settled = This return is already posted: cancel its posting to post another one.
 error-vat-return-not-settled = This return is not posted: there is nothing to cancel.
 error-vat-settlement-paid = The payment of this return is reconciled: first undo that reconciliation, then the posting.

@@ -1175,3 +1175,14 @@ terminé.
   gate frontend `front.sh 1 review-p2` : `check` vert, `lint-i18n-ownership` vert, `test:unit` 507 fichiers, 8925 tests passés, `build` vert. E2E non lancé : aucun écran ne change. Fichiers de production
   touchés : oui (`errors.rs`, `services/decompte_ecriture.rs`, `routes/vat_return_documents.rs`, quatre `.ftl`) — le lot
   se relit par une passe ciblée.
+- 2026-12-11 — **Revue de code P3** (passe ciblée sur `c72ff09cf`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW. Corrigés par
+  l'orchestrateur, en un lot : **L1** — rectification de l'entrée P2 ci-dessus, sans la réécrire : « aucun écran ne
+  change » est inexact en partie, le texte du refus d'une pièce de brouillon s'affiche dans le panneau des pièces
+  (`VatReturnDocumentsPanel.svelte`) ; aucune spec ni test n'en fixe l'ancien texte, l'E2E reste non requis pour ce lot
+  (aucun contrôle ni état d'écran ne change, seule la phrase servie par l'API). **L2** — la clé
+  `error-vat-return-not-filed-settlement` déplacée, dans les quatre `.ftl`, sous l'en-tête de tva4b-1 (contenu
+  inchangé, `git diff` limité au déplacement d'une ligne par fichier). Gates de ce lot : `lint-i18n-ownership` et
+  garde i18n (voir l'entrée suivante de l'orchestrateur) ; une passe ciblée relit ce lot.
+- 2026-12-11 — **Gates du lot de l'orchestrateur (P3)** : `npm run lint-i18n-ownership` vert ; `cargo nextest run -p
+  kesh-i18n` 43/43 (journal `e84b1/orch-p3-i18n.log`). Contenu des messages inchangé : la nextest complète
+  `review-p2-final` (8883/8883) et le gate frontend `review-p2` restent ceux de l'arbre fonctionnel.

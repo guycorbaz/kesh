@@ -6180,9 +6180,9 @@ vat-returns-documents-already-attached = Diese Datei war bereits als { $existing
 vat-returns-documents-unknown-outcome = Die Antwort ist nicht eingetroffen. Prüfen Sie die Liste: Fehlt der Beleg dort, hängen Sie ihn erneut an (dieselbe Datei wird nie zweimal angehängt).
 # Story 84-6a — die Belege der Einreichung (API-Ablehnungen, Warnungen, Protokoll)
 error-vat-return-not-filed = Diese Abrechnung ist ein Entwurf: Belege werden nur einer eingereichten Abrechnung beigefügt.
-error-vat-return-not-filed-settlement = Diese Abrechnung ist nicht eingereicht: Nur eine eingereichte Abrechnung wird verbucht.
 
 ## Story tva4b-1 (Epic TVA-4b) — die Abrechnungsbuchung: Ablehnungen und Hinweise
+error-vat-return-not-filed-settlement = Diese Abrechnung ist nicht eingereicht: Nur eine eingereichte Abrechnung wird verbucht.
 error-vat-return-already-settled = Diese Abrechnung ist bereits verbucht: Heben Sie ihre Verbuchung auf, um eine andere vorzunehmen.
 error-vat-return-not-settled = Diese Abrechnung ist nicht verbucht: Es gibt nichts aufzuheben.
 error-vat-settlement-paid = Die Zahlung dieser Abrechnung ist abgeglichen: Heben Sie zuerst diesen Abgleich auf, dann die Verbuchung.
