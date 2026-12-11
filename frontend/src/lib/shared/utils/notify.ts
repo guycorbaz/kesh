@@ -15,6 +15,16 @@
  * `notifyError`, par `notifyMissingFiscalYearOrFallback` ou directement —
  * reste donc à l'écran jusqu'à fermeture, avec un bouton Fermer. Les
  * réussites, informations et avertissements gardent leur durée.
+ *
+ * **Un envoi de formulaire efface les erreurs affichées (Q7, Guy, 2026-12-11)** : un
+ * toast d'erreur durable en bas à droite peut recouvrir le bouton « Enregistrer » sur un
+ * petit écran. {@link configurerToastErreur} pose donc, sur `document` et en phase de
+ * capture, un écouteur de l'événement `submit` qui ferme tous les toasts d'erreur actifs
+ * avant que le gestionnaire de l'envoi ne s'exécute : l'erreur est dépassée, et s'il en
+ * reste une, un nouveau toast la dit. Les réussites et avertissements ne sont pas touchés.
+ * **Angle mort assumé** : un bouton `onclick` hors `<form>` n'émet pas `submit` et
+ * n'efface rien ; un toast fermé revit ~200 ms dans l'état de la bibliothèque, la même
+ * erreur renvoyée dans ce délai est avalée (cf. C-3).
  */
 
 import { goto } from '$app/navigation';
@@ -79,6 +89,17 @@ export function configurerToastErreur(): void {
 	}) as ToastError & { [TEMOIN_ENVELOPPE]?: true };
 	enveloppe[TEMOIN_ENVELOPPE] = true;
 	toast.error = enveloppe;
+	// Idempotent comme l'enveloppe : on n'arrive ici qu'une fois par objet `toast`.
+	if (typeof document !== 'undefined') {
+		document.addEventListener('submit', effacerErreursAffichees, { capture: true });
+	}
+}
+
+/** Ferme les toasts d'erreur actifs (écouteur `submit`, Q7) ; ne touche à aucun autre type. */
+function effacerErreursAffichees(): void {
+	for (const t of toast.getActiveToasts()) {
+		if (t.type === 'error') toast.dismiss(t.id);
+	}
 }
 
 /**
