@@ -143,17 +143,11 @@
 	let archiveMirrorMessage = $state('');
 	// Story 98-7 (#1893, C-6) — toute autre erreur de l'archivage, affichée dans le dialogue
 	// (alerte en ligne) : un toast ne serait pas atteignable dialogue ouvert (modal : souris et
-	// focus verrouillés). Les boutons restent ; effacée à l'ouverture, à la fermeture et au début
-	// de chaque tentative.
+	// focus verrouillés). Les boutons restent ; effacée à l'ouverture (`openArchive`, qui remet
+	// tout à zéro : le contenu du dialogue est démonté une fois fermé, aucun effacement à la
+	// fermeture n'est donc nécessaire) et au début de chaque tentative. Le 409 de version
+	// rejouerait le même conflit : le texte de l'alerte demande de recharger la page.
 	let archiveErrorMessage = $state('');
-	// Le 409 de version rejouerait le même conflit : l'alerte demande de recharger la page.
-	let archiveErrorIsStale = $state(false);
-	$effect(() => {
-		if (!archiveOpen) {
-			archiveErrorMessage = '';
-			archiveErrorIsStale = false;
-		}
-	});
 
 	// Réactivation (Story 14-3a, #269) — action directe idempotente.
 	//
@@ -470,7 +464,6 @@
 		archiveDesignated = null;
 		archiveMirrorMessage = '';
 		archiveErrorMessage = '';
-		archiveErrorIsStale = false;
 		archiveOpen = true;
 	}
 
@@ -508,7 +501,6 @@
 		if (!archiveTarget) return;
 		archiveSubmitting = true;
 		archiveErrorMessage = '';
-		archiveErrorIsStale = false;
 		try {
 			await archiveAccount(archiveTarget.id, {
 				version: archiveTarget.version,
@@ -532,7 +524,6 @@
 					archiveDesignated = null;
 					archiveMirrorMessage = err.message;
 				} else if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					archiveErrorIsStale = true;
 					archiveErrorMessage = i18nMsg(
 						'accounts-error-stale',
 						'Les données ont été modifiées. Rechargez la page.'
@@ -1054,7 +1045,7 @@
 			</p>
 		{/if}
 		{#if archiveErrorMessage}
-			<p class="mt-2 text-sm text-destructive" role="alert" data-testid="account-archive-error" data-stale={archiveErrorIsStale}>
+			<p class="mt-2 text-sm text-destructive" role="alert" data-testid="account-archive-error">
 				<span class="sr-only">{i18nMsg('common-error-label', 'Erreur :')}</span>
 				{archiveErrorMessage}
 			</p>

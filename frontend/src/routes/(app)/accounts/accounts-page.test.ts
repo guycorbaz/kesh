@@ -290,7 +290,6 @@ describe('archivage d’un compte désigné — avertissement, puis confirmation
 		const alerte = await screen.findByTestId('account-archive-error');
 		expect(alerte.getAttribute('role')).toBe('alert');
 		expect(alerte.textContent).toContain('Les données ont été modifiées. Rechargez la page.');
-		expect(alerte.getAttribute('data-stale')).toBe('true');
 		expect(toast.error).not.toHaveBeenCalled();
 		expect(screen.queryByTestId('account-archive-designated')).toBeNull();
 		expect(screen.queryByTestId('account-archive-dialog-anyway')).toBeNull();
@@ -306,11 +305,28 @@ describe('archivage d’un compte désigné — avertissement, puis confirmation
 		await openAndConfirm();
 		const alerte = await screen.findByTestId('account-archive-error');
 		expect(alerte.textContent).toContain('Panne serveur');
-		expect(alerte.getAttribute('data-stale')).toBe('false');
+		expect(alerte.textContent).not.toContain('Rechargez');
 		expect(toast.error).not.toHaveBeenCalled();
 		// Nouvelle tentative : l'alerte part dès le début de `submitArchive`.
 		await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
 		await waitFor(() => expect(screen.queryByTestId('account-archive-error')).toBeNull());
+	});
+
+	it('l’erreur ne survit ni à Annuler ni à l’ouverture de l’archivage d’un autre compte (AC11)', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account(),
+			account({ id: 43, number: '6510', name: 'Autre frais' }),
+		]);
+		archiveAccountMock.mockRejectedValueOnce({ code: 'INTERNAL', message: 'Panne serveur', status: 500 });
+		render(Page);
+		await openAndConfirm();
+		expect((await screen.findByTestId('account-archive-error')).textContent).toContain('Panne serveur');
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-cancel'));
+		await waitFor(() => expect(screen.queryByTestId('account-archive-error')).toBeNull());
+		// Archivage d'un autre compte : aucune trace de l'erreur précédente.
+		await fireEvent.click(await screen.findByTestId('account-row-6510-archive-button'));
+		await screen.findByTestId('account-archive-dialog-confirm');
+		expect(screen.queryByTestId('account-archive-error')).toBeNull();
 	});
 
 	it('une erreur inattendue (non ApiError) s’affiche aussi dans le dialogue (AC11)', async () => {
