@@ -73,6 +73,7 @@ manque la vue **par client** et les gestes qui en découlent.
   récurrentes, lot de la période).
 - **Plafond de crédit** par client (avertir, ne pas bloquer ?).
 - Acomptes et trop-perçus : un solde créditeur du client, imputé sur ses factures suivantes.
+- Écarts de règlement (Project Lead, 2026-12-11, suite de #2050) : un client qui paie un peu moins peut voir le manque **reporté à son compte** au lieu d'une perte (#2055) ; un excédent peut devenir un **avoir client** (#1804, #471). Comptes du plan comptable suisse officiel des PME.
 - Date d'arrêté du relevé ; relevé figé en PDF comme une facture ; rapprochement d'un paiement sur le total du relevé ;
   lien avec le règlement groupé existant.
 - Le miroir côté fournisseurs (ce que nous leur devons) : dans cet epic, ou plus tard.
