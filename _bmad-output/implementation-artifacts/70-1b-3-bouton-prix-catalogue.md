@@ -1,6 +1,6 @@
 # Story 70-1b-3 : le bouton « Prix du catalogue à cette date »
 
-Status: ready-for-dev (relue au code le 2026-12-11, tête `50e1a68d9` ; validation P1 (Opus) 0/0/6/11 remédiée le 2026-12-11 ; **passe suivante à faire** : complète P2, Sonnet, contexte frais)
+Status: ready-for-dev (relue au code le 2026-12-11, tête `50e1a68d9` ; validation P1 (Opus) 0/0/6/11 puis P2 (Sonnet) 0/0/1/9 remédiées le 2026-12-11 ; **passe suivante à faire** : ciblée, Haiku, une lentille : N50 et la garde partagée du gestionnaire)
 
 *(Sortie de la 70-1b-2 le 2026-12-10, variante A, décision de Guy. La 70-1b-2 est développée, close et fusionnée dans
 `epic/70-factures-recurrentes` : cette fiche s'écrit sur son code, non plus sur son texte d'avant la variante A.)*
@@ -54,12 +54,12 @@ désignations par nom de fonction font foi.)*
 
 **Trois** modules de production : `kesh-i18n` (six clés, quatre catalogues `messages.ftl`), le domaine des factures du
 frontend (`lib/components/invoices/InvoiceForm.svelte` et `lib/features/invoices/invoice-lines.ts`) et `features/products`
-(`products.api.ts` : `getProduct` gagne un troisième paramètre facultatif `call?: CallOptions`, passé tel quel à
-`apiClient.get` ; sans lui, comportement inchangé pour les autres appelants ; voir M2 au Change Log). Les tests, la fiche, le
+(`products.api.ts` : `getProduct` gagne un troisième paramètre facultatif `call?: CallOptions`, passé à
+`apiClient.get` seulement s'il est défini ; sans lui, appel et assertions existantes inchangés pour les autres appelants ; voir M2 au Change Log). Les tests, la fiche, le
 manuel FR (`docs/manual/fr/chapitres/utilisateur/facturation.tex`) et les helpers E2E ne comptent pas (CLAUDE.md § *La
 passe ciblée*). Ni `kesh-api`, ni `kesh-db`. **Borne de cinq respectée** : pas de signal de splitting par le nombre de modules. Le recyclage qui a justifié cette
-story (variante A) est un fait d'histoire de la 70-1b-2, déclaré à son Change Log ; cette fiche n'en a pas encore, elle
-repartira à P1.
+story (variante A) est un fait d'histoire de la 70-1b-2, déclaré à son Change Log ; le Change Log de cette fiche porte ses
+propres passes (relecture, P1, P2).
 
 ## Décisions de la fiche
 
@@ -89,11 +89,17 @@ repartira à P1.
     tests unitaires dans `invoice-lines.test.ts`, en plus des tests du formulaire.
   - **Le bouton « Prix du catalogue à cette date »** se place avec les boutons d'ajout (`<div class="mt-3 flex gap-2">`,
     l. 1374), sous le tableau des lignes, **dans le `fieldset` de la 75-2** (l. 1024-1028, fermé l. 1396 : il est donc gelé
-    comme eux). Il est **inactif** (`disabled`, visible) quand : une lecture est en cours ; `submitting`, `conflictOpen` ou
-    `reloading` (l. 289, 306, 307) ; la saisie est gelée (`saisieGelee`, ci-dessous) ; la date affichée n'est pas
+    comme eux). Il est **inactif** (`disabled`, visible) quand : la saisie est gelée (`saisieGelee`, ci-dessous : une lecture en cours,
+    ou une issue inconnue) ; `submitting`, `conflictOpen` ou `reloading` (l. 289, 306, 307) ; la date affichée n'est pas
     stockable (`estDateStockable`, `shared/utils/date-filtre.ts` l. 19, déjà importé par `ProductPicker`, à importer dans
-    `InvoiceForm`) ; aucune ligne n'est éligible.
-  - **Au clic** : le gestionnaire revérifie ces conditions (il ne fait rien si l'une manque), puis :
+    `InvoiceForm`) ; aucune ligne n'est éligible. **Ces conditions s'écrivent une seule fois**, en **un seul état dérivé**
+    (`$derived`), `prixCatalogueInactif = saisieGelee || submitting || conflictOpen || reloading ||
+    !estDateStockable(date) || !uneLigneEligible` (`uneLigneEligible` : au moins une ligne pour laquelle
+    `estEligiblePrixCatalogue` est vraie). **Cette même expression** sert au `disabled` du bouton **et** à la garde du
+    gestionnaire (DRY ; `lectureCatalogue` n'y figure pas seul : `saisieGelee` le porte déjà, et un test séparé de la même
+    condition ferait une seconde garde équivalente).
+  - **Au clic** : la première instruction du gestionnaire est **`if (prixCatalogueInactif) return;`** (il ne fait rien si
+    l'une des conditions manque), puis :
     1. **efface le message du clic précédent**, lit **la date affichée à cet instant** (`date`), la mémorise
        (`dateDuClic`) et **bloque le formulaire** (`lectureCatalogue = true`, voir *Lecture bloquante*). Il n'y a ni
        jeton de clic, ni empreinte des lignes, ni comparaison de date à la réponse : rien ne peut changer pendant la
@@ -120,8 +126,8 @@ repartira à P1.
       (« 1 ligne mise à jour au { $date } ») et `invoice-catalog-prices-updated-other` (« { $count } lignes mises à jour
       au { $date } ») ; le code choisit la clé selon le nombre (1 ou autre), **par deux appels `i18nMsg` à clé littérale**,
       jamais une clé concaténée (sinon `sitesNonResolus` de `i18n-keys.test.ts` bouge).
-    - **Défense en profondeur** : les revérifications du gestionnaire (conditions de l'état inactif) ne sont pas
-      atteignables **par un clic réel** (le bouton est alors inactif) ; elles se testent comme les gardes de la 75-2, par
+    - **Défense en profondeur** : la garde du gestionnaire (`prixCatalogueInactif`) n'est pas atteignable **par un clic
+      réel** (le bouton est alors inactif) ; elle se teste comme les gardes de la 75-2, par
       `fireEvent.click` sur le bouton lui-même (AC-1 (j''') ; précédent : `InvoiceForm.test.ts` l. 2604-2640, `fireEvent.click`
       sur le bouton lui-même, l. 2630), qui ne retire aucun attribut. De même la condition `lineType`.
     - **Un échec de lecture** ne change aucune ligne et affiche le message d'échec **dans la zone `role="status"`,
@@ -147,21 +153,24 @@ repartira à P1.
     - le sélecteur d'article (`<ProductPicker>`, l. 1439) et la modale de conflit (l. 1446) sont hors du `<form>` (dialogues en
       portail) : le premier ne s'ouvre que par « Depuis catalogue » (gelé), la seconde que par un 409 (impossible,
       « Enregistrer » étant gelé).
-    L'indicateur « lecture des prix… » (texte neuf, clé `invoice-catalog-prices-reading`) s'affiche près du bouton. La lecture
-    dure quelques centaines de millisecondes et, **sans relance** (`{ retry: false }`, voir *Lecture sans relance*), **au plus le
-    délai d'une tentative du client API** (`REQUEST_TIMEOUT_MS` = 30 000 ms, `api-client.ts` l. 42) : voir *Charge des lectures*. Ni l'enregistrement, ni la modale de conflit, ni le rechargement,
+    L'indicateur « lecture des prix… » (texte neuf, clé `invoice-catalog-prices-reading`) s'affiche près du bouton, **dans la zone `role="status"`** (présente avant le clic, vide) : les lecteurs d'assistance annoncent ainsi que
+    le formulaire est figé, pas seulement le résultat (le message d'un clic précédent est effacé à l'étape 1, l'indicateur
+    prend sa place, puis le résultat remplace l'indicateur ; l'indicateur garde son `data-testid`). La lecture
+    dure quelques centaines de millisecondes et, **sans relance** (`{ retry: false }`, voir *Lecture sans relance*), **au plus
+    une tentative du client API** (`REQUEST_TIMEOUT_MS` = 30 000 ms, `api-client.ts` l. 42 ; le rejeu après un 401, avec
+    rafraîchissement du jeton, `request` l. 494-540, est un angle mort assumé : rare, il ajoute des délais sans fausser les comptes) : voir *Charge des lectures*. Ni l'enregistrement, ni la modale de conflit, ni le rechargement,
     ni un changement de date ou de ligne ne peuvent donc survenir pendant elle ; **aucune réponse n'est jamais à écarter**.
     Il n'y a pas de raccourci à garder : Ctrl+S envoie `kesh:save`, que seul `JournalEntryForm` écoute. **Le gel grise le
     formulaire** (`disabled:opacity-60`, hérité de la 75-2) : c'est un état visible, écrit au manuel et à Q10.
-  - **Lecture sans relance (choix de l'orchestrateur du 2026-12-11, non du Project Lead ; à confirmer avec Q10, sans bloquer).**
+  - **Lecture sans relance (choix de l'orchestrateur du 2026-12-11, non du Project Lead ; à confirmer avec Q10-13, sans bloquer).**
     `getProduct` passe par `apiClient.get`, qui rejoue un GET (`DEGRADED_RETRY_DELAYS_MS` = 300, 1000, 3000, 10000 ms ;
     `api-client.ts` l. 39 et 430) : sans option, une lecture en échec durerait jusqu'à cinq tentatives de 30 s plus 14,3 s
     d'attentes, soit environ **164 s** de formulaire gelé, « Annuler » (qui jette la saisie) étant le seul recours. Le bouton
-    lit donc **sans relance** : `getProduct(id, priceDate?, call?: CallOptions)` (`products.api.ts`) passe `call` à `apiClient.get` ;
+    lit donc **sans relance** : `getProduct(id, priceDate?, call?: CallOptions)` (`products.api.ts`) passe `call` à `apiClient.get` **seulement s'il est défini** (`call ? apiClient.get(url, call) : apiClient.get(url)` : sans `call`, l'appel reste à un seul argument, et les deux assertions existantes de `products.api.test.ts` (l. 27 et 32, `toHaveBeenCalledWith('/api/v1/products/7')` et `…?priceDate=2027-01-01`) restent **inchangées**, comme les cinq autres appelants ; passer `undefined` les ferait rougir, Vitest comparant la liste des arguments) ;
     le bouton appelle `getProduct(id, dateDuClic, { retry: false })`. Une seule tentative, puis le message d'échec dans la zone
     `role="status"` ; le formulaire se libère aussitôt et l'utilisateur peut cliquer de nouveau. Le comportement par défaut de
-    `getProduct` (avec relances) ne change pas pour les autres appelants. Test : `products.api.test.ts` (sans `call`, `apiClient.get`
-    est appelé sans option ; avec `{ retry: false }`, il la reçoit) et AC-1 (b) (le mock reçoit `{ retry: false }` en troisième
+    `getProduct` (avec relances) ne change pas pour les autres appelants. Test : `products.api.test.ts` (les deux tests existants, **non modifiés**, prouvent que sans `call` `apiClient.get` est appelé
+    à un seul argument ; un test neuf : avec `{ retry: false }`, il le reçoit) et AC-1 (b) (le mock reçoit `{ retry: false }` en troisième
     argument ; mutation N53).
   - **Message** : une zone `role="status"` visible près du bouton, présente avant tout clic (vide), comme la zone d'annonce de
     la 49-2 (`data-testid="invoice-lines-move-status"`, l. 1183-1190, qui est `sr-only` : celle-ci ne l'est pas). Un nouveau
@@ -175,7 +184,11 @@ repartira à P1.
 
 **Montage commun** : le `describe` neuf de cette story vit au niveau du fichier `InvoiceForm.test.ts`, avec `pinClock()`. Aides à
 **remonter au niveau du fichier** (aujourd'hui locales à des `describe`) : `PRIX`, `NOMS`, `JOUR_SERVEUR`, `prixA`, `article`,
-`prixDesLignes`, `dater`, `dernierAppel` (du `describe` de la 70-1b-2, l. 2655-2750) ; le `beforeEach` du mock de `listProducts` **n'est pas remonté** : au
+`prixDesLignes`, `dater`, `dernierAppel` (du `describe` de la 70-1b-2, l. 2655-2750) ; **`prixDesLignes(c)` filtre sur
+`i[0]?.value === NOMS[501]` et rend `[]` dès qu'une description est changée** (AC-1 (d), « Loyer janvier ») : T1 ajoute une aide
+`prixDeLaLigne(c, rang)` qui lit le prix **par rang de ligne** (`rangs(c)[rang]`, troisième champ texte), et (d) s'en sert ; le mock
+`article()` (l. 2678-2692) rend `defaultRevenueAccountId: null` : l'article de `getProduct` aux valeurs distinctes de (b) est une
+**variante à écrire** (T1) ; le `beforeEach` du mock de `listProducts` **n'est pas remonté** : au
 niveau du fichier il remplacerait la liste vide du `beforeEach` global (l. 200-207) pour tous les `describe` ; il est **rejoué dans le
 `describe` neuf** ; `choisir`, `monter`, `soumettre`, `valeurs`, `gele`, `listContactsMock` (du `describe` de la 75-2,
 l. 2337-2402 : `monter` est un formulaire envoyable, client choisi, ligne décrite) ; `rangs` (défini deux fois, l. 2375 et
@@ -200,13 +213,13 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
      70-1b-2, non refait ;
      (a') **identifiants** : le bouton et la zone se retrouvent par `invoice-catalog-prices-button` et
      `invoice-catalog-prices-status` ;
-   - (b) **clic** : `getProductMock` est appelé **une seule fois** (un article distinct), avec `(501, '2027-01-15')` ;
+   - (b) **clic** : `getProductMock` est appelé **une seule fois** (un article distinct), avec `(501, '2027-01-15', { retry: false })` (trois arguments) ;
      les deux lignes passent à `1100.00` (forme du champ, depuis « 1100.0000 ») ; description, quantité, **taux** et
      compte inchangés, **prouvés par des valeurs distinctes de celles de l'article** : le mock de `getProduct` rend un article
      de taux `8.10`, de compte par défaut non nul et de nom différent, et, **avant le clic**, la ligne porte un taux `2.60`, un compte
      (`SERVICES`) et une quantité `3`, que le test asserte identiques après (sans cela un code qui réécrirait le taux, le compte
      ou la quantité depuis l'article laisserait (b) au vert, le taux et le compte de la ligne prise au catalogue étant ceux de
-     l'article) ; le troisième argument reçu par `getProductMock` est `{ retry: false }` ; message « 2 lignes mises à jour au 15.01.2027 », **avec un dictionnaire servi comme le
+     l'article) ; message « 2 lignes mises à jour au 15.01.2027 », **avec un dictionnaire servi comme le
      serveur** : le test charge le dictionnaire par `loadI18nMessages`, `apiClient.get` **espionné** (`vi.spyOn`, non
      mocké au niveau du module : `isApiError`, du même module, sert au formulaire), avec les deux clés `-one` et
      `-other` pré-résolues **sans arguments** ; `_messages`, état du module, est **remis à vide** en `afterEach`
@@ -242,8 +255,8 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
      `button` du `<form>` qui sont **actifs** (`!gele(el)`) **sauf « Annuler »** (`invoice-form-cancel`) ; ↑ de la ligne 1
      et ↓ de la dernière sont déjà inactifs et n'en font pas partie. **Pendant la lecture, tout cet ensemble est
      `gele`** (il attrape un contrôle oublié, Contact, Échéance, Conditions et Projet compris, ainsi que
-     « Enregistrer » qui est **hors** du `fieldset` : son propre `disabled`). Le test vérifie que l'ensemble relevé n'est
-     pas vide et contient « Enregistrer », la date, le prix d'une ligne et les gestes de ligne ; **« Annuler » est
+     le bouton d'enregistrement (`create-invoice-button`) qui est **hors** du `fieldset` : son propre `disabled`). Le test vérifie que l'ensemble relevé n'est
+     pas vide et contient le bouton d'enregistrement (`data-testid="create-invoice-button"` : son libellé est « Créer la facture » sur une facture neuve, « Enregistrer » sur un brouillon, on ne le désigne jamais par le libellé), la date, le prix d'une ligne et les gestes de ligne ; **« Annuler » est
      asserté `!gele(…)`** (la règle « Annuler reste actif » a son test, et sa mutation N46) ; le bandeau-lien
      « Configurez les comptes de facturation » n'est pas dans l'ensemble (il reste actif) ;
    - (j'') **la réponse résolue** : tout l'ensemble relevé en (j') est de nouveau actif (`!gele`), l'indicateur
@@ -258,7 +271,8 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
      poubelle d'une ligne ne la retire pas (`removeLine`), (2) ↓ ne la déplace pas (`moveLine`), (3) « Depuis
      catalogue » n'ouvre pas le sélecteur (garde de l'`onclick`, `listProductsMock` non appelé), (4) « Ligne libre » et
      « Commentaire » n'ajoutent rien, (5) un clic sur le bouton « Prix du catalogue » lui-même n'ajoute **aucune
-     seconde lecture** (revérification de `lectureCatalogue` au gestionnaire : `getProductMock` reste à un appel) ;
+     seconde lecture** (garde `if (prixCatalogueInactif) return;` du gestionnaire : `getProductMock` reste à un appel ; la
+     garde étant l'**unique** test de la condition, sa suppression, N50, laisse partir une seconde lecture et (5) rougit) ;
      (6) **un `submit` sur un formulaire envoyable** (`monter()` de la 75-2 : contact choisi, ligne valide, réglages de
      facturation complets) n'appelle ni `getInvoiceSettings` ni `createInvoice` ni `updateInvoice` (`onSubmit`,
      Entrée dans un champ), **l'événement est annulé** (`expect(await fireEvent.submit(form)).toBe(false)` : `fireEvent` rend le résultat de `dispatchEvent`, faux
@@ -307,7 +321,7 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
 4. **Mutations** (reportées de la 70-1b-2, où N1 à N6 et N52 sont jouées ; chacune nomme le test qui la tue) :
    - N7 le clic lit la date de la facture au choix de l'article au lieu de la date affichée → AC-1 (b) (appel avec
      `2026-12-20`) ;
-   - N8 la garde `estDateStockable` retirée de l'état inactif du bouton → AC-1 (g) ;
+   - N8 la garde `estDateStockable` retirée de `prixCatalogueInactif` → AC-1 (g) ;
    - N9 les lignes à prix retapé ne sont pas exclues → AC-1 (c) ;
    - N10 la comparaison du prix retapé faite sur le texte brut (`unitPrice === _pickedPrice`) au lieu des charges en
      `Big` → AC-1 (c') ;
@@ -315,7 +329,7 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
    - N12 `onProductSelect` ne pose pas `_productId` → AC-1 (b) (bouton inactif) ;
    - N13 `ligneDepuisReponse` pose un `_productId` (par exemple l'`id` de la ligne) et `_pickedPrice` (la charge du
      prix enregistré) → AC-1 (f) (bouton actif, `getProduct` appelé) ;
-   - N14 la condition « aucune ligne éligible » retirée de l'état inactif du bouton → AC-1 (e) (lignes libre et de
+   - N14 la condition « aucune ligne éligible » retirée de `prixCatalogueInactif` → AC-1 (e) (lignes libre et de
      commentaire seules : bouton actif) ;
    - N15 une lecture par ligne au lieu d'une par article distinct → AC-1 (b) (deux appels) ;
    - N16 la mise à jour écrit aussi la description de l'article → AC-1 (d) (« Loyer janvier » remplacé par le nom de
@@ -334,7 +348,7 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
      le couvre : ces mutations seraient équivalentes et ne sont pas écrites ;
    - N47 « Enregistrer » perd `|| lectureCatalogue` de son `disabled` (il est hors du `fieldset`) → AC-1 (j') ;
    - N46 « Annuler » déplacé dans le `fieldset`, ou gelé par `saisieGelee` → AC-1 (j') (`!gele(…)`) ;
-   - N24 `submitting` retiré de l'état inactif → AC-1 (k) ; N25 `conflictOpen` retiré → AC-1 (k) ; N26 `reloading` retiré
+   - N24 `submitting` retiré de `prixCatalogueInactif` → AC-1 (k) ; N25 `conflictOpen` retiré → AC-1 (k) ; N26 `reloading` retiré
      → AC-1 (k) (« Annuler » pendant le rechargement : `reloading` seul) ;
    - N27 `reloadFromServer` n'efface pas le message → AC-1 (k) (le message d'un clic préalable reste après
      « Recharger ») ;
@@ -345,8 +359,9 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
      `saisieGelee` remplacé par `unknownOutcome` dans la garde de `removeLine` ; N41 dans celle de `moveLine` ; N42 la
      garde de `onSubmit` retirée (le témoin positif de (6) la fait mordre) ou placée **avant** `e.preventDefault()` (l'assertion
      d'annulation de l'événement de (6) la fait mordre) ; N48
-     dans l'`onclick` de « Depuis catalogue » ; N49 dans `addFreeLine` ou `addCommentLine` ; N54 dans `onContactSelect` (AC-1 (j''') (7)) ; N50 la revérification de
-     `lectureCatalogue` du gestionnaire du bouton retirée (double clic) ;
+     dans l'`onclick` de « Depuis catalogue » ; N49 dans `addFreeLine` ou `addCommentLine` ; N54 dans `onContactSelect` (AC-1 (j''') (7)) ; N50 la garde
+     `if (prixCatalogueInactif) return;` du gestionnaire du bouton retirée (double clic : une seconde lecture part) →
+     AC-1 (j''') (5) ;
    - N38 `lectureCatalogue` non remis à faux après la réponse → AC-1 (j'') ; N39 non remis à faux après un échec de
      lecture (`finally` remplacé par le seul chemin de succès) → AC-1 (j'') ;
    - N43 le message du clic précédent n'est pas effacé à l'étape 1 → AC-1 (j) ; N44 le focus ne revient pas sur le
@@ -363,12 +378,16 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
    mutation retirant `lectureCatalogue` de cette seule garde est équivalente ; (iii) `verrouille` (l. 1139, ↑, ↓ et poubelle) :
    équivalente sous le `fieldset`, même raisonnement. Les sept autres sites (`onContactSelect`, `addFreeLine`, `addCommentLine`,
    `removeLine`, `moveLine`, `onSubmit`, « Depuis catalogue ») sont testés par (j''') et N40 à N42, N48, N49, N54.
+   *État `created`* (angle mort assumé, sans code) : après un envoi réussi, `created` est vrai, `goto` n'est pas attendu, et le
+   bouton « Prix du catalogue » (comme « Ligne libre ») reste actif jusqu'au départ de la page ; cela n'écrit rien ; il n'est pas
+   dans `prixCatalogueInactif`.
    *Défense en profondeur, sans mutation* : la condition `lineType` (lignes libres et de commentaire), structurelle
    (`_productId` n'est posé que par `onProductSelect`, `deplacerLigne` conserve les objets, aucune affectation de
-   `lineType` n'existe dans le formulaire, relevé au grep du 2026-12-11 ; AC-1 (e) la garde comme témoin) ; **les
-   revérifications du gestionnaire** au clic autres que `lectureCatalogue` (N8, N14, N24 à N26 : elles ne sont pas
-   atteignables par un clic réel, le bouton étant alors inactif ; seule celle de `lectureCatalogue` se teste, par
-   (j''') (5)). Comme à la 70-1b-2 : chaque mutation est suivie d'un `npm run build`, et le fichier restauré par
+   `lineType` n'existe dans le formulaire, relevé au grep du 2026-12-11 ; AC-1 (e) la garde comme témoin) ; **la
+   garde du gestionnaire** n'est plus une revérification en doublon : elle est l'expression même du `disabled`
+   (`prixCatalogueInactif`), si bien que N8, N14 et N24 à N26 mutent l'expression partagée et sont tuées par (g), (e) et (k)
+   (l'état du bouton), et N50 par (j''') (5) (même famille que N33 à N37 : retirer un terme que couvre une autre expression est
+   équivalent et ne s'écrit pas ; il n'y a plus ici de terme couvert). Comme à la 70-1b-2 : chaque mutation est suivie d'un `npm run build`, et le fichier restauré par
    `git checkout -- f` puis `touch f` (cargo et vite gardent l'artefact muté).
 5. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`) : bouton actif et bouton
    inactif (date incomplète, brouillon rouvert) ; message après une mise à jour au pluriel et au singulier (« 1 ligne mise à
@@ -398,7 +417,11 @@ neuf sans ce mock. Le choix se fait à T1 et s'écrit au Dev Agent Record.
    - les lignes déjà enregistrées d'un brouillon rouvert, ou rechargées après un conflit, ne sont pas concernées :
      elles se corrigent à la main, ou en reprenant l'article au catalogue ; une ligne prise au catalogue après la
      réouverture l'est ;
-   - la ligne reprise reste une copie (R047) : le bouton ne change que le prix.
+   - la ligne reprise reste une copie (R047) : le bouton ne change que le prix ;
+  - **le bouton ne modifie que l'écran** : rien n'est écrit au serveur par le clic ; il faut enregistrer la facture pour
+    garder les prix ;
+  - **le message de la dernière lecture reste affiché** tant qu'on ne clique pas de nouveau ni ne recharge la facture, même
+    après d'autres modifications (Q10-14).
    **Trois lignes existantes à reprendre dans la même release** : (0) **R022** (`facturation.tex` l. 127, « Chaque bouton ajoute sa
 ligne en fin de tableau. % R022 ») : le bouton neuf se range dans la même rangée sous le tableau (« Sous le tableau, cliquez sur
 *Ligne libre*, *Depuis catalogue* ou *Commentaire*, l. 120) mais **n'ajoute aucune ligne** : la phrase se réécrit (« Chacun de ces
@@ -440,7 +463,8 @@ Worktree propre à la story ; si une autre story se développe en même temps, d
 Le bouton lance jusqu'à 200 lectures simultanées (`MAX_LINES`, `InvoiceForm.svelte` l. 654 ; 200 articles distincts) ; l'API
 n'a pas de limiteur de débit, aucun défaut à ce jour. Le formulaire restant **bloqué** pendant la lecture (DP17-bis), il l'est
 jusqu'à la dernière réponse ou, au plus, jusqu'au délai **d'une tentative** du client API (`REQUEST_TIMEOUT_MS` = 30 000 ms,
-`api-client.ts` l. 42), puisque le bouton lit **sans relance** (`{ retry: false }`, § *Lecture sans relance* : avec les relances
+`api-client.ts` l. 42 ; **rejeu d'un jeton expiré (401) non compris** : le rafraîchissement et le rejeu ajoutent chacun un
+délai, cas rare écrit comme angle mort assumé, sans effet sur les comptes ni les données), puisque le bouton lit **sans relance** (`{ retry: false }`, § *Lecture sans relance* : avec les relances
 par défaut d'un GET, `api-client.ts` l. 39 et 430, le gel aurait atteint environ 164 s). Après un échec, l'utilisateur clique de
 nouveau ; « Annuler » reste le recours pendant la lecture.
 
@@ -478,8 +502,8 @@ du clic).
 ## Questions au Project Lead
 
 - **Q10 (ouverte, sans bloquer le travail)** — choix de produit que la fiche a tranchés seule, à confirmer ; recommandation de
-  l'orchestrateur : les garder, tous conformes à « rien ne change sans geste ». Douze choix (le treizième, `Amount`, est la
-  Q10-13 de la 70-1b-2) :
+  l'orchestrateur : les garder, tous conformes à « rien ne change sans geste ». Quatorze choix (la « Q10-13 » de la 70-1b-2, `Amount`, est un autre
+  point, d'une autre fiche : ici 13 et 14 sont les numéros de cette liste) :
   1. « 1'000 » retapé sur « 1000.00 » **ne compte pas comme retapé** (comparaison en `Big`) ;
   2. le message compte les lignes **dont le prix a changé**, non les lignes éligibles ;
   3. la **description ne compte pas** dans l'éligibilité : une ligne dont seule la description a changé est mise à
@@ -500,10 +524,12 @@ du clic).
   11. **l'échec de lecture ne passe jamais par un toast** : il s'écrit dans la zone `role="status"` du bouton (le
       formulaire emploie `notifyError` ailleurs) ;
   12. **le formulaire entier est grisé** pendant la lecture (`disabled:opacity-60`, hérité de la 75-2) : c'est un état
-      visible, écrit au manuel.
-  - **Hors Q10 : lecture sans relance, choix de l'orchestrateur du 2026-12-11** (une seule tentative, voir *Lecture sans relance*) : il
-    n'est pas posé au Project Lead, mais il peut l'être à tout moment ; l'alternative était de garder les relances (gel jusqu'à
-    environ 164 s) et de l'écrire au manuel.
+      visible, écrit au manuel ;
+  13. **la lecture du bouton se fait sans relance** (une tentative, puis le message ; cliquer de nouveau pour réessayer) —
+      choix de l'orchestrateur du 2026-12-11 ; recommandation : le garder. L'alternative était de garder les relances du client
+      API (gel jusqu'à environ 164 s) et de l'écrire au manuel (voir *Lecture sans relance*) ;
+  14. **le message de la dernière lecture reste affiché** tant qu'on ne reclique pas ni ne recharge, même après d'autres
+      modifications de la facture ; recommandation : le garder, écrit au manuel.
 - **Q8 de la 70-1b-2 (ordre avec l'Epic 77)** : levée (la 77-0 et la 77-1a sont dans `main`) ; le manuel s'écrit dans le
   chapitre réécrit (AC-6).
 
@@ -610,6 +636,25 @@ du clic).
   - **Propagation (grep de la valeur)** : `toBeDisabled` (n'apparaît plus que dans l'explication de son absence), `30 s` / `30 000`
     (sites de § *Charge des lectures* et du gel reformulés), `article supprimé` (aucun site), `Chaque bouton ajoute sa ligne` (cité
     comme R022 à reprendre), nombre de modules (deux → trois, § *Modules touchés* et Change Log).
+
+- 2026-12-11 — **validation P2 (Sonnet) 0/0/1/9 remédiée ; passe suivante : ciblée (une lentille : N50 et la garde partagée), Haiku**
+  (rapport `kesh-gate-logs/e70/70-1b-3/validation-P2.md`). Prémisses relues au code avant correction : exactes
+  (`products.api.test.ts` l. 27 et 32 asserte un seul argument ; `prixDesLignes`, `InvoiceForm.test.ts` l. 2711-2716, filtre sur
+  le nom ; le bouton du pied est « Créer la facture » sur une facture neuve). Aucun finding écarté.
+  - **M1** (N50 équivalente) : une seule expression dérivée, `prixCatalogueInactif`, sert au `disabled` du bouton et à la
+    garde `if (prixCatalogueInactif) return;` du gestionnaire ; N50 = garde retirée, tuée par (j''') (5) ; N8, N14, N24 à N26
+    mutent l'expression, tuées par (g), (e), (k) ; N33 à N37 (même famille) étaient déjà écartées, les angles morts (ii) et (iii)
+    gardés ; le paragraphe « revérifications » réécrit.
+  - **L1** : `getProduct` ne passe `call` que s'il est défini (`call ? get(url, call) : get(url)`) : les deux assertions
+    existantes restent inchangées, les autres appelants aussi ; AC-1 (b) attend `(501, '2027-01-15', { retry: false })`.
+    **L2** : borne = une tentative, rejeu après 401 écrit comme angle mort. **L3** : phrase périmée de § *Modules touchés*
+    réécrite. **L4** : Q10-13 (lecture sans relance, garder) ; **L6** : Q10-14 (message qui reste affiché) et deux règles au
+    manuel (le bouton ne modifie que l'écran ; le message reste). **L5** : `create-invoice-button`, jamais le libellé.
+    **L7** : l'indicateur dans la zone `role="status"`. **L8** : aide `prixDeLaLigne` par rang, variante de `article()`.
+    **L9** : `created` angle mort assumé. Axe 8 : fiche close de la 70-1b-1 non touchée.
+  - **Propagation (grep de la valeur)** : `toHaveBeenCalledWith(` (l. 167 seule, les autres assertions ne sont pas de la fiche),
+    `30 s` (l. 165 et 616, historique de P1 ; § *Charge des lectures* et le gel corrigés), `Enregistrer` (désignations de test
+    corrigées, les autres sites sont des libellés ou des mutations), `N50` (trois sites alignés), « revérifi » (réécrit).
 
 ## Dev Agent Record
 
