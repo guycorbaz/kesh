@@ -117,6 +117,7 @@ describe('toast.error enveloppé — vraie bibliothèque (Story 98-7, T1)', () =
 			page = document.createElement('div');
 			page.innerHTML =
 				'<button id="b1" type="button">Valider</button>' +
+				'<button id="b-icone" type="button"><svg><path id="svg-enfant" d="M0 0" /></svg></button>' +
 				'<div id="r" role="button">Rôle bouton</div>' +
 				'<form><input id="champ" type="text" /><input id="env" type="submit" value="Envoyer" /></form>' +
 				'<span id="a-icone"><i id="icone">i</i></span><p id="texte">du texte</p>';
@@ -142,7 +143,7 @@ describe('toast.error enveloppé — vraie bibliothèque (Story 98-7, T1)', () =
 
 		it('role=button, input submit et enfant d’un bouton comptent aussi', async () => {
 			render(Toaster);
-			for (const sel of ['#r', '#env']) {
+			for (const sel of ['#r', '#env', '#svg-enfant']) {
 				toast.error('Erreur ' + sel);
 				await avancer(100);
 				expect(compter('error')).toBe(1);
