@@ -1685,6 +1685,7 @@ async fn c_rappel_manuel_sent_at(pool: MySqlPool) {
     for v in [
         "+10000-01-01T00:00:00",
         "+70000-01-01T00:00:00",
+        "+262142-12-31T23:30:00",
         "-0001-01-01T00:00:00",
         "0999-12-31T00:00:00",
     ] {
@@ -1698,9 +1699,12 @@ async fn c_rappel_manuel_sent_at(pool: MySqlPool) {
         r.note(v, rep);
     }
     let (f, _) = m.facture_validee().await;
-    let sent = (Utc::now().naive_utc() - TimeDelta::days(1))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let sent = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        - TimeDelta::days(1))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     r.temoin = Some(
         m.post(
             &format!("/api/v1/invoices/{f}/reminders/manual"),

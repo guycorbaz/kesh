@@ -72,7 +72,7 @@ Pour quitter la démonstration :
 \begin{itemize}
     \item L'installation ne porte qu'une société. La réinitialisation est la seule sortie de la démonstration.
     \item Le bouton n'agit que si la personne qui a installé Kesh a posé la variable \texttt{KESH\_PRODUCTION\_RESET}, hors de l'application (manuel d'administration, \emph{Premier démarrage}, «~Sortir de la démonstration~»). % R011
-    \item Le bouton n'apparaît qu'à l'administrateur. Sans la variable, Kesh refuse, même à un administrateur. Il affiche alors «~Seul un administrateur peut réinitialiser cette instance~».
+    \item Le bouton n'apparaît qu'à l'administrateur. Sans la variable, Kesh refuse, même à un administrateur, et le dit : «~La réinitialisation n'est pas activée sur ce serveur (réglage KESH\_PRODUCTION\_RESET)~», avec l'invite à s'adresser à l'exploitant, la personne qui gère le serveur. Si votre rôle a été changé pendant que vous étiez connecté et que vous n'êtes plus administrateur, Kesh, une fois votre session renouvelée, répond «~Seul un administrateur peut réinitialiser cette instance~». % R1210
     \item Une installation configurée pour la production ne se réinitialise jamais.
     \item \keshAttention\ La réinitialisation vide toutes les données de la société, y compris ce que vous avez saisi. Le dialogue ne parle que des données de démonstration. % R012
     \item Elle garde les utilisateurs, les clés d'API et les clés du serveur MCP. Elle garde aussi la durée de session et la sauvegarde automatique. Elle désactive le serveur MCP.

@@ -5,7 +5,7 @@
 	import { onboardingState, i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
-	import { toast } from 'svelte-sonner';
+	import { notifyError } from '$lib/shared/utils/notify';
 
 	let showConfirm = $state(false);
 	let resetting = $state(false);
@@ -27,14 +27,23 @@
 			showConfirm = false;
 			goto('/onboarding');
 		} catch (e) {
-			// ⚠️ Un 403 n'est pas une panne. Le message générique faisait chercher
-			// la cause du mauvais côté — Story 25-1a (#377).
-			const forbidden = isApiError(e) && e.status === 403;
-			toast.error(
-				forbidden
-					? msg('demo-reset-forbidden', 'Seul un administrateur peut réinitialiser cette instance')
-					: msg('demo-reset-error', 'Erreur lors de la réinitialisation')
-			);
+			// ⚠️ Un 403 n'est pas une panne, et deux causes le produisent : le rôle
+			// (`FORBIDDEN`, Story 25-1a #377) et le réglage du serveur absent
+			// (`ONBOARDING_RESET_FORBIDDEN`, #1961). On les distingue par le CODE.
+			if (isApiError(e) && e.code === 'ONBOARDING_RESET_FORBIDDEN') {
+				notifyError(
+					msg(
+						'demo-reset-not-enabled',
+						"La réinitialisation n'est pas activée sur ce serveur (réglage KESH_PRODUCTION_RESET). Demandez à la personne qui gère le serveur ; voir le manuel d'administration, Premier démarrage."
+					)
+				);
+			} else if (isApiError(e) && e.status === 403) {
+				notifyError(
+					msg('demo-reset-forbidden', 'Seul un administrateur peut réinitialiser cette instance')
+				);
+			} else {
+				notifyError(msg('demo-reset-error', 'Erreur lors de la réinitialisation'));
+			}
 		} finally {
 			resetting = false;
 		}

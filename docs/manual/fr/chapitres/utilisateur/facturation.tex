@@ -297,6 +297,7 @@ Selon l'usage suisse, la validation arrondit le total à 5~centimes~: 123.44 dev
     \item Dans la liste des factures, le total d'un brouillon ne compte pas encore l'arrondi que la fiche estime~: 2,5~centimes d'écart au plus. La validation fige l'arrondi, sans effet sur les comptes. % R452
     \item Un avoir reprend l'arrondi de la facture et l'annule. % R081
     \item Sans compte de différences d'arrondi, une facture au total pas déjà rond ne se valide pas. % R082
+    \item Le message de ce refus dit qu'un administrateur doit désigner le compte. Seul l'\emph{Administrateur} ouvre \emph{Administration} → \emph{Facturation}~: un \emph{Comptable} le lui demande. % R1205
 \end{itemize}
 
 %%── 10 ──
@@ -803,7 +804,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     un exposant (\texttt{1e3}), plus de quatre décimales écrites & illisibles & écrivez le montant en chiffres \\ % R269
     un montant nul ou négatif, ou au-delà du reste dû plus les frais de rappel non encaissés & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû plus ces frais \\ % R270
     une part de frais de rappel sans compte de produit des frais utilisable (non désigné, inactif, non imputable, hors des produits, en devise) & la part de frais n'a pas de compte & un administrateur désigne un compte utilisable dans \emph{Paramètres} → \emph{Rappels débiteurs} \\ % R425
-    l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte~; un acompte passe toujours \\ % R274
+    l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte par un administrateur, dans \emph{Administration} → \emph{Facturation} (le message l'indique)~; un acompte passe toujours \\ % R274 % R1206
     un compte bancaire archivé ou clos, que le dialogue ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
     pour contrepartie le compte débiteurs, ou un compte bancaire qui lui est lié & l'écriture serait nulle & changez de contrepartie, ou reliez le compte bancaire à son compte de banque \\ % R278 % R280
     un compte de différences d'arrondi qui est le compte débiteurs, seulement s'il y a un écart d'arrondi & l'écart retomberait sur la créance elle-même & un administrateur en désigne un autre dans \emph{Administration} → \emph{Facturation} \\ % R281
@@ -850,6 +851,7 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     \item Une facture payée ou non validée ne se solde pas. % R293
     \item L'escompte et la perte corrigent la TVA due au prorata des taux, retranchée au décompte de la période (\S\ref{sec:decompte-tva}). Les frais bancaires et le reste d'arrondi, non. % R294 % R295
     \item Sans compte désigné pour la nature, le dialogue le signale. % R296
+    \item Un compte de nature désigné mais devenu inutilisable (inactif, par exemple) n'est pas vu par le dialogue~: le refus du serveur dit qu'un administrateur doit désigner le compte, section \emph{Solde du reste}. Seul l'\emph{Administrateur} ouvre cette page~: un \emph{Comptable} le lui demande. % R1207 % R1208
     \item Le \emph{Reste d'arrondi} n'est proposé que sous 5~centimes. % R297
     \item La liste des règlements montre le solde (\emph{Solde --- escompte accordé}). La fiche distingue \emph{Déjà réglé} et \emph{Soldé}. % R299
     \item Le reste d'une facture réglée en partie se solde en perte, non par un avoir (\S\ref{sec:avoirs}). % R304
@@ -950,7 +952,10 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Un lot s'arrête après 60 secondes, ou à la première attente de 45 secondes. Les factures suivantes ne sont pas tentées et figurent au compte-rendu comme des échecs d'envoi~: renvoyez-les. % report main
     \item Le compte-rendu du lot donne réussites et échecs, chacun avec son motif, le même qu'en envoi seul. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
-    \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3~; sa date n'est pas future. % R342
+    \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3. % R342
+    \item La date d'un rappel manuel ne dépasse pas aujourd'hui, jour de Zurich~: un rappel daté d'aujourd'hui est accepté à toute heure, y compris entre minuit et 1\,h (2\,h en été). Le dialogue propose toutefois le jour de l'ordinateur, non celui de Zurich~: sur un poste réglé sur un fuseau en retard sur la Suisse, le jour de Zurich n'est pas offert entre minuit à Zurich et le passage du jour sur le poste, et un rappel daté du jour du poste peut s'y enregistrer au lendemain, jour de Zurich. % R1200 % R1201
+    \item Un rappel daté du lendemain, ou d'un jour plus tard, est refusé et rien n'est enregistré~: ni rappel, ni changement de la facture. % R1202 % R1203
+    \item Un script ou un client de l'API peut dater le rappel d'un instant encore à venir dans la journée de Zurich, par exemple ce soir~: il est accepté. Le premier instant refusé est le début du jour de Zurich suivant. % R1204
     \item Kesh refuse un rappel manuel daté d'avant le dernier rappel non annulé du même niveau, et donne la date de ce rappel. Le même jour passe~; le jour est celui de Zurich, que montre l'historique. Pour un rappel papier plus ancien, l'\emph{Administrateur} annule d'abord le dernier rappel du niveau (\S\ref{sec:historique-rappels})~; un \emph{Comptable} le lui demande. % R426
     \item L'envoi par e-mail et le rappel manuel ont un champ \emph{Frais de ce rappel}, prérempli avec les frais du niveau. Il va de 0 à ces frais, au centime, et y revient à chaque changement de niveau et à chaque ouverture. Un lot garde les frais du niveau. % R427
     \item Sur une installation neuve, les trois niveaux de rappel n'ont pas de frais. Les frais d'un niveau, l'\emph{Administrateur} les fixe dans \emph{Paramètres} → \emph{Rappels débiteurs}, après avoir désigné le compte de produit des frais de rappel~; tant qu'il n'a pas fixé de frais, un rappel n'en porte aucun. % R455
