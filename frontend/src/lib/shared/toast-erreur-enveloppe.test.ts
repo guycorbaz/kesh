@@ -2,9 +2,12 @@
  * Garde — Story 98-7 (#1893, T7) : rien ne contourne l'enveloppe de `toast.error`.
  *
  * `configurerToastErreur()` (`shared/utils/notify.ts`) rend durables tous les toasts d'erreur
- * en enveloppant `toast.error`. Trois voies la contourneraient et rendraient un toast d'erreur
- * éphémère : **réaffecter** `toast.error` ailleurs que dans `notify.ts`, appeler **`toast(`**
- * (la fonction nue, qui appelle `create` directement) ou **`toast.promise(`**.
+ * en enveloppant `toast.error`. Cinq voies la contourneraient et rendraient un toast d'erreur
+ * éphémère, ou perdraient son message : **réaffecter** `toast.error` ailleurs que dans
+ * `notify.ts`, appeler **`toast(`** (la fonction nue, qui appelle `create` directement),
+ * **`toast.promise(`**, **`toast.custom(`** (accepte `type: 'error'` tel quel) ou
+ * **`toast.loading(`** (`toast.error(msg, { id })` sur son `id` serait avalé par le
+ * dédoublonnage de l'enveloppe).
  *
  * **Angle mort écrit** : un `toast` importé sous un autre nom (`import { toast as t }`) n'est vu
  * que par la seconde vérification (l'import renommé est lui-même refusé).
@@ -29,6 +32,9 @@ function sources(rep: string): string[] {
 /** Sources de production : tout `src/` (hors fichiers de test). */
 const FICHIERS = sources(RACINE);
 
+/** Appels qui contournent l'enveloppe : la fonction nue et les méthodes `promise`, `custom`, `loading`. */
+const APPELS_INTERDITS = /(?<![\w.$])toast\s*\(|\btoast\.(?:promise|custom|loading)\s*\(/;
+
 const hors = (nom: string) => FICHIERS.filter((f) => !f.endsWith(nom));
 
 describe('garde — l’enveloppe de toast.error n’est pas contournée (Story 98-7)', () => {
@@ -44,10 +50,8 @@ describe('garde — l’enveloppe de toast.error n’est pas contournée (Story 
 		expect(fautifs).toEqual([]);
 	});
 
-	it('aucun fichier n’appelle toast( ni toast.promise(', () => {
-		const fautifs = FICHIERS.filter((f) =>
-			/(?<![\w.$])toast\s*\(|\btoast\.promise\s*\(/.test(readFileSync(f, 'utf-8'))
-		);
+	it('aucun fichier n’appelle toast(, toast.promise(, toast.custom( ni toast.loading(', () => {
+		const fautifs = FICHIERS.filter((f) => APPELS_INTERDITS.test(readFileSync(f, 'utf-8')));
 		expect(fautifs).toEqual([]);
 	});
 
@@ -58,7 +62,11 @@ describe('garde — l’enveloppe de toast.error n’est pas contournée (Story 
 		expect(fautifs).toEqual([]);
 	});
 
-	it('le motif voit bien une réaffectation et un appel nu (sonde négative)', () => {
+	it('le motif voit bien une réaffectation, un appel nu, custom et loading (sondes positives)', () => {
+		expect(APPELS_INTERDITS.test('toast.custom(Comp, { type: "error" })')).toBe(true);
+		expect(APPELS_INTERDITS.test('const id = toast.loading("…")')).toBe(true);
+		expect(APPELS_INTERDITS.test('toast.promise(p, {})')).toBe(true);
+		expect(APPELS_INTERDITS.test('toast.error("x")')).toBe(false);
 		expect(/\btoast\.error\s*=[^=]/.test('toast.error = vi.fn()')).toBe(true);
 		expect(/(?<![\w.$])toast\s*\(/.test('toast("x")')).toBe(true);
 		expect(/(?<![\w.$])toast\s*\(/.test('notify.toast("x")')).toBe(false);

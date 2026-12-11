@@ -53,7 +53,13 @@ function empreinte(message: unknown, description: unknown): string {
  * `aria-live="assertive"`) et un `id` calculé du texte. Si un toast actif porte
  * déjà cet `id`, la bibliothèque n'est **pas** rappelée : une mise à jour
  * relancerait la minuterie à `Infinity`, c'est-à-dire 0 ms, et le toast
- * disparaîtrait. Idempotente : le témoin est posé sur la fonction enveloppe,
+ * disparaîtrait. **Conséquence** : « toast.loading » puis
+ * `toast.error` avec l'`id` rendu n'affiche jamais l'erreur — le toast de chargement est actif sous
+ * cet `id`, l'enveloppe rend l'`id` sans rappeler la bibliothèque, et le message est perdu
+ * (une mise à jour de ce toast relancerait la minuterie à `Infinity`). C'est pourquoi
+ * les appels `loading` et `custom` (qui accepte `type: 'error'`) sont interdits hors de
+ * l'enveloppe, comme l'appel nu et `promise` (garde `toast-erreur-enveloppe.test.ts`).
+ * Idempotente : le témoin est posé sur la fonction enveloppe,
  * qui vit dans l'objet `toast` (le rechargement à chaud réexécute le module,
  * non l'objet de la bibliothèque).
  */
@@ -105,7 +111,7 @@ export function notifyWarning(message: string, description?: string): void {
 }
 
 /**
- * Notification d'erreur (toast rouge). Reste affichée jusqu'à fermeture
+ * Notification d'erreur (toast d'erreur). Reste affichée jusqu'à fermeture
  * (réglage posé par {@link configurerToastErreur}).
  */
 export function notifyError(message: string, description?: string): void {
