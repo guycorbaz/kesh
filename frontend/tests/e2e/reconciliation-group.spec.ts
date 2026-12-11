@@ -446,7 +446,9 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('un débit dont le montant est retenu par un lot : l’avis nomme le lot', async ({ page }, testInfo) => {
 		const unique = `${Date.now()}-retenu`;
 		const today = todayInZurich();
-		const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+		// Story 101-1 (#1843) : un lot de paiement ne se crée plus depuis un QR-IBAN
+		// (`TEST_IBAN`) ; ce test prend un compte à IBAN ordinaire.
+		const bankAccountId = await wiredBankAccountViaApi(page, 'LI21088100002324013AA');
 		const ctx = await authedApiContext(page);
 		const amount = ((30000 + (Date.now() % 20000)) / 100).toFixed(2);
 		const si = await createSupplierInvoiceViaApi(page, {

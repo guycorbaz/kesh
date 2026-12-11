@@ -1385,6 +1385,8 @@ bank-import-errors-unsupported-currency = Unsupported currency. Only Swiss franc
 bank-import-errors-no-matching-statement = No statement in the file matches the selected bank account.
 bank-import-errors-camt-needs-iban = This account has no IBAN: a CAMT.053 statement cannot be assigned to it. Import a CSV file or enter the statement by hand.
 payment-batches-errors-account-has-no-iban = This account has no IBAN: it cannot be the debited account of a payment batch.
+payment-batches-errors-account-not-swiss = This account has no Swiss or Liechtenstein IBAN: it cannot be the debited account of a payment batch.
+payment-batches-errors-account-is-qr-iban = This account has a QR-IBAN: enter its ordinary IBAN to use it as the debited account of a payment batch.
 # Story 89-1 (#1873, #1913) — refusals for downloaded batches.
 payment-batches-errors-file-downloaded = This batch's file has been downloaded: the batch can no longer be cancelled this way. An administrator can release its invoices or cancel it from the batch page.
 payment-batches-errors-file-not-downloaded = This batch's file was never downloaded: cancel it the ordinary way.

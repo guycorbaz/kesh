@@ -1781,7 +1781,7 @@ async fn compte_bancaire(pool: &MySqlPool, ctx: &Contexte) -> (i64, i32) {
         kesh_db::entities::NewBankAccount {
             company_id: ctx.company_id(),
             bank_name: "Banque du rejeu".into(),
-            iban: "CH4431999123000889012".into(),
+            iban: "CH9300762011623852957".into(),
             qr_iban: None,
             is_primary: false,
         },

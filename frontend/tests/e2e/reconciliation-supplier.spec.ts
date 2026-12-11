@@ -94,6 +94,9 @@ async function decor(
 	sens: 'DBIT' | 'CRDT',
 	withReference: boolean,
 	creditorIban?: string,
+	// Story 101-1 (#1843) : un lot de paiement ne se crée plus depuis un QR-IBAN ; le test du
+	// lot passe un compte à IBAN ordinaire, dont le relevé importé porte aussi l'IBAN.
+	bankIban: string = TEST_IBAN,
 ): Promise<Decor> {
 	const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 	const supplierName = `Fournisseur ${tag} ${unique}`;
@@ -112,7 +115,7 @@ async function decor(
 		amount,
 		creditorIban,
 	});
-	const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+	const bankAccountId = await wiredBankAccountViaApi(page, bankIban);
 	let xml = fs.readFileSync(FIXTURE, 'utf8');
 	const remplacements: [string, string][] = [
 		['STMT-2026-05-001', `STMT-SUP301B-${unique}`],
@@ -124,6 +127,9 @@ async function decor(
 		],
 		['<Nm>Acme SA</Nm>', `<Nm>${supplierName}</Nm>`],
 	];
+	if (bankIban !== TEST_IBAN) {
+		remplacements.push([`<IBAN>${TEST_IBAN}</IBAN>`, `<IBAN>${bankIban}</IBAN>`]);
+	}
 	if (sens === 'DBIT') {
 		// Pour un paiement, la contrepartie est le créancier.
 		remplacements.push(['<Dbtr>', '<Cdtr>'], ['</Dbtr>', '</Cdtr>']);
@@ -339,7 +345,14 @@ test('une facture dans un lot en cours : l’avis nomme son numéro interne', as
 	page,
 }, testInfo) => {
 	await login(page);
-	const d = await decor(page, 'Lot', 'DBIT', false, 'CH5604835012345678009');
+	const d = await decor(
+		page,
+		'Lot',
+		'DBIT',
+		false,
+		'CH5604835012345678009',
+		'LI21088100002324013AA',
+	);
 	const ctx = await authedApiContext(page);
 	let lot: number | null = null;
 	try {

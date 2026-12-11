@@ -2821,6 +2821,25 @@ pub enum DbError {
     #[error("Le compte bancaire source n'a pas d'IBAN : id={bank_account_id}")]
     PaymentBatchAccountHasNoIban { bank_account_id: i64 },
 
+    /// Le compte source d'un lot de paiement n'a **pas d'IBAN suisse ou
+    /// liechtensteinois** — Story 101-1 (#1843). Le fichier `pain.001` désigne la
+    /// banque du compte débité par l'IID lu dans l'IBAN (`DbtrAgt/ClrSysMmbId`). Refus
+    /// **à la création du lot seulement** (`create_batch`, rien n'est écrit), jamais au
+    /// téléchargement. Mappé vers HTTP `409` `PAYMENT_BATCH_ACCOUNT_NOT_SWISS`,
+    /// `details.bankAccountId`.
+    #[error(
+        "Le compte bancaire source n'a pas d'IBAN suisse ou liechtensteinois : id={bank_account_id}"
+    )]
+    PaymentBatchAccountNotSwiss { bank_account_id: i64 },
+
+    /// Le compte source d'un lot de paiement a un **QR-IBAN** — Story 101-1 (#1843,
+    /// D2-bis). Le guide SIX interdit un QR-IBAN en `DbtrAcct` ; son IID nomme un
+    /// identifiant de QR-facture, non une banque. Même emplacement et même statut que
+    /// [`DbError::PaymentBatchAccountNotSwiss`] ; mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN`, `details.bankAccountId`.
+    #[error("Le compte bancaire source a un QR-IBAN : id={bank_account_id}")]
+    PaymentBatchAccountIsQrIban { bank_account_id: i64 },
+
     /// Story 89-1 (#1873, M-5) — l'annulation **ordinaire** d'un lot dont le
     /// fichier a été téléchargé, ou dont l'état est inconnu (lot d'avant la
     /// migration, lot restauré). Rien n'est écrit, quel que soit le rôle : un
@@ -3254,6 +3273,8 @@ impl DbError {
             Self::ConfigurationRequired(_) => "CONFIGURATION_REQUIRED",
             Self::BankAccountClosed { .. } => "BANK_ACCOUNT_CLOSED",
             Self::PaymentBatchAccountHasNoIban { .. } => "PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN",
+            Self::PaymentBatchAccountNotSwiss { .. } => "PAYMENT_BATCH_ACCOUNT_NOT_SWISS",
+            Self::PaymentBatchAccountIsQrIban { .. } => "PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN",
             Self::PaymentBatchFileDownloaded { .. } => "PAYMENT_BATCH_FILE_DOWNLOADED",
             Self::PaymentBatchFileNotDownloaded { .. } => "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
             Self::PaymentBatchCancelled { .. } => "PAYMENT_BATCH_CANCELLED",

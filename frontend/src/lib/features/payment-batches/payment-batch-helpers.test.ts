@@ -7,6 +7,7 @@ vi.mock('$lib/shared/utils/api-client', () => ({ apiClient: { get: (u: string) =
 
 import { loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
 import {
+	canDebitPaymentBatch,
 	canReleaseItem,
 	downloadWarningKind,
 	failedItemLabel,
@@ -280,5 +281,32 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 				expect(valeur(loc, cle), `${loc} ${cle}`).toContain('{ $batch }');
 			}
 		}
+	});
+});
+
+// Story 101-1 (#1843) — quels comptes peuvent débiter un lot de paiement.
+describe('canDebitPaymentBatch', () => {
+	const compte = (iban: string | null, journalAccountId: number | null = 1020) => ({
+		iban,
+		journalAccountId,
+	});
+	it('propose un IBAN suisse ou liechtensteinois ordinaire', () => {
+		expect(canDebitPaymentBatch(compte('CH9300762011623852957'))).toBe(true);
+		expect(canDebitPaymentBatch(compte('CH93 0076 2011 6238 5295 7'))).toBe(true);
+		expect(canDebitPaymentBatch(compte('LI21088100002324013AA'))).toBe(true);
+	});
+	it('ne propose pas un IBAN étranger', () => {
+		expect(canDebitPaymentBatch(compte('DE89370400440532013000'))).toBe(false);
+	});
+	it('ne propose pas un QR-IBAN, bornes comprises', () => {
+		expect(canDebitPaymentBatch(compte('CH4431999123000889012'))).toBe(false);
+		expect(canDebitPaymentBatch(compte('CH0030000000000000000'))).toBe(false);
+		expect(canDebitPaymentBatch(compte('CH0031999000000000000'))).toBe(false);
+		expect(canDebitPaymentBatch(compte('CH0029999000000000000'))).toBe(true);
+		expect(canDebitPaymentBatch(compte('CH0032000000000000000'))).toBe(true);
+	});
+	it('ne propose pas un compte sans IBAN ni un compte non lié au grand livre', () => {
+		expect(canDebitPaymentBatch(compte(null))).toBe(false);
+		expect(canDebitPaymentBatch(compte('CH9300762011623852957', null))).toBe(false);
 	});
 });

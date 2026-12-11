@@ -7,7 +7,8 @@
 //! - **Type 3** (QR-IBAN) → `RmtInf/Strd/CdtrRefInf` avec référence QRR.
 //!
 //! Pur (zéro I/O) : les coordonnées (IBAN/QR-IBAN/QRR) sont supposées déjà
-//! validées par l'appelant (`kesh-db`). Écriture via `quick_xml::Writer`
+//! validées par l'appelant (`kesh-db`). Le débiteur s'identifie par l'IID de sa banque
+//! (`DbtrAgt/FinInstnId/ClrSysMmbId`, [`debtor_agent_iid`], Story 101-1). Écriture via `quick_xml::Writer`
 //! (échappement XML automatique). Ordre des éléments conforme au schéma XSD.
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -41,6 +42,13 @@ pub enum PaymentError {
     },
     #[error("erreur d'écriture XML : {0}")]
     Xml(String),
+    /// Le compte débité n'a pas d'IBAN suisse ou liechtensteinois lisible (Story 101-1).
+    #[error("le compte débité n'a pas d'IBAN suisse ou liechtensteinois")]
+    DebtorIbanNotSwiss,
+    /// Le compte débité est un QR-IBAN : un identifiant de QR-facture, non un compte
+    /// que le guide SIX admet comme `DbtrAcct` (« Darf keine QR-IBAN sein »).
+    #[error("le compte débité est un QR-IBAN")]
+    DebtorIbanIsQrIban,
 }
 
 /// Compte créancier : IBAN classique (type 1) ou QR-IBAN (type 3).
@@ -140,6 +148,41 @@ fn amt(d: Decimal) -> String {
     format!("{:.2}", d)
 }
 
+/// Code du système de clearing suisse (`ClrSysId/Cd`) : le seul que le guide SIX (SPS 2026
+/// v2.3, § DbtrAgt, p. 49) admette en Suisse.
+const CLEARING_SYSTEM_CODE: &str = "CHBCC";
+
+/// L'identifiant de la banque (IID, numéro de clearing) d'un compte débité : les
+/// positions 5 à 9 de son IBAN, zéros de tête conservés (`CH93 0076 2…` → `00762`).
+///
+/// **La seule règle** : `generate_pain001` (pour écrire `DbtrAgt`) et `create_batch` de
+/// `kesh-db` (pour refuser le lot) l'appellent toutes deux ; rien ne la recopie. Elle ne
+/// contrôle pas la clé de l'IBAN (l'appelant l'a validé), seulement ce qu'il faut pour
+/// lire l'IID sans paniquer : pays `CH` ou `LI`, 21 caractères ASCII, cinq chiffres.
+///
+/// - `DebtorIbanNotSwiss` : pays autre, IBAN vide, court ou non ASCII ;
+/// - `DebtorIbanIsQrIban` : IID de 30000 à 31999 (plage des QR-IID), qui nomme un
+///   identifiant de QR-facture et non une banque du clearing. La parité avec
+///   `kesh_core::types::QrIban` est prouvée par un test de `kesh-db` (`kesh-payment`
+///   n'a aucune dépendance interne).
+///
+/// Remplace la décision DC3 de la Story 12-3 (`Othr/Id = NOTPROVIDED`, refusé par le XSD).
+pub fn debtor_agent_iid(iban: &str) -> Result<&str, PaymentError> {
+    if !(iban.starts_with("CH") || iban.starts_with("LI")) || iban.len() != 21 || !iban.is_ascii() {
+        return Err(PaymentError::DebtorIbanNotSwiss);
+    }
+    let iid = iban.get(4..9).ok_or(PaymentError::DebtorIbanNotSwiss)?;
+    if !iid.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(PaymentError::DebtorIbanNotSwiss);
+    }
+    // Cinq chiffres ASCII : la conversion ne peut pas échouer.
+    let n: u32 = iid.parse().map_err(|_| PaymentError::DebtorIbanNotSwiss)?;
+    if (30000..=31999).contains(&n) {
+        return Err(PaymentError::DebtorIbanIsQrIban);
+    }
+    Ok(iid)
+}
+
 /// Génère le XML `pain.001.001.09` d'un lot. Le résultat commence par la
 /// déclaration `<?xml version="1.0" encoding="UTF-8"?>`.
 pub fn generate_pain001(batch: &Pain001Batch) -> Result<String, PaymentError> {
@@ -221,12 +264,28 @@ pub fn generate_pain001(batch: &Pain001Batch) -> Result<String, PaymentError> {
     leaf(&mut w, "IBAN", &batch.debtor_iban)?;
     close(&mut w, "Id")?;
     close(&mut w, "DbtrAcct")?;
-    // DbtrAgt/FinInstnId/Othr/Id=NOTPROVIDED (DC3)
+    // DbtrAgt/FinInstnId : l'IID de la banque (Story 101-1, #1843 ; remplace DC3).
+    // Le générateur ne refuse jamais (le refus est celui de `create_batch`) : un IBAN
+    // que le téléchargement d'un lot déjà créé peut rencontrer (devenu étranger ou à
+    // QR-IBAN depuis) garde l'ancienne identification `Othr/Id = NOTPROVIDED`, jamais un
+    // IID tiré d'un tel IBAN.
     open(&mut w, "DbtrAgt")?;
     open(&mut w, "FinInstnId")?;
-    open(&mut w, "Othr")?;
-    leaf(&mut w, "Id", "NOTPROVIDED")?;
-    close(&mut w, "Othr")?;
+    match debtor_agent_iid(&batch.debtor_iban) {
+        Ok(iid) => {
+            open(&mut w, "ClrSysMmbId")?;
+            open(&mut w, "ClrSysId")?;
+            leaf(&mut w, "Cd", CLEARING_SYSTEM_CODE)?;
+            close(&mut w, "ClrSysId")?;
+            leaf(&mut w, "MmbId", iid)?;
+            close(&mut w, "ClrSysMmbId")?;
+        }
+        Err(_) => {
+            open(&mut w, "Othr")?;
+            leaf(&mut w, "Id", "NOTPROVIDED")?;
+            close(&mut w, "Othr")?;
+        }
+    }
     close(&mut w, "FinInstnId")?;
     close(&mut w, "DbtrAgt")?;
     leaf(&mut w, "ChrgBr", "SLEV")?;
@@ -357,7 +416,103 @@ mod tests {
         assert!(xml.contains(&format!("xmlns=\"{PAIN001_NS}\"")));
         assert!(xml.contains("<PmtMtd>TRF</PmtMtd>"));
         assert!(xml.contains("<ChrgBr>SLEV</ChrgBr>"));
-        assert!(xml.contains("<Othr><Id>NOTPROVIDED</Id></Othr>"));
+    }
+
+    // --- Story 101-1 (#1843) : DbtrAgt par l'IID de la banque ---
+
+    #[test]
+    fn dbtr_agt_porte_l_iid_de_l_iban() {
+        let xml = generate_pain001(&sample_batch(vec![tx_iban()])).unwrap();
+        // Les deux valeurs que le XSD ne protège pas (textes libres), chaînes littérales.
+        assert!(xml.contains("<Cd>CHBCC</Cd>"));
+        assert!(xml.contains("<MmbId>00762</MmbId>"));
+        assert!(xml.contains(
+            "<DbtrAgt><FinInstnId><ClrSysMmbId><ClrSysId><Cd>CHBCC</Cd></ClrSysId><MmbId>00762</MmbId></ClrSysMmbId></FinInstnId></DbtrAgt>"
+        ));
+        assert!(!xml.contains("<Othr>"));
+    }
+
+    #[test]
+    fn iban_li_donne_son_iid() {
+        let mut b = sample_batch(vec![tx_iban()]);
+        b.debtor_iban = "LI21088100002324013AA".into();
+        let xml = generate_pain001(&b).unwrap();
+        assert!(xml.contains("<MmbId>08810</MmbId>"));
+        assert_eq!(debtor_agent_iid("LI21088100002324013AA"), Ok("08810"));
+    }
+
+    #[test]
+    fn un_qr_iban_est_refuse() {
+        // 29999 et 32000 admis ; 30000 et 31999 refusés (bornes de la plage des QR-IID).
+        assert_eq!(debtor_agent_iid("CH0029999000000000000"), Ok("29999"));
+        assert_eq!(
+            debtor_agent_iid("CH0030000000000000000"),
+            Err(PaymentError::DebtorIbanIsQrIban)
+        );
+        assert_eq!(
+            debtor_agent_iid("CH0031999000000000000"),
+            Err(PaymentError::DebtorIbanIsQrIban)
+        );
+        assert_eq!(debtor_agent_iid("CH0032000000000000000"), Ok("32000"));
+    }
+
+    #[test]
+    fn un_iban_etranger_est_refuse() {
+        assert_eq!(
+            debtor_agent_iid("DE89370400440532013000"),
+            Err(PaymentError::DebtorIbanNotSwiss)
+        );
+        assert_eq!(
+            debtor_agent_iid("FR1420041010050500013M02606"),
+            Err(PaymentError::DebtorIbanNotSwiss)
+        );
+    }
+
+    #[test]
+    fn un_iban_vide_ou_trop_court_est_refuse() {
+        for iban in [
+            "",
+            "CH",
+            "CH93",
+            "CH9300762",
+            "CH930076201162385295",
+            "LI",
+            "é",
+        ] {
+            assert_eq!(
+                debtor_agent_iid(iban),
+                Err(PaymentError::DebtorIbanNotSwiss),
+                "{iban:?}"
+            );
+        }
+        // non ASCII sur 21 octets, ou positions 5 à 9 non numériques
+        assert_eq!(
+            debtor_agent_iid("CH93é0762011623852957"),
+            Err(PaymentError::DebtorIbanNotSwiss)
+        );
+        assert_eq!(
+            debtor_agent_iid("CH93ABCDE11623852957"),
+            Err(PaymentError::DebtorIbanNotSwiss)
+        );
+    }
+
+    #[test]
+    fn un_iban_etranger_garde_l_ancienne_identification() {
+        // D3 : le générateur ne refuse pas (téléchargement d'un lot déjà créé).
+        for iban in ["DE89370400440532013000", "CH4431999123000889012"] {
+            let mut b = sample_batch(vec![tx_iban()]);
+            b.debtor_iban = iban.into();
+            let xml = generate_pain001(&b).unwrap();
+            assert!(xml.contains("<Othr><Id>NOTPROVIDED</Id></Othr>"), "{iban}");
+            assert!(!xml.contains("<ClrSysMmbId>"), "{iban}");
+        }
+    }
+
+    #[test]
+    fn aucun_notprovided_dans_le_fichier() {
+        // Débiteur CH ordinaire (sample_batch) : plus aucun NOTPROVIDED.
+        let xml = generate_pain001(&sample_batch(vec![tx_iban(), tx_qr()])).unwrap();
+        assert!(!xml.contains("NOTPROVIDED"));
     }
 
     #[test]

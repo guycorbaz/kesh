@@ -1461,6 +1461,8 @@ bank-import-errors-unsupported-currency = Devise non supportée. Seul le franc s
 bank-import-errors-no-matching-statement = Aucun statement du fichier ne correspond au compte bancaire sélectionné.
 bank-import-errors-camt-needs-iban = Ce compte n'a pas d'IBAN : un relevé CAMT.053 ne peut pas lui être attribué. Importez un fichier CSV ou saisissez le relevé à la main.
 payment-batches-errors-account-has-no-iban = Ce compte n'a pas d'IBAN : il ne peut pas servir de compte débité d'un lot de paiement.
+payment-batches-errors-account-not-swiss = Ce compte n'a pas d'IBAN suisse ou liechtensteinois : il ne peut pas servir de compte débité d'un lot de paiement.
+payment-batches-errors-account-is-qr-iban = Ce compte a un QR-IBAN : saisissez son IBAN ordinaire pour l'utiliser comme compte débité d'un lot de paiement.
 # Story 89-1 (#1873, #1913) — les refus des lots téléchargés.
 payment-batches-errors-file-downloaded = Le fichier de ce lot a été téléchargé : le lot ne s'annule plus par ce geste. Un administrateur peut libérer ses factures ou l'annuler depuis la fiche du lot.
 payment-batches-errors-file-not-downloaded = Le fichier de ce lot n'a jamais été téléchargé : annulez-le par le geste ordinaire.

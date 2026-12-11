@@ -690,6 +690,10 @@ reproductible de façon déterministe.
 `mariadb:10.11` qu'ils emploient — et citer sa sortie au Dev Agent Record. Elle n'est pas dans le gate : elle
 exige Docker et des conteneurs, et elle ne dépend que de ces fichiers.
 
+## Validation XSD du pain.001 — `xmllint`
+
+`crates/kesh-payment/tests/pain001_xsd.rs` (Story 101-1, #1843) valide le XML que `generate_pain001` produit, et les deux fixtures, contre le XSD de SIX du dépôt (`docs/six-references/ig-credit-transfer-xml-schema-sps-2026-en/pain.001.001.09.ch.03.xsd`), par `xmllint --noout --schema`. Il demande `xmllint` (`sudo apt install libxml2-utils` ; la CI l'installe dans le job `backend`, `docs/ci.md`) et **échoue** sans lui : une validation sautée ne prouverait rien. Le XSD ne protège pas les valeurs (`ClrSysId/Cd` et `MmbId` sont des textes libres) : `dbtr_agt_porte_l_iid_de_l_iban` (`kesh-payment/src/pain001/mod.rs`) les tient. La régénération des fixtures par `KESH_GOLDEN_REGEN` reste verrouillée à `quick-xml` 0.39 : sous 0.42, une fixture se corrige à la main, sur le seul bloc concerné, et `golden_file_matches` / `pain001_special_chars` en prouvent l'égalité avec la sortie du générateur.
+
 ## Analyse statique des scripts shell — `shellcheck`
 
 La CI lance `shellcheck` au seuil `--severity=error` (`scripts/shellcheck-scripts.sh`, `KESH_SHELLCHECK_SEVERITE=warning` pour le seuil au-dessus) sur `scripts/*.sh`, `scripts/tests/*.sh`, `scripts/hooks/pre-commit` et `scripts/synology/*.sh` (étape du job `backend`, #1500 ; `scripts/tests/shellcheck-sonde.test.sh` vérifie d'abord qu'un `$@` sans guillemets est refusé aux deux seuils). À installer au poste pour la rejouer : `sudo apt install shellcheck`. `scripts/test-fast.sh` ne l'appelle pas. La version n'est pas figée : l'image du runner la choisit, un nouveau constat peut donc apparaître sans changement du dépôt.

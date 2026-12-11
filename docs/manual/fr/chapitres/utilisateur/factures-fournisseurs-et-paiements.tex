@@ -141,8 +141,9 @@ saisie soit perdue.
 \begin{keshnote}
 Un IBAN d'un pays que la table intégrée de Kesh ne connaît pas (certains pays d'Afrique de
 l'Ouest ou Madagascar, par exemple) est refusé, même s'il est valide. Et un IBAN étranger
-accepté ici reste refusé à la création d'un lot de paiement pain.001, qui n'accepte que des
-IBAN suisses ou liechtensteinois (\S\ref{sec:paiements-fournisseurs})~: une telle facture se règle par un
+accepté ici figure parmi les refus de la création d'un lot de paiement pain.001, avec le motif
+«~IBAN invalide~» (le lot n'accepte que des IBAN suisses ou liechtensteinois,
+\S\ref{sec:paiements-fournisseurs})~: une telle facture se règle par un
 règlement direct depuis sa fiche. Le \textbf{montant attendu} saisi à la main, lui, n'est
 pas contrôlé~: ni son signe, ni son nombre de décimales, ni son accord avec le total des
 lignes --- relisez-le avant d'enregistrer.
@@ -669,8 +670,7 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     sélectionnant les factures à payer. La sélection les nomme par leurs deux numéros
     (\emph{FF-2026-001 (ABC-123)}), le détail d'un lot par le numéro interne. Seules les
     factures \textbf{validées} sont proposées, jamais un brouillon, et \textbf{toutes} le
-    sont, quel que soit leur nombre (depuis la version~0.17.4~; avant, les 200 premières
-    seulement). Puis télécharger le fichier
+    sont, quel que soit leur nombre. Puis télécharger le fichier
     \texttt{pain.001} généré et le déposer dans votre e-banking. Un lot ne dépasse pas
     500 factures~: au-delà, la création est refusée («~un lot de paiement ne peut pas dépasser
     500 factures~») --- faites-en plusieurs.
@@ -679,6 +679,10 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     payée est \textbf{lettrée} avec son achat, comme un paiement depuis sa fiche. Une facture
     \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
+
+\paragraph{Le compte débité.} Un lot ne se crée que depuis un compte dont l'IBAN commence par \texttt{CH} ou \texttt{LI}~; sinon Kesh refuse le lot (« Ce compte n'a pas d'IBAN suisse ou liechtensteinois\ldots{} »), sans rien écrire, et le compte n'est pas proposé dans la liste. Un compte dont l'IBAN est un \textbf{QR-IBAN} est refusé de même («~Ce compte a un QR-IBAN~»)~: saisissez son IBAN ordinaire. Un compte sans IBAN (une carte de crédit) est refusé. La facture d'un fournisseur dont l'IBAN est étranger figure, elle aussi, parmi les refus du lot, avec le motif «~IBAN invalide~» : les deux côtés du fichier sont suisses ou liechtensteinois. Kesh identifie la banque du compte débité par son numéro de clearing (IID), lu dans l'IBAN du compte~; vous n'avez rien à saisir. Kesh n'écrit \textbf{pas} de BIC~: les paiements à l'étranger ne sont pas pris en charge.
+
+Un fichier gardé porte l'ancienne identification de banque, que le schéma SIX n'admet pas, quand il a été téléchargé avant la mise à jour, ou quand, à son premier téléchargement, l'IBAN du compte débité n'est ni suisse ni liechtensteinois, ou est un QR-IBAN. Il est rendu tel quel. Si votre banque refuse le fichier, un administrateur annule le lot depuis sa fiche en attestant que les paiements ont été rejetés (§ «~Annuler un lot~», \S\ref{sec:lot-telecharge}). Un lot dont aucun fichier n'est gardé (dont un lot en «~téléchargement inconnu~») reçoit la nouvelle identification à son premier téléchargement, si son compte a un IBAN suisse ou liechtensteinois ordinaire.
 
 Dans la liste des factures à payer, une facture déjà dans un lot «~Créé~» est \textbf{grisée},
 que son fichier soit téléchargé ou non. Sa case est inactive~; sa ligne porte «~Déjà dans le lot
