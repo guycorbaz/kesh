@@ -7,9 +7,14 @@
  *
  * **Convention d'usage** : le nouveau code 3.5+ utilise ces helpers.
  * Les call sites existants (stories 3.2/3.3/3.4) continuent d'utiliser
- * `toast.*` directement — pas de refactor forcé. Un cleanup transverse
- * post-MVP peut migrer tous les sites en une fois si le pattern devient
- * gênant.
+ * `toast.*` directement — pas de refactor forcé.
+ *
+ * **Les erreurs sont durables (Story 98-7, #1893)** : {@link configurerToastErreur},
+ * appelée une fois au chargement de `routes/+layout.svelte`, enveloppe
+ * `toast.error` de la bibliothèque. Tout appel à `toast.error` — par
+ * `notifyError`, par `notifyMissingFiscalYearOrFallback` ou directement —
+ * reste donc à l'écran jusqu'à fermeture, avec un bouton Fermer. Les
+ * réussites, informations et avertissements gardent leur durée.
  */
 
 import { goto } from '$app/navigation';
@@ -21,8 +26,55 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 /** Durée par défaut pour les notifications succès/info (ms). */
 const DEFAULT_DURATION = 4000;
 
-/** Durée pour les notifications warning/error (plus visibles). */
-const ERROR_DURATION = 6000;
+/** Durée des avertissements (plus visibles que les réussites). */
+const WARNING_DURATION = 6000;
+
+/** Marque posée sur la fonction enveloppe : le témoin d'idempotence vit sur l'objet `toast`. */
+const TEMOIN_ENVELOPPE = Symbol.for('kesh.toast.error.enveloppe');
+
+type ToastError = typeof toast.error;
+type ToastErrorOptions = Parameters<ToastError>[1];
+
+/** Empreinte stable (djb2) du message et de la description : l'`id` du toast d'erreur. */
+function empreinte(message: unknown, description: unknown): string {
+	const texte = `${String(message)}\u0000${typeof description === 'string' ? description : ''}`;
+	let h = 5381;
+	for (let i = 0; i < texte.length; i++) {
+		h = ((h << 5) + h + texte.charCodeAt(i)) | 0;
+	}
+	return `erreur-${(h >>> 0).toString(36)}`;
+}
+
+/**
+ * Rend durables les toasts d'erreur (Story 98-7, #1893, WCAG 2.2.1 / 4.1.3).
+ *
+ * Enveloppe `toast.error` : sauf si l'appelant les a posés lui-même, ajoute
+ * `duration: Infinity`, `closeButton: true`, `important: true` (le toast porte
+ * `aria-live="assertive"`) et un `id` calculé du texte. Si un toast actif porte
+ * déjà cet `id`, la bibliothèque n'est **pas** rappelée : une mise à jour
+ * relancerait la minuterie à `Infinity`, c'est-à-dire 0 ms, et le toast
+ * disparaîtrait. Idempotente : le témoin est posé sur la fonction enveloppe,
+ * qui vit dans l'objet `toast` (le rechargement à chaud réexécute le module,
+ * non l'objet de la bibliothèque).
+ */
+export function configurerToastErreur(): void {
+	const courant = toast.error as ToastError & { [TEMOIN_ENVELOPPE]?: true };
+	if (courant[TEMOIN_ENVELOPPE]) return;
+	const original = courant;
+
+	const enveloppe = ((message, data?: ToastErrorOptions) => {
+		const options = { ...data } as NonNullable<ToastErrorOptions>;
+		if (options.id === undefined) options.id = empreinte(message, options.description);
+		// Un toast actif de même `id` (calculé ou fourni) : ne pas rappeler la bibliothèque.
+		if (toast.getActiveToasts().some((t) => t.id === options.id)) return options.id;
+		if (options.duration === undefined) options.duration = Number.POSITIVE_INFINITY;
+		if (options.closeButton === undefined) options.closeButton = true;
+		if (options.important === undefined) options.important = true;
+		return original(message, options);
+	}) as ToastError & { [TEMOIN_ENVELOPPE]?: true };
+	enveloppe[TEMOIN_ENVELOPPE] = true;
+	toast.error = enveloppe;
+}
 
 /**
  * Notification de succès (toast vert). Durée : 4 secondes.
@@ -49,14 +101,15 @@ export function notifyInfo(message: string, description?: string): void {
  * 3.5) — helper préparatoire pour les stories 6.x (import bancaire).
  */
 export function notifyWarning(message: string, description?: string): void {
-	toast.warning(message, { description, duration: ERROR_DURATION });
+	toast.warning(message, { description, duration: WARNING_DURATION });
 }
 
 /**
- * Notification d'erreur (toast rouge). Durée : 6 secondes (plus visible).
+ * Notification d'erreur (toast rouge). Reste affichée jusqu'à fermeture
+ * (réglage posé par {@link configurerToastErreur}).
  */
 export function notifyError(message: string, description?: string): void {
-	toast.error(message, { description, duration: ERROR_DURATION });
+	toast.error(message, { description });
 }
 
 /**
@@ -111,7 +164,6 @@ export function notifyMissingFiscalYearOrFallback(err: ApiError): boolean {
 			);
 
 	toast.error(message, {
-		duration: ERROR_DURATION,
 		action: {
 			label: i18nMsg('go-to-settings', 'Ouvrir Paramètres'),
 			onClick: () => {
