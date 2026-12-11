@@ -1,6 +1,6 @@
 # Story 70-1b-3 : le bouton « Prix du catalogue à cette date »
 
-Status: review (développée le 2026-12-11 par Sonnet 5.5 ; gate complet et E2E complet à l'orchestrateur, sur le serveur d'exécution ; relue au code le 2026-12-11, tête `50e1a68d9` ; validation close : P1 (Opus) 0/0/6/11, P2 (Sonnet) 0/0/1/9, P3 ciblée (Haiku) 0/0/0/3)
+Status: done (close le 2026-12-11 ; développée le 2026-12-11 par Sonnet 5.5 ; gate complet et E2E complet à l'orchestrateur, sur le serveur d'exécution ; relue au code le 2026-12-11, tête `50e1a68d9` ; validation close : P1 (Opus) 0/0/6/11, P2 (Sonnet) 0/0/1/9, P3 ciblée (Haiku) 0/0/0/3)
 
 *(Sortie de la 70-1b-2 le 2026-12-10, variante A, décision de Guy. La 70-1b-2 est développée, close et fusionnée dans
 `epic/70-factures-recurrentes` : cette fiche s'écrit sur son code, non plus sur son texte d'avant la variante A.)*
