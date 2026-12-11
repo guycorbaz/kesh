@@ -547,6 +547,12 @@ pub enum ReversalBlocker {
     /// contre-passe dans la même transaction — la contre-passation directe, elle,
     /// reste refusée : elle laisserait la transaction pointer une écriture annulée.
     MatchedBankTransaction,
+    /// Écriture de décompte d'un décompte de TVA (Story tva4b-1) → le chemin est
+    /// l'annulation de la comptabilisation depuis le décompte
+    /// (`DELETE /vat-returns/{id}/settlement`) : la contre-passation directe
+    /// laisserait `settlement_entry_id` sur une écriture annulée ; modifier,
+    /// supprimer ou coder sa TVA la ferait compter par un décompte suivant.
+    OwnedByVatReturn,
     /// Un compte de l'écriture a été **archivé** depuis.
     ///
     /// ⛔ **En DERNIER de la précédence, et c'est voulu** : c'est le seul motif
@@ -572,6 +578,7 @@ impl ReversalBlocker {
             Self::OwnedBySupplierInvoice => "OWNED_BY_SUPPLIER_INVOICE",
             Self::OwnedBySettlement => "OWNED_BY_SETTLEMENT",
             Self::MatchedBankTransaction => "MATCHED_BANK_TRANSACTION",
+            Self::OwnedByVatReturn => "OWNED_BY_VAT_RETURN",
             Self::AccountArchived => "ACCOUNT_ARCHIVED",
         }
     }

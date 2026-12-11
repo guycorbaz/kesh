@@ -542,6 +542,7 @@ journal-entries-reverse-blocked-credit-note = This entry belongs to a credit not
 journal-entries-reverse-blocked-supplier-invoice = This entry belongs to a supplier invoice: it is corrected from the invoice page, which shows what is possible.
 journal-entries-reverse-blocked-settlement = This entry is an invoice settlement: cancel the settlement from the invoice page, which shows whether it is possible.
 journal-entries-reverse-blocked-bank-match = This entry is reconciled with a bank transaction: undo the reconciliation from the bank import detail.
+journal-entries-reverse-blocked-vat-return = This entry is the settlement entry of a VAT return: cancel the posting from the return, which tells whether that is possible.
 journal-entries-reverse-blocked-account-archived = An account of this entry has been archived: reactivate it to be able to reverse.
 journal-entries-reverse-account-archived = Cannot reverse — archived account(s): { $detail }. Reactivate the accounts concerned.
 # Story 29-1b (#232) — reverse at the start of the next fiscal year (accruals and deferrals).
@@ -5908,6 +5909,8 @@ vat-return-notice-annual-reconciliation-filed = The { $year } annual reconciliat
 vat-return-notice-prescription-likely = The { $year } tax period ended more than five years ago: the claim is probably time-barred since { $date } (art. 42 para. 1 VAT Act), unless interrupted.
 vat-return-notice-prescription-absolute = The { $year } tax period ended more than ten years ago: absolutely time-barred since { $date } (art. 42 para. 6 VAT Act).
 audit-log-action-vat-return-reopened = VAT return reopened
+audit-log-action-vat-return-settled = VAT return posted
+audit-log-action-vat-return-settlement-cancelled = VAT return posting cancelled
 # Story 84-3a — code review P1 (C-0-20)
 error-vat-return-stale-settings-changed = The VAT setting of the year has changed since the draft: restore it before filing, or delete the draft and create it again under the current setting.
 ## Story 84-5 — the annual reconciliation (server: refusals, notices, XML file name)
@@ -6182,7 +6185,27 @@ vat-returns-documents-duplicate = This document is already attached to this fili
 vat-returns-documents-already-attached = This file was already attached as { $existing }: it stays under that type.
 vat-returns-documents-unknown-outcome = The response did not arrive. Check the list: if the document is not there, attach it again (the same file is never attached twice).
 # Story 84-6a — the filing documents (API refusals, warnings, audit)
-error-vat-return-not-filed = A document is attached only to a filed return, never to a draft.
+error-vat-return-not-filed = This return is a draft: a document is attached only to a filed return.
+
+## Story tva4b-1 (Epic TVA-4b) — the settlement entry: refusals and warnings
+error-vat-return-not-filed-settlement = This return is not filed: only a filed return can be posted.
+error-vat-return-already-settled = This return is already posted: cancel its posting to post another one.
+error-vat-return-not-settled = This return is not posted: there is nothing to cancel.
+error-vat-settlement-paid = The payment of this return is reconciled: first undo that reconciliation, then the posting.
+error-vat-settlement-later-version-settled = Version { $revision } of this return is posted: cancel its posting first.
+error-vat-settlement-method-not-served = Kesh does not yet post a return under the net tax rate or flat tax rate method.
+error-vat-settlement-nothing-to-post = Nothing to post: this return changes no amount already posted.
+error-vat-settlement-proposal-changed = The proposed entry has changed since it was displayed: check the new proposal, then confirm again.
+error-vat-settlement-account-missing = No usable VAT settlement account: designate an active, postable account with the "VAT settlement" role in the chart of accounts.
+error-vat-settlement-rounding-account-missing = Rounding to 5 centimes leaves a difference: choose the account to post it to, or designate the rounding differences account in the invoicing settings.
+error-vat-settlement-rounding-account-invalid = This account cannot receive the rounding difference: choose an active, postable account in francs, other than the VAT accounts and the settlement account.
+error-vat-settlement-date-unavailable = No date after the end of the period allows the entry: the following fiscal years are closed or locked. Open a fiscal year or choose a date.
+vat-settlement-warning-date-moved = The end of the period is closed, locked or frozen: the entry is proposed on the first free date.
+vat-settlement-warning-date-outside-period = The chosen date is outside the period of the return.
+vat-settlement-warning-lines-mismatch = The declared lines do not add up to the computed amount: the balance of the settlement account will differ from this amount.
+vat-settlement-warning-previous-not-settled = The replaced version was never posted: this entry carries the whole return.
+vat-settlement-warning-after-annual = This year's annual reconciliation is posted and declared a difference for this period: check that it is not counted twice.
+vat-settlement-warning-non-vat-account = A declared VAT line is on an account without a VAT role: the entry still settles it on that account.
 error-vat-document-too-large = The document exceeds the maximum size of { $maxMib } MiB.
 error-vat-document-invalid-type = The document's content does not match its kind: the sent XML must be well-formed XML, the portal PDF a PDF, another document a PDF, a PNG or JPEG image, or well-formed XML.
 error-vat-return-document-not-found = This document does not exist for this return.

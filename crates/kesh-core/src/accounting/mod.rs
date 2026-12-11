@@ -36,6 +36,7 @@ pub mod vat_lines;
 pub mod vat_recoding;
 pub mod vat_returns;
 pub mod vat_settings;
+pub mod vat_settlement;
 
 pub use balance::{
     BalancedEntry, Journal, JournalEntryDraft, JournalEntryLineDraft, fx_line_error, validate,

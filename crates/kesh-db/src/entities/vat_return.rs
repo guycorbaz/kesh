@@ -35,8 +35,10 @@ fn lire<T: FromStr>(table: &str, id: i64, colonne: &str, valeur: &str) -> Result
 ///
 /// Un décompte déposé ne se réécrit jamais : seules les transitions de statut
 /// (avec les colonnes de réouverture et `version`) et, hors de l'Epic 84,
-/// `rf_reference`, `amount_due` et `settlement_entry_id` changent après le
-/// dépôt (inventaire clos du doc-comment de `repositories::vat_returns`).
+/// `rf_reference`, `amount_due` (tva4b-3), `settlement_entry_id` (tva4b-1 :
+/// `mark_settled_in_tx`, `clear_settlement_in_tx`) et `payment_entry_id`
+/// (tva4b-4) changent après le dépôt (inventaire clos du doc-comment de
+/// `repositories::vat_returns`).
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct VatReturnRecord {
     pub id: i64,
@@ -65,8 +67,14 @@ pub struct VatReturnRecord {
     pub filed_at: Option<NaiveDateTime>,
     pub filed_by: Option<i64>,
     pub supersedes_id: Option<i64>,
-    /// Hors de l'Epic 84 (C-0-3) : `None` dans tout l'epic.
+    /// L'écriture de décompte **encore passée** (Story tva4b-1) : posée par
+    /// `mark_settled_in_tx`, remise à `None` par `clear_settlement_in_tx` à
+    /// l'annulation (contre-passation). Une écriture appartient à un seul
+    /// décompte (`uq_vat_returns_settlement_entry`).
     pub settlement_entry_id: Option<i64>,
+    /// L'écriture de paiement rapprochée, écrite par tva4b-4 ; `None` sinon
+    /// (Story tva4b-1, migration `20261215000001`).
+    pub payment_entry_id: Option<i64>,
     pub reopened_at: Option<NaiveDateTime>,
     pub reopened_by: Option<i64>,
     pub reopen_reason: Option<String>,
@@ -169,6 +177,21 @@ impl VatReturnLineRecord {
             base_amount: self.base_amount,
         })
     }
+}
+
+/// Une comptabilisation annulée (Story tva4b-1, C-0-11) : l'écriture de
+/// décompte contre-passée et sa contre-passation, l'instant (horloge de
+/// l'application) et l'auteur. Insertion seule ; jamais mise à jour ni
+/// supprimée.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct VatReturnSettlementCancellationRecord {
+    pub id: i64,
+    pub company_id: i64,
+    pub vat_return_id: i64,
+    pub journal_entry_id: i64,
+    pub reversal_entry_id: i64,
+    pub cancelled_at: NaiveDateTime,
+    pub cancelled_by: i64,
 }
 
 /// Une pièce du dépôt (écrite par 84-6a ; aucune suppression, art. 70 LTVA).

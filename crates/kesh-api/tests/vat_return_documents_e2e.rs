@@ -533,6 +533,12 @@ async fn statut_du_decompte(pool: MySqlPool) {
     let (b2, _) = brouillon(&a, 2).await;
     let (s, b) = poster(&a, b2, "portal_pdf", "a.pdf", PDF).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_NOT_FILED"), "{b}");
+    // Le message de la pièce ne parle pas de comptabilisation (revue P2, L4).
+    let message = b["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("brouillon") && !message.contains("comptabilise"),
+        "{b}"
+    );
     assert_eq!(
         b["error"]["details"],
         json!({ "vatReturnId": b2, "status": "draft" })

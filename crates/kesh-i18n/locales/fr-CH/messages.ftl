@@ -536,6 +536,7 @@ journal-entries-reverse-blocked-credit-note = Cette écriture est celle d'un avo
 journal-entries-reverse-blocked-supplier-invoice = Cette écriture appartient à une facture fournisseur : elle se corrige depuis la fiche de la facture, qui indique ce qui est possible.
 journal-entries-reverse-blocked-settlement = Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture, qui indique si c'est possible.
 journal-entries-reverse-blocked-bank-match = Cette écriture est rapprochée d'une transaction bancaire : annulez le rapprochement depuis le détail de l'import bancaire.
+journal-entries-reverse-blocked-vat-return = Cette écriture est l'écriture de décompte d'un décompte de TVA : annulez la comptabilisation depuis le décompte, qui indique si c'est possible.
 journal-entries-reverse-blocked-account-archived = Un compte de cette écriture a été archivé : réactivez-le pour pouvoir la contre-passer.
 journal-entries-reverse-account-archived = Impossible de contre-passer — compte(s) archivé(s) : { $detail }. Réactivez le ou les comptes concernés.
 # Story 29-1b (#232) — contre-passer au début de l'exercice suivant (transitoires).
@@ -6000,6 +6001,8 @@ vat-return-notice-annual-reconciliation-filed = La concordance annuelle { $year 
 vat-return-notice-prescription-likely = La période fiscale { $year } est finie depuis plus de cinq ans : la créance est probablement prescrite depuis le { $date } (art. 42 al. 1 LTVA), sauf interruption.
 vat-return-notice-prescription-absolute = La période fiscale { $year } est finie depuis plus de dix ans : prescription absolue depuis le { $date } (art. 42 al. 6 LTVA).
 audit-log-action-vat-return-reopened = Décompte TVA rouvert
+audit-log-action-vat-return-settled = Décompte TVA comptabilisé
+audit-log-action-vat-return-settlement-cancelled = Comptabilisation du décompte TVA annulée
 # Story 84-3a — revue de code P1 (C-0-20)
 error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.
 ## Story 84-5 — la concordance annuelle (serveur : refus, notices, nom du fichier XML)
@@ -6274,7 +6277,27 @@ vat-returns-documents-duplicate = Cette pièce est déjà jointe à ce dépôt.
 vat-returns-documents-already-attached = Ce fichier était déjà joint comme { $existing } : il y reste sous ce genre.
 vat-returns-documents-unknown-outcome = La réponse n’est pas arrivée. Vérifiez la liste : si la pièce n’y figure pas, joignez-la de nouveau (un même fichier ne se joint jamais deux fois).
 # Story 84-6a — les pièces du dépôt (refus de l'API, avertissements, audit)
-error-vat-return-not-filed = Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.
+error-vat-return-not-filed = Ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé.
+
+## Story tva4b-1 (Epic TVA-4b) — l'écriture de décompte : refus et avertissements
+error-vat-return-not-filed-settlement = Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.
+error-vat-return-already-settled = Ce décompte est déjà comptabilisé : annulez sa comptabilisation pour en passer une autre.
+error-vat-return-not-settled = Ce décompte n’est pas comptabilisé : il n’y a rien à annuler.
+error-vat-settlement-paid = Le paiement de ce décompte est rapproché : annulez d’abord ce rapprochement, puis la comptabilisation.
+error-vat-settlement-later-version-settled = La version { $revision } de ce décompte est comptabilisée : annulez d’abord sa comptabilisation.
+error-vat-settlement-method-not-served = Kesh ne comptabilise pas encore un décompte selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires.
+error-vat-settlement-nothing-to-post = Rien à comptabiliser : ce décompte ne change aucun montant déjà passé.
+error-vat-settlement-proposal-changed = L’écriture proposée a changé depuis son affichage : vérifiez la nouvelle proposition, puis confirmez de nouveau.
+error-vat-settlement-account-missing = Aucun compte de décompte TVA utilisable : désignez un compte actif et imputable au rôle « Décompte TVA » dans le plan comptable.
+error-vat-settlement-rounding-account-missing = L’arrondi aux 5 centimes laisse un écart : choisissez le compte où le passer, ou désignez le compte de différences d’arrondi dans les réglages de facturation.
+error-vat-settlement-rounding-account-invalid = Ce compte ne peut pas recevoir l’écart d’arrondi : choisissez un compte actif, imputable, en francs, hors des comptes de TVA et du compte de décompte.
+error-vat-settlement-date-unavailable = Aucune date ne permet de passer l’écriture après la fin de la période : les exercices suivants sont clos ou verrouillés. Ouvrez un exercice ou choisissez une date.
+vat-settlement-warning-date-moved = La fin de la période est close, verrouillée ou gelée : l’écriture est proposée à la première date libre.
+vat-settlement-warning-date-outside-period = La date choisie est hors de la période du décompte.
+vat-settlement-warning-lines-mismatch = Les lignes déclarées ne retombent pas sur le montant calculé : le solde du compte de décompte différera de ce montant.
+vat-settlement-warning-previous-not-settled = La version remplacée n’a jamais été comptabilisée : cette écriture porte tout le décompte.
+vat-settlement-warning-after-annual = La concordance annuelle de cette année est comptabilisée et a déclaré une différence pour cette période : vérifiez qu’elle n’est pas comptée deux fois.
+vat-settlement-warning-non-vat-account = Une ligne de TVA déclarée porte sur un compte sans rôle de TVA : l’écriture la solde quand même sur ce compte.
 error-vat-document-too-large = La pièce dépasse la taille maximale de { $maxMib } Mio.
 error-vat-document-invalid-type = Le contenu de la pièce ne correspond pas à son genre : le XML envoyé doit être un XML bien formé, le PDF du portail un PDF, une autre pièce un PDF, une image PNG ou JPEG, ou un XML bien formé.
 error-vat-return-document-not-found = Cette pièce n’existe pas pour ce décompte.

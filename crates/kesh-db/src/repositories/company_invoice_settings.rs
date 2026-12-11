@@ -2074,18 +2074,30 @@ pub async fn lock_vat_role_accounts_in_tx(
     company_id: i64,
 ) -> Result<VatRoleAccounts, DbError> {
     let types = VAT_SETTING_ACCOUNT_TYPES;
-    let recoverable = lock_usable_role_account(
+    let recoverable = usable_role_account(
         tx,
         company_id,
         AccountRole::VatRecoverable,
         types.recoverable,
+        AccountLock::Update,
     )
     .await?;
-    let payable =
-        lock_usable_role_account(tx, company_id, AccountRole::VatPayable, types.payable).await?;
-    let settlement =
-        lock_usable_role_account(tx, company_id, AccountRole::VatSettlement, types.settlement)
-            .await?;
+    let payable = usable_role_account(
+        tx,
+        company_id,
+        AccountRole::VatPayable,
+        types.payable,
+        AccountLock::Update,
+    )
+    .await?;
+    let settlement = usable_role_account(
+        tx,
+        company_id,
+        AccountRole::VatSettlement,
+        types.settlement,
+        AccountLock::Update,
+    )
+    .await?;
     Ok(VatRoleAccounts {
         payable,
         recoverable,
@@ -2093,26 +2105,74 @@ pub async fn lock_vat_role_accounts_in_tx(
     })
 }
 
-/// Une lecture ponctuelle verrouillante du compte qui porte `role`, retenu s'il
-/// est imputable et du type `expected` (cf. [`lock_vat_role_accounts_in_tx`]).
-async fn lock_usable_role_account(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+/// Le verrou d'une lecture de compte de rôle ([`usable_role_account`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountLock {
+    /// Sans verrou (lecture de conseil, `GET`).
+    None,
+    /// `LOCK IN SHARE MODE` (sous un geste qui ne range pas les comptes en
+    /// exclusif, Story tva4b-1, C-1-6).
+    Share,
+    /// `FOR UPDATE` ([`lock_vat_role_accounts_in_tx`]).
+    Update,
+}
+
+/// Une lecture ponctuelle du compte qui porte le rôle singleton `role`, retenu
+/// s'il est imputable et du type `expected` — la colonne générée
+/// `singleton_role` n'existe que pour un compte **actif** : un compte archivé
+/// n'est pas lu. `None` sans compte utilisable. **Une** requête et **un**
+/// contrôle (Story tva4b-1, C-1-6) : la démonstration la lit `FOR UPDATE`,
+/// l'écriture de décompte en partagé ou sans verrou.
+pub async fn usable_role_account(
+    conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     role: AccountRole,
     expected: AccountType,
+    lock: AccountLock,
 ) -> Result<Option<i64>, DbError> {
-    let row = sqlx::query_as::<_, (i64, AccountType, bool)>(
-        "SELECT id, account_type, postable FROM accounts \
-         WHERE company_id = ? AND singleton_role = ? FOR UPDATE",
-    )
-    .bind(company_id)
-    .bind(role)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
+    let sql = match lock {
+        AccountLock::None => {
+            "SELECT id, account_type, postable FROM accounts \
+             WHERE company_id = ? AND singleton_role = ?"
+        }
+        AccountLock::Share => {
+            "SELECT id, account_type, postable FROM accounts \
+             WHERE company_id = ? AND singleton_role = ? LOCK IN SHARE MODE"
+        }
+        AccountLock::Update => {
+            "SELECT id, account_type, postable FROM accounts \
+             WHERE company_id = ? AND singleton_role = ? FOR UPDATE"
+        }
+    };
+    let row = sqlx::query_as::<_, (i64, AccountType, bool)>(sql)
+        .bind(company_id)
+        .bind(role)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
     Ok(row
         .filter(|(_, account_type, postable)| *postable && *account_type == expected)
         .map(|(id, _, _)| id))
+}
+
+/// Le compte de **décompte TVA** utilisable de la société (Story tva4b-1) :
+/// actif, de rôle `VatSettlement`, imputable, du type
+/// [`VAT_SETTING_ACCOUNT_TYPES`]`.settlement` ; `None` sinon. Aide publique
+/// unique, réemployée par le paiement (tva4b-4) — aucune seconde copie du
+/// contrôle.
+pub async fn usable_settlement_account(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    lock: AccountLock,
+) -> Result<Option<i64>, DbError> {
+    usable_role_account(
+        conn,
+        company_id,
+        AccountRole::VatSettlement,
+        VAT_SETTING_ACCOUNT_TYPES.settlement,
+        lock,
+    )
+    .await
 }
 
 /// Désigne les comptes de TVA de `accounts` dans la ligne de réglages de la

@@ -755,6 +755,9 @@ pub struct DetailDuDepot {
     pub filed_by_label: Option<String>,
     pub supersedes_id: Option<i64>,
     pub settlement_entry_id: Option<i64>,
+    /// Story tva4b-1 (AC-4) : l'écriture de paiement rapprochée, écrite par
+    /// tva4b-4 ; `null` sinon.
+    pub payment_entry_id: Option<i64>,
     pub reopened_at: Option<NaiveDateTime>,
     pub reopened_by: Option<i64>,
     pub reopened_by_label: Option<String>,
@@ -881,6 +884,7 @@ async fn detail_de(
         filed_by_label,
         supersedes_id: v.supersedes_id,
         settlement_entry_id: v.settlement_entry_id,
+        payment_entry_id: v.payment_entry_id,
         reopened_at: v.reopened_at,
         reopened_by: v.reopened_by,
         reopened_by_label,

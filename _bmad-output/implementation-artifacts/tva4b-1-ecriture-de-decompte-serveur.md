@@ -1,6 +1,6 @@
 # Story tva4b-1 : L'écriture de décompte, côté serveur
 
-Status: ready-for-dev
+Status: done
 
 <!-- Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (numéro d'epic à attribuer, clés provisoires
 `tva4b-…`), refs #397. Fiche écrite le 2026-12-10 en mode non interactif, sur la tête de
@@ -468,19 +468,19 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Recontrôle (étape 0, avant toute ligne).** Relire au code de la branche, à sa tête, chaque ligne citée
+- [x] **T0 — Recontrôle (étape 0, avant toute ligne).** Relire au code de la branche, à sa tête, chaque ligne citée
   (chemins et numéros pouvant avoir bougé) ; relire les fiches sœurs tva4b-2 à tva4b-6 telles qu'elles sont, et
   l'Epic 84 (84-6a, 84-7) ; jouer la migration sur une base jetable MariaDB 10.11 ; refaire l'inventaire d'AC-22 au
   code (`grep -rn "journal_entries\b" crates/kesh-db/src/repositories/ | grep -E "UPDATE|DELETE"`, gestes de lot,
   imports). Écrire au Change Log chaque écart trouvé et sa résolution.
-- [ ] **T1 — Tests d'abord (rouges sans le code)** : ceux de la section « Tests prescrits », dans l'ordre kesh-core,
+- [x] **T1 — Tests d'abord (rouges sans le code)** : ceux de la section « Tests prescrits », dans l'ordre kesh-core,
   kesh-db, kesh-api ; constater leur rouge (compilation ou assertion) et le dire au Change Log.
-- [ ] **T2 — Migration et registres** (AC-1 à AC-4, sites de la sauvegarde et des exports compris) : fichier (colonne et table), audit des migrations recompté,
+- [x] **T2 — Migration et registres** (AC-1 à AC-4, sites de la sauvegarde et des exports compris) : fichier (colonne et table), audit des migrations recompté,
   squash, `sha384`, P6, P7, sauvegarde (absences, `TABLES_TO_TRUNCATE`, export), entité `VatReturnSettlementCancellation`
   (`entities/vat_return.rs`, sans `Serialize`), `COLONNES`, détail, garde d'inventaire (trois lignes), liste de l'export.
-- [ ] **T3 — kesh-core** (AC-5 à AC-10) : module `vat_settlement.rs`, refus typés `RefusEcritureDeDecompte`
+- [x] **T3 — kesh-core** (AC-5 à AC-10) : module `vat_settlement.rs`, refus typés `RefusEcritureDeDecompte`
   (`thiserror`, `as_str` = code stable), constantes de codes, fonctions pures.
-- [ ] **T4 — kesh-db** (AC-14, AC-15, AC-19, AC-20) : `DocumentKind::VatReturn` et ses quatre méthodes,
+- [x] **T4 — kesh-db** (AC-14, AC-15, AC-19, AC-20) : `DocumentKind::VatReturn` et ses quatre méthodes,
   `document_owners`, `ReversalBlocker::OwnedByVatReturn`, `ReversalAuthority::VatReturn`, `client_invoice_of`, et le `match` MCP
   de `postes_ouverts.rs` (AC-19) ; `uq_vat_returns_settlement_entry` et `usable_role_account` / `usable_settlement_account` ;
   `lock_for_settlement_in_tx`, `mark_settled_in_tx`, `clear_settlement_in_tx`, `insert_settlement_cancellation_in_tx`,
@@ -491,12 +491,12 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
   `POST`), faits de date (`ContraintesDeDate` : verrou, exercices, bornes de gel des comptes de l'écriture par
   `accounts::freeze_bounds_in_tx`) ; règle d'AC-20 dans `line_attributes.rs` et filtre de `selectionner` (partagé par `lire_page` et
   `lire_page_appariement`).
-- [ ] **T5 — kesh-api** (AC-11 à AC-13, AC-16 à AC-18) : service `services/decompte_ecriture.rs` (proposition partagée
+- [x] **T5 — kesh-api** (AC-11 à AC-13, AC-16 à AC-18) : service `services/decompte_ecriture.rs` (proposition partagée
   par le `GET` et le `POST`, une seule fonction `proposition_in(conn, …)` — DRY : le `POST` recalcule sous verrou par
   la même fonction), handlers dans `routes/vat_returns.rs` (`get_vat_return_settlement`, `settle_vat_return`,
   `cancel_vat_return_settlement`), variantes d'`AppError` et leurs réponses (code, message traduit, `details`), routes
   à `lib.rs`, audit, garde des dates, `audit_labels.rs`, `audit_route_registry.rs`, `docs/api-external.md`.
-- [ ] **T6 — i18n** : clés serveur dans les quatre catalogues `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- [x] **T6 — i18n** : clés serveur dans les quatre catalogues `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
   (section « Décomptes TVA ») : `journal-entries-reverse-blocked-vat-return`, `error-vat-return-not-filed`,
   `error-vat-return-already-settled`, `error-vat-return-not-settled`, `error-vat-settlement-paid`,
   `error-vat-settlement-later-version-settled`, `error-vat-settlement-method-not-served`,
@@ -507,7 +507,7 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
   `-after-annual`, `-non-vat-account`. `error-vat-return-not-filed` est posée par 84-6a : la réemployer, texte
   généralisé (voir Dépendances, 84-6a) ; la poser ici seulement si 84-6a n'est pas fusionnée (T0).
   Aucun site frontend (tva4b-6) : `sitesTotal` d'`i18n-keys.test.ts` inchangé.
-- [ ] **T7 — Manuel** (AC-23) ; **T8 — Notes de version** (section plus bas) ; **T9 — Gates** : par story, `fmt` et
+- [x] **T7 — Manuel** (AC-23) ; **T8 — Notes de version** (section plus bas) ; **T9 — Gates** : par story, `fmt` et
   `clippy` du workspace, nextest complet (**exception `kesh-db` : gate complet même en cours de boucle**, la story
   touche une migration et des dépôts), Vitest et `npm run check` (aucun changement attendu, preuve que le frontend
   ne casse pas sur le motif neuf), E2E partiel des écrans du journal et de la TVA ; `gate-ci` et E2E complet à la fin
@@ -666,7 +666,8 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
 | `POST /journal-entries/{id}/reverse` (et contre-passation au début de l'exercice suivant, `reverse_at_next_fiscal_year_start_in_tx`, `:4493`) | contre-passer hors du décompte, laisser `settlement_entry_id` sur une écriture annulée | **résolu** : `reversal_blockers` (`reverse_in_tx_inner` sans autorité, `:4721-4734`) ; T0 vérifie que la seconde passe par `reverse_in_tx_inner` ; test 24 |
 | `DELETE /vat-returns/{id}/settlement` | contre-passer | **le** chemin : `reverse_owned_in_tx` + autorité étroite + `clear_settlement_in_tx` dans la même transaction |
 | `PATCH …/line-attributes` — libellé, projet | changer des attributs hors TVA | **résolu** : garde de propriété existante (étape 5) — refusés, comme pour toute écriture de pièce |
-| `PATCH …/line-attributes` — attributs de TVA ; lots du recodage et de l'appariement | coder une ligne → comptée par un décompte suivant | **résolu** : règle neuve d'AC-20 ; lecture du recodage filtrée ; tests 13 |
+| `PATCH …/line-attributes` — attributs de TVA ; lots du recodage et de l'appariement | coder une ligne → comptée par un décompte suivant | **résolu** : règle neuve d'AC-20 ; lecture du recodage filtrée ; tests 13 ; lots : refus par élément (`failed[]`, `OWNED_BY_VAT_RETURN`, revue de code P1, H1), `recodage_lot_refus_par_element` |
+| `PATCH …/line-attributes` — attributs de TVA de la **paire annulée** (écriture de décompte contre-passée et sa contre-passation) ; lots du recodage et de l'appariement | hors de la période déposée (date déplacée, période rouverte), coder une ligne de l'une des deux → impôt déjà déclaré compté par un décompte suivant | **résolu** (revue de code P1, M1) : la règle 5 bis lit aussi `vat_return_settlement_cancellations` (`journal_entry_id`, `reversal_entry_id`) → `409 OWNED_BY_VAT_RETURN`, `documentId` = le décompte ; lecture du recodage filtrée de même ; `PUT`, `DELETE`, contre-passation : `AlreadyReversed` / `IsAReversal` existants ; test `paire_annulee_non_recodable` |
 | Réaffectation de projet (36-16a, `project_reassignment.rs`) | changer le projet des lignes | **permis, assumé** : la réaffectation ne consulte pas la propriété (elle change aussi le projet d'une écriture de facture) ; attribut analytique, sans effet sur la TVA ni les montants (C-1-10) |
 | Lettrage manuel (`letterings.rs`, R5) | lettrer la ligne du compte de décompte avec son paiement | **permis, voulu** : `blocks_manual_lettering = false` (C-1-8) ; le lettrage ne change aucun montant ; l'annulation d'une écriture lettrée suit la contre-passation telle qu'elle est (R6, `:4743-4748`) |
 | Rapprochement : rattacher une transaction à une écriture déjà passée (#671, `reconciliation_link.rs:488-540`) | faire de l'écriture de décompte l'écriture d'une transaction | **résolu par construction** : condition 3 (mouvement sur le compte du grand livre de la banque égal au montant) — l'écriture de décompte n'a aucune ligne bancaire ; T0 le confirme, test négatif dans tva4b-4 si elle y touche |
@@ -845,6 +846,35 @@ terminé.
   est que le filet (ses C-7-10 à C-7-12). Alternative : tout laisser à tva4b-7 (documentation fausse entre deux
   fusions). Réversible.
 
+*Choix du développement (2026-12-11), à reporter au registre par union :*
+
+- **C-1-19** — `payment_entry_id` placée `AFTER settlement_entry_id` (AC-3 laissait le choix) ; la liste des colonnes
+  de l'export (`exports_global_e2e.rs`) et le CSV suivent cet ordre. Réversible avant la fusion (P8).
+- **C-1-20** — Les refus d'état (déjà comptabilisé, non déposé, méthode, payé, version plus récente) se rendent par
+  la route, sous les verrous, sur la ligne verrouillée ; `mark_settled_in_tx` et `clear_settlement_in_tx` sont des
+  `UPDATE` gardés qui rendent `OptimisticLockConflict` si leur garde ne tient plus (défense, « refus typé » d'AC-15).
+  Alternative : de nouvelles variantes de `RefusDecompte` (liste de l'Epic 84, démêlée ailleurs). Réversible.
+- **C-1-21** — Une seule variante `AppError::VatSettlementRefused`, portant `RefusComptabilisation` (statut, code,
+  message, `details` : une table) ; le statut y est un `u16` (la couche de services ne nomme pas Axum, garde AC10
+  (vi) de `services_motif.rs`), converti dans `errors.rs`. Les `blockers[]` du `GET` sont tirés de la même table.
+- **C-1-22** — Raison du compte d'arrondi : `mirror` jugé avant `not_postable` (un compte miroir n'est jamais
+  imputable ; sans cet ordre, `mirror` ne se rendrait jamais). Ordre : `unknown`, `archived`, `mirror`,
+  `not_postable`, `foreign_currency`, `vat_role` (rôle `is_vat_account`), `settlement_role`, `in_movement`.
+- **C-1-23** — La date proposée évite aussi un exercice **postérieur** clos (le socle refuse la création sous
+  `LaterFiscalYearClosed`) : motif `FISCAL_YEAR_CLOSED`, date au-delà du dernier exercice clos, `None` s'il n'y a
+  plus d'exercice.
+- **C-1-24** — `VAT_SETTLEMENT_PREVIOUS_NOT_SETTLED` est émis pour un rectificatif dont la version remplacée n'est
+  pas comptabilisée **et** dont aucune autre version de la période n'est déduite (r3 sur r1 comptabilisée et r2 non :
+  pas d'avertissement, le delta r3 − r1 est juste). `params { returnId, revision }`.
+- **C-1-25** — Le `GET` lit le décompte sur le pool, puis les faits de la proposition dans une transaction de lecture
+  (un seul instantané) : `find_by_id` générique sur `&mut *tx` rendait le futur du handler non `Send`.
+- **C-1-26** — Le texte de `error-vat-return-not-filed` (84-6a, quatre locales) est généralisé : « Ce décompte n'est
+  pas déposé en l'état : joindre une pièce ou comptabiliser ne se fait que sur un décompte déposé. » (même clé).
+- **C-1-27** — Les tests 13 (recodage refusé, page du recodage) passent par HTTP, dans
+  `vat_return_settlement_e2e.rs` (`ecriture_en_lecture_seule`), non dans `kesh-db` : le montage des codes TVA et de
+  l'année y existe ; le test 26 (aller-retour) et le test de la sauvegarde antérieure sont dans
+  `admin_full_import_e2e.rs`, où vivent les outils de l'export et de l'import.
+
 ### Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition)
 
 - **Q-1-1** — Une version `reopened` ou `superseded` jamais comptabilisée ne se comptabilise pas (`409
@@ -883,7 +913,70 @@ terminé.
 
 ### Completion Notes List
 
+- **Ce qui est livré** : migration `20261215000001_vat_return_payment.sql` (colonne, clé, index composé, `UNIQUE
+  (settlement_entry_id)`, table d'historique) et ses registres ; module pur `kesh-core::accounting::vat_settlement`
+  (mouvement, cible, delta, date proposée, libellé, lignes) ; `DocumentKind::VatReturn`,
+  `ReversalBlocker::OwnedByVatReturn`, `ReversalAuthority::VatReturn` ; écritures et lectures de `vat_returns`
+  (`lock_for_settlement_in_tx`, `mark_settled_in_tx`, `clear_settlement_in_tx`, `insert_settlement_cancellation_in_tx`,
+  `settled_postings_on`, `settlement_accounts_on`, `settlement_date_constraints_on`, `settled_annual_of_year_on`,
+  `list_all_settlement_cancellations_by_company`) ; `usable_role_account` / `usable_settlement_account` publiques
+  (`AccountLock`) ; règle d'AC-20 et filtre du recodage ; service `decompte_ecriture` et les trois routes ; sauvegarde,
+  exports, i18n (quatre locales), `docs/api-external.md`, manuel FR (`.tex` seulement).
+- **Tests écrits** (périmètre : de `7a71657b6` à la tête) : 32 tests `kesh-core` (`vat_settlement_tests.rs`), 9
+  `kesh-db` (`tests/vat_return_settlement.rs`), 14 de bout en bout (`tests/vat_return_settlement_e2e.rs`), 2
+  unitaires du service, 2 dans `admin_full_import_e2e.rs` (sauvegarde antérieure, aller-retour) ; gardes recomptées.
+- **Rouge d'abord** : `kesh-core` rouge à la compilation (67 erreurs, journal `e84b1/core-rouge.log`) avant le
+  module ; pour `kesh-db` et `kesh-api`, les tests ont été écrits avant les routes mais compilés avec le code : leur
+  rouge est prouvé par les mutations (ci-dessous) et par les gardes rendues rouges puis vertes (gate `complet1`).
+- **Mutations jouées** (chacune rouge, journaux `e84b1/mut-*.log`) : M1 → `roles_differes_jamais_comptes` ; M2 →
+  `effectif_vente_et_achat`, `invariant_somme_egale_payable`, `ligne_etrangere_absente` ; M14 →
+  `compte_de_decompte_dans_le_mouvement` ; M6 (bloc `vat_returns` de `document_owners` neutralisé) → trois tests
+  `kesh-db` (11, 12) et `ecriture_en_lecture_seule` ; M7 (règle d'AC-20 neutralisée) → `ecriture_en_lecture_seule`
+  (test 13) ; M8 (`Today` au lieu d'`OriginDate`) → `annulation`, `gels` ; M9 (contrôle de la version plus récente
+  retiré) → `rectificatif_delta` ; M3 (aucune déduction) → `rectificatif_delta` ; M12 (historique non inséré) →
+  `annulation`. **Non jouées** : M4 (sans objet par construction : une version annulée porte `settlement_entry_id`
+  à `NULL`, `settled_postings_on` ne lit que ce lien — le test 15 le constate) ; M5 (couverte par
+  `arrondi_cinq_centimes`, non exécutée en mutation) ; M10 (entrelacement des rangs 3 et 4 : seul le test de
+  l'attente de la sentinelle est écrit) ; M11 (le bras `NetTaxRate | FlatRate` est couvert par `methode_non_servie`
+  du cœur et de bout en bout, non muté) ; M13 (retirer l'`UNIQUE` exige de régénérer le squash : non jouée ;
+  `settlement_entry_unique` prouve la contrainte).
+- **Limites de la preuve** : le `409 VAT_SETTLEMENT_PROPOSAL_CHANGED` sur une date proposée qui change entre le calcul
+  sur le pool et les verrous n'est pas exercé de bout en bout (aucune injection entre les deux) ; sa décision est
+  la fonction pure `controle_de_date`, testée (`controle_de_date_sous_verrou`). L'empreinte périmée, elle, l'est.
+- **Rectifié à la revue de code P1 (2026-12-11)** : le relevé ci-dessus taisait trois tests prescrits manquants ou
+  muets — le test de lot du test 13 (`recodage_lot_refus_par_element`, absent), la page du recodage du test 13
+  (assertion négative seule, sans témoin), la raison `in_movement` du test 18 (non exercée) ; et M5 « couverte » n'avait
+  pas été jouée. Écrits ou joués à la revue de code P1 (voir le Change Log).
+- **Gates réellement exécutés** (place 1, `kesh-mariadb-dev2`, cible `kesh-targets/e84b`) :
+  `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`clippy3`, arbre de
+  `78f8db3d5`) ; nextest complète `complet1` : 8880 exécutés, 8863 passés, 17 échecs (gardes à recompter, montages de
+  bases anciennes, trois tests de la story), 28 ignorés ; après correction, `complet2` : **8880 exécutés, 8880 passés,
+  28 ignorés** (arbre de `78f8db3d5`, dernier commit de code Rust) ; `kesh-core` ciblé : 32/32 ; gate frontend
+  `front1` : `check`, `lint-i18n-ownership`, `build` verts, `test:unit` 1 fichier rouge (garde des codes `VAT_*` du
+  § 10, `vat-refusals.test.ts`, 2 tests), corrigée (`1a434624f`) ; gate frontend `final` (arbre de `1a434624f`) : `check`, `lint-i18n-ownership`, `test:unit` (507 fichiers,
+  8925 tests passés), `build` verts. E2E
+  Playwright non lancé : aucun écran ni spec ne change (consigne du prompt).
+
 ### File List
+
+- `crates/kesh-db/migrations/20261215000001_vat_return_payment.sql` (neuf), `crates/kesh-db/migrations.sha384`,
+  `crates/kesh-db/test-schema/0001_schema_squash.sql`, `docs/migrations-idempotence-audit.md`
+- `crates/kesh-core/src/accounting/vat_settlement.rs` (neuf), `vat_settlement_tests.rs` (neuf), `mod.rs`
+- `crates/kesh-db/src/backup.rs`, `entities/vat_return.rs`, `errors.rs`, `repositories/company_invoice_settings.rs`,
+  `repositories/journal_entries.rs`, `repositories/letterings/open_items.rs`, `repositories/line_attributes.rs`,
+  `repositories/vat_recoding.rs`, `repositories/vat_returns.rs`
+- `crates/kesh-db/tests/vat_return_settlement.rs` (neuf), `common/mod.rs`, `document_owners.rs`,
+  `journal_entries_modification.rs`, `lexique_sondes.rs`, `migrations_fresh_install.rs`, `migrations_upgrade_path.rs`
+- `crates/kesh-api/src/services/decompte_ecriture.rs` (neuf), `services/mod.rs`, `services/depots_tva.rs`,
+  `routes/vat_returns.rs`, `lib.rs`, `errors.rs`, `audit_labels.rs`, `exports/global.rs`, `exports/csv_tables.rs`,
+  `mcp/outils/postes_ouverts.rs`, `pre_upgrade_backup/tests.rs`
+- `crates/kesh-api/tests/vat_return_settlement_e2e.rs` (neuf), `admin_full_export_e2e.rs`, `admin_full_import_e2e.rs`,
+  `audit_route_registry.rs`, `dates_recues_garde.rs`, `exports_global_e2e.rs`, `onboarding_audit_e2e.rs`,
+  `services_motif.rs`, `vat_returns_ecritures_closes.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/journal-entries/vat-refusals.test.ts`
+- `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
+  `docs/manual/fr/chapitres/administration/securite.tex`
 
 ## Change Log
 
@@ -978,3 +1071,125 @@ terminé.
   formulaire. Valeurs grepées après patch : `list_settlement_cancellations` (seule C-1-18 la nomme), `par l'extracteur`
   (aucune), `2861`, `2972`, `:677`, `:697`, `securite.tex:113` (AC, C-1-18, sources). Statut passé à `ready-for-dev` : la
   passe ne rend aucun finding au-dessus de LOW et ses remédiations ne touchent que la fiche.
+- 2026-12-11 — **Développement** (mode non interactif, sur `7a71657b6`, l'Epic 84 complet fusionné). **Étape 0,
+  lignes relues au code et écarts** : (a) T0 de la migration joué sur `kesh_e84b1_t0` (dev2, MariaDB 10.11.19,
+  créée puis supprimée) : l'`UNIQUE` **remplace** l'index implicite `fk_vat_returns_settlement_entry` ; le SQL de
+  retour simple échoue (errno 150) **après** avoir retiré la clé du paiement ; la forme de repli (`ADD INDEX
+  fk_vat_returns_settlement_entry` dans le même `ALTER`) passe et rend les mêmes colonnes, clés et index (seul l'ordre
+  d'affichage de l'index recréé change) — écrite en tête de la migration ; (b) compteurs de la fiche périmés par la
+  fusion de 84-6a/84-7 : routes `LIB_ROUTES` 192 (et non 190), `traced` 183, total 197, `tout.len()` 197 → 194, 185,
+  199, 199, `securite.tex:107` « 185 des 194 », « 185 + 4 + 5 = 194 » ; lignes citées décalées
+  (`api-external.md:2861` → `:2906-2909`, `:2972-2973` → `:3028-3030`, § 10 `:3215-3240`, `rapports-comptables.tex:677`
+  → `:682`, `:697` → `:704`, et `:658` « il ne le comptabilise pas », relevée en plus) — toutes récrites ; (c)
+  `VAT_RETURN_NOT_FILED` posée par 84-6a, texte « jamais à un brouillon » : généralisé dans les quatre locales
+  (C-1-26) ; (d) `grep -rln "vat_return_documents" crates` : sites en plus de l'inventaire d'AC-3 —
+  `tests/vat_returns_ecritures_closes.rs` (inventaire clos des écritures : trois sites et la table d'historique
+  ajoutés), `document_storage.rs`, `routes/mod.rs`, `routes/vat_return_documents.rs`, `repositories/mod.rs`,
+  `vat_return_documents_*` (sans objet : propres aux pièces) ; `grep -rn "DocumentKind::BankTransaction" crates` :
+  `open_items.rs`, `postes_ouverts.rs` (traités) et `tests/document_owners.rs` (table fermée, recomptée) ; (e) aucun
+  « 107 » dans `.config/nextest.toml`, `CLAUDE.md`, `kesh-db/README.md`, `test-schema/README.md`,
+  `test_schema_guard.rs` (AC-2 f : rien à passer à 108) ; (f) **P6** : `grep -rn "migrations.len()\|apply_migrations_up_to"
+  crates/` — `migrations_upgrade_path.rs:155-157` (garde `total == 107` → 108, fenêtre `total - 73` → `- 74`,
+  frontière inchangée à 34, historique ajouté), les autres sites résolus par version (`migrations_before(...)`,
+  `.position(|m| m.version == …)`) ; (g) **P7** : DDL seul, `every_data_backfill_migration_is_triaged` vert sans
+  entrée ; (h) le squash régénéré par `scripts/regen-test-schema.sh` (client MariaDB de la station sans TLS côté
+  serveur : enveloppe `--skip-ssl` locale, hors dépôt) — l'en-tête prend les formes de directive normalisées
+  (`/*!50503 …*/`), le squash versionné à la tête portait les formes brutes ; (i) les montages de bases anciennes
+  (`tests/common/mod.rs`, table `vat_returns` réduite) reçoivent `settlement_entry_id`, que `document_owners` lit
+  désormais ; (j) inventaire d'AC-22 refait : `UPDATE`/`DELETE` de `journal_entries`/`journal_entry_lines` hors du
+  socle : `project_reassignment.rs` (réaffectation, permis, C-1-10), `letterings.rs` (lettrage, permis, C-1-8),
+  `invoices.rs:4698` et `accounts.rs:5138` (nettoyages de tests) ; `reverse_at_next_fiscal_year_start_in_tx` passe
+  par `reverse_in_tx_inner` (`journal_entries.rs:4493-4510`) : résolu. **Reprises croisées appliquées** :
+  `usable_settlement_account(conn, company_id, lock)` publique, rend `Option` ; aucune `list_settlement_cancellations`
+  (la seule lecture de la table est celle de l'export, `list_all_settlement_cancellations_by_company`) ; refus de
+  forme `400 VALIDATION_ERROR` (`impl_validation_extractor!`, `routes::vat::requete`) ; codes au § 10 ; routes et
+  actions d'audit à `securite.tex`. Choix C-1-19 à C-1-27. Gates et mutations : Dev Agent Record. Statut `review`.
+- 2026-12-11 — **Revue de code P1** — passe complète, modèle A : **0 CRITICAL, 1 HIGH, 2 MEDIUM, 5 LOW**. Prémisses
+  relues au code avant remédiation. **Corrigés** :
+  (H1) le refus d'AC-20 dans un lot faisait échouer le lot entier — `refus_d_element` (`vat_recoding.rs`) rangeait
+  `EntryNotModifiable(_)` au bras `false`, `appliquer_lot` rendait alors `Err` ; désormais
+  `EntryNotModifiable(Owned { blocker: OwnedByVatReturn, .. })` est un refus d'élément (les autres gardes restent des
+  erreurs du lot), `code_d_element` rend le code de la garde (`OWNED_BY_VAT_RETURN`, et non le repli
+  `ENTRY_NOT_MODIFIABLE`) pour `FailedRecoding::refus`, `details_d_element` rend `{ documentId, documentNumber }`
+  (`document_refusal_details`, source unique du 409 unitaire) ; tests `recodage_lot_refus_par_element` (élément
+  légitime accepté dans le même lot, l'écriture de décompte dans `failed[]` ; dans le lot d'appariement, l'écriture
+  est refusée par élément, `VAT_PAIRING_NO_LONGER_MATCHES`, avant la règle 5 bis : le recalcul ne propose aucune paire
+  sur ses lignes) et unitaires `chaque_refus_d_element_…` / `les_erreurs_non_metier_…` complétés ;
+  (M1) la paire annulée était recodable — la règle 5 bis de `line_attributes` lit aussi
+  `vat_return_settlement_cancellations` (`journal_entry_id`, `reversal_entry_id`, fonction
+  `decompte_d_une_paire_annulee`) et `HORS_ECRITURE_DE_DECOMPTE` écarte les deux écritures ; inventaire d'AC-22 (ligne
+  ajoutée), justification de `journal_entries_modification.rs`, doc-comment de `line_attributes`,
+  `docs/api-external.md` (§ attributs de ligne, § écriture de décompte, § 10) et manuel FR (`rapports-comptables.tex`,
+  « Annuler la comptabilisation ») corrigés ; test `paire_annulee_non_recodable` (écriture datée hors de la période
+  déposée, `PATCH` et lot sur les deux écritures, page du recodage avec témoin) ;
+  (M2) tests prescrits écrits : lot du test 13 (ci-dessus), témoin positif de la page du recodage dans
+  `ecriture_en_lecture_seule`, raison `in_movement` du test 18 dans `arrondi_et_compte_d_arrondi` (compte du
+  mouvement dont le rôle de TVA est retiré après la saisie) ; déclaration du Dev Agent Record rectifiée (puce datée) ;
+  LOW du périmètre, en un lot : (L3) `VAT_RETURN_NOT_FILED` : message exact pour les deux routes, quatre locales et
+  repli (« une pièce ne se joint pas à un brouillon, et seul un décompte déposé se comptabilise »), § 10 et § des
+  pièces de `api-external.md` ; (L4) audit `vat_return.settled` : `rounding_account_id` nul sans arrondi, test
+  `audit_sans_arrondi_sans_compte_d_arrondi` ; (L5) `GET …/settlement` relit le décompte parmi les versions lues dans
+  sa transaction de lecture (le `404` reste jugé sur le pool) — aucun test : la course n'est pas injectable ; (L2)
+  `settlement_entry_unique` attend `UniqueConstraintViolation` sur `uq_vat_returns_settlement_entry` ; M5 jouée.
+  **Rejeté (motif écrit)** : (L1) le squash n'est pas régénéré : la branche de l'epic portait les directives brutes d'un
+  client MariaDB (`/*!40101 SET NAMES`, `NOTE_VERBOSITY`, ligne *sandbox*), `scripts/regen-test-schema.sh` les ramène,
+  par `scripts/normaliser-dump-schema.sh` (#1471), à la forme versionnée sur `main` (`/*!50503 …*/`, `SQL_NOTES`) ;
+  le changement d'en-tête est donc le retour à la forme canonique de l'outillage, sans effet sur le schéma (P8 ne
+  s'applique pas au squash) ; l'intégration avec le squash de l'Epic 85 le régénère de toute façon après fusion.
+  **Renvoyé en issue (texte proposé à l'orchestrateur)** : M10 (entrelacement des rangs 3 et 4 de
+  `lock_for_settlement_in_tx` sans test capable de rougir), hors du périmètre de cette passe. **Mutations jouées**
+  (journaux `e84b1/mutp1/`) : mut-A (bras H1 retiré, lecture de l'historique 5 bis neutralisée, filtre L4 retiré) →
+  `recodage_lot_refus_par_element` (409 au lieu de 200), `paire_annulee_non_recodable` (`PATCH` accepté, 200),
+  `audit_sans_arrondi_sans_compte_d_arrondi` ; mut-B (filtre `HORS_ECRITURE_DE_DECOMPTE` neutralisé) →
+  `ecriture_en_lecture_seule`, `paire_annulee_non_recodable` (pages) ; M5 (arrondi porté sur le compte de décompte) →
+  `arrondi_cinq_centimes`. Valeurs grepées après patch : `déposé en l’état` (aucune hors historique),
+  `ne se joint qu'à un décompte déposé` (corrigée), `rounding_account_id`, `HORS_ECRITURE_DE_DECOMPTE`,
+  `OWNED_BY_VAT_RETURN` (doc, manuel). **Gates réellement passés** (place 1, `kesh-mariadb-dev2`) : `cargo fmt --check`
+  vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`clippy-p1b`, arbre final) ; nextest ciblée
+  `p1-cible` 37/37 (avant l'ajout d'`in_movement`) ; **nextest complète `review-p1` : 8883 exécutés, 8883 passés,
+  28 ignorés** ; gate frontend `front.sh 1 review-p1` : `check` vert (0 erreur, 31 avertissements préexistants), `lint-i18n-ownership`
+  vert, `test:unit` 507 fichiers, 8925 tests passés, `build` vert. E2E non lancé : aucun écran ne change.
+  Fichiers de production touchés : oui (`kesh-db` `line_attributes.rs`, `vat_recoding.rs` ; `kesh-api` `errors.rs`,
+  `routes/vat_recoding.rs`, `routes/vat_returns.rs`, `services/decompte_ecriture.rs` ; quatre `.ftl`) — la boucle
+  n'est pas close.
+- 2026-12-11 — **Revue de code P2** — passe complète, modèle B : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW**. Aucune
+  régression de la remédiation P1 trouvée. Prémisses relues au code (lignes citées) puis traitées :
+  **L1** corrigé — le test du lot d'appariement (`vat_return_settlement_e2e.rs`, `recodage_lot_refus_par_element`) accepte
+  désormais un élément légitime (achat sans code, paire proposée par la page puis confirmée) à côté de l'écriture de décompte
+  refusée `VAT_PAIRING_NO_LONGER_MATCHES` ; `docs/api-external.md` (§ attributs de ligne, § 10, table des refus) dit ce que
+  l'API rend : `OWNED_BY_VAT_RETURN` par élément dans le lot du **recodage**, `VAT_PAIRING_NO_LONGER_MATCHES` dans celui de
+  l'appariement. **L2** — mutation `in_movement` jouée seule (`if false && mouvement.contains_key(&c.id)`,
+  `decompte_ecriture.rs:389`) : `arrondi_et_compte_d_arrondi` rougit (journal `mut-in-movement.log`, 1 échec) ; mutation
+  retirée ; les trois mutations de `mut-A` ne sont pas rejouées séparément (le lot d'origine reste attribué par lecture).
+  **L3** — clippy relancé sur l'arbre final (`clippy-p2b`, vert). **L4** corrigé — deux clés et deux messages
+  (`error-vat-return-not-filed` : pièce d'un brouillon ; `error-vat-return-not-filed-settlement` : comptabilisation),
+  quatre locales, repli Rust, doc ; même code `VAT_RETURN_NOT_FILED`, `AppError::VatReturnNotFiled` porte un
+  booléen `settlement` ; deux assertions de message ajoutées (`statut_du_decompte`, test du refus de
+  comptabilisation). **L5** déjà traité par l'orchestrateur (`issues-a-ouvrir.md`). **L6** corrigé (commentaire :
+  « état imité d'un cycle comptabiliser / annuler / comptabiliser »). Rejeté : aucun. Renvoyé en issue : aucun.
+  Valeurs grepées après patch : `n’est pas dans un état qui le permet`, `not in a state that allows` (aucune
+  résiduelle), `VatReturnNotFiled` (deux sites, tous mis à jour). **Gates réellement passés** (place 1) : `cargo fmt
+  --check` vert ; nextest ciblée `review-p2-cible` 1170/1170 passés, 5 ignorés ; **nextest complète `review-p2-final` :
+  8883 exécutés, 8883 passés (8 lents), 28 ignorés** ; `cargo clippy --workspace --all-targets -D warnings`
+  (`clippy-p2b`) vert, ces deux derniers runs sur l'arbre final après la remise à niveau de fraîcheur de la cible ;
+  gate frontend `front.sh 1 review-p2` : `check` vert, `lint-i18n-ownership` vert, `test:unit` 507 fichiers, 8925 tests passés, `build` vert. E2E non lancé : aucun écran ne change. Fichiers de production
+  touchés : oui (`errors.rs`, `services/decompte_ecriture.rs`, `routes/vat_return_documents.rs`, quatre `.ftl`) — le lot
+  se relit par une passe ciblée.
+- 2026-12-11 — **Revue de code P3** (passe ciblée sur `c72ff09cf`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW. Corrigés par
+  l'orchestrateur, en un lot : **L1** — rectification de l'entrée P2 ci-dessus, sans la réécrire : « aucun écran ne
+  change » est inexact en partie, le texte du refus d'une pièce de brouillon s'affiche dans le panneau des pièces
+  (`VatReturnDocumentsPanel.svelte`) ; aucune spec ni test n'en fixe l'ancien texte, l'E2E reste non requis pour ce lot
+  (aucun contrôle ni état d'écran ne change, seule la phrase servie par l'API). **L2** — la clé
+  `error-vat-return-not-filed-settlement` déplacée, dans les quatre `.ftl`, sous l'en-tête de tva4b-1 (contenu
+  inchangé, `git diff` limité au déplacement d'une ligne par fichier). Gates de ce lot : `lint-i18n-ownership` et
+  garde i18n (voir l'entrée suivante de l'orchestrateur) ; une passe ciblée relit ce lot.
+- 2026-12-11 — **Gates du lot de l'orchestrateur (P3)** : `npm run lint-i18n-ownership` vert ; `cargo nextest run -p
+  kesh-i18n` 43/43 (journal `e84b1/orch-p3-i18n.log`). Contenu des messages inchangé : la nextest complète
+  `review-p2-final` (8883/8883) et le gate frontend `review-p2` restent ceux de l'arbre fonctionnel.
+- 2026-12-11 — **Revue de code P4** (passe ciblée sur `ff9ab557e`, lot de l'orchestrateur) : 0 CRITICAL / 0 HIGH / 0
+  MEDIUM / 2 LOW — **boucle close** (aucun finding au-dessus de LOW ; ce dernier lot ne touche aucune ligne de code).
+  L1 : le `lint-i18n-ownership` de l'entrée P3 avait tourné sans journal ; rejoué sur `ff9ab557e`, vert
+  (`e84b1/orch-p4-lint.log`). L2 : la nextest complète porte sur `c72ff09cf` ; `ff9ab557e` ne fait que déplacer une
+  ligne par `.ftl`, et la nextest complète de la branche d'epic après la fusion de la story couvre l'arbre final.
+  Tendance de la revue : P1 complète (modèle A) 0/1/2/5 → P2 complète (modèle B) 0/0/0/6 → P3 ciblée 0/0/0/2 → P4
+  ciblée 0/0/0/2. Statut `done`.

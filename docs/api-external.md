@@ -246,7 +246,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
 | Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA), `GET /vat-periods/{year}/{period}/xml` (le décompte au format XML eCH-0217 du portail de l'AFC : `submissionType` `1` ou `2`, `rounding` `cent` ou `fiveCents`) (*depuis la release de l'Epic 83*) | — |
-| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané), `GET /vat-returns/annual-reconciliation?year=` (la concordance annuelle), `GET /vat-returns/{id}/documents` et `GET /vat-returns/{id}/documents/{docId}` (les pièces du dépôt) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés ») | `POST /vat-returns` (brouillon, `kind: "annual"` pour la concordance annuelle), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif), `POST /vat-returns/{id}/documents` (une pièce ; aucune suppression) — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
+| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané), `GET /vat-returns/annual-reconciliation?year=` (la concordance annuelle), `GET /vat-returns/{id}/documents` et `GET /vat-returns/{id}/documents/{docId}` (les pièces du dépôt) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés »), `GET /vat-returns/{id}/settlement` (l'écriture de décompte proposée ou passée, *depuis la release de l'Epic TVA-4b* ; § « Comptabiliser un décompte ») | `POST /vat-returns` (brouillon, `kind: "annual"` pour la concordance annuelle), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif), `POST /vat-returns/{id}/documents` (une pièce ; aucune suppression), `POST` et `DELETE /vat-returns/{id}/settlement` (comptabiliser, annuler la comptabilisation ; *depuis la release de l'Epic TVA-4b*) — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
 | Recodage TVA | `GET /vat-recoding/lines` (lignes sans code TVA et code proposé ; clés d'un Administrateur ou d'un Comptable, § « Recoder les écritures sans code TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Appariement TVA | `GET /vat-recoding/pairings` (lignes de TVA sans code et lien base ↔ TVA proposé ; clés d'un Administrateur ou d'un Comptable, § « Apparier les lignes de TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/pairings/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
@@ -480,7 +480,7 @@ Refus, **dans l'ordre où ils parlent** — 21 lignes :
 | Exercice **postérieur** clôturé | `LATER_FISCAL_YEAR_CLOSED` | `400` |
 | Écriture contre-passée | `ENTRY_IS_REVERSED` | `409` |
 | Écriture qui est elle-même une contre-passation | `IS_A_REVERSAL` | `409` |
-| Écriture d'une pièce — facture, avoir, facture fournisseur, règlement ou solde, transaction bancaire rapprochée | `OWNED_BY_INVOICE`, `OWNED_BY_CREDIT_NOTE`, `OWNED_BY_SUPPLIER_INVOICE`, `OWNED_BY_SETTLEMENT`, `MATCHED_BANK_TRANSACTION` | `409` |
+| Écriture d'une pièce — facture, avoir, facture fournisseur, règlement ou solde, transaction bancaire rapprochée, écriture de décompte d'un décompte de TVA (*depuis la release de l'Epic TVA-4b*) | `OWNED_BY_INVOICE`, `OWNED_BY_CREDIT_NOTE`, `OWNED_BY_SUPPLIER_INVOICE`, `OWNED_BY_SETTLEMENT`, `MATCHED_BANK_TRANSACTION`, `OWNED_BY_VAT_RETURN` | `409` |
 | Paiement d'une facture fournisseur **annulée** (règlement détaché) | `DETACHED_SUPPLIER_SETTLEMENT` | `409` |
 | Version périmée | `OPTIMISTIC_LOCK_CONFLICT` | `409` |
 | Nouvelle date hors de l'exercice de l'écriture | `DATE_OUTSIDE_FISCAL_YEAR` | `400` |
@@ -605,7 +605,7 @@ Réponse : `200` et l'écriture, même forme que le `PUT` (lue dans la transacti
 
 « Accusé » : réservé à l'**Administrateur en session** (interface web), qui confirme par `acknowledgeClosedPeriods: true` — `403 LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY` pour tout autre auteur (Comptable, ou clé d'API quel que soit le rôle de son créateur), accusé ou non ; `409 LINE_ATTRIBUTES_CLOSED_PERIOD` pour l'Administrateur qui n'a pas accusé. `details { entryCount, fiscalYears, lockedThrough }`, comme le changement de compte analytique d'une facture : sous exercice clos et période verrouillée à la fois, les deux sont remplis. Un refus que l'accusé ne lève pas parle avant celui qu'il lève (gel complet et période verrouillée → `ACCOUNT_FROZEN`) ; une requête qui change la TVA et le libellé sous exercice clos est refusée entière.
 
-**Les pièces.** Le libellé et le compte analytique d'une écriture qu'une pièce possède (facture, avoir, facture fournisseur, règlement, transaction rapprochée), d'une écriture contre-passée ou d'une contre-passation sont refusés comme au `PUT` (`409 ENTRY_NOT_MODIFIABLE`, `ENTRY_IS_REVERSED`) ; **leurs attributs de TVA, eux, se recodent**. Une écriture de réévaluation de fin d'exercice → `409 ENTRY_IS_FX_REVALUATION`. La marque de lettrage n'empêche rien. Un compte analytique **nouveau** sur l'écriture se contrôle (inconnu → `404`, archivé → `409 ILLEGAL_STATE_TRANSITION`, avant les gels) ; un compte analytique déjà présent, même archivé, n'est pas revalidé.
+**Les pièces.** Le libellé et le compte analytique d'une écriture qu'une pièce possède (facture, avoir, facture fournisseur, règlement, transaction rapprochée), d'une écriture contre-passée ou d'une contre-passation sont refusés comme au `PUT` (`409 ENTRY_NOT_MODIFIABLE`, `ENTRY_IS_REVERSED`) ; **leurs attributs de TVA, eux, se recodent** — sauf ceux de l'**écriture de décompte d'un décompte de TVA** (*depuis la release de l'Epic TVA-4b*) : un code posé en ferait une ligne comptée par un décompte suivant, refus `409 OWNED_BY_VAT_RETURN` (par élément dans le lot du recodage : `failed[].errorCode`, `details { documentId, documentNumber }` ; le lot de l'appariement, qui ne propose aucune paire sur ces lignes, refuse l'élément `VAT_PAIRING_NO_LONGER_MATCHES`), et la lecture du recodage ne la propose pas ; de même pour les deux écritures d'une comptabilisation **annulée** (l'écriture de décompte contre-passée et sa contre-passation). Une écriture de réévaluation de fin d'exercice → `409 ENTRY_IS_FX_REVALUATION`. La marque de lettrage n'empêche rien. Un compte analytique **nouveau** sur l'écriture se contrôle (inconnu → `404`, archivé → `409 ILLEGAL_STATE_TRANSITION`, avant les gels) ; un compte analytique déjà présent, même archivé, n'est pas revalidé.
 
 ### Assistant de TVA — `POST /api/v1/journal-entries/vat-assistant`
 
@@ -692,7 +692,7 @@ Refus, **dans l'ordre où ils parlent** — 12 lignes :
 | Exercice **postérieur** clôturé | `LATER_FISCAL_YEAR_CLOSED` | `400` |
 | Écriture contre-passée | `ENTRY_IS_REVERSED` | `409` |
 | Écriture qui est elle-même une contre-passation | `IS_A_REVERSAL` | `409` |
-| Écriture d'une pièce — facture, avoir, facture fournisseur, règlement ou solde | `OWNED_BY_INVOICE`, `OWNED_BY_CREDIT_NOTE`, `OWNED_BY_SUPPLIER_INVOICE`, `OWNED_BY_SETTLEMENT` | `409` |
+| Écriture d'une pièce — facture, avoir, facture fournisseur, règlement ou solde, écriture de décompte d'un décompte de TVA (*depuis la release de l'Epic TVA-4b*) | `OWNED_BY_INVOICE`, `OWNED_BY_CREDIT_NOTE`, `OWNED_BY_SUPPLIER_INVOICE`, `OWNED_BY_SETTLEMENT`, `OWNED_BY_VAT_RETURN` | `409` |
 | Écriture rapprochée d'une transaction bancaire | `MATCHED_BANK_TRANSACTION` | `409` |
 | Paiement d'une facture fournisseur **annulée** (règlement détaché) | `DETACHED_SUPPLIER_SETTLEMENT` | `409` |
 | Une ligne porte un compte **gelé complètement** à la date de l'écriture *(depuis la 88-1b)* | `ACCOUNT_FROZEN` (`level: "full"`) | `409` |
@@ -793,7 +793,7 @@ Paramètres : `asOf` (`AAAA-MM-JJ`, défaut — y compris `asOf=` vide : la date
 ```
 
 - `balance` (le solde du compte à `X`), `openTotal` (la somme des lignes ouvertes, égale à `balance`) et `total` (le nombre de lignes ouvertes) portent sur **tout** l'ensemble, non sur la page, et sont lus avec elle dans une même lecture. Les lignes suivent l'ordre du Grand livre : date, exercice, numéro d'écriture, rang de la ligne. ⚠️ Le numéro d'écriture repart à 1 à chaque exercice : il se lit avec `fiscalYearName`.
-- `document` : la pièce qui possède l'écriture — `type` parmi `invoice`, `creditNote`, `supplierInvoice`, `settlement` (règlement d'une facture client : `invoiceId` et `invoiceNumber` nomment la facture réglée), `bankTransaction` ; `number` nul pour un règlement, une transaction, et une facture fournisseur saisie sans numéro ; `internalNumber` *(depuis la v0.17.5)* : le numéro interne d'une facture fournisseur, nul pour toute autre pièce, `number` gardant le numéro du fournisseur. Une écriture qui en porte plusieurs (un règlement rapproché) montre la première dans cet ordre. `null` sans pièce. Ces valeurs sont celles de `documentType` au journal d'audit du lettrage.
+- `document` : la pièce qui possède l'écriture — `type` parmi `invoice`, `creditNote`, `supplierInvoice`, `settlement` (règlement d'une facture client : `invoiceId` et `invoiceNumber` nomment la facture réglée), `bankTransaction`, `vatReturn` (*depuis la release de l'Epic TVA-4b* : l'écriture de décompte d'un décompte de TVA, `id` = le décompte ; la même valeur est la `nature` de l'outil MCP `kesh_postes_ouverts`) ; `number` nul pour un règlement, une transaction, un décompte de TVA et une facture fournisseur saisie sans numéro ; `internalNumber` *(depuis la v0.17.5)* : le numéro interne d'une facture fournisseur, nul pour toute autre pièce, `number` gardant le numéro du fournisseur. Une écriture qui en porte plusieurs (un règlement rapproché) montre la première dans cet ordre. `null` sans pièce. Ces valeurs sont celles de `documentType` au journal d'audit du lettrage.
 - `letteringCode`, `letteringOrigin` (`document`, `reversal`, `manual`) et `letteredOn` décrivent le lettrage d'**aujourd'hui** — nuls si la ligne est ouverte aujourd'hui ; `letteredOn` est la date de la ligne la plus tardive du groupe, celle où le lettrage est acquis.
 - **Deux champs, deux dates** : `reason` dit pourquoi la ligne est ouverte **à `X`** — `unlettered`, ou `letteredAfterAsOf` (lettrée, mais par un groupe acquis après `X`) ; `documentState` dit où en est **aujourd'hui** la facture client d'une ligne (sa ligne de vente ou un de ses règlements ; `null` pour tout autre ligne, avoir compris) — `paidWithoutSettlementEntry` (marquée payée avant la v0.12.0 sans règlement enregistré : le grand livre porte encore la créance), `nothingDue` (rien à encaisser : réglée, créditée ou soldée), `partiallySettled`, `unpaid`, dans cet ordre de précédence. `amountDue` est son reste dû d'aujourd'hui, **au centime** — deux décimales, quand les montants des lignes en portent quatre — (`null` hors facture client ; négatif en cas de trop-perçu). ⚠️ Pour un `X` passé, `documentState` peut décrire un règlement postérieur à `X` : c'est voulu, l'état de la pièce sert à savoir quoi faire ; le motif **à `X`** est `reason`. Ces deux champs ne filtrent rien.
 - `manuallyLetterable` : la ligne est ouverte aujourd'hui et n'est pas celle d'une pièce (facture, avoir, facture fournisseur, règlement) — elle se lettre par `POST /letterings`. Une ligne seulement rapprochée d'une transaction bancaire se lettre. `inOpenPeriod` : la ligne est en période ouverte (exercice ouvert, aucun exercice postérieur clôturé, date postérieure à la période verrouillée) — indicatif, lu sans verrou : un lettrage dont **toutes** les lignes sont hors période ouverte sera refusé.
@@ -2716,7 +2716,10 @@ de version du décompte de la période), `status` (`draft`, `filed`, `reopened`,
 `totals.payableRounded` de l'instantané, positif pour le 500, négatif pour le 510),
 `amountDue` (toujours `null` dans cette release), `xmlSha256`, `rfReference`,
 `filedAt`, `filedBy`, `filedByLabel` (le nom de l'utilisateur, `null` s'il a
-disparu), `supersedesId`, `settlementEntryId`, `reopenedAt`, `reopenedBy`,
+disparu), `supersedesId`, `settlementEntryId` (l'écriture de décompte encore passée,
+*depuis la release de l'Epic TVA-4b*, § « Comptabiliser un décompte »), `paymentEntryId`
+(l'écriture de paiement rapprochée, *depuis la release de l'Epic TVA-4b* ; `null` tant
+qu'aucun paiement n'est rapproché), `reopenedAt`, `reopenedBy`,
 `reopenedByLabel`, `reopenReason`, `version` (verrou optimiste), `createdAt`,
 `createdBy`, `updatedAt`. Montants en chaînes. **Les lignes** (`…/lines`) : une par
 (ligne d'écriture comptée, chiffre, taux), `{ journalEntryId, journalEntryLineId,
@@ -2902,8 +2905,9 @@ brouillon rectificatif n'y figure pas),
 remplacée se lit (détail, lignes, XML) comme une version déposée.
 
 **Limites** : une concordance annuelle ne se rouvre pas ; une réouverture ne s'annule pas
-sans déposer de rectificatif ; les prescriptions sont signalées, non contrôlées ; le
-delta n'est pas comptabilisé.
+sans déposer de rectificatif ; les prescriptions sont signalées, non contrôlées. Le
+delta d'un rectificatif déposé se comptabilise par `POST /vat-returns/{id}/settlement`
+(*depuis la release de l'Epic TVA-4b*, § « Comptabiliser un décompte »).
 
 #### La concordance annuelle
 
@@ -3022,8 +3026,121 @@ concordance (`409 VAT_RETURN_NOT_REOPENABLE`, `annual_not_correctable`), sa supp
 (`409 VAT_RETURN_IMMUTABLE`), une seconde concordance.
 
 **Limites** : une période déposée hors de Kesh empêche la concordance ; un delta nul ne
-se dépose pas ; la comptabilisation et le paiement de la différence (motif « J<année> »)
-ne sont pas faits par Kesh.
+se dépose pas. La différence se **comptabilise** comme un décompte, par `POST
+/vat-returns/{id}/settlement` (*depuis la release de l'Epic TVA-4b*, § « Comptabiliser un
+décompte ») ; son **paiement** (motif « J<année> ») n'est pas fait par Kesh.
+
+#### Comptabiliser un décompte — `/api/v1/vat-returns/{id}/settlement`
+
+*(depuis la release de l'Epic TVA-4b.)* Kesh **propose** l'écriture de décompte d'un
+décompte déposé ; l'utilisateur la confirme. Elle passe le **mouvement déclaré** — la TVA
+due et l'impôt préalable de l'instantané déposé, par compte — au **compte de décompte**
+(compte actif et imputable du rôle *Décompte TVA*), si bien que le solde créditeur de ce
+compte est le montant dû (débiteur : un remboursement). Journal `OD`, lignes sans code
+TVA, sans compte analytique, en CHF ; libellé « Décompte TVA du … au … », « Décompte TVA
+rectificatif n° N du … au … » ou « Concordance annuelle TVA AAAA ». L'écriture
+**appartient au décompte** : son `PUT`, son `DELETE`, sa contre-passation directe
+(`POST /journal-entries/{id}/reverse`) et la pose d'un code TVA sur ses lignes
+(`PATCH …/line-attributes`, lots du recodage et de l'appariement) sont refusés en
+`409 OWNED_BY_VAT_RETURN` ; `GET /journal-entries/{id}` sert ce code dans
+`reversalBlockedBy` et `modificationBlockedBy`. Le lettrage de ses lignes reste permis.
+Après une annulation, la pose d'un code TVA sur l'une des deux écritures de la paire
+(l'écriture annulée, sa contre-passation) reste refusée en `409 OWNED_BY_VAT_RETURN`.
+
+| Route | Rôles | Effet |
+|---|---|---|
+| `GET /vat-returns/{id}/settlement` | tous, clés `read` comprises ; jamais au MCP | la proposition, ou l'écriture passée ; aucune trace |
+| `POST /vat-returns/{id}/settlement` | Comptable, Administrateur (clés `read-write` du même rang ; une clé `read` reçoit `403 API_KEY_READ_ONLY`) | passe l'écriture, `200` |
+| `DELETE /vat-returns/{id}/settlement` | idem | annule la comptabilisation (contre-passation), `200` |
+
+**La proposition** (`GET`, paramètres facultatifs `?date=AAAA-MM-JJ&roundingAccountId=`
+pour prévisualiser un choix) : `{ vatReturnId, version, state, proposal, settled }`.
+`state` vaut `settled` quand le décompte porte une écriture de décompte (quel que soit
+son statut) — `settled: { entry: { id, number, date }, cancellable, cancelBlockedBy }`,
+`cancelBlockedBy` ∈ `null`, `VAT_SETTLEMENT_PAID`, `VAT_SETTLEMENT_LATER_VERSION_SETTLED`
+(les gels se lisent sur la fiche de l'écriture, `editPermission`) — ; sinon `proposed`,
+avec `proposal: { date, defaultDate, dateMoved, periodFrom, periodTill, label, basis,
+previousEntries, lines, totals, settlementAmount, rounding, nothingToPost, fingerprint,
+warnings, blockers }`. `basis` : `initial`, `correction` ou `annual` ; `lines[]` : `{
+accountId, accountNumber, accountName, kind, debit, credit }`, `kind` ∈ `vat` (compte
+du mouvement), `settlement` (compte de décompte), `rounding` (compte d'arrondi),
+`previous` (compte que seules les versions antérieures portaient : sa ligne contre-passe
+ce qu'elles y ont passé) ; `settlementAmount` : le montant que **cette** écriture porte
+au compte de décompte, dû positif ; `rounding` (`null` sans arrondi) : `{ amount,
+accountId, proposedAccountId }`. `previousEntries[]` : `{ entryId, entryNumber,
+entryDate, returnId, revision }`. `fingerprint` : empreinte SHA-256 (hexadécimal) de la
+date et des lignes. `blockers[]` (`{ code, params, message }`) : ce que le `POST`
+refuserait avec la même proposition — `VAT_SETTLEMENT_ACCOUNT_MISSING`,
+`VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID`, `VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING`,
+`VAT_SETTLEMENT_DATE_UNAVAILABLE`, `VAT_SETTLEMENT_NOTHING_TO_POST`. `warnings[]` (même
+forme, liste fermée) : `VAT_SETTLEMENT_DATE_MOVED` (`params` : `reason` ∈
+`NO_FISCAL_YEAR`, `FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `PERIOD_LOCKED`, avec `through`,
+`accountId`, `accountNumber` selon le motif), `VAT_SETTLEMENT_DATE_OUTSIDE_PERIOD`,
+`VAT_SETTLEMENT_LINES_MISMATCH`, `VAT_SETTLEMENT_PREVIOUS_NOT_SETTLED`,
+`VAT_SETTLEMENT_AFTER_ANNUAL` (`params { annualReturnId, declaredDelta }`),
+`VAT_SETTLEMENT_NON_VAT_ACCOUNT`. Ordre des refus : `400 VALIDATION_ERROR` (paramètre mal
+formé, répété ou date hors de la plage, avant toute lecture) ; `404 VAT_RETURN_NOT_FOUND` ;
+`409 VAT_RETURN_NOT_FILED` (brouillon, ou version rouverte ou remplacée jamais
+comptabilisée, `details.status`) ; `409 VAT_SETTLEMENT_METHOD_NOT_SERVED` (taux de la dette
+fiscale nette ou taux forfaitaire, `details.method`).
+
+**La date** : la fin de la période (le 31 décembre pour une concordance), déplacée à la
+première date libre si elle tombe dans un exercice clos (ou avant un exercice postérieur
+clos), hors de tout exercice, sous le verrou de période ou sous le gel d'un compte de
+l'écriture (`dateMoved`, avertissement). Une période de TVA déposée ne la déplace pas :
+l'écriture n'a aucune ligne codée. Une date reçue hors de la période est permise, avec
+`VAT_SETTLEMENT_DATE_OUTSIDE_PERIOD`.
+
+**L'arrondi** aux 5 centimes (`payableRounded − payable`) va sur le compte d'arrondi reçu
+(`roundingAccountId`), sinon sur le compte de différences d'arrondi des réglages de
+facturation s'il convient. Un compte reçu est refusé, `400
+VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID { accountId, reason }`, `reason` ∈ `unknown`
+(inconnu ou d'une autre société), `archived`, `mirror`, `not_postable`,
+`foreign_currency`, `vat_role`, `settlement_role`, `in_movement`.
+
+**Le delta d'un rectificatif ou d'une concordance** : l'écriture d'une version porte la
+cible de cette version (mouvement, arrondi, contrepartie) **moins** ce que portent les
+écritures de décompte **encore passées** des autres versions de la même période, compte
+par compte (arrondi et décompte compris) : r2 sur r1 comptabilisée porte r2 − r1 ; r2 sur
+r1 jamais comptabilisée porte tout (`VAT_SETTLEMENT_PREVIOUS_NOT_SETTLED`) ; r3 sur r1 et
+r2 comptabilisées porte r3 − r2 ; une version annulée n'est plus déduite. Une concordance
+annuelle porte ses propres lignes, qui sont déjà le delta de l'année. Le rectificatif
+d'une période déjà couverte par une concordance comptabilisée n'est **pas** réduit de ce
+que la concordance a déclaré pour la période : `VAT_SETTLEMENT_AFTER_ANNUAL` donne ce
+montant (`declaredDelta`, chaîne signée, dû positif) pour que l'utilisateur juge. Un delta
+nul n'a rien à passer (`nothingToPost: true`).
+
+**Comptabiliser** (`POST`, corps `{ version, date?, roundingAccountId?, fingerprint? }`) :
+la date reçue, sinon la date proposée. `200 { vatReturn, entry: { id, number, date },
+warnings }`, `version` + 1, traces `journal_entry.created` et `vat_return.settled` (clé
+d'API comprise). Refus, **dans cet ordre** : `403` ; `400 VALIDATION_ERROR` (corps
+illisible, `version` absente, date mal formée ou hors plage — avant le `404`) ; `404
+VAT_RETURN_NOT_FOUND` ; `409 OPTIMISTIC_LOCK_CONFLICT` ; `409 VAT_RETURN_ALREADY_SETTLED
+{ entryId }` ; `409 VAT_RETURN_NOT_FILED { status }` ; `409
+VAT_SETTLEMENT_METHOD_NOT_SERVED { method }` ; `400 VAT_SETTLEMENT_ACCOUNT_MISSING` ;
+`400 VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID` ; `400
+VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` ; `409 VAT_SETTLEMENT_DATE_UNAVAILABLE` (date non
+reçue, aucune date proposable) ; `409 VAT_SETTLEMENT_NOTHING_TO_POST` ; `409
+VAT_SETTLEMENT_PROPOSAL_CHANGED { proposal }` (`fingerprint` reçu différent de la
+proposition recalculée au moment d'écrire, ou date proposée changée entre-temps — relire et
+confirmer de nouveau ; `fingerprint` est facultatif : sans lui, le client accepte le
+recalcul) ; puis les refus de la création d'une écriture, inchangés (`FISCAL_YEAR_CLOSED`,
+`PERIOD_LOCKED`, `ACCOUNT_FROZEN`, compte archivé…).
+
+**Annuler la comptabilisation** (`DELETE`, corps `{ version }`, sans motif) :
+contre-passation de l'écriture de décompte **datée de l'écriture**, dans son exercice ;
+`settlementEntryId` remis à `null`, `version` + 1 ; la paire (écriture, contre-passation)
+reste dans l'historique de la société ; traces `journal_entry.reversed` et
+`vat_return.settlement_cancelled`. `200 { vatReturn, reversalEntry: { id, number, date }
+}` ; le décompte redevient comptabilisable. Refus : `400 VALIDATION_ERROR` ; `404` ; `409
+OPTIMISTIC_LOCK_CONFLICT` ; `409 VAT_RETURN_NOT_SETTLED` ; `409 VAT_SETTLEMENT_PAID {
+paymentEntryId }` (le paiement est rapproché) ; `409 VAT_SETTLEMENT_LATER_VERSION_SETTLED
+{ returnId, revision }` (une version plus récente de la période est comptabilisée : on
+annule d'abord la dernière) ; puis les refus de la contre-passation, inchangés.
+
+**Limites** : la méthode des taux de la dette fiscale nette et celle des taux
+forfaitaires ne sont pas encore comptabilisées ; l'écriture porte l'impôt déclaré, non le
+reste à payer après acomptes.
 
 #### Les pièces du dépôt — `/api/v1/vat-returns/{id}/documents`
 
@@ -3056,8 +3173,8 @@ vérifiée. Tout genre de décompte en porte : initial, rectificatif et concorda
   `jpeg`, `xml`, `unknown`. Un fichier nommé `x.pdf` qui contient un PNG est refusé en
   `portal_pdf` et admis en `other` comme `image/png` ;
 - décompte inconnu ou d'une autre société → `404 VAT_RETURN_NOT_FOUND` ; brouillon → `409
-  VAT_RETURN_NOT_FILED`, `details { vatReturnId, status }` (une pièce ne se joint qu'à un
-  décompte déposé). Aucun fichier n'est écrit sur ces refus.
+  VAT_RETURN_NOT_FILED`, `details { vatReturnId, status }` (une pièce ne se joint pas à un
+  brouillon). Aucun fichier n'est écrit sur ces refus.
 
 Le fichier est conservé sous un nom tiré de son empreinte, jamais de son nom d'origine, qui
 ne sert qu'à l'affichage (contrôles retirés, 255 octets au plus) ; aucun chemin ne sort par
@@ -3218,7 +3335,19 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` : le brouillon diffère du grand livre (accusable : `acknowledgeable: true`, levé par `acknowledgeStale: true`) ou du réglage de l'année, changé ou supprimé depuis le brouillon (refus de certitude : `acknowledgeable: false`, `reason.code` `settings_changed`). `details` : les écarts (§ « Les décomptes déposés ») ; pour une concordance annuelle, aussi `basisChanged` et `blocking` (§ « La concordance annuelle »). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
-| `409` | `VAT_RETURN_NOT_FILED` | `POST /vat-returns/{id}/documents` sur un brouillon : une pièce ne se joint qu'à un décompte déposé. `details { vatReturnId, status }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_FILED` | `POST /vat-returns/{id}/documents` sur un brouillon : une pièce ne se joint pas à un brouillon (elle se joint à un décompte déposé, rouvert ou remplacé). `details { vatReturnId, status }`. *(depuis la release de l'Epic 84.)* *Depuis la release de l'Epic TVA-4b*, aussi `GET` et `POST /vat-returns/{id}/settlement` d'un décompte qui n'est pas déposé en l'état et n'a jamais été comptabilisé (`status` : `draft`, `reopened` ou `superseded`) ; le message dit la règle de la route : « seul un décompte déposé se comptabilise » pour la comptabilisation, « ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé » pour la pièce d’un brouillon (même code, deux messages). |
+| `409` | `VAT_RETURN_ALREADY_SETTLED` | `POST /vat-returns/{id}/settlement` : le décompte porte déjà une écriture de décompte (même remplacé depuis). `details { entryId }`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_RETURN_NOT_SETTLED` | `DELETE /vat-returns/{id}/settlement` : le décompte n'est pas comptabilisé. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_SETTLEMENT_PAID` | `DELETE /vat-returns/{id}/settlement` : le paiement du décompte est rapproché. `details { paymentEntryId }`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_SETTLEMENT_LATER_VERSION_SETTLED` | `DELETE /vat-returns/{id}/settlement` : une version plus récente de la période est comptabilisée ; on annule d'abord la dernière. `details { returnId, revision }`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_SETTLEMENT_METHOD_NOT_SERVED` | `GET` et `POST /vat-returns/{id}/settlement` d'un décompte en méthode des taux de la dette fiscale nette ou des taux forfaitaires. `details { method }`. *(depuis la release de l'Epic TVA-4b.)* |
+| `400` | `VAT_SETTLEMENT_ACCOUNT_MISSING` | `POST /vat-returns/{id}/settlement` : aucun compte actif, imputable, de rôle *Décompte TVA* et du bon type. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
+| `400` | `VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID` | `POST /vat-returns/{id}/settlement` : le compte d'arrondi reçu ne convient pas. `details { accountId, reason }`, `reason` : `unknown`, `archived`, `mirror`, `not_postable`, `foreign_currency`, `vat_role`, `settlement_role`, `in_movement`. *(depuis la release de l'Epic TVA-4b.)* |
+| `400` | `VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` | `POST /vat-returns/{id}/settlement` : l'arrondi aux 5 centimes laisse un écart, et ni compte reçu ni compte de différences d'arrondi utilisable. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_SETTLEMENT_DATE_UNAVAILABLE` | `POST /vat-returns/{id}/settlement` sans `date` : aucune date proposable après la fin de la période. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_SETTLEMENT_NOTHING_TO_POST` | `POST /vat-returns/{id}/settlement` : le delta est nul. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_SETTLEMENT_PROPOSAL_CHANGED` | `POST /vat-returns/{id}/settlement` : la proposition recalculée au moment d'écrire n'est plus celle qui a été vue (`fingerprint`, ou date proposée changée entre-temps). `details { proposal }` (la nouvelle proposition). *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `OWNED_BY_VAT_RETURN` | `PUT`, `DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/reverse`, et un attribut de TVA de `PATCH …/line-attributes` (et du lot du recodage) sur l'écriture de décompte d'un décompte de TVA : elle se corrige par l'annulation de la comptabilisation. Aussi un attribut de TVA sur l'une des deux écritures d'une comptabilisation annulée (l'écriture contre-passée, sa contre-passation). `details { documentId, documentNumber }` (`documentId` = le décompte), aussi dans `failed[]` du lot du recodage (le lot de l'appariement refuse ces écritures `VAT_PAIRING_NO_LONGER_MATCHES`). *(depuis la release de l'Epic TVA-4b.)* |
 | `413` | `VAT_DOCUMENT_TOO_LARGE` | `POST /vat-returns/{id}/documents` : la pièce dépasse 10 Mio. `details { maxBytes }`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_DOCUMENT_INVALID_TYPE` | `POST /vat-returns/{id}/documents` : le contenu ne correspond pas au genre (jugé aux octets). `details { kind, detected }`. *(depuis la release de l'Epic 84.)* |
 | `404` | `VAT_RETURN_DOCUMENT_NOT_FOUND` | `GET /vat-returns/{id}/documents/{docId}` : pièce inconnue, d'un autre décompte ou d'une autre société. `details { vatReturnId, documentId }`. *(depuis la release de l'Epic 84.)* |
