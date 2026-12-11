@@ -50,11 +50,12 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 
 // Story 16-2b (#144) — le catalogue, consommé par `ProductPicker`.
 const listProductsMock = vi.fn();
-// 70-1b-2 : `getProduct` n'est qu'un espion (asserté non appelé : sa règle datée est écrite par la 70-1b-3).
+// 70-1b-3 : `getProduct` reçoit sa règle datée (`beforeEach` du fichier) ; le troisième argument,
+// `{ retry: false }` du bouton « Prix du catalogue à cette date », est transmis tel quel.
 const getProductMock = vi.fn();
 vi.mock('$lib/features/products/products.api', () => ({
 	listProducts: (q?: unknown) => listProductsMock(q),
-	getProduct: (id: number, d?: string) => getProductMock(id, d),
+	getProduct: (id: number, d?: string, call?: unknown) => getProductMock(id, d, call),
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -198,7 +199,137 @@ beforeEach(() => {
 		defaultRevenueAccountId: DEFAULT_REVENUE.id,
 	});
 	listProductsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+	// 70-1b-3 : la règle datée de `getProduct` (celle de `listProducts`, DP4) ; `vi.clearAllMocks` ne
+	// retire pas une implémentation, mais la reposer à chaque test évite toute fuite d'un test à l'autre.
+	getProductMock.mockReset();
+	getProductMock.mockImplementation(async (id: number, d?: string) => articleRelu(id, d));
 });
+
+// ── Aides remontées au niveau du fichier (70-1b-3, T1) : le gel de la 75-2 et le bouton « Prix du
+// catalogue à cette date » les emploient ensemble. Les fonctions et constantes ne servent que dans
+// des `it`, jamais à la collecte.
+const listContactsMock = vi.mocked(contactsApi.listContacts);
+const CLIENT = { id: 1, name: 'Client' } as ContactResponse;
+const AUTRE = { id: 2, name: 'Autre client' } as ContactResponse;
+
+/** Choix SANS frappe : focus du champ (recherche vide), puis clic sur l'option. */
+async function choisir(container: HTMLElement, c: ContactResponse) {
+	const champ = container.querySelector('input[role="combobox"]') as HTMLInputElement;
+	listContactsMock.mockResolvedValueOnce({ items: [c], total: 1, offset: 0, limit: 50 });
+	await fireEvent.focus(champ);
+	await settle();
+	const option = container.querySelector('[role="option"]') as HTMLElement | null;
+	expect(option, 'la liste doit proposer le client').toBeTruthy();
+	await fireEvent.mouseDown(option!);
+	await settle();
+	return champ;
+}
+
+const rangs = (c: HTMLElement) =>
+	Array.from(c.querySelectorAll<HTMLElement>('[data-testid="invoice-lines-table"] tbody > tr'));
+
+/** Une facture neuve, client « Client » choisi, une ligne libre décrite. */
+async function monter() {
+	const r = render(InvoiceForm);
+	await settle();
+	const champ = await choisir(r.container, CLIENT);
+	const description = rangs(r.container)[0].querySelector('input[type="text"]') as HTMLInputElement;
+	await fireEvent.input(description, { target: { value: 'Prestation A' } });
+	const form = r.container.querySelector('form') as HTMLFormElement;
+	return { ...r, champ, form };
+}
+
+async function soumettre(form: HTMLFormElement) {
+	await fireEvent.submit(form);
+	await settle();
+}
+
+/** Toutes les valeurs saisies du formulaire, dans l'ordre du DOM (client, dates, lignes). */
+const valeurs = (form: HTMLFormElement) =>
+	Array.from(
+		form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+			'input, textarea, select',
+		),
+	).map((e) => e.value);
+/** `:disabled` tient compte du `fieldset` ancêtre ; `.disabled` l'ignore (le projet n'a pas `jest-dom`). */
+const gele = (el: Element) => el.matches(':disabled');
+
+// ── Le catalogue de la 70-1b-2, remonté : les articles A (501) et B (502), la règle du prix à une
+// date (DP4) et les aides qui lisent les lignes.
+const JOUR_SERVEUR = '2026-11-06';
+const PRIX: Record<number, [string, string][]> = {
+	501: [
+		['2026-11-01', '1000.0000'],
+		['2027-01-01', '1100.0000'],
+	],
+	502: [
+		['2026-11-01', '500.0000'],
+		['2027-01-01', '550.0000'],
+	],
+};
+const NOMS: Record<number, string> = { 501: 'Loyer, objet A', 502: 'Loyer, objet B' };
+
+function prixA(id: number, date: string): string {
+	const entrees = PRIX[id];
+	let rendu = entrees[0][1];
+	for (const [depuis, prix] of entrees) if (depuis <= date) rendu = prix;
+	return rendu;
+}
+
+function article(id: number, priceDate: string | undefined) {
+	return {
+		id,
+		companyId: 1,
+		name: NOMS[id],
+		description: null,
+		unitPrice: prixA(id, priceDate ?? JOUR_SERVEUR),
+		vatRate: '8.10',
+		defaultRevenueAccountId: null,
+		active: true,
+		version: 1,
+		createdAt: '2026-01-01T00:00:00',
+		updatedAt: '2026-01-01T00:00:00',
+		...(priceDate === undefined ? {} : { priceDate }),
+	};
+}
+
+/**
+ * L'article tel que le relit `getProduct` : le prix à la date demandée, mais un **nom**, un **compte
+ * par défaut** et un **taux** distincts de ceux de la ligne (taux `8.10` contre le `2.60` posé sur la
+ * ligne, compte `DEFAULT_REVENUE` contre `SERVICES`) : un code qui réécrirait autre chose que le prix
+ * depuis l'article ne passerait pas inaperçu (AC-1 (b), N16 à N16-quater).
+ */
+function articleRelu(id: number, priceDate: string | undefined) {
+	return {
+		...article(id, priceDate),
+		name: `Nom relu de l'article ${id}`,
+		vatRate: '8.10',
+		defaultRevenueAccountId: DEFAULT_REVENUE.id,
+	};
+}
+
+/** Les prix des lignes « Loyer, objet A », dans l'ordre. */
+function prixDesLignes(c: HTMLElement): string[] {
+	return rangs(c)
+		.map((r) => Array.from(r.querySelectorAll<HTMLInputElement>('input[type="text"]')))
+		.filter((i) => i[0]?.value === NOMS[501])
+		.map((i) => i[2].value);
+}
+
+/** Le prix de la ligne de rang `rang` (troisième champ texte), quelle que soit sa description. */
+function prixDeLaLigne(c: HTMLElement, rang: number): string {
+	return rangs(c)[rang].querySelectorAll<HTMLInputElement>('input[type="text"]')[2].value;
+}
+
+async function dater(c: HTMLElement, valeur: string) {
+	const champ = c.querySelector('#invoice-date') as HTMLInputElement;
+	await fireEvent.input(champ, { target: { value: valeur } });
+	await fireEvent.change(champ, { target: { value: valeur } });
+	await settle();
+}
+
+const dernierAppel = () =>
+	listProductsMock.mock.calls[listProductsMock.mock.calls.length - 1][0] as Record<string, unknown>;
 
 // Story 90-1 (#1874, AC 8) — le pied du formulaire montre le hors taxe : il le nomme
 // « Total HT », jamais « Total » seul (les listes disent « Total TTC »).
@@ -2332,10 +2463,9 @@ describe('InvoiceForm — libellé Contact relié au champ (71-4, #1232)', () =>
 // facture : l'écran se fige, avertit que la facture a peut-être été créée, mène à la liste du
 // client et ne renvoie rien avant la vérification. `describe` à part, en fin de fichier.
 describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => {
-	const listContactsMock = vi.mocked(contactsApi.listContacts);
 	const gotoMock = vi.mocked(goto);
-	const CLIENT = { id: 1, name: 'Client' } as ContactResponse;
-	const AUTRE = { id: 2, name: 'Autre client' } as ContactResponse;
+	// `listContactsMock`, `CLIENT`, `AUTRE`, `choisir`, `rangs`, `monter`, `soumettre`, `valeurs` et
+	// `gele` sont au niveau du fichier (70-1b-3, T1) : le bouton « Prix du catalogue » les réemploie.
 	const LIEN_CLIENT = '/invoices?contactId=1&sortBy=CreatedAt&sortDirection=Desc';
 
 	const erreur = (code: string, status: number) => ({ code, status, message: `message ${code}` });
@@ -2355,48 +2485,6 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 		vi.mocked(notifySuccess).mockReset();
 		createInvoiceMock.mockReset();
 	});
-
-	/** Choix SANS frappe : focus du champ (recherche vide), puis clic sur l'option. */
-	async function choisir(container: HTMLElement, c: ContactResponse) {
-		const champ = container.querySelector('input[role="combobox"]') as HTMLInputElement;
-		listContactsMock.mockResolvedValueOnce({ items: [c], total: 1, offset: 0, limit: 50 });
-		await fireEvent.focus(champ);
-		await settle();
-		const option = container.querySelector('[role="option"]') as HTMLElement | null;
-		expect(option, 'la liste doit proposer le client').toBeTruthy();
-		await fireEvent.mouseDown(option!);
-		await settle();
-		return champ;
-	}
-
-	const rangs = (c: HTMLElement) =>
-		Array.from(c.querySelectorAll<HTMLElement>('[data-testid="invoice-lines-table"] tbody > tr'));
-
-	/** Une facture neuve, client « Client » choisi, une ligne libre décrite. */
-	async function monter() {
-		const r = render(InvoiceForm);
-		await settle();
-		const champ = await choisir(r.container, CLIENT);
-		const description = rangs(r.container)[0].querySelector('input[type="text"]') as HTMLInputElement;
-		await fireEvent.input(description, { target: { value: 'Prestation A' } });
-		const form = r.container.querySelector('form') as HTMLFormElement;
-		return { ...r, champ, form };
-	}
-
-	async function soumettre(form: HTMLFormElement) {
-		await fireEvent.submit(form);
-		await settle();
-	}
-
-	/** Toutes les valeurs saisies du formulaire, dans l'ordre du DOM (client, dates, lignes). */
-	const valeurs = (form: HTMLFormElement) =>
-		Array.from(
-			form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-				'input, textarea, select',
-			),
-		).map((e) => e.value);
-	/** `:disabled` tient compte du `fieldset` ancêtre ; `.disabled` l'ignore. */
-	const gele = (el: Element) => el.matches(':disabled');
 
 	it('AC1 — deux soumissions dans le même tour d’événements : un seul createInvoice', async () => {
 		createInvoiceMock.mockResolvedValue({ id: 9 });
@@ -2652,43 +2740,8 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 describe('InvoiceForm — prix à la date de la facture (70-1b-2)', () => {
 	pinClock();
 
-	const JOUR_SERVEUR = '2026-11-06';
-	const PRIX: Record<number, [string, string][]> = {
-		501: [
-			['2026-11-01', '1000.0000'],
-			['2027-01-01', '1100.0000'],
-		],
-		502: [
-			['2026-11-01', '500.0000'],
-			['2027-01-01', '550.0000'],
-		],
-	};
-	const NOMS: Record<number, string> = { 501: 'Loyer, objet A', 502: 'Loyer, objet B' };
-
-	function prixA(id: number, date: string): string {
-		const entrees = PRIX[id];
-		let rendu = entrees[0][1];
-		for (const [depuis, prix] of entrees) if (depuis <= date) rendu = prix;
-		return rendu;
-	}
-
-	function article(id: number, priceDate: string | undefined) {
-		return {
-			id,
-			companyId: 1,
-			name: NOMS[id],
-			description: null,
-			unitPrice: prixA(id, priceDate ?? JOUR_SERVEUR),
-			vatRate: '8.10',
-			defaultRevenueAccountId: null,
-			active: true,
-			version: 1,
-			createdAt: '2026-01-01T00:00:00',
-			updatedAt: '2026-01-01T00:00:00',
-			...(priceDate === undefined ? {} : { priceDate }),
-		};
-	}
-
+	// Les articles A et B, `prixA`, `article`, `prixDesLignes`, `dater`, `dernierAppel` et `rangs` sont
+	// au niveau du fichier (70-1b-3, T1).
 	beforeEach(() => {
 		listProductsMock.mockImplementation(async (q?: { priceDate?: string }) => {
 			const date = q?.priceDate ?? JOUR_SERVEUR;
@@ -2700,30 +2753,6 @@ describe('InvoiceForm — prix à la date de la facture (70-1b-2)', () => {
 			};
 		});
 	});
-
-	const rangs = (c: HTMLElement) =>
-		Array.from(c.querySelectorAll<HTMLElement>('[data-testid="invoice-lines-table"] tbody > tr'));
-
-	/** Les prix des lignes « Loyer, objet A », dans l'ordre. */
-	function prixDesLignes(c: HTMLElement): string[] {
-		return rangs(c)
-			.map((r) => Array.from(r.querySelectorAll<HTMLInputElement>('input[type="text"]')))
-			.filter((i) => i[0]?.value === NOMS[501])
-			.map((i) => i[2].value);
-	}
-
-	async function dater(c: HTMLElement, valeur: string) {
-		const champ = c.querySelector('#invoice-date') as HTMLInputElement;
-		await fireEvent.input(champ, { target: { value: valeur } });
-		await fireEvent.change(champ, { target: { value: valeur } });
-		await settle();
-	}
-
-	const dernierAppel = () =>
-		listProductsMock.mock.calls[listProductsMock.mock.calls.length - 1][0] as Record<
-			string,
-			unknown
-		>;
 
 	const etiquettes = () =>
 		Array.from(document.querySelectorAll('[data-testid="product-picker-price-date"]')).map(
