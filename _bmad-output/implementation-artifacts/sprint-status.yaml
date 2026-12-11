@@ -1632,7 +1632,7 @@ development_status:
   98-4-tableau-commun: done  # 2026-12-09 close : gate complet vert (7580 Rust, E2E 696 + les 7 de la KF-029) ; sortie vers la v0.27.0 ; #1974, #1975, #1976 ; 2026-12-09 validation P1 (Sonnet) 0/0/0/8, terminée ; revue P1 (Opus, erreur d'attribution) 0/0/1/5, P2 (Sonnet) 0/0/1/1, P3 ciblée (Haiku) 0/0/0/1 ; Q-A et Q-B tranchées par le Project Lead (le mode ; non), hauteur commitée ; P4 ciblée à lancer (Sonnet)
   98-5-formulaire-qui-dit-ou-corriger: backlog  # sortie vers la v0.27.0 ; N8 proposée ; Q3
   98-6-champ-de-date-suisse: backlog  # sortie vers la v0.27.0 ; N9 proposée ; le déploiement reste à #1897 ; première à sortir si l'échéance ne tient pas
-  98-7-erreurs-qui-restent: ready-for-dev  # 2026-12-10 fiche rédigée ; #1893 ; Q4 tranchée (erreurs durables) ; un point unique (toast.error), sans toucher les 60 sites ; validations P1 et P2 remédiées, P3 à lancer
+  98-7-erreurs-qui-restent: ready-for-dev  # 2026-12-10 fiche rédigée ; #1893 ; Q4 tranchée (erreurs durables) ; un point unique (toast.error), sans toucher les 60 sites ; validations P1 et P2 remédiées ; 2026-12-11 P3 remédiée (M1 : variante simple, Guy), passe ciblée à lancer
   98-8-solde-dette-epic: backlog  # sortie vers la v0.27.0 ; trois issues au plus (Project Lead, 2026-12-08)
   epic-98-retrospective: optional
   epic-100: in-progress  # 2026-12-09 ouvert sur décision de Guy (« Socle de l'interface, suite ») : stories 98-4 à 98-8, sorties de l'Epic 98 réduit, gardent leurs clés ci-dessus ; branche epic/100-socle-interface-suite partie de main e2a8c9f53 (v0.26.0) ; 98-4 fusionnée (4b0df5c34) ; v0.27.0
