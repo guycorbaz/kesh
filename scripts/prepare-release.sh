@@ -4,7 +4,10 @@
 # Évite les 2 RCs manuels observés v0.1.1 (cf. retrospective Epic Hotfix v0.1.1
 # §C2) en faisant en UN SEUL commit ce que les 2 PRs #129 + #130 ont fait
 # séparément :
-#   1. Bump des 10 crates `crates/*/Cargo.toml` à la version cible.
+#   1. Bump de tous les crates `crates/*/Cargo.toml` à la version cible, quelle
+#      que soit leur version de départ (un crate en retard est rattrapé, un crate
+#      en avance sur la cible est refusé avant toute écriture), puis contrôle
+#      qu'aucun n'est resté en arrière.
 #   2. Régénération `Cargo.lock` (via `cargo check`).
 #   3. CHANGELOG.md : remplacer `## [X.Y.Z] — Non publié` par
 #      `## [X.Y.Z] — YYYY-MM-DD` (date du jour).
@@ -108,6 +111,29 @@ elif [ "$(printf '%s\n%s\n' "$CURRENT_VERSION" "$NEW_VERSION" | sort -V | head -
     echo "ERREUR: version cible $NEW_VERSION INFÉRIEURE à la version actuelle $CURRENT_VERSION." >&2
     echo "Une release ne fait pas reculer le workspace. Refusé, le dépôt est intact." >&2
     exit 1
+fi
+
+# ⛔ Un crate EN AVANCE sur la cible : le bump le ferait reculer. Refusé avant
+# toute écriture (il ne serait pas rattrapé, mais écrasé à la baisse). Seul le cas
+# « kesh-api déjà à la cible » a son propre refus ci-dessus (bump partiel).
+if [ "$ALREADY_BUMPED" -eq 0 ]; then
+    EN_AVANCE=""
+    for f in crates/*/Cargo.toml; do
+        v=$(grep -m1 '^version = ' "$f" | sed -E 's/^version = "([^"]+)".*/\1/' || true)
+        if [ -z "$v" ]; then
+            echo "ERREUR: aucune ligne 'version = \"…\"' lisible dans $f. Refusé, le dépôt est intact." >&2
+            exit 1
+        fi
+        if [ "$v" != "$NEW_VERSION" ] \
+           && [ "$(printf '%s\n%s\n' "$v" "$NEW_VERSION" | sort -V | head -1)" = "$NEW_VERSION" ]; then
+            EN_AVANCE="$EN_AVANCE $f($v)"
+        fi
+    done
+    if [ -n "$EN_AVANCE" ]; then
+        echo "ERREUR: ces crates sont EN AVANCE sur la version cible $NEW_VERSION :$EN_AVANCE" >&2
+        echo "Le bump les ferait reculer. Refusé AVANT toute modification : le dépôt est intact." >&2
+        exit 1
+    fi
 fi
 
 # ⛔ Une version déjà TAGUÉE est publiée : la repréparer n'a pas de sens. L'ancien
@@ -267,7 +293,7 @@ fi
 check_perishable_exemptions
 echo
 
-# --- (1) Bump des 10 crates Cargo.toml ---
+# --- (1) Bump de tous les crates Cargo.toml ---
 
 echo
 if [ "$ALREADY_BUMPED" -eq 1 ]; then
@@ -277,21 +303,32 @@ else
 
     BUMPED=0
     for f in crates/*/Cargo.toml; do
-        if grep -q "^version = \"$CURRENT_VERSION\"" "$f"; then
-            # `sed -i` portable : on cible la 1ère occurrence `version = "X.Y.Z"`
-            # (les Cargo.toml ont la ligne version en position fixe ligne 3).
-            sed -i "0,/^version = \"$CURRENT_VERSION\"/s//version = \"$NEW_VERSION\"/" "$f"
-            echo "  ✓ $f"
-            BUMPED=$((BUMPED + 1))
-        fi
+        # Tous les crates, quelle que soit leur version de départ : un crate resté
+        # en retard (ex. `kesh-vat`) serait sinon muet au bump. On cible la 1ère
+        # ligne `version = "…"` (les Cargo.toml l'ont en position fixe, ligne 3).
+        sed -i -E "0,/^version = \"[^\"]*\"/s//version = \"$NEW_VERSION\"/" "$f"
+        echo "  ✓ $f"
+        BUMPED=$((BUMPED + 1))
     done
 
     if [ "$BUMPED" -eq 0 ]; then
-        echo "ERREUR: aucun crate Cargo.toml ne portait la version $CURRENT_VERSION. Anomalie." >&2
+        echo "ERREUR: aucun crates/*/Cargo.toml trouvé. Anomalie." >&2
         exit 1
     fi
 
-    echo "  $BUMPED crates bumpés."
+    # Contrôle APRÈS bump : chaque crate est EXACTEMENT à la version cible (P2-bis).
+    NON_ALIGNES=""
+    for f in crates/*/Cargo.toml; do
+        v=$(grep -m1 '^version = ' "$f" | sed -E 's/^version = "([^"]+)".*/\1/' || true)
+        [ "$v" = "$NEW_VERSION" ] || NON_ALIGNES="$NON_ALIGNES $f($v)"
+    done
+    if [ -n "$NON_ALIGNES" ]; then
+        echo "ERREUR: après bump, ces crates ne sont pas à $NEW_VERSION :$NON_ALIGNES" >&2
+        echo "Anomalie du bump : ne rien commiter, inspecter les Cargo.toml (git diff)." >&2
+        exit 1
+    fi
+
+    echo "  $BUMPED crates bumpés, tous à $NEW_VERSION."
 fi
 
 # --- (2) Régénérer Cargo.lock ---
@@ -352,6 +389,6 @@ echo "  3. git push (PR + merge sur main)"
 echo "  4. git tag v$NEW_VERSION + git push --tags → déclenche release.yml"
 echo
 echo "Si la CI release.yml échoue sur le smoke test /health, c'est qu'un Cargo.toml"
-echo "a été oublié. Le script bumpe les 10 crates standards — vérifier manuellement"
-echo "si de nouveaux crates ont été ajoutés depuis."
+echo "a été oublié. Le script bumpe tous les crates/*/Cargo.toml et vérifie qu'aucun n'est"
+echo "resté en arrière : un crate hors de crates/ serait à vérifier manuellement."
 echo "════════════════════════════════════════════════════════════════════════"

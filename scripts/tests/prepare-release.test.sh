@@ -153,12 +153,42 @@ expect_rc 0
 expect_preflight
 expect_out "aucun tag publié dans l'intervalle"
 expect_out "[1/3] Bump des Cargo.toml workspace : 0.12.1 → 0.13.0"
-expect_out "2 crates bumpés."
+expect_out "2 crates bumpés, tous à 0.13.0."
 expect_no_out "bump sauté"
 expect_version "$R" kesh-api 0.13.0
 expect_version "$R" kesh-core 0.13.0
 expect_dated_today "$R" 0.13.0
 grep -qF "cargo check --workspace --offline" "$STUB_LOG" && ok "Cargo.lock régénéré" || fail "cargo check non lancé"
+
+cas "crate EN RETARD (kesh-vat à 0.11.0, kesh-api à 0.12.1) : bumpé aussi, aucun oublié"
+R="$WORK/retard"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion = "0.11.0"\nedition = "2024"\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate en retard"
+run "$R" 0.13.0
+expect_rc 0
+expect_out "3 crates bumpés, tous à 0.13.0."
+expect_version "$R" kesh-api 0.13.0
+expect_version "$R" kesh-core 0.13.0
+expect_version "$R" kesh-vat 0.13.0
+expect_dated_today "$R" 0.13.0
+
+cas "crate EN AVANCE sur la cible (kesh-vat à 0.14.0, cible 0.13.0) : refus avant toute écriture"
+R="$WORK/avance"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion = "0.14.0"\nedition = "2024"\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate en avance"
+run "$R" 0.13.0
+expect_rc 1
+expect_out "EN AVANCE sur la version cible 0.13.0"
+expect_out "crates/kesh-vat/Cargo.toml(0.14.0)"
+expect_version "$R" kesh-api 0.12.1
+expect_version "$R" kesh-core 0.12.1
+expect_version "$R" kesh-vat 0.14.0
+expect_changelog "$R" 0.13.0 "Non publié" 1
+expect_clean "$R"
 
 cas "déjà bumpé : bump sauté, pré-vol exécuté, CHANGELOG daté"
 R="$WORK/deja"
