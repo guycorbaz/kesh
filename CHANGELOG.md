@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.26.1] — 2026-12-15
+## [0.26.1] — 2026-12-12
 
 **Aucune migration, aucune rupture du contrat de l'API** : remplacer l'image suffit, sans autre démarche ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.26.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
 
