@@ -57,6 +57,11 @@ const HEADER_EXCEEDS_IMPORT_LIMIT: &str = "x-kesh-backup-exceeds-import-limit";
 /// (créé s'il manque) — monté, contrairement au `/tmp` du conteneur. La réponse
 /// porte les comptes de pièces, et prévient si l'archive dépasse le plafond
 /// d'import.
+///
+/// Le fichier se nomme par [`nom_de_la_sauvegarde`] (#1847). Ordre voulu : le
+/// garde `backup_lock`, **puis** la lecture du nom de la société (une restauration
+/// ne peut pas tourner entre les deux), **puis** la fermeture `remplir` ; la
+/// lecture n'a aucun effet sur l'export si elle échoue (repli `installation`).
 pub async fn full_export(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -75,6 +80,33 @@ pub async fn full_export(
     // l'assemblage, quel que soit le sort du client (C-31-1-55) ; il est rendu
     // avant la diffusion (un téléchargement lent ne bloque rien).
     let garde = state.backup_lock.clone().lock_owned().await;
+    // #1847 — le nom de la société se lit **sous le garde**, avant son déplacement :
+    // aucune restauration ne peut alors tourner, et le nom est celui de l'archive
+    // produite. Une société introuvable ou une lecture en erreur ne fait jamais
+    // échouer la sauvegarde : repli sur le jeton `installation`.
+    let nom_societe = match kesh_db::repositories::companies::find_by_id(
+        &state.pool,
+        current_user.company_id,
+    )
+    .await
+    {
+        Ok(Some(societe)) => societe.name,
+        Ok(None) => {
+            tracing::warn!(
+                company_id = current_user.company_id,
+                "full_export : société du jeton introuvable, nom de fichier de repli"
+            );
+            String::new()
+        }
+        Err(e) => {
+            tracing::warn!(
+                company_id = current_user.company_id,
+                error = ?e,
+                "full_export : lecture de la société en erreur, nom de fichier de repli"
+            );
+            String::new()
+        }
+    };
     let remplir = move |export: InstallationExport, documents: PathBuf| {
         let _garde = garde;
         let temporaire = tempfile::spooled_tempfile_in(seuil, &backup_dir);
@@ -94,12 +126,10 @@ pub async fn full_export(
     // pas le téléchargement.
     emit_full_export_audit(&state, &current_user, &meta).await;
 
-    // Le nom porte la date du jour de Zurich (Story 35-5b, #929) ; le contenu
-    // garde ses horodatages en UTC (#669).
-    let filename = format!(
-        "kesh-installation-{}.keshbackup",
-        state.horloge.aujourd_hui().format("%Y-%m-%d")
-    );
+    // Le nom porte la société, la date et l'heure de Zurich (#1847, #929), prises
+    // d'un seul instant à la fin de l'assemblage ; le contenu garde ses
+    // horodatages en UTC (#669).
+    let filename = nom_de_la_sauvegarde(&nom_societe, state.horloge.maintenant());
     let content_disposition = crate::util::build_content_disposition(&filename, "fr-CH")?;
     let body = corps_de_l_archive(archive)?;
 
@@ -130,10 +160,11 @@ pub async fn full_export(
 /// (`kesh-auto-…Z`, `kesh-pre-upgrade-…Z`, `kesh-pre-import-…`) gardent leur nom.
 ///
 /// Fonction pure : ni horloge ni base.
-fn nom_de_la_sauvegarde(_nom_societe: &str, instant: chrono::DateTime<Utc>) -> String {
+fn nom_de_la_sauvegarde(nom_societe: &str, instant: chrono::DateTime<Utc>) -> String {
     format!(
-        "kesh-installation-{}.keshbackup",
-        kesh_core::horloge::jour_suisse(instant).format("%Y-%m-%d")
+        "kesh-installation-{}-{}.keshbackup",
+        crate::util::slugify(nom_societe, "installation"),
+        kesh_core::horloge::heure_suisse(instant).format("%Y-%m-%d-%H%M")
     )
 }
 

@@ -2,7 +2,7 @@
 //
 // Consomme `GET /api/v1/admin/full-export` (Story 17-3a : Admin strict +
 // anti-PAT, `Content-Type: application/octet-stream`, `Content-Disposition`
-// `kesh-installation-{YYYY-MM-DD}.keshbackup`).
+// `kesh-installation-<société>-{AAAA-MM-JJ}-{HHMM}.keshbackup`, heure de Zurich, #1847).
 //
 // **Distinct** de `exports.api.ts::downloadGlobalExport` (Story 9-2b) qui est
 // l'export per-company CSV (`/exports/global.zip`). Ici = installation complète.
