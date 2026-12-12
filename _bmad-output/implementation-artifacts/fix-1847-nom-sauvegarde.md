@@ -18,8 +18,9 @@ même nom : le navigateur renomme (« (1) ») et rien ne dit de quelle entrepris
 
 `kesh-installation-<société>-<AAAA-MM-JJ>-<HHMM>.keshbackup`
 
-- `<société>` : le nom de l'entreprise réduit à un jeton sûr pour un nom de fichier (minuscules, lettres non
-  accentuées, chiffres et tirets), repli sur `installation` si le nom est vide ;
+- `<société>` : le nom de la société de l'installation (Kesh est mono-société, voir Q1) réduit à un jeton sûr pour
+  un nom de fichier (lettres a à z minuscules, chiffres et tirets), repli sur `installation` si le nom est vide,
+  inutilisable ou illisible ;
 - date et heure **de Zurich**, comme la date actuelle (#929) ;
 - `Content-Disposition` toujours construit par `build_content_disposition`.
 
@@ -40,30 +41,37 @@ pour ce fichier.
   date et heure se lisent d'**un seul instant**, sans risque qu'un changement de minute ou de jour tombe entre deux
   lectures. À employer : `heure_suisse(state.horloge.maintenant())`, formaté `%Y-%m-%d-%H%M`.
 - **La réduction en jeton existe déjà** : `crate::util::slugify(input, fallback)` (`crates/kesh-api/src/util.rs:39`,
-  `pub(crate)`), utilisée par les exports de rapports, l'export global (`exports.rs:137`) et le journal d'audit
-  (`audit_log.rs:426`). Pipeline : minuscules, diacritiques Latin-1 retirés, tout autre caractère devient `-`, tirets
-  répétés fusionnés, **coupé à 20 caractères**, tirets finaux retirés, `fallback` si le résultat est vide. **À
-  réutiliser** (DRY), appelée avec le repli `"installation"`. Aucune nouvelle fonction de slug, aucun déplacement vers
+  `pub(crate)`, = `slugify_max(input, fallback, 20)`), utilisée par les exports de rapports, l'export global
+  (`exports.rs:137`) et le journal d'audit (`audit_log.rs:426`). Pipeline lu au code (`util.rs:59-107`) : minuscules ;
+  une **liste fermée** d'accents usuels ramenés à leur lettre (`strip_diacritics_char` : à á â ã ä å, ç, è é ê ë,
+  ì í î ï, ñ, ò ó ô õ ö, ù ú û ü, ý ÿ) ; tout autre caractère hors `[a-z0-9-]` devient `-` (donc `ß`, `æ`, `œ`, `ø`
+  aussi : « Großmann » → `gro-mann`, « Œuvre » → `-uvre`) ; tirets répétés fusionnés ; **coupé à 20 caractères** ;
+  tirets finaux retirés (jamais le tiret initial) ; `fallback` si le résultat est vide (un nom fait de chiffres seuls
+  n'est donc **pas** remplacé : « 2024 » → `2024`). **À réutiliser** (DRY), appelée avec le repli `"installation"`. Aucune nouvelle fonction de slug, aucun déplacement vers
   `kesh-core`.
 - **L'encodage du nom** : `build_content_disposition` (`util.rs:120`) écrit `filename="…"` (repli ASCII) et
   `filename*=UTF-8'fr-CH'…` (RFC 5987, `percent_encode_filename`). Le nom nouveau est **entièrement ASCII**
   (`[a-z0-9-.]`) : il traverse l'encodage sans transformation, et n'ajoute aucun caractère refusé (`"`, `\`).
-- **D'où vient le nom de l'entreprise** : table `companies`, colonne `name`. Les routes d'export lisent la société de
-  l'utilisateur connecté : `crate::helpers::get_company_for(&current_user, &state.pool)` (`helpers.rs:104`,
-  `company_id` du jeton), comme `audit_log.rs:321` ; l'export global lit `companies::find_by_id(current_user.company_id)`
-  (`exports.rs:61`). `full_export` ne lit aujourd'hui aucune société : c'est une lecture **nouvelle** (une requête, hors
-  du garde `backup_lock` : le nom n'a pas besoin de l'instantané de l'archive). *Une installation peut porter
-  plusieurs sociétés dans l'archive ; le code ne désigne aucune « société de l'installation » : voir la question Q1.*
-- **Les tests qui attendent le nom actuel** : un seul côté Rust,
+- **D'où vient le nom de l'entreprise** : table `companies`, colonne `name`. **Kesh est mono-société** (glossaire du
+  manuel utilisateur, `annexes.tex:35` : « Un Kesh et sa base de données, qui portent une seule société » ; aucune route
+  ne crée de seconde société, `companies::create` n'étant appelé que par `kesh-seed/src/pieges.rs:362`). Le nom est
+  celui de la société de l'installation, lue par `companies::find_by_id(&state.pool, current_user.company_id)`
+  (`company_id` du jeton, comme `exports.rs:61`). `full_export` ne lit aujourd'hui aucune société : c'est une lecture
+  **nouvelle**, une requête sur la clé primaire. **Elle ne passe pas par `get_company_for`**
+  (`helpers.rs:104-124`), qui lève `AppError::Internal` quand le `company_id` du jeton est orphelin (cas #528) :
+  voir la décision 3.
+- **Les tests qui attendent le nom actuel** : côté Rust,
   `crates/kesh-api/tests/jour_suisse_nuit_e2e.rs:1466` (`filename="kesh-installation-2026-01-01.keshbackup"`, à
-  00 h 30 le 1er janvier de Zurich : ce test **distingue Zurich d'UTC**, qui donnerait `2025-12-31-2330`) ; côté
+  00 h 30 le 1er janvier de Zurich : ce test **distingue Zurich d'UTC**, qui donnerait `2025-12-31-2330`), et
+  `crates/kesh-api/tests/admin_full_export_e2e.rs:213-221`, qui lit le `Content-Disposition` de `full-export` mais
+  n'asserte que `cd.contains(".keshbackup")` (site 14) ; côté
   frontend, `admin-backup.api.test.ts:40` (un en-tête simulé : la fonction `parseContentDispositionFilename` rend ce
   qu'on lui donne, sans dépendre du format).
 - **L'import n'impose aucun nom** : `AdminRestorePanel.svelte:152` ne contrôle que l'extension `.keshbackup` ; un
   fichier à l'ancien nom reste importable.
 - **Aucun site hors `full_export` ne fabrique ce nom** (inventaire ci-dessous).
 
-### Inventaire clos des sites qui nomment une sauvegarde (13 sites : 4 changent, 9 ne changent pas)
+### Inventaire clos des sites qui nomment une sauvegarde (15 sites : 5 changent, 10 ne changent pas)
 
 Relevé par `grep -rnF` de `kesh-installation`, `.keshbackup`, `kesh-auto`, `kesh-pre-` sur le dépôt hors `target`,
 `node_modules`, `CHANGELOG.md` et `_bmad-output/` (fiches historiques, qui ne se réécrivent pas).
@@ -81,12 +89,14 @@ Relevé par `grep -rnF` de `kesh-installation`, `.keshbackup`, `kesh-auto`, `kes
 | 9 | `pre_upgrade_backup.rs:344` (`kesh-pre-upgrade-<…>Z-<de>-to-<vers>.keshbackup`, `backup/pre-upgrade/`) | ne change pas : fichier du serveur, écrit avant une migration, nom porteur des versions ; l'ordre se lit au nom et une expression régulière (`:69`) le contrôle |
 | 10 | `routes/admin.rs:735` (`kesh-pre-import-<…>.keshbackup`, sauvegarde de sécurité d'avant restauration) | ne change pas : fichier du serveur, jamais téléchargé ; nom retrouvé par `NOM_PRE_IMPORT` (`auto_backup.rs:76`) pour la purge |
 | 11 | `scripts/recette-montee.sh:793` (`-o "$D/avant.keshbackup"`), `scripts/tests/recette-montee.test.sh` | ne change pas : le script choisit lui-même son nom de sortie (`curl -o`), indifférent au nom servi |
-| 12 | Frontend E2E `backup-restore-new-install.spec.ts:108, 330` et `backup-schedule.spec.ts` | ne change pas : noms de fichiers que le test fabrique pour l'**import** ; aucun n'attend le nom servi par `full-export` |
-| 13 | Export de souveraineté `exports.rs:136` (`kesh-export-<société>-<date>.zip`) et journal d'audit (`kesh-journal-audit-…csv`) | ne change pas : autres fichiers (zip, CSV), qui portent déjà la société et la date ; hors du périmètre (la décision vise la sauvegarde complète). **Aucun autre site à suivre pour la cohérence** : le format d'export souverain n'est pas la sauvegarde complète et n'a pas de collision (l'heure n'est demandée que pour la sauvegarde). *Si Guy veut les aligner, c'est une autre story.* |
+| 12 | Frontend E2E `backup-restore-new-install.spec.ts` (`exportByScreen`, `:103-111`, et `:330`) et `backup-schedule.spec.ts` | ne change pas : `exportByScreen` enregistre un **vrai téléchargement** de `full-export` mais sous un nom que le test choisit (`testInfo.outputPath(\`installation-${token()}.keshbackup\`)`, `download.saveAs`) ; aucun n'attend le nom servi. *Facultatif : une assertion `download.suggestedFilename()` y doublerait, par l'écran, le test du site 14* |
+| 13 | Export de souveraineté `exports.rs:136` (`kesh-export-<société>-<date>.zip`) et journal d'audit (`kesh-journal-audit-…csv`) | ne change pas : autres fichiers (zip, CSV), qui portent déjà la société et la date ; hors du périmètre (la décision vise la sauvegarde complète). **Aucun autre site à suivre pour la cohérence** : le format d'export souverain n'est pas la sauvegarde complète et n'a pas de collision (l'heure n'est demandée que pour la sauvegarde). *Décision de Guy du 2026-12-12 (Q2) : ces exports gardent leur nom.* |
+| 14 | `crates/kesh-api/tests/admin_full_export_e2e.rs:213-221` (lit le `Content-Disposition` de `full-export`, n'asserte que `.keshbackup`) | **change** : reçoit le test de bout en bout du nom entier (AC-10, M2) |
+| 15 | `crates/kesh-api/tests/date_du_jour_garde.rs:145-156, 185-203` (exemption de `admin.rs`, « l'horodatage du nom de sauvegarde », comptée à **1**) | ne change pas, **mais contraint le code** : voir Dev Notes (aucun `.date_naive(` ni `HorlogeFixe` ajouté dans `admin.rs`) |
 
 *Sites sans changement, mais qui citent le mot « `.keshbackup` » sans nom de fichier* (README, site, manuels
 d'installation, notes) : aucun format de nom n'y figure, aucun ne change (`grep -rnF kesh-installation` n'en rend pas
-d'autre que les sites 1 à 6 ci-dessus ; manuels DE/IT/EN : aucun fichier ne le cite).
+d'autre que les sites 1 à 6 ci-dessus, vérifié par la passe de validation P1 ; manuels DE/IT/EN : aucun fichier ne le cite).
 
 ## Décision
 
@@ -95,24 +105,37 @@ d'autre que les sites 1 à 6 ci-dessus ; manuels DE/IT/EN : aucun fichier ne le 
 2. **Source unique, testable** : une fonction pure `nom_de_la_sauvegarde(nom_societe: &str, instant: DateTime<Utc>)
    -> String` dans `routes/admin.rs` (même place que `build_global_filename` dans `exports.rs`), appelée par
    `full_export` avec `state.horloge.maintenant()`. Elle ne lit ni l'horloge ni la base.
-3. **La société** : celle de l'administrateur qui déclenche l'export (`get_company_for`), sous réserve de la
-   question Q1. Lecture **avant** la prise du garde `backup_lock` (elle ne doit pas rallonger la section critique) ;
-   une société introuvable (cas qui lève `AppError::Internal` dans le helper) n'est pas masquée par un repli : c'est
-   une incohérence de l'installation, signalée comme partout ailleurs.
+3. **La société, et une sauvegarde qui n'échoue jamais pour son nom** (ce qui protège les données se code ; même
+   principe que l'audit best-effort de `full_export`, `admin.rs:93-96`) :
+   - la société est celle de l'installation, lue par `companies::find_by_id(&state.pool, current_user.company_id)` ;
+     **pas** `get_company_for`, qui lève `AppError::Internal` sur un `company_id` orphelin (`helpers.rs:104-124`,
+     cas #528) ;
+   - **société introuvable ou lecture en erreur** : repli sur le jeton `installation` et `tracing::warn!` (identifiant
+     de la société et erreur) ; **l'export réussit**, comme aujourd'hui où il ne lit aucune société. La lecture du nom
+     ne crée donc **aucun nouvel échec** ;
+   - **place de la lecture par rapport à `backup_lock`** (lu au code) : `full_export` prend le garde
+     (`state.backup_lock.clone().lock_owned().await`, `admin.rs:77`) avant de lire la base ; `restore` le prend aussi
+     (`admin.rs:233`, après la réception et la vérification de l'archive) et le tient jusqu'à la fin de la
+     restauration. La lecture du nom se place **juste après la prise du garde, avant son déplacement dans la
+     fermeture `remplir`** : aucune restauration ne peut alors tourner, le nom lu est celui de l'archive produite
+     (société présente et nom d'avant l'import), et le coût est une requête sur clé primaire dans la section
+     critique. Même si la lecture échouait malgré cela, le repli ci-dessus la rend sans effet sur l'export. Elle ne
+     se place **ni avant** la prise du garde (une restauration en cours pourrait vider la société ou renommer, d'où un
+     nom d'une autre société ou un repli à tort), **ni après** l'assemblage (le garde est alors rendu : même fenêtre).
 4. **Longueur** : le jeton est coupé à 20 caractères par `slugify` (même plafond que les autres exports ; nom
    complet de 65 caractères au plus : `kesh-installation-` 18 + 20 + `-AAAA-MM-JJ-HHMM` 16 + `.keshbackup` 11 = 65).
    Aucune longueur nouvelle à décider.
-5. **Caractères non latins** (« 北京公司 ») : `slugify` rend le repli ; le nom est alors
+5. **Caractères hors de la liste** (« 北京公司 », mais aussi `ß`, `æ`, `œ`, `ø`) : chacun devient `-` ; un nom qui n'en
+   garde aucune lettre ni chiffre rend le repli ; le nom est alors
    `kesh-installation-installation-<date>-<heure>.keshbackup`. Redondant mais sûr et inoffensif ; **non codé
    autrement** (voir « Angles morts »).
-6. **Contrat de l'API** : le nom voyage dans l'en-tête `Content-Disposition`, et `docs/api-external.md` **ne le
-   documente pas** (aucun renvoi à `full-export`, au nom du fichier ni à son format ; routes réservées à
-   l'administrateur, interdites aux clés d'API : `ensure_not_pat`). Ma lecture du CLAUDE.md § *Versions de l'API* :
-   ce n'est **pas** un changement de contrat — le contrat de `full-export` est « un fichier `.keshbackup`
-   (`application/octet-stream`) avec ses en-têtes `x-kesh-backup-*` », que rien ne change ; le nom est une indication de
-   présentation, non une donnée sur laquelle un client puisse compter. Aucune annonce ⚠️, pas de `b` : c'est un
-   `c` (v0.27.0 porte d'autres raisons de `b` ou non, indépendamment). Un client qui analyserait le nom aurait à
-   s'adapter : on le dit en une ligne aux notes de version, sans ⚠️.
+6. **Contrat de l'API** (**décision de Guy du 2026-12-12, Q3** : le nom n'est pas dans le contrat de l'API) :
+   le nom voyage dans l'en-tête `Content-Disposition`, et `docs/api-external.md` **ne le documente pas** (aucun renvoi
+   à `full-export`, au nom du fichier ni à son format ; `:82` range l'export d'installation parmi ce qui se fait dans
+   l'interface web ; route réservée à l'administrateur, interdite aux clés d'API : `ensure_not_pat`). Le contrat de
+   `full-export` est « un fichier `.keshbackup` (`application/octet-stream`) avec ses en-têtes `x-kesh-backup-*` »,
+   que rien ne change. Release `c`, **sans ⚠️**. Un script qui lirait le nom en est averti par une ligne aux notes de
+   version, sans ⚠️.
 7. **Aucune migration, aucune dépendance neuve, aucun changement de format du `.keshbackup`** (le manifeste et le
    contenu gardent leurs horodatages UTC, #669).
 
@@ -124,11 +147,19 @@ d'autre que les sites 1 à 6 ci-dessus ; manuels DE/IT/EN : aucun fichier ne le 
 2. **AC-2** — **Zurich, non UTC** : à 00 h 30 le 1er janvier 2026 de Zurich (= 23 h 30 UTC le 31 décembre),
    `jour_suisse_nuit_e2e` obtient `…-2026-01-01-0030.keshbackup`, jamais `…-2025-12-31-2330…`. En été (UTC+2) :
    un instant `2026-07-15T13:05Z` donne `…-2026-07-15-1505`.
-3. **AC-3** — Jeton : minuscules, diacritiques Latin-1 retirés (« Société Générale Sàrl » →
-   `societe-generale-sarl`), tout autre caractère devient `-`, tirets fusionnés, jeton coupé à 20 caractères sans
-   tiret final.
-4. **AC-4** — Nom vide, blanc ou sans aucun caractère latin (« 北京公司 », « --- ») : jeton `installation`
-   (`kesh-installation-installation-AAAA-MM-JJ-HHMM.keshbackup`).
+3. **AC-3** — Jeton (exemples **déroulés à la main sur `slugify`**, `util.rs:59-96`) : minuscules, accents de la liste
+   retirés, tout autre caractère devient `-`, tirets fusionnés, jeton coupé à 20 caractères sans tiret final :
+   - « Müller & Söhne » → minuscules `müller & söhne` → accents `muller & sohne` → `&` et espaces en `-` :
+     `muller---sohne` → fusion : `muller-sohne` (12) ;
+   - « Société Générale Sàrl » → `societe-generale-sarl` (21 caractères) → **coupé à 20** : `societe-generale-sar`
+     (cas « coupe à 20 ») ;
+   - « Boulangerie Martins X » → `boulangerie-martins-x` (21) → coupé à 20 : `boulangerie-martins-` → tiret final
+     retiré : `boulangerie-martins` (cas « coupure sur un tiret ») ;
+   - « Großmann » → `gro-mann` (`ß` hors de la liste : `-`).
+4. **AC-4** — Nom vide, blanc ou sans aucune lettre ni chiffre (« 北京公司 », « --- », « » ) : jeton `installation`
+   (`kesh-installation-installation-AAAA-MM-JJ-HHMM.keshbackup`). Déroulé : « 北京公司 » → quatre `-` → fusion `-` →
+   tiret final retiré → vide → repli ; « --- » → `-` → vide → repli ; un blanc → `-` → vide → repli. Un nom de chiffres
+   seuls (« 2024 ») garde `2024`.
 5. **AC-5** — **Deux sauvegardes à des minutes différentes du même jour portent des noms différents** ; deux
    sociétés différentes le même instant portent des noms différents.
 6. **AC-6** — `build_content_disposition` reste l'unique constructeur de l'en-tête ; le nom ne contient que
@@ -138,8 +169,17 @@ d'autre que les sites 1 à 6 ci-dessus ; manuels DE/IT/EN : aucun fichier ne le 
 8. **AC-8** — Le contenu de l'archive, le manifeste, les en-têtes `x-kesh-backup-*`, l'audit
    `admin.full_export` et le comportement du verrou `backup_lock` sont **inchangés** ; aucun autre fichier de
    sauvegarde (auto, pré-mise-à-jour, pré-import) ne change de nom.
-9. **AC-9** — Le manuel d'administration FR dit chaque règle visible (format, jeton, repli, heure de Zurich) ; la
-   fiche en liste les marqueurs.
+9. **AC-9** — Le manuel d'administration FR dit chaque règle visible (format, jeton, repli, heure de Zurich, société
+   introuvable) ; la fiche en liste les marqueurs.
+10. **AC-10** — **De bout en bout, par la route** (`admin_full_export_e2e.rs`, site 14) : la société de l'installation
+    renommée (`UPDATE companies SET name = 'Société Exemple'` sur la base du test), `GET /api/v1/admin/full-export`
+    rend un `Content-Disposition` qui porte le nom **entier** attendu (`filename="kesh-installation-societe-exemple-
+    AAAA-MM-JJ-HHMM.keshbackup"` à l'instant de l'horloge du test) **et** `filename*=UTF-8'fr-CH'…` du même nom
+    (preuve que l'en-tête vient de `build_content_disposition`, non d'une construction à la main).
+11. **AC-11** — **Une sauvegarde n'échoue jamais pour son nom** : si la société du jeton est introuvable (jeton au
+    `company_id` orphelin, cas #528), `full-export` rend **200**, le fichier se nomme
+    `kesh-installation-installation-AAAA-MM-JJ-HHMM.keshbackup` et un `tracing::warn!` consigne le repli. Même
+    comportement si la lecture de la société échoue.
 
 ## Tâches
 
@@ -148,10 +188,17 @@ d'autre que les sites 1 à 6 ci-dessus ; manuels DE/IT/EN : aucun fichier ne le 
       sans caractère latin ; instant d'hiver, instant d'été, instant à minuit de Zurich (`23:30Z` la veille) ;
       nom sans caractère hors `[a-z0-9.-]` ; passage dans `build_content_disposition` (`filename` ASCII =
       `filename*` décodé). Mettre à jour `jour_suisse_nuit_e2e.rs:1466` (AC-2) : rouge sur l'ancien code.
+      Instants de test construits par `Utc.with_ymd_and_hms` ou RFC 3339 (contrainte de la garde, Dev Notes).
+- [ ] **Tests de bout en bout de la route** (`admin_full_export_e2e.rs:213-221`, sites 14) : AC-10 (société renommée,
+      nom entier et `filename*`) et AC-11 (société introuvable : 200, repli `installation`). Le test AC-11 fabrique le
+      cas par un jeton dont le `company_id` n'existe pas (ou la société supprimée sur la base du test), selon ce que le
+      montage de ce fichier permet ; s'il ne le permet pas, le dire au Dev Agent Record et poser le test dans
+      `jour_suisse_nuit_e2e.rs`. Facultatif : assertion `download.suggestedFilename()` dans `exportByScreen` (site 12).
 - [ ] `nom_de_la_sauvegarde` (fonction pure, doc `///` qui cite #1847, #929 et la décision du 2026-12-02) ; câblage
-      dans `full_export` : lecture de la société (`get_company_for`) avant `backup_lock`, instant pris **une fois** à la
-      fin de l'assemblage (`state.horloge.maintenant()`, au même endroit que l'ancienne date, pour que l'heure du nom
-      soit celle de la fin de l'export et non de son début).
+      dans `full_export` : lecture de la société (`companies::find_by_id`, **repli `installation` + `tracing::warn!`**,
+      jamais `get_company_for`) **juste après la prise de `backup_lock`**, avant son déplacement dans `remplir`
+      (décision 3) ; instant pris **une fois** à la fin de l'assemblage (`state.horloge.maintenant()`, au même endroit
+      que l'ancienne date, pour que l'heure du nom soit celle de la fin de l'export et non de son début).
 - [ ] Commentaire de `admin-backup.api.ts:5` (format neuf) ; `admin-backup.api.test.ts:40` repris au nom neuf si le
       développement le juge utile (sans autre effet).
 - [ ] Remplacer, dans le commentaire du site (« Le nom porte la date du jour de Zurich… »), la phrase par la règle
@@ -175,9 +222,12 @@ Mutations à jouer (restaurer, puis **toucher le fichier** pour que cargo recons
 | `Europe::Zurich` → `Europe::Paris` | **équivalente** après 1981 (cf. commentaire de `jour_suisse`) : ne se tue pas, et n'est pas un trou |
 | `%H%M` → `%H:%M` ou `%I%M` (12 h) | cas 15 h 30 et 13 h 05, AC-1 |
 | `slugify(…, "installation")` → `slugify(…, "company")` ou sans repli | cas vide, AC-4 |
-| société lue hors de la requête (nom en dur) | deux sociétés différentes, AC-5 |
+| société lue hors de la requête (nom en dur dans la route, ou autre source que `company_id` du jeton) | **AC-10**, de bout en bout (société renommée, nom entier attendu) ; AC-5 sur la fonction pure ne la tue **pas** |
 | `HHMM` omis (retour à la date seule) | AC-1, AC-5 |
-| `build_content_disposition` contourné (en-tête construit à la main) | AC-6 |
+| `build_content_disposition` contourné (en-tête construit à la main, sans `filename*`) | **AC-10** (exige `filename*=UTF-8'fr-CH'…`) ; AC-6 ne teste que la fonction elle-même |
+| repli supprimé : `?`/`find_by_id(...).await?` ou `get_company_for` à la place du repli | **AC-11** (société introuvable : 200 attendu, 500 obtenu) |
+| repli sans `tracing::warn!` | non tuée par un test (journal) : relevée en revue de code |
+| lecture de la société déplacée **avant** la prise de `backup_lock` | non tuée à l'exécution (course à la restauration, cas non testable de façon stable) : garde par revue de code, ordre cité au doc-comment de `full_export` |
 | séparateur `-` entre date et heure supprimé | AC-1 |
 
 ## Tâche « manuel » (règles visibles à écrire)
@@ -185,20 +235,21 @@ Mutations à jouer (restaurer, puis **toucher le fichier** pour que cargo recons
 Fichier : `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`, au paragraphe de l'export
 (`:741`, qui dit aujourd'hui « kesh-installation-AAAA-MM-JJ.keshbackup »). Chaque règle porte un marqueur `% R…`
 libre. Marqueurs relevés **sur toutes les branches distantes** (`git for-each-ref refs/remotes`, `git grep`) : le
-plus haut employé est `R1262` ; la fiche réserve **R1263 à R1267**, à **recontrôler au développement** (un autre epic a
+plus haut employé est `R1262` ; la fiche réserve **R1263 à R1268**, à **recontrôler au développement** (un autre epic a
 pu en prendre depuis).
 
 | Marqueur | Règle visible à écrire |
 |---|---|
 | `% R1263` | Le fichier de la sauvegarde complète se nomme `kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup` (exemple `kesh-installation-exemple-sa-2026-12-02-1530.keshbackup`). |
-| `% R1264` | `<entreprise>` : le nom de l'entreprise en minuscules, sans accents, lettres et chiffres, les autres caractères remplacés par un tiret, coupé à 20 caractères ; entreprise sans nom ou nom sans lettre latine : le mot `installation`. |
+| `% R1264` | `<entreprise>` : le nom de la société de l'installation, réduit aux lettres a à z (minuscules) et aux chiffres ; les accents usuels (é, è, à, ü, ö, ç…) sont retirés ; tout autre caractère (espace, `&`, `ß`, caractères non latins…) devient un tiret, les tirets répétés se fondent en un, le nom est coupé à 20 caractères ; nom sans lettre ni chiffre : le mot `installation`. |
 | `% R1265` | La date et l'heure sont celles de **Zurich** (celles de la fin de l'export), alors que le contenu garde ses horodatages en temps universel. |
-| `% R1266` | Deux sauvegardes à des minutes différentes ou de deux entreprises portent deux noms ; **deux sauvegardes de la même minute portent le même nom** et le navigateur ajoute « (1) » (cas rare, écrit au lieu d'être codé). |
+| `% R1266` | **Deux sauvegardes de la même minute portent le même nom** (cas rare, écrit au lieu d'être codé) : le navigateur les traite comme tout fichier de même nom. À des minutes différentes, les noms diffèrent. |
 | `% R1267` | Les fichiers de l'ancien nom (`kesh-installation-AAAA-MM-JJ.keshbackup`) se réimportent comme avant : l'import ne regarde que l'extension. |
+| `% R1268` | **La sauvegarde ne dépend pas de son nom** : si Kesh ne retrouve pas la société pour nommer le fichier, la sauvegarde réussit quand même, sous le mot `installation` à la place du nom de l'entreprise (`kesh-installation-installation-AAAA-MM-JJ-HHMM.keshbackup`), et le journal du serveur en garde une trace. |
 
 Les sauvegardes que Kesh écrit seul (`kesh-auto-…Z`, `kesh-pre-upgrade-…Z`, `kesh-pre-import-…`) gardent leur nom en
 temps universel : **une phrase** le dit, pour qu'on ne les confonde pas avec le téléchargement. La validation et la
-revue vérifient que chacune des cinq règles **figure** au manuel (CLAUDE.md : pas seulement l'absence de
+revue vérifient que chacune des six règles **figure** au manuel (CLAUDE.md : pas seulement l'absence de
 contradiction), PDF compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper. Le PDF ne se commite pas
 (régénéré à la release) ; l'annexe « Ce qui a changé » de la version se tient à la release.
 
@@ -214,43 +265,43 @@ contradiction), PDF compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant
 ## Angles morts assumés (cas rares : écrits, non codés — décision de Guy du 2026-12-04)
 
 - **Même minute** : deux sauvegardes de la même entreprise dans la même minute portent le même nom (le navigateur
-  ajoute « (1) »). L'archive n'est pas faussée ; dit au manuel (`R1266`).
+  les traite comme tout fichier de même nom : il renomme, demande ou écrase selon ses réglages). L'archive n'est pas
+  faussée ; dit au manuel (`R1266`).
 - **Changement d'heure d'automne** : l'heure de 02 h à 03 h se vit deux fois ; deux sauvegardes à la même heure
   locale, à une heure d'écart, portent le même nom. Cas rare, qui ne fausse ni les comptes ni les données ; non codé
   (un suffixe `+0100`/`+0200` aurait alourdi le nom sans besoin).
-- **Nom de l'entreprise sans lettre latine** : repli `installation`, qui rend `installation-installation` ; sûr,
+- **Nom de l'entreprise sans lettre ni chiffre** : repli `installation`, qui rend `installation-installation` ; sûr,
   laid, non traité.
 - **Tiret en tête** : `slugify` ne retire pas un tiret initial (« (SA) Exemple » → `-sa-exemple`, d'où `--sa-exemple`
-  dans le nom). Le corriger toucherait aussi les cinq autres exports qui se servent de `slugify` : hors périmètre ;
-  à l'issue si Guy le veut.
+  dans le nom). Le corriger toucherait aussi les cinq autres appelants de `slugify` (`audit_log.rs:426`,
+  `exports.rs:137`, `reports.rs:651, 851, 1212`) : **hors périmètre, non traité ici ; issue P4 à ouvrir par
+  l'orchestrateur** (le développement n'ouvre rien).
 - **Coupure à 20 caractères** : deux entreprises qui ne diffèrent qu'après le vingtième caractère partagent le même
   jeton ; l'heure et le contenu les distinguent seuls. Même plafond que les exports de rapports ; non élargi.
 - **Renommage de l'entreprise** : le nom change au prochain export ; sans effet sur l'import.
 
 ## Questions au Project Lead
 
-- **Q1 — Quelle entreprise nomme le fichier quand l'installation en porte plusieurs ?** Le code ne définit pas
-  une « société de l'installation » : `companies` peut porter plusieurs lignes, et tous les exports de société lisent
-  celle de l'utilisateur connecté (`company_id` du jeton). **Recommandation : la société de l'administrateur qui
-  exporte** (`get_company_for`), comme le journal d'audit et l'export global ; elle est la seule que le code connaisse
-  sans en choisir une arbitrairement, et pour les deux installations de Guy (une société chacune) elle donne le bon
-  nom. Alternative écartée : la première de `companies::list` (arbitraire, ordre de l'id) ou une concaténation (nom
-  trop long).
-- **Q2 — Aligner les autres exports de société ?** `kesh-export-<société>-<date>.zip` et
-  `kesh-journal-audit-<société>-<date>.csv` portent la date sans l'heure. **Recommandation : non**, hors de la
-  décision et sans collision constatée ; si Guy veut l'heure partout, c'est une story à part.
-- **Q3 — Le nom est-il bien hors du contrat de l'API ?** Lecture ci-dessus : oui, donc `c`, sans ⚠️, mais avec une
-  ligne aux notes de version. **Recommandation : retenir cette lecture** ; si Guy préfère traiter tout changement
-  visible de `Content-Disposition` comme une rupture, la release passerait en `b` sans migration.
+Réponses de Guy (Project Lead) du **2026-12-12** ; plus aucune question ouverte.
+
+- **Q1 — Quelle société nomme le fichier ?** **Sans objet** : Kesh est mono-société (glossaire du manuel utilisateur,
+  `annexes.tex:35` : « Un Kesh et sa base de données, qui portent une seule société » ; aucune route ne crée de
+  seconde société). Le nom est celui de la société de l'installation.
+- **Q2 — Aligner les autres exports ?** **Non** : `kesh-export-<société>-<date>.zip` et
+  `kesh-journal-audit-<société>-<date>.csv` gardent leur nom (site 13).
+- **Q3 — Le nom est-il dans le contrat de l'API ?** **Non** : le nom n'est pas dans le contrat ; release `c`, sans ⚠️
+  (décision 6).
 
 ## Dev Notes
 
 - **Fichiers touchés (modules : 1, `kesh-api`, plus le frontend en commentaire et le manuel)** :
   `crates/kesh-api/src/routes/admin.rs`, `crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`,
+  `crates/kesh-api/tests/admin_full_export_e2e.rs`,
   `frontend/src/lib/features/admin-backup/admin-backup.api.ts` (commentaire), optionnellement `…api.test.ts`,
   `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`. Pas de découpage préventif (≤ 5 modules).
 - **État actuel de `full_export`** (lu en entier) : `ensure_not_pat`, `ensure_backup_dir`, garde `backup_lock`
-  pris **avant** la lecture de la base et déplacé dans `remplir`, `build_keshbackup`, audit best-effort
+  pris **avant** la lecture de la base et déplacé dans `remplir` (la lecture du nom de la société se glisse entre la
+  prise du garde et ce déplacement : décision 3), `build_keshbackup`, audit best-effort
   (`emit_full_export_audit`), nom, `build_content_disposition`, corps (`corps_de_l_archive`), en-têtes
   `x-kesh-backup-*`. **À préserver** : l'ordre (garde avant la lecture), l'audit best-effort, l'avertissement du
   plafond d'import ; l'instant du nom se prend **après** l'audit, au même endroit que l'ancienne date.
@@ -258,7 +309,14 @@ contradiction), PDF compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant
   `KESH_TEST_INSTANT` ; l'horloge de test n'est lue que par `horloge_de_test`, jamais par `main.rs`).
 - **Import** : `AdminRestorePanel.svelte:152` ; aucun code à toucher.
 - **Frontend** : `parseContentDispositionFilename` préfère `filename*` ; rien à changer.
-- **Aucune requête SQL neuve** hors `companies::find_by_id`, déjà dans `get_company_for`.
+- **Aucune requête SQL neuve** hors `companies::find_by_id`, la requête que `get_company_for` emploie déjà, appelée
+  directement pour pouvoir replier au lieu d'échouer.
+- **Garde `date_du_jour_garde.rs`** (`:145-156`, `:185-203`) : elle compte à égalité stricte les formes de `FORMES`
+  (dont `\.date_naive\s*\(`, `\bUtc::now()…format(`) dans `admin.rs`, module de tests compris, exemption fixée à **1**
+  (`Utc::now().format(` du nom de la sauvegarde pré-import, `admin.rs:735`) ; la famille 2 n'admet `HorlogeFixe`
+  qu'aux endroits prévus. **Donc** dans `admin.rs` et ses tests : aucun `.date_naive(`, aucun `HorlogeFixe` neuf ; la
+  fonction pure reçoit un `DateTime<Utc>`, les tests le construisent par `Utc.with_ymd_and_hms` ou RFC 3339, et le
+  formatage passe par `heure_suisse(instant).format(...)`. Le compte de l'exemption ne change pas.
 - **Gate** : base remise à zéro avant le gate complet ; E2E complet au dernier commit de code ;
   `KESH_COOKIE_SECURE=false` (docs/testing.md).
 - **Revue** (Review Iteration Rule) : le prompt de chaque passe nomme le manuel (`docs/manual/`, PDF compris, aplati
@@ -266,7 +324,23 @@ contradiction), PDF compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant
 
 ## Change Log
 
-- 2026-12-12 — Fiche rédigée (`bmad-create-story`), statut `drafted`. Validation à lancer (Sonnet puis Opus,
-  contexte frais). Inventaire des sites : 13, dont 4 changent. Trois questions au Project Lead (Q1 à Q3), avec
-  recommandation ; aucune ne bloque : la réponse par défaut (recommandations) s'applique si Guy ne tranche pas avant
-  le développement.
+- 2026-12-12 — Fiche rédigée (`bmad-create-story`), statut `drafted`. Trois questions au Project Lead (Q1 à Q3).
+- 2026-12-12 — Validation P1 (Opus, contexte frais ; 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW) ; rapport
+  `kesh-gate-logs/fix1847/validation-P1.md`. **Réponses de Guy (Project Lead), même jour** : Q1 sans objet (Kesh est
+  mono-société, `annexes.tex:35` ; toute formulation multi-sociétés retirée de la fiche) ; Q2 non (les exports CSV et
+  zip gardent leur nom) ; Q3 non (le nom n'est pas dans le contrat de l'API, release `c`, sans ⚠️). Aucune question
+  ouverte. **Remédiation de la passe P1** :
+  - M1 : exemple de l'AC-3 corrigé (`societe-generale-sar`, coupe à 20) ; chaque exemple de la fiche déroulé à la
+    main sur `slugify` (`util.rs:59-107`), résultat cité à l'AC-3 et à l'AC-4.
+  - M2 : AC-10, test de bout en bout de la route (société renommée, nom entier et `filename*`), avec sa mutation
+    (table des mutations).
+  - M3 : décision 3 réécrite : lecture par `companies::find_by_id`, repli `installation` + `tracing::warn!`, jamais
+    d'échec pour le nom ; lecture placée juste après la prise de `backup_lock` (`admin.rs:77`), avant son déplacement
+    dans `remplir`, pour ne pas croiser `restore` (`admin.rs:233`) ; AC-11, tâche de test, mutation, règle R1268 au
+    manuel.
+  - L1 : inventaire à 15 sites (5 changent), `admin_full_export_e2e.rs` et `date_du_jour_garde.rs` ajoutés. L2 :
+    contrainte de la garde aux Dev Notes. L3 : description exacte de `slugify` et R1264 réécrite. L4 : tiret initial
+    écrit hors périmètre, « issue P4 à ouvrir par l'orchestrateur ». L5 : R1266 sans promesse sur le navigateur.
+    L6 : site 12 rejustifié. L7 : l'AC-10 exige `filename*` (mutation `build_content_disposition` contournée).
+    L8 : formule « réponse par défaut appliquée faute de réponse » retirée, les réponses étant données.
+  - Une passe complète P2, sur un autre modèle (Sonnet), en contexte frais, reste à lancer (Review Iteration Rule).
