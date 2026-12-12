@@ -118,7 +118,7 @@ impl RefusComptabilisation {
             ),
             Self::RoundingAccountMissing => t(
                 "error-vat-settlement-rounding-account-missing",
-                "L’arrondi aux 5 centimes laisse un écart : choisissez le compte où le passer, ou désignez le compte de différences d’arrondi dans les réglages de facturation.",
+                "L’arrondi aux 5 centimes laisse un écart : choisissez le compte où le passer, ou demandez à un administrateur de désigner le compte de différences d’arrondi dans Administration → Facturation.",
             ),
             Self::DateUnavailable => t(
                 "error-vat-settlement-date-unavailable",
