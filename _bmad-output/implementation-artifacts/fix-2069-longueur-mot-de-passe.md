@@ -461,6 +461,11 @@ sinon) :
 
 ### Mutations (journal `kesh-gate-logs/fix2069/mutations.log`)
 
+Revue P1 : **M10** (`isPasswordBlank` toujours faux, AC-11) : rouge, 6 tests en échec (fonction pure, `SetupForm`,
+`ResetPasswordForm`, page des utilisateurs), restaurée par `git checkout` puis `touch`. Contrôles de la remédiation : vitest
+ciblé 762/762 ; `npm run test:unit` complet 427 fichiers, 7504/7504 ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ;
+`npm run build` OK ; `nextest -p kesh-i18n` 43/43 ; `nextest -p kesh-api --test textes_coherents` 50/50.
+
 13 rejeux pour les 9 mutations de la fiche, **toutes rouges**, chacune restaurée par `git checkout` puis `touch` : M1 (champ
 retiré de la branche 503 : 1 échec, le cas 503) ; M2 (12 en dur dans `health.rs` : 2 échecs) ; M3 (setter accepte 7 et 129 : 3
 échecs) ; M4 (`password.length` : 5 échecs, un par écran plus la fonction pure) ; M5a, M5b, M5c (12 en dur dans chacun des trois
