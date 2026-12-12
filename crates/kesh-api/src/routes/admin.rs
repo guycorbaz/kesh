@@ -118,6 +118,25 @@ pub async fn full_export(
         .map_err(|e| AppError::Internal(format!("response build: {e}")))
 }
 
+/// Nom du fichier de la sauvegarde complète téléchargée (#1847) :
+/// `kesh-installation-<société>-<AAAA-MM-JJ>-<HHMM>.keshbackup`.
+///
+/// Décision du Project Lead du 2026-12-02, confirmée le 2026-12-12 (elle remplace
+/// celle du 2026-10-31, heure UTC suffixée `Z`). `<société>` est le nom de la société de
+/// l'installation réduit par [`crate::util::slugify`] (20 caractères au plus), avec le
+/// repli `installation` ; date et heure sont celles de **Zurich** (#929), lues d'un seul
+/// instant. Le nom est entièrement ASCII (`[a-z0-9.-]`) : il traverse
+/// `build_content_disposition` sans transformation. Les sauvegardes que Kesh écrit seul
+/// (`kesh-auto-…Z`, `kesh-pre-upgrade-…Z`, `kesh-pre-import-…`) gardent leur nom.
+///
+/// Fonction pure : ni horloge ni base.
+fn nom_de_la_sauvegarde(_nom_societe: &str, instant: chrono::DateTime<Utc>) -> String {
+    format!(
+        "kesh-installation-{}.keshbackup",
+        kesh_core::horloge::jour_suisse(instant).format("%Y-%m-%d")
+    )
+}
+
 /// Le dossier des documents de l'installation (`KESH_DOCUMENTS_DIR`).
 fn documents_dir(state: &AppState) -> PathBuf {
     PathBuf::from(&state.config.documents_dir)
@@ -915,7 +934,103 @@ mod tests {
     //! sauvegarde créé par `ensure_backup_dir`, import dans une tâche détachée.
 
     use super::*;
+    use chrono::TimeZone;
     use std::io::Write;
+
+    // ── #1847 — nom de la sauvegarde complète ─────────────────────────────
+    // Instants construits par `with_ymd_and_hms` (la garde `date_du_jour_garde`
+    // interdit `.date_naive(` et `HorlogeFixe` dans ce fichier).
+
+    fn instant(a: i32, m: u32, j: u32, h: u32, mi: u32) -> chrono::DateTime<Utc> {
+        Utc.with_ymd_and_hms(a, m, j, h, mi, 0).unwrap()
+    }
+
+    /// AC-1 — hiver (UTC+1) : 14 h 30 UTC = 15 h 30 à Zurich.
+    #[test]
+    fn nom_sauvegarde_exemple_sa_hiver() {
+        assert_eq!(
+            nom_de_la_sauvegarde("Exemple SA", instant(2026, 12, 2, 14, 30)),
+            "kesh-installation-exemple-sa-2026-12-02-1530.keshbackup"
+        );
+    }
+
+    /// AC-2 — Zurich, non UTC : 23 h 30 UTC le 31 décembre = 00 h 30 le 1er janvier.
+    #[test]
+    fn nom_sauvegarde_minuit_de_zurich() {
+        assert_eq!(
+            nom_de_la_sauvegarde("Exemple SA", instant(2025, 12, 31, 23, 30)),
+            "kesh-installation-exemple-sa-2026-01-01-0030.keshbackup"
+        );
+    }
+
+    /// AC-2 — été (UTC+2), format 24 h : 13 h 05 UTC = 15 h 05.
+    #[test]
+    fn nom_sauvegarde_ete_24_heures() {
+        assert_eq!(
+            nom_de_la_sauvegarde("Exemple SA", instant(2026, 7, 15, 13, 5)),
+            "kesh-installation-exemple-sa-2026-07-15-1505.keshbackup"
+        );
+    }
+
+    /// AC-3 — jeton : accents, `&`, coupure à 20, coupure sur un tiret, `ß`.
+    #[test]
+    fn nom_sauvegarde_jeton() {
+        let t = instant(2026, 12, 2, 14, 30);
+        let jeton = |n: &str| {
+            nom_de_la_sauvegarde(n, t)
+                .strip_prefix("kesh-installation-")
+                .unwrap()
+                .strip_suffix("-2026-12-02-1530.keshbackup")
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(jeton("Müller & Söhne"), "muller-sohne");
+        assert_eq!(jeton("Société Générale Sàrl"), "societe-generale-sar");
+        assert_eq!(jeton("Boulangerie Martins X"), "boulangerie-martins");
+        assert_eq!(jeton("Großmann"), "gro-mann");
+        assert_eq!(jeton("2024"), "2024");
+    }
+
+    /// AC-4 — vide, blanc, sans lettre ni chiffre : repli `installation`.
+    #[test]
+    fn nom_sauvegarde_repli_installation() {
+        let t = instant(2026, 12, 2, 14, 30);
+        for n in ["", " ", "---", "北京公司"] {
+            assert_eq!(
+                nom_de_la_sauvegarde(n, t),
+                "kesh-installation-installation-2026-12-02-1530.keshbackup",
+                "nom {n:?}"
+            );
+        }
+    }
+
+    /// AC-5 — deux minutes différentes donnent deux noms ; la longueur est bornée.
+    #[test]
+    fn nom_sauvegarde_minutes_distinctes_et_longueur() {
+        let a = nom_de_la_sauvegarde("Exemple SA", instant(2026, 12, 2, 14, 30));
+        let b = nom_de_la_sauvegarde("Exemple SA", instant(2026, 12, 2, 14, 31));
+        assert_ne!(a, b);
+        let long = nom_de_la_sauvegarde(&"x".repeat(200), instant(2026, 12, 2, 14, 30));
+        assert!(long.len() <= 65, "{long}");
+    }
+
+    /// AC-6 — alphabet `[a-z0-9.-]` ; `filename` ASCII = `filename*` décodé,
+    /// par `build_content_disposition`.
+    #[test]
+    fn nom_sauvegarde_ascii_sans_transformation() {
+        for n in ["Müller & Söhne \"x\" \\ % é", "北京公司", "Exemple SA"] {
+            let nom = nom_de_la_sauvegarde(n, instant(2026, 12, 2, 14, 30));
+            assert!(
+                nom.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.'),
+                "{nom}"
+            );
+            let cd = crate::util::build_content_disposition(&nom, "fr-CH").unwrap();
+            let cd = cd.to_str().unwrap();
+            assert!(cd.contains(&format!("filename=\"{nom}\"")), "{cd}");
+            assert!(cd.ends_with(&format!("filename*=UTF-8'fr-CH'{nom}")), "{cd}");
+        }
+    }
 
     /// Fermeture de remplissage de test : écrit `contenu`.
     fn ecrire(
