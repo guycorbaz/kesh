@@ -186,6 +186,11 @@ describe('SetupForm — longueur minimale réglée (#2069)', () => {
 		}
 	});
 
+	it('mot de passe fait d’espaces : refusé comme au serveur', async () => {
+		const r = await saisir(' '.repeat(12));
+		expect(desactive(r)).toBe(true);
+	});
+
 	it('points de code : 11 émojis refusés, 12 acceptés (réglé à 12)', async () => {
 		const r1 = await saisir('😀'.repeat(11));
 		expect(desactive(r1)).toBe(true);

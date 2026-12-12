@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { passwordPolicy, isPasswordLongEnough } from './password-policy.svelte';
+import {
+	passwordPolicy,
+	isPasswordLongEnough,
+	isPasswordBlank,
+	isPasswordAcceptable,
+} from './password-policy.svelte';
 
 describe('password-policy — état initial (#2069)', () => {
 	it("vaut 12 sur un module FRAIS, avant toute valeur reçue", async () => {
@@ -49,5 +54,22 @@ describe('isPasswordLongEnough', () => {
 
 	it('une chaîne vide est refusée', () => {
 		expect(isPasswordLongEnough('', 8)).toBe(false);
+	});
+});
+
+describe('isPasswordBlank / isPasswordAcceptable (miroir de validate_password)', () => {
+	it.each(['', ' ', ' '.repeat(12), '\t\n ', '  '])('%j est blanc', (pw) => {
+		expect(isPasswordBlank(pw)).toBe(true);
+	});
+
+	it.each(['a', ' a ', 'a'.repeat(12)])('%j n’est pas blanc', (pw) => {
+		expect(isPasswordBlank(pw)).toBe(false);
+	});
+
+	it('des espaces assez nombreux restent refusés ; un mot de passe avec espaces est accepté', () => {
+		expect(isPasswordAcceptable(' '.repeat(12), 12)).toBe(false);
+		expect(isPasswordAcceptable(' '.repeat(11) + 'a', 12)).toBe(true);
+		expect(isPasswordAcceptable('a'.repeat(11), 12)).toBe(false);
+		expect(isPasswordAcceptable('a'.repeat(12), 12)).toBe(true);
 	});
 });

@@ -115,8 +115,13 @@ store (tests unitaires) ou `KESH_PASSWORD_MIN_LENGTH=N` au démarrage (E2E, test
 - **AC-1 — `/health` expose le réglage.** `GET /health` rend `passwordMinLength` = la valeur de `config.password_min_length`,
   en 200 **et** en 503 ; au défaut, 12 ; réglé à 8, 8 ; réglé à 16, 16.
 - **AC-2 — Réglé à 8**, chaque écran (`/setup`, création d'un utilisateur, réinitialisation d'un utilisateur, récupération par
-  e-mail) **accepte** 8 caractères, **refuse** 7, et son texte d'aide dit « 8 ».
-- **AC-3 — Réglé à 16**, chaque écran **accepte** 16, **refuse** 15 (dont 12, 13, 14), et son texte d'aide dit « 16 ».
+  e-mail) **accepte** 8 caractères, **refuse** 7, et son texte d'aide dit « 8 » (la page des utilisateurs n'a pas d'aide
+  permanente : c'est son message de refus qui dit « 8 » ; écart amendé à la revue P1, L3).
+- **AC-3 — Réglé à 16**, chaque écran **accepte** 16, **refuse** 15 (dont 12, 13, 14), et son texte d'aide dit « 16 » (page des
+  utilisateurs : son message de refus, comme à l'AC-2).
+- **AC-11 (ajouté à la revue P1, décision de portée « mêmes fichiers »)** — Un mot de passe fait seulement d'espaces est refusé
+  par les trois écrans comme par le serveur (`validate_password`), quelle que soit sa longueur ; la page des utilisateurs dit
+  « Le mot de passe ne peut pas être vide. » ; son message de longueur passe par une clé i18n `{ $min }` (quatre locales).
 - **AC-4 — Défaut 12 inchangé** : 12 accepté, 11 refusé, aide « 12 », message de la page des utilisateurs identique à
   l'actuel (« Le mot de passe doit contenir au moins 12 caractères. »).
 - **AC-5 — Points de code, pas unités UTF-16**, sur les trois écrans : réglé à 12, onze émojis refusés, douze acceptés (la page
@@ -309,6 +314,13 @@ sinon) :
 - **Écran avant la réponse de `/health`** : l'écran applique 12 (D4, décision de Guy du 2026-12-12) ; sur une installation réglée
   à moins de 12, un mot de passe de 8 à 11 caractères saisi dans les deux premières secondes est refusé par l'écran. Écrit au
   manuel (T8), non codé.
+- **Réglé au-dessus de 12, saisie avant la lecture** (revue P1, L5) : un mot de passe de 12 à N-1 caractères saisi avant la
+  réponse de `/health` passe l'écran puis le serveur le refuse avec son message ; écrit au manuel (R1285), non codé.
+- **`pollHealth` ne lit pas le corps d'un 503** (revue P1, L7, `api-health.svelte.ts`, `if (!res.ok) return;`) : si le premier
+  `/health` du layout a expiré, la longueur réglée n'arrive qu'au retour de la base. Impact nul (base injoignable : aucun mot de
+  passe ne s'enregistre), conforme à D4 ; non codé.
+- **Blancs où JS et Rust divergent** (p. ex. U+FEFF, `\s` JS contre `char::is_whitespace`) : un mot de passe fait seulement de
+  tels caractères peut passer l'écran puis être jugé par le serveur ; cas pathologique, non codé.
 - **`KESH_ADMIN_PASSWORD`** : longueur fixe de 12 (`config.rs:702`), règle distincte, hors périmètre (inventaire).
 - **Divulgation** : le minimum est lisible par quiconque atteint `/health` ; il l'est déjà dans le refus du serveur, sans authentification à `/setup` (D1, `setup.rs:100-111`).
 - **Textes avant connexion toujours en français** (P6) : limitation existante et distincte ; les clés 4 locales servent après
@@ -393,6 +405,17 @@ sinon) :
   Haiku ciblée 0/0/1/3 → P4 Sonnet ciblée 0/0/0/1. Statut `ready-for-dev`.
 - 2026-12-12 : **développement** (`bmad-dev-story`, Opus 5.5) : T1 à T6, T8, T9 faits ; T7 (E2E) et le gate complet de T10 restent
   à l'orchestrateur (serveur d'exécution). Statut `review`. Détail au Dev Agent Record.
+- 2026-12-12 : **revue de code, passe P1** (Opus, contexte frais ; rapport `kesh-gate-logs/fix2069/review-P1.md`) : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 7 LOW ; 2 constats reportés, 6 écartés. **Remédiation** (un lot) : M1 phrase « plus long sur l'écran de
+  récupération » retirée de R1285, écart du Dev Agent Record réaligné, pas d'issue ; L1 commentaire de `ResetPasswordForm.test.ts`
+  ; L2 deux cas ajoutés en réinitialisation (16 : 12/13/14 refusés ; valeur invalide) ; **L3 écart porté à l'AC-2 et à l'AC-3**
+  (la page des utilisateurs dit la longueur par son message de refus, sans aide permanente) ; L4 remise à 12 en `afterEach`
+  (`api-health.svelte.test.ts`, `root-layout-session.test.ts`) ; L5 phrase au manuel (R1285, réglage au-dessus de 12) ; L6 `~;` ;
+  L7 angle mort écrit. **Reportés, traités dans les fichiers de la story** : (a) message de longueur de la page des
+  utilisateurs passé par la clé `users-password-too-short` (`{ $min }`, quatre locales, repli Svelte) et message « vide »
+  `users-password-blank` ; (b) mot de passe fait d'espaces refusé par les trois écrans (`isPasswordBlank`,
+  `isPasswordAcceptable`), règle écrite à R1013 (AC-11 ajouté), tests et mutation. Contenu neuf non demandé par Guy, en
+  remédiation d'un constat de la revue ; passe ciblée à suivre (le patch touche du code de production : `frontend`, locales).
 
 ## Dev Agent Record
 
@@ -408,7 +431,8 @@ sinon) :
   d'erreur `Au moins { $min } caractères.` ; plus aucune constante `MIN_PASSWORD*` (AC-7 : `grep -rnE "MIN_PASSWORD(_LENGTH)?\b"
   frontend/src frontend/tests` hors tests : vide) ; commentaire de `auth-recovery.api.ts` corrigé.
 - **Catalogues** : `setup-password-min` et `auth-recovery-password-min` en `{ $min }` dans les quatre locales ; aucune clé neuve ;
-  les deux clés ajoutées à la liste `cas` de `i18n-entrees-a-variables.test.ts`.
+  les deux clés ajoutées à la liste `cas` de `i18n-entrees-a-variables.test.ts`. (Revue P1 : deux clés neuves,
+  `users-password-too-short` et `users-password-blank`, dans les quatre locales, pour la page des utilisateurs.)
 - **Manuel** (`.tex` seulement, aucun PDF) : R1013 allongé (récupération par e-mail) ; **R1269** (ligne `passwordMinLength` du
   tableau de `/health`) et **R1285** (instant avant la lecture de `/health`) posés après recontrôle sur toutes les branches
   distantes (`git fetch` puis la commande de la fiche : plus haut marqueur employé R1268, R1269 et R1285 libres) ; « six champs »
@@ -457,12 +481,10 @@ réglage. L'écran de l'utilisateur ne porte pas d'aide permanente : le message 
 
 ### Écarts à la fiche, constats
 
-- **Délai de lecture de `/health` sur `/reset-password`** (constat de la recette, code non modifié) : sur cette page, la requête
-  `/health` du layout racine part plusieurs secondes après l'ouverture (3 à 11 s mesurés, machine chargée, headless ; 0,3 s sur
-  `/login` et `/setup`), probablement parce que le `onMount` de la page appelle `replaceState` avant que le layout ne monte. La
-  fenêtre « deux premières secondes » de D4 y est donc plus longue ; l'écran se met à jour tout seul dès la réponse (store
-  réactif). La phrase R1285 du manuel dit « quelques secondes, plus long sur l'écran de récupération ». À juger : une issue
-  distincte si Guy veut raccourcir ce délai (préexistant, sans lien avec le correctif).
+- **Délai de lecture de `/health` sur `/reset-password`** : **non reproduit dans la recette finale** (0,3 à 0,5 s : 338, 545 et
+  346 ms aux trois réglages, comme sur `/setup`). Les 3 à 11 s mesurés plus tôt venaient d'une machine chargée (artefact de
+  mesure, revue P1, M1) ; l'hypothèse du `replaceState` n'est pas établie. La phrase « plus long sur l'écran de récupération »
+  est retirée de R1285 ; aucune issue.
 - **Écriture par heredoc** : les blocs de tests ajoutés en fin de `health_endpoint.rs` et de `SetupForm.test.ts` ont été ajoutés
   par un `cat >>` (le reste du code, par Edit) ; contenu relu, sans effet sur le résultat.
 - Le mock `i18nMsg` de `SetupForm.test.ts` et `ResetPasswordForm.test.ts` substitue désormais `{ $x }` (nécessaire pour dire

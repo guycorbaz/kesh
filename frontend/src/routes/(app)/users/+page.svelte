@@ -13,8 +13,10 @@
 	import { ROLE_OPTIONS, userRoleLabel } from '$lib/shared/utils/role-label';
 	import type { Role, UserResponse, UserListResponse } from '$lib/shared/types/user';
 
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		passwordPolicy,
+		isPasswordBlank,
 		isPasswordLongEnough,
 	} from '$lib/shared/utils/password-policy.svelte';
 
@@ -23,8 +25,22 @@
 	// comptée en points de code Unicode comme le serveur.
 	let minPasswordLength = $derived(passwordPolicy.passwordMinLength);
 	let passwordTooShortMessage = $derived(
-		`Le mot de passe doit contenir au moins ${minPasswordLength} caractères.`,
+		i18nMsg(
+			'users-password-too-short',
+			'Le mot de passe doit contenir au moins { $min } caractères.',
+			{ min: minPasswordLength },
+		),
 	);
+	let passwordBlankMessage = $derived(
+		i18nMsg('users-password-blank', 'Le mot de passe ne peut pas être vide.'),
+	);
+
+	/** Message de refus d'un mot de passe saisi (blanc ou trop court), ou '' s'il passe. */
+	function passwordProblem(password: string): string {
+		if (isPasswordBlank(password)) return passwordBlankMessage;
+		if (!isPasswordLongEnough(password, minPasswordLength)) return passwordTooShortMessage;
+		return '';
+	}
 
 	// --- State ---
 	let users = $state<UserResponse[]>([]);
@@ -113,7 +129,8 @@
 
 	let createValidation = $derived.by(() => {
 		if (!createUsername.trim()) return 'Le nom d\'utilisateur est requis.';
-		if (!isPasswordLongEnough(createPassword, minPasswordLength)) return passwordTooShortMessage;
+		const createPasswordProblem = passwordProblem(createPassword);
+		if (createPasswordProblem) return createPasswordProblem;
 		if (createPassword !== createConfirm) return 'Les mots de passe ne correspondent pas.';
 		// Story 17-4d (DD-5, durci Pass 1 PD2) : email optionnel — vide OK,
 		// sinon pré-validation miroir du backend (autoritatif).
@@ -247,7 +264,8 @@
 	}
 
 	let resetValidation = $derived.by(() => {
-		if (!isPasswordLongEnough(resetPassword, minPasswordLength)) return passwordTooShortMessage;
+		const resetPasswordProblem = passwordProblem(resetPassword);
+		if (resetPasswordProblem) return resetPasswordProblem;
 		if (resetPassword !== resetConfirm) return 'Les mots de passe ne correspondent pas.';
 		return '';
 	});

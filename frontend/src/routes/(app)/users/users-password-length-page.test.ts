@@ -8,7 +8,9 @@ import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (key: string) => `⟦${key}⟧`,
+	// Comme le vrai `i18nMsg` : texte de repli, `{ $x }` substitué.
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, unknown>) =>
+		fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, k: string) => String(args?.[k] ?? '')),
 	i18nLocale: () => 'fr-CH',
 	loadI18nMessages: vi.fn(),
 }));
@@ -88,6 +90,8 @@ function messageLongueur(n: number) {
 	return `Le mot de passe doit contenir au moins ${n} caractères.`;
 }
 
+const messageVide = 'Le mot de passe ne peut pas être vide.';
+
 beforeEach(() => {
 	passwordPolicy.setPasswordMinLength(12);
 	postMock.mockResolvedValue({});
@@ -138,6 +142,28 @@ describe('utilisateurs — longueur minimale réglée (#2069)', () => {
 		expect(postMock).not.toHaveBeenCalled();
 	});
 
+	it('réglé à 16 : 12, 13 et 14 caractères sont refusés (réinitialisation)', async () => {
+		passwordPolicy.setPasswordMinLength(16);
+		await ouvrirReinit();
+		for (const n of [12, 13, 14]) {
+			await tenterReinit('a'.repeat(n));
+			await waitFor(() => expect(document.querySelector('#reset-error')?.textContent).toBe(messageLongueur(16)));
+		}
+		expect(putMock).not.toHaveBeenCalled();
+	});
+
+	it('mot de passe fait d’espaces : refusé comme vide, à la création et à la réinitialisation', async () => {
+		const r = await ouvrirCreation();
+		await tenterCreation(r, ' '.repeat(12));
+		await waitFor(() => expect(document.querySelector('#create-error')?.textContent).toBe(messageVide));
+		expect(postMock).not.toHaveBeenCalled();
+		cleanup();
+		await ouvrirReinit();
+		await tenterReinit(' '.repeat(12));
+		await waitFor(() => expect(document.querySelector('#reset-error')?.textContent).toBe(messageVide));
+		expect(putMock).not.toHaveBeenCalled();
+	});
+
 	it('points de code : 11 émojis refusés, 12 acceptés (création)', async () => {
 		const r = await ouvrirCreation();
 		await tenterCreation(r, '😀'.repeat(11));
@@ -167,5 +193,14 @@ describe('utilisateurs — longueur minimale réglée (#2069)', () => {
 			),
 		);
 		expect(postMock).not.toHaveBeenCalled();
+	});
+
+	it('valeur de lecture invalide : même constat à la réinitialisation', async () => {
+		passwordPolicy.setPasswordMinLength(129);
+		passwordPolicy.setPasswordMinLength('7');
+		await ouvrirReinit();
+		await tenterReinit('a'.repeat(11));
+		await waitFor(() => expect(document.querySelector('#reset-error')?.textContent).toBe(messageLongueur(12)));
+		expect(putMock).not.toHaveBeenCalled();
 	});
 });

@@ -1,7 +1,7 @@
 // Story 17-4d Pass 1 (PD6) — Tests Vitest du composant ResetPasswordForm.
 //
 // Couvre les transitions d'état : token null/vide → lien invalide sans appel
-// API ; validation locale (12 chars Unicode-safe + correspondance) ; succès →
+// API ; validation locale (longueur réglée Unicode-safe + correspondance) ; succès →
 // CTA login ; 400 INVALID_OR_EXPIRED_TOKEN → bascule lien invalide.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -166,6 +166,11 @@ describe('ResetPasswordForm — longueur minimale réglée (#2069)', () => {
 			expect(desactive(r)).toBe(true);
 			cleanup();
 		}
+	});
+
+	it('mot de passe fait d’espaces : refusé comme au serveur', async () => {
+		const r = await saisir(' '.repeat(12));
+		expect(desactive(r)).toBe(true);
 	});
 
 	it('points de code : 11 émojis refusés, 12 acceptés (réglé à 12)', async () => {

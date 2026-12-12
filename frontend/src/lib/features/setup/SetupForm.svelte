@@ -9,7 +9,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		passwordPolicy,
-		isPasswordLongEnough,
+		isPasswordAcceptable,
 	} from '$lib/shared/utils/password-policy.svelte';
 	import { AlertTriangle, Clock, XCircle } from '@lucide/svelte';
 
@@ -42,8 +42,9 @@
 
 	let usernameValid = $derived(username.trim().length > 0);
 	// CR Pass 1 ECH1-3 — compte en points de code Unicode (comme le backend Rust
-	// `chars().count()`), non en unités UTF-16 : voir `isPasswordLongEnough`.
-	let passwordValid = $derived(isPasswordLongEnough(password, min));
+	// `chars().count()`), non en unités UTF-16 : voir `isPasswordLongEnough`
+	// (un mot de passe fait d'espaces est refusé aussi, comme au serveur).
+	let passwordValid = $derived(isPasswordAcceptable(password, min));
 	let passwordMatch = $derived(password === passwordConfirm);
 	// Story 17-4d (DD-5, durci Pass 1 PD2) : email optionnel — vide OK, sinon
 	// pré-validation client miroir du backend (`isPlausibleEmail`), qui reste

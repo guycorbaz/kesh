@@ -7,7 +7,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		passwordPolicy,
-		isPasswordLongEnough,
+		isPasswordAcceptable,
 	} from '$lib/shared/utils/password-policy.svelte';
 	import { CheckCircle2, Clock, LinkIcon, WifiOff, XCircle } from '@lucide/svelte';
 
@@ -45,7 +45,8 @@
 	let invalidLink = $derived(token === null || token.trim() === '' || rejectedToken);
 
 	// Unicode-safe : code points, pas UTF-16 units (calque SetupForm ECH1-3).
-	let passwordValid = $derived(isPasswordLongEnough(password, min));
+	// Un mot de passe fait d'espaces est refusé aussi, comme au serveur.
+	let passwordValid = $derived(isPasswordAcceptable(password, min));
 	let passwordMatch = $derived(password === passwordConfirm);
 	let formValid = $derived(passwordValid && passwordMatch);
 

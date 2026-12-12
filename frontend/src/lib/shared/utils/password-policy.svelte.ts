@@ -41,3 +41,18 @@ export const passwordPolicy = {
 export function isPasswordLongEnough(password: string, min: number): boolean {
 	return [...password].length >= min;
 }
+
+/**
+ * Miroir de `validate_password` côté serveur : un mot de passe vide ou fait
+ * seulement d'espaces est refusé (400 « ne peut pas être vide »). `\s` couvre
+ * les espaces usuels ; les rares blancs où JS et Rust divergent (p. ex.
+ * U+FEFF) restent jugés par le serveur.
+ */
+export function isPasswordBlank(password: string): boolean {
+	return /^\s*$/u.test(password);
+}
+
+/** Un mot de passe que les écrans laissent partir : non blanc et assez long. */
+export function isPasswordAcceptable(password: string, min: number): boolean {
+	return !isPasswordBlank(password) && isPasswordLongEnough(password, min);
+}
