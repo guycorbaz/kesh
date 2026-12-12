@@ -146,19 +146,35 @@ async fn forger(
     montant: Option<Decimal>,
     status: &str,
 ) {
-    sqlx::query("UPDATE vat_returns SET rf_reference = ?, amount_due = ?, status = ? WHERE id = ?")
-        .bind(rf)
-        .bind(montant)
-        .bind(status)
-        .bind(id)
-        .execute(pool)
-        .await
-        .unwrap();
+    // Un statut `reopened` exige ses colonnes de réouverture
+    // (`chk_vat_returns_reopened`).
+    sqlx::query(
+        "UPDATE vat_returns SET rf_reference = ?, amount_due = ?, status = ?, \
+         reopened_at = IF(? = 'reopened', '2027-01-21 08:00:00', reopened_at), \
+         reopened_by = IF(? = 'reopened', created_by, reopened_by), \
+         reopen_reason = IF(? = 'reopened', 'Motif fictif', reopen_reason) WHERE id = ?",
+    )
+    .bind(rf)
+    .bind(montant)
+    .bind(status)
+    .bind(status)
+    .bind(status)
+    .bind(status)
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
-/// Une écriture propre de 81.00 (`D 2000 / C 1000`) au 20.01.2027 — le
-/// paiement, par le vrai chemin.
+/// Un montant distinct par écriture (la règle anti-doublon refuse deux
+/// écritures identiques le même jour).
+static ECRITURES: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Une écriture propre de 81.00 (puis 82.00…) (`D 2000 / C 1000`) au
+/// 20.01.2027 — le paiement, par le vrai chemin.
 async fn ecriture(pool: &MySqlPool, s: &SeededCompany) -> i64 {
+    let montant =
+        dec!(81.00) + Decimal::from(ECRITURES.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
     let ligne = |account_id: i64, debit: Decimal, credit: Decimal| NewJournalEntryLine {
         account_id,
         debit,
@@ -178,8 +194,8 @@ async fn ecriture(pool: &MySqlPool, s: &SeededCompany) -> i64 {
             description: "Paiement TVA fictif".into(),
             project_id: None,
             lines: vec![
-                ligne(s.accounts["2000"], dec!(81.00), dec!(0)),
-                ligne(s.accounts["1000"], dec!(0), dec!(81.00)),
+                ligne(s.accounts["2000"], montant, dec!(0)),
+                ligne(s.accounts["1000"], dec!(0), montant),
             ],
         },
     )
@@ -362,16 +378,18 @@ async fn t9_find_payable_est_bornee(pool: MySqlPool) {
     let s = monter(&pool).await;
     let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
     forger(&pool, v.id, None, Some(dec!(1.00)), "filed").await;
-    // `VAT_PAYABLE_LIMIT` + 1 lignes forgées par copie de la ligne déposée,
-    // en remplacées (la contrainte d'unicité ne vise que la version courante).
+    // `VAT_PAYABLE_LIMIT` lignes de plus, forgées par copie de la ligne déposée,
+    // en rectificatifs remplacés (la contrainte d'unicité ne vise que la version
+    // courante ; un `initial` n'a que la révision 1).
     for k in 0..VAT_PAYABLE_LIMIT {
         sqlx::query(
             "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
              revision, status, method, periodicity, consideration, figures, rounding_5ct, \
              amount_due, filed_at, filed_by, version, created_at, created_by) \
-             SELECT company_id, year, period, period_start, period_end, kind, revision + ? + 1, \
-             'superseded', method, periodicity, consideration, figures, rounding_5ct, \
-             amount_due, filed_at, filed_by, 1, created_at, created_by FROM vat_returns WHERE id = ?",
+             SELECT company_id, year, period, period_start, period_end, 'correction', \
+             revision + ? + 1, 'superseded', method, periodicity, consideration, figures, \
+             rounding_5ct, amount_due, filed_at, filed_by, 1, created_at, created_by \
+             FROM vat_returns WHERE id = ?",
         )
         .bind(k)
         .bind(v.id)

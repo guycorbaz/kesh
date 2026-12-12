@@ -700,10 +700,10 @@ async fn t17_les_refus_par_proposition(pool: MySqlPool) {
     let autre_retour: i64 = sqlx::query_scalar(
         "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
          revision, status, method, periodicity, consideration, figures, rounding_5ct, amount_due, \
-         version, created_at, created_by) \
+         filed_at, filed_by, version, created_at, created_by) \
          SELECT ?, year, period, period_start, period_end, kind, revision, status, method, \
-         periodicity, consideration, figures, rounding_5ct, amount_due, 1, created_at, created_by \
-         FROM vat_returns WHERE id = ? RETURNING id",
+         periodicity, consideration, figures, rounding_5ct, amount_due, filed_at, filed_by, 1, \
+         created_at, created_by FROM vat_returns WHERE id = ? RETURNING id",
     )
     .bind(b_id)
     .bind(du)
