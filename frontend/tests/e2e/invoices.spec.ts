@@ -301,9 +301,9 @@ test.describe('Factures — suspension & historique sur la fiche (21-6c)', () =>
 	): Promise<void> {
 		const ctx = await authedApiContext(page);
 		try {
-			// #421 : la route refuse une date d'envoi future, comparée à l'heure
-			// UTC ; un midi fixe était futur avant 12:00 UTC. Une heure avant
-			// l'appel est passée à toute heure.
+			// #421 : la route refuse une date d'envoi d'un jour de Zurich à venir ;
+			// un midi fixe pouvait être futur. Une heure avant l'appel est passée
+			// à toute heure.
 			const sentAt = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19);
 			const res = await ctx.post(`/api/v1/invoices/${invoiceId}/reminders/manual`, {
 				// #249 : sentAt = NaiveDateTime (jamais date nue).
