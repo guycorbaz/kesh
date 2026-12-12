@@ -1,6 +1,6 @@
 # Story tva4b-2 — L'écriture de décompte dans la concordance et comme pièce
 
-Status: in-progress
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-4b-comptabiliser`
 (tête 61cf2ecb7, kickoff ; le code de `crates/`, `frontend/` et `docs/` y est celui de 75f6a73c5 : Epics 81, 82,
@@ -850,7 +850,11 @@ rougit que sous M5). `kesh-db`, `kesh-report`, `kesh-api` : tests écrits avec l
   **5229**, inchangé.
 - `place.sh 1 nextest.sh 2 complet-1` (suite complète, profil ci, commit `4c06ac9f0`) : **8911 passés, 0 échec, 28
   ignorés** ; G33 (g) verte ; les 33 tests neufs ou touchés passés (relevé nominatif au journal).
-- Au dernier commit de code (`c7a730cf8`) : voir l'entrée finale du Change Log.
+- **Au dernier commit de code** (arbre de `2963fa00d`, code identique à `c7a730cf8`, cible cargo recréée à froid) :
+  `place.sh 1 nextest.sh 2 final` (suite complète, profil ci) : **8911 passés, 0 échec, 28 ignorés** (1605 s),
+  `ecritures_de_decompte_filtre_de_societe` compris ; `front.sh 2 final` : `svelte-check` **0 erreur** (31
+  avertissements préexistants, 5 fichiers hors périmètre), `lint-i18n-ownership` vert, Vitest **8925/8925** (507
+  fichiers), `build` vert.
 - E2E Playwright : **non lancé** — aucun écran ni spec ne change (règle de la consigne).
 
 ### File List
@@ -957,3 +961,6 @@ rougit que sous M5). `kesh-db`, `kesh-report`, `kesh-api` : tests écrits avec l
   celui de `4c06ac9f0` (8911/8911) ; `c7a730cf8` n'ajoute qu'un cas au test 10, vu vert seul par le binaire ciblé
   `vat_concordance_repository` (8 tests, sous mutation : 1 rouge attendu ; sans mutation, non rejoué). Statut laissé à
   `in-progress` jusqu'à ces deux gates.
+- 2026-12-12 — **Gates finaux** au dernier commit de code (reprise après la remontée du disque, cible recréée) :
+  nextest complète **8911/8911** (28 ignorés) ; `front.sh 2 final` vert (check 0 erreur, lint i18n, Vitest
+  8925/8925, build). Statut passé à `review`.
