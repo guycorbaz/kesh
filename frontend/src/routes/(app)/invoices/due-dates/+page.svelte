@@ -7,7 +7,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Download } from '@lucide/svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import * as Table from '$lib/components/ui/table';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
@@ -272,7 +273,17 @@
 		limit;
 		offset;
 		syncUrl();
-		load();
+		// Story 98-8 (#2060) : un tri rend le focus à son bouton une fois la liste relue (le
+		// tableau, masqué pendant la relecture, a été remonté). La mémoire se prend et se vide
+		// au départ de la lecture : une autre lecture lancée ensuite (filtre, page) trouve `null`,
+		// et `load()` rend `false` pour la lecture supplantée.
+		const col = sortFocusCol;
+		sortFocusCol = null;
+		void load().then(async (ok) => {
+			if (!ok || !col) return;
+			await tick();
+			document.querySelector<HTMLElement>(`[data-testid="${col}"]`)?.focus();
+		});
 	});
 
 	function onSearchInput(e: Event) {
@@ -284,7 +295,27 @@
 		}, 300);
 	}
 
+	/**
+	 * `data-testid` du bouton d'en-tête trié, à refocaliser après la relecture. Un `let`
+	 * ordinaire, jamais un `$state` : l'`$effect` de chargement la lirait, et la vider le
+	 * relancerait (une lecture de trop).
+	 */
+	let sortFocusCol: string | null = null;
+	const SORT_TESTID: Partial<Record<InvoiceSortBy, string>> = {
+		Date: 'due-dates-sort-date',
+		DueDate: 'due-dates-sort-due-date',
+		ContactName: 'due-dates-sort-contact',
+		TotalTtc: 'due-dates-sort-total',
+	};
+
+	/** Le sens du tri affiché sur une colonne, `null` si la liste est triée autrement. */
+	function sortOf(col: InvoiceSortBy): 'asc' | 'desc' | null {
+		if (sortBy !== col) return null;
+		return sortDirection === 'Asc' ? 'asc' : 'desc';
+	}
+
 	function toggleSort(col: InvoiceSortBy) {
+		sortFocusCol = SORT_TESTID[col] ?? null;
 		if (sortBy === col) {
 			sortDirection = sortDirection === 'Asc' ? 'Desc' : 'Asc';
 		} else {
@@ -556,20 +587,37 @@
 	<table class="w-full border-collapse text-sm">
 		<thead>
 			<tr class="border-b border-border text-left">
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('Date')}>
+				<Table.SortHead
+					direction={sortOf('Date')}
+					onsort={() => toggleSort('Date')}
+					data-testid="due-dates-sort-date"
+				>
 					{i18nMsg('due-dates-column-date', 'Date')}
-				</th>
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('DueDate')}>
+				</Table.SortHead>
+				<Table.SortHead
+					direction={sortOf('DueDate')}
+					onsort={() => toggleSort('DueDate')}
+					data-testid="due-dates-sort-due-date"
+				>
 					{i18nMsg('due-dates-column-due-date', 'Échéance')}
-				</th>
+				</Table.SortHead>
 				<th class="py-2 pr-2">N°</th>
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('ContactName')}>
+				<Table.SortHead
+					direction={sortOf('ContactName')}
+					onsort={() => toggleSort('ContactName')}
+					data-testid="due-dates-sort-contact"
+				>
 					{i18nMsg('due-dates-column-contact', 'Client')}
-				</th>
+				</Table.SortHead>
 				<!-- Story 90-1 (#1874) : la colonne montre le TTC, elle trie sur lui. -->
-				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalTtc')}>
+				<Table.SortHead
+					direction={sortOf('TotalTtc')}
+					onsort={() => toggleSort('TotalTtc')}
+					align="right"
+					data-testid="due-dates-sort-total"
+				>
 					{i18nMsg('due-dates-column-total', 'Total TTC')}
-				</th>
+				</Table.SortHead>
 				<th class="py-2 pr-2 text-right">
 					{i18nMsg('due-dates-column-amount-due', 'Reste dû')}
 				</th>
@@ -579,7 +627,7 @@
 				<th class="py-2 pr-2">
 					{i18nMsg('due-dates-column-paid-at', 'Payée le')}
 				</th>
-				<th class="py-2 pr-2 text-right">Actions</th>
+				<th class="py-2 pr-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
