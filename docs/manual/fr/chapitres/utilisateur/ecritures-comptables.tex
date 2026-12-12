@@ -396,7 +396,7 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
     \item Période (date début / date fin).
     \item Compte (un ou plusieurs).
     \item Montant (>=, <=). Depuis la version~0.19.1, une borne se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq. Une borne ambiguë ou illisible \textbf{n'est pas appliquée}~: le message sous le champ le dit, la liste s'affiche sans elle et le champ garde votre saisie~; un lien enregistré qui porte une telle borne s'ouvre de même. Avant, \texttt{1.250} filtrait à un franc vingt-cinq sans avertissement, et \texttt{1'250} vidait la liste sans le dire.
-    \item Libellé (recherche full-text).
+    \item Libellé (recherche par mots).
     \item Référence externe.
     \item Statut (brouillon / validée / annulée).
 \end{itemize}
@@ -417,6 +417,6 @@ dernier résultat, sans message. Si vous quittez le champ sur une date incomplè
 date du filtre.
 
 \begin{keshtip}
-La recherche full-text utilise l'index MariaDB FULLTEXT. Pour rechercher un mot incomplet, ajoutez \texttt{*} : \texttt{Marc*} matche \texttt{Marcel}, \texttt{Marcus}, \texttt{Marchand}.
+La recherche du libellé se fait par mots. Le début du dernier mot suffit, dès la première lettre~: \texttt{Marc} trouve \texttt{Marcel}, \texttt{Marcus} et \texttt{Marchand}~; il est inutile d'ajouter \texttt{*}. Dans le libellé, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots. Une recherche retrouve aussi les écritures dont le libellé contient l'un des mots du terme.
 \end{keshtip}
 

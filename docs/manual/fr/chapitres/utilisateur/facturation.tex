@@ -50,6 +50,7 @@ Rien à faire~: chaque geste change l'état.
     \item Quand vous supprimez la seule facture de la dernière page, la liste revient à la page d'avant au lieu de rester vide. % R465
     \item Le bouton \emph{Nouvelle facture}, avec un «~+~», est à droite du titre, sur la même ligne. % R466
     \item Sans facture à montrer, que des filtres soient posés ou non, la liste le dit dans un cadre à bord pointillé~: « Aucune facture. » % R467
+    \item La recherche de la liste lit le nom du client, le numéro de facture et les conditions de paiement. Dans le nom du client, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~; dans le numéro et les conditions de paiement, le texte est cherché tel quel~: un «~\%~» retrouve donc «~2~\%~escompte~». Le nom retrouve aussi les factures dont le client contient l'un des mots du terme. % R1255
 \end{itemize}
 
 %%── 2 ──
@@ -764,6 +765,7 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
     \item La fiche d'une facture validée porte la même pastille. % R461
     \item \emph{Régler} ouvre le dialogue de règlement, pré-rempli au reste dû, modifiable pour un acompte. % R262
     \item Une facture aux rappels suspendus reste dans l'échéancier. % R264
+    \item La même recherche que celle de la liste des factures s'applique à l'échéancier, à ses totaux du haut et à son export CSV. % R1256
 \end{itemize}
 
 %%── 25 ──
