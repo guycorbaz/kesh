@@ -1078,3 +1078,19 @@ Outillage et documentation :
   mutation M9 survivante). Gate ciblé vert ; 19 mutations jouées et tuées (M17 non jouable, M18 au contrôle de
   l'orchestrateur) ; captures du PDF faites, captures de l'écran à prendre avec l'E2E. Gate complet et E2E complet à
   l'orchestrateur. Aucune décision de Guy ni de l'orchestrateur rouverte.
+- 2026-12-12 — **remédiation de la revue de code P1** (Opus 5.5 ; 0/0/4/7). Commits `1c3c275fa` (tests : M1, M4, L1),
+  `414746fee` (L2, L5, L6, L7), `ce0158394` (documentation : M2, L3). **M1** : `ac5` et `ac6` exigent sur la page 2 le
+  titre, le numéro et les deux noms au-dessus du séparateur ; la mutation « en-tête court seulement si `page.tableau` »
+  les fait rougir (2 rouges, journal `mutation-M1.log`), restaurée. **M2** : le ⚠️ de `api-external.md` est retiré,
+  l'extension est un ajout (« prochaine release planifiée »), l'historique de la v0.20.0 est rétabli. **M3** : captures
+  de l'écran et spec `invoice-validation-pdf.spec.ts` rejouée seule (verte), sur une base jetable, dans
+  `kesh-gate-logs/fix1374/captures/ecran-*.png` (refus D9 à la validation, message neutre au téléchargement d'une
+  facture et d'un avoir) ; l'E2E complet reste à l'orchestrateur. **M4** : trois tests HTTP (dix lignes figées sur deux
+  pages ; avoir de soixante lignes ; refus D9 de l'avoir). **L1** plancher de la dernière page d'un avoir ; **L2**
+  `kesh_qrbill::premiere_ligne_imprimee` ; **L3** « une page en offre 44 » au manuel ; **L4** journaux sans diff,
+  retenu pour l'avenir ; **L5** limite écrite au doc-comment ; **L6** `fin_tassee` / `fin_reservee` ; **L7** test de la
+  hauteur mesurée au PDF en (B) et (C). Gate ciblé : fmt, clippy `-D warnings` (qrbill, api), nextest `kesh-qrbill` 172
+  verts, binaires `invoice_pdf_e2e`, `invoice_frozen_pdf_e2e`, `invoice_validation_pdf_e2e` 69 verts, test de
+  l'extrait vert ; manuel construit hors dépôt, phrase vérifiée au PDF aplati. **D5** (chevauchement préexistant des
+  conditions et du bloc de rappel) : la fiche ne cite aucune issue ; à ouvrir par l'orchestrateur après contrôle de
+  doublon.
