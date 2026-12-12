@@ -644,7 +644,8 @@ async fn la_ligne_marquee_porte_l_echeance_absolue_et_non_n(pool: MySqlPool) {
 /// deux sessions sont créées. Un autre utilisateur a la sienne. Une entrée d'une
 /// autre action du même utilisateur n'empêche pas l'écriture (le filtre sur
 /// l'action). À 30 minutes, aucune nouvelle entrée ; à 61 minutes, une nouvelle
-/// entrée s'écrit (la durée de la fenêtre, des deux côtés).
+/// entrée s'écrit. Le test borne la fenêtre entre 30 et 61 minutes ; il ne
+/// prouve pas sa durée exacte (60 minutes).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn connexions_marquees_en_boucle_une_seule_entree_d_audit(pool: MySqlPool) {
     let rita = create_user(&pool, "rita", Role::Comptable).await;
