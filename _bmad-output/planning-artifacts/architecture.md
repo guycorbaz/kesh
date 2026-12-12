@@ -267,7 +267,7 @@ Dev :   Navigateur → Vite :5173 (hot reload) → proxy /api/* → Axum :3000
 - `kesh-core` n'a aucune dépendance sur les autres crates internes
 - `kesh-db` dépend de `kesh-core` (types métier)
 - `kesh-api` dépend de `kesh-core`, `kesh-db`, `kesh-i18n`, `kesh-reconciliation`
-- `kesh-reconciliation` dépend de `kesh-core`, `kesh-db`
+- `kesh-reconciliation` dépend de `kesh-core`, `kesh-db`, `kesh-qrbill` (lecture de la QRR, story 72-0 : l'algorithme de la référence QR n'est écrit qu'une fois ; l'arête était déjà au graphe par `kesh-db`)
 - `kesh-report` dépend de `kesh-core`, `kesh-db` (et non de `kesh-i18n` : ses libellés lui sont fournis ; relevé à la revue P2 du correctif `fix-pdf-rapports-mise-en-page`, 2026-11-18)
 - `kesh-report` dépend aussi de `kesh-qrbill`, pour la seule table des chasses d'Helvetica (`largeur_mm`, engendrée et vérifiée par `scripts/engendrer-largeurs-helvetica.py`) qui aligne à droite les montants de ses PDF (correctif `fix-pdf-rapports-mise-en-page`, 2026-11-18) : une métrique de police partagée plutôt que dupliquée, non une couche de rendu partagée — chaque crate garde son propre PDF (décision 12) ; l'arête était déjà au graphe par `kesh-db`. À déplacer dans un crate de métriques commun le jour où un PDF embarque une autre police (#943)
 - `kesh-seed` dépend de `kesh-core`, `kesh-db`

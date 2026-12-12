@@ -10,9 +10,14 @@
 //!   solde une facture réglée en partie porte ce reste, pas le TTC — et
 //!   encore moins le HT `invoice.total_amount` (#246). Le crate restant pur
 //!   (pas d'accès DB), le caller fournit ce montant dans le tuple candidat.
-//! - **Référence** (0.40) : `1.0` si containment bidirectionnel post
-//!   normalisation `coalesce(reference, end_to_end_id, transaction_id)`
-//!   vs `invoice.invoice_number`, `0.5` si common prefix ≥ 4 chars
+//! - **Référence** (0.40) : sur `coalesce(reference, end_to_end_id,
+//!   transaction_id)`. Si c'est une **référence QR valide** (blancs retirés,
+//!   27 chiffres, contrôle juste — `kesh_qrbill::validation::read_qrr`, Story
+//!   72-0, #2076) : `1.0` si et seulement si c'est la QRR Kesh de type facture
+//!   de **cette** facture (même société, même identifiant), `0.0` sinon —
+//!   jamais de comparaison au numéro. Sinon, règle de repli : `1.0` si
+//!   containment bidirectionnel post normalisation vs
+//!   `invoice.invoice_number`, `0.5` si common prefix ≥ 4 chars
 //!   bidirectionnel, sinon `0.0`.
 //! - **Contact** (0.10) : `1.0` si substring bidirectionnel sur
 //!   `tx.counterparty_name` ↔ `contact.name` post normalisation,
@@ -47,6 +52,7 @@ use kesh_db::entities::contact::Contact;
 use kesh_db::entities::invoice::Invoice;
 use kesh_db::entities::supplier_invoice::SupplierInvoice;
 use kesh_db::repositories::reconciliation::{PayableDocument, imputation_order};
+use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use rust_decimal::Decimal;
 
 /// Un document que [`propose_matches`] sait noter : une facture client ou une
@@ -54,9 +60,13 @@ use rust_decimal::Decimal;
 ///
 /// Le montant et le contact se notent de la même façon pour les deux ; seule
 /// la **référence** diffère :
-/// - [`Invoice`] garde **exactement** la règle d'avant la story — containment
-///   bidirectionnel de `coalesce(reference, end_to_end_id, transaction_id)`
-///   contre `invoice_number`, demi-score si préfixe commun ≥ 4 ;
+/// - [`Invoice`] : si `coalesce(reference, end_to_end_id, transaction_id)` est
+///   une référence QR valide (Story 72-0, #2076), `1.0` pour la seule facture
+///   que désigne la QRR Kesh de type facture (société et identifiant), `0.0`
+///   pour toute autre — une QRR d'un autre type, d'une autre société ou d'un
+///   autre créancier ne désigne aucune facture client ; sinon, la règle d'avant
+///   la Story 30-1b, inchangée — containment bidirectionnel contre
+///   `invoice_number`, demi-score si préfixe commun ≥ 4 ;
 /// - [`SupplierInvoice`] : le **maximum de deux égalités normalisées** contre
 ///   la même valeur de la transaction — la référence de paiement
 ///   (`payment_reference`, QRR/SCOR à l'import d'un QR, texte libre à la
@@ -75,12 +85,30 @@ pub trait MatchableDocument: PayableDocument {
 
 impl MatchableDocument for Invoice {
     fn reference_score(&self, tx: &BankTransaction) -> f64 {
-        reference_score(
+        let (tx_ref, tx_eid, tx_tid) = (
             tx.reference.as_deref(),
             tx.end_to_end_id.as_deref(),
             tx.transaction_id.as_deref(),
-            self.invoice_number.as_deref(),
-        )
+        );
+        // Story 72-0 (#2076, D2) : une QRR valide se juge par son identité,
+        // jamais par containment ni préfixe — `read_qrr` retire les blancs et
+        // contrôle la QRR, une seule fois.
+        match read_qrr(coalesce(tx_ref, tx_eid, tx_tid)) {
+            QrrReading::NotAQrr => {
+                reference_score(tx_ref, tx_eid, tx_tid, self.invoice_number.as_deref())
+            }
+            QrrReading::ValidOther => 0.0,
+            QrrReading::Kesh(q) => {
+                if q.kind == KeshQrrKind::Invoice
+                    && i64::try_from(q.company_id) == Ok(self.company_id)
+                    && i64::try_from(q.document_id) == Ok(self.id)
+                {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+        }
     }
 }
 
@@ -1032,7 +1060,7 @@ mod tests {
         let head = chars.len() % 5;
         let mut out = String::new();
         for (i, c) in chars.iter().enumerate() {
-            if i > 0 && (i + 5 - head) % 5 == 0 {
+            if i > 0 && (i + 5 - head).is_multiple_of(5) {
                 out.push(sep);
             }
             out.push(*c);

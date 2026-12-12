@@ -173,17 +173,78 @@ pub fn validate_qrr(qrr: &str) -> Result<(), QrBillError> {
     Ok(())
 }
 
-/// Build a QRR from a customer reference + invoice id.
+/// Le **type de pièce** que portent les six premiers chiffres d'une QRR Kesh
+/// (Story 72-0, D3).
 ///
-/// Strategy: format = `{7-digit zero-padded company_id}{13-digit zero-padded invoice_id}`
-/// → 20-digit significant body + 6 leading-zero padding = 26 digits + 1 check digit = 27.
-pub fn build_qrr(company_id: u64, invoice_id: u64) -> Result<String, QrBillError> {
+/// Une QRR Kesh s'écrit `{type:6}{société:7}{pièce:13}{contrôle:1}` (27
+/// chiffres). Le type `000000` est celui de toutes les QRR imprimées avant la
+/// story : elles restent valables et reconnues, à l'octet près. Un autre
+/// préfixe ne se lit pas comme une QRR Kesh ([`QrrReading::ValidOther`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeshQrrKind {
+    /// Facture client, préfixe `000000` (celui de [`build_qrr`]).
+    Invoice,
+    /// Relevé de compte client, préfixe `000001` : réservé, construit et lu
+    /// mais encore émis par aucun document.
+    Statement,
+}
+
+impl KeshQrrKind {
+    /// Les six premiers chiffres de la QRR.
+    fn prefix(self) -> &'static str {
+        match self {
+            KeshQrrKind::Invoice => "000000",
+            KeshQrrKind::Statement => "000001",
+        }
+    }
+
+    /// Le type d'un préfixe de six chiffres, lu **en entier** ; `None` pour un
+    /// préfixe inconnu.
+    fn from_prefix(prefix: &str) -> Option<Self> {
+        [KeshQrrKind::Invoice, KeshQrrKind::Statement]
+            .into_iter()
+            .find(|k| k.prefix() == prefix)
+    }
+}
+
+/// Une QRR Kesh relue par [`read_qrr`] : type de pièce, société, identifiant
+/// de la pièce (tous deux non nuls).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeshQrr {
+    pub kind: KeshQrrKind,
+    pub company_id: u64,
+    pub document_id: u64,
+}
+
+/// Ce que [`read_qrr`] lit dans une valeur (Story 72-0, D7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QrrReading {
+    /// Pas une QRR valide (longueur, chiffres ou contrôle faux, texte libre).
+    NotAQrr,
+    /// QRR valide ([`validate_qrr`]) qui n'est pas une QRR Kesh lisible : type
+    /// inconnu, société ou identifiant nuls (QRR d'un autre créancier, par
+    /// exemple).
+    ValidOther,
+    /// QRR Kesh : type, société, identifiant.
+    Kesh(KeshQrr),
+}
+
+/// Construit une QRR Kesh typée : `{type:6}{société:7}{pièce:13}` puis le
+/// chiffre de contrôle modulo 10 récursif (27 chiffres).
+///
+/// Refuse un identifiant nul (une QRR tout-zéro est interdite par SIX), une
+/// société au-delà de 7 chiffres et une pièce au-delà de 13.
+pub fn build_kesh_qrr(
+    kind: KeshQrrKind,
+    company_id: u64,
+    document_id: u64,
+) -> Result<String, QrBillError> {
     // C3 (review pass 1 G2 C) : refuser le QRR tout-zéro — SIX exige des
     // chiffres significatifs non-nuls. Les IDs DB démarrent à 1 dans Kesh,
     // mais une seed/test peut passer 0 par erreur.
-    if company_id == 0 || invoice_id == 0 {
+    if company_id == 0 || document_id == 0 {
         return Err(QrBillError::InvalidQrr(
-            "company_id et invoice_id doivent être > 0 (QRR tout-zéro interdit par SIX)".into(),
+            "company_id et document_id doivent être > 0 (QRR tout-zéro interdit par SIX)".into(),
         ));
     }
     if company_id > 9_999_999 {
@@ -191,15 +252,54 @@ pub fn build_qrr(company_id: u64, invoice_id: u64) -> Result<String, QrBillError
             "company_id {company_id} > 9'999'999 (7 chiffres)"
         )));
     }
-    if invoice_id > 9_999_999_999_999 {
+    if document_id > 9_999_999_999_999 {
         return Err(QrBillError::InvalidQrr(format!(
-            "invoice_id {invoice_id} > 13 chiffres"
+            "document_id {document_id} > 13 chiffres"
         )));
     }
-    let body = format!("000000{:07}{:013}", company_id, invoice_id); // 26 digits
+    let body = format!("{}{:07}{:013}", kind.prefix(), company_id, document_id); // 26 digits
     debug_assert_eq!(body.len(), 26);
     let check = compute_qrr_checksum(&body)?;
     Ok(format!("{}{}", body, check))
+}
+
+/// Build the QRR of a customer invoice: the typed QRR of kind
+/// [`KeshQrrKind::Invoice`] (prefix `000000`).
+///
+/// `build_qrr(c, i) == build_kesh_qrr(KeshQrrKind::Invoice, c, i)`, identical to
+/// the byte to the QRR printed before Story 72-0: `{000000}{7-digit company_id}
+/// {13-digit invoice_id}` + 1 check digit = 27.
+pub fn build_qrr(company_id: u64, invoice_id: u64) -> Result<String, QrBillError> {
+    build_kesh_qrr(KeshQrrKind::Invoice, company_id, invoice_id)
+}
+
+/// Relit une valeur comme une QRR (Story 72-0, D7).
+///
+/// Les blancs (au sens de [`char::is_whitespace`] : espace, U+00A0,
+/// tabulation, saut de ligne) sont retirés **ici, une seule fois** — le
+/// bulletin imprime la QRR par groupes de cinq chiffres ; tout autre caractère
+/// reste et rend [`QrrReading::NotAQrr`]. Puis [`validate_qrr`] : longueur,
+/// chiffres, contrôle. Une QRR valide se lit comme une QRR Kesh si son préfixe,
+/// lu en entier, est un [`KeshQrrKind`] connu et si société et pièce sont non
+/// nulles ; sinon [`QrrReading::ValidOther`].
+pub fn read_qrr(value: &str) -> QrrReading {
+    let compact: String = value.chars().filter(|c| !c.is_whitespace()).collect();
+    if validate_qrr(&compact).is_err() {
+        return QrrReading::NotAQrr;
+    }
+    // `validate_qrr` garantit 27 chiffres ASCII : les tranches et les
+    // conversions ci-dessous ne peuvent échouer.
+    let kind = KeshQrrKind::from_prefix(&compact[..6]);
+    let company_id = compact[6..13].parse::<u64>().unwrap_or(0);
+    let document_id = compact[13..26].parse::<u64>().unwrap_or(0);
+    match kind {
+        Some(kind) if company_id != 0 && document_id != 0 => QrrReading::Kesh(KeshQrr {
+            kind,
+            company_id,
+            document_id,
+        }),
+        _ => QrrReading::ValidOther,
+    }
 }
 
 /// Vérifie qu'une chaîne ne contient que des caractères du jeu de la QR-facture :
@@ -918,7 +1018,7 @@ mod tests {
         let head = chars.len() % 5;
         let mut out = String::new();
         for (i, c) in chars.iter().enumerate() {
-            if i > 0 && (i + 5 - head) % 5 == 0 {
+            if i > 0 && (i + 5 - head).is_multiple_of(5) {
                 out.push(sep);
             }
             out.push(*c);
