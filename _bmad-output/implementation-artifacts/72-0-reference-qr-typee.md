@@ -1,6 +1,6 @@
 # Story 72-0-reference-qr-typee : le rapprochement reconnaît la référence QR des factures clients
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-12 (Opus 5.5), workflow `bmad-create-story`, sur `epic/72-comptes-clients` après le kickoff de
 l'Epic 72 (`d24414c0d`, `main` repris à `81a90d2a5`). Story zéro de l'epic : elle pose le motif de la **référence QR
@@ -260,9 +260,9 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
 
 ## Tâches
 
-- [ ] **T0 — Base.** Branche `story/72-0-reference-qr-typee` depuis `epic/72-comptes-clients` ; relire
+- [x] **T0 — Base.** Branche `story/72-0-reference-qr-typee` depuis `epic/72-comptes-clients` ; relire
   `gh issue view 2076` (lecture seule) ; relire les lignes citées ci-dessus et noter au Dev Agent Record tout écart.
-- [ ] **T1 — Tests rouges d'abord** (commit à part, sortie rouge citée au Dev Agent Record) :
+- [x] **T1 — Tests rouges d'abord** (commit à part, sortie rouge citée au Dev Agent Record) :
   - **Classement** : rouges aujourd'hui, AC 4, 5, 6, 8, 9, 10 ; verts à l'arrivée (non-régression), AC 7 et 11 ;
     caractérisation, AC 9 bis ; AC 1 à 3, échec de compilation.
   - `crates/kesh-reconciliation/src/matching.rs`, module `tests` : AC 4, 5, 6, 8,
@@ -280,9 +280,9 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   - `crates/kesh-api/tests/reconciliation_e2e.rs` : AC 9 (transaction semée ; rouge : la première facture en tête) et
     AC 10 (masquage, côtés proposition et acceptation ; rouge : la règle est proposée) ;
   - `matching.rs`, module `tests` : AC 11, test distinct de l'AC 6.
-- [ ] **T2 — `kesh-qrbill`** : `KeshQrrKind`, `KeshQrr`, `QrrReading`, `build_kesh_qrr`, `read_qrr` (D7) ; `build_qrr` délègue ;
+- [x] **T2 — `kesh-qrbill`** : `KeshQrrKind`, `KeshQrr`, `QrrReading`, `build_kesh_qrr`, `read_qrr` (D7) ; `build_qrr` délègue ;
   doc-comments (`///`) qui disent le type de pièce, D3 et l'identité à l'octet. Ré-export éventuel dans `lib.rs`.
-- [ ] **T3 — `kesh-reconciliation`** : dépendance `kesh-qrbill = { path = "../kesh-qrbill" }` dans `Cargo.toml` (D1) ;
+- [x] **T3 — `kesh-reconciliation`** : dépendance `kesh-qrbill = { path = "../kesh-qrbill" }` dans `Cargo.toml` (D1) ;
   D2 dans `impl MatchableDocument for Invoice`, un `match` sur `read_qrr` appliqué à la valeur brute (aucun retrait de
   blancs ni appel à `validate_qrr` côté `matching.rs`, D7) ; doc-comments du module et du trait. **DRY** : le
   `normalize_iban` de `crates/kesh-reconciliation/src/rules.rs:173-178` est remplacé par
@@ -290,9 +290,9 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   `rules.rs:22-26` et `:166-171` (« réimplémenté inline … pour éviter le coupling transverse ») sont réécrits ; un test
   existant de `rules.rs` sur l'IBAN reste vert sans retouche. Le commit de T3 porte `refs #1512` : l'issue reste
   ouverte (trois copies restent) et son remède, qui regroupe dans `kesh_core`, déplacera aussi cet appel.
-- [ ] **T4 — Tests verts** : AC 1 à 11 (AC 10 dans `reconciliation_e2e.rs`, AC 11 dans `matching.rs`) ; tests existants de `matching.rs`, `validation.rs`, `reconciliation_e2e.rs`,
+- [x] **T4 — Tests verts** : AC 1 à 11 (AC 10 dans `reconciliation_e2e.rs`, AC 11 dans `matching.rs`) ; tests existants de `matching.rs`, `validation.rs`, `reconciliation_e2e.rs`,
   `reconciliation_rules_e2e.rs`, `reconciliation_group_e2e.rs` verts sans retouche.
-- [ ] **T5 — Manuel, API et architecture** (« Toute règle visible s'écrit au manuel »). Règles visibles à écrire :
+- [x] **T5 — Manuel, API et architecture** (« Toute règle visible s'écrit au manuel »). Règles visibles à écrire :
   1. la référence QR d'une facture client désigne **cette** facture : un paiement qui la porte la note pleinement, et
      ne note aucune autre facture par la référence ;
   2. la comparaison au numéro de facture (contient, ou début commun de quatre caractères) ne vaut **que** pour une
@@ -342,7 +342,7 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   puis `grep -rn -i "invoice_number" crates/kesh-reconciliation/src` (doc-comments). Les PDF des manuels ne se
   régénèrent pas dans la story (§ *Fusions et fichiers communs*) ; la passe de revue lit le `.tex` et le PDF aplati.
   Les manuels DE, IT et EN ne sont pas traduits (CLAUDE.md, 4-ter).
-- [ ] **T6 — Mutations** (appliquée, rouge constaté, restaurée, **fichier touché** après restauration) :
+- [x] **T6 — Mutations** (appliquée, rouge constaté, restaurée, **fichier touché** après restauration) :
   - M1 : `read_qrr` n'appelle plus `validate_qrr` → AC 3 (contrôle faux) rouge ;
   - M2 : D2 ne compare plus `company_id` → AC 6 (autre société) rouge ;
   - M3 : D2 accepte tout type (ignore `kind`) → AC 6 (type relevé) rouge ;
@@ -468,14 +468,84 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   d'epic alignée sur R16 à R18 ; L-2, cas U+00A0 et tabulation à l'AC 3 et mutation M12 ; L-3, décor de l'AC 10
   écartant le préfixe commun de quatre caractères ; L-4, `refs #1512` à T3 et au plan de commit, puce « Hors
   périmètre » nuancée.
+- 2026-12-12 — **Validation terminée en 5 passes.** Tendance : P1 Sonnet 0/0/4/8 → P2 Opus 0/0/1/8 → P3 Sonnet 0/0/2/6 (M-1 recycle M-1 de P2 : variante simple, l'AC 10 s'aligne sur le code) → P4 Opus 0/0/0/4 (corrigés en un lot, `6a43e4a09`) → **P5 Haiku ciblée** 0/0/0/1 : L-5 (parenthèse redondante de l'AC 10), texte seul, corrigé et vérifié par `grep` (« sinon le test ne prouve » : vide), sans passe de plus. Reclassements : aucun. Littéraux de QRR recalculés indépendamment par l'orchestrateur (mod 10 récursif) : tous justes. Statut : `ready-for-dev`.
+- 2026-12-13 — **Développement** (Opus 5.5, `bmad-dev-story`) sur `story/72-0-reference-qr-typee` : tests rouges
+  `7e260e353`, correctif `388a5f32f`, retrait du doublon `normalize_iban` `0e668335a` ; 12 mutations sur 12 tuées ;
+  gate ciblé vert ; gate complet et E2E complet laissés à l'orchestrateur (autre serveur). Statut : `review`. L'entrée
+  « Validation terminée en 5 passes », rangée par erreur sous *File List*, a été remontée ici, au Change Log, sans
+  changement de texte.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.5 (`claude-opus-5-5`), workflow `bmad-dev-story`, 2026-12-12 et 2026-12-13.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/e72/` :
+- `72-0-build-red.log`, `72-0-red.log` — tests rouges ;
+- `72-0-green.log`, `72-0-clippy2.log` — gate ciblé vert ;
+- `72-0-mutations/` — `M0-base.log`, `M1` à `M12` (`.diff` et `.log`), `M99-apres-restauration.log`,
+  `SYNTHESE.md`, scripts `run.sh` et `run2.sh` ;
+- `72-0-manuel/` — copie hors dépôt du manuel, `make.log`, `make-fr.log`, `user-manual.txt` (PDF aplati).
 
 ### Completion Notes List
 
+- **T0.** `gh issue view 2076` : OPEN, `bug`, `triage`, `P2`, milestone **v0.27.1** (la fiche disait « Plus tard » :
+  le rattachement de Guy du 2026-12-12 au soir est passé depuis). Lignes citées relues : `invoice_pdf_service.rs:443`
+  (`build_qrr`), `validation.rs:176-204`, `matching.rs:76-85` et `:231-256`, `rules.rs:166-178` — conformes.
+- **T1 — rouge** (`72-0-red.log`, à `7e260e353`) : `Summary 154 tests run: 148 passed, 6 failed` — rouges
+  `a_kesh_qrr_designates_its_invoice_among_equal_amounts` (AC 4 : la 10 en tête), `…no_longer_scores_an_invoice_number_found_in_its_digits`
+  (AC 5 : `[(7, 1.0), (8, 0.5), (9, 1.0), (314, 0.0)]`), `a_valid_qrr_that_is_not_this_invoice_scores_zero` (AC 6 :
+  `[(314, 1.0)]` pour la QRR d'une autre société), `a_kesh_qrr_is_read_through_the_fallbacks_and_with_blanks` (AC 8),
+  `a_payment_with_the_qr_reference_is_proposed_on_the_designated_invoice` (AC 9 : `candidates[0]` = la première
+  facture) et `a_qr_reference_masks_a_rule_for_a_slightly_overpaid_invoice` (AC 10 : la règle est proposée). AC 1 à 3 :
+  `kesh-qrbill (lib test)` ne compile pas (26 erreurs, `build_kesh_qrr`, `read_qrr`, `KeshQrrKind`, `KeshQrr`,
+  `QrrReading` introuvables). Verts dès l'arrivée : AC 9 bis (`a_qr_reference_lands_in_reference_with_or_without_blanks`,
+  caractérisation), AC 11 (`a_qrr_designating_nothing_adds_no_candidate`) et `qrr_literals_agree_with_build_qrr`.
+- **T4 — vert** (`72-0-green.log`, arbre de `388a5f32f`) : lib de `kesh-qrbill` et de `kesh-reconciliation` plus
+  `camt053_tests` : `452 tests run: 452 passed, 1 skipped` ; `reconciliation_e2e` entier : `146 tests run: 146 passed,
+  1 skipped`. Clippy y a relevé `manual_is_multiple_of` dans l'utilitaire de test `grouped` (deux copies), corrigé ;
+  puis `cargo fmt --check` et `cargo clippy --workspace --all-targets -- -D warnings` verts (`72-0-clippy2.log`), et
+  les deux lib rejouées : `265 passed` (`M0-base.log`, puis `M99-apres-restauration.log`). `reconciliation_rules_e2e`
+  et `reconciliation_group_e2e`, nommés par T4, **n'ont pas tourné** : ils vont au gate complet.
+- **T6.** 12 mutations sur 12 tuées, chacune restaurée par `git checkout --` puis `touch` (tableau :
+  `72-0-mutations/SYNTHESE.md`). Remarque : sous M3, l'AC 11 rougit aussi (la QRR de relevé de la facture 11 la
+  ferait passer en tête) ; ce test, déclaré « de documentation », discrimine donc plus que prévu.
+- **Manuel** : `make user`, puis `make fr`, dans une copie hors dépôt : quatre PDF générés, aucune référence
+  indéfinie ; le PDF aplati (`pdftotext | tr '\n' ' ' | tr -s ' '`) porte chacune des huit règles de T5 (grep d'une
+  phrase par règle, une occurrence chacune). Aucun PDF commité. Grep du symptôme (T5) : plus aucune « référence liée
+  au numéro » ni « liée à son numéro » dans `docs/`, `crates/`, `frontend/src`.
+- **Règle 7 de T5, formulation** : le manuel dit « une autre pièce qu'une facture » et non « un relevé » : aucun
+  document n'émet encore de QRR de relevé, et nommer le relevé promettrait ce que Kesh ne fait pas.
+- **AC 9 bis** : la fixture dérive de `v04_minimal.xml` par remplacement de `<Ref>`, sans fichier neuf —
+  `camt053_golden.rs` exige une référence dorée pour chaque fichier du dossier. Deux documents dérivés (QRR d'un bloc,
+  QRR imprimée entourée de blancs) plutôt que deux entrées d'un même document.
+- **Écarts au mandat.** (1) Les mutations M5 à M12 ont tourné sous `scripts/mem-guard.sh` seul, sans les verrous de
+  la voie base : leurs tests (lib de `kesh-qrbill` et `kesh-reconciliation`) ne touchent pas MariaDB (aucun
+  `#[sqlx::test]` dans ces crates, vérifié par grep) et l'attente du verrou coûtait près de vingt minutes par
+  mutation ; M1 à M4 ont pris les verrous. (2) T7 n'est pas coché : gate complet (exception `kesh-db`, un
+  doc-comment de repository change) et E2E complet reviennent à l'orchestrateur. (3) Écritures par outil :
+  `cargo fmt --all` (reformatage des fichiers touchés), `git checkout --` des mutations ; scripts et journaux sous
+  `kesh-gate-logs/e72/`.
+
 ### File List
-- 2026-12-12 — **Validation terminée en 5 passes.** Tendance : P1 Sonnet 0/0/4/8 → P2 Opus 0/0/1/8 → P3 Sonnet 0/0/2/6 (M-1 recycle M-1 de P2 : variante simple, l'AC 10 s'aligne sur le code) → P4 Opus 0/0/0/4 (corrigés en un lot, `6a43e4a09`) → **P5 Haiku ciblée** 0/0/0/1 : L-5 (parenthèse redondante de l'AC 10), texte seul, corrigé et vérifié par `grep` (« sinon le test ne prouve » : vide), sans passe de plus. Reclassements : aucun. Littéraux de QRR recalculés indépendamment par l'orchestrateur (mod 10 récursif) : tous justes. Statut : `ready-for-dev`.
+
+- `Cargo.lock`
+- `crates/kesh-qrbill/src/validation.rs`
+- `crates/kesh-reconciliation/Cargo.toml`
+- `crates/kesh-reconciliation/src/matching.rs`
+- `crates/kesh-reconciliation/src/rules.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs` (doc-comments)
+- `crates/kesh-db/src/repositories/reconciliation.rs` (doc-comment)
+- `crates/kesh-api/tests/reconciliation_e2e.rs`
+- `crates/kesh-import/tests/camt053_tests.rs`
+- `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`
+- `docs/manual/fr/chapitres/utilisateur/faq-et-depannage-utilisateur.tex`
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/api-external.md`
+- `_bmad-output/planning-artifacts/architecture.md`
+- `_bmad-output/implementation-artifacts/72-0-reference-qr-typee.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
