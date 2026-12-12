@@ -4,7 +4,7 @@ Status: drafted
 
 *Fiche rédigée le 2026-12-12, branche `fix/2069-longueur-mot-de-passe`, partie de `origin/main` à `550077842` (v0.26.1).
 Correctif de comportement, **sans migration**, visé pour la v0.27.0 (milestone de l'issue #2069, bug, P3). Décision de Guy du
-2026-12-12 : les écrans appliquent la longueur réglée ; le manuel (`R1013` de `configuration.tex`) reste tel quel.*
+2026-12-12 : les écrans appliquent la longueur réglée ; R1013 de `configuration.tex` reçoit une demi-phrase (Q3).*
 
 ## Intention
 
@@ -49,48 +49,63 @@ neuve.
   avertissement ⚠️ (CLAUDE.md § *Versions de l'API*). `/health` n'est ni dans OpenAPI ni dans `docs/api-external.md`
   (vérifié : aucun `forgotPasswordEnabled` ni `smtpConfigured` dans ce guide) ; sa description est au manuel d'administration.
 - **Divulgation** : `/health` est déjà public et `forgotPasswordEnabled` y dit déjà une politique d'installation. Le minimum
-  est une borne **basse** dans une plage de 8 à 128, la même pour tous les comptes, et le serveur la dit déjà dans son
-  message de refus à qui tente un mot de passe trop court (`password.rs:121`) ; il ne donne ni la politique de composition,
+  est une borne **basse** dans une plage de 8 à 128, la même pour tous les comptes, et le serveur la dit déjà, sans authentification, dans son
+  message de refus à qui tente un mot de passe trop court : `/setup` valide avant toute lecture de la base, sous limiteur de débit
+  (`routes/setup.rs:100-111`, message de `password.rs:121`). Les autres routes exigent une session, et la récupération valide
+  d'abord le jeton (`auth.rs:1242-1255`) ; il ne donne ni la politique de composition,
   ni une longueur réelle, ni un compte. Le minimum d'un mot de passe n'est pas un secret : le dire d'avance aide l'utilisateur
   et ne permet aucune attaque que la lecture du refus ne permette déjà. À faire figurer en revue (axe sécurité) et dans les
   angles morts.
 
 ### D2 — Un seul point d'entrée côté frontend
 
-- **Store** : `featureFlags` (ou un module voisin de même patron) gagne `passwordMinLength` avec son setter
-  `setPasswordMinLength(value: unknown)`, qui n'accepte qu'un **entier dans 8..128** et ignore le reste (payload non fiable,
-  même doctrine que les deux setters existants). Le nom `featureFlags` ne dit pas « réglage » : au choix du développeur, un
-  module `password-policy.svelte.ts` ; l'essentiel est **un seul** lieu.
+- **Store** : un module dédié `frontend/src/lib/shared/utils/password-policy.svelte.ts` (Q2, retenu par l'orchestrateur : le nom
+  `featureFlags` ne dit pas un réglage numérique) porte `passwordMinLength` et son setter `setPasswordMinLength(value: unknown)`,
+  qui n'accepte qu'un **entier dans 8..128** et ignore le reste (payload non fiable, même doctrine que les deux setters
+  existants) : **une valeur invalide laisse le store inchangé**. Le store vaut **12 (le défaut du serveur)** tant qu'aucune
+  valeur valide n'a été posée (D4) ; l'essentiel est **un seul** lieu.
 - **Lecture** : les deux sites qui lisent `/health` (layout, `pollHealth`) appellent le setter, à côté des deux autres. Ils
   dupliquent déjà le décodage du corps ; **ne pas** refondre ce doublon ici (hors périmètre), mais ne pas le creuser : si le
   développeur voit un helper commun trivial (`applyHealthBody(body)`), il peut l'extraire dans le même geste (DRY) et les
   deux sites en profitent.
 - **Calcul** : une fonction pure `isPasswordLongEnough(password, min)` (comptage en **points de code**, `[...password].length`),
-  utilisée par les trois écrans. Elle remplace les trois `MIN_*` et le `.length` UTF-16 de la page des utilisateurs (P9).
+  utilisée par les trois écrans, qui lui passent la valeur du store. Elle remplace les trois `MIN_*` et le `.length` UTF-16 de la page des utilisateurs (P9).
   Placée dans `frontend/src/lib/shared/utils/` à côté du store.
 
 ### D3 — Les trois écrans
 
-- `SetupForm` et `ResetPasswordForm` : `passwordValid = $derived(isPasswordLongEnough(password, min))` ; le texte d'aide devient
+- `SetupForm` et `ResetPasswordForm` : `passwordValid = $derived(isPasswordLongEnough(password, min))`, `min` étant la valeur
+  du store (jamais `null`, D4) ; le texte d'aide devient
   `i18nMsg('setup-password-min', 'Au moins { $min } caractères.', { min })` (idem `auth-recovery-password-min`). Les deux
   catalogues de chaque locale passent à `… { $min } …` (fr : « Au moins { $min } caractères. », de : « Mindestens { $min }
   Zeichen. », it : « Almeno { $min } caratteri. », en : « At least { $min } characters. »). Le **repli** du code porte lui
-  aussi `{ $min }` (P6 : c'est lui que l'écran affiche avant connexion).
-- Page des utilisateurs : les deux messages (`:106`, `:240`) disent la longueur réglée ; le champ de création et celui de
+  aussi `{ $min }` (P6 : c'est lui que l'écran affiche avant connexion). **Le repli d'erreur de `ResetPasswordForm.svelte:73`**
+  (`i18nMsg('auth-recovery-password-min', 'Au moins 12 caractères.')`) devient `'Au moins { $min } caractères.'` avec `{ min }`,
+  comme l'aide : même clé, même repli, une seule forme sous une clé (gardes `i18n-un-repli-par-cle` et
+  `i18n-repli-divergent-actif`). Le type de `args` (`string | number`) suffit : `min` est toujours un nombre.
+- Page des utilisateurs : les deux messages (`:106`, `:240`) deviennent `` `Le mot de passe doit contenir au moins ${min} caractères.` ``
+  avec la valeur du store (toujours un nombre) ; le champ de création et celui de
   réinitialisation lisent le même store.
 - Le message d'erreur du serveur (`VALIDATION_ERROR`) reste affiché tel quel là où il l'est déjà (`ResetPasswordForm`, `SetupForm`
   `:90`), il dit déjà la bonne longueur.
 
-### D4 — Repli quand la lecture échoue ou n'a pas encore répondu
+### D4 — Repli quand la lecture échoue ou n'a pas encore répondu : 12
 
-Le **serveur reste juge**. Tant que `passwordMinLength` n'est pas connu (réponse absente, 503 sans corps, valeur invalide, ou
-`/health` pas encore revenu au moment où l'écran s'affiche), le store rend `null`. Deux comportements possibles, présentés à la
-question Q1 ; **recommandation : client permissif**, c'est-à-dire qu'avec `null` l'écran n'exige que « non vide et non blanc »
-(comme le premier contrôle de `password.rs:114`) et masque le nombre du texte d'aide, le serveur refusant au besoin avec son
-message. Raison : un repli à 12 **bloque** un administrateur dont le serveur est réglé à 8 et dont `/health` a échoué (il ne
-peut plus soumettre son mot de passe de 9 caractères), alors qu'un repli permissif coûte au pire un aller-retour refusé,
-message à l'appui. La valeur affichée change quand `/health` répond (réactivité `$state`) : aucun test ne doit supposer
-l'ordre d'arrivée.
+**Décision de Guy du 2026-12-12 (Q1) : tant que l'écran n'a pas lu la longueur réglée, il applique 12, la valeur par défaut ;
+le serveur reste juge.** Cette décision **remplace une première réponse** (repli permissif, donnée le même jour) fondée sur une
+prémisse inexacte : la fiche supposait qu'un 503 sans corps laissait le store inconnu, alors que le layout lit le corps quel
+que soit le code de statut (`res.json()` avant `if (!res.ok || …)`, `+layout.svelte`) et que le 503 de Kesh porte les mêmes
+champs. La fenêtre « inconnu » réelle se réduit aux deux premières secondes qui précèdent la réponse, au délai dépassé et à
+l'erreur réseau, cas où la soumission échouerait de toute façon. Seul `pollHealth` ignore le corps d'un 503
+(`api-health.svelte.ts:59`, `if (!res.ok) return;`) : il ne pose rien et le store garde sa valeur.
+
+- Le store vaut **12** à l'initialisation ; le setter ignore toute valeur invalide et ne remet jamais le store « à inconnu ».
+  Les écrans n'ont donc **aucune variante « sans nombre »** : aucune clé neuve, aucun repli distinct, aucun `null` à brancher
+  (types de `args` inchangés).
+- **Angle mort écrit au manuel, non codé** (cas rare, ni comptes ni données faussés : CLAUDE.md § *Les cas rares s'écrivent*) :
+  sur une installation réglée à **moins de 12**, un mot de passe de 8 à 11 caractères saisi dans les deux premières secondes,
+  avant la réponse de `/health`, est refusé par l'écran ; on attend la réponse et l'on resaisit (T8).
+- La valeur affichée change quand `/health` répond (réactivité `$state`) : aucun test ne suppose l'ordre d'arrivée.
 
 ## Critères d'acceptation
 
@@ -106,15 +121,20 @@ store (tests unitaires) ou `KESH_PASSWORD_MIN_LENGTH=N` au démarrage (E2E, test
   l'actuel (« Le mot de passe doit contenir au moins 12 caractères. »).
 - **AC-5 — Points de code, pas unités UTF-16**, sur les trois écrans : réglé à 12, onze émojis refusés, douze acceptés (la page
   des utilisateurs rejoint les deux autres).
-- **AC-6 — La lecture échoue** (pas de champ, valeur non entière, 7, 129, chaîne, `null`) : le store reste inconnu ; l'écran se
-  comporte selon la décision de Q1 (recommandée : permissif, aide sans nombre) ; le serveur refuse ce qui est trop court et son
-  message est montré.
+- **AC-6 — La lecture échoue** (pas de champ, valeur non entière, 7, 129, chaîne, `null`) : **le store reste inchangé** (12 s'il
+  n'a jamais reçu de valeur valide, la valeur précédente sinon) ; l'écran applique cette valeur (décision de Guy du 2026-12-12,
+  D4) : 12 accepté, 11 refusé, aide « 12 » ; le serveur reste juge et son message est montré.
 - **AC-7 — Une seule source** : plus aucune constante de longueur minimale de mot de passe dans le frontend (`grep` de
   `MIN_PASSWORD` et `MIN_PASSWORD_LENGTH` vide hors tests) ; les trois écrans passent par la même fonction.
 - **AC-8 — Les quatre catalogues** portent `{ $min }` pour `setup-password-min` et `auth-recovery-password-min`, aucun « 12 »
-  restant dans ces deux valeurs ; les gardes i18n (`npm run lint-i18n-ownership`, `i18n-keys.test.ts`) passent.
+  restant dans ces deux valeurs ; **aucune clé neuve** ; les gardes i18n (`npm run lint-i18n-ownership`, `i18n-keys.test.ts`,
+  `i18n-un-repli-par-cle`, `i18n-repli-divergent-actif`, `frontend/src/lib/shared/i18n-entrees-a-variables.test.ts`) passent, et
+  les deux clés entrent dans la liste `cas` de « aucun placeholder ne survit au rendu » (`{ min: 12 }`).
 - **AC-9 — Serveur inchangé hors `/health`** : les cinq sites de P2 ne changent pas ; `cargo test` des routes d'authentification
   et d'utilisateurs reste vert sans modification.
+- **AC-10 — `/health` alimente le store, aux deux lecteurs.** Un test du layout racine avec `fetch` simulé (corps
+  `{ …, "passwordMinLength": 8 }`, en 200 puis en 503) montre le store à 8 ; un test de `pollHealth` fait de même en 200. Retirer
+  l'appel du setter dans `+layout.svelte` (ou dans `api-health.svelte.ts`) fait rougir ce test (mutation 9).
 
 ## Tâches (tests d'abord)
 
@@ -122,18 +142,27 @@ store (tests unitaires) ou `KESH_PASSWORD_MIN_LENGTH=N` au démarrage (E2E, test
   égal à la config ; un second cas avec une config réglée (`Config::from_fields_for_test`, `password_min_length` 8 puis 16,
   `config.rs:479-534`). Rouge avant T2.
 - [ ] **T2 — Serveur** : ajouter le champ aux deux branches de `routes/health.rs` ; mettre à jour le commentaire de tête du
-  fichier (un champ de plus dans le contrat).
-- [ ] **T3 — Tests unitaires rouges de la fonction pure et du store** (`password-policy` ou `feature-flags.svelte.test.ts`) :
-  `isPasswordLongEnough` (8, 12, 16, émojis, blanc seul, inconnu), setter qui accepte 8..128 entier et ignore 7, 129, `12.5`,
-  `'12'`, `null`, `undefined`.
+  fichier (un champ de plus dans le contrat) ; commentaire de `routes/setup.rs:11` (« (12) » devient « longueur réglée »).
+- [ ] **T3 — Tests unitaires rouges de la fonction pure et du store** (`password-policy.svelte.test.ts`) :
+  `isPasswordLongEnough` (8, 12, 16, émojis, blanc seul), store initial à 12, setter qui accepte 8..128 entier et **laisse le
+  store inchangé** pour 7, 129, `12.5`, `'12'`, `null`, `undefined` (AC-6, y compris après une première valeur valide).
 - [ ] **T4 — Tests de composants rouges, un fichier par écran** : `SetupForm.test.ts`, `ResetPasswordForm.test.ts`, et un test
   neuf pour la page des utilisateurs (créer, réinitialiser) ; chacun joue AC-2, AC-3, AC-4, AC-5, AC-6 en posant le store avant
-  le rendu. Les cas existants (« < 12 chars », `valid-12-chars-pw` de 17 caractères) restent verts sans retouche.
-- [ ] **T5 — Frontend** : store et fonction pure (D2) ; lecture dans `+layout.svelte` et `api-health.svelte.ts` ; trois écrans
+  le rendu (et le **réinitialise à 12** entre deux cas, voir Piège). **Les cas existants restent verts sans retouche, parce que
+  le store vaut 12 à l'initialisation** (D4) : `SetupForm.test.ts:44` (« submit is disabled when password < 12 chars »,
+  `short-10ch`, 10 caractères, bouton désactivé : vrai à 12) et `ResetPasswordForm.test.ts:47` (`court`, 5 caractères, bouton
+  désactivé : vrai à 12) ne posent pas le store ; `valid-12-chars-pw` (17 caractères) reste valide. Le développeur le
+  **vérifie en les rejouant avant tout autre changement de test**.
+- [ ] **T4-bis — Test du branchement de `/health` (M3)** : test du layout racine (`+layout.svelte`, `fetch` simulé, corps avec
+  `passwordMinLength: 8`, en 200 et en 503) et de `pollHealth` (200) : le store vaut 8. Rouge si l'appel du setter manque
+  (mutation 9). Aucun test unitaire ne couvre aujourd'hui ce câblage pour les flags voisins (`grep` de
+  `forgotPasswordEnabled` sous `*.test.ts` vide) : ce test est neuf, et il ne dépend pas d'un E2E.
+- [ ] **T5 — Frontend** : module `password-policy.svelte.ts` (store à 12, setter, fonction pure, D2) ; lecture dans `+layout.svelte` et `api-health.svelte.ts` ; trois écrans
   (D3), repli (D4) ; supprimer les trois constantes et leurs commentaires « limitation, v0.2 fix » (`SetupForm.svelte:35-39`,
   `ResetPasswordForm.svelte:26-29`) ; corriger la doc de `auth-recovery.api.ts:35` (« ≥ 12 chars » → « ≥ longueur réglée »).
-- [ ] **T6 — Catalogues** : les deux clés, quatre locales (P8) ; recompter `sitesTotal` de `i18n-keys.test.ts` s'il bouge
-  (aucune clé n'est ajoutée ni retirée : il ne devrait pas).
+- [ ] **T6 — Catalogues** : les deux clés, quatre locales (P8) ; ajouter `setup-password-min` et
+  `auth-recovery-password-min` (`{ min: 12 }`) à la liste `cas` de `i18n-entrees-a-variables.test.ts` (« aucun placeholder ne
+  survit au rendu ») ; recompter `sitesTotal` de `i18n-keys.test.ts` s'il bouge (aucune clé ni site neuf : il ne devrait pas).
 - [ ] **T7 — E2E** (`frontend/tests/e2e/users.spec.ts:97`, `setup.spec.ts`, `password-recovery.spec.ts`) : au défaut, rien ne
   change (12 ; mots de passe de 15 à 23 caractères). Un E2E d'un réglage ≠ 12 exigerait un serveur relancé à une autre valeur ;
   **non demandé** (le smoke de la CI ne couvre pas non plus), les AC-2 et AC-3 se prouvent aux tests de composants. Le dire au
@@ -157,6 +186,8 @@ par le développeur avant la remédiation (CLAUDE.md § *Recompter*). Aucun `min
 | `ResetPasswordForm.svelte:26-29`, `:44`, `:73` (repli d'erreur), `:200` | **change** (D3) ; le repli `:73` suit la clé |
 | `users/+page.svelte:17`, `:106`, `:240` | **change** (D3 ; passe aux points de code) |
 | `auth-recovery.api.ts:35` (commentaire « ≥ 12 chars ») | **change** (texte) |
+| `config.rs:702` (`admin_password_len < 12`, mot de passe de `KESH_ADMIN_PASSWORD`), `.env.example:177-178` (« Distinct du KESH_ADMIN_PASSWORD 12 chars »), manuel `configuration.tex:153` R986, `:175` R985, `:242` R907 R1007 (« 12 caractères au moins »), `installation.tex:248` R024, `premier-demarrage.tex:379`, `docs/testing.md:378` | **ne change pas** : règle **distincte**, longueur **fixe de 12** du mot de passe d'amorçage `KESH_ADMIN_PASSWORD`, indépendante de `KESH_PASSWORD_MIN_LENGTH` ; ne **pas** la « corriger » ; ses phrases du manuel restent vraies |
+| `mise-a-jour-de-kesh.tex:718` (« trois écrans gardent 12 en dur ») | **ne change pas** : historique de la 0.13.0, daté ; il sort de l'annexe par la règle des 15 versions |
 | `locales/{fr,de,it,en}-CH/messages.ftl` : `setup-password-min`, `auth-recovery-password-min` (8 lignes) | **change** (`{ $min }`) |
 | `crates/kesh-api/src/routes/setup.rs:11` (commentaire de module « (12) ») | **change** (texte : « longueur réglée ») |
 | `routes/health.rs` | **change** (champ ajouté) |
@@ -165,10 +196,14 @@ par le développeur avant la remédiation (CLAUDE.md § *Recompter*). Aucun `min
 | `SetupForm.test.ts:44` (« < 12 chars »), `:66-140` (`valid-12-chars-pw`), `ResetPasswordForm.test.ts:26,62`, `auth-recovery.api.test.ts:88` | **ne change pas** : valides au défaut, mots de passe longs ; les nouveaux cas s'ajoutent à côté |
 | `frontend/tests/e2e/users.spec.ts:97` (« au moins 12 caractères ») | **ne change pas** : serveur E2E au défaut, message conservé (AC-4) |
 | `frontend/tests/e2e/setup.spec.ts:36,81`, `password-recovery.spec.ts` | **ne change pas** : mots de passe de 15 à 23 caractères |
-| `docs/manual/fr/.../configuration.tex` R915 (variable) et R1013 (portée) | **ne change pas** : deviennent vrais (T8) |
+| `docs/manual/fr/.../configuration.tex` R915 (variable) | **ne change pas** : devient vrai (T8) |
+| `configuration.tex:287` R1013 (portée) | **change** (Q3, décidée) : demi-phrase sur la récupération par e-mail (T8) |
+| `docs/manual/fr/chapitres/utilisateur/premiers-pas.tex:69` (« Un mot de passe compte 12 caractères au moins. Si la personne qui a installé Kesh a fixé un minimum plus élevé… »), `docs/manual/fr/chapitres/administration/premier-demarrage.tex:15` (« mot de passe fort (≥ 12 caractères) ») | **change** (T8) : promesses fausses une fois le correctif livré (réglage à 8 : l'écran accepte 8) ; à écrire « la longueur réglée (12 par défaut) », avec « plus élevé **ou plus bas** » en `premiers-pas.tex:69` |
+| `docs/user-guide/fr/getting-started.md:18` (« mot de passe robuste (≥ 12 caractères) ») | **change** (T8) : même promesse, « la longueur réglée (12 par défaut) » |
 | `docs/manual/fr/.../monitoring-et-logs.tex` (tableau et phrases « cinq champs ») et `installation.tex:207` (exemple de réponse) | **change** (T8) : `/health` gagne un champ |
-| Autres manuels (`de`, `it`, `en`), brochure, fiche technique, site, README | à contrôler par `grep` de `smtpConfigured` et de la longueur ; les traductions des manuels « viendront plus tard » (CLAUDE.md § 4-ter) : ne pas les toucher, le dire |
-| `.env.example`, `docs/testing.md` | **ne change pas** : citent `smtpConfigured`, non le champ neuf ; `.env.example` à relire pour la ligne de `KESH_PASSWORD_MIN_LENGTH` |
+| Manuels DE, IT, EN (`docs/manual/{de,it}/README.md` seuls ; `docs/manual/en/` : brochure et fiche technique) | **ne change pas** : `grep` de « 12 caractères », « ≥ 12 », « 12 Zeichen », « 12 caratteri », « 12 characters », « at least 12 » : vide ; aucun corps de manuel traduit, `smtpConfigured` absent (traductions « plus tard », CLAUDE.md § 4-ter) |
+| Brochure et fiche technique (`docs/manual/{fr,en}/marketing-brochure.tex`, `datasheet.tex`), `website/` (FR et `en/`), `README.md` | **ne change pas** : même relevé, vide ; aucune phrase ne cite la longueur d'un mot de passe |
+| `.env.example`, `docs/testing.md` | **ne change pas** : citent `smtpConfigured`, non le champ neuf ; `.env.example:177-178` : voir la ligne `config.rs:702` ci-dessus, la ligne `KESH_PASSWORD_MIN_LENGTH=12` reste vraie |
 | Écrans sans saisie de mot de passe neuf (page de connexion) | **ne change pas** : le login ne vérifie aucune longueur, il compare au hachage |
 | `PUT /api/v1/auth/password` | **ne change pas** : serveur seul, aucun écran (P10) |
 
@@ -184,29 +219,43 @@ sinon) :
 5. Chaque écran, tour à tour : remettre `12` en dur → ses cas AC-2 et AC-3 rougissent (un écran restant vert prouve un test
    qui ne l'atteint pas).
 6. Page des utilisateurs : remettre l'ancien `.length` seul → AC-5 rouge.
-7. Repli : remplacer « permissif » par « 12 » (ou l'inverse selon Q1) → AC-6 rouge.
+7. Store : l'initialiser à une autre valeur que 12, ou laisser le setter le remettre à « inconnu » sur une valeur invalide →
+   AC-6 rouge, et AC-4 ou les deux tests existants (`SetupForm.test.ts:44`, `ResetPasswordForm.test.ts:47`) rouges.
 8. Catalogue : remettre un « 12 » dans une locale → AC-8 rouge.
+9. **Câblage de `/health`** : retirer l'appel de `setPasswordMinLength` dans `+layout.svelte`, puis dans
+   `api-health.svelte.ts`, tour à tour → le test de T4-bis (AC-10) rougit ; sans lui tout reste vert et les écrans restent à 12
+   en production.
 
 ## Tâche « manuel » (décision du 2026-12-01 : toute règle visible s'écrit au manuel)
 
 - **R1013** (`configuration.tex:287`, « La longueur minimale s'applique à la création d'un utilisateur, au changement de mot
-  de passe, à sa réinitialisation et à l'écran `/setup` ») : **ne pas toucher**, décision de Guy. Vérifier qu'il devient **vrai** :
-  création, réinitialisation, `/setup` (écrans corrigés), changement du sien (route serveur, sans écran, P10). Il **omet** la
-  récupération par e-mail, que le serveur (`auth.rs:1259`) et l'écran appliquent : constater l'omission, la signaler à Q3, ne
-  pas la corriger sans accord.
+  de passe, à sa réinitialisation et à l'écran `/setup` ») : devient **vrai** (création, réinitialisation, `/setup` : écrans
+  corrigés ; changement du sien : route serveur, sans écran, P10). Il **omettait** la récupération par e-mail, que le serveur
+  (`auth.rs:1259`) et l'écran appliquent : **Q3, décidée par Guy le 2026-12-12**, l'allonge d'une demi-phrase (« … et à la
+  récupération du mot de passe par e-mail »). Garder le marqueur `R1013`.
+- **Phrases de longueur devenues fausses (M4)** : `premiers-pas.tex:69` et `premier-demarrage.tex:15` (voir l'inventaire) se
+  réécrivent « la longueur réglée (12 par défaut) » ; idem `docs/user-guide/fr/getting-started.md:18`. Ne pas toucher les
+  phrases de `KESH_ADMIN_PASSWORD` (12 fixe, règle distincte) ni l'historique `mise-a-jour-de-kesh.tex:718`.
+- **Angle mort au manuel** (D4), en une phrase, près de R1013 ou de `premiers-pas.tex:69` : sur une installation réglée à moins
+  de 12, un mot de passe plus court que 12 saisi dans les deux premières secondes après l'ouverture de l'écran est refusé tant
+  que Kesh n'a pas lu la longueur réglée ; on attend un instant et l'on resaisit.
 - **Obligatoire, parce que le contrat de `/health` bouge** : le manuel décrit ce corps avec un décompte
   (`monitoring-et-logs.tex` : exemple de réponse `:69`, « La réponse porte cinq champs » `:75`, ligne par champ R010 à R014,
   « Les cinq champs figurent dans les deux cas » R015) et `installation.tex:207` en cite un autre exemple. Ajouter une ligne
   `passwordMinLength` (« La longueur minimale d'un mot de passe réglée sur ce serveur »), passer à « six champs » aux deux
-  endroits, mettre à jour les deux exemples JSON. **Marqueurs** : les lignes existantes gardent les leurs ; la ligne neuve
-  prend un marqueur **neuf**. Le maximum constaté sur toutes les branches distantes au 2026-12-12 est **R1268** ; prendre à
-  partir de **R1269** **après avoir recompté** : `for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin);
-  do git grep -hoE '% R[0-9]{4,5}\b' $b -- docs/manual; done | sed 's/% R//' | sort -n | tail -1`. Les marqueurs `R010` à `R020`
+  endroits, mettre à jour les deux exemples JSON : **l'ordre des clés est alphabétique** (`serde_json` sans `preserve_order`, `indexmap`
+  absent de `Cargo.lock`), donc `passwordMinLength` s'insère **entre `forgotPasswordEnabled` et `smtpConfigured`** dans
+  `monitoring-et-logs.tex:69` et `installation.tex:207`. **Marqueurs** : les lignes existantes gardent les leurs ; la ligne neuve
+  prend un marqueur **neuf**. Le maximum constaté sur toutes les branches distantes au 2026-12-12 est **R1268**, **marqueurs
+  secondaires compris** (recompté sur 181 références distantes : l'ancien motif `'% R[0-9]{4,5}\b'` ne voyait que le premier
+  marqueur d'une ligne, par exemple `% R907 R1007`) ; **R1269 est libre**. Prendre à partir de R1269 **après avoir recompté**
+  avec tous les marqueurs d'une ligne : `for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin); do git grep -h
+  '%[^%]*R[0-9]' $b -- docs/manual | grep -oE 'R[0-9]{3,5}\b'; done | sed 's/R//' | sort -n | tail -1`. Les marqueurs `R010` à `R020`
   se référencent peut-être dans un fichier de contrôle : chercher `R015` hors `.tex` avant de renuméroter quoi que ce soit.
 - Vérifier au PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) que la prose ne dit plus « cinq champs » ; les PDF ne se
   commitent pas sur `fix/…` (CLAUDE.md § *Fusions et fichiers communs* : seul le `.tex` change, les PDF se régénèrent à la release).
-- Le manuel de l'utilisateur dit-il « au moins 12 caractères » quelque part ? `grep` de `12 caract` sur `docs/manual/fr` : à
-  relever à la validation ; une valeur de défaut citée comme règle devient « la longueur réglée (12 par défaut) ».
+- Contrôle de clôture : `grep -rnE "12 caract|≥ 12|12 chars" docs/manual/fr docs/user-guide` ne laisse que les phrases de
+  `KESH_ADMIN_PASSWORD` (R986, R985, R907/R1007, R024, `premier-demarrage.tex:379`) et l'historique de `mise-a-jour-de-kesh.tex`.
 
 ## Notes de version (v0.27.0, sans migration)
 
@@ -222,27 +271,30 @@ sinon) :
   doit de toute façon **relancer** le serveur, et un onglet ouvert depuis avant garde l'ancienne valeur jusqu'au rechargement.
   Le serveur juge. Cas rare sans effet sur les données : une phrase au manuel, pas de code (CLAUDE.md § *Les cas rares
   s'écrivent*).
-- **Écran avant la réponse de `/health`** : voir D4 ; le serveur juge.
-- **Divulgation** : le minimum est lisible par quiconque atteint `/health` ; il l'est déjà dans le refus du serveur (D1).
+- **Écran avant la réponse de `/health`** : l'écran applique 12 (D4, décision de Guy du 2026-12-12) ; sur une installation réglée
+  à moins de 12, un mot de passe de 8 à 11 caractères saisi dans les deux premières secondes est refusé par l'écran. Écrit au
+  manuel (T8), non codé.
+- **`KESH_ADMIN_PASSWORD`** : longueur fixe de 12 (`config.rs:702`), règle distincte, hors périmètre (inventaire).
+- **Divulgation** : le minimum est lisible par quiconque atteint `/health` ; il l'est déjà dans le refus du serveur, sans authentification à `/setup` (D1, `setup.rs:100-111`).
 - **Textes avant connexion toujours en français** (P6) : limitation existante et distincte ; les clés 4 locales servent après
   connexion et à l'avenir ; aucune issue à ouvrir ici sans vérifier qu'elle n'existe pas (`gh issue list --state all`, mots
   « i18n public »).
 - **Doublon de décodage de `/health`** (layout et `pollHealth`) : conservé, hors périmètre.
 - **Tests E2E à un réglage ≠ 12** : non écrits (T7).
 
-## Questions au Project Lead (sans trancher)
+## Questions au Project Lead (décidées le 2026-12-12)
 
-- **Q1 — Repli quand `/health` n'a pas répondu ou est illisible.** (a) *Permissif* : l'écran n'exige que « non vide », masque le
-  nombre, le serveur refuse au besoin ; (b) *12* : l'écran se comporte comme aujourd'hui. **Recommandation : (a)** : ne bloque
-  jamais un mot de passe valable au serveur ; le coût d'un aller-retour refusé est faible et son message est exact.
-- **Q2 — Où range-t-on la valeur ?** (a) dans `featureFlags` (un setter de plus, patron connu) ; (b) un module
-  `password-policy.svelte.ts`. **Recommandation : (b)**, le nom `featureFlags` ne dit pas un réglage numérique ; mais (a) tient
-  aussi, la différence est de nom. Décision laissée au développeur si Guy n'a pas d'avis.
-- **Q3 — R1013 omet la récupération par e-mail**, qui applique pourtant la longueur réglée. Décision du 2026-12-12 : R1013 reste
-  tel quel. **Recommandation** : l'allonger d'une demi-phrase (« … et à la récupération par e-mail ») dans cette même PR, par
-  honnêteté du manuel (CLAUDE.md : une règle visible s'écrit) ; sinon, le laisser et le dire. Attend l'accord de Guy.
-- **Q4 — Un E2E à un réglage ≠ 12** (serveur relancé à 8 ou 16). **Recommandation : non** pour cette fiche ; les tests de
-  composants et d'intégration tiennent AC-2 et AC-3, et l'E2E complet coûte un montage de plus.
+- **Q1 — Repli quand `/health` n'a pas répondu ou est illisible : 12.** Décision de Guy du 2026-12-12 : tant que l'écran n'a pas
+  lu la longueur réglée, il applique **12, la valeur par défaut** ; le serveur reste juge. Elle **remplace une première réponse**
+  (repli permissif) donnée sur une prémisse inexacte, que la passe P1 a corrigée : le layout lit les champs de `/health` même
+  sur un 503, la fenêtre « inconnu » se réduit aux deux premières secondes, au délai dépassé et à l'erreur réseau. Le cas d'une
+  installation réglée à moins de 12, avec saisie dans les deux premières secondes, est un angle mort écrit au manuel, non codé.
+- **Q2 — Où range-t-on la valeur ? Module dédié `password-policy.svelte.ts`.** Retenu par l'orchestrateur (question technique ;
+  le nom `featureFlags` ne dit pas un réglage numérique).
+- **Q3 — R1013 nomme aussi la récupération par e-mail.** Décision de Guy du 2026-12-12 : demi-phrase « … et à la récupération du
+  mot de passe par e-mail » dans cette PR.
+- **Q4 — Pas d'E2E à un réglage ≠ 12.** Retenu par l'orchestrateur (question technique) : AC-2 et AC-3 se prouvent aux tests de
+  composants, le branchement de `/health` au test de T4-bis, le serveur au test d'intégration de T1.
 
 ## Dev Notes
 
@@ -271,3 +323,14 @@ sinon) :
 
 - 2026-12-12 : fiche rédigée (création), prémisses relues au code à `550077842`. Validation à lancer (Review Iteration Rule :
   contexte frais, modèle alterné ; première passe jamais ciblée).
+- 2026-12-12 : **validation, passe P1** (complète, Opus, contexte frais ; rapport `kesh-gate-logs/fix2069/validation-P1.md`) :
+  0 CRITICAL, 0 HIGH, 4 MEDIUM, 6 LOW. Décisions de Guy du 2026-12-12 : Q1 = repli à 12 (remplace une première réponse, repli
+  permissif, donnée sur une prémisse inexacte : le layout lit les champs de `/health` même sur un 503) ; Q3 = demi-phrase sur
+  R1013 ; Q2 (module `password-policy`) et Q4 (pas d'E2E ≠ 12) retenus par l'orchestrateur. **Remédiation** : M1 (plus de texte
+  sans nombre, aucune clé neuve, `:73` et la page des utilisateurs suivent `min`, gardes nommées, deux clés ajoutées à la liste
+  `cas`) ; M2 (`SetupForm.test.ts:44` et `ResetPasswordForm.test.ts:47` restent verts, store initialisé à 12) ; M3 (AC-10,
+  T4-bis, mutation 9) ; M4 (`premiers-pas.tex:69` et `premier-demarrage.tex:15` à l'inventaire et à T8, plus
+  `docs/user-guide/fr/getting-started.md:18`, trouvé au grep ; relevé DE/IT/EN, brochure, fiche technique, site, README : vide) ;
+  L1 (`KESH_ADMIN_PASSWORD`, `config.rs:702`, R1007 et autres : règle distincte, « ne change pas ») ; L2 (ordre alphabétique
+  des exemples JSON) ; L3 (`setup.rs:100-111` cité) ; L4 (AC-6 : « store inchangé ») ; L5 (prémisse de Q1 corrigée, D4) ;
+  L6 (recomptage des marqueurs secondaires : maximum R1268, R1269 libre). Passe P2 complète (Sonnet) à lancer.
