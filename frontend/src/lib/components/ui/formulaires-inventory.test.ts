@@ -333,7 +333,7 @@ describe('formulaires — la page des Comptes analytiques (AC10)', () => {
 		expect(ecartsFormulaire(source)).toEqual({ inputs: 0, selects: 0, labels: 0 });
 	});
 
-	it('sonde positive : la case « Afficher les archivés » est bien là, exemptée', () => {
+	it('sonde positive : la case « Afficher les comptes analytiques archivés » est bien là, exemptée', () => {
 		expect(source).toContain('type="checkbox"');
 	});
 

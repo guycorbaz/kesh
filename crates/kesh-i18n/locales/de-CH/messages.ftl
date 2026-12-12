@@ -249,6 +249,21 @@ accounts-updated = Konto { $number } geändert
 accounts-archived = Konto { $number } archiviert
 accounts-count = { $count } Konten
 accounts-show-archived = Archivierte Konten anzeigen
+# Story 100-1 — Kontenplan als PDF drucken und als CSV exportieren; die Bezeichnungen accounts-pdf-* haben kein Argument.
+accounts-print-pdf-button = Drucken (PDF)
+accounts-export-csv-button = Exportieren (CSV)
+accounts-print-include-archived = Archivierte Konten in den Ausdruck einbeziehen
+accounts-export-error = Der Kontenplan konnte nicht exportiert werden. Verbindung prüfen und erneut versuchen.
+accounts-pdf-title = Kontenplan
+accounts-pdf-printed-on = Gedruckt am
+accounts-pdf-filter-active = Nur aktive Konten
+accounts-pdf-filter-with-archived = Aktive und archivierte Konten
+accounts-pdf-col-number = Nummer
+accounts-pdf-col-name = Bezeichnung
+accounts-pdf-col-type = Typ
+accounts-pdf-archived-mark = (archiviert)
+accounts-pdf-empty = Keine Konten.
+reports-filename-chart-of-accounts = kontenplan
 # Story 14-3a — Code-Review: Dialog-Beschriftungen und Rollenfehler
 accounts-create-description = Fügen Sie dem Kontenplan ein Konto hinzu.
 accounts-edit-title = Konto { $number } bearbeiten

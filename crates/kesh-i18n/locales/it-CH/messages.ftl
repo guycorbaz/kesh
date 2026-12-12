@@ -249,6 +249,21 @@ accounts-updated = Conto { $number } modificato
 accounts-archived = Conto { $number } archiviato
 accounts-count = { $count } conti
 accounts-show-archived = Mostrare i conti archiviati
+# Story 100-1 — piano dei conti da stampare (PDF) e da esportare (CSV); le etichette accounts-pdf-* non hanno argomenti.
+accounts-print-pdf-button = Stampa (PDF)
+accounts-export-csv-button = Esporta (CSV)
+accounts-print-include-archived = Includere i conti archiviati nella stampa
+accounts-export-error = Impossibile esportare il piano dei conti. Verificare la connessione e riprovare.
+accounts-pdf-title = Piano dei conti
+accounts-pdf-printed-on = Stampato il
+accounts-pdf-filter-active = Solo conti attivi
+accounts-pdf-filter-with-archived = Conti attivi e archiviati
+accounts-pdf-col-number = Numero
+accounts-pdf-col-name = Denominazione
+accounts-pdf-col-type = Tipo
+accounts-pdf-archived-mark = (archiviato)
+accounts-pdf-empty = Nessun conto.
+reports-filename-chart-of-accounts = piano-dei-conti
 # Story 14-3a — code review: etichette dei dialoghi ed errori di ruolo
 accounts-create-description = Aggiungete un conto al piano dei conti.
 accounts-edit-title = Modificare il conto { $number }

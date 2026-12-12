@@ -19,10 +19,10 @@ Rien à faire~: Kesh remplit le journal seul. Pour le garder avec vos livres, fa
 
 \begin{itemize}
     \item Kesh inscrit la plupart des opérations qui modifient les livres. % R001
-    \item Il inscrit aussi les imports, les réconciliations, les exports et les rapports. Il suit de même les utilisateurs, les clés API (\S\ref{sec:cles-api}), celles du serveur MCP (\S\ref{sec:agent-mcp}), la société et l'installation.
+    \item Il inscrit aussi les imports, les réconciliations, les exports et les rapports. Une exception~: l'impression et l'export du plan comptable ne sont pas inscrits (\S\ref{sec:plan-imprimer}). Il suit de même les utilisateurs, les clés API (\S\ref{sec:cles-api}), celles du serveur MCP (\S\ref{sec:agent-mcp}), la société et l'installation.
     \item La liste \emph{Action} de l'écran montre tout ce que Kesh peut inscrire (\S\ref{sec:tracabilite-consulter}).
     \item Quelques changements des livres n'ont pas leur entrée. Exemple~: un compte qui n'accepte plus d'écritures, parce qu'il a reçu un sous-compte.
-    \item Kesh n'inscrit ni la connexion, ni la déconnexion, ni le renouvellement de session. C'est voulu. Il n'inscrit pas non plus la consultation et l'export du journal. % R002
+    \item Kesh n'inscrit ni la connexion, ni la déconnexion, ni le renouvellement de session. C'est voulu. Il n'inscrit pas non plus la consultation et l'export du journal, ni l'impression et l'export du plan comptable. % R002
     \item Aucun écran ne modifie une entrée. % R003
     \item Sur une installation en service, aucun écran ne supprime une entrée. Seule la réinitialisation efface le journal, avant la mise en service (\S\ref{sec:tracabilite-reinitialisation}).
     \item Cette protection ne vaut que dans Kesh. Elle n'arrête pas une personne qui ouvre les données de l'installation sans passer par Kesh.
@@ -191,7 +191,7 @@ Une opération vient d'une personne, d'un programme ou d'un agent IA. Un program
 \noindent\textbf{Les rapports et les lettrages}
 
 \begin{itemize}
-    \item Chaque affichage d'un rapport s'inscrit «~Rapport généré~». Chaque export s'inscrit «~Rapport exporté~», avec son format au détail. Le grand livre compte parmi les rapports. % R026
+    \item Chaque affichage d'un rapport s'inscrit «~Rapport généré~». Chaque export s'inscrit «~Rapport exporté~», avec son format au détail. Le grand livre compte parmi les rapports~; le plan comptable imprimé n'en est pas un, et il n'est pas inscrit. % R026
     \item Si un agent a demandé le rapport, le détail nomme le serveur MCP et le numéro de la clé. Une entrée ancienne ne le dit pas.
     \item Le détail d'un lettrage de facture fournisseur donne le numéro interne, puis celui du fournisseur~: \texttt{FF-2026-001 (ABC-123)}. Si l'un manque, il donne l'autre seul. % R027
     \item Une entrée ancienne ne donne que le numéro du fournisseur.

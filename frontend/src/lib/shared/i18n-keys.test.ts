@@ -1496,7 +1496,10 @@ const ATTENDU = {
 	// `common-close` et `common-error-label` au `<Toaster>` de `routes/+layout.svelte` (+2), et
 	// `common-error-label` dans l'alerte du dialogue d'archivage de `routes/(app)/accounts` (+1).
 	// Fusion de la 98-7 dans l'Epic 100 (2026-12-11) : les deux côtés gardés ; 4317 + 6 + 3 = **4326**, recompté par la garde.
-	sitesTotal: 4326,
+	// Story 100-1 (#2056) : **4326 → 4332**, relevé par la garde (`expected 4332 to be 4326`) — six sites dans
+	// `routes/(app)/accounts` : `accounts-print-include-archived`, `accounts-print-pdf-button`,
+	// `accounts-export-csv-button`, `accounts-export-error`, et `reports-export-loading` aux deux boutons.
+	sitesTotal: 4332,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

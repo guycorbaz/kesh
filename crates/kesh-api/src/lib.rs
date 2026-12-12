@@ -1282,6 +1282,12 @@ pub fn build_router_avec_registre(
     // Routes authentifiées (tout rôle) : changement de mot de passe, i18n, onboarding, companies, consultation plan comptable, lecture écritures
     let authenticated_routes = Router::new()
         .route("/api/v1/accounts", get(routes::accounts::list_accounts))
+        // Story 100-1 (#2056) — le plan comptable imprimé (PDF) ou exporté (CSV),
+        // tout rôle ; route statique voisine de `/accounts/{id}` (comme `/groups`).
+        .route(
+            "/api/v1/accounts/export",
+            get(routes::accounts::export_plan_comptable),
+        )
         // Story 37-2 (AC-5) — état de la dernière récupération des cours
         // (tout rôle authentifié ; société multi-devises).
         .route(

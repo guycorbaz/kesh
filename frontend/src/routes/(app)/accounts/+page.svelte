@@ -6,10 +6,11 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
-	import { Plus, Pencil, Archive, RotateCcw, FolderTree } from '@lucide/svelte';
+	import { Plus, Pencil, Archive, RotateCcw, FolderTree, Printer, Download } from '@lucide/svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		fetchAccounts,
+		downloadAccountsExport,
 		createAccount,
 		updateAccount,
 		archiveAccount,
@@ -592,6 +593,31 @@
 		return role === 'Admin' || role === 'Comptable';
 	}
 
+	/**
+	 * Story 100-1 (#2056) — imprime (PDF) ou exporte (CSV) le plan. La case d'impression est propre à ce geste :
+	 * jamais synchronisée avec « Afficher les comptes archivés », décochée à chaque chargement de la page. Un seul
+	 * téléchargement à la fois (`exporting` désactive les deux boutons) ; un échec s'annonce par un toast, sans autre effet.
+	 */
+	let printIncludeArchived = $state(false);
+	let exporting = $state<'pdf' | 'csv' | null>(null);
+
+	async function exportPlan(format: 'pdf' | 'csv') {
+		if (exporting !== null) return;
+		exporting = format;
+		try {
+			await downloadAccountsExport(format, printIncludeArchived);
+		} catch {
+			toast.error(
+				i18nMsg(
+					'accounts-export-error',
+					"Impossible d'exporter le plan comptable. Vérifiez votre connexion et réessayez."
+				)
+			);
+		} finally {
+			exporting = null;
+		}
+	}
+
 	// Initial load
 	// Story 56-4 (AC-2) — l'effet dépend aussi de `showArchived`, lu par `loadAccounts()` avant son premier
 	// `await` : c'est voulu, et c'est ce qui recharge la liste quand `restore` du `snapshot` rend la case,
@@ -606,7 +632,7 @@
 
 	/**
 	 * Story 56-4 (AC-2, D5) — *Retour* (et le rechargement, SvelteKit rétablissant le `snapshot` au démarrage)
-	 * rend la case « Afficher les archivés », qui n'est pas dans l'adresse. Le rechargement suit l'effet
+	 * rend la case « Afficher les comptes archivés », qui n'est pas dans l'adresse. Le rechargement suit l'effet
 	 * ci-dessus ; une case inchangée ne relance rien.
 	 */
 	export const snapshot = {
@@ -631,13 +657,29 @@
 	<title>{i18nMsg('accounts-title', 'Plan comptable')} - Kesh</title>
 </svelte:head>
 
-<div class="flex items-center justify-between mb-6">
-	<h1 class="text-2xl font-semibold text-text">{i18nMsg('accounts-title', 'Plan comptable')}</h1>
-	<div class="flex items-center gap-3">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+	<h1 class="text-2xl font-semibold text-text whitespace-nowrap shrink-0">{i18nMsg('accounts-title', 'Plan comptable')}</h1>
+	<div class="flex flex-wrap items-center justify-end gap-3">
 		<label class="flex items-center gap-2 text-sm text-text-muted">
 			<input type="checkbox" data-testid="account-show-archived-toggle" bind:checked={showArchived} class="h-4 w-4 rounded border-border" />
-			{i18nMsg('accounts-show-archived', 'Afficher les archivés')}
+			{i18nMsg('accounts-show-archived', 'Afficher les comptes archivés')}
 		</label>
+		<!-- Story 100-1 (#2056) : l'impression et l'export du plan, à tous les rôles (Consultation compris). La case est
+		     propre à l'impression : indépendante de « Afficher les comptes archivés », décochée à chaque ouverture. -->
+		<div class="flex flex-wrap items-center gap-3" data-testid="account-print-group">
+			<label class="flex items-center gap-2 text-sm text-text-muted">
+				<input type="checkbox" data-testid="account-print-include-archived" bind:checked={printIncludeArchived} class="h-4 w-4 rounded border-border" />
+				{i18nMsg('accounts-print-include-archived', "Inclure les comptes archivés dans l'impression")}
+			</label>
+			<Button variant="outline" onclick={() => exportPlan('pdf')} disabled={exporting !== null} class="min-w-48" data-testid="account-print-pdf-button">
+				<Printer class="mr-2 h-4 w-4" aria-hidden="true" />
+				{exporting === 'pdf' ? i18nMsg('reports-export-loading', 'Génération du fichier…') : i18nMsg('accounts-print-pdf-button', 'Imprimer (PDF)')}
+			</Button>
+			<Button variant="outline" onclick={() => exportPlan('csv')} disabled={exporting !== null} class="min-w-48" data-testid="account-export-csv-button">
+				<Download class="mr-2 h-4 w-4" aria-hidden="true" />
+				{exporting === 'csv' ? i18nMsg('reports-export-loading', 'Génération du fichier…') : i18nMsg('accounts-export-csv-button', 'Exporter (CSV)')}
+			</Button>
+		</div>
 		{#if canModify()}
 			<!-- Story 46-5b (AC-1) : l'aide à la création des groupes, aux mêmes rôles. -->
 			<Button variant="outline" href="/accounts/groups" data-testid="account-groups-button">

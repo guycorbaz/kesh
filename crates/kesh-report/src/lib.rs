@@ -38,6 +38,7 @@ pub mod journal_report;
 pub mod opening;
 pub mod pdf;
 pub mod period;
+pub mod plan_comptable;
 pub mod presentation;
 pub mod project_report;
 pub mod texte_pdf;
@@ -51,7 +52,7 @@ pub use aged_receivables::{
 pub use balance_sheet::{
     AccountBalance, BalanceSheet, MirrorSource, generate as generate_balance_sheet,
 };
-pub use csv::{render_aged_receivables_csv, render_general_ledger_csv};
+pub use csv::{render_aged_receivables_csv, render_general_ledger_csv, render_plan_comptable_csv};
 pub use documents::{EntryDocument, EntryDocumentKind, PdfStatus};
 pub use errors::ReportError;
 pub use general_ledger::{
@@ -72,7 +73,9 @@ pub use journal_report::{
     generate as generate_journal_report,
 };
 pub use pdf::render_general_ledger_pdf;
+pub use pdf::{PlanPdfLabels, render_plan_comptable_pdf};
 pub use period::ReportPeriod;
+pub use plan_comptable::{LignePlan, ordonner_plan};
 pub use trial_balance::{TrialBalance, TrialBalanceRow, generate as generate_trial_balance};
 pub use vat_report::{VatReport, VatReportRow, generate as generate_vat_report};
 
