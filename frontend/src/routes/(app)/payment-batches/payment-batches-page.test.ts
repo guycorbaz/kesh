@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 
 vi.mock('$app/environment', () => ({ browser: true }));
@@ -496,5 +497,59 @@ describe('page des lots de virements — factures déjà dans un lot (Story 96-9
 			expect(apres.map((b) => b.disabled)).toEqual([true, false]);
 		});
 		expect(form.querySelector('a')?.getAttribute('href')).toBe('/payment-batches/9');
+	});
+});
+
+// Story 98-8 (#2062) — une ligne de lot s'ouvre au clavier par son lien « Voir ».
+describe('page des lots de virements — la ligne au clavier (98-8, #2062)', () => {
+	const lot = (id: number, fileState: 'downloaded' | 'never' = 'never') => ({
+		id,
+		bankAccountId: 1,
+		status: 'generated',
+		requestedExecutionDate: '2026-03-02',
+		totalAmount: '100.00',
+		createdAt: '2026-03-01T00:00:00',
+		pain001DownloadedAt: null,
+		pain001FileState: fileState,
+		cancelDeclaration: null,
+	});
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+		listPaymentBatchesMock.mockResolvedValue({ items: [lot(12), lot(13, 'downloaded')], total: 2 });
+	});
+
+	it('AC3/AC4 — un lien « Voir le lot #id » par ligne (mutation : lien retiré)', async () => {
+		const { findAllByTestId } = render(Page);
+		const liens = await findAllByTestId('payment-batch-open');
+		expect(liens.map((l) => l.getAttribute('aria-label'))).toEqual(['Voir le lot #12', 'Voir le lot #13']);
+		expect(liens.map((l) => l.getAttribute('href'))).toEqual(['/payment-batches/12', '/payment-batches/13']);
+	});
+
+	it('une ligne portant la marque « fichier téléchargé » garde son lien', async () => {
+		const { findAllByTestId } = render(Page);
+		const lignes = await findAllByTestId('payment-batch-row');
+		expect(lignes[1].textContent).toContain('fichier téléchargé');
+		expect(lignes[1].querySelector('a')?.getAttribute('aria-label')).toBe('Voir le lot #13');
+	});
+
+	it('AC3 — la ligne s’ouvre une fois à la souris ; le lien et son icône n’appellent pas `goto` (mutation : garde `closest` retirée)', async () => {
+		const { findAllByTestId } = render(Page);
+		const lien = (await findAllByTestId('payment-batch-open'))[0];
+		lien.addEventListener('click', (e) => e.preventDefault());
+		await fireEvent.click(lien);
+		await fireEvent.click(lien, { ctrlKey: true });
+		await fireEvent.click(lien.querySelector('svg') as SVGElement);
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.click((await findAllByTestId('payment-batch-row'))[0].querySelector('td') as HTMLElement);
+		expect(vi.mocked(goto).mock.calls).toEqual([['/payment-batches/12']]);
+	});
+
+	it('le lien est dans la dernière colonne, après les cellules de données', async () => {
+		const { findAllByTestId } = render(Page);
+		const cellule = (await findAllByTestId('payment-batch-open'))[0].closest('td') as HTMLElement;
+		expect(cellule.nextElementSibling).toBeNull();
+		expect(cellule.previousElementSibling?.textContent).toContain('100.00');
 	});
 });

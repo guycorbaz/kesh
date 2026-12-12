@@ -8,7 +8,8 @@ Toute la cellule réagit au clic : la zone du bouton s'étend au `<th>` (`after:
 **À employer** pour toute colonne triable, dans `Table.Row`, à la place d'un `Table.Head` à `onclick`.
 Le composant ne trie rien et ne choisit pas le sens : la page reçoit `onsort` et rend `direction`
 (`null` : la liste n'est pas triée sur cette colonne). La page garde le tableau affiché pendant la
-relecture, sinon le bouton disparaît et le focus avec lui.
+relecture, sinon le bouton disparaît et le focus avec lui ; une page qui masque son tableau pendant la
+relecture (l'échéancier) rend le focus au bouton trié une fois la liste relue.
 
 `align="right"` pour une colonne de montants : l'icône passe avant le libellé, qui reste au-dessus des
 chiffres. Les attributs (`data-testid`…) vont au bouton. Aucune classe reçue : la forme est la même partout.

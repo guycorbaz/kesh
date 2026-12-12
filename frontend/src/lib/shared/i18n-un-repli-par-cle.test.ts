@@ -320,8 +320,10 @@ const PREFIXES = [
  * Branche commune de l'Epic 96 : les deux côtés gardés ; 529 + 2 = **531**.
  * Story 98-4 (#1976) : **531 → 533**, relevé par la garde (`expected 533 to be 531`) —
  * `supplier-invoices-col-actions`, `supplier-invoices-view-aria`.
+ * Story 98-8 (#2061, #2062) : **533 → 534**, relevé par la garde (`expected 534 to be 533`) —
+ * `payment-batches-view-aria`.
  */
-const CLES_RELEVEES = 533;
+const CLES_RELEVEES = 534;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

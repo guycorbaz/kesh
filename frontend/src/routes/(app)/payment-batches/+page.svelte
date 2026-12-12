@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { openFromRow } from '$lib/shared/navigation/open-from-row';
+	import { Eye } from '@lucide/svelte';
+	import { IconLink } from '$lib/components/ui/icon-link';
 	import {
 		createPaymentBatch,
 		listPaymentBatches,
@@ -336,6 +338,7 @@
 				<th class="py-2">{i18nMsg('payment-batches-col-date', "Exécution")}</th>
 				<th class="py-2">{i18nMsg('payment-batches-col-status', 'Statut')}</th>
 				<th class="py-2 text-right">{i18nMsg('payment-batches-col-total', 'Total')}</th>
+				<th class="py-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -343,7 +346,7 @@
 				<tr
 					class="cursor-pointer border-b hover:bg-surface-hover"
 					data-testid="payment-batch-row"
-					onclick={() => goto(`/payment-batches/${b.id}`)}
+					onclick={(e: MouseEvent) => openFromRow(e, `/payment-batches/${b.id}`)}
 				>
 					<td class="py-2 font-mono">#{b.id}</td>
 					<!-- Story v0171 (#871) : date en forme suisse. -->
@@ -370,6 +373,19 @@
 						{/if}
 					</td>
 					<td class="py-2 text-right">{formatBatchTotal(b.totalAmount)}</td>
+					<td class="py-2">
+						<div class="flex justify-end">
+							<IconLink
+								href={`/payment-batches/${b.id}`}
+								label={i18nMsg('payment-batches-view-aria', 'Voir le lot { $ref }', {
+									ref: `#${b.id}`,
+								})}
+								data-testid="payment-batch-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+						</div>
+					</td>
 				</tr>
 			{/each}
 		</tbody>

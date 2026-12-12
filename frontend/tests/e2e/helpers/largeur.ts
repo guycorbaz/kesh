@@ -97,3 +97,22 @@ export async function verifierHauteurParMode(page: Page): Promise<void> {
 	}
 	await page.evaluate((m) => (m ? document.documentElement.setAttribute('data-mode', m) : undefined), avant);
 }
+
+/**
+ * Story 98-8 (AC6, revue P1 M1) — la zone principale (`<main class="overflow-auto">` du gabarit
+ * `(app)/+layout.svelte`) ne défile pas de côté, à 1280 et 1024 px : `main.scrollWidth <= main.clientWidth`.
+ * C'est elle qui défile quand un tableau est trop large ; la largeur du document, elle, vaut toujours
+ * `max(fenêtre, 1280)` (`min-w-[1280px]` du cadre) et ne dit rien du tableau. Rend la fenêtre à sa taille.
+ */
+export async function verifierLargeurDeMain(page: Page): Promise<void> {
+	const depart = page.viewportSize();
+	for (const width of [1280, 1024]) {
+		await page.setViewportSize({ width, height: 900 });
+		await expect
+			.poll(() => page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth), {
+				message: `main à ${width} px`,
+			})
+			.toBeLessThanOrEqual(0);
+	}
+	if (depart) await page.setViewportSize(depart);
+}
