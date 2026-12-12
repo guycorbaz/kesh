@@ -643,7 +643,7 @@ async fn la_ligne_marquee_porte_l_echeance_absolue_et_non_n(pool: MySqlPool) {
 /// d'audit (une par utilisateur et par heure, décision de Guy du 2026-12-12) ; les
 /// deux sessions sont créées. Un autre utilisateur a la sienne. Une entrée d'une
 /// autre action du même utilisateur n'empêche pas l'écriture (le filtre sur
-/// l'action). À 59 minutes, aucune nouvelle entrée ; à 61 minutes, une nouvelle
+/// l'action). À 30 minutes, aucune nouvelle entrée ; à 61 minutes, une nouvelle
 /// entrée s'écrit (la durée de la fenêtre, des deux côtés).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn connexions_marquees_en_boucle_une_seule_entree_d_audit(pool: MySqlPool) {
@@ -664,9 +664,9 @@ async fn connexions_marquees_en_boucle_une_seule_entree_d_audit(pool: MySqlPool)
     assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 1);
     login(&app, "sam", Some(true)).await;
     assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 2);
-    // À 59 minutes : toujours dans la fenêtre, rien ne s'écrit.
+    // À 30 minutes : toujours dans la fenêtre, rien ne s'écrit.
     sqlx::query(
-        "UPDATE audit_log SET created_at = created_at - INTERVAL 59 MINUTE \
+        "UPDATE audit_log SET created_at = created_at - INTERVAL 30 MINUTE \
          WHERE action = 'auth.remember_device_login' AND user_id = ?",
     )
     .bind(rita)
@@ -677,7 +677,7 @@ async fn connexions_marquees_en_boucle_une_seule_entree_d_audit(pool: MySqlPool)
     assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 2);
     // À 61 minutes : hors de la fenêtre, une nouvelle entrée s'écrit.
     sqlx::query(
-        "UPDATE audit_log SET created_at = created_at - INTERVAL 2 MINUTE \
+        "UPDATE audit_log SET created_at = created_at - INTERVAL 31 MINUTE \
          WHERE action = 'auth.remember_device_login' AND user_id = ?",
     )
     .bind(rita)
