@@ -163,8 +163,10 @@ pub enum QrrReading {
 pub fn read_qrr(value: &str) -> QrrReading;
 ```
 
-`build_qrr` garde sa signature : ses sept appelants (`invoice_pdf_service.rs:443`, tests et exemples de `kesh-qrbill`,
-`crates/kesh-api/tests/supplier_invoice_scan_qr_e2e.rs:140` et `:233`) ne changent pas.
+`build_qrr` garde sa signature : ses appelants ne changent pas. Décompte recompté le 2026-12-12, périmètre
+`grep -rn "build_qrr(" crates`, définition exclue : 15 appels, dont un en production
+(`crates/kesh-api/src/routes/invoice_pdf_service.rs:443`) et 14 dans des tests et exemples (`kesh-qrbill`,
+`crates/kesh-api/tests/supplier_invoice_scan_qr_e2e.rs:140` et `:233`).
 
 Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for Invoice` applique D2 avant
 `reference_score`, qui reste la règle de repli inchangée : `NotAQrr` donne le repli ; `ValidOther` donne 0.0 ;
@@ -180,11 +182,16 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
    comprises). Les tests existants de `rendu_avant_apres.rs` et des PDF restent verts sans retouche de leurs empreintes.
 2. **Type relevé.** `build_kesh_qrr(Statement, 1, 42)` = `000001000000100000000000429`, valide par `validate_qrr`.
 3. **Lecture.** `read_qrr` rend `Kesh(Invoice, 42, 100)` pour `000000000004200000000001008`, et la même chose avec des
-   blancs (`00 00000 00000 42000 00000 01008`) ; `Kesh(Statement, 1, 42)` pour la QRR de l'AC 2 ; `NotAQrr` pour :
-   contrôle faux, 26 ou 28 chiffres, un caractère non numérique **en plus** des 27 chiffres
-   (`000000000004200000000001008X`, `0000000000042-00000000001008`) ; `ValidOther` pour : préfixe `000002` (contrôle
-   juste), société ou identifiant nuls (contrôle juste), la QRR officielle SIX `210000000003139471430009017` (préfixe
-   inconnu).
+   blancs (`00 00000 00004 20000 00000 01008`, groupes de cinq chiffres depuis la droite) ; `Kesh(Statement, 1, 42)`
+   pour la QRR de l'AC 2 ; `NotAQrr` pour : contrôle faux, 26 ou 28 chiffres, un caractère non numérique **en plus**
+   des 27 chiffres (`000000000004200000000001008X`, `0000000000042-00000000001008`) ; `ValidOther` pour : préfixe
+   `000002` (`000002000000100000000000420`, contrôle juste), société nulle (`000000000000000000000001008`) ou
+   identifiant nul (`000000000000100000000000002`) (contrôles justes), la QRR officielle SIX
+   `210000000003139471430009017` (préfixe inconnu). **Préfixe lu en entier** : `100000000000100000000000422`
+   (préfixe `100000`, société 1, identifiant 42, contrôle juste) est `ValidOther`, non `Kesh(Invoice, 1, 42)` ; ce cas
+   tue la mutation M11 (préfixe lu sur son seul dernier chiffre). Tous les littéraux de cette fiche sont figés et ont
+   été recalculés indépendamment (modulo 10 récursif) ; la forme à blancs d'un test se **dérive** du littéral à un
+   bloc par un petit utilitaire de test (groupes de cinq chiffres depuis la droite, T1), jamais recopiée à la main.
 4. **Désignation par la QRR** (#2076). Deux factures validées du même client, même montant, même échéance (identifiants
    10 et 11, numéros `F-2026-010` et `F-2026-011`) ; transaction du montant exact, `reference` = QRR de la facture 11 :
    la facture 11 vient **en tête** avec `referenceScore = 1.0` ; la facture 10 a `referenceScore = 0.0`. Aujourd'hui, les
@@ -196,10 +203,11 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
    admet `{SEQ}` seul (`invoice_format.rs:190-196`), numéro `1`, `2`…, et `contains("1")` note 1.0 toute QRR de société
    1 (`0000001`). Une **facture numérotée `1`** a donc aussi `referenceScore = 0.0` face à une QRR qui ne la désigne pas.
 6. **Pas une QRR Kesh de cette facture → 0.** QRR valide d'une **autre société** (même identifiant), QRR de type
-   relevé `000001` (même société, même identifiant), QRR à préfixe inconnu (la QRR officielle SIX de l'AC 3) et QRR
-   `000002…` à société nulle : `referenceScore = 0.0` pour toute facture client. **La facture de test porte un numéro
-   contenu dans la QRR** (par exemple `00031` pour la QRR SIX `…03139471430009017`, et un numéro `0000…` pour la QRR à
-   société nulle), faute de quoi le repli sur `reference_score` ne se verrait pas (mutation M9).
+   relevé `000001` (même société, même identifiant), QRR à préfixe inconnu (la QRR officielle SIX de l'AC 3) et QRR à
+   société nulle (`000000000000000000000001008` ; pour un préfixe inconnu à société nulle,
+   `000002000000000000000000078`) : `referenceScore = 0.0` pour toute facture client. **La facture de test porte un
+   numéro contenu dans la QRR** (par exemple `00031` pour la QRR SIX `…03139471430009017`, et un numéro `0000…` pour la
+   QRR à société nulle), faute de quoi le repli sur `reference_score` ne se verrait pas (mutation M9).
 7. **Repli inchangé.** Référence qui n'est pas une QRR valide (numéro de facture, texte libre, SCOR `RF18…`, 27 chiffres
    au contrôle faux) : la note est celle d'aujourd'hui ; **tous** les tests existants de `matching.rs` (lignes 403 à 1002)
    restent verts sans retouche, chemin fournisseur compris.
@@ -225,17 +233,26 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
 10. **Masquage d'une règle** (`crates/kesh-api/tests/reconciliation_e2e.rs`, sur le modèle de
     `accepting_a_rule_replays_the_masking_on_a_credit`, `:11831`). Une règle d'affectation qui correspondrait à la
     transaction **ne s'applique pas** quand une facture légèrement trop payée (1 à 5 centimes) est désignée par sa QRR
-    (`bears_identity_hint`) : côté **proposition** (`GET /api/v1/reconciliation/proposals`), la règle n'est pas
-    proposée et `candidates` porte la facture ; côté **acceptation de la règle**, `POST /api/v1/reconciliation/accept`
-    refuse et rien n'est écrit. Chemin : `find_invoices_slightly_overpaid_for_window` puis `propose_matches` puis
-    `rule_mask_for` (`load_rule_mask`, `reconciliation.rs:523`, `:557-568`), le même qu'avec un numéro de facture
-    aujourd'hui. **Rouge aujourd'hui** : une QRR seule donne une note de référence de 0.0, donc la règle est proposée.
+    (`bears_identity_hint`). Le code ne change pas ; l'AC s'aligne sur lui. Une telle facture n'est **pas candidate**
+    (`reconciliation.rs:1491-1512`, `TxDocuments::Client` : elle ne sert qu'à `rule_mask_for(None, &[],
+    &overpaid_matches)`, et la ligne reste « Aucune correspondance » ; `api-external.md:904` : « `candidates` est
+    alors vide »). Côté **proposition** (`GET /api/v1/reconciliation/proposals`) : la règle n'est **pas proposée** et
+    `candidates` est **vide**. Côté **acceptation de la règle** (`POST /api/v1/reconciliation/accept`) :
+    `RECONCILIATION_RULE_MASKED`, `details.reason = "invoice_slightly_overpaid"`, `details.invoiceId` = la facture, et
+    la transaction reste `pending` (modèle `reconciliation_e2e.rs:11831-11878`). **Décor du test** : la contrepartie de
+    la transaction ne porte **pas** le nom du client (`Recette Bel-Air`, comme `by_ref`), sinon `contact_score > 0`
+    masque déjà la règle et le test est vert à vide ; le numéro de la facture ne figure **pas** dans la QRR (sinon le
+    test ne prouve pas la QRR). Chemin : `find_invoices_slightly_overpaid_for_window` puis `propose_matches` puis
+    `rule_mask_for` (`load_rule_mask`, `reconciliation.rs:523`, `:557-568`). **Rouge aujourd'hui** : une QRR seule donne
+    une note de référence de 0.0, donc la règle est proposée.
 11. **Rien n'est créé.** Une transaction portant une QRR de type relevé, ou la QRR d'une facture déjà payée, ne produit
     **aucune proposition de plus qu'aujourd'hui** (la transaction peut rester proposée sur une autre facture du même
     montant, par le seul montant : angle mort assumé, § *Hors périmètre*) ni écriture ; aucune acceptation
     automatique. **Test explicite dans `matching.rs`** : à montant égal, `propose_matches` rend les mêmes candidates,
     dans le même ordre, avec une QRR de relevé (puis la QRR d'une autre facture) qu'avec une référence vide, hors
-    la note de référence ; les AC 6 et 11 sont deux tests distincts.
+    la note de référence ; les AC 6 et 11 sont deux tests distincts. **Test de documentation** : il documente D5 et
+    reste vert sous toute mutation plausible de D2 (`propose_matches` ne crée aucune candidate) ; il ne compte pas
+    parmi les tests qui « prouvent ».
 12. **Manuel et contrat de l'API** (§ T5), et **notes de version** (§ ci-dessous).
 
 ## Tâches
@@ -243,8 +260,12 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
 - [ ] **T0 — Base.** Branche `story/72-0-reference-qr-typee` depuis `epic/72-comptes-clients` ; relire
   `gh issue view 2076` (lecture seule) ; relire les lignes citées ci-dessus et noter au Dev Agent Record tout écart.
 - [ ] **T1 — Tests rouges d'abord** (commit à part, sortie rouge citée au Dev Agent Record) :
-  - `crates/kesh-reconciliation/src/matching.rs`, module `tests` : AC 4, 5, 6, 8 (rouges aujourd'hui pour 4, 5, 8),
-    avec formes d'un bloc **et** à blancs, `reference`, `end_to_end_id` et `transaction_id` ; `make_invoice` fixe
+  - **Classement** : rouges aujourd'hui, AC 4, 5, 6, 8, 9, 10 ; verts à l'arrivée (non-régression), AC 7 et 11 ;
+    caractérisation, AC 9 bis ; AC 1 à 3, échec de compilation.
+  - `crates/kesh-reconciliation/src/matching.rs`, module `tests` : AC 4, 5, 6, 8,
+    avec formes d'un bloc **et** à blancs (la forme à blancs se dérive du littéral à un bloc par un petit utilitaire
+    de test, groupes de cinq chiffres depuis la droite, jamais d'un littéral recopié), `reference`, `end_to_end_id` et
+    `transaction_id` ; `make_invoice` fixe
     `company_id: 100` (`matching.rs:335`) : il prend société et identifiant en paramètres (ou les tests construisent
     `Invoice { company_id, id, .. }`) ; une fabrique de QRR dans les tests passe par
     `kesh_qrbill::validation::build_qrr` **et** par un littéral au moins, pour qu'aucune assertion ne soit vraie par
@@ -328,7 +349,9 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   - M8 : D2 lit `reference` puis `end_to_end_id` sans `transaction_id`, ou seulement `tx.reference` → AC 8 rouge ;
   - M9 : repli sur `reference_score` quand `read_qrr` rend `ValidOther` → AC 6 rouge (numéro contenu dans la QRR).
   - M10 : `read_qrr` filtre tout ce qui n'est pas un chiffre au lieu de retirer les blancs → AC 3 rouge (les cas à 27
-    chiffres plus un caractère, `NotAQrr` attendu).
+    chiffres plus un caractère, `NotAQrr` attendu) ;
+  - M11 : `read_qrr` lit le préfixe sur son seul dernier chiffre → AC 3 rouge (`100000000000100000000000422`,
+    `ValidOther` attendu).
   Une mutation qui reste verte se déclare au Dev Agent Record avec sa raison, et un test s'ajoute.
 - [ ] **T7 — Gates** : gate ciblé entre deux passes (`cargo nextest run -E 'binary(kesh_reconciliation) | binary(kesh_qrbill) | binary(reconciliation_e2e) | binary(camt053_tests)'` ou les noms réels des binaires) ; **exception `kesh-db`** (CLAUDE.md) : T5 retouche un doc-comment de `crates/kesh-db/src/repositories/reconciliation.rs`, donc **gate complet même en cours de boucle** ; **gate complet** (base remise à zéro) au dernier commit de code et avant tout push ; frontend non touché (pas de contrôle visible changé : pas de recette visuelle) ; **E2E complet** au dernier commit de code. Le story file n'affirme que ce qui a tourné.
 
@@ -347,6 +370,11 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   même identifiant chez l'autre, si le montant concorde. Cas rare, sans effet sans acceptation : non codé (CLAUDE.md,
   *les cas rares s'écrivent*) ; au manuel, au plus : « la référence QR ne désigne une facture que dans l'installation
   qui l'a émise ».
+- **Doublon de `normalize_iban` dans `kesh-api`** (`crates/kesh-api/src/routes/reconciliation_rules.rs:198-205`,
+  `normalize_iban_canonical`, corps identique, même excuse périmée « pour éviter coupling `kesh-qrbill` » alors que
+  `kesh-api` dépend déjà de `kesh-qrbill`) : autre module, non touché ici. Déjà tracé par l'issue **#1512**
+  (« Duplication : Quatre normalize_iban », ouverte) ; aucune issue neuve. La 72-0 retire la copie de `rules.rs`, ce
+  qui en laisse une de moins à traiter ; `bank_imports.rs:944` n'est pas identique et reste à part.
 - **Référence RF (SCOR)** d'une facture client sans QR-IBAN : Epic 104 de Beat.
 - **Une QRR qui désigne une facture déjà payée** : la transaction reste proposée sur une autre facture du même montant,
   par le seul montant (note 0.5 du montant, plus 0.1 de contact éventuelle), comme aujourd'hui. Le cas est désormais détectable (la QRR
@@ -419,6 +447,16 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   ouverte, hors de la fiche : la lecture d'une référence RF au rapprochement avec l'Epic 104 de Beat (à demander par
   le message de synchronisation). Tendance : 0/0/4/8 puis 0/0/1/8. Passe 3 requise (Review Iteration Rule), modèle
   différent d'Opus (Sonnet).
+- 2026-12-12 — Validation P3 (Sonnet) : 0/0/2/6, rapport `kesh-gate-logs/e72/72-0-validation-P3.md`. **M-1 recycle
+  M-1 de P2** (l'AC 10 y avait été écrit « `candidates` est vide » puis récrit faux) : variante simple appliquée,
+  l'AC s'aligne sur le code, sans changement de produit (proposition : règle absente, `candidates` vide ; acceptation :
+  `RECONCILIATION_RULE_MASKED`, `invoice_slightly_overpaid`, transaction `pending` ; décor neutre ; lignes lues
+  `reconciliation.rs:1491-1512` et `api-external.md:904`). M-2, littéral à blancs de l'AC 3 corrigé (`00 00000 00004
+  20000 00000 01008`, vérifié par calcul), forme à blancs dérivée par un utilitaire de test (T1). L-1, T1 classe rouges
+  et verts ; L-2, trois littéraux calculés et mutation M11 (préfixe lu sur son dernier chiffre) ; L-3, doublon de
+  `kesh-api` déclaré hors périmètre, tracé par #1512 ; L-4, décompte des appelants de `build_qrr` recompté (15, un en
+  production) ; L-5 et L-6, R2 et R18 du fichier d'epic. L'AC 11 est déclaré test de documentation (D5). Tendance :
+  0/0/4/8, 0/0/1/8, 0/0/2/6. Passe 4 requise (Review Iteration Rule), modèle différent de Sonnet (Opus).
 
 ## Dev Agent Record
 
