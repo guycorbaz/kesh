@@ -84,27 +84,12 @@ pub async fn full_export(
     // aucune restauration ne peut alors tourner, et le nom est celui de l'archive
     // produite. Une société introuvable ou une lecture en erreur ne fait jamais
     // échouer la sauvegarde : repli sur le jeton `installation`.
-    let nom_societe =
-        match kesh_db::repositories::companies::find_by_id(&state.pool, current_user.company_id)
+    let nom_societe = nom_societe_ou_repli(
+        kesh_db::repositories::companies::find_by_id(&state.pool, current_user.company_id)
             .await
-        {
-            Ok(Some(societe)) => societe.name,
-            Ok(None) => {
-                tracing::warn!(
-                    company_id = current_user.company_id,
-                    "full_export : société du jeton introuvable, nom de fichier de repli"
-                );
-                String::new()
-            }
-            Err(e) => {
-                tracing::warn!(
-                    company_id = current_user.company_id,
-                    error = ?e,
-                    "full_export : lecture de la société en erreur, nom de fichier de repli"
-                );
-                String::new()
-            }
-        };
+            .map(|societe| societe.map(|s| s.name)),
+        current_user.company_id,
+    );
     let remplir = move |export: InstallationExport, documents: PathBuf| {
         let _garde = garde;
         let temporaire = tempfile::spooled_tempfile_in(seuil, &backup_dir);
@@ -164,6 +149,34 @@ fn nom_de_la_sauvegarde(nom_societe: &str, instant: chrono::DateTime<Utc>) -> St
         crate::util::slugify(nom_societe, "installation"),
         kesh_core::horloge::heure_suisse(instant).format("%Y-%m-%d-%H%M")
     )
+}
+
+/// #1847 — le nom de la société pour nommer la sauvegarde, tiré du résultat de sa
+/// lecture (nom seul). Société introuvable ou lecture en erreur : chaîne vide (que
+/// `nom_de_la_sauvegarde` remplace par `installation`) et `tracing::warn!` ; la
+/// sauvegarde n'échoue jamais pour son nom.
+fn nom_societe_ou_repli(
+    lecture: Result<Option<String>, kesh_db::errors::DbError>,
+    company_id: i64,
+) -> String {
+    match lecture {
+        Ok(Some(nom)) => nom,
+        Ok(None) => {
+            tracing::warn!(
+                company_id,
+                "full_export : société du jeton introuvable, nom de fichier de repli"
+            );
+            String::new()
+        }
+        Err(e) => {
+            tracing::warn!(
+                company_id,
+                error = ?e,
+                "full_export : lecture de la société en erreur, nom de fichier de repli"
+            );
+            String::new()
+        }
+    }
 }
 
 /// Le dossier des documents de l'installation (`KESH_DOCUMENTS_DIR`).
@@ -1018,6 +1031,28 @@ mod tests {
         assert_eq!(jeton("Boulangerie Martins X"), "boulangerie-martins");
         assert_eq!(jeton("Großmann"), "gro-mann");
         assert_eq!(jeton("2024"), "2024");
+    }
+
+    /// AC-11 — le choix du nom : société lue, introuvable, lecture en erreur.
+    /// Une erreur de lecture ne fait jamais échouer : repli, jamais `Err`.
+    #[test]
+    fn nom_societe_ou_repli_trois_issues() {
+        let t = instant(2026, 12, 2, 14, 30);
+        let repli = "kesh-installation-installation-2026-12-02-1530.keshbackup";
+        let lue = nom_societe_ou_repli(Ok(Some("Exemple SA".into())), 1);
+        assert_eq!(lue, "Exemple SA");
+        assert_eq!(
+            nom_de_la_sauvegarde(&lue, t),
+            "kesh-installation-exemple-sa-2026-12-02-1530.keshbackup"
+        );
+        let introuvable = nom_societe_ou_repli(Ok(None), 1);
+        assert_eq!(nom_de_la_sauvegarde(&introuvable, t), repli);
+        let en_erreur = nom_societe_ou_repli(Err(kesh_db::errors::DbError::NotFound), 1);
+        assert_eq!(en_erreur, "");
+        assert_eq!(nom_de_la_sauvegarde(&en_erreur, t), repli);
+        // Nom sans lettre ni chiffre, une fois réduit : même repli.
+        let sans_lettre = nom_societe_ou_repli(Ok(Some("---".into())), 1);
+        assert_eq!(nom_de_la_sauvegarde(&sans_lettre, t), repli);
     }
 
     /// AC-4 — vide, blanc, sans lettre ni chiffre : repli `installation`.
