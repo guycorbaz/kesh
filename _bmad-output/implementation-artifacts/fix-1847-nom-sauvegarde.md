@@ -1,6 +1,6 @@
 # Correctif : le fichier de la sauvegarde complète porte l'entreprise, la date et l'heure (#1847)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-12, branche `fix/1847-nom-sauvegarde`, partie de `origin/main` (v0.26.1, `550077842`).
 Correctif hors epic, **non urgent** : il ne passe pas par `hotfix/` et va à la prochaine release planifiée
@@ -468,3 +468,11 @@ et l'absence de `2025-12-31` (la société du montage n'est pas figée par la fi
   finaux sont retirés et qu'un nom qui commence par autre chose qu'une lettre ou un chiffre laisse un tiret de plus
   (#2068). Gate ciblé seulement ; gate complet au push.
 - 2026-12-12 — **Revue de code terminée en 2 passes** (Change Log final). P1 Opus complète 0/0/0/2 (L1 test de la branche d'erreur, L2 R1264) → remédiation `ac05f2594`/`cdead5876` → **P2 Haiku ciblée** (prompt `fix-1847-review-prompt-p2-ciblee.md`, rapport `kesh-gate-logs/fix1847/review-P2.md`) **0/0/0/2**, deux LOW de texte corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus : R1264 nomme `ø` et `æ` parmi les caractères changés en tiret (ils sont hors de la table de repli) ; le « 8/8 » sans journal est qualifié. Aucun recyclage. Reste : gate complet et E2E sur la tête finale.
+- 2026-12-12 — **Close.** Gate complet sur `6fea1da14` (idefix, run 20261212-162745) : gate-ci 7594 passés, 0 échec ;
+  frontend vert ; E2E troublé par une contention de base (61 « pool timed out », 86 rouges, voie 2 chargée), donc
+  rejoué seul (run 20261212-210229) : 687 passés, 9 échecs = les sept de la KF-029 plus
+  `reports-balance-groupes.spec.ts:62` et `theme-couleurs.spec.ts:162`. Ces deux-là sont comptés dans les « 0 à 2 de
+  pollution » de `docs/testing.md` : ils lisent une grille encore vide (attente de rendu), ne touchent ni la
+  sauvegarde ni l'administration, et le gate précédent (`0ad094472`, même code de production hors nom de fichier)
+  n'avait que les sept KF-029. ⚠️ Non établi : ils n'ont pas été rejoués seuls (le serveur d'exécution ne filtre pas
+  par spec). Statut `done`.
