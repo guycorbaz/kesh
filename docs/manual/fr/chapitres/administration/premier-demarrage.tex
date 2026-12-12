@@ -47,6 +47,7 @@ Pour remettre debout une installation existante, le lien \emph{Restaurer une sau
 
 La récupération par e-mail permet à un utilisateur de choisir un nouveau mot de passe, sans l'aide d'un administrateur. Kesh la désactive par défaut. % R1360
 Elle emploie le serveur d'envoi de Kesh (\S\ref{sec:smtp-variables}), qui sert aussi à envoyer les factures (\S\ref{sec:invoice-email}) et les rappels (\S\ref{sec:dunning-settings-admin}).
+
 Sans elle, un administrateur réinitialise le mot de passe d'un autre utilisateur (\S\ref{sec:gerer-utilisateurs}). Un administrateur qui a perdu le sien le fait réinitialiser par un autre administrateur. À défaut, il suit le \S\ref{sec:break-glass}.
 
 \keshmiseenoeuvre
@@ -100,7 +101,7 @@ Rien à faire pour l'activer~: l'envoi s'ouvre dès que le serveur d'envoi est c
     \item L'expéditeur de chaque message est l'adresse \texttt{KESH\_SMTP\_FROM}, avec le nom de la société en nom d'affichage. Kesh n'emploie jamais une adresse fournie par un utilisateur. % R1392
     \item Cette identité vaut aussi pour les rappels et l'e-mail d'essai. L'e-mail de récupération part de la seule adresse, sans nom.
     \item L'adresse de réponse est l'e-mail de la société. Le manuel utilisateur, chapitre \emph{Facturation}, dit qui la modifie.
-    \item Kesh limite chaque utilisateur à 20 tentatives d'envoi par fenêtre de 15 minutes, puis le bloque 15 minutes. Une tentative refusée compte aussi. % R1393
+    \item Kesh limite chaque utilisateur à 20 tentatives d'envoi par fenêtre de 15 minutes, puis le bloque 15 minutes. Un envoi unique refusé ou en échec compte aussi. Dans un lot, une facture écartée avant l'envoi ne compte pas. % R1393
     \item Les factures et les rappels partagent ces 20 tentatives. Kesh refuse tout un lot qui dépasse le quota restant, avant d'envoyer le premier message. % R1399
     \item Chaque envoi s'inscrit au journal d'audit sous le libellé «~Facture envoyée par e-mail~», avec le destinataire et l'objet. % R1394
     \item «~Envoyée~» veut dire remis au serveur d'envoi. Un envoi peut être parti malgré l'échec annoncé (\S\ref{sec:smtp-variables}).
@@ -194,7 +195,7 @@ Ouvrez \emph{Paramètres}, section \emph{Modèles d'e-mail}, puis cliquez sur \e
     \end{itemize}
     \item Les modèles fournis n'écrivent aucune phrase de frais en dur. Un modèle personnalisé qui écrit \texttt{\{reminderFee\}} affiche 0.00 quand le rappel n'a pas de frais. % R1434
     \item Kesh refuse d'enregistrer un modèle qu'un autre administrateur a modifié entre-temps~: l'écran affiche «~Conflit de version --- le modèle a été rechargé~». % R1438
-    \item Le même message apparaît sans autre administrateur au premier enregistrement d'un niveau, quand le modèle Générique de la langue est personnalisé. Copiez le texte du Générique, restaurez son défaut, enregistrez le niveau, puis personnalisez de nouveau le Générique. % R1551
+    \item Tant que le modèle Générique est personnalisé, Kesh refuse un premier modèle propre à un niveau de rappel, avec le même message. Ce défaut est connu et sera corrigé. % R1551
     \item Chaque modification enregistrée d'un modèle s'inscrit au journal d'audit, sous le libellé «~Modèle d'e-mail modifié~». Chaque restauration d'un modèle personnalisé s'inscrit sous «~Modèle d'e-mail réinitialisé~». Le manuel utilisateur, chapitre \emph{Traçabilité (journal d'audit)}, décrit le journal. % R1439
 \end{itemize}
 
@@ -219,7 +220,7 @@ L'écran \emph{Rappels}, que lit l'utilisateur, est au manuel utilisateur, chapi
 \keshregles
 
 \begin{itemize}
-    \item Un niveau porte un délai, en jours après l'échéance, et des frais, en montant fixe. Un niveau s'ajoute à la suite des autres. % R1446
+    \item Un niveau porte un délai, en jours après l'échéance, et des frais, en montant fixe. Un niveau s'ajoute à la suite des autres.
     \item Au premier besoin, Kesh crée trois niveaux à 10 jours chacun, sans frais. % R1446
     \item Les frais se fixent après la désignation du compte de produit (\S\ref{sec:dunning-fee-account-admin}). Le manuel utilisateur, chapitre \emph{Facturation}, dit que les frais sont nuls sur une installation neuve.
     \item La période de grâce vaut 5 jours au départ.
