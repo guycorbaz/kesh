@@ -1,6 +1,6 @@
 # Correctif : une recherche dont le terme contient « @ » ou « % » ne rend plus d'erreur 500 (#2074)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-12, branche `fix/2074-recherche-arobase`, partie de `main` (`0ebc8d919`, v0.26.1 et suites).
 Correctif hors epic. Issue : [#2074](https://github.com/guycorbaz/kesh/issues/2074), **P2** (erreur 500, sans effet sur
@@ -188,27 +188,27 @@ l'étape 0.
 
 ## Tâches
 
-- [ ] **0.** Recontrôler les lignes de l'inventaire sur la tête de branche ; relancer la sonde de l'erreur (MariaDB de
+- [x] **0.** Recontrôler les lignes de l'inventaire sur la tête de branche ; relancer la sonde de l'erreur (MariaDB de
       dev, base `kesh_fix2074` ou la base du test) ; **vérifier la tokenisation de « @ » et de « . »** par une sonde
       `MATCH(name) AGAINST('exemple*' …)` sur un nom `test exemple.ch`.
-- [ ] **0 bis.** **Sonde du préfixe court** (passe P3, L-9) : sur un nom `Marcel`, `AGAINST('M*' IN BOOLEAN MODE)`,
+- [x] **0 bis.** **Sonde du préfixe court** (passe P3, L-9) : sur un nom `Marcel`, `AGAINST('M*' IN BOOLEAN MODE)`,
       `AGAINST('Ma*' …)` et `AGAINST('Mar*' …)` ; noter pour chacun trouvé / non trouvé. Selon le résultat, écrire au
       manuel (`carnet-d-adresses.tex:69`, `ecritures-comptables.tex:420`) le **comportement exact** : « le début du
       dernier mot suffit, dès N lettres » ; ajouter au test d'intégration des contacts un cas par longueur sondée. Tant
       que la sonde n'a pas tourné, la fiche n'affirme rien sur le préfixe de une ou deux lettres.
-- [ ] **1.** `search.rs` : `'@'` et `'%'` dans `BOOLEAN_FT_OPERATORS` (12) ; réécrire la doc (`:31`, `:38-40`, `:49-54`,
+- [x] **1.** `search.rs` : `'@'` et `'%'` dans `BOOLEAN_FT_OPERATORS` (12) ; réécrire la doc (`:31`, `:38-40`, `:49-54`,
       `:59-63`) : la liste des caractères remplacés devient `+ - > < ( ) ~ * " \ @ %` ; **ne laisser aucune mention**
       « @ préservé » ni « % préservé » ; écrire « MariaDB 10.11 (production) » à la place de « 11.x ». Motif d'une
       phrase : « `@` est l'opérateur de proximité d'InnoDB (`"mots" @distance`), erreur de syntaxe partout ailleurs
       (MariaDB 10.11 : `ERROR 1064 … unexpected '@'`) ; `%` seul fait la même erreur (`unexpected $end`) ».
       Recontrôler d'abord le trim : le résultat est `split_whitespace().join(" ")`, donc `%` seul rend `""`.
-- [ ] **2.** Tests unitaires de `search.rs` : `test_escape_at_passes_through` **réécrit** (renommé `test_escape_at_is_replaced`)
+- [x] **2.** Tests unitaires de `search.rs` : `test_escape_at_passes_through` **réécrit** (renommé `test_escape_at_is_replaced`)
       selon l'AC-1 ; `test_escape_percent_passes_through` (`:282-287`) **réécrit** (renommé `test_escape_percent_is_replaced`) :
       `100%` → `100`, `50% remise` → `50 remise`, `%` → `""` ; la boucle existante sur `BOOLEAN_FT_OPERATORS` (`:196`)
       couvre les 12 ; un test de non-régression `Coop-Vaud` → `Coop Vaud` reste. Les commentaires de test de
       `contacts.rs:1338-1346` et `:1435-1437` et de `journal_entries.rs:5702-5708`, `:5772` et le message de `:5786`
       (« `%` n'est PAS dans la strip-list », « non-token ») sont réécrits ; `search.rs:283` aussi ; leurs assertions (la ligne `100% Promo` reste trouvée par le token `100`) ne changent pas.
-- [ ] **3.** Tests d'intégration `#[sqlx::test(migrations = "./test-schema")]`, nouveau fichier
+- [x] **3.** Tests d'intégration `#[sqlx::test(migrations = "./test-schema")]`, nouveau fichier
       `crates/kesh-db/tests/recherche_arobase.rs` (modèle : `reconciliation_group_candidates.rs`, `kf005_fulltext_index_e2e.rs`) :
       - **T2, la garde par le symptôme** (`garde_aucun_caractere_ne_leve_d_erreur`) : pour chaque caractère `c` de `0x20` à
         `0x7E` et de `é · NBSP ’ … € § °`, **ZWSP (U+200B), trait d'union conditionnel (U+00AD) et tabulation**, les formes `c`, `c*`, `a{c}`,
@@ -247,18 +247,18 @@ l'étape 0.
         Conseil », trouvées par le mot `alpha` du plein texte : `alpha x.ch*`) ; le terme `%` garde son résultat `[pct]`
         (repli `LIKE`, `has_fulltext_token("")` faux).
       - Un test de supplier-invoices (non-régression) suffit à une assertion.
-- [ ] **4.** Test E2E API (`crates/kesh-api/tests/`, famille de `contact_client_number_e2e.rs`, helpers :
+- [x] **4.** Test E2E API (`crates/kesh-api/tests/`, famille de `contact_client_number_e2e.rs`, helpers :
       `#[sqlx::test(migrations = "../kesh-db/test-schema")]`, `build_router`) : **le statut 200 est affirmé avant `.json()`**
       (le helper existant, `:372-381`, ne le fait pas : en ajouter un qui l'affirme). `GET /contacts?search=test%40exemple.ch`
       rend 200, contient le contact cible et **ne contient pas** le témoin ; `GET /contacts?search=%25` rend 200 ;
       `GET /invoices?search=…`, `GET /invoices/due-dates?search=…` (harnais : `invoice_echeancier_e2e.rs`),
       `GET /invoices/due-dates/export.csv?search=…` et `GET /products?search=…` rendent 200.
-- [ ] **4 bis.** Frontend, `features/contacts` : `duplicate-probe.ts:49-52,69` — regex `/[+\-><()~*"\\@%]/g`, commentaires
+- [x] **4 bis.** Frontend, `features/contacts` : `duplicate-probe.ts:49-52,69` — regex `/[+\-><()~*"\\@%]/g`, commentaires
       « douze » ; dans `duplicate-probe.test.ts`, le `it.each` de `normalizeTerm` (`:57-63`) gagne `['a@b', 'a b']`,
       `['100%', '100']`, `['@', '']` ; mutation notée dans le test comme les autres (« retirer `@` du miroir »).
-- [ ] **4 ter.** `docs/search-patterns.md:16,39 (titre seul),64,66,70-71` réécrit (site 9) ; `docs/api-external.md:1023` relu, sans changement.
-- [ ] **5.** **Manuel** (tâche « manuel » ci-dessous).
-- [ ] **6.** Notes de version (ci-dessous). `CHANGELOG.md` n'est pas écrit dans la story (assemblé à l'intégration).
+- [x] **4 ter.** `docs/search-patterns.md:16,39 (titre seul),64,66,70-71` réécrit (site 9) ; `docs/api-external.md:1023` relu, sans changement.
+- [x] **5.** **Manuel** (tâche « manuel » ci-dessous).
+- [x] **6.** Notes de version (ci-dessous). `CHANGELOG.md` n'est pas écrit dans la story (assemblé à l'intégration).
 - [ ] **7.** Mutations (voir ci-dessous). Gate ciblé en cours de boucle ; gate complet au dernier commit de code
       (`scripts/test-fast.sh`, **kesh-db touché : base remise à zéro avant**), **plus le gate frontend** (le miroir change) :
       `cd frontend && npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` (sous
@@ -407,7 +407,21 @@ relève de l'issue existante #315. La garde T2 est retenue, et part du symptôme
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+**Modèle** : Opus 5.5 (développement, 2026-12-12). **Base de travail** : `kesh_fix2074` sur le MariaDB de dev 10.11.19, migrée et seedée ; aucune autre base touchée, conteneur ni redémarré ni recréé.
+
+**Sonde 0 / 0 bis** (journal : `kesh-gate-logs/fix2074/sonde-0bis.txt`) : sur `test exemple.ch`, `exemple*` trouve la ligne (« . » séparateur) ; `a@b*` et `%*` rendent `ERROR 1064` ; `100%*` et `100*` trouvent la même ligne. **Préfixe court** : sur `Marcel`, `M*`, `Ma*`, `Mar*` et `Marc*` trouvent tous la ligne. **Écart avec la fiche** : la borne « à partir de trois lettres » du préfixe n'est pas fondée ; le préfixe d'une lettre suffit (seuls les mots *indexés* de moins de trois lettres sont ignorés). Le manuel dit donc « dès la première lettre », et un test d'intégration (`contacts_prefixe_court_du_dernier_mot`) fige les longueurs 1, 2, 3, 4.
+
+**Fait** : `BOOLEAN_FT_OPERATORS` à 12 caractères (`@`, `%` ajoutés) et documentation de `search.rs`, commentaires de `contacts.rs` et `journal_entries.rs` ; miroir `duplicate-probe.ts` ; `docs/search-patterns.md` ; `docs/api-external.md:1023` relu, **sans changement** (exact). Tests : unitaires `test_escape_at_is_replaced`, `test_escape_percent_is_replaced` ; `crates/kesh-db/tests/recherche_arobase.rs` (garde par le symptôme, 106 caractères × 7 formes, et un test par dépôt : contacts, préfixe court, factures liste + échéancier + export, articles, journal) ; `reconciliation_group_candidates.rs` (`%%%`, `alpha@x.ch`) ; `crates/kesh-api/tests/recherche_arobase_e2e.rs` (statut 200 affirmé avant `.json()`, contact cible présent et témoin absent) ; vitest (`a@b`, `100%`, `@`). Rouge d'abord, constaté au commit `2b0ef3958` (erreurs 1064 sur `@` et `%`, la garde nomme exactement ces deux caractères).
+
+**Écarts avec la fiche** : (1) le test de non-régression des factures fournisseur n'est pas un test de dépôt (un `SELECT` brut n'aurait rien prouvé) ; AC-5 est couvert par la route `GET /api/v1/supplier-invoices?search=` du test E2E API. (2) Le test des contacts ne sème que le témoin `Témoin Zeta SA` et le second témoin `Zeta Bis` ; `a@b` n'affirme que l'absence d'erreur (le préfixe `b*` retrouve `Zeta Bis`). (3) Au manuel, les règles portent les numéros `R1250` à `R1256`, choisis après le plus haut du dépôt (`R1218`) : à recontrôler à l'intégration si une autre branche en a pris. (4) Le manuel a une sous-section `Recherche dans le catalogue` (nouvelle) plutôt qu'une puce collée à la liste existante.
+
+**Manuel** : quatre fichiers (`carnet-d-adresses.tex` contacts et catalogue, `ecritures-comptables.tex` journal, `facturation.tex` liste et échéancier, `reconciliation-bancaire.tex`). `make user` et `make admin` lancés, PDF **non commités** (restaurés). PDF aplati (`kesh-gate-logs/fix2074/user-manual-aplati.txt`) : les douze signes dans l'ordre, comptés **5 fois** (contacts, catalogue, journal, factures, rapprochement) ; « wildcard » 0, « ajoutez * » 0, « full-text » et « FULLTEXT » 0 ; la phrase « un % retrouve donc 2 % escompte » présente. Le PDF commité garde l'ancienne phrase jusqu'à la release (attendu).
+
+**Mutations** (journal `kesh-gate-logs/fix2074/mutations.log`, commit de base `ecbe9da8e`, chacune restaurée par `git checkout` puis `touch`) : M1 retirer `@` : 7 rouges ; M2 retirer `%` : 7 rouges ; M3 supprimer `@` au lieu de l'espace : 3 rouges (`test_escape_at_is_replaced`, `test_escape_strip_all_operators`, rapprochement) ; M4 `@` retiré de la liste avec `replace` local dans `contacts.rs` : 5 rouges (factures, articles, journal, rapprochement, unitaire), la garde des contacts reste verte comme prévu ; M5 branche `LIKE` de l'e-mail retirée : 1 rouge ; M6 `escape_like` sur le terme nettoyé : 2 rouges ; M7 `AND FALSE` supprimé (articles, journal) : 2 rouges ; M8 l'API ne passe plus `search` : 1 rouge (E2E, témoin) ; M9 regex frontend sans `@` : 2 rouges, sans `%` : 1 rouge. **Toutes tuées.**
+
+**Contrôles qui ont tourné** (sur la tête `ecbe9da8e`, aucun code modifié depuis, journal `kesh-gate-logs/fix2074/gate.log`) : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ; `cargo nextest run -p kesh-db` : 2109 passés, 1 sauté ; `cargo nextest run -p kesh-api` sur `recherche_arobase_e2e`, `textes_coherents`, `contact_client_number_e2e`, `invoice_echeancier_e2e` : 94 passés ; frontend : `check` 0 erreur (30 avertissements préexistants), `lint-i18n-ownership` PASS, `test:unit` 7447 passés (425 fichiers), `build` réussi. **N'ont pas tourné** : le gate complet (`kesh-db` touché : à lancer par l'orchestrateur sur le serveur d'exécution, base remise à zéro), l'E2E Playwright complet, et le relevé `curl` de la tâche 8 sur installation jetable (les cinq routes sont toutefois couvertes en 200 par le test E2E API). Les tâches 7 et 8 restent donc décochées.
+
+**File List** : `crates/kesh-db/src/util/search.rs`, `crates/kesh-db/src/repositories/contacts.rs` (commentaires), `crates/kesh-db/src/repositories/journal_entries.rs` (commentaires), `crates/kesh-db/tests/recherche_arobase.rs` (neuf), `crates/kesh-db/tests/reconciliation_group_candidates.rs`, `crates/kesh-api/tests/recherche_arobase_e2e.rs` (neuf), `frontend/src/lib/features/contacts/duplicate-probe.ts`, `frontend/src/lib/features/contacts/duplicate-probe.test.ts`, `docs/search-patterns.md`, `docs/manual/fr/chapitres/utilisateur/{carnet-d-adresses,ecritures-comptables,facturation,reconciliation-bancaire}.tex`, cette fiche, `_bmad-output/implementation-artifacts/sprint-status.yaml`.
 
 ## Change Log
 
@@ -450,3 +464,4 @@ relève de l'issue existante #315. La garde T2 est retenue, et part du symptôme
   préfixe court non prouvée, tâche 0 bis de sonde (1, 2 et 3 lettres). Une passe de plus est due (texte de la fiche
   seulement : passe ciblée possible) ; le statut reste `ready-for-dev`.
 - 2026-12-12 — **Validation terminée en 4 passes** (Change Log final). Tendance : P1 Opus complète 0/1/5/3 (H-1 : « % » trouvé, second caractère) → P2 Sonnet complète 0/0/2/5 → P3 Opus complète 0/0/1/9 (M-1 né de la remédiation : IDE) → **P4 Sonnet ciblée** sur `87fbfd598` (prompt `fix-2074-validate-prompt-p4-ciblee.md`, rapport `kesh-gate-logs/fix2074/validation-P4.md`) **0/0/0/3**. Les trois LOW de P4 (texte de fiche seul : préfixe d'une lettre renvoyé à la tâche 0 bis, borne de trois lettres, numéros de l'AC-8, phrase des `%`, #2076 hors manuel) corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus. Aucun recyclage au sens de la règle de splitting (M-1 de P3 est une imprécision de texte née du correctif, close en une passe). Statut : ready-for-dev.
+- 2026-12-12 — développement (Opus 5.5) : correctif, tests, manuel et mutations livrés ; statut `review`. Sonde 0 bis : le préfixe d'une lettre suffit, la borne de trois lettres de la fiche est écartée au manuel. Détail au Dev Agent Record. Restent à l'orchestrateur : gate complet, E2E complet, relevé `curl` (tâches 7 et 8).
