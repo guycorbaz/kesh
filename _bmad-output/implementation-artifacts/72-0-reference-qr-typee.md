@@ -245,7 +245,7 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
     masque déjà la règle et le test est vert à vide ; le numéro de la facture ne figure **pas** dans la QRR et n'en partage
     pas non plus les quatre premiers caractères (par exemple `CL-1B46`), car `reference_score` note aussi 0.5 sur quatre
     premiers caractères communs (`matching.rs:231-256`) et un numéro `0000…` (modèle `{SEQ:05}`) masquerait déjà la
-    règle : le test serait vert à vide (sinon le test ne prouve pas la QRR). Chemin : `find_invoices_slightly_overpaid_for_window` puis `propose_matches` puis
+    règle : le test serait vert à vide. Chemin : `find_invoices_slightly_overpaid_for_window` puis `propose_matches` puis
     `rule_mask_for` (`load_rule_mask`, `reconciliation.rs:523`, `:557-568`). **Rouge aujourd'hui** : une QRR seule donne
     une note de référence de 0.0, donc la règle est proposée.
 11. **Rien n'est créé.** Une transaction portant une QRR de type relevé, ou la QRR d'une facture déjà payée, ne produit
@@ -478,3 +478,4 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
 ### Completion Notes List
 
 ### File List
+- 2026-12-12 — **Validation terminée en 5 passes.** Tendance : P1 Sonnet 0/0/4/8 → P2 Opus 0/0/1/8 → P3 Sonnet 0/0/2/6 (M-1 recycle M-1 de P2 : variante simple, l'AC 10 s'aligne sur le code) → P4 Opus 0/0/0/4 (corrigés en un lot, `6a43e4a09`) → **P5 Haiku ciblée** 0/0/0/1 : L-5 (parenthèse redondante de l'AC 10), texte seul, corrigé et vérifié par `grep` (« sinon le test ne prouve » : vide), sans passe de plus. Reclassements : aucun. Littéraux de QRR recalculés indépendamment par l'orchestrateur (mod 10 récursif) : tous justes. Statut : `ready-for-dev`.
