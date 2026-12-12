@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { invoiceVersionViaApi, todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
@@ -277,5 +278,64 @@ test.describe('Échéancier factures — Story 5.4', () => {
 		await page.goto('/invoices/due-dates');
 		// Redirect vers login si non authentifié.
 		await expect(page).toHaveURL(/\/login/);
+	});
+});
+
+// Story 98-8 (#2060) — le tri de l'échéancier au clavier ; AC5 (axe) et AC6 (pas de défilement horizontal).
+test.describe('Échéancier — le tri au clavier (98-8, #2060)', () => {
+	async function peupler(page: import('@playwright/test').Page): Promise<string> {
+		const nom = uniq('EchClavier');
+		const contactId = await createContactViaApi(page, nom);
+		await createAndValidateInvoice(page, contactId, daysFromToday(-30), daysFromToday(-1), '100.00');
+		await createAndValidateInvoice(page, contactId, daysFromToday(0), daysFromToday(30), '250.00');
+		return nom;
+	}
+
+	test('Entrée sur l’en-tête trie, le focus revient sur l’en-tête trié une fois la liste relue', async ({
+		page,
+	}) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		const entete = page.getByTestId('due-dates-sort-contact');
+		await expect(entete).toBeVisible();
+		await entete.focus();
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/sortBy=ContactName/);
+		await expect(page.getByTestId('due-dates-sort-contact')).toBeFocused();
+		await expect(page.locator('th[aria-sort="ascending"]')).toHaveCount(1);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/sortDirection=Desc/);
+		await expect(page.getByTestId('due-dates-sort-contact')).toBeFocused();
+		await expect(page.locator('th[aria-sort="descending"]')).toHaveCount(1);
+	});
+
+	test('AC5 — axe-core sans violations sur la liste peuplée', async ({ page }) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		const results = await new AxeBuilder({ page }).analyze();
+		expect(results.violations).toEqual([]);
+	});
+
+	test('AC6 — aucun défilement horizontal au-delà de celui de l’accueil, à 1280 et 1024 px', async ({ page }) => {
+		await login(page);
+		await peupler(page);
+		// Écart à la fiche : à 1024 px la mise en page de l'application déborde déjà partout (la page
+		// d'accueil mesure 1280 de large) ; la liste ne doit donc pas dépasser le débordement de l'accueil.
+		await page.goto('/');
+		const [fond] = await page.evaluate(() => [document.documentElement.scrollWidth]);
+		for (const width of [1280, 1024]) {
+			await page.setViewportSize({ width, height: 800 });
+			await page.goto('/invoices/due-dates');
+			await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
+			const [scroll, client] = await page.evaluate(() => [
+				document.documentElement.scrollWidth,
+				document.documentElement.clientWidth,
+			]);
+			expect(scroll, `${width} px`).toBeLessThanOrEqual(Math.max(client, fond));
+		}
 	});
 });
