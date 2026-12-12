@@ -511,8 +511,10 @@ describe('failedProposalLabel — règlement groupé (Story 43-3)', () => {
 		failedProposalLabel('ROUNDING_ACCOUNT_NOT_CONFIGURED', null, GROUP);
 		expect(calls).toEqual(['reconciliation-failed-group-rounding-not-configured']);
 		calls.length = 0;
-		failedProposalLabel('ROUNDING_ACCOUNT_NOT_CONFIGURED', null);
+		const unitaire = failedProposalLabel('ROUNDING_ACCOUNT_NOT_CONFIGURED', null);
 		expect(calls).toEqual(['error-rounding-account-not-configured']);
+		// Story 102-2 (#1924) : le repli égale le catalogue fr-CH (mutation M4).
+		expect(unitaire).toBe(valeurFr('error-rounding-account-not-configured'));
 	});
 
 	it.each([
