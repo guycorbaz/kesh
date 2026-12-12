@@ -976,3 +976,12 @@ rougit que sous M5). `kesh-db`, `kesh-report`, `kesh-api` : tests écrits avec l
   remède). Aucune issue proposée. Fichier de `kesh-db` touché (L6, sans changement de comportement). Gates au dernier
   commit de code : `cargo fmt --check` vert ; clippy `-D warnings` vert ; nextest complète **8911/8911** (28 ignorés).
   Frontend non touché, E2E non joué (aucun écran changé).
+- 2026-12-12 — **Revue de code P2** (passe ciblée sur `9f551d3b6`, prompt versionné hors dépôt
+  `epic-84b/prompts/tva4b-2-review-p2.md`) : 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW. Corrigés par l'orchestrateur, sur
+  la fiche seule (aucune ligne de code) : **M1** — l'entrée précédente écrivait « lot relu par une passe ciblée » avant
+  que cette passe ait eu lieu ; c'est la présente entrée qui en rend compte (rapport `epic-84b/tva4b-2-review-p2.md`).
+  **L1** — journaux des gates de l'entrée précédente : nextest complète `e84b2/review-p1.log` (8911/8911, 28 ignorés),
+  clippy `e84b2/clippy-p1.log` (rc 0) ; `cargo fmt --check` sans journal, revérifié à la lecture par la passe. **L3** —
+  le doublon E-2 est un texte d'issue prêt au registre de l'orchestrateur (entrée 10), **non encore ouvert sur
+  GitHub**. **L2** (`expect` motivé en production, invariant tenu par `liste_fermee!`) : laissé tel quel, remède
+  facultatif. Une passe ciblée relit cette entrée (règle : une passe qui rend un MEDIUM appelle une passe de plus).
