@@ -379,6 +379,10 @@ Rien à faire~: Kesh applique ces cas seul. Pour créer le premier compte, voir 
 
 \keshregles
 
+\begin{itemize}
+    \item Kesh ne crée une société provisoire que sur une base sans société. Si une société existe déjà, il y rattache l'administrateur des variables. % R1320
+\end{itemize}
+
 \begin{tabularx}{\linewidth}{lXX}
     \toprule
     \keshtableheader{Base} & \keshtableheader{Variables} & \keshtableheader{Ce que Kesh fait} \\
@@ -391,10 +395,6 @@ Rien à faire~: Kesh applique ces cas seul. Pour créer le premier compte, voir 
     des utilisateurs & posées, nom inconnu & Kesh ne change rien et avertit (\S\ref{sec:configuration}). \\
     \bottomrule
 \end{tabularx}
-
-\begin{itemize}
-    \item Kesh ne crée une société provisoire que sur une base sans société. Si une société existe déjà, il y rattache l'administrateur des variables. % R1320
-\end{itemize}
 
 \subsection{Remettre le mot de passe de l'administrateur par \texttt{.env}}\label{sec:break-glass}
 
