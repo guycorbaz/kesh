@@ -38,8 +38,10 @@ Pour remettre debout une installation existante, le lien \emph{Restaurer une sau
     \item Chaque refus de l'écran compte dans le blocage de connexion (\S\ref{sec:fermer-acces}).
     \item Avant le premier compte, le reste de Kesh répond «~Configuration initiale requise. Créer le compte administrateur via /setup.~». % R1308
     \item Kesh inscrit la création du premier compte au journal d'audit, sous \texttt{user.created}. % R1304
-    \item Kesh n'a pas d'écran pour changer son mot de passe. Le manuel utilisateur, chapitre \emph{Premiers pas}, dit comment le faire.
+    \item Un administrateur change son propre mot de passe comme celui d'un autre~: dans \emph{Administration} → \emph{Utilisateurs}, sur sa ligne, l'icône en forme de clé «~Réinitialiser le mot de passe~» (\S\ref{sec:gerer-utilisateurs}). Kesh ferme alors ses sessions. Les autres utilisateurs n'ont pas cet écran. Ils demandent à un administrateur, ou suivent «~Mot de passe oublié~?~» quand l'envoi d'e-mail est réglé (manuel utilisateur, chapitre \emph{Premiers pas}). % R1309
 \end{itemize}
+
+\keshfintroisparties
 
 \subsection{Récupération de mot de passe par email (SMTP)}\label{sec:recovery-smtp}
 
@@ -366,6 +368,8 @@ Les \textbf{frais de rappel} exigent une \textbf{base contractuelle} : ils ne so
 Depuis la version~0.23.0, les frais de rappel sont \textbf{comptabilisés à l'encaissement} (rien à l'envoi) et la \textbf{QR-facture du rappel les comprend}~: elle demande le \textbf{reste dû} de la facture (son total TTC diminué des règlements partiels) \textbf{plus} les frais non encaissés, cumulés d'un niveau à l'autre. Ils apparaissent aussi dans le courrier de rappel, sur la ligne des frais du rappel PDF (qui les dit compris dans le bulletin) et dans l'historique. Leur montant reste configurable par niveau, ci-dessus, et par rappel unitaire (champ «~Frais de ce rappel~»). Un client qui ne paie que la facture la solde, et ses frais ne sont jamais comptabilisés.
 \end{keshnote}
 
+\keshdebuttroisparties
+
 \subsection{Ce que Kesh fait au démarrage}
 
 \keshconcept
@@ -400,7 +404,7 @@ Rien à faire~: Kesh applique ces cas seul. Pour créer le premier compte, voir 
 
 \keshconcept
 
-Si le mot de passe de l'administrateur est perdu, un accès de secours le remet sans toucher à la base. Il emploie les variables \texttt{KESH\_ADMIN\_USERNAME} et \texttt{KESH\_ADMIN\_PASSWORD} de \keshpath{.env}.
+Si le mot de passe de l'administrateur est perdu, un accès de secours le remet sans que vous ouvriez la base de données. Il écrit le nouveau mot de passe et une ligne au journal d'audit. Il emploie les variables \texttt{KESH\_ADMIN\_USERNAME} et \texttt{KESH\_ADMIN\_PASSWORD} de \keshpath{.env}.
 Kesh remplace le mot de passe du compte nommé quand celui que vous posez diffère du sien (\S\ref{sec:configuration}).
 Ce que cette procédure ne fait pas est au \S\ref{sec:admin-reset}.
 
@@ -408,7 +412,7 @@ Ce que cette procédure ne fait pas est au \S\ref{sec:admin-reset}.
 
 \begin{keshetapes}
     \item Arrêtez Kesh~: \keshcommand{docker compose stop kesh-api -t 120}. La base reste accessible~; le délai laisse finir une migration en cours. % R1337
-    \item Posez les deux variables dans \keshpath{.env}, en remplaçant la valeur entre chevrons. Choisissez un mot de passe qui respecte la longueur minimale (\S\ref{sec:configuration}). % R1338
+    \item Posez les deux variables dans \keshpath{.env}. Remplacez le nom par celui du compte (\texttt{admin} par défaut avec Compose), puis la valeur entre chevrons. Choisissez un mot de passe qui respecte la longueur minimale (\S\ref{sec:configuration}). % R1338
 \begin{lstlisting}[language=bash]
 KESH_ADMIN_USERNAME=admin
 KESH_ADMIN_PASSWORD=<nouveau mot de passe>
@@ -428,7 +432,7 @@ KESH_ADMIN_PASSWORD=<nouveau mot de passe>
         \item un avertissement, précédé d'un symbole d'avertissement~: «~Recovery break-glass déclenché pour user '<nom>' --- si vous avez changé votre mot de passe via l'UI, votre mdp sera écrasé par KESH\_ADMIN\_PASSWORD. Pour annuler : Ctrl-C + retirer la var de .env + redémarrer.~»~;
         \item une erreur, précédée d'un symbole de cadenas ouvert~: «~Recovery effectué --- RETIRER LES VARS DE .ENV~».
     \end{itemize}
-    \item La fin du premier message ne convient pas à un conteneur lancé par \texttt{up -d}. Pour annuler, retirez les variables et appliquez comme aux deux dernières étapes~: un \texttt{restart} ne relit pas \keshpath{.env} (\S\ref{sec:fermer-acces}).
+    \item La fin du premier message ne convient pas à un conteneur lancé par \texttt{up -d}. Ce message précède de peu le remplacement. Il ne laisse pas le temps d'annuler~: Kesh a déjà écrit le nouveau mot de passe quand vous le lisez. Après coup, retirez les variables de \keshpath{.env} et appliquez comme aux deux dernières étapes. Aucun remplacement n'a alors lieu au démarrage suivant~: un \texttt{restart} ne relit pas \keshpath{.env} (\S\ref{sec:fermer-acces}).
     \item Si Kesh ne peut pas révoquer les sessions du compte, il avertit au journal et remplace quand même le mot de passe. Les sessions et la trace d'audit sont au \S\ref{sec:admin-reset}. % R1341
     \item Tant que les variables restent dans \keshpath{.env}, Kesh écrit à chaque démarrage «~bootstrap: vars .env présentes mais hash inchangé --- RETIRER LES VARS DE .ENV~». Il ne change rien à la base. % R1342
     \item Tant que \texttt{KESH\_ADMIN\_PASSWORD} reste dans \keshpath{.env}, qui lit ce fichier connaît le mot de passe que Kesh donne à l'administrateur, et peut s'en servir. Qui peut écrire ce fichier peut le remplacer~: Kesh l'applique au démarrage suivant. Réservez le fichier à son propriétaire (\S\ref{sec:poser-secrets}). % R1344
@@ -439,11 +443,11 @@ KESH_ADMIN_PASSWORD=<nouveau mot de passe>
 
 \keshconcept
 
-Par défaut, Kesh n'ouvre de session que par HTTPS. Sur un réseau local de confiance, il peut servir sans HTTPS. La règle est au \S\ref{sec:servir-https}, et le réglage au chapitre \emph{Configuration} (\S\ref{sec:configuration}).
+Par défaut, Kesh n'ouvre de session que par HTTPS, hors \texttt{localhost}. Sur un réseau local de confiance, il peut servir sans HTTPS. La règle est au \S\ref{sec:servir-https}, et le réglage au chapitre \emph{Configuration} (\S\ref{sec:configuration}).
 
 \keshmiseenoeuvre
 
-Posez la variable \texttt{KESH\_COOKIE\_SECURE=false} et appliquez par \keshcommand{docker compose up -d kesh-api}~: le geste est décrit au \S\ref{sec:servir-https}.
+Posez \texttt{KESH\_COOKIE\_SECURE=false} dans \keshpath{.env}, puis appliquez par \keshcommand{docker compose up -d kesh-api}.
 
 \keshregles
 
@@ -545,8 +549,8 @@ Un administrateur crée, modifie et désactive les utilisateurs de sa société.
     \item Ouvrez \emph{Administration} → \emph{Utilisateurs}. % R1518
     \item Cliquez sur \emph{Nouvel utilisateur}.
     \item Saisissez le nom d'utilisateur, le mot de passe et sa confirmation.
-    \item Choisissez le rôle, puis saisissez l'e-mail si vous le souhaitez.
-    \item Validez le formulaire.
+    \item Saisissez l'e-mail si vous le souhaitez, puis choisissez le rôle.
+    \item Cliquez sur \emph{Créer}.
 \end{keshetapes}
 
 \keshregles
@@ -554,10 +558,10 @@ Un administrateur crée, modifie et désactive les utilisateurs de sa société.
 \begin{itemize}
     \item Kesh ne désactive ni ne rétrograde le dernier administrateur actif. % R1519
     \item Un administrateur ne peut pas désactiver son propre compte. % R1520
-    \item Un administrateur réinitialise le mot de passe d'un autre utilisateur. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
+    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; Kesh ferme les sessions du compte. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
     \item Kesh refuse le caractère \texttt{@} dans un nom d'utilisateur, comme à l'écran \keshpath{/setup}. % R1522
     \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès. Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
-    \item Le nom d'utilisateur compte de 1 à 64 caractères. Le mot de passe et l'e-mail suivent les règles de l'écran \keshpath{/setup}. % R1524
+    \item Le nom d'utilisateur compte de 1 à 64 caractères. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}) et l'e-mail, facultatif, doit avoir un format valide. % R1524
     \item Le nom d'utilisateur est unique pour toute l'installation, sans distinction de majuscule ou de minuscule. % R1525
 \end{itemize}
 
