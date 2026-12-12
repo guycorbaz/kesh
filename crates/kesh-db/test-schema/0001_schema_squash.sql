@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 101 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 102 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -92,9 +92,12 @@ CREATE TABLE `_kesh_installation_settings` (
   `session_idle_minutes` int(11) NOT NULL DEFAULT 60,
   `version` int(11) NOT NULL DEFAULT 1,
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `remember_device_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `remember_device_days` int(11) NOT NULL DEFAULT 30,
   PRIMARY KEY (`id`),
   CONSTRAINT `chk_kesh_installation_settings_single_row` CHECK (`id` = 1),
-  CONSTRAINT `chk_kesh_installation_settings_idle` CHECK (`session_idle_minutes` between 1 and 1440)
+  CONSTRAINT `chk_kesh_installation_settings_idle` CHECK (`session_idle_minutes` between 1 and 1440),
+  CONSTRAINT `chk_kesh_installation_settings_remember_days` CHECK (`remember_device_days` between 1 and 30)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `_kesh_version`;
@@ -1340,6 +1343,7 @@ CREATE TABLE `refresh_tokens` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `revoked_at` datetime(3) DEFAULT NULL,
   `revoked_reason` varchar(32) DEFAULT NULL,
+  `remember_device` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_refresh_tokens_token` (`token`),
   KEY `idx_refresh_tokens_user_id` (`user_id`),

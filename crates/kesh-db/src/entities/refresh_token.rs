@@ -32,6 +32,9 @@ pub struct RefreshToken {
     /// Raison de la révocation : "logout", "rotation", "password_change",
     /// "admin_disable", "theft_detected". `None` = non révoqué ou pré-migration.
     pub revoked_reason: Option<String>,
+    /// Session « rester connecté » (story 2067a) : `expires_at` porte alors
+    /// l'échéance **absolue** (connexion + D), jamais une échéance d'inactivité.
+    pub remember_device: bool,
 }
 
 impl std::fmt::Debug for RefreshToken {
@@ -44,6 +47,7 @@ impl std::fmt::Debug for RefreshToken {
             .field("created_at", &self.created_at)
             .field("revoked_at", &self.revoked_at)
             .field("revoked_reason", &self.revoked_reason)
+            .field("remember_device", &self.remember_device)
             .finish()
     }
 }
@@ -56,6 +60,8 @@ pub struct NewRefreshToken {
     /// l'empreinte.
     pub token: String,
     pub expires_at: NaiveDateTime,
+    /// Session « rester connecté » : `expires_at` est l'échéance absolue.
+    pub remember_device: bool,
 }
 
 impl std::fmt::Debug for NewRefreshToken {
@@ -64,6 +70,7 @@ impl std::fmt::Debug for NewRefreshToken {
             .field("user_id", &self.user_id)
             .field("token", &"***")
             .field("expires_at", &self.expires_at)
+            .field("remember_device", &self.remember_device)
             .finish()
     }
 }

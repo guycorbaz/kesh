@@ -21,7 +21,7 @@ use sqlx::MySqlPool;
 use crate::entities::AUDIT_ENTITY_ID_NONE;
 use crate::entities::audit_log::NewAuditLogEntry;
 use crate::errors::{DbError, map_db_error};
-use crate::repositories::audit_log;
+use crate::repositories::{audit_log, refresh_tokens};
 
 /// Durée d'inactivité minimale (minutes) — miroir de la contrainte
 /// `chk_kesh_installation_settings_idle`.
@@ -30,6 +30,14 @@ pub const SESSION_IDLE_MIN: i32 = 1;
 pub const SESSION_IDLE_MAX: i32 = 1440;
 /// Durée d'inactivité par défaut (minutes), tant que rien n'est enregistré.
 pub const SESSION_IDLE_DEFAULT: i32 = 60;
+
+/// Story 2067a — durée maximale d'une session « rester connecté » : minimum (jours),
+/// miroir de la contrainte `chk_kesh_installation_settings_remember_days`.
+pub const REMEMBER_DAYS_MIN: i32 = 1;
+/// Durée maximale d'une session « rester connecté » : maximum (jours).
+pub const REMEMBER_DAYS_MAX: i32 = 30;
+/// Durée maximale par défaut (jours), tant que rien n'est enregistré.
+pub const REMEMBER_DAYS_DEFAULT: i32 = 30;
 
 /// Les réglages de l'installation ; `version == 0` : rien n'est enregistré
 /// (défauts du code).
@@ -40,6 +48,11 @@ pub struct InstallationSettings {
     pub session_idle_minutes: i32,
     /// Verrou optimiste.
     pub version: i32,
+    /// Story 2067a — la fonction « rester connecté » est-elle activée ?
+    pub remember_device_enabled: bool,
+    /// Story 2067a — durée maximale d'une session « rester connecté », en jours,
+    /// dans `[REMEMBER_DAYS_MIN, REMEMBER_DAYS_MAX]`.
+    pub remember_device_days: i32,
 }
 
 impl InstallationSettings {
@@ -47,6 +60,8 @@ impl InstallationSettings {
     pub const DEFAULTS: Self = Self {
         session_idle_minutes: SESSION_IDLE_DEFAULT,
         version: 0,
+        remember_device_enabled: true,
+        remember_device_days: REMEMBER_DAYS_DEFAULT,
     };
 }
 
@@ -55,8 +70,13 @@ pub fn is_valid_session_idle_minutes(minutes: i32) -> bool {
     (SESSION_IDLE_MIN..=SESSION_IDLE_MAX).contains(&minutes)
 }
 
-const SELECT_SQL: &str =
-    "SELECT session_idle_minutes, version FROM _kesh_installation_settings WHERE id = 1";
+/// Story 2067a — la durée maximale « rester connecté » est-elle dans les bornes ?
+pub fn is_valid_remember_device_days(days: i32) -> bool {
+    (REMEMBER_DAYS_MIN..=REMEMBER_DAYS_MAX).contains(&days)
+}
+
+const SELECT_SQL: &str = "SELECT session_idle_minutes, version, remember_device_enabled, \
+     remember_device_days FROM _kesh_installation_settings WHERE id = 1";
 
 /// Les réglages, ou les défauts du code s'il n'y a pas de ligne. N'écrit rien.
 pub async fn get(pool: &MySqlPool) -> Result<InstallationSettings, DbError> {
@@ -80,15 +100,76 @@ pub async fn get(pool: &MySqlPool) -> Result<InstallationSettings, DbError> {
 ///   L'appelant rejoue par `kesh_db::retry::retry_on_deadlock` ; le rejeu voit
 ///   la ligne et rend le conflit (route `session_settings`, choix C-v0172s-59) ;
 /// - valeur inchangée ⇒ rien d'écrit, l'état courant est rendu.
+#[cfg(test)]
 pub async fn update_session_idle_minutes(
     pool: &MySqlPool,
     expected_version: i32,
     user_id: i64,
     minutes: i32,
 ) -> Result<InstallationSettings, DbError> {
-    if !is_valid_session_idle_minutes(minutes) {
+    // La durée seule : l'interrupteur et D restent ce qu'ils sont (aucune coupure,
+    // donc aucune révocation : l'horloge passée n'est jamais lue).
+    Ok(update_settings(
+        pool,
+        expected_version,
+        user_id,
+        SettingsChange {
+            session_idle_minutes: Some(minutes),
+            ..SettingsChange::default()
+        },
+        chrono::Utc::now().naive_utc(),
+    )
+    .await?
+    .settings)
+}
+
+/// Story 2067a — ce que l'Administrateur change ; `None` = inchangé.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SettingsChange {
+    pub session_idle_minutes: Option<i32>,
+    pub remember_device_enabled: Option<bool>,
+    pub remember_device_days: Option<i32>,
+}
+
+/// Story 2067a — résultat de [`update_settings`] : les réglages après écriture, et,
+/// si la fonction « rester connecté » vient d'être **coupée**, le nombre de sessions
+/// marquées vivantes fermées.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SettingsUpdate {
+    pub settings: InstallationSettings,
+    pub revoked_sessions: Option<u64>,
+}
+
+/// Story 2067a — enregistre les réglages sous verrou optimiste, mêmes règles que
+/// [`update_session_idle_minutes`] (qui en est le cas particulier), pour les trois
+/// champs : durée d'inactivité, interrupteur « rester connecté », durée maximale D.
+///
+/// - un champ hors bornes ⇒ [`DbError::Invariant`] ;
+/// - **coupure** (`true → false` de l'interrupteur, y compris sur table vide, où
+///   il vaut `true` par défaut) : dans la **même transaction**, les sessions
+///   marquées sont révoquées (`admin_disable`) et `admin.remember_device_disabled`
+///   est écrit avec le nombre de sessions **vivantes** fermées ; une panne de l'un
+///   ou de l'autre défait tout (interrupteur resté activé) ;
+/// - enregistrer D seul ne révoque rien.
+pub async fn update_settings(
+    pool: &MySqlPool,
+    expected_version: i32,
+    user_id: i64,
+    change: SettingsChange,
+    now: chrono::NaiveDateTime,
+) -> Result<SettingsUpdate, DbError> {
+    if let Some(m) = change.session_idle_minutes
+        && !is_valid_session_idle_minutes(m)
+    {
         return Err(DbError::Invariant(format!(
-            "durée d'inactivité hors bornes : {minutes}"
+            "durée d'inactivité hors bornes : {m}"
+        )));
+    }
+    if let Some(d) = change.remember_device_days
+        && !is_valid_remember_device_days(d)
+    {
+        return Err(DbError::Invariant(format!(
+            "durée « rester connecté » hors bornes : {d}"
         )));
     }
     let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -101,16 +182,34 @@ pub async fn update_session_idle_minutes(
         tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::OptimisticLockConflict);
     }
-    if before.session_idle_minutes == minutes {
+    let minutes = change
+        .session_idle_minutes
+        .unwrap_or(before.session_idle_minutes);
+    let enabled = change
+        .remember_device_enabled
+        .unwrap_or(before.remember_device_enabled);
+    let days = change
+        .remember_device_days
+        .unwrap_or(before.remember_device_days);
+    if before.session_idle_minutes == minutes
+        && before.remember_device_enabled == enabled
+        && before.remember_device_days == days
+    {
         tx.rollback().await.map_err(map_db_error)?;
-        return Ok(before);
+        return Ok(SettingsUpdate {
+            settings: before,
+            revoked_sessions: None,
+        });
     }
     if expected_version == 0 {
         let inserted = sqlx::query(
-            "INSERT INTO _kesh_installation_settings (id, session_idle_minutes, version) \
-             VALUES (1, ?, 1)",
+            "INSERT INTO _kesh_installation_settings \
+             (id, session_idle_minutes, remember_device_enabled, remember_device_days, version) \
+             VALUES (1, ?, ?, ?, 1)",
         )
         .bind(minutes)
+        .bind(enabled)
+        .bind(days)
         .execute(&mut *tx)
         .await
         .map_err(map_db_error);
@@ -125,9 +224,12 @@ pub async fn update_session_idle_minutes(
     } else {
         let rows = sqlx::query(
             "UPDATE _kesh_installation_settings SET session_idle_minutes = ?, \
+             remember_device_enabled = ?, remember_device_days = ?, \
              version = version + 1 WHERE id = 1 AND version = ?",
         )
         .bind(minutes)
+        .bind(enabled)
+        .bind(days)
         .bind(expected_version)
         .execute(&mut *tx)
         .await
@@ -150,14 +252,42 @@ pub async fn update_session_idle_minutes(
             "installation",
             AUDIT_ENTITY_ID_NONE,
             Some(serde_json::json!({
-                "before": { "sessionIdleMinutes": before.session_idle_minutes },
-                "after": { "sessionIdleMinutes": after.session_idle_minutes },
+                "before": {
+                    "sessionIdleMinutes": before.session_idle_minutes,
+                    "rememberDeviceEnabled": before.remember_device_enabled,
+                    "rememberDeviceDays": before.remember_device_days,
+                },
+                "after": {
+                    "sessionIdleMinutes": after.session_idle_minutes,
+                    "rememberDeviceEnabled": after.remember_device_enabled,
+                    "rememberDeviceDays": after.remember_device_days,
+                },
             })),
         ),
     )
     .await?;
+    // Coupure de la fonction (C8) : révocation et audit dans la même transaction.
+    let mut revoked_sessions = None;
+    if before.remember_device_enabled && !after.remember_device_enabled {
+        let n = refresh_tokens::revoke_remembered_in_tx(&mut tx, "admin_disable", now).await?;
+        audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::user(
+                user_id,
+                "admin.remember_device_disabled",
+                "installation",
+                AUDIT_ENTITY_ID_NONE,
+                Some(serde_json::json!({ "revoked_sessions": n })),
+            ),
+        )
+        .await?;
+        revoked_sessions = Some(n);
+    }
     tx.commit().await.map_err(map_db_error)?;
-    Ok(after)
+    Ok(SettingsUpdate {
+        settings: after,
+        revoked_sessions,
+    })
 }
 
 #[cfg(test)]
@@ -216,7 +346,8 @@ mod tests {
             get(&pool).await.unwrap(),
             InstallationSettings {
                 session_idle_minutes: 60,
-                version: 0
+                version: 0,
+                ..InstallationSettings::DEFAULTS
             }
         );
     }
@@ -231,7 +362,8 @@ mod tests {
             s,
             InstallationSettings {
                 session_idle_minutes: 90,
-                version: 1
+                version: 1,
+                ..InstallationSettings::DEFAULTS
             }
         );
         let a = audits(&pool).await;
@@ -299,6 +431,181 @@ mod tests {
                 "la contrainte doit refuser : {sql}"
             );
         }
+    }
+
+    /// Story 2067a (AC 5, T-19, M8) — la contrainte SQL refuse D = 0 et D = 31, et
+    /// le dépôt aussi ; les bornes 1 et 30 passent.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn remember_days_are_bounded_by_repository_and_constraint(pool: MySqlPool) {
+        let uid = admin(&pool).await;
+        let now = chrono::Utc::now().naive_utc();
+        for d in [0, 31, -1, 365] {
+            assert!(matches!(
+                update_settings(
+                    &pool,
+                    0,
+                    uid,
+                    SettingsChange {
+                        remember_device_days: Some(d),
+                        ..SettingsChange::default()
+                    },
+                    now
+                )
+                .await,
+                Err(DbError::Invariant(_))
+            ));
+        }
+        assert_eq!(rows(&pool).await, 0, "rien d'écrit");
+        assert!(audits(&pool).await.is_empty(), "aucun audit");
+
+        sqlx::query("INSERT INTO _kesh_installation_settings (id) VALUES (1)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for d in [0, 31] {
+            assert!(
+                sqlx::query("UPDATE _kesh_installation_settings SET remember_device_days = ?")
+                    .bind(d)
+                    .execute(&pool)
+                    .await
+                    .is_err(),
+                "la contrainte doit refuser D = {d}"
+            );
+        }
+        for d in [1, 30] {
+            sqlx::query("UPDATE _kesh_installation_settings SET remember_device_days = ?")
+                .bind(d)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+
+    async fn sessions_marquees(pool: &MySqlPool, user_id: i64, n: usize) -> Vec<String> {
+        let mut tokens = Vec::new();
+        for _ in 0..n {
+            let t = uuid::Uuid::new_v4().to_string();
+            refresh_tokens::create(
+                pool,
+                crate::entities::NewRefreshToken {
+                    user_id,
+                    token: t.clone(),
+                    expires_at: (chrono::Utc::now() + chrono::Duration::days(5)).naive_utc(),
+                    remember_device: true,
+                },
+            )
+            .await
+            .unwrap();
+            tokens.push(t);
+        }
+        tokens
+    }
+
+    async fn vivantes(pool: &MySqlPool) -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM refresh_tokens WHERE remember_device = TRUE AND revoked_at IS NULL",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn coupures(pool: &MySqlPool) -> Vec<serde_json::Value> {
+        let rows: Vec<Option<Vec<u8>>> = sqlx::query_scalar(
+            "SELECT details_json FROM audit_log \
+             WHERE action = 'admin.remember_device_disabled' ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        rows.into_iter()
+            .map(|b| serde_json::from_slice(&b.unwrap_or_default()).unwrap())
+            .collect()
+    }
+
+    fn off() -> SettingsChange {
+        SettingsChange {
+            remember_device_enabled: Some(false),
+            ..SettingsChange::default()
+        }
+    }
+
+    /// Story 2067a (C8, T-17, T-17b, M9, M19) — la coupure sur **table vide** (version
+    /// 0) ferme les sessions marquées vivantes et écrit l'audit avec leur nombre ;
+    /// une seconde coupure n'écrit rien ; D seul ne révoque rien.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn coupure_sur_table_vide_revoque_et_audite_une_seule_fois(pool: MySqlPool) {
+        let uid = admin(&pool).await;
+        let now = chrono::Utc::now().naive_utc();
+        sessions_marquees(&pool, uid, 2).await;
+
+        // D seul : aucune révocation, aucune entrée de coupure.
+        let r = update_settings(
+            &pool,
+            0,
+            uid,
+            SettingsChange {
+                remember_device_days: Some(7),
+                ..SettingsChange::default()
+            },
+            now,
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.revoked_sessions, None);
+        assert_eq!(r.settings.remember_device_days, 7);
+        assert_eq!(vivantes(&pool).await, 2);
+        assert!(coupures(&pool).await.is_empty());
+
+        let r = update_settings(&pool, 1, uid, off(), now).await.unwrap();
+        assert_eq!(r.revoked_sessions, Some(2));
+        assert!(!r.settings.remember_device_enabled);
+        assert_eq!(vivantes(&pool).await, 0);
+        let c = coupures(&pool).await;
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0]["revoked_sessions"], 2);
+
+        // Seconde coupure : valeur inchangée, rien d'écrit.
+        let r = update_settings(&pool, 2, uid, off(), now).await.unwrap();
+        assert_eq!(r.revoked_sessions, None);
+        assert_eq!(coupures(&pool).await.len(), 1);
+    }
+
+    /// Story 2067a (C8, M19) — la coupure **sur table vide, version 0**, est bien un
+    /// `true → false` (l'interrupteur vaut `true` par défaut).
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn coupure_au_premier_enregistrement_est_vue(pool: MySqlPool) {
+        let uid = admin(&pool).await;
+        let now = chrono::Utc::now().naive_utc();
+        sessions_marquees(&pool, uid, 1).await;
+        let r = update_settings(&pool, 0, uid, off(), now).await.unwrap();
+        assert_eq!(r.revoked_sessions, Some(1));
+        assert_eq!(r.settings.session_idle_minutes, 60, "N inchangé");
+        assert_eq!(vivantes(&pool).await, 0);
+        assert_eq!(coupures(&pool).await.len(), 1);
+    }
+
+    /// Story 2067a — réactiver ne rouvre aucune session fermée.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn reactiver_ne_rouvre_rien(pool: MySqlPool) {
+        let uid = admin(&pool).await;
+        let now = chrono::Utc::now().naive_utc();
+        sessions_marquees(&pool, uid, 1).await;
+        update_settings(&pool, 0, uid, off(), now).await.unwrap();
+        let r = update_settings(
+            &pool,
+            1,
+            uid,
+            SettingsChange {
+                remember_device_enabled: Some(true),
+                ..SettingsChange::default()
+            },
+            now,
+        )
+        .await
+        .unwrap();
+        assert!(r.settings.remember_device_enabled);
+        assert_eq!(vivantes(&pool).await, 0);
     }
 
     #[test]

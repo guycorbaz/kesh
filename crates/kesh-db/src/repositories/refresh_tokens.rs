@@ -53,15 +53,22 @@ pub fn token_digest(clear: &str) -> String {
 /// réécrit ailleurs.
 pub const LEGACY_CLEAR_TOKEN_PREDICATE: &str = "SUBSTRING(token, 15, 1) <> '0'";
 
-const FIND_BY_ID_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason \
+const FIND_BY_ID_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason, remember_device \
      FROM refresh_tokens WHERE id = ?";
 
-const FIND_ACTIVE_BY_TOKEN_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason \
+const FIND_ACTIVE_BY_TOKEN_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason, remember_device \
      FROM refresh_tokens \
      WHERE token = ? AND revoked_at IS NULL AND expires_at > NOW(3)";
 
-const FIND_BY_TOKEN_INCLUDE_REVOKED_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason \
+const FIND_BY_TOKEN_INCLUDE_REVOKED_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason, remember_device \
      FROM refresh_tokens WHERE token = ?";
+
+/// Story 2067a (S7) — la ligne du cookie d'un battement : par jeton **et** par
+/// `user_id`, non révoquée, non échue à `now` (horloge de l'application, jamais
+/// `NOW(3)`).
+const FIND_ACTIVE_FOR_USER_BY_TOKEN_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason, remember_device \
+     FROM refresh_tokens \
+     WHERE token = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?";
 
 /// Crée un refresh token et retourne l'entité persistée.
 ///
@@ -72,14 +79,17 @@ const FIND_BY_TOKEN_INCLUDE_REVOKED_SQL: &str = "SELECT id, user_id, token, expi
 pub async fn create(pool: &MySqlPool, new: NewRefreshToken) -> Result<RefreshToken, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-    let result =
-        sqlx::query("INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES (?, ?, ?)")
-            .bind(new.user_id)
-            .bind(token_digest(&new.token))
-            .bind(new.expires_at)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+    let result = sqlx::query(
+        "INSERT INTO refresh_tokens (user_id, token, expires_at, remember_device) \
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(new.user_id)
+    .bind(token_digest(&new.token))
+    .bind(new.expires_at)
+    .bind(new.remember_device)
+    .execute(&mut *tx)
+    .await
+    .map_err(map_db_error)?;
 
     let last_id = result.last_insert_id();
     if last_id == 0 {
@@ -128,6 +138,24 @@ pub async fn find_active_by_token(
 ) -> Result<Option<RefreshToken>, DbError> {
     sqlx::query_as::<_, RefreshToken>(FIND_ACTIVE_BY_TOKEN_SQL)
         .bind(token_digest(token))
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)
+}
+
+/// Story 2067a (S7) — la ligne vivante du cookie d'un battement : filtrée par
+/// `user_id`, jugée à `now` (horloge de l'application). Une ligne d'un autre
+/// utilisateur, révoquée ou échue se rend comme absente.
+pub async fn find_active_for_user_by_token(
+    pool: &MySqlPool,
+    token: &str,
+    user_id: i64,
+    now: chrono::NaiveDateTime,
+) -> Result<Option<RefreshToken>, DbError> {
+    sqlx::query_as::<_, RefreshToken>(FIND_ACTIVE_FOR_USER_BY_TOKEN_SQL)
+        .bind(token_digest(token))
+        .bind(user_id)
+        .bind(now)
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)
@@ -274,6 +302,10 @@ pub async fn revoke_all_for_user_counting_live(
 /// (C-v0172s-38), ce qu'un `GREATEST` interdirait ; deux battements
 /// réordonnés n'en déplacent l'échéance que de l'écart (a) du manuel
 /// d'administration.
+///
+/// **Story 2067a** : la garde `remember_device = FALSE` rend une ligne marquée
+/// « rester connecté » inécrivable — son `expires_at` est l'échéance absolue, que
+/// rien ne déplace (défense en profondeur du court-circuit de `activity_with`).
 pub async fn set_idle_deadline(
     pool: &MySqlPool,
     token: &str,
@@ -283,7 +315,8 @@ pub async fn set_idle_deadline(
 ) -> Result<bool, DbError> {
     let rows_affected = sqlx::query(
         "UPDATE refresh_tokens SET expires_at = ? \
-         WHERE token = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?",
+         WHERE token = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? \
+           AND remember_device = FALSE",
     )
     .bind(deadline)
     .bind(token_digest(token))
@@ -337,6 +370,41 @@ pub async fn revoke_all_in_tx(
     .map_err(map_db_error)?
     .rows_affected();
     Ok(rows_affected)
+}
+
+/// Story 2067a (C8) — révoque, dans la transaction de l'enregistrement du réglage,
+/// **toutes les sessions marquées** « rester connecté » (motif imposé par la
+/// contrainte `chk_refresh_tokens_revoked_reason` : l'appelant passe
+/// `"admin_disable"`, la distinction étant portée par l'audit
+/// `admin.remember_device_disabled`).
+///
+/// Rend le nombre de sessions **vivantes** fermées (`expires_at > now`, horloge de
+/// l'application) : une ligne échue mais non révoquée est révoquée aussi, sans
+/// entrer dans le compte (comme [`revoke_all_for_user_counting_live`]).
+pub async fn revoke_remembered_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    reason: &str,
+    now: chrono::NaiveDateTime,
+) -> Result<u64, DbError> {
+    let vivantes = sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = NOW(3), revoked_reason = ? \
+         WHERE remember_device = TRUE AND revoked_at IS NULL AND expires_at > ?",
+    )
+    .bind(reason)
+    .bind(now)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = NOW(3), revoked_reason = ? \
+         WHERE remember_device = TRUE AND revoked_at IS NULL",
+    )
+    .bind(reason)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(vivantes)
 }
 
 /// Story v0174-session-1 (#890, C-v0174s-6) — efface, dans la transaction de

@@ -65,6 +65,7 @@ async fn create_and_find_active_by_token(pool: MySqlPool) {
             user_id,
             token: token_value.clone(),
             expires_at,
+            remember_device: false,
         },
     )
     .await
@@ -109,6 +110,7 @@ async fn find_active_by_token_returns_none_for_expired_token(pool: MySqlPool) {
             user_id,
             token: token_value.clone(),
             expires_at: expired_at,
+            remember_device: false,
         },
     )
     .await
@@ -133,6 +135,7 @@ async fn find_active_by_token_returns_none_for_revoked_token(pool: MySqlPool) {
             user_id,
             token: token_value.clone(),
             expires_at,
+            remember_device: false,
         },
     )
     .await
@@ -162,6 +165,7 @@ async fn revoke_by_token_is_idempotent(pool: MySqlPool) {
             user_id,
             token: token_value.clone(),
             expires_at,
+            remember_device: false,
         },
     )
     .await
@@ -201,6 +205,7 @@ async fn revoke_all_for_user_revokes_all_active_tokens(pool: MySqlPool) {
                 user_id,
                 token: make_token_uuid(),
                 expires_at,
+                remember_device: false,
             },
         )
         .await
@@ -227,6 +232,7 @@ async fn session(pool: &MySqlPool, user_id: i64, expires_at: chrono::NaiveDateTi
             user_id,
             token: make_token_uuid(),
             expires_at,
+            remember_device: false,
         },
     )
     .await
@@ -342,6 +348,7 @@ async fn create_with_unknown_user_id_fails_with_fk_violation(pool: MySqlPool) {
             user_id: 99999,
             token: make_token_uuid(),
             expires_at: (Utc::now() + ChronoDuration::days(30)).naive_utc(),
+            remember_device: false,
         },
     )
     .await;
@@ -382,6 +389,7 @@ async fn create_hashes_any_value_into_a_valid_digest(pool: MySqlPool) {
             user_id,
             token: "not-a-uuid".to_string(),
             expires_at: (Utc::now() + ChronoDuration::days(30)).naive_utc(),
+            remember_device: false,
         },
     )
     .await
@@ -405,6 +413,7 @@ async fn deleting_user_cascades_to_refresh_tokens(pool: MySqlPool) {
             user_id,
             token: token_value.clone(),
             expires_at: (Utc::now() + ChronoDuration::days(30)).naive_utc(),
+            remember_device: false,
         },
     )
     .await
@@ -452,6 +461,7 @@ async fn cleanup_deletes_legacy_clear_rows_and_keeps_digests(pool: MySqlPool) {
             user_id,
             token: make_token_uuid(),
             expires_at: future,
+            remember_device: false,
         },
     )
     .await
@@ -469,4 +479,167 @@ async fn cleanup_deletes_legacy_clear_rows_and_keeps_digests(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(ids, vec![kept.id], "la ligne à empreinte reste");
+}
+
+/// Story 2067a — crée une session marquée « rester connecté » ; rend la ligne.
+async fn remembered_session(
+    pool: &MySqlPool,
+    user_id: i64,
+    token: &str,
+    expires_at: chrono::NaiveDateTime,
+) -> kesh_db::entities::RefreshToken {
+    refresh_tokens::create(
+        pool,
+        NewRefreshToken {
+            user_id,
+            token: token.to_string(),
+            expires_at,
+            remember_device: true,
+        },
+    )
+    .await
+    .expect("create should succeed")
+}
+
+/// Story 2067a (T-5, AC 3c, M1) — `set_idle_deadline` n'écrit jamais une ligne
+/// marquée : il rend `false`, l'échéance absolue reste à la milliseconde, et une
+/// ligne ordinaire du même utilisateur est toujours déplaçable.
+#[sqlx::test(migrations = "./test-schema")]
+async fn set_idle_deadline_refuse_ligne_marquee(pool: MySqlPool) {
+    let company_id = create_test_company(&pool).await;
+    let user_id = create_test_user(&pool, "marc", company_id).await;
+    let now = Utc::now().naive_utc();
+    let absolue = chrono::DateTime::from_timestamp_millis(
+        (Utc::now() + ChronoDuration::days(30)).timestamp_millis(),
+    )
+    .unwrap()
+    .naive_utc();
+    let tok = make_token_uuid();
+    let marquee = remembered_session(&pool, user_id, &tok, absolue).await;
+    assert!(marquee.remember_device, "la marque est relue");
+
+    let nouvelle = (Utc::now() + ChronoDuration::minutes(60)).naive_utc();
+    let ecrit = refresh_tokens::set_idle_deadline(&pool, &tok, user_id, nouvelle, now)
+        .await
+        .expect("set_idle_deadline");
+    assert!(!ecrit, "une ligne marquée n'est pas écrite");
+    let apres = refresh_tokens::find_by_token_include_revoked(&pool, &tok)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        apres.expires_at, absolue,
+        "échéance inchangée à la milliseconde"
+    );
+
+    // Une ligne ordinaire reste déplaçable (la garde ne vise que la marque).
+    let tok2 = make_token_uuid();
+    refresh_tokens::create(
+        &pool,
+        NewRefreshToken {
+            user_id,
+            token: tok2.clone(),
+            expires_at: (Utc::now() + ChronoDuration::minutes(5)).naive_utc(),
+            remember_device: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        refresh_tokens::set_idle_deadline(&pool, &tok2, user_id, nouvelle, now)
+            .await
+            .unwrap()
+    );
+}
+
+/// Story 2067a (S7, T-3b, M18) — la lecture du battement : par jeton **et** par
+/// `user_id`, échéance jugée à l'horloge de l'application. Ligne vivante ⇒ rendue ;
+/// révoquée, échue (à `now`) ou d'un autre utilisateur ⇒ `None`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn find_active_for_user_juge_a_l_horloge_de_l_application(pool: MySqlPool) {
+    let company_id = create_test_company(&pool).await;
+    let u1 = create_test_user(&pool, "nora", company_id).await;
+    let u2 = create_test_user(&pool, "otto", company_id).await;
+    let now = Utc::now().naive_utc();
+    let futur = (Utc::now() + ChronoDuration::days(3)).naive_utc();
+
+    let tok = make_token_uuid();
+    remembered_session(&pool, u1, &tok, futur).await;
+    let vivante = refresh_tokens::find_active_for_user_by_token(&pool, &tok, u1, now)
+        .await
+        .unwrap();
+    assert!(vivante.is_some_and(|r| r.remember_device));
+
+    // Autre utilisateur : traité comme absent.
+    assert!(
+        refresh_tokens::find_active_for_user_by_token(&pool, &tok, u2, now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // Échue à l'horloge de l'application (la base, elle, la croit encore vivante).
+    let apres = futur + ChronoDuration::seconds(1);
+    assert!(
+        refresh_tokens::find_active_for_user_by_token(&pool, &tok, u1, apres)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // Révoquée.
+    refresh_tokens::revoke_by_token(&pool, &tok, "logout")
+        .await
+        .unwrap();
+    assert!(
+        refresh_tokens::find_active_for_user_by_token(&pool, &tok, u1, now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// Story 2067a (C8) — `revoke_remembered_in_tx` ferme les seules lignes marquées
+/// (motif `admin_disable`, admis par la contrainte), compte les **vivantes**, révoque
+/// aussi l'échue sans la compter, et laisse intactes les sessions ordinaires.
+#[sqlx::test(migrations = "./test-schema")]
+async fn revoke_remembered_in_tx_ferme_les_marquees_et_compte_les_vivantes(pool: MySqlPool) {
+    let company_id = create_test_company(&pool).await;
+    let u1 = create_test_user(&pool, "paul", company_id).await;
+    let u2 = create_test_user(&pool, "quentin", company_id).await;
+    let now = Utc::now().naive_utc();
+    let futur = (Utc::now() + ChronoDuration::days(10)).naive_utc();
+    let passe = (Utc::now() - ChronoDuration::days(1)).naive_utc();
+
+    let a = make_token_uuid();
+    let b = make_token_uuid();
+    let echue = make_token_uuid();
+    remembered_session(&pool, u1, &a, futur).await;
+    remembered_session(&pool, u2, &b, futur).await;
+    remembered_session(&pool, u1, &echue, passe).await;
+    let ordinaire = session(&pool, u1, futur).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    let n = refresh_tokens::revoke_remembered_in_tx(&mut tx, "admin_disable", now)
+        .await
+        .expect("revoke_remembered_in_tx");
+    tx.commit().await.unwrap();
+    assert_eq!(
+        n, 2,
+        "deux sessions marquées vivantes ; l'échue n'est pas comptée"
+    );
+
+    for tok in [&a, &b, &echue] {
+        let r = refresh_tokens::find_by_token_include_revoked(&pool, tok)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(r.revoked_at.is_some(), "révoquée");
+        assert_eq!(r.revoked_reason.as_deref(), Some("admin_disable"));
+    }
+    let revoque: Option<chrono::NaiveDateTime> =
+        sqlx::query_scalar("SELECT revoked_at FROM refresh_tokens WHERE id = ?")
+            .bind(ordinaire)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(revoque.is_none(), "la session ordinaire est intacte");
 }
