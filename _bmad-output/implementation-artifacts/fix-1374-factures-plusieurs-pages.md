@@ -1104,3 +1104,8 @@ Outillage et documentation :
   L3 et L4 `api-external.md` (historique de la v0.20.0 avec « aucun `details` », `details` de
   `INVOICE_TOO_MANY_LINES_FOR_PDF` marqué ajout, `INVOICE_NOT_PDF_READY` précisé à « ce code ») ; L5, L6, L7 écrits
   au Dev Agent Record ; L8 une phrase au manuel (R1219). Une passe ciblée sur le texte (`grep`) clôt la boucle.
+- 2026-12-12 — **revue de code P3** (Haiku 5.5, ciblée sur `26f5ce92f` ; 0/0/1/2). M1 : l'exemple de R1219 était
+  faux, le code rend « Łódź » en « Lódz » (le ó est en WinAnsi ; `texte.rs:297`, `pdf.rs:6958`) ; corrigé.
+  L1 : la borne de R1213 devient « 20 à 25 lignes environ » (récapitulatif de cinq lignes : 20). L2 : l'historique de
+  la v0.20.0 de `api-external.md` est rétabli en substance, sans le conseil d'action d'origine ; laissé tel quel.
+  Correctif de texte seul, remédié par l'orchestrateur ; passe ciblée P4 à suivre (règle : un MEDIUM appelle une passe).
