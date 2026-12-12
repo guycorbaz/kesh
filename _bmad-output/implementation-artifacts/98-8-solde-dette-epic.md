@@ -4,7 +4,7 @@ Status: drafted
 
 Epic 100 (« Socle de l'interface, suite », `epic-100` de `sprint-status.yaml`), story de solde (CLAUDE.md § *Priorités des défauts* : « une story de solde à la fin de chaque epic, seulement la dette des stories de l'epic, plafonnée par un nombre d'issues fixé au kickoff » ; plafond : **trois issues**, décision de Guy du 2026-12-08, `planning-artifacts/epic-98-socle-interface.md` l. 42 et Q5). Release visée : v0.27.0 (numéro provisoire). **Aucune migration, aucun changement d'API, aucune règle comptable.** Aucun libellé neuf attendu (voir C-3).
 
-Issues retenues : trois issues **à ouvrir** (cette fiche n'écrit rien sur GitHub), une par problème, nommées **A**, **B**, **C** ci-dessous ; leur numéro se pose ici à l'ouverture. Même défaut que **#1975** et **#1976** (98-4), sur trois écrans que la 98-4 a laissés au déploiement (`tableaux-inventory.test.ts:86-88`).
+Issues retenues : trois issues, une par problème, nommées **A**, **B**, **C** ci-dessous, ouvertes par l'orchestrateur le 2026-12-12 : **A = #2060** (Échéancier, tri au clavier), **B = #2061** (Avoirs, ligne au clavier), **C = #2062** (Paiements fournisseurs, ligne de lot au clavier) ; bug, P3, milestone v0.27.0. Même défaut que **#1975** et **#1976** (98-4), sur trois écrans que la 98-4 a laissés au déploiement (`tableaux-inventory.test.ts:86-88`).
 
 ## Story
 
@@ -44,7 +44,7 @@ Relevé dans les fiches des cinq stories (§ *Angles morts assumés*, *À tracer
 
 **Le constat honnête** : l'epic ne laisse presque pas de dette *née* de son code (les LOW ont été corrigés dans les stories, les cas rares sont écrits) ; ce qu'il laisse est du **déploiement** (gros) et trois défauts **nommés par la 98-4 comme à tracer**. Le solde ne retient que ces trois, les seules candidates petites et sûres : n'en prendre aucune autre.
 
-## Issues proposées (à ouvrir)
+## Issues retenues (#2060, #2061, #2062)
 
 Toutes trois : label `bug`, priorité **P3** (même niveau que #1975 et #1976), milestone **v0.27.0**, sans migration ni changement d'API, une seule route frontend chacune, aucun module hors `frontend/` (routes de l'application et manuel).
 
