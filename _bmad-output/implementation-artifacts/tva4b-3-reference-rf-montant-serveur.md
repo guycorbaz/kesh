@@ -1,6 +1,6 @@
 # Story tva4b-3 : Référence RF et montant à payer, côté serveur
 
-Status: review
+Status: done
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (clés provisoires `tva4b-…`, numéro d'epic à attribuer ;
 issue #397, `refs` seulement). Fiche écrite le 2026-12-10 en mode non interactif, en même temps que les fiches
@@ -1190,3 +1190,11 @@ Modifiés :
     passés, 29 ignorés** ; T17 rejoué sous pdfium (`--run-ignored only`) : **1/1 vert** (`e84b3/t17-p3.log`) ;
     frontend `review-p3` : check, lint-i18n-ownership, test:unit, build — `rc=0`. E2E : non lancé (aucun écran changé).
   - **Méthode** : code édité par l'outil d'édition uniquement.
+- 2026-12-12 — **Revue de code P4** (passe ciblée sur `04b71524a..1cd1c7754`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW —
+  **boucle close** (aucun finding au-dessus de LOW). L1 et L3 (bornes du détecteur T10 : 240 octets entre `UPDATE` et
+  `SET` ; `ON DUPLICATE KEY UPDATE` dans un littéral distinct ; aucun site réel touché) renvoyés en issue
+  (registre de l'orchestrateur, entrée 11, texte prêt, non ouvert). L2, annotation de l'orchestrateur sur l'entrée
+  « Revue de code P2 » : « U+202F compris » y est inexact — T17 n'exerce pas les blancs insécables (police WinAnsi,
+  revue P3, M1), couverts par `t5_montants_du_texte` ; et « le test L4 » désigne un bloc de ce même test. Tendance de la
+  revue : P1 complète (modèle A) 0/0/1/7 → P2 complète (modèle B) 0/0/0/10 → P3 complète du diff de remédiation
+  (modèle A) 0/0/2/5 → P4 ciblée 0/0/0/3. Statut `done`.
