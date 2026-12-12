@@ -459,8 +459,12 @@ mod tests {
     /// T17 (Story tva4b-3) — un PDF synthétique de trois pages : des chiffres
     /// fictifs en pages 1 et 3, la partie paiement en page 2 ; son texte lu par
     /// pdfium, puis proposé de bout en bout. Aucune donnée réelle. Le montant de
-    /// la partie paiement prend les formes d'un PDF réel (revue de code P2, L4) :
-    /// apostrophe, blanc ordinaire, U+00A0, U+202F. Joué en local avec la
+    /// la partie paiement prend deux formes d'un PDF réel (revue de code P2, L4) :
+    /// apostrophe et blanc ordinaire, chacune vérifiée dans le texte extrait
+    /// avant d'être proposée. Les blancs insécables (U+00A0, U+202F) ne sont
+    /// **pas** exercés ici : la police intégrée de printpdf (WinAnsi) les
+    /// supprime à l'écriture (revue de code P3, M1) ; leur lecture est couverte
+    /// par les tests unitaires de `montants_du_texte`. Joué en local avec la
     /// bibliothèque (`cargo test -p kesh-api --lib qr_decode::tests::t17
     /// -- --ignored`, `LD_LIBRARY_PATH` vers libpdfium).
     #[test]
@@ -470,7 +474,7 @@ mod tests {
             BaseDeComparaison, Comparaison, LecturePiece, StatutProposition, proposer,
         };
         use printpdf::{BuiltinFont, Mm, PdfDocument};
-        for montant in ["1'234.55", "1 234.55", "1\u{00A0}234.55", "1\u{202F}234.55"] {
+        for montant in ["1'234.55", "1 234.55"] {
             let (doc, p1, l1) = PdfDocument::new("Portail fictif", Mm(210.0), Mm(297.0), "1");
             let police = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
             let ecrire = |page, calque, lignes: &[&str]| {
@@ -500,7 +504,11 @@ mod tests {
             let pdf = doc.save_to_bytes().unwrap();
             let pages = extract_text_from_pdf_bytes(&pdf, 5).expect("texte lu");
             assert_eq!(pages.len(), 3, "{montant:?}");
-            eprintln!("T17 {montant:?} -> page 2 : {:?}", pages[1]);
+            assert!(
+                pages[1].contains(montant),
+                "le séparateur attendu manque au texte lu : {montant:?} dans {:?}",
+                pages[1]
+            );
             let p = proposer(
                 &[LecturePiece {
                     document_id: 1,

@@ -949,10 +949,6 @@ mod tests {
         );
     }
 
-    /// Story 15-5a (AC2) — la clé du refus « compte non imputable » se résout,
-    /// **avec arguments**, au singulier et au pluriel dans les quatre locales,
-    /// et nomme les numéros passés. Testée par `format` avec arguments : le
-    /// dictionnaire du frontend (`all_messages`) rendrait toujours `*[other]`.
     /// Story tva4b-3 (revue de code P2, L6) — le sélecteur de la notice de la
     /// pièce illisible se résout pour **chaque** raison et dans les quatre
     /// locales : quatre textes distincts, jamais le code brut de la raison, et le
@@ -992,6 +988,10 @@ mod tests {
         }
     }
 
+    /// Story 15-5a (AC2) — la clé du refus « compte non imputable » se résout,
+    /// **avec arguments**, au singulier et au pluriel dans les quatre locales,
+    /// et nomme les numéros passés. Testée par `format` avec arguments : le
+    /// dictionnaire du frontend (`all_messages`) rendrait toujours `*[other]`.
     #[test]
     fn account_not_postable_resolves_singular_and_plural_in_every_locale() {
         let bundle = I18nBundle::load(&locales_dir()).unwrap();

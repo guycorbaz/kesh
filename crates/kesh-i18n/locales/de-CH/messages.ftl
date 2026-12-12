@@ -5924,7 +5924,7 @@ vat-return-notice-vat-payment-document-unreadable = Der Beleg { $documentId } ko
         [gone] die Datei ist im Dokumentenordner nicht auffindbar
         [altered] die Datei hat sich seit dem Beifügen verändert
         [io] der Dokumentenordner konnte nicht gelesen werden
-       *[other] das PDF konnte nicht gelesen werden
+       *[other] das PDF konnte nicht ausgewertet werden
     }): Kesh schlägt daraus nichts vor.
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.

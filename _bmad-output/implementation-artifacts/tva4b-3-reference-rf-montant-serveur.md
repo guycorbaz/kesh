@@ -966,7 +966,7 @@ Modifiés :
   `crates/kesh-api/src/services/mod.rs`, `crates/kesh-api/src/services/depots_tva.rs`
 - `crates/kesh-api/tests/audit_route_registry.rs`, `crates/kesh-api/tests/services_motif.rs`,
   `crates/kesh-api/tests/vat_returns_ecritures_closes.rs`, `crates/kesh-api/tests/common/tva.rs`
-- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs`
 - `frontend/src/lib/features/journal-entries/vat-refusals.test.ts`
 - `docs/api-external.md`, `docs/manual/fr/chapitres/administration/securite.tex`
 - `_bmad-output/implementation-artifacts/tva4b-3-reference-rf-montant-serveur.md`
@@ -1169,3 +1169,24 @@ Modifiés :
     `services/depots_tva.rs`, `services/paiement_tva.rs`, `crates/kesh-db/tests/vat_returns_payment.rs`,
     `crates/kesh-api/tests/vat_return_payment_e2e.rs`, `crates/kesh-core/src/accounting/vat_payment.rs` et
     `vat_payment_tests.rs`, `crates/kesh-i18n/src/loader.rs` et les quatre `messages.ftl`.
+- 2026-12-12 — **Revue de code P3** (passe complète, modèle A ; remédiation par l'agent de l'epic). Rapport :
+  `tva4b-3-review-p3.md` à la racine du dossier des journaux de l'epic (le chemin de l'entrée P2 ci-dessus,
+  `e84b3`/`tva4b-3-review-p2.md`, était inexact : le rapport P2 est lui aussi à la racine). **Décompte : 0 CRITICAL /
+  0 HIGH / 2 MEDIUM / 5 LOW.**
+  - **Corrigés** : M1 (T17 n'exerçait pas U+00A0 ni U+202F — la police intégrée les supprime à l'écriture ; variantes
+    retirées, assertion que le texte extrait contient le séparateur de chaque variante gardée, doc-comment corrigé ;
+    les blancs insécables restent couverts par `t5_montants_du_texte` et le test L4 de `vat_payment_tests.rs` ;
+    **annotation de l'entrée P2 : « U+202F compris » n'était pas exercé, le L4 de la P2 n'était pas fermé pour les
+    insécables par T17**) ; M2 (détecteur T10 : la clause `UPDATE` ne s'arrête plus au premier `"` — cible cherchée
+    dans une fenêtre de 240 octets avant le mot `set`, clause jusqu'au `where` ; quatre sondes à littéraux multiples
+    ajoutées, dont `QueryBuilder::new("UPDATE vat_returns SET ")` + `push("amount_due = ?")`, qui rougiraient avec la
+    version de `44816366c`) ; L1 (doc-comments remis au-dessus de leur test, `loader.rs`) ; L2 (journaux `fmt-p3.log`
+    et `clippy-p3.log` sur l'arbre final, chemin du rapport P2 corrigé ci-dessus) ; L3 (`loader.rs` ajouté à la File
+    List) ; L4 (de-CH « ausgewertet »).
+  - **Renvoyé** : L5 (report de C-3-29 et de `VAT_RETURN_SUPERSEDED_MISSING` au registre et au fichier d'epic : à
+    l'orchestrateur, à la fusion). Aucun rejet ; aucune issue nouvelle.
+  - **Gates réellement passés** : `cargo fmt --all -- --check` vert (`e84b3/fmt-p3.log`) ; clippy workspace
+    `-D warnings` vert (`e84b3/clippy-p3.log`) ; nextest complète `review-p3` (place 2) : **8928 exécutés, 8928
+    passés, 29 ignorés** ; T17 rejoué sous pdfium (`--run-ignored only`) : **1/1 vert** (`e84b3/t17-p3.log`) ;
+    frontend `review-p3` : check, lint-i18n-ownership, test:unit, build — `rc=0`. E2E : non lancé (aucun écran changé).
+  - **Méthode** : code édité par l'outil d'édition uniquement.

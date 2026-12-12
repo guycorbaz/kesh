@@ -333,18 +333,34 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
                 continue;
             }
             let reste = &bas[depuis..];
-            let statement = &reste[..reste.find('"').unwrap_or(reste.len())];
-            let Some(set) = statement.find(" set ") else {
+            // Revue de code P3, M2 : ni la cible ni la clause ne s'arrêtent au
+            // premier `"` — un `QueryBuilder` ou un `concat!` écrit le statement
+            // sur plusieurs littéraux (`"UPDATE vat_returns "` puis `"SET …"`).
+            // Les cibles se cherchent dans une fenêtre bornée avant ` set `
+            // (hors `fn`, pour ne pas franchir une autre fonction) ; un faux
+            // positif rougit l'inventaire, un faux négatif le laisserait muet.
+            let mut borne = reste.len().min(240);
+            while !reste.is_char_boundary(borne) {
+                borne -= 1;
+            }
+            // Le mot `set`, ni précédé ni suivi d'un caractère de mot (il peut
+            // ouvrir un littéral : `"SET amount_due = ?"`).
+            let Some(set) = reste[..borne]
+                .match_indices("set")
+                .map(|(i, _)| i)
+                .find(|&i| !mot(reste[..i].chars().last()) && !mot(reste[i + 3..].chars().next()))
+            else {
                 continue;
             };
-            let cibles = &statement[..set];
-            if !cibles
-                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                .any(|m| m == "vat_returns")
+            let cibles = &reste[..set];
+            if cibles.contains("fn ")
+                || !cibles
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .any(|m| m == "vat_returns")
             {
                 continue;
             }
-            let apres = &statement[set..];
+            let apres = &reste[set..];
             let fin = apres.find("where").unwrap_or(apres.len());
             trouves.push((debut, apres[..fin].to_string()));
         }
@@ -454,13 +470,19 @@ fn t10_sonde_negative_formes_larges() {
          fn doublon() { sqlx::query(\"INSERT INTO vat_returns (id) VALUES (?) ON DUPLICATE KEY UPDATE amount_due = VALUES(id)\") }\n\
          fn join_sans_colonne() { sqlx::query(\"UPDATE vat_returns r JOIN x ON x.id = r.id SET r.status = ? WHERE r.amount_due IS NULL\") }\n\
          fn autre_table() { sqlx::query(\"UPDATE IGNORE vat_returns_documents d JOIN y ON y.id = d.id SET d.amount_due = ?\") }\n\
-         fn insert_sans_rien() { sqlx::query(\"INSERT IGNORE INTO vat_returns (id, status) VALUES (?, ?)\") }"
+         fn insert_sans_rien() { sqlx::query(\"INSERT IGNORE INTO vat_returns (id, status) VALUES (?, ?)\") }\n\
+         fn constructeur() { let mut qb = QueryBuilder::new(\"UPDATE vat_returns SET \"); qb.push(\"amount_due = ?\"); qb.push(\" WHERE id = ?\"); }\n\
+         fn deux_litteraux() { let mut qb = QueryBuilder::new(\"UPDATE vat_returns \"); qb.push(\"SET rf_reference = ?\"); }\n\
+         fn litteraux_sans_colonne() { let mut qb = QueryBuilder::new(\"UPDATE vat_returns \"); qb.push(\"SET status = ?\"); qb.push(\" WHERE id = ?\"); }\n\
+         fn litteraux_autre_table() { let mut qb = QueryBuilder::new(\"UPDATE invoices \"); qb.push(\"SET amount_due = ?\"); }"
             .to_string(),
     );
     let fonctions: Vec<String> = ecrivains(&[factice]).into_iter().map(|(_, f)| f).collect();
     assert_eq!(
         fonctions,
         vec![
+            "constructeur",
+            "deux_litteraux",
             "doublon",
             "insert_ignore",
             "replace",
