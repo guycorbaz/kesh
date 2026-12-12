@@ -228,7 +228,7 @@ ci-dessous).*
 | 77-16 | À propos de ce manuel, Présentation de Kesh | A1, A2 |
 | 77-17 | Prérequis système, Installation | A3, A4 |
 | 77-18 | Configuration | A5 |
-| 77-19 | Premier démarrage | A6 |
+| 77-19a, 77-19b | Premier démarrage, scindée le 2026-12-12 sur décision de Guy : premier accès (77-19a), e-mail et rappels (77-19b) | A6 |
 | 77-20 | Sauvegarde et restauration (scission possible) | A7 |
 | 77-21 | Mise à jour de Kesh (scission possible) | A8 |
 | 77-22 | Sécurité, Le serveur MCP | A9, A10 |
