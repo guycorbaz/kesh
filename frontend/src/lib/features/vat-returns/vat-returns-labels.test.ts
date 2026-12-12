@@ -18,6 +18,11 @@ import {
 	vatReturnNoticeLabel,
 	vatReturnPayablePhrase,
 	vatReturnStatusLabel,
+	formatRfReference,
+	unsignedAmountString,
+	vatReturnPaymentStatusLabel,
+	vatReturnServedNoticeLabel,
+	vatSettlementCancelBlockedLabel,
 } from './vat-returns-labels';
 import { canWriteVatReturns } from './vat-returns-access';
 
@@ -211,5 +216,67 @@ describe('canWriteVatReturns', () => {
 		expect(canWriteVatReturns('Consultation')).toBe(false);
 		expect(canWriteVatReturns(undefined)).toBe(false);
 		expect(canWriteVatReturns(null)).toBe(false);
+	});
+});
+
+// Story tva4b-5 (AC-3, AC-5, AC-8, AC-10, AC-11, C-5-11, C-5-14) — statut du paiement, référence RF
+// groupée, phrase servie des avertissements, raison d'une annulation impossible, montant sans signe.
+describe('tva4b-5 — formatRfReference', () => {
+	it('groupes de quatre, longueur non multiple de quatre, vide', () => {
+		expect(formatRfReference('RF18539007547034')).toBe('RF18 5390 0754 7034');
+		expect(formatRfReference('RF18539007547034X')).toBe('RF18 5390 0754 7034 X');
+		expect(formatRfReference('')).toBe('');
+	});
+});
+
+describe('tva4b-5 — unsignedAmountString', () => {
+	it('retire le seul « - » de tête, laisse le reste', () => {
+		expect(unsignedAmountString('-1250.00')).toBe('1250.00');
+		expect(unsignedAmountString('  -3.5 ')).toBe('3.5');
+		expect(unsignedAmountString('1250.00')).toBe('1250.00');
+	});
+});
+
+describe('tva4b-5 — vatReturnPaymentStatusLabel', () => {
+	it('quatre statuts ; « Reçu » pour un remboursement payé', () => {
+		expect(vatReturnPaymentStatusLabel('open', false)).toBe('Ouvert');
+		expect(vatReturnPaymentStatusLabel('overdue', false)).toBe('En retard');
+		expect(vatReturnPaymentStatusLabel('nothing_due', false)).toBe('Rien à payer');
+		expect(vatReturnPaymentStatusLabel('paid', false)).toBe('Payé');
+		expect(vatReturnPaymentStatusLabel('paid', true)).toBe('Reçu');
+	});
+	it('valeur inconnue : brute, avec un avertissement en console', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(vatReturnPaymentStatusLabel('weird', false)).toBe('weird');
+		expect(warn).toHaveBeenCalled();
+	});
+});
+
+describe('tva4b-5 — vatReturnServedNoticeLabel (C-5-14)', () => {
+	it('le message du serveur, tel quel', () => {
+		expect(vatReturnServedNoticeLabel({ code: 'VAT_SETTLEMENT_DATE_MOVED', params: {}, message: 'Date déplacée.' })).toBe(
+			'Date déplacée.',
+		);
+	});
+	it('message vide ou absent : la phrase de vatReturnNoticeLabel (générique pour un code inconnu)', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const generique = 'Kesh signale un point à vérifier sur ce dépôt ; le journal d’audit en garde le détail.';
+		expect(vatReturnServedNoticeLabel({ code: 'X_NEUF', params: {}, message: '  ' })).toBe(generique);
+		expect(vatReturnServedNoticeLabel({ code: 'X_NEUF', params: {} })).toBe(generique);
+		expect(warn).toHaveBeenCalled();
+	});
+});
+
+describe('tva4b-5 — vatSettlementCancelBlockedLabel', () => {
+	it('les deux raisons, puis une inconnue brute', () => {
+		expect(vatSettlementCancelBlockedLabel('VAT_SETTLEMENT_PAID')).toBe(
+			'Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.',
+		);
+		expect(vatSettlementCancelBlockedLabel('VAT_SETTLEMENT_LATER_VERSION_SETTLED')).toBe(
+			'Une version plus récente est comptabilisée : annulez d’abord la sienne.',
+		);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(vatSettlementCancelBlockedLabel('AUTRE')).toBe('AUTRE');
+		expect(warn).toHaveBeenCalled();
 	});
 });

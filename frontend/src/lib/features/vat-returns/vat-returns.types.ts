@@ -117,6 +117,157 @@ export interface VatReturnDetail {
 	delta?: VatReturnDelta | null;
 	/** Story 84-4b — les notices de la réponse d'un geste (réouverture, rectificatif) ; absentes à la lecture. */
 	notices?: VatReturnNotice[];
+	// Story tva4b-5 (D-1 (e), D-2 (c)) — champs servis par tva4b-1 et tva4b-3 ; facultatifs ici pour
+	// les fixtures antérieures, toujours présents dans une réponse du serveur.
+	/** L'écriture de décompte passée (tva4b-1), `null` sinon. */
+	settlementEntryId?: number | null;
+	/** L'écriture de paiement rapprochée (tva4b-4), `null` sinon. */
+	paymentEntryId?: number | null;
+	/** L'échéance de paiement calculée par le serveur ; `null` : concordance, montant nul, brouillon. */
+	paymentDueDate?: string | null;
+	/** Le statut du paiement servi (`null` sur un brouillon). */
+	paymentStatus?: VatPaymentStatus | string | null;
+	/** Premier jour de retard d'un `overdue`, `null` sinon. */
+	interestFrom?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-5 — comptabiliser (tva4b-1) et payer (tva4b-3) un décompte déposé.
+// ---------------------------------------------------------------------------
+
+/** Statut du paiement servi (tva4b-3 AC-22). */
+export type VatPaymentStatus = 'open' | 'paid' | 'overdue' | 'nothing_due';
+
+/** Un avertissement ou un blocage de la proposition (`Constat`) : code, params, message traduit. */
+export type VatSettlementNotice = VatReturnNotice;
+
+/** Une ligne proposée de l'écriture de décompte (`LigneVue`). */
+export interface VatSettlementLine {
+	accountId: number;
+	accountNumber: string;
+	accountName: string;
+	kind: 'vat' | 'settlement' | 'rounding' | 'previous' | string;
+	debit: string;
+	credit: string;
+}
+
+/** Une écriture de décompte d'une version précédente, déjà passée (`EcritureAnterieure`). */
+export interface VatSettlementPreviousEntry {
+	entryId: number;
+	entryNumber: number;
+	entryDate: string;
+	returnId: number;
+	revision: number;
+}
+
+/** La proposition de l'écriture de décompte (`Proposition`, tva4b-1 AC-11). */
+export interface VatSettlementProposal {
+	/** `null` : aucune date proposable (blocage `VAT_SETTLEMENT_DATE_UNAVAILABLE`). */
+	date: string | null;
+	defaultDate: string | null;
+	dateMoved: Record<string, unknown> | null;
+	periodFrom: string;
+	periodTill: string;
+	label: string;
+	basis: 'initial' | 'correction' | 'annual' | string;
+	previousEntries: VatSettlementPreviousEntry[];
+	lines: VatSettlementLine[];
+	totals: { debit: string; credit: string };
+	/** Signé, dû positif. */
+	settlementAmount: string;
+	rounding: { amount: string; accountId: number | null; proposedAccountId: number | null } | null;
+	nothingToPost: boolean;
+	fingerprint: string;
+	warnings: VatSettlementNotice[];
+	blockers: VatSettlementNotice[];
+}
+
+/** L'écriture de décompte passée (`Comptabilise`). */
+export interface VatSettlementSettled {
+	entry: { id: number; number: number; date: string };
+	cancellable: boolean;
+	cancelBlockedBy: 'VAT_SETTLEMENT_PAID' | 'VAT_SETTLEMENT_LATER_VERSION_SETTLED' | string | null;
+}
+
+/** `GET /api/v1/vat-returns/{id}/settlement` (`VueComptabilisation`). */
+export interface VatSettlement {
+	vatReturnId: number;
+	version: number;
+	state: 'proposed' | 'settled' | string;
+	proposal: VatSettlementProposal | null;
+	settled: VatSettlementSettled | null;
+}
+
+/** L'aperçu d'un choix (`?date=&roundingAccountId=`). */
+export interface VatSettlementPreview {
+	date?: string | null;
+	roundingAccountId?: number | null;
+}
+
+/** Corps de `POST …/settlement`. */
+export interface VatSettlementRequest {
+	version: number;
+	date: string;
+	roundingAccountId?: number;
+	fingerprint: string;
+}
+
+/** `200` de `POST …/settlement`. */
+export interface VatSettlementDone {
+	vatReturn: VatReturnDetail;
+	entry: { id: number; number: number; date: string };
+	warnings: VatSettlementNotice[];
+}
+
+/** `200` de `DELETE …/settlement`. */
+export interface VatSettlementCancelled {
+	vatReturn: VatReturnDetail;
+	reversalEntry: { id: number; number: number; date: string };
+}
+
+/** Corps de `PUT …/payment` : `amountDue` en chaîne signée, `rfReference` `null` si vide. */
+export interface VatPaymentRequest {
+	version: number;
+	rfReference: string | null;
+	amountDue: string;
+}
+
+/** Un candidat lu dans le PDF du portail. */
+export interface VatPaymentCandidate {
+	value: string;
+	source: string;
+	documentId: number;
+}
+
+/** Statut d'une valeur lue (`proposed`, `ambiguous`, `not_found`). */
+export type VatPaymentProposalStatus = 'proposed' | 'ambiguous' | 'not_found';
+
+/** `GET …/payment/proposal` (tva4b-3 AC-17). */
+export interface VatPaymentProposal {
+	vatReturnId: number;
+	version: number;
+	current: { rfReference: string | null; amountDue: string | null };
+	comparison: { basis: string; computedAmountDue: string; periodTotal: string | null };
+	rfReference: {
+		status: VatPaymentProposalStatus | string;
+		value: string | null;
+		formatted: string | null;
+		source: string | null;
+		documentId: number | null;
+		candidates: VatPaymentCandidate[];
+	};
+	amountDue: {
+		status: VatPaymentProposalStatus | string;
+		/** Signé : un remboursement y est négatif. */
+		value: string | null;
+		direction: 'payment' | 'refund' | string;
+		source: string | null;
+		documentId: number | null;
+		matchesComputed: boolean;
+		candidates: VatPaymentCandidate[];
+	};
+	documents: { documentId: number; originalFilename: string; read: boolean; reason: string | null }[];
+	notices: VatReturnNotice[];
 }
 
 /** Un chiffre des deux instantanés (`DeltaDuChiffre`, 84-4a AC-11) ; montants en chaînes. */
