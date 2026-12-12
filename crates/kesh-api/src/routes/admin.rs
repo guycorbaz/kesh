@@ -84,29 +84,27 @@ pub async fn full_export(
     // aucune restauration ne peut alors tourner, et le nom est celui de l'archive
     // produite. Une société introuvable ou une lecture en erreur ne fait jamais
     // échouer la sauvegarde : repli sur le jeton `installation`.
-    let nom_societe = match kesh_db::repositories::companies::find_by_id(
-        &state.pool,
-        current_user.company_id,
-    )
-    .await
-    {
-        Ok(Some(societe)) => societe.name,
-        Ok(None) => {
-            tracing::warn!(
-                company_id = current_user.company_id,
-                "full_export : société du jeton introuvable, nom de fichier de repli"
-            );
-            String::new()
-        }
-        Err(e) => {
-            tracing::warn!(
-                company_id = current_user.company_id,
-                error = ?e,
-                "full_export : lecture de la société en erreur, nom de fichier de repli"
-            );
-            String::new()
-        }
-    };
+    let nom_societe =
+        match kesh_db::repositories::companies::find_by_id(&state.pool, current_user.company_id)
+            .await
+        {
+            Ok(Some(societe)) => societe.name,
+            Ok(None) => {
+                tracing::warn!(
+                    company_id = current_user.company_id,
+                    "full_export : société du jeton introuvable, nom de fichier de repli"
+                );
+                String::new()
+            }
+            Err(e) => {
+                tracing::warn!(
+                    company_id = current_user.company_id,
+                    error = ?e,
+                    "full_export : lecture de la société en erreur, nom de fichier de repli"
+                );
+                String::new()
+            }
+        };
     let remplir = move |export: InstallationExport, documents: PathBuf| {
         let _garde = garde;
         let temporaire = tempfile::spooled_tempfile_in(seuil, &backup_dir);
@@ -1059,7 +1057,10 @@ mod tests {
             let cd = crate::util::build_content_disposition(&nom, "fr-CH").unwrap();
             let cd = cd.to_str().unwrap();
             assert!(cd.contains(&format!("filename=\"{nom}\"")), "{cd}");
-            assert!(cd.ends_with(&format!("filename*=UTF-8'fr-CH'{nom}")), "{cd}");
+            assert!(
+                cd.ends_with(&format!("filename*=UTF-8'fr-CH'{nom}")),
+                "{cd}"
+            );
         }
     }
 
