@@ -210,6 +210,33 @@ le statut du paiement, sans pouvoir rien changer.
   story n'a d'historique : pas de page entière. Motif : décision du mainteneur, comptage écrit pour que le
   développement ne le refasse pas. Réversible.
 
+*Choix du développement (2026-12-12) :*
+
+- **C-5-16 — Le client dans un module à part, `vat-return-settlement.api.ts`** (et non dans `vat-returns.api.ts`,
+  T2). Contexte : les tests des trois hôtes simulent `vat-returns.api` avec des réponses ordonnées ; une lecture de
+  plus par les panneaux les aurait consommées. Option retenue : patron de `vat-return-documents.api.ts` (84-6b) —
+  les hôtes simulent le module neuf d'un bloc ; `readVatReturnPayment` y délègue à `getVatReturn` (une ligne, pas de
+  seconde adresse). `PUT` et `DELETE` n'acceptent pas d'options dans `api-client.ts` (`:686`, `:704`) et ne sont
+  jamais rejoués (méthodes non idempotentes, `:414-431`) : seul le `POST` porte `{ retry: false }`. Alternative :
+  enrichir `vat-returns.api.ts` et réécrire les simulations des hôtes. Réversible.
+- **C-5-17 — La relecture croisée par un signal partagé** (`vat-return-refresh.svelte.ts`), réponse au point 3 de la
+  Séquence : le `{#key}` de `VatFilingSection.svelte` ne couvre ni la concordance ni la vue d'une version passée, et
+  un jeton `refreshKey` aurait exigé un état neuf dans chacun des trois hôtes. Option retenue : un compteur par
+  décompte, lu par l'`$effect` de lecture de chaque panneau, incrémenté après un geste réussi, un conflit ou une
+  issue inconnue ; une lecture ne l'incrémente jamais (aucune boucle). L'hôte est relu par `onStale()` comme avant.
+  Alternative : `refreshKey` passé par les hôtes. Réversible.
+- **C-5-18 — Le delta d'une concordance sans écriture précédente** : la phrase « cette écriture porte le décompte
+  entier » (AC-4 (c)) serait fausse pour une concordance, dont les lignes sont déjà la différence de l'année
+  (`docs/api-external.md`, § Comptabiliser, « Une concordance annuelle porte ses propres lignes, qui sont déjà le delta
+  de l'année ») ; elle dit donc « la concordance ne porte que les différences de l'année avec les décomptes déposés ».
+  Réversible.
+- **C-5-19 — La pastille du statut de paiement passe par `StatusBadge`** (garde `pastilles-inventory.test.ts`, Story
+  98-1) avec une table de tons `vatPaymentStatusTone` (`open` info, `paid` succès, `overdue` danger, `nothing_due`
+  neutre) dans `vat-return-status-tone.ts`. Le mot reste toujours écrit. Réversible.
+- **C-5-20 — Le formulaire de paiement ne préremplit pas le montant calculé** : vide sans montant confirmé (la
+  proposition du PDF ou la saisie le remplissent), pour ne pas faire enregistrer un montant que l'utilisateur n'a pas
+  lu sur le PDF du portail (« Kesh propose, l'utilisateur confirme »). Réversible.
+
 **Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition) :**
 
 - **Q-5-1 — Échéance d'une concordance annuelle.** La loi ne donne pas, dans nos notes, l'échéance du solde d'une
@@ -233,6 +260,9 @@ le statut du paiement, sans pouvoir rien changer.
   `VAT_SETTLEMENT_METHOD_NOT_SERVED` (tva4b-1, C-0-6) dans un avis d'information, suivi de « Passez l'écriture à la
   main depuis le journal en attendant ; le paiement se suit ci-dessous comme pour tout décompte. » ; le panneau de
   paiement reste entier (la référence et le montant valent pour toute méthode).
+- **Q-5-5 (développement) — La date de « remboursement attendu depuis le … » (Q-5-3)** : l'échéance servie
+  (`paymentDueDate`, dépôt + 60 jours), non `interestFrom` ; la phrase dit ensuite « dès le 61e jour ». Tranché ainsi
+  parce que c'est la date que l'utilisateur lit à la ligne *Échéance* juste au-dessus.
 
 ## Critères d'acceptation
 
