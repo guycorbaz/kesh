@@ -270,8 +270,17 @@ const SEPARATEURS_DE_MILLIERS: [char; 5] = ['\'', '’', '\u{00A0}', '\u{202F}',
 /// L'espace ordinaire sépare aussi des mots d'un nombre (« Page 3 100.00 ») :
 /// un montant groupé par des espaces ordinaires rend **aussi** la lecture nue
 /// de son dernier groupe (`3100.00` et `100.00`), si bien que la proposition
-/// les dit ambigus, sauf égalité au montant calculé (revue de code P1, L2).
+/// les dit ambigus, sauf égalité au montant calculé (revue de code P1, L2) ;
+/// la queue d'un groupe qui commence par `0` n'est pas lue (« 10 000.00 » ne
+/// rend pas `0.00`, revue de code P2, L2).
 pub fn montants_du_texte(ligne: &str) -> Vec<Decimal> {
+    montants_lus(ligne).into_iter().map(|(v, _)| v).collect()
+}
+
+/// Comme [`montants_du_texte`], et dit pour chaque montant s'il est la **queue**
+/// (lecture nue du dernier groupe) d'un montant groupé par des espaces
+/// ordinaires : une lecture possible, non certaine.
+fn montants_lus(ligne: &str) -> Vec<(Decimal, bool)> {
     let c: Vec<char> = ligne.chars().collect();
     let mut montants = Vec::new();
     let mut i = 0;
@@ -282,8 +291,8 @@ pub fn montants_du_texte(ligne: &str) -> Vec<Decimal> {
         }
         match lire_un_montant(&c, i) {
             Some((valeur, fin, dernier_groupe)) => {
-                montants.push(valeur);
-                montants.extend(dernier_groupe);
+                montants.push((valeur, false));
+                montants.extend(dernier_groupe.map(|v| (v, true)));
                 i = fin;
             }
             None => i += 1,
@@ -345,7 +354,8 @@ fn lire_un_montant(c: &[char], i: usize) -> Option<(Decimal, usize, Option<Decim
         return None;
     }
     let (valeur, fin) = decimales(c, k, &entier)?;
-    let dernier_groupe = if sep == ' ' {
+    // Un groupe qui commence par 0 ne s'écrit jamais comme montant nu : pas de queue.
+    let dernier_groupe = if sep == ' ' && c[k - 3] != '0' {
         let groupe: String = c[k - 3..k].iter().collect();
         decimales(c, k, &groupe).map(|(v, _)| v)
     } else {
@@ -496,7 +506,8 @@ fn ajouter<T: PartialEq>(liste: &mut Vec<Candidat<T>>, c: Candidat<T>) {
 /// 2. montants : celui d'une QR-facture (en CHF) prime ; sinon ceux du texte
 ///    des seules pages qui portent une référence, sur les lignes d'un mot de
 ///    [`MOTS_DU_MONTANT`] ou de la référence ; un seul → proposé ; plusieurs →
-///    celui qui égale `|computed_amount_due|` s'il est seul, sinon ambigus ;
+///    celui qui égale `|computed_amount_due|` s'il est seul — et n'est pas la
+///    seule queue d'un montant groupé par des espaces —, sinon ambigus ;
 /// 3. signe : une référence proposée → paiement ; sinon le signe du calcul ;
 /// 4. avertissements : [`notices_du_montant`] du montant proposé (sans
 ///    `VAT_RF_REFERENCE_MISSING` quand la référence est ambiguë), l'absence de
@@ -585,6 +596,8 @@ pub fn proposer(
             );
         }
     }
+    // Les valeurs lues seulement comme queue d'un montant groupé par des espaces.
+    let mut queues: Vec<Decimal> = Vec::new();
     if montants.is_empty() {
         for (document_id, page) in &pages_de_paiement {
             for ligne in page.lines() {
@@ -594,7 +607,12 @@ pub fn proposer(
                 if !designe {
                     continue;
                 }
-                for m in montants_du_texte(ligne) {
+                for (m, queue) in montants_lus(ligne) {
+                    if !queue {
+                        queues.retain(|q| *q != m);
+                    } else if !montants.iter().any(|x| x.value == m) {
+                        queues.push(m);
+                    }
                     ajouter(
                         &mut montants,
                         Candidat {
@@ -615,7 +633,10 @@ pub fn proposer(
             let egaux: Vec<&Candidat<Decimal>> =
                 montants.iter().filter(|m| m.value == calcule_abs).collect();
             match egaux.as_slice() {
-                [un] => Some((*un).clone()),
+                // L'égalité ne départage pas en faveur d'une queue : lue seule
+                // d'un montant plus grand, elle serait proposée sans notice
+                // d'écart (revue de code P2, L3) ; l'utilisateur choisit.
+                [un] if !queues.contains(&un.value) => Some((*un).clone()),
                 _ => None,
             }
         }

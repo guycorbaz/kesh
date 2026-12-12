@@ -93,6 +93,7 @@ const AUTRES_CODES_VAT = [
 	// (`…/payment`).
 	'VAT_RF_REFERENCE_INVALID',
 	'VAT_RETURN_PAID',
+	'VAT_RETURN_SUPERSEDED_MISSING',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

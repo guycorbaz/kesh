@@ -164,6 +164,24 @@ fn t5_montants_du_texte() {
         montants_du_texte("Total 1 234 567.00"),
         vec![dec!(1234567.00), dec!(567.00)]
     );
+    // Revue de code P2, L2 : un dernier groupe qui commence par 0 ne s'écrit
+    // jamais comme montant nu (« 050.00 » serait « 50.00 ») : pas de queue.
+    assert_eq!(montants_du_texte("Total 10 000.00"), vec![dec!(10000.00)]);
+    assert_eq!(montants_du_texte("1 050.00"), vec![dec!(1050.00)]);
+    assert_eq!(montants_du_texte("5 000.00"), vec![dec!(5000.00)]);
+    // Revue de code P2, L4 : le blanc ordinaire, U+00A0 et U+202F, aux formes
+    // du texte d'un PDF (le montant passe par `montants_du_texte`).
+    assert_eq!(
+        montants_du_texte("Montant CHF 1 234.55"),
+        vec![dec!(1234.55), dec!(234.55)]
+    );
+    for blanc in ['\u{00A0}', '\u{202F}'] {
+        assert_eq!(
+            montants_du_texte(&format!("Montant CHF 1{blanc}234.55")),
+            vec![dec!(1234.55)],
+            "{blanc:?}"
+        );
+    }
 }
 
 #[test]
@@ -177,7 +195,29 @@ fn t8_espace_groupe_ambigu_sauf_egalite() {
     );
     assert_eq!(p.montant.status, StatutProposition::Ambiguous);
     assert_eq!(p.montant.value, None);
-    // …et départagés par le calcul quand l'un l'égale.
+    // …départagés par le calcul quand c'est le montant COMPLET qu'il égale…
+    let p = proposer(
+        &[piece(1, None, &[&page])],
+        &[],
+        &comparaison_initiale(dec!(2450)),
+    );
+    assert_eq!(p.montant.status, StatutProposition::Proposed);
+    assert_eq!(p.montant.value, Some(dec!(2450.00)));
+    // …mais pas quand il égale la seule queue (revue de code P2, L3) : la queue
+    // serait proposée sans notice d'écart ; l'utilisateur choisit, les deux
+    // lectures restent aux candidats.
+    let p = proposer(
+        &[piece(1, None, &[&page])],
+        &[],
+        &comparaison_initiale(dec!(450)),
+    );
+    assert_eq!(p.montant.status, StatutProposition::Ambiguous);
+    assert_eq!(p.montant.value, None);
+    assert!(!p.montant.matches_computed);
+    let valeurs: Vec<Decimal> = p.montant.candidates.iter().map(|c| c.value).collect();
+    assert_eq!(valeurs, vec![dec!(2450.00), dec!(450.00)]);
+    // Une valeur lue aussi seule, sur une autre ligne, n'est pas qu'une queue.
+    let page = format!("{REF_A}\nMontant 2 450.00\nTotal 450.00");
     let p = proposer(
         &[piece(1, None, &[&page])],
         &[],

@@ -5918,6 +5918,7 @@ error-vat-rf-reference-invalid-length = An RF reference has 5 to 25 characters, 
 error-vat-rf-reference-invalid-check-digits = The check digits of an RF reference range from 02 to 98: check the reference you copied.
 error-vat-rf-reference-invalid-checksum = The RF reference fails its check (ISO 11649): check it in the payment part of the portal PDF.
 error-vat-return-paid = The payment of this return is reconciled: its reference and amount can no longer change. Cancel the payment reconciliation first.
+error-vat-return-superseded-missing = The version this correction replaces cannot be found: Kesh cannot compute the amount to compare. Contact the administrator.
 error-vat-amount-due-invalid = amountDue: a decimal amount is expected, with a point as separator (for example 81.00 or -80.00).
 error-vat-amount-due-scale = amountDue: two decimals at most.
 error-vat-amount-due-too-large = amountDue: the amount exceeds fifteen digits before the decimal point.

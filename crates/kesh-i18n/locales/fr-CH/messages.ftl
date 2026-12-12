@@ -6010,6 +6010,7 @@ error-vat-rf-reference-invalid-length = La référence RF compte de 5 à 25 cara
 error-vat-rf-reference-invalid-check-digits = Les chiffres de contrôle d’une référence RF valent de 02 à 98 : vérifiez la référence recopiée.
 error-vat-rf-reference-invalid-checksum = La référence RF ne passe pas son contrôle (ISO 11649) : vérifiez-la dans la partie paiement du PDF du portail.
 error-vat-return-paid = Le paiement de ce décompte est rapproché : sa référence et son montant ne se changent plus. Annulez d’abord le rapprochement du paiement.
+error-vat-return-superseded-missing = La version que ce rectificatif remplace est introuvable : Kesh ne peut pas calculer le montant à comparer. Contactez l’administrateur.
 error-vat-amount-due-invalid = amountDue : un montant décimal est attendu, avec le point comme séparateur (par exemple 81.00 ou -80.00).
 error-vat-amount-due-scale = amountDue : deux décimales au plus.
 error-vat-amount-due-too-large = amountDue : le montant dépasse quinze chiffres avant la virgule.

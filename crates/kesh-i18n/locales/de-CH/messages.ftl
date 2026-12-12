@@ -5912,6 +5912,7 @@ error-vat-rf-reference-invalid-length = Die RF-Referenz umfasst 5 bis 25 Zeichen
 error-vat-rf-reference-invalid-check-digits = Die Prüfziffern einer RF-Referenz liegen zwischen 02 und 98: Prüfen Sie die abgeschriebene Referenz.
 error-vat-rf-reference-invalid-checksum = Die RF-Referenz besteht ihre Prüfung (ISO 11649) nicht: Prüfen Sie sie im Zahlteil des PDF aus dem Portal.
 error-vat-return-paid = Die Zahlung dieser Abrechnung ist abgeglichen: Referenz und Betrag lassen sich nicht mehr ändern. Heben Sie zuerst den Abgleich der Zahlung auf.
+error-vat-return-superseded-missing = Die Version, die diese Berichtigung ersetzt, wurde nicht gefunden: Kesh kann den Vergleichsbetrag nicht berechnen. Wenden Sie sich an die Administration.
 error-vat-amount-due-invalid = amountDue: Erwartet wird ein Dezimalbetrag mit dem Punkt als Trennzeichen (zum Beispiel 81.00 oder -80.00).
 error-vat-amount-due-scale = amountDue: höchstens zwei Dezimalstellen.
 error-vat-amount-due-too-large = amountDue: Der Betrag hat mehr als fünfzehn Stellen vor dem Komma.
@@ -5923,7 +5924,7 @@ vat-return-notice-vat-payment-document-unreadable = Der Beleg { $documentId } ko
         [gone] die Datei ist im Dokumentenordner nicht auffindbar
         [altered] die Datei hat sich seit dem Beifügen verändert
         [io] der Dokumentenordner konnte nicht gelesen werden
-       *[other] das PDF konnte nicht entschlüsselt werden
+       *[other] das PDF konnte nicht gelesen werden
     }): Kesh schlägt daraus nichts vor.
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.

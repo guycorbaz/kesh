@@ -1204,6 +1204,14 @@ pub enum AppError {
     #[error("Décompte de TVA payé : {payment_entry_id}")]
     VatReturnPaid { payment_entry_id: i64 },
 
+    /// Story tva4b-3 (revue de code P2, L9) — un rectificatif dont la version
+    /// remplacée manque (un invariant rompu) n'a pas de montant de comparaison :
+    /// la proposition et le `PUT …/payment` le refusent, `409
+    /// VAT_RETURN_SUPERSEDED_MISSING`, `details: { vatReturnId }` — au lieu d'un
+    /// `500`. Le détail, lui, se rend (paiement `null`).
+    #[error("Version remplacée introuvable : {vat_return_id}")]
+    VatReturnSupersededMissing { vat_return_id: i64 },
+
     /// Story 84-6a (AC-2) — pièce au-delà de `VAT_DOCUMENT_MAX_BYTES`, vue par
     /// la couche `DefaultBodyLimit` ou par le handler : `413
     /// VAT_DOCUMENT_TOO_LARGE`, `details: { maxBytes }`.
@@ -5544,6 +5552,15 @@ impl IntoResponse for AppError {
                 ),
                 serde_json::json!({ "paymentEntryId": payment_entry_id }),
             ),
+            AppError::VatReturnSupersededMissing { vat_return_id } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_SUPERSEDED_MISSING",
+                t(
+                    "error-vat-return-superseded-missing",
+                    "La version que ce rectificatif remplace est introuvable : Kesh ne peut pas calculer le montant à comparer. Contactez l’administrateur.",
+                ),
+                serde_json::json!({ "vatReturnId": vat_return_id }),
+            ),
             AppError::VatDocumentTooLarge { max_bytes } => {
                 // La borne vient de la constante, jamais écrite dans le texte
                 // (revue P1, L3) : `{ $maxMib }`.
@@ -9777,6 +9794,16 @@ mod tests {
         assert_eq!(
             b["error"]["details"],
             serde_json::json!({ "paymentEntryId": 42 })
+        );
+        let (s, b) = response_body(
+            AppError::VatReturnSupersededMissing { vat_return_id: 7 }.into_response(),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CONFLICT);
+        assert_eq!(b["error"]["code"], "VAT_RETURN_SUPERSEDED_MISSING");
+        assert_eq!(
+            b["error"]["details"],
+            serde_json::json!({ "vatReturnId": 7 })
         );
     }
 

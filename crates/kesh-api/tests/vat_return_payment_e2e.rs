@@ -520,6 +520,34 @@ async fn t13_rouvert_remplace_et_rectificatif(pool: MySqlPool) {
     assert_eq!(d2["paymentStatus"], Value::Null, "{d2}");
     assert_eq!(d2["paymentDueDate"], Value::Null, "{d2}");
     assert_eq!(d2["interestFrom"], Value::Null, "{d2}");
+    // Revue de code P2, L9 : la proposition et le `PUT` le refusent en `409`
+    // typé (rien à comparer), jamais en `500`, et n'écrivent rien.
+    let avant = traces(&pool, "vat_return.payment_set").await.len();
+    let (s, b) = get(&m.c, &proposition_chemin(r2)).await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (409, "VAT_RETURN_SUPERSEDED_MISSING"),
+        "{b}"
+    );
+    assert_eq!(b["error"]["details"]["vatReturnId"], r2, "{b}");
+    let (s, b) = payer(
+        &m.c,
+        r2,
+        json!({ "version": d2["version"], "amountDue": "40.50", "rfReference": RF_B }),
+    )
+    .await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (409, "VAT_RETURN_SUPERSEDED_MISSING"),
+        "{b}"
+    );
+    assert_eq!(traces(&pool, "vat_return.payment_set").await.len(), avant);
+    // Un paiement rapproché reste dit : `paid`, sans échéance ni intérêts.
+    marquer_paye(&m.c, r2).await;
+    let d2 = detail(&m.c, r2).await;
+    assert_eq!(d2["paymentStatus"], "paid", "{d2}");
+    assert_eq!(d2["paymentDueDate"], Value::Null, "{d2}");
+    assert_eq!(d2["interestFrom"], Value::Null, "{d2}");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

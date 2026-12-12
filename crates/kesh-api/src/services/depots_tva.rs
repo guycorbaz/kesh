@@ -34,6 +34,7 @@ use kesh_core::accounting::vat_annual::{BaseDeLaConcordance, delta_declare_de_la
 use kesh_core::accounting::vat_form::{
     FormulaireTva, MotifFormulaireIndisponible, arrondir_solde, est_provisoire,
 };
+use kesh_core::accounting::vat_payment::StatutPaiement;
 use kesh_core::accounting::vat_returns::{
     DeltaDecompte, DemandeCreation, EnteteFige, InstantaneDecompte, LigneInstantanee,
     RefusDecompte, VatReturnKind, VatReturnStatus, VersionExistante, VersionRemplacee,
@@ -884,6 +885,14 @@ async fn detail_de(
     };
     let (payment_due_date, payment_status, interest_from) = match paiement {
         Some((echeance, s)) => (echeance, Some(s.status.as_str()), s.interest_from),
+        // Un paiement rapproché est un fait connu, même sans version remplacée :
+        // `paid`, ni échéance ni intérêts (revue de code P2, L9).
+        None if sans_remplacee
+            && v.status()? != VatReturnStatus::Draft
+            && v.payment_entry_id.is_some() =>
+        {
+            (None, Some(StatutPaiement::Paid.as_str()), None)
+        }
         None => (None, None, None),
     };
     Ok(DetailDuDepot {

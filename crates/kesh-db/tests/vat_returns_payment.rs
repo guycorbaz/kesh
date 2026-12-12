@@ -275,10 +275,30 @@ fn normaliser(texte: &str) -> String {
 /// Les sites qui **affectent** `rf_reference` ou `amount_due` de la table
 /// `vat_returns` : `(fichier relatif, fonction englobante)`.
 fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
+    let mot = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    // Le mot `col` (ni précédé ni suivi d'un caractère de mot) figure dans `clause`.
+    let nomme = |clause: &str, col: &str| {
+        clause.match_indices(col).any(|(i, _)| {
+            !mot(clause[..i].chars().last()) && !mot(clause[i + col.len()..].chars().next())
+        })
+    };
+    let affecte = |clause: &str| nomme(clause, "rf_reference") || nomme(clause, "amount_due");
     let mut sites = Vec::new();
     for (chemin, texte) in fichiers {
         let bas = normaliser(texte);
-        for amorce in ["update vat_returns", "insert into vat_returns"] {
+        // `(position du statement, clause qui nomme les colonnes écrites)`.
+        let mut trouves: Vec<(usize, String)> = Vec::new();
+        // Revue de code P2, L8 : « chercher LARGE » — `INSERT` toutes formes
+        // (`IGNORE`, `LOW_PRIORITY`, `HIGH_PRIORITY`), `REPLACE`, et la clause
+        // `ON DUPLICATE KEY UPDATE` d'un `INSERT`.
+        for amorce in [
+            "insert into vat_returns",
+            "insert ignore into vat_returns",
+            "insert low_priority into vat_returns",
+            "insert high_priority into vat_returns",
+            "replace into vat_returns",
+            "replace low_priority into vat_returns",
+        ] {
             let mut depuis = 0;
             while let Some(k) = bas[depuis..].find(amorce) {
                 let debut = depuis + k;
@@ -293,35 +313,60 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
                     .filter_map(|m| reste.find(m))
                     .min()
                     .unwrap_or(reste.len());
-                let clause = &reste[..fin];
-                let nomme = |col: &str| {
-                    clause.match_indices(col).any(|(i, _)| {
-                        let avant = clause[..i].chars().last();
-                        let apres = clause[i + col.len()..].chars().next();
-                        let mot =
-                            |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-                        !mot(avant) && !mot(apres)
-                    })
-                };
-                if nomme("rf_reference") || nomme("amount_due") {
-                    let fonction = bas[..debut]
-                        .rfind("fn ")
-                        .map(|f| {
-                            bas[f + 3..]
-                                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                                .next()
-                                .unwrap()
-                                .to_string()
-                        })
-                        .unwrap_or_default();
-                    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-                    let relatif = chemin
-                        .strip_prefix(crates)
-                        .unwrap()
-                        .to_string_lossy()
-                        .to_string();
-                    sites.push((relatif, fonction));
+                let mut clause = reste[..fin].to_string();
+                let statement = &reste[..reste.find('"').unwrap_or(reste.len())];
+                if let Some(d) = statement.find("on duplicate key update") {
+                    clause.push(' ');
+                    clause.push_str(&statement[d..]);
                 }
+                trouves.push((debut, clause));
+            }
+        }
+        // `UPDATE` toutes formes : `IGNORE`, `LOW_PRIORITY`, alias, `JOIN` — la
+        // table peut figurer avant ou après le `JOIN` ; la clause est celle du
+        // `SET`, jusqu'au `WHERE`.
+        let mut depuis = 0;
+        while let Some(k) = bas[depuis..].find("update ") {
+            let debut = depuis + k;
+            depuis = debut + "update ".len();
+            if mot(bas[..debut].chars().last()) {
+                continue;
+            }
+            let reste = &bas[depuis..];
+            let statement = &reste[..reste.find('"').unwrap_or(reste.len())];
+            let Some(set) = statement.find(" set ") else {
+                continue;
+            };
+            let cibles = &statement[..set];
+            if !cibles
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|m| m == "vat_returns")
+            {
+                continue;
+            }
+            let apres = &statement[set..];
+            let fin = apres.find("where").unwrap_or(apres.len());
+            trouves.push((debut, apres[..fin].to_string()));
+        }
+        for (debut, clause) in trouves {
+            if affecte(&clause) {
+                let fonction = bas[..debut]
+                    .rfind("fn ")
+                    .map(|f| {
+                        bas[f + 3..]
+                            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                            .next()
+                            .unwrap()
+                            .to_string()
+                    })
+                    .unwrap_or_default();
+                let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+                let relatif = chemin
+                    .strip_prefix(crates)
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string();
+                sites.push((relatif, fonction));
             }
         }
     }
@@ -389,6 +434,40 @@ fn t10_sonde_negative_blancs_et_accents_graves() {
             "deux_espaces",
             "saut",
             "tabulation"
+        ]
+    );
+}
+
+/// Revue de code P2, L8 : une sonde par forme — `INSERT IGNORE`, `REPLACE`,
+/// `UPDATE IGNORE`, `UPDATE LOW_PRIORITY`, `UPDATE … JOIN` (la table avant ou
+/// après le `JOIN`, colonne qualifiée par l'alias), `ON DUPLICATE KEY UPDATE`.
+#[test]
+fn t10_sonde_negative_formes_larges() {
+    let factice = (
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/factice.rs"),
+        "fn insert_ignore() { sqlx::query(\"INSERT IGNORE INTO vat_returns (id, rf_reference) VALUES (?, ?)\") }\n\
+         fn replace() { sqlx::query(\"REPLACE INTO vat_returns (id, amount_due) VALUES (?, ?)\") }\n\
+         fn update_ignore() { sqlx::query(\"UPDATE IGNORE vat_returns SET amount_due = ?\") }\n\
+         fn update_basse_priorite() { sqlx::query(\"UPDATE LOW_PRIORITY vat_returns SET rf_reference = ?\") }\n\
+         fn update_join_avant() { sqlx::query(\"UPDATE vat_returns r JOIN vat_return_documents d ON d.vat_return_id = r.id SET r.amount_due = ?\") }\n\
+         fn update_join_apres() { sqlx::query(\"UPDATE vat_return_documents d JOIN vat_returns r ON d.vat_return_id = r.id SET r.rf_reference = ?\") }\n\
+         fn doublon() { sqlx::query(\"INSERT INTO vat_returns (id) VALUES (?) ON DUPLICATE KEY UPDATE amount_due = VALUES(id)\") }\n\
+         fn join_sans_colonne() { sqlx::query(\"UPDATE vat_returns r JOIN x ON x.id = r.id SET r.status = ? WHERE r.amount_due IS NULL\") }\n\
+         fn autre_table() { sqlx::query(\"UPDATE IGNORE vat_returns_documents d JOIN y ON y.id = d.id SET d.amount_due = ?\") }\n\
+         fn insert_sans_rien() { sqlx::query(\"INSERT IGNORE INTO vat_returns (id, status) VALUES (?, ?)\") }"
+            .to_string(),
+    );
+    let fonctions: Vec<String> = ecrivains(&[factice]).into_iter().map(|(_, f)| f).collect();
+    assert_eq!(
+        fonctions,
+        vec![
+            "doublon",
+            "insert_ignore",
+            "replace",
+            "update_basse_priorite",
+            "update_ignore",
+            "update_join_apres",
+            "update_join_avant",
         ]
     );
 }

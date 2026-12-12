@@ -458,8 +458,10 @@ mod tests {
 
     /// T17 (Story tva4b-3) — un PDF synthétique de trois pages : des chiffres
     /// fictifs en pages 1 et 3, la partie paiement en page 2 ; son texte lu par
-    /// pdfium, puis proposé de bout en bout. Aucune donnée réelle. Joué en local
-    /// avec la bibliothèque (`cargo test -p kesh-api --lib qr_decode::tests::t17
+    /// pdfium, puis proposé de bout en bout. Aucune donnée réelle. Le montant de
+    /// la partie paiement prend les formes d'un PDF réel (revue de code P2, L4) :
+    /// apostrophe, blanc ordinaire, U+00A0, U+202F. Joué en local avec la
+    /// bibliothèque (`cargo test -p kesh-api --lib qr_decode::tests::t17
     /// -- --ignored`, `LD_LIBRARY_PATH` vers libpdfium).
     #[test]
     #[ignore = "nécessite libpdfium.so (bundlé image Docker, absent hôte CI)"]
@@ -468,51 +470,63 @@ mod tests {
             BaseDeComparaison, Comparaison, LecturePiece, StatutProposition, proposer,
         };
         use printpdf::{BuiltinFont, Mm, PdfDocument};
-        let (doc, p1, l1) = PdfDocument::new("Portail fictif", Mm(210.0), Mm(297.0), "1");
-        let police = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
-        let ecrire = |page, calque, lignes: &[&str]| {
-            let couche = doc.get_page(page).get_layer(calque);
-            for (k, l) in lignes.iter().enumerate() {
-                couche.use_text(*l, 11.0, Mm(20.0), Mm(260.0 - 10.0 * k as f32), &police);
-            }
-        };
-        ecrire(
-            p1,
-            l1,
-            &["Chiffre 200 Total 9'999.95", "Chiffre 500 Montant 777.00"],
-        );
-        let (p2, l2) = doc.add_page(Mm(210.0), Mm(297.0), "2");
-        ecrire(
-            p2,
-            l2,
-            &[
-                "Partie paiement",
-                "Reference RF18 5390 0754 7034",
-                "Montant CHF 1'234.55",
-            ],
-        );
-        let (p3, l3) = doc.add_page(Mm(210.0), Mm(297.0), "3");
-        ecrire(p3, l3, &["Formulaire", "Total 4'321.00"]);
-        let pdf = doc.save_to_bytes().unwrap();
-        let pages = extract_text_from_pdf_bytes(&pdf, 5).expect("texte lu");
-        assert_eq!(pages.len(), 3);
-        let p = proposer(
-            &[LecturePiece {
-                document_id: 1,
-                qr: None,
-                pages,
-            }],
-            &[],
-            &Comparaison {
-                basis: BaseDeComparaison::Return,
-                computed_amount_due: dec!(1234.55),
-                period_total: None,
-                instalments_paid: None,
-            },
-        );
-        assert_eq!(p.reference.status, StatutProposition::Proposed);
-        assert_eq!(p.reference.value.unwrap().as_str(), "RF18539007547034");
-        assert_eq!(p.montant.value, Some(dec!(1234.55)));
+        for montant in ["1'234.55", "1 234.55", "1\u{00A0}234.55", "1\u{202F}234.55"] {
+            let (doc, p1, l1) = PdfDocument::new("Portail fictif", Mm(210.0), Mm(297.0), "1");
+            let police = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
+            let ecrire = |page, calque, lignes: &[&str]| {
+                let couche = doc.get_page(page).get_layer(calque);
+                for (k, l) in lignes.iter().enumerate() {
+                    couche.use_text(*l, 11.0, Mm(20.0), Mm(260.0 - 10.0 * k as f32), &police);
+                }
+            };
+            ecrire(
+                p1,
+                l1,
+                &["Chiffre 200 Total 9'999.95", "Chiffre 500 Montant 777.00"],
+            );
+            let (p2, l2) = doc.add_page(Mm(210.0), Mm(297.0), "2");
+            let ligne_montant = format!("Montant CHF {montant}");
+            ecrire(
+                p2,
+                l2,
+                &[
+                    "Partie paiement",
+                    "Reference RF18 5390 0754 7034",
+                    &ligne_montant,
+                ],
+            );
+            let (p3, l3) = doc.add_page(Mm(210.0), Mm(297.0), "3");
+            ecrire(p3, l3, &["Formulaire", "Total 4'321.00"]);
+            let pdf = doc.save_to_bytes().unwrap();
+            let pages = extract_text_from_pdf_bytes(&pdf, 5).expect("texte lu");
+            assert_eq!(pages.len(), 3, "{montant:?}");
+            eprintln!("T17 {montant:?} -> page 2 : {:?}", pages[1]);
+            let p = proposer(
+                &[LecturePiece {
+                    document_id: 1,
+                    qr: None,
+                    pages,
+                }],
+                &[],
+                &Comparaison {
+                    basis: BaseDeComparaison::Return,
+                    computed_amount_due: dec!(1234.55),
+                    period_total: None,
+                    instalments_paid: None,
+                },
+            );
+            assert_eq!(
+                p.reference.status,
+                StatutProposition::Proposed,
+                "{montant:?}"
+            );
+            assert_eq!(
+                p.reference.value.unwrap().as_str(),
+                "RF18539007547034",
+                "{montant:?}"
+            );
+            assert_eq!(p.montant.value, Some(dec!(1234.55)), "{montant:?}");
+        }
     }
 
     /// Construit une image PNG portant le QR d'un payload SPC valide, via le

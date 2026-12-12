@@ -276,6 +276,12 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     apostrophe collés à un chiffre, et non suivi d'un chiffre ni d'un `.`/`,` suivi d'un chiffre (une date
     `31.12.2026` n'est pas un montant) ; signe ignoré (valeur absolue). Le point des milliers (`1.234,55`) n'est **pas**
     lu (ambigu) : la proposition rend alors « aucun », jamais un montant faux.
+    *(Annoté le 2026-12-11, revue de code P2, L1 — l'AC garde sa lettre, le code la précise : un montant groupé par
+    des **espaces ordinaires** (`1 234,55`) rend **deux** candidats, le montant groupé et la lecture nue de son
+    dernier groupe, parce que l'espace ordinaire sépare aussi un mot de son nombre (« Page 3 100.00 ») et qu'aucune
+    règle lexicale ne tranche ; la proposition dit alors `ambiguous` et l'utilisateur choisit, sauf égalité du montant
+    **complet** au montant calculé. U+00A0, U+202F et l'apostrophe restent univoques ; un dernier groupe qui commence
+    par `0` n'est jamais lu seul — C-3-27, C-3-28.)*
 17. **AC-17 — Réponse de la proposition.** `200 { vatReturnId, version, current: { rfReference, amountDue },
     comparison: { basis, computedAmountDue, periodTotal }, rfReference: { status, value, formatted, source, documentId,
     candidates: [{ value, source, documentId }] }, amountDue: { status, value, direction, source, documentId,
@@ -422,7 +428,9 @@ kesh-core (sans I/O) :
    « RF18 5390 0754 7034 » suivie d'un groupe de chiffres qui, concaténé, valide aussi (construit dans le test par
    `98 − reste`) → **les deux** candidats rendus.
 5. **T5** `montants_du_texte` : `CHF 1'234.55`, `1’234.55`, `1 234,55`, `1\u{202F}234.55`, `1234.55`, `-80.00` →
-   lus (valeur absolue) ; `12.5`, `1.234,55`, `31.12.2026`, `2026`, `1'23.45` → non lus.
+   lus (valeur absolue) ; `12.5`, `1.234,55`, `31.12.2026`, `2026`, `1'23.45` → non lus. *(Annoté le 2026-12-11,
+   revue de code P2, L1 : `1 234,55`, espace ordinaire, rend deux candidats `1234.55` et `234.55` — voir AC-16 ; la
+   forme univoque reste celle d'U+00A0 et d'U+202F.)*
 6. **T6** `montant_de_comparaison` : initial (500 positif), initial à 510 (négatif), initial à l'arrondi de 5
    centimes (`payable` ≠ `payable_rounded` : c'est `payable_rounded` qui est rendu), annual (delta de l'instantané),
    correction (delta et `period_total`), correction sans version remplacée → invariant ; `acomptes_payes` : `None` →
@@ -873,6 +881,22 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-84b/e84b3/` (`core-rouge`, `core-1`,
   décimales (`montant_en_texte`, zéro sans signe) ; le détail rend la colonne à quatre décimales (inchangé).
 - **C-3-26** — Groupement des milliers de `montants_du_texte` : le **même** séparateur dans tout le nombre
   (« 1'234 567.00 » n'est pas lu). Sans effet hors d'un texte mêlé.
+- **C-3-27** — Revue de code P2, L2 : la lecture nue du dernier groupe d'un montant groupé par des espaces
+  ordinaires n'est émise que si ce groupe ne commence pas par `0` (« 10 000.00 », « 1 050.00 », « 5 000.00 » :
+  un seul montant ; un groupe `050` ne s'écrit jamais `50.00` seul). Alternative : tout émettre (les montants
+  ronds en milliers, les plus fréquents, devenaient `ambiguous` avec `0.00` en candidat). Réversible.
+- **C-3-28** — Revue de code P2, L3 : l'égalité au montant calculé ne départage **pas** en faveur d'une valeur
+  qui n'est lue que comme **queue** d'un montant groupé par des espaces ordinaires (« 1 234.55 » imprimé, calcul
+  234.55 : la queue, proposée seule, n'aurait déclenché aucune notice d'écart — un faux montant muet) ; la
+  proposition est `ambiguous`, les deux lectures restent aux `candidates`. La **forme la plus sûre** est retenue :
+  signaler plutôt que départager. Une valeur lue aussi seule sur une autre ligne n'est pas une queue. Alternative :
+  proposer la queue avec la notice d'écart (fausse : la valeur égale le calcul). Coût : « Page 3 100.00 » avec un
+  calcul de 100.00 demande un choix à l'utilisateur. Réversible.
+- **C-3-29** — Revue de code P2, L9 : un rectificatif dont la version remplacée manque (invariant rompu) :
+  la proposition et le `PUT …/payment` rendent `409 VAT_RETURN_SUPERSEDED_MISSING` (`details { vatReturnId }`,
+  `comparaison_de`, quatre locales, § 10 de `docs/api-external.md`) au lieu d'un `500` ; le détail se rend comme
+  avant, et `paymentStatus` y vaut `paid` si `payment_entry_id` est posé (ni échéance ni intérêts). Alternative :
+  champs nuls à la proposition (aucune comparaison sûre à rendre). Réversible.
 
 **Écarts à la fiche** : compteurs et lignes ci-dessus ; C-3-22 (date par la `Lecture`) ; `proposer` reçoit
 les pièces illisibles à part (`illisibles: &[(document_id, raison)]`) pour dire l'absence de PDF et une notice
@@ -885,6 +909,8 @@ jour au premier gate complet : `vat_returns_ecritures_closes.rs` (site `set_paym
 `kesh-db/tests/lexique_sondes.rs` (deux modules de test `#[path]`), exemple « 1234.55 » des messages de
 `amountDue` remplacé par « 81.00 » (garde `textes_coherents`, qui le lisait comme un numéro de compte),
 `montant_en_texte` passé par `format_two_decimals` (garde `arrondi_centime_garde`, liste close des précisions).
+*(Annoté le 2026-12-11, revue de code P2, L5 : le « non joué » du test pdfium T17 vaut à la date de ces notes ; T17 a
+été **joué à la remédiation de la revue P1, 1/1 vert** (`e84b3/t17.log`), puis étendu et rejoué à la remédiation P2.)*
 
 **Gates réellement exécutés** (place 1, kesh-mariadb-dev2) :
 

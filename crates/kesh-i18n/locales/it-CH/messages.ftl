@@ -5910,16 +5910,17 @@ audit-log-action-vat-return-settlement-cancelled = Contabilizzazione del rendico
 audit-log-action-vat-return-payment-set = Riferimento e importo da pagare del rendiconto IVA registrati
 error-vat-rf-reference-invalid-format = Il riferimento RF inizia con RF, seguito da due cifre di controllo, poi solo lettere o cifre.
 error-vat-rf-reference-invalid-length = Il riferimento RF conta da 5 a 25 caratteri, spazi esclusi.
-error-vat-rf-reference-invalid-check-digits = Le cifre di controllo di un riferimento RF valgono da 02 a 98: verifichi il riferimento ricopiato.
-error-vat-rf-reference-invalid-checksum = Il riferimento RF non supera il controllo (ISO 11649): lo verifichi nella sezione pagamento del PDF del portale.
-error-vat-return-paid = Il pagamento di questo rendiconto è riconciliato: riferimento e importo non si modificano più. Annulli prima la riconciliazione del pagamento.
+error-vat-rf-reference-invalid-check-digits = Le cifre di controllo di un riferimento RF valgono da 02 a 98: verificate il riferimento ricopiato.
+error-vat-rf-reference-invalid-checksum = Il riferimento RF non supera il controllo (ISO 11649): verificatelo nella sezione pagamento del PDF del portale.
+error-vat-return-paid = Il pagamento di questo rendiconto è riconciliato: riferimento e importo non si modificano più. Annullate prima la riconciliazione del pagamento.
+error-vat-return-superseded-missing = La versione sostituita da questa rettifica non si trova: Kesh non può calcolare l'importo da confrontare. Contattate l'amministratore.
 error-vat-amount-due-invalid = amountDue: è atteso un importo decimale con il punto come separatore (per esempio 81.00 o -80.00).
 error-vat-amount-due-scale = amountDue: al massimo due decimali.
 error-vat-amount-due-too-large = amountDue: l'importo supera quindici cifre prima della virgola.
-vat-return-notice-vat-amount-due-differs = L'importo inserito ({ $amountDue }) differisce di { $difference } dall'importo calcolato da Kesh ({ $computedAmountDue }): lo verifichi nel PDF del portale; Kesh lo registra così com'è.
+vat-return-notice-vat-amount-due-differs = L'importo inserito ({ $amountDue }) differisce di { $difference } dall'importo calcolato da Kesh ({ $computedAmountDue }): verificatelo nel PDF del portale; Kesh lo registra così com'è.
 vat-return-notice-vat-amount-due-equals-period-total = L'importo inserito ({ $amountDue }) è il totale del periodo: se la versione precedente è pagata, resta dovuta solo la differenza ({ $computedAmountDue }).
 vat-return-notice-vat-rf-reference-missing = Importo da pagare ({ $amountDue }) senza riferimento RF: la riconciliazione potrà proporre questo pagamento solo in base all'importo.
-vat-return-notice-vat-payment-no-portal-pdf = Nessun PDF del portale è allegato a questo rendiconto: Kesh non può proporre nulla. Inserisca riferimento RF e importo dalla sezione pagamento del PDF del portale, oppure lo alleghi al deposito.
+vat-return-notice-vat-payment-no-portal-pdf = Nessun PDF del portale è allegato a questo rendiconto: Kesh non può proporre nulla. Inserite riferimento RF e importo dalla sezione pagamento del PDF del portale, oppure allegatelo al deposito.
 vat-return-notice-vat-payment-document-unreadable = Il documento { $documentId } non ha potuto essere letto ({ $reason ->
         [gone] il file non si trova nella cartella dei documenti
         [altered] il file è cambiato da quando è stato allegato

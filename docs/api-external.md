@@ -3169,7 +3169,8 @@ VAT_RETURN_NOT_FOUND`) ; `amountDue` refusé (`400 VALIDATION_ERROR`, le message
 `length`, `check_digits` (chiffres de contrôle `00`, `01` ou `99`), `checksum` ; puis,
 sous verrou : `409 VAT_RETURN_NOT_FILED` (brouillon), `409 VAT_RETURN_PAID` (le paiement
 est rapproché, `details { paymentEntryId }` : référence et montant ne se changent plus),
-`409 OPTIMISTIC_LOCK_CONFLICT`. `200` : le décompte (forme de `GET /vat-returns/{id}`)
+`409 OPTIMISTIC_LOCK_CONFLICT`, `409 VAT_RETURN_SUPERSEDED_MISSING` (un rectificatif dont
+la version remplacée manque : rien à comparer). `200` : le décompte (forme de `GET /vat-returns/{id}`)
 et `notices`, calculées sur les valeurs écrites, qui **signalent sans refuser** :
 `VAT_AMOUNT_DUE_DIFFERS` (`params { amountDue, computedAmountDue, difference, basis }` :
 le montant diffère du montant calculé ; un signe contraire est un écart),
@@ -3194,8 +3195,9 @@ au montant calculé — `matchesComputed`), `ambiguous` (plusieurs, toutes dans
 `candidates`, aucune proposée) ou `not_found`. Deux références écrites sur une même ligne
 sont toutes deux lues (`ambiguous`) ; un montant groupé par des espaces ordinaires
 (`2 450.00`) se lit aussi par son dernier groupe (`450.00`), l'espace pouvant séparer un
-mot de son nombre : les deux candidats sont `ambiguous`, sauf égalité de l'un au montant
-calculé. Le PDF ne porte pas de signe : une
+mot de son nombre : les deux candidats sont `ambiguous`, sauf égalité du montant complet
+au montant calculé (l'égalité à la seule queue ne départage pas : `ambiguous`). Le groupe
+qui commence par `0` n'est pas lu seul (`10 000.00` ne rend pas `0.00`). Le PDF ne porte pas de signe : une
 référence proposée vaut paiement (positif) ; sinon le signe du montant calculé
 (`direction` : `payment` ou `refund`). `200 { vatReturnId, version, current: {
 rfReference, amountDue }, comparison: { basis, computedAmountDue, periodTotal },
@@ -3207,14 +3209,16 @@ différente), `io`, `pdf_unreadable` ; `notices` : celles du montant proposé (s
 `VAT_RF_REFERENCE_MISSING` quand la référence est `ambiguous`), plus
 `VAT_PAYMENT_NO_PORTAL_PDF` (aucune pièce du portail) et
 `VAT_PAYMENT_DOCUMENT_UNREADABLE` (`params { documentId, reason }`). Refus : `404` ;
-`409 VAT_RETURN_NOT_FILED` (brouillon). Une pièce illisible ne rend jamais d'erreur. La
+`409 VAT_RETURN_NOT_FILED` (brouillon) ; `409 VAT_RETURN_SUPERSEDED_MISSING` (un
+rectificatif dont la version remplacée manque). Une pièce illisible ne rend jamais d'erreur. La
 proposition **n'écrit rien** : la confirmer est un `PUT …/payment`, avec la `version`
 rendue.
 
 **Échéance et statut du paiement** — trois champs du décompte (`GET /vat-returns/{id}`
 et toute réponse qui le rend), calculés à la lecture au jour de Zurich, jamais stockés ;
 `null` pour un brouillon (et pour un rectificatif dont la version remplacée manque, un
-invariant rompu, pour que le détail se rende). Le montant qui les fixe est le montant confirmé s'il est posé,
+invariant rompu, pour que le détail se rende ; `paymentStatus` y vaut `paid` si le
+paiement est rapproché). Le montant qui les fixe est le montant confirmé s'il est posé,
 sinon le montant calculé. `paymentDueDate` : pour un montant dû, l'échéance de remise de
 la période (60 jours après sa fin, le dernier jour de février de l'année suivante en
 périodicité annuelle ; un rectificatif garde celle de sa période) ; pour un remboursement,
@@ -3431,6 +3435,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_SETTLEMENT_PROPOSAL_CHANGED` | `POST /vat-returns/{id}/settlement` : la proposition recalculée au moment d'écrire n'est plus celle qui a été vue (`fingerprint`, ou date proposée changée entre-temps). `details { proposal }` (la nouvelle proposition). *(depuis la release de l'Epic TVA-4b.)* |
 | `400` | `VAT_RF_REFERENCE_INVALID` | `PUT /vat-returns/{id}/payment` : la référence RF n'est pas une référence ISO 11649. `details { reason }`, `reason` : `format`, `length`, `check_digits`, `checksum`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `VAT_RETURN_PAID` | `PUT /vat-returns/{id}/payment` : le paiement du décompte est rapproché ; sa référence et son montant ne se changent plus. `details { paymentEntryId }`. *(depuis la release de l'Epic TVA-4b.)* |
+| `409` | `VAT_RETURN_SUPERSEDED_MISSING` | `PUT /vat-returns/{id}/payment`, `GET /vat-returns/{id}/payment/proposal` : un rectificatif dont la version remplacée manque (un invariant rompu) n'a pas de montant à comparer. `details { vatReturnId }`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `OWNED_BY_VAT_RETURN` | `PUT`, `DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/reverse`, et un attribut de TVA de `PATCH …/line-attributes` (et des lots du recodage et de l'appariement) sur l'écriture de décompte d'un décompte de TVA : elle se corrige par l'annulation de la comptabilisation. `details { documentId, documentNumber }` (`documentId` = le décompte). *(depuis la release de l'Epic TVA-4b.)* |
 | `413` | `VAT_DOCUMENT_TOO_LARGE` | `POST /vat-returns/{id}/documents` : la pièce dépasse 10 Mio. `details { maxBytes }`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_DOCUMENT_INVALID_TYPE` | `POST /vat-returns/{id}/documents` : le contenu ne correspond pas au genre (jugé aux octets). `details { kind, detected }`. *(depuis la release de l'Epic 84.)* |

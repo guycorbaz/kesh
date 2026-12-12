@@ -29,7 +29,7 @@ use kesh_core::accounting::vat_payment::{
     NOTICE_PAYMENT_NO_PORTAL_PDF, NOTICE_RF_REFERENCE_MISSING, QrLue, StatutDuPaiement,
     montant_en_texte,
 };
-use kesh_core::accounting::vat_returns::VatReturnStatus;
+use kesh_core::accounting::vat_returns::{VatReturnKind, VatReturnStatus};
 use kesh_core::types::CreditorReference;
 use kesh_db::entities::vat_return::{VatReturnDocumentRecord, VatReturnRecord};
 use kesh_db::errors::DbError;
@@ -95,11 +95,18 @@ fn invariant(v: &VatReturnRecord, e: String) -> AppError {
 
 /// Le montant de comparaison d'une version, la version qu'elle remplace déjà
 /// lue (`None` hors rectificatif) — `vat_payment::montant_de_comparaison`, sans
-/// acomptes (Epic 87).
+/// acomptes (Epic 87). Un rectificatif dont la version remplacée manque (un
+/// invariant rompu) n'a rien à comparer : `409 VAT_RETURN_SUPERSEDED_MISSING`,
+/// non un `500` (revue de code P2, L9).
 pub fn comparaison_de(
     v: &VatReturnRecord,
     remplacee: Option<&VatReturnRecord>,
 ) -> Result<Comparaison, AppError> {
+    if remplacee.is_none() && v.kind()? == VatReturnKind::Correction {
+        return Err(AppError::VatReturnSupersededMissing {
+            vat_return_id: v.id,
+        });
+    }
     let i = v.instantane()?;
     let r = remplacee.map(|r| r.instantane()).transpose()?;
     vat_payment::montant_de_comparaison(v.kind()?, &i, r.as_ref(), None)
