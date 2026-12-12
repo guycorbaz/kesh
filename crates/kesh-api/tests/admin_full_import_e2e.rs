@@ -7409,3 +7409,57 @@ async fn full_import_accepts_a_backup_without_remember_device_column(pool: MySql
             .unwrap();
     assert_eq!(marquees, 0, "lignes anciennes : non marquées");
 }
+
+// ============================================================
+// Story 2067a (T-14, AC 6, M6 de la revue P1) — la restauration complète révoque
+// une session « rester connecté » vivante : la révocation de masse ne filtre pas
+// sur la marque.
+// ============================================================
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_revokes_a_live_remembered_session(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Old").await;
+    let clair = "00000000-0000-0000-0000-0000000000aa";
+    sqlx::query(
+        "INSERT INTO refresh_tokens (user_id, token, expires_at, remember_device) VALUES (?, ?, ?, TRUE)",
+    )
+    .bind(admin.user_id)
+    .bind(crate::common::independent_refresh_digest(clair))
+    .bind(chrono::Utc::now().naive_utc() + chrono::TimeDelta::days(10))
+    .execute(&pool)
+    .await
+    .unwrap();
+    // La sauvegarde (0.27, colonne présente) porte la ligne marquée vivante.
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    let resp = post_import(&app, &admin.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "import complet");
+
+    let vivantes: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE revoked_at IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(vivantes, 0, "aucune session vivante après la restauration");
+    let marquee_revoquee: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM refresh_tokens WHERE remember_device = TRUE AND revoked_at IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(marquee_revoquee, 1, "la session marquée est révoquée");
+
+    let r = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .json(&serde_json::json!({ "refreshToken": clair }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        r.status(),
+        401,
+        "le jeton de la session marquée ne renouvelle plus"
+    );
+}

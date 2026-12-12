@@ -247,6 +247,23 @@ async fn non_admins_and_api_keys_are_refused(pool: MySqlPool) {
         )
         .await;
         assert_eq!(resp.status(), 403, "PUT par {who}");
+        // L9 (revue P1, AC 10) — les champs neufs n'ouvrent pas la route.
+        let resp = put(
+            &app,
+            &jwt,
+            json!({
+                "sessionIdleMinutes": 30,
+                "rememberDeviceEnabled": false,
+                "rememberDeviceDays": 7,
+                "version": 0
+            }),
+        )
+        .await;
+        assert_eq!(
+            resp.status(),
+            403,
+            "PUT des champs « rester connecté » par {who}"
+        );
     }
     let jwt = login(&app, "admin1").await;
     let (_id, key) =
@@ -260,6 +277,17 @@ async fn non_admins_and_api_keys_are_refused(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 403, "GET par une clé d'API");
+    let resp = put(
+        &app,
+        &key,
+        json!({ "sessionIdleMinutes": 30, "rememberDeviceEnabled": false, "version": 0 }),
+    )
+    .await;
+    assert_eq!(
+        resp.status(),
+        403,
+        "PUT des champs « rester connecté » par une clé d'API"
+    );
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

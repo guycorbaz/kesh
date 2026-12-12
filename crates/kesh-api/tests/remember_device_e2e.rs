@@ -322,6 +322,22 @@ async fn battement_d_une_ligne_marquee_n_ecrit_rien(pool: MySqlPool) {
     let (avant, _, _) = row(&pool, &rt).await;
     let resp = heartbeat(&app, &at, &rt).await;
     assert_eq!(resp.status(), 200);
+    // L9 (revue P1) — aucun cookie d'accès réémis ; `idleExpiresIn` = secondes
+    // restantes jusqu'à l'échéance absolue (≈ 30 jours), non la durée d'inactivité.
+    assert!(
+        resp.headers()
+            .get_all("set-cookie")
+            .iter()
+            .all(|c| !c.to_str().unwrap().starts_with("kesh_access_token=")),
+        "aucun jeton d'accès réémis"
+    );
+    let corps: Value = resp.json().await.unwrap();
+    let restant = avant.and_utc().timestamp() - Utc::now().timestamp();
+    let dit = corps["idleExpiresIn"].as_i64().expect("idleExpiresIn");
+    assert!(
+        (dit - restant).abs() <= 3 && dit > 29 * 86_400,
+        "idleExpiresIn {dit} au lieu de {restant} ± 3 s"
+    );
     assert_eq!(row(&pool, &rt).await.0, avant, "aucune écriture");
 }
 
@@ -529,8 +545,24 @@ async fn trois_renouvellements_gardent_echeance_marque_et_max_age(pool: MySqlPoo
         },
     )
     .await;
+    let before = Utc::now().naive_utc();
     let (_at, mut rt, _, _) = login(&app, "iris", Some(true)).await;
     let (exp0, _, _) = row(&pool, &rt).await;
+    // M5 (revue P1) — le `login` applique le D EN VIGUEUR (7), non le défaut (30) :
+    // échéance = connexion + 7 jours, et le journal dit 7.
+    assert_close(
+        exp0,
+        before + TimeDelta::days(7),
+        "échéance = connexion + D réglé (7 jours)",
+    );
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'auth.remember_device_login'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("entrée auth.remember_device_login");
+    let details: Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(details["days"], 7, "le journal dit la durée accordée");
     for tour in 1..=3 {
         let resp = refresh_raw(&app, &rt).await;
         assert_eq!(resp.status(), 200, "tour {tour}");

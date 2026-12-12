@@ -109,7 +109,7 @@
 			const updated = await updateSessionSettings(req);
 			apply(updated);
 			sessionIdle.setMinutes(updated.sessionIdleMinutes);
-			notifySuccess(i18nMsg('settings-session-saved', "Durée d'inactivité enregistrée"));
+			notifySuccess(i18nMsg('settings-session-saved', 'Paramètres de session enregistrés'));
 		} catch (err) {
 			if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				try {
@@ -158,6 +158,7 @@
 					inputmode="numeric"
 					class="w-24"
 					bind:value
+					oninput={() => (error = '')}
 					aria-invalid={error ? 'true' : undefined}
 					data-testid="settings-session-idle-input"
 				/>
@@ -206,6 +207,7 @@
 						inputmode="numeric"
 						class="w-24"
 						bind:value={daysValue}
+						oninput={() => (daysError = '')}
 						aria-invalid={daysError ? 'true' : undefined}
 						data-testid="settings-session-remember-days-input"
 					/>

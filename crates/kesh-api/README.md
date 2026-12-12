@@ -37,7 +37,7 @@ tests/
 | `KESH_ADMIN_USERNAME` | non | `admin` | Username du compte admin bootstrap (FR3) |
 | `KESH_ADMIN_PASSWORD` | non | *vide* | Mot de passe admin bootstrap. Absent ou vide → onboarding `/setup`. Si posé : ≥ 12 caractères ; **refus au démarrage** s'il vaut `changeme`, contient `GENERATE_ME` ou est un gabarit entre chevrons `<…>` |
 | `KESH_JWT_EXPIRY_MINUTES` | non | `15` | Durée de vie de l'access token (rythme des renouvellements ; ne fixe pas la fin de session), borné `[1, 1440]` |
-| `KESH_REFRESH_TOKEN_MAX_LIFETIME_DAYS` | non | `30` | Durée de vie du cookie de renouvellement, reposé à chaque renouvellement, bornée `[1, 365]` |
+| `KESH_REFRESH_TOKEN_MAX_LIFETIME_DAYS` | non | `30` | Durée de vie du cookie de renouvellement, reposé à chaque renouvellement, bornée `[1, 365]` ; une session « rester connecté » fait exception : son cookie dure jusqu'à l'échéance absolue réglée dans l'interface |
 | `KESH_RATE_LIMIT_WINDOW_MINUTES` | non | `15` | Fenêtre de comptage des tentatives de login échouées `[1, 1440]` |
 | `KESH_RATE_LIMIT_MAX_ATTEMPTS` | non | `5` | Nombre max de tentatives échouées par IP `[1, 100]` |
 | `KESH_RATE_LIMIT_BLOCK_MINUTES` | non | `30` | Durée de blocage après dépassement du seuil `[1, 1440]` |
@@ -153,7 +153,7 @@ invalider sa session.
 ### `GET /health`
 
 Réponse :
-- `200 { "status": "ok", "db": true, "version", "forgotPasswordEnabled", "smtpConfigured", "rememberDeviceEnabled" }` — DB joignable ; `rememberDeviceEnabled` dit si la fonction « rester connecté » est activée (`false` aussi si le réglage est illisible alors que la base répond)
+- `200 { "status": "ok", "db": true, "version", "forgotPasswordEnabled", "rememberDeviceEnabled", "smtpConfigured" }` — DB joignable ; `rememberDeviceEnabled` dit si la fonction « rester connecté » est activée (`false` aussi si le réglage est illisible alors que la base répond)
 - `503 { "status": "degraded", "db": false, … }` — DB perdue après démarrage ; les mêmes champs figurent, `rememberDeviceEnabled` à `false`
 
 ## Authentification — flux
@@ -178,7 +178,7 @@ Voir `crates/kesh-db/README.md` pour les prérequis DB (privilèges `CREATE DATA
 ## Dettes techniques documentées
 
 1. **`refresh_tokens.token` stocké en clair** — *corrigé en 0.17.4 (#890)* : la colonne ne porte plus que l'empreinte du jeton ; son nom et son commentaire SQL (`'UUID v4 opaque'`) ne changeront qu'à la prochaine migration de la table.
-2. **`refresh_token_max_lifetime` non enforced** — la session peut vivre indéfiniment si le client refresh régulièrement. Story future pour token families / absolute lifetime.
+2. **`refresh_token_max_lifetime` non enforced** — la session ordinaire peut vivre indéfiniment si le client refresh régulièrement (une session « rester connecté » est bornée par son échéance absolue, 1 à 30 jours). Story future pour token families / absolute lifetime.
 3. **Rate limiter in-memory** — reset au redémarrage, single-instance, HashMap non borné. Acceptable pour MVP 2-5 users.
 4. **TOCTOU sur refresh concurrent** — deux refresh simultanés avec le même token peuvent émettre deux sessions. Fix via token families hors scope MVP.
 5. **Migrations au démarrage** — `MIGRATOR.run()` seulement, la détection de version/rollback sophistiquée reste pour la story 8.2.

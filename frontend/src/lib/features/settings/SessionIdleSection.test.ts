@@ -133,6 +133,20 @@ describe('SessionIdleSection — « rester connecté » (Story 2067a, AC 10)', (
 		});
 	}
 
+	it("l'erreur de durée s'efface à la saisie suivante ; le succès dit « Paramètres de session enregistrés »", async () => {
+		updateMock.mockResolvedValue({ ...ETAT, rememberDeviceDays: 7, version: 1 });
+		const { getByTestId, findByTestId, queryByTestId } = await monter();
+		const champ = getByTestId('settings-session-remember-days-input');
+		await fireEvent.input(champ, { target: { value: '99' } });
+		await fireEvent.click(getByTestId('settings-session-save'));
+		await findByTestId('settings-session-remember-days-error');
+		await fireEvent.input(champ, { target: { value: '7' } });
+		expect(queryByTestId('settings-session-remember-days-error')).toBeNull();
+		await fireEvent.click(getByTestId('settings-session-save'));
+		await vi.waitFor(() => expect(notifySuccessMock).toHaveBeenCalled());
+		expect(notifySuccessMock.mock.calls[0][0]).toBe('Paramètres de session enregistrés');
+	});
+
 	it('durée 7 ⇒ PUT avec la durée seule, interrupteur inchangé donc absent', async () => {
 		updateMock.mockResolvedValue({ ...ETAT, rememberDeviceDays: 7, version: 1 });
 		const { getByTestId } = await monter();
