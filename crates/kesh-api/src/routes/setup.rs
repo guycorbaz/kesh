@@ -294,6 +294,7 @@ pub async fn create_admin(
         state.config.jwt_secret_bytes(),
         state.config.jwt_expiry,
         deadline.idle_exp,
+        false,
     )?;
     let refresh_token = uuid::Uuid::new_v4().to_string();
     refresh_tokens::create(
@@ -302,6 +303,8 @@ pub async fn create_admin(
             user_id: user.id,
             token: refresh_token.clone(),
             expires_at: deadline.expires_at,
+            // Story 2067a (S3) : l'assistant ne demande pas « rester connecté ».
+            remember_device: false,
         },
     )
     .await?;
@@ -310,7 +313,8 @@ pub async fn create_admin(
     state.rate_limiter.reset(ip);
 
     // Step 8 — cookies HttpOnly (réutilise le helper auth.rs).
-    let (access_cookie, refresh_cookie) = build_auth_cookies(&state, &access_token, &refresh_token);
+    let (access_cookie, refresh_cookie) =
+        build_auth_cookies(&state, &access_token, &refresh_token, None);
     let jar = jar.add(access_cookie).add(refresh_cookie);
 
     Ok((
@@ -324,6 +328,7 @@ pub async fn create_admin(
             role: format!("{:?}", user.role),
             idle_timeout_minutes: deadline.minutes,
             idle_expires_in: Some(idle_expires_in(deadline.idle_exp)),
+            remember_device: false,
         }),
     ))
 }

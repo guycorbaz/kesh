@@ -33,7 +33,16 @@ import SessionIdleSection from './SessionIdleSection.svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
-const ETAT = { sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 };
+const ETAT = {
+	sessionIdleMinutes: 60,
+	version: 0,
+	min: 1,
+	max: 1440,
+	rememberDeviceEnabled: true,
+	rememberDeviceDays: 30,
+	rememberDaysMin: 1,
+	rememberDaysMax: 30,
+};
 
 async function monter() {
 	const r = render(SessionIdleSection);
@@ -88,6 +97,86 @@ describe('SessionIdleSection (Story v0172-session, AC-8)', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(input.value).toBe('30');
 		expect(setMinutesMock).not.toHaveBeenCalled();
+	});
+});
+
+// Story 2067a (AC 10) — l'interrupteur « rester connecté » et la durée maximale D, lus de
+// l'API avec leurs bornes ; hors bornes refusé sans appel ; seuls les champs modifiés partent
+// (les absents restent inchangés côté serveur) ; conflit de version ⇒ message existant.
+describe('SessionIdleSection — « rester connecté » (Story 2067a, AC 10)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchMock.mockResolvedValue(ETAT);
+	});
+
+	it("rend l'interrupteur et la durée lus, avec leurs bornes", async () => {
+		const { getByTestId } = await monter();
+		expect((getByTestId('settings-session-remember-enabled') as HTMLInputElement).checked).toBe(
+			true,
+		);
+		expect((getByTestId('settings-session-remember-days-input') as HTMLInputElement).value).toBe(
+			'30',
+		);
+		expect(getByTestId('settings-session-remember-help').textContent).toContain('De 1 à 30 jours');
+	});
+
+	for (const saisie of ['0', '31', 'abc', '1.5', '']) {
+		it(`durée « ${saisie} » ⇒ erreur de saisie, aucun PUT`, async () => {
+			const { getByTestId, findByTestId } = await monter();
+			await fireEvent.input(getByTestId('settings-session-remember-days-input'), {
+				target: { value: saisie },
+			});
+			await fireEvent.click(getByTestId('settings-session-save'));
+			const err = await findByTestId('settings-session-remember-days-error');
+			expect(err.textContent).toContain('de 1 à 30 jours');
+			expect(updateMock).not.toHaveBeenCalled();
+		});
+	}
+
+	it('durée 7 ⇒ PUT avec la durée seule, interrupteur inchangé donc absent', async () => {
+		updateMock.mockResolvedValue({ ...ETAT, rememberDeviceDays: 7, version: 1 });
+		const { getByTestId } = await monter();
+		await fireEvent.input(getByTestId('settings-session-remember-days-input'), {
+			target: { value: '7' },
+		});
+		await fireEvent.click(getByTestId('settings-session-save'));
+		await vi.waitFor(() => expect(notifySuccessMock).toHaveBeenCalled());
+		expect(updateMock).toHaveBeenCalledWith({
+			sessionIdleMinutes: 60,
+			version: 0,
+			rememberDeviceDays: 7,
+		});
+	});
+
+	it("décocher l'interrupteur ⇒ PUT rememberDeviceEnabled: false", async () => {
+		updateMock.mockResolvedValue({ ...ETAT, rememberDeviceEnabled: false, version: 1 });
+		const { getByTestId } = await monter();
+		await fireEvent.click(getByTestId('settings-session-remember-enabled'));
+		await fireEvent.click(getByTestId('settings-session-save'));
+		await vi.waitFor(() => expect(notifySuccessMock).toHaveBeenCalled());
+		expect(updateMock).toHaveBeenCalledWith({
+			sessionIdleMinutes: 60,
+			version: 0,
+			rememberDeviceEnabled: false,
+		});
+		expect(
+			(getByTestId('settings-session-remember-enabled') as HTMLInputElement).checked,
+		).toBe(false);
+	});
+
+	it('409 ⇒ rechargement et message de conflit (message existant)', async () => {
+		updateMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'x', status: 409 });
+		fetchMock
+			.mockResolvedValueOnce(ETAT)
+			.mockResolvedValueOnce({ ...ETAT, rememberDeviceDays: 12, version: 2 });
+		const { getByTestId, findByTestId } = await monter();
+		await fireEvent.click(getByTestId('settings-session-remember-enabled'));
+		await fireEvent.click(getByTestId('settings-session-save'));
+		const err = await findByTestId('settings-session-idle-error');
+		expect(err.textContent).toContain('Conflit de version');
+		expect((getByTestId('settings-session-remember-days-input') as HTMLInputElement).value).toBe(
+			'12',
+		);
 	});
 });
 

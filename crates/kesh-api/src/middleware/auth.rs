@@ -46,6 +46,10 @@ pub struct CurrentUser {
     /// (secondes Unix) portée par le jeton, `None` pour un jeton qui n'en
     /// porte pas (émis avant la 0.17.3) et pour les clés d'API.
     pub idle_exp: Option<i64>,
+    /// Story 2067a — session « rester connecté » (revendication `remember` du
+    /// jeton) ; `false` pour les clés d'API. `idle_exp` porte alors l'échéance
+    /// absolue, contrôlée strictement comme toute `idle_exp`.
+    pub remember: bool,
 }
 
 /// Middleware qui exige un JWT valide.
@@ -161,6 +165,7 @@ pub async fn require_auth(
             ));
         }
         let idle_exp = session.idle_exp;
+        let remember = session.remember;
         let claims = session.claims;
 
         let user_id: i64 = claims
@@ -178,6 +183,7 @@ pub async fn require_auth(
             exp: claims.exp,
             api_key_id: None,
             idle_exp,
+            remember,
         }
     };
 

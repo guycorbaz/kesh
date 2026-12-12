@@ -17,6 +17,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use kesh_db::repositories::installation_settings;
 use serde_json::json;
 
 use crate::AppState;
@@ -33,16 +34,32 @@ pub async fn health_check(State(state): State<AppState>) -> impl IntoResponse {
     // (20-3b2) grise le bouton « Envoyer par e-mail » quand false.
     let smtp_configured = state.smtp_ready;
     match sqlx::query("SELECT 1").execute(&state.pool).await {
-        Ok(_) => (
-            StatusCode::OK,
-            Json(json!({
-                "status": "ok",
-                "db": true,
-                "version": version,
-                "forgotPasswordEnabled": forgot_password_enabled,
-                "smtpConfigured": smtp_configured,
-            })),
-        ),
+        Ok(_) => {
+            // Story 2067a (S18) — la fonction « rester connecté » est-elle
+            // activée ? Si la lecture du réglage échoue alors que `SELECT 1`
+            // réussit : 200 avec `false` et une alerte, jamais 503 (le 503 ne
+            // vient que de l'échec du `SELECT 1`).
+            let remember_device_enabled = match installation_settings::get(&state.pool).await {
+                Ok(s) => s.remember_device_enabled,
+                Err(e) => {
+                    tracing::warn!(
+                        "Healthcheck : lecture du réglage « rester connecté » échouée: {e:?}"
+                    );
+                    false
+                }
+            };
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "status": "ok",
+                    "db": true,
+                    "version": version,
+                    "forgotPasswordEnabled": forgot_password_enabled,
+                    "rememberDeviceEnabled": remember_device_enabled,
+                    "smtpConfigured": smtp_configured,
+                })),
+            )
+        }
         Err(e) => {
             tracing::warn!("Healthcheck DB échoué: {}", e);
             (
@@ -52,6 +69,7 @@ pub async fn health_check(State(state): State<AppState>) -> impl IntoResponse {
                     "db": false,
                     "version": version,
                     "forgotPasswordEnabled": forgot_password_enabled,
+                    "rememberDeviceEnabled": false,
                     "smtpConfigured": smtp_configured,
                 })),
             )

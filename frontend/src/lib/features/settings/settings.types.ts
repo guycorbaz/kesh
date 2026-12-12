@@ -154,12 +154,23 @@ export interface SessionSettings {
 	version: number;
 	min: number;
 	max: number;
+	/** Story 2067a — la fonction « rester connecté » est-elle activée ? */
+	rememberDeviceEnabled: boolean;
+	/** Story 2067a — durée maximale (jours) d'une session « rester connecté ». */
+	rememberDeviceDays: number;
+	rememberDaysMin: number;
+	rememberDaysMax: number;
 }
 
-/** Corps de `PUT /api/v1/admin/session-settings`. */
+/**
+ * Corps de `PUT /api/v1/admin/session-settings`. Story 2067a : les deux champs
+ * « rester connecté » sont facultatifs (absents = inchangés côté serveur).
+ */
 export interface UpdateSessionSettingsRequest {
 	sessionIdleMinutes: number;
 	version: number;
+	rememberDeviceEnabled?: boolean;
+	rememberDeviceDays?: number;
 }
 
 /**

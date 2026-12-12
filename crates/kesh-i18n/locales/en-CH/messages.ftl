@@ -2460,6 +2460,7 @@ admin-backup-banner-overdue = No successful automatic backup since { $date }.
 admin-backup-schedule-error-out-of-domain = Backup setting out of range: frequency 6, 12, 24 or 168 hours, 1 to 60 backups kept.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Inactivity duration out of range: 1 minute to 24 hours.
+admin-session-settings-error-remember-days-out-of-domain = “Stay signed in” session duration out of range: 1 to 30 days.
 admin-backup-server-download = Download
 admin-backup-server-download-error = The download failed.
 admin-backup-server-empty = No backup on the server.
@@ -2909,12 +2910,17 @@ settings-session-saved = Inactivity duration saved
 settings-session-conflict = Version conflict — the data has been reloaded, try again.
 settings-session-conflict-reload-failed = Version conflict and reload failed — reload the page.
 settings-session-load-error = Unable to read the inactivity duration.
+settings-session-remember-enabled-label = Allow “stay signed in” sessions
+settings-session-remember-days-label = Maximum duration of a “stay signed in” session
+settings-session-remember-days-unit = days
+settings-session-remember-help = From { $min } to { $max } days. A “stay signed in” session is not closed for inactivity, but ends at that deadline whatever the activity. Switching the feature off closes such sessions.
+settings-session-remember-days-invalid = Enter a whole number from { $min } to { $max } days.
 login-session-idle = Session closed after { $minutes } minutes of inactivity.
 login-session-idle-one = Session closed after 1 minute of inactivity.
 # Story v0174-session-2 (0.17.4, #895) — the warning before the session closes.
-session-idle-warning-announce = Your session will soon be closed due to inactivity: click “Stay signed in”.
+session-idle-warning-announce = Your session will soon be closed due to inactivity: click “Continue my session”.
 session-idle-warning-countdown = Closing in { $remaining }.
-session-idle-warning-stay = Stay signed in
+session-idle-warning-stay = Continue my session
 
 # --- Debtor reminders (Story 21-4, #231) ---
 dunning-title = Debtor reminders
@@ -3972,6 +3978,7 @@ audit-log-action-auth-password-changed = Password changed
 audit-log-action-auth-session-theft-detected = Token theft detected, sessions revoked
 audit-log-action-auth-password-reset-requested = Password reset requested
 audit-log-action-auth-password-reset-completed = Password reset completed
+audit-log-action-auth-remember-device-login = Sign-in with “stay signed in”
 audit-log-action-admin-break-glass-reset = Emergency administrator reset
 audit-log-action-company-created = Company created
 audit-log-action-company-currency-settings-updated = Multi-currency setting changed
@@ -3986,7 +3993,8 @@ audit-log-action-installation-ui-mode-changed = Usage mode changed
 audit-log-action-admin-backup-downloaded = Server backup downloaded
 audit-log-action-admin-backup-run = Backup started manually
 audit-log-action-admin-backup-schedule-updated = Automatic backup setting changed
-audit-log-action-admin-session-settings-updated = Session inactivity duration changed
+audit-log-action-admin-session-settings-updated = Session settings changed
+audit-log-action-admin-remember-device-disabled = “Stay signed in on this device” switched off, sessions closed
 audit-log-action-admin-full-export = Full backup exported
 audit-log-action-admin-full-import = Backup imported
 audit-log-action-exports-global = Global export completed

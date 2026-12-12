@@ -24,7 +24,7 @@
  *
  * Story 36-5 (#931, KF-056) — sous **maintien de restauration**
  * (`authState.restoreHold`, posé par le panneau de restauration), rien ne
- * change avant l'échéance (battement, avertissement, « Rester connecté ») ;
+ * change avant l'échéance (battement, avertissement, « Continuer ma session ») ;
  * une fois l'échéance atteinte, ni fermeture, ni écriture d'activité, ni
  * avertissement tant que le maintien dure — le serveur, lui, a déjà fermé la
  * session ; la fermeture a lieu au tic qui suit la levée ou l'échéance du
@@ -54,7 +54,7 @@
  *
  * Story v0174-session-2 (0.17.4, #895) — une minute avant l'échéance (la
  * moitié de N si N = 1), `warningRemainingMs` porte le temps restant : le
- * layout affiche alors l'avertissement et son bouton « Rester connecté »
+ * layout affiche alors l'avertissement et son bouton « Continuer ma session »
  * (`stayActive`). Toute activité, dans n'importe quel onglet, l'efface au tic
  * suivant ; sans stockage partagé, pas d'avertissement (C-v0174s-14).
  */
@@ -475,7 +475,7 @@ export const sessionIdle = {
 	},
 
 	/**
-	 * Story v0174-session-2 (#895, C-v0174s-12) — « Rester connecté » : une
+	 * Story v0174-session-2 (#895, C-v0174s-12) — « Continuer ma session » : une
 	 * activité explicite, rien de plus. Même contrôle préalable de l'échéance
 	 * que `recordActivity` (au-delà, la session se ferme), puis l'activité est
 	 * notée **sans** la régulation d'une seconde et l'avertissement s'efface

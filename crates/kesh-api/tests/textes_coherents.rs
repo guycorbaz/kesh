@@ -1139,7 +1139,15 @@ fn les_replis_rust_suivent_le_catalogue() {
         // d'inactivité hors bornes.
         (
             "crates/kesh-api/src/routes/session_settings.rs",
-            &[("admin-session-settings-error-out-of-domain", 1, &[])],
+            &[
+                ("admin-session-settings-error-out-of-domain", 1, &[]),
+                // Story 2067a — le refus d'une durée « rester connecté » hors bornes.
+                (
+                    "admin-session-settings-error-remember-days-out-of-domain",
+                    1,
+                    &[],
+                ),
+            ],
         ),
         // Story 32-5c (refs #723, AC-c3) — les refus de la gestion des clés MCP.
         (

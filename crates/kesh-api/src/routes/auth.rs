@@ -43,6 +43,11 @@ pub(crate) async fn new_session_deadline(state: &AppState) -> Result<SessionDead
     let minutes = installation_settings::get(&state.pool)
         .await?
         .session_idle_minutes;
+    Ok(idle_deadline(minutes))
+}
+
+/// L'échéance d'inactivité d'une session ordinaire : `now + N`.
+fn idle_deadline(minutes: i32) -> SessionDeadline {
     // `.trunc_subsecs(3)` (#898, S-A8) : la valeur écrite est alignée sur la
     // précision de `DATETIME(3)` quel que soit le mode d'arrondi du serveur
     // (`TIME_ROUND_FRACTIONAL` arrondirait au lieu de tronquer, et `idle_exp`
@@ -51,11 +56,26 @@ pub(crate) async fn new_session_deadline(state: &AppState) -> Result<SessionDead
     let expires_at = (Utc::now() + TimeDelta::minutes(i64::from(minutes)))
         .naive_utc()
         .trunc_subsecs(3);
-    Ok(SessionDeadline {
+    SessionDeadline {
         expires_at,
         idle_exp: expires_at.and_utc().timestamp(),
         minutes,
-    })
+    }
+}
+
+/// Story 2067a (S1) — l'échéance **absolue** d'une session « rester connecté » :
+/// `now + D` jours, tronquée comme [`idle_deadline`]. `minutes` reste N (la durée
+/// d'inactivité réglée, sans objet pour cette session : `idleTimeoutMinutes`
+/// est inchangé, C4).
+fn remembered_deadline(minutes: i32, days: i32) -> SessionDeadline {
+    let expires_at = (Utc::now() + TimeDelta::days(i64::from(days)))
+        .naive_utc()
+        .trunc_subsecs(3);
+    SessionDeadline {
+        expires_at,
+        idle_exp: expires_at.and_utc().timestamp(),
+        minutes,
+    }
 }
 
 /// Secondes restantes avant `idle_exp` (0 si passée).
@@ -90,17 +110,24 @@ pub(crate) fn build_auth_cookies(
     state: &AppState,
     access_token: &str,
     refresh_token: &str,
+    remembered_exp: Option<i64>,
 ) -> (Cookie<'static>, Cookie<'static>) {
     let access = build_access_cookie(state, access_token, state.config.jwt_expiry.num_seconds());
 
+    // Story 2067a (C5, S15) : une session « rester connecté » (`remembered_exp` =
+    // son échéance absolue, secondes Unix) vit dans le navigateur jusqu'à cette
+    // échéance et pas au-delà ; une session ordinaire garde le plafond de
+    // `KESH_REFRESH_TOKEN_MAX_LIFETIME_DAYS`.
+    let refresh_max_age = match remembered_exp {
+        Some(exp) => idle_expires_in(exp),
+        None => state.config.refresh_token_max_lifetime.num_seconds(),
+    };
     let refresh = Cookie::build(("kesh_refresh_token", refresh_token.to_string()))
         .http_only(true)
         .secure(state.config.cookie_secure)
         .same_site(SameSite::Strict)
         .path("/api/v1/auth")
-        .max_age(time::Duration::seconds(
-            state.config.refresh_token_max_lifetime.num_seconds(),
-        ))
+        .max_age(time::Duration::seconds(refresh_max_age))
         .build();
 
     (access, refresh)
@@ -157,6 +184,10 @@ fn build_expired_auth_cookies(state: &AppState) -> (Cookie<'static>, Cookie<'sta
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    /// Story 2067a — demande une session « rester connecté » (absent = `false`).
+    /// Ignoré, sans erreur, quand l'Administrateur a coupé la fonction.
+    #[serde(default)]
+    pub remember_device: bool,
 }
 
 impl std::fmt::Debug for LoginRequest {
@@ -164,6 +195,7 @@ impl std::fmt::Debug for LoginRequest {
         f.debug_struct("LoginRequest")
             .field("username", &self.username)
             .field("password", &"***")
+            .field("remember_device", &self.remember_device)
             .finish()
     }
 }
@@ -192,8 +224,12 @@ pub struct LoginResponse {
     /// Story v0172-session (#876) — la durée d'inactivité N (minutes).
     pub idle_timeout_minutes: i32,
     /// Story v0172-session (#876) — secondes restantes avant l'échéance
-    /// d'inactivité de la session (`N × 60` à la connexion).
+    /// d'inactivité de la session (`N × 60` à la connexion) ; pour une session
+    /// « rester connecté », jusqu'à son échéance absolue.
     pub idle_expires_in: Option<i64>,
+    /// Story 2067a — la session est-elle « rester connecté » ? `false` si la
+    /// fonction est coupée, même quand le client l'a demandée.
+    pub remember_device: bool,
 }
 
 /// Corps de `POST /api/v1/auth/logout`.
@@ -298,7 +334,19 @@ pub async fn login(
     // Step 4 : JWT (Story 6.2: include company_id) — Story v0172-session :
     // l'échéance d'inactivité de la session (`now + N`) est écrite dans la
     // ligne de renouvellement et copiée dans le jeton (`idle_exp`).
-    let deadline = new_session_deadline(&state).await?;
+    //
+    // Story 2067a — « rester connecté » : demandé **et** fonction activée. La
+    // session marquée porte l'échéance absolue `now + D` (`expires_at` de la ligne
+    // et `idle_exp` du jeton, que le middleware refuse strictement) ; sinon,
+    // `now + N`. Fonction coupée : la demande est ignorée, sans erreur (un écran
+    // ouvert avant la coupure ne doit pas bloquer la connexion).
+    let settings = installation_settings::get(&state.pool).await?;
+    let remember = req.remember_device && settings.remember_device_enabled;
+    let deadline = if remember {
+        remembered_deadline(settings.session_idle_minutes, settings.remember_device_days)
+    } else {
+        idle_deadline(settings.session_idle_minutes)
+    };
     let access_token = jwt::encode_session(
         user.id,
         user.role,
@@ -306,9 +354,10 @@ pub async fn login(
         state.config.jwt_secret_bytes(),
         state.config.jwt_expiry,
         deadline.idle_exp,
+        remember,
     )?;
 
-    // Step 5 : refresh token — sa ligne porte l'échéance d'inactivité.
+    // Step 5 : refresh token — sa ligne porte l'échéance d'inactivité (ou absolue).
     let refresh_token = uuid::Uuid::new_v4().to_string();
 
     refresh_tokens::create(
@@ -317,9 +366,17 @@ pub async fn login(
             user_id: user.id,
             token: refresh_token.clone(),
             expires_at: deadline.expires_at,
+            remember_device: remember,
         },
     )
     .await?;
+
+    // Story 2067a (C7) — la connexion marquée s'inscrit au journal, **au mieux** :
+    // la ligne de session existe déjà, un échec de l'audit se journalise sans
+    // fermer la porte (angle mort A-3).
+    if remember {
+        tracer_connexion_marquee(&state, user.id, settings.remember_device_days).await;
+    }
 
     // Rate limiter : reset après succès
     state.rate_limiter.reset(ip);
@@ -331,7 +388,12 @@ pub async fn login(
     let _ = crate::exchange_rates::declencher_a_la_connexion(&state, user.company_id);
 
     // Story 10-5 — émettre les 2 cookies HttpOnly (access + refresh).
-    let (access_cookie, refresh_cookie) = build_auth_cookies(&state, &access_token, &refresh_token);
+    let (access_cookie, refresh_cookie) = build_auth_cookies(
+        &state,
+        &access_token,
+        &refresh_token,
+        remember.then_some(deadline.idle_exp),
+    );
     let jar = jar.add(access_cookie).add(refresh_cookie);
 
     Ok((
@@ -345,6 +407,7 @@ pub async fn login(
             role: format!("{:?}", user.role),
             idle_timeout_minutes: deadline.minutes,
             idle_expires_in: Some(idle_expires_in(deadline.idle_exp)),
+            remember_device: remember,
         }),
     ))
 }
@@ -413,6 +476,9 @@ pub struct RefreshResponse {
     /// Story v0172-session (#876) — secondes restantes avant l'échéance
     /// d'inactivité de la session.
     pub idle_expires_in: Option<i64>,
+    /// Story 2067a — la session est-elle « rester connecté » ? (recopié de la
+    /// ligne renouvelée ; toujours `false` après un changement de mot de passe).
+    pub remember_device: bool,
 }
 
 /// Story v0172-session (#876, C-v0172s-17) — fenêtre de grâce d'une rotation :
@@ -539,6 +605,9 @@ pub async fn refresh(
             user_id: user.id,
             token: new_refresh_token.clone(),
             expires_at: token.expires_at,
+            // Story 2067a (S5) : la marque se recopie comme l'échéance — jamais
+            // recalculée, c'est ce qui rend l'échéance absolue.
+            remember_device: token.remember_device,
         },
     )
     .await?;
@@ -550,13 +619,18 @@ pub async fn refresh(
         state.config.jwt_secret_bytes(),
         state.config.jwt_expiry,
         idle_exp,
+        token.remember_device,
     )?;
 
     tracing::info!(user_id = user.id, "refresh successful");
 
     // Story 10-5 — émettre 2 nouveaux cookies (rotation access + refresh).
-    let (access_cookie, refresh_cookie) =
-        build_auth_cookies(&state, &access_token, &new_refresh_token);
+    let (access_cookie, refresh_cookie) = build_auth_cookies(
+        &state,
+        &access_token,
+        &new_refresh_token,
+        token.remember_device.then_some(idle_exp),
+    );
     let jar = jar.add(access_cookie).add(refresh_cookie);
 
     Ok((
@@ -567,6 +641,7 @@ pub async fn refresh(
             expires_in: state.config.jwt_expiry.num_seconds(),
             idle_timeout_minutes: idle_minutes,
             idle_expires_in: Some(idle_expires_in(idle_exp)),
+            remember_device: token.remember_device,
         }),
     ))
 }
@@ -616,6 +691,39 @@ async fn tracer_vol_de_jeton(state: &AppState, user_id: i64, revoked_sessions: u
     .await;
     if let Err(e) = result {
         tracing::warn!(error = ?e, user_id, "audit auth.session_theft_detected non enregistré");
+    }
+}
+
+/// Story 2067a (C7) — l'entrée `auth.remember_device_login` d'une connexion marquée,
+/// **au mieux** (motif de [`tracer_vol_de_jeton`]) : écrite après la création de la
+/// ligne de session, dans sa propre transaction ; un échec se journalise
+/// (`tracing::warn!`) sans faire échouer la connexion ni défaire la session
+/// (`refresh_tokens::create` n'a pas de variante en transaction). Détails : le D en
+/// vigueur, jamais l'adresse IP ni le jeton.
+async fn tracer_connexion_marquee(state: &AppState, user_id: i64, days: i32) {
+    let result = async {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(kesh_db::errors::map_db_error)?;
+        audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::user(
+                user_id,
+                "auth.remember_device_login",
+                "user",
+                user_id,
+                Some(serde_json::json!({ "days": days })),
+            ),
+        )
+        .await?;
+        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
+        Ok::<(), kesh_db::errors::DbError>(())
+    }
+    .await;
+    if let Err(e) = result {
+        tracing::warn!(error = ?e, user_id, "audit auth.remember_device_login non enregistré");
     }
 }
 
@@ -721,6 +829,9 @@ async fn change_password_with(
             user_id: user.id,
             token: new_refresh_token.clone(),
             expires_at: deadline.expires_at,
+            // Story 2067a (Q4, S6) : après un changement de mot de passe, la
+            // session neuve est **ordinaire**.
+            remember_device: false,
         },
     )
     .await?;
@@ -732,6 +843,7 @@ async fn change_password_with(
         state.config.jwt_secret_bytes(),
         state.config.jwt_expiry,
         deadline.idle_exp,
+        false,
     )?;
 
     // Story 10-5 (T2.4 Pass 3 F-EXPIRES-IN-CHANGE-PASSWORD-P3-15) — émettre
@@ -739,7 +851,7 @@ async fn change_password_with(
     // laisser le user sur l'ancien cookie expiré qui causerait une
     // déconnexion silencieuse au prochain refresh.
     let (access_cookie, refresh_cookie) =
-        build_auth_cookies(&state, &access_token, &new_refresh_token);
+        build_auth_cookies(&state, &access_token, &new_refresh_token, None);
     let jar = jar.add(access_cookie).add(refresh_cookie);
 
     Ok((
@@ -750,6 +862,7 @@ async fn change_password_with(
             expires_in: state.config.jwt_expiry.num_seconds(),
             idle_timeout_minutes: deadline.minutes,
             idle_expires_in: Some(idle_expires_in(deadline.idle_exp)),
+            remember_device: false,
         }),
     ))
 }
@@ -835,9 +948,35 @@ async fn activity_with(
     let minutes = installation_settings::get(&state.pool)
         .await?
         .session_idle_minutes;
+    let now = Utc::now();
+
+    // Story 2067a (S7) — une session « rester connecté » n'est jamais écrite par
+    // le battement : la décision se lit sur la **ligne** du cookie (par jeton et
+    // par `user_id`, jugée à l'horloge de l'application), non sur la revendication
+    // du jeton. Ligne marquée vivante ⇒ aucune écriture, 200 avec le temps
+    // restant jusqu'à l'échéance absolue, jeton non réémis. Ligne absente,
+    // révoquée, échue ou d'un autre utilisateur ⇒ on retombe sur l'écriture
+    // ordinaire, qui rend 401 comme avant.
+    if let Some(row) = refresh_tokens::find_active_for_user_by_token(
+        &state.pool,
+        &refresh_token,
+        current_user.user_id,
+        now.naive_utc(),
+    )
+    .await?
+        && row.remember_device
+    {
+        return Ok((
+            jar,
+            Json(ActivityResponse {
+                idle_timeout_minutes: minutes,
+                idle_expires_in: idle_expires_in(row.expires_at.and_utc().timestamp()),
+            }),
+        ));
+    }
+
     let window_ms = u64::try_from(minutes).unwrap_or(0) * 60_000;
     let idle_ms = req.idle_ms.min(window_ms);
-    let now = Utc::now();
     // `.trunc_subsecs(3)` : même garde que `new_session_deadline` (#898, S-A8 —
     // serveur réglé en `TIME_ROUND_FRACTIONAL` ; mutation équivalente sous le
     // réglage par défaut).
@@ -873,6 +1012,8 @@ async fn activity_with(
                     exp: current_user.exp,
                 },
                 idle_exp: Some(idle_exp),
+                // Ligne ordinaire (les lignes marquées sont sorties plus haut).
+                remember: false,
             },
             state.config.jwt_secret_bytes(),
         )?;
@@ -911,6 +1052,9 @@ pub struct MeResponse {
     /// d'inactivité (`idle_exp` du jeton), `null` pour un jeton qui n'en porte
     /// pas (émis avant la 0.17.3).
     pub idle_expires_in: Option<i64>,
+    /// Story 2067a — la session est-elle « rester connecté » (revendication
+    /// `remember` du jeton) ? Alors `idle_expires_in` va jusqu'à l'échéance absolue.
+    pub remember_device: bool,
 }
 
 /// `GET /api/v1/auth/me`
@@ -944,6 +1088,7 @@ pub async fn me(
         expires_in,
         idle_timeout_minutes,
         idle_expires_in: current_user.idle_exp.map(idle_expires_in),
+        remember_device: current_user.remember,
     }))
 }
 

@@ -2551,6 +2551,8 @@ admin-backup-banner-overdue = Aucune sauvegarde automatique réussie depuis le {
 admin-backup-schedule-error-out-of-domain = Réglage de sauvegarde hors domaine : fréquence 6, 12, 24 ou 168 heures, de 1 à 60 sauvegardes conservées.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Durée d'inactivité hors bornes : de 1 minute à 24 heures.
+# Story 2067a — refus d'une durée « rester connecté » hors bornes.
+admin-session-settings-error-remember-days-out-of-domain = Durée de la session « rester connecté » hors bornes : de 1 à 30 jours.
 admin-backup-server-download = Télécharger
 admin-backup-server-download-error = Le téléchargement a échoué.
 admin-backup-server-empty = Aucune sauvegarde sur le serveur.
@@ -3044,12 +3046,18 @@ settings-session-saved = Durée d'inactivité enregistrée
 settings-session-conflict = Conflit de version — les données ont été rechargées, réessayez.
 settings-session-conflict-reload-failed = Conflit de version et rechargement impossible — rechargez la page.
 settings-session-load-error = Impossible de lire la durée d'inactivité.
+# Story 2067a — l'interrupteur et la durée maximale des sessions « rester connecté ».
+settings-session-remember-enabled-label = Autoriser les sessions « rester connecté »
+settings-session-remember-days-label = Durée maximale d'une session « rester connecté »
+settings-session-remember-days-unit = jours
+settings-session-remember-help = De { $min } à { $max } jours. Une session « rester connecté » n'est pas fermée pour inactivité, mais prend fin à cette échéance, quelle que soit l'activité. Désactiver la fonction ferme les sessions de ce genre.
+settings-session-remember-days-invalid = Saisissez un nombre entier de { $min } à { $max } jours.
 login-session-idle = Session fermée après { $minutes } minutes d'inactivité.
 login-session-idle-one = Session fermée après 1 minute d'inactivité.
 # Story v0174-session-2 (0.17.4, #895) — l'avertissement avant la fermeture.
-session-idle-warning-announce = Votre session va bientôt se fermer faute d'activité : cliquez sur « Rester connecté ».
+session-idle-warning-announce = Votre session va bientôt se fermer faute d'activité : cliquez sur « Continuer ma session ».
 session-idle-warning-countdown = Fermeture dans { $remaining }.
-session-idle-warning-stay = Rester connecté
+session-idle-warning-stay = Continuer ma session
 
 # --- Rappels débiteurs (Story 21-4, #231) ---
 dunning-title = Rappels débiteurs
@@ -4048,6 +4056,7 @@ audit-log-action-auth-password-changed = Mot de passe modifié
 audit-log-action-auth-session-theft-detected = Vol de jeton détecté, sessions révoquées
 audit-log-action-auth-password-reset-requested = Réinitialisation de mot de passe demandée
 audit-log-action-auth-password-reset-completed = Réinitialisation de mot de passe effectuée
+audit-log-action-auth-remember-device-login = Connexion « rester connecté »
 audit-log-action-admin-break-glass-reset = Réinitialisation d'urgence de l'administrateur
 audit-log-action-company-created = Société créée
 audit-log-action-company-currency-settings-updated = Réglage multi-devises modifié
@@ -4062,7 +4071,8 @@ audit-log-action-installation-ui-mode-changed = Mode d'utilisation changé
 audit-log-action-admin-backup-downloaded = Sauvegarde du serveur téléchargée
 audit-log-action-admin-backup-run = Sauvegarde lancée manuellement
 audit-log-action-admin-backup-schedule-updated = Réglage de la sauvegarde automatique modifié
-audit-log-action-admin-session-settings-updated = Durée d'inactivité de la session modifiée
+audit-log-action-admin-session-settings-updated = Réglages de session modifiés
+audit-log-action-admin-remember-device-disabled = Fonction « rester connecté » coupée, sessions fermées
 audit-log-action-admin-full-export = Sauvegarde complète exportée
 audit-log-action-admin-full-import = Sauvegarde importée
 audit-log-action-exports-global = Export global effectué

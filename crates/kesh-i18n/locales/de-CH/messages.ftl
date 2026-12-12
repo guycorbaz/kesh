@@ -2460,6 +2460,7 @@ admin-backup-banner-overdue = Seit dem { $date } keine erfolgreiche automatische
 admin-backup-schedule-error-out-of-domain = Sicherungseinstellung ausserhalb des zulässigen Bereichs: Häufigkeit 6, 12, 24 oder 168 Stunden, 1 bis 60 aufbewahrte Sicherungen.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Inaktivitätsdauer ausserhalb des zulässigen Bereichs: 1 Minute bis 24 Stunden.
+admin-session-settings-error-remember-days-out-of-domain = Dauer der Sitzung «angemeldet bleiben» ausserhalb des zulässigen Bereichs: 1 bis 30 Tage.
 admin-backup-server-download = Herunterladen
 admin-backup-server-download-error = Das Herunterladen ist fehlgeschlagen.
 admin-backup-server-empty = Keine Sicherung auf dem Server.
@@ -2904,12 +2905,17 @@ settings-session-saved = Inaktivitätsdauer gespeichert
 settings-session-conflict = Versionskonflikt — die Daten wurden neu geladen, versuchen Sie es erneut.
 settings-session-conflict-reload-failed = Versionskonflikt und Neuladen fehlgeschlagen — laden Sie die Seite neu.
 settings-session-load-error = Die Inaktivitätsdauer kann nicht gelesen werden.
+settings-session-remember-enabled-label = Sitzungen «angemeldet bleiben» erlauben
+settings-session-remember-days-label = Maximale Dauer einer Sitzung «angemeldet bleiben»
+settings-session-remember-days-unit = Tage
+settings-session-remember-help = Von { $min } bis { $max } Tage. Eine Sitzung «angemeldet bleiben» wird nicht wegen Inaktivität beendet, endet aber zu diesem Zeitpunkt, unabhängig von der Aktivität. Das Ausschalten der Funktion beendet solche Sitzungen.
+settings-session-remember-days-invalid = Geben Sie eine ganze Zahl von { $min } bis { $max } Tagen ein.
 login-session-idle = Sitzung nach { $minutes } Minuten Inaktivität beendet.
 login-session-idle-one = Sitzung nach 1 Minute Inaktivität beendet.
 # Story v0174-session-2 (0.17.4, #895) — die Warnung vor dem Sitzungsende.
-session-idle-warning-announce = Ihre Sitzung wird wegen Inaktivität bald beendet: Klicken Sie auf «Angemeldet bleiben».
+session-idle-warning-announce = Ihre Sitzung wird wegen Inaktivität bald beendet: Klicken Sie auf «Sitzung fortsetzen».
 session-idle-warning-countdown = Ende in { $remaining }.
-session-idle-warning-stay = Angemeldet bleiben
+session-idle-warning-stay = Sitzung fortsetzen
 
 # --- Mahnwesen (Story 21-4, #231) ---
 dunning-title = Mahnungen
@@ -3966,6 +3972,7 @@ audit-log-action-auth-password-changed = Passwort geändert
 audit-log-action-auth-session-theft-detected = Token-Diebstahl erkannt, Sitzungen widerrufen
 audit-log-action-auth-password-reset-requested = Zurücksetzen des Passworts angefordert
 audit-log-action-auth-password-reset-completed = Zurücksetzen des Passworts abgeschlossen
+audit-log-action-auth-remember-device-login = Anmeldung mit «angemeldet bleiben»
 audit-log-action-admin-break-glass-reset = Notfall-Zurücksetzung des Administrators
 audit-log-action-company-created = Unternehmen erstellt
 audit-log-action-company-currency-settings-updated = Mehrwährungseinstellung geändert
@@ -3980,7 +3987,8 @@ audit-log-action-installation-ui-mode-changed = Nutzungsmodus geändert
 audit-log-action-admin-backup-downloaded = Sicherung vom Server heruntergeladen
 audit-log-action-admin-backup-run = Sicherung manuell gestartet
 audit-log-action-admin-backup-schedule-updated = Einstellung der automatischen Sicherung geändert
-audit-log-action-admin-session-settings-updated = Inaktivitätsdauer der Sitzung geändert
+audit-log-action-admin-session-settings-updated = Sitzungseinstellungen geändert
+audit-log-action-admin-remember-device-disabled = Funktion «angemeldet bleiben» ausgeschaltet, Sitzungen beendet
 audit-log-action-admin-full-export = Vollständige Sicherung exportiert
 audit-log-action-admin-full-import = Sicherung importiert
 audit-log-action-exports-global = Globaler Export durchgeführt

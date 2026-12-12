@@ -2460,6 +2460,7 @@ admin-backup-banner-overdue = Nessun backup automatico riuscito dal { $date }.
 admin-backup-schedule-error-out-of-domain = Impostazione del backup fuori dai valori ammessi: frequenza 6, 12, 24 o 168 ore, da 1 a 60 backup conservati.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Durata di inattività fuori dai valori ammessi: da 1 minuto a 24 ore.
+admin-session-settings-error-remember-days-out-of-domain = Durata della sessione «resta connesso» fuori dai valori ammessi: da 1 a 30 giorni.
 admin-backup-server-download = Scarica
 admin-backup-server-download-error = Il download non è riuscito.
 admin-backup-server-empty = Nessun backup sul server.
@@ -2902,12 +2903,17 @@ settings-session-saved = Durata di inattività salvata
 settings-session-conflict = Conflitto di versione — i dati sono stati ricaricati, riprovare.
 settings-session-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricare la pagina.
 settings-session-load-error = Impossibile leggere la durata di inattività.
+settings-session-remember-enabled-label = Consenti le sessioni «resta connesso»
+settings-session-remember-days-label = Durata massima di una sessione «resta connesso»
+settings-session-remember-days-unit = giorni
+settings-session-remember-help = Da { $min } a { $max } giorni. Una sessione «resta connesso» non viene chiusa per inattività, ma termina a questa scadenza, qualunque sia l'attività. Disattivare la funzione chiude queste sessioni.
+settings-session-remember-days-invalid = Inserite un numero intero da { $min } a { $max } giorni.
 login-session-idle = Sessione chiusa dopo { $minutes } minuti di inattività.
 login-session-idle-one = Sessione chiusa dopo 1 minuto di inattività.
 # Story v0174-session-2 (0.17.4, #895) — l'avviso prima della chiusura.
-session-idle-warning-announce = La sessione sta per essere chiusa per inattività: cliccate su «Resta connesso».
+session-idle-warning-announce = La sessione sta per essere chiusa per inattività: cliccate su «Continua la sessione».
 session-idle-warning-countdown = Chiusura tra { $remaining }.
-session-idle-warning-stay = Resta connesso
+session-idle-warning-stay = Continua la sessione
 
 # --- Solleciti debitori (Story 21-4, #231) ---
 dunning-title = Solleciti debitori
@@ -3967,6 +3973,7 @@ audit-log-action-auth-password-changed = Password modificata
 audit-log-action-auth-session-theft-detected = Furto di token rilevato, sessioni revocate
 audit-log-action-auth-password-reset-requested = Reimpostazione della password richiesta
 audit-log-action-auth-password-reset-completed = Reimpostazione della password completata
+audit-log-action-auth-remember-device-login = Accesso con «resta connesso»
 audit-log-action-admin-break-glass-reset = Reimpostazione d'emergenza dell'amministratore
 audit-log-action-company-created = Società creata
 audit-log-action-company-currency-settings-updated = Impostazione multivaluta modificata
@@ -3981,7 +3988,8 @@ audit-log-action-installation-ui-mode-changed = Modalità d'uso modificata
 audit-log-action-admin-backup-downloaded = Backup del server scaricato
 audit-log-action-admin-backup-run = Backup avviato manualmente
 audit-log-action-admin-backup-schedule-updated = Impostazione del backup automatico modificata
-audit-log-action-admin-session-settings-updated = Durata di inattività della sessione modificata
+audit-log-action-admin-session-settings-updated = Impostazioni di sessione modificate
+audit-log-action-admin-remember-device-disabled = Funzione «resta connesso» disattivata, sessioni chiuse
 audit-log-action-admin-full-export = Backup completo esportato
 audit-log-action-admin-full-import = Backup importato
 audit-log-action-exports-global = Esportazione globale effettuata

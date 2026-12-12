@@ -2339,6 +2339,7 @@ fn utilisateur(ctx: &Ctx) -> kesh_api::middleware::auth::CurrentUser {
         exp: i64::MAX,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     }
 }
 
