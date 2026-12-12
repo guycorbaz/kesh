@@ -1499,7 +1499,11 @@ const ATTENDU = {
 	// Story 100-1 (#2056) : **4326 → 4332**, relevé par la garde (`expected 4332 to be 4326`) — six sites dans
 	// `routes/(app)/accounts` : `accounts-print-include-archived`, `accounts-print-pdf-button`,
 	// `accounts-export-csv-button`, `accounts-export-error`, et `reports-export-loading` aux deux boutons.
-	sitesTotal: 4332,
+	// Story 98-6 (#1978) : **4326 → 4331**, relevé par la garde (`expected 4331 to be 4326`) — `date-input-placeholder`
+	// au composant `DateInput` (+1), `common-err-date-format` à `project-form.ts` (Début et Fin, +2) et aux deux
+	// filtres de la page des Factures (+2).
+	// Fusion de la 98-6 dans l'Epic 100 (2026-12-12) : les deux côtés gardés ; 4326 + 6 + 5 = **4337**, recompté par la garde.
+	sitesTotal: 4337,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

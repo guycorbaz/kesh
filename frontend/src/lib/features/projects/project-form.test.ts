@@ -1,8 +1,9 @@
 /**
  * Story 98-5 (#1977) — la validation du formulaire des comptes analytiques (C-4) : fonction pure,
  * qui rend TOUTES les erreurs d'un coup, dans l'ordre de l'écran, aux mots du serveur
- * (`routes/projects.rs`). La date à moitié saisie n'y figure pas : indiscernable ici d'une date
- * vide, le navigateur la refuse (constaté au E2E et en capture).
+ * (`routes/projects.rs`). Depuis la 98-6 (#1978), un texte de date illisible est signalé par les
+ * drapeaux `startInvalide` et `endInvalide` (le champ `DateInput` les lève) : le message de format
+ * prend alors la place de « postérieure ».
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -84,6 +85,42 @@ describe('validateProjectForm — bornes (AC4)', () => {
 
 	it('un code vide reste « requis », non « trop long »', () => {
 		expect(erreurs({ code: '' }).code).toContain('requis');
+	});
+});
+
+describe('validateProjectForm — dates illisibles (98-6, C-5, C-9)', () => {
+	const FORMAT = 'Saisissez une date au format 04.12.2026.';
+
+	it('Début illisible : le message de format sous Début', () => {
+		expect(erreurs({ startInvalide: true })).toEqual({ start: FORMAT });
+	});
+
+	it('Fin illisible : le message de format sous Fin', () => {
+		expect(erreurs({ endInvalide: true })).toEqual({ end: FORMAT });
+	});
+
+	it('Début et Fin illisibles : deux messages, Début d’abord', () => {
+		const e = erreurs({ startInvalide: true, endInvalide: true });
+		expect(Object.keys(e)).toEqual(['start', 'end']);
+	});
+
+	it('Début valide et Fin illisible : le format, pas « postérieure »', () => {
+		expect(erreurs({ startDate: '2026-12-31', endDate: '2026-01-01', endInvalide: true })).toEqual({ end: FORMAT });
+	});
+
+	it('Début illisible avec une ancienne valeur gardée : pas « postérieure » sous Fin', () => {
+		expect(erreurs({ startDate: '2026-06-01', endDate: '2026-03-01', startInvalide: true })).toEqual({ start: FORMAT });
+	});
+
+	it('deux dates lisibles : « postérieure » comme avant', () => {
+		expect(erreurs({ startDate: '2026-12-31', endDate: '2026-01-01' })).toEqual({
+			end: 'La date de début est postérieure à la date de fin.',
+		});
+	});
+
+	it('l’ordre : nom, puis début, puis fin', () => {
+		const e = erreurs({ name: '', startInvalide: true, endInvalide: true });
+		expect(Object.keys(e)).toEqual(['name', 'start', 'end']);
 	});
 });
 

@@ -157,8 +157,8 @@ describe('comptes analytiques — le champ refusé s’affiche à l’écran (AC
 		await saisir(r, 'project-code', 'X-1');
 		await envoyer(r);
 		await waitFor(() => expect(actif()).toBe(r.champ('project-name')));
-		await saisir(r, 'project-start', '2026-12-31');
-		await saisir(r, 'project-end', '2026-01-01');
+		await saisir(r, 'project-start', '31.12.2026');
+		await saisir(r, 'project-end', '01.01.2026');
 		r.champ('project-code').focus();
 		await envoyer(r);
 		expect(invalides(r)).toEqual(['project-name', 'project-end']);
@@ -200,14 +200,14 @@ describe('comptes analytiques — bornes et dates (AC4, AC5)', () => {
 		const r = await ouvrir();
 		await saisir(r, 'project-code', 'X');
 		await saisir(r, 'project-name', 'Y');
-		await saisir(r, 'project-start', '2026-12-31');
-		await saisir(r, 'project-end', '2026-01-01');
+		await saisir(r, 'project-start', '31.12.2026');
+		await saisir(r, 'project-end', '01.01.2026');
 		await envoyer(r);
 		expect(erreurDe(r, 'project-end')).toBe('La date de début est postérieure à la date de fin.');
 		expect(invalides(r)).toEqual(['project-end']);
 		await waitFor(() => expect(actif()).toBe(r.champ('project-end')));
 		createMock.mockResolvedValue(racine());
-		await saisir(r, 'project-end', '2026-12-31');
+		await saisir(r, 'project-end', '31.12.2026');
 		await envoyer(r);
 		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
 	});
@@ -295,11 +295,11 @@ describe('comptes analytiques — quand l’erreur part (AC7, FO3)', () => {
 		const r = await ouvrir();
 		await saisir(r, 'project-code', 'X');
 		await saisir(r, 'project-name', 'Y');
-		await saisir(r, 'project-start', '2026-12-31');
-		await saisir(r, 'project-end', '2026-01-01');
+		await saisir(r, 'project-start', '31.12.2026');
+		await saisir(r, 'project-end', '01.01.2026');
 		await envoyer(r);
 		expect(invalides(r)).toEqual(['project-end']);
-		await saisir(r, 'project-start', '2025-12-31');
+		await saisir(r, 'project-start', '31.12.2025');
 		await fireEvent.blur(r.champ('project-start'));
 		expect(invalides(r)).toEqual([]);
 	});
@@ -591,4 +591,179 @@ describe('comptes analytiques — le clic sur le pied ne fait pas bouger le pied
 			expect(invalides(r)).toEqual(['project-code', 'project-name']); // Code n'a pas été revalidé
 		},
 	);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Story 98-6 (#1978) — Début et Fin sont des `DateInput` à la forme suisse.
+// ---------------------------------------------------------------------------------------------
+
+describe('comptes analytiques — les dates à la forme suisse (98-6)', () => {
+	const FORMAT = 'Saisissez une date au format 04.12.2026.';
+	const POSTERIEURE = 'La date de début est postérieure à la date de fin.';
+	const daté = () => racine({ startDate: '2026-06-01', endDate: '2026-12-31' });
+	const rouvrir = async (r: Rendu, testid: 'project-new' | 'project-edit') => {
+		const b = testid === 'project-new' ? r.getByTestId(testid) : r.getAllByTestId(testid)[0];
+		await fireEvent.click(b);
+	};
+	const texteDe = (r: Rendu, t: string) => (r.getByTestId(t) as HTMLInputElement).value;
+	const remplir = async (r: Rendu) => {
+		await saisir(r, 'project-code', 'X-1');
+		await saisir(r, 'project-name', 'Nom');
+	};
+
+	it('« Modifier » sur un compte daté affiche 04.12.2026', async () => {
+		const r = await ouvrir([racine({ startDate: '2026-12-04', endDate: '2026-12-31' })], 'Modifier');
+		expect(texteDe(r, 'project-start')).toBe('04.12.2026');
+		expect(texteDe(r, 'project-end')).toBe('31.12.2026');
+		expect(r.champ('project-start').type).toBe('text');
+	});
+
+	it('texte illisible dans Début : message sous Début, aria-invalid, rien n’est envoyé', async () => {
+		const r = await ouvrir();
+		await remplir(r);
+		await saisir(r, 'project-start', '4.12.26');
+		await envoyer(r);
+		expect(erreurDe(r, 'project-start')).toBe(FORMAT);
+		expect(invalides(r)).toEqual(['project-start']);
+		expect(createMock).not.toHaveBeenCalled();
+		await waitFor(() => expect(actif()).toBe(r.champ('project-start')));
+	});
+
+	it('Début et Fin illisibles ensemble : deux messages, focus sur Début', async () => {
+		const r = await ouvrir();
+		await remplir(r);
+		await saisir(r, 'project-start', 'abc');
+		await saisir(r, 'project-end', '4.12');
+		await envoyer(r);
+		expect(invalides(r)).toEqual(['project-start', 'project-end']);
+		expect(erreurDe(r, 'project-end')).toBe(FORMAT);
+		await waitFor(() => expect(actif()).toBe(r.champ('project-start')));
+	});
+
+	it('Début valide et Fin illisible : le message de format sous Fin, pas « postérieure »', async () => {
+		const r = await ouvrir();
+		await remplir(r);
+		await saisir(r, 'project-start', '31.12.2026');
+		await saisir(r, 'project-end', 'x');
+		await envoyer(r);
+		expect(erreurDe(r, 'project-end')).toBe(FORMAT);
+		expect(r.queryByText(POSTERIEURE)).toBeNull();
+	});
+
+	it('Début après Fin, deux dates lisibles : le message existant sous Fin', async () => {
+		const r = await ouvrir();
+		await remplir(r);
+		await saisir(r, 'project-start', '31.12.2026');
+		await saisir(r, 'project-end', '1.1.2026');
+		await envoyer(r);
+		expect(erreurDe(r, 'project-end')).toBe(POSTERIEURE);
+	});
+
+	it('une date tapée puis un clic direct sur Enregistrer, sans blur : la date part (C-6)', async () => {
+		createMock.mockResolvedValue(racine());
+		const r = await ouvrir();
+		await remplir(r);
+		await saisir(r, 'project-start', '4.12.2026');
+		await envoyer(r);
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+		expect(createMock.mock.calls[0][0]).toMatchObject({ startDate: '2026-12-04', endDate: null });
+	});
+
+	it('un texte illisible quitté, envoi non tenté : ni aria-invalid ni message (C-4)', async () => {
+		const r = await ouvrir();
+		await saisir(r, 'project-start', '4.12.26');
+		await fireEvent.blur(r.champ('project-start'));
+		expect(invalides(r)).toEqual([]);
+		expect(erreurDe(r, 'project-start')).toBeNull();
+		expect(r.queryByText(FORMAT)).toBeNull();
+	});
+
+	it('Début illisible puis corrigé et quitté : le message sous Début disparaît (revalider)', async () => {
+		const r = await ouvrir();
+		await remplir(r);
+		await saisir(r, 'project-start', '4.12.26');
+		await envoyer(r);
+		expect(erreurDe(r, 'project-start')).toBe(FORMAT);
+		await saisir(r, 'project-start', '4.12.2026');
+		await fireEvent.blur(r.champ('project-start'));
+		expect(erreurDe(r, 'project-start')).toBeNull();
+		expect(invalides(r)).toEqual([]);
+	});
+
+	it('Début illisible avec une ancienne valeur gardée : le format sous Début, pas « postérieure » sous Fin', async () => {
+		const r = await ouvrir([racine({ startDate: '2026-06-01', endDate: '2026-03-01' })], 'Modifier');
+		await saisir(r, 'project-start', 'n’importe quoi');
+		await envoyer(r);
+		expect(erreurDe(r, 'project-start')).toBe(FORMAT);
+		expect(r.queryByText(POSTERIEURE)).toBeNull();
+		expect(updateMock).not.toHaveBeenCalled();
+	});
+
+	it('« Nouveau » après un texte illisible (panneau resté ouvert) : champs vides, sans erreur, l’envoi ne bloque pas', async () => {
+		createMock.mockResolvedValue(racine());
+		const r = await ouvrir();
+		await remplir(r);
+		await saisir(r, 'project-start', 'abc');
+		await envoyer(r);
+		expect(invalides(r)).toEqual(['project-start']);
+		await rouvrir(r, 'project-new');
+		expect(texteDe(r, 'project-start')).toBe('');
+		expect(invalides(r)).toEqual([]);
+		await remplir(r);
+		await envoyer(r);
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+	});
+
+	it('« Modifier » après un texte illisible : l’envoi suivant ne bloque pas sur le format (M19)', async () => {
+		updateMock.mockResolvedValue(racine());
+		const r = await ouvrir([daté()]);
+		await remplir(r);
+		await saisir(r, 'project-start', 'abc');
+		await fireEvent.blur(r.champ('project-start'));
+		await rouvrir(r, 'project-edit');
+		await envoyer(r);
+		await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+		expect(r.queryByText(FORMAT)).toBeNull();
+	});
+
+	it('« Modifier » sur le même projet après un texte illisible : le champ montre la date enregistrée, l’envoi la garde (M14)', async () => {
+		updateMock.mockResolvedValue(racine());
+		const r = await ouvrir([daté()], 'Modifier');
+		await saisir(r, 'project-start', 'abc');
+		await fireEvent.blur(r.champ('project-start'));
+		await rouvrir(r, 'project-edit');
+		expect(texteDe(r, 'project-start')).toBe('01.06.2026');
+		await envoyer(r);
+		await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+		expect(updateMock.mock.calls[0][1]).toMatchObject({ startDate: '2026-06-01', endDate: '2026-12-31' });
+	});
+
+	it('« Modifier » sur un compte sans date après un texte illisible : le champ repart vide (M14)', async () => {
+		const r = await ouvrir([racine()], 'Modifier');
+		await saisir(r, 'project-start', 'abc');
+		await fireEvent.blur(r.champ('project-start'));
+		await rouvrir(r, 'project-edit');
+		expect(texteDe(r, 'project-start')).toBe('');
+	});
+
+	it('« Annuler » puis réouverture : les champs repartent de la date enregistrée', async () => {
+		const r = await ouvrir([daté()], 'Modifier');
+		await saisir(r, 'project-start', '5.5.2026');
+		await fireEvent.blur(r.champ('project-start'));
+		await fireEvent.click(r.getByTestId('project-cancel'));
+		await waitFor(() => expect(r.queryByTestId('project-form')).toBeNull());
+		await rouvrir(r, 'project-edit');
+		await r.findByTestId('project-form');
+		expect(texteDe(r, 'project-start')).toBe('01.06.2026');
+	});
+
+	it('l’indication du champ vient du catalogue (allemand)', async () => {
+		catalogue.messages = { 'date-input-placeholder': 'TT.MM.JJJJ', 'common-err-date-format': 'Geben Sie ein Datum im Format 04.12.2026 ein.' };
+		const r = await ouvrir();
+		expect(r.champ('project-start').getAttribute('placeholder')).toBe('TT.MM.JJJJ');
+		await remplir(r);
+		await saisir(r, 'project-start', 'x');
+		await envoyer(r);
+		expect(erreurDe(r, 'project-start')).toBe('Geben Sie ein Datum im Format 04.12.2026 ein.');
+	});
 });

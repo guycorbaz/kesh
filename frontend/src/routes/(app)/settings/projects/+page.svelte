@@ -9,6 +9,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { DateInput } from '$lib/components/ui/date-input';
 	import { NativeSelect } from '$lib/components/ui/native-select';
 	import { FormField, focusFirstInvalid } from '$lib/components/ui/form-field';
 	import { PageHeader } from '$lib/components/ui/page-header';
@@ -47,6 +48,13 @@
 	let fDescription = $state('');
 	let fStartDate = $state('');
 	let fEndDate = $state('');
+	// Le texte d'un champ de date est-il illisible ? (`DateInput` le lève ; `resetForm()` le remet à faux.)
+	let startInvalide = $state(false);
+	let endInvalide = $state(false);
+	let startRef = $state<{ commit: () => void } | undefined>();
+	let endRef = $state<{ commit: () => void } | undefined>();
+	/** Compteur de réouverture : les champs de date se recréent à chaque ouverture et repartent de la date enregistrée (C-6). */
+	let ouverture = $state(0);
 
 	// Les erreurs affichées sous les champs, et parmi elles celles que SEUL le serveur peut lever.
 	let errors = $state<Partial<Record<ChampCompte, string>>>({});
@@ -66,6 +74,8 @@
 			parentId: fParentId,
 			startDate: fStartDate,
 			endDate: fEndDate,
+			startInvalide,
+			endInvalide,
 		};
 	}
 
@@ -84,14 +94,19 @@
 
 	/**
 	 * FO3 : à la sortie d'un champ DÉJÀ signalé (jamais à la frappe, jamais un champ non signalé), l'erreur
-	 * se revalide pour ce champ seul. L'erreur de dates, sous Fin, se revalide à la sortie de Début ou de Fin.
+	 * se revalide pour ce champ seul. Les erreurs de dates dépendent l'une de l'autre (« postérieure » sous Fin,
+	 * format sous chacun) : la sortie de Début ou de Fin revalide Début ET Fin. `DateInput` a déjà lu son texte
+	 * quand l'`onblur` de la page est appelé : `startInvalide`, `fStartDate` sont à jour.
 	 */
 	function revalider(champ: ChampCompte) {
-		const cible: ChampCompte = champ === 'start' ? 'end' : champ;
-		if (!(cible in errors) || erreursServeur.includes(cible)) return;
-		const message = validateProjectForm(valeurs()).errors[cible];
-		if (message) errors = { ...errors, [cible]: message };
-		else effacerErreur(cible);
+		const cibles: ChampCompte[] = champ === 'start' || champ === 'end' ? ['start', 'end'] : [champ];
+		const verdict = validateProjectForm(valeurs()).errors;
+		for (const cible of cibles) {
+			if (!(cible in errors) || erreursServeur.includes(cible)) continue;
+			const message = verdict[cible];
+			if (message) errors = { ...errors, [cible]: message };
+			else effacerErreur(cible);
+		}
 	}
 
 	/** Projets racines (parentId null), pour l'affichage arborescent et le sélecteur de parent. */
@@ -124,6 +139,9 @@
 		fDescription = '';
 		fStartDate = '';
 		fEndDate = '';
+		// `{#key}` recrée les champs de date, mais ne remet pas un `bind:invalide` à faux : la page le fait (C-6).
+		startInvalide = false;
+		endInvalide = false;
 		formError = null;
 		errors = {};
 		erreursServeur = [];
@@ -138,6 +156,7 @@
 	function openCreate(e: Event) {
 		origine = e.currentTarget as HTMLElement;
 		resetForm();
+		ouverture++;
 		mode = { kind: 'create' };
 		focusCode();
 	}
@@ -151,6 +170,7 @@
 		fDescription = p.description ?? '';
 		fStartDate = p.startDate ?? '';
 		fEndDate = p.endDate ?? '';
+		ouverture++;
 		mode = { kind: 'edit', project: p };
 		focusCode();
 	}
@@ -161,6 +181,7 @@
 		if (submitting) return;
 		mode = { kind: 'none' };
 		resetForm();
+		ouverture++;
 		await tick();
 		const cible = origine?.isConnected ? origine : nouveauRef;
 		cible?.focus();
@@ -176,6 +197,9 @@
 	async function submit() {
 		formError = null;
 		erreursServeur = [];
+		// Un clic sur Enregistrer ne « quitte » pas le champ (mousedown retenu) : on lit la date tapée ici (C-6).
+		startRef?.commit();
+		endRef?.commit();
 		const verdict = validateProjectForm(valeurs());
 		errors = verdict.errors;
 		if (Object.keys(verdict.errors).length > 0) {
@@ -377,28 +401,33 @@
 				{/snippet}
 			</FormField>
 			<div class="grid grid-cols-2 gap-2">
-				<FormField label={i18nMsg('projects-field-start', 'Début')} optional error={errors.start}>
-					{#snippet children(control)}
-						<Input
-							type="date"
-							data-testid="project-start"
-							bind:value={fStartDate}
-							onblur={() => revalider('start')}
-							{...control}
-						/>
-					{/snippet}
-				</FormField>
-				<FormField label={i18nMsg('projects-field-end', 'Fin')} optional error={errors.end}>
-					{#snippet children(control)}
-						<Input
-							type="date"
-							data-testid="project-end"
-							bind:value={fEndDate}
-							onblur={() => revalider('end')}
-							{...control}
-						/>
-					{/snippet}
-				</FormField>
+				<!-- Les champs de date se recréent à chaque ouverture du panneau : ils repartent de la date enregistrée (C-6). -->
+				{#key ouverture}
+					<FormField label={i18nMsg('projects-field-start', 'Début')} optional error={errors.start}>
+						{#snippet children(control)}
+							<DateInput
+								data-testid="project-start"
+								bind:this={startRef}
+								bind:value={fStartDate}
+								bind:invalide={startInvalide}
+								onblur={() => revalider('start')}
+								{...control}
+							/>
+						{/snippet}
+					</FormField>
+					<FormField label={i18nMsg('projects-field-end', 'Fin')} optional error={errors.end}>
+						{#snippet children(control)}
+							<DateInput
+								data-testid="project-end"
+								bind:this={endRef}
+								bind:value={fEndDate}
+								bind:invalide={endInvalide}
+								onblur={() => revalider('end')}
+								{...control}
+							/>
+						{/snippet}
+					</FormField>
+				{/key}
 			</div>
 		</div>
 		<!-- `mousedown` ne prend pas le focus aux boutons du pied : le champ en cours ne se « quitte » pas

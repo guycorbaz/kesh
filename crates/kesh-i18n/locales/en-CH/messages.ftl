@@ -5010,6 +5010,9 @@ bank-import-detail-status-pending = To reconcile
 bank-import-detail-status-reconciled = Reconciled
 admin-restore-choose-file = Choose a file
 admin-restore-no-file = No file chosen
+# Story 98-6 (#1978)
+date-input-placeholder = DD.MM.YYYY
+common-err-date-format = Enter a date in the format 04.12.2026.
 email-templates-type-label-colon = Type:
 email-templates-level-label-colon = Level:
 bank-accounts-labels-kind-colon = Account type:

@@ -5088,6 +5088,9 @@ bank-import-detail-status-pending = À rapprocher
 bank-import-detail-status-reconciled = Rapprochée
 admin-restore-choose-file = Choisir un fichier
 admin-restore-no-file = Aucun fichier choisi
+# Story 98-6 (#1978) — le champ de date à la forme suisse.
+date-input-placeholder = JJ.MM.AAAA
+common-err-date-format = Saisissez une date au format 04.12.2026.
 email-templates-type-label-colon = Type :
 email-templates-level-label-colon = Niveau :
 bank-accounts-labels-kind-colon = Type de compte :
