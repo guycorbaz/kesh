@@ -1,0 +1,18 @@
+# fix-2069 — revue de code, P1 (passe complète, Opus, contexte frais)
+
+Tu fais, en adversaire, la revue de code de la story de correction `fix-2069` de Kesh (fiche `_bmad-output/implementation-artifacts/fix-2069-longueur-mot-de-passe.md`, issue #2069 : trois écrans imposaient 12 caractères quel que soit `KESH_PASSWORD_MIN_LENGTH`), selon le workflow `bmad-code-review` (invoque le skill, étapes dans l'ordre). Première passe. Worktree : `/home/gcorbaz/devel/kesh-fix2069`, branche `fix/2069-longueur-mot-de-passe` ; diff à relire : `git diff origin/main...HEAD`. Lis d'abord `CLAUDE.md` en entier (Test Locally First, Recette visuelle, Review Iteration Rule, Versions de l'API, « Toute règle visible s'écrit au manuel ») et la fiche (AC, inventaire, mutations, décisions de Guy du 2026-12-12 : 12 appliqué tant que la valeur n'est pas lue).
+
+LECTURE SEULE : n'écris que ton rapport ; ni commit, ni push, ni `cargo`, ni `npm`, ni docker, ni `scripts/prepare-release.sh`, ni script mutant, ni `gh` qui écrit ; jamais de pkill/killall/kill par motif.
+
+## Axes, chacun à déclarer EXERCÉ ou NON EXERCÉ
+
+1. **Correction** : `/health` (200 et 503) porte `passwordMinLength` égal à `state.config.password_min_length` ; le frontend l'applique partout où un mot de passe se choisit (inventaire de la fiche refait depuis le symptôme : tout « 12 » ou toute longueur codée en dur restant dans `frontend/src` et dans les messages des quatre locales) ; repli à 12 avant lecture ; comptage en points de code identique côté serveur (`password::validate_password`) et côté écran (emoji, caractères combinés).
+2. **Réactivité Svelte 5** : le store `password-policy.svelte.ts`, sa lecture dans `+layout.svelte` et `pollHealth` ; mise à jour de l'écran quand la valeur arrive après l'ouverture ; aucun état figé au montage.
+3. **Délai sur `/reset-password`** (constat du développeur : lecture de `/health` 3 à 11 s après l'ouverture, cause supposée `replaceState` dans `onMount`, non vérifiée) : lis le code et dis si c'est un défaut de cette story, un défaut préexistant, ou un artefact de mesure ; la phrase R1285 du manuel est-elle juste ?
+4. **Tests et mutations** : chaque AC a un test qui rougirait sans le code ; le journal `/home/gcorbaz/devel/kesh-gate-logs/fix2069/mutations.log` est-il crédible (mutations réellement appliquées au bon site) ; les mocks `i18nMsg` modifiés n'affaiblissent-ils pas des tests existants ?
+5. **Contrat de l'API** : ajout `c` ; `docs/api-external.md`, `crates/kesh-api/README.md` (bloc `/health`), exemples JSON en ordre alphabétique.
+6. **Manuel** (`docs/manual/`, PDF du dépôt aplati : `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) contre le code : R1013, R1269, R1285, « six champs », `premiers-pas.tex`, `premier-demarrage.tex`, `installation.tex`, `monitoring-et-logs.tex`, `docs/user-guide/fr/getting-started.md` ; plus aucune phrase qui dise « 12 caractères » comme une règle fixe.
+7. **Recette visuelle** : captures `/home/gcorbaz/devel/kesh-gate-logs/fix2069/captures/` (réglages 12, 8, 16) : regarde-les (outil Read sur les PNG) ; chaque état touché est-il montré et lisible ?
+8. **Hygiène** : écarts déclarés (blocs ajoutés par `cat >>`, statut par `sed`) sans dégât ; aucun mot-clé de fermeture dans les commits (`git log origin/main..HEAD --format=%B`) ; aucun chemin de la station versionné.
+
+Classe chaque constat CRITICAL / HIGH / MEDIUM / LOW avec fichier:ligne et extrait ; toute affirmation de présence ou d'absence : sortie `grep -nF` copiée. Rapport : `/home/gcorbaz/devel/kesh-gate-logs/fix2069/review-P1.md` (bilan chiffré, axes exercés et non exercés, constats, recommandation). Réponse finale : bilan en dix lignes.
