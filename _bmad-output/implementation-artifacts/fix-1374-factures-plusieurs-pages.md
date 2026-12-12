@@ -459,7 +459,7 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
 - **AC-16 (frontend)** — `pdf-error.ts` (doc-comment) et `pdf-error.test.ts` (gabarit) décrivent **le seul message du
   rendu, sans argument** (ce module ne voit jamais celui de la validation) ; le gabarit devient la phrase neutre ;
   `INVOICE_TOO_MANY_LINES_FOR_PDF` **reste dans `SERVER_RESOLVED_CODES`** et le commentaire dit pourquoi (« le message
-  du serveur est repris tel quel ; il n'a plus de variable ») ; `npm run test:unit` vert ; aucun changement de
+  du serveur est repris tel quel » : c'est la règle ; qu'il n'ait plus de variable n'en est que la conséquence) ; `npm run test:unit` vert ; aucun changement de
   comportement.
 
 ## Tâches
@@ -510,7 +510,7 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
       `assert_ne!(msg, fr)` de `kesh-i18n` (`loader.rs:341-345`) ne détecte pas un repli silencieux pour ces clés ; leur
       présence se vérifie **sur le catalogue** de chaque locale (clé présente, valeur attendue), non par différence.
 - [ ] **`frontend/src/lib/shared`** (module de plus, sans logique) : `utils/pdf-error.ts:29-36` (doc-comment qui cite
-      `{ $count }`) et `utils/pdf-error.test.ts:27` (gabarit « La facture contient 12 lignes. ») : décrire le seul
+      `{ $count }`) et `utils/pdf-error.test.ts:26-27` (titre du test, qui cite « avec le nombre » et `{ $count }`, et gabarit « La facture contient 12 lignes. ») : décrire le seul
       message du rendu, **sans argument**, le code restant dans `SERVER_RESOLVED_CODES` (AC-16).
 - [ ] **Tests existants qui changent** (refus par le nombre de lignes devenus rendus de plusieurs pages, ou
       rebâtis sur D9) : `pdf.rs` `reminder_block_is_reserved_in_the_capacity_guard` (`:3365`),
@@ -703,7 +703,7 @@ Captures **du PDF** (`pdftoppm -r 100` ou `mutool draw -r 100`), sur une **base 
 inventés (jamais de donnée réelle), hors dépôt (`kesh-gate-logs/fix1374/`), jointes au Dev Agent Record et au prompt de
 la revue de code : facture d'**une** page (avant / après identiques) ; de **deux** et de **trois** pages (chaque page) ;
 **section de paiement seule** en dernière page (cas B), en exemple une facture de **9 à 25 lignes sans TVA** et une avec TVA de
-**8 lignes** (le cas le plus fréquent après la mise à jour) ; bloc de fin seul avec la section (cas C) ; **rappel** d'une
+**8 lignes** — le cas (B) étant le plus fréquent après la mise à jour ; bloc de fin seul avec la section (cas C) ; **rappel** d'une
 facture de deux pages ; **avoir** de plusieurs pages ; **un commentaire déplacé entier** à la page suivante (AC-3) ;
 **une page 1 portant « À reporter 0,00 »** (premier bloc trop haut pour elle) ; le message de refus D9 dans le dialogue de validation ; **et le message neutre du rendu** affiché au téléchargement
 (`pdfErrorMessage`), sur la fiche de la facture et sur celle de l'avoir, sur une pièce validée par le dépôt.
@@ -808,7 +808,7 @@ n'est pas dans cette fiche : Guy la tranchera au point de mardi) :
 
 **Décisions de Guy du 2026-12-12.**
 
-- **Q5 : variante (a), la facture de 9 à environ 25 lignes.** Toutes les lignes et les totaux tiennent en page 1, mais
+- **Q5 : variante (a), la facture de 9 à environ 25 lignes** (*annotation du 2026-12-12 : bornes sans récapitulatif de TVA ; avec lui, le cas (B) commence plus tôt, D5*). Toutes les lignes et les totaux tiennent en page 1, mais
   la section de paiement, non (cas (B), D5) : elle part seule en page 2. Le corps de la facture (lignes, totaux,
   conditions) reste sur la page 1, **sans « À reporter » ni « Report »** ; la page 2 ne porte que l'en-tête court,
   « Page 2 / 2 » et la section de paiement, à imprimer recto seul (norme SIX § 2.1, « separately enclosed payment
@@ -924,3 +924,11 @@ n'est pas dans cette fiche : Guy la tranchera au point de mardi) :
   une entrée ; L7 le lot de rappels garde `details { message }` seul ; L8 manuel : « À reporter » au pied de chaque page
   suivie d'une page de lignes, colonnes précisées ; L9 recette : capture du message neutre du rendu. Tendance : 0/0/5/17,
   0/0/2/12, puis 0/0/1/9 ; une passe de plus est due, ciblée possible (la remédiation ne touche que la fiche).
+- **2026-12-12 — clôture de la validation (P4, ciblée).** P4 (Haiku, passe ciblée sur le seul commit `cdf0e2d3c`) :
+  0/0/0/3, les dix constats de P3 fermés. Ses trois LOW et le résidu, tous de texte, corrigés par l'orchestrateur et
+  vérifiés par `grep -nF`, sans passe de plus : N1 la parenthèse « cas le plus fréquent » rattachée au cas (B) ; N2
+  annotation datée au résumé de Q5 (bornes sans récapitulatif de TVA) ; N3 la règle de `SERVER_RESOLVED_CODES` dite
+  comme règle ; résidu : le titre du test `pdf-error.test.ts:26` entre dans la tâche du frontend. **Boucle de
+  validation terminée** : 0/0/5/17 (P1 Opus), 0/0/2/12 (P2 Sonnet), 0/0/1/9 (P3 Opus), 0/0/0/3 (P4 Haiku, ciblée).
+  Premier recyclage (D11) soumis à Guy et clos par la variante simple ; décisions de Guy : Q5 (a) et D11. Fiche
+  `ready-for-dev`.
