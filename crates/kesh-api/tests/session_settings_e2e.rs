@@ -175,8 +175,53 @@ async fn admin_reads_the_default(pool: MySqlPool) {
     let body: Value = resp.json().await.unwrap();
     assert_eq!(
         body,
-        json!({ "sessionIdleMinutes": 60, "version": 0, "min": 1, "max": 1440 })
+        json!({
+            "sessionIdleMinutes": 60, "version": 0, "min": 1, "max": 1440,
+            "rememberDeviceEnabled": true, "rememberDeviceDays": 30,
+            "rememberDaysMin": 1, "rememberDaysMax": 30
+        })
     );
+}
+
+/// Story 2067a (T-19, AC 5, 10, M8) — la durée « rester connecté » est bornée à
+/// 1..30 jours par le handler (400, rien d'écrit, aucun audit) **et** par la
+/// contrainte SQL (écriture directe de 0 et de 31).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn remember_days_out_of_range_are_400_and_check_constraint_holds(pool: MySqlPool) {
+    create_user(&pool, "admin1", Role::Admin).await;
+    let app = spawn_app(pool.clone()).await;
+    let jwt = login(&app, "admin1").await;
+    for days in [json!(0), json!(31), json!(365), json!(1.5), json!("x")] {
+        let resp = put(
+            &app,
+            &jwt,
+            json!({ "sessionIdleMinutes": 60, "version": 0, "rememberDeviceDays": days }),
+        )
+        .await;
+        assert_eq!(resp.status(), 400, "durée {days}");
+        let b: Value = resp.json().await.unwrap();
+        assert_eq!(b["error"]["code"], "VALIDATION_ERROR", "durée {days}");
+    }
+    assert_eq!(row_count(&pool).await, 0, "rien d'écrit");
+    assert!(audits(&pool).await.is_empty(), "aucun audit");
+    // Bornes incluses acceptées.
+    for (days, version) in [(1, 0), (30, 1)] {
+        let resp = put(
+            &app,
+            &jwt,
+            json!({ "sessionIdleMinutes": 60, "version": version, "rememberDeviceDays": days }),
+        )
+        .await;
+        assert_eq!(resp.status(), 200, "durée {days}");
+    }
+    // La contrainte SQL refuse 0 et 31 écrits directement.
+    for days in [0, 31] {
+        let r = sqlx::query("UPDATE _kesh_installation_settings SET remember_device_days = ?")
+            .bind(days)
+            .execute(&pool)
+            .await;
+        assert!(r.is_err(), "la contrainte SQL doit refuser {days}");
+    }
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

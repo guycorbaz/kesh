@@ -7344,3 +7344,68 @@ async fn full_import_of_a_0_19_1_backup_without_any_new_column(pool: MySqlPool) 
     .unwrap();
     assert_eq!(comptes, 2, "les comptes du miroir sont importés, sans lien");
 }
+
+// ============================================================
+// Story 2067a (T-22, AC 12, M-compat) — une sauvegarde de la 0.26.1, sans la colonne
+// `remember_device` de `refresh_tokens`, s'importe ; les sessions sont révoquées.
+// ============================================================
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_accepts_a_backup_without_remember_device_column(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Old").await;
+    sqlx::query("INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES (?, ?, ?)")
+        .bind(admin.user_id)
+        .bind("00000000-0000-0000-0000-000000000001")
+        .bind(chrono::Utc::now().naive_utc() + chrono::TimeDelta::hours(1))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    // Ramène la sauvegarde à la forme de la 0.26.1 : ni la colonne au manifeste, ni la
+    // clé dans les lignes ; empreinte recalculée.
+    let (mut manifest, mut data) = unzip(&backup);
+    let table = &mut manifest["tables"]["refresh_tokens"];
+    assert!(
+        table["columnNames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c == "remember_device"),
+        "la sauvegarde de la 0.27 porte la colonne"
+    );
+    table["columnNames"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|c| c != "remember_device");
+    let lignes: Vec<String> = std::str::from_utf8(data.get("refresh_tokens").unwrap())
+        .unwrap()
+        .lines()
+        .map(|l| {
+            let mut o: serde_json::Map<String, Value> = serde_json::from_str(l).unwrap();
+            assert!(o.remove("remember_device").is_some());
+            serde_json::to_string(&Value::Object(o)).unwrap()
+        })
+        .collect();
+    assert!(!lignes.is_empty(), "une session dans la sauvegarde");
+    let ndjson = format!("{}\n", lignes.join("\n")).into_bytes();
+    table["sha256"] = Value::from(sha256_hex(&ndjson));
+    data.insert("refresh_tokens".to_string(), ndjson);
+    let ancienne = rezip(&manifest, &data);
+
+    let resp = post_import(&app, &admin.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "import d'une sauvegarde 0.26.1");
+    let vivantes: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE revoked_at IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(vivantes, 0, "toutes les sessions révoquées");
+    let marquees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE remember_device = TRUE")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(marquees, 0, "lignes anciennes : non marquées");
+}

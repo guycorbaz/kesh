@@ -38,7 +38,7 @@ Kesh utilise un modèle JWT avec rotation de refresh tokens :
 \subsection{Durée d'inactivité de la session}\label{sec:duree-inactivite}
 
 \begin{sloppypar}
-\textbf{Où.} \emph{Administration → Paramètres}, section \emph{Session} (Administrateur seul ; refusé aux clés d'API). De 1 à 1440 minutes (24 heures), \textbf{60 minutes par défaut}. Le changement est tracé au journal d'audit (\emph{Réglages de session modifiés}, avec les valeurs d'avant et d'après). Le réglage appartient à l'installation~: une restauration complète ne le restaure pas, celui de l'installation reste en vigueur.
+\textbf{Où.} \emph{Administration → Paramètres}, section \emph{Session} (Administrateur seul ; refusé aux clés d'API). De 1 à 1440 minutes (24 heures), \textbf{60 minutes par défaut}. Le changement est tracé au journal d'audit (\emph{Paramètres de session modifiés}, avec les valeurs d'avant et d'après). Le réglage appartient à l'installation~: une restauration complète ne le restaure pas, celui de l'installation reste en vigueur.
 \end{sloppypar}
 
 \begin{sloppypar}
@@ -72,7 +72,7 @@ Kesh utilise un modèle JWT avec rotation de refresh tokens :
 \end{sloppypar}
 
 \begin{sloppypar}
-\textbf{Couper la fonction.} Désactiver l'interrupteur \textbf{ferme à l'instant} toutes les sessions « rester connecté » vivantes ; les sessions ordinaires ne bougent pas, et la demande faite à la connexion est ignorée sans erreur. La réactiver ne rouvre rien. Modifier seulement la durée ne ferme aucune session~: une session ouverte garde l'échéance qu'elle a reçue. Le geste est inscrit au journal (\emph{« Rester connecté sur cet appareil » désactivé, sessions fermées}, avec le nombre de sessions fermées) ; la durée modifiée l'est avec les autres réglages (\emph{Réglages de session modifiés}). % R1273
+\textbf{Couper la fonction.} Désactiver l'interrupteur \textbf{ferme} toutes les sessions « rester connecté » vivantes (aucune ne peut plus se renouveler ; une requête déjà munie d'un jeton d'accès encore valide passe jusqu'à l'expiration de ce jeton, 15 minutes par défaut, réglage \texttt{KESH\_JWT\_EXPIRY\_MINUTES}) ; la session de l'administrateur qui coupe, s'il en a une, est fermée aussi ; les sessions ordinaires ne bougent pas, et la demande faite à la connexion est ignorée sans erreur. La réactiver ne rouvre rien. Modifier seulement la durée ne ferme aucune session~: une session ouverte garde l'échéance qu'elle a reçue. Le geste est inscrit au journal (\emph{Fonction « rester connecté » coupée, sessions fermées}, avec le nombre de sessions fermées) ; la durée modifiée l'est avec les autres réglages (\emph{Paramètres de session modifiés}). % R1273
 \end{sloppypar}
 
 \begin{sloppypar}

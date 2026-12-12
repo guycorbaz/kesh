@@ -55,7 +55,10 @@ fn test_config() -> Config {
 }
 
 async fn spawn_app(pool: MySqlPool) -> TestApp {
-    let config = test_config();
+    spawn_app_with(pool, test_config()).await
+}
+
+async fn spawn_app_with(pool: MySqlPool, config: Config) -> TestApp {
     let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
     let i18n = Arc::new(
         kesh_i18n::I18nBundle::load(
@@ -439,5 +442,519 @@ async fn health_expose_l_interrupteur(pool: MySqlPool) {
         .json()
         .await
         .unwrap();
+    assert_eq!(b["rememberDeviceEnabled"], false);
+}
+
+// ============================================================================
+// Compléments de la recette (T-3b, T-4, T-6 à T-9, T-11 à T-13, T-16 à T-18b, T-20, T-24)
+// ============================================================================
+
+use jsonwebtoken::{EncodingKey, Header};
+
+/// Forge un jeton d'accès signé du secret de test : `exp` futur, `idle_exp` à
+/// `now + idle_offset`, `remember` posée ou non.
+fn forge(user_id: i64, role: &str, idle_offset: i64, remember: bool) -> String {
+    let now = Utc::now().timestamp();
+    let mut c = json!({
+        "sub": user_id.to_string(),
+        "role": role,
+        "company_id": 1,
+        "iat": now,
+        "exp": now + 900,
+        "idle_exp": now + idle_offset,
+    });
+    if remember {
+        c["remember"] = json!(true);
+    }
+    jsonwebtoken::encode(
+        &Header::new(Algorithm::HS256),
+        &c,
+        &EncodingKey::from_secret(TEST_JWT_SECRET),
+    )
+    .unwrap()
+}
+
+async fn me_status(app: &TestApp, access: &str) -> u16 {
+    app.client
+        .get(app.url("/api/v1/auth/me"))
+        .header("Authorization", format!("Bearer {access}"))
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+}
+
+async fn refresh_raw(app: &TestApp, rt: &str) -> reqwest::Response {
+    app.client
+        .post(app.url("/api/v1/auth/refresh"))
+        .json(&json!({ "refreshToken": rt }))
+        .send()
+        .await
+        .unwrap()
+}
+
+fn refresh_max_age(resp: &reqwest::Response) -> Option<i64> {
+    resp.headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .find(|c| c.starts_with("kesh_refresh_token="))
+        .and_then(|c| {
+            c.split(';')
+                .find_map(|p| p.trim().strip_prefix("Max-Age="))
+                .and_then(|v| v.parse().ok())
+        })
+}
+
+fn bearer(app: &TestApp, rb: reqwest::RequestBuilder, jwt: &str) -> reqwest::RequestBuilder {
+    let _ = app;
+    rb.header("Authorization", format!("Bearer {jwt}"))
+}
+
+/// T-4 (AC 3b, M2, M3) — trois renouvellements : même échéance, même marque, même
+/// `idle_exp`, `Max-Age` du cookie = secondes restantes (T-20, M7).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn trois_renouvellements_gardent_echeance_marque_et_max_age(pool: MySqlPool) {
+    create_user(&pool, "iris", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, mut rt, _, _) = login(&app, "iris", Some(true)).await;
+    let (exp0, _, _) = row(&pool, &rt).await;
+    for tour in 1..=3 {
+        let resp = refresh_raw(&app, &rt).await;
+        assert_eq!(resp.status(), 200, "tour {tour}");
+        let ma = refresh_max_age(&resp).expect("Max-Age du cookie de renouvellement");
+        let restant = (exp0.and_utc().timestamp() - Utc::now().timestamp()).max(0);
+        assert!(
+            (ma - restant).abs() <= 2,
+            "tour {tour} : Max-Age {ma} au lieu de {restant} ± 2 s"
+        );
+        let body: Value = resp.json().await.unwrap();
+        rt = body["refreshToken"].as_str().unwrap().to_string();
+        let (exp, marquee, _) = row(&pool, &rt).await;
+        assert!(marquee, "tour {tour} : marque");
+        assert_eq!(exp, exp0, "tour {tour} : échéance recopiée");
+        let c = claims(body["accessToken"].as_str().unwrap());
+        assert_eq!(c["remember"], true);
+        assert_eq!(c["idle_exp"].as_i64(), Some(exp0.and_utc().timestamp()));
+    }
+}
+
+/// T-6 (AC 2a, 2c, M4, M12) — jeton `remember = true` dont `idle_exp` est passée
+/// d'une seconde, `exp` futur ⇒ 401 ; à `+1 s` ⇒ 200 ; sans tolérance de 60 s.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn requete_refusee_a_l_echeance_absolue_meme_active(pool: MySqlPool) {
+    let uid = create_user(&pool, "jules", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    assert_eq!(
+        me_status(&app, &forge(uid, "Comptable", 30, true)).await,
+        200
+    );
+    assert_eq!(
+        me_status(&app, &forge(uid, "Comptable", -1, true)).await,
+        401
+    );
+}
+
+/// T-7 (AC 2b, M13) — ligne marquée dont l'échéance est passée ⇒ refresh 401.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refresh_refuse_apres_l_echeance_absolue(pool: MySqlPool) {
+    create_user(&pool, "karl", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt, _, _) = login(&app, "karl", Some(true)).await;
+    sqlx::query("UPDATE refresh_tokens SET expires_at = ? WHERE token = ?")
+        .bind(Utc::now().naive_utc() - TimeDelta::seconds(1))
+        .bind(common::independent_refresh_digest(&rt))
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(refresh_raw(&app, &rt).await.status(), 401);
+}
+
+/// T-8 (AC 4) — N = 1 minute : la session marquée, laissée deux minutes sans
+/// activité, passe encore ; l'ordinaire, non.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_marquee_survit_a_l_inactivite(pool: MySqlPool) {
+    let uid = create_user(&pool, "lena", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    change(
+        &pool,
+        0,
+        SettingsChange {
+            session_idle_minutes: Some(1),
+            ..Default::default()
+        },
+    )
+    .await;
+    let (at, rt, _, _) = login(&app, "lena", Some(true)).await;
+    // La ligne marquée porte l'échéance absolue, non une échéance d'inactivité de 1 minute.
+    let (exp, _, _) = row(&pool, &rt).await;
+    assert!(exp > Utc::now().naive_utc() + TimeDelta::days(29));
+    assert_eq!(me_status(&app, &at).await, 200);
+    assert_eq!(refresh_raw(&app, &rt).await.status(), 200);
+    // Contrôle négatif : un jeton ordinaire à `idle_exp` passée est refusé.
+    assert_eq!(
+        me_status(&app, &forge(uid, "Comptable", -120, false)).await,
+        401
+    );
+}
+
+/// T-3b (AC 3d, M18) — le battement d'un cookie qui n'est pas celui de
+/// l'utilisateur du jeton d'accès rend 401, même pour une ligne marquée vivante.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn battement_sur_la_ligne_d_un_autre_utilisateur_rend_401(pool: MySqlPool) {
+    create_user(&pool, "marc", Role::Comptable).await;
+    create_user(&pool, "nora", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (at_marc, _rt_marc, _, _) = login(&app, "marc", Some(true)).await;
+    let (_at_nora, rt_nora, _, _) = login(&app, "nora", Some(true)).await;
+    let (avant, _, _) = row(&pool, &rt_nora).await;
+    assert_eq!(heartbeat(&app, &at_marc, &rt_nora).await.status(), 401);
+    assert_eq!(row(&pool, &rt_nora).await.0, avant, "rien d'écrit");
+}
+
+/// T-9 (AC 6) — la déconnexion ferme la session marquée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn deconnexion_ferme_la_session_marquee(pool: MySqlPool) {
+    create_user(&pool, "olga", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt, _, _) = login(&app, "olga", Some(true)).await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/logout"))
+        .json(&json!({ "refreshToken": rt }))
+        .send()
+        .await
+        .unwrap();
+    assert!(resp.status().is_success());
+    assert!(row(&pool, &rt).await.2, "ligne révoquée");
+    assert_eq!(refresh_raw(&app, &rt).await.status(), 401);
+}
+
+/// T-11 (AC 6) — la réinitialisation du mot de passe par l'administrateur ferme
+/// les sessions marquées de l'utilisateur, sans en émettre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reinitialisation_par_l_administrateur_ferme_la_session_marquee(pool: MySqlPool) {
+    let uid = create_user(&pool, "paul", Role::Comptable).await;
+    create_user(&pool, "root", Role::Admin).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt, _, _) = login(&app, "paul", Some(true)).await;
+    let (admin_at, _, _, _) = login(&app, "root", None).await;
+    let resp = bearer(
+        &app,
+        app.client
+            .put(app.url(&format!("/api/v1/users/{uid}/reset-password"))),
+        &admin_at,
+    )
+    .json(&json!({ "newPassword": "un-autre-mot-de-passe-12" }))
+    .send()
+    .await
+    .unwrap();
+    assert!(
+        resp.status().is_success(),
+        "reset-password {}",
+        resp.status()
+    );
+    assert!(row(&pool, &rt).await.2, "ligne révoquée");
+    assert_eq!(refresh_raw(&app, &rt).await.status(), 401);
+}
+
+/// T-10 (AC 6) — la réinitialisation par courriel (mot de passe oublié) ferme la
+/// session marquée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reinitialisation_par_courriel_ferme_la_session_marquee(pool: MySqlPool) {
+    let uid = create_user(&pool, "quentin", Role::Comptable).await;
+    let mut config = test_config();
+    config.forgot_password_enabled = true;
+    let app = spawn_app_with(pool.clone(), config).await;
+    let (_at, rt, _, _) = login(&app, "quentin", Some(true)).await;
+    let jeton = "jeton-de-reinitialisation-de-test-0123456789";
+    kesh_db::repositories::password_reset_tokens::create(
+        &pool,
+        uid,
+        &kesh_api::auth::api_key::sha256_hex(jeton),
+        Utc::now().naive_utc() + TimeDelta::minutes(30),
+    )
+    .await
+    .unwrap();
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/reset-password"))
+        .json(&json!({ "token": jeton, "newPassword": "encore-un-autre-mdp-12" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "reset-password");
+    assert!(row(&pool, &rt).await.2, "ligne révoquée");
+    assert_eq!(refresh_raw(&app, &rt).await.status(), 401);
+}
+
+/// T-12 / T-24 (AC 6, 11) — la route `PUT /auth/password`, appelée depuis la session
+/// marquée A : toutes les sessions sont révoquées (la marquée B aussi), la session
+/// neuve est **ordinaire** (`now + N`, non marquée, cookie de plafond ordinaire).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changement_de_mot_de_passe_rend_une_session_ordinaire(pool: MySqlPool) {
+    create_user(&pool, "rita", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (at_a, rt_a, _, _) = login(&app, "rita", Some(true)).await;
+    let (_at_b, rt_b, _, _) = login(&app, "rita", Some(true)).await;
+    let resp = bearer(
+        &app,
+        app.client.put(app.url("/api/v1/auth/password")),
+        &at_a,
+    )
+    .json(&json!({ "currentPassword": PASSWORD, "newPassword": "nouveau-mot-de-passe-12" }))
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        refresh_max_age(&resp),
+        Some(30 * 86_400),
+        "plafond ordinaire"
+    );
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["rememberDevice"], false);
+    assert!(
+        row(&pool, &rt_a).await.2 && row(&pool, &rt_b).await.2,
+        "anciennes révoquées"
+    );
+    let neuve = body["refreshToken"].as_str().unwrap();
+    let (exp, marquee, revoquee) = row(&pool, neuve).await;
+    assert!(!marquee && !revoquee);
+    assert!(exp < Utc::now().naive_utc() + TimeDelta::hours(2));
+    assert!(
+        claims(body["accessToken"].as_str().unwrap())
+            .get("remember")
+            .is_none()
+    );
+}
+
+/// T-13 (AC 6) — la désactivation de l'utilisateur ferme sa session marquée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn desactivation_ferme_la_session_marquee(pool: MySqlPool) {
+    let uid = create_user(&pool, "sven", Role::Comptable).await;
+    create_user(&pool, "chef", Role::Admin).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt, _, _) = login(&app, "sven", Some(true)).await;
+    let (admin_at, _, _, _) = login(&app, "chef", None).await;
+    let resp = bearer(
+        &app,
+        app.client
+            .put(app.url(&format!("/api/v1/users/{uid}/disable"))),
+        &admin_at,
+    )
+    .send()
+    .await
+    .unwrap();
+    assert!(resp.status().is_success(), "disable {}", resp.status());
+    assert!(row(&pool, &rt).await.2, "ligne révoquée");
+    assert_eq!(refresh_raw(&app, &rt).await.status(), 401);
+}
+
+/// T-16 (AC 6, 7) — un jeton marqué tourné, représenté hors grâce, révoque toutes les
+/// sessions de l'utilisateur (marquées comprises) et écrit `auth.session_theft_detected`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn rejeu_sur_session_marquee_ferme_tout(pool: MySqlPool) {
+    create_user(&pool, "tina", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt, _, _) = login(&app, "tina", Some(true)).await;
+    let (_at2, autre, _, _) = login(&app, "tina", Some(true)).await;
+    let resp = refresh_raw(&app, &rt).await;
+    assert_eq!(resp.status(), 200);
+    let neuve = resp.json::<Value>().await.unwrap()["refreshToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // Hors de la grâce de 30 s : l'ancien jeton a été tourné il y a une minute.
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = NOW(3) - INTERVAL 60 SECOND WHERE token = ?",
+    )
+    .bind(common::independent_refresh_digest(&rt))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(refresh_raw(&app, &rt).await.status(), 401);
+    assert!(row(&pool, &neuve).await.2, "session neuve révoquée");
+    assert!(row(&pool, &autre).await.2, "autre session marquée révoquée");
+    assert_eq!(count_audit(&pool, "auth.session_theft_detected").await, 1);
+}
+
+/// T-17 (AC 8) — la coupure par la route : session de l'administrateur marquée
+/// comprise, double coupure sans seconde entrée, table vide (version 0) comprise.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn coupure_par_la_route_ferme_aussi_la_session_de_l_administrateur(pool: MySqlPool) {
+    let boss = create_user(&pool, "boss", Role::Admin).await;
+    create_user(&pool, "ugo", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (admin_at, admin_rt, _, _) = login(&app, "boss", Some(true)).await;
+    let (_at, rt, _, _) = login(&app, "ugo", Some(true)).await;
+    // Échue mais non révoquée : révoquée aussi, sans entrer dans le compte.
+    let (_at3, echue, _, _) = login(&app, "ugo", Some(true)).await;
+    sqlx::query("UPDATE refresh_tokens SET expires_at = ? WHERE token = ?")
+        .bind(Utc::now().naive_utc() - TimeDelta::seconds(5))
+        .bind(common::independent_refresh_digest(&echue))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let put = |version: i64, enabled: bool| {
+        let app = &app;
+        let admin_at = admin_at.clone();
+        async move {
+            bearer(
+                app,
+                app.client.put(app.url("/api/v1/admin/session-settings")),
+                &admin_at,
+            )
+            .json(&json!({ "sessionIdleMinutes": 60, "version": version, "rememberDeviceEnabled": enabled }))
+            .send()
+            .await
+            .unwrap()
+        }
+    };
+    let resp = put(0, false).await;
+    assert_eq!(resp.status(), 200);
+    let v = resp.json::<Value>().await.unwrap()["version"]
+        .as_i64()
+        .unwrap();
+    assert!(
+        row(&pool, &admin_rt).await.2,
+        "session de l'administrateur fermée"
+    );
+    assert!(row(&pool, &rt).await.2);
+    assert!(row(&pool, &echue).await.2, "échue révoquée aussi");
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.remember_device_disabled'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let details: Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(
+        details["revoked_sessions"], 2,
+        "seules les vivantes comptent"
+    );
+    // Couper de nouveau (valeur inchangée) : aucune seconde entrée.
+    let resp = bearer(
+        &app,
+        app.client.put(app.url("/api/v1/admin/session-settings")),
+        &forge(boss, "Admin", 600, false),
+    )
+    .json(&json!({ "sessionIdleMinutes": 60, "version": v, "rememberDeviceEnabled": false }))
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        count_audit(&pool, "admin.remember_device_disabled").await,
+        1
+    );
+}
+
+/// T-17c (AC 8, C7, C8, M16) — atomicité de la coupure, par panne injectée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn coupure_atomique(pool: MySqlPool) {
+    create_user(&pool, "adm", Role::Admin).await;
+    create_user(&pool, "vera", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (admin_at, _, _, _) = login(&app, "adm", None).await;
+    let (_at, rt, _, _) = login(&app, "vera", Some(true)).await;
+    let coupe = || {
+        let (app, admin_at) = (&app, admin_at.clone());
+        async move {
+            bearer(
+                app,
+                app.client.put(app.url("/api/v1/admin/session-settings")),
+                &admin_at,
+            )
+            .json(
+                &json!({ "sessionIdleMinutes": 60, "version": 0, "rememberDeviceEnabled": false }),
+            )
+            .send()
+            .await
+            .unwrap()
+        }
+    };
+    let etat = |pool: MySqlPool| async move {
+        let activee: Option<bool> =
+            sqlx::query_scalar("SELECT remember_device_enabled FROM _kesh_installation_settings")
+                .fetch_optional(&pool)
+                .await
+                .unwrap();
+        activee.unwrap_or(true)
+    };
+    // (i) panne de l'audit de la coupure.
+    sqlx::raw_sql(
+        "CREATE TRIGGER t2067_audit BEFORE INSERT ON audit_log FOR EACH ROW \
+         BEGIN IF NEW.action = 'admin.remember_device_disabled' THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '2067a atomicity'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(coupe().await.status(), 500);
+    assert!(etat(pool.clone()).await, "interrupteur resté activé");
+    assert!(!row(&pool, &rt).await.2, "session toujours vivante");
+    sqlx::raw_sql("DROP TRIGGER t2067_audit")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // (ii) panne de la révocation.
+    sqlx::raw_sql(
+        "CREATE TRIGGER t2067_rev BEFORE UPDATE ON refresh_tokens FOR EACH ROW \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '2067a atomicity'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(coupe().await.status(), 500);
+    assert!(etat(pool.clone()).await, "interrupteur resté activé");
+    assert_eq!(
+        count_audit(&pool, "admin.remember_device_disabled").await,
+        0
+    );
+    sqlx::raw_sql("DROP TRIGGER t2067_rev")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Sans panne, la même coupure réussit.
+    assert_eq!(coupe().await.status(), 200);
+    assert!(!etat(pool.clone()).await);
+    assert!(row(&pool, &rt).await.2);
+}
+
+/// T-18b (AC 9, M15) — l'audit de la connexion est « au mieux » : table d'audit en
+/// panne, la connexion marquée réussit et la session existe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn echec_d_audit_ne_ferme_pas_la_connexion(pool: MySqlPool) {
+    create_user(&pool, "walt", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    sqlx::raw_sql(
+        "CREATE TRIGGER t2067_login BEFORE INSERT ON audit_log FOR EACH ROW \
+         BEGIN IF NEW.action = 'auth.remember_device_login' THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '2067a best effort'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_at, rt, body, _) = login(&app, "walt", Some(true)).await;
+    assert_eq!(body["rememberDevice"], true);
+    assert!(row(&pool, &rt).await.1, "session marquée créée");
+    assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 0);
+}
+
+/// T-23 (AC 13) — `/health` : 503 et `false` quand la base ne répond pas n'est pas
+/// jouable ici ; troisième cas : `SELECT 1` réussit, la lecture du réglage échoue
+/// (table renommée) ⇒ 200 avec `false`, jamais 503.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn health_200_avec_false_si_la_lecture_du_reglage_echoue(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    sqlx::raw_sql("RENAME TABLE _kesh_installation_settings TO _kesh_installation_settings_x")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = app.client.get(app.url("/health")).send().await.unwrap();
+    assert_eq!(resp.status(), 200);
+    let b: Value = resp.json().await.unwrap();
     assert_eq!(b["rememberDeviceEnabled"], false);
 }
