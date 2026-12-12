@@ -10,6 +10,7 @@
  * l'import du composant.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { tick } from "svelte";
 import { render, fireEvent, cleanup, waitFor } from "@testing-library/svelte";
 import type {
   DueDateItem,
@@ -648,5 +649,130 @@ describe("échéancier — le tri de la colonne Total TTC (90-1, #1874)", () => 
     expect(listDueDatesMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ sortBy: "TotalTtc", sortDirection: "Desc" }),
     );
+  });
+});
+
+// Story 98-8 (#2060) — le tri de l'échéancier se fait au clavier : quatre en-têtes boutons
+// (`Table.SortHead`), `aria-sort`, et le focus rendu au bouton trié une fois la liste relue
+// (le tableau reste masqué pendant la relecture : « aucun Régler sur une liste non relue »).
+describe("échéancier — le tri au clavier (98-8, #2060)", () => {
+  const COLONNES = [
+    ["due-dates-sort-date", "Date"],
+    ["due-dates-sort-due-date", "DueDate"],
+    ["due-dates-sort-contact", "ContactName"],
+    ["due-dates-sort-total", "TotalTtc"],
+  ] as const;
+  const urlParDefaut = page.url;
+  afterEach(() => {
+    page.url = urlParDefaut;
+  });
+
+  /** Une lecture retenue : la page attend `livrer`. */
+  function retenir() {
+    let livrer: (v: unknown) => void = () => {};
+    const p = new Promise((resolve) => (livrer = resolve));
+    return { p, livrer };
+  }
+
+  const sens = (container: HTMLElement) =>
+    [...container.querySelectorAll("th")].map((th) => th.getAttribute("aria-sort"));
+
+  it("les quatre en-têtes triables sont des boutons, aucun <th> n'a de onclick (mutation : `<th onclick>` remis)", async () => {
+    const { findByTestId, container } = render(Page);
+    await findByTestId("due-dates-date");
+    for (const [id] of COLONNES) {
+      const b = container.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+      expect(b.tagName).toBe("BUTTON");
+      expect(b.closest("th")).not.toBeNull();
+    }
+    expect(container.querySelectorAll("th[onclick]").length).toBe(0);
+  });
+
+  it("`aria-sort` dit la colonne et le sens ; le sens de départ est celui d'aujourd'hui (mutation : `aria-sort` sur la mauvaise colonne, `sortOf` inversé)", async () => {
+    const { findByTestId, container, getByTestId } = render(Page);
+    await findByTestId("due-dates-date");
+    // Tri par défaut : Échéance croissante. Neuf colonnes : Date, Échéance, N°, Client, Total, …
+    expect(sens(container)).toEqual([
+      "none", "ascending", null, "none", "none", null, null, null, null,
+    ]);
+    await fireEvent.click(getByTestId("due-dates-sort-total"));
+    await waitFor(() =>
+      expect(listDueDatesMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: "TotalTtc", sortDirection: "Desc", offset: 0 }),
+      ),
+    );
+    await findByTestId("due-dates-date");
+    expect(sens(container)).toEqual([
+      "none", "none", null, "none", "descending", null, null, null, null,
+    ]);
+  });
+
+  it("`Entrée` sur un en-tête trie, un second appui inverse le sens (mutation : `onsort` non branché)", async () => {
+    const { findByTestId, getByTestId } = render(Page);
+    await findByTestId("due-dates-date");
+    const bouton = getByTestId("due-dates-sort-contact");
+    bouton.focus();
+    // jsdom : `Entrée` sur un bouton produit un clic ; on le simule par `click`.
+    await fireEvent.click(bouton);
+    await waitFor(() =>
+      expect(listDueDatesMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: "ContactName", sortDirection: "Asc" }),
+      ),
+    );
+    await findByTestId("due-dates-date");
+    await fireEvent.click(getByTestId("due-dates-sort-contact"));
+    await waitFor(() =>
+      expect(listDueDatesMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: "ContactName", sortDirection: "Desc" }),
+      ),
+    );
+  });
+
+  it("AC1-bis — après un tri, le focus est sur le bouton de l'en-tête trié une fois la liste relue ; la liste reste masquée pendant la relecture (mutation : restauration du focus retirée)", async () => {
+    const { findByTestId, getByTestId, queryByTestId, container } = render(Page);
+    await findByTestId("due-dates-date");
+    const ancien = getByTestId("due-dates-sort-contact");
+    ancien.focus();
+    const lecture = retenir();
+    listDueDatesMock.mockReturnValueOnce(lecture.p);
+    await fireEvent.click(ancien);
+    await waitFor(() => expect(container.textContent).toContain("Chargement…"));
+    expect(queryByTestId("due-dates-settle-5")).toBeNull();
+    lecture.livrer(response([item()]));
+    await waitFor(() => expect(queryByTestId("due-dates-settle-5")).not.toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(getByTestId("due-dates-sort-contact")));
+    // Le tableau a été remonté : c'est un autre nœud.
+    expect(document.activeElement).not.toBe(ancien);
+  });
+
+  it("AC1-bis — un filtre qui remplace la relecture d'un tri ne déplace pas le focus (mutation : mémoire vidée après le focus seulement, `ok` ignoré)", async () => {
+    const { findByTestId, getByTestId, getByText } = render(Page);
+    await findByTestId("due-dates-date");
+    const lectureTri = retenir();
+    const lectureFiltre = retenir();
+    listDueDatesMock
+      .mockReturnValueOnce(lectureTri.p)
+      .mockReturnValueOnce(lectureFiltre.p);
+    await fireEvent.click(getByTestId("due-dates-sort-contact"));
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(2));
+    await fireEvent.click(getByText("Toutes"));
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(3));
+    // Le filtre d'abord, puis le tri.
+    lectureFiltre.livrer(response([item()]));
+    await findByTestId("due-dates-date");
+    lectureTri.livrer(response([item()]));
+    await new Promise((r) => setTimeout(r, 20));
+    await tick();
+    expect(document.activeElement).not.toBe(getByTestId("due-dates-sort-contact"));
+  });
+
+  it("un tri ne lance qu'une lecture de plus (mutation : `sortFocusCol` passée en `$state`)", async () => {
+    const { findByTestId, getByTestId } = render(Page);
+    await findByTestId("due-dates-date");
+    const avant = listDueDatesMock.mock.calls.length;
+    await fireEvent.click(getByTestId("due-dates-sort-total"));
+    await findByTestId("due-dates-date");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(listDueDatesMock.mock.calls.length).toBe(avant + 1);
   });
 });
