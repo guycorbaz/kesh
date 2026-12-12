@@ -1372,6 +1372,7 @@ development_status:
   fix-pdf-rapports-mise-en-page: done  # 2026-11-20 fusionnée (PR #1327, 0867f1fb8, fusion administrateur décidée par Guy) ; montants alignés à droite, titre accentué, en-têtes de devise ; issues de suite #1420 à #1430
   fix-api-parent-compte: done  # 2026-11-20 fusionnée (PR #1351, d29aa557e, fusion administrateur décidée par Guy) ; #1350 fermée, #983 fermée à la main ; issues de suite #1431 à #1435
   fix-prestataires-ecriture-unique: review  # 2026-11-24 : une transaction de prestataire déjà comptabilisée de l'autre côté n'est ni proposée ni écrite une seconde fois (moteur commun ; PayPal retrait et règle ; versement Stripe repris sur la branche de l'Epic 40)
+  fix-1363-designation-pdf: ready-for-dev  # 2026-12-12 fiche rédigée ; P2, v0.27.0 (décision de Guy du 2026-12-12) ; la désignation d'une ligne se coupe sur plusieurs lignes au PDF au lieu d'être tronquée à 44 caractères ; sans migration ; refs #1363
 
   # 2026-11-18 — Epic 46 « Rapports par groupes de comptes » (responsable de l'epic), branche epic/46-rapports-groupes ; numéro réservé par Guy.
   epic-46: done  # 2026-11-26 terminé (revue d'intégration de la PR #1600, M-2) : dix stories done (46-1 à 46-4, 46-5a, 46-5b, 46-6a, 46-6b, 46-7, 46-8), 46-5 split, aucune ouverte ; rétrospective optionnelle ; décomptes au fichier d'epic.
