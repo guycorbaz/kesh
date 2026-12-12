@@ -1,6 +1,6 @@
 # Correctif #2069 : les écrans de mot de passe appliquent la longueur réglée
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-12, branche `fix/2069-longueur-mot-de-passe`, partie de `origin/main` à `550077842` (v0.26.1).
 Correctif de comportement, **sans migration**, visé pour la v0.27.0 (milestone de l'issue #2069, bug, P3). Décision de Guy du
@@ -278,7 +278,7 @@ sinon) :
   global, comme R1013 de `configuration.tex` ; deux séries dans un tableau sont acceptées) ; **l'angle mort de D4** (règle visible
   neuve : refus de l'écran dans les deux premières secondes) **prend son propre marqueur, R1285**, hors du bloc R1270-R1284 que
   réserve la 2067. Les deux numéros se **revérifient au développement** sur toutes les branches distantes (commande ci-dessous) ;
-  s'ils sont pris, prendre les suivants libres, hors du bloc de la 2067. Le maximum constaté sur toutes les branches distantes au 2026-12-12 est **R1268**, **marqueurs
+  s'ils sont pris, prendre les suivants libres, hors du bloc de la 2067. Le plus haut marqueur **employé** sur toutes les branches distantes au 2026-12-12 est **R1268** (la 77-19 réserve en plus la plage R1300-R1549, la 2067 R1270-R1284), **marqueurs
   secondaires compris** (recompté sur 181 références distantes : l'ancien motif `'% R[0-9]{4,5}\b'` ne voyait que le premier
   marqueur d'une ligne, par exemple `% R907 R1007`) ; **R1269 est libre**. Prendre à partir de R1269 **après avoir recompté**
   avec tous les marqueurs d'une ligne : `for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin); do git grep -h
@@ -375,7 +375,7 @@ sinon) :
   0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW (+ L5 sans conséquence). **Remédiation** : M1 (section « Recoupement avec la story 2067 »
   et règle d'intégration : garder les deux champs, recompter « six » ou « sept », ordre alphabétique ; point aux Dev Notes) ;
   L1 (`crates/kesh-api/README.md:153-157` à l'inventaire, « change », décrit faux) ; L2 (R1269 pour la ligne du tableau, R1285
-  pour l'angle mort de D4, à revérifier ; R1269 et R1285 libres au 2026-12-12 sur toutes les branches distantes, maximum R1268) ;
+  pour l'angle mort de D4, à revérifier ; R1269 et R1285 libres au 2026-12-12 sur toutes les branches distantes, plus haut marqueur employé R1268, plages réservées de la 2067 et de la 77-19 exclues) ;
   L3 (T8 contrôle le `.tex`, le PDF se régénère à la release) ; L4 (test « store initial à 12 » isolé) ; L5 (T4-bis s'appuie sur
   `root-layout-session.test.ts`). Passe ciblée sur ce commit à lancer (modèle différent de Sonnet).
 - 2026-12-12 — Validation P3 **ciblée** (Haiku, contexte frais, diff `356adf9ae..70d6ac7db` ; 0 CRITICAL, 0 HIGH,
@@ -386,3 +386,8 @@ sinon) :
   prises) : règle d'intégration rendue générale, sans numéro ni nom tiré de la 2067 ; L-1 référence du motif corrigée
   (`i18n.svelte.test.ts`) ; L-2 prémisse `indexmap` corrigée, conclusion inchangée ; L-3 fichiers touchés alignés sur Q2
   (module neuf `password-policy.svelte.ts`, `feature-flags.svelte.ts` non touché). Passe ciblée P4 (Sonnet) à suivre.
+- 2026-12-12 — Validation P4 **ciblée** (Sonnet, contexte frais, diff `70d6ac7db..a398c698c` ; 0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 1 LOW ; rapport `kesh-gate-logs/fix2069/validation-P4.md`) : aucune affirmation fausse. Le LOW (« maximum
+  R1268 » à lire comme le plus haut marqueur employé, hors plages réservées) est du texte : corrigé par l'orchestrateur,
+  vérifié par grep, sans passe de plus. **Validation terminée.** Tendance : P1 Opus 0/0/4/6 → P2 Sonnet 0/0/1/5 → P3
+  Haiku ciblée 0/0/1/3 → P4 Sonnet ciblée 0/0/0/1. Statut `ready-for-dev`.
