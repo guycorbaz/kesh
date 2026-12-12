@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { openFromRow } from '$lib/shared/navigation/open-from-row';
 	import { Eye } from '@lucide/svelte';
 	import { IconLink } from '$lib/components/ui/icon-link';
 	import {
@@ -104,15 +104,6 @@
 			loading = false;
 		}
 	});
-
-	/**
-	 * Story 98-8 (#2062) — toute la ligne s'ouvre à la souris ; au clavier, par son lien « Voir ».
-	 * Un clic sur ce lien lui appartient : sinon Ctrl+clic ouvrirait un onglet ET quitterait la liste.
-	 */
-	function openFromRow(e: MouseEvent, id: number): void {
-		if (e.target instanceof Element && e.target.closest('a, button')) return;
-		void goto(`/payment-batches/${id}`);
-	}
 
 	function toggle(id: number) {
 		const next = new Set(fSelected);
@@ -355,7 +346,7 @@
 				<tr
 					class="cursor-pointer border-b hover:bg-surface-hover"
 					data-testid="payment-batch-row"
-					onclick={(e: MouseEvent) => openFromRow(e, b.id)}
+					onclick={(e: MouseEvent) => openFromRow(e, `/payment-batches/${b.id}`)}
 				>
 					<td class="py-2 font-mono">#{b.id}</td>
 					<!-- Story v0171 (#871) : date en forme suisse. -->

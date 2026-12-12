@@ -3,6 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { invoiceVersionViaApi, todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { tabJusqua } from './helpers/clavier';
+import { verifierLargeurDeMain } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	// Story 6.4 : preset `with-data` (= with-company + 1 contact + 1 product,
@@ -299,7 +301,7 @@ test.describe('Échéancier — le tri au clavier (98-8, #2060)', () => {
 		await page.goto('/invoices/due-dates');
 		const entete = page.getByTestId('due-dates-sort-contact');
 		await expect(entete).toBeVisible();
-		await entete.focus();
+		await tabJusqua(page, entete);
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(/sortBy=ContactName/);
 		await expect(page.getByTestId('due-dates-sort-contact')).toBeFocused();
@@ -320,22 +322,12 @@ test.describe('Échéancier — le tri au clavier (98-8, #2060)', () => {
 		expect(results.violations).toEqual([]);
 	});
 
-	test('AC6 — aucun défilement horizontal au-delà de celui de l’accueil, à 1280 et 1024 px', async ({ page }) => {
+	test('AC6 — la zone principale ne défile pas de côté, à 1280 et 1024 px', async ({ page }) => {
 		await login(page);
 		await peupler(page);
-		// Écart à la fiche : à 1024 px la mise en page de l'application déborde déjà partout (la page
-		// d'accueil mesure 1280 de large) ; la liste ne doit donc pas dépasser le débordement de l'accueil.
-		await page.goto('/');
-		const [fond] = await page.evaluate(() => [document.documentElement.scrollWidth]);
-		for (const width of [1280, 1024]) {
-			await page.setViewportSize({ width, height: 800 });
-			await page.goto('/invoices/due-dates');
-			await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
-			const [scroll, client] = await page.evaluate(() => [
-				document.documentElement.scrollWidth,
-				document.documentElement.clientWidth,
-			]);
-			expect(scroll, `${width} px`).toBeLessThanOrEqual(Math.max(client, fond));
-		}
+		await page.goto('/invoices/due-dates');
+		await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
+		// `main.scrollWidth <= main.clientWidth` : la largeur du document ne dit rien du tableau (`min-w-[1280px]`).
+		await verifierLargeurDeMain(page);
 	});
 });

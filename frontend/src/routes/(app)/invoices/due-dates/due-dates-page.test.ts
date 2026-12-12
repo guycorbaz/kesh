@@ -685,7 +685,12 @@ describe("échéancier — le tri au clavier (98-8, #2060)", () => {
       expect(b.tagName).toBe("BUTTON");
       expect(b.closest("th")).not.toBeNull();
     }
-    expect(container.querySelectorAll("th[onclick]").length).toBe(0);
+    // En Svelte 5 un `onclick` ne pose aucun attribut : `th[onclick]` ne trouverait jamais rien. On exige
+    // plutôt que chaque en-tête triable (`th[aria-sort]`) contienne un vrai bouton ; la garde
+    // `tableaux-inventory` compte, elle, les `onclick` posés sur un `<th>` dans le source.
+    const triables = [...container.querySelectorAll("th[aria-sort]")];
+    expect(triables.length).toBe(COLONNES.length);
+    for (const th of triables) expect(th.querySelector("button")).not.toBeNull();
   });
 
   it("`aria-sort` dit la colonne et le sens ; le sens de départ est celui d'aujourd'hui (mutation : `aria-sort` sur la mauvaise colonne, `sortOf` inversé)", async () => {

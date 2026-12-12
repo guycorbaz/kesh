@@ -35,6 +35,7 @@
 	import { onDestroy } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { openFromRow } from '$lib/shared/navigation/open-from-row';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { listSupplierInvoices } from '$lib/features/supplier-invoices/supplier-invoices.api';
 	import { Amount } from '$lib/components/ui/amount';
@@ -130,15 +131,6 @@
 	function toggleNumberSort(): void {
 		const next = sortedByNumber && sortOrder === 'asc' ? 'desc' : 'asc';
 		navigate({ sort: 'internalNumber', order: next, offset: null });
-	}
-
-	/**
-	 * Story 98-4 (#1976) — toute la ligne s'ouvre à la souris ; au clavier, par son lien « Voir ». Un clic
-	 * sur ce lien lui appartient : sinon Ctrl+clic ouvrirait un onglet ET quitterait la liste.
-	 */
-	function openFromRow(e: MouseEvent, id: number): void {
-		if (e.target instanceof Element && e.target.closest('a, button')) return;
-		void goto(`/supplier-invoices/${id}`);
 	}
 
 	let items = $state<SupplierInvoiceListItemResponse[]>([]);
@@ -336,7 +328,7 @@
 				<Table.Row
 					class="cursor-pointer"
 					data-testid="supplier-invoice-row"
-					onclick={(e: MouseEvent) => openFromRow(e, inv.id)}
+					onclick={(e: MouseEvent) => openFromRow(e, `/supplier-invoices/${inv.id}`)}
 				>
 					<Table.Cell class="tabular-nums" data-testid="supplier-invoice-row-internal-number"
 						>{inv.internalNumber ?? '—'}</Table.Cell

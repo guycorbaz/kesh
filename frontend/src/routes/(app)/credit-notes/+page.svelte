@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { openFromRow } from '$lib/shared/navigation/open-from-row';
 	import { Eye } from '@lucide/svelte';
 	import { IconLink } from '$lib/components/ui/icon-link';
 	import { listCreditNotes } from '$lib/features/credit-notes/credit-notes.api';
@@ -16,15 +16,6 @@
 	let items = $state<CreditNoteListItemResponse[]>([]);
 	let loading = $state(true);
 	let errorMsg = $state('');
-
-	/**
-	 * Story 98-8 (#2061) — toute la ligne s'ouvre à la souris ; au clavier, par son lien « Voir ».
-	 * Un clic sur ce lien lui appartient : sinon Ctrl+clic ouvrirait un onglet ET quitterait la liste.
-	 */
-	function openFromRow(e: MouseEvent, id: number): void {
-		if (e.target instanceof Element && e.target.closest('a, button')) return;
-		void goto(`/credit-notes/${id}`);
-	}
 
 	onMount(async () => {
 		try {
@@ -72,7 +63,7 @@
 				<tr
 					class="cursor-pointer border-b hover:bg-surface-hover"
 					data-testid="credit-note-row"
-					onclick={(e: MouseEvent) => openFromRow(e, cn.id)}
+					onclick={(e: MouseEvent) => openFromRow(e, `/credit-notes/${cn.id}`)}
 				>
 					<td class="py-2 font-mono">{cn.creditNoteNumber ?? `#${cn.id}`}</td>
 					<!-- Story v0171 (#879) : date en forme suisse. -->

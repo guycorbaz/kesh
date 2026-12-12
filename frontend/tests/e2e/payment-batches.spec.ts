@@ -8,6 +8,8 @@ import {
   disposeContextSafe,
 } from "./helpers/test-state";
 import { todayInZurich } from "./helpers/api-fixtures";
+import { tabJusqua } from "./helpers/clavier";
+import { verifierLargeurDeMain } from "./helpers/largeur";
 
 test.beforeAll(async () => {
   await seedTestState("with-company");
@@ -750,8 +752,7 @@ test.describe("Lots de paiement — la liste au clavier (98-8, #2062)", () => {
     const lien = page.locator(`a[href="/payment-batches/${id}"][data-testid="payment-batch-open"]`);
     await expect(lien).toBeVisible();
     await expect(lien).toHaveAttribute("aria-label", `Voir le lot #${id}`);
-    await lien.focus();
-    await expect(lien).toBeFocused();
+    await tabJusqua(page, lien);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/payment-batches/${id}$`));
   });
@@ -766,22 +767,12 @@ test.describe("Lots de paiement — la liste au clavier (98-8, #2062)", () => {
     expect(results.violations).toEqual([]);
   });
 
-  test("AC6 — aucun défilement horizontal au-delà de celui de l’accueil, à 1280 et 1024 px", async ({ page }) => {
+  test("AC6 — la zone principale ne défile pas de côté, à 1280 et 1024 px", async ({ page }) => {
     await login(page);
     await creerLot(page);
-    // Écart à la fiche : à 1024 px la mise en page de l'application déborde déjà partout (la page
-    // d'accueil mesure 1280 de large) ; la liste ne doit donc pas dépasser le débordement de l'accueil.
-    await page.goto("/");
-    const [fond] = await page.evaluate(() => [document.documentElement.scrollWidth]);
-    for (const width of [1280, 1024]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto("/payment-batches");
-      await expect(page.getByTestId("payment-batch-open").first()).toBeVisible();
-      const [scroll, client] = await page.evaluate(() => [
-        document.documentElement.scrollWidth,
-        document.documentElement.clientWidth,
-      ]);
-      expect(scroll, `${width} px`).toBeLessThanOrEqual(Math.max(client, fond));
-    }
+    await page.goto("/payment-batches");
+    await expect(page.getByTestId("payment-batch-open").first()).toBeVisible();
+    // `main.scrollWidth <= main.clientWidth` : la largeur du document ne dit rien du tableau (`min-w-[1280px]`).
+    await verifierLargeurDeMain(page);
   });
 });
