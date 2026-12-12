@@ -1,6 +1,6 @@
 # Correctif : une recherche dont le terme contient « @ » ou « % » ne rend plus d'erreur 500 (#2074)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-12, branche `fix/2074-recherche-arobase`, partie de `main` (`0ebc8d919`, v0.26.1 et suites).
 Correctif hors epic. Issue : [#2074](https://github.com/guycorbaz/kesh/issues/2074), **P2** (erreur 500, sans effet sur
@@ -467,3 +467,4 @@ relève de l'issue existante #315. La garde T2 est retenue, et part du symptôme
 - 2026-12-12 — développement (Opus 5.5) : correctif, tests, manuel et mutations livrés ; statut `review`. Sonde 0 bis : le préfixe d'une lettre suffit, la borne de trois lettres de la fiche est écartée au manuel. Détail au Dev Agent Record. Restent à l'orchestrateur : gate complet, E2E complet, relevé `curl` (tâches 7 et 8).
 - 2026-12-12 — **Revue de code, passe P1 (Opus 5.5, complète) : 0/0/0/8**, LOW corrigés en un lot (Opus 5.5). L-1 : marqueurs du manuel renumérotés `R1250`-`R1256` → `R1527`-`R1533` (plus haut de `origin/main` et des branches poussées : `R1526` ; l'Epic 100 porte `R1250`-`R1262`), écart (3) corrigé. L-2 : `search.rs`, « Le remplacement donne ». L-3 : `duplicate-probe.ts`, « Supprimer était ce que faisait… ». L-4 : manuel des contacts, « parmi eux ». L-5 : `keshtip` du journal, terme fait de signes seuls. L-6 : `assert_eq!` exact du nombre d'essais. L-7 (placeholder du rapprochement) est l'issue #2078 et L-8 (borne de longueur du terme) l'issue #2079, hors périmètre, non traitées. Une passe ciblée suit sur ce commit.
 - 2026-12-12 — **Revue de code terminée en 2 passes.** P1 Opus complète 0/0/0/8 (L-1 à L-6 corrigés en un lot, `1f4be33f7` ; L-7 → #2078, L-8 → #2079) → **P2 Haiku ciblée** sur le seul `1f4be33f7` (rapport `kesh-gate-logs/fix2074/review-P2.md`) : 0/0/0/1. Ce LOW (le « 11 » de l'assertion de `recherche_arobase.rs`, juste mais recopié des deux `extend`) porte sur du code de test : il n'est **pas corrigé**, l'assertion étant exacte (742) et sa réécriture appelant une passe de plus pour un gain de style ; consigné ici. Observation hors constat : les manuels DE/IT/EN ne décrivent pas les règles de recherche — seul le FR est tenu (Epic 77), à la release. Reste : gate complet et E2E complet sur idefix.
+- 2026-12-12 — **Close.** Gate complet sur `85705fd59` (idefix, run 20261212-194901) : gate-ci 7592 passés, 0 échec ; frontend vert ; E2E 689 passés, 7 échecs, exactement les sept de la KF-029. Statut `done`.
