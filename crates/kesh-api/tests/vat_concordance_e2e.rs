@@ -869,11 +869,12 @@ fn sources_de_la_concordance() -> Vec<(&'static str, String)> {
 }
 
 /// Les noms de tables de document, et la clé qui y mène.
-const DOCUMENTS: [&str; 5] = [
+const DOCUMENTS: [&str; 6] = [
     "invoices",
     "credit_notes",
     "supplier_invoices",
     "invoice_settlements",
+    "vat_return_documents",
     "journal_entry_id",
 ];
 

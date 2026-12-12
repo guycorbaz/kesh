@@ -804,14 +804,17 @@ mouvement, trié « sans effet ».
   dépôt, comptabilisation à une date, annulation), employé par `vat_concordance_e2e.rs` et
   `journal_entry_documents_e2e.rs`, plus `common::tva::setup_avec_documents`. Les helpers de même objet de
   `vat_return_settlement_e2e.rs` (tva4b-1) **ne sont pas** remplacés (fichier d'une autre story, risque de conflit avec
-  tva4b-3) : doublon de test assumé, à reprendre à la story de solde.
+  tva4b-3) : doublon de test assumé, à reprendre à la story de solde (tracé au registre des issues de l'orchestrateur,
+  entrée 10).
 - **E-3** (garde de source `aucune_jointure_a_un_document` de 83-3a) : la lecture neuve nomme `c.journal_entry_id`
   (colonne de l'historique), que la garde prenait pour une clé de document. La garde retire la constante des branches
   du code examiné et exige qu'elle ne nomme que cette clé et l'historique.
 - **E-4** (AC-11 b) : le manuel dit que l'écriture de décompte « montre » ses pièces dans la visionneuse ; d'ici
   tva4b-6 (D-6.2), l'écran ne sait pas les ouvrir — défaut interne à la branche d'epic, attendu par la fiche.
 - **E-5** (AC-8, test 22) : le test d'aller-retour pose ses données en SQL direct (comme le test 26 de tva4b-1), non
-  par l'API ; il lit la concordance, les justificatifs et la pièce par HTTP avant et après l'import.
+  par l'API ; il lit la concordance, les justificatifs et la pièce par HTTP avant et après l'import. **Écart à
+  l'AC-8** (« base neuve ») : l'import se fait sur la même base que l'export, dont les tables sont tronquées par
+  l'import (l'historique est à `TABLES_TO_TRUNCATE`) ; aucun second montage n'est écrit.
 - **E-6** (process) : deux remplacements de texte (`crates/kesh-api/src/services/concordance_tva.rs`, en-tête
   d'imports de `crates/kesh-db/tests/vat_concordance_repository.rs`) ont été faits par un court script Python au lieu
   de l'outil d'édition, contre la consigne de l'epic ; contenu relu, identique à une édition à l'outil (commit
@@ -964,3 +967,12 @@ rougit que sous M5). `kesh-db`, `kesh-report`, `kesh-api` : tests écrits avec l
 - 2026-12-12 — **Gates finaux** au dernier commit de code (reprise après la remontée du disque, cible recréée) :
   nextest complète **8911/8911** (28 ignorés) ; `front.sh 2 final` vert (check 0 erreur, lint i18n, Vitest
   8925/8925, build). Statut passé à `review`.
+- 2026-12-12 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Corrigés en un lot
+  (lot relu par une passe ciblée) : **L1** `"vat_return_documents"` ajouté à `DOCUMENTS` de la garde
+  `aucune_jointure_a_un_document` (`vat_concordance_e2e.rs`, 6 noms) ; **L6** `unwrap_or_default` remplacé par un
+  `expect` motivé (état tiré de la liste fermée `ALL`) dans `requete_des_ecritures_de_decompte`. Déclarés : **L2**
+  (écart à l'AC-8 écrit à E-5), **L3** (doublon des aides de test écrit à E-2, déjà au registre des issues de
+  l'orchestrateur, entrée 10). Sans suite : **L4** (hors périmètre, recontrôle à tva4b-6), **L5** (constat, aucun
+  remède). Aucune issue proposée. Fichier de `kesh-db` touché (L6, sans changement de comportement). Gates au dernier
+  commit de code : `cargo fmt --check` vert ; clippy `-D warnings` vert ; nextest complète **8911/8911** (28 ignorés).
+  Frontend non touché, E2E non joué (aucun écran changé).

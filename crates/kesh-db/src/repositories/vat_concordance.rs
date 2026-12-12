@@ -262,7 +262,7 @@ fn requete_des_ecritures_de_decompte() -> String {
             let rang = EtatDEcritureDeDecompte::ALL
                 .iter()
                 .position(|e| e == etat)
-                .unwrap_or_default();
+                .expect("l'état d'une branche vient de la liste fermée ALL");
             format!(
                 "SELECT je.id AS entry_id, CAST({rang} AS SIGNED) AS state, \
                         vr.id AS vat_return_id, vr.year, vr.period, vr.periodicity, vr.kind, \
