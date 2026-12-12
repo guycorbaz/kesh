@@ -2120,7 +2120,7 @@ reconciliation-rules-direction-both = Incoming and outgoing
 reconciliation-rules-direction-credit = Incoming
 reconciliation-rules-direction-debit = Outgoing
 reconciliation-rules-filter-provider-type = Type = { $value }
-reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = number of cells differs from the header
 paypal-csv-line-date = date unreadable or in another format than the file
