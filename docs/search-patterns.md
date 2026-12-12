@@ -13,7 +13,7 @@ Règle pragmatique :
 |---|---|---|
 | Texte long user-generated `VARCHAR(255+)` (noms métier, descriptions, libellés d'écriture, etc.) | **FULLTEXT** `MATCH AGAINST IN BOOLEAN MODE` | Index inversé, sub-100ms même sur > 50k lignes. |
 | Texte structuré court (numéro de facture `INV-YYYY-NNNNN`, IBAN, IDE, username, etc.) | **LIKE** `... ESCAPE '\\'` | FULLTEXT tokenize sur ponctuation → casse les fragments structurés. Volume modéré → full scan acceptable v0.1. |
-| Email (format `user@domain.tld`) | **LIKE** | Le `@` et le `.` sont des séparateurs FULLTEXT — un fragment `@gmail` ne matcherait jamais. |
+| Email (format `user@domain.tld`) | **LIKE** | Le `.` est un séparateur FULLTEXT et le `@` fait `ERROR 1064` s'il lui parvient (#2074) : un fragment `@gmail` ne s'y chercherait pas. |
 
 ## 2. Liste des 4 index FULLTEXT créés Story 7-4
 
@@ -36,7 +36,7 @@ Migration SQL : `crates/kesh-db/migrations/20260430000001_kf005_fulltext_indexes
    tokenize en `INV`, `2026`, `00042` → recherche `« INV-2026 »` ne donne
    pas le résultat attendu. **C'est pourquoi `invoice_number` reste en
    LIKE**.
-3. **Pas de suffix wildcard ni de mid-word match**. `MATCH AGAINST 'mar*'`
+3. **Pas de joker en tête de mot ni de recherche au milieu d'un mot**. `MATCH AGAINST 'mar*'`
    matche les mots COMMENÇANT par `mar` ; `*mar` ou `*mar*` ne sont PAS
    supportés en MariaDB InnoDB FULLTEXT. **Régression UX v0.1 acceptée** :
    `« argo »` ne trouve plus `« Camargo »` ; documentée dans 3 tests
@@ -58,17 +58,22 @@ Signature :
 pub fn escape_boolean_ft(input: &str) -> String;
 ```
 
-**Stratégie : strip TOTAL** (pas escape). Le backslash-escaping
+**Stratégie : remplacement par une espace** (pas escape, pas suppression :
+la suppression collait les mots voisins, #314). Le backslash-escaping
 (`\+`, `\-`, etc.) en BOOLEAN MODE n'est pas garanti déterministe selon
-la version MariaDB exacte. Le strip total donne un comportement
-prévisible sur toutes versions 11.x.
+la version MariaDB exacte. Le remplacement donne un comportement
+prévisible sur MariaDB 10.11 (production).
 
-**10 caractères opérateurs supprimés** : `+ - > < ( ) ~ * " \`
+**12 caractères remplacés par une espace** : `+ - > < ( ) ~ * " \ @ %`.
+`@` est l'opérateur de proximité d'InnoDB (`"mots" @distance`), erreur de
+syntaxe partout ailleurs (`ERROR 1064 … unexpected '@'`) ; `%` seul fait la
+même erreur (`unexpected $end`). Leur présence seule fait échouer la requête
+(#2074), d'où leur place dans la liste. Une adresse e-mail se retrouve par le
+`LIKE` sur la colonne, non par le plein texte.
 
 **Caractères PRÉSERVÉS** :
 
-- `@` (non-opérateur BOOLEAN MODE — utile pour fragments d'email).
-- `%` `_` (silencieusement ignorés par le tokenizer InnoDB FULLTEXT).
+- `_` (silencieusement ignoré par le tokenizer InnoDB FULLTEXT).
 - `$ ^ [ ] | .` (caractères regex — non-opérateurs FULLTEXT).
 - Accents UTF-8 (`utf8mb4_unicode_ci` tokenize correctement).
 

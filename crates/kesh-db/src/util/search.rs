@@ -28,17 +28,25 @@ pub fn escape_like(input: &str) -> String {
         .replace('_', "\\_")
 }
 
-/// Caractères opérateurs `BOOLEAN MODE` MariaDB 11.x à supprimer (10).
+/// Caractères que la recherche plein texte `BOOLEAN MODE` ne doit jamais
+/// recevoir, remplacés par une espace (12).
 ///
-/// Liste vérifiée doc MariaDB 2026-04-29 : `+` `-` (must/must-not),
-/// `>` `<` (relevance modifier), `(` `)` (grouping), `~` (penalty),
-/// `*` (prefix wildcard, le seul `*` ajouté en suffixe par le repo
-/// après strip est légitime), `"` (phrase), `\` (escape interne).
+/// Dix opérateurs (liste vérifiée doc MariaDB 2026-04-29) : `+` `-`
+/// (must/must-not), `>` `<` (relevance modifier), `(` `)` (grouping), `~`
+/// (penalty), `*` (prefix wildcard, le seul `*` ajouté en suffixe par le repo
+/// après nettoyage est légitime), `"` (phrase), `\` (escape interne).
 ///
-/// **Note importante** : `@` n'est PAS un opérateur `BOOLEAN MODE` —
-/// il appartient à la grammaire SQL générale. Il passe donc tel quel
-/// (utile pour rechercher des fragments d'email).
-const BOOLEAN_FT_OPERATORS: &[char] = &['+', '-', '>', '<', '(', ')', '~', '*', '"', '\\'];
+/// Plus deux caractères dont la **seule présence** fait échouer la requête
+/// (#2074), sans que tous deux soient des opérateurs de la grammaire :
+/// - `@` est l'opérateur de proximité d'InnoDB (`"mots" @distance`), erreur de
+///   syntaxe partout ailleurs (MariaDB 10.11 : `ERROR 1064 … unexpected '@'`) ;
+/// - `%` seul fait la même erreur (`unexpected $end`) : `AGAINST('%*' …)`.
+///
+/// Le nom reste `BOOLEAN_FT_OPERATORS`. La garde par le symptôme
+/// (`tests/recherche_arobase.rs`) ne dépend pas de cette liste : la prochaine
+/// omission du même type y serait vue.
+const BOOLEAN_FT_OPERATORS: &[char] =
+    &['+', '-', '>', '<', '(', ')', '~', '*', '"', '\\', '@', '%'];
 
 /// Sanitize une chaîne utilisateur pour usage dans `MATCH(...) AGAINST(?
 /// IN BOOLEAN MODE)` MariaDB.
@@ -46,20 +54,20 @@ const BOOLEAN_FT_OPERATORS: &[char] = &['+', '-', '>', '<', '(', ')', '~', '*', 
 /// **Stratégie : remplacement par une ESPACE (pas escape, pas suppression)**. Le backslash-escaping
 /// (`\+`, `\-`, etc.) en `BOOLEAN MODE` n'est pas garanti déterministe
 /// selon la version MariaDB exacte. Le strip total donne un comportement
-/// prévisible sur toutes versions 11.x : l'utilisateur tape du texte,
-/// le helper retire les 10 caractères opérateurs, puis le repository
+/// prévisible sur MariaDB 10.11 (production) : l'utilisateur tape du texte,
+/// le helper remplace les 12 caractères de la liste, puis le repository
 /// caller append un `*` en suffixe pour le prefix wildcard (préservation
 /// de l'UX prefix-search).
 ///
-/// **Caractères remplacés par une espace** : `+ - > < ( ) ~ * " \` (10).
+/// **Caractères remplacés par une espace** : `+ - > < ( ) ~ * " \ @ %` (12).
 /// ⚠️ Ils étaient SUPPRIMÉS jusqu'à l'issue #314, ce qui collait les tokens
-/// voisins et rendait `Coop-Vaud` introuvable par son propre nom.
+/// voisins et rendait `Coop-Vaud` introuvable par son propre nom. `@` et `%`
+/// y sont depuis #2074 : leur présence seule fait `ERROR 1064` (500). Une
+/// adresse e-mail se retrouve par le `LIKE` sur la colonne, non par ce helper.
 ///
 /// **Caractères PRÉSERVÉS** :
-/// - `@` — non-opérateur `BOOLEAN MODE` (utile pour fragments d'email).
-/// - `%` `_` — non-opérateurs `BOOLEAN MODE`. Ils sont silencieusement
-///   ignorés par le tokenizer InnoDB FULLTEXT (traités comme caractères
-///   non-token).
+/// - `_` — non-opérateur `BOOLEAN MODE`, silencieusement ignoré par le
+///   tokenizer InnoDB FULLTEXT (traité comme caractère non-token).
 /// - Caractères regex (`$ ^ [ ] | .`) — non-opérateurs `BOOLEAN MODE`.
 ///   FULLTEXT InnoDB ne supporte pas la regex donc ils passent tels
 ///   quels et seront généralement ignorés par la tokenization.
@@ -79,7 +87,7 @@ const BOOLEAN_FT_OPERATORS: &[char] = &['+', '-', '>', '<', '(', ')', '~', '*', 
 ///   (`innodb_ft_min_token_size`), pas par ce helper.
 ///
 /// **Sémantique multi-mots** : `"foo bar"` est conservé tel quel
-/// (l'espace n'est pas dans la strip-list). Quand le repo append `*`
+/// (l'espace n'est pas dans la liste des caractères remplacés). Quand le repo append `*`
 /// global donnant `"foo bar*"`, MariaDB interprète : « les mots sans
 /// préfixe `+`/`-` sont **optionnels avec ranking de pertinence** » (cf.
 /// MySQL docs § 14.9.2 — « A word that has no leading +/- operator is
@@ -310,7 +318,7 @@ mod tests {
 
     #[test]
     fn test_escape_multi_words_preserved() {
-        // L'espace n'est pas dans la strip-list — séparateur de tokens
+        // L'espace n'est pas dans la liste des remplacés — séparateur de tokens
         // côté MariaDB (sémantique optionnelle avec ranking).
         assert_eq!(escape_boolean_ft("foo bar baz"), "foo bar baz");
     }

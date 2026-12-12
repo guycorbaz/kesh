@@ -132,14 +132,7 @@ async fn create_contact(
 /// e-mail (`testeur`), mais pas `test@`.
 async fn semer_contacts(pool: &MySqlPool, user: i64, company: i64) -> (i64, i64, i64) {
     let cible = create_contact(pool, user, company, "Dupont Marie", Some("test@exemple.ch")).await;
-    let temoin = create_contact(
-        pool,
-        user,
-        company,
-        "Témoin Zeta SA",
-        Some("zeta@autre.ch"),
-    )
-    .await;
+    let temoin = create_contact(pool, user, company, "Témoin Zeta SA", Some("zeta@autre.ch")).await;
     let temoin2 = create_contact(
         pool,
         user,
@@ -214,7 +207,11 @@ async fn garde_aucun_caractere_ne_leve_d_erreur(pool: MySqlPool) {
         }
     }
     assert!(essais >= 14 * 7, "la garde doit parcourir toute la plage");
-    assert!(echecs.is_empty(), "requêtes en erreur :\n{}", echecs.join("\n"));
+    assert!(
+        echecs.is_empty(),
+        "requêtes en erreur :\n{}",
+        echecs.join("\n")
+    );
 }
 
 // ===========================================================================
@@ -239,7 +236,11 @@ async fn contacts_adresse_retrouve_le_contact(pool: MySqlPool) {
         );
     }
     // « @ » seul : le terme nettoyé est vide, `LIKE '%@%'` retrouve la cible.
-    assert!(chercher_contacts(&pool, company, "@").await.contains(&cible));
+    assert!(
+        chercher_contacts(&pool, company, "@")
+            .await
+            .contains(&cible)
+    );
     // `a@b` : aucune erreur (le préfixe `b*` peut retrouver `Zeta Bis`).
     chercher_contacts(&pool, company, "a@b").await;
     // « % » et « %% » : liste vide affirmée (aucun e-mail ni numéro semé n'en porte).
@@ -317,10 +318,14 @@ async fn factures_liste_echeancier_export(pool: MySqlPool) {
     let (avec_conditions, _sans) = semer_factures(&pool, user, company).await;
 
     for terme in TERMES {
-        let liste =
-            invoices::list_by_company_paginated(&pool, company, requete_factures(terme), aujourd_hui())
-                .await
-                .unwrap_or_else(|e| panic!("liste, terme {terme:?} : {e:?}"));
+        let liste = invoices::list_by_company_paginated(
+            &pool,
+            company,
+            requete_factures(terme),
+            aujourd_hui(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("liste, terme {terme:?} : {e:?}"));
         invoices::due_dates_summary(&pool, company, &requete_factures(terme), aujourd_hui())
             .await
             .unwrap_or_else(|e| panic!("échéancier, terme {terme:?} : {e:?}"));
