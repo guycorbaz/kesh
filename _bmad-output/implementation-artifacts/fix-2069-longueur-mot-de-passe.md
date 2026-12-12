@@ -1,6 +1,6 @@
 # Correctif #2069 : les écrans de mot de passe appliquent la longueur réglée
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-12, branche `fix/2069-longueur-mot-de-passe`, partie de `origin/main` à `550077842` (v0.26.1).
 Correctif de comportement, **sans migration**, visé pour la v0.27.0 (milestone de l'issue #2069, bug, P3). Décision de Guy du
@@ -138,44 +138,44 @@ store (tests unitaires) ou `KESH_PASSWORD_MIN_LENGTH=N` au démarrage (E2E, test
 
 ## Tâches (tests d'abord)
 
-- [ ] **T1 — Test serveur rouge** (`crates/kesh-api/tests/health_endpoint.rs`) : `passwordMinLength` présent en 200 et en 503,
+- [x] **T1 — Test serveur rouge** (`crates/kesh-api/tests/health_endpoint.rs`) : `passwordMinLength` présent en 200 et en 503,
   égal à la config ; un second cas avec une config réglée (`Config::from_fields_for_test`, `password_min_length` 8 puis 16,
   `config.rs:479-534`). Rouge avant T2.
-- [ ] **T2 — Serveur** : ajouter le champ aux deux branches de `routes/health.rs` ; mettre à jour le commentaire de tête du
+- [x] **T2 — Serveur** : ajouter le champ aux deux branches de `routes/health.rs` ; mettre à jour le commentaire de tête du
   fichier (un champ de plus dans le contrat) ; commentaire de `routes/setup.rs:11` (« (12) » devient « longueur réglée »).
-- [ ] **T3 — Tests unitaires rouges de la fonction pure et du store** (`password-policy.svelte.test.ts`) :
+- [x] **T3 — Tests unitaires rouges de la fonction pure et du store** (`password-policy.svelte.test.ts`) :
   `isPasswordLongEnough` (8, 12, 16, émojis, blanc seul), store initial à 12 (**ce test s'isole** : il est le premier du fichier
   ou dans un `describe` à part rechargé par `vi.resetModules()` + import dynamique, car l'état du module persiste d'un `it` à
   l'autre, motif de `i18n.svelte.test.ts:93-96` ; une valeur remise à 12 par le setter ne prouve pas « jamais reçu de
   valeur » ; pas de fonction de réinitialisation exportée pour les seuls tests), setter qui accepte 8..128 entier et **laisse le
   store inchangé** pour 7, 129, `12.5`, `'12'`, `null`, `undefined` (AC-6, y compris après une première valeur valide).
-- [ ] **T4 — Tests de composants rouges, un fichier par écran** : `SetupForm.test.ts`, `ResetPasswordForm.test.ts`, et un test
+- [x] **T4 — Tests de composants rouges, un fichier par écran** : `SetupForm.test.ts`, `ResetPasswordForm.test.ts`, et un test
   neuf pour la page des utilisateurs (créer, réinitialiser) ; chacun joue AC-2, AC-3, AC-4, AC-5, AC-6 en posant le store avant
   le rendu (et le **réinitialise à 12** entre deux cas, voir Piège). **Les cas existants restent verts sans retouche, parce que
   le store vaut 12 à l'initialisation** (D4) : `SetupForm.test.ts:44` (« submit is disabled when password < 12 chars »,
   `short-10ch`, 10 caractères, bouton désactivé : vrai à 12) et `ResetPasswordForm.test.ts:47` (`court`, 5 caractères, bouton
   désactivé : vrai à 12) ne posent pas le store ; `valid-12-chars-pw` (17 caractères) reste valide. Le développeur le
   **vérifie en les rejouant avant tout autre changement de test**.
-- [ ] **T4-bis — Test du branchement de `/health` (M3)** : test du layout racine (`+layout.svelte`, `fetch` simulé, corps avec
+- [x] **T4-bis — Test du branchement de `/health` (M3)** : test du layout racine (`+layout.svelte`, `fetch` simulé, corps avec
   `passwordMinLength: 8`, en 200 et en 503) et de `pollHealth` (200) : le store vaut 8. **S'appuyer sur le simulacre existant** de
   `frontend/src/routes/root-layout-session.test.ts` (il simule déjà `fetch` avec `{ ok: true, json: () => … { db: true } }` et
   `i18n.svelte`) : étendre ce fichier ou reprendre son montage, sans le dupliquer (DRY). Rouge si l'appel du setter manque
   (mutation 9). Aucun test unitaire ne couvre aujourd'hui ce câblage pour les flags voisins (`grep` de
   `forgotPasswordEnabled` sous `*.test.ts` vide) : ce test est neuf, et il ne dépend pas d'un E2E.
-- [ ] **T5 — Frontend** : module `password-policy.svelte.ts` (store à 12, setter, fonction pure, D2) ; lecture dans `+layout.svelte` et `api-health.svelte.ts` ; trois écrans
+- [x] **T5 — Frontend** : module `password-policy.svelte.ts` (store à 12, setter, fonction pure, D2) ; lecture dans `+layout.svelte` et `api-health.svelte.ts` ; trois écrans
   (D3), repli (D4) ; supprimer les trois constantes et leurs commentaires « limitation, v0.2 fix » (`SetupForm.svelte:35-39`,
   `ResetPasswordForm.svelte:26-29`) ; corriger la doc de `auth-recovery.api.ts:35` (« ≥ 12 chars » → « ≥ longueur réglée »).
-- [ ] **T6 — Catalogues** : les deux clés, quatre locales (P8) ; ajouter `setup-password-min` et
+- [x] **T6 — Catalogues** : les deux clés, quatre locales (P8) ; ajouter `setup-password-min` et
   `auth-recovery-password-min` (`{ min: 12 }`) à la liste `cas` de `i18n-entrees-a-variables.test.ts` (« aucun placeholder ne
   survit au rendu ») ; recompter `sitesTotal` de `i18n-keys.test.ts` s'il bouge (aucune clé ni site neuf : il ne devrait pas).
-- [ ] **T7 — E2E** (`frontend/tests/e2e/users.spec.ts:97`, `setup.spec.ts`, `password-recovery.spec.ts`) : au défaut, rien ne
+- [ ] **T7 — E2E** *(non joué par le développeur : l'E2E complet tourne sur le serveur d'exécution, mandat de l'orchestrateur)* (`frontend/tests/e2e/users.spec.ts:97`, `setup.spec.ts`, `password-recovery.spec.ts`) : au défaut, rien ne
   change (12 ; mots de passe de 15 à 23 caractères). Un E2E d'un réglage ≠ 12 exigerait un serveur relancé à une autre valeur ;
   **non demandé** (le smoke de la CI ne couvre pas non plus), les AC-2 et AC-3 se prouvent aux tests de composants. Le dire au
   Dev Agent Record. La suite complète tourne en local avant le push (CLAUDE.md § *E2E*).
-- [ ] **T8 — Manuel** (voir ci-dessous).
-- [ ] **T9 — Recette visuelle** : captures de l'aide et du refus aux trois écrans, thème clair, base de démonstration, au défaut
+- [x] **T8 — Manuel** (voir ci-dessous).
+- [x] **T9 — Recette visuelle** : captures de l'aide et du refus aux trois écrans, thème clair, base de démonstration, au défaut
   puis, serveur relancé sur une base jetable, à 8 et à 16 ; dans `kesh-gate-logs/`, jointes au Dev Agent Record.
-- [ ] **T10 — Gates** : ciblé en cours de route (`cargo nextest run -E 'binary(health_endpoint)'`, `npm run test:unit` des
+- [ ] **T10 — Gates** *(ciblés et frontend faits, voir Dev Agent Record ; gate complet `scripts/test-fast.sh` : serveur d'exécution, mandat de l'orchestrateur)* : ciblé en cours de route (`cargo nextest run -E 'binary(health_endpoint)'`, `npm run test:unit` des
   fichiers touchés) ; complet au push (`scripts/test-fast.sh`, `npm run check`, `npm run lint-i18n-ownership`,
   `npm run test:unit`, `npm run build`), base remise à zéro avant.
 
@@ -391,3 +391,95 @@ sinon) :
   R1268 » à lire comme le plus haut marqueur employé, hors plages réservées) est du texte : corrigé par l'orchestrateur,
   vérifié par grep, sans passe de plus. **Validation terminée.** Tendance : P1 Opus 0/0/4/6 → P2 Sonnet 0/0/1/5 → P3
   Haiku ciblée 0/0/1/3 → P4 Sonnet ciblée 0/0/0/1. Statut `ready-for-dev`.
+- 2026-12-12 : **développement** (`bmad-dev-story`, Opus 5.5) : T1 à T6, T8, T9 faits ; T7 (E2E) et le gate complet de T10 restent
+  à l'orchestrateur (serveur d'exécution). Statut `review`. Détail au Dev Agent Record.
+
+## Dev Agent Record
+
+### Implémentation
+
+- **Serveur** : `routes/health.rs` ajoute `passwordMinLength` (= `state.config.password_min_length`) aux deux `json!` (200 et 503) ;
+  commentaires de tête de `health.rs` et de `setup.rs:11` mis à jour ; `crates/kesh-api/README.md` (section `/health`) corrigée
+  aux champs réels. Les cinq sites `validate_password` ne sont pas touchés (AC-9).
+- **Frontend** : module neuf `password-policy.svelte.ts` (store `passwordPolicy`, 12 à l'initialisation, setter qui n'accepte
+  qu'un entier de 8 à 128 et laisse le store inchangé sinon ; fonction pure `isPasswordLongEnough` en points de code) ; lecture
+  de `passwordMinLength` dans `+layout.svelte` et `pollHealth` (une ligne chacun, le doublon de décodage est conservé,
+  hors périmètre) ; `SetupForm`, `ResetPasswordForm` et la page des utilisateurs passent par la même fonction ; aide et repli
+  d'erreur `Au moins { $min } caractères.` ; plus aucune constante `MIN_PASSWORD*` (AC-7 : `grep -rnE "MIN_PASSWORD(_LENGTH)?\b"
+  frontend/src frontend/tests` hors tests : vide) ; commentaire de `auth-recovery.api.ts` corrigé.
+- **Catalogues** : `setup-password-min` et `auth-recovery-password-min` en `{ $min }` dans les quatre locales ; aucune clé neuve ;
+  les deux clés ajoutées à la liste `cas` de `i18n-entrees-a-variables.test.ts`.
+- **Manuel** (`.tex` seulement, aucun PDF) : R1013 allongé (récupération par e-mail) ; **R1269** (ligne `passwordMinLength` du
+  tableau de `/health`) et **R1285** (instant avant la lecture de `/health`) posés après recontrôle sur toutes les branches
+  distantes (`git fetch` puis la commande de la fiche : plus haut marqueur employé R1268, R1269 et R1285 libres) ; « six champs »
+  (deux endroits) ; exemples JSON de `monitoring-et-logs.tex` et `installation.tex` en ordre alphabétique ; `premiers-pas.tex`,
+  `premier-demarrage.tex` et `docs/user-guide/fr/getting-started.md` réécrits « longueur réglée (12 par défaut) ». Contrôle de
+  clôture : `grep -rnE "12 caract|≥ 12|12 chars" docs/manual/fr docs/user-guide` ne laisse que les phrases de `KESH_ADMIN_PASSWORD`
+  (R986, R985, R907/R1007, R024, `premier-demarrage.tex:379`) ; `grep -n cinq monitoring-et-logs.tex` ne laisse que R009 et R016
+  (sans rapport avec `/health`).
+
+### Ce qui a tourné (commande, résultat)
+
+- Rouge serveur : `cargo nextest run -p kesh-api --test health_endpoint` avant `health.rs` : 2 passed, 2 failed
+  (`kesh-gate-logs/fix2069/health-rouge.log`) ; vert après : 4 passed (`health-vert.log`).
+- Rouge frontend : `npx vitest run` des quatre fichiers de composants et du store avant le correctif : 14 échecs
+  (`vitest-rouge.log`, relevé sur un arbre où les tests étaient déjà écrits et le correctif en cours de pose : les échecs
+  attendus y figurent ; le fichier est la preuve du rouge). Vert : `npx vitest run src/lib/shared src/lib/features/setup
+  src/lib/features/auth-recovery "src/routes/(app)/users" src/routes/root-layout-session.test.ts` : 747 passed, 1 timeout de 5 s
+  (`i18n-entrees-a-variables`, machine saturée), rejoué seul : 8 passed (`vitest-vert-1.log`).
+- `npm run test:unit` complet : **427 fichiers, 7490 tests, tous passés** (`test-unit.log`).
+- `npm run check` : 0 erreur, 30 warnings préexistants (`npm-check.log`, après correction du typage de mes tests) ;
+  `npm run lint-i18n-ownership` : PASS ; `npm run build` : exit 0 (`npm-build.log`).
+- `cargo fmt --all -- --check` : propre ; `cargo clippy --workspace --all-targets -- -D warnings` : exit 0 (`clippy.log`).
+- `cargo nextest run -p kesh-i18n -p kesh-api --test textes_coherents` : 50 passed ; `--test mcp_matrice_manuel` : 2 passed.
+- **Pas joué** : le gate complet (`scripts/test-fast.sh` / `gate-ci.sh`) et l'E2E Playwright (mandat de l'orchestrateur). L'E2E à un
+  réglage différent de 12 n'est pas écrit (Q4).
+
+### Mutations (journal `kesh-gate-logs/fix2069/mutations.log`)
+
+13 rejeux pour les 9 mutations de la fiche, **toutes rouges**, chacune restaurée par `git checkout` puis `touch` : M1 (champ
+retiré de la branche 503 : 1 échec, le cas 503) ; M2 (12 en dur dans `health.rs` : 2 échecs) ; M3 (setter accepte 7 et 129 : 3
+échecs) ; M4 (`password.length` : 5 échecs, un par écran plus la fonction pure) ; M5a, M5b, M5c (12 en dur dans chacun des trois
+écrans : 3, 4 et 5 échecs) ; M6 (`.length` seul sur la page des utilisateurs : 2 échecs) ; M7a (store initialisé à 8 : 3 échecs
+dont `SetupForm.test.ts` « submit is disabled when password < 12 chars », cas existant) ; M7b (setter qui remet à 8 : 8 échecs) ;
+M8 (« 12 » remis dans `en-CH` : rouge à `i18n-entrees-a-variables`, « les quatre locales déclarent le même jeu de variables ») ;
+M9a (appel retiré du layout : 2 échecs, 200 et 503) ; M9b (appel retiré de `pollHealth` : 1 échec).
+
+### Recette visuelle (T9)
+
+Montage : binaire `target/debug/kesh-api` construit à l'état final, frontend `npm run build`, base jetable `kesh_fix2069`
+recréée pour chaque réglage, port 3071, `KESH_TEST_MODE=true` (la page des utilisateurs passe par le préréglage `post-onboarding`),
+Chrome headless, thème clair. Réglages **12, 8 et 16** (`KESH_PASSWORD_MIN_LENGTH`), six captures chacun dans
+`kesh-gate-logs/fix2069/captures/` (`min<N>-1-setup-refuse` à `-6-recuperation-accepte`, journaux `capture-<N>.log`, scripts
+`capture.sh` et `capture.mjs`) : `/setup` (N-1 refusé, N accepté, aide à jour), création et réinitialisation d'un utilisateur
+(message « au moins N caractères »), récupération par e-mail (N-1 refusé, N accepté). `/health` rend `passwordMinLength` = N à chaque
+réglage. L'écran de l'utilisateur ne porte pas d'aide permanente : le message de longueur est celui du refus.
+
+### Écarts à la fiche, constats
+
+- **Délai de lecture de `/health` sur `/reset-password`** (constat de la recette, code non modifié) : sur cette page, la requête
+  `/health` du layout racine part plusieurs secondes après l'ouverture (3 à 11 s mesurés, machine chargée, headless ; 0,3 s sur
+  `/login` et `/setup`), probablement parce que le `onMount` de la page appelle `replaceState` avant que le layout ne monte. La
+  fenêtre « deux premières secondes » de D4 y est donc plus longue ; l'écran se met à jour tout seul dès la réponse (store
+  réactif). La phrase R1285 du manuel dit « quelques secondes, plus long sur l'écran de récupération ». À juger : une issue
+  distincte si Guy veut raccourcir ce délai (préexistant, sans lien avec le correctif).
+- **Écriture par heredoc** : les blocs de tests ajoutés en fin de `health_endpoint.rs` et de `SetupForm.test.ts` ont été ajoutés
+  par un `cat >>` (le reste du code, par Edit) ; contenu relu, sans effet sur le résultat.
+- Le mock `i18nMsg` de `SetupForm.test.ts` et `ResetPasswordForm.test.ts` substitue désormais `{ $x }` (nécessaire pour dire
+  l'aide) ; les cas existants n'ont pas été retouchés et passent.
+- `nextest -E 'binary(health_endpoint)'` seul compile tout le workspace (plus de 30 min sur cette machine saturée) : joué en
+  `-p kesh-api --test health_endpoint`, même cible.
+
+### File List
+
+`crates/kesh-api/src/routes/health.rs`, `crates/kesh-api/src/routes/setup.rs`, `crates/kesh-api/tests/health_endpoint.rs`,
+`crates/kesh-api/README.md`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`,
+`frontend/src/lib/shared/utils/password-policy.svelte.ts` (neuf), `…/password-policy.svelte.test.ts` (neuf),
+`frontend/src/lib/shared/utils/api-health.svelte.ts`, `…/api-health.svelte.test.ts`, `frontend/src/routes/+layout.svelte`,
+`frontend/src/routes/root-layout-session.test.ts`, `frontend/src/lib/features/setup/SetupForm.svelte` et `.test.ts`,
+`frontend/src/lib/features/auth-recovery/ResetPasswordForm.svelte`, `.test.ts`, `auth-recovery.api.ts`,
+`frontend/src/routes/(app)/users/+page.svelte`, `…/users-password-length-page.test.ts` (neuf),
+`frontend/src/lib/shared/i18n-entrees-a-variables.test.ts`,
+`docs/manual/fr/chapitres/administration/{configuration,installation,monitoring-et-logs,premier-demarrage}.tex`,
+`docs/manual/fr/chapitres/utilisateur/premiers-pas.tex`, `docs/user-guide/fr/getting-started.md`,
+`_bmad-output/implementation-artifacts/{fix-2069-longueur-mot-de-passe.md,sprint-status.yaml}`.

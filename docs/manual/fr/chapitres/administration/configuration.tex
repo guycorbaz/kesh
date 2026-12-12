@@ -285,7 +285,7 @@ Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpa
     \item Derrière un proxy, tous les utilisateurs ont la même adresse IP. Le blocage touche alors tout le monde (\S\ref{sec:servir-https}). % R1011
     \item Le limiteur de la récupération du mot de passe est fixe~: cinq demandes en quinze minutes, puis trente minutes de blocage. Aucune variable ne le règle (\S\ref{sec:recovery-smtp}). % R1012
     \item La longueur minimale s'applique à la création d'un utilisateur, au changement de mot de passe, à sa réinitialisation, à la récupération du mot de passe par e-mail et à l'écran \texttt{/setup}. % R1013
-    \item Chaque écran lit cette longueur dans la réponse de \keshpath{/health} et la compte en caractères. Pendant les deux premières secondes qui suivent l'ouverture d'un écran, avant que Kesh ait lu la réponse, l'écran applique 12. Sur une installation réglée à moins de 12, un mot de passe de 8 à 11 caractères saisi à cet instant est refusé~: attendez un instant et saisissez-le de nouveau. % R1285
+    \item Chaque écran lit cette longueur dans la réponse de \keshpath{/health} et la compte en caractères. Tant que Kesh n'a pas lu la réponse, l'écran applique 12. Cet instant dure quelques secondes après l'ouverture de l'écran ; il est plus long sur l'écran de récupération du mot de passe par e-mail. Sur une installation réglée à moins de 12, un mot de passe de 8 à 11 caractères saisi à cet instant est refusé~: attendez un instant, l'écran se met à jour dès qu'il a lu la longueur réglée, puis validez de nouveau. % R1285
 \end{itemize}
 
 %%── 7 ──
