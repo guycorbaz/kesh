@@ -498,6 +498,26 @@ async fn une_facture_a_ligne_trop_haute_ne_fige_rien(pool: MySqlPool) {
     assert!(invoice(&pool, &s, id).await.pdf_storage_path.is_none());
 }
 
+/// fix-1374 (#1374, AC-12) — une facture de dix lignes, validée par le dépôt, que la version
+/// précédente refusait (neuf lignes au plus avec le récapitulatif de TVA) : le premier
+/// téléchargement rend un PDF de deux pages et le fige ; le second rend les mêmes octets.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_facture_de_dix_lignes_sort_sur_deux_pages_et_se_fige(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let id = seed_invoice(&pool, &s, 10).await;
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let premier = pdf_bytes(&app, &token, id).await;
+    assert_eq!(kesh_qrbill::empreinte::nombre_de_pages(&premier), 2);
+
+    let inv = invoice(&pool, &s, id).await;
+    assert!(inv.pdf_storage_path.is_some(), "le PDF est figé");
+    assert_eq!(inv.pdf_sha256.as_deref(), Some(sha256(&premier).as_str()));
+    assert_eq!(std::fs::read(frozen_file(&app, &inv)).unwrap(), premier);
+    assert_eq!(pdf_bytes(&app, &token, id).await, premier, "figé");
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn un_repertoire_non_inscriptible_repond_500_sans_rien_figer(pool: MySqlPool) {
     let s = seed(&pool, None).await;

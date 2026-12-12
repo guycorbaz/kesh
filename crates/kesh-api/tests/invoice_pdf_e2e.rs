@@ -430,6 +430,120 @@ async fn pdf_line_taller_than_a_page_returns_400(pool: MySqlPool) {
     );
 }
 
+/// Un avoir tiré de la facture `invoice_id`, par le dépôt ; rend son identifiant.
+async fn avoir_de(pool: &MySqlPool, company_id: i64, admin_id: i64, invoice_id: i64) -> i64 {
+    credit_notes::create_credit_note(
+        pool,
+        NewCreditNote {
+            company_id,
+            invoice_id,
+            date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
+        },
+        admin_id,
+    )
+    .await
+    .unwrap()
+    .credit_note
+    .id
+}
+
+/// fix-1374 (#1374, AC-12) — `GET /credit-notes/{id}/pdf` d'un avoir de soixante lignes : `200`,
+/// plusieurs pages numérotées, le total sur la dernière, aucune section de paiement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_pdf_many_lines_renders_on_several_pages(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let contact_id = seed_contact(&pool, company_id, admin_id, true).await;
+    seed_primary_bank(&pool, company_id, true).await;
+    let invoice_id = seed_validated_invoice(&pool, company_id, contact_id, admin_id, 60).await;
+    let avoir_id = avoir_de(&pool, company_id, admin_id, invoice_id).await;
+
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/credit-notes/{avoir_id}/pdf")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let pdf = resp.bytes().await.unwrap().to_vec();
+    let pages = kesh_qrbill::empreinte::textes_par_page(&pdf);
+    assert!(pages.len() >= 2, "{} page(s)", pages.len());
+    for (i, page) in pages.iter().enumerate() {
+        let numero = format!("Page {} / {}", i + 1, pages.len());
+        assert!(
+            page.iter().any(|(_, _, t)| *t == numero),
+            "« {numero} » absent"
+        );
+        assert!(
+            !page.iter().any(|(_, _, t)| t == "Payment part"),
+            "un avoir n'a pas de section de paiement"
+        );
+    }
+    assert!(
+        pages
+            .last()
+            .unwrap()
+            .iter()
+            .any(|(_, _, t)| t.contains("Ligne 60"))
+    );
+}
+
+/// fix-1374 (#1374, D9, AC-12) — le refus du rendu vaut aussi pour l'avoir : une ligne plus
+/// haute qu'une page, copiée de la facture par le dépôt, rend `400
+/// INVOICE_TOO_MANY_LINES_FOR_PDF`, la phrase neutre sans nombre et `details` lisible par
+/// machine.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_pdf_line_taller_than_a_page_returns_400(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let contact_id = seed_contact(&pool, company_id, admin_id, true).await;
+    seed_primary_bank(&pool, company_id, true).await;
+    let lines = vec![
+        NewInvoiceLine {
+            revenue_account_id: None,
+            line_type: kesh_db::entities::LineType::Priced,
+            description: "Forfait".into(),
+            quantity: dec!(1),
+            unit_price: dec!(100.00),
+            vat_rate: dec!(0.00),
+        },
+        NewInvoiceLine {
+            revenue_account_id: None,
+            line_type: kesh_db::entities::LineType::Comment,
+            description: format!("Début{}Fin", "\n".repeat(50)),
+            quantity: dec!(0),
+            unit_price: dec!(0),
+            vat_rate: dec!(0),
+        },
+    ];
+    let invoice_id =
+        seed_validated_invoice_with(&pool, company_id, contact_id, admin_id, lines).await;
+    let avoir_id = avoir_de(&pool, company_id, admin_id, invoice_id).await;
+
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/credit-notes/{avoir_id}/pdf")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 400);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
+    assert_eq!(
+        body["error"]["details"],
+        serde_json::json!({ "line": 2, "rowsNeeded": 51, "rowsAvailable": 44 })
+    );
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        !message.chars().any(|c| c.is_ascii_digit()),
+        "phrase neutre, sans nombre : {message}"
+    );
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn pdf_iban_classique_without_qr_iban_works(pool: MySqlPool) {
     let (admin_id, company_id) = seed_base(&pool).await;

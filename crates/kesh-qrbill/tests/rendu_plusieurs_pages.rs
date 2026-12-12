@@ -186,6 +186,25 @@ fn section(page: &[Texte]) -> Vec<Texte> {
         .collect()
 }
 
+/// L'en-tête court d'une page de suite (D6) : le titre, le numéro et les deux noms, au-dessus
+/// du séparateur. La section de paiement répète les deux noms (« Payable à », « Payable par ») :
+/// seuls ceux d'au-dessus de `SEP_Y` prouvent l'en-tête. Vaut pour une page sans tableau
+/// (cas (B) et (C)), qui doit s'identifier d'elle-même.
+fn verifier_en_tete_court(page: &[Texte], numero_de_page: usize, titre: &str) {
+    for t in [
+        titre,
+        "Invoice number: F-1374-0100",
+        "Atelier Exemple Sàrl",
+        "Client Fictif SA",
+    ] {
+        assert!(
+            page.iter().any(|(_, y, x)| x == t && *y > SEP_Y),
+            "page {numero_de_page} : « {t} » absent de l'en-tête court : {:?}",
+            textes(page)
+        );
+    }
+}
+
 /// AC-4 et D4, sur chaque page d'un PDF : aucune page sauf la dernière ne porte de texte sous
 /// 15 mm ; sur une page qui reporte son sous-total, aucune rangée (hors pied « À reporter »)
 /// sous 27 mm ; la section de paiement (« Payment part », « Receipt ») est sur la seule dernière
@@ -229,7 +248,15 @@ fn verifier_les_planchers(pdf: &[u8], avec_section: bool) {
                 "récépissé sur la page {}",
                 i + 1
             );
-        } else if avec_section {
+        } else if !avec_section {
+            // Un avoir n'a pas de section : rien ne descend sous la marge de 15 mm.
+            for (x, y, t) in page {
+                assert!(
+                    *y >= MARGE_BASSE,
+                    "dernière page : « {t} » à ({x}, {y}) sous 15 mm"
+                );
+            }
+        } else {
             assert!(
                 contient(page, "Payment part"),
                 "section absente de la dernière page"
@@ -360,6 +387,7 @@ fn ac5_section_de_paiement_seule() {
         !contient(&pages[1], "Description"),
         "pas d'en-têtes de colonnes"
     );
+    verifier_en_tete_court(&pages[1], 2, "Invoice");
     // La même section qu'une facture d'une page au même montant.
     let mut une_page = inv.clone();
     une_page.lines = vec![ligne("Forfait", inv.total, Decimal::ZERO)];
@@ -411,6 +439,7 @@ fn ac6_bloc_de_fin_seul_au_pire_cas() {
         assert!(*y > SEP_Y, "« {t} » à {y}, sur la section");
     }
     assert!(!contient(&pages[1], "Description"));
+    verifier_en_tete_court(&pages[1], 2, "Reminder");
     verifier_les_numeros(&pdf);
     verifier_les_planchers(&pdf, true);
 }
