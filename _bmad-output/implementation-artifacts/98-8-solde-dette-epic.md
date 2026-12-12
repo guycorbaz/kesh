@@ -1,6 +1,6 @@
 # Story 98.8 — Solde de l'Epic 100 : trois listes qu'on ne parcourt pas encore au clavier
 
-Status: review
+Status: done
 
 Epic 100 (« Socle de l'interface, suite », `epic-100` de `sprint-status.yaml`), story de solde (CLAUDE.md § *Priorités des défauts* : « une story de solde à la fin de chaque epic, seulement la dette des stories de l'epic, plafonnée par un nombre d'issues fixé au kickoff » ; plafond : **trois issues**, décision de Guy du 2026-12-08, `planning-artifacts/epic-98-socle-interface.md` l. 42 et Q5). Release visée : v0.27.0 (numéro provisoire). **Aucune migration, aucun changement d'API, aucune règle comptable.** **Trois libellés neufs** dans les quatre locales (voir C-3).
 
@@ -224,3 +224,4 @@ Non jouée au développement : « mémoire vidée après le focus seulement ». 
   passe repris par l'orchestrateur : marqueurs R1260-R1262 présents sur la seule branche `story/98-8-solde-epic-100`
   parmi `origin/*` (libres ailleurs) ; aucun mot de fermeture dans `git log origin/main..HEAD`. **Revue de code
   terminée.** Tendance : P1 Opus 0/0/1/6 → P2 Sonnet 0/0/0/4. Gate complet à rejouer sur la tête finale.
+- 2026-12-12 — **Clôture.** Gate complet sur le serveur d'exécution : run `20261212-111514` (`tout`, tête `1ab7cc6de`) **gate-ci 7615 passés, 0 échoué** ; E2E 728 verts, 7 échecs = les sept de la KF-029 (`mode-expert.spec.ts:26`, `:41`, `onboarding-path-b.spec.ts:65`, `:92`, `onboarding.spec.ts:57`, `:77`, `:150`). Sur la tête finale `f8388e5cc` : run `20261212-115945` (`fronte2e`) **front vert, E2E 728 verts, mêmes 7 échecs KF-029**. Le gate Rust de `1ab7cc6de` vaut pour `f8388e5cc` : `git diff --stat 1ab7cc6de f8388e5cc -- crates Cargo.toml Cargo.lock` est vide (seuls frontend, fiche et manuel ont changé). Statut : `done`.
