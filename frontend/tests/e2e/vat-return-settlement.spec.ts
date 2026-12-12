@@ -300,7 +300,8 @@ test('comptabiliser et payer un décompte TVA : aperçu, écriture, annulation, 
 
 	// (d) Référence valide (normalisée par le serveur) et montant : écart signalé, statut servi.
 	await paiement.getByTestId('vat-return-payment-edit').click();
-	await expect(paiement.getByTestId('vat-return-payment-amount')).toHaveValue('64.85');
+	// Prérempli du montant confirmé tel que servi (« 64.8500 », quatre décimales) : sa valeur seule compte.
+	expect(Number(await paiement.getByTestId('vat-return-payment-amount').inputValue())).toBe(64.85);
 	await paiement.getByTestId('vat-return-payment-rf').fill('RF18 5390 0754 7034');
 	await paiement.getByTestId('vat-return-payment-save').click();
 	await expect(paiement.getByTestId('vat-return-payment-form')).toHaveCount(0);
