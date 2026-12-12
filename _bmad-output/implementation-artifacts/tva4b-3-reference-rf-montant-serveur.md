@@ -1148,3 +1148,24 @@ Modifiés :
     inscrit) → inscrit, kesh-i18n 43/43 (`i18n-p1`), puis nextest complète **`review-p1-final` : 8926 exécutés,
     8926 passés, 29 ignorés** ; frontend `review-p1` : check (0 erreur), lint-i18n-ownership, test:unit
     **507 fichiers / 8925 tests**, build — verts. E2E : non lancé (aucun écran changé).
+- 2026-12-12 — **Revue de code P2** (passe complète ; remédiation par l'agent de l'epic). Rapport :
+  `e84b3`/`tva4b-3-review-p2.md` du dossier des journaux. **Décompte : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 10 LOW.**
+  - **Corrigés dans la story (L1 à L9)** : L1 et L5 (annotations datées d'AC-16, T5 et des Completion Notes ; choix
+    C-3-27, C-3-28, C-3-29) ; L2 (queue d'un groupe commençant par `0` non émise, `vat_payment.rs`) ; L3 (l'égalité
+    au calcul ne départage pas en faveur d'une queue seule) ; L4 (T17 étendu : apostrophe, blanc, U+00A0, U+202F) ;
+    L6 (test de résolution de la notice de pièce illisible, kesh-i18n) ; L7 (« gelesen » en de-CH, it-CH au
+    « voi », cinq clés) ; L8 (détecteur T10 élargi : `INSERT IGNORE`, `REPLACE`, `UPDATE IGNORE/LOW_PRIORITY`,
+    `UPDATE … JOIN`, `ON DUPLICATE KEY UPDATE`, avec sonde négative) ; L9 (`409 VAT_RETURN_SUPERSEDED_MISSING`
+    à la proposition et au `PUT`, quatre locales, `docs/api-external.md`, `vat-refusals.test.ts`, test dans T13).
+  - **L10** : au registre de l'orchestrateur (entrée 8), aucune issue nouvelle.
+  - **Gates réellement passés** (commit `44816366c` pour le code ; place 2, kesh-mariadb-dev4) : `cargo fmt --check`
+    vert ; clippy workspace `-D warnings` vert (`e84b3/clippy-p2.log`) ; **nextest complète 8928 exécutés, 8928
+    passés, 29 ignorés** (`e84b3/review-p2.log`) ; **T17 rejoué (pdfium, `--run-ignored only`) : 1/1 vert, U+202F
+    compris** (`e84b3/t17-p2.log`) ; frontend `review-p2` : check (0 erreur), lint-i18n-ownership, test:unit
+    **507 fichiers / 8925 tests**, build — verts (`e84b3/review-p2/`). E2E : non lancé (aucun écran changé).
+  - **Méthode** : quelques fichiers sources volumineux ont été édités par script Python ou `sed` plutôt que par
+    l'outil d'édition ; la liste nominative n'a pas été consignée à l'époque. Fichiers de code touchés par le lot
+    (donc à relire intégralement par la passe ciblée) : `crates/kesh-api/src/errors.rs`, `qr_decode.rs`,
+    `services/depots_tva.rs`, `services/paiement_tva.rs`, `crates/kesh-db/tests/vat_returns_payment.rs`,
+    `crates/kesh-api/tests/vat_return_payment_e2e.rs`, `crates/kesh-core/src/accounting/vat_payment.rs` et
+    `vat_payment_tests.rs`, `crates/kesh-i18n/src/loader.rs` et les quatre `messages.ftl`.
