@@ -253,7 +253,7 @@
 			<p class="mt-1 text-xs text-text-muted" data-testid="rule-form-provider-type-help">
 				{i18nMsg(
 					'reconciliation-rules-help-provider-type',
-					'PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).',
+					'PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).',
 				)}
 			</p>
 		</div>
