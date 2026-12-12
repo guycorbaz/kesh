@@ -1025,6 +1025,452 @@ fn lignes_du_recap(vat_lines: &[InvoiceVatLinePdf], rounding: Decimal) -> usize 
     recap_lines(&piece, &QrBillI18n::default()).len()
 }
 
+// ----- Pagination (fix-1374, #1374, D2 à D5) -----
+//
+// Un **plan pur**, puis le dessin. [`paginer`] ne reçoit que des **hauteurs** et des
+// **ordonnées** ([`Gabarit`]) et la suite des rangées de chaque bloc insécable : elle ne lit
+// aucune constante de la facture, aucune ligne, aucune TVA, aucun rappel. C'est ce qui la rend
+// réutilisable par un autre document à en-tête différent (relevé de compte de l'Epic 72,
+// décision de Guy du 2026-12-12) ; le test `pagination::blocs_generiques` le prouve avec des
+// valeurs qui ne sont pas celles de la facture.
+
+/// Les entrées de [`paginer`] : des hauteurs et des ordonnées en mm, rien d'autre (D3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Gabarit {
+    /// Le pas d'une rangée.
+    pub pas: f32,
+    /// L'ordonnée de la première rangée de la page 1.
+    pub premiere_rangee: f32,
+    /// L'ordonnée de la rangée « Report » d'une page de suite ; ses rangées de blocs commencent
+    /// `hauteur_report` plus bas.
+    pub rangee_report: f32,
+    /// La hauteur de la rangée « Report ».
+    pub hauteur_report: f32,
+    /// Le plancher d'une page **sans** section de paiement (marge basse).
+    pub plancher_sans_section: f32,
+    /// La réserve du pied « À reporter » d'une page suivie d'une page de lignes : le plancher
+    /// d'une page intermédiaire vaut `plancher_sans_section + reserve_du_pied` (D4).
+    pub reserve_du_pied: f32,
+    /// Le plancher d'une page qui porte la section de paiement, si le document en a une.
+    pub plancher_avec_section: Option<f32>,
+    /// La hauteur du bloc de fin, conditions de paiement **tassées** (cas (A), dessin d'avant).
+    pub fin_sans_conditions: f32,
+    /// La hauteur du bloc de fin, conditions de paiement **réservées** (cas (B) et (C)).
+    pub fin_avec_conditions: f32,
+    /// L'ordonnée de départ du bloc de fin sur une page neuve (cas (C)).
+    pub depart_fin_page_neuve: f32,
+}
+
+/// Où se dessine le bloc de fin d'une page (D5).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Fin {
+    /// (A) — sous la dernière rangée ; conditions de paiement tassées comme avant la story.
+    Tasse,
+    /// (B) — sous la dernière rangée ; conditions de paiement réservées.
+    Reserve,
+    /// (C) — en tête d'une page sans rangée, à l'ordonnée donnée ; conditions réservées.
+    PageNeuve(f32),
+}
+
+/// Une page du plan.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PagePlan {
+    /// Les blocs posés sur la page (indices dans la suite des blocs).
+    pub blocs: std::ops::Range<usize>,
+    /// La page porte un tableau (en-têtes de colonnes et rangées) ; faux pour une page qui ne
+    /// porte que le bloc de fin (C) ou que la section de paiement (B).
+    pub tableau: bool,
+    /// La rangée « Report » en tête du tableau.
+    pub report: bool,
+    /// Le pied « À reporter » sous la dernière rangée.
+    pub a_reporter: bool,
+    /// Le plancher contre lequel les rangées (et le bloc de fin) de la page ont été posés :
+    /// aucune rangée ne se dessine sous lui (garde du dessin).
+    pub plancher: f32,
+    /// Le bloc de fin, s'il est sur la page.
+    pub fin: Option<Fin>,
+    /// La section de paiement, si elle est sur la page.
+    pub section: bool,
+}
+
+/// Le refus de [`paginer`] : le bloc `bloc` (rang 0) demande `rangees` rangées, une page de
+/// suite vide n'en offre que `place` (D9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BlocTropHaut {
+    pub bloc: usize,
+    pub rangees: usize,
+    pub place: usize,
+}
+
+/// Le plan des pages d'un document fait de blocs insécables de `rangees[i]` rangées (D3 à D5).
+///
+/// # Errors
+///
+/// [`BlocTropHaut`] pour le premier bloc plus haut qu'une page de suite vide.
+pub(crate) fn paginer(rangees: &[usize], g: &Gabarit) -> Result<Vec<PagePlan>, BlocTropHaut> {
+    let _ = (rangees, g);
+    todo!("fix-1374 : paginer")
+}
+
+#[cfg(test)]
+mod pagination {
+    //! Tests de [`paginer`] seule (fix-1374, § *Tests*). Les valeurs de la facture sont écrites
+    //! ici **en clair** (159, 249, 105…), non lues dans les constantes de `pdf.rs` : le plan
+    //! attendu se lit à la main.
+    use super::*;
+
+    /// Le gabarit d'une facture sans récapitulatif ni rappel, conditions de paiement présentes
+    /// (fin tassée 15 mm, réservée 15 + 8 mm).
+    fn facture() -> Gabarit {
+        Gabarit {
+            pas: 5.0,
+            premiere_rangee: 159.0,
+            rangee_report: 249.0,
+            hauteur_report: 5.0,
+            plancher_sans_section: 15.0,
+            reserve_du_pied: 12.0,
+            plancher_avec_section: Some(105.0),
+            fin_sans_conditions: 15.0,
+            fin_avec_conditions: 23.0,
+            depart_fin_page_neuve: 249.0,
+        }
+    }
+
+    fn avoir() -> Gabarit {
+        Gabarit {
+            plancher_avec_section: None,
+            ..facture()
+        }
+    }
+
+    fn page(blocs: std::ops::Range<usize>) -> PagePlan {
+        PagePlan {
+            blocs,
+            tableau: true,
+            report: false,
+            a_reporter: false,
+            plancher: 27.0,
+            fin: None,
+            section: false,
+        }
+    }
+
+    fn uns(n: usize) -> Vec<usize> {
+        vec![1; n]
+    }
+
+    /// (A) : une page, bloc de fin tassé et section, plancher d'avant la story.
+    fn une_page_a(blocs: std::ops::Range<usize>, plancher: f32) -> Vec<PagePlan> {
+        vec![PagePlan {
+            plancher,
+            fin: Some(Fin::Tasse),
+            section: true,
+            ..page(blocs)
+        }]
+    }
+
+    #[test]
+    fn zero_bloc_une_page() {
+        assert_eq!(paginer(&[], &facture()), Ok(une_page_a(0..0, 120.0)));
+    }
+
+    #[test]
+    fn un_bloc_une_page() {
+        assert_eq!(paginer(&uns(1), &facture()), Ok(une_page_a(0..1, 120.0)));
+    }
+
+    /// La capacité de la page unique d'avant la story : 8 rangées (159 à 124, plancher 120) ;
+    /// la neuvième (119) fait passer la section de paiement seule en page 2 (B).
+    #[test]
+    fn capacite_de_la_page_unique_puis_cas_b() {
+        assert_eq!(paginer(&uns(8), &facture()), Ok(une_page_a(0..8, 120.0)));
+        assert_eq!(
+            paginer(&uns(9), &facture()),
+            Ok(vec![
+                PagePlan {
+                    plancher: 38.0,
+                    fin: Some(Fin::Reserve),
+                    ..page(0..9)
+                },
+                PagePlan {
+                    tableau: false,
+                    plancher: 105.0,
+                    section: true,
+                    ..page(9..9)
+                },
+            ])
+        );
+    }
+
+    /// Frontière (B) / (C) : 25 rangées (dernière à 39 ≥ 15 + 23) tiennent le bloc de fin
+    /// réservé ; 26 (dernière à 34) le font passer sur une page neuve, à 249 mm.
+    #[test]
+    fn frontiere_b_c() {
+        assert_eq!(
+            paginer(&uns(25), &facture()).unwrap()[0].fin,
+            Some(Fin::Reserve)
+        );
+        assert_eq!(
+            paginer(&uns(26), &facture()),
+            Ok(vec![
+                page(0..26),
+                PagePlan {
+                    tableau: false,
+                    plancher: 128.0,
+                    fin: Some(Fin::PageNeuve(249.0)),
+                    section: true,
+                    ..page(26..26)
+                },
+            ])
+        );
+    }
+
+    /// Page 1 intermédiaire : 27 rangées (159 à 29) ; la 28ᵉ ouvre une page de suite, sous le
+    /// report, à 244, où le bloc de fin tient (A).
+    #[test]
+    fn capacite_de_la_page_1_intermediaire() {
+        let plan = paginer(&uns(27), &facture()).unwrap();
+        assert_eq!(plan.len(), 2);
+        assert_eq!(plan[0].blocs, 0..27);
+        assert!(
+            !plan[0].a_reporter,
+            "pas de report vers une page sans ligne (C)"
+        );
+        assert_eq!(plan[1].fin, Some(Fin::PageNeuve(249.0)));
+        assert_eq!(
+            paginer(&uns(28), &facture()),
+            Ok(vec![
+                PagePlan {
+                    a_reporter: true,
+                    ..page(0..27)
+                },
+                PagePlan {
+                    report: true,
+                    plancher: 120.0,
+                    fin: Some(Fin::Tasse),
+                    section: true,
+                    ..page(27..28)
+                },
+            ])
+        );
+    }
+
+    /// Page de suite : 44 rangées (244 à 29) ; 27 + 44 = 71 rangées remplissent deux pages et
+    /// renvoient le bloc de fin en page 3 (C) ; la 72ᵉ ouvre la page 3.
+    #[test]
+    fn capacite_d_une_page_de_suite() {
+        let plan = paginer(&uns(71), &facture()).unwrap();
+        assert_eq!(plan.len(), 3);
+        assert_eq!(plan[1].blocs, 27..71);
+        assert!(plan[1].report && !plan[1].a_reporter);
+        assert_eq!(plan[2].fin, Some(Fin::PageNeuve(249.0)));
+        let plan = paginer(&uns(72), &facture()).unwrap();
+        assert_eq!(plan.len(), 3);
+        assert_eq!(plan[1].blocs, 27..71);
+        assert!(plan[1].a_reporter);
+        assert_eq!(plan[2].blocs, 71..72);
+        assert_eq!(plan[2].fin, Some(Fin::Tasse));
+    }
+
+    /// Un bloc qui tient pile au pied reste ; d'une rangée de trop, il passe **entier** à la
+    /// page suivante (D2).
+    #[test]
+    fn bloc_insecable() {
+        let mut blocs = uns(25);
+        blocs.push(2); // 34 et 29 : tient pile
+        assert_eq!(paginer(&blocs, &facture()).unwrap()[0].blocs, 0..26);
+        let mut blocs = uns(25);
+        blocs.push(3); // 34, 29, 24 : passe entier
+        let plan = paginer(&blocs, &facture()).unwrap();
+        assert_eq!(plan[0].blocs, 0..25);
+        assert!(plan[0].a_reporter);
+        assert_eq!(plan[1].blocs, 25..26);
+        assert!(plan[1].report);
+    }
+
+    /// Frontière du plancher intermédiaire, sur `paginer` seule (D4) : plancher 29,0, la
+    /// rangée à 29 est admise (27 rangées en page 1) ; 29,5, refusée (26).
+    #[test]
+    fn frontiere_du_plancher_intermediaire() {
+        for (plancher_sans_section, attendu) in [(17.0, 27), (17.5, 26)] {
+            let g = Gabarit {
+                plancher_sans_section,
+                ..facture()
+            };
+            let plan = paginer(&uns(40), &g).unwrap();
+            assert_eq!(
+                plan[0].blocs,
+                0..attendu,
+                "plancher {}",
+                plancher_sans_section + 12.0
+            );
+        }
+    }
+
+    /// **Des blocs génériques, sans facture** (D3, décision de Guy du 2026-12-12) : toutes les
+    /// entrées du gabarit prennent des valeurs qui ne sont pas celles de la facture. Si
+    /// `paginer` lisait une constante de la facture (159, 249, 105, 27, 5…), ce plan, calculé à
+    /// la main, sortirait faux.
+    ///
+    /// Page 1 : rangées de 200 vers 18 (plancher 10 + 8), pas de 4. Blocs 0 (3 rangées : 200 à
+    /// 192), 1 (0), 2 (40 : 188 à 32) ; le bloc 3 (5 rangées : 28, 24, 20, 16) ne tient plus.
+    /// Page 2 : « Report » à 150, rangées dès 146 : bloc 3 (146 à 130) ; le bloc 4 (30 : 126 à
+    /// 10) ne tient plus. Page 3 : bloc 4 (146 à 30), bloc 5 (2 : 26, 22). Dernière rangée 22 :
+    /// ni 60 + 20 (A), ni 10 + 26 (B) : page 4, bloc de fin à 150 et section (C).
+    #[test]
+    fn blocs_generiques() {
+        let g = Gabarit {
+            pas: 4.0,
+            premiere_rangee: 200.0,
+            rangee_report: 150.0,
+            hauteur_report: 4.0,
+            plancher_sans_section: 10.0,
+            reserve_du_pied: 8.0,
+            plancher_avec_section: Some(60.0),
+            fin_sans_conditions: 20.0,
+            fin_avec_conditions: 26.0,
+            depart_fin_page_neuve: 150.0,
+        };
+        let generique = |blocs: std::ops::Range<usize>| PagePlan {
+            plancher: 18.0,
+            ..page(blocs)
+        };
+        assert_eq!(
+            paginer(&[3, 0, 40, 5, 30, 2], &g),
+            Ok(vec![
+                PagePlan {
+                    a_reporter: true,
+                    ..generique(0..3)
+                },
+                PagePlan {
+                    report: true,
+                    a_reporter: true,
+                    ..generique(3..4)
+                },
+                PagePlan {
+                    report: true,
+                    ..generique(4..6)
+                },
+                PagePlan {
+                    tableau: false,
+                    plancher: 86.0,
+                    fin: Some(Fin::PageNeuve(150.0)),
+                    section: true,
+                    ..generique(6..6)
+                },
+            ])
+        );
+        // Une page de suite vide offre 33 rangées (146 à 18) : 33 tient, 34 est refusé.
+        assert!(paginer(&[1, 33], &g).is_ok());
+        assert_eq!(
+            paginer(&[1, 34], &g),
+            Err(BlocTropHaut {
+                bloc: 1,
+                rangees: 34,
+                place: 33
+            })
+        );
+        // Sans section : (A) si la dernière rangée est au-dessus de 10 + 20.
+        let sans = Gabarit {
+            plancher_avec_section: None,
+            ..g
+        };
+        assert_eq!(
+            paginer(&[43], &sans),
+            Ok(vec![PagePlan {
+                plancher: 30.0,
+                fin: Some(Fin::Tasse),
+                ..generique(0..1)
+            }])
+        );
+    }
+
+    /// Un bloc de zéro rangée en fin de page reste sur la page : aucune page vide créée.
+    #[test]
+    fn bloc_de_zero_rangee_en_fin_de_page() {
+        let mut blocs = uns(27);
+        blocs.push(0);
+        let plan = paginer(&blocs, &facture()).unwrap();
+        assert_eq!(plan.len(), 2);
+        assert_eq!(plan[0].blocs, 0..28);
+        assert!(!plan[1].tableau);
+    }
+
+    /// D9 : un bloc de la hauteur exacte d'une page de suite (44) est accepté ; d'une rangée de
+    /// plus, refusé, le premier trop haut nommé. Un bloc de 28 rangées, trop haut pour la
+    /// page 1, laisse celle-ci vide, avec son « À reporter ».
+    #[test]
+    fn bloc_plus_haut_qu_une_page() {
+        let plan = paginer(&[44], &facture()).unwrap();
+        assert_eq!(plan[0].blocs, 0..0);
+        assert!(plan[0].a_reporter);
+        assert_eq!(plan[1].blocs, 0..1);
+        assert_eq!(
+            paginer(&[1, 45, 46], &facture()),
+            Err(BlocTropHaut {
+                bloc: 1,
+                rangees: 45,
+                place: 44
+            })
+        );
+    }
+
+    /// 200 blocs de 44 rangées : chaque bloc une fois, dans l'ordre ; nombre de pages borné.
+    #[test]
+    fn deux_cents_blocs_hauts() {
+        let plan = paginer(&vec![44; 200], &facture()).unwrap();
+        assert!(plan.len() <= 202, "{} pages", plan.len());
+        let poses: Vec<usize> = plan.iter().flat_map(|p| p.blocs.clone()).collect();
+        assert_eq!(poses, (0..200).collect::<Vec<_>>());
+        assert!(plan.last().unwrap().section);
+        assert_eq!(plan.iter().filter(|p| p.section).count(), 1);
+        assert_eq!(plan.iter().filter(|p| p.fin.is_some()).count(), 1);
+    }
+
+    /// Un avoir n'a pas de (B) : (A) si la dernière rangée est au-dessus de 15 + 15, sinon le
+    /// bloc de fin passe sur une page neuve, sans section.
+    #[test]
+    fn avoir_a_ou_c() {
+        assert_eq!(
+            paginer(&uns(26), &avoir()),
+            Ok(vec![PagePlan {
+                plancher: 30.0,
+                fin: Some(Fin::Tasse),
+                ..page(0..26)
+            }])
+        );
+        assert_eq!(
+            paginer(&uns(27), &avoir()),
+            Ok(vec![
+                page(0..27),
+                PagePlan {
+                    tableau: false,
+                    plancher: 38.0,
+                    fin: Some(Fin::PageNeuve(249.0)),
+                    ..page(27..27)
+                },
+            ])
+        );
+    }
+
+    /// Le pire bloc de fin (cinq lignes de récapitulatif, rappel de quatre lignes, conditions :
+    /// 15 + 23,5 + 18 + 8 = 64,5 mm) tient sur une page neuve, au-dessus de la section.
+    #[test]
+    fn pire_bloc_de_fin_sur_une_page_neuve() {
+        let g = Gabarit {
+            fin_sans_conditions: 56.5,
+            fin_avec_conditions: 64.5,
+            ..facture()
+        };
+        let plan = paginer(&uns(27), &g).unwrap();
+        assert_eq!(plan[1].fin, Some(Fin::PageNeuve(249.0)));
+        assert!(
+            249.0 + 5.0 >= plan[1].plancher,
+            "le bloc de fin tient sous l'en-tête court"
+        );
+    }
+}
+
 // ----- Lignes de séparation et ciseaux (SIX § 3.7) -----
 //
 // La directive (`docs/six-references/ig-qr-bill-v2.4-en.pdf`, § 3.7) : une QR-facture en
