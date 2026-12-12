@@ -5909,6 +5909,11 @@ audit-log-action-vat-return-settled = MWST-Abrechnung verbucht
 audit-log-action-vat-return-settlement-cancelled = Verbuchung der MWST-Abrechnung aufgehoben
 # Story tva4b-3 — RF-Referenz und zu zahlender Betrag einer eingereichten Abrechnung.
 audit-log-action-vat-return-payment-set = Referenz und zu zahlender Betrag der MWST-Abrechnung erfasst
+# Story tva4b-4 — die Zahlung einer Abrechnung, im Bankabgleich vorgeschlagen.
+audit-log-action-vat-return-paid = Zahlung der MWST-Abrechnung abgeglichen
+audit-log-action-vat-return-payment-cancelled = Abgleich der Zahlung der MWST-Abrechnung aufgehoben
+reconciliation-vat-payment-entry-description = Zahlung MWST { $start } – { $end }
+reconciliation-vat-refund-entry-description = Rückerstattung MWST { $start } – { $end }
 error-vat-rf-reference-invalid-format = Die RF-Referenz beginnt mit RF, gefolgt von zwei Prüfziffern, danach nur Buchstaben oder Ziffern.
 error-vat-rf-reference-invalid-length = Die RF-Referenz umfasst 5 bis 25 Zeichen, Leerzeichen nicht mitgezählt.
 error-vat-rf-reference-invalid-check-digits = Die Prüfziffern einer RF-Referenz liegen zwischen 02 und 98: Prüfen Sie die abgeschriebene Referenz.

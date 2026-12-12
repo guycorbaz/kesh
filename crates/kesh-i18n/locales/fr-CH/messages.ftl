@@ -6007,6 +6007,11 @@ audit-log-action-vat-return-settled = Décompte TVA comptabilisé
 audit-log-action-vat-return-settlement-cancelled = Comptabilisation du décompte TVA annulée
 # Story tva4b-3 — la référence RF et le montant à payer d'un décompte déposé.
 audit-log-action-vat-return-payment-set = Référence et montant à payer du décompte TVA enregistrés
+# Story tva4b-4 — le paiement d'un décompte proposé au rapprochement bancaire.
+audit-log-action-vat-return-paid = Paiement du décompte TVA rapproché
+audit-log-action-vat-return-payment-cancelled = Rapprochement du paiement du décompte TVA annulé
+reconciliation-vat-payment-entry-description = Paiement TVA { $start } – { $end }
+reconciliation-vat-refund-entry-description = Remboursement TVA { $start } – { $end }
 error-vat-rf-reference-invalid-format = La référence RF doit commencer par RF, suivi de deux chiffres de contrôle, puis de lettres ou de chiffres seulement.
 error-vat-rf-reference-invalid-length = La référence RF compte de 5 à 25 caractères, blancs non comptés.
 error-vat-rf-reference-invalid-check-digits = Les chiffres de contrôle d’une référence RF valent de 02 à 98 : vérifiez la référence recopiée.

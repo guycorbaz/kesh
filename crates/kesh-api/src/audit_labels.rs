@@ -267,6 +267,10 @@ pub const ACTIONS: &[&str] = &[
     "vat_return.document_added",
     "vat_return.draft_deleted",
     "vat_return.filed",
+    // Story tva4b-4 — le paiement d'un décompte rapproché d'une transaction
+    // bancaire, et l'annulation de ce rapprochement.
+    "vat_return.paid",
+    "vat_return.payment_cancelled",
     // Story tva4b-3 — la référence RF et le montant à payer confirmés.
     "vat_return.payment_set",
     // Story 84-4a — la réouverture d'un décompte déposé (motif aux `details`).

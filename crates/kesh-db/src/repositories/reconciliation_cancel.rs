@@ -47,6 +47,14 @@
 //! annulée, colonnes à `NULL`) n'a plus de propriétaire : il est classé
 //! écriture propre et contre-passé.
 //!
+//! **Le paiement d'une dette de TVA** (Story tva4b-4, #397) : l'écriture propre
+//! (banque ↔ compte de décompte) qu'écrit l'acceptation d'une proposition
+//! `vat_liability` est **désignée** par `payment_entry_id` d'une cible
+//! ([`super::vat_liabilities`]). Classée `Entry`, elle est précisée en
+//! [`ReconciliationKind::VatLiability`] après le verrou de l'exercice, se
+//! contre-passe comme une écriture propre, et son annulation retire le
+//! paiement de la cible — jamais un paiement orphelin.
+//!
 //! ⛔ **Le lien d'abord, la contre-passation ensuite.** Remettre
 //! `matched_entry_id` à `NULL` dans la même transaction, **avant** de
 //! contre-passer, fait disparaître le motif `MatchedBankTransaction` du socle —
@@ -66,10 +74,11 @@ use sqlx::{MySqlConnection, MySqlPool};
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
 use crate::errors::{DbError, SettlementCancelBlocker, map_db_error};
-use crate::repositories::journal_entries::CancellationDating;
+use crate::repositories::journal_entries::{CancellationDating, Lecture};
 use crate::repositories::settlement_cancellation::{
     SettlementCancelHit, settlement_entry_cancel_blocker,
 };
+use crate::repositories::vat_liabilities::{self, PayableFacts, VatLiabilityTarget};
 use crate::repositories::{
     audit_log, bank_transactions, invoice_settlements_write, journal_entries, supplier_invoices,
 };
@@ -96,6 +105,14 @@ pub enum ReconciliationKind {
     /// Story v017-3a) — ou un règlement fournisseur **détaché** de sa facture
     /// annulée.
     Entry,
+    /// Story tva4b-4 (AC-12, C-4-12) — une écriture propre (banque ↔ compte de
+    /// décompte) qui **paie** une dette envers l'administration fiscale : la
+    /// cible porte `payment_entry_id` = l'écriture. Mêmes motifs et même
+    /// contre-passation qu'[`Self::Entry`], puis le paiement retiré de la cible
+    /// ([`vat_liabilities::clear_payment_in_tx`]). Jamais rendu par
+    /// [`classify`] : précisé par [`refine_vat_liability`], **après** le verrou
+    /// de l'exercice.
+    VatLiability { target: VatLiabilityTarget },
 }
 
 impl ReconciliationKind {
@@ -106,7 +123,39 @@ impl ReconciliationKind {
             Self::SupplierSettlement { .. } => "supplier_settlement",
             Self::GroupedSettlement { .. } => "grouped_settlement",
             Self::Entry => "entry",
+            Self::VatLiability { .. } => "vat_liability",
         }
+    }
+}
+
+/// Précise une écriture propre (`Entry`) qui paie une cible de TVA en
+/// [`ReconciliationKind::VatLiability`] (Story tva4b-4, AC-13) ; tout autre
+/// genre est rendu tel quel. **Seul** site de la précision : [`cancel_in_tx`]
+/// l'appelle en lecture verrouillante **après** le verrou de l'écriture et de
+/// son exercice (étape 3 : rang 3 avant le rang 4 des décomptes, jamais
+/// l'inverse), [`entry_cancel_outlook`] et [`get_view`] en lecture ordinaire.
+/// `classify` ne lit pas `vat_returns` : il précéderait le verrou de
+/// l'exercice, dans l'ordre inverse de celui du dépôt des décomptes.
+async fn refine_vat_liability(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    entry_id: i64,
+    kind: ReconciliationKind,
+    lecture: Lecture,
+) -> Result<ReconciliationKind, DbError> {
+    match kind {
+        ReconciliationKind::Entry => Ok(
+            match vat_liabilities::find_by_payment_entry(conn, company_id, entry_id, lecture)
+                .await?
+            {
+                Some(target) => ReconciliationKind::VatLiability { target },
+                None => ReconciliationKind::Entry,
+            },
+        ),
+        ReconciliationKind::InvoiceSettlement { .. }
+        | ReconciliationKind::SupplierSettlement { .. }
+        | ReconciliationKind::GroupedSettlement { .. }
+        | ReconciliationKind::VatLiability { .. } => Ok(kind),
     }
 }
 
@@ -377,6 +426,8 @@ pub async fn entry_cancel_outlook(
     concerned: &BankTransaction,
 ) -> Result<CancelOutlook, DbError> {
     let kind = classify(conn, company_id, entry_id, false).await?;
+    // Story tva4b-4 (AC-13) — précision ordinaire (instantané de la vue).
+    let kind = refine_vat_liability(conn, company_id, entry_id, kind, Lecture::Conseil).await?;
     // Story 43-1a (AC7) — un règlement groupé n'est jamais un retrait seul : le
     // rang 0 ne s'applique pas ; ses motifs se lisent facture par facture.
     if let ReconciliationKind::GroupedSettlement { .. } = kind {
@@ -463,7 +514,9 @@ async fn entry_cancel_chain(
             )
             .await
         }
-        ReconciliationKind::Entry => {
+        // Story tva4b-4 (AC-12) — l'écriture d'un paiement de TVA est une
+        // écriture propre : mêmes motifs, même exemption étroite du rang 3.
+        ReconciliationKind::Entry | ReconciliationKind::VatLiability { .. } => {
             settlement_entry_cancel_blocker(
                 conn,
                 company_id,
@@ -491,6 +544,10 @@ pub struct ReconciliationView {
     pub supplier_invoice_number: Option<String>,
     /// Le numéro interne de cette facture (Story 33-1b, #926).
     pub internal_number: Option<String>,
+    /// Story tva4b-4 (AC-15) — les faits d'affichage de la cible d'un paiement
+    /// de TVA (genre `vat_liability`), lus dans le même instantané ; `None`
+    /// sinon.
+    pub vat_liability_facts: Option<PayableFacts>,
     /// Le premier motif qui refuse l'annulation, ou `None`.
     pub cancel_blocker: Option<SettlementCancelHit>,
     /// Story 34-11b (#972, AC-4b) — l'écriture est aussi rapprochée de
@@ -553,7 +610,11 @@ pub async fn get_view(
     };
     let (kind, invoice_number, supplier_invoice_number, internal_number) =
         if bt.status == BankTransactionStatus::Reconciled {
-            let kind = classify(&mut tx, company_id, matched_entry(&bt)?, false).await?;
+            let entry_id = matched_entry(&bt)?;
+            let kind = classify(&mut tx, company_id, entry_id, false).await?;
+            // Story tva4b-4 (AC-13) — précision ordinaire (instantané de la vue).
+            let kind =
+                refine_vat_liability(&mut tx, company_id, entry_id, kind, Lecture::Conseil).await?;
             match kind {
                 ReconciliationKind::InvoiceSettlement { invoice_id, .. } => {
                     let number = number_of(
@@ -586,13 +647,20 @@ pub async fn get_view(
                     .await?;
                     (Some(kind), None, number, interne)
                 }
-                ReconciliationKind::GroupedSettlement { .. } | ReconciliationKind::Entry => {
-                    (Some(kind), None, None, None)
-                }
+                ReconciliationKind::GroupedSettlement { .. }
+                | ReconciliationKind::Entry
+                | ReconciliationKind::VatLiability { .. } => (Some(kind), None, None, None),
             }
         } else {
             (None, None, None, None)
         };
+    // Story tva4b-4 (AC-15) — les faits de la cible d'un paiement de TVA.
+    let vat_liability_facts = match kind {
+        Some(ReconciliationKind::VatLiability { target }) => {
+            vat_liabilities::facts_of(&mut tx, company_id, target).await?
+        }
+        _ => None,
+    };
     let (grouped_invoices, grouped_difference_account_id) = match kind {
         Some(ReconciliationKind::GroupedSettlement { journal_entry_id }) => (
             super::grouped_settlements::view_members(&mut tx, company_id, journal_entry_id).await?,
@@ -634,6 +702,7 @@ pub async fn get_view(
         invoice_number,
         supplier_invoice_number,
         internal_number,
+        vat_liability_facts,
         cancel_blocker: outlook.blocker,
         unlink_only: outlook.unlink_only,
         grouped_invoices,
@@ -664,6 +733,9 @@ pub struct ReconciliationCancellation {
     /// `invoice_id` et `supplier_invoice_id` restent `None`) : le `kind` de la
     /// réponse de `POST …/cancel`.
     pub kind: ReconciliationKind,
+    /// Story tva4b-4 (AC-15) — les faits d'affichage de la cible d'un paiement
+    /// de TVA défait (genre `vat_liability`) ; `None` sinon.
+    pub vat_liability_facts: Option<PayableFacts>,
 }
 
 /// Annule le rapprochement de `bank_transaction_id` **dans une transaction
@@ -692,7 +764,11 @@ pub struct ReconciliationCancellation {
 ///    (facture → écriture) : même ordre que le geste appelé ;
 /// 3. verrou de l'écriture **et de son exercice** avant de juger — sans lui,
 ///    une clôture validée entre la lecture du rang 2 et la contre-passation
-///    passerait inaperçue (leçon de la revue de la 25-3-a-1) ;
+///    passerait inaperçue (leçon de la revue de la 25-3-a-1) ; puis (Story
+///    tva4b-4, AC-13) la précision d'une écriture propre qui paie une cible de
+///    TVA ([`refine_vat_liability`], lecture **verrouillante** de la ligne
+///    `vat_returns` par l'index de `payment_entry_id`) : l'exercice est tenu
+///    avant la ligne du décompte, dans l'ordre du dépôt des décomptes ;
 ///
 ///    3 bis. (Story 34-11b, #972) l'autre côté d'un virement, par une lecture
 ///    **ordinaire** après ce verrou : s'il existe, seul le lien est retiré
@@ -716,6 +792,11 @@ pub struct ReconciliationCancellation {
 ///    ([`CancellationDating::OriginDate`], Story 53-6a, #1674 : annuler puis
 ///    refaire un rapprochement ne fausse jamais deux exercices) ;
 ///
+///    6 ter. (Story tva4b-4, AC-14) pour le paiement d'une cible de TVA, le
+///    paiement retiré de la cible ([`vat_liabilities::clear_payment_in_tx`],
+///    ligne déjà tenue : aucun verrou neuf) — placé **avant** 6 bis dans le
+///    corps, qui reste la dernière acquisition de verrou ;
+///
 ///    6 bis. la revérification **verrouillante** du compte clos
 ///    ([`super::bank_accounts::recheck_open_locked_in_tx`], Story 29-4b, #651),
 ///    **dernière acquisition de verrou** : un partagé sur la ligne du compte,
@@ -724,7 +805,9 @@ pub struct ReconciliationCancellation {
 ///    **en gardant** `GET_LOCK`, si bien que les autres gestes de
 ///    réconciliation du même compte échouent pendant ce temps en
 ///    `ReconciliationAccountLocked` au bout du délai du verrou nommé ;
-/// 7. l'audit `reconciliation.cancelled`, par `NewAuditLogEntry::par(acteur, …)`.
+/// 7. l'audit `reconciliation.cancelled`, par `NewAuditLogEntry::par(acteur, …)`
+///    — précédé, pour le paiement d'une cible de TVA, de
+///    `vat_return.payment_cancelled` (constructeur de la cible).
 ///
 /// `acteur` est l'auteur du geste, clé d'API comprise : il est passé à
 /// l'annulation du règlement client ou fournisseur (délettrage, contre-passation
@@ -778,6 +861,7 @@ pub async fn cancel_in_tx(
             supplier_invoice_id: None,
             grouped_invoices: done.invoices,
             kind,
+            vat_liability_facts: None,
         });
     }
     if let ReconciliationKind::InvoiceSettlement { invoice_id, .. } = kind {
@@ -802,6 +886,13 @@ pub async fn cancel_in_tx(
     .await
     .map_err(map_db_error)?
     .ok_or(DbError::NotFound)?;
+
+    // (3, suite) Story tva4b-4 (AC-13, C-4-13) — la précision d'une écriture
+    //     propre qui paie une cible de TVA, par une lecture VERROUILLANTE
+    //     (`FOR UPDATE` par l'index de `payment_entry_id`), APRÈS le verrou de
+    //     l'exercice (rang 3 avant le rang 4 de l'ordre des décomptes) et avant
+    //     les motifs (3 bis), qui doivent voir le genre précisé.
+    let kind = refine_vat_liability(tx, company_id, entry_id, kind, Lecture::Verrouillante).await?;
 
     // Story 28-4a (#642, W9) — compte clos : lecture non verrouillante APRÈS
     // (3), avant les motifs de (4) — « aucune lecture non verrouillante avant
@@ -967,7 +1058,10 @@ pub async fn cancel_in_tx(
                 "dé-rapprochement : un règlement groupé n'atteint pas l'étape (6)".into(),
             ));
         }
-        ReconciliationKind::Entry => {
+        // Story tva4b-4 (AC-14) — le paiement d'une cible de TVA : la MÊME
+        // contre-passation qu'une écriture propre ; le paiement est retiré de
+        // la cible à l'étape (6 ter).
+        ReconciliationKind::Entry | ReconciliationKind::VatLiability { .. } => {
             // Story 35-8a2 (#431) : la contre-passation d'une écriture rapprochée
             // seule porte la clé du dé-rapprochement, quand il en a une.
             let reversal = journal_entries::reverse_in_tx(
@@ -981,6 +1075,23 @@ pub async fn cancel_in_tx(
             (Some(reversal.entry.id), None, None)
         }
     };
+
+    // (6 ter) Story tva4b-4 (AC-14) — le paiement retiré de la cible (la ligne
+    //     est déjà tenue par la précision verrouillante : aucun verrou neuf),
+    //     AVANT la revérification (6 bis), qui reste la dernière acquisition de
+    //     verrou. Rien pour un retrait seul : l'écriture reste rapprochée de
+    //     l'autre côté (inatteignable pour un paiement de TVA, mais gardé).
+    let paid_target = match kind {
+        ReconciliationKind::VatLiability { target } if !unlink_only => Some(target),
+        ReconciliationKind::InvoiceSettlement { .. }
+        | ReconciliationKind::SupplierSettlement { .. }
+        | ReconciliationKind::GroupedSettlement { .. }
+        | ReconciliationKind::Entry
+        | ReconciliationKind::VatLiability { .. } => None,
+    };
+    if let Some(target) = paid_target {
+        vat_liabilities::clear_payment_in_tx(tx, company_id, target, entry_id).await?;
+    }
 
     // (6 bis) Story 29-4b (#651, W9, AC6) — revérification VERROUILLANTE du
     //     compte clos (`closed_on` seul, jamais `archived`), en DERNIÈRE
@@ -1031,6 +1142,35 @@ pub async fn cancel_in_tx(
     //     règlement fournisseur (Story 30-1a, AC-a5), `supplierInvoiceId` est
     //     posé, `invoiceId` et `settlementId` restent nuls — contrat additif ;
     //     le geste appelé écrit `supplier_invoice.settlement_cancelled`.
+    //     Story tva4b-4 (AC-14) : pour le paiement d'une cible de TVA,
+    //     `vat_return.payment_cancelled` d'abord (constructeur de la cible, clés
+    //     en `snake_case`, C-4-19), puis celle-ci, qui porte la clé additive
+    //     `vatLiabilityTarget` (`null` pour les autres genres).
+    if let Some(target) = paid_target {
+        audit_log::insert_in_tx(
+            tx,
+            target.payment_cancelled_audit_entry(
+                acteur.user_id,
+                acteur.api_key_id,
+                serde_json::json!({
+                    "bank_transaction_id": bank_transaction_id,
+                    "payment_entry_id": entry_id,
+                    "reversal_journal_entry_id": reversal_journal_entry_id,
+                }),
+            ),
+        )
+        .await?;
+    }
+    let vat_liability_target = match kind {
+        ReconciliationKind::VatLiability { target } => Some(serde_json::json!({
+            "kind": target.code(),
+            "id": target.id(),
+        })),
+        ReconciliationKind::InvoiceSettlement { .. }
+        | ReconciliationKind::SupplierSettlement { .. }
+        | ReconciliationKind::GroupedSettlement { .. }
+        | ReconciliationKind::Entry => None,
+    };
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -1046,6 +1186,7 @@ pub async fn cancel_in_tx(
                 "invoiceId": invoice_id,
                 "settlementId": settlement_id,
                 "supplierInvoiceId": supplier_invoice_id,
+                "vatLiabilityTarget": vat_liability_target,
                 "amount": bt.amount,
                 "wasPreviouslyRejected": bt.auto_match_rejected_at.is_some(),
             })),
@@ -1075,6 +1216,16 @@ pub async fn cancel_in_tx(
     }
 
     let bank_transaction = find(tx, company_id, bank_transaction_id, false).await?;
+    // Story tva4b-4 (AC-15) — les faits de la cible, pour la réponse.
+    let vat_liability_facts = match kind {
+        ReconciliationKind::VatLiability { target } => {
+            vat_liabilities::facts_of(tx, company_id, target).await?
+        }
+        ReconciliationKind::InvoiceSettlement { .. }
+        | ReconciliationKind::SupplierSettlement { .. }
+        | ReconciliationKind::GroupedSettlement { .. }
+        | ReconciliationKind::Entry => None,
+    };
     Ok(ReconciliationCancellation {
         bank_transaction,
         reversal_journal_entry_id,
@@ -1082,6 +1233,7 @@ pub async fn cancel_in_tx(
         supplier_invoice_id,
         grouped_invoices: Vec::new(),
         kind,
+        vat_liability_facts,
     })
 }
 

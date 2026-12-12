@@ -5915,6 +5915,11 @@ audit-log-action-vat-return-settled = VAT return posted
 audit-log-action-vat-return-settlement-cancelled = VAT return posting cancelled
 # Story tva4b-3 — RF reference and amount to pay of a filed return.
 audit-log-action-vat-return-payment-set = VAT return payment reference and amount recorded
+# Story tva4b-4 — the payment of a return, proposed in bank reconciliation.
+audit-log-action-vat-return-paid = VAT return payment reconciled
+audit-log-action-vat-return-payment-cancelled = VAT return payment reconciliation cancelled
+reconciliation-vat-payment-entry-description = VAT payment { $start } – { $end }
+reconciliation-vat-refund-entry-description = VAT refund { $start } – { $end }
 error-vat-rf-reference-invalid-format = An RF reference starts with RF, followed by two check digits, then letters or digits only.
 error-vat-rf-reference-invalid-length = An RF reference has 5 to 25 characters, spaces not counted.
 error-vat-rf-reference-invalid-check-digits = The check digits of an RF reference range from 02 to 98: check the reference you copied.
