@@ -870,6 +870,9 @@ terminé.
   (un seul instantané) : `find_by_id` générique sur `&mut *tx` rendait le futur du handler non `Send`.
 - **C-1-26** — Le texte de `error-vat-return-not-filed` (84-6a, quatre locales) est généralisé : « Ce décompte n'est
   pas déposé en l'état : joindre une pièce ou comptabiliser ne se fait que sur un décompte déposé. » (même clé).
+  *(Annoté le 2026-12-12 : périmé — la revue de tva4b-1 (L4) a séparé les messages de la pièce et de la
+  comptabilisation, puis C-0-20 de l'epic TVA-4b, à l'intégration de tva4b-3, a donné un message par route ;
+  ce texte n'existe plus.)*
 - **C-1-27** — Les tests 13 (recodage refusé, page du recodage) passent par HTTP, dans
   `vat_return_settlement_e2e.rs` (`ecriture_en_lecture_seule`), non dans `kesh-db` : le montage des codes TVA et de
   l'année y existe ; le test 26 (aller-retour) et le test de la sauvegarde antérieure sont dans

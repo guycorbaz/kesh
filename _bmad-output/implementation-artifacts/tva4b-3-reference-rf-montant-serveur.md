@@ -877,6 +877,9 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-84b/e84b3/` (`core-rouge`, `core-1`,
 - **C-3-24** — Le message de `409 VAT_RETURN_NOT_FILED` (C-1-26, « joindre une pièce ou comptabiliser ») n'est
   pas récrit pour nommer le paiement : il reste vrai (le décompte n'est pas déposé), et le fichier appartient
   à tva4b-1. Alternative : l'étendre (quatre locales). Réversible.
+  *(Annoté le 2026-12-12 : remplacé par C-0-20 de l'epic TVA-4b, décidé à l'intégration de tva4b-3 — un message
+  par route, dont `error-vat-return-not-filed-payment` pour le paiement ; le texte de C-1-26 cité ici n'existe
+  plus.)*
 - **C-3-25** — Les montants des `params` des notices, de la proposition et de la trace s'écrivent à deux
   décimales (`montant_en_texte`, zéro sans signe) ; le détail rend la colonne à quatre décimales (inchangé).
 - **C-3-26** — Groupement des milliers de `montants_du_texte` : le **même** séparateur dans tout le nombre

@@ -2320,7 +2320,7 @@ pub(crate) fn vat_line_db_refusal(
 /// La route qui refuse un décompte non déposé
 /// ([`AppError::VatReturnNotFiled`]) : une liste fermée, qui choisit le
 /// message ; le code (`VAT_RETURN_NOT_FILED`), le statut et les `details` ne
-/// changent pas (intégration de tva4b-3, C-0-20).
+/// changent pas (intégration de tva4b-3, C-0-20 de l'epic TVA-4b).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteNonDepose {
     /// `POST /vat-returns/{id}/documents` : une pièce ne se joint pas à un
@@ -9867,7 +9867,7 @@ mod tests {
         );
     }
 
-    /// Intégration de tva4b-3 (C-0-20) — `VAT_RETURN_NOT_FILED` : même code,
+    /// Intégration de tva4b-3 (C-0-20 de l'epic TVA-4b) — `VAT_RETURN_NOT_FILED` : même code,
     /// même statut, mêmes `details` sur les trois routes, un message par route.
     #[tokio::test]
     async fn non_depose_un_message_par_route() {

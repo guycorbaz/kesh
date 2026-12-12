@@ -363,7 +363,7 @@ async fn t12_refus_dans_l_ordre(pool: MySqlPool) {
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_NOT_FILED"), "{b}");
     assert_eq!(b["error"]["details"]["status"], "draft");
     // Le message du paiement ne parle ni de pièce ni de comptabilisation
-    // (intégration de tva4b-3, C-0-20).
+    // (intégration de tva4b-3, C-0-20 de l'epic TVA-4b).
     assert_eq!(
         b["error"]["message"],
         "Ce décompte est un brouillon : sa référence de paiement et son montant se posent une fois déposé.",
