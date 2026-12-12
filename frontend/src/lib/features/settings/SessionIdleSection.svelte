@@ -27,7 +27,10 @@
 	let rememberEnabled = $state(true);
 	let daysValue = $state('');
 	let daysError = $state('');
+	/** Erreur de la durée d'inactivité (saisie invalide), sous son champ. */
 	let error = $state('');
+	/** Erreur du formulaire entier (conflit de version, refus du serveur), sous les deux groupes. */
+	let formError = $state('');
 	let loadError = $state('');
 	let submitting = $state(false);
 
@@ -76,6 +79,7 @@
 		const n = parsed(value, settings.min, settings.max);
 		const days = parsed(daysValue, settings.rememberDaysMin, settings.rememberDaysMax);
 		error = '';
+		formError = '';
 		daysError = '';
 		if (n === null) {
 			error = i18nMsg(
@@ -114,20 +118,20 @@
 			if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				try {
 					apply(await fetchSessionSettings());
-					error = i18nMsg(
+					formError = i18nMsg(
 						'settings-session-conflict',
 						'Conflit de version — les données ont été rechargées, réessayez.',
 					);
 				} catch {
-					error = i18nMsg(
+					formError = i18nMsg(
 						'settings-session-conflict-reload-failed',
 						'Conflit de version et rechargement impossible — rechargez la page.',
 					);
 				}
 			} else if (isApiError(err)) {
-				error = err.message;
+				formError = err.message;
 			} else {
-				error = i18nMsg('common-error', 'Erreur inattendue');
+				formError = i18nMsg('common-error', 'Erreur inattendue');
 			}
 		} finally {
 			submitting = false;
@@ -158,7 +162,10 @@
 					inputmode="numeric"
 					class="w-24"
 					bind:value
-					oninput={() => (error = '')}
+					oninput={() => {
+						error = '';
+						formError = '';
+					}}
 					aria-invalid={error ? 'true' : undefined}
 					data-testid="settings-session-idle-input"
 				/>
@@ -207,7 +214,10 @@
 						inputmode="numeric"
 						class="w-24"
 						bind:value={daysValue}
-						oninput={() => (daysError = '')}
+						oninput={() => {
+							daysError = '';
+							formError = '';
+						}}
 						aria-invalid={daysError ? 'true' : undefined}
 						data-testid="settings-session-remember-days-input"
 					/>
@@ -230,6 +240,11 @@
 					</p>
 				{/if}
 			</div>
+			{#if formError}
+				<p class="text-xs text-destructive" role="alert" data-testid="settings-session-idle-error">
+					{formError}
+				</p>
+			{/if}
 			<Button type="submit" size="sm" disabled={submitting} data-testid="settings-session-save">
 				{i18nMsg('common-save', 'Enregistrer')}
 			</Button>

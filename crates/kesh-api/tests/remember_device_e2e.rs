@@ -614,11 +614,13 @@ async fn refresh_refuse_apres_l_echeance_absolue(pool: MySqlPool) {
     assert_eq!(refresh_raw(&app, &rt).await.status(), 401);
 }
 
-/// T-8 (AC 4) — N = 1 minute : la session marquée, laissée deux minutes sans
-/// activité, passe encore ; l'ordinaire, non.
+/// T-8 (AC 5) — N = 1 minute : la ligne marquée porte l'échéance absolue (D), non
+/// l'échéance d'inactivité N ; le jeton d'accès et le renouvellement passent.
+/// (Rien ne vieillit ici : la preuve d'un jeton marqué qui passe l'inactivité est T-1
+/// et T-6.)
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn session_marquee_survit_a_l_inactivite(pool: MySqlPool) {
-    let uid = create_user(&pool, "lena", Role::Comptable).await;
+async fn la_ligne_marquee_porte_l_echeance_absolue_et_non_n(pool: MySqlPool) {
+    create_user(&pool, "lena", Role::Comptable).await;
     let app = spawn_app(pool.clone()).await;
     change(
         &pool,
@@ -635,11 +637,32 @@ async fn session_marquee_survit_a_l_inactivite(pool: MySqlPool) {
     assert!(exp > Utc::now().naive_utc() + TimeDelta::days(29));
     assert_eq!(me_status(&app, &at).await, 200);
     assert_eq!(refresh_raw(&app, &rt).await.status(), 200);
-    // Contrôle négatif : un jeton ordinaire à `idle_exp` passée est refusé.
-    assert_eq!(
-        me_status(&app, &forge(uid, "Comptable", -120, false)).await,
-        401
-    );
+}
+
+/// M1 de la revue P2 — deux connexions marquées à la suite donnent **une** entrée
+/// d'audit (une par utilisateur et par période de 15 minutes) ; les deux sessions
+/// sont créées. Un autre utilisateur a la sienne ; passé 15 minutes, une nouvelle
+/// entrée s'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn connexions_marquees_en_boucle_une_seule_entree_d_audit(pool: MySqlPool) {
+    create_user(&pool, "rita", Role::Comptable).await;
+    create_user(&pool, "sam", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_, rt1, _, _) = login(&app, "rita", Some(true)).await;
+    let (_, rt2, _, _) = login(&app, "rita", Some(true)).await;
+    assert!(row(&pool, &rt1).await.1 && row(&pool, &rt2).await.1);
+    assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 1);
+    login(&app, "sam", Some(true)).await;
+    assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 2);
+    sqlx::query(
+        "UPDATE audit_log SET created_at = created_at - INTERVAL 16 MINUTE \
+         WHERE action = 'auth.remember_device_login'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    login(&app, "rita", Some(true)).await;
+    assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 3);
 }
 
 /// T-3b (AC 3d, M18) — le battement d'un cookie qui n'est pas celui de

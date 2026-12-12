@@ -188,6 +188,8 @@ describe('SessionIdleSection — « rester connecté » (Story 2067a, AC 10)', (
 		await fireEvent.click(getByTestId('settings-session-save'));
 		const err = await findByTestId('settings-session-idle-error');
 		expect(err.textContent).toContain('Conflit de version');
+		// Le conflit est celui du formulaire : la durée d'inactivité n'y est pour rien.
+		expect(getByTestId('settings-session-idle-input').getAttribute('aria-invalid')).toBeNull();
 		expect((getByTestId('settings-session-remember-days-input') as HTMLInputElement).value).toBe(
 			'12',
 		);

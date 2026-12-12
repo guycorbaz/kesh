@@ -75,14 +75,22 @@ test.describe('Réglages « rester connecté » (2067a)', () => {
 
 		// Dans les bornes : enregistré, et relu après rechargement.
 		await duree.fill('7');
+		const putDuree = page.waitForResponse(
+			(r) => r.url().includes('/admin/session-settings') && r.request().method() === 'PUT',
+		);
 		await page.getByTestId('settings-session-save').click();
+		expect((await putDuree).ok()).toBeTruthy();
 		await expect(page.getByTestId('settings-session-remember-days-error')).toHaveCount(0);
 		await page.reload();
 		await expect(page.getByTestId('settings-session-remember-days-input')).toHaveValue('7');
 
 		// Couper l'interrupteur.
 		await page.getByTestId('settings-session-remember-enabled').uncheck();
+		const putInterrupteur = page.waitForResponse(
+			(r) => r.url().includes('/admin/session-settings') && r.request().method() === 'PUT',
+		);
 		await page.getByTestId('settings-session-save').click();
+		expect((await putInterrupteur).ok()).toBeTruthy();
 		await page.reload();
 		await expect(page.getByTestId('settings-session-remember-enabled')).not.toBeChecked();
 	});

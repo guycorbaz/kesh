@@ -1,6 +1,7 @@
 //! Story v0172-session (0.17.3, #876, CR #891) — dépôt du singleton système
 //! `_kesh_installation_settings` : les réglages de l'installation faits dans
-//! l'interface, aujourd'hui la seule durée d'inactivité de la session.
+//! l'interface : la durée d'inactivité de la session et, depuis la story 2067a, le
+//! réglage « rester connecté » (interrupteur et durée maximale).
 //!
 //! Table **système** (comme `_kesh_version` et `_kesh_backup_schedule`) : hors
 //! de `TABLES_TO_TRUNCATE`, donc jamais exportée dans un `.keshbackup`, jamais
@@ -11,9 +12,9 @@
 //!
 //! Verrou optimiste où `version == 0` désigne « aucune ligne » : `INSERT`
 //! (une ligne apparue entre-temps ⇒ conflit) ; `version ≥ 1` : `UPDATE …
-//! WHERE version = ?`. Le seul écrivain, [`update_session_idle_minutes`],
-//! écrit l'audit `admin.session_settings_updated` (`before` / `after`) dans la
-//! même transaction ; une valeur inchangée n'écrit rien (ni ligne, ni audit,
+//! WHERE version = ?`. Le seul écrivain, [`update_settings`], écrit l'audit
+//! `admin.session_settings_updated` (`before` / `after`) dans la même
+//! transaction ; une valeur inchangée n'écrit rien (ni ligne, ni audit,
 //! ni version), comme `backup_schedule::update_settings`.
 
 use sqlx::MySqlPool;
