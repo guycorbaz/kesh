@@ -1,6 +1,6 @@
 # Story tva4b-2 — L'écriture de décompte dans la concordance et comme pièce
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-4b-comptabiliser`
 (tête 61cf2ecb7, kickoff ; le code de `crates/`, `frontend/` et `docs/` y est celui de 75f6a73c5 : Epics 81, 82,
@@ -804,8 +804,8 @@ mouvement, trié « sans effet ».
   dépôt, comptabilisation à une date, annulation), employé par `vat_concordance_e2e.rs` et
   `journal_entry_documents_e2e.rs`, plus `common::tva::setup_avec_documents`. Les helpers de même objet de
   `vat_return_settlement_e2e.rs` (tva4b-1) **ne sont pas** remplacés (fichier d'une autre story, risque de conflit avec
-  tva4b-3) : doublon de test assumé, à reprendre à la story de solde (tracé au registre des issues de l'orchestrateur,
-  entrée 10).
+  tva4b-3) : doublon de test assumé, à reprendre à la story de solde (texte d'issue prêt, non ouvert : entrée 10
+  du registre de l'orchestrateur).
 - **E-3** (garde de source `aucune_jointure_a_un_document` de 83-3a) : la lecture neuve nomme `c.journal_entry_id`
   (colonne de l'historique), que la garde prenait pour une clé de document. La garde retire la constante des branches
   du code examiné et exige qu'elle ne nomme que cette clé et l'historique.
@@ -985,3 +985,10 @@ rougit que sous M5). `kesh-db`, `kesh-report`, `kesh-api` : tests écrits avec l
   le doublon E-2 est un texte d'issue prêt au registre de l'orchestrateur (entrée 10), **non encore ouvert sur
   GitHub**. **L2** (`expect` motivé en production, invariant tenu par `liste_fermee!`) : laissé tel quel, remède
   facultatif. Une passe ciblée relit cette entrée (règle : une passe qui rend un MEDIUM appelle une passe de plus).
+- 2026-12-12 — **Revue de code P3** (passe ciblée sur `bb3349130`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW — **boucle
+  close** (aucun finding au-dessus de LOW ; les corrections ne touchent que la fiche). Annotations de l'orchestrateur :
+  **L1** — dans l'entrée « Revue de code P1 », « (lot relu par une passe ciblée) » était écrit avant toute passe : la
+  relecture indépendante de ce lot est la revue P2 (`9f551d3b6`) ; texte d'origine laissé tel quel. **L2** — le code de
+  sortie de clippy cité à l'entrée P2 se lit dans `e84b2/clippy-p1.out` (`CLIPPY_EXIT=0`), non dans `clippy-p1.log`.
+  **L3** — E-2 dit désormais « texte d'issue prêt, non ouvert ». Tendance de la revue : P1 complète (modèle A) 0/0/0/6 →
+  P2 ciblée 0/0/1/3 → P3 ciblée 0/0/0/3. Statut `done`.
