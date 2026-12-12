@@ -1,3 +1,4 @@
+# last_updated: 2026-12-12 (2067a : développement terminé, en review ; gate complet et E2E complet à jouer ; refs #2067)
 # last_updated: 2026-12-11 (102-1 close et fusionnée dans l'Epic 102 : les quatre stories sont done ; gate d'epic à jouer ; refs #2042)
 # last_updated: 2026-12-10 (Epic 102 ouvert : correctifs v0.26.1, trois stories en backlog, fiches sur leurs branches ; refs #2042, #1924, #1961)
 # last_updated: 2026-12-08 (Epic 95 : 95-5 et 95-2 done, 95-6 et 95-1 au gate, 95-4 solde validée P1 remédiée ; refs #1950, #1951, #1877)
@@ -1680,5 +1681,5 @@ development_status:
   epic-103-retrospective: optional
   # Story isolée 2067 — « Rester connecté sur cet appareil » (CR #2067, décision de Guy du 2026-12-12) ; milestone v0.27.0 ; migration (release `b`).
   2067-rester-connecte: superseded  # 2026-12-12 découpée en 2067a et 2067b (décision de Guy) ; validation P1 0/1/11/9 remédiée
-  2067a-rester-connecte-serveur: ready-for-dev  # 2026-12-12 validation terminée en 5 passes (Opus 0/1/11/9, Sonnet 0/0/2/11, Opus 0/0/3/6, Sonnet 0/0/2/10, Haiku ciblée 0/0/0/1) ; migration, backend, réglage de l'administrateur à l'écran, bouton « Continuer ma session », manuel d'administration ; v0.27.0 ; validation P4 0/0/2/10 remédiée, passe ciblée à lancer
+  2067a-rester-connecte-serveur: review  # 2026-12-12 développement terminé (gates ciblés lus, mutations M1-M19 : 26 rouges sur 26, captures, deux specs E2E vertes ; gate et E2E complets à jouer) ; validation terminée en 5 passes (Opus 0/1/11/9, Sonnet 0/0/2/11, Opus 0/0/3/6, Sonnet 0/0/2/10, Haiku ciblée 0/0/0/1) ; migration, backend, réglage de l'administrateur à l'écran, bouton « Continuer ma session », manuel d'administration ; v0.27.0 ; validation P4 0/0/2/10 remédiée, passe ciblée à lancer
   2067b-rester-connecte-case: ready-for-dev  # 2026-12-12 case de l'écran de connexion, E2E, manuel utilisateur ; sans migration, v0.27.0 ou v0.27.1 ; dépend de 2067a ; validation terminée en 4 passes
