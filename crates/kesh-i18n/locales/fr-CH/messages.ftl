@@ -1135,6 +1135,7 @@ credit-note-pdf-error-contact-missing = Le contact lié à l'avoir est introuvab
 
 # Commons
 common-loading = Chargement…
+common-actions = Actions
 common-previous = Précédent
 common-next = Suivant
 common-pagination = Pagination
@@ -3634,6 +3635,7 @@ credit-notes-col-status = Statut
 credit-notes-col-total = Total HT
 # Story 90-1 (#1874) : la liste des avoirs et le pied du détail (valeurs de `invoice-detail-total-ttc`).
 credit-notes-col-total-ttc = Total TTC
+credit-notes-view-aria = Voir l’avoir { $ref }
 credit-notes-col-unit-price = Prix unitaire
 credit-notes-col-vat = TVA %
 credit-notes-confirm-body = Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?
@@ -3771,6 +3773,7 @@ payment-batches-col-date = Exécution
 payment-batches-col-id = Lot
 payment-batches-col-status = Statut
 payment-batches-col-total = Total
+payment-batches-view-aria = Voir le lot { $ref }
 payment-batches-confirm = Confirmer le lot
 payment-batches-confirm-hint = Une fois le virement exécuté dans votre e-banking, confirmez pour comptabiliser les règlements.
 payment-batches-confirm-title = Confirmer le règlement

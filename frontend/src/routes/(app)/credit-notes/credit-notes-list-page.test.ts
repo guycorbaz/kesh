@@ -16,7 +16,8 @@ import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
 }));
 const listMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/credit-notes/credit-notes.api', () => ({

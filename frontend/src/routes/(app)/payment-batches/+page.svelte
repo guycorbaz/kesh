@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { Eye } from '@lucide/svelte';
+	import { IconLink } from '$lib/components/ui/icon-link';
 	import {
 		createPaymentBatch,
 		listPaymentBatches,
@@ -102,6 +104,15 @@
 			loading = false;
 		}
 	});
+
+	/**
+	 * Story 98-8 (#2062) — toute la ligne s'ouvre à la souris ; au clavier, par son lien « Voir ».
+	 * Un clic sur ce lien lui appartient : sinon Ctrl+clic ouvrirait un onglet ET quitterait la liste.
+	 */
+	function openFromRow(e: MouseEvent, id: number): void {
+		if (e.target instanceof Element && e.target.closest('a, button')) return;
+		void goto(`/payment-batches/${id}`);
+	}
 
 	function toggle(id: number) {
 		const next = new Set(fSelected);
@@ -336,6 +347,7 @@
 				<th class="py-2">{i18nMsg('payment-batches-col-date', "Exécution")}</th>
 				<th class="py-2">{i18nMsg('payment-batches-col-status', 'Statut')}</th>
 				<th class="py-2 text-right">{i18nMsg('payment-batches-col-total', 'Total')}</th>
+				<th class="py-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -343,7 +355,7 @@
 				<tr
 					class="cursor-pointer border-b hover:bg-surface-hover"
 					data-testid="payment-batch-row"
-					onclick={() => goto(`/payment-batches/${b.id}`)}
+					onclick={(e: MouseEvent) => openFromRow(e, b.id)}
 				>
 					<td class="py-2 font-mono">#{b.id}</td>
 					<!-- Story v0171 (#871) : date en forme suisse. -->
@@ -370,6 +382,19 @@
 						{/if}
 					</td>
 					<td class="py-2 text-right">{formatBatchTotal(b.totalAmount)}</td>
+					<td class="py-2">
+						<div class="flex justify-end">
+							<IconLink
+								href={`/payment-batches/${b.id}`}
+								label={i18nMsg('payment-batches-view-aria', 'Voir le lot { $ref }', {
+									ref: `#${b.id}`,
+								})}
+								data-testid="payment-batch-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+						</div>
+					</td>
 				</tr>
 			{/each}
 		</tbody>
