@@ -12,7 +12,7 @@ Le \emph{bootstrap} crée seulement une \textbf{company provisoire} (placeholder
 \begin{enumerate}
     \item Démarrer la stack (\keshcommand{docker compose up -d}) \textbf{sans} renseigner \keshpath{KESH\_ADMIN\_*} dans \keshpath{.env}, et seulement après avoir protégé le premier accès (\S\ref{sec:fermer-acces}).
     \item Sur la machine elle-même, ouvrir \keshpath{http://localhost:8080} dans un navigateur. L'écran « \textbf{Bienvenue dans Kesh} » apparaît automatiquement.
-    \item Saisir un nom d'utilisateur (ex. \keshcommand{admin}), un mot de passe fort (≥ 12 caractères) et sa confirmation.
+    \item Saisir un nom d'utilisateur (ex. \keshcommand{admin}), un mot de passe fort (au moins la longueur réglée, 12 par défaut) et sa confirmation.
     \item Cliquer sur « \textbf{Créer le compte administrateur} ».
     \item Le wizard d'onboarding démarre automatiquement (langue, mode, coordonnées de la société, banque).
     \item Ensuite seulement, ouvrir l'accès par le proxy HTTPS (\S\ref{sec:servir-https}).

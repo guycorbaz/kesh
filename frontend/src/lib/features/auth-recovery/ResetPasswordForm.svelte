@@ -5,6 +5,10 @@
 	import { resetPassword } from './auth-recovery.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import {
+		passwordPolicy,
+		isPasswordLongEnough,
+	} from '$lib/shared/utils/password-policy.svelte';
 	import { CheckCircle2, Clock, LinkIcon, WifiOff, XCircle } from '@lucide/svelte';
 
 	// Story 17-4d (T-D3 / AC18) — formulaire de pose du nouveau mot de passe.
@@ -23,10 +27,10 @@
 	const hintId = `reset-password-hint-${uid}`;
 	const errorZoneId = `reset-error-${uid}`;
 
-	// Le backend impose ≥ 12 chars (KESH_PASSWORD_MIN_LENGTH défaut). Hardcode
-	// assumé, même limitation documentée que SetupForm (ECH1-4 v011-5, fix v0.2
-	// via endpoint config public) — le backend re-valide (400 VALIDATION_ERROR).
-	const MIN_PASSWORD = 12;
+	// #2069 — longueur minimale RÉGLÉE sur le serveur (KESH_PASSWORD_MIN_LENGTH),
+	// lue dans `GET /health` ; 12 (le défaut) tant que le serveur n'a pas répondu.
+	// Le backend re-valide (400 VALIDATION_ERROR).
+	let min = $derived(passwordPolicy.passwordMinLength);
 
 	let password = $state('');
 	let passwordConfirm = $state('');
@@ -41,7 +45,7 @@
 	let invalidLink = $derived(token === null || token.trim() === '' || rejectedToken);
 
 	// Unicode-safe : code points, pas UTF-16 units (calque SetupForm ECH1-3).
-	let passwordValid = $derived([...password].length >= MIN_PASSWORD);
+	let passwordValid = $derived(isPasswordLongEnough(password, min));
 	let passwordMatch = $derived(password === passwordConfirm);
 	let formValid = $derived(passwordValid && passwordMatch);
 
@@ -70,7 +74,7 @@
 					// Message backend localisé (politique de mot de passe).
 					errorMessage =
 						err.message ||
-						i18nMsg('auth-recovery-password-min', 'Au moins 12 caractères.');
+						i18nMsg('auth-recovery-password-min', 'Au moins { $min } caractères.', { min });
 					errorIcon = 'validation';
 				} else if (err.code === 'NETWORK_ERROR' || err.code === 'TIMEOUT') {
 					errorMessage = i18nMsg(
@@ -197,7 +201,7 @@
 					aria-invalid={password.length > 0 && !passwordValid}
 				/>
 				<span id={hintId} class="text-xs text-muted-foreground">
-					{i18nMsg('auth-recovery-password-min', 'Au moins 12 caractères.')}
+					{i18nMsg('auth-recovery-password-min', 'Au moins { $min } caractères.', { min })}
 				</span>
 			</div>
 

@@ -111,6 +111,28 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 				expect(queryByTestId('session-idle-warning')).toBeNull();
 			});
 		}
+		// #2069 (AC-10) : le layout racine alimente la politique de mot de passe depuis
+		// `/health`, en 200 comme en 503 (le corps est lu quel que soit le statut).
+		for (const [nom, ok, status] of [
+			['200', true, 200],
+			['503', false, 503],
+		] as const) {
+			it(`/health ${nom} : passwordMinLength du corps → store`, async () => {
+				const { passwordPolicy } = await import('$lib/shared/utils/password-policy.svelte');
+				passwordPolicy.setPasswordMinLength(12);
+				vi.stubGlobal(
+					'fetch',
+					vi.fn().mockResolvedValue({
+						ok,
+						status,
+						json: () => Promise.resolve({ db: ok, passwordMinLength: 8 }),
+					}),
+				);
+				render(Layout, { props: { children } });
+				await vi.waitFor(() => expect(passwordPolicy.passwordMinLength).toBe(8));
+				passwordPolicy.setPasswordMinLength(12);
+			});
+		}
 		it('un nombre ⇒ l’avis est rendu, son bouton appelle stayActive', async () => {
 			idleMock.warning = 42_000;
 			const { getByTestId } = render(Layout, { props: { children } });

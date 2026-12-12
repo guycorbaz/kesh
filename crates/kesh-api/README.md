@@ -152,9 +152,11 @@ invalider sa session.
 
 ### `GET /health`
 
-Réponse :
-- `200 { "status": "ok", "database": "connected" }` — DB joignable
-- `503 { "status": "degraded", "database": "disconnected" }` — DB perdue après démarrage
+Route publique. Réponse (mêmes champs dans les deux cas) :
+- `200 { "status": "ok", "db": true, "version", "forgotPasswordEnabled", "passwordMinLength", "smtpConfigured" }` — DB joignable
+- `503 { "status": "degraded", "db": false, "version", "forgotPasswordEnabled", "passwordMinLength", "smtpConfigured" }` — DB perdue après démarrage
+
+`passwordMinLength` : entier de 8 à 128, la longueur minimale réglée par `KESH_PASSWORD_MIN_LENGTH` (défaut 12) ; les écrans de mot de passe la lisent ici.
 
 ## Authentification — flux
 

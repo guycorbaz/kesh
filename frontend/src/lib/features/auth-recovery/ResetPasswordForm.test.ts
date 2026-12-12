@@ -4,15 +4,17 @@
 // API ; validation locale (12 chars Unicode-safe + correspondance) ; succès →
 // CTA login ; 400 INVALID_OR_EXPIRED_TOKEN → bascule lien invalide.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/svelte';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 
 vi.mock('./auth-recovery.api', () => ({
 	resetPassword: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	// Substitue `{ $x }` comme le vrai `i18nMsg` (#2069 : l'aide porte `{ $min }`).
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
 }));
 
 vi.mock('$lib/shared/utils/api-client', () => ({
@@ -22,6 +24,7 @@ vi.mock('$lib/shared/utils/api-client', () => ({
 
 import ResetPasswordForm from './ResetPasswordForm.svelte';
 import { resetPassword } from './auth-recovery.api';
+import { passwordPolicy } from '$lib/shared/utils/password-policy.svelte';
 
 const VALID_PW = 'valid-12-chars-pw';
 
@@ -121,5 +124,77 @@ describe('ResetPasswordForm', () => {
 		await waitFor(() => expect(queryByTestId('reset-error')).toBeTruthy());
 		expect(queryByTestId('reset-submit')).toBeTruthy();
 		expect(queryByTestId('reset-invalid-link')).toBeNull();
+	});
+});
+
+// #2069 — la longueur minimale est celle RÉGLÉE sur le serveur (`passwordPolicy`),
+// comptée en points de code ; l'aide la dit.
+describe('ResetPasswordForm — longueur minimale réglée (#2069)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		passwordPolicy.setPasswordMinLength(12);
+	});
+	afterEach(() => passwordPolicy.setPasswordMinLength(12));
+
+	async function saisir(pw: string) {
+		const r = render(ResetPasswordForm, { props: { token: 'tok27' } });
+		await fireEvent.input(r.getByTestId('reset-password'), { target: { value: pw } });
+		await fireEvent.input(r.getByTestId('reset-password-confirm'), { target: { value: pw } });
+		return r;
+	}
+	const desactive = (r: ReturnType<typeof render>) =>
+		(r.getByTestId('reset-submit') as HTMLButtonElement).disabled;
+
+	it.each([
+		[8, 7, 8],
+		[12, 11, 12],
+		[16, 15, 16],
+	])('réglé à %i : %i caractères refusés, %i acceptés, aide « %i »', async (min, refuse, accepte) => {
+		passwordPolicy.setPasswordMinLength(min);
+		const r1 = await saisir('a'.repeat(refuse));
+		expect(desactive(r1)).toBe(true);
+		expect(r1.container.textContent).toContain(`Au moins ${min} caractères.`);
+		cleanup();
+		const r2 = await saisir('a'.repeat(accepte));
+		expect(desactive(r2)).toBe(false);
+	});
+
+	it('réglé à 16 : 12, 13 et 14 caractères sont refusés', async () => {
+		passwordPolicy.setPasswordMinLength(16);
+		for (const n of [12, 13, 14]) {
+			const r = await saisir('a'.repeat(n));
+			expect(desactive(r)).toBe(true);
+			cleanup();
+		}
+	});
+
+	it('points de code : 11 émojis refusés, 12 acceptés (réglé à 12)', async () => {
+		const r1 = await saisir('😀'.repeat(11));
+		expect(desactive(r1)).toBe(true);
+		cleanup();
+		const r2 = await saisir('😀'.repeat(12));
+		expect(desactive(r2)).toBe(false);
+	});
+
+	it('valeur de lecture invalide : le store reste à 12, aide « 12 », 11 refusé', async () => {
+		passwordPolicy.setPasswordMinLength(129);
+		passwordPolicy.setPasswordMinLength('12');
+		const r = await saisir('a'.repeat(11));
+		expect(desactive(r)).toBe(true);
+		expect(r.container.textContent).toContain('Au moins 12 caractères.');
+	});
+
+	it('le repli d’erreur serveur sans message dit la longueur réglée', async () => {
+		passwordPolicy.setPasswordMinLength(16);
+		vi.mocked(resetPassword).mockRejectedValueOnce({
+			code: 'VALIDATION_ERROR',
+			message: '',
+			status: 400,
+		});
+		const r = await saisir('a'.repeat(16));
+		await fireEvent.submit(r.container.querySelector('form') as HTMLFormElement);
+		await waitFor(() =>
+			expect(r.getByTestId('reset-error').textContent).toContain('Au moins 16 caractères.'),
+		);
 	});
 });

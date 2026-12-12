@@ -13,8 +13,18 @@
 	import { ROLE_OPTIONS, userRoleLabel } from '$lib/shared/utils/role-label';
 	import type { Role, UserResponse, UserListResponse } from '$lib/shared/types/user';
 
+	import {
+		passwordPolicy,
+		isPasswordLongEnough,
+	} from '$lib/shared/utils/password-policy.svelte';
+
 	const PAGE_SIZE = 50;
-	const MIN_PASSWORD_LENGTH = 12;
+	// #2069 — longueur minimale RÉGLÉE sur le serveur (lue dans `GET /health`) ;
+	// comptée en points de code Unicode comme le serveur.
+	let minPasswordLength = $derived(passwordPolicy.passwordMinLength);
+	let passwordTooShortMessage = $derived(
+		`Le mot de passe doit contenir au moins ${minPasswordLength} caractères.`,
+	);
 
 	// --- State ---
 	let users = $state<UserResponse[]>([]);
@@ -103,7 +113,7 @@
 
 	let createValidation = $derived.by(() => {
 		if (!createUsername.trim()) return 'Le nom d\'utilisateur est requis.';
-		if (createPassword.length < MIN_PASSWORD_LENGTH) return `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.`;
+		if (!isPasswordLongEnough(createPassword, minPasswordLength)) return passwordTooShortMessage;
 		if (createPassword !== createConfirm) return 'Les mots de passe ne correspondent pas.';
 		// Story 17-4d (DD-5, durci Pass 1 PD2) : email optionnel — vide OK,
 		// sinon pré-validation miroir du backend (autoritatif).
@@ -237,7 +247,7 @@
 	}
 
 	let resetValidation = $derived.by(() => {
-		if (resetPassword.length < MIN_PASSWORD_LENGTH) return `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.`;
+		if (!isPasswordLongEnough(resetPassword, minPasswordLength)) return passwordTooShortMessage;
 		if (resetPassword !== resetConfirm) return 'Les mots de passe ne correspondent pas.';
 		return '';
 	});

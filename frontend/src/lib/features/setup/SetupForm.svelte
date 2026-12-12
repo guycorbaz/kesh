@@ -7,6 +7,10 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { isPlausibleEmail } from '$lib/shared/utils/email';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import {
+		passwordPolicy,
+		isPasswordLongEnough,
+	} from '$lib/shared/utils/password-policy.svelte';
 	import { AlertTriangle, Clock, XCircle } from '@lucide/svelte';
 
 	// Story v011-5 (T4 / AC #15-17) — formulaire création 1er admin.
@@ -32,19 +36,14 @@
 		}
 	});
 
-	// Le backend impose ≥ 12 chars (cohérent KESH_PASSWORD_MIN_LENGTH défaut).
-	// CR Pass 1 ECH1-4 limitation : valeur hardcoded — si l'opérateur set
-	// KESH_PASSWORD_MIN_LENGTH ≠ 12, le frontend pourrait diverger. v0.2 fix
-	// via endpoint public config (cf. deferred-work.md).
-	const MIN_PASSWORD = 12;
+	// #2069 — longueur minimale RÉGLÉE sur le serveur (KESH_PASSWORD_MIN_LENGTH),
+	// lue dans `GET /health` ; 12 (le défaut) tant que le serveur n'a pas répondu.
+	let min = $derived(passwordPolicy.passwordMinLength);
 
 	let usernameValid = $derived(username.trim().length > 0);
-	// CR Pass 1 ECH1-3 — utiliser `[...password].length` (Unicode code points)
-	// au lieu de `password.length` (UTF-16 code units). Pour les passwords
-	// composés d'emojis (caractères astraux 4 bytes UTF-16), `.length` compte
-	// 2 par emoji alors que le backend Rust `chars().count()` en compte 1 →
-	// 11 emojis = false-valide frontend (11×2=22 ≥ 12) puis 400 backend.
-	let passwordValid = $derived([...password].length >= MIN_PASSWORD);
+	// CR Pass 1 ECH1-3 — compte en points de code Unicode (comme le backend Rust
+	// `chars().count()`), non en unités UTF-16 : voir `isPasswordLongEnough`.
+	let passwordValid = $derived(isPasswordLongEnough(password, min));
 	let passwordMatch = $derived(password === passwordConfirm);
 	// Story 17-4d (DD-5, durci Pass 1 PD2) : email optionnel — vide OK, sinon
 	// pré-validation client miroir du backend (`isPlausibleEmail`), qui reste
@@ -174,7 +173,7 @@
 				aria-invalid={password.length > 0 && !passwordValid}
 			/>
 			<span id="setup-password-hint" class="text-xs text-muted-foreground">
-				{i18nMsg('setup-password-min', 'Au moins 12 caractères.')}
+				{i18nMsg('setup-password-min', 'Au moins { $min } caractères.', { min })}
 			</span>
 		</div>
 
