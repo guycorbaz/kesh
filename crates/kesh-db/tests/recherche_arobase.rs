@@ -206,7 +206,11 @@ async fn garde_aucun_caractere_ne_leve_d_erreur(pool: MySqlPool) {
             }
         }
     }
-    assert!(essais >= 14 * 7, "la garde doit parcourir toute la plage");
+    assert_eq!(
+        essais,
+        (0x7E - 0x20 + 1 + 11) * 7,
+        "la garde doit parcourir toute la plage"
+    );
     assert!(
         echecs.is_empty(),
         "requêtes en erreur :\n{}",

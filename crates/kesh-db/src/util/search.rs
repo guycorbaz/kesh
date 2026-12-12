@@ -53,7 +53,7 @@ const BOOLEAN_FT_OPERATORS: &[char] =
 ///
 /// **Stratégie : remplacement par une ESPACE (pas escape, pas suppression)**. Le backslash-escaping
 /// (`\+`, `\-`, etc.) en `BOOLEAN MODE` n'est pas garanti déterministe
-/// selon la version MariaDB exacte. Le strip total donne un comportement
+/// selon la version MariaDB exacte. Le remplacement donne un comportement
 /// prévisible sur MariaDB 10.11 (production) : l'utilisateur tape du texte,
 /// le helper remplace les 12 caractères de la liste, puis le repository
 /// caller append un `*` en suffixe pour le prefix wildcard (préservation

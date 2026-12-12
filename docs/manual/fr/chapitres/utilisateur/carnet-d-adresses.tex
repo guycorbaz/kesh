@@ -71,10 +71,10 @@ La barre de recherche lit le \textbf{nom} par mots, et complète par une recherc
 \keshregles
 
 \begin{itemize}
-    \item Le début du dernier mot suffit, dès la première lettre~: «~Marc~» trouve «~Marcel~», «~Marcus~» et «~Marchand~». Les mots qui le précèdent se cherchent entiers, et un mot de moins de trois lettres n'est pas cherché. Inutile d'ajouter \texttt{*}~: Kesh le prend pour une espace. % R1250
-    \item Dans le nom, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~: Kesh les prend pour des espaces. % R1251
-    \item Dans l'adresse e-mail et le numéro de client, la recherche prend le texte tel quel, signes compris~: \texttt{dupont@}, \texttt{exemple.ch} ou \texttt{CLI-2026-00042} se retrouvent en entier ou par fragment. Un terme avec «~@~» ne donne jamais d'erreur. Le numéro IDE, lui, se cherche sans ses séparateurs (encadré ci-dessous). % R1252
-    \item La recherche d'un nom retrouve aussi les fiches dont le nom contient l'un des mots du terme~: une adresse e-mail ramène donc, en plus du contact qui la porte, ceux dont le nom contient l'un de ses mots. % R1253
+    \item Le début du dernier mot suffit, dès la première lettre~: «~Marc~» trouve «~Marcel~», «~Marcus~» et «~Marchand~». Les mots qui le précèdent se cherchent entiers, et parmi eux un mot de moins de trois lettres n'est pas cherché. Inutile d'ajouter \texttt{*}~: Kesh le prend pour une espace. % R1527
+    \item Dans le nom, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~: Kesh les prend pour des espaces. % R1528
+    \item Dans l'adresse e-mail et le numéro de client, la recherche prend le texte tel quel, signes compris~: \texttt{dupont@}, \texttt{exemple.ch} ou \texttt{CLI-2026-00042} se retrouvent en entier ou par fragment. Un terme avec «~@~» ne donne jamais d'erreur. Le numéro IDE, lui, se cherche sans ses séparateurs (encadré ci-dessous). % R1529
+    \item La recherche d'un nom retrouve aussi les fiches dont le nom contient l'un des mots du terme~: une adresse e-mail ramène donc, en plus du contact qui la porte, ceux dont le nom contient l'un de ses mots. % R1530
 \end{itemize}
 
 C'est ce qui permet de remonter d'une facture papier au contact : saisissez le numéro de client imprimé sur le document.
@@ -118,7 +118,7 @@ Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre la fiche \emph{M
 \keshregles
 
 \begin{itemize}
-    \item La recherche lit le nom et la description de l'article, par mots~: le début du dernier mot suffit, et les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots, dans le nom comme dans la description. Un terme fait uniquement de ces signes ne trouve aucun article. % R1254
+    \item La recherche lit le nom et la description de l'article, par mots~: le début du dernier mot suffit, et les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots, dans le nom comme dans la description. Un terme fait uniquement de ces signes ne trouve aucun article. % R1531
 \end{itemize}
 
 \subsection{Conditions de paiement}
