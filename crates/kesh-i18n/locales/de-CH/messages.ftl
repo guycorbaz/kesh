@@ -2120,7 +2120,7 @@ reconciliation-rules-direction-both = Eingänge und Ausgänge
 reconciliation-rules-direction-credit = Eingänge
 reconciliation-rules-direction-debit = Ausgänge
 reconciliation-rules-filter-provider-type = Typ = { $value }
-reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-Mail = { $value }
 paypal-csv-line-field-count = Anzahl Zellen weicht von der Kopfzeile ab
 paypal-csv-line-date = Datum unlesbar oder in einem anderen Format als die Datei
