@@ -142,7 +142,7 @@ describe('ResetPasswordForm — longueur minimale réglée (#2069)', () => {
 		await fireEvent.input(r.getByTestId('reset-password-confirm'), { target: { value: pw } });
 		return r;
 	}
-	const desactive = (r: ReturnType<typeof render>) =>
+	const desactive = (r: { getByTestId: (id: string) => HTMLElement }) =>
 		(r.getByTestId('reset-submit') as HTMLButtonElement).disabled;
 
 	it.each([
