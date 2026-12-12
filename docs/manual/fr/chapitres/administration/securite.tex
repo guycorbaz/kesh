@@ -95,9 +95,23 @@ Le guide d'intégration complet (exemples \texttt{curl}, Python, JavaScript, tab
 
 Les clés du serveur MCP sont un autre type de clé, \S\ref{sec:mcp-cles}.
 
-\subsection{RBAC et permissions}
+\subsection{RBAC et permissions}\label{sec:rbac-permissions}
 
 Le contrôle d'accès basé sur les rôles est appliqué \textbf{au niveau de chaque endpoint API} via un middleware Tower (Axum). Les trois rôles standards (cf. section Premier démarrage) sont définis dans le code (pas de rôles custom dynamiques v0.1).
+
+Le rôle \emph{Admin} s'appelle aussi « administrateur » dans ce manuel. Le tableau résume ce que chaque rôle fait, en gros. Aucune clé d'API n'atteint une route d'administration~: voir le point \emph{Administration} de \S\ref{sec:api-keys}.
+
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+    \toprule
+    \keshtableheader{Rôle} & \keshtableheader{Ce qu'il peut faire, en gros} \\
+    \midrule
+    Admin & Tout ce que fait le Comptable. Il gère aussi les utilisateurs et règle la société~: coordonnées, facturation, TVA, rappels, modèles d'e-mail et multi-devises. Il fait les sauvegardes, l'export et l'import complets, règle le serveur MCP et la durée d'inactivité de la session, et choisit le mode Guidé ou Expert. Il rouvre un exercice clôturé, déverrouille une période et remet l'installation à zéro pour la production. Il supprime un brouillon de facture, annule un rappel envoyé, refige le PDF d'une facture et envoie l'e-mail d'essai. Il libère une facture d'un lot de paiement et annule un lot dont le fichier a été téléchargé. \\ % R1511
+    Comptable & Il tient les livres~: écritures, factures de clients et de fournisseurs, avoirs, contacts, comptes du plan comptable, et exercices, qu'il crée et clôt. Il fait les imports et les rapprochements bancaires, les lots de paiement et le lettrage. Il produit les rapports et les exports. \\ % R1512
+    Consultation & Il lit les écritures, les factures, les contacts et les rapports. Il ne modifie pas les livres. \\ % R1513
+    \bottomrule
+\end{tabularx}
+
+Chaque rôle a les droits des rôles qui le suivent dans le tableau. % R1514
 
 \subsection{Journal d'audit (audit\_log)}
 \label{sec:conformite-audit}

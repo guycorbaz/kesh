@@ -1,44 +1,45 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Premier démarrage}
+\section{Premier démarrage}\label{sec:premier-demarrage}
+\keshdebuttroisparties
 
-\subsection{Création du compte administrateur initial (onboarding self-service)}
+\subsection{Créer le premier administrateur à l'écran}
 
-Depuis la version \textbf{v0.1.2}, Kesh adopte l'approche \emph{self-service} commune aux applications self-hosted modernes (Jellyfin, Bitwarden, Vaultwarden) : au tout premier démarrage sur une base de données vide, un écran web \keshpath{/setup} accueille l'administrateur pour créer son compte via un formulaire — sans édition préalable du fichier \keshpath{.env}.
+\keshconcept
 
-Le \emph{bootstrap} crée seulement une \textbf{company provisoire} (placeholder), au premier démarrage, sur une base \textbf{sans société} --- un redémarrage avant la création de l'administrateur n'en ajoute plus (depuis la 0.13.0, \#542), et celles qu'une version antérieure avait ajoutées en trop sont supprimées au démarrage (\S\ref{sec:reparation-installation}). L'administrateur est ensuite créé via le formulaire \keshpath{POST /api/v1/setup/admin} (route publique gated par \keshcommand{user\_count == 0} → désactivée automatiquement en 410 Gone dès le 1\textsuperscript{er} admin créé).
-
-\subsubsection{Procédure (nouveau flow recommandé v0.1.2+)}
-
-\begin{enumerate}
-    \item Démarrer la stack (\keshcommand{docker compose up -d}) \textbf{sans} renseigner \keshpath{KESH\_ADMIN\_*} dans \keshpath{.env}, et seulement après avoir protégé le premier accès (\S\ref{sec:fermer-acces}).
-    \item Sur la machine elle-même, ouvrir \keshpath{http://localhost:8080} dans un navigateur. L'écran « \textbf{Bienvenue dans Kesh} » apparaît automatiquement.
-    \item Saisir un nom d'utilisateur (ex. \keshcommand{admin}), un mot de passe fort (≥ 12 caractères) et sa confirmation.
-    \item Cliquer sur « \textbf{Créer le compte administrateur} ».
-    \item Le wizard d'onboarding démarre automatiquement (langue, mode, coordonnées de la société, banque).
-    \item Ensuite seulement, ouvrir l'accès par le proxy HTTPS (\S\ref{sec:servir-https}).
-\end{enumerate}
-
-\textbf{Vous remettez debout une installation existante} (panne, changement de serveur) ? Ne configurez rien : dès le premier écran de l'assistant, le lien \textbf{« Restaurer une sauvegarde »} importe votre dernier \keshcommand{.keshbackup} --- procédure complète en \S\ref{sec:restauration-machine-neuve}.
+Sur une base vide, l'écran \keshpath{/setup} crée le premier compte, qui est administrateur. Vous n'éditez pas \keshpath{.env}. % R1300
+Une seconde voie crée ce compte au démarrage, par deux variables de \keshpath{.env}~: voir \S\ref{sec:fermer-acces} et le chapitre \emph{Configuration} (\S\ref{sec:configuration}).
 
 \begin{keshwarning}
-\textbf{Sécurité — protéger le premier accès avant le 1\textsuperscript{er} démarrage.} Tant qu'aucun utilisateur n'existe, la première personne qui atteint l'écran \keshpath{/setup} devient administrateur. Avant de démarrer, posez le mot de passe de l'administrateur dans \keshpath{.env}, ou liez le port à \texttt{127.0.0.1} et créez le compte depuis la machine elle-même (\S\ref{sec:fermer-acces}). Ni un pare-feu sur l'hôte ni un réseau local ne suffisent.
+Tant qu'aucun compte n'existe, la première personne qui atteint l'écran \keshpath{/setup} devient administrateur. Protégez d'abord le premier accès (\S\ref{sec:fermer-acces}).
 \end{keshwarning}
 
-\subsubsection{Procédure alternative — bootstrap déclaratif via \keshpath{.env}}
+\keshmiseenoeuvre
 
-Pour les déploiements automatisés (CI, Test, scripts de provisioning), il reste possible de créer l'administrateur \emph{déclarativement} via les variables \keshpath{.env} — équivalent strict du comportement v0.1.0/v0.1.1 :
+\begin{keshetapes}
+    \item Protégez le premier accès, puis ouvrez l'écran \keshpath{/setup} (\S\ref{sec:fermer-acces}).
+    \item Saisissez un nom d'utilisateur, un mot de passe et sa confirmation. % R1302
+    \item Saisissez une adresse e-mail, si vous en avez une.
+    \item Cliquez sur \emph{Créer le compte administrateur}.
+    \item Suivez l'assistant de configuration, qui démarre seul (manuel utilisateur, chapitre \emph{Onboarding}).
+    \item Ouvrez ensuite l'accès par le proxy HTTPS (\S\ref{sec:servir-https}).
+\end{keshetapes}
 
-\begin{enumerate}
-    \item Renseigner \keshpath{KESH\_ADMIN\_USERNAME=admin} et \keshpath{KESH\_ADMIN\_PASSWORD=<mot-de-passe-fort-12-chars>} dans \keshpath{.env} \emph{avant} le premier démarrage --- en remplaçant la valeur entre chevrons : recopiée telle quelle, elle fait refuser le démarrage (depuis la 0.13.0).
-    \item Démarrer la stack (\keshcommand{docker compose up -d}). Le boot crée la company stub \textbf{et} l'administrateur en une seule passe.
-    \item Se connecter directement avec ces identifiants — pas d'écran \keshpath{/setup}.
-    \item \textbf{Retirer les variables \keshpath{KESH\_ADMIN\_*} de \keshpath{.env}} après la première connexion réussie, puis \keshcommand{docker compose up -d} (sinon, chaque redémarrage logge un warning « retirer les vars » ; un \keshcommand{restart} garde les variables dans le conteneur).
-    \item Changer le mot de passe administrateur via l'UI dès que possible.
-\end{enumerate}
+Pour remettre debout une installation existante, le lien \emph{Restaurer une sauvegarde} de l'assistant importe votre dernière sauvegarde (\S\ref{sec:restauration-machine-neuve}).
 
-\begin{keshtip}
-Cette procédure protège le mieux le premier accès~: l'administrateur existe avant que Kesh n'ouvre son port. L'écran \keshpath{/setup} ne convient que si le port est d'abord lié à \texttt{127.0.0.1} (\S\ref{sec:fermer-acces}). Dans les deux cas, ne laissez pas de mot de passe dans \keshpath{.env} après la première connexion.
-\end{keshtip}
+\keshregles
+
+\begin{keshrefus}
+    un nom d'utilisateur qui contient \texttt{@} & ce caractère sert à reconnaître une adresse e-mail quand on demande un nouveau mot de passe & choisissez un nom sans \texttt{@} \\ % R1305
+    un nom vide, un mot de passe trop court ou le mot de passe \texttt{changeme} & un nom vide ne désigne personne, et un mot de passe court ou publié se devine trop facilement & saisissez un nom, puis un mot de passe plus long ou différent (longueur minimale~: \S\ref{sec:configuration}) \\ % R1306
+\end{keshrefus}
+
+\begin{itemize}
+    \item L'adresse e-mail est facultative mais recommandée. Sans elle, ce compte ne se récupère pas par e-mail. Kesh refuse une adresse de format invalide. % R1307
+    \item Chaque refus de l'écran compte dans le blocage de connexion (\S\ref{sec:fermer-acces}).
+    \item Avant le premier compte, le reste de Kesh répond «~Configuration initiale requise. Créer le compte administrateur via /setup.~». % R1308
+    \item Kesh inscrit la création du premier compte au journal d'audit, sous \texttt{user.created}. % R1304
+    \item Kesh n'a pas d'écran pour changer son mot de passe. Le manuel utilisateur, chapitre \emph{Premiers pas}, dit comment le faire.
+\end{itemize}
 
 \subsection{Récupération de mot de passe par email (SMTP)}\label{sec:recovery-smtp}
 
@@ -365,188 +366,200 @@ Les \textbf{frais de rappel} exigent une \textbf{base contractuelle} : ils ne so
 Depuis la version~0.23.0, les frais de rappel sont \textbf{comptabilisés à l'encaissement} (rien à l'envoi) et la \textbf{QR-facture du rappel les comprend}~: elle demande le \textbf{reste dû} de la facture (son total TTC diminué des règlements partiels) \textbf{plus} les frais non encaissés, cumulés d'un niveau à l'autre. Ils apparaissent aussi dans le courrier de rappel, sur la ligne des frais du rappel PDF (qui les dit compris dans le bulletin) et dans l'historique. Leur montant reste configurable par niveau, ci-dessus, et par rappel unitaire (champ «~Frais de ce rappel~»). Un client qui ne paie que la facture la solde, et ses frais ne sont jamais comptabilisés.
 \end{keshnote}
 
-\subsection{J'ai oublié mon mot de passe administrateur (recovery break-glass)}
+\subsection{Ce que Kesh fait au démarrage}
 
-Depuis la version \textbf{v0.1.2}, Kesh permet de réinitialiser le mot de passe administrateur sans accès à la base de données. Le mécanisme \emph{recovery break-glass} réutilise les variables \keshpath{KESH\_ADMIN\_*} dans un double-usage : sur une instance déjà configurée (au moins un user existe), renseigner ces variables avec un mot de passe différent du hash actuel déclenche un \textbf{reset du password de l'administrateur correspondant au username configuré}.
+\keshconcept
 
-\subsubsection{Procédure step-by-step}
+À chaque démarrage, Kesh lit les utilisateurs de la base et les variables \texttt{KESH\_ADMIN\_*}. Il agit selon six cas.
+Avant eux, il répare une installation touchée par d'anciens défauts (\S\ref{sec:depannage-reparation}, \S\ref{sec:reparation-installation}).
 
-\begin{enumerate}
-    \item \textbf{Stopper le container} : \keshcommand{docker compose stop kesh-api} (la DB reste accessible pour les autres clients).
-    \item \textbf{Éditer \keshpath{.env}} : décommenter (ou ajouter) les deux variables, en remplaçant la valeur entre chevrons (recopiée telle quelle, elle fait refuser le démarrage depuis la 0.13.0) :
-\begin{lstlisting}[language=bash]
-KESH_ADMIN_USERNAME=admin            # le username de votre compte admin
-KESH_ADMIN_PASSWORD=<nouveau-mdp-12+>  # nouveau mot de passe (>= 12 chars)
-\end{lstlisting}
-    \item \textbf{Redémarrer le container} : \keshcommand{docker compose up -d kesh-api}. Au boot, les logs affichent :
-\begin{lstlisting}[language=bash]
-WARN bootstrap: Recovery break-glass declenche pour user 'admin'...
-ERROR bootstrap: Recovery effectue -- RETIRER LES VARS DE .ENV
-\end{lstlisting}
-    \item \textbf{Se connecter} via l'écran de login avec le nouveau mot de passe. Les sessions actives sur ce compte ont été révoquées par le recovery ; elles ne peuvent plus être renouvelées~: chacune prend fin à sa prochaine activité, au plus tard à l'échéance de son jeton d'accès (15 minutes par défaut) ; les autres onglets/devices devront se reconnecter.
-    \item \textbf{Retirer les variables \keshpath{KESH\_ADMIN\_*} de \keshpath{.env}} (les recommenter ou les supprimer). Tant qu'elles restent en place, un \keshpath{WARN bootstrap: retirer les vars de .env} apparaît à chaque redémarrage (no-op silencieux côté DB grâce à la détection « hash identique »).
-    \item \begin{sloppypar}Appliquer le retrait (\keshcommand{docker compose up -d kesh-api} --- un \keshcommand{restart} garderait les variables dans le conteneur) et confirmer que les warnings bootstrap ont disparu des logs — preuve que les variables \keshpath{KESH\_ADMIN\_*} sont bien retirées.\end{sloppypar}
-\end{enumerate}
+\keshmiseenoeuvre
 
-\begin{keshwarning}
-\textbf{Sécurité du fichier \keshpath{.env}}. Tant que \keshpath{KESH\_ADMIN\_PASSWORD} est non-vide dans \keshpath{.env}, toute personne ayant accès à ce fichier peut reset le mot de passe de l'administrateur. Restreindre les permissions : \keshcommand{chmod 600 .env}. Le recovery génère également une entrée \keshcommand{admin\_break\_glass\_reset} dans le journal d'audit (\keshcommand{audit\_log}, conservation 10~ans Swiss CO Art.~958f) pour traçabilité.
-\end{keshwarning}
+Rien à faire~: Kesh applique ces cas seul. Pour créer le premier compte, voir \S\ref{sec:fermer-acces}. Pour remettre un mot de passe, voir \S\ref{sec:break-glass}.
 
-\subsubsection{Matrice de comportement au boot — vue d'ensemble}
+\keshregles
 
-Selon l'état de la base de données et la présence des variables \keshpath{KESH\_ADMIN\_*}, le bootstrap se comporte ainsi :
-
-\begin{tabularx}{\linewidth}{cccX}
+\begin{tabularx}{\linewidth}{lXX}
     \toprule
-    \keshtableheader{users} & \keshtableheader{env set ?} & \keshtableheader{match ?} & \keshtableheader{Comportement} \\
+    \keshtableheader{Base} & \keshtableheader{Variables} & \keshtableheader{Ce que Kesh fait} \\
     \midrule
-    vide & non & --- & Crée la company stub \textbf{si aucune société n'existe} (un redémarrage avant \keshpath{/setup} n'en ajoute plus, \#542), écran \keshpath{/setup} actif \\
-    vide & oui & --- & Crée stub + admin déclaratif (équivalent v011-2), ou rattache l'admin à la société existante \\
-    existant & non & --- & Réparation si nécessaire (\#528, \#542), sinon no-op (régime nominal) \\
-    existant & oui & match + hash identique & No-op silencieux, warning « retirer les vars » \\
-    existant & oui & match + hash différent & \textbf{RECOVERY} : reset password + révocation tokens + audit\_log \\
-    existant & oui & no match username & No-op + warning « no user matches » \\
+    aucun utilisateur & non posées & Kesh crée une société provisoire si la base n'en a aucune, puis ouvre l'écran \keshpath{/setup}. \\ % R1322
+    aucun utilisateur & posées & Kesh crée l'administrateur avec elles (\S\ref{sec:configuration}, \emph{Le compte administrateur par l'environnement}). \\
+    des utilisateurs & non posées & Kesh ne fait rien de plus que la réparation, si elle est nécessaire. \\ % R1324
+    des utilisateurs & posées, nom connu, mot de passe identique & Kesh ne change rien et avertit (\S\ref{sec:configuration}). \\
+    des utilisateurs & posées, nom connu, mot de passe différent & Kesh remplace le mot de passe (\S\ref{sec:break-glass}). \\
+    des utilisateurs & posées, nom inconnu & Kesh ne change rien et avertit (\S\ref{sec:configuration}). \\
     \bottomrule
 \end{tabularx}
 
-À \textbf{chaque} démarrage, \textbf{avant} ces cas, Kesh répare une installation touchée par le défaut \#528 ou \#542 (\S\ref{sec:reparation-installation}) ; sur une installation saine, il ne fait rien. Un échec de cette réparation est journalisé et \textbf{n'empêche pas} le démarrage.
+\begin{itemize}
+    \item Kesh ne crée une société provisoire que sur une base sans société. Si une société existe déjà, il y rattache l'administrateur des variables. % R1320
+\end{itemize}
 
-\subsection{Déploiement LAN HTTP-only (sans HTTPS) — v0.1.3+}\label{sec:lan-http-only}
+\subsection{Remettre le mot de passe de l'administrateur par \texttt{.env}}\label{sec:break-glass}
 
-\textbf{Contexte} : avant v0.1.3, Kesh émettait les cookies de session avec le flag \keshcommand{Secure} en mode production. Le navigateur refuse de stocker ces cookies sur une connexion HTTP non-TLS, rendant l'application inutilisable sur un déploiement LAN strict sans HTTPS (par exemple un NAS Synology privé sur un domaine RFC~8375 \keshpath{*.home.arpa} derrière un reverse proxy Traefik en HTTP).
+\keshconcept
 
-Depuis la version \textbf{v0.1.3}, la variable d'environnement \keshpath{KESH\_COOKIE\_SECURE} permet de désactiver explicitement le flag \keshcommand{Secure} pour ces cas d'usage.
+Si le mot de passe de l'administrateur est perdu, un accès de secours le remet sans toucher à la base. Il emploie les variables \texttt{KESH\_ADMIN\_USERNAME} et \texttt{KESH\_ADMIN\_PASSWORD} de \keshpath{.env}.
+Kesh remplace le mot de passe du compte nommé quand celui que vous posez diffère du sien (\S\ref{sec:configuration}).
+Ce que cette procédure ne fait pas est au \S\ref{sec:admin-reset}.
 
-\subsubsection{Décision : HTTPS ou HTTP-only ?}
+\keshmiseenoeuvre
 
-\begin{tabularx}{\linewidth}{>{\bfseries}lX}
-    \toprule
-    \keshtableheader{Contexte} & \keshtableheader{Recommandation} \\
-    \midrule
-    Prod Internet exposée & \textbf{HTTPS obligatoire} (Let's Encrypt automatique via Traefik / Caddy / Synology DSM). \keshpath{KESH\_COOKIE\_SECURE} reste à la valeur défaut \keshcommand{true}. \\
-    NAS privé LAN avec domaine externe (DDNS, Cloudflare, OVH) & \textbf{HTTPS recommandé} (Let's Encrypt via DNS challenge). \keshpath{KESH\_COOKIE\_SECURE=true}. \\
-    NAS privé LAN avec domaine RFC~8375 (\keshpath{*.home.arpa}) & \textbf{2 options} : (a) certificat auto-signé avec \keshcommand{mkcert} + Traefik file provider (browser warning à accepter une fois par poste, cookies Secure marchent) — \textbf{recommandé}. (b) HTTP-only avec \keshpath{KESH\_COOKIE\_SECURE=false}, à n'utiliser que si le LAN est strictement de confiance. \\
-    Dev local pur (cargo run sans Docker) & \keshpath{KESH\_COOKIE\_SECURE=false} pour itération rapide. Ne jamais déployer cette configuration en production. \\
-    \bottomrule
-\end{tabularx}
-
-\subsubsection{Procédure HTTP-only (\keshpath{KESH\_COOKIE\_SECURE=false})}
-
-\begin{enumerate}
-    \item Éditer \keshpath{.env} :
+\begin{keshetapes}
+    \item Arrêtez Kesh~: \keshcommand{docker compose stop kesh-api -t 120}. La base reste accessible~; le délai laisse finir une migration en cours. % R1337
+    \item Posez les deux variables dans \keshpath{.env}, en remplaçant la valeur entre chevrons. Choisissez un mot de passe qui respecte la longueur minimale (\S\ref{sec:configuration}). % R1338
 \begin{lstlisting}[language=bash]
-KESH_COOKIE_SECURE=false
+KESH_ADMIN_USERNAME=admin
+KESH_ADMIN_PASSWORD=<nouveau mot de passe>
 \end{lstlisting}
-    \item \begin{sloppypar}Appliquer la modification : \keshcommand{docker compose up -d kesh-api} (un \keshcommand{restart} ne relit pas \keshpath{.env}).\end{sloppypar}
-    \item Les logs au boot affichent un warning explicite rappelant le compromis sécurité :
-\begin{lstlisting}[language=bash]
-WARN config: KESH_COOKIE_SECURE=false -- cookies session emis SANS le
-     flag `Secure`. Acceptable uniquement pour deploiement HTTP-only LAN
-     strict (e.g. domaine RFC 8375 `*.home.arpa`, NAS prive). NE JAMAIS
-     activer en prod exposee Internet sans HTTPS -- cookies sniffables
-     sur tout reseau non-TLS.
-\end{lstlisting}
-\end{enumerate}
+    \item Appliquez avec \keshcommand{docker compose up -d kesh-api}.
+    \item Lisez le journal~: \keshcommand{docker compose logs kesh-api}. Les deux messages de la procédure y figurent.
+    \item Connectez-vous avec le nouveau mot de passe.
+    \item Retirez les deux variables de \keshpath{.env}.
+    \item Appliquez le retrait avec \keshcommand{docker compose up -d kesh-api}, puis vérifiez que les avertissements ont disparu du journal.
+\end{keshetapes}
 
-\begin{keshwarning}
-\textbf{Risque de sécurité avec \keshpath{KESH\_COOKIE\_SECURE=false}.} Les cookies de session sont émis sans le flag \keshcommand{Secure} et transitent donc en clair sur le réseau HTTP. Un attaquant ayant accès au LAN (\keshcommand{tcpdump}, point d'accès WiFi compromis, switch managé miroir) peut intercepter les cookies et usurper la session administrateur. À n'activer que si le LAN est strictement de confiance et physiquement isolé d'Internet. Ne jamais combiner avec une exposition Internet (port forwarding, reverse-proxy externe, etc.) sans HTTPS.
-\end{keshwarning}
+\keshregles
 
-\subsubsection{Valeurs acceptées et fail-fast}
+\begin{itemize}
+    \item Kesh écrit deux messages au journal~: % R1339
+    \begin{itemize}
+        \item un avertissement, précédé d'un symbole d'avertissement~: «~Recovery break-glass déclenché pour user '<nom>' --- si vous avez changé votre mot de passe via l'UI, votre mdp sera écrasé par KESH\_ADMIN\_PASSWORD. Pour annuler : Ctrl-C + retirer la var de .env + redémarrer.~»~;
+        \item une erreur, précédée d'un symbole de cadenas ouvert~: «~Recovery effectué --- RETIRER LES VARS DE .ENV~».
+    \end{itemize}
+    \item La fin du premier message ne convient pas à un conteneur lancé par \texttt{up -d}. Pour annuler, retirez les variables et appliquez comme aux deux dernières étapes~: un \texttt{restart} ne relit pas \keshpath{.env} (\S\ref{sec:fermer-acces}).
+    \item Si Kesh ne peut pas révoquer les sessions du compte, il avertit au journal et remplace quand même le mot de passe. Les sessions et la trace d'audit sont au \S\ref{sec:admin-reset}. % R1341
+    \item Tant que les variables restent dans \keshpath{.env}, Kesh écrit à chaque démarrage «~bootstrap: vars .env présentes mais hash inchangé --- RETIRER LES VARS DE .ENV~». Il ne change rien à la base. % R1342
+    \item Tant que \texttt{KESH\_ADMIN\_PASSWORD} reste dans \keshpath{.env}, qui lit ce fichier connaît le mot de passe que Kesh donne à l'administrateur, et peut s'en servir. Qui peut écrire ce fichier peut le remplacer~: Kesh l'applique au démarrage suivant. Réservez le fichier à son propriétaire (\S\ref{sec:poser-secrets}). % R1344
+    \item Un mot de passe changé dans Kesh est écrasé au démarrage suivant tant que les variables restent posées (\S\ref{sec:fermer-acces}).
+\end{itemize}
 
-\keshpath{KESH\_COOKIE\_SECURE} accepte strictement \keshcommand{true} / \keshcommand{1} (par défaut, cookies Secure activés) ou \keshcommand{false} / \keshcommand{0} (cookies sans Secure). Les espaces de tête et de fin sont ignorés ; toute autre valeur (\keshcommand{True}, \keshcommand{TRUE}, \keshcommand{yes}, \keshcommand{on}…) refuse le démarrage avec un message d'erreur explicite. Ce parsing strict (cohérent avec \keshpath{KESH\_TEST\_MODE}) évite l'ambiguïté qui ferait croire qu'un override est actif alors qu'il ne l'est pas.
+\subsection{Un réseau local sans HTTPS}\label{sec:lan-http-only}
 
-\subsection{Configuration de la company via l'onboarding}\label{sec:onboarding-config}
+\keshconcept
 
-Une fois connecté, l'\textbf{assistant d'onboarding} (wizard) configure la company provisoire — il n'y a pas d'écran séparé de création de société :
+Par défaut, Kesh n'ouvre de session que par HTTPS. Sur un réseau local de confiance, il peut servir sans HTTPS. La règle est au \S\ref{sec:servir-https}, et le réglage au chapitre \emph{Configuration} (\S\ref{sec:configuration}).
 
-\begin{enumerate}
-    \item \textbf{Langue des documents} (la langue de l'interface est celle de l'installation, \texttt{KESH\_LANG}), puis \textbf{mode} (guidé ou expert).
-    \item \textbf{Parcours} : données de démonstration (exploration) ou configuration de production.
+\keshmiseenoeuvre
 
-    \textbf{Sortir de la démonstration} : la seule voie est la réinitialisation (bouton \emph{Réinitialiser pour la production} de la bannière de démonstration), et elle n'est permise que si l'exploitant l'a autorisée. Posez \texttt{KESH\_PRODUCTION\_RESET=true} (\texttt{1}, \texttt{yes}, \texttt{on} aussi) dans le fichier \keshpath{.env}, puis \keshcommand{docker compose up -d} --- et non « redémarrer », ni \keshcommand{docker compose restart}, qui ne relit pas \keshpath{.env} : la variable n'atteindrait pas le conteneur et le bouton resterait refusé. Réinitialisez, puis \textbf{retirez} la variable et refaites \keshcommand{docker compose up -d}. Sans elle, le bouton est \textbf{refusé (403), même à l'administrateur}, et le message dit que la réinitialisation n'est pas activée sur ce serveur, en nommant \texttt{KESH\_PRODUCTION\_RESET} et en renvoyant à l'exploitant, la personne qui gère le serveur (\#1961). Il n'existe pas d'autre passage de la démonstration à la production sur la même installation : c'est un choix de sécurité --- une installation ne se vide pas sans un geste de l'exploitant.  % R1211
+Posez la variable \texttt{KESH\_COOKIE\_SECURE=false} et appliquez par \keshcommand{docker compose up -d kesh-api}~: le geste est décrit au \S\ref{sec:servir-https}.
 
-    La réinitialisation vide \textbf{toutes} les données comptables et commerciales (écritures, factures, avoirs, contacts, articles, taux, réglages, journal d'audit…) et ramène la société à son état initial, sous la même identité : la session reste ouverte. Elle s'inscrit au journal d'audit (\S\ref{sec:conformite-audit}). Les \textbf{fichiers} déjà produits --- PDF figés, pièces importées, sauvegardes prises avant un import --- restent sur le disque. Elle \textbf{conserve} les utilisateurs, les clés d'API et, depuis la 0.16.0, les clés du serveur MCP (\S\ref{sec:mcp-cles}) : ceux créés pendant la démonstration passent en production, \textbf{revoyez-les} --- une clé d'API saine garde son droit d'écriture si elle l'avait, et une clé du serveur MCP créée pendant la démonstration garde son accès en lecture aux livres de production. Les réglages du serveur MCP, eux, sont effacés : après la réinitialisation, le serveur MCP est \textbf{désactivé} (\S\ref{sec:mcp-activer}). Les \textbf{envois du serveur MCP} (\S\ref{sec:mcp-envois}) sont effacés aussi, qu'ils soient en attente, validés, refusés ou échus. Les \textbf{prompts du serveur MCP} sont effacés avec les données de la société --- versions d'administrateur, propositions d'agent et tout leur historique --- et les \textbf{prompts standard sont réinstallés aussitôt}, au texte de la version installée ; si cette réinstallation échoue, ils reviennent au démarrage suivant, et le journal du serveur le dit.
+\keshregles
 
-    \textbf{Installation touchée par le défaut \#528} (société effacée par une réinitialisation d'une version antérieure), si elle compte \textbf{aucune ou une} société : la réinitialisation rattache à la société les utilisateurs qui désignaient la société effacée, et \textbf{révoque} les clés d'API qui la désignaient avant de les rattacher --- elles paraissent, révoquées, sur la page des clés : recréez celles qui servent. Depuis la 0.16.0, les clés du serveur MCP (\S\ref{sec:mcp-cles}) qui la désignaient sont traitées de même : \textbf{révoquées}, puis rattachées à la société. Sur une installation touchée restée \textbf{sans société}, le choix de la langue fait la même réparation. La session en cours doit alors être \textbf{rouverte} --- reconnexion, ou attendre le renouvellement de la session, au plus la durée du \textbf{jeton d'accès} (\texttt{KESH\_JWT\_EXPIRY\_MINUTES}) plus une minute ; d'ici là, certains écrans de la société répondent par une erreur, d'autres s'affichent vides. Une installation qui porte \textbf{deux sociétés ou plus} --- réelles ou provisoires, ces dernières venant du défaut \#542 (un redémarrage avant la création de l'administrateur en ajoutait une) --- n'était \textbf{pas} réinitialisable par ce bouton : il y répondait par une erreur interne et n'effaçait rien. Depuis la 0.13.0, une installation déjà touchée par \#528 ou \#542 est \textbf{réparée au premier démarrage} de la nouvelle version --- voir \S\ref{sec:reparation-installation} et, si la réparation échoue, la section \emph{Dépannage}.
-    \item \textbf{Type d'organisation} (indépendant, association, PME) et \textbf{langue comptable}.
-    \item \textbf{Coordonnées} de l'organisation (raison sociale, adresse, numéro IDE, ce dernier facultatif et ajoutable ensuite dans \emph{Paramètres}) — ceci renomme la company provisoire et lève la bannière « nom provisoire ».
-    \item \textbf{Compte bancaire} principal (optionnel, configurable plus tard).
-\end{enumerate}
+\begin{itemize}
+    \item Au démarrage, Kesh avertit~: «~KESH\_COOKIE\_SECURE=false --- cookies session émis SANS le flag {\textasciigrave}Secure{\textasciigrave}. Acceptable uniquement pour déploiement HTTP-only LAN strict (e.g. domaine RFC 8375 {\textasciigrave}*.home.arpa{\textasciigrave}, NAS privé). NE JAMAIS activer en prod exposée Internet sans HTTPS --- cookies sniffables sur tout réseau non-TLS.~» % R1476
+\end{itemize}
 
-Depuis la 0.18.0 (\#1187), l'assistant se termine sur la page \textbf{« Configuration terminée »} --- récapitulatif de ce qui a été créé, de ce qui reste à faire, bouton \emph{Commencer} ---, après l'écran « Configuration en cours… » pendant la mise en place~; un échec de la mise en place reste affiché avec \emph{Réessayer}, et une configuration interrompue se reprend depuis l'assistant (\emph{Terminer la configuration}), jamais d'office. Depuis la même version (\#1200), la mise en place n'est plus refusée parce qu'un écran de l'application a été ouvert avant elle : elle complète les comptes par défaut de facturation restés vides, sans remplacer un compte déjà désigné, et un refus nomme le réglage en défaut et son remède.
+\subsection{Sortir de la démonstration}\label{sec:onboarding-config}
 
-Tant que les coordonnées ne sont pas renseignées, une bannière non-bloquante rappelle que l'entreprise porte un nom provisoire (correctif catch-22 fresh-install, v0.1.1).
+\keshconcept
 
-\subsection{Choix du plan comptable}
+La réinitialisation pour la production est la seule sortie de la démonstration. Sa variable d'environnement, ses valeurs, le geste et ses effets sont décrits au \S\ref{sec:sortir-demonstration}, chapitre \emph{Configuration}.
+Sauvegardez d'abord : la réinitialisation vide toutes les données de la société (\S\ref{sec:sauvegarde-et-restauration}).
 
-Kesh livre trois plans comptables, dont la structure suit le plan comptable PME suisse. Le plan n'est pas choisi dans une liste~: il découle du \textbf{type d'organisation} indiqué à l'onboarding.
+\keshmiseenoeuvre
 
-\begin{tabularx}{\linewidth}{>{\bfseries}lX}
-    \toprule
-    \keshtableheader{Type d'organisation} & \keshtableheader{Plan mis en place} \\
-    \midrule
-    PME & Plan comptable PME suisse, capitaux propres d'une société (capital social). \\
-    Indépendant & Même structure, adaptée à l'entreprise individuelle (capital de l'exploitant, prélèvements et apports privés). \\
-    Association & Même structure, adaptée à une association (capital de l'association, cotisations des membres, dons reçus). \\
-    \bottomrule
-\end{tabularx}
+Les étapes sont au \S\ref{sec:sortir-demonstration}. L'assistant qui suit est décrit au manuel utilisateur, chapitre \emph{Onboarding}.
 
-Kesh n'importe pas de plan comptable~: le plan mis en place s'adapte ensuite compte par compte.
+\keshregles
 
-\begin{keshtip}
-Le plan comptable peut être modifié après création (ajout de comptes auxiliaires, sous-comptes, etc.) mais sa structure globale reste stable. Le type d'organisation se choisit une seule fois, à l'onboarding, et le plan qui en découle est mis en place à ce moment~: choisir le type le plus proche de votre activité évite d'avoir à adapter le plan compte par compte ensuite.
-\end{keshtip}
+\begin{itemize}
+    \item Sans le réglage \texttt{KESH\_PRODUCTION\_RESET}, Kesh refuse la réinitialisation, même à un administrateur. Le message l'écrit~: «~La réinitialisation n'est pas activée sur ce serveur (réglage KESH\_PRODUCTION\_RESET). Demandez à la personne qui gère le serveur~; voir le manuel d'administration, Premier démarrage.~» Un utilisateur dont le rôle a changé en cours de session lit à la place «~Seul un administrateur peut réinitialiser cette instance~». % R1211
+    \item Ce que la réinitialisation fait des utilisateurs, des clés et des fichiers est au manuel utilisateur, chapitre \emph{Onboarding}. Ce qu'elle fait du serveur MCP est aux \S\ref{sec:mcp-cles}, \S\ref{sec:mcp-activer}, \S\ref{sec:mcp-envois} et \S\ref{sec:mcp-prompts}.
+    \item Une installation touchée par d'anciens défauts est réparée au démarrage (\S\ref{sec:reparation-installation}).
+\end{itemize}
 
-\subsection{Configuration des exercices comptables}
+\subsection{Le plan comptable livré}
 
-Chaque company doit définir au moins un exercice comptable (\emph{fiscal year}). Par défaut, l'exercice civil 1\textsuperscript{er} janvier -- 31 décembre est créé automatiquement à la création de la company. Pour d'autres exercices (décalés, courts, longs), aller dans \emph{Administration} → \emph{Exercices comptables}.
+\keshconcept
 
-\paragraph{Clôture dans l'ordre (depuis la v0.13.0).}
-Les exercices se clôturent \textbf{du plus ancien vers le plus récent}, symétrique de la garde de réouverture ci-dessous~: la clôture d'un exercice est refusée tant qu'un exercice de date de début antérieure est encore ouvert (\texttt{409 EARLIER\_\allowbreak FISCAL\_\allowbreak YEAR\_\allowbreak OPEN}, qui nomme le plus ancien à clôturer d'abord), et la création d'un exercice est refusée si un exercice postérieur est déjà clôturé (\texttt{400 LATER\_\allowbreak FISCAL\_\allowbreak YEAR\_\allowbreak CLOSED}). Le bilan étant cumulatif, ces deux gardes empêchent qu'un exercice ouvert précède un exercice clôturé. \keshAttention\ Une \textbf{installation mise à jour} ou une \textbf{sauvegarde restaurée} peut porter cet état, hérité d'une version antérieure~: l'import l'accepte, l'écran des exercices le signale par un bandeau, et \textbf{rien ne s'enregistre} dans l'exercice ouvert concerné tant qu'il dure --- ni saisie, ni règlement, ni dévalidation, ni modification, ni suppression d'écriture (\texttt{400 LATER\_\allowbreak FISCAL\_\allowbreak YEAR\_\allowbreak CLOSED})~; il se résorbe en clôturant le plus ancien exercice ouvert, ou en rouvrant les exercices clôturés postérieurs, du plus récent vers l'ancien (section \emph{Exercices clôturés dans le désordre}).
+Kesh livre trois plans comptables~: PME, indépendant et association. Le plan se met en place à l'assistant de configuration.
 
-\paragraph{Réouverture d'un exercice clôturé (Admin uniquement).}
-La clôture d'un exercice est un verrou réversible et tracé. La \textbf{réouverture} est réservée aux \textbf{administrateurs} — plus strict que la clôture, accessible aux comptables — et n'est \textbf{pas} disponible via une clé API (opération privilégiée). Elle se fait depuis \emph{Administration} → \emph{Exercices comptables}, bouton \emph{Réouvrir}, et exige un \textbf{motif obligatoire} conservé dans le journal d'audit (\texttt{audit\_log}, action \texttt{fiscal\_year.reopened}, avec l'état avant/après et l'auteur ; conservation 10 ans). Une \textbf{garde d'ordre} impose de rouvrir du plus récent vers l'ancien : si un exercice de date de début postérieure est encore clôturé, la réouverture est refusée jusqu'à ce que celui-ci soit rouvert d'abord. Un exercice rouvert redevient éditable et pourra être re-clôturé. Aucune procédure en ligne de commande n'est nécessaire ni disponible pour cette opération.
+\keshmiseenoeuvre
 
-\subsection{Création des utilisateurs et rôles}
+Choisissez le type d'organisation à l'assistant (manuel utilisateur, chapitre \emph{Onboarding}). Le type ne se modifie plus ensuite (\S\ref{sec:presentation-kesh}). Le manuel utilisateur, chapitre \emph{Plan comptable}, dit comment adapter le plan.
 
-Kesh utilise un système de contrôle d'accès basé sur les rôles (RBAC) :
+\keshregles
 
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lX}
-    \toprule
-    \keshtableheader{Rôle} & \keshtableheader{Permissions} \\
-    \midrule
-    Admin & Toutes les opérations d'une société : gestion des utilisateurs, paramètres de facturation, taux de TVA, plan comptable, exercices, sauvegarde/restauration complète, mode d'interface (Guidé/Expert) de l'installation, libération d'une facture d'un lot de paiement et annulation d'un lot dont le fichier a été téléchargé (en session seulement, jamais par une clé d'API), en plus de toutes les opérations Comptable. \\
-    Comptable & Saisie et validation d'écritures, factures (clients et fournisseurs), avoirs, règlements et paiements pain.001 (sauf la libération d'une facture et l'annulation d'un lot téléchargé), import bancaire, réconciliation, lettrage et délettrage (postes ouverts), import de factures, rapports et exports. \\
-    Consultation & Lecture seule : consultation des écritures, factures, contacts, produits, rapports — aucune modification des livres. Des gestes s'inscrivent pourtant au journal d'audit, quel que soit le rôle ; la liste suivante n'est pas un compte fermé. En consultant ou en exportant : chaque \textbf{affichage} et chaque \textbf{export d'un rapport} (\texttt{report.generated}, \texttt{report.exported}) et le \textbf{premier téléchargement} du PDF d'une facture, qui le \textbf{fige}~; \textbf{chaque téléchargement} du fichier d'un lot de paiement (\texttt{payment\_batch.pain001\_downloaded}), dont le premier \textbf{fige} le fichier et ferme l'annulation ordinaire du lot. Au titre du compte : le \textbf{changement de mot de passe} (\texttt{auth.password\_changed}), la \textbf{réinitialisation} demandée puis faite (\texttt{auth.password\_reset\_requested}, \texttt{auth.password\_reset\_completed}) et la \textbf{détection d'un vol de session} (\texttt{auth.session\_theft\_detected}). \\
-    \bottomrule
-\end{tabularx}
+\begin{itemize}
+    \item Le plan découle du type d'organisation~: aucune liste ne le propose. Kesh n'importe pas de plan comptable. % R1490
+\end{itemize}
 
-Kesh définit exactement ces \textbf{trois} rôles (\texttt{Role::Admin},
-\texttt{Role::Comptable}, \texttt{Role::Consultation}). Chaque utilisateur
-appartient à \textbf{une seule} société (\texttt{company\_id} porté par le JWT) ;
-il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société.
+\subsection{Le premier exercice et sa réouverture}
 
-L'écran \emph{Utilisateurs} et le menu utilisateur affichent le rôle dans la langue de l'interface.
-Ce sont les mêmes trois rôles que ceux du tableau ci-dessus.
-Le rôle enregistré ne change pas avec la langue.
-La colonne française du tableau ci-dessous donne le nom enregistré, celui que l'API attend :
-\texttt{Admin}, \texttt{Comptable} ou \texttt{Consultation}.
+\keshconcept
+
+L'assistant crée le premier exercice. D'autres exercices se créent ensuite dans \emph{Administration} → \emph{Exercices comptables}. Le manuel utilisateur, chapitres \emph{Onboarding} et \emph{Exercices comptables}, les décrit.
+
+\keshmiseenoeuvre
+
+Pour rouvrir un exercice clôturé, un administrateur ouvre \emph{Administration} → \emph{Exercices comptables}, puis clique sur \emph{Réouvrir} (manuel utilisateur, chapitre \emph{Exercices comptables}).
+
+\keshregles
+
+\begin{itemize}
+    \item Le motif de réouverture compte 500 caractères au plus. Aucune procédure en ligne de commande ne rouvre un exercice. % R1501
+    \item Qui rouvre, le motif obligatoire et l'ordre de réouverture sont au manuel utilisateur, chapitre \emph{Exercices comptables}. Une clé d'API ne rouvre pas un exercice (\S\ref{sec:api-keys}).
+\end{itemize}
+
+\subsection{Les trois rôles}
+
+\keshconcept
+
+Kesh a trois rôles~: Admin, Comptable et Consultation. Chaque utilisateur appartient à une seule société~; il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société. % R1510
+
+\keshmiseenoeuvre
+
+Donnez un rôle à la création d'un utilisateur (\S\ref{sec:gerer-utilisateurs}). Ce que chaque rôle peut faire est au \S\ref{sec:rbac-permissions}, chapitre \emph{Sécurité}.
+
+\keshregles
+
+L'écran \emph{Utilisateurs} et le menu utilisateur affichent le rôle dans la langue de l'interface. Le rôle enregistré ne change pas avec la langue. La colonne française donne le nom enregistré, celui que l'API attend.
 
 \begin{tabular}{llll}
     \toprule
     \keshtableheader{Français} & \keshtableheader{Deutsch} & \keshtableheader{English} & \keshtableheader{Italiano} \\
     \midrule
-    Admin & Administrator & Administrator & Amministratore \\
+    Admin & Administrator & Administrator & Amministratore \\ % R1515
     Comptable & Buchhalter & Accountant & Contabile \\
     Consultation & Lesezugriff & Read-only & Consultazione \\
     \bottomrule
 \end{tabular}
 
-Un changement de rôle prend effet au renouvellement de la session de l'utilisateur.
-Le délai est de 15 minutes au plus, avec le réglage par défaut.
-\texttt{KESH\_JWT\_EXPIRY\_MINUTES} règle cette durée, de 1 à 1440 minutes.
-Une clé API suit le rôle de son créateur dès la requête suivante.
+\begin{itemize}
+    \item Un changement de rôle prend effet au renouvellement de la session de l'utilisateur. Avec le réglage par défaut, il faut compter 15 minutes, plus une minute de tolérance. La durée se règle par \texttt{KESH\_JWT\_EXPIRY\_MINUTES} (\S\ref{sec:configuration}). % R1516
+    \item Une clé d'API suit le rôle de son créateur dès la requête suivante. Aucune clé d'API n'atteint une route d'administration (\S\ref{sec:api-keys}).
+    \item Le journal d'audit enregistre certains gestes d'un utilisateur en Consultation. Le manuel utilisateur, chapitre \emph{Traçabilité}, les liste.
+\end{itemize}
 
-Création d'un utilisateur via l'UI (rôle Administrateur) : \emph{menu} → \emph{Utilisateurs} → \emph{Nouvel utilisateur}.
+\subsection{Gérer les utilisateurs}\label{sec:gerer-utilisateurs}
+
+\keshconcept
+
+Un administrateur crée, modifie et désactive les utilisateurs de sa société. Un compte se désactive~: il ne se supprime pas. % R1526
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Utilisateurs}. % R1518
+    \item Cliquez sur \emph{Nouvel utilisateur}.
+    \item Saisissez le nom d'utilisateur, le mot de passe et sa confirmation.
+    \item Choisissez le rôle, puis saisissez l'e-mail si vous le souhaitez.
+    \item Validez le formulaire.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne désactive ni ne rétrograde le dernier administrateur actif. % R1519
+    \item Un administrateur ne peut pas désactiver son propre compte. % R1520
+    \item Un administrateur réinitialise le mot de passe d'un autre utilisateur. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
+    \item Kesh refuse le caractère \texttt{@} dans un nom d'utilisateur, comme à l'écran \keshpath{/setup}. % R1522
+    \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès. Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
+    \item Le nom d'utilisateur compte de 1 à 64 caractères. Le mot de passe et l'e-mail suivent les règles de l'écran \keshpath{/setup}. % R1524
+    \item Le nom d'utilisateur est unique pour toute l'installation, sans distinction de majuscule ou de minuscule. % R1525
+\end{itemize}
+
+\keshfintroisparties
 
