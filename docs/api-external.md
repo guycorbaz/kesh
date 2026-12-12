@@ -329,7 +329,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 
 **Le Grand livre et les fins d'exercice** *(depuis la v0.16.0, [#777](https://github.com/guycorbaz/kesh/issues/777), [#778](https://github.com/guycorbaz/kesh/issues/778))* : sur un compte de produits ou de charges (`accountType` `Revenue` ou `Expense`), `GET /reports/general-ledger` pose une rupture (`fiscalYearBreaks`) à chaque **changement d'exercice** dans la période — entre deux lignes du compte, et aussi avant la première ligne et après la dernière (ci-dessous) —, et le solde progressif y repart de zéro. Il y en a une par changement : un exercice intermédiaire où le compte n'a aucune ligne n'en donne pas (son solde est nul). L'`opening` appartient à l'exercice qui contient `from` : si la première ligne tombe dans un exercice suivant, une rupture la précède, datée du jour de cette ligne, qui clôt l'ouverture. Une fin d'exercice franchie après la dernière ligne de la période donne une rupture rendue sur la seule dernière page (celle qui porte la dernière ligne, ou la première si la période n'en a aucune), datée du **premier jour** de l'exercice en cours à `to`. Quand la période franchit une fin d'exercice, `closing` est le **solde de l'exercice en cours à `to`** — le dernier solde progressif, ruptures comprises, `0` si cet exercice n'a aucune ligne dans la période — et non plus `opening` plus les mouvements ; le cumul de la période reste dans `totalDebit` et `totalCredit`, et, **sur une lecture entière** — toutes les pages réunies, `lineCount` disant combien de lignes ; sans `limit`, une page en porte au plus 500 —, `closing` égale `opening` + mouvements − la somme des `closingBalance` des ruptures. Une page ne porte que les ruptures franchies dans ses propres lignes (plus, sur la dernière, la rupture finale) : l'identité ne se vérifie pas page par page. Un compte d'actif ou de passif n'a jamais de rupture, et sa clôture reste `opening` plus les mouvements. L'export CSV écrit désormais chaque rupture comme une ligne (libellé « Clôture de l'exercice — le solde repart de zéro », sans débit ni crédit, le solde de l'exercice clos dans `SoldeProgressif`).
 
-**Les justificatifs des écritures** *(depuis la v0.20.1, [#1607](https://github.com/guycorbaz/kesh/issues/1607))* : chaque écriture de `GET /reports/journals` (`journals[].entries[]`) et chaque ligne de `GET /reports/general-ledger` (`sections[].lines[]`) porte `hasDocuments: true` quand l'écriture a **au moins un justificatif** — le PDF d'une facture client (son écriture de vente, ou un règlement de cette facture, partiel ou total, groupé compris), celui d'un avoir, ou le document d'une facture fournisseur (son achat ou son règlement) ; le champ est **absent** sinon, si bien que le JSON d'une écriture sans justificatif ne change pas. Une écriture lue dans plusieurs sections du grand livre le porte dans chacune. Les justificatifs eux-mêmes se lisent par `GET /journal-entries/{id}/documents` (§ « Les justificatifs d'une écriture ») ; `hasDocuments` est vrai **si et seulement si** cette liste est non vide. Les exports CSV et PDF du journal et du grand livre sont inchangés, et l'outil MCP du grand livre ne porte pas le champ.
+**Les justificatifs des écritures** *(depuis la v0.20.1, [#1607](https://github.com/guycorbaz/kesh/issues/1607))* : chaque écriture de `GET /reports/journals` (`journals[].entries[]`) et chaque ligne de `GET /reports/general-ledger` (`sections[].lines[]`) porte `hasDocuments: true` quand l'écriture a **au moins un justificatif** — le PDF d'une facture client (son écriture de vente, ou un règlement de cette facture, partiel ou total, groupé compris), celui d'un avoir, le document d'une facture fournisseur (son achat ou son règlement), ou une pièce du dépôt d'un décompte de TVA (son écriture de décompte, *depuis la release de l'Epic TVA-4b*) ; le champ est **absent** sinon, si bien que le JSON d'une écriture sans justificatif ne change pas. Une écriture lue dans plusieurs sections du grand livre le porte dans chacune. Les justificatifs eux-mêmes se lisent par `GET /journal-entries/{id}/documents` (§ « Les justificatifs d'une écriture ») ; `hasDocuments` est vrai **si et seulement si** cette liste est non vide. Les exports CSV et PDF du journal et du grand livre sont inchangés, et l'outil MCP du grand livre ne porte pas le champ.
 
 **Le code TVA des lignes** *(depuis la release de l'Epic 81, [#396](https://github.com/guycorbaz/kesh/issues/396))* : chaque ligne de `GET /reports/journals` (`journals[].entries[].lines[]`) et de `GET /reports/general-ledger` (`sections[].lines[]`) porte `vatCode`, le **code court** (`code` de `GET /vat-codes`) du code TVA de la ligne (§ « Lignes codées TVA — l'objet `vat` d'une ligne d'écriture ») ; le champ est **absent** d'une ligne sans code, si bien que le JSON d'une ligne sans code ne change pas. Il ne se lit que dans les codes de la société du rapport. Les exports CSV et PDF du journal et du grand livre sont inchangés, et l'outil MCP du grand livre ne porte pas le champ.
 
@@ -1679,21 +1679,23 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 
 ### Les justificatifs d'une écriture — `GET /api/v1/journal-entries/{id}/documents`
 
-*(depuis la v0.20.1, [#1607](https://github.com/guycorbaz/kesh/issues/1607).)* **Lecture**, ouverte à **tout rôle authentifié** (Consultation compris) et aux clés `read`, comme le détail de l'écriture ; **n'écrit rien** — aucun PDF n'est lu ni figé. Écriture inconnue ou d'une autre société : `404 NOT_FOUND`, comme `GET /journal-entries/{id}`. Réponse `200` : un tableau, **vide** si l'écriture n'a aucun justificatif, trié par genre (`invoice`, `creditNote`, `supplierDocument`) puis par identifiant, sans doublon :
+*(depuis la v0.20.1, [#1607](https://github.com/guycorbaz/kesh/issues/1607).)* **Lecture**, ouverte à **tout rôle authentifié** (Consultation compris) et aux clés `read`, comme le détail de l'écriture ; **n'écrit rien** — aucun PDF n'est lu ni figé. Écriture inconnue ou d'une autre société : `404 NOT_FOUND`, comme `GET /journal-entries/{id}`. Réponse `200` : un tableau, **vide** si l'écriture n'a aucun justificatif, trié par genre (`invoice`, `creditNote`, `supplierDocument`, `vatReturnDocument`) puis par identifiant, sans doublon :
 
 ```json
 [
   { "kind": "invoice", "id": 42, "number": "F-2026-0007", "pdfStatus": "frozen" },
   { "kind": "creditNote", "id": 3, "number": "AV-2026-0001" },
-  { "kind": "supplierDocument", "id": 18, "number": "FF-2026-004", "fileName": "facture-mai.pdf" }
+  { "kind": "supplierDocument", "id": 18, "number": "FF-2026-004", "fileName": "facture-mai.pdf" },
+  { "kind": "vatReturnDocument", "id": 7, "number": null, "fileName": "confirmation.pdf", "vatReturnId": 12, "documentKind": "portal_pdf" }
 ]
 ```
 
 - **`invoice`** — une facture client **validée**, ou **annulée** dont le PDF a été figé (une facture annulée jamais figée n'a pas de PDF, elle n'est pas listée), rattachée à l'écriture par sa vente ou par un règlement (règlement groupé : une entrée par facture ; un règlement annulé, supprimé, ne rattache plus rien). `number` est le numéro de la facture. **`pdfStatus`** dit l'état de son PDF **à la lecture de la liste** : `frozen` (PDF émis, figé : `GET /invoices/{id}/pdf` le sert sans rien écrire) ou `notFrozen` (pas de PDF figé : `GET /invoices/{id}/pdf` **figerait** la facture — c'est le geste d'émission ; l'écran des Rapports ne l'appelle pas et affiche « PDF pas encore émis »). ⚠️ **Énumération ouverte** : d'autres valeurs pourront s'ajouter (aperçu, PDF fourni hors de Kesh) ; un client qui ne veut pas figer ne lit le PDF que pour `frozen`. ⚠️ La valeur peut changer entre la lecture et l'affichage : une facture figée entre-temps reste dite `notFrozen` jusqu'à la lecture suivante ; à l'inverse, une facture lue `frozen` peut ne plus l'être au clic — dévalidée puis revalidée après l'annulation de son règlement, ou restaurée d'une sauvegarde d'avant le gel —, et `GET /invoices/{id}/pdf` la figerait alors : relisez la liste avant de lire le PDF si cela compte. Pour une facture figée, `GET /invoices/{id}/pdf` ne refuse plus que si le fichier figé manque (`410 INVOICE_PDF_GONE`) ou est altéré (`500`).
 - **`creditNote`** — un avoir non brouillon, rattaché par son écriture ; `number` est son numéro ; lecture par `GET /credit-notes/{id}/pdf`. Pas de `pdfStatus`.
 - **`supplierDocument`** — le document **complété** d'une facture fournisseur dont l'écriture est l'achat ou le règlement (règlement groupé : **tous** les documents — le `sourceDocument` du détail de l'écriture n'en montre qu'un) ; `id` est celui de la **facture fournisseur**, `number` son numéro interne, à défaut celui du fournisseur, `fileName` le nom du fichier importé ; lecture par `GET /supplier-invoices/{id}/source-document`. Pas de `pdfStatus`.
+- **`vatReturnDocument`** *(depuis la release de l'Epic TVA-4b)* — une pièce du dépôt d'un décompte de TVA (le PDF du portail, le XML envoyé, une autre pièce : **tous** les genres), justificatif de l'**écriture de décompte** de ce décompte ; `id` est celui de la **pièce**, `number` vaut `null`, `fileName` est le nom d'origine, **`vatReturnId`** le décompte et **`documentKind`** le genre de la pièce (`xml_sent`, `portal_pdf`, `other` — à ne pas confondre avec `kind`) ; lecture par `GET /vat-returns/{vatReturnId}/documents/{id}`. L'écriture de décompte d'une version ne montre **que les pièces de cette version** : une version remplacée garde les siennes (et son écriture de décompte, si elle en a une, les montre), l'écriture du rectificatif ne montre pas celles de la version qu'il remplace. Une écriture de décompte **annulée** et sa contre-passation n'ont pas de pièce pour justificatif ; l'écriture passée après l'annulation montre les pièces de son décompte. Pas de `pdfStatus`.
 
-`fileName` et `pdfStatus` sont **absents** quand ils ne s'appliquent pas. Les mêmes règles donnent `hasDocuments` au journal et au grand livre (§ 7, « Les justificatifs des écritures »).
+`fileName`, `pdfStatus`, `vatReturnId` et `documentKind` sont **absents** quand ils ne s'appliquent pas. Les mêmes règles donnent `hasDocuments` au journal et au grand livre (§ 7, « Les justificatifs des écritures »).
 
 ### Comptabilité multi-devises — réglage, devise des comptes, premier exercice
 
@@ -2594,8 +2596,10 @@ accountNumber, accountName, debit, credit }] }, difference: { taxDue, inputTax }
 discrepancies: [{ kind, reason?, formWarning?, lineId, entryId, entryNumber,
 entryDate, journal, description, accountId, accountNumber, accountName,
 accountRole, vatCodeId?, vatCode?, vatJurisdiction?, vatRole?, vatGroup?, debit,
-credit, effectTaxDue, effectInputTax, expected?, found? }],
-designatedAccountMismatches: [{ side, designatedAccountId, roleAccountId }] }`
+credit, effectTaxDue, effectInputTax, expected?, found?, settledVatReturn? }],
+designatedAccountMismatches: [{ side, designatedAccountId, roleAccountId }],
+settlementEntries: [{ entryId, entryNumber, entryDate, state, settledVatReturn,
+effectTaxDue, effectInputTax }] }`
 (montants en chaînes décimales, CHF ; les champs marqués `?` sont absents quand ils
 ne s'appliquent pas, `accountRole` vaut `null` pour un compte sans rôle). `period`
 est celle du formulaire. `form` porte les totaux du formulaire (`taxDue`, l'impôt
@@ -2623,7 +2627,28 @@ effet au formulaire), `TAX_LINE_ON_OTHER_SIDE` (ligne comptée en impôt sur le
 compte de TVA de l'autre côté — TVA d'achat sur la TVA due, ou l'inverse ; effet
 sur les deux côtés), `TAX_AMOUNT_DEVIATION` (la TVA d'un groupe s'écarte de base ×
 taux au-delà d'un centime par ligne de base, la comparaison de la saisie ; `expected`
-et `found` ; aucun effet). `status` (liste fermée) : `balanced` (aucun écart),
+et `found` ; aucun effet), `SETTLEMENT_ENTRY_OF_OTHER_PERIOD` (*depuis la release de
+l'Epic TVA-4b* : ligne sans code d'une écriture de décompte datée **hors de la période
+de son décompte** ; effet : son mouvement entier ; `settledVatReturn` nomme le
+décompte qu'elle porte : `{ vatReturnId, year, period, periodicity, kind, revision,
+periodStart, periodEnd }`, `revision` étant le numéro de version du décompte et
+`period` `0` pour une concordance annuelle — champ absent pour tout autre genre).
+⚠️ Liste fermée qui gagne une valeur : un client qui rejette une valeur inconnue doit
+l'accepter. **L'écriture de décompte** (*depuis la release de l'Epic TVA-4b*, § «
+Comptabiliser un décompte ») : ses lignes sans code sur les comptes de TVA
+**n'entrent pas** dans la comparaison — ni dans `ledger`, ni dans
+`ledger.accounts`, ni dans les écarts — quand elle est datée dans la période de son
+décompte, bornes incluses (celle d'une concordance annuelle, datée du 31 décembre,
+est donc écartée de la concordance de la dernière période de l'année), et toujours
+quand elle a été **annulée**, avec sa contre-passation. Rien n'est retranché en
+silence : `settlementEntries` nomme chaque écriture écartée, une entrée par écriture
+dans l'ordre des écritures, avec son `state` (liste fermée : `live` — l'écriture de
+décompte en vigueur, de toute version et de tout statut du décompte, `cancelled` —
+une comptabilisation annulée, `reversal` — sa contre-passation), le décompte qu'elle
+porte (`settledVatReturn`) et la somme des mouvements de ses lignes écartées
+(`effectTaxDue`, `effectInputTax`, mêmes signes que `ledger`) ; tableau vide sans
+écriture de décompte. L'invariant reste celui ci-dessus. Une ligne **codée** d'une
+écriture de décompte suit les règles ordinaires. `status` (liste fermée) : `balanced` (aucun écart),
 `amount_deviations_only` (seulement des `TAX_AMOUNT_DEVIATION`), `discrepancies`
 (au moins un écart d'un autre genre). `designatedAccountMismatches` signale, sans
 effet sur le statut ni les montants, un compte désigné pour la TVA due ou l'impôt

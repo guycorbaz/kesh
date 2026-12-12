@@ -5819,6 +5819,7 @@ vat-form-concordance-kind-coded-line-not-counted = Coded line on a VAT account, 
 vat-form-concordance-kind-tax-line-off-vat-account = VAT counted in the form outside the VAT accounts
 vat-form-concordance-kind-tax-line-on-other-side = VAT counted on the VAT account of the other side
 vat-form-concordance-kind-tax-amount-deviation = VAT that differs from base × rate
+vat-form-concordance-kind-settlement-entry-of-other-period = Settlement entry of another period
 vat-form-concordance-reason-foreign-code = code of another jurisdiction
 vat-form-concordance-reason-deferred-role = deferred VAT (considerations received)
 vat-form-concordance-reason-base-role = base line on a VAT account

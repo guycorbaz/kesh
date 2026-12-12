@@ -1,6 +1,6 @@
 # Story tva4b-2 — L'écriture de décompte dans la concordance et comme pièce
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-4b-comptabiliser`
 (tête 61cf2ecb7, kickoff ; le code de `crates/`, `frontend/` et `docs/` y est celui de 75f6a73c5 : Epics 81, 82,
@@ -749,11 +749,138 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-84b/e84b2/` : `core-rouge.log`, `core-vert.log`,
+`vitest-i18n.log`, `clippy.log`, `complet-1.log`, `mut-M1.log` à `mut-M5.log`, `mut-M2bis.log`, `mut-A.log`,
+`mut-B.log`, `mut-M6c.log`, `final.log` (nextest) et le journal de `front.sh 2 final`.
 
 ### Completion Notes List
 
+**Étape 0 (T0) — lignes relues au code (tête `6888573dd` de la branche d'epic)** :
+
+- `crates/kesh-db/migrations/20261215000001_vat_return_payment.sql:51` — `uq_vat_returns_settlement_entry UNIQUE
+  (settlement_entry_id)` (D-1.1) ; table `vat_return_settlement_cancellations` (`company_id`, `vat_return_id`,
+  `journal_entry_id`, `reversal_entry_id`, `cancelled_at`, `cancelled_by`, deux `UNIQUE`) : lue par les branches (2) et
+  (3) de l'AC-1 (D-1.4). Conforme.
+- `crates/kesh-api/src/routes/vat_returns.rs:1346` — l'annulation contre-passe en `CancellationDating::OriginDate`
+  (D-1.3 : l'annulée et l'inverse le même jour). Conforme.
+- `crates/kesh-db/src/repositories/vat_returns.rs:1023` — tva4b-1 n'a pas gardé `list_settlement_cancellations` : elle
+  a écrit `list_all_settlement_cancellations_by_company` pour l'export global (`exports/global.rs:482`). Non employée
+  ici (C-2-8) ; la reprise croisée « la retirer » est soldée par tva4b-1.
+- `crates/kesh-db/src/repositories/journal_entries.rs:3535` (`DocumentKind::VatReturn`) et
+  `crates/kesh-db/src/repositories/vat_recoding.rs:403-405` (le recodage écarte l'écriture de décompte et la paire
+  annulée) : D-1.6 levé ; aucune issue à ouvrir pour la ligne « recodage » de l'inventaire.
+- `crates/kesh-db/src/backup.rs:69` et `:312` — la table d'historique est à `TABLES_TO_TRUNCATE` et aux absences admises
+  (D-1.5) ; l'AC-8 le contrôle de bout en bout (vert).
+- `crates/kesh-core/src/accounting/vat_returns.rs:52` (`VatReturnKind`), `vat_settings.rs:46` (`VatPeriodicity`) :
+  aucun `Serialize` ; `ReferenceDeDecompte` les sérialise par `Display` (`en_texte`). `entities/vat_return.rs:46-57` :
+  `year`, `period` en `i16`, `revision` en `i32` (lus tels quels, convertis).
+- Fiche tva4b-6 (`tva4b-6-rapprochement-ecriture-ecran.md:180`, `:211`, `:238`) : noms `settledVatReturn`,
+  `vatReturnDocument`, `vatReturnId`, `documentKind`, `SETTLEMENT_ENTRY_OF_OTHER_PERIOD` — identiques à ceux livrés.
+  La mention « tva4b-6 n'en prévoit aucun » bloc `settlementEntries` n'est plus dans la fiche (corrigée à la
+  validation P4, L1) ; rien à reprendre.
+- 83-6 : `crates/kesh-report/src/vat_report.rs` n'existe plus : la ligne « ancien rapport » de l'inventaire est close,
+  aucune issue P2.
+- 84-6a livrée : `GET /vat-returns/{id}/documents` et `…/documents/{doc_id}` (`crates/kesh-api/src/lib.rs:1574-1579`).
+- Registre C-0-* : aucune contradiction avec la fiche relevée.
+
+**Inventaire de l'AC-9, recompté** : relevé (1) `grep -rln "VatPayable\|VatRecoverable" crates/*/src | grep -v test`
+→ **22** fichiers, la liste de la fiche. Relevé (2) `grep -rln "default_vat_recoverable_account_id\|
+default_vat_payable_account_id" crates/*/src | grep -v test` → **11** (12 à la fiche : `kesh-report/src/vat_report.rs`
+retiré par 83-6). Relevé (3) `grep -rn "is_vat_account()" crates/*/src | grep -v test` → **17** lignes dans **8**
+fichiers (15 et 7 à la fiche) : site neuf `crates/kesh-api/src/services/decompte_ecriture.rs:381`, `:513` (tva4b-1,
+l'**écrivain** de l'écriture de décompte, qui classe ses lignes par rôle de compte) — sans effet sur la lecture du
+mouvement, trié « sans effet ».
+
+**Livré** : AC-1 à AC-12, tâches T0 à T8. **Écarts à la fiche** :
+
+- **E-1** (AC-1) : l'état est rendu par la requête comme son rang dans `EtatDEcritureDeDecompte::ALL`, et les trois
+  branches sont une constante (`BRANCHES_DES_ECRITURES_DE_DECOMPTE`) réunie en `UNION ALL` ; chaque branche lit la
+  référence du décompte elle-même. Même requête, mêmes filtres.
+- **E-2** (tests 20, 21) : un module de test commun neuf, `crates/kesh-api/tests/common/decompte_tva.rs` (montage,
+  dépôt, comptabilisation à une date, annulation), employé par `vat_concordance_e2e.rs` et
+  `journal_entry_documents_e2e.rs`, plus `common::tva::setup_avec_documents`. Les helpers de même objet de
+  `vat_return_settlement_e2e.rs` (tva4b-1) **ne sont pas** remplacés (fichier d'une autre story, risque de conflit avec
+  tva4b-3) : doublon de test assumé, à reprendre à la story de solde (texte d'issue prêt, non ouvert : entrée 10
+  du registre de l'orchestrateur).
+- **E-3** (garde de source `aucune_jointure_a_un_document` de 83-3a) : la lecture neuve nomme `c.journal_entry_id`
+  (colonne de l'historique), que la garde prenait pour une clé de document. La garde retire la constante des branches
+  du code examiné et exige qu'elle ne nomme que cette clé et l'historique.
+- **E-4** (AC-11 b) : le manuel dit que l'écriture de décompte « montre » ses pièces dans la visionneuse ; d'ici
+  tva4b-6 (D-6.2), l'écran ne sait pas les ouvrir — défaut interne à la branche d'epic, attendu par la fiche.
+- **E-5** (AC-8, test 22) : le test d'aller-retour pose ses données en SQL direct (comme le test 26 de tva4b-1), non
+  par l'API ; il lit la concordance, les justificatifs et la pièce par HTTP avant et après l'import. **Écart à
+  l'AC-8** (« base neuve ») : l'import se fait sur la même base que l'export, dont les tables sont tronquées par
+  l'import (l'historique est à `TABLES_TO_TRUNCATE`) ; aucun second montage n'est écrit.
+- **E-6** (process) : deux remplacements de texte (`crates/kesh-api/src/services/concordance_tva.rs`, en-tête
+  d'imports de `crates/kesh-db/tests/vat_concordance_repository.rs`) ont été faits par un court script Python au lieu
+  de l'outil d'édition, contre la consigne de l'epic ; contenu relu, identique à une édition à l'outil (commit
+  `f726c86cb`). Toutes les autres éditions, mutations comprises, sont passées par l'outil d'édition.
+
+**Tests d'abord** : `kesh-core` — tests 1 à 8 écrits avant le calcul, `est_exclue` neutralisée : **7 rouges** sur 37
+(`core-rouge.log` : tests 1 à 6 et la propriété ; le test 7 et `la_marque_suit_l_ecriture` verts, attendu — le 7 ne
+rougit que sous M5). `kesh-db`, `kesh-report`, `kesh-api` : tests écrits avec le code ; leur pouvoir de détection est
+établi par les mutations, non par un rouge préalable.
+
+**Mutations jouées** (chacune restaurée, `git status` vide constaté) :
+
+| # | Mutation | Rouges constatés |
+|---|---|---|
+| M1 | exclusion neutralisée | 1, 2, 5, 6, propriété |
+| M2 | ligne hors place classée par `classer` | 3, 6, propriété |
+| M2 bis | épreuve de place pour l'annulée et l'inverse | 6, propriété |
+| M3 | bornes exclusives | 1, 2, 4, 5 |
+| M4 | exclue des totaux mais comptée à `ledger.accounts` | 1, 2, 5, 6, propriété |
+| M5 | marque honorée sur une ligne codée | 7 |
+| M6 | `vrd.company_id` retiré (justificatifs) | 15 et la garde `chaque_table_porte_le_filtre_de_societe` |
+| M6 | `c.company_id` retiré (historique) | 10 — **après** ajout d'un cas que ce seul filtre écarte (`c7a730cf8`) ; avant, seule la garde de construction `la_requete_porte_ses_filtres` rougissait (`mut-B.log`) |
+| M7 | branche vivante limitée à `filed` | 9 |
+| M8 | non jouée : une seule fonction d'union lue par les deux appels ; une branche « sur un seul chemin » n'a pas de forme sans dupliquer la requête. Le test 19 compare `hasDocuments` à la liste | — |
+| M9 | pièces de toutes les versions de la période | 17 |
+| M10 | branches de l'historique vidées (`AND FALSE`) | 11, 12, 20 (`la_comptabilisation_ne_change_pas…`, `annulation_d_une_ecriture_hors_place_sans_ecart`) ; 22 non rejoué |
+| M11 | `inserer_sans_collision` remplacée par un `insert` | 11 bis |
+
+**Gates réellement exécutés** :
+
+- `cargo fmt --all -- --check` : vert.
+- `lourd.sh 2 clippy … clippy --workspace --all-targets -- -D warnings` : premier passage rouge (`clone_on_copy` dans
+  le test neuf de l'AC-8), corrigé ; second passage **vert**.
+- `leger.sh 2 core-vert cargo nextest run -p kesh-core` : **948/948**.
+- Vitest ciblé (`i18n-keys.test.ts` et `src/lib/features/vat-form`) : **169/169** ; `sitesTotal` relu à la garde :
+  **5229**, inchangé.
+- `place.sh 1 nextest.sh 2 complet-1` (suite complète, profil ci, commit `4c06ac9f0`) : **8911 passés, 0 échec, 28
+  ignorés** ; G33 (g) verte ; les 33 tests neufs ou touchés passés (relevé nominatif au journal).
+- **Au dernier commit de code** (arbre de `2963fa00d`, code identique à `c7a730cf8`, cible cargo recréée à froid) :
+  `place.sh 1 nextest.sh 2 final` (suite complète, profil ci) : **8911 passés, 0 échec, 28 ignorés** (1605 s),
+  `ecritures_de_decompte_filtre_de_societe` compris ; `front.sh 2 final` : `svelte-check` **0 erreur** (31
+  avertissements préexistants, 5 fichiers hors périmètre), `lint-i18n-ownership` vert, Vitest **8925/8925** (507
+  fichiers), `build` vert.
+- E2E Playwright : **non lancé** — aucun écran ni spec ne change (règle de la consigne).
+
 ### File List
+
+- `crates/kesh-core/src/accounting/vat_concordance.rs`
+- `crates/kesh-core/src/accounting/vat_concordance_tests.rs`
+- `crates/kesh-db/src/repositories/vat_concordance.rs`
+- `crates/kesh-db/tests/vat_concordance_repository.rs`
+- `crates/kesh-api/src/services/concordance_tva.rs`
+- `crates/kesh-api/tests/vat_concordance_e2e.rs`
+- `crates/kesh-api/tests/journal_entry_documents_e2e.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/common/mod.rs`
+- `crates/kesh-api/tests/common/tva.rs`
+- `crates/kesh-api/tests/common/decompte_tva.rs` (neuf)
+- `crates/kesh-report/src/documents.rs`
+- `crates/kesh-report/tests/documents.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/vat-form/vat-concordance-labels.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
+- `_bmad-output/implementation-artifacts/tva4b-2-concordance-et-pieces.md`
 
 ## Change Log
 
@@ -827,3 +954,41 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
   serveur, aucun formulaire, aucun taux). Propagation : `grep -n "n'en prévoit\|s'il y en a un\|devra reprendre\|sans test
   qui la monte"` : seules restent les entrées des passes passées (non réécrites). Choix nouveau : C-2-14. Signal de
   splitting : aucun.
+- 2026-12-12 — **Développement** (`bmad-dev-story`, mode non interactif). Commits : `b3350179c` (kesh-core, tests
+  d'abord), `f726c86cb` (kesh-db, service, kesh-report, i18n, écran mécanique, tests 9 à 22), `4c06ac9f0` (API, manuel
+  FR), `c7a730cf8` (test du filtre `c.company_id`, mutation M6). Étape 0, inventaire recompté (22 / 11 / 17 lignes dans
+  8 fichiers), écarts E-1 à E-6, mutations et gates : Dev Agent Record. Choix nouveaux : aucun `C-2-*` au-delà de
+  C-2-14 (les écarts ne changent aucun comportement). **Arrêt sur consigne de l'orchestrateur (disque saturé)** : les
+  gates au dernier commit de code `c7a730cf8` — nextest complète (`place.sh 1 nextest.sh 2 final`) et `front.sh 2
+  final` — **n'ont pas tourné** (le `front.sh` lancé a été arrêté avant toute sortie). Le dernier gate complet vert est
+  celui de `4c06ac9f0` (8911/8911) ; `c7a730cf8` n'ajoute qu'un cas au test 10, vu vert seul par le binaire ciblé
+  `vat_concordance_repository` (8 tests, sous mutation : 1 rouge attendu ; sans mutation, non rejoué). Statut laissé à
+  `in-progress` jusqu'à ces deux gates.
+- 2026-12-12 — **Gates finaux** au dernier commit de code (reprise après la remontée du disque, cible recréée) :
+  nextest complète **8911/8911** (28 ignorés) ; `front.sh 2 final` vert (check 0 erreur, lint i18n, Vitest
+  8925/8925, build). Statut passé à `review`.
+- 2026-12-12 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Corrigés en un lot
+  (lot relu par une passe ciblée) : **L1** `"vat_return_documents"` ajouté à `DOCUMENTS` de la garde
+  `aucune_jointure_a_un_document` (`vat_concordance_e2e.rs`, 6 noms) ; **L6** `unwrap_or_default` remplacé par un
+  `expect` motivé (état tiré de la liste fermée `ALL`) dans `requete_des_ecritures_de_decompte`. Déclarés : **L2**
+  (écart à l'AC-8 écrit à E-5), **L3** (doublon des aides de test écrit à E-2, déjà au registre des issues de
+  l'orchestrateur, entrée 10). Sans suite : **L4** (hors périmètre, recontrôle à tva4b-6), **L5** (constat, aucun
+  remède). Aucune issue proposée. Fichier de `kesh-db` touché (L6, sans changement de comportement). Gates au dernier
+  commit de code : `cargo fmt --check` vert ; clippy `-D warnings` vert ; nextest complète **8911/8911** (28 ignorés).
+  Frontend non touché, E2E non joué (aucun écran changé).
+- 2026-12-12 — **Revue de code P2** (passe ciblée sur `9f551d3b6`, prompt versionné hors dépôt
+  `epic-84b/prompts/tva4b-2-review-p2.md`) : 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW. Corrigés par l'orchestrateur, sur
+  la fiche seule (aucune ligne de code) : **M1** — l'entrée précédente écrivait « lot relu par une passe ciblée » avant
+  que cette passe ait eu lieu ; c'est la présente entrée qui en rend compte (rapport `epic-84b/tva4b-2-review-p2.md`).
+  **L1** — journaux des gates de l'entrée précédente : nextest complète `e84b2/review-p1.log` (8911/8911, 28 ignorés),
+  clippy `e84b2/clippy-p1.log` (rc 0) ; `cargo fmt --check` sans journal, revérifié à la lecture par la passe. **L3** —
+  le doublon E-2 est un texte d'issue prêt au registre de l'orchestrateur (entrée 10), **non encore ouvert sur
+  GitHub**. **L2** (`expect` motivé en production, invariant tenu par `liste_fermee!`) : laissé tel quel, remède
+  facultatif. Une passe ciblée relit cette entrée (règle : une passe qui rend un MEDIUM appelle une passe de plus).
+- 2026-12-12 — **Revue de code P3** (passe ciblée sur `bb3349130`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW — **boucle
+  close** (aucun finding au-dessus de LOW ; les corrections ne touchent que la fiche). Annotations de l'orchestrateur :
+  **L1** — dans l'entrée « Revue de code P1 », « (lot relu par une passe ciblée) » était écrit avant toute passe : la
+  relecture indépendante de ce lot est la revue P2 (`9f551d3b6`) ; texte d'origine laissé tel quel. **L2** — le code de
+  sortie de clippy cité à l'entrée P2 se lit dans `e84b2/clippy-p1.out` (`CLIPPY_EXIT=0`), non dans `clippy-p1.log`.
+  **L3** — E-2 dit désormais « texte d'issue prêt, non ouvert ». Tendance de la revue : P1 complète (modèle A) 0/0/0/6 →
+  P2 ciblée 0/0/1/3 → P3 ciblée 0/0/0/3. Statut `done`.

@@ -5814,6 +5814,7 @@ vat-form-concordance-kind-coded-line-not-counted = Riga codificata su un conto I
 vat-form-concordance-kind-tax-line-off-vat-account = IVA contata nel modulo fuori dai conti IVA
 vat-form-concordance-kind-tax-line-on-other-side = IVA contata sul conto IVA dell’altro lato
 vat-form-concordance-kind-tax-amount-deviation = IVA che si scosta da base × aliquota
+vat-form-concordance-kind-settlement-entry-of-other-period = Registrazione di rendiconto di un altro periodo
 vat-form-concordance-reason-foreign-code = codice di un’altra giurisdizione
 vat-form-concordance-reason-deferred-role = IVA differita (controprestazioni ricevute)
 vat-form-concordance-reason-base-role = riga di base su un conto IVA

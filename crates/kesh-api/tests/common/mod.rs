@@ -290,6 +290,10 @@ pub mod tva;
 /// 83-5b).
 pub mod xml_tva;
 
+/// Le montage des tests qui lisent l'écriture de décompte : dépôt,
+/// comptabilisation, annulation par l'API (Story tva4b-2).
+pub mod decompte_tva;
+
 /// La capture générique de `tracing`, tous niveaux et toutes cibles (Story
 /// 32-6a, AC-a14).
 pub mod capture_trace;
