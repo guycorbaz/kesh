@@ -111,8 +111,8 @@ l'étape 0.
      numéro ni aucune condition de paiement ne porte « @ » ; **`%` retrouve les factures dont les conditions de paiement
      contiennent un « % »** (`payment_terms LIKE '%\%%'`, par exemple « 2 % escompte »), et c'est voulu. Articles et
      critère de description du journal : `AND FALSE` (aucun résultat, comme pour `+++`). **Réponse 200, jamais 500.**
-   - **`a@b`** : `a b` + `*` → `a b*` ; `a` (moins de 3 lettres) n'est pas indexé, `b*` est un préfixe ; le contact dont
-     l'e-mail contient `a@b` est retrouvé par le `LIKE`. Le nom peut en plus remonter par `b*`.
+   - **`a@b`** : `a b` + `*` → `a b*` ; `a` (moins de 3 lettres) n'est pas indexé ; ce que donne le préfixe d'une lettre `b*` est **à sonder** (tâche 0 bis) ; le contact dont
+     l'e-mail contient `a@b` est retrouvé par le `LIKE`.
    - **Comportement existant du plein texte, que le correctif n'introduit pas** (décision de l'orchestrateur, passe P1,
      M-4) : une recherche retrouve aussi les fiches qui contiennent **l'un des mots** du terme (sémantique « OU », déjà
      documentée en tête de `escape_boolean_ft`). Sonde P1 : `AGAINST('info dupont.ch*')` rend `Info Services Sàrl`,
@@ -178,8 +178,8 @@ l'étape 0.
   correctif (`search.rs:283`, `contacts.rs:1341`, `journal_entries.rs:5704` : « 10 », « `%` n'est PAS dans la
   strip-list »), deux restent exactes (`search.rs:82`, `:307` : elles disent seulement que l'espace n'y est pas).
 - **AC-8** Le manuel (utilisateur, FR) dit, **colonne par colonne** (tableau de la décision 3), quels signes la recherche
-  prend pour des espaces (dans les noms, libellés et descriptions) et lesquels elle cherche tels quels (e-mail, numéros,
-  conditions de paiement), ce que fait une recherche par adresse, et que **la recherche d'un nom retrouve aussi les fiches
+  prend pour des espaces (dans les noms, libellés et descriptions) et lesquels elle cherche tels quels (e-mail, numéro de client, numéro de facture,
+  conditions de paiement ; le numéro IDE se cherche, lui, sans ses séparateurs), ce que fait une recherche par adresse, et que **la recherche d'un nom retrouve aussi les fiches
   qui contiennent l'un des mots du terme** ;
   il ne se contredit plus sur le joker `*` (voir tâche « manuel » : six lieux dans quatre chapitres nommés, deux phrases réécrites). Les
   traductions DE/IT/EN, s'il en existe un chapitre, attendent (CLAUDE.md : « viendront plus tard »).
@@ -232,9 +232,9 @@ l'étape 0.
         `testeur.zeta@autre.ch`** (passe P2, M-2) : son e-mail contient `test` mais pas `test@`, et son nom ne partage
         aucun mot avec les termes. `test@exemple.ch` et `test@` : cible **présente**, les deux témoins **absents** ;
         `@exemple.ch` : cible présente, les deux témoins absents (`exemple.ch` n'est dans aucun e-mail témoin) ; `@` : cible
-        présente (`LIKE '%@%'`) ; `%` et `%%` : `Ok` et **liste vide, affirmée** (`items.is_empty()`), chez les contacts, les articles et le journal : le
-        terme nettoyé est vide, le bras `LIKE` reçoit `'%\%%'` et `'%\%\%%'` (`contacts.rs:204-211`), et aucun e-mail ni numéro
-        semé ne porte « % » (articles et journal : `AND FALSE`). **Pourquoi** (passe P3, L-2) : la mutation « `escape_like`
+        présente (`LIKE '%@%'`) ; `%` et `%%` : `Ok` et **liste vide, affirmée** (`items.is_empty()`), chez les contacts, les articles et le journal. Chez les
+        contacts, le terme nettoyé est vide, le bras `LIKE` reçoit `'%\%%'` et `'%\%\%%'` (`contacts.rs:204-211`), et aucun e-mail
+        ni numéro semé ne porte « % ». Chez les articles et au journal, la clause devient `AND FALSE`. **Pourquoi** (passe P3, L-2) : la mutation « `escape_like`
         n'échappe plus `%` » donnerait `LIKE '%%%'`, qui ramène tout ; seule cette assertion de liste vide la tue chez les
         contacts (chez les factures, `payment_terms` « 2 % escompte » la tue déjà). Factures,
         articles, journal : au moins **une ligne semée** (un article, une écriture, une facture sans « @ ») et, pour `@`
@@ -306,14 +306,14 @@ du dernier mot suffit** (`Marc` trouve `Marcel`, `Marcus`, `Marchand`), les mots
 `*` soi-même est inutile : Kesh le prend pour une espace. **Borne non prouvée** (passe P3, L-9) : « le début du dernier
 mot suffit » n'est établi que pour un préfixe d'au moins trois lettres ; le manuel dit ailleurs que les mots de moins de
 trois lettres ne sont pas cherchés (`factures-fournisseurs-et-paiements.tex:1060`, `search-patterns.md:30-33`,
-`MIN_TOKEN_LENGTH = 3`). Un préfixe d'une ou deux lettres (`Ma*`) reste **à sonder au développement** (tâche 0) ; la phrase
+`MIN_TOKEN_LENGTH = 3`). Un préfixe d'une ou deux lettres (`Ma*`) reste **à sonder au développement** (tâche 0 bis) ; la phrase
 du manuel s'écrit selon le résultat, sans rien affirmer d'avance. Les deux phrases du manuel se **réécrivent** donc, elles ne se
 complètent pas.
 
 À écrire, **fichier par fichier** (une seule règle, dite une fois par chapitre, FR) :
 
 1. **Contacts : `carnet-d-adresses.tex:69`** (sous-section « Recherche de contacts »). Remplacer « Le wildcard `*` est
-   supporté en suffixe du nom » par : *le début du dernier mot suffit (« Marc » trouve « Marcel ») ; **dans le nom,
+   supporté en suffixe du nom » par : *le début du dernier mot suffit, à partir de trois lettres (« Marc » trouve « Marcel » ; borne exacte établie par la tâche 0 bis) ; **dans le nom,
    les signes `+ - > < ( ) ~ * " \ @ %` séparent les mots** (Kesh les prend pour des espaces) ; **dans l'adresse
    e-mail et le numéro de client, la recherche prend le texte tel quel**, signes compris (`dupont@`, `exemple.ch`,
    `CLI-2026-00042` se retrouvent en entier ou par fragment) ; **le numéro IDE se cherche sans ses séparateurs**
@@ -323,7 +323,7 @@ complètent pas.
    d'un nom retrouve aussi les fiches qui contiennent l'un des mots du terme : une adresse e-mail ramène aussi les
    contacts dont le nom contient un de ses mots*. Lu au code : `contacts.rs:214-223`.
 2. **Écritures du journal : `ecritures-comptables.tex:420`** (`keshtip` de « Recherche d'écritures »). Remplacer « ajoutez
-   `*` » par : *le début du dernier mot suffit (`Marc` trouve `Marcel`, `Marcus`, `Marchand`) ; il est inutile d'ajouter
+   `*` » par : *le début du dernier mot suffit, à partir de trois lettres (`Marc` trouve `Marcel`, `Marcus`, `Marchand` ; borne exacte établie par la tâche 0 bis) ; il est inutile d'ajouter
    `*`, et dans le libellé les signes `+ - > < ( ) ~ * " \ @ %` séparent les mots* ; une recherche retrouve aussi
    les écritures dont le libellé contient l'un des mots du terme (colonne unique, par mots :
    `journal_entries.rs:1394`). « Libellé » est le mot de l'écran (`fr-CH` 453) et du manuel (`ecritures-comptables.tex:399`),
@@ -351,7 +351,7 @@ complètent pas.
    aussi (`reconciliation_group_candidates.rs:159-165` : `CandidateFamily::Client => &["i.invoice_number"]`). Une
    facture client ne se cherche donc pas par sa référence de paiement ; la puce actuelle (`:191`, « … ou la référence du
    paiement ») est une promesse fausse, retirée dans la story (CLAUDE.md, décision du 2026-12-05), sans issue. La
-   recherche de la QRR au rapprochement automatique relève de l'issue #2076, citée ici et **non traitée**.
+   recherche de la QRR au rapprochement automatique relève de l'issue #2076, citée dans cette fiche seulement (pas au manuel) et **non traitée**.
 
 **LaTeX des signes** (passe P3, L-8) : la liste des douze signes s'écrit
 `\texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%}` (`~` serait une espace insécable, `\` et `%` mangeraient
@@ -449,3 +449,4 @@ relève de l'issue existante #315. La garde T2 est retenue, et part du symptôme
   cité, non traité ; note de version : « en règle générale ». L-8 : `~`, `\` et `%` protégés en LaTeX. L-9 : borne du
   préfixe court non prouvée, tâche 0 bis de sonde (1, 2 et 3 lettres). Une passe de plus est due (texte de la fiche
   seulement : passe ciblée possible) ; le statut reste `ready-for-dev`.
+- 2026-12-12 — **Validation terminée en 4 passes** (Change Log final). Tendance : P1 Opus complète 0/1/5/3 (H-1 : « % » trouvé, second caractère) → P2 Sonnet complète 0/0/2/5 → P3 Opus complète 0/0/1/9 (M-1 né de la remédiation : IDE) → **P4 Sonnet ciblée** sur `87fbfd598` (prompt `fix-2074-validate-prompt-p4-ciblee.md`, rapport `kesh-gate-logs/fix2074/validation-P4.md`) **0/0/0/3**. Les trois LOW de P4 (texte de fiche seul : préfixe d'une lettre renvoyé à la tâche 0 bis, borne de trois lettres, numéros de l'AC-8, phrase des `%`, #2076 hors manuel) corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus. Aucun recyclage au sens de la règle de splitting (M-1 de P3 est une imprécision de texte née du correctif, close en une passe). Statut : ready-for-dev.
