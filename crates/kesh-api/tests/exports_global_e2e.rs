@@ -2763,13 +2763,47 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
     assert_eq!(rows[0][v], "8.10");
 }
 
+/// Story 101-9a (#2050, AC6 c) — `company_invoice_settings.csv` porte le seuil du
+/// compte d'arrondi, à l'échelle de la colonne, **en dernière colonne** (après
+/// `updated_at` : un lecteur par position ne se décale pas). Lu par son nom.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_porte_le_seuil_du_compte_d_arrondi_en_derniere_colonne(pool: MySqlPool) {
+    let ctx = seed_with_full_data(&pool, "co_1019a_seuil", Role::Comptable).await;
+    sqlx::query(
+        "INSERT INTO company_invoice_settings (company_id) VALUES (?) \
+         ON DUPLICATE KEY UPDATE company_id = company_id",
+    )
+    .bind(ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.2500 \
+         WHERE company_id = ?",
+    )
+    .bind(ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let entries = telecharger_export(pool, &ctx).await;
+    let (h, rows) = lire_csv(&entries, "company_invoice_settings.csv");
+    let i = h
+        .iter()
+        .position(|c| c == "difference_rounding_threshold")
+        .unwrap_or_else(|| panic!("colonne absente : {h:?}"));
+    assert_eq!(i, h.len() - 1, "dernière colonne : {h:?}");
+    assert_eq!(h[i - 1], "updated_at", "après updated_at : {h:?}");
+    assert_eq!(rows[0][i], "0.2500");
+}
+
 /// AC13 — **pour chaque colonne `DECIMAL` exportée, la cellule du CSV vaut la
 /// valeur posée en base, écrite à l'échelle de la colonne** (même échelle,
 /// mêmes chiffres, zéros de queue compris).
 ///
 /// ⛔ Ce test n'est pas vrai par construction : l'ensemble des colonnes et leur
 /// échelle viennent d'`information_schema`, non du code testé ; les décomptes
-/// (38 colonnes : 25 à quatre décimales, 10 à deux, 3 à dix) sont écrits à la
+/// (40 colonnes : 26 à quatre décimales, 11 à deux, 3 à dix) sont écrits à la
 /// main ; les valeurs attendues viennent de la base (`CAST(… AS CHAR)`), non du
 /// sérialiseur. Une colonne `DECIMAL` ajoutée par une migration fait rougir le
 /// décompte et se nomme.
@@ -2783,7 +2817,9 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
 ///   crédit, L3 en devise avec `debit = 1.2600 = round(1.1234 × 1.1234567891, 2)`) ;
 /// - `exchange_rates` : `chk_exchange_rates_ack_pair`, `_ack_afc` → `source =
 ///   'afc'` et `acknowledged_at` posé ; `acknowledged_rate = 0.9876543210`
-///   (distinct de `rate`, pour qu'une colonne lue à la place de l'autre rougisse).
+///   (distinct de `rate`, pour qu'une colonne lue à la place de l'autre rougisse) ;
+/// - `company_invoice_settings` : `chk_company_invoice_settings_rounding_threshold`
+///   (0 à 1) → `difference_rounding_threshold = 0.1234` (Story 101-9a).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlPool) {
     use kesh_api::exports::global::TABLES_EXPORTEES;
@@ -2845,9 +2881,13 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     .execute(&pool)
     .await
     .unwrap();
+    // Story 101-9a (#2050) : le seuil du compte d'arrondi est borné à 0..1 par
+    // `chk_company_invoice_settings_rounding_threshold` : il reçoit `0.1234`, non
+    // la valeur par défaut `1.1234` (dérogation, comme `acknowledged_rate`).
     sqlx::query(
         "UPDATE company_invoice_settings SET minimum_invoice_amount = ?, \
-         group_settlement_max_difference = ? WHERE company_id = ?",
+         group_settlement_max_difference = ?, difference_rounding_threshold = 0.1234 \
+         WHERE company_id = ?",
     )
     .bind(v4)
     .bind(v4)
@@ -3066,7 +3106,9 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         ),
         // Story 67-1a : + `invoice_settlements.fee_amount` (DECIMAL(19,2)), recompté
         // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
-        (39, 25, 11, 3),
+        // Story 101-9a : + `company_invoice_settings.difference_rounding_threshold`
+        // (DECIMAL(19,4)) : 40 = 39 + 1, à 4 : 25 + 1.
+        (40, 26, 11, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3118,6 +3160,10 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
                     );
                     let cible = if table == "exchange_rates" && colonne == "acknowledged_rate" {
                         "0.9876543210"
+                    } else if table == "company_invoice_settings"
+                        && colonne == "difference_rounding_threshold"
+                    {
+                        "0.1234"
                     } else {
                         defaut.as_str()
                     };
@@ -3135,5 +3181,6 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         verifiees += 1;
     }
     // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
-    assert_eq!(verifiees, 39);
+    // Story 101-9a : une de plus (`company_invoice_settings.difference_rounding_threshold`).
+    assert_eq!(verifiees, 40);
 }
