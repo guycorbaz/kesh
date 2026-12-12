@@ -191,7 +191,7 @@ mod tests {
         // l'issue #314 : il verrouillait la suppression qui collait les tokens.
         // Un test peut figer un bug aussi solidement qu'il protège une règle.
         //
-        // Pour chacun des 10 opérateurs, il est désormais remplacé par une
+        // Pour chacun des 12 caractères de la liste, il est désormais remplacé par une
         // espace : les deux tokens restent séparés, donc trouvables.
         for op in BOOLEAN_FT_OPERATORS {
             let input = format!("foo{op}bar");
@@ -230,10 +230,13 @@ mod tests {
     }
 
     #[test]
-    fn test_escape_at_passes_through() {
-        // `@` n'est PAS un opérateur BOOLEAN MODE.
-        assert_eq!(escape_boolean_ft("@gmail.com"), "@gmail.com");
-        assert_eq!(escape_boolean_ft("user@example.org"), "user@example.org");
+    fn test_escape_at_is_replaced() {
+        // #2074 : `@` fait `ERROR 1064` partout sauf après une expression entre
+        // guillemets ; il est remplacé par une espace, comme les autres.
+        assert_eq!(escape_boolean_ft("a@b"), "a b");
+        assert_eq!(escape_boolean_ft("@"), "");
+        assert_eq!(escape_boolean_ft("@gmail.com"), "gmail.com");
+        assert_eq!(escape_boolean_ft("user@example.org"), "user example.org");
     }
 
     #[test]
@@ -279,11 +282,14 @@ mod tests {
     }
 
     #[test]
-    fn test_escape_percent_passes_through() {
-        // `%` n'est PAS dans la strip-list (10 chars uniquement).
-        // Le tokenizer InnoDB FULLTEXT l'ignore silencieusement.
-        assert_eq!(escape_boolean_ft("100%"), "100%");
-        assert_eq!(escape_boolean_ft("50% remise"), "50% remise");
+    fn test_escape_percent_is_replaced() {
+        // #2074 : un terme fait seulement de `%` fait `ERROR 1064`
+        // (`unexpected $end`) ; `%` est remplacé par une espace. Ce que trouve
+        // le plein texte ne change pas (`100%*` et `100*` trouvent la même ligne).
+        assert_eq!(escape_boolean_ft("100%"), "100");
+        assert_eq!(escape_boolean_ft("50% remise"), "50 remise");
+        assert_eq!(escape_boolean_ft("%"), "");
+        assert_eq!(escape_boolean_ft("%%"), "");
     }
 
     #[test]
