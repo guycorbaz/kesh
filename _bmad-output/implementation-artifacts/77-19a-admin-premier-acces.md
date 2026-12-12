@@ -1,6 +1,6 @@
 # Story 77-19a : Manuel d'administration, « Premier démarrage », premier accès (#1507)
 
-Status: review
+Status: done
 
 *Fiche issue de la scission de la story 77-19 (`77-19-admin-premier-demarrage.md`, `Status: superseded`) : décision de Guy du 2026-12-12 (Q1 de la fiche d'origine, acceptée). Rédigée le 2026-12-12 (Opus 5.5) selon le gabarit des fiches 77-18 et 77-24,
 dans le worktree `kesh-77-19`, branche `story/77-19-admin-premier-demarrage` (partie de `origin/main` à `890ac04fe`, v0.26.0 ; **fusionnée avec `origin/main` à `550077842`, v0.26.1, le 2026-12-12, commit `1d984d9f7`** : mesures et relevés refaits sur l'arbre fusionné). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.**
