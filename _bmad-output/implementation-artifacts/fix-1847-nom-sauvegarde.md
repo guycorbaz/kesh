@@ -1,6 +1,6 @@
 # Correctif : le fichier de la sauvegarde complète porte l'entreprise, la date et l'heure (#1847)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-12, branche `fix/1847-nom-sauvegarde`, partie de `origin/main` (v0.26.1, `550077842`).
 Correctif hors epic, **non urgent** : il ne passe pas par `hotfix/` et va à la prochaine release planifiée
@@ -276,9 +276,10 @@ contradiction), PDF compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant
 ## Notes de version
 
 - **Changed** — Le fichier de la sauvegarde complète porte le nom de l'entreprise, la date et l'heure :
-  `kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup`, à l'heure de Zurich. Deux installations portent des
-  noms distincts, et deux sauvegardes du même jour se distinguent par l'heure, sauf dans les rares cas que le
-  manuel dit (même minute, heure répétée du changement d'heure d'automne) ([#1847](https://github.com/guycorbaz/kesh/issues/1847)).
+  `kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup`, à l'heure de Zurich. Le nom de
+  l'entreprise distingue les installations, et l'heure deux sauvegardes du même jour, sauf dans les rares cas que le
+  manuel dit (noms d'entreprise identiques sur leurs vingt premiers caractères, même minute, heure répétée du
+  changement d'heure d'automne) ([#1847](https://github.com/guycorbaz/kesh/issues/1847)).
   Les sauvegardes que Kesh écrit seul gardent leur nom en temps universel ; les anciens fichiers se réimportent
   comme avant. Un script qui lirait le nom de la sauvegarde téléchargée doit en tenir compte (le contenu et les
   en-têtes `x-kesh-backup-*` ne changent pas).
@@ -385,3 +386,8 @@ Réponses de Guy (Project Lead) du **2026-12-12** ; plus aucune question ouverte
   `avec_horloge`, non par `KESH_TEST_INSTANT` (M2) ; jeton du stub `-en-cours-de-configu` (L) ; seul échec possible
   de `build_content_disposition` nommé (L) ; inventaire dit sélection, lignes à recontrôler à l'étape 0 (L).
   Passe ciblée P4 (Sonnet) à suivre.
+- 2026-12-12 — Validation P4 **ciblée** (Sonnet, contexte frais, diff `2619138f1..3f50c217c` ; 0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 1 LOW ; rapport `kesh-gate-logs/fix1847/validation-P4.md`) : aucune affirmation fausse. Le LOW (notes de
+  version sans la borne des 20 caractères) est du texte : corrigé par l'orchestrateur, vérifié par grep, sans passe
+  de plus. **Validation terminée.** Tendance : P1 Opus 0/0/3/8 → P2 Sonnet 0/0/1/7 → P3 Haiku ciblée 0/0/2/5 → P4
+  Sonnet ciblée 0/0/0/1. Statut `ready-for-dev`.
