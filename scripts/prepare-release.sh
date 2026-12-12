@@ -61,6 +61,11 @@ set_crate_version() {
     # Écriture atomique : fichier temporaire à côté de la cible (même système de
     # fichiers), mêmes droits, puis `mv`. Si `awk` échoue, le temporaire est retiré
     # et la cible reste intacte (l'échec arrête le script, `set -e`).
+    # Cas rares écrits, non codés : si `chmod` ou `mv` échouent, le script
+    # s'arrête et laisse un `Cargo.toml.XXXXXX` à côté de la cible, intacte, à
+    # retirer à la main ; `mv` remplace l'inode, donc le propriétaire du fichier
+    # devient celui qui lance le script (les droits, eux, sont recopiés). Le
+    # chemin d'échec d'`awk` n'a pas de test.
     tmp=$(mktemp "$1.XXXXXX")
     chmod --reference="$1" "$tmp"
     awk -v nv="$2" '
