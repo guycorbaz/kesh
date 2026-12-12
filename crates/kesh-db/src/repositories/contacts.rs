@@ -1337,13 +1337,11 @@ mod tests {
     /// `test_filter_escape_like_wildcard` qui vérifiait l'échappement
     /// applicatif du `%` dans la clause LIKE.
     ///
-    /// Sémantique nouvelle (BOOLEAN MODE) : `%` n'est PAS dans la
-    /// strip-list de `escape_boolean_ft` (10 caractères opérateurs
-    /// uniquement). Il est traité comme caractère **non-token** par le
-    /// tokenizer InnoDB FULLTEXT, donc silencieusement ignoré. Le test
+    /// Sémantique nouvelle (BOOLEAN MODE) : `%` est remplacé par une espace
+    /// par `escape_boolean_ft` (liste de 12 caractères, #2074). Le test
     /// vérifie que (i) la query passe sans erreur SQL et (ii) seul
-    /// `"TestContact 100% Promo"` est trouvé via le token `100` extrait
-    /// par le tokenizer (puis match `100*` du prefix wildcard).
+    /// `"TestContact 100% Promo"` est trouvé via le token `100` (puis match
+    /// `100*` du prefix wildcard).
     #[tokio::test]
     async fn test_search_handles_special_chars() {
         let pool = test_pool().await;
@@ -1432,9 +1430,9 @@ mod tests {
     ///
     /// ⚠️ **C'est la branche que rien n'exerçait dans ce dépôt.**
     /// `test_search_handles_special_chars` ne la couvre pas : il cherche
-    /// `100%`, et `%` n'est **pas** un opérateur `BOOLEAN MODE` — le terme
-    /// survit intact et emprunte l'autre bras. Il faut un terme
-    /// **intégralement** composé des dix opérateurs.
+    /// `100%`, dont le terme nettoyé (`100`) n'est pas vide et emprunte
+    /// l'autre bras. Il faut un terme **intégralement** composé des douze
+    /// caractères remplacés par `escape_boolean_ft`.
     ///
     /// Sans `ide_number` dans CETTE branche, la recherche cesserait
     /// **silencieusement** de chercher l'IDE dès que le terme n'est fait que
