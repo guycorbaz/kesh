@@ -146,7 +146,7 @@ store (tests unitaires) ou `KESH_PASSWORD_MIN_LENGTH=N` au démarrage (E2E, test
 - [ ] **T3 — Tests unitaires rouges de la fonction pure et du store** (`password-policy.svelte.test.ts`) :
   `isPasswordLongEnough` (8, 12, 16, émojis, blanc seul), store initial à 12 (**ce test s'isole** : il est le premier du fichier
   ou dans un `describe` à part rechargé par `vi.resetModules()` + import dynamique, car l'état du module persiste d'un `it` à
-  l'autre, comme dans `feature-flags.svelte.test.ts` ; une valeur remise à 12 par le setter ne prouve pas « jamais reçu de
+  l'autre, motif de `i18n.svelte.test.ts:93-96` ; une valeur remise à 12 par le setter ne prouve pas « jamais reçu de
   valeur » ; pas de fonction de réinitialisation exportée pour les seuls tests), setter qui accepte 8..128 entier et **laisse le
   store inchangé** pour 7, 129, `12.5`, `'12'`, `null`, `undefined` (AC-6, y compris après une première valeur valide).
 - [ ] **T4 — Tests de composants rouges, un fichier par écran** : `SetupForm.test.ts`, `ResetPasswordForm.test.ts`, et un test
@@ -222,17 +222,17 @@ Les deux stories touchent les mêmes lieux. Fiche de la 2067 : `git show origin/
 | `crates/kesh-api/src/routes/health.rs` (les **deux** `json!`, 200 et 503) | ajoute `passwordMinLength` | ajoute son champ dans les deux branches |
 | `frontend/src/routes/+layout.svelte` (lecture de `/health`, même bloc `try`) | appelle `setPasswordMinLength` | lit son champ |
 | `frontend/src/lib/shared/utils/api-health.svelte.ts` (`pollHealth`) | appelle le setter | à vérifier à l'intégration s'il y touche aussi |
-| `monitoring-et-logs.tex` (tableau, « cinq champs » R015, exemple JSON) et `installation.tex:207` | ligne R1269, décompte, exemples | ligne de son champ (R1283), décompte, exemples |
+| `monitoring-et-logs.tex` (tableau, « cinq champs » R015, exemple JSON) et `installation.tex:207` | ligne R1269, décompte, exemples | ligne de son champ (marqueur pris dans sa plage), décompte, exemples |
 
 **Règle d'intégration** (CLAUDE.md § *Fusions et fichiers communs* : le second arrivé résout dans sa branche, jamais dans `main`) :
 la seconde story fusionnée résout en **gardant les deux champs** ; elle **recompte les champs** de `/health` d'après ce que
-`main` porte déjà (« six » si seule l'une des deux y est, « sept » si les deux, et si la 2067 abandonne son champ à l'issue des
-décisions qui l'attendent chez Guy, le décompte de la 2069 reste « six ») ; elle remet l'**ordre alphabétique** des clés dans
+`main` porte déjà (« six » si seule l'une des deux y est, « sept » si les deux) ; elle remet l'**ordre alphabétique** des clés dans
 les exemples JSON et dans le tableau (`passwordMinLength` précède `smtpConfigured` ; le champ de la 2067 se place selon son nom) ;
-elle recompte aussi le texte « Les … champs figurent dans les deux cas ». Aucun nom du champ de la 2067 ne se présume ici : il
-n'existe que si sa conception le garde. `feature-flags.svelte.ts` : la 2067 le modifie, la 2069 non (module dédié, Q2) : pas de
-recoupement. **Marqueurs** : 2069 prend R1269 et R1285 ; la 2067 réserve R1270 à R1284 : disjoints, sans recoupement. À signaler à l'orchestrateur de la
-2067 : sa fiche annonce « six » champs, à rendre « sept » selon l'ordre d'arrivée.
+elle recompte aussi le texte « Les … champs figurent dans les deux cas ». Aucun nom du champ de la 2067 ne se présume ici :
+la règle vaut pour tout champ qu'elle ajoute. La 2069 ne touche pas `feature-flags.svelte.ts` (module dédié, Q2) ; si la 2067
+le touche, aucun recoupement de ce côté. **Marqueurs** : 2069 prend R1269 et R1285, recontrôlés libres au développement sur
+toutes les branches distantes, **fiche de la 2067 comprise** (sa plage, réservée sur sa branche, ne se recoupe pas avec eux).
+L'orchestrateur signale ce recoupement à la 2067, dont la fiche doit écrire la même règle.
 
 ## Tests et mutations
 
@@ -271,8 +271,8 @@ sinon) :
   « Les cinq champs figurent dans les deux cas » R015) et `installation.tex:207` en cite un autre exemple. Ajouter une ligne
   `passwordMinLength` (« La longueur minimale d'un mot de passe réglée sur ce serveur »), passer à « six champs » aux deux
   endroits (**« sept » si le champ de la story 2067 est déjà dans `main` : voir § Recoupement avec la story 2067**), mettre à
-  jour les deux exemples JSON : **l'ordre des clés est alphabétique** (`serde_json` sans `preserve_order`, `indexmap`
-  absent de `Cargo.lock`), donc `passwordMinLength` s'insère **entre `forgotPasswordEnabled` et `smtpConfigured`** dans
+  jour les deux exemples JSON : **l'ordre des clés est alphabétique** (`serde_json` sans la fonction `preserve_order` :
+  `indexmap` figure dans `Cargo.lock` pour d'autres crates, mais `serde_json::Map` reste un `BTreeMap`), donc `passwordMinLength` s'insère **entre `forgotPasswordEnabled` et `smtpConfigured`** dans
   `monitoring-et-logs.tex:69` et `installation.tex:207`. **Marqueurs** : les lignes existantes gardent les leurs (la série locale R010 à R020 de
   `monitoring-et-logs.tex` et les R1xxx coexistent déjà dans les chapitres) ; **la ligne neuve du tableau prend R1269** (marqueur
   global, comme R1013 de `configuration.tex` ; deux séries dans un tableau sont acceptées) ; **l'angle mort de D4** (règle visible
@@ -342,12 +342,11 @@ sinon) :
 - **Fichiers touchés attendus** : `crates/kesh-api/src/routes/health.rs`, `crates/kesh-api/src/routes/setup.rs` (commentaire),
   `crates/kesh-api/tests/health_endpoint.rs` (son `test_config()` est aujourd'hui fixe à 12 : à paramétrer pour T1),
   `crates/kesh-api/README.md` (section `/health`), `frontend/src/routes/+layout.svelte`,
-  `frontend/src/lib/shared/utils/api-health.svelte.ts`, le store et la fonction pure (nouveaux ou `feature-flags.svelte.ts`),
+  `frontend/src/lib/shared/utils/api-health.svelte.ts`, le store et la fonction pure (module neuf `password-policy.svelte.ts`, Q2 ; `feature-flags.svelte.ts` n'est pas touché),
   `SetupForm.svelte`, `ResetPasswordForm.svelte`, `routes/(app)/users/+page.svelte`, `auth-recovery.api.ts`, les quatre
   `messages.ftl`, les tests de composants, `monitoring-et-logs.tex`, `installation.tex`.
 - **Piège** : le store est un `$state` de module, sûr seulement en CSR (`ssr = false`) ; les tests doivent le **réinitialiser**
-  entre deux cas (l'état persiste d'un `it` à l'autre : voir `feature-flags.svelte.test.ts`, dont le premier test dépend de
-  l'ordre).
+  entre deux cas (l'état persiste d'un `it` à l'autre : voir le commentaire de `i18n.svelte.test.ts:93-96`).
 - **Piège** : `i18nMsg` ne substitue qu'avec le motif `{ $min }` (espaces et `$` compris, `i18n.svelte.ts:27`) ; un catalogue
   écrit `{$min}` ne fait pas une faute, mais le repli du code doit reprendre exactement la forme du catalogue.
 - **Revue** : prompt de passe versionné à côté de la fiche, axes à déclarer exercés ou non ; il **nomme le manuel**
@@ -379,3 +378,11 @@ sinon) :
   pour l'angle mort de D4, à revérifier ; R1269 et R1285 libres au 2026-12-12 sur toutes les branches distantes, maximum R1268) ;
   L3 (T8 contrôle le `.tex`, le PDF se régénère à la release) ; L4 (test « store initial à 12 » isolé) ; L5 (T4-bis s'appuie sur
   `root-layout-session.test.ts`). Passe ciblée sur ce commit à lancer (modèle différent de Sonnet).
+- 2026-12-12 — Validation P3 **ciblée** (Haiku, contexte frais, diff `356adf9ae..70d6ac7db` ; 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 3 LOW ; rapport `kesh-gate-logs/fix2069/validation-P3.md`). Prémisses relues au code par l'orchestrateur
+  (`i18n.svelte.test.ts:93-96` porte le motif `vi.resetModules()` ; `Cargo.lock` : `indexmap` présent, mais `serde_json`
+  1.0.157 n'en dépend pas et aucun `Cargo.toml` n'active `preserve_order`). Remédiation de l'orchestrateur, texte seul :
+  M-1 (le recoupement présumait du contenu de la fiche 2067 — marqueur R1283, champ conditionné à des décisions désormais
+  prises) : règle d'intégration rendue générale, sans numéro ni nom tiré de la 2067 ; L-1 référence du motif corrigée
+  (`i18n.svelte.test.ts`) ; L-2 prémisse `indexmap` corrigée, conclusion inchangée ; L-3 fichiers touchés alignés sur Q2
+  (module neuf `password-policy.svelte.ts`, `feature-flags.svelte.ts` non touché). Passe ciblée P4 (Sonnet) à suivre.
