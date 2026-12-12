@@ -1,5 +1,7 @@
 # 77-19 : inventaire des affirmations du chapitre « Premier démarrage »
 
+**Inventaire remplacé le 2026-12-12** (décision de Guy du 2026-12-12) : ses 140 lignes sont réparties, chacune dans une seule fiche selon sa section, entre `77-19a-inventaire-regles.md` (premier accès) et `77-19b-inventaire-regles.md` (e-mail et rappels). Ce fichier est conservé pour mémoire et ne se met plus à jour.
+
 Relevé de rédaction de la fiche, 2026-12-11, à `890ac04fe` (`main`, v0.26.0, 77-18 et 77-24 fusionnées). Fichier : `docs/manual/fr/chapitres/administration/premier-demarrage.tex` (552 lignes ;
 les numéros `l.` sont ceux de ce fichier à cette tête), contrôlé au code, à la configuration ou au manuel (fichier et ligne ; une fonction nommée quand la ligne bouge).
 Aucun chapitre n'est encore réécrit. **Aucune installation jetable n'a été montée, aucune compilation lancée** : tout ce qui est écrit « lu » est lu au code ; ce qui reste à relever est dit

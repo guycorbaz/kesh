@@ -1,6 +1,8 @@
 # Story 77-19 : Manuel d'administration, « Premier démarrage » (#1507)
 
-Status: drafted
+Status: superseded
+
+**Fiche remplacée le 2026-12-12** (décision de Guy du 2026-12-12, Q1 ci-dessous) : la story est scindée en `77-19a-admin-premier-acces.md` (« premier accès » : S1, S2, S3, S9 à S12 ; `R1300`-`R1359` et `R1475`-`R1549`) et `77-19b-admin-email-et-rappels.md` (« e-mail et rappels » : S4 à S8b ; `R1360`-`R1474`). Ce fichier est conservé pour mémoire et ne se développe plus ; l'inventaire d'origine l'est de même (`77-19-inventaire-regles.md`, scindé en `77-19a-inventaire-regles.md` et `77-19b-inventaire-regles.md`).
 
 *Fiche rédigée le 2026-12-11 (Opus 5.5), selon le gabarit des fiches 77-18 et 77-24, dans le worktree `kesh-77-19`, branche `story/77-19-admin-premier-demarrage`
 (partie de `origin/main` à `890ac04fe`, v0.26.0 ; les fiches 77-18 et 77-24, livrées, y sont). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement
