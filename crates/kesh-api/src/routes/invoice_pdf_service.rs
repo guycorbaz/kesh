@@ -123,16 +123,12 @@ pub(crate) fn controler_la_capacite_du_pdf(lines: &[InvoiceLine]) -> Result<(), 
 const EXTRAIT_MAX_CARACTERES: usize = 30;
 
 /// Le début du texte d'une ligne, pour le message de validation (fix-1374, D11) : sa
-/// **première ligne non vide**, rognée, 30 caractères au plus. Les sauts de ligne sont ceux
-/// que reconnaît le PDF (`\r\n`, `\r`, `\n`, VT, FF, U+0085, U+2028, U+2029).
+/// **première ligne imprimée** par le PDF ([`kesh_qrbill::premiere_ligne_imprimee`], la
+/// définition même du dessin : sauts de ligne, caractères sans largeur, tiret conditionnel),
+/// rognée, 30 caractères au plus.
 pub(crate) fn extrait_de_ligne(description: &str) -> String {
-    description
-        .split([
-            '\r', '\n', '\u{0B}', '\u{0C}', '\u{85}', '\u{2028}', '\u{2029}',
-        ])
-        .map(str::trim)
-        .find(|l| !l.is_empty())
-        .map(|l| l.chars().take(EXTRAIT_MAX_CARACTERES).collect())
+    kesh_qrbill::premiere_ligne_imprimee(description)
+        .map(|l| l.trim().chars().take(EXTRAIT_MAX_CARACTERES).collect())
         .unwrap_or_default()
 }
 
@@ -2273,6 +2269,10 @@ mod tests {
             "Un texte de plus de trente car"
         );
         assert_eq!(extrait_de_ligne("\n\n\n"), "");
+        // Une première ligne faite de caractères invisibles est vide au PDF : l'extrait
+        // prend la suivante, comme le dessin (revue P1, L2).
+        assert_eq!(extrait_de_ligne("\u{200B}\nSuite"), "Suite");
+        assert_eq!(extrait_de_ligne("\u{200B}"), "");
     }
 
     /// Story 32-1a (#716, B3 = E3) — la clé du préfixe de la communication de la

@@ -1216,8 +1216,8 @@ fn gabarit_de_la_piece(fin: HauteursDuBlocDeFin, avec_section: bool) -> Gabarit 
         plancher_sans_section: CONTENT_FLOOR_NO_QR,
         reserve_du_pied: RESERVE_DU_REPORT,
         plancher_avec_section: avec_section.then_some(SEP_Y),
-        fin_sans_conditions: fin.tassee,
-        fin_avec_conditions: fin.reservee,
+        fin_tassee: fin.tassee,
+        fin_reservee: fin.reservee,
         depart_fin_page_neuve: ordonnee_rangee_report(),
     }
 }
@@ -1321,9 +1321,9 @@ pub(crate) struct Gabarit {
     /// Le plancher d'une page qui porte la section de paiement, si le document en a une.
     pub plancher_avec_section: Option<f32>,
     /// La hauteur du bloc de fin, conditions de paiement **tassées** (cas (A), dessin d'avant).
-    pub fin_sans_conditions: f32,
+    pub fin_tassee: f32,
     /// La hauteur du bloc de fin, conditions de paiement **réservées** (cas (B) et (C)).
-    pub fin_avec_conditions: f32,
+    pub fin_reservee: f32,
     /// L'ordonnée de départ du bloc de fin sur une page neuve (cas (C)).
     pub depart_fin_page_neuve: f32,
 }
@@ -1377,10 +1377,10 @@ pub(crate) struct BlocTropHaut {
 /// courante. Puis, sur la dernière page des lignes *P*, dont la dernière rangée est à `y` :
 ///
 /// - **(A)** `y` au-dessus du plancher de fin d'avant la story (`plancher_avec_section +
-///   fin_sans_conditions`, ou `plancher_sans_section + fin_sans_conditions` sans section) :
+///   fin_tassee`, ou `plancher_sans_section + fin_tassee` sans section) :
 ///   bloc de fin tassé et section sur *P* ;
 /// - **(B)** document à section seulement, `y` au-dessus de `plancher_sans_section +
-///   fin_avec_conditions` : bloc de fin réservé sur *P*, section seule sur une page de plus ;
+///   fin_reservee` : bloc de fin réservé sur *P*, section seule sur une page de plus ;
 /// - **(C)** sinon : bloc de fin (et section) sur une page de plus, à
 ///   `depart_fin_page_neuve`.
 ///
@@ -1440,11 +1440,11 @@ pub(crate) fn paginer(rangees: &[usize], g: &Gabarit) -> Result<Vec<PagePlan>, B
         fin,
         section,
     };
-    let plancher_b = g.plancher_sans_section + g.fin_avec_conditions;
+    let plancher_b = g.plancher_sans_section + g.fin_reservee;
     match g.plancher_avec_section {
         Some(section) => {
             // `>=` : la négation exacte de la garde `y < plancher` (aucune ordonnée NaN).
-            let plancher_a = section + g.fin_sans_conditions;
+            let plancher_a = section + g.fin_tassee;
             if derniere >= plancher_a {
                 page.plancher = plancher_a;
                 page.fin = Some(Fin::Tasse);
@@ -1458,14 +1458,14 @@ pub(crate) fn paginer(rangees: &[usize], g: &Gabarit) -> Result<Vec<PagePlan>, B
             } else {
                 pages.push(page);
                 pages.push(page_neuve(
-                    section + g.fin_avec_conditions,
+                    section + g.fin_reservee,
                     Some(Fin::PageNeuve(g.depart_fin_page_neuve)),
                     true,
                 ));
             }
         }
         None => {
-            let plancher_a = g.plancher_sans_section + g.fin_sans_conditions;
+            let plancher_a = g.plancher_sans_section + g.fin_tassee;
             if derniere >= plancher_a {
                 page.plancher = plancher_a;
                 page.fin = Some(Fin::Tasse);
@@ -1525,8 +1525,8 @@ mod pagination {
             plancher_sans_section: 15.0,
             reserve_du_pied: 12.0,
             plancher_avec_section: Some(105.0),
-            fin_sans_conditions: 15.0,
-            fin_avec_conditions: 23.0,
+            fin_tassee: 15.0,
+            fin_reservee: 23.0,
             depart_fin_page_neuve: 249.0,
         }
     }
@@ -1722,8 +1722,8 @@ mod pagination {
             plancher_sans_section: 10.0,
             reserve_du_pied: 8.0,
             plancher_avec_section: Some(60.0),
-            fin_sans_conditions: 20.0,
-            fin_avec_conditions: 26.0,
+            fin_tassee: 20.0,
+            fin_reservee: 26.0,
             depart_fin_page_neuve: 150.0,
         };
         let generique = |blocs: std::ops::Range<usize>| PagePlan {
@@ -1866,8 +1866,8 @@ mod pagination {
     #[test]
     fn pire_bloc_de_fin_sur_une_page_neuve() {
         let g = Gabarit {
-            fin_sans_conditions: 56.5,
-            fin_avec_conditions: 64.5,
+            fin_tassee: 56.5,
+            fin_reservee: 64.5,
             ..facture()
         };
         let plan = paginer(&uns(27), &g).unwrap();
@@ -2312,6 +2312,15 @@ fn lignes_de_commentaire(description: &str) -> Vec<String> {
         .unwrap_or(lignes.len());
     lignes.drain(..premiere);
     lignes
+}
+
+/// La première ligne **imprimée** d'une description de commentaire — celle que
+/// [`lignes_de_commentaire`] rend en tête, donc celle du PDF —, ou `None` si la description ne
+/// porte rien d'imprimable (fix-1374, L2). Le message de validation s'y lit : une seule
+/// définition de ce qu'une ligne imprime, sans la réécrire côté API.
+#[must_use]
+pub fn premiere_ligne_imprimee(description: &str) -> Option<String> {
+    lignes_de_commentaire(description).into_iter().next()
 }
 
 /// [`couper_ligne`] à la taille `taille` (pt) : la même coupe, mesurée à une autre taille.
@@ -7195,6 +7204,89 @@ mod tests {
         assert_eq!(h(&avec_conditions(avec_rappel)), (25.0 + bloc, 33.0 + bloc));
     }
 
+    /// **fix-1374 (#1374, L7)** — `hauteurs_du_bloc_de_fin` dit ce que `dessiner_bloc_de_fin`
+    /// dessine : la ligne de base la plus basse du bloc de fin, mesurée **dans le PDF**, est à
+    /// `départ − hauteur + 8 mm` (le filet et le total réservent 15 mm, dont 7 au-dessus de la
+    /// première ligne de base). En (B) le départ est sous la dernière rangée (sa ligne de base
+    /// moins un pas) ; en (C) c'est le départ de la page neuve. La hauteur est la réservée,
+    /// égale à la tassée sans conditions de paiement. **Garde-fou de la story 85-6** : qui
+    /// ajoute une mention au dessin sans toucher `hauteurs_du_bloc_de_fin` fait rougir ce test
+    /// avant que la pièce ne tombe pile à la frontière.
+    #[test]
+    fn la_hauteur_du_bloc_de_fin_est_celle_que_le_dessin_occupe() {
+        let (mut en_b, mut en_c) = (0, 0);
+        let taux_possibles: [&[Decimal]; 4] = [
+            &[],
+            &[dec!(8.10)],
+            &[dec!(8.10), dec!(2.60), dec!(3.80)],
+            &[dec!(2.60), dec!(3.80)],
+        ];
+        for taux in taux_possibles {
+            for arrondi in [Decimal::ZERO, dec!(0.02)] {
+                for conditions in [None, Some("30 jours net".to_string())] {
+                    for rappel in [false, true] {
+                        for n in 1..=40 {
+                            let mut inv = piece_engendree(chiffrees(n), taux, arrondi);
+                            inv.payment_terms = conditions.clone();
+                            if rappel {
+                                inv.reminder =
+                                    Some(reminder(dec!(100.00), dec!(50.00), dec!(20.00)));
+                            }
+                            let plan = plan_des_pages(&inv, true).expect("plan");
+                            // Le plan ne sert qu'à choisir les pièces en (B) et (C) ; la mesure
+                            // se fait sur le PDF.
+                            if !plan
+                                .iter()
+                                .any(|p| matches!(p.fin, Some(Fin::Reserve | Fin::PageNeuve(_))))
+                            {
+                                continue;
+                            }
+                            let pages =
+                                crate::empreinte::textes_par_page(&pdf_facture(&inv).unwrap());
+                            assert_eq!(pages.len(), plan.len());
+                            let hauteur = hauteurs_du_bloc_de_fin(&inv).reservee;
+                            for (page, texte) in plan.iter().zip(&pages) {
+                                let depart = match page.fin {
+                                    Some(Fin::Reserve) => {
+                                        en_b += 1;
+                                        let derniere_rangee = texte
+                                            .iter()
+                                            .filter(|(_, _, t)| t.starts_with("Prestation"))
+                                            .map(|(_, y, _)| *y)
+                                            .fold(f32::MAX, f32::min);
+                                        assert!(derniere_rangee < f32::MAX, "aucune rangée");
+                                        derniere_rangee - LIGNE_PAS
+                                    }
+                                    Some(Fin::PageNeuve(depart)) => {
+                                        en_c += 1;
+                                        depart
+                                    }
+                                    _ => continue,
+                                };
+                                // Le bloc de fin : sous le départ ; en (C), au-dessus de la
+                                // section de la même page (en (B), la section est plus loin).
+                                let borne = if page.section { SEP_Y } else { 0.0 };
+                                let plus_bas = texte
+                                    .iter()
+                                    .filter(|(_, y, _)| *y <= depart + 0.01 && *y > borne)
+                                    .map(|(_, y, _)| *y)
+                                    .fold(f32::MAX, f32::min);
+                                assert!(
+                                    (plus_bas - (depart - hauteur + 8.0)).abs() < 0.02,
+                                    "{n} lignes, taux {taux:?}, arrondi {arrondi}, conditions \
+                                     {conditions:?}, rappel {rappel} : ligne de base la plus \
+                                     basse {plus_bas}, attendue {}",
+                                    depart - hauteur + 8.0
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(en_b > 20 && en_c > 20, "(B) : {en_b}, (C) : {en_c}");
+    }
+
     /// `n` lignes chiffrées.
     fn chiffrees(n: usize) -> Vec<InvoiceLinePdf> {
         (0..n)
@@ -7212,6 +7304,12 @@ mod tests {
     /// chiffrées, commentaires vides, faits de blancs, sans rien d'imprimable, à paragraphes,
     /// longs, ou de 0 à 60 lignes ; zéro à trois taux ; arrondi nul, non nul, ou nul au
     /// centime : récapitulatif de 0 à 5 lignes.
+    ///
+    /// **Limite assumée (revue P1, L5)** : le contrôle et le rendu passent tous deux par
+    /// [`paginer`], et le refus (`hauteur > place de suite`) ne dépend d'aucune entrée qu'ils
+    /// lisent différemment : l'égalité est en partie acquise d'avance, et seule une réécriture
+    /// du contrôle (mutation M10) la met à l'épreuve. Le seuil lui-même est prouvé ailleurs, au
+    /// PDF : 44 rangées acceptées, 45 refusées (`la_capacite_se_garde_par_ligne_de_texte`).
     #[test]
     fn le_controle_et_le_rendu_s_accordent() {
         // Ce qu'un commentaire imprime, relu par la fonction du dessin : rien pour un texte
