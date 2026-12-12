@@ -309,6 +309,7 @@ sinon) :
 
 ## Angles morts assumés
 
+- **Mot de passe fait seulement d'espaces sur `/setup` et l'écran de récupération** (revue P3, N1) : ces deux écrans le refusent en désactivant le bouton et en marquant le champ, sans message « vide » propre ; l'aide « Au moins N caractères » reste affichée. La page des utilisateurs, elle, dit « Le mot de passe ne peut pas être vide. ». Le serveur refuse de toute façon (`password.rs:114`). Cas rare, sans effet sur les données : écrit ici, non codé (CLAUDE.md § *Les cas rares s'écrivent*).
 - **Réglage modifié à chaud** : la valeur se lit au boot et à chaque épisode dégradé ; un administrateur qui change la variable
   doit de toute façon **relancer** le serveur, et un onglet ouvert depuis avant garde l'ancienne valeur jusqu'au rechargement.
   Le serveur juge. Cas rare sans effet sur les données : une phrase au manuel, pas de code (CLAUDE.md § *Les cas rares
@@ -529,3 +530,4 @@ moins 12 caractères. », clé `users-password-too-short`) ; réinitialisation (
 `docs/manual/fr/chapitres/administration/{configuration,installation,monitoring-et-logs,premier-demarrage}.tex`,
 `docs/manual/fr/chapitres/utilisateur/premiers-pas.tex`, `docs/user-guide/fr/getting-started.md`,
 `_bmad-output/implementation-artifacts/{fix-2069-longueur-mot-de-passe.md,sprint-status.yaml}`.
+- 2026-12-12 — **Revue de code terminée en 3 passes** (Change Log final). Tendance : P1 Opus complète 0/0/1/7 (+ 2 reportés, traités dans la story) → P2 Sonnet complète 0/0/1/3 → **P3 Haiku ciblée** sur la seule remédiation `60a6664a4` (prompt `fix-2069-review-prompt-p3-ciblee.md`, rapport `kesh-gate-logs/fix2069/review-P3.md`) **0/0/0/1**. Le LOW N1 de la P3 (pas de message « vide » sur `/setup` et la récupération) est un cas rare sans effet sur les données : écrit aux angles morts par l'orchestrateur, sans code ni passe de plus. Aucun recyclage. Reste : gate complet et E2E sur la tête finale (les catalogues ont changé depuis le gate lancé sur `2234af1e6`).
