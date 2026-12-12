@@ -407,7 +407,7 @@ Non jouées : `%H:%M` (variante de M2a, même tueur), `Paris` (équivalente, pr�
 - `routes/admin.rs` : `nom_societe_ou_repli(lecture, company_id)` reçoit `Result<Option<String>, DbError>` et rend le
   nom ou une chaîne vide (`warn!` dans les deux cas de repli) ; `full_export` n'a plus de `match`. Test unitaire
   `nom_societe_ou_repli_trois_issues`, mutation M10 rouge (`mutations.log`). Ciblé : `fmt --check` propre,
-  `nextest -E 'test(nom_societe_ou_repli) | test(nom_sauvegarde)'` 8/8. R1264 complétée (L2).
+  `nextest -E 'test(nom_societe_ou_repli) | test(nom_sauvegarde)'` 8/8 selon l'agent, sortie non conservée (revue P2, L1) : le gate complet sur la tête finale fait foi. R1264 complétée (L2).
 
 ### Écarts à la fiche
 
@@ -467,3 +467,4 @@ et l'absence de `2025-12-31` (la société du montage n'est pas figée par la fi
   mutation M10 (la branche `Err` fait échouer) rouge, journal `mutations.log`. L2 : R1264 dit que les tirets
   finaux sont retirés et qu'un nom qui commence par autre chose qu'une lettre ou un chiffre laisse un tiret de plus
   (#2068). Gate ciblé seulement ; gate complet au push.
+- 2026-12-12 — **Revue de code terminée en 2 passes** (Change Log final). P1 Opus complète 0/0/0/2 (L1 test de la branche d'erreur, L2 R1264) → remédiation `ac05f2594`/`cdead5876` → **P2 Haiku ciblée** (prompt `fix-1847-review-prompt-p2-ciblee.md`, rapport `kesh-gate-logs/fix1847/review-P2.md`) **0/0/0/2**, deux LOW de texte corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus : R1264 nomme `ø` et `æ` parmi les caractères changés en tiret (ils sont hors de la table de repli) ; le « 8/8 » sans journal est qualifié. Aucun recyclage. Reste : gate complet et E2E sur la tête finale.
