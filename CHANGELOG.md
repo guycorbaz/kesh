@@ -8,6 +8,24 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.26.1] — 2026-12-15
+
+**Aucune migration, aucune rupture du contrat de l'API** : remplacer l'image suffit, sans autre démarche ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.26.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+
+### Corrigé
+
+- **Rappel manuel daté d'aujourd'hui, entre minuit et 1 h** ([#2042](https://github.com/guycorbaz/kesh/issues/2042)) — via l'API ou un script (le dialogue de Kesh n'était pas touché, il envoie l'instant courant), un rappel manuel daté d'aujourd'hui n'est plus refusé entre minuit et 1 h (2 h en été), heure suisse : Kesh compare désormais le jour de Zurich de la date au jour de Zurich du serveur. Un rappel daté plus tard dans la même journée est lui aussi accepté ; le jour suivant reste refusé (`REMINDER_DATE_IN_FUTURE`). Assouplissement sans changement de code, de statut ni de forme de réponse.
+- **Messages destinés au Comptable** ([#1924](https://github.com/guycorbaz/kesh/issues/1924)) — les six messages qui disaient à un Comptable de « choisir un compte dans Administration → Facturation » (comptes d'arrondi, d'escompte, de frais bancaires et de pertes sur créances) disent désormais qu'un administrateur doit le désigner. Les codes d'erreur ne changent pas.
+- **Réinitialisation de la démonstration refusée** ([#1961](https://github.com/guycorbaz/kesh/issues/1961)) — quand la variable `KESH_PRODUCTION_RESET` n'est pas posée sur le serveur, le refus le dit au lieu d'affirmer que seul un administrateur peut réinitialiser.
+- **Restaurer une sauvegarde : l'avertissement du manuel** ([#2045](https://github.com/guycorbaz/kesh/issues/2045)) — le manuel d'administration ouvre le chapitre « Sauvegarde et restauration » par un avis : restaurer remplace les données déjà en place ; si Kesh fonctionne, exportez d'abord toute l'installation et gardez le fichier hors du serveur ; si Kesh ne fonctionne plus et qu'il n'y a aucune copie de la base et des documents, ne restaurez pas seul et demandez de l'aide ; pour revenir à la version précédente, suivez d'abord le chapitre « Mise à jour ».
+
+### Modifié
+
+- **Dépendances** — `lettre` 0.11.26 et `email-encoding` 0.4.4 (avis RUSTSEC-2026-0665 à 0669).
+- **Manuels** — réécriture en langage clair du chapitre « Import bancaire » du manuel utilisateur, et des chapitres « Configuration », « Dépannage » et « Maintenance » du manuel d'administration.
+
+---
+
 ## [0.26.0] — 2026-12-09
 
 **Aucune migration** : remplacer l'image suffit, sans autre démarche ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.25.1 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.

@@ -7133,11 +7133,11 @@ impl IntoResponse for AppError {
                     let (key, fallback) = match context {
                         kesh_db::errors::RoundingContext::Payment => (
                             "error-rounding-account-not-configured",
-                            "Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                         kesh_db::errors::RoundingContext::Issuance => (
                             "error-rounding-account-not-configured-issuance",
-                            "Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                     };
                     build_response(
@@ -7152,19 +7152,19 @@ impl IntoResponse for AppError {
                     let (key, fallback) = match nature {
                         "discount" => (
                             "error-write-off-account-not-configured-discount",
-                            "Aucun compte d'escompte utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte d'escompte utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         "bank_fees" => (
                             "error-write-off-account-not-configured-bank-fees",
-                            "Aucun compte de frais bancaires utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte de frais bancaires utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         "bad_debt" => (
                             "error-write-off-account-not-configured-bad-debt",
-                            "Aucun compte de pertes sur créances utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte de pertes sur créances utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         _ => (
                             "error-write-off-account-not-configured-rounding",
-                            "Aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                     };
                     build_response(

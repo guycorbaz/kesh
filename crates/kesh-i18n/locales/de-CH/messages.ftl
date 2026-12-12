@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Bestätigen
 demo-reset-confirm-cancel = Abbrechen
 demo-reset-error = Fehler beim Zurücksetzen
 demo-reset-forbidden = Nur ein Administrator kann diese Instanz zurücksetzen
+demo-reset-not-enabled = Die Zurücksetzung ist auf diesem Server nicht aktiviert (Einstellung KESH_PRODUCTION_RESET). Wenden Sie sich an die Person, die den Server verwaltet; siehe Administrationshandbuch (auf Französisch), § «Premier démarrage».
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Startseite
@@ -394,12 +395,12 @@ error-number-format-unrenderable-too-long = Das Format «{ $format }» ergibt im
 error-number-format-unrenderable-brace = Der Name des Geschäftsjahres «{ $fiscalYear }» enthält eine geschweifte Klammer, die das Format «{ $format }» in die Nummer übernehmen würde: Eine Administratorin oder ein Administrator muss das Geschäftsjahr umbenennen oder {"{"}FY{"}"} aus dem Format unter Administration → Fakturierung entfernen.
 error-number-format-unrenderable-duplicate = Das Format «{ $format }» erzeugt im Geschäftsjahr «{ $fiscalYear }» eine in der Gesellschaft bereits vergebene Nummer – in diesem Geschäftsjahr, in einem anderen oder unter einem früheren Format: Jeder Beleg muss eine eigene Nummer haben. Ein Zähler ({"{"}SEQ{"}"}) beginnt in jedem Geschäftsjahr neu; um die Geschäftsjahre zu unterscheiden, braucht es {"{"}FY{"}"}, oder {"{"}YEAR{"}"}, wenn nie zwei Geschäftsjahre im selben Jahr beginnen. Eine Administratorin oder ein Administrator muss es unter Administration → Fakturierung korrigieren.
 error-number-format-unrenderable-invalid = Das gespeicherte Format «{ $format }» ist ungültig: Eine Administratorin oder ein Administrator muss es unter Administration → Fakturierung korrigieren.
-error-rounding-account-not-configured = Diese Zahlung begleicht die Rechnung auf den Rappen genau, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
-error-rounding-account-not-configured-issuance = Der Gesamtbetrag dieses Belegs ist auf 5 Rappen gerundet, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
-error-write-off-account-not-configured-discount = Es ist kein verwendbares Skontokonto festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
+error-rounding-account-not-configured = Diese Zahlung begleicht die Rechnung auf den Rappen genau, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
+error-rounding-account-not-configured-issuance = Der Gesamtbetrag dieses Belegs ist auf 5 Rappen gerundet, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
+error-write-off-account-not-configured-discount = Es ist kein verwendbares Skontokonto festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Ein Administrator muss eines unter Einstellungen → Mahnungen festlegen.
 error-dunning-fee-account-invalid = Dieses Konto kann die Mahngebühren nicht aufnehmen: Es muss ein aktives, buchbares Ertragskonto in Schweizer Franken sein und sich vom Forderungskonto unterscheiden.

@@ -32,6 +32,8 @@ Les manuels décrivent la dernière version. L'annexe « Ce qui a changé, versi
 
 \subsection{Procédure de mise à jour standard}
 
+Avant toute restauration ou tout retour en arrière, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (\S\ref{sec:sauvegarde-et-restauration}). % R1217
+
 \begin{enumerate}
     \item \textbf{Sauvegarder} la base de données --- avec \keshpath{docker-compose.yml}, le volume \texttt{<projet>\_kesh-mariadb-data} ; sur Synology avec \keshpath{docker-compose.prod.yml}, un dump par \keshpath{kesh-dump.sh} (\S\ref{sec:backup-dsm}) --- (cf. section précédente). \textbf{Pour passer à la 0.13.0 ou à la 0.13.1, cette sauvegarde est le seul retour en arrière possible} : une fois migrée, la base refuse tout binaire antérieur --- 0.12.x après la 0.13.0 (\S\ref{sec:maj-0-13-sans-retour}), 0.13.0 après la 0.13.1 (\S\ref{sec:maj-0-13-1-sans-retour}). La 0.13.2 n'a pas de migration : le retour à la 0.13.1 se fait sans restaurer, à condition d'avoir retiré la colonne Devise des profils CSV (\S\ref{sec:maj-0-13-2-retour}). La 0.13.3 en a une, que la 0.13.2 ne connaît pas et sur laquelle elle refuse de démarrer : \textbf{le retour à la 0.13.2 passe par cette sauvegarde} (\S\ref{sec:maj-0-13-3-retour}). La 0.13.4 n'a pas de migration : le retour à la 0.13.3 se fait en reprenant son image, sans restaurer (\S\ref{sec:maj-0-13-4-retour}). Cette sauvegarde manuelle reste recommandée ; depuis la 0.17.4, Kesh écrit \textbf{en plus} la sienne avant toute migration (\S\ref{sec:sauvegarde-avant-maj}).
     \item \textbf{Lire le changelog} de la nouvelle version pour identifier les breaking changes éventuels et les migrations nécessaires.
@@ -73,6 +75,15 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 \end{itemize}
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.26.1}\label{sec:maj-0-26-1}
+\sloppy
+
+La 0.26.1 se pose sur la 0.26.0 (\S\ref{sec:maj-0-26-0})~: elle ne porte \textbf{aucune migration}, aucune rupture du contrat de l'API, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour})~; pour revenir à la 0.26.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. La sauvegarde reste recommandée. Depuis une version antérieure à la 0.26.0, appliquez d'abord la section suivante.
+
+\paragraph{Ce qu'il faut savoir.} Un rappel manuel daté d'aujourd'hui, saisi par l'API ou un script, n'est plus refusé entre minuit et 1~h (2~h en été), heure suisse (\#2042). Les messages qui renvoyaient un Comptable à l'administration de la facturation disent désormais qu'un administrateur doit désigner le compte (\#1924), et le refus de réinitialiser une démonstration nomme la variable \texttt{KESH\_PRODUCTION\_RESET} quand elle n'est pas posée (\#1961). Le chapitre \emph{Sauvegarde et restauration} s'ouvre par un avis~: restaurer remplace les données en place (\#2045).
+
+\fussy
 
 \subsubsection{Passer à la 0.26.0}\label{sec:maj-0-26-0}
 \sloppy
@@ -881,7 +892,7 @@ Une mise à jour majeure (par exemple v0.1 → v1.0) peut comporter des breaking
 
 \subsection{Revenir à la version précédente}\label{sec:revenir-version-precedente}
 
-Si une mise à jour échoue ou révèle un bug bloquant :
+Si une mise à jour échoue ou révèle un bug bloquant : avant d'arrêter Kesh, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (\S\ref{sec:sauvegarde-et-restauration}). % R1216
 
 \begin{lstlisting}[language=bash]
 # 1. Arreter le service
