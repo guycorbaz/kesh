@@ -1,3 +1,4 @@
+# last_updated: 2026-12-12 (fix-1374 : fiche rédigée, ready-for-dev ; factures sur plusieurs pages, avant fix-1363 ; refs #1374)
 # last_updated: 2026-12-11 (102-1 close et fusionnée dans l'Epic 102 : les quatre stories sont done ; gate d'epic à jouer ; refs #2042)
 # last_updated: 2026-12-10 (Epic 102 ouvert : correctifs v0.26.1, trois stories en backlog, fiches sur leurs branches ; refs #2042, #1924, #1961)
 # last_updated: 2026-12-08 (Epic 95 : 95-5 et 95-2 done, 95-6 et 95-1 au gate, 95-4 solde validée P1 remédiée ; refs #1950, #1951, #1877)
@@ -1372,6 +1373,7 @@ development_status:
   fix-pdf-rapports-mise-en-page: done  # 2026-11-20 fusionnée (PR #1327, 0867f1fb8, fusion administrateur décidée par Guy) ; montants alignés à droite, titre accentué, en-têtes de devise ; issues de suite #1420 à #1430
   fix-api-parent-compte: done  # 2026-11-20 fusionnée (PR #1351, d29aa557e, fusion administrateur décidée par Guy) ; #1350 fermée, #983 fermée à la main ; issues de suite #1431 à #1435
   fix-prestataires-ecriture-unique: review  # 2026-11-24 : une transaction de prestataire déjà comptabilisée de l'autre côté n'est ni proposée ni écrite une seconde fois (moteur commun ; PayPal retrait et règle ; versement Stripe repris sur la branche de l'Epic 40)
+  fix-1374-factures-plusieurs-pages: ready-for-dev  # 2026-12-12 fiche rédigée ; #1374 (CR, P2 ; milestone à décider par Guy, v0.27.0 proposée) ; factures, avoirs et rappels sur plusieurs pages, section de paiement en bas de la dernière page ; sans migration ; se fait avant fix-1363 (décision de Guy du 2026-12-12) ; refs #1374
 
   # 2026-11-18 — Epic 46 « Rapports par groupes de comptes » (responsable de l'epic), branche epic/46-rapports-groupes ; numéro réservé par Guy.
   epic-46: done  # 2026-11-26 terminé (revue d'intégration de la PR #1600, M-2) : dix stories done (46-1 à 46-4, 46-5a, 46-5b, 46-6a, 46-6b, 46-7, 46-8), 46-5 split, aucune ouverte ; rétrospective optionnelle ; décomptes au fichier d'epic.
