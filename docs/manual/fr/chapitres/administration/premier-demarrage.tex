@@ -38,7 +38,7 @@ Pour remettre debout une installation existante, le lien \emph{Restaurer une sau
     \item Chaque refus de l'écran compte dans le blocage de connexion (\S\ref{sec:fermer-acces}).
     \item Avant le premier compte, le reste de Kesh répond «~Configuration initiale requise. Créer le compte administrateur via /setup.~». % R1308
     \item Kesh inscrit la création du premier compte au journal d'audit, sous \texttt{user.created}. % R1304
-    \item Un administrateur change son propre mot de passe comme celui d'un autre~: dans \emph{Administration} → \emph{Utilisateurs}, sur sa ligne, l'icône en forme de clé «~Réinitialiser le mot de passe~» (\S\ref{sec:gerer-utilisateurs}). Kesh ferme alors ses sessions. Les autres utilisateurs n'ont pas cet écran. Ils demandent à un administrateur, ou suivent «~Mot de passe oublié~?~» quand l'envoi d'e-mail est réglé (manuel utilisateur, chapitre \emph{Premiers pas}). % R1309
+    \item Un administrateur change son propre mot de passe comme celui d'un autre~: dans \emph{Administration} → \emph{Utilisateurs}, sur sa ligne, l'icône en forme de clé «~Réinitialiser le mot de passe~» (\S\ref{sec:gerer-utilisateurs}). Ses sessions ne se renouvellent plus~: chacune se ferme au plus tard à l'échéance de son jeton d'accès. Les autres utilisateurs n'ont pas cet écran. Ils demandent à un administrateur, ou suivent «~Mot de passe oublié~?~» quand la récupération par e-mail est activée (manuel utilisateur, chapitre \emph{Premiers pas}). % R1309
 \end{itemize}
 
 \keshfintroisparties
@@ -558,7 +558,7 @@ Un administrateur crée, modifie et désactive les utilisateurs de sa société.
 \begin{itemize}
     \item Kesh ne désactive ni ne rétrograde le dernier administrateur actif. % R1519
     \item Un administrateur ne peut pas désactiver son propre compte. % R1520
-    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; Kesh ferme les sessions du compte. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
+    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; les sessions du compte ne se renouvellent plus et se ferment au plus tard à l'échéance de leur jeton d'accès. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
     \item Kesh refuse le caractère \texttt{@} dans un nom d'utilisateur, comme à l'écran \keshpath{/setup}. % R1522
     \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès. Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
     \item Le nom d'utilisateur compte de 1 à 64 caractères. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}) et l'e-mail, facultatif, doit avoir un format valide. % R1524
