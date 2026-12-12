@@ -1,0 +1,18 @@
+# fix-1847 — revue de code, P1 (passe complète, Opus, contexte frais)
+
+Tu fais, en adversaire, la revue de code de la story de correction `fix-1847` de Kesh (fiche `_bmad-output/implementation-artifacts/fix-1847-nom-sauvegarde.md`, issue #1847 : toutes les sauvegardes s'appelaient `kesh-installation-<date>.keshbackup`, sans le nom de la société ni l'heure), selon le workflow `bmad-code-review` (invoque le skill, étapes dans l'ordre). Première passe. Worktree : `/home/gcorbaz/devel/kesh-fix1847`, branche `fix/1847-nom-sauvegarde` ; diff à relire : `git diff origin/main...HEAD`. Lis d'abord `CLAUDE.md` en entier (« Ce qu'impose la production » : la sauvegarde est un chemin de données P1 ; Review Iteration Rule ; « Les cas rares s'écrivent » ; « Toute règle visible s'écrit au manuel ») et la fiche (format `kesh-installation-<société>-<AAAA-MM-JJ>-<HHMM>.keshbackup` à l'heure de Zurich ; repli `installation` avec `tracing::warn!` si le nom ne se lit pas, l'export réussit quand même ; lecture après `backup_lock` ; angles morts assumés : même minute, heure d'automne répétée, coupe à 20 caractères, nom provisoire, tiret initial #2068).
+
+LECTURE SEULE : n'écris que ton rapport ; ni commit, ni push, ni `cargo`, ni `npm`, ni docker, ni `scripts/prepare-release.sh`, ni script mutant, ni `gh` qui écrit ; jamais de pkill/killall/kill par motif.
+
+## Axes, chacun à déclarer EXERCÉ ou NON EXERCÉ
+
+1. **Données** : la sauvegarde elle-même (contenu, verrou, ordre prise du verrou → lecture du nom → ouverture) est inchangée ; aucun chemin où lire le nom fait échouer ou altère l'export ; aucune écriture neuve.
+2. **Nom produit** : tous les sites qui nomment un `.keshbackup` (export manuel, sauvegarde automatique, `backup/pre-upgrade/`, en-tête `Content-Disposition`, journal, manuel) — inventaire des 16 sites de la fiche refait depuis le symptôme ; les 5 qui changent changent tous ; ceux qui ne changent pas ont leur raison ; caractères sûrs dans l'en-tête (`build_content_disposition`, `util.rs:120-131`) et dans un nom de fichier sur disque (Windows, macOS) ; `slugify_max` (`util.rs:39/53`).
+3. **Heure de Zurich** : à minuit, au changement d'heure, sous horloge figée des tests ; aucun reste d'UTC.
+4. **Purge et rotation des sauvegardes automatiques** : si un motif de nom sert à trier, compter ou purger les fichiers (rétention), le nouveau format est-il reconnu, et les fichiers à l'ancien format le restent-ils ? Un fichier ancien jamais purgé, ou un fichier neuf purgé à tort, est un défaut de données.
+5. **Import d'une sauvegarde** : un fichier au nouveau nom, et un fichier au nom ancien, s'importent-ils toujours (aucune dépendance au nom) ?
+6. **Tests et mutations** : AC-1 à AC-10 ont chacun un test qui rougirait ; journal `/home/gcorbaz/devel/kesh-gate-logs/fix1847/mutations.log` crédible ; variantes de M2 non jouées (`%H:%M`, Paris, repli sans `warn!`) : manque réel ou non ?
+7. **Manuel** (`docs/manual/`, PDF du dépôt aplati : `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) contre le code : R1263-R1268 dans `sauvegarde-et-restauration.tex`, et toute autre mention du nom des sauvegardes (`grep -rn "kesh-installation" docs/ website/ README.md`).
+8. **Hygiène** : aucun mot-clé de fermeture dans les commits ; aucun chemin de la station versionné.
+
+Classe chaque constat CRITICAL / HIGH / MEDIUM / LOW avec fichier:ligne et extrait ; toute affirmation de présence ou d'absence : sortie `grep -nF` copiée. Rapport : `/home/gcorbaz/devel/kesh-gate-logs/fix1847/review-P1.md` (bilan chiffré, axes exercés et non exercés, constats, recommandation). Réponse finale : bilan en dix lignes.
