@@ -999,4 +999,175 @@ mod tests {
             [102, 101]
         );
     }
+
+    // --- Story 72-0 (#2076) : la référence QR d'une facture client ----------
+    //
+    // Les QRR sont des littéraux figés, recalculés indépendamment (modulo 10
+    // récursif) ; le premier test les recoupe avec `build_qrr`, pour qu'aucune
+    // assertion ne soit vraie par construction.
+
+    /// QRR Kesh « facture », société 1, facture 11.
+    const QRR_1_11: &str = "000000000000100000000000119";
+    /// QRR Kesh « facture », société 1, facture 314.
+    const QRR_1_314: &str = "000000000000100000000003146";
+    /// QRR Kesh « facture », société 2, facture 314.
+    const QRR_2_314: &str = "000000000000200000000003142";
+    /// QRR Kesh « relevé » (`000001`), société 1, pièce 314.
+    const QRR_STMT_1_314: &str = "000001000000100000000003143";
+    /// QRR Kesh « relevé » (`000001`), société 1, pièce 11.
+    const QRR_STMT_1_11: &str = "000001000000100000000000117";
+    /// QRR Kesh « facture », société 1, facture 999 (qui n'est pas candidate).
+    const QRR_1_999: &str = "000000000000100000000009990";
+    /// QRR officielle de la directive SIX : préfixe inconnu.
+    const QRR_SIX: &str = "210000000003139471430009017";
+    /// QRR valide à société nulle.
+    const QRR_COMPANY_ZERO: &str = "000000000000000000000001008";
+    /// QRR valide à préfixe inconnu et société nulle.
+    const QRR_UNKNOWN_COMPANY_ZERO: &str = "000002000000000000000000078";
+
+    /// La forme imprimée d'une QRR : groupes de cinq chiffres depuis la droite,
+    /// séparés par `sep`. Dérivée du littéral d'un bloc, jamais recopiée.
+    fn grouped(qrr: &str, sep: char) -> String {
+        let chars: Vec<char> = qrr.chars().collect();
+        let head = chars.len() % 5;
+        let mut out = String::new();
+        for (i, c) in chars.iter().enumerate() {
+            if i > 0 && (i + 5 - head) % 5 == 0 {
+                out.push(sep);
+            }
+            out.push(*c);
+        }
+        out
+    }
+
+    /// Une facture client d'une société donnée, au montant de 250.00.
+    fn client_invoice(company_id: i64, id: i64, number: Option<&str>) -> Invoice {
+        let mut inv = make_invoice(id, dec!(250.00), number, 50);
+        inv.company_id = company_id;
+        inv
+    }
+
+    /// Note de référence de chaque facture, par identifiant (toutes les
+    /// factures sont au montant de la transaction, donc toutes proposées).
+    fn reference_scores(tx: &BankTransaction, invoices: Vec<Invoice>) -> Vec<(i64, f64)> {
+        let cands: Vec<_> = invoices.into_iter().map(|i| cand(i, None)).collect();
+        let mut out: Vec<(i64, f64)> = propose_matches(tx, &cands)
+            .into_iter()
+            .map(|p| (p.document_id, p.score.reference_score))
+            .collect();
+        out.sort_by_key(|(id, _)| *id);
+        out
+    }
+
+    #[test]
+    fn qrr_literals_agree_with_build_qrr() {
+        use kesh_qrbill::validation::build_qrr;
+        assert_eq!(build_qrr(1, 11).unwrap(), QRR_1_11);
+        assert_eq!(build_qrr(1, 314).unwrap(), QRR_1_314);
+        assert_eq!(build_qrr(2, 314).unwrap(), QRR_2_314);
+        assert_eq!(build_qrr(1, 999).unwrap(), QRR_1_999);
+        assert_eq!(grouped(QRR_1_11, ' '), "00 00000 00000 10000 00000 00119");
+    }
+
+    /// AC 4 — la QRR désigne la facture 11, devant la 10 du même montant
+    /// (l'ordre d'imputation, à score égal, mettrait la 10 en tête).
+    #[test]
+    fn a_kesh_qrr_designates_its_invoice_among_equal_amounts() {
+        let tx = make_tx(dec!(250.00), Some(QRR_1_11), None);
+        let a = client_invoice(1, 10, Some("F-2026-010"));
+        let b = client_invoice(1, 11, Some("F-2026-011"));
+        let p = propose_matches(&tx, &[cand(a, None), cand(b, None)]);
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[0].document_id, 11);
+        assert!((p[0].score.reference_score - 1.0).abs() < 1e-10);
+        assert_eq!(p[1].document_id, 10);
+        assert_eq!(p[1].score.reference_score, 0.0);
+    }
+
+    /// AC 5 — une QRR ne note plus une facture dont le numéro figure par
+    /// hasard dans ses chiffres (`{SEQ:05}`, `{SEQ}` seul), ni par préfixe.
+    #[test]
+    fn a_kesh_qrr_no_longer_scores_an_invoice_number_found_in_its_digits() {
+        let tx = make_tx(dec!(250.00), Some(QRR_1_314), None);
+        let scores = reference_scores(
+            &tx,
+            vec![
+                client_invoice(1, 7, Some("00031")),
+                client_invoice(1, 8, Some("0000-1")),
+                client_invoice(1, 9, Some("1")),
+                client_invoice(1, 314, Some("F-2026-314")),
+            ],
+        );
+        assert_eq!(scores, vec![(7, 0.0), (8, 0.0), (9, 0.0), (314, 1.0)]);
+    }
+
+    /// AC 6 — une QRR valide qui n'est pas la QRR Kesh de cette facture note
+    /// 0, même quand le numéro de la facture figure dans ses chiffres (sans
+    /// quoi le repli sur le numéro ne se verrait pas).
+    #[test]
+    fn a_valid_qrr_that_is_not_this_invoice_scores_zero() {
+        for (qrr, number) in [
+            (QRR_2_314, "00031"),                // autre société, même identifiant
+            (QRR_STMT_1_314, "00031"),           // type relevé, même société et identifiant
+            (QRR_SIX, "00031"),                  // préfixe inconnu (QRR SIX)
+            (QRR_COMPANY_ZERO, "00000"),         // société nulle
+            (QRR_UNKNOWN_COMPANY_ZERO, "00000"), // préfixe inconnu, société nulle
+        ] {
+            assert!(
+                qrr.contains(number),
+                "décor : le numéro {number} doit figurer dans {qrr}"
+            );
+            let tx = make_tx(dec!(250.00), Some(qrr), None);
+            let scores = reference_scores(&tx, vec![client_invoice(1, 314, Some(number))]);
+            assert_eq!(scores, vec![(314, 0.0)], "QRR {qrr}");
+        }
+    }
+
+    /// AC 8 — la QRR se lit aussi dans `end_to_end_id` et `transaction_id`,
+    /// et sous sa forme imprimée (groupes de cinq, blancs quelconques).
+    #[test]
+    fn a_kesh_qrr_is_read_through_the_fallbacks_and_with_blanks() {
+        let invoice = || client_invoice(1, 11, Some("F-2026-011"));
+
+        let mut in_eid = make_tx(dec!(250.00), None, None);
+        in_eid.end_to_end_id = Some(QRR_1_11.to_string());
+        assert_eq!(reference_scores(&in_eid, vec![invoice()]), vec![(11, 1.0)]);
+
+        let mut in_tid = make_tx(dec!(250.00), None, None);
+        in_tid.transaction_id = Some(QRR_1_11.to_string());
+        assert_eq!(reference_scores(&in_tid, vec![invoice()]), vec![(11, 1.0)]);
+
+        for sep in [' ', '\u{00A0}', '\t'] {
+            let tx = make_tx(dec!(250.00), Some(&grouped(QRR_1_11, sep)), None);
+            assert_eq!(
+                reference_scores(&tx, vec![invoice()]),
+                vec![(11, 1.0)],
+                "séparateur {sep:?}"
+            );
+        }
+    }
+
+    /// AC 11 — test de documentation (D5) : une QRR qui ne désigne aucune
+    /// candidate ne crée rien ; `propose_matches` rend les mêmes candidates,
+    /// dans le même ordre, qu'avec une référence vide.
+    #[test]
+    fn a_qrr_designating_nothing_adds_no_candidate() {
+        let invoices = || {
+            vec![
+                cand(client_invoice(1, 10, Some("F-2026-010")), None),
+                cand(client_invoice(1, 11, Some("F-2026-011")), None),
+            ]
+        };
+        let shape = |reference: Option<&str>| {
+            let tx = make_tx(dec!(250.00), reference, None);
+            propose_matches(&tx, &invoices())
+                .into_iter()
+                .map(|p| (p.document_id, p.score.amount_score, p.score.contact_score))
+                .collect::<Vec<_>>()
+        };
+        let baseline = shape(None);
+        assert_eq!(baseline.len(), 2);
+        assert_eq!(shape(Some(QRR_STMT_1_11)), baseline);
+        assert_eq!(shape(Some(QRR_1_999)), baseline);
+    }
 }

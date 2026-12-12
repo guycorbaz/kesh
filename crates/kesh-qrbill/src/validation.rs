@@ -905,6 +905,132 @@ mod tests {
         assert!(!is_iso_3166_alpha2("ZZ"));
     }
 
+    // --- Story 72-0 (#2076) : la QRR typée ---------------------------------
+    //
+    // Les littéraux sont figés et ont été recalculés indépendamment (modulo 10
+    // récursif, implantation à part) : aucune assertion n'est vraie par
+    // construction.
+
+    /// La forme imprimée d'une QRR : groupes de cinq chiffres depuis la droite,
+    /// séparés par `sep`. Dérivée du littéral d'un bloc, jamais recopiée.
+    fn grouped(qrr: &str, sep: char) -> String {
+        let chars: Vec<char> = qrr.chars().collect();
+        let head = chars.len() % 5;
+        let mut out = String::new();
+        for (i, c) in chars.iter().enumerate() {
+            if i > 0 && (i + 5 - head) % 5 == 0 {
+                out.push(sep);
+            }
+            out.push(*c);
+        }
+        out
+    }
+
+    #[test]
+    fn grouped_test_helper_matches_the_printed_form() {
+        assert_eq!(
+            grouped("000000000004200000000001008", ' '),
+            "00 00000 00004 20000 00000 01008"
+        );
+    }
+
+    /// AC 1 — identité à l'octet : `build_qrr` est la QRR typée « facture ».
+    #[test]
+    fn build_qrr_is_unchanged_to_the_byte() {
+        assert_eq!(build_qrr(42, 100).unwrap(), "000000000004200000000001008");
+        assert_eq!(build_qrr(1, 42).unwrap(), "000000000000100000000000425");
+        for (c, i) in [
+            (1, 1),
+            (1, 42),
+            (42, 100),
+            (9_999_999, 1),
+            (1, 9_999_999_999_999),
+            (9_999_999, 9_999_999_999_999),
+        ] {
+            assert_eq!(
+                build_qrr(c, i).unwrap(),
+                build_kesh_qrr(KeshQrrKind::Invoice, c, i).unwrap(),
+                "build_qrr({c}, {i})"
+            );
+        }
+    }
+
+    /// AC 1 — mêmes refus que `build_qrr`.
+    #[test]
+    fn build_kesh_qrr_rejects_like_build_qrr() {
+        for kind in [KeshQrrKind::Invoice, KeshQrrKind::Statement] {
+            assert!(build_kesh_qrr(kind, 0, 1).is_err());
+            assert!(build_kesh_qrr(kind, 1, 0).is_err());
+            assert!(build_kesh_qrr(kind, 10_000_000, 1).is_err());
+            assert!(build_kesh_qrr(kind, 1, 10_000_000_000_000).is_err());
+        }
+    }
+
+    /// AC 2 — type relevé `000001`.
+    #[test]
+    fn build_kesh_qrr_statement_has_its_own_prefix() {
+        let q = build_kesh_qrr(KeshQrrKind::Statement, 1, 42).unwrap();
+        assert_eq!(q, "000001000000100000000000429");
+        assert!(validate_qrr(&q).is_ok());
+    }
+
+    fn kesh(kind: KeshQrrKind, company_id: u64, document_id: u64) -> QrrReading {
+        QrrReading::Kesh(KeshQrr {
+            kind,
+            company_id,
+            document_id,
+        })
+    }
+
+    /// AC 3 — lecture d'une QRR Kesh, d'un bloc ou à blancs.
+    #[test]
+    fn read_qrr_reads_a_kesh_qrr_with_or_without_blanks() {
+        let q = "000000000004200000000001008";
+        let expected = kesh(KeshQrrKind::Invoice, 42, 100);
+        assert_eq!(read_qrr(q), expected);
+        assert_eq!(read_qrr(&grouped(q, ' ')), expected);
+        assert_eq!(read_qrr(&grouped(q, '\u{00A0}')), expected);
+        assert_eq!(read_qrr(&grouped(q, '\t')), expected);
+        assert_eq!(read_qrr(&format!("  {q}\n")), expected);
+        assert_eq!(
+            read_qrr("000001000000100000000000429"),
+            kesh(KeshQrrKind::Statement, 1, 42)
+        );
+    }
+
+    /// AC 3 — ce qui n'est pas une QRR valide : le repli s'appliquera.
+    #[test]
+    fn read_qrr_rejects_what_is_not_a_valid_qrr() {
+        for v in [
+            "000000000004200000000001009",  // contrôle faux
+            "00000000004200000000001008",   // 26 chiffres
+            "0000000000004200000000001008", // 28 chiffres
+            "000000000004200000000001008X", // un caractère en plus
+            "0000000000042-00000000001008", // un tiret en plus
+            "",
+            "F-2026-011",
+            "RF18539007547034",
+        ] {
+            assert_eq!(read_qrr(v), QrrReading::NotAQrr, "{v:?}");
+        }
+    }
+
+    /// AC 3 — QRR valide qui n'est pas une QRR Kesh lisible.
+    #[test]
+    fn read_qrr_reads_other_valid_qrrs_as_valid_other() {
+        for v in [
+            "000002000000100000000000420", // type inconnu
+            "000000000000000000000001008", // société nulle
+            "000000000000100000000000002", // identifiant nul
+            "210000000003139471430009017", // QRR officielle SIX
+            "100000000000100000000000422", // préfixe lu en entier (M11)
+            "000002000000000000000000078", // type inconnu, société nulle
+        ] {
+            assert!(validate_qrr(v).is_ok(), "{v} : contrôle juste attendu");
+            assert_eq!(read_qrr(v), QrrReading::ValidOther, "{v}");
+        }
+    }
+
     #[test]
     fn build_qrr_overflow_rejected() {
         assert!(matches!(

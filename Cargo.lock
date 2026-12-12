@@ -2121,6 +2121,7 @@ dependencies = [
  "chrono",
  "kesh-core",
  "kesh-db",
+ "kesh-qrbill",
  "rust_decimal",
  "rust_decimal_macros",
  "serde",
