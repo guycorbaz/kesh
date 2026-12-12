@@ -402,6 +402,13 @@ Non jouées : `%H:%M` (variante de M2a, même tueur), `Paris` (équivalente, pr�
 `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`,
 `_bmad-output/implementation-artifacts/fix-1847-nom-sauvegarde.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml`.
 
+### Remédiation de la revue P1 (2026-12-12)
+
+- `routes/admin.rs` : `nom_societe_ou_repli(lecture, company_id)` reçoit `Result<Option<String>, DbError>` et rend le
+  nom ou une chaîne vide (`warn!` dans les deux cas de repli) ; `full_export` n'a plus de `match`. Test unitaire
+  `nom_societe_ou_repli_trois_issues`, mutation M10 rouge (`mutations.log`). Ciblé : `fmt --check` propre,
+  `nextest -E 'test(nom_societe_ou_repli) | test(nom_sauvegarde)'` 8/8. R1264 complétée (L2).
+
 ### Écarts à la fiche
 
 Aucun de fond. Précisions : `%I%M` seul joué pour M2 ; le test d'`AC-6` vérifie `filename` et la fin de `filename*`
@@ -453,3 +460,10 @@ et l'absence de `2025-12-31` (la société du montage n'est pas figée par la fi
   version sans la borne des 20 caractères) est du texte : corrigé par l'orchestrateur, vérifié par grep, sans passe
   de plus. **Validation terminée.** Tendance : P1 Opus 0/0/3/8 → P2 Sonnet 0/0/1/7 → P3 Haiku ciblée 0/0/2/5 → P4
   Sonnet ciblée 0/0/0/1. Statut `ready-for-dev`.
+- 2026-12-12 — Revue de code P1 (Opus 5.5 ; 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW) ; rapport
+  `kesh-gate-logs/fix1847/review-P1.md`. **Remédiation (les deux LOW, en un lot)** : L1 : le choix du nom
+  est extrait en `nom_societe_ou_repli` (`admin.rs`, comportement inchangé), testée en unitaire
+  (`nom_societe_ou_repli_trois_issues` : société lue, introuvable, lecture en erreur, nom sans lettre -> repli) ;
+  mutation M10 (la branche `Err` fait échouer) rouge, journal `mutations.log`. L2 : R1264 dit que les tirets
+  finaux sont retirés et qu'un nom qui commence par autre chose qu'une lettre ou un chiffre laisse un tiret de plus
+  (#2068). Gate ciblé seulement ; gate complet au push.
