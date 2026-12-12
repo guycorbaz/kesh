@@ -202,6 +202,42 @@ expect_version "$R" kesh-vat 0.13.0
 grep -qxF 'version = "0.4"' "$R/crates/kesh-vat/Cargo.toml" && ok "version de la dépendance intacte" \
     || fail "version de la dépendance réécrite : $(tr '\n' ' ' < "$R/crates/kesh-vat/Cargo.toml")"
 
+# Cas « table à `version = "…"` AVANT le [package] » : seule la version du [package]
+# change. cas_section_avant <nom du cas> <répertoire> <contenu du Cargo.toml de
+# kesh-vat> <ligne qui doit rester intacte>
+cas_section_avant() {
+    cas "$1"
+    R="$WORK/$2"
+    new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+    mkdir -p "$R/crates/kesh-vat"
+    printf "$3" > "$R/crates/kesh-vat/Cargo.toml"
+    git -C "$R" add -A && git -C "$R" commit -q -m "crate à sections variées"
+    run "$R" 0.13.0
+    expect_rc 0
+    expect_version "$R" kesh-vat 0.13.0
+    grep -qxF "$4" "$R/crates/kesh-vat/Cargo.toml" && ok "« $4 » intacte" \
+        || fail "« $4 » réécrite : $(tr '\n' ' ' < "$R/crates/kesh-vat/Cargo.toml")"
+}
+
+cas_section_avant "[dependencies.x] placée AVANT le [package] : la dépendance n'est pas réécrite" \
+    dep-avant '[dependencies.x]\nversion = "0.4"\n\n[package]\nname = "kesh-vat"\nversion = "0.11.0"\n' 'version = "0.4"'
+
+cas_section_avant "[package] qui n'est pas en tête (autre table à version avant) : seule la sienne change" \
+    package-pas-en-tete '[workspace.lints]\nversion = "2"\n\n[package]\nname = "kesh-vat"\nversion = "0.11.0"\n' 'version = "2"'
+
+cas_section_avant "[package.metadata.x] avant le [package] : sa version n'est pas réécrite" \
+    metadata-avant '[package.metadata.x]\nversion = "7.7"\n\n[package]\nname = "kesh-vat"\nversion = "0.11.0"\n' 'version = "7.7"'
+
+cas "commentaire en fin de ligne version : la valeur écrite est juste"
+R="$WORK/commentaire"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion = "0.11.0" # garder\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate avec commentaire"
+run "$R" 0.13.0
+expect_rc 0
+expect_version "$R" kesh-vat 0.13.0
+
 cas "[package] en version.workspace + table de dépendance : refus, la dépendance n'est pas touchée"
 R="$WORK/workspace-dep"
 new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"

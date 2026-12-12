@@ -37,6 +37,9 @@ set -euo pipefail
 # Une ligne `version = "…"` d'une autre section (`[dependencies.x]`, …) n'est
 # jamais lue ni réécrite. Un crate dont le `[package]` n'a pas de version
 # littérale (`version.workspace = true`) est illisible : refusé, non deviné.
+# Deux cas rares, écrits et non codés : un commentaire en fin de ligne `version`
+# est supprimé à la réécriture (la valeur écrite reste juste) ; une fin de ligne
+# CRLF est perdue sur la seule ligne réécrite (Cargo l'accepte).
 # Cas rare écrit, non codé : une pré-version (`0.13.0-rc1`) classée par `sort -V`
 # au-dessus de `0.13.0` serait refusée comme « en avance » ; le refus échoue
 # fermé et Kesh ne met pas de pré-version dans Cargo.
@@ -55,16 +58,19 @@ crate_version() {
 # set_crate_version <Cargo.toml> <version> : réécrit la 1re version du [package].
 set_crate_version() {
     local tmp
-    tmp=$(mktemp)
+    # Écriture atomique : fichier temporaire à côté de la cible (même système de
+    # fichiers), mêmes droits, puis `mv`. Si `awk` échoue, le temporaire est retiré
+    # et la cible reste intacte (l'échec arrête le script, `set -e`).
+    tmp=$(mktemp "$1.XXXXXX")
+    chmod --reference="$1" "$tmp"
     awk -v nv="$2" '
         /^\[/ { dans = ($0 ~ /^\[package\][[:space:]]*(#.*)?$/) }
         dans && !fait && /^version[[:space:]]*=[[:space:]]*"/ {
             print "version = \"" nv "\""; fait = 1; next
         }
         { print }
-    ' "$1" > "$tmp"
-    cat "$tmp" > "$1"   # `cat >` : garde droits et propriétaire du fichier
-    rm -f "$tmp"
+    ' "$1" > "$tmp" || { rm -f "$tmp"; return 1; }
+    mv -f "$tmp" "$1"
 }
 
 # --- Validation argument ---
