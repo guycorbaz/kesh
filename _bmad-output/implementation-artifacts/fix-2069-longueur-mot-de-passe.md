@@ -197,6 +197,8 @@ par le développeur avant la remédiation (CLAUDE.md § *Recompter*). Aucun `min
 | `users/+page.svelte:17`, `:106`, `:240` | **change** (D3 ; passe aux points de code) |
 | `auth-recovery.api.ts:35` (commentaire « ≥ 12 chars ») | **change** (texte) |
 | `config.rs:702` (`admin_password_len < 12`, mot de passe de `KESH_ADMIN_PASSWORD`), `.env.example:177-178` (« Distinct du KESH_ADMIN_PASSWORD 12 chars »), manuel `configuration.tex:153` R986, `:175` R985, `:242` R907 R1007 (« 12 caractères au moins »), `installation.tex:248` R024, `premier-demarrage.tex:379`, `docs/testing.md:378` | **ne change pas** : règle **distincte**, longueur **fixe de 12** du mot de passe d'amorçage `KESH_ADMIN_PASSWORD`, indépendante de `KESH_PASSWORD_MIN_LENGTH` ; ne **pas** la « corriger » ; ses phrases du manuel restent vraies |
+| `crates/kesh-api/README.md:136` (`POST /auth/change-password`, « ≥ 12 caractères », manqué par le premier grep faute de la forme « ≥ 12 »), `docs/kesh-specifications.txt:150` et `:152` (« 12 caractères minimum ») | **change** (texte : longueur réglée, 12 par défaut) ; relevé refait sur la valeur (revue P2, L2) : `≥ ?12`, `12 caract`, `au moins 12`, `12 chars` sur tout le dépôt hors `node_modules`, `target`, `_bmad-output`, PDF |
+| `frontend/docs/E2E_TESTING_BEST_PRACTICES.md:312` (exemple d'assertion « au moins 12 caractères ») | **ne change pas** : exemple au réglage par défaut |
 | `mise-a-jour-de-kesh.tex:718` (« trois écrans gardent 12 en dur ») | **ne change pas** : historique de la 0.13.0, daté ; il sort de l'annexe par la règle des 15 versions |
 | `locales/{fr,de,it,en}-CH/messages.ftl` : `setup-password-min`, `auth-recovery-password-min` (8 lignes) | **change** (`{ $min }`) |
 | `crates/kesh-api/src/routes/setup.rs:11` (commentaire de module « (12) ») | **change** (texte : « longueur réglée ») |
@@ -319,8 +321,9 @@ sinon) :
 - **`pollHealth` ne lit pas le corps d'un 503** (revue P1, L7, `api-health.svelte.ts`, `if (!res.ok) return;`) : si le premier
   `/health` du layout a expiré, la longueur réglée n'arrive qu'au retour de la base. Impact nul (base injoignable : aucun mot de
   passe ne s'enregistre), conforme à D4 ; non codé.
-- **Blancs où JS et Rust divergent** (p. ex. U+FEFF, `\s` JS contre `char::is_whitespace`) : un mot de passe fait seulement de
-  tels caractères peut passer l'écran puis être jugé par le serveur ; cas pathologique, non codé.
+- **Blancs où JS et Rust divergent** (`\s` JS contre `char::is_whitespace`), dans les deux sens (revue P2, L1) : l'écran refuse
+  U+FEFF, que le serveur accepte ; il laisse passer U+0085, que le serveur refuse (400). Cas pathologique sans effet sur les
+  données, écrit et non codé.
 - **`KESH_ADMIN_PASSWORD`** : longueur fixe de 12 (`config.rs:702`), règle distincte, hors périmètre (inventaire).
 - **Divulgation** : le minimum est lisible par quiconque atteint `/health` ; il l'est déjà dans le refus du serveur, sans authentification à `/setup` (D1, `setup.rs:100-111`).
 - **Textes avant connexion toujours en français** (P6) : limitation existante et distincte ; les clés 4 locales servent après
@@ -416,6 +419,15 @@ sinon) :
   `users-password-blank` ; (b) mot de passe fait d'espaces refusé par les trois écrans (`isPasswordBlank`,
   `isPasswordAcceptable`), règle écrite à R1013 (AC-11 ajouté), tests et mutation. Contenu neuf non demandé par Guy, en
   remédiation d'un constat de la revue ; passe ciblée à suivre (le patch touche du code de production : `frontend`, locales).
+- 2026-12-12 : **revue de code, passe P2** (Sonnet, contexte frais, lecture directe ; rapport `kesh-gate-logs/fix2069/review-P2.md`) :
+  0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW ; tous les constats P1 fermés ; 3 écartés. Tendance P1 → P2 : 0/0/1/7 → 0/0/1/3.
+  **Remédiation** (un lot, aucun code de production : commentaire et texte) : M1 six captures des états ajoutés par la remédiation
+  P1 (`kesh-gate-logs/fix2069/captures-r2/`, voir la recette visuelle) ; L1 commentaire de `isPasswordBlank` et angle mort
+  réécrits dans les deux sens (U+FEFF refusé par l'écran, accepté par le serveur ; U+0085 passé par l'écran, refusé par le
+  serveur), cas rare écrit, non codé ; L2 `crates/kesh-api/README.md:136` aligné sur `KESH_PASSWORD_MIN_LENGTH`, et relevé refait
+  sur la valeur (`≥ ?12`, `12 caract`, `au moins 12`, `12 chars`) : `docs/kesh-specifications.txt:150` et `:152` traités, le
+  reste est `KESH_ADMIN_PASSWORD` (distinct), un exemple de test au défaut ou de l'historique ; les deux sites sont à l'inventaire ;
+  L3 décompte de M10 aligné sur le journal (9). Reste : passe ciblée sur ce seul commit (modèle différent de Sonnet).
 
 ## Dev Agent Record
 
@@ -461,7 +473,7 @@ sinon) :
 
 ### Mutations (journal `kesh-gate-logs/fix2069/mutations.log`)
 
-Revue P1 : **M10** (`isPasswordBlank` toujours faux, AC-11) : rouge, 6 tests en échec (fonction pure, `SetupForm`,
+Revue P1 : **M10** (`isPasswordBlank` toujours faux, AC-11) : rouge, 9 tests en échec (journal `mutations.log`, lot de fichiers de `run-mut.sh` ; fonction pure, `SetupForm`,
 `ResetPasswordForm`, page des utilisateurs), restaurée par `git checkout` puis `touch`. Contrôles de la remédiation : vitest
 ciblé 762/762 ; `npm run test:unit` complet 427 fichiers, 7504/7504 ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ;
 `npm run build` OK ; `nextest -p kesh-i18n` 43/43 ; `nextest -p kesh-api --test textes_coherents` 50/50.
@@ -483,6 +495,13 @@ Chrome headless, thème clair. Réglages **12, 8 et 16** (`KESH_PASSWORD_MIN_LEN
 `capture.sh` et `capture.mjs`) : `/setup` (N-1 refusé, N accepté, aide à jour), création et réinitialisation d'un utilisateur
 (message « au moins N caractères »), récupération par e-mail (N-1 refusé, N accepté). `/health` rend `passwordMinLength` = N à chaque
 réglage. L'écran de l'utilisateur ne porte pas d'aide permanente : le message de longueur est celui du refus.
+
+**Seconde recette (revue P2, M1)**, états ajoutés par la remédiation de la revue P1, au réglage 12, même montage (frontend
+construit à 14:38, après la remédiation), six captures dans `kesh-gate-logs/fix2069/captures-r2/`
+(`min12-r2-1-setup-espaces` à `-6-recuperation-espaces`, journal `capture-r2-12.log`, scripts `capture-r2.sh` et `capture-r2.mjs`) :
+`/setup` et récupération, mot de passe de 12 espaces (champs en erreur, bouton désactivé, aide « Au moins 12 caractères ») ;
+création d'un utilisateur (12 espaces : « Le mot de passe ne peut pas être vide. » ; « court » : « Le mot de passe doit contenir au
+moins 12 caractères. », clé `users-password-too-short`) ; réinitialisation (mêmes deux messages). Chaque PNG a été ouvert.
 
 ### Écarts à la fiche, constats
 

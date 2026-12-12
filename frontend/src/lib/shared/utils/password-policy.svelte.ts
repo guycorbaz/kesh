@@ -45,8 +45,9 @@ export function isPasswordLongEnough(password: string, min: number): boolean {
 /**
  * Miroir de `validate_password` côté serveur : un mot de passe vide ou fait
  * seulement d'espaces est refusé (400 « ne peut pas être vide »). `\s` couvre
- * les espaces usuels ; les rares blancs où JS et Rust divergent (p. ex.
- * U+FEFF) restent jugés par le serveur.
+ * les espaces usuels ; JS et Rust divergent sur de rares caractères, dans les
+ * deux sens : l'écran refuse U+FEFF, que le serveur accepte (`char::is_whitespace`
+ * ne le tient pas pour blanc), et laisse passer U+0085, que le serveur refuse.
  */
 export function isPasswordBlank(password: string): boolean {
 	return /^\s*$/u.test(password);

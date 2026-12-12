@@ -147,9 +147,9 @@ En début d'année, Sophie saisit le budget voté par l'AG : cotisations attendu
 
 **Action montante :** Thomas crée deux docker-compose distincts, chacun avec sa propre base MariaDB. Il configure les variables d'environnement (`KESH_ADMIN_PASSWORD`, `KESH_LANG`), le reverse proxy nginx avec TLS, et lance les containers. L'endpoint `/health` lui confirme que tout est opérationnel.
 
-Il crée les comptes utilisateurs pour chaque instance — un admin et un comptable pour l'ami indépendant, un admin, un comptable et un compte consultation pour l'association. Il configure la politique de mot de passe (12 caractères minimum).
+Il crée les comptes utilisateurs pour chaque instance — un admin et un comptable pour l'ami indépendant, un admin, un comptable et un compte consultation pour l'association. Il configure la politique de mot de passe (longueur minimale réglable, 12 caractères par défaut).
 
-**Scénario de changement de mot de passe :** Le comptable de l'ami indépendant souhaite changer son mot de passe initial. Depuis son profil, il saisit l'ancien mot de passe, puis le nouveau. Kesh vérifie la politique de mot de passe (12 caractères minimum) et confirme le changement par une banner de succès.
+**Scénario de changement de mot de passe :** Le comptable de l'ami indépendant souhaite changer son mot de passe initial. Depuis son profil, il saisit l'ancien mot de passe, puis le nouveau. Kesh vérifie la politique de mot de passe (longueur minimale réglée, 12 caractères par défaut) et confirme le changement par une banner de succès.
 
 **Scénario de mise à jour :** Thomas télécharge la nouvelle image Docker. Au redémarrage, Kesh détecte la nouvelle version et affiche « Backup recommandé avant de continuer ». Thomas fait un dump MariaDB, confirme, et les migrations s'appliquent. Mais l'instance de l'association ne démarre pas — le healthcheck `/health` retourne 503. Les logs Docker montrent une erreur de connexion MariaDB : le container de base de données n'a pas fini de redémarrer. Thomas attend 10 secondes, le healthcheck repasse au vert. Fausse alerte, mais les logs étaient clairs.
 

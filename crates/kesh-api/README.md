@@ -133,7 +133,7 @@ token inconnu, expiré, révoqué, ou utilisateur inactif).
 
 Change le mot de passe de l'utilisateur authentifié. Révoque tous les refresh
 tokens existants (`revoked_reason = "password_change"`), émet une nouvelle paire.
-Validation : nouveau mot de passe ≥ 12 caractères Unicode, non vide, non whitespace-only.
+Validation : nouveau mot de passe d'au moins la longueur réglée (`KESH_PASSWORD_MIN_LENGTH`, 12 par défaut) en caractères Unicode, non vide, non whitespace-only.
 
 Erreurs :
 - `400 VALIDATION_ERROR` — nouveau mot de passe trop court
