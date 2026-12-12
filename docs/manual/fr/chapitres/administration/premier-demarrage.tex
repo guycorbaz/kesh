@@ -47,7 +47,7 @@ Pour remettre debout une installation existante, le lien \emph{Restaurer une sau
 
 La récupération par e-mail permet à un utilisateur de choisir un nouveau mot de passe, sans l'aide d'un administrateur. Kesh la désactive par défaut. % R1360
 Elle emploie le serveur d'envoi de Kesh (\S\ref{sec:smtp-variables}), qui sert aussi à envoyer les factures (\S\ref{sec:invoice-email}) et les rappels (\S\ref{sec:dunning-settings-admin}).
-Sans elle, un administrateur réinitialise le mot de passe d'un autre utilisateur (\S\ref{sec:gerer-utilisateurs}). Un administrateur qui a perdu le sien suit le \S\ref{sec:break-glass}.
+Sans elle, un administrateur réinitialise le mot de passe d'un autre utilisateur (\S\ref{sec:gerer-utilisateurs}). Un administrateur qui a perdu le sien le fait réinitialiser par un autre administrateur. À défaut, il suit le \S\ref{sec:break-glass}.
 
 \keshmiseenoeuvre
 
@@ -70,7 +70,7 @@ Sans elle, un administrateur réinitialise le mot de passe d'un autre utilisateu
     \item Quand la récupération est coupée, la route n'existe pas dans Kesh. % R1376
     \item Kesh ne garde en base qu'une empreinte du jeton du lien. % R1362
     \item Une nouvelle demande invalide le lien encore valable. % R1371
-    \item Une adresse e-mail partagée par plusieurs comptes actifs ne reçoit aucun lien. % R1372
+    \item Une demande par adresse e-mail n'envoie aucun lien quand plusieurs comptes actifs portent cette adresse. Kesh l'écrit à son journal~: «~email partagé par plusieurs comptes actifs~». La demande par nom d'utilisateur fonctionne, et le lien part à cette adresse. % R1372
     \item Kesh n'envoie aucun lien à un compte désactivé. % R1373
     \item Un compte sans adresse e-mail ne reçoit aucun lien.
     \item Le message part dans la langue de l'installation. % R1374
@@ -100,8 +100,8 @@ Rien à faire pour l'activer~: l'envoi s'ouvre dès que le serveur d'envoi est c
     \item L'expéditeur de chaque message est l'adresse \texttt{KESH\_SMTP\_FROM}, avec le nom de la société en nom d'affichage. Kesh n'emploie jamais une adresse fournie par un utilisateur. % R1392
     \item Cette identité vaut aussi pour les rappels et l'e-mail d'essai. L'e-mail de récupération part de la seule adresse, sans nom.
     \item L'adresse de réponse est l'e-mail de la société. Le manuel utilisateur, chapitre \emph{Facturation}, dit qui la modifie.
-    \item Kesh limite chaque utilisateur à 20 envois par fenêtre de 15 minutes, puis le bloque 15 minutes. % R1393
-    \item Les factures et les rappels partagent ces 20 envois. Kesh refuse tout un lot qui dépasse le quota restant, avant d'envoyer le premier message. % R1399
+    \item Kesh limite chaque utilisateur à 20 tentatives d'envoi par fenêtre de 15 minutes, puis le bloque 15 minutes. Une tentative refusée compte aussi. % R1393
+    \item Les factures et les rappels partagent ces 20 tentatives. Kesh refuse tout un lot qui dépasse le quota restant, avant d'envoyer le premier message. % R1399
     \item Chaque envoi s'inscrit au journal d'audit sous le libellé «~Facture envoyée par e-mail~», avec le destinataire et l'objet. % R1394
     \item «~Envoyée~» veut dire remis au serveur d'envoi. Un envoi peut être parti malgré l'échec annoncé (\S\ref{sec:smtp-variables}).
     \item Kesh remet le message au serveur d'envoi~: la délivrabilité dépend de ce serveur.
@@ -118,7 +118,7 @@ L'écran dit si Kesh a remis le message au serveur d'envoi, ou pourquoi il ne l'
 
 \begin{keshetapes}
     \item Ouvrez \emph{Paramètres}, section \emph{E-mail d'essai}.
-    \item Saisissez l'adresse du destinataire.
+    \item Saisissez l'adresse du destinataire. L'écran la préremplit avec l'e-mail de la société.
     \item Choisissez la langue de l'e-mail.
     \item Cliquez sur \emph{Envoyer un e-mail d'essai}.
     \item Après un échec, corrigez la variable en cause dans \keshpath{.env}.
@@ -132,7 +132,7 @@ L'écran dit si Kesh a remis le message au serveur d'envoi, ou pourquoi il ne l'
     \item Seul un administrateur envoie un essai. Le bouton reste grisé, avec l'infobulle «~L'envoi d'e-mails n'est pas configuré (variables \texttt{KESH\_SMTP\_*}) --- voir le manuel administrateur.~», tant que ces variables manquent. % R1410
     \item Kesh accepte un essai toutes les 30 secondes, par administrateur. L'essai n'entame pas les 20 envois de factures et de rappels. % R1411
     \item Kesh remet les compteurs de cadence à zéro à chaque démarrage. Un essai refusé avant l'envoi ne consomme pas le créneau. % R1427
-    \item Le message part dans la langue choisie, par défaut celle de l'installation. Il emploie le modèle d'e-mail «~Envoi de facture~» de cette langue, avec l'objet préfixé «~[Essai Kesh]~». La pièce jointe \texttt{kesh-specimen.pdf} est une QR-facture «~SPÉCIMEN~» à l'en-tête réel de la société, avec un QR-IBAN d'exemple de la directive de la QR-facture. Kesh ne lit jamais le compte bancaire de la société. % R1412
+    \item Le message part dans la langue choisie, par défaut la langue des documents de la société. Il emploie le modèle d'e-mail «~Envoi de facture~» de cette langue, avec l'objet préfixé «~[Essai Kesh]~». La pièce jointe \texttt{kesh-specimen.pdf} est une QR-facture «~SPÉCIMEN~» à l'en-tête réel de la société, avec un QR-IBAN d'exemple de la directive de la QR-facture. Kesh ne lit jamais le compte bancaire de la société. % R1412
     \item Un essai n'écrit rien dans les livres et n'attribue aucun numéro de facture. Il laisse une trace au journal d'audit, sous le libellé «~Essai d'envoi d'e-mail~». % R1413
     \item L'écran dit «~Remis au serveur d'envoi~» suivi de l'adresse, puis~: «~Ce n'est pas un accusé de réception : un rebond n'arrive pas dans Kesh.~» % R1414
     \item L'essai ne vérifie pas le compte bancaire. Une société sans compte bancaire principal passe l'essai, alors que Kesh refuserait une vraie facture. % R1415
@@ -194,6 +194,7 @@ Ouvrez \emph{Paramètres}, section \emph{Modèles d'e-mail}, puis cliquez sur \e
     \end{itemize}
     \item Les modèles fournis n'écrivent aucune phrase de frais en dur. Un modèle personnalisé qui écrit \texttt{\{reminderFee\}} affiche 0.00 quand le rappel n'a pas de frais. % R1434
     \item Kesh refuse d'enregistrer un modèle qu'un autre administrateur a modifié entre-temps~: l'écran affiche «~Conflit de version --- le modèle a été rechargé~». % R1438
+    \item Le même message apparaît sans autre administrateur au premier enregistrement d'un niveau, quand le modèle Générique de la langue est personnalisé. Copiez le texte du Générique, restaurez son défaut, enregistrez le niveau, puis personnalisez de nouveau le Générique. % R1551
     \item Chaque modification enregistrée d'un modèle s'inscrit au journal d'audit, sous le libellé «~Modèle d'e-mail modifié~». Chaque restauration d'un modèle personnalisé s'inscrit sous «~Modèle d'e-mail réinitialisé~». Le manuel utilisateur, chapitre \emph{Traçabilité (journal d'audit)}, décrit le journal. % R1439
 \end{itemize}
 
@@ -219,7 +220,10 @@ L'écran \emph{Rappels}, que lit l'utilisateur, est au manuel utilisateur, chapi
 
 \begin{itemize}
     \item Un niveau porte un délai, en jours après l'échéance, et des frais, en montant fixe. Un niveau s'ajoute à la suite des autres. % R1446
-    \item Au premier accès à l'écran, Kesh crée trois niveaux à 10 jours chacun, sans frais. Les frais se fixent après la désignation du compte de produit (manuel utilisateur, chapitre \emph{Facturation}).
+    \item Au premier besoin, Kesh crée trois niveaux à 10 jours chacun, sans frais. % R1446
+    \item Les frais se fixent après la désignation du compte de produit (\S\ref{sec:dunning-fee-account-admin}). Le manuel utilisateur, chapitre \emph{Facturation}, dit que les frais sont nuls sur une installation neuve.
+    \item La période de grâce vaut 5 jours au départ.
+    \item Sans aucun niveau, Kesh ne propose plus de rappel et ne recrée pas les niveaux d'origine.
     \item Le niveau 1 est dû à l'échéance, plus la période de grâce, plus son délai. Chaque niveau suivant est dû à la date d'envoi réel du rappel précédent, plus son délai. Un rappel envoyé en retard décale donc le suivant. L'\emph{Échéancier prévisionnel} est une projection~: elle vaut si chaque rappel part à temps. % R1447
     \item Le délai va de 0 à 1825 jours. Ce plafond est technique~: ce n'est pas un délai légal de prescription. Kesh refuse un délai plus grand, ou un champ vidé. % R1448
     \item Un niveau enregistré au-delà de la borne ne se modifie plus, même pour ses frais, tant que son délai n'est pas ramené sous la borne.

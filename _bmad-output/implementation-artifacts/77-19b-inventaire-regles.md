@@ -124,14 +124,14 @@ Recompté le 2026-12-12 (après la validation P4, puis après la décision de Gu
 
 ### Table des marqueurs
 
-Un marqueur ne s'attribue qu'une fois ; une ligne « garde » en porte au moins un, sauf les **étapes** (D31). **54 marqueurs** (S4 : 12, S5 : 4, S6 : 19, S7 : 4, S8 : 8, S8b : 7 ; validation P3 : `R1461` libéré, `R1428` ajouté ; validation P4 : `R1365` libéré (L1), `R1439` et `R1452` ajoutés (M2) : 53 − 1 + 2), que le chapitre porte, tous et seuls, après la réécriture (AC1). Les marqueurs cités plus haut comme « libérés » (`R1365`, `R1461`, `R1361`, `R1363`, `R1364`, `R1368`, `R1390`, `R1391`, `R1395`, `R1396`, `R1397`, `R1398`, `R1430` à `R1433`, `R1435`, `R1436`, `R1460`) ne figurent pas au chapitre.
+Un marqueur ne s'attribue qu'une fois ; une ligne « garde » en porte au moins un, sauf les **étapes** (D31). **55 marqueurs** (S4 : 12, S5 : 4, S6 : 19, S7 : 5, S8 : 8, S8b : 7 ; revue de code P1 : `R1551` ajouté (M2) ; validation P3 : `R1461` libéré, `R1428` ajouté ; validation P4 : `R1365` libéré (L1), `R1439` et `R1452` ajoutés (M2) : 53 − 1 + 2), que le chapitre porte, tous et seuls, après la réécriture (AC1). Les marqueurs cités plus haut comme « libérés » (`R1365`, `R1461`, `R1361`, `R1363`, `R1364`, `R1368`, `R1390`, `R1391`, `R1395`, `R1396`, `R1397`, `R1398`, `R1430` à `R1433`, `R1435`, `R1436`, `R1460`) ne figurent pas au chapitre.
 
 | Section | Marqueurs (ligne d'inventaire) |
 |---|---|
 | S4 | `R1360` (D19), `R1362` (D26), `R1366` (D30), `R1367` (D32), `R1369` (D36), `R1370` (D37), `R1371` (O06), `R1372` `R1373` (O07), `R1374` (O08), `R1375` (O09), `R1376` (O10) |
 | S5 | `R1392` (D42), `R1393` (D44), `R1394` (D46), `R1399` (O12) |
 | S6 | `R1410` (D49), `R1411` (D45), `R1412` (D50), `R1413` (D51), `R1414` (D52), `R1415` (D53), `R1416` (D54), `R1417` (D55), `R1418` à `R1424` (D56, un par message : `R1418` `R1419` `R1420` `R1421` `R1422` `R1423` `R1424`), `R1425` (D57), `R1426` (O20), `R1427` (O21), `R1428` (O25) |
-| S7 | `R1434` (D61), `R1437` (D64), `R1438` (D65), `R1439` (O26) |
+| S7 | `R1434` (D61), `R1437` (D64), `R1438` (D65), `R1439` (O26), `R1551` (D65, contournement de #2082 ; revue de code P1, M2 : hors de la plage du chapitre, prise après les plages des autres branches ; la phrase se retire avec la correction de #2082) |
 | S8 | `R1445` (D66), `R1446` (D67), `R1447` (D68), `R1448` (D69), `R1449` (D70), `R1450` (D72), `R1451` (D81), `R1452` (O27) |
 | S8b | `R1462` (D75), `R1463` (D76), `R1464` (D77), `R1465` (D78), `R1466` (D79), `R1467` (D80), `R1468` (D82) |
 
