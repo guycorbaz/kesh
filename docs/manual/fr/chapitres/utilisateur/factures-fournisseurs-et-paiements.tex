@@ -334,7 +334,9 @@ nette à zéro qu'au cumul.} L'achat est daté de la facture, la contre-passatio
 était datée du jour de l'annulation~: les supprimer change, en sens inverse, les totaux de \textbf{deux
 périodes} --- charge, impôt préalable, \textbf{TVA du trimestre} comprise. Si l'une de ces
 périodes a déjà été déclarée, faites d'abord \textbf{verrouiller} la période
-(\S\ref{sec:verrou-periode})~: le verrou, posé, refuse le geste. Depuis la version~0.21.0, la
+(\S\ref{sec:verrou-periode})~: le verrou, posé, refuse le geste --- comme le refuse un décompte de
+TVA déposé qui compte l'écriture d'achat ou couvre sa date (\S\ref{sec:ecriture-lecture-seule}).
+Depuis la version~0.21.0, la
 contre-passation est datée de l'achat (\S\ref{sec:annuler-facture-fournisseur})~: la paire est
 nette à zéro dans la période même de l'achat, et sa suppression n'y change rien.
 \end{keshwarning}

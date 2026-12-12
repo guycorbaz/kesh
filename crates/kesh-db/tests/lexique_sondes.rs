@@ -472,6 +472,29 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod tests",
             FormeItem::ModSansCorps,
         ),
+        // Epic 84, unis par la fusion de la v0.26.0 : les tests du service des dépôts (84-3a),
+        // de la concordance annuelle (84-5), du modèle des décomptes (84-1) et des taux figés
+        // (84-2).
+        (
+            "kesh-api/src/services/depots_tva.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_annual.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_returns.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-db/src/repositories/vat_rates.rs",
+            "mod taux_figes",
+            FormeItem::ModAvecCorps,
+        ),
     ];
     // Les `mod tests { … }` ordinaires sont hors du tableau : ce test tient la forme des autres
     // items, non la présence de tests dans un fichier.

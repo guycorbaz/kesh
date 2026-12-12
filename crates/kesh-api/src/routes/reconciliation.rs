@@ -703,6 +703,31 @@ pub(super) fn account_frozen_failed_proposal(
     }
 }
 
+/// Story 84-2 (AC-8) — les refus d'un décompte de TVA déposé dans une
+/// acceptation par lot, symétriques d'[`account_frozen_failed_proposal`] :
+/// `VAT_PERIOD_FILED` (une acceptation datée d'une période déposée : le cas
+/// réel) et `VAT_RETURN_FROZEN` (défensif : une écriture neuve n'est comptée
+/// par rien), avec les `details` de la réponse HTTP
+/// (`crate::errors::vat_freeze_details`) — jamais un repli `DATABASE_ERROR`,
+/// jamais une erreur HTTP de la requête. `None` pour toute autre erreur. Un
+/// seul constructeur pour les voies du lot, le moteur des prestataires et le
+/// refus de groupe.
+pub(super) fn vat_freeze_failed_proposal(
+    bank_transaction_id: i64,
+    err: &DbError,
+) -> Option<FailedProposal> {
+    let code = match err {
+        DbError::VatReturnFrozen { .. } => "VAT_RETURN_FROZEN",
+        DbError::VatPeriodFiled { .. } => "VAT_PERIOD_FILED",
+        _ => return None,
+    };
+    Some(FailedProposal {
+        bank_transaction_id,
+        error_code: code.to_string(),
+        details: crate::errors::vat_freeze_details(err),
+    })
+}
+
 /// Story 15-12b (#543, AC 11) — le refus « exercice postérieur clos » dans une
 /// acceptation par lot : le filet de `journal_entries::create_in_tx_inner`
 /// refuse toute écriture dans un exercice dont un exercice postérieur est clos
@@ -869,6 +894,11 @@ pub(super) fn project_error_to_failed_proposal(
     err: DbError,
 ) -> FailedProposal {
     if let Some(fp) = fx_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
+    // Story 84-2 (AC-8) — un décompte de TVA déposé : refus MÉTIER, symétrique
+    // du gel de compte.
+    if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
     let details = |extra: Option<&str>| {
@@ -3771,6 +3801,11 @@ fn supplier_payment_error_to_failed_proposal(
     if let Some(fp) = fx_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
+    // Story 84-2 (AC-8) — un décompte de TVA déposé, même constructeur que
+    // les autres voies.
+    if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
     match &err {
         DbError::SettlementCounterpartyIsClaimAccount { .. } => {
             claim_account_failed_proposal(bank_transaction_id, err, Some(bank_account_id))
@@ -5040,6 +5075,11 @@ async fn accept_one_rule(
                     *frozen_through,
                     *attempted,
                 ));
+            }
+            // Story 84-2 (AC-8) : un décompte de TVA déposé, même
+            // constructeur que les autres voies.
+            if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &e) {
+                return Err(fp);
             }
             // Story 37-3a (AC-5) : les refus du contrôle central des lignes en
             // devise, même constructeur que les trois autres voies.
@@ -7857,6 +7897,56 @@ mod period_lock_tests {
                 "frozenThrough": "2026-03-31",
                 "attempted": "2026-01-15",
             })
+        );
+    }
+
+    /// Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé, refus
+    /// métiers du lot : leur code et les `details` de la réponse HTTP.
+    #[test]
+    fn vat_freezes_are_reported_as_business_refusals() {
+        let d = |m, j| chrono::NaiveDate::from_ymd_opt(2026, m, j).unwrap();
+        let failed = project_error_to_failed_proposal(
+            42,
+            Some(7),
+            DbError::VatPeriodFiled {
+                vat_return_id: 5,
+                period_start: d(1, 1),
+                period_end: d(3, 31),
+                attempted: d(2, 15),
+            },
+        );
+        assert_eq!(failed.bank_transaction_id, 42);
+        assert_eq!(failed.error_code, "VAT_PERIOD_FILED");
+        assert_eq!(
+            failed.details.expect("details attendus"),
+            serde_json::json!({
+                "vatReturnId": 5,
+                "periodStart": "2026-01-01",
+                "periodEnd": "2026-03-31",
+                "attempted": "2026-02-15",
+            })
+        );
+        let failed = project_error_to_failed_proposal(
+            43,
+            None,
+            DbError::VatReturnFrozen {
+                vat_return_id: 5,
+                period_start: d(1, 1),
+                period_end: d(3, 31),
+            },
+        );
+        assert_eq!(failed.error_code, "VAT_RETURN_FROZEN");
+        assert_eq!(
+            failed.details.expect("details attendus"),
+            serde_json::json!({
+                "vatReturnId": 5,
+                "periodStart": "2026-01-01",
+                "periodEnd": "2026-03-31",
+            })
+        );
+        assert!(
+            vat_freeze_failed_proposal(1, &DbError::NotFound).is_none(),
+            "une autre erreur n'est pas un gel de TVA"
         );
     }
 

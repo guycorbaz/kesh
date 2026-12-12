@@ -635,7 +635,11 @@
 				duplicateRefusal = { refusal: dup, version };
 			} else if (
 				isApiError(err) &&
-				(SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code)
+				((SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code) ||
+					// Story 84-2 (AC-10) — un décompte de TVA déposé : le message du
+					// serveur nomme le décompte et sa période.
+					err.code === 'VAT_RETURN_FROZEN' ||
+					err.code === 'VAT_PERIOD_FILED')
 			) {
 				unvalidateError = err.message;
 			} else if (isApiError(err)) {

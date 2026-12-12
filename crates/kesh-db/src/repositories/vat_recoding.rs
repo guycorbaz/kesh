@@ -49,7 +49,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 
 use chrono::NaiveDate;
-use kesh_core::accounting::freezes::{self, EtatEcriture, Gesture, Verdict};
+use kesh_core::accounting::freezes::{Gesture, Verdict};
 use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_lines::{
@@ -529,17 +529,15 @@ impl ContextePage {
             return Ok(None);
         };
         let lignes = self.lignes_par.remove(&id).unwrap_or_default();
-        let (gel_faits, date, comptes_ecriture) = self
+        let faits_ecran = self
             .faits
             .remove(&id)
             .ok_or_else(|| DbError::Invariant(format!("écriture {id} absente des faits de gel")))?;
-        let permission = freezes::edit_permission(&freezes::gels_from_facts(
-            &gel_faits,
-            EtatEcriture {
-                date,
-                account_ids: &comptes_ecriture,
-            },
-        ));
+        let date = faits_ecran.date;
+        // Story 84-2 (AC-8) : l'état `coded` lu par les faits d'écran ; une
+        // écriture de la période déposée est annoncée refusée
+        // (`VAT_PERIOD_FILED`, la table refuse `VatAttributes` même sans code).
+        let permission = faits_ecran.permission();
         let verdict = permission.verdict(Gesture::VatAttributes).clone();
         let fx_revaluation = lignes.iter().any(est_ligne_de_reevaluation);
         let reverses_entry_number = entry
@@ -703,8 +701,8 @@ async fn lire_contexte(
     let codes = lire_codes(tx, company_id).await?;
     // L'intervalle se prend aux dates des faits de gel, celles qui jugent
     // chaque écriture plus bas.
-    let du = faits.values().map(|(_, d, _)| *d).min();
-    let au = faits.values().map(|(_, d, _)| *d).max();
+    let du = faits.values().map(|f| f.date).min();
+    let au = faits.values().map(|f| f.date).max();
     let periodes = match (du, au) {
         (Some(du), Some(au)) => lire_periodes(tx, company_id, &codes.codes, du, au).await?,
         _ => HashMap::new(),
@@ -1167,7 +1165,9 @@ async fn projeter_appariement(
 ///
 /// L'ensemble clos des `errorCode` d'un élément refusé (`DbError::error_code`) :
 /// `NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT`, `FISCAL_YEAR_CLOSED`,
-/// `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `ENTRY_IS_FX_REVALUATION`,
+/// `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `VAT_RETURN_FROZEN`,
+/// `VAT_PERIOD_FILED` (Story 84-2), `PERIOD_LOCKED` (le code TVA figé sous
+/// verrou de période, décision du mainteneur, Epic 84), `ENTRY_IS_FX_REVALUATION`,
 /// `LINE_ATTRIBUTES_CLOSED_PERIOD`, `LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`,
 /// `LINE_ATTRIBUTES_UNKNOWN_LINE`, les codes `VAT_*` des contrôles de fond
 /// (`VatLineRefused`), les `VAT_RECODING_*` et, depuis la Story 82-4a,
@@ -1186,6 +1186,12 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::FiscalYearClosed
         | DbError::LaterFiscalYearClosed { .. }
         | DbError::AccountFrozen { .. }
+        // Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé.
+        | DbError::VatReturnFrozen { .. }
+        | DbError::VatPeriodFiled { .. }
+        // Epic 84, décision du mainteneur — sous verrou de période, le code
+        // TVA d'une ligne est figé : le refus vise l'écriture, non le lot.
+        | DbError::PeriodLocked { .. }
         | DbError::EntryIsFxRevaluation
         | DbError::LineAttributesClosedPeriod(_)
         | DbError::LineAttributesClosedPeriodAdminOnly(_)
@@ -1196,6 +1202,12 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::ForeignKeyViolation(_)
         | DbError::CheckConstraintViolation(_)
         | DbError::IllegalStateTransition(_)
+        // Story 84-1 — un refus de décompte de TVA n'est rendu par aucun geste
+        // du recodage : s'il en sortait un, il viendrait du lot entier.
+        | DbError::VatReturnRefused(_)
+        // Story 84-2 — le refus d'un changement de taux : aucun geste du
+        // recodage ne touche un taux.
+        | DbError::VatRateFrozen { .. }
         | DbError::LaterFiscalYearMonoCurrency { .. }
         | DbError::FxAccountInvalid { .. }
         | DbError::MultiCurrencyIrreversible
@@ -1277,7 +1289,6 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::JournalEntryProbableDuplicate { .. }
         | DbError::EntryIsReversed
         | DbError::EntryNotModifiable(_)
-        | DbError::PeriodLocked { .. }
         | DbError::ProjectReassignmentClosedPeriod(_)
         | DbError::ProjectReassignmentClosedPeriodAdminOnly(_)
         | DbError::ProjectReassignmentGroupedSettlement { .. }
@@ -1797,7 +1808,7 @@ mod tests {
     use crate::errors::ClosedPeriodExposure;
     use crate::repositories::journal_entries;
     use crate::test_fixtures::{SeededCompany, chf_line, seed_accounting_company};
-    use kesh_core::accounting::freezes::FreezeLevel;
+    use kesh_core::accounting::freezes::{self, EtatEcriture, FreezeLevel};
     use kesh_core::accounting::vat_lines::CodeRefusTva;
     use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
     use rust_decimal::Decimal;
@@ -1835,6 +1846,10 @@ mod tests {
                 frozen_through: d(2024, 12, 31),
                 attempted: d(2024, 3, 1),
             },
+            DbError::PeriodLocked {
+                locked_through: d(2024, 1, 1),
+                attempted: d(2024, 1, 1),
+            },
             DbError::EntryIsFxRevaluation,
             DbError::LineAttributesClosedPeriod(exposition()),
             DbError::LineAttributesClosedPeriodAdminOnly(exposition()),
@@ -1861,6 +1876,7 @@ mod tests {
         "FISCAL_YEAR_CLOSED",
         "LATER_FISCAL_YEAR_CLOSED",
         "ACCOUNT_FROZEN",
+        "PERIOD_LOCKED",
         "ENTRY_IS_FX_REVALUATION",
         "LINE_ATTRIBUTES_CLOSED_PERIOD",
         "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY",
@@ -1892,10 +1908,6 @@ mod tests {
             DbError::InvalidInput("x".into()),
             DbError::DataLengthOrRange("x".into()),
             DbError::UniqueConstraintViolation("x".into()),
-            DbError::PeriodLocked {
-                locked_through: d(2024, 1, 1),
-                attempted: d(2024, 1, 1),
-            },
             DbError::ProjectReassignmentClosedPeriod(exposition()),
             DbError::EntryIsReversed,
         ] {
@@ -2056,12 +2068,13 @@ mod tests {
             let unitaire = journal_entries::modification_state(&mut tx, s.company_id, id)
                 .await
                 .unwrap();
-            let (faits, date, comptes) = &lot[&id];
+            let f = &lot[&id];
             let permission = freezes::edit_permission(&freezes::gels_from_facts(
-                faits,
+                &f.faits,
                 EtatEcriture {
-                    date: *date,
-                    account_ids: comptes,
+                    date: f.date,
+                    account_ids: &f.comptes,
+                    coded: f.coded,
                 },
             ));
             assert_eq!(permission, unitaire.permission, "écriture {id}");

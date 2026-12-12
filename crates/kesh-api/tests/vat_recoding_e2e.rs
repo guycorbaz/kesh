@@ -10,7 +10,7 @@
 //!   (refus, avertissements, taux absent), multi-société ;
 //! - `POST /api/v1/vat-recoding/apply` (AC-4) : lot `{ accepted, failed }`, refus
 //!   d'élément (exercice clos, version, ligne déjà codée, ligne étrangère, borne,
-//!   société sans année, accusé, gel complet, contrôles de 81-4b, reçu, TDFN),
+//!   société sans année, verrou (code figé même accusé), gel complet, contrôles de 81-4b, reçu, TDFN),
 //!   corrections, groupes, facture validée recodée, paire contre-passée, bornes du
 //!   lot, rôles et clés, audit par écriture (acteur de la clé), rien d'écrit pour
 //!   un élément refusé, interblocage rejoué.
@@ -1207,7 +1207,10 @@ async fn verdicts_des_gels_et_reevaluation(pool: MySqlPool) {
     assert_eq!(verdict(clos)["verdict"], "refused");
     assert_eq!(verdict(clos)["cause"]["code"], "FISCAL_YEAR_CLOSED");
     assert_eq!(ecriture(&page, clos)["check"], json!({ "warnings": [] }));
-    assert_eq!(verdict(verrou)["verdict"], "needsAcknowledgement");
+    // Verrou de période : le code TVA est figé (décision du mainteneur,
+    // Epic 84), refusé et non acquittable.
+    assert_eq!(verdict(verrou)["verdict"], "refused");
+    assert_eq!(verdict(verrou)["cause"]["code"], "PERIOD_LOCKED");
     assert_eq!(verdict(gel_complet)["verdict"], "refused");
     assert_eq!(verdict(montants)["verdict"], "allowed", "gel des montants");
     let r = ecriture(&page, reeval);
@@ -1454,36 +1457,31 @@ async fn societe_sans_annee_refuse_chaque_ecriture(pool: MySqlPool) {
     );
 }
 
+/// Verrou de période (décision du mainteneur, Epic 84) : le code TVA est figé
+/// — `PERIOD_LOCKED` pour tout auteur, avec ou sans accusé ; rien d'écrit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn periode_verrouillee_et_accuse(pool: MySqlPool) {
+async fn periode_verrouillee_fige_le_code_meme_accuse(pool: MySqlPool) {
     let c = setup(&pool).await;
     assujettie_2024(&pool, &c, VatMethod::Effective).await;
     let hc = hors_champ(&pool, &c).await;
     let (a, av, la) = vente_simple(&c, "2024-01-10").await;
     verrou_des_livres(&pool, &c, d(2024, 1, 31)).await;
+    let avant = etat(&pool, a).await;
     let corps = |ack: bool| json!({ "entries": [element(a, av, &[(la[1], hc)])], "acknowledgeClosedPeriods": ack });
-    let (comptable, jeton_c) = utilisateur(&pool, &c, "comptable", Role::Comptable).await;
-    let (_, r) = appliquer_avec(&c, &jeton_c, &corps(true)).await;
-    assert_eq!(
-        r["failed"][0]["errorCode"], "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY",
-        "{r}"
-    );
+    let (_, jeton_c) = utilisateur(&pool, &c, "comptable", Role::Comptable).await;
     let (_, cle_admin) = cle(&pool, &c, c.seeded.admin_user_id, ApiKeyScope::ReadWrite).await;
-    let (_, r) = appliquer_avec(&c, &cle_admin, &corps(true)).await;
-    assert_eq!(
-        r["failed"][0]["errorCode"], "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY",
-        "par clé"
-    );
-    let (_, r) = appliquer(&c, &corps(false)).await;
-    assert_eq!(
-        r["failed"][0]["errorCode"], "LINE_ATTRIBUTES_CLOSED_PERIOD",
-        "{r}"
-    );
-    assert_eq!(r["failed"][0]["details"]["lockedThrough"], "2024-01-31");
-    let (_, r) = appliquer(&c, &corps(true)).await;
-    assert_eq!(r["failed"], json!([]), "{r}");
-    assert_eq!(r["accepted"][0]["entryId"], a);
-    let _ = comptable;
+    let attendu = json!([{ "entryId": a, "errorCode": "PERIOD_LOCKED",
+        "details": { "lockedThrough": "2024-01-31", "attempted": "2024-01-10" } }]);
+    for jeton in [&jeton_c, &cle_admin] {
+        let (_, r) = appliquer_avec(&c, jeton, &corps(true)).await;
+        assert_eq!(r["failed"], attendu, "{r}");
+    }
+    for ack in [false, true] {
+        let (_, r) = appliquer(&c, &corps(ack)).await;
+        assert_eq!(r["failed"], attendu, "accusé {ack} : {r}");
+        assert_eq!(r["accepted"], json!([]), "{r}");
+    }
+    assert_eq!(etat(&pool, a).await, avant, "rien d'écrit");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

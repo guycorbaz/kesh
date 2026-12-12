@@ -1174,3 +1174,100 @@ async fn une_inscription_etrangere_est_invisible_des_routes_suisses(pool: MySqlP
     let r = inscrire(&app, &s).await;
     assert!(r["id"].as_i64().is_some_and(|id| id != de), "{r}");
 }
+
+/// Story 84-1 (AC-11) — le refus `VAT_YEAR_FILED` devient atteignable : un
+/// décompte déposé par le dépôt fige la méthode de son année ; une convention
+/// (`roundPayableTo5ct`) reste libre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_annee_deposee_refuse_le_changement_de_methode(pool: MySqlPool) {
+    use kesh_core::accounting::vat_form::{
+        EntreeFormulaire, PeriodeCalendaire, calculer_formulaire,
+    };
+    use kesh_core::accounting::vat_returns::{EnteteFige, VatReturnKind, instantane_du_formulaire};
+    use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee};
+    let (app, s) = montage(&pool).await;
+    inscrire(&app, &s).await;
+    let (st, y) = put(
+        &app,
+        "/api/v1/vat-settings/years/2031",
+        &s.jwt,
+        annee("effective", "quarterly"),
+    )
+    .await;
+    assert_eq!(st, 201, "{y}");
+    let user: i64 = sqlx::query_scalar("SELECT id FROM users WHERE company_id = ? LIMIT 1")
+        .bind(s.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // Un décompte de la période 1 de 2031, posé et déposé par le dépôt.
+    let du = chrono::NaiveDate::from_ymd_opt(2031, 1, 1).unwrap();
+    let au = chrono::NaiveDate::from_ymd_opt(2031, 3, 31).unwrap();
+    let entree = EntreeFormulaire {
+        reglage: ReglageAnnee {
+            year: 2031,
+            method: kesh_core::accounting::vat_codes::VatMethod::Effective,
+            periodicity: kesh_core::accounting::vat_settings::VatPeriodicity::Quarterly,
+            consideration: kesh_core::accounting::vat_settings::VatConsideration::Agreed,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+        periode: PeriodeCalendaire { numero: 1, du, au },
+        inscriptions: vec![Inscription {
+            id: None,
+            du: chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+            au: None,
+        }],
+        lignes: Vec::new(),
+        codes: Default::default(),
+        taux: Default::default(),
+        historique_des_taux: Vec::new(),
+        aujourd_hui: au,
+    };
+    let entete = EnteteFige {
+        uid: "CHE-109.322.551".into(),
+        organisation_name: "Acme SA".into(),
+        generation_time: 1_900_000_000,
+        product_version: "0.0.0-test".into(),
+        text280: None,
+    };
+    let (i, l) =
+        instantane_du_formulaire(&calculer_formulaire(&entree), &entree.codes, entete).unwrap();
+    let instant = au.and_hms_opt(12, 0, 0).unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let v = kesh_db::repositories::vat_returns::create_draft_in_tx(
+        &mut tx,
+        s.id,
+        user,
+        instant,
+        VatReturnKind::Initial,
+        None,
+        &i,
+        &l,
+    )
+    .await
+    .unwrap();
+    kesh_db::repositories::vat_returns::lock_for_filing_in_tx(&mut tx, s.id, v.id, v.version)
+        .await
+        .unwrap();
+    kesh_db::repositories::vat_returns::mark_filed_in_tx(&mut tx, s.id, v.id, user, instant, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // Changer la méthode de l'année : refusé.
+    let mut b = annee("net_tax_rate", "half_yearly");
+    b["version"] = json!(0);
+    let (st, r) = put(&app, "/api/v1/vat-settings/years/2031", &s.jwt, b).await;
+    assert_eq!(st, 409, "{r}");
+    assert_eq!(r["error"]["code"], "VAT_YEAR_FILED", "{r}");
+    // Ne toucher qu'à l'arrondi : admis.
+    let mut b = annee("effective", "quarterly");
+    b["version"] = json!(0);
+    b["roundPayableTo5ct"] = json!(true);
+    let (st, r) = put(&app, "/api/v1/vat-settings/years/2031", &s.jwt, b).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["roundPayableTo5ct"], true);
+}

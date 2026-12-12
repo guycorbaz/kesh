@@ -288,6 +288,23 @@ pub enum GroupRefusal {
         frozen_through: NaiveDate,
         attempted: NaiveDate,
     },
+    /// Story 84-2 (AC-8) — l'écriture serait comptée par un décompte de TVA
+    /// déposé (`DbError::VatReturnFrozen` de la création ; défensif : une
+    /// écriture neuve n'est comptée par rien). Route : `VAT_RETURN_FROZEN`.
+    VatReturnFrozen {
+        vat_return_id: i64,
+        period_start: NaiveDate,
+        period_end: NaiveDate,
+    },
+    /// Story 84-2 (AC-8) — une ligne codée datée d'une période de TVA déposée
+    /// (`DbError::VatPeriodFiled` de la création). Route : `VAT_PERIOD_FILED`,
+    /// mêmes `details` que la réponse HTTP.
+    VatPeriodFiled {
+        vat_return_id: i64,
+        period_start: NaiveDate,
+        period_end: NaiveDate,
+        attempted: NaiveDate,
+    },
 }
 
 /// La décomposition de la différence d'un groupe (D4 bis) — **une seule
@@ -1322,6 +1339,26 @@ async fn create_group_entry(
             account_number,
             level,
             frozen_through,
+            attempted,
+        })),
+        Err(DbError::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        }) => Ok(Err(GroupRefusal::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        })),
+        Err(DbError::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        }) => Ok(Err(GroupRefusal::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
             attempted,
         })),
         Err(DbError::FiscalYearClosed | DbError::DateOutsideFiscalYear) => {

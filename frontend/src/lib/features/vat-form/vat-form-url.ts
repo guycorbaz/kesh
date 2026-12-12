@@ -4,7 +4,7 @@
  * `lib/features/reports/reports-url.ts` (Epic 55). Aucun état, aucun `goto` : l'écran appelle ces
  * fonctions.
  *
- * **Ordre canonique** : `year`, `period`, `box`, `rate`. Chaque paramètre est jugé seul ; une
+ * **Ordre canonique** : `year`, `period`, `box`, `rate`, puis `returnId` (84-4b). Chaque paramètre est jugé seul ; une
  * valeur invalide est traitée comme absente, et un paramètre dont le précédent manque est ignoré
  * (`rate` sans `box`, `box` sans `period`, `period` sans `year`). `rate` se garde **en chaîne**
  * (`8.10` ne devient pas `8.1`, sans quoi l'aller-retour casserait) et se compare **par valeur**
@@ -23,6 +23,12 @@ export interface VatFormUrlState {
 	box: number | null;
 	/** Le taux de la ligne 3xx/38x dont le détail est ouvert, tel qu'écrit. */
 	rate: string | null;
+	/**
+	 * Story 84-4b (AC-14, C-4b-11) — l'identifiant du décompte déposé lu (`returnId`, jamais
+	 * `version`, qui est le verrou optimiste). Indépendant de `year` : `/vat?returnId=<id>` seul est
+	 * l'adresse du lien de la fiche d'écriture. Absent quand l'adresse n'en porte pas de valide.
+	 */
+	returnId?: number | null;
 }
 
 const RATE = /^\d+(?:\.\d+)?$/;
@@ -45,21 +51,27 @@ export function parseVatFormUrl(search: URLSearchParams): VatFormUrlState {
 	const period = year === null ? null : parsePositiveSafeInt(search.get('period'));
 	const box = period === null ? null : entierDans(search.get('box'), 100, 999);
 	const rate = box === null ? null : taux(search.get('rate'));
-	return { year, period, box, rate };
+	const returnId = parsePositiveSafeInt(search.get('returnId'));
+	return returnId === null ? { year, period, box, rate } : { year, period, box, rate, returnId };
 }
 
-/** Écrit la recherche canonique (sans `?`) ; un paramètre sans son précédent n'est pas écrit. */
+/**
+ * Écrit la recherche canonique (sans `?`) ; un paramètre sans son précédent n'est pas écrit.
+ * `returnId` (84-4b) se place en dernier et ne dépend d'aucun autre.
+ */
 export function buildVatFormSearch(state: VatFormUrlState): string {
 	const sp = new URLSearchParams();
-	if (state.year === null) return '';
-	sp.set('year', String(state.year));
-	if (state.period !== null) {
-		sp.set('period', String(state.period));
-		if (state.box !== null) {
-			sp.set('box', String(state.box));
-			if (state.rate !== null) sp.set('rate', state.rate);
+	if (state.year !== null) {
+		sp.set('year', String(state.year));
+		if (state.period !== null) {
+			sp.set('period', String(state.period));
+			if (state.box !== null) {
+				sp.set('box', String(state.box));
+				if (state.rate !== null) sp.set('rate', state.rate);
+			}
 		}
 	}
+	if (state.returnId != null) sp.set('returnId', String(state.returnId));
 	return sp.toString();
 }
 

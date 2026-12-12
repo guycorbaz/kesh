@@ -243,6 +243,7 @@ pub fn lire_type_de_depot(brut: Option<&str>) -> Result<SubmissionType, AppError
         Some("2") => Ok(SubmissionType::Corrective),
         Some("3") => Err(AppError::VatXmlSubmissionTypeNotServed {
             submission_type: SubmissionType::AnnualReconciliation.code(),
+            year: None,
         }),
         Some(autre) => Err(AppError::Validation(format!(
             "submissionType : « {autre} » n'est pas un type de dépôt (1 ou 2)"
@@ -594,6 +595,10 @@ pub struct Entete {
     pub business_reference_id: String,
     /// Le texte du chiffre 280 (C-5b-11), vide si le 280 est nul.
     pub texte_280: String,
+    /// `sendingApplication/productVersion` : [`VERSION_DU_PRODUIT`] pour le
+    /// fichier d'une période ; la version figée dans l'instantané pour celui
+    /// d'un décompte déposé (Story 84-3a, C-3a-1, C-3a-17).
+    pub product_version: String,
 }
 
 /// Un montant en centimes, **exact** : `None` s'il porte des fractions de
@@ -729,7 +734,7 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
             sending_application: SendingApplication {
                 manufacturer: FABRICANT.to_string(),
                 product: PRODUIT.to_string(),
-                product_version: VERSION_DU_PRODUIT.to_string(),
+                product_version: e.product_version.clone(),
             },
         },
         turnover: TurnoverComputation {
@@ -760,8 +765,9 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Vec<C
     })
 }
 
-/// La date d'un `NaiveDate` dans la crate.
-fn date_de_la_crate(d: NaiveDate) -> Result<Date, AppError> {
+/// La date d'un `NaiveDate` dans la crate (publique depuis la Story 84-3a, qui
+/// construit l'en-tête du XML d'un décompte déposé).
+pub fn date_de_la_crate(d: NaiveDate) -> Result<Date, AppError> {
     let (Ok(annee), Ok(mois), Ok(jour)) = (
         u16::try_from(d.year()),
         u8::try_from(d.month()),
@@ -855,8 +861,22 @@ pub fn decoder_en_pourcent(s: &str) -> Option<String> {
 /// **avertissements** (non des remarques) sont omis (C-5b-20). Le fichier n'est
 /// jamais refusé pour la taille de son compte rendu.
 pub fn valeur_de_l_en_tete(cr: &CompteRendu) -> String {
+    valeur_de_l_en_tete_de(cr, |c| c.clone())
+}
+
+/// [`valeur_de_l_en_tete`] d'un compte rendu **enveloppé** (Story 84-3a : le
+/// téléchargement d'un décompte déposé y ajoute son identifiant, son statut et
+/// `matchesFiledSha256`) : `envelopper` bâtit l'objet sérialisé depuis le
+/// compte rendu, la même règle de borne s'applique (messages des avertissements
+/// omis au-delà de [`BORNE_EN_TETE_DU_COMPTE_RENDU`] octets).
+pub fn valeur_de_l_en_tete_de<S: Serialize>(
+    cr: &CompteRendu,
+    envelopper: impl Fn(&CompteRendu) -> S,
+) -> String {
     let encode = |c: &CompteRendu| {
-        encoder_en_pourcent(&serde_json::to_string(c).expect("compte rendu sérialisable"))
+        encoder_en_pourcent(
+            &serde_json::to_string(&envelopper(c)).expect("compte rendu sérialisable"),
+        )
     };
     let complete = encode(cr);
     if complete.len() <= BORNE_EN_TETE_DU_COMPTE_RENDU {
@@ -890,6 +910,8 @@ pub struct XmlTva {
     pub provisoire: bool,
     /// Décompte rectificatif (suffixe `-rectificatif`).
     pub rectificatif: bool,
+    /// Concordance annuelle (suffixe `-concordance`, Story 84-5).
+    pub concordance: bool,
     /// Le compte rendu (en-tête).
     pub compte_rendu: CompteRendu,
 }
@@ -960,10 +982,78 @@ pub async fn xml_tva_avec(
         type_de_depot: demande.type_de_depot,
         business_reference_id: reference_du_depot(du, au, demande.type_de_depot),
         texte_280: texte_du_280(&form, &entree.codes),
+        product_version: VERSION_DU_PRODUIT.to_string(),
     };
 
+    let XmlProduit {
+        xml,
+        compte_rendu,
+        payable_tax: xml_payable,
+    } = produire_xml(&form, &entete, arrondi, traduire)?;
+
+    // C-5b-15 : la trace suit une génération réussie.
+    tracer_export_xml_tva(
+        trace,
+        acces,
+        DetailsExportXml {
+            year: form.period.year,
+            period: form.period.number,
+            period_start: form.period.calendar_from,
+            period_end: form.period.calendar_till,
+            submission_type: demande.type_de_depot.code(),
+            rounding: arrondi.as_str(),
+            payable_tax: xml_payable.to_string(),
+        },
+    )
+    .await;
+
+    Ok(XmlTva {
+        xml,
+        company_name,
+        accounting_language,
+        du,
+        au,
+        provisoire: form.period.provisional,
+        rectificatif: demande.type_de_depot == SubmissionType::Corrective,
+        concordance: false,
+        compte_rendu,
+    })
+}
+
+/// Le fichier produit : le XML, son compte rendu et le 500/510 que la crate y
+/// écrit.
+#[derive(Debug, Clone)]
+pub struct XmlProduit {
+    /// Le XML, UTF-8 sans BOM, tel que la crate l'écrit.
+    pub xml: String,
+    /// Le compte rendu (en-tête `Kesh-Vat-Xml-Report`).
+    pub compte_rendu: CompteRendu,
+    /// 500 (positif) ou 510 (négatif) du fichier.
+    pub payable_tax: Amount,
+}
+
+/// La production **pure** du fichier XML (extraite de [`xml_tva_avec`] par la
+/// Story 84-3a, D-3 (d), sans changement de comportement) : refuse un
+/// formulaire non déposable (`409 VAT_XML_FORM_NOT_FILEABLE`), convertit le
+/// formulaire, le fait contrôler et écrire par la crate (`422
+/// VAT_XML_REJECTED`, tous les refus réunis), compare le 500 du fichier à celui
+/// du formulaire au même arrondi, et assemble le compte rendu. Aucune lecture
+/// ni trace : le formulaire de la période (83-5b) et celui d'un instantané
+/// déposé (84-3a) passent par elle seule.
+pub fn produire_xml(
+    form: &FormulaireTva,
+    entete: &Entete,
+    arrondi: Arrondi,
+    traduire: Traduire<'_>,
+) -> Result<XmlProduit, AppError> {
+    // AC-3 : un avertissement bloquant → refus, une entrée par code.
+    if form.a_un_avertissement_bloquant() {
+        return Err(AppError::VatXmlFormNotFileable {
+            warnings: avertissements_bloquants(form),
+        });
+    }
     // AC-5 : la conversion, puis la crate ; tous les refus réunis.
-    let ret = vers_vat_return(&form, &entete).map_err(|refus| AppError::VatXmlRejected {
+    let ret = vers_vat_return(form, entete).map_err(|refus| AppError::VatXmlRejected {
         errors: refus.iter().map(|c| rendre_kesh(c, traduire)).collect(),
         warnings: Vec::new(),
     })?;
@@ -1011,7 +1101,7 @@ pub async fn xml_tva_avec(
             .or_default() += 1;
     }
     let compte_rendu = CompteRendu {
-        submission_type: demande.type_de_depot.code(),
+        submission_type: entete.type_de_depot.code(),
         rounding: arrondi.as_str(),
         payable_tax: xml_payable.to_string(),
         ledger_payable: ledger.to_string(),
@@ -1023,32 +1113,10 @@ pub async fn xml_tva_avec(
             .collect(),
         form_warnings,
     };
-
-    // C-5b-15 : la trace suit une génération réussie.
-    tracer_export_xml_tva(
-        trace,
-        acces,
-        DetailsExportXml {
-            year: form.period.year,
-            period: form.period.number,
-            period_start: form.period.calendar_from,
-            period_end: form.period.calendar_till,
-            submission_type: demande.type_de_depot.code(),
-            rounding: arrondi.as_str(),
-            payable_tax: xml_payable.to_string(),
-        },
-    )
-    .await;
-
-    Ok(XmlTva {
+    Ok(XmlProduit {
         xml: declaration.xml,
-        company_name,
-        accounting_language,
-        du,
-        au,
-        provisoire: form.period.provisional,
-        rectificatif: demande.type_de_depot == SubmissionType::Corrective,
         compte_rendu,
+        payable_tax: xml_payable,
     })
 }
 

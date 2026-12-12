@@ -20,6 +20,7 @@ use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_settings::{ReglageAnnee, VatConsideration, VatPeriodicity};
+use kesh_core::horloge::Horloge;
 use kesh_db::entities::VatRegistrationFields;
 use kesh_db::repositories::vat_settings;
 use kesh_db::test_fixtures::{SeededCompany, mark_onboarding_complete, seed_accounting_company};
@@ -103,30 +104,49 @@ pub async fn servir(state: AppState) -> String {
     format!("http://{addr}")
 }
 
-/// L'état de test, l'horloge arrêtée sur `instant` s'il est donné
-/// (`common::horloge::avec_horloge`).
-pub fn etat(pool: &MySqlPool, instant: Option<DateTime<Utc>>) -> AppState {
+/// L'état de test à l'horloge de `AppState::new_for_tests`.
+fn etat_de_test(pool: &MySqlPool) -> AppState {
     let config = test_config();
     let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
     let i18n = bundle();
     kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
-    let state =
-        AppState::new_for_tests(pool.clone(), Arc::new(config), Arc::new(rate_limiter), i18n);
+    AppState::new_for_tests(pool.clone(), Arc::new(config), Arc::new(rate_limiter), i18n)
+}
+
+/// L'état de test, l'horloge arrêtée sur `instant` s'il est donné
+/// (`common::horloge::avec_horloge`) ; sinon celle de `new_for_tests`.
+pub fn etat(pool: &MySqlPool, instant: Option<DateTime<Utc>>) -> AppState {
     match instant {
-        Some(i) => super::horloge::avec_horloge(state, i),
-        None => state,
+        Some(i) => super::horloge::avec_horloge(etat_de_test(pool), i),
+        None => etat_de_test(pool),
     }
+}
+
+/// L'état de test à l'horloge donnée (Story 84-7, AC-14 : une
+/// `common::horloge::HorlogeReglable`).
+pub fn etat_avec_horloge(pool: &MySqlPool, horloge: Arc<dyn Horloge>) -> AppState {
+    super::horloge::avec_horloge_donnee(etat_de_test(pool), horloge)
 }
 
 /// Le montage : société seedée, comptes `2200` (`VatPayable`) et `1170`
 /// (`VatRecoverable`), serveur à l'horloge `instant` (ou de test), session de
 /// l'administrateur.
 pub async fn setup_a(pool: &MySqlPool, instant: Option<DateTime<Utc>>) -> Ctx {
+    monter_sur(pool, etat(pool, instant)).await
+}
+
+/// [`setup_a`] à l'horloge donnée (Story 84-7, AC-14).
+pub async fn setup_avec_horloge(pool: &MySqlPool, horloge: Arc<dyn Horloge>) -> Ctx {
+    monter_sur(pool, etat_avec_horloge(pool, horloge)).await
+}
+
+/// Le montage de [`setup_a`] sur l'état donné.
+async fn monter_sur(pool: &MySqlPool, state: AppState) -> Ctx {
     let seeded = seed_accounting_company(pool).await.expect("seed");
     mark_onboarding_complete(pool).await.expect("onboarding");
     let tva_due = compte(pool, seeded.company_id, "2200", "Liability", "VatPayable").await;
     let impot_prealable = compte(pool, seeded.company_id, "1170", "Asset", "VatRecoverable").await;
-    let base_url = servir(etat(pool, instant)).await;
+    let base_url = servir(state).await;
     let client = reqwest::Client::new();
     let resp = client
         .post(format!("{base_url}/api/v1/auth/login"))

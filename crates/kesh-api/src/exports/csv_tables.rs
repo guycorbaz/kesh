@@ -1172,6 +1172,185 @@ pub fn serialize_vat_years_csv<W: Write>(
     csv.flush().map_err(|e| map_flush_err("vat_years", e))
 }
 
+/// Sérialise les **décomptes de TVA** (Story 84-1, C-1-15) : une ligne par
+/// version d'une période, statut et dépôt compris ; `figures` (l'instantané)
+/// est écrit tel quel, en texte JSON. La colonne générée `current_slot` est
+/// absente.
+pub fn serialize_vat_returns_csv<W: Write>(
+    rows: &[kesh_db::entities::vat_return::VatReturnRecord],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "year",
+        "period",
+        "period_start",
+        "period_end",
+        "kind",
+        "revision",
+        "status",
+        "method",
+        "periodicity",
+        "consideration",
+        "figures",
+        "rounding_5ct",
+        "xml_sha256",
+        "rf_reference",
+        "amount_due",
+        "filed_at",
+        "filed_by",
+        "supersedes_id",
+        "settlement_entry_id",
+        "reopened_at",
+        "reopened_by",
+        "reopen_reason",
+        "version",
+        "created_at",
+        "created_by",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_returns", e))?;
+    for r in rows {
+        csv.write_record([
+            r.id.to_string(),
+            r.company_id.to_string(),
+            r.year.to_string(),
+            r.period.to_string(),
+            fmt_date(r.period_start),
+            fmt_date(r.period_end),
+            txt(r.kind.clone()),
+            r.revision.to_string(),
+            txt(r.status.clone()),
+            txt(r.method.clone()),
+            txt(r.periodicity.clone()),
+            txt(r.consideration.clone()),
+            txt(r.figures_json.clone()),
+            fmt_bool(r.rounding_5ct),
+            fmt_opt_str(&r.xml_sha256),
+            fmt_opt_str(&r.rf_reference),
+            fmt_opt_decimal_scale(r.amount_due, DEC_19_4),
+            fmt_opt_dt(r.filed_at),
+            fmt_opt_i64(r.filed_by),
+            fmt_opt_i64(r.supersedes_id),
+            fmt_opt_i64(r.settlement_entry_id),
+            fmt_opt_dt(r.reopened_at),
+            fmt_opt_i64(r.reopened_by),
+            fmt_opt_str(&r.reopen_reason),
+            r.version.to_string(),
+            fmt_dt(r.created_at),
+            r.created_by.to_string(),
+            fmt_dt(r.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_returns", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_returns", e))
+}
+
+/// Sérialise les **lignes comptées des décomptes de TVA** (Story 84-1) :
+/// instantané par valeur, une ligne par (ligne d'écriture, chiffre, taux) ;
+/// `form_box` vide pour une ligne comptée sans contribution.
+pub fn serialize_vat_return_lines_csv<W: Write>(
+    rows: &[kesh_db::entities::vat_return::VatReturnLineRecord],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "vat_return_id",
+        "company_id",
+        "journal_entry_id",
+        "journal_entry_line_id",
+        "entry_number",
+        "entry_date",
+        "account_id",
+        "account_number",
+        "vat_code_id",
+        "vat_code",
+        "rate_category",
+        "vat_role",
+        "line_amount",
+        "form_box",
+        "rate",
+        "amount",
+        "base_amount",
+    ])
+    .map_err(|e| map_csv_err("vat_return_lines", e))?;
+    for l in rows {
+        csv.write_record([
+            l.id.to_string(),
+            l.vat_return_id.to_string(),
+            l.company_id.to_string(),
+            l.journal_entry_id.to_string(),
+            l.journal_entry_line_id.to_string(),
+            l.entry_number.to_string(),
+            fmt_date(l.entry_date),
+            l.account_id.to_string(),
+            txt(l.account_number.clone()),
+            l.vat_code_id.to_string(),
+            txt(l.vat_code.clone()),
+            fmt_opt_str(&l.rate_category),
+            txt(l.vat_role.clone()),
+            fmt_decimal_scale(l.line_amount, DEC_19_4),
+            l.form_box.map(|b| b.to_string()).unwrap_or_default(),
+            fmt_opt_decimal_scale(l.rate, DEC_5_2),
+            fmt_decimal_scale(l.amount, DEC_19_4),
+            fmt_decimal_scale(l.base_amount, DEC_19_4),
+        ])
+        .map_err(|e| map_csv_err("vat_return_lines", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("vat_return_lines", e))
+}
+
+/// Sérialise la **liste des pièces des décomptes de TVA** (Story 84-1) ; les
+/// fichiers eux-mêmes restent dans la seule sauvegarde.
+pub fn serialize_vat_return_documents_csv<W: Write>(
+    rows: &[kesh_db::entities::vat_return::VatReturnDocumentRecord],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "vat_return_id",
+        "company_id",
+        "kind",
+        "storage_path",
+        "original_filename",
+        "mime_type",
+        "size_bytes",
+        "sha256",
+        "uploaded_at",
+        "uploaded_by",
+    ])
+    .map_err(|e| map_csv_err("vat_return_documents", e))?;
+    for d in rows {
+        csv.write_record([
+            d.id.to_string(),
+            d.vat_return_id.to_string(),
+            d.company_id.to_string(),
+            txt(d.kind.clone()),
+            txt(d.storage_path.clone()),
+            txt(d.original_filename.clone()),
+            txt(d.mime_type.clone()),
+            d.size_bytes.to_string(),
+            txt(d.sha256.clone()),
+            fmt_dt(d.uploaded_at),
+            d.uploaded_by.to_string(),
+        ])
+        .map_err(|e| map_csv_err("vat_return_documents", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("vat_return_documents", e))
+}
+
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
 pub fn serialize_dunning_levels_csv<W: Write>(
     rows: &[DunningLevel],
@@ -2038,6 +2217,39 @@ mod tests {
     use chrono::NaiveTime;
     use kesh_db::entities::{AccountRole, AccountType, Journal as JournalEnum};
     use rust_decimal_macros::dec;
+
+    /// Le texte d'un CSV sans son BOM, découpé en lignes non vides.
+    fn lignes_du_csv(buf: &[u8]) -> Vec<String> {
+        assert_eq!(&buf[..3], b"\xEF\xBB\xBF", "BOM attendu");
+        std::str::from_utf8(&buf[3..])
+            .unwrap()
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Story 84-1 (AC-10) — une société sans décompte : chaque sérialiseur rend
+    /// le BOM et son seul en-tête, `current_slot` absent.
+    #[test]
+    fn vat_returns_csv_vides_rendent_leur_seul_en_tete() {
+        let mut buf = Vec::new();
+        serialize_vat_returns_csv(&[], &mut buf).unwrap();
+        let l = lignes_du_csv(&buf);
+        assert_eq!(l.len(), 1);
+        assert!(l[0].starts_with("id;company_id;year;period;"), "{}", l[0]);
+        assert!(!l[0].contains("current_slot"));
+        let mut buf = Vec::new();
+        serialize_vat_return_lines_csv(&[], &mut buf).unwrap();
+        let l = lignes_du_csv(&buf);
+        assert_eq!(l.len(), 1);
+        assert!(l[0].starts_with("id;vat_return_id;company_id;"), "{}", l[0]);
+        let mut buf = Vec::new();
+        serialize_vat_return_documents_csv(&[], &mut buf).unwrap();
+        let l = lignes_du_csv(&buf);
+        assert_eq!(l.len(), 1);
+        assert!(l[0].ends_with("uploaded_at;uploaded_by"), "{}", l[0]);
+    }
 
     /// Story 37-2 : un cours retenu s'exporte à **10 décimales** (jamais
     /// coupé à 2 par une précision trop courte), sa source et son auteur tels quels
@@ -3233,6 +3445,16 @@ mod tests {
                 entete(|w| serialize_vat_registrations_csv(&[], w)),
             ),
             ("vat_years", entete(|w| serialize_vat_years_csv(&[], w))),
+            // Story 84-1.
+            ("vat_returns", entete(|w| serialize_vat_returns_csv(&[], w))),
+            (
+                "vat_return_lines",
+                entete(|w| serialize_vat_return_lines_csv(&[], w)),
+            ),
+            (
+                "vat_return_documents",
+                entete(|w| serialize_vat_return_documents_csv(&[], w)),
+            ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table
         // ajoutée demain à `TABLES_EXPORTEES` sans entrer ici échapperait,
@@ -3316,6 +3538,11 @@ mod tests {
             "accounts",
             "singleton_role",
             "colonne GÉNÉRÉE (unicité d'un rôle actif) : recalculée de `role` et `active`, exportés",
+        ),
+        (
+            "vat_returns",
+            "current_slot",
+            "colonne GÉNÉRÉE (Story 84-1 : unicité partielle d'une version courante et d'un brouillon par période) : recalculée de `status`, exporté",
         ),
         (
             "contacts",

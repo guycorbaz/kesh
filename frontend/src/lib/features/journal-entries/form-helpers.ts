@@ -199,6 +199,11 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
 		// compte déplacé dans la période gelée) ; recharger perdrait la saisie. Le
 		// message du serveur nomme le compte et la borne.
 		case 'ACCOUNT_FROZEN':
+		// Story 84-2 (AC-10) — un décompte de TVA déposé : la saisie ou la date
+		// est en cause ; recharger perdrait la saisie. Le message du serveur dit
+		// le motif.
+		case 'VAT_RETURN_FROZEN':
+		case 'VAT_PERIOD_FILED':
 			return 'stay';
 		default:
 			// Story 37-3b (AC-2) — les refus propres aux devises : la saisie est en

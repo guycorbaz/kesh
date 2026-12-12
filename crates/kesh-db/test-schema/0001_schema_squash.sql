@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 106 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 107 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1572,6 +1572,133 @@ CREATE TABLE `vat_registrations` (
   CONSTRAINT `chk_vat_registrations_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$'),
   CONSTRAINT `chk_vat_registrations_scheme` CHECK (cast(`scheme` as char charset binary) regexp '^[a-z][a-z_]{0,19}$'),
   CONSTRAINT `chk_vat_registrations_vat_number` CHECK (cast(`jurisdiction` as char charset binary) = cast('CH' as char charset binary) and cast(`vat_number` as char charset binary) regexp '^CHE[0-9]{9}$' or cast(`jurisdiction` as char charset binary) <> cast('CH' as char charset binary) and cast(`vat_number` as char charset binary) regexp '^[A-Z0-9]{2,20}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_return_documents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_return_documents` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `vat_return_id` bigint(20) NOT NULL,
+  `company_id` bigint(20) NOT NULL,
+  `kind` varchar(16) NOT NULL COMMENT 'xml_sent, portal_pdf, other',
+  `storage_path` varchar(512) NOT NULL COMMENT 'Chemin relatif au dossier des documents : <sha256>.<ext>',
+  `original_filename` varchar(255) NOT NULL,
+  `mime_type` varchar(100) NOT NULL,
+  `size_bytes` bigint(20) NOT NULL,
+  `sha256` char(64) NOT NULL,
+  `uploaded_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `uploaded_by` bigint(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_return_documents_sha256` (`vat_return_id`,`sha256`),
+  KEY `fk_vat_return_documents_company` (`company_id`),
+  KEY `fk_vat_return_documents_uploaded_by` (`uploaded_by`),
+  CONSTRAINT `fk_vat_return_documents_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_return_documents_return` FOREIGN KEY (`vat_return_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `fk_vat_return_documents_uploaded_by` FOREIGN KEY (`uploaded_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_vat_return_documents_kind` CHECK (cast(`kind` as char charset binary) in (cast('xml_sent' as char charset binary),cast('portal_pdf' as char charset binary),cast('other' as char charset binary))),
+  CONSTRAINT `chk_vat_return_documents_storage_path` CHECK (char_length(trim(`storage_path`)) > 0),
+  CONSTRAINT `chk_vat_return_documents_filename` CHECK (char_length(trim(`original_filename`)) > 0),
+  CONSTRAINT `chk_vat_return_documents_size` CHECK (`size_bytes` >= 0),
+  CONSTRAINT `chk_vat_return_documents_sha256` CHECK (cast(`sha256` as char charset binary) regexp '^[0-9a-f]{64}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_return_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_return_lines` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `vat_return_id` bigint(20) NOT NULL,
+  `company_id` bigint(20) NOT NULL,
+  `journal_entry_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère',
+  `journal_entry_line_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère ; informatif',
+  `entry_number` bigint(20) NOT NULL,
+  `entry_date` date NOT NULL,
+  `account_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère',
+  `account_number` varchar(32) NOT NULL,
+  `vat_code_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère',
+  `vat_code` varchar(32) NOT NULL,
+  `rate_category` varchar(32) DEFAULT NULL,
+  `vat_role` varchar(16) NOT NULL,
+  `line_amount` decimal(19,4) NOT NULL COMMENT 'Montant signé de la ligne d''écriture, débit − crédit',
+  `form_box` smallint(6) DEFAULT NULL COMMENT 'Chiffre du décompte ; NULL = ligne comptée sans contribution',
+  `rate` decimal(5,2) DEFAULT NULL,
+  `amount` decimal(19,4) NOT NULL COMMENT 'Somme des contributions impôt à (chiffre, taux)',
+  `base_amount` decimal(19,4) NOT NULL COMMENT 'Somme des contributions base à (chiffre, taux)',
+  PRIMARY KEY (`id`),
+  KEY `fk_vat_return_lines_return` (`vat_return_id`),
+  KEY `idx_vat_return_lines_company_entry` (`company_id`,`journal_entry_id`),
+  KEY `idx_vat_return_lines_company_category_date` (`company_id`,`rate_category`,`entry_date`),
+  CONSTRAINT `fk_vat_return_lines_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_return_lines_return` FOREIGN KEY (`vat_return_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `chk_vat_return_lines_vat_role` CHECK (cast(`vat_role` as char charset binary) in (cast('base' as char charset binary),cast('tax' as char charset binary),cast('base_deferred' as char charset binary),cast('tax_deferred' as char charset binary))),
+  CONSTRAINT `chk_vat_return_lines_form_box` CHECK (`form_box` is null or `form_box` between 100 and 999),
+  CONSTRAINT `chk_vat_return_lines_no_box` CHECK (`form_box` is not null or `rate` is null and `amount` = 0 and `base_amount` = 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_returns`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_returns` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `year` smallint(6) NOT NULL COMMENT 'Année de TVA (civile)',
+  `period` smallint(6) NOT NULL COMMENT 'Numéro de la période dans l''année ; 0 = concordance annuelle',
+  `period_start` date NOT NULL COMMENT 'Premier jour calendaire de la période',
+  `period_end` date NOT NULL COMMENT 'Dernier jour calendaire de la période, inclus',
+  `kind` varchar(16) NOT NULL COMMENT 'initial, correction, annual',
+  `revision` int(11) NOT NULL COMMENT 'Numéro de version du décompte de la période (1, 2, …)',
+  `status` varchar(16) NOT NULL COMMENT 'draft, filed, reopened, superseded',
+  `method` varchar(16) NOT NULL COMMENT 'effective, net_tax_rate, flat_rate',
+  `periodicity` varchar(16) NOT NULL COMMENT 'monthly, quarterly, half_yearly, yearly',
+  `consideration` varchar(16) NOT NULL COMMENT 'agreed, received',
+  `figures` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'Instantané des chiffres du décompte (format versionné)' CHECK (json_valid(`figures`)),
+  `rounding_5ct` tinyint(1) NOT NULL,
+  `xml_sha256` char(64) DEFAULT NULL COMMENT 'Empreinte du XML déposé',
+  `rf_reference` varchar(25) DEFAULT NULL COMMENT 'Référence de paiement RF normalisée (écrite hors de l''Epic 84)',
+  `amount_due` decimal(19,4) DEFAULT NULL COMMENT 'Montant confirmé, dû positif, remboursement négatif (hors de l''Epic 84)',
+  `filed_at` datetime(3) DEFAULT NULL,
+  `filed_by` bigint(20) DEFAULT NULL,
+  `supersedes_id` bigint(20) DEFAULT NULL COMMENT 'Version remplacée par celle-ci',
+  `settlement_entry_id` bigint(20) DEFAULT NULL COMMENT 'Écriture de règlement (hors de l''Epic 84)',
+  `reopened_at` datetime(3) DEFAULT NULL,
+  `reopened_by` bigint(20) DEFAULT NULL,
+  `reopen_reason` varchar(500) DEFAULT NULL,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `created_by` bigint(20) NOT NULL,
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `current_slot` varchar(8) GENERATED ALWAYS AS (case when `status` in ('filed','reopened') then 'current' when `status` = 'draft' then 'draft' else NULL end) VIRTUAL COMMENT 'Unicité partielle : une version courante et un brouillon au plus par période',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_returns_supersedes` (`supersedes_id`),
+  UNIQUE KEY `uq_vat_returns_slot` (`company_id`,`year`,`period`,`current_slot`),
+  KEY `fk_vat_returns_filed_by` (`filed_by`),
+  KEY `fk_vat_returns_settlement_entry` (`settlement_entry_id`),
+  KEY `fk_vat_returns_reopened_by` (`reopened_by`),
+  KEY `fk_vat_returns_created_by` (`created_by`),
+  KEY `idx_vat_returns_company_status_period` (`company_id`,`status`,`period_start`,`period_end`),
+  CONSTRAINT `fk_vat_returns_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_returns_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_returns_filed_by` FOREIGN KEY (`filed_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_returns_reopened_by` FOREIGN KEY (`reopened_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_returns_settlement_entry` FOREIGN KEY (`settlement_entry_id`) REFERENCES `journal_entries` (`id`),
+  CONSTRAINT `fk_vat_returns_supersedes` FOREIGN KEY (`supersedes_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `chk_vat_returns_year` CHECK (`year` between 1000 and 9999),
+  CONSTRAINT `chk_vat_returns_period` CHECK (`period` between 0 and 12),
+  CONSTRAINT `chk_vat_returns_range` CHECK (`period_end` >= `period_start`),
+  CONSTRAINT `chk_vat_returns_kind` CHECK (cast(`kind` as char charset binary) in (cast('initial' as char charset binary),cast('correction' as char charset binary),cast('annual' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_revision` CHECK (`revision` >= 1),
+  CONSTRAINT `chk_vat_returns_status` CHECK (cast(`status` as char charset binary) in (cast('draft' as char charset binary),cast('filed' as char charset binary),cast('reopened' as char charset binary),cast('superseded' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_method` CHECK (cast(`method` as char charset binary) in (cast('effective' as char charset binary),cast('net_tax_rate' as char charset binary),cast('flat_rate' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_periodicity` CHECK (cast(`periodicity` as char charset binary) in (cast('monthly' as char charset binary),cast('quarterly' as char charset binary),cast('half_yearly' as char charset binary),cast('yearly' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_consideration` CHECK (cast(`consideration` as char charset binary) in (cast('agreed' as char charset binary),cast('received' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_xml_sha256` CHECK (`xml_sha256` is null or cast(`xml_sha256` as char charset binary) regexp '^[0-9a-f]{64}$'),
+  CONSTRAINT `chk_vat_returns_rf_reference` CHECK (`rf_reference` is null or cast(`rf_reference` as char charset binary) regexp '^RF[0-9]{2}[0-9A-Z]{1,21}$'),
+  CONSTRAINT `chk_vat_returns_reopen_reason` CHECK (`reopen_reason` is null or char_length(trim(`reopen_reason`)) > 0),
+  CONSTRAINT `chk_vat_returns_annual` CHECK (cast(`kind` as char charset binary) = cast('annual' as char charset binary) = (`period` = 0)),
+  CONSTRAINT `chk_vat_returns_initial` CHECK (cast(`kind` as char charset binary) <> cast('initial' as char charset binary) or `supersedes_id` is null and `revision` = 1),
+  CONSTRAINT `chk_vat_returns_filed` CHECK (if(cast(`status` as char charset binary) = cast('draft' as char charset binary),`filed_at` is null and `filed_by` is null,`filed_at` is not null and `filed_by` is not null)),
+  CONSTRAINT `chk_vat_returns_reopened` CHECK (cast(`status` as char charset binary) <> cast('reopened' as char charset binary) or `reopened_at` is not null and `reopened_by` is not null and `reopen_reason` is not null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_years`;

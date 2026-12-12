@@ -324,3 +324,136 @@ async fn l_accroche_des_depots_est_branchee_quand_vat_returns_existe(pool: MySql
     .unwrap();
     assert_eq!(temoin, 1);
 }
+
+/// Un utilisateur de la société ; rend son id.
+async fn utilisateur(pool: &MySqlPool, c: i64) -> i64 {
+    sqlx::query(
+        "INSERT INTO users (username, password_hash, role, active, company_id) \
+         VALUES (?, '$argon2id$v=19$m=19456,t=2,p=1$QUJDRA$YWJjZGVmZ2hpams', 'Admin', TRUE, ?)",
+    )
+    .bind(format!("u{c}"))
+    .bind(c)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Un décompte (SQL direct) de l'année `year`, période 1, au statut donné ;
+/// `exec` : pool ou transaction.
+async fn decompte<'e, E: sqlx::Executor<'e, Database = sqlx::MySql>>(
+    exec: E,
+    c: i64,
+    u: i64,
+    year: i32,
+    status: &str,
+) {
+    let (filed_at, reopened) = match status {
+        "draft" => ("NULL", "NULL, NULL, NULL"),
+        "reopened" => (
+            "'2026-04-10 10:00:00'",
+            "'2026-05-01 10:00:00', ?, 'Erreur'",
+        ),
+        _ => ("'2026-04-10 10:00:00'", "NULL, NULL, NULL"),
+    };
+    let filed_by = if status == "draft" { "NULL" } else { "?" };
+    let sql = format!(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, filed_at, \
+         filed_by, reopened_at, reopened_by, reopen_reason, created_by) \
+         VALUES (?, ?, 1, CONCAT(?, '-01-01'), CONCAT(?, '-03-31'), 'initial', 1, ?, 'effective', \
+         'quarterly', 'agreed', '{{}}', FALSE, {filed_at}, {filed_by}, {reopened}, ?)"
+    );
+    let mut q = sqlx::query(&sql)
+        .bind(c)
+        .bind(year)
+        .bind(year)
+        .bind(year)
+        .bind(status);
+    if status != "draft" {
+        q = q.bind(u);
+    }
+    if status == "reopened" {
+        q = q.bind(u);
+    }
+    q.bind(u).execute(exec).await.unwrap();
+}
+
+/// Story 84-1 (AC-11) — le point d'accroche branché : une année est déposée dès
+/// qu'une version y porte `filed_at` (déposée, rouverte ou remplacée) ; un
+/// brouillon seul ne compte pas ; ni une autre année, ni une autre société.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_annee_est_deposee_des_qu_un_decompte_a_ete_depose(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    let b = societe(&pool, "B").await;
+    let ua = utilisateur(&pool, a).await;
+    let ub = utilisateur(&pool, b).await;
+    decompte(&pool, a, ua, 2026, "draft").await;
+    assert!(!vs::year_has_filed_period(&pool, a, 2026).await.unwrap());
+    sqlx::query("DELETE FROM vat_returns")
+        .execute(&pool)
+        .await
+        .unwrap();
+    decompte(&pool, a, ua, 2026, "filed").await;
+    assert!(vs::year_has_filed_period(&pool, a, 2026).await.unwrap());
+    sqlx::query("DELETE FROM vat_returns")
+        .execute(&pool)
+        .await
+        .unwrap();
+    decompte(&pool, a, ua, 2026, "reopened").await;
+    assert!(vs::year_has_filed_period(&pool, a, 2026).await.unwrap());
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        vs::year_has_filed_period_on(&mut tx, a, 2026)
+            .await
+            .unwrap()
+    );
+    tx.rollback().await.unwrap();
+    // Autre année, autre société.
+    assert!(!vs::year_has_filed_period(&pool, a, 2025).await.unwrap());
+    decompte(&pool, b, ub, 2027, "filed").await;
+    assert!(!vs::year_has_filed_period(&pool, b, 2026).await.unwrap());
+    assert!(!vs::year_has_filed_period(&pool, a, 2027).await.unwrap());
+}
+
+/// Story 84-1 (AC-11) — la lecture est verrouillante : en transaction, elle
+/// attend un dépôt concurrent non commité, puis rend `true`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_lecture_attend_un_depot_concurrent(pool: MySqlPool) {
+    let a = societe(&pool, "A").await;
+    let ua = utilisateur(&pool, a).await;
+    decompte(&pool, a, ua, 2026, "draft").await;
+    // A dépose le brouillon sans commiter.
+    let mut depot = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE vat_returns SET status = 'filed', filed_at = '2026-04-10 10:00:00', \
+         filed_by = ? WHERE company_id = ?",
+    )
+    .bind(ua)
+    .bind(a)
+    .execute(&mut *depot)
+    .await
+    .unwrap();
+    let lecteur = {
+        let pool = pool.clone();
+        tokio::spawn(async move {
+            let mut tx = pool.begin().await.unwrap();
+            let r = vs::year_has_filed_period_on(&mut tx, a, 2026)
+                .await
+                .unwrap();
+            tx.rollback().await.unwrap();
+            r
+        })
+    };
+    assert!(
+        kesh_db::test_fixtures::attendre_une_requete_en_cours(
+            &pool,
+            &["FROM vat_returns", "LOCK IN SHARE MODE"],
+            || lecteur.is_finished()
+        )
+        .await,
+        "la lecture n'a pas attendu le dépôt"
+    );
+    depot.commit().await.unwrap();
+    assert!(lecteur.await.unwrap());
+}

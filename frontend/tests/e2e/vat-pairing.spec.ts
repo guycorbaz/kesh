@@ -362,8 +362,9 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 	await expect(page.getByTestId(`entry-line-vat-${base(lExacte).id}`)).toContainText(materiel.code);
 	await capture(page, testInfo, '04-fiche-ecriture-appariee');
 
-	// 6. Une charge gelée, une période verrouillée jusqu'à aujourd'hui : écriture refusée grisée,
-	//    accusé à l'envoi ; le défaut de 4000 change après l'affichage : le serveur, qui
+	// 6. Une charge gelée, une période verrouillée jusqu'à hier : les deux écritures grisées — le
+	//    code TVA est figé sous verrou, même pour l'Administrateur (décision du mainteneur,
+	//    Epic 84). Verrou levé, le défaut de 4000 change après l'affichage : le serveur, qui
 	//    recalcule, refuse le lien (`VAT_PAIRING_NO_LONGER_MATCHES`).
 	ctx = await authedApiContext(page);
 	let lExacte2: Ligne[];
@@ -383,8 +384,24 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 		await page.getByTestId('vat-recoding-pairing-show').click();
 		await expect(page.getByTestId(`vat-recoding-pairing-entry-${gelee}`)).toHaveAttribute('data-state', 'refused');
 		await expect(page.getByTestId(`vat-recoding-pairing-entry-cause-${gelee}`)).toBeVisible();
-		await expect(page.getByTestId(`vat-recoding-pairing-entry-locked-${exacte2}`)).toBeVisible();
+		await expect(page.getByTestId(`vat-recoding-pairing-entry-${exacte2}`)).toHaveAttribute('data-state', 'refused');
+		await expect(page.getByTestId(`vat-recoding-pairing-entry-cause-${exacte2}`)).toContainText('La période est verrouillée');
+		await expect(page.getByTestId(`vat-recoding-pairing-entry-locked-${exacte2}`)).toHaveCount(0);
+		await expect(page.getByTestId(`vat-recoding-pairing-check-${tva(lExacte2).id}`)).toBeDisabled();
 		await capture(page, testInfo, '05-ecriture-gelee-et-verrou');
+
+		// Le verrou levé, l'écriture redevient appariable.
+		ctx = await authedApiContext(page);
+		try {
+			const leve = await ctx.post('/api/v1/companies/current/books-lock/release', {
+				data: { through: null, motif: 'Fin du verrou du test E2E 82-4b' },
+			});
+			expect(leve.ok(), `verrou levé : ${leve.status()} ${await leve.text()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.getByTestId('vat-recoding-pairing-show').click();
+		await expect(page.getByTestId(`vat-recoding-pairing-check-${tva(lExacte2).id}`)).toBeEnabled();
 
 		ctx = await authedApiContext(page);
 		try {
@@ -410,9 +427,6 @@ test('proposer un lien, laisser les autres à rattacher, apparier, relire', asyn
 		}
 		await page.getByTestId(`vat-recoding-pairing-check-${tva(lExacte2).id}`).check();
 		await page.getByTestId('vat-recoding-pairing-apply').click();
-		await expect(page.getByTestId('vat-recoding-ack-dialog')).toBeVisible();
-		await capture(page, testInfo, '06-confirmation-accuse');
-		await page.getByTestId('vat-recoding-ack-confirm').click();
 		await expect(page.getByTestId('vat-recoding-report-summary')).toHaveText('Écritures appariées : 0 · refusées : 1');
 		await expect(page.getByTestId(`vat-recoding-report-refused-${exacte2}`)).toContainText(
 			'la proposition a changé depuis l’affichage',

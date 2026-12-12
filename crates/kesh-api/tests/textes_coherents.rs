@@ -954,6 +954,31 @@ fn les_replis_rust_suivent_le_catalogue() {
                         ("{ $attempted }", "{tentee}"),
                     ],
                 ),
+                // Story 84-2 (AC-12) — les trois refus d'un décompte de TVA
+                // déposé, un seul site chacun (`vat_freeze_message`).
+                (
+                    "journal-entries-vat-return-frozen",
+                    1,
+                    &[("{ $periodStart }", "{debut}"), ("{ $periodEnd }", "{fin}")],
+                ),
+                (
+                    "journal-entries-vat-period-filed",
+                    1,
+                    &[
+                        ("{ $periodStart }", "{debut}"),
+                        ("{ $periodEnd }", "{fin}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
+                (
+                    "vat-rate-frozen",
+                    1,
+                    &[
+                        ("{ $periodStart }", "{debut}"),
+                        ("{ $periodEnd }", "{fin}"),
+                        ("{ $entryDate }", "{jour}"),
+                    ],
+                ),
                 // Story 37-1 (D-CR7-2) — un seul site,
                 // `later_fiscal_year_mono_currency_response`.
                 ("error-fiscal-year-create-later-mono-currency", 1, NOM),

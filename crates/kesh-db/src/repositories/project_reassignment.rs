@@ -83,6 +83,10 @@ pub struct LockedLine {
     /// Le compte de la ligne (Story 88-1b, AC-8) — lu par la même lecture
     /// verrouillante, pour la garde du gel ([`refuse_if_frozen`]).
     pub account_id: i64,
+    /// Le code TVA de la ligne (Story 84-2, AC-5) — lu par la même lecture
+    /// verrouillante, sans seconde lecture : l'état `coded` du gel de la
+    /// période déposée.
+    pub vat_code_id: Option<i64>,
 }
 
 /// Ce que rend le geste sur une facture client : la facture et ses lignes lues
@@ -193,10 +197,10 @@ pub async fn lock_entries_and_lines_in_tx(
     }
 
     let sql = format!(
-        "SELECT id, entry_id, project_id, account_id FROM journal_entry_lines \
+        "SELECT id, entry_id, project_id, account_id, vat_code_id FROM journal_entry_lines \
          WHERE entry_id IN ({placeholders}) ORDER BY id FOR UPDATE"
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>, i64)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>, i64, Option<i64>)>(&sql);
     for id in ids {
         q = q.bind(id);
     }
@@ -205,12 +209,15 @@ pub async fn lock_entries_and_lines_in_tx(
         .await
         .map_err(map_db_error)?
         .into_iter()
-        .map(|(id, entry_id, project_id, account_id)| LockedLine {
-            id,
-            entry_id,
-            project_id,
-            account_id,
-        })
+        .map(
+            |(id, entry_id, project_id, account_id, vat_code_id)| LockedLine {
+                id,
+                entry_id,
+                project_id,
+                account_id,
+                vat_code_id,
+            },
+        )
         .collect();
     Ok((entries, lines))
 }
@@ -308,6 +315,9 @@ pub async fn period_exposure_in_tx(
     books_locked_through: Option<NaiveDate>,
 ) -> Result<ClosedPeriodExposure, DbError> {
     let faits = entry_gel_facts_in_tx(tx, company_id, changing, &[], books_locked_through).await?;
+    // Story 84-2 (C-2-18) : les faits de TVA y sont lus comme ailleurs, mais
+    // l'exposition ne retient que les gels qui ne permettent pas le geste
+    // (`OtherAttributes`) — un décompte déposé le permet, il n'expose rien.
     let par_ecriture: Vec<(NaiveDate, i64, Vec<Gel>)> = faits
         .iter()
         .map(|f| {
@@ -319,8 +329,15 @@ pub async fn period_exposure_in_tx(
                     EtatEcriture {
                         date: f.entry_date,
                         account_ids: &[],
+                        coded: f.coded,
                     },
-                ),
+                )
+                .into_iter()
+                .filter(|g| {
+                    freezes::verdict_of(g, freezes::Gesture::OtherAttributes)
+                        != freezes::Verdict::Allowed
+                })
+                .collect(),
             )
         })
         .collect();
@@ -381,8 +398,12 @@ pub struct EntryGelFacts {
     pub fiscal_year_start: NaiveDate,
     /// Les comptes des lignes reçues de l'écriture, triés, sans doublon.
     pub account_ids: Vec<i64>,
+    /// Une ligne reçue de l'écriture porte un code TVA **avant** le geste
+    /// (Story 84-2, AC-5 : lu sur les lignes verrouillées, `LockedLine`).
+    pub coded: bool,
     /// Les faits : exercice nommé, exercice postérieur clos, borne des livres,
-    /// bornes des comptes de l'écriture, décomptes déposés (vide).
+    /// bornes des comptes de l'écriture, décomptes de TVA déposés qui la
+    /// comptent ou couvrent sa date, périodes rouvertes (Story 84-2).
     pub facts: GelFacts,
 }
 
@@ -409,8 +430,14 @@ pub struct EntryGelFacts {
 /// le balayage de `find_later_closed_in_tx` ; un cycle avec un `PUT` y est
 /// possible, détecté par InnoDB et rejoué par la route.
 ///
-/// **Point d'accroche de TVA-4.1** : `vat_returns_filed` se remplit **ici**, et
-/// nulle part ailleurs.
+/// 4. (Story 84-2, AC-5, C-2-18) les faits des décomptes de TVA de toutes les
+///    écritures et de leurs dates, par la lecture unique
+///    [`super::vat_returns::filed_freeze_facts_in_tx`], en
+///    [`super::journal_entries::Lecture::Verrouillante`] — après les exercices
+///    et les comptes (sous-suite de l'ordre des verrous : `vat_returns` après
+///    les exercices). La réaffectation et l'exposition, qui ne jugent que
+///    `OtherAttributes` (permis par les deux gels de TVA), la lisent aussi :
+///    une fonction, une lecture partagée de plus.
 pub async fn entry_gel_facts_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -496,6 +523,19 @@ pub async fn entry_gel_facts_in_tx(
     )
     .await?;
 
+    // (d) Les faits des décomptes de TVA (Story 84-2), en partagé, après les
+    //     exercices et les comptes.
+    let entry_ids: Vec<i64> = entries.iter().map(|e| e.id).collect();
+    let dates: Vec<NaiveDate> = entries.iter().map(|e| e.entry_date).collect();
+    let tva = super::vat_returns::filed_freeze_facts_in_tx(
+        tx,
+        company_id,
+        &entry_ids,
+        &dates,
+        super::journal_entries::Lecture::Verrouillante,
+    )
+    .await?;
+
     entries
         .iter()
         .map(|e| {
@@ -517,12 +557,17 @@ pub async fn entry_gel_facts_in_tx(
                 .filter(|(id, _, _)| comptes.contains(id))
                 .cloned()
                 .collect();
+            let couvre =
+                |debut: NaiveDate, fin: NaiveDate| debut <= e.entry_date && e.entry_date <= fin;
             Ok(EntryGelFacts {
                 entry_id: e.id,
                 entry_date: e.entry_date,
                 fiscal_year_id: e.fiscal_year_id,
                 fiscal_year_start: *start,
                 account_ids: comptes,
+                coded: lines
+                    .iter()
+                    .any(|l| l.entry_id == e.id && l.vat_code_id.is_some()),
                 facts: GelFacts {
                     fiscal_year: Some(FiscalYearFact {
                         closed: *closed,
@@ -531,7 +576,19 @@ pub async fn entry_gel_facts_in_tx(
                     later_closed: later.clone(),
                     books_locked_through,
                     accounts,
-                    vat_returns_filed: Vec::new(),
+                    vat_returns_filed: tva
+                        .filed
+                        .iter()
+                        .filter(|d| couvre(d.period_start, d.period_end))
+                        .cloned()
+                        .collect(),
+                    vat_returns_counting: tva.counting_of(e.id),
+                    vat_periods_reopened: tva
+                        .reopened
+                        .iter()
+                        .filter(|r| couvre(r.period_start, r.period_end))
+                        .cloned()
+                        .collect(),
                 },
             })
         })
@@ -814,6 +871,7 @@ mod tests {
             entry_id,
             project_id,
             account_id: 1,
+            vat_code_id: None,
         }
     }
 

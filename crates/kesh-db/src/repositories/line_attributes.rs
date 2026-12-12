@@ -610,6 +610,7 @@ pub async fn apply_in_tx(
                 entry_id: l.entry_id,
                 project_id: l.project_id,
                 account_id: l.account_id,
+                vat_code_id: l.vat_code_id,
             })
         })
         .collect();
@@ -646,11 +647,14 @@ pub async fn apply_in_tx(
     let mut permissions: Vec<EditPermission> = Vec::with_capacity(changing.len());
     let mut refus_retenu: Option<(u8, bool, i64, Gel, NaiveDate)> = None;
     for (p, f) in changing.iter().zip(&faits) {
+        // Story 84-2 (AC-8) : l'état jugé porte une ligne codée si une ligne
+        // la porte AVANT ou APRÈS le geste (la date ne change pas).
         let gels = freezes::gels_from_facts(
             &f.facts,
             EtatEcriture {
                 date: p.entry.entry_date,
                 account_ids: &f.account_ids,
+                coded: f.coded || p.after.iter().any(|l| l.vat_code_id.is_some()),
             },
         );
         let permission = freezes::edit_permission(&gels);

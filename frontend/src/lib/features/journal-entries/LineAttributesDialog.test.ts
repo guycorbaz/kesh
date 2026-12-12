@@ -98,6 +98,11 @@ function line(over: Partial<JournalEntryLineResponse>): JournalEntryLineResponse
 }
 
 const verrou: FreezeCause = { code: 'PERIOD_LOCKED', label: '2026-03-31', details: { through: '2026-03-31' } };
+const montants: FreezeCause = {
+	code: 'ACCOUNT_FROZEN_AMOUNTS',
+	label: '1100',
+	details: { accountId: 1100, accountNumber: '1100', through: '2026-03-31' },
+};
 const clos: FreezeCause = { code: 'FISCAL_YEAR_CLOSED', label: '2025', details: { fiscalYearName: '2025' } };
 
 function perm(amounts: EditVerdict, vat: EditVerdict, other: EditVerdict, cause: FreezeCause | null): EditPermission {
@@ -129,10 +134,12 @@ function entry(over: Partial<JournalEntryDetailResponse> = {}): JournalEntryDeta
 		reversable: true,
 		reversalBlockedBy: null,
 		reversalBlockedLabel: null,
-		modifiable: false,
-		modificationBlockedBy: 'PERIOD_LOCKED',
-		modificationBlockedLabel: '2026-03-31',
-		editPermission: perm('refused', 'needsAcknowledgement', 'needsAcknowledgement', verrou),
+		// Gel des montants d'un compte : le dialogue est le seul chemin, TVA et libellé ouverts.
+		// (Sous verrou de période, le code TVA est figé — décision du mainteneur, Epic 84.)
+		modifiable: true,
+		modificationBlockedBy: null,
+		modificationBlockedLabel: null,
+		editPermission: perm('refused', 'allowed', 'allowed', montants),
 		sourceDocument: null,
 		...over,
 	};
@@ -442,7 +449,7 @@ describe('LineAttributesDialog — verdicts, garde, accusé', () => {
 		expect((screen.getByTestId('line-attributes-project-1') as HTMLSelectElement).disabled).toBe(false);
 	});
 
-	it('pièce sous verrou de période : TVA active, libellé et projet désactivés avec la phrase de la pièce', async () => {
+	it('pièce sous gel des montants : TVA active, libellé et projet désactivés avec la phrase de la pièce', async () => {
 		open({ entry: entry({ modificationBlockedBy: 'OWNED_BY_INVOICE', reversalBlockedBy: 'OWNED_BY_INVOICE' }) });
 		const field = (await screen.findByTestId('line-attributes-2-vat-code')) as HTMLInputElement;
 		await waitFor(() => expect(field.disabled).toBe(false));
@@ -464,14 +471,32 @@ describe('LineAttributesDialog — verdicts, garde, accusé', () => {
 		expect(reason.textContent).not.toContain('écriture de pièce');
 	});
 
+	/** Sous verrou de période : montants et codes TVA refusés, libellé et projets avec accusé (Epic 84). */
+	const sousVerrou = () =>
+		entry({
+			modifiable: false,
+			modificationBlockedBy: 'PERIOD_LOCKED',
+			modificationBlockedLabel: '2026-03-31',
+			editPermission: perm('refused', 'refused', 'needsAcknowledgement', verrou),
+		});
+
 	it('Comptable sous verrou de période : dialogue informatif, champs et envoi désactivés', async () => {
-		open({ role: 'Comptable' });
+		open({ role: 'Comptable', entry: sousVerrou() });
 		expect((await screen.findByTestId('line-attributes-admin-only')).textContent).toContain('Seul un Administrateur');
 		expect((screen.getByTestId('line-attributes-2-vat-code') as HTMLInputElement).disabled).toBe(true);
 		expect((screen.getByTestId('line-attributes-description') as HTMLInputElement).disabled).toBe(true);
-		const hintId = (screen.getByTestId('line-attributes-2-vat-code') as HTMLInputElement).getAttribute('aria-describedby')!;
+		const hintId = (screen.getByTestId('line-attributes-description') as HTMLInputElement).getAttribute('aria-describedby')!;
 		expect(document.getElementById(hintId.split(' ')[0])?.textContent).toContain('Seul un Administrateur');
 		expect(save().disabled).toBe(true);
+	});
+
+	it('Administrateur sous verrou de période : le code TVA figé avec la phrase du verrou, sans accusé ; le libellé ouvert (Epic 84)', async () => {
+		open({ entry: sousVerrou() });
+		const field = (await screen.findByTestId('line-attributes-2-vat-code')) as HTMLInputElement;
+		expect(field.disabled).toBe(true);
+		expect(screen.getByTestId('line-attributes-2-vat-code-hint').textContent).toContain('La période est verrouillée jusqu’au 31.03.2026');
+		expect(screen.queryByTestId('line-attributes-admin-only')).toBeNull();
+		expect((screen.getByTestId('line-attributes-description') as HTMLInputElement).disabled).toBe(false);
 	});
 
 	it('accusé : 409 → avertissement (exercices, borne en forme suisse), Confirmer renvoie avec l’accusé', async () => {

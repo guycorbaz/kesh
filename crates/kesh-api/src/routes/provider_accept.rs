@@ -1554,6 +1554,11 @@ pub fn entry_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
     if is_deadlock_error(&e) {
         return Refusal::Abort(e);
     }
+    // Story 84-2 (AC-8) — un décompte de TVA déposé, même constructeur que les
+    // voies du lot.
+    if let Some(fp) = super::reconciliation::vat_freeze_failed_proposal(bank_transaction_id, &e) {
+        return Refusal::Failed(fp);
+    }
     match &e {
         DbError::PeriodLocked {
             locked_through,

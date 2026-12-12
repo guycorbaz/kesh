@@ -40,7 +40,7 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
     \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv}, \texttt{products.csv}, \texttt{projects.csv}.
     \item \textbf{Banque}~: \texttt{bank\_accounts.csv}, \texttt{bank\_imports.csv}, \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv} (les règles d'affectation), \texttt{bank\_profiles.csv}.
     \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv}, \texttt{exchange\_rates.csv} (les cours de change), \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv} et \texttt{company\_dunning\_settings.csv} (les rappels), \texttt{audit\_log.csv}.
-    \item \textbf{TVA}~: \texttt{vat\_codes.csv} (les codes TVA), \texttt{vat\_code\_equivalences.csv} (le code à employer à la place d'un autre selon la méthode), \texttt{vat\_registrations.csv} (les inscriptions au registre de la TVA), \texttt{vat\_years.csv} (le réglage de chaque année civile~: méthode, périodicité, mode de décompte).
+    \item \textbf{TVA}~: \texttt{vat\_codes.csv} (les codes TVA), \texttt{vat\_code\_equivalences.csv} (le code à employer à la place d'un autre selon la méthode), \texttt{vat\_registrations.csv} (les inscriptions au registre de la TVA), \texttt{vat\_years.csv} (le réglage de chaque année civile~: méthode, périodicité, mode de décompte), \texttt{vat\_returns.csv}, \texttt{vat\_return\_lines.csv} et \texttt{vat\_return\_documents.csv} (les décomptes de TVA, leurs lignes comptées et la liste de leurs pièces).
 \end{itemize}
 
 \Needspace{6\baselineskip}
@@ -67,7 +67,7 @@ Pour tout garder, documents compris, faites aussi une sauvegarde complète. L'\e
 \keshregles
 
 \begin{itemize}\sloppy
-    \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce. Sauvegardez les documents à part. % R008
+    \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce, celle de \texttt{vat\_\allowbreak return\_\allowbreak documents.csv} le chemin des pièces d'un décompte de TVA. Sauvegardez les documents à part. % R008
     \item Les PDF des factures émises n'y sont pas non plus (\S\ref{sec:pdf-fige}). Ils se gardent avec le dossier des documents de l'installation. % R009
     \item Le fichier \texttt{invoices.csv} donne l'empreinte de chaque PDF figé, la date et la langue~: \texttt{pdf\_\allowbreak sha256}, \texttt{pdf\_\allowbreak frozen\_at}, \texttt{pdf\_\allowbreak language}.
     \item Les clés API, les clés du serveur MCP, les jetons de session et de réinitialisation du mot de passe n'y sont pas. Ce sont des secrets. % R010

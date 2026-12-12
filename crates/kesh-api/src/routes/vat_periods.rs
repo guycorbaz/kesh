@@ -230,7 +230,19 @@ pub async fn export_vat_xml(
     Query(paires): Query<Vec<(String, String)>>,
 ) -> Result<Response, AppError> {
     let query = XmlTvaQuery::lire(paires)?;
-    let type_de_depot = vat_xml::lire_type_de_depot(query.submission_type.as_deref())?;
+    // Story 84-5 (AC-14.2, C-5-10) : le type 3 reste refusé ici (un delta ne se
+    // tire pas d'une période du grand livre) ; le refus renvoie à la concordance
+    // annuelle de l'année du chemin, si elle se lit.
+    let type_de_depot =
+        vat_xml::lire_type_de_depot(query.submission_type.as_deref()).map_err(|e| match e {
+            AppError::VatXmlSubmissionTypeNotServed {
+                submission_type, ..
+            } => AppError::VatXmlSubmissionTypeNotServed {
+                submission_type,
+                year: annee_du_chemin(&year).ok(),
+            },
+            autre => autre,
+        })?;
     let arrondi = vat_xml::lire_arrondi(query.rounding.as_deref())?;
     let year = annee_du_chemin(&year)?;
 
@@ -266,8 +278,14 @@ pub async fn export_vat_xml(
 fn nom_du_xml(i18n: &I18nBundle, f: &XmlTva) -> (String, String) {
     let locale_bcp47 = crate::util::map_language_to_bcp47(&f.accounting_language);
     let locale = Locale::from(locale_bcp47);
-    let (slug, bornes) =
-        nom_du_fichier_aux_bornes(i18n, &locale, (f.du, f.au), f.provisoire, f.rectificatif);
+    let (slug, bornes) = nom_du_fichier_aux_bornes(
+        i18n,
+        &locale,
+        (f.du, f.au),
+        f.provisoire,
+        f.rectificatif,
+        f.concordance,
+    );
     (
         crate::routes::reports::build_filename(&slug, &f.company_name, bornes, "xml"),
         locale_bcp47.to_string(),
@@ -277,9 +295,21 @@ fn nom_du_xml(i18n: &I18nBundle, f: &XmlTva) -> (String, String) {
 /// La réponse du fichier XML : le corps nu, son type, sa disposition et le
 /// compte rendu encodé en pourcent.
 fn reponse_du_xml(i18n: &I18nBundle, f: XmlTva) -> Result<Response, AppError> {
+    let en_tete = vat_xml::valeur_de_l_en_tete(&f.compte_rendu);
+    reponse_du_xml_avec(i18n, f, en_tete)
+}
+
+/// [`reponse_du_xml`], la valeur de l'en-tête du compte rendu donnée (Story
+/// 84-3a : le XML d'un décompte déposé y ajoute ses propres champs) ; même nom
+/// de fichier, même type, même disposition.
+pub(crate) fn reponse_du_xml_avec(
+    i18n: &I18nBundle,
+    f: XmlTva,
+    en_tete: String,
+) -> Result<Response, AppError> {
     let (nom, locale) = nom_du_xml(i18n, &f);
     let disposition = crate::util::build_content_disposition(&nom, &locale)?;
-    let compte_rendu = HeaderValue::from_str(&vat_xml::valeur_de_l_en_tete(&f.compte_rendu))
+    let compte_rendu = HeaderValue::from_str(&en_tete)
         .map_err(|e| AppError::Internal(format!("en-tête du compte rendu : {e}")))?;
     Response::builder()
         .status(StatusCode::OK)
@@ -323,6 +353,7 @@ fn nom_du_fichier(
         (period.calendar_from, period.calendar_till),
         period.provisional,
         false,
+        false,
     )
 }
 
@@ -330,13 +361,15 @@ fn nom_du_fichier(
 /// écriture du nom (Story 83-2a, AC-2 ; Story 83-5b, C-5b-22) : bornes données
 /// (calendaires pour le PDF et le CSV, assujetties pour le XML, C-5b-18),
 /// suffixe `vat-form-filename-provisional` si la période est provisoire, puis
-/// `vat-xml-filename-corrective` pour un décompte rectificatif.
+/// `vat-xml-filename-corrective` pour un décompte rectificatif, ou
+/// `vat-xml-filename-annual` pour une concordance annuelle (Story 84-5, AC-14).
 fn nom_du_fichier_aux_bornes(
     i18n: &I18nBundle,
     locale: &Locale,
     (du, au): (NaiveDate, NaiveDate),
     provisoire: bool,
     rectificatif: bool,
+    concordance: bool,
 ) -> (String, BornesDuFichier) {
     let slug = texte(i18n, locale, "vat-form-filename", None);
     let mut suffixes = Vec::new();
@@ -345,6 +378,9 @@ fn nom_du_fichier_aux_bornes(
     }
     if rectificatif {
         suffixes.push(texte(i18n, locale, "vat-xml-filename-corrective", None));
+    }
+    if concordance {
+        suffixes.push(texte(i18n, locale, "vat-xml-filename-annual", None));
     }
     (slug, BornesDuFichier { du, au, suffixes })
 }
@@ -857,6 +893,7 @@ mod tests {
             au: d(2025, 6, 30),
             provisoire,
             rectificatif,
+            concordance: false,
             compte_rendu,
         }
     }

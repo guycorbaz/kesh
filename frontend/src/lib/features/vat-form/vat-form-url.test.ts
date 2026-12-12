@@ -89,6 +89,37 @@ describe('buildVatFormSearch', () => {
 	});
 });
 
+describe('Story 84-4b (AC-14) — returnId, la version lue', () => {
+	it('lu en fin d’ordre canonique, indépendant de year (adresse du lien de la fiche d’écriture)', () => {
+		expect(parseVatFormUrl(new URLSearchParams('returnId=12')).returnId).toBe(12);
+		expect(parseVatFormUrl(new URLSearchParams('year=2025&period=1&returnId=12')).returnId).toBe(12);
+		expect(parseVatFormUrl(new URLSearchParams('returnId=12')).year).toBeNull();
+	});
+
+	it('non entier, nul ou négatif : ignoré', () => {
+		for (const v of ['0', '-3', 'abc', '1.5', '']) {
+			expect(parseVatFormUrl(new URLSearchParams(`year=2025&returnId=${v}`)).returnId ?? null).toBeNull();
+		}
+	});
+
+	it('écrit à la fin, après rate ; absent ou nul : pas écrit', () => {
+		expect(buildVatFormSearch({ year: 2025, period: 1, box: 303, rate: '8.10', returnId: 7 })).toBe(
+			'year=2025&period=1&box=303&rate=8.10&returnId=7',
+		);
+		expect(buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: 7 })).toBe('returnId=7');
+		expect(buildVatFormSearch({ year: 2025, period: 1, box: null, rate: null, returnId: null })).toBe('year=2025&period=1');
+	});
+
+	it('aller-retour avec returnId, et inchangé sans lui', () => {
+		for (const u of ['returnId=5', 'year=2025&returnId=5', 'year=2025&period=1&returnId=5', 'year=2025&period=2&box=200&returnId=9']) {
+			expect(buildVatFormSearch(parseVatFormUrl(new URLSearchParams(u)))).toBe(u);
+		}
+		expect(buildVatFormSearch(parseVatFormUrl(new URLSearchParams('year=2025&period=4&box=200')))).toBe(
+			'year=2025&period=4&box=200',
+		);
+	});
+});
+
 describe('rateEquals', () => {
 	it('compare par valeur', () => {
 		expect(rateEquals('8.1', '8.10')).toBe(true);

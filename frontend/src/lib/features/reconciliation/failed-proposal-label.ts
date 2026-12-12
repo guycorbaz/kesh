@@ -64,6 +64,11 @@
  * fond d'une écriture codée de `vat_line_db_refusal` (`errors.rs` ; les dix de 81-4b et le rang
  * 6 bis de 81-1c, `VAT_TAX_LINE_JURISDICTION_MISMATCH`) : 53 + 3 + 11 = 67. Le test tient 66 codes
  * à libellé sans `details` (tous sauf `CONFIGURATION_REQUIRED`).
+ * Story 84-2 (AC-8, AC-10) — **69 codes** : les 67 ci-dessus, + les deux littéraux neufs de
+ * `reconciliation.rs` posés par `vat_freeze_failed_proposal` (relevé
+ * `grep -ohE '"[A-Z][A-Z_]{4,}"'` sur son corps), `VAT_PERIOD_FILED` et `VAT_RETURN_FROZEN`, qui
+ * lisent `details.periodStart` et `details.periodEnd` : 67 + 2 = 69. Le test tient 68 codes à
+ * libellé sans `details`.
  *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
@@ -425,6 +430,40 @@ export function failedProposalLabel(
 			return i18nMsg(
 				'reconciliation-failed-account-frozen-generic',
 				"Un compte de l'écriture est gelé à la date de cette transaction : aucune écriture ne peut y être datée."
+			);
+		}
+		// Story 84-2 (AC-8, AC-10) — un décompte de TVA déposé : la période
+		// (`details.periodStart`, `details.periodEnd`, en date suisse) ; repli
+		// générique sans elles. `VAT_PERIOD_FILED` est le cas réel (une
+		// acceptation datée d'une période déposée), `VAT_RETURN_FROZEN` défensif.
+		case 'VAT_PERIOD_FILED': {
+			const start = detailString(details, 'periodStart');
+			const end = detailString(details, 'periodEnd');
+			if (start !== null && end !== null) {
+				return i18nMsg(
+					'reconciliation-failed-vat-period-filed',
+					'La période de TVA du { $start } au { $end } est déposée : aucune écriture codée ne peut y être datée.',
+					{ start: formatSwissDate(start), end: formatSwissDate(end) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-vat-period-filed-generic',
+				'Cette date tombe dans une période de TVA déposée : aucune écriture codée ne peut y être datée.'
+			);
+		}
+		case 'VAT_RETURN_FROZEN': {
+			const start = detailString(details, 'periodStart');
+			const end = detailString(details, 'periodEnd');
+			if (start !== null && end !== null) {
+				return i18nMsg(
+					'reconciliation-failed-vat-return-frozen',
+					'Cette écriture est comptée dans le décompte de TVA déposé du { $start } au { $end } : elle ne se modifie plus.',
+					{ start: formatSwissDate(start), end: formatSwissDate(end) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-vat-return-frozen-generic',
+				'Cette écriture est comptée dans un décompte de TVA déposé : elle ne se modifie plus.'
 			);
 		}
 		case 'PROJECT_ARCHIVED':

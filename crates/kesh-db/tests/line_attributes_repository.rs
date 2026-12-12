@@ -10,7 +10,8 @@
 //!   libellé et le compte analytique seulement), compte analytique archivé avant
 //!   un gel ;
 //! - **la table des gels**, case par case, l'accusé et son exposition (tous les
-//!   gels à accuser, exercice clos et verrou à la fois) ;
+//!   gels à accuser, exercice clos et verrou à la fois) ; sous verrou de
+//!   période, le code TVA figé (`PERIOD_LOCKED` même accusé) ;
 //! - **le contrat de l'appel** : deux écritures dont la seconde refusée (rien
 //!   d'écrit, l'écriture nommée), deux appels dans deux points de sauvegarde ;
 //! - le compte archivé depuis : recodé par le geste, refusé au `PUT`.
@@ -919,23 +920,31 @@ async fn gel_complet_refuse_les_deux_gestes(pool: MySqlPool) {
     rien_d_ecrit(&pool, &s, id, &avant).await;
 }
 
+/// Verrou de période (décision du mainteneur, Epic 84) : le code TVA d'une
+/// ligne est figé — `PERIOD_LOCKED` même accusé par l'Administrateur, rien
+/// d'écrit ; le libellé reste acquittable.
 #[sqlx::test(migrations = "./test-schema")]
-async fn verrou_de_periode_demande_l_accuse_pour_les_deux_gestes(pool: MySqlPool) {
+async fn verrou_de_periode_refuse_la_tva_et_demande_l_accuse_pour_le_libelle(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let id = creer(&pool, &s, "4000", "1000").await;
     let (vat, libelle) = demandes(&pool, &s, id).await;
     verrouiller(&pool, &s).await;
-    for c in [vat.clone(), libelle.clone()] {
-        let e = exposition(appliquer(&pool, &s, Auteur::Autre, c.clone()).await, false);
-        assert_eq!((e.entry_count, e.locked_through), (1, Some(borne())));
-        assert!(e.fiscal_years.is_empty());
-        exposition(appliquer(&pool, &s, ADMIN, c).await, true);
+    let avant = avant_de(&pool, &s, id).await;
+    for auteur in [Auteur::Autre, ADMIN, Auteur::Admin { accuse: true }] {
+        let r = appliquer(&pool, &s, auteur, vat.clone()).await;
+        assert!(
+            matches!(r, Err(DbError::PeriodLocked { locked_through, .. }) if locked_through == borne()),
+            "{r:?}"
+        );
     }
-    let fait = appliquer(&pool, &s, Auteur::Admin { accuse: true }, vat)
-        .await
-        .expect("TVA accusée");
-    let mut libelle = libelle;
-    libelle.version = fait.entry.version;
+    rien_d_ecrit(&pool, &s, id, &avant).await;
+    let e = exposition(
+        appliquer(&pool, &s, Auteur::Autre, libelle.clone()).await,
+        false,
+    );
+    assert_eq!((e.entry_count, e.locked_through), (1, Some(borne())));
+    assert!(e.fiscal_years.is_empty());
+    exposition(appliquer(&pool, &s, ADMIN, libelle.clone()).await, true);
     appliquer(&pool, &s, Auteur::Admin { accuse: true }, libelle)
         .await
         .expect("libellé accusé");

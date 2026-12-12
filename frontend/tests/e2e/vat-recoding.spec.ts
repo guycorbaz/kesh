@@ -20,8 +20,9 @@ import { retirerInscriptions } from './helpers/vat-settings';
  * l'écriture de l'exercice clos grisée avec sa cause ; l'utilisateur corrige un code — retrouvé
  * par l'API du catalogue (genre, catégorie, chiffre à la date), **jamais par un nom écrit en
  * dur** —, recode la sélection ; la fiche montre le code, montants inchangés ; la liste relue ne
- * montre plus ces lignes. Puis période verrouillée : un Administrateur confirme l'accusé et
- * recode ; un Comptable voit la phrase et les cases désactivées.
+ * montre plus ces lignes. Puis période verrouillée : le code TVA y est figé (décision du
+ * mainteneur, Epic 84) — l'Administrateur comme le Comptable voient l'écriture grisée, la cause
+ * et le remède, et les cases désactivées.
  *
  * Sélecteurs par `data-testid` seulement. Captures (thème clair) : dans
  * `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon dans le dossier de sortie du test.
@@ -168,7 +169,7 @@ test.afterEach(async ({ page }) => {
 	await clearAuthStorage(page);
 });
 
-test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l’Administrateur ; Comptable bloqué', async ({
+test('proposer, corriger, recoder par lots ; exercice clos grisé ; période verrouillée figée ; Comptable bloqué', async ({
 	page,
 }, testInfo) => {
 	const aujourdhui = todayInZurich();
@@ -317,7 +318,8 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 	await page.goto(`/journal-entries/${achatA}`);
 	await expect(page.getByTestId(`entry-line-vat-${ligneA.id}`)).toContainText(investissement.code);
 
-	// 6. Période verrouillée jusqu'au 2 janvier : D et E demandent l'accusé.
+	// 6. Période verrouillée jusqu'au 2 janvier : le code TVA de D et E est figé, même pour
+	//    l'Administrateur (décision du mainteneur, Epic 84) — grisées, la cause et le remède écrits.
 	ctx = await authedApiContext(page);
 	let idD: number, idE: number;
 	try {
@@ -332,16 +334,11 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 	await page.getByTestId('vat-recoding-from').fill(`${annee}-01-01`);
 	await page.getByTestId('vat-recoding-to').fill(`${annee}-12-31`);
 	await page.getByTestId('vat-recoding-show').click();
-	await expect(page.getByTestId(`vat-recoding-entry-locked-${verrouD}`)).toBeVisible();
-	const caseD = page.getByTestId(`vat-recoding-line-check-${idD}`);
-	await expect(caseD).toBeEnabled();
-	await caseD.check();
-	await page.getByTestId('vat-recoding-apply').click();
-	await expect(page.getByTestId('vat-recoding-ack-dialog')).toBeVisible();
-	await capture(page, testInfo, '06-confirmation-accuse');
-	await page.getByTestId('vat-recoding-ack-confirm').click();
-	await expect(page.getByTestId('vat-recoding-report-summary')).toHaveText('Écritures recodées : 1 · refusées : 0');
-	await expect(page.getByTestId(`vat-recoding-entry-${verrouD}`)).toHaveCount(0);
+	await expect(page.getByTestId(`vat-recoding-entry-cause-${verrouD}`)).toContainText('La période est verrouillée');
+	await expect(page.getByTestId(`vat-recoding-entry-cause-${verrouD}`)).toContainText('lever le verrou de période');
+	await expect(page.getByTestId(`vat-recoding-entry-locked-${verrouD}`)).toHaveCount(0);
+	await expect(page.getByTestId(`vat-recoding-line-check-${idD}`)).toBeDisabled();
+	await capture(page, testInfo, '06-periode-verrouillee-code-fige');
 
 	// 7. Un Comptable : la phrase, la case de E désactivée.
 	await clearAuthStorage(page);

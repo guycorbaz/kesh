@@ -1317,7 +1317,8 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 	const COMPLET: FreezeCause = { code: 'ACCOUNT_FROZEN_FULL', label: '3000', details: null };
 	const ACK = (cause: FreezeCause) => ({ verdict: 'needsAcknowledgement' as const, cause });
 	const REF = (cause: FreezeCause) => ({ verdict: 'refused' as const, cause });
-	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: ACK(VERROU), otherAttributes: ACK(VERROU), freezes: [VERROU] };
+	// Sous verrou de période : montants et codes TVA refusés, autres attributs avec accusé (Epic 84).
+	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: REF(VERROU), otherAttributes: ACK(VERROU), freezes: [VERROU] };
 	const sousMontants: EditPermission = { amounts: REF(MONTANTS), vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [MONTANTS] };
 	const sousComplet: EditPermission = { amounts: REF(COMPLET), vatAttributes: REF(COMPLET), otherAttributes: REF(COMPLET), freezes: [COMPLET] };
 	/** Un code actif quelconque : seul `active` compte pour le prédicat. */
@@ -1334,10 +1335,11 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 		expect(ouvrir()).toBeNull();
 	});
 
-	it('verrou de période : présent ; le motif ne dit figés que les montants', async () => {
+	it('verrou de période : présent ; le motif dit figés les montants et les codes TVA, non l’écriture', async () => {
 		await renderEntry(verrouillee());
 		expect(ouvrir()).toBeTruthy();
 		const motif = screen.getByTestId('modification-blocked-reason').textContent ?? '';
+		expect(motif).toContain('les montants et les codes TVA');
 		expect(motif).toContain('restent figés');
 		expect(motif).not.toContain('reste figée');
 	});
@@ -1409,16 +1411,14 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 		expect(getVatStatusMock).not.toHaveBeenCalled();
 	});
 
-	it('pièce sous verrou : la phrase du bouton remplace « lecture seule » à l’arrivée du statut', async () => {
+	it('pièce sous verrou : absent, en lecture seule — le code TVA figé, le libellé gardé par la pièce (Epic 84)', async () => {
 		listVatCodesMock.mockResolvedValue([ACTIF]);
-		let resolve: (s: unknown) => void = () => {};
-		getVatStatusMock.mockReturnValue(new Promise((r) => (resolve = r)));
+		getVatStatusMock.mockResolvedValue(vatStatus(true, null));
 		await renderEntry(entry({ ...pieceOuverte(), editPermission: sousVerrou }));
 		expect(ouvrir()).toBeNull();
 		expect(screen.getByTestId('edit-permission-cause').textContent).toContain('L’écriture est en lecture seule.');
-		resolve(vatStatus(true, null));
-		await waitFor(() => expect(ouvrir()).toBeTruthy());
-		expect(screen.getByTestId('edit-permission-cause').textContent).toContain('se corrige par « Modifier les attributs »');
+		expect(getVatStatusMock).not.toHaveBeenCalled();
+		expect(screen.getByTestId('edit-permission-cause').textContent).not.toContain('Modifier les attributs');
 	});
 
 	it('l’ouverture du dialogue ne survit pas à un changement d’écriture', async () => {

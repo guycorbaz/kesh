@@ -1,5 +1,11 @@
 //! Inventaire clos des écrivains du journal — Story 88-1b (AC-10).
 //!
+//! Depuis la Story 84-2 (AC-11), il couvre **les deux familles de gels** : le
+//! gel de compte et le gel d'un décompte de TVA déposé (`VAT_RETURN_FROZEN`,
+//! `VAT_PERIOD_FILED`) — chaque entrée du [`REGISTRE`] porte un statut pour
+//! chacune, avec sa raison. Ses angles morts restent ceux de la 88-1b,
+//! ci-dessous.
+//!
 //! Un compte gelé (Story 88-1a) refuse, jusqu'à sa borne, toute écriture qui
 //! créerait, modifierait ou supprimerait une ligne de l'écriture qui le touche
 //! (`ACCOUNT_FROZEN`). La garde est posée aux points d'étranglement du dépôt ;
@@ -106,13 +112,20 @@ impl Statut {
     }
 }
 
-/// Le registre des écrivains : `(fichier relatif à crates/, fonction, statut)`.
-const REGISTRE: &[(&str, &str, Statut)] = &[
+/// Le registre des écrivains : `(fichier relatif à crates/, fonction, statut
+/// au regard du gel de compte, statut au regard du gel de TVA)`. Story 84-2
+/// (AC-11, C-2-16) : le second statut juge chaque écrivain pour le décompte de
+/// TVA déposé (`VAT_RETURN_FROZEN`, `VAT_PERIOD_FILED`) ; une entrée sans lui
+/// ne compile pas.
+const REGISTRE: &[(&str, &str, Statut, Statut)] = &[
     (
         "kesh-db/src/repositories/journal_entries.rs",
         "insert_lines",
         Statut::GardeeParAppelants(
             "create_in_tx_inner et update_in_tx, ses deux seuls appelants (inventaire (a))",
+        ),
+        Statut::GardeeParAppelants(
+            "create_in_tx_inner (position du verrou) et update_in_tx (étape 6-bis-tva), ses deux seuls appelants (84-2 AC-6)",
         ),
     ),
     (
@@ -121,12 +134,18 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         Statut::Gardee(
             "accounts::freeze_bounds_in_tx après le verrou de l'exercice ; refuse_frozen (writer_refusal sur la table d'edit_permission, conversion refusal_of) au rang précoce des exercices et à la position du verrou de période (88-1b AC-4, 88-2 AC-3)",
         ),
+        Statut::Gardee(
+            "vat_returns::filed_freeze_facts_in_tx (verrouillante) pour la date, jugée par refuse_frozen à la position du verrou de période ; état coded = une ligne du corps porte vat (84-2 AC-5, AC-6)",
+        ),
     ),
     (
         "kesh-db/src/repositories/journal_entries.rs",
         "update_in_tx",
         Statut::Gardee(
             "accounts::freeze_bounds_in_tx sur les comptes anciens et nouveaux après 6-bis ; classify_update ; refuse_frozen (writer_refusal, conversion refusal_of) sur la tranche des états avant puis après, à la position du verrou de période (88-1b AC-5, 88-2 AC-3)",
+        ),
+        Statut::Gardee(
+            "étape 6-bis-tva : vat_returns::filed_freeze_facts_in_tx (verrouillante) pour l'écriture et ses deux dates, refuse_frozen sur les états avant puis après, geste update_gesture (VatAttributes), avant les contrôles de TVA (84-2 AC-4, AC-6)",
         ),
     ),
     (
@@ -135,6 +154,9 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         Statut::Gardee(
             "accounts::freeze_bounds_in_tx sur les comptes de l'écriture ; refuse_frozen (writer_refusal, conversion refusal_of) à la position du verrou de période, quel que soit enforce_ownership (88-1b AC-6, 88-2 AC-3)",
         ),
+        Statut::Gardee(
+            "étape 3-ter-tva : vat_returns::filed_freeze_facts_in_tx (verrouillante) pour l'écriture et sa date, jugée à la position du verrou de période, quel que soit enforce_ownership (84-2 AC-6)",
+        ),
     ),
     (
         "kesh-db/src/repositories/journal_entries.rs",
@@ -142,12 +164,16 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         Statut::Exception(
             "démontage des tests : fonction publique sans appelant de production ; vide toutes les écritures d'une société",
         ),
+        Statut::Exception("démontage des tests (inchangé, 84-2 AC-11)"),
     ),
     (
         "kesh-db/src/repositories/letterings.rs",
         "create_group_inner",
         Statut::Gardee(
             "mode manuel : accounts::first_full_freeze_in_tx (edit_permission, OtherAttributes, Refused seul) au rang 4 ter ; mode système exempté (C-1b-1, inventaire (b)) (88-1b AC-7, 88-2 AC-4)",
+        ),
+        Statut::Exception(
+            "hors du gel : le lettrage est un « autre attribut », permis par la table (conception § 6.1, 84-2 AC-11)",
         ),
     ),
     (
@@ -156,6 +182,9 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         Statut::Gardee(
             "mode manuel : étape NeedFreeze de manual_dissolution_step (accounts::first_full_freeze_in_tx, edit_permission), dernier refus ; mode système exempté (C-1b-1, inventaire (b)) (88-1b AC-7, 88-2 AC-4)",
         ),
+        Statut::Exception(
+            "hors du gel : le lettrage est un « autre attribut », permis par la table (conception § 6.1, 84-2 AC-11)",
+        ),
     ),
     (
         "kesh-db/src/repositories/project_reassignment.rs",
@@ -163,12 +192,18 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         Statut::GardeeParAppelants(
             "reassign_invoice, qui appelle refuse_if_frozen avant elle (inventaire (c), AC-8, C-1b-7)",
         ),
+        Statut::Exception(
+            "hors du gel : le compte analytique est un « autre attribut », permis par la table (84-2 AC-11)",
+        ),
     ),
     (
         "kesh-db/src/repositories/line_attributes.rs",
         "write_attributes_in_tx",
         Statut::GardeeParAppelants(
             "apply_in_tx, qui appelle edit_permission sur VatAttributes / OtherAttributes, faits par entry_gel_facts_in_tx, avant elle (inventaire (d), 82-2a AC-4)",
+        ),
+        Statut::GardeeParAppelants(
+            "apply_in_tx (VatAttributes, faits de TVA d'entry_gel_facts_in_tx, état coded avant ou après le geste), inventaire (d) (84-2 AC-8)",
         ),
     ),
 ];
@@ -453,7 +488,7 @@ fn every_journal_writer_is_classified() {
         .collect();
     let classes: BTreeSet<(String, String)> = REGISTRE
         .iter()
-        .map(|(f, n, _)| (f.to_string(), n.to_string()))
+        .map(|(f, n, _, _)| (f.to_string(), n.to_string()))
         .collect();
     let (non_classes, sans_site) = ecarts(&couples, &classes);
     let detail: Vec<String> = sites
@@ -473,8 +508,12 @@ fn every_journal_writer_is_classified() {
         "entrée(s) du REGISTRE sans site d'écriture :\n{}",
         sans_site.join("\n")
     );
-    for (f, n, statut) in REGISTRE {
+    for (f, n, statut, tva) in REGISTRE {
         assert!(!statut.raison().trim().is_empty(), "{f}::{n} : raison vide");
+        assert!(
+            !tva.raison().trim().is_empty(),
+            "{f}::{n} : raison vide pour le gel de TVA (84-2 AC-11)"
+        );
     }
     // Anti-muet : un détecteur qui cesserait de voir rendrait un registre
     // « vert » vide. Treize sites à la rédaction (quatorze depuis la revue P1, voir
