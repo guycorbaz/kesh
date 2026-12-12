@@ -31,7 +31,7 @@ impl TestApp {
     }
 }
 
-fn test_config() -> Config {
+fn test_config(password_min_length: u32) -> Config {
     Config::from_fields_for_test(
         "mysql://test:test@localhost:3306/test".to_string(),
         "admin".to_string(),
@@ -42,12 +42,17 @@ fn test_config() -> Config {
         TimeDelta::minutes(15),
         100,
         TimeDelta::minutes(30),
-        12,
+        password_min_length,
     )
 }
 
+/// Application de test au réglage par défaut (12).
 async fn spawn_app(pool: MySqlPool) -> TestApp {
-    let config = test_config();
+    spawn_app_with_min_length(pool, 12).await
+}
+
+async fn spawn_app_with_min_length(pool: MySqlPool, password_min_length: u32) -> TestApp {
+    let config = test_config(password_min_length);
     let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
     let i18n = Arc::new(
         kesh_i18n::I18nBundle::load(
@@ -147,4 +152,38 @@ async fn health_endpoint_returns_degraded_when_db_down(pool: MySqlPool) {
     let version = body["version"].as_str().expect("version is a string");
     assert!(!version.is_empty(), "version should not be empty");
     assert_eq!(version, env!("CARGO_PKG_VERSION"));
+}
+
+/// #2069 AC-1 : `passwordMinLength` figure dans la réponse 200 ; défaut 12,
+/// puis les réglages 8 et 16 (la valeur de `config.password_min_length`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn health_exposes_password_min_length_when_db_up(pool: MySqlPool) {
+    for (min, base) in [(12u32, "defaut"), (8, "huit"), (16, "seize")] {
+        let app = spawn_app_with_min_length(pool.clone(), min).await;
+        let resp = app
+            .client
+            .get(app.url("/health"))
+            .send()
+            .await
+            .expect("health request");
+        assert_eq!(resp.status(), 200, "{base}");
+        let body: serde_json::Value = resp.json().await.expect("json");
+        assert_eq!(body["passwordMinLength"], min, "{base}");
+    }
+}
+
+/// #2069 AC-1 : le champ figure aussi dans la réponse 503 (base injoignable).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn health_exposes_password_min_length_when_db_down(pool: MySqlPool) {
+    let app = spawn_app_with_min_length(pool.clone(), 16).await;
+    pool.close().await;
+    let resp = app
+        .client
+        .get(app.url("/health"))
+        .send()
+        .await
+        .expect("health request (down)");
+    assert_eq!(resp.status(), 503);
+    let body: serde_json::Value = resp.json().await.expect("json");
+    assert_eq!(body["passwordMinLength"], 16);
 }

@@ -66,13 +66,13 @@ docker compose ps
 Une réponse en bon état~:
 
 \begin{lstlisting}
-{"db":true,"forgotPasswordEnabled":false,"smtpConfigured":false,
- "status":"ok","version":"X.Y.Z"}
+{"db":true,"forgotPasswordEnabled":false,"passwordMinLength":12,
+ "smtpConfigured":false,"status":"ok","version":"X.Y.Z"}
 \end{lstlisting}
 
 \keshregles
 
-La réponse porte cinq champs.
+La réponse porte six champs.
 
 \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}X}
     \toprule
@@ -86,13 +86,15 @@ La réponse porte cinq champs.
     \\
     \texttt{\bfseries forgotPasswordEnabled} & L'oubli de mot de passe est-il activé ? % R013
     \\
+    \texttt{\bfseries passwordMinLength} & La longueur minimale d'un mot de passe réglée sur ce serveur (\texttt{KESH\_PASSWORD\_MIN\_LENGTH}). % R1269
+    \\
     \texttt{\bfseries smtpConfigured} & L'envoi d'e-mails est-il prêt ? % R014
     \\
     \bottomrule
 \end{tabularx}
 
 \begin{itemize}
-    \item Kesh rend le code 200 quand la base répond, et le code 503 sinon. Les cinq champs figurent dans les deux cas. % R015
+    \item Kesh rend le code 200 quand la base répond, et le code 503 sinon. Les six champs figurent dans les deux cas. % R015
     \item Le contrôle de Docker marque le conteneur \texttt{unhealthy} après cinq échecs de suite. Docker ne le redémarre pas pour autant. % R016
     \item Docker redémarre un conteneur seulement s'il s'arrête. Pour redémarrer un conteneur \texttt{unhealthy}, mettez en place votre propre moyen. % R017
     \item Le contrôle de Docker interroge le port 80. Avec un autre \texttt{KESH\_PORT}, Docker affiche \texttt{unhealthy} (\S\ref{sec:changer-port}). % R018
