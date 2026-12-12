@@ -1109,3 +1109,9 @@ Outillage et documentation :
   L1 : la borne de R1213 devient « 20 à 25 lignes environ » (récapitulatif de cinq lignes : 20). L2 : l'historique de
   la v0.20.0 de `api-external.md` est rétabli en substance, sans le conseil d'action d'origine ; laissé tel quel.
   Correctif de texte seul, remédié par l'orchestrateur ; passe ciblée P4 à suivre (règle : un MEDIUM appelle une passe).
+- 2026-12-12 — **revue de code P4** (Sonnet 5.5, ciblée sur `0489c6ae1` ; 0/0/0/3). R1219 juste. L1 et L3 : la borne de
+  R1213 devient « jusqu'à 26 lignes au plus, moins quand le récapitulatif est long » (calcul de la passe : 26 sans
+  récapitulatif ni conditions, 20 pour cinq lignes de récapitulatif avec conditions) ; corrigé par `grep`, texte seul,
+  sans passe de plus. L2 : un récapitulatif de plus de cinq lignes reste possible (taux non bornés) ; la nouvelle
+  formule le couvre. **Boucle de revue terminée en 4 passes** : P1 Opus 0/0/4/7, P2 Sonnet 0/0/0/8, P3 Haiku ciblée
+  0/0/1/2, P4 Sonnet ciblée 0/0/0/3.
