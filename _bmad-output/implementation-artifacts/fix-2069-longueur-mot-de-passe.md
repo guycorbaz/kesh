@@ -1,6 +1,6 @@
 # Correctif #2069 : les écrans de mot de passe appliquent la longueur réglée
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-12, branche `fix/2069-longueur-mot-de-passe`, partie de `origin/main` à `550077842` (v0.26.1).
 Correctif de comportement, **sans migration**, visé pour la v0.27.0 (milestone de l'issue #2069, bug, P3). Décision de Guy du
@@ -531,3 +531,4 @@ moins 12 caractères. », clé `users-password-too-short`) ; réinitialisation (
 `docs/manual/fr/chapitres/utilisateur/premiers-pas.tex`, `docs/user-guide/fr/getting-started.md`,
 `_bmad-output/implementation-artifacts/{fix-2069-longueur-mot-de-passe.md,sprint-status.yaml}`.
 - 2026-12-12 — **Revue de code terminée en 3 passes** (Change Log final). Tendance : P1 Opus complète 0/0/1/7 (+ 2 reportés, traités dans la story) → P2 Sonnet complète 0/0/1/3 → **P3 Haiku ciblée** sur la seule remédiation `60a6664a4` (prompt `fix-2069-review-prompt-p3-ciblee.md`, rapport `kesh-gate-logs/fix2069/review-P3.md`) **0/0/0/1**. Le LOW N1 de la P3 (pas de message « vide » sur `/setup` et la récupération) est un cas rare sans effet sur les données : écrit aux angles morts par l'orchestrateur, sans code ni passe de plus. Aucun recyclage. Reste : gate complet et E2E sur la tête finale (les catalogues ont changé depuis le gate lancé sur `2234af1e6`).
+- 2026-12-12 — **Gate complet vert, story close.** Sur `91f567744` (run idefix `20261212-151607`) : gate-ci 7586 passés, 0 échoué ; frontend `check` 0 erreur, lint i18n PASS, `test:unit` 7504 passés, `build` OK ; E2E 689 passés, 7 échecs = exactement KF-029 (`mode-expert.spec.ts:26,:41`, `onboarding-path-b.spec.ts:65,:92`, `onboarding.spec.ts:57,:77,:150`). Fusion de `origin/main` (`5b12bdd7f`) : conflit dans `premier-demarrage.tex` résolu par la version de `main` (chapitre réécrit par la 77-19a, qui renvoie déjà à la longueur réglable) ; gate-ci (7586/0) et frontend rejoués verts sur `5b12bdd7f` (runs `20261212-182334`, `20261212-192546`) ; l'E2E n'est pas rejoué, `main` n'apportant qu'un texte d'aide (#2066) et le manuel. Statut `done`.
