@@ -1503,7 +1503,10 @@ const ATTENDU = {
 	// au composant `DateInput` (+1), `common-err-date-format` à `project-form.ts` (Début et Fin, +2) et aux deux
 	// filtres de la page des Factures (+2).
 	// Fusion de la 98-6 dans l'Epic 100 (2026-12-12) : les deux côtés gardés ; 4326 + 6 + 5 = **4337**, recompté par la garde.
-	sitesTotal: 4337,
+	// Story 98-8 (#2060, #2061, #2062) : **4337 → 4343**, relevé par la garde (`expected 4343 to be 4337`) —
+	// `common-actions` (échéancier, Avoirs, lots : +3), `credit-notes-view-aria` et `payment-batches-view-aria` (+2),
+	// `common-loading` aux Avoirs (+1).
+	sitesTotal: 4343,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
