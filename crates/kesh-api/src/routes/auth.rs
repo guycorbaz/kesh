@@ -695,8 +695,8 @@ async fn tracer_vol_de_jeton(state: &AppState, user_id: i64, revoked_sessions: u
 }
 
 /// Période (secondes) pendant laquelle une seule entrée `auth.remember_device_login`
-/// s'écrit par utilisateur.
-const REMEMBER_LOGIN_AUDIT_WINDOW_SECS: i64 = 15 * 60;
+/// s'écrit par utilisateur : une heure (décision de Guy du 2026-12-12).
+const REMEMBER_LOGIN_AUDIT_WINDOW_SECS: i64 = 3600;
 
 /// Story 2067a (C7) — l'entrée `auth.remember_device_login` d'une connexion marquée,
 /// **au mieux** (motif de [`tracer_vol_de_jeton`]) : écrite après la création de la
@@ -705,8 +705,8 @@ const REMEMBER_LOGIN_AUDIT_WINDOW_SECS: i64 = 15 * 60;
 /// (`refresh_tokens::create` n'a pas de variante en transaction). Détails : le D en
 /// vigueur, jamais l'adresse IP ni le jeton.
 ///
-/// **Une entrée par utilisateur et par période de 15 minutes** (M1 de la revue P2) :
-/// si une entrée de cette action existe déjà pour lui dans les 15 dernières minutes,
+/// **Une entrée par utilisateur et par heure** (décision de Guy du 2026-12-12) :
+/// si une entrée de cette action existe déjà pour lui dans les 60 dernières minutes,
 /// on n'en écrit pas d'autre, sans quoi un titulaire de compte pourrait grossir à
 /// volonté un journal append-only. La session marquée, elle, est créée normalement.
 /// Le contrôle est lui aussi « au mieux » : un échec de lecture se journalise et

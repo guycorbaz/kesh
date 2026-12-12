@@ -85,7 +85,7 @@ Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans
 
 \paragraph{Ce qu'il faut savoir.} Les sessions ouvertes avant la mise à jour restent ordinaires~: personne n'est déconnecté. La fonction est activée par défaut, avec 30 jours au plus~; l'Administrateur la règle, ou la coupe, sous \emph{Administration → Paramètres}, section \emph{Session} (\S\ref{sec:rester-connecte}). Servi en HTTP, Kesh expose le jeton d'une session longue à qui écoute le réseau~: servez-le derrière un proxy HTTPS (\S\ref{sec:servir-https}). Le bouton de l'avertissement d'inactivité s'appelle désormais \emph{Continuer ma session}.
 
-\paragraph{Pour les intégrations.} Ajouts seulement~: le paramètre facultatif \texttt{rememberDevice} de la connexion, les champs \texttt{rememberDeviceEnabled} de \texttt{/health} et de la route des paramètres de session. Le détail est dans \texttt{docs/api-external.md}.
+\paragraph{Pour les intégrations.} Ajouts seulement~: le paramètre facultatif \texttt{rememberDevice} de la connexion et le champ \texttt{rememberDevice} de ses réponses, les champs \texttt{rememberDeviceEnabled} de \texttt{/health} et de la route des paramètres de session, et \texttt{rememberDeviceDays} avec ses bornes. Une connexion « rester connecté » n'écrit son entrée de journal qu'une fois par utilisateur et par heure. Le détail est dans \texttt{docs/api-external.md}.
 
 \fussy
 

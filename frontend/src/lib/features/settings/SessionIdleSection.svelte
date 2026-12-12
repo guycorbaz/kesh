@@ -189,6 +189,9 @@
 						id="settings-session-remember-enabled"
 						type="checkbox"
 						bind:checked={rememberEnabled}
+						onchange={() => {
+							formError = '';
+						}}
 						data-testid="settings-session-remember-enabled"
 					/>
 					<span>
@@ -241,7 +244,7 @@
 				{/if}
 			</div>
 			{#if formError}
-				<p class="text-xs text-destructive" role="alert" data-testid="settings-session-idle-error">
+				<p class="text-xs text-destructive" role="alert" data-testid="settings-session-form-error">
 					{formError}
 				</p>
 			{/if}

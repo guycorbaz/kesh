@@ -92,7 +92,7 @@ describe('SessionIdleSection (Story v0172-session, AC-8)', () => {
 		const { input, getByTestId, findByTestId } = await monter();
 		await fireEvent.input(input, { target: { value: '45' } });
 		await fireEvent.click(getByTestId('settings-session-save'));
-		const err = await findByTestId('settings-session-idle-error');
+		const err = await findByTestId('settings-session-form-error');
 		expect(err.textContent).toContain('Conflit de version');
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(input.value).toBe('30');
@@ -183,16 +183,20 @@ describe('SessionIdleSection — « rester connecté » (Story 2067a, AC 10)', (
 		fetchMock
 			.mockResolvedValueOnce(ETAT)
 			.mockResolvedValueOnce({ ...ETAT, rememberDeviceDays: 12, version: 2 });
-		const { getByTestId, findByTestId } = await monter();
+		const { getByTestId, findByTestId, queryByTestId } = await monter();
 		await fireEvent.click(getByTestId('settings-session-remember-enabled'));
 		await fireEvent.click(getByTestId('settings-session-save'));
-		const err = await findByTestId('settings-session-idle-error');
+		const err = await findByTestId('settings-session-form-error');
 		expect(err.textContent).toContain('Conflit de version');
 		// Le conflit est celui du formulaire : la durée d'inactivité n'y est pour rien.
+		expect(queryByTestId('settings-session-idle-error')).toBeNull();
 		expect(getByTestId('settings-session-idle-input').getAttribute('aria-invalid')).toBeNull();
 		expect((getByTestId('settings-session-remember-days-input') as HTMLInputElement).value).toBe(
 			'12',
 		);
+		// Cocher la case efface le message du formulaire.
+		await fireEvent.click(getByTestId('settings-session-remember-enabled'));
+		expect(queryByTestId('settings-session-form-error')).toBeNull();
 	});
 });
 

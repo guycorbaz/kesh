@@ -66,7 +66,7 @@ test.describe('Réglages « rester connecté » (2067a)', () => {
 		const duree = page.getByTestId('settings-session-remember-days-input');
 		await expect(interrupteur).toBeChecked();
 		await expect(duree).toHaveValue('30');
-		await expect(page.getByTestId('settings-session-remember-help')).toContainText('1');
+		await expect(page.getByTestId('settings-session-remember-help')).toContainText(/De 1 à 30 jours/);
 
 		// Hors bornes : refus à l'écran, rien d'enregistré.
 		await duree.fill('31');
@@ -116,7 +116,7 @@ test.describe('Réglages « rester connecté » (2067a)', () => {
 		}
 		await page.getByTestId('settings-session-remember-enabled').click();
 		await page.getByTestId('settings-session-save').click();
-		await expect(page.getByTestId('settings-session-idle-error')).toBeVisible();
+		await expect(page.getByTestId('settings-session-form-error')).toBeVisible();
 		await expect(page.getByTestId('settings-session-remember-days-input')).toHaveValue('12');
 		void browser;
 	});

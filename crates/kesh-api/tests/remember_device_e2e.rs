@@ -640,13 +640,23 @@ async fn la_ligne_marquee_porte_l_echeance_absolue_et_non_n(pool: MySqlPool) {
 }
 
 /// M1 de la revue P2 — deux connexions marquées à la suite donnent **une** entrée
-/// d'audit (une par utilisateur et par période de 15 minutes) ; les deux sessions
-/// sont créées. Un autre utilisateur a la sienne ; passé 15 minutes, une nouvelle
-/// entrée s'écrit.
+/// d'audit (une par utilisateur et par heure, décision de Guy du 2026-12-12) ; les
+/// deux sessions sont créées. Un autre utilisateur a la sienne. Une entrée d'une
+/// autre action du même utilisateur n'empêche pas l'écriture (le filtre sur
+/// l'action). À 59 minutes, aucune nouvelle entrée ; à 61 minutes, une nouvelle
+/// entrée s'écrit (la durée de la fenêtre, des deux côtés).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn connexions_marquees_en_boucle_une_seule_entree_d_audit(pool: MySqlPool) {
-    create_user(&pool, "rita", Role::Comptable).await;
+    let rita = create_user(&pool, "rita", Role::Comptable).await;
     create_user(&pool, "sam", Role::Comptable).await;
+    sqlx::query(
+        "INSERT INTO audit_log (user_id, action, entity_type, entity_id) \
+         VALUES (?, 'test.autre_action', 'test', 1)",
+    )
+    .bind(rita)
+    .execute(&pool)
+    .await
+    .unwrap();
     let app = spawn_app(pool.clone()).await;
     let (_, rt1, _, _) = login(&app, "rita", Some(true)).await;
     let (_, rt2, _, _) = login(&app, "rita", Some(true)).await;
@@ -654,10 +664,23 @@ async fn connexions_marquees_en_boucle_une_seule_entree_d_audit(pool: MySqlPool)
     assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 1);
     login(&app, "sam", Some(true)).await;
     assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 2);
+    // À 59 minutes : toujours dans la fenêtre, rien ne s'écrit.
     sqlx::query(
-        "UPDATE audit_log SET created_at = created_at - INTERVAL 16 MINUTE \
-         WHERE action = 'auth.remember_device_login'",
+        "UPDATE audit_log SET created_at = created_at - INTERVAL 59 MINUTE \
+         WHERE action = 'auth.remember_device_login' AND user_id = ?",
     )
+    .bind(rita)
+    .execute(&pool)
+    .await
+    .unwrap();
+    login(&app, "rita", Some(true)).await;
+    assert_eq!(count_audit(&pool, "auth.remember_device_login").await, 2);
+    // À 61 minutes : hors de la fenêtre, une nouvelle entrée s'écrit.
+    sqlx::query(
+        "UPDATE audit_log SET created_at = created_at - INTERVAL 2 MINUTE \
+         WHERE action = 'auth.remember_device_login' AND user_id = ?",
+    )
+    .bind(rita)
     .execute(&pool)
     .await
     .unwrap();
