@@ -144,7 +144,10 @@ store (tests unitaires) ou `KESH_PASSWORD_MIN_LENGTH=N` au démarrage (E2E, test
 - [ ] **T2 — Serveur** : ajouter le champ aux deux branches de `routes/health.rs` ; mettre à jour le commentaire de tête du
   fichier (un champ de plus dans le contrat) ; commentaire de `routes/setup.rs:11` (« (12) » devient « longueur réglée »).
 - [ ] **T3 — Tests unitaires rouges de la fonction pure et du store** (`password-policy.svelte.test.ts`) :
-  `isPasswordLongEnough` (8, 12, 16, émojis, blanc seul), store initial à 12, setter qui accepte 8..128 entier et **laisse le
+  `isPasswordLongEnough` (8, 12, 16, émojis, blanc seul), store initial à 12 (**ce test s'isole** : il est le premier du fichier
+  ou dans un `describe` à part rechargé par `vi.resetModules()` + import dynamique, car l'état du module persiste d'un `it` à
+  l'autre, comme dans `feature-flags.svelte.test.ts` ; une valeur remise à 12 par le setter ne prouve pas « jamais reçu de
+  valeur » ; pas de fonction de réinitialisation exportée pour les seuls tests), setter qui accepte 8..128 entier et **laisse le
   store inchangé** pour 7, 129, `12.5`, `'12'`, `null`, `undefined` (AC-6, y compris après une première valeur valide).
 - [ ] **T4 — Tests de composants rouges, un fichier par écran** : `SetupForm.test.ts`, `ResetPasswordForm.test.ts`, et un test
   neuf pour la page des utilisateurs (créer, réinitialiser) ; chacun joue AC-2, AC-3, AC-4, AC-5, AC-6 en posant le store avant
@@ -154,7 +157,9 @@ store (tests unitaires) ou `KESH_PASSWORD_MIN_LENGTH=N` au démarrage (E2E, test
   désactivé : vrai à 12) ne posent pas le store ; `valid-12-chars-pw` (17 caractères) reste valide. Le développeur le
   **vérifie en les rejouant avant tout autre changement de test**.
 - [ ] **T4-bis — Test du branchement de `/health` (M3)** : test du layout racine (`+layout.svelte`, `fetch` simulé, corps avec
-  `passwordMinLength: 8`, en 200 et en 503) et de `pollHealth` (200) : le store vaut 8. Rouge si l'appel du setter manque
+  `passwordMinLength: 8`, en 200 et en 503) et de `pollHealth` (200) : le store vaut 8. **S'appuyer sur le simulacre existant** de
+  `frontend/src/routes/root-layout-session.test.ts` (il simule déjà `fetch` avec `{ ok: true, json: () => … { db: true } }` et
+  `i18n.svelte`) : étendre ce fichier ou reprendre son montage, sans le dupliquer (DRY). Rouge si l'appel du setter manque
   (mutation 9). Aucun test unitaire ne couvre aujourd'hui ce câblage pour les flags voisins (`grep` de
   `forgotPasswordEnabled` sous `*.test.ts` vide) : ce test est neuf, et il ne dépend pas d'un E2E.
 - [ ] **T5 — Frontend** : module `password-policy.svelte.ts` (store à 12, setter, fonction pure, D2) ; lecture dans `+layout.svelte` et `api-health.svelte.ts` ; trois écrans
@@ -203,9 +208,31 @@ par le développeur avant la remédiation (CLAUDE.md § *Recompter*). Aucun `min
 | `docs/manual/fr/.../monitoring-et-logs.tex` (tableau et phrases « cinq champs ») et `installation.tex:207` (exemple de réponse) | **change** (T8) : `/health` gagne un champ |
 | Manuels DE, IT, EN (`docs/manual/{de,it}/README.md` seuls ; `docs/manual/en/` : brochure et fiche technique) | **ne change pas** : `grep` de « 12 caractères », « ≥ 12 », « 12 Zeichen », « 12 caratteri », « 12 characters », « at least 12 » : vide ; aucun corps de manuel traduit, `smtpConfigured` absent (traductions « plus tard », CLAUDE.md § 4-ter) |
 | Brochure et fiche technique (`docs/manual/{fr,en}/marketing-brochure.tex`, `datasheet.tex`), `website/` (FR et `en/`), `README.md` | **ne change pas** : même relevé, vide ; aucune phrase ne cite la longueur d'un mot de passe |
+| `crates/kesh-api/README.md:153-157` (section `GET /health`) | **change** (texte) : elle décrit `{ "status": "ok", "database": "connected" }` et `{ "status": "degraded", "database": "disconnected" }`, forme déjà fausse (le champ est `db`, booléen, depuis la story 10.3, et trois champs manquent) ; le contrat de `/health` bouge dans cette PR : la corriger aux champs réels (`status`, `db`, `version`, `forgotPasswordEnabled`, `passwordMinLength`, `smtpConfigured`, dans les deux branches 200 et 503), relus à `health.rs` (promesse fausse : CLAUDE.md § *Qualité du code*, sans issue) |
 | `.env.example`, `docs/testing.md` | **ne change pas** : citent `smtpConfigured`, non le champ neuf ; `.env.example:177-178` : voir la ligne `config.rs:702` ci-dessus, la ligne `KESH_PASSWORD_MIN_LENGTH=12` reste vraie |
 | Écrans sans saisie de mot de passe neuf (page de connexion) | **ne change pas** : le login ne vérifie aucune longueur, il compare au hachage |
 | `PUT /api/v1/auth/password` | **ne change pas** : serveur seul, aucun écran (P10) |
+
+## Recoupement avec la story 2067 (`story/2067-rester-connecte`, même v0.27.0)
+
+Les deux stories touchent les mêmes lieux. Fiche de la 2067 : `git show origin/story/2067-rester-connecte:_bmad-output/implementation-artifacts/2067-rester-connecte.md`.
+
+| Lieu | 2069 | 2067 (« le champ de la story 2067 ») |
+|---|---|---|
+| `crates/kesh-api/src/routes/health.rs` (les **deux** `json!`, 200 et 503) | ajoute `passwordMinLength` | ajoute son champ dans les deux branches |
+| `frontend/src/routes/+layout.svelte` (lecture de `/health`, même bloc `try`) | appelle `setPasswordMinLength` | lit son champ |
+| `frontend/src/lib/shared/utils/api-health.svelte.ts` (`pollHealth`) | appelle le setter | à vérifier à l'intégration s'il y touche aussi |
+| `monitoring-et-logs.tex` (tableau, « cinq champs » R015, exemple JSON) et `installation.tex:207` | ligne R1269, décompte, exemples | ligne de son champ (R1283), décompte, exemples |
+
+**Règle d'intégration** (CLAUDE.md § *Fusions et fichiers communs* : le second arrivé résout dans sa branche, jamais dans `main`) :
+la seconde story fusionnée résout en **gardant les deux champs** ; elle **recompte les champs** de `/health` d'après ce que
+`main` porte déjà (« six » si seule l'une des deux y est, « sept » si les deux, et si la 2067 abandonne son champ à l'issue des
+décisions qui l'attendent chez Guy, le décompte de la 2069 reste « six ») ; elle remet l'**ordre alphabétique** des clés dans
+les exemples JSON et dans le tableau (`passwordMinLength` précède `smtpConfigured` ; le champ de la 2067 se place selon son nom) ;
+elle recompte aussi le texte « Les … champs figurent dans les deux cas ». Aucun nom du champ de la 2067 ne se présume ici : il
+n'existe que si sa conception le garde. `feature-flags.svelte.ts` : la 2067 le modifie, la 2069 non (module dédié, Q2) : pas de
+recoupement. **Marqueurs** : 2069 prend R1269 et R1285 ; la 2067 réserve R1270 à R1284 : disjoints, sans recoupement. À signaler à l'orchestrateur de la
+2067 : sa fiche annonce « six » champs, à rendre « sept » selon l'ordre d'arrivée.
 
 ## Tests et mutations
 
@@ -243,17 +270,25 @@ sinon) :
   (`monitoring-et-logs.tex` : exemple de réponse `:69`, « La réponse porte cinq champs » `:75`, ligne par champ R010 à R014,
   « Les cinq champs figurent dans les deux cas » R015) et `installation.tex:207` en cite un autre exemple. Ajouter une ligne
   `passwordMinLength` (« La longueur minimale d'un mot de passe réglée sur ce serveur »), passer à « six champs » aux deux
-  endroits, mettre à jour les deux exemples JSON : **l'ordre des clés est alphabétique** (`serde_json` sans `preserve_order`, `indexmap`
+  endroits (**« sept » si le champ de la story 2067 est déjà dans `main` : voir § Recoupement avec la story 2067**), mettre à
+  jour les deux exemples JSON : **l'ordre des clés est alphabétique** (`serde_json` sans `preserve_order`, `indexmap`
   absent de `Cargo.lock`), donc `passwordMinLength` s'insère **entre `forgotPasswordEnabled` et `smtpConfigured`** dans
-  `monitoring-et-logs.tex:69` et `installation.tex:207`. **Marqueurs** : les lignes existantes gardent les leurs ; la ligne neuve
-  prend un marqueur **neuf**. Le maximum constaté sur toutes les branches distantes au 2026-12-12 est **R1268**, **marqueurs
+  `monitoring-et-logs.tex:69` et `installation.tex:207`. **Marqueurs** : les lignes existantes gardent les leurs (la série locale R010 à R020 de
+  `monitoring-et-logs.tex` et les R1xxx coexistent déjà dans les chapitres) ; **la ligne neuve du tableau prend R1269** (marqueur
+  global, comme R1013 de `configuration.tex` ; deux séries dans un tableau sont acceptées) ; **l'angle mort de D4** (règle visible
+  neuve : refus de l'écran dans les deux premières secondes) **prend son propre marqueur, R1285**, hors du bloc R1270-R1284 que
+  réserve la 2067. Les deux numéros se **revérifient au développement** sur toutes les branches distantes (commande ci-dessous) ;
+  s'ils sont pris, prendre les suivants libres, hors du bloc de la 2067. Le maximum constaté sur toutes les branches distantes au 2026-12-12 est **R1268**, **marqueurs
   secondaires compris** (recompté sur 181 références distantes : l'ancien motif `'% R[0-9]{4,5}\b'` ne voyait que le premier
   marqueur d'une ligne, par exemple `% R907 R1007`) ; **R1269 est libre**. Prendre à partir de R1269 **après avoir recompté**
   avec tous les marqueurs d'une ligne : `for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin); do git grep -h
   '%[^%]*R[0-9]' $b -- docs/manual | grep -oE 'R[0-9]{3,5}\b'; done | sed 's/R//' | sort -n | tail -1`. Les marqueurs `R010` à `R020`
   se référencent peut-être dans un fichier de contrôle : chercher `R015` hors `.tex` avant de renuméroter quoi que ce soit.
-- Vérifier au PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) que la prose ne dit plus « cinq champs » ; les PDF ne se
-  commitent pas sur `fix/…` (CLAUDE.md § *Fusions et fichiers communs* : seul le `.tex` change, les PDF se régénèrent à la release).
+- **Contrôle du `.tex`, non du PDF** : sur `fix/…`, seul le `.tex` change et les PDF ne se commitent pas ; ils se régénèrent à
+  la release (CLAUDE.md § *Fusions et fichiers communs*, 4-bis). Le développeur contrôle donc la source (`grep -nE "cinq
+  champs|cinq" monitoring-et-logs.tex` ne laisse rien de périmé). Le PDF du dépôt dit encore « cinq champs » (version 0.26.1) : c'est
+  attendu jusqu'à la release, dont la régénération (`make fr`) et le contrôle au PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr
+  -s ' '`) sont la garde contre un PDF resté périmé. La revue peut compiler `make fr` en local, sans commiter le résultat.
 - Contrôle de clôture : `grep -rnE "12 caract|≥ 12|12 chars" docs/manual/fr docs/user-guide` ne laisse que les phrases de
   `KESH_ADMIN_PASSWORD` (R986, R985, R907/R1007, R024, `premier-demarrage.tex:379`) et l'historique de `mise-a-jour-de-kesh.tex`.
 
@@ -305,7 +340,8 @@ sinon) :
   branche seule. Messages `refs #2069`, **aucun mot-clé de fermeture**, contrôle avant la PR :
   `git log origin/main..HEAD --format=%B | grep -niE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]'`.
 - **Fichiers touchés attendus** : `crates/kesh-api/src/routes/health.rs`, `crates/kesh-api/src/routes/setup.rs` (commentaire),
-  `crates/kesh-api/tests/health_endpoint.rs`, `frontend/src/routes/+layout.svelte`,
+  `crates/kesh-api/tests/health_endpoint.rs` (son `test_config()` est aujourd'hui fixe à 12 : à paramétrer pour T1),
+  `crates/kesh-api/README.md` (section `/health`), `frontend/src/routes/+layout.svelte`,
   `frontend/src/lib/shared/utils/api-health.svelte.ts`, le store et la fonction pure (nouveaux ou `feature-flags.svelte.ts`),
   `SetupForm.svelte`, `ResetPasswordForm.svelte`, `routes/(app)/users/+page.svelte`, `auth-recovery.api.ts`, les quatre
   `messages.ftl`, les tests de composants, `monitoring-et-logs.tex`, `installation.tex`.
@@ -316,6 +352,8 @@ sinon) :
   écrit `{$min}` ne fait pas une faute, mais le repli du code doit reprendre exactement la forme du catalogue.
 - **Revue** : prompt de passe versionné à côté de la fiche, axes à déclarer exercés ou non ; il **nomme le manuel**
   (`docs/manual/`, PDF aplati compris) et l'axe sécurité (D1).
+- **Fusions et fichiers communs** : recoupement avec la story 2067 sur `/health` (§ Recoupement avec la story 2067) ; le second
+  arrivé résout dans sa branche, garde les deux champs et recompte.
 - **Hors périmètre** : refonte du décodage de `/health`, i18n avant connexion, politique de composition du mot de passe,
   changement de la longueur par l'interface (la variable reste une variable d'environnement).
 
@@ -334,3 +372,10 @@ sinon) :
   L1 (`KESH_ADMIN_PASSWORD`, `config.rs:702`, R1007 et autres : règle distincte, « ne change pas ») ; L2 (ordre alphabétique
   des exemples JSON) ; L3 (`setup.rs:100-111` cité) ; L4 (AC-6 : « store inchangé ») ; L5 (prémisse de Q1 corrigée, D4) ;
   L6 (recomptage des marqueurs secondaires : maximum R1268, R1269 libre). Passe P2 complète (Sonnet) à lancer.
+- 2026-12-12 : **validation, passe P2** (complète, Sonnet, contexte frais ; rapport `kesh-gate-logs/fix2069/validation-P2.md`) :
+  0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW (+ L5 sans conséquence). **Remédiation** : M1 (section « Recoupement avec la story 2067 »
+  et règle d'intégration : garder les deux champs, recompter « six » ou « sept », ordre alphabétique ; point aux Dev Notes) ;
+  L1 (`crates/kesh-api/README.md:153-157` à l'inventaire, « change », décrit faux) ; L2 (R1269 pour la ligne du tableau, R1285
+  pour l'angle mort de D4, à revérifier ; R1269 et R1285 libres au 2026-12-12 sur toutes les branches distantes, maximum R1268) ;
+  L3 (T8 contrôle le `.tex`, le PDF se régénère à la release) ; L4 (test « store initial à 12 » isolé) ; L5 (T4-bis s'appuie sur
+  `root-layout-session.test.ts`). Passe ciblée sur ce commit à lancer (modèle différent de Sonnet).
