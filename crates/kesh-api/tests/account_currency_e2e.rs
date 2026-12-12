@@ -405,6 +405,66 @@ async fn sous_compte_refuse_sous_un_compte_en_devise_mouvemente(pool: MySqlPool)
     assert_eq!(crees, 0);
 }
 
+/// #1437 (jumeau) : le même refus, par `PUT`, sous un compte en devise
+/// mouvementé **déjà** compte de groupe (posé en SQL) — le message ne dit pas
+/// qu'il le « deviendrait » ; rien n'est écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_parent_en_devise_mouvemente_deja_non_imputable_message_exact(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    multi(&pool, &ctx).await;
+    let id = compte(&pool, ctx.s.company_id, "1020", "Asset", Some("USD")).await;
+    let je: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, journal, description) \
+         VALUES (?, ?, 1, '2026-06-01', 'Banque', 'test') RETURNING id",
+    )
+    .bind(ctx.s.company_id)
+    .bind(ctx.s.fiscal_year_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit) \
+         VALUES (?, ?, 1, 10, 0)",
+    )
+    .bind(je)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let premier = compte(&pool, ctx.s.company_id, "1021", "Asset", Some("USD")).await;
+    sqlx::query("UPDATE accounts SET parent_id = ? WHERE id = ?")
+        .bind(id)
+        .bind(premier)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let autre = compte(&pool, ctx.s.company_id, "1030", "Asset", None).await;
+    let (st, e) = modifier(&pool, &ctx, autre, json!({ "parentId": id })).await;
+    assert_eq!(
+        (st, code(&e)),
+        (409, "ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES"),
+        "{e}"
+    );
+    assert_eq!(
+        e["error"]["message"],
+        "Le compte 1020 est tenu en USD et porte des écritures : il ne reçoit pas de \
+         sous-compte, car un compte de groupe n’est pas imputable et la réévaluation de \
+         fin d’exercice ne pourrait plus corriger ce solde. Créez plutôt un compte voisin.",
+        "{e}"
+    );
+    let parent: Option<i64> = sqlx::query_scalar("SELECT parent_id FROM accounts WHERE id = ?")
+        .bind(autre)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(parent, None, "rien n'est écrit");
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn devise_refusee_sur_un_compte_employe_en_chf(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -422,6 +482,52 @@ async fn devise_refusee_sur_un_compte_employe_en_chf(pool: MySqlPool) {
         e["error"]["details"],
         json!({ "site": "invoiceSettings", "setting": "revenue" })
     );
+}
+
+/// Story 94-6 (#1708, D6, refus 1) — une **devise** posée sur le compte de gains, puis sur le
+/// compte de conversion de la société, est refusée : `409 ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT`,
+/// `details == { designation }`, rien n'est écrit (le compte reste en CHF, sa `version` ne
+/// bouge pas). Le montage lit d'abord le compte en CHF (société multi-devises : le refus ne
+/// vient pas de `MULTI_CURRENCY_DISABLED`). Même mappage que `compte_de_difference_garde_par_l_api`,
+/// qui ne joue pas la devise ; le test apporte que `PUT /accounts/{id}` atteint la garde pour
+/// une devise. Mutation M18 (`currency_posed` → `false`, `accounts.rs`) : **rouge partagé**
+/// avec `account_currency_repository.rs` (gains, conversion, pertes), sans rouge propre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn devise_refusee_sur_un_compte_de_difference_de_change(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (gain, _perte, transit) = multi(&pool, &ctx).await;
+    let multi_devises: bool =
+        sqlx::query_scalar("SELECT multi_currency_enabled FROM companies WHERE id = ?")
+            .bind(ctx.s.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(multi_devises, "montage : société multi-devises");
+
+    for (id, designation) in [(gain, "gain"), (transit, "transit")] {
+        let (devise, version): (Option<String>, i32) =
+            sqlx::query_as("SELECT currency, version FROM accounts WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(devise, None, "montage : {designation} en CHF avant le PUT");
+
+        let (st, e) = modifier(&pool, &ctx, id, json!({ "currency": "EUR" })).await;
+        assert_eq!(
+            (st, code(&e)),
+            (409, "ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT"),
+            "{e}"
+        );
+        assert_eq!(e["error"]["details"], json!({ "designation": designation }));
+        let apres: (Option<String>, i32) =
+            sqlx::query_as("SELECT currency, version FROM accounts WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(apres, (None, version), "rien n'est écrit sur {designation}");
+    }
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -625,4 +731,40 @@ async fn un_compte_en_devise_n_est_designable_nulle_part(pool: MySqlPool) {
     // Rôle posé sur un compte en devise.
     let (st, e) = modifier(&pool, &ctx, banque_usd, json!({ "role": "Receivable" })).await;
     assert_eq!((st, code(&e)), (400, "ACCOUNT_IN_FOREIGN_CURRENCY"), "{e}");
+}
+
+/// Story 67-1a, revue P1 (M-2), AC 12 — le compte de produit des frais de rappel ne
+/// passe pas en devise **par l'API** : 409 `ACCOUNT_CURRENCY_IN_USE`, qui le nomme
+/// (`dunningFeeIncome`), compte inchangé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn devise_refusee_sur_le_compte_des_frais_de_rappel(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    multi(&pool, &ctx).await;
+    let frais = compte(&pool, ctx.s.company_id, "3490", "Revenue", None).await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(frais)
+    .bind(ctx.s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, e) = modifier(&pool, &ctx, frais, json!({ "currency": "EUR" })).await;
+    assert_eq!((st, code(&e)), (409, "ACCOUNT_CURRENCY_IN_USE"), "{e}");
+    assert_eq!(
+        e["error"]["details"],
+        json!({ "site": "invoiceSettings", "setting": "dunningFeeIncome" })
+    );
+    let devise: Option<String> = sqlx::query_scalar("SELECT currency FROM accounts WHERE id = ?")
+        .bind(frais)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(devise, None, "le compte reste en francs");
 }

@@ -172,18 +172,18 @@ pub struct InvoicePdfData {
 /// Les montants d'un rappel (Story 25-4-b2, #416), **déjà calculés et arrondis**
 /// par l'appelant — le crate reste présentationnel.
 ///
-/// ⛔ La QR du rappel porte `amount_due`, jamais `total` ni `amount_due + fees` :
-/// les frais ne sont pas comptabilisés, un virement qui les inclurait serait
-/// refusé comme trop-perçu. C'est à l'appelant de passer ce même montant dans
-/// `QrBillData::amount`.
+/// La QR du rappel porte `amount_due + fees` (Story 67-1a, D10) : les frais non
+/// encaissés s'encaissent avec le reste dû, l'excédent allant au produit des frais.
+/// C'est à l'appelant de passer ce montant dans `QrBillData::amount`.
 #[derive(Debug, Clone)]
 pub struct ReminderPdf {
     /// Total des règlements enregistrés. Nul ⇒ les lignes « déjà réglé » et
     /// « reste à payer » ne s'affichent pas : le total **est** le reste.
     pub amount_settled: Decimal,
-    /// Reste dû, arrondi au centime — le montant de la QR.
+    /// Reste dû, arrondi au centime.
     pub amount_due: Decimal,
-    /// Frais de rappel cumulés. Nuls ⇒ ni ligne de frais, ni mention.
+    /// Frais de rappel non encaissés, compris dans la QR. Nuls ⇒ ni ligne de
+    /// frais, ni mention.
     pub fees: Decimal,
 }
 
@@ -394,6 +394,11 @@ const DEFAULT_EN: &[&str] = &[
     "Already paid",
     "Amount due",
     "Reminder fees",
+    // ⚠️ Story 67-1a (D10) : depuis la v0.24.0, la QR d'un rappel COMPREND les frais
+    // non encaissés, et les quatre catalogues de `kesh-i18n` le disent. Ce repli
+    // anglais, que la production ne lit pas (elle passe toujours le catalogue),
+    // garde l'ancienne phrase : le scénario S5 de `tests/rendu_avant_apres.rs` est
+    // une référence gelée qui la contient ; la changer demande une nouvelle capture.
     "Reminder fees are not included in the payment slip.",
     "Rounding",
     // Story 66-1a (#1771) — MÊME POSITION que la dernière de `I18N_KEYS`.
@@ -406,6 +411,15 @@ pub enum QrBillError {
     InvalidIban(String),
     #[error("QR-IBAN invalide: {0}")]
     InvalidQrIban(String),
+    /// IBAN **bien formé** d'un pays que la QR-facture n'admet pas (seuls CH et LI
+    /// le sont, SIX 2.2). Porte le code pays. Distinct de [`Self::InvalidIban`] :
+    /// l'IBAN n'est pas « invalide », il n'est pas admis ici (#1102).
+    #[error("IBAN d'un pays non admis: {0} (CH/LI uniquement)")]
+    IbanPaysNonAdmis(String),
+    /// QR-IBAN (IID 30000-31999) fourni sans référence QRR : combinaison interdite
+    /// par SIX 2.2 §3.3. Distinct de [`Self::InvalidIban`] (#1102).
+    #[error("QR-IBAN fourni sans référence QRR — combinaison interdite SIX §3.3")]
+    QrIbanSansReference,
     #[error("Référence QRR invalide: {0}")]
     InvalidQrr(String),
     #[error("Champ {field} trop long (max {max}, got {got})")]

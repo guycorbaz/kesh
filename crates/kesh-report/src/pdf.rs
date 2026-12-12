@@ -217,6 +217,11 @@ pub struct SectionLabels {
     /// « (solde propre) » — suffixe de la ligne du solde propre d'un groupe
     /// qui porte des écritures.
     pub grouped_own_suffix: String,
+    /// « (comptes seuls) » — suffixe d'une ligne qui porte le montant d'un
+    /// groupe dans la section Capitaux propres du bilan (Story 74-3, #1827) :
+    /// ce montant ne somme que les comptes, les lignes calculées s'ajoutant
+    /// après lui jusqu'au total des capitaux propres.
+    pub grouped_accounts_only_suffix: String,
 }
 
 impl SectionLabels {
@@ -285,6 +290,7 @@ impl SectionLabels {
             grouped_manual_detail: "détail ajusté à la main".into(),
             grouped_subtotal_prefix: "Total".into(),
             grouped_own_suffix: "(solde propre)".into(),
+            grouped_accounts_only_suffix: crate::groupes::SUFFIXE_COMPTES_SEULS.into(),
         }
     }
 
@@ -424,6 +430,27 @@ fn truncate_with_ellipsis(s: &str, max: usize) -> String {
     out
 }
 
+/// Le titre d'un rapport par compte analytique : « <libellé> — <code> <nom> »,
+/// dont seul le **nom** est abrégé (d'un « … ») pour que la ligne, écrite en
+/// gras à 12 pt, tienne dans la largeur utile : le nom d'un compte analytique
+/// admet 150 caractères (#1212).
+fn titre_de_rapport_analytique(
+    libelle: &str,
+    projet: &crate::project_report::ProjectInfo,
+) -> String {
+    let largeur_utile = PAGE_WIDTH_MM - MARGIN_LEFT_MM - MARGIN_RIGHT_MM;
+    let compose = |nom: &str| format!("{libelle} — {} {nom}", projet.code);
+    let mut place = projet.name.chars().count();
+    loop {
+        let nom = truncate_with_ellipsis(&projet.name, place);
+        let titre = compose(&nom);
+        if place <= 1 || largeur_mm(&titre, 12.0, true) <= largeur_utile {
+            return titre;
+        }
+        place -= 1;
+    }
+}
+
 /// « <texte> <suffixe> » en `max` caractères au plus, le **suffixe gardé
 /// entier** : seul `texte` est abrégé d'un « … ». Sert à la ligne « solde
 /// propre » d'un rapport groupé (Story 46-7, relevé de la revue P2 de la
@@ -466,6 +493,10 @@ struct PdfBuilder {
     /// finalisation, et le gabarit ASCII écrit à sa place par printpdf : voir
     /// [`title_placeholder`].
     title_fix: Option<(String, String)>,
+    /// Libellés (devise, devise principale) des deux colonnes de montant d'un
+    /// rapport multi-devises : `new_page` les redessine en tête de chaque page
+    /// suivante (#1421). `None` : rien à répéter.
+    en_tete_devises: Option<(String, String)>,
 }
 
 impl PdfBuilder {
@@ -488,6 +519,7 @@ impl PdfBuilder {
             cursor_y: PAGE_HEIGHT_MM - MARGIN_TOP_MM,
             current_page_idx: 0,
             title_fix,
+            en_tete_devises: None,
         })
     }
 
@@ -497,7 +529,8 @@ impl PdfBuilder {
     }
 
     /// Ajoute une nouvelle page A4 et reset le curseur. Le caller est responsable
-    /// de redessiner le header condensé si nécessaire.
+    /// de redessiner le header condensé si nécessaire ; l'en-tête des colonnes
+    /// de devise d'un rapport multi-devises, lui, se redessine ici (#1421).
     fn new_page(&mut self) {
         let page_num = self.pages.len() + 1;
         let (page_idx, layer_idx) = self.doc.add_page(
@@ -508,6 +541,20 @@ impl PdfBuilder {
         self.pages.push((page_idx, layer_idx));
         self.current_page_idx = self.pages.len() - 1;
         self.cursor_y = PAGE_HEIGHT_MM - MARGIN_TOP_MM;
+        if self.en_tete_devises.is_some() {
+            self.draw_en_tete_devises();
+        }
+    }
+
+    /// Écrit les deux en-têtes de colonnes de devise à la position courante,
+    /// alignés à droite comme elles, puis une ligne d'espace.
+    fn draw_en_tete_devises(&mut self) {
+        let Some((devise, base)) = self.en_tete_devises.clone() else {
+            return;
+        };
+        self.write_right(&devise, FONT_SIZE_PT, true, FX_AMOUNT_RIGHT_MM);
+        self.write_right(&base, FONT_SIZE_PT, true, AMOUNT_RIGHT_MM);
+        self.cursor_y -= LINE_HEIGHT_MM;
     }
 
     /// Vérifie si une nouvelle ligne tient sur la page courante ; sinon ajoute
@@ -717,7 +764,7 @@ fn draw_header_with(
     // Période (taille 10)
     builder.write_line(
         &format!(
-            "{} : {} → {}",
+            "{} : {} – {}",
             ctx.section_labels.header_period,
             format_swiss_date(period_start),
             format_swiss_date(period_end)
@@ -776,17 +823,12 @@ const ACCOUNT_NAME_MAX_CHARS_FX: usize = 34;
 /// alignés à droite comme elles — « Devise » sur les soldes en devise, « CHF »
 /// sur les soldes en devise principale —, dessinés seulement si le rapport
 /// contient un compte en devise : un rapport mono-devise n'a qu'une colonne de
-/// montant et garde son rendu.
+/// montant et garde son rendu. Les libellés sont gardés par le bâtisseur, qui
+/// redessine l'en-tête en tête de chaque page suivante (#1421).
 fn draw_currency_columns_header(builder: &mut PdfBuilder, ctx: &PdfContext) {
     let l = &ctx.section_labels;
-    builder.write_right(
-        &l.col_foreign_currency,
-        FONT_SIZE_PT,
-        true,
-        FX_AMOUNT_RIGHT_MM,
-    );
-    builder.write_right(&l.col_base_currency, FONT_SIZE_PT, true, AMOUNT_RIGHT_MM);
-    builder.cursor_y -= LINE_HEIGHT_MM;
+    builder.en_tete_devises = Some((l.col_foreign_currency.clone(), l.col_base_currency.clone()));
+    builder.draw_en_tete_devises();
 }
 
 /// Vrai si l'un des comptes porte une devise (Story 37-4) : le rapport montre
@@ -882,7 +924,8 @@ pub fn render_balance_sheet_pdf(
 /// [`render_balance_sheet_pdf`], à l'identique (AC-2). En-tête, totaux, lignes
 /// calculées et équation sont ceux du rendu à plat ; seuls les montants sont
 /// arrondis au centime avant d'être écrits ([`format_swiss_amount`],
-/// AC-6).
+/// AC-6). Dans la section Capitaux propres, une ligne qui porte le montant
+/// d'un groupe se lit « … (comptes seuls) » (Story 74-3).
 pub fn render_grouped_balance_sheet_pdf(
     report: &AvecGroupes<BalanceSheet, SectionsBilan>,
     ctx: &PdfContext,
@@ -932,7 +975,7 @@ fn rendre_bilan_pdf(
             .assets
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.assets, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.assets, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -947,7 +990,7 @@ fn rendre_bilan_pdf(
             .liabilities
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.liabilities, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.liabilities, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -964,7 +1007,7 @@ fn rendre_bilan_pdf(
     builder.write_line(&ctx.section_labels.equity, FONT_SIZE_PT, true, 0.0);
     match groupes {
         None => draw_equity_by_role(&mut builder, ctx, &bs.equity),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.equity, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.equity, g, true),
     }
     // « Résultat reporté (calculé) » omise à zéro (`shows_retained_earnings_line`,
     // correctif fix-bilan-resultat-reporte) ; « Résultat de l'exercice » toujours.
@@ -1111,7 +1154,7 @@ fn rendre_resultat_pdf(
             .revenues
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.revenues, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.revenues, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -1126,7 +1169,7 @@ fn rendre_resultat_pdf(
             .expenses
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.expenses, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.expenses, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -1294,7 +1337,9 @@ fn any_foreign_grouped<'a>(lignes: impl IntoIterator<Item = &'a LigneRapport>) -
 struct LibelleGroupe {
     /// Numéro du compte (absent d'une ligne de sous-total).
     numero: Option<String>,
-    /// Le libellé : le nom, « Total <nom> » ou « <nom> (solde propre) ».
+    /// Le libellé : le nom, « Total <nom> » ou « <nom> (solde propre) » ;
+    /// dans la section Capitaux propres du bilan, le montant d'un groupe
+    /// suffixé « (comptes seuls) » (Story 74-3).
     texte: String,
     /// Gras : un groupe et son sous-total.
     gras: bool,
@@ -1319,6 +1364,12 @@ impl LibelleGroupe {
     ///   ([`truncate_keeping_suffix`]) ;
     /// - `Compte` comme un compte du rendu à plat.
     ///
+    /// `comptes_seuls` (Story 74-3, la seule section Capitaux propres du
+    /// bilan) : une ligne qui porte le montant d'un groupe
+    /// ([`LigneGroupeeAffichee::porte_montant_de_groupe`]) prend le suffixe
+    /// « (comptes seuls) », gardé entier à la troncature comme « (solde
+    /// propre) ».
+    ///
     /// Le texte est tronqué à la limite du `gabarit` ([`Gabarit::limite`]) ;
     /// une ligne sans numéro — un sous-total, ou un numéro vide — prend le
     /// départ et la longueur des lignes sans numéro du gabarit.
@@ -1327,6 +1378,7 @@ impl LibelleGroupe {
         position: PositionSousTotal,
         gabarit: Gabarit,
         labels: &SectionLabels,
+        comptes_seuls: bool,
     ) -> Self {
         let (numero, nom, depth) = (l.numero(), l.nom(), l.profondeur());
         let (numero, texte, suffixe, gras) = match l.genre() {
@@ -1344,6 +1396,11 @@ impl LibelleGroupe {
                 false,
             ),
             GenreLigne::Compte => (Some(numero), nom.to_string(), None, false),
+        };
+        let suffixe = if comptes_seuls && l.porte_montant_de_groupe(position) {
+            Some(labels.grouped_accounts_only_suffix.as_str())
+        } else {
+            suffixe
         };
         let numero = numero.filter(|n| !n.is_empty());
         let avec_numero = numero.is_some();
@@ -1398,11 +1455,16 @@ fn lignes_liees(l: &impl LigneGroupeeAffichee) -> f32 {
 /// Les lignes groupées d'une section du bilan ou du compte de résultat, dans
 /// l'ordre reçu (Story 46-3, AC-3) : libellé ([`LibelleGroupe`]), puis, si la
 /// ligne porte son montant, le solde en devise et le solde arrondis au centime.
+///
+/// `comptes_seuls` n'est vrai qu'à la section Capitaux propres du bilan
+/// (Story 74-3) : une ligne qui porte le montant d'un groupe y prend le suffixe
+/// « (comptes seuls) » ([`LibelleGroupe::de`]).
 fn draw_grouped_rows(
     builder: &mut PdfBuilder,
     ctx: &PdfContext,
     lignes: &[LigneRapport],
     g: &Grouping,
+    comptes_seuls: bool,
 ) {
     for ligne in lignes {
         let fx = ligne.devise();
@@ -1411,6 +1473,7 @@ fn draw_grouped_rows(
             g.subtotal_position,
             Gabarit::bilan(fx.is_some()),
             &ctx.section_labels,
+            comptes_seuls,
         );
         libelle.dessiner(builder, lignes_liees(ligne));
         if libelle.montant {
@@ -1696,7 +1759,7 @@ fn draw_tb_grouped_rows(
     g: &Grouping,
 ) {
     for ligne in lignes {
-        let libelle = LibelleGroupe::de(ligne, g.subtotal_position, Gabarit::BALANCE, l);
+        let libelle = LibelleGroupe::de(ligne, g.subtotal_position, Gabarit::BALANCE, l, false);
         let fx = ligne.devise().filter(|_| libelle.montant);
         // La seconde ligne en devise reste sur la page de sa ligne.
         let liees = if fx.is_some() {
@@ -1731,6 +1794,14 @@ fn draw_tb_grouped_rows(
 /// plus de 90 mm à l'intitulé du compte, qui commence à 45 mm.
 const JR_DEBIT_RIGHT_MM: f32 = AMOUNT_RIGHT_MM - 35.0;
 const JR_CREDIT_RIGHT_MM: f32 = AMOUNT_RIGHT_MM;
+
+/// Longueur maximale de l'intitulé d'un compte dans le PDF des journaux : il
+/// part à 45 mm et doit finir avant le début du plus long débit (99'999'999.99,
+/// environ 138 mm en police maigre). 27 capitales `W` (3,33 mm à 10 pt) tiennent
+/// dans 90 mm ; le `W` n'est pas le pire cas (`@` 1015, `Æ`, `Œ`, `—`, `…`, `™`
+/// 1000, contre 944 pour `W`, en millièmes d'em), mais 27 de ces signes dans un
+/// intitulé de compte ne se rencontrent pas (#1425).
+const JR_NAME_MAX_CHARS: usize = 27;
 
 /// Génère le PDF des journaux — 5 sections fixes ou 1 section filtrée (AC #6, #7).
 pub fn render_journal_report_pdf(
@@ -1793,7 +1864,7 @@ pub fn render_journal_report_pdf(
                     &builder.font,
                 );
                 layer.use_text(
-                    &line.account_name,
+                    truncate_with_ellipsis(&line.account_name, JR_NAME_MAX_CHARS),
                     FONT_SIZE_PT,
                     Mm(MARGIN_LEFT_MM + 30.0),
                     Mm(y),
@@ -2122,10 +2193,7 @@ pub fn render_project_expenses_pdf(
     // En-tête : company + titre + projet + période (une ligne libre chacun).
     builder.write_line(&ctx.company_name, FONT_SIZE_HEADER_PT, true, 0.0);
     builder.write_line(
-        &format!(
-            "{} — {} {}",
-            labels.title, report.project.code, report.project.name
-        ),
+        &titre_de_rapport_analytique(&labels.title, &report.project),
         12.0,
         true,
         0.0,
@@ -2150,7 +2218,7 @@ pub fn render_project_expenses_pdf(
         let section_title = if section.is_root {
             format!("{} {}", section.project.code, section.project.name)
         } else {
-            format!("  ↳ {} {}", section.project.code, section.project.name)
+            format!("  > {} {}", section.project.code, section.project.name)
         };
         builder.write_line(&section_title, FONT_SIZE_PT, true, 0.0);
         for row in &section.rows {
@@ -2265,10 +2333,7 @@ pub fn render_project_return_pdf(
 
     builder.write_line(&ctx.company_name, FONT_SIZE_HEADER_PT, true, 0.0);
     builder.write_line(
-        &format!(
-            "{} — {} {}",
-            labels.title, report.project.code, report.project.name
-        ),
+        &titre_de_rapport_analytique(&labels.title, &report.project),
         12.0,
         true,
         0.0,
@@ -2305,7 +2370,7 @@ pub fn render_project_return_pdf(
         let label = if section.is_root {
             format!("{} {}", section.project.code, section.project.name)
         } else {
-            format!("  ↳ {} {}", section.project.code, section.project.name)
+            format!("  > {} {}", section.project.code, section.project.name)
         };
         draw_return_row(
             &mut builder,
@@ -2386,7 +2451,7 @@ fn draw_ledger_account_header(
         title.push_str(&format!(" ({})", l.ledger_archived));
     }
     if section.unnatural_balance {
-        title.push_str(&format!("  ⚠ {}", l.ledger_unnatural));
+        title.push_str(&format!("  ! {}", l.ledger_unnatural));
     }
     // Story 37-4 : la devise d'un compte en devise, dès le bandeau.
     if let Some(cur) = &section.currency {
@@ -2738,6 +2803,7 @@ mod tests {
                     role: None,
                     currency: None,
                     balance_currency: None,
+                    mirror_of: Vec::new(),
                 }]
             },
             liabilities: if empty {
@@ -2753,6 +2819,7 @@ mod tests {
                     role: None,
                     currency: None,
                     balance_currency: None,
+                    mirror_of: Vec::new(),
                 }]
             },
             equity: vec![],
@@ -2781,6 +2848,7 @@ mod tests {
                     role: None,
                     currency: None,
                     balance_currency: None,
+                    mirror_of: Vec::new(),
                 }]
             },
             expenses: if empty {
@@ -2796,6 +2864,7 @@ mod tests {
                     role: None,
                     currency: None,
                     balance_currency: None,
+                    mirror_of: Vec::new(),
                 }]
             },
             total_revenues: if empty { Decimal::ZERO } else { dec!(2000) },
@@ -2970,6 +3039,7 @@ mod tests {
             role: Some(role),
             currency: None,
             balance_currency: None,
+            mirror_of: Vec::new(),
         };
         // 120 comptes EquityOther + 1 EquityCapital → 2 groupes de rôle, > 1 page A4.
         let mut equity: Vec<AccountBalance> = vec![eq(0, AccountRole::EquityCapital)];
@@ -3338,6 +3408,7 @@ mod tests {
             open: None,
             active: Some(true),
             role: None,
+            mirror_of: Vec::new(),
         };
         for gabarit in [
             Gabarit::bilan(false),
@@ -3351,6 +3422,7 @@ mod tests {
                     PositionSousTotal::Titre,
                     gabarit,
                     &labels,
+                    false,
                 );
                 assert_eq!(propre.texte.chars().count(), limite, "{}", propre.texte);
                 if limite > "(solde propre)".len() + 1 {
@@ -3369,6 +3441,7 @@ mod tests {
                     PositionSousTotal::Titre,
                     gabarit,
                     &labels,
+                    false,
                 );
                 assert_eq!(compte.texte, truncate_with_ellipsis(nom, limite));
             }
@@ -3401,6 +3474,7 @@ mod tests {
                 role: None,
                 currency: None,
                 balance_currency: None,
+                mirror_of: Vec::new(),
             });
             liabilities.push(AccountBalance {
                 account_id: 500 + i as i64,
@@ -3412,6 +3486,7 @@ mod tests {
                 role: None,
                 currency: None,
                 balance_currency: None,
+                mirror_of: Vec::new(),
             });
         }
         let bs = BalanceSheet {
@@ -3601,6 +3676,7 @@ mod tests {
                 unnatural_balance: false,
                 fiscal_year_breaks: vec![],
                 line_count: n,
+                offset: 0,
                 currency: None,
                 opening_currency: None,
                 total_debit_currency: None,
@@ -3840,6 +3916,7 @@ mod tests {
             role: None,
             currency: cur.map(String::from),
             balance_currency: cur.map(|_| dec!(110)),
+            mirror_of: Vec::new(),
         };
         let bs = BalanceSheet {
             assets: vec![compte(20, Some("USD")), compte(21, None)],
@@ -4107,6 +4184,7 @@ mod tests {
             role: None,
             currency: Some(cur.into()),
             balance_currency: Some(fx),
+            mirror_of: Vec::new(),
         };
         bs.assets
             .push(compte("1030", dec!(4.67), "EUR", dec!(4.92)));
@@ -4512,6 +4590,203 @@ mod tests {
                 "Total Actifs circulants 16.01",
                 "14 Immobilisations 300.00",
             ]
+        );
+    }
+
+    /// Les lignes de texte du PDF groupé du bilan à fonds propres groupés
+    /// (Story 74-3).
+    fn lignes_fonds_propres(
+        avec_dette: bool,
+        nom_28: &str,
+        o: &crate::groupes::OptionsGroupes,
+    ) -> Vec<String> {
+        let env = crate::essai_groupes::bilan_fonds_propres(avec_dette, nom_28, o);
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        crate::texte_pdf::lignes(&render_grouped_balance_sheet_pdf(&env, &ctx).unwrap())
+    }
+
+    /// Story 74-3 (#1827), AC-1, AC-5 — sous-totaux en pied : le sous-total du
+    /// groupe des fonds propres se lit « Total <nom> (comptes seuls) », le
+    /// titre ouvert reste nu ; les lignes calculées puis le vrai total suivent.
+    /// Les sous-totaux des Actifs et des Passifs restent « Total <nom> » (AC-4).
+    #[test]
+    fn bilan_groupe_fonds_propres_en_pied_comptes_seuls() {
+        let l = lignes_fonds_propres(
+            true,
+            "Capitaux propres",
+            &options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[]),
+        );
+        assert_eq!(
+            entre(&l, "Capitaux propres", "Total capitaux propres"),
+            vec![
+                "28 Capitaux propres",
+                "2800 Capital social 100.00",
+                "2970 Report 10.00",
+                "Total Capitaux propres (comptes seuls) 110.00",
+                "Résultat reporté (calculé) 5.00",
+                "Résultat de l'exercice -3.00",
+            ]
+        );
+        assert!(
+            l.contains(&"Total capitaux propres 112.00".to_string()),
+            "{l:?}"
+        );
+        assert_eq!(
+            entre(&l, "Passifs", "Total passifs"),
+            vec!["20 Dettes", "2000 Fournisseurs 40.00", "Total Dettes 40.00"]
+        );
+        assert_eq!(
+            l.iter().filter(|x| x.contains("(comptes seuls)")).count(),
+            1,
+            "{l:?}"
+        );
+    }
+
+    /// Story 74-3, AC-2, AC-5 — sur le titre, ou groupe fermé : le titre du
+    /// groupe des fonds propres, qui porte le montant, se lit « <nom> (comptes
+    /// seuls) ».
+    #[test]
+    fn bilan_groupe_fonds_propres_sur_le_titre_et_ferme() {
+        for o in [
+            options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]),
+            options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[28]),
+            options(NiveauDetail::Niveau(1), PositionSousTotal::Pied, &[], &[]),
+        ] {
+            let l = lignes_fonds_propres(true, "Capitaux propres", &o);
+            let section = entre(&l, "Capitaux propres", "Total capitaux propres");
+            assert_eq!(
+                section[0], "28 Capitaux propres (comptes seuls) 110.00",
+                "{o:?} : {section:?}"
+            );
+            assert!(
+                !l.iter()
+                    .any(|x| x.starts_with("Total Dettes (comptes seuls)")
+                        || x.starts_with("20 Dettes (comptes seuls)")),
+                "{l:?}"
+            );
+        }
+    }
+
+    /// Story 74-3, AC-3 — sans dette, `2 Passifs` n'est pas dissous et devient
+    /// la racine des fonds propres : son pied et celui de `28` (profondeur 2)
+    /// portent tous deux « (comptes seuls) ».
+    #[test]
+    fn bilan_groupe_fonds_propres_sans_dette_a_toute_profondeur() {
+        let l = lignes_fonds_propres(
+            false,
+            "Capitaux propres",
+            &options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[]),
+        );
+        assert_eq!(
+            entre(&l, "Capitaux propres", "Total capitaux propres"),
+            vec![
+                "2 Passifs",
+                "28 Capitaux propres",
+                "2800 Capital social 100.00",
+                "2970 Report 10.00",
+                "Total Capitaux propres (comptes seuls) 110.00",
+                "Total Passifs (comptes seuls) 110.00",
+                "Résultat reporté (calculé) 5.00",
+                "Résultat de l'exercice -3.00",
+            ]
+        );
+    }
+
+    /// Story 74-3, AC-5 — un nom de groupe démesuré s'abrège avant
+    /// « (comptes seuls) », qui reste entier, sur une ligne en CHF comme sur une
+    /// ligne en devise (limite plus courte) ; un titre de groupe de même.
+    #[test]
+    fn libelle_comptes_seuls_garde_son_suffixe_a_la_troncature() {
+        let labels = SectionLabels::fr_ch_defaults();
+        let nom = "Capitaux propres et réserves libres de la société anonyme";
+        let ligne = |kind, open, devise: bool| LigneRapport {
+            kind,
+            depth: 1,
+            account_id: 28,
+            account_number: "28".into(),
+            account_name: nom.into(),
+            balance: dec!(1),
+            currency: devise.then(|| "USD".into()),
+            balance_currency: devise.then_some(dec!(1)),
+            open,
+            active: None,
+            role: None,
+            mirror_of: Vec::new(),
+        };
+        for devise in [false, true] {
+            let gabarit = Gabarit::bilan(devise);
+            let pied = LibelleGroupe::de(
+                &ligne(GenreLigne::SousTotal, None, devise),
+                PositionSousTotal::Pied,
+                gabarit,
+                &labels,
+                true,
+            );
+            assert_eq!(
+                pied.texte,
+                truncate_keeping_suffix(
+                    &format!("Total {nom}"),
+                    "(comptes seuls)",
+                    gabarit.limite(1, false)
+                )
+            );
+            assert!(pied.texte.ends_with("… (comptes seuls)"), "{}", pied.texte);
+            let titre = LibelleGroupe::de(
+                &ligne(GenreLigne::Groupe, Some(true), devise),
+                PositionSousTotal::Titre,
+                gabarit,
+                &labels,
+                true,
+            );
+            assert_eq!(
+                titre.texte,
+                truncate_keeping_suffix(nom, "(comptes seuls)", gabarit.limite(1, true))
+            );
+            assert!(
+                titre.texte.ends_with("… (comptes seuls)"),
+                "{}",
+                titre.texte
+            );
+            // Sans le drapeau (toute autre section) : aucun suffixe.
+            let nu = LibelleGroupe::de(
+                &ligne(GenreLigne::SousTotal, None, devise),
+                PositionSousTotal::Pied,
+                gabarit,
+                &labels,
+                false,
+            );
+            assert!(!nu.texte.contains("comptes seuls"), "{}", nu.texte);
+        }
+        // En devise, au premier niveau, « Total Capitaux propres (comptes
+        // seuls) » (38 caractères) s'abrège lui aussi, suffixe entier.
+        let court = LigneRapport {
+            account_name: "Capitaux propres".into(),
+            ..ligne(GenreLigne::SousTotal, None, true)
+        };
+        let t = LibelleGroupe::de(
+            &court,
+            PositionSousTotal::Pied,
+            Gabarit::bilan(true),
+            &labels,
+            true,
+        )
+        .texte;
+        assert_eq!(
+            t,
+            truncate_keeping_suffix(
+                "Total Capitaux propres",
+                "(comptes seuls)",
+                Gabarit::bilan(true).limite(1, false)
+            )
+        );
+        assert!(
+            t.ends_with("… (comptes seuls)"),
+            "abrégé, suffixe entier : {t}"
+        );
+        assert_eq!(
+            t.chars().count(),
+            Gabarit::bilan(true).limite(1, false),
+            "{t}"
         );
     }
 
@@ -5221,5 +5496,299 @@ mod tests {
         let texte = pdf_text(&render_trial_balance_pdf(&tb, &ctx).unwrap());
         assert!(texte.iter().any(|l| l == "10.01"), "{texte:?}");
         assert!(!texte.iter().any(|l| l == "10.00"), "{texte:?}");
+    }
+
+    // ------------------------------------------------------------------
+    // Story 71-3 — titres, en-tête de devise, symboles, intitulé du journal
+    // ------------------------------------------------------------------
+
+    /// Ce que `pdf_text` décode en Latin-1 pour les trois signes de WinAnsi
+    /// hors Latin-1 que ces tests rencontrent : `…` (0x85), `–` (0x96), `—` (0x97).
+    fn relu_winansi(t: &str) -> String {
+        t.replace('\u{85}', "…")
+            .replace('\u{96}', "–")
+            .replace('\u{97}', "—")
+    }
+
+    /// Les rapports analytiques portant un projet au nom de 150 caractères.
+    fn rapports_projet_nom_long() -> (
+        crate::project_report::ProjectExpensesReport,
+        crate::project_report::ProjectReturnReport,
+    ) {
+        use crate::project_report::{
+            ProjectExpensesReport, ProjectInfo, ProjectReturnReport, ProjectReturnTotals,
+        };
+        let projet = ProjectInfo {
+            id: 1,
+            code: "PROJ-ALPHA".into(),
+            name: "W".repeat(150),
+        };
+        (
+            ProjectExpensesReport {
+                report_type: "expenses".into(),
+                project: projet.clone(),
+                mode: "consolidated".into(),
+                period_label: "2026".into(),
+                sections: vec![],
+                grand_total: Decimal::ZERO,
+            },
+            ProjectReturnReport {
+                report_type: "return".into(),
+                project: projet,
+                mode: "consolidated".into(),
+                period_label: "2026".into(),
+                sections: vec![],
+                totals: ProjectReturnTotals {
+                    cout_investi: Decimal::ZERO,
+                    revenus: Decimal::ZERO,
+                    resultat_net: Decimal::ZERO,
+                    rendement_pct: None,
+                },
+            },
+        )
+    }
+
+    /// #1212 (AC1) — le titre des deux rapports analytiques tient dans la
+    /// largeur utile ; seul le nom est abrégé, le libellé et le code restent entiers.
+    #[test]
+    fn le_titre_d_un_rapport_analytique_tient_dans_la_page() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let (depenses, rendement) = rapports_projet_nom_long();
+        let l_dep = ProjectExpensesPdfLabels::default();
+        let l_ret = ProjectReturnPdfLabels::default();
+        let pdfs = [
+            (
+                l_dep.title.clone(),
+                render_project_expenses_pdf(&depenses, &ctx, &l_dep).unwrap(),
+            ),
+            (
+                l_ret.title.clone(),
+                render_project_return_pdf(&rendement, &ctx, &l_ret).unwrap(),
+            ),
+        ];
+        for (libelle, bytes) in pdfs {
+            let poses = pdf_poses(&bytes);
+            let titre = poses
+                .iter()
+                .find(|p| p.size == 12.0 && p.bold)
+                .expect("titre");
+            let texte = relu_winansi(&titre.text);
+            let fin = titre.x_mm + largeur_mm(&texte, 12.0, true);
+            assert!(
+                fin <= PAGE_WIDTH_MM - MARGIN_LEFT_MM + 0.01,
+                "{libelle} : le titre finit à {fin:.1} mm, hors de la page ({texte})"
+            );
+            assert!(
+                texte.starts_with(&format!("{libelle} — PROJ-ALPHA ")),
+                "{texte}"
+            );
+            assert!(texte.ends_with('…'), "{texte}");
+        }
+    }
+
+    /// Un bilan multi-devises d'assez de comptes pour tenir sur plusieurs pages.
+    fn bilan_multi_pages() -> BalanceSheet {
+        let mut bs = fixture_bs_multi();
+        for i in 0..120 {
+            bs.assets.push(AccountBalance {
+                account_id: 100 + i,
+                account_number: format!("{}", 1200 + i),
+                account_name: "Compte en devise".into(),
+                account_type: AccountType::Asset,
+                active: true,
+                balance: dec!(10),
+                role: None,
+                currency: Some("EUR".into()),
+                balance_currency: Some(dec!(9)),
+                mirror_of: Vec::new(),
+            });
+        }
+        bs
+    }
+
+    fn nombre_de_pages(bytes: &[u8]) -> usize {
+        lopdf::Document::load_mem(bytes).unwrap().get_pages().len()
+    }
+
+    /// #1421 (AC2) — « Devise » et « CHF » en tête de chaque page d'un bilan et
+    /// d'un compte de résultat multi-devises ; mono-devise, aucun.
+    #[test]
+    fn l_en_tete_de_devise_se_repete_a_chaque_page() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let compte_eur = |i: i64| AccountBalance {
+            account_id: 200 + i,
+            account_number: format!("{}", 3100 + i),
+            account_name: "Vente en devise".into(),
+            account_type: AccountType::Revenue,
+            active: true,
+            balance: dec!(10),
+            role: None,
+            currency: Some("EUR".into()),
+            balance_currency: Some(dec!(9)),
+            mirror_of: Vec::new(),
+        };
+        let mut is_ = fixture_is(false);
+        is_.revenues.extend((0..120).map(compte_eur));
+        for (nom, bytes) in [
+            (
+                "bilan",
+                render_balance_sheet_pdf(&bilan_multi_pages(), &ctx).unwrap(),
+            ),
+            ("résultat", render_income_statement_pdf(&is_, &ctx).unwrap()),
+        ] {
+            let pages = nombre_de_pages(&bytes);
+            assert!(pages >= 2, "{nom} : {pages} page(s)");
+            let t = pdf_text(&bytes);
+            for h in ["Devise", "CHF"] {
+                let n = t.iter().filter(|l| *l == h).count();
+                assert_eq!(n, pages, "{nom} : « {h} » {n} fois pour {pages} pages");
+            }
+        }
+        // Mono-devise sur plusieurs pages : aucun en-tête.
+        let mut mono = fixture_bs(false);
+        for i in 0..150 {
+            let mut c = mono.assets[0].clone();
+            c.account_id = 500 + i;
+            mono.assets.push(c);
+        }
+        let bytes = render_balance_sheet_pdf(&mono, &ctx).unwrap();
+        assert!(nombre_de_pages(&bytes) >= 2);
+        let t = pdf_text(&bytes);
+        assert!(
+            !t.iter().any(|l| l == "Devise" || l == "CHF"),
+            "mono : {t:?}"
+        );
+    }
+
+    /// Les caractères que sait écrire la police intégrée : ASCII, Latin-1 (sans
+    /// l'espace insécable U+00A0, que `lopdf` retire à l'écriture) et les
+    /// vingt-sept signes de 0x80 à 0x9F de WinAnsi (cp1252).
+    fn est_cp1252(c: char) -> bool {
+        const SPECIAUX: &str = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+        c.is_ascii() || ('\u{A1}'..='\u{FF}').contains(&c) || SPECIAUX.contains(c)
+    }
+
+    /// #1424, D6 (AC3) — le code de production de `pdf.rs` (hors commentaires et
+    /// hors tests) ne contient aucun caractère hors cp1252 : Helvetica intégrée
+    /// ne sait pas les écrire. Angles morts : les libellés des catalogues (#943) ;
+    /// sur la ligne de continuation d'une chaîne multiligne, un `//` (une URL) est
+    /// pris pour un commentaire et le reste de la ligne n'est pas contrôlé. Un
+    /// échappement `\u{…}` est refusé tel quel, faute de savoir le résoudre.
+    #[test]
+    fn le_code_de_production_de_pdf_ne_contient_que_du_cp1252() {
+        let source = include_str!("pdf.rs");
+        let fin = source
+            .find("#[cfg(test)]\nmod tests")
+            .expect("borne des tests");
+        let mut fautes = Vec::new();
+        for (n, ligne) in source[..fin].lines().enumerate() {
+            // On retire le commentaire de fin de ligne (un `//` hors guillemets).
+            let mut dans_chaine = false;
+            let mut echappe = false;
+            let mut garde = String::new();
+            let mut prec = ' ';
+            for c in ligne.chars() {
+                if !dans_chaine && c == '/' && prec == '/' {
+                    garde.pop();
+                    break;
+                }
+                if dans_chaine && !echappe && c == '"' {
+                    dans_chaine = false;
+                } else if !dans_chaine && c == '"' && prec != '\'' {
+                    dans_chaine = true;
+                }
+                echappe = dans_chaine && c == '\\' && !echappe;
+                garde.push(c);
+                prec = c;
+            }
+            if garde.contains("\\u{") {
+                fautes.push(format!("pdf.rs:{} : échappement \\u{{…}}", n + 1));
+            }
+            for c in garde.chars().filter(|c| !est_cp1252(*c)) {
+                fautes.push(format!("pdf.rs:{} : « {c} » (U+{:04X})", n + 1, c as u32));
+            }
+        }
+        assert!(fautes.is_empty(), "hors WinAnsi : {fautes:#?}");
+    }
+
+    /// #1424 (AC3) — la période, un sous-projet et le bandeau de solde inhabituel
+    /// se lisent avec `–` (0x96), `>` et `!`.
+    #[test]
+    fn les_trois_symboles_remplaces_se_lisent_en_winansi() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        // Période : l'octet brut 0x96 (`pdf_text` décode en Latin-1 : U+0096).
+        let t = pdf_text(&render_balance_sheet_pdf(&fixture_bs(false), &ctx).unwrap());
+        assert!(
+            t.iter()
+                .any(|l| l.ends_with("01.01.2026 \u{96} 31.12.2026")),
+            "période : {t:?}"
+        );
+        // Bandeau d'un compte au solde inhabituel.
+        let mut gl = ledger_with(3);
+        gl.sections[0].unnatural_balance = true;
+        let t = pdf_text(&render_general_ledger_pdf(&gl, &ctx).unwrap());
+        assert!(t.iter().any(|l| l.contains("  ! ")), "bandeau : {t:?}");
+        // Sous-projets des deux rapports.
+        use crate::project_report::{ProjectExpenseSection, ProjectInfo, ProjectReturnSection};
+        let enfant = || ProjectInfo {
+            id: 2,
+            code: "P2".into(),
+            name: "Enfant".into(),
+        };
+        let (mut depenses, mut rendement) = rapports_projet_nom_long();
+        depenses.sections = vec![ProjectExpenseSection {
+            project: enfant(),
+            is_root: false,
+            rows: vec![],
+            subtotal: Decimal::ZERO,
+        }];
+        rendement.sections = vec![ProjectReturnSection {
+            project: enfant(),
+            is_root: false,
+            cout_investi: Decimal::ZERO,
+            revenus: Decimal::ZERO,
+            resultat_net: Decimal::ZERO,
+            rendement_pct: None,
+        }];
+        for bytes in [
+            render_project_expenses_pdf(&depenses, &ctx, &ProjectExpensesPdfLabels::default())
+                .unwrap(),
+            render_project_return_pdf(&rendement, &ctx, &ProjectReturnPdfLabels::default())
+                .unwrap(),
+        ] {
+            let t = pdf_text(&bytes);
+            assert!(
+                t.iter().any(|l| l == "  > P2 Enfant"),
+                "sous-projet : {t:?}"
+            );
+        }
+    }
+
+    /// #1425 (AC4) — un intitulé de compte démesuré est abrégé : il finit avant
+    /// le bord gauche du plus long débit plausible, montants inchangés.
+    #[test]
+    fn l_intitule_d_un_compte_du_journal_ne_recouvre_pas_le_debit() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let mut jr = fixture_jr(false);
+        let capitales = "W".repeat(120);
+        jr.journals[0].entries[0].lines[0].account_name = capitales.clone();
+        jr.journals[0].entries[0].lines[0].debit = dec!(99999999.99);
+        let poses = pdf_poses(&render_journal_report_pdf(&jr, &ctx).unwrap());
+        let nom = poses
+            .iter()
+            .find(|p| p.text.starts_with("WWW"))
+            .expect("intitulé");
+        let texte = relu_winansi(&nom.text);
+        assert!(texte.ends_with('…'), "{texte}");
+        let debit = poses
+            .iter()
+            .find(|p| p.text == "99'999'999.99")
+            .expect("débit");
+        let fin = nom.x_mm + largeur_mm(&texte, FONT_SIZE_PT, false);
+        assert!(
+            fin <= debit.x_mm,
+            "l'intitulé finit à {fin:.1} mm, le débit commence à {:.1} mm",
+            debit.x_mm
+        );
     }
 }

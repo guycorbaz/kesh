@@ -65,7 +65,7 @@
 	<p class="text-sm text-text-muted" data-testid="invoice-edit-not-draft">
 		{invoice.status === 'cancelled'
 			? i18nMsg('invoice-edit-not-draft-cancelled', 'Cette facture est annulée : elle ne se modifie plus.')
-			: i18nMsg('invoice-edit-not-draft-validated', 'Cette facture est validée : elle ne se modifie plus.')}
+			: i18nMsg('invoice-edit-not-draft-validated', "Cette facture est validée : elle ne se modifie qu'après dévalidation, si rien ne la retient.")}
 	</p>
 	<a
 		class="mt-3 inline-block text-sm text-primary {LINK_UNDERLINE_CLASS}"

@@ -97,6 +97,26 @@ impl Decor {
 
     /// Story 48-12a (#975) — les brouillons de ce décor n'ont pas de numéro, et
     /// partagent date et montant : doublons probables (règle 2), créés **confirmés**.
+    /// Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`) fait
+    /// rougir seize des 28 cas de ce binaire, ceux qui créent deux brouillons de même date et
+    /// de même montant, sans numéro : validation_gives_the_first_number,
+    /// unvalidated_keeps_and_revalidated_takes_the_same_number,
+    /// the_counter_of_the_fiscal_year_is_read_under_lock,
+    /// format_change_and_renaming_bring_back_nothing,
+    /// the_counter_of_the_other_fiscal_year_is_read_under_lock,
+    /// settlement_label_falls_back_without_internal_number,
+    /// the_lettering_audit_carries_the_long_form,
+    /// purchase_and_settlement_labels_carry_the_internal_number,
+    /// concurrent_validations_give_distinct_numbers,
+    /// concurrent_validations_across_two_fiscal_years_of_a_year,
+    /// a_number_posed_outside_the_application_is_skipped_upward,
+    /// each_start_year_has_its_own_sequence, a_closed_fiscal_year_counts,
+    /// a_fiscal_year_created_later_follows_the_year, a_new_format_applies_to_numbers_to_come,
+    /// a_deleted_number_is_not_taken_by_the_other_fiscal_year. Les douze autres (dont
+    /// `a_refused_validation_consumes_nothing` et
+    /// `after_migration_the_highest_counter_of_the_year_rules`, qui créent deux brouillons à
+    /// des dates différentes) ne collisionnent pas. Tous les appels de cette fonction,
+    /// collision ou non, restent `Confirmed`.
     async fn creer(&self, pool: &MySqlPool, new: NewSupplierInvoice) -> SupplierInvoiceWithLines {
         supplier_invoices::create_draft_with_policy(
             pool,
@@ -569,7 +589,9 @@ async fn a_draft_creation_waits_for_a_validation_without_deadlock(pool: MySqlPoo
 
     let (pool2, nouvelle, user) = (pool.clone(), d.nouvelle(dans_a(), None), d.user());
     // Story 48-12a : sans numéro, même date et même montant que la facture validée en
-    // cours — un doublon probable, créé confirmé.
+    // cours — un doublon probable, créé confirmé. Story 94-6 (#1652) : relevé par exécution,
+    // la politique par défaut (`Refuse`) fait rougir ce cas, `a_draft_creation_waits_for_a_
+    // validation_without_deadlock`, et lui seul ; l'appel collisionne, il reste `Confirmed`.
     let creation = tokio::spawn(async move {
         supplier_invoices::create_draft_with_policy(
             &pool2,

@@ -23,9 +23,33 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 }));
 
 // Mock i18n util pour rendre déterministe.
-vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
-}));
+// Story 71-2b (D7, #1179) : pour la seule clé « description trop longue », le mock lit la valeur du
+// catalogue fr-CH (`messages.ftl`) et y substitue les arguments, comme `i18nMsg` avec le catalogue
+// chargé ; une copie en dur resterait vraie si le catalogue changeait.
+vi.mock('$lib/shared/utils/i18n.svelte', async () => {
+	const { readFileSync } = await import('node:fs');
+	const { resolve, dirname } = await import('node:path');
+	const { fileURLToPath } = await import('node:url');
+	// Relatif à CE fichier, non au répertoire de lancement de vitest (71-2b, revue P1 L7).
+	const ftl = readFileSync(
+		resolve(
+			dirname(fileURLToPath(import.meta.url)),
+			'../../../../../crates/kesh-i18n/locales/fr-CH/messages.ftl',
+		),
+		'utf-8',
+	);
+	const valeurCatalogue = (cle: string): string | null => {
+		const ligne = ftl.split('\n').find((l) => l.startsWith(`${cle} = `));
+		return ligne ? ligne.slice(cle.length + 3) : null;
+	};
+	return {
+		i18nMsg: (key: string, fallback: string, args?: Record<string, string | number>) => {
+			if (key !== 'reconciliation-manual-error-description-too-long') return fallback;
+			const brut = valeurCatalogue(key) ?? fallback;
+			return brut.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args?.[k] ?? ''));
+		},
+	};
+});
 
 // Story 58-6 (#1080, D6) : l'original, enveloppé d'un espion — les autres tests du fichier gardent
 // le comportement réel (`clearAllMocks` garde l'implémentation d'un `vi.fn(original)`).
@@ -275,7 +299,7 @@ describe('ManualMatchModal — la liste des contreparties (Story 15-6d, Story 34
 			bankLedgerAccountId,
 			onSuccess: () => {},
 		});
-		await fireEvent.focus(getByRole('textbox', { name: 'Compte' }));
+		await fireEvent.focus(getByRole('textbox', { name: 'Compte de contrepartie' }));
 		const options = await findAllByRole('option');
 		const numbers = options.map((o) => o.querySelector('.font-mono')?.textContent?.trim() ?? '');
 		unmount();
@@ -477,6 +501,28 @@ describe('ManualMatchModal — libellés (Story 34-3, AC-1)', () => {
 	});
 });
 
+// Story 94-1 (#1812) — le libellé *Compte de contrepartie* est relié au champ : le cliquer donne
+// le focus au champ, dont le nom accessible dit ce que le libellé visible dit.
+describe('ManualMatchModal — libellé relié au champ (Story 94-1, #1812)', () => {
+	it('le champ porte l\'id du `for` ; le libellé désigne le champ ; son nom est le libellé', async () => {
+		const r = render(ManualMatchModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal(),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const libelle = (await r.findByText('Compte de contrepartie')) as HTMLLabelElement;
+		expect(libelle.getAttribute('for')).toBe('manual-match-counterparty');
+		const champ = r.getByRole('textbox', { name: 'Compte de contrepartie' });
+		expect(champ.id).toBe('manual-match-counterparty');
+		// jsdom ne déplace pas le focus au clic d'un libellé (le navigateur le fait) : il résout le
+		// contrôle associé, ce qui prouve la liaison `for` → `id`.
+		expect(libelle.control).toBe(champ);
+	});
+});
+
 // Story 28-2 (#520, AC9 — B13, C-28-2-26) — tests de SOUMISSION, avec le vrai
 // `AccountAutocomplete` : focus sur son champ, `mouseDown` sur l'option (il
 // sélectionne au `mousedown`), puis clic sur *Valider*. Le test « 412 » plus haut
@@ -543,5 +589,61 @@ describe('ManualMatchModal — date en forme suisse (v0172, #880)', () => {
 		const summary = await findByTestId('manual-match-tx-summary');
 		expect(summary.textContent).toContain('15.05.2026');
 		expect(summary.textContent).not.toContain('2026-05-15');
+	});
+
+	// Story 71-2b (#1020, revue P1 L2) : le montant du rappel porte l'apostrophe des milliers.
+	it('le rappel dit le montant avec l’apostrophe des milliers (-1’450.00 CHF)', async () => {
+		const proposal = makeProposal();
+		proposal.transaction.amount = '-1450.00';
+		const { findByTestId } = render(ManualMatchModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal,
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const summary = await findByTestId('manual-match-tx-summary');
+		expect(summary.textContent).toContain('-1’450.00');
+		expect(summary.textContent).not.toContain('-1450.00');
+	});
+});
+
+// Story 71-2b (#1338, #1179 / D7) — la description ne coupe plus un texte collé, et le refus
+// client dit sa limite.
+describe('ManualMatchModal — description sans maxlength (Story 71-2b, #1338, #1179)', () => {
+	async function ouvrirAvecCompte() {
+		const r = render(ManualMatchModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal(),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const champ = document.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
+		await fireEvent.focus(champ);
+		const options = await r.findAllByRole('option');
+		const frais = options.find((o) => o.textContent?.includes('6810'));
+		expect(frais, 'le compte 6810 doit être proposé').toBeTruthy();
+		await fireEvent.mouseDown(frais as HTMLElement);
+		return r;
+	}
+
+	it('le champ description ne porte aucun attribut maxlength', async () => {
+		const r = await ouvrirAvecCompte();
+		const champ = await r.findByTestId('manual-match-description-input');
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+	});
+
+	it('201 caractères : le message dit la limite (max 200 caractères) et l’écriture est grisée', async () => {
+		const r = await ouvrirAvecCompte();
+		const champ = (await r.findByTestId('manual-match-description-input')) as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: 'x'.repeat(201) } });
+		await waitFor(() =>
+			expect(document.body.textContent).toContain('Description trop longue (max 200 caractères)'),
+		);
+		const submit = (await r.findByTestId('manual-match-submit')) as HTMLButtonElement;
+		expect(submit.disabled).toBe(true);
 	});
 });

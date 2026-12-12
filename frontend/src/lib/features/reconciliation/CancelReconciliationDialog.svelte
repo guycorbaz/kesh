@@ -36,9 +36,12 @@
 		reconciliationCancelMessage,
 	} from './reconciliation-cancel';
 	import type { GroupedPieceRef } from './reconciliation.types';
-	import { displayDue, parseUnits } from './group-settlement';
+	import { displayDue, formatUnits, parseUnits } from './group-settlement';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { gapSenseLabel } from './gap-label';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { getJournalEntry } from '$lib/features/journal-entries/journal-entries.api';
+	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
 
 	/** Story 43-3 — le numéro d'une facture d'un groupe, `#id` à défaut. */
 	function pieceLabel(p: GroupedPieceRef): string {
@@ -79,6 +82,43 @@
 		}
 	}
 
+	/**
+	 * Story 56-3 (AC-1, R7, D3) — l'exercice de l'écriture du règlement, datée de la date de valeur
+	 * (`grouped_settlements.rs`). Story 56-6 : la vue porte cette date (`reversalDate`, 53-6a) ; le lien se
+	 * résout alors par elle, sans lecture. À défaut (serveur antérieur, retrait seul), l'exercice se lit sur
+	 * l'écriture même, seulement s'il y a un écart et son compte ; tant qu'elle n'est pas lue, ou si la
+	 * lecture échoue, le compte reste du texte.
+	 */
+	let gapFiscalYearId = $state<number | null>(null);
+	/** La période du lien de l'écart : la date de l'écriture si la vue la porte, sinon l'exercice lu. */
+	const gapAt = $derived(
+		view?.reversalDate
+			? { date: view.reversalDate }
+			: gapFiscalYearId !== null
+				? { fiscalYearId: gapFiscalYearId }
+				: null,
+	);
+	$effect(() => {
+		const v = view;
+		gapFiscalYearId = null;
+		if (v?.kind !== 'grouped_settlement' || !v.differenceAccount || v.matchedEntryId === null) return;
+		if (v.reversalDate) return;
+		const g = parseUnits(v.gap ?? null);
+		if (g === null || g === 0n) return;
+		const entryId = v.matchedEntryId;
+		let alive = true;
+		getJournalEntry(entryId)
+			.then((e) => {
+				if (alive && typeof e?.fiscalYearId === 'number') gapFiscalYearId = e.fiscalYearId;
+			})
+			.catch(() => {
+				// Écriture illisible : le compte reste du texte, la phrase est la même.
+			});
+		return () => {
+			alive = false;
+		};
+	});
+
 	/** Le motif affiché à la place de la confirmation, ou `null`. */
 	const motif = $derived.by(() => {
 		const code = view?.cancelBlockedBy;
@@ -97,6 +137,14 @@
 	const groupedInvoices = $derived(
 		view?.kind === 'grouped_settlement' ? (view.groupedInvoices ?? []) : [],
 	);
+
+	/** Story 67-1b (#401, AC 7) — la part de frais d'une facture du groupe ; absente : zéro. */
+	function feeUnits(raw: string | undefined): bigint {
+		return parseUnits(raw ?? null) ?? 0n;
+	}
+
+	/** Story 67-1b — le total des frais de rappel encaissés par le groupe. */
+	const groupFees = $derived(groupedInvoices.reduce((s, g) => s + feeUnits(g.feeAmount), 0n));
 
 	/**
 	 * Story 43-3 — l'écart du groupe et son compte, tels que le serveur les rend (`gap`,
@@ -120,12 +168,21 @@
 				{ gap: label },
 			);
 		}
+		// Story 56-3 (D7) — le message est rendu avec un marqueur à la place du compte, puis coupé : le
+		// compte devient un lien entre les deux morceaux, la phrase restant celle de la locale.
 		return i18nMsg(
 			'reconciliation-cancel-confirm-group-gap',
 			'{ $gap }, passé au compte { $account }, sera contre-passé avec l’écriture.',
-			{ gap: label, account: `${account.number} ${account.name}` },
+			{ gap: label, account: MARKER },
 		);
 	});
+
+	/** Story 56-3 — le compte de l'écart, tel qu'il s'affiche (« numéro nom »). */
+	const gapAccountLabel = $derived(
+		view?.differenceAccount ? `${view.differenceAccount.number} ${view.differenceAccount.name}` : '',
+	);
+	/** Story 56-3 (D7) — les deux morceaux autour du compte ; `null` : texte entier, marqueur remplacé. */
+	const gapParts = $derived(groupGapText === null ? null : splitAroundPlaceholder(groupGapText, MARKER));
 
 	const confirmText = $derived.by(() => {
 		// Story 34-11b (#972, AC-4b) — un côté d'un virement rattaché des deux côtés : seul le lien
@@ -146,7 +203,7 @@
 		if (view?.kind === 'invoice_settlement') {
 			return i18nMsg(
 				'reconciliation-cancel-confirm-invoice',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le règlement de la facture { $invoice } sera retiré et la facture redeviendra à régler ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le règlement de la facture { $invoice } sera retiré et la facture redeviendra à régler ; la transaction redeviendra à rapprocher.",
 				{ date, fiscalYear, invoice: view.invoiceNumber ?? String(view.invoiceId ?? '') },
 			);
 		}
@@ -155,7 +212,7 @@
 		if (view?.kind === 'supplier_settlement') {
 			return i18nMsg(
 				'reconciliation-cancel-confirm-supplier-invoice',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le paiement de la facture fournisseur { $invoice } sera retiré et la facture redeviendra validée, à payer ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement de la facture fournisseur { $invoice } sera retiré et la facture redeviendra validée, à payer ; la transaction redeviendra à rapprocher.",
 				{
 					date,
 					fiscalYear,
@@ -174,19 +231,19 @@
 			if ((view.groupedInvoices ?? []).some((g) => g.kind === 'supplier_invoice')) {
 				return i18nMsg(
 					'reconciliation-cancel-confirm-group-supplier',
-					"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le paiement des factures fournisseur { $invoices } sera retiré et elles redeviendront validées, à payer ; la transaction redeviendra à rapprocher.",
+					"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement des factures fournisseur { $invoices } sera retiré et elles redeviendront validées, à payer ; la transaction redeviendra à rapprocher.",
 					{ date, fiscalYear, invoices },
 				);
 			}
 			return i18nMsg(
 				'reconciliation-cancel-confirm-group',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le règlement des factures { $invoices } sera retiré et elles redeviendront à régler ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le règlement des factures { $invoices } sera retiré et elles redeviendront à régler ; la transaction redeviendra à rapprocher.",
 				{ date, fiscalYear, invoices },
 			);
 		}
 		return i18nMsg(
 			'reconciliation-cancel-confirm-entry',
-			"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », et la transaction redeviendra à rapprocher.",
+			"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », et la transaction redeviendra à rapprocher.",
 			{ date, fiscalYear },
 		);
 	});
@@ -253,14 +310,40 @@
 				<!-- Story 43-3 (#823, AC5) — les N factures que l'annulation rouvrira, montant brut. -->
 				<ul class="list-disc pl-6 text-sm" data-testid="reconciliation-cancel-group-invoices">
 					{#each groupedInvoices as g (`${g.kind}-${g.id}`)}
+						{@const fee = feeUnits(g.feeAmount)}
 						<li data-testid="reconciliation-cancel-group-invoice" data-invoice-id={g.id}>
 							{pieceLabel(g)} — {displayDue(g.amount)}
+							{#if fee > 0n}
+								<!-- Story 67-1b (#401, AC 7) : la part de frais de rappel encaissée. -->
+								<span data-testid="reconciliation-cancel-group-invoice-fee">
+									{i18nMsg('reconciliation-cancel-group-invoice-fee', '(dont frais de rappel : { $fee })', {
+										fee: formatUnits(fee),
+									})}
+								</span>
+							{/if}
 						</li>
 					{/each}
 				</ul>
+				{#if groupFees > 0n}
+					<p class="text-sm" data-testid="reconciliation-cancel-group-fees">
+						{i18nMsg(
+							'reconciliation-cancel-confirm-group-fees',
+							'L’encaissement des frais de rappel par ce règlement ({ $fees }) est défait avec l’écriture : ces frais redeviennent non encaissés.',
+							{ fees: formatUnits(groupFees) },
+						)}
+					</p>
+				{/if}
 			{/if}
 			{#if groupGapText}
-				<p class="text-sm" data-testid="reconciliation-cancel-group-gap">{groupGapText}</p>
+				<!-- Story 56-3 (AC-1, R7) — le compte de l'écart ouvre le grand livre de l'exercice de
+				     l'écriture, l'écriture surlignée ; le clic quitte la page (le dialogue avec elle). -->
+				<p class="text-sm" data-testid="reconciliation-cancel-group-gap">{#if gapParts && view?.differenceAccount}{gapParts.before}{#if gapAt !== null}<AccountLink
+								accountId={view.differenceAccount.id}
+								label={gapAccountLabel}
+								entryId={view.matchedEntryId}
+								at={gapAt}
+								testId="reconciliation-cancel-group-gap-account-link"
+							/>{:else}<span data-testid="reconciliation-cancel-group-gap-account-link">{gapAccountLabel}</span>{/if}{gapParts.after}{:else}{groupGapText.replaceAll(MARKER, gapAccountLabel)}{/if}</p>
 			{/if}
 			{#if vatText}
 				<p class="text-sm text-text-muted" data-testid="reconciliation-cancel-vat">{vatText}</p>

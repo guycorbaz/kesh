@@ -12,7 +12,9 @@ import {
 	companyEditConflict,
 	normalizeCompanyValue,
 	normalizeCountry,
+	normalizeIde,
 	ADDRESS_NORMALIZERS,
+	IDE_NORMALIZERS,
 	sameBlockValues,
 	adoptionDecision,
 	PENDING_FIELD_CLASS,
@@ -162,6 +164,75 @@ describe('normalisation (comparaison sur les valeurs telles qu’envoyées)', ()
 		expect(normalizeCountry('  ')).toBe('CH');
 		// Seul l'ASCII passe en majuscules, comme `to_ascii_uppercase` côté serveur.
 		expect(normalizeCountry('ß')).toBe('ß');
+	});
+});
+
+describe('normalisation de comparaison du numéro IDE (96-6, #1959)', () => {
+	it('séparateurs, minuscules, suffixes et espace insécable ôtés : la forme CHE + neuf chiffres', () => {
+		for (const saisie of [
+			'CHE-109.322.551',
+			'CHE109322551',
+			'che-109.322.551',
+			'  CHE-109.322.551  ',
+			'CHE-109.322.551 MWST',
+			'CHE-109.322.551 TVA',
+			'CHE-109.322.551 IVA',
+			'CHE-109.322\u00a0551',
+		]) {
+			expect(normalizeIde(saisie), saisie).toBe('CHE109322551');
+		}
+	});
+
+	// « - » seul, « . » seul et une forme incomplète restent ce qu'ils sont : ôter les
+	// séparateurs sans condition ferait de « - » une chaîne vide, donc un effacement.
+	it('« - », « . » et CHE12345 sont rendus tels quels (rognés), jamais vides', () => {
+		expect(normalizeIde('-')).toBe('-');
+		expect(normalizeIde(' . ')).toBe('.');
+		expect(normalizeIde('CHE12345')).toBe('CHE12345');
+		expect(normalizeIde('CHE-123.456.78')).toBe('CHE-123.456.78');
+	});
+
+	it('vide, blanc, null et undefined rendent la chaîne vide', () => {
+		expect(normalizeIde('')).toBe('');
+		expect(normalizeIde('   ')).toBe('');
+		expect(normalizeIde(null)).toBe('');
+		expect(normalizeIde(undefined)).toBe('');
+	});
+
+	it('IDE_NORMALIZERS porte le normaliseur du champ ideNumber', () => {
+		expect(IDE_NORMALIZERS.ideNumber).toBe(normalizeIde);
+	});
+
+	it('companyEditConflict : la valeur relue égale la saisie à l’écriture près → already-saved', () => {
+		const r = companyEditConflict(
+			{ ideNumber: '' },
+			{ ideNumber: 'CHE109322551' },
+			{ ideNumber: 'CHE-109.322.551' },
+			['ideNumber'] as const,
+			IDE_NORMALIZERS,
+		);
+		expect(r.kind).toBe('already-saved');
+	});
+
+	it('companyEditConflict : « - » saisi quand l’IDE a été effacé ailleurs → changed, jamais already-saved', () => {
+		const r = companyEditConflict(
+			{ ideNumber: 'CHE-109.322.551' },
+			{ ideNumber: '' },
+			{ ideNumber: '-' },
+			['ideNumber'] as const,
+			IDE_NORMALIZERS,
+		);
+		expect(r.kind).toBe('changed');
+		expect(r.changed).toEqual(['ideNumber']);
+	});
+
+	it('sameBlockValues : le même IDE sous une autre écriture est le même', () => {
+		expect(
+			sameBlockValues({ ideNumber: 'CHE-109.322.551' }, { ideNumber: 'CHE109322551' }, ['ideNumber'] as const, IDE_NORMALIZERS),
+		).toBe(true);
+		expect(
+			sameBlockValues({ ideNumber: '' }, { ideNumber: '-' }, ['ideNumber'] as const, IDE_NORMALIZERS),
+		).toBe(false);
 	});
 });
 

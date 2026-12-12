@@ -61,4 +61,23 @@ describe('pdfErrorMessage', () => {
 	it('une erreur qui n’est pas une erreur d’API : le générique', () => {
 		expect(pdfErrorMessage(new Error('réseau'))).toBe('Erreur PDF.');
 	});
+
+	// Story 74-5 (#1725) — le repli de l'appelant (la visionneuse des justificatifs, qui affiche et ne
+	// télécharge pas) : il remplace le générique, jamais le message d'un code nommé.
+	describe('avec un repli de l’appelant', () => {
+		const REPLI = 'Le document n’a pas pu être affiché.';
+		it('un code inconnu : le repli (mutation : second argument ignoré)', () => {
+			expect(pdfErrorMessage(err('SOMETHING_NEW', 'serveur'), REPLI)).toBe(REPLI);
+		});
+		it('une erreur qui n’est pas une erreur d’API : le repli', () => {
+			expect(pdfErrorMessage(new Error('réseau'), REPLI)).toBe(REPLI);
+		});
+		it('les codes nommés gardent leur message (mutation : repli appliqué à tous les codes)', () => {
+			expect(pdfErrorMessage(err('INVOICE_NOT_VALIDATED', 'serveur'), REPLI)).toBe('Facture non validée.');
+			expect(pdfErrorMessage(err('INVOICE_PDF_GONE', 'Le fichier abc.pdf manque.'), REPLI)).toBe(
+				'Le fichier abc.pdf manque.',
+			);
+			expect(pdfErrorMessage(err('INVOICE_NOT_PDF_READY', 'Champ X.'), REPLI)).toBe('Champ X.');
+		});
+	});
 });

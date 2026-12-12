@@ -7,6 +7,8 @@
 //
 // Mocks hoistés avant l'import de la page ; `authState` est le vrai store.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import Big from 'big.js';
@@ -49,7 +51,41 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 		listBankAccountsMock(includeArchived, includeClosed),
 }));
 
+// Story 56-4 (AC-9) — l'icône « Grand livre » des comptes de TVA (exercice du jour) et la garde des
+// modifications non enregistrées (`beforeNavigate` capturé).
+const fy = vi.hoisted(() => ({ years: [] as unknown[] }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => fy.years }));
+const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
+	afterNavigate: () => {},
+	goto: async () => {},
+}));
+
 import Page from './+page.svelte';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
+import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
+
+// Story 71-2a (#1196) — l'aperçu des trois formats montre l'année du jour de Zurich. À 00 h 30
+// le 2027-01-01 à Zurich, l'UTC est encore en 2026 : un aperçu figé ou tiré de l'UTC échoue.
+describe('Administration → Facturation — année de l’aperçu de numérotation (#1196)', () => {
+	pinClock('2026-12-31T23:30:00Z');
+
+	it('les trois aperçus montrent 2027, aucun 2026', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(settings());
+		const { findByTestId } = render(Page);
+		for (const id of [
+			'settings-format-preview',
+			'settings-credit-note-format-preview',
+			'settings-supplier-format-preview',
+		]) {
+			const p = await findByTestId(id);
+			await waitFor(() => expect(p.textContent).toContain('2027'));
+			expect(p.textContent, id).not.toContain('2026');
+		}
+	});
+});
 
 function account(
 	id: number,
@@ -193,6 +229,8 @@ describe('Administration → Facturation — compte de différences d’arrondi'
 // Story 35-1 (#932, AC5) — le format des avoirs à l'écran (D3), le compteur obligatoire
 // (D1), jugé seulement quand le format change (D2).
 describe('Administration → Facturation — numérotation des factures et des avoirs', () => {
+	// #1196 : l'aperçu montre l'année du jour ; l'instant est épinglé (2026) pour des attentes stables.
+	pinClock();
 	const saveButton = (getByTestId: (id: string) => HTMLElement) =>
 		getByTestId('settings-invoicing-save') as HTMLButtonElement;
 
@@ -293,6 +331,7 @@ describe('Administration → Facturation — format chargé mal formé', () => {
 
 // Story 25-4-d1 (#384) — les comptes des natures d'écart soldé.
 describe('Administration → Facturation — solde du reste', () => {
+	pinClock(); // #1196 : l'aperçu du format fournisseur (2026) suit l'horloge.
 	const FIELDS = [
 		{ testid: 'settings-discount-account', key: 'defaultDiscountAccountId' },
 		{ testid: 'settings-bank-fees-account', key: 'defaultBankFeesAccountId' },
@@ -792,5 +831,137 @@ describe('Administration → Facturation — montant minimum ambigu (Story 48-10
 		await fireEvent.input(input, { target: { value: "1'250" } });
 		expect(['false', null]).toContain(input.getAttribute('aria-invalid'));
 		expect((input.getAttribute('aria-describedby') ?? '').split(' ')).not.toContain(id);
+	});
+});
+
+describe('Administration → Facturation — l’icône « Grand livre » des comptes de TVA et la garde (Story 56-4, AC-9)', () => {
+	const GRAND_LIVRE = (id: number) =>
+		`/reports?tab=general-ledger&accountId=${id}&from=2026-01-01&to=2026-12-31`;
+	const TVA = settings({
+		defaultVatPayableAccountId: 2,
+		defaultVatRecoverableAccountId: 1,
+		defaultVatDecompteAccountId: 7,
+	});
+	const AVEC_DECOMPTE = [...ACCOUNTS, account(7, '2201', 'Liability')];
+
+	/** Une navigation simulée (l'icône), passée à tous les rappels ; rend son `cancel`. */
+	function naviguer() {
+		const n = { type: 'link', to: { url: new URL(`http://localhost${GRAND_LIVRE(2)}`) }, cancel: vi.fn() };
+		for (const fn of [...nav.before]) fn(n);
+		return n.cancel;
+	}
+	function retenue(): boolean {
+		const cancel = naviguer();
+		resetUnsavedChangesForTests();
+		return cancel.mock.calls.length > 0;
+	}
+	const select = (c: HTMLElement, suffixe: string) =>
+		c.querySelector(`select[id$="-${suffixe}"]`) as HTMLSelectElement;
+
+	beforeEach(() => {
+		fy.years = [{ id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' }];
+		resetLinkPeriodCache();
+		resetUnsavedChangesForTests();
+		nav.before.length = 0;
+		fetchAccountsMock.mockResolvedValue(AVEC_DECOMPTE);
+	});
+
+	it('une icône à côté des trois comptes de TVA, vers leur grand livre de l’exercice courant (mutation : icône absente)', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(TVA);
+		const r = render(Page);
+		for (const [cle, id, suffixe] of [
+			['payable', 2, 'vat-payable'],
+			['recoverable', 1, 'vat-recoverable'],
+			['decompte', 7, 'vat-decompte'],
+		] as const) {
+			const a = await r.findByTestId(`settings-invoicing-vat-${cle}-ledger`);
+			expect(a.getAttribute('href')).toBe(GRAND_LIVRE(id));
+			// Même ligne que le sélecteur.
+			expect(a.closest('div')?.contains(select(r.container, suffixe))).toBe(true);
+		}
+		// Les autres sélecteurs restent sans icône.
+		expect(r.container.querySelectorAll('[data-testid$="-ledger"]')).toHaveLength(3);
+	});
+
+	it('rien sans compte ; l’icône suit le compte choisi', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(settings());
+		const r = render(Page);
+		await r.findByTestId('settings-rounding-account');
+		await new Promise((res) => setTimeout(res, 0));
+		expect(r.queryByTestId('settings-invoicing-vat-payable-ledger')).toBeNull();
+		const due = select(r.container, 'vat-payable');
+		await fireEvent.change(due, { target: { value: '2' } });
+		expect((await r.findByTestId('settings-invoicing-vat-payable-ledger')).getAttribute('href')).toBe(GRAND_LIVRE(2));
+	});
+
+	it('garde : un champ changé retient ; remis, le lien part (mutation : garde absente)', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(TVA);
+		const r = render(Page);
+		await r.findByTestId('settings-invoicing-vat-payable-ledger');
+		expect(retenue()).toBe(false);
+		const due = select(r.container, 'vat-payable');
+		await fireEvent.change(due, { target: { value: '7' } });
+		expect(retenue()).toBe(true);
+		await fireEvent.change(due, { target: { value: '2' } });
+		expect(retenue()).toBe(false);
+		// Tout le formulaire, non les seuls comptes de TVA.
+		const minimum = r.getByTestId('settings-minimum-invoice-amount');
+		await fireEvent.input(minimum, { target: { value: '10' } });
+		expect(retenue()).toBe(true);
+	});
+
+	it('garde : après l’enregistrement, le lien part', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(TVA);
+		updateInvoiceSettingsMock.mockResolvedValue({ ...TVA, defaultVatPayableAccountId: 7, version: 4 });
+		const r = render(Page);
+		await r.findByTestId('settings-invoicing-vat-payable-ledger');
+		await fireEvent.change(select(r.container, 'vat-payable'), { target: { value: '7' } });
+		await fireEvent.submit(r.container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(retenue()).toBe(false));
+	});
+
+	it('garde : après le rechargement sur conflit 409, le lien part (mutation : relevé non repris après le 409)', async () => {
+		getInvoiceSettingsMock
+			.mockResolvedValueOnce(TVA)
+			.mockResolvedValueOnce({ ...TVA, defaultVatRecoverableAccountId: null, version: 5 });
+		updateInvoiceSettingsMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'Conflit', status: 409 });
+		const r = render(Page);
+		await r.findByTestId('settings-invoicing-vat-payable-ledger');
+		await fireEvent.change(select(r.container, 'vat-payable'), { target: { value: '7' } });
+		await fireEvent.submit(r.container.querySelector('form')!);
+		await waitFor(() => expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(select(r.container, 'vat-payable').value).toBe('2'));
+		expect(retenue()).toBe(false);
+	});
+});
+
+// Revue P1 de la 71-2a (M1, #1108) — le « : » après « Aperçu » est celui de la langue : il vit
+// dans le gabarit `settings-invoicing-format-preview-label` (U+00A0 en fr-CH seulement), non dans
+// la page.
+describe('libellé de l’aperçu : le « : » vient du catalogue', () => {
+	const CLE = 'settings-invoicing-format-preview-label';
+	const valeur = (locale: string): string | undefined => {
+		const texte = readFileSync(
+			join('../crates/kesh-i18n/locales', locale, 'messages.ftl'),
+			'utf-8',
+		);
+		return texte
+			.split('\n')
+			.find((l) => l.startsWith(`${CLE} = `))
+			?.slice(`${CLE} = `.length);
+	};
+
+	it('les quatre catalogues portent le gabarit, U+00A0 devant « : » en fr-CH seulement', () => {
+		expect(valeur('fr-CH')).toBe('Aperçu :');
+		expect(valeur('de-CH')).toBe('Vorschau:');
+		expect(valeur('it-CH')).toBe('Anteprima:');
+		expect(valeur('en-CH')).toBe('Preview:');
+	});
+
+	it('la page ne joint plus « : » en dur et son repli égale le catalogue fr-CH', () => {
+		const source = readFileSync(join(process.cwd(), 'src/routes/(app)/settings/invoicing/+page.svelte'), 'utf-8');
+		expect(source).not.toMatch(/\)\}\s*:/);
+		expect(source.split(`i18nMsg('${CLE}', 'Aperçu :')`).length - 1).toBe(3);
 	});
 });

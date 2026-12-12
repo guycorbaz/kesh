@@ -6,6 +6,7 @@
 	// couleur de la carte, le total des dépenses de l'exercice au centre (C-e342-17).
 	import { goto } from '$app/navigation';
 	import { ledgerHref } from '$lib/features/reports/reports.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		OTHERS_STYLE,
@@ -25,8 +26,13 @@
 
 	interface Props {
 		summary: Extract<HomepageSummary, { state: 'open' }>;
+		/** Le libellé de l'exercice dans la liste de l'accueil (95-5) ; à défaut, son nom. */
+		fiscalYearLabel?: string;
+		/** Sous une carte mensuelle pleine largeur (plus de douze mois), l'anneau prend aussi toute la largeur (95-6). */
+		fullWidth?: boolean;
 	}
-	let { summary }: Props = $props();
+	let { summary, fiscalYearLabel, fullWidth = false }: Props = $props();
+	let yearName = $derived(fiscalYearLabel ?? summary.fiscalYear.name);
 
 	const GEOMETRY = PIE_GEOMETRY;
 	const RING = fullRing(GEOMETRY);
@@ -59,7 +65,11 @@
 		return summary.expensePosts.find((p) => p.accountId === accountId) ?? null;
 	}
 
-	/** Le grand livre du compte, sur l'exercice entier (C-e332-20). */
+	/**
+	 * Le grand livre du compte, sur l'exercice entier (C-e332-20). Story 56-4 (AC-4) : la source de l'adresse
+	 * de la part du graphique (`data-href`) ; le lien du tableau, rendu par `AccountLink` sur la même période,
+	 * mène à la même adresse (filet Vitest).
+	 */
 	function postHref(accountId: number): string {
 		return ledgerHref(accountId, summary.fiscalYear.startDate, summary.fiscalYear.endDate);
 	}
@@ -74,11 +84,11 @@
 	}
 </script>
 
-<div class="rounded-lg border border-border bg-white p-6 shadow-sm" data-testid="homepage-card-expense-pie">
+<div class="rounded-lg border border-border bg-white p-6 shadow-sm {fullWidth ? 'min-[1440px]:col-span-3' : ''}" data-testid="homepage-card-expense-pie">
 	<h2 class="text-lg font-semibold text-text">
 		{i18nMsg('homepage-charts-pie-title', 'Principaux postes de charges')}
 	</h2>
-	<p class="text-sm text-text-muted">{summary.fiscalYear.name}</p>
+	<p class="text-sm text-text-muted">{yearName}</p>
 
 	{#if hasPosts}
 		<!-- Un seul écouteur sur l'image : le clavier passe par le tableau. -->
@@ -97,7 +107,7 @@
 						'homepage-charts-pie-desc-one',
 						'{ $year } : un seul compte de charges, { $top } ; total des dépenses { $total }.',
 						{
-							year: summary.fiscalYear.name,
+							year: yearName,
 							total: totalAmount,
 							top: summary.expensePosts[0].name,
 						},
@@ -107,7 +117,7 @@
 						'homepage-charts-pie-desc',
 						'{ $year } : { $count } comptes de charges, total des dépenses { $total }. Le plus gros : { $top }, { $share } %. Les parts suivent l’ordre du tableau, dans le sens horaire à partir de midi.',
 						{
-							year: summary.fiscalYear.name,
+							year: yearName,
 							count: accountCount,
 							total: totalAmount,
 							top: summary.expensePosts[0].name,
@@ -199,7 +209,7 @@
 							<svg class="mr-1 inline-block align-[-2px]" aria-hidden="true" width="14" height="14"><rect width="14" height="14" fill={postStyle(i).color} /></svg>{i + 1}
 						</td>
 						<th scope="row" class="py-1 text-left font-normal [overflow-wrap:anywhere]">
-							<a class="text-primary underline" href={postHref(post.accountId)} data-testid="homepage-chart-post-link">{post.number} {post.name}</a>
+							<AccountLink accountId={post.accountId} label="{post.number} {post.name}" linkClass="text-primary underline" from={summary.fiscalYear.startDate} to={summary.fiscalYear.endDate} testId="homepage-chart-post-link" />
 						</th>
 						<td class="py-1 pl-3 text-right font-mono">{chartAmount(post.amount)}</td>
 						<td class="whitespace-nowrap py-1 pl-3 text-right font-mono">{post.share} %</td>

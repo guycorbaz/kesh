@@ -140,6 +140,10 @@ pub struct LedgerSection {
     pub fiscal_year_breaks: Vec<FiscalYearBreak>,
     /// Nombre total de lignes sur la période, **avant pagination**.
     pub line_count: i64,
+    /// Story 56-1 (D11) — le décalage **appliqué** à la section : lignes de la
+    /// période sautées avant la première ligne rendue (0 à l'export). Celui de
+    /// la fenêtre autour d'une écriture, ou l'`offset` demandé.
+    pub offset: i64,
     /// Devise du compte (`accounts.currency`, Story 37-4) ; `None` pour un
     /// compte en devise principale, qui n'a alors **aucun** champ en devise —
     /// ni dans la section, ni dans ses lignes, ni dans ses ruptures (AC-1).
@@ -289,22 +293,22 @@ impl LedgerLine {
 
 /// Ligne brute, telle que la lit SQL.
 #[derive(Debug, sqlx::FromRow)]
-struct RawLine {
-    line_id: i64,
-    entry_id: i64,
-    entry_date: NaiveDate,
-    fiscal_year_id: i64,
-    fiscal_year_name: String,
-    entry_number: i64,
-    journal: String,
-    description: String,
-    debit: Decimal,
-    credit: Decimal,
-    lettering_key: Option<i64>,
+pub(crate) struct RawLine {
+    pub(crate) line_id: i64,
+    pub(crate) entry_id: i64,
+    pub(crate) entry_date: NaiveDate,
+    pub(crate) fiscal_year_id: i64,
+    pub(crate) fiscal_year_name: String,
+    pub(crate) entry_number: i64,
+    pub(crate) journal: String,
+    pub(crate) description: String,
+    pub(crate) debit: Decimal,
+    pub(crate) credit: Decimal,
+    pub(crate) lettering_key: Option<i64>,
     /// `NULL` pour une ligne en devise principale.
-    amount_currency: Option<Decimal>,
-    exchange_rate: Option<Decimal>,
-    rate_source: Option<String>,
+    pub(crate) amount_currency: Option<Decimal>,
+    pub(crate) exchange_rate: Option<Decimal>,
+    pub(crate) rate_source: Option<String>,
 }
 
 impl RawLine {
@@ -324,22 +328,22 @@ impl RawLine {
 }
 
 #[derive(Debug, sqlx::FromRow)]
-struct RawAccount {
-    account_id: i64,
-    number: String,
-    name: String,
-    account_type: AccountType,
-    active: bool,
+pub(crate) struct RawAccount {
+    pub(crate) account_id: i64,
+    pub(crate) number: String,
+    pub(crate) name: String,
+    pub(crate) account_type: AccountType,
+    pub(crate) active: bool,
     /// Devise du compte — elle gouverne l'affichage en devise de la section.
-    currency: Option<String>,
+    pub(crate) currency: Option<String>,
 }
 
 /// Un exercice, réduit à ce dont le grand livre a besoin : son identifiant — la
 /// clé sur laquelle [`Cumul`] pose ses ruptures — et son premier jour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Exercice {
-    id: i64,
-    start: NaiveDate,
+pub(crate) struct Exercice {
+    pub(crate) id: i64,
+    pub(crate) start: NaiveDate,
 }
 
 /// L'exercice qui contient `date`, s'il en existe un.
@@ -377,7 +381,7 @@ async fn fiscal_year_containing(
 /// qui reste en cours. Aucune écriture ne se date hors d'un exercice, si bien que
 /// ce choix ne change rien aux lignes ; il évite seulement de prendre pour
 /// « aucun exercice » une période qui déborde du dernier.
-async fn fiscal_year_current_at(
+pub(crate) async fn fiscal_year_current_at(
     pool: &MySqlPool,
     company_id: i64,
     date: NaiveDate,
@@ -408,7 +412,7 @@ async fn fiscal_year_current_at(
 /// ([`opening_from`]) appliquée à la paire en devise (Story 37-4, AC-1) ; elle
 /// vaut 0 pour un compte sans ligne en devise, et l'appelant ne la lit que pour
 /// une section en devise.
-async fn opening_balance(
+pub(crate) async fn opening_balance(
     pool: &MySqlPool,
     company_id: i64,
     account_id: i64,
@@ -462,7 +466,7 @@ async fn opening_balance(
 
 /// Comptes à rendre : ceux qui ont un mouvement sur la période **ou** un solde
 /// d'ouverture non nul. Un compte explicitement demandé est toujours rendu.
-async fn select_accounts(
+pub(crate) async fn select_accounts(
     pool: &MySqlPool,
     company_id: i64,
     account_ids: Option<&[i64]>,
@@ -496,12 +500,77 @@ async fn select_accounts(
     Ok(rows)
 }
 
+/// Les colonnes d'une ligne rendue ([`RawLine`]) : communes à [`fetch_lines`]
+/// et à [`fetch_last_lines`].
+const COLONNES_DES_LIGNES: &str =
+    "SELECT jel.id AS line_id, je.id AS entry_id, je.entry_date, je.fiscal_year_id,
+               fy.name AS fiscal_year_name,
+               je.entry_number, je.journal, je.description, jel.debit, jel.credit,
+               jel.lettering_key, jel.amount_currency, jel.exchange_rate, jel.rate_source";
+
+/// Les lignes d'un compte sur la période : `FROM` et `WHERE` communs à
+/// [`fetch_lines`], à [`fetch_last_lines`] et à [`focus_rank`], liés dans
+/// l'ordre `account_id`, `company_id`, `from`, `to`.
+const LIGNES_DU_COMPTE: &str = "FROM journal_entry_lines jel
+        INNER JOIN journal_entries je ON je.id = jel.entry_id
+        INNER JOIN fiscal_years fy ON fy.id = je.fiscal_year_id
+        WHERE jel.account_id = ? AND je.company_id = ?
+          AND je.entry_date >= ? AND je.entry_date <= ?";
+
+/// L'ordre des lignes d'un compte — **une seule définition** (Story 56-1,
+/// AC-S2) : [`fetch_lines`] l'emploie pour rendre les lignes, [`focus_rank`]
+/// pour compter le rang d'une écriture, et [`fetch_last_lines`] le prend à
+/// rebours ([`ordre_inverse_des_lignes`]). Un rang compté dans un autre ordre
+/// que celui des lignes rendues décalerait la fenêtre.
+const ORDRE_DES_LIGNES: &str = "je.entry_date ASC, je.fiscal_year_id ASC, je.entry_number ASC,
+                 jel.line_order ASC, jel.id ASC";
+
+/// [`ORDRE_DES_LIGNES`] à rebours : chaque `ASC` devient `DESC` (Story 74-6,
+/// D1). Dérivé, non recopié : une seule définition de l'ordre. Les cinq clés
+/// sont `NOT NULL` et la dernière (`jel.id`) est unique : l'ordre est total, et
+/// son inverse rend exactement les mêmes lignes, renversées.
+fn ordre_inverse_des_lignes() -> String {
+    ORDRE_DES_LIGNES.replace(" ASC", " DESC")
+}
+
+/// Lignes rendues **avant** l'écriture visée par
+/// [`LedgerOptions::focus_entry_id`] (Story 56-1, D11) : la moitié d'une page
+/// d'écran de [`MAX_LEDGER_LIMIT`] lignes.
+pub const FOCUS_LINES_BEFORE: i64 = 250;
+
+/// Le rang, compté depuis 0 dans l'ordre de [`fetch_lines`], de la **première**
+/// ligne de l'écriture `entry_id` sur le compte et la période ; `None` si
+/// l'écriture n'y a aucune ligne. Une seule requête (`ROW_NUMBER()`).
+async fn focus_rank(
+    pool: &MySqlPool,
+    company_id: i64,
+    account_id: i64,
+    period: &LedgerPeriod,
+    entry_id: i64,
+) -> Result<Option<i64>, ReportError> {
+    let sql = format!(
+        "SELECT CAST(MIN(r.rang) AS SIGNED) FROM (
+            SELECT jel.entry_id, ROW_NUMBER() OVER (ORDER BY {ORDRE_DES_LIGNES}) - 1 AS rang
+            {LIGNES_DU_COMPTE}
+        ) r WHERE r.entry_id = ?"
+    );
+    sqlx::query_scalar::<_, Option<i64>>(&sql)
+        .bind(account_id)
+        .bind(company_id)
+        .bind(period.from)
+        .bind(period.to)
+        .bind(entry_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
+}
+
 /// Lignes d'un compte sur la période, dans l'ordre de lecture d'un réviseur.
 ///
 /// ⚠️ `fiscal_year_id` est trié **avant** `entry_number` : ce dernier repart à 1
 /// à chaque exercice. `jel.id` en dernier ressort rend l'ordre **totalement
 /// déterministe** — deux appels rendent la même chose, et c'est testé.
-async fn fetch_lines(
+pub(crate) async fn fetch_lines(
     pool: &MySqlPool,
     company_id: i64,
     account_id: i64,
@@ -510,21 +579,14 @@ async fn fetch_lines(
     // `None` ⇒ pas de borne (export).
     limit: Option<i64>,
 ) -> Result<Vec<RawLine>, ReportError> {
-    let sql = "
-        SELECT jel.id AS line_id, je.id AS entry_id, je.entry_date, je.fiscal_year_id,
-               fy.name AS fiscal_year_name,
-               je.entry_number, je.journal, je.description, jel.debit, jel.credit,
-               jel.lettering_key, jel.amount_currency, jel.exchange_rate, jel.rate_source
-        FROM journal_entry_lines jel
-        INNER JOIN journal_entries je ON je.id = jel.entry_id
-        INNER JOIN fiscal_years fy ON fy.id = je.fiscal_year_id
-        WHERE jel.account_id = ? AND je.company_id = ?
-          AND je.entry_date >= ? AND je.entry_date <= ?
-        ORDER BY je.entry_date ASC, je.fiscal_year_id ASC, je.entry_number ASC,
-                 jel.line_order ASC, jel.id ASC
-        LIMIT ? OFFSET ?";
+    let sql = format!(
+        "{COLONNES_DES_LIGNES}
+        {LIGNES_DU_COMPTE}
+        ORDER BY {ORDRE_DES_LIGNES}
+        LIMIT ? OFFSET ?"
+    );
 
-    sqlx::query_as::<_, RawLine>(sql)
+    sqlx::query_as::<_, RawLine>(&sql)
         .bind(account_id)
         .bind(company_id)
         .bind(period.from)
@@ -537,23 +599,56 @@ async fn fetch_lines(
         .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
 }
 
+/// Les `n` **dernières** lignes d'un compte sur la période, dans l'ordre des
+/// lignes, **du plus récent au plus ancien** (Story 74-6, D1).
+///
+/// Une requête, `ORDER BY` inverse et `LIMIT n` sans `OFFSET` : le tri est
+/// borné à `n` lignes au lieu de porter sur toute la période, et la liste ne
+/// dépend d'aucun décompte lu par une autre requête. Mêmes lignes que les `n`
+/// dernières de [`fetch_lines`], renversées.
+pub(crate) async fn fetch_last_lines(
+    pool: &MySqlPool,
+    company_id: i64,
+    account_id: i64,
+    period: &LedgerPeriod,
+    n: i64,
+) -> Result<Vec<RawLine>, ReportError> {
+    let sql = format!(
+        "{COLONNES_DES_LIGNES}
+        {LIGNES_DU_COMPTE}
+        ORDER BY {ordre}
+        LIMIT ?",
+        ordre = ordre_inverse_des_lignes()
+    );
+
+    sqlx::query_as::<_, RawLine>(&sql)
+        .bind(account_id)
+        .bind(company_id)
+        .bind(period.from)
+        .bind(period.to)
+        .bind(n)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
+}
+
 /// Totaux d'un compte sur **toute la période**.
-struct Totaux {
-    debit: Decimal,
-    credit: Decimal,
+pub(crate) struct Totaux {
+    pub(crate) debit: Decimal,
+    pub(crate) credit: Decimal,
     /// Nombre de lignes de la période, avant pagination.
-    count: i64,
+    pub(crate) count: i64,
     /// Débit et crédit des seules lignes de l'exercice en cours à la fin de la
     /// période — la clôture d'un compte de résultat quand la période a franchi
     /// une fin d'exercice (#778).
-    debit_exercice_final: Decimal,
-    credit_exercice_final: Decimal,
+    pub(crate) debit_exercice_final: Decimal,
+    pub(crate) credit_exercice_final: Decimal,
     /// Les mêmes quatre sommes en devise (règle de l'AC-1 de la 37-4) ; nulles
     /// pour un compte sans ligne en devise.
-    debit_fx: Decimal,
-    credit_fx: Decimal,
-    debit_fx_exercice_final: Decimal,
-    credit_fx_exercice_final: Decimal,
+    pub(crate) debit_fx: Decimal,
+    pub(crate) credit_fx: Decimal,
+    pub(crate) debit_fx_exercice_final: Decimal,
+    pub(crate) credit_fx_exercice_final: Decimal,
 }
 
 /// Totaux et compte de lignes sur **toute la période**.
@@ -565,7 +660,7 @@ struct Totaux {
 /// La somme de l'exercice final se lit sur `fiscal_year_id`, **la clé même** sur
 /// laquelle [`Cumul`] remet le solde à zéro : la clôture d'un compte de résultat
 /// et le dernier solde progressif ne peuvent donc pas diverger sur la borne.
-async fn fetch_totals(
+pub(crate) async fn fetch_totals(
     pool: &MySqlPool,
     company_id: i64,
     account_id: i64,
@@ -799,6 +894,13 @@ pub struct LedgerOptions {
     /// prend l'export, qui doit rendre le livre entier. L'appelant qui veut le
     /// défaut d'écran passe `Some(MAX_LEDGER_LIMIT)` explicitement.
     pub limit: Option<i64>,
+    /// Story 56-1 (D11) — l'écriture autour de laquelle rendre la page. Retenue
+    /// seulement si **un seul** compte est demandé et que l'écriture y a une
+    /// ligne dans la période : le décalage devient alors `max(0, p −`
+    /// [`FOCUS_LINES_BEFORE`]`)`, `p` le rang de sa première ligne, et remplace
+    /// [`Self::offset`]. Sinon ignorée, comme une valeur `≤ 0`. L'export passe
+    /// `None`.
+    pub focus_entry_id: Option<i64>,
 }
 
 /// Génère le grand livre.
@@ -820,7 +922,12 @@ pub async fn generate(
     let accounts = select_accounts(pool, company_id, options.account_ids.as_deref()).await?;
 
     let limit = options.limit.map(|l| l.clamp(1, MAX_LEDGER_LIMIT));
-    let offset = options.offset.max(0);
+    let offset_demande = options.offset.max(0);
+    // Story 56-1 (D11) : l'écriture visée, sur un seul compte demandé.
+    let focus = match (options.focus_entry_id, options.account_ids.as_deref()) {
+        (Some(e), Some([_])) if e > 0 => Some(e),
+        _ => None,
+    };
 
     // Les deux exercices qui encadrent la période — communs à tous les comptes.
     let exercice_initial = fiscal_year_containing(pool, company_id, period.from).await?;
@@ -868,6 +975,15 @@ pub async fn generate(
             continue;
         }
 
+        // Le décalage de CETTE section : la fenêtre autour de l'écriture visée,
+        // ou le décalage demandé (AC-S2). Les chiffres qui suivent ne dépendent
+        // que de lui (AC-S4).
+        let offset = match focus {
+            Some(e) => focus_rank(pool, company_id, acc.account_id, period, e)
+                .await?
+                .map_or(offset_demande, |p| (p - FOCUS_LINES_BEFORE).max(0)),
+            None => offset_demande,
+        };
         let raw = fetch_lines(pool, company_id, acc.account_id, period, offset, limit).await?;
         let entry_ids: Vec<i64> = raw.iter().map(|r| r.entry_id).collect();
         let counterparts = fetch_counterparts(pool, company_id, acc.account_id, &entry_ids).await?;
@@ -1003,6 +1119,7 @@ pub async fn generate(
             unnatural_balance: closing.is_sign_negative() && !closing.is_zero(),
             fiscal_year_breaks: breaks,
             line_count,
+            offset,
             currency: acc.currency,
             opening_currency: opening_fx,
             total_debit_currency: en_devise.then_some(totaux.debit_fx),
@@ -1020,6 +1137,40 @@ pub async fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Les clés d'un `ORDER BY` : `(colonne, sens)`, dans l'ordre.
+    fn cles(ordre: &str) -> Vec<(String, String)> {
+        ordre
+            .split(',')
+            .map(|c| {
+                let mut mots = c.split_whitespace();
+                let col = mots.next().unwrap().to_string();
+                let sens = mots.next().unwrap().to_string();
+                assert!(mots.next().is_none(), "clé illisible : {c}");
+                (col, sens)
+            })
+            .collect()
+    }
+
+    /// Story 74-6, AC-3 — l'ordre inverse est l'inverse : mêmes clés, dans le
+    /// même ordre, chacune passée de `ASC` à `DESC`. Mutation jouée : le
+    /// remplacement limité à la première clé (`replacen(…, 1)`) → rouge. Lu au
+    /// code, non joué : une clé `DESC` ajoutée à `ORDRE_DES_LIGNES` rougirait les
+    /// deux premières assertions.
+    #[test]
+    fn ordre_inverse_est_l_inverse() {
+        let croissant = cles(ORDRE_DES_LIGNES);
+        assert_eq!(croissant.len(), 5, "{croissant:?}");
+        assert!(croissant.iter().all(|(_, s)| s == "ASC"), "{croissant:?}");
+        let inverse = cles(&ordre_inverse_des_lignes());
+        assert_eq!(
+            inverse,
+            croissant
+                .iter()
+                .map(|(c, _)| (c.clone(), "DESC".to_string()))
+                .collect::<Vec<_>>()
+        );
+    }
 
     #[test]
     fn periode_inversee_est_refusee() {
@@ -1080,6 +1231,7 @@ mod tests {
             unnatural_balance: false,
             fiscal_year_breaks: breaks,
             line_count: 0,
+            offset: 0,
             currency: None,
             opening_currency: None,
             total_debit_currency: None,

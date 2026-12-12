@@ -8,7 +8,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
 import type { AccountResponse } from './accounts.types';
-import { invoiceRevenueAccountLabel, creditNoteRevenueAccountLabel } from './account-label';
+import { invoiceRevenueAccountLabel, creditNoteRevenueAccountLabel, NO_ACCOUNT_LABEL } from './account-label';
 
 function acc(
 	partial: Partial<AccountResponse> & { id: number; number: string; name: string }
@@ -73,7 +73,8 @@ describe('écran FACTURE — invoiceRevenueAccountLabel (AC6-bis / AC14-bis)', (
 
 	it("sans défaut société configuré, une ligne à null affiche un tiret", () => {
 		// Rien de vrai à afficher : ne pas inventer de compte cible.
-		expect(invoiceRevenueAccountLabel(ACCOUNTS, null, null, true)).toBe('—');
+		expect(invoiceRevenueAccountLabel(ACCOUNTS, null, null, true)).toBe(NO_ACCOUNT_LABEL);
+		expect(NO_ACCOUNT_LABEL).toBe('—');
 	});
 });
 

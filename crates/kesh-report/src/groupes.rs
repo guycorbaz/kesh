@@ -30,7 +30,7 @@ use kesh_db::entities::{Account, AccountRole};
 use rust_decimal::Decimal;
 use serde::{Serialize, Serializer};
 
-use crate::balance_sheet::{AccountBalance, BalanceSheet};
+use crate::balance_sheet::{AccountBalance, BalanceSheet, MirrorSource};
 use crate::income_statement::IncomeStatement;
 use crate::opening::is_debit_natured;
 use crate::trial_balance::{TrialBalance, TrialBalanceRow};
@@ -279,6 +279,13 @@ impl LigneAgregeable for AccountBalance {
         self.balance_currency.map(|b| vec![b])
     }
 }
+
+/// « (comptes seuls) » — suffixe, au PDF et au CSV (en français, comme leurs
+/// autres libellés), d'une ligne qui porte le montant d'un groupe dans la
+/// section Capitaux propres du bilan (Story 74-3, #1827 ;
+/// [`LigneGroupeeAffichee::porte_montant_de_groupe`]). L'écran le traduit par
+/// ses propres clés.
+pub const SUFFIXE_COMPTES_SEULS: &str = "(comptes seuls)";
 
 /// Genre d'une ligne groupée.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -827,6 +834,14 @@ pub struct LigneRapport {
     /// `null` pour un compte sans rôle.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<Option<AccountRole>>,
+    /// Les comptes dont le solde de sens inverse paraît sur cette ligne, quand
+    /// elle est celle d'un **compte miroir** (`account` seulement, Story 47-3,
+    /// § *Recâblage*, point 3), relus tels quels de
+    /// [`AccountBalance::mirror_of`] ; vide — et omis du JSON — partout
+    /// ailleurs, comme sur la ligne à plat. Un compte de groupe ne peut pas être
+    /// miroir (`check_mirror`), si bien qu'une ligne `own` n'en porte jamais.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mirror_of: Vec<MirrorSource>,
 }
 
 impl LigneRapport {
@@ -844,6 +859,7 @@ impl LigneRapport {
             open: l.ouvert,
             active: source.map(|a| a.active),
             role: source.map(|a| a.role),
+            mirror_of: source.map(|a| a.mirror_of.clone()).unwrap_or_default(),
         }
     }
 
@@ -885,6 +901,19 @@ pub trait LigneGroupeeAffichee {
         !(self.genre() == GenreLigne::Groupe
             && self.ouvert() == Some(true)
             && position == PositionSousTotal::Pied)
+    }
+
+    /// La ligne écrit le montant **d'un groupe** : une ligne `subtotal`, ou le
+    /// titre d'un groupe qui porte son montant ([`Self::porte_montant`]).
+    ///
+    /// Story 74-3 (#1827) : dans la section Capitaux propres du bilan, ces
+    /// lignes — et elles seules — se qualifient « (comptes seuls) », car le
+    /// résultat reporté calculé et le résultat de l'exercice s'ajoutent après
+    /// elles jusqu'au total des capitaux propres. Le choix de la section reste à
+    /// l'appelant.
+    fn porte_montant_de_groupe(&self, position: PositionSousTotal) -> bool {
+        matches!(self.genre(), GenreLigne::Groupe | GenreLigne::SousTotal)
+            && self.porte_montant(position)
     }
 }
 
@@ -1552,6 +1581,47 @@ mod tests {
         assert_eq!((st.compte_id, st.ouvert), (ident("1"), None));
     }
 
+    /// Story 74-3 — `porte_montant_de_groupe` : une ligne `subtotal`, ou un
+    /// titre de groupe qui porte son montant (sur le titre, ou groupe fermé) ;
+    /// jamais un compte ni un solde propre, ni le titre d'un groupe ouvert en
+    /// pied.
+    #[test]
+    fn porte_montant_de_groupe_suit_la_regle_de_rendu() {
+        let ligne = |kind, open| LigneRapport {
+            kind,
+            depth: 1,
+            account_id: 1,
+            account_number: "28".into(),
+            account_name: "Capitaux propres".into(),
+            balance: dec!(1),
+            currency: None,
+            balance_currency: None,
+            open,
+            active: None,
+            role: None,
+            mirror_of: Vec::new(),
+        };
+        use GenreLigne::*;
+        use PositionSousTotal::*;
+        for (kind, open, position, attendu) in [
+            (SousTotal, None, Pied, true),
+            (Groupe, Some(true), Titre, true),
+            (Groupe, Some(false), Titre, true),
+            (Groupe, Some(false), Pied, true),
+            (Groupe, Some(true), Pied, false),
+            (Compte, None, Titre, false),
+            (Compte, None, Pied, false),
+            (Propre, None, Titre, false),
+            (Propre, None, Pied, false),
+        ] {
+            assert_eq!(
+                ligne(kind, open).porte_montant_de_groupe(position),
+                attendu,
+                "{kind:?} {open:?} {position:?}"
+            );
+        }
+    }
+
     // ---- Solde propre (D5) ---------------------------------------------
 
     #[test]
@@ -2143,6 +2213,7 @@ mod tests {
             open: Some(false),
             active: None,
             role: None,
+            mirror_of: Vec::new(),
         };
         assert_eq!(
             serde_json::to_value(&ligne).unwrap(),
@@ -2162,6 +2233,23 @@ mod tests {
             (Some("account"), Some(true))
         );
         assert!(v["role"].is_null() && v.as_object().unwrap().contains_key("role"));
+        // Sans miroir, `mirrorOf` est omis (ligne ci-dessus) ; avec, il paraît
+        // comme sur la ligne à plat (Story 47-3, § Recâblage, point 3).
+        assert!(!v.as_object().unwrap().contains_key("mirrorOf"));
+        let miroir = LigneRapport {
+            mirror_of: vec![MirrorSource {
+                account_id: 3,
+                account_number: "1020".into(),
+                account_name: "Banque".into(),
+                balance: dec!(-800),
+            }],
+            ..compte
+        };
+        assert_eq!(
+            serde_json::to_value(&miroir).unwrap()["mirrorOf"],
+            serde_json::json!([{"accountId": 3, "accountNumber": "1020",
+                "accountName": "Banque", "balance": "-800"}])
+        );
     }
 
     // ---- Balance par groupes (Story 46-6a) ------------------------------
@@ -2617,5 +2705,49 @@ mod tests {
             (Some("group"), Some(true))
         );
         assert!(v.get("active").is_none() && v.get("role").is_none());
+    }
+
+    /// Story 47-3, § *Recâblage*, point 3 (revue d'intégration P1, H-1) : la
+    /// ligne `account` d'un compte miroir porte `mirror_of`, à tout niveau où
+    /// elle paraît ; aucune autre ligne n'en porte.
+    #[test]
+    fn la_ligne_groupee_d_un_miroir_porte_ses_sources() {
+        use crate::essai_groupes::{arbre, bilan_essai, options};
+        let mut bs = bilan_essai();
+        let source = MirrorSource {
+            account_id: 2100,
+            account_number: "2100".into(),
+            account_name: "Découvert".into(),
+            balance: dec!(-5.006),
+        };
+        let i = bs
+            .assets
+            .iter()
+            .position(|a| a.account_number == "1020")
+            .unwrap();
+        bs.assets[i].mirror_of = vec![source.clone()];
+        for niveau in [NiveauDetail::Tous, NiveauDetail::Niveau(3)] {
+            for position in [PositionSousTotal::Titre, PositionSousTotal::Pied] {
+                let g =
+                    AvecGroupes::bilan(bs.clone(), &arbre(), &options(niveau, position, &[], &[]));
+                let lignes = &g.grouped_rows.as_ref().unwrap().assets;
+                let avec: Vec<_> = lignes.iter().filter(|l| !l.mirror_of.is_empty()).collect();
+                assert_eq!(avec.len(), 1, "{niveau:?} {position:?} : {lignes:?}");
+                assert_eq!(
+                    (avec[0].kind, avec[0].account_number.as_str()),
+                    (GenreLigne::Compte, "1020")
+                );
+                assert_eq!(avec[0].mirror_of, vec![source.clone()]);
+            }
+        }
+        // Groupe 10 fermé : la ligne du miroir n'est pas affichée, aucune ligne
+        // ne porte la mention (elle ne remonte pas au titre du groupe).
+        let g = AvecGroupes::bilan(
+            bs,
+            &arbre(),
+            &options(NiveauDetail::Niveau(1), PositionSousTotal::Titre, &[], &[]),
+        );
+        let lignes = &g.grouped_rows.unwrap().assets;
+        assert!(lignes.iter().all(|l| l.mirror_of.is_empty()), "{lignes:?}");
     }
 }

@@ -67,6 +67,7 @@ vi.mock("$lib/features/contacts/contacts.api", () => ({
 import Page from "./+page.svelte";
 import { notifyError } from "$lib/shared/utils/notify";
 import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
+import { page } from "$app/state";
 
 function item(partial: Partial<DueDateItem> = {}): DueDateItem {
   return {
@@ -579,5 +580,73 @@ describe("échéancier — onglet de statut sélectionné (#253)", () => {
       expect(o.classList.contains("bg-primary")).toBe(false);
       expect(o.classList.contains("text-primary-foreground")).toBe(false);
     }
+  });
+});
+
+// Story 71-4 (#1232) — le libellé « Contact » du filtre désigne son champ (`dd-contact`).
+describe("échéancier — libellé Contact relié au champ (Story 71-4, #1232)", () => {
+  it("getByLabelText(« Contact ») désigne le champ du filtre (le rouge se prouve en retirant l’`id`)", async () => {
+    const { findByTestId, getByLabelText } = render(Page);
+    await findByTestId("due-dates-amount-due");
+    const champ = getByLabelText("Contact") as HTMLInputElement;
+    expect(champ.id).toBe("dd-contact");
+    expect(champ.getAttribute("placeholder")).toBe("Tous les contacts");
+  });
+});
+
+// Story 90-1 (#1874, AC 6) — l'en-tête « Total TTC » trie sur le TTC (`TotalTtc`), et
+// l'export CSV reçoit le même `sortBy`. (Le serveur ordonne pourtant le CSV par
+// échéance, `list_for_export` : écart constaté au développement, écrit au manuel.)
+describe("échéancier — le tri de la colonne Total TTC (90-1, #1874)", () => {
+  const urlParDefaut = page.url;
+  /** L'adresse simulée de la page (`page` est le double de `$app/state`). */
+  const adresse = (u: string) => new URL(u) as typeof page.url;
+  afterEach(() => {
+    page.url = urlParDefaut;
+    vi.unstubAllGlobals();
+  });
+
+  it("clic sur « Total TTC » : la liste et l'export CSV partent avec `sortBy: 'TotalTtc'` (mutation : `toggleSort('TotalAmount')`)", async () => {
+    exportDueDatesCsvMock.mockResolvedValue(new Blob(["a;b\r\n"], { type: "text/csv" }));
+    const { findByTestId, getByText, findByText } = render(Page);
+    await findByTestId("due-dates-amount-due");
+    await fireEvent.click(getByText("Total TTC", { exact: true }));
+    await waitFor(() =>
+      expect(listDueDatesMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: "TotalTtc" }),
+      ),
+    );
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn().mockReturnValue("blob:http://localhost/x"),
+      revokeObjectURL: vi.fn(),
+    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    await fireEvent.click(await findByText("Exporter CSV"));
+    await waitFor(() =>
+      expect(exportDueDatesCsvMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: "TotalTtc" }),
+      ),
+    );
+    click.mockRestore();
+  });
+
+  it("un favori `?sortBy=TotalAmount` retombe sur le tri par défaut (`DueDate`)", async () => {
+    page.url = adresse("http://localhost/invoices/due-dates?sortBy=TotalAmount");
+    const { findByTestId } = render(Page);
+    await findByTestId("due-dates-amount-due");
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sortBy: "DueDate" }),
+    );
+  });
+
+  it("un favori `?sortBy=TotalTtc` est conservé", async () => {
+    page.url = adresse("http://localhost/invoices/due-dates?sortBy=TotalTtc&sortDirection=Desc");
+    const { findByTestId } = render(Page);
+    await findByTestId("due-dates-amount-due");
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sortBy: "TotalTtc", sortDirection: "Desc" }),
+    );
   });
 });

@@ -12,6 +12,7 @@
 	import { page } from '$app/state';
 
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import { filtreDeLAdresse, saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
@@ -69,7 +70,9 @@
 	const canExportCsv = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
-	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'DueDate', 'TotalAmount', 'ContactName'];
+	// Story 90-1 (#1874) : `TotalTtc`, le montant de la colonne ; un favori
+	// `?sortBy=TotalAmount` (l'ancien tri sur le HT) retombe sur `DueDate`.
+	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'DueDate', 'TotalTtc', 'ContactName'];
 	const VALID_SORT_DIR: SortDirection[] = ['Asc', 'Desc'];
 
 	let items = $state<DueDateItem[]>([]);
@@ -350,10 +353,9 @@
 	async function onExportCsv() {
 		exportingCsv = true;
 		try {
-			// Propage tous les filtres + tri visibles à l'écran — le CSV
-			// exporté doit refléter exactement la liste affichée (review
-			// pass 1 G2 D : auparavant sortBy/sortDirection/dates étaient
-			// ignorés → CSV désaligné).
+			// Propage les filtres et le tri visibles à l'écran (review pass 1
+			// G2 D). Le serveur ignore `sortBy` et `sortDirection` : l'export
+			// est toujours ordonné par échéance (#1929).
 			const blob = await exportDueDatesCsv({
 				search: effectiveSearch || undefined,
 				contactId: contactFilter?.id,
@@ -362,15 +364,8 @@
 				sortBy,
 				sortDirection,
 			});
-			const url = URL.createObjectURL(blob);
-			const a = document.createElement('a');
-			a.href = url;
 			// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
-			a.download = `echeancier-${todayLocal()}.csv`;
-			document.body.appendChild(a);
-			a.click();
-			a.remove();
-			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+			triggerDownload(blob, `echeancier-${todayLocal()}.csv`);
 		} catch (err) {
 			if (isApiError(err)) notifyError(err.message);
 			else notifyError(i18nMsg('common-error', 'Erreur inattendue'));
@@ -518,6 +513,7 @@
 			{i18nMsg('due-dates-contact-label', 'Contact')}
 		</label>
 		<ContactPicker
+			id="dd-contact"
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;
@@ -570,8 +566,9 @@
 				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('ContactName')}>
 					{i18nMsg('due-dates-column-contact', 'Client')}
 				</th>
-				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalAmount')}>
-					{i18nMsg('due-dates-column-total', 'Total')}
+				<!-- Story 90-1 (#1874) : la colonne montre le TTC, elle trie sur lui. -->
+				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalTtc')}>
+					{i18nMsg('due-dates-column-total', 'Total TTC')}
 				</th>
 				<th class="py-2 pr-2 text-right">
 					{i18nMsg('due-dates-column-amount-due', 'Reste dû')}

@@ -56,7 +56,7 @@ export function checkHelp(code: ClosingCheckCode): string {
 		case 'BANK_STATEMENT_AT_YEAR_END':
 			return i18nMsg(
 				'fiscal-years-checks-k3-help',
-				'Pour chaque compte bancaire actif dans l’exercice, le relevé arrêté au dernier jour de l’exercice, comparé aux livres.'
+				'Pour chaque compte bancaire actif dans l’exercice, le relevé avec solde arrêté au dernier jour de l’exercice, comparé aux livres.'
 			);
 		case 'DRAFT_INVOICES':
 			return i18nMsg(
@@ -91,9 +91,13 @@ export function checkHelp(code: ClosingCheckCode): string {
 	}
 }
 
-/** Un compte relevé par K9 (Story 37-5) : son écart, ou l'absence de cours de clôture. */
-export function notRevaluedText(a: NotRevaluedAccount): string {
-	const account = `${a.number} ${a.name}`;
+/**
+ * Un compte relevé par K9 (Story 37-5) : son écart, ou l'absence de cours de clôture.
+ *
+ * Story 56-4 (AC-3, D7) — `account`, le texte mis à la place de `{ $account }` : « numéro nom » par défaut ;
+ * la page passe le marqueur de `splitAroundPlaceholder` pour couper le message et rendre le compte en lien.
+ */
+export function notRevaluedText(a: NotRevaluedAccount, account = `${a.number} ${a.name}`): string {
 	if (a.reason === 'NOT_POSTABLE') {
 		return i18nMsg(
 			'fiscal-years-checks-k9-not-postable',
@@ -131,7 +135,7 @@ export function notCheckableText(reason: NotCheckableReason, name: string): stri
 		case 'NO_BALANCE_STATEMENT':
 			return i18nMsg(
 				'fiscal-years-checks-k3-no-balance-statement',
-				'{ $name } : non vérifiable — aucun relevé importé ne porte de solde (import CSV seulement).',
+				'{ $name } : non vérifiable — aucun relevé ne porte de solde (import CSV, ou relevé saisi sans soldes).',
 				{ name }
 			);
 	}

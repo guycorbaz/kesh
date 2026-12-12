@@ -19,8 +19,13 @@
 	import { Search, LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { userRoleLabel } from '$lib/shared/utils/role-label';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { page } from '$app/state';
+	// Story 56-2 (D5, AC-5) — Retour rend la position de défilement de la page d'origine.
+	import { installReturnScroll } from '$lib/shared/navigation/return-scroll.svelte';
+	// Story 56-3 (AC-9, D12) — le dialogue des modifications non enregistrées, monté une fois.
+	import UnsavedChangesDialog from '$lib/shared/navigation/UnsavedChangesDialog.svelte';
 	import {
 		readOpenChoice,
 		resolveOpenGroup,
@@ -33,6 +38,8 @@
 		| { label: string; href: string };
 
 	let { children } = $props();
+
+	installReturnScroll();
 
 	let searchToastShown = false;
 	function handleSearchFocus() {
@@ -98,7 +105,7 @@
 				{ i18nKey: 'nav-home', fallback: 'Accueil', href: '/' },
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
 				{ i18nKey: 'nav-products', fallback: 'Catalogue', href: '/products' },
-				{ i18nKey: 'nav-invoices', fallback: 'Facturer', href: '/invoices' },
+				{ i18nKey: 'nav-invoices', fallback: 'Factures', href: '/invoices' },
 				{ i18nKey: 'nav-invoicing-due-dates', fallback: 'Échéancier', href: '/invoices/due-dates' },
 				{ i18nKey: 'nav-invoicing-reminders', fallback: 'Rappels', href: '/invoices/reminders' },
 				{ i18nKey: 'nav-credit-notes', fallback: 'Avoirs', href: '/credit-notes' },
@@ -163,7 +170,6 @@
 				{ i18nKey: 'nav-bank-profiles', fallback: 'Profils bancaires', href: '/bank-import/profiles' },
 				{ i18nKey: 'nav-reconciliation-rules', fallback: "Règles d'affectation", href: '/reconciliation/rules' },
 				{ i18nKey: 'nav-projects', fallback: 'Comptes analytiques', href: '/settings/projects' },
-				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 				{ i18nKey: 'nav-settings', fallback: 'Paramètres', href: '/settings' },
 			],
 			// Story 14-4 — écran « Soldes de départ » (bilan d'ouverture),
@@ -177,6 +183,10 @@
 				// Story 25-1c-b1 (#378) — consulter le journal d'audit : Comptable et
 				// Admin (la route refuse Consultation et les clés API).
 				{ i18nKey: 'nav-audit-log', fallback: "Journal d'audit", href: '/audit-log' },
+				// Story 96-7 (#1982) — l'export de souveraineté contient tout le journal
+				// d'audit : Comptable et Admin seulement (la route refuse Consultation et
+				// toute clé API ; le 403 fait foi, le menu ne protège rien).
+				{ i18nKey: 'nav-export-global', fallback: 'Export global', href: '/export' },
 			],
 			// (Idem pour les deux items admin-only : traduits par la story 23-3b.)
 			adminOnly: [
@@ -335,7 +345,7 @@
 						<Button variant="ghost" class="flex items-center gap-2" data-testid="user-menu-trigger" {...props}>
 							<User class="h-4 w-4" aria-hidden="true" />
 							<span class="text-sm">
-								{authState.currentUser?.role ?? 'Utilisateur'}
+								{authState.currentUser ? userRoleLabel(authState.currentUser.role) : i18nMsg('layout-user-fallback', 'Utilisateur')}
 							</span>
 							<ChevronDown class="h-3 w-3" aria-hidden="true" />
 						</Button>
@@ -343,7 +353,7 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end">
 					<!-- Sélecteur de langue (non fonctionnel — Story 2.1) -->
-					<DropdownMenu.Label>Langue</DropdownMenu.Label>
+					<DropdownMenu.Label>{i18nMsg('layout-language-label', 'Langue')}</DropdownMenu.Label>
 					<DropdownMenu.Item disabled>FR - Fran&ccedil;ais</DropdownMenu.Item>
 					<DropdownMenu.Item disabled>DE - Deutsch</DropdownMenu.Item>
 					<DropdownMenu.Item disabled>IT - Italiano</DropdownMenu.Item>
@@ -354,7 +364,12 @@
 					     (PUT /profile/mode en admin_routes) ; les autres rôles suivent le mode du serveur. -->
 					{#if isAdmin}
 						<DropdownMenu.Item onclick={toggleMode} data-testid="user-menu-mode">
-							Mode : {modeState.value === 'guided' ? i18nMsg('mode-guided-label', 'Guidé') : i18nMsg('mode-expert-label', 'Expert')}
+							{i18nMsg('layout-mode-label', 'Mode : { $mode }', {
+								mode:
+									modeState.value === 'guided'
+										? i18nMsg('mode-guided-label', 'Guidé')
+										: i18nMsg('mode-expert-label', 'Expert'),
+							})}
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator />
 					{/if}
@@ -368,7 +383,7 @@
 						}}
 					>
 						<LogOut class="mr-2 h-4 w-4" aria-hidden="true" />
-						Se déconnecter
+						{i18nMsg('layout-logout', 'Se déconnecter')}
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
@@ -399,7 +414,7 @@
 		     bornée par une hauteur MAXIMALE et défile (`overflow-y-auto`). -->
 		<aside class="w-56 shrink-0 min-h-[calc(100vh-3.5rem)] border-r border-border bg-surface-alt">
 		<nav
-			aria-label="Navigation principale"
+			aria-label={i18nMsg('layout-nav-label', 'Navigation principale')}
 			class="sticky top-14 flex max-h-[calc(100vh-3.5rem)] flex-col overflow-y-auto"
 			style="padding: var(--kesh-padding); overscroll-behavior: auto;"
 		>
@@ -472,6 +487,7 @@
 		<main class="flex-1 overflow-auto" style="padding: var(--kesh-padding);">
 			{@render children()}
 		</main>
+		<UnsavedChangesDialog />
 	</div>
 
 	<!-- Footer discret -->

@@ -34,8 +34,12 @@ const fetchCompanyCurrentMock = vi.fn<() => Promise<CompanyCurrentResponse>>();
 vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: () => fetchCompanyCurrentMock(),
 }));
+// Story 56-4 (AC-1, AC-5) — le lien de chaque compte lit la liste des exercices (`link-period.ts`) :
+// simulée, sans exercice, les comptes restent du texte comme avant la story ; aucune assertion ne change.
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => [] }));
 
 import Page from './+page.svelte';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
 function account(overrides: Partial<AccountResponse> = {}): AccountResponse {
 	return {
@@ -91,6 +95,7 @@ async function openEdit(number: string) {
 }
 
 beforeEach(() => {
+	resetLinkPeriodCache();
 	fetchAccountsMock.mockReset();
 	createAccountMock.mockReset();
 	updateAccountMock.mockReset();

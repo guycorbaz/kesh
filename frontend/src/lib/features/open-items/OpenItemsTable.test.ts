@@ -34,7 +34,12 @@ describe('AC2 — colonnes, exercice et numéro, pièces, ordre (test 3)', () =>
 		const row = getByTestId('open-item-row-1');
 		expect(row.textContent).toContain('04.03.2026');
 		expect(row.textContent).toContain('Exercice 2026 n° 12');
-		expect(row.querySelector('a[href="/journal-entries/10"]')).not.toBeNull();
+		// Story 56-5 (AC-3, BE10) — adaptée : le lien porte la ligne du poste (`?lineId=`), surlignée à l'arrivée.
+		const a = row.querySelector('a[href="/journal-entries/10?lineId=1"]');
+		// Mutation : `lineId` non passé → `/journal-entries/10`, rouge.
+		expect(a).not.toBeNull();
+		expect(a?.getAttribute('class')).toBe('text-primary underline');
+		expect(a?.textContent).toBe('Exercice 2026 n° 12');
 		expect(row.textContent).toContain('OD');
 		expect(row.textContent).toContain('Avance au fournisseur');
 		expect(row.textContent).toContain('100.00');

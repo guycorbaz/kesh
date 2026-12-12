@@ -37,10 +37,15 @@ import {
 	stateAfterRejection,
 	SUPPLIER_DUPLICATE_CODES,
 	SUPPLIER_FORM_STATES,
+	supplierInvoiceDifferences,
+	sameSupplierInvoiceInput,
 } from './supplier-invoice-form';
 import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 import { readJournalAmount } from '$lib/features/journal-entries/balance';
-import type { CreateSupplierInvoiceLineRequest } from './supplier-invoices.types';
+import type {
+	CreateSupplierInvoiceLineRequest,
+	CreateSupplierInvoiceRequest,
+} from './supplier-invoices.types';
 
 function line(quantity: string, unitPrice: string): CreateSupplierInvoiceLineRequest {
 	return { ...emptyLine(), description: 'x', quantity, unitPrice, expenseAccountId: 40 };
@@ -428,5 +433,273 @@ describe('readDuplicateRefusal et stateAfterRejection — le contrat de la 48-12
 			);
 			expect(t).not.toContain('15-b');
 		}
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 73-1c (#986, D3, D8) — la comparaison de la saisie envoyée et de la facture
+// relue : la liste des CHAMPS qui diffèrent (jamais une valeur), source unique de
+// `sameSupplierInvoiceInput`.
+// ---------------------------------------------------------------------------
+
+type Stored = Parameters<typeof supplierInvoiceDifferences>[0];
+
+function stored(over: Partial<Stored> = {}): Stored {
+	return {
+		contactId: 1,
+		supplierInvoiceNumber: 'FF-9',
+		invoiceDate: '2026-05-10',
+		dueDate: null,
+		creditorIban: 'CH9300762011623852957',
+		creditorQrIban: null,
+		paymentReference: null,
+		expectedPaymentAmount: null,
+		projectId: null,
+		lines: [
+			{
+				position: 0,
+				description: 'Fourniture',
+				quantity: '1.0000',
+				unitPrice: '100.0000',
+				vatRate: '0.00',
+				lineTotal: '100.00',
+				expenseAccountId: 40,
+			},
+		],
+		...over,
+	};
+}
+
+function sent(over: Partial<CreateSupplierInvoiceRequest> = {}): CreateSupplierInvoiceRequest {
+	return {
+		contactId: 1,
+		supplierInvoiceNumber: 'FF-9',
+		invoiceDate: '2026-05-10',
+		dueDate: null,
+		projectId: null,
+		lines: [
+			{ description: 'Fourniture', quantity: '1', unitPrice: '100', vatRate: '0', expenseAccountId: 40 },
+		],
+		creditorIban: 'CH9300762011623852957',
+		creditorQrIban: null,
+		paymentReference: null,
+		expectedPaymentAmount: null,
+		...over,
+	};
+}
+
+const OPEN = { qrLocked: false };
+const diff = (s: Stored, e: CreateSupplierInvoiceRequest, o = OPEN) =>
+	supplierInvoiceDifferences(s, e, o);
+
+describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', () => {
+	it('même saisie sous la forme du serveur : liste vide (M5 : `===` littéral)', () => {
+		expect(diff(stored(), sent())).toEqual([]);
+		expect(sameSupplierInvoiceInput(stored(), sent(), OPEN)).toBe(true);
+	});
+
+	it('`100.0000` ≡ `100`, `1.0000` ≡ `1`, `0.00` ≡ `0`, `8.10` ≡ `8.1`', () => {
+		const s = stored({
+			lines: [
+				{
+					position: 0,
+					description: 'x',
+					quantity: '2.5000',
+					unitPrice: '100.0000',
+					vatRate: '8.10',
+					lineTotal: '270.00',
+					expenseAccountId: 40,
+				},
+			],
+		});
+		const e = sent({
+			lines: [{ description: 'x', quantity: '2.5', unitPrice: '100', vatRate: '8.1', expenseAccountId: 40 }],
+		});
+		expect(diff(s, e)).toEqual([]);
+	});
+
+	it('` x ` ≡ `x` et `""` ≡ `null` (numéro, échéance, référence)', () => {
+		expect(
+			diff(
+				stored({ supplierInvoiceNumber: null, paymentReference: null, dueDate: null }),
+				sent({ supplierInvoiceNumber: '', paymentReference: '', dueDate: '' }),
+			),
+		).toEqual([]);
+		expect(
+			diff(
+				stored({ lines: [{ ...stored().lines[0], description: 'x' }] }),
+				sent({ lines: [{ ...sent().lines[0], description: ' x ' }] }),
+			),
+		).toEqual([]);
+	});
+
+	const QR = { creditorIban: null, creditorQrIban: 'CH4431999123000889012' };
+
+	it('IBAN `ch93 0076…` ≡ `CH930076…` ; référence QRR sans espaces', () => {
+		expect(diff(stored(), sent({ creditorIban: 'ch93 0076 2011 6238 5295 7' }))).toEqual([]);
+		expect(
+			diff(
+				stored({ ...QR, paymentReference: '210000000003139471430009017' }),
+				sent({ ...QR, paymentReference: '21 00000 00003 13947 14300 09017' }),
+			),
+		).toEqual([]);
+	});
+
+	it('une référence QRR qui contient U+200B ou U+0085 vaut la même sans : « déjà enregistrée » (R1-M2)', () => {
+		// Mutation « /\s+/g à la place du jeu de blancs partagé » : U+200B reste, `reference` apparaît.
+		const collee = '21' + String.fromCodePoint(0x200b) + '0000' + String.fromCodePoint(0x85) + '0003';
+		expect(
+			diff(
+				stored({ ...QR, paymentReference: '2100000003' }),
+				sent({ ...QR, paymentReference: collee }),
+			),
+		).toEqual([]);
+		expect(
+			sameSupplierInvoiceInput(
+				stored({ ...QR, paymentReference: '2100000003' }),
+				sent({ ...QR, paymentReference: collee }),
+				{ qrLocked: false },
+			),
+		).toBe(true);
+	});
+
+	it('une référence libre : les blancs intérieurs comptent, ceux des extrémités non (P2-M1)', () => {
+		// Mutation « retrait total des blancs pour la référence libre » : `reference` disparaît.
+		expect(
+			diff(stored({ paymentReference: 'RF185390' }), sent({ paymentReference: 'RF18 5390' })),
+		).toEqual(['reference']);
+		const bords = String.fromCodePoint(0x200b) + ' RF185390 ' + String.fromCodePoint(0x85);
+		expect(
+			diff(stored({ paymentReference: 'RF185390' }), sent({ paymentReference: bords })),
+		).toEqual([]);
+	});
+
+	it('le QR-IBAN et l’IBAN forment un seul champ de l’écran', () => {
+		expect(
+			diff(
+				stored({ creditorIban: null, creditorQrIban: 'CH4431999123000889012' }),
+				sent({ creditorIban: null, creditorQrIban: 'CH4431999123000889012' }),
+			),
+		).toEqual([]);
+		expect(diff(stored(), sent({ creditorIban: null, creditorQrIban: 'CH4431999123000889012' }))).toEqual([
+			'iban',
+		]);
+	});
+
+	it('le montant attendu se compare en décimal, arrondi comme le rangement (4 décimales)', () => {
+		expect(
+			diff(stored({ expectedPaymentAmount: '199.9500' }), sent({ expectedPaymentAmount: '199.95' })),
+		).toEqual([]);
+		expect(
+			diff(stored({ expectedPaymentAmount: '199.9500' }), sent({ expectedPaymentAmount: '199.96' })),
+		).toEqual(['expectedAmount']);
+		// Le serveur arrondit à quatre décimales (DECIMAL(19,4)) : 1.23455 est rangé 1.2346.
+		expect(
+			diff(stored({ expectedPaymentAmount: '1.2346' }), sent({ expectedPaymentAmount: '1.23455' })),
+		).toEqual([]);
+		expect(diff(stored({ expectedPaymentAmount: '5.0000' }), sent())).toEqual(['expectedAmount']);
+	});
+
+	it('chaque champ d’en-tête nommé, dans l’ordre du formulaire, sans valeur', () => {
+		const all = diff(
+			stored(),
+			sent({
+				contactId: 2,
+				supplierInvoiceNumber: 'AUTRE',
+				invoiceDate: '2026-06-01',
+				dueDate: '2026-07-01',
+				projectId: 3,
+				creditorIban: 'CH5604835012345678009',
+				paymentReference: 'RF18 5390 0754 7034',
+				expectedPaymentAmount: '12',
+			}),
+		);
+		expect(all).toEqual([
+			'supplier',
+			'number',
+			'date',
+			'due',
+			'project',
+			'iban',
+			'reference',
+			'expectedAmount',
+		]);
+		for (const f of all) expect(typeof f).toBe('string');
+	});
+
+	it('les lignes : une ligne de plus, réordonnées ou modifiées donne « lines » (M21)', () => {
+		const l2 = { description: 'B', quantity: '1', unitPrice: '5', vatRate: '0', expenseAccountId: 40 };
+		// ligne en plus
+		expect(diff(stored(), sent({ lines: [...sent().lines, l2] }))).toEqual(['lines']);
+		// prix d'une ligne seulement
+		expect(
+			diff(stored(), sent({ lines: [{ ...sent().lines[0], unitPrice: '99' }] })),
+		).toEqual(['lines']);
+		// réordonnées : l'ordre compte
+		const s2 = stored({
+			lines: [
+				stored().lines[0],
+				{ position: 1, description: 'B', quantity: '1.0000', unitPrice: '5.0000', vatRate: '0.00', lineTotal: '5.00', expenseAccountId: 40 },
+			],
+		});
+		expect(diff(s2, sent({ lines: [sent().lines[0], l2] }))).toEqual([]);
+		expect(diff(s2, sent({ lines: [l2, sent().lines[0]] }))).toEqual(['lines']);
+		// compte de charge, taux, quantité, description
+		for (const patch of [
+			{ expenseAccountId: 41 },
+			{ vatRate: '8.1' },
+			{ quantity: '2' },
+			{ description: 'Autre' },
+		]) {
+			expect(diff(stored(), sent({ lines: [{ ...sent().lines[0], ...patch }] }))).toEqual(['lines']);
+		}
+	});
+
+	it('les lignes enregistrées se trient par `position` avant comparaison (D3 (e))', () => {
+		const a = { position: 1, description: 'B', quantity: '1', unitPrice: '5', vatRate: '0', lineTotal: '5', expenseAccountId: 40 };
+		const b = { position: 0, description: 'A', quantity: '1', unitPrice: '3', vatRate: '0', lineTotal: '3', expenseAccountId: 40 };
+		const e = sent({
+			lines: [
+				{ description: 'A', quantity: '1', unitPrice: '3', vatRate: '0', expenseAccountId: 40 },
+				{ description: 'B', quantity: '1', unitPrice: '5', vatRate: '0', expenseAccountId: 40 },
+			],
+		});
+		expect(diff(stored({ lines: [a, b] }), e)).toEqual([]);
+	});
+
+	it('facture née d’un QR : corps sans coordonnées ≡ facture relue qui les porte ; sans `qrLocked`, ≠ (M11)', () => {
+		const s = stored({
+			creditorIban: null,
+			creditorQrIban: 'CH4431999123000889012',
+			paymentReference: '210000000003139471430009017',
+			expectedPaymentAmount: '100.0000',
+		});
+		const corps: CreateSupplierInvoiceRequest = {
+			contactId: 1,
+			supplierInvoiceNumber: 'FF-9',
+			invoiceDate: '2026-05-10',
+			dueDate: null,
+			projectId: null,
+			lines: sent().lines,
+		};
+		expect(diff(s, corps, { qrLocked: true })).toEqual([]);
+		expect(sameSupplierInvoiceInput(s, corps, { qrLocked: true })).toBe(true);
+		expect(diff(s, corps, { qrLocked: false })).toEqual(['iban', 'reference', 'expectedAmount']);
+		expect(sameSupplierInvoiceInput(s, corps, { qrLocked: false })).toBe(false);
+	});
+
+	it('`totalAmount`, `lineTotal`, `version`, `status` différents sont ignorés', () => {
+		const s = {
+			...stored({ lines: [{ ...stored().lines[0], lineTotal: '999.99' }] }),
+			totalAmount: '999.99',
+			version: 12,
+			status: 'draft',
+			internalNumber: 'FF-1',
+		} as Stored;
+		expect(diff(s, sent())).toEqual([]);
+	});
+
+	it('une valeur illisible ne rend jamais « identique »', () => {
+		expect(diff(stored(), sent({ lines: [{ ...sent().lines[0], unitPrice: 'abc' }] }))).toEqual(['lines']);
 	});
 });

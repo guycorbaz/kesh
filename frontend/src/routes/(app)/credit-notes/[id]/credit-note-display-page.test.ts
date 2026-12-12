@@ -5,9 +5,11 @@
 //
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, cleanup, waitFor } from '@testing-library/svelte';
 import type { CreditNoteResponse } from '$lib/features/credit-notes/credit-notes.types';
+import Big from 'big.js';
+import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({
@@ -23,6 +25,15 @@ vi.mock('$lib/features/credit-notes/credit-notes.api', () => ({
 }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: vi.fn(async () => []),
+}));
+// Story 56-2 (AC-3) — la période du lien de compte, résolue par `AccountLink` (cache de la 56-1), et
+// l'utilisateur connecté dont dépend ce cache.
+const listFiscalYearsMock = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
+	listFiscalYears: () => listFiscalYearsMock(),
+}));
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { userId: '1', username: 'a', role: 'Admin' } },
 }));
 
 import Page from './+page.svelte';
@@ -48,6 +59,7 @@ function avoir(over: Partial<CreditNoteResponse> = {}): CreditNoteResponse {
 		status: 'issued',
 		date: '2026-03-02',
 		totalAmount: '10.00',
+		totalTtc: '10.80',
 		journalEntryId: 9,
 		version: 1,
 		createdAt: '2026-03-02T09:00:00',
@@ -152,6 +164,94 @@ describe('fiche d’un avoir — marge des cellules (49-5, #1466)', () => {
 		expect(sansMarge('table thead th', 6)).toEqual([]);
 		expect(sansMarge('table tbody tr:not([data-testid="credit-note-line-comment-row"]) td', 6)).toEqual([]);
 		expect(sansMarge('table tbody tr[data-testid="credit-note-line-comment-row"] td', 1)).toEqual([]);
-		expect(sansMarge('table tfoot td', 2)).toEqual([]);
+		// Story 90-1 : le pied porte deux lignes, « Total HT » puis « Total TTC ».
+		expect(sansMarge('table tfoot td', 4)).toEqual([]);
+	});
+});
+
+// Story 56-2 (F2, AC-3) — le compte de produit de l'avoir en lien vers son grand livre, sur l'exercice de
+// la date de l'avoir ; un avoir émis ou annulé porte son écriture, surlignée. « — » reste du texte.
+describe('fiche d’un avoir — le compte de produit en lien (56-2, AC-3)', () => {
+	const FY = { id: 1, companyId: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' };
+	const BASE = '/reports?tab=general-ledger&accountId=32&from=2026-01-01&to=2026-12-31';
+
+	beforeEach(async () => {
+		const { resetLinkPeriodCache } = await import('$lib/features/reports/link-period');
+		resetLinkPeriodCache();
+		const { fetchAccounts } = await import('$lib/features/accounts/accounts.api');
+		vi.mocked(fetchAccounts).mockResolvedValue([{ id: 32, number: '3200', name: 'Honoraires' }] as never);
+		listFiscalYearsMock.mockResolvedValue([FY]);
+	});
+
+	async function rendu(over: Partial<CreditNoteResponse>, revenueAccountId: number | null = 32) {
+		getMock.mockResolvedValue(
+			avoir({ lines: [{ ...ligne(1, '1.0000'), lineType: 'priced', revenueAccountId }], ...over } as Partial<CreditNoteResponse>),
+		);
+		return render(Page);
+	}
+	async function estLien(r: { getByTestId: (id: string) => HTMLElement }) {
+		return waitFor(() => {
+			const el = r.getByTestId('credit-note-line-revenue-account-link-0');
+			expect(el.tagName).toBe('A');
+			return el;
+		});
+	}
+
+	it('émis : lien, écriture surlignée (mutations : `entryId` omis, autre période)', async () => {
+		const a = await estLien(await rendu({}));
+		expect(a.getAttribute('href')).toBe(`${BASE}&entryId=9`);
+		await waitFor(() => expect(a.textContent).toBe('3200 — Honoraires'));
+	});
+
+	it('annulé : l’écriture est surlignée', async () => {
+		const a = await estLien(await rendu({ status: 'cancelled' }));
+		expect(a.getAttribute('href')).toBe(`${BASE}&entryId=9`);
+	});
+
+	it('« — » : du texte, sans lien', async () => {
+		const r = await rendu({}, null);
+		await waitFor(() => expect(r.getByTestId('credit-note-line-revenue-account-link-0').textContent).toBe('—'));
+		await new Promise((res) => setTimeout(res, 0));
+		expect(r.getByTestId('credit-note-line-revenue-account-link-0').tagName).toBe('SPAN');
+	});
+
+	it('`journalEntryId` nul : un lien sans surlignage', async () => {
+		const a = await estLien(await rendu({ journalEntryId: null }));
+		expect(a.getAttribute('href')).toBe(BASE);
+	});
+
+	it('exercices en échec : le libellé en texte', async () => {
+		// Revue P1 (R3) : le contrôle du `SPAN` attend que le rejet ait été consommé.
+		const rejet = Promise.reject(new Error('500'));
+		rejet.catch(() => {});
+		listFiscalYearsMock.mockReturnValue(rejet);
+		const r = await rendu({});
+		await waitFor(() =>
+			expect(r.getByTestId('credit-note-line-revenue-account-link-0').textContent).toBe('3200 — Honoraires'),
+		);
+		await waitFor(() => expect(listFiscalYearsMock).toHaveBeenCalled());
+		await rejet.catch(() => {});
+		await new Promise((res) => setTimeout(res, 0));
+		expect(r.getByTestId('credit-note-line-revenue-account-link-0').tagName).toBe('SPAN');
+	});
+});
+
+// Story 90-1 (#1874, AC 9) — le pied du détail garde son « Total HT » et gagne, en dessous,
+// le « Total TTC » de l'avoir : celui que la liste reprend.
+describe('fiche d’un avoir — Total HT puis Total TTC au pied (90-1, #1874)', () => {
+	it('le pied lit « Total HT » (totalAmount) et « Total TTC » (totalTtc) (mutation : ligne retirée ou `totalAmount` lu)', async () => {
+		getMock.mockResolvedValue(avoir({ totalAmount: '1000.00', totalTtc: '1081.00' }));
+		const { findByTestId, container } = render(Page);
+		const ht = await findByTestId('credit-note-total');
+		expect(ht.textContent?.trim()).toBe(formatSwissAmount(new Big('1000.00')));
+		const ttc = await findByTestId('credit-note-total-ttc');
+		expect(ttc.textContent?.trim()).toBe(formatSwissAmount(new Big('1081.00')));
+		expect(ttc.textContent?.trim()).toBe('1’081.00');
+		// Les libellés du pied, ligne par ligne, en correspondance exacte (l'en-tête de la
+		// colonne par ligne dit aussi « Total HT » : on ne lit que le `tfoot`).
+		const libelles = Array.from(container.querySelectorAll('table tfoot tr')).map((tr) =>
+			tr.querySelector('td')?.textContent?.trim(),
+		);
+		expect(libelles).toEqual(['Total HT', 'Total TTC']);
 	});
 });

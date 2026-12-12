@@ -22,6 +22,7 @@
 		deactivateVatRate,
 		type VatRateResponse,
 	} from '$lib/features/vat-rates/vat-rates.api';
+	import { resetVatRatesCache } from '$lib/features/vat-rates';
 	import {
 		decimalOf,
 		validateRateInput,
@@ -81,6 +82,11 @@
 	});
 
 	async function load() {
+		// Story 89-7 (#1933) — `load()` court à l'ouverture et après chaque mutation (créer,
+		// changer le taux, désactiver, y compris le `catch` de `submitChange`) : le cache de
+		// session des taux actifs (`getVatRates`) se vide ici, à ce seul site, pour que les
+		// écrans ouverts ensuite dans le même onglet (Catalogue, factures) relisent les taux.
+		resetVatRatesCache();
 		loading = true;
 		loadError = null;
 		try {
@@ -260,6 +266,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{i18nMsg('vat-rates-title', 'Taux de TVA')} — Kesh</title>
+</svelte:head>
+
 <div class="mx-auto max-w-3xl space-y-6 p-4">
 	<header class="flex items-center justify-between">
 		<div>
@@ -318,6 +328,7 @@
 											variant="ghost"
 											size="sm"
 											onclick={() => (mode = { kind: 'deactivate', rate: r })}
+											data-testid="vat-rate-deactivate"
 										>
 											{i18nMsg('vat-rates-deactivate', 'Désactiver')}
 										</Button>

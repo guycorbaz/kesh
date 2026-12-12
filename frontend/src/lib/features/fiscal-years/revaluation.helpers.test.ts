@@ -19,10 +19,12 @@ import {
 	dayNotYetPublished,
 	differsFromDefault,
 	kindLabel,
+	missingSelectedRate,
 	modifiedRates,
 	naturalAmount,
 	postRequest,
 	previewRequest,
+	rateEdited,
 	sourceLabel
 } from './revaluation.helpers';
 import { line, preview, rate } from './revaluation.test-fixtures';
@@ -121,6 +123,14 @@ describe('libellés', () => {
 		expect(differsFromDefault('0.92', rate())).toBe(true);
 		expect(differsFromDefault('', rate())).toBe(false);
 	});
+
+	// Story 56-4, suite de la revue P2 (R2-5) — un champ effacé est une saisie : la garde le retient.
+	it('un cours effacé est modifié ; égal au cours retenu, il ne l’est pas', () => {
+		expect(rateEdited('', rate())).toBe(true);
+		expect(rateEdited('   ', rate())).toBe(true);
+		expect(rateEdited('0.92', rate())).toBe(true);
+		expect(rateEdited('0,91193', rate())).toBe(false);
+	});
 });
 
 describe('signe naturel et bouton', () => {
@@ -135,5 +145,17 @@ describe('signe naturel et bouton', () => {
 		expect(
 			canPost(preview({ blockers: [{ code: 'PERIOD_LOCKED', message: 'm', details: {} }] }), new Set([10]))
 		).toBe(false);
+	});
+
+	// Story 56-4, suite de la revue P2 (R2-5) — un cours vide d'une devise cochée : la passation attend.
+	it('un cours vide d’une devise d’un compte coché ; vide hors sélection, il ne compte pas', () => {
+		const p = preview({
+			rates: [rate(), rate({ currency: 'EUR', rate: '0.94', defaultRate: '0.94' })],
+			lines: [line(), line({ accountId: 11, currency: 'EUR' })]
+		});
+		expect(missingSelectedRate(p, { USD: '', EUR: '0.94' }, new Set([10, 11]))).toBe(true);
+		expect(missingSelectedRate(p, { USD: ' ', EUR: '0.94' }, new Set([10]))).toBe(true);
+		expect(missingSelectedRate(p, { USD: '', EUR: '0.94' }, new Set([11]))).toBe(false);
+		expect(missingSelectedRate(p, { USD: '0.91', EUR: '0.94' }, new Set([10, 11]))).toBe(false);
 	});
 });

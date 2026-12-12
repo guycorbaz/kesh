@@ -34,6 +34,15 @@
 		type AccountResponse,
 	} from '$lib/features/accounts/accounts.types';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+
+	/**
+	 * L'année de l'aperçu de numérotation : celle du jour de Zurich (#1196). L'aperçu reste un
+	 * exemple ; les numéros attribués portent l'année de début de l'exercice.
+	 */
+	const previewYear = $derived(Number(todayInZurich().slice(0, 4)));
 
 	const JOURNAL_CODES: JournalCode[] = ['Achats', 'Ventes', 'Banque', 'Caisse', 'OD'];
 
@@ -212,7 +221,7 @@
 	);
 	let formatNoSeqHint = $derived(!formatBlocked && formatValidation.code === 'NO_SEQ');
 	let formatPreview = $derived(
-		formatBlocked ? '' : previewInvoiceNumber(format, 2026, '2026', 1),
+		formatBlocked ? '' : previewInvoiceNumber(format, previewYear, String(previewYear), 1),
 	);
 	let creditNoteFormatValidation = $derived(validateFormatTemplate(creditNoteFormat));
 	let creditNoteFormatBlocked = $derived(
@@ -226,18 +235,53 @@
 		!creditNoteFormatBlocked && creditNoteFormatValidation.code === 'NO_SEQ',
 	);
 	let creditNoteFormatPreview = $derived(
-		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, 2026, '2026', 1),
+		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, previewYear, String(previewYear), 1),
 	);
 	// Story 33-1b (#926) — le numéro interne a une forme fixe (`validate_numbering_template`).
 	let supplierFormatValidation = $derived(
 		validateFormatTemplate(supplierFormat, { numbering: true }),
 	);
 	let supplierFormatPreview = $derived(
-		supplierFormatValidation.ok ? previewInvoiceNumber(supplierFormat, 2026, '', 1) : '',
+		supplierFormatValidation.ok ? previewInvoiceNumber(supplierFormat, previewYear, '', 1) : '',
 	);
 	let descriptionValidation = $derived(validateDescriptionTemplate(descriptionTemplate));
 
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
+
+	/** Story 56-4 (AC-9, D14) — l'icône « Grand livre » des comptes de TVA : l'exercice en cours. */
+	const LEDGER_TODAY = { today: true } as const;
+
+	/**
+	 * Story 56-4 (AC-9, D12) — les valeurs de tous les champs du formulaire, en une chaîne comparable. La page
+	 * les relève au chargement, après un enregistrement réussi et après le rechargement sur conflit 409
+	 * (`loadedForm`) ; tant qu'elles en diffèrent, tout départ (dont l'icône « Grand livre ») passe par le
+	 * dialogue de confirmation.
+	 */
+	function formValues(): string {
+		return JSON.stringify([
+			format,
+			creditNoteFormat,
+			supplierFormat,
+			descriptionTemplate,
+			receivableId,
+			revenueId,
+			vatPayableId,
+			payableId,
+			vatRecoverableId,
+			vatDecompteId,
+			roundingId,
+			roundTo5,
+			minimumAmount,
+			groupMax,
+			writeOff.discount,
+			writeOff.bankFees,
+			writeOff.badDebt,
+			salesJournal,
+		]);
+	}
+	/** Le relevé des champs, `null` avant le chargement (rien à garder). */
+	let loadedForm = $state<string | null>(null);
+	guardUnsavedChanges({ isDirty: () => loadedForm !== null && formValues() !== loadedForm });
 
 	onMount(async () => {
 		try {
@@ -271,6 +315,7 @@
 			writeOff = writeOffFrom(s);
 			salesJournal = s.defaultSalesJournal;
 			version = s.version;
+			loadedForm = formValues();
 		} catch (err) {
 			if (isApiError(err)) loadError = err.message;
 			else loadError = i18nMsg('settings-invoicing-load-error', 'Erreur de chargement');
@@ -357,6 +402,7 @@
 			settings = updated;
 			version = updated.version;
 			groupMax = updated.groupSettlementMaxDifference;
+			loadedForm = formValues();
 			notifySuccess(i18nMsg('settings-invoicing-save-success', 'Configuration enregistrée'));
 		} catch (err) {
 			if (isApiError(err)) {
@@ -383,6 +429,7 @@
 						writeOff = writeOffFrom(fresh);
 						salesJournal = fresh.defaultSalesJournal;
 						version = fresh.version;
+						loadedForm = formValues();
 					} catch {
 						// keep error toast
 					}
@@ -443,7 +490,7 @@
 				</p>
 				{#if !formatBlocked}
 					<p class="mt-1 text-sm" data-testid="settings-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{formatPreview}</span>
 					</p>
 					{#if formatNoSeqHint}
@@ -476,7 +523,7 @@
 				</p>
 				{#if !creditNoteFormatBlocked}
 					<p class="mt-1 text-sm" data-testid="settings-credit-note-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{creditNoteFormatPreview}</span>
 					</p>
 					{#if creditNoteFormatNoSeqHint}
@@ -512,7 +559,7 @@
 				</p>
 				{#if supplierFormatValidation.ok}
 					<p class="mt-1 text-sm" data-testid="settings-supplier-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{supplierFormatPreview}</span>
 					</p>
 				{:else}
@@ -621,46 +668,58 @@
 				<label class="mb-1 block text-sm font-medium" for="{uid}-vat-payable">
 					{i18nMsg('invoices-settings-vat-payable', 'Compte TVA due (Passif)')}
 				</label>
-				<select
-					id="{uid}-vat-payable"
-					class="w-full rounded-md border border-border bg-white px-3 py-2 text-sm"
-					bind:value={vatPayableId}
-				>
-					<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
-					{#each vatPayableOptions as a (a.id)}
-						<option value={a.id}>{accountOptionLabel(a)}</option>
-					{/each}
-				</select>
+				<!-- Story 56-4 (AC-9, D14) — l'icône « Grand livre » suit le sélecteur, sur la même ligne. -->
+				<div class="flex items-center gap-2">
+					<select
+						id="{uid}-vat-payable"
+						class="w-full min-w-0 flex-1 rounded-md border border-border bg-white px-3 py-2 text-sm"
+						bind:value={vatPayableId}
+					>
+						<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
+						{#each vatPayableOptions as a (a.id)}
+							<option value={a.id}>{accountOptionLabel(a)}</option>
+						{/each}
+					</select>
+					<LedgerIconLink accountId={vatPayableId} at={LEDGER_TODAY} testId="settings-invoicing-vat-payable-ledger" />
+				</div>
 			</div>
 			<div>
 				<label class="mb-1 block text-sm font-medium" for="{uid}-vat-recoverable">
 					{i18nMsg('invoices-settings-vat-recoverable', 'Compte TVA récupérable (Actif)')}
 				</label>
-				<select
-					id="{uid}-vat-recoverable"
-					class="w-full rounded-md border border-border bg-white px-3 py-2 text-sm"
-					bind:value={vatRecoverableId}
-				>
-					<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
-					{#each vatRecoverableOptions as a (a.id)}
-						<option value={a.id}>{accountOptionLabel(a)}</option>
-					{/each}
-				</select>
+				<!-- Story 56-4 (AC-9, D14) — l'icône « Grand livre » suit le sélecteur, sur la même ligne. -->
+				<div class="flex items-center gap-2">
+					<select
+						id="{uid}-vat-recoverable"
+						class="w-full min-w-0 flex-1 rounded-md border border-border bg-white px-3 py-2 text-sm"
+						bind:value={vatRecoverableId}
+					>
+						<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
+						{#each vatRecoverableOptions as a (a.id)}
+							<option value={a.id}>{accountOptionLabel(a)}</option>
+						{/each}
+					</select>
+					<LedgerIconLink accountId={vatRecoverableId} at={LEDGER_TODAY} testId="settings-invoicing-vat-recoverable-ledger" />
+				</div>
 			</div>
 			<div>
 				<label class="mb-1 block text-sm font-medium" for="{uid}-vat-decompte">
 					{i18nMsg('invoices-settings-vat-decompte', 'Compte de décompte TVA (Passif)')}
 				</label>
-				<select
-					id="{uid}-vat-decompte"
-					class="w-full rounded-md border border-border bg-white px-3 py-2 text-sm"
-					bind:value={vatDecompteId}
-				>
-					<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
-					{#each vatDecompteOptions as a (a.id)}
-						<option value={a.id}>{accountOptionLabel(a)}</option>
-					{/each}
-				</select>
+				<!-- Story 56-4 (AC-9, D14) — l'icône « Grand livre » suit le sélecteur, sur la même ligne. -->
+				<div class="flex items-center gap-2">
+					<select
+						id="{uid}-vat-decompte"
+						class="w-full min-w-0 flex-1 rounded-md border border-border bg-white px-3 py-2 text-sm"
+						bind:value={vatDecompteId}
+					>
+						<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
+						{#each vatDecompteOptions as a (a.id)}
+							<option value={a.id}>{accountOptionLabel(a)}</option>
+						{/each}
+					</select>
+					<LedgerIconLink accountId={vatDecompteId} at={LEDGER_TODAY} testId="settings-invoicing-vat-decompte-ledger" />
+				</div>
 			</div>
 		</section>
 

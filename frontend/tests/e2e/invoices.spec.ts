@@ -5,6 +5,7 @@ import {
 	createContactWithAddressViaApi,
 	ensurePrimaryBankAccountViaApi,
 	createAndValidateInvoiceViaApi,
+	createInvoiceWithLinesViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
@@ -195,10 +196,27 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// une liste vide en croyant que le filtre est cassé.
 	test('changer le filtre remet la pagination à zéro', async ({ page }) => {
 		await login(page);
+		const contact = await createContactWithAddressViaApi(page, uniq('Pagination SA'));
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		// Une liste de 45 factures, simulée : la page 2 existe, et la page ne se replie pas
+		// d'elle-même sur la première (une page au-delà du total le fait, Story 98-3).
+		await page.route(
+			(url) => url.pathname === '/api/v1/invoices',
+			async (route) => {
+				const url = new URL(route.request().url());
+				const offset = Number(url.searchParams.get('offset') ?? '0');
+				url.searchParams.set('offset', '0');
+				url.searchParams.delete('paused');
+				const res = await route.fetch({ url: url.toString() });
+				await route.fulfill({ response: res, json: { ...(await res.json()), offset, total: 45 } });
+			},
+		);
 		await page.goto('/invoices?offset=20');
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeEnabled();
 		await expect(page).toHaveURL(/offset=20/);
 		await page.getByTestId('invoice-paused-filter').selectOption('paused');
 		await expect(page).not.toHaveURL(/offset=/);
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeDisabled();
 	});
 
 	test('une valeur de filtre invalide dans l’URL retombe sur le défaut', async ({ page }) => {
@@ -211,24 +229,46 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// Étend le test axe historique de ce fichier, qui n'exerçait que l'empty
 	// state (son commentaire demandait explicitement d'aller jusqu'à l'état
 	// peuplé). Ce test a effectivement attrapé un défaut réel du badge 21-6a :
-	// le patron `PaymentStatusBadge` colore le texte avec la MÊME variable que
-	// la teinte de fond → 3.69:1, sous le minimum AA. Corrigé (11.4:1).
+	// il colorait le texte avec la MÊME variable que la teinte de fond → 3.69:1,
+	// sous le minimum AA. Corrigé (11.4:1).
 	//
 	// #256 CLOS : les boutons d'action des lignes (icône seule, `aria-hidden`)
 	// portent désormais un `aria-label` explicite, et le badge `.unpaid` adopte
 	// le patron AA-safe (texte primaire sur tint neutre). Le `disableRules
 	// (['button-name'])` historique est donc retiré — ce test enforce maintenant
 	// `button-name` ET `color-contrast` sur la liste peuplée (garde anti-régression).
-	test('axe-core sans violations sur la liste peuplée (badge suspendu)', async ({ page }) => {
+	//
+	// Story 98-1 (#1970) : un brouillon et une annulée s'y ajoutent, pour que le contraste
+	// des trois pastilles d'état de la liste soit mesuré sur le rendu réel. La liste se
+	// borne au contact du test : ses trois factures sont sur la première page.
+	test('axe-core sans violations sur la liste peuplée (pastilles d’état, badge suspendu)', async ({
+		page,
+	}) => {
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const name = uniq('A11y SA');
 		const contact = await createContactWithAddressViaApi(page, name);
 		const invoice = await createAndValidateInvoiceViaApi(page, contact);
 		await pauseInvoiceViaApi(page, invoice, 'contrôle a11y');
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		const cancelled = await createAndValidateInvoiceViaApi(page, contact);
+		const ctx = await authedApiContext(page);
+		try {
+			const avoir = await ctx.post('/api/v1/credit-notes', {
+				data: { invoiceId: cancelled, date: todayInZurich() },
+			});
+			expect(avoir.ok(), `avoir : ${avoir.status()} ${await avoir.text()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
 
-		await page.goto('/invoices');
+		await page.goto(`/invoices?contactId=${contact}`);
 		await expect(page.getByTestId('invoice-paused-badge').first()).toBeVisible();
+		for (const status of ['draft', 'validated', 'cancelled']) {
+			await expect(
+				page.locator(`[data-testid="invoice-status-badge"][data-status="${status}"]`),
+			).toHaveCount(1);
+		}
 		await page.waitForLoadState('networkidle');
 		const results = await new AxeBuilder({ page }).analyze();
 		expect(results.violations).toEqual([]);
@@ -261,9 +301,9 @@ test.describe('Factures — suspension & historique sur la fiche (21-6c)', () =>
 	): Promise<void> {
 		const ctx = await authedApiContext(page);
 		try {
-			// #421 : la route refuse une date d'envoi future, comparée à l'heure
-			// UTC ; un midi fixe était futur avant 12:00 UTC. Une heure avant
-			// l'appel est passée à toute heure.
+			// #421 : la route refuse une date d'envoi d'un jour de Zurich à venir ;
+			// un midi fixe pouvait être futur. Une heure avant l'appel est passée
+			// à toute heure.
 			const sentAt = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19);
 			const res = await ctx.post(`/api/v1/invoices/${invoiceId}/reminders/manual`, {
 				// #249 : sentAt = NaiveDateTime (jamais date nue).
@@ -472,9 +512,9 @@ test.describe('Factures — création brouillon', () => {
 		// Sélection du contact via le combobox
 		// Strict-mode fix (KF #57 cascade-cleared) : `getByRole('combobox')` matche
 		// 2 éléments (contact picker + VAT rate select `data-testid=invoice-line-vat-rate`).
-		// Discriminer par placeholder du picker contact (cf. ContactPicker component).
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		// Discriminer par le libellé « Contact » du picker (relié à son champ depuis la 71-4, #1232).
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		// Ligne libre par défaut : remplir description, quantité, prix
@@ -507,7 +547,7 @@ test.describe('Factures — création brouillon', () => {
 
 		await page.goto('/invoices/new');
 		await expect(page.getByRole('heading', { name: 'Nouvelle facture' })).toBeVisible();
-		const champ = page.getByRole('combobox', { name: /Rechercher un contact/ });
+		const champ = page.locator('#invoice-contact');
 		await champ.click();
 		await champ.fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
@@ -582,8 +622,8 @@ test.describe('Factures — création brouillon', () => {
 
 		await page.goto('/invoices/new');
 		await expect(page.getByRole('heading', { name: 'Nouvelle facture' })).toBeVisible();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		const firstRow = page.locator('tbody tr').first();
@@ -652,8 +692,8 @@ test.describe('Factures — création brouillon', () => {
 		await expect(page.locator('#invoice-due-date')).toHaveValue('');
 		await expect(page.locator('#invoice-payment-terms')).toHaveValue('');
 
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		// Échéance = date du jour + 30 (calcul UTC identique à addDaysIso). La date du jour
@@ -697,8 +737,8 @@ test.describe('Factures — création brouillon', () => {
 		await page.goto('/invoices/new');
 		await expect(page.getByRole('heading', { name: 'Nouvelle facture' })).toBeVisible();
 
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		const firstRow = page.locator('tbody tr').first();
@@ -742,9 +782,9 @@ test.describe('Factures — création brouillon', () => {
 		// Contact
 		// Strict-mode fix (KF #57 cascade-cleared) : `getByRole('combobox')` matche
 		// 2 éléments (contact picker + VAT rate select `data-testid=invoice-line-vat-rate`).
-		// Discriminer par placeholder du picker contact (cf. ContactPicker component).
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		// Discriminer par le libellé « Contact » du picker (relié à son champ depuis la 71-4, #1232).
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		// Ligne libre (celle par défaut)
@@ -838,9 +878,9 @@ test.describe('Factures — téléchargement PDF (Story 5.3)', () => {
 		await page.goto('/invoices/new');
 		// Strict-mode fix (KF #57 cascade-cleared) : `getByRole('combobox')` matche
 		// 2 éléments (contact picker + VAT rate select `data-testid=invoice-line-vat-rate`).
-		// Discriminer par placeholder du picker contact (cf. ContactPicker component).
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		// Discriminer par le libellé « Contact » du picker (relié à son champ depuis la 71-4, #1232).
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 		const firstRow = page.locator('tbody tr').first();
 		await firstRow.locator('input[type="text"]').first().fill('Item');
@@ -931,4 +971,23 @@ test('facture : le résiduel traverse la frontière HTTP (Story 24-2)', async ({
 	// ferait passer inaperçu le cas où ces lignes disent quelque chose.
 	await page.goto(`/invoices/${invoiceId}`);
 	await expect(page.getByTestId('invoice-amount-due')).toHaveCount(0);
+});
+
+// Story 90-1 (#1874, AC 1) — la ligne d'une facture à TVA, dans la liste, lit le même
+// total TVA comprise que sa fiche (« Total TTC »), et non le hors taxe.
+test('liste des factures : la ligne lit le même Total TTC que la fiche (90-1)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('TTC Liste'));
+	const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+
+	// 4.5 × 200.00 à 8.1 % : 900.00 HT, 972.90 TTC.
+	await page.goto(`/invoices?contactId=${contactId}`);
+	const cellule = page.getByTestId('invoice-row-total');
+	await expect(cellule).toHaveCount(1);
+	await expect(cellule).toHaveText('972.90');
+	await expect(page.getByRole('columnheader', { name: 'Total TTC', exact: true })).toBeVisible();
+
+	await page.goto(`/invoices/${invoiceId}`);
+	const pied = page.locator('tfoot tr', { hasText: 'Total TTC' }).locator('td').last();
+	await expect(pied).toHaveText('972.90');
 });

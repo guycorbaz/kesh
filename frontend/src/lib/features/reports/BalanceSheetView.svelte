@@ -9,7 +9,9 @@
 	import { accountRoleKey, type AccountRole } from '$lib/features/accounts/accounts.types';
 	import AccountCurrencyBalance from './AccountCurrencyBalance.svelte';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import GroupedReportRows, { BALANCE_COLUMNS } from './GroupedReportRows.svelte';
+	import MirrorOfNote from './MirrorOfNote.svelte';
 	import {
 		formatCurrencyFigure,
 		formatReportAmount,
@@ -161,18 +163,18 @@
 							/>
 						{:else}
 						{#each dto.assets as a (a.accountId)}
-							<tr class:opacity-60={!a.active}>
+							<tr class:opacity-60={!a.active} data-testid="report-row-{a.accountNumber}">
 								<td class="px-2 py-1 font-mono">
-									<AccountLink accountId={a.accountId} number={a.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />
+									<AccountLink accountId={a.accountId} number={a.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={a.accountId} number={a.accountNumber} name={a.accountName} date={dto.period.endDate} testId="account-info-{a.accountNumber}" />
 								</td>
-								<td class="px-2 py-1">{a.accountName}<AccountCurrencyBalance account={a} /></td>
+								<td class="px-2 py-1">{a.accountName}<AccountCurrencyBalance account={a} /><MirrorOfNote account={a} from={dto.period.startDate} to={dto.period.endDate} /></td>
 								<td class="px-2 py-1 text-right font-mono">{fmt(a.balance)}</td>
 							</tr>
 						{/each}
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-assets', 'Total actifs')}</td
 							>
@@ -205,18 +207,18 @@
 							/>
 						{:else}
 						{#each dto.liabilities as l (l.accountId)}
-							<tr class:opacity-60={!l.active}>
+							<tr class:opacity-60={!l.active} data-testid="report-row-{l.accountNumber}">
 								<td class="px-2 py-1 font-mono">
-									<AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />
+									<AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={l.accountId} number={l.accountNumber} name={l.accountName} date={dto.period.endDate} testId="account-info-{l.accountNumber}" />
 								</td>
-								<td class="px-2 py-1">{l.accountName}<AccountCurrencyBalance account={l} /></td>
+								<td class="px-2 py-1">{l.accountName}<AccountCurrencyBalance account={l} /><MirrorOfNote account={l} from={dto.period.startDate} to={dto.period.endDate} /></td>
 								<td class="px-2 py-1 text-right font-mono">{fmt(l.balance)}</td>
 							</tr>
 						{/each}
 						{/if}
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-liabilities', 'Total passifs')}</td
 							>
@@ -252,6 +254,7 @@
 							rows={grouped.equity}
 							{subtotalPosition}
 							columns={BALANCE_COLUMNS}
+							accountsOnly
 							period={dto.period}
 							onToggle={onToggleGroup}
 						/>
@@ -267,7 +270,7 @@
 							{#each group.rows as e (e.accountId)}
 								<tr class:opacity-60={!e.active}>
 									<td class="px-2 py-1 pl-4 font-mono">
-										<AccountLink accountId={e.accountId} number={e.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />
+										<AccountLink accountId={e.accountId} number={e.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={e.accountId} number={e.accountNumber} name={e.accountName} date={dto.period.endDate} testId="account-info-{e.accountNumber}" />
 									</td>
 									<td class="px-2 py-1">{e.accountName}<AccountCurrencyBalance account={e} /></td>
 									<td class="px-2 py-1 text-right font-mono">{fmt(e.balance)}</td>
@@ -289,7 +292,7 @@
 						</tr>
 					</tbody>
 					<tfoot>
-						<tr class="border-t font-semibold">
+						<tr class="border-t border-text-muted font-semibold">
 							<td colspan="2" class="px-2 py-1"
 								>{i18nMsg('reports-total-equity', 'Total capitaux propres')}</td
 							>

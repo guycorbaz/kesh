@@ -362,7 +362,7 @@ binaires de test à chaque mutation, a été arrêté après le témoin et la pr
 
 - La limite de D5 (bon fichier à une seule ligne à frais coupée par la borne) est écrite au manuel, non levée.
 - Limite de D5 relevée à la revue P1 (L3) : un relevé « sans » qui porte une ligne `FEE-` isolée et une seule ligne à frais sans
-  sa `FEE-` passe (`fee_origins` non vide, `missing.len() < 2`) ; écrite au manuel et à l'API, issue `enhancement` P3 à ouvrir.
+  sa `FEE-` passe (`fee_origins` non vide, `missing.len() < 2`) ; écrite au manuel et à l'API, issue `enhancement` P3 à ouvrir. *(Annoté le 2026-11-30 : ouverte, E39-11 (#1622).)*
 - Nom d'archive (`archive`) et `ignoredEntries` ne se relisent pas par `GET /bank-imports/{id}` (AC-3 ; une migration
   serait nécessaire).
 - Écran (bouton qui accepte le zip, traduction des refus) : 39-11d.
@@ -390,5 +390,5 @@ binaires de test à chaque mutation, a été arrêté après le témoin et la pr
   (Sonnet) -> revue P1 0/0/0/3 (Sonnet). Les trois LOW sont documentaires, appliqués sans toucher la production : L1 (la
   borne de 64 compte toutes les entrées, dossiers compris : manuel et `docs/api-external.md`), L2 (deux entrées de même nom :
   la seconde est ignorée, écrit au manuel et à l'API), L3 (relevé « sans » avec une `FEE-` isolée et une seule ligne à frais :
-  limite écrite au manuel, à l'API et ici ; issue `enhancement` P3 à ouvrir). Aucune passe de plus : aucune ligne de code de
+  limite écrite au manuel, à l'API et ici ; issue `enhancement` P3 à ouvrir). *(Annoté le 2026-11-30 : ouverte, E39-11 (#1622).)* Aucune passe de plus : aucune ligne de code de
   production touchée, aucun finding au-dessus de LOW. Dernier commit de code `ac3e1fe4`, gate backend vert (6498). Story `done`.

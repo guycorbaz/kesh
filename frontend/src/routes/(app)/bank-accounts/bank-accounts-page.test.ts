@@ -377,13 +377,16 @@ describe('page des comptes bancaires — échec imprévu d’une écriture (Stor
 		expect(erreur.textContent).not.toContain('Failed to fetch');
 	});
 
-	it('B4 — archivage rejeté hors ApiError → le générique en toast', async () => {
+	// Story 73-1a (#984, D2) : le refus de l'archivage s'affiche dans le dialogue (`archive-error`),
+	// non plus en toast — le toast disparaît, et le clic suivant doit se faire sur ce qui est lu.
+	it('B4 — archivage rejeté hors ApiError → le générique dans le dialogue', async () => {
 		archiveBankAccountMock.mockRejectedValue(new Error('boom'));
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('archive-button-5'));
 		await fireEvent.click(await r.findByTestId('archive-confirm-button'));
 		await waitFor(() => expect(archiveBankAccountMock).toHaveBeenCalledWith(5, 2));
-		await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Erreur inattendue.'));
+		expect((await r.findByTestId('archive-error')).textContent).toBe('Erreur inattendue.');
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 });
 
@@ -475,6 +478,19 @@ describe('page des comptes bancaires — clôture (Story 28-4b, AC11)', () => {
 		const avertissement = r.getByTestId('close-balance-warning');
 		expect(avertissement.textContent).toContain('125.50');
 		expect(avertissement.textContent).toContain('vérifiez-le avant de clore');
+	});
+
+	// Story 94-10 (#1953, AC-4) — la colonne solde et l'avertissement de clôture au-dessus de
+	// mille : apostrophe des milliers, jamais l'espace fine.
+	it('solde de plus de mille : tableau et avertissement de clôture à l’apostrophe', async () => {
+		listBankAccountsMock.mockResolvedValue([PRINCIPAL, { ...OUVERT, currentBalance: '18450.30' }]);
+		const r = render(Page);
+		const cellule = (await r.findByTestId('balance-cell-6')).textContent ?? '';
+		expect(cellule).toContain('18\u2019450.30\u00a0CHF');
+		await fireEvent.click(r.getByTestId('close-6'));
+		const avertissement = (await r.findByTestId('close-balance-warning')).textContent ?? '';
+		expect(avertissement).toContain('18\u2019450.30\u00a0CHF');
+		expect(cellule + avertissement).not.toContain(String.fromCharCode(0x202f));
 	});
 
 	it.each([
@@ -1015,7 +1031,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		expect(enterOpeningBalanceMock).not.toHaveBeenCalled();
 	});
 
-	it('un refus de l’action de ligne reste affiché dans le dialogue', async () => {
+	it('un refus de l’action de ligne s’affiche dans le dialogue, et s’efface à la frappe (D5, 71-4)', async () => {
 		enterOpeningBalanceMock.mockRejectedValue({
 			code: 'OPENING_COMPLEMENT_ACCOUNT_MOVED',
 			message: 'Le compte 1020 a déjà des mouvements.',
@@ -1026,6 +1042,10 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		await fill(await r.findByTestId('row-opening-amount'), '10');
 		await fireEvent.click(r.getByTestId('opening-confirm-button'));
 		expect((await r.findByTestId('opening-error')).textContent).toBe('Le compte 1020 a déjà des mouvements.');
+		expect(r.getByTestId('opening-balance-dialog')).toBeTruthy();
+		// D5 : le refus du serveur s'efface à la première frappe dans le montant.
+		await fill(r.getByTestId('row-opening-amount'), '11');
+		expect(r.queryByTestId('opening-error')).toBeNull();
 		expect(r.getByTestId('opening-balance-dialog')).toBeTruthy();
 	});
 
@@ -1072,7 +1092,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		expect('openingBalance' in payload).toBe(false);
 	});
 
-	it('création : « 1_000 » s’affiche et part 1000, l’avis dit 1 000.00 CHF (#1028)', async () => {
+	it('création : « 1_000 » s’affiche et part 1000, l’avis dit 1’000.00 CHF (#1028)', async () => {
 		createBankAccountMock.mockResolvedValue({
 			account: LIE,
 			openingEntry: { id: 1, entryNumber: 3, entryDate: '2026-01-01', fiscalYearId: 3 },
@@ -1090,6 +1110,8 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 				`Compte bancaire créé, avec l'écriture d'ouverture n° 3 du 01.01.2026 : ${formatChfBalance('1000')}.`,
 			),
 		);
+		// Story 94-10 (#1953, D5) : la forme littérale, que la comparaison croisée ne prouve pas.
+		expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('1\u2019000.00\u00a0CHF'));
 		expect(JSON.stringify(vi.mocked(toast.success).mock.calls)).not.toContain('NaN');
 	});
 
@@ -1115,7 +1137,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		expect((await r.findByTestId('form-opening-preview')).textContent).toContain('Montant nul');
 	});
 
-	it('compte existant : « 1_000 » part 1000, l’avis dit 1 000.00 CHF, jamais « NaN »', async () => {
+	it('compte existant : « 1_000 » part 1000, l’avis dit 1’000.00 CHF, jamais « NaN »', async () => {
 		enterOpeningBalanceMock.mockResolvedValue({
 			id: 2,
 			entryNumber: 6,
@@ -1137,12 +1159,121 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 				`Écriture d'ouverture n° 6 du 01.01.2026 passée : ${formatChfBalance('1000')}.`,
 			),
 		);
+		expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('1\u2019000.00\u00a0CHF'));
 	});
 
-	it('compte existant : « -0 » donne l’avis du montant nul', async () => {
+	it('compte existant : « -0 » donne le refus du montant nul (Story 71-4, #1048)', async () => {
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
 		await fill(await r.findByTestId('row-opening-amount'), '-0');
-		expect((await r.findByTestId('row-opening-preview')).textContent).toContain('Montant nul');
+		expect((await r.findByTestId('row-opening-preview')).textContent).toContain(
+			'Le montant doit être non nul',
+		);
+	});
+
+	// Story 71-4 (#1048, AC5) — au dialogue de ligne, la route dédiée refuse un montant nul :
+	// l'écran le dit avant le geste ; à la création, l'aperçu du zéro est inchangé.
+	const ZERO_LIGNE =
+		"Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.";
+
+	it.each(['0', '0,00', '+0', '-0.00'])(
+		'dialogue de ligne : « %s » dit le refus, bouton désactivé, aucune requête (#1048)',
+		async (raw) => {
+			const r = render(Page);
+			await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+			await fill(await r.findByTestId('row-opening-amount'), raw);
+			expect((await r.findByTestId('row-opening-preview')).textContent).toContain(ZERO_LIGNE);
+			expect(r.getByTestId('row-opening-preview').textContent).not.toContain('Montant nul');
+			const bouton = r.getByTestId('opening-confirm-button') as HTMLButtonElement;
+			expect(bouton.disabled).toBe(true);
+			await fireEvent.click(bouton);
+			expect(enterOpeningBalanceMock).not.toHaveBeenCalled();
+		},
+	);
+
+	it('dialogue de ligne : le bouton se réactive quand le montant n’est plus nul (#1048)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+		await fill(await r.findByTestId('row-opening-amount'), '0');
+		expect((r.getByTestId('opening-confirm-button') as HTMLButtonElement).disabled).toBe(true);
+		await fill(r.getByTestId('row-opening-amount'), '5');
+		expect((r.getByTestId('opening-confirm-button') as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it('création : « 0 » garde l’aperçu d’origine (#1048)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '0');
+		expect((await r.findByTestId('form-opening-preview')).textContent).toContain(
+			"Montant nul : aucune écriture d'ouverture ne sera passée.",
+		);
+	});
+
+	// Story 71-4 (#1072, AC6) — l'erreur du montant disparaît quand on corrige la saisie.
+	it('création : « 1.234 » refusé, puis « 1\'234 » : le message du montant disparaît (#1072)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toContain('Montant ambigu');
+		await fill(r.getByTestId('form-opening-amount'), "1'234");
+		expect(r.queryByTestId('form-error')).toBeNull();
+		expect(createBankAccountMock).not.toHaveBeenCalled();
+	});
+
+	it('création : le refus du montant disparaît aussi au changement du sens (#1072)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		await r.findByTestId('form-error');
+		await fireEvent.change(r.getByTestId('form-opening-side'), { target: { value: 'credit' } });
+		expect(r.queryByTestId('form-error')).toBeNull();
+	});
+
+	it('création : un refus de QR-IBAN reste à la frappe du montant (#1072)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-qr-iban'), 'CH3908704016075473007');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toContain('n\'est pas un QR-IBAN');
+		await fill(r.getByTestId('form-opening-amount'), '12');
+		expect((r.getByTestId('form-error')).textContent).toContain('n\'est pas un QR-IBAN');
+	});
+
+	it('création : un refus du serveur reste à la frappe du montant (#1072)', async () => {
+		createBankAccountMock.mockRejectedValue({
+			code: 'ACCOUNT_REFUSED',
+			message: 'Refus du serveur.',
+			status: 409,
+		});
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '12');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toBe('Refus du serveur.');
+		await fill(r.getByTestId('form-opening-amount'), '13');
+		expect(r.getByTestId('form-error').textContent).toBe('Refus du serveur.');
+	});
+
+	it('dialogue de ligne : « 1.234 » refusé, puis « 1\'234 » : le message disparaît (#1072)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+		await fill(await r.findByTestId('row-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('opening-confirm-button'));
+		expect((await r.findByTestId('opening-error')).textContent).toContain('Montant ambigu');
+		await fill(r.getByTestId('row-opening-amount'), "1'234");
+		expect(r.queryByTestId('opening-error')).toBeNull();
+		expect(enterOpeningBalanceMock).not.toHaveBeenCalled();
+	});
+
+	it('dialogue de ligne : le refus disparaît aussi au changement du sens (#1072)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+		await fill(await r.findByTestId('row-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('opening-confirm-button'));
+		await r.findByTestId('opening-error');
+		await fireEvent.change(r.getByTestId('row-opening-side'), { target: { value: 'credit' } });
+		expect(r.queryByTestId('opening-error')).toBeNull();
 	});
 });

@@ -321,8 +321,14 @@ pub async fn preview_invoice_email(
 /// Paramètre de niveau requis pour la preview/envoi de rappel (Story 21-5b).
 /// `#[serde(default)]` volontairement ABSENT (M1) : absence → 400.
 #[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReminderLevelQuery {
     pub level: i16,
+    /// Story 67-1a (H-P2-1) — frais de ce rappel (`feeAmount`), de 0 aux frais du
+    /// niveau ; absent → les frais du niveau. Le texte et les montants rendus les
+    /// portent.
+    #[serde(default)]
+    pub fee_amount: Option<rust_decimal::Decimal>,
 }
 
 /// Réponse de preview d'un rappel (Story 21-5b) — calquée `EmailPreviewResponse` + `level`.
@@ -339,7 +345,13 @@ pub struct ReminderPreviewResponse {
     /// changé entre-temps (un règlement est arrivé), l'envoi est refusé — sans quoi
     /// le courrier annoncerait l'ancien reste et la QR le nouveau.
     pub amount_due: rust_decimal::Decimal,
+    /// Story 67-1a : les frais **non encaissés** après l'envoi (ceux que la QR
+    /// porte, D10), ce rappel compris.
     pub fees: rust_decimal::Decimal,
+    /// Story 67-1a (H-P2-1) : les frais du niveau, borne haute de `feeAmount`.
+    pub level_fee: rust_decimal::Decimal,
+    /// Story 67-1a (H-P2-1) : les frais de ce rappel (`{reminderFee}`).
+    pub fee_amount: rust_decimal::Decimal,
 }
 
 /// Corps de l'envoi unitaire d'un rappel (Story 21-5b). **PAS de champ `to`**
@@ -359,6 +371,10 @@ pub struct SendReminderRequest {
     pub expected_amount_due: Option<rust_decimal::Decimal>,
     #[serde(default)]
     pub expected_fees: Option<rust_decimal::Decimal>,
+    /// Story 67-1a (H-P2-1) — frais de ce rappel, de 0 aux frais du niveau, au
+    /// centime ; absent → les frais du niveau. Même valeur qu'à l'aperçu.
+    #[serde(default)]
+    pub fee_amount: Option<rust_decimal::Decimal>,
 }
 
 /// Prochain niveau de rappel à envoyer = plus petit `level_number > current_level`
@@ -449,6 +465,8 @@ pub async fn preview_reminder_email(
     let level = dunning_levels::find_by_level_number(&state.pool, company.id, q.level)
         .await?
         .ok_or(AppError::DunningLevelNotFound)?;
+    // Story 67-1a (H-P2-1) : même contrôle qu'à l'envoi et au rappel manuel.
+    let fee = crate::routes::dunning_reminders::reminder_fee(q.fee_amount, level.fee_amount)?;
 
     let (invoice, lines) = invoices::find_by_id_with_lines(&state.pool, company.id, id)
         .await?
@@ -464,7 +482,7 @@ pub async fn preview_reminder_email(
         &contact,
         language,
         q.level,
-        &level.fee_amount,
+        &fee,
         state.horloge.aujourd_hui(),
     )
     .await?;
@@ -477,6 +495,8 @@ pub async fn preview_reminder_email(
         body,
         amount_due: amounts.amount_due,
         fees: amounts.fees,
+        level_fee: level.fee_amount,
+        fee_amount: fee,
     }))
 }
 
@@ -522,6 +542,8 @@ pub async fn send_reminder(
     let level = dunning_levels::find_by_level_number(&state.pool, company.id, req.level_number)
         .await?
         .ok_or(AppError::DunningLevelNotFound)?;
+    // Story 67-1a (H-P2-1) : les frais de ce rappel, contrôlés avant tout envoi.
+    let fee = crate::routes::dunning_reminders::reminder_fee(req.fee_amount, level.fee_amount)?;
     let levels = dunning_levels::list_all_by_company(&state.pool, company.id).await?;
 
     // (a) VERROU BREF pré-SMTP : re-check éligibilité + niveau, puis relâche.
@@ -574,16 +596,12 @@ pub async fn send_reminder(
     let language = resolve_language(&contact, &company);
     let locale = kesh_i18n::Locale::from(language.as_str());
     // Story 25-4-b2 (#416) : le texte vient de l'aperçu (déjà édité), mais le PDF
-    // est un RAPPEL dont la QR porte le reste dû — calculé ICI, avant le SMTP, ce
+    // est un RAPPEL dont la QR porte le reste dû plus les frais non encaissés
+    // (Story 67-1a, D10), ceux de CE rappel compris — calculé ICI, avant le SMTP, ce
     // qui refuse aussi un reste nul (`ReminderNothingDue`) avant tout envoi.
-    let amounts = invoice_pdf_service::reminder_amounts(
-        &state.pool,
-        company.id,
-        id,
-        req.level_number,
-        level.fee_amount,
-    )
-    .await?;
+    let amounts =
+        invoice_pdf_service::reminder_amounts(&state.pool, company.id, id, req.level_number, fee)
+            .await?;
     check_amounts_unchanged(&amounts, req.expected_amount_due, req.expected_fees)?;
     let rendered = invoice_pdf_service::render_document(
         &state.pool,
@@ -608,7 +626,8 @@ pub async fn send_reminder(
         }),
     };
 
-    // (b) SMTP — échec → 500, rien enregistré (e-mail pas parti).
+    // (b) SMTP — échec → 500, rien enregistré. Sur une échéance de Kesh (`SmtpSendTimeout`),
+    // l'e-mail a pu partir (angle mort assumé, Story 71-1a) : même 500, rien enregistré.
     state.mailer.send_email(&email).await?;
 
     // (c) Enregistrement BEST-EFFORT post-SMTP (l'e-mail est parti).
@@ -618,6 +637,7 @@ pub async fn send_reminder(
         company.id,
         id,
         req.level_number,
+        &fee,
         &level.fee_amount,
         &to,
         &subject,
@@ -657,7 +677,20 @@ pub async fn send_reminder(
     }
 }
 
-/// Enregistre un rappel `channel='email'` + audit `invoice.reminder_sent` dans une tx.
+/// Enregistre un rappel `channel='email'` + audit `invoice.reminder_sent` dans une tx
+/// (unitaire et lot, après le SMTP).
+///
+/// Story 67-1a (M-P3-1) : **verrou de la facture en première instruction** (ordre
+/// facture puis rappels, celui du règlement et de l'annulation d'un rappel), lecture
+/// du dernier rappel non annulé du niveau, insertion, et `invoices.version + 1` si ce
+/// rappel abaisse les frais du niveau (D28). Facture disparue : `None` → `NotFound`,
+/// que l'appelant classe en « envoyé mais facture disparue ».
+///
+/// La garde de la date (D29) n'est **pas** appelée ici : elle ne peut pas refuser
+/// (un rappel manuel n'est jamais daté du futur, et l'instant de l'e-mail est lu
+/// APRÈS le verrou, donc après tout rappel enregistré sous ce verrou ;
+/// `jour_suisse` est croissante), et un refus après le SMTP laisserait un e-mail
+/// parti sans trace.
 #[allow(clippy::too_many_arguments)]
 async fn record_reminder_email(
     state: &AppState,
@@ -666,6 +699,7 @@ async fn record_reminder_email(
     invoice_id: i64,
     level_number: i16,
     fee_amount: &rust_decimal::Decimal,
+    level_fee: &rust_decimal::Decimal,
     to: &str,
     subject: &str,
     body: &str,
@@ -679,14 +713,26 @@ async fn record_reminder_email(
         .begin()
         .await
         .map_err(|e| AppError::Internal(format!("tx: {e}")))?;
-    let created = invoice_reminders::insert_in_tx(
+    invoices::find_scoped_for_update_in_tx(&mut tx, company_id, invoice_id)
+        .await?
+        .ok_or(AppError::Database(DbError::NotFound))?;
+    let last = invoice_reminders::last_active_of_level_in_tx(
+        &mut tx,
+        company_id,
+        invoice_id,
+        level_number,
+    )
+    .await?;
+    // L'instant de l'envoi, lu APRÈS le verrou (invariant de la D29 ci-dessus).
+    let sent_at = chrono::Utc::now().naive_utc();
+    let created = invoice_reminders::insert_after_invoice_lock_in_tx(
         &mut tx,
         &NewInvoiceReminder {
             company_id,
             invoice_id,
             level_number,
             fee_amount: *fee_amount,
-            sent_at: chrono::Utc::now().naive_utc(),
+            sent_at,
             channel: ReminderChannel::Email,
             sent_to: Some(to.to_string()),
             subject: subject.to_string(),
@@ -694,6 +740,7 @@ async fn record_reminder_email(
             note: None,
             actor_user_id: Some(current_user.user_id),
         },
+        last.as_ref(),
     )
     .await?;
     kesh_db::repositories::audit_log::insert_in_tx(
@@ -707,6 +754,9 @@ async fn record_reminder_email(
                 "reminderId": created.id,
                 "levelNumber": created.level_number,
                 "channel": "email",
+                // Story 67-1a (piste de contrôle) : frais retenus et frais du niveau.
+                "feeAmount": created.fee_amount,
+                "levelFee": level_fee,
             })),
         ),
     )
@@ -996,6 +1046,9 @@ pub struct FailedReminder {
 struct BatchItemError {
     error_code: String,
     details: Option<serde_json::Value>,
+    /// Story 71-1a (D3) : vrai ssi l'envoi a atteint l'échéance de Kesh
+    /// ([`AppError::SmtpSendTimeout`]) — la boucle du lot s'arrête alors.
+    timeout: bool,
 }
 
 impl BatchItemError {
@@ -1004,6 +1057,7 @@ impl BatchItemError {
         Self {
             error_code: error_code.to_string(),
             details: None,
+            timeout: false,
         }
     }
 
@@ -1012,6 +1066,7 @@ impl BatchItemError {
         Self {
             error_code: error_code.to_string(),
             details: Some(details),
+            timeout: false,
         }
     }
 
@@ -1181,6 +1236,13 @@ pub async fn send_reminder_batch(
     // « 10 » jours de retard selon la facture.
     let aujourd_hui = state.horloge.aujourd_hui();
 
+    // Story 71-1a (D3) : le budget du lot court depuis le début de la boucle ; une échéance
+    // de Kesh déjà rendue dans le lot (un seul drapeau) arrête aussi les tentatives.
+    let mut arret = ArretDuLot {
+        debut: std::time::Instant::now(),
+        budget: state.mailer.budget_de_lot(),
+        echeance_atteinte: false,
+    };
     let mut accepted = Vec::new();
     let mut failed = Vec::new();
     for invoice_id in ids {
@@ -1191,15 +1253,19 @@ pub async fn send_reminder_batch(
             invoice_id,
             &levels,
             aujourd_hui,
+            arret,
         )
         .await
         {
             Ok(acc) => accepted.push(acc),
-            Err(item) => failed.push(FailedReminder {
-                invoice_id,
-                error_code: item.error_code,
-                details: item.details,
-            }),
+            Err(item) => {
+                arret.echeance_atteinte |= item.timeout;
+                failed.push(FailedReminder {
+                    invoice_id,
+                    error_code: item.error_code,
+                    details: item.details,
+                });
+            }
         }
     }
 
@@ -1207,6 +1273,23 @@ pub async fn send_reminder_batch(
         StatusCode::OK,
         Json(SendReminderBatchResponse { accepted, failed }),
     ))
+}
+
+/// Story 71-1a (#1784, D3) — quand un lot cesse de tenter des envois : son budget
+/// ([`crate::mail::echeance::ECHEANCE_LOT`], lu par `Mailer::budget_de_lot`) est écoulé, ou
+/// un envoi a déjà atteint l'échéance de Kesh. Les factures suivantes rejoignent `failed[]`
+/// sous `SMTP_SEND_FAILED` avec `details: { "skipped": true }`, sans jeton de quota.
+#[derive(Clone, Copy)]
+struct ArretDuLot {
+    debut: std::time::Instant,
+    budget: std::time::Duration,
+    echeance_atteinte: bool,
+}
+
+impl ArretDuLot {
+    fn doit_s_arreter(&self) -> bool {
+        self.echeance_atteinte || self.debut.elapsed() >= self.budget
+    }
 }
 
 /// Envoie le prochain niveau à UNE facture d'un lot.
@@ -1221,7 +1304,18 @@ async fn send_one_batch_reminder(
     invoice_id: i64,
     levels: &[kesh_db::entities::DunningLevel],
     aujourd_hui: chrono::NaiveDate,
+    arret: ArretDuLot,
 ) -> Result<AcceptedReminder, BatchItemError> {
+    // Story 71-1a (D3, M1 de la P6) : une facture commencée après le budget ou après une
+    // échéance est écartée **avant** tout travail — ni verrou `FOR UPDATE`, ni rendu du PDF,
+    // ni jeton. Le contrôle après le rendu reste : une facture admise ici peut franchir le
+    // budget pendant son rendu.
+    if arret.doit_s_arreter() {
+        return Err(BatchItemError::failed_with(
+            "SMTP_SEND_FAILED",
+            serde_json::json!({ "skipped": true }),
+        ));
+    }
     // (a) Gardes pré-SMTP sous verrou bref.
     let next_level = {
         let mut tx = state
@@ -1347,6 +1441,16 @@ async fn send_one_batch_reminder(
     .await
     .map_err(|e| classify_render_error(e, invoice_id))?;
 
+    // Story 71-1a (D3, M3) : le budget du lot se recontrôle **après le rendu du PDF** (compté
+    // dans les 60 s) et **avant le jeton de quota** : une facture écartée ici n'envoie rien
+    // et ne consomme rien. Pas d'`AppError` globale : l'échec reste per-facture (pattern batch).
+    if arret.doit_s_arreter() {
+        return Err(BatchItemError::failed_with(
+            "SMTP_SEND_FAILED",
+            serde_json::json!({ "skipped": true }),
+        ));
+    }
+
     // Rate-limit : consomme 1 slot par e-mail (le pré-check a garanti la capacité, mais un
     // envoi concurrent peut avoir consommé entre-temps → RATE_LIMITED per-facture).
     if let Err(reject) = state
@@ -1378,7 +1482,9 @@ async fn send_one_batch_reminder(
     // (review Pass 3). Le code reste per-facture — AC 12 l'impose.
     if let Err(e) = state.mailer.send_email(&email).await {
         tracing::error!(invoice_id, error = %e, "échec SMTP en cours de lot");
-        return Err(BatchItemError::failed("SMTP_SEND_FAILED"));
+        let mut item = BatchItemError::failed("SMTP_SEND_FAILED");
+        item.timeout = matches!(e, AppError::SmtpSendTimeout(_));
+        return Err(item);
     }
 
     // (c) Enregistrement best-effort post-SMTP.
@@ -1388,6 +1494,7 @@ async fn send_one_batch_reminder(
         company.id,
         invoice_id,
         next_level,
+        &level_fee,
         &level_fee,
         &to,
         &subject,
@@ -1765,6 +1872,7 @@ mod tests {
             amount_settled: Decimal::new(4000, 2),
             amount_due: Decimal::new(6810, 2),
             fees: Decimal::new(2000, 2),
+            level_number: 2,
         };
         let v = |s: &str| Some(s.parse::<Decimal>().unwrap());
         assert!(check_amounts_unchanged(&amounts, v("68.1000"), v("20")).is_ok());

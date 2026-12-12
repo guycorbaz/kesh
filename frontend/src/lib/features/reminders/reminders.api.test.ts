@@ -1,7 +1,9 @@
 // Story 21-6b — tests Vitest du client API reminders (liste, aperçu, envoi, lot, manuel).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/shared/utils/api-client', () => ({
+vi.mock('$lib/shared/utils/api-client', async (importOriginal) => ({
+	// Les constantes de délai (`EMAIL_SEND_*_TIMEOUT_MS`) restent les vraies.
+	...(await importOriginal<typeof import('$lib/shared/utils/api-client')>()),
 	apiClient: {
 		get: vi.fn(),
 		post: vi.fn(),
@@ -11,7 +13,11 @@ vi.mock('$lib/shared/utils/api-client', () => ({
 	},
 }));
 
-import { apiClient } from '$lib/shared/utils/api-client';
+import {
+	apiClient,
+	EMAIL_SEND_BATCH_TIMEOUT_MS,
+	EMAIL_SEND_TIMEOUT_MS,
+} from '$lib/shared/utils/api-client';
 import {
 	listReminders,
 	getReminderPreview,
@@ -21,6 +27,7 @@ import {
 	listReminderHistory,
 	pauseDunning,
 	resumeDunning,
+	cancelReminder,
 } from './reminders.api';
 
 type Mock = ReturnType<typeof vi.fn>;
@@ -55,7 +62,9 @@ describe('reminders.api', () => {
 			levelNumber: 2,
 			subject: 'Objet',
 			body: 'Corps',
-		});
+		},
+			{ timeoutMs: EMAIL_SEND_TIMEOUT_MS },
+		);
 		const payload = (apiClient.post as Mock).mock.calls[0][1] as Record<string, unknown>;
 		expect('to' in payload).toBe(false);
 	});
@@ -63,9 +72,11 @@ describe('reminders.api', () => {
 	it('sendReminderBatch POST { invoiceIds } sur le bon path', async () => {
 		(apiClient.post as Mock).mockResolvedValue({ accepted: [], failed: [] });
 		await sendReminderBatch([1, 2, 3]);
-		expect(apiClient.post).toHaveBeenCalledWith('/api/v1/dunning/reminders/send-batch', {
-			invoiceIds: [1, 2, 3],
-		});
+		expect(apiClient.post).toHaveBeenCalledWith(
+			'/api/v1/dunning/reminders/send-batch',
+			{ invoiceIds: [1, 2, 3] },
+			{ timeoutMs: EMAIL_SEND_BATCH_TIMEOUT_MS },
+		);
 	});
 
 	it('recordManualReminder POST avec un sentAt daté-heure (jamais date nue, bug #249)', async () => {
@@ -86,6 +97,22 @@ describe('reminders.api', () => {
 	});
 
 	// --- Story 21-6c : historique + suspension/reprise ---
+
+	// --- Story 67-1b (#401) : frais d'un rappel, annulation ---
+
+	it('getReminderPreview passe `feeAmount` en query quand il est donné', async () => {
+		(apiClient.get as Mock).mockResolvedValue({});
+		await getReminderPreview(42, 2, '12.50');
+		expect(apiClient.get).toHaveBeenCalledWith(
+			'/api/v1/invoices/42/reminder-preview?level=2&feeAmount=12.50',
+		);
+	});
+
+	it('cancelReminder POST sans corps métier sur le chemin du rappel', async () => {
+		(apiClient.post as Mock).mockResolvedValue({ id: 9 });
+		await cancelReminder(42, 9);
+		expect(apiClient.post).toHaveBeenCalledWith('/api/v1/invoices/42/reminders/9/cancel', {});
+	});
 
 	it('listReminderHistory GET sur le bon path', async () => {
 		(apiClient.get as Mock).mockResolvedValue([]);

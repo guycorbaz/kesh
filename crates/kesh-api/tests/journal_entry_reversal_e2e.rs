@@ -187,6 +187,7 @@ async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: Accou
             postable: true,
             currency: Default::default(),
             own_fx_accounts: Default::default(),
+            mirror_account_id: None,
         },
     )
     .await
@@ -3606,6 +3607,7 @@ async fn reversal_group_survives_retyping_and_bank_attachment_and_dissolves(pool
             postable: true,
             currency: Default::default(),
             own_fx_accounts: Default::default(),
+            mirror: kesh_db::entities::MirrorChange::Unchanged,
             parent: Default::default(),
         },
         true,
@@ -3863,9 +3865,7 @@ async fn the_two_refusals_of_the_reversal_at_next_fiscal_year_start(pool: MySqlP
     assert_eq!(body["error"]["details"]["fiscalYearName"], nom.as_str());
     assert_eq!(
         body["error"]["message"],
-        format!(
-            "Aucun exercice ne suit l’exercice « {nom} » : créez l’exercice suivant, puis recommencez."
-        )
+        format!("Aucun exercice ne suit « {nom} » : créez l’exercice suivant, puis recommencez.")
     );
 
     let next = next_year(&pool, company_id).await;

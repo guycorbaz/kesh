@@ -1,6 +1,6 @@
 CI Test Company
 Journaux
-Période : 01.01.2026  31.12.2026
+Période : 01.01.2026  31.12.2026
  Achats 
 31.05.2026 | #3 | Fournitures
 4000

@@ -8,7 +8,9 @@
 //!   `CORPS_*`) des refus que le transport rend avant de connaître l'`id` de
 //!   la requête. Les erreurs JSON-RPC y sont **sans `id`** : le schéma de la
 //!   révision `2025-11-25` déclare `JSONRPCErrorResponse.id` facultatif et de
-//!   type `string | number`, jamais `null` (C-32-6-42, relevé à l'étape 0) ;
+//!   type `string | number`, jamais `null` (C-32-6-42, relevé à l'étape 0).
+//!   Le 401 en est l'exception décidée, à `"id": null` (décision du Project
+//!   Lead du 2026-12-02, #805) ;
 //! - les **messages** (`MESSAGE_*`) et les **textes d'outil** (`TEXTE_*`)
 //!   qu'une réponse portant l'`id` de la requête enveloppe.
 
@@ -74,9 +76,12 @@ pub const CODE_ERREUR_INTERNE: i64 = -32603;
 
 /// 401 — clé absente, refusée, ou d'une société qui ne sert pas : **un seul
 /// corps** pour toutes les causes (AC-a14), sans `WWW-Authenticate`
-/// (C-32-6-27).
+/// (C-32-6-27). L'`id` est **`null`**, non absent : Kesh refuse avant de lire
+/// le corps de la requête et ne peut donc pas le déterminer — le cas que
+/// JSON-RPC 2.0 (§ 5) prévoit. Le schéma MCP `2025-11-25` n'admet pas `null`
+/// (C-32-6-42) ; les SDK Python et TypeScript lisent ce 401 sans rejet.
 pub const TEXTE_NON_AUTHENTIFIE: &str =
-    r#"{"jsonrpc":"2.0","error":{"code":-32001,"message":"Non authentifié."}}"#;
+    r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Non authentifié."}}"#;
 
 /// 403 — en-tête `Origin` refusé (AC-a10).
 pub const TEXTE_ORIGINE_REFUSEE: &str =
@@ -146,8 +151,10 @@ pub const TEXTE_ENVOIS_TROP_NOMBREUX: &str = "Trop d'envois attendent la validat
 
 /// Les `instructions` d'`initialize`, avec la consigne de relecture des envois
 /// (Story 32-8b, AC-B13).
-pub const INSTRUCTIONS: &str = "Serveur MCP de Kesh, en lecture seule : les outils lisent les \
-     livres dans les portées de la clé, sans jamais les modifier. Sous une clé soumise à \
+pub const INSTRUCTIONS: &str = "Serveur MCP de Kesh : les outils lisent les livres dans les \
+     portées de la clé, sans jamais les modifier. Sous une clé qui porte prompts:write, l'outil \
+     proposer_prompt dépose en outre une version de prompt « à valider », qui n'est servie \
+     qu'après approbation par un administrateur. Sous une clé soumise à \
      validation, un outil de données ne rend pas les données : il rend « envoi n° X en \
      attente ». L'utilisateur les voit dans Kesh et choisit de les envoyer telles quelles, de \
      les modifier ou de les refuser. Quand il vous l'a dit, appelez kesh_lire_envoi avec ce \
@@ -331,6 +338,20 @@ pub fn depuis_app_error(e: AppError) -> ErreurOutil {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #803 : `INSTRUCTIONS` ne se dit plus « en lecture seule » (`proposer_prompt`
+    /// écrit une version de prompt) et nomme l'outil, sa portée et l'approbation.
+    /// Ne porte que sur la constante : `TEXTE_ENTETE_DONNEES` garde un « lecture
+    /// seule » exact.
+    #[test]
+    fn instructions_ne_pretendent_pas_la_lecture_seule() {
+        let bas = INSTRUCTIONS.to_lowercase();
+        assert!(!bas.contains("lecture seule"));
+        assert!(!INSTRUCTIONS.contains("Seul l'outil"));
+        assert!(INSTRUCTIONS.contains("proposer_prompt"));
+        assert!(INSTRUCTIONS.contains("prompts:write"));
+        assert!(INSTRUCTIONS.contains("approbation"));
+    }
 
     /// AC-B5, AC-B6 — chaque texte rendu à l'agent sur le chemin de la
     /// validation, épinglé par un **littéral** écrit en toutes lettres, et non

@@ -4,7 +4,7 @@
 //
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { onTestFinished, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type {
@@ -21,6 +21,7 @@ import {
 	rechercheCourante,
 	retour,
 	suivant,
+	navigatingState,
 } from './page-url.test-helper.svelte';
 
 const m = vi.hoisted(() => ({
@@ -36,7 +37,7 @@ const m = vi.hoisted(() => ({
 	goto: vi.fn(),
 }));
 
-vi.mock('$app/state', () => ({ page: pageState }));
+vi.mock('$app/state', () => ({ page: pageState, navigating: navigatingState }));
 vi.mock('$app/navigation', () => ({ goto: m.goto }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
@@ -45,6 +46,14 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: m.listProjects }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: async () => [] }));
+// Revue de code P1 de la 56-5 (R1-11) — l'icône « Grand livre » d'un rapport cumulé résout l'exercice courant
+// (`{ today }`) par la liste des exercices : la même que celle de la page, lue sans réseau.
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', async () => ({
+	listFiscalYears: async () => [
+		{ id: 2, companyId: 7, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open', multiCurrency: false },
+		{ id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false },
+	],
+}));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const vrai = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
 	return {
@@ -441,7 +450,7 @@ describe('le chargement sans Générer (D16, AC-20 à AC-26)', () => {
 	it('AC-22 — focus qui part vers un onglet (relatedTarget dans la liste) : l’onglet quitté ne charge pas', async () => {
 		const r = await monter('/reports');
 		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
-		await fireEvent.focusOut(au(r), { relatedTarget: onglet(r, 'Balance') });
+		await fireEvent.focusOut(au(r), { relatedTarget: onglet(r, 'Balance des comptes') });
 		expect(appels(m.getBalanceSheet)).toBe(1);
 	});
 
@@ -596,7 +605,12 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
 		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
 		await fireEvent.click(r.getByTestId('project-report-generate'));
-		await waitFor(() => expect(r.queryByTestId('report-content')).not.toBeNull());
+		// Story 74-5 (#1740) — attendre la VUE du rapport (`report-content` est rendu même vide), puis les
+		// exports ACTIFS avant le retrait : sans cela, « désactivés » ensuite ne prouve rien. Mutation : le
+		// `disabled` des exports forcé → l'assertion « avant » rougit.
+		await r.findByTestId('project-expenses-view');
+		expect((r.getByTestId('project-report-export-pdf') as HTMLButtonElement).disabled).toBe(false);
+		expect((r.getByTestId('project-report-export-csv') as HTMLButtonElement).disabled).toBe(false);
 		await fireEvent.input(du(r), { target: { value: '2025-06-01' } });
 		await fireEvent.focusOut(du(r), { relatedTarget: null });
 		await tick();
@@ -608,6 +622,62 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 		expect((r.getByTestId('project-report-export-csv') as HTMLButtonElement).disabled).toBe(true);
 	});
 
+	/** Story 74-5 (#1740) — le rapport des dépenses du compte analytique 5, généré sur l'onglet. */
+	async function rapportAnalytique(mode: 'fiscal_year' | 'cumulative' = 'fiscal_year') {
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		m.getProjectExpenses.mockImplementation(async () => ({
+			reportType: 'project-expenses',
+			project: { id: 5, code: 'P5', name: 'Projet' },
+			mode,
+			periodLabel: '2026',
+			sections: [],
+			grandTotal: '0',
+		}));
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		return r;
+	}
+	const exportsActifs = (r: R) =>
+		['project-report-export-pdf', 'project-report-export-csv'].map((id) => !(r.getByTestId(id) as HTMLButtonElement).disabled);
+
+	it('Story 74-5 (#1740) — « Hors exercice » en mode Exercice : rapport retiré, message, aucune requête, exports désactivés', async () => {
+		const r = await rapportAnalytique();
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await r.findByTestId('project-expenses-view');
+		expect(exportsActifs(r)).toEqual([true, true]);
+		// Mutation : `menu.kind !== 'fy'` remplacé par `menu.kind === 'multiple'` dans `hiddenByMenu` → rouge.
+		await fireEvent.input(du(r), { target: { value: '2024-01-01' } });
+		await fireEvent.input(au(r), { target: { value: '2024-06-30' } });
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await tick();
+		expect(r.queryByTestId('project-expenses-view')).toBeNull();
+		expect(r.getByTestId('report-needs-one-fy')).toBeTruthy();
+		expect(appels(m.getProjectExpenses)).toBe(1);
+		expect(exportsActifs(r)).toEqual([false, false]);
+	});
+
+	it('Story 74-5 (#1740) — mode Cumulé, dates des champs dans deux exercices : rien n’est retiré, exports actifs', async () => {
+		const r = await rapportAnalytique('cumulative');
+		// les dates dans deux exercices, saisies en mode Exercice (menu « Plusieurs »)…
+		await fireEvent.input(du(r), { target: { value: '2025-06-01' } });
+		await fireEvent.focusOut(du(r), { relatedTarget: null });
+		await tick();
+		expect(r.getByTestId('report-needs-one-fy')).toBeTruthy();
+		// …puis le mode Cumulé, qui masque menu et dates, et Générer.
+		await fireEvent.change(r.getByTestId('project-report-mode'), { target: { value: 'cumulative' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		// Mutation : la condition `projectMode === 'fiscal_year'` retirée de `hiddenByMenu` → rouge.
+		await r.findByTestId('project-expenses-view');
+		expect(r.queryByTestId('report-needs-one-fy')).toBeNull();
+		expect(exportsActifs(r)).toEqual([true, true]);
+		expect((m.getProjectExpenses.mock.calls.at(-1) as unknown[])[0]).toMatchObject({ mode: 'cumulative' });
+	});
+
+	// Story 74-5 (#1733) — ce test ne tue PAS « `fiscalYearChanged` périme toujours » (`applyUrl` pose la période
+	// AVANT de lancer sa demande : rien n'est en vol à ce moment) ; il tue « P17 rétabli » — un vidage par un
+	// `$effect` sur l'exercice, donc APRÈS la demande de l'adresse —, la régression que l'AC-9 visait (relevé
+	// le 2026-12-03 : rouge sous cette mutation).
 	it('AC-9 — une adresse d’un autre exercice : la demande qu’elle lance n’est pas périmée par le changement d’exercice', async () => {
 		const r = await monter('/reports');
 		naviguer('/reports?tab=balance-sheet&fy=1&from=2025-01-01&to=2025-12-31');
@@ -662,6 +732,140 @@ describe('X1 de la 46-2 rejoué avec une adresse qui suit goto (AC-6)', () => {
 // Story 55-1b (D4) — la présentation des rapports groupés dans l'URL : lue à l'arrivée et à chaque
 // navigation (l'URL prime sur la mémoire), écrite par la seule réponse affichée (écho compris).
 // =====================================================================================
+
+// =====================================================================================================
+// Story 74-5 (#1733) — les critères de la 55-1a restés sans test : AC-8 (a), le « 0 `goto` » au Retour
+// (AC-7), le lien du menu et le rapport analytique vidé par une adresse (AC-9). Chaque test nomme sa mutation.
+// =====================================================================================================
+describe('Story 74-5 (#1733) — navigation par l’adresse, critères de la 55-1a', () => {
+	/** Un compte de résultat dont la ligne de produit porte `nom` : deux réponses se distinguent à l'écran. */
+	const resultatNomme = (nom: string) => (q: ReportQuery): IncomeStatementDto => ({
+		...resultat(q),
+		revenues: [{ accountId: 30, accountNumber: '3000', accountName: nom, accountType: 'Revenue', active: true, balance: '10', role: null }],
+		totalRevenues: '10',
+		netResult: '10',
+	}) as IncomeStatementDto;
+
+	it('AC-8 (a), lu après D16 — CR en vol, clic Balance, clic CR : la seconde réponse s’affiche, la première, arrivée après, ne la remplace pas', async () => {
+		// L'AC-8 (a) de la 55-1a (« sa réponse s'affiche », sans seconde requête) est caduc depuis D16 : le clic
+		// sur la Balance la CHARGE, ce qui périme la demande du Compte de résultat (la dernière demande
+		// l'emporte, AC-21), et le retour au Compte de résultat le redemande. Relevé le 2026-12-03.
+		// Mutation : la garde `mySeq === genSeq` de la branche du Compte de résultat retirée → rouge.
+		const r = await monter('/reports');
+		const finirPremier = suspendre(m.getIncomeStatement, resultatNomme('Ventes de la première demande'));
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await tick();
+		expect(appels(m.getIncomeStatement)).toBe(1); // en vol
+		m.getTrialBalance.mockImplementationOnce(async (q: ReportQuery) => ({
+			period: { fiscalYearId: q.fiscalYearId, startDate: q.periodStart!, endDate: q.periodEnd! },
+			rows: [],
+			totalDebit: '0',
+			totalCredit: '0',
+			balanced: true,
+			retainedEarnings: '0',
+			openingBalanced: true,
+		}));
+		await fireEvent.click(onglet(r, 'Balance des comptes'));
+		await tick();
+		expect(appels(m.getTrialBalance)).toBe(1); // D16 : le clic charge l'onglet
+		m.getIncomeStatement.mockImplementationOnce(async (q: ReportQuery) => resultatNomme('Ventes de la seconde demande')(q));
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		expect(appels(m.getIncomeStatement)).toBe(2);
+		expect(onglet(r, 'Compte de résultat').getAttribute('aria-selected')).toBe('true');
+		expect(r.getByText('Ventes de la seconde demande')).toBeTruthy();
+		finirPremier(); // la première réponse, périmée, arrive après
+		await pause();
+		expect(r.getByText('Ventes de la seconde demande')).toBeTruthy();
+		expect(r.queryByText('Ventes de la première demande')).toBeNull();
+	});
+
+	it('AC-7 — Retour et Suivant vers des rapports affichés : 0 requête, 0 `goto`', async () => {
+		// Mutation : la garde d'égalité de `writeUrl` (`page.url.search === search`) retirée → rouge.
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		const bilans = appels(m.getBalanceSheet);
+		const resultats = appels(m.getIncomeStatement);
+		m.goto.mockClear();
+		retour();
+		await tick();
+		await pause();
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+		suivant();
+		await tick();
+		await pause();
+		expect(onglet(r, 'Compte de résultat').getAttribute('aria-selected')).toBe('true');
+		expect(m.goto).not.toHaveBeenCalled();
+		expect(appels(m.getBalanceSheet)).toBe(bilans);
+		expect(appels(m.getIncomeStatement)).toBe(resultats);
+	});
+
+	it('AC-7 — Suivant vers une adresse dont la demande est EN VOL : 0 requête de plus, 0 `goto`, puis sa réponse', async () => {
+		const r = await monter('/reports');
+		const finir = suspendre(m.getIncomeStatement, resultatNomme('Ventes en vol'));
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await tick();
+		retour(); // le Bilan, repris de la mémoire ; le Compte de résultat reste en vol
+		await tick();
+		await pause();
+		m.goto.mockClear();
+		suivant(); // l'adresse du Compte de résultat, dont la demande est en vol
+		await tick();
+		await pause();
+		expect(appels(m.getIncomeStatement)).toBe(1);
+		expect(m.goto).not.toHaveBeenCalled();
+		finir();
+		await pause();
+		expect(r.getByText('Ventes en vol')).toBeTruthy();
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+
+	it('AC-9 — le lien du menu Rapports cliqué depuis la page : le Bilan, sans requête, adresse normalisée', async () => {
+		// Mutation : l'onglet par défaut d'une adresse sans `tab` qui n'est plus le Bilan → rouge.
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		const bilans = appels(m.getBalanceSheet);
+		naviguer('/reports'); // le <a href="/reports"> du menu latéral
+		await tick();
+		await pause();
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+		expect(r.getByText('Caisse')).toBeTruthy();
+		expect(appels(m.getBalanceSheet)).toBe(bilans);
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+	});
+
+	it('AC-9 — une adresse d’un autre exercice vide le rapport par compte analytique ; son compte et son mode restent', async () => {
+		// Mutation : `fiscalYearChanged` qui ne vide plus `projectExpenses` → rouge.
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		m.getProjectExpenses.mockImplementation(async () => ({
+			reportType: 'project-expenses',
+			project: { id: 5, code: 'P5', name: 'Projet' },
+			mode: 'fiscal_year',
+			periodLabel: '2026',
+			sections: [],
+			grandTotal: '0',
+		}));
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await r.findByTestId('project-expenses-view');
+		// l'adresse d'un bilan 2025 (lien collé, Retour…) : l'exercice change par l'adresse
+		naviguer('/reports?tab=balance-sheet&fy=1&from=2025-01-01&to=2025-12-31');
+		await tick();
+		await pause();
+		expect(r.getByTestId('report-period-heading').textContent).toContain('Exercice 2025');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await pause();
+		expect(r.queryByTestId('project-expenses-view')).toBeNull();
+		expect((r.getByTestId('project-report-export-csv') as HTMLButtonElement).disabled).toBe(true);
+		expect((r.getByTestId('project-report-project') as HTMLSelectElement).value).toBe('5');
+		expect((r.getByTestId('project-report-mode') as HTMLSelectElement).value).toBe('fiscal_year');
+		expect(appels(m.getProjectExpenses)).toBe(1);
+	});
+});
 
 describe('la présentation dans l’URL (Story 55-1b)', () => {
 	const CLE_MEMOIRE = 'kesh-report-grouping:7:balance-sheet';
@@ -718,10 +922,20 @@ describe('la présentation dans l’URL (Story 55-1b)', () => {
 
 	it('AC-3 — adresse complète sans présentation : la vue des contrôles (mémoire), 1 requête, 1 goto', async () => {
 		localStorage.setItem(CLE_MEMOIRE, JSON.stringify({ shown: true, detailLevel: 2, subtotalPosition: 'header', open: [], closed: [] }));
+		// Story 74-5 (#1735) — les `goto` comptés PAR MOMENT : la réponse est suspendue. Relevé du 2026-12-03 :
+		// le `goto` part à la NORMALISATION de l'adresse (avant la réponse, `applyUrl` → `writeUrl(urlForTab)`,
+		// la présentation des contrôles étant celle de la demande), aucun à la réponse (la clé affichée égale
+		// alors l'adresse). L'AC-3 de la 55-1b écrivait « 1 `goto` à la réponse » : écart de rédaction, le
+		// comportement (adresse canonique dès l'arrivée, sans second `goto`) est celui que ce test fixe.
+		const finir = bilanSuspendu();
 		await monter(`/reports?${URL_BILAN_26}`);
 		expect(appels(m.getBalanceSheet)).toBe(1);
 		expect(dernierBilan()).toMatchObject({ detailLevel: 2 });
-		expect(m.goto).toHaveBeenCalledTimes(1);
+		expect(m.goto).toHaveBeenCalledTimes(1); // normalisation, avant la réponse
+		expect(rechercheCourante()).toBe(avec(L2));
+		finir();
+		await pause();
+		expect(m.goto).toHaveBeenCalledTimes(1); // aucun à la réponse
 		expect(rechercheCourante()).toBe(avec(L2));
 	});
 
@@ -1022,21 +1236,45 @@ describe('la présentation dans l’URL (Story 55-1b)', () => {
 		expect(rechercheCourante()).toBe('tab=balance-sheet&fy=2&from=2026-01-01&to=2026-06-30' + L3);
 	});
 
+	// Story 74-5 (#1735) — chaque variante isole la garde de `writeUrlAtResponse` : la navigation ne lance
+	// AUCUNE requête, la redemande du Bilan n'est donc pas périmée et sa réponse est ACCEPTÉE ; seule la garde
+	// empêche de réécrire l'adresse. Mutation : la garde retirée (`writeUrl(shown, true)` sans les deux `return`)
+	// → les deux variantes rougissent. Avant, la variante « un autre onglet » chargeait le Compte de résultat,
+	// qui périmait la redemande : elle passait par la péremption, non par la garde.
 	it.each([
-		['un autre onglet', 'tab=income-statement&fy=2&from=2026-01-01&to=2026-12-31'],
+		['un autre onglet (en mémoire)', 'tab=income-statement&fy=2&from=2026-01-01&to=2026-12-31' + PRES],
 		['des dates dans deux exercices', 'tab=balance-sheet&from=2025-06-01&to=2026-06-30'],
-	])('R-1 — navigation vers %s pendant une redemande : la réponse ne réécrit pas l’adresse', async (_nom, cible) => {
+	])('R-1 — navigation vers %s pendant une redemande : la réponse, acceptée, ne réécrit pas l’adresse', async (_nom, cible) => {
 		const r = await monter(`/reports?${avec(L2)}`);
+		if (cible.startsWith('tab=income-statement')) {
+			// le Compte de résultat affiché une fois (même présentation), puis retour au Bilan : il est en mémoire.
+			await fireEvent.click(onglet(r, 'Compte de résultat'));
+			await pause();
+			await fireEvent.click(onglet(r, 'Bilan'));
+			await pause();
+		}
+		const resultatsAvant = appels(m.getIncomeStatement);
 		const finir = bilanSuspendu();
 		await changerNiveau(r, '3');
+		const bilansAvant = appels(m.getBalanceSheet);
 		naviguer(`/reports?${cible}`);
 		await tick();
 		await pause();
+		// la navigation n'a rien demandé : la redemande du Bilan n'est pas périmée
+		expect(appels(m.getIncomeStatement)).toBe(resultatsAvant);
+		expect(appels(m.getBalanceSheet)).toBe(bilansAvant);
 		const ici = rechercheCourante();
 		expect(reportPartDe(ici)).toBe(reportPartDe(cible));
 		finir();
 		await pause();
 		expect(rechercheCourante()).toBe(ici);
+		if (cible.startsWith('tab=income-statement')) {
+			// la réponse a été ACCEPTÉE : le Bilan au niveau 3 revient sans requête
+			await fireEvent.click(onglet(r, 'Bilan'));
+			await pause();
+			expect(appels(m.getBalanceSheet)).toBe(bilansAvant);
+			expect(niveau(r).value).toBe('3');
+		}
 	});
 
 	it('T0 — un contrôle changé pendant le rechargement d’une autre période : la période en vol est gardée', async () => {
@@ -1103,3 +1341,365 @@ function reportPartDe(s: string): string {
 	for (const n of ['view', 'level', 'subtotals', 'open', 'closed']) qs.delete(n);
 	return qs.toString();
 }
+
+// =====================================================================================================
+// Story 56-1 (D2, D11) — l'écriture surlignée dans l'adresse du grand livre : deux clés (URL et requête),
+// la fenêtre autour de l'écriture (`focusEntryId`), le surlignage lié au rapport affiché, le chargement de
+// 250 lignes de plus. ⚠️ Chaque test nomme la mutation qu'il attrape.
+// =====================================================================================================
+
+describe('56-1 — écriture surlignée et fenêtre du grand livre', () => {
+	const BASE = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31';
+
+	/** Un grand livre d'un compte : `n` lignes de l'écriture `firstEntry` et suivantes, au décalage `offset`. */
+	function livreCompte(
+		q: { from: string; to: string; offset?: number; limit?: number },
+		opts: { lineCount?: number; offset?: number; first?: number; n?: number } = {},
+	): GeneralLedgerDto {
+		const offset = opts.offset ?? q.offset ?? 0;
+		const n = opts.n ?? q.limit ?? 3;
+		const first = opts.first ?? offset + 1;
+		const lines = Array.from({ length: n }, (_, i) => ({
+			lineId: first + i,
+			entryId: first + i,
+			entryDate: '2026-02-01',
+			fiscalYearId: 2,
+			fiscalYearName: 'Exercice 2026',
+			entryNumber: first + i,
+			journal: 'OD',
+			description: `Écriture ${first + i}`,
+			counterpart: ['6000'],
+			debit: '1.00',
+			credit: '0.00',
+			runningBalance: String(first + i),
+			letteringCode: null,
+		}));
+		return {
+			period: { from: q.from, to: q.to },
+			sections: [
+				{
+					accountId: 5,
+					accountNumber: '1020',
+					accountName: 'Banque',
+					accountType: 'Asset',
+					active: true,
+					balanceSide: 'debit',
+					opening: '0.00',
+					lines,
+					totalDebit: '0.00',
+					totalCredit: '0.00',
+					closing: '0.00',
+					unnaturalBalance: false,
+					fiscalYearBreaks: [],
+					lineCount: opts.lineCount ?? n,
+					offset,
+				},
+			],
+		} as GeneralLedgerDto;
+	}
+
+	beforeEach(() => {
+		m.getGeneralLedger.mockImplementation(async (q: { from: string; to: string }) => livreCompte(q));
+	});
+
+	it('AC-2, AC-11 — deux adresses qui ne diffèrent que par une écriture CHARGÉE : une seule requête', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		naviguer(`/reports?${BASE}&entryId=3`);
+		await tick();
+		await pause();
+		// Mutation : `entryId` dans la clé de requête → deux requêtes, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 3');
+	});
+
+	it('AC-11 — une écriture hors des lignes chargées : une requête, avec `focusEntryId`', async () => {
+		await monter(`/reports?${BASE}&entryId=2`);
+		expect(m.getGeneralLedger.mock.calls[0][0].focusEntryId).toBe(2);
+		naviguer(`/reports?${BASE}&entryId=900`);
+		await tick();
+		await pause();
+		expect(appels(m.getGeneralLedger)).toBe(2);
+		expect(m.getGeneralLedger.mock.calls[1][0]).toMatchObject({ accountIds: [5], focusEntryId: 900 });
+	});
+
+	it('AC-2 — après la réponse d’une arrivée, l’adresse garde `entryId` et `goto` n’est pas appelé', async () => {
+		await monter(`/reports?${BASE}&entryId=2`);
+		expect(rechercheCourante()).toBe(`${BASE}&entryId=2`);
+		// Mutation : une réponse du grand livre qui réécrit l'adresse → `goto` appelé, rouge.
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+
+	it('AC-1 — `entryId` sans compte est retiré à la normalisation', async () => {
+		await monter('/reports?tab=general-ledger&from=2026-01-01&to=2026-12-31&entryId=2');
+		expect(rechercheCourante()).not.toContain('entryId');
+	});
+
+	it('AC-2, AC-4 — un geste qui écrit une adresse sans `entryId` retire le surlignage', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		expect(r.getAllByTestId('ledger-line-highlighted').length).toBeGreaterThan(0);
+		await fireEvent.click(r.getByTestId('ledger-include-zero'));
+		await tick();
+		await pause();
+		expect(rechercheCourante()).not.toContain('entryId');
+		expect(r.queryAllByTestId('ledger-line-highlighted')).toHaveLength(0);
+	});
+
+	it('AC-4 — après une requête en échec, le rapport précédent reste, sans surlignage', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		m.getGeneralLedger.mockImplementationOnce(async () => {
+			throw new Error('panne');
+		});
+		naviguer('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-06-30&entryId=2');
+		await tick();
+		await pause();
+		// Mutation : passer `entryId` sans comparer les clés → la ligne reste surlignée, rouge.
+		expect(r.queryAllByTestId('ledger-line-highlighted')).toHaveLength(0);
+	});
+
+	it('AC-4, AC-11 — même clé, écriture hors des lignes chargées, requête `focusEntryId` en échec : pas d’avis « absente »', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=2`);
+		m.getGeneralLedger.mockImplementationOnce(async () => {
+			throw new Error('panne');
+		});
+		naviguer(`/reports?${BASE}&entryId=900`);
+		await tick();
+		await pause();
+		expect(m.getGeneralLedger.mock.calls[1][0]).toMatchObject({ focusEntryId: 900 });
+		expect(r.getByRole('alert')).toBeTruthy();
+		// Revue de code P1, R1-1. Mutation : dire « absente » d'un rapport de même clé qui n'a pas été
+		// demandé autour de l'écriture (la seule égalité des clés) → l'avis paraît, rouge.
+		expect(r.queryByTestId('ledger-entry-not-shown')).toBeNull();
+		expect(r.queryAllByTestId('ledger-line-highlighted')).toHaveLength(0);
+	});
+
+	it('AC-6, AC-11 — une écriture absente du compte, déjà cherchée : la même adresse ne redemande rien', async () => {
+		const r = await monter(`/reports?${BASE}&entryId=900`);
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getByTestId('ledger-entry-not-shown')).toBeTruthy();
+		naviguer(`/reports?${BASE}`);
+		await tick();
+		await pause();
+		naviguer(`/reports?${BASE}&entryId=900`);
+		await tick();
+		await pause();
+		// Revue de code P1, R1-4. Mutation : ne pas retenir l'écriture de la requête affichée → le même
+		// grand livre est redemandé avec `focusEntryId` (que le serveur ignore), deux requêtes, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getByTestId('ledger-entry-not-shown')).toBeTruthy();
+	});
+
+	it('AC-12 — « Charger les précédentes » : ce compte seul, `offset` et `limit` de la fenêtre, lignes ajoutées avant', async () => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}&entryId=152`);
+		const bouton = r.getByTestId('ledger-load-previous-5');
+		expect(bouton.textContent).toContain('Charger les 150 précédentes');
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 0, first: 1, n: 150, lineCount: 620 }),
+		);
+		await fireEvent.click(bouton);
+		await tick();
+		await pause();
+		expect(m.getGeneralLedger.mock.calls[1][0]).toEqual({
+			from: '2026-01-01',
+			to: '2026-12-31',
+			accountIds: [5],
+			includeZero: false,
+			offset: 0,
+			limit: 150,
+		});
+		expect(r.queryByTestId('ledger-load-previous-5')).toBeNull();
+		expect(r.getByTestId('ledger-window-range-5').textContent).toContain('Lignes 1 à 153 sur 620');
+		// Charger plus ne change pas l'adresse.
+		expect(rechercheCourante()).toBe(`${BASE}&entryId=152`);
+	});
+
+	it('AC-12 — une demande neuve de la page rend caduc un chargement en vol, sans message', async () => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}&entryId=152`);
+		const liberer = suspendre(m.getGeneralLedger, (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 0, first: 1, n: 150, lineCount: 620 }),
+		);
+		await fireEvent.click(r.getByTestId('ledger-load-previous-5'));
+		naviguer('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-06-30');
+		await tick();
+		await pause();
+		liberer();
+		await pause();
+		// Le rapport de la nouvelle adresse (3 lignes) n'a pas reçu les 150 lignes du chargement caduc.
+		// Mutation : retirer les deux gardes (`mySeq !== genSeq`, `generalLedger !== shown`) → 153 lignes, rouge.
+		expect(r.getByTestId('ledger-section-1020').querySelectorAll('tr[data-line-id]')).toHaveLength(3);
+		expect(r.queryByRole('alert')).toBeNull();
+	});
+
+	it('AC-13 — la phrase de l’impression, à côté de l’export PDF', async () => {
+		const r = await monter(`/reports?${BASE}`);
+		expect(r.getByTestId('ledger-print-note').textContent).toContain(
+			'L’impression du navigateur'.replace('’', "'"),
+		);
+	});
+});
+
+// =====================================================================================================
+// Story 56-5 (AC-10 Q1, AC-8) — la période passée aux dépenses par compte analytique est celle du rapport
+// AFFICHÉ ; l'ouverture d'une pièce du Grand livre ne fait aucune requête. ⚠️ Chaque test nomme sa mutation.
+// =====================================================================================================
+
+describe('56-5 — la période de l’icône « Grand livre » des dépenses par compte analytique (Q1)', () => {
+	const RAPPORT = {
+		reportType: 'project-expenses',
+		project: { id: 5, code: 'P5', name: 'Projet' },
+		mode: 'fiscal_year',
+		periodLabel: '2026',
+		grandTotal: '10.00',
+		sections: [
+			{
+				project: { id: 5, code: 'P5', name: 'Projet' },
+				isRoot: true,
+				subtotal: '10.00',
+				rows: [{ accountId: 40, accountNumber: '4000', accountName: 'Charges', amount: '10.00', entries: [] }],
+			},
+		],
+	};
+	const icone = (r: R) => r.getByTestId('project-expenses-ledger-5-40');
+
+	async function generer() {
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		m.getProjectExpenses.mockImplementation(async () => RAPPORT);
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() => expect(r.queryByTestId('project-expenses-view')).not.toBeNull());
+		return r;
+	}
+
+	it('la période envoyée pour le rapport affiché, non les champs modifiés depuis', async () => {
+		const r = await generer();
+		expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31');
+		await fireEvent.input(au(r), { target: { value: '2026-03-31' } });
+		await tick();
+		// Mutation : `projectQuery()` vivant → l'icône suit le champ, rouge.
+		expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31');
+	});
+
+	it('régénéré avec d’autres dates dans le même exercice : la période du nouveau rapport', async () => {
+		const r = await generer();
+		await fireEvent.input(du(r), { target: { value: '2026-02-01' } });
+		await fireEvent.input(au(r), { target: { value: '2026-03-31' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() => expect(appels(m.getProjectExpenses)).toBe(2));
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-02-01&to=2026-03-31'),
+		);
+	});
+
+	// Revue de code P1 de la 56-5 (R1-11) — la période suit le rapport à travers un changement d'exercice et de mode.
+	it('changement d’exercice : plus de rapport ni d’icône ; régénéré, la période du nouvel exercice (R1-11)', async () => {
+		const r = await generer();
+		expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31');
+		await fireEvent.input(du(r), { target: { value: '2025-01-01' } });
+		await fireEvent.input(au(r), { target: { value: '2025-12-31' } });
+		await tick();
+		// Mutation : le rapport gardé au changement d'exercice → l'icône sur l'ancienne période, rouge.
+		expect(r.queryByTestId('project-expenses-ledger-5-40')).toBeNull();
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2025-01-01&to=2025-12-31'),
+		);
+	});
+
+	it('mode cumulé après un rapport sur une période : l’exercice courant, non l’ancienne période (R1-11)', async () => {
+		(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+		// La période `{ today }` ne se résout que pour un utilisateur connecté.
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		onTestFinished(async () => {
+			await authState.logout();
+		});
+		const r = await generer();
+		await fireEvent.input(du(r), { target: { value: '2026-02-01' } });
+		await fireEvent.input(au(r), { target: { value: '2026-03-31' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-02-01&to=2026-03-31'),
+		);
+		await fireEvent.change(r.getByTestId('project-report-mode'), { target: { value: 'cumulative' } });
+		await tick();
+		expect(r.queryByTestId('project-expenses-ledger-5-40')).toBeNull();
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await waitFor(() => expect(appels(m.getProjectExpenses)).toBe(3));
+		// Mutation : la période gardée sans `periodStart` (mode cumulé) → `from=2026-02-01&to=2026-03-31`, rouge.
+		await waitFor(() =>
+			expect(icone(r).getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=40&from=2026-01-01&to=2026-12-31'),
+		);
+	});
+});
+
+describe('56-5 — ouvrir une pièce du Grand livre : un changement d’`entryId` seul, sans requête (AC-8, filet)', () => {
+	const BASE = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31';
+
+	it('clic sur la pièce : l’adresse remplacée par la même avec `entryId`, aucune requête de plus, puis l’écriture', async () => {
+		m.getGeneralLedger.mockImplementation(async (q: { from: string; to: string }) => ({
+			period: { from: q.from, to: q.to },
+			sections: [
+				{
+					accountId: 5,
+					accountNumber: '1020',
+					accountName: 'Banque',
+					accountType: 'Asset',
+					active: true,
+					balanceSide: 'debit',
+					opening: '0.00',
+					lines: [1, 2, 3].map((n) => ({
+						lineId: 100 + n,
+						entryId: n,
+						entryDate: '2026-02-01',
+						fiscalYearId: 2,
+						fiscalYearName: 'Exercice 2026',
+						entryNumber: n,
+						journal: 'OD',
+						description: `Écriture ${n}`,
+						counterpart: ['6000'],
+						debit: '1.00',
+						credit: '0.00',
+						runningBalance: String(n),
+						letteringCode: null,
+					})),
+					totalDebit: '0.00',
+					totalCredit: '0.00',
+					closing: '0.00',
+					unnaturalBalance: false,
+					fiscalYearBreaks: [],
+					lineCount: 3,
+					offset: 0,
+				},
+			],
+		}));
+		// La vue d'une écriture n'est pas une adresse des Rapports : la page la quitterait (démontée).
+		const versEcriture = vi.fn();
+		m.goto.mockImplementation((href: string, opts?: { replaceState?: boolean }) => {
+			if (String(href).startsWith('/journal-entries/')) {
+				versEcriture(href);
+				return Promise.resolve();
+			}
+			naviguer(href, opts?.replaceState === true);
+			return Promise.resolve();
+		});
+		const r = await monter(`/reports?${BASE}`);
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		const avant = historique.entrees.length;
+		await fireEvent.click(r.getByTestId('ledger-piece-link-102'));
+		await waitFor(() => expect(versEcriture).toHaveBeenCalledWith('/journal-entries/2?lineId=102'));
+		expect(rechercheCourante()).toBe(`${BASE}&entryId=2`);
+		// Remplacement : aucune entrée d'historique de plus pour les Rapports.
+		expect(historique.entrees.length).toBe(avant);
+		// Mutation : `entryId` dans la clé de requête, ou une requête `focusEntryId` → deux requêtes, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 2');
+	});
+});

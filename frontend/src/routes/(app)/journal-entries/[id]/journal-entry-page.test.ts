@@ -17,7 +17,12 @@ import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years
 import { goto } from '$app/navigation';
 
 vi.mock('$app/environment', () => ({ browser: true }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// Story 56-5 (suite, V7-1) — `afterNavigate` capturé : chaque test rejoue la fin d'une navigation.
+const nav = vi.hoisted(() => ({ after: [] as Array<(n: { type: string }) => void> }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	afterNavigate: (fn: (n: { type: string }) => void) => nav.after.push(fn)
+}));
 // Revue P1 de la 29-1b (B-1, E-3) — `page` réactif : changer `pageState.params.id`
 // simule une navigation d'une écriture à l'autre (même composant, autre paramètre).
 vi.mock('$app/state', async () => ({
@@ -69,6 +74,12 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 	listFiscalYears: () => listFiscalYearsMock()
 }));
 vi.mock('$lib/features/settings/settings.api', () => ({ fetchCompanyCurrent: vi.fn() }));
+// Story 74-4b (AC-2) — la lecture de la bulle « i », simulée.
+const summaryMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
+	return { ...orig, getAccountSummary: summaryMock };
+});
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: vi.fn() }));
 // Story 30-2c (AC21) — l'aperçu du document de la facture fournisseur.
 const fetchSupplierDocMock = vi.fn<(id: number) => Promise<Blob>>();
@@ -146,9 +157,11 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	nav.after.length = 0;
 	await authState.logout();
 	vi.clearAllMocks();
 	pageState.params.id = '7';
+	pageState.url = new URL('http://localhost/journal-entries/7');
 });
 
 describe('fiche d’écriture — colonne « Lettrage » (15-1c-ii, test 1)', () => {
@@ -373,7 +386,7 @@ describe('fiche d’écriture — contre-passer au début de l’exercice suivan
 		screen.getByTestId(BUTTON).click();
 		await waitFor(() =>
 			expect(screen.getByTestId('reverse-entry-next-year-dialog-body').textContent?.trim()).toBe(
-				'La contre-passation de l’écriture n° 12 « Acompte » sera datée du 01.01.2027, dans l’exercice « Exercice 2027 ».'
+				'La contre-passation de l’écriture n° 12 « Acompte » sera datée du 01.01.2027, dans « Exercice 2027 ».'
 			)
 		);
 		expect(screen.getByTestId('reverse-entry-next-year-confirm')).toBeTruthy();
@@ -654,5 +667,413 @@ describe('fiche d’écriture — date en forme suisse (v0172, #880)', () => {
 		const main = document.body.textContent ?? '';
 		expect(main).toMatch(/Date\s*04\.03\.2026/);
 		expect(main).not.toContain('2026-03-04');
+	});
+});
+
+// Story 56-2 (E3, AC-1) — le compte de chaque ligne devient un lien vers son grand livre, sur l'exercice
+// de l'écriture, l'écriture surlignée (`entryId`) ; le texte est celui d'aujourd'hui. La période est
+// résolue par `AccountLink` (cache `fiscalYearsOnce` de la 56-1, vidé avant chaque cas).
+describe('fiche d’écriture — le compte en lien vers le grand livre (56-2, AC-1)', () => {
+	const FY = {
+		id: 1,
+		companyId: 1,
+		name: '2026',
+		startDate: '2026-01-01',
+		endDate: '2026-12-31',
+		status: 'Open'
+	} as FiscalYearResponse;
+	const ACCOUNTS = [{ id: 10, number: '1020', name: 'Banque' }] as AccountResponse[];
+
+	beforeEach(async () => {
+		const { resetLinkPeriodCache } = await import('$lib/features/reports/link-period');
+		resetLinkPeriodCache();
+		fetchAccountsMock.mockResolvedValue(ACCOUNTS);
+	});
+
+	it('`href` exact (`ledgerHref(…, entry.id)`), texte inchangé ; un libellé `#id` reste un lien (mutations : `entryId` omis, autre période)', async () => {
+		listFiscalYearsMock.mockResolvedValue([FY]);
+		await renderEntry(entry());
+		const a = await waitFor(() => {
+			const el = screen.getByTestId('journal-entry-line-account-1');
+			expect(el.tagName).toBe('A');
+			return el;
+		});
+		expect(a.getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31&entryId=7'
+		);
+		await waitFor(() => expect(a.textContent).toBe('1020 — Banque'));
+		const b = screen.getByTestId('journal-entry-line-account-2');
+		expect(b.tagName).toBe('A');
+		expect(b.textContent).toBe('#11');
+		expect(b.getAttribute('href')).toContain('accountId=11&');
+	});
+
+	it('exercices non résolus : le texte sans lien (mutation : lien rendu sans période)', async () => {
+		let resolve: (v: FiscalYearResponse[]) => void = () => {};
+		listFiscalYearsMock.mockImplementation(() => new Promise((r) => (resolve = r)));
+		await renderEntry(entry());
+		const el = screen.getByTestId('journal-entry-line-account-1');
+		expect(el.tagName).toBe('SPAN');
+		await waitFor(() => expect(el.textContent).toBe('1020 — Banque'));
+		resolve([FY]);
+		await waitFor(() => expect(screen.getByTestId('journal-entry-line-account-1').tagName).toBe('A'));
+	});
+
+	it('exercices en échec : le texte sans lien, sans erreur', async () => {
+		// Revue P1 (R3) : le contrôle du `SPAN` attend que le rejet ait été consommé, sinon il passerait
+		// avant toute résolution, quel que soit le comportement en échec.
+		const rejet = Promise.reject(new Error('500'));
+		rejet.catch(() => {});
+		listFiscalYearsMock.mockReturnValue(rejet);
+		await renderEntry(entry());
+		await waitFor(() => expect(screen.getByTestId('journal-entry-line-account-1').textContent).toBe('1020 — Banque'));
+		await waitFor(() => expect(listFiscalYearsMock).toHaveBeenCalled());
+		await rejet.catch(() => {});
+		await new Promise((res) => setTimeout(res, 0));
+		expect(screen.getByTestId('journal-entry-line-account-1').tagName).toBe('SPAN');
+		expect(screen.queryAllByRole('link').some((l) => l.getAttribute('href')?.includes('general-ledger'))).toBe(false);
+	});
+
+	it('une écriture d’un exercice clos reste liée (mutation : lien réservé aux exercices ouverts)', async () => {
+		listFiscalYearsMock.mockResolvedValue([{ ...FY, status: 'Closed' }]);
+		await renderEntry(entry());
+		await waitFor(() => expect(screen.getByTestId('journal-entry-line-account-1').tagName).toBe('A'));
+	});
+});
+
+// Story 56-5 (AC-3, AC-7 ; D13 ; R-3) — `?lineId=` surligne la ligne de l'écriture, sans avis (l'amenée à
+// l'écran : bloc suivant) ; la page s'ouvre toujours en vue, `editing` remis à faux à chaque changement d'`id` ou de `lineId`.
+describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-3)', () => {
+	const arriver = (search: string) => (pageState.url = new URL(`http://localhost/journal-entries/7${search}`));
+	const surlignees = () => screen.queryAllByTestId('entry-line-highlighted');
+
+	it('`?lineId=2` : cette ligne seule porte `aria-current`, le `data-testid` et les classes du surlignage', async () => {
+		arriver('?lineId=2');
+		await renderEntry(entry());
+		const hl = surlignees();
+		// Mutation : `lineId` ignoré → aucune ligne, rouge.
+		expect(hl).toHaveLength(1);
+		expect(hl[0].getAttribute('aria-current')).toBe('true');
+		expect(hl[0].querySelector('[data-testid="journal-entry-line-account-2"]')).not.toBeNull();
+		expect(hl[0].className).toMatch(/bg-amber-(200|50)/);
+		expect(hl[0].querySelector('td')?.className).toContain('border-l-4');
+		// Estompage : le fond pâle vient ensuite.
+		await waitFor(() => expect(surlignees()[0].className).toContain('bg-amber-50'));
+	});
+
+	it('paramètre répété : seule la première valeur compte', async () => {
+		arriver('?lineId=1&lineId=2');
+		await renderEntry(entry());
+		expect(surlignees()).toHaveLength(1);
+		expect(surlignees()[0].querySelector('[data-testid="journal-entry-line-account-1"]')).not.toBeNull();
+	});
+
+	for (const v of ['0', '-1', '1.5', 'abc', '9007199254740992', '']) {
+		it(`\`lineId=${v}\` invalide : rien n’est surligné, sans avis, l’écriture entière à l’écran`, async () => {
+			arriver(`?lineId=${v}`);
+			await renderEntry(entry());
+			expect(surlignees()).toHaveLength(0);
+			expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+			expect(screen.getByTestId('journal-entry-line-account-2')).toBeTruthy();
+			expect(screen.queryByRole('status')).toBeNull();
+		});
+	}
+
+	it('la ligne d’une autre écriture : rien n’est surligné, l’adresse n’est pas réécrite', async () => {
+		arriver('?lineId=99');
+		await renderEntry(entry());
+		expect(surlignees()).toHaveLength(0);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('une `lineId` morte (lignes réinsérées par une modification) : rien n’est surligné', async () => {
+		arriver('?lineId=1');
+		await renderEntry(
+			entry({
+				version: 2,
+				lines: [
+					line({ id: 11, accountId: 10, debit: '100.00', credit: '0.00' }),
+					line({ id: 12, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2 }),
+				],
+			}),
+		);
+		expect(surlignees()).toHaveLength(0);
+	});
+
+	// Revue de code P1 de la 56-5 (R1-5) — l'estompage recommence à chaque arrivée sur une écriture : la clé
+	// déjà estompée dans l'instance (12|5 → 13 → *Retour* sur 12|5) ne fait pas arriver la ligne au fond pâle.
+	it('retour sur une ligne déjà estompée après une autre écriture : le fond soutenu d’abord (R1-5)', async () => {
+		arriver('?lineId=2');
+		await renderEntry(entry());
+		await waitFor(() => expect(surlignees()[0].className).toContain('bg-amber-50'));
+		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
+		pageState.params.id = '5';
+		pageState.url = new URL('http://localhost/journal-entries/5');
+		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		// Le cadre suivant ne vient jamais : seul le premier rendu est observé.
+		vi.stubGlobal('requestAnimationFrame', () => 0);
+		vi.stubGlobal('cancelAnimationFrame', () => undefined);
+		try {
+			getJournalEntryMock.mockResolvedValue(entry());
+			pageState.params.id = '7';
+			arriver('?lineId=2');
+			await waitFor(() => expect(surlignees()).toHaveLength(1));
+			// Mutation : `fadedKey` gardé d'une écriture à l'autre → fond pâle d'emblée, rouge.
+			expect(surlignees()[0].className).toContain('bg-amber-200');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('`lineId` seul qui change : la ligne surlignée suit, sans relire l’écriture (V7-3)', async () => {
+		arriver('?lineId=1');
+		await renderEntry(entry());
+		expect(getJournalEntryMock).toHaveBeenCalledTimes(1);
+		arriver('?lineId=2');
+		await waitFor(() =>
+			expect(surlignees()[0]?.querySelector('[data-testid="journal-entry-line-account-2"]')).not.toBeNull(),
+		);
+		expect(surlignees()).toHaveLength(1);
+		// Mutation : `loadEntry` rejoué au changement de `lineId` → deux lectures, rouge.
+		expect(getJournalEntryMock).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Story 56-5 (suite, V7-1) — la ligne de `?lineId=` est amenée au centre de l'écran à la fin de la navigation,
+// l'écriture lue ; pas au *Retour* du navigateur, qui rend la position enregistrée.
+describe('fiche d’écriture — la ligne surlignée amenée à l’écran (56-5, V7-1)', () => {
+	const arriver = (search: string) => (pageState.url = new URL(`http://localhost/journal-entries/7${search}`));
+	const finNavigation = (type: string) => {
+		for (const fn of [...nav.after]) fn({ type });
+	};
+	let scroll: ReturnType<typeof vi.fn>;
+	beforeEach(() => {
+		scroll = vi.fn();
+		HTMLElement.prototype.scrollIntoView = scroll as unknown as HTMLElement['scrollIntoView'];
+	});
+	afterEach(() => {
+		delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+	});
+
+	it('arrivée par un lien : la ligne surlignée est centrée, une fois (mutation : pas d’amenée à l’écran)', async () => {
+		arriver('?lineId=2');
+		await renderEntry(entry());
+		finNavigation('link');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect(scroll).toHaveBeenCalledWith({ block: 'center' });
+		expect(scroll.mock.contexts[0]).toBe(screen.getByTestId('entry-line-highlighted'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+
+	it('fin de navigation avant la lecture de l’écriture : le centrage attend l’écriture', async () => {
+		arriver('?lineId=2');
+		let rendre: (e: JournalEntryDetailResponse) => void = () => {};
+		getJournalEntryMock.mockReturnValue(new Promise((r) => (rendre = r)));
+		render(Page);
+		finNavigation('goto');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
+		rendre(entry());
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect(scroll.mock.contexts[0]).toBe(screen.getByTestId('entry-line-highlighted'));
+	});
+
+	it('*Retour* du navigateur : pas de centrage, la position enregistrée reste (mutation : `popstate` centré)', async () => {
+		arriver('?lineId=2');
+		await renderEntry(entry());
+		finNavigation('popstate');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
+	});
+
+	for (const search of ['', '?lineId=99']) {
+		it(`\`${search || 'sans lineId'}\` : rien n’est centré`, async () => {
+			arriver(search);
+			await renderEntry(entry());
+			finNavigation('link');
+			await new Promise((r) => setTimeout(r, 0));
+			expect(scroll).not.toHaveBeenCalled();
+		});
+	}
+
+	it('`lineId` seul qui change (même écriture) : la nouvelle ligne est centrée', async () => {
+		arriver('?lineId=1');
+		await renderEntry(entry());
+		finNavigation('link');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		arriver('?lineId=2');
+		finNavigation('link');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+		expect(scroll.mock.contexts[1]).toBe(screen.getByTestId('entry-line-highlighted'));
+		expect(screen.getByTestId('entry-line-highlighted').querySelector('[data-testid="journal-entry-line-account-2"]')).not.toBeNull();
+	});
+
+	it('d’une écriture à l’autre (composant réutilisé), fin de navigation avant la lecture : la ligne de la nouvelle est centrée (S89-5)', async () => {
+		await renderEntry(entry());
+		let rendre: (e: JournalEntryDetailResponse) => void = () => {};
+		getJournalEntryMock.mockReturnValue(new Promise((r) => (rendre = r)));
+		pageState.params.id = '5';
+		pageState.url = new URL('http://localhost/journal-entries/5?lineId=31');
+		finNavigation('link');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
+		rendre(
+			entry({
+				id: 5,
+				entryNumber: 3,
+				lines: [
+					line({ id: 30, accountId: 10, debit: '100.00', credit: '0.00' }),
+					line({ id: 31, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2 }),
+				],
+			}),
+		);
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect(scroll.mock.contexts[0]).toBe(screen.getByTestId('entry-line-highlighted'));
+	});
+});
+
+describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
+	it('arrivée par `?lineId=` : la vue, avec « Modifier » pour un rôle qui écrit', async () => {
+		pageState.url = new URL('http://localhost/journal-entries/7?lineId=1');
+		await renderEntry(entry());
+		expect(screen.getByTestId('edit-entry')).toBeTruthy();
+		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+	});
+
+	it('arrivée par `?lineId=` en Consultation : la vue, sans « Modifier »', async () => {
+		authState.login({ userId: '2', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		pageState.url = new URL('http://localhost/journal-entries/7?lineId=1');
+		await renderEntry(entry());
+		expect(screen.queryByTestId('edit-entry')).toBeNull();
+		expect(screen.getAllByTestId('entry-line-highlighted')).toHaveLength(1);
+	});
+
+	/** Ouvre le formulaire de modification de l'écriture affichée. */
+	async function ouvrirModification() {
+		listFiscalYearsMock.mockResolvedValue([]);
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(fetchCompanyCurrent).mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		screen.getByTestId('edit-entry').click();
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		// Plus de tableau de vue : le formulaire est à l'écran.
+		expect(screen.queryByTestId('journal-entry-line-account-1')).toBeNull();
+	}
+
+	it('en modification, un changement d’`id` : la vue de l’autre écriture, jamais sa saisie (R-3)', async () => {
+		await renderEntry(entry());
+		await ouvrirModification();
+		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
+		pageState.params.id = '5';
+		pageState.url = new URL('http://localhost/journal-entries/5');
+		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		// Mutation : `editing` non remis à faux → le formulaire de l'écriture 5, rouge.
+		expect(screen.getByTestId('edit-entry')).toBeTruthy();
+		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+	});
+
+	// Revue de code P1 de la 56-5 (R1-4) — un `startEdit` en vol (quatre lectures) ne repose pas `editing` à
+	// vrai après un changement d'écriture : l'autre écriture s'ouvre en vue.
+	it('« Modifier » puis un changement d’`id` avant la fin des lectures : la vue de l’autre écriture (R1-4)', async () => {
+		await renderEntry(entry());
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(fetchCompanyCurrent).mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		let resoudre!: (v: FiscalYearResponse[]) => void;
+		listFiscalYearsMock.mockReturnValue(new Promise((r) => (resoudre = r)));
+		screen.getByTestId('edit-entry').click();
+		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
+		pageState.params.id = '5';
+		pageState.url = new URL('http://localhost/journal-entries/5');
+		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		resoudre([]);
+		await new Promise((r) => setTimeout(r, 10));
+		// Mutation : `editing = true` posé sans contrôle à la reprise → le formulaire de l'écriture 5, rouge.
+		expect(screen.getByTestId('edit-entry')).toBeTruthy();
+		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+	});
+
+	it('en modification, un changement de `lineId` seul : la vue', async () => {
+		await renderEntry(entry());
+		await ouvrirModification();
+		pageState.url = new URL('http://localhost/journal-entries/7?lineId=2');
+		await waitFor(() => expect(screen.getByTestId('edit-entry')).toBeTruthy());
+		expect(screen.getAllByTestId('entry-line-highlighted')).toHaveLength(1);
+	});
+});
+
+describe('fiche d’écriture — bulle « i » (74-4b, AC-2)', () => {
+	it('chaque ligne a sa « i », date = date de l’écriture, liens dans le même onglet', async () => {
+		// Revue P1 (A4, B9) — une lecture réussie, avec un mouvement : la bulle a des liens dont on lit `target`.
+		summaryMock.mockResolvedValue({
+			accountId: 10,
+			number: '1020',
+			name: 'Banque',
+			accountType: 'Asset',
+			active: true,
+			date: '2026-03-04',
+			fiscalYear: null,
+			from: '2026-03-04',
+			balanceSide: 'debit',
+			opening: '0',
+			balance: '5.00',
+			movementCount: 1,
+			lastMovements: [
+				{
+					lineId: 8,
+					entryId: 7,
+					entryDate: '2026-03-04',
+					entryNumber: 1,
+					fiscalYearName: '2026',
+					description: 'Achat',
+					debit: '5.00',
+					credit: '0.00',
+					amount: '5.00',
+				},
+			],
+		});
+		await renderEntry(entry());
+		const btn = screen.getByTestId('journal-entry-line-account-info-1');
+		expect(screen.getByTestId('journal-entry-line-account-info-2')).toBeTruthy();
+		await fireEvent.click(btn);
+		await new Promise((r) => setTimeout(r, 0));
+		// Mutation : date = fin de l'exercice → rouge.
+		expect(summaryMock).toHaveBeenLastCalledWith(10, '2026-03-04');
+		// Page en lecture : liens dans le même onglet. Mutation : `newTab` posé sur le site → rouge.
+		for (const id of ['movement-8', 'ledger']) {
+			const a = await screen.findByTestId(`journal-entry-line-account-info-1-${id}`);
+			expect(a.getAttribute('target')).toBeNull();
+			expect(a.getAttribute('rel')).toBeNull();
+		}
+	});
+});
+
+// Story 89-8 (#1938, AC4b) — « Réessayer » sur la fiche d'une écriture en modification : ne relit
+// que les comptes (`fetchAccounts(true)`), jamais l'écriture.
+describe('fiche d’écriture — liste des comptes en échec (Story 89-8)', () => {
+	it('modification : champs en lecture seule, bouton désactivé ; Réessayer rouvre, sans relire l’écriture', async () => {
+		fetchAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		const { container } = await renderEntry(entry());
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		const champs = () =>
+			Array.from(container.querySelectorAll<HTMLInputElement>('input[aria-autocomplete="list"]'));
+		await waitFor(() => expect(champs().length).toBe(2));
+		for (const c of champs()) expect(c.readOnly).toBe(true);
+		expect((screen.getByTestId('journal-entry-submit') as HTMLButtonElement).disabled).toBe(true);
+
+		const lectures = getJournalEntryMock.mock.calls.length;
+		fetchAccountsMock.mockResolvedValue([
+			{ id: 10, companyId: 1, number: '1000', name: 'Banque', accountType: 'Asset', parentId: null, active: true, postable: true, version: 1, createdAt: '', updatedAt: '' },
+			{ id: 11, companyId: 1, number: '2000', name: 'Dettes', accountType: 'Liability', parentId: null, active: true, postable: true, version: 1, createdAt: '', updatedAt: '' }
+		] as AccountResponse[]);
+		await fireEvent.click(screen.getAllByTestId('account-retry')[0]);
+		await waitFor(() => expect(champs().every((c) => !c.readOnly)).toBe(true));
+		expect(champs().map((c) => c.value)).toEqual(['1000 — Banque', '2000 — Dettes']);
+		expect(screen.queryAllByTestId('account-retry').length).toBe(0);
+		expect((screen.getByTestId('journal-entry-submit') as HTMLButtonElement).disabled).toBe(false);
+		expect(getJournalEntryMock.mock.calls.length).toBe(lectures);
 	});
 });

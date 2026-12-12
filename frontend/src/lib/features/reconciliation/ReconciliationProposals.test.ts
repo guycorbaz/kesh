@@ -8,7 +8,7 @@
 // onAccept top-1.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
+import { render, fireEvent, cleanup, within, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { expectColonnesEspacees } from '$lib/shared/utils/colonnes-espacees.test-helper';
 import { readFileSync } from 'node:fs';
@@ -72,10 +72,20 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
 }));
 
+// Story 56-3 (AC-10, R1) — la période du lien de contrepartie, résolue par `AccountLink` (cache de la 56-1).
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', async (orig) => ({
+	...(await orig<typeof import('$lib/features/fiscal-years/fiscal-years.api')>()),
+	listFiscalYears: vi.fn(),
+}));
+
 import * as api from './reconciliation.api';
 import * as bankAccountsApi from '$lib/features/bank-accounts/bank-accounts.api';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 import ReconciliationProposals from './ReconciliationProposals.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 
 const mockApi = vi.mocked(api);
 
@@ -194,7 +204,7 @@ describe('ReconciliationProposals', () => {
 		});
 
 		const tops = await findAllByTestId('candidate-top-1');
-		expect(tops[0].textContent).toContain('(600, reste dû sur 1000)');
+		expect(tops[0].textContent).toContain('(600.00, reste dû sur 1’000.00)');
 		expect(tops[1].textContent).toContain('(100.00)');
 		expect(tops[1].textContent).not.toContain('reste dû sur');
 		expect(queryAllByTestId('candidate-top-1-amount-due-of')).toHaveLength(1);
@@ -481,7 +491,7 @@ describe('ReconciliationProposals — refus par lot lisibles (Story 15-5c, AC3)'
 		await findByTestId('reconciliation-empty');
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(2);
 		// …et le bilan du lot reste affiché.
-		expect((await findByTestId('reconciliation-success')).textContent).toContain('1');
+		expect((await findByTestId('reconciliation-success')).textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		const item = await findByTestId('reconciliation-failed-item');
 		expect(item.getAttribute('data-tx-id')).toBe('2');
 		expect(item.textContent).toContain('Compte non imputable : 3000');
@@ -548,7 +558,7 @@ describe('ReconciliationProposals — refus par lot lisibles (Story 15-5c, AC3)'
 		for (const cb of await findAllByTestId('tx-checkbox')) await fireEvent.click(cb);
 		await fireEvent.click(getByTestId('reconciliation-accept-btn'));
 
-		expect((await findByTestId('reconciliation-success')).textContent).toContain('1');
+		expect((await findByTestId('reconciliation-success')).textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		const item = await findByTestId('reconciliation-failed-item');
 		expect(item.getAttribute('data-tx-id')).toBe('2');
 		expect(item.getAttribute('data-error-code')).toBe('BANK_TRANSACTION_NOT_FOUND');
@@ -1090,7 +1100,7 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		expect(ouverte.getAttribute('data-modal')).toBe('group');
 		await fireEvent.click(ouverte);
 		await vi.waitFor(() => {
-			expect(getByTestId('reconciliation-success').textContent).toContain('1');
+			expect(getByTestId('reconciliation-success').textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		});
 		expect(mockApi.getProposals.mock.calls.length).toBeGreaterThan(appelsAvant);
 	});
@@ -1119,7 +1129,7 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		await fireEvent.click(await findByTestId('stub-modal-success'));
 		await vi.waitFor(() => {
 			expect(queryByTestId('reconciliation-failed')).toBeNull();
-			expect(getByTestId('reconciliation-success').textContent).toContain('1');
+			expect(getByTestId('reconciliation-success').textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 			expect(getByTestId('reconciliation-success').textContent).toContain(
 				'opération(s) réussie(s).',
 			);
@@ -1153,8 +1163,8 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		mockApi.getProposals.mockResolvedValue({ proposals: lignes(100), hasMore: true } satisfies GetProposalsResponse);
 		const { findByTestId, getByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
 		const avis = await findByTestId('reconciliation-more');
-		expect(avis.textContent).toContain('100');
-		expect(getByTestId('reconciliation-show-older-btn').textContent).toContain('500');
+		expect(avis.textContent).toMatch(/\b100\b/);
+		expect(getByTestId('reconciliation-show-older-btn').textContent).toMatch(/\b500\b/);
 		expect(mockApi.getProposals).toHaveBeenCalledWith(17, 100);
 	});
 
@@ -1178,7 +1188,7 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		const { findByTestId, queryByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
 		await fireEvent.click(await findByTestId('reconciliation-show-older-btn'));
 		const capped = await findByTestId('reconciliation-more-capped');
-		expect(capped.textContent).toContain('500');
+		expect(capped.textContent).toMatch(/\b500\b/);
 		expect(capped.textContent?.toLowerCase()).not.toContain('rejet');
 		expect(queryByTestId('reconciliation-show-older-btn')).toBeNull();
 		expect(queryByTestId('reconciliation-more')).toBeNull();
@@ -1378,7 +1388,7 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 	});
 });
 
-// Story 58-5 (#1016) — « -1450 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
+// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
 // `reconciliation-row` portent `pr-4` sur toutes les colonnes sauf la dernière (Actions), les
 // `td colspan="2"` de la notice et de « Aucune correspondance » compris (ils précèdent Actions).
 // La rangée `already-booked-row` (case vide + un `td colspan="6"`) est hors règle. Mutations :
@@ -1495,7 +1505,7 @@ describe('ReconciliationProposals — factures fournisseur (Story 30-1b)', () =>
 		expect(first.getAttribute('data-supplier-invoice-id')).toBe('55');
 		expect(first.textContent).toContain('Garage Bel-Air SA');
 		expect(first.textContent).toContain('FF-2026-17');
-		expect(first.textContent).toContain('480');
+		expect(first.textContent).toContain('(480.00)');
 		expect(row(1).querySelector('[data-testid="candidate-supplier-invoice-badge"]')?.textContent).toContain(
 			'Facture fournisseur',
 		);
@@ -1639,10 +1649,13 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 	const texteParmiDes = (n: number) =>
 		`S’y ajoutent ${n} écritures de virement, déjà rapprochées de transactions d’autres de vos comptes bancaires : si cette transaction est l’autre côté de l’un de ces virements, c’est à son écriture qu’il faut la rattacher.`;
 
-	/** Une ligne avec candidate, et ses trois nombres (`null` : pas de champ). */
+	/**
+	 * Une ligne avec candidate, et ses nombres (`null` : pas de champ). Story 74-2 (#1596) : un
+	 * quatrième nombre, `providerPostedCount`, zéro s'il est omis.
+	 */
 	function signalee(
 		id: number,
-		compte: [number, number, number] | null,
+		compte: [number, number, number] | [number, number, number, number] | null,
 		counterpartyName = 'ACME GMBH',
 	): GetProposalsResponse['proposals'][number] {
 		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
@@ -1650,7 +1663,12 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 			...p,
 			transaction: { ...p.transaction, counterpartyName },
 			alreadyBooked: compte
-				? { settlementCount: compte[0], entryCount: compte[1], matchedElsewhereCount: compte[2] }
+				? {
+						settlementCount: compte[0],
+						entryCount: compte[1],
+						matchedElsewhereCount: compte[2],
+						providerPostedCount: compte[3] ?? 0,
+					}
 				: null,
 		};
 	}
@@ -1923,6 +1941,40 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
 	});
 
+	// #1094 — un double clic sur *Rejeter quand même* ne rejette qu'une fois : `confirmGesture` consomme
+	// le geste (`pendingGesture = null`) avant de lancer le lot ; le second clic le trouve vide.
+	it('Rejeter quand même cliqué deux fois de suite ⇒ un seul rejet part (#1094, M2)', async () => {
+		const view = await monter([signalee(1, [0, 1, 0]), signalee(2, null)]);
+		await cocherEtRejeter(view, [0, 1]);
+		const continuer = await view.findByTestId('already-booked-confirm-continue');
+		// Les deux clics partent avant tout tour de boucle : le second arrive sur le même nœud.
+		await Promise.all([fireEvent.click(continuer), fireEvent.click(continuer)]);
+		await vi.waitFor(() => expect(mockApi.rejectProposals).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
+		expect(mockApi.rejectProposals).toHaveBeenCalledTimes(1);
+	});
+
+	// #1094 — un lot qui n'aboutit qu'en partie, après confirmation : le compteur dit 1, la ligne
+	// refusée est nommée par son libellé et sa cause en clair, jamais par son code (M3).
+	it('Rejeter quand même, lot partiel ⇒ compteur 1 et la ligne refusée nommée, sans son code (#1094, M3)', async () => {
+		mockApi.rejectProposals.mockResolvedValue({
+			rejected: [{ bankTransactionId: 1, rejectedAt: '2026-05-15T00:00:00Z' }],
+			failed: [{ bankTransactionId: 2, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
+		} satisfies RejectResponse);
+		const view = await monter([signalee(1, [0, 1, 0]), signalee(2, null, 'AUTRE SARL')]);
+		await cocherEtRejeter(view, [0, 1]);
+		await fireEvent.click(await view.findByTestId('already-booked-confirm-continue'));
+		const item = await view.findByTestId('reconciliation-failed-item');
+		expect(item.getAttribute('data-tx-id')).toBe('2');
+		expect(item.textContent).toContain('AUTRE SARL');
+		expect(item.textContent).toContain('Cette transaction est déjà réconciliée.');
+		expect(item.textContent).not.toContain('RECONCILIATION_ALREADY_RECONCILED');
+		expect(view.getAllByTestId('reconciliation-failed-item')).toHaveLength(1);
+		expect(view.getByTestId('reconciliation-success').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'1 opération(s) réussie(s).',
+		);
+	});
+
 	it.each([
 		['Échap', 'escape'],
 		['le X', 'x'],
@@ -1933,7 +1985,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		if (geste === 'escape') {
 			await fireEvent.keyDown(dialogue, { key: 'Escape' });
 		} else {
-			await fireEvent.click(within(dialogue).getByRole('button', { name: 'Close' }));
+			await fireEvent.click(within(dialogue).getByRole('button', { name: 'Fermer' }));
 		}
 		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
 		expect(mockApi.rejectProposals).not.toHaveBeenCalled();
@@ -2025,6 +2077,161 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 	);
 });
 
+// Story 74-2 (#1596, D6, AC10) — la réception d'un versement de prestataire déjà comptabilisée
+// (`providerPostedCount > 0`) : le serveur refuse les gestes d'écriture ; l'écran le dit d'avance.
+// Forme « versement » de l'avertissement, *Écriture manuelle*, *Éclater* et *Régler plusieurs
+// factures…* désactivés (`title` et `aria-describedby` vers l'avertissement), *Accepter* sans
+// confirmation pour une ligne seulement « versement » (le serveur la rend dans `failed[]`),
+// *Rejeter* avec sa confirmation.
+describe('ReconciliationProposals — versement de prestataire déjà comptabilisé (Story 74-2, #1596)', () => {
+	const VERSEMENT_UNE =
+		'La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Kesh refuse d’en passer une seconde : rattachez cette transaction à cette écriture (« Rattacher à une écriture existante »).';
+	const versementDes = (n: number) =>
+		`La réception de ce versement est déjà comptabilisée : ${n} écritures de versement, passées par la revue de leur prestataire, sont rapprochées de leur côté prestataire. Kesh refuse d’en passer une autre : rattachez cette transaction à celle de son versement (« Rattacher à une écriture existante »).`;
+	const NON_RAPPROCHEE_UNE =
+		'Cette transaction semble déjà comptabilisée : une écriture non rapprochée du compte de la banque lui correspond. Rattachez-la (« Rattacher à une écriture existante ») plutôt que de passer une écriture : elle serait comptée deux fois.';
+
+	/** Une ligne avec candidate et ses quatre nombres (`null` : pas de champ). */
+	function ligne(
+		id: number,
+		compte: [number, number, number, number] | null,
+	): GetProposalsResponse['proposals'][number] {
+		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
+		return {
+			...p,
+			alreadyBooked: compte
+				? {
+						settlementCount: compte[0],
+						entryCount: compte[1],
+						matchedElsewhereCount: compte[2],
+						providerPostedCount: compte[3],
+					}
+				: null,
+		};
+	}
+
+	async function monter(proposals: GetProposalsResponse['proposals']) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+
+	/** L'élément de la transaction `id` portant `testId`. */
+	function de(view: Awaited<ReturnType<typeof monter>>, testId: string, id: number): HTMLElement {
+		const el = view
+			.queryAllByTestId(testId)
+			.find((e) => e.getAttribute('data-tx-id') === String(id));
+		if (!el) throw new Error(`${testId} absent pour ${id}`);
+		return el;
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+		mockApi.rejectProposals.mockResolvedValue({ rejected: [], failed: [] } satisfies RejectResponse);
+	});
+
+	afterEach(() => cleanup());
+
+	it('l’avertissement prend la forme « versement », au singulier, au pluriel, et après la phrase (a)', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 2, 2, 2]), ligne(3, [0, 2, 1, 1])]);
+		expect(de(view, 'already-booked-warning', 1).textContent?.trim()).toBe(VERSEMENT_UNE);
+		expect(de(view, 'already-booked-warning', 2).textContent?.trim()).toBe(versementDes(2));
+		expect(de(view, 'already-booked-warning', 3).textContent?.trim()).toBe(
+			`${NON_RAPPROCHEE_UNE} ${VERSEMENT_UNE}`,
+		);
+	});
+
+	it.each(['manual-match-button', 'split-button', 'group-settlement-button'])(
+		'%s est désactivé sur la ligne « versement », avec la phrase en title et l’avertissement en aria-describedby',
+		async (bouton) => {
+			const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 1, 1, 0])]);
+			const b = de(view, bouton, 1) as HTMLButtonElement;
+			expect(b.disabled).toBe(true);
+			expect(b.getAttribute('title')).toBe(VERSEMENT_UNE);
+			const decrit = b.getAttribute('aria-describedby');
+			expect(decrit).not.toBeNull();
+			expect(document.getElementById(decrit!)).toBe(de(view, 'already-booked-warning', 1));
+			await fireEvent.click(b);
+			expect(view.queryByTestId('already-booked-confirm')).toBeNull();
+			expect(view.queryByTestId('stub-modal-success')).toBeNull();
+			// Sonde : la ligne d'un virement ordinaire (providerPostedCount = 0) garde son bouton.
+			const autre = de(view, bouton, 2) as HTMLButtonElement;
+			expect(autre.disabled).toBe(false);
+			expect(autre.getAttribute('title')).toBeNull();
+			expect(autre.getAttribute('aria-describedby')).toBeNull();
+		},
+	);
+
+	it('Rattacher à une écriture existante reste actif sur la ligne « versement » et ouvre sa modale', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1])]);
+		const b = de(view, 'link-settlement-button', 1) as HTMLButtonElement;
+		expect(b.disabled).toBe(false);
+		await fireEvent.click(b);
+		expect((await view.findByTestId('stub-modal-success')).getAttribute('data-modal')).toBe('link');
+		expect(view.queryByTestId('already-booked-confirm')).toBeNull();
+	});
+
+	it('Accepter, une ligne seulement « versement » cochée ⇒ aucune confirmation, le lot part (le serveur la refusera)', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, null)]);
+		const cases = view.getAllByTestId('tx-checkbox');
+		await fireEvent.click(cases[0]);
+		await fireEvent.click(cases[1]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(view.queryByTestId('already-booked-confirm')).toBeNull();
+		const [, items] = mockApi.acceptProposals.mock.calls[0];
+		expect(items.map((i) => i.bankTransactionId).sort()).toEqual([1, 2]);
+	});
+
+	it('Accepter, une ligne « versement » et une ligne signalée ordinaire ⇒ la confirmation ne nomme que la seconde', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 1, 0, 0])]);
+		const cases = view.getAllByTestId('tx-checkbox');
+		await fireEvent.click(cases[0]);
+		await fireEvent.click(cases[1]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await view.findByTestId('already-booked-confirm');
+		expect(
+			view.getAllByTestId('already-booked-confirm-item').map((i) => i.getAttribute('data-tx-id')),
+		).toEqual(['2']);
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+	});
+
+	it('sonde — Rejeter, la même ligne « versement » cochée ⇒ la confirmation du rejet reste', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1])]);
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-reject-btn'));
+		await view.findByTestId('already-booked-confirm');
+		expect(
+			view.getAllByTestId('already-booked-confirm-item').map((i) => i.getAttribute('data-tx-id')),
+		).toEqual(['1']);
+		expect(view.getByTestId('already-booked-confirm-continue').textContent?.trim()).toBe(
+			'Rejeter quand même',
+		);
+		expect(mockApi.rejectProposals).not.toHaveBeenCalled();
+	});
+
+	it('le refus du lot s’affiche par son libellé, non par son code', async () => {
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [],
+			failed: [
+				{
+					bankTransactionId: 1,
+					errorCode: 'RECONCILIATION_ALREADY_POSTED_BY_PROVIDER',
+					details: { journalEntryId: 9 },
+				},
+			],
+		} satisfies AcceptResponse);
+		const view = await monter([ligne(1, [0, 1, 1, 1])]);
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		const item = await view.findByTestId('reconciliation-failed-item');
+		expect(item.textContent).toContain('« Rattacher à une écriture existante »');
+		expect(item.textContent).not.toContain('Refus non reconnu');
+	});
+});
+
 // Story 48-14 (#1262, D3, AC7, T5) — un règlement groupé abouti alors que sa fenêtre a été
 // fermée pendant l'envoi (`onSettledInBackground`) : sans modale ouverte, la liste est relue
 // aussitôt, avec le bilan ; une modale ouverte — l'une des cinq : règlement groupé, écriture
@@ -2037,7 +2244,9 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
 		return {
 			...p,
-			alreadyBooked: alreadyBooked ? { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0 } : null,
+			alreadyBooked: alreadyBooked
+				? { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0 }
+				: null,
 		};
 	}
 
@@ -2370,5 +2579,139 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		await laisser();
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
+	});
+});
+
+// Story 56-3 (AC-10, R1) — la contrepartie d'une proposition par règle ouvre le grand livre de l'exercice
+// de la TRANSACTION, à la date que prendra l'écriture (`valueDate ?? bookingDate`, `accept_one_rule`) ;
+// rien n'est surligné (la proposition n'est pas comptabilisée). Le texte de la candidate est inchangé.
+describe('ReconciliationProposals — la contrepartie d’une règle ouvre le grand livre (Story 56-3, AC-10)', () => {
+	const exercice = (id: number, y: number): FiscalYearResponse =>
+		({ id, name: String(y), startDate: `${y}-01-01`, endDate: `${y}-12-31`, status: 'Open' }) as FiscalYearResponse;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		resetLinkPeriodCache();
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		vi.mocked(listFiscalYears).mockResolvedValue([exercice(1, 2026), exercice(2, 2027)]);
+	});
+	afterEach(() => authState.clearSession({ broadcast: false }));
+
+	function monter(candidate: Candidate, bookingDate: string, valueDate: string | null) {
+		const p = makeProposalWithCandidates(42, [candidate]);
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [{ ...p, transaction: { ...p.transaction, bookingDate, valueDate } }],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		return render(ReconciliationProposals, { bankAccountId: 17 });
+	}
+
+	async function lien(v: ReturnType<typeof monter>) {
+		await waitFor(() => expect(v.getByTestId('candidate-rule-counterparty-link-42').tagName).toBe('A'));
+		return v.getByTestId('candidate-rule-counterparty-link-42');
+	}
+
+	it('comptabilisée le 30.12, valorisée le 2.1 : l’exercice suivant (mutation : bookingDate seule)', async () => {
+		const v = monter(ruleCandidate(9, 3000), '2026-12-30', '2027-01-02');
+		const a = await lien(v);
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=3000&from=2027-01-01&to=2027-12-31');
+		expect(a.textContent).toBe('3000 Ventes');
+	});
+
+	it('sans date de valeur : l’exercice de la date de comptabilisation', async () => {
+		const v = monter(ruleCandidate(9, 3000), '2026-12-30', null);
+		expect((await lien(v)).getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=3000&from=2026-01-01&to=2026-12-31',
+		);
+	});
+
+	it('contrepartie sans nom : `#id`, lié (D3)', async () => {
+		const v = monter({ ...ruleCandidate(9, 3000), counterpartyAccountName: null }, '2026-05-15', null);
+		const a = await lien(v);
+		expect(a.textContent).toBe('#3000');
+	});
+
+	it('contrepartie nulle : du texte, sans lien', async () => {
+		const v = monter({ ...ruleCandidate(9, 3000), counterpartyAccountId: null, counterpartyAccountName: null }, '2026-05-15', null);
+		await v.findByTestId('candidate-top-1');
+		await new Promise((r) => setTimeout(r, 20));
+		expect(v.getByTestId('candidate-top-1').querySelector('a')).toBeNull();
+	});
+
+	it('(filet) le textContent de candidate-top-1 est inchangé, lien posé', async () => {
+		const v = monter(ruleCandidate(9, 3000), '2026-05-15', null);
+		await lien(v);
+		const top = v.getByTestId('candidate-top-1');
+		// Relevé sur le composant d'avant la story (2026-11-28, même cas) : la même chaîne, blancs compris.
+		expect(top.textContent).toBe('Dubois\n\t\t\t\t\t\t\t\t\t\t→ 3000 Ventes');
+		expect(top.getAttribute('data-candidate-type')).toBe('rule');
+		expect(top.getAttribute('data-rule-id')).toBe('9');
+	});
+});
+
+// ============================================================
+// Story 71-2b (#1020) — les montants de la ligne à deux décimales
+// ============================================================
+describe('ReconciliationProposals — montants à deux décimales (Story 71-2b, #1020)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+	afterEach(() => {
+		cleanup();
+	});
+
+	function ligneMontant(montant: string, counterpartyName: string | null = 'ACME GMBH') {
+		const p = makeProposalWithCandidate(1, 101, 1.0, {
+			invoiceAmount: '600',
+			invoiceTotalTtc: '1000',
+		});
+		return { ...p, transaction: { ...p.transaction, amount: montant, counterpartyName } };
+	}
+
+	async function rendre(proposals: GetProposalsResponse['proposals']) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+
+	it('la cellule Montant : -1450 → -1’450.00 CHF, -612.3 → -612.30 CHF', async () => {
+		const a = ligneMontant('-1450');
+		const b = { ...ligneMontant('-612.3'), bankTransactionId: 2 };
+		const { findAllByTestId } = await rendre([a, b]);
+		const cellules = (await findAllByTestId('reconciliation-row')).map(
+			(tr) => tr.querySelector('td.text-right')?.textContent?.trim() ?? '',
+		);
+		expect(cellules).toEqual(['-1’450.00 CHF', '-612.30 CHF']);
+	});
+
+	it('une fraction de centime reste à quatre décimales, une chaîne illisible telle quelle', async () => {
+		const a = ligneMontant('0.0050');
+		const b = { ...ligneMontant('abc'), bankTransactionId: 2 };
+		const { findAllByTestId } = await rendre([a, b]);
+		const cellules = (await findAllByTestId('reconciliation-row')).map(
+			(tr) => tr.querySelector('td.text-right')?.textContent?.trim() ?? '',
+		);
+		expect(cellules).toEqual(['0.0050 CHF', 'abc CHF']);
+	});
+
+	it('le nom accessible de la case dit le montant à deux décimales, avec et sans contrepartie', async () => {
+		const a = ligneMontant('-1450');
+		const b = { ...ligneMontant('-612.3', null), bankTransactionId: 2 };
+		const { getByRole } = await rendre([a, b]);
+		expect(
+			getByRole('checkbox', {
+				name: 'Sélectionner la transaction du 15.05.2026, -1’450.00 CHF, ACME GMBH',
+			}),
+		).toBeTruthy();
+		expect(
+			getByRole('checkbox', { name: 'Sélectionner la transaction du 15.05.2026, -612.30 CHF' }),
+		).toBeTruthy();
+	});
+
+	it('la candidate : 600 → 600.00, total d’origine 1000 → 1’000.00', async () => {
+		const { findByTestId } = await rendre([ligneMontant('600')]);
+		const top = await findByTestId('candidate-top-1');
+		expect(top.textContent).toContain('(600.00, reste dû sur 1’000.00)');
 	});
 });

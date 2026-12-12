@@ -195,10 +195,13 @@ pub struct ReminderAmounts {
     /// Reste dû **arrondi au centime** (`MidpointAwayFromZero`), strictement
     /// positif — le montant de la QR.
     pub amount_due: Decimal,
-    /// Frais cumulés : ceux des niveaux déjà émis (dédupliqués, hors niveau
-    /// courant) plus ceux du niveau envoyé. ⛔ Jamais dans la QR : ils ne sont pas
-    /// comptabilisés (#401), un virement qui les inclurait serait refusé.
+    /// Les frais **non encaissés** après l'envoi (Story 67-1a, D10, D28) : ceux du
+    /// dernier rappel non annulé de chaque autre niveau, plus ceux de ce rappel (qui
+    /// devient le dernier de son niveau), moins la part déjà encaissée. La QR porte
+    /// `amount_due + fees` : un virement de ce montant est proposé et encaissé.
     pub fees: Decimal,
+    /// Le niveau du rappel (message libre de la QR, D17).
+    pub level_number: i16,
 }
 
 /// Arrondit un reste dû brut au centime et refuse ce qui ne se réclame pas
@@ -239,11 +242,15 @@ pub async fn reminder_amounts(
         .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
     let raw_due = invoice_settlements::amount_due(&mut *tx, invoice_id).await?;
     let amount_settled = invoice_settlements::amount_settled(&mut *tx, invoice_id).await?;
-    let other_fees = invoice_reminders::sum_fees_deduped_excluding(
+    // Story 67-1a (D10, D28) : la fonction commune des frais non encaissés, telle
+    // qu'elle sera après l'enregistrement de ce rappel — la QR émise vaut alors
+    // `A + unpaid_fees` lu ensuite, réémission à frais réduits comprise.
+    let fees = invoice_reminders::unpaid_fees_if_sent(
         &mut *tx,
         company_id,
         invoice_id,
         level_number,
+        level_fee,
     )
     .await?;
     // Lecture seule : rien à valider, la transaction ne sert qu'à l'instantané.
@@ -254,7 +261,8 @@ pub async fn reminder_amounts(
     Ok(ReminderAmounts {
         amount_settled,
         amount_due,
-        fees: other_fees + level_fee,
+        fees,
+        level_number,
     })
 }
 
@@ -317,7 +325,10 @@ pub async fn render_document(
     // Story 31-5 (#504) — le préfixe de la communication de la QR, dans la
     // langue du document (`locale`, celle du reste du PDF). Clé sans variable :
     // aucune marque d'isolation Fluent n'entre dans la QR.
-    let qr_message_prefix = i18n.format(&locale, "invoice-qr-message-prefix", None);
+    // Story 67-1a (D17) : un rappel porte « Rappel N de la facture », suivi du
+    // numéro ; les marques d'isolation de Fluent autour de N sont retirées (elles
+    // entreraient dans la QR).
+    let qr_message_prefix = qr_message_prefix_for(i18n, &locale, &document);
     let (qr_data, pdf_data) = build_qrbill_inputs(
         &invoice,
         &lines,
@@ -342,6 +353,43 @@ pub async fn render_document(
         filename_base,
         invoice_version: invoice.version,
     })
+}
+
+/// Le préfixe du message libre de la QR, dans la langue du document : « Facture »
+/// pour la facture (Story 31-5, #504), « Rappel N de la facture » pour un rappel
+/// (Story 67-1a, D17). Les marques d'isolation que Fluent pose autour de N sont
+/// retirées : elles entreraient dans la QR.
+fn qr_message_prefix_for(
+    i18n: &kesh_i18n::I18nBundle,
+    locale: &Locale,
+    document: &PdfDocument,
+) -> String {
+    match document {
+        PdfDocument::Invoice => i18n.format(locale, "invoice-qr-message-prefix", None),
+        PdfDocument::Reminder(a) => {
+            let mut args = kesh_i18n::FluentArgs::new();
+            args.set("level", a.level_number);
+            i18n.format(locale, "reminder-qr-message-prefix", Some(&args))
+                .replace(['\u{2068}', '\u{2069}'], "")
+        }
+    }
+}
+
+/// Longueur maximale du message libre d'une QR-facture (SIX 2.2, `USTRD_MAX`).
+const QR_MESSAGE_MAX_CHARS: usize = 140;
+
+/// Le message libre de la QR : « `<préfixe> <numéro>` », borné à 140 caractères
+/// **sans jamais couper le numéro** (Story 67-1a, D17) : c'est le préfixe qui se
+/// raccourcit — le rapprochement lit le numéro par contenance. Un numéro qui
+/// dépasserait seul la borne est gardé en entier jusqu'à elle.
+fn qr_unstructured_message(prefix: &str, number: &str) -> String {
+    let number_len = number.chars().count();
+    if number_len >= QR_MESSAGE_MAX_CHARS {
+        return number.chars().take(QR_MESSAGE_MAX_CHARS).collect();
+    }
+    let room = QR_MESSAGE_MAX_CHARS - number_len - 1;
+    let head: String = prefix.chars().take(room).collect();
+    format!("{} {number}", head.trim_end())
 }
 
 /// Convertit les entités DB en `QrBillData` + `InvoicePdfData`.
@@ -370,7 +418,7 @@ fn build_qrbill_inputs(
     let Some(a) = contact.structured_address() else {
         return Err(refus(CauseRefusPdf::AdresseClientRequise));
     };
-    adresse_complete("debtor", &a.postal_code, &a.city)?;
+    adresse_complete(Partie::Client, &a.postal_code, &a.city)?;
     let debtor = Address {
         address_type: AddressType::Structured,
         name: contact.name.clone(),
@@ -424,26 +472,25 @@ fn build_qrbill_inputs(
         invoice.rounding_amount,
     );
 
-    // Story 25-4-b2 (#416, AC 7) : la QR d'un rappel porte le RESTE DÛ — la même
-    // valeur, déjà arrondie, que le texte et le bloc imprimé. ⛔ La référence et
-    // le message ci-dessous ne dépendent PAS du document : c'est ce que lit le
-    // rapprochement. Le message dépend en revanche de la LANGUE (Story 31-5,
-    // #504) : `qr_message_prefix` est résolu dans la langue du document, si bien
-    // qu'une facture et son rappel rendus dans la même langue portent le même
-    // message ; le rapprochement lit la contenance du numéro, non le préfixe.
-    // Story 32-1a (#716, B1) — « rendus dans la même langue » n'est pas toujours
-    // le cas : une facture dont le PDF a été FIGÉ (avant la 0.15.0, ou dans une
-    // langue que le contact a quittée depuis) garde le préfixe de ce PDF, tandis
-    // que son rappel, produit à chaque envoi, porte celui de la langue courante
-    // du client. Les deux QR diffèrent alors par le préfixe ; le rapprochement
-    // n'en est pas touché, puisqu'il lit la contenance du numéro.
+    // Story 25-4-b2 (#416, AC 7) : la QR d'un rappel porte les montants du texte et
+    // du bloc imprimé. ⛔ La référence ci-dessous ne dépend PAS du document : c'est
+    // ce que lit le rapprochement. Le message dépend du document (Story 67-1a, D17 :
+    // « Rappel N de la facture X ») et de la LANGUE (Story 31-5, #504) ; le
+    // rapprochement lit la contenance du numéro, non le préfixe — limite assumée
+    // (L-P1-2) : avec des numéros courts, « Rappel 1 de la facture 12 » contient
+    // aussi « 1 » ; le montant exact et le `LIMIT` bornent le dégât (une
+    // proposition, jamais une création).
+    // Story 67-1a (D10) : la QR d'un rappel porte le reste dû PLUS les frais non
+    // encaissés — le paiement exact `R + frais` est proposé et encaissé (l'excédent
+    // au produit des frais). Même référence que la facture ; le message, lui, dit
+    // « Rappel N de la facture X » (D17).
     let (qr_amount, reminder) = match document {
         PdfDocument::Invoice => (total_ttc, None),
         PdfDocument::Reminder(a) => {
             // Défense : `reminder_amounts` ne produit jamais un reste ≤ 0.
             let due = reminder_amount_due(a.amount_due)?;
             (
-                due,
+                due + a.fees,
                 Some(ReminderPdf {
                     amount_settled: a.amount_settled,
                     amount_due: due,
@@ -460,11 +507,10 @@ fn build_qrbill_inputs(
         amount: Some(qr_amount),
         currency: Currency::Chf,
         reference,
-        unstructured_message: invoice.invoice_number.as_ref().map(|n| {
-            let msg = format!("{qr_message_prefix} {n}");
-            // SIX 2.2: unstructured_message max 140 chars (USTRD_MAX).
-            msg.chars().take(140).collect::<String>()
-        }),
+        unstructured_message: invoice
+            .invoice_number
+            .as_ref()
+            .map(|n| qr_unstructured_message(qr_message_prefix, n)),
         billing_information: None,
     };
 
@@ -557,7 +603,7 @@ pub(crate) fn adresse_qr_du_creancier(
     creditor_country: &str,
 ) -> Result<Address, AppError> {
     let ca = company.structured_address();
-    adresse_complete("creditor", &ca.postal_code, &ca.city)?;
+    adresse_complete(Partie::Entreprise, &ca.postal_code, &ca.city)?;
     let creditor = Address {
         address_type: AddressType::Structured,
         name: company.name.clone(),
@@ -608,6 +654,8 @@ pub(crate) fn map_qrbill_error(err: QrBillError) -> AppError {
     let cause = match &err {
         QrBillError::InvalidIban(_) => C::IbanInvalide,
         QrBillError::InvalidQrIban(_) => C::QrIbanInvalide,
+        QrBillError::IbanPaysNonAdmis(pays) => C::IbanEtranger { pays: pays.clone() },
+        QrBillError::QrIbanSansReference => C::IbanEstUnQrIban,
         // La QRR est calculée par Kesh, le payload SPC n'est lu qu'à l'import :
         // l'utilisateur ne corrige ni l'une ni l'autre.
         QrBillError::InvalidQrr(_) | QrBillError::InvalidPayload(_) => C::PanneInterne,
@@ -622,7 +670,12 @@ pub(crate) fn map_qrbill_error(err: QrBillError) -> AppError {
         // Défensif : `build_qrbill_inputs` contrôle le pays de chaque partie avant
         // (D7). `validate_country` suffixe le code d'une glose technique, retirée.
         QrBillError::InvalidCountry(c) => C::PaysInvalide {
-            code: c.split(" (").next().unwrap_or_default().to_string(),
+            code: c
+                .split(" (")
+                .next()
+                .unwrap_or_default()
+                .escape_debug()
+                .to_string(),
         },
         QrBillError::InvalidCharset { field, codepoint } => C::CaractereRefuse {
             champ: field,
@@ -690,6 +743,12 @@ pub(crate) enum CauseRefusPdf {
     IbanInvalide,
     /// Le QR-IBAN du compte principal.
     QrIbanInvalide,
+    /// L'IBAN du compte principal, bien formé, est d'un pays que la QR-facture
+    /// n'admet pas (seuls CH et LI le sont) ; porte le code pays (#1102).
+    IbanEtranger { pays: String },
+    /// Un QR-IBAN saisi au champ IBAN du compte principal, donc sans référence
+    /// QRR : la colonne QR-IBAN du compte est vide (#1102).
+    IbanEstUnQrIban,
     /// QRR, payload : une panne interne, que l'utilisateur ne corrige pas.
     PanneInterne,
     /// Le montant, hors des bornes de la QR-facture.
@@ -806,7 +865,7 @@ pub(crate) fn refus_pdf(cause: &CauseRefusPdf) -> RefusPdf {
                 "unstructured_message" => (
                     "invoice-pdf-error-charset-invoice-number",
                     format!(
-                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
+                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Le numéro d'une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
                     ),
                 ),
                 _ => (
@@ -936,6 +995,17 @@ pub(crate) fn refus_pdf(cause: &CauseRefusPdf) -> RefusPdf {
             "invoice-pdf-error-qr-iban-invalid",
             "Le QR-IBAN du compte bancaire principal n'est pas valable pour la QR-facture. Corrigez-le dans Administration → Comptes bancaires.",
         ),
+        C::IbanEtranger { pays } => RefusPdf {
+            cle: "invoice-pdf-error-iban-foreign",
+            args: vec![("pays", pays.clone())],
+            repli: format!(
+                "L'IBAN du compte bancaire principal est un IBAN étranger (« {pays} ») : la QR-facture n'admet que la Suisse (CH) et le Liechtenstein (LI). Corrigez-le dans Administration → Comptes bancaires."
+            ),
+        },
+        C::IbanEstUnQrIban => sans_argument(
+            "invoice-pdf-error-iban-is-qr-iban",
+            "L'IBAN du compte bancaire principal est un QR-IBAN : saisissez-le dans le champ QR-IBAN du compte, non dans le champ IBAN (Administration → Comptes bancaires).",
+        ),
         C::PanneInterne => sans_argument(
             "invoice-pdf-error-internal",
             "La QR-facture n'a pas pu être construite (erreur interne, non corrigeable depuis l'écran). Contactez l'administrateur.",
@@ -1014,10 +1084,10 @@ pub(crate) fn refus(cause: CauseRefusPdf) -> AppError {
 /// D6 (#964) — NPA et localité d'une partie, jugés par la règle de la
 /// QR-facture ; le premier vide est nommé, par la même phrase que si
 /// `kesh-qrbill` l'avait refusé.
-fn adresse_complete(partie: &'static str, npa: &str, localite: &str) -> Result<(), AppError> {
+fn adresse_complete(partie: Partie, npa: &str, localite: &str) -> Result<(), AppError> {
     let (champ_npa, champ_localite) = match partie {
-        "creditor" => ("creditor.postal_code", "creditor.town"),
-        _ => ("debtor.postal_code", "debtor.town"),
+        Partie::Entreprise => ("creditor.postal_code", "creditor.town"),
+        Partie::Client => ("debtor.postal_code", "debtor.town"),
     };
     if kesh_qrbill::champ_vide_pour_qr(npa) {
         return Err(refus(CauseRefusPdf::ChampVide { champ: champ_npa }));
@@ -1039,7 +1109,7 @@ fn pays_iso(partie: Partie, code: &str) -> Result<(), AppError> {
     }
     Err(refus(CauseRefusPdf::PaysDeLaPartie {
         partie,
-        code: code.to_string(),
+        code: code.escape_debug().to_string(),
     }))
 }
 
@@ -1387,6 +1457,7 @@ mod tests {
                 amount_settled: dec!(0),
                 amount_due: dec!(100.00),
                 fees: dec!(0),
+                level_number: 1,
             }),
         ] {
             let (_qr, data) = build_qrbill_inputs(
@@ -1615,19 +1686,35 @@ mod tests {
         );
     }
 
-    /// AC 7 — ⛔ la QR du rappel d'une facture réglée en partie porte le RESTE
-    /// DÛ ; la référence (QRR ou aucune) et le message sont ceux de la facture,
-    /// à l'identique — c'est ce que lit le rapprochement. Les frais n'y sont pas.
+    /// AC 7 (25-4-b2), Story 67-1a (AC 10, 11 ; D10, D17) — la QR du rappel d'une
+    /// facture réglée en partie porte le RESTE DÛ PLUS LES FRAIS NON ENCAISSÉS ;
+    /// la référence (QRR ou aucune) est celle de la facture, à l'identique — c'est
+    /// ce que lit le rapprochement ; le message, lui, dit « Rappel N de la facture
+    /// X », non plus « Facture X ». Note (L-P1-2) : le rapprochement lit le numéro
+    /// par contenance ; « Rappel 1 de la facture 12 » contient aussi « 1 », limite
+    /// assumée (le montant exact et le `LIMIT` bornent le dégât).
     #[test]
     fn reminder_qr_carries_the_amount_due_and_keeps_the_reference() {
         let amounts = ReminderAmounts {
             amount_settled: dec!(900.00),
             amount_due: dec!(181.00),
             fees: dec!(20.00),
+            level_number: 2,
         };
         for bank in [primary_bank(), qr_bank()] {
             let (facture_qr, facture_pdf) = inputs(&bank, PdfDocument::Invoice);
-            let (rappel_qr, rappel_pdf) = inputs(&bank, PdfDocument::Reminder(amounts));
+            let (rappel_qr, rappel_pdf) = build_qrbill_inputs(
+                &invoice(),
+                &lines_1081(),
+                &contact_with_structured_address(),
+                &company_with_contact_details(),
+                &bank,
+                "CH",
+                "CH",
+                PdfDocument::Reminder(amounts),
+                "Rappel 2 de la facture",
+            )
+            .expect("montage exploitable");
 
             assert_eq!(
                 facture_qr.amount,
@@ -1636,16 +1723,21 @@ mod tests {
             );
             assert_eq!(
                 rappel_qr.amount,
-                Some(dec!(181.00)),
-                "le rappel au reste, sans frais"
+                Some(dec!(201.00)),
+                "le rappel au reste plus les frais non encaissés"
             );
             assert_eq!(
                 rappel_qr.reference, facture_qr.reference,
                 "référence identique"
             );
             assert_eq!(
+                rappel_qr.unstructured_message.as_deref(),
+                Some("Rappel 2 de la facture F-2026-0001"),
+                "message du rappel"
+            );
+            assert_ne!(
                 rappel_qr.unstructured_message, facture_qr.unstructured_message,
-                "message identique"
+                "message différent de celui de la facture"
             );
             assert!(
                 facture_pdf.reminder.is_none(),
@@ -1686,6 +1778,7 @@ mod tests {
             amount_settled: dec!(1081.00),
             amount_due: dec!(0.00),
             fees: dec!(0),
+            level_number: 1,
         };
         assert!(matches!(
             build_qrbill_inputs(
@@ -1882,6 +1975,16 @@ mod tests {
                 "invoice-pdf-error-qr-iban-invalid",
                 vec![],
             ),
+            (
+                C::IbanEtranger { pays: "DE".into() },
+                "invoice-pdf-error-iban-foreign",
+                vec!["pays"],
+            ),
+            (
+                C::IbanEstUnQrIban,
+                "invoice-pdf-error-iban-is-qr-iban",
+                vec![],
+            ),
             (C::PanneInterne, "invoice-pdf-error-internal", vec![]),
             (
                 C::MontantInvalide,
@@ -2033,9 +2136,10 @@ mod tests {
                 par_champ += 1;
             }
         }
-        // AC8 : 27 clés par champ, 3 replis par raison, 9 causes sans champ, 3 reprises.
+        // AC8 : 27 clés par champ, 3 replis par raison, 11 causes sans champ (dont
+        // les deux refus d'IBAN de la 71-3), 3 reprises.
         assert_eq!(par_champ, 27);
-        assert_eq!(cles.len(), 42, "{cles:?}");
+        assert_eq!(cles.len(), 44, "{cles:?}");
     }
 
     /// D4 — le caractère s'écrit par `escape_debug` (un saut de ligne en `\n`, deux
@@ -2058,6 +2162,36 @@ mod tests {
         assert_eq!(r.args[1], ("point", "U+2013".to_string()));
     }
 
+    /// #1100 — `adresse_complete` nomme le champ de la partie demandée : l'entreprise
+    /// (`creditor.*`) ou le client (`debtor.*`), NPA d'abord puis localité ; une adresse
+    /// complète passe.
+    #[test]
+    fn adresse_complete_nomme_le_champ_de_la_partie() {
+        use CauseRefusPdf as C;
+        let message = |r: Result<(), AppError>| match r {
+            Err(AppError::InvoiceNotPdfReady(m)) => m,
+            autre => panic!("refus attendu : {autre:?}"),
+        };
+        let attendu = |champ: &'static str| match refus(C::ChampVide { champ }) {
+            AppError::InvoiceNotPdfReady(m) => m,
+            autre => panic!("{autre:?}"),
+        };
+        for (partie, npa, ville) in [
+            (Partie::Entreprise, "creditor.postal_code", "creditor.town"),
+            (Partie::Client, "debtor.postal_code", "debtor.town"),
+        ] {
+            assert_eq!(
+                message(adresse_complete(partie, " ", "Lausanne")),
+                attendu(npa)
+            );
+            assert_eq!(
+                message(adresse_complete(partie, "1003", "")),
+                attendu(ville)
+            );
+            assert!(adresse_complete(partie, "1003", "Lausanne").is_ok());
+        }
+    }
+
     /// D5 — chaque variante de `QrBillError` qui refuse en 400 passe par la cause
     /// attendue ; les trois autres gardent leur variante propre.
     #[test]
@@ -2072,6 +2206,11 @@ mod tests {
         for (erreur, cause) in [
             (QrBillError::InvalidIban("x".into()), C::IbanInvalide),
             (QrBillError::InvalidQrIban("x".into()), C::QrIbanInvalide),
+            (
+                QrBillError::IbanPaysNonAdmis("DE".into()),
+                C::IbanEtranger { pays: "DE".into() },
+            ),
+            (QrBillError::QrIbanSansReference, C::IbanEstUnQrIban),
             (QrBillError::InvalidQrr("x".into()), C::PanneInterne),
             (QrBillError::InvalidPayload("x".into()), C::PanneInterne),
             (QrBillError::InvalidAmount("x".into()), C::MontantInvalide),
@@ -2131,6 +2270,56 @@ mod tests {
     /// langue : les deux cas laisseraient une QR lisible mais fausse. Aucun repli
     /// Rust n'existe (C-32-1-3) : c'est ce test qui tient la clé.
     #[test]
+    fn s671_reminder_qr_message_names_the_level_in_all_four_locales() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales");
+        let bundle = kesh_i18n::I18nBundle::load(&dir).unwrap();
+        let rappel = PdfDocument::Reminder(ReminderAmounts {
+            amount_settled: dec!(0),
+            amount_due: dec!(100.00),
+            fees: dec!(20.00),
+            level_number: 3,
+        });
+        let attendus = [
+            (Locale::FrCh, "Rappel 3 de la facture"),
+            (Locale::DeCh, "Mahnung 3 zur Rechnung"),
+            (Locale::ItCh, "Sollecito 3 della fattura"),
+            (Locale::EnCh, "Reminder 3 for invoice"),
+        ];
+        for (locale, attendu) in attendus {
+            let prefixe = qr_message_prefix_for(&bundle, &locale, &rappel);
+            assert_eq!(prefixe, attendu, "{locale:?}");
+            assert!(
+                !prefixe.contains(['\u{2068}', '\u{2069}']),
+                "aucune marque d'isolation dans la QR"
+            );
+        }
+        assert_eq!(
+            qr_message_prefix_for(&bundle, &Locale::FrCh, &PdfDocument::Invoice),
+            "Facture"
+        );
+    }
+
+    /// Story 67-1a (D17) — 140 caractères au plus, sans jamais couper le numéro :
+    /// c'est le préfixe qui se raccourcit.
+    #[test]
+    fn s671_the_qr_message_never_cuts_the_number() {
+        let numero = "N".repeat(130);
+        let msg = qr_unstructured_message("Rappel 3 de la facture", &numero);
+        // « Rappel 3 » (la coupe tombe sur l'espace, retiré) + espace + numéro.
+        assert_eq!(msg, format!("Rappel 3 {numero}"));
+        assert!(msg.chars().count() <= 140);
+        assert_eq!(
+            qr_unstructured_message("Rappel 3 de la facture", "F-1"),
+            "Rappel 3 de la facture F-1"
+        );
+        let enorme = "9".repeat(150);
+        assert_eq!(
+            qr_unstructured_message("Rappel", &enorme).chars().count(),
+            140
+        );
+    }
+
+    #[test]
     fn qr_message_prefix_is_translated_in_all_four_locales() {
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales");
         let bundle = kesh_i18n::I18nBundle::load(&dir).unwrap();
@@ -2149,5 +2338,164 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **#1103 (D3, AC5)** — le code pays refusé se lit échappé, dans le refus de
+    /// `pays_iso` ; un code ordinaire se lit comme avant.
+    #[test]
+    fn le_code_pays_refuse_est_echappe() {
+        let message = |code: &str| match pays_iso(Partie::Client, code) {
+            Err(AppError::InvoiceNotPdfReady(m)) => m,
+            autre => panic!("{autre:?}"),
+        };
+        let m = message("C\u{200B}");
+        assert!(m.contains("C\\u{200b}"), "{m}");
+        assert!(!m.contains('\u{200B}'), "{m}");
+        assert!(message("SU").contains("« SU »"));
+        // Le bras défensif de `map_qrbill_error` (code taillé d'une glose).
+        let AppError::InvoiceNotPdfReady(m) =
+            map_qrbill_error(QrBillError::InvalidCountry("C\u{200B} (non ISO)".into()))
+        else {
+            panic!("refus attendu")
+        };
+        assert!(m.contains("C\\u{200b}") && !m.contains('\u{200B}'), "{m}");
+    }
+
+    /// Champs que `refus_pdf` rend volontairement par le repli `-other`, avec la
+    /// raison : `billing_information` est toujours `None` dans Kesh ; la
+    /// communication est tronquée à 140 caractères par `build_qrbill_inputs`, son
+    /// refus « trop long » est inatteignable (son refus de caractère, lui, a sa clé).
+    /// Toute autre entrée serait un défaut de la table de `refus_pdf`.
+    const CHAMPS_AU_REPLI_VOULU: &[(&str, Repli, &str)] = &[
+        ("billing_information", Repli::Toujours, "jamais renseigné"),
+        (
+            "unstructured_message",
+            Repli::TropLongSeulement,
+            "trop long : tronqué avant",
+        ),
+    ];
+
+    /// Quels refus d'un champ retombent volontairement sur le repli `-other`.
+    #[derive(Clone, Copy)]
+    enum Repli {
+        /// Tous les refus du champ.
+        Toujours,
+        /// Seul le refus « trop long ».
+        TropLongSeulement,
+    }
+
+    fn donnees_qr_valides() -> kesh_qrbill::QrBillData {
+        use kesh_qrbill::{Address, AddressType, Currency, QrBillData, Reference};
+        let adresse = |t| Address {
+            address_type: t,
+            name: "Robert Schneider SA".into(),
+            line1: "Rue du Lac".into(),
+            line2: "1268".into(),
+            postal_code: "2501".into(),
+            town: "Biel".into(),
+            country: "CH".into(),
+        };
+        QrBillData {
+            creditor_iban: "CH9300762011623852957".into(),
+            creditor: adresse(AddressType::Structured),
+            ultimate_debtor: Some(adresse(AddressType::Structured)),
+            amount: Some(dec!(100.00)),
+            currency: Currency::Chf,
+            reference: Reference::None,
+            unstructured_message: Some("Facture test".into()),
+            billing_information: None,
+        }
+    }
+
+    fn adresse_de(d: &mut kesh_qrbill::QrBillData, creancier: bool) -> &mut kesh_qrbill::Address {
+        if creancier {
+            &mut d.creditor
+        } else {
+            d.ultimate_debtor.as_mut().unwrap()
+        }
+    }
+
+    /// **#1101 (D7, AC7)** — chaque champ que `kesh_qrbill::validate` refuse (vide,
+    /// trop long, caractère refusé) passe par `map_qrbill_error` et obtient une clé
+    /// propre, jamais le repli `-other` : renommer un champ dans `validation.rs`
+    /// fait rougir ce test. La liste des champs se tire de ce que `validate` rend.
+    #[test]
+    fn chaque_champ_refuse_par_validate_a_sa_cle_propre() {
+        use kesh_qrbill::QrBillData;
+        type Muteur = Box<dyn Fn(&mut QrBillData, String)>;
+        let mut muteurs: Vec<(&str, Muteur)> = Vec::new();
+        for partie in ["creditor", "debtor"] {
+            let creancier = partie == "creditor";
+            muteurs.push((
+                "name",
+                Box::new(move |d, v| adresse_de(d, creancier).name = v),
+            ));
+            muteurs.push((
+                "line1",
+                Box::new(move |d, v| adresse_de(d, creancier).line1 = v),
+            ));
+            muteurs.push((
+                "line2",
+                Box::new(move |d, v| adresse_de(d, creancier).line2 = v),
+            ));
+            muteurs.push((
+                "postal",
+                Box::new(move |d, v| adresse_de(d, creancier).postal_code = v),
+            ));
+            muteurs.push((
+                "town",
+                Box::new(move |d, v| adresse_de(d, creancier).town = v),
+            ));
+        }
+        muteurs.push(("message", Box::new(|d, v| d.unstructured_message = Some(v))));
+        let message = |e: QrBillError| match map_qrbill_error(e) {
+            AppError::InvoiceNotPdfReady(m) => m,
+            autre => panic!("{autre:?}"),
+        };
+        let mut champs = std::collections::BTreeSet::new();
+        for (_, muter) in &muteurs {
+            for valeur in [String::new(), "x".repeat(300), "a\u{2013}b".to_string()] {
+                let mut d = donnees_qr_valides();
+                muter(&mut d, valeur.clone());
+                let Err(erreur) = kesh_qrbill::validate(&d) else {
+                    continue; // valeur admise pour ce champ (message vide, par exemple)
+                };
+                let (champ, autre) = match &erreur {
+                    QrBillError::FieldEmpty(f) => {
+                        (*f, QrBillError::FieldEmpty("billing_information"))
+                    }
+                    QrBillError::FieldTooLong { field, max, got } => (
+                        *field,
+                        QrBillError::FieldTooLong {
+                            field: "billing_information",
+                            max: *max,
+                            got: *got,
+                        },
+                    ),
+                    QrBillError::InvalidCharset { field, codepoint } => (
+                        *field,
+                        QrBillError::InvalidCharset {
+                            field: "billing_information",
+                            codepoint: *codepoint,
+                        },
+                    ),
+                    autre => panic!("refus inattendu : {autre:?}"),
+                };
+                champs.insert(champ);
+                let trop_long = matches!(erreur, QrBillError::FieldTooLong { .. });
+                if CHAMPS_AU_REPLI_VOULU.iter().any(|(c, repli, _)| {
+                    *c == champ && (trop_long || matches!(repli, Repli::Toujours))
+                }) {
+                    continue;
+                }
+                assert_ne!(
+                    message(erreur),
+                    message(autre),
+                    "le champ « {champ} » retombe sur le repli `-other`"
+                );
+            }
+        }
+        // Le jeu rendu par `validate` : créancier, débiteur et message.
+        assert!(champs.len() >= 11, "champs vus : {champs:?}");
     }
 }

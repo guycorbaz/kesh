@@ -12,6 +12,12 @@
 /** L'état réactif lu par la page à la place de `page` de `$app/state`. */
 export const pageState = $state({ url: new URL('http://localhost/reports') });
 
+/**
+ * Story 56-1 (AC-5) — `navigating` de `$app/state`, réactif : la vue du grand livre attend que son `type`
+ * soit nul avant de centrer la ligne surlignée.
+ */
+export const navigatingState = $state<{ type: string | null }>({ type: null });
+
 /** L'historique du navigateur simulé : les entrées et la position courante. */
 export const historique = { entrees: [] as string[], position: 0 };
 

@@ -1,7 +1,7 @@
 // Story 38-11d (revue P1, M2) — la page de réconciliation générique n'offre pas un compte de
-// prestataire (PayPal) : le serveur ne refuse pas toutes ses propositions génériques (angle
-// mort de 38-11b, AC-3 b), ce filtre est la seule barrière de l'écran ; ses transactions se
-// rapprochent par la page PayPal.
+// prestataire (PayPal) ; ses transactions se rapprochent par la page PayPal. Depuis la Story
+// 74-1 (#1468), le serveur refuse aussi la réconciliation générique d'un tel compte : ce
+// filtre n'est plus la seule barrière, il évite d'offrir un compte que le serveur refuserait.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/svelte';

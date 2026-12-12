@@ -1,0 +1,84 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\Needspace{12\baselineskip}
+\section{Présentation de Kesh}\label{sec:presentation-kesh}
+\keshdebuttroisparties
+
+%%── 1 ──
+\subsection{Ce qu'est Kesh}
+
+\keshconcept
+
+Kesh est un logiciel de comptabilité en partie double pour les PME, les indépendants et les associations de Suisse. % R023
+C'est une application web~: vous l'utilisez dans un navigateur, sur la machine où vous l'installez ou depuis le réseau. % R057
+
+\keshmiseenoeuvre
+
+Pour les fonctions de Kesh, lisez le manuel utilisateur, chapitre \emph{Bienvenue dans Kesh}.
+
+\keshregles
+
+Les limites de Kesh se lisent dans ce même chapitre du manuel utilisateur.
+
+%%── 2 ──
+\subsection{Pour qui est Kesh}
+
+\keshconcept
+
+Au démarrage, Kesh demande le type de l'organisation~: PME, indépendant ou association. % R036
+Ce choix détermine le plan comptable.
+
+\keshmiseenoeuvre
+
+Faites ce choix dans l'assistant de la première connexion, parcours de production (manuel utilisateur, chapitre \emph{Onboarding}).
+
+\keshregles
+
+\begin{itemize}
+    \item Un dossier = une instance : l'interface ne crée pas de seconde société. Chaque société demande sa propre installation. % R038
+    \item Le type d'organisation ne se modifie plus ensuite. % R062
+    \item Tels quels, les fichiers fournis ne servent qu'une installation par machine. Pour une seconde, il faut les adapter~; ce manuel ne décrit pas comment. % R054
+    \item Kesh tient une comptabilité en partie double. Il ne propose pas de comptabilité simplifiée. % R035
+    \item Kesh ne produit pas de comptes selon IFRS ni Swiss GAAP RPC. % R039
+    \item Une entreprise assujettie à la TVA ne peut pas encore tenir ses livres dans Kesh. % R060
+    \item La conformité légale de votre comptabilité relève de vous ou de votre comptable (manuel utilisateur, chapitre \emph{Bienvenue dans Kesh}, section \emph{Votre responsabilité}).
+\end{itemize}
+
+%%── 3 ──
+\subsection{Ce qui tourne sur votre machine}
+
+\keshconcept
+
+Avec \keshpath{docker-compose.yml}, Kesh tourne en deux conteneurs~: Kesh, qui sert l'application et ses pages web, et MariaDB, qui garde les données. % R058
+Sur un NAS Synology, le fichier prévu ne lance que Kesh~; la base est la vôtre.
+
+\keshmiseenoeuvre
+
+Rien à faire~: l'installation crée ces conteneurs (\S\ref{sec:installation}).
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh emploie MariaDB. MySQL n'est pas pris en charge. % R044
+    \item Kesh ne contrôle pas la version de MariaDB. Si la base est la vôtre (NAS Synology), vérifiez sa version avant d'installer. % R059
+    \item La version exigée de MariaDB est au chapitre \emph{Prérequis système} (\S\ref{sec:prerequis-systeme}).
+\end{itemize}
+
+%%── 4 ──
+\subsection{La licence}
+
+\keshconcept
+
+Kesh est distribué sous licence EUPL~1.2. % R049
+
+\keshmiseenoeuvre
+
+Lisez le texte de la licence~: \href{https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12}{licence EUPL 1.2}.
+
+\keshregles
+
+\begin{itemize}
+    \item La licence permet d'utiliser Kesh, même à titre commercial, de le modifier et de le redistribuer, aux conditions de son texte. % R051
+    \item La licence n'offre aucune garantie. % R053
+\end{itemize}
+
+\keshfintroisparties

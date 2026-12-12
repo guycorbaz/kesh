@@ -29,8 +29,12 @@
 //! - La relecture prouve que l'annuaire central et le manifeste sont lisibles,
 //!   **pas** l'intégrité des entrées `data/` et `files/` (leurs CRC ne sont pas
 //!   relus).
-//! - Pas d'arrêt gracieux : un arrêt pendant l'écriture laisse un `.partial`,
-//!   supprimé au tour suivant.
+//! - Arrêt (Story 71-5, #1807) : le jeton d'arrêt n'est observé qu'**entre**
+//!   deux tours ; un tour commencé va à son terme, dans la limite de
+//!   [`crate::arret::DELAI_ARRET`]. Au-delà, le processus sort pendant
+//!   l'écriture et laisse un `.partial`, supprimé au démarrage suivant
+//!   ([`supprimer_les_partiels_au_demarrage`]) : jamais un `.keshbackup`
+//!   tronqué.
 //! - Horloge déréglée vers le futur : un nom daté du futur passe pour le plus
 //!   récent et survit à la rétention (qui trie par nom).
 
@@ -442,7 +446,9 @@ pub(crate) const PARTIEL_ABANDONNE_APRES: std::time::Duration =
 /// d'écriture (chaque écriture avance sa date de modification) et reste. Le
 /// verrou `backup_lock` garantit qu'aucune écriture **de ce processus** n'est
 /// en cours ; le délai protège celle d'un autre (deux processus sur un même
-/// dossier, ou des tests parallèles qui le partagent — C-31-1-82). L'écart
+/// dossier, ou des tests parallèles qui le partagent — C-31-1-82) : la
+/// fonction **ne suppose donc pas** une instance unique par dossier, à la
+/// différence de [`supprimer_les_partiels_au_demarrage`]. L'écart
 /// se mesure **dans les deux sens** : une date postérieure à `maintenant`
 /// d'au moins ce délai (horloge revenue en arrière depuis l'arrêt brutal)
 /// vaut abandon ; à moins de ce délai dans le futur (horloge d'un partage
@@ -454,6 +460,38 @@ pub(crate) const PARTIEL_ABANDONNE_APRES: std::time::Duration =
 /// d'une écriture en cours (revue de code P2, M2). Date de modification illisible : le fichier reste. Un échec
 /// est journalisé ; rend le nombre de fichiers supprimés.
 pub(crate) fn supprimer_les_partiels(dir: &Path, prefixe: &str) -> usize {
+    supprimer_les_partiels_ages(dir, prefixe, PARTIEL_ABANDONNE_APRES)
+}
+
+/// Au démarrage de Kesh, supprime **tout** `.keshbackup.partial` de
+/// `pre-upgrade/`, `auto/` et de la racine du dossier de sauvegarde
+/// (pré-import) : rien n'écrit encore, et un tel fichier vient d'une écriture
+/// interrompue par un arrêt (Story 71-5, #1807). **Hypothèse : une seule
+/// instance de Kesh par dossier de sauvegarde** ; si un second Kesh démarrait
+/// pendant qu'un premier écrit dans le même dossier, il supprimerait le
+/// `.partial` en cours de celui-ci (docker compose arrête l'ancien avant de
+/// lancer le nouveau). Rend le nombre de fichiers supprimés.
+pub fn supprimer_les_partiels_au_demarrage(dossier_de_sauvegarde: &Path) -> usize {
+    use std::time::Duration;
+    [
+        (
+            dossier_de_sauvegarde.join(crate::pre_upgrade_backup::PRE_UPGRADE_SUBDIR),
+            "kesh-pre-upgrade-",
+        ),
+        (dossier_de_sauvegarde.join(AUTO_SUBDIR), "kesh-auto-"),
+        (dossier_de_sauvegarde.to_path_buf(), "kesh-pre-import-"),
+    ]
+    .iter()
+    .map(|(dir, prefixe)| supprimer_les_partiels_ages(dir, prefixe, Duration::ZERO))
+    .sum()
+}
+
+/// [`supprimer_les_partiels`] avec un âge minimal `abandonne_apres` choisi.
+fn supprimer_les_partiels_ages(
+    dir: &Path,
+    prefixe: &str,
+    abandonne_apres: std::time::Duration,
+) -> usize {
     let partiels = match fichiers_reguliers(dir, |n| {
         n.starts_with(prefixe) && n.ends_with(".keshbackup.partial")
     }) {
@@ -471,7 +509,7 @@ pub(crate) fn supprimer_les_partiels(dir: &Path, prefixe: &str) -> usize {
                 Ok(age) => age,
                 Err(futur) => futur.duration(),
             })
-            .is_some_and(|ecart| ecart >= PARTIEL_ABANDONNE_APRES)
+            .is_some_and(|ecart| ecart >= abandonne_apres)
     };
     let mut supprimes = 0;
     for (_, meta, chemin) in partiels {
@@ -785,18 +823,29 @@ pub async fn run_once(
 /// tour s'exécute dans son propre `tokio::spawn` : une panique y est
 /// journalisée et n'arrête pas la boucle. Appelée par `main.rs` **seulement**
 /// (ni `build_router`, ni les tests : elle écrirait dans chaque test).
-pub fn spawn(state: AppState) {
+///
+/// Story 71-5 (#1807) : `arret` est observé à l'attente du tick (`biased`, jeton
+/// d'abord : aucun tour neuf pendant l'arrêt), jamais en plein tour ; la tâche rend alors la main et son `JoinHandle` se termine.
+pub fn spawn(
+    state: AppState,
+    arret: tokio_util::sync::CancellationToken,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut cadence = tokio::time::interval_at(tokio::time::Instant::now() + CADENCE, CADENCE);
         cadence.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            cadence.tick().await;
+            if crate::arret::attendre_ou_arret(&arret, cadence.tick())
+                .await
+                .is_none()
+            {
+                return;
+            }
             let etat = state.clone();
             if let Err(e) = tokio::spawn(async move { un_tour(&etat).await }).await {
                 tracing::error!("tour de sauvegarde automatique interrompu : {e}");
             }
         }
-    });
+    })
 }
 
 /// Un tour de la boucle de fond.

@@ -54,6 +54,8 @@
 	// borné au prochain. Récupéré au chargement (la liste des candidats ne le
 	// porte pas). `0` avant chargement → le manuel retombe sur son défaut sûr.
 	let maxConfiguredLevel = $state(0);
+	/** Story 67-1b (AC 4) — frais de chaque niveau configuré ; `null` = liste illisible. */
+	let levelFees = $state<Record<number, string> | null>(null);
 
 	// --- Flags anti-double-submit (couche C : le PARENT possède l'état) ---
 	let batchSending = $state(false);
@@ -93,15 +95,20 @@
 			// concurrents : envoi lot puis rappel manuel).
 			const res = await listReminders();
 			let maxLevel = 0;
+			// Story 67-1b (AC 4) : la liste gardée ENTIÈRE — les frais de chaque niveau
+			// bornent le champ « frais » du rappel manuel ; `null` = illisible.
+			let fees: Record<number, string> | null = null;
 			try {
 				const levels = await listDunningLevels();
 				maxLevel = levels.reduce((mx, l) => Math.max(mx, l.levelNumber), 0);
+				fees = Object.fromEntries(levels.map((l) => [l.levelNumber, l.feeAmount]));
 			} catch {
 				maxLevel = 0; // le dialog manuel retombe sur nextLevel
 			}
 			if (seq !== loadSeq) return; // unique garde, après TOUS les awaits
 			groups = res.groups;
 			maxConfiguredLevel = maxLevel;
+			levelFees = fees;
 			const m = new Map<number, boolean>();
 			for (const g of res.groups) for (const inv of g.invoices) m.set(inv.invoiceId, g.hasEmail);
 			emailByInvoice = m;
@@ -170,6 +177,8 @@
 		sendError = '';
 		sendPreview = null;
 		previewLoading = true;
+		// Story 67-1b : toute relecture d'aperçu encore en vol (autre facture) est périmée.
+		++previewSeq;
 		try {
 			sendPreview = await getReminderPreview(inv.invoiceId, inv.nextLevel);
 			sendOpen = true;
@@ -180,19 +189,35 @@
 		}
 	}
 
-	async function refetchPreview(level: number) {
+	/**
+	 * Relit l'aperçu d'un niveau, aux frais `feeAmount` s'ils sont donnés (Story 67-1b,
+	 * AC 4). Une relecture à la fois fait foi : la plus récente (même garde `seq` que
+	 * `load()`), sans quoi un aperçu rendu à d'anciens frais pourrait arriver le dernier
+	 * et ses `expected*` partir avec d'autres frais (409).
+	 */
+	let previewSeq = 0;
+	async function refetchPreview(level: number, feeAmount?: string) {
 		if (!sendTarget) return;
+		const seq = ++previewSeq;
 		previewLoading = true;
 		try {
-			sendPreview = await getReminderPreview(sendTarget.invoiceId, level);
+			const p = await getReminderPreview(sendTarget.invoiceId, level, feeAmount);
+			if (seq !== previewSeq) return;
+			sendPreview = p;
 		} catch (err) {
+			if (seq !== previewSeq) return;
 			if (isApiError(err)) notifyError(err.message);
 		} finally {
-			previewLoading = false;
+			if (seq === previewSeq) previewLoading = false;
 		}
 	}
 
-	async function confirmSend(levelNumber: number, subject: string, body: string) {
+	async function confirmSend(
+		levelNumber: number,
+		subject: string,
+		body: string,
+		feeAmount: string | undefined,
+	) {
 		if (!sendTarget || sendingUnit) return; // (C) ré-entrance
 		sendingUnit = true; // (C)
 		sendError = '';
@@ -201,12 +226,16 @@
 			// si un règlement est arrivé entre-temps, le serveur refuse (409
 			// REMINDER_AMOUNTS_CHANGED) plutôt que d'envoyer un courrier dont le
 			// montant ne serait plus celui de la QR jointe.
+			// Story 67-1b (AC 4) : `feeAmount` part avec les montants de l'aperçu rendu à
+			// CE `feeAmount` — le dialogue retient l'envoi tant que l'aperçu affiché n'est
+			// pas celui du champ.
 			await sendReminder(sendTarget.invoiceId, {
 				levelNumber,
 				subject,
 				body,
 				expectedAmountDue: sendPreview?.amountDue,
 				expectedFees: sendPreview?.fees,
+				...(feeAmount !== undefined ? { feeAmount } : {}),
 			});
 			notifySuccess(i18nMsg('reminders-send-success', 'Rappel envoyé'));
 			sendOpen = false;
@@ -244,12 +273,25 @@
 		manualOpen = true;
 	}
 
-	async function confirmManual(levelNumber: number, sentAt: string, note: string | null) {
+	async function confirmManual(
+		levelNumber: number,
+		sentAt: string,
+		note: string | null,
+		feeAmount: string | undefined,
+	) {
 		if (!manualTarget || savingManual) return; // (C)
 		savingManual = true; // (C)
 		manualError = '';
 		try {
-			await recordManualReminder(manualTarget.invoiceId, { levelNumber, sentAt, note });
+			// Story 67-1b (AC 4, AC 5) : `feeAmount` explicite quand le dialogue connaît
+			// les frais du niveau ; un refus (`REMINDER_SENT_BEFORE_LAST`,
+			// `REMINDER_FEE_AMOUNT_INVALID`, niveau inexistant) reste dans le dialogue.
+			await recordManualReminder(manualTarget.invoiceId, {
+				levelNumber,
+				sentAt,
+				note,
+				...(feeAmount !== undefined ? { feeAmount } : {}),
+			});
 			notifySuccess(i18nMsg('reminders-manual-success', 'Rappel manuel enregistré'));
 			manualOpen = false;
 			await load();
@@ -411,7 +453,8 @@
 		{previewLoading}
 		submitting={sendingUnit}
 		errorMsg={sendError}
-		onLevelChange={refetchPreview}
+		onLevelChange={(level) => refetchPreview(level)}
+		onFeeChange={(level, feeAmount) => refetchPreview(level, feeAmount)}
 		onConfirm={confirmSend}
 	/>
 {/if}
@@ -428,6 +471,7 @@
 		invoiceLabel={invoiceLabel(manualTarget)}
 		maxLevel={Math.max(1, maxConfiguredLevel, manualTarget.nextLevel ?? 1)}
 		defaultLevel={manualTarget.nextLevel ?? Math.max(1, manualTarget.currentLevel)}
+		{levelFees}
 		submitting={savingManual}
 		errorMsg={manualError}
 		onConfirm={confirmManual}

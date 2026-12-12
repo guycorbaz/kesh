@@ -10,7 +10,7 @@
  */
 
 import { apiClient, type CallOptions } from '$lib/shared/utils/api-client';
-import { parseContentDispositionFilename } from '$lib/features/export/exports.api';
+import { parseContentDispositionFilename, triggerDownload } from '$lib/shared/utils/download';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 import type {
 	CreateSupplierInvoiceRequest,
@@ -58,6 +58,19 @@ export async function listImported(
 		`/api/v1/imported-supplier-invoices?status=${encodeURIComponent(status)}`,
 		call,
 	);
+}
+
+/**
+ * Lit UN document par identifiant (Story 73-1b, #1404) — même forme qu'un élément de
+ * la liste. `404 IMPORTED_INVOICE_NOT_FOUND` pour un identifiant inconnu **ou d'une
+ * autre société** (indistinguables, voulu). Toute erreur se propage : l'appelant juge.
+ * `call` : la relecture d'une complétion passe `{ retry: false }`.
+ */
+export async function getImported(
+	id: number,
+	call?: CallOptions,
+): Promise<ImportedSupplierInvoice> {
+	return apiClient.get(`/api/v1/imported-supplier-invoices/${id}`, call);
 }
 
 /**
@@ -155,24 +168,4 @@ async function saveBlobResponse(response: Response, fallbackBase: string): Promi
 	const filename =
 		parseContentDispositionFilename(response.headers.get('Content-Disposition')) ?? fallbackBase;
 	triggerDownload(blob, filename);
-}
-
-/**
- * Déclenche le download navigateur via une ancre `<a download>` éphémère.
- * Duplication locale (~10 lignes), antérieure au module partagé
- * `lib/shared/utils/download.ts` (Story 25-1c-b1) — sa migration est suivie par
- * l'issue #438. try/finally pour le cleanup même si `a.click()` jette.
- */
-function triggerDownload(blob: Blob, filename: string): void {
-	const objectUrl = URL.createObjectURL(blob);
-	const a = document.createElement('a');
-	a.href = objectUrl;
-	a.download = filename;
-	try {
-		document.body.appendChild(a);
-		a.click();
-	} finally {
-		if (a.parentNode) a.parentNode.removeChild(a);
-		URL.revokeObjectURL(objectUrl);
-	}
 }

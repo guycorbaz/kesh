@@ -178,6 +178,100 @@ export async function createAndValidateInvoiceViaApi(
 }
 
 /**
+ * Story 56-2 (AC-7) — une facture **validée** de `n` lignes **sans TVA**, aux montants ronds (la
+ * validation refuse une facture que son PDF ne contient pas : six lignes sans TVA y tiennent). Les
+ * lignes suivent le compte de produit par défaut de la société. `status: 'draft'` la laisse en brouillon.
+ * Rend son id.
+ */
+export async function createInvoiceWithLinesViaApi(
+	page: Page,
+	contactId: number,
+	n: number,
+	status: 'validated' | 'draft' = 'validated',
+): Promise<number> {
+	const today = todayInZurich();
+	const ctx = await authedApiContext(page);
+	try {
+		const createRes = await ctx.post('/api/v1/invoices', {
+			data: {
+				contactId,
+				date: today,
+				dueDate: today,
+				paymentTerms: '30 jours net',
+				lines: Array.from({ length: n }, (_, i) => ({
+					description: `Prestation ${i + 1}`,
+					quantity: '1',
+					unitPrice: `${(i + 1) * 100}.00`,
+					vatRate: '0.00',
+				})),
+			},
+		});
+		expect(createRes.ok(), `create invoice failed: ${createRes.status()}`).toBeTruthy();
+		const invoice = (await createRes.json()) as { id: number };
+		if (status === 'validated') {
+			const validateRes = await ctx.post(`/api/v1/invoices/${invoice.id}/validate`);
+			expect(validateRes.ok(), `validate failed: ${validateRes.status()}`).toBeTruthy();
+		}
+		return invoice.id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Story 56-2 (AC-7) — émet l'avoir total d'une facture validée (`POST /credit-notes`), daté du jour.
+ * Rend son id.
+ */
+export async function createCreditNoteViaApi(page: Page, invoiceId: number): Promise<number> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/credit-notes', { data: { invoiceId, date: todayInZurich() } });
+		expect(res.ok(), `create credit note failed: ${res.status()}`).toBeTruthy();
+		return ((await res.json()) as { id: number }).id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Story 56-2 (AC-7) — une écriture équilibrée de `n` lignes (`n` pair), datée de `entryDate` (par défaut
+ * le jour à Zurich) : des paires débit sur un compte de classe 10, crédit sur un compte de classe 3.
+ * Rend son id et les identifiants de ses lignes, dans l'ordre, lus par l'API.
+ */
+export async function createJournalEntryWithLinesViaApi(
+	page: Page,
+	description: string,
+	n: number,
+	entryDate: string = todayInZurich(),
+): Promise<{ id: number; lineIds: number[] }> {
+	const ctx = await authedApiContext(page);
+	try {
+		const accRes = await ctx.get('/api/v1/accounts?includeArchived=false');
+		expect(accRes.ok(), `list accounts: ${accRes.status()}`).toBeTruthy();
+		const accounts: Array<{ id: number; number: string }> = await accRes.json();
+		const debit = accounts.find((a) => /^10[0-9]{2}$/.test(a.number)) ?? accounts[0];
+		const credit = accounts.find((a) => /^3[0-9]{3}$/.test(a.number)) ?? accounts[1];
+		const lines = Array.from({ length: n }, (_, i) =>
+			i % 2 === 0
+				? { accountId: debit.id, debit: '10.00', credit: '0.00' }
+				: { accountId: credit.id, debit: '0.00', credit: '10.00' },
+		);
+		const res = await ctx.post('/api/v1/journal-entries', {
+			data: { entryDate, journal: 'OD', description, lines },
+		});
+		expect(res.ok(), `create entry: ${res.status()}`).toBeTruthy();
+		const id = ((await res.json()) as { id: number }).id;
+		const detail = (await (await ctx.get(`/api/v1/journal-entries/${id}`)).json()) as {
+			lines: Array<{ id: number; lineOrder: number }>;
+		};
+		const lineIds = [...detail.lines].sort((a, b) => a.lineOrder - b.lineOrder).map((l) => l.id);
+		return { id, lineIds };
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
  * Story 25-6-a (#388) — poste une écriture équilibrée à deux lignes (compte de
  * classe 10 au débit, de classe 3 au crédit), datée du jour : la plus récente,
  * donc en tête de la tuile « Dernières écritures ». Renvoie son id.
@@ -510,14 +604,17 @@ export async function createExpenseEntryViaApi(
  * multiple de 5 centimes, et aucun reste à fraction de centime ne se forme).
  */
 export interface DesignatedAccounts {
-	defaultRoundingAccountId: number | null;
-	defaultBankFeesAccountId: number | null;
+	defaultRoundingAccountId?: number | null;
+	defaultBankFeesAccountId?: number | null;
 	roundTo5Centimes?: boolean;
+	/** Story 56-4 — le compte de TVA due (l'icône « Grand livre » de la facturation). */
+	defaultVatPayableAccountId?: number | null;
 }
 
 /**
  * Story 43-3 (#823) — désigne le compte de différences d'arrondi et le compte de frais
- * bancaires (`PUT /company/invoice-settings`, les autres réglages repris tels quels). Rend les
+ * bancaires, et, depuis la Story 56-4, le compte de TVA due — les seuls champs passés
+ * (`PUT /company/invoice-settings`, les autres réglages repris tels quels). Rend les
  * valeurs d'avant, que l'appelant **restaure en `finally`** par un second appel : la base E2E
  * est partagée entre les specs.
  */
@@ -532,6 +629,7 @@ export async function setDesignatedAccountsViaApi(
 			defaultRoundingAccountId: settings.defaultRoundingAccountId ?? null,
 			defaultBankFeesAccountId: settings.defaultBankFeesAccountId ?? null,
 			roundTo5Centimes: settings.roundTo5Centimes,
+			defaultVatPayableAccountId: settings.defaultVatPayableAccountId ?? null,
 		};
 		const put = await ctx.put('/api/v1/company/invoice-settings', {
 			data: { ...settings, ...accounts },
@@ -541,4 +639,267 @@ export async function setDesignatedAccountsViaApi(
 	} finally {
 		await disposeContextSafe(ctx);
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Story 43-3 (#823), extraits à la Story 56-3 (AC-5, DRY : `reconciliation-group.spec.ts` et
+// `account-links.spec.ts`) — le décor d'un règlement groupé : un compte de charge unique, des factures
+// client validées, la modale du règlement groupé et l'ajout d'une facture, deux factures et un crédit.
+// ---------------------------------------------------------------------------------------------------
+
+export type PlanAccount = { id: number; number: string; name: string; accountType: string; active: boolean; postable: boolean };
+
+/**
+ * Un compte de charge imputable, créé à un numéro unique (les comptes désignés de l'écart). Le
+ * numéro commence par `prefix` (Story 56-4 : `99…` le range au bas du plan comptable) ; la
+ * réponse porte aussi la `version` du compte (son archivage la demande).
+ */
+export async function expenseAccount(
+	ctx: APIRequestContext,
+	name: string,
+	prefix = 'G',
+): Promise<PlanAccount & { version: number }> {
+	const number = `${prefix}${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
+	const res = await ctx.post('/api/v1/accounts', {
+		data: { number, name, accountType: 'Expense' },
+	});
+	expect(res.ok(), `compte ${name} : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return (await res.json()) as PlanAccount & { version: number };
+}
+
+/**
+ * Une facture client validée d'une ligne sans TVA, de `quantity × unitPrice`, datée `date`.
+ * Rend son id, son numéro et son reste dû (le total, lu par l'API).
+ */
+export async function clientInvoice(
+	ctx: APIRequestContext,
+	contactId: number,
+	unitPrice: string,
+	date: string,
+	quantity = '1',
+): Promise<{ id: number; number: string; total: string }> {
+	const created = await ctx.post('/api/v1/invoices', {
+		data: {
+			contactId,
+			date,
+			dueDate: date,
+			paymentTerms: '30 jours net',
+			lines: [{ description: 'Prestation 43-3', quantity, unitPrice, vatRate: '0.00' }],
+		},
+	});
+	expect(created.ok(), `facture : ${created.status()} ${await created.text()}`).toBeTruthy();
+	const { id } = (await created.json()) as { id: number };
+	const validated = await ctx.post(`/api/v1/invoices/${id}/validate`);
+	expect(validated.ok(), `validation : ${validated.status()}`).toBeTruthy();
+	const inv = (await validated.json()) as { invoiceNumber: string };
+	// Le reste dû (TTC) lu sur la fiche : `totalAmount` est le HT (`routes/invoices.rs`).
+	const fiche = (await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as { amountDue: string };
+	return { id, number: inv.invoiceNumber, total: fiche.amountDue };
+}
+
+/** Additionne des montants décimaux en centimes entiers (montants à deux décimales). */
+export function sumCents(...amounts: string[]): number {
+	return amounts.reduce((s, a) => s + Math.round(Number(a) * 100), 0);
+}
+
+/** Ouvre la modale du règlement groupé sur la transaction `txId`. */
+export async function openGroup(page: Page, bankAccountId: number, txId: number) {
+	await page.goto('/reconciliation');
+	await page.getByTestId('bank-account-select').selectOption(bankAccountId.toString());
+	const ligne = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${txId}"]`);
+	await expect(ligne).toBeVisible({ timeout: 10000 });
+	await ligne.getByTestId('group-settlement-button').click();
+	const modal = page.getByTestId('group-settlement-modal');
+	await expect(modal).toBeVisible();
+	return { ligne, modal };
+}
+
+/** Cherche par `q`, puis ajoute la facture `invoiceId`. */
+export async function add(modal: ReturnType<Page['getByTestId']>, q: string, invoiceId: number) {
+	await modal.getByTestId('group-search-input').fill(q);
+	const bouton = modal.locator(`[data-testid="group-add"][data-invoice-id="${invoiceId}"]`);
+	await expect(bouton).toBeVisible({ timeout: 10000 });
+	await bouton.click();
+	await expect(
+		modal.locator(`[data-testid="group-imputed-row"][data-invoice-id="${invoiceId}"]`),
+	).toBeVisible();
+}
+
+/** Le décor client : deux factures de deux clients, un crédit de `sum + deltaCents`. */
+export async function clientScene(page: Page, iban: string, tag: string, deltaCents: number) {
+	const unique = `${Date.now()}-${tag}`;
+	const today = todayInZurich();
+	const bankAccountId = await wiredBankAccountViaApi(page, iban);
+	const ctx = await authedApiContext(page);
+	const a = await createContactWithAddressViaApi(page, `Groupe A ${unique}`);
+	const b = await createContactWithAddressViaApi(page, `Groupe B ${unique}`);
+	const base = 10000 + (Date.now() % 20000);
+	const fa = await clientInvoice(ctx, a, (base / 100).toFixed(2), today);
+	const fb = await clientInvoice(ctx, b, ((base + 3700) / 100).toFixed(2), today);
+	const amount = ((sumCents(fa.total, fb.total) + deltaCents) / 100).toFixed(2);
+	const { importId, txId } = await createManualCreditStatementViaApi(ctx, {
+		bankAccountId,
+		bookingDate: today,
+		amount,
+		counterpartyName: `Groupe A ${unique}`,
+		details: `Règlement groupé ${unique}`,
+	});
+	return { ctx, unique, bankAccountId, fa, fb, a, b, amount, importId, txId };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Story 37-5, extraits à la Story 56-4 (AC-6, DRY : `fx-revaluation.spec.ts` et
+// `account-links-k9.spec.ts`) — le décor de la réévaluation : société passée en multi-devises, un compte
+// USD, un exercice 2025, le cours mensuel de décembre 2025, et USD 1000 écrits à 0.85. Le montage suppose
+// une société sans exercice (`with-company-no-fy`) : celui du preset `with-company` chevaucherait 2025.
+// ---------------------------------------------------------------------------------------------------
+
+/** Crée un compte, rend son identifiant. */
+export async function createAccountViaApi(ctx: APIRequestContext, data: Record<string, unknown>): Promise<number> {
+	const res = await ctx.post('/api/v1/accounts', { data });
+	expect(res.ok(), `compte ${data.number} : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return ((await res.json()) as { id: number }).id;
+}
+
+/** L'identifiant du compte qui porte ce numéro. */
+export async function accountIdViaApi(ctx: APIRequestContext, number: string): Promise<number> {
+	const res = await ctx.get('/api/v1/accounts');
+	const found = ((await res.json()) as { id: number; number: string }[]).find((a) => a.number === number);
+	expect(found, `compte ${number}`).toBeTruthy();
+	return found!.id;
+}
+
+/** Une écriture : `amount` USD au débit du compte USD, au cours `rate` (`chf` en francs), contre le capital. */
+export async function writeUsdViaApi(
+	ctx: APIRequestContext,
+	usd: number,
+	capital: number,
+	date: string,
+	amount: string,
+	chf: string,
+	rate: string,
+): Promise<void> {
+	const res = await ctx.post('/api/v1/journal-entries', {
+		data: {
+			entryDate: date,
+			journal: 'OD',
+			description: `E2E 37-5 — USD ${amount}`,
+			lines: [
+				{ accountId: usd, debit: chf, credit: '0', foreign: { amount, rate, rateSource: 'manual' } },
+				{ accountId: capital, debit: '0', credit: chf },
+			],
+		},
+	});
+	expect(res.ok(), `écriture : ${res.status()} ${await res.text()}`).toBeTruthy();
+}
+
+/** Les identifiants du décor de la réévaluation. */
+export interface FxRevaluationScene {
+	fyId: number;
+	usdId: number;
+	capitalId: number;
+}
+
+/**
+ * Le décor de la réévaluation, sur une société sans exercice : comptes de change, activation du
+ * multi-devises (irréversible), compte USD `1027`, exercice 2025, cours mensuel de décembre 2025 (source
+ * factice : USD 0.8800), puis USD 1000 à 0.85 le 15.06.2025 — un compte en devise non réévalué (écart 30.00).
+ */
+export async function mountFxRevaluation(ctx: APIRequestContext): Promise<FxRevaluationScene> {
+	const transit = await createAccountViaApi(ctx, { number: '1092', name: 'Conversion', accountType: 'Asset' });
+	const gain = await createAccountViaApi(ctx, { number: '6951', name: 'Gains de change', accountType: 'Revenue' });
+	const loss = await createAccountViaApi(ctx, { number: '6941', name: 'Pertes de change', accountType: 'Expense' });
+	const company = await ctx.get('/api/v1/companies/current');
+	const version = ((await company.json()) as { company: { version: number } }).company.version;
+	const activate = await ctx.put('/api/v1/companies/current/currency-settings', {
+		data: {
+			multiCurrencyEnabled: true,
+			fxGainAccountId: gain,
+			fxLossAccountId: loss,
+			fxTransitAccountId: transit,
+			version,
+		},
+	});
+	expect(activate.ok(), `activation : ${activate.status()} ${await activate.text()}`).toBeTruthy();
+	const usdId = await createAccountViaApi(ctx, {
+		number: '1027',
+		name: 'Banque USD',
+		accountType: 'Asset',
+		currency: 'USD',
+	});
+	const capitalId = await accountIdViaApi(ctx, '2000');
+	const fy = await ctx.post('/api/v1/fiscal-years', {
+		data: { name: 'Exercice 2025 E2E', startDate: '2025-01-01', endDate: '2025-12-31' },
+	});
+	expect(fy.ok(), `exercice : ${fy.status()} ${await fy.text()}`).toBeTruthy();
+	const fyId = ((await fy.json()) as { id: number }).id;
+	// Le cours mensuel de décembre 2025 (source factice : USD 0.8800).
+	const month = await ctx.post('/api/v1/exchange-rates/fetch', { data: { year: 2025, month: 12 } });
+	expect(month.ok(), `cours de décembre : ${month.status()} ${await month.text()}`).toBeTruthy();
+	await writeUsdViaApi(ctx, usdId, capitalId, '2025-06-15', '1000', '850.00', '0.85');
+	return { fyId, usdId, capitalId };
+}
+
+/** Un compte de produit imputable, en CHF, à un numéro unique : le compte des frais de rappel (Story 67-1b). */
+export async function feeIncomeAccount(ctx: APIRequestContext): Promise<number> {
+	const number = `R${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
+	const res = await ctx.post('/api/v1/accounts', {
+		data: { number, name: 'Frais de rappel encaissés', accountType: 'Revenue' },
+	});
+	expect(res.ok(), `compte des frais : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return ((await res.json()) as { id: number }).id;
+}
+
+/** Désigne (ou efface, `null`) le compte de produit des frais aux réglages des rappels (Story 67-1b). */
+export async function setFeeAccount(ctx: APIRequestContext, id: number | null): Promise<void> {
+	const s = (await (await ctx.get('/api/v1/company/dunning-settings')).json()) as {
+		gracePeriodDays: number;
+		version: number;
+	};
+	const res = await ctx.put('/api/v1/company/dunning-settings', {
+		data: { gracePeriodDays: s.gracePeriodDays, feeIncomeAccountId: id, version: s.version },
+	});
+	expect(res.ok(), `réglages des rappels : ${res.status()} ${await res.text()}`).toBeTruthy();
+}
+
+/**
+ * Story 90-3 (#1876) — forge, **directement en base** (route de test `KESH_TEST_MODE`), l'état
+ * d'avant la 90-3 : des frais de rappel sans compte de produit désigné. L'API le refuse
+ * désormais (`PUT` des niveaux comme des réglages) ; des données d'avant la 90-3 peuvent
+ * pourtant le porter encore.
+ *
+ * ⚠️ Vide la désignation de **toutes** les sociétés de la base de test : sûr seulement parce
+ * que la suite tourne sur un seul worker (`workers: 1`, `playwright.config.ts`) et que la
+ * spec appelante est en mode `serial`. Ne pas l'appeler depuis une suite parallèle.
+ */
+export async function clearFeeAccountInDb(ctx: APIRequestContext): Promise<void> {
+	const res = await ctx.post('/api/v1/_test/fee-account/clear');
+	expect(res.status(), `retrait du compte des frais : ${await res.text()}`).toBe(204);
+}
+
+/**
+ * Story 90-3 (#1876) — les niveaux d'origine n'ont plus de frais, et des frais ne s'enregistrent
+ * pas sans compte de produit des frais utilisable. Désigne un compte neuf, puis pose les frais
+ * d'avant la story (niveau 2 : 20.00, niveau 3 : 40.00) ; rend l'identifiant du compte.
+ */
+export async function feeAccountAndSeededFees(ctx: APIRequestContext): Promise<number> {
+	const id = await feeIncomeAccount(ctx);
+	await setFeeAccount(ctx, id);
+	const levels = (await (await ctx.get('/api/v1/dunning-levels')).json()) as {
+		id: number;
+		levelNumber: number;
+		delayDays: number;
+		feeAmount: string;
+		version: number;
+	}[];
+	const wanted: Record<number, string> = { 2: '20.00', 3: '40.00' };
+	for (const l of levels) {
+		const fee = wanted[l.levelNumber];
+		if (fee === undefined || l.feeAmount === fee) continue;
+		const res = await ctx.put(`/api/v1/dunning-levels/${l.id}`, {
+			data: { delayDays: l.delayDays, feeAmount: fee, version: l.version },
+		});
+		expect(res.ok(), `frais du niveau ${l.levelNumber} : ${res.status()} ${await res.text()}`).toBeTruthy();
+	}
+	return id;
 }

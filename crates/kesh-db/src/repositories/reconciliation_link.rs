@@ -309,7 +309,13 @@ pub struct Linked {
 /// rattachement ne prend **jamais** la ligne `invoices`, ni `bank_accounts`,
 /// ni `fiscal_years` : il n'écrit rien au journal et ne doit pas faire
 /// attendre une clôture d'exercice (C-29-8-21). L'ordre `s → je`, en deux
-/// instructions, est celui de `cancel_settlement_in_tx`.
+/// instructions, est celui de `cancel_settlement_in_tx`. ⚠️ Vrai de cette
+/// fonction, plus de la route : depuis la Story 74-1 (#1468), `link_once`
+/// (`kesh-api`) prend **après** elle, dans la même transaction, le partagé de
+/// la ligne `bank_accounts`
+/// ([`crate::repositories::bank_accounts::recheck_not_provider_locked_in_tx`],
+/// dernière acquisition de verrou), pour refuser un compte converti en compte
+/// de prestataire pendant le rattachement.
 ///
 /// ⛔ **Aucune lecture verrouillante sur `matched_entry_id`** : sur un index
 /// secondaire non unique, un `FOR UPDATE` qui ne trouve rien pose un verrou
@@ -647,6 +653,14 @@ enum EntrySqlMode {
     /// vient après, et un plafond pourrait écarter l'écriture qui nomme la
     /// transaction.
     PostedElsewhere,
+    /// Story 74-2 (#1596, D2) — **l'écriture d'un versement de prestataire**
+    /// rattachable à `t` : les conditions de [`EntrySqlMode::MatchedElsewhere`]
+    /// (candidate, et rapprochée de l'autre côté de `t`, seul lien qu'admet
+    /// [`linkable_side`]), **plus** [`PROVIDER_LINK`] — la transaction
+    /// rapprochée est sur un compte de prestataire. Une partie de
+    /// `MatchedElsewhere` par construction ; tout refus a donc son remède
+    /// (`…/link-entry`, mêmes conditions 1 à 6).
+    PostedByProvider,
 }
 
 /// Le texte de la requête des conditions 2 à 6, et ses variantes
@@ -700,10 +714,10 @@ fn entry_sql(mode: EntrySqlMode, kind: MovementKind) -> String {
         } else {
             linkable_side()
         },
-        if mode == EntrySqlMode::MatchedElsewhere {
-            format!(" AND {HAS_LINK}")
-        } else {
-            String::new()
+        match mode {
+            EntrySqlMode::MatchedElsewhere => format!(" AND {HAS_LINK}"),
+            EntrySqlMode::PostedByProvider => format!(" AND {HAS_LINK} AND {PROVIDER_LINK}"),
+            _ => String::new(),
         },
         if matches!(mode, EntrySqlMode::One(_)) {
             " AND e.id = ?"
@@ -869,6 +883,16 @@ fn posted_elsewhere_side(movement: &str) -> String {
 /// ([`EntrySqlMode::MatchedElsewhere`]). Sans paramètre.
 const HAS_LINK: &str =
     "EXISTS (SELECT 1 FROM bank_transactions bt WHERE bt.matched_entry_id = e.id)";
+
+/// Story 74-2 (#1596, D2) — l'écriture est rapprochée d'une transaction d'un
+/// **compte de prestataire** (PayPal, Wise, Stripe : `bank_accounts.provider`
+/// non nul). Ajoutée à [`EntrySqlMode::MatchedElsewhere`], elle donne
+/// [`EntrySqlMode::PostedByProvider`] ; [`linkable_side`] garantissant que
+/// l'unique lien est l'autre côté de `t`, elle n'a pas à répéter
+/// [`other_side_predicate`]. Sans paramètre.
+const PROVIDER_LINK: &str = "EXISTS (SELECT 1 FROM bank_transactions bt \
+     JOIN bank_accounts ba ON ba.id = bt.bank_account_id AND ba.company_id = bt.company_id \
+     WHERE bt.matched_entry_id = e.id AND ba.provider IS NOT NULL)";
 
 /// L'**autre côté** de la transaction `t` sur l'écriture `entry_id` : une
 /// transaction **autre que `t`**, liée à l'écriture, d'un **autre** compte
@@ -1150,6 +1174,154 @@ where
     .await
 }
 
+/// Story 74-2 (#1596, D2) — les écritures de **versement de prestataire**
+/// rattachables à `t` ([`EntrySqlMode::PostedByProvider`]) : parmi celles de
+/// [`find_matched_elsewhere`], celles dont la transaction rapprochée est sur un
+/// compte de prestataire. Triées par jours d'écart puis identifiant ;
+/// [`ENTRY_CANDIDATES_LIMIT`] au plus. Vide, sans requête, si la condition 1
+/// est fausse. Lecture non verrouillante. Non vide **si et seulement si** la
+/// réconciliation générique refuse d'écrire `t`
+/// ([`refuse_if_posted_by_provider`]).
+pub async fn find_posted_by_provider<'e, E>(
+    executor: E,
+    company_id: i64,
+    t: &BankTransaction,
+    bank_ledger_account_id: i64,
+    ledger_currency: &str,
+) -> Result<Vec<EntryCandidate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    if !transaction_can_be_linked_to_entry(t, ledger_currency) {
+        return Ok(Vec::new());
+    }
+    query_entry_sql(
+        executor,
+        company_id,
+        t,
+        bank_ledger_account_id,
+        ledger_currency,
+        EntrySqlMode::PostedByProvider,
+    )
+    .await
+}
+
+/// Le compte du grand livre du compte bancaire `bank_account_id` et sa devise,
+/// ou `None` s'il n'en a pas (ou si le compte manque) : la suite du geste
+/// décide alors comme avant la Story 74-2.
+async fn bank_ledger_of(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+) -> Result<Option<(i64, String)>, DbError> {
+    let ledger: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT journal_account_id FROM bank_accounts WHERE id = ? AND company_id = ?",
+    )
+    .bind(bank_account_id)
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let Some(Some(ledger)) = ledger else {
+        return Ok(None);
+    };
+    let currency = bank_ledger_currency(&mut *conn, company_id, ledger).await?;
+    Ok(Some((ledger, currency)))
+}
+
+/// Story 74-2 (#1596, D3) — la garde des routes unitaires de la réconciliation
+/// générique (`POST /reconciliation/manual`, `/split`) : `t` est refusée si
+/// l'écriture d'un versement de prestataire lui est rattachable
+/// ([`find_posted_by_provider`]) — `DbError::BankTransactionPostedByProvider`,
+/// la plus proche par date.
+///
+/// `bank_ledger_account_id` est le compte du grand livre **où la route écrit**
+/// (celui de son pré-vol) : la garde cherche l'écriture du versement sur ce
+/// même compte, sans le relire (revue P1 de la 74-2, P1-3).
+///
+/// ⛔ **Sous le verrou nommé du compte**, après la relecture de `t` et avant
+/// toute écriture : le verrou sérialise le geste avec l'acceptation d'un
+/// versement Stripe vers ce compte et avec le rattachement ; la vue de la
+/// transaction est prise après son acquisition. Lectures ordinaires, non
+/// verrouillantes. Angles morts (fiche 74-2, D3) : la fenêtre du commit d'un
+/// versement Stripe (verrou rendu avant le commit), et l'acceptation PayPal ou
+/// Wise, qui ne prend pas le verrou du compte de la banque.
+pub async fn refuse_if_posted_by_provider(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_ledger_account_id: i64,
+    t: &BankTransaction,
+) -> Result<(), DbError> {
+    let currency = bank_ledger_currency(&mut *conn, company_id, bank_ledger_account_id).await?;
+    let found =
+        find_posted_by_provider(&mut *conn, company_id, t, bank_ledger_account_id, &currency)
+            .await?;
+    match found.first() {
+        Some(e) => Err(DbError::BankTransactionPostedByProvider {
+            bank_transaction_id: t.id,
+            journal_entry_id: e.journal_entry_id,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Story 74-2 (#1596, D3) — la garde d'un **lot** d'acceptation, en **une**
+/// lecture par page ([`page_entry_rows`]) au lieu d'une lecture d'`entry_sql`
+/// par proposition (≈ 12 ms chacune sous le verrou du compte, au-delà de son
+/// délai pour un lot de 500) : pour chaque transaction de `transactions`
+/// (toutes du compte `bank_account_id`, déjà filtrées `pending` par
+/// l'appelant), la **première** écriture de [`find_posted_by_provider`] — même
+/// ordre, jours d'écart à la date de paiement puis identifiant. Une
+/// transaction sans écriture de versement est absente ; un compte sans compte
+/// du grand livre rend une table vide. Égalité avec
+/// [`find_posted_by_provider`] testée (`reconciliation_versement_deja_passe_e2e.rs`).
+///
+/// **Équivalence pour tout le lot** : les propositions n'écrivent que des
+/// écritures neuves rapprochées de transactions **de ce compte** — aucune ne
+/// devient l'écriture d'un versement de prestataire, ni ne retire une telle
+/// écriture des candidates d'une autre transaction du lot. Sous le verrou
+/// nommé, avant la boucle ; lectures ordinaires.
+pub async fn find_posted_by_provider_for_lot(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+    transactions: &[BankTransaction],
+) -> Result<std::collections::HashMap<i64, i64>, DbError> {
+    let mut out = std::collections::HashMap::new();
+    let Some((ledger, currency)) = bank_ledger_of(conn, company_id, bank_account_id).await? else {
+        return Ok(out);
+    };
+    let (linkable, amounts) = linkable_page(
+        "find_posted_by_provider_for_lot",
+        bank_account_id,
+        &currency,
+        transactions,
+    )?;
+    if linkable.is_empty() {
+        return Ok(out);
+    }
+    let rows = page_entry_rows(
+        &mut *conn,
+        company_id,
+        bank_account_id,
+        ledger,
+        &currency,
+        &amounts,
+    )
+    .await?;
+    for t in linkable {
+        let paid = payment_date(t);
+        if let Some(r) = rows
+            .iter()
+            .filter(|r| r.movement == t.amount && r.posted_by_provider())
+            .min_by_key(|r| ((r.entry_date - paid).num_days().abs(), r.entry_id))
+        {
+            out.insert(t.id, r.entry_id);
+        }
+    }
+    Ok(out)
+}
+
 /// Ce qui, aux livres, ressemble déjà à une transaction (Story 34-4, AC-1).
 /// Chaque nombre vaut au plus 50.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1162,6 +1334,11 @@ pub struct AlreadyBookedCounts {
     pub entry_count: usize,
     /// La longueur de [`find_matched_elsewhere`].
     pub matched_elsewhere_count: usize,
+    /// Story 74-2 (#1596, D5) — la longueur de [`find_posted_by_provider`] :
+    /// parmi les précédentes, les écritures de versement de prestataire.
+    /// Positif si et seulement si la réconciliation générique refuse d'écrire
+    /// la transaction.
+    pub provider_posted_count: usize,
 }
 
 /// Compte, pour **chaque transaction d'une page** d'un même compte bancaire, ce
@@ -1256,13 +1433,15 @@ pub async fn count_already_booked_for_page(
             .iter()
             .filter(|r| r.movement == t.amount && r.candidate);
         let entry_count = candidates.clone().count();
-        let matched_elsewhere_count = candidates.filter(|r| r.linked).count();
+        let matched_elsewhere_count = candidates.clone().filter(|r| r.linked).count();
+        let provider_posted_count = candidates.filter(|r| r.posted_by_provider()).count();
         counts.insert(
             t.id,
             AlreadyBookedCounts {
                 settlement_count: cap(settlement_count, LINK_CANDIDATES_LIMIT),
                 entry_count: cap(entry_count, ENTRY_CANDIDATES_LIMIT),
                 matched_elsewhere_count: cap(matched_elsewhere_count, ENTRY_CANDIDATES_LIMIT),
+                provider_posted_count: cap(provider_posted_count, ENTRY_CANDIDATES_LIMIT),
             },
         );
     }
@@ -1317,6 +1496,18 @@ struct PageEntryRow {
     linked: bool,
     /// [`posted_elsewhere_side`] : rapprochée de l'autre côté (#1538).
     posted: bool,
+    /// [`PROVIDER_LINK`] : rapprochée d'une transaction d'un compte de
+    /// prestataire (Story 74-2).
+    provider_linked: bool,
+}
+
+impl PageEntryRow {
+    /// [`EntrySqlMode::PostedByProvider`], lu sur la ligne : candidate,
+    /// rapprochée, et rapprochée d'un compte de prestataire (le mouvement est
+    /// comparé par l'appelant).
+    fn posted_by_provider(&self) -> bool {
+        self.candidate && self.linked && self.provider_linked
+    }
 }
 
 /// Les écritures dont `M` égale l'un des montants `amounts` (conditions 2, 3,
@@ -1341,7 +1532,8 @@ where
         "SELECT e.id, e.entry_date, e.description, m.movement, \
                 CAST(({}) AS SIGNED) AS candidate, \
                 CAST({HAS_LINK} AS SIGNED) AS linked, \
-                CAST({} AS SIGNED) AS posted \
+                CAST({} AS SIGNED) AS posted, \
+                CAST({PROVIDER_LINK} AS SIGNED) AS provider_linked \
          {} \
          WHERE e.company_id = ? \
            AND m.movement IN ({placeholders}) \
@@ -1356,7 +1548,7 @@ where
     // livre après la condition 1), le lien à l'autre côté (les trois mêmes),
     // `entry_movements` (grand livre), société, montants, condition 6 (compte
     // bancaire).
-    let mut q = sqlx::query_as::<_, (i64, NaiveDate, String, Decimal, i64, i64, i64)>(&sql)
+    let mut q = sqlx::query_as::<_, (i64, NaiveDate, String, Decimal, i64, i64, i64, i64)>(&sql)
         .bind(bank_account_id)
         .bind(ledger_currency)
         .bind(ledger_currency)
@@ -1376,7 +1568,7 @@ where
     Ok(rows
         .into_iter()
         .map(
-            |(entry_id, entry_date, description, movement, candidate, linked, posted)| {
+            |(entry_id, entry_date, description, movement, candidate, linked, posted, provider)| {
                 PageEntryRow {
                     entry_id,
                     entry_date,
@@ -1385,6 +1577,7 @@ where
                     candidate: candidate != 0,
                     linked: linked != 0,
                     posted: posted != 0,
+                    provider_linked: provider != 0,
                 }
             },
         )
@@ -1885,6 +2078,24 @@ mod tests {
             assert!(!all.contains("FOR UPDATE"), "lecture ordinaire");
             assert!(!one.contains("FOR UPDATE"), "lecture ordinaire");
             assert!(all.contains(&entry_movements(kind)), "{kind:?}");
+        }
+    }
+
+    /// Story 74-2 (#1596, D2) : la requête de la garde est le **même** texte que
+    /// celle du second côté ([`EntrySqlMode::MatchedElsewhere`]), plus le seul
+    /// prédicat [`PROVIDER_LINK`] — `providerPostedCount > 0` si et seulement si
+    /// la garde refuse.
+    #[test]
+    fn the_posted_by_provider_query_is_the_matched_elsewhere_query_plus_the_provider_link() {
+        for kind in [MovementKind::Chf, MovementKind::Foreign] {
+            let elsewhere = entry_sql(EntrySqlMode::MatchedElsewhere, kind);
+            let provider = entry_sql(EntrySqlMode::PostedByProvider, kind);
+            assert!(!elsewhere.contains(PROVIDER_LINK));
+            assert_eq!(
+                provider.replace(&format!(" AND {PROVIDER_LINK}"), ""),
+                elsewhere
+            );
+            assert!(!provider.contains("FOR UPDATE"), "lecture ordinaire");
         }
     }
 

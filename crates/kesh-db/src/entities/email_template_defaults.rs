@@ -65,7 +65,7 @@ fn invoice_send_default(language: Language) -> (&'static str, &'static str) {
 }
 
 /// Défauts de rappel par langue et niveau. Niveaux 1/2/3 = ton en escalade
-/// (courtois → ferme → mise en demeure avant poursuite) ; le bras `_` (niveau 0
+/// (courtois → ferme → dernier rappel) ; le bras `_` (niveau 0
 /// générique ou ≥ 4) est un rappel neutre-ferme. N'utilise que des tokens déclarés
 /// dans `allowed_variables(InvoiceReminder)` (`reminderLevel` volontairement non utilisé).
 ///
@@ -93,13 +93,12 @@ fn reminder_default(language: Language, level_number: i16) -> (&'static str, &'s
              Avec nos salutations,\n{companyName}",
         ),
         (Language::Fr, 3) => (
-            "Dernier rappel avant poursuite — facture {invoiceNumber}",
+            "Dernier rappel — facture {invoiceNumber}",
             "{salutation},\n\n\
              La facture {invoiceNumber} de {amount}, échue le {dueDate}, demeure impayée malgré nos rappels \
              ({daysOverdue} jours de retard).\n\n\
-             Nous vous mettons en demeure de régler le montant dû de {totalDue} sans délai.{feeNotice} \
-             À défaut de paiement, \
-             nous engagerons une procédure de recouvrement sans autre avis.\n\n\
+             Nous vous prions de régler le montant dû de {totalDue} dans les dix jours.{feeNotice} \
+             Sans paiement de votre part, nous nous réservons d'entreprendre les démarches de recouvrement.\n\n\
              {companyName}",
         ),
         (Language::Fr, _) => (
@@ -129,12 +128,12 @@ fn reminder_default(language: Language, level_number: i16) -> (&'static str, &'s
              Freundliche Grüsse\n{companyName}",
         ),
         (Language::De, 3) => (
-            "Letzte Mahnung vor Betreibung — Rechnung {invoiceNumber}",
+            "Letzte Mahnung — Rechnung {invoiceNumber}",
             "{salutation}\n\n\
-             Die Rechnung {invoiceNumber} über {amount}, fällig am {dueDate}, ist trotz mehrfacher Mahnung \
+             Die Rechnung {invoiceNumber} über {amount}, fällig am {dueDate}, ist trotz unserer Mahnungen \
              unbeglichen ({daysOverdue} Tage überfällig).\n\n\
-             Wir fordern Sie letztmals auf, den offenen Betrag von {totalDue} \
-             unverzüglich zu begleichen.{feeNotice} Andernfalls leiten wir ohne weitere Ankündigung die Betreibung ein.\n\n\
+             Wir bitten Sie, den offenen Betrag von {totalDue} \
+             innert zehn Tagen zu begleichen.{feeNotice} Ohne Zahlung Ihrerseits behalten wir uns vor, Inkassomassnahmen zu ergreifen.\n\n\
              {companyName}",
         ),
         (Language::De, _) => (
@@ -164,12 +163,12 @@ fn reminder_default(language: Language, level_number: i16) -> (&'static str, &'s
              Distinti saluti,\n{companyName}",
         ),
         (Language::It, 3) => (
-            "Ultimo sollecito prima dell'esecuzione — fattura {invoiceNumber}",
+            "Ultimo sollecito — fattura {invoiceNumber}",
             "{salutation},\n\n\
              La fattura {invoiceNumber} di {amount}, scaduta il {dueDate}, risulta non saldata nonostante i nostri solleciti \
              ({daysOverdue} giorni di ritardo).\n\n\
-             La diffidiamo a saldare l'importo dovuto di {totalDue} \
-             senza indugio.{feeNotice} In mancanza di pagamento, avvieremo una procedura esecutiva senza ulteriore avviso.\n\n\
+             La preghiamo di saldare l'importo dovuto di {totalDue} \
+             entro dieci giorni.{feeNotice} In mancanza di pagamento, ci riserviamo di intraprendere le azioni per il recupero del credito.\n\n\
              {companyName}",
         ),
         (Language::It, _) => (
@@ -199,12 +198,12 @@ fn reminder_default(language: Language, level_number: i16) -> (&'static str, &'s
              Kind regards,\n{companyName}",
         ),
         (Language::En, 3) => (
-            "Final reminder before debt collection — invoice {invoiceNumber}",
+            "Final reminder — invoice {invoiceNumber}",
             "{salutation},\n\n\
              Invoice {invoiceNumber} for {amount}, due on {dueDate}, remains unpaid despite our reminders \
              ({daysOverdue} days overdue).\n\n\
-             We formally request payment of the amount due of {totalDue} \
-             without delay.{feeNotice} Failing payment, we will initiate debt-collection proceedings without further notice.\n\n\
+             Please pay the amount due of {totalDue} \
+             within ten days.{feeNotice} Failing payment, we reserve the right to take steps to recover the debt.\n\n\
              {companyName}",
         ),
         (Language::En, _) => (
@@ -277,6 +276,66 @@ mod tests {
                 assert!(
                     format!("{subject} {body}").contains("{feeNotice}"),
                     "{language:?}/niv{level} n'emploie pas {{feeNotice}}"
+                );
+            }
+        }
+    }
+
+    /// #1927 — le rappel de niveau 3 ne promet ni mise en demeure ni procédure :
+    /// il demande de payer dans les dix jours et se réserve des démarches de
+    /// recouvrement. Texte français arrêté par Guy le 2026-12-05 ; les trois
+    /// autres langues sont épinglées de même (attendus littéraux, objet et corps).
+    #[test]
+    fn reminder_level_3_defaults_are_pinned() {
+        let attendus: [(Language, &str, &str); 4] = [
+            (
+                Language::Fr,
+                "Dernier rappel — facture {invoiceNumber}",
+                "{salutation},\n\nLa facture {invoiceNumber} de {amount}, échue le {dueDate}, demeure impayée malgré nos rappels ({daysOverdue} jours de retard).\n\nNous vous prions de régler le montant dû de {totalDue} dans les dix jours.{feeNotice} Sans paiement de votre part, nous nous réservons d'entreprendre les démarches de recouvrement.\n\n{companyName}",
+            ),
+            (
+                Language::De,
+                "Letzte Mahnung — Rechnung {invoiceNumber}",
+                "{salutation}\n\nDie Rechnung {invoiceNumber} über {amount}, fällig am {dueDate}, ist trotz unserer Mahnungen unbeglichen ({daysOverdue} Tage überfällig).\n\nWir bitten Sie, den offenen Betrag von {totalDue} innert zehn Tagen zu begleichen.{feeNotice} Ohne Zahlung Ihrerseits behalten wir uns vor, Inkassomassnahmen zu ergreifen.\n\n{companyName}",
+            ),
+            (
+                Language::It,
+                "Ultimo sollecito — fattura {invoiceNumber}",
+                "{salutation},\n\nLa fattura {invoiceNumber} di {amount}, scaduta il {dueDate}, risulta non saldata nonostante i nostri solleciti ({daysOverdue} giorni di ritardo).\n\nLa preghiamo di saldare l'importo dovuto di {totalDue} entro dieci giorni.{feeNotice} In mancanza di pagamento, ci riserviamo di intraprendere le azioni per il recupero del credito.\n\n{companyName}",
+            ),
+            (
+                Language::En,
+                "Final reminder — invoice {invoiceNumber}",
+                "{salutation},\n\nInvoice {invoiceNumber} for {amount}, due on {dueDate}, remains unpaid despite our reminders ({daysOverdue} days overdue).\n\nPlease pay the amount due of {totalDue} within ten days.{feeNotice} Failing payment, we reserve the right to take steps to recover the debt.\n\n{companyName}",
+            ),
+        ];
+        for (language, objet, corps) in attendus {
+            let (subject, body) = default_template(EmailTemplateType::InvoiceReminder, language, 3);
+            assert_eq!(subject, objet, "{language:?} : objet du niveau 3");
+            assert_eq!(body, corps, "{language:?} : corps du niveau 3");
+            // Mots écartés (AC-11) : la promesse d'une mise en demeure ou d'une procédure.
+            let texte = format!("{subject} {body}").to_lowercase();
+            let interdits: &[&str] = match language {
+                Language::Fr => &[
+                    "mise en demeure",
+                    "mettons en demeure",
+                    "procédure",
+                    "poursuite",
+                    "sans autre avis",
+                ],
+                Language::De => &["betreibung"],
+                Language::It => &["esecuzione", "esecutiv", "diffid"],
+                Language::En => &[
+                    "proceedings",
+                    "formally",
+                    "debt collection",
+                    "debt-collection",
+                ],
+            };
+            for mot in interdits {
+                assert!(
+                    !texte.contains(mot),
+                    "{language:?}/niv3 contient encore « {mot} »"
                 );
             }
         }

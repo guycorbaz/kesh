@@ -2,7 +2,7 @@
  * Client API typé pour les factures brouillon (Story 5.1).
  */
 
-import { apiClient } from '$lib/shared/utils/api-client';
+import { apiClient, EMAIL_SEND_TIMEOUT_MS } from '$lib/shared/utils/api-client';
 import type {
 	CreateInvoiceRequest,
 	DueDatesQuery,
@@ -189,7 +189,9 @@ export async function sendInvoiceEmail(
 	id: number,
 	req: SendInvoiceEmailRequest,
 ): Promise<InvoiceResponse> {
-	return apiClient.post(`/api/v1/invoices/${id}/send-email`, req);
+	return apiClient.post(`/api/v1/invoices/${id}/send-email`, req, {
+		timeoutMs: EMAIL_SEND_TIMEOUT_MS,
+	});
 }
 
 /**
@@ -201,4 +203,15 @@ export async function exportDueDatesCsv(query: DueDatesQuery = {}): Promise<Blob
 		`/api/v1/invoices/due-dates/export.csv${buildDueDatesQueryString(query)}`,
 	);
 	return res.blob();
+}
+
+/**
+ * Story 55-3b (AC-3, D12) — le PDF d'une facture, en `Blob`.
+ *
+ * ⚠️ `GET /invoices/{id}/pdf` **fige** une facture qui ne l'est pas encore : l'écran des Rapports ne l'appelle
+ * que pour un justificatif dont `pdfStatus` vaut `'frozen'` (le PDF figé, servi sans rien écrire).
+ */
+export async function fetchInvoicePdf(invoiceId: number): Promise<Blob> {
+	const response = await apiClient.getBlob(`/api/v1/invoices/${invoiceId}/pdf`);
+	return response.blob();
 }

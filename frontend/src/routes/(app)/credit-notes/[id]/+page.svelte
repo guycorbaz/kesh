@@ -4,14 +4,15 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ArrowLeft, BookOpen, Printer, FileText } from '@lucide/svelte';
-	import { getCreditNote } from '$lib/features/credit-notes/credit-notes.api';
+	import { fetchCreditNotePdf, getCreditNote } from '$lib/features/credit-notes/credit-notes.api';
 	import {
 		creditNoteStatusLabel,
 		formatCreditNoteTotal,
 	} from '$lib/features/credit-notes/credit-note-helpers';
 	import type { CreditNoteResponse } from '$lib/features/credit-notes/credit-notes.types';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
-	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
@@ -19,6 +20,8 @@
 	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { creditNoteRevenueAccountLabel } from '$lib/features/accounts/account-label';
+	// Story 56-2 (F2, AC-3) — le compte de produit ouvre son grand livre, l'écriture surlignée.
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { readableAmount } from '$lib/features/supplier-invoices/supplier-invoice-form';
 
@@ -91,22 +94,12 @@
 		if (!creditNote) return;
 		pdfDownloading = true;
 		try {
-			const res = await apiClient.getBlob(`/api/v1/credit-notes/${creditNote.id}/pdf`);
-			const blob = await res.blob();
+			const blob = await fetchCreditNotePdf(creditNote.id);
 			if (blob.size === 0) {
 				notifyError(i18nMsg('invoice-pdf-error-empty', 'Le PDF reçu est vide.'));
 				return;
 			}
-			const url = URL.createObjectURL(blob);
-			const filename = `avoir-${creditNote.creditNoteNumber ?? creditNote.id}.pdf`;
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = filename;
-			a.style.display = 'none';
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+			triggerDownload(blob, `avoir-${creditNote.creditNoteNumber ?? creditNote.id}.pdf`);
 		} catch (err) {
 			notifyError(pdfErrorMessage(err));
 		} finally {
@@ -178,7 +171,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each creditNote.lines as line (line.position)}
+			{#each creditNote.lines as line, index (line.position)}
 				{#if estLigneDeTexte(line.lineType)}
 					<!-- Story 49-1c (D7) — un commentaire repris de la facture : une cellule
 					     sur toutes les colonnes, sauts de ligne gardés, sans montant ni compte. -->
@@ -197,7 +190,15 @@
 					<td class="py-2 pr-2 text-right">{formatCreditNoteTotal(line.unitPrice)}</td>
 					<td class="py-2 pr-2 text-right">{line.vatRate}</td>
 					<td class="py-2 pr-2" data-testid="credit-note-line-revenue-account">
-						{revenueAccountCell(line.revenueAccountId)}
+						<!-- Story 56-2 (F2, AC-3) — un avoir émis ou annulé porte son écriture, surlignée ;
+						     « — » (ligne à `null`) reste du texte. -->
+						<AccountLink
+							accountId={line.revenueAccountId}
+							label={revenueAccountCell(line.revenueAccountId)}
+							entryId={creditNote.status === 'draft' ? null : creditNote.journalEntryId}
+							at={{ date: creditNote.date }}
+							testId="credit-note-line-revenue-account-link-{index}"
+						/>
 					</td>
 					<td class="py-2 pr-2 text-right">{formatCreditNoteTotal(line.lineTotal)}</td>
 				</tr>
@@ -209,6 +210,13 @@
 				<td class="py-2 pr-2" colspan="5">{i18nMsg('credit-notes-col-total', 'Total HT')}</td>
 				<td class="py-2 pr-2 text-right" data-testid="credit-note-total">
 					{formatCreditNoteTotal(creditNote.totalAmount)}
+				</td>
+			</tr>
+			<!-- Story 90-1 (#1874) : le total TVA comprise, celui que la liste et le PDF reprennent. -->
+			<tr class="font-semibold">
+				<td class="py-2 pr-2" colspan="5">{i18nMsg('credit-notes-col-total-ttc', 'Total TTC')}</td>
+				<td class="py-2 pr-2 text-right" data-testid="credit-note-total-ttc">
+					{formatCreditNoteTotal(creditNote.totalTtc)}
 				</td>
 			</tr>
 		</tfoot>

@@ -6,7 +6,12 @@
 	// il ne concorderait pas avec le bilan (cumulatif depuis l'origine). Les
 	// ruptures d'exercice sont matérialisées dans le tableau, à l'endroit où
 	// le solde d'un compte de résultat repart de zéro.
+	import { tick, untrack } from 'svelte';
+	import { navigating, page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
+	import EntryLink, { entryHref } from '$lib/shared/navigation/EntryLink.svelte';
 	import LetteringCodeLink from '$lib/features/open-items/LetteringCodeLink.svelte';
 	import { openItemsHref } from '$lib/features/open-items/open-items';
 	import Big from 'big.js';
@@ -19,10 +24,12 @@
 		LedgerSection,
 	} from './reports.types';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
 	import ReportPeriodHeading from './ReportPeriodHeading.svelte';
-	import type { ExerciceBornes } from './reports-url';
+	import { buildReportSearch, parseReportUrl, type ExerciceBornes } from './reports-url';
+	import { nextCount, previousCount, showsWindowRange, type LoadDirection } from './ledger-window';
 
 	interface Props {
 		dto: GeneralLedgerDto;
@@ -43,13 +50,169 @@
 		 * liens. Un numéro absent (liste en échec ou pas encore arrivée) reste du texte.
 		 */
 		accountIdByNumber?: ReadonlyMap<string, number>;
+		/**
+		 * Story 56-1 (AC-4) — l'écriture à surligner, que la page ne passe que si le rapport affiché est celui
+		 * de l'URL ; `null` : aucun surlignage.
+		 */
+		highlightEntryId?: number | null;
+		/**
+		 * Story 56-1 (D11, AC-12) — charge 250 lignes de plus d'une section, avant ou après ; la page fait la
+		 * requête et remplace le rapport. Absent : aucun bouton.
+		 */
+		onLoadMore?: (accountId: number, direction: LoadDirection) => Promise<void>;
 	}
 	let {
 		dto,
 		letterableAccountIds = new Set<number>(),
 		fiscalYears = [],
 		accountIdByNumber = new Map<string, number>(),
+		highlightEntryId = null,
+		onLoadMore,
 	}: Props = $props();
+
+	// ----- Story 56-1 (D4, AC-4 à AC-6) — surlignage, estompage, amenée à l'écran -----------------------
+
+	/** La clé `(accountId, from, to, entryId)` d'un rapport surligné, ou `null`. */
+	const highlightKey = $derived(
+		highlightEntryId === null
+			? null
+			: `${dto.sections.map((s) => s.accountId).join(',')}|${dto.period.from}|${dto.period.to}|${highlightEntryId}`,
+	);
+	/** Vrai si une ligne chargée porte l'écriture surlignée. */
+	const highlightShown = $derived(
+		highlightEntryId !== null &&
+			dto.sections.some((s) => s.lines.some((l) => l.entryId === highlightEntryId)),
+	);
+	// AC-4 : fond soutenu au premier rendu d'une clé, puis, un cadre peint plus tard, le fond pâle
+	// (transition). Revue de code P1 (R1-3) : l'estompage est tenu PAR CLÉ — les lignes d'une clé neuve se
+	// rendent d'emblée en fond soutenu, sans passer par le pâle de la clé précédente.
+	let fadedKey = $state<string | null>(null);
+	const faded = $derived(highlightKey !== null && fadedKey === highlightKey);
+	// AC-5 : les clés déjà centrées DANS CETTE INSTANCE (une vue remontée centre de nouveau).
+	const centered = new Set<string>();
+
+	$effect(() => {
+		const key = highlightKey;
+		if (key === null || !highlightShown) return;
+		if (untrack(() => fadedKey) === key) return;
+		// Deux cadres (R1-3) ; Story 56-5 : la mécanique est partagée avec la vue d'une écriture.
+		return afterFirstPaint(() => (fadedKey = key));
+	});
+
+	$effect(() => {
+		const key = highlightKey;
+		// Le centrage attend la fin de toute navigation : le `scrollTo(0, 0)` de fin de navigation de
+		// SvelteKit ne le défait ainsi pas. L'effet relit `navigating.type` et repasse quand il devient nul.
+		const busy = navigating.type !== null;
+		if (key === null || !highlightShown || busy) return;
+		untrack(() => {
+			if (centered.has(key)) return;
+			centered.add(key);
+			void tick().then(centerHighlight);
+		});
+	});
+
+	let root = $state<HTMLElement>();
+
+	/**
+	 * Centre la première ligne surlignée (AC-5) ; Story 56-5 (AC-8, D4) : le focus clavier va au lien de sa
+	 * pièce (la ligne, faute de lien), sans défilement de plus.
+	 */
+	function centerHighlight(): void {
+		const row = root?.querySelector<HTMLElement>('tr[data-scroll-target]');
+		if (!row) return;
+		row.scrollIntoView?.({ block: 'center' });
+		const piece = row.querySelector<HTMLElement>('a[data-testid^="ledger-piece-link-"]');
+		(piece ?? row).focus({ preventScroll: true });
+	}
+
+	// ----- Story 56-5 (AC-8, D4 récrite) — ouvrir une pièce, et revenir à sa ligne -----------------------
+
+	/**
+	 * Le clic sur la pièce d'une ligne. Sans modificateur ni autre bouton que le principal, la vue navigue
+	 * elle-même (`openEntry`) ; sinon, le navigateur fait ce qu'il fait d'un lien, sans remplacement.
+	 */
+	function onPieceClick(e: MouseEvent, l: LedgerLine): void {
+		if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+		e.preventDefault();
+		void openEntry(l.entryId, entryHref(l.entryId, l.lineId));
+	}
+
+	/**
+	 * Remplace d'abord l'adresse courante par la même, `entryId` égal à l'écriture de la pièce (ordre canonique
+	 * de `reports-url.ts`) — la page des Rapports la traite comme un changement d'`entryId` seul, sans requête,
+	 * l'écriture étant chargée (D2) —, **puis**, ce remplacement fait, navigue vers l'écriture : le premier
+	 * *Retour* ramène à cette ligne, surlignée, le focus sur sa pièce. Les deux `goto` se suivent (`await`) : un
+	 * second `goto` lancé dans la même tâche pourrait abandonner le premier (55-1a). Sans compte filtré, l'adresse
+	 * ne peut pas porter d'écriture (`entryId` n'y vaut rien) : pas de remplacement.
+	 */
+	async function openEntry(entryId: number, href: string): Promise<void> {
+		const current = page.url.search.replace(/^\?/, '');
+		const p = parseReportUrl(
+			new URLSearchParams(current),
+			fiscalYears.map((f) => f.id),
+		);
+		if (p.tab === 'general-ledger') {
+			const search = buildReportSearch({ ...p, tab: 'general-ledger', entryId });
+			if (search !== current) {
+				try {
+					await goto(`${page.url.pathname}?${search}`, { replaceState: true, keepFocus: true, noScroll: true });
+				} catch {
+					// Un remplacement manqué n'empêche pas d'ouvrir l'écriture.
+				}
+			}
+		}
+		// Revue de code P1 de la 56-5 (R1-6) — l'appelant jette la promesse (`void`) : une navigation rejetée est
+		// tracée ici, sans rejet non géré (même trace que `errorMessageOf`).
+		try {
+			await goto(href);
+		} catch (err) {
+			console.error('[GeneralLedgerView.openEntry]', err);
+		}
+	}
+
+	/** Les classes d'une ligne surlignée (`<tr>`), ou rien. */
+	function rowClass(l: LedgerLine): string {
+		if (l.entryId !== highlightEntryId) return '';
+		return faded ? HIGHLIGHT_CLASSES.row : HIGHLIGHT_CLASSES.rowInitial;
+	}
+
+	// ----- Story 56-1 (D11, AC-12) — charger les lignes précédentes ou suivantes ------------------------
+
+	/** La section dont un chargement est en vol (un à la fois). */
+	let loadingAccount = $state<number | null>(null);
+
+	/**
+	 * Un clic sur « Charger » : le bouton garde le focus (`aria-disabled`, jamais `disabled`, qui le lui
+	 * ferait perdre) ; s'il disparaît, tout étant chargé, le focus va à la première ligne chargée. Un seul
+	 * chargement à la fois : pendant qu'il court, TOUS les boutons « Charger » portent `aria-disabled` (R1-5).
+	 */
+	async function loadMore(s: LedgerSection, direction: LoadDirection): Promise<void> {
+		if (!onLoadMore || loadingAccount !== null) return;
+		const before = new Set(s.lines.map((l) => l.lineId));
+		const accountId = s.accountId;
+		loadingAccount = accountId;
+		try {
+			await onLoadMore(accountId, direction);
+		} finally {
+			loadingAccount = null;
+		}
+		await tick();
+		const button = root?.querySelector<HTMLElement>(
+			`[data-testid="ledger-load-${direction}-${accountId}"]`,
+		);
+		if (button) {
+			button.focus();
+			return;
+		}
+		const section = dto.sections.find((x) => x.accountId === accountId);
+		const first = section?.lines.find((l) => !before.has(l.lineId));
+		if (first) {
+			root
+				?.querySelector<HTMLElement>(`tr[data-line-id="${first.lineId}"]`)
+				?.focus({ preventScroll: true });
+		}
+	}
 
 	// Story 55-2 (AC-5, D8) — le titre d'une section n'est un lien que si le rapport en rend plusieurs : un
 	// lien vers le compte qu'on lit déjà n'apprend rien.
@@ -240,7 +403,23 @@
 	</tr>
 {/snippet}
 
-<section class="space-y-6" data-testid="general-ledger">
+{#snippet loadButton(s: LedgerSection, direction: LoadDirection, count: number)}
+	<button
+		type="button"
+		class="m-2 rounded border border-border px-3 py-1 text-xs aria-disabled:opacity-50"
+		aria-disabled={loadingAccount !== null ? 'true' : undefined}
+		onclick={() => loadMore(s, direction)}
+		data-testid="ledger-load-{direction}-{s.accountId}"
+	>
+		{#if direction === 'previous'}
+			{i18nMsg('reports-ledger-load-previous', `Charger les ${count} précédentes`, { count })}
+		{:else}
+			{i18nMsg('reports-ledger-load-next', `Charger les ${count} suivantes`, { count })}
+		{/if}
+	</button>
+{/snippet}
+
+<section class="space-y-6" data-testid="general-ledger" bind:this={root}>
 	<!-- Story 55-1a (AC-17) — la période réelle de la réponse, et l'exercice dont elle est l'entier ou une partie. -->
 	<header>
 		<ReportPeriodHeading from={dto.period.from} to={dto.period.to} {fiscalYears} />
@@ -249,6 +428,19 @@
 	{#if dto.sections.length === 0}
 		<p class="rounded bg-blue-50 p-4 text-blue-900" role="status">
 			{i18nMsg('reports-ledger-empty', 'Aucun compte à afficher sur cette période.')}
+		</p>
+	{:else if highlightEntryId !== null && !highlightShown}
+		<!-- Story 56-1 (AC-6) — l'écriture demandée n'a aucune ligne parmi les lignes chargées : avec la fenêtre
+		     autour de l'écriture (D11), elle n'a pas de ligne sur ce compte dans la période. -->
+		<p
+			class="rounded bg-amber-50 p-3 text-sm text-amber-900"
+			role="status"
+			data-testid="ledger-entry-not-shown"
+		>
+			{i18nMsg(
+				'reports-ledger-entry-not-shown-absent',
+				"L'écriture demandée n'a pas de ligne sur ce compte dans cette période.",
+			)}
 		</p>
 	{/if}
 
@@ -264,6 +456,13 @@
 						linked={titleLinked}
 					/></span
 				>
+				<AccountInfo
+					accountId={s.accountId}
+					number={s.accountNumber}
+					name={s.accountName}
+					date={dto.period.to}
+					testId="account-info-{s.accountNumber}"
+				/>
 				<span class="font-semibold">{s.accountName}</span>
 				{#if s.currency}
 					<span
@@ -302,6 +501,9 @@
 				{/if}
 			</header>
 
+			{#if onLoadMore && previousCount(s) > 0}
+				{@render loadButton(s, 'previous', previousCount(s))}
+			{/if}
 			<table class="w-full border-collapse text-sm">
 				<thead>
 					<tr class="border-b text-left">
@@ -324,12 +526,33 @@
 
 					{#each s.lines as l, idx (l.lineId)}
 						{@const brk = breakBefore(s, idx)}
+						{@const hl = l.entryId === highlightEntryId}
 						{#if brk}
 							{@render fyBreak(brk, s.currency)}
 						{/if}
-						<tr class="border-b last:border-b-0">
-							<td class="px-2 py-1 whitespace-nowrap">{formatSwissDate(l.entryDate)}</td>
-							<td class="px-2 py-1 font-mono">{piece(s, l)}</td>
+						<!-- Story 56-1 (AC-4, AC-5) — une ligne de l'écriture surlignée : fond, bordure gauche, `aria-current`,
+						     et `data-scroll-target` (la vue la centre ; le module de Retour n'applique pas sa position). -->
+						<tr
+							class="border-b last:border-b-0 {rowClass(l)}"
+							aria-current={hl ? 'true' : undefined}
+							data-testid={hl ? 'ledger-line-highlighted' : undefined}
+							data-scroll-target={hl ? '' : undefined}
+							data-line-id={l.lineId}
+							tabindex="-1"
+						>
+							<td class="px-2 py-1 whitespace-nowrap {hl ? HIGHLIGHT_CLASSES.firstCell : ''}"
+								>{formatSwissDate(l.entryDate)}</td
+							>
+							<!-- Story 56-5 (AC-2 BE2, AC-8) — la pièce ouvre l'écriture sur cette ligne. -->
+							<td class="px-2 py-1 font-mono"
+								><EntryLink
+									entryId={l.entryId}
+									label={piece(s, l)}
+									lineId={l.lineId}
+									testId="ledger-piece-link-{l.lineId}"
+									onclick={(e) => onPieceClick(e, l)}
+								/></td
+							>
 							<td class="px-2 py-1">{l.journal}</td>
 							<td class="px-2 py-1">{l.description}</td>
 							{#if hasDocuments}
@@ -362,8 +585,15 @@
 						</tr>
 						{#if s.currency}
 							<!-- Story 37-4 (AC-2) — seconde ligne, en devise du compte. -->
-							<tr class="border-b text-xs text-gray-600" data-testid="ledger-fx-{l.lineId}">
-								<td class="px-2 pb-1" colspan={indexOf('description')}></td>
+							<tr
+								class="border-b text-xs text-gray-600 {rowClass(l)}"
+								aria-current={hl ? 'true' : undefined}
+								data-testid="ledger-fx-{l.lineId}"
+							>
+								<td
+									class="px-2 pb-1 {hl ? HIGHLIGHT_CLASSES.firstCell : ''}"
+									colspan={indexOf('description')}
+								></td>
 								<td class="px-2 pb-1 font-mono" colspan={COLUMN_COUNT - indexOf('description')}
 									>{fxMovement(s.currency, l)}</td
 								>
@@ -393,7 +623,7 @@
 					{/each}
 				</tbody>
 				<tfoot>
-					<tr class="border-t">
+					<tr class="border-t border-text-muted">
 						<td class="px-2 py-1" colspan={MOVEMENTS_LABEL_SPAN}>
 							{i18nMsg('reports-ledger-movements-total', 'Total des mouvements')}
 							{#if s.currency}
@@ -410,7 +640,7 @@
 						<td class="px-2 py-1 text-right font-mono">{fmt(s.totalCredit)}</td>
 						{#each { length: AFTER_MOVEMENTS }, i (i)}<td class="px-2 py-1"></td>{/each}
 					</tr>
-					<tr class="border-t font-semibold">
+					<tr class="border-t border-text-muted font-semibold">
 						<td class="px-2 py-1" colspan={BALANCE_LABEL_SPAN}>
 							{i18nMsg('reports-ledger-closing', 'Solde de clôture')}
 							{@render fxBalance(s.currency, s.closingCurrency, 'ledger-closing-fx')}
@@ -423,12 +653,25 @@
 				</tfoot>
 			</table>
 
-			{#if s.lines.length < s.lineCount}
-				<p class="border-t bg-amber-50 px-3 py-2 text-xs text-amber-900" role="note">
+			<!-- Story 56-1 (D11, AC-12) — la limite des 500 lignes est levée : la fenêtre se dit, et les lignes
+			     suivantes se chargent (l'avis de troncature d'avant est retiré). -->
+			{#if onLoadMore && nextCount(s) > 0}
+				{@render loadButton(s, 'next', nextCount(s))}
+			{/if}
+			{#if showsWindowRange(s)}
+				<p
+					class="border-t px-3 py-2 text-xs text-gray-600"
+					role="status"
+					data-testid="ledger-window-range-{s.accountId}"
+				>
 					{i18nMsg(
-						'reports-ledger-truncated',
-						`Seules les ${s.lines.length} premières lignes sur ${s.lineCount} sont affichées. L'export les contient toutes.`,
-						{ shown: s.lines.length, total: s.lineCount },
+						'reports-ledger-window-range',
+						`Lignes ${(s.offset ?? 0) + (s.lines.length > 0 ? 1 : 0)} à ${(s.offset ?? 0) + s.lines.length} sur ${s.lineCount}`,
+						{
+							first: (s.offset ?? 0) + (s.lines.length > 0 ? 1 : 0),
+							last: (s.offset ?? 0) + s.lines.length,
+							total: s.lineCount,
+						},
 					)}
 				</p>
 			{/if}

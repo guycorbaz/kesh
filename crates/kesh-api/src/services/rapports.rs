@@ -29,14 +29,16 @@ use kesh_report::groupes::{
     ArbreComptes, AvecGroupes, LigneBalanceGroupee, NIVEAU_MAX, NiveauDetail, OptionsGroupes,
     PositionSousTotal, SectionsBilan, SectionsResultat,
 };
+use kesh_report::presentation::{present_balance_sheet, present_income_statement};
 use kesh_report::project_report::{ProjectPeriodMode, resolve_scope};
 use kesh_report::{
-    AgedReceivables, BalanceSheet, GeneralLedger, HomepageSummary, IncomeStatement, JournalReport,
-    LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT, ProjectExpensesReport, ProjectReportScope,
-    ProjectReturnReport, ReportPeriod, TrialBalance, VatReport, generate_aged_receivables,
-    generate_balance_sheet, generate_general_ledger, generate_homepage_summary,
-    generate_income_statement, generate_journal_report, generate_project_expenses,
-    generate_project_return, generate_trial_balance, generate_vat_report,
+    AccountSummary, AgedReceivables, BalanceSheet, FiscalYearChoice, GeneralLedger,
+    HomepageSummary, IncomeStatement, JournalReport, LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT,
+    ProjectExpensesReport, ProjectReportScope, ProjectReturnReport, ReportPeriod, TrialBalance,
+    VatReport, generate_account_summary, generate_aged_receivables, generate_balance_sheet,
+    generate_general_ledger, generate_homepage_summary_for, generate_income_statement,
+    generate_journal_report, generate_project_expenses, generate_project_return,
+    generate_trial_balance, generate_vat_report,
 };
 
 use crate::errors::AppError;
@@ -397,6 +399,10 @@ pub struct DemandeGrandLivre {
     /// Lignes par compte (affichage seulement ; défaut et plafond
     /// `MAX_LEDGER_LIMIT`). L'export n'a jamais de borne.
     pub limit: Option<i64>,
+    /// Story 56-1 (D11) — l'écriture autour de laquelle rendre la page
+    /// (affichage seulement ; voir `LedgerOptions::focus_entry_id`). L'export
+    /// l'ignore.
+    pub focus_entry_id: Option<i64>,
 }
 
 /// Mode de période d'un rapport de projet.
@@ -806,11 +812,15 @@ pub async fn bilan_par_groupes<U: Usage>(
     acces.exiger(EXIGENCES_BILAN.pour(&usage))?;
     validate_fiscal_year_id(demande.fiscal_year_id)?;
     let period = resoudre_periode(acces, lecture, &demande).await?;
-    let bilan = generate_balance_sheet(lecture.pool(), acces.company_id(), &period).await?;
-    // Point d'insertion prévu de la présentation miroir de l'Epic 47 (Story
-    // 47-3, pas encore dans cette base) : elle s'appliquera ici, au bilan brut,
-    // **avant** le regroupement (AC-9, décision de Guy « miroir puis groupes ») ;
-    // les groupes se calculeront alors sur les sections présentées.
+    let brut = generate_balance_sheet(lecture.pool(), acces.company_id(), &period).await?;
+    // Toujours présenté (Story 47-3, R6) ; liens lus sans instantané commun avec
+    // les soldes : un lien modifié entre les deux ne change qu'une présentation.
+    let liens = accounts::mirror_links(lecture.pool(), acces.company_id()).await?;
+    // La présentation miroir s'applique au bilan brut **avant** le regroupement
+    // (Story 46-1 AC-9, fiche 47-3 § *Recâblage*, « miroir puis groupes ») : les
+    // groupes se calculent sur les sections présentées, et la ligne d'un miroir
+    // entre dans le groupe du miroir.
+    let bilan = present_balance_sheet(brut, &liens);
     let contenu = match groupes {
         None => AvecGroupes::sans_groupes(bilan),
         Some(g) => AvecGroupes::bilan(bilan, &arbre_des_comptes(acces, lecture).await?, &g.options),
@@ -842,9 +852,11 @@ pub async fn compte_de_resultat_par_groupes<U: Usage>(
     acces.exiger(EXIGENCES_COMPTE_DE_RESULTAT.pour(&usage))?;
     validate_fiscal_year_id(demande.fiscal_year_id)?;
     let period = resoudre_periode(acces, lecture, &demande).await?;
-    let resultat = generate_income_statement(lecture.pool(), acces.company_id(), &period).await?;
-    // Point d'insertion prévu de la présentation miroir de l'Epic 47 (Story
-    // 47-3, pas encore dans cette base), avant le regroupement (AC-9).
+    let brut = generate_income_statement(lecture.pool(), acces.company_id(), &period).await?;
+    let liens = accounts::mirror_links(lecture.pool(), acces.company_id()).await?;
+    // Présentation miroir avant le regroupement (Story 46-1 AC-9, fiche 47-3
+    // § *Recâblage*) : les groupes se calculent sur les sections présentées.
+    let resultat = present_income_statement(brut, &liens);
     let contenu = match groupes {
         None => AvecGroupes::sans_groupes(resultat),
         Some(g) => AvecGroupes::compte_de_resultat(
@@ -930,8 +942,8 @@ pub async fn tva<U: Usage>(
 
 /// Le grand livre — deux régimes : l'affichage lit `offset` et borne `limit`
 /// (défaut et plafond `MAX_LEDGER_LIMIT`) ; l'export rend le livre **entier**
-/// (`offset` 0, aucune borne) : un export tronqué n'aurait aucune valeur
-/// probante.
+/// (`offset` 0, aucune borne, `focus_entry_id` ignoré) : un export tronqué
+/// n'aurait aucune valeur probante.
 pub async fn grand_livre<U: Usage>(
     acces: &ContexteAcces,
     lecture: &Lecture,
@@ -941,20 +953,22 @@ pub async fn grand_livre<U: Usage>(
     acces.exiger(EXIGENCES_GRAND_LIVRE.pour(&usage))?;
     let period = LedgerPeriod::new(demande.from, demande.to)?;
     let account_ids = parse_ledger_account_ids(demande.account_ids.as_deref())?;
-    let (offset, limit) = match usage.format_export() {
+    let (offset, limit, focus_entry_id) = match usage.format_export() {
         // Écran : le défaut est le plafond.
         None => (
             demande.offset.unwrap_or(0),
             Some(demande.limit.unwrap_or(MAX_LEDGER_LIMIT)),
+            demande.focus_entry_id,
         ),
-        // Export : `None` = aucune borne.
-        Some(_) => (0, None),
+        // Export : `None` = aucune borne, ni fenêtre (le livre entier).
+        Some(_) => (0, None, None),
     };
     let options = LedgerOptions {
         account_ids,
         include_zero: demande.include_zero,
         offset,
         limit,
+        focus_entry_id,
     };
     let contenu =
         generate_general_ledger(lecture.pool(), acces.company_id(), &period, &options).await?;
@@ -1099,8 +1113,11 @@ pub const EXIGENCE_SYNTHESE_ACCUEIL: Exigence = Exigence {
     portee_mcp: None,
 };
 
-/// La synthèse des graphiques de l'accueil (Story 33-3a, #918), pour l'exercice
-/// ouvert à la date du jour.
+/// La synthèse des graphiques de l'accueil (Story 33-3a, #918) : sans paramètre,
+/// l'exercice ouvert à la date du jour ; avec `fiscal_year_id`, cet exercice (clos
+/// ou non, passé ou à venir ; `404` s'il est inconnu ou d'une autre société) ; avec
+/// `default_fiscal_year`, celui du jour (clos ou non), sinon le dernier terminé
+/// (Story 95-5, #1951). Les deux ensemble : `400`.
 ///
 /// Une lecture **sans trace**, qui rend directement (règle R5) : l'accueil se
 /// charge à chaque visite, une trace par visite noierait le journal, et les trois
@@ -1110,10 +1127,57 @@ pub const EXIGENCE_SYNTHESE_ACCUEIL: Exigence = Exigence {
 pub async fn synthese_accueil(
     acces: &ContexteAcces,
     lecture: &Lecture,
+    fiscal_year_id: Option<i64>,
+    default_fiscal_year: bool,
 ) -> Result<HomepageSummary, AppError> {
     acces.exiger(EXIGENCE_SYNTHESE_ACCUEIL)?;
+    // Les refus d'abord, avant toute lecture : deux demandes d'exercice qui se
+    // contredisent ne se tranchent pas, et un identifiant ≤ 0 est une erreur de forme.
+    let choice = match (fiscal_year_id, default_fiscal_year) {
+        (Some(_), true) => {
+            return Err(AppError::Validation(
+                "defaultFiscalYear=true et fiscalYearId s'excluent".into(),
+            ));
+        }
+        (Some(id), false) => {
+            validate_fiscal_year_id(id)?;
+            FiscalYearChoice::ById(id)
+        }
+        (None, true) => FiscalYearChoice::Default,
+        (None, false) => FiscalYearChoice::OpenCovering,
+    };
     let today = lecture.aujourd_hui();
-    Ok(generate_homepage_summary(lecture.pool(), acces.company_id(), today).await?)
+    Ok(generate_homepage_summary_for(lecture.pool(), acces.company_id(), today, choice).await?)
+}
+
+/// Exigence de [`resume_compte`] : tous rôles (les droits des rapports) ;
+/// jamais servie au MCP (Story 74-4a, D6 : ouvrir un outil est une décision à
+/// part, comme pour la synthèse de l'accueil).
+pub const EXIGENCE_RESUME_COMPTE: Exigence = Exigence {
+    role_api: Role::Consultation,
+    portee_mcp: None,
+};
+
+/// Le résumé d'un compte à une date, pour la bulle d'information « i » (Story
+/// 74-4a) : nom, solde d'ouverture de l'exercice en cours à la date, solde à la
+/// date, cinq derniers mouvements ([`kesh_report::account_summary`]).
+///
+/// Une lecture **sans trace**, qui rend directement (règle R5), sur le
+/// précédent de [`synthese_accueil`] : une bulle s'ouvre d'un clic, une trace
+/// par bulle noierait le journal ; le grand livre qu'elle ouvre trace, lui. Sans
+/// `date`, la date du jour à Zurich (horloge de la `Lecture`). Compte inconnu ou
+/// d'une autre société : `404`.
+pub async fn resume_compte(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    account_id: i64,
+    date: Option<NaiveDate>,
+) -> Result<AccountSummary, AppError> {
+    acces.exiger(EXIGENCE_RESUME_COMPTE)?;
+    let date = date.unwrap_or_else(|| lecture.aujourd_hui());
+    generate_account_summary(lecture.pool(), acces.company_id(), account_id, date)
+        .await?
+        .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))
 }
 
 // ===========================================================================

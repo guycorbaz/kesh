@@ -40,13 +40,19 @@
 		 * par le DOM.
 		 */
 		onDraftChange?: (unresolved: boolean) => void;
+		/**
+		 * Story 71-4 (#1232) — l'`id` du champ de saisie, pour que le `<label for>` du
+		 * parent le désigne. Distinct des ids ARIA internes (`$props.id()` ci-dessous).
+		 */
+		id?: string;
 	};
 	let {
 		selected,
 		onSelect,
 		placeholder = 'Rechercher un contact…',
 		keepDraftOnBlur = false,
-		onDraftChange = undefined
+		onDraftChange = undefined,
+		id = undefined
 	}: Props = $props();
 
 	// ID unique par instance pour le pattern combobox ARIA (les IDs doivent
@@ -305,6 +311,7 @@
 <div class="relative">
 	<Input
 		bind:ref={inputEl}
+		{id}
 		type="text"
 		value={query}
 		oninput={onInput}

@@ -14,6 +14,16 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		fallback.replace(/\{ \$(\w+) \}/g, (_: string, k: string) => String(args?.[k] ?? '')),
 }));
 
+// Story 74-4a (AC-11) — un utilisateur connecté : la bulle « i » se rend ; sa lecture est simulée.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { userId: '1', username: 'a', role: 'Consultation' } },
+}));
+const api = vi.hoisted(() => ({ getAccountSummary: vi.fn() }));
+vi.mock('./reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('./reports.api')>();
+	return { ...orig, getAccountSummary: api.getAccountSummary };
+});
+
 import GeneralLedgerView from './GeneralLedgerView.svelte';
 import type { GeneralLedgerDto, LedgerLine, LedgerSection } from './reports.types';
 
@@ -192,11 +202,12 @@ describe('GeneralLedgerView', () => {
 		expect(txt).toContain('Exercice 2026/12');
 	});
 
-	it('avertit quand la page rendue ne contient pas toutes les lignes', () => {
-		const { container } = render(GeneralLedgerView, {
-			dto: dto({ sections: [section({ lineCount: 812 })] }),
+	it('dit la fenêtre quand la page rendue ne contient pas toutes les lignes (Story 56-1, D11)', () => {
+		const { getByTestId } = render(GeneralLedgerView, {
+			dto: dto({ sections: [section({ lineCount: 812, offset: 0 })] }),
 		});
-		expect(container.textContent).toContain('812');
+		// Story 56-1 (AC-12) — l'avis de troncature est remplacé par le texte de la fenêtre et les boutons.
+		expect(getByTestId('ledger-window-range-7').textContent).toContain('Lignes 1 à 1 sur 812');
 	});
 
 	it('rend un compte sans mouvement en disant que l’ouverture reste due', () => {
@@ -612,5 +623,20 @@ describe('GeneralLedgerView — Story 55-3b (AC-6), la colonne « Justificatifs 
 		});
 		expect(headers(container, '1020')).toHaveLength(10);
 		expect(headers(container, '6000')).toHaveLength(10);
+	});
+});
+
+describe('GeneralLedgerView — bulle « i » (74-4a, AC-11)', () => {
+	it('le compte porte sa « i » : survol = nom de la ligne, date = dto.period.to', async () => {
+		api.getAccountSummary.mockReset();
+		api.getAccountSummary.mockRejectedValue(new Error('hors sujet'));
+		const { getByTestId } = render(GeneralLedgerView, { dto: dto() });
+		const btn = getByTestId('account-info-1020');
+		expect(btn.getAttribute('title')).toBe('Banque');
+		expect(btn.getAttribute('aria-label')).toBe('Informations sur le compte 1020');
+		btn.click();
+		await new Promise((r) => setTimeout(r, 0));
+		// Mutation : date = début de la période → rouge.
+		expect(api.getAccountSummary).toHaveBeenLastCalledWith(7, '2026-12-31');
 	});
 });

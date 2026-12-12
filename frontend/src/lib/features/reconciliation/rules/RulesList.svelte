@@ -11,6 +11,7 @@
 	// libellés (le choix se fait dans `RuleFormModal`, qui ne filtre pas les comptes en devise).
 	import { deleteRule, updateRule } from './rules.api';
 	import type { ReconciliationRule } from './rules.types';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 
 	interface Props {
 		rules: ReconciliationRule[];
@@ -178,7 +179,16 @@
 						{/each}
 					</td>
 					<td class="py-2 pr-4 font-mono text-xs">{r.matchValue}</td>
-					<td class="py-2 pr-4">{accountLabel(r.counterpartyAccountId)}</td>
+					<!-- Story 56-3 (AC-4, R9) — la contrepartie ouvre son grand livre, exercice en cours ; `#id`
+					     (contrepartie archivée, absente de la liste chargée) est lié aussi (D3). -->
+					<td class="py-2 pr-4"
+						><AccountLink
+							accountId={r.counterpartyAccountId}
+							label={accountLabel(r.counterpartyAccountId)}
+							at={{ today: true }}
+							testId="rule-counterparty-link-{r.id}"
+						/></td
+					>
 					<td class="py-2 pr-4">{r.priority}</td>
 					<td class="py-2 pr-4">{r.appliedCount}</td>
 					<td class="py-2 pr-4">

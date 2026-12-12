@@ -51,6 +51,35 @@ describe('historique des rappels — dates (v0171)', () => {
 	});
 });
 
+// Story 67-1b (#401, D30) — le bouton « Annuler ce rappel », pour qui peut annuler, sur une
+// ligne non annulée seulement.
+describe('historique des rappels — annuler un rappel (67-1b, D30)', () => {
+	it('bouton présent sur une ligne non annulée avec `canCancel`, et le clic remonte le rappel', async () => {
+		const onCancel = vi.fn();
+		const r = rappel({ id: 4, levelNumber: 2 });
+		const { getByTestId } = render(ReminderHistory, { reminders: [r], canCancel: true, onCancel });
+		getByTestId('reminder-history-cancel').click();
+		expect(onCancel).toHaveBeenCalledWith(r);
+	});
+
+	it('aucun bouton sur une ligne annulée', () => {
+		const { queryByTestId } = render(ReminderHistory, {
+			reminders: [rappel({ cancelledAt: '2026-04-20T10:00:00' })],
+			canCancel: true,
+			onCancel: vi.fn(),
+		});
+		expect(queryByTestId('reminder-history-cancel')).toBeNull();
+	});
+
+	it('aucun bouton sans `canCancel` (mutation : condition `canCancel` retirée)', () => {
+		const { queryByTestId } = render(ReminderHistory, {
+			reminders: [rappel()],
+			onCancel: vi.fn(),
+		});
+		expect(queryByTestId('reminder-history-cancel')).toBeNull();
+	});
+});
+
 // Story v0174-correctifs-3 (#889, AC-3.8, d et e) — un instant UTC du 4 novembre à 23 h 30
 // s'affiche à sa date suisse, le 5.
 describe('historique des rappels — instants à l’heure suisse (#889)', () => {

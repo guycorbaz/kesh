@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Amount } from '$lib/components/ui/amount';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { Pagination } from '$lib/components/ui/pagination';
+	import { EmptyState } from '$lib/components/ui/empty-state';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Plus, Pencil, Trash2, Eye } from '@lucide/svelte';
 	import { onMount } from 'svelte';
@@ -24,6 +29,7 @@
 		SortDirection,
 	} from '$lib/features/invoices/invoices.types';
 	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
+	import { invoiceStatusTone } from '$lib/features/invoices/invoice-status-tone';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DunningPausedBadge from '$lib/features/invoices/DunningPausedBadge.svelte';
 	// Story 58-4 (#339) : la page entière passe par i18nMsg (balisage, attributs, `<title>`,
@@ -63,7 +69,9 @@
 	let deleteError = $state('');
 
 	const VALID_STATUS: InvoiceStatus[] = ['draft', 'validated', 'cancelled'];
-	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'TotalAmount', 'ContactName', 'CreatedAt'];
+	// Story 90-1 (#1874) : la colonne montre le TTC et trie sur lui ; un favori
+	// `?sortBy=TotalAmount` (l'ancien tri sur le HT) retombe sur le tri par défaut.
+	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'TotalTtc', 'ContactName', 'CreatedAt'];
 	const VALID_SORT_DIR: SortDirection[] = ['Asc', 'Desc'];
 	const VALID_PAUSED: PausedFilter[] = ['all', 'paused', 'not-paused'];
 
@@ -170,6 +178,7 @@
 		}
 		const seq = ++loadSeq;
 		loading = true;
+		let replie = false;
 		try {
 			const res = await listInvoices({
 				search: effectiveSearch || undefined,
@@ -184,6 +193,14 @@
 				offset,
 			});
 			if (seq !== loadSeq) return;
+			// Page au-delà du total (la dernière facture de la dernière page vient d'être
+			// supprimée) : la dernière page, que `$effect` relit ; la liste n'est jamais vide.
+			const derniere = Math.floor((res.total - 1) / limit) * limit;
+			if (res.items.length === 0 && res.total > 0 && derniere < offset) {
+				replie = true;
+				offset = derniere;
+				return;
+			}
 			items = res.items;
 			total = res.total;
 		} catch (err) {
@@ -192,7 +209,8 @@
 			items = [];
 			total = 0;
 		} finally {
-			if (seq === loadSeq) loading = false;
+			// Un repli relance la lecture (`offset` a changé) : le chargement ne s'éteint pas entre deux.
+			if (seq === loadSeq && !replie) loading = false;
 		}
 	}
 
@@ -285,13 +303,14 @@
 	<title>{i18nMsg('invoices-page-title', 'Factures')} — Kesh</title>
 </svelte:head>
 
-<div class="mb-6 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold text-text">{i18nMsg('invoices-page-title', 'Factures')}</h1>
-	<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
-		<Plus class="h-4 w-4" aria-hidden="true" />
-		{i18nMsg('invoice-new-button', 'Nouvelle facture')}
-	</Button>
-</div>
+<PageHeader title={i18nMsg('invoices-page-title', 'Factures')}>
+	{#snippet actions()}
+		<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
+			<Plus class="h-4 w-4" aria-hidden="true" />
+			{i18nMsg('invoice-new-button', 'Nouvelle facture')}
+		</Button>
+	{/snippet}
+</PageHeader>
 
 <div class="mb-4 flex flex-wrap items-end gap-3">
 	<div class="flex-1 min-w-48 max-w-xs">
@@ -337,6 +356,7 @@
 	<div class="min-w-56">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-contact-filter">{i18nMsg('invoice-filter-contact-label', 'Contact')}</label>
 		<ContactPicker
+			id="invoice-contact-filter"
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;
@@ -397,7 +417,7 @@
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if items.length === 0}
-	<p class="text-sm text-text-muted">{i18nMsg('invoice-empty-list', 'Aucune facture.')}</p>
+	<EmptyState>{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
 {:else}
 	<table class="w-full border-collapse text-sm">
 		<thead>
@@ -408,8 +428,8 @@
 				</th>
 				<th class="py-2 pr-2">{i18nMsg('invoice-col-number', 'N°')}</th>
 				<th class="py-2 pr-2">{i18nMsg('invoice-col-status', 'Statut')}</th>
-				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalAmount')}>
-					{i18nMsg('invoice-col-total', 'Total')}
+				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalTtc')}>
+					{i18nMsg('invoice-col-total-ttc', 'Total TTC')}
 				</th>
 				<th class="py-2 pr-2 text-right">{i18nMsg('invoice-col-actions', 'Actions')}</th>
 			</tr>
@@ -423,14 +443,20 @@
 					<td class="py-2 pr-2">{inv.invoiceNumber ?? '—'}</td>
 					<td class="py-2 pr-2">
 						<span class="inline-flex flex-wrap items-center gap-1.5">
-							{statusLabel(inv.status)}
+							<StatusBadge
+								tone={invoiceStatusTone(inv.status)}
+								label={statusLabel(inv.status)}
+								data-testid="invoice-status-badge"
+								data-status={inv.status}
+							/>
 							{#if inv.dunningPausedAt !== null}
 								<DunningPausedBadge note={inv.dunningPausedNote} />
 							{/if}
 						</span>
 					</td>
-					<td class="py-2 pr-2 text-right font-mono">
-						{formatInvoiceTotal(inv.totalAmount)}
+					<!-- Story 90-1 (#1874) : le total TVA comprise, arrondi compris, comme la fiche. -->
+					<td class="py-2 pr-2 text-right" data-testid="invoice-row-total">
+						<Amount value={formatInvoiceTotal(inv.totalTtc)} />
 					</td>
 					<td class="flex justify-end gap-1 py-2 pr-2">
 						<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}`)}>
@@ -455,29 +481,18 @@
 			{/each}
 		</tbody>
 	</table>
-	<div class="mt-4 flex items-center justify-between text-sm text-text-muted">
-		<!-- Deux clés, choisies ici : le frontend reçoit les messages sans arguments, donc sans
-		     sélecteur de pluriel Fluent. -->
-		<span>{#if total > 1}{i18nMsg('invoice-list-count-other', '{ $count } factures', { count: total })}{:else}{i18nMsg('invoice-list-count-one', '{ $count } facture', { count: total })}{/if}</span>
-		<div class="flex gap-2">
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={offset === 0}
-				onclick={() => (offset = Math.max(0, offset - limit))}
-			>
-				{i18nMsg('common-previous', 'Précédent')}
-			</Button>
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={offset + limit >= total}
-				onclick={() => (offset = offset + limit)}
-			>
-				{i18nMsg('common-next', 'Suivant')}
-			</Button>
-		</div>
-	</div>
+	<!-- Deux clés, choisies ici : le frontend reçoit les messages sans arguments, donc sans
+	     sélecteur de pluriel Fluent. -->
+	<Pagination
+		{total}
+		{offset}
+		{limit}
+		count={total > 1
+			? i18nMsg('invoice-list-count-other', '{ $count } factures', { count: total })
+			: i18nMsg('invoice-list-count-one', '{ $count } facture', { count: total })}
+		onoffset={(o) => (offset = o)}
+		data-testid="invoice-pagination"
+	/>
 {/if}
 
 <Dialog.Root

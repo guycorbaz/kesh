@@ -78,6 +78,7 @@ async fn update_no_op_and_version_and_conflict(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: s.grace_period_days,
+            fee_income_account_id: None,
         },
     )
     .await
@@ -92,6 +93,7 @@ async fn update_no_op_and_version_and_conflict(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: s.grace_period_days + 3,
+            fee_income_account_id: None,
         },
     )
     .await
@@ -107,6 +109,7 @@ async fn update_no_op_and_version_and_conflict(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: 99,
+            fee_income_account_id: None,
         },
     )
     .await;
@@ -130,7 +133,16 @@ async fn seed_creates_three_levels_and_stamps_seeded_at(pool: MySqlPool) {
         .unwrap();
     assert_eq!(levels.len(), 3);
     assert_eq!(levels[0].level_number, 1);
-    assert_eq!(levels[2].fee_amount.to_string(), "40.00");
+    // Story 90-3 (#1876, Q1 = A) : les niveaux d'origine sont sans frais, délais 10/10/10.
+    for level in &levels {
+        assert_eq!(
+            level.fee_amount.to_string(),
+            "0.00",
+            "niveau {}",
+            level.level_number
+        );
+        assert_eq!(level.delay_days, 10);
+    }
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -210,6 +222,7 @@ async fn seed_preserves_grace_customized_before_seeding(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: 15,
+            fee_income_account_id: None,
         },
     )
     .await

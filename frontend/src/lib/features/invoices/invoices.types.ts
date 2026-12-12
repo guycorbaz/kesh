@@ -9,7 +9,18 @@
 
 import type { InvoiceSettlementCancelCode } from './settlement-cancel';
 
-export type InvoiceSortBy = 'Date' | 'DueDate' | 'TotalAmount' | 'ContactName' | 'CreatedAt';
+/**
+ * Valeurs de tri acceptées par l'API. `TotalTtc` (Story 90-1, #1874) trie sur le
+ * total TVA comprise, arrondi compris — ce que montrent la liste et l'Échéancier ;
+ * `TotalAmount` (le HT) reste accepté par l'API, mais aucune page ne l'emploie plus.
+ */
+export type InvoiceSortBy =
+	| 'Date'
+	| 'DueDate'
+	| 'TotalAmount'
+	| 'TotalTtc'
+	| 'ContactName'
+	| 'CreatedAt';
 export type SortDirection = 'Asc' | 'Desc';
 export type InvoiceStatus = 'draft' | 'validated' | 'cancelled';
 
@@ -123,6 +134,14 @@ export interface InvoiceResponse {
 	 */
 	amountSettled: string | null;
 	amountDue: string | null;
+	/**
+	 * Story 67-1b (#401) — les frais de rappel non encaissés (deux décimales,
+	 * `"0.00"` sans rappel), rendus par le **détail** de la facture seulement
+	 * (`GET /api/v1/invoices/{id}`) : absents des réponses des gestes. Cumul, par
+	 * niveau, des frais du dernier rappel non annulé, moins ce qui est encaissé.
+	 * Jamais recalculés côté client ; absents ou `null` valent zéro.
+	 */
+	unpaidReminderFees?: string | null;
 	version: number;
 	createdAt: string;
 	updatedAt: string;

@@ -72,6 +72,9 @@ use crate::routes::bank_statements_manual::MANUAL_STATEMENT_LOCK_TIMEOUT_SECS;
 /// CAMT ou CSV, aperçu et création d'un relevé saisi à la main : `409
 /// BANK_ACCOUNT_IS_PROVIDER`. Son relevé passe par sa route ; jugé sur la
 /// ligne que le pré-vol lit déjà (pool), après « archivé » et « clos ».
+/// Story 74-1 (#1468, D3, D7) : aussi au pré-vol de `GET
+/// /reconciliation/proposals`, `POST /reconciliation/manual` et `POST
+/// /reconciliation/split` (`routes/reconciliation.rs`).
 pub(crate) fn refuse_provider_account(
     account: &kesh_db::entities::BankAccount,
 ) -> Result<(), AppError> {

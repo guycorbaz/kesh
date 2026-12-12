@@ -25,8 +25,8 @@ use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
 use kesh_db::entities::{
-    Language, NewAccount, NewCompany, NewFiscalYear, NewJournalEntry, NewJournalEntryLine, NewUser,
-    OrgType, Role,
+    AccountUpdate, CurrencyChange, Language, MirrorChange, NewAccount, NewCompany, NewFiscalYear,
+    NewJournalEntry, NewJournalEntryLine, NewUser, OrgType, ParentChange, Role,
 };
 use kesh_db::repositories::{accounts, companies, fiscal_years, journal_entries, users};
 use rust_decimal::Decimal;
@@ -227,6 +227,7 @@ async fn create_acc(
             postable: true,
             currency: None,
             own_fx_accounts: None,
+            mirror_account_id: None,
         },
     )
     .await
@@ -1939,6 +1940,7 @@ async fn posting_to_a_closed_closing_account_is_refused(pool: MySqlPool) {
             postable: false, // l'etat que produit le plan livre + le backfill
             currency: None,
             own_fx_accounts: None,
+            mirror_account_id: None,
         },
     )
     .await
@@ -2019,6 +2021,7 @@ async fn a_closed_closing_account_can_be_reopened_by_its_owner(pool: MySqlPool) 
             postable: false,
             currency: None,
             own_fx_accounts: None,
+            mirror_account_id: None,
         },
     )
     .await
@@ -2778,4 +2781,924 @@ async fn s55_3a_has_documents_au_journal_et_au_grand_livre(pool: MySqlPool) {
         sections_justifiees, 2,
         "l'écriture porte le booléen dans ses deux sections (1000 et 4000)"
     );
+}
+
+// ============================================================
+// Story 56-1 (D11) — la fenêtre autour d'une écriture : `focusEntryId`
+// ============================================================
+
+/// Lignes du compte de frais du jeu de la fenêtre (R-3 de la 56-1 : au moins 650
+/// pour que l'écriture du rang 400 rende une page pleine de 500 lignes).
+const FENETRE_ECRITURES: usize = 700;
+
+/// Le jeu de la fenêtre : `setup_full`, plus un compte de frais 6000 portant
+/// [`FENETRE_ECRITURES`] écritures d'une ligne de 1.00 au débit, et UNE écriture
+/// à deux lignes sur 6000 (1.00 + 1.00), au milieu de l'exercice.
+///
+/// ⚠️ Les écritures sont créées dans l'ordre **inverse** de leur date : l'ordre
+/// des identifiants (`jel.id`) contredit ainsi l'ordre du grand livre, et un rang
+/// lu dans un autre ordre que celui de `fetch_lines` donnerait un autre décalage.
+/// Rend le contexte, l'identifiant du compte et celui de l'écriture à deux lignes.
+async fn setup_fenetre(pool: &MySqlPool) -> (Ctx, i64, i64) {
+    let ctx = setup_full(pool, "co_fenetre", Role::Comptable).await;
+    let frais = create_acc(
+        pool,
+        ctx.user_id,
+        ctx.company_id,
+        "6000",
+        "Frais",
+        AccountType::Expense,
+    )
+    .await;
+    let debut = NaiveDate::from_ymd_opt(2026, 7, 1).unwrap();
+    // Deux écritures par jour : 350 jours, dans l'exercice (365).
+    for k in (0..FENETRE_ECRITURES).rev() {
+        post_entry(
+            pool,
+            ctx.user_id,
+            ctx.fy_id,
+            ctx.company_id,
+            debut + chrono::Days::new((k / 2) as u64),
+            Journal::OD,
+            &format!("Frais {k}"),
+            frais,
+            ctx.acc_1000_asset,
+            dec!(1.00),
+        )
+        .await;
+    }
+    let double = journal_entries::create(
+        pool,
+        ctx.fy_id,
+        Acteur::utilisateur(ctx.user_id),
+        NewJournalEntry {
+            company_id: ctx.company_id,
+            entry_date: NaiveDate::from_ymd_opt(2027, 2, 15).unwrap(),
+            journal: Journal::OD,
+            description: "Frais en deux lignes".into(),
+            project_id: None,
+            lines: [
+                (frais, dec!(1.00), Decimal::ZERO),
+                (frais, dec!(1.00), Decimal::ZERO),
+            ]
+            .into_iter()
+            .chain([(ctx.acc_1000_asset, Decimal::ZERO, dec!(2.00))])
+            .map(|(account_id, debit, credit)| NewJournalEntryLine {
+                account_id,
+                debit,
+                credit,
+                project_id: None,
+                foreign: None,
+            })
+            .collect(),
+        },
+    )
+    .await
+    .unwrap()
+    .entry
+    .id;
+    (ctx, frais, double)
+}
+
+/// `GET /api/v1/reports/general-ledger` de l'exercice du jeu, avec `extra`.
+async fn grand_livre_json(app: &TestApp, ctx: &Ctx, extra: &str) -> Value {
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/reports/general-ledger?from=2026-07-01&to=2027-06-30{extra}"
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "{extra}");
+    resp.json().await.unwrap()
+}
+
+/// Les identifiants d'écriture des lignes du compte, dans l'ordre du grand livre,
+/// lus par deux pages d'affichage (`offset` 0 et 500) : la vérité de l'ordre,
+/// indépendante de la requête de rang.
+async fn ordre_du_compte(app: &TestApp, ctx: &Ctx, compte: i64) -> Vec<i64> {
+    let mut ids = Vec::new();
+    for offset in [0, 500] {
+        let body =
+            grand_livre_json(app, ctx, &format!("&accountIds={compte}&offset={offset}")).await;
+        for l in body["sections"][0]["lines"].as_array().unwrap() {
+            ids.push(l["entryId"].as_i64().unwrap());
+        }
+    }
+    ids
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn general_ledger_focus_window_starts_250_lines_before_entry(pool: MySqlPool) {
+    let (ctx, frais, _) = setup_fenetre(&pool).await;
+    let app = spawn_app(pool).await;
+    let ordre = ordre_du_compte(&app, &ctx, frais).await;
+    assert_eq!(
+        ordre.len(),
+        FENETRE_ECRITURES + 2,
+        "toutes les lignes de 6000"
+    );
+
+    // Rang 400 : décalage 150, page pleine de 500 lignes (R-3).
+    let cible = ordre[400];
+    assert_ne!(ordre[399], cible, "l'écriture visée n'a qu'une ligne");
+    let body = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={frais}&focusEntryId={cible}"),
+    )
+    .await;
+    let s = &body["sections"][0];
+    assert_eq!(s["offset"], 150, "décalage = rang 400 − 250");
+    let lignes = s["lines"].as_array().unwrap();
+    assert_eq!(lignes.len(), 500, "page pleine");
+    assert_eq!(
+        lignes[0]["entryId"].as_i64().unwrap(),
+        ordre[150],
+        "première ligne au rang 150"
+    );
+    assert_eq!(
+        lignes[250]["entryId"].as_i64().unwrap(),
+        cible,
+        "l'écriture au rang 250 de la page"
+    );
+    // AC-S4 : le solde progressif part de l'ouverture (0) plus les 150 lignes
+    // sautées, toutes de 1.00 (l'écriture à deux lignes est au-delà du rang 150).
+    let solde: Decimal = lignes[0]["runningBalance"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(solde, dec!(151.00), "ouverture + 150 sautées + la ligne");
+    assert_eq!(
+        s["lineCount"],
+        (FENETRE_ECRITURES + 2) as i64,
+        "lineCount inchangé"
+    );
+    // Les mêmes chiffres qu'avec `offset=150` demandé à la main.
+    let manuel = grand_livre_json(&app, &ctx, &format!("&accountIds={frais}&offset=150")).await;
+    assert_eq!(body, manuel, "la fenêtre ne fait que choisir l'offset");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn general_ledger_focus_window_near_start_and_two_lines(pool: MySqlPool) {
+    let (ctx, frais, double) = setup_fenetre(&pool).await;
+    let app = spawn_app(pool).await;
+    let ordre = ordre_du_compte(&app, &ctx, frais).await;
+
+    // Rang 100 : le décalage ne descend pas sous 0.
+    let body = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={frais}&focusEntryId={}", ordre[100]),
+    )
+    .await;
+    assert_eq!(body["sections"][0]["offset"], 0, "rang 100 → offset 0");
+
+    // L'écriture à deux lignes : le rang de sa PREMIÈRE ligne.
+    let p = ordre.iter().position(|e| *e == double).unwrap() as i64;
+    assert_eq!(ordre[p as usize + 1], double, "deux lignes consécutives");
+    assert!(p > 251, "assez loin du début pour que le rang compte ({p})");
+    let body = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={frais}&focusEntryId={double}"),
+    )
+    .await;
+    assert_eq!(
+        body["sections"][0]["offset"],
+        p - 250,
+        "rang de la première ligne − 250"
+    );
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn general_ledger_focus_ignored_when_not_applicable(pool: MySqlPool) {
+    let ctx = setup_full(&pool, "co_focus_ignore", Role::Comptable).await;
+    let app = spawn_app(pool).await;
+    let compte = ctx.acc_2000_liab;
+    // Les deux écritures de 2000 (E1, E3) ; E2 n'a pas de ligne sur 2000.
+    let base = grand_livre_json(&app, &ctx, &format!("&accountIds={compte}")).await;
+    let lignes = base["sections"][0]["lines"].as_array().unwrap();
+    assert_eq!(lignes.len(), 2);
+    let e3 = lignes[1]["entryId"].as_i64().unwrap();
+    let toutes = grand_livre_json(&app, &ctx, "").await;
+    let e2 = toutes["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["accountId"] == ctx.acc_4000_revenue)
+        .unwrap()["lines"][0]["entryId"]
+        .as_i64()
+        .unwrap();
+
+    // Écriture absente du compte : l'offset demandé s'applique.
+    let b = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={compte}&focusEntryId={e2}&offset=1"),
+    )
+    .await;
+    assert_eq!(b["sections"][0]["offset"], 1, "absente : offset demandé");
+    assert_eq!(b["sections"][0]["lines"].as_array().unwrap().len(), 1);
+
+    // Deux comptes demandés : ignoré.
+    let b = grand_livre_json(
+        &app,
+        &ctx,
+        &format!(
+            "&accountIds={compte},{}&focusEntryId={e3}&offset=1",
+            ctx.acc_1090_archived
+        ),
+    )
+    .await;
+    for s in b["sections"].as_array().unwrap() {
+        assert_eq!(s["offset"], 1, "deux comptes : offset demandé, {s}");
+    }
+
+    // `focusEntryId=0` (et négatif) : ignoré.
+    for v in ["0", "-4"] {
+        let b = grand_livre_json(
+            &app,
+            &ctx,
+            &format!("&accountIds={compte}&focusEntryId={v}&offset=1"),
+        )
+        .await;
+        assert_eq!(b["sections"][0]["offset"], 1, "focusEntryId={v} ignoré");
+    }
+
+    // Sans focus : chaque section porte `offset`, 0 par défaut.
+    for s in toutes["sections"].as_array().unwrap() {
+        assert_eq!(s["offset"], 0, "{s}");
+    }
+    // Avec un focus présent (E3 rang 1 → max(0, 1 − 250) = 0) : 0.
+    let b = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={compte}&focusEntryId={e3}&offset=1"),
+    )
+    .await;
+    assert_eq!(
+        b["sections"][0]["offset"], 0,
+        "présente : la fenêtre remplace l'offset demandé"
+    );
+
+    // L'export ignore `focusEntryId` : CSV identique.
+    let csv = |q: String| {
+        let app = &app;
+        let jwt = ctx.jwt.clone();
+        async move {
+            app.client
+                .get(app.url(&format!(
+                    "/api/v1/reports/general-ledger/export?format=csv&from=2026-07-01&to=2027-06-30{q}"
+                )))
+                .bearer_auth(jwt)
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap()
+        }
+    };
+    let sans = csv(format!("&accountIds={compte}")).await;
+    let avec = csv(format!("&accountIds={compte}&focusEntryId={e3}")).await;
+    assert!(!sans.is_empty());
+    assert_eq!(sans, avec, "export inchangé");
+}
+
+// ============================================================
+// Story 47-3, AC-10 et AC-11 — l'exemple chiffré des comptes miroirs
+// ============================================================
+
+// exemple-presentation:debut
+/// Les montants de l'exemple chiffré du fichier d'epic (sans signe ni apostrophe),
+/// que le manuel reprend : la garde G27 de la 47-4 les lit entre ces marqueurs.
+const EXEMPLE_PRESENTATION: [&str; 14] = [
+    "13700.00", "11700.00", "3800.00", "1800.00", "9900.00", "8200.00", "1200.00", "800.00",
+    "2000.00", "1750.00", "300.00", "250.00", "50.00", "1700.00",
+];
+// exemple-presentation:fin
+
+async fn get_json(app: &TestApp, jwt: &str, path: &str, fy_id: i64) -> Value {
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/reports/{path}?fiscalYearId={fy_id}")))
+        .bearer_auth(jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "{path}");
+    resp.json().await.unwrap()
+}
+
+fn dec_of(v: &Value) -> Decimal {
+    v.as_str()
+        .unwrap_or_else(|| panic!("montant absent : {v}"))
+        .parse()
+        .unwrap()
+}
+
+/// `(numéro, solde)` des lignes d'une section, dans l'ordre rendu.
+fn lignes_de(section: &Value) -> Vec<(String, Decimal)> {
+    section
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["accountNumber"].as_str().unwrap().to_string(),
+                dec_of(&l["balance"]),
+            )
+        })
+        .collect()
+}
+
+/// Le solde de la ligne `numero` d'un côté de la balance.
+fn solde_de(rows: &Value, numero: &str) -> Decimal {
+    let r = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["accountNumber"] == numero)
+        .unwrap_or_else(|| panic!("{numero} absent de la balance"));
+    dec_of(&r["closingBalance"])
+}
+
+/// L'exemple chiffré monté (Story 47-3, AC-10) : société, exercice, plan PME
+/// livré, comptes de l'exemple **sans parent**, miroirs posés, écritures.
+struct ExempleMiroir {
+    user_id: i64,
+    company_id: i64,
+    fy_id: i64,
+    /// Identifiant d'un compte par son numéro (plan livré et comptes créés).
+    ids: std::collections::HashMap<String, i64>,
+}
+
+impl ExempleMiroir {
+    fn id(&self, numero: &str) -> i64 {
+        self.ids[numero]
+    }
+}
+
+async fn monter_exemple_miroir(pool: &MySqlPool) -> ExempleMiroir {
+    let pool = pool.clone();
+    let company_id = create_company(&pool, "co_miroir").await;
+    let user_id = create_user(&pool, "miroir_user", Role::Comptable, company_id).await;
+    let fy_id = create_fy(
+        &pool,
+        user_id,
+        company_id,
+        "FY2026",
+        NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2027, 6, 30).unwrap(),
+    )
+    .await;
+    // Le plan PME livré ; les comptes de l'exemple se créent, sans compte parent.
+    let chart = kesh_core::chart_of_accounts::load_chart("pme").unwrap();
+    let created = accounts::bulk_create_from_chart(&pool, company_id, &chart, "fr")
+        .await
+        .unwrap();
+    let id_of = |n: &str| created.iter().find(|a| a.number == n).unwrap().id;
+    let nouveau = |number: &str, name: &str, t: AccountType, postable: bool, mirror| {
+        let pool = pool.clone();
+        let (number, name) = (number.to_string(), name.to_string());
+        async move {
+            accounts::create(
+                &pool,
+                user_id,
+                NewAccount {
+                    company_id,
+                    number,
+                    name,
+                    account_type: t,
+                    parent_id: None,
+                    role: None,
+                    postable,
+                    currency: None,
+                    own_fx_accounts: None,
+                    mirror_account_id: mirror,
+                },
+            )
+            .await
+            .unwrap()
+            .id
+        }
+    };
+    let m6900 = nouveau(
+        "6900.1",
+        "Pertes de change",
+        AccountType::Expense,
+        false,
+        None,
+    )
+    .await;
+    let m1040 = nouveau(
+        "1040.1",
+        "Créances AVS/AI/APG",
+        AccountType::Asset,
+        false,
+        None,
+    )
+    .await;
+    let m2100 = nouveau(
+        "2100.1",
+        "Découvert bancaire",
+        AccountType::Liability,
+        false,
+        None,
+    )
+    .await;
+    let a6950 = nouveau(
+        "6950.1",
+        "Gains de change",
+        AccountType::Revenue,
+        true,
+        Some(m6900),
+    )
+    .await;
+    for (source, mirror) in [(id_of("1020"), m2100), (id_of("2270"), m1040)] {
+        let a = accounts::find_by_id(&pool, source).await.unwrap().unwrap();
+        let changes = AccountUpdate {
+            name: a.name.clone(),
+            account_type: a.account_type,
+            role: a.role,
+            postable: a.postable,
+            currency: CurrencyChange::Unchanged,
+            own_fx_accounts: Default::default(),
+            mirror: MirrorChange::Set(mirror),
+            parent: Default::default(),
+        };
+        accounts::update(&pool, source, a.version, user_id, changes, true)
+            .await
+            .unwrap();
+    }
+
+    // Écritures, chacune contre 2800 « Capital social ».
+    let capital = id_of("2800");
+    let date = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
+    // (compte, au débit ?, montant)
+    let ecritures: [(i64, bool, Decimal); 8] = [
+        (id_of("1000"), true, dec!(500.00)),
+        (id_of("1010"), true, dec!(12000.00)),
+        (id_of("1020"), false, dec!(800.00)),
+        (id_of("2000"), false, dec!(3000.00)),
+        (id_of("2270"), true, dec!(1200.00)),
+        (id_of("3200"), false, dec!(2000.00)),
+        (id_of("6900"), true, dec!(50.00)),
+        (a6950, true, dec!(250.00)),
+    ];
+    for (compte, au_debit, montant) in ecritures {
+        let (d, c) = if au_debit {
+            (compte, capital)
+        } else {
+            (capital, compte)
+        };
+        post_entry(
+            &pool,
+            user_id,
+            fy_id,
+            company_id,
+            date,
+            Journal::OD,
+            "Exemple",
+            d,
+            c,
+            montant,
+        )
+        .await;
+    }
+    let mut ids: std::collections::HashMap<String, i64> =
+        created.iter().map(|a| (a.number.clone(), a.id)).collect();
+    for (n, id) in [
+        ("6900.1", m6900),
+        ("1040.1", m1040),
+        ("2100.1", m2100),
+        ("6950.1", a6950),
+    ] {
+        ids.insert(n.to_string(), id);
+    }
+    ExempleMiroir {
+        user_id,
+        company_id,
+        fy_id,
+        ids,
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn mirror_example_is_replayed_by_the_reports(pool: MySqlPool) {
+    let ex = monter_exemple_miroir(&pool).await;
+    let (user_id, company_id, fy_id) = (ex.user_id, ex.company_id, ex.fy_id);
+
+    let jwt = forge_jwt(user_id, role_str(Role::Comptable), company_id);
+    let app = spawn_app(pool.clone()).await;
+    let ecritures_avant: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM journal_entries), (SELECT COUNT(*) FROM journal_entry_lines)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // AC-11 — balance et grand livre lus AVANT les rapports présentés, relus après.
+    let grand_livre = |app: &TestApp, jwt: &str| {
+        let url = app.url("/api/v1/reports/general-ledger?from=2026-07-01&to=2027-06-30");
+        let (client, jwt) = (app.client.clone(), jwt.to_string());
+        async move {
+            let r = client.get(url).bearer_auth(jwt).send().await.unwrap();
+            assert_eq!(r.status(), 200, "general-ledger");
+            r.json::<Value>().await.unwrap()
+        }
+    };
+    let balance_avant = get_json(&app, &jwt, "trial-balance", fy_id).await;
+    let livre_avant = grand_livre(&app, &jwt).await;
+
+    let bilan = get_json(&app, &jwt, "balance-sheet", fy_id).await;
+    let resultat = get_json(&app, &jwt, "income-statement", fy_id).await;
+    let balance = get_json(&app, &jwt, "trial-balance", fy_id).await;
+
+    // Balance : les soldes réels, inchangés (côté naturel du compte).
+    assert_eq!(solde_de(&balance["rows"], "1020"), dec!(-800.00));
+    assert_eq!(solde_de(&balance["rows"], "2270"), dec!(-1200.00));
+    assert_eq!(solde_de(&balance["rows"], "6950.1"), dec!(-250.00));
+    assert!(
+        balance["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r.get("mirrorOf").is_none()),
+        "la balance ne porte aucun champ de miroir"
+    );
+
+    // Bilan présenté.
+    let actif = lignes_de(&bilan["assets"]);
+    let passif = lignes_de(&bilan["liabilities"]);
+    assert_eq!(
+        actif,
+        [
+            ("1000".to_string(), dec!(500.00)),
+            ("1010".to_string(), dec!(12000.00)),
+            ("1040.1".to_string(), dec!(1200.00)),
+        ]
+    );
+    assert_eq!(
+        passif,
+        [
+            ("2000".to_string(), dec!(3000.00)),
+            ("2100.1".to_string(), dec!(800.00))
+        ]
+    );
+    assert_eq!(dec_of(&bilan["totalAssets"]), dec!(13700.00));
+    assert_eq!(dec_of(&bilan["totalLiabilities"]), dec!(3800.00));
+    assert_eq!(dec_of(&bilan["totalEquity"]), dec!(8200.00));
+    assert_eq!(dec_of(&bilan["equityResult"]), dec!(1700.00));
+    assert_eq!(
+        dec_of(&bilan["totalEquity"]) + dec_of(&bilan["equityResult"]),
+        dec!(9900.00)
+    );
+    assert_eq!(bilan["equationHolds"], true);
+    let miroir_actif = &bilan["assets"][2];
+    assert_eq!(miroir_actif["mirrorOf"][0]["accountNumber"], "2270");
+    assert_eq!(
+        dec_of(&miroir_actif["mirrorOf"][0]["balance"]),
+        dec!(-1200.00)
+    );
+    assert!(
+        miroir_actif.get("currency").is_none()
+            && miroir_actif.get("role").is_none_or(Value::is_null)
+    );
+    let miroir_passif = &bilan["liabilities"][1];
+    assert_eq!(miroir_passif["mirrorOf"][0]["accountNumber"], "1020");
+    assert_eq!(
+        dec_of(&miroir_passif["mirrorOf"][0]["balance"]),
+        dec!(-800.00)
+    );
+    assert!(
+        bilan["assets"][0].get("mirrorOf").is_none(),
+        "omis hors miroir"
+    );
+
+    // Les totaux bruts, recomposés depuis la balance (soldes réels).
+    let brut_actif: Decimal = balance["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["accountType"] == "Asset")
+        .map(|r| dec_of(&r["closingBalance"]))
+        .sum();
+    assert_eq!(brut_actif, dec!(11700.00));
+    let brut_passif: Decimal = ["2000", "2270"]
+        .iter()
+        .map(|n| solde_de(&balance["rows"], n))
+        .sum();
+    assert_eq!(brut_passif, dec!(1800.00));
+
+    // Compte de résultat présenté.
+    assert_eq!(dec_of(&resultat["totalRevenues"]), dec!(2000.00));
+    assert_eq!(dec_of(&resultat["totalExpenses"]), dec!(300.00));
+    assert_eq!(dec_of(&resultat["netResult"]), dec!(1700.00));
+    assert_eq!(
+        lignes_de(&resultat["revenues"]),
+        [("3200".to_string(), dec!(2000.00))]
+    );
+    assert_eq!(
+        lignes_de(&resultat["expenses"]),
+        [
+            ("6900".to_string(), dec!(50.00)),
+            ("6900.1".to_string(), dec!(250.00))
+        ]
+    );
+    assert_eq!(
+        resultat["expenses"][1]["mirrorOf"][0]["accountNumber"],
+        "6950.1"
+    );
+    assert_eq!(
+        dec_of(&resultat["expenses"][1]["mirrorOf"][0]["balance"]),
+        dec!(-250.00)
+    );
+    // Produits et charges bruts : 2000 − 250 et 50.
+    let brut_produits = dec_of(&resultat["totalRevenues"]) + solde_de(&balance["rows"], "6950.1");
+    assert_eq!(brut_produits, dec!(1750.00));
+    assert_eq!(dec_of(&resultat["expenses"][0]["balance"]), dec!(50.00));
+
+    // Les quatorze montants de l'exemple, chacun rendu par un des calculs ci-dessus.
+    let mut tous: Vec<Decimal> = vec![
+        dec_of(&bilan["totalAssets"]),
+        brut_actif,
+        dec_of(&bilan["totalLiabilities"]),
+        brut_passif,
+        dec_of(&bilan["totalEquity"]) + dec_of(&bilan["equityResult"]),
+        dec_of(&bilan["totalEquity"]),
+        actif[2].1,
+        passif[1].1,
+        dec_of(&resultat["totalRevenues"]),
+        brut_produits,
+        dec_of(&resultat["totalExpenses"]),
+        solde_de(&balance["rows"], "6950.1").abs(),
+        dec_of(&resultat["expenses"][0]["balance"]),
+        dec_of(&bilan["equityResult"]),
+    ];
+    tous.sort();
+    let mut attendus: Vec<Decimal> = EXEMPLE_PRESENTATION
+        .iter()
+        .map(|m| m.parse().unwrap())
+        .collect();
+    attendus.sort();
+    assert_eq!(tous, attendus, "les quatorze montants de l'exemple");
+
+    // AC-11 — générer les rapports n'a rien écrit.
+    let ecritures_apres: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM journal_entries), (SELECT COUNT(*) FROM journal_entry_lines)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ecritures_avant, ecritures_apres);
+    assert_eq!(balance_avant, balance, "balance identique avant et après");
+    let balance2 = get_json(&app, &jwt, "trial-balance", fy_id).await;
+    let livre_apres = grand_livre(&app, &jwt).await;
+    assert_eq!(balance_avant, balance2, "balance identique avant et après");
+    assert_eq!(
+        livre_avant, livre_apres,
+        "grand livre identique avant et après"
+    );
+
+    // Sonde négative : une écriture modifiée (équilibrée) entre deux lectures doit se voir aux deux rapports.
+    sqlx::query(
+        "UPDATE journal_entry_lines SET debit = IF(debit > 0, debit + 1, debit), credit = IF(credit > 0, credit + 1, credit) \
+         WHERE entry_id = (SELECT MIN(id) FROM journal_entries)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_ne!(
+        balance_avant,
+        get_json(&app, &jwt, "trial-balance", fy_id).await,
+        "la sonde doit voir la ligne modifiée (balance)"
+    );
+    assert_ne!(
+        livre_avant,
+        grand_livre(&app, &jwt).await,
+        "la sonde doit voir la ligne modifiée (grand livre)"
+    );
+}
+
+// ============================================================
+// Revue d'intégration P1 de l'Epic 47 (M-2) — le recâblage avec l'Epic 46
+// (fiche 47-3, § Recâblage, point 5 ; fichier d'epic 47, point e)
+// ============================================================
+
+/// GET d'un rapport de l'exemple, avec la requête `suite` après `fiscalYearId`.
+async fn get_exemple(app: &TestApp, jwt: &str, path: &str, fy_id: i64, suite: &str) -> Value {
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/reports/{path}?fiscalYearId={fy_id}{suite}"
+        )))
+        .bearer_auth(jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "{path}{suite}");
+    resp.json().await.unwrap()
+}
+
+/// Les sections du bilan et du compte de résultat, avec leur total.
+const SECTIONS_BILAN: [(&str, &str); 3] = [
+    ("assets", "totalAssets"),
+    ("liabilities", "totalLiabilities"),
+    ("equity", "totalEquity"),
+];
+const SECTIONS_RESULTAT: [(&str, &str); 2] =
+    [("revenues", "totalRevenues"), ("expenses", "totalExpenses")];
+
+/// Contrôles d'une réponse groupée d'un rapport à miroirs, contre la même
+/// réponse sans paramètre (`plat`) :
+///
+/// - le rapport à plat est inchangé (NFR-46-1 : présentation identique) ;
+/// - NFR-46-2 **en présenté** : dans chaque section, la somme des lignes de
+///   profondeur 1 (sous-totaux exclus) égale le total de section ;
+/// - aucune ligne groupée pour une source (`sources`) : son solde est sous son
+///   miroir ;
+/// - chaque miroir de `miroirs` (`(miroir, source, montant)`, racines dans
+///   l'exemple, donc visibles à tout niveau) a **une** ligne `account` qui porte
+///   son montant présenté et `mirrorOf` vers sa source ; aucune autre ligne ne
+///   porte `mirrorOf` (H-1).
+fn controler_miroirs_groupes(
+    corps: &Value,
+    plat: &Value,
+    sections: &[(&str, &str)],
+    sources: &[&str],
+    miroirs: &[(&str, &str, Decimal)],
+    cas: &str,
+) {
+    let mut sans_groupes = corps.clone();
+    let objet = sans_groupes.as_object_mut().unwrap();
+    objet.remove("grouping");
+    objet.remove("groupedRows");
+    assert_eq!(&sans_groupes, plat, "{cas} : rapport à plat inchangé");
+    let mut avec_mention = Vec::new();
+    for (section, total) in sections {
+        let lignes = lignes_groupees(corps, section);
+        assert_eq!(
+            somme_profondeur_1(lignes),
+            dec_of(&corps[*total]),
+            "{cas} : NFR-46-2, section {section}"
+        );
+        for l in lignes {
+            let numero = l["accountNumber"].as_str().unwrap();
+            assert!(
+                !sources.contains(&numero),
+                "{cas} : la source {numero} a une ligne en {section}"
+            );
+            if l.get("mirrorOf").is_some() {
+                avec_mention.push((numero.to_string(), l.clone()));
+            }
+        }
+    }
+    assert_eq!(
+        avec_mention.len(),
+        miroirs.len(),
+        "{cas} : lignes à `mirrorOf` {avec_mention:?}"
+    );
+    for (miroir, source, montant) in miroirs {
+        let (_, l) = avec_mention
+            .iter()
+            .find(|(n, _)| n == miroir)
+            .unwrap_or_else(|| panic!("{cas} : {miroir} sans `mirrorOf`"));
+        assert_eq!(l["kind"], "account", "{cas} : {l}");
+        assert_eq!(dec_of(&l["balance"]), *montant, "{cas} : {l}");
+        assert_eq!(l["mirrorOf"][0]["accountNumber"], *source, "{cas} : {l}");
+        assert_eq!(l["mirrorOf"].as_array().unwrap().len(), 1, "{cas} : {l}");
+    }
+}
+
+/// Fiche 47-3, § Recâblage, point 5 — l'exemple chiffré se rejoue à chaque
+/// niveau de détail et aux deux places du sous-total, sur le bilan et le compte
+/// de résultat : rapport à plat identique, NFR-46-2 en présenté, sources
+/// absentes des groupes, `mirrorOf` sur la ligne groupée du miroir (H-1).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn mirror_example_is_replayed_at_every_detail_level(pool: MySqlPool) {
+    let ex = monter_exemple_miroir(&pool).await;
+    let jwt = forge_jwt(ex.user_id, role_str(Role::Comptable), ex.company_id);
+    let app = spawn_app(pool.clone()).await;
+    let bilan = get_exemple(&app, &jwt, "balance-sheet", ex.fy_id, "").await;
+    let resultat = get_exemple(&app, &jwt, "income-statement", ex.fy_id, "").await;
+    assert_eq!(dec_of(&bilan["totalAssets"]), dec!(13700.00));
+    assert_eq!(dec_of(&bilan["totalLiabilities"]), dec!(3800.00));
+    assert_eq!(dec_of(&resultat["totalExpenses"]), dec!(300.00));
+    let mut vus = 0;
+    for niveau in ["1", "2", "all"] {
+        for position in ["header", "footer"] {
+            let suite = format!("&detailLevel={niveau}&subtotalPosition={position}");
+            let corps = get_exemple(&app, &jwt, "balance-sheet", ex.fy_id, &suite).await;
+            controler_miroirs_groupes(
+                &corps,
+                &bilan,
+                &SECTIONS_BILAN,
+                &["1020", "2270"],
+                &[
+                    ("1040.1", "2270", dec!(1200.00)),
+                    ("2100.1", "1020", dec!(800.00)),
+                ],
+                &format!("bilan {suite}"),
+            );
+            let corps = get_exemple(&app, &jwt, "income-statement", ex.fy_id, &suite).await;
+            controler_miroirs_groupes(
+                &corps,
+                &resultat,
+                &SECTIONS_RESULTAT,
+                &["6950.1"],
+                &[("6900.1", "6950.1", dec!(250.00))],
+                &format!("résultat {suite}"),
+            );
+            vus += 1;
+        }
+    }
+    assert_eq!(vus, 6, "trois niveaux × deux places");
+}
+
+/// Fichier d'epic 47, point e — un miroir rangé sous un groupe d'un **autre
+/// type** est admis ; à la fusion avec l'Epic 46, le groupe reçoit des
+/// descendants dans deux sections et se dissout avec ses ancêtres (46-1, AC-4),
+/// totaux justes. Sonde : avant le rangement, `1` et `10` sont des groupes de
+/// l'actif.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_mirror_under_a_group_of_another_type_dissolves_it_and_its_ancestors(pool: MySqlPool) {
+    let ex = monter_exemple_miroir(&pool).await;
+    let jwt = forge_jwt(ex.user_id, role_str(Role::Comptable), ex.company_id);
+    let app = spawn_app(pool.clone()).await;
+    let groupes_actif = |corps: &Value| -> Vec<String> {
+        lignes_groupees(corps, "assets")
+            .iter()
+            .filter(|l| l["kind"] == "group")
+            .map(|l| l["accountNumber"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let suite = "&detailLevel=all";
+    let avant = get_exemple(&app, &jwt, "balance-sheet", ex.fy_id, suite).await;
+    let g = groupes_actif(&avant);
+    assert!(
+        g.contains(&"1".to_string()) && g.contains(&"10".to_string()),
+        "sonde : {g:?}"
+    );
+
+    // 2100.1 (passif, miroir de 1020) rangé sous `10 Actifs circulants`.
+    let m = accounts::find_by_id(&pool, ex.id("2100.1"))
+        .await
+        .unwrap()
+        .unwrap();
+    accounts::update(
+        &pool,
+        m.id,
+        m.version,
+        ex.user_id,
+        AccountUpdate {
+            name: m.name.clone(),
+            account_type: m.account_type,
+            role: m.role,
+            postable: m.postable,
+            currency: CurrencyChange::Unchanged,
+            own_fx_accounts: Default::default(),
+            mirror: MirrorChange::Unchanged,
+            parent: ParentChange::Under(ex.id("10")),
+        },
+        true,
+    )
+    .await
+    .expect("un miroir se range sous un groupe d'un autre type");
+
+    let plat = get_exemple(&app, &jwt, "balance-sheet", ex.fy_id, "").await;
+    assert_eq!(dec_of(&plat["totalAssets"]), dec!(13700.00));
+    assert_eq!(dec_of(&plat["totalLiabilities"]), dec!(3800.00));
+    for suite in ["&detailLevel=all", "&detailLevel=1&subtotalPosition=footer"] {
+        let corps = get_exemple(&app, &jwt, "balance-sheet", ex.fy_id, suite).await;
+        let g = groupes_actif(&corps);
+        assert!(
+            !g.contains(&"1".to_string()) && !g.contains(&"10".to_string()),
+            "{suite} : `10` et son ancêtre `1` dissous : {g:?}"
+        );
+        controler_miroirs_groupes(
+            &corps,
+            &plat,
+            &SECTIONS_BILAN,
+            &["1020", "2270"],
+            &[
+                ("1040.1", "2270", dec!(1200.00)),
+                ("2100.1", "1020", dec!(800.00)),
+            ],
+            &format!("dissolution {suite}"),
+        );
+        // Les comptes de `10` remontent en racines de l'actif.
+        let actif = forme(lignes_groupees(&corps, "assets"));
+        for n in ["1000", "1010"] {
+            assert!(actif.contains(&f("account", n, 1)), "{suite} : {actif:?}");
+        }
+        assert!(
+            forme(lignes_groupees(&corps, "liabilities")).contains(&f("account", "2100.1", 1)),
+            "{suite}"
+        );
+    }
 }

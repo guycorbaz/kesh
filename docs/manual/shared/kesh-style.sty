@@ -22,6 +22,7 @@
 \RequirePackage{parskip}
 \RequirePackage{booktabs}
 \RequirePackage{tabularx}
+\RequirePackage{xltabular}
 \RequirePackage{array}
 \RequirePackage{colortbl}
 \RequirePackage{hyperref}
@@ -29,6 +30,7 @@
 \RequirePackage{listings}
 \RequirePackage{setspace}
 \RequirePackage{afterpage}
+\RequirePackage{needspace}
 
 % Icônes textuelles simples (compatibles toutes polices, look minimaliste moderne)
 % Remplace fontawesome5 (non disponible par défaut sur tous les TeX Live)
@@ -56,6 +58,8 @@
 % de glyphe dans TeX Gyre Heros et ne s'imprimait pas (Story 32-1c, #714). Sans argument, la
 % macro avale l'espace qui la suit : s'écrit `\keshAttention\ Texte` ou `\keshAttention{}`.
 \newcommand{\keshAttention}{\faExclamationTriangle}
+% Titre de l'encadré `keshtip` ; un document dans une autre langue le redéfinit.
+\newcommand{\keshTitreAstuce}{Astuce}
 \providecommand{\faClock}{\textbf{[time]}}
 \providecommand{\faRocket}{\textbf{→}}
 \providecommand{\faGithub}{\textbf{[GH]}}
@@ -69,9 +73,9 @@
 %% Variables produit (à mettre à jour à chaque release)
 %%─────────────────────────────────────────────────────────────────────────────
 
-\providecommand{\keshVersion}{0.22.0}
-\providecommand{\keshReleaseDate}{2026-11-30}
-\providecommand{\keshTargetRelease}{v0.22}
+\providecommand{\keshVersion}{0.26.1}
+\providecommand{\keshReleaseDate}{2026-12-15}
+\providecommand{\keshTargetRelease}{v0.26}
 \providecommand{\keshAuthor}{Équipe Kesh}
 \providecommand{\keshWebsite}{https://github.com/guycorbaz/kesh}
 
@@ -84,6 +88,10 @@
 \definecolor{keshSuccess}{HTML}{16A34A}        % success green
 \definecolor{keshError}{HTML}{DC2626}          % error red
 \definecolor{keshWarning}{HTML}{D97706}        % warning amber
+% Titre des encadrés « Attention » sur fond blanc : D97706 n'y atteint que 3,19:1 ;
+% B45309 (amber-700) atteint 5,02:1, au-dessus du seuil de 4,5:1 (#1782). Le cadre
+% et le fond gardent keshWarning.
+\definecolor{keshWarningText}{HTML}{B45309}    % warning amber, texte
 \definecolor{keshInfo}{HTML}{0EA5E9}           % info sky
 \definecolor{keshText}{HTML}{1E293B}           % main text (slate-800)
 \definecolor{keshTextMuted}{HTML}{64748B}      % muted text (slate-500)
@@ -288,7 +296,7 @@
     arc=2pt,
     fonttitle=\sffamily\bfseries,
     coltitle=keshSuccess,
-    title=\faLightbulb\ Astuce,
+    title=\faLightbulb\ \keshTitreAstuce,
     attach boxed title to top left={xshift=10pt, yshift=-2pt},
     boxed title style={colback=white, colframe=keshSuccess},
     top=14pt,
@@ -307,7 +315,7 @@
     leftrule=4pt,
     arc=2pt,
     fonttitle=\sffamily\bfseries,
-    coltitle=keshWarning,
+    coltitle=keshWarningText,
     title=\faExclamationTriangle\ Attention,
     attach boxed title to top left={xshift=10pt, yshift=-2pt},
     boxed title style={colback=white, colframe=keshWarning},
@@ -363,6 +371,120 @@
     itemsep=0.2em,
     parsep=0pt
 }
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Gabarit de section en trois parties (docs/manual/guide-de-redaction.md, § 5)
+%%─────────────────────────────────────────────────────────────────────────────
+%
+% Un concept par \subsection, puis ses trois parties, dans cet ordre :
+%   \keshconcept       (a) ce que c'est, à quoi il sert, ce que Kesh fait ;
+%   \keshmiseenoeuvre  (b) les étapes, en environnement keshetapes ;
+%   \keshregles        (c) les refus, bornes, messages et droits.
+% Hors d'un chapitre en trois parties, les intertitres sont des \subsubsection* :
+% non numérotés, hors de la table des matières et des signets ; dans un tel chapitre,
+% des titres en début de ligne (voir \keshdebuttroisparties ci-dessous). Un chapitre réécrit n'emploie plus de \subsubsection
+% numéroté ni de \paragraph. Exemple complet : shared/gabarit-section.tex.
+% Les intitulés se redéfinissent par langue (\renewcommand{\keshtitreconcept}{…}).
+\newcommand{\keshtitreconcept}{Ce que c'est}
+\newcommand{\keshtitremiseenoeuvre}{Comment faire}
+\newcommand{\keshtitreregles}{Règles et limites}
+\newcommand{\keshconcept}{\subsubsection*{\keshtitreconcept}}
+\newcommand{\keshmiseenoeuvre}{\subsubsection*{\keshtitremiseenoeuvre}}
+\newcommand{\keshregles}{\subsubsection*{\keshtitreregles}}
+
+% Titre isolé en bas de page (revue de code P2 de la 77-1a, M5) : dans un chapitre
+% en trois parties, le titre d'une \subsection restait seul en bas de page, son
+% « Ce que c'est » passant à la page suivante. \keshdebuttroisparties, placé après
+% le \section du chapitre, fait précéder chaque \subsection d'un \Needspace : la
+% sous-section commence à la page suivante s'il ne reste pas la place du titre,
+% de l'intertitre et de deux lignes. \keshfintroisparties, placé avant le \section
+% suivant, rend la \subsection d'origine : les chapitres non réécrits ne changent pas.
+%
+% Mise en page compacte (passe de concision de la 77-1a, 2026-12-02), entre
+% \keshdebuttroisparties et \keshfintroisparties seulement :
+%   - les trois intertitres deviennent des titres en début de ligne (\paragraph*
+%     en gras, suivi du texte sur la même ligne), au lieu d'un titre sur sa ligne ;
+%     « Ce que c'est » suit le titre de la \subsection sans espace de plus ;
+%     « Comment faire » et « Règles et limites » sont précédés d'un \Needspace :
+%     ils passent à la page suivante s'il ne reste pas trois lignes ;
+%   - les listes itemize (niveau 1) et keshetapes sont resserrées.
+% \keshfintroisparties rend le \paragraph, les intertitres et les espacements
+% d'origine : les autres chapitres ne changent pas.
+\newcommand{\kesh@paragraphecompact}{%
+    \titleformat{\paragraph}[runin]
+        {\sffamily\bfseries\color{keshPrimary}}
+        {}{0em}{}%
+    \titlespacing*{\paragraph}{0pt}{0.5em plus 0.2em minus 0.1em}{0.6em}%
+}
+\newcommand{\kesh@paragrapheorigine}{%
+    \titleformat{\paragraph}[runin]
+        {\sffamily\large\bfseries\color{keshPrimaryLight}}
+        {}{0em}{}
+        [\hspace{0.3em}]%
+    \titlespacing*{\paragraph}{0pt}{3.25ex plus 1ex minus .2ex}{1em}%
+}
+% #1 : topsep, #2 : itemsep, pour itemize (niveau 1) et keshetapes.
+\newcommand{\kesh@espacementlistes}[2]{%
+    \setlist*[itemize,1]{topsep=#1, itemsep=#2}%
+    \setlist*[keshetapes]{topsep=#1, itemsep=#2}%
+}
+\newcommand{\keshdebuttroisparties}{%
+    \let\kesh@subsectionorigine\subsection
+    \renewcommand{\subsection}{\Needspace{6\baselineskip}\kesh@subsectionorigine}%
+    \kesh@paragraphecompact
+    \renewcommand{\keshconcept}{\paragraph*{\keshtitreconcept}}%
+    \renewcommand{\keshmiseenoeuvre}{\Needspace{3\baselineskip}\paragraph*{\keshtitremiseenoeuvre}}%
+    \renewcommand{\keshregles}{\Needspace{3\baselineskip}\paragraph*{\keshtitreregles}}%
+    \kesh@espacementlistes{0.15em}{0pt}%
+}
+\newcommand{\keshfintroisparties}{%
+    \let\subsection\kesh@subsectionorigine
+    \kesh@paragrapheorigine
+    \renewcommand{\keshconcept}{\subsubsection*{\keshtitreconcept}}%
+    \renewcommand{\keshmiseenoeuvre}{\subsubsection*{\keshtitremiseenoeuvre}}%
+    \renewcommand{\keshregles}{\subsubsection*{\keshtitreregles}}%
+    \kesh@espacementlistes{0.4em}{0.2em}%
+}
+
+% keshrefus — les refus voisins d'une partie « Règles et limites », en tableau à
+% trois colonnes (guide, point 15). Une ligne par refus, terminée par \\ et son
+% marqueur % R###. Les intitulés se redéfinissent par langue.
+\newcommand{\keshtitrerefus}{Kesh refuse…}
+\newcommand{\keshtitrepourquoi}{Pourquoi}
+\newcommand{\keshtitrequefaire}{Que faire}
+% Le tableau se coupe d'une page à l'autre (xltabular), en-tête répété : un long
+% tableau ne laisse pas de blanc en bas de page.
+\newenvironment{keshrefus}{%
+    \setlength{\LTpre}{0.3em}\setlength{\LTpost}{0.3em}%
+    \renewcommand{\arraystretch}{1.15}%
+    \xltabular{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \keshtableheader{\keshtitrerefus} & \keshtableheader{\keshtitrepourquoi} & \keshtableheader{\keshtitrequefaire} \\
+    \midrule
+    \endhead
+}{%
+    \bottomrule
+    \endxltabular
+}
+
+% keshetapes — les étapes d'une procédure : liste numérotée, une action par étape,
+% 20 mots au plus. Elle n'hérite pas de \setlist[enumerate,1] : son style est
+% recopié ici.
+\newlist{keshetapes}{enumerate}{1}
+\setlist[keshetapes]{
+    label=\color{keshPrimary}\bfseries\arabic*.,
+    leftmargin=*,
+    topsep=0.4em,
+    itemsep=0.2em,
+    parsep=0pt
+}
+
+% \keshterme{terme}{définition}{termes à éviter} — une entrée du glossaire
+% comptable, dans un environnement description. Le PDF n'imprime que le terme et
+% sa définition ; la troisième colonne (termes séparés par « ; ») est lue par
+% scripts/langage-clair.py (commande glossaire). Elle ne porte aucun terme qu'une
+% garde de textes_coherents.rs interdit (G2, G4, G5, G20, G25, G26).
+\newcommand{\keshterme}[3]{\item[{#1}] #2}
 
 %%─────────────────────────────────────────────────────────────────────────────
 %% Tableaux — style moderne sans bordures lourdes

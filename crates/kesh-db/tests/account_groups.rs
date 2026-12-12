@@ -10,7 +10,8 @@
 
 use kesh_db::entities::account::{
     Account, AccountType, AccountUpdate, CurrencyChange, GroupKind, GroupMember, GroupProposal,
-    MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, NewAccount, OwnFxAccountsChange, ParentChange,
+    MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, MirrorChange, NewAccount, OwnFxAccountsChange,
+    ParentChange,
 };
 use kesh_db::errors::{AccountGroupReason, DbError, GroupStepError};
 use kesh_db::repositories::accounts;
@@ -221,6 +222,7 @@ async fn ranger(
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Under(parent),
+            mirror: MirrorChange::Unchanged,
         },
         false,
     )
@@ -340,6 +342,7 @@ async fn membre_retype_depuis_l_apercu_rend_409_et_non_mixed_types(pool: MySqlPo
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Unchanged,
+            mirror: MirrorChange::Unchanged,
         },
         false,
     )
@@ -1067,6 +1070,146 @@ async fn compte_de_frais_partage_ne_devient_pas_groupe(pool: MySqlPool) {
     assert!(!lire(&pool, frais).await.postable);
 }
 
+/// Story 94-6 (#1705, D4 a) — `attach` : un groupe existant (il a déjà un sous-compte actif)
+/// qui est le compte du plan d'un compte bancaire refuse le rattachement d'un membre ;
+/// l'étape porte le compte du **membre** (`GroupStepError::at(i, Some(m.id), e)`), rien
+/// n'est écrit. Le refus vient d'`update_in_tx`, le même chemin que `reuse` : M8 (sauter
+/// `guard_parent_change_in_tx` dans `update_in_tx`) rougit ce test **et** les tests de
+/// `reuse` et du `PUT` (rouge partagé, aucun appel de garde propre à `Attach`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn rattacher_a_un_compte_d_un_compte_bancaire_refuse_1705(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let lie_id = compte(&pool, &s, "102", None).await;
+    let _deja = compte(&pool, &s, "1021", Some(lie_id)).await;
+    let membre_libre = compte(&pool, &s, "1022", None).await;
+    let banque = banque_liee(&pool, &s, "Banque Test", lie_id).await;
+    // Montage : le groupe a bien un sous-compte actif (sans quoi `notAGroup`), le membre n'est
+    // pas déjà dessous (sans quoi no-op sans refus), et le lien bancaire est posé.
+    assert!(
+        !lire(&pool, lie_id).await.postable,
+        "le compte est un groupe"
+    );
+    assert_eq!(lire(&pool, membre_libre).await.parent_id, None);
+    let lies: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM bank_accounts WHERE journal_account_id = ?")
+            .bind(lie_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(lies, 1);
+    let avant = etat(&pool, &s).await;
+
+    let e = appliquer(
+        &pool,
+        &s,
+        &[rattacher(lie_id, membres(&pool, &[membre_libre]).await)],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!((e.group_index, e.account_id), (Some(0), Some(membre_libre)));
+    assert_eq!(
+        lie(&e.source),
+        (lie_id, "102".into(), banque, "Banque Test".into())
+    );
+    assert_eq!(etat(&pool, &s).await, avant, "rien n'est écrit");
+    assert_eq!(lire(&pool, membre_libre).await.parent_id, None);
+}
+
+/// Story 94-6 (#1705, D4 b) — le compte du plan désigné par un compte bancaire **archivé**,
+/// puis **clos**, reste refusé en parent (il peut être désarchivé ou rouvert ; consigne du
+/// mainteneur). M9 (`archived = FALSE` dans la requête) rougit le premier cas, M9b
+/// (`closed_on IS NULL`) le second.
+#[sqlx::test(migrations = "./test-schema")]
+async fn compte_du_plan_d_un_compte_bancaire_archive_ou_clos_ne_devient_pas_parent_1705(
+    pool: MySqlPool,
+) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let lie_id = compte(&pool, &s, "102", None).await;
+    let c1 = compte(&pool, &s, "1021", None).await;
+    let banque = banque_liee(&pool, &s, "Banque Test", lie_id).await;
+    // Montage : le compte bancaire est lié, ni archivé ni clos au départ ; contrôle positif :
+    // le refus a lieu déjà dans cet état.
+    let (archive, clos): (bool, Option<String>) =
+        sqlx::query_as("SELECT archived, CAST(closed_on AS CHAR) FROM bank_accounts WHERE id = ?")
+            .bind(banque)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!archive && clos.is_none());
+    assert_eq!(
+        lie(&ranger(&pool, &s, c1, lie_id).await.unwrap_err()).2,
+        banque
+    );
+
+    // Archivé.
+    sqlx::query("UPDATE bank_accounts SET archived = TRUE WHERE id = ?")
+        .bind(banque)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let e = ranger(&pool, &s, c1, lie_id).await.unwrap_err();
+    assert_eq!(
+        lie(&e).2,
+        banque,
+        "un compte bancaire archivé désigne encore"
+    );
+    assert!(lire(&pool, lie_id).await.postable, "rien n'est écrit");
+
+    // Clos (et plus archivé).
+    sqlx::query("UPDATE bank_accounts SET archived = FALSE, closed_on = '2026-06-30' WHERE id = ?")
+        .bind(banque)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let e = ranger(&pool, &s, c1, lie_id).await.unwrap_err();
+    assert_eq!(lie(&e).2, banque, "un compte bancaire clos désigne encore");
+    assert!(lire(&pool, lie_id).await.postable, "rien n'est écrit");
+    assert_eq!(lire(&pool, c1).await.parent_id, None);
+}
+
+/// Story 94-6 (#1705, D4 c) — le compte de frais d'un prestataire `stripe` (non seulement
+/// `paypal` et `wise`) ne devient pas parent ; le refus nomme le compte bancaire. M10
+/// (`provider <> 'stripe'` sur `fee_account_id`) rougit ce test.
+#[sqlx::test(migrations = "./test-schema")]
+async fn compte_de_frais_d_un_stripe_ne_devient_pas_groupe_1705(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let frais = compte_dans(
+        &pool,
+        s.admin_user_id,
+        s.company_id,
+        "684",
+        AccountType::Expense,
+        None,
+    )
+    .await;
+    let membre_frais = compte_dans(
+        &pool,
+        s.admin_user_id,
+        s.company_id,
+        "6841",
+        AccountType::Expense,
+        None,
+    )
+    .await;
+    let stripe = prestataire(&pool, &s, "stripe", frais).await;
+    // Montage : le prestataire est bien un `stripe` qui désigne `frais`.
+    let (provider, fee): (String, i64) =
+        sqlx::query_as("SELECT provider, fee_account_id FROM bank_accounts WHERE id = ?")
+            .bind(stripe)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((provider.as_str(), fee), ("stripe", frais));
+
+    let e = ranger(&pool, &s, membre_frais, frais).await.unwrap_err();
+    assert_eq!(
+        lie(&e),
+        (frais, "684".into(), stripe, "Solde stripe".into())
+    );
+    assert!(lire(&pool, frais).await.postable, "rien n'est écrit");
+    assert_eq!(lire(&pool, membre_frais).await.parent_id, None);
+}
+
 /// Revue d'intégration de la PR de l'Epic 46 (H1) — la réactivation, chemin par
 /// lequel un compte redevient parent sans changement de parent : un groupe dont
 /// le seul sous-compte est archivé repasse imputable, puis est lié à un compte
@@ -1113,6 +1256,7 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
                 currency: CurrencyChange::Unchanged,
                 own_fx_accounts: OwnFxAccountsChange::Unchanged,
                 parent: ParentChange::Unchanged,
+                mirror: MirrorChange::Unchanged,
             },
             false,
         )
@@ -1226,4 +1370,82 @@ async fn creation_d_un_sous_compte_sous_un_compte_lie_refusee(pool: MySqlPool) {
         matches!(err, DbError::AccountParentHasEntries { parent_account_id, .. } if parent_account_id == mouvemente),
         "{err:?}"
     );
+}
+
+/// Revue d'intégration P1 de la PR de l'Epic 47 (L-1) — un **compte miroir** ne
+/// reçoit pas de sous-compte par la route groupée : refusé en groupe réutilisé
+/// (au rangement de son premier membre) et en parent d'un groupe créé (étape
+/// sans compte), `ACCOUNT_IS_MIRROR` `child` nommant la source, sans rien écrire.
+#[sqlx::test(migrations = "./test-schema")]
+async fn compte_miroir_ne_devient_pas_groupe(pool: MySqlPool) {
+    use kesh_db::errors::AccountIsMirrorReason;
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let source = compte(&pool, &s, "1029", None).await;
+    let miroir = compte_dans(
+        &pool,
+        s.admin_user_id,
+        s.company_id,
+        "2199.1",
+        AccountType::Liability,
+        None,
+    )
+    .await;
+    sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ?")
+        .bind(miroir)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET mirror_account_id = ? WHERE id = ?")
+        .bind(miroir)
+        .bind(source)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let membre_passif = compte_dans(
+        &pool,
+        s.admin_user_id,
+        s.company_id,
+        "2198",
+        AccountType::Liability,
+        None,
+    )
+    .await;
+    let avant = etat(&pool, &s).await;
+    let sources_de = |e: &DbError| match e {
+        DbError::AccountIsMirror { reason, sources } => {
+            assert_eq!(*reason, AccountIsMirrorReason::Child);
+            sources.iter().map(|x| x.id).collect::<Vec<_>>()
+        }
+        other => panic!("ACCOUNT_IS_MIRROR attendu, reçu {other:?}"),
+    };
+
+    let e = appliquer(
+        &pool,
+        &s,
+        &[reutiliser(miroir, membres(&pool, &[membre_passif]).await)],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        (e.group_index, e.account_id),
+        (Some(0), Some(membre_passif))
+    );
+    assert_eq!(sources_de(&e.source), vec![source]);
+    assert_eq!(etat(&pool, &s).await, avant, "tout ou rien");
+
+    let e = appliquer(
+        &pool,
+        &s,
+        &[creer(
+            "219",
+            Some(miroir),
+            membres(&pool, &[membre_passif]).await,
+        )],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!((e.group_index, e.account_id), (Some(0), None));
+    assert_eq!(sources_de(&e.source), vec![source]);
+    assert_eq!(etat(&pool, &s).await, avant, "tout ou rien");
+    assert_eq!(lire(&pool, membre_passif).await.parent_id, None);
 }

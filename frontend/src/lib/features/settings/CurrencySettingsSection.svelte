@@ -34,6 +34,8 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { fetchCompanyCurrent, updateCurrencySettings } from './settings.api';
+	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import type { CompanyJson } from './settings.types';
 
 	interface Props {
@@ -117,6 +119,16 @@
 					lossId !== company.fxLossAccountId ||
 					transitId !== company.fxTransitAccountId)),
 	);
+
+	/**
+	 * Story 56-4 (AC-9, D12) — un réglage modifié et non enregistré (`dirty`, comparé à la société chargée)
+	 * retient tout départ de la page par le dialogue de confirmation ; l'enregistrement réussi met la société
+	 * à jour (`onSaved`), et la garde tombe.
+	 */
+	guardUnsavedChanges({ isDirty: () => dirty });
+
+	/** Story 56-4 (AC-9, D14) — l'icône « Grand livre » : le grand livre de l'exercice en cours. */
+	const LEDGER_TODAY = { today: true } as const;
 
 	/** Libellé d'une option : numéro et nom ; un compte archivé le dit. */
 	function accountOptionLabel(a: AccountResponse): string {
@@ -234,19 +246,23 @@
 				<label class="mb-1 block text-sm font-medium" for="settings-currency-gain">
 					{i18nMsg('settings-currency-gain-account', 'Compte de gains de change')}
 				</label>
-				<select
-					id="settings-currency-gain"
-					class={SELECT_CLASS}
-					bind:value={gainId}
-					disabled={!editable}
-					aria-invalid={fieldErrors.fxGainAccountId ? 'true' : undefined}
-					data-testid="settings-currency-gain"
-				>
-					<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
-					{#each gainOptions as a (a.id)}
-						<option value={a.id}>{accountOptionLabel(a)}</option>
-					{/each}
-				</select>
+				<!-- Story 56-4 (AC-9, D14) — l'icône « Grand livre » suit le sélecteur, sur la même ligne. -->
+				<div class="flex items-center gap-2">
+					<select
+						id="settings-currency-gain"
+						class="{SELECT_CLASS} min-w-0 flex-1"
+						bind:value={gainId}
+						disabled={!editable}
+						aria-invalid={fieldErrors.fxGainAccountId ? 'true' : undefined}
+						data-testid="settings-currency-gain"
+					>
+						<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
+						{#each gainOptions as a (a.id)}
+							<option value={a.id}>{accountOptionLabel(a)}</option>
+						{/each}
+					</select>
+					<LedgerIconLink accountId={gainId} at={LEDGER_TODAY} testId="settings-fx-gain-ledger" />
+				</div>
 				{#if fieldErrors.fxGainAccountId}
 					<p class="mt-1 text-xs text-destructive" role="alert" data-testid="settings-currency-gain-error">
 						{fieldErrors.fxGainAccountId}
@@ -257,19 +273,23 @@
 				<label class="mb-1 block text-sm font-medium" for="settings-currency-loss">
 					{i18nMsg('settings-currency-loss-account', 'Compte de pertes de change')}
 				</label>
-				<select
-					id="settings-currency-loss"
-					class={SELECT_CLASS}
-					bind:value={lossId}
-					disabled={!editable}
-					aria-invalid={fieldErrors.fxLossAccountId ? 'true' : undefined}
-					data-testid="settings-currency-loss"
-				>
-					<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
-					{#each lossOptions as a (a.id)}
-						<option value={a.id}>{accountOptionLabel(a)}</option>
-					{/each}
-				</select>
+				<!-- Story 56-4 (AC-9, D14) — l'icône « Grand livre » suit le sélecteur, sur la même ligne. -->
+				<div class="flex items-center gap-2">
+					<select
+						id="settings-currency-loss"
+						class="{SELECT_CLASS} min-w-0 flex-1"
+						bind:value={lossId}
+						disabled={!editable}
+						aria-invalid={fieldErrors.fxLossAccountId ? 'true' : undefined}
+						data-testid="settings-currency-loss"
+					>
+						<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
+						{#each lossOptions as a (a.id)}
+							<option value={a.id}>{accountOptionLabel(a)}</option>
+						{/each}
+					</select>
+					<LedgerIconLink accountId={lossId} at={LEDGER_TODAY} testId="settings-fx-loss-ledger" />
+				</div>
 				{#if fieldErrors.fxLossAccountId}
 					<p class="mt-1 text-xs text-destructive" role="alert" data-testid="settings-currency-loss-error">
 						{fieldErrors.fxLossAccountId}
@@ -280,19 +300,23 @@
 				<label class="mb-1 block text-sm font-medium" for="settings-currency-transit">
 					{i18nMsg('settings-currency-transit-account', 'Compte de conversion (compte de bilan)')}
 				</label>
-				<select
-					id="settings-currency-transit"
-					class={SELECT_CLASS}
-					bind:value={transitId}
-					disabled={!editable}
-					aria-invalid={fieldErrors.fxTransitAccountId ? 'true' : undefined}
-					data-testid="settings-currency-transit"
-				>
-					<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
-					{#each transitOptions as a (a.id)}
-						<option value={a.id}>{accountOptionLabel(a)}</option>
-					{/each}
-				</select>
+				<!-- Story 56-4 (AC-9, D14) — l'icône « Grand livre » suit le sélecteur, sur la même ligne. -->
+				<div class="flex items-center gap-2">
+					<select
+						id="settings-currency-transit"
+						class="{SELECT_CLASS} min-w-0 flex-1"
+						bind:value={transitId}
+						disabled={!editable}
+						aria-invalid={fieldErrors.fxTransitAccountId ? 'true' : undefined}
+						data-testid="settings-currency-transit"
+					>
+						<option value={null}>{i18nMsg('settings-invoicing-select-none', '— Sélectionner —')}</option>
+						{#each transitOptions as a (a.id)}
+							<option value={a.id}>{accountOptionLabel(a)}</option>
+						{/each}
+					</select>
+					<LedgerIconLink accountId={transitId} at={LEDGER_TODAY} testId="settings-fx-transit-ledger" />
+				</div>
 				{#if fieldErrors.fxTransitAccountId}
 					<p class="mt-1 text-xs text-destructive" role="alert" data-testid="settings-currency-transit-error">
 						{fieldErrors.fxTransitAccountId}

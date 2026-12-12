@@ -18,6 +18,14 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 import * as api from './reconciliation.api';
 import CancelReconciliationDialog from './CancelReconciliationDialog.svelte';
 import type { ReconciliationTransactionResponse } from './reconciliation.types';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { getJournalEntry } from '$lib/features/journal-entries/journal-entries.api';
+import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
+import type { JournalEntryDetailResponse } from '$lib/features/journal-entries/journal-entries.types';
 
 const mockApi = vi.mocked(api);
 
@@ -126,7 +134,8 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du 20.12.2025');
-		expect(t).toContain("dans l'exercice « FY 2025 »");
+		expect(t).toContain('dans « FY 2025 »');
+		expect(t).not.toContain("l'exercice « FY 2025 »");
 		expect(t).not.toContain("aujourd'hui");
 		const tva = (await findByTestId('reconciliation-cancel-vat')).textContent ?? '';
 		// Story 63-1 (revue P3, M2) — une écriture propre ne change la TVA que si elle porte le
@@ -165,7 +174,7 @@ describe('CancelReconciliationDialog', () => {
 		const { findByTestId } = monter();
 		const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 		expect(t).toContain('datée du —');
-		expect(t).toContain("dans l'exercice « — »");
+		expect(t).toContain('dans « — »');
 	});
 
 	it('Story 53-6a — les cinq genres nomment la date (mutation : un message oublié)', async () => {
@@ -187,7 +196,7 @@ describe('CancelReconciliationDialog', () => {
 			const { findByTestId } = monter();
 			const t = (await findByTestId('reconciliation-cancel-confirm-text')).textContent ?? '';
 			expect(t, JSON.stringify(partial)).toContain('datée du 14.03.2026');
-			expect(t, JSON.stringify(partial)).toContain("dans l'exercice « 2026 »");
+			expect(t, JSON.stringify(partial)).toContain('dans « 2026 »');
 			cleanup();
 		}
 	});
@@ -431,6 +440,26 @@ describe('CancelReconciliationDialog — règlement groupé (Story 43-3)', () =>
 		expect(queryByTestId('reconciliation-cancel-submit')).toBeNull();
 	});
 
+	// Story 67-1b (#401, AC 7) — la part de frais de rappel encaissée, par facture et au total.
+	it('groupe à frais : la part de frais de chaque facture, et l’encaissement défait (mutation : `feeAmount` ignoré)', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(
+			view({
+				...groupe,
+				gap: '0.00',
+				differenceAccount: null,
+				groupedInvoices: [
+					{ kind: 'invoice', id: 12, number: 'F-12', amount: '500.0000', feeAmount: '10.00' },
+					{ kind: 'invoice', id: 15, number: null, amount: '300.0000', feeAmount: '0.00' },
+				],
+			}),
+		);
+		const { findByTestId, getAllByTestId } = monter();
+		expect((await findByTestId('reconciliation-cancel-group-fees')).textContent).toContain('10.00');
+		expect(getAllByTestId('reconciliation-cancel-group-invoice-fee').map((x) => x.textContent?.trim())).toEqual([
+			'(dont frais de rappel : 10.00)',
+		]);
+	});
+
 	it('un motif qui ne porte pas sur une facture garde son texte (exercice clôturé)', async () => {
 		mockApi.getReconciliationTransaction.mockResolvedValue(
 			view({ ...groupe, cancellable: false, cancelBlockedBy: 'FISCAL_YEAR_CLOSED' }),
@@ -439,5 +468,122 @@ describe('CancelReconciliationDialog — règlement groupé (Story 43-3)', () =>
 		expect((await findByTestId('reconciliation-cancel-motif')).textContent).toContain(
 			'exercice clôturé',
 		);
+	});
+});
+
+// Story 56-3 (AC-1, R7, D7) — le compte de l'écart ouvre le grand livre de l'exercice de l'ÉCRITURE du
+// règlement (datée de la date de valeur, `grouped_settlements.rs`), lue par `GET /journal-entries/{id}` ;
+// le texte de la phrase reste celui d'aujourd'hui, le lien placé sur le compte par la coupe sur marqueur.
+// Revue P1 de la 56-3 (R1-1) : une écriture qui n'arrive pas par défaut — la simulation rend une promesse, comme
+// la fonction réelle (`async`), et non `undefined` ; la production n'a pas à s'en garder.
+vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
+	getJournalEntry: vi.fn(() => new Promise(() => {}))
+}));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', async (orig) => ({
+	...(await orig<typeof import('$lib/features/fiscal-years/fiscal-years.api')>()),
+	listFiscalYears: vi.fn(),
+}));
+
+
+describe('CancelReconciliationDialog — le compte de l’écart ouvre le grand livre (Story 56-3, AC-1)', () => {
+	const exercice = (id: number, y: number): FiscalYearResponse =>
+		({ id, name: String(y), startDate: `${y}-01-01`, endDate: `${y}-12-31`, status: 'Open' }) as FiscalYearResponse;
+	const groupe = {
+		kind: 'grouped_settlement' as const,
+		groupedInvoices: [{ kind: 'invoice' as const, id: 12, number: 'F-12', amount: '500.0000' }],
+		gap: '-0.40',
+		differenceAccount: { id: 6940, number: '6940', name: 'Frais bancaires' },
+		cancelBlockedInvoice: null,
+		// Story 56-6 : sans `reversalDate` (vue d'un serveur antérieur, retrait seul), l'exercice se lit sur
+		// l'écriture ; les cas qui suivent exercent ce chemin.
+		reversalDate: null,
+	};
+	const PHRASE = 'Moins-payé de 0.40, passé au compte 6940 Frais bancaires, sera contre-passé avec l’écriture.';
+
+	beforeEach(() => {
+		resetLinkPeriodCache();
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		vi.mocked(listFiscalYears).mockResolvedValue([exercice(1, 2026), exercice(2, 2027)]);
+	});
+	afterEach(() => authState.clearSession({ broadcast: false }));
+
+	// Story 56-6 (revue d'intégration de la 0.22.0, F2) — la vue porte la date de l'écriture du rapprochement
+	// (`reversalDate`, 53-6a) : l'exercice se résout par cette date, sans lire l'écriture.
+	it('avec reversalDate : exercice de cette date, aucune lecture de l’écriture (mutation : lecture gardée)', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(
+			view({ ...groupe, bookingDate: '2026-12-30', reversalDate: '2027-01-04', matchedEntryId: 77 }),
+		);
+		const { findByTestId, getByTestId } = monter();
+		await findByTestId('reconciliation-cancel-group-gap-account-link');
+		await waitFor(() => expect(getByTestId('reconciliation-cancel-group-gap-account-link').tagName).toBe('A'));
+		expect(getByTestId('reconciliation-cancel-group-gap-account-link').getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=6940&from=2027-01-01&to=2027-12-31&entryId=77',
+		);
+		expect(getJournalEntry).not.toHaveBeenCalled();
+		expect(getByTestId('reconciliation-cancel-group-gap').textContent).toBe(PHRASE);
+	});
+
+	it('l’écriture dans l’exercice suivant la date de comptabilisation : bornes de l’exercice de l’écriture (mutation : bookingDate)', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(
+			view({ ...groupe, bookingDate: '2026-12-30', matchedEntryId: 77 }),
+		);
+		vi.mocked(getJournalEntry).mockResolvedValue({ id: 77, fiscalYearId: 2 } as JournalEntryDetailResponse);
+		const { findByTestId, getByTestId } = monter();
+		await findByTestId('reconciliation-cancel-group-gap-account-link');
+		await waitFor(() => expect(getByTestId('reconciliation-cancel-group-gap-account-link').tagName).toBe('A'));
+		const l = getByTestId('reconciliation-cancel-group-gap-account-link');
+		expect(l.getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=6940&from=2027-01-01&to=2027-12-31&entryId=77',
+		);
+		expect(getJournalEntry).toHaveBeenCalledWith(77);
+		expect(l.textContent).toBe('6940 Frais bancaires');
+	});
+
+	it('après l’apparition du lien, la phrase est celle d’aujourd’hui, à l’octet près', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(view({ ...groupe, matchedEntryId: 77 }));
+		vi.mocked(getJournalEntry).mockResolvedValue({ id: 77, fiscalYearId: 1 } as JournalEntryDetailResponse);
+		const { findByTestId, getByTestId } = monter();
+		await waitFor(async () =>
+			expect((await findByTestId('reconciliation-cancel-group-gap-account-link')).tagName).toBe('A'),
+		);
+		expect(getByTestId('reconciliation-cancel-group-gap').textContent).toBe(PHRASE);
+	});
+
+	it('(filet) lecture de l’écriture en échec : le compte en texte, la phrase intacte', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(view({ ...groupe, matchedEntryId: 77 }));
+		vi.mocked(getJournalEntry).mockRejectedValue(new Error('404'));
+		const { findByTestId, getByTestId } = monter();
+		await findByTestId('reconciliation-cancel-group-gap');
+		await new Promise((r) => setTimeout(r, 20));
+		expect(getByTestId('reconciliation-cancel-group-gap').querySelector('a')).toBeNull();
+		expect(getByTestId('reconciliation-cancel-group-gap').textContent).toBe(PHRASE);
+	});
+
+	it('(filet) avant la lecture : le compte en texte', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(view({ ...groupe, matchedEntryId: 77 }));
+		vi.mocked(getJournalEntry).mockReturnValue(new Promise(() => {}));
+		const { findByTestId } = monter();
+		const p = await findByTestId('reconciliation-cancel-group-gap');
+		expect(p.querySelector('a')).toBeNull();
+		expect(p.textContent).toBe(PHRASE);
+	});
+
+	it('matchedEntryId nul avec un écart : du texte, aucune lecture', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(view({ ...groupe, matchedEntryId: null }));
+		const { findByTestId } = monter();
+		const p = await findByTestId('reconciliation-cancel-group-gap');
+		await new Promise((r) => setTimeout(r, 20));
+		expect(p.querySelector('a')).toBeNull();
+		expect(p.textContent).toBe(PHRASE);
+		expect(getJournalEntry).not.toHaveBeenCalled();
+	});
+
+	it('(filet) la clé porte une et une seule variable { $account } dans chaque locale', () => {
+		for (const locale of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
+			const ftl = readFileSync(join('../crates/kesh-i18n/locales', locale, 'messages.ftl'), 'utf-8');
+			const ligne = ftl.split('\n').find((l) => l.startsWith('reconciliation-cancel-confirm-group-gap ='));
+			expect(ligne, locale).toBeTruthy();
+			expect(ligne!.match(/\{\s*\$account\s*\}/g), locale).toHaveLength(1);
+		}
 	});
 });

@@ -11,9 +11,10 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use kesh_db::errors::{
-    AccountGroupReason, DbError, FxAccountField, FxAccountReason, ModificationGuard,
-    ParentDesignation, RejectedRevenueAccount, RevenueAccountRejection, ReversalBlocker,
-    SettlementCancelBlocker, UnvalidationBlocker,
+    AccountGroupReason, AccountIsMirrorReason, DbError, FxAccountField, FxAccountReason,
+    MirrorReason, MirrorSourceAccount, ModificationGuard, ParentDesignation,
+    RejectedRevenueAccount, RevenueAccountRejection, ReversalBlocker, SettlementCancelBlocker,
+    UnvalidationBlocker,
 };
 use kesh_i18n::{FluentArgs, I18nBundle, Locale};
 use serde::Serialize;
@@ -704,6 +705,14 @@ pub enum AppError {
     #[error("Échec envoi email SMTP : {0}")]
     SmtpSendFailed(String),
 
+    /// Story 71-1a (#1784) — l'envoi d'un e-mail a dépassé l'échéance de Kesh
+    /// (`ECHEANCE_ENVOI_COMPLET`) : même réponse que [`AppError::SmtpSendFailed`] (HTTP 500,
+    /// `SMTP_SEND_FAILED`, détail journalisé, jamais exposé), mais reconnaissable sans
+    /// recherche de sous-chaîne — l'envoi par lot s'arrête à la première échéance.
+    /// **Angle mort assumé** : l'e-mail peut être parti malgré l'échéance.
+    #[error("Échéance de l'envoi email SMTP : {0}")]
+    SmtpSendTimeout(String),
+
     /// Story 20-3b1 — le transport SMTP n'est pas configuré/prêt
     /// (`AppState.smtp_ready == false`) : l'envoi d'e-mails métier est
     /// indisponible. HTTP 412 `SMTP_NOT_CONFIGURED`, i18n key
@@ -734,6 +743,19 @@ pub enum AppError {
     /// Story 21-5a — date d'envoi d'un rappel manuel dans le futur. 422.
     #[error("Date de rappel dans le futur")]
     ReminderDateInFuture,
+    /// Story 67-1a (D29) — un rappel manuel daté (jour de Zurich) d'avant le dernier
+    /// rappel non annulé de son niveau. 422 `REMINDER_SENT_BEFORE_LAST`, `details` :
+    /// `{ levelNumber, lastSentAt }` (instant UTC sans fuseau, tel que stocké).
+    #[error("Rappel daté d'avant le dernier rappel de son niveau")]
+    ReminderSentBeforeLast {
+        level_number: i16,
+        last_sent_at: chrono::NaiveDateTime,
+    },
+    /// Story 67-1a (H-P2-1) — les frais saisis d'un rappel unitaire sont hors de
+    /// `[0 ; frais du niveau]` ou au-delà du centime. 400
+    /// `REMINDER_FEE_AMOUNT_INVALID`, `details` : `{ levelFee }`.
+    #[error("Frais du rappel invalides")]
+    ReminderFeeAmountInvalid { level_fee: rust_decimal::Decimal },
     /// Story 21-5a — reprise d'une facture non suspendue. 422.
     #[error("Facture non suspendue")]
     InvoiceNotPaused,
@@ -2152,7 +2174,7 @@ fn later_fiscal_year_mono_currency_response(
     fiscal_year_name: &str,
 ) -> Response {
     let fallback = format!(
-        "L’exercice « {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
+        "« {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
     );
     later_fiscal_year_closed_response(
         "LATER_FISCAL_YEAR_MONO_CURRENCY",
@@ -2252,6 +2274,172 @@ fn fx_account_invalid_response(
         "error": { "code": "FX_ACCOUNT_INVALID", "message": message, "details": details }
     });
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
+/// Clé i18n et repli du refus `MIRROR_ACCOUNT_INVALID` pour une raison (Story
+/// 47-1, AC-9) — `match` **sans cas par défaut** : une raison ajoutée à la liste
+/// close ne compile pas sans sa clé. `number` : le compte en cause (`chain`).
+pub(crate) fn mirror_account_invalid_message(
+    reason: MirrorReason,
+    number: &str,
+) -> (&'static str, String) {
+    match reason {
+        MirrorReason::SelfLink => (
+            "error-mirror-account-self",
+            "Un compte ne peut pas être son propre compte miroir.".to_string(),
+        ),
+        MirrorReason::Unknown => (
+            "error-mirror-account-unknown",
+            "Le compte miroir est introuvable ou n’appartient pas à cette société.".to_string(),
+        ),
+        MirrorReason::Archived => (
+            "error-mirror-account-archived",
+            "Le compte miroir est archivé.".to_string(),
+        ),
+        MirrorReason::AccountType => (
+            "error-mirror-account-account-type",
+            "Le compte miroir doit être de l’autre côté du même rapport : un passif pour un actif, un actif pour un passif, une charge pour un produit, un produit pour une charge.".to_string(),
+        ),
+        MirrorReason::Equity => (
+            "error-mirror-account-equity",
+            "Un compte de fonds propres (capital, autres fonds propres, bénéfice reporté, résultat de l’exercice) ne désigne pas de compte miroir.".to_string(),
+        ),
+        MirrorReason::NotPresentationAccount => (
+            "error-mirror-account-not-presentation",
+            "Le compte miroir doit être un compte de présentation : non imputable, sans rôle et sans écriture.".to_string(),
+        ),
+        MirrorReason::HasChildren => (
+            "error-mirror-account-has-children",
+            "Le compte miroir ne peut pas être un compte de groupe : il a des sous-comptes.".to_string(),
+        ),
+        MirrorReason::Chain => (
+            "error-mirror-account-chain",
+            format!(
+                "Les comptes miroirs ne s’enchaînent pas : le compte {number} est déjà lié par un miroir."
+            ),
+        ),
+    }
+}
+
+/// Corps `400 MIRROR_ACCOUNT_INVALID` (Story 47-1, AC-4, AC-9) : `details`
+/// `{ reason[, linkedAccountNumber] }`, message traduit qui nomme le compte en
+/// cause.
+fn mirror_account_invalid_response(
+    reason: MirrorReason,
+    linked_account_number: Option<String>,
+) -> Response {
+    let number = linked_account_number.clone().unwrap_or_default();
+    let (key, fallback) = mirror_account_invalid_message(reason, &number);
+    let mut args = FluentArgs::new();
+    args.set("number", number);
+    let message = t_args(key, &fallback, &args);
+    let mut details = serde_json::json!({ "reason": reason.as_str() });
+    if let Some(number) = linked_account_number {
+        details["linkedAccountNumber"] = serde_json::json!(number);
+    }
+    coded_response(
+        StatusCode::BAD_REQUEST,
+        "MIRROR_ACCOUNT_INVALID",
+        message,
+        details,
+    )
+}
+
+/// Clé i18n et repli du refus `ACCOUNT_IS_MIRROR` pour un geste (Story 47-1,
+/// AC-9) — `match` sans cas par défaut. `sources` : les comptes qui désignent
+/// le miroir, « numéro nom », séparés par des virgules.
+pub(crate) fn account_is_mirror_message(
+    reason: AccountIsMirrorReason,
+    sources: &str,
+) -> (&'static str, String) {
+    match reason {
+        AccountIsMirrorReason::Archive => (
+            "error-account-is-mirror-archive",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne s’archive qu’une fois le lien retiré."
+            ),
+        ),
+        AccountIsMirrorReason::Postable => (
+            "error-account-is-mirror-postable",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il reste non imputable tant que le lien demeure."
+            ),
+        ),
+        AccountIsMirrorReason::AccountType => (
+            "error-account-is-mirror-account-type",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne change pas de type tant que le lien demeure."
+            ),
+        ),
+        AccountIsMirrorReason::Role => (
+            "error-account-is-mirror-role",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne reçoit pas de rôle tant que le lien demeure."
+            ),
+        ),
+        AccountIsMirrorReason::Child => (
+            "error-account-is-mirror-child",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne reçoit pas de sous-compte tant que le lien demeure."
+            ),
+        ),
+    }
+}
+
+/// Clé i18n et repli de la phrase ajoutée quand une ou plusieurs sources sont
+/// archivées (Story 47-1, AC-5, AC-9) : une clé pour une source, une pour
+/// plusieurs (Story 47-5, accord au pluriel). `archived` : les sources archivées,
+/// « numéro nom », séparées par des virgules ; `count` : leur nombre.
+fn account_is_mirror_reactivate_message(archived: &str, count: usize) -> (&'static str, String) {
+    if count > 1 {
+        (
+            "error-account-is-mirror-reactivate-first-many",
+            format!(
+                "{archived} sont archivés : réactivez-les d’abord, puis retirez leur compte miroir."
+            ),
+        )
+    } else {
+        (
+            "error-account-is-mirror-reactivate-first",
+            format!(
+                "{archived} est archivé : réactivez-le d’abord, puis retirez son compte miroir."
+            ),
+        )
+    }
+}
+
+/// Corps `409 ACCOUNT_IS_MIRROR` (Story 47-1, AC-5, AC-9) : `details`
+/// `{ reason, sources: [{ id, number, name, active }] }`. Le message nomme les
+/// sources et, si l'une est archivée, dit de la réactiver d'abord.
+fn account_is_mirror_response(
+    reason: AccountIsMirrorReason,
+    sources: Vec<MirrorSourceAccount>,
+) -> Response {
+    let nommer = |list: &mut dyn Iterator<Item = &MirrorSourceAccount>| -> String {
+        list.map(|s| format!("{} {}", s.number, s.name))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let all = nommer(&mut sources.iter());
+    let (key, fallback) = account_is_mirror_message(reason, &all);
+    let mut args = FluentArgs::new();
+    args.set("sources", all);
+    let mut message = t_args(key, &fallback, &args);
+    let count = sources.iter().filter(|s| !s.active).count();
+    if count > 0 {
+        let archived = nommer(&mut sources.iter().filter(|s| !s.active));
+        let (key, fallback) = account_is_mirror_reactivate_message(&archived, count);
+        let mut args = FluentArgs::new();
+        args.set("archived", archived);
+        message.push(' ');
+        message.push_str(&t_args(key, &fallback, &args));
+    }
+    coded_response(
+        StatusCode::CONFLICT,
+        "ACCOUNT_IS_MIRROR",
+        message,
+        serde_json::json!({ "reason": reason.as_str(), "sources": sources }),
+    )
 }
 
 /// Clé i18n et repli d'un motif de contre-passation (Story 24-4a), partagés
@@ -2492,21 +2680,21 @@ fn number_format_unrenderable_response(
         C::TooLong => t_args(
             "error-number-format-unrenderable-too-long",
             &format!(
-                "Le format « {format} » donne, dans l’exercice « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
+                "Le format « {format} » donne, dans « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
             ),
             &args,
         ),
         C::BraceInFiscalYearName => t_args(
             "error-number-format-unrenderable-brace",
             &format!(
-                "Le nom de l’exercice « {fiscal_year_name} » contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
+                "Le nom « {fiscal_year_name} » de l’exercice contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
             ),
             &args,
         ),
         C::Duplicate => t_args(
             "error-number-format-unrenderable-duplicate",
             &format!(
-                "Le format « {format} » produit, dans l’exercice « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
+                "Le format « {format} » produit, dans « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
             ),
             &args,
         ),
@@ -2916,7 +3104,7 @@ impl IntoResponse for AppError {
                 fiscal_year_name,
             } => {
                 let fallback = format!(
-                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 later_fiscal_year_closed_response(
                     "LATER_FISCAL_YEAR_CLOSED",
@@ -2993,6 +3181,64 @@ impl IntoResponse for AppError {
                     "La date d'un rappel ne peut pas être dans le futur.",
                 ),
             ),
+            // Story 67-1a (D29) — le message nomme le JOUR DE ZURICH du rappel
+            // existant, celui que l'historique affiche ; `lastSentAt` reste
+            // l'instant stocké.
+            AppError::ReminderSentBeforeLast {
+                level_number,
+                last_sent_at,
+            } => {
+                let day = kesh_i18n::format_date(&kesh_core::horloge::jour_suisse(
+                    last_sent_at.and_utc(),
+                ));
+                let mut args = FluentArgs::new();
+                args.set("level", level_number);
+                args.set("date", day.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_SENT_BEFORE_LAST",
+                        "message": t_args(
+                            "error-reminder-sent-before-last",
+                            &format!(
+                                "Un rappel de niveau {level_number} est déjà enregistré au {day} : \
+                                 un rappel de ce niveau ne peut pas être daté d'avant."
+                            ),
+                            &args,
+                        ),
+                        "details": {
+                            "levelNumber": level_number,
+                            "lastSentAt": last_sent_at,
+                        }
+                    }
+                });
+                (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
+            }
+            AppError::ReminderFeeAmountInvalid { level_fee } => {
+                // Les frais d'un niveau sont tenus au centime (`DECIMAL(7,2)`) :
+                // `rescale(2)` ne fait que fixer l'échelle, sans arrondi qui compte.
+                let fee = {
+                    let mut f = level_fee;
+                    f.rescale(2);
+                    f.to_string()
+                };
+                let mut args = FluentArgs::new();
+                args.set("max", fee.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_FEE_AMOUNT_INVALID",
+                        "message": t_args(
+                            "error-reminder-fee-amount-invalid",
+                            &format!(
+                                "Les frais du rappel doivent être compris entre 0 et {fee} \
+                                 (les frais du niveau), au centime."
+                            ),
+                            &args,
+                        ),
+                        "details": { "levelFee": fee }
+                    }
+                });
+                (StatusCode::BAD_REQUEST, Json(body)).into_response()
+            }
             AppError::InvoiceNotPaused => build_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "INVOICE_NOT_PAUSED",
@@ -3431,14 +3677,14 @@ impl IntoResponse for AppError {
 
             // Story 17-4b — échec envoi email SMTP (recovery). Détail loggé,
             // jamais exposé. (17-4c : fire-and-forget, n'atteint pas le client.)
-            AppError::SmtpSendFailed(detail) => {
+            AppError::SmtpSendFailed(detail) | AppError::SmtpSendTimeout(detail) => {
                 tracing::error!("smtp send failed: {detail}");
                 build_response(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "SMTP_SEND_FAILED",
                     &t(
                         "error-smtp-send-failed",
-                        "Échec de l'envoi de l'email. Réessayez dans quelques instants.",
+                        "L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.",
                     ),
                 )
             }
@@ -4391,14 +4637,22 @@ impl IntoResponse for AppError {
                 (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
             }
 
-            AppError::BankCsvProfileValidation(reason) => build_response(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "BANK_CSV_PROFILE_INVALID",
-                &t(
-                    "bank-import-csv-errors-profile-invalid",
-                    &format!("Profil bancaire invalide : {}", reason),
-                ),
-            ),
+            AppError::BankCsvProfileValidation(reason) => {
+                // Story 71-2b (#1339, revue P1 M1) : le catalogue porte `{ $reason }` — la
+                // cause (champ et borne) arrive à l'écran, qui affiche `message` tel quel. Elle
+                // reste en français dans les quatre langues (#710).
+                let mut args = FluentArgs::new();
+                args.set("reason", reason.clone());
+                build_response(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "BANK_CSV_PROFILE_INVALID",
+                    &t_args(
+                        "bank-import-csv-errors-profile-invalid",
+                        &format!("Profil bancaire invalide : {reason}"),
+                        &args,
+                    ),
+                )
+            }
 
             AppError::BankCsvProfileDuplicate => build_response(
                 StatusCode::CONFLICT,
@@ -4653,7 +4907,8 @@ impl IntoResponse for AppError {
                 let msg = t(
                     "bank-accounts-errors-has-open-payment-batches",
                     "Un lot de paiement généré sur ce compte n'est ni confirmé ni \
-                     annulé. Confirmez-le ou annulez-le avant de clore le compte.",
+                     annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, \
+                     un administrateur libère ses factures ou l'annule), avant de clore le compte.",
                 );
                 let body = serde_json::json!({
                     "error": {
@@ -5118,6 +5373,96 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 89-1 (#1873, #1913) — les refus des lots téléchargés,
+                // tous en **409** : la requête est valide, c'est l'état du lot
+                // (fichier téléchargé, ligne libérée, lot annulé) qui la refuse.
+                DbError::PaymentBatchFileDownloaded {
+                    payment_batch_id,
+                    downloaded_at,
+                    file_state,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_DOWNLOADED",
+                            "message": t(
+                                "payment-batches-errors-file-downloaded",
+                                "Le fichier de ce lot a été téléchargé : le lot ne s'annule plus par ce geste. Un administrateur peut libérer ses factures ou l'annuler depuis la fiche du lot.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "downloadedAt": downloaded_at,
+                                "fileState": file_state,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchFileNotDownloaded { payment_batch_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
+                            "message": t(
+                                "payment-batches-errors-file-not-downloaded",
+                                "Le fichier de ce lot n'a jamais été téléchargé : annulez-le par le geste ordinaire.",
+                            ),
+                            "details": { "paymentBatchId": payment_batch_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchCancelled { payment_batch_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_CANCELLED",
+                            "message": t(
+                                "payment-batches-errors-cancelled",
+                                "Ce lot est annulé : son fichier ne se télécharge plus.",
+                            ),
+                            "details": { "paymentBatchId": payment_batch_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchFilePartlyReleased {
+                    payment_batch_id,
+                    released_count,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+                            "message": t(
+                                "payment-batches-errors-file-partly-released",
+                                "Une ou plusieurs factures de ce lot ont été libérées : le fichier de ce lot ne se télécharge plus. Si vous en gardez une copie, elle contient encore ces factures : ne la déposez pas à votre banque.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "releasedCount": released_count,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchItemNotReleasable {
+                    payment_batch_id,
+                    supplier_invoice_id,
+                    reason,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
+                            "message": t(
+                                "payment-batches-errors-item-not-releasable",
+                                "Cette facture ne peut pas être libérée de ce lot.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "supplierInvoiceId": supplier_invoice_id,
+                                "reason": reason,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 DbError::OptimisticLockConflict => build_response(
                     StatusCode::CONFLICT,
                     "OPTIMISTIC_LOCK_CONFLICT",
@@ -5177,6 +5522,28 @@ impl IntoResponse for AppError {
                                 "Ce compte est le solde d'un prestataire de paiement : il ne reçoit ni relevé bancaire ni règlement de facture. Importez son relevé par sa route, et réglez la facture par un compte interne ou une écriture, puis rattachez la transaction.",
                             ),
                             "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                // Story 74-2 (#1596) — 409 : la réception d'un versement de
+                // prestataire est déjà comptabilisée ; le remède est le
+                // rattachement à l'écriture nommée.
+                DbError::BankTransactionPostedByProvider {
+                    bank_transaction_id,
+                    journal_entry_id,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER",
+                            "message": t(
+                                "error-reconciliation-already-posted-by-provider",
+                                REPLI_DEJA_PASSE_PAR_PRESTATAIRE,
+                            ),
+                            "details": {
+                                "bankTransactionId": bank_transaction_id,
+                                "journalEntryId": journal_entry_id,
+                            }
                         }
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
@@ -5769,7 +6136,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -5904,7 +6271,7 @@ impl IntoResponse for AppError {
                         t_args(
                             "error-account-foreign-parent-has-entries",
                             &format!(
-                                "Le compte {parent_number} est tenu en {currency} et porte des écritures : il ne reçoit pas de sous-compte, sans quoi il deviendrait non imputable avec un solde que la réévaluation de fin d’exercice ne pourrait plus corriger. Créez plutôt un compte voisin."
+                                "Le compte {parent_number} est tenu en {currency} et porte des écritures : il ne reçoit pas de sous-compte, car un compte de groupe n’est pas imputable et la réévaluation de fin d’exercice ne pourrait plus corriger ce solde. Créez plutôt un compte voisin."
                             ),
                             &args,
                         ),
@@ -5994,6 +6361,14 @@ impl IntoResponse for AppError {
                         details,
                     )
                 }
+                // Story 47-1 (AC-4, AC-5, AC-9) — le compte miroir.
+                DbError::MirrorAccountInvalid {
+                    reason,
+                    linked_account_number,
+                } => mirror_account_invalid_response(reason, linked_account_number),
+                DbError::AccountIsMirror { reason, sources } => {
+                    account_is_mirror_response(reason, sources)
+                }
                 // Story 37-3a (AC-4, AC-6, AC-7) — refus du contrôle central des
                 // lignes en devise : une table, partagée avec les lots
                 // (`FailedProposal`, AC-5).
@@ -6017,7 +6392,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "Clôturez d'abord l'exercice « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu'après tous ceux qui le précèdent."
+                        "Clôturez d’abord « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu’après tous ceux qui le précèdent."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -6109,7 +6484,7 @@ impl IntoResponse for AppError {
                 // l'exercice DE L'ÉCRITURE, celui que le message cite.
                 DbError::NextFiscalYearMissing { fiscal_year_name } => {
                     let fallback = format!(
-                        "Aucun exercice ne suit l’exercice « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
+                        "Aucun exercice ne suit « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -6758,11 +7133,11 @@ impl IntoResponse for AppError {
                     let (key, fallback) = match context {
                         kesh_db::errors::RoundingContext::Payment => (
                             "error-rounding-account-not-configured",
-                            "Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                         kesh_db::errors::RoundingContext::Issuance => (
                             "error-rounding-account-not-configured-issuance",
-                            "Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                     };
                     build_response(
@@ -6777,19 +7152,19 @@ impl IntoResponse for AppError {
                     let (key, fallback) = match nature {
                         "discount" => (
                             "error-write-off-account-not-configured-discount",
-                            "Aucun compte d'escompte utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte d'escompte utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         "bank_fees" => (
                             "error-write-off-account-not-configured-bank-fees",
-                            "Aucun compte de frais bancaires utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte de frais bancaires utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         "bad_debt" => (
                             "error-write-off-account-not-configured-bad-debt",
-                            "Aucun compte de pertes sur créances utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte de pertes sur créances utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         _ => (
                             "error-write-off-account-not-configured-rounding",
-                            "Aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                     };
                     build_response(
@@ -6798,6 +7173,44 @@ impl IntoResponse for AppError {
                         &t(key, fallback),
                     )
                 }
+                // Story 67-1a (#401) — frais de rappel encaissés : le compte de
+                // produit n'est pas désigné (règlement avec excédent), le compte
+                // proposé est inutilisable (réglages), ou les frais sont déjà
+                // encaissés (annulation d'un rappel).
+                DbError::DunningFeeAccountNotConfigured => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+                    &t(
+                        "error-dunning-fee-account-not-configured",
+                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.",
+                    ),
+                ),
+                // Story 90-3 (#1876) — des frais de rappel ne s'enregistrent pas
+                // sans compte de produit des frais utilisable (niveaux, effacement).
+                DbError::DunningFeeAccountRequired => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_REQUIRED",
+                    &t(
+                        "error-dunning-fee-account-required",
+                        "Des frais de rappel exigent un compte de produit des frais de rappel utilisable : désignez un compte utilisable dans la section « Compte de produit des frais de rappel », ou ramenez d'abord les frais à 0.00.",
+                    ),
+                ),
+                DbError::DunningFeeAccountInvalid { .. } => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_INVALID",
+                    &t(
+                        "error-dunning-fee-account-invalid",
+                        "Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.",
+                    ),
+                ),
+                DbError::ReminderFeeCollected { .. } => build_response(
+                    StatusCode::CONFLICT,
+                    "REMINDER_FEE_COLLECTED",
+                    &t(
+                        "error-reminder-fee-collected",
+                        "Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.",
+                    ),
+                ),
                 // Story 16-1a (#152) — comptes de produit de ligne de facture.
                 // Le générique `INACTIVE_OR_INVALID_ACCOUNTS` ci-dessus ne nomme
                 // aucune ligne ; sur une facture pouvant en porter 200, ce
@@ -7131,7 +7544,7 @@ fn supplier_invoice_cancel_blocked_text(
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",
-            "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot.",
+            "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.",
         ),
         // Têtes d'autres gestes : jamais produites par l'annulation d'une
         // facture fournisseur ; leurs textes sont les leurs.
@@ -7143,6 +7556,11 @@ fn supplier_invoice_cancel_blocked_text(
         }
     }
 }
+
+/// Story 74-2 (#1596) — repli fr-CH du message du `409
+/// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (clé
+/// `error-reconciliation-already-posted-by-provider`), égal au catalogue.
+const REPLI_DEJA_PASSE_PAR_PRESTATAIRE: &str = "La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Rattachez cette transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.";
 
 /// Le texte FR (repli) du refus de la **règle 1** à la saisie — clé
 /// `error-supplier-invoice-duplicate` (Story 48-12a, D7) : d'abord « si c'est la
@@ -7177,10 +7595,7 @@ fn supplier_invoice_duplicate_response(
 ) -> Response {
     use kesh_db::errors::DuplicateGesture;
     use kesh_db::repositories::supplier_invoices::DuplicateRule;
-    let code = match rule {
-        DuplicateRule::SameNumberSameYear => "SUPPLIER_INVOICE_DUPLICATE",
-        DuplicateRule::SameDateSameTotal => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
-    };
+    let code = rule.error_code();
     let confirmable = rule.lifted_by_confirmation(gesture);
     let message = match (gesture, rule) {
         (DuplicateGesture::Unvalidation, _) => t(
@@ -7286,7 +7701,7 @@ fn supplier_unvalidation_message(
         B::InPaymentBatch => (
             "error-supplier-invoice-unvalidate-blocked-in-payment-batch",
             format!(
-                "Cette facture figure dans le lot de paiement n° {batch}, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon."
+                "Cette facture figure dans le lot de paiement n° {batch}, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon."
             ),
         ),
         B::DetachedPayment if hint.transaction_date.is_some() => (
@@ -7338,7 +7753,7 @@ fn settlement_counterparty_message(
                 (
                     "error-settlement-counterparty-is-payable-in-batch",
                     format!(
-                        "Le compte bancaire de ce lot est lié au compte {account}, le compte créanciers de la facture {invoice} : le lot ne peut pas être confirmé. Reliez le compte bancaire à son propre compte de banque puis confirmez de nouveau, ou annulez le lot et réglez la facture depuis sa fiche."
+                        "Le compte bancaire de ce lot est lié au compte {account}, le compte créanciers de la facture {invoice} : le lot ne peut pas être confirmé. Reliez le compte bancaire à son propre compte de banque puis confirmez de nouveau, ou sortez la facture du lot (annulez le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture) et réglez-la depuis sa fiche."
                     ),
                 )
             }
@@ -7371,6 +7786,12 @@ fn settlement_counterparty_message(
             "error-settlement-vat-payable-account-is-receivable",
             format!(
                 "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
+            ),
+        ),
+        (SettlementAccountRole::DunningFeeIncome, _) => (
+            "error-settlement-dunning-fee-account-is-receivable",
+            format!(
+                "Le compte {account}, désigné dans les réglages de rappel comme compte de produit des frais, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans les réglages de rappel."
             ),
         ),
     };
@@ -7589,6 +8010,35 @@ mod tests {
         })
     }
 
+    /// #1533 — pour chaque règle et chaque geste, le code de `DbError` (couche base) égale
+    /// celui de la réponse HTTP : les deux lisent `DuplicateRule::error_code`.
+    #[tokio::test]
+    async fn duplicate_code_de_la_base_egale_celui_de_la_reponse() {
+        use kesh_db::errors::DuplicateGesture;
+        use kesh_db::repositories::supplier_invoices::DuplicateRule;
+        for (rule, attendu) in [
+            (
+                DuplicateRule::SameNumberSameYear,
+                "SUPPLIER_INVOICE_DUPLICATE",
+            ),
+            (
+                DuplicateRule::SameDateSameTotal,
+                "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            ),
+        ] {
+            assert_eq!(rule.error_code(), attendu);
+            for gesture in [DuplicateGesture::Entry, DuplicateGesture::Unvalidation] {
+                let AppError::Database(db) = duplicate_refusal(rule, gesture) else {
+                    panic!("AppError::Database attendue");
+                };
+                assert_eq!(db.error_code(), attendu, "code de la base ({rule:?})");
+                let (_, body) =
+                    response_body(duplicate_refusal(rule, gesture).into_response()).await;
+                assert_eq!(body["error"]["code"], attendu, "code HTTP ({rule:?})");
+            }
+        }
+    }
+
     /// Story 50-solde (#1492, AC-2) — (règle 1, saisie) : code, `confirmable`
     /// relu de la table puis littéral, texte. Les assertions s'enchaînent dans
     /// cet ordre : l'échec nomme la première qui tombe.
@@ -7701,6 +8151,157 @@ mod tests {
         assert_eq!(
             body["error"]["message"], SUPPLIER_INVOICE_DUPLICATE_UNVALIDATE_FR,
             "texte (règle 2, Unvalidation)"
+        );
+    }
+
+    /// Story 47-1 (AC-9) — chaque raison des deux refus du compte miroir a sa
+    /// clé dans les **quatre** catalogues ; la liste close est parcourue, aucune
+    /// raison sans clé. (L'égalité des replis à la valeur fr-CH : garde G9.)
+    #[test]
+    fn mirror_refusals_have_a_key_per_reason_in_the_four_catalogs() {
+        let catalogue = |locale: &str| -> String {
+            std::fs::read_to_string(format!(
+                "{}/../kesh-i18n/locales/{locale}/messages.ftl",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap_or_else(|e| panic!("catalogue {locale} : {e}"))
+        };
+        let valeur = |texte: &str, cle: &str| -> Option<String> {
+            texte
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("{cle} = ")))
+                .map(str::to_string)
+        };
+        let mut cles: Vec<(&str, String)> = Vec::new();
+        for reason in MirrorReason::ALL {
+            let (cle, repli) = mirror_account_invalid_message(reason, "{ $number }");
+            cles.push((cle, repli));
+        }
+        for reason in AccountIsMirrorReason::ALL {
+            let (cle, repli) = account_is_mirror_message(reason, "{ $sources }");
+            cles.push((cle, repli));
+        }
+        for count in [1, 2] {
+            let (cle, repli) = account_is_mirror_reactivate_message("{ $archived }", count);
+            cles.push((cle, repli));
+        }
+        assert_eq!(
+            cles.len(),
+            15,
+            "huit raisons, cinq gestes, une phrase au singulier et au pluriel"
+        );
+        let fr = catalogue("fr-CH");
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            let texte = catalogue(locale);
+            for (cle, _) in &cles {
+                assert!(valeur(&texte, cle).is_some(), "{cle} absente de {locale}");
+            }
+        }
+        // L'égalité de chaque repli à la valeur fr-CH est tenue par la garde commune
+        // G9 (`tests/textes_coherents.rs`), qui porte ces treize clés depuis la 47-5.
+        // Aucun numéro de compte en dur (G4-bis) : variables Fluent.
+        for (cle, _) in &cles {
+            let v = valeur(&fr, cle).unwrap();
+            assert!(!v.chars().any(|c| c.is_ascii_digit()), "{cle} : {v}");
+        }
+    }
+
+    /// Story 47-1 (AC-9) — statuts, codes et détails des deux refus ; le
+    /// message nomme le compte en cause et, pour une source archivée, dit de la
+    /// réactiver d'abord.
+    #[tokio::test]
+    async fn mirror_refusals_map_to_their_status_code_and_details() {
+        let (status, body) = response_body(
+            AppError::Database(DbError::MirrorAccountInvalid {
+                reason: MirrorReason::Chain,
+                linked_account_number: Some("1179".into()),
+            })
+            .into_response(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "MIRROR_ACCOUNT_INVALID");
+        assert_eq!(body["error"]["details"]["reason"], "chain");
+        assert_eq!(body["error"]["details"]["linkedAccountNumber"], "1179");
+        assert!(body["error"]["message"].as_str().unwrap().contains("1179"));
+
+        let (_, body) = response_body(
+            AppError::Database(DbError::MirrorAccountInvalid {
+                reason: MirrorReason::NotPresentationAccount,
+                linked_account_number: None,
+            })
+            .into_response(),
+        )
+        .await;
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({ "reason": "notPresentationAccount" })
+        );
+
+        let (status, body) = response_body(
+            AppError::Database(DbError::AccountIsMirror {
+                reason: AccountIsMirrorReason::Archive,
+                sources: vec![
+                    MirrorSourceAccount {
+                        id: 3,
+                        number: "2260".into(),
+                        name: "Source AVS".into(),
+                        active: false,
+                    },
+                    MirrorSourceAccount {
+                        id: 4,
+                        number: "2270".into(),
+                        name: "Source LPP".into(),
+                        active: true,
+                    },
+                ],
+            })
+            .into_response(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "ACCOUNT_IS_MIRROR");
+        assert_eq!(body["error"]["details"]["reason"], "archive");
+        assert_eq!(
+            body["error"]["details"]["sources"],
+            serde_json::json!([
+                { "id": 3, "number": "2260", "name": "Source AVS", "active": false },
+                { "id": 4, "number": "2270", "name": "Source LPP", "active": true }
+            ])
+        );
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("2260 Source AVS, 2270 Source LPP"),
+            "{message}"
+        );
+        assert!(message.contains("réactivez"), "{message}");
+        assert!(
+            message.ends_with("2260 Source AVS est archivé : réactivez-le d’abord, puis retirez son compte miroir."),
+            "{message}"
+        );
+
+        // Story 47-5 — deux sources archivées : la phrase passe au pluriel.
+        let archivee = |id: i64, number: &str, name: &str| MirrorSourceAccount {
+            id,
+            number: number.into(),
+            name: name.into(),
+            active: false,
+        };
+        let (_, body) = response_body(
+            AppError::Database(DbError::AccountIsMirror {
+                reason: AccountIsMirrorReason::Archive,
+                sources: vec![
+                    archivee(3, "2260", "Source AVS"),
+                    archivee(4, "2270", "Source LPP"),
+                ],
+            })
+            .into_response(),
+        )
+        .await;
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(
+            message.ends_with("2260 Source AVS, 2270 Source LPP sont archivés : réactivez-les d’abord, puis retirez leur compte miroir."),
+            "{message}"
         );
     }
 
@@ -8652,7 +9253,7 @@ mod tests {
                     batch_id: Some(4),
                     ..Default::default()
                 },
-                "Cette facture figure dans le lot de paiement n° 4, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon.",
+                "Cette facture figure dans le lot de paiement n° 4, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon.",
             ),
             (
                 B::DetachedPayment,

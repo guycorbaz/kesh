@@ -265,6 +265,10 @@
 //! |---|---|---|
 //! | `pieces::lister_tout` | `GET /imported-supplier-invoices?status=` | `Comptable` / `DocumentsRead` |
 //! | `pieces::lister` | (l'outil MCP `kesh_pieces` seul) | `Comptable` / `DocumentsRead` |
+//! | `pieces::lire_entiere` | `GET /imported-supplier-invoices/{id}` (Story 73-1b, #1404) | `Comptable` / `DocumentsRead` (jamais servi) |
+//!
+//! `lire_entiere` rend **une** pièce entière (`find_by_id_scoped`, un `SELECT`) :
+//! comme `lister_tout`, pour l'API seulement, jamais nommée dans `src/mcp/`.
 //!
 //! L'ordre de la route est conservé : la société d'abord (`Internal` si elle
 //! manque), puis la validation du statut, puis la lecture
@@ -283,9 +287,19 @@
 //! | `rapports::synthese_accueil` | `GET /reports/homepage-summary` | `Consultation` / jamais servi |
 //!
 //! L'inventaire clos des écritures sur les chemins de lecture s'y étend :
-//! `kesh_report::homepage_summary::generate` et `fiscal_years::find_covering_date`
-//! ne font que des `SELECT` (établi par lecture, confirmé par
+//! `kesh_report::homepage_summary::generate_for` (et `generate`), `fiscal_years::find_covering_date`,
+//! `list_by_company` et `find_by_id_in_company` ne font que des `SELECT` (établi par lecture, confirmé par
 //! `tests/services_motif.rs`, sur une `Lecture` en lecture seule).
+//!
+//! # Le résumé d'un compte — Story 74-4a, sans trace
+//!
+//! | Service | Route | Exigence API / MCP |
+//! |---|---|---|
+//! | `rapports::resume_compte` | `GET /accounts/{id}/summary` | `Consultation` / jamais servi |
+//!
+//! Même motif que la synthèse de l'accueil : une lecture qui rend directement,
+//! sans trace. `kesh_report::account_summary::generate` et
+//! `fiscal_years::find_by_id_in_company` ne font que des `SELECT`.
 //!
 //! # La lecture seule du MCP — Q11, tranchée le 2026-10-24
 //!

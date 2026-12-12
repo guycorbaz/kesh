@@ -45,7 +45,17 @@
   (`alreadyBooked`, `already-booked.ts`) porte un avertissement sous elle ; *Accepter (N)*,
   *Écriture manuelle* et *Éclater* demandent alors confirmation
   (`AlreadyBookedConfirmDialog`) ; *Rattacher à une écriture existante*, non.
-  Rien n'est refusé : *Continuer quand même* reprend le geste tel quel.
+  *Continuer quand même* reprend le geste tel quel, que le serveur accepte — sauf dans le cas de
+  la Story 74-2 ci-dessous.
+
+  Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà comptabilisée
+  (`isPostedByProvider`, `providerPostedCount > 0`) : le serveur refuse tout geste qui passerait
+  une seconde écriture (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). L'avertissement prend la
+  forme « versement » ; *Écriture manuelle*, *Éclater* et *Régler plusieurs factures…* sont
+  désactivés sur la ligne (`title` = la phrase « versement », `aria-describedby` vers
+  l'avertissement) ; *Accepter* ne demande plus de confirmation pour elle (le serveur la rend dans
+  `failed[]`, avec son libellé) ; *Rejeter* garde sa confirmation ; *Rattacher à une écriture
+  existante* reste le geste.
 
   Story 35-4 (#1023, #1024) — *Rejeter* demande aussi confirmation quand la sélection contient
   une ligne signalée : un rejet retire la ligne sans écriture, et un encaissement réel quitterait
@@ -67,6 +77,7 @@
 	} from '$lib/features/supplier-invoices/supplier-invoice-label';
 	// v0172-correctifs (#880, C-v0172b-11) : date en forme suisse, cellule et `aria-label`.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import {
 		acceptProposals,
 		getProposals,
@@ -85,7 +96,14 @@
 	import LinkSettlementModal from './LinkSettlementModal.svelte';
 	import GroupSettlementModal from './GroupSettlementModal.svelte';
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
-	import { alreadyBookedWarning, describeTransaction, isAlreadyBooked } from './already-booked';
+	import {
+		alreadyBookedWarning,
+		describeTransaction,
+		isAlreadyBooked,
+		isPostedByProvider,
+		postedByProviderNotice,
+	} from './already-booked';
+	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — passe les comptes aux modales de rapprochement,
 	// filtrées par `counterpartyAccounts`.
@@ -463,14 +481,26 @@
 		}
 	}
 
-	/** Les lignes cochées qui sont signalées « déjà comptabilisées ». */
-	function selectedFlagged(): ReconciliationProposal[] {
-		return proposals.filter((p) => selected.has(p.bankTransactionId) && isAlreadyBooked(p));
+	/**
+	 * Les lignes cochées qui sont signalées « déjà comptabilisées ». Story 74-2 (#1596, D6) :
+	 * pour *Accepter* (`forAccept`), sans les lignes [`isPostedByProvider`] — le serveur les refuse
+	 * et les rend dans `failed[]`, il n'y a rien à confirmer ; pour *Rejeter*, toutes.
+	 */
+	function selectedFlagged(forAccept: boolean): ReconciliationProposal[] {
+		return proposals.filter(
+			(p) =>
+				selected.has(p.bankTransactionId) &&
+				isAlreadyBooked(p) &&
+				!(forAccept && isPostedByProvider(p)),
+		);
 	}
 
-	/** *Accepter (N)* : confirmation si la sélection contient une ligne signalée ; lot entier. */
+	/**
+	 * *Accepter (N)* : confirmation si la sélection contient une ligne signalée (hors réception d'un
+	 * versement de prestataire, Story 74-2) ; lot entier.
+	 */
 	function requestAccept(): void {
-		guard({ kind: 'accept' }, selectedFlagged());
+		guard({ kind: 'accept' }, selectedFlagged(true));
 	}
 
 	/**
@@ -478,19 +508,37 @@
 	 * signalée ; sinon le rejet part aussitôt. Confirmé, le lot entier part.
 	 */
 	function requestReject(): void {
-		guard({ kind: 'reject' }, selectedFlagged());
+		guard({ kind: 'reject' }, selectedFlagged(false));
 	}
 
+	/**
+	 * *Écriture manuelle*, *Éclater*, *Régler plusieurs factures…* : confirmation sur une ligne
+	 * signalée. Story 74-2 (#1596, D6) : sur une ligne [`isPostedByProvider`], le bouton est
+	 * désactivé ; la demande ne fait rien non plus (le serveur refuserait le geste) — un événement
+	 * délégué peut atteindre le gestionnaire d'un bouton désactivé.
+	 */
 	function requestManualMatch(p: ReconciliationProposal): void {
+		if (isPostedByProvider(p)) return;
 		guard({ kind: 'manual', proposal: p }, isAlreadyBooked(p) ? [p] : []);
 	}
 
 	function requestSplit(p: ReconciliationProposal): void {
+		if (isPostedByProvider(p)) return;
 		guard({ kind: 'split', proposal: p }, isAlreadyBooked(p) ? [p] : []);
+	}
+
+	/**
+	 * Story 74-2 (#1596, D6) — l'identifiant de l'avertissement d'une ligne, que désignent les
+	 * boutons désactivés (`aria-describedby`) : un bouton désactivé ne prend pas le focus, son
+	 * `title` ne sert qu'à la souris ; la phrase reste lisible dans l'avertissement.
+	 */
+	function warningId(p: ReconciliationProposal): string {
+		return `already-booked-warning-${p.bankTransactionId}`;
 	}
 
 	/** Story 43-3 (#823, D1) — *Régler plusieurs factures…* : confirmation sur une ligne signalée. */
 	function requestGroup(p: ReconciliationProposal): void {
+		if (isPostedByProvider(p)) return;
 		guard({ kind: 'group', proposal: p }, [p].filter(isAlreadyBooked));
 	}
 
@@ -711,6 +759,9 @@
 			<tbody>
 				{#each proposals as p (p.bankTransactionId)}
 					{@const warning = alreadyBookedWarning(p)}
+					<!-- Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà
+					     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
+					{@const postedNotice = postedByProviderNotice(p)}
 					<tr data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
 						<td class="pr-4">
 							<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
@@ -728,7 +779,7 @@
 											'Sélectionner la transaction du { $date }, { $amount } { $currency }, { $counterparty }',
 											{
 												date: formatSwissDate(p.transaction.bookingDate),
-												amount: p.transaction.amount,
+												amount: formatAmountString(p.transaction.amount),
 												currency: p.transaction.currency,
 												counterparty: p.transaction.counterpartyName,
 											},
@@ -738,7 +789,7 @@
 											'Sélectionner la transaction du { $date }, { $amount } { $currency }',
 											{
 												date: formatSwissDate(p.transaction.bookingDate),
-												amount: p.transaction.amount,
+												amount: formatAmountString(p.transaction.amount),
 												currency: p.transaction.currency,
 											},
 										)}
@@ -747,7 +798,7 @@
 							/>
 						</td>
 						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
-						<td class="pr-4 text-right whitespace-nowrap">{p.transaction.amount} {p.transaction.currency}</td>
+						<td class="pr-4 text-right whitespace-nowrap">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</td>
 						<td class="pr-4">{p.transaction.counterpartyName ?? ''}</td>
 						{#if p.notice}
 							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
@@ -759,7 +810,7 @@
 							>
 								{i18nMsg(
 									'reconciliation-labels-notice-supplier-invoice-in-batch',
-									'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
+									'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
 									{
 										invoice: supplierInvoiceShortLabel({
 											id: p.notice.supplierInvoiceId,
@@ -790,8 +841,15 @@
 										data-rule-id={p.candidates[0].ruleId}
 									>
 										{p.candidates[0].ruleLabel ?? `#${p.candidates[0].ruleId}`}
-										→ {p.candidates[0].counterpartyAccountName ??
-											`#${p.candidates[0].counterpartyAccountId}`}
+										→ <!-- Story 56-3 (AC-10, R1) — la contrepartie ouvre le grand livre de l'exercice de
+										     la transaction, à la date que prendra l'écriture (`accept_one_rule` : date de
+										     valeur, sinon de comptabilisation) ; rien n'est surligné. --><AccountLink
+											accountId={p.candidates[0].counterpartyAccountId}
+											label={p.candidates[0].counterpartyAccountName ??
+												`#${p.candidates[0].counterpartyAccountId}`}
+											at={{ date: p.transaction.valueDate ?? p.transaction.bookingDate }}
+											testId="candidate-rule-counterparty-link-{p.bankTransactionId}"
+										/>
 									</span>
 								{:else if p.candidates[0].candidateType === 'supplier_invoice'}
 									<!-- Story 30-1b (#686, AC-b11) — une facture fournisseur, pour un débit. -->
@@ -811,15 +869,15 @@
 											internalNumber: p.candidates[0].internalNumber,
 											supplierInvoiceNumber: p.candidates[0].invoiceNumber,
 										})}
-										({p.candidates[0].invoiceAmount})
+										({formatAmountString(p.candidates[0].invoiceAmount ?? '')})
 									</span>
 								{:else}
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
 										{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
-										({p.candidates[0].invoiceAmount}{#if p.candidates[0].invoiceTotalTtc}
+										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
 											<span data-testid="candidate-top-1-amount-due-of"
 												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
-													total: p.candidates[0].invoiceTotalTtc,
+													total: formatAmountString(p.candidates[0].invoiceTotalTtc),
 												})}</span
 											>{/if})
 									</span>
@@ -836,7 +894,9 @@
 							<button
 								type="button"
 								class="text-xs text-primary underline disabled:opacity-50"
-								disabled={busy}
+								disabled={busy || postedNotice !== null}
+								title={postedNotice ?? undefined}
+								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 								onclick={() => requestManualMatch(p)}
 								data-testid="manual-match-button"
 								data-tx-id={p.bankTransactionId}
@@ -848,7 +908,9 @@
 							<button
 								type="button"
 								class="ml-2 text-xs text-primary underline disabled:opacity-50"
-								disabled={busy}
+								disabled={busy || postedNotice !== null}
+								title={postedNotice ?? undefined}
+								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 								onclick={() => requestSplit(p)}
 								data-testid="split-button"
 								data-tx-id={p.bankTransactionId}
@@ -876,7 +938,9 @@
 								<button
 									type="button"
 									class="ml-2 text-xs text-primary underline disabled:opacity-50"
-									disabled={busy}
+									disabled={busy || postedNotice !== null}
+									title={postedNotice ?? undefined}
+									aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 									onclick={() => requestGroup(p)}
 									data-testid="group-settlement-button"
 									data-tx-id={p.bankTransactionId}
@@ -893,6 +957,7 @@
 							<td></td>
 							<td colspan="6" class="pb-2">
 								<p
+									id={warningId(p)}
 									class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900"
 									data-testid="already-booked-warning"
 									data-tx-id={p.bankTransactionId}

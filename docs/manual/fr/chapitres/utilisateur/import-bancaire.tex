@@ -1,0 +1,418 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Import bancaire}\label{sec:import-bancaire}
+\keshdebuttroisparties
+
+Importer un relevé fait entrer les transactions de la banque dans Kesh. L'import n'écrit rien dans les livres~: l'écriture naît au rapprochement (\S\ref{sec:reconciliation}).
+
+%%── B1 ──
+\subsection{Importer un relevé bancaire}\label{sec:import-dans-kesh}
+
+\keshconcept
+
+Kesh lit trois sortes de relevés~:
+
+\begin{itemize}
+    \item le \textbf{CAMT.053}, le format ISO 20022 des extraits de compte électroniques~; % R004
+    \item le \textbf{CSV}, lu avec un profil (\S\ref{sec:import-csv})~;
+    \item le relevé \textbf{saisi à la main}, pour un compte sans fichier (\S\ref{sec:releve-manuel}).
+\end{itemize}
+
+Le CAMT.053 et le relevé saisi portent le solde de clôture, que le tableau de bord confronte au solde comptable (\S\ref{sec:solde-comptable}). Un CSV n'en porte pas. % R002 % R003
+Si votre banque ne propose pas le CAMT.053, importez un CSV. Le libellé de l'export varie d'une banque à l'autre.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Importer des relevés}. % R008
+    \item Choisissez le compte du relevé dans \emph{Compte bancaire cible}.
+    \item Pour un CSV, choisissez le \emph{Profil bancaire CSV}, avant ou après le dépôt (\S\ref{sec:import-csv-profil}). % R010
+    \item Glissez le fichier dans la zone de dépôt, ou cliquez dessus pour le choisir. % R011
+    \item Lisez la \emph{Prévisualisation} et confirmez ses avertissements (\S\ref{sec:apercu-avertissements}). % R012
+    \item Cliquez sur \emph{Confirmer l'import}.
+\end{keshetapes}
+
+\keshscreenshot{import-camt.png}{Prévisualisation d'un relevé CAMT.053 avant la confirmation de l'import.}
+
+\keshregles
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur importent, saisissent et suppriment un relevé. % R023
+    \item Le rôle Consultation lit la liste et le détail des relevés. % R023
+    \item Kesh reconnaît le format à l'extension. Un \texttt{.xml} est un CAMT.053. Un \texttt{.csv} ou un \texttt{.txt} est un CSV. % R025
+    \item Sans extension reconnue, Kesh regarde le type du fichier, puis son début. % R025
+    \item Kesh ne lit pas le MT940. % R006
+    \item Kesh lit le CAMT.053 en versions 001.04 et 001.08. % R027
+    \item Un fichier pèse 10~Mio au plus. L'administrateur règle cette limite. Au-delà, Kesh affiche «~Fichier trop volumineux~». % R024
+    \item Un CAMT.053 se range par l'IBAN du compte choisi. Un compte sans IBAN le refuse~: importez un CSV, ou saisissez le relevé. % R026
+    \item Un fichier sans relevé à l'IBAN du compte est refusé. Les autres relevés du fichier sont ignorés, et l'aperçu le dit. % R026
+    \item Si le fichier porte plusieurs relevés du compte, Kesh lit le premier et ignore les autres. % R026
+    \item La liste ne propose ni compte archivé ni compte clos, et un compte clos refuse l'import. % R009 % R029
+    \item Un compte PayPal, Stripe ou Wise n'est pas proposé~: son relevé s'importe par sa page (\S\ref{sec:comptes-prestataires}). % R029
+    \item L'import n'exige pas de compte comptable lié. La réconciliation l'exige (\S\ref{sec:reconciliation}).
+    \item L'aperçu montre l'IBAN, la période, la devise, les soldes d'ouverture et de clôture (un CSV n'en a pas), le nombre et la liste des transactions. % R014
+    \item \emph{Annuler} abandonne l'import sans rien enregistrer. % R012
+    \item Kesh enregistre un seul relevé à la fois par compte. L'import attend la fin d'un autre import, d'une saisie ou d'un rapprochement sur ce compte. % R021
+    \item Un double clic n'enregistre pas deux fois le relevé. % R021
+    \item Si l'attente dépasse cinq secondes, Kesh refuse l'import et n'enregistre rien~: «~Compte bancaire en cours de réconciliation par un autre utilisateur. Réessayez dans quelques secondes.~» % R021
+    \item L'import rejoint \emph{Imports précédents}~: date d'enregistrement, relevé (nom du fichier ou «~Saisie manuelle~»), période, nombre de transactions. Le nom ouvre le détail. % R022
+\end{itemize}
+
+%%── B2 ──
+\subsection{Lire l'aperçu et confirmer les avertissements}\label{sec:apercu-avertissements}
+
+\keshconcept
+
+L'aperçu montre ce que Kesh a lu avant tout enregistrement. Chaque avertissement qui l'exige se confirme par une case. Tant qu'une case reste décochée, \emph{Confirmer l'import} reste inactif. % R015
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez chaque avertissement de l'aperçu.
+    \item Cochez la case des avertissements que vous acceptez.
+    \item Cliquez sur \emph{Confirmer l'import}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshrefus}
+    fichier déjà importé & son contenu est celui d'un import existant (\S\ref{sec:doublons-kesh}) & cochez \emph{Importer malgré le fichier déjà importé} si vous le voulez vraiment, sinon cliquez sur \emph{Annuler} \\ % R015
+    lignes invalides d'un CSV & une date ou un montant est illisible (\S\ref{sec:lignes-invalides}) & corrigez le fichier, ou cochez \emph{Importer les lignes valides quand même} \\ % R015
+    encodage différent de celui du profil & les accents risquent d'être faux & vérifiez le profil, ou cochez \emph{Importer avec l'encodage détecté} \\ % R015
+    solde de clôture incohérent & l'écart dépasse un centime entre le solde de clôture et le calcul du relevé & vérifiez le fichier, ou cochez \emph{Importer malgré l'écart de solde} \\ % R028
+    devise non supportée (CAMT.053, ou CSV dont le profil lit la colonne Devise) & Kesh importe en francs suisses seulement & aucune confirmation n'est possible (\S\ref{sec:lignes-invalides}) \\ % R017
+    «~Fichier XML mal formé ou tronqué~» & le XML est incomplet ou porte une entité inconnue, comme \texttt{\&nom;} & vérifiez l'export de la banque, puis redéposez-le \\ % R019
+\end{keshrefus}
+
+%%── B3 ──
+\subsection{Les doublons}\label{sec:doublons-kesh}
+
+\keshconcept
+
+Kesh reconnaît les transactions déjà importées par une empreinte. L'empreinte réunit la date, le montant, la référence et le compte. % R100
+Le libellé n'en fait pas partie. Kesh ne les écarte jamais en silence~: l'aperçu les signale. % R101
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez l'avertissement sur les transactions qui chevauchent un import précédent.
+    \item Gardez \emph{Ignorer les doublons (par défaut)}, ou choisissez \emph{Importer quand même}. % R016
+\end{keshetapes}
+
+\keshscreenshot{import-doublons.png}{Avertissement des transactions qui chevauchent un import précédent, avec le choix de les ignorer ou de les importer.}
+
+\keshregles
+
+\begin{itemize}
+    \item La référence de l'empreinte est la référence bancaire. À défaut, c'est l'identifiant de bout en bout, puis l'identifiant de transaction. Seul le CAMT.053 porte ces deux identifiants. % R100
+    \item Sans référence, deux paiements du même jour et du même montant se confondent. % R071
+    \item Un fichier déjà importé en entier est signalé à part. Il ne s'importe qu'après confirmation. % R101
+    \item Kesh reconnaît un fichier déjà importé à son contenu, pour la société, quel que soit son nom. % R107
+    \item Une ligne qui ressemble à une ligne déjà importée, sans l'être, est importée et signalée. Vérifiez-la dans la liste des transactions du compte. % R104
+    \item Une ligne déjà importée, reprise par un autre fichier, reste reconnue comme doublon, même avec un caractère spécial. La puce suivante est la seule exception. % R102
+    \item Une ligne importée plus tôt, dont la référence porte un caractère spécial, peut s'importer une seconde fois. Cela arrive si la banque change l'un de ses textes. L'aperçu la signale. % R104
+    \item Une ligne neuve qui reprend tous les textes d'une ligne du même jour et du même montant reste signalée comme doublon. \emph{Importer quand même} la récupère. % R104
+    \item Kesh lit en entier un nom, un libellé ou une référence qui contient «~\&~», «~<~», une lettre codée ou une section CDATA, comme «~Dupont \& Fils~». % R102
+    \item Une transaction importée plus tôt garde son texte d'origine, car Kesh ne garde pas le fichier. % R102
+    \item Kesh refuse un CAMT.053 qu'il ne sait pas relire comme avant. Il ne peut plus vérifier qu'il ne reprend pas des lignes déjà importées. Aucune confirmation ne lève ce refus. % R020 % R103
+    \item Un champ écrit avec une section CDATA ou une lettre codée peut causer ce refus. Un fichier à plusieurs relevés du même compte aussi. % R103
+    \item Demandez à la banque un nouvel export. À défaut, vérifiez les lignes déjà présentes et saisissez les autres à la main (\S\ref{sec:releve-manuel}). % R103
+    \item Un relevé sans aucune ligne n'est pas refusé. Un fichier déjà importé reste «~déjà importé~». % R103
+    \item Un relevé saisi suit la même empreinte, sans le choix \emph{ignorer}~: corrigez la ligne en double, ou confirmez (\S\ref{sec:releve-manuel}). % R106
+\end{itemize}
+
+%%── B4 ──
+\subsection{Un exemple de profil pour un CSV à préambule}\label{sec:profil-exemple}
+
+\keshconcept
+
+Certains fichiers CSV commencent par un préambule (dans cet exemple, huit lignes de présentation)~: numéro de compte, période, soldes. Une ligne vide sépare ce bloc de la ligne de titres. Le profil doit ignorer le préambule et la ligne de titres.
+
+\keshmiseenoeuvre
+
+Créez un profil (\S\ref{sec:import-csv}) avec ces réglages~: % R068
+
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\keshtableheader{Réglage} & \keshtableheader{Valeur} \\
+\midrule
+Format date & \texttt{\%Y-\%m-\%d} \\
+Séparateur champs & point-virgule \\
+Séparateur décimal & point \\
+Encodage & auto-détection (le fichier est en UTF-8) \\
+Lignes à ignorer avant les données & 9 \\
+Colonnes débit/crédit séparées & oui \\
+Sens des montants de la colonne Débit & avec un signe moins \\
+Colonne date & 2 (« Date de comptabilisation ») \\
+Colonnes débit et crédit & 5 et 6 \\
+Colonne référence & 9 (« Numéro de transaction ») \\
+Colonne détails & 10 (« Description ») \\
+Colonne devise & 4 (« Devise ») \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\keshregles
+
+\begin{itemize}
+    \item Dans cet exemple, il faut 9 lignes à ignorer, non 10~: huit lignes de présentation et la ligne de titres. La ligne vide ne compte pas. La première transaction est à la ligne 11 de votre éditeur. % R069
+    \item Choisissez la colonne qui porte la date de comptabilisation. La date de transaction peut la précéder de plusieurs jours. % R070
+    \item La colonne de référence nourrit la détection des doublons (\S\ref{sec:doublons-kesh}).
+    \item Kesh ne lit pas le préambule~: ni l'IBAN, ni les soldes. Un import CSV ne porte donc pas de solde de clôture. % R073
+    \item Un profil sans colonne Devise suppose le relevé en francs suisses. Ouvrez \emph{Administration} → \emph{Profils bancaires}, puis le profil, et réglez la colonne Devise. % R072
+\end{itemize}
+
+%%── B5 ──
+\subsection{Supprimer un import}\label{sec:supprimer-import}
+
+\keshconcept
+
+Un import fautif se supprime entier, avec toutes ses transactions~: mauvais compte, mauvais fichier ou profil mal réglé. Le fichier se réimporte ensuite. % R031
+Un relevé saisi à la main se supprime de même, puis se ressaisit. % R032
+Après un import fait avec un mauvais profil, supprimez-le, puis réimportez-le avec le bon.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Importer des relevés}.
+    \item Dans \emph{Imports précédents}, cliquez sur le nom du fichier, ou sur «~Saisie manuelle~».
+    \item Cliquez sur \emph{Supprimer l'import}, ou sur \emph{Supprimer le relevé} pour un relevé saisi. % R033
+    \item Vérifiez le fichier, la période et le nombre de transactions que Kesh nomme.
+    \item Cliquez sur \emph{Supprimer définitivement}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur suppriment un import. Le rôle Consultation ne voit pas le bouton. Une clé d'API ne supprime pas un import. % R034
+    \item Aucune transaction de l'import ne doit être rapprochée. Une transaction rejetée ne compte pas. % R035
+    \item Sinon le bouton est inactif et affiche le nombre de transactions rapprochées. Annulez d'abord leur rapprochement (\S\ref{sec:annuler-rapprochement}). Si l'annulation est refusée, l'import ne se supprime pas.
+    \item La suppression emporte l'import et toutes ses transactions, rejetées comprises. Elle ne change rien au grand livre. % R037
+    \item Le journal d'audit garde la trace \emph{Import bancaire supprimé}, avec le fichier, la période et le nombre de transactions. % R038
+    \item Pour un relevé saisi, la trace porte le nom technique \texttt{saisie-manuelle-}\emph{du}\texttt{-}\emph{au}. % R038
+    \item Le même fichier se réimporte sans l'avertissement «~fichier déjà importé~» s'il ne reste aucun autre import de ce fichier. % R039
+    \item La tuile du tableau de bord reprend le relevé restant (\S\ref{sec:solde-comptable}). % R039
+    \item Un compte qui porte des transactions ne s'archive pas. Supprimer ses relevés peut le rendre archivable (\S\ref{sec:comptes-bancaires}).
+    \item Sur un compte clos, un import dont une transaction est rapprochée ne se supprime pas. Annuler un rapprochement exige de rouvrir le compte. % R041
+    \item Le refus «~compte clos~» ne vient que pour un import sans transaction rapprochée. Rouvrez le compte, supprimez l'import, puis clôturez ensuite le compte. % R041
+    \item Une page \emph{Réconciliation} ouverte avant la suppression peut cocher la transaction supprimée. Kesh la refuse sous \emph{Échecs partiels}, et la liste rechargée ne la propose plus. % R042
+    \item Une suppression ne s'annule pas. % R043
+\end{itemize}
+
+%%── B6 ──
+\subsection{Créer un profil bancaire}\label{sec:import-csv}
+
+\keshconcept
+
+Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses séparateurs et son encodage. Un profil bancaire garde ces réglages pour les réutiliser. % R044
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Profils bancaires}, puis cliquez sur \emph{Nouveau profil}. % R044
+    \item Saisissez le nom du profil dans \emph{Nom de la banque}.
+    \item Réglez le format de date, les séparateurs, l'encodage et les lignes à ignorer.
+    \item Numérotez les colonnes dans \emph{Mapping colonnes (0-indexed)}.
+    \item Cliquez sur \emph{Créer}.
+\end{keshetapes}
+
+\keshscreenshot{import-csv.png}{Début du formulaire d'un profil bancaire CSV~: nom, format de date, séparateurs et encodage.}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh refuse un nom, un motif ou un format trop long. Il ne le coupe jamais. Votre saisie reste à l'écran. % R056
+    \item Le message commence par «~Profil bancaire invalide~» et nomme le champ et sa borne. Il est écrit en français technique, avec le nom du champ de l'API. % R056
+    \item Kesh refuse deux profils du même nom dans la société, une expression régulière invalide et un format de date invalide. % R046 % R047
+    \item Deux colonnes ne portent pas le même numéro. % R054
+    \item Une colonne hors du fichier refuse le fichier dès la première ligne. % R054
+    \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. Tous les rôles les lisent. % R067
+\end{itemize}
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \keshtableheader{Champ} & \keshtableheader{Réglage et limite} \\
+    \midrule
+    \emph{Nom de la banque} & 100 caractères au plus, unique pour la société \\ % R045 % R046
+    \emph{Pattern filename (regex)} & facultatif~; expression régulière de 200 octets au plus, un caractère accentué en compte deux~; un fichier dont le nom y répond est reconnu d'office \\ % R047
+    \emph{Format date (chrono)} & 50 octets au plus, par exemple \texttt{\%d.\%m.\%Y} \\ % R048
+    \emph{Séparateur champs} & point-virgule, virgule ou tabulation \\ % R049
+    \emph{Séparateur décimal} & point ou virgule~; il diffère du séparateur de champs \\ % R049 % R050
+    \emph{Encodage (optionnel)} & UTF-8, ISO-8859-1 ou détection automatique \\ % R051
+    \emph{Lignes à ignorer avant les données (0-20)} & de 0 à 20, ligne de titres comprise~; une ligne vide ne compte pas \\ % R052
+    \emph{Mapping colonnes (0-indexed)} & colonnes numérotées depuis 0~: date, montant (ou débit et crédit), référence, détails, devise facultative \\ % R053
+    \emph{Colonnes débit/crédit séparées} & deux colonnes au lieu d'un montant signé (\S\ref{sec:sens-montants}) \\ % R055
+    \bottomrule
+\end{tabularx}
+
+%%── B7 ──
+\subsection{Régler le sens des montants et les lignes ignorées}\label{sec:sens-montants}
+
+\keshconcept
+
+Le sens des montants est un réglage, jamais une déduction. Kesh ne devine pas comment la banque écrit sa colonne Débit. Avec des colonnes débit et crédit séparées, une dépense doit sortir négative. % R057
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans le profil, cochez \emph{Colonnes débit/crédit séparées}. % R055
+    \item Choisissez \emph{Sens des montants de la colonne Débit}. Ce choix n'existe que dans ce mode. % R055
+    \item Pour des débits sans signe, choisissez \emph{Débits écrits sans signe (500.00)}.
+    \item Pour des débits négatifs, choisissez \emph{Débits écrits avec un signe moins (−500.00)}.
+\end{keshetapes}
+
+\keshregles
+
+Kesh refuse tout le fichier si une seule ligne a un signe contraire à sa colonne. Aucune case ne permet d'importer les autres lignes. % R058
+
+\begin{keshrefus}
+    un crédit écrit en négatif & une ligne à signe contraire fausserait le solde & corrigez le fichier \\ % R058
+    un débit écrit en négatif, quand le profil attend des débits sans signe & le sens des débits du profil ne correspond pas au fichier & choisissez \emph{Débits écrits avec un signe moins}, puis redéposez le fichier \\ % R058
+    un débit écrit en positif, quand le profil attend des débits négatifs & le sens des débits du profil ne correspond pas au fichier & choisissez \emph{Débits écrits sans signe}, puis redéposez le fichier \\ % R058
+\end{keshrefus}
+
+\begin{itemize}
+    \item Un montant nul est accepté dans les deux colonnes. % R058
+    \item Si tous les débits non nuls sont en cause, et qu'ils sont au moins deux, le message invite à régler le sens. Sinon il liste les lignes en cause. % R058
+    \item Une extourne, comme un paiement remboursé écrit ainsi, ne s'importe pas. % R059
+    \item Avec une colonne unique, Kesh garde le signe du fichier. Une banque qui écrit ses dépenses en positif serait importée à l'envers. % R060
+    \item Une dernière ligne ignorée qui porte une date lisible révèle trop de lignes à ignorer. Kesh refuse le fichier et nomme la ligne. % R061
+    \item Une ligne ignorée à tort dont la date est vide ou illisible disparaît sans message. % R061
+    \item Kesh annonce le numéro de la ligne où commence un enregistrement. Après une ligne vide, il peut donner le numéro de cette ligne vide. % R062
+    \item Kesh lit l'apostrophe, l'espace et l'espace insécable comme séparateurs de milliers. % R065
+    \item Kesh refuse un montant à deux séparateurs dans l'ordre contraire du profil, comme \texttt{1,500.00} avec la virgule décimale. % R065
+    \item Kesh ne lit ni préfixe de devise ni notation scientifique dans un montant. % R065
+    \item Kesh ne lit que les années à quatre chiffres, sans zéro en tête. % R066
+\end{itemize}
+
+%%── B8 ──
+\subsection{Importer un CSV avec un profil}\label{sec:import-csv-profil}
+
+\keshconcept
+
+L'aperçu est toujours celui du profil choisi. Changer de profil le recalcule, sans redéposer le fichier. Laissez \emph{Auto-détection} pour que Kesh choisisse le profil. % R010 % R074
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Importer des relevés}.
+    \item Choisissez le \emph{Compte bancaire cible}.
+    \item Choisissez le profil dans \emph{Profil bancaire CSV}, avant ou après le dépôt du fichier.
+    \item Déposez le fichier CSV, vérifiez l'aperçu et confirmez ses avertissements.
+    \item Cliquez sur \emph{Confirmer l'import}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Avec \emph{Auto-détection}, Kesh présélectionne après l'aperçu le profil dont le motif répond au nom du fichier. La mention «~auto-détecté~» le dit. % R010
+    \item Avec \emph{Auto-détection}, si aucun profil ne répond au nom du fichier, Kesh refuse le fichier~: choisissez un profil. % R010
+    \item Avec \emph{Auto-détection}, si plusieurs profils répondent, Kesh en retient un et le dit. % R010
+    \item Un changement de profil recalcule l'aperçu («~Recalcul de la prévisualisation…~») et décoche les avertissements déjà confirmés. % R074
+    \item Si le profil ou l'IBAN du compte change entre l'aperçu et la confirmation, Kesh n'importe pas. Il recalcule l'aperçu et l'annonce. % R075
+    \item L'avis ne dit pas ce qui a changé. Vérifiez le résultat, puis confirmez de nouveau. % R075
+    \item Les autres changements du compte, comme le nom de la banque, ne bloquent pas l'import. % R075
+    \item Si le profil a été supprimé, le sélecteur revient seul sur \emph{Auto-détection}. La choisir de nouveau ne change rien~: choisissez un autre profil, ou redéposez le fichier. % R076
+    \item Si plus aucun profil n'existe, redéposez le fichier. % R076
+    \item Un fichier modifié sur le disque après l'aperçu ne s'importe pas. Cliquez sur \emph{Annuler}, puis redéposez le fichier.
+    \item Après \emph{Annuler}, le profil choisi reste choisi pour le fichier suivant. % R078
+    \item Sans colonne Devise, Kesh suppose le relevé en francs suisses. L'aperçu le dit~: «~Le profil ne lit aucune colonne Devise~». % R018 % R064
+    \item Un relevé en euros importé ainsi serait enregistré en francs, au montant du fichier. Réglez alors la colonne Devise. % R064
+    \item Avec la colonne Devise, Kesh lit la devise de chaque ligne, en trois lettres, sans tenir compte de la casse. % R063
+    \item Une cellule Devise vide ou illisible rend la ligne invalide. % R063
+    \item Kesh ne contrôle le mélange des devises que sur les lignes retenues. Une ligne écartée pour sa date ou son montant ne révèle pas sa devise. % R063
+\end{itemize}
+
+%%── B9 ──
+\subsection{Les lignes invalides}\label{sec:lignes-invalides}
+
+\keshconcept
+
+Un CSV peut mêler lignes valides et lignes invalides~: une date ou un montant illisible. L'aperçu liste chaque ligne invalide avec son numéro, son code et son message. Rien n'est importé tant que vous ne cochez pas la case prévue. % R108
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez la liste des lignes invalides de l'aperçu.
+    \item Cochez \emph{Importer les lignes valides quand même}, ou corrigez le fichier source et redéposez-le. % R109
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Les lignes déjà importées sont signalées comme doublons quand vous redéposez le fichier corrigé (\S\ref{sec:doublons-kesh}). % R109
+    \item L'aperçu affiche 100~erreurs au plus~: «~Premières 100 erreurs affichées~». % R030
+\end{itemize}
+
+Kesh n'importe jamais partiellement ces fichiers. Il les refuse en entier, même avec la case cochée~: % R110
+
+\begin{keshrefus}
+    un montant de signe contraire à sa colonne & le profil et le fichier ne s'accordent pas (\S\ref{sec:sens-montants}) & réglez le sens des débits, ou corrigez le fichier \\ % R110
+    un relevé à plusieurs devises & Kesh importe un relevé dans une seule devise & — \\ % R110
+    un relevé dont la devise n'est pas le franc suisse (le profil lit la colonne Devise) & Kesh importe en francs suisses seulement & — \\ % R110
+\end{keshrefus}
+
+%%── B10 ──
+\subsection{Saisir un relevé à la main}\label{sec:releve-manuel}
+
+\keshconcept
+
+Certaines banques ne fournissent, pour un compte, ni CAMT.053 ni CSV~: le relevé existe sur papier ou en PDF. Saisissez-le à la main. Il entre alors dans le circuit d'un relevé importé~: rapprochement, annulation, suppression. % R080
+N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont confrontés aux livres (\S\ref{sec:solde-comptable}, \S\ref{sec:preparer-cloture}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Importer des relevés}, puis cliquez sur \emph{Saisir un relevé à la main}. % R081
+    \item Choisissez le compte bancaire et la période (du, au). % R082
+    \item Saisissez le numéro du relevé, le solde de départ et le solde d'arrivée, s'ils figurent sur le relevé. % R082
+    \item Saisissez les lignes~: \emph{Date}, \emph{Valeur}, \emph{Libellé}, \emph{Contrepartie}, \emph{Référence}. % R086
+    \item Saisissez le montant dans \emph{Débit} ou dans \emph{Crédit}. Cliquez sur \emph{Ajouter une ligne} pour une ligne de plus. % R087
+    \item Cliquez sur \emph{Vérifier}. % R089
+    \item Lisez le résultat, cochez les confirmations demandées, puis cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur saisissent un relevé. Le rôle Consultation ne voit pas le lien. % R081
+    \item Le compte n'est ni archivé ni clos. Un compte clos refuse la saisie, comme l'import. Un compte PayPal, Stripe ou Wise n'est pas proposé (\S\ref{sec:comptes-prestataires}). % R082
+    \item Le numéro du relevé compte 255 caractères au plus. % R083
+    \item Un solde peut être négatif. Il compte treize chiffres avant la virgule au plus et deux décimales au plus, sans séparateur de milliers. % R083
+    \item Saisissez les deux soldes, ou aucun. Kesh refuse un seul solde. Un zéro saisi est un solde. % R084
+    \item Sans soldes, Kesh ne contrôle aucun équilibre et n'affiche aucun écart.
+    \item Le libellé est requis~; il compte 500 caractères au plus. % R086
+    \item La date est dans la période. La valeur est facultative. La contrepartie et la référence sont facultatives, 255 caractères au plus. % R086
+    \item Une ligne porte un seul montant, positif, de deux décimales au plus. Une ligne entièrement vide est ignorée. Une croix retire une ligne. % R087
+    \item Un relevé compte 500 lignes au plus~: saisissez un relevé plus long en plusieurs périodes. % R099
+    \item Sous les lignes, Kesh recalcule à chaque frappe les totaux, l'écart et le solde calculé. Le solde calculé est le départ, plus les crédits, moins les débits. Sans solde saisi, aucun écart ne s'affiche. % R088
+    \item \emph{Vérifier} n'enregistre rien. Le bouton est actif dès que le compte et la période sont saisis. Une valeur refusée y est désignée par sa ligne et sa colonne. % R089 % R095
+    \item Avec les deux soldes, la vérification dit que le relevé est équilibré. Sans soldes, elle dit que l'équilibre n'est pas contrôlé. % R089
+    \item Une modification après la vérification demande de vérifier de nouveau. % R089
+    \item \emph{Enregistrer} exige que le solde calculé donne le solde d'arrivée au centime près. Aucune tolérance, aucune confirmation possible. % R093
+    \item \emph{Enregistrer} reste inactif s'il manque le compte, la période ou un solde. Il l'est aussi si une ligne est incomplète, si la vérification a échoué ou si une confirmation n'est pas cochée. Kesh dit la première raison à côté du bouton. % R094
+    \item Le relevé paraît en tête des \emph{Imports précédents}, sous «~Saisie manuelle~» et son numéro. % R090
+    \item Si Kesh n'obtient pas de réponse à \emph{Enregistrer}, le relevé a peut-être été enregistré. Ouvrez la liste des relevés avant de recommencer. % R091
+    \item Un relevé saisi ne se modifie pas~: supprimez-le (\S\ref{sec:supprimer-import}), puis ressaisissez-le. Faites de même pour un relevé saisi à zéro faute de soldes~: ressaisissez-le sans soldes, car Kesh le prendrait pour un vrai relevé à zéro. % R097
+    \item La piste de contrôle garde \emph{Relevé bancaire saisi à la main} et \emph{Import bancaire supprimé}. % R097
+    \item Une ligne saisie n'est reconnue dans un fichier CAMT.053 que si sa date, son montant et sa référence égalent ceux d'une ligne du fichier. Or une ligne CAMT porte presque toujours un autre identifiant~: la ligne saisie entre alors deux fois. % R098
+    \item Importez donc les fichiers à partir du lendemain de la dernière période saisie. À défaut, supprimez le relevé saisi avant d'importer la même période. % R098
+    \item Un CSV sans colonne d'identifiant reconnaît une ligne saisie sans référence. % R098
+    \item L'import ne signale pas une période déjà saisie à la main. % R098
+    \item Les montants se saisissent en francs suisses. Un compte bancaire se lie à un compte comptable en francs suisses (\S\ref{sec:multi-devises}), sauf un compte PayPal, Stripe ou Wise. % R099
+    \item Kesh compare le solde de départ au relevé précédent qui porte un solde et finit avant la période. Un relevé sans soldes est sauté. % R099
+    \item Sans solde de départ saisi, Kesh ne compare rien. % R099
+\end{itemize}
+
+Chaque avertissement de la vérification qui l'exige porte une case à cocher~:
+
+{\renewcommand{\keshtitrerefus}{Avertissement}\renewcommand{\keshtitrepourquoi}{Cause}%
+\begin{keshrefus}
+    \emph{Relevé identique} & même compte, période, numéro, soldes et lignes, dans le même ordre, qu'un relevé saisi enregistré (avec ou sans soldes, ce sont deux relevés différents) & cochez \emph{Enregistrer quand même ce relevé}, ou n'enregistrez pas \\ % R096
+    lignes en double & une ligne a l'empreinte d'une transaction du compte (\S\ref{sec:doublons-kesh}) & corrigez la ligne, ou cochez \emph{Enregistrer aussi ces lignes} \\ % R096
+    solde de départ attendu & le solde de départ diffère du solde d'arrivée du relevé précédent & vérifiez-le, ou cochez \emph{Enregistrer avec ce solde de départ} \\ % R096
+    relevés qui chevauchent la période & information seule & rien à faire \\ % R096
+\end{keshrefus}}
+
+\keshfintroisparties

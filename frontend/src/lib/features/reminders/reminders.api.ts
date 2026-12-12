@@ -12,7 +12,11 @@
  * verrouillé serveur, anti-exfiltration).
  */
 
-import { apiClient } from '$lib/shared/utils/api-client';
+import {
+	apiClient,
+	EMAIL_SEND_BATCH_TIMEOUT_MS,
+	EMAIL_SEND_TIMEOUT_MS,
+} from '$lib/shared/utils/api-client';
 import type {
 	ReminderListResponse,
 	ReminderPreviewResponse,
@@ -50,9 +54,12 @@ export async function listReminders(): Promise<ReminderListResponse> {
 export async function getReminderPreview(
 	invoiceId: number,
 	level: number,
+	feeAmount?: string,
 ): Promise<ReminderPreviewResponse> {
+	// Story 67-1b (#401) : `feeAmount` facultatif, les frais de CE rappel.
+	const fee = feeAmount === undefined ? '' : `&feeAmount=${encodeURIComponent(feeAmount)}`;
 	return apiClient.get<ReminderPreviewResponse>(
-		`/api/v1/invoices/${invoiceId}/reminder-preview?level=${level}`,
+		`/api/v1/invoices/${invoiceId}/reminder-preview?level=${level}${fee}`,
 	);
 }
 
@@ -61,16 +68,22 @@ export async function sendReminder(
 	invoiceId: number,
 	payload: SendReminderRequest,
 ): Promise<ReminderResponse> {
-	return apiClient.post<ReminderResponse>(`/api/v1/invoices/${invoiceId}/reminders/send`, payload);
+	return apiClient.post<ReminderResponse>(
+		`/api/v1/invoices/${invoiceId}/reminders/send`,
+		payload,
+		{ timeoutMs: EMAIL_SEND_TIMEOUT_MS },
+	);
 }
 
 /** Envoi par lot (prochain niveau de chaque facture). HTTP 200 en succès partiel. */
 export async function sendReminderBatch(
 	invoiceIds: number[],
 ): Promise<SendReminderBatchResponse> {
-	return apiClient.post<SendReminderBatchResponse>('/api/v1/dunning/reminders/send-batch', {
-		invoiceIds,
-	});
+	return apiClient.post<SendReminderBatchResponse>(
+		'/api/v1/dunning/reminders/send-batch',
+		{ invoiceIds },
+		{ timeoutMs: EMAIL_SEND_BATCH_TIMEOUT_MS },
+	);
 }
 
 /** Enregistre un rappel papier (déjà envoyé hors Kesh). `sentAt` = NaiveDateTime (bug #249). */
@@ -90,6 +103,23 @@ export async function recordManualReminder(
  */
 export async function listReminderHistory(invoiceId: number): Promise<ReminderResponse[]> {
 	return apiClient.get<ReminderResponse[]>(`/api/v1/invoices/${invoiceId}/reminders`);
+}
+
+/**
+ * Story 67-1b (#401, D30) — annule un rappel (Administrateur, session web seulement :
+ * la route est fermée aux clés d'API). Sans corps ni `version` ; idempotente (un rappel
+ * déjà annulé rend 200). Refus : `409 REMINDER_FEE_COLLECTED` tant que des frais de
+ * rappel de la facture sont encaissés, `404`, `403`. Aucune écriture comptable ; la
+ * version de la facture monte quand le rappel portait des frais.
+ */
+export async function cancelReminder(
+	invoiceId: number,
+	reminderId: number,
+): Promise<ReminderResponse> {
+	return apiClient.post<ReminderResponse>(
+		`/api/v1/invoices/${invoiceId}/reminders/${reminderId}/cancel`,
+		{},
+	);
 }
 
 /**

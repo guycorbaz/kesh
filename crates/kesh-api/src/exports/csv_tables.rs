@@ -108,6 +108,8 @@ fn fmt_opt_dt(dt: Option<NaiveDateTime>) -> String {
 
 /// Échelle (nombre de décimales) des colonnes `DECIMAL(19,4)` du schéma.
 const DEC_19_4: usize = 4;
+/// Échelle des colonnes `DECIMAL(19,2)` du schéma.
+const DEC_19_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(18,2)` du schéma.
 const DEC_18_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(7,2)` du schéma.
@@ -329,6 +331,9 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
         "version",
         "created_at",
         "updated_at",
+        // Story 47-1 (AC-13) : le compte miroir, à la fin de la ligne (vide =
+        // aucun) — l'ordre des colonnes d'avant ne bouge pas.
+        "mirror_account_id",
     ])
     .map_err(|e| map_csv_err("accounts", e))?;
     for a in rows {
@@ -348,6 +353,7 @@ pub fn serialize_accounts_csv<W: Write>(rows: &[Account], writer: W) -> Result<(
             a.version.to_string(),
             fmt_dt(a.created_at),
             fmt_dt(a.updated_at),
+            fmt_opt_i64(a.mirror_account_id),
         ])
         .map_err(|e| map_csv_err("accounts", e))?;
     }
@@ -1020,6 +1026,8 @@ pub fn serialize_company_dunning_settings_csv<W: Write>(
     csv.write_record([
         "company_id",
         "grace_period_days",
+        // Story 67-1a (D2) — le compte de produit des frais de rappel encaissés.
+        "fee_income_account_id",
         "seeded_at",
         "version",
         "created_at",
@@ -1030,6 +1038,7 @@ pub fn serialize_company_dunning_settings_csv<W: Write>(
         csv.write_record([
             s.company_id.to_string(),
             s.grace_period_days.to_string(),
+            fmt_opt_i64(s.fee_income_account_id),
             fmt_opt_dt(s.seeded_at),
             s.version.to_string(),
             fmt_dt(s.created_at),
@@ -1486,6 +1495,11 @@ pub fn serialize_payment_batches_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 89-1 (#1873) — en fin d'en-tête. Ni `pain001_download_tracked`
+        // (état technique que la restauration réécrit), ni `pain001_xml` (le
+        // fichier, déjà téléchargé, multiligne).
+        "pain001_first_downloaded_at",
+        "cancel_declaration",
     ])
     .map_err(|e| map_csv_err("payment_batches", e))?;
     for b in rows {
@@ -1502,6 +1516,8 @@ pub fn serialize_payment_batches_csv<W: Write>(
             b.version.to_string(),
             fmt_dt(b.created_at),
             fmt_dt(b.updated_at),
+            fmt_opt_dt(b.pain001_first_downloaded_at),
+            fmt_opt_str(&b.cancel_declaration),
         ])
         .map_err(|e| map_csv_err("payment_batches", e))?;
     }
@@ -1523,6 +1539,8 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
         "end_to_end_id",
         "amount",
         "created_at",
+        // Story 89-1 (#1873) — la libération de la ligne, en fin d'en-tête.
+        "released_at",
     ])
     .map_err(|e| map_csv_err("payment_batch_items", e))?;
     for it in rows {
@@ -1534,6 +1552,7 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
             txt(it.end_to_end_id.clone()),
             fmt_decimal_scale(it.amount, DEC_19_4),
             fmt_dt(it.created_at),
+            fmt_opt_dt(it.released_at),
         ])
         .map_err(|e| map_csv_err("payment_batch_items", e))?;
     }
@@ -1554,6 +1573,8 @@ pub fn serialize_invoice_settlements_csv<W: Write>(
         "invoice_id",
         "journal_entry_id",
         "amount",
+        // Story 67-1a (M5) — la part de frais de rappel encaissée.
+        "fee_amount",
         "settled_on",
         "settlement_type",
         "settlement_bank_account_id",
@@ -1572,6 +1593,7 @@ pub fn serialize_invoice_settlements_csv<W: Write>(
             st.invoice_id.to_string(),
             st.journal_entry_id.to_string(),
             fmt_decimal_scale(st.amount, DEC_19_4),
+            fmt_decimal_scale(st.fee_amount, DEC_19_2),
             fmt_date(st.settled_on),
             txt(st.settlement_type.clone()),
             fmt_opt_i64(st.settlement_bank_account_id),
@@ -1933,6 +1955,7 @@ mod tests {
             currency: None,
             fx_gain_account_id: None,
             fx_loss_account_id: None,
+            mirror_account_id: None,
             version: 1,
             created_at: naive_dt(2026, 1, 1, 0, 0, 0),
             updated_at: naive_dt(2026, 1, 2, 12, 30, 45),
@@ -2274,8 +2297,9 @@ mod tests {
         assert_eq!(
             lines.next().unwrap(),
             "id;company_id;number;name;account_type;parent_id;active;role;postable;\
-             currency;fx_gain_account_id;fx_loss_account_id;version;created_at;updated_at",
-            "en-tête CSV des comptes (15 colonnes depuis la Story 37-1)"
+             currency;fx_gain_account_id;fx_loss_account_id;version;created_at;updated_at;\
+             mirror_account_id",
+            "en-tête CSV des comptes (16 colonnes depuis la Story 47-1)"
         );
 
         let row = lines.next().unwrap();
@@ -2288,6 +2312,24 @@ mod tests {
             row.contains(";Receivable;true;;;;1;"),
             "devise et comptes propres vides : {row}"
         );
+    }
+
+    /// Story 47-1 (AC-13) — un compte lié à un miroir : la cellule en fin de
+    /// ligne porte l'identifiant du miroir ; vide sans miroir.
+    #[test]
+    fn serialize_accounts_csv_carries_the_mirror_account() {
+        let mut compte = sample_account();
+        compte.mirror_account_id = Some(42);
+        let mut buf = Vec::new();
+        serialize_accounts_csv(&[compte, sample_account()], &mut buf).expect("serialize ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let mut lines = text.split("\r\n");
+        let header: Vec<&str> = lines.next().unwrap().split(';').collect();
+        assert_eq!(header.last(), Some(&"mirror_account_id"));
+        let liee = lines.next().unwrap();
+        assert!(liee.ends_with(";42"), "miroir en fin de ligne : {liee}");
+        let sans = lines.next().unwrap();
+        assert!(sans.ends_with(";"), "cellule vide sans miroir : {sans}");
     }
 
     /// Story 37-1 (AC-6) — un compte en devise avec comptes de différence
@@ -2948,6 +2990,16 @@ mod tests {
     /// leur motif. Chacune est une colonne **technique** : aucune ne porte une
     /// information que l'export ne dirait pas déjà ailleurs.
     const COLONNES_HORS_EXPORT: &[(&str, &str, &str)] = &[
+        (
+            "payment_batches",
+            "pain001_xml",
+            "fichier pain.001 gardé au premier téléchargement (Story 89-1, M-1) : un ordre de paiement, que le CSV ne doit jamais porter (décision de la fiche, B2-P2 MEDIUM-3) ; la date du premier téléchargement est exportée",
+        ),
+        (
+            "payment_batches",
+            "pain001_download_tracked",
+            "marque technique du suivi des téléchargements (Story 89-1, M-8) : son état se lit dans `pain001_first_downloaded_at` (exporté) ; hors CSV par décision de la fiche (B2-P2 MEDIUM-3)",
+        ),
         (
             "fiscal_years",
             "supplier_invoice_next_number",

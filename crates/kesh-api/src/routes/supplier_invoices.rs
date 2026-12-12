@@ -33,7 +33,9 @@ use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
-use crate::routes::limits::{MAX_DECIMAL_SCALE, line_scale_error, scale_within};
+use crate::routes::limits::{
+    MAX_DECIMAL_SCALE, MAX_VAT_RATE_SCALE, line_scale_error, line_scale_error_max, scale_within,
+};
 use crate::services::acces::ContexteAcces;
 use crate::services::factures_fournisseur::{self, DemandeListeFacturesFournisseur};
 
@@ -116,6 +118,19 @@ pub struct SupplierInvoiceResponse {
     /// prévenir, avant d'annuler, que la banque a peut-être déjà exécuté un
     /// ordre pour cette facture — donc un double paiement.
     pub last_confirmed_batch: Option<LastConfirmedBatchResponse>,
+    /// Story 89-1 (#1913, M-10) — le lot **confirmé** dont une ligne non libérée
+    /// **retient** la facture (le plus récent), `null` sinon : la facture
+    /// rouverte n'entrera dans un nouveau lot qu'après sa libération par un
+    /// administrateur. À la différence de `last_confirmed_batch` (historique),
+    /// `null` dès la libération. Calculé par [`Self::from_view`], dans
+    /// l'instantané de la vue ; `null` (non calculé) ailleurs.
+    pub held_by_confirmed_batch_id: Option<i64>,
+    /// Story 96-10 (#1880) — le lot **`generated`** (« Créé ») dont une ligne non
+    /// libérée engage la facture, `null` sinon (lot confirmé ou annulé, ligne
+    /// libérée, facture hors lot). C'est ce que refusera `POST …/pay`
+    /// (`409 ILLEGAL_STATE_TRANSITION`, inchangé). Calculé par [`Self::from_view`],
+    /// dans l'instantané de la vue ; `null` (non calculé) ailleurs.
+    pub open_payment_batch: Option<OpenPaymentBatchResponse>,
     /// Story 25-3-c (#454) — la **facture** peut-elle être annulée ?
     ///
     /// ⚠️ Même discipline que `settlement_cancellable` : **`None` = non
@@ -219,6 +234,15 @@ pub struct LastConfirmedBatchResponse {
     pub confirmed_at: Option<NaiveDateTime>,
 }
 
+/// Le lot « Créé » qui engage une facture (Story 96-10, #1880).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPaymentBatchResponse {
+    pub id: i64,
+    /// La date d'exécution demandée (`AAAA-MM-JJ`).
+    pub requested_execution_date: chrono::NaiveDate,
+}
+
 impl SupplierInvoiceResponse {
     /// `pub` (Story 12-5c) : appelé par le module `imported_supplier_invoices`
     /// pour construire la réponse de complétion à partir du `SupplierInvoiceWithLines`
@@ -251,6 +275,8 @@ impl SupplierInvoiceResponse {
             settlement_cancel_blocked_by: None,
             settlement_cancel_blocked_label: None,
             last_confirmed_batch: None,
+            held_by_confirmed_batch_id: None,
+            open_payment_batch: None,
             cancellable: None,
             cancel_blocked_by: None,
             cancel_blocked_label: None,
@@ -283,6 +309,13 @@ impl SupplierInvoiceResponse {
         resp.last_confirmed_batch = view
             .last_confirmed_batch
             .map(|(id, confirmed_at)| LastConfirmedBatchResponse { id, confirmed_at });
+        resp.held_by_confirmed_batch_id = view.held_by_confirmed_batch_id;
+        resp.open_payment_batch = view
+            .open_payment_batch
+            .map(|(id, requested_execution_date)| OpenPaymentBatchResponse {
+                id,
+                requested_execution_date,
+            });
         resp.source_document = Some(view.source_document.map(SourceDocumentInfo::from));
         resp
     }
@@ -300,6 +333,9 @@ pub struct SupplierInvoiceListItemResponse {
     pub invoice_date: NaiveDate,
     pub due_date: Option<NaiveDate>,
     pub total_amount: Decimal,
+    /// Story 96-9 (#1879) — le numéro du lot `generated` qui porte la facture (ligne
+    /// non libérée), `null` sinon. **Toujours présent**.
+    pub open_payment_batch_id: Option<i64>,
 }
 
 impl From<kesh_db::repositories::supplier_invoices::SupplierInvoiceListItem>
@@ -316,6 +352,7 @@ impl From<kesh_db::repositories::supplier_invoices::SupplierInvoiceListItem>
             invoice_date: it.invoice_date,
             due_date: it.due_date,
             total_amount: it.total_amount,
+            open_payment_batch_id: it.open_payment_batch_id,
         }
     }
 }
@@ -524,7 +561,9 @@ impl CreateSupplierInvoiceRequest {
     /// paiement : la quantité et le prix de chaque ligne portent au plus
     /// [`MAX_DECIMAL_SCALE`] décimales **après `normalize()`** (`400
     /// VALIDATION_ERROR` qui nomme la ligne et le champ), ligne par ligne, la
-    /// quantité avant le prix. Un défaut de saisie de ligne se dit avant un
+    /// quantité avant le prix, puis (Story 76-5, #826) le taux de TVA, au plus
+    /// [`MAX_VAT_RATE_SCALE`] décimales après `normalize()` — refusé, jamais
+    /// arrondi ni tronqué. Un défaut de saisie de ligne se dit avant un
     /// défaut de coordonnées. ⚠️ Écart voulu avec la facture client, qui juge
     /// l'échelle **sans** normaliser (`routes/invoices.rs`) : `2.50000` y est
     /// refusé, accepté ici — la valeur est la même, et MariaDB la stocke sans
@@ -544,6 +583,15 @@ impl CreateSupplierInvoiceRequest {
             }
             if !scale_within(&line.unit_price.normalize(), MAX_DECIMAL_SCALE) {
                 return Err(line_scale_error(index, "le prix unitaire"));
+            }
+            // Story 76-5 (#826) : le taux porte au plus deux décimales (échelle de
+            // la colonne `DECIMAL(5,2)`), refusé et non arrondi — après le prix.
+            if !scale_within(&line.vat_rate.normalize(), MAX_VAT_RATE_SCALE) {
+                return Err(line_scale_error_max(
+                    index,
+                    "le taux de TVA",
+                    MAX_VAT_RATE_SCALE,
+                ));
             }
         }
         // Story v017-4a (#853, AC-14) — l'échéance ne précède pas la date de la

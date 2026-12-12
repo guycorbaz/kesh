@@ -15,7 +15,19 @@
 	interface Props {
 		accounts: AccountResponse[];
 		value: number | null;
+		/**
+		 * Story 89-8 (#1938) — la liste des comptes n'a pas pu se charger. Le champ
+		 * passe en **lecture seule** (plus aucune saisie ne devient un identifiant),
+		 * garde la valeur posée, dit pourquoi et, si `onRetry` est fourni, propose
+		 * « Réessayer ».
+		 */
 		loadError?: boolean;
+		/**
+		 * Story 89-8 — relance le chargement des comptes chez le parent. **Sans elle,
+		 * le bouton « Réessayer » n'apparaît pas** (les dialogues de rapprochement ne
+		 * passent pas `loadError`).
+		 */
+		onRetry?: () => void;
 		disabled?: boolean;
 		onSelect: (id: number | null) => void;
 		/**
@@ -116,6 +128,7 @@
 		accounts,
 		value,
 		loadError = false,
+		onRetry = undefined,
 		disabled = false,
 		onSelect,
 		allowClear = false,
@@ -134,6 +147,8 @@
 	const invalidMsgId = `account-invalid-${uid}`;
 	/** Région `role="status"` du message « aucun compte ne correspond » (36-1, D2). */
 	const noMatchMsgId = `account-no-match-${uid}`;
+	/** Région `role="status"` du motif du mode dégradé (89-8). */
+	const loadFailedMsgId = `account-load-failed-${uid}`;
 
 	// ── LE TEXTE AFFICHÉ EST DÉRIVÉ DE LA VALEUR, PLUS UN ÉTAT MUTABLE ────────
 	//
@@ -178,13 +193,13 @@
 	/**
 	 * Texte que le champ doit afficher pour la valeur liée.
 	 *
-	 * En mode dégradé, l'identifiant persisté plutôt que du vide : sans lui, une
-	 * ligne DÉJÀ ventilée paraissait vierge, et l'utilisateur écrasait un compte
-	 * sans savoir qu'il en écrasait un.
+	 * En mode dégradé (89-8, #1938), **vide** : l'identifiant interne (`accounts.id`)
+	 * n'est pas le numéro du plan, et l'afficher le faisait prendre pour tel. La
+	 * valeur posée n'est pas perdue pour autant (rien ne l'efface, le message le
+	 * dit) ; le libellé revient avec la liste.
 	 */
 	const displayLabel = $derived.by(() => {
-		if (value === null) return '';
-		if (loadError) return String(value);
+		if (value === null || loadError) return '';
 		return labelOf(selected);
 	});
 
@@ -205,7 +220,7 @@
 	 * Source unique du bouton **et** de la marge droite du champ (`pr-9`) : le texte d'un
 	 * libellé long se coupe avant le ×, sans que la largeur change quand il est absent.
 	 */
-	const showClear = $derived(allowClear && !disabled && (value !== null || query !== ''));
+	const showClear = $derived(allowClear && !disabled && !loadError && (value !== null || query !== ''));
 
 	// Une valeur venue de l'extérieur annule le brouillon : le champ ne peut pas
 	// continuer d'afficher une saisie qui ne correspond plus à rien. Reproduit le
@@ -215,6 +230,40 @@
 		if (lastValue !== value) {
 			lastValue = value;
 			draft = null;
+		}
+	});
+
+	// Story 89-8 (D2) : aucun brouillon ne survit à un changement de mode, dans les
+	// deux sens — sinon un « zzz » tapé au moment où la liste échoue resterait lisible
+	// en lecture seule, ou reparaîtrait au retour de la liste.
+	let lastLoadError = $state<boolean | undefined>(undefined);
+	$effect(() => {
+		if (lastLoadError !== loadError) {
+			lastLoadError = loadError;
+			draft = null;
+			highlightIndex = -1;
+			noMatchDraft = null;
+		}
+	});
+
+	// Story 89-8 : quand « Réessayer » réussit, le bouton disparaît du DOM avant les
+	// `$effect` (`document.activeElement` vaut alors `body`). On mémorise donc, dans
+	// un `$effect.pre`, que le bouton avait le focus, puis on le rend au champ.
+	let inputEl = $state<HTMLInputElement | null>(null);
+	let retryButtonEl = $state<HTMLButtonElement | null>(null);
+	let restoreFocus = false;
+	$effect.pre(() => {
+		// Lit `loadError` pour se rejouer à chaque changement ; le DOM est encore
+		// celui d'avant la mise à jour (le bouton est là, avec son focus).
+		void loadError;
+		if (retryButtonEl && document.activeElement === retryButtonEl) {
+			restoreFocus = true;
+		}
+	});
+	$effect(() => {
+		if (!loadError && restoreFocus) {
+			restoreFocus = false;
+			inputEl?.focus();
 		}
 	});
 
@@ -327,17 +376,15 @@
 	);
 
 	function handleInput(e: Event) {
+		// Mode dégradé (89-8, #1938) : le champ est en lecture seule. Aucune saisie ne
+		// devient un identifiant, et rien n'est écrit ni appelé (un événement forcé
+		// passe outre `readonly`, jamais ce garde).
+		if (loadError) return;
 		const target = e.target as HTMLInputElement;
 		draft = target.value;
 		open = true;
 		// Retaper le texte refusé ne fait pas reparaître le message sans *Entrée*.
 		noMatchDraft = null;
-
-		// Mode dégradé (14-3b) : l'utilisateur saisit un ID numérique directement.
-		if (loadError) {
-			const n = Number(target.value);
-			onSelect(Number.isFinite(n) && n > 0 ? n : null);
-		}
 	}
 
 	function handleSelect(acc: AccountResponse) {
@@ -461,8 +508,8 @@
 		highlightIndex = -1;
 		noMatchDraft = null;
 
-		// Mode dégradé : le brouillon EST l'identifiant tapé, déjà envoyé par
-		// `handleInput` — le jeter effacerait ce que la valeur porte.
+		// Mode dégradé (89-8) : champ en lecture seule, aucun brouillon, la valeur
+		// posée reste telle quelle.
 		if (loadError) return;
 		commitDraft();
 	}
@@ -515,7 +562,9 @@
 	<div class="relative">
 		<Input
 			{id}
+			bind:ref={inputEl}
 			type="text"
+			readonly={loadError}
 			class={showClear ? 'pr-9' : undefined}
 			value={query}
 			oninput={handleInput}
@@ -528,7 +577,7 @@
 			onblur={handleBlur}
 			{disabled}
 			placeholder={loadError
-				? i18nMsg('account-autocomplete-unavailable', 'Autocomplétion indisponible — saisir l\'ID du compte')
+				? i18nMsg('account-autocomplete-unavailable', 'Liste des comptes indisponible')
 				: (placeholder ?? i18nMsg('journal-entry-form-col-account', 'Compte'))}
 			aria-label={ariaLabel ?? i18nMsg('journal-entry-form-col-account', 'Compte')}
 			aria-autocomplete="list"
@@ -537,7 +586,8 @@
 			aria-describedby={[
 				describedBy,
 				isInvalid ? invalidMsgId : undefined,
-				showNoMatch ? noMatchMsgId : undefined
+				showNoMatch ? noMatchMsgId : undefined,
+				loadError ? loadFailedMsgId : undefined
 			]
 				.filter(Boolean)
 				.join(' ') || undefined}
@@ -608,6 +658,36 @@
 			</p>
 		{/if}
 	</div>
+
+	<!--
+		Story 89-8 (#1938) — motif du mode dégradé, dans sa propre région de statut
+		toujours présente (même raison que ci-dessus). Le bouton « Réessayer » est
+		HORS de la région (une région vivante ne porte pas de contrôle), juste après.
+	-->
+	<div id={loadFailedMsgId} role="status" class="text-xs text-destructive">
+		{#if loadError}
+			<p class="mt-1" data-testid="account-load-failed">
+				{i18nMsg(
+					'account-autocomplete-load-failed',
+					"La liste des comptes n'a pas pu se charger : aucun compte ne peut être choisi et l'enregistrement est suspendu jusqu'à son chargement."
+				)}
+				{#if value !== null}
+					{i18nMsg('account-autocomplete-value-kept', 'Le compte déjà choisi est conservé.')}
+				{/if}
+			</p>
+		{/if}
+	</div>
+	{#if loadError && onRetry}
+		<button
+			bind:this={retryButtonEl}
+			type="button"
+			class="mt-1 rounded border border-input px-2 py-0.5 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+			data-testid="account-retry"
+			onclick={() => onRetry?.()}
+		>
+			{i18nMsg('account-autocomplete-retry', 'Réessayer')}
+		</button>
+	{/if}
 
 	{#if open && !loadError && filtered.length > 0}
 		<ul

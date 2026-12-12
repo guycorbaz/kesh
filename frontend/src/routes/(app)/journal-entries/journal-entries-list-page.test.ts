@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
 
 // Story 48-10 (V1-9) : l'adresse se règle par test (signet `?amountMin=1.250`) ; l'URL écrite se
 // lit dans les appels de `goto`.
@@ -34,8 +35,14 @@ const fetchEntriesMock = vi.fn();
 vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
 	fetchJournalEntries: (q: unknown) => fetchEntriesMock(q),
 }));
-vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: vi.fn(async () => []) }));
-vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
+// Story 89-8 : nommé pour faire échouer puis réussir le chargement des comptes (« Réessayer »).
+const fetchAccountsMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/accounts/accounts.api', () => ({
+	fetchAccounts: (...a: unknown[]) => fetchAccountsMock(...a),
+}));
+// Nommé pour asserter que « Réessayer » (89-8, AC4b) ne relit pas les projets.
+const listProjectsMock = vi.hoisted(() => vi.fn(async () => []));
+vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: listProjectsMock }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: vi.fn(async () => ({ defaultVatRecoverableAccountId: null })),
 }));
@@ -43,6 +50,9 @@ const companyMock = vi.fn();
 vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: () => companyMock(),
 }));
+// Story 56-5 (AC-10, E1) — l'icône « Grand livre » du filtre « Compte » résout l'exercice courant sans dates.
+const fiscalYearsMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
 
 import Page from './+page.svelte';
 
@@ -64,6 +74,8 @@ function entry(id: number, entryDate: string) {
 }
 
 beforeEach(() => {
+	fetchAccountsMock.mockReset();
+	fetchAccountsMock.mockResolvedValue([]);
 	fetchEntriesMock.mockResolvedValue({
 		items: [entry(1, '2026-01-29'), entry(2, '2026-03-02')],
 		total: 2,
@@ -277,4 +289,133 @@ describe('journal — bornes de montant du filtre (Story 48-10)', () => {
 			});
 		});
 	}
+});
+
+// Story 56-5 (AC-2, BE4) — le numéro d'une écriture ouvre l'écriture ; le chevron reste.
+describe('liste du journal — le numéro ouvre l’écriture (56-5, BE4)', () => {
+	it('le numéro est un lien vers `/journal-entries/{id}`, dans la cellule `tabular-nums` ; le chevron reste', async () => {
+		const { container, findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-number-link-2');
+		// Mutation : le numéro resté en texte → rouge.
+		expect(a.tagName).toBe('A');
+		expect(a.getAttribute('href')).toBe('/journal-entries/2');
+		expect(a.textContent).toBe('2');
+		expect(a.closest('td')?.className).toContain('tabular-nums');
+		expect(container.querySelectorAll('[data-testid="journal-entry-open"]')).toHaveLength(2);
+		expect(container.querySelector('[data-testid="journal-entry-open"]')?.getAttribute('href')).toBe('/journal-entries/1');
+	});
+});
+
+// Story 56-5 (AC-10, E1) — l'icône « Grand livre » à côté du filtre « Compte ».
+describe('liste du journal — l’icône « Grand livre » du filtre « Compte » (56-5, E1)', () => {
+	beforeEach(async () => {
+		(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		fiscalYearsMock.mockResolvedValue([{ id: 2, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31' }]);
+	});
+	afterEach(async () => {
+		adresse.url = new URL('http://localhost/journal-entries');
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		await authState.logout();
+	});
+
+	it('compte filtré et deux dates : le grand livre du compte sur `dateFrom`–`dateTo`', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-02-01&dateTo=2026-03-31');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		// Mutation : la période de l'exercice malgré les dates → rouge.
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-02-01&to=2026-03-31');
+	});
+
+	it('compte filtré sans les deux dates : l’exercice courant (`{ today }`)', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-02-01');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31');
+	});
+
+	// Revue de code P1 de la 56-5 (R1-9) — un filtre aux dates inversées (liste vide) ne donne pas un Grand livre
+	// à période inversée : repli sur l'exercice courant, comme sans dates.
+	it('dates inversées (`dateFrom` après `dateTo`) : l’exercice courant (R1-9)', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-03-31&dateTo=2026-02-01');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		// Mutation : la garde `dateFrom <= dateTo` retirée → `from=2026-03-31&to=2026-02-01`, rouge.
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31');
+	});
+
+	it('une seule journée (`dateFrom` égale à `dateTo`) : cette journée', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-03-31&dateTo=2026-03-31');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-03-31&to=2026-03-31');
+	});
+
+	it('sans filtre de compte : rien', async () => {
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await new Promise((r) => setTimeout(r, 10));
+		// Mutation : l'icône rendue sans compte → rouge.
+		expect(queryByTestId('journal-entries-account-filter-ledger')).toBeNull();
+	});
+});
+
+// Story 89-8 (#1938) — « Réessayer » sur la page liste : ne relit QUE les comptes, et rouvre les
+// champs de ligne et ceux de l'assistant TVA.
+describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', () => {
+	const COMPTE = {
+		id: 1,
+		companyId: 1,
+		number: '1000',
+		name: 'Caisse',
+		accountType: 'Asset',
+		parentId: null,
+		active: true,
+		postable: true,
+		version: 1,
+		createdAt: '',
+		updatedAt: '',
+	};
+
+	it('échec : champs en lecture seule ; Réessayer ne relit que les comptes ; un second échec laisse le motif ; un succès rouvre', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		fetchAccountsMock.mockRejectedValue(new Error('réseau'));
+		const { container, findByText, getAllByTestId, queryAllByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await fireEvent.click(await findByText('Nouvelle écriture'));
+
+		const champs = () =>
+			Array.from(container.querySelectorAll<HTMLInputElement>('input[aria-autocomplete="list"]'));
+		// Ouvre l'assistant TVA : ses deux champs (charge, contrepartie) s'ajoutent aux deux lignes.
+		await fireEvent.click(container.querySelector('[data-testid="vat-purchase-assistant"] > button')!);
+		await waitFor(() => expect(champs().length).toBe(4));
+		for (const c of champs()) expect(c.readOnly).toBe(true);
+		const boutons = getAllByTestId('account-retry');
+		expect(boutons.length).toBe(champs().length);
+		// Un bouton de l'assistant TVA est relayé, comme ceux des lignes.
+		const assistant = container.querySelector('[data-testid="vat-purchase-assistant"]')!;
+		expect(assistant.querySelectorAll('[data-testid="account-retry"]').length).toBe(2);
+
+		const entriesAvant = fetchEntriesMock.mock.calls.length;
+		const projetsAvant = listProjectsMock.mock.calls.length;
+		const comptesAvant = fetchAccountsMock.mock.calls.length;
+		// Second échec : motif conservé, champs toujours en lecture seule.
+		await fireEvent.click(boutons[0]);
+		await waitFor(() => expect(fetchAccountsMock.mock.calls.length).toBe(comptesAvant + 1));
+		await new Promise((r) => setTimeout(r, 0));
+		for (const c of champs()) expect(c.readOnly).toBe(true);
+
+		// Succès depuis l'assistant : tous les champs rouverts, plus aucun bouton.
+		fetchAccountsMock.mockResolvedValue([COMPTE]);
+		await fireEvent.click(assistant.querySelector('[data-testid="account-retry"]')!);
+		await waitFor(() => expect(champs().every((c) => !c.readOnly)).toBe(true));
+		expect(queryAllByTestId('account-retry').length).toBe(0);
+		// Jamais les écritures : `fetchJournalEntries` n'a pas été rappelé par « Réessayer ».
+		expect(fetchEntriesMock.mock.calls.length).toBe(entriesAvant);
+		// Ni les projets : seule la liste des comptes est relue.
+		expect(listProjectsMock.mock.calls.length).toBe(projetsAvant);
+		expect(fetchAccountsMock).toHaveBeenLastCalledWith(false);
+		await authState.logout();
+	});
 });

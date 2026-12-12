@@ -1,5 +1,6 @@
 //! La synthèse de la page d'accueil : revenus et charges par mois, postes de
-//! charges, pour l'exercice ouvert à la date du jour (Story 33-3a, #918). Elle
+//! charges, pour l'exercice ouvert à la date du jour, ou celui qu'on choisit (Story
+//! 33-3a, #918 ; 95-5, #1951). Elle
 //! nourrit les deux graphiques de la Story 33-3b.
 //!
 //! # L'invariant (C-e332-10)
@@ -73,9 +74,12 @@ const REVERSAL_PAIR_EXCLUSION: &str = "\
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SummaryState {
-    /// Un exercice ouvert couvre la date du jour.
+    /// Une synthèse est rendue : sans paramètre, l'exercice ouvert qui couvre le jour ;
+    /// avec `fiscalYearId` ou `defaultFiscalYear`, l'exercice choisi, clos ou non.
     Open,
-    /// Aucun exercice ne couvre le jour, ou celui qui le couvre est clos.
+    /// Aucun exercice à rendre : sans paramètre, aucun exercice ne couvre le jour ou
+    /// celui qui le couvre est clos ; avec `defaultFiscalYear`, aucun exercice en
+    /// cours ni terminé (société sans exercice, ou exercices tous à venir).
     NoOpenFiscalYear,
 }
 
@@ -180,20 +184,87 @@ struct MonthRow {
     expenses: Decimal,
 }
 
-/// Génère la synthèse de `company_id` à la date `today`.
+/// Quel exercice la synthèse rend (95-5, #1951).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FiscalYearChoice {
+    /// Sans paramètre : l'exercice **ouvert** qui couvre le jour (contrat d'origine).
+    OpenCovering,
+    /// `defaultFiscalYear=true` : la règle de [`default_fiscal_year`].
+    Default,
+    /// `fiscalYearId=N` : cet exercice, quel que soit son statut ou sa date.
+    ById(i64),
+}
+
+/// L'exercice affiché par défaut : celui qui couvre `today` (clos ou non), sinon
+/// le dernier déjà terminé (`end_date` la plus récente avant `today`), sinon rien.
+pub fn default_fiscal_year(
+    fiscal_years: &[kesh_db::entities::FiscalYear],
+    today: NaiveDate,
+) -> Option<&kesh_db::entities::FiscalYear> {
+    fiscal_years
+        .iter()
+        .find(|fy| fy.start_date <= today && today <= fy.end_date)
+        .or_else(|| {
+            fiscal_years
+                .iter()
+                .filter(|fy| fy.end_date < today)
+                .max_by_key(|fy| fy.end_date)
+        })
+}
+
+/// Comme [`generate`], pour l'exercice que `choice` désigne.
+///
+/// `ById` rend `FiscalYearNotFound` pour un exercice inconnu **ou d'une autre
+/// société** (même réponse, anti-énumération). `Default` lit tous les exercices de la
+/// société (`list_by_company`) et applique [`default_fiscal_year`] à `today`.
+pub async fn generate_for(
+    pool: &MySqlPool,
+    company_id: i64,
+    today: NaiveDate,
+    choice: FiscalYearChoice,
+) -> Result<HomepageSummary, ReportError> {
+    let chosen = match choice {
+        FiscalYearChoice::OpenCovering => fiscal_years::find_covering_date(pool, company_id, today)
+            .await?
+            .filter(|fy| fy.status == FiscalYearStatus::Open),
+        FiscalYearChoice::Default => {
+            let all = fiscal_years::list_by_company(pool, company_id).await?;
+            default_fiscal_year(&all, today).cloned()
+        }
+        FiscalYearChoice::ById(id) => Some(
+            fiscal_years::find_by_id_in_company(pool, company_id, id)
+                .await?
+                .ok_or(ReportError::FiscalYearNotFound { fiscal_year_id: id })?,
+        ),
+    };
+    summarize(pool, company_id, today, chosen).await
+}
+
+/// Génère la synthèse de `company_id` à la date `today`, **sans paramètre** :
+/// [`FiscalYearChoice::OpenCovering`].
 ///
 /// `today` est un paramètre pour les tests et pour que le service, seul, lise
 /// l'horloge. L'exercice se lit par `find_covering_date`, sans verrou : **pas** par
 /// `find_open_covering_date`, qui prend un `FOR UPDATE`. Un exercice qui couvre le
 /// jour mais qui est clos mène à [`SummaryState::NoOpenFiscalYear`], sans bascule
-/// sur un autre exercice (C-e332-15).
+/// sur un autre exercice (C-e332-15) — sans paramètre ; `defaultFiscalYear` et
+/// `fiscalYearId` (95-5) passent par [`generate_for`].
 pub async fn generate(
     pool: &MySqlPool,
     company_id: i64,
     today: NaiveDate,
 ) -> Result<HomepageSummary, ReportError> {
-    let covering = fiscal_years::find_covering_date(pool, company_id, today).await?;
-    let Some(fy) = covering.filter(|fy| fy.status == FiscalYearStatus::Open) else {
+    generate_for(pool, company_id, today, FiscalYearChoice::OpenCovering).await
+}
+
+/// La synthèse de l'exercice `chosen`, ou celle de [`SummaryState::NoOpenFiscalYear`].
+async fn summarize(
+    pool: &MySqlPool,
+    company_id: i64,
+    today: NaiveDate,
+    chosen: Option<kesh_db::entities::FiscalYear>,
+) -> Result<HomepageSummary, ReportError> {
+    let Some(fy) = chosen else {
         return Ok(HomepageSummary {
             state: SummaryState::NoOpenFiscalYear,
             as_of: today,
@@ -400,6 +471,7 @@ fn share(amount: Decimal, base: Decimal) -> Decimal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kesh_db::entities::{FiscalYear, RateKind};
     use rust_decimal_macros::dec;
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
@@ -413,6 +485,93 @@ mod tests {
             name: format!("Compte {number}"),
             balance,
         }
+    }
+
+    fn fy(id: i64, start: NaiveDate, end: NaiveDate, status: FiscalYearStatus) -> FiscalYear {
+        let at = start.and_hms_opt(0, 0, 0).unwrap();
+        FiscalYear {
+            id,
+            company_id: 1,
+            name: format!("E{id}"),
+            start_date: start,
+            end_date: end,
+            status,
+            multi_currency: false,
+            opening_rate_kind: RateKind::Day,
+            closing_rate_kind: RateKind::Day,
+            created_at: at,
+            updated_at: at,
+        }
+    }
+
+    fn chosen(list: &[FiscalYear], today: NaiveDate) -> Option<i64> {
+        default_fiscal_year(list, today).map(|f| f.id)
+    }
+
+    use FiscalYearStatus::{Closed, Open};
+
+    #[test]
+    fn default_is_the_covering_year_open() {
+        let l = [fy(1, d(2026, 1, 1), d(2026, 12, 31), Open)];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), Some(1));
+    }
+
+    #[test]
+    fn default_is_the_covering_year_even_closed() {
+        let l = [
+            fy(2, d(2027, 1, 1), d(2027, 12, 31), Open),
+            fy(1, d(2026, 1, 1), d(2026, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), Some(1));
+    }
+
+    #[test]
+    fn default_is_the_last_finished_when_none_covers() {
+        let l = [
+            fy(2, d(2025, 1, 1), d(2025, 12, 31), Closed),
+            fy(1, d(2024, 1, 1), d(2024, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 1, 1)), Some(2));
+    }
+
+    #[test]
+    fn default_in_a_gap_is_the_previous_one() {
+        let l = [
+            fy(2, d(2026, 7, 1), d(2026, 12, 31), Open),
+            fy(1, d(2025, 1, 1), d(2025, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 3, 1)), Some(1));
+    }
+
+    #[test]
+    fn default_ignores_the_order_of_the_list() {
+        let l = [
+            fy(1, d(2023, 1, 1), d(2023, 12, 31), Closed),
+            fy(3, d(2025, 1, 1), d(2025, 12, 31), Closed),
+            fy(2, d(2024, 1, 1), d(2024, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), Some(3));
+    }
+
+    #[test]
+    fn default_is_none_when_all_years_are_to_come() {
+        let l = [
+            fy(1, d(2027, 1, 1), d(2027, 12, 31), Open),
+            fy(2, d(2028, 1, 1), d(2028, 12, 31), Open),
+        ];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), None);
+    }
+
+    #[test]
+    fn default_is_none_without_any_year() {
+        assert_eq!(chosen(&[], d(2026, 6, 1)), None);
+    }
+
+    #[test]
+    fn default_bounds_are_inclusive() {
+        let l = [fy(1, d(2026, 1, 1), d(2026, 12, 31), Closed)];
+        assert_eq!(chosen(&l, d(2026, 1, 1)), Some(1));
+        assert_eq!(chosen(&l, d(2026, 12, 31)), Some(1));
     }
 
     fn shares(r: &RankedPosts) -> Vec<String> {

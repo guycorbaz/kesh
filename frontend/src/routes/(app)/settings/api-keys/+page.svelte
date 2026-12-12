@@ -11,6 +11,7 @@
 	// v0172-correctifs (#880) : les dates des clés en forme suisse ; les instants
 	// (`createdAt`, `revokedAt`, `lastUsedAt`, UTC) à l'heure de Zurich.
 	import { formatSwissDate, formatSwissDateTime } from '$lib/features/reports/reports.api';
+	import { instantDuServeur } from '$lib/shared/utils/swiss-date';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { todayLocal } from '$lib/shared/utils/local-date';
@@ -67,9 +68,9 @@
 	 */
 	function isExpired(k: ApiKey): boolean {
 		if (k.revokedAt || k.expiresAt === null) return false;
-		const raw = k.expiresAt;
-		const utc = /(Z|[+-]\d{2}:\d{2})$/.test(raw) ? raw : `${raw}Z`;
-		return new Date(utc).getTime() < Date.now();
+		// `instantDuServeur` : la lecture « naïf = UTC » partagée (illisible : non expirée).
+		const instant = instantDuServeur(k.expiresAt);
+		return instant !== null && instant.getTime() < Date.now();
 	}
 
 	async function reload() {

@@ -40,6 +40,8 @@
 	import { importHoldMs, uploadFullImport, type FullImportResponse } from './admin-restore.api';
 
 	let selectedFile = $state<File | null>(null);
+	/** #1896 — l'`input` natif, caché : le bouton « Choisir un fichier » l'ouvre. */
+	let fileInput = $state<HTMLInputElement | null>(null);
 	let confirmOpen = $state(false);
 	let importing = $state(false);
 	let errorMsg = $state<string | null>(null);
@@ -143,7 +145,9 @@
 		const file = input.files?.[0] ?? null;
 		errorMsg = null;
 		// Rejet précoce d'une extension inattendue (review P1) : `accept` filtre le
-		// picker mais pas le drag-drop ; évite d'uploader un mauvais fichier (le
+		// picker mais pas un fichier posé d'une autre façon (le champ natif étant
+		// masqué, le glisser-déposer n'est plus possible : angle mort assumé,
+		// #1896) ; évite d'uploader un mauvais fichier (le
 		// backend rejette aussi en 400, mais autant échouer tôt côté client).
 		if (file && !file.name.toLowerCase().endsWith('.keshbackup')) {
 			selectedFile = null;
@@ -323,19 +327,49 @@
 	<BackupEnvNotice />
 
 	<div class="flex flex-col gap-2">
-		<label class="text-sm font-medium text-text" for="admin-restore-file">
+		<label
+			class="text-sm font-medium text-text"
+			for="admin-restore-file"
+			id="admin-restore-file-label"
+		>
 			{i18nMsg('admin-restore-file-label', 'Fichier .keshbackup à importer')}
 		</label>
+		<!-- #1896 : le champ natif écrit « Choose File / No file chosen » dans la langue du
+		     navigateur, non celle de Kesh. L'`input` reste (caché, mêmes id et data-testid) ;
+		     le bouton et le texte, eux, sont dans la langue de l'interface. -->
 		<input
 			id="admin-restore-file"
 			type="file"
 			accept=".keshbackup"
 			onchange={onFileChange}
+			bind:this={fileInput}
 			disabled={importing || imported !== null || unknownOutcome}
 			aria-describedby={errorMsg ? 'admin-restore-error' : undefined}
 			data-testid="admin-restore-file-input"
-			class="text-sm"
+			class="hidden"
 		/>
+		<div class="flex items-center gap-3">
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={importing || imported !== null || unknownOutcome}
+				onclick={() => fileInput?.click()}
+				aria-describedby={errorMsg
+					? 'admin-restore-file-label admin-restore-file-name admin-restore-error'
+					: 'admin-restore-file-label admin-restore-file-name'}
+				data-testid="admin-restore-choose-button"
+			>
+				{i18nMsg('admin-restore-choose-file', 'Choisir un fichier')}
+			</Button>
+			<span
+				id="admin-restore-file-name"
+				class="text-sm text-text-muted"
+				data-testid="admin-restore-file-name"
+			>
+				{selectedFile?.name ?? i18nMsg('admin-restore-no-file', 'Aucun fichier choisi')}
+			</span>
+		</div>
 	</div>
 
 	{#if errorMsg}

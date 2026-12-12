@@ -250,6 +250,7 @@ impl Ctx {
                 postable: true,
                 currency: None,
                 own_fx_accounts: None,
+                mirror_account_id: None,
             },
         )
         .await
@@ -1125,6 +1126,34 @@ async fn ac1_l_accueil_la_nuit_du_nouvel_an(pool: MySqlPool) {
         ),
         (json!("open"), json!("2026-01-01"), ctx.fy_2026),
         "l'accueil lit le nouvel exercice, au jour suisse : {b}"
+    );
+}
+
+/// 95-5 (#1951) — la même nuit, sans exercice 2026 : `defaultFiscalYear=true`
+/// rend l'exercice 2025, le dernier terminé, au jour suisse (`asOf` au
+/// 1er janvier) ; sans paramètre, la réponse reste `noOpenFiscalYear`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac1_l_accueil_la_nuit_du_nouvel_an_rend_l_exercice_de_l_an_passe(pool: MySqlPool) {
+    let ctx = monter(&pool, NUIT_DU_NOUVEL_AN, None).await;
+    let (s, b) = ctx
+        .app
+        .get("/api/v1/reports/homepage-summary?defaultFiscalYear=true")
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        (
+            b["state"].clone(),
+            b["asOf"].clone(),
+            b["fiscalYear"]["id"].as_i64()
+        ),
+        (json!("open"), json!("2026-01-01"), Some(ctx.fy_2025)),
+        "le dernier exercice terminé : {b}"
+    );
+    let (s, b) = ctx.app.get("/api/v1/reports/homepage-summary").await;
+    assert_eq!(
+        (s, b["state"].clone()),
+        (200, json!("noOpenFiscalYear")),
+        "{b}"
     );
 }
 

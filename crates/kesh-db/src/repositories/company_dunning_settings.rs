@@ -11,7 +11,8 @@ use crate::errors::{DbError, map_db_error};
 use crate::repositories::{audit_log, bank_accounts};
 use sqlx::{MySql, MySqlPool, Transaction};
 
-const COLUMNS: &str = "company_id, grace_period_days, seeded_at, version, created_at, updated_at";
+const COLUMNS: &str = "company_id, grace_period_days, fee_income_account_id, seeded_at, version, \
+     created_at, updated_at";
 
 // La grâce par défaut (5 jours) est le DEFAULT DB de `company_dunning_settings.grace_period_days`
 // (migration 20260714000001) — le seed ne la réécrit jamais (H1 code-review).
@@ -20,6 +21,7 @@ fn settings_snapshot_json(s: &CompanyDunningSettings) -> serde_json::Value {
     serde_json::json!({
         "companyId": s.company_id,
         "gracePeriodDays": s.grace_period_days,
+        "feeIncomeAccountId": s.fee_income_account_id,
         "seededAt": s.seeded_at,
         "version": s.version,
     })
@@ -30,6 +32,9 @@ fn is_no_op_change(
     changes: &CompanyDunningSettingsUpdate,
 ) -> bool {
     before.grace_period_days == changes.grace_period_days
+        && changes
+            .fee_income_account_id
+            .is_none_or(|wanted| wanted == before.fee_income_account_id)
 }
 
 /// Get-or-create au niveau pool. MIRROR : garder synchronisé avec la variante `_in_tx`.
@@ -73,6 +78,10 @@ pub async fn update(
     changes: CompanyDunningSettingsUpdate,
 ) -> Result<CompanyDunningSettings, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
+    // Story 90-3 (#1876) : le verrou sentinelle de la société d'abord (même ordre que le
+    // seed et les écritures de niveaux : sentinelle, puis réglages), pour que l'effacement
+    // du compte et l'ajout de frais à un niveau se sérialisent.
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
 
     sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
         .bind(company_id)
@@ -98,11 +107,47 @@ pub async fn update(
         return Ok(before);
     }
 
+    // Story 90-3 (#1876) : effacer RÉELLEMENT un compte désigné (même devenu
+    // inutilisable) est refusé tant qu'un niveau porte des frais. Un `null` sur une
+    // installation déjà sans compte n'efface rien et passe ; la grâce seule (`None`)
+    // aussi. Placé après la version (409) et le no-op.
+    if changes.fee_income_account_id == Some(None)
+        && before.fee_income_account_id.is_some()
+        && any_level_has_fee(&mut tx, company_id).await?
+    {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::DunningFeeAccountRequired);
+    }
+
+    // Story 67-1a (D2) : `None` = inchangé. Un compte désigné est contrôlé sous
+    // verrou ; effacer la désignation (`Some(None)`) ne l'est pas.
+    let fee_income_account_id = changes
+        .fee_income_account_id
+        .unwrap_or(before.fee_income_account_id);
+    if let Some(account_id) = fee_income_account_id
+        && Some(account_id) != before.fee_income_account_id
+    {
+        let usable = usable_fee_income_account(&mut tx, company_id, account_id).await?;
+        let claim = sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT default_receivable_account_id FROM company_invoice_settings WHERE company_id = ?",
+        )
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?
+        .flatten();
+        if usable.is_none() || claim == Some(account_id) {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::DunningFeeAccountInvalid { account_id });
+        }
+    }
+
     let rows = sqlx::query(
-        "UPDATE company_dunning_settings SET grace_period_days = ?, version = version + 1 \
-         WHERE company_id = ? AND version = ?",
+        "UPDATE company_dunning_settings SET grace_period_days = ?, fee_income_account_id = ?, \
+         version = version + 1 WHERE company_id = ? AND version = ?",
     )
     .bind(changes.grace_period_days)
+    .bind(fee_income_account_id)
     .bind(company_id)
     .bind(expected_version)
     .execute(&mut *tx)
@@ -146,9 +191,107 @@ pub async fn update(
     Ok(after)
 }
 
+/// Le compte de produit d'un compte donné, s'il est **utilisable** pour les frais de
+/// rappel : de la société, actif, imputable, de type produit, en CHF — verrouillé
+/// `FOR UPDATE`. `None` sinon. Cœur commun de l'écriture des réglages et de
+/// [`fee_income_account_for_write`].
+async fn usable_fee_income_account(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Option<i64>, DbError> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM accounts WHERE id = ? AND company_id = ? AND active = TRUE \
+         AND postable = TRUE AND account_type = ? AND currency IS NULL FOR UPDATE",
+    )
+    .bind(account_id)
+    .bind(company_id)
+    .bind(crate::entities::AccountType::Revenue)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Le compte de produit des frais de rappel, **relu au moment d'écrire** un règlement
+/// qui porte des frais (Story 67-1a, D2, M4) : désigné dans les réglages de rappel,
+/// et encore utilisable (actif, imputable, produit, CHF), verrouillé `FOR UPDATE`.
+///
+/// Absent ou inutilisable → [`DbError::DunningFeeAccountNotConfigured`]. ⛔ Jamais de
+/// repli sur un compte déduit. Que ce compte ne soit pas la créance se vérifie par
+/// l'appelant (`refuse_if_claim_account`, rôle `DunningFeeIncome`).
+///
+/// **Ordres de verrous** (revue P1, LOW 6, assumés) : le règlement groupé et
+/// `accept_one_invoice` prennent ce compte `FOR UPDATE` **avant** l'`UPDATE
+/// invoices`, alors que `settle_invoice` prend la facture d'abord — le même motif
+/// existe déjà avec le compte d'arrondi. Et le changement de devise d'un compte
+/// prend `company_dunning_settings` en partage après le compte, alors que `update`
+/// prend les réglages puis le compte. Dans les deux cas MariaDB détecte
+/// l'interblocage : l'une des deux transactions est rejouée ou refusée, jamais
+/// bloquée ni écrite à moitié.
+pub async fn fee_income_account_for_write(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+) -> Result<i64, DbError> {
+    let designated: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT fee_income_account_id FROM company_dunning_settings WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let Some(account_id) = designated.flatten() else {
+        return Err(DbError::DunningFeeAccountNotConfigured);
+    };
+    usable_fee_income_account(conn, company_id, account_id)
+        .await?
+        .ok_or(DbError::DunningFeeAccountNotConfigured)
+}
+
+/// Story 90-3 (#1876) — **des frais de rappel ne s'enregistrent pas sans compte de
+/// produit des frais utilisable**. À appeler dans la transaction qui écrit un niveau,
+/// sous le verrou sentinelle de la société, **avant** l'écriture.
+///
+/// `fee` ≤ 0.00 → `Ok` sans rien lire. Sinon, le compte est relu comme au règlement
+/// ([`fee_income_account_for_write`] : désigné, de la société, actif, imputable, de
+/// produit, en CHF) ; son absence devient [`DbError::DunningFeeAccountRequired`]. Aucune
+/// autre erreur n'est convertie.
+///
+/// Le contrôle vit dans les handlers de niveaux, non dans `dunning_levels::create_for_company`
+/// ni `update_for_company`, que les fixtures de test appellent directement.
+pub async fn require_fee_account_for_fee(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    fee: rust_decimal::Decimal,
+) -> Result<(), DbError> {
+    if fee <= rust_decimal::Decimal::ZERO {
+        return Ok(());
+    }
+    match fee_income_account_for_write(conn, company_id).await {
+        Ok(_) => Ok(()),
+        Err(DbError::DunningFeeAccountNotConfigured) => Err(DbError::DunningFeeAccountRequired),
+        Err(e) => Err(e),
+    }
+}
+
+/// Un niveau de rappel de la société porte-t-il des frais (> 0.00) ? (Story 90-3.)
+async fn any_level_has_fee(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM dunning_levels WHERE company_id = ? AND fee_amount > 0)",
+    )
+    .bind(company_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Niveaux par défaut seedés au premier accès : (délai depuis étape précédente, frais CHF).
-/// 1er rappel +10j/0, 2e +10j/20, mise en demeure +10j/40 (D7).
-const DEFAULT_LEVELS: [(i32, &str); 3] = [(10, "0.00"), (10, "20.00"), (10, "40.00")];
+/// 1er rappel +10j, 2e +10j, dernier rappel +10j (D7), **tous sans frais** (Story 90-3,
+/// #1876, décision Q1 = A du Project Lead) : des frais exigent un compte de produit des
+/// frais utilisable, que l'administrateur désigne avant de les fixer.
+const DEFAULT_LEVELS: [(i32, &str); 3] = [(10, "0.00"), (10, "0.00"), (10, "0.00")];
 
 /// Seed idempotent des 3 niveaux par défaut + grâce, SOUS sentinel lock (D7).
 ///

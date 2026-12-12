@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { goto } from '$app/navigation';
+	import { tick, untrack } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ArrowLeft } from '@lucide/svelte';
 	import Big from 'big.js';
@@ -42,6 +43,12 @@
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import LetteringCodeLink from '$lib/features/open-items/LetteringCodeLink.svelte';
+	// Story 56-2 (E3, AC-1) — le compte d'une ligne ouvre son grand livre, l'écriture surlignée.
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
+	// Story 56-5 (AC-3) — la ligne de `?lineId=` surlignée, comme au Grand livre (56-1).
+	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
+	import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
 	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
 	import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 
@@ -86,6 +93,60 @@
 	let errorMsg = $state('');
 
 	let id = $derived(parseInt(page.params.id ?? '', 10));
+
+	/**
+	 * Story 56-5 (AC-3) — la ligne à surligner, lue dans l'adresse par l'analyseur partagé (`lineId` invalide :
+	 * `null` ; paramètre répété : la première valeur). Elle ne relit pas l'écriture : seul le surlignage suit.
+	 * Une ligne absente de l'écriture (autre écriture, ligne réinsérée par une modification) ne surligne rien,
+	 * sans avis (C-56-5-1), et l'adresse n'est pas réécrite. La ligne est amenée à l'écran plus bas (V7-1).
+	 */
+	let lineId = $derived(parsePositiveSafeInt(page.url.searchParams.get('lineId')));
+	/** La clé du surlignage affiché, `null` si aucune ligne de l'écriture n'est désignée. */
+	let highlightKey = $derived(
+		entry !== null && lineId !== null && entry.lines.some((l) => l.id === lineId)
+			? `${entry.id}|${lineId}`
+			: null
+	);
+	// Le fond soutenu au premier rendu d'une clé, puis le fond pâle, un cadre peint plus tard (D4, D13).
+	let fadedKey = $state<string | null>(null);
+	/**
+	 * Revue de code P1 de la 56-5 (R1-5) — l'estompage recommence à chaque écriture ouverte : SvelteKit réutilise
+	 * l'instance, et une clé déjà estompée (12|5 → 13 → *Retour* sur 12|5) arrivait au fond pâle d'emblée.
+	 */
+	$effect(() => {
+		void id;
+		untrack(() => (fadedKey = null));
+	});
+	$effect(() => {
+		const key = highlightKey;
+		if (key === null || untrack(() => fadedKey) === key) return;
+		return afterFirstPaint(() => (fadedKey = key));
+	});
+
+	/**
+	 * Story 56-5, suite de la validation (V7-1) — la ligne surlignée d'une longue écriture est amenée au centre
+	 * de l'écran, comme au Grand livre. Le centrage attend la **fin de la navigation** (`afterNavigate`, qui
+	 * passe après le défilement de SvelteKit en haut de page) **et** l'écriture lue, dans un ordre ou dans
+	 * l'autre ; il se fait une fois par navigation. Le *Retour* du navigateur (`popstate`) ne centre pas : il
+	 * rend la position de défilement enregistrée. Une ligne absente ne centre rien.
+	 */
+	let centerPending = $state(false);
+	let entryTable = $state<HTMLElement>();
+	afterNavigate((n) => {
+		centerPending = n.type !== 'popstate';
+	});
+	$effect(() => {
+		// L'écriture de l'adresse, lue : une autre encore affichée ne consomme pas le centrage (S89-5).
+		if (!centerPending || loading || entry?.id !== id) return;
+		const key = highlightKey;
+		untrack(() => (centerPending = false));
+		if (key === null) return;
+		void tick().then(() =>
+			entryTable
+				?.querySelector<HTMLElement>('tr[data-testid="entry-line-highlighted"]')
+				?.scrollIntoView?.({ block: 'center' })
+		);
+	});
 
 	/**
 	 * ⛔ **`$effect` et non `onMount`.** SvelteKit RÉUTILISE le composant quand on
@@ -167,6 +228,20 @@
 			case 'loading':
 			case 'open':
 				return '';
+		}
+	}
+
+	/**
+	 * Story 89-8 (D3) — « Réessayer » : ne relit QUE les comptes (jamais l'écriture
+	 * ni les projets). N'écrit l'état que sur succès : un échec laisse le champ
+	 * en lecture seule avec son motif.
+	 */
+	async function retryAccounts() {
+		try {
+			accounts = await fetchAccounts(true);
+			accountsLoadError = false;
+		} catch {
+			// Le motif reste affiché ; l'utilisateur peut réessayer.
 		}
 	}
 
@@ -315,6 +390,26 @@
 
 	// --- Mode édition (Story 15-8a, D8) ---------------------------------
 	let editing = $state(false);
+	/**
+	 * Revue de code P1 de la 56-5 (R1-4) — la génération de l'ouverture de la saisie : l'effet ci-dessous
+	 * l'avance à chaque changement d'`id` ou de `lineId`, si bien qu'un `startEdit` en vol (quatre lectures)
+	 * n'ouvre pas la saisie d'une écriture quittée entre-temps — ni celle de l'autre, avec l'exercice de la première.
+	 */
+	let editGeneration = 0;
+	/**
+	 * Story 56-5 (AC-7, D13, R-3) — l'écriture s'ouvre toujours en vue : `editing` revient à faux à chaque
+	 * changement d'`id` ou de `lineId` (SvelteKit réutilise le composant ; `loadEntry` ne le remettait pas, si
+	 * bien qu'un lien ou un *Retour* depuis la saisie ouvrait l'autre écriture en saisie). Une saisie en cours
+	 * est abandonnée, comme aujourd'hui en quittant la page (garde de toute l'application : issue h).
+	 */
+	$effect(() => {
+		void id;
+		void lineId;
+		untrack(() => {
+			editing = false;
+			editGeneration++;
+		});
+	});
 	let editLoading = $state(false);
 	let editProjects = $state<ProjectResponse[]>([]);
 	let editBooksLockedThrough = $state<string | null>(null);
@@ -329,6 +424,7 @@
 	 */
 	async function startEdit() {
 		if (!entry) return;
+		const generation = editGeneration;
 		editLoading = true;
 		try {
 			const [projectsR, companyR, settingsR, yearsR] = await Promise.allSettled([
@@ -348,6 +444,8 @@
 				yearsR.status === 'fulfilled'
 					? yearsR.value.find((y) => y.id === entry?.fiscalYearId)
 					: undefined;
+			// R1-4 — l'écriture a changé pendant les lectures : la vue reste (AC-7).
+			if (generation !== editGeneration) return;
 			editFiscalYear = fy ? { startDate: fy.startDate, endDate: fy.endDate } : null;
 			editing = true;
 		} finally {
@@ -526,6 +624,7 @@
 	<JournalEntryForm
 		{accounts}
 		{accountsLoadError}
+		onRetryAccounts={retryAccounts}
 		projects={editProjects}
 		booksLockedThrough={editBooksLockedThrough}
 		recoverableAccountId={editRecoverableAccountId}
@@ -640,7 +739,7 @@
 		</div>
 	</dl>
 
-	<table class="w-full border-collapse text-sm">
+	<table class="w-full border-collapse text-sm" bind:this={entryTable}>
 		<thead>
 			<tr class="border-b border-border text-left">
 				<th class="py-2 pr-2">Compte</th>
@@ -656,9 +755,33 @@
 		</thead>
 		<tbody>
 			{#each entry.lines as line (line.id)}
-				<tr class="border-b border-border">
-					<td class="py-2 pr-2">
-						{accountLabel(line.accountId)}
+				{@const hl = highlightKey !== null && line.id === lineId}
+				<!-- Story 56-5 (AC-3) — la ligne de `?lineId=` : `aria-current`, fond qui s'estompe, bordure gauche. -->
+				<tr
+					class="border-b border-border {hl
+						? fadedKey === highlightKey
+							? HIGHLIGHT_CLASSES.row
+							: HIGHLIGHT_CLASSES.rowInitial
+						: ''}"
+					aria-current={hl ? 'true' : undefined}
+					data-testid={hl ? 'entry-line-highlighted' : undefined}
+				>
+					<td class="py-2 pr-2 {hl ? HIGHLIGHT_CLASSES.firstCell : ''}">
+						<!-- Story 56-2 (E3, AC-1) — le libellé d'aujourd'hui, en lien vers le grand livre du compte sur
+						     l'exercice de l'écriture, la ligne surlignée ; un libellé `#id` reste un lien (D3). -->
+						<AccountLink
+							accountId={line.accountId}
+							label={accountLabel(line.accountId)}
+							entryId={entry.id}
+							at={{ fiscalYearId: entry.fiscalYearId }}
+							testId="journal-entry-line-account-{line.id}"
+						/>{' '}<!-- Story 74-4b (D3) — la bulle « i », date de l'écriture, même onglet (page en lecture). --><AccountInfo
+							accountId={line.accountId}
+							number={accountsById.get(line.accountId)?.number}
+							name={accountsById.get(line.accountId)?.name}
+							date={entry.entryDate}
+							testId="journal-entry-line-account-info-{line.id}"
+						/>
 						<!-- Story 37-3b (AC-3) : montant en devise, cours, provenance. -->
 						{#if line.foreign}
 							<span class="block text-xs text-muted-foreground" data-testid="entry-line-fx-{line.id}">
@@ -715,7 +838,7 @@
 				>
 					{i18nMsg(
 						'journal-entries-reverse-next-year-dialog-body',
-						'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans l’exercice « { $name } ».',
+						'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans « { $name } ».',
 						{
 							number: String(entry.entryNumber),
 							description: entry.description,

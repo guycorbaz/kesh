@@ -12,6 +12,7 @@
 // de passe), pas d'API publique nécessaire hors crate (review 17-3a Pass 1).
 pub mod address_input;
 pub(crate) mod admin_backup;
+pub mod arret;
 pub mod audit;
 pub mod audit_labels;
 pub mod auth;
@@ -324,7 +325,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 57 (66-1a ; 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 60 (96-6 ; 59 après la 89-1, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -545,6 +546,12 @@ pub fn build_router_avec_registre(
             "/api/v1/companies/current/name",
             put(routes::companies::update_company_name),
         )
+        // Story 96-6 (#1959) : ajouter, corriger ou effacer le numéro IDE de la
+        // société (clé `ideNumber` exigée, `null` ou vide efface).
+        .route(
+            "/api/v1/companies/current/ide",
+            put(routes::companies::update_company_ide),
+        )
         // Story 14-2 : réouverture d'un exercice clôturé (Admin uniquement +
         // motif obligatoire + audit + garde LIFO). Plus strict que la clôture
         // (Comptable+, comptable_routes) — opération réglementaire sensible.
@@ -591,6 +598,18 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/admin/email-test",
             post(routes::email_test::send_test_email),
+        )
+        // Story 89-1 (#1873, #1913, M-4, M-5) : libérer une facture d'un lot
+        // téléchargé ou confirmé, annuler un lot téléchargé. Administrateur en
+        // session seul : l'attestation (« vérifié dans mon e-banking ») ne se
+        // délègue pas à une clé d'API.
+        .route(
+            "/api/v1/payment-batches/{id}/items/{supplier_invoice_id}/release",
+            post(routes::payment_batches::release_payment_batch_item),
+        )
+        .route(
+            "/api/v1/payment-batches/{id}/cancel-declared",
+            post(routes::payment_batches::cancel_payment_batch_declared),
         )
         // ⚠️⚠️ TOUTE ROUTE S'AJOUTE AU-DESSUS DE CETTE LIGNE. ⚠️⚠️
         //
@@ -818,6 +837,11 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/imported-supplier-invoices",
             get(routes::imported_supplier_invoices::list_imported),
+        )
+        // Story 73-1b (#1404) : un document par identifiant (lecture, Comptable+).
+        .route(
+            "/api/v1/imported-supplier-invoices/{id}",
+            get(routes::imported_supplier_invoices::get_imported),
         )
         .route(
             "/api/v1/imported-supplier-invoices/{id}/complete",
@@ -1242,6 +1266,15 @@ pub fn build_router_avec_registre(
             "/api/v1/audit-log/export.csv",
             get(routes::audit_log::export_audit_log_csv),
         )
+        // Story 96-7 (#1982) — l'export de souveraineté (`audit_log.csv` compris)
+        // se lit comme le journal : Comptable et Admin. Le refus des clés est en
+        // tête du handler (`ApiKeyOperationForbidden`), pas en couche (second
+        // consommateur de `require_not_pat` interdit). L'anti-IDOR tient au
+        // `route_layer(require_auth)` de `protected`, que ce bloc partage.
+        .route(
+            "/api/v1/exports/global.zip",
+            get(routes::exports::export_global),
+        )
         .route_layer(axum::middleware::from_fn(
             crate::middleware::rbac::require_comptable_role,
         ));
@@ -1298,6 +1331,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/accounts/{id}/lettering-proposals",
             get(routes::letterings::get_lettering_proposals),
+        )
+        // Story 74-4a — le résumé d'un compte pour la bulle « i » (tout rôle,
+        // lecture, sans trace ; jamais servi au MCP).
+        .route(
+            "/api/v1/accounts/{id}/summary",
+            get(routes::reports::account_summary),
         )
         // Story 4.1 : lecture carnet d'adresses (tout rôle authentifié)
         .route("/api/v1/contacts", get(routes::contacts::list_contacts))
@@ -1587,13 +1626,6 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/reports/project-return/export",
             get(routes::reports::export_project_return),
-        )
-        // Story 9-2b : export global ZIP de souveraineté. Route DOIT rester
-        // dans `authenticated_routes` AVANT le `;` (Pass 1 BH-H1 anti-IDOR) ;
-        // sinon middleware auth bypass silencieux → IDOR cross-tenant.
-        .route(
-            "/api/v1/exports/global.zip",
-            get(routes::exports::export_global),
         );
 
     // Merge + auth JWT (couche de base pour toutes les routes protégées)

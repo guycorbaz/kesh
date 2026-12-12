@@ -7,11 +7,22 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatReportAmount, formatSwissDate } from './reports.api';
 	import type { ProjectExpensesDto } from './reports.types';
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
+	import LedgerIconLink from './LedgerIconLink.svelte';
 
 	interface Props {
 		report: ProjectExpensesDto;
+		/**
+		 * Story 56-5 (AC-10, Q1) — la période de la requête du rapport affiché, que seule la page connaît (le DTO
+		 * ne porte que `periodLabel`) ; nulle en mode cumulé, sans borne : l'icône « Grand livre » prend alors
+		 * l'exercice courant (choix de la fiche).
+		 */
+		period?: { from: string; to: string } | null;
 	}
-	let { report }: Props = $props();
+	let { report, period = null }: Props = $props();
+
+	/** L'exercice courant, une seule référence (l'effet d'`AccountLink` relit la période à chaque objet neuf). */
+	const TODAY = { today: true } as const;
 
 	// Clés de lignes dépliées : `${sectionProjectId}:${accountId}`.
 	let expanded = $state<Set<string>>(new Set());
@@ -60,15 +71,32 @@
 						{@const key = `${section.project.id}:${row.accountId}`}
 						<tr class="border-b border-border/50">
 							<td class="py-1">
-								<button
-									type="button"
-									class="text-left underline-offset-2 hover:underline"
-									onclick={() => toggle(key)}
-									data-testid={`project-expenses-row-${section.project.id}-${row.accountId}`}
-								>
-									{expanded.has(key) ? '▾' : '▸'}
-									{row.accountNumber} — {row.accountName}
-								</button>
+								<span class="inline-flex items-center gap-1">
+									<button
+										type="button"
+										class="text-left underline-offset-2 hover:underline"
+										onclick={() => toggle(key)}
+										data-testid={`project-expenses-row-${section.project.id}-${row.accountId}`}
+									>
+										{expanded.has(key) ? '▾' : '▸'}
+										{row.accountNumber} — {row.accountName}
+									</button>
+									<!-- Story 56-5 (AC-10, Q1) — l'icône « Grand livre » du compte, hors du bouton qui déplie. -->
+									{#if period}
+										<LedgerIconLink
+											accountId={row.accountId}
+											from={period.from}
+											to={period.to}
+											testId={`project-expenses-ledger-${section.project.id}-${row.accountId}`}
+										/>
+									{:else}
+										<LedgerIconLink
+											accountId={row.accountId}
+											at={TODAY}
+											testId={`project-expenses-ledger-${section.project.id}-${row.accountId}`}
+										/>
+									{/if}
+								</span>
 							</td>
 							<td class="py-1 text-right tabular-nums">{formatReportAmount(row.amount)}</td>
 						</tr>
@@ -76,7 +104,13 @@
 							{#each row.entries as entry (entry.entryId)}
 								<tr class="text-xs text-text-muted">
 									<td class="py-0.5 pl-6" data-testid={`project-expenses-entry-${entry.entryId}`}>
-										#{entry.entryNumber} — {formatSwissDate(entry.entryDate)} — {entry.description}
+										<!-- Story 56-5 (AC-2, BE3) — seul « #n » ouvre l'écriture ; `LINK_CLASS` le souligne
+										     (D17), la couleur seule ne le distinguant pas dans ce texte atténué. -->
+										<EntryLink
+											entryId={entry.entryId}
+											label="#{entry.entryNumber}"
+											testId={`project-expenses-entry-link-${entry.entryId}`}
+										/> — {formatSwissDate(entry.entryDate)} — {entry.description}
 									</td>
 									<td class="py-0.5 text-right tabular-nums">{formatReportAmount(entry.amount)}</td>
 								</tr>

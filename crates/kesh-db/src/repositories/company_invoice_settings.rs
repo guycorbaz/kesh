@@ -98,6 +98,13 @@ pub const DESIGNATED_ACCOUNT_COLUMNS: [(&str, &str); 10] = [
     ("default_bad_debt_account_id", "badDebt"),
 ];
 
+/// Alias de la colonne `company_dunning_settings.fee_income_account_id` dans la
+/// lecture des désignations (Story 67-1a).
+const DUNNING_FEE_INCOME_COLUMN: &str = "dunning_fee_income_account_id";
+/// Le code stable rendu pour le compte de produit des frais de rappel, après ceux de
+/// [`DESIGNATED_ACCOUNT_COLUMNS`] (Story 67-1a).
+pub const DUNNING_FEE_INCOME_CODE: &str = "dunningFeeIncome";
+
 /// Les codes des réglages de `company_id` qui désignent `account_id`, dans l'ordre
 /// de [`DESIGNATED_ACCOUNT_COLUMNS`] (Story 33-8, #486). Lecture seule, sans verrou :
 /// une société sans ligne de réglages ne désigne rien.
@@ -138,11 +145,19 @@ where
 {
     let columns = DESIGNATED_ACCOUNT_COLUMNS
         .iter()
-        .map(|(column, _)| *column)
+        .map(|(column, _)| format!("s.{column}"))
         .collect::<Vec<_>>()
         .join(", ");
+    // Story 67-1a (D2) : le compte de produit des frais de rappel vit dans
+    // `company_dunning_settings`, non dans `company_invoice_settings` : les deux
+    // tables se lisent d'une requête (l'exécuteur n'est consommé qu'une fois), la
+    // société servant de pivot — une société sans l'une des deux lignes ne désigne
+    // simplement rien de ce côté.
     let rows = sqlx::query(&format!(
-        "SELECT {columns} FROM company_invoice_settings WHERE company_id = ?{lock_clause}"
+        "SELECT {columns}, d.fee_income_account_id AS {DUNNING_FEE_INCOME_COLUMN} \
+         FROM (SELECT ? AS company_id) c \
+         LEFT JOIN company_invoice_settings s ON s.company_id = c.company_id \
+         LEFT JOIN company_dunning_settings d ON d.company_id = c.company_id{lock_clause}"
     ))
     .bind(company_id)
     .fetch_all(executor)
@@ -155,6 +170,12 @@ where
             if designated == Some(account_id) {
                 codes.push(code);
             }
+        }
+        let fee_income: Option<i64> = row
+            .try_get(DUNNING_FEE_INCOME_COLUMN)
+            .map_err(map_db_error)?;
+        if fee_income == Some(account_id) {
+            codes.push(DUNNING_FEE_INCOME_CODE);
         }
     }
     Ok(codes)
