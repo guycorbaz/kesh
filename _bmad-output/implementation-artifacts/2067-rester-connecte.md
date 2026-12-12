@@ -1,6 +1,12 @@
 # Story 2067 : « Rester connecté sur cet appareil »
 
-Status: drafted
+Status: superseded
+
+> **SUPERSEDED le 2026-12-12** (décision de Guy, Project Lead) : cette fiche est **découpée** en deux, remédiées de la validation P1 (rapport `kesh-gate-logs/s2067/validation-P1.md`, 0/1/11/9) et des décisions Q1 à Q4 du 2026-12-12 :
+> - `2067a-rester-connecte-serveur.md` — migration, backend, réglage de l'administrateur à l'écran, bouton « Continuer ma session », manuel d'administration ;
+> - `2067b-rester-connecte-case.md` — case de l'écran de connexion, E2E, manuel utilisateur.
+>
+> Le texte ci-dessous est conservé comme historique de la validation P1 ; **il ne se développe pas** (bornes 1-90 jours, Q1 à Q4 ouvertes et parade « changez votre mot de passe » y sont périmées).
 
 <!-- Fiche rédigée le 2026-12-12 (Opus 5.5) par bmad-create-story. Statut « drafted » jusqu'à la clôture de la boucle de validation (CLAUDE.md § Review Iteration Rule) et aux réponses du Project Lead (Q1 à Q4). -->
 
@@ -356,3 +362,4 @@ CLAUDE.md § Test Locally First : base remise à zéro avant tout gate complet ;
 ## Change Log
 
 - 2026-12-12 — Fiche rédigée (Opus 5.5, `bmad-create-story`) sur la décision du Project Lead du 2026-12-12 (#2067). Prémisses P-1 à P-14 et inventaire S1-S28 établis au code de `origin/main` (v0.26.1, `550077842`). Conception : marque `refresh_tokens.remember_device`, `expires_at` porteur de l'échéance absolue, battement sans effet sur une ligne marquée, middleware inchangé. Migration `20261212000001_remember_device.sql`, non breaking. Cinq modules : splitting non imposé, découpage 2067a/2067b proposé au Project Lead. Marqueurs R1270-R1284 réservés. Q1 à Q4 posées. Validation P1 à lancer (première passe complète, jamais Haiku).
+- 2026-12-12 — Validation P1 (Opus 5.5) : 0 CRITICAL, 1 HIGH, 11 MEDIUM, 9 LOW. Décisions de Guy du 2026-12-12 : Q1 (réglage à l'interface, administrateur seul, 1 à 30 jours, 30 par défaut), Q2 (fonction coupable, marche en HTTP, mise en garde au manuel), Q3 (audit des connexions marquées et de la coupure), Q4 (session ordinaire ; chemins réels : mot de passe oublié, réinitialisation par l'administrateur), bouton « Rester connecté » renommé « Continuer ma session », **découpage en 2067a et 2067b**. Cette fiche passe à `superseded`.
