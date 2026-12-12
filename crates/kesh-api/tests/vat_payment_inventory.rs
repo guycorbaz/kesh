@@ -1,0 +1,313 @@
+//! Story tva4b-4 (AC-16, AC-1, T-29, T-30) — fermer la classe « un paiement
+//! orphelin » : **`payment_entry_id` posé ⇒ écriture rapprochée d'une
+//! transaction bancaire**, par deux inventaires clos des sources de production
+//! (`crates/*/src`, items `#[cfg(test)]` masqués), diff dans les deux sens :
+//!
+//! - (a) les **écrivains** de `payment_entry_id` : tout littéral SQL `UPDATE
+//!   vat_returns` dont la clause `SET` nomme la colonne — exactement
+//!   `vat_liabilities::mark_paid_in_tx` et `vat_liabilities::clear_payment_in_tx` ;
+//!   les littéraux qui ne la nomment qu'en garde (`WHERE … payment_entry_id IS
+//!   NULL` de `set_payment_in_tx` et `clear_settlement_in_tx`) ne l'écrivent
+//!   pas ;
+//! - (b) les sites qui **défont** un lien de transaction rapprochée (littéraux
+//!   `UPDATE bank_transactions` qui portent `matched_entry_id = NULL`), chacun
+//!   avec son statut ;
+//!
+//! et le **seul site** des deux codes d'audit du paiement (T-30) : les
+//! littéraux `"vat_return.paid"` et `"vat_return.payment_cancelled"`
+//! n'apparaissent, parmi les sources Rust de production (commentaires et
+//! `mod tests` masqués), que dans `vat_liabilities.rs` (les constructeurs de la
+//! cible) et dans le tableau `ACTIONS` d'`audit_labels.rs` — catalogues `.ftl`,
+//! frontend et documentation hors périmètre.
+//!
+//! **Sites non résolus, assumés** (fiche, AC-16) : la suppression d'une écriture
+//! rapprochée et sa contre-passation directe (refusées par
+//! `MatchedBankTransaction`, puis par la clé `RESTRICT` de `payment_entry_id`),
+//! la suppression d'un import (refusée s'il porte une transaction rapprochée) —
+//! résolues par garde existante ; la restauration d'installation (noms de
+//! tables non littéraux) et la remise à zéro de la démo (`kesh-seed`) — angles
+//! morts assumés : elles remplacent tout l'état par un état cohérent.
+
+#[path = "../../kesh-db/tests/lexique/mod.rs"]
+mod lexique;
+
+#[path = "common/source_assainie.rs"]
+mod assainissement;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lexique::{
+    blocs_de_test, decouper, fonction_englobante, fonctions, neutraliser_echappements,
+    racine_crates, sources,
+};
+
+/// Les sources de production : `(chemin relatif à crates/, texte)`.
+fn sources_lues() -> Vec<(String, String)> {
+    let racine = racine_crates();
+    let mut fichiers = Vec::new();
+    for e in std::fs::read_dir(&racine).expect("crates/") {
+        let src = e.expect("entrée").path().join("src");
+        if src.is_dir() {
+            sources(&src, &mut fichiers);
+        }
+    }
+    assert!(
+        fichiers.len() > 100,
+        "balayage trop court ({})",
+        fichiers.len()
+    );
+    fichiers.sort();
+    fichiers
+        .into_iter()
+        .map(|f| {
+            let rel = f
+                .strip_prefix(&racine)
+                .expect("sous crates/")
+                .display()
+                .to_string();
+            (rel, std::fs::read_to_string(&f).expect("source"))
+        })
+        .collect()
+}
+
+/// Le texte d'un littéral, échappements neutralisés, blancs réduits,
+/// majuscules.
+fn aplati(texte: &str) -> String {
+    neutraliser_echappements(texte)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_uppercase()
+}
+
+/// Les fonctions de production qui portent un littéral répondant à `critere`,
+/// avec le nombre de ces littéraux : `(fichier, fonction) → nombre`.
+fn sites(
+    sources: &[(String, String)],
+    critere: impl Fn(&str) -> bool,
+) -> BTreeMap<(String, String), usize> {
+    let mut out = BTreeMap::new();
+    for (fichier, brut) in sources {
+        let (litteraux, masque) = decouper(brut);
+        let tests = blocs_de_test(&masque);
+        let fns = fonctions(&masque);
+        for l in &litteraux {
+            if tests.iter().any(|(de, a)| *de <= l.debut && l.debut <= *a) {
+                continue;
+            }
+            if !critere(&aplati(&l.texte)) {
+                continue;
+            }
+            let fonction = fonction_englobante(&fns, l.debut)
+                .map(|(n, _, _)| n.clone())
+                .unwrap_or_else(|| "<hors fonction>".to_string());
+            *out.entry((fichier.clone(), fonction)).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
+/// (a) Un littéral qui écrit `payment_entry_id` : `UPDATE vat_returns` dont la
+/// clause `SET` (jusqu'au `WHERE`) nomme la colonne.
+fn ecrit_payment_entry_id(t: &str) -> bool {
+    let Some(p) = t.find("UPDATE VAT_RETURNS") else {
+        return false;
+    };
+    let reste = &t[p..];
+    let Some(s) = reste.find(" SET ") else {
+        return false;
+    };
+    let fin = reste[s..].find(" WHERE ").map_or(reste.len(), |w| s + w);
+    reste[s..fin].contains("PAYMENT_ENTRY_ID")
+}
+
+/// (b) Un littéral qui défait un lien de transaction rapprochée.
+fn defait_un_lien(t: &str) -> bool {
+    t.contains("UPDATE BANK_TRANSACTIONS") && t.contains("MATCHED_ENTRY_ID = NULL")
+}
+
+/// Le registre (a) : `(fichier, fonction, nombre de littéraux, raison)`.
+const ECRIVAINS: &[(&str, &str, usize, &str)] = &[
+    (
+        "kesh-db/src/repositories/vat_liabilities.rs",
+        "mark_paid_in_tx",
+        1,
+        "l'acceptation d'une proposition vat_liability, sous les verrous de la cible, \
+         gardée par payment_entry_id IS NULL et un statut non brouillon (AC-8.10)",
+    ),
+    (
+        "kesh-db/src/repositories/vat_liabilities.rs",
+        "clear_payment_in_tx",
+        1,
+        "l'annulation du rapprochement du paiement (cancel_in_tx, étape 6 ter), gardée \
+         par l'écriture retirée (AC-14)",
+    ),
+];
+
+/// Le registre (b) : `(fichier, fonction, nombre de littéraux, statut)`.
+const DELIENS: &[(&str, &str, usize, &str)] = &[
+    (
+        "kesh-db/src/repositories/reconciliation_cancel.rs",
+        "cancel_in_tx",
+        2,
+        "le lien (étape 5) : défait le paiement de TVA (AC-14 — refine_vat_liability puis \
+         clear_payment_in_tx) ; les lignes sœurs d'un paiement de prestataire (étape 5 bis) : \
+         inatteignable — compte de prestataire, aucune proposition vat_liability (AC-5)",
+    ),
+    (
+        "kesh-db/src/repositories/grouped_settlements.rs",
+        "unlink_group_transaction_in_tx",
+        1,
+        "inatteignable : l'écriture d'un groupe porte des règlements, jamais un paiement de \
+         TVA (classify la classe GroupedSettlement avant toute précision)",
+    ),
+];
+
+/// Le diff d'un relevé contre un registre, dans les deux sens : rend les
+/// fautes, chacune nommant son site.
+fn fautes(
+    releve: &BTreeMap<(String, String), usize>,
+    registre: &[(&str, &str, usize, &str)],
+) -> Vec<String> {
+    let mut f = Vec::new();
+    let declares: BTreeMap<(String, String), usize> = registre
+        .iter()
+        .map(|(fi, fo, n, raison)| {
+            assert!(!raison.is_empty(), "une entrée sans raison : {fi}::{fo}");
+            ((fi.to_string(), fo.to_string()), *n)
+        })
+        .collect();
+    for ((fi, fo), n) in releve {
+        match declares.get(&(fi.clone(), fo.clone())) {
+            None => f.push(format!("site neuf : {fi}::{fo}")),
+            Some(m) if m != n => f.push(format!("{fi}::{fo} : {n} littéraux, {m} déclarés")),
+            Some(_) => {}
+        }
+    }
+    for (fi, fo) in declares.keys() {
+        if !releve.contains_key(&(fi.clone(), fo.clone())) {
+            f.push(format!("entrée sans site : {fi}::{fo}"));
+        }
+    }
+    f
+}
+
+/// T-29 (a) — les écrivains de `payment_entry_id`.
+#[test]
+fn t29a_les_ecrivains_de_payment_entry_id_sont_inventories() {
+    let releve = sites(&sources_lues(), ecrit_payment_entry_id);
+    assert_eq!(fautes(&releve, ECRIVAINS), Vec::<String>::new());
+}
+
+/// T-29 (b) — les sites qui défont un lien de transaction rapprochée.
+#[test]
+fn t29b_les_sites_qui_defont_un_lien_sont_inventories() {
+    let releve = sites(&sources_lues(), defait_un_lien);
+    assert_eq!(fautes(&releve, DELIENS), Vec::<String>::new());
+}
+
+/// T-29 — un site neuf rougit en se nommant ; une entrée sans site rougit.
+#[test]
+fn t29_les_cas_construits_rougissent() {
+    let neuf = vec![(
+        "kesh-db/src/repositories/vat_returns.rs".to_string(),
+        "pub async fn effacer() { let _ = \"UPDATE vat_returns SET payment_entry_id = NULL \
+         WHERE id = ?\"; }"
+            .to_string(),
+    )];
+    let releve = sites(&neuf, ecrit_payment_entry_id);
+    let f = fautes(&releve, ECRIVAINS);
+    assert!(
+        f.contains(&"site neuf : kesh-db/src/repositories/vat_returns.rs::effacer".to_string()),
+        "{f:?}"
+    );
+    assert!(
+        f.contains(
+            &"entrée sans site : kesh-db/src/repositories/vat_liabilities.rs::mark_paid_in_tx"
+                .to_string()
+        )
+    );
+    // Une garde n'est pas une écriture.
+    let garde = vec![(
+        "x.rs".to_string(),
+        "fn g() { let _ = \"UPDATE vat_returns SET amount_due = ? WHERE payment_entry_id IS NULL\"; }"
+            .to_string(),
+    )];
+    assert!(sites(&garde, ecrit_payment_entry_id).is_empty());
+    // (b) : un lien défait ailleurs.
+    let delie = vec![(
+        "kesh-api/src/routes/x.rs".to_string(),
+        "fn d() { let _ = \"UPDATE bank_transactions SET matched_entry_id = NULL WHERE id = ?\"; }"
+            .to_string(),
+    )];
+    let f = fautes(&sites(&delie, defait_un_lien), DELIENS);
+    assert!(
+        f.contains(&"site neuf : kesh-api/src/routes/x.rs::d".to_string()),
+        "{f:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// T-30 — le seul site des deux codes d'audit du paiement
+// ---------------------------------------------------------------------------
+
+const CODES_DU_PAIEMENT: [&str; 2] = ["vat_return.paid", "vat_return.payment_cancelled"];
+
+/// Les fichiers autorisés à écrire ces codes en littéraux.
+const SITES_AUTORISES: [&str; 2] = [
+    "kesh-db/src/repositories/vat_liabilities.rs",
+    "kesh-api/src/audit_labels.rs",
+];
+
+/// Les fichiers (relatifs à `crates/`) dont la source assainie porte l'un des
+/// codes en littéral.
+fn fichiers_portant(sources: &[(String, String)]) -> BTreeSet<String> {
+    sources
+        .iter()
+        .filter(|(_, brut)| {
+            let s = assainissement::source_assainie(brut);
+            CODES_DU_PAIEMENT
+                .iter()
+                .any(|c| s.contains(&format!("\"{c}\"")))
+        })
+        .map(|(f, _)| f.clone())
+        .collect()
+}
+
+fn hors_sites(portants: &BTreeSet<String>) -> Vec<String> {
+    portants
+        .iter()
+        .filter(|f| !SITES_AUTORISES.contains(&f.as_str()))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn t30_les_codes_du_paiement_n_ont_qu_un_site() {
+    let portants = fichiers_portant(&sources_lues());
+    assert_eq!(hors_sites(&portants), Vec::<String>::new());
+    assert!(
+        portants.contains("kesh-db/src/repositories/vat_liabilities.rs"),
+        "anti-muet : le site des constructeurs est vu ({portants:?})"
+    );
+}
+
+#[test]
+fn t30_un_litteral_hors_des_constructeurs_rougit_en_nommant_le_fichier() {
+    let construit = vec![(
+        "kesh-api/src/routes/reconciliation_vat.rs".to_string(),
+        "fn f() { NewAuditLogEntry::for_actor(u, k, \"vat_return.paid\", \"vat_return\", 1, None); }"
+            .to_string(),
+    )];
+    assert_eq!(
+        hors_sites(&fichiers_portant(&construit)),
+        vec!["kesh-api/src/routes/reconciliation_vat.rs".to_string()]
+    );
+    // Dans un commentaire ou un `mod tests`, il ne compte pas.
+    let commente = vec![(
+        "kesh-api/src/routes/reconciliation_vat.rs".to_string(),
+        "// \"vat_return.paid\"\n#[cfg(test)]\nmod tests { fn t() { let _ = \"vat_return.paid\"; } }\n"
+            .to_string(),
+    )];
+    assert!(fichiers_portant(&commente).is_empty());
+}

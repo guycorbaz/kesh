@@ -1,0 +1,873 @@
+//! Story tva4b-4 — la cible générique d'un paiement de TVA, au dépôt `kesh-db`
+//! (T-9, T-10, T-12, T-31, T-32, T-33 de la fiche) : `find_payable`,
+//! `mark_paid_in_tx`, `clear_payment_in_tx`, `find_by_payment_entry`,
+//! `lock_for_payment_in_tx`, l'ordre des verrous de l'annulation d'un
+//! rapprochement de paiement, le plan de la précision, et l'exhaustivité de
+//! `VatLiabilityKind::ALL` par lecture des sources. Fixtures fictives.
+//!
+//! ⚠️ **Montage en partie forgé, et dit tel** : le rapprochement réel vit dans
+//! `kesh-api` (`reconciliation_vat_liability_e2e.rs`) ; ici, on ne veut que
+//! l'ÉTAT qu'il produit — une écriture propre, une transaction rapprochée qui
+//! la pointe, et `payment_entry_id` posé en SQL.
+
+#[path = "lexique/mod.rs"]
+mod lexique;
+
+use std::collections::{BTreeSet, HashMap};
+
+use chrono::NaiveDate;
+use kesh_core::accounting::vat_codes::VatMethod;
+use kesh_core::accounting::vat_form::{EntreeFormulaire, PeriodeCalendaire, calculer_formulaire};
+use kesh_core::accounting::vat_returns::{EnteteFige, VatReturnKind, instantane_du_formulaire};
+use kesh_core::accounting::vat_settings::{
+    Inscription, ReglageAnnee, VatConsideration, VatPeriodicity,
+};
+use kesh_db::entities::audit_log::Acteur;
+use kesh_db::entities::journal_entry::Journal;
+use kesh_db::entities::vat_return::VatReturnRecord;
+use kesh_db::entities::{NewJournalEntry, NewJournalEntryLine};
+use kesh_db::errors::DbError;
+use kesh_db::repositories::journal_entries::{self, Lecture};
+use kesh_db::repositories::vat_liabilities::{
+    self as vl, PayableFacts, VAT_PAYABLE_LIMIT, VAT_RETURN_BY_PAYMENT_ENTRY_SQL,
+    VatLiabilityRefusal, VatLiabilityTarget,
+};
+use kesh_db::repositories::{reconciliation_cancel, vat_returns as vr};
+use kesh_db::test_fixtures::{
+    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+};
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
+use sqlx::MySqlPool;
+
+fn d(y: i32, m: u32, j: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, j).unwrap()
+}
+
+async fn monter(pool: &MySqlPool) -> SeededCompany {
+    let s = seed_accounting_company(pool).await.unwrap();
+    annee(pool, s.company_id).await;
+    s
+}
+
+async fn annee(pool: &MySqlPool, company_id: i64) {
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+         VALUES (?, 2026, 'effective', 'quarterly', 'agreed')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Le décompte initial du trimestre `period` de 2026, déposé si `deposer`.
+async fn decompte(
+    pool: &MySqlPool,
+    company_id: i64,
+    user_id: i64,
+    period: u32,
+    deposer: bool,
+) -> VatReturnRecord {
+    let (du, au) = match period {
+        1 => (d(2026, 1, 1), d(2026, 3, 31)),
+        2 => (d(2026, 4, 1), d(2026, 6, 30)),
+        3 => (d(2026, 7, 1), d(2026, 9, 30)),
+        _ => (d(2026, 10, 1), d(2026, 12, 31)),
+    };
+    let e = EntreeFormulaire {
+        reglage: ReglageAnnee {
+            year: 2026,
+            method: VatMethod::Effective,
+            periodicity: VatPeriodicity::Quarterly,
+            consideration: VatConsideration::Agreed,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+        periode: PeriodeCalendaire {
+            numero: period,
+            du,
+            au,
+        },
+        inscriptions: vec![Inscription {
+            id: None,
+            du: d(2010, 1, 1),
+            au: None,
+        }],
+        lignes: Vec::new(),
+        codes: HashMap::new(),
+        taux: HashMap::new(),
+        historique_des_taux: Vec::new(),
+        aujourd_hui: d(2027, 6, 1),
+    };
+    let entete = EnteteFige {
+        uid: "CHE-109.322.551".into(),
+        organisation_name: "Société de fixture SA".into(),
+        generation_time: 1_765_000_000,
+        product_version: "0.0.0-test".into(),
+        text280: None,
+    };
+    let i = instantane_du_formulaire(&calculer_formulaire(&e), &HashMap::new(), entete)
+        .unwrap()
+        .0;
+    let instant = d(2027, 1, 20).and_hms_opt(8, 0, 0).unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let mut v = vr::create_draft_in_tx(
+        &mut tx,
+        company_id,
+        user_id,
+        instant,
+        VatReturnKind::Initial,
+        None,
+        &i,
+        &[],
+    )
+    .await
+    .unwrap();
+    if deposer {
+        vr::lock_for_filing_in_tx(&mut tx, company_id, v.id, v.version)
+            .await
+            .unwrap();
+        v = vr::mark_filed_in_tx(&mut tx, company_id, v.id, user_id, instant, None)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    v
+}
+
+/// Pose en SQL (état forgé) la référence, le montant et le statut.
+async fn forger(
+    pool: &MySqlPool,
+    id: i64,
+    rf: Option<&str>,
+    montant: Option<Decimal>,
+    status: &str,
+) {
+    sqlx::query("UPDATE vat_returns SET rf_reference = ?, amount_due = ?, status = ? WHERE id = ?")
+        .bind(rf)
+        .bind(montant)
+        .bind(status)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Une écriture propre de 81.00 (`D 2000 / C 1000`) au 20.01.2027 — le
+/// paiement, par le vrai chemin.
+async fn ecriture(pool: &MySqlPool, s: &SeededCompany) -> i64 {
+    let ligne = |account_id: i64, debit: Decimal, credit: Decimal| NewJournalEntryLine {
+        account_id,
+        debit,
+        credit,
+        project_id: None,
+        foreign: None,
+        vat: None,
+    };
+    journal_entries::create(
+        pool,
+        s.fiscal_year_id,
+        Acteur::utilisateur(s.admin_user_id),
+        NewJournalEntry {
+            company_id: s.company_id,
+            entry_date: d(2027, 1, 20),
+            journal: Journal::Banque,
+            description: "Paiement TVA fictif".into(),
+            project_id: None,
+            lines: vec![
+                ligne(s.accounts["2000"], dec!(81.00), dec!(0)),
+                ligne(s.accounts["1000"], dec!(0), dec!(81.00)),
+            ],
+        },
+    )
+    .await
+    .expect("écriture")
+    .entry
+    .id
+}
+
+/// Le paiement rapproché d'un décompte (état forgé) : écriture, transaction
+/// rapprochée qui la pointe, `payment_entry_id` posé. Rend `(écriture,
+/// transaction)`.
+async fn paiement_rapproche(pool: &MySqlPool, s: &SeededCompany, vat_return_id: i64) -> (i64, i64) {
+    let entry = ecriture(pool, s).await;
+    let bank_account = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban) \
+         VALUES (?, 'Banque test', 'CH9300762011623852957')",
+    )
+    .bind(s.company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let import_id = sqlx::query(
+        "INSERT INTO bank_imports \
+         (company_id, bank_account_id, filename, file_hash, source_format, period_from, period_to, imported_by_user_id) \
+         VALUES (?, ?, 'test.xml', REPEAT('c', 64), 'camt053', '2027-01-20', '2027-01-20', ?)",
+    )
+    .bind(s.company_id)
+    .bind(bank_account)
+    .bind(s.admin_user_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let tx_id = sqlx::query(
+        "INSERT INTO bank_transactions \
+         (company_id, import_id, bank_account_id, booking_date, amount, currency, details, \
+          status, matched_entry_id) \
+         VALUES (?, ?, ?, '2027-01-20', -81.00, 'CHF', 'test', 'reconciled', ?)",
+    )
+    .bind(s.company_id)
+    .bind(import_id)
+    .bind(bank_account)
+    .bind(entry)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query("UPDATE vat_returns SET amount_due = 81.00, payment_entry_id = ? WHERE id = ?")
+        .bind(entry)
+        .bind(vat_return_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    (entry, tx_id)
+}
+
+async fn ligne(pool: &MySqlPool, id: i64) -> (Option<i64>, i32) {
+    sqlx::query_as("SELECT payment_entry_id, version FROM vat_returns WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn retour(id: i64) -> VatLiabilityTarget {
+    VatLiabilityTarget::Return { vat_return_id: id }
+}
+
+/// Une seconde société, avec son année de TVA.
+async fn autre_societe(pool: &MySqlPool) -> i64 {
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre société SA', 'Rue fictive 1', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    annee(pool, id).await;
+    id
+}
+
+// ---------------------------------------------------------------------------
+// T-9 — find_payable
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t9_find_payable_rend_les_cibles_payables(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let c = s.company_id;
+    let u = s.admin_user_id;
+    // Payables : déposé (référence), rouvert, remplacé, remboursement sans RF.
+    let depose = decompte(&pool, c, u, 1, true).await;
+    forger(
+        &pool,
+        depose.id,
+        Some("RF18539007547034"),
+        Some(dec!(81.00)),
+        "filed",
+    )
+    .await;
+    let rouvert = decompte(&pool, c, u, 2, true).await;
+    forger(
+        &pool,
+        rouvert.id,
+        Some("RF741"),
+        Some(dec!(10.00)),
+        "reopened",
+    )
+    .await;
+    let remplace = decompte(&pool, c, u, 3, true).await;
+    forger(
+        &pool,
+        remplace.id,
+        Some("RF741"),
+        Some(dec!(20.00)),
+        "superseded",
+    )
+    .await;
+    let remboursement = decompte(&pool, c, u, 4, true).await;
+    forger(&pool, remboursement.id, None, Some(dec!(-300.00)), "filed").await;
+    // Jamais : brouillon (autre société pour garder la période libre), sans
+    // montant, nul, payé, d'une autre société.
+    let b = autre_societe(&pool).await;
+    let brouillon = decompte(&pool, b, u, 1, false).await;
+    forger(
+        &pool,
+        brouillon.id,
+        Some("RF741"),
+        Some(dec!(5.00)),
+        "draft",
+    )
+    .await;
+    let sans_montant = decompte(&pool, b, u, 2, true).await;
+    forger(&pool, sans_montant.id, Some("RF741"), None, "filed").await;
+    let nul = decompte(&pool, b, u, 3, true).await;
+    forger(&pool, nul.id, Some("RF741"), Some(dec!(0.00)), "filed").await;
+    let paye = decompte(&pool, b, u, 4, true).await;
+    forger(&pool, paye.id, Some("RF741"), Some(dec!(9.00)), "filed").await;
+    let e = ecriture(&pool, &s).await;
+    sqlx::query("UPDATE vat_returns SET payment_entry_id = ? WHERE id = ?")
+        .bind(e)
+        .bind(paye.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    let p = vl::find_payable(&mut conn, c).await.unwrap();
+    let ids: Vec<i64> = p.iter().map(|x| x.target.id()).collect();
+    // Ordre : period_end décroissant, puis id décroissant.
+    assert_eq!(
+        ids,
+        vec![remboursement.id, remplace.id, rouvert.id, depose.id]
+    );
+    let r = &p[0];
+    assert_eq!(
+        r.rf_reference, None,
+        "un remboursement sans référence est payable"
+    );
+    assert_eq!(r.amount_due, dec!(-300.00));
+    match &r.facts {
+        PayableFacts::Return {
+            periodicity,
+            period,
+            year,
+            ..
+        } => {
+            assert_eq!(*periodicity, VatPeriodicity::Quarterly);
+            assert_eq!((*year, *period), (2026, 4));
+        }
+    }
+    // La société B : aucun de ses décomptes n'est payable.
+    assert!(vl::find_payable(&mut conn, b).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t9_find_payable_est_bornee(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    forger(&pool, v.id, None, Some(dec!(1.00)), "filed").await;
+    // `VAT_PAYABLE_LIMIT` + 1 lignes forgées par copie de la ligne déposée,
+    // en remplacées (la contrainte d'unicité ne vise que la version courante).
+    for k in 0..VAT_PAYABLE_LIMIT {
+        sqlx::query(
+            "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+             revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+             amount_due, filed_at, filed_by, version, created_at, created_by) \
+             SELECT company_id, year, period, period_start, period_end, kind, revision + ? + 1, \
+             'superseded', method, periodicity, consideration, figures, rounding_5ct, \
+             amount_due, filed_at, filed_by, 1, created_at, created_by FROM vat_returns WHERE id = ?",
+        )
+        .bind(k)
+        .bind(v.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let mut conn = pool.acquire().await.unwrap();
+    let p = vl::find_payable(&mut conn, s.company_id).await.unwrap();
+    assert_eq!(p.len() as i64, VAT_PAYABLE_LIMIT);
+    assert!(
+        !p.iter().any(|x| x.target.id() == v.id),
+        "à `period_end` égal, l'identifiant le plus petit sort de la borne"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// T-10 — mark_paid_in_tx, clear_payment_in_tx, find_by_payment_entry
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t10_poser_retirer_et_lire_le_paiement(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let c = s.company_id;
+    let v = decompte(&pool, c, s.admin_user_id, 1, true).await;
+    forger(&pool, v.id, None, Some(dec!(81.00)), "filed").await;
+    let (_, version0) = ligne(&pool, v.id).await;
+    let e = ecriture(&pool, &s).await;
+    let autre = ecriture(&pool, &s).await;
+
+    // Poser.
+    let mut tx = pool.begin().await.unwrap();
+    vl::mark_paid_in_tx(&mut tx, c, retour(v.id), e)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(ligne(&pool, v.id).await, (Some(e), version0 + 1));
+    // Un second appel : erreur, rien d'écrit.
+    let mut tx = pool.begin().await.unwrap();
+    assert!(matches!(
+        vl::mark_paid_in_tx(&mut tx, c, retour(v.id), autre).await,
+        Err(DbError::Invariant(_))
+    ));
+    drop(tx);
+    assert_eq!(ligne(&pool, v.id).await, (Some(e), version0 + 1));
+    // Une autre société : erreur, rien d'écrit.
+    let mut tx = pool.begin().await.unwrap();
+    assert!(matches!(
+        vl::clear_payment_in_tx(&mut tx, c + 1000, retour(v.id), e).await,
+        Err(DbError::Invariant(_))
+    ));
+    drop(tx);
+
+    // Lire : les deux formes, scopées.
+    let mut conn = pool.acquire().await.unwrap();
+    for lecture in [Lecture::Conseil, Lecture::Verrouillante] {
+        assert_eq!(
+            vl::find_by_payment_entry(&mut conn, c, e, lecture)
+                .await
+                .unwrap(),
+            Some(retour(v.id))
+        );
+        assert_eq!(
+            vl::find_by_payment_entry(&mut conn, c + 1000, e, lecture)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            vl::find_by_payment_entry(&mut conn, c, autre, lecture)
+                .await
+                .unwrap(),
+            None
+        );
+    }
+    drop(conn);
+
+    // Retirer avec une autre écriture : erreur, rien d'écrit.
+    let mut tx = pool.begin().await.unwrap();
+    assert!(matches!(
+        vl::clear_payment_in_tx(&mut tx, c, retour(v.id), autre).await,
+        Err(DbError::Invariant(_))
+    ));
+    drop(tx);
+    assert_eq!(ligne(&pool, v.id).await, (Some(e), version0 + 1));
+    // Retirer.
+    let mut tx = pool.begin().await.unwrap();
+    vl::clear_payment_in_tx(&mut tx, c, retour(v.id), e)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(ligne(&pool, v.id).await, (None, version0 + 2));
+
+    // Un brouillon forgé : jamais payé.
+    let b = autre_societe(&pool).await;
+    let brouillon = decompte(&pool, b, s.admin_user_id, 1, false).await;
+    let mut tx = pool.begin().await.unwrap();
+    assert!(matches!(
+        vl::mark_paid_in_tx(&mut tx, b, retour(brouillon.id), e).await,
+        Err(DbError::Invariant(_))
+    ));
+    drop(tx);
+    assert_eq!(ligne(&pool, brouillon.id).await.0, None);
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t10_lock_payable_juge_l_eligibilite(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let c = s.company_id;
+    let u = s.admin_user_id;
+    let date = d(2027, 1, 20);
+    let juger = |id: i64| {
+        let pool = pool.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            vl::lock_payable_in_tx(&mut tx, c, retour(id), date)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        juger(999_999).await.unwrap_err(),
+        VatLiabilityRefusal::NotFound
+    );
+    let brouillon = decompte(&pool, c, u, 1, false).await;
+    assert_eq!(
+        juger(brouillon.id).await.unwrap_err(),
+        VatLiabilityRefusal::NotFiled
+    );
+    let sans = decompte(&pool, c, u, 2, true).await;
+    assert_eq!(
+        juger(sans.id).await.unwrap_err(),
+        VatLiabilityRefusal::AmountNotConfirmed
+    );
+    forger(&pool, sans.id, None, Some(dec!(0)), "filed").await;
+    assert_eq!(
+        juger(sans.id).await.unwrap_err(),
+        VatLiabilityRefusal::NothingDue
+    );
+    let paye = decompte(&pool, c, u, 3, true).await;
+    let (e, _) = paiement_rapproche(&pool, &s, paye.id).await;
+    assert_eq!(
+        juger(paye.id).await.unwrap_err(),
+        VatLiabilityRefusal::Paid {
+            payment_entry_id: e
+        }
+    );
+    let ok = decompte(&pool, c, u, 4, true).await;
+    forger(&pool, ok.id, None, Some(dec!(-5.00)), "filed").await;
+    let p = juger(ok.id).await.unwrap();
+    assert_eq!(p.target, retour(ok.id));
+    assert_eq!(p.amount_due, dec!(-5.00));
+}
+
+// ---------------------------------------------------------------------------
+// T-12 — lock_for_payment_in_tx prend l'exercice de la date
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t12_le_verrou_du_paiement_prend_l_exercice_de_la_date(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let c = s.company_id;
+    let v = decompte(&pool, c, s.admin_user_id, 1, true).await;
+    for seul_rang_3 in [false, true] {
+        let mut tient = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+            .bind(s.fiscal_year_id)
+            .fetch_all(&mut *tient)
+            .await
+            .unwrap();
+        let p = pool.clone();
+        let id = v.id;
+        let geste = tokio::spawn(async move {
+            let mut tx = p.begin().await.unwrap();
+            if seul_rang_3 {
+                vr::verrouiller_exercices_du_paiement(&mut tx, c, d(2027, 1, 20), d(2027, 1, 20))
+                    .await
+                    .unwrap();
+            } else {
+                vr::lock_for_payment_in_tx(&mut tx, c, id, d(2027, 1, 20))
+                    .await
+                    .unwrap();
+            }
+        });
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], || geste
+                .is_finished())
+            .await,
+            "le geste attend l'exercice de la date (seul rang 3 : {seul_rang_3})"
+        );
+        tient.commit().await.unwrap();
+        geste.await.unwrap();
+    }
+    // Une autre société : `NotFound`.
+    let mut tx = pool.begin().await.unwrap();
+    assert!(matches!(
+        vr::lock_for_payment_in_tx(&mut tx, c + 1000, v.id, d(2027, 1, 20)).await,
+        Err(DbError::NotFound)
+    ));
+}
+
+// ---------------------------------------------------------------------------
+// T-31 — l'ordre des verrous de l'annulation (mutation M7)
+// ---------------------------------------------------------------------------
+
+/// Un geste de décompte tient l'exercice puis demande la ligne `vat_returns`
+/// (l'ordre du dépôt) pendant que l'annulation du rapprochement du paiement
+/// attend l'exercice : l'un attend l'autre, **aucun interblocage**. Si la
+/// précision se faisait avant le verrou de l'exercice (M7), l'annulation
+/// tiendrait la ligne du décompte en attendant l'exercice : cycle, 1213.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t31_l_annulation_tient_l_exercice_avant_le_decompte(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+
+    let mut geste = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+        .bind(s.fiscal_year_id)
+        .fetch_all(&mut *geste)
+        .await
+        .unwrap();
+    let p = pool.clone();
+    let (c, u) = (s.company_id, s.admin_user_id);
+    let annulation = tokio::spawn(async move {
+        reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
+    });
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], || annulation
+            .is_finished())
+        .await,
+        "l'annulation attend l'exercice"
+    );
+    // Le geste de décompte demande la ligne : elle est libre.
+    let r = sqlx::query("SELECT id FROM vat_returns WHERE id = ? FOR UPDATE")
+        .bind(v.id)
+        .fetch_all(&mut *geste)
+        .await;
+    assert!(r.is_ok(), "aucun interblocage : {r:?}");
+    geste.commit().await.unwrap();
+    let fait = annulation.await.unwrap().expect("annulation");
+    assert!(matches!(
+        fait.kind,
+        reconciliation_cancel::ReconciliationKind::VatLiability { target } if target == retour(v.id)
+    ));
+    assert_eq!(ligne(&pool, v.id).await.0, None, "paiement retiré");
+    let liees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = ?")
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(liees, 1, "l'écriture de paiement est contre-passée");
+}
+
+// ---------------------------------------------------------------------------
+// T-32 — le plan et le verrou de la précision (mutation M13)
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t32a_la_precision_passe_par_l_index_du_paiement(pool: MySqlPool) {
+    use sqlx::Row;
+    let s = monter(&pool).await;
+    for period in 1..=3 {
+        let v = decompte(&pool, s.company_id, s.admin_user_id, period, true).await;
+        forger(&pool, v.id, None, Some(dec!(1.00)), "filed").await;
+    }
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 4, true).await;
+    let (entry, _) = paiement_rapproche(&pool, &s, v.id).await;
+    let lie = VAT_RETURN_BY_PAYMENT_ENTRY_SQL
+        .replacen('?', &s.company_id.to_string(), 1)
+        .replacen('?', &entry.to_string(), 1);
+    assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
+    let lignes = sqlx::query(&format!("EXPLAIN {lie} FOR UPDATE"))
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(lignes.len(), 1, "{lie}");
+    let cle: Option<String> = lignes[0].try_get("key").unwrap();
+    assert_eq!(
+        cle.as_deref(),
+        Some("idx_vat_returns_payment_entry"),
+        "⛔ la précision verrouillerait d'autres décomptes que le sien"
+    );
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn t32b_la_precision_est_verrouillante(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (_, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    let mut tient = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM vat_returns WHERE id = ? FOR UPDATE")
+        .bind(v.id)
+        .fetch_all(&mut *tient)
+        .await
+        .unwrap();
+    let p = pool.clone();
+    let (c, u) = (s.company_id, s.admin_user_id);
+    let annulation = tokio::spawn(async move {
+        reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
+    });
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["payment_entry_id", "FOR UPDATE"], || {
+            annulation.is_finished()
+        })
+        .await,
+        "l'annulation attend sur la lecture verrouillante de la précision"
+    );
+    tient.commit().await.unwrap();
+    annulation.await.unwrap().expect("annulation");
+    assert_eq!(ligne(&pool, v.id).await.0, None);
+}
+
+// ---------------------------------------------------------------------------
+// T-33 — `VatLiabilityKind::ALL` épuisée, par lecture des sources (M12)
+// ---------------------------------------------------------------------------
+
+/// Les identifiants de premier niveau d'un bloc d'énumération (le contenu entre
+/// ses accolades) : le premier mot de chaque variante, attributs sautés.
+fn variantes(bloc: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut profondeur = 0i32;
+    let mut attend = true;
+    let mut mot = String::new();
+    let mut attribut = 0i32;
+    for c in bloc.chars() {
+        if attribut > 0 {
+            match c {
+                '[' => attribut += 1,
+                ']' => attribut -= 1,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '#' if profondeur == 0 && attend => {}
+            '[' if profondeur == 0 && attend => attribut = 1,
+            '{' | '(' => {
+                if !mot.is_empty() {
+                    out.push(std::mem::take(&mut mot));
+                }
+                attend = false;
+                profondeur += 1;
+            }
+            '}' | ')' => profondeur -= 1,
+            ',' if profondeur == 0 => {
+                if !mot.is_empty() {
+                    out.push(std::mem::take(&mut mot));
+                }
+                attend = true;
+            }
+            c if profondeur == 0 && attend && (c.is_alphanumeric() || c == '_') => mot.push(c),
+            c if profondeur == 0 && attend && c.is_whitespace() && !mot.is_empty() => {
+                out.push(std::mem::take(&mut mot));
+                attend = false;
+            }
+            _ => {}
+        }
+    }
+    if !mot.is_empty() {
+        out.push(mot);
+    }
+    out
+}
+
+/// Le contenu du bloc `{ … }` qui suit `entete` dans la source masquée.
+fn bloc_de(masque: &str, entete: &str) -> Option<String> {
+    let p = masque.find(entete)?;
+    let (de, a) = lexique::bloc_apres(masque, p)?;
+    Some(masque[de + 1..a].to_string())
+}
+
+/// Les fautes de la source `brut` de `vat_liabilities.rs` au regard de T-33 :
+/// (a) variantes d'`enum VatLiabilityKind` ↔ éléments de `ALL`, sans doublon ;
+/// (b) variantes de `VatLiabilityTarget` ↔ celles de `VatLiabilityKind` ;
+/// (c) `find_payable` et `find_by_payment_entry` parcourent `ALL`.
+fn fautes_t33(brut: &str) -> Vec<String> {
+    let (_, masque) = lexique::decouper(brut);
+    let mut fautes = Vec::new();
+    let sortes: Vec<String> = bloc_de(&masque, "enum VatLiabilityKind")
+        .map(|b| variantes(&b))
+        .unwrap_or_default();
+    let cibles: Vec<String> = bloc_de(&masque, "enum VatLiabilityTarget")
+        .map(|b| variantes(&b))
+        .unwrap_or_default();
+    if sortes.is_empty() {
+        fautes.push("(a) enum VatLiabilityKind introuvable ou vide".to_string());
+    }
+    let all: Vec<String> = masque
+        .find("const ALL")
+        .and_then(|p| {
+            let eq = p + masque[p..].find('=')?;
+            let de = eq + masque[eq..].find('[')?;
+            let a = de + masque[de..].find(']')?;
+            Some(
+                masque[de + 1..a]
+                    .split(',')
+                    .map(|x| {
+                        x.trim()
+                            .trim_start_matches("VatLiabilityKind::")
+                            .to_string()
+                    })
+                    .filter(|x| !x.is_empty())
+                    .collect(),
+            )
+        })
+        .unwrap_or_default();
+    let ens_all: BTreeSet<&String> = all.iter().collect();
+    if ens_all.len() != all.len() {
+        fautes.push(format!("(a) doublon dans ALL : {all:?}"));
+    }
+    let ens_sortes: BTreeSet<&String> = sortes.iter().collect();
+    for s in ens_sortes.difference(&ens_all) {
+        fautes.push(format!("(a) sorte absente de ALL : {s}"));
+    }
+    for s in ens_all.difference(&ens_sortes) {
+        fautes.push(format!("(a) élément de ALL qui n'est pas une sorte : {s}"));
+    }
+    let ens_cibles: BTreeSet<&String> = cibles.iter().collect();
+    for s in ens_cibles.symmetric_difference(&ens_sortes) {
+        fautes.push(format!("(b) cible et sorte ne se répondent pas : {s}"));
+    }
+    let fns = lexique::fonctions(&masque);
+    for nom in ["find_payable", "find_by_payment_entry"] {
+        match fns.iter().find(|(n, _, _)| n == nom) {
+            Some((_, de, a)) if masque[*de..=*a].contains("VatLiabilityKind::ALL") => {}
+            Some(_) => fautes.push(format!("(c) {nom} ne parcourt pas VatLiabilityKind::ALL")),
+            None => fautes.push(format!("(c) {nom} introuvable")),
+        }
+    }
+    fautes
+}
+
+fn source_vat_liabilities() -> String {
+    std::fs::read_to_string(
+        lexique::racine_crates().join("kesh-db/src/repositories/vat_liabilities.rs"),
+    )
+    .unwrap()
+}
+
+#[test]
+fn t33_les_sortes_de_cible_sont_toutes_dans_all() {
+    let src = source_vat_liabilities();
+    assert_eq!(fautes_t33(&src), Vec::<String>::new());
+}
+
+#[test]
+fn t33_chaque_volet_rougit_sur_son_cas_construit() {
+    let src = source_vat_liabilities();
+    // (a) une sorte retirée de ALL.
+    let sans = src.replace(
+        "pub const ALL: [VatLiabilityKind; 1] = [VatLiabilityKind::Return];",
+        "pub const ALL: [VatLiabilityKind; 0] = [];",
+    );
+    assert_ne!(sans, src, "le cas (a) doit modifier la source");
+    assert!(
+        fautes_t33(&sans)
+            .iter()
+            .any(|f| f == "(a) sorte absente de ALL : Return"),
+        "{:?}",
+        fautes_t33(&sans)
+    );
+    // (a') une sorte ajoutée à l'énumération, oubliée dans ALL.
+    let ajout = src.replace(
+        "pub enum VatLiabilityKind {",
+        "pub enum VatLiabilityKind {\n    Instalment,",
+    );
+    assert!(
+        fautes_t33(&ajout)
+            .iter()
+            .any(|f| f == "(a) sorte absente de ALL : Instalment")
+    );
+    // (b) une cible sans sorte.
+    let cible = src.replace(
+        "pub enum VatLiabilityTarget {",
+        "pub enum VatLiabilityTarget {\n    Instalment { vat_instalment_id: i64 },",
+    );
+    assert!(
+        fautes_t33(&cible)
+            .iter()
+            .any(|f| f == "(b) cible et sorte ne se répondent pas : Instalment"),
+        "{:?}",
+        fautes_t33(&cible)
+    );
+    // (c) une fonction hors ALL.
+    let hors = src.replacen(
+        "for sorte in VatLiabilityKind::ALL {",
+        "for sorte in [VatLiabilityKind::Return] {",
+        1,
+    );
+    assert!(
+        fautes_t33(&hors)
+            .iter()
+            .any(|f| f == "(c) find_payable ne parcourt pas VatLiabilityKind::ALL"),
+        "{:?}",
+        fautes_t33(&hors)
+    );
+}
