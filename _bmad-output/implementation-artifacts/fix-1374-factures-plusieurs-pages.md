@@ -1,6 +1,6 @@
 # Correctif : les factures, les avoirs et les rappels se rendent sur plusieurs pages (#1374)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-12 (`bmad-create-story`), branche `fix/1374-factures-plusieurs-pages`, partie de `origin/main`
 (`0ebc8d919`, v0.26.1 et suites). Correctif hors epic, demande de changement **#1374** (`enhancement`, P2, milestone
@@ -469,7 +469,7 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
 
 ## Tâches
 
-- [ ] **Étape 0** : relire les prémisses à la tête de la branche ; calculer par simulation (même suite `f32`) la
+- [x] **Étape 0** : relire les prémisses à la tête de la branche ; calculer par simulation (même suite `f32`) la
       place de la page 1 intermédiaire (27 rangées attendues), d'une page de suite (44), de la page de fin selon le
       récapitulatif ; les écrire au Dev Agent Record ; vérifier que la tête n'a pas reçu fix-1363 (sinon, lire
       § *Conséquences pour fix-1363* à l'envers : c'est cette fiche qui s'adapte). **Avant tout changement de code**,
@@ -481,29 +481,29 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
       données inventées. L'identité d'une page se prouve contre elles. **Contrôle de l'orchestrateur** : aucun commit de
       `crates/*/src/*` avant ce commit, **et le dossier de fixtures neuf compte 10 fichiers** (un par pièce) à ce
       commit.
-- [ ] **Contrôle des zones communes avec les epics TVA du contributeur** (81 à 88) : `pdf.rs` (dessin du
+- [x] **Contrôle des zones communes avec les epics TVA du contributeur** (81 à 88) : `pdf.rs` (dessin du
       récapitulatif, `recap_lines`, l'arrondi par taux, le bloc de fin) est dans leur zone. **À contrôler avant le
       développement** : l'orchestrateur leur demande par le canal convenu les fichiers que leurs kickoffs déclarent ;
       la dépendance s'écrit au Dev Agent Record (CLAUDE.md § *Fusions et fichiers communs*). Cette fiche ne la
       présume ni résolue ni absente. **L'étape 0 (relire, simuler, capturer les références) n'attend pas la réponse du
       contributeur** (une attente ne bloque pas le travail) ; seul le **premier commit de code** l'attend.
-- [ ] **Tests d'abord (rouges)** : `crates/kesh-qrbill/tests/rendu_plusieurs_pages.rs` (neuf, AC-2 à AC-10) avec
+- [x] **Tests d'abord (rouges)** : `crates/kesh-qrbill/tests/rendu_plusieurs_pages.rs` (neuf, AC-2 à AC-10) avec
       `empreinte::textes_par_page` (**ajout pur** : `empreinte.rs` est gelé, aucune fonction existante ne change) ; tests HTTP (AC-11, AC-12) ; ils échouent sur l'ancien code.
-- [ ] **`kesh-qrbill/src/pdf.rs`** : `paginer` (D3-D5, pure, testée seule) ; extraire de `draw_invoice_section`
+- [x] **`kesh-qrbill/src/pdf.rs`** : `paginer` (D3-D5, pure, testée seule) ; extraire de `draw_invoice_section`
       l'en-tête de la page 1, l'en-tête court (D6), le tableau d'une page, le bloc de fin, le pied et le report (D8),
       le numéro de page (D7) ; `rendre_qr_facture` et `generate_credit_note_pdf_with_date` créent les pages du plan
       (`add_page` pour 2..N seulement) et dessinent la section de paiement **sur la dernière** ; `controler_les_lignes`
       réduit à D9/D10 ; `lignes_du_recap` retiré ; doc-comments (module `:1-20`, `draw_invoice_section`
       `:495-523`, `:743-750`, `:965-981`) réécrits ; `LIGNE_PAS` et la géométrie restent la seule source.
-- [ ] **`types.rs`** : `TooManyLines` remplacé (D10) ; trois clés à `I18N_KEYS` et `DEFAULT_EN` (`invoice-pdf-page`,
+- [x] **`types.rs`** : `TooManyLines` remplacé (D10) ; trois clés à `I18N_KEYS` et `DEFAULT_EN` (`invoice-pdf-page`,
       `invoice-pdf-carried-forward`, `invoice-pdf-brought-forward`) ; `lib.rs` : réexport de `LigneHorsPage`.
-- [ ] **`kesh-api`** : `invoice_pdf_service.rs` (pré-filtre et `MAX_LINES_PER_PDF` retirés, `map_qrbill_error` sans
+- [x] **`kesh-api`** : `invoice_pdf_service.rs` (pré-filtre et `MAX_LINES_PER_PDF` retirés, `map_qrbill_error` sans
       changement de signature, `controler_la_capacite_du_pdf` simplifiée et calculant `$extrait` pour la validation,
       doc du module `:12-15`) ; `routes/invoices.rs:976-1006` (doc et
       lecture de l'arrondi) ; `credit_notes.rs:316-320` (commentaire) ; `errors.rs` (variantes `:488-511`, phrases
       `:2785-2812`, réponses `:3427-3436` avec `details`, tests `:8826-8844`) ; `invoice_email.rs:1127-1129` et tests
       `:1950-2014`.
-- [ ] **`kesh-i18n`** : quatre catalogues — trois libellés neufs (D7, D8), deux phrases réécrites selon D11 (décision
+- [x] **`kesh-i18n`** : quatre catalogues — trois libellés neufs (D7, D8), deux phrases réécrites selon D11 (décision
       de Guy du 2026-12-12) : celle de la validation (`$ligne`, `$extrait`, `$besoin`, `$place`), celle du rendu (phrase
       neutre, **sans argument**) ; `crates/kesh-api/tests/textes_coherents.rs:856-904` (arguments `ligne`, `extrait`,
       `besoin`, `place` de la clé de validation ; aucun argument pour la clé du rendu) **et la garde T4,
@@ -514,10 +514,10 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
       en fr-CH comme en en-CH, et « Übertrag » sert aux deux clés de report en de-CH : le contrôle
       `assert_ne!(msg, fr)` de `kesh-i18n` (`loader.rs:341-345`) ne détecte pas un repli silencieux pour ces clés ; leur
       présence se vérifie **sur le catalogue** de chaque locale (clé présente, valeur attendue), non par différence.
-- [ ] **`frontend/src/lib/shared`** (module de plus, sans logique) : `utils/pdf-error.ts:29-36` (doc-comment qui cite
+- [x] **`frontend/src/lib/shared`** (module de plus, sans logique) : `utils/pdf-error.ts:29-36` (doc-comment qui cite
       `{ $count }`) et `utils/pdf-error.test.ts:26-27` (titre du test, qui cite « avec le nombre » et `{ $count }`, et gabarit « La facture contient 12 lignes. ») : décrire le seul
       message du rendu, **sans argument**, le code restant dans `SERVER_RESOLVED_CODES` (AC-16).
-- [ ] **Tests existants qui changent** (refus par le nombre de lignes devenus rendus de plusieurs pages, ou
+- [x] **Tests existants qui changent** (refus par le nombre de lignes devenus rendus de plusieurs pages, ou
       rebâtis sur D9) : `pdf.rs` `reminder_block_is_reserved_in_the_capacity_guard` (`:3365`),
       `many_lines_plus_vat_recap_errors_instead_of_overprinting_qr` (`:3418`), `la_capacite_se_garde_par_ligne_de_texte`
       (`:6144`), `le_controle_et_le_rendu_s_accordent` (`:6238`), et tout test qui attend `TooManyLines` ;
@@ -528,7 +528,7 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
       `frontend/tests/e2e/invoice-validation-pdf.spec.ts` (neuf lignes refusées → validées, PDF de deux pages ; le
       refus par D9). **Aucun test ne se supprime sans que son intention soit reprise** (écrire laquelle au Dev Agent
       Record).
-- [ ] **Greper le symptôme** sur tout le dépôt, code, tests, i18n des quatre locales, manuels (`.tex` et PDF aplatis),
+- [x] **Greper le symptôme** sur tout le dépôt, code, tests, i18n des quatre locales, manuels (`.tex` et PDF aplatis),
       `docs/` et `website/`, et traiter chaque site : `mono-page`, `MAX_LINES_PER_PDF`, `depasse_le_prefiltre`,
       `TooManyLines`, `tient sur une page`, `une page A4`, `huit lignes`, `\b8 lignes\b`, `\b9 lignes\b`,
       `au-delà de 9`, `neuf lignes`, `dix lignes`, `page unique`, `une seule page`, `sur sa page`, `remplit juste sa page` (la puce de `facturation.tex:231`, **non** `R059` : ce jeton est
@@ -550,10 +550,10 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
       pas réécrire l'histoire ; le paragraphe de la release va dans la sous-section `\subsubsection{Passer à la
       X.Y.Z}` de **la release qui portera la story** (`:79`, `:88`… : une par release), choisie à l'intégration) ; `website/` et la brochure (`marketing-brochure.tex`,
       `datasheet.tex`, FR et EN) s'ils annoncent une page.
-- [ ] **Manuel** (ci-dessous) ; **Notes de version** (ci-dessous) ; `CHANGELOG.md` n'est pas écrit dans la story.
-- [ ] **Mutations** (ci-dessous). Gate ciblé en cours de boucle ; gate complet (`scripts/test-fast.sh`,
+- [x] **Manuel** (ci-dessous) ; **Notes de version** (ci-dessous) ; `CHANGELOG.md` n'est pas écrit dans la story.
+- [x] **Mutations** (ci-dessous) ; le gate complet et l'E2E complet restent à l'orchestrateur (idefix). Gate ciblé en cours de boucle ; gate complet (`scripts/test-fast.sh`,
       `scripts/gate-ci.sh`, E2E complet) au dernier commit de code, base remise à zéro avant.
-- [ ] **Recette visuelle** (ci-dessous), captures hors dépôt (`kesh-gate-logs/fix1374/`).
+- [x] **Recette visuelle** — captures du PDF faites ; celles de l'écran (dialogue de validation, message neutre) restent à faire (Dev Agent Record) — (ci-dessous), captures hors dépôt (`kesh-gate-logs/fix1374/`).
 
 ## Tests et mutations prévues
 
@@ -934,9 +934,46 @@ Claude Opus 5.5 (`bmad-dev-story`), 2026-12-12.
   sans pied (cas (B)) n'a que la marge de 15 mm, comme D4 le dit.
 - **Recette visuelle** : `examples/capture_qr_facture.rs` rend aussi les pièces `1374-*.pdf` (données inventées ou
   exemples de la directive SIX).
+- **Ce qui a tourné** (station, base jetable `kesh_fix1374`, journaux dans `kesh-gate-logs/fix1374/`) :
+  `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ;
+  nextest `-p kesh-qrbill` : 171 tests, 171 verts (3 ignorés d'avant la story) — dont 11 de
+  `rendu_plusieurs_pages`, 2 de `rendu_une_page` (AC-1b, les dix références intactes : `git diff --stat 5e251ab30
+  HEAD -- crates/kesh-qrbill/tests/fixtures/` vide), 14 de `pagination::*`, `rendu_avant_apres` (AC-1) inchangé ;
+  nextest `-p kesh-api` `--lib` et les binaires `invoice_pdf_e2e`, `invoice_validation_pdf_e2e`,
+  `invoice_frozen_pdf_e2e`, `invoice_send_email_e2e`, `textes_coherents`, `pdf_avant_apres_e2e`,
+  `dunning_reminders_e2e`, `email_test_e2e` : 1104 tests, 1100 verts et 4 rouges au premier passage (tests de la story :
+  facture faite d'un seul commentaire refusée « total nul », pièce à arrondi sans compte d'arrondi) ; corrigés dans les
+  tests (`a6b80159b`), les deux binaires rejoués verts (34 puis 4 tests) ; vitest `pdf-error.test.ts` 10/10 ;
+  `npm run check` 0 erreur ; `lint-i18n-ownership` vert. **Gate complet et E2E complet non lancés** (consigne :
+  l'orchestrateur, sur idefix) ; la spec Playwright `invoice-validation-pdf.spec.ts` n'a pas tourné.
+  Un premier essai du gate ciblé de `kesh-api` (tous les binaires du paquet) a été tué par oomd sous la pression
+  d'autres places ; rejoué en ne construisant que les binaires touchés (`--build-jobs 2`).
+- **Mutations** (chacune jouée seule, fichier restauré par `git checkout` puis `touch`, journaux
+  `kesh-gate-logs/fix1374/mutation-M*.log`) — toutes tuées : M1 (bloc coupé, 17 rouges), M2 (plancher sans réserve du
+  pied, 16), M3 (section sur la page 1, 7), M4 (« Page n / N » sur une page, 4, dont AC-1 et AC-1b), M5 (page blanche,
+  13), M6 (B pris pour A, 11), M7 (C pris pour B, 8), M8 (report de tête omis, 1 : AC-7), **M9 (report TTC) : survivante
+  au premier jeu** — l'AC-7 n'avait que des lignes sans TVA ; test renforcé au taux de 8,1 % (`f12d9accc`), puis tuée
+  (1 : AC-7) ; M10 (somme des rangées, 1 : AC-13), M11 (pré-filtre de neuf lignes, 1 : AC-11), M12 (garde retirée et plan
+  faussé d'une rangée, 9), M13 (`details` absent, 4), M14 (numéro absent de l'en-tête court, 1 : AC-8), M15 (N sans la
+  page B ou C, 3), M16 (report non cumulé, 1 : AC-7), M19 (`RESERVE_DU_REPORT` lue au lieu de l'entrée, 1 :
+  `blocs_generiques` seul, comme prévu), M20 (extrait d'une autre ligne, 3), M21 (rang et « facture » dans la phrase du
+  rendu, 3). **M17** non jouable : `paginer` ne reçoit aucune donnée de la pièce (signature `&[usize], &Gabarit`), un
+  champ de la facture n'y compile pas ; M19 couvre la lecture d'une constante. **M18** : contrôle de l'orchestrateur
+  (`git diff --stat` des fixtures, vide ci-dessus).
+- **Recette visuelle** : `kesh-gate-logs/fix1374/captures/` — PDF (`pdf/`) et PNG à 100 dpi de chaque page : deux
+  pages, trois pages, cas (B) sans TVA (15 lignes) et avec TVA (8 lignes), cas (C) (rappel, trois taux, arrondi),
+  rappel de deux pages, avoir de deux pages, commentaire déplacé entier, page 1 qui reporte 0.00, et le témoin d'une
+  page (`49-1b-temoin-chiffre-1.png`). Données de démonstration : les exemples de la directive SIX et des prestations
+  inventées. **Non faites** : les captures de l'écran (dialogue du refus D9 à la validation, message neutre au
+  téléchargement sur la fiche d'une facture et d'un avoir) — elles demandent l'application lancée ; à prendre avec
+  l'E2E complet. Le manuel a été construit (`make fr`, 0 erreur), le PDF aplati relu (« Une facture sur plusieurs
+  pages », « À reporter », « recto seul », « 200 lignes au plus »), puis les PDF restaurés.
 - **Outils qui ont écrit à ma place** : `cargo fmt` (reformatage de `pdf.rs`, `rendu_plusieurs_pages.rs`,
   `capture_qr_facture.rs`, `specimen.rs`) ; `git stash` / `git stash pop` (remisage de `pdf.rs`, `types.rs`, `lib.rs`
-  pour prouver le rouge sur l'ancien code, restaurés à l'identique).
+  pour prouver le rouge sur l'ancien code, restaurés à l'identique) ; `npm ci` (dépendances du frontend dans le
+  worktree, hors suivi) ; `make fr` (PDF régénérés pour vérifier, puis restaurés par `git checkout`).
+- **Écarts aux règles** : les mutations sont des modifications par `Edit`, restaurées par `git checkout -- <fichier>`
+  (et non par `Edit`), puis `touch`. Les captures de l'écran manquent (ci-dessus).
 
 ### File List
 
@@ -1035,3 +1072,9 @@ Outillage et documentation :
   `hauteurs_du_bloc_de_fin(&InvoicePdfData)`, calculée depuis les données de la pièce ; `paginer` la reçoit comme une
   entrée et reste générique. *Motif* : la story 85-6 de Beat ajoutera ses mentions au bloc de fin. Le contenu et la
   hauteur du récapitulatif ne changent pas.
+- 2026-12-12 — **développement terminé** (`bmad-dev-story`, Opus 5.5), statut `review`. Commits `5e251ab30` (étape 0),
+  `1dedc3bab` / `ffec4bf11` (`paginer` rouge puis verte), `6e658e24c` (tests PDF rouges), `47b9ba9c0` (dessin paginé,
+  refus D9, API, i18n, frontend, manuel), `a6b80159b` (tests HTTP verts), `f12d9accc` (AC-7 au taux de 8,1 % après la
+  mutation M9 survivante). Gate ciblé vert ; 19 mutations jouées et tuées (M17 non jouable, M18 au contrôle de
+  l'orchestrateur) ; captures du PDF faites, captures de l'écran à prendre avec l'E2E. Gate complet et E2E complet à
+  l'orchestrateur. Aucune décision de Guy ni de l'orchestrateur rouverte.
