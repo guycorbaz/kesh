@@ -1131,6 +1131,9 @@ pub fn serialize_company_invoice_settings_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 101-9a (#2050) — le seuil du compte d'arrondi, en DERNIÈRE colonne,
+        // après `updated_at` : un lecteur par position ne se décale pas.
+        "difference_rounding_threshold",
     ])
     .map_err(|e| map_csv_err("company_invoice_settings", e))?;
     for cis in rows {
@@ -1157,6 +1160,7 @@ pub fn serialize_company_invoice_settings_csv<W: Write>(
             cis.version.to_string(),
             fmt_dt(cis.created_at),
             fmt_dt(cis.updated_at),
+            fmt_decimal_scale(cis.difference_rounding_threshold, DEC_19_4),
         ])
         .map_err(|e| map_csv_err("company_invoice_settings", e))?;
     }

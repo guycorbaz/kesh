@@ -278,9 +278,7 @@ async fn the_threshold_bounds(pool: MySqlPool) {
     }
     let before = stored(&pool, seeded.company_id).await;
     for bad in ["1.01", "-0.01", "0.005", "1.0001", "100"] {
-        let (status, resp) = app
-            .put_settings(app.threshold_body(json!(bad)).await)
-            .await;
+        let (status, resp) = app.put_settings(app.threshold_body(json!(bad)).await).await;
         assert_eq!(status, 400, "{bad} : {resp}");
         assert_eq!(resp["error"]["code"], "VALIDATION_ERROR", "{bad}");
         let message = resp["error"]["message"].as_str().unwrap();
@@ -370,7 +368,9 @@ async fn a_put_that_changes_only_the_threshold_writes_and_audits_it(pool: MySqlP
 
     // Renvoyer la même valeur : « sans changement », ni version ni audit.
     let audits = settings_audit_count(&pool).await;
-    let (status, resp) = app.put_settings(app.threshold_body(json!("0.25")).await).await;
+    let (status, resp) = app
+        .put_settings(app.threshold_body(json!("0.25")).await)
+        .await;
     assert_eq!(status, 200, "{resp}");
     assert_eq!(stored(&pool, seeded.company_id).await.1, db_version);
     assert_eq!(settings_audit_count(&pool).await, audits);
@@ -637,8 +637,9 @@ async fn settlement_fingerprint(
     .unwrap();
     out.push(v.unwrap_or_default());
     let v: Option<String> = sqlx::query_scalar(
-        "SELECT GROUP_CONCAT(CONCAT_WS('|', id, action, entity_type, entity_id, details_json) \
-         ORDER BY id SEPARATOR ';') FROM audit_log \
+        // `CAST … AS CHAR` : `details_json` fait rendre un `BLOB` à `GROUP_CONCAT`.
+        "SELECT CAST(GROUP_CONCAT(CONCAT_WS('|', id, action, entity_type, entity_id, details_json) \
+         ORDER BY id SEPARATOR ';') AS CHAR) FROM audit_log \
          WHERE action <> 'company_invoice_settings.updated'",
     )
     .fetch_one(pool)

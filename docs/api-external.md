@@ -1471,6 +1471,8 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 
 **L'export global et le règlement groupé** *(depuis la v0.19.0, [#823](https://github.com/guycorbaz/kesh/issues/823))*. Pour toute société, trois autres fichiers gagnent une colonne, **insérée au milieu de la ligne** : `company_invoice_settings.csv`, `group_settlement_max_difference` (le plafond de l'écart, `5.0000` par défaut), avant `version` ; `supplier_invoices.csv`, `settlement_journal_entry_line_id` (la ligne de dette d'un règlement groupé, vide sinon), avant `paid_at` ; `invoice_settlements.csv`, `journal_entry_line_id` (la ligne de créance d'un règlement groupé, vide sinon), avant `created_at`. ⚠️ Même conséquence pour un lecteur par position.
 
+**L'export global et le seuil du compte d'arrondi** *(depuis la v0.27.0, [#2050](https://github.com/guycorbaz/kesh/issues/2050))*. `company_invoice_settings.csv` gagne la colonne `difference_rounding_threshold` (le seuil du compte d'arrondi, `0.0500` par défaut, à quatre décimales comme la colonne), **en dernière colonne, après `updated_at`**. Un lecteur par position n'est pas décalé ; un lecteur qui refuse une colonne inconnue doit être adapté.
+
 **L'export global change de forme : les montants à quatre décimales** *(depuis la v0.20.0, [#1245](https://github.com/guycorbaz/kesh/issues/1245))*. Dans `GET /exports/global.zip`, chaque colonne décimale s'écrit **à l'échelle où Kesh la garde** : quatre décimales pour les montants, prix, quantités et totaux (`150.25` devient `150.2500`), deux pour les taux de TVA, les frais de rappel et les montants des relevés, dix pour les cours de change. Aucune valeur enregistrée ne change : une fraction de centime que l'export coupait jusqu'ici à deux décimales y paraît désormais entière (`10.0050`). ⚠️ Un lecteur qui compare des chaînes ou lit deux décimales fixes doit être adapté ; un tableur ou un lecteur numérique relit le même nombre.
 
 **Le premier exercice de l'assistant.** `POST /api/v1/onboarding/finalize` accepte un corps **facultatif** `{ "fiscalYearStartDate", "fiscalYearEndDate" }` (`AAAA-MM-JJ`, chacun facultatif). Sans corps ni dates : l'année civile du jour du serveur, comme avant. Un début seul : la fin est la **veille du même jour un an plus tard** (01.04.2026 → 31.03.2027 ; un début au 29 février finit le 28 février suivant). Aucune borne de durée. Nom : « Exercice 2026 » si début et fin tombent la même année, « Exercice 2026/2027 » sinon. Refus en `400 VALIDATION_ERROR`, sans rien écrire ni faire avancer l'étape : une année hors de `1000..=9999` (fin calculée comprise), une fin qui ne suit pas strictement le début. Une finalisation déjà faite rend l'état sans regarder les dates. L'exercice est créé mono-devise ; **ses dates ne se modifient plus** (`PUT /fiscal-years/{id}` ne change que le nom).
@@ -1661,11 +1663,24 @@ trace propre. La route est rejouée sur interblocage, la transaction entière.
 
 *Depuis la v0.19.0* ([#823](https://github.com/guycorbaz/kesh/issues/823)), `GET` et `PUT /company/invoice-settings`
 portent `groupSettlementMaxDifference` : l'**écart admis** (moins-payé ou
-trop-perçu, passé au compte choisi) d'un règlement de plusieurs factures, en
-chaîne décimale à deux décimales (`"5.00"` par défaut). Au `PUT`, facultatif
-(absent : inchangé), de 0 à 100.00 et au centime, sinon `400 VALIDATION_ERROR`
-qui nomme le champ. Le `PUT` est une route d'administration, fermée aux clés
-d'API ; le `GET` reste ouvert à toute clé.
+trop-perçu, passé au compte choisi) des propositions `invoice_group` et
+`supplier_invoice_group` de `POST /reconciliation/accept`, quel que soit le geste
+qui les envoie, en chaîne décimale à deux décimales (`"5.00"` par défaut). Une
+perte sur débiteur, faite d'un paiement partiel puis d'un solde du reste, n'y est
+pas soumise au serveur. Au `PUT`, facultatif (absent : inchangé), de 0 à 100.00 et
+au centime, sinon `400 VALIDATION_ERROR` qui nomme le champ. Le `PUT` est une route
+d'administration, fermée aux clés d'API ; le `GET` reste ouvert à toute clé.
+
+*Depuis la v0.27.0* ([#2050](https://github.com/guycorbaz/kesh/issues/2050)), ils
+portent aussi `differenceRoundingThreshold` : le **seuil du compte d'arrondi**, en
+chaîne décimale à deux décimales (`"0.05"` par défaut). Au `PUT`, facultatif
+(absent ou `null` : inchangé), de 0 à 1.00 inclus et au centime, sinon `400
+VALIDATION_ERROR` qui nomme le champ et ses bornes. **Il ne sert qu'à l'écran** :
+il choisit le compte que l'interface propose pour l'écart d'un règlement ; le
+serveur ne le lit jamais et ne choisit jamais le compte de l'écart, qu'il reçoit
+dans `differenceAccountId`. Le changer ne touche aucune écriture passée. Même
+accès que le plafond : `PUT` fermé aux clés d'API (`403 API_KEY_ADMIN_FORBIDDEN`),
+`GET` ouvert.
 
 ¹ **Les mutations de taux de TVA ne sont pas accessibles via l'API** :
 `POST /vat-rates`, `PUT /vat-rates/{id}` et `DELETE /vat-rates/{id}` sont
