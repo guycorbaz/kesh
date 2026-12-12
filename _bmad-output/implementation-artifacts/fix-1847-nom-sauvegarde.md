@@ -51,8 +51,9 @@ pour ce fichier.
   `kesh-core`.
 - **L'encodage du nom** : `build_content_disposition` (`util.rs:120`) écrit `filename="…"` (repli ASCII) et
   `filename*=UTF-8'fr-CH'…` (RFC 5987, `percent_encode_filename`). Le nom nouveau est **entièrement ASCII**
-  (`[a-z0-9-.]`) : il traverse l'encodage sans transformation. `build_content_disposition` ne refuse rien : son repli
-  ASCII remplace par `_` le non-ASCII, `"` et `\` (`ascii_fallback_filename`, `util.rs:134-145`), ce que le nom neuf
+  (`[a-z0-9-.]`) : il traverse l'encodage sans transformation. `build_content_disposition` ne refuse aucun nom de cette forme : son seul
+  échec possible est un caractère de contrôle (`HeaderValue::from_str`, `util.rs:129-130`), absent d'un nom
+  `[a-z0-9-.]` ; son repli ASCII remplace par `_` le non-ASCII, `"` et `\` (`ascii_fallback_filename`, `util.rs:134-145`), ce que le nom neuf
   n'a pas à subir.
 - **D'où vient le nom de l'entreprise** : table `companies`, colonne `name`. **Kesh est mono-société** (glossaire du
   manuel utilisateur, `annexes.tex:35` : « Un Kesh et sa base de données, qui portent une seule société » ; aucune route
@@ -78,7 +79,10 @@ pour ce fichier.
 ### Inventaire clos des sites qui nomment une sauvegarde (16 sites : 5 changent, 11 ne changent pas)
 
 Relevé par `grep -rnF` de `kesh-installation`, `.keshbackup`, `kesh-auto`, `kesh-pre-` sur le dépôt hors `target`,
-`node_modules`, `CHANGELOG.md` et `_bmad-output/` (fiches historiques, qui ne se réécrivent pas).
+`node_modules`, `CHANGELOG.md` et `_bmad-output/` (fiches historiques, qui ne se réécrivent pas). Le grep rend bien
+plus de lignes : l'inventaire n'en retient que les **sites qui forment, lisent ou attendent un nom de fichier** ; les
+autres (mentions de l'extension dans un texte, appels qui ne lisent pas le nom) sont regroupés au site 15 ou ne
+nomment rien. Les numéros de ligne sont ceux de `origin/main` au 2026-12-12 et se recontrôlent à l'étape 0.
 
 | # | Site | Verdict |
 |---|---|---|
@@ -165,8 +169,10 @@ d'autre que les sites 1 à 6 ci-dessus, vérifié par la passe de validation P1 
    (`kesh-installation-installation-AAAA-MM-JJ-HHMM.keshbackup`). Déroulé : « 北京公司 » → quatre `-` → fusion `-` →
    tiret final retiré → vide → repli ; « --- » → `-` → vide → repli ; un blanc → `-` → vide → repli. Un nom de chiffres
    seuls (« 2024 ») garde `2024`.
-5. **AC-5** — **Deux sauvegardes à des minutes différentes du même jour portent des noms différents** ; deux
-   sociétés différentes le même instant portent des noms différents.
+5. **AC-5** — **Deux sauvegardes à des minutes différentes du même jour portent des noms différents**, hors de
+   l'heure qui se répète au changement d'heure d'automne (angle mort écrit) ; deux
+   sociétés dont les jetons diffèrent (cf. l'angle mort de la coupure à 20 caractères), au même instant, portent des
+   noms différents.
 6. **AC-6** — `build_content_disposition` reste l'unique constructeur de l'en-tête ; le nom ne contient que
    `[a-z0-9.-]` (aucun `%`, `"`, `\`, espace ni non-ASCII), donc `filename` = `filename*` décodé.
 7. **AC-7** — Un fichier produit sous l'ancien nom (`kesh-installation-2026-06-09.keshbackup`) reste importable : le
@@ -183,7 +189,8 @@ d'autre que les sites 1 à 6 ci-dessus, vérifié par la passe de validation P1 
     régulière** (crate `regex`, déjà dépendance de `kesh-api` : `^kesh-installation-societe-exemple-\d{4}-\d{2}-\d{2}-\d{4}\.keshbackup$`)
     — preuve que l'en-tête vient de `build_content_disposition` et de la société du jeton. **Choix justifié** :
     `admin_full_export_e2e.rs` monte son état par `AppState::new_for_tests` (`spawn_app_with`), sans `mod common;` ni
-    `avec_horloge` : l'horloge y est réelle, un nom exact serait instable à la minute, et le calculer par
+    `avec_horloge` : l'horloge y est réelle (sauf si `KESH_TEST_INSTANT` est posée, ce que ce fichier ne fait pas :
+    `new_for_tests` → `horloge_de_test`), un nom exact serait instable à la minute, et le calculer par
     `Utc::now().format(` ferait rougir `date_du_jour_garde` (`:145-156`, `:185-203`, 0 admis dans `tests/`). Le motif
     n'emploie ni `Utc::now`, ni `.date_naive(`, ni `HorlogeFixe` : la garde reste verte. **L'instant exact** (date et
     heure de Zurich) est tenu par AC-1 et AC-2 (fonction pure) et par `jour_suisse_nuit_e2e.rs` (horloge arrêtée).
@@ -256,7 +263,7 @@ pu en prendre depuis).
 | `% R1263` | Le fichier de la sauvegarde complète se nomme `kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup` (exemple `kesh-installation-exemple-sa-2026-12-02-1530.keshbackup`). |
 | `% R1264` | `<entreprise>` : le nom de la société de l'installation, réduit aux lettres a à z (minuscules) et aux chiffres ; les accents usuels (é, è, à, ü, ö, ç…) sont retirés ; tout autre caractère (espace, `&`, `ß`, caractères non latins…) devient un tiret, les tirets répétés se fondent en un, le nom est coupé à 20 caractères ; nom sans lettre ni chiffre : le mot `installation`. |
 | `% R1265` | La date et l'heure sont celles de **Zurich** (celles de la fin de l'export), alors que le contenu garde ses horodatages en temps universel. |
-| `% R1266` | **Deux sauvegardes de la même minute portent le même nom** (cas rare, écrit au lieu d'être codé) : le navigateur les traite comme tout fichier de même nom. À des minutes différentes, les noms diffèrent. |
+| `% R1266` | **Deux sauvegardes de la même minute portent le même nom** (cas rare, écrit au lieu d'être codé) : le navigateur les traite comme tout fichier de même nom. À des minutes différentes, les noms diffèrent, sauf pendant l'heure qui se répète au changement d'heure d'automne. |
 | `% R1267` | Les fichiers de l'ancien nom (`kesh-installation-AAAA-MM-JJ.keshbackup`) se réimportent comme avant : l'import ne regarde que l'extension. |
 | `% R1268` | **La sauvegarde ne dépend pas de son nom** : si Kesh ne retrouve pas la société pour nommer le fichier, la sauvegarde réussit quand même, sous le mot `installation` à la place du nom de l'entreprise (`kesh-installation-installation-AAAA-MM-JJ-HHMM.keshbackup`), et le journal du serveur en garde une trace. |
 
@@ -269,9 +276,9 @@ contradiction), PDF compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant
 ## Notes de version
 
 - **Changed** — Le fichier de la sauvegarde complète porte le nom de l'entreprise, la date et l'heure :
-  `kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup`, à l'heure de Zurich. Deux installations, ou deux
-  sauvegardes de minutes différentes, portent des noms distincts (société, date et heure) ; deux sauvegardes de
-  la même minute gardent le même nom, ce que le manuel dit ([#1847](https://github.com/guycorbaz/kesh/issues/1847)).
+  `kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup`, à l'heure de Zurich. Deux installations portent des
+  noms distincts, et deux sauvegardes du même jour se distinguent par l'heure, sauf dans les rares cas que le
+  manuel dit (même minute, heure répétée du changement d'heure d'automne) ([#1847](https://github.com/guycorbaz/kesh/issues/1847)).
   Les sauvegardes que Kesh écrit seul gardent leur nom en temps universel ; les anciens fichiers se réimportent
   comme avant. Un script qui lirait le nom de la sauvegarde téléchargée doit en tenir compte (le contenu et les
   en-têtes `x-kesh-backup-*` ne changent pas).
@@ -292,7 +299,7 @@ contradiction), PDF compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant
   [#2068](https://github.com/guycorbaz/kesh/issues/2068)** (ouverte, P4, jalon « Plus tard »).
 - **Société provisoire** : tant que l'assistant n'est pas terminé (ou après une remise à zéro), la société porte
   `STUB_COMPANY_NAME = "(en cours de configuration)"` (`companies.rs:162`) ; `slugify` le rend
-  `en-cours-de-configur` (20 caractères), d'où `kesh-installation-en-cours-de-configur-…`. Cas rare, sans effet sur
+  `-en-cours-de-configu` (20 caractères, tiret initial, cf. #2068), d'où `kesh-installation--en-cours-de-configu-…`. Cas rare, sans effet sur
   les données : écrit, non codé (une phrase au manuel est facultative).
 - **Coupure à 20 caractères** : deux entreprises qui ne diffèrent qu'après le vingtième caractère partagent le même
   jeton ; l'heure et le contenu les distinguent seuls. Même plafond que les exports de rapports ; non élargi.
@@ -324,7 +331,7 @@ Réponses de Guy (Project Lead) du **2026-12-12** ; plus aucune question ouverte
   `x-kesh-backup-*`. **À préserver** : l'ordre (garde avant la lecture), l'audit best-effort, l'avertissement du
   plafond d'import ; l'instant du nom se prend **après** l'audit, au même endroit que l'ancienne date.
 - **Règle de l'horloge** : jamais `Utc::now()` dans la route (`jour_suisse_nuit_e2e` fige l'instant par
-  `KESH_TEST_INSTANT` ; l'horloge de test n'est lue que par `horloge_de_test`, jamais par `main.rs`).
+  `common::horloge::avec_horloge`, `jour_suisse_nuit_e2e.rs:128` ; l'horloge de test n'est lue que par `horloge_de_test`, jamais par `main.rs`).
 - **Import** : `AdminRestorePanel.svelte:152` ; aucun code à toucher.
 - **Frontend** : `parseContentDispositionFilename` préfère `filename*` ; rien à changer.
 - **Aucune requête SQL neuve** hors `companies::find_by_id`, la requête que `get_company_for` emploie déjà, appelée
@@ -369,3 +376,12 @@ Réponses de Guy (Project Lead) du **2026-12-12** ; plus aucune question ouverte
   avant `backup_lock` » tuée par extension de `gardes_possedes` (L-P2-3) ; notes de version sans promesse fausse
   (L-P2-4) ; site 15 ajouté à l'inventaire, 16 sites (L-P2-5) ; « caractère refusé » corrigé (L-P2-6) ; libellé du
   cas horaire (L-P2-7). Passe ciblée à suivre.
+- 2026-12-12 — Validation P3 **ciblée** (Haiku, contexte frais, diff `08f91f8cd..2619138f1` ; 0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 5 LOW ; rapport `kesh-gate-logs/fix1847/validation-P3.md`). Prémisses relues au code par l'orchestrateur
+  avant remédiation (`util.rs:120-131`, `jour_suisse_nuit_e2e.rs:128`, `horloge.rs` `horloge_de_test`, slug du stub
+  déroulé : `(` → `-`, aucun retrait du tiret initial) : toutes confirmées. Remédiation de l'orchestrateur, texte
+  seul : promesse « minutes différentes → noms distincts » bornée par l'heure répétée d'automne (AC-5, R1266, notes
+  de version) et AC-5 bornée par la coupure à 20 caractères (M1) ; instant de `jour_suisse_nuit_e2e` figé par
+  `avec_horloge`, non par `KESH_TEST_INSTANT` (M2) ; jeton du stub `-en-cours-de-configu` (L) ; seul échec possible
+  de `build_content_disposition` nommé (L) ; inventaire dit sélection, lignes à recontrôler à l'étape 0 (L).
+  Passe ciblée P4 (Sonnet) à suivre.
