@@ -467,14 +467,26 @@ async fn une_facture_a_ligne_trop_haute_ne_fige_rien(pool: MySqlPool) {
     let id = seed_invoice_lines(
         &pool,
         &s,
-        vec![NewInvoiceLine {
-            revenue_account_id: None,
-            line_type: kesh_db::entities::LineType::Comment,
-            description: format!("Début{}Fin", "\n".repeat(50)),
-            quantity: dec!(0),
-            unit_price: dec!(0),
-            vat_rate: dec!(0),
-        }],
+        // Une ligne chiffrée (une facture à zéro ne se valide pas), puis le commentaire de
+        // 51 lignes imprimées, plus haut qu'une page (44).
+        vec![
+            NewInvoiceLine {
+                revenue_account_id: None,
+                line_type: kesh_db::entities::LineType::Priced,
+                description: "Prestation".into(),
+                quantity: dec!(1),
+                unit_price: dec!(100.00),
+                vat_rate: dec!(8.10),
+            },
+            NewInvoiceLine {
+                revenue_account_id: None,
+                line_type: kesh_db::entities::LineType::Comment,
+                description: format!("Début{}Fin", "\n".repeat(50)),
+                quantity: dec!(0),
+                unit_price: dec!(0),
+                vat_rate: dec!(0),
+            },
+        ],
     )
     .await;
     let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;

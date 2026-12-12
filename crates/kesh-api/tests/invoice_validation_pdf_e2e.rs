@@ -24,7 +24,7 @@ use kesh_db::entities::bank_account::NewBankAccount;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::invoice::{InvoiceUpdate, NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::{bank_accounts, contacts, invoices};
-use kesh_db::test_fixtures::seed_accounting_company;
+use kesh_db::test_fixtures::{designate_rounding_account, seed_accounting_company};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use serde_json::json;
@@ -325,7 +325,9 @@ async fn refusee(
 /// Valide par la route une pièce qui tient : `200`, puis son PDF : `200`.
 async fn acceptee(app: &TestApp, token: &str, pool: &MySqlPool, id: i64, cas: &str) {
     let resp = valider(app, token, id).await;
-    assert_eq!(resp.status(), 200, "{cas} : validation");
+    let code = resp.status();
+    let corps = resp.text().await.unwrap_or_default();
+    assert_eq!(code, 200, "{cas} : validation : {corps}");
     let (statut, numero, _, ecriture) = etat(pool, id).await;
     assert_eq!(statut, "validated", "{cas}");
     assert!(numero.is_some() && ecriture.is_some(), "{cas}");
@@ -390,7 +392,12 @@ async fn la_validation_refuse_une_facture_qui_ne_tient_pas(pool: MySqlPool) {
         "un seul numéro tiré pour la pièce suivante, aucun pour les refus"
     );
 
-    // Les pièces que la 49-4a refusait se valident, et leur PDF se rend (plusieurs pages).
+    // Les pièces que la 49-4a refusait se valident, et leur PDF se rend (plusieurs pages). La
+    // pièce « arrondi » garde son arrondi (récapitulatif « sous-total, arrondi ») : un compte de
+    // différences d'arrondi est désigné.
+    designate_rounding_account(&pool, company_id)
+        .await
+        .expect("compte d'arrondi");
     let mille: String = "Commentaire de mille caracteres. ".repeat(30);
     let mille = format!("{mille}{}", "x".repeat(1000 - mille.chars().count()));
     let mut deux_taux: Vec<_> = (0..4).map(|_| chiffree(dec!(100.00), dec!(8.10))).collect();
@@ -462,13 +469,15 @@ async fn les_seuils_exacts_passent_et_le_pdf_se_rend(pool: MySqlPool) {
     let b6 = brouillon(&pool, ids, six).await;
     acceptee(&app, &token, &pool, b6, "(b) + 1").await;
 
-    // D9 : la frontière d'une page de suite vide.
-    let page = brouillon(&pool, ids, vec![commentaire_haut(PLACE)]).await;
+    // D9 : la frontière d'une page de suite vide, derrière une ligne chiffrée (une facture à
+    // zéro ne se valide pas).
+    let avec = |k: usize| vec![chiffree(dec!(100.00), dec!(0)), commentaire_haut(k)];
+    let page = brouillon(&pool, ids, avec(PLACE)).await;
     acceptee(&app, &token, &pool, page, "une page juste").await;
-    let plus_une = brouillon(&pool, ids, vec![commentaire_haut(PLACE + 1)]).await;
+    let plus_une = brouillon(&pool, ids, avec(PLACE + 1)).await;
     assert_eq!(
         refusee(&app, &token, &pool, company_id, plus_une, "une page + 1").await,
-        (1, PLACE + 1, PLACE)
+        (2, PLACE + 1, PLACE)
     );
 
     let mut lignes_c = sans_recap(5);
@@ -549,7 +558,12 @@ async fn le_controle_ne_masque_ni_le_409_ni_le_404(pool: MySqlPool) {
     let (admin_id, company_id, _) = ids;
     let token = login(&app).await;
 
-    let id = brouillon(&pool, ids, vec![commentaire_haut(PLACE + 1)]).await;
+    let id = brouillon(
+        &pool,
+        ids,
+        vec![chiffree(dec!(100.00), dec!(0)), commentaire_haut(PLACE + 1)],
+    )
+    .await;
     invoices::validate_invoice(&pool, company_id, id, admin_id)
         .await
         .expect("validate_invoice par le dépôt");
