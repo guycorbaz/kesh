@@ -299,13 +299,22 @@ describe('AC-4 — date, compte d’arrondi, delta, confirmation', () => {
 		expect(prev?.textContent).toContain('ancien compte : contre-passé');
 	});
 
-	it('delta sans version précédente comptabilisée : la phrase du décompte entier', async () => {
-		m.getSettlement.mockResolvedValue(vueProposee({ basis: 'annual', previousEntries: [] }));
+	it('rectificatif sans version précédente comptabilisée : la phrase du décompte entier', async () => {
+		m.getSettlement.mockResolvedValue(vueProposee({ basis: 'correction', previousEntries: [] }));
 		rendre();
 		await ouvrirLeDialogue();
 		expect(espaces(screen.getByTestId('vat-return-settle-delta').textContent)).toContain(
 			'Aucune version précédente n’est comptabilisée : cette écriture porte le décompte entier.',
 		);
+	});
+
+	it('concordance (C-5-18) : ses lignes sont déjà la différence de l’année', async () => {
+		m.getSettlement.mockResolvedValue(vueProposee({ basis: 'annual', previousEntries: [] }));
+		rendre();
+		await ouvrirLeDialogue();
+		const t = espaces(screen.getByTestId('vat-return-settle-delta').textContent);
+		expect(t).toContain('la concordance ne porte que les différences de l’année avec les décomptes déposés');
+		expect(t).not.toContain('décompte entier');
 	});
 
 	it('succès : les warnings de la réponse affichés par leur message', async () => {

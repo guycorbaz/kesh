@@ -23,6 +23,11 @@
 		 * d'une période) ; `declaredDelta` et le lien d'action restent ceux de ce composant.
 		 */
 		label?: (notice: VatReturnNotice) => string;
+		/**
+		 * Story tva4b-5 (C-5-14) — `role="alert"` sur le bloc (les blocages d'une proposition
+		 * d'écriture de décompte) ; défaut `false`, appels existants inchangés.
+		 */
+		alert?: boolean;
 	}
 
 	let {
@@ -31,11 +36,12 @@
 		itemTestId = 'vat-return-notice',
 		statusPerItem = false,
 		label = vatReturnNoticeLabel,
+		alert = false,
 	}: Props = $props();
 </script>
 
 {#if notices.length > 0}
-	<div class="space-y-2" role={statusPerItem ? undefined : 'status'} data-testid={testId}>
+	<div class="space-y-2" role={alert ? 'alert' : statusPerItem ? undefined : 'status'} data-testid={testId}>
 		{#each notices as n, i (`${n.code}-${i}`)}
 			{@const lien = vatReturnNoticeAction(n)}
 			{@const declare = vatReturnNoticeDeclaredDelta(n)}

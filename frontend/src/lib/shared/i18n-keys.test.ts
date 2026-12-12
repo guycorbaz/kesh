@@ -1690,7 +1690,10 @@ const ATTENDU = {
 	// Fusion de `main` (v0.26.1 et deux PR, `0ebc8d919`) dans epic/tva-4b-comptabiliser
 	// (2026-12-12) : les deux côtés gardés ; `main` passe de 4314 à 4315 (+1 :
 	// `demo-reset-not-enabled`, `DemoBanner.svelte`, #1961) — **5230**, relevé par la garde.
-	sitesTotal: 5230,
+	// Story tva4b-5 (AC-15, 2026-12-12) : **5315**, relevé par la garde (« expected 5315 to be
+	// 5230 ») — les panneaux de comptabilisation et de paiement, leurs deux dialogues et les
+	// libellés de `vat-returns-labels.ts` (69 clés neuves, plus les sites des clés réemployées).
+	sitesTotal: 5315,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

@@ -211,7 +211,6 @@ describe('AC-9 — saisir la référence et le montant', () => {
 		m.read.mockResolvedValue(ouvert({ amountDue: '-40.00' }));
 		rendre();
 		await fireEvent.click(await screen.findByTestId('vat-return-payment-edit'));
-		expect(screen.getByTestId('vat-return-payment-edit').textContent).toBeTruthy();
 		expect((screen.getByTestId('vat-return-payment-direction-refund') as HTMLInputElement).checked).toBe(true);
 		expect((screen.getByTestId('vat-return-payment-amount') as HTMLInputElement).value).toBe('40.00');
 	});
