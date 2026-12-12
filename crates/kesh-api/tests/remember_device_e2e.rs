@@ -518,6 +518,17 @@ fn bearer(app: &TestApp, rb: reqwest::RequestBuilder, jwt: &str) -> reqwest::Req
 async fn trois_renouvellements_gardent_echeance_marque_et_max_age(pool: MySqlPool) {
     create_user(&pool, "iris", Role::Comptable).await;
     let app = spawn_app(pool.clone()).await;
+    // D = 7 jours, distinct du plafond ordinaire (30 jours) : un `Max-Age` pris au
+    // plafond ordinaire ne passe pas pour l'échéance restante.
+    change(
+        &pool,
+        0,
+        SettingsChange {
+            remember_device_days: Some(7),
+            ..Default::default()
+        },
+    )
+    .await;
     let (_at, mut rt, _, _) = login(&app, "iris", Some(true)).await;
     let (exp0, _, _) = row(&pool, &rt).await;
     for tour in 1..=3 {
