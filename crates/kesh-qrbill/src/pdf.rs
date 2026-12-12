@@ -1104,12 +1104,140 @@ pub(crate) struct BlocTropHaut {
 
 /// Le plan des pages d'un document fait de blocs insécables de `rangees[i]` rangées (D3 à D5).
 ///
+/// Les blocs se posent dans l'ordre, au plancher **intermédiaire** (`plancher_sans_section +
+/// reserve_du_pied`) ; un bloc qui ne tient pas passe **entier** à une page de suite (D2), et
+/// la page qu'il quitte reçoit « À reporter ». Un bloc de zéro rangée reste sur la page
+/// courante. Puis, sur la dernière page des lignes *P*, dont la dernière rangée est à `y` :
+///
+/// - **(A)** `y` au-dessus du plancher de fin d'avant la story (`plancher_avec_section +
+///   fin_sans_conditions`, ou `plancher_sans_section + fin_sans_conditions` sans section) :
+///   bloc de fin tassé et section sur *P* ;
+/// - **(B)** document à section seulement, `y` au-dessus de `plancher_sans_section +
+///   fin_avec_conditions` : bloc de fin réservé sur *P*, section seule sur une page de plus ;
+/// - **(C)** sinon : bloc de fin (et section) sur une page de plus, à
+///   `depart_fin_page_neuve`.
+///
+/// Les ordonnées se calculent par **la même suite d'opérations `f32`** que le dessin :
+/// soustractions successives du pas, comparaison `ordonnée < plancher`.
+///
 /// # Errors
 ///
-/// [`BlocTropHaut`] pour le premier bloc plus haut qu'une page de suite vide.
+/// [`BlocTropHaut`] pour le premier bloc plus haut qu'une page de suite vide (D9).
 pub(crate) fn paginer(rangees: &[usize], g: &Gabarit) -> Result<Vec<PagePlan>, BlocTropHaut> {
-    let _ = (rangees, g);
-    todo!("fix-1374 : paginer")
+    let plancher_intermediaire = g.plancher_sans_section + g.reserve_du_pied;
+    let premiere_rangee_de_suite = g.rangee_report - g.hauteur_report;
+    let place_de_suite = rangees_au_dessus(premiere_rangee_de_suite, plancher_intermediaire, g.pas);
+    let page_de_lignes = |debut: usize, report: bool| PagePlan {
+        blocs: debut..debut,
+        tableau: true,
+        report,
+        a_reporter: false,
+        plancher: plancher_intermediaire,
+        fin: None,
+        section: false,
+    };
+
+    let mut pages = Vec::new();
+    let mut page = page_de_lignes(0, false);
+    let mut curseur = g.premiere_rangee;
+    for (bloc, &hauteur) in rangees.iter().enumerate() {
+        if hauteur > place_de_suite {
+            return Err(BlocTropHaut {
+                bloc,
+                rangees: hauteur,
+                place: place_de_suite,
+            });
+        }
+        let mut apres = curseur;
+        if !poser(&mut apres, hauteur, plancher_intermediaire, g.pas) {
+            page.a_reporter = true;
+            pages.push(page);
+            page = page_de_lignes(bloc, true);
+            apres = premiere_rangee_de_suite;
+            let tient = poser(&mut apres, hauteur, plancher_intermediaire, g.pas);
+            debug_assert!(tient, "un bloc admis tient sur une page de suite vide");
+        }
+        curseur = apres;
+        page.blocs.end = bloc + 1;
+    }
+
+    // La dernière rangée posée (ou, sur une page sans rangée, celle qui l'aurait été).
+    let derniere = curseur + g.pas;
+    let nombre = rangees.len();
+    let page_neuve = |plancher: f32, fin: Option<Fin>, section: bool| PagePlan {
+        blocs: nombre..nombre,
+        tableau: false,
+        report: false,
+        a_reporter: false,
+        plancher,
+        fin,
+        section,
+    };
+    let plancher_b = g.plancher_sans_section + g.fin_avec_conditions;
+    match g.plancher_avec_section {
+        Some(section) => {
+            // `>=` : la négation exacte de la garde `y < plancher` (aucune ordonnée NaN).
+            let plancher_a = section + g.fin_sans_conditions;
+            if derniere >= plancher_a {
+                page.plancher = plancher_a;
+                page.fin = Some(Fin::Tasse);
+                page.section = true;
+                pages.push(page);
+            } else if derniere >= plancher_b {
+                page.plancher = plancher_b;
+                page.fin = Some(Fin::Reserve);
+                pages.push(page);
+                pages.push(page_neuve(section, None, true));
+            } else {
+                pages.push(page);
+                pages.push(page_neuve(
+                    section + g.fin_avec_conditions,
+                    Some(Fin::PageNeuve(g.depart_fin_page_neuve)),
+                    true,
+                ));
+            }
+        }
+        None => {
+            let plancher_a = g.plancher_sans_section + g.fin_sans_conditions;
+            if derniere >= plancher_a {
+                page.plancher = plancher_a;
+                page.fin = Some(Fin::Tasse);
+                pages.push(page);
+            } else {
+                pages.push(page);
+                pages.push(page_neuve(
+                    plancher_b,
+                    Some(Fin::PageNeuve(g.depart_fin_page_neuve)),
+                    false,
+                ));
+            }
+        }
+    }
+    Ok(pages)
+}
+
+/// Pose `rangees` rangées à partir de `curseur`, au-dessus de `plancher` : vrai si toutes
+/// tiennent (garde `curseur < plancher` avant chacune), le curseur avancé d'autant de pas.
+fn poser(curseur: &mut f32, rangees: usize, plancher: f32, pas: f32) -> bool {
+    for _ in 0..rangees {
+        if *curseur < plancher {
+            return false;
+        }
+        *curseur -= pas;
+    }
+    true
+}
+
+/// Le nombre de rangées qui tiennent de `premiere` à `plancher` : la boucle de [`poser`]
+/// simulée, non une division.
+fn rangees_au_dessus(premiere: f32, plancher: f32, pas: f32) -> usize {
+    let mut curseur = premiere;
+    let mut place = 0;
+    while curseur >= plancher {
+        place += 1;
+        curseur -= pas;
+    }
+    place
 }
 
 #[cfg(test)]
@@ -1313,10 +1441,10 @@ mod pagination {
     /// la main, sortirait faux.
     ///
     /// Page 1 : rangées de 200 vers 18 (plancher 10 + 8), pas de 4. Blocs 0 (3 rangées : 200 à
-    /// 192), 1 (0), 2 (40 : 188 à 32) ; le bloc 3 (5 rangées : 28, 24, 20, 16) ne tient plus.
-    /// Page 2 : « Report » à 150, rangées dès 146 : bloc 3 (146 à 130) ; le bloc 4 (30 : 126 à
-    /// 10) ne tient plus. Page 3 : bloc 4 (146 à 30), bloc 5 (2 : 26, 22). Dernière rangée 22 :
-    /// ni 60 + 20 (A), ni 10 + 26 (B) : page 4, bloc de fin à 150 et section (C).
+    /// 192), 1 (0), 2 (33 : 188 à 60), 3 (9 : 56 à 24) ; le bloc 4 (5 rangées : 20, 16…) ne
+    /// tient plus. Page 2 : « Report » à 150, rangées dès 146 : bloc 4 (146 à 130) ; le bloc 5
+    /// (30 : 126 à 10) ne tient plus. Page 3 : bloc 5 (146 à 30), bloc 6 (2 : 26, 22). Dernière
+    /// rangée 22 : ni 60 + 20 (A), ni 10 + 26 (B) : page 4, bloc de fin à 150 et section (C).
     #[test]
     fn blocs_generiques() {
         let g = Gabarit {
@@ -1336,27 +1464,27 @@ mod pagination {
             ..page(blocs)
         };
         assert_eq!(
-            paginer(&[3, 0, 40, 5, 30, 2], &g),
+            paginer(&[3, 0, 33, 9, 5, 30, 2], &g),
             Ok(vec![
                 PagePlan {
                     a_reporter: true,
-                    ..generique(0..3)
+                    ..generique(0..4)
                 },
                 PagePlan {
                     report: true,
                     a_reporter: true,
-                    ..generique(3..4)
+                    ..generique(4..5)
                 },
                 PagePlan {
                     report: true,
-                    ..generique(4..6)
+                    ..generique(5..7)
                 },
                 PagePlan {
                     tableau: false,
                     plancher: 86.0,
                     fin: Some(Fin::PageNeuve(150.0)),
                     section: true,
-                    ..generique(6..6)
+                    ..generique(7..7)
                 },
             ])
         );
@@ -1370,18 +1498,31 @@ mod pagination {
                 place: 33
             })
         );
-        // Sans section : (A) si la dernière rangée est au-dessus de 10 + 20.
+        // Sans section : (A) si la dernière rangée (200 − 4 × 42 = 32) est au-dessus de 10 + 20 ;
+        // une rangée de plus (28) renvoie le bloc de fin sur une page neuve, sans section.
         let sans = Gabarit {
             plancher_avec_section: None,
             ..g
         };
         assert_eq!(
-            paginer(&[43], &sans),
+            paginer(&[33, 10], &sans),
             Ok(vec![PagePlan {
                 plancher: 30.0,
                 fin: Some(Fin::Tasse),
-                ..generique(0..1)
+                ..generique(0..2)
             }])
+        );
+        assert_eq!(
+            paginer(&[33, 11], &sans),
+            Ok(vec![
+                generique(0..2),
+                PagePlan {
+                    tableau: false,
+                    plancher: 36.0,
+                    fin: Some(Fin::PageNeuve(150.0)),
+                    ..generique(2..2)
+                },
+            ])
         );
     }
 
