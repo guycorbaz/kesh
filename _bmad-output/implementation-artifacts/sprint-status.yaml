@@ -1481,8 +1481,9 @@ development_status:
   epic-66-retrospective: optional
 
   # Epic 72: Comptes clients (ouvert le 2026-12-01 ; après #401). 2026-12-12 cadrage de la première tranche (planning-artifacts/epic-72-comptes-clients.md § Cadrage ; questions Q1 à Q9 au Project Lead) : Epic 72 « Compte client », sans migration, six stories ; le relevé part dans un second epic (105, numéro provisoire). Clés du 2026-12-01 : 72-1 gardée ; 72-2-releve-de-compte remplacée par 105-1 à 105-4 ; 72-3-achats-a-compte sortie de la tranche (epic ultérieur).
-  epic-72: backlog
-  72-0-reference-qr-typee: backlog  # story zéro : QRR typée (facture 000000 inchangée, relevé 000001) ; lecture de la QRR des factures clients au rapprochement (issue à ouvrir) ; kesh-qrbill, kesh-reconciliation
+  # 2026-12-12 kickoff (décisions de Guy Q1 à Q12 du 2026-12-12, section de lancement dans le fichier d'epic) : six stories, aucune migration, release c proposée v0.27.x ou suivante (à confirmer par Guy).
+  epic-72: in-progress
+  72-0-reference-qr-typee: backlog  # story zéro : QRR typée (facture 000000 inchangée, relevé 000001) ; lecture de la QRR des factures clients au rapprochement ; #2076 (P2) ; kesh-qrbill, kesh-reconciliation
   72-1-fiche-compte-client: backlog  # GET /contacts/{id}/account : solde, factures ouvertes, chronologie ; kesh-db, kesh-api ; concordance avec la balance âgée
   72-2-ecran-compte-client: backlog  # page du compte client, charte, liens croisés ; frontend, i18n, manuel ; recette visuelle
   72-3-imputation-repartie: backlog  # imputation pure (CO 86-87, plus anciennes d'abord puis frais) ; dernière facture partielle dans le règlement groupé ; dépend de #2050
@@ -1490,15 +1491,16 @@ development_status:
   72-5-solde: backlog  # story de solde
   epic-72-retrospective: optional
 
-  # Epic 105 (numéro provisoire, à confirmer par le Project Lead) : Relevé de compte et plafond de crédit — cadré le 2026-12-12 dans planning-artifacts/epic-72-comptes-clients.md ; deux migrations additives (plafond de crédit, tables du relevé), release b ; part après l'entrée de l'Epic 72 dans main ; ferme #1817
+  # Epic 105 (numéro retenu par Guy le 2026-12-12, Q3 ; esquisse au fichier de l'Epic 72 : plafond et blocage manuel en tête, envoi par e-mail en dernière story) : Relevé de compte et plafond de crédit — cadré le 2026-12-12 dans planning-artifacts/epic-72-comptes-clients.md ; deux migrations additives (plafond de crédit, tables du relevé), release b ; part après l'entrée de l'Epic 72 dans main ; ferme #1817
   epic-105: backlog
   105-1-releve-modele-et-emission: backlog  # migration (customer_statements, lignes, séquence), émission figée sans écriture, sauvegarde et export
   105-2-releve-pdf-et-qr: backlog  # PDF sur plusieurs pages sans borne, QRR du relevé, mention d'imputation ; dépend de #1374 (pagination fix-1374) et de l'Epic 85
   105-3-releve-ecran: backlog  # émettre depuis le compte client, liste, état à jour ou dépassé ; recette visuelle
   105-4-paiement-du-releve: backlog  # rapprochement par la QRR du relevé, répartition proposée sur ses lignes ouvertes, hors fenêtre de 30 jours
-  105-5-plafond-credit-donnees: backlog  # migration minime (défaut de société dans company_dunning_settings, mode et montant par contact) ; encours (restes dus + frais − crédit, sans brouillons) ; avertissement à la validation (Q10 : avertir ou bloquer) ; filtre des contacts ; peut partir en premier
+  105-5-plafond-credit-donnees: backlog  # migration minime (défaut de société dans company_dunning_settings, mode et montant par contact) ; encours (restes dus + frais − crédit, sans brouillons) ; alarme avec confirmation auditée à la validation et blocage manuel d'un client (Q10 tranchée le 2026-12-12, sans forçage par l'Administrateur) ; filtre des contacts ; peut partir en premier
   105-6-plafond-credit-ecrans: backlog  # réglage du défaut (Administrateur), plafond sur la fiche du contact (Comptable), mention au compte client, avertissement à la validation, filtre du carnet ; recette visuelle
-  105-7-solde: backlog  # story de solde
+  105-7-envoi-par-email: backlog  # envoi du relevé par e-mail, réemploie l'envoi des factures (Q7, précision de Guy du 2026-12-12) ; si le calendrier ne le permet pas, juste après l'epic
+  105-8-solde: backlog  # story de solde
   epic-105-retrospective: optional
   # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)
   epic-73: done  # 2026-12-07 publié dans une release antérieure à la v0.25.0 ; 2026-12-03 fusionné dans release/2026-12-04 : gate d'epic non joué, décision du Project Lead du 2026-12-03 ; couvert par le gate de la release ; 2026-12-02 gate complet idefix vert sur 7dc1a6434 (gate-ci 7283, front, E2E 601 + les 7 KF-029, run 20261202-145551) ; 73-2a sortie vers un epic ultérieur (décision du Project Lead : campagne fin décembre) ; pas de story de solde (aucune dette ouverte : LOW tracés en issues)
