@@ -202,6 +202,8 @@ fn i18n_avoir() -> QrBillI18n {
 }
 
 /// Une pièce : une facture (ou un rappel), ou un avoir.
+// Dix pièces d'un test : la taille des variantes ne coûte rien.
+#[allow(clippy::large_enum_variant)]
 enum Piece {
     Facture(QrBillData, InvoicePdfData),
     Avoir(InvoicePdfData),

@@ -23,8 +23,8 @@ use crate::generator::{build_payload, render_qr_image};
 use crate::largeurs::largeur_mm;
 use crate::texte::texte_imprime;
 use crate::types::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillError, QrBillI18n, Reference, ReminderPdf,
+    Address, AddressType, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData, QrBillError,
+    QrBillI18n, Reference, ReminderPdf,
 };
 use chrono::{Datelike, NaiveDate};
 use kesh_core::text::is_invisible;
@@ -214,10 +214,21 @@ fn rendre_qr_facture(
     if filigrane == Filigrane::Specimen {
         dessiner_filigrane(&layer, i18n.get("invoice-pdf-specimen"), &helv_bold);
     }
-    // Facture : le contenu s'arrête au séparateur QR (SEP_Y).
-    draw_invoice_section(&layer, invoice, i18n, &helv, &helv_bold, SEP_Y)?;
-    draw_separator(&layer);
-    dessiner_section_de_paiement(&layer, data, invoice, i18n, &helv, &helv_bold, &qr)?;
+    // Facture : la section de paiement en bas de la dernière page (fix-1374, D5) ; sur une
+    // pièce d'une page, après le contenu, comme avant.
+    let section = |layer: &PdfLayerReference| {
+        draw_separator(layer);
+        dessiner_section_de_paiement(layer, data, invoice, i18n, &helv, &helv_bold, &qr)
+    };
+    dessiner_pages(
+        &doc,
+        &layer,
+        invoice,
+        i18n,
+        &helv,
+        &helv_bold,
+        Some(&section),
+    )?;
 
     finalize(doc)
 }
@@ -266,17 +277,9 @@ pub fn generate_credit_note_pdf_with_date(
     let page = doc.get_page(page_idx);
     let layer = page.get_layer(layer_idx);
 
-    // Avoir : pas de section QR → le contenu peut descendre jusqu'à la marge
-    // basse (pleine page), pas seulement jusqu'à SEP_Y. Évite de rejeter un
-    // avoir pour une zone QR inexistante (#151 code-review).
-    draw_invoice_section(
-        &layer,
-        invoice,
-        i18n,
-        &helv,
-        &helv_bold,
-        CONTENT_FLOOR_NO_QR,
-    )?;
+    // Avoir : pas de section QR → le contenu descend jusqu'à la marge basse
+    // (`CONTENT_FLOOR_NO_QR`), sur autant de pages qu'il en faut (fix-1374).
+    dessiner_pages(&doc, &layer, invoice, i18n, &helv, &helv_bold, None)?;
 
     finalize(doc)
 }
@@ -492,13 +495,18 @@ fn build_meta_lines(
     out
 }
 
-/// Dessine la section haute (en-tête + lignes + récap TVA + total).
+/// Le dessin de la section de paiement sur le calque de la dernière page (fix-1374).
+type DessinDeLaSection<'a> = dyn Fn(&PdfLayerReference) -> Result<(), QrBillError> + 'a;
+
+/// Dessine les pages d'une pièce (fix-1374, #1374) : facture, rappel, spécimen ou avoir.
 ///
-/// `content_floor` = ordonnée (mm) sous laquelle le contenu ne doit PAS
-/// descendre : `SEP_Y` pour une facture (la section QR occupe le bas), une
-/// simple marge basse pour un avoir (aucune section QR → pleine page). La garde
-/// de capacité en tient compte, ce qui évite de pénaliser un avoir pour une
-/// zone QR inexistante (#151 code-review).
+/// Le plan vient de [`paginer`] ([`plan_des_pages`]) ; le dessin le suit, page par page :
+/// page 1 avec l'en-tête entier ([`dessiner_en_tete`], garde `HeaderOverflow`), pages 2 à N
+/// avec l'en-tête court ([`dessiner_en_tete_court`]) ; « Page n / N » dès deux pages ; les
+/// en-têtes de colonnes, le report, les lignes, « À reporter » ; le bloc de fin
+/// ([`dessiner_bloc_de_fin`]) ; la section de paiement (`section`, absente d'un avoir) sur la
+/// page que le plan désigne. **Une pièce d'une page** suit exactement les opérations d'avant
+/// la story (D1) : en-tête, colonnes, lignes, bloc de fin, séparateur, section.
 ///
 /// **Lignes de la pièce** (Story 49-1b, #1242) : une ligne chiffrée
 /// ([`LinePdfKind::Priced`]) se dessine dans ses cinq colonnes, sa description, **au-delà de
@@ -507,29 +515,153 @@ fn build_meta_lines(
 /// commentaire ([`LinePdfKind::Comment`]), et jusqu'à la Story 49-3 un titre de section
 /// ([`LinePdfKind::Heading`]), se dessine sur toute la largeur, sans colonne chiffrée, **coupé**
 /// en lignes de texte sans rien tronquer ([`lignes_de_commentaire`]) : c'est un texte libre,
-/// qui n'a pas de colonne à respecter. Chaque ligne de texte prend le pas d'une ligne (5 mm)
-/// et passe par la garde de capacité.
+/// qui n'a pas de colonne à respecter. Chaque ligne de texte prend le pas d'une ligne (5 mm).
+/// Une ligne ne se coupe jamais entre deux pages (D2).
 ///
-/// **Capacité** (Story 49-4a, #1364, D1) : l'ordonnée du tableau, le pas et le plancher
-/// viennent de la géométrie partagée ([`TABLEAU_Y`], [`TABLEAU_EN_TETES_PAS`],
-/// [`TABLEAU_FILET_PAS`], [`LIGNE_PAS`], [`plancher_des_lignes`]), que lit aussi [`controler_les_lignes`], appelé à la validation
-/// d'une facture. La garde reste **ici**, avant chaque ligne dessinée : elle est l'oracle du
-/// contrôle, qui ne la remplace pas.
+/// **Section de paiement** : `section`, si la pièce en porte une (la facture, non l'avoir),
+/// se dessine sur la dernière page.
 ///
-/// *(Ce doc-comment était devenu orphelin : l'extraction de `build_meta_lines`
-/// en T9 s'était insérée ENTRE lui et sa fonction, si bien que rustdoc
-/// l'attribuait au mauvais symbole et décrivait un paramètre `content_floor`
-/// que `build_meta_lines` ne prend pas. Rendu à sa fonction en passe 3 de
-/// `bmad-code-review` ; deux passes avaient lu ce hunk sans le voir.)*
-fn draw_invoice_section(
+/// **Gardes** : avant chaque rangée, `ty < plancher` de la page rend
+/// `QrBillError::PdfGeneration` (le plan a menti : panne interne, D3) ; le seul refus
+/// actionnable est [`QrBillError::LigneHorsPage`], une ligne plus haute qu'une page (D9).
+fn dessiner_pages(
+    doc: &PdfDocumentReference,
+    premiere: &PdfLayerReference,
+    inv: &InvoicePdfData,
+    i18n: &QrBillI18n,
+    helv: &IndirectFontRef,
+    helv_bold: &IndirectFontRef,
+    section: Option<&DessinDeLaSection<'_>>,
+) -> Result<(), QrBillError> {
+    let plan = plan_des_pages(inv, section.is_some());
+    // L'en-tête d'abord, comme avant la story : un en-tête trop haut se refuse avant toute
+    // ligne.
+    dessiner_en_tete(premiere, inv, i18n, helv, helv_bold)?;
+    let plan = plan.map_err(ligne_hors_page)?;
+    let nombre = plan.len();
+    let recap = recap_lines(inv, i18n);
+    let mut cumul = Decimal::ZERO;
+    for (rang, page) in plan.iter().enumerate() {
+        let suite;
+        let layer = if rang == 0 {
+            premiere
+        } else {
+            let (p, l) = doc.add_page(Mm(PAGE_W), Mm(PAGE_H), "Layer 1");
+            suite = doc.get_page(p).get_layer(l);
+            dessiner_en_tete_court(&suite, inv, i18n, helv, helv_bold);
+            &suite
+        };
+        if nombre > 1 {
+            dessiner_numero_de_page(layer, i18n, rang + 1, nombre, helv);
+        }
+        let mut ty = if rang == 0 {
+            TABLEAU_Y
+        } else {
+            TABLEAU_Y_SUITE
+        };
+        if page.tableau {
+            ty = dessiner_en_tetes_de_colonnes(layer, i18n, helv_bold, ty);
+            if page.report {
+                dessiner_report(
+                    layer,
+                    i18n.get("invoice-pdf-brought-forward"),
+                    cumul,
+                    ty,
+                    helv,
+                );
+                ty -= LIGNE_PAS;
+            }
+            for line in &inv.lines[page.blocs.clone()] {
+                ty = dessiner_ligne(layer, line, ty, page.plancher, helv)?;
+                if line.kind == LinePdfKind::Priced {
+                    cumul += line.line_total;
+                }
+            }
+            if page.a_reporter {
+                // La suite d'opérations du total (D4) : filet à `y − 7`, texte à `y − 12`.
+                ty -= 2.0;
+                hline(layer, COL_UNIT, PAGE_W - 20.0, ty);
+                ty -= 5.0;
+                dessiner_report(
+                    layer,
+                    i18n.get("invoice-pdf-carried-forward"),
+                    cumul,
+                    ty,
+                    helv,
+                );
+            }
+        }
+        match page.fin {
+            None => {}
+            Some(Fin::Tasse) => {
+                // (A) : le dessin d'avant la story, conditions tassées au-dessus du plancher.
+                let plancher = if page.section {
+                    SEP_Y
+                } else {
+                    CONTENT_FLOOR_NO_QR
+                };
+                dessiner_bloc_de_fin(
+                    layer,
+                    inv,
+                    i18n,
+                    &recap,
+                    helv,
+                    helv_bold,
+                    ty,
+                    Some(plancher),
+                );
+            }
+            Some(Fin::Reserve) => {
+                dessiner_bloc_de_fin(layer, inv, i18n, &recap, helv, helv_bold, ty, None);
+            }
+            Some(Fin::PageNeuve(depart)) => {
+                // Garde du bloc de fin (D5 (C)) : sa hauteur repose sur les taux actifs, non
+                // sur le code.
+                if depart + LIGNE_PAS < page.plancher {
+                    return Err(QrBillError::PdfGeneration(format!(
+                        "bloc de fin plus haut qu'une page ({depart} mm, plancher {} mm)",
+                        page.plancher
+                    )));
+                }
+                dessiner_bloc_de_fin(layer, inv, i18n, &recap, helv, helv_bold, depart, None);
+            }
+        }
+        if page.section
+            && let Some(section) = section
+        {
+            section(layer)?;
+        }
+    }
+    Ok(())
+}
+
+/// Le refus de [`paginer`] traduit en erreur du rendu : rang 1 de la ligne (D10).
+fn ligne_hors_page(e: BlocTropHaut) -> QrBillError {
+    let LigneHorsPage {
+        ligne,
+        besoin,
+        place,
+    } = e.into();
+    QrBillError::LigneHorsPage {
+        ligne,
+        besoin,
+        place,
+    }
+}
+
+/// L'en-tête entier de la page 1 : émetteur, identité, titre, métadonnées, destinataire ;
+/// puis la garde `HeaderOverflow` (Story 16-3a).
+///
+/// *(Ce doc-comment et celui de [`dessiner_pages`] descendent de celui de l'ancienne
+/// `draw_invoice_section`, scindée par fix-1374.)*
+fn dessiner_en_tete(
     layer: &PdfLayerReference,
     inv: &InvoicePdfData,
     i18n: &QrBillI18n,
     helv: &IndirectFontRef,
     helv_bold: &IndirectFontRef,
-    content_floor: f32,
 ) -> Result<(), QrBillError> {
-    let left = 20.0;
+    let left = COL_DESC;
     let mut y = PAGE_H - 20.0;
 
     // Creditor header (top-left). Le nom et l'adresse passent par `texte_imprime` : le
@@ -607,15 +739,11 @@ fn draw_invoice_section(
     }
 
     // Title + metadata (right).
-    let meta_x = 120.0;
+    let meta_x = META_X;
     let meta_title_y = PAGE_H - 20.0;
     // Story 25-4-b2 (#416) : un rappel n'est pas la facture réémise — il le dit
     // en titre. La clé est résolue dans la locale que l'appelant a passée.
-    let title_key = if inv.reminder.is_some() {
-        "invoice-pdf-reminder-title"
-    } else {
-        "invoice-pdf-title"
-    };
+    let title_key = cle_du_titre(inv);
     layer.use_text(
         i18n.get(title_key),
         18.0,
@@ -653,12 +781,11 @@ fn draw_invoice_section(
         y -= 4.0;
     }
 
-    // Lines table. Story 49-4a (#1364, D1) : la géométrie du tableau (ordonnée, pas,
-    // plancher) est celle que lit aussi `controler_les_lignes` — une seule source.
-    let mut ty = TABLEAU_Y;
+    // Le tableau de la page 1 commence à `TABLEAU_Y`, quel que soit l'en-tête.
+    let ty = TABLEAU_Y;
 
-    // ⚠️ GARDE DE CAPACITÉ HAUTE (Story 16-3a, #151) — symétrique de
-    // `TooManyLines`, qui ne surveille que le plancher QR.
+    // ⚠️ GARDE DE CAPACITÉ HAUTE (Story 16-3a, #151) — symétrique de la garde
+    // des rangées, qui surveille le plancher de la page.
     //
     // `ty` est une **constante** : le tableau n'est JAMAIS repoussé par ce qui
     // le précède. Un en-tête trop haut — adresse émetteur longue, trois
@@ -681,11 +808,101 @@ fn draw_invoice_section(
     if y < ty + 2.0 {
         return Err(QrBillError::HeaderOverflow(y));
     }
-    let col_desc = left;
-    let col_qty = left + 90.0;
-    let col_unit = left + 110.0;
-    let col_vat = left + 140.0;
-    let col_tot = left + 160.0;
+    Ok(())
+}
+
+/// L'en-tête court des pages 2 à N (fix-1374, D6) : émetteur et titre, puis numéro et
+/// destinataire. Ordonnées fixes : pas de garde `HeaderOverflow`.
+fn dessiner_en_tete_court(
+    layer: &PdfLayerReference,
+    inv: &InvoicePdfData,
+    i18n: &QrBillI18n,
+    helv: &IndirectFontRef,
+    helv_bold: &IndirectFontRef,
+) {
+    let haut = PAGE_H - 20.0;
+    let bas = haut - 5.0;
+    layer.use_text(
+        texte_imprime(&inv.creditor_name),
+        10.0,
+        Mm(COL_DESC),
+        Mm(haut),
+        helv_bold,
+    );
+    layer.use_text(
+        i18n.get(cle_du_titre(inv)),
+        12.0,
+        Mm(META_X),
+        Mm(haut),
+        helv_bold,
+    );
+    layer.use_text(
+        format!("{}: {}", i18n.get("invoice-pdf-number"), inv.invoice_number),
+        9.0,
+        Mm(META_X),
+        Mm(bas),
+        helv,
+    );
+    layer.use_text(
+        texte_imprime(&inv.debtor_name),
+        9.0,
+        Mm(COL_DESC),
+        Mm(bas),
+        helv,
+    );
+}
+
+/// La clé du titre d'une pièce : « Rappel » pour un rappel (Story 25-4-b2), sinon le titre
+/// de la pièce (« Facture », ou « Avoir » que l'appelant d'un avoir pose sous la même clé).
+fn cle_du_titre(inv: &InvoicePdfData) -> &'static str {
+    if inv.reminder.is_some() {
+        "invoice-pdf-reminder-title"
+    } else {
+        "invoice-pdf-title"
+    }
+}
+
+/// « Page n / N » en haut à droite (fix-1374, D7) : 8 pt, ligne de base à 287 mm, aligné à
+/// droite sur la marge de 20 mm.
+fn dessiner_numero_de_page(
+    layer: &PdfLayerReference,
+    i18n: &QrBillI18n,
+    rang: usize,
+    nombre: usize,
+    helv: &IndirectFontRef,
+) {
+    let texte = format!("{} {rang} / {nombre}", i18n.get("invoice-pdf-page"));
+    let x = PAGE_W - 20.0 - largeur_mm(&texte, NUMERO_DE_PAGE_TAILLE, false);
+    layer.use_text(texte, NUMERO_DE_PAGE_TAILLE, Mm(x), Mm(PAGE_H - 10.0), helv);
+}
+
+/// La rangée du report (fix-1374, D8) : le libellé (« À reporter » ou « Report ») dans la
+/// colonne du prix unitaire, la somme exacte des lignes chiffrées déjà posées dans la colonne
+/// du total, arrondie à l'affichage comme le sous-total, sans devise, même à 0.00.
+fn dessiner_report(
+    layer: &PdfLayerReference,
+    libelle: &str,
+    somme: Decimal,
+    ty: f32,
+    helv: &IndirectFontRef,
+) {
+    layer.use_text(libelle, 9.0, Mm(COL_UNIT), Mm(ty), helv);
+    layer.use_text(format_ch(somme, 2), 9.0, Mm(COL_TOT), Mm(ty), helv);
+}
+
+/// Les en-têtes de colonnes et leur filet, à partir de `ty` ; rend l'ordonnée de la
+/// première rangée.
+fn dessiner_en_tetes_de_colonnes(
+    layer: &PdfLayerReference,
+    i18n: &QrBillI18n,
+    helv_bold: &IndirectFontRef,
+    mut ty: f32,
+) -> f32 {
+    let col_desc = COL_DESC;
+    let col_qty = COL_QTY;
+    let col_unit = COL_UNIT;
+    let col_vat = COL_VAT;
+    let col_tot = COL_TOT;
 
     layer.use_text(
         i18n.get("invoice-pdf-description"),
@@ -724,54 +941,53 @@ fn draw_invoice_section(
     );
     ty -= TABLEAU_EN_TETES_PAS;
     // Header underline.
-    hline(layer, left, PAGE_W - 20.0, ty);
+    hline(layer, col_desc, PAGE_W - 20.0, ty);
     ty -= TABLEAU_FILET_PAS;
+    ty
+}
 
-    // #151 : le bloc récap TVA (sous-total + 1 ligne par taux + espace) est
-    // dessiné APRÈS la boucle et descend le curseur. On réserve sa hauteur dans
-    // le seuil de la garde ci-dessous pour refuser une facture dont lignes +
-    // récap ne tiennent pas au-dessus du séparateur QR (`SEP_Y`), plutôt que de
-    // laisser le récap chevaucher la zone de paiement. `+15` couvrait déjà le
-    // total seul ; on ajoute `sous-total + n×taux + espace` (chaque ligne = 4.5).
-    //
-    // Story 25-4-c4-b : une ligne « Arrondi » s'ajoute quand l'écart n'est pas nul
-    // au centime, et fait apparaître le sous-total même sans TVA (`recap_lines`).
-    // La réserve et le dessin lisent la MÊME liste (`recap_lines`) : ils ne
-    // peuvent pas diverger.
-    let recap = recap_lines(inv, i18n);
+/// La garde des rangées (fix-1374, D3) : une rangée ne se dessine jamais sous le plancher de
+/// sa page. Le plan l'a déjà assuré ; la garde est un filet, qui rend une panne interne.
+fn garder_la_rangee(ty: f32, plancher: f32) -> Result<(), QrBillError> {
+    if ty < plancher {
+        return Err(QrBillError::PdfGeneration(format!(
+            "rangée à {ty} mm sous le plancher de la page ({plancher} mm)"
+        )));
+    }
+    Ok(())
+}
 
-    // Défense — capacité visuelle dépassée (lignes + récap TVA). On refuse proprement
-    // plutôt que tronquer ou chevaucher la zone sous le plancher (QR pour une facture).
-    // Erreur dédiée `TooManyLines` → le handler la mappe en 400 « trop de lignes »
-    // actionnable (et non un 500 opaque). Story 49-1b (D6) : la garde vaut pour CHAQUE
-    // ligne dessinée, ligne de texte d'un commentaire comprise, et rend toujours le
-    // nombre de lignes de la pièce. Story 49-4a (D1) : le plancher se calcule par
-    // `plancher_des_lignes`, que `controler_les_lignes` appelle aussi ; la garde, elle,
-    // reste ici, avant chaque ligne dessinée — c'est l'oracle du contrôle (T2).
-    let plancher_des_lignes =
-        plancher_des_lignes(content_floor, recap.len(), inv.reminder.as_ref());
-    for line in &inv.lines {
+/// Une ligne de la pièce, à partir de `ty` ; rend l'ordonnée de la rangée suivante.
+fn dessiner_ligne(
+    layer: &PdfLayerReference,
+    line: &InvoiceLinePdf,
+    mut ty: f32,
+    plancher: f32,
+    helv: &IndirectFontRef,
+) -> Result<f32, QrBillError> {
+    let col_desc = COL_DESC;
+    let col_qty = COL_QTY;
+    let col_unit = COL_UNIT;
+    let col_vat = COL_VAT;
+    let col_tot = COL_TOT;
+    {
         match line.kind {
             LinePdfKind::Priced => {}
             // Story 49-1b (D1) : le titre de section prend le chemin du commentaire
             // jusqu'à sa mise en évidence (Story 49-3) — jamais `0.00 … 0.00%`.
             LinePdfKind::Comment | LinePdfKind::Heading => {
                 for texte in lignes_de_commentaire(&line.description) {
-                    if ty < plancher_des_lignes {
-                        return Err(QrBillError::TooManyLines(inv.lines.len()));
-                    }
+                    garder_la_rangee(ty, plancher)?;
                     // Un paragraphe vide est une ligne vide : elle consomme son pas.
                     if !texte.is_empty() {
                         layer.use_text(texte, COMMENTAIRE_TAILLE, Mm(col_desc), Mm(ty), helv);
                     }
                     ty -= LIGNE_PAS;
                 }
-                continue;
+                return Ok(ty);
             }
         }
-        if ty < plancher_des_lignes {
-            return Err(QrBillError::TooManyLines(inv.lines.len()));
-        }
+        garder_la_rangee(ty, plancher)?;
         layer.use_text(
             truncate_display(&line.description, 45),
             9.0,
@@ -803,7 +1019,28 @@ fn draw_invoice_section(
         );
         ty -= LIGNE_PAS;
     }
+    Ok(ty)
+}
 
+/// Le bloc de fin (fix-1374, D5) : filet, récapitulatif, total, bloc de rappel, conditions de
+/// paiement, à partir du curseur `ty` (sous la dernière rangée, ou au départ d'une page
+/// neuve). `plancher_des_conditions` : `Some(plancher)` en (A), conditions tassées à
+/// `ty.max(plancher + 5)` comme avant la story (D1, chevauchement préexistant compris) ;
+/// `None` en (B) et (C), où leur ligne est réservée par [`hauteurs_du_bloc_de_fin`].
+#[allow(clippy::too_many_arguments)]
+fn dessiner_bloc_de_fin(
+    layer: &PdfLayerReference,
+    inv: &InvoicePdfData,
+    i18n: &QrBillI18n,
+    recap: &[RecapLine],
+    helv: &IndirectFontRef,
+    helv_bold: &IndirectFontRef,
+    mut ty: f32,
+    plancher_des_conditions: Option<f32>,
+) {
+    let col_desc = COL_DESC;
+    let col_unit = COL_UNIT;
+    let col_tot = COL_TOT;
     // Total + récapitulatif TVA (#151, obligation LTVA art. 26).
     ty -= 2.0;
     hline(layer, col_unit, PAGE_W - 20.0, ty);
@@ -813,7 +1050,7 @@ fn draw_invoice_section(
     // ligne « TVA {taux}% » par taux, puis la ligne « Arrondi » (Story 25-4-c4-b).
     // Sinon (société non assujettie, total déjà rond) on n'affiche que le total —
     // comportement rétro-compatible.
-    for line in &recap {
+    for line in recap {
         layer.use_text(&line.label, 9.0, Mm(col_unit), Mm(ty), helv);
         layer.use_text(&line.amount, 9.0, Mm(col_tot), Mm(ty), helv);
         ty -= 4.5;
@@ -841,9 +1078,8 @@ fn draw_invoice_section(
     );
 
     // Story 25-4-b2 (#416) — le bloc du rappel, sous le total. Sa hauteur est
-    // RÉSERVÉE dans `plancher_des_lignes` (garde `TooManyLines`) : ⛔ ne pas le traiter
-    // comme `payment_terms` ci-dessous, qui se contente de clamper et tasserait
-    // le bloc sur la zone de paiement au lieu de refuser.
+    // RÉSERVÉE dans `hauteurs_du_bloc_de_fin` (fix-1374) : ⛔ ne pas le traiter
+    // comme `payment_terms` en (A) ci-dessous, qui se contente de clamper.
     if let Some(r) = &inv.reminder {
         for line in reminder_lines(r, i18n, inv.currency.code()) {
             ty -= REMINDER_LINE_STEP;
@@ -862,32 +1098,50 @@ fn draw_invoice_section(
     }
 
     if let Some(terms) = &inv.payment_terms {
-        ty -= 8.0;
+        ty -= RESERVE_DES_CONDITIONS;
+        let y = match plancher_des_conditions {
+            Some(plancher) => ty.max(plancher + 5.0),
+            None => ty,
+        };
         layer.use_text(
             format!("{}: {}", i18n.get("invoice-pdf-payment-terms"), terms),
             9.0,
             Mm(col_desc),
-            Mm(ty.max(content_floor + 5.0)),
+            Mm(y),
             helv,
         );
     }
-
-    Ok(())
 }
 
-// ----- Capacité du tableau des lignes (Story 49-4a, #1364, D1) -----
+// ----- Géométrie du tableau des lignes (Story 49-4a, #1364 ; fix-1374, #1374) -----
 //
-// La géométrie du tableau a **une seule source** : ces constantes et ces fonctions, que lisent
-// `draw_invoice_section` (qui garde sa garde, avant chaque ligne dessinée) et
-// `controler_les_lignes` (appelé à la validation d'une facture, sans document PDF). Deux
-// boucles, une seule écriture de ce qu'elles comptent : lignes imprimées, ordonnée, pas,
-// plancher. Le dessin reste l'oracle : `tests::le_controle_et_le_rendu_s_accordent` compare le
-// contrôle au rendu réel.
+// La géométrie a **une seule source** : ces constantes et ces fonctions, que lisent le dessin
+// ([`dessiner_pages`]) et le contrôle de la validation ([`controler_les_lignes`]), tous deux
+// par le plan de [`paginer`] ([`gabarit_de_la_piece`]).
 
-/// Ordonnée des en-têtes de colonnes du tableau des lignes, en mm depuis le bas. Le tableau ne
-/// dépend pas de l'en-tête (un en-tête trop haut rend `HeaderOverflow`) : la capacité ne dépend
-/// que des lignes, du récapitulatif, du bloc de rappel et du plancher.
+/// Colonnes du tableau, en mm depuis la gauche : désignation, quantité, prix unitaire, TVA,
+/// total.
+const COL_DESC: f32 = 20.0;
+const COL_QTY: f32 = COL_DESC + 90.0;
+const COL_UNIT: f32 = COL_DESC + 110.0;
+const COL_VAT: f32 = COL_DESC + 140.0;
+const COL_TOT: f32 = COL_DESC + 160.0;
+/// Abscisse du bloc de droite de l'en-tête (titre, métadonnées).
+const META_X: f32 = 120.0;
+/// Taille du numéro de page, en points (fix-1374, D7).
+const NUMERO_DE_PAGE_TAILLE: f32 = 8.0;
+
+/// Ordonnée des en-têtes de colonnes du tableau de la page 1, en mm depuis le bas. Le tableau ne
+/// dépend pas de l'en-tête (un en-tête trop haut rend `HeaderOverflow`).
 const TABLEAU_Y: f32 = PAGE_H - 130.0;
+/// Ordonnée des en-têtes de colonnes d'une page de suite, sous l'en-tête court (fix-1374, D6).
+const TABLEAU_Y_SUITE: f32 = PAGE_H - 40.0;
+/// Réserve du pied « À reporter » d'une page suivie d'une page de lignes, en mm (fix-1374,
+/// D4) : filet à `y − 7`, texte à `y − 12` sous la dernière rangée `y`.
+const RESERVE_DU_REPORT: f32 = 12.0;
+/// Descente du total aux conditions de paiement, en mm : la ligne que [`hauteurs_du_bloc_de_fin`]
+/// réserve en (B) et (C).
+const RESERVE_DES_CONDITIONS: f32 = 8.0;
 /// Descente des en-têtes de colonnes à leur filet, en mm.
 const TABLEAU_EN_TETES_PAS: f32 = 5.0;
 /// Descente du filet à la première ligne du tableau, en mm.
@@ -906,21 +1160,76 @@ fn ordonnee_premiere_ligne() -> f32 {
     ty
 }
 
-/// Le plancher des lignes : une ligne ne se dessine pas sous lui (garde `ty < plancher`).
-/// `content_floor` (le séparateur QR d'une facture, `CONTENT_FLOOR_NO_QR` d'un avoir), plus le
-/// total, plus le récapitulatif (`4.5 × n + 1` mm s'il a `n > 0` lignes, celles de
-/// [`recap_lines`]), plus le bloc de rappel ([`reminder_block_height`]).
-fn plancher_des_lignes(
-    content_floor: f32,
-    lignes_du_recap: usize,
-    rappel: Option<&ReminderPdf>,
-) -> f32 {
+/// L'ordonnée de la rangée « Report » d'une page de suite, par la même suite d'opérations que
+/// le dessin : 249 mm. C'est aussi le départ du bloc de fin sur une page neuve (cas (C)).
+fn ordonnee_rangee_report() -> f32 {
+    let mut ty = TABLEAU_Y_SUITE;
+    ty -= TABLEAU_EN_TETES_PAS;
+    ty -= TABLEAU_FILET_PAS;
+    ty
+}
+
+/// Les deux hauteurs du bloc de fin d'une pièce, en mm (fix-1374, D3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct HauteursDuBlocDeFin {
+    /// Conditions de paiement **tassées** (cas (A), le dessin d'avant la story) : filet et
+    /// total, récapitulatif, bloc de rappel.
+    pub tassee: f32,
+    /// Conditions de paiement **réservées** (cas (B) et (C)) : la précédente, plus leur ligne
+    /// si la pièce en porte.
+    pub reservee: f32,
+}
+
+/// **La seule source** de la hauteur du bloc de fin d'une pièce (fix-1374, D3) : récapitulatif,
+/// total, bloc de rappel et conditions de paiement, calculés **depuis les données de la pièce**,
+/// jamais par des constantes choisies à l'appel. [`paginer`] reçoit le résultat comme une entrée
+/// parmi les autres et reste générique. La réserve du récapitulatif vaut `4.5 × n + 1` mm s'il a
+/// `n > 0` lignes, celles de [`recap_lines`] — la liste même que le dessin parcourt —, et le bloc
+/// de rappel [`reminder_block_height`]. *Motif* (demande de l'agent de Beat, retenue par
+/// l'orchestrateur le 2026-12-12) : la story 85-6 ajoutera au bloc de fin ses mentions ; elle
+/// n'aura que cette fonction à changer.
+pub(crate) fn hauteurs_du_bloc_de_fin(inv: &InvoicePdfData) -> HauteursDuBlocDeFin {
+    // Le `QrBillI18n` par défaut suffit : seul le NOMBRE de lignes compte.
+    let lignes_du_recap = recap_lines(inv, &QrBillI18n::default()).len();
     let recap_reserve = if lignes_du_recap == 0 {
         0.0
     } else {
         4.5 * lignes_du_recap as f32 + 1.0
-    } + reminder_block_height(rappel);
-    content_floor + RESERVE_DU_TOTAL + recap_reserve
+    } + reminder_block_height(inv.reminder.as_ref());
+    let tassee = RESERVE_DU_TOTAL + recap_reserve;
+    let reservee = if inv.payment_terms.is_some() {
+        tassee + RESERVE_DES_CONDITIONS
+    } else {
+        tassee
+    };
+    HauteursDuBlocDeFin { tassee, reservee }
+}
+
+/// Le gabarit de [`paginer`] pour une pièce (fix-1374, D3) : les ordonnées de la facture, ses
+/// planchers, et les hauteurs du bloc de fin `fin`.
+fn gabarit_de_la_piece(fin: HauteursDuBlocDeFin, avec_section: bool) -> Gabarit {
+    Gabarit {
+        pas: LIGNE_PAS,
+        premiere_rangee: ordonnee_premiere_ligne(),
+        rangee_report: ordonnee_rangee_report(),
+        hauteur_report: LIGNE_PAS,
+        plancher_sans_section: CONTENT_FLOOR_NO_QR,
+        reserve_du_pied: RESERVE_DU_REPORT,
+        plancher_avec_section: avec_section.then_some(SEP_Y),
+        fin_sans_conditions: fin.tassee,
+        fin_avec_conditions: fin.reservee,
+        depart_fin_page_neuve: ordonnee_rangee_report(),
+    }
+}
+
+/// Le plan des pages d'une pièce : ses lignes en blocs de [`lignes_imprimees`] rangées, son
+/// bloc de fin par [`hauteurs_du_bloc_de_fin`].
+fn plan_des_pages(inv: &InvoicePdfData, avec_section: bool) -> Result<Vec<PagePlan>, BlocTropHaut> {
+    let rangees: Vec<usize> = inv.lines.iter().map(lignes_imprimees).collect();
+    paginer(
+        &rangees,
+        &gabarit_de_la_piece(hauteurs_du_bloc_de_fin(inv), avec_section),
+    )
 }
 
 /// Le nombre de lignes qu'une ligne de la pièce **imprime** : une pour une ligne chiffrée (sa
@@ -936,93 +1245,51 @@ fn lignes_imprimees(line: &InvoiceLinePdf) -> usize {
     }
 }
 
-/// La place du tableau, en lignes imprimées, au-dessus d'un plancher : la boucle du dessin
-/// **simulée** — même ordonnée de départ, mêmes soustractions successives de [`LIGNE_PAS`],
-/// même comparaison `ty < plancher` —, non une division, qui serait une seconde écriture de
-/// la boucle.
-fn place_des_lignes(plancher: f32) -> usize {
-    let mut ty = ordonnee_premiere_ligne();
-    let mut place = 0;
-    loop {
-        if ty < plancher {
-            return place;
-        }
-        place += 1;
-        ty -= LIGNE_PAS;
-    }
-}
-
-/// Le refus de [`controler_les_lignes`] : les lignes d'une facture demandent `besoin` lignes
-/// imprimées, la page en offre `place`.
+/// Le refus de [`controler_les_lignes`] (fix-1374, D10) : la ligne de rang `ligne` (depuis 1)
+/// imprime `besoin` lignes, une page de suite vide n'en offre que `place`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LignesHorsPage {
-    /// Lignes imprimées que demandent les lignes de la pièce.
+pub struct LigneHorsPage {
+    /// Rang de la ligne dans la pièce, depuis 1 ; la première trop haute.
+    pub ligne: usize,
+    /// Lignes imprimées que demande la ligne.
     pub besoin: usize,
-    /// Lignes imprimées que la page offre, récapitulatif réservé.
+    /// Lignes imprimées qu'offre une page de suite vide.
     pub place: usize,
 }
 
-/// Story 49-4a (#1364, D1) — les lignes d'une **facture** tiennent-elles sur la page de son
-/// PDF ? Fonction **pure** (aucun document n'est produit), appelée à la validation, avant
-/// d'attribuer un numéro : une facture qui ne tiendrait pas est refusée quand le brouillon se
-/// corrige encore, au lieu d'être refusée au premier rendu.
+/// Story 49-4a (#1364), réduite par fix-1374 (#1374, D10) — chaque ligne d'une pièce
+/// tient-elle sur une page de son PDF ? Fonction **pure** (aucun document n'est produit),
+/// appelée à la validation d'une facture, avant d'attribuer un numéro.
 ///
-/// Elle compte les lignes imprimées ([`lignes_imprimees`]) et la place au-dessus du plancher
-/// d'une facture (séparateur QR), récapitulatif réservé — compté par [`recap_lines`], qui ne lit
-/// que `vat_lines` et `rounding` (décidé au centime) —, **sans** bloc de rappel : un rappel
-/// d'une facture qui remplit juste sa page peut être refusé au rendu (décision de Guy du
-/// 2026-11-20, limite écrite au manuel ; plusieurs pages : #1374). Elle rend `Ok` **si et
-/// seulement si** le rendu de la facture (`generate_qr_bill_pdf_with_date`) ne refuse pas pour
-/// `TooManyLines` ; le pré-filtre `MAX_LINES_PER_PDF` de `kesh-api`, sur le nombre de lignes
-/// de la pièce, est hors de cette fonction.
+/// Le PDF a autant de pages qu'il en faut ; le seul refus est une ligne plus haute qu'une page
+/// de suite vide (D9). Le contrôle lit **le plan même du rendu** ([`paginer`], par
+/// [`gabarit_de_la_piece`]) : il rend `Ok` si et seulement si le rendu ne refuse pas pour
+/// [`QrBillError::LigneHorsPage`]. Ce refus ne dépend ni du récapitulatif, ni de l'arrondi, ni
+/// du rappel, ni de la section de paiement : le bloc de fin trouve toujours une page (D5 (C)).
 ///
 /// # Errors
 ///
-/// [`LignesHorsPage`] quand les lignes imprimées dépassent la place.
-pub fn controler_les_lignes(
-    lignes: &[InvoiceLinePdf],
-    vat_lines: &[InvoiceVatLinePdf],
-    rounding: Decimal,
-) -> Result<(), LignesHorsPage> {
-    let besoin: usize = lignes.iter().map(lignes_imprimees).sum();
-    let plancher = plancher_des_lignes(SEP_Y, lignes_du_recap(vat_lines, rounding), None);
-    let place = place_des_lignes(plancher);
-    if besoin > place {
-        Err(LignesHorsPage { besoin, place })
-    } else {
-        Ok(())
-    }
+/// [`LigneHorsPage`] pour la première ligne trop haute.
+pub fn controler_les_lignes(lignes: &[InvoiceLinePdf]) -> Result<(), LigneHorsPage> {
+    let rangees: Vec<usize> = lignes.iter().map(lignes_imprimees).collect();
+    let sans_bloc_de_fin = HauteursDuBlocDeFin {
+        tassee: 0.0,
+        reservee: 0.0,
+    };
+    paginer(&rangees, &gabarit_de_la_piece(sans_bloc_de_fin, true))
+        .map(|_| ())
+        .map_err(LigneHorsPage::from)
 }
 
-/// Le nombre de lignes du récapitulatif d'une facture, par [`recap_lines`] lui-même (seul le
-/// **nombre** compte : le `QrBillI18n` par défaut, comme [`reminder_block_height`], et une pièce
-/// minimale qui ne porte que ce que `recap_lines` lit — `vat_lines` et `rounding` ; le
-/// sous-total et la devise n'en changent pas le nombre).
-fn lignes_du_recap(vat_lines: &[InvoiceVatLinePdf], rounding: Decimal) -> usize {
-    let piece = InvoicePdfData {
-        invoice_number: String::new(),
-        invoice_date: NaiveDate::default(),
-        due_date: None,
-        payment_terms: None,
-        creditor_name: String::new(),
-        creditor_address_lines: Vec::new(),
-        creditor_ide: None,
-        creditor_phone: None,
-        creditor_email: None,
-        creditor_website: None,
-        debtor_name: String::new(),
-        debtor_address_lines: Vec::new(),
-        debtor_client_number: None,
-        lines: Vec::new(),
-        subtotal_ht: Decimal::ZERO,
-        vat_lines: vat_lines.to_vec(),
-        rounding,
-        total: Decimal::ZERO,
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
-    };
-    recap_lines(&piece, &QrBillI18n::default()).len()
+impl From<BlocTropHaut> for LigneHorsPage {
+    /// Le bloc de rang 0 devient la ligne de rang 1 (D10).
+    fn from(e: BlocTropHaut) -> Self {
+        LigneHorsPage {
+            ligne: e.bloc + 1,
+            besoin: e.rangees,
+            place: e.place,
+        }
+    }
 }
 
 // ----- Pagination (fix-1374, #1374, D2 à D5) -----
@@ -2734,8 +3001,8 @@ struct RecapLine {
 /// (société non assujettie, total déjà rond) : vide, et le gabarit n'imprime que
 /// le total — comportement rétro-compatible.
 ///
-/// Fonction pure : la hauteur réservée pour la garde `TooManyLines` se déduit de
-/// la même liste que le dessin.
+/// Fonction pure : la hauteur réservée au bloc de fin ([`hauteurs_du_bloc_de_fin`]) se
+/// déduit de la même liste que le dessin.
 fn recap_lines(inv: &InvoicePdfData, i18n: &QrBillI18n) -> Vec<RecapLine> {
     // ⛔ Décidé AU CENTIME, comme il s'affiche : l'écart figé peut porter quatre
     // décimales (les lignes en ont quatre), et un écart de 0.0004 imprimerait
@@ -3845,12 +4112,13 @@ mod tests {
         assert_eq!(labels(&demi)[1].1, "CHF -0.01");
     }
 
-    /// La ligne d'arrondi compte dans la réserve de la garde `TooManyLines` : une
-    /// facture qui tient de justesse sans elle déborde avec elle.
+    /// La ligne d'arrondi compte dans la réserve du bloc de fin, rebâti par fix-1374 (#1374) :
+    /// une facture qui tient de justesse sur une page sans elle en demande une de plus avec
+    /// elle. (Avant fix-1374, elle était refusée en `TooManyLines`.)
     #[test]
     fn the_rounding_line_counts_in_the_recap_reserve() {
         let (data, base, i18n) = invoice_fixture();
-        let fits_at = |n: usize, rounding: Decimal| {
+        let one_page_at = |n: usize, rounding: Decimal| {
             let lines: Vec<InvoiceLinePdf> = (0..n)
                 .map(|i| InvoiceLinePdf {
                     kind: LinePdfKind::Priced,
@@ -3869,17 +4137,18 @@ mod tests {
                 total: Decimal::from(n as i64) + rounding,
                 ..base.clone()
             };
-            generate_qr_bill_pdf(&data, &inv, &i18n).is_ok()
+            let pdf = generate_qr_bill_pdf(&data, &inv, &i18n).expect("rendu");
+            crate::empreinte::operations_par_page(&pdf).len() == 1
         };
-        // Le plus grand nombre de lignes qui tient sans arrondi…
+        // Le plus grand nombre de lignes qui tient sur une page sans arrondi…
         let max = (1..60)
-            .take_while(|n| fits_at(*n, Decimal::ZERO))
+            .take_while(|n| one_page_at(*n, Decimal::ZERO))
             .last()
             .unwrap();
-        assert!(max < 59, "la garde doit finir par refuser");
-        // …ne tient plus une fois le sous-total et la ligne d'arrondi réservés.
+        assert!(max < 59, "la page doit finir par déborder");
+        // …n'y tient plus une fois le sous-total et la ligne d'arrondi réservés.
         let max_rounded = (1..60)
-            .take_while(|n| fits_at(*n, dec!(0.01)))
+            .take_while(|n| one_page_at(*n, dec!(0.01)))
             .last()
             .unwrap();
         assert!(max_rounded < max, "réserve : {max_rounded} < {max}");
@@ -3943,11 +4212,12 @@ mod tests {
         );
     }
 
-    /// Story 25-4-b2 (AC 10) — ⛔ la hauteur du bloc est RÉSERVÉE : il existe un
-    /// nombre de lignes que la facture tient et que le rappel complet (trois
-    /// lignes et la mention) refuse en `TooManyLines`, au lieu de se tasser sur
-    /// la zone de paiement. Et un rappel ne tient jamais là où la facture ne
-    /// tient pas.
+    /// Story 25-4-b2 (AC 10), rebâti par fix-1374 (#1374) — ⛔ la hauteur du bloc de rappel est
+    /// RÉSERVÉE : il existe un nombre de lignes que la facture tient sur une page de moins que
+    /// le rappel complet (trois lignes et la mention), qui pousse son bloc de fin plus loin au
+    /// lieu de se tasser sur la zone de paiement. Et un rappel n'a jamais moins de pages que la
+    /// facture. (Avant fix-1374, le rappel refusait en `TooManyLines` ; le PDF a désormais
+    /// autant de pages qu'il en faut.)
     #[test]
     fn reminder_block_is_reserved_in_the_capacity_guard() {
         let (data, base, i18n) = invoice_fixture();
@@ -3966,19 +4236,19 @@ mod tests {
             ..base.clone()
         };
         let full = || Some(reminder(dec!(100.00), dec!(50.00), dec!(20.00)));
+        let pages = |bytes: &[u8]| crate::empreinte::operations_par_page(bytes).len();
         let mut discriminated = false;
-        for n in 1..=12 {
-            let facture_ok = generate_qr_bill_pdf(&data, &with_lines(n, None), &i18n).is_ok();
-            let rappel = generate_qr_bill_pdf(&data, &with_lines(n, full()), &i18n);
-            if rappel.is_ok() {
-                assert!(
-                    facture_ok,
-                    "{n} lignes : le rappel tient là où la facture ne tient pas"
-                );
-            } else {
-                assert!(matches!(rappel, Err(QrBillError::TooManyLines(m)) if m == n));
-                discriminated |= facture_ok;
-            }
+        for n in 1..=40 {
+            let facture = generate_qr_bill_pdf(&data, &with_lines(n, None), &i18n)
+                .unwrap_or_else(|e| panic!("{n} lignes, facture : {e:?}"));
+            let rappel = generate_qr_bill_pdf(&data, &with_lines(n, full()), &i18n)
+                .unwrap_or_else(|e| panic!("{n} lignes, rappel : {e:?}"));
+            let (pf, pr) = (pages(&facture), pages(&rappel));
+            assert!(
+                pr >= pf,
+                "{n} lignes : le rappel a {pr} pages, la facture {pf}"
+            );
+            discriminated |= pr > pf;
         }
         assert!(
             discriminated,
@@ -3996,13 +4266,14 @@ mod tests {
         assert!(note.chars().count() <= REMINDER_NOTE_MAX_CHARS);
     }
 
-    /// #151 (code-review HIGH) : une facture dont les lignes **plus** le bloc
-    /// récap TVA multi-taux ne tiennent pas au-dessus du séparateur QR
-    /// (`SEP_Y`) doit être **refusée** (`Err`) plutôt que rendue avec le récap
-    /// chevauchant la zone de paiement. La garde de `draw_invoice_section`
-    /// réserve la hauteur du récap ; sans ce fix le PDF s'imprimait par-dessus le QR.
+    /// #151 (code-review HIGH), rebâti par fix-1374 (#1374) : une facture dont les lignes
+    /// **plus** le bloc récap TVA multi-taux ne tiennent pas au-dessus du séparateur QR
+    /// (`SEP_Y`) ne s'imprime jamais par-dessus la zone de paiement. Avant fix-1374, elle était
+    /// refusée (`TooManyLines(7)`) ; elle se rend désormais, son bloc de fin poussé là où il
+    /// tient : aucun texte d'une colonne du tableau ou du récapitulatif sous le séparateur de la
+    /// dernière page, et la section de paiement entière sur celle-ci.
     #[test]
-    fn many_lines_plus_vat_recap_errors_instead_of_overprinting_qr() {
+    fn many_lines_plus_vat_recap_never_overprints_qr() {
         let (data, base, i18n) = invoice_fixture();
         // 7 lignes sur 3 taux → réserve récap (3 taux) + lignes dépasse la bande.
         let lines: Vec<InvoiceLinePdf> = (0..7)
@@ -4043,15 +4314,32 @@ mod tests {
             total: dec!(744.70),
             ..base
         };
-        // Erreur DÉDIÉE `TooManyLines` (→ 400 côté handler), pas un `PdfGeneration`
-        // opaque (→ 500). Le handler doit pouvoir donner un message actionnable.
+        let bytes = generate_qr_bill_pdf(&data, &invoice, &i18n)
+            .expect("lignes + récap débordant : rendu sur plusieurs pages, pas un refus");
+        let pages = crate::empreinte::textes_par_page(&bytes);
+        let derniere = pages.last().expect("au moins une page");
         assert!(
-            matches!(
-                generate_qr_bill_pdf(&data, &invoice, &i18n),
-                Err(QrBillError::TooManyLines(7))
-            ),
-            "lignes + récap débordant → TooManyLines(7), pas rendu sur le QR ni 500 opaque"
+            derniere.iter().any(|(_, _, t)| t == "Payment part"),
+            "la section de paiement est sur la dernière page"
         );
+        for (x, y, t) in derniere {
+            if *y < SEP_Y {
+                assert!(
+                    ![COL_DESC, COL_QTY, COL_UNIT, COL_VAT, COL_TOT]
+                        .iter()
+                        .any(|c| (x - c).abs() < 0.01),
+                    "« {t} » du tableau à ({x}, {y}), sous le séparateur"
+                );
+            }
+        }
+        // Les sept lignes sont toutes imprimées.
+        let tous: Vec<&String> = pages.iter().flatten().map(|(_, _, t)| t).collect();
+        for i in 0..7 {
+            assert!(
+                tous.iter().any(|t| **t == format!("Ligne {i}")),
+                "Ligne {i}"
+            );
+        }
     }
 
     /// #151 (code-review MEDIUM) : test POSITIF — une facture multi-taux qui
@@ -6723,10 +7011,11 @@ mod tests {
         );
     }
 
-    /// **T8 (AC7, D6)** — la capacité se garde par ligne de texte : sur une facture sans
-    /// récapitulatif, huit lignes de texte tiennent, la neuvième est refusée en
-    /// `TooManyLines(n)` (`n` = lignes de la pièce) ; rien n'est dessiné sous le plancher ; la
-    /// même pièce tient sur un avoir.
+    /// **T8 (AC7, D6)**, rebâti par fix-1374 (#1374, D9) — la capacité se garde par ligne de
+    /// texte : un commentaire de neuf lignes (refusé avant fix-1374) se rend ; un commentaire
+    /// de 44 lignes, la hauteur d'une page de suite, se rend sans couper, chaque ligne au-dessus
+    /// du plancher de sa page ; à 45 lignes, la pièce est refusée en `LigneHorsPage` qui nomme
+    /// son rang ; l'avoir, dont les pages de suite sont les mêmes, refuse pareil.
     #[test]
     fn la_capacite_se_garde_par_ligne_de_texte() {
         let paragraphes = |k: usize| {
@@ -6735,33 +7024,70 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n")
         };
-        let huit = piece(vec![commentaire(&paragraphes(8))]);
-        let textes = textes_du_pdf(&pdf_facture(&huit).expect("huit lignes tiennent"));
-        let du_commentaire: Vec<_> = textes
-            .iter()
-            .filter(|(_, _, t)| t.starts_with("ligne "))
-            .collect();
-        assert_eq!(du_commentaire.len(), 8);
-        assert!(
-            du_commentaire
-                .iter()
-                .all(|(_, y, _)| *y >= SEP_Y + 15.0 - 0.01),
-            "{du_commentaire:?}"
-        );
         let neuf = piece(vec![commentaire(&paragraphes(9))]);
+        assert!(
+            pdf_facture(&neuf).is_ok(),
+            "neuf lignes de texte se rendent"
+        );
+
+        let haut = piece(vec![commentaire(&paragraphes(44))]);
+        let bytes = pdf_facture(&haut).expect("44 lignes tiennent sur une page de suite");
+        let pages = crate::empreinte::textes_par_page(&bytes);
+        let mut vues = 0;
+        let mut pages_du_commentaire = Vec::new();
+        for (rang, page) in pages.iter().enumerate() {
+            let plancher = if rang + 1 == pages.len() {
+                SEP_Y
+            } else {
+                CONTENT_FLOOR_NO_QR + RESERVE_DU_REPORT
+            };
+            for (_, y, t) in page.iter().filter(|(_, _, t)| t.starts_with("ligne ")) {
+                assert!(*y >= plancher - 0.01, "« {t} » à {y}, page {}", rang + 1);
+                vues += 1;
+                if !pages_du_commentaire.contains(&rang) {
+                    pages_du_commentaire.push(rang);
+                }
+            }
+        }
+        assert_eq!(vues, 44);
+        assert_eq!(
+            pages_du_commentaire.len(),
+            1,
+            "un commentaire ne se coupe pas entre deux pages"
+        );
+
+        let trop_haut = piece(vec![commentaire(&paragraphes(45))]);
+        let refus = LigneHorsPage {
+            ligne: 1,
+            besoin: 45,
+            place: 44,
+        };
         assert!(matches!(
-            pdf_facture(&neuf),
-            Err(QrBillError::TooManyLines(1))
+            pdf_facture(&trop_haut),
+            Err(QrBillError::LigneHorsPage {
+                ligne: 1,
+                besoin: 45,
+                place: 44
+            })
         ));
+        assert_eq!(controler_les_lignes(&trop_haut.lines), Err(refus));
         let avec_chiffree = piece(vec![
             chiffree("Prestation", dec!(10.00)),
-            commentaire(&paragraphes(8)),
+            commentaire(&paragraphes(45)),
         ]);
         assert!(matches!(
             pdf_facture(&avec_chiffree),
-            Err(QrBillError::TooManyLines(2))
+            Err(QrBillError::LigneHorsPage { ligne: 2, .. })
         ));
-        assert!(pdf_avoir(&neuf).is_ok(), "l'avoir, pleine page, la tient");
+        assert!(matches!(
+            pdf_avoir(&trop_haut),
+            Err(QrBillError::LigneHorsPage {
+                ligne: 1,
+                besoin: 45,
+                place: 44
+            })
+        ));
+        assert!(pdf_avoir(&haut).is_ok(), "l'avoir tient 44 lignes");
     }
 
     // ----- Story 49-4a (#1364) — le contrôle de capacité et le rendu s'accordent -----
@@ -6802,8 +7128,71 @@ mod tests {
     }
 
     /// Le contrôle de la validation, sur une pièce.
-    fn controle_de(inv: &InvoicePdfData) -> Result<(), LignesHorsPage> {
-        controler_les_lignes(&inv.lines, &inv.vat_lines, inv.rounding)
+    fn controle_de(inv: &InvoicePdfData) -> Result<(), LigneHorsPage> {
+        controler_les_lignes(&inv.lines)
+    }
+
+    /// Un commentaire de `k` lignes imprimées.
+    fn commentaire_de(k: usize) -> InvoiceLinePdf {
+        commentaire(
+            &(1..=k)
+                .map(|i| format!("note {i}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+    }
+
+    /// **fix-1374 (#1374, D3)** — `hauteurs_du_bloc_de_fin`, seule source de la hauteur du bloc
+    /// de fin : sans récapitulatif, le filet et le total (15 mm) ; un récapitulatif de `n`
+    /// lignes y ajoute `4.5 × n + 1` mm (une ligne : impossible, le sous-total HT accompagne
+    /// toujours un taux ou un arrondi ; deux et cinq lignes ici) ; le bloc de rappel sa hauteur ;
+    /// les conditions de paiement ne changent que la hauteur **réservée**, de 8 mm.
+    #[test]
+    fn la_hauteur_du_bloc_de_fin_se_lit_sur_la_piece() {
+        let sans_conditions = |inv: InvoicePdfData| InvoicePdfData {
+            payment_terms: None,
+            ..inv
+        };
+        let avec_conditions = |inv: InvoicePdfData| InvoicePdfData {
+            payment_terms: Some("30 jours net".into()),
+            ..inv
+        };
+        let h = |inv: &InvoicePdfData| {
+            let h = hauteurs_du_bloc_de_fin(inv);
+            (h.tassee, h.reservee)
+        };
+        let nue = piece(chiffrees(2));
+        assert_eq!(h(&sans_conditions(nue.clone())), (15.0, 15.0));
+        assert_eq!(h(&avec_conditions(nue)), (15.0, 23.0));
+
+        let un_taux = piece_engendree(chiffrees(2), &[dec!(8.10)], Decimal::ZERO);
+        assert_eq!(recap_lines(&un_taux, &QrBillI18n::default()).len(), 2);
+        assert_eq!(h(&sans_conditions(un_taux.clone())), (25.0, 25.0));
+        assert_eq!(h(&avec_conditions(un_taux)), (25.0, 33.0));
+
+        let trois_taux_et_arrondi = piece_engendree(
+            chiffrees(2),
+            &[dec!(8.10), dec!(2.60), dec!(3.80)],
+            dec!(0.02),
+        );
+        assert_eq!(
+            recap_lines(&trois_taux_et_arrondi, &QrBillI18n::default()).len(),
+            5
+        );
+        assert_eq!(
+            h(&sans_conditions(trois_taux_et_arrondi.clone())),
+            (38.5, 38.5)
+        );
+        assert_eq!(h(&avec_conditions(trois_taux_et_arrondi)), (38.5, 46.5));
+
+        let rappel = reminder(dec!(100.00), dec!(50.00), dec!(20.00));
+        let bloc = reminder_block_height(Some(&rappel));
+        assert!(bloc > 0.0);
+        let avec_rappel = InvoicePdfData {
+            reminder: Some(rappel),
+            ..piece_engendree(chiffrees(2), &[dec!(8.10)], Decimal::ZERO)
+        };
+        assert_eq!(h(&avec_conditions(avec_rappel)), (25.0 + bloc, 33.0 + bloc));
     }
 
     /// `n` lignes chiffrées.
@@ -6813,14 +7202,16 @@ mod tests {
             .collect()
     }
 
-    /// **T2 (Story 49-4a, AC3)** — `controler_les_lignes` rend `Ok` **si et seulement si** le
-    /// rendu réel de la facture (`generate_qr_bill_pdf_with_date`) rend `Ok`, et quand il
-    /// refuse, c'est `TooManyLines`. L'oracle est la garde **du dessin**, non le plan du
-    /// contrôle : les deux boucles ne partagent que la géométrie et le compte des lignes.
-    /// Famille : les seuils exacts de chaque taille de récapitulatif (places 8, 6, 5, 5, 5, 4,
-    /// écrites à la main), puis 600 pièces engendrées (graine fixe) — lignes chiffrées,
-    /// commentaires vides, faits de blancs, sans rien d'imprimable, à paragraphes, longs ;
-    /// zéro à trois taux ; arrondi nul, non nul, ou nul au centime.
+    /// **T2 (Story 49-4a, AC3)**, successeur fix-1374 (#1374, AC-13) — `controler_les_lignes`
+    /// rend `Ok` **si et seulement si** le rendu réel de la facture
+    /// (`generate_qr_bill_pdf_with_date`) rend `Ok` ; quand il refuse, le rendu refuse en
+    /// `LigneHorsPage` avec la même ligne, le même besoin et la même place. L'oracle est le
+    /// rendu entier (pages, report, bloc de fin, section), non le seul plan du contrôle.
+    /// Famille : le seuil exact (44 lignes tiennent, 45 non, écrit à la main) sous chaque
+    /// taille de récapitulatif, puis 600 pièces engendrées (graine fixe) — 0 à 80 lignes
+    /// chiffrées, commentaires vides, faits de blancs, sans rien d'imprimable, à paragraphes,
+    /// longs, ou de 0 à 60 lignes ; zéro à trois taux ; arrondi nul, non nul, ou nul au
+    /// centime : récapitulatif de 0 à 5 lignes.
     #[test]
     fn le_controle_et_le_rendu_s_accordent() {
         // Ce qu'un commentaire imprime, relu par la fonction du dessin : rien pour un texte
@@ -6834,33 +7225,38 @@ mod tests {
         let t1 = [dec!(8.10)];
         let t2 = [dec!(8.10), dec!(2.60)];
         let t3 = [dec!(8.10), dec!(2.60), dec!(3.80)];
-        // (taux, arrondi, place attendue) : récapitulatif de 0, 2, 2, 3, 3, 4, 4 et 5 lignes.
-        let seuils: [(&[Decimal], Decimal, usize); 8] = [
-            (&[], Decimal::ZERO, 8),
-            (&t1, Decimal::ZERO, 6),
-            (&[], dec!(0.02), 6),
-            (&t2, Decimal::ZERO, 5),
-            (&t1, dec!(-0.03), 5),
-            (&t3, Decimal::ZERO, 5),
-            (&t2, dec!(0.02), 5),
-            (&t3, dec!(0.02), 4),
+        // Récapitulatif de 0, 2, 2, 3, 3, 4, 4 et 5 lignes : la place d'une ligne n'en dépend pas.
+        let recapitulatifs: [(&[Decimal], Decimal); 8] = [
+            (&[], Decimal::ZERO),
+            (&t1, Decimal::ZERO),
+            (&[], dec!(0.02)),
+            (&t2, Decimal::ZERO),
+            (&t1, dec!(-0.03)),
+            (&t3, Decimal::ZERO),
+            (&t2, dec!(0.02)),
+            (&t3, dec!(0.02)),
         ];
         let mut famille = Vec::new();
-        for (taux, arrondi, place) in seuils {
-            let refus = controle_de(&piece_engendree(chiffrees(place + 1), taux, arrondi));
-            assert_eq!(
-                refus,
-                Err(LignesHorsPage {
-                    besoin: place + 1,
-                    place
-                }),
-                "place de {taux:?}, arrondi {arrondi}"
-            );
-            for n in [place, place + 1] {
-                famille.push(piece_engendree(chiffrees(n), taux, arrondi));
-                let mut avec_commentaire = chiffrees(n - 3);
-                avec_commentaire.insert(1, commentaire("un\ndeux\ntrois"));
-                famille.push(piece_engendree(avec_commentaire, taux, arrondi));
+        for (taux, arrondi) in recapitulatifs {
+            for k in [44, 45] {
+                let mut lignes = chiffrees(3);
+                lignes.insert(1, commentaire_de(k));
+                let inv = piece_engendree(lignes, taux, arrondi);
+                let attendu = if k == 44 {
+                    Ok(())
+                } else {
+                    Err(LigneHorsPage {
+                        ligne: 2,
+                        besoin: 45,
+                        place: 44,
+                    })
+                };
+                assert_eq!(
+                    controle_de(&inv),
+                    attendu,
+                    "{k} lignes, {taux:?}, arrondi {arrondi}"
+                );
+                famille.push(inv);
             }
         }
 
@@ -6889,7 +7285,7 @@ mod tests {
         ];
         let mut graine = Graine(0x4934_a000_1364);
         for _ in 0..600 {
-            let mut lignes = chiffrees(graine.tirer(11));
+            let mut lignes = chiffrees(graine.tirer(81));
             // Désignations chiffrées longues (revue P1, B-1) : l'équivalence porte aussi sur
             // elles, pour qu'une désignation sur plusieurs lignes (49-4b) ne la déjoue pas.
             for ligne in lignes.iter_mut() {
@@ -6899,7 +7295,12 @@ mod tests {
             }
             for _ in 0..graine.tirer(4) {
                 let position = graine.tirer(lignes.len() + 1);
-                lignes.insert(position, commentaire(textes[graine.tirer(textes.len())]));
+                let note = if graine.tirer(2) == 0 {
+                    commentaire(textes[graine.tirer(textes.len())])
+                } else {
+                    commentaire_de(graine.tirer(61))
+                };
+                lignes.insert(position, note);
             }
             let taux = &taux_possibles[..graine.tirer(4)];
             let arrondi = arrondis[graine.tirer(arrondis.len())];
@@ -6910,9 +7311,23 @@ mod tests {
         for inv in &famille {
             match (controle_de(inv), pdf_facture(inv)) {
                 (Ok(()), Ok(_)) => acceptees += 1,
-                (Err(hors), Err(QrBillError::TooManyLines(n))) => {
+                (
+                    Err(hors),
+                    Err(QrBillError::LigneHorsPage {
+                        ligne,
+                        besoin,
+                        place,
+                    }),
+                ) => {
                     assert!(hors.besoin > hors.place, "{hors:?}");
-                    assert_eq!(n, inv.lines.len());
+                    assert_eq!(
+                        hors,
+                        LigneHorsPage {
+                            ligne,
+                            besoin,
+                            place
+                        }
+                    );
                     refusees += 1;
                 }
                 (controle, rendu) => panic!(

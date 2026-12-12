@@ -226,6 +226,11 @@ async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
             vat_rate: dec!(8.10),
         })
         .collect();
+    seed_invoice_lines(pool, s, lines).await
+}
+
+/// Une facture validée par le dépôt (sans le contrôle de la route), aux lignes données.
+async fn seed_invoice_lines(pool: &MySqlPool, s: &Seeded, lines: Vec<NewInvoiceLine>) -> i64 {
     let (invoice, _) = invoices::create(
         pool,
         s.admin_id,
@@ -454,10 +459,24 @@ async fn un_echec_smtp_laisse_la_facture_figee(pool: MySqlPool) {
     assert_eq!(sha256(&pdf_bytes(&app, &token, id).await), fige);
 }
 
+/// Un rendu refusé ne fige rien. Depuis fix-1374 (#1374), le seul refus du rendu est une ligne
+/// plus haute qu'une page : un commentaire de 51 lignes imprimées, validé sans contrôle.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn une_facture_a_dix_lignes_ne_fige_rien(pool: MySqlPool) {
+async fn une_facture_a_ligne_trop_haute_ne_fige_rien(pool: MySqlPool) {
     let s = seed(&pool, None).await;
-    let id = seed_invoice(&pool, &s, 10).await;
+    let id = seed_invoice_lines(
+        &pool,
+        &s,
+        vec![NewInvoiceLine {
+            revenue_account_id: None,
+            line_type: kesh_db::entities::LineType::Comment,
+            description: format!("Début{}Fin", "\n".repeat(50)),
+            quantity: dec!(0),
+            unit_price: dec!(0),
+            vat_rate: dec!(0),
+        }],
+    )
+    .await;
     let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
 

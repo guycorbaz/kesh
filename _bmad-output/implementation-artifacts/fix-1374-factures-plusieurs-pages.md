@@ -208,7 +208,12 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
      `plancher_des_lignes(content_floor, …)` ;
    - **la hauteur de la réserve du pied** (« À reporter », 12 mm, D4) ;
    - **les deux hauteurs du bloc de fin** : **sans** les conditions de paiement (elle décide du cas (A), où D1 impose
-     le dessin d'aujourd'hui) et **avec** les conditions de paiement (elle décide de (B) et de (C), D5) ;
+     le dessin d'aujourd'hui) et **avec** les conditions de paiement (elle décide de (B) et de (C), D5). **Elles sont
+     la sortie d'une seule fonction**, `hauteurs_du_bloc_de_fin(&InvoicePdfData)` (récapitulatif, total, bloc de
+     rappel, conditions de paiement), calculée depuis les données de la pièce et non de constantes choisies à
+     l'appel ; un test unitaire la couvre avec et sans conditions de paiement, avec un récapitulatif d'une et de
+     plusieurs lignes (demande de l'agent de Beat, retenue par l'orchestrateur le 2026-12-12 : la story 85-6 y
+     ajoutera ses mentions) ;
    - la **présence** de la **section de paiement** (sa hauteur n'est **pas** une entrée distincte : elle vaut
      `SEP_Y` et est déjà dans le `content_floor` de fin avec section ; une seule source fait foi) ;
    - **l'ordonnée de départ du bloc de fin** sur une page neuve (249 mm, cas (C), D5).
@@ -866,11 +871,104 @@ n'est pas dans cette fiche : Guy la tranchera au point de mardi) :
 
 ### Agent Model Used
 
+Claude Opus 5.5 (`bmad-dev-story`), 2026-12-12.
+
 ### Debug Log References
+
+- Étape 0 : tête de départ `4ac43ba54` ; `origin/fix/1363-designation-pdf` **n'est pas** ancêtre de la tête
+  (`git merge-base --is-ancestor` : absent) — la fiche ne s'adapte pas à fix-1363.
+- Simulations (même suite `f32` que le dessin, par `paginer` et ses tests `pagination::*`) : page 1 intermédiaire
+  **27** rangées (159 → 29) ; page de suite **44** rangées de lignes (« Report » à 249, lignes de 244 → 29) ; page de
+  fin = capacités d'avant la story : **8** rangées sans récapitulatif (plancher 120), **6** avec deux lignes (130),
+  **5** avec quatre (139), **4** avec cinq (143,5) ; un rappel retranche 4,5 mm par ligne de bloc (rappel « frais
+  seuls », 9 mm : plancher 129, 7 rangées).
+- Références de l'AC-1b capturées **avant tout code** (`5e251ab30`) : dix fichiers `.empreinte` dans
+  `crates/kesh-qrbill/tests/fixtures/une-page-avant-1374/`, contrôlés une page, stables, et, pour les pièces à la
+  capacité, refusées avec une rangée de plus.
+- Recoupement avec les epics TVA du contributeur (réponse de son agent, relayée par l'orchestrateur le 2026-12-12) :
+  aucune branche ne touche `pdf.rs` ; la story 85-6, non commencée, réécrira après celle-ci `recap_lines`, des mentions
+  sous le pied, `plancher_des_lignes`, `controler_les_lignes`, `controler_la_capacite_du_pdf` et la forme
+  d'`InvoicePdfData` ; elle s'adaptera. Pas d'arrêt : ni le contenu ni la hauteur du récapitulatif ne changent.
 
 ### Completion Notes List
 
+- **Ordre suivi** : étape 0 (`5e251ab30`) ; `paginer` rouge (`1dedc3bab`) puis verte (`ffec4bf11`) ; tests PDF
+  rouges sur l'ancien code (`6e658e24c` : 10 échecs sur 11, seul AC-1 passe ; journal
+  `kesh-gate-logs/fix1374/rouge-rendu-plusieurs-pages.log`) ; puis le dessin paginé et le reste de la story.
+- **`paginer`** (`pdf.rs`, D3-D5) : pure, ne reçoit que des rangées et un `Gabarit` (pas, ordonnées de première
+  rangée et de la rangée « Report », planchers, réserve du pied, deux hauteurs du bloc de fin, ordonnée du bloc de fin
+  en page neuve, présence de la section) ; rend un plan par page (plage des blocs, report en tête, « À reporter » au
+  pied, `Fin::Tasse` (A), `Fin::Reserve` (B), `Fin::PageNeuve` (C), section) ou `BlocTropHaut`. Testée seule
+  (`pagination::*`, 14 tests, dont les blocs génériques aux valeurs différentes de la facture).
+- **`hauteurs_du_bloc_de_fin(&InvoicePdfData) -> HauteursDuBlocDeFin { tassee, reservee }`** (consigne de
+  l'orchestrateur, motif 85-6) : **la seule source** de la hauteur du bloc de fin. `tassee` = 15 mm (filet et total)
+  + `4,5 × n + 1` mm si le récapitulatif (`recap_lines`, la liste même du dessin) a `n > 0` lignes + le bloc de rappel
+  (`reminder_block_height`) ; `reservee` = `tassee` + 8 mm si la pièce porte des conditions de paiement. `paginer` la
+  reçoit par `gabarit_de_la_piece` ; `controler_les_lignes` passe un bloc de fin nul (le refus D9 n'en dépend pas).
+  Test unitaire `la_hauteur_du_bloc_de_fin_se_lit_sur_la_piece` : avec et sans conditions, récapitulatif de deux et
+  de cinq lignes, avec rappel. **Un récapitulatif d'une seule ligne n'existe pas** (le sous-total HT accompagne
+  toujours un taux ou un arrondi : `recap_lines` rend 0 ou au moins 2 lignes) ; le test le dit et vérifie les deux
+  tailles réelles extrêmes.
+- **Dessin** : `draw_invoice_section` scindée en `dessiner_pages` (boucle des pages du plan), `dessiner_en_tete`
+  (inchangé), `dessiner_en_tete_court` (D6), `dessiner_numero_de_page` (D7, dès deux pages), `dessiner_report` (D8),
+  `dessiner_ligne`, `dessiner_bloc_de_fin` (le dessin d'avant pour (A) ; sans clamp pour (B) et (C)). La section de
+  paiement passe par une fermeture `DessinDeLaSection`, absente de l'avoir. Garde `ty < plancher` avant chaque rangée
+  → `PdfGeneration` (filet, D3). `TooManyLines` → `QrBillError::LigneHorsPage { ligne, besoin, place }` (D10).
+- **Tests existants rebâtis, intention reprise** (`pdf.rs`) : `reminder_block_is_reserved_in_the_capacity_guard`
+  (le rappel n'a jamais moins de pages que la facture, et un nombre de lignes les sépare : la réserve sert) ;
+  `many_lines_plus_vat_recap_errors_instead_of_overprinting_qr` → `…_never_overprints_qr` (la même pièce se rend,
+  aucun texte d'une colonne du tableau sous le séparateur de la dernière page, section entière) ;
+  `the_rounding_line_counts_in_the_recap_reserve` (la ligne d'arrondi fait passer une page à deux, au lieu d'un refus) ;
+  `la_capacite_se_garde_par_ligne_de_texte` (9 lignes rendues ; 44 rendues sans coupure, au-dessus des planchers ;
+  45 refusées en `LigneHorsPage { 1, 45, 44 }`, rang 2 derrière une ligne chiffrée, avoir idem) ;
+  `le_controle_et_le_rendu_s_accordent` (AC-13 : seuil 44/45 sous huit tailles de récapitulatif, 600 pièces engendrées
+  de 0 à 80 lignes et commentaires de 0 à 60 lignes ; le refus du contrôle égale celui du rendu, champ par champ).
+  `tests/specimen.rs` `la_cle_du_specimen_est_appariee_a_son_repli` : les trois clés neuves sont en fin de
+  `I18N_KEYS` (règle « en fin ») ; le test garde l'appariement du spécimen (rang après `invoice-pdf-rounding`) et
+  vérifie les replis des trois clés neuves. Tests HTTP : voir la tâche (`invoice_pdf_e2e`, `invoice_validation_pdf_e2e`
+  — 9, 12, 40 et 150 lignes acceptées —, `invoice_frozen_pdf_e2e`, `invoice_send_email_e2e`, `textes_coherents`).
+- **Corrections de tests neufs après le vert du dessin** (jamais du code pour faire passer un test) : AC-7 bis, une
+  facture au total négatif est refusée par la section QR → une ligne positive ajoutée ; AC-8, l'adresse de l'émetteur
+  figure dans la section de paiement de la dernière page → contrôle limité à l'en-tête (au-dessus de `SEP_Y`) ;
+  planchers : le plancher intermédiaire de 27 mm ne vaut que sur une page qui reporte (pied « À reporter ») ; une page
+  sans pied (cas (B)) n'a que la marge de 15 mm, comme D4 le dit.
+- **Recette visuelle** : `examples/capture_qr_facture.rs` rend aussi les pièces `1374-*.pdf` (données inventées ou
+  exemples de la directive SIX).
+- **Outils qui ont écrit à ma place** : `cargo fmt` (reformatage de `pdf.rs`, `rendu_plusieurs_pages.rs`,
+  `capture_qr_facture.rs`, `specimen.rs`) ; `git stash` / `git stash pop` (remisage de `pdf.rs`, `types.rs`, `lib.rs`
+  pour prouver le rouge sur l'ancien code, restaurés à l'identique).
+
 ### File List
+
+Production :
+- `crates/kesh-qrbill/src/pdf.rs` — `paginer`, `Gabarit`, `Fin`, `PagePlan`, `BlocTropHaut`, `hauteurs_du_bloc_de_fin`,
+  `gabarit_de_la_piece`, `plan_des_pages`, `LigneHorsPage`, `controler_les_lignes` (réduite à D9), dessin paginé ;
+  tests unitaires (`pagination::*`, tests rebâtis, hauteur du bloc de fin).
+- `crates/kesh-qrbill/src/types.rs` — `QrBillError::LigneHorsPage` (remplace `TooManyLines`), trois clés i18n en fin.
+- `crates/kesh-qrbill/src/lib.rs` — réexport de `LigneHorsPage`.
+- `crates/kesh-qrbill/src/empreinte.rs` — ajout pur : `operations_par_page`, `textes_par_page` (feature `test-support`).
+- `crates/kesh-api/src/errors.rs` — `InvoiceTooManyLinesForPdf { ligne, besoin, place }`,
+  `InvoiceLinesDoNotFitPdf { ligne, extrait, besoin, place }`, `details`, phrases D11.
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs` — pré-filtre et `MAX_LINES_PER_PDF` retirés,
+  `controler_la_capacite_du_pdf`, `extrait_de_ligne`, `map_qrbill_error`.
+- `crates/kesh-api/src/routes/invoices.rs`, `credit_notes.rs`, `invoice_email.rs` — appel du contrôle, commentaires,
+  lot de rappels (`details = { message }`).
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` — trois libellés, deux phrases.
+- `frontend/src/lib/shared/utils/pdf-error.ts` — doc-comment.
+
+Tests :
+- `crates/kesh-qrbill/tests/rendu_une_page.rs` et `tests/fixtures/une-page-avant-1374/` (dix `.empreinte`, étape 0).
+- `crates/kesh-qrbill/tests/rendu_plusieurs_pages.rs` (neuf), `tests/specimen.rs`.
+- `crates/kesh-api/tests/invoice_pdf_e2e.rs`, `invoice_validation_pdf_e2e.rs`, `invoice_frozen_pdf_e2e.rs`,
+  `invoice_send_email_e2e.rs`, `textes_coherents.rs`.
+- `frontend/src/lib/shared/utils/pdf-error.test.ts`, `frontend/tests/e2e/invoice-validation-pdf.spec.ts`.
+
+Outillage et documentation :
+- `crates/kesh-qrbill/examples/capture_qr_facture.rs` — pièces `1374-*.pdf` de la recette.
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `docs/manual/guide-de-redaction.md`, `docs/api-external.md`,
+  `docs/testing.md`.
+- `_bmad-output/implementation-artifacts/fix-1374-factures-plusieurs-pages.md`,
+  `_bmad-output/implementation-artifacts/sprint-status.yaml`.
 
 ## Change Log
 
@@ -932,3 +1030,8 @@ n'est pas dans cette fiche : Guy la tranchera au point de mardi) :
   validation terminée** : 0/0/5/17 (P1 Opus), 0/0/2/12 (P2 Sonnet), 0/0/1/9 (P3 Opus), 0/0/0/3 (P4 Haiku, ciblée).
   Premier recyclage (D11) soumis à Guy et clos par la variante simple ; décisions de Guy : Q5 (a) et D11. Fiche
   `ready-for-dev`.
+- 2026-12-12 — **développement, consigne de l'orchestrateur** (après la réponse de l'agent de Beat sur le recoupement de
+  `pdf.rs`) : les deux hauteurs du bloc de fin de D3 sont la sortie d'**une seule fonction**,
+  `hauteurs_du_bloc_de_fin(&InvoicePdfData)`, calculée depuis les données de la pièce ; `paginer` la reçoit comme une
+  entrée et reste générique. *Motif* : la story 85-6 de Beat ajoutera ses mentions au bloc de fin. Le contenu et la
+  hauteur du récapitulatif ne changent pas.

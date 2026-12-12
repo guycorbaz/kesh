@@ -187,8 +187,8 @@ fn section(page: &[Texte]) -> Vec<Texte> {
 }
 
 /// AC-4 et D4, sur chaque page d'un PDF : aucune page sauf la dernière ne porte de texte sous
-/// 15 mm ; sur une page suivie d'une autre, aucune rangée (hors pied « À reporter ») sous
-/// 27 mm ; la section de paiement (« Payment part », « Receipt ») est sur la seule dernière
+/// 15 mm ; sur une page qui reporte son sous-total, aucune rangée (hors pied « À reporter »)
+/// sous 27 mm ; la section de paiement (« Payment part », « Receipt ») est sur la seule dernière
 /// page, si `avec_section` ; sur la dernière, aucun texte du tableau ni du bloc de fin sous
 /// le séparateur.
 fn verifier_les_planchers(pdf: &[u8], avec_section: bool) {
@@ -208,7 +208,9 @@ fn verifier_les_planchers(pdf: &[u8], avec_section: bool) {
                 .iter()
                 .find(|(_, _, t)| t == "Carried forward")
                 .map(|(_, y, _)| *y);
-            for (x, y, t) in page {
+            // Une page sans pied (cas (B) : elle porte le bloc de fin, la section suit seule)
+            // n'a que la marge de 15 mm.
+            for (x, y, t) in page.iter().filter(|_| pied.is_some()) {
                 if Some(*y) != pied {
                     assert!(
                         *y >= PLANCHER_INTERMEDIAIRE,
@@ -294,9 +296,9 @@ fn ac2_facture_de_trois_pages() {
     let mut lues = Vec::new();
     for page in &pages {
         for (x, y, t) in page {
-            if t.starts_with("Prestation ") {
+            if let Some(rang) = t.strip_prefix("Prestation ") {
                 assert!(proche(*x, COL_DESC));
-                let i: usize = t["Prestation ".len()..].parse().unwrap();
+                let i: usize = rang.parse().unwrap();
                 assert_eq!(
                     a(page, COL_TOT, *y),
                     Some(chf(Decimal::from(10 + i as i64))),
@@ -477,6 +479,8 @@ fn ac7_report_a_zero_et_negatif() {
     let (data, inv) = facture(vec![
         commentaire(&texte),
         ligne("Remise", dec!(-12.50), Decimal::ZERO),
+        // Une facture se paie : son total reste positif (la section QR le refuse sinon).
+        ligne("Prestation finale", dec!(50.00), Decimal::ZERO),
     ]);
     let pdf = rendre(&data, &inv);
     let pages = textes_par_page(&pdf);
@@ -526,7 +530,9 @@ fn ac8_en_tete_court() {
                 textes(page)
             );
         }
-        for (_, _, t) in page {
+        // La section de paiement de la dernière page porte l'adresse : elle est hors de l'en-tête.
+        let derniere = i + 1 == pages.len();
+        for (_, _, t) in page.iter().filter(|(_, y, _)| !derniere || *y >= SEP_Y) {
             assert!(
                 !t.contains("Rue des Essais") && !t.contains("CHE-") && !t.starts_with("Date"),
                 "page {} : « {t} » répété",
