@@ -190,16 +190,35 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
    pagination la suive.*
 3. **D3 — Un plan pur, puis le dessin ; `paginer` ne connaît que des hauteurs** (décision de Guy du 2026-12-12 : le
    relevé de compte de l'Epic 72 réutilisera cette pagination). Une fonction **pure** `paginer(..)` (nom au choix du
-   développement) **ne reçoit que des hauteurs** : la suite des **rangées** de chaque bloc (`Vec<usize>`, une entrée
-   par bloc insécable, zéro permis), la **hauteur du bloc de fin**, la **présence** (et la hauteur) de la **section de
-   paiement**, et les **planchers** ; elle ne lit **ni `InvoiceLinePdf`, ni TVA, ni rappel, ni avoir, ni numéro** :
-   **rien de propre à la facture**. Le calcul des hauteurs (`lignes_imprimees`, `reminder_block_height`, réserve du
+   développement) **ne reçoit que des hauteurs et des ordonnées** ; **elle n'en lit aucune dans une constante**
+   (`TABLEAU_Y`, `TABLEAU_Y_SUITE`, `RESERVE_DU_REPORT`, `SEP_Y`, `CONTENT_FLOOR_NO_QR`, `LIGNE_PAS` restent à
+   l'appelant, qui les lui passe) : un relevé de compte a un autre en-tête, donc d'autres ordonnées, et une fonction
+   qui lirait une constante de la facture serait propre à la facture sans que le test le voie (validation P2, M2).
+   **Toutes les entrées** :
+   - la suite des **rangées** de chaque bloc (`Vec<usize>`, une entrée par bloc insécable, zéro permis) ;
+   - le **pas** d'une rangée (`LIGNE_PAS`, 5 mm) ;
+   - **l'ordonnée de la première rangée** de chaque type de page : page 1 (**159** mm pour la facture, fixée par un
+     en-tête de 130 mm) et page de suite (**244** mm, sous l'en-tête court de 40 mm et la rangée « Report », posée
+     à 249) ;
+   - **la hauteur de la rangée « Report »** de tête de page de suite (5 mm) ;
+   - **les planchers** : page intermédiaire (D4), page de fin avec section de paiement, page de fin sans section ;
+   - **la hauteur de la réserve du pied** (« À reporter », 12 mm, D4) ;
+   - **les deux hauteurs du bloc de fin** : **sans** les conditions de paiement (elle décide du cas (A), où D1 impose
+     le dessin d'aujourd'hui) et **avec** les conditions de paiement (elle décide de (B) et de (C), D5) ;
+   - la **présence** et la **hauteur** de la **section de paiement** ;
+   - **l'ordonnée de départ du bloc de fin** sur une page neuve (249 mm, cas (C), D5).
+
+   Elle ne lit **ni `InvoiceLinePdf`, ni TVA, ni rappel, ni avoir, ni numéro** : **rien de propre à la facture**. Le
+   calcul des hauteurs (`lignes_imprimees`, `reminder_block_height`, réserve du
    récapitulatif) reste **à l'appelant**, qui traduit une pièce en hauteurs. Elle calcule, par **la même suite
    d'opérations `f32`** que le dessin (soustractions successives de `LIGNE_PAS`, comparaison `ty < plancher`), la
    répartition : pour chaque page, la plage des **blocs**, la présence du report en tête et de « À reporter » au pied,
    du bloc de fin et de la section de paiement ; donc **N**, nécessaire à « page n / N ». `controler_les_lignes` et le
    dessin lisent ce plan (une seule source). *Le test qui le montre* : une pagination de **blocs génériques** (des
-   hauteurs seules, sans facture) qui rend le plan attendu (§ *Tests*). **Le dessin garde une garde** avant chaque rangée (`ty < plancher` de la page) qui rend
+   hauteurs et des ordonnées seules, sans facture) qui rend le plan attendu, avec des valeurs **différentes** de
+   celles de la facture (par exemple 200 et 150 pour les ordonnées de première rangée, un pas de 4) : si `paginer` lisait
+   une constante de la facture, le plan sortirait faux et le test rougirait ; c'est ce qui prouve que l'Epic 72 peut
+   l'appeler avec l'en-tête d'un relevé (§ *Tests*, mutation M19). **Le dessin garde une garde** avant chaque rangée (`ty < plancher` de la page) qui rend
    `QrBillError::PdfGeneration` (500, panne interne : le plan a menti) : c'est un filet, non plus l'oracle. **L'oracle
    des tests est le PDF produit** (textes et ordonnées extraits par page, § *Tests*), non le plan comparé à lui-même
    (V1-3 de la 49-4a).
@@ -208,9 +227,12 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
    d'opérations que le dessin du total (`pdf.rs:810-812`)** : la garde `ty < plancher` porte sur la ligne de base de la
    rangée à poser ; après une rangée posée en `y`, le curseur vaut `y − 5` (`LIGNE_PAS`) ; le filet prend `− 2`
    (`y − 7`), le texte « À reporter » `− 5` (**ligne de base à `y − 12`**). Pour qu'aucun texte ne passe sous 15 mm
-   (AC-4) : `y − 12 ≥ 15`, soit `y ≥ 27` : **plancher intermédiaire = 15 + 12 = 27 mm**. Contrôle aux bornes : la
-   dernière rangée admise a `y = 27` ; filet à 20, « À reporter » à **15** (pile) ; une rangée à `y = 26,5` serait
-   refusée. (La réserve de 7 mm d'une première lecture oubliait le pas de la dernière rangée : une rangée à 24 mm
+   (AC-4) : `y − 12 ≥ 15`, soit `y ≥ 27` : **plancher intermédiaire = 15 + 12 = 27 mm**. Contrôle aux bornes **sur la grille réelle** : les
+   rangées tombent sur `y ≡ 4 (mod 5)` (159, 154 … ; 244, 239 …), donc la **dernière rangée admise est à 29**, non à 27
+   (`pdf.rs:808-841` : filet à 22, « À reporter » à **17**), avec **2 mm de marge** sur le plancher de 15 mm ; une rangée
+   à 24 est refusée (24 < 27). Une rangée « pile à 27 » **ne se construit pas** avec des rangées de 5 mm : le test de
+   frontière de 27 mm se fait sur `paginer` seule, avec un plancher de 29,0 puis de 29,5 (une rangée de part et d'autre),
+   non sur un PDF. (La réserve de 7 mm d'une première lecture oubliait le pas de la dernière rangée : une rangée à 24 mm
    aurait fait tomber le texte à 12 mm.) Capacité : page 1, rangées de 159 à 27 : `⌊(159 − 27) / 5⌋ + 1 =` **27**
    rangées ; page de suite, la rangée « Report » à 249 puis les lignes de 244 à 27 : `⌊(244 − 27) / 5⌋ + 1 =` **44**
    rangées de lignes (« ~44 », non « ~45 » : valeurs exactes par simulation à l'étape 0). **Un test le vérifie** :
@@ -233,10 +255,16 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
      une garde `QrBillError::PdfGeneration` (comme celle des rangées, D3) si sa hauteur dépasse la place de la page
      qui le porte.
    **Les conditions de paiement** (`payment_terms`, tassées à `ty.max(content_floor + 5.0)`, `pdf.rs:870`) **entrent
-   dans la hauteur du bloc de fin** pour (B) et (C) : leur ligne est réservée, non tassée sur les rangées. Sur une page
-   unique (A), D1 oblige à garder le dessin d'aujourd'hui, **y compris** le chevauchement préexistant des conditions et
-   du bloc de rappel d'une facture pleine : défaut **préexistant**, hors de cette story ; à tracer en issue (contrôle de
-   doublon d'abord, `--state all`) par l'orchestrateur.
+   dans la hauteur du bloc de fin** pour (B) et (C) : leur ligne est réservée, non tassée sur les rangées. En (A), **sur
+   toute page de fin, la première comme une page P ≥ 2**, le dessin est celui d'aujourd'hui (une seule règle, pas de
+   variante par rang de page) : D1 oblige à garder, **y compris** le chevauchement préexistant des conditions et du
+   bloc de rappel d'une facture pleine, que la facture tienne sur une page ou que (A) tombe sur une page P ≥ 2 ; défaut
+   **préexistant**, écrit tel quel, hors de cette story ; à tracer en issue (contrôle de doublon d'abord,
+   `--state all`) par l'orchestrateur. **Ordonnées** : le bloc de fin démarre **immédiatement sous la dernière rangée**
+   de la page P en (A) et (B), comme le total d'aujourd'hui ; en (C) il démarre à **249 mm** (le curseur de la rangée
+   « Report », absente de cette page) sous l'en-tête court, sans en-têtes de colonnes. **« À reporter »** se dessine
+   **immédiatement sous la dernière rangée posée** de la page, comme le total, à la suite d'opérations de D4 (filet à
+   `y − 7`, texte à `y − 12`).
    **Le report d'une page sans ligne chiffrée** : « À reporter » s'imprime au pied de **toute** page suivie d'une page
    de lignes, **même à 0,00** (page 1 portant seulement un bloc de commentaire déplacé, ou premier bloc trop haut pour
    elle) : pas de cas particulier à coder, sans perte.
@@ -254,7 +282,9 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
    **identifier chaque feuille** si les pages se séparent (émetteur, pièce, numéro, destinataire, page n / N) ; c'est
    l'usage des factures suisses de plusieurs pages, et celui du PDF du grand livre (`kesh-report`, manuel
    `rapports-comptables.tex:389-391`). Le nom de l'émetteur et du destinataire n'est pas mesuré, comme en page 1
-   (débordement à droite : angle mort existant, inventaire 6b de fix-1363). **Pas de garde `HeaderOverflow`** sur ces
+   (débordement à droite : angle mort existant, inventaire 6b de fix-1363). **Un nom d'émetteur très long peut
+   recouvrir le titre** (nom à x = 20 en 10 pt, titre à x = 120, même ordonnée 277) : préexistant à la page 1, **écrit
+   tel quel, sans coder**. **Pas de garde `HeaderOverflow`** sur ces
    pages : leurs ordonnées sont fixes.
 7. **D7 — « Page n / N »**, dès **deux** pages, sur **chaque** page, en haut à droite : 8 pt, ligne de base à
    `PAGE_H - 10` (287 mm), **alignée à droite** sur `PAGE_W - 20` par `largeur_mm` ; au-dessus du titre de la page 1
@@ -264,7 +294,7 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
 8. **D8 — Le report du sous-total.** **Décision de l'orchestrateur (ex-Q1)** : le report « À reporter » / « Report »
    est **gardé**. *Motif* : #1374 le demande (Project Lead, 2026-11-19), et le grand livre de Kesh fait déjà ainsi
    (`rapports-comptables.tex:389-391`) ; le retirer ne simplifierait que d'une rangée et de deux libellés. Au pied de chaque page **suivie d'une page de lignes** :
-   « À reporter » (`col_unit`) et la somme des `line_total` des lignes chiffrées posées jusque-là (`col_tot`,
+   « À reporter » (`col_unit`, **immédiatement sous la dernière rangée posée**, D4 et D5) et la somme des `line_total` des lignes chiffrées posées jusque-là (`col_tot`,
    `format_ch(.., 2)`, sans devise) ; en tête de la page suivante, première rangée sous le filet : « Report » et la même
    somme (**présente même à 0,00**, D5). Clés neuves `invoice-pdf-carried-forward` (« À reporter », de-CH « Übertrag », it-CH « Da riportare »,
    en-CH « Carried forward ») et `invoice-pdf-brought-forward` (« Report », de-CH « Übertrag », it-CH « Riporto »,
@@ -287,7 +317,8 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
    2026-12-04 : les cas rares s'écrivent, ils ne se codent pas).
 10. **D10 — Le contrôle à la validation se réduit à D9.** `controler_les_lignes(lignes) -> Result<(), LigneHorsPage>`,
     `LigneHorsPage { ligne, besoin, place }` (`ligne` : rang 1 de la ligne dans la pièce, `besoin` : ses rangées,
-    `place` : rangées d'une page de suite ; champs Rust, noms au choix du développement : seuls comptent les noms de
+    `place` : rangées d'une page de suite ; **si plusieurs lignes sont trop hautes, elle rend la première**, en précisant son
+    rang dans `ligne` ; champs Rust, noms au choix du développement : seuls comptent les noms de
     l'API, D11) ; **elle n'a plus besoin du récapitulatif ni de l'arrondi** (le bloc de fin
     trouve toujours une page, D5 (C)) : `lignes_du_recap` (`pdf.rs:1001`) disparaît, et `controler_la_capacite_du_pdf`
     ne lit plus `round_to_5_centimes` (`invoices.rs:999-1004` se simplifie). **Le pré-filtre `MAX_LINES_PER_PDF`
@@ -307,6 +338,13 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
     ne font pas partie du contrat. **`$extrait`** : le début du texte de la ligne (30 caractères au plus, première
     ligne du texte), car l'éditeur de facture **ne numérote pas** ses lignes (aucun `index + 1` dans
     `frontend/src/lib/features/invoices` ni `routes/(app)/invoices`) :
+    - **En attente de la décision de Guy (2026-12-12), premier recyclage** (validation P2, M1) : la fiche ne dit pas
+      le canal qui porte `$extrait` et le remède selon le document jusqu'au message du rendu (`map_qrbill_error` ne
+      reçoit que l'erreur, `credit_notes.rs:390` ne nomme pas le document, `classify_render_error` ne passe qu'un
+      nombre). **Variante simple proposée à Guy** : `$extrait` **seulement à la validation** (où les lignes du brouillon
+      sont connues) ; au rendu, **une phrase neutre** (« La ligne { $ligne } de ce document demande { $besoin } lignes
+      imprimées, une page en offre { $place }. »), sans sélecteur facture ou avoir et sans remède. **Les phrases
+      ci-dessous restent la variante riche, non tranchée ; le développement n'écrit pas ce message avant la réponse.**
     - `error-invoice-lines-do-not-fit-pdf` : *« La ligne { $ligne } de cette facture (« { $extrait } ») ne tient pas sur
       une page de son PDF : elle demande { $besoin } lignes imprimées, une page en offre { $place }. Raccourcissez-la,
       ou répartissez son texte sur plusieurs lignes. La facture reste un brouillon. »*
@@ -340,9 +378,14 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
   choix du développement ; ni `rendu_avant_apres.rs` ni `tests/fixtures/avant-0.20.0/` ne se touchent) passent **sans
   régénération** après le développement : un **commentaire** de plusieurs rangées ; un **titre** ; une facture **pleine
   à la capacité exacte avec deux lignes de récapitulatif** ; un **rappel à la limite** (celui qui tient aujourd'hui) ;
-  une facture avec **conditions de paiement**. `git diff --stat` ne montre aucun fichier de ce répertoire modifié
+  une facture avec **conditions de paiement** ; **et, pour que « une pièce d'une page sort à l'identique » vaille aussi
+  pour les pièces réimprimées sans figement** : un **avoir** avec commentaire, titre et lignes vides intérieures
+  (chemin `content_floor = 15`, sans section) ; un **rappel de quatre lignes de bloc** (frais et règlement partiel) à la
+  capacité exacte ; un **récapitulatif de cinq lignes avec arrondi** à la capacité exacte ; un **commentaire** dont la
+  dernière rangée tombe pile au plancher ; et le **cas préexistant des conditions de paiement avec rappel** (le
+  chevauchement que D1 fige : c'est lui que la refonte pourrait « réparer » sans que rien ne rougisse). `git diff --stat` ne montre aucun fichier de ce répertoire modifié
   après sa capture ; le commit de capture précède tout commit de code.
-- **AC-2 (trois pages)** — Une facture de N lignes chiffrées (N choisi pour trois pages ; ~80), aux désignations
+- **AC-2 (trois pages)** — Une facture de N lignes chiffrées (N choisi pour trois pages ; ~80 ; capacité d'une page de suite : 44 rangées), aux désignations
   numérotées (« Prestation 001 »…), se rend en **3 pages** ; le texte extrait page par page donne **toutes les
   désignations, dans l'ordre, chacune une fois** ; « Page 1 / 3 », « Page 2 / 3 », « Page 3 / 3 » ; les montants de
   chaque ligne sont sur la page de sa désignation, à la même ordonnée.
@@ -362,7 +405,10 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
 - **AC-7 (report)** — Au pied de chaque page suivie d'une page de lignes, « À reporter » et la somme des montants posés
   jusque-là ; en tête de la suivante, « Report » et la même somme ; la somme du dernier report plus les lignes de la
   dernière page égale le sous-total du récapitulatif (ou le total sans récapitulatif) **sur les valeurs exactes**
-  (D8, *Arrondi*) ; les chiffres imprimés se comparent au `format_ch(.., 2)` de la somme exacte cumulée.
+  (D8, *Arrondi*) ; les chiffres imprimés se comparent au `format_ch(.., 2)` de la somme exacte cumulée. **Zone
+  commune avec les epics TVA** : cette égalité suppose `subtotal_ht = Σ line_total` ; si les questions HT/TTC ou
+  d'arrondi par taux du contributeur changent l'identité, le test compare à `Σ line_total` plutôt qu'au récapitulatif
+  (à signaler au contrôle des zones communes).
 - **AC-8 (en-tête court)** — Les pages 2 à N portent le nom de l'émetteur, le titre, le numéro et le destinataire, et
   les en-têtes de colonnes (sauf une page sans ligne, B ou C) ; ni l'adresse, ni l'IDE, ni la date ne s'y répètent.
 - **AC-9 (rappel)** — Le rappel d'une facture de deux pages se rend sur deux ou trois pages, titre « Rappel » sur
@@ -387,7 +433,8 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
 - **AC-14 (PDF figés)** — Une facture figée en v0.26.1 est servie **à l'octet** (test existant de
   `invoice_frozen_pdf_e2e.rs`, inchangé).
 - **AC-15 (manuel)** — Toutes les règles de la tâche « manuel » figurent dans `facturation.tex` ; les marqueurs `% R053`,
-  `% R054`, `% R056` **de `facturation.tex`** (les jetons `% R0…` d'autres chapitres, dont les `% R059` d'
+  `% R054`, `% R055`, `% R056`, `% R057`, `% R058` **de `facturation.tex`** (R057, « Kesh contrôle la place à la
+  validation. Le message donne les lignes demandées et offertes », change de sens : une ligne, ses rangées, une page) (les jetons `% R0…` d'autres chapitres, dont les `% R059` d'
   `import-bancaire.tex:278`, `installation.tex:235` et `presentation-de-kesh.tex:62`, sont **sans rapport** et ne se
   touchent pas), la puce « Limite : le rappel d'une facture qui remplit juste sa page… » (`facturation.tex:231`) et le
   § « Une facture tient sur une page » ne promettent plus la page unique ; `facturation.tex:574`, `:502`, l'annexe des
@@ -410,7 +457,8 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
       récapitulatif, `recap_lines`, l'arrondi par taux, le bloc de fin) est dans leur zone. **À contrôler avant le
       développement** : l'orchestrateur leur demande par le canal convenu les fichiers que leurs kickoffs déclarent ;
       la dépendance s'écrit au Dev Agent Record (CLAUDE.md § *Fusions et fichiers communs*). Cette fiche ne la
-      présume ni résolue ni absente.
+      présume ni résolue ni absente. **L'étape 0 (relire, simuler, capturer les références) n'attend pas la réponse du
+      contributeur** (une attente ne bloque pas le travail) ; seul le **premier commit de code** l'attend.
 - [ ] **Tests d'abord (rouges)** : `crates/kesh-qrbill/tests/rendu_plusieurs_pages.rs` (neuf, AC-2 à AC-10) avec
       `empreinte::textes_par_page` (**ajout pur** : `empreinte.rs` est gelé, aucune fonction existante ne change) ; tests HTTP (AC-11, AC-12) ; ils échouent sur l'ancien code.
 - [ ] **`kesh-qrbill/src/pdf.rs`** : `paginer` (D3-D5, pure, testée seule) ; extraire de `draw_invoice_section`
@@ -426,8 +474,8 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
       lecture de l'arrondi) ; `credit_notes.rs:316-320` (commentaire) ; `errors.rs` (variantes `:488-511`, phrases
       `:2785-2812`, réponses `:3427-3436` avec `details`, tests `:8826-8844`) ; `invoice_email.rs:1127-1129` et tests
       `:1950-2014`.
-- [ ] **`kesh-i18n`** : quatre catalogues — trois libellés neufs (D7, D8), deux phrases réécrites, la seconde selon le
-      document, facture ou avoir (D11) ; `crates/kesh-api/tests/textes_coherents.rs:856-904` (arguments `ligne`,
+- [ ] **`kesh-i18n`** : quatre catalogues — trois libellés neufs (D7, D8), deux phrases réécrites, **leur forme en attente de la
+      décision de Guy sur D11 (2026-12-12)** ; `crates/kesh-api/tests/textes_coherents.rs:856-904` (arguments `ligne`,
       `extrait`, `besoin`, `place` des deux clés). **Présence des libellés neufs** : `invoice-pdf-page` vaut « Page »
       en fr-CH comme en en-CH, et « Übertrag » sert aux deux clés de report en de-CH : le contrôle
       `assert_ne!(msg, fr)` de `kesh-i18n` (`loader.rs:341-345`) ne détecte pas un repli silencieux pour ces clés ; leur
@@ -449,7 +497,7 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
 - [ ] **Greper le symptôme** sur tout le dépôt, code, tests, i18n des quatre locales, manuels (`.tex` et PDF aplatis),
       `docs/` et `website/`, et traiter chaque site : `mono-page`, `MAX_LINES_PER_PDF`, `depasse_le_prefiltre`,
       `TooManyLines`, `tient sur une page`, `une page A4`, `huit lignes`, `\b8 lignes\b`, `\b9 lignes\b`,
-      `au-delà de 9`, `remplit juste sa page` (la puce de `facturation.tex:231`, **non** `R059` : ce jeton est
+      `au-delà de 9`, `neuf lignes`, `dix lignes`, `page unique`, `une seule page`, `sur sa page`, `remplit juste sa page` (la puce de `facturation.tex:231`, **non** `R059` : ce jeton est
       **homonyme** de trois autres marqueurs d'autres chapitres, `import-bancaire.tex:278`, `installation.tex:235` et
       `presentation-de-kesh.tex:62`, qu'un `grep R059` toucherait à tort), `#1374` (renvois « plusieurs pages : #1374 »
       devenus faux, ex. `pdf.rs:974`), `scindez la facture`, `deux factures`, `INVOICE_TOO_MANY_LINES_FOR_PDF` et
@@ -478,10 +526,13 @@ l'en-tête court (ci-dessous) : hors de la section, la norme ne restreint rien.
 **Unitaires de `paginer`** (`pdf.rs`, module `tests`) : zéro ligne ; une ligne ; la capacité exacte de la page unique
 (8 sans récapitulatif : (A), une page) et une ligne de plus ; capacité de la page 1 intermédiaire et d'une page de suite
 (valeurs de l'étape 0), pile et plus un ; bloc qui tient pile au pied et bloc d'une rangée de trop (passe entier) ;
-cas (A), (B), (C) chacun à sa frontière exacte (une rangée de part et d'autre) ; **une pagination de blocs
-génériques, sans facture** (des hauteurs seules : rangées de blocs, hauteur d'un bloc de fin, hauteur d'une section
-finale, planchers) dont le plan attendu se lit à la main : elle **montre** que `paginer` ne contient rien de propre à
-la facture, pour la réutilisation par le relevé de compte de l'Epic 72 (D3) ; bloc de zéro rangée en fin de page
+cas (A), (B), (C) chacun à sa frontière exacte (une rangée de part et d'autre) ; frontière du plancher intermédiaire
+sur `paginer` seule (plancher de 29,0 puis de 29,5, D4) ; **une pagination de blocs génériques, sans facture** (rangées
+de blocs, **toutes les entrées de D3** : ordonnées de première rangée, pas, planchers, réserve du pied, les deux
+hauteurs du bloc de fin, hauteur de la section) avec des valeurs **différentes de celles de la facture** (par
+exemple ordonnées 200 et 150, pas 4, réserve 8) et un plan attendu qui se lit à la main : si `paginer` lisait une
+constante interne de la facture, le plan sortirait faux et le test rougirait. C'est ce qui **prouve** la réutilisation
+par le relevé de compte de l'Epic 72 (D3) ; un test qui passerait les valeurs de la facture ne prouverait rien ; bloc de zéro rangée en fin de page
 (aucune page vide créée) ; commentaire de la hauteur exacte d'une page de suite (accepté) et d'une rangée de plus
 (refusé, D9) ; 200 lignes de commentaires de mille caractères (nombre de pages borné, aucune perte) ; avoir (pas de
 (B)) ; rappel au pire bloc (AC-6). Le report : sommes cumulées exactes, négatives comprises (avoir).
@@ -502,8 +553,8 @@ bouge après sa capture).
 
 **Mutations à jouer** (chacune doit rougir ; restaurer puis **toucher le fichier**, cf. binaire périmé) :
 M1 un bloc qui ne tient pas se coupe (ses rangées restantes passent à la page suivante) ; M2 le plan ignore le plancher
-intermédiaire (rangées sous 27 mm) ou la réserve de « À reporter » redescend à 7 mm (« À reporter » sous 15 mm : AC-4
-rouge) ; M3 la section de paiement dessinée sur la page 1 au lieu de la dernière ;
+intermédiaire (rangées sous 27 mm) ou la réserve de « À reporter » redescend à 7 mm (la dernière rangée tomberait à 24,
+« À reporter » à 12 mm, sous 15 mm : AC-4 rouge) ; M3 la section de paiement dessinée sur la page 1 au lieu de la dernière ;
 M4 « Page n / N » dessiné aussi pour une page (AC-1 rouge) ; M5 `add_page` toujours appelé une fois de plus (page
 blanche) ; M6 (B) confondu avec (A) (bloc de fin et section se chevauchent) ; M7 (C) confondu avec (B) (bloc de fin
 sous 15 mm) ; M8 report omis en tête de la page suivante ; M9 report qui somme aussi la TVA ; M10 `controler_les_lignes`
@@ -513,7 +564,9 @@ M13 `details` absent du refus (AC-11, AC-12 rouges) ; M14 l'en-tête court omet 
 M15 un N faux qui ne compte pas la page (B) ou (C) (« Page 2 / 2 » sur trois pages : AC-5, AC-6 rouges) ; M16 un report
 qui ne cumule pas (somme de la page seule : AC-7 rouge) ; M17 `paginer` qui lit un champ de la facture (le test des
 blocs génériques ne compile plus ou rougit : D3) ; M18 une capture de l'étape 0 régénérée après un changement de code
-(AC-1b : `git diff --stat` non vide, contrôle de l'orchestrateur).
+(AC-1b : `git diff --stat` non vide, contrôle de l'orchestrateur) ; **M19 `paginer` qui lit une constante interne de la
+facture** (`TABLEAU_Y`, `TABLEAU_Y_SUITE` ou `RESERVE_DU_REPORT` au lieu de l'entrée : le test de blocs génériques, aux
+valeurs différentes, rougit, alors que les tests de la facture, aux mêmes valeurs, restent verts).
 
 ## Tâche « manuel » (règles visibles à écrire)
 
@@ -608,7 +661,8 @@ inventés (jamais de donnée réelle), hors dépôt (`kesh-gate-logs/fix1374/`),
 la revue de code : facture d'**une** page (avant / après identiques) ; de **deux** et de **trois** pages (chaque page) ;
 **section de paiement seule** en dernière page (cas B), en exemple une facture de **9 à 25 lignes** (le cas le plus
 fréquent après la mise à jour, Q5) ; bloc de fin seul avec la section (cas C) ; **rappel** d'une
-facture de deux pages ; **avoir** de plusieurs pages ; et le message de refus D9 dans le dialogue de validation.
+facture de deux pages ; **avoir** de plusieurs pages ; **un commentaire déplacé entier** à la page suivante (AC-3) ;
+**une page 1 portant « À reporter 0,00 »** (premier bloc trop haut pour elle) ; et le message de refus D9 dans le dialogue de validation.
 
 ## Angles morts assumés (cas rares : écrits, non codés — décision de Guy du 2026-12-04)
 
@@ -618,7 +672,8 @@ facture de deux pages ; **avoir** de plusieurs pages ; et le message de refus D9
   lignes vides, ou, après fix-1363, par une désignation de même forme.
 - **Le bloc de fin seul sur sa page (C)** : aspect, non défaut ; pas de recul de la dernière ligne.
 - **L'en-tête court ne mesure pas** les noms de l'émetteur et du destinataire (comme la page 1) : un nom très long
-  déborde à droite, rien ne se perd.
+  déborde à droite, et le nom de l'émetteur (10 pt, x = 20) peut recouvrir le titre (x = 120, même ordonnée 277) ;
+  préexistant à la page 1, non codé.
 - **Le report** n'est pas un montant comptable : la somme de la colonne *Total*, sans TVA ni arrondi.
 - **Le spécimen** reste d'une page ; son filigrane n'est posé que sur la page 1.
 - **Le nombre de pages** est borné à environ 200 (200 lignes de 45 rangées) ; un autre Kesh ne lit que 20 pages par PDF
@@ -635,9 +690,13 @@ facture de deux pages ; **avoir** de plusieurs pages ; et le message de refus D9
 **Modules de production touchés** : `kesh-qrbill` (pdf.rs, types.rs, lib.rs, empreinte.rs), `kesh-api` (routes et
 erreurs), `kesh-i18n` (catalogues), `frontend/src/lib/shared` (un commentaire et un gabarit de test, sans logique) —
 **quatre**, sous le seuil de cinq ; docs et un E2E en plus. **Pas de découpage
-préventif** ; aucune validation n'a encore tourné, donc aucun recyclage constaté. Charge estimée : **deux jours et demi
-à trois jours** (le cœur est la refonte de `draw_invoice_section` en plan et pages ; les tests HTTP existants à rebâtir
-sont nombreux). **Découpage de repli**, à proposer à l'orchestrateur et au Project Lead **seulement si** la validation
+préventif** ; la validation P1 (0/0/5/17) n'a pas recyclé ; la P2 (0/0/2/12) a trouvé un MEDIUM né de la remédiation de
+P1 (D11, `$extrait` et remède selon le document) : **premier recyclage, déclaré au Change Log et soumis à Guy**
+(variante simple proposée, D11). Charge estimée : **quatre jours à quatre jours et demi, revues et gates compris**
+(refonte de `draw_invoice_section`, ~350 lignes, en cinq dessinateurs et un plan ; une douzaine de fichiers de test à
+rebâtir ; quatre catalogues ; un manuel ; la Review Iteration Rule, au moins deux passes dont une en contexte frais ;
+`gate-ci.sh`, 1 h 30 à 3 h ; E2E complet). La coupure du 2026-12-18 se tient à peine : à ajouter à la décision de
+release de Guy, et fix-1363 ne peut pas partir avant. **Découpage de repli**, à proposer à l'orchestrateur et au Project Lead **seulement si** la validation
 recycle : (a) story zéro `kesh-qrbill` seule — `paginer`, dessin paginé, tests PDF, `controler_les_lignes` réduite —,
 le pré-filtre de neuf lignes de `kesh-api` gardé, donc invisible pour l'utilisateur ; (b) `kesh-api`, i18n, manuel,
 API : retrait du pré-filtre et des refus, messages, tests HTTP et E2E. Le rappel et l'avoir ne se séparent pas : même
@@ -662,8 +721,10 @@ pour une **page unique**. Une fois cette story dans `main`, fix-1363 reprend `ma
   longue s'imprime sur plusieurs lignes » si elle le juge utile. Le `details { besoin, place }` qu'elle prévoyait existe
   déjà (avec `line`) : **ses clés `besoin` et `place` se renomment `rowsNeeded` et `rowsAvailable`** (anglais,
   camelCase, D11) partout dans sa fiche, ses AC, ses tests et ses notes de version.
-- **Ses mutations M6, M10 et M11** (liées aux AC retirés ci-dessus : le refus au rendu d'une facture validée non
-  figée, au regel, à l'envoi et au rappel) **se retirent** ; **M12 se reformule** sur `details` (clés renommées) ; la
+- **Ses mutations M10 et M11** (liées aux AC retirés ci-dessus : le refus au rendu d'une facture validée non
+  figée, au regel, à l'envoi et au rappel) **se retirent** ; **M6 se reformule** (elle vise la garde du dessin
+  « descend sur le QR », que D3 garde comme filet `PdfGeneration` : devient « garde de la page retirée, le texte passe
+  sous le plancher de la page ») ; **M12 se reformule** sur `details` (clés renommées) ; la
   normalisation de sa D9 et l'identité de S7 restent inchangées, mais **s'éprouvent sur le dessin paginé**.
 - **AC-5** (plancher) : se lit **par page** (plancher intermédiaire, plancher de la page de fin) ; « aucun texte dans la
   zone de paiement » reste.
@@ -683,6 +744,8 @@ pour une **page unique**. Une fois cette story dans `main`, fix-1363 reprend `ma
   désignation en demande » dans la sous-section réécrite ici.
 - **Inchangés** : AC-1 à AC-4, AC-7, AC-8, AC-9, AC-13 (relu), S7 et son test dédié (AC-2 de fix-1363 : S7 reste d'une
   page), la largeur de 87 mm, la reprise de la 49-4b, #1400 laissée à la 49-4b.
+- **Deux restes** : sa D10 dit que le pré-filtre `MAX_LINES_PER_PDF` « garde sa phrase » : il **disparaît** ici
+  (D10), à retirer ; elle cite #1110 « à rattacher » : #1110 est **résolue ici** (D11), à retirer.
 - **Conflits de fusion attendus** : `pdf.rs` (boucle des lignes), `errors.rs`, les quatre catalogues, `facturation.tex`,
   `sprint-status.yaml` (clés voisines du même bloc : garder les deux) ; le second arrivé (fix-1363) résout.
 
@@ -715,16 +778,31 @@ section de paiement, non (cas (B), D5) : c'est le cas le plus fréquent après l
     au-dessus du plancher *avec* section de paiement passent à la page suivante, qui peut elle-même ne pas les tenir
     (boucle dont la terminaison dépend de la hauteur du dernier bloc). La page 1 devient intermédiaire (plancher de
     27 mm, « À reporter » au pied) ; la page 2 porte « Report », les lignes reportées, le bloc de fin et la section.
-    Le cas (B) disparaît du plan ; il ne reste que (A) et (C).
+    Le cas (B) disparaît du plan ; il ne reste que (A) et (C). **Le recul, chiffré** : sur la page 1, les rangées entre
+    le plancher de (A) (jusqu'à 158,5 mm avec un récapitulatif de cinq lignes et le rappel) et le plancher de 27 mm
+    (au plus 19 rangées) passent en page 2 ; la page 2 doit les tenir **au-dessus** du plancher de (A), de 25 rangées
+    sans récapitulatif à 14 avec récapitulatif complet et rappel : le reliquat peut donc dépasser la place, et le recul
+    se répète (terminaison assurée : un bloc entier tient toujours dans une page de suite).
   - *Sur les tests* : AC-5 est remplacée (frontière du recul, terminaison, cas où le reliquat ne tient pas lui-même) ;
     AC-7 (report) et AC-4 (plancher) couvrent une facture courante, non plus seulement les factures longues ; M6 et M15
     se reformulent.
+  - *Sur le manuel et les notes de version* : **ce n'est pas « sans effet »**. La règle du manuel (« elle occupe seule
+    une page de plus ») et son exemple de 9 à 25 lignes changent (un report apparaît sur une facture courante, les
+    totaux passent en page 2) ; la note de version **Added** (« ou seule sur une page de plus ») aussi ; ainsi que la
+    recette visuelle (le cas (B) disparaît, une page 1 à « À reporter » sur une facture courante s'ajoute) et la liste
+    des angles morts (la feuille presque vide n'existe plus ; le recul s'y ajoute).
+  - *Sur l'estimation* : **environ un demi-jour à un jour de plus**.
   - *Sur une facture courante* : deux feuilles aussi, mais la première finit par un « À reporter » (donc un report sur
     une facture de dix lignes), et les totaux sont en page 2 au-dessus du QR : le bulletin n'est jamais seul, au prix
     d'un corps de facture coupé en deux et d'un report là où la facture est courte.
 
-*La variante (a) s'applique tant que Guy ne dit pas (b).* Le changement de (a) vers (b) reste une modification de D5, de
-AC-5 et des mutations M6 et M15, sans effet sur l'API, les clés ni le manuel hors l'exemple de la tâche « manuel ».
+*La variante (a) s'applique tant que Guy ne dit pas (b).* Le changement de (a) vers (b) est une modification de D5
+(recul), de AC-4, AC-5 et AC-7, des mutations M6 et M15, **du manuel** (règle et exemple), **de la note de version**,
+des angles morts et de la **recette**, avec un demi-jour à un jour de plus ; il reste sans effet sur l'API et les clés.
+
+**D11 attend aussi Guy** (premier recyclage, validation P2 M1) : message de refus, `$extrait` et remède selon le
+document, ou variante simple (`$extrait` à la validation seulement, une phrase neutre au rendu). La fiche garde la
+variante riche écrite, non tranchée, tant que Guy ne répond pas.
 
 ## Dev Notes
 
@@ -745,8 +823,8 @@ AC-5 et des mutations M6 et M15, sans effet sur l'API, les clés ni le manuel ho
 - **Zones communes avec les epics TVA du contributeur** (81 à 88) : `recap_lines` et le dessin du récapitulatif de
   `pdf.rs` sont dans leur zone (questions HT/TTC et arrondi par taux en attente). **À contrôler avant le
   développement** : l'orchestrateur demande à l'agent du contributeur les fichiers que leurs kickoffs déclarent, et la
-  dépendance (ordre d'intégration, arbitrage du Project Lead) s'écrit ici ; **aucun développement ne commence tant que
-  ce contrôle n'est pas fait**. Le second arrivé résout dans sa branche.
+  dépendance (ordre d'intégration, arbitrage du Project Lead) s'écrit ici ; **aucun code de production ne s'écrit tant
+  que ce contrôle n'est pas fait** (l'étape 0 n'attend pas : elle ne touche aucun code). Le second arrivé résout dans sa branche.
 - **Fusion** : cette PR est une **fonctionnalité** : elle attend l'**accord de Guy** (CLAUDE.md § *Fusions et fichiers
   communs* : la fusion autonome ne couvre que les chapitres de manuel et les corrections sans migration).
 - **Gate** : base remise à zéro avant le gate complet ; E2E complet au dernier commit de code ; montage de
@@ -794,3 +872,18 @@ AC-5 et des mutations M6 et M15, sans effet sur l'API, les clés ni le manuel ho
   décisions de l'orchestrateur ; Q2 (release) retirée, à Guy au point de mardi ; Q5 ouverte pour Guy. Quatre
   modules de production (borne de cinq tenue). Tendance : 0/0/5/17 à la passe 1 ; une passe de plus est due (Review
   Iteration Rule).
+- 2026-12-12 : remédiation de la **passe de validation P2** (Opus 5.5 ; 0 CRITICAL, 0 HIGH, 2 MEDIUM, 12 LOW ; rapport
+  `kesh-gate-logs/fix1374/validation-P2.md`), **un lot, aucun code**. **MEDIUM 1 non traité : premier recyclage**
+  (défaut né de la remédiation de P1 : `$extrait` et le remède selon le document sans canal jusqu'au message du rendu) ;
+  **la variante simple est soumise à Guy** (`$extrait` à la validation seulement, une phrase neutre au rendu, sans
+  sélecteur facture ou avoir) ; en attente de sa décision (2026-12-12), la fiche garde la variante riche, non tranchée
+  (D11, Q ouverte). **MEDIUM 2** : D3 énumère toutes les entrées de `paginer` (hauteurs et ordonnées : 159 et 244, pas,
+  planchers, réserve du pied, deux hauteurs du bloc de fin, section, 249) ; aucune constante lue en interne ; test de
+  blocs génériques aux valeurs différentes ; mutation M19. **LOW (12)** : L1 compléments de l'AC-1b (avoir, rappel de
+  quatre lignes, récapitulatif de cinq lignes, commentaire au plancher, conditions de paiement avec rappel) ; L2 M6 de
+  fix-1363 reformulée et deux restes ; L3 AC-15 aligné sur R053 à R058 ; L4 (A) identique sur toute page ; L5
+  ordonnées de « À reporter » et du bloc de fin ; L6 dernière rangée à 29, frontière testée sur `paginer` seule ; L7
+  Q5 (b) corrigée (recul, reliquat, report sur factures courantes, AC, mutations, manuel, note de version, recette) ;
+  L8 AC-7 et zone TVA ; L9 estimation à quatre jours à quatre jours et demi ; L10 greps, première ligne refusée,
+  en-tête court qui peut recouvrir le titre ; L11 l'étape 0 n'attend pas le contributeur ; L12 captures ajoutées.
+  Tendance : 0/0/5/17 puis 0/0/2/12 ; une passe de plus est due (Review Iteration Rule), après décision de Guy sur D11.
