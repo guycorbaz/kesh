@@ -418,11 +418,12 @@ fn ac6_bloc_de_fin_seul_au_pire_cas() {
 /// AC-7 — le report : « Carried forward » au pied de chaque page suivie d'une page de lignes,
 /// « Brought forward » en tête de la suivante, même somme ; le dernier report plus les lignes
 /// de la dernière page égale le sous-total, sur les valeurs exactes. Des montants à trois
-/// décimales (10,005) distinguent la somme exacte de l'addition des chiffres imprimés.
+/// décimales (10,005) distinguent la somme exacte de l'addition des chiffres imprimés ; le
+/// taux de 8,1 % montre que le report ne compte pas la TVA (mutation M9).
 #[test]
 fn ac7_report_du_sous_total() {
     let lignes: Vec<InvoiceLinePdf> = (1..=80)
-        .map(|i| ligne(&format!("Prestation {i:03}"), dec!(10.005), Decimal::ZERO))
+        .map(|i| ligne(&format!("Prestation {i:03}"), dec!(10.005), dec!(8.10)))
         .collect();
     let (data, inv) = facture(lignes.clone());
     let pdf = rendre(&data, &inv);
