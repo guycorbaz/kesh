@@ -5906,6 +5906,28 @@ vat-return-notice-prescription-absolute = Die Steuerperiode { $year } ist seit m
 audit-log-action-vat-return-reopened = MWST-Abrechnung wieder geöffnet
 audit-log-action-vat-return-settled = MWST-Abrechnung verbucht
 audit-log-action-vat-return-settlement-cancelled = Verbuchung der MWST-Abrechnung aufgehoben
+# Story tva4b-3 — RF-Referenz und zu zahlender Betrag einer eingereichten Abrechnung.
+audit-log-action-vat-return-payment-set = Referenz und zu zahlender Betrag der MWST-Abrechnung erfasst
+error-vat-rf-reference-invalid-format = Die RF-Referenz beginnt mit RF, gefolgt von zwei Prüfziffern, danach nur Buchstaben oder Ziffern.
+error-vat-rf-reference-invalid-length = Die RF-Referenz umfasst 5 bis 25 Zeichen, Leerzeichen nicht mitgezählt.
+error-vat-rf-reference-invalid-check-digits = Die Prüfziffern einer RF-Referenz liegen zwischen 02 und 98: Prüfen Sie die abgeschriebene Referenz.
+error-vat-rf-reference-invalid-checksum = Die RF-Referenz besteht ihre Prüfung (ISO 11649) nicht: Prüfen Sie sie im Zahlteil des PDF aus dem Portal.
+error-vat-return-not-filed-payment = Diese Abrechnung ist ein Entwurf: Zahlungsreferenz und Betrag werden erst nach der Einreichung erfasst.
+error-vat-return-paid = Die Zahlung dieser Abrechnung ist abgeglichen: Referenz und Betrag lassen sich nicht mehr ändern. Heben Sie zuerst den Abgleich der Zahlung auf.
+error-vat-return-superseded-missing = Die Version, die diese Berichtigung ersetzt, wurde nicht gefunden: Kesh kann den Vergleichsbetrag nicht berechnen. Wenden Sie sich an die Administration.
+error-vat-amount-due-invalid = amountDue: Erwartet wird ein Dezimalbetrag mit dem Punkt als Trennzeichen (zum Beispiel 81.00 oder -80.00).
+error-vat-amount-due-scale = amountDue: höchstens zwei Dezimalstellen.
+error-vat-amount-due-too-large = amountDue: Der Betrag hat mehr als fünfzehn Stellen vor dem Komma.
+vat-return-notice-vat-amount-due-differs = Der erfasste Betrag ({ $amountDue }) weicht um { $difference } vom von Kesh berechneten Betrag ({ $computedAmountDue }) ab: Prüfen Sie ihn im PDF aus dem Portal; Kesh speichert ihn unverändert.
+vat-return-notice-vat-amount-due-equals-period-total = Der erfasste Betrag ({ $amountDue }) ist der Gesamtbetrag der Periode: Ist die vorherige Version bezahlt, bleibt nur die Differenz ({ $computedAmountDue }) geschuldet.
+vat-return-notice-vat-rf-reference-missing = Zu zahlender Betrag ({ $amountDue }) ohne RF-Referenz: Der Abgleich kann diese Zahlung nur über ihren Betrag vorschlagen.
+vat-return-notice-vat-payment-no-portal-pdf = Dieser Abrechnung ist kein PDF aus dem Portal beigefügt: Kesh kann nichts vorschlagen. Erfassen Sie RF-Referenz und Betrag aus dem Zahlteil des PDF aus dem Portal, oder fügen Sie es der Einreichung bei.
+vat-return-notice-vat-payment-document-unreadable = Der Beleg { $documentId } konnte nicht gelesen werden ({ $reason ->
+        [gone] die Datei ist im Dokumentenordner nicht auffindbar
+        [altered] die Datei hat sich seit dem Beifügen verändert
+        [io] der Dokumentenordner konnte nicht gelesen werden
+       *[other] das PDF konnte nicht ausgewertet werden
+    }): Kesh schlägt daraus nichts vor.
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.
 ## Story 84-5 — die Jahresabstimmung (Server: Ablehnungen, Hinweise, Name der XML-Datei)

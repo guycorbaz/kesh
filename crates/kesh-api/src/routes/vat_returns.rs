@@ -80,6 +80,7 @@ use crate::services::depots_tva::{
     montant_calcule, notices_d_etat, notices_de_reouverture, refus_de_reouverture,
     refus_du_brouillon_orphelin_in_tx, xml_de_l_instantane,
 };
+use crate::services::paiement_tva;
 use crate::services::vat_xml::traduire_par_l_installation;
 
 use super::tx::{begin, commit};
@@ -1425,6 +1426,175 @@ pub async fn cancel_vat_return_settlement(
         "vatReturn": detail,
         "reversalEntry": { "id": rid, "number": number, "date": date },
     })))
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-3 — la référence RF et le montant à payer
+// ---------------------------------------------------------------------------
+
+/// Corps de `PUT /vat-returns/{id}/payment` (AC-4) : `amountDue` en chaîne
+/// décimale signée (positif dû, négatif remboursé) ; `rfReference` facultative
+/// (`null`, vide ou blanche : aucune, C-3-11).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetPaymentBody {
+    pub version: i32,
+    #[serde(default)]
+    pub rf_reference: Option<String>,
+    pub amount_due: String,
+}
+
+impl_validation_extractor!(SetPaymentExtractor, SetPaymentBody, "version, amountDue");
+
+/// Ce que rend la transaction de la confirmation.
+struct PaiementPose {
+    v: VatReturnRecord,
+    notices: Vec<Notice>,
+}
+
+/// La transaction de la confirmation (AC-5 (4) à AC-10), rejouée sur
+/// interblocage : verrous (rangs 1, 2 et 4) d'abord, puis, sur la ligne
+/// verrouillée, brouillon, paiement rapproché, version ; la version remplacée
+/// (déjà verrouillée, même période) pour la comparaison ; l'écriture et son
+/// audit — sauf aux valeurs identiques (aucune écriture, aucune trace, C-3-5).
+async fn poser_paiement(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+    version: i32,
+    rf: Option<&kesh_core::types::CreditorReference>,
+    montant: rust_decimal::Decimal,
+) -> Result<PaiementPose, AppError> {
+    use kesh_core::accounting::vat_payment::{montant_en_texte, notices_du_montant};
+    use kesh_core::accounting::vat_returns::VatReturnStatus;
+    let company_id = user.company_id;
+    let mut tx = begin(state).await?;
+    let v = vat_returns::lock_for_update_in_tx(&mut tx, company_id, id)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    if v.status()? == VatReturnStatus::Draft {
+        return Err(AppError::VatReturnNotFiled {
+            vat_return_id: id,
+            status: VatReturnStatus::Draft.as_str(),
+            route: crate::errors::RouteNonDepose::Paiement,
+        });
+    }
+    if let Some(p) = v.payment_entry_id {
+        return Err(AppError::VatReturnPaid {
+            payment_entry_id: p,
+        });
+    }
+    if v.version != version {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    // La version remplacée, de la même période, déjà verrouillée (rang 4) : lue
+    // sur la connexion de la transaction (patron de `rouvrir`).
+    let remplacee = match v.supersedes_id {
+        Some(sid) => vat_returns::list_by_year_on(&mut tx, company_id, i32::from(v.year))
+            .await?
+            .into_iter()
+            .find(|w| w.id == sid),
+        None => None,
+    };
+    let comparaison = paiement_tva::comparaison_de(&v, remplacee.as_ref())?;
+    let rf_texte = rf.map(|r| r.as_str());
+    let avis = notices_du_montant(montant, rf_texte, &comparaison);
+    let notices = paiement_tva::notices(&avis);
+    if v.rf_reference.as_deref() == rf_texte && v.amount_due == Some(montant) {
+        // Valeurs identiques : rien n'est écrit ni tracé (C-3-5).
+        return Ok(PaiementPose { v, notices });
+    }
+    let pose = vat_returns::set_payment_in_tx(&mut tx, company_id, id, version, rf_texte, montant)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    let texte = |m: Option<rust_decimal::Decimal>| m.map(montant_en_texte);
+    let mut details = details_communs(&pose);
+    details["previous"] = serde_json::json!({
+        "rf_reference": v.rf_reference,
+        "amount_due": texte(v.amount_due),
+    });
+    details["new"] = serde_json::json!({
+        "rf_reference": rf_texte,
+        "amount_due": montant_en_texte(montant),
+    });
+    details["computed_amount_due"] =
+        serde_json::json!(montant_en_texte(comparaison.computed_amount_due));
+    details["comparison_basis"] = serde_json::json!(comparaison.basis.as_str());
+    details["period_total"] = serde_json::json!(texte(comparaison.period_total));
+    details["notices"] = codes_des_notices(&notices);
+    auditer(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            user.user_id,
+            user.api_key_id,
+            "vat_return.payment_set",
+            "vat_return",
+            id,
+            Some(details),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(PaiementPose { v: pose, notices })
+}
+
+/// `PUT /api/v1/vat-returns/{id}/payment` (AC-4 à AC-12) : la référence RF et
+/// le montant confirmés d'un décompte déposé ; Comptable et Administrateur, clé
+/// `read-write` du même rang. Refus dans l'ordre : rôle, `404` (lecture sans
+/// verrou), corps, puis sous verrou brouillon, payé, version. Enveloppé dans
+/// `retry_app_on_deadlock` (`vat_returns::set_payment`). Rend le détail et
+/// ses `notices` (calculées sur les valeurs écrites). Aucune écriture au
+/// journal, aucun gel touché (C-3-9).
+pub async fn set_vat_return_payment(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    SetPaymentExtractor(body): SetPaymentExtractor,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let acces = ContexteAcces::depuis_api(&current_user);
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    if vat_returns::find_by_id(&state.pool, current_user.company_id, id)
+        .await?
+        .is_none()
+    {
+        return Err(AppError::VatReturnNotFound { vat_return_id: id });
+    }
+    let montant = paiement_tva::montant_du_corps(&body.amount_due)?;
+    let rf = paiement_tva::reference_du_corps(body.rf_reference.as_deref())?;
+    let fait = retry_app_on_deadlock("vat_returns::set_payment", || {
+        poser_paiement(
+            &state,
+            &current_user,
+            id,
+            body.version,
+            rf.as_ref(),
+            montant,
+        )
+    })
+    .await?;
+    let detail = depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &fait.v).await?;
+    Ok(Json(avec_notices(detail, &fait.notices)?))
+}
+
+/// `GET /api/v1/vat-returns/{id}/payment/proposal` (AC-13 à AC-17) : la
+/// proposition lue du PDF du portail ; Comptable et Administrateur, clés
+/// `read` comprises ; aucune écriture, aucune trace.
+pub async fn get_vat_return_payment_proposal(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> Result<Json<paiement_tva::PropositionDuPaiement>, AppError> {
+    let acces = ContexteAcces::depuis_api(&current_user);
+    Ok(Json(
+        paiement_tva::proposition_du_paiement(
+            &acces,
+            &state.lecture(),
+            id,
+            std::path::PathBuf::from(&state.config.documents_dir),
+            std::sync::Arc::new(paiement_tva::lire_par_pdfium),
+        )
+        .await?,
+    ))
 }
 
 #[cfg(test)]

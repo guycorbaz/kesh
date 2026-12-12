@@ -89,6 +89,11 @@ const AUTRES_CODES_VAT = [
 	'VAT_SETTLEMENT_DATE_UNAVAILABLE',
 	'VAT_SETTLEMENT_NOTHING_TO_POST',
 	'VAT_SETTLEMENT_PROPOSAL_CHANGED',
+	// Story tva4b-3 — les refus de la référence RF et du montant à payer
+	// (`…/payment`).
+	'VAT_RF_REFERENCE_INVALID',
+	'VAT_RETURN_PAID',
+	'VAT_RETURN_SUPERSEDED_MISSING',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

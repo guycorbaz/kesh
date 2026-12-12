@@ -395,6 +395,13 @@ mod tests {
     /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `box` (`none`
     /// pour une ligne par taux). L'écran affiche le `message` rendu par le serveur et ne lit
     /// jamais cette clé dans son dictionnaire.
+    ///
+    /// `vat-return-notice-vat-payment-document-unreadable` (Story tva4b-3, revue de code P1,
+    /// L4) l'est par `notices` de `kesh-api/src/services/paiement_tva.rs`, via
+    /// `depots_tva::notice` (`t_args`) avec `documentId` et `reason` : le sélecteur lit
+    /// `reason` (`gone`, `altered`, `io`, sinon le PDF illisible). Le client lit le `message`
+    /// de la notice rendu par le serveur ; aucun écran ne lit cette clé dans son
+    /// dictionnaire (ses libellés de notices ont leurs propres clés `vat-returns-notice-*`).
     const SELECTEURS_RESOLUS_COTE_SERVEUR: &[&str] = &[
         "contact-payment-terms-days-label",
         "error-account-not-postable",
@@ -402,6 +409,7 @@ mod tests {
         "error-line-attributes-closed-period",
         "error-project-reassignment-closed-period",
         "error-vat-recoding-before-first-year",
+        "vat-return-notice-vat-payment-document-unreadable",
         "vat-xml-finding-kesh-amount-not-in-cents",
     ];
 
@@ -939,6 +947,45 @@ mod tests {
             obsoletes.len(),
             obsoletes.join("\n    ")
         );
+    }
+
+    /// Story tva4b-3 (revue de code P2, L6) — le sélecteur de la notice de la
+    /// pièce illisible se résout pour **chaque** raison et dans les quatre
+    /// locales : quatre textes distincts, jamais le code brut de la raison, et le
+    /// nom de la pièce dans chacun (une coquille de clé de variante se verrait
+    /// ici : la variante par défaut `*[other]` la masquerait en silence).
+    #[test]
+    fn la_notice_de_la_piece_illisible_se_resout_pour_chaque_raison_et_locale() {
+        let bundle = I18nBundle::load(&locales_dir()).unwrap();
+        const KEY: &str = "vat-return-notice-vat-payment-document-unreadable";
+        for locale in Locale::ALL {
+            let mut rendus = Vec::new();
+            for raison in ["gone", "altered", "io", "pdf_unreadable", "inconnue"] {
+                let mut args = FluentArgs::new();
+                args.set("documentId", "4242");
+                args.set("reason", raison);
+                let texte = bundle
+                    .format(&locale, KEY, Some(&args))
+                    .replace(['\u{2068}', '\u{2069}'], "");
+                assert_ne!(texte, KEY, "{locale:?} : clé absente");
+                assert!(texte.contains("4242"), "{locale:?} {raison} : {texte}");
+                assert!(
+                    !texte
+                        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                        .any(|mot| mot == raison),
+                    "{locale:?} : le code brut « {raison} » est rendu : {texte}"
+                );
+                rendus.push(texte);
+            }
+            // Trois raisons nommées, distinctes entre elles et de la défaut ;
+            // une raison inconnue et `pdf_unreadable` rendent la défaut.
+            assert_eq!(rendus[3], rendus[4], "{locale:?} : défaut");
+            let distincts: std::collections::BTreeSet<&String> =
+                [&rendus[0], &rendus[1], &rendus[2], &rendus[3]]
+                    .into_iter()
+                    .collect();
+            assert_eq!(distincts.len(), 4, "{locale:?} : {rendus:?}");
+        }
     }
 
     /// Story 15-5a (AC2) — la clé du refus « compte non imputable » se résout,

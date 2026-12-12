@@ -220,7 +220,7 @@ fn exiger_un_depot(v: &VatReturnRecord) -> Result<(), AppError> {
         VatReturnStatus::Draft => Err(AppError::VatReturnNotFiled {
             vat_return_id: v.id,
             status: VatReturnStatus::Draft.as_str(),
-            settlement: false,
+            route: crate::errors::RouteNonDepose::Piece,
         }),
         VatReturnStatus::Filed | VatReturnStatus::Reopened | VatReturnStatus::Superseded => Ok(()),
     }

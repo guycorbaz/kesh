@@ -86,6 +86,14 @@ la proposition en attendant la réponse du mainteneur.
   existantes (`crates/kesh-api/src/routes/vat_returns.rs:334-341` : `period_start`, `computed_amount_due`…). Les
   constructeurs génériques de tva4b-4 (`paid_audit_entry`, `payment_cancelled_audit_entry`) suivent cette règle ; l'Epic
   87 (acomptes) en hérite.
+- **C-0-20** (intégration de tva4b-3, 2026-12-12) — `AppError::VatReturnNotFiled` choisit son message par une **liste
+  fermée de la route**, `RouteNonDepose` (`Piece`, `Comptabilisation`, `Paiement` ; `crates/kesh-api/src/errors.rs`),
+  au lieu du booléen `settlement` de tva4b-1 : tva4b-3 réemploie le refus pour le paiement d'un brouillon (`PUT
+  …/payment`, `GET …/payment/proposal`), et aucun des deux messages existants ne lui convenait (l'un parle de pièce,
+  l'autre de comptabilisation). Troisième clé `error-vat-return-not-filed-payment` dans les quatre locales, repli Rust
+  identique au français ; code `VAT_RETURN_NOT_FILED`, statut `409` et `details { vatReturnId, status }` inchangés.
+  Alternatives écartées : garder le booléen (le paiement aurait dit la règle de la pièce) ; un second booléen (états
+  impossibles représentables). Réversible : le choix n'atteint que le texte du message.
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 
@@ -107,7 +115,7 @@ la proposition en attendant la réponse du mainteneur.
 ### Choix des fiches (reportés par union)
 
 Les choix et questions des fiches vivent dans leur section « Choix autonomes et questions produit » et ne sont pas
-recopiés ici (une seule source) : tva4b-1 (C-1-1 à C-1-18, Q-1-1 à Q-1-5), tva4b-2 (C-2-1 à C-2-14, Q-2-1, Q-2-2),
-tva4b-3 (C-3-1 à C-3-21, Q-3-1 à Q-3-6), tva4b-4 (C-4-1 à C-4-19, Q-4-1 à Q-4-3), tva4b-5 (C-5-1 à C-5-16, Q-5-1 à
+recopiés ici (une seule source) : tva4b-1 (C-1-1 à C-1-27, Q-1-1 à Q-1-5), tva4b-2 (C-2-1 à C-2-14, Q-2-1, Q-2-2),
+tva4b-3 (C-3-1 à C-3-29, Q-3-1 à Q-3-6), tva4b-4 (C-4-1 à C-4-19, Q-4-1 à Q-4-3), tva4b-5 (C-5-1 à C-5-16, Q-5-1 à
 Q-5-4), tva4b-6 (C-6-1 à C-6-16, Q-6-1, Q-6-2), tva4b-7 (C-7-1 à C-7-13, Q-7-1, Q-7-2). Les choix transverses retenus
-par l'orchestrateur sont les C-0-* ci-dessus. Les numéros cités sont ceux des fiches au 2026-12-10 ; la fiche fait foi.
+par l'orchestrateur sont les C-0-* ci-dessus. Les numéros cités sont ceux des fiches au 2026-12-10 (tva4b-1, tva4b-2 et tva4b-3 : à leur intégration, 2026-12-12) ; la fiche fait foi.

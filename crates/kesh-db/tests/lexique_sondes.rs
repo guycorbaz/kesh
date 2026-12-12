@@ -458,6 +458,18 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod tests",
             FormeItem::ModSansCorps,
         ),
+        // Story tva4b-3 — les tests du paiement d'un décompte et de la
+        // référence RF (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_payment.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/types/creditor_reference.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
         (
             "kesh-db/src/repositories/journal_entries.rs",
             "mod conversion_des_gels",

@@ -797,6 +797,17 @@ pub fn build_router_avec_registre(
             post(routes::vat_returns::settle_vat_return)
                 .delete(routes::vat_returns::cancel_vat_return_settlement),
         )
+        // Story tva4b-3 : la référence RF et le montant à payer d'un décompte
+        // déposé (Admin + Comptable, clé `read-write`), et leur proposition lue
+        // du PDF du portail (mêmes rôles, clés `read` admises : lecture).
+        .route(
+            "/api/v1/vat-returns/{id}/payment",
+            put(routes::vat_returns::set_vat_return_payment),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/payment/proposal",
+            get(routes::vat_returns::get_vat_return_payment_proposal),
+        )
         // Story 84-6a : joindre une pièce à un décompte déposé (multipart ;
         // Admin + Comptable, clé `read-write`). Limite propre : la pièce
         // (`VAT_DOCUMENT_MAX_BYTES`) et son enveloppe multipart. Aucune route

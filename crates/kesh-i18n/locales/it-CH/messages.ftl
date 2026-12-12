@@ -5907,6 +5907,28 @@ vat-return-notice-prescription-absolute = Il periodo fiscale { $year } è termin
 audit-log-action-vat-return-reopened = Rendiconto IVA riaperto
 audit-log-action-vat-return-settled = Rendiconto IVA contabilizzato
 audit-log-action-vat-return-settlement-cancelled = Contabilizzazione del rendiconto IVA annullata
+# Story tva4b-3 — riferimento RF e importo da pagare di un rendiconto depositato.
+audit-log-action-vat-return-payment-set = Riferimento e importo da pagare del rendiconto IVA registrati
+error-vat-rf-reference-invalid-format = Il riferimento RF inizia con RF, seguito da due cifre di controllo, poi solo lettere o cifre.
+error-vat-rf-reference-invalid-length = Il riferimento RF conta da 5 a 25 caratteri, spazi esclusi.
+error-vat-rf-reference-invalid-check-digits = Le cifre di controllo di un riferimento RF valgono da 02 a 98: verificate il riferimento ricopiato.
+error-vat-rf-reference-invalid-checksum = Il riferimento RF non supera il controllo (ISO 11649): verificatelo nella sezione pagamento del PDF del portale.
+error-vat-return-not-filed-payment = Questo rendiconto è una bozza: il riferimento di pagamento e l’importo si registrano una volta depositato.
+error-vat-return-paid = Il pagamento di questo rendiconto è riconciliato: riferimento e importo non si modificano più. Annullate prima la riconciliazione del pagamento.
+error-vat-return-superseded-missing = La versione sostituita da questa rettifica non si trova: Kesh non può calcolare l'importo da confrontare. Contattate l'amministratore.
+error-vat-amount-due-invalid = amountDue: è atteso un importo decimale con il punto come separatore (per esempio 81.00 o -80.00).
+error-vat-amount-due-scale = amountDue: al massimo due decimali.
+error-vat-amount-due-too-large = amountDue: l'importo supera quindici cifre prima della virgola.
+vat-return-notice-vat-amount-due-differs = L'importo inserito ({ $amountDue }) differisce di { $difference } dall'importo calcolato da Kesh ({ $computedAmountDue }): verificatelo nel PDF del portale; Kesh lo registra così com'è.
+vat-return-notice-vat-amount-due-equals-period-total = L'importo inserito ({ $amountDue }) è il totale del periodo: se la versione precedente è pagata, resta dovuta solo la differenza ({ $computedAmountDue }).
+vat-return-notice-vat-rf-reference-missing = Importo da pagare ({ $amountDue }) senza riferimento RF: la riconciliazione potrà proporre questo pagamento solo in base all'importo.
+vat-return-notice-vat-payment-no-portal-pdf = Nessun PDF del portale è allegato a questo rendiconto: Kesh non può proporre nulla. Inserite riferimento RF e importo dalla sezione pagamento del PDF del portale, oppure allegatelo al deposito.
+vat-return-notice-vat-payment-document-unreadable = Il documento { $documentId } non ha potuto essere letto ({ $reason ->
+        [gone] il file non si trova nella cartella dei documenti
+        [altered] il file è cambiato da quando è stato allegato
+        [io] la cartella dei documenti non ha potuto essere letta
+       *[other] il PDF non ha potuto essere decodificato
+    }): Kesh non ne propone nulla.
 # Story 84-3a — revisione del codice P1 (C-0-20)
 error-vat-return-stale-settings-changed = L'impostazione IVA dell'anno è cambiata dopo la bozza: ripristinatela prima del deposito, oppure eliminate la bozza e ricreatela secondo l'impostazione attuale.
 ## Story 84-5 — la concordanza annuale (server: rifiuti, avvisi, nome del file XML)

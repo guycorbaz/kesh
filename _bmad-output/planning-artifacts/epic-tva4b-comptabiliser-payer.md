@@ -84,7 +84,8 @@ VAT_RETURN_ALREADY_SETTLED`, `409 VAT_RETURN_NOT_SETTLED` (annuler ce qui n'est 
 VAT_SETTLEMENT_PAID` (annuler une comptabilisation dont le paiement est rapproché), `409 VAT_RETURN_PAID` (changer la
 référence ou le montant d'un décompte payé), `409 VAT_SETTLEMENT_METHOD_NOT_SERVED` (TDFN, taux forfaitaire, jusqu'à
 l'Epic 86), `400 VAT_RF_REFERENCE_INVALID` (ISO 11649), `400 VAT_SETTLEMENT_ACCOUNT_MISSING` (aucun compte de rôle
-`VatSettlement` utilisable) ; les refus des gels existants (`PERIOD_LOCKED`, exercice clos, `ACCOUNT_FROZEN`,
+`VatSettlement` utilisable), `409 VAT_RETURN_SUPERSEDED_MISSING` (un rectificatif dont la version remplacée manque
+n'a pas de montant à comparer, tva4b-3, C-3-29) ; les refus des gels existants (`PERIOD_LOCKED`, exercice clos, `ACCOUNT_FROZEN`,
 `VAT_RETURN_FROZEN`…) inchangés ; `404 VAT_RETURN_NOT_FOUND` (Epic 84, C-0-10). Les fiches précisent et peuvent
 ajouter un code, en le disant.
 

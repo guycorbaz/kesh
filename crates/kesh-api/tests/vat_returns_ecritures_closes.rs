@@ -29,9 +29,10 @@
 //! s'écrit par [`mark_settled_in_tx`] (la comptabilisation) et
 //! [`clear_settlement_in_tx`] (son annulation) seulement ; l'historique
 //! `vat_return_settlement_cancellations` par insertion seule
-//! ([`insert_settlement_cancellation_in_tx`]). Les colonnes `rf_reference`,
-//! `amount_due` (tva4b-3) et `payment_entry_id` (tva4b-4) n'ont encore aucun
-//! site.
+//! ([`insert_settlement_cancellation_in_tx`]). Story tva4b-3 : `rf_reference` et
+//! `amount_due` s'écrivent par [`set_payment_in_tx`] seule (sur un non-brouillon
+//! non payé ; inventaire propre : `kesh-db/tests/vat_returns_payment.rs`). La
+//! colonne `payment_entry_id` (tva4b-4) n'a encore aucun site.
 //!
 //! **Angles morts assumés** : (1) la restauration d'une sauvegarde complète
 //! vide et remplit les tables par un nom de table **composé** (`format!`,
@@ -51,6 +52,7 @@
 //! [`mark_settled_in_tx`]: kesh_db::repositories::vat_returns::mark_settled_in_tx
 //! [`clear_settlement_in_tx`]: kesh_db::repositories::vat_returns::clear_settlement_in_tx
 //! [`insert_settlement_cancellation_in_tx`]: kesh_db::repositories::vat_returns::insert_settlement_cancellation_in_tx
+//! [`set_payment_in_tx`]: kesh_db::repositories::vat_returns::set_payment_in_tx
 
 use std::collections::BTreeMap;
 
@@ -152,6 +154,16 @@ const SITES_ATTENDUS: &[(&str, &str, &str, &str, usize)] = &[
         "insert_settlement_cancellation_in_tx",
         "INSERT",
         "vat_return_settlement_cancellations",
+        1,
+    ),
+    // Story tva4b-3 — la référence RF et le montant à payer, sur un décompte
+    // non brouillon dont le paiement n'est pas rapproché (`status <> 'draft'`,
+    // `payment_entry_id IS NULL`, version).
+    (
+        "kesh-db/src/repositories/vat_returns.rs",
+        "set_payment_in_tx",
+        "UPDATE",
+        "vat_returns",
         1,
     ),
 ];

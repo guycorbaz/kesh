@@ -1,6 +1,6 @@
 # Story tva4b-3 : Référence RF et montant à payer, côté serveur
 
-Status: ready-for-dev
+Status: done
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (clés provisoires `tva4b-…`, numéro d'epic à attribuer ;
 issue #397, `refs` seulement). Fiche écrite le 2026-12-10 en mode non interactif, en même temps que les fiches
@@ -276,6 +276,12 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     apostrophe collés à un chiffre, et non suivi d'un chiffre ni d'un `.`/`,` suivi d'un chiffre (une date
     `31.12.2026` n'est pas un montant) ; signe ignoré (valeur absolue). Le point des milliers (`1.234,55`) n'est **pas**
     lu (ambigu) : la proposition rend alors « aucun », jamais un montant faux.
+    *(Annoté le 2026-12-11, revue de code P2, L1 — l'AC garde sa lettre, le code la précise : un montant groupé par
+    des **espaces ordinaires** (`1 234,55`) rend **deux** candidats, le montant groupé et la lecture nue de son
+    dernier groupe, parce que l'espace ordinaire sépare aussi un mot de son nombre (« Page 3 100.00 ») et qu'aucune
+    règle lexicale ne tranche ; la proposition dit alors `ambiguous` et l'utilisateur choisit, sauf égalité du montant
+    **complet** au montant calculé. U+00A0, U+202F et l'apostrophe restent univoques ; un dernier groupe qui commence
+    par `0` n'est jamais lu seul — C-3-27, C-3-28.)*
 17. **AC-17 — Réponse de la proposition.** `200 { vatReturnId, version, current: { rfReference, amountDue },
     comparison: { basis, computedAmountDue, periodTotal }, rfReference: { status, value, formatted, source, documentId,
     candidates: [{ value, source, documentId }] }, amountDue: { status, value, direction, source, documentId,
@@ -372,35 +378,35 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Étape 0 (recontrôle, lignes lues citées au Change Log)** : 84-6a fusionnée et reprise (pièces, lecture
+- [x] **T0 — Étape 0 (recontrôle, lignes lues citées au Change Log)** : 84-6a fusionnée et reprise (pièces, lecture
   des pièces d'un décompte, définition de `VAT_RETURN_NOT_FILED`) ; tva4b-1 fusionnée (colonne et champ
   `payment_entry_id` : sinon, attendre — AC-5 (4) et l'`UPDATE` de l'AC-8 en dépendent ; si tva4b-1 a posé la colonne
   sans le champ de `VatReturnRecord` ni de `COLONNES`, cette story ajoute ce champ seul et le dit au Change Log) ; recompter le point (vi) du registre d'audit ; relire
   `echeance_de_remise` (`vat_annual.rs:865`) et les sites qui rendent le détail (AC-23) ; relire les lignes citées ici
   (elles bougent).
-- [ ] **T1 — kesh-core, tests d'abord** (AC-1 à AC-3, AC-9, AC-15, AC-16, AC-21, AC-22) : `types/mod97.rs`, `types/creditor_reference.rs`
+- [x] **T1 — kesh-core, tests d'abord** (AC-1 à AC-3, AC-9, AC-15, AC-16, AC-21, AC-22) : `types/mod97.rs`, `types/creditor_reference.rs`
   (+ tests), `Iban::validate_mod97` branché sur `reste_mod97` ; `accounting/vat_payment.rs` + `vat_payment_tests.rs`
   (`Comparaison`, `montant_de_comparaison`, `NOTICES_DU_PAIEMENT` en **codes** seulement — les messages restent à
   l'API —, `notices_du_montant` rendant `(code, params)`, `montants_du_texte`, `MOTS_DU_MONTANT`, `proposer`,
   `echeance_du_paiement`, `StatutDuPaiement`, `statut_du_paiement`).
-- [ ] **T2 — kesh-db** (AC-8, AC-18) : `set_payment_in_tx`, inventaire du doc-comment, doc de `VatReturnRecord` ;
+- [x] **T2 — kesh-db** (AC-8, AC-18) : `set_payment_in_tx`, inventaire du doc-comment, doc de `VatReturnRecord` ;
   tests `crates/kesh-db/tests/vat_returns_payment.rs`.
-- [ ] **T3 — kesh-api : lecture du PDF** (AC-14) : `extract_text_from_pdf_bytes` dans `qr_decode.rs` ; test
+- [x] **T3 — kesh-api : lecture du PDF** (AC-14) : `extract_text_from_pdf_bytes` dans `qr_decode.rs` ; test
   `#[ignore]` pdfium (T17).
-- [ ] **T4 — kesh-api : service** `services/paiement_tva.rs` (neuf, `pub mod` dans `services/mod.rs`) :
+- [x] **T4 — kesh-api : service** `services/paiement_tva.rs` (neuf, `pub mod` dans `services/mod.rs`) :
   `comparaison_in_tx`, `notices` (messages par `depots_tva::notice`), `proposition_du_paiement(acces, lecture, id,
   documents_dir, lire)` où `lire: impl Fn(&[u8]) -> LecturePiece + Send + 'static` (production : pdfium ; tests :
   lecteur injecté) ; règles R1 à R3 de `services/mod.rs`.
-- [ ] **T5 — kesh-api : routes et erreurs** (AC-4 à AC-8, AC-10, AC-11, AC-13, AC-19) : `SetPaymentBody`,
+- [x] **T5 — kesh-api : routes et erreurs** (AC-4 à AC-8, AC-10, AC-11, AC-13, AC-19) : `SetPaymentBody`,
   `set_vat_return_payment`, `get_vat_return_payment_proposal` dans `routes/vat_returns.rs` ; `lib.rs` ;
   `errors.rs` ; `audit_labels.rs` ; `tests/audit_route_registry.rs` (ligne, point (vi) et les cinq compteurs de
   l'AC-10, recomptés : `LIB_ROUTES.len()`, `traced`, le total avec les routes de test, `sans_ecriture`, `tout.len()`) ; `securite.tex:107` et `:113` (AC-10, C-3-12).
-- [ ] **T5b — kesh-api : échéance et statut au détail** (AC-23) : trois champs de `DetailDuDepot`, calcul dans
+- [x] **T5b — kesh-api : échéance et statut au détail** (AC-23) : trois champs de `DetailDuDepot`, calcul dans
   `detail_de`, paramètre `aujourd_hui` de `detail_du_depot` et de `detail_de_l_enregistrement`, passé par chaque
   route depuis `state.horloge.aujourd_hui()`.
-- [ ] **T6 — i18n** (quatre locales) et **`docs/api-external.md`** (AC-19, AC-20).
-- [ ] **T7 — Tests HTTP** `crates/kesh-api/tests/vat_return_payment_e2e.rs` (T11 à T16, T20).
-- [ ] **T8 — Gates** : gate ciblé entre les passes ; gate complet (kesh-db est touché : gate complet même en cours de
+- [x] **T6 — i18n** (quatre locales) et **`docs/api-external.md`** (AC-19, AC-20).
+- [x] **T7 — Tests HTTP** `crates/kesh-api/tests/vat_return_payment_e2e.rs` (T11 à T16, T20).
+- [x] **T8 — Gates** : gate ciblé entre les passes ; gate complet (kesh-db est touché : gate complet même en cours de
   boucle, `CLAUDE.md` § exception `kesh-db`) ; le test pdfium `#[ignore]` joué en local, consigné au journal.
 
 ## Tests prescrits (écrits avant le code ; chacun rougit sans lui)
@@ -422,7 +428,9 @@ kesh-core (sans I/O) :
    « RF18 5390 0754 7034 » suivie d'un groupe de chiffres qui, concaténé, valide aussi (construit dans le test par
    `98 − reste`) → **les deux** candidats rendus.
 5. **T5** `montants_du_texte` : `CHF 1'234.55`, `1’234.55`, `1 234,55`, `1\u{202F}234.55`, `1234.55`, `-80.00` →
-   lus (valeur absolue) ; `12.5`, `1.234,55`, `31.12.2026`, `2026`, `1'23.45` → non lus.
+   lus (valeur absolue) ; `12.5`, `1.234,55`, `31.12.2026`, `2026`, `1'23.45` → non lus. *(Annoté le 2026-12-11,
+   revue de code P2, L1 : `1 234,55`, espace ordinaire, rend deux candidats `1234.55` et `234.55` — voir AC-16 ; la
+   forme univoque reste celle d'U+00A0 et d'U+202F.)*
 6. **T6** `montant_de_comparaison` : initial (500 positif), initial à 510 (négatif), initial à l'arrondi de 5
    centimes (`payable` ≠ `payable_rounded` : c'est `payable_rounded` qui est rendu), annual (delta de l'instantané),
    correction (delta et `period_total`), correction sans version remplacée → invariant ; `acomptes_payes` : `None` →
@@ -807,11 +815,161 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), skill `bmad-dev-story`, mode non interactif.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-84b/e84b3/` (`core-rouge`, `core-1`, `core-2`, `mut-*`,
+`clippy*`, nextest et frontend : voir « Gates réellement exécutés »).
 
 ### Completion Notes List
 
+**Étape 0 — lignes relues au code (worktree, tête `a81238a12` de tva4b-1 développée)** :
+
+- `crates/kesh-api/tests/audit_route_registry.rs` (recompte des cinq compteurs, condition de clôture de la
+  validation) : `assert_eq!(LIB_ROUTES.len(), 194` (l. 1363), `traced, 185` (l. 1442), total
+  `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` `199` (l. 1514), `sans_ecriture, 158` (l. 1930),
+  `tout.len(), 199` (l. 2001) ; point (vi) « quarante-six » (l. 182). Les valeurs de la fiche (190, 181, 195,
+  156, 195, « quarante-cinq ») étaient d'avant tva4b-1 et l'Epic 84 complet. Après la route tracée neuve :
+  **195, 186, 200, 159, 200, « quarante-sept »** — chacun recompté par la garde au gate (voir plus bas).
+  Recompte lexical du point (vi) (`retry_` dans le corps des handlers `SansEcritureAuJournal`, script jetable) :
+  50 sites, contre 46 écrits — le motif compte aussi des faux positifs (`retry_after`…) ; le chiffre écrit est
+  augmenté de un, l'écart est signalé comme issue au registre des issues de l'epic tenu par l'orchestrateur
+  (point (vi) tenu par aucun test, à recompter par un détecteur ou à retirer), non corrigé ici. *(Phrase corrigée à
+  la revue de code P1, L5 : elle renvoyait à une issue « ci-dessous » qui n'y figurait pas.)*
+- `docs/manual/fr/chapitres/administration/securite.tex:107` : « 185 des 194 routes à verbe mutant » et
+  « 185 + 4 + 5 = 194 » → **186 des 195** et **186 + 4 + 5 = 195** ; `:113` : item des décomptes déposés,
+  complété (deux routes, rangs, `vat_return.payment_set`).
+- Lignes qui ont bougé, corrigées dans le code écrit (la fiche n'est pas réécrite) : `read_document`
+  `document_storage.rs:408` (fiche `:142`), `sha256_of` `:481` (fiche `:215`), test patron des refus
+  `errors.rs:9753` (fiche `:9536`), `parse_decimal` `kesh-core/src/bank_imports/manual.rs:821` (fiche
+  `:756`), `message_key` `audit_labels.rs:296`, actions `:264-277`, `DetailDuDepot`
+  `services/depots_tva.rs:731`, `detail_de` `:846`, section « Les décomptes déposés »
+  `docs/api-external.md:2678`, § 10 `:3283`, ligne `VAT_RETURN_NOT_FILED` `:3414`. Vérifiés justes :
+  `echeance_de_remise` `vat_annual.rs:865`, `JOURS_DE_REMISE` `:55`, `jour_suisse` `horloge.rs:65`,
+  `lock_for_update_in_tx` `repositories/vat_returns.rs:233`, `relire_pour_maj` `:248`.
+- **tva4b-1** : `payment_entry_id` est dans `VatReturnRecord` et `COLONNES` (`vat_returns.rs:113`) — rien à
+  ajouter ; ses noms (`erreur_du_depot`, `VatReturnNotFiled` élargie par C-1-26) réemployés ; les appelants de
+  `detail_de_l_enregistrement` sont **huit** (tva4b-1 en ajoute deux : `settle_vat_return`,
+  `cancel_vat_return_settlement`), non six.
+- **84-6a** : `VAT_RETURN_NOT_FILED` (`errors.rs:1183`, une définition) réemployée, `details { vatReturnId,
+  status: "draft" }` ; lecture des pièces par `vat_return_documents::list_by_return` (filtrée `company_id`,
+  `vat_return_id`), filtrée ici au genre `portal_pdf` par `GenreDePiece::depuis`.
+- **Reprises croisées** (`reprises-croisees.md`) : l. 2 (`trouver_dans` publique, références normalisées) —
+  appliqué ; l. 10 (message servi de `VAT_PAYMENT_NO_PORTAL_PDF`, `nothing_due`) — appliqué, phrase de
+  C-3-21 dans les quatre locales ; l. 11 (`acomptes_payes: Option<Decimal>`) — appliqué, `None` partout ;
+  l. 18 (codes au § 10, routes et action à `securite.tex:113`) — appliqué ; l. 19 (paragraphe du manuel
+  utilisateur dans `sec:decompte-tva-payer`) — tva4b-5, rien ici ; l. 31 (`instalments_paid` exposé par 87-5a
+  seulement) — tenu : le champ n'est exposé ni dans la réponse ni dans la trace.
+- Registre de l'epic : aucune contradiction avec C-0-1 à C-0-19 relevée.
+
+**Choix de développement** (à reporter au registre) :
+
+- **C-3-22** — La date du jour du détail (AC-23) est lue de la `Lecture` (`lecture.aujourd_hui()`, qui porte
+  `state.horloge` : `AppState::lecture`, `lib.rs:221`), et non passée en paramètre `aujourd_hui` par chacun des
+  huit appelants. Même horloge, même garde (aucune horloge système) ; la signature de `detail_du_depot` et de
+  `detail_de_l_enregistrement` ne change pas (huit sites de moins à tenir). Alternative : le paramètre de la
+  fiche. Sans effet sur le comportement. Réversible.
+- **C-3-23** — La version remplacée est relue, dans la transaction du `PUT`, par `list_by_year_on` (patron de
+  `rouvrir`), et non par `find_by_id(&mut *tx, …)` : la forme générique `Acquire` sur la connexion de la
+  transaction rendait le futur du handler non `Send` (axum refusait le handler). Ligne déjà verrouillée
+  (rang 4, même période). Sans effet sur le comportement.
+- **C-3-24** — Le message de `409 VAT_RETURN_NOT_FILED` (C-1-26, « joindre une pièce ou comptabiliser ») n'est
+  pas récrit pour nommer le paiement : il reste vrai (le décompte n'est pas déposé), et le fichier appartient
+  à tva4b-1. Alternative : l'étendre (quatre locales). Réversible.
+- **C-3-25** — Les montants des `params` des notices, de la proposition et de la trace s'écrivent à deux
+  décimales (`montant_en_texte`, zéro sans signe) ; le détail rend la colonne à quatre décimales (inchangé).
+- **C-3-26** — Groupement des milliers de `montants_du_texte` : le **même** séparateur dans tout le nombre
+  (« 1'234 567.00 » n'est pas lu). Sans effet hors d'un texte mêlé.
+- **C-3-27** — Revue de code P2, L2 : la lecture nue du dernier groupe d'un montant groupé par des espaces
+  ordinaires n'est émise que si ce groupe ne commence pas par `0` (« 10 000.00 », « 1 050.00 », « 5 000.00 » :
+  un seul montant ; un groupe `050` ne s'écrit jamais `50.00` seul). Alternative : tout émettre (les montants
+  ronds en milliers, les plus fréquents, devenaient `ambiguous` avec `0.00` en candidat). Réversible.
+- **C-3-28** — Revue de code P2, L3 : l'égalité au montant calculé ne départage **pas** en faveur d'une valeur
+  qui n'est lue que comme **queue** d'un montant groupé par des espaces ordinaires (« 1 234.55 » imprimé, calcul
+  234.55 : la queue, proposée seule, n'aurait déclenché aucune notice d'écart — un faux montant muet) ; la
+  proposition est `ambiguous`, les deux lectures restent aux `candidates`. La **forme la plus sûre** est retenue :
+  signaler plutôt que départager. Une valeur lue aussi seule sur une autre ligne n'est pas une queue. Alternative :
+  proposer la queue avec la notice d'écart (fausse : la valeur égale le calcul). Coût : « Page 3 100.00 » avec un
+  calcul de 100.00 demande un choix à l'utilisateur. Réversible.
+- **C-3-29** — Revue de code P2, L9 : un rectificatif dont la version remplacée manque (invariant rompu) :
+  la proposition et le `PUT …/payment` rendent `409 VAT_RETURN_SUPERSEDED_MISSING` (`details { vatReturnId }`,
+  `comparaison_de`, quatre locales, § 10 de `docs/api-external.md`) au lieu d'un `500` ; le détail se rend comme
+  avant, et `paymentStatus` y vaut `paid` si `payment_entry_id` est posé (ni échéance ni intérêts). Alternative :
+  champs nuls à la proposition (aucune comparaison sûre à rendre). Réversible.
+
+**Écarts à la fiche** : compteurs et lignes ci-dessus ; C-3-22 (date par la `Lecture`) ; `proposer` reçoit
+les pièces illisibles à part (`illisibles: &[(document_id, raison)]`) pour dire l'absence de PDF et une notice
+par pièce ; `notices_du_montant` rend `(code, params)` (`Avis`) ; le test `tests/services_motif.rs` passe de 24
+à 25 fichiers de `services/` (fichier non nommé par la fiche) ; un fichier frontend touché
+(`vat-refusals.test.ts`, garde des codes `VAT_*` du § 10 : + `VAT_RF_REFERENCE_INVALID`, `VAT_RETURN_PAID`) ;
+`common/tva.rs` reçoit `setup_sur` (un état au dossier des documents propre). Le test pdfium T17 est écrit
+(`qr_decode.rs`, `#[ignore]`) mais **non joué** : aucune `libpdfium.so` sur la station. Gardes du dépôt mises à
+jour au premier gate complet : `vat_returns_ecritures_closes.rs` (site `set_payment_in_tx`),
+`kesh-db/tests/lexique_sondes.rs` (deux modules de test `#[path]`), exemple « 1234.55 » des messages de
+`amountDue` remplacé par « 81.00 » (garde `textes_coherents`, qui le lisait comme un numéro de compte),
+`montant_en_texte` passé par `format_two_decimals` (garde `arrondi_centime_garde`, liste close des précisions).
+*(Annoté le 2026-12-11, revue de code P2, L5 : le « non joué » du test pdfium T17 vaut à la date de ces notes ; T17 a
+été **joué à la remédiation de la revue P1, 1/1 vert** (`e84b3/t17.log`), puis étendu et rejoué à la remédiation P2.)*
+
+**Gates réellement exécutés** (place 1, kesh-mariadb-dev2) :
+
+- `cargo fmt --all -- --check` : vert (dernier commit de code).
+- kesh-core : rouge d'abord (`core-rouge` : 3 erreurs de compilation, tests sans code) ; puis `core-1` et `core-2`
+  : **966/966**.
+- clippy workspace `-D warnings` : `clippy1` et `clippy2` rouges (handler non `Send` → C-3-23 ;
+  `unnecessary_sort_by`), `clippy3` vert ; **`clippy-final` vert** sur l'arbre du dernier commit de code.
+- nextest complète `complet1` : 8921 exécutés, **6 échecs** (quatre gardes du dépôt et deux tests neufs : décompte de
+  traces de T12, identifiant de la pièce en T16) ; corrigés ; ciblée `cible1` (sept binaires, kesh-core compris) :
+  1052/1052 ; **`final` : 8921 exécutés, 8921 passés, 29 ignorés** (arbre du dernier commit de code).
+- Frontend `final` : check, lint-i18n-ownership, **test:unit 507 fichiers / 8925 tests**, build — **verts**
+  (`front1`, lancé avant les derniers correctifs, interrompu après check et lint, verts aussi).
+- E2E Playwright : non lancé (aucun écran ni spec changé).
+- ⚠️ Constat de station : la cible cargo partagée de l'epic (`kesh-targets/e84b`) reprend pour « fraîches » les
+  bibliothèques compilées depuis un **autre** worktree (dep-info relatif, mtimes plus anciens) : `mut-http-a` et
+  `-a2` ont compilé kesh-db et kesh-api d'une autre story (`set_payment_in_tx` introuvable). Contourné par un
+  `touch` des fichiers de la story avant chaque gate ; signalé à l'orchestrateur.
+
+**Mutations jouées** (chacune rouge, puis code rétabli à l'octet, `git diff` vide) :
+
+- kesh-core : M1 (`reste == 0` refusé seul) → T2, T8 ; M2 (`00/01/99` admis) → T2 ; M5 (correction comparée au
+  total) → T6, T7 ; M6 (`payable` au lieu de `payable_rounded`) → T6 ; M7 (règle de signe) → T8 ; M8 (pages sans
+  référence lues) → T8 ; M9 (priorité de la QR-facture retirée) → **survivait**, test T8 renforcé (QR-facture
+  hors montant calculé, `ccc740e3b`), puis rouge ; M12 (blancs Unicode) → T1 ; M14 (`>=`) → T19 ; M16 (échéance
+  d'une concordance) → T19 ; M19 (remboursement à l'échéance de la période) → T19 ; M20 (`nothing_due` retiré) → T19.
+- HTTP (`mut-http-a3`, quatre mutations disjointes d'un même run, chacune sur son test) : M3 (garde « payé » de la
+  route retirée) → T12 (`OPTIMISTIC_LOCK_CONFLICT` au lieu de `VAT_RETURN_PAID`) ; M10 (`previous` omis) → T11 ;
+  M11 (écriture aux valeurs identiques) → T15 ; M18 (horloge système au détail) → T20 et sept tests de
+  `date_du_jour_garde`. `mut-http-m13` : M13 (borne de 10¹⁵ retirée) → T12 (`DATA_LENGTH_OR_RANGE`).
+- Non jouées : M4 (brouillon admis : la défense de l'`UPDATE` rend alors `OPTIMISTIC_LOCK_CONFLICT`, T12 attend
+  `VAT_RETURN_NOT_FILED` — rouge par construction, non exécuté faute de place de gate), M15 et M17 (couvertes par
+  les assertions directes de T19 : 28.02.2027, `paid` après l'échéance), M3 complète (route **et** `UPDATE`).
+
 ### File List
+
+Neufs :
+- `crates/kesh-core/src/types/mod97.rs`
+- `crates/kesh-core/src/types/creditor_reference.rs`
+- `crates/kesh-core/src/types/creditor_reference_tests.rs`
+- `crates/kesh-core/src/accounting/vat_payment.rs`
+- `crates/kesh-core/src/accounting/vat_payment_tests.rs`
+- `crates/kesh-api/src/services/paiement_tva.rs`
+- `crates/kesh-db/tests/vat_returns_payment.rs`
+- `crates/kesh-api/tests/vat_return_payment_e2e.rs`
+
+Modifiés :
+- `crates/kesh-core/src/types/mod.rs`, `crates/kesh-core/src/types/iban.rs`, `crates/kesh-core/src/accounting/mod.rs`
+- `crates/kesh-db/src/repositories/vat_returns.rs`, `crates/kesh-db/src/entities/vat_return.rs`
+- `crates/kesh-db/tests/lexique_sondes.rs`
+- `crates/kesh-api/src/qr_decode.rs`, `crates/kesh-api/src/errors.rs`, `crates/kesh-api/src/lib.rs`,
+  `crates/kesh-api/src/audit_labels.rs`, `crates/kesh-api/src/routes/vat_returns.rs`,
+  `crates/kesh-api/src/services/mod.rs`, `crates/kesh-api/src/services/depots_tva.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`, `crates/kesh-api/tests/services_motif.rs`,
+  `crates/kesh-api/tests/vat_returns_ecritures_closes.rs`, `crates/kesh-api/tests/common/tva.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs`
+- `frontend/src/lib/features/journal-entries/vat-refusals.test.ts`
+- `docs/api-external.md`, `docs/manual/fr/chapitres/administration/securite.tex`
+- `_bmad-output/implementation-artifacts/tva4b-3-reference-rf-montant-serveur.md`
 
 ## Change Log
 
@@ -946,3 +1104,97 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   cinq compteurs de `crates/kesh-api/tests/audit_route_registry.rs` (`traced`, total, `LIB_ROUTES.len()`,
   `sans_ecriture`, `tout.len()`) et les deux phrases de `securite.tex:107`, ligne lue citée au Change Log.** Statut
   `ready-for-dev`.
+
+- 2026-12-11 — **Développement** (agent de l'epic, modèle A, `bmad-dev-story`, mode non interactif). Étape 0 faite,
+  lignes lues citées au Dev Agent Record (**condition de clôture tenue** : les cinq compteurs de
+  `audit_route_registry.rs` recomptés à la source — 194/185/199/158/199 relus, 195/186/200/159/200 écrits, verts à
+  la garde — et `securite.tex:107` à 186/195). Tests d'abord (kesh-core rouge à la compilation, puis vert),
+  code, docs ; choix C-3-22 à C-3-26 ; mutations jouées (Completion Notes). Gates réels au Dev Agent Record.
+  Statut `review`.
+
+- 2026-12-11 — **Revue de code P1** (passe complète, modèle A ; remédiation par l'agent de l'epic). Rapport :
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW** — rien de rejeté, rien renvoyé en issue par cette passe ; chaque
+  prémisse vérifiée au code avant correction.
+  - **M1** (T17 non joué, T8 cochée) : T17 joué avec la `libpdfium.so` extraite de l'image publiée
+    (`LD_LIBRARY_PATH`, `--run-ignored only`, place 2) : **1/1 vert** (journal `e84b3/t17.log`) — le texte réel
+    de pdfium donne la référence et le montant proposés. La case T8 est désormais vraie. La CI n'a toujours pas
+    libpdfium (issue déjà au registre de l'orchestrateur).
+  - **L1** : `proposer` n'émet plus `VAT_RF_REFERENCE_MISSING` quand la référence est `ambiguous` (seulement si
+    elle est `not_found`) ; test T8 complété (`t8_deux_references_ambigues`) et `t8_reference_absente_signalee`.
+  - **L2** : un montant groupé par des **espaces ordinaires** rend aussi la lecture nue de son dernier groupe
+    (« Page 3 100.00 » → 3100.00 et 100.00), donc `ambiguous` sauf égalité au montant calculé ; les séparateurs
+    `'`, `’`, U+00A0, U+202F restent univoques. Tests T5 (« 3 100.00 », « 1 234,55 », « 1 234 567.00 ») et
+    `t8_espace_groupe_ambigu_sauf_egalite`. Écart à la lettre de T5 de la fiche (« 1 234,55 » → un seul
+    montant) : assumé, la fiche n'est pas réécrite.
+  - **L3** : `trouver_dans` reprend la recherche juste après chaque `RF` (et non après les groupes lus) : une
+    seconde référence collée sur la ligne est rendue → `ambiguous`. Tests `t4_deux_references_collees_sur_une_ligne`
+    et `t8_deux_references_sur_une_ligne_ambigues`.
+  - **L4** : message de `VAT_PAYMENT_DOCUMENT_UNREADABLE` lisible par raison (sélecteur Fluent sur `$reason`, quatre
+    locales ; défaut français `paiement_tva::raison_lisible`), jamais le code brut ; clé inscrite à
+    `SELECTEURS_RESOLUS_COTE_SERVEUR` (`kesh-i18n/src/loader.rs`, le message est résolu côté serveur, aucun écran
+    ne lit la clé) ; T16 vérifie le message pour `pdf_unreadable` et `gone`.
+  - **L5** : phrase du Dev Agent Record qui renvoyait à une issue « ci-dessous » absente, corrigée (issue au
+    registre de l'orchestrateur).
+  - **L6** : détecteur d'écrivains de T10 normalisé (blancs réduits, continuation `\` + saut de ligne, accents
+    graves retirés) ; sonde `t10_sonde_negative_blancs_et_accents_graves`.
+  - **L7** : le détail d'un rectificatif dont la version remplacée manque rend l'échéance et le statut à `null`
+    au lieu d'un `500` (tolérance de `delta_du_depot`) ; T13 complété. **Mutation jouée** : sans le correctif,
+    T13 rougit (`500`, journal `e84b3/mut-L7.log`).
+  - Propagation grepée : `docs/api-external.md` (deux références sur une ligne, groupement par espaces, notice
+    absente si `ambiguous`, `null` du rectificatif sans remplacée) ; aucun manuel concerné.
+  - **Gates réellement passés** (place 2, kesh-mariadb-dev4) : `cargo fmt --check` vert ; clippy workspace
+    `-D warnings` vert (`clippy-p1`) ; kesh-core **970/970** (`core-p1`) ; nextest complète `review-p1` : 8926,
+    **1 échec** (garde `no_new_select_expression_reaches_the_frontend_dictionary`, sélecteur neuf de L4 non
+    inscrit) → inscrit, kesh-i18n 43/43 (`i18n-p1`), puis nextest complète **`review-p1-final` : 8926 exécutés,
+    8926 passés, 29 ignorés** ; frontend `review-p1` : check (0 erreur), lint-i18n-ownership, test:unit
+    **507 fichiers / 8925 tests**, build — verts. E2E : non lancé (aucun écran changé).
+- 2026-12-12 — **Revue de code P2** (passe complète ; remédiation par l'agent de l'epic). Rapport :
+  `e84b3`/`tva4b-3-review-p2.md` du dossier des journaux. **Décompte : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 10 LOW.**
+  - **Corrigés dans la story (L1 à L9)** : L1 et L5 (annotations datées d'AC-16, T5 et des Completion Notes ; choix
+    C-3-27, C-3-28, C-3-29) ; L2 (queue d'un groupe commençant par `0` non émise, `vat_payment.rs`) ; L3 (l'égalité
+    au calcul ne départage pas en faveur d'une queue seule) ; L4 (T17 étendu : apostrophe, blanc, U+00A0, U+202F) ;
+    L6 (test de résolution de la notice de pièce illisible, kesh-i18n) ; L7 (« gelesen » en de-CH, it-CH au
+    « voi », cinq clés) ; L8 (détecteur T10 élargi : `INSERT IGNORE`, `REPLACE`, `UPDATE IGNORE/LOW_PRIORITY`,
+    `UPDATE … JOIN`, `ON DUPLICATE KEY UPDATE`, avec sonde négative) ; L9 (`409 VAT_RETURN_SUPERSEDED_MISSING`
+    à la proposition et au `PUT`, quatre locales, `docs/api-external.md`, `vat-refusals.test.ts`, test dans T13).
+  - **L10** : au registre de l'orchestrateur (entrée 8), aucune issue nouvelle.
+  - **Gates réellement passés** (commit `44816366c` pour le code ; place 2, kesh-mariadb-dev4) : `cargo fmt --check`
+    vert ; clippy workspace `-D warnings` vert (`e84b3/clippy-p2.log`) ; **nextest complète 8928 exécutés, 8928
+    passés, 29 ignorés** (`e84b3/review-p2.log`) ; **T17 rejoué (pdfium, `--run-ignored only`) : 1/1 vert, U+202F
+    compris** (`e84b3/t17-p2.log`) ; frontend `review-p2` : check (0 erreur), lint-i18n-ownership, test:unit
+    **507 fichiers / 8925 tests**, build — verts (`e84b3/review-p2/`). E2E : non lancé (aucun écran changé).
+  - **Méthode** : quelques fichiers sources volumineux ont été édités par script Python ou `sed` plutôt que par
+    l'outil d'édition ; la liste nominative n'a pas été consignée à l'époque. Fichiers de code touchés par le lot
+    (donc à relire intégralement par la passe ciblée) : `crates/kesh-api/src/errors.rs`, `qr_decode.rs`,
+    `services/depots_tva.rs`, `services/paiement_tva.rs`, `crates/kesh-db/tests/vat_returns_payment.rs`,
+    `crates/kesh-api/tests/vat_return_payment_e2e.rs`, `crates/kesh-core/src/accounting/vat_payment.rs` et
+    `vat_payment_tests.rs`, `crates/kesh-i18n/src/loader.rs` et les quatre `messages.ftl`.
+- 2026-12-12 — **Revue de code P3** (passe complète, modèle A ; remédiation par l'agent de l'epic). Rapport :
+  `tva4b-3-review-p3.md` à la racine du dossier des journaux de l'epic (le chemin de l'entrée P2 ci-dessus,
+  `e84b3`/`tva4b-3-review-p2.md`, était inexact : le rapport P2 est lui aussi à la racine). **Décompte : 0 CRITICAL /
+  0 HIGH / 2 MEDIUM / 5 LOW.**
+  - **Corrigés** : M1 (T17 n'exerçait pas U+00A0 ni U+202F — la police intégrée les supprime à l'écriture ; variantes
+    retirées, assertion que le texte extrait contient le séparateur de chaque variante gardée, doc-comment corrigé ;
+    les blancs insécables restent couverts par `t5_montants_du_texte` et le test L4 de `vat_payment_tests.rs` ;
+    **annotation de l'entrée P2 : « U+202F compris » n'était pas exercé, le L4 de la P2 n'était pas fermé pour les
+    insécables par T17**) ; M2 (détecteur T10 : la clause `UPDATE` ne s'arrête plus au premier `"` — cible cherchée
+    dans une fenêtre de 240 octets avant le mot `set`, clause jusqu'au `where` ; quatre sondes à littéraux multiples
+    ajoutées, dont `QueryBuilder::new("UPDATE vat_returns SET ")` + `push("amount_due = ?")`, qui rougiraient avec la
+    version de `44816366c`) ; L1 (doc-comments remis au-dessus de leur test, `loader.rs`) ; L2 (journaux `fmt-p3.log`
+    et `clippy-p3.log` sur l'arbre final, chemin du rapport P2 corrigé ci-dessus) ; L3 (`loader.rs` ajouté à la File
+    List) ; L4 (de-CH « ausgewertet »).
+  - **Renvoyé** : L5 (report de C-3-29 et de `VAT_RETURN_SUPERSEDED_MISSING` au registre et au fichier d'epic : à
+    l'orchestrateur, à la fusion). Aucun rejet ; aucune issue nouvelle.
+  - **Gates réellement passés** : `cargo fmt --all -- --check` vert (`e84b3/fmt-p3.log`) ; clippy workspace
+    `-D warnings` vert (`e84b3/clippy-p3.log`) ; nextest complète `review-p3` (place 2) : **8928 exécutés, 8928
+    passés, 29 ignorés** ; T17 rejoué sous pdfium (`--run-ignored only`) : **1/1 vert** (`e84b3/t17-p3.log`) ;
+    frontend `review-p3` : check, lint-i18n-ownership, test:unit, build — `rc=0`. E2E : non lancé (aucun écran changé).
+  - **Méthode** : code édité par l'outil d'édition uniquement.
+- 2026-12-12 — **Revue de code P4** (passe ciblée sur `04b71524a..1cd1c7754`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW —
+  **boucle close** (aucun finding au-dessus de LOW). L1 et L3 (bornes du détecteur T10 : 240 octets entre `UPDATE` et
+  `SET` ; `ON DUPLICATE KEY UPDATE` dans un littéral distinct ; aucun site réel touché) renvoyés en issue
+  (registre de l'orchestrateur, entrée 11, texte prêt, non ouvert). L2, annotation de l'orchestrateur sur l'entrée
+  « Revue de code P2 » : « U+202F compris » y est inexact — T17 n'exerce pas les blancs insécables (police WinAnsi,
+  revue P3, M1), couverts par `t5_montants_du_texte` ; et « le test L4 » désigne un bloc de ce même test. Tendance de la
+  revue : P1 complète (modèle A) 0/0/1/7 → P2 complète (modèle B) 0/0/0/10 → P3 complète du diff de remédiation
+  (modèle A) 0/0/2/5 → P4 ciblée 0/0/0/3. Statut `done`.

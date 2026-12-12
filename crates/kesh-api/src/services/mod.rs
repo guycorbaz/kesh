@@ -398,6 +398,16 @@
 //! la connexion de l'appelant et n'en ouvre aucune ; la création de l'écriture,
 //! sa contre-passation, l'audit et le commit restent au handler
 //! (`routes/vat_returns.rs`). Jamais servi au MCP.
+//!
+//! # La référence RF et le montant à payer — Story tva4b-3
+//!
+//! `paiement_tva::proposition_du_paiement` : la proposition lue des pièces
+//! `portal_pdf` du décompte, sur la `Lecture`, sans écriture ni trace (R1 à
+//! R3 ; le lecteur du PDF est injecté, pdfium en production, dans un
+//! `spawn_blocking`). La confirmation (`PUT …/payment`) écrit dans la route,
+//! avec son audit, comme les autres gestes d'un décompte ; ce module lui donne
+//! la lecture du corps, la comparaison et les avertissements. Jamais servi au
+//! MCP.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
@@ -414,6 +424,7 @@ pub mod exercices;
 pub mod factures;
 pub mod factures_fournisseur;
 pub mod formulaire_tva;
+pub mod paiement_tva;
 pub mod pieces;
 pub mod plan_comptable;
 pub mod poignees;
