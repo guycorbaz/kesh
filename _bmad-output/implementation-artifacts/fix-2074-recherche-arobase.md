@@ -73,7 +73,7 @@ vide). Le site 5 de l'inventaire de l'issue (« journal_entries ») est donc un 
 | # | Site | Ce qui est faux | Traitement |
 |---|---|---|---|
 | 8 | `frontend/src/lib/features/contacts/duplicate-probe.ts:49-52` (`BOOLEAN_FT_OPERATORS`, regex miroir ; `:69` « les dix opérateurs » ; usage `:78`) ; consommé par `routes/(app)/contacts/+page.svelte:28`, `SupplierCreatePanel.svelte:29`, `supplier-proposals.ts:27,172` | liste miroir de dix caractères, commentaire « miroir de `search.rs:41` » | **mise à jour** : `/[+\-><()~*"\\@%]/g` (12), commentaires « douze » ; cas vitest ajoutés dans `duplicate-probe.test.ts` (`describe('normalizeTerm'`, `it.each` de `:57-63`) |
-| 9 | `docs/search-patterns.md:64` (« versions 11.x »), `:66` (« **10 caractères opérateurs supprimés** » : faux aussi depuis #314, ils sont remplacés), `:70-71` (liste « PRÉSERVÉS » : `@` en `:70`, `%` en `:71`), `:16` (« Le `@` et le `.` sont des séparateurs FULLTEXT »), `:39-41` (« Pas de suffix wildcard », périmé) | doc de référence des contributeurs | réécrite : 12 caractères **remplacés par une espace**, ni `@` ni `%` préservés, MariaDB 10.11 |
+| 9 | `docs/search-patterns.md:64` (« versions 11.x »), `:66` (« **10 caractères opérateurs supprimés** » : faux aussi depuis #314, ils sont remplacés), `:70-71` (liste « PRÉSERVÉS » : `@` en `:70`, `%` en `:71`), `:16` (« Le `@` et le `.` sont des séparateurs FULLTEXT »), `:39-41` (titre seul à renommer en « pas de joker en tête de mot ni de recherche au milieu d'un mot » ; le contenu reste exact) | doc de référence des contributeurs | réécrite : 12 caractères **remplacés par une espace**, ni `@` ni `%` préservés, MariaDB 10.11 |
 
 Les numéros de ligne sont ceux de `0ebc8d919` relus au code sur la tête de branche (`grep -nF`) et se recontrôlent à
 l'étape 0.
@@ -159,14 +159,15 @@ l'étape 0.
   préservés ; le nombre d'opérateurs (« 10 », « dix ») devient **12 partout**, et « MariaDB 11.x » devient
   « MariaDB 10.11 (production) ». Sites (lignes relues au code, passe P2, L-3) :
   - `search.rs` : `:31`, `:38-40`, `:49-54`, `:59-63`, `:82` (« strip-list »), `:194`, `:234-236` (test `@` à réécrire),
-    `:283` (« strip-list », 10) et `:287` (assertion `%`), `:307` (« strip-list ») ;
+    `:283-286` (« strip-list », 10, et assertions `%`), `:307` (« strip-list ») ;
   - `contacts.rs:1341` (« strip-list », 10) et `:1435-1437` (« dix opérateurs ») ;
   - `journal_entries.rs:5704` (« strip-list », 10), **`:5772`** (« le `%` est un non-token côté InnoDB ») et **`:5786`**
     (message d'assertion « le `%` doit être traité comme non-token par InnoDB FULLTEXT… ») : faux après le correctif, le
     `%` étant remplacé par le helper ; l'assertion elle-même ne change pas ;
   - `frontend/.../contacts/duplicate-probe.ts:49-52,69` ;
-  - `docs/search-patterns.md` : `:16` (« Le `@` et le `.` sont des séparateurs FULLTEXT », faux pour `@`), `:39-41`
-    (« Pas de suffix wildcard », périmé : le dépôt ajoute `*`), `:64` (11.x), `:66` (« 10 caractères… supprimés »), `:70`
+  - `docs/search-patterns.md` : `:16` (« Le `@` et le `.` sont des séparateurs FULLTEXT », faux pour `@`), `:39`
+    (**titre seul** à renommer : « pas de joker en tête de mot ni de recherche au milieu d'un mot » ; le contenu de
+    `:39-41` reste exact et se garde, passe P3, L-3), `:64` (11.x), `:66` (« 10 caractères… supprimés »), `:70`
     (`@` préservé), `:71` (`%` ignoré par le tokenizer) ;
   - `docs/api-external.md:1023` : recopie la liste des opérateurs (`+ - * " ~ @ < > ( )`, `%`, `_`, `\`) ; **sans
     changement**, exacte après le correctif, mais à relire et à consigner.
@@ -180,7 +181,7 @@ l'étape 0.
   prend pour des espaces (dans les noms, libellés et descriptions) et lesquels elle cherche tels quels (e-mail, numéros,
   conditions de paiement), ce que fait une recherche par adresse, et que **la recherche d'un nom retrouve aussi les fiches
   qui contiennent l'un des mots du terme** ;
-  il ne se contredit plus sur le joker `*` (voir tâche « manuel » : cinq chapitres nommés, deux phrases réécrites). Les
+  il ne se contredit plus sur le joker `*` (voir tâche « manuel » : six lieux dans quatre chapitres nommés, deux phrases réécrites). Les
   traductions DE/IT/EN, s'il en existe un chapitre, attendent (CLAUDE.md : « viendront plus tard »).
 - **AC-9** Le miroir frontend `normalizeTerm` remplace aussi « @ » et « % » par une espace (`a@b` → `a b`, `100%` →
   `100`, `@` → ``) ; `npm run check` et `npm run test:unit` verts.
@@ -190,6 +191,11 @@ l'étape 0.
 - [ ] **0.** Recontrôler les lignes de l'inventaire sur la tête de branche ; relancer la sonde de l'erreur (MariaDB de
       dev, base `kesh_fix2074` ou la base du test) ; **vérifier la tokenisation de « @ » et de « . »** par une sonde
       `MATCH(name) AGAINST('exemple*' …)` sur un nom `test exemple.ch`.
+- [ ] **0 bis.** **Sonde du préfixe court** (passe P3, L-9) : sur un nom `Marcel`, `AGAINST('M*' IN BOOLEAN MODE)`,
+      `AGAINST('Ma*' …)` et `AGAINST('Mar*' …)` ; noter pour chacun trouvé / non trouvé. Selon le résultat, écrire au
+      manuel (`carnet-d-adresses.tex:69`, `ecritures-comptables.tex:420`) le **comportement exact** : « le début du
+      dernier mot suffit, dès N lettres » ; ajouter au test d'intégration des contacts un cas par longueur sondée. Tant
+      que la sonde n'a pas tourné, la fiche n'affirme rien sur le préfixe de une ou deux lettres.
 - [ ] **1.** `search.rs` : `'@'` et `'%'` dans `BOOLEAN_FT_OPERATORS` (12) ; réécrire la doc (`:31`, `:38-40`, `:49-54`,
       `:59-63`) : la liste des caractères remplacés devient `+ - > < ( ) ~ * " \ @ %` ; **ne laisser aucune mention**
       « @ préservé » ni « % préservé » ; écrire « MariaDB 10.11 (production) » à la place de « 11.x ». Motif d'une
@@ -226,7 +232,11 @@ l'étape 0.
         `testeur.zeta@autre.ch`** (passe P2, M-2) : son e-mail contient `test` mais pas `test@`, et son nom ne partage
         aucun mot avec les termes. `test@exemple.ch` et `test@` : cible **présente**, les deux témoins **absents** ;
         `@exemple.ch` : cible présente, les deux témoins absents (`exemple.ch` n'est dans aucun e-mail témoin) ; `@` : cible
-        présente (`LIKE '%@%'`) ; `%` et `%%` : `Ok`, témoin décidé par le bras `LIKE` (relu à l'étape 0). Factures,
+        présente (`LIKE '%@%'`) ; `%` et `%%` : `Ok` et **liste vide, affirmée** (`items.is_empty()`), chez les contacts, les articles et le journal : le
+        terme nettoyé est vide, le bras `LIKE` reçoit `'%\%%'` et `'%\%\%%'` (`contacts.rs:204-211`), et aucun e-mail ni numéro
+        semé ne porte « % » (articles et journal : `AND FALSE`). **Pourquoi** (passe P3, L-2) : la mutation « `escape_like`
+        n'échappe plus `%` » donnerait `LIKE '%%%'`, qui ramène tout ; seule cette assertion de liste vide la tue chez les
+        contacts (chez les factures, `payment_terms` « 2 % escompte » la tue déjà). Factures,
         articles, journal : au moins **une ligne semée** (un article, une écriture, une facture sans « @ ») et, pour `@`
         seul, `items.is_empty()` **affirmé** (jamais « souvent vide ») ; factures : une facture dont les conditions de
         paiement portent « 2 % escompte » est **trouvée** par `%` (`payment_terms LIKE`), les autres non. Rapprochement
@@ -246,7 +256,7 @@ l'étape 0.
 - [ ] **4 bis.** Frontend, `features/contacts` : `duplicate-probe.ts:49-52,69` — regex `/[+\-><()~*"\\@%]/g`, commentaires
       « douze » ; dans `duplicate-probe.test.ts`, le `it.each` de `normalizeTerm` (`:57-63`) gagne `['a@b', 'a b']`,
       `['100%', '100']`, `['@', '']` ; mutation notée dans le test comme les autres (« retirer `@` du miroir »).
-- [ ] **4 ter.** `docs/search-patterns.md:16,39-41,64,66,70-71` réécrit (site 9) ; `docs/api-external.md:1023` relu, sans changement.
+- [ ] **4 ter.** `docs/search-patterns.md:16,39 (titre seul),64,66,70-71` réécrit (site 9) ; `docs/api-external.md:1023` relu, sans changement.
 - [ ] **5.** **Manuel** (tâche « manuel » ci-dessous).
 - [ ] **6.** Notes de version (ci-dessous). `CHANGELOG.md` n'est pas écrit dans la story (assemblé à l'intégration).
 - [ ] **7.** Mutations (voir ci-dessous). Gate ciblé en cours de boucle ; gate complet au dernier commit de code
@@ -269,7 +279,7 @@ un test nommé.
 | remplacer `'@'` par la **suppression** au lieu de l'espace (`a@b` → `ab`) | test unitaire AC-1 (`a b`) |
 | retirer `'@'` de la liste mais le laisser dans un seul appelant (contourner par `replace` locale dans `contacts.rs`) | test d'intégration des autres dépôts |
 | retirer la branche `LIKE` de l'e-mail dans `contacts.rs` | test contact cible trouvé par son e-mail : son nom ne partage aucun mot avec l'e-mail, donc seul le `LIKE` le retrouve → **rouge** |
-| `escape_like` appliqué à l'e-mail avec le terme nettoyé et non brut | test `test@` : avec la mutation, le bras devient `email LIKE '%test%'`, qui retrouve encore la cible **mais aussi** le second témoin `testeur.zeta@autre.ch` (il contient `test`, pas `test@`), affirmé **absent** → **rouge**. Sans ce témoin le test restait vert (passe P2, M-2) ; même schéma pour `@exemple.ch` / `exemple.ch` |
+| `escape_like` appliqué à l'e-mail avec le terme nettoyé et non brut | test `test@` : avec la mutation, le bras devient `email LIKE '%test%'`, qui retrouve encore la cible **mais aussi** le second témoin `testeur.zeta@autre.ch` (il contient `test`, pas `test@`), affirmé **absent** → **rouge**. Sans ce témoin le test restait vert (passe P2, M-2). `@exemple.ch` ne tue pas cette mutation (aucun témoin ne contient `exemple.ch` sans `@exemple.ch`) : c'est `test@` qui la tue (passe P3, L-1) |
 | remplacer `AND FALSE` par la suppression de la clause (`products`, `journal_entries`) | test `@` seul : une ligne est semée et `items.is_empty()` est affirmé → **rouge** (tout le catalogue ressort) |
 | faire échouer le test E2E : ne plus passer `search` au dépôt | test E2E de la route : sans filtre, le contact **témoin** ressort alors qu'il est affirmé absent → **rouge** (la seule présence du contact cible serait vraie sans filtre) |
 | retirer `@` ou `%` de la regex de `duplicate-probe.ts` | cas vitest `['a@b', 'a b']`, `['100%', '100']` |
@@ -293,7 +303,11 @@ CLAUDE.md : toute règle visible s'écrit au manuel. **Constat** (grep de `docs/
 la liste des caractères remplacés, donc **retiré** de ce que tape l'utilisateur ; puis le dépôt **ajoute lui-même** un `*`
 à la fin du terme nettoyé (`format!("{escaped}*")`, `contacts.rs:213`, `journal_entries.rs:1393`). Résultat : le **début
 du dernier mot suffit** (`Marc` trouve `Marcel`, `Marcus`, `Marchand`), les mots précédents se cherchent entiers, et taper
-`*` soi-même est inutile : Kesh le prend pour une espace. Les deux phrases du manuel se **réécrivent** donc, elles ne se
+`*` soi-même est inutile : Kesh le prend pour une espace. **Borne non prouvée** (passe P3, L-9) : « le début du dernier
+mot suffit » n'est établi que pour un préfixe d'au moins trois lettres ; le manuel dit ailleurs que les mots de moins de
+trois lettres ne sont pas cherchés (`factures-fournisseurs-et-paiements.tex:1060`, `search-patterns.md:30-33`,
+`MIN_TOKEN_LENGTH = 3`). Un préfixe d'une ou deux lettres (`Ma*`) reste **à sonder au développement** (tâche 0) ; la phrase
+du manuel s'écrit selon le résultat, sans rien affirmer d'avance. Les deux phrases du manuel se **réécrivent** donc, elles ne se
 complètent pas.
 
 À écrire, **fichier par fichier** (une seule règle, dite une fois par chapitre, FR) :
@@ -301,15 +315,22 @@ complètent pas.
 1. **Contacts : `carnet-d-adresses.tex:69`** (sous-section « Recherche de contacts »). Remplacer « Le wildcard `*` est
    supporté en suffixe du nom » par : *le début du dernier mot suffit (« Marc » trouve « Marcel ») ; **dans le nom,
    les signes `+ - > < ( ) ~ * " \ @ %` séparent les mots** (Kesh les prend pour des espaces) ; **dans l'adresse
-   e-mail, le numéro de client et le numéro IDE, la recherche prend le texte tel quel**, signes compris (`dupont@`,
-   `exemple.ch`, `CLI-2026-00042` se retrouvent en entier ou par fragment)*. Et la règle visible (M-4) : *la recherche
+   e-mail et le numéro de client, la recherche prend le texte tel quel**, signes compris (`dupont@`, `exemple.ch`,
+   `CLI-2026-00042` se retrouvent en entier ou par fragment) ; **le numéro IDE se cherche sans ses séparateurs**
+   (`CHE109322551`, jamais `CHE-109.322.551`), comme le dit déjà l'encadré de `carnet-d-adresses.tex:73-78`, qui reste
+   inchangé (passe P3, M-1 : la colonne est stockée normalisée alors que le `LIKE` porte sur le terme brut,
+   `contacts.rs:191-196` : « la forme imprimée sur une facture (`CHE-109.322.551`) ne remonte donc RIEN »)*. Et la règle visible (M-4) : *la recherche
    d'un nom retrouve aussi les fiches qui contiennent l'un des mots du terme : une adresse e-mail ramène aussi les
    contacts dont le nom contient un de ses mots*. Lu au code : `contacts.rs:214-223`.
 2. **Écritures du journal : `ecritures-comptables.tex:420`** (`keshtip` de « Recherche d'écritures »). Remplacer « ajoutez
    `*` » par : *le début du dernier mot suffit (`Marc` trouve `Marcel`, `Marcus`, `Marchand`) ; il est inutile d'ajouter
-   `*`, et dans la description les signes `+ - > < ( ) ~ * " \ @ %` séparent les mots* ; une recherche retrouve aussi
-   les écritures dont la description contient l'un des mots du terme (colonne unique, en plein texte :
-   `journal_entries.rs:1394`).
+   `*`, et dans le libellé les signes `+ - > < ( ) ~ * " \ @ %` séparent les mots* ; une recherche retrouve aussi
+   les écritures dont le libellé contient l'un des mots du terme (colonne unique, par mots :
+   `journal_entries.rs:1394`). « Libellé » est le mot de l'écran (`fr-CH` 453) et du manuel (`ecritures-comptables.tex:399`),
+   non « description » (passe P3, L-6). Les deux phrases voisines qui parlent de « recherche full-text » et d'« index
+   MariaDB FULLTEXT » (`ecritures-comptables.tex:399,420`) se réécrivent dans le même geste : « par mots ».
+   Même remplacement de « l'index FULLTEXT MariaDB sur le nom » dans `carnet-d-adresses.tex:69`. Pour la liste des
+   factures, suivre la forme du chapitre : `\keshregles`, une puce, une règle, avec son `% Rnnn`.
 3. **Factures clients, liste : `facturation.tex`**, sous-section « La facture et ses états » (`:8-55`, liste des règles
    visibles, à la suite des puces de la liste des factures, `:36-52`) : une puce de renvoi (la recherche de la liste lit le
    nom du client, le numéro de facture et les conditions de paiement ; **dans le nom du client les signes séparent les
@@ -325,8 +346,17 @@ complètent pas.
    (`reconciliation_group_candidates.rs:137-141`, `:151-157`). **Si un mot du terme compte au moins trois caractères**, le
    nom du tiers se cherche par mots (ces signes séparent les mots) et la recherche retrouve aussi les factures dont le
    tiers contient l'un des mots. **Si aucun mot n'a trois caractères** (« BL SA », « % »), le nom se cherche **tel quel,
-   en fragment**, signes compris, sans recherche par mots. Dans les deux cas, les numéros de facture et références se
-   cherchent tels quels.
+   en fragment**, signes compris, sans recherche par mots. Dans les deux cas, **le numéro de la facture** se cherche tel
+   quel ; **pour une facture fournisseur seulement**, le numéro interne, celui du fournisseur et la référence du paiement
+   aussi (`reconciliation_group_candidates.rs:159-165` : `CandidateFamily::Client => &["i.invoice_number"]`). Une
+   facture client ne se cherche donc pas par sa référence de paiement ; la puce actuelle (`:191`, « … ou la référence du
+   paiement ») est une promesse fausse, retirée dans la story (CLAUDE.md, décision du 2026-12-05), sans issue. La
+   recherche de la QRR au rapprochement automatique relève de l'issue #2076, citée ici et **non traitée**.
+
+**LaTeX des signes** (passe P3, L-8) : la liste des douze signes s'écrit
+`\texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%}` (`~` serait une espace insécable, `\` et `%` mangeraient
+la ligne). Au contrôle, le `pdftotext` aplati doit montrer **les douze signes, dans l'ordre**, comptés un à un, et non
+un seul `grep -o` de la règle.
 
 Plus de « à placer par le développement » : les six lieux sont fixés ; seule la ligne exacte se relit à l'étape 5.
 **PDF** : régénérés à la release, non commités ici. **Contrôles** : `grep -c` de la règle dans chaque `.tex` ci-dessus ;
@@ -341,7 +371,8 @@ puis `grep -o` de « wildcard », « ajoutez » et de la règle) est relu **cont
   « % », ne rend plus d'erreur dans les contacts, les factures (liste, échéancier et export CSV), les articles, le
   journal et le rapprochement ; elle retrouve le contact par son adresse. Dans les noms, libellés et descriptions
   cherchés, les signes `+ - > < ( ) ~ * " \ @ %` séparent les mots ; l'adresse e-mail, les numéros et les conditions de
-  paiement se cherchent tels quels ([#2074](https://github.com/guycorbaz/kesh/issues/2074)).
+  paiement se cherchent, en règle générale, tels quels ; le numéro IDE se cherche sans ses séparateurs
+  ([#2074](https://github.com/guycorbaz/kesh/issues/2074)).
 
 ## Angles morts assumés (cas rares : écrits, non codés — décision de Guy du 2026-12-04)
 
@@ -408,3 +439,13 @@ relève de l'issue existante #315. La garde T2 est retenue, et part du symptôme
   70-71`, `api-external.md:1023` sans changement) ; « strip-list » recompté : 5 occurrences. L-4 : tâche 3 précisée,
   `%%%` (résultat `[]`) et `alpha@x.ch` (résultat `[f, pct]`) ajoutés à `special_characters_neither_leak_nor_fail`.
   L-5 : statut inchangé.
+- 2026-12-12 — remédiation de la validation P3 (Opus, contexte frais ; 0 CRITICAL, 0 HIGH, 1 MEDIUM, 9 LOW ; tendance
+  P1 → P3 : 0/1/5/3 → 0/0/2/5 → 0/0/1/9). Fiche seule, aucun code. M-1 : le numéro IDE sort de la phrase « tel quel » et se
+  dit « sans ses séparateurs », en accord avec l'encadré `carnet-d-adresses.tex:73-78` (`contacts.rs:191-196`). L-1 :
+  demi-phrase `@exemple.ch` retirée. L-2 : `%` et `%%` affirmés en liste vide chez les contacts, articles et journal,
+  avec la mutation `escape_like` qui en meurt. L-3 : `search-patterns.md:39` ne change que de titre. L-4 :
+  `search.rs:283-286`. L-5 : six lieux dans quatre chapitres. L-6 : « libellé », « par mots » à la place de
+  « full-text » et « index FULLTEXT ». L-7 : une facture client ne se cherche pas par sa référence de paiement ; #2076
+  cité, non traité ; note de version : « en règle générale ». L-8 : `~`, `\` et `%` protégés en LaTeX. L-9 : borne du
+  préfixe court non prouvée, tâche 0 bis de sonde (1, 2 et 3 lettres). Une passe de plus est due (texte de la fiche
+  seulement : passe ciblée possible) ; le statut reste `ready-for-dev`.
