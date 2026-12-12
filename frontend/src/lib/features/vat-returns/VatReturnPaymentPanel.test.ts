@@ -197,6 +197,15 @@ describe('AC-9 — saisir la référence et le montant', () => {
 		expect(enregistrer().disabled).toBe(false);
 	});
 
+	it('aucun écart calculé à la frappe : un montant lisible ne change aucun texte du panneau (C-5-7, mutation 10)', async () => {
+		rendre();
+		await ouvrirLeFormulaire();
+		const avant = espaces(panneau().textContent);
+		await saisir('vat-return-payment-amount', '338.85');
+		expect(enregistrer().disabled).toBe(false);
+		expect(espaces(panneau().textContent)).toBe(avant);
+	});
+
 	it('rectificatif sans montant confirmé : aucun sens prérempli, Enregistrer inactif tant qu’il n’est pas choisi', async () => {
 		m.read.mockResolvedValue(ouvert({ kind: 'correction', revision: 2 }));
 		rendre();
