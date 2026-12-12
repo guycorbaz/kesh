@@ -60,7 +60,7 @@ In production & HTTPS only, behind a reverse proxy that terminates TLS. Never ex
 
 \fsection{Security and data}
 \begin{tabular}{LW}
-Sign-in & Passwords hashed with Argon2id. Session by short-lived token (15 minutes by default), renewed with rotation; closed after an adjustable inactivity period. \\
+Sign-in & Passwords hashed with Argon2id. Session by short-lived token (15 minutes by default), renewed with rotation; closed after an adjustable inactivity period, or a ``stay signed in'' session with an adjustable absolute deadline (1 to 30 days). \\
 Roles & Administrator, Accountant (enter and view), Viewer (read-only). \\
 API keys & One key per company, read-only or read-write, acting for its creator; only its SHA-256 fingerprint is stored. \\
 Full backup & One \texttt{.keshbackup} file holds the company, the users, the system data and the attached documents (supplier documents, PDFs of issued invoices). Reserved to the administrator, closed to API keys. \\

@@ -268,7 +268,7 @@ Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpa
 \begin{keshvariables}
     KESH\_JWT\_EXPIRY\_MINUTES & \texttt{15} & 1 à 1440 & Durée du jeton d'accès, donc rythme des renouvellements. Elle ne fixe pas la fin de session. % R910 R1009
     \\
-    KESH\_REFRESH\_TOKEN\_MAX\_LIFETIME\_DAYS & \texttt{30} & 1 à 365 & Durée de vie du cookie de renouvellement, reposé à chaque renouvellement. % R911 R1010
+    KESH\_REFRESH\_TOKEN\_MAX\_LIFETIME\_DAYS & \texttt{30} & 1 à 365 & Durée de vie du cookie de renouvellement, reposé à chaque renouvellement. Une session « rester connecté » fait exception : son cookie dure jusqu'à l'échéance absolue réglée dans l'interface (\S\ref{sec:rester-connecte}). % R911 R1010 R1278
     \\
     KESH\_RATE\_LIMIT\_WINDOW\_MINUTES & \texttt{15} & 1 à 1440 & Fenêtre où Kesh compte les échecs de connexion. % R912 R1011
     \\
@@ -281,7 +281,7 @@ Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpa
 \end{keshvariables}
 
 \begin{itemize}
-    \item Aucune durée absolue ne borne la session d'un utilisateur actif. La durée d'inactivité se règle dans l'interface (\S\ref{sec:duree-inactivite}). % R1010 R1009
+    \item Aucune durée absolue ne borne la session ordinaire d'un utilisateur actif ; la session « rester connecté » a la sienne, de 1 à 30 jours (\S\ref{sec:rester-connecte}). La durée d'inactivité se règle dans l'interface (\S\ref{sec:duree-inactivite}). % R1010 R1009
     \item Derrière un proxy, tous les utilisateurs ont la même adresse IP. Le blocage touche alors tout le monde (\S\ref{sec:servir-https}). % R1011
     \item Le limiteur de la récupération du mot de passe est fixe~: cinq demandes en quinze minutes, puis trente minutes de blocage. Aucune variable ne le règle (\S\ref{sec:recovery-smtp}). % R1012
     \item La longueur minimale s'applique à la création d'un utilisateur, au changement de mot de passe, à sa réinitialisation et à l'écran \texttt{/setup}. % R1013

@@ -38,7 +38,7 @@ Kesh utilise un modèle JWT avec rotation de refresh tokens :
 \subsection{Durée d'inactivité de la session}\label{sec:duree-inactivite}
 
 \begin{sloppypar}
-\textbf{Où.} \emph{Administration → Paramètres}, section \emph{Session} (Administrateur seul ; refusé aux clés d'API). De 1 à 1440 minutes (24 heures), \textbf{60 minutes par défaut}. Le changement est tracé au journal d'audit (\emph{Durée d'inactivité de la session modifiée}, avec la valeur d'avant et d'après). Le réglage appartient à l'installation~: une restauration complète ne le restaure pas, celui de l'installation reste en vigueur.
+\textbf{Où.} \emph{Administration → Paramètres}, section \emph{Session} (Administrateur seul ; refusé aux clés d'API). De 1 à 1440 minutes (24 heures), \textbf{60 minutes par défaut}. Le changement est tracé au journal d'audit (\emph{Réglages de session modifiés}, avec les valeurs d'avant et d'après). Le réglage appartient à l'installation~: une restauration complète ne le restaure pas, celui de l'installation reste en vigueur.
 \end{sloppypar}
 
 \begin{sloppypar}
@@ -58,7 +58,33 @@ Kesh utilise un modèle JWT avec rotation de refresh tokens :
 \end{sloppypar}
 
 \begin{sloppypar}
-\textbf{Clients hors navigateur.} C'est l'interface web qui prolonge la session~: elle transmet l'activité au serveur, par une route qui exige le cookie de renouvellement. Un programme qui se connecte par mot de passe et renouvelle son jeton par le corps de la requête ne prolonge donc pas sa session~: elle prend fin à la connexion plus la durée réglée à ce moment-là, quelle que soit son activité. Les intégrations utilisent une clé d'API (\S\ref{sec:api-keys}), que la durée d'inactivité ne concerne pas.
+\textbf{Clients hors navigateur.} C'est l'interface web qui prolonge la session~: elle transmet l'activité au serveur, par une route qui exige le cookie de renouvellement. Un programme qui se connecte par mot de passe et renouvelle son jeton par le corps de la requête ne prolonge donc pas sa session~: elle prend fin à la connexion plus la durée réglée à ce moment-là, quelle que soit son activité. Les intégrations utilisent une clé d'API (\S\ref{sec:api-keys}), que la durée d'inactivité ne concerne pas. La demande « rester connecté » (\S\ref{sec:rester-connecte}) n'y change rien : un client hors navigateur qui la passe obtient une session marquée, qui prend fin à l'échéance absolue, sans battement. % R1277
+\end{sloppypar}
+
+\subsection{Rester connecté sur cet appareil}\label{sec:rester-connecte}
+
+\begin{sloppypar}
+\textbf{Ce que c'est.} À la connexion, l'utilisateur peut demander à rester connecté sur son appareil. La session n'est alors pas fermée pour inactivité~: elle prend fin à une \textbf{échéance absolue}, la connexion plus la durée maximale réglée, quelle que soit l'activité. Le renouvellement du jeton recopie cette échéance, il ne la prolonge pas ; le battement d'activité n'écrit rien. Au-delà, ou après une déconnexion, la page de connexion revient. Changer son mot de passe ferme la session et en ouvre une ordinaire, sans la case. % R1271
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Où.} \emph{Administration → Paramètres}, section \emph{Session} (Administrateur seul) : un interrupteur (\emph{activé} par défaut) et la durée maximale, de 1 à 30 jours, \textbf{30 jours par défaut}. Une durée hors bornes est refusée, sans rien enregistrer. L'enregistrement est protégé par un numéro de version~: si un autre administrateur a modifié le réglage entre-temps, Kesh affiche le conflit de version, recharge les valeurs et n'enregistre rien. Le réglage appartient à l'installation~: une restauration complète ne le restaure pas. % R1272
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Couper la fonction.} Désactiver l'interrupteur \textbf{ferme à l'instant} toutes les sessions « rester connecté » vivantes ; les sessions ordinaires ne bougent pas, et la demande faite à la connexion est ignorée sans erreur. La réactiver ne rouvre rien. Modifier seulement la durée ne ferme aucune session~: une session ouverte garde l'échéance qu'elle a reçue. Le geste est inscrit au journal (\emph{« Rester connecté sur cet appareil » désactivé, sessions fermées}, avec le nombre de sessions fermées) ; la durée modifiée l'est avec les autres réglages (\emph{Réglages de session modifiés}). % R1273
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Ce que voit l'utilisateur.} Une session « rester connecté » n'affiche pas l'avertissement d'inactivité~; sa durée n'est pas prolongée par l'activité. Le bouton de l'avertissement des sessions ordinaires s'appelle désormais \emph{Continuer ma session}. % R1274
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Limite assumée.} Quiconque dispose de l'appareil pendant la durée accordée y est connecté~: l'interrupteur et la durée bornée sont les garde-fous ; sur un poste partagé, ne pas cocher la case. % R1275
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Contrôle.} \texttt{/health} indique \texttt{rememberDeviceEnabled} (vrai tant que la fonction est activée) ; si le réglage est illisible alors que la base répond, la réponse reste 200 avec \texttt{false}. Une connexion « rester connecté » inscrit \texttt{auth.remember\_device\_login} au journal, avec la durée accordée~; si cette inscription échoue, la connexion aboutit et seul le journal du serveur en garde la trace. % R1276
 \end{sloppypar}
 
 \subsection{Clés API (PAT) — accès programmatique}\label{sec:api-keys}
@@ -103,7 +129,7 @@ Le contrôle d'accès basé sur les rôles est appliqué \textbf{au niveau de ch
 \label{sec:conformite-audit}
 
 \begin{sloppypar}
-La quasi-totalité des actions métier mutantes est enregistrée dans la table \texttt{audit\_log} --- 162 des 170 routes à verbe mutant au moment de la rédaction, dont, depuis la v0.13.0, la configuration d'une installation de production (une entrée par étape franchie), le chargement des données de démonstration (une entrée de synthèse) et leur réinitialisation (\texttt{installation.reset}, qui dit le nombre et la plage d'identifiants des entrées effacées). S'y ajoute une entrée qu'aucune route n'écrit d'elle-même : la réparation d'une installation touchée par \#528 ou \#542, au démarrage ou à l'import d'une sauvegarde (\texttt{installation.repaired}, \S\ref{sec:reparation-installation}). \keshAttention\ \emph{Les exceptions sont connues et comptées~: quatre routes exemptées par décision --- la connexion, la déconnexion, le renouvellement de session et le battement d'activité, qui ne s'inscrivent pas au journal ---, et quatre autres routes qui n'écrivent rien parce qu'elles ne modifient rien~: 162 + 4 + 4 = 170.} Le changement de son propre mot de passe y est inscrit (\texttt{auth.password\_changed}) ; le rejeu d'un jeton de session déjà renouvelé aussi, seule écriture du renouvellement (\texttt{auth.session\_theft\_detected}, avec le nombre de sessions vivantes révoquées, au nom du titulaire de la session et non de l'auteur du rejeu, que Kesh ne connaît pas ; un rejeu qui ne ferme aucune session vivante n'est pas inscrit). Kesh observe un rejeu, non un vol : un renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi. Cette entrée est écrite au mieux : si elle échoue, la révocation et le refus tiennent, et seul le journal du serveur en garde la trace. L'export d'un rapport se distingue de sa consultation, grand livre compris : \texttt{report.exported}, avec son format. \keshAttention\ \emph{Limite connue, suivie par l'issue \#538~: l'entrée du chargement des données de démonstration n'est écrite que lorsqu'il aboutit. Un chargement interrompu --- ou refusé parce que la configuration de production a franchi l'étape entre-temps --- laisse la société renommée, le plan comptable et l'exercice \textbf{sans entrée au journal}.} La liste complète, route par route, est tenue dans le dépôt et contrôlée par un test~:
+La quasi-totalité des actions métier mutantes est enregistrée dans la table \texttt{audit\_log} --- 163 des 170 routes à verbe mutant au moment de la rédaction, dont, depuis la v0.13.0, la configuration d'une installation de production (une entrée par étape franchie), le chargement des données de démonstration (une entrée de synthèse) et leur réinitialisation (\texttt{installation.reset}, qui dit le nombre et la plage d'identifiants des entrées effacées). S'y ajoute une entrée qu'aucune route n'écrit d'elle-même : la réparation d'une installation touchée par \#528 ou \#542, au démarrage ou à l'import d'une sauvegarde (\texttt{installation.repaired}, \S\ref{sec:reparation-installation}). \keshAttention\ \emph{Les exceptions sont connues et comptées~: trois routes exemptées par décision --- la déconnexion, le renouvellement de session et le battement d'activité, qui ne s'inscrivent pas au journal ---, et quatre autres routes qui n'écrivent rien parce qu'elles ne modifient rien~: 163 + 3 + 4 = 170. La connexion y figure parmi les routes tracées, mais n'écrit que la connexion « rester connecté » (\texttt{auth.remember\_device\_login}, avec la durée accordée) ; la connexion ordinaire reste hors journal, par décision.} % R1270 Le changement de son propre mot de passe y est inscrit (\texttt{auth.password\_changed}) ; le rejeu d'un jeton de session déjà renouvelé aussi, seule écriture du renouvellement (\texttt{auth.session\_theft\_detected}, avec le nombre de sessions vivantes révoquées, au nom du titulaire de la session et non de l'auteur du rejeu, que Kesh ne connaît pas ; un rejeu qui ne ferme aucune session vivante n'est pas inscrit). Kesh observe un rejeu, non un vol : un renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi. Cette entrée est écrite au mieux : si elle échoue, la révocation et le refus tiennent, et seul le journal du serveur en garde la trace. L'export d'un rapport se distingue de sa consultation, grand livre compris : \texttt{report.exported}, avec son format. \keshAttention\ \emph{Limite connue, suivie par l'issue \#538~: l'entrée du chargement des données de démonstration n'est écrite que lorsqu'il aboutit. Un chargement interrompu --- ou refusé parce que la configuration de production a franchi l'étape entre-temps --- laisse la société renommée, le plan comptable et l'exercice \textbf{sans entrée au journal}.} La liste complète, route par route, est tenue dans le dépôt et contrôlée par un test~:
 \end{sloppypar}
 
 \begin{itemize}

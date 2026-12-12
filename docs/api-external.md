@@ -1674,6 +1674,12 @@ API quel que soit le rôle du créateur (`403 API_KEY_ADMIN_FORBIDDEN`, cf. §4)
 Ces opérations se font dans l'interface web. La **lecture** reste ouverte à
 toute clé.
 
+### Les sessions « rester connecté » — `POST /auth/login`, `PUT /admin/session-settings`
+
+Le corps de `POST /api/v1/auth/login` accepte un booléen facultatif `rememberDevice` (absent = `false`). Quand l'Administrateur n'a pas coupé la fonction, la session obtenue est **marquée** : son échéance est **absolue** (connexion plus la durée D réglée, 1 à 30 jours, 30 par défaut), jamais prolongée par l'activité ; le renouvellement la recopie, le battement `POST /auth/activity` répond `200` sans rien écrire. Fonction coupée : la demande est ignorée sans erreur. Les réponses de `login`, `refresh` et `GET /auth/me` portent `rememberDevice` (booléen, toujours présent). Un client hors navigateur qui passe `rememberDevice` obtient la même session. Les clés d'API ne sont pas concernées.
+
+`GET` et `PUT /api/v1/admin/session-settings` (Administrateur en session seulement) portent en plus `rememberDeviceEnabled`, `rememberDeviceDays` et leurs bornes `rememberDaysMin` / `rememberDaysMax` ; au `PUT`, les deux champs d'entrée sont facultatifs (absents = inchangés). Une durée hors bornes rend `400`. Passer `rememberDeviceEnabled` de `true` à `false` **ferme à l'instant** les sessions marquées vivantes (trace `admin.remember_device_disabled`, avec leur nombre) ; changer D seule ne ferme rien. `GET /health` expose `rememberDeviceEnabled`. Une connexion marquée écrit `auth.remember_device_login`.
+
 ---
 
 ## 8. Sécurité & bonnes pratiques

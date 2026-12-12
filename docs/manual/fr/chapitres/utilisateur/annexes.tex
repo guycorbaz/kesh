@@ -34,7 +34,7 @@
     \keshterme{IDE}{Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.}{}
     \keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société.}{}
     \keshterme{Journal}{Enregistrement chronologique de toutes les écritures comptables.}{}
-    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision.} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucun écran n'y modifie une entrée, ni n'en supprime une sur une installation en service.}{}
+    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la déconnexion, ni le renouvellement de session, ni la connexion ordinaire, par décision ; la connexion « rester connecté » y est inscrite.} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucun écran n'y modifie une entrée, ni n'en supprime une sur une installation en service.}{}
     \keshterme{Lettrage}{Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
           somme est nulle, pour dire qu'elles se soldent entre elles (une écriture et sa
           contre-passation, un acompte et sa reprise\ldots). Le lettrage manuel, les
@@ -80,6 +80,9 @@
 Ce manuel décrit la dernière version de Kesh. Si votre installation est plus ancienne, cette annexe dit ce qui a changé et à partir de quelle version.
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
+
+\paragraph{Version 0.27.0.}
+Kesh sait garder une session ouverte sur un appareil~: l'Administrateur règle la durée maximale (1 à 30 jours, 30 par défaut) et peut couper la fonction. Le bouton de l'avertissement d'inactivité s'appelle désormais \emph{Continuer ma session}. Le journal d'audit inscrit la connexion « rester connecté ».
 
 \paragraph{Version 0.26.1.}
 Un rappel manuel daté d'aujourd'hui n'est plus refusé entre minuit et 1~h (2~h en été), heure suisse~: Kesh compare le jour de Zurich de la date au jour de Zurich du serveur. Les messages qui renvoient un Comptable aux comptes de facturation disent qu'un administrateur doit les désigner.

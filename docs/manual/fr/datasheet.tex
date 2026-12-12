@@ -61,7 +61,7 @@ En production & Accès par HTTPS seulement, derrière un reverse proxy qui termi
 
 \fsection{Sécurité et données}
 \begin{tabular}{LW}
-Connexion & Mots de passe hachés avec Argon2id. Session par jeton court (15 minutes par défaut), renouvelé avec rotation ; fermeture après une durée d'inactivité réglable. \\
+Connexion & Mots de passe hachés avec Argon2id. Session par jeton court (15 minutes par défaut), renouvelé avec rotation ; fermeture après une durée d'inactivité réglable, ou session « rester connecté » à échéance absolue réglable (1 à 30 jours). \\
 Rôles & Administrateur, Comptable (saisie et consultation), Consultation (lecture seule). \\
 Clés d'API & Une clé par société, en lecture seule ou en lecture-écriture, au nom de son créateur ; seule son empreinte SHA-256 est conservée. \\
 Sauvegarde complète & Un fichier \texttt{.keshbackup} contient la société, les utilisateurs, les données système et les pièces (documents fournisseur, PDF des factures émises). Réservée à l'administrateur, hors clés d'API. \\

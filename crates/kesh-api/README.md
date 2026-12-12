@@ -153,8 +153,8 @@ invalider sa session.
 ### `GET /health`
 
 Réponse :
-- `200 { "status": "ok", "database": "connected" }` — DB joignable
-- `503 { "status": "degraded", "database": "disconnected" }` — DB perdue après démarrage
+- `200 { "status": "ok", "db": true, "version", "forgotPasswordEnabled", "smtpConfigured", "rememberDeviceEnabled" }` — DB joignable ; `rememberDeviceEnabled` dit si la fonction « rester connecté » est activée (`false` aussi si le réglage est illisible alors que la base répond)
+- `503 { "status": "degraded", "db": false, … }` — DB perdue après démarrage ; les mêmes champs figurent, `rememberDeviceEnabled` à `false`
 
 ## Authentification — flux
 
