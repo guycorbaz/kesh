@@ -27,6 +27,19 @@ tranchées ; les encarts « Décidé le 2026-12-12 » de cette page font foi.
 | Q11 | Ce que compte l'encours | Les **factures validées non payées** (leur reste dû) et les **frais de rappel non payés** ; **pas les brouillons**, ni les relevés. Le crédit du client, quand il existera, viendra en déduction. |
 | Q12 | Place du plafond | **En tête de l'Epic 105** (ses deux stories partent les premières, elles ne dépendent de rien d'autre). |
 
+### Décisions complémentaires de Guy, au soir du 2026-12-12
+
+- **Blocage manuel d'un client** (précise Q10). Le **Comptable** et l'**Administrateur** le posent et le lèvent. Il
+  n'empêche que la **validation d'une facture** : les brouillons, les rappels, les relevés et le rapprochement d'un
+  paiement restent permis. Un **motif court est obligatoire** ; il est inscrit au **journal d'audit** et affiché sur la
+  **fiche du client**.
+- **Colonnes du relevé** (précise Q1). Six : **numéro, date, échéance, montant, déjà payé, reste dû**. Pas de référence
+  QR par ligne. Les lignes de frais de rappel non payés s'y ajoutent.
+- **Releases.** Epic 72 : milestone **v0.27.1**, vers le 23 décembre ou début janvier. Epic 105 : milestone **v0.28.0**.
+  La v0.27.0 a sa coupure le samedi 19 décembre à midi et sa publication le dimanche 20 au soir.
+- **Issues** ouvertes et rangées dans la v0.27.1 : #2083 (72-1), #2084 (72-2), #2085 (72-3), #2086 (72-4), #2076,
+  #1142, #1192, #1275 et #1335.
+
 **Hors des deux epics** : la **livraison après paiement** (attendre qu'un client au-dessus de son plafond ait payé avant
 de le livrer) viendra avec les commandes, les bons de livraison, les acomptes et sans doute une gestion des stocks.
 
@@ -44,18 +57,17 @@ que Kesh imprime sur ses factures. Le relevé, le plafond de crédit et le bloca
 | Story | Contenu | Modules | Issue |
 |---|---|---|---|
 | **72-0-reference-qr-typee** *(story zéro)* | La QRR Kesh devient **typée** (six premiers chiffres : `000000` facture, inchangée à l'octet ; `000001` relevé, réservé) ; lecture de la QRR d'une facture client au rapprochement, en désignation entière (art. 86 CO). | `kesh-qrbill`, `kesh-reconciliation` | #2076 (P2) |
-| **72-1-fiche-compte-client** | `GET /api/v1/contacts/{id}/account` : solde, ventilation non échu / en retard, factures ouvertes, chronologie et solde courant, sur les sources existantes (reste dû, frais non encaissés) ; concordance avec la balance âgée. | `kesh-db`, `kesh-api` | à ouvrir (CR) |
-| **72-2-ecran-compte-client** | La page du compte client (`/contacts/{id}`), selon la charte ; liens depuis le carnet, la facture, l'échéancier et la balance âgée ; statut « Partiellement payée · en retard (n jours) » (Q6), aussi à l'échéancier. Recette visuelle. | `frontend` (`customer-accounts` neuf, `contacts`, `invoices` pour l'échéancier), i18n, manuel | à ouvrir (CR) |
-| **72-3-imputation-repartie** | Imputation pure (R7 à R9 : les plus anciennes d'abord, puis les frais) ; la dernière facture d'un règlement groupé peut rester partielle ; refus constant au-delà du plafond d'écart ; proposition par l'API (pattern batch). Protocole complet de revue (risque P1 : paiement compté deux fois). **Dépend de #2050.** | `kesh-core`, `kesh-db`, `kesh-api` | à ouvrir (CR) |
-| **72-4-repartition-au-rapprochement** | L'écran de rapprochement propose la répartition, modifiable, que l'utilisateur confirme. | `frontend` (`reconciliation`), i18n, manuel | à ouvrir (CR) |
+| **72-1-fiche-compte-client** | `GET /api/v1/contacts/{id}/account` : solde, ventilation non échu / en retard, factures ouvertes, chronologie et solde courant, sur les sources existantes (reste dû, frais non encaissés) ; concordance avec la balance âgée. | `kesh-db`, `kesh-api` | #2083 |
+| **72-2-ecran-compte-client** | La page du compte client (`/contacts/{id}`), selon la charte ; liens depuis le carnet, la facture, l'échéancier et la balance âgée ; statut « Partiellement payée · en retard (n jours) » (Q6), aussi à l'échéancier. Recette visuelle. | `frontend` (`customer-accounts` neuf, `contacts`, `invoices` pour l'échéancier), i18n, manuel | #2084 |
+| **72-3-imputation-repartie** | Imputation pure (R7 à R9 : les plus anciennes d'abord, puis les frais) ; la dernière facture d'un règlement groupé peut rester partielle ; refus constant au-delà du plafond d'écart ; proposition par l'API (pattern batch). Protocole complet de revue (risque P1 : paiement compté deux fois). **Dépend de #2050.** | `kesh-core`, `kesh-db`, `kesh-api` | #2085 |
+| **72-4-repartition-au-rapprochement** | L'écran de rapprochement propose la répartition, modifiable, que l'utilisateur confirme. | `frontend` (`reconciliation`), i18n, manuel | #2086 |
 | **72-5-solde** | Story de solde : la seule dette des stories de l'epic, **plafonnée à cinq issues**. | selon la dette | — |
 
 Ordre : 72-0, puis 72-1 et 72-3 (indépendantes ; la 72-3 attend #2050), puis 72-2 et 72-4, puis la solde.
 
-**Issues à créer par l'orchestrateur** (aucune écriture sur GitHub dans ce kickoff) : une CR par story 72-1 à 72-4
-(modèle `feature_request.yml`, labels `enhancement`, `triage`, P2 pour 72-3, P3 pour les autres — à confirmer par
-Guy), au milestone de la release de l'Epic 72 ; **#2076** passe du milestone « Plus tard » à ce même milestone. #1817
-reste à l'Epic 105.
+**Issues ouvertes** (décision de Guy du 2026-12-12 au soir) : une CR par story 72-1 à 72-4 (#2083, #2084, #2085,
+#2086), au milestone **v0.27.1** ; **#2076** passe du milestone « Plus tard » à ce même milestone. #1817 reste à
+l'Epic 105 (milestone v0.28.0).
 
 ### Issues peu coûteuses des modules touchés
 
@@ -74,13 +86,19 @@ donc écartées ici).
 Écartées après lecture : #1203 et #1204 (`kesh-qrbill`, changent le rendu ou l'émission du QR) ; #1238 et #1240
 (`ContactPicker`, dans `components/invoices`, hors des fichiers de l'epic) ; #1598 (rapprochement Stripe, domaine de
 l'agent de Beat) ; #1522 (refonte des types de requêtes des contacts, trop large pour une story voisine). Les issues du
-milestone v0.27.0 restent à la release qui les porte. **Rattachement à décider par Guy.**
+milestone v0.27.0 restent à la release qui les porte. **Rattachement décidé par Guy le 2026-12-12 au soir** : ces
+quatre issues sont au milestone v0.27.1, avec celles de l'epic.
 
 ### Modules et fichiers touchés
 
 - `crates/kesh-qrbill/src/validation.rs` (QRR typée : construction et lecture ; 72-0).
 - `crates/kesh-reconciliation/src/matching.rs` (note de référence d'une facture client ; 72-0) ; `Cargo.toml` du crate
-  (dépendance à `kesh-qrbill`, décision D1 de la fiche 72-0).
+  (dépendance à `kesh-qrbill`, décision D1 de la fiche 72-0) ; `crates/kesh-reconciliation/src/rules.rs` (le doublon
+  `normalize_iban` remplacé par celui de `kesh-qrbill`, doc-comments) ; `crates/kesh-import/tests/camt053_tests.rs` et
+  sa fixture (test de caractérisation, 72-0) ; `crates/kesh-api/tests/reconciliation_e2e.rs` (72-0) ; doc-comments de
+  `crates/kesh-api/src/routes/reconciliation.rs` et de `crates/kesh-db/src/repositories/reconciliation.rs` (72-0, ce
+  dernier met en jeu l'exception `kesh-db` de CLAUDE.md : gate complet) ; `_bmad-output/planning-artifacts/architecture.md`
+  (ligne 270, 72-0).
 - `crates/kesh-core` (nouveau module d'imputation ; 72-3).
 - `crates/kesh-db/src/repositories/` : nouveau dépôt du compte client (72-1), `grouped_settlements.rs`,
   `reconciliation.rs` (72-3), lecture seule de `invoice_settlements.rs` et `invoice_reminders.rs`.
@@ -90,15 +108,16 @@ milestone v0.27.0 restent à la release qui les porte. **Rattachement à décide
   statut Q6) ; `frontend/src/routes/(app)/contacts/`.
 - Catalogues i18n des quatre locales (chaque epic dans son bloc).
 - `docs/manual/fr/chapitres/utilisateur/` : `reconciliation-bancaire.tex`,
-  `conseils-d-utilisation-au-quotidien.tex`, `carnet-d-adresses.tex`, `facturation.tex`, chapitre neuf « Compte
-  client ».
+  `conseils-d-utilisation-au-quotidien.tex`, `faq-et-depannage-utilisateur.tex`, `carnet-d-adresses.tex`,
+  `facturation.tex`, chapitre neuf « Compte client ».
 
 **Migration : aucune.** Les QRR des factures déjà émises ne changent pas (préfixe `000000`, test d'identité à l'octet).
 
 ### Release visée
 
-Une release `c` (sans migration) : **v0.27.x ou suivante, proposée ; à confirmer par Guy.** L'epic part quand il est
-prêt, avec au moins un autre epic prêt (§ Cadence).
+Une release `c` (sans migration) : **v0.27.1**, vers le 23 décembre ou début janvier (décision de Guy du 2026-12-12 au
+soir). La v0.27.0 a sa coupure le samedi 19 décembre à midi et sa publication le dimanche 20 au soir ; l'Epic 72 n'y
+entre pas. L'epic part quand il est prêt, avec au moins un autre epic prêt (§ Cadence).
 
 ### Dépendances
 
@@ -129,15 +148,15 @@ prêt, avec au moins un autre epic prêt (§ Cadence).
 ## Epic 105 — Relevé de compte et plafond de crédit (esquisse)
 
 *Numéro retenu par Guy le 2026-12-12 (Q3). Esquisse : ni kickoff, ni fiche. Part après l'entrée de l'Epic 72 dans
-`main`. Deux migrations additives, release `b` (sauvegarde complète d'avant la mise à jour en tête des notes). Ferme
-#1817.*
+`main`. Deux migrations additives, release `b` (sauvegarde complète d'avant la mise à jour en tête des notes), **milestone
+v0.28.0** (décision de Guy du 2026-12-12 au soir). Ferme #1817.*
 
 | Story | Contenu |
 |---|---|
-| **105-5-plafond-credit-donnees** *(en tête, Q12)* | Migration minime : défaut de la société, mode et montant par contact, **blocage manuel** du contact (Q10) ; encours de Q11 ; à la validation d'une facture qui ferait dépasser, **alarme avec confirmation**, la confirmation inscrite au journal d'audit ; un client bloqué refuse la validation par un code constant ; filtre des contacts. |
-| **105-6-plafond-credit-ecrans** | Réglage du défaut, plafond et blocage sur la fiche du contact, mention au compte client, confirmation à la validation, filtre du carnet. Recette visuelle. |
+| **105-5-plafond-credit-donnees** *(en tête, Q12)* | Migration minime : défaut de la société, mode et montant par contact, **blocage manuel** du contact (Q10) avec son **motif obligatoire** ; encours de Q11 ; à la validation d'une facture qui ferait dépasser, **alarme avec confirmation**, la confirmation inscrite au journal d'audit ; un client bloqué refuse **la validation d'une facture seulement** (brouillons, rappels, relevés et rapprochement d'un paiement restent permis), par un code constant ; pose et levée par le Comptable et l'Administrateur, motif court obligatoire inscrit au journal d'audit ; filtre des contacts. |
+| **105-6-plafond-credit-ecrans** | Réglage du défaut, plafond et blocage sur la fiche du contact (le motif du blocage y est affiché), mention au compte client, confirmation à la validation, filtre du carnet. Recette visuelle. |
 | **105-1-releve-modele-et-emission** | Migration (tables du relevé, séquence) ; émission figée sans écriture, date d'arrêté = jour de l'émission (Q8) ; sauvegarde, import, export. |
-| **105-2-releve-pdf-et-qr** | PDF sur plusieurs pages, QRR `000001` (Q2), frais de rappel au total (Q5), mention d'imputation. **Dépend de #1374** (factures sur plusieurs pages, en développement) **et de la story 85-6 de Beat** (pied et mentions TVA du PDF). |
+| **105-2-releve-pdf-et-qr** | PDF sur plusieurs pages, **six colonnes** (numéro, date, échéance, montant, déjà payé, reste dû ; pas de référence QR par ligne ; les lignes de frais de rappel non payés s'y ajoutent), QRR `000001` (Q2), frais de rappel au total (Q5), mention d'imputation. **Dépend de #1374** (factures sur plusieurs pages, en développement) **et de la story 85-6 de Beat** (pied et mentions TVA du PDF). |
 | **105-3-releve-ecran** | Émettre depuis le compte client, liste, état « à jour » ou « dépassé ». |
 | **105-4-paiement-du-releve** | Le rapprochement reconnaît la QRR du relevé (préparée par la 72-0) et propose la répartition sur ses lignes encore ouvertes. |
 | **105-7-envoi-par-email** | Envoi du relevé par e-mail, en réemployant l'envoi des factures (Q7) ; **dernière story de fonctionnalité** ; si le calendrier ne le permet pas, juste après l'epic. |
@@ -292,7 +311,7 @@ Le bon document est le **relevé de compte** (en allemand *Kontoauszug*, l'extra
 | Règle | Source |
 |---|---|
 | **R1.** Le relevé n'est pas une facture : aucune écriture à l'émission, aucun numéro de la séquence des factures, aucune TVA. Il récapitule des créances déjà comptabilisées. | CO art. 957a (principe de la pièce justificative : une opération, une pièce) ; LTVA art. 26 (seule la facture porte la TVA) ; usage |
-| **R2.** Le relevé liste, à sa date d'arrêté, chaque facture validée non soldée du client : numéro, référence QR, date, échéance, montant TTC, déjà réglé, reste dû ; puis les frais de rappel réclamés et non encaissés, facture par facture ; puis le total. La date d'arrêté est le jour de l'émission (pas d'antidate : le reste dû à une date passée ne se calcule pas aujourd'hui). | usage ; décision du Project Lead du 2026-12-01 (besoin 2) |
+| **R2.** Le relevé liste, à sa date d'arrêté, chaque facture validée non soldée du client : numéro, référence QR, date, échéance, montant TTC, déjà réglé, reste dû ; puis les frais de rappel réclamés et non encaissés, facture par facture ; puis le total. *(Colonnes tranchées par Guy le 2026-12-12 au soir : six, numéro, date, échéance, montant, déjà payé, reste dû ; pas de référence QR par ligne.)* La date d'arrêté est le jour de l'émission (pas d'antidate : le reste dû à une date passée ne se calcule pas aujourd'hui). | usage ; décision du Project Lead du 2026-12-01 (besoin 2) |
 | **R3.** Les avoirs ne figurent pas comme lignes : un avoir Kesh est total et annule sa facture, qui sort du relevé. Le solde créditeur d'un client (trop-perçu, avoir partiel) s'y ajoutera en déduction quand il existera en données. | `credit_note.rs:1-13` ; #1804, #471 |
 | **R4.** Les frais de rappel figurent au relevé et dans son total, sur une ligne distincte par facture, avec la mention qu'ils ne sont dus qu'en vertu du rappel. Ils restent hors des livres jusqu'à leur encaissement. | D27 de #401 ; CO art. 106 (dommage ultérieur, base des frais de rappel) |
 | **R5.** La référence du bulletin est une **QRR propre au relevé**, distincte de celles des factures : la QRR Kesh réserve ses six premiers chiffres, aujourd'hui `000000`, à un **type de pièce** (`000000` facture, inchangée à l'octet ; `000001` relevé). Sans QR-IBAN, le bulletin n'a pas de référence (comme la facture) et le numéro du relevé va dans la communication. | SIX, *Implementation Guidelines QR-facture* 2.2/2.3, § référence QR (27 chiffres, structure libre au créancier, chiffre de contrôle modulo 10 récursif) ; `validation.rs:180` |
@@ -307,7 +326,7 @@ Le bon document est le **relevé de compte** (en allemand *Kontoauszug*, l'extra
 | **R14.** **Plafond de crédit** : un défaut au niveau de la société, qui vaut un montant ou « aucun plafond » ; chaque client prend le défaut, une valeur propre ou « aucun plafond ». Le défaut d'une installation existante est « aucun plafond », et chaque client existant prend le défaut : la mise à jour ne change rien. | demande de Guy du 2026-12-12 ; usage (limite de crédit) |
 | **R15.** **Encours** comparé au plafond = restes dus des factures validées non soldées **+** frais de rappel réclamés non encaissés **−** solde créditeur du client (trop-perçus, avoirs partiels, quand ils existeront en données : zéro dans cette tranche, R3). Les **brouillons n'y comptent pas** : ils ne sont pas des créances, peuvent ne jamais partir, et se modifient librement ; un plafond qu'un brouillon ferait dépasser alerterait sur une vente qui n'existe pas. Seule la facture **en cours de validation** s'ajoute à l'encours, au moment de sa validation. Un relevé n'ajoute rien (R1). | usage ; R1, R3, R4 |
 | **R16.** Le dépassement déclenche une **alarme avec confirmation** (décision de Guy du 2026-12-12, Q10) : sur le compte du client (encours, plafond, dépassement), à la **validation** d'une facture qui ferait dépasser (alarme dans la confirmation, avec encours avant et après), et par un **filtre du carnet** « au-dessus du plafond ». La validation reste possible après confirmation ; la confirmation s'inscrit au journal d'audit. | décision de Guy du 2026-12-12 (Q10) ; `CLAUDE.md`, « signaler un contact proche, jamais bloquer » |
-| **R17.** **Blocage manuel d'un client** (décision de Guy du 2026-12-12, Q10) : l'utilisateur peut bloquer un client ; la validation d'une facture d'un client bloqué est alors refusée par un code constant, jusqu'à ce qu'il le débloque. **Pas de validation forcée par l'Administrateur** : la variante du cadrage (refus automatique au-delà du plafond, levé par un forçage motivé) est écartée. Qui bloque et débloque, et ce que le blocage empêche d'autre, restent à décider (fin de fichier). | décision de Guy du 2026-12-12 (Q10) |
+| **R17.** **Blocage manuel d'un client** (décision de Guy du 2026-12-12, Q10) : l'utilisateur peut bloquer un client ; la validation d'une facture d'un client bloqué est alors refusée par un code constant, jusqu'à ce qu'il le débloque. **Pas de validation forcée par l'Administrateur** : la variante du cadrage (refus automatique au-delà du plafond, levé par un forçage motivé) est écartée. Décidé par Guy le 2026-12-12 au soir : le Comptable et l'Administrateur le posent et le lèvent ; il n'empêche que la validation d'une facture ; un motif court est obligatoire, inscrit au journal d'audit et affiché sur la fiche du client. | décision de Guy du 2026-12-12 (Q10) |
 | **R18.** Qui règle quoi : le **défaut de la société**, l'Administrateur (réglages de la société, comme les rappels) ; le **plafond d'un client**, le Comptable et l'Administrateur (ceux qui modifient un contact) ; l'encours et le dépassement se **lisent** par tous les rôles. | `crates/kesh-api/src/lib.rs:364` (`/company/dunning-settings` dans `admin_routes`), `:751` (`/contacts/{id}` dans `comptable_routes`) |
 
 ### Découpage : deux epics, le premier livrable seul et d'abord
@@ -327,7 +346,7 @@ L'ensemble (compte client, imputation répartie, lecture de la QRR, relevé, pai
 
 Six stories ; **aucune migration** ; release `c` possible.
 
-**Epic 105 — Relevé de compte et plafond de crédit (deux migrations additives, release `b`)**, *numéro provisoire, à confirmer par le Project Lead* ; part après l'entrée de l'Epic 72 dans `main`, dont il emploie la référence typée, l'imputation et le calcul de l'encours (72-1). Ferme #1817. Le plafond y entre plutôt que dans l'Epic 72 parce qu'il porte une migration : l'Epic 72 reste une release `c`, et les migrations se regroupent dans une seule release `b`.
+**Epic 105 — Relevé de compte et plafond de crédit (deux migrations additives, release `b`)**, *numéro retenu par Guy ; milestone v0.28.0* ; part après l'entrée de l'Epic 72 dans `main`, dont il emploie la référence typée, l'imputation et le calcul de l'encours (72-1). Ferme #1817. Le plafond y entre plutôt que dans l'Epic 72 parce qu'il porte une migration : l'Epic 72 reste une release `c`, et les migrations se regroupent dans une seule release `b`.
 
 | Story | Contenu | Modules |
 |---|---|---|
@@ -399,14 +418,3 @@ Le libellé d'origine est gardé ci-dessous pour mémoire.*
 10. **Q10.** Plafond de crédit dépassé : avertir sans bloquer, ou refuser la validation ? *Recommandation : avertir, jamais bloquer (règle de Kesh : signaler à la saisie, ne pas bloquer), l'avertissement passé outre allant au journal d'audit. Si vous choisissez le blocage : seul l'Administrateur force la validation, avec un motif audité ; un paiement, un avoir ou un plafond relevé lèvent aussi le refus.*
 11. **Q11.** Les brouillons hors de l'encours, seule la facture en cours de validation s'y ajoutant ? *Recommandation : oui.*
 12. **Q12.** Le plafond dans l'Epic 105 (avec le relevé, une seule release à migration), plutôt que dans l'Epic 72 (qui deviendrait une release `b`) ? *Recommandation : Epic 105, ses deux stories en tête.*
-
-## Reste à décider par Guy (au 2026-12-12)
-
-1. **Release de l'Epic 72** : v0.27.x ou suivante (release `c`), proposée.
-2. **Rattachement des issues** : #2076 au milestone de cette release ; les quatre issues peu coûteuses (#1142, #1192,
-   #1275, #1335) ; la priorité des CR à ouvrir pour 72-1 à 72-4.
-3. **Blocage manuel d'un client (Epic 105, Q10)** : qui le pose et le lève (Comptable et Administrateur, comme le
-   plafond d'un client, proposé) ; ce qu'il refuse (la validation d'une facture seulement, proposé ; ni la création d'un
-   brouillon, ni le rapprochement d'un paiement) ; s'il porte un motif, inscrit au journal d'audit.
-4. **Colonnes du relevé (Epic 105, Q1)** : Guy a nommé numéro, date, échéance et reste dû ; le cadrage (R2) ajoutait la
-   référence QR, le montant TTC et le déjà réglé. À confirmer au kickoff de l'Epic 105.
