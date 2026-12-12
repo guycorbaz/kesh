@@ -1678,3 +1678,5 @@ development_status:
   103-10-garde-transversale-et-recette: backlog  # garde de disparition, recette visuelle, recette de montée (modules déjà utilisés restent allumés)
   103-11-solde-dette-epic: backlog  # plafond proposé : quatre issues
   epic-103-retrospective: optional
+  # Story isolée 2067 — « Rester connecté sur cet appareil » (CR #2067, décision de Guy du 2026-12-12) ; milestone v0.27.0 ; migration (release `b`).
+  2067-rester-connecte: drafted  # 2026-12-12 fiche rédigée (Opus 5.5) sur story/2067-rester-connecte ; marque refresh_tokens.remember_device, échéance absolue portée par expires_at ; migration 20261212000001 non breaking ; cinq modules, découpage 2067a/2067b proposé ; Q1 à Q4 au Project Lead ; validation P1 à lancer
