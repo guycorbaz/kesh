@@ -19,15 +19,16 @@
 //!
 //! - [`fn@normalize`] — `trim().to_lowercase()` pour
 //!   `CounterpartyContains` / `CounterpartyExact` / `ReferenceContains`.
-//! - [`fn@normalize_iban`] inline dans la branche `IbanExact` —
-//!   `uppercase + strip whitespace`. NE PAS appliquer
-//!   [`fn@normalize`] à un IBAN (Pass 2 Q2 BH-F7) : les IBAN
-//!   stockés en DB sont canoniques (uppercase) par construction
-//!   handler-side (cf. `kesh_qrbill::validation::normalize_iban`
-//!   appliqué au `post_create` rule), donc un `to_lowercase()` ici
-//!   casserait l'égalité.
+//! - [`kesh_qrbill::validation::normalize_iban`] dans la branche `IbanExact`
+//!   — `uppercase + strip whitespace`, la même fonction que celle appliquée
+//!   au `post_create` d'une règle (Story 72-0 : la copie inline de ce module
+//!   est retirée, #1512). NE PAS appliquer [`fn@normalize`] à un IBAN (Pass 2
+//!   Q2 BH-F7) : les IBAN stockés en DB sont canoniques (uppercase) par
+//!   construction handler-side, donc un `to_lowercase()` ici casserait
+//!   l'égalité.
 
 use kesh_db::entities::{BankTransaction, ReconciliationMatchType, ReconciliationRule};
+use kesh_qrbill::validation::normalize_iban;
 use std::collections::HashSet;
 
 /// Teste si la rule match la transaction. Pure (zéro I/O).
@@ -159,22 +160,10 @@ pub fn first_matching_rule<'a>(
 /// (`CounterpartyContains` / `CounterpartyExact` / `ReferenceContains`).
 ///
 /// **Pass 2 Q2 BH-F7** : NE PAS utiliser pour `IbanExact` — qui exige
-/// `uppercase + strip whitespace` (cf. [`normalize_iban`]).
+/// `uppercase + strip whitespace` (cf. [`normalize_iban`], Pass 1 P-H4
+/// ECH-03 + BH-F29).
 fn normalize(s: &str) -> String {
     s.trim().to_lowercase()
-}
-
-/// Normalisation IBAN canonique (Pass 1 P-H4 ECH-03 + BH-F29) :
-/// `uppercase + strip whitespace`. Identique à
-/// `kesh_qrbill::validation::normalize_iban` — réimplémenté inline
-/// plutôt que de dépendre de `kesh-qrbill` pour éviter le coupling
-/// transverse (le matching IBAN n'a aucune relation sémantique avec
-/// QR-Bill génération).
-fn normalize_iban(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_whitespace())
-        .collect::<String>()
-        .to_uppercase()
 }
 
 fn match_contains(haystack: Option<&str>, needle: &str) -> bool {
