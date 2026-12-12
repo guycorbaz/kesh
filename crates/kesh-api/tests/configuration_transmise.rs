@@ -3363,9 +3363,6 @@ fn les_volumes_cites_existent() {
 /// fait partie du fragment, si bien que sa présence est prouvée par le décompte
 /// lui-même — retirer le renvoi du manuel rend le fragment introuvable.
 const HYPER_BACKUP_HORS_SYNOLOGY: &[&str] = &[
-    // Avertissement sur les droits des logs (root) : juste, sans rapport avec
-    // la base (inventaire de l'AC 1, classe (iii)) — exempté, sans renvoi.
-    "Hyper Backup (qui tourne en root) les sauvegarde sans problème",
     // Tableau des méthodes : périmètre réel, renvoi conservé.
     "Hyper Backup DSM & Dossier du compose (documents, logs, .env, backup/) + dump de la base par une tâche planifiée (cf. \\ref{sec:backup-dsm}",
     // `keshtip` : le filet quotidien n'est juste qu'avec la tâche de dump.

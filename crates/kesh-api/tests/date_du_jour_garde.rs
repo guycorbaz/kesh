@@ -566,7 +566,7 @@ const JOUR_D_UN_INSTANT_ADMIS: &[Exemption] = &[
         "36-10 (D5)",
         "`borner(body.sent_at.date(), \"sentAt\")?;` — contrôle de la plage stockable de \
          l'**instant** (Story 33-4) : c'est son jour UTC, celui de la colonne, qui compte. Le futur \
-         est refusé avant (`:267`) ; jour UTC et jour suisse ne divergent d'année que la nuit du \
+         est refusé avant (`record_manual_reminder`, garde du futur) ; jour UTC et jour suisse ne divergent d'année que la nuit du \
          31 décembre 999, où le jour UTC refuse (à juste titre : l'instant précède \
          `1000-01-01 00:00` UTC) ce que le jour suisse admettrait (revue P1 de la 36-10, B1-4, E1-2)",
     ),

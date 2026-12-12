@@ -1316,6 +1316,13 @@ async fn a_rounding_gap_without_a_usable_account_is_a_dedicated_400(pool: MySqlP
             .contains("Administration → Facturation"),
         "le message dit où agir, got {v:?}"
     );
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("administrateur"),
+        "le message nomme l'administrateur, got {v:?}"
+    );
     assert!(settlements_with_lines(&pool, id).await.is_empty());
 
     let rounding = designate_rounding(&pool, company_id).await;
