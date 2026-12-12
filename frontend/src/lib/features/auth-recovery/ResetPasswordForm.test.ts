@@ -149,7 +149,7 @@ describe('ResetPasswordForm — longueur minimale réglée (#2069)', () => {
 		[8, 7, 8],
 		[12, 11, 12],
 		[16, 15, 16],
-	])('réglé à %i : %i caractères refusés, %i acceptés, aide « %i »', async (min, refuse, accepte) => {
+	])('réglé à %i : %i caractères refusés, %i acceptés, aide à jour', async (min, refuse, accepte) => {
 		passwordPolicy.setPasswordMinLength(min);
 		const r1 = await saisir('a'.repeat(refuse));
 		expect(desactive(r1)).toBe(true);

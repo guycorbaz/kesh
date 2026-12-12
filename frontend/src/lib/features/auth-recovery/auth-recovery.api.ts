@@ -32,7 +32,7 @@ export async function requestPasswordReset(identifier: string): Promise<void> {
  * Erreurs propagées (`ApiError`) :
  * - `400 INVALID_OR_EXPIRED_TOKEN` — token inconnu/expiré/déjà utilisé
  *   (générique par design, DC4 : ne pas tenter de distinguer les cas).
- * - `400 VALIDATION_ERROR` — politique de mot de passe (≥ 12 chars).
+ * - `400 VALIDATION_ERROR` — politique de mot de passe (≥ longueur réglée sur le serveur, 12 par défaut).
  * - `429 RATE_LIMITED` — limiter partagé avec forgot-password.
  */
 export async function resetPassword(token: string, newPassword: string): Promise<void> {
