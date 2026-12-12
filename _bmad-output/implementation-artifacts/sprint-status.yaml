@@ -1312,9 +1312,9 @@ development_status:
   epic-52-retrospective: optional
   # 2026-11-27 — Epic 62 « Lignes de facture : titres de section et désignation longue au PDF » (décision du Project Lead), v0.22.0 ;
   # dépend de l'Epic 49 (dans main depuis la v0.20.0), non de la 49-2 ; fichier epic-62-lignes-de-facture-titres.md. Les stories gardent leur clé 49-x.
-  epic-62: backlog  # titres de section (49-3) et désignation longue au PDF (49-4b, #1363, #1400) ; story de solde ; aucune migration annoncée
+  epic-62: backlog  # titres de section (49-3) et caractères d'une désignation au PDF (49-4b, #1400 ; #1363 en est sorti le 2026-12-12 vers fix-1363-designation-pdf) ; story de solde ; aucune migration annoncée
   49-3-titres-de-section: backlog  # 2026-11-27 → Epic 62 (v0.22.0) ; avant : → Epic 52 (2026-11-21). — #1242 ; titre de section sans montant ; rendu PDF ; reprise dans les avoirs ; ouvre heading ; après 49-1a, 49-1b et 49-1c ; clé renommée le 2026-11-18 (était 49-3-titres-et-sous-totaux) : les sous-totaux sont repoussés à une release ultérieure, décision de Guy (justesse HT/TTC et par taux), issue « sous-totaux de section » à ouvrir
-  49-4b-designation-longue-retour-ligne: backlog  # 2026-11-27 → Epic 62 (v0.22.0) ; fiche écrite le 2026-11-20 (découpage de la 49-4, Status: backlog), à revalider entière avant le développement — #1363, #1400 ; après la 49-4a (même code de rendu)
+  49-4b-designation-longue-retour-ligne: backlog  # 2026-11-27 → Epic 62 (v0.22.0) ; fiche écrite le 2026-11-20 (découpage de la 49-4, Status: backlog), à revalider entière avant le développement — #1400 seule : #1363 sort le 2026-12-12 vers fix-1363-designation-pdf (décision de Guy), et la D2 de repli y est remplacée par le refus ; après la 49-4a (même code de rendu)
   62-solde-dette-epic: backlog  # story de solde ; plafond fixé au lancement
   epic-62-retrospective: optional
   # 2026-11-21 — Triage P1 (décision du Project Lead) : tout P1 passe en priorité dans la release suivante ; les epics avancés (49, 50) continuent ;

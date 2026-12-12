@@ -2,6 +2,12 @@
 
 Status: backlog
 
+> **Note du 2026-12-12 : #1363 sort de cette fiche vers `fix-1363-designation-pdf.md` (décision du 2026-12-12) ; reste
+> #1400.** La D2 (repli sur le rendu de la 0.19.0) y est remplacée par la décision de Guy du 2026-12-12 : refus au
+> rendu, avec un message, sans repli. Ce qui reste ici : le repli et le refus des caractères sans glyphe (#1400, D4), à
+> poser sur la fonction `lignes_de_texte` que fix-1363 extrait. Le reste de la fiche n'est pas réécrit ; elle se
+> revalide entière avant son développement.
+
 *Fiche issue du découpage de la `49-4-designation-longue-pdf` (décision de Guy du 2026-11-20, sur la recommandation de
 l'orchestrateur du 2026-11-19 et le finding V1-6 de la validation P1 de la 49-4 :
 `/home/gcorbaz/devel/kesh-gate-logs/e494/validation-49-4-p1.md`). Rédigée le 2026-11-20 (Opus 5.5) à partir de la fiche de la 49-4
