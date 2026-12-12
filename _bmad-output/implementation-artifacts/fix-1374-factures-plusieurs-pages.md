@@ -972,6 +972,11 @@ Claude Opus 5.5 (`bmad-dev-story`), 2026-12-12.
   `capture_qr_facture.rs`, `specimen.rs`) ; `git stash` / `git stash pop` (remisage de `pdf.rs`, `types.rs`, `lib.rs`
   pour prouver le rouge sur l'ancien code, restaurés à l'identique) ; `npm ci` (dépendances du frontend dans le
   worktree, hors suivi) ; `make fr` (PDF régénérés pour vérifier, puis restaurés par `git checkout`).
+- **Revue P2, constats assumés** (P2-L5 à L7) : le message du refus au **rappel** et à l'**envoi par e-mail** est couvert
+  par des tests HTTP et **non capturé**. Le test `la_hauteur_du_bloc_de_fin_est_celle_que_le_dessin_occupe` dure environ
+  22 s (640 pièces) et ne couvre pas le cas sans section de paiement (`avec_section = false`). Le journal
+  `mutation-M1.log` de l'ancienne M1 (bloc coupé, 17 rouges) a été **écrasé** par la M1 de la passe P1 (en-tête court,
+  2 rouges) ; rien n'est rejoué, et la preuve des 17 rouges n'existe plus.
 - **Écarts aux règles** : les mutations sont des modifications par `Edit`, restaurées par `git checkout -- <fichier>`
   (et non par `Edit`), puis `touch`. Les captures de l'écran manquent (ci-dessus).
 
@@ -1094,3 +1099,8 @@ Outillage et documentation :
   l'extrait vert ; manuel construit hors dépôt, phrase vérifiée au PDF aplati. **D5** (chevauchement préexistant des
   conditions et du bloc de rappel) : la fiche ne cite aucune issue ; à ouvrir par l'orchestrateur après contrôle de
   doublon.
+- 2026-12-12 — **revue de code P2** (Sonnet 5.5 ; 0/0/0/8) : P2 Sonnet : 0/0/0/8, corrigés en un lot. L1 borne de
+  l'exemple (22 à 25 lignes environ, selon le récapitulatif) ; L2 deux mentions de version retirées du corps du manuel ;
+  L3 et L4 `api-external.md` (historique de la v0.20.0 avec « aucun `details` », `details` de
+  `INVOICE_TOO_MANY_LINES_FOR_PDF` marqué ajout, `INVOICE_NOT_PDF_READY` précisé à « ce code ») ; L5, L6, L7 écrits
+  au Dev Agent Record ; L8 une phrase au manuel (R1219). Une passe ciblée sur le texte (`grep`) clôt la boucle.
