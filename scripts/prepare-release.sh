@@ -7,7 +7,11 @@
 #   1. Bump de tous les crates `crates/*/Cargo.toml` à la version cible, quelle
 #      que soit leur version de départ (un crate en retard est rattrapé, un crate
 #      en avance sur la cible est refusé avant toute écriture), puis contrôle
-#      qu'aucun n'est resté en arrière.
+#      qu'aucun n'est resté en arrière. Ce rattrapage vaut quand `kesh-api` est
+#      encore en dessous de la cible. Quand `kesh-api` porte DÉJÀ la cible — cas
+#      courant d'une release `b`, dont la migration a bumpé les crates (P2-bis) —,
+#      un crate en retard n'est pas rattrapé : il est REFUSÉ (« Bump partiel »),
+#      avant toute écriture.
 #   2. Régénération `Cargo.lock` (via `cargo check`).
 #   3. CHANGELOG.md : remplacer `## [X.Y.Z] — Non publié` par
 #      `## [X.Y.Z] — YYYY-MM-DD` (date du jour).
@@ -27,6 +31,41 @@
 # Usage : `scripts/prepare-release.sh 0.1.2`
 
 set -euo pipefail
+
+# --- Version d'un crate : lue et écrite dans la SEULE section [package] ---
+#
+# Une ligne `version = "…"` d'une autre section (`[dependencies.x]`, …) n'est
+# jamais lue ni réécrite. Un crate dont le `[package]` n'a pas de version
+# littérale (`version.workspace = true`) est illisible : refusé, non deviné.
+# Cas rare écrit, non codé : une pré-version (`0.13.0-rc1`) classée par `sort -V`
+# au-dessus de `0.13.0` serait refusée comme « en avance » ; le refus échoue
+# fermé et Kesh ne met pas de pré-version dans Cargo.
+
+# crate_version <Cargo.toml> : imprime la version du [package], vide si illisible.
+crate_version() {
+    awk '
+        /^\[/ { dans = ($0 ~ /^\[package\][[:space:]]*(#.*)?$/) }
+        dans && /^version[[:space:]]*=[[:space:]]*"/ {
+            s = $0; sub(/^version[[:space:]]*=[[:space:]]*"/, "", s); sub(/".*$/, "", s)
+            print s; exit
+        }
+    ' "$1"
+}
+
+# set_crate_version <Cargo.toml> <version> : réécrit la 1re version du [package].
+set_crate_version() {
+    local tmp
+    tmp=$(mktemp)
+    awk -v nv="$2" '
+        /^\[/ { dans = ($0 ~ /^\[package\][[:space:]]*(#.*)?$/) }
+        dans && !fait && /^version[[:space:]]*=[[:space:]]*"/ {
+            print "version = \"" nv "\""; fait = 1; next
+        }
+        { print }
+    ' "$1" > "$tmp"
+    cat "$tmp" > "$1"   # `cat >` : garde droits et propriétaire du fichier
+    rm -f "$tmp"
+}
 
 # --- Validation argument ---
 
@@ -75,7 +114,7 @@ echo
 
 # --- Détection version actuelle ---
 
-CURRENT_VERSION=$(grep -m1 '^version = ' crates/kesh-api/Cargo.toml | sed -E 's/^version = "([^"]+)".*/\1/' || true)
+CURRENT_VERSION=$(crate_version crates/kesh-api/Cargo.toml)
 if [ -z "$CURRENT_VERSION" ]; then
     echo "ERREUR: aucune ligne 'version = \"…\"' lisible dans crates/kesh-api/Cargo.toml." >&2
     exit 1
@@ -96,8 +135,8 @@ if [ "$CURRENT_VERSION" = "$NEW_VERSION" ]; then
     # ancien que la base qu'il sert (P2-bis) : refusé, rien ne le répare ici.
     RETARDATAIRES=""
     for f in crates/*/Cargo.toml; do
-        v=$(grep -m1 '^version = ' "$f" | sed -E 's/^version = "([^"]+)".*/\1/' || true)
-        [ "$v" = "$NEW_VERSION" ] || RETARDATAIRES="$RETARDATAIRES $f($v)"
+        v=$(crate_version "$f")
+        [ "$v" = "$NEW_VERSION" ] || RETARDATAIRES="$RETARDATAIRES $f(${v:-illisible})"
     done
     if [ -n "$RETARDATAIRES" ]; then
         echo "ERREUR: kesh-api porte déjà $NEW_VERSION, mais pas ces crates :$RETARDATAIRES" >&2
@@ -119,9 +158,9 @@ fi
 if [ "$ALREADY_BUMPED" -eq 0 ]; then
     EN_AVANCE=""
     for f in crates/*/Cargo.toml; do
-        v=$(grep -m1 '^version = ' "$f" | sed -E 's/^version = "([^"]+)".*/\1/' || true)
+        v=$(crate_version "$f")
         if [ -z "$v" ]; then
-            echo "ERREUR: aucune ligne 'version = \"…\"' lisible dans $f. Refusé, le dépôt est intact." >&2
+            echo "ERREUR: aucune ligne 'version = \"…\"' lisible dans la section [package] de $f. Refusé, le dépôt est intact." >&2
             exit 1
         fi
         if [ "$v" != "$NEW_VERSION" ] \
@@ -241,7 +280,7 @@ check_perishable_exemptions() {
 # --- (0) PRÉ-VOL : tout ce qui peut refuser la release se vérifie AVANT de muter ---
 #
 # ⛔ Ce script MUTE PUIS VALIDE, et cela a un coût réel : à l'abandon il laisse
-# les dix `Cargo.toml` bumpés et le dépôt sale, dans un état d'où il n'est même
+# tous les `Cargo.toml` bumpés et le dépôt sale, dans un état d'où il n'est même
 # pas rejouable — la garde « working tree clean » refuse, et si on la contourne,
 # `CURRENT_VERSION` relu depuis un Cargo.toml déjà bumpé déclenchait (avant #566)
 # « version cible identique ». C'est exactement ce qui est arrivé le 2026-09-09 : dix
@@ -304,22 +343,26 @@ else
     BUMPED=0
     for f in crates/*/Cargo.toml; do
         # Tous les crates, quelle que soit leur version de départ : un crate resté
-        # en retard (ex. `kesh-vat`) serait sinon muet au bump. On cible la 1ère
-        # ligne `version = "…"` (les Cargo.toml l'ont en position fixe, ligne 3).
-        sed -i -E "0,/^version = \"[^\"]*\"/s//version = \"$NEW_VERSION\"/" "$f"
-        echo "  ✓ $f"
-        BUMPED=$((BUMPED + 1))
+        # en retard (ex. `kesh-vat`) serait sinon muet au bump. Seule la version du
+        # `[package]` est écrite (`set_crate_version`). On ne compte que les crates
+        # réellement modifiés.
+        if [ "$(crate_version "$f")" != "$NEW_VERSION" ]; then
+            set_crate_version "$f" "$NEW_VERSION"
+            echo "  ✓ $f"
+            BUMPED=$((BUMPED + 1))
+        fi
     done
 
+    # Au moins `kesh-api` (version courante ≠ cible) a dû changer : zéro est une anomalie.
     if [ "$BUMPED" -eq 0 ]; then
-        echo "ERREUR: aucun crates/*/Cargo.toml trouvé. Anomalie." >&2
+        echo "ERREUR: aucun Cargo.toml modifié alors que $CURRENT_VERSION ≠ $NEW_VERSION. Anomalie." >&2
         exit 1
     fi
 
     # Contrôle APRÈS bump : chaque crate est EXACTEMENT à la version cible (P2-bis).
     NON_ALIGNES=""
     for f in crates/*/Cargo.toml; do
-        v=$(grep -m1 '^version = ' "$f" | sed -E 's/^version = "([^"]+)".*/\1/' || true)
+        v=$(crate_version "$f")
         [ "$v" = "$NEW_VERSION" ] || NON_ALIGNES="$NON_ALIGNES $f($v)"
     done
     if [ -n "$NON_ALIGNES" ]; then
