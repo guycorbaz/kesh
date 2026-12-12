@@ -393,6 +393,80 @@ describe('AC-5 — comptabilisé', () => {
 	});
 });
 
+describe('AC-7 — refus du DELETE …/settlement (un test par famille)', () => {
+	/** Ouvre la confirmation d'annulation d'un décompte comptabilisé (version 6) et confirme. */
+	async function confirmerAnnulation() {
+		await fireEvent.click(await screen.findByTestId('vat-return-settlement-cancel'));
+		await fireEvent.click(await screen.findByTestId('vat-return-settlement-cancel-confirm'));
+	}
+
+	for (const [titre, err] of [
+		['coupure', erreur(0, 'NETWORK_ERROR', {}, 'coupure')],
+		['5xx (panne au COMMIT)', erreur(503, 'SERVICE_UNAVAILABLE', {}, 'Indisponible.')],
+	] as const) {
+		it(`issue inconnue (${titre}) : la phrase, la relecture et l’hôte, aucun rejeu`, async () => {
+			m.getSettlement.mockResolvedValueOnce(vueComptabilisee({}, 6)).mockResolvedValue(vueProposee({}, 7));
+			m.cancel.mockRejectedValue(err);
+			rendre();
+			await confirmerAnnulation();
+			await waitFor(() => expect(screen.getByTestId('vat-return-settlement-message').textContent).toContain('La réponse n’est pas parvenue'));
+			await waitFor(() => expect(screen.getByTestId('vat-return-settlement-pending')).toBeTruthy());
+			expect(screen.queryByTestId('vat-return-settlement-cancel-dialog')).toBeNull();
+			expect(onStale).toHaveBeenCalled();
+			expect(m.cancel).toHaveBeenCalledTimes(1);
+		});
+	}
+
+	it('conflit de version : la phrase du conflit, confirmation fermée, relecture, onStale', async () => {
+		m.getSettlement.mockResolvedValue(vueComptabilisee({}, 6));
+		m.cancel.mockRejectedValue(erreur(409, 'OPTIMISTIC_LOCK_CONFLICT'));
+		rendre();
+		await confirmerAnnulation();
+		await waitFor(() => expect(screen.getByTestId('vat-return-settlement-message').textContent).toContain('Le décompte a changé'));
+		expect(screen.queryByTestId('vat-return-settlement-cancel-dialog')).toBeNull();
+		expect(m.getSettlement.mock.calls.length).toBeGreaterThan(1);
+		expect(onStale).toHaveBeenCalled();
+		expect(m.cancel).toHaveBeenCalledTimes(1);
+	});
+
+	it('404 VAT_RETURN_NOT_FOUND : confirmation fermée, onStale', async () => {
+		m.getSettlement.mockResolvedValue(vueComptabilisee({}, 6));
+		m.cancel.mockRejectedValue(erreur(404, 'VAT_RETURN_NOT_FOUND'));
+		rendre();
+		await confirmerAnnulation();
+		await waitFor(() => expect(onStale).toHaveBeenCalled());
+		expect(screen.queryByTestId('vat-return-settlement-cancel-dialog')).toBeNull();
+		expect(screen.queryByTestId('vat-return-settlement-cancel-error')).toBeNull();
+	});
+
+	for (const [code, phrase] of [
+		['VAT_SETTLEMENT_PAID', 'Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.'],
+		['VAT_SETTLEMENT_LATER_VERSION_SETTLED', 'Une version plus récente est comptabilisée : annulez d’abord la sienne.'],
+	]) {
+		it(`${code} : le message du serveur suivi de la raison, relecture sans l’hôte`, async () => {
+			m.getSettlement.mockResolvedValue(vueComptabilisee({}, 6));
+			m.cancel.mockRejectedValue(erreur(409, code, {}, `Refus ${code}.`));
+			rendre();
+			await confirmerAnnulation();
+			await waitFor(() => expect(screen.getByTestId('vat-return-settlement-message').textContent).toBe(`Refus ${code}. ${phrase}`));
+			expect(screen.queryByTestId('vat-return-settlement-cancel-dialog')).toBeNull();
+			await waitFor(() => expect(m.getSettlement.mock.calls.length).toBeGreaterThan(1));
+			expect(onStale).not.toHaveBeenCalled();
+			expect(m.cancel).toHaveBeenCalledTimes(1);
+		});
+	}
+
+	it('VAT_RETURN_NOT_SETTLED : le message, relecture du panneau et de l’hôte', async () => {
+		m.getSettlement.mockResolvedValueOnce(vueComptabilisee({}, 6)).mockResolvedValue(vueProposee({}, 7));
+		m.cancel.mockRejectedValue(erreur(409, 'VAT_RETURN_NOT_SETTLED', {}, 'Pas comptabilisé.'));
+		rendre();
+		await confirmerAnnulation();
+		await waitFor(() => expect(screen.getByTestId('vat-return-settlement-message').textContent).toBe('Pas comptabilisé.'));
+		await waitFor(() => expect(screen.getByTestId('vat-return-settlement-pending')).toBeTruthy());
+		expect(onStale).toHaveBeenCalled();
+	});
+});
+
 describe('AC-6 — TDFN et taux forfaitaire', () => {
 	it('409 METHOD_NOT_SERVED : avis, message du serveur puis la phrase, aucun bouton', async () => {
 		m.getSettlement.mockRejectedValue(erreur(409, 'VAT_SETTLEMENT_METHOD_NOT_SERVED', { method: 'net_tax_rate' }, 'Pas encore.'));
@@ -415,6 +489,64 @@ describe('AC-7 — refus et courses', () => {
 		await waitFor(() => expect(screen.getByTestId('vat-return-settlement-message').textContent).toContain('La réponse n’est pas parvenue'));
 		await waitFor(() => expect(screen.getByTestId('vat-return-settlement-done')).toBeTruthy());
 		expect(m.settle).toHaveBeenCalledTimes(1);
+	});
+
+	it('5xx au POST (panne au COMMIT) : issue inconnue, relecture, aucun rejeu', async () => {
+		m.settle.mockRejectedValue(erreur(503, 'SERVICE_UNAVAILABLE', {}, 'Indisponible.'));
+		rendre();
+		await ouvrirLeDialogue();
+		m.getSettlement.mockResolvedValue(vueComptabilisee());
+		await fireEvent.click(confirmer());
+		await waitFor(() => expect(screen.getByTestId('vat-return-settlement-message').textContent).toContain('La réponse n’est pas parvenue'));
+		await waitFor(() => expect(screen.getByTestId('vat-return-settlement-done')).toBeTruthy());
+		expect(screen.queryByTestId('vat-return-settle-error')).toBeNull();
+		expect(onStale).toHaveBeenCalled();
+		expect(m.settle).toHaveBeenCalledTimes(1);
+	});
+
+	it('aperçu en échec (autre que VALIDATION_ERROR) : message dans le dialogue, Confirmer inactif jusqu’à un aperçu valide', async () => {
+		rendre();
+		await ouvrirLeDialogue();
+		expect(confirmer().disabled).toBe(false);
+		m.getSettlement.mockRejectedValueOnce(erreur(500, 'INTERNAL', {}, 'Panne de l’aperçu.'));
+		await fireEvent.change(screen.getByTestId('vat-return-settle-date'), { target: { value: '2025-07-15' } });
+		await waitFor(() => expect(screen.getByTestId('vat-return-settle-error').textContent).toContain('Panne de l’aperçu.'));
+		expect(confirmer().disabled).toBe(true);
+		m.getSettlement.mockResolvedValue(vueProposee({ date: '2025-06-30', fingerprint: 'fp-3' }));
+		await fireEvent.change(screen.getByTestId('vat-return-settle-date'), { target: { value: '2025-06-30' } });
+		await waitFor(() => expect(confirmer().disabled).toBe(false));
+		expect(screen.queryByTestId('vat-return-settle-error')).toBeNull();
+	});
+
+	it('refus d’un geste puis changement de date : le message du refus s’efface', async () => {
+		m.settle.mockRejectedValue(erreur(409, 'PERIOD_LOCKED', {}, 'Période verrouillée.'));
+		rendre();
+		await ouvrirLeDialogue();
+		await fireEvent.click(confirmer());
+		await waitFor(() => expect(screen.getByTestId('vat-return-settle-error').textContent).toContain('Période verrouillée.'));
+		const d = differee<unknown>();
+		m.getSettlement.mockReturnValueOnce(d.promise);
+		await fireEvent.change(screen.getByTestId('vat-return-settle-date'), { target: { value: '2025-07-15' } });
+		expect(screen.queryByTestId('vat-return-settle-error')).toBeNull();
+		d.resolve(vueProposee({ date: '2025-07-15' }));
+	});
+
+	it('VALIDATION_ERROR qui nomme le compte d’arrondi : sous son champ, non sous la date ; Confirmer inactif', async () => {
+		m.getSettlement.mockResolvedValue(vueProposee({ rounding: { amount: '0.01', accountId: 31, proposedAccountId: 31 }, fingerprint: 'fp-r1' }));
+		rendre();
+		await ouvrirLeDialogue();
+		const champ = await screen.findByRole('textbox', { name: 'Compte d’arrondi' });
+		await waitFor(() => expect((champ as HTMLInputElement).value).toContain('6940'));
+		m.getSettlement.mockRejectedValue(erreur(400, 'VALIDATION_ERROR', {}, 'paramètre « roundingAccountId » invalide'));
+		await fireEvent.input(champ, { target: { value: '6941' } });
+		const option = (await screen.findAllByRole('option')).find((o) => o.textContent?.includes('6941'));
+		await fireEvent.mouseDown(option as HTMLElement);
+		await waitFor(() =>
+			expect(screen.getByTestId('vat-return-settle-rounding-error').textContent).toContain('paramètre « roundingAccountId » invalide'),
+		);
+		expect(screen.queryByTestId('vat-return-settle-date-error')).toBeNull();
+		expect(screen.getByTestId('vat-return-settle-date').getAttribute('aria-invalid')).toBe('false');
+		expect(confirmer().disabled).toBe(true);
 	});
 
 	it('conflit de version : phrase, dialogue fermé, relecture, onStale', async () => {

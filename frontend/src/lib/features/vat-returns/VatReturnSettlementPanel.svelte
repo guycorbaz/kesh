@@ -11,7 +11,8 @@
     non des erreurs.
 
   Le `POST` porte la `version` et le `fingerprint` de la dernière proposition lue et affichée ; une
-  issue inconnue relit, jamais ne rejoue. Après un geste réussi : relecture (signal partagé avec le
+  issue inconnue (`isSettlementOutcomeUnknown` : délai, coupure, et tout 5xx, une panne au `COMMIT`
+  pouvant avoir écrit l'écriture) relit, jamais ne rejoue ; de même pour le `DELETE`. Après un geste réussi : relecture (signal partagé avec le
   panneau de paiement, C-5-17) et `onStale()` pour l'hôte.
 -->
 <script lang="ts">
@@ -19,7 +20,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import VatReturnNotices from './VatReturnNotices.svelte';
@@ -54,6 +55,8 @@
 	const RELIRE_ET_HOTE = new Set(['VAT_RETURN_ALREADY_SETTLED', 'VAT_RETURN_NOT_SETTLED', 'VAT_RETURN_NOT_FILED']);
 	/** Refus qui ferment le dialogue et relisent le panneau (AC-7). */
 	const RELIRE = new Set(['VAT_SETTLEMENT_NOTHING_TO_POST', 'VAT_SETTLEMENT_PAID', 'VAT_SETTLEMENT_LATER_VERSION_SETTLED']);
+	/** Le nom du paramètre du compte d'arrondi, tel que le refus de forme de l'aperçu le cite. */
+	const PARAM_ARRONDI = 'roundingAccountId';
 
 	const writable = $derived(canWrite && !readOnly);
 
@@ -79,6 +82,10 @@
 	let previewing = $state(false);
 	let previewSeq = 0;
 	let dateError = $state<string | null>(null);
+	/** Le refus de forme de l'aperçu qui nomme le compte d'arrondi, sous son champ (AC-7). */
+	let roundingError = $state<string | null>(null);
+	/** Le dernier aperçu a échoué : l'empreinte affichée n'est plus celle des choix en cours. */
+	let previewFailed = $state(false);
 	let dialogError = $state<string | null>(null);
 	let dialogErrorAccounts = $state(false);
 	let dialogInfo = $state<string | null>(null);
@@ -93,6 +100,8 @@
 		proposal !== null &&
 			date !== '' &&
 			dateError === null &&
+			roundingError === null &&
+			!previewFailed &&
 			proposal.blockers.length === 0 &&
 			!proposal.nothingToPost,
 	);
@@ -149,6 +158,8 @@
 		date = p.date ?? '';
 		roundingAccountId = p.rounding?.accountId ?? null;
 		dateError = null;
+		roundingError = null;
+		previewFailed = false;
 		dialogError = null;
 		dialogErrorAccounts = false;
 		dialogInfo = null;
@@ -189,6 +200,8 @@
 				if (mySeq !== previewSeq) return;
 				previewing = false;
 				dateError = null;
+				roundingError = null;
+				previewFailed = false;
 				if (view.state === 'proposed' && view.proposal) {
 					proposal = view.proposal;
 					proposalVersion = view.version;
@@ -203,28 +216,41 @@
 				if (mySeq !== previewSeq) return;
 				previewing = false;
 				if (isApiError(err) && err.code === 'VALIDATION_ERROR') {
-					dateError = errorMessageOf(err);
+					// Le refus nomme le paramètre en cause (`routes::vat::requete`) : sous son champ.
+					const msg = errorMessageOf(err);
+					if (proposal?.rounding && msg.includes(PARAM_ARRONDI)) roundingError = msg;
+					else dateError = msg;
 				} else if (isApiError(err) && (err.code === 'VAT_RETURN_NOT_FILED' || err.code === 'VAT_RETURN_NOT_FOUND')) {
 					settleOpen = false;
 					message = errorMessageOf(err);
 					relire(true);
 				} else {
+					// L'aperçu affiché n'est plus celui des choix en cours : Confirmer reste inactif.
+					previewFailed = true;
 					dialogError = errorMessageOf(err);
 				}
 			},
 		);
 	}
 
+	/** Un choix change : les messages du choix précédent (refus, information) n'ont plus d'objet. */
+	function effacerMessages(): void {
+		dialogError = null;
+		dialogErrorAccounts = false;
+		dialogInfo = null;
+	}
+
 	function onDateChange(v: string): void {
 		date = v;
 		dateError = null;
-		dialogInfo = null;
+		effacerMessages();
 		preview();
 	}
 
 	function onRoundingChange(id: number | null): void {
 		roundingAccountId = id;
-		dialogInfo = null;
+		roundingError = null;
+		effacerMessages();
 		preview();
 	}
 
@@ -259,17 +285,14 @@
 	}
 
 	function surRefus(err: unknown): void {
-		if (isUnknownOutcome(err)) {
+		// Délai, coupure, 5xx ou erreur hors API : l'écriture a pu être passée ; relire, jamais rejouer.
+		if (isSettlementOutcomeUnknown(err) || !isApiError(err)) {
 			settleOpen = false;
 			message = i18nMsg(
 				'vat-returns-unknown-outcome',
 				'La réponse n’est pas parvenue ; Kesh relit le décompte pour savoir si le geste a été fait.',
 			);
 			relire(true);
-			return;
-		}
-		if (!isApiError(err)) {
-			dialogError = errorMessageOf(err);
 			return;
 		}
 		if (err.code === 'VAT_RETURN_NOT_FOUND') {
@@ -331,7 +354,8 @@
 			relire(true);
 		} catch (err) {
 			if (mySeq !== gestureSeq) return;
-			if (isUnknownOutcome(err)) {
+			// Délai, coupure, 5xx : la contre-passation a pu être passée ; relire, jamais rejouer.
+			if (isSettlementOutcomeUnknown(err)) {
 				cancelOpen = false;
 				message = i18nMsg(
 					'vat-returns-unknown-outcome',
@@ -471,6 +495,7 @@
 			{submitting}
 			{canConfirm}
 			{dateError}
+			{roundingError}
 			errorMsg={dialogError}
 			errorAccountsLink={dialogErrorAccounts}
 			infoMsg={dialogInfo}

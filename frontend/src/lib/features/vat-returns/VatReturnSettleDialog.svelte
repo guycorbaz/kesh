@@ -40,6 +40,8 @@
 		canConfirm: boolean;
 		/** Le refus de forme de l'aperçu, sous la date (AC-7). */
 		dateError: string | null;
+		/** Le refus de forme de l'aperçu qui nomme le compte d'arrondi, sous ce champ (AC-7). */
+		roundingError?: string | null;
 		/** Le refus d'un geste, dans le dialogue. */
 		errorMsg: string | null;
 		/** Le refus porte sur le compte de décompte : lien *Plan comptable*. */
@@ -61,6 +63,7 @@
 		submitting,
 		canConfirm,
 		dateError,
+		roundingError = null,
 		errorMsg,
 		errorAccountsLink,
 		infoMsg,
@@ -238,6 +241,9 @@
 						placeholder={i18nMsg('vat-returns-settlement-rounding-account', 'Compte d’arrondi')}
 						onSelect={(id) => onRoundingChange(id)}
 					/>
+					{#if roundingError !== null}
+						<p class="text-xs text-destructive" role="alert" data-testid="vat-return-settle-rounding-error">{roundingError}</p>
+					{/if}
 				</div>
 			{/if}
 

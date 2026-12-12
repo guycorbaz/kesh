@@ -353,6 +353,29 @@ describe('AC-11 — proposer depuis le PDF du portail', () => {
 		expect(screen.queryByTestId('vat-return-payment-proposed')).toBeNull();
 	});
 
+	it('404 à la proposition : formulaire fermé, onStale, rien enregistré', async () => {
+		m.proposal.mockRejectedValue(erreur(404, 'VAT_RETURN_NOT_FOUND'));
+		rendre();
+		await ouvrirLeFormulaire();
+		await fireEvent.click(screen.getByTestId('vat-return-payment-propose'));
+		await waitFor(() => expect(onStale).toHaveBeenCalled());
+		expect(screen.queryByTestId('vat-return-payment-form')).toBeNull();
+		expect(screen.queryByTestId('vat-return-payment-form-error')).toBeNull();
+		expect(m.setPayment).not.toHaveBeenCalled();
+	});
+
+	it('VAT_RETURN_NOT_FILED à la proposition : message, formulaire fermé, relecture, onStale', async () => {
+		m.proposal.mockRejectedValue(erreur(409, 'VAT_RETURN_NOT_FILED', {}, 'Rouvert entre-temps.'));
+		rendre();
+		await ouvrirLeFormulaire();
+		await fireEvent.click(screen.getByTestId('vat-return-payment-propose'));
+		await waitFor(() => expect(screen.getByTestId('vat-return-payment-message').textContent).toContain('Rouvert entre-temps.'));
+		expect(screen.queryByTestId('vat-return-payment-form')).toBeNull();
+		await waitFor(() => expect(m.read.mock.calls.length).toBeGreaterThan(1));
+		expect(onStale).toHaveBeenCalled();
+		expect(m.setPayment).not.toHaveBeenCalled();
+	});
+
 	it('aucun PDF : la notice par son message servi, champs inchangés', async () => {
 		m.proposal.mockResolvedValue(
 			propositionDePaiement({ notices: [{ code: 'VAT_PAYMENT_NO_PORTAL_PDF', params: {}, message: 'Aucun PDF du portail.' }] }),
@@ -433,6 +456,19 @@ describe('AC-12 — refus du paiement', () => {
 		expect(m.setPayment).toHaveBeenCalledTimes(1);
 	});
 
+	it('5xx (panne au COMMIT) : issue inconnue, formulaire fermé, relecture, aucun rejeu', async () => {
+		m.setPayment.mockRejectedValue(erreur(503, 'SERVICE_UNAVAILABLE', {}, 'Indisponible.'));
+		rendre();
+		await ouvrirLeFormulaire();
+		await saisir('vat-return-payment-amount', '338.85');
+		await fireEvent.click(enregistrer());
+		await waitFor(() => expect(screen.getByTestId('vat-return-payment-message').textContent).toContain('La réponse n’est pas parvenue'));
+		expect(screen.queryByTestId('vat-return-payment-form')).toBeNull();
+		await waitFor(() => expect(m.read.mock.calls.length).toBeGreaterThan(1));
+		expect(onStale).toHaveBeenCalled();
+		expect(m.setPayment).toHaveBeenCalledTimes(1);
+	});
+
 	it('404 : onStale', async () => {
 		m.setPayment.mockRejectedValue(erreur(404, 'VAT_RETURN_NOT_FOUND'));
 		rendre();
@@ -471,7 +507,7 @@ describe('AC-14 — RBAC', () => {
 		expect(panneau().querySelectorAll('button').length).toBe(0);
 	});
 
-	it('formulaire ouvert : exactement quatre boutons (Proposer, Enregistrer, Annuler, aucun autre)', async () => {
+	it('formulaire ouvert : exactement trois boutons (Proposer, Enregistrer, Annuler, aucun autre)', async () => {
 		rendre();
 		await ouvrirLeFormulaire();
 		const ids = [...panneau().querySelectorAll('button')].map((b) => b.getAttribute('data-testid'));

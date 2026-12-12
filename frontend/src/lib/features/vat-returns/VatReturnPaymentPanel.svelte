@@ -14,7 +14,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
@@ -186,7 +186,18 @@
 			proposalNotices = p.notices ?? [];
 			nothingFound = !trouve && amb.length === 0 && proposalNotices.length === 0;
 		} catch (err) {
-			if (mySeq === formSeq) formError = errorMessageOf(err);
+			if (mySeq !== formSeq) return;
+			// Comme pour le `PUT` (AC-12) : un décompte disparu ou qui n'est plus déposé se relit.
+			if (isApiError(err) && err.code === 'VAT_RETURN_NOT_FOUND') {
+				resetForm();
+				onStale();
+			} else if (isApiError(err) && err.code === 'VAT_RETURN_NOT_FILED') {
+				resetForm();
+				message = errorMessageOf(err);
+				relire(true);
+			} else {
+				formError = errorMessageOf(err);
+			}
 		} finally {
 			if (mySeq === formSeq) proposing = false;
 		}
@@ -229,15 +240,12 @@
 			message = texte;
 			relire(hote);
 		};
-		if (isUnknownOutcome(err)) {
+		// Délai, coupure, 5xx ou erreur hors API : l'enregistrement a pu être fait ; relire, jamais rejouer.
+		if (isSettlementOutcomeUnknown(err) || !isApiError(err)) {
 			fermer(
 				i18nMsg('vat-returns-unknown-outcome', 'La réponse n’est pas parvenue ; Kesh relit le décompte pour savoir si le geste a été fait.'),
 				true,
 			);
-			return;
-		}
-		if (!isApiError(err)) {
-			formError = errorMessageOf(err);
 			return;
 		}
 		switch (err.code) {
