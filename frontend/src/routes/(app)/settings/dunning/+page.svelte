@@ -79,6 +79,38 @@
 	}
 	let confirmDelete = $state<DunningLevelResponse | null>(null);
 
+	/**
+	 * fix-2071 (#2071) — refus `DUNNING_LEVEL_IN_USE` de la suppression d'un niveau : le message du
+	 * serveur et les deux nombres de `details`, gardés dans le panneau de confirmation, qui reste
+	 * ouvert. Lié au niveau (`levelId`) et remis à zéro à chaque ouverture du panneau
+	 * (`openDelete`, `closeDelete`) : un refus ne survit pas au passage à un autre niveau.
+	 */
+	type DeleteBlocked = { levelId: number; message: string; templates: number; invoices: number };
+	let deleteBlocked = $state<DeleteBlocked | null>(null);
+	let blockedHere = $derived(
+		deleteBlocked !== null && confirmDelete !== null && deleteBlocked.levelId === confirmDelete.id
+			? deleteBlocked
+			: null,
+	);
+
+	/** Ouvre le panneau de suppression pour `level`, sans refus antérieur. */
+	function openDelete(level: DunningLevelResponse) {
+		deleteBlocked = null;
+		confirmDelete = level;
+	}
+
+	/** Ferme le panneau de suppression et oublie le refus. */
+	function closeDelete() {
+		deleteBlocked = null;
+		confirmDelete = null;
+	}
+
+	/** Lit un compteur de `details` (nombre entier positif, 0 sinon). */
+	function countOf(details: Record<string, unknown> | undefined, key: string): number {
+		const v = details?.[key];
+		return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+	}
+
 	let graceInput = $state<NumberInputValue>('5');
 	let graceSaving = $state(false);
 	let graceError = $state('');
@@ -258,12 +290,22 @@
 		try {
 			await deleteDunningLevel(level.id, level.version);
 			toast.success(i18nMsg('dunning-deleted', 'Niveau de rappel supprimé.'));
-			confirmDelete = null;
+			closeDelete();
 			await load();
 		} catch (e) {
+			if (isApiError(e) && e.code === 'DUNNING_LEVEL_IN_USE') {
+				// Refus à plusieurs causes : gardé visible dans le panneau, rien à recharger.
+				deleteBlocked = {
+					levelId: level.id,
+					message: e.message,
+					templates: countOf(e.details, 'templateCount'),
+					invoices: countOf(e.details, 'invoiceCount'),
+				};
+				return;
+			}
 			toast.error(isApiError(e) ? e.message : i18nMsg('dunning-delete-error', 'Échec de la suppression.'));
 			await load();
-			confirmDelete = null;
+			closeDelete();
 		} finally {
 			submitting = false;
 		}
@@ -413,7 +455,7 @@
 								<td class="py-2">{level.feeAmount}</td>
 								<td class="py-2 text-right">
 									<Button variant="ghost" size="sm" data-testid="dunning-level-edit" onclick={() => openEdit(level)}>{i18nMsg('dunning-edit', 'Modifier')}</Button>
-									<Button variant="ghost" size="sm" onclick={() => (confirmDelete = level)}>{i18nMsg('dunning-delete', 'Supprimer')}</Button>
+									<Button variant="ghost" size="sm" onclick={() => openDelete(level)}>{i18nMsg('dunning-delete', 'Supprimer')}</Button>
 								</td>
 							</tr>
 						{/each}
@@ -493,9 +535,21 @@
 		{#if confirmDelete}
 			<section class="rounded-lg border border-error/40 bg-error/5 p-6 shadow-sm" data-testid="dunning-level-delete-confirm">
 				<p class="text-sm">{i18nMsg('dunning-delete-confirm-body', 'Supprimer ce niveau de rappel ? Les niveaux suivants seront renumérotés.')}</p>
+				{#if blockedHere}
+					<!-- fix-2071 (#2071) : refus gardé visible ; seuls les nombres non nuls sont nommés. -->
+					<div class="mt-3 rounded border border-error/40 bg-white p-3 text-sm text-error" role="alert" data-testid="dunning-level-delete-blocked">
+						<p>{blockedHere.message}</p>
+						{#if blockedHere.templates > 0 || blockedHere.invoices > 0}
+							<p class="mt-1">
+								{#if blockedHere.templates > 0}{i18nMsg('dunning-delete-blocked-templates', 'Modèle(s) d’e-mail en cause : { $count }.', { count: blockedHere.templates })}{/if}
+								{#if blockedHere.invoices > 0}{' '}{i18nMsg('dunning-delete-blocked-invoices', 'Facture(s) impayée(s) en cause : { $count }.', { count: blockedHere.invoices })}{/if}
+							</p>
+						{/if}
+					</div>
+				{/if}
 				<div class="mt-3 flex gap-2">
-					<Button variant="destructive" onclick={doDelete} disabled={submitting}>{i18nMsg('dunning-delete-confirm-action', 'Supprimer')}</Button>
-					<Button variant="outline" onclick={() => (confirmDelete = null)}>{i18nMsg('dunning-form-cancel', 'Annuler')}</Button>
+					<Button variant="destructive" onclick={doDelete} disabled={submitting || blockedHere !== null} data-testid="dunning-level-delete-submit">{i18nMsg('dunning-delete-confirm-action', 'Supprimer')}</Button>
+					<Button variant="outline" onclick={closeDelete}>{i18nMsg('dunning-form-cancel', 'Annuler')}</Button>
 				</div>
 			</section>
 		{/if}

@@ -740,6 +740,15 @@ pub enum AppError {
     /// Story 21-5a — niveau de rappel demandé absent de la configuration. 422.
     #[error("Niveau de rappel inexistant")]
     DunningLevelNotFound,
+    /// fix-2071 (#2071) — suppression d'un niveau de rappel dont dépendent des modèles
+    /// d'e-mail propres à ce niveau ou à un suivant, ou des factures impayées déjà
+    /// rappelées à ce niveau ou à un suivant (le dernier niveau excepté). 409
+    /// `DUNNING_LEVEL_IN_USE`, `details: { templateCount, invoiceCount }`.
+    #[error("Niveau de rappel en usage")]
+    DunningLevelInUse {
+        template_count: i64,
+        invoice_count: i64,
+    },
     /// Story 21-5a — date d'envoi d'un rappel manuel dans le futur. 422.
     #[error("Date de rappel dans le futur")]
     ReminderDateInFuture,
@@ -3173,6 +3182,31 @@ impl IntoResponse for AppError {
                     "Le niveau de rappel demandé n'existe pas dans la configuration.",
                 ),
             ),
+            AppError::DunningLevelInUse {
+                template_count,
+                invoice_count,
+            } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "DUNNING_LEVEL_IN_USE",
+                        "message": t(
+                            "error-dunning-level-in-use",
+                            "Ce niveau de rappel ne peut pas être supprimé : un modèle d'e-mail \
+                             propre à ce niveau ou à un niveau suivant, ou une facture impayée \
+                             déjà rappelée à ce niveau ou à un niveau suivant (le dernier niveau \
+                             excepté), en dépend. Supprimer un niveau décale les suivants ; les \
+                             modèles et les rappels déjà envoyés ne suivraient pas. Rétablissez \
+                             d'abord le modèle par défaut de ce niveau et des suivants, ou \
+                             attendez que ces factures soient réglées.",
+                        ),
+                        "details": {
+                            "templateCount": template_count,
+                            "invoiceCount": invoice_count,
+                        },
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
             AppError::ReminderDateInFuture => build_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "REMINDER_DATE_IN_FUTURE",

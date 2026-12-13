@@ -3,7 +3,9 @@
 //! Calqué sur `vat_rate` : `FromRow` sans `Serialize` (anti-fuite `company_id` au
 //! client ; l'exposition REST passe par `DunningLevelResponse`). Niveaux NUMÉROTÉS
 //! CONTIGUS (`level_number` 1-based, unique par company) — hard-delete + renumérotation
-//! côté repo (l'historique est protégé par les snapshots `invoice_reminders`, 21-5a).
+//! côté repo. Les snapshots `invoice_reminders` (21-5a) protègent les montants et le niveau
+//! envoyé, non les modèles par niveau ni la progression d'une facture : la suppression se
+//! refuse tant qu'ils en dépendent (fix-2071, #2071).
 
 use chrono::NaiveDateTime;
 use rust_decimal::Decimal;

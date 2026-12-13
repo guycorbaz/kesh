@@ -4,8 +4,10 @@
 //! la tx, prend le sentinel lock via [`crate::repositories::bank_accounts::acquire_company_sentinel_lock`],
 //! mute, audit, commit), verrou optimiste `version` (double garde). **Différence clé**
 //! vs `vat_rates` : hard-delete + renumérotation (pas de soft-delete `active`) — les niveaux
-//! sont numérotés contigus (D5) et l'historique est protégé par les snapshots
-//! `invoice_reminders` (21-5a).
+//! sont numérotés contigus (D5). Les snapshots `invoice_reminders` (21-5a) protègent les
+//! montants et le niveau envoyé, mais ni les modèles d'e-mail par niveau ni la progression
+//! d'une facture ne suivent la renumérotation : la route refuse la suppression tant qu'ils
+//! en dépendent ([`count_dependents_in_tx`], fix-2071, #2071).
 
 use crate::entities::{DunningLevel, NewDunningLevel, UpdateDunningLevel};
 use crate::errors::{DbError, map_db_error};
@@ -163,16 +165,59 @@ impl DunningLevelDependents {
 }
 
 /// Compte ce qui dépend du niveau `level_number` (`K`) avant sa suppression
-/// (fix-2071, #2071), sous la transaction du handler.
+/// (fix-2071, #2071), sous la transaction du handler (qui tient le verrou sentinelle).
 ///
-/// STUB du test rouge : rend toujours zéro.
+/// `max_level` (`M`) est le plus haut niveau configuré **avant** la suppression (le
+/// nombre de niveaux, contigus à partir de 1, D5). La suppression renumérote les
+/// niveaux `> K`, mais ni les modèles par niveau ni les rappels envoyés ne suivent :
+/// - **modèles** `invoice_reminder` de niveau `K <= L <= M` (un modèle d'un niveau non
+///   configuré ne change pas de sens ; le générique, niveau 0, et `invoice_send` non
+///   plus) ;
+/// - **factures** `validated`, impayées (suspendues comprises), dont le niveau courant
+///   `c` — `MAX(level_number)` des rappels non annulés, même définition que
+///   [`crate::repositories::invoice_reminders::current_level_in_tx`] — vérifie
+///   `K <= c < M` : au dernier niveau, la facture est terminale avant comme après la
+///   suppression (décision de Guy du 2026-12-12).
 pub async fn count_dependents_in_tx(
-    _tx: &mut Transaction<'_, MySql>,
-    _company_id: i64,
-    _level_number: i16,
-    _max_level: i64,
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    level_number: i16,
+    max_level: i64,
 ) -> Result<DunningLevelDependents, DbError> {
-    Ok(DunningLevelDependents::default())
+    let templates: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM email_templates \
+         WHERE company_id = ? AND template_type = 'invoice_reminder' \
+           AND level_number >= ? AND level_number <= ?",
+    )
+    .bind(company_id)
+    .bind(level_number)
+    .bind(max_level)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+
+    let invoices: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM ( \
+           SELECT MAX(r.level_number) AS cur \
+           FROM invoice_reminders r \
+           JOIN invoices i ON i.id = r.invoice_id AND i.company_id = r.company_id \
+           WHERE i.company_id = ? AND i.status = 'validated' AND i.paid_at IS NULL \
+             AND r.cancelled_at IS NULL \
+           GROUP BY r.invoice_id) t \
+         WHERE t.cur >= ? \
+           AND t.cur < ?",
+    )
+    .bind(company_id)
+    .bind(level_number)
+    .bind(max_level)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+
+    Ok(DunningLevelDependents {
+        templates,
+        invoices,
+    })
 }
 
 /// Supprime un niveau (hard-delete) PUIS renumérote les niveaux suivants pour
@@ -183,8 +228,10 @@ pub async fn count_dependents_in_tx(
 /// l'ancien `version` d'un niveau renuméroté éditerait silencieusement une ligne
 /// qui a changé d'identité fonctionnelle.
 ///
-/// L'historique des rappels déjà envoyés est protégé par les snapshots
-/// `invoice_reminders` (21-5a), d'où le hard-delete (vs soft-delete `vat_rates`).
+/// Hard-delete (vs soft-delete `vat_rates`) : les snapshots `invoice_reminders` (21-5a)
+/// gardent les montants et le niveau envoyé. Mais les modèles d'e-mail par niveau et le
+/// niveau courant des factures ne suivent pas la renumérotation : l'appelant vérifie
+/// d'abord [`count_dependents_in_tx`] et refuse s'il y a des dépendants (fix-2071, #2071).
 pub async fn delete_and_renumber(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,

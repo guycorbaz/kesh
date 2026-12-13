@@ -274,6 +274,8 @@ async fn count_dependents_matches_current_level(pool: MySqlPool) {
 async fn count_dependents_counts_reminder_templates_in_range(pool: MySqlPool) {
     let cid = create_test_company(&pool, "Templates Co").await;
     insert_template(&pool, cid, "invoice_send", "FR", 0).await;
+    // Donnée forgée (l'API n'écrit `invoice_send` qu'au niveau 0) : prouve le filtre de type.
+    insert_template(&pool, cid, "invoice_send", "DE", 2).await;
     insert_template(&pool, cid, "invoice_reminder", "FR", 0).await;
     insert_template(&pool, cid, "invoice_reminder", "FR", 2).await;
     insert_template(&pool, cid, "invoice_reminder", "DE", 2).await;
