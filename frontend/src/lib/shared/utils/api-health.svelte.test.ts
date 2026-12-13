@@ -18,6 +18,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { apiHealth, HEALTH_POLL_INTERVAL_MS } from './api-health.svelte';
+import { featureFlags } from './feature-flags.svelte';
 
 describe('apiHealth (Story 10.3)', () => {
 	beforeEach(() => {
@@ -112,5 +113,25 @@ describe('apiHealth (Story 10.3)', () => {
 		} finally {
 			process.removeListener('unhandledRejection', unhandledSpy);
 		}
+	});
+
+	// Story 2067b (#2073, AC 2, S29) — après un épisode dégradé, `pollHealth` range
+	// `rememberDeviceEnabled` : la case de connexion apparaît sans rechargement.
+	it('(f) pollHealth() range rememberDeviceEnabled dans featureFlags (premier /health en échec, puis succès)', async () => {
+		featureFlags.setRememberDeviceEnabled(false);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: () => Promise.resolve({ db: true, version: '0.27.0', rememberDeviceEnabled: true }),
+			} as Response),
+		);
+		// Le premier `/health` du démarrage a échoué : état dégradé.
+		apiHealth.setDegraded();
+		await vi.advanceTimersByTimeAsync(HEALTH_POLL_INTERVAL_MS);
+		expect(featureFlags.rememberDeviceEnabled).toBe(true);
+		expect(apiHealth.isDegraded).toBe(false);
+		featureFlags.setRememberDeviceEnabled(false);
 	});
 });
