@@ -84,6 +84,8 @@ describe('niveaux de rappel — suppression refusée (fix-2071, #2071)', () => {
 		expect(blocage()!.textContent).toContain('Modèle(s) d’e-mail en cause : 1.');
 		expect(blocage()!.textContent).toContain('Facture(s) impayée(s) en cause : 2.');
 		expect(boutonSupprimer().disabled).toBe(true);
+		// Le focus passe au message de refus (le bouton qu'on vient d'activer est désactivé).
+		await waitFor(() => expect(document.activeElement).toBe(blocage()));
 		expect(toast.error).not.toHaveBeenCalled();
 		expect(listMock.mock.calls.length).toBe(chargements);
 		// Le panneau n'a que son bouton *Annuler* en plus de *Supprimer* (pas de *Fermer*).
@@ -125,6 +127,21 @@ describe('niveaux de rappel — suppression refusée (fix-2071, #2071)', () => {
 		expect(panneau()).toBeNull();
 
 		await ouvrirSuppression(1, findAllByText);
+		expect(blocage()).toBeNull();
+		expect(boutonSupprimer().disabled).toBe(false);
+	});
+
+	it('l’état refusé ne survit pas à la réouverture du même niveau, sans passer par *Annuler*', async () => {
+		deleteMock.mockRejectedValue(refus(1, 0));
+		const { findAllByText } = render(Page);
+		await ouvrirSuppression(1, findAllByText);
+		await fireEvent.click(boutonSupprimer());
+		await waitFor(() => expect(blocage()).not.toBeNull());
+		expect(boutonSupprimer().disabled).toBe(true);
+
+		// Même niveau 2, panneau resté ouvert : le refus se remet à zéro (`openDelete`).
+		await ouvrirSuppression(1, findAllByText);
+		await flush();
 		expect(blocage()).toBeNull();
 		expect(boutonSupprimer().disabled).toBe(false);
 	});

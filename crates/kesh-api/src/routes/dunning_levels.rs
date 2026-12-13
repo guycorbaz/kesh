@@ -265,14 +265,12 @@ pub async fn delete_dunning_level(
             kesh_db::errors::DbError::OptimisticLockConflict,
         ));
     }
-    // `M` lu par le pool : créer, modifier et supprimer un niveau prennent tous le verrou
-    // sentinelle, que cette transaction tient — aucun niveau ne change d'ici le commit.
-    let max_level = dunning_levels::count_for_company(&state.pool, current_user.company_id).await?;
+    // `M` (plus haut niveau) est lu par le dépôt, dans cette transaction qui tient le verrou
+    // sentinelle : créer, modifier et supprimer un niveau le prennent tous.
     let dependents = dunning_levels::count_dependents_in_tx(
         &mut tx,
         current_user.company_id,
         before.level_number,
-        max_level,
     )
     .await?;
     if dependents.any() {

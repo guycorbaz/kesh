@@ -869,6 +869,29 @@ async fn delete_refused_by_own_template(pool: MySqlPool) {
     assert_eq!(audit_total(&pool).await, audits, "aucune entrée d'audit");
 }
 
+/// Droits — un Comptable reçoit 403 sur le `DELETE`, sans compteur de dépendances ni
+/// suppression, même quand le niveau serait refusé à un Administrateur.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn delete_level_forbidden_for_comptable(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, admin_token, ids) = company_with_levels(&pool, "Droits Co", 3).await;
+    insert_template(&pool, cid, "invoice_reminder", "FR", 2).await;
+    let comptable = create_user(&pool, "compt-del", Role::Comptable, cid).await;
+    let before = levels_snapshot(&pool, cid).await;
+
+    let res = delete_level(&app, &forge_jwt(comptable, "Comptable", cid), ids[1], 0).await;
+    assert_eq!(res.status(), 403);
+    let body = res.text().await.unwrap();
+    assert!(
+        !body.contains("DUNNING_LEVEL_IN_USE") && !body.contains("templateCount"),
+        "pas de fuite des compteurs : {body}"
+    );
+    assert_eq!(levels_snapshot(&pool, cid).await, before, "rien supprimé");
+
+    // Sonde positive : l'Administrateur du même niveau reçoit bien le refus 409.
+    assert_in_use(delete_level(&app, &admin_token, ids[1], 0).await, 1, 0).await;
+}
+
 /// AC2 — un modèle d'un niveau suivant refuse ; un modèle d'un niveau inférieur, le
 /// générique ou un modèle d'envoi de facture ne refusent pas.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

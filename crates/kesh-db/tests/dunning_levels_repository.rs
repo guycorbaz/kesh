@@ -203,9 +203,10 @@ async fn insert_template(pool: &MySqlPool, company_id: i64, kind: &str, lang: &s
     .unwrap();
 }
 
-async fn dependents(pool: &MySqlPool, company_id: i64, k: i16, m: i64) -> DunningLevelDependents {
+/// `M` n'est plus un paramètre : le dépôt le lit (nombre de niveaux créés par `create_level`).
+async fn dependents(pool: &MySqlPool, company_id: i64, k: i16) -> DunningLevelDependents {
     let mut tx = pool.begin().await.unwrap();
-    let d = dunning_levels::count_dependents_in_tx(&mut tx, company_id, k, m)
+    let d = dunning_levels::count_dependents_in_tx(&mut tx, company_id, k)
         .await
         .unwrap();
     tx.rollback().await.unwrap();
@@ -256,16 +257,12 @@ async fn count_dependents_matches_current_level(pool: MySqlPool) {
             .iter()
             .filter(|c| **c >= k && i64::from(**c) < m)
             .count() as i64;
-        assert_eq!(
-            dependents(&pool, cid, k, m).await.invoices,
-            attendu,
-            "K = {k}"
-        );
+        assert_eq!(dependents(&pool, cid, k).await.invoices, attendu, "K = {k}");
     }
     // Valeurs écrites en clair : K=1 → 4, K=2 → 2, K=3 → 0.
-    assert_eq!(dependents(&pool, cid, 1, m).await.invoices, 4);
-    assert_eq!(dependents(&pool, cid, 2, m).await.invoices, 2);
-    assert_eq!(dependents(&pool, cid, 3, m).await.invoices, 0);
+    assert_eq!(dependents(&pool, cid, 1).await.invoices, 4);
+    assert_eq!(dependents(&pool, cid, 2).await.invoices, 2);
+    assert_eq!(dependents(&pool, cid, 3).await.invoices, 0);
 }
 
 /// Modèles comptés : `invoice_reminder`, `K <= level_number <= M`, une ligne par
@@ -273,6 +270,9 @@ async fn count_dependents_matches_current_level(pool: MySqlPool) {
 #[sqlx::test(migrations = "./test-schema")]
 async fn count_dependents_counts_reminder_templates_in_range(pool: MySqlPool) {
     let cid = create_test_company(&pool, "Templates Co").await;
+    for _ in 0..3 {
+        create_level(&pool, cid, 10, "0.00").await; // M = 3
+    }
     insert_template(&pool, cid, "invoice_send", "FR", 0).await;
     // Donnée forgée (l'API n'écrit `invoice_send` qu'au niveau 0) : prouve le filtre de type.
     insert_template(&pool, cid, "invoice_send", "DE", 2).await;
@@ -281,11 +281,13 @@ async fn count_dependents_counts_reminder_templates_in_range(pool: MySqlPool) {
     insert_template(&pool, cid, "invoice_reminder", "DE", 2).await;
     insert_template(&pool, cid, "invoice_reminder", "FR", 4).await; // non configuré si M = 3
 
-    assert_eq!(dependents(&pool, cid, 1, 3).await.templates, 2);
-    assert_eq!(dependents(&pool, cid, 2, 3).await.templates, 2);
-    assert_eq!(dependents(&pool, cid, 3, 3).await.templates, 0);
-    assert_eq!(dependents(&pool, cid, 3, 4).await.templates, 1);
-    assert_eq!(dependents(&pool, cid, 1, 3).await.invoices, 0);
+    assert_eq!(dependents(&pool, cid, 1).await.templates, 2);
+    assert_eq!(dependents(&pool, cid, 2).await.templates, 2);
+    assert_eq!(dependents(&pool, cid, 3).await.templates, 0);
+    assert_eq!(dependents(&pool, cid, 1).await.invoices, 0);
+    // M = 4 : le modèle du niveau 4 devient configuré, donc compté pour K = 3.
+    create_level(&pool, cid, 10, "0.00").await;
+    assert_eq!(dependents(&pool, cid, 3).await.templates, 1);
 }
 
 /// Le comptage ne voit jamais une autre société (modèles comme factures).
@@ -293,15 +295,19 @@ async fn count_dependents_counts_reminder_templates_in_range(pool: MySqlPool) {
 async fn count_dependents_isolated_by_company(pool: MySqlPool) {
     let a = create_test_company(&pool, "Iso A").await;
     let b = create_test_company(&pool, "Iso B").await;
+    for _ in 0..3 {
+        create_level(&pool, a, 10, "0.00").await;
+        create_level(&pool, b, 10, "0.00").await;
+    }
     insert_template(&pool, b, "invoice_reminder", "FR", 1).await;
     kesh_db::test_fixtures::seed_reminded_invoice(&pool, b, &[(1, false)])
         .await
         .unwrap();
 
     assert_eq!(
-        dependents(&pool, a, 1, 3).await,
+        dependents(&pool, a, 1).await,
         DunningLevelDependents::default()
     );
-    let db = dependents(&pool, b, 1, 3).await;
+    let db = dependents(&pool, b, 1).await;
     assert_eq!((db.templates, db.invoices), (1, 1), "sonde positive");
 }

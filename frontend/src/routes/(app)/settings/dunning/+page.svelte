@@ -2,7 +2,7 @@
 	// Story 21-4 — Réglages des rappels débiteurs (dunning).
 	// Calqué sur settings/vat-rates (CRUD collection) + settings/invoicing (singleton
 	// grâce, verrou optimiste). RBAC : guard Admin dans +page.ts (défense backend en sus).
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
@@ -87,6 +87,8 @@
 	 */
 	type DeleteBlocked = { levelId: number; message: string; templates: number; invoices: number };
 	let deleteBlocked = $state<DeleteBlocked | null>(null);
+	/** Zone du message de refus : elle reçoit le focus quand *Supprimer* se désactive. */
+	let blockedBox = $state<HTMLElement | null>(null);
 	let blockedHere = $derived(
 		deleteBlocked !== null && confirmDelete !== null && deleteBlocked.levelId === confirmDelete.id
 			? deleteBlocked
@@ -301,6 +303,9 @@
 					templates: countOf(e.details, 'templateCount'),
 					invoices: countOf(e.details, 'invoiceCount'),
 				};
+				// *Supprimer* se désactive : le focus passe au message, pour ne pas retomber sur la page.
+				await tick();
+				blockedBox?.focus();
 				return;
 			}
 			toast.error(isApiError(e) ? e.message : i18nMsg('dunning-delete-error', 'Échec de la suppression.'));
@@ -537,7 +542,7 @@
 				<p class="text-sm">{i18nMsg('dunning-delete-confirm-body', 'Supprimer ce niveau de rappel ? Les niveaux suivants seront renumérotés.')}</p>
 				{#if blockedHere}
 					<!-- fix-2071 (#2071) : refus gardé visible ; seuls les nombres non nuls sont nommés. -->
-					<div class="mt-3 rounded border border-error/40 bg-white p-3 text-sm text-error" role="alert" data-testid="dunning-level-delete-blocked">
+					<div bind:this={blockedBox} tabindex="-1" class="mt-3 rounded border border-error/40 bg-white p-3 text-sm text-error" role="alert" data-testid="dunning-level-delete-blocked">
 						<p>{blockedHere.message}</p>
 						{#if blockedHere.templates > 0 || blockedHere.invoices > 0}
 							<p class="mt-1">

@@ -167,8 +167,8 @@ impl DunningLevelDependents {
 /// Compte ce qui dépend du niveau `level_number` (`K`) avant sa suppression
 /// (fix-2071, #2071), sous la transaction du handler (qui tient le verrou sentinelle).
 ///
-/// `max_level` (`M`) est le plus haut niveau configuré **avant** la suppression (le
-/// nombre de niveaux, contigus à partir de 1, D5). La suppression renumérote les
+/// `M` est le plus haut niveau configuré **avant** la suppression, lu ici dans la même
+/// transaction ([`max_level_in_tx`]). La suppression renumérote les
 /// niveaux `> K`, mais ni les modèles par niveau ni les rappels envoyés ne suivent :
 /// - **modèles** `invoice_reminder` de niveau `K <= L <= M` (un modèle d'un niveau non
 ///   configuré ne change pas de sens ; le générique, niveau 0, et `invoice_send` non
@@ -182,8 +182,8 @@ pub async fn count_dependents_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     level_number: i16,
-    max_level: i64,
 ) -> Result<DunningLevelDependents, DbError> {
+    let max_level = i64::from(max_level_in_tx(tx, company_id).await?);
     let templates: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM email_templates \
          WHERE company_id = ? AND template_type = 'invoice_reminder' \
