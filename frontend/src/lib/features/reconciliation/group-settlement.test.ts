@@ -353,8 +353,9 @@ describe('Enregistrer — ce qui le retient (D3)', () => {
 		expect(fees?.fees).toBe(50000n);
 		const base = { count: 1, decomposition: fees, differenceAccountId: null };
 		expect(submitBlocks(input({ ...base, feeIncomeAccountId: 7000 }))).toEqual([]);
-		expect(submitBlocks(input({ ...base, feeIncomeAccountId: null }))).toEqual(['too-few']);
-		expect(submitBlocks(input(base))).toEqual(['too-few']);
+		// Compte de produit des frais non désigné ou illisible : sa propre cause, non « deux factures ».
+		expect(submitBlocks(input({ ...base, feeIncomeAccountId: null }))).toEqual(['fee-account']);
+		expect(submitBlocks(input(base))).toEqual(['fee-account']);
 	});
 
 	// 101-9b (AC12, AC26, M36) : la perte d'une facture seule passe par `enoughInvoices`.
@@ -576,6 +577,13 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	it('refus de la liste à l’étape 2 → payment-refused, aucun autre appel', async () => {
 		mocks.settleInvoice.mockRejectedValueOnce(apiError(409, 'OPTIMISTIC_LOCK_CONFLICT'));
 		expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: 'refus OPTIMISTIC_LOCK_CONFLICT' });
+		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+	});
+
+	// Revue de code P1 (L3) : un rôle Consultation est refusé net avant toute écriture (R1225).
+	it('FORBIDDEN (403) à l’étape 2 → payment-refused, aucun autre appel', async () => {
+		mocks.settleInvoice.mockRejectedValueOnce(apiError(403, 'FORBIDDEN'));
+		expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: 'refus FORBIDDEN' });
 		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
 	});
 

@@ -72,6 +72,7 @@
 		displayDue,
 		effectiveDifferenceAccount,
 		enoughInvoices as isEnoughInvoices,
+		isFeesOnlyPiece,
 		gapTreatment,
 		settleWithLoss,
 		type LossOutcome,
@@ -299,7 +300,7 @@
 
 	/**
 	 * Le sélecteur n'apparaît que pour un écart non nul — ou un compte que le serveur a demandé
-	 * (revue P2, L-1) —, dans le plafond, d'au moins deux factures, le plafond lu.
+	 * (revue P2, L-1) —, dans le plafond, pour assez de factures (`enoughInvoices`), le plafond lu.
 	 */
 	const showAccount = $derived(
 		decomposition !== null &&
@@ -349,6 +350,16 @@
 							'Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.',
 						),
 					];
+				case 'fee-account':
+					// Non désigné (`null`) : l'avis des frais le dit déjà ; illisible : la lecture a échoué.
+					return feeIncomeAccountId === null
+						? []
+						: [
+								i18nMsg(
+									'reconciliation-group-block-unreadable',
+									'Kesh n’a pas pu lire un montant ou le plafond de l’écart : relancez la recherche.',
+								),
+							];
 				case 'loss-missing-bad-debt-account':
 					return [
 						i18nMsg(
@@ -883,7 +894,7 @@
 		// Une facture seule dont les frais de rappel absorbent tout l'écart envoie le compte de
 		// produit des frais (exigé par le dépôt pour une pièce, ignoré à `e = 0`).
 		const feesOnlyAccount =
-			ids.length === 1 && decomposition.gap === 0n && decomposition.fees > 0n
+			isFeesOnlyPiece(ids.length, decomposition)
 				? typeof feeIncomeAccountId === 'number'
 					? feeIncomeAccountId
 					: null

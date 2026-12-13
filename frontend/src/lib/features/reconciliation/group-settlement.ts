@@ -297,6 +297,7 @@ export function effectiveDifferenceAccount(
 /** Ce qui retient *Enregistrer*, dans l'ordre où l'écran le dit. */
 export type SubmitBlock =
 	| 'too-few'
+	| 'fee-account'
 	| 'unreadable'
 	| 'rounding-not-configured'
 	| 'gap-too-large'
@@ -336,6 +337,17 @@ export interface SubmitInput {
 }
 
 /**
+ * Story 101-9b — **la seule définition** de la pièce seule dont les frais de rappel absorbent
+ * tout l'écart (`e = 0`, `fees > 0`) : elle envoie le compte de produit des frais, que le dépôt
+ * exige pour une pièce et que le serveur ignore à `e = 0`.
+ */
+export function isFeesOnlyPiece(count: number, decomposition: Decomposition | null): boolean {
+	return (
+		count === 1 && decomposition !== null && decomposition.gap === 0n && decomposition.fees > 0n
+	);
+}
+
+/**
  * Story 101-9b — **la seule définition** de « assez de factures » : deux au moins ; **une seule**
  * quand l'écart résiduel est non nul **et** dans le plafond (le plafond lu), ou nul avec des frais
  * de rappel qui absorbent tout l'écart. Le plafond ne joue pas quand `e = 0`, comme le serveur.
@@ -347,7 +359,7 @@ export function enoughInvoices(
 ): boolean {
 	if (count >= 2) return true;
 	if (count !== 1 || decomposition === null) return false;
-	if (decomposition.gap === 0n) return decomposition.fees > 0n;
+	if (decomposition.gap === 0n) return isFeesOnlyPiece(count, decomposition);
 	const max = parseUnits(maxDifference);
 	return max !== null && abs(decomposition.gap) <= max;
 }
@@ -359,7 +371,8 @@ export function enoughInvoices(
  * perte, les comptes de `missingAccount`). Avec `e = 0`, le plafond ne joue pas, même réglé à
  * 0.00, comme le serveur. Une cause n'en masque aucune autre (revue P1, A M-1, E-M1) ; une
  * facture seule qui n'a pas assez de raisons d'être réglée ici ne dit que `too-few` : l'écran
- * n'annonce alors aucun écart.
+ * n'annonce alors aucun écart ; le compte de produit des frais, non désigné ou illisible, a sa
+ * propre cause (`fee-account`), non la phrase « deux factures ».
  */
 export function submitBlocks(input: SubmitInput): SubmitBlock[] {
 	const blocks: SubmitBlock[] = [];
@@ -370,13 +383,8 @@ export function submitBlocks(input: SubmitInput): SubmitBlock[] {
 	if (dec === null) return [...blocks, 'unreadable'];
 	// Une facture seule dont les frais de rappel absorbent tout l'écart envoie le compte de
 	// produit des frais (exigé par le dépôt pour une pièce) : illisible ou non désigné, rien ne part.
-	if (
-		input.count === 1 &&
-		dec.gap === 0n &&
-		dec.fees > 0n &&
-		typeof input.feeIncomeAccountId !== 'number'
-	) {
-		return [...blocks, 'too-few'];
+	if (isFeesOnlyPiece(input.count, dec) && typeof input.feeIncomeAccountId !== 'number') {
+		return [...blocks, 'fee-account'];
 	}
 	if (dec.rounding !== 0n && input.roundingDesignated === false) blocks.push('rounding-not-configured');
 	if (dec.gap !== 0n) {
@@ -454,6 +462,9 @@ const PAYMENT_REFUSALS = new Set([
 	'DATE_OUTSIDE_FISCAL_YEAR',
 	'FISCAL_YEAR_INVALID',
 	'DUNNING_FEE_ACCOUNT_NOT_CONFIGURED',
+	// Rôle Consultation : refusé avant toute écriture (R1225). `ACCOUNT_FROZEN` s'y ajoutera, et
+	// aux étapes 4 à 6, à l'intégration de la PR #1997 (88-1b).
+	'FORBIDDEN',
 ]);
 const LINK_REFUSALS = new Set([
 	'RECONCILIATION_TRANSACTION_NOT_PENDING',

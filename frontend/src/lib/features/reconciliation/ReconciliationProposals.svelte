@@ -964,7 +964,11 @@
 													: props['data-state'] !== 'closed'
 														? groupHintId(p)
 														: undefined}
-												onclick={() => requestGroup(p)}
+												onclick={(e: MouseEvent) => {
+													// Les deux gestionnaires : celui de bits-ui (fermeture de la bulle), puis le nôtre.
+													(props as { onclick?: (ev: MouseEvent) => void }).onclick?.(e);
+													requestGroup(p);
+												}}
 												data-testid="group-settlement-button"
 												data-tx-id={p.bankTransactionId}
 											>
