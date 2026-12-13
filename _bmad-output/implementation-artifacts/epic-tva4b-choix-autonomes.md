@@ -116,6 +116,6 @@ la proposition en attendant la réponse du mainteneur.
 
 Les choix et questions des fiches vivent dans leur section « Choix autonomes et questions produit » et ne sont pas
 recopiés ici (une seule source) : tva4b-1 (C-1-1 à C-1-27, Q-1-1 à Q-1-5), tva4b-2 (C-2-1 à C-2-14, Q-2-1, Q-2-2),
-tva4b-3 (C-3-1 à C-3-29, Q-3-1 à Q-3-6), tva4b-4 (C-4-1 à C-4-19, Q-4-1 à Q-4-3), tva4b-5 (C-5-1 à C-5-16, Q-5-1 à
+tva4b-3 (C-3-1 à C-3-29, Q-3-1 à Q-3-6), tva4b-4 (C-4-1 à C-4-30, Q-4-1 à Q-4-3 ; C-4-27 à C-4-30 : ordre des verrous de l'annulation et du lot, précision sans verrou d'intervalle, langue comptable absente en erreur de lot), tva4b-5 (C-5-1 à C-5-16, Q-5-1 à
 Q-5-4), tva4b-6 (C-6-1 à C-6-16, Q-6-1, Q-6-2), tva4b-7 (C-7-1 à C-7-13, Q-7-1, Q-7-2). Les choix transverses retenus
 par l'orchestrateur sont les C-0-* ci-dessus. Les numéros cités sont ceux des fiches au 2026-12-10 (tva4b-1, tva4b-2 et tva4b-3 : à leur intégration, 2026-12-12) ; la fiche fait foi.
