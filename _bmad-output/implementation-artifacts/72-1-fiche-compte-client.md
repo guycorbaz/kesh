@@ -1,6 +1,6 @@
 # Story 72-1-fiche-compte-client : la route du compte d'un client
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-13 (Opus 5.5), workflow `bmad-create-story`, sur `story/72-1-fiche-compte-client`, partie de
 `epic/72-comptes-clients` après la clôture de la 72-0 (`56873c34e`). Lecture seule, **aucune migration**, trois modules
@@ -585,7 +585,7 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   statut « feesDue », tant qu'ils ne sont ni encaissés ni annulés ; une fois une part encaissée, le rappel ne s'annule
   plus (`ReminderFeeCollected`), et une facture payée ne reçoit plus de règlement. **Seul le détour les solde** : annuler
   d'abord **chacun** des règlements qui ont encaissé une part (la facture se rouvre), puis annuler les rappels. Le détour est
-  refusé quand Kesh refuse l'annulation d'un de ces règlements (`SettlementCancelBlocker`, `errors.rs`) ; le refus en donne
+  refusé quand l'annulation d'un de ces règlements est refusée (`SettlementCancelBlocker`, `errors.rs`) ; le refus en donne
   la cause, par exemple une période verrouillée ou un exercice clos ; les frais restent alors dus. Un geste
   direct (rappel du solde des frais, report sur une facture suivante) relève de la CR #1809. Cas visible, conséquence de Q2,
   non codé ici.
@@ -836,3 +836,9 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
 ### Completion Notes List
 
 ### File List
+- 2026-12-14 — **Validation P8 ciblée Haiku : 0/0/0/1.** Le LOW, une phrase qui tournait en rond à R-M9, est corrigé par l'orchestrateur et vérifié par `grep -nF` : il ne reste qu'une occurrence, dans une entrée historique. **Validation terminée en 8 passes, au plafond, sur une passe sans finding au-dessus de LOW.**
+  - **Tendance** (CRITICAL/HIGH/MEDIUM/LOW) : P1 Opus 0/0/8/11 → P2 Sonnet 0/0/3/10 → P3 Haiku ciblée 0/0/1/3 → P4 Opus 0/0/2/12 → P5 Sonnet 0/0/1/5 → P6 Haiku ciblée 0/0/4/1 → P7 Sonnet ciblée 0/0/1/3 → P8 Haiku ciblée 0/0/0/1.
+  - **Ni CRITICAL ni HIGH** : le solde est juste par construction à chaque passe, et l'inventaire des sites `paid_at IS NULL` est clos (P2, P4).
+  - **Recyclages** : quatre, de P2 à P7, tous sur du texte ou des assertions de test, jamais sur un calcul. Ils ont été déclarés au Project Lead le 2026-12-13, avec la recommandation de ne pas découper (trois modules de production). Variantes simples retenues : R-M8 sans promesse, un ordre littéral à l'AC 20, la reprise réduite à `due_dates_summary`, et R-M9 sans liste fermée de causes.
+  - **Décisions de Guy du 2026-12-13** : Q1 à Q4.
+  - **Remédiations des passes P6 et P7** faites par des agents, puisque l'orchestrateur ne remédie plus à partir de la sixième passe.
