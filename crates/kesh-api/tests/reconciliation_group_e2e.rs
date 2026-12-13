@@ -2463,3 +2463,60 @@ async fn s671_un_groupe_ne_reencaisse_pas_une_facture_a_frais_soldee(pool: MySql
     assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
     assert_eq!(somme_des_frais().await, dec("20.00"));
 }
+
+/// Story 101-9b (#2050) — AC1, AC3, AC7, AC9, AC11 : une facture seule, client ou
+/// fournisseur, se règle par le groupe quand un compte pour l'écart est fourni ;
+/// sans compte, `too_few` ; la vue montre une seule entrée ; l'annulation défait
+/// tout, écart compris. Mutations M1, M2.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_une_facture_seule_se_regle_avec_un_compte_d_ecart(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.plafond("20.00").await;
+
+    // Client : trop-perçu de 10.00 sur une facture de 1 000.00.
+    let a = ctx.facture("S-1", "1000.00", "2026-06-01").await;
+    let tx = ctx.transaction("1010.00", "2026-06-20").await;
+    let empreinte = ctx.empreinte().await;
+    let (_, ko) = ctx.grouper(tx, &[a], None).await;
+    assert_eq!(ko["errorCode"], "RECONCILIATION_GROUP_INVALID");
+    assert_eq!(ko["details"]["reason"], "too_few");
+    assert_eq!(ko["details"]["count"], 1);
+    assert_eq!(ctx.empreinte().await, empreinte, "rien d'écrit");
+    let (ok, ko) = ctx.grouper(tx, &[a], Some(ctx.frais)).await;
+    assert!(ko.is_null(), "{ko}");
+    assert_eq!(ok["gap"], "10.00");
+    let entry = ok["journalEntryId"].as_i64().unwrap();
+    assert_eq!(ctx.solde_ligne(entry, ctx.frais).await, Some(dec("10.00")));
+    let v = vue(&ctx, tx).await;
+    assert_eq!(v["kind"], "grouped_settlement");
+    assert_eq!(v["groupedInvoices"].as_array().unwrap().len(), 1);
+    assert_eq!(v["gap"], "10.00");
+    assert_eq!(v["differenceAccount"]["id"], ctx.frais);
+    let (s, body) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{tx}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["kind"], "grouped_settlement");
+    assert!(body["reversalJournalEntryId"].as_i64().is_some());
+    assert_eq!(vue(&ctx, tx).await["kind"], Value::Null);
+
+    // Fournisseur : débit de 42.20 pour une facture de 42.15.
+    let f = ctx.facture_achat("SF-1", "42.15", "2026-06-01").await;
+    let txf = ctx.transaction("-42.20", "2026-06-20").await;
+    let (_, ko) = ctx.grouper_fournisseur(txf, &[f], None).await;
+    assert_eq!(ko["details"]["reason"], "too_few");
+    let (ok, ko) = ctx.grouper_fournisseur(txf, &[f], Some(ctx.frais)).await;
+    assert!(ko.is_null(), "{ko}");
+    assert_eq!(ok["gap"], "0.05");
+    let vf = vue(&ctx, txf).await;
+    assert_eq!(vf["kind"], "grouped_settlement");
+    assert_eq!(vf["groupedInvoices"].as_array().unwrap().len(), 1);
+    // Une facture payée ne se règle pas deux fois (failed[], 200).
+    let tx2 = ctx.transaction("-42.20", "2026-06-21").await;
+    let (_, ko) = ctx.grouper_fournisseur(tx2, &[f], Some(ctx.frais)).await;
+    assert_eq!(ko["errorCode"], "RECONCILIATION_INVOICE_NOT_ELIGIBLE");
+    assert_eq!(ko["details"]["reason"], "supplier_invoice_not_open");
+}
