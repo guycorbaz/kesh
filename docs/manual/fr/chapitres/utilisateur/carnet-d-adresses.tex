@@ -66,7 +66,16 @@ affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus 
 
 \subsubsection{Recherche de contacts}
 
-La barre de recherche utilise l'index FULLTEXT MariaDB sur le \textbf{nom}, complété par une recherche sur l'\textbf{email}, le \textbf{numéro de client} et le \textbf{numéro IDE} --- y compris sur un fragment. Le wildcard \texttt{*} est supporté en suffixe du nom.
+La barre de recherche lit le \textbf{nom} par mots, et complète par une recherche sur l'\textbf{email}, le \textbf{numéro de client} et le \textbf{numéro IDE} --- y compris sur un fragment.
+
+\keshregles
+
+\begin{itemize}
+    \item Le début du dernier mot suffit, dès la première lettre~: «~Marc~» trouve «~Marcel~», «~Marcus~» et «~Marchand~». Les mots qui le précèdent se cherchent entiers, et parmi eux un mot de moins de trois lettres n'est pas cherché. Inutile d'ajouter \texttt{*}~: Kesh le prend pour une espace. % R1527
+    \item Dans le nom, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~: Kesh les prend pour des espaces. % R1528
+    \item Dans l'adresse e-mail et le numéro de client, la recherche prend le texte tel quel, signes compris~: \texttt{dupont@}, \texttt{exemple.ch} ou \texttt{CLI-2026-00042} se retrouvent en entier ou par fragment. Un terme avec «~@~» ne donne jamais d'erreur. Le numéro IDE, lui, se cherche sans ses séparateurs (encadré ci-dessous). % R1529
+    \item La recherche d'un nom retrouve aussi les fiches dont le nom contient l'un des mots du terme~: une adresse e-mail ramène donc, en plus du contact qui la porte, ceux dont le nom contient l'un de ses mots. % R1530
+\end{itemize}
 
 C'est ce qui permet de remonter d'une facture papier au contact : saisissez le numéro de client imprimé sur le document.
 
@@ -102,6 +111,14 @@ Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre la fiche \emph{M
 \begin{itemize}
     \item Si le taux d'un article a été désactivé depuis (il figure alors comme \emph{Inactif} sur l'écran \emph{Taux de TVA}, et aucun autre taux actif ne porte la même valeur~: Kesh juge un taux désactivé par sa valeur), la fiche s'ouvre avec le champ \emph{Taux TVA} \textbf{vide} et un avis qui nomme ce taux. Kesh ne choisit pas un autre taux à votre place~: choisissez un taux actif, sans quoi la fiche ne s'enregistre pas. Kesh refuse un taux désactivé, même inchangé. Une facture n'accepte pas non plus de ligne à ce taux (\S~\ref{sec:prix-taux-ligne}).
     \item Dans le \emph{Catalogue}, un article actif dont le taux est désactivé porte la marque \emph{Taux désactivé}~: ouvrez sa fiche par le bouton \emph{Modifier} et choisissez un taux actif. Un article archivé ne porte pas la marque~: il ne se modifie plus.
+\end{itemize}
+
+\subsubsection{Recherche dans le catalogue}
+
+\keshregles
+
+\begin{itemize}
+    \item La recherche lit le nom et la description de l'article, par mots~: le début du dernier mot suffit, et les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots, dans le nom comme dans la description. Un terme fait uniquement de ces signes ne trouve aucun article. % R1531
 \end{itemize}
 
 \subsection{Conditions de paiement}

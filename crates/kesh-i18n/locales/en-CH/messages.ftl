@@ -791,6 +791,10 @@ invoice-pdf-subtotal = Subtotal
 invoice-pdf-total = Total
 invoice-pdf-rounding = Rounding
 invoice-pdf-total-ttc = Total (incl. VAT)
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Page
+invoice-pdf-carried-forward = Carried forward
+invoice-pdf-brought-forward = Brought forward
 invoice-pdf-payment-terms = Payment terms
 invoice-pdf-qr-section-payment = Payment part
 invoice-pdf-qr-section-receipt = Receipt
@@ -821,7 +825,7 @@ invoices-download-pdf = Download PDF
 invoices-download-pdf-aria-label = Download invoice { $number } as PDF
 
 error-invoice-not-validated = The invoice must be validated before generating a PDF.
-error-invoice-too-many-lines-for-pdf = The invoice contains { $count } lines — the single-page A4 PDF cannot fit them all with the VAT summary. Reduce the number of lines or split the invoice.
+error-invoice-too-many-lines-for-pdf = A line of this document is too long to fit on one page; the PDF cannot be produced.
 error-pdf-generation-failed = PDF generation failed.
 # Story 9-2a + Pass 1 code-review H1 — dedicated CSV variant.
 error-csv-generation-failed = CSV generation failed.
@@ -2120,7 +2124,7 @@ reconciliation-rules-direction-both = Incoming and outgoing
 reconciliation-rules-direction-credit = Incoming
 reconciliation-rules-direction-debit = Outgoing
 reconciliation-rules-filter-provider-type = Type = { $value }
-reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = number of cells differs from the header
 paypal-csv-line-date = date unreadable or in another format than the file
@@ -2709,7 +2713,7 @@ setup-username-label = Username
 setup-username-placeholder = admin
 setup-username-required = Username is required.
 setup-password-label = Password
-setup-password-min = At least 12 characters.
+setup-password-min = At least { $min } characters.
 setup-password-confirm-label = Confirm password
 setup-password-mismatch = Passwords do not match.
 setup-email-label = Email (recommended)
@@ -2800,7 +2804,9 @@ auth-recovery-reset-title = New password
 auth-recovery-reset-intro = Choose your new password.
 auth-recovery-new-password-label = New password
 auth-recovery-password-confirm-label = Confirm password
-auth-recovery-password-min = At least 12 characters.
+auth-recovery-password-min = At least { $min } characters.
+users-password-too-short = The password must contain at least { $min } characters.
+users-password-blank = The password cannot be empty.
 auth-recovery-password-mismatch = Passwords do not match.
 auth-recovery-reset-submit = Reset password
 auth-recovery-reset-success = Your password has been reset. You can now sign in.
@@ -4606,7 +4612,7 @@ projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = The lines of this invoice do not fit on the page of its PDF: they need { $besoin } lines, the page offers { $place }. Remove lines, shorten the comments, or split the lines across two invoices. The invoice remains a draft.
+error-invoice-lines-do-not-fit-pdf = Line { $ligne } of this invoice (“{ $extrait }”) does not fit on one page of its PDF: it needs { $besoin } printed lines, a page offers { $place }. Shorten it, or spread its text over several comment lines. The invoice remains a draft.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Comment

@@ -9,6 +9,7 @@
 	import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { featureFlags } from '$lib/shared/utils/feature-flags.svelte';
+	import { passwordPolicy } from '$lib/shared/utils/password-policy.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg, loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
 	import { Toaster } from 'svelte-sonner';
@@ -92,11 +93,15 @@
 				forgotPasswordEnabled?: unknown;
 				smtpConfigured?: unknown;
 				rememberDeviceEnabled?: unknown;
+				passwordMinLength?: unknown;
 			};
 			appVersion.set(body.version);
 			// Story 2067b (#2073, S31) : la case « Rester connecté sur cet appareil »
 			// de l'écran de connexion (`false` dans la réponse 503 : case absente).
 			featureFlags.setRememberDeviceEnabled(body.rememberDeviceEnabled);
+			// #2069 : longueur minimale des mots de passe réglée sur le serveur
+			// (présente dans les 2 branches 200/503) — lue par les écrans de saisie.
+			passwordPolicy.setPasswordMinLength(body.passwordMinLength);
 			// Story 17-4d (DD-1/DC9) : flag recovery présent dans les 2 branches
 			// 200/503 — conditionne le lien « Mot de passe oublié ? » du login.
 			featureFlags.setForgotPasswordEnabled(body.forgotPasswordEnabled);

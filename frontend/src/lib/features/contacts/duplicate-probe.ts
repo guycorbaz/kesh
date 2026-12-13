@@ -46,10 +46,11 @@
 import type { ContactResponse, ContactType } from './contacts.types';
 
 /**
- * Les dix opérateurs `BOOLEAN MODE` de MariaDB, miroir de `BOOLEAN_FT_OPERATORS`
- * (`crates/kesh-db/src/util/search.rs:41`).
+ * Les douze caractères que le plein texte `BOOLEAN MODE` de MariaDB ne doit pas
+ * recevoir (dix opérateurs, plus `@` et `%`, #2074), miroir de
+ * `BOOLEAN_FT_OPERATORS` (`crates/kesh-db/src/util/search.rs`).
  */
-const BOOLEAN_FT_OPERATORS = /[+\-><()~*"\\]/g;
+const BOOLEAN_FT_OPERATORS = /[+\-><()~*"\\@%]/g;
 
 /**
  * Caractères invisibles **de largeur nulle** — miroir d'`is_zero_width`
@@ -66,9 +67,9 @@ export const MIN_TOKEN_LENGTH = 3;
 /**
  * Forme normalisée d'un terme de recherche.
  *
- * NFC, puis les dix opérateurs **remplacés par une espace** — jamais
- * supprimés. Supprimer est ce que fait `escape_boolean_ft` côté serveur, et
- * c'est la cause de l'issue #314 : `Coop-Vaud` devient `CoopVaud`, qui ne
+ * NFC, puis les douze caractères **remplacés par une espace** — jamais
+ * supprimés. Supprimer était ce que faisait `escape_boolean_ft` avant l'issue
+ * #314, et c'en est la cause : `Coop-Vaud` devient `CoopVaud`, qui ne
  * matche ni `Coop` ni `Vaud`, les deux tokens réellement indexés.
  */
 export function normalizeTerm(raw: string): string {

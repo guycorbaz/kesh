@@ -188,13 +188,30 @@ fn le_filigrane_est_dans_la_partie_haute_gris_et_encadre() {
     assert!(!dans_le_paiement, "le libellé ne figure qu'une fois");
 }
 
-/// La clé `invoice-pdf-specimen` est la dernière de `I18N_KEYS` et son repli est
-/// « SPECIMEN » (appariement positionnel avec `DEFAULT_EN`).
+/// La clé `invoice-pdf-specimen` suit `invoice-pdf-rounding` dans `I18N_KEYS` et son repli
+/// est « SPECIMEN » (appariement positionnel avec `DEFAULT_EN`). fix-1374 (#1374) a ajouté
+/// après elle, en fin, les trois clés de la pagination : leurs replis sont vérifiés aussi, et
+/// la dernière clé est la dernière d'entre elles.
 #[test]
 fn la_cle_du_specimen_est_appariee_a_son_repli() {
-    assert_eq!(I18N_KEYS.last(), Some(&"invoice-pdf-specimen"));
+    let rang = |cle: &str| I18N_KEYS.iter().position(|k| *k == cle);
+    assert_eq!(
+        rang("invoice-pdf-specimen"),
+        rang("invoice-pdf-rounding").map(|r| r + 1)
+    );
+    assert_eq!(I18N_KEYS.last(), Some(&"invoice-pdf-brought-forward"));
     let sans_catalogue = QrBillI18n::new(HashMap::new());
     assert_eq!(sans_catalogue.get("invoice-pdf-specimen"), "SPECIMEN");
     // Le voisin d'avant garde le sien : aucun décalage.
     assert_eq!(sans_catalogue.get("invoice-pdf-rounding"), "Rounding");
+    // Ni ceux d'après.
+    assert_eq!(sans_catalogue.get("invoice-pdf-page"), "Page");
+    assert_eq!(
+        sans_catalogue.get("invoice-pdf-carried-forward"),
+        "Carried forward"
+    );
+    assert_eq!(
+        sans_catalogue.get("invoice-pdf-brought-forward"),
+        "Brought forward"
+    );
 }

@@ -791,6 +791,10 @@ invoice-pdf-subtotal = Zwischentotal
 invoice-pdf-total = Total
 invoice-pdf-rounding = Rundung
 invoice-pdf-total-ttc = Total inkl. MWST
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Seite
+invoice-pdf-carried-forward = Übertrag
+invoice-pdf-brought-forward = Übertrag
 invoice-pdf-payment-terms = Zahlungsbedingungen
 invoice-pdf-qr-section-payment = Zahlteil
 invoice-pdf-qr-section-receipt = Empfangsschein
@@ -821,7 +825,7 @@ invoices-download-pdf = PDF herunterladen
 invoices-download-pdf-aria-label = Rechnung { $number } als PDF herunterladen
 
 error-invoice-not-validated = Die Rechnung muss validiert sein, bevor ein PDF erzeugt werden kann.
-error-invoice-too-many-lines-for-pdf = Die Rechnung enthält { $count } Positionen — das einseitige A4-PDF kann sie mit der MWST-Zusammenfassung nicht alle darstellen. Reduzieren Sie die Positionen oder teilen Sie die Rechnung.
+error-invoice-too-many-lines-for-pdf = Eine Zeile dieses Dokuments ist zu lang, um auf eine Seite zu passen; das PDF kann nicht erstellt werden.
 error-pdf-generation-failed = PDF-Erzeugung fehlgeschlagen.
 # Story 9-2a + Pass 1 code-review H1 — dedizierter CSV-Variant.
 error-csv-generation-failed = CSV-Erzeugung fehlgeschlagen.
@@ -2120,7 +2124,7 @@ reconciliation-rules-direction-both = Eingänge und Ausgänge
 reconciliation-rules-direction-credit = Eingänge
 reconciliation-rules-direction-debit = Ausgänge
 reconciliation-rules-filter-provider-type = Typ = { $value }
-reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-Mail = { $value }
 paypal-csv-line-field-count = Anzahl Zellen weicht von der Kopfzeile ab
 paypal-csv-line-date = Datum unlesbar oder in einem anderen Format als die Datei
@@ -2709,7 +2713,7 @@ setup-username-label = Benutzername
 setup-username-placeholder = admin
 setup-username-required = Benutzername ist erforderlich.
 setup-password-label = Passwort
-setup-password-min = Mindestens 12 Zeichen.
+setup-password-min = Mindestens { $min } Zeichen.
 setup-password-confirm-label = Passwort bestätigen
 setup-password-mismatch = Die Passwörter stimmen nicht überein.
 setup-email-label = E-Mail (empfohlen)
@@ -2800,7 +2804,9 @@ auth-recovery-reset-title = Neues Passwort
 auth-recovery-reset-intro = Wählen Sie Ihr neues Passwort.
 auth-recovery-new-password-label = Neues Passwort
 auth-recovery-password-confirm-label = Passwort bestätigen
-auth-recovery-password-min = Mindestens 12 Zeichen.
+auth-recovery-password-min = Mindestens { $min } Zeichen.
+users-password-too-short = Das Passwort muss mindestens { $min } Zeichen enthalten.
+users-password-blank = Das Passwort darf nicht leer sein.
 auth-recovery-password-mismatch = Die Passwörter stimmen nicht überein.
 auth-recovery-reset-submit = Passwort zurücksetzen
 auth-recovery-reset-success = Ihr Passwort wurde zurückgesetzt. Sie können sich jetzt anmelden.
@@ -4600,7 +4606,7 @@ projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Die Positionen dieser Rechnung passen nicht auf die Seite ihres PDFs: Benötigt werden { $besoin } Zeilen, die Seite bietet { $place }. Entfernen Sie Positionen, kürzen Sie die Kommentare oder verteilen Sie die Positionen auf zwei Rechnungen. Die Rechnung bleibt ein Entwurf.
+error-invoice-lines-do-not-fit-pdf = Die Zeile { $ligne } dieser Rechnung («{ $extrait }») passt nicht auf eine Seite ihres PDFs: Sie benötigt { $besoin } gedruckte Zeilen, eine Seite bietet { $place }. Kürzen Sie sie oder verteilen Sie ihren Text auf mehrere Kommentarzeilen. Die Rechnung bleibt ein Entwurf.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Kommentar
