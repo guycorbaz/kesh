@@ -1488,7 +1488,8 @@ const ATTENDU = {
 	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story 101-9a (#2050) : le seuil du compte d'arrondi (`settings-invoicing-rounding-threshold-label`, `-hint`, `-scale`, `-range`, `-required`) : 4315 + 5 = **4320**, relevé par la garde (`expected 4320 to be 4315`).
-	sitesTotal: 4320,
+	// Story 101-9b (#2050) : la fenêtre *Régler des factures* (14 clés neuves, dont `-button-hint`, `-account-proposed`, `-loss-*`, `-unconfirmed`, `-close`), relevé par la garde : 4320 + 15 = **4335** (`expected 4335 to be 4320`).
+	sitesTotal: 4335,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

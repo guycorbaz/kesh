@@ -1091,6 +1091,10 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		expect(boutons[0].textContent?.trim()).toBe('Régler des factures…');
 	});
 
+	// Story 101-9b (#2050, AC19) — la bulle d'aide (bits-ui, positionnée par floating-ui) ne se
+	// teste pas dans jsdom, comme les autres infobulles du dépôt : survol, focus clavier, Échap et
+	// description du bouton sont prouvés par Playwright (`reconciliation-group.spec.ts`).
+
 	it('un règlement groupé réussi efface le bilan, recharge et affiche « 1 opération(s) réussie(s). »', async () => {
 		mockApi.getProposals.mockResolvedValue({ proposals: [ligne(2, '100.03')], hasMore: false });
 		const { findByTestId, getByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
