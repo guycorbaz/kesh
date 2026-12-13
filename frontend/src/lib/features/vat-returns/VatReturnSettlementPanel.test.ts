@@ -456,6 +456,20 @@ describe('AC-7 — refus du DELETE …/settlement (un test par famille)', () => 
 		});
 	}
 
+	for (const code of ['VAT_RETURN_NOT_FILED', 'VAT_RETURN_ALREADY_SETTLED']) {
+		it(`${code} : le message, confirmation fermée, relecture du panneau et de l’hôte, aucun rejeu`, async () => {
+			m.getSettlement.mockResolvedValueOnce(vueComptabilisee({}, 6)).mockResolvedValue(vueProposee({}, 7));
+			m.cancel.mockRejectedValue(erreur(409, code, {}, `Refus ${code}.`));
+			rendre();
+			await confirmerAnnulation();
+			await waitFor(() => expect(screen.getByTestId('vat-return-settlement-message').textContent).toBe(`Refus ${code}.`));
+			expect(screen.queryByTestId('vat-return-settlement-cancel-dialog')).toBeNull();
+			await waitFor(() => expect(m.getSettlement.mock.calls.length).toBeGreaterThan(1));
+			expect(onStale).toHaveBeenCalled();
+			expect(m.cancel).toHaveBeenCalledTimes(1);
+		});
+	}
+
 	it('VAT_RETURN_NOT_SETTLED : le message, relecture du panneau et de l’hôte', async () => {
 		m.getSettlement.mockResolvedValueOnce(vueComptabilisee({}, 6)).mockResolvedValue(vueProposee({}, 7));
 		m.cancel.mockRejectedValue(erreur(409, 'VAT_RETURN_NOT_SETTLED', {}, 'Pas comptabilisé.'));

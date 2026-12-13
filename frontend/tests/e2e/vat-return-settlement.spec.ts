@@ -173,6 +173,11 @@ test('comptabiliser et payer un décompte TVA : aperçu, écriture, annulation, 
 		const reponse = await route.fetch();
 		const vue = await reponse.json();
 		vue.proposal.rounding = { amount: '0.01', accountId: null, proposedAccountId: null };
+		// Revue de code P2 (L-1) : ce que le vrai serveur rend quand le compte d'arrondi manque — la table
+		// de l'écriture est vide (`decompte_ecriture.rs`, `CompteDArrondiManquant` → table vide).
+		vue.proposal.lines = [];
+		vue.proposal.totals = { debit: '0.00', credit: '0.00' };
+		vue.proposal.settlementAmount = '0.00';
 		vue.proposal.blockers = [
 			...vue.proposal.blockers,
 			{

@@ -938,3 +938,19 @@ VatAnnualReconciliation.svelte, VatAnnualReconciliation.test.ts}` ;
   build vert) ; `npm run check` relancé sur l'arbre final (0 erreur, 31 avertissements) ; E2E partiel, place 2, port
   3875 (`vat-return-settlement.spec.ts`, `vat-returns.spec.ts`, `vat-return-documents.spec.ts`) : **8 passés,
   0 échec** (`e2e-p1b`). Ni Rust ni `.ftl` touchés : ni fmt, ni clippy, ni nextest. Statut laissé à `review`.
+- 2026-12-13 — Revue de code P2 (passe ciblée, une lentille : régressions de la remédiation P1) : 0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 4 LOW (tous du périmètre). Prémisses lues au code. Corrigé, en un lot : **L-1** — l'E2E modifie aussi
+  `lines`, `totals` et `settlementAmount` de la réponse (table vide, comme `CompteDArrondiManquant` au serveur), capture
+  (4) refaite par le rejeu ; **L-4** — mutation S étendue à l'émission du signal par le panneau de paiement, tests du
+  refus du `DELETE` pour `VAT_RETURN_NOT_FILED` et `VAT_RETURN_ALREADY_SETTLED`. Deux corrections décidées par le
+  coordinateur (issues proposées 14 et 15, non ouvertes) : **14** — `VatFilingPanel` (geste qui écrit) et
+  `VatReturnDocumentsPanel` traitent un 5xx en issue inconnue (`isSettlementOutcomeUnknown` : relire, ne pas rejouer,
+  ne pas annoncer d'échec), un test par panneau ; la lecture du verrou à l'ouverture de la réouverture (`lecture`)
+  garde l'ancien critère (un 5xx y reste un refus), son test P1 inchangé ; **15** — montant confirmé prérempli à deux
+  décimales (`amountTwoDecimals`, jamais `Number`), montant envoyé inchangé, test. Rejeté : L-2 et L-3 (rien ; L-3 :
+  fermer et rouvrir relit). Renvoyé en issue : rien. Mutations (worktree détaché jetable, créé puis retiré ; journaux
+  `e84b5/mutations-p2/`) : 14 filing rouge (1), 14 documents rouge (2, les deux 5xx), 14 lecture rouge (1), 15 rouge (1),
+  S côté paiement rouge (1), `DELETE` à `relire(false)` rouge (3). Gates réellement passés : `front.sh 5 review-p2`
+  (check 0 erreur, 31 avertissements ; `lint-i18n-ownership` PASS ; Vitest **9042 tests, 513 fichiers** verts ; build
+  vert) ; E2E partiel place 2, port 3875 (`vat-return-settlement`, `vat-returns`, `vat-return-documents`) : **8 passés,
+  0 échec** (`e2e-p2`). Ni Rust ni `kesh-db` touchés : ni clippy, ni nextest.

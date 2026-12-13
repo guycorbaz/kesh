@@ -215,6 +215,16 @@ describe('AC-10, AC-11 — refus, conflit, issue inconnue', () => {
 		expect(screen.getByTestId('vat-return-reload')).toBeTruthy();
 	});
 
+	it('revue P2 (issue 14) : 5xx (panne au COMMIT) = issue inconnue, aucun rejeu, relecture', async () => {
+		m.reopenVatReturn.mockRejectedValue(erreur(503, 'SERVICE_UNAVAILABLE', undefined, 'Indisponible.'));
+		rendre();
+		await ouvrirEtSaisir();
+		await fireEvent.click(screen.getByTestId('vat-return-reopen-confirm'));
+		expect((await screen.findByTestId('vat-returns-unknown-outcome')).textContent).toContain('La réponse n’est pas parvenue');
+		expect(m.reopenVatReturn).toHaveBeenCalledTimes(1);
+		expect(onStale).toHaveBeenCalled();
+	});
+
 	it('403 : relecture de l’utilisateur courant et de l’écran', async () => {
 		m.reopenVatReturn.mockRejectedValue(erreur(403, 'FORBIDDEN', undefined, 'Interdit.'));
 		rendre();

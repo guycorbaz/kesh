@@ -252,6 +252,20 @@ export function unsignedAmountString(value: string): string {
 }
 
 /**
+ * Revue de code P2 (issue 15) — un montant décimal servi (`338.8500`) montré à deux décimales
+ * (`338.85`) dans un champ de saisie : des zéros de queue au-delà du centime sont retirés, un
+ * montant entier ou à une décimale est complété. Une décimale significative au-delà du centime
+ * n'est jamais coupée (la valeur est rendue telle quelle). Aucun calcul, jamais `Number`.
+ */
+export function amountTwoDecimals(value: string): string {
+	const m = /^(\d+)(?:\.(\d*))?$/.exec(value);
+	if (!m) return value;
+	const dec = m[2] ?? '';
+	if (dec.length > 2 && /[1-9]/.test(dec.slice(2))) return value;
+	return `${m[1]}.${dec.slice(0, 2).padEnd(2, '0')}`;
+}
+
+/**
  * Story tva4b-5 (AC-10, C-5-11) — le libellé du statut de paiement servi (`paymentStatus`) :
  * `paid` se dit « Reçu » pour un remboursement (`refund`). `switch` littéral, sans clé composée ;
  * une valeur inconnue s'affiche brute, avec un `console.warn`.

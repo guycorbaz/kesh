@@ -20,6 +20,7 @@ import {
 	vatReturnStatusLabel,
 	formatRfReference,
 	unsignedAmountString,
+	amountTwoDecimals,
 	vatReturnPaymentStatusLabel,
 	vatReturnServedNoticeLabel,
 	vatSettlementCancelBlockedLabel,
@@ -234,6 +235,17 @@ describe('tva4b-5 — unsignedAmountString', () => {
 		expect(unsignedAmountString('-1250.00')).toBe('1250.00');
 		expect(unsignedAmountString('  -3.5 ')).toBe('3.5');
 		expect(unsignedAmountString('1250.00')).toBe('1250.00');
+	});
+});
+
+describe('tva4b-5 (revue P2, issue 15) — amountTwoDecimals', () => {
+	it('retire les zéros de queue au-delà du centime, complète, ne coupe jamais une décimale significative', () => {
+		expect(amountTwoDecimals('338.8500')).toBe('338.85');
+		expect(amountTwoDecimals('1250.0000')).toBe('1250.00');
+		expect(amountTwoDecimals('1250')).toBe('1250.00');
+		expect(amountTwoDecimals('3.5')).toBe('3.50');
+		expect(amountTwoDecimals('338.8501')).toBe('338.8501');
+		expect(amountTwoDecimals('abc')).toBe('abc');
 	});
 });
 

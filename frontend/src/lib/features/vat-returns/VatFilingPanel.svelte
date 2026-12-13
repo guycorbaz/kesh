@@ -26,7 +26,7 @@
 	import VatReturnDeleteDialog from './VatReturnDeleteDialog.svelte';
 	import { toast } from 'svelte-sonner';
 	import { authState } from '$lib/app/stores/auth.svelte';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isSettlementOutcomeUnknown, isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import VatReturnReopenDialog from './VatReturnReopenDialog.svelte';
 	import VatReturnDelta from './VatReturnDelta.svelte';
 	import VatReturnNotices from './VatReturnNotices.svelte';
@@ -230,8 +230,11 @@
 	 * et relecture, sans rejeu ; conflit → phrase et relecture ; sinon le message du serveur et
 	 * l'action de l'AC-10. Rend `true` si le dialogue de réouverture doit rester ouvert.
 	 */
-	function surEchec(e: unknown, dansLeDialogue: boolean): boolean {
-		if (isUnknownOutcome(e)) {
+	function surEchec(e: unknown, dansLeDialogue: boolean, lecture = false): boolean {
+		// Revue de code P2 (issue 14) : pour un geste qui écrit, délai, coupure ET tout 5xx — une panne au
+		// COMMIT a pu écrire ; relire, jamais rejouer. Une simple lecture (`lecture`) n'écrit rien : un 5xx y
+		// reste un refus, avec le message du serveur.
+		if (lecture ? isUnknownOutcome(e) : isSettlementOutcomeUnknown(e)) {
 			unknownOutcome = true;
 			onStale();
 			return false;
@@ -313,7 +316,7 @@
 			// Revue de code P1 (M1) : sans verrou lu, le dialogue n'a rien à confirmer ; il se ferme
 			// et le refus s'affiche dans le panneau, *Rouvrir…* restant offert.
 			reopenOpen = false;
-			surEchec(e, false);
+			surEchec(e, false, true);
 		}
 	}
 

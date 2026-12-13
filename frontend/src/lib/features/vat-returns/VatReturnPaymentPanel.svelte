@@ -25,6 +25,7 @@
 	import {
 		formatRfReference,
 		unsignedAmountString,
+		amountTwoDecimals,
 		vatReturnPayablePhrase,
 		vatReturnPaymentStatusLabel,
 		vatReturnServedNoticeLabel,
@@ -147,7 +148,7 @@
 		message = null;
 		notices = [];
 		rf = d.rfReference ?? '';
-		amount = d.amountDue != null ? unsignedAmountString(d.amountDue) : '';
+		amount = d.amountDue != null ? amountTwoDecimals(unsignedAmountString(d.amountDue)) : '';
 		direction = sensDu(d);
 		formOpen = true;
 	}

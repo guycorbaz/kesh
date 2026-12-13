@@ -174,6 +174,16 @@ describe('AC-9 — saisir la référence et le montant', () => {
 		expect(onStale).toHaveBeenCalled();
 	});
 
+	it('revue P2 (issue 15) : le montant prérempli est montré à deux décimales, le montant envoyé ne change pas', async () => {
+		m.read.mockResolvedValue(ouvert({ rfReference: null, amountDue: '-338.8500' }));
+		m.setPayment.mockResolvedValue({ ...ouvert({ version: 10 }), notices: [] });
+		rendre();
+		await ouvrirLeFormulaire();
+		expect((screen.getByTestId('vat-return-payment-amount') as HTMLInputElement).value).toBe('338.85');
+		await fireEvent.click(enregistrer());
+		await waitFor(() => expect(m.setPayment).toHaveBeenCalledWith(8, { version: 9, rfReference: null, amountDue: '-338.85' }));
+	});
+
 	it('remboursement « 1’250.50 » à recevoir → "-1250.50" ; référence vide → null', async () => {
 		m.setPayment.mockResolvedValue({ ...ouvert({ version: 10 }), notices: [] });
 		rendre();
