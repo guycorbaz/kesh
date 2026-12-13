@@ -724,6 +724,12 @@ async fn each_invoice_and_transaction_refusal_writes_nothing(pool: MySqlPool) {
         payer(&pool, &m, exact, &[a], None).await,
         Err(GroupRefusal::TooFew { count: 1 })
     );
+    // 101-9b, revue P4 (L2) : le refus ne dépend pas du compte ; le même paiement
+    // exact, envoyé avec un compte d'écart, est refusé de la même façon.
+    assert_eq!(
+        payer(&pool, &m, exact, &[a], Some(m.ecart)).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
     assert_eq!(
         payer(&pool, &m, bt, &[a, a], None).await,
         Err(GroupRefusal::Duplicate {
