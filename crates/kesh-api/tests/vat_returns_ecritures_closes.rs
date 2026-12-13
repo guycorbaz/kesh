@@ -31,8 +31,10 @@
 //! `vat_return_settlement_cancellations` par insertion seule
 //! ([`insert_settlement_cancellation_in_tx`]). Story tva4b-3 : `rf_reference` et
 //! `amount_due` s'écrivent par [`set_payment_in_tx`] seule (sur un non-brouillon
-//! non payé ; inventaire propre : `kesh-db/tests/vat_returns_payment.rs`). La
-//! colonne `payment_entry_id` (tva4b-4) n'a encore aucun site.
+//! non payé ; inventaire propre : `kesh-db/tests/vat_returns_payment.rs`). Story
+//! tva4b-4 : `payment_entry_id` s'écrit par `vat_liabilities::mark_paid_in_tx`
+//! et `vat_liabilities::clear_payment_in_tx` seulement (inventaire propre :
+//! `kesh-api/tests/vat_payment_inventory.rs`).
 //!
 //! **Angles morts assumés** : (1) la restauration d'une sauvegarde complète
 //! vide et remplit les tables par un nom de table **composé** (`format!`,
@@ -162,6 +164,25 @@ const SITES_ATTENDUS: &[(&str, &str, &str, &str, usize)] = &[
     (
         "kesh-db/src/repositories/vat_returns.rs",
         "set_payment_in_tx",
+        "UPDATE",
+        "vat_returns",
+        1,
+    ),
+    // Story tva4b-4 — `payment_entry_id` (et `version`) seulement : posée à
+    // l'acceptation d'une proposition `vat_liability` (`payment_entry_id IS
+    // NULL`, `status <> 'draft'`), retirée à l'annulation de son rapprochement
+    // (gardée par l'écriture retirée). Inventaire de l'AC-16 :
+    // `vat_payment_inventory.rs`.
+    (
+        "kesh-db/src/repositories/vat_liabilities.rs",
+        "mark_paid_in_tx",
+        "UPDATE",
+        "vat_returns",
+        1,
+    ),
+    (
+        "kesh-db/src/repositories/vat_liabilities.rs",
+        "clear_payment_in_tx",
         "UPDATE",
         "vat_returns",
         1,

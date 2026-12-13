@@ -5910,6 +5910,11 @@ audit-log-action-vat-return-settled = Rendiconto IVA contabilizzato
 audit-log-action-vat-return-settlement-cancelled = Contabilizzazione del rendiconto IVA annullata
 # Story tva4b-3 — riferimento RF e importo da pagare di un rendiconto depositato.
 audit-log-action-vat-return-payment-set = Riferimento e importo da pagare del rendiconto IVA registrati
+# Story tva4b-4 — il pagamento di un rendiconto proposto alla riconciliazione bancaria.
+audit-log-action-vat-return-paid = Pagamento del rendiconto IVA riconciliato
+audit-log-action-vat-return-payment-cancelled = Riconciliazione del pagamento del rendiconto IVA annullata
+reconciliation-vat-payment-entry-description = Pagamento IVA { $start } – { $end }
+reconciliation-vat-refund-entry-description = Rimborso IVA { $start } – { $end }
 error-vat-rf-reference-invalid-format = Il riferimento RF inizia con RF, seguito da due cifre di controllo, poi solo lettere o cifre.
 error-vat-rf-reference-invalid-length = Il riferimento RF conta da 5 a 25 caratteri, spazi esclusi.
 error-vat-rf-reference-invalid-check-digits = Le cifre di controllo di un riferimento RF valgono da 02 a 98: verificate il riferimento ricopiato.

@@ -1,6 +1,6 @@
 # Story tva4b-4 : Le paiement du décompte de TVA proposé au rapprochement bancaire, côté serveur
 
-Status: ready-for-dev
+Status: done
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1, tva4b-3 et tva4b-6, qui peuvent encore bouger : elle s'appuie
@@ -193,7 +193,8 @@ AC-14) la lit pour libeller la période, sans repli « année / n » ; elle figu
 `vatReturn` de la story (vue et réponse d'annulation, AC-15). Les candidates `vat_liability` s'ajoutent à
 celles du sens de la transaction (factures fournisseur pour un débit, factures client pour un crédit) ; une
 transaction non CHF, de montant nul, ou d'un compte de prestataire n'en reçoit aucune (gardes existantes de
-`get_proposals`, inchangées).
+`get_proposals`, inchangées). *(Précisé à la revue de code P1 : un compte de prestataire n'a pas de propositions du
+tout, `409 BANK_ACCOUNT_IS_PROVIDER` ; une ligne qui porte une `notice` n'en reçoit pas non plus, C-4-20.)*
 
 **AC-6 — Rang et ordre.** `candidate_rank` classe `VatLiability` comme une facture (`invoice_rank` : rang 0 avec un
 indice — montant égal ou référence —, toujours le cas d'une candidate proposée). `order_candidates` trie désormais par
@@ -316,6 +317,43 @@ rend `Entry` pour l'écriture d'un paiement. La précision se fait par une aide 
   dépôt des décomptes (rang 3 avant rang 4), jamais l'inverse ; et avant `cancel_blocker` (3 bis), qui doit voir le
   genre précisé ;
 - dans `entry_cancel_outlook` et `get_view` — lecture **ordinaire** (instantané de la vue).
+
+*(Corrigé à la revue de code P1, M1 et L5 — ce que l'ordre ci-dessus ne garantissait pas.)* Tous les gestes de décompte
+qui reçoivent un identifiant prennent la **sentinelle**, puis localisent la ligne `vat_returns` en **partagé**, avant
+l'exercice ; une annulation qui tenait l'exercice sans la sentinelle puis demandait la ligne en exclusif formait avec
+eux un interblocage. Désormais, pour une écriture propre (`Entry`) **qui paie une cible de TVA**, `cancel_in_tx` prend
+la **sentinelle de la société avant l'étape (3)** (étape 3 zéro, C-4-27) ; la précision suit l'exercice, par une lecture
+ordinaire puis le verrou de la seule ligne trouvée (C-4-29).
+
+*(Corrigé à la revue de code P2, M1.)* Le fait « cette écriture paie une cible » se lit **hors de la transaction
+d'annulation**, avant elle (`read_payment_outside_tx`, sur une connexion du pool, en lecture ordinaire) : une
+annulation **ordinaire** ne prend pas la sentinelle et garde l'ordre d'avant la story. Sous le verrou de la transaction
+bancaire, le geste revoit la lecture : si l'écriture tenue n'est plus celle qu'elle nommait, il prend la sentinelle ; si
+la précision trouve une cible sans sentinelle, il s'arrête (`DbError::Invariant`). Ce que les tests prouvent (deux
+connexions, gestes réels) :
+- contre un geste de décompte (`lock_for_payment_in_tx`), l'annulation d'un paiement de TVA et le geste aboutissent
+  l'un après l'autre, **sans 1213**, que l'annulation arrive la première à l'exercice (T-31 a) ou le geste le premier à
+  la sentinelle (T-31 b) ;
+- contre une **création d'écriture** du même exercice (`create_in_tx` réel), une annulation **ordinaire** aboutit sans
+  1213 même si la création tient déjà l'exercice (T-34 a) ; une annulation de **paiement de TVA** aboutit la première,
+  sans rejeu, si elle prend l'exercice avant la création (T-34 b) ; si la création le tient déjà, le cycle exercice ↔
+  sentinelle est réel (la création insère une ligne de la société : verrou partagé sur `companies` par la clé
+  étrangère, que l'annulation tient en exclusif) — une victime 1213, qui, rejouée, aboutit (T-34 c) ;
+- la lecture hors transaction est revue sous verrou (T-34 d : l'arrêt `Invariant` sur une lecture fausse, et la sentinelle
+  prise sur une lecture qui nomme une autre écriture, une assertion chacune ; la lecture exacte d'une cible et celle d'une
+  écriture ordinaire sont prouvées par T-34 a et b).
+
+*(Revue de code P3, L1.)* Le cycle exercice ↔ sentinelle n'est pas propre au paiement de TVA : il joue entre tout
+geste qui tient l'exercice puis insère et tout geste qui tient la sentinelle puis demande l'exercice. L'annulation
+**ordinaire** (étape 3 : exercice, puis contre-passation) y est donc exposée contre un dépôt, une comptabilisation, un
+`lock_for_payment_in_tx` ou un lot `vat_liability`, comme l'annulation d'un paiement de TVA l'est contre une création ;
+rejoué des deux côtés (`retry_app_on_deadlock`), sans test pour l'annulation ordinaire.
+
+Ce qu'ils ne prouvent pas : l'absence des cycles qui passent par les verrous d'intervalle du classement (étape 2, sur
+`invoice_settlements` et sur `supplier_invoices.settlement_journal_entry_id`) — non testés, rejoués par les routes (doc
+de `cancel_in_tx`) ; ni l'absence du cycle **antérieur à la story** qu'observe la revue P2 quand l'écriture annulée est
+la dernière de son exercice (le plancher de la numérotation d'une création concurrente, `MAX(entry_number) … FOR UPDATE`,
+verrouille sa ligne, que l'annulation tient avant l'exercice) — rejoué, hors périmètre (texte d'issue au Change Log).
 
 Le SQL de `find_by_payment_entry` est une constante publique (`VAT_RETURN_BY_PAYMENT_ENTRY_SQL`, patron de
 `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`, `reconciliation_cancel.rs:125`) lue par une seule fonction, avec ou sans
@@ -455,48 +493,48 @@ aux notes de version.
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Étape 0 (recontrôle, cité au Change Log)** : relire au code de la branche, fusionnées tva4b-1 et tva4b-3,
+- [x] **T0 — Étape 0 (recontrôle, cité au Change Log)** : relire au code de la branche, fusionnées tva4b-1 et tva4b-3,
   les points D-1.1 à D-3.3 des Dépendances (colonne, index, aide du compte de décompte, inventaire C-1-18, référence
   normalisée, `VAT_RETURN_PAID`) ; recompter l'inventaire de l'AC-16 (`grep -rn "matched_entry_id = NULL"
   crates/kesh-db/src crates/kesh-api/src`, `grep -rn "payment_entry_id" crates/*/src`) ; relever les lignes citées ici
   si elles ont bougé. (AC-1, AC-16)
-- [ ] **T1 — Tests d'abord** (section « Tests prescrits ») : écrire T-1 à T-33 ; constater qu'ils rougissent (ou ne
+- [x] **T1 — Tests d'abord** (section « Tests prescrits ») : écrire T-1 à T-33 ; constater qu'ils rougissent (ou ne
   compilent pas) sans le code. (tous)
-- [ ] **T2 — kesh-db, la cible** (AC-1, AC-3, AC-8 rang 3-4, AC-13) :
-  - [ ] `vat_returns::lock_for_payment_in_tx` (réemploi des deux aides privées ; doc de l'ordre des verrous) ;
+- [x] **T2 — kesh-db, la cible** (AC-1, AC-3, AC-8 rang 3-4, AC-13) :
+  - [x] `vat_returns::lock_for_payment_in_tx` (réemploi des deux aides privées ; doc de l'ordre des verrous) ;
     inscrire `vat_liabilities::mark_paid_in_tx` et `clear_payment_in_tx` à l'inventaire clos C-1-18 du doc-comment
     de `vat_returns.rs` ; extraire le rang 3 de `verrouiller_rangs_2_a_4` en `verrouiller_exercices_du_paiement`
     (AC-8.3 ; dépôt inchangé, ses tests en sont la preuve) ;
-  - [ ] module `vat_liabilities.rs` (`VatLiabilityTarget`, `VatLiabilityKind` et sa constante `ALL`,
+  - [x] module `vat_liabilities.rs` (`VatLiabilityTarget`, `VatLiabilityKind` et sa constante `ALL`,
     `PayableVatLiability` et sa `cle_de_tri()`, `PayableFacts` (avec `periodicity`), `VatLiabilityRefusal`, cinq
     fonctions, noms d'audit et les deux constructeurs de trace), déclaré dans
     `repositories/mod.rs` ; `VAT_RETURN_BY_PAYMENT_ENTRY_SQL` publique (AC-13).
-- [ ] **T3 — kesh-reconciliation, la note** (AC-4) : module `vat_liability.rs`, référence cherchée par
+- [x] **T3 — kesh-reconciliation, la note** (AC-4) : module `vat_liability.rs`, référence cherchée par
   `CreditorReference::trouver_dans` (tva4b-3, déjà fusionnée à l'étape 0 ; `matching.rs` n'est pas touché),
   constantes nommées des poids, tests unitaires ; export dans `lib.rs` et doc de module.
-- [ ] **T4 — kesh-api, la proposition** (AC-5, AC-6) : `CandidateType::VatLiability`, champ `vat_liability` de
+- [x] **T4 — kesh-api, la proposition** (AC-5, AC-6) : `CandidateType::VatLiability`, champ `vat_liability` de
   `ReconciliationCandidate`, lecture `find_payable` une fois avant la boucle, ajout des candidates dans les deux
   branches de sens, `candidate_rank` et `order_candidates` (rang, score).
-- [ ] **T5 — kesh-api, l'acceptation** (AC-7 à AC-11) : variante d'entrée, pré-vol, module `reconciliation_vat.rs`
+- [x] **T5 — kesh-api, l'acceptation** (AC-7 à AC-11) : variante d'entrée, pré-vol, module `reconciliation_vat.rs`
   (`accept_one_vat_liability`), aides extraites et partagées avec `accept_one_rule` (compte de banque ; mappage des
   refus de `create_in_tx`) sans changer un seul code ni `details` de la règle, libellé dans la langue comptable,
   `vatLiability` d'`AcceptedProposal`, audit ; raison du registre `mark_reconciled_in_tx` de
   `bank_account_closed_inventory.rs` complétée (nouvel appelant) ; le commentaire de `accept_batch` (« pour les six
   genres », avant l'aiguillage) et la doc d'`AcceptedProposal` (« `invoice_id` : `0` pour `split`, `rule` et
   `supplier_invoice` ») suivent (sept genres ; `0` aussi pour `vat_liability`).
-- [ ] **T6 — kesh-db, l'annulation** (AC-12 à AC-14) : variante `VatLiability`, `refine_vat_liability`, place après
+- [x] **T6 — kesh-db, l'annulation** (AC-12 à AC-14) : variante `VatLiability`, `refine_vat_liability`, place après
   l'étape (3), étape 6 ter, audit, `ReconciliationCancellation` et `ReconciliationView` portent la cible ; la doc de
   tête du module (genres) suit ; `GESTES_VERROUILLANTS_CODE` et la liste locale du test de
   `bank_account_closed_inventory.rs` reçoivent les deux appels neufs (AC-14).
-- [ ] **T7 — kesh-api, les réponses** (AC-15) : `vatLiability` des deux réponses ; `paymentEntryId` du décompte si
+- [x] **T7 — kesh-api, les réponses** (AC-15) : `vatLiability` des deux réponses ; `paymentEntryId` du décompte si
   absent.
-- [ ] **T8 — Inventaires** (AC-16) : test de lecture des sources ; y ajouter le test « seul site » des deux codes
+- [x] **T8 — Inventaires** (AC-16) : test de lecture des sources ; y ajouter le test « seul site » des deux codes
   d'audit du paiement (T-30, AC-1).
-- [ ] **T9 — i18n, audit, docs** (AC-19, AC-20) : quatre locales, `ACTIONS`, ligne `vat_liabilities.rs` de
+- [x] **T9 — i18n, audit, docs** (AC-19, AC-20) : quatre locales, `ACTIONS`, ligne `vat_liabilities.rs` de
   `SITES_INDIRECTS`, `sitesTotal` recompté, `docs/api-external.md` (section et table du § 10).
-- [ ] **T10 — Mutations** (section « Mutations prescrites ») : chacune jouée, rougeur relevée au Change Log, code
+- [x] **T10 — Mutations** (section « Mutations prescrites ») : chacune jouée, rougeur relevée au Change Log, code
   rétabli.
-- [ ] **T11 — Gates** (au dernier commit de code, `CLAUDE.md` § *Test Locally First*) : `cargo fmt`, `clippy -D
+- [x] **T11 — Gates** (au dernier commit de code, `CLAUDE.md` § *Test Locally First*) : `cargo fmt`, `clippy -D
   warnings`, nextest complet (la story touche des dépôts `kesh-db` : **gate complet même en cours de boucle**),
   Vitest (`i18n-keys`, `failed-proposal-label` inchangé ici), E2E Playwright partiel du rapprochement (aucun écran
   touché ; `gate-ci` et E2E complet à la fin de l'epic).
@@ -542,7 +580,13 @@ aux notes de version.
   paiement puis demande la ligne `vat_returns` (un geste de décompte, dans l'ordre du dépôt) et l'annulation du
   rapprochement du même paiement s'entrelacent (`attendre_une_requete_en_cours`) : l'une attend l'autre, **aucun
   interblocage** (1213) ; avec la précision faite **avant** le verrou de l'exercice (M7), le cycle se produit et le test
-  rougit.
+  rougit. *(Remplacé à la revue de code P1, M1 : ce test tenait l'exercice puis demandait la ligne en exclusif, un
+  ordre qu'aucun geste réel n'emploie — vert par construction. Il devient trois tests à deux connexions contre un vrai
+  geste de décompte, `lock_for_payment_in_tx` : **(a)** `t31a_…` — un tiers tient l'exercice, l'annulation l'attend la
+  première, le geste arrive ; sans la sentinelle de l'étape 3 zéro, 1213 ; **(b)** `t31b_…` — un tiers tient la
+  sentinelle, le geste l'attend le premier, l'annulation arrive ; avec la précision avant la sentinelle (M7), 1213 ;
+  **(c)** `t31c_…` (`kesh-api`) — un lot « éclatement puis `vat_liability` » attend l'exercice, le geste arrive ; sans la
+  sentinelle en tête de lot, 1213. Chacun exige que les deux aboutissent.)*
 - **T-32** plan de `find_by_payment_entry` en forme **verrouillante** (`EXPLAIN` de `VAT_RETURN_BY_PAYMENT_ENTRY_SQL`
   avec ` FOR UPDATE`) : passe par l'index de `payment_entry_id` (`idx_vat_returns_payment_entry`), non par un
   parcours de la société (patron du test de plan T-a12 de la 30-1a) ; le test échoue si l'index est retiré. Volet (b),
@@ -551,7 +595,21 @@ aux notes de version.
   la précision** (`attendre_une_requete_en_cours` avec les motifs `payment_entry_id` et `FOR UPDATE` : le texte de l'`UPDATE` de `clear_payment_in_tx` ne porte pas `FOR UPDATE`).
   Le volet (a) ne le voit pas (il construit lui-même la forme verrouillante), ni T-31 : sans le verrou de la précision,
   `clear_payment_in_tx` prend la même ligne plus tard (étape 6 ter), toujours après l'exercice — l'annulation
-  attendrait alors sur l'`UPDATE vat_returns`, et le volet (b) rougit.
+  attendrait alors sur l'`UPDATE vat_returns`, et le volet (b) rougit. *(Revue de code P1, L5 : la lecture est
+  désormais toujours ordinaire, le `FOR UPDATE` porte sur la seule ligne trouvée, par sa clé primaire — le volet (a)
+  asserte le plan de la lecture ordinaire ; le volet (b) reste juste, le verrou de la ligne portant les motifs
+  `payment_entry_id` et `FOR UPDATE` ; volet **(c)** neuf, `t32c_…` : l'annulation d'une écriture propre ordinaire,
+  tenue ouverte, ne fait pas attendre un tiers qui pose le paiement d'une écriture plus récente.)*
+- **T-34** *(revue de code P2, M1)* l'annulation contre une **vraie création d'écriture** du même exercice
+  (`create_in_tx`, deux connexions, un tiers qui tient l'exercice ordonne la file d'attente ; une écriture plus
+  récente est posée d'abord, pour que l'écriture annulée ne soit pas la dernière de l'exercice — sinon le cycle
+  antérieur du plancher de numérotation se mêlerait à la mesure) : **(a)** `t34a_…` — annulation ordinaire, la création
+  tient l'exercice la première : les deux aboutissent sans 1213 ; sous M20 (sentinelle pour toute écriture propre),
+  1213 ; **(b)** `t34b_…` — paiement de TVA, l'annulation prend l'exercice la première : les deux aboutissent sans
+  rejeu ; **(c)** `t34c_…` — paiement de TVA, la création tient l'exercice la première : **exactement une victime
+  1213** (le cycle déclaré), qui, rejouée, aboutit — une contre-passation, une saisie ; **(d)** `t34d_…` — la lecture
+  hors transaction revue sous verrou : une lecture qui dit « ne paie rien » sur l'écriture tenue → `Invariant`, rien
+  d'écrit ; une lecture qui nomme une autre écriture → sentinelle prise, le geste aboutit.
 - **T-33** `VatLiabilityKind::ALL` épuisée, par **lecture des sources** de `vat_liabilities.rs` (patron des inventaires
   clos, lexique `crates/kesh-db/tests/lexique/mod.rs`) : (a) les variantes déclarées d'`enum VatLiabilityKind` et les
   éléments de `pub const ALL` forment le même ensemble, sans doublon, diff dans les deux sens — un `match` qui rendrait
@@ -655,6 +713,14 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
 | M14 | retirer `clear_payment_in_tx(` de `GESTES_VERROUILLANTS_CODE` et le placer après la revérification (6 bis) | `the_last_acquisition_rule_sees_each_locking_token` |
 | M15 | exiger `rf_reference` non NULL dans `find_payable` ou à l'étape 3 de l'AC-8 | T-9, T-13, T-15 |
 | M16 | retirer la ligne `vat_liabilities.rs` de `SITES_INDIRECTS` ; **ou** construire la trace `vat_return.paid` par `for_actor` dans `reconciliation_vat.rs` — avec `cible.paid_action()` (non littéral) ou avec le littéral `"vat_return.paid"` | ligne retirée, ou forme non littérale sans ligne pour `reconciliation_vat.rs` : `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie` (T-30) ; forme non littérale accompagnée d'une ligne nommant `reconciliation_vat.rs` : `les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site` (les littéraux n'y sont pas) ; forme littérale, que rien d'existant ne voit : le test « seul site » de T-30 |
+| M17 | *(revue de code P1)* retirer la sentinelle de l'étape 3 zéro de `cancel_in_tx` | T-31 (a) |
+| M18 | *(revue de code P1)* retirer la sentinelle de tête de lot d'`accept_batch` | T-31 (c) |
+| M19 | *(revue de code P1)* rendre à la précision verrouillante son `FOR UPDATE` par l'index (sans lecture préalable) | T-32 (c) |
+| M20 | *(revue de code P2)* prendre la sentinelle pour toute écriture propre (ignorer la lecture hors transaction) | T-34 (a), T-34 (d) |
+
+*(Revue de code P1 : M7 se mesure désormais par T-31 (b) — précision faite avant la sentinelle.)*
+*(Revue de code P2 : M17 — la sentinelle retirée — rougit T-31 (a), T-31 (b) et T-34 (c), joués seuls ; M18 seule
+rougit T-31 (c) ; M19 seule rougit T-32 (c).)*
 
 ## Dev Notes
 
@@ -931,7 +997,8 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   (un site oublié laisserait un paiement orphelin, en silence).
 - **C-4-13** — **Précision du genre après le verrou de l'exercice** (AC-13), non dans `classify` : tient l'ordre des
   verrous des décomptes (exercice avant `vat_returns`). Coût : un verrou d'intervalle sur l'index de
-  `payment_entry_id` lors de l'annulation d'une écriture propre récente.
+  `payment_entry_id` lors de l'annulation d'une écriture propre récente. *(Amendé à la revue de code P1 : la sentinelle
+  est prise avant l'exercice, C-4-27, et le verrou d'intervalle n'existe plus, C-4-29.)*
 - **C-4-14** — **Référence RF facultative, montant confirmé obligatoire** : un décompte est payable dès que
   `amount_due` est confirmé ; sans référence, la note de référence vaut 0 et le total plafonne à 0,40 (montant seul,
   `referenceMatched: false`). Motif : tva4b-3 (Q-3-3, C-3-11) laisse la référence vide pour un remboursement, et le
@@ -965,6 +1032,75 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   `camelCase` partout (deux formes dans la même famille de traces). Sans effet sur l'API ; réversible tant que rien
   n'est écrit en base.
 
+- **C-4-20** — *(Développement.)* **Aucune candidate `vat_liability` sur une ligne qui porte une `notice`** (facture
+  fournisseur du montant exact engagée dans un lot de paiement du compte) : la `notice` va de pair avec `candidates` vide
+  (Story 30-1b, AC-b5) ; l'écran n'aurait rien à afficher de cohérent. Alternative : ajouter la candidate malgré la
+  notice (contrat de la notice changé). Sans effet hors de ce cas rare ; réversible.
+- **C-4-21** — *(Développement.)* **`direction` de la vue et de la réponse d'annulation lue au sens de la
+  transaction** (débit → `payment`, crédit → `refund`), non au signe de `amountDue` : c'est le sens que l'acceptation a
+  exigé, et la vue ne dépend pas d'un montant que l'utilisateur pourrait reconfirmer après l'annulation. La candidate et
+  `accepted[]` lisent, eux, le signe de `amountDue` (AC-5). Réversible.
+- **C-4-22** — *(Développement.)* **`details` des refus d'éligibilité** que la fiche ne fixait pas :
+  `VAT_RETURN_NOT_FILED`, `VAT_PAYMENT_NOT_CONFIRMED`, `VAT_RETURN_NOTHING_DUE` → `{ vatReturnId }` ;
+  `VAT_SETTLEMENT_ACCOUNT_MISSING` → `null` (comme `VAT_RETURN_NOT_FOUND`). Écrits à `docs/api-external.md`. Réversible.
+- **C-4-23** — *(Développement.)* **`find_payable` filtre `status <> 'draft'`** (statut lié par
+  `VatReturnStatus::Draft.as_str()`) plutôt qu'une liste `IN ('filed', 'reopened', 'superseded')` : même ensemble
+  aujourd'hui (liste close de la base), et un statut ajouté demain serait payable comme tout non-brouillon — même règle
+  que `set_payment_in_tx` (tva4b-3). Réversible.
+- **C-4-24** — *(Développement.)* **Les faits d'affichage de la vue et de l'annulation** se lisent par une sixième
+  fonction de `vat_liabilities.rs`, `facts_of(conn, company_id, target)` (lecture ordinaire, `match` exhaustif sur la
+  cible), dans l'instantané de la vue (`get_view`) ou dans la transaction du geste (`cancel_in_tx`, après l'audit).
+  `ReconciliationView` et `ReconciliationCancellation` portent `vat_liability_facts: Option<PayableFacts>`. Alternative :
+  relire le décompte dans la route (seconde lecture hors instantané). Réversible.
+- **C-4-25** — *(Développement.)* **L'inventaire (a) de l'AC-16 compte les littéraux dont la clause `SET` nomme
+  `payment_entry_id`**, non tout littéral qui la nomme : `set_payment_in_tx` et `clear_settlement_in_tx` la portent en
+  garde (`WHERE … payment_entry_id IS NULL`) sans l'écrire. Les deux écrivains sont aussi inscrits au registre existant
+  des écritures d'un décompte (`vat_returns_ecritures_closes.rs`, rencontré au gate complet). Réversible.
+- **C-4-26** — *(Développement.)* **`mark_paid_in_tx` et `clear_payment_in_tx` rendent `()`** (la fiche ne fixait que
+  la forme du refus) : l'appelant n'a besoin d'aucune relecture ; `version + 1` reste dans le même `UPDATE`.
+- **C-4-27** — *(Revue de code P1, M1 — remède retenu par l'orchestrateur ; **corrigé à la revue de code P2, M1**,
+  remède (b) retenu par l'orchestrateur.)* **L'annulation d'une écriture propre qui paie une cible de TVA prend la
+  sentinelle de la société avant l'exercice** (`cancel_in_tx`, étape 3 zéro), dans l'ordre de tous les gestes de
+  décompte (sentinelle → exercice → `vat_returns` → écritures) ; **une annulation ordinaire ne la prend pas** et garde
+  l'ordre d'avant la story. Le fait se lit **hors de la transaction d'annulation, avant elle**
+  (`read_payment_outside_tx`, connexion du pool, lecture ordinaire en autocommit) : une lecture ordinaire dans la
+  transaction figerait la vue avant l'attente des verrous, et une lecture verrouillante de `vat_returns` avant la
+  sentinelle inverserait l'ordre des décomptes. La route la fait avant `pool.begin()` (aucune seconde connexion tenue
+  pendant la transaction) ; `cancel` (tests) de même ; `PaymentReadOutsideTx::NOT_READ` et `fabrique`, qui font prendre
+  la sentinelle pour toute écriture propre (ordre prudent de la P1) ou fabriquent une lecture fausse, n'existent que
+  sous la feature `test-support` (revue de code P3, L3) : un appelant de production ne compile pas avec.
+  **Sans course** : `payment_entry_id = E` n'est posé que dans la transaction qui crée E (`mark_paid_in_tx` après
+  `create_in_tx`, `reconciliation_vat.rs`), retiré seulement par `cancel_in_tx` sous le verrou nommé du compte ; ce qui
+  peut changer entre la lecture et le verrou de la transaction bancaire est l'écriture liée elle-même, revue sous verrou
+  (écriture différente → sentinelle prise) ; une cible trouvée sans sentinelle arrête le geste (`DbError::Invariant`,
+  T-34 d). **Coût, pour le seul paiement de TVA** : l'annulation tient la sentinelle (exclusive) jusqu'à son commit ;
+  elle fait attendre les gestes qui la prennent et **toute insertion d'une ligne de la société** (verrou partagé de la
+  clé étrangère `company_id → companies`), attend elle-même toute transaction qui en a inséré une, en gardant le verrou
+  nommé du compte à la route ; contre une création d'écriture qui tient déjà l'exercice, cycle réel, une victime 1213
+  rejouée (T-34 c). *(Revue de code P3, L1 : ce cycle exercice ↔ sentinelle vaut aussi pour l'annulation **ordinaire**,
+  qui tient l'exercice puis insère la contre-passation, contre tout détenteur de la sentinelle qui demande ensuite
+  l'exercice ; rejoué des deux côtés, sans test.)* Cycles du classement (étape 2, `invoice_settlements` et `supplier_invoices`), rejoués, non testés.
+  Alternatives : la sentinelle pour toute écriture propre (P1 : cycle neuf contre toute saisie, T-34 a sous M20) ;
+  assumer le rejeu sans sentinelle (remède (a)). Réversible.
+- **C-4-28** — *(Revue de code P1, M1.)* **Un lot qui porte une proposition `vat_liability` prend la sentinelle en
+  tête** (`accept_batch`), avant toute proposition : sans elle, une proposition acceptée avant tenait déjà l'exercice
+  quand la proposition `vat_liability` demandait la sentinelle (test `t31c_…`). Coût : le lot tient la sentinelle
+  jusqu'à son commit ; un lot sans proposition `vat_liability` n'est pas touché. Réversible. *(Revue de code P2 :
+  coût précisé — tenir la sentinelle fait aussi attendre toute insertion d'une ligne de la société, par le verrou
+  partagé de la clé étrangère `company_id`, jusqu'au commit du lot ; même mécanisme que C-4-27, réservé aux lots qui
+  portent une proposition `vat_liability`.)*
+- **C-4-29** — *(Revue de code P1, L5.)* **La précision verrouillante lit d'abord sans verrou, puis verrouille la
+  seule ligne trouvée** par sa clé primaire (`find_by_payment_entry`, `Lecture::Verrouillante`) : une écriture propre
+  ordinaire ne pose plus de verrou d'intervalle sur l'index de `payment_entry_id`. Sans course : la lecture est faite
+  sous la sentinelle, que tiennent les deux seuls écrivains de la colonne, et c'est la première lecture ordinaire du
+  geste. Réversible. *(Revue de code P2, M1 : la lecture n'est faite sous la sentinelle que pour un paiement de TVA
+  lu hors transaction ; pour une annulation ordinaire, sans sentinelle, elle ne peut rien trouver — un paiement ne se
+  pose que dans la transaction qui crée son écriture — et une cible trouvée sans sentinelle arrête le geste, C-4-27.)*
+- **C-4-30** — *(Revue de code P1, L4.)* **Langue comptable absente : erreur de lot** (`DbError::Invariant`, `500`),
+  non `FailedProposal INTERNAL_ERROR` : `accept_one` rend une erreur de lot par un `Result` extérieur (seul cas
+  aujourd'hui), `accept_one_vat_liability` reçoit `&LibellesTva`. C-4-7 inchangé (lue une fois, seulement si le lot
+  porte une proposition `vat_liability`).
+
 ### Questions produit
 
 - **Q-4-1** — Un décompte **remplacé** (`superseded`) reste-t-il proposable au paiement ? Tranché **oui** (C-4-1) :
@@ -986,11 +1122,145 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle non nommé, consigne de l'epic).
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-84b/e84b4/` : `clippy1.log` à `clippy3.log`, `cible1.log` à `cible3.log`,
+`mutA.log` à `mutE.log`, `final.log`, `final-closes.log`, `final/front-*.log`.
 
 ### Completion Notes List
 
+**Gates réellement exécutés** (place 1, serveur dev2) :
+
+- `cargo fmt --all -- --check` : vert (après `cargo fmt --all`).
+- `clippy --workspace --all-targets -D warnings` : `clippy1` rouge (`explicit_auto_deref`, `reconciliation_vat.rs`),
+  `clippy2` rouge (`too_many_arguments`, fixture d'E2E), `clippy3` **vert** (rc=0), sur l'arbre du commit de code
+  `edc2d8726` (les commits suivants ne touchent que des tests et la documentation : `cargo fmt --check` repassé vert).
+- nextest ciblée (8 binaires/filtres de la story) : `cible1` 85/86 (fail-fast, contrainte `chk_vat_returns_filed`
+  d'une fixture), `cible2` **113/114** (anti-doublon d'une fixture du dépôt), `cible3` 10/10 sur le binaire corrigé.
+- **nextest complète** (`final`, profil ci) au commit `5d5334413` (code `edc2d8726` + fixtures + docs) : **9006
+  exécutés, 9005 passés, 1 échec, 29 ignorés** — l'échec, `vat_returns_ecritures_closes::les_ecritures_d_un_decompte_et_de_ses_pieces_sont_closes`
+  (deux fois), est le registre des écritures d'un décompte (Story 84-6a), qui ne connaissait pas les deux écrivains de
+  `payment_entry_id` : registre complété (commit test seul `176cdf80a`), binaire rejoué **2/2** (`final-closes`). La
+  suite complète n'a **pas** été rejouée après ce commit de test.
+- **Gate frontend** (`front.sh 4 final`, `.ftl` changés) : `check` rc=0, `lint-i18n-ownership` rc=0, `test:unit`
+  **508 fichiers, 8928 tests passés**, `build` rc=0. `sitesTotal` de `i18n-keys.test.ts` inchangé (la garde ne compte
+  que les sites du frontend ; aucun fichier `frontend/` touché).
+- **E2E** : aucun (aucun écran ni spec touchés ; consigne de l'orchestrateur).
+
+**Mutations jouées** (code rétabli après chaque lot par `git checkout -- crates`, arbre propre vérifié) :
+
+| Lot | Mutation | Rougit |
+|---|---|---|
+| A | M1 garde de sens de la note retirée | `vat_liability::tests::t4_sens` |
+| A | M3 recherche de la référence par sous-chaîne | `t5_reference_dans_le_texte` |
+| A | M8 `order_candidates` par rang seul | `candidate_order_tests::t11_vat_liability_ordering` |
+| A | M11 `unlink_group_transaction_in_tx` retiré du registre (b) | `vat_payment_inventory::t29b_…` |
+| A | M12 `ALL = []` | `t33_les_sortes_de_cible_sont_toutes_dans_all` (et le test des cas construits, dont la source ne correspond plus) |
+| A | M14 `clear_payment_in_tx(` retiré de `GESTES_VERROUILLANTS_CODE` | `the_last_acquisition_rule_sees_each_locking_token` |
+| A | M16 ligne `vat_liabilities.rs` retirée de `SITES_INDIRECTS` | `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie`, `les_actions_de_la_liste_…`, `l_inventaire_compte_…` |
+| B | M2 `refuse_wrong_direction` neutralisé | `t17` — rend `VAT_LIABILITY_NO_LONGER_MATCHES` au lieu de `…_NOT_DEBIT` : la note recalculée (étape 5) porte elle aussi le sens, défense en profondeur |
+| B | M6 `VatLiability` traité comme `Entry` (pas de `clear_payment_in_tx`) | `t22_t23_…` (`payment_entry_id` reste posé) |
+| B | M9 `find_payable` sans filtre de société | `t24_deux_societes`, `t9_find_payable_rend_…` |
+| C | M4 contrôle `Paid` et `WHERE payment_entry_id IS NULL` retirés | `t19` (trois acceptées), `t20` (deux paiements) |
+| C | M10 note non recalculée sous verrou | `t17` (acceptation au score nul) |
+| D | M15 référence RF exigée (`find_payable` et éligibilité) | `t9_…`, `t13_…`, `t15_…` |
+| D | M7 précision avant le verrou de l'exercice | `t31_…` : **interblocage 1213** observé |
+| E | M5 lecture ordinaire de la cible | `t20` (aucune attente sur la ligne du décompte) |
+| E | M13 (a) index retiré du squash | `t32a_…` (le plan prend `fk_vat_returns_payment_entry`) |
+| E | M13 (b) précision sans ` FOR UPDATE` | `t32b_…` (aucune lecture verrouillante en attente) |
+
+**Écarts à la fiche** :
+
+- **Tests d'abord** : les tests ont été écrits avec le code, non avant lui (fichiers neufs du même mouvement) ; leur
+  rougeur sans le code est établie par les seize mutations prescrites (tableau ci-dessus), non par un run « tests sans
+  code ». Le commit des tests (`bf221bebf`) précède celui du code (`edc2d8726`) dans l'historique, mais il porte aussi
+  le module pur `vat_liability.rs` (la note et ses tests unitaires vivent dans le même fichier).
+- `accept_one_rule` : seules ses étapes 1/1 bis et le mappage des refus de `create_in_tx` sont extraits
+  (`active_bank_ledger_for_proposal`, `counterparty_entry_refusal`), sans changer un code ni un `details` ; les tests de
+  la règle sont verts au gate complet.
+- AC-16 (a) précisé (C-4-25) ; registre `vat_returns_ecritures_closes.rs` complété (non nommé par la fiche).
+- `audit_label_registry.rs` : le compteur `SITES_INDIRECTS.len()` passe de 10 à 11 et ses mentions en toutes lettres
+  (« Dix », « dixième », « DIX », « dix vrais ») suivent.
+- `reconciliation_group_e2e.rs` lisait le message des six `type` : il lit les sept.
+- T-26 : la comptabilisation passe par `GET`/`POST …/settlement` de tva4b-1 (montage de `vat_return_settlement_e2e.rs`) ;
+  le `DELETE …/settlement` rend `409 VAT_SETTLEMENT_PAID` tant que le paiement est posé, `200` après l'annulation du
+  rapprochement.
+- T-20 : l'entrelacement est forcé en tenant la ligne du décompte dans le test (le premier lot attend sur la
+  localisation `LOCK IN SHARE MODE`, le second sur la sentinelle).
+
+**Questions produit** : aucune nouvelle (Q-4-1 à Q-4-3 tranchées par la fiche).
+
+**Revue de code P2 — démonstration de l'absence de course (M1, remède (b))** :
+
+- *Écrivains de `payment_entry_id`* (inventaire T-29 (a), relu au code) : `mark_paid_in_tx`, appelé seulement par
+  `accept_one_vat_liability` (`reconciliation_vat.rs`) avec l'identifiant de l'écriture que **la même transaction** vient
+  de créer par `create_in_tx` ; `clear_payment_in_tx`, appelé seulement par `cancel_in_tx` (étape 6 ter), que la route
+  exécute sous le verrou nommé du compte (`with_account_lock`). Une écriture qui existe déjà ne se met donc jamais à
+  payer une cible, et son paiement ne se retire que par l'annulation de son rapprochement.
+- *La lecture hors transaction* (`read_payment_outside_tx`) se fait avant `pool.begin()`, donc avant le verrou nommé :
+  entre elle et l'étape 1, un autre geste du compte peut dé-rapprocher la transaction puis la rapprocher d'une autre
+  écriture. L'étape 1 relit la transaction bancaire en `FOR UPDATE` (dernier état validé) : si l'écriture liée n'est plus
+  celle qu'a nommée la lecture, la sentinelle est prise comme si une cible avait été lue (T-34 d, « lecture qui nomme une
+  autre écriture »). Si c'est la même écriture, la lecture reste vraie : « ne paie rien » ne peut pas devenir « paie »
+  (premier point), et « paie » ne devient « ne paie rien » que par l'annulation de ce même rapprochement, qui aurait
+  rendu la transaction non rapprochée (refus au rang 0) ou liée à une autre écriture (cas précédent).
+- *Garde finale* : si la précision, sous l'exercice, trouve une cible alors que la sentinelle n'a pas été prise, le
+  geste s'arrête (`DbError::Invariant`, rien d'écrit, T-34 d) — jamais poursuivi hors de l'ordre des décomptes. Rejouer
+  n'y servirait à rien : le cas contredit les deux points ci-dessus ; la revue sous verrou, elle, prend la sentinelle
+  plutôt que de rejouer quand l'écriture a changé (même effet qu'un rejeu, sans aller-retour).
+- *Pourquoi pas une lecture verrouillante dans la transaction* : elle ne figerait pas l'instantané, mais le fait vit dans
+  `vat_returns.payment_entry_id` ; le lire en verrouillant avant la sentinelle tiendrait `vat_returns` avant elle, l'ordre
+  inverse des décomptes.
+- *Constat de la P2* : le premier run de `t34a_…` a rendu 1213 **sans** sentinelle ; `SHOW ENGINE INNODB STATUS` a
+  montré un cycle antérieur à la story — l'annulation tient la ligne de l'écriture (étape 3 : écriture puis exercice) et
+  la création concurrente, qui tient l'exercice, verrouille par son plancher de numérotation (`SELECT
+  COALESCE(MAX(entry_number), 0) + 1 … FOR UPDATE`, `next_number_for`) la ligne de la dernière écriture de l'exercice,
+  qui était celle qu'on annulait. Les tests T-34 posent donc une écriture plus récente avant de mesurer ; le cycle
+  observé par `t34c_…` est alors bien celui de la sentinelle (relevé : l'`INSERT INTO journal_entries` attend le partagé
+  sur `companies`, l'annulation tient l'exclusif et attend l'exercice). Le cycle du plancher est renvoyé en issue.
+
+**Mutations de la revue P2** (une à une, dans le worktree, code rétabli par l'outil d'édition et vérifié par `grep`
+avant le run suivant ; filtre `t31*`, `t32*`, `t34*`, `s34_11b_ac4*`) :
+
+| Mutation | Rougit | Journal (`e84b4/`) |
+|---|---|---|
+| M20 — sentinelle pour toute écriture propre | `t34a_…` (1213), `s34_11b_ac4_…` (une seule attente sur l'écriture), `t34d_…` (aucun `Invariant`) | `mutP2-M20.log` (arrêt au premier échec, 9/11), `mutP2-M20-bis-no-fail-fast.log` |
+| M17 — sentinelle de l'étape 3 zéro retirée | `t31a_…`, `t31b_…`, `t34c_…` (aucune victime) | `mutP2-M17.log` |
+| M18 — sentinelle de tête de lot retirée | `t31c_…` seul | `mutP2-M18.log` |
+| M19 — précision `FOR UPDATE` par l'index | `t32c_…` seul | `mutP2-M19.log` |
+| M5 (34-11b) — lecture ordinaire des autres liens juste avant l'étape 3 | `s34_11b_ac4_…` (deux retraits seuls, aucune contre-passation) | `mutP2-M5.log` |
+| L3a — branche « insertion positionnelle » neutralisée | `t29_les_cas_construits_rougissent` (`INSERT INTO vat_returns VALUES …`) | `mutP2-L3a.log` |
+| L3b — qualification par la base non retirée | `t29_les_cas_construits_rougissent` (`INSERT INTO kesh.vat_returns …`) | `mutP2-L3b.log` |
+
+M5 : sans sentinelle pour une écriture ordinaire, il n'y a plus qu'une place « avant le verrou de l'écriture » ; les
+deux places de la remarque P2-L2 (avant et après la sentinelle) coïncident. *(Attribution P1 rectifiée : M17, M18 et M19
+avaient été jouées ensemble, `mutP1a.log` ; jouées seules ci-dessus, M17 rougit aussi `t31b_…`.)*
+
 ### File List
+
+Neufs :
+- `crates/kesh-db/src/repositories/vat_liabilities.rs`
+- `crates/kesh-reconciliation/src/vat_liability.rs`
+- `crates/kesh-api/src/routes/reconciliation_vat.rs`
+- `crates/kesh-db/tests/vat_liabilities_repository.rs`
+- `crates/kesh-api/tests/reconciliation_vat_liability_e2e.rs`
+- `crates/kesh-api/tests/vat_payment_inventory.rs`
+
+Modifiés :
+- `crates/kesh-db/src/repositories/mod.rs`, `vat_returns.rs`, `reconciliation_cancel.rs`
+- `crates/kesh-reconciliation/src/lib.rs`
+- `crates/kesh-api/src/routes/mod.rs`, `reconciliation.rs`, `reconciliation_group.rs`
+- `crates/kesh-api/src/audit_labels.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `crates/kesh-api/tests/audit_label_registry.rs`, `bank_account_closed_inventory.rs`, `reconciliation_group_e2e.rs`,
+  `vat_returns_ecritures_closes.rs`
+- *(revues de code P1 et P2)* `crates/kesh-api/tests/reconciliation_link_entry_e2e.rs`, `bank_accounts_closed_e2e.rs` ;
+  `crates/kesh-db/tests/grouped_settlements.rs`, `grouped_settlements_supplier.rs` (argument `NOT_READ` de
+  `cancel_in_tx`)
+- `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/tva4b-4-paiement-rapprochement-serveur.md`
 
 ## Change Log
 
@@ -1230,3 +1500,152 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   - **Axes non exercés** : le reste de la fiche (AC-1 à AC-7, AC-9, AC-10, AC-12, AC-13, AC-15 à AC-18 ; T-1 à T-13,
     T-15 à T-21, T-23 à T-29 hors points touchés) ; `REFERENCES` d'`audit_acteur_garde.rs` ; aucune exécution (consignes).
   - **Signal de découpage** : aucun.
+- 2026-12-12 — **Développement** (`bmad-dev-story`, mode non interactif), branche `story/tva4b-4-paiement-rapprochement`
+  partie de `a87775b91` (Epic 84 complet, tva4b-1 à tva4b-3, `main` v0.26.1). Statut : **`review`**.
+  - **Étape 0 — lignes relues au code, et ce qui en est fait** (la fiche citait la tête `dcdc94494`) :
+    `routes/reconciliation.rs` — `CandidateType` l. 210 (fiche 211), `candidate_rank` l. 300 (301),
+    `order_candidates` l. 352, `TxDocuments` l. 362 (363), `AcceptProposalInput` l. 1027 (1028),
+    `ACCEPT_PROPOSAL_TYPES` l. 1137 (1138), `get_proposals` l. 1201 (1216), `post_accept` l. 1930 (1945),
+    `accept_batch` l. 2382 (2397), `accept_one` l. 2516 (2531), `refuse_wrong_direction` l. 2803 (2818),
+    `accept_one_supplier_invoice` l. 3966 (3981), `accept_one_rule` l. 4633 (4648), `get_reconciliation_transaction`
+    l. 6690 (6721), `post_cancel_reconciliation` l. 6810 (6825) : décalage de 1 à 31 lignes, sens inchangé, rien à
+    corriger d'autre ; `reconciliation_cancel.rs` — `ReconciliationKind` l. 79, `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`
+    l. 125, `classify` l. 167, `cancel_in_tx` l. 739, `matched_entry_id = NULL` l. 867 et 908, `reverse_in_tx` l. 973
+    (fiche 970) ; `grouped_settlements.rs:2325` (`unlink_group_transaction_in_tx`, l. 2318) ; `vat_returns.rs` —
+    `sentinelle_et_localisation` l. 145 (fiche 130), `verrouiller_rangs_2_a_4` l. 174 (159), `lock_for_filing_in_tx`
+    l. 448 ; `matching.rs` — `SUPPLIER_DESIGNATION_MIN_ALNUM` l. 110, `supplier_normalize` l. 115, `propose_matches`
+    l. 166, `amount_score` l. 219 (inchangés, non touchés) ; `entities/account.rs:126` (`AccountRole::ALL`) ;
+    `journal_entries.rs:2047` (`Lecture`, `pub enum`) ; `bank_accounts.rs:1194` (`opening_entry_description`).
+  - **Points renvoyés à l'étape 0** : D-1.1 index `idx_vat_returns_payment_entry (payment_entry_id, company_id)` lu au
+    squash (l. 1704) et à la migration (l. 50), conforme à C-1-16 ; D-1.2 colonne lue par `COLONNES` et
+    `VatReturnRecord.payment_entry_id` ; D-1.3 `usable_settlement_account(conn, company_id, lock)` **publique**
+    (`company_invoice_settings.rs:2163`, `AccountLock::{None, Share, Update}` l. 2110) — employée telle quelle, aucune
+    seconde requête ; D-1.4 `paymentEntryId` déjà exposé par la vue d'un décompte (`services/depots_tva.rs:762`) et
+    `VAT_SETTLEMENT_PAID` rendu par `blocage_d_annulation` (`services/decompte_ecriture.rs`) — rien à ajouter ;
+    D-3.1/D-3.5 `rf_reference` normalisée et facultative, `amount_due` signée (`entities/vat_return.rs`) ; D-3.3
+    `409 VAT_RETURN_PAID` (`errors.rs:5606`) ; D-3.4 `CreditorReference::trouver_dans` publique
+    (`creditor_reference.rs:118`), employée sans recopie. Inventaire C-1-18 du doc-comment de `vat_returns.rs` récrit
+    (les deux écrivains nommés). Reprises croisées qui citent tva4b-4 : `trouver_dans` (appliquée) ; index composé
+    (vérifié) ; `cle_de_tri()`, ligne de `SITES_INDIRECTS`, `verrouiller_exercices_du_paiement` extraite (appliquées) ;
+    `periodicity` dans les trois objets `vatReturn` (appliquée, AC-5 et AC-15) ; AC-21 « Payer le décompte » = tva4b-5
+    (aucun manuel touché ici) ; partie paiement de `api-external.md` (l. 3062 au code, la fiche disait 2972-2973 :
+    récrite) ; clés d'audit en `snake_case` (C-0-19, appliquées) ; l. 190 de la fiche (déjà au présent depuis la P7).
+    Aucune décision C-0-* contredite ; les compteurs d'`audit_route_registry.rs` sont sans objet (aucune route neuve).
+  - **Fait** : T0 à T11 (voir Dev Agent Record : gates, mutations M1 à M16, écarts). Choix C-4-20 à C-4-26.
+  - **Commits** : `bf221bebf` (tests), `edc2d8726` (code, dernier commit de code de production), `bcdf68c1f`
+    (fixtures de test), `5d5334413` (docs), `176cdf80a` (registre `vat_returns_ecritures_closes.rs`), puis la fiche.
+- 2026-12-13 — **Revue de code P1** — passe complète, modèle A (périmètre `a87775b91...866314150`). Résultat : **0
+  CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW**. Remédiation (toutes les prémisses relues au code avant correction) :
+  - **M1 corrigé** (remède retenu par l'orchestrateur) — prémisse confirmée : `sentinelle_et_localisation`
+    (`vat_returns.rs`, `LOCK IN SHARE MODE` après la sentinelle) contre la lecture `FOR UPDATE` de la précision
+    prise après l'exercice sans sentinelle (`reconciliation_cancel.rs`, ancienne étape 3 suite). `cancel_in_tx` prend la
+    sentinelle de la société avant l'étape (3) pour toute écriture propre (étape 3 zéro, C-4-27) ; un lot qui porte une
+    proposition `vat_liability` la prend en tête (`accept_batch`, C-4-28). T-31 remplacé par trois tests à deux
+    connexions contre un vrai geste de décompte (`lock_for_payment_in_tx`), qui exigent que les deux aboutissent sans
+    1213 : `t31a_…` et `t31b_…` (`kesh-db`), `t31c_…` (lot mixte éclatement + `vat_liability`, `kesh-api`). AC-13,
+    T-31, doc-comments de `refine_vat_liability` et de `cancel_in_tx` corrigés pour ne dire que ce que les tests
+    prouvent, et le cycle restant (verrou d'intervalle du classement contre un lot qui tient la sentinelle) écrit comme
+    rejoué. **Mutations jouées** (code rétabli par l'outil d'édition, diff relu) : lot P1a — sentinelle de l'annulation
+    retirée (M17), sentinelle de lot retirée (M18), précision rendue à `FOR UPDATE` par l'index (M19) → rougissent
+    `t31a_…` (1213 du geste), `t31c_…` (1213 du geste), `t32c_…` (1205), et `t31b_…` (l'annulation n'attend plus la
+    sentinelle) ; lot P1b — précision faite avant la sentinelle (M7) → `t31b_…` seul rougit (1213 du geste). Journaux
+    `e84b4/mutP1a.log`, `mutP1b.log`. Effet sur un test existant : `s34_11b_ac4_deux_annulations_simultanees`
+    (`reconciliation_link_entry_e2e.rs`) sondait deux attentes sur le verrou de l'écriture ; la seconde annulation
+    attend désormais la sentinelle — sonde adaptée (une attente sur chacun des deux verrous), propriété inchangée.
+  - **L1** — clippy et nextest complète rejoués sur l'arbre final (ci-dessous).
+  - **L2 corrigé** — `refusal_failed_proposal` choisit codes et clé de `details` par un `match` exhaustif sur la cible
+    (valeurs inchangées ; T-17 vert).
+  - **L3 corrigé** — `VatLiabilityTarget::kind()` retirée (aucun appelant, `grep` sur le dépôt).
+  - **L4 corrigé** — langue comptable absente : erreur de lot (`DbError::Invariant`, `500`) par un `Result` extérieur
+    d'`accept_one` ; `accept_one_vat_liability` reçoit `&LibellesTva` (C-4-30). Bras inatteignable, non testé à
+    l'exécution (la route lit toujours la langue quand le lot porte une proposition `vat_liability`).
+  - **L5 corrigé** — `find_by_payment_entry` en forme verrouillante lit sans verrou puis verrouille la seule ligne
+    trouvée par sa clé primaire (C-4-29) ; sans course, la lecture étant faite sous la sentinelle que tiennent les deux
+    écrivains de la colonne. Test neuf `t32c_…` (rougit sous M19) ; `t32a_…` asserte le plan de la lecture ordinaire.
+  - **L6 corrigé** — l'inventaire (a) de T-29 voit aussi `INSERT`/`REPLACE` (toutes formes) dans `vat_returns` qui
+    nomment `payment_entry_id` (colonnes ou `ON DUPLICATE KEY UPDATE`), avec six cas construits qui rougissent et trois
+    neutres ; aucun site neuf en production.
+  - **L7 corrigé** — `docs/api-external.md` : exclusion de la ligne à `notice` écrite ; compte de prestataire = `409
+    BANK_ACCOUNT_IS_PROVIDER`, pas de propositions. AC-5 de la fiche annoté de même.
+  - **L8 corrigé** — `propose_vat_liabilities` extrait les références RF une fois par transaction (ensemble), puis
+    compare par cible ; tests unitaires de la note verts.
+  - **Rejeté** : aucun. **Renvoyé en issue** : aucun.
+  - **Gates réellement passés** (place 1, dev2) : `cargo fmt --check` vert ; `clippy --workspace --all-targets -D
+    warnings` **vert** sur l'arbre final (`clippy-p1-final2.log`) ; nextest ciblée intermédiaire (`cible-p1` : 170/172,
+    les deux nouveaux tests mal montés, corrigés ; `cible-p1b`, `cible-p1c` verts) ; **nextest complète finale**
+    (`review-p1-final.log`, profil ci) : **9009 exécutés, 9009 passés, 29 ignorés**. Une première complète
+    (`review-p1.log`) rendait 9008/9009, l'échec étant la sonde de `s34_11b_ac4_…` (ci-dessus). Aucun frontend ni E2E :
+    aucun fichier `frontend/` touché.
+- 2026-12-13 — **Revue de code P2** — passe complète, modèle A (périmètre : la remédiation P1, `866314150..9abb46b40`).
+  Résultat : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**. Remédiation (prémisses relues au code avant correction) :
+  - **M1 corrigé** (remède (b) retenu par l'orchestrateur) — prémisse confirmée au code (`acquire_company_sentinel_lock` :
+    `SELECT id FROM companies WHERE id = ? FOR UPDATE` ; clés étrangères `company_id → companies` du squash) **et à
+    l'exécution** : relevé `SHOW ENGINE INNODB STATUS` de `t34c_…`, l'`INSERT INTO journal_entries` d'une création
+    attend « lock mode S » sur `companies` que l'annulation tient en X en attendant `fiscal_years`. L'annulation lit
+    l'écriture liée et sa cible **hors de la transaction, avant elle** (`read_payment_outside_tx`, connexion du pool,
+    autocommit — et non une lecture verrouillante dans la transaction, qui tiendrait `vat_returns` avant la sentinelle) ;
+    `cancel_in_tx` reçoit cette lecture (`lu`) et **ne prend la sentinelle que pour un paiement de TVA** (ou si
+    l'écriture tenue n'est plus celle lue) ; une cible trouvée sans sentinelle arrête le geste (`Invariant`). Une
+    annulation ordinaire retrouve l'ordre d'avant la story. Démonstration de l'absence de course au Dev Agent Record.
+    Tests neufs T-34 (a) à (d), contre un vrai `create_in_tx` du même exercice. AC-13, C-4-27, C-4-28 (coût), C-4-29
+    (annotée), doc de `refine_vat_liability`, de `cancel_in_tx` (étape 3 zéro) et de `find_by_payment_entry` corrigées
+    pour ne dire que ce que les tests prouvent. Constat en cours de route : un cycle **antérieur à la story** (plancher
+    de numérotation contre l'écriture annulée quand elle est la dernière de l'exercice), écarté des mesures T-34 et
+    renvoyé en issue (texte ci-dessous).
+  - **L1 corrigé** — le cycle du classement sur `supplier_invoices.settlement_journal_entry_id` nommé à côté de celui
+    d'`invoice_settlements` (doc de `cancel_in_tx`, C-4-27, AC-13) ; écrits comme rejoués, non testés, non fermés.
+  - **L2 corrigé** — M5 (34-11b) rejouée : `s34_11b_ac4_…` rougit (deux retraits seuls). Sa sonde revient à la forme
+    d'origine (deux attentes sur le verrou de l'écriture), la sentinelle n'étant plus prise pour une écriture ordinaire ;
+    doc-comment mis à jour.
+  - **L3 corrigé** — l'inventaire (a) voit les insertions positionnelles (`VALUES`, `SELECT` sans liste de colonnes),
+    `INSERT … SET`, et les noms de table qualifiés ou entre guillemets obliques, pour l'`UPDATE` comme pour l'insertion ;
+    huit cas construits neufs qui rougissent, quatre neutres ; sondes L3a et L3b rouges ; aucun site neuf en production.
+  - **L4 corrigé** — M17, M18, M19 rejouées une à une (tableau du Dev Agent Record) ; attribution P1 rectifiée (M17
+    rougit aussi `t31b_…`).
+  - **Rejeté** : aucun. **Renvoyé en issue** : aucun finding ; un constat hors périmètre (texte proposé à
+    l'orchestrateur, aucune issue ouverte) — « Dé-rapprochement d'une écriture propre : interblocage avec toute création
+    d'écriture du même exercice quand l'écriture annulée est la dernière de l'exercice » (`cancel_in_tx` verrouille
+    l'écriture puis l'exercice ; `next_number_for` verrouille, sous l'exercice, la ligne de numéro maximal par `MAX
+    (entry_number) … FOR UPDATE` ; rejoué des deux côtés, aucune donnée fausse ; P3, `technical-debt`).
+  - **Signal de découpage** : sévérité stable (MEDIUM en P1 et P2) sur l'ordre des verrous, MEDIUM de P2 né de la
+    remédiation P1 ; décision de l'orchestrateur (C-0-21) : pas de découpage.
+  - **Gates réellement passés** (place 1, dev2) : `cargo fmt --check` vert ; `clippy --workspace --all-targets -D
+    warnings` vert (`clippy-p2.log`, puis `clippy-p2-final.log` sur l'arbre final) ; nextest ciblées (`p2-cible` :
+    42/43, `t34a_…` rouge sur le cycle du plancher, écarté ; `p2-t34` 4/4 ; `p2-reference-sans-mutation` 11/11) ;
+    mutations ci-dessus ; **nextest complète finale** (`review-p2.log`, profil ci) : **9013 exécutés, 9013 passés, 29
+    ignorés**. Aucun frontend ni E2E : aucun fichier `frontend/`, aucun écran touché.
+- 2026-12-13 — **Revue de code P3** — passe complète, modèle B (périmètre : la remédiation P2, `9abb46b40..a1e1f54a8`).
+  Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW. Aucun finding au-dessus de LOW : C-0-21 ne se déclenche pas.
+  Prémisses relues au code : L1 (`reconciliation_cancel.rs`, doc de `refine_vat_liability` « réservé au paiement de
+  TVA » ; étape 3 : exercice puis contre-passation), L2 (gardes `lu.entry_id != Some(entry_id)` et arrêt `Invariant`),
+  L3 (`grep -rnF NOT_READ crates` : définition et quatre sites de tests), L4 (précondition de `find_by_payment_entry`,
+  en-tête de `vat_payment_inventory.rs`) — toutes exactes.
+  - **L1 corrigé** — le cycle exercice ↔ sentinelle écrit comme valant aussi pour l'annulation **ordinaire**, rejoué des
+    deux côtés, sans test (doc de `refine_vat_liability` et de `cancel_in_tx`, doc de `t34c_…`, AC-13, C-4-27).
+  - **L2 corrigé** — deux mutations propres, jouées une à une et restaurées aussitôt : (A) arrêt `Invariant` neutralisé
+    (`&& false`) : `t34d_…` rouge, `t34a`, `t34b`, `t34c` verts ; (B) branche `lu.entry_id != Some(entry_id)` retirée :
+    `t34d_…` rouge, les trois autres verts. Aucune ne survit, aucun test neuf. Doc-comment de `t34d` aligné sur ce
+    qu'il affirme (deux assertions ; les lectures exacte et ordinaire renvoyées à T-34 a et b). Journaux
+    `p3-reference.log`, `p3-mutA.log`, `p3-mutB.log`.
+  - **L3 corrigé** — champs de `PaymentReadOutsideTx` privés ; `NOT_READ` et la nouvelle `fabrique(entry_id, pays)` sous
+    `#[cfg(any(test, feature = "test-support"))]` : feature `test-support` de `kesh-db` (auto-dev-dépendance, et
+    dev-dépendance de `kesh-api`, résolveur 3), inscrite au registre `FEATURES_DE_TEST` de `configuration_transmise.rs`
+    (garde existante, rouge sans cette inscription). Un appelant de production ne compile plus avec. Tests migrés sur
+    `fabrique` (`vat_liabilities_repository.rs`). `Cargo.lock` : une ligne.
+  - **L4 corrigé** — précondition de `find_by_payment_entry` reformulée (« si une cible existe ») ; en-tête de
+    `vat_payment_inventory.rs` mis à jour (`{COLONNES}` hors parenthèses signalé, entre parenthèses non vu).
+  - **Rejeté** : aucun. **Renvoyé en issue** : aucun.
+  - **Gates réellement passés** (place 1, dev2) : `cargo fmt --check` vert ; `clippy --workspace --all-targets -D
+    warnings` vert (`clippy-p3b.log`, avant l'inscription au registre `FEATURES_DE_TEST`, seul changement ensuite, dans
+    un fichier de test) ; **nextest complète finale** (`review-p3.log`, profil ci, arbre final) : **9013 exécutés, 9013
+    passés, 29 ignorés** (un premier passage : 1 échec, la garde `la_feature_de_test_n_entre_pas_en_production`,
+    corrigé par l'inscription). Aucun frontend ni E2E : aucun écran touché.
+- 2026-12-13 — **Revue de code P4** (passe ciblée sur `a1e1f54a8..323b3d984`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW —
+  **boucle close**. Clippy `--workspace --all-targets -D warnings` rejoué sur l'arbre final par l'orchestrateur : vert
+  (`e84b4/clippy-p4.log`). LOW-1, annotation de l'orchestrateur : « un appelant de production qui passe `NOT_READ` ne
+  compile pas » vaut pour le binaire de production (`cargo build --release -p kesh-api`, Dockerfile), non pour le build
+  `--workspace --all-targets` de la CI, qui unifie les dev-dépendances ; le filet réel est l'image publiée. LOW-2
+  (cycle exercice ↔ sentinelle de l'annulation ordinaire, sans test) : texte d'issue prêt, non ouvert (registre de
+  l'orchestrateur, entrée 18). Tendance de la revue : P1 complète (A) 0/0/1/8 → P2 complète (A) 0/0/1/4 → P3 complète
+  (B) 0/0/0/4 → P4 ciblée 0/0/0/2. Signal de découpage déclaré en P2, non suivi (C-0-21), non redéclenché en P3.
+  Statut `done`.
