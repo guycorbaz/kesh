@@ -357,6 +357,28 @@ describe('Enregistrer — ce qui le retient (D3)', () => {
 		expect(submitBlocks(input(base))).toEqual(['too-few']);
 	});
 
+	// 101-9b (AC12, AC26, M36) : la perte d'une facture seule passe par `enoughInvoices`.
+	it('perte : actif, ou retenu par missingAccount ; au-delà du plafond → « assez de factures » seul', () => {
+		const loss = (txAmount: string) =>
+			input({
+				count: 1,
+				decomposition: decompose(txAmount, ['100.00']),
+				differenceAccountId: null,
+				treatment: 'loss',
+			});
+		expect(submitBlocks({ ...loss('99.60'), lossMissing: null })).toEqual([]);
+		expect(submitBlocks({ ...loss('99.60'), lossMissing: 'nature' })).toEqual([
+			'loss-missing-bad-debt-account',
+		]);
+		expect(submitBlocks({ ...loss('99.60'), lossMissing: 'rounding' })).toEqual([
+			'loss-missing-rounding-account',
+		]);
+		// Plafond 5.00 : −5.00 au plafond, admis ; −5.01 au-delà, seulement « assez de factures ».
+		expect(submitBlocks(loss('95.00'))).toEqual([]);
+		expect(submitBlocks(loss('94.99'))).toEqual(['too-few']);
+		expect(submitBlocks({ ...loss('99.60'), maxDifference: null })).toEqual(['too-few']);
+	});
+
 	// Revue P2 (L-1) : le serveur a demandé un compte alors que l'écart calculé est nul.
 	it('écart nul, le serveur demande un compte → compte demandé tant qu’aucun n’est choisi', () => {
 		const exact = decompose('800.00', ['500.00', '300.00']);
