@@ -1115,3 +1115,8 @@ Outillage et documentation :
   sans passe de plus. L2 : un récapitulatif de plus de cinq lignes reste possible (taux non bornés) ; la nouvelle
   formule le couvre. **Boucle de revue terminée en 4 passes** : P1 Opus 0/0/4/7, P2 Sonnet 0/0/0/8, P3 Haiku ciblée
   0/0/1/2, P4 Sonnet ciblée 0/0/0/3.
+- 2026-12-13 — **Gate complet sur `93522a9cc`** (idefix, run 20261212-231159) : frontend vert ; E2E 689 passés, 7 échecs
+  = les sept de la KF-029 ; gate-ci 6021 passés, **1 échec** : le garde `lexique_sondes`
+  (`chaque_item_de_test_des_sources_se_range_dans_une_forme_connue`) ne connaissait pas le module de tests
+  `mod pagination` de `pdf.rs`, ajouté par la story. Corrigé par l'orchestrateur (fichier de test seul : l'entrée
+  rejoint l'ensemble clos, tableau porté de 36 à 37) ; garde vert en local (4/4). gate-ci rejoué au serveur d'exécution.
