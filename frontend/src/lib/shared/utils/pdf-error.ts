@@ -27,11 +27,14 @@ const PDF_ERROR_KEYS: Record<string, string> = {
 };
 
 /**
- * ⛔ Codes dont le message porte une **variable** (`{ $count }`, `{ $sha256 }`).
- * Le catalogue servi au frontend est résolu SANS arguments : la clé y rendrait
- * la variable brute (« La facture contient { $count } lignes »). Le message du
- * serveur, résolu avec ses arguments dans la même langue d'installation, est
- * donc repris tel quel.
+ * ⛔ Codes dont **le message du serveur est repris tel quel** : c'est la règle de ces codes.
+ * `INVOICE_PDF_GONE` porte une variable (`{ $sha256 }`), que le catalogue servi au frontend,
+ * résolu SANS arguments, rendrait brute ; le serveur la résout dans la même langue
+ * d'installation. `INVOICE_TOO_MANY_LINES_FOR_PDF` — le refus du rendu d'une ligne plus
+ * haute qu'une page (fix-1374) — n'a plus de variable : sa phrase est neutre ; il reste ici
+ * parce que la règle est de reprendre le message du serveur, et non parce qu'il en aurait
+ * besoin. Ce module ne traite que les refus de téléchargement, jamais le message de la
+ * validation.
  */
 const SERVER_RESOLVED_CODES = new Set(['INVOICE_TOO_MANY_LINES_FOR_PDF', 'INVOICE_PDF_GONE']);
 

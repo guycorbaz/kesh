@@ -849,6 +849,10 @@ invoice-pdf-subtotal = Sous-total
 invoice-pdf-total = Total
 invoice-pdf-rounding = Arrondi
 invoice-pdf-total-ttc = Total TTC
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Page
+invoice-pdf-carried-forward = À reporter
+invoice-pdf-brought-forward = Report
 invoice-pdf-payment-terms = Conditions de paiement
 invoice-pdf-qr-section-payment = Section paiement
 invoice-pdf-qr-section-receipt = Récépissé
@@ -882,7 +886,7 @@ invoices-download-pdf-aria-label = Télécharger la facture { $number } au forma
 
 # Fallbacks AppError
 error-invoice-not-validated = La facture doit être validée avant de pouvoir être générée en PDF.
-error-invoice-too-many-lines-for-pdf = La facture contient { $count } lignes — le PDF A4 mono-page ne peut pas toutes les afficher avec le récapitulatif TVA. Réduisez le nombre de lignes ou scindez la facture.
+error-invoice-too-many-lines-for-pdf = Une ligne de ce document est trop longue pour tenir sur une page ; le PDF ne peut pas être produit.
 error-pdf-generation-failed = Échec de la génération du PDF.
 # Story 9-2a + Pass 1 code-review H1 — variant CSV dédié (au lieu de réutiliser
 # error-pdf-generation-failed qui aurait affiché « Échec PDF » pour un export CSV).
@@ -2205,7 +2209,7 @@ reconciliation-rules-direction-both = Entrées et sorties
 reconciliation-rules-direction-credit = Entrées
 reconciliation-rules-direction-debit = Sorties
 reconciliation-rules-filter-provider-type = Type = { $value }
-reconciliation-rules-help-provider-type = PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = nombre de cellules différent de l’en-tête
 paypal-csv-line-date = date illisible ou d’un autre format que le fichier
@@ -2805,7 +2809,7 @@ setup-username-label = Nom d'utilisateur
 setup-username-placeholder = admin
 setup-username-required = Le nom d'utilisateur est obligatoire.
 setup-password-label = Mot de passe
-setup-password-min = Au moins 12 caractères.
+setup-password-min = Au moins { $min } caractères.
 setup-password-confirm-label = Confirmer le mot de passe
 setup-password-mismatch = Les mots de passe ne correspondent pas.
 setup-email-label = Email (recommandé)
@@ -2896,7 +2900,9 @@ auth-recovery-reset-title = Nouveau mot de passe
 auth-recovery-reset-intro = Choisissez votre nouveau mot de passe.
 auth-recovery-new-password-label = Nouveau mot de passe
 auth-recovery-password-confirm-label = Confirmer le mot de passe
-auth-recovery-password-min = Au moins 12 caractères.
+auth-recovery-password-min = Au moins { $min } caractères.
+users-password-too-short = Le mot de passe doit contenir au moins { $min } caractères.
+users-password-blank = Le mot de passe ne peut pas être vide.
 auth-recovery-password-mismatch = Les mots de passe ne correspondent pas.
 auth-recovery-reset-submit = Réinitialiser le mot de passe
 auth-recovery-reset-success = Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.
@@ -4680,8 +4686,8 @@ projects-reassign-warning-reports = Les rapports analytiques de cette période c
 projects-reassign-confirm = Confirmer
 projects-reassign-done = Compte analytique changé.
 
-# --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent { $besoin } lignes, la page en offre { $place }. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon.
+# --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ; fix-1374 : une ligne plus haute qu'une page ---
+error-invoice-lines-do-not-fit-pdf = La ligne { $ligne } de cette facture (« { $extrait } ») ne tient pas sur une page de son PDF : elle demande { $besoin } lignes imprimées, une page en offre { $place }. Raccourcissez-la, ou répartissez son texte sur plusieurs lignes de commentaire. La facture reste un brouillon.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Commentaire

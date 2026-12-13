@@ -791,6 +791,10 @@ invoice-pdf-subtotal = Subtotale
 invoice-pdf-total = Totale
 invoice-pdf-rounding = Arrotondamento
 invoice-pdf-total-ttc = Totale IVA incl.
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Pagina
+invoice-pdf-carried-forward = Da riportare
+invoice-pdf-brought-forward = Riporto
 invoice-pdf-payment-terms = Condizioni di pagamento
 invoice-pdf-qr-section-payment = Sezione pagamento
 invoice-pdf-qr-section-receipt = Ricevuta
@@ -821,7 +825,7 @@ invoices-download-pdf = Scarica PDF
 invoices-download-pdf-aria-label = Scarica la fattura { $number } in formato PDF
 
 error-invoice-not-validated = La fattura deve essere convalidata prima di generare il PDF.
-error-invoice-too-many-lines-for-pdf = La fattura contiene { $count } righe — il PDF A4 monopagina non può mostrarle tutte con il riepilogo IVA. Riduca il numero di righe o divida la fattura.
+error-invoice-too-many-lines-for-pdf = Una riga di questo documento è troppo lunga per stare su una pagina; il PDF non può essere prodotto.
 error-pdf-generation-failed = Generazione PDF fallita.
 # Story 9-2a + Pass 1 code-review H1 — variante CSV dedicata.
 error-csv-generation-failed = Generazione CSV fallita.
@@ -2120,7 +2124,7 @@ reconciliation-rules-direction-both = Entrate e uscite
 reconciliation-rules-direction-credit = Entrate
 reconciliation-rules-direction-debit = Uscite
 reconciliation-rules-filter-provider-type = Tipo = { $value }
-reconciliation-rules-help-provider-type = PayPal: il tipo come scritto nell’estratto (Website Payment, General Payment…). Wise: il prefisso dell’identificativo (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: il tipo come scritto nell’estratto (Website Payment, General Payment…). Wise: il prefisso dell’identificativo (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = numero di celle diverso dall’intestazione
 paypal-csv-line-date = data illeggibile o in un formato diverso dal file
@@ -2709,7 +2713,7 @@ setup-username-label = Nome utente
 setup-username-placeholder = admin
 setup-username-required = Il nome utente è obbligatorio.
 setup-password-label = Password
-setup-password-min = Almeno 12 caratteri.
+setup-password-min = Almeno { $min } caratteri.
 setup-password-confirm-label = Conferma password
 setup-password-mismatch = Le password non corrispondono.
 setup-email-label = Email (consigliata)
@@ -2800,7 +2804,9 @@ auth-recovery-reset-title = Nuova password
 auth-recovery-reset-intro = Scegli la tua nuova password.
 auth-recovery-new-password-label = Nuova password
 auth-recovery-password-confirm-label = Conferma la password
-auth-recovery-password-min = Almeno 12 caratteri.
+auth-recovery-password-min = Almeno { $min } caratteri.
+users-password-too-short = La password deve contenere almeno { $min } caratteri.
+users-password-blank = La password non può essere vuota.
 auth-recovery-password-mismatch = Le password non corrispondono.
 auth-recovery-reset-submit = Reimposta la password
 auth-recovery-reset-success = La tua password è stata reimpostata. Ora puoi accedere.
@@ -4598,7 +4604,7 @@ projects-reassign-confirm = Conferma
 projects-reassign-done = Conto analitico cambiato.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Le righe di questa fattura non stanno sulla pagina del suo PDF: richiedono { $besoin } righe, la pagina ne offre { $place }. Rimuova delle righe, accorci i commenti o ripartisca le righe su due fatture. La fattura resta una bozza.
+error-invoice-lines-do-not-fit-pdf = La riga { $ligne } di questa fattura («{ $extrait }») non sta su una pagina del suo PDF: richiede { $besoin } righe stampate, una pagina ne offre { $place }. La accorci, o ripartisca il suo testo su più righe di commento. La fattura resta una bozza.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Commento
