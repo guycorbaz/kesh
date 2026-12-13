@@ -79,7 +79,8 @@ describe('niveaux de rappel — suppression refusée (fix-2071, #2071)', () => {
 
 		expect(deleteMock).toHaveBeenCalledWith(12, 0);
 		expect(panneau()).not.toBeNull();
-		expect(blocage()!.getAttribute('role')).toBe('alert');
+		// Un seul mécanisme d'annonce : le focus sur un groupe nommé par le message (pas de `role="alert"`).
+		expect(blocage()!.getAttribute('role')).toBe('group');
 		expect(blocage()!.textContent).toContain(MESSAGE);
 		expect(blocage()!.textContent).toContain('Modèle(s) d’e-mail en cause : 1.');
 		expect(blocage()!.textContent).toContain('Facture(s) impayée(s) en cause : 2.');
@@ -144,6 +145,26 @@ describe('niveaux de rappel — suppression refusée (fix-2071, #2071)', () => {
 		await flush();
 		expect(blocage()).toBeNull();
 		expect(boutonSupprimer().disabled).toBe(false);
+	});
+
+	it('*Annuler* rend le focus au bouton *Supprimer* de la ligne qui a ouvert le panneau', async () => {
+		const { findAllByText, getByText } = render(Page);
+		await ouvrirSuppression(1, findAllByText);
+		const boutons = await findAllByText('Supprimer');
+		const ouvreur = boutons[1];
+		await fireEvent.click(getByText('Annuler'));
+		await waitFor(() => expect(panneau()).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(ouvreur));
+	});
+
+	it('suppression réussie : le focus revient au tableau des niveaux (la ligne a disparu)', async () => {
+		deleteMock.mockResolvedValue(undefined);
+		listMock.mockResolvedValueOnce(NIVEAUX).mockResolvedValue([NIVEAUX[0], NIVEAUX[2]]);
+		const { findAllByText } = render(Page);
+		await ouvrirSuppression(1, findAllByText);
+		await fireEvent.click(boutonSupprimer());
+		await waitFor(() => expect(panneau()).toBeNull());
+		await waitFor(() => expect(document.activeElement?.tagName).toBe('TABLE'));
 	});
 
 	it('autre échec : toast, rechargement, panneau fermé', async () => {

@@ -168,7 +168,7 @@ impl DunningLevelDependents {
 /// (fix-2071, #2071), sous la transaction du handler (qui tient le verrou sentinelle).
 ///
 /// `M` est le plus haut niveau configuré **avant** la suppression, lu ici dans la même
-/// transaction ([`max_level_in_tx`]). La suppression renumérote les
+/// transaction (`max_level_in_tx`). La suppression renumérote les
 /// niveaux `> K`, mais ni les modèles par niveau ni les rappels envoyés ne suivent :
 /// - **modèles** `invoice_reminder` de niveau `K <= L <= M` (un modèle d'un niveau non
 ///   configuré ne change pas de sens ; le générique, niveau 0, et `invoice_send` non
