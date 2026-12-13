@@ -70,9 +70,9 @@
 			}>('/api/v1/auth/login', {
 				username,
 				password,
-				// Story 2067b — une case masquée entre-temps (fonction coupée) ne
-				// demande rien ; le serveur l'ignorerait de toute façon.
-				rememberDevice: rememberDevice && featureFlags.rememberDeviceEnabled,
+				// Story 2067b — le client ne fait que demander ; le serveur décide
+				// (fonction coupée : il ignore la demande, la réponse porte `false`).
+				rememberDevice,
 			});
 			authState.login({
 				userId: String(data.userId),

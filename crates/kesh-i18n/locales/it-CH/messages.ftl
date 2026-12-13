@@ -2911,8 +2911,8 @@ settings-session-remember-days-invalid = Inserite un numero intero da { $min } a
 login-session-idle = Sessione chiusa dopo { $minutes } minuti di inattività.
 login-session-idle-one = Sessione chiusa dopo 1 minuto di inattività.
 # Story 2067b (#2073) — la casella della pagina di accesso.
-login-remember-device = Resta connesso su questo dispositivo
-login-remember-device-hint = Solo su un dispositivo che usi soltanto tu. La sessione termina dopo la durata massima impostata dall'amministratore.
+login-remember-device = Restate connessi su questo dispositivo
+login-remember-device-hint = Solo su un dispositivo che usate soltanto voi. La sessione termina dopo la durata massima impostata dall'amministratore.
 # Story v0174-session-2 (0.17.4, #895) — l'avviso prima della chiusura.
 session-idle-warning-announce = La sessione sta per essere chiusa per inattività: cliccate su «Continua la sessione».
 session-idle-warning-countdown = Chiusura tra { $remaining }.

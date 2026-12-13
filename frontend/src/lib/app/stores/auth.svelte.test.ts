@@ -591,4 +591,24 @@ describe('authState — message du canal (Story 2067b)', () => {
 		expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/auth/me');
 		await vi.waitFor(() => expect(neuf.rememberDevice).toBe(true));
 	});
+
+	it('hydrate() relancé par le canal : /me en 423 ou 401 sans renouvellement ⇒ marque remise à faux', async () => {
+		for (const status of [423, 401]) {
+			vi.stubGlobal('BroadcastChannel', FakeChannel);
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValueOnce(meBody(true))
+				.mockResolvedValue({ ok: false, status, json: () => Promise.resolve({}) });
+			vi.stubGlobal('fetch', fetchMock);
+			vi.resetModules();
+			FakeChannel.fakes = [];
+			const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+			await neuf.hydrate();
+			expect(neuf.rememberDevice).toBe(true);
+			const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
+			for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change' } });
+			await vi.waitFor(() => expect(neuf.currentUser).toBeNull());
+			expect(neuf.rememberDevice).toBe(false);
+		}
+	});
 });

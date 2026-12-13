@@ -339,6 +339,7 @@ export const authState = {
 		if (isIdleClosurePage()) {
 			_currentUser = null;
 			_expiresIn = null;
+			_rememberDevice = false; // Story 2067b
 			_hydrated = true;
 			return;
 		}
@@ -371,6 +372,7 @@ export const authState = {
 					);
 					_currentUser = null;
 					_expiresIn = null;
+					_rememberDevice = false; // Story 2067b
 				} else {
 					_currentUser = {
 						userId: String(body.userId),
@@ -402,6 +404,7 @@ export const authState = {
 				if (!refreshed || authState.currentUser === null) {
 					_currentUser = null;
 					_expiresIn = null;
+					_rememberDevice = false; // Story 2067b
 				}
 			} else if (res.status === 423) {
 				// Story v011-5 (AC #18) — `/me` retourne 423 Locked : la table
@@ -413,6 +416,7 @@ export const authState = {
 				_currentUser = null;
 				_expiresIn = null;
 				_setupRequired = true;
+				_rememberDevice = false; // Story 2067b
 			} else {
 				// CR Pass 3 BH3-M3 — discriminer 5xx (backend KO transitoire) de
 				// 401 (non-auth légitime). Reset state à null pour cohérence
