@@ -1706,11 +1706,16 @@ impl Annulation {
         // prennent l'acteur entier.
         let acteur = kesh_db::entities::audit_log::Acteur::utilisateur(user_id);
         match self {
-            Annulation::Rapprochement(t) => {
-                reconciliation_cancel::cancel_in_tx(tx, company_id, t, acteur, None)
-                    .await
-                    .map(|_| ())
-            }
+            Annulation::Rapprochement(t) => reconciliation_cancel::cancel_in_tx(
+                tx,
+                company_id,
+                t,
+                acteur,
+                None,
+                reconciliation_cancel::PaymentReadOutsideTx::NOT_READ,
+            )
+            .await
+            .map(|_| ()),
             Annulation::Import(i) => {
                 match bank_imports::delete_unreconciled_in_tx(tx, company_id, i).await? {
                     bank_imports::DeleteBankImportOutcome::Deleted(_) => Ok(()),

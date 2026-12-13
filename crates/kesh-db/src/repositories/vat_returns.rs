@@ -68,8 +68,12 @@
 //! - `rf_reference` et `amount_due` (et `version`) : [`set_payment_in_tx`]
 //!   seule (Story tva4b-3), sur un décompte non brouillon dont le paiement
 //!   n'est pas rapproché (`payment_entry_id IS NULL`) ;
-//! - `payment_entry_id` (tva4b-4), écrite par l'Epic TVA-4b hors de ce module
-//!   d'ici là.
+//! - `payment_entry_id` (et `version`), écrite hors de ce module par **deux**
+//!   fonctions de la Story tva4b-4 seulement :
+//!   [`super::vat_liabilities::mark_paid_in_tx`] (l'acceptation d'une
+//!   proposition de rapprochement `vat_liability`, sur un décompte non
+//!   brouillon non payé) et [`super::vat_liabilities::clear_payment_in_tx`]
+//!   (l'annulation de ce rapprochement, gardée par l'écriture qu'elle retire).
 //!
 //! Toute fonction neuve qui écrit `vat_returns` s'inscrit à cet inventaire.
 //! Aucune ligne de `vat_return_lines` d'un non-brouillon ne s'écrit ni ne se
@@ -106,8 +110,9 @@ use crate::errors::{DbError, map_db_error};
 use crate::repositories::bank_accounts::acquire_company_sentinel_lock;
 pub use crate::repositories::journal_entries::Lecture;
 
-/// Les colonnes lues d'un décompte (`current_slot` n'est pas lue).
-const COLONNES: &str = "id, company_id, year, period, period_start, period_end, kind, revision, \
+/// Les colonnes lues d'un décompte (`current_slot` n'est pas lue) — partagées
+/// avec [`super::vat_liabilities`] (Story tva4b-4).
+pub(crate) const COLONNES: &str = "id, company_id, year, period, period_start, period_end, kind, revision, \
      status, method, periodicity, consideration, CAST(figures AS CHAR) AS figures_json, \
      rounding_5ct, xml_sha256, rf_reference, amount_due, filed_at, filed_by, supersedes_id, \
      settlement_entry_id, payment_entry_id, reopened_at, reopened_by, reopen_reason, version, \
@@ -167,6 +172,35 @@ async fn sentinelle_et_localisation(
     })
 }
 
+/// Le rang 3 de l'ordre des verrous : les exercices de la société qui
+/// chevauchent `[du, au]`, `FOR UPDATE`, par `start_date` croissant (Story
+/// tva4b-4, AC-8.3, C-4-17 : extrait de [`verrouiller_rangs_2_a_4`], qui
+/// l'appelle quand `exercices` est posé, sans changement de la requête).
+///
+/// **Précondition** (que la visibilité publique n'impose plus) : l'appelant a
+/// pris les rangs 1 et 2 de l'ordre des verrous, ou les saute, et **n'a pris
+/// aucun rang 4** (aucune ligne `vat_returns`) — l'appeler après une ligne
+/// `vat_returns` inverserait l'ordre. Interface de l'Epic 87 (acompte : rang 3
+/// sans le rang 4 de l'année).
+pub async fn verrouiller_exercices_du_paiement(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    du: NaiveDate,
+    au: NaiveDate,
+) -> Result<(), DbError> {
+    let _: Vec<(i64,)> = sqlx::query_as(
+        "SELECT id FROM fiscal_years WHERE company_id = ? AND start_date <= ? \
+         AND end_date >= ? ORDER BY start_date FOR UPDATE",
+    )
+    .bind(company_id)
+    .bind(au)
+    .bind(du)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(())
+}
+
 /// Les rangs 2, 3 (si `exercices`) et 4 de l'ordre des verrous ; le rang 1 est
 /// déjà pris. Rend les versions verrouillées : celles de la période, ou de
 /// l'année entière si `period` vaut `None`. **Seul** endroit où ces rangs se
@@ -188,16 +222,7 @@ async fn verrouiller_rangs_2_a_4(
             .map_err(map_db_error)?;
     // Rang 3 — les exercices qui chevauchent la période (dépôt seulement).
     if let Some((du, au)) = exercices {
-        let _: Vec<(i64,)> = sqlx::query_as(
-            "SELECT id FROM fiscal_years WHERE company_id = ? AND start_date <= ? \
-             AND end_date >= ? ORDER BY start_date FOR UPDATE",
-        )
-        .bind(company_id)
-        .bind(au)
-        .bind(du)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+        verrouiller_exercices_du_paiement(tx, company_id, du, au).await?;
     }
     // Rang 4 — les versions de la période (ou de l'année).
     let versions = match period {
@@ -734,6 +759,36 @@ pub async fn lock_for_settlement_in_tx(
         .cloned()
         .ok_or(DbError::NotFound)?;
     Ok((v, versions))
+}
+
+/// Verrouille un décompte pour son **paiement** proposé au rapprochement
+/// (Story tva4b-4, AC-8.3) : rang 1 (sentinelle et localisation), rang 2
+/// (`vat_years`), rang 3 **l'exercice qui couvre la date du paiement**
+/// ([`verrouiller_exercices_du_paiement`]), rang 4 toutes les versions de la
+/// période. **Toutes ses lectures sont verrouillantes** : le lot du
+/// rapprochement a déjà ouvert sa vue, une lecture ordinaire y lirait un état
+/// périmé. Rend la version `id` verrouillée ; `NotFound` pour un `id` absent
+/// ou d'une autre société. L'écriture de paiement créée ensuite reprend
+/// l'exercice déjà tenu.
+pub async fn lock_for_payment_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    payment_date: NaiveDate,
+) -> Result<VatReturnRecord, DbError> {
+    let loc = sentinelle_et_localisation(tx, company_id, id).await?;
+    let versions = verrouiller_rangs_2_a_4(
+        tx,
+        company_id,
+        loc.year,
+        Some(loc.period),
+        Some((payment_date, payment_date)),
+    )
+    .await?;
+    versions
+        .into_iter()
+        .find(|v| v.id == id)
+        .ok_or(DbError::NotFound)
 }
 
 /// Pose l'écriture de décompte d'un décompte déposé (AC-15) : **seule**
