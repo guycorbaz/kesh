@@ -428,7 +428,7 @@
 	 * Story 34-4 (#828, AC-6) — le geste qui attend la confirmation d'une ligne signalée « déjà
 	 * comptabilisée », et les lignes signalées qu'il concerne (relevées à la demande).
 	 * *Accepter*, *Écriture manuelle*, *Éclater* et, depuis la Story 43-3 (#823, D1), *Régler
-	 * plusieurs factures…* passent par là parce qu'ils passeraient une écriture ; *Rejeter* depuis
+	 * des factures…* passent par là parce qu'ils passeraient une écriture ; *Rejeter* depuis
 	 * la Story 35-4 (#1023), parce qu'il retirerait de la liste, sans écriture, un mouvement
 	 * peut-être réel.
 	 */

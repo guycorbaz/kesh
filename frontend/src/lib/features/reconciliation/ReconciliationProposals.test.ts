@@ -2083,7 +2083,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 
 // Story 74-2 (#1596, D6, AC10) — la réception d'un versement de prestataire déjà comptabilisée
 // (`providerPostedCount > 0`) : le serveur refuse les gestes d'écriture ; l'écran le dit d'avance.
-// Forme « versement » de l'avertissement, *Écriture manuelle*, *Éclater* et *Régler plusieurs
+// Forme « versement » de l'avertissement, *Écriture manuelle*, *Éclater* et *Régler des
 // factures…* désactivés (`title` et `aria-describedby` vers l'avertissement), *Accepter* sans
 // confirmation pour une ligne seulement « versement » (le serveur la rend dans `failed[]`),
 // *Rejeter* avec sa confirmation.
