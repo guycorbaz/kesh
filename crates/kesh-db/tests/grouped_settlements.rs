@@ -845,8 +845,11 @@ async fn each_refusal_writes_nothing(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
+    // 101-9b, revue P2 (H1) : une facture seule sans compte se juge après la
+    // décomposition ; un crédit exact (écart nul, sans frais) la fait refuser `TooFew`.
+    let exact = transaction(&pool, &m, dec!(100.00), jour(6, 15)).await;
     let cas: Vec<(i64, Vec<i64>, GroupRefusal)> = vec![
-        (bt, vec![a], GroupRefusal::TooFew { count: 1 }),
+        (exact, vec![a], GroupRefusal::TooFew { count: 1 }),
         (
             bt,
             vec![a, b, a],
@@ -3693,9 +3696,10 @@ async fn s671_a_concurrent_fee_change_refuses_the_group(pool: MySqlPool) {
 // ---------------------------------------------------------------------------
 
 /// AC3, AC7, AC8 — une facture client seule, trop-perçue de 10.00 (plafond porté à
-/// 20.00), est réglée au compte de passif choisi ; sans compte, toujours refusée
-/// (`TooFew { count: 1 }`) ; liste vide : `TooFew { count: 0 }` ; la banque comme
-/// compte d'écart est refusée, rien d'écrit. Mutations M1, M2, M5.
+/// 20.00), est réglée au compte de passif choisi ; sans compte, l'écart exige un
+/// compte (`DifferenceAccountRequired`, revue P2, H1, décision de Guy du
+/// 2026-12-13) ; liste vide : `TooFew { count: 0 }` ; la banque comme compte d'écart
+/// est refusée, rien d'écrit. Mutations M1, M2, M5, rem2 (a).
 #[sqlx::test(migrations = "./test-schema")]
 async fn s1019b_a_single_client_invoice_with_a_gap_account_is_settled(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -3708,11 +3712,11 @@ async fn s1019b_a_single_client_invoice_with_a_gap_account_is_settled(pool: MySq
     let a = facture(&pool, &m, "S-1", dec!(1000.00), jour(6, 1), None).await;
     let bt = transaction(&pool, &m, dec!(1010.00), jour(6, 15)).await;
 
-    // Sans compte : refusé, quel que soit l'écart ; liste vide : count 0.
+    // Sans compte : l'écart exige un compte ; liste vide : count 0.
     let avant = empreinte(&pool).await;
     assert_eq!(
         regler(&pool, &m, bt, &[a], None).await,
-        Err(GroupRefusal::TooFew { count: 1 })
+        Err(GroupRefusal::DifferenceAccountRequired { gap: dec!(10.00) })
     );
     assert_eq!(
         regler(&pool, &m, bt, &[], None).await,
@@ -3841,4 +3845,60 @@ async fn s1019b_a_single_invoice_cannot_be_settled_twice(pool: MySqlPool) {
             document: GroupedDocument::Invoice(a)
         })
     );
+}
+
+/// Revue de code P2, H1 (décision de Guy du 2026-12-13) — une facture seule **sans**
+/// compte d'écart : la règle se juge **après la décomposition**. (1) Les frais de
+/// rappel couvrent tout l'écart (reste dû 1 000.00, 10.00 de frais, crédit 1 005.00) :
+/// acceptée, 5.00 au produit des frais, **aucune ligne d'écart**. (2) La course : le
+/// serveur ne trouve plus de frais (rappel annulé ailleurs), l'écart de 5.00
+/// réapparaît → `DifferenceAccountRequired`, rien d'écrit. (3) Sans écart ni frais :
+/// `TooFew { count: 1 }`, comme avant. Mutations rem2 (a) et (c).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_rem2_a_single_invoice_without_account_is_judged_after_the_decomposition(
+    pool: MySqlPool,
+) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+
+    // (1) Les frais couvrent l'écart : acceptée, sans compte, sans ligne d'écart.
+    let a = facture(&pool, &m, "SN-1", dec!(1000.00), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(10.00)).await;
+    let bt = transaction(&pool, &m, dec!(1005.00), jour(6, 15)).await;
+    let done = regler(&pool, &m, bt, &[a], None)
+        .await
+        .expect("les frais couvrent l'écart : aucun compte n'est requis");
+    assert_eq!(done.fees, dec!(5.00));
+    assert_eq!(done.decomposition.gap, Decimal::ZERO);
+    assert_eq!(done.difference_account_id, None);
+    assert_eq!(
+        lignes(&pool, done.journal_entry_id).await,
+        vec![
+            (m.bank_ledger, dec!(1005.00), Decimal::ZERO),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(1000.00)),
+            (fee_account, Decimal::ZERO, dec!(5.00)),
+        ]
+    );
+    assert_eq!(reste(&pool, a).await, Decimal::ZERO);
+
+    // (2) La course : plus de frais au serveur, l'écart réapparaît (plafond 5.00,
+    //     borne comprise) → le compte est requis, rien d'écrit.
+    let b = facture(&pool, &m, "SN-2", dec!(1000.00), jour(6, 1), None).await;
+    let bt2 = transaction(&pool, &m, dec!(1005.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        regler(&pool, &m, bt2, &[b], None).await,
+        Err(GroupRefusal::DifferenceAccountRequired { gap: dec!(5.00) })
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+
+    // (3) Sans écart ni frais : refusée comme avant.
+    let bt3 = transaction(&pool, &m, dec!(1000.00), jour(6, 15)).await;
+    assert_eq!(
+        regler(&pool, &m, bt3, &[b], None).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
 }

@@ -1584,28 +1584,47 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 		expect(submit(m.r).disabled).toBe(false);
 	});
 
-	it('AC12 : frais de rappel qui absorbent l’écart → aucun sélecteur, actif, envoi avec le compte de produit des frais', async () => {
+	// Revue de code P2 (H1, décision de Guy du 2026-12-13) : écart nul, aucun compte n'est envoyé
+	// (le compte de produit des frais ne part plus comme compte de l'écart). Mutation rem2 (b).
+	it('AC12 : frais de rappel qui absorbent l’écart → aucun sélecteur, actif, envoi sans aucun compte', async () => {
 		mockSettings.mockResolvedValue(settings(6960, 6940, 3805, '0.05'));
 		serve([{ ...(inv(12, '1000.0000') as Extract<GroupCandidate, { kind: 'invoice' }>), unpaidReminderFees: '10.00' }]);
 		const { r } = monter(proposal('1005.00'), [...ACCOUNTS, FRAIS]);
 		await ajouter(r, 12);
-		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		await waitFor(() => expect(r.queryByTestId('group-fees')).not.toBeNull());
+		expect(submit(r).disabled).toBe(false);
 		expect(r.queryByTestId('group-account-section')).toBeNull();
 		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] });
 		await fireEvent.click(submit(r));
 		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
 		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
-			{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12], differenceAccountId: 3800 },
+			{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12] },
 		]);
 	});
 
-	it('AC12 : frais de rappel et compte de produit illisible → grisé', async () => {
-		dunning.getDunningSettings.mockRejectedValue(new Error('x'));
-		mockSettings.mockResolvedValue(settings());
-		serve([{ ...(inv(12, '1000.0000') as Extract<GroupCandidate, { kind: 'invoice' }>), unpaidReminderFees: '10.00' }]);
-		const { r } = monter(proposal('1005.00'), [...ACCOUNTS, FRAIS]);
-		await ajouter(r, 12);
-		expect(submit(r).disabled).toBe(true);
+	// Revue de code P2 (M1, M2) : réglages des rappels illisibles ou compte non désigné —
+	// *Enregistrer* reste actif, aucune phrase de blocage ; le refus du serveur reste le filet.
+	it('AC12 : frais de rappel, réglages des rappels illisibles ou compte non désigné → actif, aucun compte envoyé', async () => {
+		for (const lecture of ['illisible', 'non désigné'] as const) {
+			vi.clearAllMocks();
+			if (lecture === 'illisible') dunning.getDunningSettings.mockRejectedValue(new Error('x'));
+			else dunning.getDunningSettings.mockResolvedValue({ feeIncomeAccountId: null } as never);
+			mockSettings.mockResolvedValue(settings());
+			serve([{ ...(inv(12, '1000.0000') as Extract<GroupCandidate, { kind: 'invoice' }>), unpaidReminderFees: '10.00' }]);
+			const { r } = monter(proposal('1005.00'), [...ACCOUNTS, FRAIS]);
+			await ajouter(r, 12);
+			await waitFor(() => expect(r.queryByTestId('group-fees')).not.toBeNull());
+			expect(submit(r).disabled, lecture).toBe(false);
+			expect(r.queryByTestId('group-block-hint'), lecture).toBeNull();
+			if (lecture === 'non désigné') expect(await r.findByTestId('group-fee-account-missing')).toBeTruthy();
+			mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] });
+			await fireEvent.click(submit(r));
+			await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+			expect(mockApi.acceptProposals.mock.calls[0][1], lecture).toEqual([
+				{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12] },
+			]);
+			r.unmount();
+		}
 	});
 
 	it('AC16/AC12 : client payé plus au-delà du seuil → aucun compte proposé, grisé jusqu’au choix d’un compte de passif', async () => {

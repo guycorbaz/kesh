@@ -715,10 +715,13 @@ async fn each_invoice_and_transaction_refusal_writes_nothing(pool: MySqlPool) {
     let credit = transaction(&pool, &m, dec!(150.00), jour(6, 15)).await;
     // Une facture datée plus de sept jours après le paiement.
     let tard = facture(&pool, &m, "R-3", dec!(50.00), jour(6, 30), None).await;
+    // 101-9b, revue P2 (H1) : une facture seule sans compte se juge après la
+    // décomposition ; un débit exact (écart nul) la fait refuser `TooFew`.
+    let exact = transaction(&pool, &m, dec!(-100.00), jour(6, 15)).await;
     let avant = empreinte(&pool).await;
 
     assert_eq!(
-        payer(&pool, &m, bt, &[a], None).await,
+        payer(&pool, &m, exact, &[a], None).await,
         Err(GroupRefusal::TooFew { count: 1 })
     );
     assert_eq!(
@@ -2487,17 +2490,24 @@ async fn unreconciling_a_supplier_group_leaves_the_characterised_state(pool: MyS
 
 /// AC1, AC2, AC7, AC13 — une facture de 42.15 payée 42.20 (écart 0.05, débit
 /// supérieur) puis une autre payée 42.10 : l'écart va au compte choisi, la dette
-/// garde le total de la facture ; sans compte : `TooFew { count: 1 }` ; payée deux
-/// fois : refusée. Mutations M1, M2, M5.
+/// garde le total de la facture ; sans compte : l'écart exige un compte
+/// (`DifferenceAccountRequired`), et sans écart, `TooFew { count: 1 }` (revue P2, H1,
+/// décision de Guy du 2026-12-13) ; payée deux fois : refusée. Mutations M1, M2, M5,
+/// rem2 (a).
 #[sqlx::test(migrations = "./test-schema")]
 async fn s1019b_a_single_supplier_invoice_with_a_gap_account_is_paid(pool: MySqlPool) {
     let m = monter(&pool).await;
     let a = facture(&pool, &m, "U-1", dec!(42.15), jour(6, 1), None).await;
     let bt = transaction(&pool, &m, dec!(-42.20), jour(6, 15)).await;
+    let exact = transaction(&pool, &m, dec!(-42.15), jour(6, 15)).await;
 
     let avant = empreinte(&pool).await;
     assert_eq!(
         payer(&pool, &m, bt, &[a], None).await,
+        Err(GroupRefusal::DifferenceAccountRequired { gap: dec!(0.05) })
+    );
+    assert_eq!(
+        payer(&pool, &m, exact, &[a], None).await,
         Err(GroupRefusal::TooFew { count: 1 })
     );
     assert_eq!(

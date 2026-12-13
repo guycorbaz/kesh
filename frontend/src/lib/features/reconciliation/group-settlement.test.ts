@@ -351,11 +351,22 @@ describe('Enregistrer — ce qui le retient (D3)', () => {
 		const fees = decompose('1005.00', ['1000.00'], [{ invoiceId: 1, unpaidReminderFees: '10.00' }]);
 		expect(fees?.gap).toBe(0n);
 		expect(fees?.fees).toBe(50000n);
-		const base = { count: 1, decomposition: fees, differenceAccountId: null };
-		expect(submitBlocks(input({ ...base, feeIncomeAccountId: 7000 }))).toEqual([]);
-		// Compte de produit des frais non désigné ou illisible : sa propre cause, non « deux factures ».
-		expect(submitBlocks(input({ ...base, feeIncomeAccountId: null }))).toEqual(['fee-account']);
-		expect(submitBlocks(input(base))).toEqual(['fee-account']);
+		// Revue de code P2 (H1, décision de Guy du 2026-12-13) : aucun compte n'est envoyé ni
+		// exigé ; le compte de produit des frais, non désigné, est refusé par le serveur, sans
+		// griser *Enregistrer*.
+		expect(submitBlocks(input({ count: 1, decomposition: fees, differenceAccountId: null }))).toEqual([]);
+	});
+
+	// Revue de code P2 (L3) : une facture seule dont les frais absorbent l'écart ne masque
+	// plus l'arrondi sans compte (« une cause n'en masque aucune autre »).
+	it('frais qui absorbent l’écart et fraction de centime sans compte d’arrondi → l’arrondi est dit', () => {
+		const fr = decompose('1005.00', ['1000.0040'], [{ invoiceId: 1, unpaidReminderFees: '10.00' }]);
+		expect(fr?.gap).toBe(0n);
+		expect(fr?.fees).not.toBe(0n);
+		expect(fr?.rounding).not.toBe(0n);
+		expect(
+			submitBlocks(input({ count: 1, decomposition: fr, differenceAccountId: null, roundingDesignated: false })),
+		).toEqual(['rounding-not-configured']);
 	});
 
 	// 101-9b (AC12, AC26, M36) : la perte d'une facture seule passe par `enoughInvoices`.

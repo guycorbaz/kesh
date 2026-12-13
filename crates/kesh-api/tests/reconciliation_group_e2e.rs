@@ -860,13 +860,13 @@ async fn le_type_et_le_pre_vol(pool: MySqlPool) {
         assert_refus(s, &b, 400, "VALIDATION_ERROR");
     }
     // Sonde : la même proposition bien formée passe le pré-vol (refusée au
-    // dépôt, en `failed[]`).
+    // dépôt, en `failed[]` : la facture 3 n'existe pas — une facture seule sans
+    // compte se juge après la décomposition, revue P2 de la 101-9b, H1).
     let (s, b) = ctx
         .accepter(json!([{ "type": "invoice_group", "bankTransactionId": tx, "invoiceIds": [3] }]))
         .await;
     assert_eq!(s, 200, "{b}");
-    assert_eq!(b["failed"][0]["errorCode"], "RECONCILIATION_GROUP_INVALID");
-    assert_eq!(b["failed"][0]["details"]["reason"], "too_few");
+    assert_eq!(b["failed"][0]["errorCode"], "INVOICE_NOT_FOUND", "{b}");
 }
 
 // ============================================================
@@ -1068,7 +1068,10 @@ async fn sens_montant_nul_et_ordre(pool: MySqlPool) {
     let (_, ko) = ctx.grouper(i64::MAX, &[a], None).await;
     assert_eq!(ko["errorCode"], "BANK_TRANSACTION_NOT_FOUND");
     let tx = ctx.transaction("30.00", "2026-06-20").await;
-    let (_, ko) = ctx.grouper(tx, &[a], None).await;
+    // Une facture seule sans compte, crédit exact (écart nul, sans frais) : `too_few`
+    // (101-9b, revue P2, H1 : jugée après la décomposition).
+    let exact = ctx.transaction("10.00", "2026-06-20").await;
+    let (_, ko) = ctx.grouper(exact, &[a], None).await;
     assert_eq!(ko["details"]["reason"], "too_few");
     let many: Vec<i64> = (1..=51).collect();
     let (_, ko) = ctx.grouper(tx, &many, None).await;
@@ -2503,8 +2506,9 @@ async fn s671_un_groupe_ne_reencaisse_pas_une_facture_a_frais_soldee(pool: MySql
 
 /// Story 101-9b (#2050) — AC1, AC3, AC7, AC9, AC11 : une facture seule, client ou
 /// fournisseur, se règle par le groupe quand un compte pour l'écart est fourni ;
-/// sans compte, `too_few` ; la vue montre une seule entrée ; l'annulation défait
-/// tout, écart compris. Mutations M1, M2.
+/// sans compte, l'écart exige un compte (`difference_account_required`, revue P2, H1,
+/// décision de Guy du 2026-12-13) ; la vue montre une seule entrée ; l'annulation
+/// défait tout, écart compris. Mutations M1, M2, rem2 (a).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s1019b_une_facture_seule_se_regle_avec_un_compte_d_ecart(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -2516,8 +2520,8 @@ async fn s1019b_une_facture_seule_se_regle_avec_un_compte_d_ecart(pool: MySqlPoo
     let empreinte = ctx.empreinte().await;
     let (_, ko) = ctx.grouper(tx, &[a], None).await;
     assert_eq!(ko["errorCode"], "RECONCILIATION_GROUP_INVALID");
-    assert_eq!(ko["details"]["reason"], "too_few");
-    assert_eq!(ko["details"]["count"], 1);
+    assert_eq!(ko["details"]["reason"], "difference_account_required");
+    assert_eq!(ko["details"]["gap"], "10.00");
     assert_eq!(ctx.empreinte().await, empreinte, "rien d'écrit");
     let (ok, ko) = ctx.grouper(tx, &[a], Some(ctx.frais)).await;
     assert!(ko.is_null(), "{ko}");
@@ -2544,7 +2548,11 @@ async fn s1019b_une_facture_seule_se_regle_avec_un_compte_d_ecart(pool: MySqlPoo
     let f = ctx.facture_achat("SF-1", "42.15", "2026-06-01").await;
     let txf = ctx.transaction("-42.20", "2026-06-20").await;
     let (_, ko) = ctx.grouper_fournisseur(txf, &[f], None).await;
+    assert_eq!(ko["details"]["reason"], "difference_account_required");
+    let exact = ctx.transaction("-42.15", "2026-06-20").await;
+    let (_, ko) = ctx.grouper_fournisseur(exact, &[f], None).await;
     assert_eq!(ko["details"]["reason"], "too_few");
+    assert_eq!(ko["details"]["count"], 1);
     let (ok, ko) = ctx.grouper_fournisseur(txf, &[f], Some(ctx.frais)).await;
     assert!(ko.is_null(), "{ko}");
     assert_eq!(ok["gap"], "0.05");
@@ -2556,6 +2564,88 @@ async fn s1019b_une_facture_seule_se_regle_avec_un_compte_d_ecart(pool: MySqlPoo
     let (_, ko) = ctx.grouper_fournisseur(tx2, &[f], Some(ctx.frais)).await;
     assert_eq!(ko["errorCode"], "RECONCILIATION_INVOICE_NOT_ELIGIBLE");
     assert_eq!(ko["details"]["reason"], "supplier_invoice_not_open");
+}
+
+/// Story 101-9b, revue de code P2 (H1, décision de Guy du 2026-12-13) — une facture
+/// client seule **sans** `differenceAccountId` : (1) ses frais de rappel couvrent tout
+/// l'écart → acceptée, frais au produit, **aucune ligne d'écart** ; (2) la course (le
+/// serveur ne trouve plus de frais, l'écart réapparaît) → `difference_account_required`
+/// dans `failed[]`, réponse 200, rien d'écrit ; (3) sans écart ni frais → `too_few`.
+/// Mutations rem2 (a) et (c).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_rem2_facture_seule_sans_compte_jugee_apres_la_decomposition(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let fee_account = compte(
+        &pool,
+        ctx.company_id(),
+        "3490",
+        "Frais de rappel",
+        "Revenue",
+    )
+    .await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.company_id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(fee_account)
+    .bind(ctx.company_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // (1) 1 000.00 dus, 10.00 de frais, crédit 1 005.00 : 5.00 de frais, écart nul.
+    let a = ctx.facture("SN-1", "1000.00", "2026-06-01").await;
+    sqlx::query(
+        "INSERT INTO invoice_reminders \
+         (company_id, invoice_id, level_number, fee_amount, sent_at, channel, subject, body) \
+         VALUES (?, ?, 2, 10.00, '2026-06-10 09:00:00', 'manual', 'Rappel', 'Rappel')",
+    )
+    .bind(ctx.company_id())
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tx = ctx.transaction("1005.00", "2026-06-20").await;
+    let (ok, ko) = ctx.grouper(tx, &[a], None).await;
+    assert!(ko.is_null(), "{ko}");
+    let entry = ok["journalEntryId"].as_i64().unwrap();
+    assert_eq!(ctx.solde_ligne(entry, fee_account).await, Some(dec("5.00")));
+    assert_eq!(
+        ctx.scalaire(
+            "SELECT COUNT(*) FROM journal_entry_lines WHERE entry_id = ?",
+            entry
+        )
+        .await,
+        3,
+        "banque, créance, frais : aucune ligne d'écart"
+    );
+
+    // (2) La course : une facture sans frais au serveur, le même crédit → l'écart de
+    //     5.00 (plafond 5.00, borne comprise) exige un compte ; 200, rien d'écrit.
+    let b = ctx.facture("SN-2", "1000.00", "2026-06-01").await;
+    let tx2 = ctx.transaction("1005.00", "2026-06-20").await;
+    let avant = ctx.empreinte().await;
+    let (s, body) = ctx
+        .accepter(json!([{ "type": "invoice_group", "bankTransactionId": tx2, "invoiceIds": [b] }]))
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"], json!([]), "{body}");
+    let ko = &body["failed"][0];
+    assert_eq!(ko["errorCode"], "RECONCILIATION_GROUP_INVALID", "{body}");
+    assert_eq!(ko["details"]["reason"], "difference_account_required");
+    assert_eq!(ko["details"]["gap"], "5.00");
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+
+    // (3) Sans écart ni frais : `too_few`, comme avant.
+    let tx3 = ctx.transaction("1000.00", "2026-06-20").await;
+    let (_, ko) = ctx.grouper(tx3, &[b], None).await;
+    assert_eq!(ko["details"]["reason"], "too_few");
+    assert_eq!(ko["details"]["count"], 1);
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
 }
 
 // ============================================================
