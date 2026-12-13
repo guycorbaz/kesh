@@ -57,13 +57,16 @@ que Kesh imprime sur ses factures. Le relevé, le plafond de crédit et le bloca
 | Story | Contenu | Modules | Issue |
 |---|---|---|---|
 | **72-0-reference-qr-typee** *(story zéro)* | La QRR Kesh devient **typée** (six premiers chiffres : `000000` facture, inchangée à l'octet ; `000001` relevé, réservé) ; lecture de la QRR d'une facture client au rapprochement, en désignation entière (art. 86 CO). | `kesh-qrbill`, `kesh-reconciliation` | #2076 (P2) |
-| **72-1-fiche-compte-client** | `GET /api/v1/contacts/{id}/account` : solde, ventilation non échu / en retard, factures ouvertes, chronologie et solde courant, sur les sources existantes (reste dû, frais non encaissés) ; concordance avec la balance âgée. | `kesh-db`, `kesh-api` | #2083 |
+| **72-1-fiche-compte-client** | `GET /api/v1/contacts/{id}/account` : solde, ventilation non échu / en retard, factures ouvertes, chronologie et solde courant, sur les sources existantes (reste dû, frais non encaissés) ; concordance avec la balance âgée. | `kesh-db`, `kesh-report`, `kesh-api` | #2083 |
 | **72-2-ecran-compte-client** | La page du compte client (`/contacts/{id}`), selon la charte ; liens depuis le carnet, la facture, l'échéancier et la balance âgée ; statut « Partiellement payée · en retard (n jours) » (Q6), aussi à l'échéancier. Recette visuelle. | `frontend` (`customer-accounts` neuf, `contacts`, `invoices` pour l'échéancier), i18n, manuel | #2084 |
 | **72-3-imputation-repartie** | Imputation pure (R7 à R9 : les plus anciennes d'abord, puis les frais) ; la dernière facture d'un règlement groupé peut rester partielle ; refus constant au-delà du plafond d'écart ; proposition par l'API (pattern batch). Protocole complet de revue (risque P1 : paiement compté deux fois). **Dépend de #2050.** | `kesh-core`, `kesh-db`, `kesh-api` | #2085 |
 | **72-4-repartition-au-rapprochement** | L'écran de rapprochement propose la répartition, modifiable, que l'utilisateur confirme. | `frontend` (`reconciliation`), i18n, manuel | #2086 |
 | **72-5-solde** | Story de solde : la seule dette des stories de l'epic, **plafonnée à cinq issues**. | selon la dette | — |
+| **72-6-client-reste-client** | Case « client » grisée et refus de la décocher tant que le contact a des factures validées, brouillons exclus ; aucune correction d'office des contacts existants ; sans migration (décision de Guy du 2026-12-13, Q1 de la fiche 72-1). | `kesh-api`, `frontend` (`contacts`), manuel | — |
+| **72-7-solder-compte-client** | Depuis l'écran du compte client, solder en perte sur débiteur, TVA corrigée, les factures ouvertes cochées (toutes par défaut, « tout ou partie »), par le mécanisme de solde existant ; frais de rappel non payés annulés avec ; Comptable et plus ; résumé avant confirmation ; journal d'audit ; sans migration. **Dépend de 72-2.** | à préciser à la fiche (mécanisme de solde existant ; `frontend` `customer-accounts`), manuel | — |
 
-Ordre : 72-0, puis 72-1 et 72-3 (indépendantes ; la 72-3 attend #2050), puis 72-2 et 72-4, puis la solde.
+Ordre : 72-0, puis 72-1 et 72-3 (indépendantes ; la 72-3 attend #2050), puis 72-2 et 72-4, la 72-6 (indépendante), la
+72-7 après la 72-2, puis la solde.
 
 **Issues ouvertes** (décision de Guy du 2026-12-12 au soir) : une CR par story 72-1 à 72-4 (#2083, #2084, #2085,
 #2086), au milestone **v0.27.1** ; **#2076** passe du milestone « Plus tard » à ce même milestone. #1817 reste à
@@ -100,10 +103,16 @@ quatre issues sont au milestone v0.27.1, avec celles de l'epic.
   dernier met en jeu l'exception `kesh-db` de CLAUDE.md : gate complet) ; `_bmad-output/planning-artifacts/architecture.md`
   (ligne 270, 72-0).
 - `crates/kesh-core` (nouveau module d'imputation ; 72-3).
-- `crates/kesh-db/src/repositories/` : nouveau dépôt du compte client (72-1), `grouped_settlements.rs`,
-  `reconciliation.rs` (72-3), lecture seule de `invoice_settlements.rs` et `invoice_reminders.rs`.
-- `crates/kesh-api/src/routes/` : `contacts.rs` ou un fichier neuf (72-1), `reconciliation.rs`,
-  `reconciliation_group.rs` (72-3) ; `crates/kesh-api/src/lib.rs` (routes) ; `docs/api-external.md`.
+- `crates/kesh-db/src/repositories/` : nouveau dépôt du compte client `customer_accounts.rs` et sa déclaration dans
+  `mod.rs` (72-1), `invoices.rs` (72-1 : la constante `OPEN_RECEIVABLE_INVOICE_SQL` et `due_dates_summary`),
+  `grouped_settlements.rs`, `reconciliation.rs` (72-3), lecture seule de `invoice_settlements.rs` et
+  `invoice_reminders.rs` ; `crates/kesh-db/tests/customer_accounts.rs` (neuf, 72-1).
+- `crates/kesh-report` (72-1) : `src/aged_receivables.rs` (`generate_for_contact`, `PartialEq` sur `AgedBucket`),
+  `src/lib.rs` (réexport), `tests/aged_receivables.rs`.
+- `crates/kesh-api/src/routes/` : `contacts.rs` (72-1 ; 72-6), `reconciliation.rs`, `reconciliation_group.rs` (72-3) ;
+  `crates/kesh-api/src/services/` : `comptes_clients.rs` (neuf) et `mod.rs` (72-1) ; `crates/kesh-api/tests/` :
+  `customer_account_e2e.rs` (neuf) et `services_motif.rs` (72-1) ; `crates/kesh-api/src/lib.rs` (routes) ;
+  `docs/api-external.md`.
 - `frontend/src/lib/features/` : `customer-accounts` (neuf), `contacts`, `reconciliation`, `invoices` (échéancier,
   statut Q6) ; `frontend/src/routes/(app)/contacts/`.
 - Catalogues i18n des quatre locales (chaque epic dans son bloc).
@@ -343,8 +352,10 @@ L'ensemble (compte client, imputation répartie, lecture de la QRR, relevé, pai
 | **72-3-imputation-repartie** | Fonction pure `kesh_core` d'imputation (R7 à R9) ; `settle_invoices_in_tx` admet que la **dernière** facture reste partielle quand le montant est inférieur au total ; refus constant au-delà du plafond (R12) ; proposition de répartition par l'API (pattern batch, `FailedProposal`). Dépend de #2050 (écart sur une facture seule, même plafond). | `kesh-core`, `kesh-db`, `kesh-api` |
 | **72-4-repartition-au-rapprochement** | L'écran de rapprochement propose la répartition d'un paiement d'un client sur ses factures ouvertes, les plus anciennes d'abord, modifiable, confirmée par l'utilisateur. | `frontend` (`features/reconciliation`), i18n, manuel |
 | **72-5-solde** | Story de solde de l'epic. | selon la dette |
+| **72-6-client-reste-client** | Case « client » grisée et refus de la décocher tant que le contact a des factures validées, brouillons exclus ; sans migration. *(Ajoutée le 2026-12-13, décision Q1 de Guy sur la fiche 72-1.)* | `kesh-api`, `frontend` (`contacts`), manuel |
+| **72-7-solder-compte-client** | Depuis l'écran du compte client, solder en perte sur débiteur, TVA corrigée, les factures ouvertes cochées (toutes par défaut, « tout ou partie »), par le mécanisme de solde existant ; frais de rappel non payés annulés avec ; Comptable et plus ; résumé avant confirmation ; journal d'audit ; sans migration ; dépend de 72-2. *(Ajoutée le 2026-12-13.)* | à préciser à la fiche, manuel |
 
-Six stories ; **aucune migration** ; release `c` possible.
+Huit stories *(six au cadrage, deux ajoutées le 2026-12-13)* ; **aucune migration** ; release `c` possible.
 
 **Epic 105 — Relevé de compte et plafond de crédit (deux migrations additives, release `b`)**, *numéro retenu par Guy ; milestone v0.28.0* ; part après l'entrée de l'Epic 72 dans `main`, dont il emploie la référence typée, l'imputation et le calcul de l'encours (72-1). Ferme #1817. Le plafond y entre plutôt que dans l'Epic 72 parce qu'il porte une migration : l'Epic 72 reste une release `c`, et les migrations se regroupent dans une seule release `b`.
 
@@ -390,7 +401,7 @@ Sept stories, deux migrations. **Ordre** : 105-5 et 105-6 (plafond, sans dépend
 ### Règles visibles à écrire au manuel
 
 1. Ce qu'est le solde d'un client (somme des restes dus de ses factures validées) et ce qui n'y figure pas (écriture saisie à la main au compte débiteurs ; frais de rappel, affichés à part et hors des livres).
-2. Les quatre statuts de paiement et leur définition, dont « partiellement payée · en retard ».
+2. Les cinq statuts de paiement et leur définition, dont « partiellement payée · en retard » et « payée, frais de rappel dus ».
 3. Le relevé n'est pas une facture : aucune écriture, aucune TVA, aucun numéro de facture ; ce qu'il liste ; la date d'arrêté (le jour de l'émission) ; qui peut l'émettre ; il s'étend sur autant de pages qu'il faut, le bulletin QR sur la dernière page ou sur une page à part (mêmes règles que la facture, #1374).
 4. La référence du relevé, et l'absence de référence sans QR-IBAN.
 5. L'ordre d'imputation : un paiement qui désigne une facture s'impute sur elle ; un paiement du relevé s'impute sur les factures les plus anciennes, puis sur les frais de rappel ; deux factures de même échéance, par date puis par numéro.
