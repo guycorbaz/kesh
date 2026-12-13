@@ -671,7 +671,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // (`vatReturnPaymentStatusLabel`, `vatReturnServedNoticeLabel`, `vatSettlementCancelBlockedLabel`),
 // toutes conformes (le statut ou la raison inconnus bruts et le message du serveur ne sont pas des
 // littéraux) ; `conforme` **218**, `ecartee` **27**, relevés par la garde (« expected 245 to be 242 »).
-const CANDIDATES_ATTENDUES = 245;
+// **249** (Story tva4b-6, AC-15, 2026-12-13) : 245 + 4 déclarations — `vatReturnRefLabel`
+// (`vat-returns-labels.ts`), `vatLiabilityTargetLabel` (`reconciliation/vat-liability-label.ts`),
+// `vatReturnDocumentPreciseLabel` (`reports/entry-documents.ts`) et `settlementStateLabel`
+// (`VatConcordanceSection.svelte`), toutes conformes (un état inconnu brut n'est pas un littéral) ;
+// `conforme` **222**, `ecartee` **27**, relevés par la garde (« expected 249 to be 245 »).
+const CANDIDATES_ATTENDUES = 249;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1188,7 +1193,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 218 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 222 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

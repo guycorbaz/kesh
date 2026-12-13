@@ -15,6 +15,10 @@
 
   Aucun calcul hors du pied de la liste (somme décimale exacte, `sumAmounts`) ; la différence est
   celle de la réponse, jamais recalculée.
+
+  Story tva4b-6 (AC-13, AC-20) — un écart « écriture de décompte d'une autre période » nomme, dans sa
+  cellule *Genre*, le décompte qu'elle solde, avec un lien ; les écritures de décompte écartées de la
+  comparaison (`settlementEntries`) sont listées dans un bloc sous la liste, hors du pied et du statut.
 -->
 <script lang="ts">
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
@@ -30,6 +34,10 @@
 	import { vatFormWarningTitle } from './vat-form-labels';
 	import { sumAmounts } from './vat-form-sum';
 	import type { ConcordanceDesignatedMismatch, ConcordanceDiscrepancy, VatConcordance } from './vat-concordance.types';
+	// Story tva4b-6 (AC-13, AC-20) — la référence et l'adresse d'un décompte, une seule écriture.
+	import { vatReturnHref, vatReturnRefLabel } from '$lib/features/vat-returns/vat-returns-labels';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
+	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
 
 	interface Props {
 		year: number;
@@ -98,6 +106,23 @@
 	const peutRecoder = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
+
+	/** Story tva4b-6 (AC-20) — les écritures de décompte écartées ; aucune pour un serveur antérieur. */
+	const settlementEntries = $derived(data?.settlementEntries ?? []);
+
+	/** Story tva4b-6 (AC-20) — l'état d'une écriture de décompte écartée ; une valeur inconnue, brute. */
+	function settlementStateLabel(state: string): string {
+		switch (state) {
+			case 'live':
+				return i18nMsg('vat-form-concordance-settlement-state-live', 'en vigueur');
+			case 'cancelled':
+				return i18nMsg('vat-form-concordance-settlement-state-cancelled', 'annulée');
+			case 'reversal':
+				return i18nMsg('vat-form-concordance-settlement-state-reversal', 'contre-passation');
+			default:
+				return state;
+		}
+	}
 
 	function montant(v: string | null): string {
 		return v === null ? '—' : formatReportAmount(v);
@@ -248,6 +273,16 @@
 												expected: montant(d.expected),
 												found: montant(d.found),
 											})}</span
+										>{/if}{#if d.kind === 'SETTLEMENT_ENTRY_OF_OTHER_PERIOD' && d.settledVatReturn?.vatReturnId !== undefined}{@const ref =
+											d.settledVatReturn}{@const parts = splitAroundPlaceholder(
+											i18nMsg('vat-form-concordance-settlement-of', 'décompte { $periode }', { periode: MARKER }),
+											MARKER,
+										)}<br /><span class="text-muted-foreground" data-testid="vat-concordance-settlement-ref"
+											>{parts?.before ?? ''}<a
+												class={LINK_CLASS}
+												href={vatReturnHref(ref.vatReturnId!)}
+												data-testid="vat-concordance-settlement-link">{vatReturnRefLabel(ref)}</a
+											>{parts?.after ?? ''}</span
 										>{/if}</td
 								>
 							</tr>
@@ -262,6 +297,55 @@
 						</tr>
 					</tfoot>
 				</table>
+			</div>
+		{/if}
+
+		<!-- Story tva4b-6 (AC-20, C-6-11) — les écritures de décompte écartées de la comparaison : rien
+		     n'est retranché en silence. Hors du pied, du statut et du compte des écarts : aucun calcul. -->
+		{#if settlementEntries.length > 0}
+			<div class="mt-3" data-testid="vat-concordance-settlement-entries">
+				<h4 class="font-semibold">
+					{i18nMsg('vat-form-concordance-settlement-entries-title', 'Écritures de décompte écartées de la comparaison')}
+				</h4>
+				<p class="mb-1 text-sm">
+					{i18nMsg(
+						'vat-form-concordance-settlement-entries-help',
+						'L’écriture de décompte solde la TVA de sa période : elle n’est pas une opération imposable, elle n’entre ni dans le grand livre ni dans les écarts.',
+					)}
+				</p>
+				<div class="overflow-x-auto">
+					<table class="w-full text-sm">
+						<thead>
+							<tr class="border-b text-left">
+								<th scope="col" class="px-2 py-1">{i18nMsg('vat-form-column-entry', 'Écriture')}</th>
+								<th scope="col" class="px-2 py-1">{i18nMsg('vat-form-column-date', 'Date')}</th>
+								<th scope="col" class="px-2 py-1">{i18nMsg('vat-form-concordance-settlement-column-state', 'État')}</th>
+								<th scope="col" class="px-2 py-1">{i18nMsg('vat-form-concordance-settlement-column-return', 'Décompte')}</th>
+								<th scope="col" class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-tax-due', 'Effet sur la TVA due')}</th>
+								<th scope="col" class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-input-tax', 'Effet sur l’impôt préalable')}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each settlementEntries as s (s.entryId)}
+								<tr class="border-b" data-testid="vat-concordance-settlement-entry" data-state={s.state}>
+									<td class="px-2 py-1"
+										><EntryLink entryId={s.entryId} label={String(s.entryNumber)} testId="vat-concordance-settlement-entry-{s.entryId}" /></td
+									>
+									<td class="px-2 py-1 whitespace-nowrap">{formatSwissDate(s.entryDate)}</td>
+									<td class="px-2 py-1">{settlementStateLabel(s.state)}</td>
+									<td class="px-2 py-1"
+										>{#if s.settledVatReturn.vatReturnId !== undefined}<a
+												class={LINK_CLASS}
+												href={vatReturnHref(s.settledVatReturn.vatReturnId)}>{vatReturnRefLabel(s.settledVatReturn)}</a
+											>{:else}{vatReturnRefLabel(s.settledVatReturn)}{/if}</td
+									>
+									<td class="px-2 py-1 text-right tabular-nums">{montant(s.effectTaxDue)}</td>
+									<td class="px-2 py-1 text-right tabular-nums">{montant(s.effectInputTax)}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
 			</div>
 		{/if}
 

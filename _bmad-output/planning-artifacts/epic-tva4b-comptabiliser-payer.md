@@ -158,7 +158,11 @@ Relevés au développement de tva4b-6 (2026-12-13), contre la charte d'interface
 fichier des écarts de la charte (`charte-interface-ecarts.md`), à rattacher à l'epic d'écran qui l'appliquera :
 `/reconciliation` (NA4, CO1, CO3, BO5, TA4) ; fiche d'écriture (TE3, EP1) ; tableau de la concordance (TA1) ; postes
 ouverts (CO1, TA1). tva4b-6 suit la charte pour ce qu'elle ajoute (badge « TVA » par `StatusBadge`, ton neutre, C-6-17)
-sans reprendre les écrans existants.
+sans reprendre les écrans existants. Revue de code P1 de tva4b-6 (L6) : P1/EP5 — le bandeau de l'écriture de décompte
+sur sa fiche (`entry-vat-settlement`) et l'avertissement « décompte non comptabilisé » du panneau de paiement d'un
+décompte (Q-0-5) sont des éléments faits main, le composant `Notice` n'existant pas encore ; à reprendre quand l'epic
+d'écran le créera. P3 — le badge « TVA » neutre (gris) diffère des badges règle (bleu) et facture fournisseur (ambre)
+faits main de `/reconciliation`, écart déjà au fichier des écarts (CO1/CO3).
 
 ## Notes de version
 

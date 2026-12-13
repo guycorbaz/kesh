@@ -52,6 +52,8 @@ function ouvert(p: Partial<VatReturnDetail> = {}): VatReturnDetail {
 		interestFrom: null,
 		paymentEntryId: null,
 		settlementEntryId: null,
+		// Déposé, effectif, non comptabilisé : le serveur dit le geste ouvert (revue de code P2, M1).
+		settlementPending: true,
 		...p,
 	});
 }
@@ -531,5 +533,57 @@ describe('AC-14 — RBAC', () => {
 		await ouvrirLeFormulaire();
 		const ids = [...panneau().querySelectorAll('button')].map((b) => b.getAttribute('data-testid'));
 		expect(ids.sort()).toEqual(['vat-return-payment-cancel', 'vat-return-payment-propose', 'vat-return-payment-save'].sort());
+	});
+});
+
+// Story tva4b-6 (revue de code P1, Q-0-5) — un décompte déposé non comptabilisé reste proposé au
+// paiement (aucun refus) : le panneau l'avertit et renvoie à *Comptabiliser* ; rien sans montant
+// confirmé non nul, ni une fois comptabilisé ou payé, ni pour un serveur qui ne sert pas le champ.
+describe('Q-0-5 — décompte non comptabilisé', () => {
+	it('montant confirmé, non comptabilisé : l’avertissement et le lien vers Comptabiliser', async () => {
+		m.read.mockResolvedValue(ouvert({ amountDue: '338.85' }));
+		rendre();
+		const avis = await screen.findByTestId('vat-return-payment-not-settled');
+		expect(avis.textContent).toContain('Ce décompte n’est pas encore comptabilisé');
+		const a = screen.getByTestId('vat-return-payment-settle-link');
+		expect(a.getAttribute('href')).toBe('#vat-return-settlement-title-8');
+		expect(a.textContent?.trim()).toBe('Comptabiliser');
+	});
+
+	// Revue de code P2 (L1) — la Consultation (et la lecture seule) lit l'avertissement, sans le lien
+	// vers un geste qu'elle ne peut pas faire (NA4).
+	it('Consultation et lecture seule : l’avertissement sans le lien', async () => {
+		m.read.mockResolvedValue(ouvert({ amountDue: '338.85' }));
+		for (const p of [{ canWrite: false }, { readOnly: true }]) {
+			const r = rendre(p);
+			const avis = await screen.findByTestId('vat-return-payment-not-settled');
+			expect(avis.textContent).toContain('Ce décompte n’est pas encore comptabilisé');
+			expect(screen.queryByTestId('vat-return-payment-settle-link')).toBeNull();
+			r.unmount();
+		}
+	});
+
+	// Revue de code P2 (M1) — rien quand le serveur dit le geste fermé (`settlementPending: false`) :
+	// version rouverte, remplacée, de méthode non servie (TDFN, forfait), ou déjà comptabilisée ; la
+	// condition ne relit ni le statut ni la méthode (mutation : relire `settlementEntryId`).
+	it('aucun avertissement : sans montant, montant nul, comptabilisé, payé, rouvert, remplacé, méthode non servie, champ absent', async () => {
+		const cas: Partial<VatReturnDetail>[] = [
+			{},
+			{ amountDue: '0.00', paymentStatus: 'nothing_due' },
+			{ amountDue: '338.85', settlementEntryId: 501, settlementPending: false },
+			{ amountDue: '338.85', paymentStatus: 'paid', paymentEntryId: 610 },
+			{ amountDue: '338.85', status: 'reopened', settlementPending: false },
+			{ amountDue: '338.85', status: 'superseded', settlementPending: false },
+			{ amountDue: '338.85', method: 'net_tax_rate', settlementPending: false },
+			{ amountDue: '338.85', method: 'flat_rate', settlementPending: false },
+			{ amountDue: '338.85', settlementPending: undefined },
+		];
+		for (const p of cas) {
+			m.read.mockResolvedValue(ouvert(p));
+			const r = rendre();
+			await screen.findByTestId('vat-return-payment-status');
+			expect(screen.queryByTestId('vat-return-payment-not-settled')).toBeNull();
+			r.unmount();
+		}
 	});
 });

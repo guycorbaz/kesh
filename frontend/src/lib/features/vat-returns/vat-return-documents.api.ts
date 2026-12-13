@@ -20,6 +20,21 @@ function documentsUrl(returnId: number): string {
 	return `/api/v1/vat-returns/${returnId}/documents`;
 }
 
+/** L'adresse d'une pièce d'un décompte (84-6a). */
+function documentUrl(returnId: number, docId: number): string {
+	return `${documentsUrl(returnId)}/${docId}`;
+}
+
+/**
+ * Story tva4b-6 (AC-11, D-6b) — le contenu d'une pièce, en `Blob`, pour la visionneuse des
+ * justificatifs d'une écriture (`downloadVatReturnDocument` le remet au navigateur). Rejette
+ * l'`ApiError` du serveur (`410 VAT_RETURN_DOCUMENT_GONE`, `404 VAT_RETURN_DOCUMENT_NOT_FOUND`).
+ */
+export async function fetchVatReturnDocument(returnId: number, docId: number): Promise<Blob> {
+	const res = await apiClient.getBlob(documentUrl(returnId, docId));
+	return res.blob();
+}
+
 /** Les pièces d'un décompte, dans l'ordre du serveur (`uploadedAt`, puis `id`). */
 export function listVatReturnDocuments(returnId: number): Promise<VatReturnDocument[]> {
 	return apiClient.get<VatReturnDocument[]>(documentsUrl(returnId));
@@ -50,7 +65,7 @@ export function addVatReturnDocument(
  * (`410 VAT_RETURN_DOCUMENT_GONE`, `404 VAT_RETURN_DOCUMENT_NOT_FOUND`).
  */
 export async function downloadVatReturnDocument(returnId: number, doc: VatReturnDocument): Promise<void> {
-	const res = await apiClient.getBlob(`${documentsUrl(returnId)}/${doc.id}`);
+	const res = await apiClient.getBlob(documentUrl(returnId, doc.id));
 	const blob = await res.blob();
 	const filename = parseContentDispositionFilename(res.headers.get('Content-Disposition')) ?? doc.originalFilename;
 	triggerDownload(blob, filename);

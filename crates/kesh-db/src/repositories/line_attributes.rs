@@ -824,27 +824,21 @@ pub async fn apply_in_tx(
 /// l'historique des annulations (`vat_return_settlement_cancellations`, deux
 /// `UNIQUE`) ; `None` si l'écriture n'y figure pas. Lecture ordinaire, dans la
 /// transaction du geste, après le verrou des écritures : une ligne
-/// d'historique ne se modifie ni ne se supprime.
+/// d'historique ne se modifie ni ne se supprime. Story tva4b-6 (revue de code
+/// P1, M1) : la requête est celle du détail d'une écriture
+/// ([`super::vat_returns::find_cancelled_settlement_pair_of_entry`]), partagée.
 async fn decompte_d_une_paire_annulee(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     entry_id: i64,
 ) -> Result<Option<i64>, DbError> {
-    sqlx::query_scalar::<_, i64>(
-        "SELECT vat_return_id FROM vat_return_settlement_cancellations \
-         WHERE company_id = ? AND journal_entry_id = ? \
-         UNION ALL \
-         SELECT vat_return_id FROM vat_return_settlement_cancellations \
-         WHERE company_id = ? AND reversal_entry_id = ? \
-         LIMIT 1",
+    Ok(
+        super::vat_returns::find_cancelled_settlement_pair_of_entry(
+            &mut **tx, company_id, entry_id,
+        )
+        .await?
+        .map(|p| p.vat_return_id),
     )
-    .bind(company_id)
-    .bind(entry_id)
-    .bind(company_id)
-    .bind(entry_id)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(map_db_error)
 }
 
 /// Les deux écritures du geste (AC-7) : pour chaque ligne qui change, ses

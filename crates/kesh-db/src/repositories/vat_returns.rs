@@ -96,6 +96,7 @@ use std::collections::BTreeMap;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::freezes::{FiledVatReturn, ReopenedVatPeriod, ordre_des_decomptes};
+use kesh_core::accounting::vat_concordance::ReferenceDeDecompte;
 use kesh_core::accounting::vat_returns::{
     DemandeCreation, InstantaneDecompte, LigneInstantanee, RefusDecompte, VatReturnKind,
     VatReturnStatus, VersionExistante, VersionRemplacee, controler_creation, controler_reouverture,
@@ -846,6 +847,94 @@ pub async fn clear_settlement_in_tx(
         return Err(DbError::OptimisticLockConflict);
     }
     relire_pour_maj(tx, company_id, id).await
+}
+
+/// Story tva4b-6 (AC-8, C-6-1) — le décompte de la société dont l'écriture
+/// `entry_id` est l'**écriture de décompte** (`settlement_entry_id`), ou `None` :
+/// écriture ordinaire, comptabilisation annulée (`settlement_entry_id` remis à
+/// `NULL`), ou écriture d'une autre société. Lecture ordinaire (aucun verrou),
+/// **une** requête sur l'index `uq_vat_returns_settlement_entry`, filtrée par
+/// `company_id` **et** `settlement_entry_id`. La référence est celle de la
+/// concordance ([`super::vat_concordance::ReferenceDeDecompteBrute`]) : un seul
+/// type, une seule conversion.
+pub async fn find_settlement_ref_of_entry<'e, E>(
+    executor: E,
+    company_id: i64,
+    entry_id: i64,
+) -> Result<Option<ReferenceDeDecompte>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let sql = format!(
+        "SELECT {} FROM vat_returns vr WHERE vr.company_id = ? AND vr.settlement_entry_id = ?",
+        super::vat_concordance::COLONNES_DE_LA_REFERENCE
+    );
+    let ligne = sqlx::query_as::<_, super::vat_concordance::ReferenceDeDecompteBrute>(&sql)
+        .bind(company_id)
+        .bind(entry_id)
+        .fetch_optional(executor)
+        .await
+        .map_err(map_db_error)?;
+    ligne.map(|l| l.lue()).transpose()
+}
+
+/// Story tva4b-6 (revue de code P1, M1) — le rôle d'une écriture dans la
+/// **paire** d'une comptabilisation annulée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoleDansLaPaire {
+    /// L'écriture de décompte annulée (`journal_entry_id` de l'historique).
+    Annulee,
+    /// Sa contre-passation (`reversal_entry_id` de l'historique).
+    ContrePassation,
+}
+
+/// Story tva4b-6 (revue de code P1, M1) — le décompte dont une écriture est
+/// l'écriture de décompte annulée ou sa contre-passation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaireDeDecompteAnnulee {
+    pub vat_return_id: i64,
+    pub role: RoleDansLaPaire,
+}
+
+/// Story tva4b-6 (revue de code P1, M1) — le décompte de TVA dont `entry_id`
+/// est l'écriture de décompte **annulée** ou sa **contre-passation**, lu dans
+/// l'historique des annulations (`vat_return_settlement_cancellations`, deux
+/// `UNIQUE`), filtré par `company_id` ; `None` si l'écriture n'y figure pas.
+/// Lecture ordinaire : une ligne d'historique ne se modifie ni ne se supprime.
+/// **Seule** requête de cette lecture : la garde des attributs (rang 5 bis de
+/// `line_attributes`, Story tva4b-1) et le détail d'une écriture
+/// (`vatSettlementCancelledOf`) la partagent.
+pub async fn find_cancelled_settlement_pair_of_entry<'e, E>(
+    executor: E,
+    company_id: i64,
+    entry_id: i64,
+) -> Result<Option<PaireDeDecompteAnnulee>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let ligne = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT vat_return_id, CAST(0 AS SIGNED) FROM vat_return_settlement_cancellations \
+         WHERE company_id = ? AND journal_entry_id = ? \
+         UNION ALL \
+         SELECT vat_return_id, CAST(1 AS SIGNED) FROM vat_return_settlement_cancellations \
+         WHERE company_id = ? AND reversal_entry_id = ? \
+         LIMIT 1",
+    )
+    .bind(company_id)
+    .bind(entry_id)
+    .bind(company_id)
+    .bind(entry_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)?;
+    Ok(ligne.map(|(vat_return_id, role)| PaireDeDecompteAnnulee {
+        vat_return_id,
+        role: if role == 0 {
+            RoleDansLaPaire::Annulee
+        } else {
+            RoleDansLaPaire::ContrePassation
+        },
+    }))
 }
 
 /// Pose la référence RF et le montant à payer d'un décompte déposé (Story

@@ -24,7 +24,10 @@ import {
 	vatReturnPaymentStatusLabel,
 	vatReturnServedNoticeLabel,
 	vatSettlementCancelBlockedLabel,
+	vatReturnRefLabel,
+	vatReturnHref,
 } from './vat-returns-labels';
+import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
 import { canWriteVatReturns } from './vat-returns-access';
 
 afterEach(() => vi.restoreAllMocks());
@@ -290,5 +293,41 @@ describe('tva4b-5 — vatSettlementCancelBlockedLabel', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		expect(vatSettlementCancelBlockedLabel('AUTRE')).toBe('AUTRE');
 		expect(warn).toHaveBeenCalled();
+	});
+});
+
+describe('tva4b-6 (AC-14) — vatReturnRefLabel, vatReturnHref, unsignedAmountString', () => {
+	it('initial : la période seule', () => {
+		expect(vatReturnRefLabel({ year: 2026, period: 2, periodicity: 'quarterly', kind: 'initial', revision: 1 })).toBe(
+			'Trimestre 2 de 2026',
+		);
+		expect(vatReturnRefLabel({ year: 2026, period: 1, periodicity: 'yearly', kind: 'initial' })).toBe('Année 2026');
+	});
+	it('correction : la période, le genre et la révision (jamais `version`)', () => {
+		expect(vatReturnRefLabel({ year: 2026, period: 2, periodicity: 'quarterly', kind: 'correction', revision: 2 })).toBe(
+			'Trimestre 2 de 2026 — Décompte rectificatif, version 2',
+		);
+		expect(vatReturnRefLabel({ year: 2026, period: 2, periodicity: 'quarterly', kind: 'correction' })).toBe(
+			'Trimestre 2 de 2026 — Décompte rectificatif',
+		);
+	});
+	it('annual : « Concordance annuelle { year } »', () => {
+		expect(vatReturnRefLabel({ year: 2025, period: 0, periodicity: 'quarterly', kind: 'annual', revision: 1 })).toBe(
+			'Concordance annuelle 2025',
+		);
+	});
+	it('périodicité inconnue : le repli du helper (« année / n »)', () => {
+		expect(vatReturnRefLabel({ year: 2026, period: 3, periodicity: 'weekly', kind: 'initial' })).toBe('2026 / 3');
+	});
+	it('vatReturnHref égale l’adresse de buildVatFormSearch', () => {
+		expect(vatReturnHref(42)).toBe(
+			`/vat?${buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: 42 })}`,
+		);
+		expect(vatReturnHref(42)).toBe('/vat?returnId=42');
+	});
+	it('unsignedAmountString : chaîne vide inchangée', () => {
+		expect(unsignedAmountString('-12.50')).toBe('12.50');
+		expect(unsignedAmountString('12.50')).toBe('12.50');
+		expect(unsignedAmountString('')).toBe('');
 	});
 });

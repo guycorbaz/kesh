@@ -125,6 +125,13 @@ pub struct CandidateVatReturn {
     pub status: &'static str,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
+    /// Story tva4b-6 (revue de code P1 puis P2, Q-0-5, M1) — **cette version**
+    /// attend-elle sa comptabilisation, le geste lui étant ouvert (déposée,
+    /// méthode servie, sans écriture de décompte :
+    /// `VatReturnRecord::settlement_pending`) ? Elle reste proposée dans tous
+    /// les cas (aucun refus) ; l'écran n'avertit et ne renvoie à
+    /// *Comptabiliser* que si `true`. Champ additif.
+    pub settlement_pending: bool,
 }
 
 /// L'objet `vatLiability` d'une candidate `vat_liability` (AC-5).
@@ -153,6 +160,7 @@ fn candidate_view(t: &PayableVatLiability, p: &VatLiabilityProposal) -> VatLiabi
             period_start,
             period_end,
             status,
+            settlement_pending,
         } => CandidateVatReturn {
             year: *year,
             period: *period,
@@ -162,6 +170,7 @@ fn candidate_view(t: &PayableVatLiability, p: &VatLiabilityProposal) -> VatLiabi
             status: status.as_str(),
             period_start: *period_start,
             period_end: *period_end,
+            settlement_pending: *settlement_pending,
         },
     };
     VatLiabilityCandidate {

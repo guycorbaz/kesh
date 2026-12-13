@@ -377,6 +377,27 @@
 			</p>
 		{/if}
 
+		<!-- Story tva4b-6 (revue de code P1 puis P2, Q-0-5, M1, L1) — un décompte déposé non
+		     comptabilisé reste proposé au paiement (aucun refus) : le panneau l'avertit et renvoie à
+		     *Comptabiliser* (le panneau de l'écriture de décompte, au-dessus). Seulement si le serveur
+		     dit le geste ouvert (`settlementPending` : déposé, méthode servie, sans écriture de
+		     décompte) — rien pour une version rouverte, remplacée ou de méthode non servie, ni pour un
+		     serveur qui ne sert pas le champ —, et sans montant confirmé non nul rien n'est dit (aucun
+		     paiement n'est alors proposé). Le lien n'est montré qu'à un rôle qui peut écrire (NA4). -->
+		{#if !paid && d.settlementPending === true && d.amountDue != null && isNonZeroDelta(d.amountDue)}
+			<p class="rounded border border-warning bg-warning-soft p-2" role="status" data-testid="vat-return-payment-not-settled">
+				{i18nMsg(
+					'vat-returns-payment-not-settled',
+					'Ce décompte n’est pas encore comptabilisé : son paiement est déjà proposé au rapprochement, mais le compte de décompte ne se soldera qu’après la comptabilisation.',
+				)}
+				{#if writable}
+					<a class="text-primary underline" href="#vat-return-settlement-title-{returnId}" data-testid="vat-return-payment-settle-link"
+						>{i18nMsg('vat-returns-payment-settle-link', 'Comptabiliser')}</a
+					>
+				{/if}
+			</p>
+		{/if}
+
 		{#if paid}
 			<p>
 				<a class="text-primary underline" href="/journal-entries/{d.paymentEntryId}" data-testid="vat-return-payment-entry"

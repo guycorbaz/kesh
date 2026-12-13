@@ -265,8 +265,7 @@ fn requete_des_ecritures_de_decompte() -> String {
                 .expect("l'état d'une branche vient de la liste fermée ALL");
             format!(
                 "SELECT je.id AS entry_id, CAST({rang} AS SIGNED) AS state, \
-                        vr.id AS vat_return_id, vr.year, vr.period, vr.periodicity, vr.kind, \
-                        vr.revision, vr.period_start, vr.period_end \
+                        {COLONNES_DE_LA_REFERENCE} \
                  FROM journal_entries je {jointure} \
                  WHERE je.company_id = ? AND je.entry_date BETWEEN ? AND ?"
             )
@@ -278,11 +277,18 @@ fn requete_des_ecritures_de_decompte() -> String {
     )
 }
 
-/// Une ligne de la requête de [`ecritures_de_decompte`].
+/// Les colonnes de `vat_returns vr` qui forment une [`ReferenceDeDecompte`], sous
+/// les noms que lit [`ReferenceDeDecompteBrute`] (Story tva4b-6 : partagées avec
+/// `vat_returns::find_settlement_ref_of_entry`).
+pub(crate) const COLONNES_DE_LA_REFERENCE: &str = "vr.id AS vat_return_id, vr.year, vr.period, \
+     vr.periodicity, vr.kind, vr.revision, vr.period_start, vr.period_end";
+
+/// Une ligne `vat_returns` lue par [`COLONNES_DE_LA_REFERENCE`] — **seule**
+/// conversion d'une ligne en [`ReferenceDeDecompte`] : la concordance
+/// ([`ecritures_de_decompte`]) et le détail d'une écriture
+/// (`vat_returns::find_settlement_ref_of_entry`, Story tva4b-6) la partagent.
 #[derive(sqlx::FromRow)]
-struct EcritureDeDecompteBrute {
-    entry_id: i64,
-    state: i64,
+pub(crate) struct ReferenceDeDecompteBrute {
     vat_return_id: i64,
     year: i16,
     period: i16,
@@ -291,6 +297,43 @@ struct EcritureDeDecompteBrute {
     revision: i32,
     period_start: NaiveDate,
     period_end: NaiveDate,
+}
+
+impl ReferenceDeDecompteBrute {
+    /// La référence ; `DbError::Invariant` pour une période négative, une
+    /// périodicité ou une sorte inconnues.
+    pub(crate) fn lue(self) -> Result<ReferenceDeDecompte, DbError> {
+        Ok(ReferenceDeDecompte {
+            vat_return_id: self.vat_return_id,
+            year: i32::from(self.year),
+            period: u32::try_from(self.period).map_err(|_| {
+                DbError::Invariant(format!(
+                    "vat_returns {} : période négative",
+                    self.vat_return_id
+                ))
+            })?,
+            periodicity: self
+                .periodicity
+                .parse::<VatPeriodicity>()
+                .map_err(DbError::Invariant)?,
+            kind: self
+                .kind
+                .parse::<VatReturnKind>()
+                .map_err(DbError::Invariant)?,
+            revision: self.revision,
+            period_start: self.period_start,
+            period_end: self.period_end,
+        })
+    }
+}
+
+/// Une ligne de la requête de [`ecritures_de_decompte`].
+#[derive(sqlx::FromRow)]
+struct EcritureDeDecompteBrute {
+    entry_id: i64,
+    state: i64,
+    #[sqlx(flatten)]
+    reference: ReferenceDeDecompteBrute,
 }
 
 impl EcritureDeDecompteBrute {
@@ -307,27 +350,7 @@ impl EcritureDeDecompteBrute {
         Ok((
             self.entry_id,
             EcritureDeDecompte {
-                vat_return: ReferenceDeDecompte {
-                    vat_return_id: self.vat_return_id,
-                    year: i32::from(self.year),
-                    period: u32::try_from(self.period).map_err(|_| {
-                        DbError::Invariant(format!(
-                            "vat_returns {} : période négative",
-                            self.vat_return_id
-                        ))
-                    })?,
-                    periodicity: self
-                        .periodicity
-                        .parse::<VatPeriodicity>()
-                        .map_err(DbError::Invariant)?,
-                    kind: self
-                        .kind
-                        .parse::<VatReturnKind>()
-                        .map_err(DbError::Invariant)?,
-                    revision: self.revision,
-                    period_start: self.period_start,
-                    period_end: self.period_end,
-                },
+                vat_return: self.reference.lue()?,
                 state,
             },
         ))
