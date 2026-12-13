@@ -2646,6 +2646,15 @@ async fn s1019b_rem2_facture_seule_sans_compte_jugee_apres_la_decomposition(pool
     assert_eq!(ko["details"]["reason"], "too_few");
     assert_eq!(ko["details"]["count"], 1);
     assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+
+    // (4) M1 (revue de code P3, décision de Guy du 2026-12-13) : même refus **avec**
+    //     un compte envoyé, puisque l'écart est nul et qu'il n'y a pas de frais ;
+    //     200, `failed[]`, rien d'écrit.
+    let (ok, ko) = ctx.grouper(tx3, &[b], Some(ctx.frais)).await;
+    assert!(ok.is_null(), "{ok}");
+    assert_eq!(ko["details"]["reason"], "too_few");
+    assert_eq!(ko["details"]["count"], 1);
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
 }
 
 // ============================================================

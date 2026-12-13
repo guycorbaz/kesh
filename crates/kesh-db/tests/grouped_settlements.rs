@@ -3902,4 +3902,13 @@ async fn s1019b_rem2_a_single_invoice_without_account_is_judged_after_the_decomp
         Err(GroupRefusal::TooFew { count: 1 })
     );
     assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+
+    // (4) M1 (revue de code P3, décision de Guy du 2026-12-13) : même refus **avec**
+    //     un compte envoyé, puisque l'écart est nul et qu'il n'y a pas de frais.
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        regler(&pool, &m, bt3, &[b], Some(m.s.accounts["4000"])).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
 }
