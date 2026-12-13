@@ -18,6 +18,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { apiHealth, HEALTH_POLL_INTERVAL_MS } from './api-health.svelte';
+import { passwordPolicy as politiqueMotDePasse } from './password-policy.svelte';
 
 describe('apiHealth (Story 10.3)', () => {
 	beforeEach(() => {
@@ -25,6 +26,8 @@ describe('apiHealth (Story 10.3)', () => {
 	});
 
 	afterEach(() => {
+		// #2069 : la politique revient à 12 même si une assertion a échoué.
+		politiqueMotDePasse.setPasswordMinLength(12);
 		apiHealth.clearDegraded();
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
@@ -77,6 +80,23 @@ describe('apiHealth (Story 10.3)', () => {
 
 		expect(apiHealth.isDegraded).toBe(false);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('(d-bis) pollHealth() alimente la politique de mot de passe (#2069, AC-10)', async () => {
+		const { passwordPolicy } = await import('./password-policy.svelte');
+		passwordPolicy.setPasswordMinLength(12);
+		const okResponse = {
+			ok: true,
+			status: 200,
+			json: () =>
+				Promise.resolve({ status: 'ok', db: true, version: '0.1.0', passwordMinLength: 8 }),
+		} as Response;
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse));
+
+		apiHealth.setDegraded();
+		await vi.advanceTimersByTimeAsync(HEALTH_POLL_INTERVAL_MS);
+
+		expect(passwordPolicy.passwordMinLength).toBe(8);
 	});
 
 	it("(e) pollHealth() resiliency : fetch qui throw ne pollue pas unhandledrejection, isDegraded reste true", async () => {

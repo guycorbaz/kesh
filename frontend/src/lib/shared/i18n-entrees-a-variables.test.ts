@@ -259,6 +259,9 @@ describe('entrées Fluent à variables', () => {
 			['reconciliation-split-error-amount-cents', { line: 3 }],
 			// Story 71-2b (#1179, D7) — « description trop longue » de l'écriture manuelle.
 			['reconciliation-manual-error-description-too-long', { max: 200 }],
+			// #2069 — l'aide de la longueur minimale réglée du mot de passe.
+			['setup-password-min', { min: 12 }],
+			['auth-recovery-password-min', { min: 12 }],
 		];
 		const survivants: string[] = [];
 		for (const locale of LOCALES) {
