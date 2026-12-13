@@ -254,6 +254,7 @@ Deux variables peuvent créer l'administrateur au démarrage, ou remplacer son m
 
 %%── 6 ──
 \subsection{Session, tentatives de connexion et mots de passe}
+\label{sec:session-tentatives-mots-de-passe}
 
 \keshconcept
 
@@ -266,7 +267,7 @@ Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpa
 \keshregles
 
 \begin{keshvariables}
-    KESH\_JWT\_EXPIRY\_MINUTES & \texttt{15} & 1 à 1440 & Durée du jeton d'accès, donc rythme des renouvellements. Elle ne fixe pas la fin de session. % R910 R1009
+    KESH\_JWT\_EXPIRY\_MINUTES & \texttt{15} & 1 à 1440 & Durée du jeton d'accès, donc rythme des renouvellements. Elle ne fixe pas la fin de session. Hors borne ou illisible, Kesh avertit et prend 15. % R910 R1009
     \\
     KESH\_REFRESH\_TOKEN\_MAX\_LIFETIME\_DAYS & \texttt{30} & 1 à 365 & Durée de vie du cookie de renouvellement, reposé à chaque renouvellement. % R911 R1010
     \\
@@ -284,7 +285,8 @@ Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpa
     \item Aucune durée absolue ne borne la session d'un utilisateur actif. La durée d'inactivité se règle dans l'interface (\S\ref{sec:duree-inactivite}). % R1010 R1009
     \item Derrière un proxy, tous les utilisateurs ont la même adresse IP. Le blocage touche alors tout le monde (\S\ref{sec:servir-https}). % R1011
     \item Le limiteur de la récupération du mot de passe est fixe~: cinq demandes en quinze minutes, puis trente minutes de blocage. Aucune variable ne le règle (\S\ref{sec:recovery-smtp}). % R1012
-    \item La longueur minimale s'applique à la création d'un utilisateur, au changement de mot de passe, à sa réinitialisation et à l'écran \texttt{/setup}. % R1013
+    \item La longueur minimale s'applique à la création d'un utilisateur, au changement de mot de passe, à sa réinitialisation, à la récupération du mot de passe par e-mail et à l'écran \texttt{/setup}. Un mot de passe fait seulement d'espaces est refusé, quelle que soit sa longueur. % R1013
+    \item Chaque écran lit cette longueur dans la réponse de \keshpath{/health} et la compte en caractères. Tant que Kesh n'a pas lu la réponse, l'écran applique 12. Cet instant dure quelques secondes après l'ouverture de l'écran~; sur une installation réglée à moins de 12, un mot de passe de 8 à 11 caractères saisi à cet instant est refusé~: attendez un instant, l'écran se met à jour dès qu'il a lu la longueur réglée, puis validez de nouveau. Sur une installation réglée à plus de 12, un mot de passe plus court que la longueur réglée mais d'au moins 12 caractères, saisi à cet instant, passe l'écran puis est refusé par Kesh avec le message de longueur~: saisissez-en un plus long. % R1285
 \end{itemize}
 
 %%── 7 ──
@@ -491,7 +493,7 @@ Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un doss
 \end{itemize}
 
 %%── 12 ──
-\subsection{Sortir d'une démonstration}
+\subsection{Sortir d'une démonstration}\label{sec:sortir-demonstration}
 
 \keshconcept
 
@@ -568,7 +570,7 @@ KESH_PAYPAL_1_SECRET=...
     \item Si PayPal refuse, la tâche échoue avec \texttt{PROVIDER\_PERMISSION\_DENIED} (fonction manquante) ou \texttt{PROVIDER\_AUTH\_FAILED} (identifiants refusés). Rien n'est écrit. % R1073
     \item Les identifiants ne sont ni en base, ni dans la sauvegarde, ni dans un journal, une réponse de l'API ou une trace d'audit. Après une restauration sur un autre serveur, reposez-les. % R1079
     \item Les routes du téléchargement sont réservées aux sessions du Comptable et de l'Administrateur. Une clé d'API reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}. % R1080
-    \item Pour changer le secret, changez-le chez PayPal, puis dans \texttt{KESH\_PAYPAL\_<n>\_SECRET}, puis redémarrez Kesh. Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire. % R1081
+    \item Pour changer le secret, changez-le chez PayPal, puis dans \texttt{KESH\_PAYPAL\_<n>\_SECRET}, puis appliquez avec \keshcommand{docker compose up -d} (\S\ref{sec:fermer-acces}). Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire. % R1081
     \item Les tâches de téléchargement vivent en mémoire. Un redémarrage les perd~; rien n'est écrit avant la fin. Recommencer la même période est sans risque. % R1087
     \item L'accès réseau sortant est décrit au \S\ref{sec:acces-sortant-paypal}.
 \end{itemize}
@@ -637,7 +639,7 @@ KESH_STRIPE_1_KEY=rk_live_...
     \item Kesh ne connaît pas les écrans de Stripe. Les noms des droits peuvent changer~: suivez l'aide de Stripe. % R1083
     \item La clé n'est ni en base, ni dans la sauvegarde, ni dans un journal, une réponse de l'API ou une trace d'audit. Après une restauration sur un autre serveur, reposez-la. % R1107
     \item Les routes du téléchargement, sous \texttt{/api/v1/stripe-downloads}, sont réservées aux sessions. Une clé d'API de Kesh reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}. % R1080
-    \item Pour révoquer ou changer la clé, révoquez-la chez Stripe~: elle cesse aussitôt de servir. Créez-en une autre avec les mêmes droits, posez-la dans \texttt{KESH\_STRIPE\_<n>\_KEY}, puis redémarrez Kesh. % R1106
+    \item Pour révoquer ou changer la clé, révoquez-la chez Stripe~: elle cesse aussitôt de servir. Créez-en une autre avec les mêmes droits, posez-la dans \texttt{KESH\_STRIPE\_<n>\_KEY}, puis appliquez avec \keshcommand{docker compose up -d} (\S\ref{sec:fermer-acces}). % R1106
     \item Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire. % R1106
     \item Les tâches de téléchargement vivent en mémoire~: un redémarrage les perd, et rien n'est écrit avant la fin. Recommencer la même période est sans risque. % R1087
     \item Au refus « champ inconnu », les noms valides sont \texttt{ACCOUNT} et \texttt{KEY}. % R1082
