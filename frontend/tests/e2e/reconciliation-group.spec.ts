@@ -110,7 +110,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 		}
 	});
 
-	test('deux factures de deux clients, moins-payé de 0.40 sur le compte prérempli, puis annulation', async ({
+	test('deux factures de deux clients, moins-payé de 0.40 sur un compte choisi, puis annulation', async ({
 		page,
 	}, testInfo) => {
 		const s = await clientScene(page, TEST_IBAN, 'moins', -40);
@@ -153,10 +153,19 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 				return { texte: enRgb(getComputedStyle(el).color), fond: enRgb(fond) };
 			});
 			expect(contrastRatio(couleurs.texte, couleurs.fond)).toBeGreaterThanOrEqual(4.5);
+			// Story 101-9b (Q-j) : plusieurs factures client payées moins au-delà du seuil — aucun
+			// compte proposé ; *Enregistrer* attend le choix de l'utilisateur.
 			const champ = modal.locator('input[aria-autocomplete="list"]');
+			await expect(champ).toHaveValue('');
+			await expect(modal.getByTestId('group-account-hint')).toHaveText(
+				'Kesh ne propose pas de compte pour cet écart : choisissez-en un.',
+			);
+			await expect(modal.getByTestId('group-submit')).toBeDisabled();
+			await champ.fill(fees.number);
+			await modal.getByRole('option', { name: new RegExp(fees.number) }).first().click();
 			await expect(champ).toHaveValue(`${fees.number} — ${fees.name}`);
 			await expect(modal.getByTestId('group-submit')).toBeEnabled();
-			await modal.screenshot({ path: capturePath(testInfo, '43-3-moins-paye-prerempli') });
+			await modal.screenshot({ path: capturePath(testInfo, '43-3-moins-paye-compte-choisi') });
 
 			const accept = page.waitForRequest(
 				(r) => r.url().includes('/api/v1/reconciliation/accept') && r.method() === 'POST',
@@ -213,8 +222,9 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 			await add(modal, s.fb.number, s.fb.id);
 			await expect(modal.getByTestId('group-gap')).toHaveText('Trop-perçu de 0.40');
 			const champ = modal.locator('input[aria-autocomplete="list"]');
-			await expect(champ).toHaveValue(`${rounding.number} — ${rounding.name}`);
-			// Choisir un autre compte : les frais bancaires.
+			// Story 101-9b (Q-g) : l'excédent d'un client au-delà du seuil — aucun compte proposé.
+			await expect(champ).toHaveValue('');
+			// Choisir un compte : les frais bancaires.
 			await champ.fill(fees.number);
 			await modal.getByRole('option', { name: new RegExp(fees.number) }).first().click();
 			await expect(champ).toHaveValue(`${fees.number} — ${fees.name}`);
@@ -977,6 +987,402 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 			await page.unroute('**/api/v1/reconciliation/accept');
 			await cleanup(s.ctx, s.txId, s.importId);
 			await disposeContextSafe(s.ctx);
+		}
+	});
+});
+
+// ---------------------------------------------------------------------------------------------------
+// Story 101-9b (#2050, T11) — une facture SEULE, avec l'écart du relevé : compte proposé selon le
+// sens et le seuil, perte sur débiteur enchaînée pour un client payé en moins au-delà du seuil, et la
+// bulle d'aide du bouton (AC19). Montants tirés de l'horloge ; les réglages touchés (comptes
+// désignés, seuil) sont restaurés en `afterEach`.
+// ---------------------------------------------------------------------------------------------------
+
+/** Le premier identifiant de transaction d'un import. */
+async function firstTx(ctx: APIRequestContext, importId: number): Promise<{ id: number; matchedEntryId: number | null }> {
+	const detail = (await (await ctx.get(`/api/v1/bank-imports/${importId}`)).json()) as {
+		transactions: Array<{ id: number; matchedEntryId: number | null }>;
+	};
+	return detail.transactions[0];
+}
+
+/** Une facture fournisseur validée de `amount` et un débit de `debit`, au même compte bancaire. */
+async function supplierScene(page: Page, tag: string, amount: string, debit: string) {
+	const unique = `${Date.now()}-${tag}`;
+	const today = todayInZurich();
+	const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+	const ctx = await authedApiContext(page);
+	const s = await createSupplierInvoiceViaApi(page, {
+		supplierName: `Fournisseur ${unique}`,
+		number: `F9B-${unique}`,
+		paymentReference: null,
+		invoiceDate: today,
+		dueDate: today,
+		amount,
+	});
+	const importId = await createManualDebitStatementViaApi(page, {
+		bankAccountId,
+		bookingDate: today,
+		amount: debit,
+		counterpartyName: `Fournisseur ${unique}`,
+		details: `Paiement 101-9b ${unique}`,
+	});
+	const txId = (await firstTx(ctx, importId)).id;
+	return { ctx, unique, bankAccountId, invoiceId: s.supplierInvoiceId, number: `F9B-${unique}`, importId, txId };
+}
+
+/** Un montant fournisseur unique (deux décimales), et ce montant augmenté de `cents`. */
+function supplierAmounts(cents: number): { amount: string; debit: string } {
+	const base = 3000 + (Date.now() % 6000);
+	return { amount: (base / 100).toFixed(2), debit: ((base + cents) / 100).toFixed(2) };
+}
+
+test.describe('Une facture seule avec l’écart du relevé (Story 101-9b, #2050)', () => {
+	let before: DesignatedAccounts | null = null;
+	let fees: Account;
+	let rounding: Account;
+	let badDebt: Account;
+
+	test.beforeEach(async ({ page }) => {
+		await login(page);
+		const ctx = await authedApiContext(page);
+		try {
+			fees = await expenseAccount(ctx, 'Frais bancaires 101-9b');
+			rounding = await expenseAccount(ctx, 'Différences d’arrondi 101-9b');
+			badDebt = await expenseAccount(ctx, 'Pertes sur créances 101-9b');
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		before = await setDesignatedAccountsViaApi(page, {
+			defaultRoundingAccountId: rounding.id,
+			defaultBankFeesAccountId: fees.id,
+			defaultBadDebtAccountId: badDebt.id,
+			differenceRoundingThreshold: '0.05',
+			roundTo5Centimes: false,
+		});
+	});
+
+	test.afterEach(async ({ page }) => {
+		if (before) {
+			await login(page);
+			await setDesignatedAccountsViaApi(page, before);
+			before = null;
+		}
+	});
+
+	test('(a) fournisseur payé 0.05 de plus : compte d’arrondi proposé, enregistré, puis annulé', async ({
+		page,
+	}, testInfo) => {
+		const { amount, debit } = supplierAmounts(5);
+		const s = await supplierScene(page, 'a', amount, debit);
+		try {
+			const { modal } = await openGroup(page, s.bankAccountId, s.txId);
+			await add(modal, s.number, s.invoiceId);
+			await expect(modal.getByTestId('group-imputed-row')).toHaveCount(1);
+			await expect(modal.getByTestId('group-gap')).toHaveText('Débit supérieur aux factures de 0.05');
+			await expect(modal.locator('input[aria-autocomplete="list"]')).toHaveValue(
+				`${rounding.number} — ${rounding.name}`,
+			);
+			await expect(modal.getByTestId('group-account-hint')).toHaveText(
+				'Compte proposé par Kesh ; vous pouvez le changer.',
+			);
+			await expect(modal.getByTestId('group-submit')).toBeEnabled();
+			await modal.screenshot({ path: capturePath(testInfo, '101-9b-a-ecart-au-seuil-arrondi') });
+			const accept = page.waitForRequest((r) => r.url().includes('/api/v1/reconciliation/accept'));
+			await modal.getByTestId('group-submit').click();
+			const body = (await accept).postDataJSON() as {
+				proposals: Array<{ type: string; supplierInvoiceIds: number[]; differenceAccountId: number }>;
+			};
+			expect(body.proposals[0].type).toBe('supplier_invoice_group');
+			expect(body.proposals[0].supplierInvoiceIds).toEqual([s.invoiceId]);
+			expect(body.proposals[0].differenceAccountId).toBe(rounding.id);
+			await expect(modal).toBeHidden();
+			await expect(page.locator(`[data-testid="reconciliation-row"][data-tx-id="${s.txId}"]`)).toHaveCount(0);
+
+			// Annuler le rapprochement : une facture nommée, puis la ligne revient en attente.
+			await page.goto(`/bank-import/${s.importId}`);
+			const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${s.txId}"]`);
+			await row.getByTestId('detail-tx-cancel-reconciliation').click();
+			const dialog = page.getByTestId('reconciliation-cancel-dialog');
+			await expect(dialog.getByTestId('reconciliation-cancel-group-invoice')).toHaveCount(1);
+			await expect(dialog.getByTestId('reconciliation-cancel-group-gap')).toContainText(rounding.number);
+			await dialog.screenshot({ path: capturePath(testInfo, '101-9b-a-annulation-une-facture') });
+			await dialog.getByTestId('reconciliation-cancel-submit').click();
+			await expect(row.getByTestId('detail-tx-cancel-reconciliation')).toHaveCount(0);
+			expect((await firstTx(s.ctx, s.importId)).matchedEntryId).toBeNull();
+		} finally {
+			await cleanup(s.ctx, s.txId, s.importId);
+			await disposeContextSafe(s.ctx);
+		}
+	});
+
+	test('(b) fournisseur payé 0.35 de plus : frais bancaires proposés, un autre compte choisi', async ({
+		page,
+	}, testInfo) => {
+		const { amount, debit } = supplierAmounts(35);
+		const s = await supplierScene(page, 'b', amount, debit);
+		try {
+			const { modal } = await openGroup(page, s.bankAccountId, s.txId);
+			await add(modal, s.number, s.invoiceId);
+			await expect(modal.getByTestId('group-gap')).toHaveText('Débit supérieur aux factures de 0.35');
+			const champ = modal.locator('input[aria-autocomplete="list"]');
+			await expect(champ).toHaveValue(`${fees.number} — ${fees.name}`);
+			await expect(modal.getByTestId('group-account-hint')).toBeVisible();
+			await modal.screenshot({ path: capturePath(testInfo, '101-9b-b-frais-bancaires-proposes') });
+			await champ.fill(rounding.number);
+			await modal.getByRole('option', { name: new RegExp(rounding.number) }).first().click();
+			await expect(champ).toHaveValue(`${rounding.number} — ${rounding.name}`);
+			await expect(modal.getByTestId('group-account-hint')).toHaveCount(0);
+			await modal.screenshot({ path: capturePath(testInfo, '101-9b-b-compte-modifie') });
+			await modal.getByTestId('group-submit').click();
+			await expect(modal).toBeHidden();
+			const entryId = (await firstTx(s.ctx, s.importId)).matchedEntryId;
+			expect(entryId, 'transaction rapprochée').not.toBeNull();
+			const entry = (await (await s.ctx.get(`/api/v1/journal-entries/${entryId}`)).json()) as {
+				lines: Array<{ accountId: number }>;
+			};
+			expect(entry.lines.map((l) => l.accountId)).toContain(rounding.id);
+			expect(entry.lines.map((l) => l.accountId)).not.toContain(fees.id);
+		} finally {
+			await cleanup(s.ctx, s.txId, s.importId);
+			await disposeContextSafe(s.ctx);
+		}
+	});
+
+	test('(c) client payé 0.40 de moins à 8.1 %, sans référence : perte sur débiteur, TVA corrigée', async ({
+		page,
+	}, testInfo) => {
+		const unique = `${Date.now()}-perte`;
+		const today = todayInZurich();
+		const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+		const ctx = await authedApiContext(page);
+		let txId = 0;
+		let importId = 0;
+		try {
+			const contactId = await createContactWithAddressViaApi(page, `Client perte ${unique}`);
+			const ht = ((9000 + (Date.now() % 4000)) / 100).toFixed(2);
+			const created = await ctx.post('/api/v1/invoices', {
+				data: {
+					contactId,
+					date: today,
+					dueDate: today,
+					paymentTerms: '30 jours net',
+					lines: [{ description: 'Prestation 101-9b', quantity: '1', unitPrice: ht, vatRate: '8.10' }],
+				},
+			});
+			expect(created.ok(), `facture : ${await created.text()}`).toBeTruthy();
+			const invoiceId = ((await created.json()) as { id: number }).id;
+			const validated = await ctx.post(`/api/v1/invoices/${invoiceId}/validate`);
+			expect(validated.ok(), `validation : ${validated.status()}`).toBeTruthy();
+			const number = ((await validated.json()) as { invoiceNumber: string }).invoiceNumber;
+			const due = ((await (await ctx.get(`/api/v1/invoices/${invoiceId}`)).json()) as { amountDue: string })
+				.amountDue;
+			const credit = ((sumCents(due) - 40) / 100).toFixed(2);
+			// Ni la référence ni la contrepartie ne concordent : la facture vient de la recherche.
+			({ importId, txId } = await creditStatement(ctx, {
+				bankAccountId,
+				bookingDate: today,
+				amount: credit,
+				counterpartyName: `Tiers sans rapport ${unique}`,
+				details: `Versement divers ${unique}`,
+			}));
+			const { modal } = await openGroup(page, bankAccountId, txId);
+			await add(modal, number, invoiceId);
+			await expect(modal.getByTestId('group-gap')).toHaveText('Moins-payé de 0.40');
+			await expect(modal.getByTestId('group-account-section')).toHaveCount(0);
+			await expect(modal.getByTestId('group-loss-notice')).toContainText('0.40 en perte sur débiteur');
+			await expect(modal.getByTestId('group-loss-notice')).toContainText(badDebt.number);
+			await expect(modal.getByTestId('group-loss-notice')).toContainText(
+				'La TVA due est corrigée au prorata des taux de la facture.',
+			);
+			await modal.screenshot({ path: capturePath(testInfo, '101-9b-c-perte-sur-debiteur') });
+			let accepted = false;
+			page.on('request', (r) => {
+				if (r.url().includes('/api/v1/reconciliation/accept')) accepted = true;
+			});
+			await modal.getByTestId('group-submit').click();
+			await expect(modal).toBeHidden({ timeout: 15000 });
+			expect(accepted, 'la perte ne passe jamais par accept').toBe(false);
+
+			const fiche = (await (await ctx.get(`/api/v1/invoices/${invoiceId}`)).json()) as { amountDue: string };
+			expect(Number(fiche.amountDue)).toBe(0);
+			const settlements = (await (await ctx.get(`/api/v1/invoices/${invoiceId}/settlements`)).json()) as Array<{
+				journalEntryId: number;
+				settlementType: string;
+				writeOffNature: string | null;
+				amount: string;
+			}>;
+			expect(settlements.map((x) => x.settlementType).sort()).toEqual(['bank_transfer', 'write_off']);
+			const payment = settlements.find((x) => x.settlementType === 'bank_transfer')!;
+			const writeOff = settlements.find((x) => x.settlementType === 'write_off')!;
+			expect(Number(payment.amount)).toBe(Number(credit));
+			expect(writeOff.writeOffNature).toBe('bad_debt');
+			expect((await firstTx(ctx, importId)).matchedEntryId).toBe(payment.journalEntryId);
+			const vatAccountId = ((await (await ctx.get('/api/v1/company/invoice-settings')).json()) as {
+				defaultVatPayableAccountId: number;
+			}).defaultVatPayableAccountId;
+			const entry = (await (await ctx.get(`/api/v1/journal-entries/${writeOff.journalEntryId}`)).json()) as {
+				lines: Array<{ accountId: number; debit: string; credit: string }>;
+			};
+			const vatDebit = entry.lines
+				.filter((l) => l.accountId === vatAccountId)
+				.reduce((t, l) => t + Number(l.debit) - Number(l.credit), 0);
+			expect(vatDebit.toFixed(2), 'TVA due corrigée : 0.40 × 8.1 / 108.1').toBe('0.03');
+			expect(entry.lines.some((l) => l.accountId === badDebt.id)).toBe(true);
+
+			// Annuler le rapprochement est refusé tant que le solde existe.
+			const refused = await ctx.post(`/api/v1/reconciliation/transactions/${txId}/cancel`, { data: {} });
+			expect(refused.ok()).toBe(false);
+			expect(await refused.text()).toMatch(/annulez d.abord le solde/);
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+	});
+
+	test('(d) client payé 1.00 de plus : aucun compte proposé, Enregistrer grisé jusqu’au choix', async ({
+		page,
+	}, testInfo) => {
+		const unique = `${Date.now()}-plus`;
+		const today = todayInZurich();
+		const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+		const ctx = await authedApiContext(page);
+		let txId = 0;
+		let importId = 0;
+		try {
+			const res = await ctx.post('/api/v1/accounts', {
+				data: { number: `L${Date.now().toString().slice(-6)}`, name: 'Acomptes de clients 101-9b', accountType: 'Liability' },
+			});
+			expect(res.ok(), `compte de passif : ${await res.text()}`).toBeTruthy();
+			const passif = (await res.json()) as Account;
+			const contactId = await createContactWithAddressViaApi(page, `Client plus ${unique}`);
+			const inv = await clientInvoice(ctx, contactId, ((40000 + (Date.now() % 9000)) / 100).toFixed(2), today);
+			({ importId, txId } = await creditStatement(ctx, {
+				bankAccountId,
+				bookingDate: today,
+				amount: ((sumCents(inv.total) + 100) / 100).toFixed(2),
+				counterpartyName: `Client plus ${unique}`,
+				details: `Versement ${unique}`,
+			}));
+			const { modal } = await openGroup(page, bankAccountId, txId);
+			await add(modal, inv.number, inv.id);
+			await expect(modal.getByTestId('group-gap')).toHaveText('Trop-perçu de 1.00');
+			const champ = modal.locator('input[aria-autocomplete="list"]');
+			await expect(champ).toHaveValue('');
+			await expect(modal.getByTestId('group-account-hint')).toHaveText(
+				'Kesh ne propose pas de compte pour cet écart : choisissez-en un.',
+			);
+			await expect(modal.getByTestId('group-submit')).toBeDisabled();
+			await modal.screenshot({ path: capturePath(testInfo, '101-9b-d-client-plus-aucun-compte') });
+			await champ.fill(passif.number);
+			await modal.getByRole('option', { name: new RegExp(passif.number) }).first().click();
+			await expect(modal.getByTestId('group-submit')).toBeEnabled();
+			const accept = page.waitForRequest((r) => r.url().includes('/api/v1/reconciliation/accept'));
+			await modal.getByTestId('group-submit').click();
+			const body = (await accept).postDataJSON() as {
+				proposals: Array<{ type: string; invoiceIds: number[]; differenceAccountId: number }>;
+			};
+			expect(body.proposals[0]).toMatchObject({ type: 'invoice_group', invoiceIds: [inv.id], differenceAccountId: passif.id });
+			await expect(modal).toBeHidden();
+		} finally {
+			if (txId) await cleanup(ctx, txId, importId);
+			await disposeContextSafe(ctx);
+		}
+	});
+
+	test('(e) seuil porté à 0 : l’écart de 0.05 va aux frais ; l’écriture passée garde l’arrondi', async ({
+		page,
+	}, testInfo) => {
+		const first = supplierAmounts(5);
+		const s1 = await supplierScene(page, 'e1', first.amount, first.debit);
+		const second = supplierAmounts(5);
+		const s2 = await supplierScene(page, 'e2', second.amount, second.debit);
+		try {
+			const { modal } = await openGroup(page, s1.bankAccountId, s1.txId);
+			await add(modal, s1.number, s1.invoiceId);
+			await expect(modal.locator('input[aria-autocomplete="list"]')).toHaveValue(
+				`${rounding.number} — ${rounding.name}`,
+			);
+			await modal.getByTestId('group-submit').click();
+			await expect(modal).toBeHidden();
+
+			await setDesignatedAccountsViaApi(page, { differenceRoundingThreshold: '0.00' });
+			const again = await openGroup(page, s2.bankAccountId, s2.txId);
+			await add(again.modal, s2.number, s2.invoiceId);
+			await expect(again.modal.getByTestId('group-gap')).toHaveText('Débit supérieur aux factures de 0.05');
+			await expect(again.modal.locator('input[aria-autocomplete="list"]')).toHaveValue(
+				`${fees.number} — ${fees.name}`,
+			);
+			await again.modal.screenshot({ path: capturePath(testInfo, '101-9b-e-seuil-zero-frais') });
+			await page.keyboard.press('Escape');
+
+			await page.goto(`/bank-import/${s1.importId}`);
+			const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${s1.txId}"]`);
+			await row.getByTestId('detail-tx-cancel-reconciliation').click();
+			const dialog = page.getByTestId('reconciliation-cancel-dialog');
+			await expect(dialog.getByTestId('reconciliation-cancel-group-gap')).toContainText(rounding.number);
+			await page.keyboard.press('Escape');
+		} finally {
+			await cleanup(s1.ctx, s1.txId, s1.importId);
+			await cleanup(s2.ctx, s2.txId, s2.importId);
+			await disposeContextSafe(s1.ctx);
+			await disposeContextSafe(s2.ctx);
+		}
+	});
+
+	test('(f, g) une facture seule au montant exact : grisé, phrase ; la bulle du bouton (AC19)', async ({
+		page,
+	}, testInfo) => {
+		const unique = `${Date.now()}-exact`;
+		const today = todayInZurich();
+		const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+		const ctx = await authedApiContext(page);
+		let txId = 0;
+		let importId = 0;
+		try {
+			const contactId = await createContactWithAddressViaApi(page, `Client exact ${unique}`);
+			const inv = await clientInvoice(ctx, contactId, ((50000 + (Date.now() % 9000)) / 100).toFixed(2), today);
+			({ importId, txId } = await creditStatement(ctx, {
+				bankAccountId,
+				bookingDate: today,
+				amount: inv.total,
+				counterpartyName: `Client exact ${unique}`,
+				details: `Versement ${unique}`,
+			}));
+			const { ligne, modal } = await openGroup(page, bankAccountId, txId);
+			await add(modal, inv.number, inv.id);
+			// Une facture seule sans écart ne se règle pas ici : l'écart n'est pas annoncé (« — »).
+			await expect(modal.getByTestId('group-gap')).toHaveText('—');
+			await expect(modal.getByTestId('group-submit')).toBeDisabled();
+			await expect(modal.getByTestId('group-block-hint')).toContainText('Ajoutez au moins deux factures');
+			await modal.screenshot({ path: capturePath(testInfo, '101-9b-f-une-facture-ecart-nul') });
+			await modal.getByTestId('group-cancel').click();
+			await expect(modal).toBeHidden();
+
+			// (g) La bulle : survol, puis focus clavier, exposée comme description ; Échap la ferme.
+			const hint = 'Une ou plusieurs factures, même si le relevé en diffère un peu';
+			const bouton = ligne.getByTestId('group-settlement-button');
+			await expect(bouton).toHaveText('Régler des factures…');
+			await bouton.hover();
+			await expect(page.getByText(hint).first()).toBeVisible();
+			await page.screenshot({ path: capturePath(testInfo, '101-9b-g-bulle-survol') });
+			await page.mouse.move(0, 0);
+			await expect(page.getByText(hint)).toHaveCount(0);
+			// Le focus au clavier (Tab), non un `focus()` programmatique qui suit un survol.
+			await bouton.focus();
+			await page.keyboard.press('Shift+Tab');
+			await expect(page.getByText(hint)).toHaveCount(0);
+			await page.keyboard.press('Tab');
+			await expect(bouton).toBeFocused();
+			await expect(page.getByText(hint).first()).toBeVisible();
+			const describedBy = await bouton.getAttribute('aria-describedby');
+			expect(describedBy, 'la bulle décrit le bouton').toBeTruthy();
+			await expect(page.locator(`[id="${describedBy}"]`)).toContainText(hint);
+			await page.screenshot({ path: capturePath(testInfo, '101-9b-g-bulle-focus') });
+			await page.keyboard.press('Escape');
+			await expect(page.getByText(hint)).toHaveCount(0);
+		} finally {
+			if (txId) await cleanup(ctx, txId, importId);
+			await disposeContextSafe(ctx);
 		}
 	});
 });

@@ -609,6 +609,10 @@ export interface DesignatedAccounts {
 	roundTo5Centimes?: boolean;
 	/** Story 56-4 — le compte de TVA due (l'icône « Grand livre » de la facturation). */
 	defaultVatPayableAccountId?: number | null;
+	/** Story 101-9b — le compte de pertes sur créances (la perte du rapprochement). */
+	defaultBadDebtAccountId?: number | null;
+	/** Story 101-9a/9b — le seuil de l'écart porté au compte d'arrondi. */
+	differenceRoundingThreshold?: string;
 }
 
 /**
@@ -630,6 +634,8 @@ export async function setDesignatedAccountsViaApi(
 			defaultBankFeesAccountId: settings.defaultBankFeesAccountId ?? null,
 			roundTo5Centimes: settings.roundTo5Centimes,
 			defaultVatPayableAccountId: settings.defaultVatPayableAccountId ?? null,
+			defaultBadDebtAccountId: settings.defaultBadDebtAccountId ?? null,
+			differenceRoundingThreshold: settings.differenceRoundingThreshold,
 		};
 		const put = await ctx.put('/api/v1/company/invoice-settings', {
 			data: { ...settings, ...accounts },

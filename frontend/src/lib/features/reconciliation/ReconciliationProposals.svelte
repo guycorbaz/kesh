@@ -537,6 +537,16 @@
 		return `already-booked-warning-${p.bankTransactionId}`;
 	}
 
+	/**
+	 * Story 101-9b (#2050, AC19) — l'identifiant de la bulle de *Régler des factures…*, que le
+	 * bouton nomme en `aria-describedby` tant qu'elle est ouverte. Posé par l'écran : bits-ui
+	 * (2.16) rend ici une description vide et ne pose pas d'identifiant sur le contenu affiché
+	 * (constaté par la spec Playwright) : l'identifiant va à un `<span>` dans la bulle.
+	 */
+	function groupHintId(p: ReconciliationProposal): string {
+		return `group-settlement-hint-${p.bankTransactionId}`;
+	}
+
 	/** Story 43-3 (#823, D1) — *Régler des factures…* : confirmation sur une ligne signalée. */
 	function requestGroup(p: ReconciliationProposal): void {
 		if (isPostedByProvider(p)) return;
@@ -951,7 +961,9 @@
 												title={postedNotice ?? undefined}
 												aria-describedby={postedNotice !== null
 													? warningId(p)
-													: (props['aria-describedby'] as string | undefined)}
+													: props['data-state'] !== 'closed'
+														? groupHintId(p)
+														: undefined}
 												onclick={() => requestGroup(p)}
 												data-testid="group-settlement-button"
 												data-tx-id={p.bankTransactionId}
@@ -961,10 +973,12 @@
 										{/snippet}
 									</Tooltip.Trigger>
 									<Tooltip.Content class="max-w-xs">
-										{i18nMsg(
-											'reconciliation-group-button-hint',
-											'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez.',
-										)}
+										<span id={groupHintId(p)}>
+											{i18nMsg(
+												'reconciliation-group-button-hint',
+												'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez.',
+											)}
+										</span>
 									</Tooltip.Content>
 								</Tooltip.Root>
 							{/if}
