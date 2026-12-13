@@ -1,6 +1,6 @@
 # Correctif : refuser la suppression d'un niveau de rappel dont dépendent des modèles ou des factures (#2071)
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-12, branche `fix/2071-suppression-niveau-rappel`, partie de `origin/main` à `550077842` (v0.26.1). Issue #2071 (P2, `bug`), rattachée à la **v0.27.0** par décision de Guy du 2026-12-12, avec la correction la plus simple : refuser. **Sans migration** (vérifié, § Prémisses). Un code d'erreur neuf : contrat `c`. Remédiée le 2026-12-12 après la passe P1 de validation (0 CRITICAL, 1 HIGH, 6 MEDIUM, 4 LOW).*
 

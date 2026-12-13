@@ -144,6 +144,37 @@ pub async fn update_for_company(
         .ok_or_else(|| DbError::Invariant("niveau de rappel introuvable après update".into()))
 }
 
+/// Ce qui dépend d'un niveau de rappel et en interdit la suppression (fix-2071, #2071).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DunningLevelDependents {
+    /// Modèles `invoice_reminder` propres au niveau ou à un niveau suivant configuré
+    /// (`K <= level_number <= M`), comptés en lignes (une par langue).
+    pub templates: i64,
+    /// Factures `validated`, impayées (suspendues comprises), dont le niveau courant
+    /// `c` vérifie `K <= c < M`.
+    pub invoices: i64,
+}
+
+impl DunningLevelDependents {
+    /// Vrai si au moins un modèle ou une facture dépend du niveau.
+    pub fn any(&self) -> bool {
+        self.templates + self.invoices > 0
+    }
+}
+
+/// Compte ce qui dépend du niveau `level_number` (`K`) avant sa suppression
+/// (fix-2071, #2071), sous la transaction du handler.
+///
+/// STUB du test rouge : rend toujours zéro.
+pub async fn count_dependents_in_tx(
+    _tx: &mut Transaction<'_, MySql>,
+    _company_id: i64,
+    _level_number: i16,
+    _max_level: i64,
+) -> Result<DunningLevelDependents, DbError> {
+    Ok(DunningLevelDependents::default())
+}
+
 /// Supprime un niveau (hard-delete) PUIS renumérote les niveaux suivants pour
 /// préserver la contiguïté (D5). À appeler SOUS sentinel lock.
 ///
