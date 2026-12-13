@@ -1,6 +1,6 @@
 # Story tva4b-6 : Le rapprochement et l'écriture de décompte à l'écran
 
-Status: ready-for-dev
+Status: review
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (numéro d'epic à attribuer, clés provisoires `tva4b-…`),
 story « Comptabiliser et payer » (TVA-4.3) de la conception, refs #397. Fiche écrite le 2026-12-10 en mode non
@@ -323,28 +323,28 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Recontrôle des dépendances** (avant toute ligne) : lire au code livré de tva4b-1, tva4b-2, tva4b-4,
+- [x] **T0 — Recontrôle des dépendances** (avant toute ligne) : lire au code livré de tva4b-1, tva4b-2, tva4b-4,
   tva4b-5 et 84-6b les noms exacts attendus en D-1 à D-6b (candidate `vatLiability`, corps d'acceptation, `kind`
   d'annulation, codes de `failed[]`, genre de justificatif, genre d'écart, `settledVatReturn`, `settlementEntries`,
   motif, clé du motif, helper de période, lecteur de pièce, `VAT_RETURN_DOCUMENT_KIND_LABELS`, `formatRfReference`,
   `periodicity` de `vatLiability.vatReturn`) ; écrire au Change Log les écarts et la ligne lue (`grep -nF`). Un nom
   différent : la fiche suit le code, sans renommer chez la sœur.
-- [ ] **T1 — Tests d'abord** (AC-1 à AC-15, AC-20, AC-21) : écrire les tests Vitest et Rust ci-dessous ; les lancer
+- [x] **T1 — Tests d'abord** (AC-1 à AC-15, AC-20, AC-21) : écrire les tests Vitest et Rust ci-dessous ; les lancer
   rouges sans le code (gate ciblé), consigner le rouge.
-- [ ] **T2 — Serveur : `vatSettlement`** (AC-8, AC-18, AC-19) — *retirée si une sœur l'a déjà livré (T0)*.
-  - [ ] `kesh-db` : `vat_returns::find_settlement_ref_of_entry(executor, company_id, entry_id) -> Option<ReferenceDeDecompte>`
+- [x] **T2 — Serveur : `vatSettlement`** (AC-8, AC-18, AC-19) — *retirée si une sœur l'a déjà livré (T0)*.
+  - [x] `kesh-db` : `vat_returns::find_settlement_ref_of_entry(executor, company_id, entry_id) -> Option<ReferenceDeDecompte>`
     (une requête, `WHERE company_id = ? AND settlement_entry_id = ?`, index `uq_vat_returns_settlement_entry` de tva4b-1),
     dans `repositories/vat_returns.rs` ; le type `ReferenceDeDecompte` et sa conversion depuis une ligne sont ceux de
     tva4b-2 (AC-1), **réemployés** — pas de seconde structure.
-  - [ ] `kesh-api/src/services/ecritures.rs` : champ `decompte_tva` de `DetailEcriture`, lu dans la transaction de
+  - [x] `kesh-api/src/services/ecritures.rs` : champ `decompte_tva` de `DetailEcriture`, lu dans la transaction de
     `detail` (après `piece_source`) ; la garde `get_journal_entry_reads_in_one_transaction` couvre la lecture.
-  - [ ] `routes/journal_entries.rs` : `vat_settlement: Option<…>` (camelCase, la sérialisation de `ReferenceDeDecompte`) ;
+  - [x] `routes/journal_entries.rs` : `vat_settlement: Option<…>` (camelCase, la sérialisation de `ReferenceDeDecompte`) ;
     `docs/api-external.md`.
-  - [ ] Le serveur MCP (`mcp/outils/ecritures.rs`) n'expose pas le champ (C-6-1, écrit).
-- [ ] **T3 — Référence de décompte** (AC-14) : `VatReturnRef`, `vatReturnRefLabel`, `vatReturnHref` (par
+  - [x] Le serveur MCP (`mcp/outils/ecritures.rs`) n'expose pas le champ (C-6-1, écrit).
+- [x] **T3 — Référence de décompte** (AC-14) : `VatReturnRef`, `vatReturnRefLabel`, `vatReturnHref` (par
   `buildVatFormSearch`) et `unsignedAmountString` (C-6-16 ; réemployée si tva4b-5 l'a déjà écrite) dans
   `vat-returns-labels.ts`.
-- [ ] **T4 — Rapprochement** (AC-1 à AC-7) : types (`reconciliation.types.ts` : `CandidateType`, champ `vatLiability` de
+- [x] **T4 — Rapprochement** (AC-1 à AC-7) : types (`reconciliation.types.ts` : `CandidateType`, champ `vatLiability` de
   la candidate, variante d'`AcceptProposalInput`, `vatLiability` d'`AcceptedProposal`, `kind` et `vatLiability` de
   `ReconciliationTransactionResponse` et de `CancelReconciliationResponse`) ; rendu fermé, corps, bilan (relevé de la
   candidate avant `load()`, remise à zéro par `clearBatchReport`) dans `ReconciliationProposals.svelte` ;
@@ -352,25 +352,25 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
   (C-0-16, C-6-14) ; genre de candidate inconnu compté par `selectionHasUnmatched` (C-6-15) ; libellés de
   `failed-proposal-label.ts` (en-tête recompté) ; phrase et toast d'annulation, selon la cible et le sens
   (`CancelReconciliationDialog.svelte`, `reconciliation-cancel.ts`).
-- [ ] **T5 — Fiche d'écriture** (AC-8 à AC-12) : type `vatSettlement` et motif `OWNED_BY_VAT_RETURN`
+- [x] **T5 — Fiche d'écriture** (AC-8 à AC-12) : type `vatSettlement` et motif `OWNED_BY_VAT_RETURN`
   (`journal-entries.types.ts`), `blocker-messages.ts` (repli recopié de tva4b-1), `line-attributes-offer.ts`,
   `form-helpers.ts`, `blocker-messages-keys.test.ts` ; bandeau, lien et bouton *Justificatifs* dans
   `routes/(app)/journal-entries/[id]/+page.svelte` (une instance d'`EntryDocuments` ; le lien du gel de TVA, `:767`,
   passe à `vatReturnHref`, AC-14) ; genre neuf dans
   `reports.types.ts`, `entry-documents.ts` (les six sites de l'AC-11, signature du lecteur) et
   `EntryDocumentsViewer.svelte`.
-- [ ] **T6 — Concordance** (AC-13, AC-20) : `settledVatReturn`, `settlementEntries` et la valeur de `ConcordanceKind`
+- [x] **T6 — Concordance** (AC-13, AC-20) : `settledVatReturn`, `settlementEntries` et la valeur de `ConcordanceKind`
   dans `vat-concordance.types.ts` ; mention, lien et bloc dans `VatConcordanceSection.svelte`.
-- [ ] **T6 bis — Postes ouverts** (AC-21) : `open-items.types.ts`, `open-items.ts`, `open-items-labels.ts`.
-- [ ] **T7 — i18n** (AC-15) : quatre catalogues ; `sitesTotal` relevé par la garde.
-- [ ] **T8 — Manuel FR et `docs/api-external.md`** (AC-16, AC-19), `.tex` seulement.
-- [ ] **T9 — E2E** `frontend/tests/e2e/reconciliation-vat-liability.spec.ts` (ci-dessous) et captures (AC-17).
-- [ ] **T10 — Gates** : par story (`CLAUDE.md` ; consigne du mainteneur « par story : nextest + front + E2E
+- [x] **T6 bis — Postes ouverts** (AC-21) : `open-items.types.ts`, `open-items.ts`, `open-items-labels.ts`.
+- [x] **T7 — i18n** (AC-15) : quatre catalogues ; `sitesTotal` relevé par la garde.
+- [x] **T8 — Manuel FR et `docs/api-external.md`** (AC-16, AC-19), `.tex` seulement.
+- [x] **T9 — E2E** `frontend/tests/e2e/reconciliation-vat-liability.spec.ts` (ci-dessous) et captures (AC-17).
+- [x] **T10 — Gates** : par story (`CLAUDE.md` ; consigne du mainteneur « par story : nextest + front + E2E
   partiel ; gate-ci et E2E complet en fin d'epic ») : `fmt`, `clippy` du workspace, nextest des binaires touchés
   (`kesh-db` touché par T2 : **gate nextest complet**, exception `kesh-db` de `CLAUDE.md`), `npm run check`,
   `lint-i18n-ownership`, `test:unit`, `build`, les specs E2E de la réconciliation, de la fiche, de la TVA et des postes
   ouverts.
-- [ ] **T11 — Notes de version** recopiées à la section ci-dessous ; aucun `CHANGELOG.md`.
+- [x] **T11 — Notes de version** recopiées à la section ci-dessous ; aucun `CHANGELOG.md`.
 - *Ordre conseillé (dérogation de splitting, ci-dessous)* : **6a** = T3, T4, la part rapprochement de T7 à T9 ; **6b** =
   T2, T5, T6, T6 bis, le reste. Deux séries de commits, chacune avec son gate ciblé, une seule revue de code par partie.
 
@@ -669,6 +669,43 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
 - **Q-6-2** — Un remboursement (créance) proposé contre un crédit : libellé « Remboursement du décompte TVA … » ;
   l'intérêt rémunératoire (art. 88 al. 4 LTVA) n'est ni calculé ni affiché (comme l'intérêt moratoire, Q-0-4).
 
+*Choix pris au développement (2026-12-13), sans effet sur une règle métier :*
+
+- **C-6-17** — *(charte d'interface, P1/CO1/CO2, écart à C-6-8)* Le badge « TVA » est la **pastille commune**
+  `StatusBadge`, **ton neutre** (jetons `--color-badge-neutral*`), et non une pastille violette faite à la main : la
+  garde `pastilles-inventory.test.ts` (inventaire clos qui ne fait que raccourcir) refuse toute pastille faite main de
+  plus (rouge au gate frontend, corrigé par `58f909a1e`), et la charte (`main`,
+  PR #2081) n'admet que des jetons sémantiques (CO1) aux sens fixés (CO2), et aucun jeton violet n'existe hors de la
+  palette des graphiques (CO7). Le gris neutre se distingue des badges existants (règle bleu, facture fournisseur
+  ambre), dit « information sans conséquence », et son contraste est tenu par la garde `theme-contrastes` ; l'E2E le
+  vérifie par axe (`color-contrast`). Alternatives : un jeton violet neuf dans `app.css` (un sens de couleur de plus,
+  hors charte) ; le violet brut de Tailwind (CO1). Réversible : une classe.
+- **C-6-18** — `VAT_SETTLEMENT_ACCOUNT_MISSING` réemploie le texte serveur `error-vat-settlement-account-missing`
+  (tva4b-1) ; `VAT_RETURN_NOT_FOUND` réemploie `error-vat-return-not-found`. `VAT_RETURN_NOT_FILED` ne réemploie
+  **pas** `error-vat-return-not-filed` (AC-5 l'envisageait) : ce texte parle de joindre une pièce, faux au
+  rapprochement ; une clé propre `reconciliation-failed-vat-return-not-filed(-generic)` le remplace. Le premier code
+  commun a `details: null` (C-4-22) : sa phrase ne nomme que le **rôle** du compte (« Décompte TVA »), jamais la cible.
+- **C-6-19** — L'écart du bilan (AC-4) est une **seconde phrase** (« Écart de { $gap } laissé au compte de
+  décompte. ») après « Décompte TVA … : paiement rapproché. », plutôt qu'un tiret au milieu de la phrase : quatre
+  langues, une phrase entière chacune. Choisie par le même `switch` (variante neutre « … au compte de la dette de
+  TVA », sans « décompte »).
+- **C-6-20** — La confirmation d'annulation dit « sera passée dans « { $fiscalYear } » » comme les quatre phrases
+  existantes du dialogue, et non « dans l'exercice « … » » (AC-6) : même gabarit pour tous les genres (P3 de la charte).
+- **C-6-21** — Le libellé d'une pièce du dépôt dans la liste des justificatifs : « Pièce du décompte TVA (PDF du
+  portail) — fichier.pdf » — le genre de l'entrée, précisé entre parenthèses par le libellé du genre de pièce de 84-6b
+  (`vatReturnDocumentKindLabel`, une seule table), clé `reports-nav-documents-kind-vat-return-precise`.
+- **C-6-22** — *Modifier les attributs* n'est **jamais** offert sur une écriture de décompte (`isVatSettlementEntry`,
+  `line-attributes-offer.ts`) : son libellé et ses projets sont gardés (garde de propriété), et le serveur refuse
+  aussi tout attribut de TVA (`409 OWNED_BY_VAT_RETURN`, rang 5 bis de `line_attributes.rs`). Sans ce choix, le bouton
+  s'offrait (TVA « ouverte ») pour un refus certain. Limite écrite : la paire d'une comptabilisation annulée, que le
+  serveur refuse de même, se lit `ALREADY_REVERSED` / `IS_A_REVERSAL` et garde le bouton (refus du serveur dans le
+  dialogue).
+- **C-6-23** — `vatSettlement` est **facultatif** au type front (`vatSettlement?: … | null`) bien que toujours servi :
+  un serveur antérieur ne le porte pas, et les fixtures des tests existants restent inchangées. Le serveur le sert
+  toujours (test Rust : la clé présente à `null`). La conversion d'une ligne `vat_returns` en `ReferenceDeDecompte`
+  est **extraite** de `vat_concordance.rs` (`ReferenceDeDecompteBrute`, `COLONNES_DE_LA_REFERENCE`) et partagée avec
+  `vat_returns::find_settlement_ref_of_entry` (DRY, T2) : un seul type, une seule conversion.
+
 ## Notes de version
 
 - **Réconciliation** : le paiement (ou le remboursement) d'un décompte de TVA déposé et comptabilisé est **proposé**
@@ -688,11 +725,110 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
 
 ### Agent Model Used
 
+Agent de développement (skill `bmad-dev-story`, mode non interactif), 2026-12-13.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-84b/e84b6/` : `rouge-6a.log`, `rouge-6b.log` (phase rouge),
+`vert-6a.log`, `vert-cible.log`, `vert-cible2.log`, `badge.log` (Vitest ciblés), `check.log`, `clippy.log`,
+`final.log` (nextest complète), `final/` et `final2/` (gate frontend), `e2e-final/`, `e2e-final2/` (E2E partiel).
+Captures : `kesh-gate-logs/epic-tva/epic-84b/tva4b-6/captures/` (le dossier reçoit aussi celles des autres specs
+du run partiel ; celles de la story : `01-ligne-proposee`, `02-ligne-ecart`, `03-ligne-montant-seul`,
+`04-ligne-remboursement`, `05-bilan`, `06-dialogue-annulation`, `07-fiche-ecriture-de-decompte`,
+`08-justificatifs`, `09-concordance-ecart-autre-periode`, `10-concordance-ecritures-ecartees`,
+`11-poste-ouvert-decompte`).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — lignes lues au code livré, et ce qui en suit.**
+- tva4b-4 (`a1e1f54a8`) : `reconciliation_vat.rs:56-67` (`VatLiabilityKindInput`, seul `vat_return`),
+  `:117-143` (`CandidateVatReturn` avec `periodicity`, C-4-18 ; `vatReturn` **non nul** au serveur — le type front le
+  déclare nullable pour l'Epic 87), `:218-237` (`VatReturnRef`, `VatLiabilityView`, `direction` au sens de la
+  transaction, C-4-21), `:286-292` (`AcceptedVatLiability`), `:354-371` (codes et `details` : `{ vatReturnId }`,
+  `VAT_RETURN_PAID` + `paymentEntryId`, `VAT_RETURN_NOT_FOUND` sans `details`), `:484-491`
+  (`VAT_LIABILITY_NO_LONGER_MATCHES` + `{ target, rfReference, amountDue }`), `:505` (`VAT_SETTLEMENT_ACCOUNT_MISSING`,
+  `details: None`) ; `reconciliation.rs:269`, `:648` (champs additifs, omis hors genre). Aucun code neuf de
+  l'annulation (`reconciliation_cancel.rs`). Relevé des codes : `grep -ohE '"[A-Z][A-Z_]{4,}"' reconciliation_vat.rs`
+  → douze littéraux, sept neufs ; `reconciliation.rs` 40 littéraux `error_code:`, inchangé par tva4b-4 → 76 codes.
+  `vat_liabilities.rs:289-290` : un décompte est proposé déposé, montant confirmé non nul, non payé — la
+  comptabilisation n'est **pas** exigée (le manuel le dit).
+- tva4b-2 : `kesh-report/src/documents.rs:67-139` (`vatReturnDocument`, `vatReturnId`, `documentKind`) ;
+  `kesh-core/.../vat_concordance.rs:221` (`SETTLEMENT_ENTRY_OF_OTHER_PERIOD`), `:304-316` (`ReferenceDeDecompte`),
+  `:331-339` (`EcritureDeDecompteExclue`), `:440-442`, `:468` ; clé du genre d'écart et `CONCORDANCE_KIND_LABELS`
+  posés (reprise croisée « readerOf / ConcordanceKind » : faite).
+- tva4b-1 : `kesh-api/src/errors.rs:3562-3565` (clé et texte de `OWNED_BY_VAT_RETURN`, recopiés en repli) ;
+  `kesh-db/src/repositories/journal_entries.rs:3581` (`vatReturn` des postes ouverts) ;
+  `line_attributes.rs:35-43`, `:600-618` (attribut de TVA refusé en 5 bis → C-6-22).
+- tva4b-5 : `vat-returns-labels.ts:250` (`unsignedAmountString`), `:295` (`formatRfReference`), réemployées ;
+  `vat-form-fixtures.ts:86` (`settleVatReturnViaApi`), réemployée ; `rapports-comptables.tex:775` disait « sera
+  proposé » sans renvoi → « est proposé (\S\ref{sec:matching-tva}) ».
+- 84-6b : `downloadVatReturnDocument` déclenche le téléchargement → lecteur `fetchVatReturnDocument(returnId, docId)`
+  écrit (D-6b), l'URL partagée ; `vat-return-documents.ts:29` (`VAT_RETURN_DOCUMENT_KIND_LABELS`) lu par
+  `vatReturnDocumentKindLabel`.
+- Charte d'interface (`main`, PR #2081) lue : P1/CO1/CO2 → badge par `StatusBadge` neutre (C-6-17, écart à C-6-8).
+  **Écarts laissés** (écrans touchés, non mis en entier sur la charte) : `/reconciliation` (NA4, CO1/CO3, BO5, TA4 —
+  lignes `/reconciliation` du fichier des écarts), fiche d'écriture (TE3, EP1 : en-tête de fiche à créer), section
+  *Concordance* (TA1, tableau fait main comme la liste existante), postes ouverts (CO1, TA1). Les éléments neufs
+  emploient les composants existants (`StatusBadge`, `Button`, `EntryLink`, `LINK_CLASS`) ; le tableau neuf de la
+  concordance porte `scope="col"` (TA3).
+- Registre : C-0-16, C-0-17, C-0-18 respectés.
+
+**Implémenté.** Les AC-1 à AC-21. Serveur : `vat_returns::find_settlement_ref_of_entry` (conversion partagée avec la
+concordance, C-6-23), `DetailEcriture::decompte_tva`, `vatSettlement` du détail, MCP inchangé. Écran : module
+`vat-liability-label.ts` (un `switch` par cible, variante neutre), ligne, corps, bilan, refus, annulation, genre de
+candidate inconnu non acceptable ; fiche (bandeau, lien, *Justificatifs*, motif, *Modifier les attributs* jamais
+offert — C-6-22) ; justificatifs (lecteur par le justificatif, PDF du portail d'office) ; concordance (lien, bloc) ;
+postes ouverts. i18n : 51 clés neuves × 4 locales ; `sitesTotal` 5315 → **5374**, `CANDIDATES_ATTENDUES`
+245 → **249** (`conforme` 222), `CLES_RELEVEES` 533 → **534**, relevés par les gardes. Manuel FR (trois `.tex`, aucun
+PDF), `docs/api-external.md`.
+
+**Gates réellement exécutés** (dernier commit de code `a0173be7f` ; le Rust n'a plus changé après `9123f689d`).
+- Phase rouge : `rouge-6a.log` — 27 rouges sur 395 tests (6 fichiers ; `vat-liability-label.test.ts` sans module) ;
+  `rouge-6b.log` — 17 rouges sur 283 (13 fichiers). ⚠️ `vat-returns-labels.ts` (T3) écrit avant son test : ses tests
+  sont passés verts d'emblée.
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy.log`).
+- nextest complète (place 2, `final.log`) : **9015 passés, 29 ignorés**, 0 échec (dont
+  `detail_porte_le_decompte_de_l_ecriture_de_decompte`, `get_journal_entry_reads_in_one_transaction`).
+- Gate frontend `front.sh 6 final2` : `check` 0 erreur (31 avertissements préexistants), `lint-i18n-ownership` vert,
+  `test:unit` **514 fichiers, 9114 tests verts**, `build` vert. (Premier passage `final/` : 1 rouge,
+  `pastilles-inventory.test.ts` — badge fait main ; corrigé par `58f909a1e`.)
+- E2E partiel (place 2, port 3876) : `e2e-final`, 12 specs (réconciliation, annulation, fournisseur, comptabilisation
+  et pièces du décompte, concordance, écritures, gels, attributs, postes ouverts, justificatifs) : **62 passés,
+  1 échec, 6 ignorés** — l'échec, le second test de la spec neuve (réglages TVA reposés → `409`), corrigé par
+  `a0173be7f` ; `e2e-final2` : `reconciliation-vat-liability` **2 passés**.
+
+**Mutations.** Aucune mutation isolée n'a été jouée après le vert. La phase rouge, sur le code sans les branches
+neuves, vaut pour les mutations « branche absente » de la fiche (corps `vat_liability`, genre inconnu non compté,
+motif `OWNED_BY_VAT_RETURN`, lecteur sans `vatReturnId`, `noCheckboxLabel`, bloc, phrases neutres) : chacun de ces
+tests était rouge. Non jouées : filtre `company_id` retiré (couvert par l'assertion `b_id` du test Rust), lecture
+hors transaction (garde lexicale verte), signe et `null`/`"0.00"` de l'écart (cas (c), non mutés).
+
+**Écart de méthode.** Les tests neufs de `vat-returns-labels.test.ts`, `CancelReconciliationDialog.test.ts` et
+`reconciliation-cancel.test.ts` ont été ajoutés en fin de fichier par la ligne de commande, non par l'outil
+d'édition : contenu relu et vert, signalé.
+
 ### File List
+
+- `crates/kesh-db/src/repositories/vat_concordance.rs`, `crates/kesh-db/src/repositories/vat_returns.rs`
+- `crates/kesh-api/src/services/ecritures.rs`, `crates/kesh-api/src/routes/journal_entries.rs`,
+  `crates/kesh-api/src/mcp/outils/ecritures.rs`, `crates/kesh-api/tests/vat_return_settlement_e2e.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `vat-liability-label.ts` et `.test.ts` (neufs),
+  `ReconciliationProposals.svelte`, `CancelReconciliationDialog.svelte`, `failed-proposal-label.ts`,
+  `reconciliation-cancel.ts`, `reconciliation.types.ts` et leurs tests
+- `frontend/src/lib/features/journal-entries/` : `journal-entries.types.ts`, `blocker-messages.ts`,
+  `line-attributes-offer.ts`, `form-helpers.ts` et leurs tests (`blocker-messages-keys.test.ts` compris)
+- `frontend/src/lib/features/reports/` : `reports.types.ts`, `entry-documents.ts`, `EntryDocumentsViewer.svelte` et
+  leurs tests
+- `frontend/src/lib/features/vat-form/` : `vat-concordance.types.ts`, `VatConcordanceSection.svelte` et son test
+- `frontend/src/lib/features/vat-returns/` : `vat-returns-labels.ts` et son test, `vat-return-documents.api.ts`
+- `frontend/src/lib/features/open-items/` : `open-items.types.ts`, `open-items.ts`, `open-items-labels.ts` et leurs
+  tests
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`, `journal-entry-page.test.ts`
+- `frontend/src/lib/shared/` : `i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`, `i18n-un-repli-par-cle.test.ts`
+- `frontend/tests/e2e/reconciliation-vat-liability.spec.ts` (neuf)
+- `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,rapports-comptables,ecritures-comptables}.tex`
+- cette fiche
 
 ## Change Log
 
@@ -818,3 +954,14 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
   - **Splitting** : pas de signal (0 MEDIUM) ; la recommandation 6a/6b reste écrite.
   - **Grep des valeurs** : `{cible}`, `\$period`, `periodicity`, `n° { $id }`, `8,1`, `la dette de TVA` ; restes
     légitimes : « année / n » aux Change Log des passes passées.
+- 2026-12-13 — **Développement** (statut `review`). Étape 0 au code livré de tva4b-1, 2, 4, 5 et 84-6b (lignes citées
+  au Dev Agent Record) ; écarts à la fiche, suivant le code ou la charte : badge « TVA » par `StatusBadge` neutre et non
+  violet (C-6-17, charte CO1 et inventaire clos des pastilles) ; `VAT_RETURN_NOT_FILED` sans réemploi de
+  `error-vat-return-not-filed` (texte faux au rapprochement, C-6-18) ; écart du bilan en seconde phrase (C-6-19) ;
+  confirmation « passée dans « … » » comme les autres genres (C-6-20) ; libellé précisé d'une pièce (C-6-21) ;
+  *Modifier les attributs* jamais offert sur l'écriture de décompte (C-6-22, site non prévu par la fiche) ;
+  conversion de la référence de décompte extraite et partagée, `vatSettlement` facultatif au type front (C-6-23) ;
+  phrases neutres de l'écart et du bilan : « compte de la dette de TVA » (la phrase de la fiche nommait le « compte
+  de décompte », qui contient « décompte » et rougissait le test (i)) ; un décompte est proposé sans être comptabilisé
+  (`vat_liabilities.rs:289-290`), le manuel le dit. Commits `702f838f5`, `9123f689d`, `dfa45a1ee`, `58f909a1e`,
+  `a0173be7f`.
