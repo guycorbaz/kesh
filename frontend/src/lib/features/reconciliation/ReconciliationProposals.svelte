@@ -141,7 +141,7 @@
 	} from '$lib/features/vat-returns/vat-returns-labels';
 	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
-	import { STATUS_TONE_CLASSES } from '$lib/components/ui/status-badge/tones';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 
 	type Props = {
 		bankAccountId: number;
@@ -1033,12 +1033,11 @@
 									{@const due = formatAmountString(unsignedAmountString(vl.amountDue))}
 									{@const ecart = vatLiabilityGapOf(vl.amountGap)}
 									{@const parts = ph.linksToVatReturn ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
-									<span
-										class="mr-1 inline-block rounded px-2 py-0.5 text-xs font-semibold {STATUS_TONE_CLASSES.neutral}"
+									<StatusBadge
+										tone="neutral"
+										label={i18nMsg('reconciliation-vat-liability-badge', 'TVA')}
 										data-testid="candidate-vat-liability-badge"
-									>
-										{i18nMsg('reconciliation-vat-liability-badge', 'TVA')}
-									</span>
+									/>
 									<span
 										data-testid="candidate-top-1"
 										data-candidate-type="vat_liability"
