@@ -1466,8 +1466,11 @@ fn lit_le_journal(texte: &str) -> bool {
 }
 
 /// AC 5 (#1982) — inventaire des sites NON résolus : en production, dans
-/// `crates/kesh-api/src`, seuls `routes/audit_log.rs` et `exports/global.rs`
-/// lisent le journal d'audit ; la route de l'export vit dans le bloc
+/// `crates/kesh-api/src`, seuls `routes/audit_log.rs`, `exports/global.rs` et
+/// `routes/auth.rs` lisent le journal d'audit (le nom du test garde « deux » :
+/// des fiches le citent). `routes/auth.rs` est admis parce que sa lecture
+/// (`exists_recent_for_user`) ne rend qu'un booléen d'existence, pour
+/// l'utilisateur lui-même, et n'expose rien du journal ; la route de l'export vit dans le bloc
 /// `comptable_routes`. Le détecteur part du symptôme (toute lecture de la
 /// table ou du dépôt), non d'une liste de fonctions. Mutation M8.
 #[test]
@@ -1490,7 +1493,7 @@ fn seuls_deux_fichiers_lisent_le_journal_en_production() {
         }
     }
     lecteurs.sort();
-    // Sonde positive : les deux lecteurs connus sont bien trouvés.
+    // Sonde positive : les lecteurs connus sont bien trouvés.
     assert!(
         lecteurs.contains(&"routes/audit_log.rs".to_string()),
         "{lecteurs:?}"
@@ -1499,13 +1502,20 @@ fn seuls_deux_fichiers_lisent_le_journal_en_production() {
         lecteurs.contains(&"exports/global.rs".to_string()),
         "{lecteurs:?}"
     );
+    assert!(
+        lecteurs.contains(&"routes/auth.rs".to_string()),
+        "{lecteurs:?}"
+    );
+    // `routes/auth.rs` : lecture d'existence seule (booléen, pour l'utilisateur
+    // lui-même, limite de la trace de connexion marquée), rien n'est exposé.
     assert_eq!(
         lecteurs,
         vec![
             "exports/global.rs".to_string(),
-            "routes/audit_log.rs".to_string()
+            "routes/audit_log.rs".to_string(),
+            "routes/auth.rs".to_string()
         ],
-        "un lecteur du journal d'audit hors des deux fichiers connus"
+        "un lecteur du journal d'audit hors des trois fichiers connus"
     );
 
     // L'archive n'a qu'un appelant : le handler gardé (`routes/exports.rs`).
