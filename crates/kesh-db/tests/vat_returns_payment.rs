@@ -494,6 +494,35 @@ fn t10_sonde_negative_formes_larges() {
     );
 }
 
+/// Story tva4b-7 (solde, entrée 11 du relevé de la dette ; revue de code P4 de tva4b-3, L1 et
+/// L3) — deux formes que le détecteur laissait passer : un `UPDATE … JOIN` dont le `SET` tombe
+/// au-delà d'une fenêtre fixe (la cible se cherche jusqu'à la fonction suivante), et un
+/// `INSERT` dont la clause `ON DUPLICATE KEY UPDATE` est écrite dans un littéral distinct (la
+/// clause se suit au-delà du premier guillemet, sans franchir la fonction suivante).
+#[test]
+fn t10_sonde_negative_statements_longs_et_litteraux_suivants() {
+    let jointure = (0..12)
+        .map(|k| format!("AND d.colonne_de_jointure_{k} = r.colonne_de_jointure_{k} "))
+        .collect::<String>();
+    let factice = (
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/factice.rs"),
+        format!(
+            "fn jointure_longue() {{ sqlx::query(\"UPDATE vat_returns r JOIN vat_return_documents d ON d.vat_return_id = r.id {jointure}SET r.amount_due = ? WHERE r.id = ?\") }}\n\
+             fn jointure_longue_sans_colonne() {{ sqlx::query(\"UPDATE vat_returns r JOIN vat_return_documents d ON d.vat_return_id = r.id {jointure}SET r.status = ? WHERE r.id = ?\") }}\n\
+             fn doublon_litteral_suivant() {{ let mut qb = QueryBuilder::new(\"INSERT INTO vat_returns (id, status) VALUES (?, ?) \"); qb.push(\"ON DUPLICATE KEY UPDATE rf_reference = VALUES(rf_reference)\"); }}\n\
+             fn doublon_litteral_sans_colonne() {{ let mut qb = QueryBuilder::new(\"INSERT INTO vat_returns (id, status) VALUES (?, ?) \"); qb.push(\"ON DUPLICATE KEY UPDATE status = VALUES(status)\"); }}\n\
+             fn insert_seul() {{ sqlx::query(\"INSERT INTO vat_returns (id, status) VALUES (?, ?)\") }}\n\
+             fn autre_insert() {{ sqlx::query(\"INSERT INTO invoices (id) VALUES (?) ON DUPLICATE KEY UPDATE amount_due = ?\") }}"
+        ),
+    );
+    let fonctions: Vec<String> = ecrivains(&[factice]).into_iter().map(|(_, f)| f).collect();
+    assert_eq!(
+        fonctions,
+        vec!["doublon_litteral_suivant", "jointure_longue"],
+        "le SET lointain et la clause d'un littéral suivant sont relevés, sans franchir la fonction suivante"
+    );
+}
+
 #[test]
 fn t10_set_payment_ne_nomme_aucune_colonne_figee() {
     let texte = std::fs::read_to_string(

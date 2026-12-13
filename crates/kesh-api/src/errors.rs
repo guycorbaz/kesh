@@ -9906,6 +9906,47 @@ mod tests {
         assert_eq!(messages.len(), 3, "un message par route : {messages:?}");
     }
 
+    /// Story tva4b-7 (solde, entrée 13 du relevé de la dette) — comptabiliser une version
+    /// rouverte ou remplacée, qui **a été** déposée, ne dit pas « n’est pas déposé » : le
+    /// message suit le statut ; code, statut HTTP et `details` inchangés.
+    #[tokio::test]
+    async fn non_depose_comptabilisation_dit_le_statut() {
+        use kesh_core::accounting::vat_returns::VatReturnStatus as S;
+        let cas = [
+            (S::Draft, "n’est pas déposé"),
+            (S::Reopened, "rouvert"),
+            (S::Superseded, "remplacé"),
+        ];
+        let mut messages = std::collections::BTreeSet::new();
+        for (statut, attendu) in cas {
+            let (s, b) = response_body(
+                AppError::VatReturnNotFiled {
+                    vat_return_id: 7,
+                    status: statut.as_str(),
+                    route: RouteNonDepose::Comptabilisation,
+                }
+                .into_response(),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CONFLICT);
+            assert_eq!(b["error"]["code"], "VAT_RETURN_NOT_FILED");
+            assert_eq!(
+                b["error"]["details"],
+                serde_json::json!({ "vatReturnId": 7, "status": statut.as_str() })
+            );
+            let message = b["error"]["message"].as_str().unwrap().to_string();
+            assert!(message.contains(attendu), "{statut:?} : {message}");
+            if statut != S::Draft {
+                assert!(
+                    !message.contains("n’est pas déposé"),
+                    "{statut:?} a été déposé : {message}"
+                );
+            }
+            messages.insert(message);
+        }
+        assert_eq!(messages.len(), 3, "un message par statut : {messages:?}");
+    }
+
     /// Story 84-1 (AC-7) — le bras générique de `DbError::VatReturnRefused` :
     /// `409`, le code du refus et ses `details` de base, par refus.
     #[tokio::test]
