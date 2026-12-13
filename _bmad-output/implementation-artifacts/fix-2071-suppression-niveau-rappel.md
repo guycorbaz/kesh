@@ -1,6 +1,6 @@
 # Correctif : refuser la suppression d'un niveau de rappel dont dépendent des modèles ou des factures (#2071)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-12, branche `fix/2071-suppression-niveau-rappel`, partie de `origin/main` à `550077842` (v0.26.1). Issue #2071 (P2, `bug`), rattachée à la **v0.27.0** par décision de Guy du 2026-12-12, avec la correction la plus simple : refuser. **Sans migration** (vérifié, § Prémisses). Un code d'erreur neuf : contrat `c`. Remédiée le 2026-12-12 après la passe P1 de validation (0 CRITICAL, 1 HIGH, 6 MEDIUM, 4 LOW).*
 
@@ -173,3 +173,84 @@ Base de démonstration, thème clair, captures hors dépôt dans `kesh-gate-logs
 - 2026-12-12 : remédiation de la passe P1 de validation (Opus 5.5, 0 CRITICAL, 1 HIGH, 6 MEDIUM, 4 LOW ; rapport `kesh-gate-logs/fix2071/validation-P1.md`). Décisions inscrites : Q1 et Q3 (Guy), Q2 et Q4 (orchestrateur), Q5 (Guy, en cours de remédiation : `K <= c < M`) ; toutes closes. Traitement : **H1** Q4 retournée, manuel écrit par cette story dans `main`, texte et recoupement 77-19b aux § Tâche « manuel » et Recoupements ; **M1** prouvé au code (`invoice_settlements_write.rs:1234-1235`, `grouped_settlements.rs:1973-1974`) : angle mort assumé, phrase fausse retirée ; **M2** contrôle de version explicite dans la route avant le comptage, AC6 et mutation (i) ; **M3** mutations (g) et (h) équivalentes remplacées par (g) après commit et (h) audit hors transaction ; **M4** OpenAPI retirée (inexistante), ligne au tableau des erreurs du guide ; **M5** conseil d'annuler un rappel retiré, geste réel dit (R1293) ; **M6** tranché par Q5, borne en une ligne de SQL, AC3-M, mutation (k) ; **L1** borne `<= M` sur les modèles (AC2-bis, mutation (j)) ; **L2** pas de bouton *Fermer*, *Supprimer* désactivé en état refusé (AC10) ; **L3** message « de ce niveau et des suivants », conséquence (texte perdu) et issue plus douce au manuel (R1292) ; **L4** non codé, écrit aux angles morts, formulation « vérifiez les modèles d'e-mail des niveaux suivants » (R1290). Marqueurs R1286 à R1297 employés, R1298 et R1299 libres (recomptés : aucun `>= R1286` ailleurs). Tendance des findings : 0/1/6/4 à la passe P1 ; passe P2 à lancer sur Sonnet (modèle différent d'Opus). Aucun code ni `.tex` écrit.
 - 2026-12-12 : remédiation de la passe P2 de validation (Sonnet 5.5, 0 CRITICAL, 0 HIGH, 2 MEDIUM, 8 LOW ; rapport `kesh-gate-logs/fix2071/validation-P2.md` ; les onze constats de la P1 fermés). Traitement : **M1** lu au code (`invoice_email.rs:1233`, 1365-1368, 709-715) : la fenêtre est la durée d'un envoi de rappels, lot compris ; effet sur les frais et les écritures vérifié, **nul** (`fee_amount` et `level_number` viennent de la même liste figée ; aucune écriture comptable) ; Prémisse 10, Angles morts et R1290 réécrits, non codé (règle du 2026-12-04) ; **M2** jeu d'essai à historique complet (1, 2, 3), AC3, AC3-M, AC4 reprises, mutation (l) `MAX` contre filtre par ligne ; **L1** `count_for_company` lit par le pool, sûr sous la sentinelle (créer, modifier, supprimer la prennent), dit tel quel ; **L2** liste `\item`, un marqueur par `\item`, contrôle PDF aplati ; **L3** R1292 : « si ce niveau n'a pas de modèle propre » ; **L4** état « refusé » remis à zéro à chaque affectation de `confirmDelete`, AC10 ; **L5** compteurs non nuls seulement, formes « modèle(s) », deux clés ; **L6** `sitesTotal`, un repli par clé et `lint-i18n-ownership` nommés à la tâche 5 ; **L7** texte exact à reprendre par la 77-19b écrit aux Recoupements, déclaration par l'orchestrateur avant la fusion ; **L8** cinq sites de commentaires listés (quatre corrigés par la story, celui de la migration `20260715000001` reste faux, P8). Divers : AC9 avant AC10, dossier des deux fichiers de règlement. Tendance des findings : 0/1/6/4 (P1), 0/0/2/8 (P2). Boucle à clore sur une passe ciblée (lentille : ACs et concurrence, sur le seul commit de cette remédiation, texte seul), modèle autre que Sonnet.
 - 2026-12-12 : **validation terminée en 3 passes** (P3 Haiku ciblée, rapport `kesh-gate-logs/fix2071/validation-P3.md`, 0/0/0/5). Tendance : P1 Opus 0/1/6/4 → P2 Sonnet 0/0/2/8 → P3 Haiku ciblée 0/0/0/5 ; modèles Opus, Sonnet, Haiku. Les cinq LOW de la P3, de texte seul, sont corrigés sans passe de plus : L-a (manuel R1287 : « la ou les causes, avec leur nombre »), L-b (AC7 : nombre non nul), L-c (plage « R1286 à R1290 et R1292 à R1295 », R1291 hors sous-liste admin, aux deux endroits), L-d (citations `dunning_levels.rs:7` et `dunning_level.rs:6`), L-e (plus haut marqueur employé dans `main` : R1218 ; R1260-R1268 réservés par des branches en cours). Aucun reclassement. Statut `ready-for-dev`.
+- 2026-12-13 : développement (`bmad-dev-story`, Opus 5.5) : tests rouges `48a918b38`, correctif vert `d5d736a19`, manuels et guide de l'API `524f88151` ; quinze mutations jouées, toutes tuées ; recette visuelle prise. Statut `review`. Gate complet et E2E complet non joués ici (serveur d'exécution).
+
+## Dev Agent Record
+
+### Agent Model Used
+
+Claude Opus 5.5 (`claude-opus-5-5`), 2026-12-13.
+
+### Avancement des tâches (la fiche n'a pas de cases à cocher)
+
+1. Tests rouges — **fait** (`48a918b38`).
+2. Dépôt `count_dependents_in_tx` + `DunningLevelDependents` (`any()`) — **fait**.
+3. Erreur `AppError::DunningLevelInUse`, 409, `details` camelCase, clé `error-dunning-level-in-use` ×4 — **fait**.
+4. Route : version explicite, `M` par `count_for_company` (pool), comptage, refus sans écriture, puis `delete_and_renumber` — **fait**.
+5. Écran : branche `DUNNING_LEVEL_IN_USE`, panneau conservé, *Supprimer* désactivé, état lié au niveau (`openDelete`, `closeDelete`), clés `dunning-delete-blocked-templates` / `-invoices` ×4, `sitesTotal` 4315 → 4317 — **fait**.
+6. `docs/api-external.md` : ligne `409 DUNNING_LEVEL_IN_USE` voisine de `DUNNING_FEE_ACCOUNT_REQUIRED` — **fait**.
+7. Manuels FR (`.tex` seulement) : R1286 à R1297 posés (R1296, sous-liste R1286-R1290 et R1292-R1295, R1297, R1291 au manuel utilisateur) — **fait**.
+8. Gates : gate ciblé fait (ci-dessous) ; **gate complet et E2E complet non joués ici** (serveur d'exécution, consigne de l'orchestrateur) ; `kesh_version_min_required` non touché, aucune migration.
+
+### Tests
+
+- **Rouges** (code d'avant, bouchon `count_dependents_in_tx` à zéro ; journal `kesh-gate-logs/fix2071/rouge.log`) : 11 tests Rust sur 35 du périmètre — 8 de `dunning_config_e2e` (AC1 à AC6), 3 de `dunning_levels_repository`. ⚠️ Le rouge de `delete_without_dependents_renumbers` (AC5, garde de non-régression) venait d'un défaut **du test** (lecture de `details_json`, `LONGTEXT … utf8mb4_bin`, en `String` au lieu d'octets), corrigé avant le commit rouge ; ce test n'a pas été rejoué sur le code d'avant. Vitest (`kesh-gate-logs/fix2071/vitest-rouge.log`, page d'origine remise un instant par `git stash`) : 6 rouges sur 6, dont 4 de comportement et 2 (« autre échec », « suppression réussie ») faute du `data-testid` du bouton.
+- **Verts** (`kesh-gate-logs/fix2071/vert.log`) : `cargo nextest` des binaires `dunning_levels_repository`, `dunning_config_e2e`, `textes_coherents` et du paquet `kesh-i18n` : 128 tests, 128 verts. Ligne de base de la campagne de mutations : 35 / 35 verts. Vitest : `settings/dunning/` 50 / 50 ; `i18n-keys.test.ts` vert à 4317 (rouge d'abord : `expected 4317 to be 4315`) ; `i18n-un-repli-par-cle.test.ts` vert (rejoué seul avec `--testTimeout=60000` : la première fois, il a dépassé 5 s sous la charge de la station, sans rapport avec le code).
+- **Gate ciblé** : `cargo fmt --all -- --check` vert ; `cargo clippy -p kesh-db -p kesh-api --all-targets -- -D warnings` vert ; `npm run lint-i18n-ownership` PASS ; `npm run check` 0 erreur (30 avertissements préexistants, aucun dans `settings/dunning`) ; `npm run build` vert. Gate complet au push : à jouer sur le serveur d'exécution.
+
+### Mutations (journaux `kesh-gate-logs/fix2071/mutations/`, pilote `mutate.py` et `run.sh`)
+
+Chaque mutation : motif vérifié unique, appliquée, compilée, jouée, restaurée par `git checkout --` puis `touch` (contrôle `git diff` vide après chacune). **15 jouées, 15 tuées** :
+
+| Mutation | Tests rouges |
+|---|---|
+| (a) modèles `>= K` → `= K` | `delete_refused_by_later_level_template`, `delete_ignores_template_of_unconfigured_level`, `count_dependents_counts_reminder_templates_in_range` |
+| (b1) factures `>= K` → `> K` | AC3, AC3-M, AC4, AC6, `count_dependents_matches_current_level`, `count_dependents_isolated_by_company` |
+| (b2) factures `>= K` → `= K` | AC3, AC3-M, `count_dependents_matches_current_level` |
+| (c) sans `cancelled_at IS NULL` | AC3-M, AC4, `count_dependents_matches_current_level` |
+| (d1) sans `paid_at IS NULL` | AC4 |
+| (d2) sans `status = 'validated'` | AC4 |
+| (e1) modèles sans `company_id` | AC2, AC2-bis, AC5, `count_dependents_isolated_by_company` |
+| (e2) factures sans `company_id` | AC3, AC3-M, AC5, `count_dependents_isolated_by_company` |
+| (f) sans `template_type = 'invoice_reminder'` | `count_dependents_counts_reminder_templates_in_range` (modèle `invoice_send` de niveau 2, donnée forgée : l'API ne l'écrit qu'au niveau 0) |
+| (g) contrôle après le `commit` | AC1, AC3, AC4, AC6 |
+| (h) audit du refus sur le pool, hors transaction | AC1 |
+| (i) comptage avant la version | AC6 |
+| (j) modèles sans `<= M` | AC2-bis, `count_dependents_counts_reminder_templates_in_range` |
+| (k) factures sans `t.cur < ?` | AC3-M (seul test de bout en bout), `count_dependents_matches_current_level` (même règle, côté dépôt) |
+| (l) `MAX`/`GROUP BY` → filtre par ligne | AC3-M, `count_dependents_matches_current_level` |
+
+### Recette visuelle
+
+Base jetable `kesh_f2071` (préréglage `with-company` de `/_test/seed`, niveaux amorcés par l'écran, modèle et facture de démonstration insérés en SQL), thème clair, captures dans `kesh-gate-logs/fix2071/captures/` : `1-liste-trois-niveaux.png`, `2-panneau-ordinaire.png`, `3a-refus-modele.png` (« Modèle(s) d'e-mail en cause : 1. », *Supprimer* grisé), `3b-refus-facture.png` (« Facture(s) impayée(s) en cause : 1. »), `4-dernier-niveau-supprime.png` (deux niveaux, toast). Script hors dépôt : `kesh-gate-logs/fix2071/captures.cjs`, lancé par `recette.sh` (backend sur le port 3071, arrêté par PID). Sur les captures pleine page, l'en-tête fixe se superpose au haut de la page (artefact de la capture, non du correctif).
+
+### Manuel
+
+`make admin user` dans une copie hors dépôt (`kesh-gate-logs/fix2071/manual-build/`), PDF aplati (`pdftotext … | tr '\n' ' ' | tr -s ' '`) : la réserve de l.338, les huit puces de *Supprimer un niveau*, « Sa suppression n'est jamais refusée pour cette raison. » et la règle R1291 du manuel utilisateur s'y lisent, sans phrase collée. « Restaurer le défaut » existe bien à l'écran des modèles (`email-templates/+page.svelte:389`) et supprime la ligne (`email_templates.rs:409`) : la phrase du message ne promet que ce qui existe. Aucun PDF commité. Les PDF du dépôt portent encore l'ancien texte (« Sa suppression, elle, n'est jamais refusée ») jusqu'à leur régénération à la release.
+
+### Completion Notes
+
+- Fixture partagée `kesh_db::test_fixtures::seed_reminded_invoice` (facture validée, contact, écriture, exercice au besoin, rappels `(niveau, annulé)`), employée par les tests du dépôt et de bout en bout (DRY).
+- Grep du symptôme fait (`delete_and_renumber`, « jamais refusée », `hard-delete`, `snapshots`, « supprimer des niveaux », `renumérot`) : les quatre commentaires de la Dev Note L8 corrigés ; reste faux, volontairement, celui de la migration `20260715000001` (P8) ; la doc `frontend/src/lib/features/dunning/dunning.api.ts:7` (« suppression = hard-delete + renumérotation ») reste vraie et n'a pas été touchée ; un commentaire de test (`delete_fee_level_without_account_accepted`) borné à sa cause.
+- Écritures faites par des outils, déclarées : `cargo fmt --all` (fichiers Rust touchés), `cp -al` de `node_modules` depuis le dépôt principal, `git stash` / `git stash pop` de la page pour le rouge vitest, `mutate.py` (mutations, toutes restaurées), base `kesh_f2071` créée, migrée et amorcée puis réamorcée par `/_test/seed`.
+- Aucune décision de la fiche rouverte.
+
+### File List
+
+- `crates/kesh-db/src/repositories/dunning_levels.rs`
+- `crates/kesh-db/src/entities/dunning_level.rs`
+- `crates/kesh-db/src/backup.rs`
+- `crates/kesh-db/src/test_fixtures.rs`
+- `crates/kesh-db/tests/dunning_levels_repository.rs`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/routes/dunning_levels.rs`
+- `crates/kesh-api/tests/dunning_config_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/routes/(app)/settings/dunning/+page.svelte`
+- `frontend/src/routes/(app)/settings/dunning/dunning-delete-page.test.ts` (nouveau)
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/premier-demarrage.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `_bmad-output/implementation-artifacts/fix-2071-suppression-niveau-rappel.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
