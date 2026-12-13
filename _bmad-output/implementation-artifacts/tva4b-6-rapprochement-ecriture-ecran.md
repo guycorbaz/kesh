@@ -728,13 +728,23 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
 - **C-6-27** — *(M3)* Au montant seul, deux phrases : référence confirmée non retrouvée (la phrase d'origine) ; aucune
   référence confirmée (`rfReference: null`, toujours le cas d'un remboursement) — « Proposé d'après le montant :
   aucune référence RF n'a été confirmée. », neutre (aucun « décompte »).
+- **C-6-28** — *(revue de code P2, M1 ; décision de l'orchestrateur ; amende C-6-26)* L'avertissement de Q-0-5 ne
+  paraît que si *Comptabiliser* est ouvert à **cette version** : un seul champ servi par le serveur,
+  `settlementPending` (`VatReturnRecord::settlement_pending` : statut `filed`, méthode effective, `settlement_entry_id`
+  nul — les conditions de `controler_l_etat`, sans ses refus), sur la candidate (`vatLiability.vatReturn`, il
+  **remplace** `settled`, servi depuis la P1 seulement, jamais publié) et sur le détail du décompte (`GET
+  /vat-returns/{id}`) ; les deux écrans le lisent (`=== true`). Une version rouverte, remplacée ou de méthode non servie
+  reste proposée, sans avertissement (Q-0-5 tenu : jamais un refus). Le lien du panneau n'est montré qu'à un rôle qui
+  écrit (L1, NA4) ; la ligne prend le ton d'attention du panneau (L2, CO2). Alternative : relire statut et méthode à
+  l'écran (deux règles à tenir égales). Réversible : champ additif.
 
 ## Notes de version
 
 - **Réconciliation** : le paiement (ou le remboursement) d'un décompte de TVA déposé est **proposé** par sa référence
   RF et son montant confirmés (ou, à défaut de référence retrouvée ou confirmée, par le montant seul, ce que la ligne
-  dit) ; un décompte pas encore comptabilisé est proposé aussi, avec un avertissement et un lien vers
-  *Comptabiliser* (de même sur le panneau de paiement du décompte) ; un écart de montant est signalé dans son sens ;
+  dit) ; un décompte déposé pas encore comptabilisé est proposé aussi, avec un avertissement et un lien vers
+  *Comptabiliser* (de même sur le panneau de paiement du décompte) quand la comptabilisation lui est ouverte (ni
+  rouvert, ni remplacé, méthode effective) ; un écart de montant est signalé dans son sens ;
   l'acceptation et l'annulation passent par les gestes habituels.
 - **Fiche d'écriture** : l'écriture de décompte se reconnaît (« Écriture de décompte de la TVA — période »), mène
   au décompte, dit pourquoi elle ne se modifie pas (sans conseiller d'écriture correctrice), et montre le PDF du
@@ -744,7 +754,8 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
   vers son décompte ; les écritures de décompte écartées de la comparaison sont nommées sous la liste.
 - **Postes ouverts** : une ligne du compte de décompte renvoie à son décompte.
 - **API** : champs additifs `vatSettlement` et `vatSettlementCancelledOf` sur `GET /journal-entries/{id}`, et
-  `vatLiability.vatReturn.settled` sur les propositions de rapprochement ; aucun changement d'un comportement
+  `settlementPending` sur `GET /vat-returns/{id}` et sur `vatLiability.vatReturn` des propositions de
+  rapprochement ; aucun changement d'un comportement
   existant.
 
 ## Dev Agent Record
@@ -892,6 +903,11 @@ Rust sans mutation : 3/3 verts.
 - `frontend/src/lib/shared/` : `i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`, `i18n-un-repli-par-cle.test.ts`
 - `frontend/tests/e2e/reconciliation-vat-liability.spec.ts` (neuf)
 - `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,rapports-comptables,ecritures-comptables}.tex`
+- revues de code P1 et P2 (Q-0-5, `settlementPending`) : `crates/kesh-db/src/entities/vat_return.rs`,
+  `crates/kesh-db/src/repositories/vat_liabilities.rs`, `crates/kesh-reconciliation/src/vat_liability.rs`,
+  `crates/kesh-api/src/routes/reconciliation_vat.rs`, `crates/kesh-api/src/services/depots_tva.rs`,
+  `crates/kesh-api/tests/reconciliation_vat_liability_e2e.rs`, `frontend/src/lib/features/vat-returns/`
+  (`VatReturnPaymentPanel.svelte` et son test, `vat-returns.types.ts`)
 - cette fiche
 
 ## Change Log
