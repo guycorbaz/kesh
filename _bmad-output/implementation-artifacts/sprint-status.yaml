@@ -1,3 +1,4 @@
+# last_updated: 2026-12-13 (72-1 : fiche rédigée, drafted ; validation P1 à lancer ; refs #2083)
 # last_updated: 2026-12-11 (102-1 close et fusionnée dans l'Epic 102 : les quatre stories sont done ; gate d'epic à jouer ; refs #2042)
 # last_updated: 2026-12-10 (Epic 102 ouvert : correctifs v0.26.1, trois stories en backlog, fiches sur leurs branches ; refs #2042, #1924, #1961)
 # last_updated: 2026-12-08 (Epic 95 : 95-5 et 95-2 done, 95-6 et 95-1 au gate, 95-4 solde validée P1 remédiée ; refs #1950, #1951, #1877)
@@ -1484,7 +1485,7 @@ development_status:
   # 2026-12-12 kickoff (décisions de Guy Q1 à Q12 du 2026-12-12, section de lancement dans le fichier d'epic) : six stories, aucune migration, release c proposée v0.27.x ou suivante (à confirmer par Guy).
   epic-72: in-progress
   72-0-reference-qr-typee: done  # 2026-12-13 gate complet vert sur 449a68d2d (gate-ci 7601/0, front 0, E2E 689 passés + 7 KF-029), revue de code terminée en 4 passes, close ; 2026-12-13 développée (tests rouges 7e260e353, correctif 388a5f32f, normalize_iban 0e668335a ; 12/12 mutations tuées ; gate ciblé vert, gate complet et E2E à l'orchestrateur) ; 2026-12-12 validation terminée en 5 passes (P1 Sonnet 0/0/4/8, P2 Opus 0/0/1/8, P3 Sonnet 0/0/2/6, P4 Opus 0/0/0/4, P5 Haiku ciblée 0/0/0/1) ; story zéro : QRR typée (facture 000000 inchangée, relevé 000001) ; lecture de la QRR des factures clients au rapprochement ; #2076 (P2) ; kesh-qrbill, kesh-reconciliation
-  72-1-fiche-compte-client: backlog  # GET /contacts/{id}/account : solde, factures ouvertes, chronologie ; kesh-db, kesh-api ; concordance avec la balance âgée
+  72-1-fiche-compte-client: drafted  # 2026-12-13 fiche rédigée (Opus 5.5), 18 AC, 3 modules (kesh-db, kesh-report, kesh-api), sans migration ; trois questions pour Guy (non-client, frais d une facture payée, QRR) ; prochaine : validation P1 (complète) ; #2083. GET /contacts/{id}/account : solde = ligne de la balance âgée (une seule source), factures ouvertes, chronologie
   72-2-ecran-compte-client: backlog  # page du compte client, charte, liens croisés ; frontend, i18n, manuel ; recette visuelle
   72-3-imputation-repartie: backlog  # imputation pure (CO 86-87, plus anciennes d'abord puis frais) ; dernière facture partielle dans le règlement groupé ; dépend de #2050
   72-4-repartition-au-rapprochement: backlog  # proposition de répartition modifiable, confirmée par l'utilisateur ; frontend reconciliation, manuel
