@@ -249,7 +249,7 @@ pub struct ReconciliationCandidate {
 ///
 /// | rang | candidate |
 /// |---|---|
-/// | 0 | facture qui porte un **signal d'identité** : montant égal au centime, référence liée à son numéro, ou contrepartie liée au nom de son client — quel que soit son score total |
+/// | 0 | facture qui porte un **signal d'identité** : montant égal au centime, référence liée à la facture (sa référence QR, ou son numéro — Story 72-0), ou contrepartie liée au nom de son client — quel que soit son score total |
 /// | 1 | la règle d'affectation (une au plus) |
 /// | 2 | facture **sans aucun signal** |
 ///
@@ -299,7 +299,8 @@ fn invoice_rank(s: &MatchScore) -> u8 {
 }
 
 /// Une facture porte-t-elle un **indice** d'identité hors du montant — une
-/// référence liée à son numéro (ou, pour un fournisseur, à sa référence de
+/// référence liée à la facture — sa référence QR, ou son numéro (Story 72-0,
+/// `kesh_reconciliation::matching`) — (ou, pour un fournisseur, à sa référence de
 /// paiement), une contrepartie liée au nom de son contact ? Lu sur les
 /// **sous-scores**, jamais sur le total : une facture au montant exact a un
 /// total ≥ 0,5 sans aucun indice (Story 30-1b, AC-b5, P3 R11).

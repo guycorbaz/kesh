@@ -69,6 +69,41 @@ fn parse_v04_minimal_extracts_all_transactions() {
     );
 }
 
+/// Story 72-0 (#2076), AC 9 bis — **caractérisation** : une référence QR
+/// (QRR) dans `<CdtrRefInf><Ref>` arrive dans `reference`, d'un bloc ou sous sa
+/// forme imprimée à blancs, et non dans `details`. Les blancs intérieurs ne sont
+/// pas assertés : c'est `kesh_qrbill::validation::read_qrr` qui les retire au
+/// rapprochement. La fixture dérive de `v04_minimal.xml` (aucun fichier neuf :
+/// `camt053_golden.rs` exige une référence pour chaque fixture du dossier).
+#[test]
+fn a_qr_reference_lands_in_reference_with_or_without_blanks() {
+    const QRR: &str = "000000000004200000000001008";
+    let base = String::from_utf8(load("v04_minimal.xml")).expect("UTF-8");
+    // Forme imprimée, littéral figé (`kesh-import` ne dépend d'aucun crate
+    // interne : `kesh_qrbill::pdf::format_qrr` n'y est pas accessible),
+    // entourée de blancs extérieurs.
+    let printed = "\n  00 00000 00004 20000 00000 01008  \n".to_string();
+    for written in [QRR, printed.as_str()] {
+        let xml = base.replace(
+            "<Ref>RF18539007547034</Ref>",
+            &format!("<Ref>{written}</Ref>"),
+        );
+        assert_ne!(xml, base, "la fixture doit porter la QRR");
+        let stmts = parse_camt053(xml.as_bytes()).expect("parse OK");
+        let tx = &stmts[0].transactions[0];
+        let reference = tx.reference.as_deref().expect("référence lue");
+        assert_eq!(reference, reference.trim(), "blancs extérieurs rognés");
+        assert_eq!(
+            reference
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>(),
+            QRR
+        );
+        assert!(!tx.details.contains("00004"), "QRR hors de `details`");
+    }
+}
+
 #[test]
 fn parse_v04_prefixed_namespace_extracts_all_transactions() {
     // Régression H4 : le préfixe `ns:` ne doit pas casser la résolution

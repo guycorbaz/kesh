@@ -12629,3 +12629,169 @@ async fn credit_minus_debit_671(pool: &MySqlPool, account_id: i64) -> Decimal {
     .await
     .unwrap()
 }
+
+// ============================================================
+// Story 72-0 (#2076) — la référence QR d'une facture client
+// ============================================================
+
+/// AC 9 — un paiement qui porte la référence QR (QRR) de la **seconde** de deux
+/// factures du même client et du même montant est proposé sur elle, et son
+/// acceptation la règle, elle seule. Sans la QRR, l'ordre d'imputation mettrait
+/// la première en tête.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_payment_with_the_qr_reference_is_proposed_on_the_designated_invoice(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "QrrAcme", "CH4431999123000889012", Role::Comptable).await;
+    let day = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
+    let inv_date = NaiveDate::from_ymd_opt(2026, 5, 1).unwrap();
+    let (first, _) = seed_validated_invoice(
+        &pool,
+        ctx.company_id,
+        ctx.contact_id,
+        "F-2026-010",
+        inv_date,
+        dec!(250.00),
+    )
+    .await;
+    let (second, _) = seed_validated_invoice(
+        &pool,
+        ctx.company_id,
+        ctx.contact_id,
+        "F-2026-011",
+        inv_date,
+        dec!(250.00),
+    )
+    .await;
+    assert!(
+        first < second,
+        "décor : la première passe d'abord à score égal"
+    );
+    let qrr = kesh_qrbill::validation::build_qrr(ctx.company_id as u64, second as u64).unwrap();
+    let tx_ids = seed_bank_transactions(
+        &pool,
+        ctx.company_id,
+        ctx.bank_account_id,
+        ctx.user_id,
+        &unique_hash("qrr_designates_72_0"),
+        day,
+        day,
+        vec![make_new_tx(
+            ctx.company_id,
+            ctx.bank_account_id,
+            day,
+            Some(day),
+            dec!(250.00),
+            "CHF",
+            &qrr,
+            Some("QrrAcme Client"),
+        )],
+    )
+    .await;
+    let tx_id = tx_ids[0];
+
+    let app = spawn_app(pool.clone()).await;
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/reconciliation/proposals?bankAccountId={}",
+            ctx.bank_account_id
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    let proposal = body["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["bankTransactionId"].as_i64() == Some(tx_id))
+        .expect("proposition de la transaction")
+        .clone();
+    let candidates = proposal["candidates"].as_array().unwrap();
+    assert_eq!(
+        candidates[0]["invoiceId"].as_i64(),
+        Some(second),
+        "{proposal}"
+    );
+    assert_eq!(candidates[0]["score"]["referenceScore"].as_f64(), Some(1.0));
+
+    let resp = app
+        .client
+        .post(app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": ctx.bank_account_id,
+            "proposals": [{ "type": "invoice", "bankTransactionId": tx_id, "invoiceId": second }],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+    assert_eq!(
+        body["accepted"][0]["score"]["referenceScore"].as_f64(),
+        Some(1.0)
+    );
+    for (inv, paid) in [(second, true), (first, false)] {
+        let paid_at: Option<NaiveDateTime> =
+            sqlx::query_scalar("SELECT paid_at FROM invoices WHERE id = ?")
+                .bind(inv)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(paid_at.is_some(), paid, "facture {inv}");
+    }
+}
+
+/// AC 10 — une facture légèrement trop payée (3 centimes) désignée par sa seule
+/// référence QR masque la règle d'affectation : la règle n'est pas proposée
+/// (`candidates` vide) et son acceptation est refusée
+/// (`RECONCILIATION_RULE_MASKED`, `invoice_slightly_overpaid`). Décor neutre :
+/// la contrepartie ne nomme pas le client, et le numéro de la facture
+/// (`CL-1B46`) ne figure pas dans la QRR ni n'en partage les quatre premiers
+/// caractères — seule la QRR peut masquer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_qr_reference_masks_a_rule_for_a_slightly_overpaid_invoice(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    let rule = rule_301b(&c, "Recette").await;
+    let (inv_id, _) = client_invoice_301b(
+        &pool,
+        &c,
+        "Client Duval",
+        "CL-1B46",
+        day_301b(6, 1),
+        dec!(100.00),
+    )
+    .await;
+    let qrr =
+        kesh_qrbill::validation::build_qrr(c.seeded.company_id as u64, inv_id as u64).unwrap();
+    let tx = tx_301b(&pool, &c, dec!(100.03), Some(&qrr), Some("Recette Bel-Air")).await;
+
+    let proposals = proposals_301b(&c, c.f.bank_account_id).await;
+    let candidates = proposals[&tx]["candidates"].as_array().unwrap();
+    assert!(
+        candidates.is_empty(),
+        "la QRR de la facture trop payée masque la règle : {candidates:?}"
+    );
+
+    let body = accept_301b(
+        &c,
+        &c.jwt,
+        c.f.bank_account_id,
+        serde_json::json!([{
+            "type": "rule", "bankTransactionId": tx, "ruleId": rule["id"],
+            "counterpartyAccountId": c.seeded.accounts["4000"],
+        }]),
+    )
+    .await;
+    assert_eq!(body["accepted"], serde_json::json!([]), "{body}");
+    assert_eq!(body["failed"][0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(
+        body["failed"][0]["details"]["reason"],
+        "invoice_slightly_overpaid"
+    );
+    assert_eq!(body["failed"][0]["details"]["invoiceId"], inv_id);
+    assert_eq!(tx_status(&pool, tx).await, "pending", "rien d'écrit");
+}
