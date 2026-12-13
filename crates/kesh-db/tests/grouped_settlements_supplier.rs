@@ -2520,10 +2520,7 @@ async fn s1019b_a_single_supplier_invoice_with_a_gap_account_is_paid(pool: MySql
             account_id: m.bank_ledger
         })
     );
-    assert_eq!(
-        payer(&pool, &m, bt, &[a], Some(m.payable)).await.is_err(),
-        true
-    );
+    assert!(payer(&pool, &m, bt, &[a], Some(m.payable)).await.is_err());
     assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
 
     let done = payer(&pool, &m, bt, &[a], Some(m.ecart))
@@ -2532,8 +2529,11 @@ async fn s1019b_a_single_supplier_invoice_with_a_gap_account_is_paid(pool: MySql
     assert_eq!(done.decomposition.gap, dec!(0.05));
     let l = lignes(&pool, done.journal_entry_id).await;
     assert_eq!(l.len(), 3);
-    assert_eq!((l[0].1, l[0].2, l[0].3), (m.payable, dec!(42.15), dec!(0)));
-    assert_eq!((l[1].1, l[1].2, l[1].3), (m.bank_ledger, dec!(0), dec!(42.20)));
+    assert_eq!(
+        (l[0].1, l[0].2, l[0].3),
+        (m.bank_ledger, dec!(0), dec!(42.20))
+    );
+    assert_eq!((l[1].1, l[1].2, l[1].3), (m.payable, dec!(42.15), dec!(0)));
     assert_eq!((l[2].1, l[2].2, l[2].3), (m.ecart, dec!(0.05), dec!(0)));
     assert!(equilibree(&l));
     assert_eq!(etat(&pool, a).await.0, "paid");
@@ -2546,10 +2546,7 @@ async fn s1019b_a_single_supplier_invoice_with_a_gap_account_is_paid(pool: MySql
         .expect("débit inférieur");
     assert_eq!(done.decomposition.gap, dec!(-0.05));
     let l = lignes(&pool, done.journal_entry_id).await;
-    assert_eq!(
-        l.iter().map(|x| (x.1, x.2, x.3)).collect::<Vec<_>>().len(),
-        3
-    );
+    assert_eq!(l.len(), 3);
     assert!(l.iter().any(|x| x.1 == m.ecart && x.3 == dec!(0.05)));
     assert!(equilibree(&l));
 
@@ -2568,6 +2565,7 @@ async fn s1019b_a_single_supplier_invoice_with_a_gap_account_is_paid(pool: MySql
     // Au-delà du plafond (5.00) : refusé.
     let c = facture(&pool, &m, "U-3", dec!(1000.00), jour(6, 1), None).await;
     let bt4 = transaction(&pool, &m, dec!(-1010.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
     assert!(matches!(
         payer(&pool, &m, bt4, &[c], Some(m.ecart)).await,
         Err(GroupRefusal::DifferenceTooLarge { .. })

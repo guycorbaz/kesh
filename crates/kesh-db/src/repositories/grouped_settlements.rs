@@ -14,6 +14,9 @@
 //! groupe butent sur les gardes existantes (`MATCHED_BANK_TRANSACTION`, facture
 //! payée).
 //!
+//! **Le nombre de factures** (Story 101-9b, #2050) : deux au moins, ou **une seule
+//! avec un compte pour l'écart** (`check_bounds`) ; cinquante au plus.
+//!
 //! **Le côté client** est ici ([`settle_invoices_in_tx`]) ; le côté fournisseur
 //! ([`pay_supplier_invoices_in_tx`]) est la Story 43-1b ; l'API, la 43-2.
 //!
@@ -35,8 +38,9 @@ use crate::entities::{
 use crate::errors::{ClaimSide, DbError, SettlementAccountRole, map_db_error};
 use crate::repositories::invoice_settlements::amount_due_to_centime;
 
-/// Le nombre minimal de factures d'un groupe (C-43-7).
-pub const GROUP_MIN_INVOICES: usize = 2;
+// Le nombre minimal de factures d'un groupe (C-43-7, Story 101-9b) : **deux**, ou
+// **une seule quand un compte pour l'écart est fourni** (`check_bounds`, la seule
+// définition de la règle). Aucune constante : la règle dépend du compte.
 /// Le nombre maximal de factures d'un groupe (C-43-7).
 pub const GROUP_MAX_INVOICES: usize = 50;
 
@@ -154,7 +158,7 @@ impl IneligibleReason {
 /// SQL (1213, 1305) et celles du **lettrage**, jamais traduites en refus (D6).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GroupRefusal {
-    /// Moins de [`GROUP_MIN_INVOICES`] factures.
+    /// Aucune facture, ou une seule **sans** compte pour l'écart (`check_bounds`).
     TooFew { count: usize },
     /// Plus de [`GROUP_MAX_INVOICES`] factures.
     TooMany { count: usize },
@@ -459,8 +463,16 @@ async fn refuse<T>(
 
 /// Ce que la règle des bornes et du doublon refuse, **avant toute lecture**
 /// (étape 2) — la seule définition : la route n'en fait aucune copie.
-fn check_bounds(family: GroupFamily, ids: &[i64]) -> Option<GroupRefusal> {
-    if ids.len() < GROUP_MIN_INVOICES {
+///
+/// Le nombre minimal (Story 101-9b, #2050) : **deux** factures, ou **une seule**
+/// quand `difference_account_id` est fourni (la facture seule dont le relevé
+/// diffère d'un petit écart). Une liste vide est toujours refusée.
+fn check_bounds(
+    family: GroupFamily,
+    ids: &[i64],
+    difference_account_id: Option<i64>,
+) -> Option<GroupRefusal> {
+    if ids.is_empty() || (ids.len() == 1 && difference_account_id.is_none()) {
         return Some(GroupRefusal::TooFew { count: ids.len() });
     }
     if ids.len() > GROUP_MAX_INVOICES {
@@ -566,7 +578,7 @@ pub async fn settle_invoices_in_tx(
     // (1) Le point de sauvegarde propre.
     savepoint(tx).await?;
     // (2) Bornes et doublon, avant toute lecture.
-    if let Some(r) = check_bounds(GroupFamily::Client, invoice_ids) {
+    if let Some(r) = check_bounds(GroupFamily::Client, invoice_ids, difference_account_id) {
         return refuse(tx, r).await;
     }
     match settle_client_inner(
@@ -1128,6 +1140,11 @@ struct DifferenceAccounts {
 ///
 /// `claims` : les comptes de tiers des factures (créances ou dettes) ; `claim` :
 /// leur côté, porté par le refus `ClaimAccount`.
+///
+/// Le seuil de l'écart (réglage de la société, 101-9a) n'est lu par aucun code
+/// serveur ; invariant, liste des sites admis et commande au doc-comment de
+/// l'entité `CompanyInvoiceSettings`. Ce chemin ne corrige pas la TVA ; une perte
+/// client passe par le solde (`write_off_invoice`).
 #[allow(clippy::too_many_arguments)]
 async fn difference_accounts(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -2421,7 +2438,11 @@ pub async fn pay_supplier_invoices_in_tx(
     // (1) Le point de sauvegarde propre.
     savepoint(tx).await?;
     // (2) Bornes et doublon, avant toute lecture.
-    if let Some(r) = check_bounds(GroupFamily::Supplier, supplier_invoice_ids) {
+    if let Some(r) = check_bounds(
+        GroupFamily::Supplier,
+        supplier_invoice_ids,
+        difference_account_id,
+    ) {
         return refuse(tx, r).await;
     }
     match pay_supplier_inner(

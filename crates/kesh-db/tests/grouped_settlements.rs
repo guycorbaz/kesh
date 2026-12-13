@@ -3749,11 +3749,12 @@ async fn s1019b_a_single_client_invoice_with_a_gap_account_is_settled(pool: MySq
         ]
     );
     assert_eq!(reste(&pool, a).await, Decimal::ZERO);
-    let nb: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = ?")
-        .bind(a)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let nb: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(nb, 1);
 }
 
@@ -3771,11 +3772,23 @@ async fn s1019b_a_single_invoice_puts_reminder_fees_before_the_gap(pool: MySqlPo
         .into_iter()
         .enumerate()
     {
-        let a = facture(&pool, &m, &format!("SF-{k}"), dec!(1000.00), jour(6, 1), None).await;
+        let a = facture(
+            &pool,
+            &m,
+            &format!("SF-{k}"),
+            dec!(1000.00),
+            jour(6, 1),
+            None,
+        )
+        .await;
         rappel(&pool, &m, a, 2, dec!(10.00)).await;
         let bt = transaction(&pool, &m, paye, jour(6, 15)).await;
         // Le compte « produit des frais » sert de compte requis à `e = 0`.
-        let compte = if ecart == Decimal::ZERO { fee_account } else { passif };
+        let compte = if ecart == Decimal::ZERO {
+            fee_account
+        } else {
+            passif
+        };
         let done = regler(&pool, &m, bt, &[a], Some(compte))
             .await
             .unwrap_or_else(|r| panic!("{paye} : {r:?}"));
@@ -3802,7 +3815,9 @@ async fn s1019b_a_single_invoice_cannot_be_settled_twice(pool: MySqlPool) {
     let ecart = m.s.accounts["4000"];
     let a = facture(&pool, &m, "D-1", dec!(100.00), jour(6, 1), None).await;
     let bt = transaction(&pool, &m, dec!(102.00), jour(6, 15)).await;
-    regler(&pool, &m, bt, &[a], Some(ecart)).await.expect("premier");
+    regler(&pool, &m, bt, &[a], Some(ecart))
+        .await
+        .expect("premier");
     let bt2 = transaction(&pool, &m, dec!(102.00), jour(6, 16)).await;
     let avant = empreinte(&pool).await;
     let refus = regler(&pool, &m, bt2, &[a], Some(ecart))
