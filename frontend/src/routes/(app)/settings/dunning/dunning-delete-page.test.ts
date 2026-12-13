@@ -79,8 +79,9 @@ describe('niveaux de rappel — suppression refusée (fix-2071, #2071)', () => {
 
 		expect(deleteMock).toHaveBeenCalledWith(12, 0);
 		expect(panneau()).not.toBeNull();
-		// Un seul mécanisme d'annonce : le focus sur un groupe nommé par le message (pas de `role="alert"`).
-		expect(blocage()!.getAttribute('role')).toBe('group');
+		// Le bloc est une alerte : tout le message, causes comprises, est annoncé.
+		expect(blocage()!.getAttribute('role')).toBe('alert');
+		expect(blocage()!.hasAttribute('aria-labelledby')).toBe(false);
 		expect(blocage()!.textContent).toContain(MESSAGE);
 		expect(blocage()!.textContent).toContain('Modèle(s) d’e-mail en cause : 1.');
 		expect(blocage()!.textContent).toContain('Facture(s) impayée(s) en cause : 2.');

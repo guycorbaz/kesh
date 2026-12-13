@@ -565,8 +565,8 @@
 				<p class="text-sm">{i18nMsg('dunning-delete-confirm-body', 'Supprimer ce niveau de rappel ? Les niveaux suivants seront renumérotés.')}</p>
 				{#if blockedHere}
 					<!-- fix-2071 (#2071) : refus gardé visible ; seuls les nombres non nuls sont nommés. -->
-					<div bind:this={blockedBox} tabindex="-1" class="mt-3 rounded border border-error/40 bg-white p-3 text-sm text-error" role="group" aria-labelledby="dunning-delete-blocked-message" data-testid="dunning-level-delete-blocked">
-						<p id="dunning-delete-blocked-message">{blockedHere.message}</p>
+					<div bind:this={blockedBox} tabindex="-1" class="mt-3 rounded border border-error/40 bg-white p-3 text-sm text-error" role="alert" data-testid="dunning-level-delete-blocked">
+						<p>{blockedHere.message}</p>
 						{#if blockedHere.templates > 0 || blockedHere.invoices > 0}
 							<p class="mt-1">
 								{#if blockedHere.templates > 0}{i18nMsg('dunning-delete-blocked-templates', 'Modèle(s) d’e-mail en cause : { $count }.', { count: blockedHere.templates })}{/if}
