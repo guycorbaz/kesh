@@ -682,7 +682,7 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
 \begin{keshetapes}
     \item Ouvrez \emph{Paramètres} → \emph{Modèles d'e-mail}, puis l'onglet de la langue.
     \item Modifiez l'objet et le corps, avec les variables affichées à côté.
-    \item Enregistrez. \emph{Restaurer le défaut} rend le modèle d'origine.
+    \item Enregistrez. \emph{Restaurer le défaut} supprime votre texte (voir les règles ci-dessous).
 \end{keshetapes}
 
 \keshregles
@@ -691,7 +691,7 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
     \item Seul un \emph{Administrateur} modifie les modèles. % R244
     \item Chaque langue a un modèle par défaut. % R245
     \item Kesh refuse un modèle à variable inconnue, ou à objet ou corps vide. % R246
-    \item Un modèle déjà enregistré garde son texte. \emph{Restaurer le défaut} reprend le modèle par défaut, par niveau et par langue~; votre texte est supprimé, sans retour. % R456
+    \item Un modèle déjà enregistré garde son texte. \emph{Restaurer le défaut} supprime votre texte, sans retour, pour cette langue. Les rappels ont un modèle par niveau et un niveau \emph{Générique}. Restaurer un rappel de niveau 1 ou plus lui rend le Générique s'il est personnalisé, sinon le modèle fourni du niveau. Un niveau qui n'a pas de texte à lui reprend le Générique personnalisé. Sur ce niveau, le bouton reste actif mais ne change rien~: l'écran annonce pourtant une restauration. % R456
     \item Le modèle par défaut du niveau 3 demande de payer dans les dix jours et se réserve des démarches de recouvrement. Il ne parle ni de mise en demeure ni de procédure. % R457
     \item Une mise en demeure (pour un loyer, l'art.~257d CO) s'envoie hors de Kesh, en recommandé. Enregistrez-la ensuite par \emph{Rappel manuel} (\S\ref{sec:relances-user}). % R458
 \end{itemize}
