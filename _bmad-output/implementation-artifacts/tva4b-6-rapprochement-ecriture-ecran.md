@@ -706,19 +706,45 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
   est **extraite** de `vat_concordance.rs` (`ReferenceDeDecompteBrute`, `COLONNES_DE_LA_REFERENCE`) et partagée avec
   `vat_returns::find_settlement_ref_of_entry` (DRY, T2) : un seul type, une seule conversion.
 
+*Choix pris à la revue de code P1 (2026-12-13) :*
+
+- **C-6-24** — *(M1 ; remplace la limite écrite de C-6-22, qui reste telle quelle ci-dessus)* La paire d'une
+  comptabilisation annulée se nomme sur le détail par un second champ additif, `vatSettlementCancelledOf: { vatReturnId,
+  role: "cancelled" | "reversal" } | null`, lu dans la transaction de lecture du détail par
+  `vat_returns::find_cancelled_settlement_pair_of_entry` — **seule** requête de cette lecture, que la garde des
+  attributs (rang 5 bis de `line_attributes.rs`) emploie désormais aussi (DRY). `isVatSettlementEntry` le lit : la
+  paire n'offre plus *Modifier les attributs*. Alternative : étendre `vatSettlement` à la paire (faux ami : la fiche
+  la montrerait comme écriture de décompte en vigueur, contre AC-8). Réversible : un champ additif.
+- **C-6-25** — *(M2)* Sur l'écriture de décompte et sur sa paire (`isVatSettlementEntry`), la phrase du remède du gel
+  de TVA (84-4b) n'est pas montrée ; le lien vers le décompte déposé reste. Le motif dit le seul remède (annuler la
+  comptabilisation).
+- **C-6-26** — *(Q-0-5, décision du mainteneur)* Un décompte déposé non comptabilisé reste proposé, sans refus ; la
+  candidate porte `vatLiability.vatReturn.settled` (champ additif, `PayableFacts::Return.settled` lu de
+  `settlement_entry_id`), et l'écran avertit — sur la ligne (lien *Comptabiliser le décompte* vers le décompte) et sur
+  le panneau *Paiement* du décompte (lien *Comptabiliser* vers le panneau de l'écriture de décompte, au-dessus) —
+  seulement quand le champ vaut `false` (un serveur antérieur n'avertit pas) et, au panneau, quand le montant
+  confirmé est non nul et le paiement non rapproché. Alternative : un `notice` de proposition (réservé aux propositions
+  sans candidate, C-4-20). Réversible.
+- **C-6-27** — *(M3)* Au montant seul, deux phrases : référence confirmée non retrouvée (la phrase d'origine) ; aucune
+  référence confirmée (`rfReference: null`, toujours le cas d'un remboursement) — « Proposé d'après le montant :
+  aucune référence RF n'a été confirmée. », neutre (aucun « décompte »).
+
 ## Notes de version
 
-- **Réconciliation** : le paiement (ou le remboursement) d'un décompte de TVA déposé et comptabilisé est **proposé**
-  par sa référence RF et son montant confirmés (ou, à défaut de référence retrouvée, par le montant seul, ce que la
-  ligne dit) ; un écart de montant est signalé dans son sens ; l'acceptation et l'annulation passent par les gestes
-  habituels.
+- **Réconciliation** : le paiement (ou le remboursement) d'un décompte de TVA déposé est **proposé** par sa référence
+  RF et son montant confirmés (ou, à défaut de référence retrouvée ou confirmée, par le montant seul, ce que la ligne
+  dit) ; un décompte pas encore comptabilisé est proposé aussi, avec un avertissement et un lien vers
+  *Comptabiliser* (de même sur le panneau de paiement du décompte) ; un écart de montant est signalé dans son sens ;
+  l'acceptation et l'annulation passent par les gestes habituels.
 - **Fiche d'écriture** : l'écriture de décompte se reconnaît (« Écriture de décompte de la TVA — période »), mène
-  au décompte, dit pourquoi elle ne se modifie pas, et montre le PDF du portail et les autres pièces du dépôt comme
-  justificatifs.
+  au décompte, dit pourquoi elle ne se modifie pas (sans conseiller d'écriture correctrice), et montre le PDF du
+  portail et les autres pièces du dépôt comme justificatifs (*Voir les justificatifs*) ; l'écriture d'une
+  comptabilisation annulée et sa contre-passation n'offrent plus *Modifier les attributs*.
 - **Décompte TVA, concordance** : une écriture de décompte d'une autre période est listée comme écart, avec un lien
   vers son décompte ; les écritures de décompte écartées de la comparaison sont nommées sous la liste.
 - **Postes ouverts** : une ligne du compte de décompte renvoie à son décompte.
-- **API** : champ additif `vatSettlement` sur `GET /journal-entries/{id}` ; aucun changement d'un comportement
+- **API** : champs additifs `vatSettlement` et `vatSettlementCancelledOf` sur `GET /journal-entries/{id}`, et
+  `vatLiability.vatReturn.settled` sur les propositions de rapprochement ; aucun changement d'un comportement
   existant.
 
 ## Dev Agent Record
@@ -806,6 +832,44 @@ hors transaction (garde lexicale verte), signe et `null`/`"0.00"` de l'écart (c
 **Écart de méthode.** Les tests neufs de `vat-returns-labels.test.ts`, `CancelReconciliationDialog.test.ts` et
 `reconciliation-cancel.test.ts` ont été ajoutés en fin de fichier par la ligne de commande, non par l'outil
 d'édition : contenu relu et vert, signalé.
+
+**Mutations jouées à la revue de code P1** (2026-12-13, sur `db772517c`, une à la fois, dans un worktree détaché
+jetable `e84b-6-mut`, retiré ensuite ; chacune « test de mutation : modifie temporairement X pour vérifier que le test
+Y rougit, puis restaure par git checkout », commandes exactes et sorties dans
+`kesh-gate-logs/epic-tva/epic-84b/e84b6/mut/` — `run-front.py`, `front-mutations.log`, `run-rust.sh`,
+`rust-mutations.log`). Vitest ciblé (un fichier) sous `mem-guard` ; Rust : nextest ciblée sous `place.sh 2`, clé `6`,
+cible cargo partagée de l'epic, base remise à zéro avant chaque run. **31 jouées (26 Vitest, 5 Rust), 31 tuées, aucune refusée** ; témoin
+Rust sans mutation : 3/3 verts.
+
+| Mutation | Test qui rougit |
+|---|---|
+| P1-M1 : `isVatSettlementEntry` sans `vatSettlementCancelledOf` | `line-attributes-offer.test.ts` (paire) |
+| P1-L4a : côté `reversalBlockedBy` retiré ; côté `modificationBlockedBy` retiré (deux mutations) | `line-attributes-offer.test.ts` (un seul motif) |
+| P1-M2 : phrase du remède toujours montrée | `journal-entry-page.test.ts` (2 tests) |
+| P1-L4d : clic *Voir les justificatifs* sans `openFor` | `journal-entry-page.test.ts` |
+| P1-M3 : phrase « aucune référence confirmée » jamais choisie | `ReconciliationProposals.test.ts` (c bis) |
+| P1-Q05 : avertissement de la ligne pour `settled` absent ; avertissement retiré (deux mutations) | `ReconciliationProposals.test.ts` (c ter) |
+| P1-Q05 : panneau sans la condition `settlementEntryId === null` | `VatReturnPaymentPanel.test.ts` |
+| P1-L3 : `acceptableCandidate` accepte `vat_liability` sans objet ; branche « incomplète » retirée (deux) | `ReconciliationProposals.test.ts` (h bis) |
+| P1-L4b : `detailTarget` sans contrôle de l'entier | `failed-proposal-label.test.ts` |
+| P1-L4c : `readerOf` sans contrôle de `vatReturnId` | `entry-documents.test.ts` |
+| P1-L7 : texte fr de `VAT_PAYMENT_NOT_CONFIRMED` rendu à « référence RF et montant » | `failed-proposal-label.test.ts` |
+| Story : branche `vat_liability` d'`onAccept` retirée ; cible reconstruite au lieu de recopiée | `ReconciliationProposals.test.ts` (6 tests ; (d)) |
+| Story : candidate non relevée avant la relecture (bilan) | `ReconciliationProposals.test.ts` (f) |
+| Story : écart `"0.00"` affiché | `ReconciliationProposals.test.ts` (c) |
+| Story : `KNOWN_CANDIDATE_TYPES` sans `vat_liability` | `ReconciliationProposals.test.ts` (6 tests) |
+| Story : `selectionHasUnmatched` sur « aucune candidate » seulement | `ReconciliationProposals.test.ts` (h) |
+| Story : `vatText` montré pour `vat_liability` | `CancelReconciliationDialog.test.ts` (3 tests) |
+| Story : toast d'annulation sans `direction` | `reconciliation-cancel.test.ts` |
+| Story : `preferredDocument` → premier document | `entry-documents.test.ts` |
+| Story : écritures écartées comptées au pied de la concordance | `VatConcordanceSection.test.ts` |
+| Story : `noCheckboxLabel` sans l'exception `vatReturn` | `OpenItemsTable.test.ts` |
+| Story : libellé d'une cible inconnue → « décompte » | `vat-liability-label.test.ts` |
+| Rust R1 : `find_settlement_ref_of_entry` sans filtre `company_id` | `detail_porte_le_decompte_de_l_ecriture_de_decompte` |
+| Rust R2 : `find_cancelled_settlement_pair_of_entry` sans filtre `company_id` (branche `reversal_entry_id`) | idem |
+| Rust R3 : la paire lue sur le pool, hors de la transaction du détail | `get_journal_entry_reads_in_one_transaction` |
+| Rust R4 : `settled` toujours vrai | `q05_un_decompte_non_comptabilise_reste_propose_et_le_dit` |
+| Rust R5 : rôles de la paire inversés | `detail_porte_le_decompte_de_l_ecriture_de_decompte` |
 
 ### File List
 
@@ -965,3 +1029,58 @@ d'édition : contenu relu et vert, signalé.
   de décompte », qui contient « décompte » et rougissait le test (i)) ; un décompte est proposé sans être comptabilisé
   (`vat_liabilities.rs:289-290`), le manuel le dit. Commits `702f838f5`, `9123f689d`, `dfa45a1ee`, `58f909a1e`,
   `a0173be7f`.
+- 2026-12-13 — **Revue de code P1** (passe complète, modèle A), sur `5b6c3ba14`. **Décompte : 0 CRITICAL, 0 HIGH,
+  3 MEDIUM, 8 LOW**, tous du périmètre ; plus la décision du mainteneur Q-0-5, mise en œuvre dans ce lot. Prémisse de
+  chaque finding relue au code avant correctif (lignes citées ci-dessous). Commit de code `db772517c`. Statut laissé
+  à `review` (trois MEDIUM : une passe de plus est due).
+  - **M1** (corrigé) — prémisse lue : `line-attributes-offer.ts`, `isVatSettlementEntry` ne lisait que
+    `OWNED_BY_VAT_RETURN` ; `line_attributes.rs:604-608` (rang 5 bis) refuse la paire par
+    `decompte_d_une_paire_annulee`. Remède (C-6-24) : `vat_returns::find_cancelled_settlement_pair_of_entry`, requête
+    unique partagée avec le rang 5 bis ; `vatSettlementCancelledOf` sur le détail (route, service, MCP inchangé) ;
+    garde `get_journal_entry_reads_in_one_transaction` étendue ; `isVatSettlementEntry` le lit. Tests :
+    `detail_porte_le_decompte_de_l_ecriture_de_decompte` étendu (champ présent à `null`, rôles `cancelled` et
+    `reversal` après `DELETE …/settlement`, lecture filtrée par société, `404` d'une autre société sur l'inverse),
+    `line-attributes-offer.test.ts` (paire : jamais de bouton ; témoin hors décompte), page. `docs/api-external.md`,
+    manuel (`ecritures-comptables.tex`).
+  - **M2** (corrigé) — prémisse lue : `+page.svelte:770-775`, `vatReturnFreezeRemedy()` sans condition. Remède
+    (C-6-25) : `vatFreezeRemedyShown` (= `!isVatSettlementEntry`) ; le lien reste. Tests de page (écriture de décompte
+    et paire sous `VAT_PERIOD_FILED` : phrase absente, lien présent ; écriture ordinaire : phrase présente) ; E2E
+    (fiche : phrase absente) ; manuel ; capture 07 refaite.
+  - **M3** (corrigé) — prémisse lue : `vat_liabilities.rs` `eligibilite` ne refuse que l'absence de montant ;
+    `vat_liability.rs:16-22` (référence vide → note 0). Remède (C-6-27) : clé `…-amount-only-no-reference` (quatre
+    locales) ; manuel `reconciliation-bancaire.tex` (« quand son montant a été confirmé », référence facultative, les
+    deux phrases) ; test (c bis) ; capture 04 refaite sur un état du serveur (crédit, sans référence, 40 %).
+  - **Q-0-5** (mis en œuvre, C-6-26) — `PayableFacts::Return.settled`, `vatLiability.vatReturn.settled` ;
+    avertissement et lien sur la ligne et sur le panneau *Paiement* ; quatre clés × quatre locales ; manuel
+    (`reconciliation-bancaire.tex`, `rapports-comptables.tex`), `docs/api-external.md` ; test serveur
+    `q05_un_decompte_non_comptabilise_reste_propose_et_le_dit` (faux, vrai après comptabilisation, faux après son
+    annulation, acceptation sans refus) ; tests d'écran (c ter) et `VatReturnPaymentPanel.test.ts` ; E2E (captures 12
+    et 13, contraste par axe).
+  - **LOW, en un lot** — L1 : variantes de l'E2E rendues possibles (score de la note, écart cohérent avec le montant
+    confirmé, remboursement sur un crédit sans référence) ; L2 : XML envoyé joint dans l'E2E, liste de deux pièces, PDF
+    `aria-current`, limite du rendu PDF écrite dans la spec ; L3 : « Proposition incomplète » (clé neuve), test (h bis) ;
+    L4 : quatre cas Vitest (un seul motif, cible mal formée, pièce sans `vatReturnId`, clic *Voir les justificatifs*) ;
+    L5 : la phrase des critères ouverte par « Une facture candidate … (le paiement d'un décompte de TVA se note sur les
+    deux du paragraphe précédent) » ; L6 : bouton « Voir les justificatifs » (quatre locales, manuel), P1/EP5 (bandeau
+    fait main, avertissement du panneau) et P3 portés au fichier d'epic, § *Reprises pour l'epic d'écran* ; L7 :
+    `VAT_PAYMENT_NOT_CONFIRMED` parle du montant seul (quatre locales), test ; L8 : gates rejoués à la tête, ci-dessous.
+  - **Rejeté** : aucun. **Renvoyé en issue** : aucun (le reste de L6 — badge et bandeaux faits main — va à l'epic
+    d'écran par le fichier d'epic, déjà au fichier des écarts de la charte).
+  - **i18n** : six clés neuves × quatre locales, quatre textes changés ; `sitesTotal` 5374 → **5380**, relevé par la
+    garde. Grep des valeurs : « Justificatifs » (libellé de bouton), « référence RF et (le|son) montant … confirm »,
+    « ne sont pas confirmés », `isVatSettlementEntry`, « garde le bouton », « écriture correctrice » ; restes légitimes :
+    le titre de paragraphe du manuel « La référence RF et le montant » (panneau de saisie) et la phrase générale du gel
+    (`rapports-comptables.tex:627`).
+  - **Gates réellement exécutés** (code à `db772517c`) : `cargo fmt --all -- --check` vert ; clippy
+    `--workspace --all-targets -D warnings` vert (`e84b6/clippy-p1.log`) ; nextest **complète** (place 2,
+    `e84b6/review-p1.log`) : **9016 passés, 29 ignorés**, 0 échec ; `front.sh 6 review-p1` : `check` 0 erreur
+    (31 avertissements préexistants), `lint-i18n-ownership` vert, `test:unit` **514 fichiers, 9130 tests verts**,
+    `build` vert ; E2E partiel (place 2, port 3876, `e2e-p1`) : `reconciliation-vat-liability`, `vat-return-correction`,
+    `vat-return-settlement` — **4 passés**, 0 échec. Captures : `kesh-gate-logs/epic-tva/epic-84b/tva4b-6/captures-p1/`
+    (01 à 13 de la story ; 12 et 13 neuves). Mutations : 31 jouées, 31 tuées (table au Dev Agent Record).
+  - **Écarts de méthode, déclarés** : deux blocs de test ont été écrits hors de l'outil d'édition — l'extension de
+    `detail_porte_le_decompte_de_l_ecriture_de_decompte` (`vat_return_settlement_e2e.rs`, remplacement par un script
+    Python) et le bloc Q-0-5 de `VatReturnPaymentPanel.test.ts` (ajout en fin de fichier par la ligne de commande) ;
+    contenus relus, `cargo fmt` et Vitest verts. Un fichier de différence temporaire a été écrit sous `/tmp` pour monter
+    un premier worktree de mutation, puis supprimé avec ce worktree (sans effet ; les mutations ont été jouées sur le
+    commit).
