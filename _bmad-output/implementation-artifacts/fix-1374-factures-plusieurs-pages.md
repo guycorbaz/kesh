@@ -728,7 +728,7 @@ facture de deux pages ; **avoir** de plusieurs pages ; **un commentaire déplac�
 - **Le nombre de pages** est borné à environ 200 (200 lignes d'une page de suite chacune, soit 44 rangées) ; un autre Kesh ne lit que 20 pages par PDF
   entrant (`KESH_INBOX_MAX_PDF_PAGES`, `config.rs:308`), le QR étant sur la dernière : écrit au manuel, non codé.
 - **Les conditions de paiement d'une page unique** chevauchent le bloc de rappel d'une facture pleine (défaut
-  préexistant, D5) : gardé tel quel par D1 ; issue à ouvrir après contrôle de doublon.
+  préexistant, D5) : gardé tel quel par D1 ; tracé par #2094 (P3, « Plus tard »), ouverte après contrôle de doublon.
 - **L'impression d'une section de paiement seule sur sa feuille** est conforme (SIX § 2.1) ; son aspect (une feuille
   presque vide) est le choix de Guy (variante (a), 2026-12-12).
 - **Les PDF figés** d'une facture refusée au rendu avant la mise à jour n'existent pas (rien n'était figé) : une telle
