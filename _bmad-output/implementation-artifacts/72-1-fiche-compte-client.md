@@ -381,7 +381,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 7. **Statuts et jours de retard (D6).** Six factures : `unpaid` (aucun règlement, échéance demain), `overdue` (échue hier :
    `daysOverdue = 1`), `partial` (règlement, échéance demain), `partialOverdue` (règlement, échue il y a 73 jours :
    `daysOverdue = 73`), `feesDue` (payée, deux rappels, frais non encaissés > 0, reste dû 0), et une sixième, **payée héritée** (`paid_at` posé,
-   sans règlement, reste dû calculé 100,00) portant un rappel non encaissé de 10,00 : `feesDue`, `amountDue = "0.0000"`,
+   sans règlement, reste dû calculé 100,00, échue depuis 40 jours) portant un rappel non encaissé de 10,00 : `feesDue`, `amountDue = "0.0000"`,
    `daysOverdue = null` (tue M20). Échéance **aujourd'hui** :
    non échue (`due_date < today`, comme `is_invoice_overdue`), `daysOverdue = null`. Échéance **absente** : jamais échue.
    Une facture **ouverte, échue, à reste dû nul et frais dus** : statut `feesDue`, `daysOverdue = null` (D6).
@@ -549,7 +549,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 | M17b | La date d'un rappel prise par `sent_at.date()` (jour UTC) au lieu de `jour_suisse(sent_at.and_utc())`, ou convertie après le tri | AC 5, à la route (`customer_account_e2e.rs`, rappel de 23 h 30 UTC : date **et position**) |
 | M18 | La lecture du contact déplacée après celle des factures | AC 11 (`services_motif.rs`, table `invoices` renommée) |
 | M19 | `daysOverdue` rempli pour une ligne `feesDue` échue | AC 7 |
-| M20 | Une payée n'est pas forcée à `feesDue` et `amountDue` à zéro (statut lu sur le reste dû calculé) | AC 7, AC 9 |
+| M20 | Une payée n'est pas forcée à `feesDue` et `amountDue` à zéro (statut lu sur le reste dû calculé) | AC 7 |
 
 *Équivalentes possibles à constater (à lire, non à supposer)* : l'ordre d'identifiant à égalité complète (identifiants
 uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimales) ; retirer `i.company_id = ?` à côté de
@@ -585,8 +585,8 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   statut « feesDue », tant qu'ils ne sont ni encaissés ni annulés ; une fois une part encaissée, le rappel ne s'annule
   plus (`ReminderFeeCollected`), et une facture payée ne reçoit plus de règlement. **Seul le détour les solde** : annuler
   d'abord **chacun** des règlements qui ont encaissé une part (la facture se rouvre), puis annuler les rappels. Le détour est
-  refusé quand l'annulation d'un de ces règlements l'est (`SettlementCancelBlocker`, `errors.rs`) : facture créditée, solde
-  postérieur sur la facture, exercice clos, rapprochement bancaire à défaire d'abord ; les frais restent alors dus. Un geste
+  refusé quand Kesh refuse l'annulation d'un de ces règlements (`SettlementCancelBlocker`, `errors.rs`) ; le refus en donne
+  la cause, par exemple une période verrouillée ou un exercice clos ; les frais restent alors dus. Un geste
   direct (rappel du solde des frais, report sur une facture suivante) relève de la CR #1809. Cas visible, conséquence de Q2,
   non codé ici.
 - **R-M10.** L'ordre de la liste des factures ouvertes est celui de l'imputation : d'abord la date d'exigibilité (la plus
@@ -818,6 +818,12 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   « numéro », « même échéance », « payée, frais ») : les autres sites sont justes (numéro de facture ou de pièce, colonnes
   du relevé, entrées historiques du Change Log) ; aucun autre reste. La remédiation touche un test (AC 7) : **une P7
   ciblée sur Sonnet suit.**
+- **Validation P7 ciblée Sonnet : 0/0/1/3.** MEDIUM-1 : la liste des causes de refus du détour (R-M9) restait incomplète
+  (période verrouillée, lettrage figé, compte archivé). **Corrigé en variante simple** : R-M9 renonce à une liste fermée ;
+  le détour est refusé quand Kesh refuse l'annulation d'un des règlements, le refus en donne la cause, un seul exemple
+  introduit par « par exemple » ; grep : aucune liste fermée de ces causes ne reste dans la fiche ni dans l'epic.
+  LOW-1 (M20 tuée par l'AC 7 seul), LOW-2 (sixième facture de l'AC 7 échue depuis 40 jours), LOW-3 (epic, R7 : « exigibilité
+  (`max(date, échéance)`), date, identifiant »). **Une P8 ciblée suit ; c'est la dernière passe permise.**
 
 ## Dev Agent Record
 
