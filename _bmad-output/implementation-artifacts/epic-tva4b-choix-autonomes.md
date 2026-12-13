@@ -94,6 +94,13 @@ la proposition en attendant la réponse du mainteneur.
   identique au français ; code `VAT_RETURN_NOT_FILED`, statut `409` et `details { vatReturnId, status }` inchangés.
   Alternatives écartées : garder le booléen (le paiement aurait dit la règle de la pièce) ; un second booléen (états
   impossibles représentables). Réversible : le choix n'atteint que le texte du message.
+- **C-0-21** (orchestrateur, revue de code P2 de tva4b-4, 2026-12-13) — **Signal de découpage déclaré, non suivi** :
+  la sévérité stagne (un MEDIUM en P1, un MEDIUM en P2) sur le même sujet, l'ordre des verrous de l'annulation d'un
+  rapprochement, et le MEDIUM de P2 naît de la remédiation P1 (sentinelle prise pour toute annulation). La story est
+  au bout de son développement, le sujet est unique et borné (deux fonctions) : la remédiation P2 retient le remède
+  le plus étroit (sentinelle seulement pour un paiement de TVA, cible lue hors de la transaction) avec un test contre
+  une vraie création d'écriture. Si la passe suivante rend encore un MEDIUM sur ce sujet, le geste d'annulation d'un
+  paiement de TVA sort en story à part. Déclaré au mainteneur par le coordinateur.
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 
