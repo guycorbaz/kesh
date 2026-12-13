@@ -138,9 +138,13 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   hériterait d'une porte vers un compte antidaté, que Q8 refuse.*
 - **D6 — Le statut d'une facture est dérivé côté serveur, en cinq valeurs.** `unpaid` (ouverte, aucun règlement, non
   échue), `overdue` (aucun règlement, échue), `partial` (réglée en partie, non échue), `partialOverdue` (réglée en partie
-  **et** échue, la décision Q6 du 2026-12-12), `feesDue` (reste dû nul **et** frais dus : une payée qui porte des frais, ou
-  une ouverte à reste dû nul). « Réglée en partie » = règlements > 0 **et**
-  reste dû ≠ 0 ; « échue » = `is_invoice_overdue` (une seule définition Rust, `routes/invoices.rs:365`). **Angle mort
+  **et** échue, la décision Q6 du 2026-12-12), `feesDue` (reste dû **rendu** nul **et** frais dus : une payée qui porte des frais, ou
+  une ouverte à reste dû nul). **Le statut se lit sur le `amountDue` rendu, et une facture payée (`paid_at` posé) est
+  toujours `feesDue`** : une payée héritée dont le reste dû calculé est non nul et qui porte des frais dus n'est donc
+  jamais `partial` ni `partialOverdue`, avec un `amountDue` à zéro (même priorité que le frontend, qui donne la priorité
+  à `paidAt`, `paymentStatusOf`, `invoice-helpers.ts:145`). Le libellé « Payée, frais de rappel dus » ne vaut que pour une
+  payée ; pour une ouverte à reste dû nul, `feesDue` se dit « reste dû nul, frais de rappel dus » (R-M3). « Réglée en
+  partie » = règlements > 0 **et** reste dû rendu ≠ 0 ; « échue » = `is_invoice_overdue` (une seule définition Rust, `routes/invoices.rs:365`). **Angle mort
   assumé** : le reste dû **négatif** hérité (trop-perçu d'avant la 0.12.1) reçoit le statut que la règle donne (`partial`
   ou `partialOverdue`, puisque règlements > 0 et reste dû ≠ 0), qui peut surprendre ; cas rare qui ne fausse pas les
   livres, écrit au manuel (R-M3), non codé. `daysOverdue` =
@@ -154,8 +158,11 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   `imputation_order` ; à défaut, un tri SQL sur `INVOICE_EXIGIBILITY_DATE_SQL`. **Jamais un `COALESCE` recopié** : la date
   d'exigibilité est `max(date, échéance)` (`invoice_exigibility_date`, `reconciliation.rs:336-338`), et non « l'échéance, à
   défaut la date » ; les deux diffèrent pour une facture dont l'échéance précède la date (données d'avant #245). Puis date,
-  puis identifiant, comme la fonction. La 72-3 imputera dans le même ordre, par la même fonction : la liste du compte et
-  l'imputation ne peuvent pas diverger. Aucune règle recopiée : T0 **lit** la fonction, il ne la reprend pas.
+  puis identifiant, comme la fonction. La 72-3 imputera dans le même ordre, par la même fonction : les factures à reste
+  dû non nul de la liste suivent l'ordre que la 72-3 emploiera, et ne peuvent pas diverger de l'imputation. **La liste
+  montre aussi des factures payées à frais dus** (D4, `feesDue`) : l'imputation de la 72-3 ne les touche pas (une facture
+  payée est refusée au règlement, `invoiceAlreadyPaid`). Cet ordre est une règle visible, écrite au manuel (R-M10).
+  Aucune règle recopiée : T0 **lit** la fonction, il ne la reprend pas.
 - **D8 — La chronologie : cinq natures, un solde courant.** Une ligne par pièce, du plus ancien au plus récent pour le
   calcul, rendue du plus récent au plus ancien par défaut (`order=desc`, `asc` admis) :
 
@@ -166,6 +173,10 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   | `settlement` | règlement (virement, compte interne) | `settled_on` | `− amount` | diminue |
   | `writeOff` | solde d'un reste (escompte, frais bancaires, perte, arrondi) | `settled_on` | `− amount` | diminue |
   | `reminder` | rappel non annulé | `jour_suisse(sent_at)` | `null` ; `feeAmount` du rappel, `levelNumber` | **aucun** (hors des livres) |
+
+  **La date d'un rappel est son jour suisse, calculée avant le tri** : `jour_suisse(sent_at.and_utc())` s'applique dans
+  `chronology_rows` (`kesh-db`, qui dépend de `kesh-core` et emploie déjà `kesh_core::horloge`, `audit_log.rs:48`), de
+  sorte que `build_chronology` reçoit les rappels **déjà datés** et les range selon ce jour, non selon le jour UTC.
 
   **Le solde courant** (`runningBalance`) est la somme signée des lignes jusqu'à elle comprise, dans l'ordre
   chronologique, **toutes pièces comprises, sans filtre de date** (comme le solde). **Ordre à date égale** :
@@ -257,7 +268,7 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
 {
   "asOf": "2026-12-13",
   "contact": { "id": 7, "name": "Dupont SA", "clientNumber": "C-0007", "isClient": true, "isSupplier": false, "active": true },
-  "balance": { "notDue": "400.0000", "days1To30": "100.0000", "days31To60": "0.0000", "days61To90": "0.0000", "daysOver90": "50.0000", "total": "550.0000" },
+  "balance": { "notDue": "400.0000", "days1To30": "100.0000", "days31To60": "0.0000", "days61To90": "50.0000", "daysOver90": "0.0000", "total": "550.0000" },
   "overdueTotal": "150.0000",
   "unpaidFees": "20.00",
   "totalToClaim": "570.0000",
@@ -289,8 +300,9 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
     `invoiceNumber` (**toujours le numéro de la facture touchée**, donc égal à `number` hors `creditNote` ; `null` seulement
     si la facture n'en a pas, typé `Option`), `amount` (signé,
     `null` pour `reminder`), `feeAmount` (rappel : frais du niveau ; règlement : part de frais encaissée par ce règlement,
-    sinon `null`), `levelNumber` (rappel seulement), `writeOffNature` (`discount`, `bankFees`, `badDebt`, `rounding`, pour
-    `writeOff` seulement, `null` ailleurs), `runningBalance`. `unpaidFees` et `balance` d'un compte sans dette : `"0.00"` et
+    sinon `null`), `levelNumber` (rappel seulement), `writeOffNature` (la valeur **stockée, en snake_case**, comme
+    `InvoiceSettlementResponse` : `discount`, `bank_fees`, `bad_debt`, `rounding` ; pour `writeOff` seulement, `null`
+    ailleurs), `runningBalance`. `unpaidFees` et `balance` d'un compte sans dette : `"0.00"` et
     `"0.0000"` (D14).
 - **Erreurs.**
 
@@ -347,7 +359,9 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
    l'avoir recopie l'arrondi de la facture (`credit_note_ttc_sql!`, Story 25-4-c4-a), sa contribution nette est zéro, et
    le test le fige ; si un écart apparaît, il s'écrit en angle mort (R-M1), non codé. *Mutations M4, M5.*
 5. **Chronologie : natures et signes (D8).** Un client dont l'histoire contient : une facture, un règlement partiel, un
-   deuxième règlement qui la solde, une facture avec **solde d'un reste** (`writeOff`, nature `discount`), une facture
+   deuxième règlement qui la solde, une facture avec **solde d'un reste** (`writeOff`, nature `discount`), une autre avec un
+   solde d'un reste de nature **`bank_fees`** (servi `bank_fees`, en snake_case, et non `bankFees` : `discount` s'écrit
+   pareil dans les deux formes et ne prouve rien), une facture
    **annulée par un avoir** (lignes `invoice` puis `creditNote`, net nul), une facture avec **deux rappels** (niveaux 1 et
    2) dont un **annulé**, et un brouillon. La chronologie rend exactement : `invoice` `+TTC`, `settlement` et `writeOff`
    `−amount`, `creditNote` `−TTC`, `reminder` sans `amount` avec `feeAmount` et `levelNumber` et **sans effet sur le solde
@@ -355,7 +369,9 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
    (`writeOffNature`) pour `writeOff`. **Un règlement groupé avec écart** (deux factures, un virement inférieur à leur somme,
    l'écart passé au compte choisi, une part de frais) fige ce que la chronologie montre (Q4) : chaque règlement porte le
    **reste dû entier de sa facture**, l'écart n'y figure pas, le solde courant aboutit à `balance.total`. **Un rappel
-   envoyé à 23 h 30 UTC** (`sent_at`) porte la date du **jour suisse suivant** (`jour_suisse`), non celle de l'instant UTC.
+   envoyé à 23 h 30 UTC** (`sent_at`) porte la date du **jour suisse suivant** (`jour_suisse`), non celle de l'instant UTC ; **sa position** le confirme : un
+   règlement daté de ce jour suisse (E + 1) passe **avant** le rappel (ordre à date égale), et le `runningBalance` du
+   rappel est celui de ce règlement (rangé selon son jour UTC E, le rappel passerait avant lui).
    *Mutations M6, M7, M17b.*
 6. **Ordre à date égale (D8).** Facture, règlement et avoir datés du même jour : l'ordre est `invoice`, `creditNote`,
    `settlement`, `writeOff`, `reminder`, puis identifiant ; test **de la fonction pure** `build_chronology` (permutation
@@ -367,7 +383,8 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
    `daysOverdue = 73`), `feesDue` (payée, deux rappels, frais non encaissés > 0, reste dû 0). Échéance **aujourd'hui** :
    non échue (`due_date < today`, comme `is_invoice_overdue`), `daysOverdue = null`. Échéance **absente** : jamais échue.
    Une facture **ouverte, échue, à reste dû nul et frais dus** : statut `feesDue`, `daysOverdue = null` (D6).
-   *Mutations M3, M8.*
+   Une facture **payée** à reste dû calculé non nul et frais dus : `feesDue`, `amountDue = "0.0000"` (D6).
+   *Mutations M3, M8, M19.*
 8. **Frais de rappel (D3, D4), contre des valeurs écrites à la main.** Une facture porte un rappel de niveau 1 à
    **10.00**, un rappel de niveau 2 à **20.00** puis le même niveau **ré-émis à 15.00** (le dernier non annulé du niveau,
    D28 de #401), un rappel **annulé** à 30.00, et un règlement dont la part de frais encaissée (`fee_amount`) vaut
@@ -422,18 +439,18 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
     de `reports_e2e.rs` (balance âgée, export CSV) et de `services_motif.rs` (traces `report.generated`) restent verts
     **sans retouche**. L'export CSV de la balance âgée reste identique à l'octet sur un jeu figé.
 18. **Documentation de l'API, complète dès cette story.** `docs/api-external.md` gagne la section de la route : contrat,
-    erreurs, droits, jamais servie au MCP, sans trace, **et chacune des règles R-M1 à R-M9 et des deux angles morts** (donnée
+    erreurs, droits, jamais servie au MCP, sans trace, **et chacune des règles R-M1 à R-M10 et des deux angles morts** (donnée
     héritée, centime d'affichage) du § Manuel, une à une ; **la validation de la story les vérifie une à une**. Le tableau
     des ressources du § 7 (ligne « Contacts », aujourd'hui `GET /contacts`, `GET /contacts/{id}`) gagne
     `GET /contacts/{id}/account`. La route est
     visible d'un intégrateur dès sa livraison : **si la 72-2 sort de l'epic à la coupure, la route part avec sa seule
     documentation d'intégrateur, complète.** La table de `services/mod.rs` (§ « Le résumé d'un compte ») gagne sa ligne.
     **Fait, non à vérifier** : `LIB_ROUTES` de `audit_route_registry.rs` ne liste que les routes mutantes (entrées
-    `("post", …)`, assertion à 170) ; un `GET` n'y entre pas, le décompte ne bouge pas. Le décompte des routes de `lib.rs`
+    `("post", …)`, assertion `missing.is_empty()` à `audit_route_registry.rs:979-993`) ; un `GET` n'y entre pas, le décompte ne bouge pas. Le décompte des routes de `lib.rs`
     se recompte.
 19. **Concordance de l'échéancier (D2).** Sur le montage de l'AC 3, `GET /invoices/due-dates?contactId=…`
-    (`due_dates_summary`, site repris par la constante) rend `unpaid_total` = `balance.total` et `overdue_total` =
-    `overdueTotal`, **au texte**. Les extracteurs sont distincts (échéancier, balance âgée) : c'est un vrai test de
+    (`due_dates_summary`, site repris par la constante) rend `summary.unpaidTotal` = `balance.total` et `summary.overdueTotal` =
+    `overdueTotal`, **au texte** (JSON en camelCase, `DueDatesSummary`). Les extracteurs sont distincts (échéancier, balance âgée) : c'est un vrai test de
     concordance. *Mutation M16 (l'échéancier retire `paid_at IS NULL`).*
 20. **Ordre d'imputation de la liste (D7), contre un ordre écrit à la main.** Cinq factures ouvertes d'un même client,
     numéros et dates inventés, **insérées dans l'ordre F1, F2, F3, F5, F4** (identifiants croissants dans cet ordre) :
@@ -478,7 +495,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
   laissés en l'état, dont `invoices.rs:439` et `:449` (texte déjà identique, bloc de #1984), sont écrits au tableau de
   D2 ; dépôt `customer_accounts.rs` : `open_invoices(pool,
   company, contact)` (D4 : le `WHERE` exact ; D7 : tri par `imputation_order`), `chronology_rows(pool, company,
-  contact)` (factures, règlements, avoirs, rappels ; D8), `build_chronology` pure (D9), types de ligne ; `mod.rs` ;
+  contact)` (factures, règlements, avoirs, rappels ; D8 ; **les rappels y sont datés par `jour_suisse`** avant le tri), `build_chronology` pure (D9), types de ligne ; `mod.rs` ;
   doc-comments (`///`) qui disent les invariants (D3, D8).
 - [ ] **T3 — `kesh-report`** (D1) : `generate_for_contact` ; la requête devient une fonction privée à filtre
   facultatif ; `generate` délègue ; le prédicat lit la constante de T2 ; `AgedBucket` gagne `PartialEq` dans son
@@ -486,8 +503,8 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
   réexporté par `kesh-report/src/lib.rs` (lignes 48-49) ; `AgedBucket::zero()` lui-même n'est pas modifié
   (la mise à l'échelle des zéros est faite par le service, D14) ; doc-comments mis à jour ; **aucun** changement
   de comportement de `generate` (AC 17).
-- [ ] **T4 — `kesh-api`** : `services/comptes_clients.rs` (exigence, demande, assemblage ; `jour_suisse(sent_at)`, **calculé dans le service** à
-  l'assemblage de la chronologie, pour la date des rappels (D8) ; `is_invoice_overdue` pour les statuts ; `lecture.aujourd_hui()` lue dans le service, D5) ; `services/mod.rs` (déclaration, ligne de la table) ; handler dans
+- [ ] **T4 — `kesh-api`** : `services/comptes_clients.rs` (exigence, demande, assemblage ; la date des rappels (`jour_suisse(sent_at)`) n'est **pas** calculée ici : elle l'est dans `chronology_rows`
+  (`kesh-db`), avant le tri (D8, D9) ; `is_invoice_overdue` pour les statuts ; `lecture.aujourd_hui()` lue dans le service, D5) ; `services/mod.rs` (déclaration, ligne de la table) ; handler dans
   `routes/contacts.rs` ; route dans `authenticated_routes` (`lib.rs`, à côté de `contacts/{id}/persons`, ligne 1345) ;
   `docs/api-external.md` (AC 18 : la section de la route et la ligne « Contacts » du tableau du § 7).
 - [ ] **T5 — Tests verts.** Les rouges de T1 verts ; gate ciblé : `cargo fmt --all -- --check`, `cargo clippy --workspace
@@ -496,7 +513,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
   est touché, **gate complet** (`scripts/gate-ci.sh`) avant tout push et avant `done`, base remise à zéro d'abord.
 - [ ] **T6 — Mutations** (§ suivant), chacune jouée sur le code vert, constatée rouge, puis le fichier **touché** après
   restauration (`touch`, cargo garde sinon le binaire muté).
-- [ ] **T7 — Manuel et documentation.** Voir § *Manuel* : **`docs/api-external.md` ici, avec les règles R-M1 à R-M9 et les deux
+- [ ] **T7 — Manuel et documentation.** Voir § *Manuel* : **`docs/api-external.md` ici, avec les règles R-M1 à R-M10 et les deux
   angles morts, toutes** (AC 18) ; le chapitre « Compte client » du manuel utilisateur reste à la **72-2** (l'écran), qui
   reprend la même liste dans sa tâche « manuel », sa validation les vérifiant une à une. Aucun PDF commité dans la branche
   d'epic.
@@ -515,7 +532,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 | M3 | `daysOverdue` / échéance : `<` remplacé par `<=` dans le statut (échéance du jour échue) | AC 3, AC 7 |
 | M4 | Le solde courant calculé sur la **page** et non sur la chronologie entière | AC 4 (page 2) |
 | M5 | Le sens `asc` rend la séquence sans recalculer les soldes par pièce | AC 4 |
-| M6 | Un `reminder` ajouté au solde courant (`+feeAmount`) | AC 5, AC 8 |
+| M6 | Un `reminder` ajouté au solde courant (`+feeAmount`) | AC 5 |
 | M7 | Le signe d'un `settlement` inversé, ou l'avoir compté en `+` | AC 5 |
 | M8 | `partial` l'emporte sur `partialOverdue` (la règle d'avant Q6) | AC 7 |
 | M9 | Les frais lus de **tous** les rappels (plus du dernier de chaque niveau) | AC 8 (littéral `"20.00"` → `40.00`) |
@@ -527,8 +544,9 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 | M15 | Dans le tri Rust de la liste (D7), `imputation_order` remplacé par une comparaison sur `due_date` seule, ou le tri retiré (ordre de lecture SQL). Si le développement retient le repli SQL de D7, la mutation devient `INVOICE_EXIGIBILITY_DATE_SQL` remplacé par `COALESCE(i.due_date, i.date)`, déclarée au Dev Agent Record | AC 20 (l'ordre littéral change) |
 | M16 | `due_dates_summary` perd la constante et son `paid_at IS NULL` | AC 19 |
 | M17a | `asOf` lu au jour UTC de l'horloge au lieu de `lecture.aujourd_hui()` (jour suisse) | AC 16 |
-| M17b | La date d'un rappel prise par `sent_at.date()` (jour UTC) au lieu de `jour_suisse(sent_at.and_utc())` | AC 5, à la route (`customer_account_e2e.rs`, rappel de 23 h 30 UTC) |
+| M17b | La date d'un rappel prise par `sent_at.date()` (jour UTC) au lieu de `jour_suisse(sent_at.and_utc())`, ou convertie après le tri | AC 5, à la route (`customer_account_e2e.rs`, rappel de 23 h 30 UTC : date **et position**) |
 | M18 | La lecture du contact déplacée après celle des factures | AC 11 (`services_motif.rs`, table `invoices` renommée) |
+| M19 | `daysOverdue` rempli pour une ligne `feesDue` échue | AC 7 |
 
 *Équivalentes possibles à constater (à lire, non à supposer)* : l'ordre d'identifiant à égalité complète (identifiants
 uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimales) ; retirer `i.company_id = ?` à côté de
@@ -538,7 +556,7 @@ uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimal
 
 Ce que cette story rend vrai et que l'utilisateur voudra savoir ; **api-external.md ici**, **chapitre « Compte client » du
 manuel utilisateur à la 72-2** (liste reprise par sa fiche, vérifiée par sa validation). Les règles se nomment **R-M1 à
-R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
+R-M10**, pour ne pas se confondre avec les mutations M1 à M19 :
 
 - **R-M1.** Ce qu'est le solde d'un client : la somme des restes dus de ses factures validées non payées, **égale à sa ligne
   de la balance âgée** ; ce qui n'y figure pas (une écriture saisie à la main au compte débiteurs ; les frais de rappel). **Deux angles morts, une phrase chacun** : une facture marquée payée à reste
@@ -547,7 +565,8 @@ R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
 - **R-M2.** Le montant à réclamer = le solde + les frais de rappel non encaissés ; les frais sont **hors des livres** tant
   qu'ils ne sont pas encaissés.
 - **R-M3.** Les cinq statuts d'une facture ouverte et leur définition, dont « partiellement payée · en retard (n jours) » ;
-  « payée, frais de rappel dus », sans nombre de jours de retard ; échéance du jour : non échue ; sans échéance : jamais en
+  « payée, frais de rappel dus » (une facture payée est toujours de ce statut, même si un reste dû calculé subsiste ; une
+  facture ouverte à reste dû nul se dit « reste dû nul, frais de rappel dus »), sans nombre de jours de retard ; échéance du jour : non échue ; sans échéance : jamais en
   retard ; le statut d'un reste dû négatif hérité est celui que la règle donne (angle mort, D6).
 - **R-M4.** Les tranches (non échu, 1-30, 31-60, 61-90, plus de 90 jours) et le « en retard » = tout ce qui est échu.
 - **R-M5.** La chronologie : ce qu'elle liste (factures, avoirs, règlements, soldes d'un reste, rappels), ce qu'elle ne liste
@@ -557,9 +576,15 @@ R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
   solde courant négatif.
 - **R-M6.** Le solde courant se calcule sur **toute** l'histoire, quelle que soit la page lue.
 - **R-M7.** Le compte est **celui du jour** ; aucune date au choix ; un règlement daté d'avance compte déjà.
-- **R-M8.** Qui peut le lire : tous les rôles ; un contact qui n'est pas client se lit aussi, `contact.isClient` étant
+- **R-M8.** Qui peut le lire : tous les rôles ; un contact archivé ou qui n'est pas client se lit aussi, `contact.isClient` étant
   rendu tel qu'en base ; le serveur MCP ne le sert pas (la balance âgée, elle, lui est servie).
-- **R-M9.** Les frais d'une facture déjà payée comptent dans le montant à réclamer.
+- **R-M9.** Les frais d'une facture déjà payée comptent dans le montant à réclamer. Ils restent au montant à réclamer, au
+  statut « feesDue », tant qu'ils ne sont ni encaissés ni annulés ; une fois une part encaissée, le rappel ne s'annule
+  plus (`ReminderFeeCollected`), et une facture payée ne reçoit plus de règlement : **aucun geste ne solde alors ces
+  frais** tant que la demande de changement #1809 n'est pas traitée. Cas visible, conséquence de Q2, non codé ici.
+- **R-M10.** L'ordre de la liste des factures ouvertes est celui de l'imputation : d'abord la date d'exigibilité (la plus
+  tardive de la date et de l'échéance ; sans échéance, la date), puis la date, puis l'ordre d'enregistrement. Une facture
+  d'échéance antérieure peut donc se lire après une autre d'échéance plus tardive.
 
 ## Hors périmètre (angles morts assumés)
 
@@ -620,7 +645,7 @@ R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
 ## Recoupements
 
 - **72-2** (écran) lit cette route ; elle attend la fusion de la 72-1 dans la branche d'epic (ordre de l'epic) et reprend la
-  liste R-M1 à R-M9 pour le manuel.
+  liste R-M1 à R-M10 pour le manuel.
 - **72-3** (imputation répartie, dépend de #2050) : lit l'ordre d'imputation de D7 (même fonction, `imputation_order`) ;
   **aucun fichier commun** avec cette story (`grouped_settlements.rs`, `reconciliation.rs`, lus et non modifiés).
 - **Epic 105** : lira `balance`, `unpaidFees` et `openInvoices` pour l'encours (Q11) ; D2 et D1 rendent cet encours
@@ -659,7 +684,8 @@ R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
   règle » ; le service Rust en est la seconde, déclarée ici).
 - **Règle de splitting** : trois modules de production (`kesh-db`, `kesh-report`, `kesh-api`), loin de la borne de cinq.
   **Premier recyclage à la validation P2** : ses trois MEDIUM sont nés de la remédiation de la P1 ; déclaré au Project
-  Lead, qui a retenu le 2026-12-13 les variantes simples (Change Log). Pas de découpage, pas de dérogation.
+  Lead, qui a retenu le 2026-12-13 les variantes simples (Change Log). **Deuxième recyclage à la validation P4**, déclaré
+  au Project Lead le 2026-12-13 (Change Log). Pas de découpage, pas de dérogation.
 
 ## Notes de version (pour le CHANGELOG)
 
@@ -746,6 +772,22 @@ R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
   preuve de l'AC 11 fixé, mutation M18). Epic : 72-6 et 72-7 inscrites au découpage et à `sprint-status.yaml` ;
   « quatre statuts » → cinq ; `kesh-report` et les fichiers de la fiche ajoutés aux modules touchés. Une P3 reste due
   (trois MEDIUM corrigés, règle de relance).
+- 2026-12-13 — **Validation P3 ciblée Haiku : 0/0/1/3**, sur le seul commit `8e4b00327`. MEDIUM-1 : M17b n'avait pas de test ; corrigé par l'orchestrateur, avec l'AC 5 (volet rappel) ajouté à `customer_account_e2e.rs` et le calcul de `jour_suisse` fixé dans le service (T4, D8). LOW-1 : ancre de `repositories/mod.rs` corrigée. LOW-2 : « sept lignes de code, treize avec les commentaires ». LOW-3 : pas de réexportation, le chemin `kesh_db::repositories::invoices::` est écrit. La passe a aussi signalé que la remédiation de P2 changeait une règle métier (`daysOverdue` à `null` pour `feesDue`) : une passe ciblée ne suffit pas, et la **P4 est complète** (Opus). Rapport : `kesh-gate-logs/s721/validation-P3.md`. *(Entrée déplacée ici depuis le Dev Agent Record, P4 L-10 ; à fondre dans l'entrée finale unique à la clôture de la boucle. Le calcul de `jour_suisse` « dans le service » qu'elle mentionne est remplacé par P4 L-2 : dans `chronology_rows`, avant le tri.)*
+- 2026-12-13 — **Validation P4 Opus : 0/0/2/12** (0 CRITICAL / 0 HIGH / 2 MEDIUM / 12 LOW ; rapport
+  `kesh-gate-logs/s721/validation-P4.md` ; prémisses relues au code avant correction, confirmées :
+  `InvoiceSettlementResponse.write_off_nature` en snake_case, `paymentStatusOf` à `invoice-helpers.ts:145`, assertion
+  `missing.is_empty()` à `audit_route_registry.rs:979-993`, `kesh-core` dépendance de `kesh-db`). Tendance des MEDIUM :
+  8 (P1 Opus) → 3 (P2 Sonnet) → 1 (P3 Haiku, ciblée) → 2 (P4 Opus). **Deuxième recyclage** : L-2 est né du correctif de
+  P3 ; L-1 et L-4 portent sur la règle introduite en P2 (D4, D6, `feesDue`, `daysOverdue`) ; M-2 tombe dans la zone de D7
+  et de l'AC 20 ; M-1 est d'origine. **Déclaré au Project Lead le 2026-12-13.** **Corrigé** : M-1 (`writeOffNature`
+  servi en snake_case, assertion sur `bank_fees` à l'AC 5) ; M-2 (règle R-M10, ordre de la liste ; « R-M1 à R-M10 » à
+  l'AC 18, T7, § Manuel, Recoupements). **LOW, tous en un lot, variantes simples** : L-1 (D6 : une payée est toujours
+  `feesDue`, comme le frontend ; libellé de R-M3), L-2 (rappels datés par `jour_suisse` dans `chronology_rows`, avant le
+  tri ; assertion de position à l'AC 5 ; T4, D8, D9, M17b), L-3 (M6 : AC 5 seul), L-4 (M19, `daysOverdue` d'une ligne
+  `feesDue`), L-5 (`summary.unpaidTotal`, `summary.overdueTotal`), L-6 (exemple JSON : tranche 61-90), L-7 (ancre
+  `:979-993`), L-8 (R-M9 : frais jamais soldés, renvoi à la CR #1809, aucun code), L-9 (fichier d'epic : lignes 350, 397
+  et règle 5), L-10 (entrée de la P3 déplacée ici), L-11 (R-M8 : contact archivé), L-12 (D7 : la liste montre aussi des
+  payées à frais dus que la 72-3 n'impute pas). Une P5 est due (règle de relance : la P4 rend des MEDIUM).
 
 ## Dev Agent Record
 
@@ -758,4 +800,3 @@ R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
 ### Completion Notes List
 
 ### File List
-- 2026-12-13 — **Validation P3 ciblée Haiku : 0/0/1/3**, sur le seul commit `8e4b00327`. MEDIUM-1 : M17b n'avait pas de test ; corrigé par l'orchestrateur, avec l'AC 5 (volet rappel) ajouté à `customer_account_e2e.rs` et le calcul de `jour_suisse` fixé dans le service (T4, D8). LOW-1 : ancre de `repositories/mod.rs` corrigée. LOW-2 : « sept lignes de code, treize avec les commentaires ». LOW-3 : pas de réexportation, le chemin `kesh_db::repositories::invoices::` est écrit. La passe a aussi signalé que la remédiation de P2 changeait une règle métier (`daysOverdue` à `null` pour `feesDue`) : une passe ciblée ne suffit pas, et la **P4 est complète** (Opus). Rapport : `kesh-gate-logs/s721/validation-P3.md`.
