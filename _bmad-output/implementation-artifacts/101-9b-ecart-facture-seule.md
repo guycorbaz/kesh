@@ -1,6 +1,6 @@
 # Story 101.9b : régler une facture seule avec un petit écart (#2050)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 101 (corrections de la v0.27.0), story 101-9b, née du découpage de la 101-9 décidé par Guy le 2026-12-11 (la 101-9 est remplacée par 101-9a, 101-9b et 101-9c) ; issue [#2050](https://github.com/guycorbaz/kesh/issues/2050), **P1** (décision de Guy du 2026-12-10 : le seul contournement fausse les livres), milestone **v0.27.0**. **Sans migration propre.** **Dépend de la 101-9a** (le champ `differenceRoundingThreshold` de `GET /company/invoice-settings`) : son développement part de la branche où la 9a est fusionnée. **Bloque la 101-9c** (la liste des propositions), qui reprend ses fonctions. Fiche rédigée le 2026-12-11 (Opus 5.5) depuis la fiche 101-9 du même jour, sur `story/101-9-ecart-facture-seule`, partie de `origin/epic/101-corrections-0270` ; code lu à `608dc5f0c`. Boucle de validation **neuve**, rouverte le 2026-12-11 par les décisions Q-m, Q-j, Q-k, Q-l de Guy (Change Log) ; validation P3 (Opus), P4 (Sonnet), P5 ciblée (Haiku), P6 ciblée (Sonnet) puis P7 ciblée (Haiku) et P8 ciblée (Sonnet) remédiées le 2026-12-11 ; **validation terminée**, aucune passe de plus.*
 
@@ -316,13 +316,26 @@ Si une étape échoue après le paiement : ni annulation ni nouvel essai automat
 
 ### Agent Model Used
 
-*(à remplir au développement)*
+Sonnet 5.5 (développement) ; commits signés Opus 5.5 sur consigne de l'orchestrateur.
 
 ### Debug Log References
 
+Journaux dans `kesh-gate-logs/s1019b/` : `rouge-db.log`, `vert-*.log`, `clippy.log`, `make-user.log`, `mut-M1..M4.log`.
+
 ### Completion Notes List
 
+- **Étape 0** (relectures au code) : les numéros de ligne du catalogue de la fiche ont bougé ; les textes fr étaient déjà raccourcis (« Ajoutez au moins deux factures. », « Régler plusieurs factures… ») ; `differenceRoundingThreshold` présent (101-9a fusionnée) ; `GROUP_MIN_INVOICES` n'avait d'autre consommateur que `check_bounds` et `TooFew`. **Non refaites** : lignes de `reconciliation.rs`, garde de score, diffs des Epics 70/80/99/100, PR #1997.
+- **Rouge puis vert** : 3 tests de dépôt client vus rouges (`TooFew{count:1}`) avant le code. **Écarts à la consigne** : le test fournisseur, le test d'API et tous les tests frontend ont été écrits après le code (pas de phase rouge) ; les mutations tiennent lieu de preuve.
+- **Mutations** : 4 sur 4 tuées (M1 `<=`→`<` du préremplissage, M2 idem de `enoughInvoices`, M3 `check_bounds` sans condition de compte, M4 `check_bounds` sans refus du lot vide), chacune restaurée par sed puis `touch`. **Non faites** : le reste de M1-M54 de la fiche.
+- **Seuil** : `|e| <= seuil`, borne comprise, dans les deux sens (`prefillAccount`, `enoughInvoices`) ; le serveur ne lit jamais le seuil.
+- **Touches** : `kesh-db` (dépôt `grouped_settlements.rs`) : gate complet à l'orchestrateur. Trois clés i18n au-delà des onze de la fiche (`loss-no-candidate`, `loss-open-invoice`, `group-close`).
+- **Tests** : vitest `reconciliation` 728/728, `shared` 664/664 ; `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; DB `grouped_settlements` 51, `_supplier` 30, API `reconciliation_group_e2e` 37 ; fmt et clippy `-D warnings` verts. La bulle d'aide (AC19) n'est pas testable sous jsdom (ResizeObserver, bits-ui) : renvoyée à Playwright.
+- **Manuel** : `reconciliation-bancaire.tex` (marqueurs R1220-R1228, R1242, R1243, libres sur toutes les branches `origin`), renvois de `comptes-prestataires.tex` et `factures-fournisseurs-et-paiements.tex`, `docs/api-external.md`. `make user` dans une copie hors dépôt : 0 « ?? », phrases lues dans le PDF aplati. **Non faits** : manuel d'administration, `facturation.tex`, `comptabilite-analytique.tex`, PDF administrateur.
+- **Non faits** : spec Playwright (T11), captures visuelles (T12), E2E local, propagation T9 complète (commentaire de `project-reassignment.spec.ts`, `ProjectReassignDialog.test.ts`), ligne de `ReconciliationProposals.test.ts:2082` qui cite encore « Régler plusieurs ».
+
 ### File List
+
+`crates/kesh-db/src/repositories/grouped_settlements.rs`, `crates/kesh-db/tests/grouped_settlements.rs`, `crates/kesh-db/tests/grouped_settlements_supplier.rs`, `crates/kesh-api/src/routes/reconciliation.rs`, `crates/kesh-api/src/errors.rs`, `crates/kesh-api/tests/reconciliation_group_e2e.rs`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `frontend/src/lib/features/reconciliation/{group-settlement.ts,GroupSettlementModal.svelte,ReconciliationProposals.svelte,failed-proposal-label.ts}` et leurs tests, `frontend/src/lib/shared/{i18n-keys,i18n-libelle-en-dur}.test.ts`, specs E2E (libellé), `docs/api-external.md`, trois chapitres du manuel utilisateur fr.
 
 ## Change Log
 
