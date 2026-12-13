@@ -1,6 +1,6 @@
 # Story 72-0-reference-qr-typee : le rapprochement reconnaît la référence QR des factures clients
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-12 (Opus 5.5), workflow `bmad-create-story`, sur `epic/72-comptes-clients` après le kickoff de
 l'Epic 72 (`d24414c0d`, `main` repris à `81a90d2a5`). Story zéro de l'epic : elle pose le motif de la **référence QR
@@ -584,3 +584,4 @@ Journaux hors dépôt, `kesh-gate-logs/e72/` :
 - 2026-12-13 — **Revue de code P4** (Sonnet 5.5, ciblée sur `687e342c1`) : 0/0/0/2, texte seul, corrigés par `grep`
   sans passe de plus (plage `matching.rs:1127-1142`, restauration de M13 dite à T6). **Revue terminée en 4 passes** :
   P1 Opus 0/0/1/5, P2 Sonnet 0/0/0/3, P3 Haiku ciblée 0/0/1/3, P4 Sonnet ciblée 0/0/0/2.
+- 2026-12-13 — **Gate complet sur `449a68d2d`** (idefix, run 20261213-011309) : gate-ci 7601 passés, 0 échec ; frontend vert ; E2E 689 passés, 7 échecs, qui sont les sept de la KF-029. **Story close** et fusionnée dans `epic/72-comptes-clients`.
