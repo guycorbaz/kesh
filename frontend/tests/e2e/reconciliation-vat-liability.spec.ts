@@ -102,14 +102,20 @@ async function reglages(ctx: APIRequestContext, prec: number, annee: number, k: 
 			expect(fy.ok(), `exercice ${y} : ${fy.status()} ${await fy.text()}`).toBeTruthy();
 		}
 	}
-	const inscriptions = (await (await ctx.get('/api/v1/vat-settings')).json()) as { registrations?: unknown[] };
+	// Les réglages déjà posés (second test de la spec) ne se reposent pas : une année réglée se modifie
+	// sous sa version, et une année dont une période est déposée ne se modifie plus.
+	const inscriptions = (await (await ctx.get('/api/v1/vat-settings')).json()) as {
+		registrations?: unknown[];
+		years?: { year: number }[];
+	};
+	const anneesReglees = new Set((inscriptions.years ?? []).map((y) => y.year));
 	if (!inscriptions.registrations || inscriptions.registrations.length === 0) {
 		const r = await ctx.post('/api/v1/vat-settings/registrations', {
 			data: { registeredFrom: `${prec}-01-01`, registeredTo: null, vatNumber: 'CHE-109.322.551' },
 		});
 		expect(r.ok(), `inscription : ${r.status()} ${await r.text()}`).toBeTruthy();
 	}
-	for (const y of [prec, annee]) {
+	for (const y of [prec, annee].filter((an) => !anneesReglees.has(an))) {
 		const a = await ctx.put(`/api/v1/vat-settings/years/${y}`, {
 			data: { method: 'effective', periodicity: 'quarterly', consideration: 'agreed', reason: 'Recette E2E' },
 		});
