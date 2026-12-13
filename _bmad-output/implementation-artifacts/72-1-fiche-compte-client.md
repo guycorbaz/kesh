@@ -378,9 +378,11 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
    des lignes d'entrée : même sortie) **et** de la route. Un règlement du jour d'émission n'a jamais un solde courant
    inférieur à zéro à cause de l'ordre (il passe après sa facture). Un règlement daté **de la veille** de sa facture (fenêtre
    `F ≤ D + 1`) passe avant elle, avec un solde courant négatif : cas figé par le test, écrit au manuel (R-M5), non codé.
-7. **Statuts et jours de retard (D6).** Cinq factures : `unpaid` (aucun règlement, échéance demain), `overdue` (échue hier :
+7. **Statuts et jours de retard (D6).** Six factures : `unpaid` (aucun règlement, échéance demain), `overdue` (échue hier :
    `daysOverdue = 1`), `partial` (règlement, échéance demain), `partialOverdue` (règlement, échue il y a 73 jours :
-   `daysOverdue = 73`), `feesDue` (payée, deux rappels, frais non encaissés > 0, reste dû 0). Échéance **aujourd'hui** :
+   `daysOverdue = 73`), `feesDue` (payée, deux rappels, frais non encaissés > 0, reste dû 0), et une sixième, **payée héritée** (`paid_at` posé,
+   sans règlement, reste dû calculé 100,00) portant un rappel non encaissé de 10,00 : `feesDue`, `amountDue = "0.0000"`,
+   `daysOverdue = null` (tue M20). Échéance **aujourd'hui** :
    non échue (`due_date < today`, comme `is_invoice_overdue`), `daysOverdue = null`. Échéance **absente** : jamais échue.
    Une facture **ouverte, échue, à reste dû nul et frais dus** : statut `feesDue`, `daysOverdue = null` (D6).
    Une facture **payée** à reste dû calculé non nul et frais dus : `feesDue`, `amountDue = "0.0000"` (D6).
@@ -582,8 +584,11 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
 - **R-M9.** Les frais d'une facture déjà payée comptent dans le montant à réclamer. Ils restent au montant à réclamer, au
   statut « feesDue », tant qu'ils ne sont ni encaissés ni annulés ; une fois une part encaissée, le rappel ne s'annule
   plus (`ReminderFeeCollected`), et une facture payée ne reçoit plus de règlement. **Seul le détour les solde** : annuler
-  d'abord le règlement qui a encaissé une part (la facture se rouvre), puis annuler les rappels ; un geste direct (rappel du
-  solde des frais, report sur une facture suivante) relève de la CR #1809. Cas visible, conséquence de Q2, non codé ici.
+  d'abord **chacun** des règlements qui ont encaissé une part (la facture se rouvre), puis annuler les rappels. Le détour est
+  refusé quand l'annulation d'un de ces règlements l'est (`SettlementCancelBlocker`, `errors.rs`) : facture créditée, solde
+  postérieur sur la facture, exercice clos, rapprochement bancaire à défaire d'abord ; les frais restent alors dus. Un geste
+  direct (rappel du solde des frais, report sur une facture suivante) relève de la CR #1809. Cas visible, conséquence de Q2,
+  non codé ici.
 - **R-M10.** L'ordre de la liste des factures ouvertes est celui de l'imputation : d'abord la date d'exigibilité (la plus
   tardive de la date et de l'échéance ; sans échéance, la date), puis la date, puis l'ordre d'enregistrement. Une facture
   d'échéance antérieure peut donc se lire après une autre d'échéance plus tardive.
@@ -800,6 +805,19 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   sur la fiche et l'epic) ; LOW-3 (D9 : le dépôt date les rappels) ; LOW-4 (mutation M20, AC 7 et 9 ; « M1 à M20 ») ; LOW-5
   (R-M1 : `amountDue` d'une payée héritée vaut zéro quel que soit `total − settled`). **La remédiation ne porte que sur du
   texte et une ligne de mutation, sans règle métier changée** ; une **P6 ciblée** suit.
+- 2026-12-14 — **Validation P6 ciblée Haiku : 0/0/4/1** (0 CRITICAL / 0 HIGH / 4 MEDIUM / 1 LOW ; rapport
+  `kesh-gate-logs/s721/validation-P6.md` ; prémisses relues au code : `SettlementCancelBlocker`, `errors.rs:910-975`
+  — `InvoiceCredited`, `WriteOffExists`, `FiscalYearClosed`, rapprochement ; epic, lignes 328, 330 et 404). **Quatrième
+  recyclage consécutif** : les quatre MEDIUM et le LOW sont nés de la remédiation P5 (détour de R-M9 sans ses conditions,
+  mutation M20 sans fixture, libellé et ordre restés à l'ancien texte dans l'epic). **Remédiation faite par un agent**,
+  l'orchestrateur ne remédiant plus dès la sixième passe. **Corrigé** : MEDIUM-1 (R-M9 : le détour vaut pour chaque
+  règlement qui a encaissé une part, et il est refusé quand l'annulation d'un règlement l'est ; renvoi à #1809 gardé) ;
+  MEDIUM-2 (AC 7 : « Six factures », la sixième, une payée héritée à reste calculé 100,00 et rappel non encaissé de 10,00,
+  tue M20) ; MEDIUM-3 (epic, l. 404 : libellé unique « frais de rappel dus ») ; MEDIUM-4 et LOW-1 (epic, R7 : départage
+  par identifiant ; R9 : comparaison sur la date d'exigibilité `max(date, échéance)`). **Propagation** (grep des valeurs
+  « numéro », « même échéance », « payée, frais ») : les autres sites sont justes (numéro de facture ou de pièce, colonnes
+  du relevé, entrées historiques du Change Log) ; aucun autre reste. La remédiation touche un test (AC 7) : **une P7
+  ciblée sur Sonnet suit.**
 
 ## Dev Agent Record
 
