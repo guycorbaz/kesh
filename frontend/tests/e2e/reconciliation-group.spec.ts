@@ -1,5 +1,5 @@
 /**
- * Story 43-3 (#823) — « Régler plusieurs factures… » : une transaction du relevé règle plusieurs
+ * Story 43-3 (#823) — « Régler des factures… » : une transaction du relevé règle plusieurs
  * factures, ajoutées une à une par recherche, avec l'écart et son compte.
  *
  * C'est le seul test qui voit les identifiants des factures et le compte de l'écart traverser la

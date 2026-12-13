@@ -3,7 +3,7 @@
 // Le tableau des six cas de `kesh-gate-logs/e43/decision-difference.md` fait foi : il est
 // recopié ici EN DUR (une table calculée par le module serait verte par construction).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import {
 	NO_CHOICE,
@@ -11,6 +11,11 @@ import {
 	decompose,
 	displayDue,
 	effectiveDifferenceAccount,
+	enoughInvoices,
+	gapTreatment,
+	paymentDateOf,
+	settleWithLoss,
+	writeOffAfterPayment,
 	formatSignedUnits,
 	formatUnits,
 	gapOf,
@@ -41,6 +46,23 @@ function account(id: number, over: Partial<AccountResponse> = {}): AccountRespon
 		...over,
 	};
 }
+
+const mocks = vi.hoisted(() => ({
+	getInvoice: vi.fn(),
+	settleInvoice: vi.fn(),
+	writeOffInvoice: vi.fn(),
+	getLinkCandidates: vi.fn(),
+	linkTransaction: vi.fn(),
+}));
+vi.mock('$lib/features/invoices/invoices.api', () => ({
+	getInvoice: mocks.getInvoice,
+	settleInvoice: mocks.settleInvoice,
+	writeOffInvoice: mocks.writeOffInvoice,
+}));
+vi.mock('./reconciliation.api', () => ({
+	getLinkCandidates: mocks.getLinkCandidates,
+	linkTransaction: mocks.linkTransaction,
+}));
 
 /** Banque 1020 (identifiant 1020), arrondi 6960, frais bancaires 6940, archivé 6941, groupe 6900. */
 const ACCOUNTS = [
@@ -252,9 +274,11 @@ describe('Enregistrer — ce qui le retient (D3)', () => {
 		};
 	}
 
-	it('une seule facture → « au moins deux »', () => {
-		expect(submitBlock(input({ count: 1 }))).toBe('too-few');
+	it('aucune facture → « au moins deux » ; une seule : selon son écart (101-9b)', () => {
 		expect(submitBlock(input({ count: 0 }))).toBe('too-few');
+		// Une facture seule, écart dans le plafond : un compte suffit (Story 101-9b).
+		expect(submitBlock(input({ count: 1 }))).toBeNull();
+		expect(submitBlock(input({ count: 1, differenceAccountId: null }))).toBe('account-required');
 	});
 
 	// Revue P1 (A M-1, E-M1) : une cause n'en masque aucune autre ; sous deux factures, le compte
@@ -262,7 +286,11 @@ describe('Enregistrer — ce qui le retient (D3)', () => {
 	it('toutes les causes : moins de deux factures n’efface pas le plafond, ni l’arrondi', () => {
 		const grand = decompose('293.60', []);
 		expect(submitBlocks(input({ count: 0, decomposition: grand }))).toEqual(['too-few', 'gap-too-large']);
-		expect(submitBlocks(input({ count: 1, differenceAccountId: null }))).toEqual(['too-few']);
+		// Une pièce sans écart (ou au-delà du plafond) : seulement « assez de factures ».
+		const exact1 = decompose('800.00', ['800.00']);
+		expect(submitBlocks(input({ count: 1, decomposition: exact1, differenceAccountId: null }))).toEqual(['too-few']);
+		const grand1 = decompose('793.00', ['800.00']);
+		expect(submitBlocks(input({ count: 1, decomposition: grand1 }))).toEqual(['too-few']);
 		const arrondiEtGrand = decompose('26.00', ['10.0049', '10.0000']);
 		expect(
 			submitBlocks(input({ decomposition: arrondiEtGrand, roundingDesignated: false })),
@@ -319,6 +347,14 @@ describe('Enregistrer — ce qui le retient (D3)', () => {
 	it('plafond pas encore lu, moins de deux factures → seulement « deux factures »', () => {
 		expect(submitBlocks(input({ count: 0, maxDifference: null }))).toEqual(['too-few']);
 		expect(submitBlocks(input({ count: 1, maxDifference: null }))).toEqual(['too-few']);
+		// 101-9b : une pièce dont les frais de rappel absorbent l'écart (e = 0, fees > 0).
+		const fees = decompose('1005.00', ['1000.00'], [{ invoiceId: 1, unpaidReminderFees: '10.00' }]);
+		expect(fees?.gap).toBe(0n);
+		expect(fees?.fees).toBe(50000n);
+		const base = { count: 1, decomposition: fees, differenceAccountId: null };
+		expect(submitBlocks(input({ ...base, feeIncomeAccountId: 7000 }))).toEqual([]);
+		expect(submitBlocks(input({ ...base, feeIncomeAccountId: null }))).toEqual(['too-few']);
+		expect(submitBlocks(input(base))).toEqual(['too-few']);
 	});
 
 	// Revue P2 (L-1) : le serveur a demandé un compte alors que l'écart calculé est nul.
@@ -331,32 +367,286 @@ describe('Enregistrer — ce qui le retient (D3)', () => {
 	});
 });
 
-describe('sens, libellé et préremplissage (C-43-26)', () => {
-	const designated = { roundingAccountId: 6960, bankFeesAccountId: 6940 };
+describe('enoughInvoices (101-9b)', () => {
+	it('deux factures ou plus : toujours ; aucune : jamais', () => {
+		expect(enoughInvoices(2, null, null)).toBe(true);
+		expect(enoughInvoices(0, decompose('10.05', []), '5.00')).toBe(false);
+	});
+
+	it('une seule : écart non nul dans le plafond (borne incluse), ou frais qui absorbent tout', () => {
+		const dans = decompose('1000.05', ['1000.00']);
+		expect(enoughInvoices(1, dans, '0.05')).toBe(true);
+		expect(enoughInvoices(1, dans, '0.04')).toBe(false);
+		expect(enoughInvoices(1, decompose('999.95', ['1000.00']), '0.05')).toBe(true);
+		expect(enoughInvoices(1, dans, null)).toBe(false);
+		expect(enoughInvoices(1, null, '5.00')).toBe(false);
+		// Écart nul sans frais : non ; avec frais : oui, le plafond ne joue pas (même à 0.00).
+		expect(enoughInvoices(1, decompose('1000.00', ['1000.00']), '5.00')).toBe(false);
+		const frais = decompose('1005.00', ['1000.00'], [{ invoiceId: 1, unpaidReminderFees: '10.00' }]);
+		expect(enoughInvoices(1, frais, '0.00')).toBe(true);
+		expect(enoughInvoices(1, frais, null)).toBe(true);
+	});
+});
+
+describe('traitement de l’écart et compte proposé (101-9b, AC16)', () => {
+	// Arrondi 6960, frais bancaires 6940, pertes sur créances 3805 (hors liste du sélecteur).
+	const designated = { roundingAccountId: 6960, bankFeesAccountId: 6940, badDebtAccountId: 3805 };
+	const prefill = (family: 'client' | 'supplier', gap: bigint, threshold: string | null = '0.05') =>
+		prefillAccount(family, gap, designated, threshold, ACCOUNTS, BANK);
+	const c = (centimes: number) => BigInt(centimes) * 100n;
+
+	it('fournisseur : arrondi jusqu’au seuil (borne incluse, plus et moins), frais bancaires au-dessus, rien en dessous', () => {
+		expect(prefill('supplier', c(4))).toBe(6960);
+		expect(prefill('supplier', c(5))).toBe(6960);
+		expect(prefill('supplier', c(-5))).toBe(6960);
+		expect(prefill('supplier', c(6))).toBe(6940);
+		expect(prefill('supplier', c(35))).toBe(6940);
+		expect(prefill('supplier', c(-6))).toBeNull();
+		expect(prefill('supplier', c(-35))).toBeNull();
+	});
+
+	it('client : arrondi jusqu’au seuil ; au-delà, aucun compte, dans les deux sens', () => {
+		expect(prefill('client', c(5))).toBe(6960);
+		expect(prefill('client', c(-5))).toBe(6960);
+		expect(prefill('client', c(-6))).toBeNull();
+		expect(prefill('client', c(-40))).toBeNull();
+		expect(prefill('client', c(6))).toBeNull();
+		expect(prefill('client', c(200))).toBeNull();
+	});
+
+	it('la perte : une seule facture client payée en moins au-delà du seuil, nulle part ailleurs', () => {
+		expect(gapTreatment('client', c(-6), 1, '0.05')).toEqual({ kind: 'loss' });
+		expect(gapTreatment('client', c(-40), 1, '0.05')).toEqual({ kind: 'loss' });
+		expect(gapTreatment('client', c(-5), 1, '0.05')).toEqual({ kind: 'account' });
+		expect(gapTreatment('client', c(5), 1, '0.05')).toEqual({ kind: 'account' });
+		expect(gapTreatment('client', c(6), 1, '0.05')).toEqual({ kind: 'account' });
+		// Deux factures : jamais la perte (Q-j) ; fournisseur : jamais (Q-a).
+		expect(gapTreatment('client', c(-40), 2, '0.05')).toEqual({ kind: 'account' });
+		expect(gapTreatment('supplier', c(-40), 1, '0.05')).toEqual({ kind: 'account' });
+		expect(gapTreatment('client', 0n, 1, '0.05')).toEqual({ kind: 'account' });
+	});
+
+	it('seuil 0.00 : tout écart non nul est « au-delà » ; seuil 1.00 : ±1.00 arrondi, −1.01 perte', () => {
+		expect(prefill('supplier', c(1), '0.00')).toBe(6940);
+		expect(gapTreatment('client', c(-1), 1, '0.00')).toEqual({ kind: 'loss' });
+		expect(prefill('supplier', c(100), '1.00')).toBe(6960);
+		expect(prefill('client', c(-100), '1.00')).toBe(6960);
+		expect(gapTreatment('client', c(-100), 1, '1.00')).toEqual({ kind: 'account' });
+		expect(gapTreatment('client', c(-101), 1, '1.00')).toEqual({ kind: 'loss' });
+	});
+
+	it('e = 0 : ni préremplissage ni perte', () => {
+		expect(prefill('client', 0n)).toBeNull();
+		expect(prefill('supplier', 0n)).toBeNull();
+	});
+
+	it('compte archivé, non imputable, absent, banque ou non désigné → champ vide, sans repli', () => {
+		const d = (over: object) => ({ roundingAccountId: null, bankFeesAccountId: null, ...over });
+		for (const id of [6941, 6900, 9999, 1020, null]) {
+			expect(prefillAccount('supplier', c(35), d({ bankFeesAccountId: id }), '0.05', ACCOUNTS, BANK)).toBeNull();
+			expect(prefillAccount('supplier', c(5), d({ roundingAccountId: id }), '0.05', ACCOUNTS, BANK)).toBeNull();
+		}
+		expect(prefillAccount('supplier', c(35), null, '0.05', ACCOUNTS, BANK)).toBeNull();
+	});
+
+	it('seuil illisible : un compte, jamais la perte ; aucun préremplissage', () => {
+		for (const t of [null, undefined, 'abc', '']) {
+			expect(gapTreatment('client', c(-40), 1, t)).toEqual({ kind: 'account' });
+			expect(prefillAccount('supplier', c(5), designated, t, ACCOUNTS, BANK)).toBeNull();
+		}
+	});
+
+	it('le sens reste celui du libellé', () => {
+		expect(gapSense('client', -100n)).toBe('client-under');
+		expect(gapSense('client', 100n)).toBe('client-over');
+		expect(gapSense('supplier', 100n)).toBe('supplier-over');
+		expect(gapSense('supplier', -100n)).toBe('supplier-under');
+		expect(gapSense('client', 0n)).toBeNull();
+	});
+});
+
+describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
+	const tx = { amount: '99.60', valueDate: '2026-03-05', bookingDate: '2026-03-04' };
+	const input = { bankAccountId: 11, bankTransactionId: 77, transaction: tx, invoiceId: 5, displayedAmountDue: '100.0000' };
+	const apiError = (status: number, code: string) => ({ status, code, message: `refus ${code}` });
+
+	beforeEach(() => {
+		for (const m of Object.values(mocks)) m.mockReset();
+		mocks.getInvoice
+			.mockResolvedValueOnce({ amountDue: '100.00', version: 3 })
+			.mockResolvedValueOnce({ amountDue: '0.40', version: 4 });
+		mocks.settleInvoice.mockResolvedValue({ journalEntryId: 900 });
+		mocks.getLinkCandidates.mockResolvedValue({
+			candidates: [
+				{ settlementId: 1, journalEntryId: 111 },
+				{ settlementId: 2, journalEntryId: 900 },
+			],
+		});
+		mocks.linkTransaction.mockResolvedValue({ settlementId: 2 });
+		mocks.writeOffInvoice.mockResolvedValue({ amount: '0.40' });
+	});
+
+	it('paymentDateOf : la date de valeur, à défaut la date de comptabilisation', () => {
+		expect(paymentDateOf(tx)).toBe('2026-03-05');
+		expect(paymentDateOf({ valueDate: null, bookingDate: '2026-03-04' })).toBe('2026-03-04');
+	});
+
+	it('six appels dans l’ordre, version du second GET, candidate du journalEntryId, jamais accept', async () => {
+		const order: string[] = [];
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockImplementation(async () => {
+			order.push('get');
+			return order.filter((x) => x === 'get').length === 1
+				? { amountDue: '100.00', version: 3 }
+				: { amountDue: '0.40', version: 4 };
+		});
+		mocks.settleInvoice.mockImplementation(async () => (order.push('settle'), { journalEntryId: 900 }));
+		mocks.getLinkCandidates.mockImplementation(async () => (order.push('candidates'), { candidates: [{ settlementId: 1, journalEntryId: 111 }, { settlementId: 2, journalEntryId: 900 }] }));
+		mocks.linkTransaction.mockImplementation(async () => (order.push('link'), {}));
+		mocks.writeOffInvoice.mockImplementation(async () => (order.push('writeoff'), { amount: '0.40' }));
+		expect(await settleWithLoss(input)).toEqual({ status: 'done' });
+		expect(order).toEqual(['get', 'settle', 'candidates', 'link', 'get', 'writeoff']);
+		expect(mocks.settleInvoice).toHaveBeenCalledWith(5, {
+			settlementType: 'bank_transfer',
+			bankAccountId: 11,
+			amount: '99.60',
+			settledOn: '2026-03-05',
+			version: 3,
+		});
+		expect(mocks.linkTransaction).toHaveBeenCalledWith(77, 2);
+		expect(mocks.writeOffInvoice).toHaveBeenCalledWith(5, { nature: 'bad_debt', settledOn: '2026-03-05', version: 4 });
+	});
+
+	it('sans date de valeur : la date de comptabilisation', async () => {
+		await settleWithLoss({ ...input, transaction: { amount: '99.60', bookingDate: '2026-03-04' } });
+		expect(mocks.settleInvoice.mock.calls[0][1].settledOn).toBe('2026-03-04');
+		expect(mocks.writeOffInvoice.mock.calls[0][1].settledOn).toBe('2026-03-04');
+	});
+
+	it('reste dû relu : comparaison numérique (0.4 = 0.4000), différent → unconfirmed sans écrire', async () => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100', version: 3 }).mockResolvedValueOnce({ amountDue: '0.4', version: 4 });
+		expect(await settleWithLoss(input)).toEqual({ status: 'done' });
+		mocks.getInvoice.mockReset();
+		mocks.settleInvoice.mockClear();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '40.00', version: 3 });
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.settleInvoice).not.toHaveBeenCalled();
+	});
 
 	it.each([
-		['client', -100n, 'client-under', 6940],
-		['client', 100n, 'client-over', 6960],
-		['supplier', 100n, 'supplier-over', 6940],
-		['supplier', -100n, 'supplier-under', 6960],
-	] as const)('%s, e = %s → %s, prérempli %s', (family, gap, sense, prefill) => {
-		const s = gapSense(family, gap);
-		expect(s).toBe(sense);
-		expect(prefillAccount(s, designated, ACCOUNTS, BANK)).toBe(prefill);
+		['null', { amountDue: null, version: 3 }],
+		['illisible', { amountDue: 'abc', version: 3 }],
+	])('amountDue %s → unconfirmed, aucun règlement', async (_n, inv) => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce(inv);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.settleInvoice).not.toHaveBeenCalled();
 	});
 
-	it('e = 0 → aucun sens, aucun préremplissage', () => {
-		expect(gapSense('client', 0n)).toBeNull();
-		expect(prefillAccount(null, designated, ACCOUNTS, BANK)).toBeNull();
+	it('GET rejeté → unconfirmed, aucun règlement', async () => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockRejectedValueOnce(apiError(404, 'NOT_FOUND'));
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.settleInvoice).not.toHaveBeenCalled();
 	});
 
-	it('compte désigné archivé, non imputable, absent ou banque → champ vide (#1000)', () => {
-		expect(prefillAccount('client-under', { roundingAccountId: null, bankFeesAccountId: 6941 }, ACCOUNTS, BANK)).toBeNull();
-		expect(prefillAccount('client-under', { roundingAccountId: null, bankFeesAccountId: 6900 }, ACCOUNTS, BANK)).toBeNull();
-		expect(prefillAccount('client-under', { roundingAccountId: null, bankFeesAccountId: 9999 }, ACCOUNTS, BANK)).toBeNull();
-		expect(prefillAccount('client-under', { roundingAccountId: null, bankFeesAccountId: 1020 }, ACCOUNTS, BANK)).toBeNull();
-		expect(prefillAccount('client-under', { roundingAccountId: null, bankFeesAccountId: null }, ACCOUNTS, BANK)).toBeNull();
-		expect(prefillAccount('client-under', null, ACCOUNTS, BANK)).toBeNull();
+	it('refus de la liste à l’étape 2 → payment-refused, aucun autre appel', async () => {
+		mocks.settleInvoice.mockRejectedValueOnce(apiError(409, 'OPTIMISTIC_LOCK_CONFLICT'));
+		expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: 'refus OPTIMISTIC_LOCK_CONFLICT' });
+		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['TIMEOUT', { status: 0, code: 'TIMEOUT', message: 'x' }],
+		['NETWORK_ERROR', { status: 0, code: 'NETWORK_ERROR', message: 'x' }],
+		['500', { status: 500, code: 'INTERNAL_ERROR', message: 'x' }],
+		['502 non JSON', { status: 502, code: 'UNKNOWN_ERROR', message: 'x' }],
+		['418 hors liste', { status: 418, code: 'TEAPOT', message: 'x' }],
+		['404 NOT_FOUND hors liste de l’étape 2', { status: 404, code: 'NOT_FOUND', message: 'x' }],
+	])('étape 2 : %s → unconfirmed, aucun appel suivant', async (_n, err) => {
+		mocks.settleInvoice.mockRejectedValueOnce(err);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['200 sans journalEntryId', {}],
+		['200 illisible', undefined],
+	])('étape 2 : %s → unconfirmed', async (_n, rep) => {
+		mocks.settleInvoice.mockReset();
+		mocks.settleInvoice.mockResolvedValueOnce(rep);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+	});
+
+	it('étape 3 ou 4 : transaction déjà rapprochée (code, statut 404) → link-already-reconciled', async () => {
+		mocks.getLinkCandidates.mockRejectedValueOnce(apiError(404, 'RECONCILIATION_TRANSACTION_NOT_PENDING'));
+		expect(await settleWithLoss(input)).toEqual({ status: 'link-already-reconciled', remaining: '0.40' });
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 });
+		mocks.getLinkCandidates.mockResolvedValue({ candidates: [{ settlementId: 2, journalEntryId: 900 }] });
+		mocks.linkTransaction.mockRejectedValueOnce(apiError(404, 'RECONCILIATION_TRANSACTION_NOT_PENDING'));
+		expect(await settleWithLoss(input)).toEqual({ status: 'link-already-reconciled', remaining: '0.40' });
+	});
+
+	it('étape 4 : refus de la liste, ou candidate absente d’une réponse lisible → link-failed', async () => {
+		mocks.linkTransaction.mockRejectedValueOnce(apiError(409, 'RECONCILIATION_SETTLEMENT_NOT_LINKABLE'));
+		const r = await settleWithLoss(input);
+		expect(r).toMatchObject({ status: 'link-failed', remaining: '0.40' });
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 });
+		mocks.getLinkCandidates.mockResolvedValue({ candidates: [{ settlementId: 1, journalEntryId: 111 }] });
+		expect(await settleWithLoss(input)).toMatchObject({ status: 'link-failed' });
+	});
+
+	it.each([
+		['étape 3 TIMEOUT', 'getLinkCandidates', { status: 0, code: 'TIMEOUT', message: 'x' }],
+		['étape 3 500', 'getLinkCandidates', { status: 500, code: 'X', message: 'x' }],
+		['étape 4 NETWORK_ERROR', 'linkTransaction', { status: 0, code: 'NETWORK_ERROR', message: 'x' }],
+		['étape 4 500', 'linkTransaction', { status: 500, code: 'X', message: 'x' }],
+		['étape 4 BANK_ACCOUNT_IS_PROVIDER', 'linkTransaction', { status: 409, code: 'BANK_ACCOUNT_IS_PROVIDER', message: 'x' }],
+		['étape 6 TIMEOUT', 'writeOffInvoice', { status: 0, code: 'TIMEOUT', message: 'x' }],
+		['étape 6 502', 'writeOffInvoice', { status: 502, code: 'UNKNOWN_ERROR', message: 'x' }],
+		['étape 6 418', 'writeOffInvoice', { status: 418, code: 'TEAPOT', message: 'x' }],
+		['étape 6 NOT_PENDING hors liste', 'writeOffInvoice', { status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' }],
+	] as const)('%s → unconfirmed, ni link-failed ni write-off-failed', async (_n, which, err) => {
+		mocks[which].mockRejectedValueOnce(err);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+	});
+
+	it('étape 5 : GET rejeté ou sans version → unconfirmed, aucun solde', async () => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 }).mockRejectedValueOnce({ status: 500, code: 'X', message: 'x' });
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 }).mockResolvedValueOnce(undefined);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+	});
+
+	it('étape 6 : refus de la liste → write-off-failed avec le reste ; 200 illisible → unconfirmed', async () => {
+		mocks.writeOffInvoice.mockRejectedValueOnce(apiError(400, 'WRITE_OFF_ACCOUNT_NOT_CONFIGURED'));
+		expect(await settleWithLoss(input)).toEqual({
+			status: 'write-off-failed',
+			reason: 'refus WRITE_OFF_ACCOUNT_NOT_CONFIGURED',
+			remaining: '0.40',
+		});
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 }).mockResolvedValueOnce({ amountDue: '0.40', version: 4 });
+		mocks.writeOffInvoice.mockResolvedValueOnce(undefined);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+	});
+
+	it('writeOffAfterPayment seule : relecture puis solde, sans règlement', async () => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '0.40', version: 9 });
+		expect(await writeOffAfterPayment(5, '2026-03-05')).toEqual({ status: 'done' });
+		expect(mocks.settleInvoice).not.toHaveBeenCalled();
+		expect(mocks.writeOffInvoice).toHaveBeenCalledWith(5, { nature: 'bad_debt', settledOn: '2026-03-05', version: 9 });
 	});
 });
 

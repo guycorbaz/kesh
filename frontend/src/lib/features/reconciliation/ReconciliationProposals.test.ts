@@ -1077,9 +1077,9 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		expect(boutons[1].textContent?.trim()).toBe('Rattacher à une écriture existante');
 	});
 
-	// Story 43-3 (#823, D1, AC1) — « Régler plusieurs factures… » suit `canLink` : crédit ou
+	// Story 43-3 (#823, D1, AC1) — « Régler des factures… » suit `canLink` : crédit ou
 	// débit (D6) en CHF de montant non nul ; ni montant nul, ni autre devise (sonde négative).
-	it('Régler plusieurs factures… : même condition que le rattachement (43-3, D1, D6)', async () => {
+	it('Régler des factures… : même condition que le rattachement (43-3, D1, D6)', async () => {
 		mockApi.getProposals.mockResolvedValue({
 			proposals: [ligne(1, '100.03'), ligne(2, '-50.00'), ligne(3, '0.00'), ligne(4, '20.00', 'EUR')],
 			hasMore: false,
@@ -1088,7 +1088,7 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		await findAllByTestId('reconciliation-row');
 		const boutons = await findAllByTestId('group-settlement-button');
 		expect(boutons.map((b) => b.getAttribute('data-tx-id'))).toEqual(['1', '2']);
-		expect(boutons[0].textContent?.trim()).toBe('Régler plusieurs factures…');
+		expect(boutons[0].textContent?.trim()).toBe('Régler des factures…');
 	});
 
 	it('un règlement groupé réussi efface le bilan, recharge et affiche « 1 opération(s) réussie(s). »', async () => {
@@ -1795,7 +1795,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 	// Revue P1 (E1-3, A1-2) : chaque doublure porte le nom de sa modale (`data-modal`), si bien
 	// que *Continuer quand même* doit rouvrir **le** geste demandé (mutation M9 : `manual` et
 	// `split` intervertis dans `runGesture`).
-	// Story 43-3 (#823, D1, AC1) — « Régler plusieurs factures… » entre dans la garde (geste `group`).
+	// Story 43-3 (#823, D1, AC1) — « Régler des factures… » entre dans la garde (geste `group`).
 	it.each([
 		['manual-match-button', 'manual'],
 		['split-button', 'split'],
@@ -2035,7 +2035,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 	// disparu. La relecture referme la confirmation : elle ne peut plus être validée sur des
 	// lignes périmées. Remplace le test « Continuer ne rouvre pas le geste… » de la 34-4 (revue P2,
 	// B2-5), où la confirmation réapparaissait ouverte et *Continuer* ne faisait rien.
-	// Story 58-6 (#1088) : les CINQ gestes, *Régler plusieurs factures…* (`group`, 43-3) compris. Ce
+	// Story 58-6 (#1088) : les CINQ gestes, *Régler des factures…* (`group`, 43-3) compris. Ce
 	// test est le filet sous `confirmGesture`, qui ne relit plus la ligne dans `proposals` : il
 	// suppose qu'une relecture referme toujours la confirmation, et c'est ici qu'on l'éprouve.
 	it.each([

@@ -604,7 +604,7 @@ export function failedProposalLabel(
 			if (reason === 'too_few') {
 				return i18nMsg(
 					'reconciliation-failed-group-too-few',
-					'Un règlement de plusieurs factures en demande au moins deux.'
+					'Une facture seule ne se règle ainsi qu’avec un compte pour l’écart ; sinon, il en faut au moins deux.'
 				);
 			}
 			if (reason === 'too_many') {

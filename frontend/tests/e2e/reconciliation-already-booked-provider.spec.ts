@@ -19,7 +19,7 @@
  *    (1000.00) et, en sonde, une recette d'un autre montant (999.00).
  *
  * À l'écran : la ligne de la réception porte l'avertissement « versement », *Écriture manuelle*,
- * *Éclater* et *Régler plusieurs factures…* sont désactivés ; la ligne de 999.00 n'a ni
+ * *Éclater* et *Régler des factures…* sont désactivés ; la ligne de 999.00 n'a ni
  * avertissement ni bouton désactivé ; *Rattacher à une écriture existante* rattache la réception
  * à l'écriture du retrait, et la ligne quitte la liste.
  *
