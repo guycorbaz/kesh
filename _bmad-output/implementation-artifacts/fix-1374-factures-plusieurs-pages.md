@@ -1122,3 +1122,12 @@ Outillage et documentation :
   `mod pagination` de `pdf.rs`, ajouté par la story. Corrigé par l'orchestrateur (fichier de test seul : l'entrée
   rejoint l'ensemble clos, tableau porté de 36 à 37) ; garde vert en local (4/4). gate-ci rejoué au serveur d'exécution.
 - 2026-12-13 — **gate-ci sur `66dba7c7a`** (idefix, run 20261213-020247) : 7618 passés, 0 échec ; c'est le garde `lexique_sondes` corrigé. **Reprise de `main`** (987ee0309) par l'orchestrateur : seul conflit, `sprint-status.yaml`, gardé des deux côtés. Sept marqueurs de `facturation.tex` entraient en collision avec des marqueurs entrés dans `main` depuis le départ de la story. Ils sont renumérotés : R1209→R1562, R1210→R1563, R1211→R1564, R1215→R1565, R1216→R1566, R1217→R1567, R1218→R1568, au manuel et dans cette fiche. Après la renumérotation, aucun doublon ne s'ajoute à ceux de `main`.
+- 2026-12-13 — **Gate complet sur `b7a45cb63`** (idefix, run 20261213-104451, tête après reprise de `main` et captures) :
+  - gate-ci : 7638 passés, 0 échec ;
+  - frontend : vert ;
+  - E2E : 688 passés, 8 échecs, soit les sept de la KF-029 plus `bank-import.spec.ts:130`.
+
+  L'échec `bank-import.spec.ts:130` est classé en pollution, pour trois raisons :
+  - la spec est étrangère à la story, et le diff ne touche pas l'import bancaire ;
+  - l'assertion porte sur le nombre de lignes de la liste des imports, compté avant et après ; un autre test qui importe en parallèle le fausse (attendu 0, reçu 1) ;
+  - le même échec est apparu sur une branche sans rapport (story 58-3, run 20261127-040449).
