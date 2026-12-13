@@ -1,8 +1,9 @@
 //! Story tva4b-4 — la cible générique d'un paiement de TVA, au dépôt `kesh-db`
-//! (T-9, T-10, T-12, T-31, T-32, T-33 de la fiche) : `find_payable`,
+//! (T-9, T-10, T-12, T-31, T-32, T-33, T-34 de la fiche) : `find_payable`,
 //! `mark_paid_in_tx`, `clear_payment_in_tx`, `find_by_payment_entry`,
 //! `lock_for_payment_in_tx`, l'ordre des verrous de l'annulation d'un
-//! rapprochement de paiement, le plan de la précision, et l'exhaustivité de
+//! rapprochement de paiement (contre un geste de décompte et contre une
+//! création d'écriture), le plan de la précision, et l'exhaustivité de
 //! `VatLiabilityKind::ALL` par lecture des sources. Fixtures fictives.
 //!
 //! ⚠️ **Montage en partie forgé, et dit tel** : le rapprochement réel vit dans
@@ -785,15 +786,20 @@ async fn t32c_une_ecriture_propre_ordinaire_ne_verrouille_pas_l_index(pool: MySq
         .await
         .unwrap();
     // Le second décompte, d'une AUTRE société, préparé avant : l'annulation
-    // tient ensuite les verrous de la sienne (sentinelle, exercice, et les
-    // lectures partagées de ses décomptes par la contre-passation), qu'on ne
-    // mesure pas ici. Seul l'index de `payment_entry_id` est commun.
+    // tient ensuite les verrous de la sienne (exercice, et les lectures
+    // partagées de ses décomptes par la contre-passation ; pas la sentinelle,
+    // revue de code P2), qu'on ne mesure pas ici. Seul l'index de
+    // `payment_entry_id` est commun.
     let autre = autre_societe(&pool).await;
     let v2 = decompte(&pool, autre, s.admin_user_id, 2, true).await;
     // Un identifiant d'écriture plus récent que tous, posé sans contrôle de clé
     // étrangère (session du tiers) : le contrôle verrouillerait une ligne
     // `journal_entries`, autre chose que l'index mesuré.
     let recente = entry + 1_000;
+    let lu = reconciliation_cancel::read_payment_outside_tx(&pool, s.company_id, tx_id)
+        .await
+        .unwrap();
+    assert!(!lu.pays_vat_target, "montage : une écriture ordinaire");
     let mut annulation = pool.begin().await.unwrap();
     let fait = reconciliation_cancel::cancel_in_tx(
         &mut annulation,
@@ -801,6 +807,7 @@ async fn t32c_une_ecriture_propre_ordinaire_ne_verrouille_pas_l_index(pool: MySq
         tx_id,
         Acteur::utilisateur(s.admin_user_id),
         None,
+        lu,
     )
     .await
     .expect("annulation");
@@ -856,6 +863,361 @@ async fn t32b_la_precision_est_verrouillante(pool: MySqlPool) {
     );
     tient.commit().await.unwrap();
     annulation.await.unwrap().expect("annulation");
+    assert_eq!(ligne(&pool, v.id).await.0, None);
+}
+
+// ---------------------------------------------------------------------------
+// T-34 — l'annulation contre une VRAIE création d'écriture du même exercice
+// (revue de code P2, M1 ; mutation M20)
+// ---------------------------------------------------------------------------
+
+/// Une création d'écriture réelle (`create_in_tx` : exercice `FOR UPDATE`,
+/// puis insertions, dont le contrôle de la clé étrangère `company_id` pose un
+/// verrou partagé sur la ligne `companies`), dans sa propre transaction,
+/// validée si elle aboutit. Rend son issue.
+fn creation_d_ecriture(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+) -> tokio::task::JoinHandle<Result<(), DbError>> {
+    let p = pool.clone();
+    let (fy, c, u) = (s.fiscal_year_id, s.company_id, s.admin_user_id);
+    let (a2000, a1000) = (s.accounts["2000"], s.accounts["1000"]);
+    let montant =
+        dec!(181.00) + Decimal::from(ECRITURES.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
+    tokio::spawn(async move {
+        let ligne = |account_id: i64, debit: Decimal, credit: Decimal| NewJournalEntryLine {
+            account_id,
+            debit,
+            credit,
+            project_id: None,
+            foreign: None,
+            vat: None,
+        };
+        let mut tx = p.begin().await.unwrap();
+        journal_entries::create_in_tx(
+            &mut tx,
+            fy,
+            Acteur::utilisateur(u),
+            NewJournalEntry {
+                company_id: c,
+                entry_date: d(2027, 1, 20),
+                journal: Journal::Banque,
+                description: "Saisie concurrente fictive".into(),
+                project_id: None,
+                lines: vec![
+                    ligne(a2000, montant, dec!(0)),
+                    ligne(a1000, dec!(0), montant),
+                ],
+            },
+            true,
+        )
+        .await?;
+        tx.commit().await.unwrap();
+        Ok(())
+    })
+}
+
+/// Un tiers qui tient l'exercice (`FOR UPDATE` nu) : il ordonne les deux
+/// gestes dans la file d'attente de l'exercice, puis les libère au commit.
+async fn tiers_tient_l_exercice(
+    pool: &MySqlPool,
+    fiscal_year_id: i64,
+) -> sqlx::Transaction<'static, sqlx::MySql> {
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+        .bind(fiscal_year_id)
+        .fetch_all(&mut *tiers)
+        .await
+        .unwrap();
+    tiers
+}
+
+/// Une écriture plus récente que celle qu'on annule, dans le même exercice.
+/// ⚠️ Sans elle, l'écriture annulée serait la dernière de l'exercice, et le
+/// plancher de la numérotation de la création (`SELECT COALESCE(MAX
+/// (entry_number), 0) + 1 … FOR UPDATE`, `next_number_for`) verrouillerait sa
+/// ligne, que l'annulation tient (étape 3 : l'écriture avant l'exercice) — un
+/// cycle **antérieur à la story**, sans rapport avec la sentinelle, observé à
+/// la revue P2 (`SHOW ENGINE INNODB STATUS`). Le cas courant (une écriture qui
+/// n'est pas la dernière de son exercice) est celui qu'on mesure.
+async fn ecriture_plus_recente(pool: &MySqlPool, s: &SeededCompany) {
+    ecriture(pool, s).await;
+}
+
+/// (a) **Annulation ordinaire, création arrivée avant elle** (mutation M20 :
+/// la sentinelle prise pour toute écriture propre, code de la revue P1). La
+/// création attend l'exercice la première, l'annulation ensuite. À la
+/// libération, la création prend l'exercice et insère : sous M20,
+/// l'annulation tiendrait la sentinelle (exclusive) en attendant l'exercice,
+/// et l'insertion demanderait la ligne `companies` en partagé — cycle, 1213.
+/// Sans sentinelle, l'annulation attend l'exercice sans rien tenir de la
+/// société : les deux aboutissent l'une après l'autre.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t34a_une_annulation_ordinaire_ne_bloque_pas_une_saisie(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    sqlx::query("UPDATE vat_returns SET payment_entry_id = NULL WHERE id = ?")
+        .bind(v.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ecriture_plus_recente(&pool, &s).await;
+
+    let tiers = tiers_tient_l_exercice(&pool, s.fiscal_year_id).await;
+    let creation = creation_d_ecriture(&pool, &s);
+    assert!(
+        attendre_une_requete_en_cours(
+            &pool,
+            &["multi_currency FROM fiscal_years", "FOR UPDATE"],
+            || { creation.is_finished() }
+        )
+        .await,
+        "la création attend l'exercice"
+    );
+    let p = pool.clone();
+    let (c, u) = (s.company_id, s.admin_user_id);
+    let annulation = tokio::spawn(async move {
+        reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
+    });
+    assert!(
+        attendre_des_requetes_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], 2, || {
+            annulation.is_finished() || creation.is_finished()
+        })
+        .await,
+        "l'annulation attend l'exercice derrière la création"
+    );
+    tiers.commit().await.unwrap();
+    let fait = annulation.await.unwrap();
+    let cree = creation.await.unwrap();
+    assert!(
+        fait.is_ok() && cree.is_ok(),
+        "⛔ aucun 1213 attendu : annulation {:?}, création {cree:?}",
+        fait.as_ref().map(|f| f.kind)
+    );
+    assert_eq!(
+        fait.unwrap().kind,
+        reconciliation_cancel::ReconciliationKind::Entry
+    );
+    let liees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = ?")
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(liees, 1, "l'écriture est contre-passée");
+}
+
+/// (b) **Annulation d'un paiement de TVA, création arrivée après elle.**
+/// L'annulation prend la sentinelle puis attend l'exercice ; la création
+/// attend l'exercice derrière elle. À la libération, l'annulation prend
+/// l'exercice, aboutit et libère la sentinelle ; la création insère ensuite.
+/// L'ordre sentinelle → exercice fait aboutir les deux, sans rejeu.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t34b_un_paiement_de_tva_passe_avant_une_saisie_arrivee_apres(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    ecriture_plus_recente(&pool, &s).await;
+
+    let tiers = tiers_tient_l_exercice(&pool, s.fiscal_year_id).await;
+    let p = pool.clone();
+    let (c, u) = (s.company_id, s.admin_user_id);
+    let annulation = tokio::spawn(async move {
+        reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
+    });
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["JOIN fiscal_years", "FOR UPDATE"], || {
+            annulation.is_finished()
+        })
+        .await,
+        "l'annulation tient la sentinelle et attend l'exercice"
+    );
+    let creation = creation_d_ecriture(&pool, &s);
+    assert!(
+        attendre_des_requetes_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], 2, || {
+            annulation.is_finished() || creation.is_finished()
+        })
+        .await,
+        "la création attend l'exercice derrière l'annulation"
+    );
+    tiers.commit().await.unwrap();
+    let fait = annulation.await.unwrap();
+    let cree = creation.await.unwrap();
+    assert!(
+        fait.is_ok() && cree.is_ok(),
+        "⛔ aucun 1213 attendu : annulation {:?}, création {cree:?}",
+        fait.as_ref().map(|f| f.kind)
+    );
+    assert!(matches!(
+        fait.unwrap().kind,
+        reconciliation_cancel::ReconciliationKind::VatLiability { target }
+            if target == retour(v.id)
+    ));
+    assert_eq!(ligne(&pool, v.id).await.0, None, "paiement retiré");
+    let liees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = ?")
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(liees, 1, "l'écriture de paiement est contre-passée");
+}
+
+/// (c) **Le cycle qui reste, réservé au paiement de TVA, et son rejeu.** La
+/// création attend l'exercice la première ; l'annulation d'un paiement de TVA
+/// prend la sentinelle puis attend l'exercice derrière elle. À la libération,
+/// la création prend l'exercice et insère : son contrôle de clé étrangère
+/// demande la ligne `companies` en partagé, que l'annulation tient en
+/// exclusif en attendant l'exercice — cycle, InnoDB rompt (1213). Le test
+/// exige ce 1213 (le cycle déclaré est réel, une seule victime), rejoue la
+/// victime comme le font les routes, et exige alors les deux issues — une
+/// seule contre-passation, la saisie présente.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t34c_le_cycle_restant_du_paiement_de_tva_est_rejoue(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    ecriture_plus_recente(&pool, &s).await;
+    let saisies_avant: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entries WHERE description = 'Saisie concurrente fictive'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let tiers = tiers_tient_l_exercice(&pool, s.fiscal_year_id).await;
+    let creation = creation_d_ecriture(&pool, &s);
+    assert!(
+        attendre_une_requete_en_cours(
+            &pool,
+            &["multi_currency FROM fiscal_years", "FOR UPDATE"],
+            || { creation.is_finished() }
+        )
+        .await,
+        "la création attend l'exercice"
+    );
+    let p = pool.clone();
+    let (c, u) = (s.company_id, s.admin_user_id);
+    let annulation = tokio::spawn(async move {
+        reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
+    });
+    assert!(
+        attendre_des_requetes_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], 2, || {
+            annulation.is_finished() || creation.is_finished()
+        })
+        .await,
+        "l'annulation attend l'exercice derrière la création, sentinelle tenue"
+    );
+    tiers.commit().await.unwrap();
+    let fait = annulation.await.unwrap();
+    let cree = creation.await.unwrap();
+    let interbloque = |e: &DbError| kesh_db::retry::is_deadlock_error(e);
+    let victimes = usize::from(fait.as_ref().is_err_and(interbloque))
+        + usize::from(cree.as_ref().is_err_and(interbloque));
+    assert_eq!(
+        victimes,
+        1,
+        "le cycle déclaré : une victime 1213 — annulation {:?}, création {cree:?}",
+        fait.as_ref().map(|f| f.kind)
+    );
+    // Le rejeu de la victime, comme les routes.
+    let fait = match fait {
+        Err(e) if interbloque(&e) => {
+            reconciliation_cancel::cancel(&pool, c, tx_id, Acteur::utilisateur(u)).await
+        }
+        autre => autre,
+    };
+    let cree = match cree {
+        Err(e) if interbloque(&e) => creation_d_ecriture(&pool, &s).await.unwrap(),
+        autre => autre,
+    };
+    assert!(fait.is_ok() && cree.is_ok(), "rejouées : {cree:?}");
+    assert!(matches!(
+        fait.unwrap().kind,
+        reconciliation_cancel::ReconciliationKind::VatLiability { .. }
+    ));
+    assert_eq!(ligne(&pool, v.id).await.0, None, "paiement retiré");
+    let liees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = ?")
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(liees, 1, "une seule contre-passation");
+    let saisies: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entries WHERE description = 'Saisie concurrente fictive'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saisies, saisies_avant + 1, "une seule saisie");
+}
+
+/// (d) **La lecture hors transaction revue sous verrou.** Une lecture qui ne
+/// nomme pas l'écriture tenue (rien lu, ou une autre écriture) fait prendre
+/// la sentinelle, comme une cible lue ; une cible lue sur l'écriture tenue
+/// aussi ; une écriture ordinaire lue comme telle, non. Une cible trouvée sans
+/// sentinelle arrête le geste (`Invariant`), rien d'écrit.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t34d_la_lecture_hors_transaction_est_revue_sous_verrou(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    let lu = reconciliation_cancel::read_payment_outside_tx(&pool, s.company_id, tx_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        lu,
+        reconciliation_cancel::PaymentReadOutsideTx {
+            entry_id: Some(entry),
+            pays_vat_target: true
+        }
+    );
+    // Une lecture fausse (« ne paie rien ») sur l'écriture tenue : arrêt.
+    let faux = reconciliation_cancel::PaymentReadOutsideTx {
+        entry_id: Some(entry),
+        pays_vat_target: false,
+    };
+    let mut tx = pool.begin().await.unwrap();
+    let r = reconciliation_cancel::cancel_in_tx(
+        &mut tx,
+        s.company_id,
+        tx_id,
+        Acteur::utilisateur(s.admin_user_id),
+        None,
+        faux,
+    )
+    .await;
+    assert!(
+        matches!(r, Err(DbError::Invariant(_))),
+        "{:?}",
+        r.map(|f| f.kind)
+    );
+    tx.rollback().await.unwrap();
+    assert_eq!(ligne(&pool, v.id).await.0, Some(entry), "rien d'écrit");
+    // Une lecture qui nomme une autre écriture : la sentinelle est prise, le
+    // geste aboutit.
+    let perime = reconciliation_cancel::PaymentReadOutsideTx {
+        entry_id: Some(entry + 1_000),
+        pays_vat_target: false,
+    };
+    let mut tx = pool.begin().await.unwrap();
+    let fait = reconciliation_cancel::cancel_in_tx(
+        &mut tx,
+        s.company_id,
+        tx_id,
+        Acteur::utilisateur(s.admin_user_id),
+        None,
+        perime,
+    )
+    .await
+    .expect("lecture périmée : sentinelle prise, geste abouti");
+    tx.commit().await.unwrap();
+    assert!(matches!(
+        fait.kind,
+        reconciliation_cancel::ReconciliationKind::VatLiability { .. }
+    ));
     assert_eq!(ligne(&pool, v.id).await.0, None);
 }
 

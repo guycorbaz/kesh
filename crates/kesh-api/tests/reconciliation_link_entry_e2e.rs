@@ -3270,11 +3270,12 @@ async fn s34_11b_ac4c_comptes_relies(pool: MySqlPool) {
 /// liens avant le verrou de l'écriture : les deux voient l'autre côté, aucune
 /// contre-passation).
 ///
-/// Story tva4b-4 (revue de code P1) : une écriture propre fait prendre la
-/// sentinelle de la société **avant** le verrou de l'écriture (étape 3 zéro de
-/// `cancel_in_tx`) — la première annulation attend l'écriture en tenant la
-/// sentinelle, la seconde attend la sentinelle. La sonde voit donc une attente
-/// sur chacun des deux verrous ; la seconde naît toujours après l'attente.
+/// Story tva4b-4 (revue de code P2, M1) : une écriture propre qui ne paie
+/// aucune cible de TVA ne fait plus prendre la sentinelle de la société (étape
+/// 3 zéro de `cancel_in_tx`, revue P1 défaite) — les deux annulations attendent
+/// de nouveau le verrou de l'écriture, sonde d'origine. M5 rejouée à la revue
+/// P2 (lecture des autres liens juste avant l'étape 3 : sans sentinelle, il
+/// n'y a plus qu'une place avant le verrou de l'écriture) : le test rougit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s34_11b_ac4_deux_annulations_simultanees(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -3317,21 +3318,13 @@ async fn s34_11b_ac4_deux_annulations_simultanees(pool: MySqlPool) {
             "JOIN fiscal_years fy ON fy.id = je.fiscal_year_id",
             "FOR UPDATE",
         ],
-        1,
+        2,
         || a.is_finished() || b.is_finished(),
     )
-    .await
-        && kesh_db::test_fixtures::attendre_des_requetes_en_cours(
-            &pool,
-            &["FROM companies", "FOR UPDATE"],
-            1,
-            || a.is_finished() || b.is_finished(),
-        )
-        .await;
+    .await;
     assert!(
         vu,
-        "les deux annulations n'ont pas attendu, l'une le verrou de l'écriture, \
-         l'autre la sentinelle"
+        "les deux annulations n'ont pas attendu le verrou de l'écriture"
     );
     tenue.commit().await.unwrap();
 

@@ -404,6 +404,12 @@ const VAT_RETURN_PAYMENT_LOCK_SQL: &str = "SELECT id FROM vat_returns \
 /// retire, et la vue, née après la sentinelle, voit tout ce qui a été validé
 /// avant — aucune course ne s'ouvre. Une ligne trouvée que le verrou ne
 /// retrouve plus signale une précondition rompue : [`DbError::Invariant`].
+/// *(Revue de code P2, M1.)* Seul appelant verrouillant,
+/// `reconciliation_cancel::cancel_in_tx` ne tient la sentinelle que si la
+/// lecture faite hors de sa transaction a vu une cible (ou ne nomme plus
+/// l'écriture tenue) ; sinon la lecture ne peut rien trouver — un paiement ne
+/// se pose que dans la transaction qui crée son écriture — et une cible
+/// trouvée sans sentinelle y arrête le geste.
 pub async fn find_by_payment_entry(
     conn: &mut MySqlConnection,
     company_id: i64,

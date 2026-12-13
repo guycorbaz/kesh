@@ -11,8 +11,11 @@
 //!   pas ; et (revue de code P1, L6) tout littéral `INSERT` ou `REPLACE` (avec
 //!   ou sans `INTO`, `IGNORE`, `LOW_PRIORITY`, `HIGH_PRIORITY`, `DELAYED`) dans
 //!   `vat_returns` dont la liste de colonnes (jusqu'au `SELECT` d'un `INSERT …
-//!   SELECT`) ou la clause `ON DUPLICATE KEY UPDATE` nomme la colonne — aucun
-//!   aujourd'hui ; un littéral dont les colonnes viennent d'une constante
+//!   SELECT`), la clause `SET` ou la clause `ON DUPLICATE KEY UPDATE` nomme la
+//!   colonne, ou (revue de code P2, L3) qui est **positionnelle** (`VALUES`,
+//!   `SELECT` sans liste de colonnes) ; le nom de la table peut être qualifié
+//!   par la base ou entre guillemets obliques, pour l'`UPDATE` comme pour
+//!   l'insertion — aucun aujourd'hui ; un littéral dont les colonnes viennent d'une constante
 //!   interpolée (`{COLONNES}`) n'est pas vu : la restauration d'installation,
 //!   angle mort assumé ci-dessous ;
 //! - (b) les sites qui **défont** un lien de transaction rapprochée (littéraux
@@ -124,10 +127,27 @@ fn ecrit_payment_entry_id(t: &str) -> bool {
 const MODIFICATEURS_D_INSERTION: [&str; 5] =
     ["INTO", "IGNORE", "LOW_PRIORITY", "HIGH_PRIORITY", "DELAYED"];
 
-/// (a, revue de code P1, L6) Une insertion (`INSERT` ou `REPLACE`, toutes
-/// formes) dans `vat_returns` dont la liste de colonnes — jusqu'au `SELECT`
-/// d'un `INSERT … SELECT`, dont le `WHERE` peut nommer la colonne en garde —
-/// ou la clause `ON DUPLICATE KEY UPDATE` nomme `payment_entry_id`.
+/// Le nom nu d'une table telle qu'écrite après `INSERT`, `REPLACE` ou
+/// `UPDATE` : liste de colonnes collée coupée (`vat_returns(…`),
+/// qualification par la base retirée (`base.vat_returns`,
+/// `` `base`.`vat_returns` ``), guillemets obliques retirés (revue de code
+/// P2, L3).
+fn table_nue(mot: &str) -> String {
+    let avant_parenthese = mot.split('(').next().unwrap_or("");
+    let sans_base = avant_parenthese
+        .rsplit('.')
+        .next()
+        .unwrap_or(avant_parenthese);
+    sans_base.replace('`', "")
+}
+
+/// (a, revue de code P1, L6 ; revue de code P2, L3) Une insertion (`INSERT`
+/// ou `REPLACE`, toutes formes, nom de table qualifié ou non) dans
+/// `vat_returns` qui écrit `payment_entry_id` : sa liste de colonnes — jusqu'au
+/// `SELECT` d'un `INSERT … SELECT`, dont le `WHERE` peut nommer la colonne en
+/// garde —, sa clause `SET` ou sa clause `ON DUPLICATE KEY UPDATE` la nomme ;
+/// ou elle est **positionnelle** (ni liste de colonnes ni `SET` : `VALUES`,
+/// `SELECT`… écrivent toutes les colonnes, celle-ci comprise, sans la nommer).
 fn insere_payment_entry_id(t: &str) -> bool {
     let mots: Vec<&str> = t.split(' ').collect();
     for (i, mot) in mots.iter().enumerate() {
@@ -141,10 +161,13 @@ fn insere_payment_entry_id(t: &str) -> bool {
         let Some(table) = mots.get(j) else {
             continue;
         };
-        let table = table.trim_matches('`');
-        let nom = table.split('(').next().unwrap_or("").trim_matches('`');
-        if nom != "VAT_RETURNS" {
+        if table_nue(table) != "VAT_RETURNS" {
             continue;
+        }
+        let liste_collee = table.contains('(');
+        let suivant = mots.get(j + 1).copied().unwrap_or("");
+        if !liste_collee && !suivant.starts_with('(') && suivant != "SET" {
+            return true;
         }
         let reste = mots[j..].join(" ");
         let colonnes = reste.split(" SELECT ").next().unwrap_or("");
@@ -158,17 +181,34 @@ fn insere_payment_entry_id(t: &str) -> bool {
     false
 }
 
-/// (a) L'`UPDATE vat_returns` dont la clause `SET` nomme la colonne.
+/// Les mots qui peuvent séparer `UPDATE` du nom de la table.
+const MODIFICATEURS_DE_MISE_A_JOUR: [&str; 2] = ["LOW_PRIORITY", "IGNORE"];
+
+/// (a) L'`UPDATE vat_returns` (nom qualifié ou entre guillemets obliques
+/// compris — revue de code P2, L3) dont la clause `SET` nomme la colonne.
 fn met_a_jour_payment_entry_id(t: &str) -> bool {
-    let Some(p) = t.find("UPDATE VAT_RETURNS") else {
-        return false;
-    };
-    let reste = &t[p..];
-    let Some(s) = reste.find(" SET ") else {
-        return false;
-    };
-    let fin = reste[s..].find(" WHERE ").map_or(reste.len(), |w| s + w);
-    reste[s..fin].contains("PAYMENT_ENTRY_ID")
+    let mots: Vec<&str> = t.split(' ').collect();
+    for (i, mot) in mots.iter().enumerate() {
+        if *mot != "UPDATE" {
+            continue;
+        }
+        let mut j = i + 1;
+        while j < mots.len() && MODIFICATEURS_DE_MISE_A_JOUR.contains(&mots[j]) {
+            j += 1;
+        }
+        if mots.get(j).map(|m| table_nue(m)).as_deref() != Some("VAT_RETURNS") {
+            continue;
+        }
+        let reste = mots[j..].join(" ");
+        let Some(s) = reste.find(" SET ") else {
+            continue;
+        };
+        let fin = reste[s..].find(" WHERE ").map_or(reste.len(), |w| s + w);
+        if reste[s..fin].contains("PAYMENT_ENTRY_ID") {
+            return true;
+        }
+    }
+    false
 }
 
 /// (b) Un littéral qui défait un lien de transaction rapprochée.
@@ -293,6 +333,15 @@ fn t29_les_cas_construits_rougissent() {
         "REPLACE INTO vat_returns (id, payment_entry_id) VALUES (?, ?)",
         "INSERT INTO vat_returns (id, payment_entry_id) SELECT id, payment_entry_id FROM vat_returns",
         "INSERT INTO vat_returns (id) VALUES (?) ON DUPLICATE KEY UPDATE payment_entry_id = NULL",
+        // Revue de code P2 (L3) : positionnelles, nom qualifié, `SET`.
+        "INSERT INTO vat_returns VALUES (?, ?, ?)",
+        "REPLACE vat_returns SELECT * FROM vat_returns_copie",
+        "INSERT INTO kesh.vat_returns (id, payment_entry_id) VALUES (?, ?)",
+        "INSERT INTO `kesh`.`vat_returns` VALUES (?, ?)",
+        "INSERT INTO vat_returns SET payment_entry_id = ?",
+        "UPDATE kesh.vat_returns SET payment_entry_id = NULL WHERE id = ?",
+        "UPDATE `vat_returns` SET payment_entry_id = ? WHERE id = ?",
+        "UPDATE LOW_PRIORITY `kesh`.`vat_returns` SET payment_entry_id = ?",
     ] {
         let insere = vec![(
             "kesh-db/src/repositories/vat_returns.rs".to_string(),
@@ -311,6 +360,12 @@ fn t29_les_cas_construits_rougissent() {
         "INSERT INTO vat_returns (id, kind) SELECT id, kind FROM vat_returns \
          WHERE payment_entry_id IS NULL",
         "INSERT INTO vat_return_lines (vat_return_id, payment_entry_id) VALUES (?, ?)",
+        // Revue de code P2 (L3) : une autre table, positionnelle ou qualifiée ;
+        // un `SET` ou une mise à jour qui ne la nomment pas.
+        "INSERT INTO kesh.vat_return_lines VALUES (?, ?)",
+        "INSERT INTO vat_returns SET kind = ?",
+        "UPDATE kesh.vat_returns SET amount_due = ? WHERE payment_entry_id IS NULL",
+        "UPDATE kesh.vat_return_lines SET payment_entry_id = ?",
     ] {
         let insere = vec![(
             "x.rs".to_string(),

@@ -1127,9 +1127,15 @@ async fn unreconciling_a_group_undoes_it_entirely(pool: MySqlPool) {
     };
     // Un groupe n'est jamais un retrait seul.
     let mut tx = pool.begin().await.unwrap();
-    let changed =
-        reconciliation_cancel::cancel_in_tx(&mut tx, m.s.company_id, bt, acteur_cle, Some(true))
-            .await;
+    let changed = reconciliation_cancel::cancel_in_tx(
+        &mut tx,
+        m.s.company_id,
+        bt,
+        acteur_cle,
+        Some(true),
+        reconciliation_cancel::PaymentReadOutsideTx::NOT_READ,
+    )
+    .await;
     assert!(matches!(
         changed,
         Err(DbError::ReconciliationCancelChanged { unlink_only: false })
@@ -3561,9 +3567,16 @@ async fn s671_cancelling_a_fee_group_releases_the_reminder(pool: MySqlPool) {
     tx.rollback().await.unwrap();
 
     let mut tx = pool.begin().await.unwrap();
-    reconciliation_cancel::cancel_in_tx(&mut tx, m.s.company_id, bt, acteur(&m), None)
-        .await
-        .expect("dé-rapprochement");
+    reconciliation_cancel::cancel_in_tx(
+        &mut tx,
+        m.s.company_id,
+        bt,
+        acteur(&m),
+        None,
+        reconciliation_cancel::PaymentReadOutsideTx::NOT_READ,
+    )
+    .await
+    .expect("dé-rapprochement");
     tx.commit().await.unwrap();
     assert_eq!(part_de_frais(&pool, a).await, Decimal::ZERO);
     let solde_frais: Decimal = sqlx::query_scalar(

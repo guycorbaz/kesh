@@ -7048,6 +7048,17 @@ async fn cancel_reconciliation_once(
 ) -> Result<CancelReconciliationResponse, AppError> {
     let bank_account_id =
         bank_account_of_transaction(pool, company_id, bank_transaction_id).await?;
+    // Story tva4b-4 (revue de code P2, M1) : l'écriture liée et la cible de
+    // TVA qu'elle paie, lues hors de la transaction, AVANT de l'ouvrir (aucune
+    // seconde connexion tenue pendant elle) — elles ne décident que de la
+    // sentinelle, revue sous verrou par le geste. Rejouées à chaque tentative.
+    let lu = kesh_db::repositories::reconciliation_cancel::read_payment_outside_tx(
+        pool,
+        company_id,
+        bank_transaction_id,
+    )
+    .await
+    .map_err(AppError::Database)?;
 
     let mut tx = pool
         .begin()
@@ -7065,6 +7076,7 @@ async fn cancel_reconciliation_once(
                 bank_transaction_id,
                 acteur,
                 expect_unlink_only,
+                lu,
             )
             .await?)
         },
