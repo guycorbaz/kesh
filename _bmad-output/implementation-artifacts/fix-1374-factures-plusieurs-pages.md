@@ -1120,3 +1120,4 @@ Outillage et documentation :
   (`chaque_item_de_test_des_sources_se_range_dans_une_forme_connue`) ne connaissait pas le module de tests
   `mod pagination` de `pdf.rs`, ajouté par la story. Corrigé par l'orchestrateur (fichier de test seul : l'entrée
   rejoint l'ensemble clos, tableau porté de 36 à 37) ; garde vert en local (4/4). gate-ci rejoué au serveur d'exécution.
+- 2026-12-13 — **gate-ci sur `66dba7c7a`** (idefix, run 20261213-020247) : 7618 passés, 0 échec ; c'est le garde `lexique_sondes` corrigé. **Reprise de `main`** (987ee0309) par l'orchestrateur : seul conflit, `sprint-status.yaml`, gardé des deux côtés. Sept marqueurs de `facturation.tex` entraient en collision avec des marqueurs entrés dans `main` depuis le départ de la story. Ils sont renumérotés : R1209→R1562, R1210→R1563, R1211→R1564, R1215→R1565, R1216→R1566, R1217→R1567, R1218→R1568, au manuel et dans cette fiche. Après la renumérotation, aucun doublon ne s'ajoute à ceux de `main`.

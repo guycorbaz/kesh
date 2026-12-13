@@ -226,9 +226,9 @@ Rien à faire~: Kesh répartit les lignes quand il produit le PDF. Imprimez-le e
 \begin{itemize}
     \item Une ligne ne se coupe jamais entre deux pages. Un commentaire qui ne tient plus au pied d'une page passe entier à la suivante. % R053
     \item Les pages suivantes répètent un en-tête court~: émetteur, titre, numéro de la facture et destinataire, puis les en-têtes de colonnes. % R054
-    \item Dès deux pages, chaque page porte «~Page n / N~» en haut à droite. Une facture d'une page n'en porte pas. % R1209
-    \item Au pied de chaque page suivie d'une page de lignes, «~À reporter~» donne la somme de la colonne \emph{Total} des lignes déjà imprimées, sans TVA, même à 0.00. La page suivante la reprend en tête, sous «~Report~». Le libellé est dans la colonne du prix unitaire, la somme dans la colonne \emph{Total}. % R1210
-    \item Une page qui ne porte que les totaux, ou que la section de paiement, ne reçoit pas de report. % R1211
+    \item Dès deux pages, chaque page porte «~Page n / N~» en haut à droite. Une facture d'une page n'en porte pas. % R1562
+    \item Au pied de chaque page suivie d'une page de lignes, «~À reporter~» donne la somme de la colonne \emph{Total} des lignes déjà imprimées, sans TVA, même à 0.00. La page suivante la reprend en tête, sous «~Report~». Le libellé est dans la colonne du prix unitaire, la somme dans la colonne \emph{Total}. % R1563
+    \item Une page qui ne porte que les totaux, ou que la section de paiement, ne reçoit pas de report. % R1564
     \item Le récapitulatif de TVA, l'arrondi, le total et, pour un rappel, son bloc sont sur la dernière page des lignes. S'ils n'y tiennent pas, ils passent sur une page de plus. % R1212
     \item L'arrondi seul fait paraître le récapitulatif (sous-total et ligne «~Arrondi~»), même sans TVA. % R055
     \item La section de paiement est en bas de la dernière page. Si la place y manque, elle occupe seule une page de plus, la dernière. Exemple~: une facture un peu plus longue qu'une page (au-delà de huit lignes sans TVA, de six avec un récapitulatif de deux lignes, et jusqu'à 26 lignes au plus, moins quand le récapitulatif est long) tient en une feuille pour ses lignes et ses totaux~; la section de paiement forme une seconde feuille. % R1213
@@ -237,10 +237,10 @@ Rien à faire~: Kesh répartit les lignes quand il produit le PDF. Imprimez-le e
     \item Le seul refus~: une ligne plus haute qu'une page entière (une page en offre 44), par exemple un commentaire très long fait surtout de lignes vides. Kesh la refuse à la validation. Le message donne le numéro de la ligne et le début de son texte, ses lignes imprimées et celles d'une page, et vous invite à la raccourcir ou à répartir son texte sur plusieurs lignes de commentaire. % R057
     \item Refusée à la validation, la facture n'a ni numéro ni écriture, et reste un brouillon modifiable. % R058
     \item Le début de texte cité dans le message reprend la ligne telle qu'elle est imprimée~: les lettres que le PDF ne sait pas imprimer y sont remplacées (un titre «~Łódź~» s'y lit «~Lódz~»). % R1219
-    \item Au téléchargement d'une pièce déjà validée (facture, rappel, avoir), le même cas donne une phrase neutre~: une ligne du document est trop longue pour tenir sur une page, et le PDF ne peut pas être produit. % R1215
-    \item Une facture compte 200 lignes au plus, donc de l'ordre de 200 pages au plus. Une autre installation de Kesh ne lit que les 20 premières pages d'un PDF reçu dans sa boîte d'entrée, et le code QR est sur la dernière. % R1216
-    \item Un rappel et un avoir suivent les mêmes règles. Un avoir n'a pas de section de paiement. % R1217
-    \item Une facture dont le PDF est déjà figé garde son PDF. Un PDF produit ensuite (regel, rappel, avoir) suit ces règles~; une pièce d'une page ne change pas. % R1218
+    \item Au téléchargement d'une pièce déjà validée (facture, rappel, avoir), le même cas donne une phrase neutre~: une ligne du document est trop longue pour tenir sur une page, et le PDF ne peut pas être produit. % R1565
+    \item Une facture compte 200 lignes au plus, donc de l'ordre de 200 pages au plus. Une autre installation de Kesh ne lit que les 20 premières pages d'un PDF reçu dans sa boîte d'entrée, et le code QR est sur la dernière. % R1566
+    \item Un rappel et un avoir suivent les mêmes règles. Un avoir n'a pas de section de paiement. % R1567
+    \item Une facture dont le PDF est déjà figé garde son PDF. Un PDF produit ensuite (regel, rappel, avoir) suit ces règles~; une pièce d'une page ne change pas. % R1568
 \end{itemize}
 
 %%── 8 ──
