@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Confirm
 demo-reset-confirm-cancel = Cancel
 demo-reset-error = Error while resetting
 demo-reset-forbidden = Only an administrator can reset this instance
+demo-reset-not-enabled = Reset is not enabled on this server (setting KESH_PRODUCTION_RESET). Ask the person who manages the server; see the administration manual (in French), § “Premier démarrage”.
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Home
@@ -394,12 +395,12 @@ error-number-format-unrenderable-too-long = The format “{ $format }” gives, 
 error-number-format-unrenderable-brace = The fiscal year name “{ $fiscalYear }” contains a brace, which the format “{ $format }” would carry into the number: an administrator must rename the fiscal year, or remove {"{"}FY{"}"} from the format in Administration → Invoicing.
 error-number-format-unrenderable-duplicate = The format “{ $format }” produces, in the fiscal year “{ $fiscalYear }”, a number already assigned in the company — in this fiscal year, in another, or under a previous format: each document must have a distinct number. A counter ({"{"}SEQ{"}"}) restarts every fiscal year; to tell fiscal years apart you need {"{"}FY{"}"}, or {"{"}YEAR{"}"} if two fiscal years never start in the same year. An administrator must correct it in Administration → Invoicing.
 error-number-format-unrenderable-invalid = The saved format “{ $format }” is not valid: an administrator must correct it in Administration → Invoicing.
-error-rounding-account-not-configured = This payment settles the invoice to the centime, but no usable rounding-difference account is designated: choose one in Administration → Invoicing.
-error-rounding-account-not-configured-issuance = The total of this document is rounded to 5 centimes, but no usable rounding-difference account is designated: choose one in Administration → Invoicing.
-error-write-off-account-not-configured-discount = No usable discount account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
-error-write-off-account-not-configured-bank-fees = No usable bank fees account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
-error-write-off-account-not-configured-bad-debt = No usable bad debt losses account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
-error-write-off-account-not-configured-rounding = No usable rounding differences account is designated: choose one in Administration → Invoicing.
+error-rounding-account-not-configured = This payment settles the invoice to the centime, but no usable rounding-difference account is designated: an administrator must designate one in Administration → Invoicing.
+error-rounding-account-not-configured-issuance = The total of this document is rounded to 5 centimes, but no usable rounding-difference account is designated: an administrator must designate one in Administration → Invoicing.
+error-write-off-account-not-configured-discount = No usable discount account is designated: an administrator must designate one in Administration → Invoicing, section Writing off the remainder.
+error-write-off-account-not-configured-bank-fees = No usable bank fees account is designated: an administrator must designate one in Administration → Invoicing, section Writing off the remainder.
+error-write-off-account-not-configured-bad-debt = No usable bad debt losses account is designated: an administrator must designate one in Administration → Invoicing, section Writing off the remainder.
+error-write-off-account-not-configured-rounding = No usable rounding differences account is designated: an administrator must designate one in Administration → Invoicing.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = This payment exceeds the amount due and carries reminder fees, but no usable income account for reminder fees is designated: an administrator must designate one in Settings → Debtor reminders.
 error-dunning-fee-account-invalid = This account cannot receive reminder fees: it must be an active, postable income account in Swiss francs, different from the receivable account.
@@ -2121,7 +2122,7 @@ reconciliation-rules-direction-both = Incoming and outgoing
 reconciliation-rules-direction-credit = Incoming
 reconciliation-rules-direction-debit = Outgoing
 reconciliation-rules-filter-provider-type = Type = { $value }
-reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = number of cells differs from the header
 paypal-csv-line-date = date unreadable or in another format than the file
@@ -3148,12 +3149,17 @@ settings-invoicing-round5-hint = The invoice shows a “Rounding” line (123.44
 settings-invoicing-minimum-title = Minimum amount
 settings-invoicing-minimum-label = Minimum invoice amount
 settings-invoicing-minimum-hint = An invoice whose total is lower cannot be validated. Leave empty to apply no threshold. Credit notes are not affected.
-settings-invoicing-group-max-title = Payment of several invoices
-settings-invoicing-group-max-label = Difference allowed when one payment settles several invoices (underpaid or overpaid)
-settings-invoicing-group-max-hint = 0: no difference allowed, only rounding below one cent passes; at most 100.00. Beyond this amount, Kesh refuses to settle several invoices with a single payment.
+settings-invoicing-group-max-title = Settle invoices from the statement
+settings-invoicing-group-max-label = Difference allowed by the Settle invoices action (underpaid or overpaid)
+settings-invoicing-group-max-hint = 0: no difference allowed, only rounding below one cent passes; at most 100.00. Beyond this amount, Kesh refuses this settlement. Accepting a proposal from the statement is not subject to it.
 settings-invoicing-group-max-scale = The allowed difference is set to the cent: two decimals at most.
 settings-invoicing-group-max-range = The allowed difference cannot exceed 100.00.
 settings-invoicing-group-max-required = Enter the allowed difference (0 to allow none).
+settings-invoicing-rounding-threshold-label = Rounding account threshold
+settings-invoicing-rounding-threshold-hint = Up to this amount, Kesh proposes the rounding differences account for the difference of a settlement from the statement (Settle invoices…); above it, another treatment depending on the case — bank charges, bad debt — or no account (see the manual). You accept or change the proposed account. From 0 to 1.00, to the cent; 0.05 by default. Changing it does not affect any past entry.
+settings-invoicing-rounding-threshold-scale = The threshold is set to the cent: two decimals at most.
+settings-invoicing-rounding-threshold-range = The threshold ranges from 0 to 1.00.
+settings-invoicing-rounding-threshold-required = Enter the threshold (0: Kesh never proposes the rounding account).
 settings-invoicing-write-off-title = Writing off the remainder
 settings-invoicing-write-off-hint = Accounts that receive what remains due when you settle an invoice in full: the discount granted to the customer, the fees withheld by their bank, the loss on a debtor. Expense or revenue, postable. The bundled charts suggest one for each kind, except the discount for associations.
 settings-invoicing-discount-account = Discount granted account

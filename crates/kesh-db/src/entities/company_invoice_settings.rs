@@ -72,6 +72,25 @@ pub struct CompanyInvoiceSettings {
     /// [`crate::repositories::company_invoice_settings::group_settlement_max_difference`] ;
     /// écrit par la Story 43-7 (`PUT /company/invoice-settings`).
     pub group_settlement_max_difference: Decimal,
+    /// **Seuil du compte d'arrondi** (Story 101-9a, #2050) : jusqu'à ce montant,
+    /// l'écran de règlement par le relevé propose le compte de différences
+    /// d'arrondi pour l'écart ; au-delà, un autre traitement ou aucun compte
+    /// (Story 101-9b). Entre 0 et 1, au centime
+    /// (`chk_company_invoice_settings_rounding_threshold`) ; 0.05 par défaut, valeur
+    /// du seul `DEFAULT` de la colonne (aucune constante Rust ne la double). Écrit par
+    /// `PUT /company/invoice-settings` (Administrateur seul).
+    ///
+    /// **Invariant de conception : le serveur ne lit jamais le seuil** (décision de
+    /// Guy du 2026-12-11, Q-d). Il ne choisit jamais le compte de l'écart, qu'il
+    /// reçoit de l'utilisateur ; changer le seuil ne touche donc aucune écriture.
+    /// **Liste close des sites admis**, et eux seuls : cette entité,
+    /// `repositories/company_invoice_settings.rs` (colonnes, instantané d'audit,
+    /// `is_no_op_change`, `UPDATE`), `kesh-api/src/routes/company_invoice_settings.rs`
+    /// (réponse, requête, contrôle) et `kesh-api/src/exports/csv_tables.rs` (export).
+    /// Vérification, à chaque revue de code qui touche le réglage ou le chemin du
+    /// règlement : `grep -rnE 'difference_rounding_threshold|differenceRoundingThreshold' crates/*/src/`
+    /// ne rend que ces quatre fichiers ; tout autre est un lecteur (finding HIGH).
+    pub difference_rounding_threshold: Decimal,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -110,4 +129,8 @@ pub struct CompanyInvoiceSettingsUpdate {
     /// Story 43-7 (#823) — le plafond de l'écart d'un règlement groupé : la valeur
     /// **résolue** (la route préserve l'absent). Entre 0 et 100, au centime.
     pub group_settlement_max_difference: Decimal,
+    /// Story 101-9a (#2050) — le seuil du compte d'arrondi : la valeur **résolue**
+    /// (la route préserve l'absent). Entre 0 et 1, au centime. Jamais lu par le
+    /// serveur (invariant au champ de [`CompanyInvoiceSettings`]).
+    pub difference_rounding_threshold: Decimal,
 }

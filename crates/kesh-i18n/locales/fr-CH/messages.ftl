@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Confirmer
 demo-reset-confirm-cancel = Annuler
 demo-reset-error = Erreur lors de la réinitialisation
 demo-reset-forbidden = Seul un administrateur peut réinitialiser cette instance
+demo-reset-not-enabled = La réinitialisation n'est pas activée sur ce serveur (réglage KESH_PRODUCTION_RESET). Demandez à la personne qui gère le serveur ; voir le manuel d'administration, Premier démarrage.
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Accueil
@@ -394,12 +395,12 @@ error-number-format-unrenderable-too-long = Le format « { $format } » donne, d
 error-number-format-unrenderable-brace = Le nom « { $fiscalYear } » de l’exercice contient une accolade, que le format « { $format } » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {"{"}FY{"}"} du format dans Administration → Facturation.
 error-number-format-unrenderable-duplicate = Le format « { $format } » produit, dans « { $fiscalYear } », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({"{"}SEQ{"}"}) repart à chaque exercice ; pour distinguer les exercices il faut {"{"}FY{"}"}, ou {"{"}YEAR{"}"} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation.
 error-number-format-unrenderable-invalid = Le format « { $format } » enregistré n’est pas valide : un administrateur doit le corriger dans Administration → Facturation.
-error-rounding-account-not-configured = Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
-error-rounding-account-not-configured-issuance = Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
-error-write-off-account-not-configured-discount = Aucun compte d'escompte utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
-error-write-off-account-not-configured-bank-fees = Aucun compte de frais bancaires utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
-error-write-off-account-not-configured-bad-debt = Aucun compte de pertes sur créances utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
-error-write-off-account-not-configured-rounding = Aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
+error-rounding-account-not-configured = Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.
+error-rounding-account-not-configured-issuance = Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.
+error-write-off-account-not-configured-discount = Aucun compte d'escompte utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.
+error-write-off-account-not-configured-bank-fees = Aucun compte de frais bancaires utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.
+error-write-off-account-not-configured-bad-debt = Aucun compte de pertes sur créances utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.
+error-write-off-account-not-configured-rounding = Aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.
 error-dunning-fee-account-invalid = Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.
@@ -796,12 +797,17 @@ settings-invoicing-round5-hint = La facture porte une ligne « Arrondi » (123.4
 settings-invoicing-minimum-title = Montant minimum
 settings-invoicing-minimum-label = Montant minimum d'une facture
 settings-invoicing-minimum-hint = Une facture dont le total est inférieur ne peut pas être validée. Laissez vide pour n'appliquer aucun seuil. Les avoirs ne sont pas concernés.
-settings-invoicing-group-max-title = Règlement de plusieurs factures
-settings-invoicing-group-max-label = Écart admis pour un règlement de plusieurs factures (moins-payé ou trop-perçu)
-settings-invoicing-group-max-hint = 0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse de régler plusieurs factures d'un seul versement.
+settings-invoicing-group-max-title = Régler des factures depuis le relevé
+settings-invoicing-group-max-label = Écart admis par le geste Régler des factures (moins-payé ou trop-perçu)
+settings-invoicing-group-max-hint = 0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse ce règlement. L'acceptation d'une proposition du relevé n'y est pas soumise.
 settings-invoicing-group-max-scale = L'écart admis se règle au centime : deux décimales au plus.
 settings-invoicing-group-max-range = L'écart admis ne peut pas dépasser 100.00.
 settings-invoicing-group-max-required = Indiquez l'écart admis (0 pour n'en admettre aucun).
+settings-invoicing-rounding-threshold-label = Seuil du compte d'arrondi
+settings-invoicing-rounding-threshold-hint = Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.
+settings-invoicing-rounding-threshold-scale = Le seuil se règle au centime : deux décimales au plus.
+settings-invoicing-rounding-threshold-range = Le seuil va de 0 à 1.00.
+settings-invoicing-rounding-threshold-required = Indiquez le seuil (0 : Kesh ne propose jamais le compte d'arrondi).
 settings-invoicing-write-off-title = Solde du reste
 settings-invoicing-write-off-hint = Comptes qui reçoivent ce qui reste dû quand vous soldez une facture : l'escompte accordé au client, les frais retenus par sa banque, la perte sur un débiteur. Charge ou produit, imputable. Les plans livrés en proposent un pour chaque nature, sauf l'escompte pour les associations.
 settings-invoicing-discount-account = Compte d'escompte accordé
@@ -2206,7 +2212,7 @@ reconciliation-rules-direction-both = Entrées et sorties
 reconciliation-rules-direction-credit = Entrées
 reconciliation-rules-direction-debit = Sorties
 reconciliation-rules-filter-provider-type = Type = { $value }
-reconciliation-rules-help-provider-type = PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = nombre de cellules différent de l’en-tête
 paypal-csv-line-date = date illisible ou d’un autre format que le fichier

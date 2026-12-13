@@ -882,6 +882,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // Story 30-1a (#686, AC-a6, T-a13) — le texte « rapproché »,
                 // vrai sur la fiche client comme sur la fiche fournisseur.
                 ("settlement-cancel-blocked-bank-match", 1, &[]),
+                // Story 102-2 (#1924) — les six refus « compte non désigné » : un
+                // administrateur désigne le compte, le Comptable le lui demande.
+                ("error-rounding-account-not-configured", 1, &[]),
+                ("error-rounding-account-not-configured-issuance", 1, &[]),
+                ("error-write-off-account-not-configured-discount", 1, &[]),
+                ("error-write-off-account-not-configured-bank-fees", 1, &[]),
+                ("error-write-off-account-not-configured-bad-debt", 1, &[]),
+                ("error-write-off-account-not-configured-rounding", 1, &[]),
                 ("reconciliation-cancel-blocked-fiscal-year-closed", 1, &[]),
                 (
                     "supplier-invoices-cancel-blocked-fiscal-year-closed",
@@ -1692,17 +1700,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     ),
     (
         "docs/manual/fr/admin-manual.tex",
-        "Mais une installation porte une société : l'interface ne crée pas de seconde société",
+        "L'interface ne crée pas de seconde société et ne permet pas d'en changer",
     ),
-    // Le modèle de données.
+    // L'absence (chapitre « Configuration », section « Une installation, une société »).
     (
         "docs/manual/fr/admin-manual.tex",
-        "Le modèle de données de Kesh est multi-société",
-    ),
-    // L'absence.
-    (
-        "docs/manual/fr/admin-manual.tex",
-        "aucun écran ne rattache un compte à une autre société",
+        "Aucun écran ne rattache un compte à une autre société",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1757,10 +1760,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
 /// soit 25 − 6 = 19 ; − 3 le 2026-12-08, Story 77-14 : le chapitre « Isolation des
 /// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
-/// Kesh », soit 19 − 3 = 16).
+/// Kesh », soit 19 − 3 = 16 ; − 1 le 2026-12-09, Story 77-18 : le chapitre « Configuration »
+/// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
+/// soit 16 − 1 = 15).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 16;
+const MULTI_SOCIETE_TOTAL: usize = 15;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -4823,4 +4828,72 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
     );
     let sites = g31_sites(&g31_sans_lignes_error(&errors), false);
     assert!(sites.is_empty(), "errors.rs : {sites:#?}");
+}
+
+/// **Story 102-2** (#1924) — les six refus « compte non désigné » (arrondi, escompte,
+/// frais bancaires, pertes sur créances) s'adressent à un Comptable, qui n'ouvre pas
+/// *Administration → Facturation* : chaque texte, dans les quatre locales, nomme
+/// l'administrateur, garde le nom de la page et ne dit plus de « choisir » soi-même.
+///
+/// Liste close des six clés ; la forme impérative ancienne est interdite par locale
+/// (une locale qui garde « administrateur » en plus de l'ordre ne passe pas).
+#[test]
+fn les_six_refus_de_compte_non_designe_renvoient_a_l_administrateur() {
+    const CLES: [&str; 6] = [
+        "error-rounding-account-not-configured",
+        "error-rounding-account-not-configured-issuance",
+        "error-write-off-account-not-configured-discount",
+        "error-write-off-account-not-configured-bank-fees",
+        "error-write-off-account-not-configured-bad-debt",
+        "error-write-off-account-not-configured-rounding",
+    ];
+    // (locale, mot de l'administrateur, nom de la page, formes impératives interdites)
+    const LOCALES: [(&str, &str, &str, &[&str]); 4] = [
+        (
+            "fr-CH",
+            "administrateur",
+            "Administration → Facturation",
+            &["choisissez-en"],
+        ),
+        (
+            "de-CH",
+            "Administrator",
+            "Administration → Fakturierung",
+            &["Wählen Sie"],
+        ),
+        (
+            "it-CH",
+            "amministratore",
+            "Amministrazione → Fatturazione",
+            &["sceglierne", "sceglietene"],
+        ),
+        (
+            "en-CH",
+            "administrator",
+            "Administration → Invoicing",
+            &["choose one"],
+        ),
+    ];
+    for (locale, admin, page, interdits) in LOCALES {
+        let cat = catalogue(locale);
+        for cle in CLES {
+            let valeur = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
+            assert!(
+                valeur.contains(admin),
+                "{locale} {cle} : le mot « {admin} » manque : {valeur}"
+            );
+            assert!(
+                valeur.contains(page),
+                "{locale} {cle} : la page « {page} » manque : {valeur}"
+            );
+            for interdit in interdits {
+                assert!(
+                    !valeur.contains(interdit),
+                    "{locale} {cle} : forme impérative « {interdit} » : {valeur}"
+                );
+            }
+        }
+    }
 }

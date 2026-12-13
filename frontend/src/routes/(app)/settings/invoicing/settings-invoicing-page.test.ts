@@ -131,6 +131,7 @@ function settings(overrides: Partial<InvoiceSettingsResponse> = {}): InvoiceSett
 		defaultBankFeesAccountId: null,
 		defaultBadDebtAccountId: null,
 		groupSettlementMaxDifference: '5.00',
+		differenceRoundingThreshold: '0.05',
 		version: 3,
 		...overrides,
 	};
@@ -692,6 +693,133 @@ describe('Administration → Facturation — écart admis d’un règlement grou
 		await fireEvent.submit(container.querySelector('form')!);
 		await waitFor(() => expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(2));
 		await waitFor(() => expect(input.value).toBe('9.00'));
+	});
+});
+
+// Story 101-9a (#2050, AC5) — le seuil du compte d'arrondi, sous le plafond.
+describe('Administration → Facturation — seuil du compte d’arrondi', () => {
+	const ID = 'settings-rounding-threshold';
+
+	/** Une navigation simulée vers une autre page ; rend `true` si la garde la retient. */
+	function retenue(): boolean {
+		const n = { type: 'link', to: { url: new URL('http://localhost/invoices') }, cancel: vi.fn() };
+		for (const fn of [...nav.before]) fn(n);
+		resetUnsavedChangesForTests();
+		return n.cancel.mock.calls.length > 0;
+	}
+
+	beforeEach(() => {
+		getInvoiceSettingsMock.mockResolvedValue(settings());
+		updateInvoiceSettingsMock.mockResolvedValue(settings({ version: 4 }));
+		resetUnsavedChangesForTests();
+		nav.before.length = 0;
+	});
+
+	async function ouvrir(stored = '0.05') {
+		getInvoiceSettingsMock.mockResolvedValue(settings({ differenceRoundingThreshold: stored }));
+		const r = render(Page);
+		const input = (await r.findByTestId(ID)) as HTMLInputElement;
+		await waitFor(() => expect(input.value).toBe(stored));
+		return { ...r, input };
+	}
+
+	it('le champ est sous le plafond, prérempli de la valeur lue, avec son aide', async () => {
+		const { input, findByTestId, getByTestId } = await ouvrir();
+		const hint = await findByTestId(`${ID}-hint`);
+		expect(hint.textContent).toContain('0.05 par défaut');
+		expect(hint.textContent).toContain('ne touche aucune écriture passée');
+		const plafond = getByTestId('settings-group-max-difference');
+		// Même section, et après le plafond dans l'ordre du document.
+		expect(plafond.closest('section')?.contains(input)).toBe(true);
+		expect(plafond.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it.each([
+		['1.01', 'Le seuil va de 0 à 1.00.'],
+		['0.005', 'Le seuil se règle au centime : deux décimales au plus.'],
+		['abc', 'Montant illisible'],
+		['1.250', 'Montant ambigu'],
+		['', 'Indiquez le seuil'],
+	])('« %s » : refus sous le champ, bouton grisé, aucun appel', async (raw, message) => {
+		const { input, findByTestId, container } = await ouvrir();
+		await fireEvent.input(input, { target: { value: raw } });
+		const error = await findByTestId(`${ID}-error`);
+		expect(error.textContent).toContain(message);
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+		const ids = (input.getAttribute('aria-describedby') ?? '').split(' ');
+		expect(ids.some((i) => i.endsWith('-rounding-threshold-error'))).toBe(true);
+		expect(ids.some((i) => i.endsWith('-rounding-threshold-hint'))).toBe(true);
+		expect((await findByTestId('settings-invoicing-save')).hasAttribute('disabled')).toBe(true);
+		await fireEvent.submit(container.querySelector('form')!);
+		expect(updateInvoiceSettingsMock).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['0', '0'],
+		['1', '1'],
+		['1.00', '1.00'],
+		['0,25', '0.25'],
+	])('« %s » accepté et envoyé (%s)', async (raw, payload) => {
+		const { input, queryByTestId, container } = await ouvrir();
+		await fireEvent.input(input, { target: { value: raw } });
+		expect(queryByTestId(`${ID}-error`)).toBeNull();
+		await fireEvent.submit(container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+		const req = updateInvoiceSettingsMock.mock.calls[0][0];
+		expect(req).toMatchObject({ differenceRoundingThreshold: payload });
+		// Le plafond inchangé n'est pas renvoyé.
+		expect(req).not.toHaveProperty('groupSettlementMaxDifference');
+	});
+
+	it('un enregistrement qui ne change pas le seuil ne l’envoie pas (mutation M6)', async () => {
+		const { input, container } = await ouvrir('0.05');
+		await fireEvent.input(input, { target: { value: '0,05' } });
+		await fireEvent.submit(container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+		expect(updateInvoiceSettingsMock.mock.calls[0][0]).not.toHaveProperty(
+			'differenceRoundingThreshold',
+		);
+	});
+
+	it('garde : seuil changé puis départ → dialogue ; remis à la valeur lue → aucun (mutation M8)', async () => {
+		const { input } = await ouvrir();
+		expect(retenue()).toBe(false);
+		await fireEvent.input(input, { target: { value: '0.10' } });
+		expect(retenue()).toBe(true);
+		await fireEvent.input(input, { target: { value: '0.05' } });
+		expect(retenue()).toBe(false);
+	});
+
+	it('garde : seuil enregistré → aucun dialogue', async () => {
+		updateInvoiceSettingsMock.mockResolvedValue(
+			settings({ differenceRoundingThreshold: '0.10', version: 4 }),
+		);
+		const { input, container } = await ouvrir();
+		// Saisie « 0,10 », valeur rendue « 0.10 » : le champ prend la forme du serveur
+		// (affectation de `roundingThreshold` après l'enregistrement, mutation M14).
+		await fireEvent.input(input, { target: { value: '0,10' } });
+		await fireEvent.submit(container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(input.value).toBe('0.10'));
+		expect(retenue()).toBe(false);
+	});
+
+	it('après un 409, la page relit les réglages et affiche le seuil de la base (mutation M13)', async () => {
+		getInvoiceSettingsMock
+			.mockResolvedValueOnce(settings())
+			.mockResolvedValueOnce(settings({ differenceRoundingThreshold: '0.20', version: 9 }));
+		updateInvoiceSettingsMock.mockRejectedValue({
+			code: 'OPTIMISTIC_LOCK_CONFLICT',
+			status: 409,
+			message: 'Conflit de version',
+		});
+		const { findByTestId, container } = render(Page);
+		const input = (await findByTestId(ID)) as HTMLInputElement;
+		await waitFor(() => expect(input.value).toBe('0.05'));
+		await fireEvent.input(input, { target: { value: '0.30' } });
+		await fireEvent.submit(container.querySelector('form')!);
+		await waitFor(() => expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(input.value).toBe('0.20'));
 	});
 });
 

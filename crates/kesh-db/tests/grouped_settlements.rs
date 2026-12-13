@@ -1583,6 +1583,7 @@ async fn the_ceiling_set_through_the_settings_is_read_by_the_gesture(pool: MySql
             default_bank_fees_account_id: s.default_bank_fees_account_id,
             default_bad_debt_account_id: s.default_bad_debt_account_id,
             group_settlement_max_difference: dec!(1.00),
+            difference_rounding_threshold: s.difference_rounding_threshold,
         },
     )
     .await

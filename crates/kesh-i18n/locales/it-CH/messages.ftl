@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Conferma
 demo-reset-confirm-cancel = Annulla
 demo-reset-error = Errore durante la reimpostazione
 demo-reset-forbidden = Solo un amministratore può reimpostare questa istanza
+demo-reset-not-enabled = La reimpostazione non è attivata su questo server (impostazione KESH_PRODUCTION_RESET). Rivolgiti alla persona che gestisce il server; vedi il manuale di amministrazione (in francese), § «Premier démarrage».
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Home
@@ -394,12 +395,12 @@ error-number-format-unrenderable-too-long = Il formato «{ $format }» dà, nell
 error-number-format-unrenderable-brace = Il nome dell’esercizio «{ $fiscalYear }» contiene una parentesi graffa, che il formato «{ $format }» riprenderebbe nel numero: un amministratore deve rinominare l’esercizio, oppure togliere {"{"}FY{"}"} dal formato in Amministrazione → Fatturazione.
 error-number-format-unrenderable-duplicate = Il formato «{ $format }» produce, nell’esercizio «{ $fiscalYear }», un numero già attribuito nella società — in questo esercizio, in un altro o con un formato precedente: ogni documento deve avere un numero distinto. Un contatore ({"{"}SEQ{"}"}) riparte a ogni esercizio; per distinguere gli esercizi serve {"{"}FY{"}"}, oppure {"{"}YEAR{"}"} se due esercizi non iniziano mai nello stesso anno. Un amministratore deve correggerlo in Amministrazione → Fatturazione.
 error-number-format-unrenderable-invalid = Il formato «{ $format }» registrato non è valido: un amministratore deve correggerlo in Amministrazione → Fatturazione.
-error-rounding-account-not-configured = Questo pagamento salda la fattura al centesimo, ma non è designato alcun conto utilizzabile per le differenze di arrotondamento: sceglierne uno in Amministrazione → Fatturazione.
-error-rounding-account-not-configured-issuance = Il totale di questo documento è arrotondato a 5 centesimi, ma non è designato alcun conto utilizzabile per le differenze di arrotondamento: sceglierne uno in Amministrazione → Fatturazione.
-error-write-off-account-not-configured-discount = Nessun conto sconti utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
-error-write-off-account-not-configured-bank-fees = Nessun conto spese bancarie utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
-error-write-off-account-not-configured-bad-debt = Nessun conto perdite su crediti utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
-error-write-off-account-not-configured-rounding = Nessun conto differenze di arrotondamento utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione.
+error-rounding-account-not-configured = Questo pagamento salda la fattura al centesimo, ma non è designato alcun conto utilizzabile per le differenze di arrotondamento: un amministratore deve designarne uno in Amministrazione → Fatturazione.
+error-rounding-account-not-configured-issuance = Il totale di questo documento è arrotondato a 5 centesimi, ma non è designato alcun conto utilizzabile per le differenze di arrotondamento: un amministratore deve designarne uno in Amministrazione → Fatturazione.
+error-write-off-account-not-configured-discount = Nessun conto sconti utilizzabile è designato: un amministratore deve designarne uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
+error-write-off-account-not-configured-bank-fees = Nessun conto spese bancarie utilizzabile è designato: un amministratore deve designarne uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
+error-write-off-account-not-configured-bad-debt = Nessun conto perdite su crediti utilizzabile è designato: un amministratore deve designarne uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
+error-write-off-account-not-configured-rounding = Nessun conto differenze di arrotondamento utilizzabile è designato: un amministratore deve designarne uno in Amministrazione → Fatturazione.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = Questo pagamento supera l'importo dovuto e comporta spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: un amministratore deve designarne uno in Impostazioni → Solleciti debitori.
 error-dunning-fee-account-invalid = Questo conto non può ricevere le spese di sollecito: deve essere un conto di ricavo attivo, contabilizzabile, in franchi svizzeri, diverso dal conto crediti.
@@ -2121,7 +2122,7 @@ reconciliation-rules-direction-both = Entrate e uscite
 reconciliation-rules-direction-credit = Entrate
 reconciliation-rules-direction-debit = Uscite
 reconciliation-rules-filter-provider-type = Tipo = { $value }
-reconciliation-rules-help-provider-type = PayPal: il tipo come scritto nell’estratto (Website Payment, General Payment…). Wise: il prefisso dell’identificativo (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: il tipo come scritto nell’estratto (Website Payment, General Payment…). Wise: il prefisso dell’identificativo (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = numero di celle diverso dall’intestazione
 paypal-csv-line-date = data illeggibile o in un formato diverso dal file
@@ -3142,12 +3143,17 @@ settings-invoicing-round5-hint = La fattura riporta una riga «Arrotondamento» 
 settings-invoicing-minimum-title = Importo minimo
 settings-invoicing-minimum-label = Importo minimo di una fattura
 settings-invoicing-minimum-hint = Una fattura con un totale inferiore non può essere convalidata. Lasciare vuoto per non applicare alcuna soglia. Le note di credito non sono interessate.
-settings-invoicing-group-max-title = Pagamento di più fatture
-settings-invoicing-group-max-label = Differenza ammessa per il pagamento di più fatture (pagamento in meno o in più)
-settings-invoicing-group-max-hint = 0: nessuna differenza ammessa, passa solo l'arrotondamento inferiore al centesimo; al massimo 100.00. Oltre questo importo, Kesh rifiuta di saldare più fatture con un unico versamento.
+settings-invoicing-group-max-title = Saldare fatture dall'estratto conto
+settings-invoicing-group-max-label = Differenza ammessa dall'operazione Salda fatture (pagamento in meno o in più)
+settings-invoicing-group-max-hint = 0: nessuna differenza ammessa, passa solo l'arrotondamento inferiore al centesimo; al massimo 100.00. Oltre questo importo, Kesh rifiuta questo pagamento. L'accettazione di una proposta dell'estratto conto non vi è soggetta.
 settings-invoicing-group-max-scale = La differenza ammessa si imposta al centesimo: al massimo due decimali.
 settings-invoicing-group-max-range = La differenza ammessa non può superare 100.00.
 settings-invoicing-group-max-required = Indicare la differenza ammessa (0 per non ammetterne nessuna).
+settings-invoicing-rounding-threshold-label = Soglia del conto di arrotondamento
+settings-invoicing-rounding-threshold-hint = Fino a questo importo, Kesh propone il conto delle differenze di arrotondamento per la differenza di un pagamento dall'estratto conto (Salda fatture…); oltre, un altro trattamento secondo il caso — spese bancarie, perdita su debitore — o nessun conto (vedere il manuale). Accettate o modificate il conto proposto. Da 0 a 1.00, al centesimo; 0.05 per impostazione predefinita. Modificarla non tocca alcuna registrazione passata.
+settings-invoicing-rounding-threshold-scale = La soglia si imposta al centesimo: al massimo due decimali.
+settings-invoicing-rounding-threshold-range = La soglia va da 0 a 1.00.
+settings-invoicing-rounding-threshold-required = Indicare la soglia (0: Kesh non propone mai il conto di arrotondamento).
 settings-invoicing-write-off-title = Saldo del residuo
 settings-invoicing-write-off-hint = Conti che ricevono quanto resta dovuto quando saldate una fattura: lo sconto concesso al cliente, le spese trattenute dalla sua banca, la perdita su un debitore. Costo o ricavo, imputabile. I piani forniti ne propongono uno per ogni natura, tranne lo sconto per le associazioni.
 settings-invoicing-discount-account = Conto sconti concessi

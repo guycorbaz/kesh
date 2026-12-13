@@ -116,6 +116,7 @@ demo-reset-confirm-ok = Bestätigen
 demo-reset-confirm-cancel = Abbrechen
 demo-reset-error = Fehler beim Zurücksetzen
 demo-reset-forbidden = Nur ein Administrator kann diese Instanz zurücksetzen
+demo-reset-not-enabled = Die Zurücksetzung ist auf diesem Server nicht aktiviert (Einstellung KESH_PRODUCTION_RESET). Wenden Sie sich an die Person, die den Server verwaltet; siehe Administrationshandbuch (auf Französisch), § «Premier démarrage».
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Startseite
@@ -394,12 +395,12 @@ error-number-format-unrenderable-too-long = Das Format «{ $format }» ergibt im
 error-number-format-unrenderable-brace = Der Name des Geschäftsjahres «{ $fiscalYear }» enthält eine geschweifte Klammer, die das Format «{ $format }» in die Nummer übernehmen würde: Eine Administratorin oder ein Administrator muss das Geschäftsjahr umbenennen oder {"{"}FY{"}"} aus dem Format unter Administration → Fakturierung entfernen.
 error-number-format-unrenderable-duplicate = Das Format «{ $format }» erzeugt im Geschäftsjahr «{ $fiscalYear }» eine in der Gesellschaft bereits vergebene Nummer – in diesem Geschäftsjahr, in einem anderen oder unter einem früheren Format: Jeder Beleg muss eine eigene Nummer haben. Ein Zähler ({"{"}SEQ{"}"}) beginnt in jedem Geschäftsjahr neu; um die Geschäftsjahre zu unterscheiden, braucht es {"{"}FY{"}"}, oder {"{"}YEAR{"}"}, wenn nie zwei Geschäftsjahre im selben Jahr beginnen. Eine Administratorin oder ein Administrator muss es unter Administration → Fakturierung korrigieren.
 error-number-format-unrenderable-invalid = Das gespeicherte Format «{ $format }» ist ungültig: Eine Administratorin oder ein Administrator muss es unter Administration → Fakturierung korrigieren.
-error-rounding-account-not-configured = Diese Zahlung begleicht die Rechnung auf den Rappen genau, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
-error-rounding-account-not-configured-issuance = Der Gesamtbetrag dieses Belegs ist auf 5 Rappen gerundet, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
-error-write-off-account-not-configured-discount = Es ist kein verwendbares Skontokonto festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
+error-rounding-account-not-configured = Diese Zahlung begleicht die Rechnung auf den Rappen genau, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
+error-rounding-account-not-configured-issuance = Der Gesamtbetrag dieses Belegs ist auf 5 Rappen gerundet, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
+error-write-off-account-not-configured-discount = Es ist kein verwendbares Skontokonto festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Ein Administrator muss eines unter Einstellungen → Mahnungen festlegen.
 error-dunning-fee-account-invalid = Dieses Konto kann die Mahngebühren nicht aufnehmen: Es muss ein aktives, buchbares Ertragskonto in Schweizer Franken sein und sich vom Forderungskonto unterscheiden.
@@ -2121,7 +2122,7 @@ reconciliation-rules-direction-both = Eingänge und Ausgänge
 reconciliation-rules-direction-credit = Eingänge
 reconciliation-rules-direction-debit = Ausgänge
 reconciliation-rules-filter-provider-type = Typ = { $value }
-reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-Mail = { $value }
 paypal-csv-line-field-count = Anzahl Zellen weicht von der Kopfzeile ab
 paypal-csv-line-date = Datum unlesbar oder in einem anderen Format als die Datei
@@ -3141,12 +3142,17 @@ settings-invoicing-round5-hint = Die Rechnung enthält eine Zeile «Rundung» (1
 settings-invoicing-minimum-title = Mindestbetrag
 settings-invoicing-minimum-label = Mindestbetrag einer Rechnung
 settings-invoicing-minimum-hint = Eine Rechnung mit tieferem Gesamtbetrag kann nicht freigegeben werden. Leer lassen, um keinen Schwellenwert anzuwenden. Gutschriften sind nicht betroffen.
-settings-invoicing-group-max-title = Zahlung mehrerer Rechnungen
-settings-invoicing-group-max-label = Zulässige Differenz bei einer Zahlung mehrerer Rechnungen (Minder- oder Mehrzahlung)
-settings-invoicing-group-max-hint = 0: keine Differenz zulässig, nur die Rundung unter einem Rappen geht durch; höchstens 100.00. Bei einer grösseren Differenz verweigert Kesh die Begleichung mehrerer Rechnungen mit einer einzigen Zahlung.
+settings-invoicing-group-max-title = Rechnungen aus dem Kontoauszug begleichen
+settings-invoicing-group-max-label = Zulässige Differenz beim Vorgang Rechnungen begleichen (Minder- oder Mehrzahlung)
+settings-invoicing-group-max-hint = 0: keine Differenz zulässig, nur die Rundung unter einem Rappen geht durch; höchstens 100.00. Bei einer grösseren Differenz verweigert Kesh diese Begleichung. Die Annahme eines Vorschlags aus dem Kontoauszug unterliegt dieser Grenze nicht.
 settings-invoicing-group-max-scale = Die zulässige Differenz wird auf den Rappen genau festgelegt: höchstens zwei Dezimalstellen.
 settings-invoicing-group-max-range = Die zulässige Differenz darf 100.00 nicht überschreiten.
 settings-invoicing-group-max-required = Geben Sie die zulässige Differenz an (0, wenn keine zulässig ist).
+settings-invoicing-rounding-threshold-label = Schwelle für das Rundungskonto
+settings-invoicing-rounding-threshold-hint = Bis zu diesem Betrag schlägt Kesh für die Differenz einer Begleichung aus dem Kontoauszug (Rechnungen begleichen…) das Konto für Rundungsdifferenzen vor; darüber je nach Fall eine andere Behandlung — Bankspesen, Debitorenverlust — oder kein Konto (siehe Handbuch). Sie übernehmen oder ändern das vorgeschlagene Konto. Von 0 bis 1.00, auf den Rappen genau; Standard 0.05. Eine Änderung berührt keine vergangene Buchung.
+settings-invoicing-rounding-threshold-scale = Die Schwelle wird auf den Rappen genau festgelegt: höchstens zwei Dezimalstellen.
+settings-invoicing-rounding-threshold-range = Die Schwelle liegt zwischen 0 und 1.00.
+settings-invoicing-rounding-threshold-required = Geben Sie die Schwelle an (0: Kesh schlägt das Rundungskonto nie vor).
 settings-invoicing-write-off-title = Restbetrag ausbuchen
 settings-invoicing-write-off-hint = Konten, auf die der offene Restbetrag gebucht wird, wenn Sie eine Rechnung ausbuchen: dem Kunden gewährtes Skonto, von seiner Bank einbehaltene Gebühren, Verlust auf einem Debitor. Aufwand oder Ertrag, bebuchbar. Die mitgelieferten Kontenpläne schlagen für jede Art eines vor, ausser Skonto für Vereine.
 settings-invoicing-discount-account = Konto für gewährte Skonti

@@ -286,6 +286,7 @@ async fn update_no_op_returns_unchanged_entity_no_audit(pool: MySqlPool) {
             default_bank_fees_account_id: settings.default_bank_fees_account_id,
             default_bad_debt_account_id: settings.default_bad_debt_account_id,
             group_settlement_max_difference: settings.group_settlement_max_difference,
+            difference_rounding_threshold: settings.difference_rounding_threshold,
         },
     )
     .await
@@ -363,6 +364,7 @@ async fn update_partial_change_bumps_version(pool: MySqlPool) {
             default_bank_fees_account_id: settings.default_bank_fees_account_id,
             default_bad_debt_account_id: settings.default_bad_debt_account_id,
             group_settlement_max_difference: settings.group_settlement_max_difference,
+            difference_rounding_threshold: settings.difference_rounding_threshold,
         },
     )
     .await
@@ -462,6 +464,7 @@ async fn update_vat_accounts_round_trip(pool: MySqlPool) {
             default_bank_fees_account_id: settings.default_bank_fees_account_id,
             default_bad_debt_account_id: settings.default_bad_debt_account_id,
             group_settlement_max_difference: settings.group_settlement_max_difference,
+            difference_rounding_threshold: settings.difference_rounding_threshold,
         },
     )
     .await
@@ -563,6 +566,7 @@ async fn update_vat_account_foreign_id_rejected_by_fk(pool: MySqlPool) {
             default_bank_fees_account_id: settings_a.default_bank_fees_account_id,
             default_bad_debt_account_id: settings_a.default_bad_debt_account_id,
             group_settlement_max_difference: settings_a.group_settlement_max_difference,
+            difference_rounding_threshold: settings_a.difference_rounding_threshold,
         },
     )
     .await;
@@ -1017,6 +1021,7 @@ async fn update_rounding_account_round_trip(pool: MySqlPool) {
             default_bank_fees_account_id: settings.default_bank_fees_account_id,
             default_bad_debt_account_id: settings.default_bad_debt_account_id,
             group_settlement_max_difference: settings.group_settlement_max_difference,
+            difference_rounding_threshold: settings.difference_rounding_threshold,
         },
     )
     .await
@@ -1323,6 +1328,7 @@ async fn update_write_off_accounts_round_trip(pool: MySqlPool) {
             default_bank_fees_account_id: settings.default_bank_fees_account_id,
             default_bad_debt_account_id: settings.default_bad_debt_account_id,
             group_settlement_max_difference: settings.group_settlement_max_difference,
+            difference_rounding_threshold: settings.difference_rounding_threshold,
         };
         match field {
             "discount" => changes.default_discount_account_id = Some(target),
@@ -1465,6 +1471,7 @@ fn update_with_receivable(
         default_bank_fees_account_id: s.default_bank_fees_account_id,
         default_bad_debt_account_id: s.default_bad_debt_account_id,
         group_settlement_max_difference: s.group_settlement_max_difference,
+        difference_rounding_threshold: s.difference_rounding_threshold,
     }
 }
 
@@ -2460,7 +2467,8 @@ async fn settings_row_state(pool: &MySqlPool, company_id: i64) -> Option<(i32, [
          credit_note_number_format, supplier_internal_number_format, default_payable_account_id, \
          default_rounding_account_id, round_to_5_centimes, minimum_invoice_amount, \
          default_discount_account_id, default_bank_fees_account_id, default_bad_debt_account_id, \
-         group_settlement_max_difference, version, created_at, updated_at \
+         group_settlement_max_difference, difference_rounding_threshold, version, created_at, \
+         updated_at \
          FROM company_invoice_settings WHERE company_id = ?",
     )
     .bind(company_id)
@@ -3115,4 +3123,91 @@ async fn finalize_leaves_an_optional_setting_empty_on_an_fx_candidate(pool: MySq
         .await
         .expect("finalisation devise");
     assert_eq!(outcome.settings().default_payable_account_id, None);
+}
+
+// ─── Story 101-9a (#2050) : le seuil du compte d'arrondi ───
+
+/// T2 — `update` écrit le seuil (relu par `get_or_create_default`, version + 1)
+/// et l'instantané d'audit le porte, avant et après.
+#[sqlx::test(migrations = "./test-schema")]
+async fn update_writes_the_difference_rounding_threshold(pool: MySqlPool) {
+    let c = company_with_pme_chart(&pool, "Seuil Co").await;
+    let admin = create_admin_user(&pool, c).await;
+    let s = company_invoice_settings::insert_with_defaults(&pool, c)
+        .await
+        .unwrap();
+    assert_eq!(
+        s.difference_rounding_threshold,
+        rust_decimal::Decimal::new(5, 2),
+        "défaut de la colonne"
+    );
+    let mut changes = update_with_receivable(&s, s.default_receivable_account_id);
+    changes.difference_rounding_threshold = rust_decimal::Decimal::new(25, 2);
+    let after = company_invoice_settings::update(&pool, c, s.version, admin, changes)
+        .await
+        .unwrap();
+    assert_eq!(after.version, s.version + 1);
+    assert_eq!(
+        after.difference_rounding_threshold,
+        rust_decimal::Decimal::new(25, 2)
+    );
+    let relu = company_invoice_settings::get_or_create_default(&pool, c)
+        .await
+        .unwrap();
+    assert_eq!(
+        relu.difference_rounding_threshold,
+        rust_decimal::Decimal::new(25, 2)
+    );
+    let details: serde_json::Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log \
+         WHERE action = 'company_invoice_settings.updated' AND entity_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let at = |side: &str| -> rust_decimal::Decimal {
+        details[side]["differenceRoundingThreshold"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{side} : {details}"))
+            .parse()
+            .unwrap()
+    };
+    assert_eq!(at("before"), rust_decimal::Decimal::new(5, 2));
+    assert_eq!(at("after"), rust_decimal::Decimal::new(25, 2));
+}
+
+/// T2, AC7 — la `CHECK` de la colonne : 0 et 1 acceptés à l'`UPDATE` direct,
+/// 1.0001 et −0.0001 refusés (test de comportement, sans `information_schema`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn the_difference_rounding_threshold_check_bounds_the_column(pool: MySqlPool) {
+    let c = company_with_pme_chart(&pool, "Seuil CHECK").await;
+    company_invoice_settings::insert_with_defaults(&pool, c)
+        .await
+        .unwrap();
+    async fn set(pool: &MySqlPool, c: i64, v: &str) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "UPDATE company_invoice_settings SET difference_rounding_threshold = ? \
+             WHERE company_id = ?",
+        )
+        .bind(v.parse::<rust_decimal::Decimal>().unwrap())
+        .bind(c)
+        .execute(pool)
+        .await
+        .map(|_| ())
+    }
+    for ok in ["0", "1", "0.0001", "0.9999"] {
+        set(&pool, c, ok)
+            .await
+            .unwrap_or_else(|e| panic!("{ok} : {e}"));
+    }
+    for bad in ["1.0001", "-0.0001"] {
+        let err = set(&pool, c, bad).await.expect_err(bad);
+        assert!(
+            err.to_string()
+                .contains("chk_company_invoice_settings_rounding_threshold"),
+            "{bad} : {err}"
+        );
+    }
 }

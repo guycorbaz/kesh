@@ -13,7 +13,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use chrono::{NaiveDateTime, Utc};
+use chrono::NaiveDateTime;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -119,7 +119,7 @@ pub struct ResumeBody {
 #[serde(rename_all = "camelCase")]
 pub struct ManualReminderBody {
     pub level_number: i16,
-    /// Instant UTC sans suffixe de fuseau ; la D29 le compare au jour de Zurich.
+    /// Instant UTC sans suffixe de fuseau ; le refus du futur et la D29 le jugent au jour de Zurich.
     pub sent_at: NaiveDateTime,
     pub note: Option<String>,
     /// Story 67-1a (H-P2-1) — frais de ce rappel, de 0 aux frais du niveau, au
@@ -285,8 +285,14 @@ pub async fn record_manual_reminder(
             "niveau de rappel invalide".to_string(),
         ));
     }
-    // Garde : une date d'envoi ne peut pas être dans le futur (gèlerait le cycle).
-    if body.sent_at > Utc::now().naive_utc() {
+    // Garde : un JOUR de Zurich à venir gèlerait le cycle (D29 et éligibilité se jugent
+    // au jour de Zurich). `sent_at`, un instant UTC naïf, est donc refusé à partir du début
+    // du jour de Zurich suivant celui du serveur ; un instant encore à venir dans la journée
+    // passe. Comparaison d'instants, sans convertir `sent_at` : `jour_suisse` paniquerait
+    // pour un instant proche de `NaiveDateTime::MAX` (Story 102-1, #2042).
+    if let Some(demain) = state.horloge.aujourd_hui().succ_opt()
+        && body.sent_at.and_utc() >= kesh_core::horloge::debut_du_jour_suisse(demain)
+    {
         return Err(AppError::ReminderDateInFuture);
     }
     // Story 33-4 — après le refus du futur, qui garde son code : reste le passé

@@ -542,7 +542,7 @@ export function failedProposalLabel(
 		case 'ROUNDING_ACCOUNT_NOT_CONFIGURED':
 			return i18nMsg(
 				'error-rounding-account-not-configured',
-				"Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation."
+				"Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation."
 			);
 		// Story 67-1b (#401, AC 3) — les deux codes de la 67-1a (frais de rappel encaissés).
 		case 'RECONCILIATION_FEE_AMOUNT_NOT_EXACT':
