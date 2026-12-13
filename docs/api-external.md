@@ -2750,6 +2750,9 @@ identifiant inconnu. Aucun outil MCP.
 | `POST /vat-returns` | Comptable, Administrateur | crée le brouillon d'une période, `201` |
 | `POST /vat-returns/{id}/file` | Comptable, Administrateur | « J'ai déposé ce décompte », `200` |
 | `DELETE /vat-returns/{id}` | Comptable, Administrateur | supprime un brouillon, `204` |
+| `GET /vat-returns/{id}/settlement` | tous, clés `read` comprises | la proposition de l'écriture de décompte, ou l'écriture passée ; aucune trace (*depuis la release de l'Epic TVA-4b*, § « Comptabiliser un décompte ») |
+| `POST /vat-returns/{id}/settlement` | Comptable, Administrateur (clés `read-write` du même rang) | comptabilise le décompte, `200` (*depuis la release de l'Epic TVA-4b*) |
+| `DELETE /vat-returns/{id}/settlement` | Comptable, Administrateur (clés `read-write` du même rang) | annule la comptabilisation, `200` (*depuis la release de l'Epic TVA-4b*) |
 | `PUT /vat-returns/{id}/payment` | Comptable, Administrateur (clés `read-write` du même rang) | enregistre la référence RF et le montant à payer, `200` (*depuis la release de l'Epic TVA-4b*, § « Référence de paiement et montant ») |
 | `GET /vat-returns/{id}/payment/proposal` | Comptable, Administrateur, clés `read` admises | les propose d'après le PDF du portail ; aucune écriture, aucune trace (*depuis la release de l'Epic TVA-4b*) |
 
@@ -3142,10 +3145,12 @@ refuserait avec la même proposition — `VAT_SETTLEMENT_ACCOUNT_MISSING`,
 `VAT_SETTLEMENT_DATE_UNAVAILABLE`, `VAT_SETTLEMENT_NOTHING_TO_POST`. `warnings[]` (même
 forme, liste fermée) : `VAT_SETTLEMENT_DATE_MOVED` (`params` : `reason` ∈
 `NO_FISCAL_YEAR`, `FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `PERIOD_LOCKED`, avec `through`,
-`accountId`, `accountNumber` selon le motif), `VAT_SETTLEMENT_DATE_OUTSIDE_PERIOD`,
-`VAT_SETTLEMENT_LINES_MISMATCH`, `VAT_SETTLEMENT_PREVIOUS_NOT_SETTLED`,
-`VAT_SETTLEMENT_AFTER_ANNUAL` (`params { annualReturnId, declaredDelta }`),
-`VAT_SETTLEMENT_NON_VAT_ACCOUNT`. Ordre des refus : `400 VALIDATION_ERROR` (paramètre mal
+`accountId`, `accountNumber` selon le motif), `VAT_SETTLEMENT_DATE_OUTSIDE_PERIOD`
+(`params { date, periodFrom, periodTill }`), `VAT_SETTLEMENT_LINES_MISMATCH` (`params {
+linesTotal, payable }`, en chaînes), `VAT_SETTLEMENT_PREVIOUS_NOT_SETTLED` (`params {
+returnId, revision }`), `VAT_SETTLEMENT_AFTER_ANNUAL` (`params { annualReturnId,
+declaredDelta }`), `VAT_SETTLEMENT_NON_VAT_ACCOUNT` (`params { accountId, accountNumber
+}`). Ordre des refus : `400 VALIDATION_ERROR` (paramètre mal
 formé, répété ou date hors de la plage, avant toute lecture) ; `404 VAT_RETURN_NOT_FOUND` ;
 `409 VAT_RETURN_NOT_FILED` (brouillon, ou version rouverte ou remplacée jamais
 comptabilisée, `details.status`) ; `409 VAT_SETTLEMENT_METHOD_NOT_SERVED` (taux de la dette
@@ -3180,7 +3185,10 @@ nul n'a rien à passer (`nothingToPost: true`).
 **Comptabiliser** (`POST`, corps `{ version, date?, roundingAccountId?, fingerprint? }`) :
 la date reçue, sinon la date proposée. `200 { vatReturn, entry: { id, number, date },
 warnings }`, `version` + 1, traces `journal_entry.created` et `vat_return.settled` (clé
-d'API comprise). Refus, **dans cet ordre** : `403` ; `400 VALIDATION_ERROR` (corps
+d'API comprise ; `details` en `snake_case` : `year`, `period`, `kind`, `revision`,
+`entry_id`, `entry_number`, `entry_date`, `default_date`, `date_moved`, `basis`,
+`previous_entry_ids`, `settlement_amount`, `rounding_amount`, `rounding_account_id` —
+`null` sans arrondi —, `warnings` (les codes) et `fingerprint_checked`). Refus, **dans cet ordre** : `403` ; `400 VALIDATION_ERROR` (corps
 illisible, `version` absente, date mal formée ou hors plage — avant le `404`) ; `404
 VAT_RETURN_NOT_FOUND` ; `409 OPTIMISTIC_LOCK_CONFLICT` ; `409 VAT_RETURN_ALREADY_SETTLED
 { entryId }` ; `409 VAT_RETURN_NOT_FILED { status }` ; `409
@@ -3198,8 +3206,10 @@ recalcul) ; puis les refus de la création d'une écriture, inchangés (`FISCAL_
 contre-passation de l'écriture de décompte **datée de l'écriture**, dans son exercice ;
 `settlementEntryId` remis à `null`, `version` + 1 ; la paire (écriture, contre-passation)
 reste dans l'historique de la société ; traces `journal_entry.reversed` et
-`vat_return.settlement_cancelled`. `200 { vatReturn, reversalEntry: { id, number, date }
-}` ; le décompte redevient comptabilisable. Refus : `400 VALIDATION_ERROR` ; `404` ; `409
+`vat_return.settlement_cancelled` (`details` en `snake_case` : `year`, `period`, `kind`,
+`revision`, `entry_id`, `reversal_entry_id`, `reversal_date`). `200 { vatReturn,
+reversalEntry: { id, number, date } }` ; le décompte redevient comptabilisable. Refus :
+`403` ; `400 VALIDATION_ERROR` ; `404` ; `409
 OPTIMISTIC_LOCK_CONFLICT` ; `409 VAT_RETURN_NOT_SETTLED` ; `409 VAT_SETTLEMENT_PAID {
 paymentEntryId }` (le paiement est rapproché) ; `409 VAT_SETTLEMENT_LATER_VERSION_SETTLED
 { returnId, revision }` (une version plus récente de la période est comptabilisée : on
@@ -3237,9 +3247,10 @@ la version remplacée manque : rien à comparer). `200` : le décompte (forme de
 et `notices`, calculées sur les valeurs écrites, qui **signalent sans refuser** :
 `VAT_AMOUNT_DUE_DIFFERS` (`params { amountDue, computedAmountDue, difference, basis }` :
 le montant diffère du montant calculé ; un signe contraire est un écart),
-`VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL` (un rectificatif saisi au total de la période :
-seule la différence avec la version remplacée reste due si celle-ci est payée) et
-`VAT_RF_REFERENCE_MISSING` (montant dû sans référence). Le montant de comparaison est
+`VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL` (`params { amountDue, periodTotal,
+computedAmountDue }` : un rectificatif saisi au total de la période : seule la différence
+avec la version remplacée reste due si celle-ci est payée) et `VAT_RF_REFERENCE_MISSING`
+(`params { amountDue }` : montant dû sans référence). Le montant de comparaison est
 `totals.payableRounded` de l'instantané (`basis: "return"` ; pour une concordance
 annuelle, l'instantané porte déjà la différence), et, pour un rectificatif, la
 différence avec la version remplacée (`basis: "delta"`). Des valeurs **identiques** à
@@ -3270,7 +3281,7 @@ documentId, originalFilename, read, reason }], notices }` — `source` : `qr_bil
 `text` ; `reason` d'une pièce non lue : `gone` (fichier absent), `altered` (empreinte
 différente), `io`, `pdf_unreadable` ; `notices` : celles du montant proposé (sans
 `VAT_RF_REFERENCE_MISSING` quand la référence est `ambiguous`), plus
-`VAT_PAYMENT_NO_PORTAL_PDF` (aucune pièce du portail) et
+`VAT_PAYMENT_NO_PORTAL_PDF` (aucune pièce du portail, `params {}`) et
 `VAT_PAYMENT_DOCUMENT_UNREADABLE` (`params { documentId, reason }`). Refus : `404` ;
 `409 VAT_RETURN_NOT_FILED` (brouillon) ; `409 VAT_RETURN_SUPERSEDED_MISSING` (un
 rectificatif dont la version remplacée manque). Une pièce illisible ne rend jamais d'erreur. La
@@ -3484,7 +3495,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` : le brouillon diffère du grand livre (accusable : `acknowledgeable: true`, levé par `acknowledgeStale: true`) ou du réglage de l'année, changé ou supprimé depuis le brouillon (refus de certitude : `acknowledgeable: false`, `reason.code` `settings_changed`). `details` : les écarts (§ « Les décomptes déposés ») ; pour une concordance annuelle, aussi `basisChanged` et `blocking` (§ « La concordance annuelle »). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
-| `409` | `VAT_RETURN_NOT_FILED` | `POST /vat-returns/{id}/documents` sur un brouillon : une pièce ne se joint pas à un brouillon (elle se joint à un décompte déposé, rouvert ou remplacé). `details { vatReturnId, status }`. *(depuis la release de l'Epic 84.)* *Depuis la release de l'Epic TVA-4b*, aussi `GET` et `POST /vat-returns/{id}/settlement` d'un décompte qui n'est pas déposé en l'état et n'a jamais été comptabilisé (`status` : `draft`, `reopened` ou `superseded`), et `PUT /vat-returns/{id}/payment` et `GET /vat-returns/{id}/payment/proposal` d'un brouillon (`status: "draft"`) ; le message dit la règle de la route : « seul un décompte déposé se comptabilise » pour la comptabilisation, « ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé » pour la pièce d’un brouillon, « ce décompte est un brouillon : sa référence de paiement et son montant se posent une fois déposé » pour le paiement d’un brouillon (même code, trois messages). Aussi en `200`, élément de `failed[]` de `POST /reconciliation/accept`, proposition `vat_liability` visant un brouillon, `details { vatReturnId }`. |
+| `409` | `VAT_RETURN_NOT_FILED` | `POST /vat-returns/{id}/documents` sur un brouillon : une pièce ne se joint pas à un brouillon (elle se joint à un décompte déposé, rouvert ou remplacé). `details { vatReturnId, status }`. *(depuis la release de l'Epic 84.)* *Depuis la release de l'Epic TVA-4b*, aussi `GET` et `POST /vat-returns/{id}/settlement` d'un décompte qui n'est pas déposé en l'état et n'a jamais été comptabilisé (`status` : `draft`, `reopened` ou `superseded`), et `PUT /vat-returns/{id}/payment` et `GET /vat-returns/{id}/payment/proposal` d'un brouillon (`status: "draft"`) ; le message dit la règle de la route : « seul un décompte déposé se comptabilise » pour la comptabilisation d'un brouillon — et, pour une version rouverte, « ce décompte est rouvert … déposez son rectificatif, c’est lui qui se comptabilise », pour une version remplacée, « … c’est le rectificatif déposé qui se comptabilise » (le message suit `status`) —, « ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé » pour la pièce d’un brouillon, « ce décompte est un brouillon : sa référence de paiement et son montant se posent une fois déposé » pour le paiement d’un brouillon (même code, un message par route et, pour la comptabilisation, par statut). Aussi en `200`, élément de `failed[]` de `POST /reconciliation/accept`, proposition `vat_liability` visant un brouillon, `details { vatReturnId }`. |
 | `409` | `VAT_RETURN_ALREADY_SETTLED` | `POST /vat-returns/{id}/settlement` : le décompte porte déjà une écriture de décompte (même remplacé depuis). `details { entryId }`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `VAT_RETURN_NOT_SETTLED` | `DELETE /vat-returns/{id}/settlement` : le décompte n'est pas comptabilisé. `details {}`. *(depuis la release de l'Epic TVA-4b.)* |
 | `409` | `VAT_SETTLEMENT_PAID` | `DELETE /vat-returns/{id}/settlement` : le paiement du décompte est rapproché. `details { paymentEntryId }`. *(depuis la release de l'Epic TVA-4b.)* |
