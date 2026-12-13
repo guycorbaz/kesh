@@ -220,6 +220,8 @@ Le seuil du compte d'arrondi~:
 
 \begin{itemize}
     \item Le seuil vaut 0.05 par défaut. Il va de 0 à 1.00, au centime. Au-delà, l'écran refuse la saisie~: «~Le seuil va de 0 à 1.00.~» % R1229
+    \item Le seuil vaut dans les deux sens~: avec 0.05, un écart de 5 centimes en plus ou en moins reste dans le seuil. % R1601
+    \item Un montant négatif est refusé comme illisible, pour le seuil comme pour le plafond~: «~Montant illisible : chiffres, apostrophe des milliers (1'250), point ou virgule décimale, 2 décimales au plus.~» % R1602
     \item Seul un administrateur règle le seuil, à \emph{Administration} → \emph{Facturation}. Kesh trace le changement, avec l'ancienne et la nouvelle valeur. Le seuil vaut dès l'enregistrement, sans redémarrage, pour les fenêtres de règlement ouvertes ensuite. Une fenêtre déjà ouverte garde l'ancien seuil. % R1230
     \item Le seuil ne fait que choisir le traitement proposé pour l'écart. Jusqu'au seuil, Kesh propose le compte de différences d'arrondi. Au-delà, il propose un autre traitement selon le cas --- frais bancaires, perte sur débiteur --- ou aucun compte. Vous acceptez ou modifiez la proposition. Le seuil ne refuse aucun règlement et ne touche aucune écriture passée. % R1231
     \item Le plafond borne l'écart admis par le geste \emph{Régler des factures\ldots}~; le seuil choisit le traitement proposé. Un seuil plus haut que le plafond n'a pas d'effet nuisible~: le compte d'arrondi est alors toujours proposé. % R1232

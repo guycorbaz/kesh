@@ -23,12 +23,7 @@ export type CentimesSettingReading =
  * décimale à envoyer au serveur.
  */
 export function readCentimesSetting(raw: string, ceiling: number): CentimesSettingReading {
-	const trimmed = raw.trim();
-	// Un montant négatif lisible est hors de l'intervalle (message de la borne), non « illisible ».
-	if (trimmed.startsWith('-') && readJournalAmount(trimmed.slice(1).trim()).kind === 'clear') {
-		return { ok: false, problem: 'range' };
-	}
-	const r = readJournalAmount(trimmed);
+	const r = readJournalAmount(raw.trim());
 	if (r.kind !== 'clear') return { ok: false, problem: r.kind };
 	// Les décimales se comptent sur la forme canonique : « 5.0000 » est un 5 au centime.
 	const canonical = r.value.toFixed();

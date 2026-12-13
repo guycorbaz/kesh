@@ -56,9 +56,9 @@ describe('readGroupMax (Story 43-7)', () => {
 		expect(readGroupMax("1'250")).toEqual({ ok: false, problem: 'range' });
 	});
 
-	it('refuse les saisies illisibles ; un négatif lisible est hors de l’intervalle', () => {
+	it('refuse les saisies illisibles et le signe', () => {
 		expect(readGroupMax('abc')).toEqual({ ok: false, problem: 'unreadable' });
-		expect(readGroupMax('-1')).toEqual({ ok: false, problem: 'range' });
+		expect(readGroupMax('-1')).toEqual({ ok: false, problem: 'unreadable' });
 	});
 
 	it('refuse plus de deux décimales et plus de 100', () => {

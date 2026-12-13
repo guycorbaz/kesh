@@ -30,8 +30,8 @@ describe('readCentimesSetting — seuil du compte d’arrondi (borne 1)', () => 
 		['0.005', 'scale'],
 		['1.250', 'ambiguous'],
 		['abc', 'unreadable'],
-		['-0.01', 'range'],
-		['-0,05', 'range'],
+		['-0.01', 'unreadable'],
+		['-0,05', 'unreadable'],
 		['-abc', 'unreadable'],
 		['', 'empty'],
 	])('refuse %s (%s)', (raw, problem) => {
