@@ -300,12 +300,19 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   3. la référence QR est reconnue même si le compte principal n'a plus de QR-IBAN aujourd'hui (D4) ; un paiement du
      bulletin d'un **rappel** porte la référence de sa facture et la désigne de même ;
   4. la référence ne fait que **classer** les factures déjà candidates par montant et par dates : une facture désignée
-     hors de la fenêtre de 30 jours, ou d'un autre montant, n'est toujours pas proposée (renvoi au règlement depuis la
-     fiche, puis au rattachement, comme aujourd'hui) ;
+     hors de la fenêtre de 30 jours, ou dont le reste dû ne répond pas aux critères de montant (un reste dû égal au
+     paiement ou le dépassant d'au plus 5 centimes, ou qui, avec ses frais de rappel non encaissés, égale exactement le
+     paiement), n'est toujours pas proposée (renvoi au règlement depuis la fiche, puis au rattachement, comme
+     aujourd'hui) ;
   5. rien n'est rapproché sans acceptation ; et une transaction qui porte la référence QR d'une facture **déjà payée**
      peut rester proposée sur une autre facture du même montant, par le seul montant (angle mort, § *Hors périmètre*) ;
   6. la référence QR se lit **sans ses espaces** (le bulletin l'imprime par groupes de cinq chiffres) ;
-  7. une référence QR d'un relevé, d'une autre société ou d'un autre créancier ne désigne **aucune** facture client ;
+  7. une référence QR d'un autre créancier ou d'une autre pièce qu'une facture ne désigne **aucune** facture client ;
+     celle d'une facture émise par **une autre installation de Kesh** peut désigner ici la facture de même numéro
+     (mise en garde du manuel : vérifier la proposition, n'importer que les relevés de ses propres comptes) ; et une
+     référence QR valide émise par **un autre logiciel de facturation** ne donne **aucun** point de référence, même si
+     elle contient le numéro de la facture (facture reprise d'un autre logiciel : cas rare écrit au manuel, non codé,
+     R1600) ;
   8. **la note nulle** : une facture que la référence QR du paiement ne désigne pas, dont le montant diffère et sans
      contrepartie liée au client, a une note nulle : **elle n'est pas proposée** (« Une candidate dont le score vaut
      zéro n'est pas proposée », `reconciliation-bancaire.tex:30`) ; si elle l'était sur une page ouverte avant un
@@ -357,13 +364,15 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   - M11 : `read_qrr` lit le préfixe sur son seul dernier chiffre → AC 3 rouge (`100000000000100000000000422`,
     `ValidOther` attendu) ;
   - M12 : `read_qrr` retire `replace(' ', "")` au lieu de `char::is_whitespace` → AC 3 rouge (cas à espace
-    insécable U+00A0 et cas à tabulation).
+    insécable U+00A0 et cas à tabulation) ;
+  - M13 : `matching.rs`, la branche `NotAQrr` de `Invoice::reference_score` rend 0 pour toute chaîne de 27 chiffres
+    au lieu du repli → `what_is_not_a_valid_qrr_keeps_the_fallback_score` (AC 7, contrôle faux) rouge.
   Une mutation qui reste verte se déclare au Dev Agent Record avec sa raison, et un test s'ajoute.
 - [ ] **T7 — Gates** : gate ciblé entre deux passes (`cargo nextest run -E 'binary(kesh_reconciliation) | binary(kesh_qrbill) | binary(reconciliation_e2e) | binary(camt053_tests)'` ou les noms réels des binaires) ; **exception `kesh-db`** (CLAUDE.md) : T5 retouche un doc-comment de `crates/kesh-db/src/repositories/reconciliation.rs`, donc **gate complet même en cours de boucle** ; **gate complet** (base remise à zéro) au dernier commit de code et avant tout push ; frontend non touché (pas de contrôle visible changé : pas de recette visuelle) ; **E2E complet** au dernier commit de code. Le story file n'affirme que ce qui a tourné. **Plan de commit** : chaque commit cite `refs #2076` ; celui de T3 cite aussi `refs #1512`.
 
 ## Hors périmètre (angles morts assumés)
 
-- **Une facture désignée par sa QRR hors de la fenêtre de 30 jours, ou d'un autre montant, reste non proposée** :
+- **Une facture désignée par sa QRR hors de la fenêtre de 30 jours, ou dont le reste dû ne répond pas aux critères de montant, reste non proposée** :
   élargir les candidates aux factures désignées changerait la règle de proposition et d'acceptation
   (`InvoiceDateWindow`, « une seule définition, deux lecteurs », `reconciliation.rs:428-446`). La 105-4 le traite pour
   le relevé ; pour une facture seule, issue à proposer au Project Lead si le cas gêne à l'usage.
@@ -485,6 +494,10 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   Décision de Guy du 2026-12-13 : release c, phrase datée au guide de l'API (les deux phrases « depuis la v0.27.1 » de
   `docs/api-external.md` : sens de `referenceScore` pour une QRR, cas neuf de `RECONCILIATION_SCORE_TOO_LOW`) ; sans ⚠️.
   P1 Opus : 0/0/1/5.
+- 2026-12-13 — **Revue de code P2** (Sonnet 5.5) : 0/0/0/3. P2 Sonnet : 0/0/0/3, corrigés en un lot ; passe ciblée à
+  suivre. L-1, T5 règles 4 et 7 et première puce de *Hors périmètre* alignées sur le manuel ; L-2, mutation M13 tracée
+  (`M13-P1.diff`, `SYNTHESE.md` à 13 sur 13, T6) ; L-3, cas rare de la référence QR d'un autre logiciel écrit au manuel
+  (règle 7, marqueur R1600), non codé.
 
 ## Dev Agent Record
 
