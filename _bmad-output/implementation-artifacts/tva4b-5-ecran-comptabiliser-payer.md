@@ -1,6 +1,6 @@
 # Story tva4b-5 — L'écran du décompte : comptabiliser et payer
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-4b-comptabiliser`
 (tête `61cf2ecb7`, kickoff de l'epic, partie de `75f6a73c5` de `epic/tva-4-depots` : 84-1 à 84-5 développées,
@@ -968,3 +968,10 @@ VatAnnualReconciliation.svelte, VatAnnualReconciliation.test.ts}` ;
   Vitest ciblé (`VatFilingPanel.correction.test.ts` 30 verts ; `VatReturnDocumentsPanel*` 50 verts) puis
   `front.sh 5 review-p3` (check 0 erreur ; `lint-i18n-ownership` PASS ; Vitest **9043 tests, 513 fichiers** verts ;
   build vert). Pas d'E2E (aucun écran ne change), ni Rust, ni `kesh-db` : ni clippy, ni nextest.
+- 2026-12-13 — **Revue de code P4** (passe ciblée sur `f07c41717`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW — **boucle
+  close** (aucun finding au-dessus de LOW). L-1 (le commentaire de `vat-return-documents.api.ts` omet le cas d'une
+  erreur qui n'est pas une `ApiError`, que `isSettlementOutcomeUnknown` couvre aussi) : laissé tel quel, sans effet sur
+  le comportement. L-2 (réponse simulée de la capture (4) sans garde du catalogue) : texte d'issue prêt, non ouvert
+  (registre de l'orchestrateur, entrée 16). L-3 (mutation jouée dans le worktree jetable, déclarée) : rien. Tendance de
+  la revue : P1 complète (modèle A) 0/0/2/12 → P2 ciblée 0/0/0/4 → P3 ciblée 0/0/1/3 → P4 ciblée 0/0/0/3. Statut
+  `done`.
