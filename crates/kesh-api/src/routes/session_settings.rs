@@ -131,15 +131,18 @@ pub async fn update_session_settings(
     // InnoDB annule la victime en 1213. Rejouée, elle relit la ligne validée
     // par l'autre et rend le conflit optimiste (409), non un 500.
     // Nom d'opération = la route (patron de `kesh_db::retry` ; #899, S2-B2).
+    // Horloge de l'application (`AppState.horloge`, comme le reste des routes) :
+    // l'instant de la coupure se lit une fois, AVANT le rejeu, pour que la
+    // fermeture rejouée ne relise pas l'heure ; la coupure compte les sessions
+    // vivantes à cet instant.
+    let maintenant = state.horloge.maintenant().naive_utc();
     let s = kesh_db::retry::retry_on_deadlock("session_settings::update_session_settings", || {
         installation_settings::update_settings(
             &state.pool,
             req.version,
             current_user.user_id,
             change,
-            // Horloge de l'application : la coupure compte les sessions vivantes à
-            // cet instant (AppState.horloge, comme le reste des routes).
-            chrono::Utc::now().naive_utc(),
+            maintenant,
         )
     })
     .await?;
