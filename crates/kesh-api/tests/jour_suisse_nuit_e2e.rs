@@ -1463,7 +1463,9 @@ async fn ac4_les_noms_de_fichiers_la_nuit_du_nouvel_an(pool: MySqlPool) {
         noms.push(dispo);
     }
     assert!(
-        noms[0].contains("filename=\"kesh-installation-2026-01-01.keshbackup\"")
+        noms[0].contains("filename=\"kesh-installation-")
+            && noms[0].contains("-2026-01-01-0030.keshbackup\"")
+            && !noms[0].contains("2025-12-31")
             && noms[1].contains("-2026-01-01.zip\"")
             && noms[2].contains("-2026-01-01.csv\""),
         "{noms:?}"
