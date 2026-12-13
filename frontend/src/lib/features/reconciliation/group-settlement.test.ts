@@ -584,6 +584,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		['NETWORK_ERROR', { status: 0, code: 'NETWORK_ERROR', message: 'x' }],
 		['500', { status: 500, code: 'INTERNAL_ERROR', message: 'x' }],
 		['502 non JSON', { status: 502, code: 'UNKNOWN_ERROR', message: 'x' }],
+		['503', { status: 503, code: 'UNKNOWN_ERROR', message: 'x' }],
 		['418 hors liste', { status: 418, code: 'TEAPOT', message: 'x' }],
 		['404 NOT_FOUND hors liste de l’étape 2', { status: 404, code: 'NOT_FOUND', message: 'x' }],
 	])('étape 2 : %s → unconfirmed, aucun appel suivant', async (_n, err) => {
@@ -628,8 +629,12 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	it.each([
 		['étape 3 TIMEOUT', 'getLinkCandidates', { status: 0, code: 'TIMEOUT', message: 'x' }],
 		['étape 3 500', 'getLinkCandidates', { status: 500, code: 'X', message: 'x' }],
+		['étape 3 418', 'getLinkCandidates', { status: 418, code: 'TEAPOT', message: 'x' }],
+		['étape 4 TIMEOUT', 'linkTransaction', { status: 0, code: 'TIMEOUT', message: 'x' }],
 		['étape 4 NETWORK_ERROR', 'linkTransaction', { status: 0, code: 'NETWORK_ERROR', message: 'x' }],
 		['étape 4 500', 'linkTransaction', { status: 500, code: 'X', message: 'x' }],
+		['étape 4 418', 'linkTransaction', { status: 418, code: 'TEAPOT', message: 'x' }],
+		['étape 6 500', 'writeOffInvoice', { status: 500, code: 'X', message: 'x' }],
 		['étape 4 BANK_ACCOUNT_IS_PROVIDER', 'linkTransaction', { status: 409, code: 'BANK_ACCOUNT_IS_PROVIDER', message: 'x' }],
 		['étape 6 TIMEOUT', 'writeOffInvoice', { status: 0, code: 'TIMEOUT', message: 'x' }],
 		['étape 6 502', 'writeOffInvoice', { status: 502, code: 'UNKNOWN_ERROR', message: 'x' }],
@@ -638,6 +643,35 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	] as const)('%s → unconfirmed, ni link-failed ni write-off-failed', async (_n, which, err) => {
 		mocks[which].mockRejectedValueOnce(err);
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		if (which === 'getLinkCandidates') expect(mocks.linkTransaction).not.toHaveBeenCalled();
+		if (which !== 'writeOffInvoice') expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['TIMEOUT', { status: 0, code: 'TIMEOUT', message: 'x' }],
+		['418', { status: 418, code: 'TEAPOT', message: 'x' }],
+		['RECONCILIATION_TRANSACTION_NOT_PENDING hors liste', { status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' }],
+	])('étape 5 (relecture) : %s → unconfirmed, aucun solde', async (_n, err) => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 }).mockRejectedValueOnce(err);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	it('étape 3 : 200 illisible → unconfirmed, aucun rattachement (M53)', async () => {
+		mocks.getLinkCandidates.mockReset();
+		mocks.getLinkCandidates.mockResolvedValueOnce(undefined);
+		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
+		expect(mocks.linkTransaction).not.toHaveBeenCalled();
+	});
+
+	it('étape 6 : compte de TVA due non désigné (CONFIGURATION_REQUIRED) → write-off-failed', async () => {
+		mocks.writeOffInvoice.mockRejectedValueOnce(apiError(400, 'CONFIGURATION_REQUIRED'));
+		expect(await settleWithLoss(input)).toEqual({
+			status: 'write-off-failed',
+			reason: 'refus CONFIGURATION_REQUIRED',
+			remaining: '0.40',
+		});
 	});
 
 	it('étape 5 : GET rejeté ou sans version → unconfirmed, aucun solde', async () => {
