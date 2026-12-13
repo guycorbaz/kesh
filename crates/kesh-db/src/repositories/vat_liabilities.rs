@@ -396,9 +396,12 @@ const VAT_RETURN_PAYMENT_LOCK_SQL: &str = "SELECT id FROM vat_returns \
 /// puis `FOR UPDATE` de la **seule ligne trouvée**, par sa clé primaire — une
 /// écriture propre ordinaire, qui ne paie rien, ne pose donc aucun verrou
 /// d'intervalle sur l'index de `payment_entry_id`.
-/// **Précondition** : l'appelant tient la **sentinelle de la société**
-/// ([`super::bank_accounts::acquire_company_sentinel_lock`]), et la lecture est
-/// la première lecture ordinaire de sa transaction. Les deux seuls écrivains de
+/// **Précondition** : **si une cible existe**, l'appelant tient la **sentinelle
+/// de la société** ([`super::bank_accounts::acquire_company_sentinel_lock`]),
+/// et la lecture est la première lecture ordinaire de sa transaction ; sans
+/// sentinelle (annulation ordinaire, revue de code P3, L4), la lecture ne peut
+/// rien trouver (voir ci-dessous) et une cible trouvée est une précondition
+/// rompue. Les deux seuls écrivains de
 /// `payment_entry_id` ([`mark_paid_in_tx`], [`clear_payment_in_tx`]) la tiennent
 /// aussi : entre la lecture et le verrou, aucun paiement ne se pose ni ne se
 /// retire, et la vue, née après la sentinelle, voit tout ce qui a été validé

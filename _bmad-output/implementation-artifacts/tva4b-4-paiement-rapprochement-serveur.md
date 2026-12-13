@@ -1,6 +1,6 @@
 # Story tva4b-4 : Le paiement du décompte de TVA proposé au rapprochement bancaire, côté serveur
 
-Status: review
+Status: done
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1, tva4b-3 et tva4b-6, qui peuvent encore bouger : elle s'appuie
@@ -339,7 +339,15 @@ connexions, gestes réels) :
   sans rejeu, si elle prend l'exercice avant la création (T-34 b) ; si la création le tient déjà, le cycle exercice ↔
   sentinelle est réel (la création insère une ligne de la société : verrou partagé sur `companies` par la clé
   étrangère, que l'annulation tient en exclusif) — une victime 1213, qui, rejouée, aboutit (T-34 c) ;
-- la lecture hors transaction est revue sous verrou (T-34 d).
+- la lecture hors transaction est revue sous verrou (T-34 d : l'arrêt `Invariant` sur une lecture fausse, et la sentinelle
+  prise sur une lecture qui nomme une autre écriture, une assertion chacune ; la lecture exacte d'une cible et celle d'une
+  écriture ordinaire sont prouvées par T-34 a et b).
+
+*(Revue de code P3, L1.)* Le cycle exercice ↔ sentinelle n'est pas propre au paiement de TVA : il joue entre tout
+geste qui tient l'exercice puis insère et tout geste qui tient la sentinelle puis demande l'exercice. L'annulation
+**ordinaire** (étape 3 : exercice, puis contre-passation) y est donc exposée contre un dépôt, une comptabilisation, un
+`lock_for_payment_in_tx` ou un lot `vat_liability`, comme l'annulation d'un paiement de TVA l'est contre une création ;
+rejoué des deux côtés (`retry_app_on_deadlock`), sans test pour l'annulation ordinaire.
 
 Ce qu'ils ne prouvent pas : l'absence des cycles qui passent par les verrous d'intervalle du classement (étape 2, sur
 `invoice_settlements` et sur `supplier_invoices.settlement_journal_entry_id`) — non testés, rejoués par les routes (doc
@@ -1058,8 +1066,9 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   (`read_payment_outside_tx`, connexion du pool, lecture ordinaire en autocommit) : une lecture ordinaire dans la
   transaction figerait la vue avant l'attente des verrous, et une lecture verrouillante de `vat_returns` avant la
   sentinelle inverserait l'ordre des décomptes. La route la fait avant `pool.begin()` (aucune seconde connexion tenue
-  pendant la transaction) ; `cancel` (tests) de même ; un appelant qui tient déjà sa transaction passe
-  `PaymentReadOutsideTx::NOT_READ`, qui fait prendre la sentinelle pour toute écriture propre (ordre prudent de la P1).
+  pendant la transaction) ; `cancel` (tests) de même ; `PaymentReadOutsideTx::NOT_READ` et `fabrique`, qui font prendre
+  la sentinelle pour toute écriture propre (ordre prudent de la P1) ou fabriquent une lecture fausse, n'existent que
+  sous la feature `test-support` (revue de code P3, L3) : un appelant de production ne compile pas avec.
   **Sans course** : `payment_entry_id = E` n'est posé que dans la transaction qui crée E (`mark_paid_in_tx` après
   `create_in_tx`, `reconciliation_vat.rs`), retiré seulement par `cancel_in_tx` sous le verrou nommé du compte ; ce qui
   peut changer entre la lecture et le verrou de la transaction bancaire est l'écriture liée elle-même, revue sous verrou
@@ -1068,7 +1077,9 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   elle fait attendre les gestes qui la prennent et **toute insertion d'une ligne de la société** (verrou partagé de la
   clé étrangère `company_id → companies`), attend elle-même toute transaction qui en a inséré une, en gardant le verrou
   nommé du compte à la route ; contre une création d'écriture qui tient déjà l'exercice, cycle réel, une victime 1213
-  rejouée (T-34 c). Cycles du classement (étape 2, `invoice_settlements` et `supplier_invoices`), rejoués, non testés.
+  rejouée (T-34 c). *(Revue de code P3, L1 : ce cycle exercice ↔ sentinelle vaut aussi pour l'annulation **ordinaire**,
+  qui tient l'exercice puis insère la contre-passation, contre tout détenteur de la sentinelle qui demande ensuite
+  l'exercice ; rejoué des deux côtés, sans test.)* Cycles du classement (étape 2, `invoice_settlements` et `supplier_invoices`), rejoués, non testés.
   Alternatives : la sentinelle pour toute écriture propre (P1 : cycle neuf contre toute saisie, T-34 a sous M20) ;
   assumer le rejeu sans sentinelle (remède (a)). Réversible.
 - **C-4-28** — *(Revue de code P1, M1.)* **Un lot qui porte une proposition `vat_liability` prend la sentinelle en
@@ -1603,3 +1614,38 @@ Modifiés :
     42/43, `t34a_…` rouge sur le cycle du plancher, écarté ; `p2-t34` 4/4 ; `p2-reference-sans-mutation` 11/11) ;
     mutations ci-dessus ; **nextest complète finale** (`review-p2.log`, profil ci) : **9013 exécutés, 9013 passés, 29
     ignorés**. Aucun frontend ni E2E : aucun fichier `frontend/`, aucun écran touché.
+- 2026-12-13 — **Revue de code P3** — passe complète, modèle B (périmètre : la remédiation P2, `9abb46b40..a1e1f54a8`).
+  Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW. Aucun finding au-dessus de LOW : C-0-21 ne se déclenche pas.
+  Prémisses relues au code : L1 (`reconciliation_cancel.rs`, doc de `refine_vat_liability` « réservé au paiement de
+  TVA » ; étape 3 : exercice puis contre-passation), L2 (gardes `lu.entry_id != Some(entry_id)` et arrêt `Invariant`),
+  L3 (`grep -rnF NOT_READ crates` : définition et quatre sites de tests), L4 (précondition de `find_by_payment_entry`,
+  en-tête de `vat_payment_inventory.rs`) — toutes exactes.
+  - **L1 corrigé** — le cycle exercice ↔ sentinelle écrit comme valant aussi pour l'annulation **ordinaire**, rejoué des
+    deux côtés, sans test (doc de `refine_vat_liability` et de `cancel_in_tx`, doc de `t34c_…`, AC-13, C-4-27).
+  - **L2 corrigé** — deux mutations propres, jouées une à une et restaurées aussitôt : (A) arrêt `Invariant` neutralisé
+    (`&& false`) : `t34d_…` rouge, `t34a`, `t34b`, `t34c` verts ; (B) branche `lu.entry_id != Some(entry_id)` retirée :
+    `t34d_…` rouge, les trois autres verts. Aucune ne survit, aucun test neuf. Doc-comment de `t34d` aligné sur ce
+    qu'il affirme (deux assertions ; les lectures exacte et ordinaire renvoyées à T-34 a et b). Journaux
+    `p3-reference.log`, `p3-mutA.log`, `p3-mutB.log`.
+  - **L3 corrigé** — champs de `PaymentReadOutsideTx` privés ; `NOT_READ` et la nouvelle `fabrique(entry_id, pays)` sous
+    `#[cfg(any(test, feature = "test-support"))]` : feature `test-support` de `kesh-db` (auto-dev-dépendance, et
+    dev-dépendance de `kesh-api`, résolveur 3), inscrite au registre `FEATURES_DE_TEST` de `configuration_transmise.rs`
+    (garde existante, rouge sans cette inscription). Un appelant de production ne compile plus avec. Tests migrés sur
+    `fabrique` (`vat_liabilities_repository.rs`). `Cargo.lock` : une ligne.
+  - **L4 corrigé** — précondition de `find_by_payment_entry` reformulée (« si une cible existe ») ; en-tête de
+    `vat_payment_inventory.rs` mis à jour (`{COLONNES}` hors parenthèses signalé, entre parenthèses non vu).
+  - **Rejeté** : aucun. **Renvoyé en issue** : aucun.
+  - **Gates réellement passés** (place 1, dev2) : `cargo fmt --check` vert ; `clippy --workspace --all-targets -D
+    warnings` vert (`clippy-p3b.log`, avant l'inscription au registre `FEATURES_DE_TEST`, seul changement ensuite, dans
+    un fichier de test) ; **nextest complète finale** (`review-p3.log`, profil ci, arbre final) : **9013 exécutés, 9013
+    passés, 29 ignorés** (un premier passage : 1 échec, la garde `la_feature_de_test_n_entre_pas_en_production`,
+    corrigé par l'inscription). Aucun frontend ni E2E : aucun écran touché.
+- 2026-12-13 — **Revue de code P4** (passe ciblée sur `a1e1f54a8..323b3d984`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW —
+  **boucle close**. Clippy `--workspace --all-targets -D warnings` rejoué sur l'arbre final par l'orchestrateur : vert
+  (`e84b4/clippy-p4.log`). LOW-1, annotation de l'orchestrateur : « un appelant de production qui passe `NOT_READ` ne
+  compile pas » vaut pour le binaire de production (`cargo build --release -p kesh-api`, Dockerfile), non pour le build
+  `--workspace --all-targets` de la CI, qui unifie les dev-dépendances ; le filet réel est l'image publiée. LOW-2
+  (cycle exercice ↔ sentinelle de l'annulation ordinaire, sans test) : texte d'issue prêt, non ouvert (registre de
+  l'orchestrateur, entrée 18). Tendance de la revue : P1 complète (A) 0/0/1/8 → P2 complète (A) 0/0/1/4 → P3 complète
+  (B) 0/0/0/4 → P4 ciblée 0/0/0/2. Signal de découpage déclaré en P2, non suivi (C-0-21), non redéclenché en P3.
+  Statut `done`.

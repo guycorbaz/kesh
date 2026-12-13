@@ -152,6 +152,14 @@ début. Si elle arrive, tva4b-7 en prend une parmi les P3 et P4 du rapprochement
 | `docs/manual/fr/…` (chapitre TVA), `docs/api-external.md` | toutes | tous ; PDF régénérés à la release seulement |
 | `sprint-status.yaml`, registre des choix | toutes | un bloc par epic |
 
+## Reprises pour l'epic d'écran (écarts à la charte d'interface)
+
+Relevés au développement de tva4b-6 (2026-12-13), contre la charte d'interface de `main` (PR #2081) ; déjà portés au
+fichier des écarts de la charte (`charte-interface-ecarts.md`), à rattacher à l'epic d'écran qui l'appliquera :
+`/reconciliation` (NA4, CO1, CO3, BO5, TA4) ; fiche d'écriture (TE3, EP1) ; tableau de la concordance (TA1) ; postes
+ouverts (CO1, TA1). tva4b-6 suit la charte pour ce qu'elle ajoute (badge « TVA » par `StatusBadge`, ton neutre, C-6-17)
+sans reprendre les écrans existants.
+
 ## Notes de version
 
 *À assembler à la release depuis les « Notes de version » des fiches.* En tête : ⚠️ sauvegarde complète avant la

@@ -119,6 +119,12 @@ la proposition en attendant la réponse du mainteneur.
   60e jour, art. 86 al. 1) avec la date de départ de l'intérêt, sans le calculer : l'AFC le facture (conception § 3.3).
   L'échéancier complet est l'Epic 87 (87-4).
 
+- **Q-0-5** (question de tva4b-6, tranchée par Beat le 2026-12-13, transmise par le coordinateur) — Un décompte
+  déposé **non comptabilisé reste proposé au paiement**, sans refus, **avec un avertissement** « ce décompte n'est pas
+  encore comptabilisé », affiché sur la proposition (rapprochement) et sur le panneau du décompte, avec un lien vers
+  *Comptabiliser*. Mise en œuvre au lot de la revue P1 de tva4b-6 : un champ ou un avertissement dans la proposition
+  servie, l'affichage, les quatre locales, le manuel, un test.
+
 ### Choix des fiches (reportés par union)
 
 Les choix et questions des fiches vivent dans leur section « Choix autonomes et questions produit » et ne sont pas
