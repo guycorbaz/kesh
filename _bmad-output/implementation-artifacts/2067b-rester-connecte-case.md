@@ -1,6 +1,6 @@
 # Story 2067b : « Rester connecté sur cet appareil », la case
 
-Status: review
+Status: done
 
 <!-- Fiche issue du découpage de la story 2067 (décision de Guy du 2026-12-12). Rédigée par remédiation de la validation P1 de la 2067 (0/1/11/9), Opus 5.5. Statut « drafted » jusqu'à la clôture de la boucle de validation (CLAUDE.md § Review Iteration Rule). Fiche sœur : `2067a-rester-connecte-serveur.md`. -->
 
@@ -303,3 +303,4 @@ M2 et M6 n'ont pas été rejouées en E2E (la Vitest les tue).
   - `i18n-keys.test.ts` : `sitesTotal` 4322 + 2 = **4324**.
 
   Contrôles : `npm run check` 0 erreur, `lint-i18n-ownership`, vitest `i18n-keys`, `api-health` et `login` (36/36). Le gate complet est à rejouer sur la tête.
+- 2026-12-13 — **Gate complet vert sur `0a715f25f`** (idefix, run 20261213-150303 ; tête qui inclut la 2067a et `main` à `e1d7c5172`) : gate-ci 7675 passés, 0 échec ; frontend vert ; E2E 694 passés, et seulement les sept échecs de la KF-029. **Story close.** Sa PR s'empile sur celle de la 2067a et part avec elle (fusion : décision de Guy).
