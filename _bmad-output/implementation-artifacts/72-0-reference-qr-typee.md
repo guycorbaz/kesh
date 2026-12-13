@@ -312,7 +312,7 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
      (mise en garde du manuel : vérifier la proposition, n'importer que les relevés de ses propres comptes) ; et une
      référence QR valide émise par **un autre logiciel de facturation** ne donne **aucun** point de référence, même si
      elle contient le numéro de la facture (facture reprise d'un autre logiciel : cas rare écrit au manuel, R1600, sans code neuf ; le comportement est
-     celui de `matching.rs:100`, `ValidOther` → 0, déjà testé à `matching.rs:1127-1139`) ;
+     celui de `matching.rs:100`, `ValidOther` → 0, déjà testé à `matching.rs:1127-1142`) ;
   8. **la note nulle** : une facture que la référence QR du paiement ne désigne pas, dont le montant diffère et sans
      contrepartie liée au client, a une note nulle : **elle n'est pas proposée** (« Une candidate dont le score vaut
      zéro n'est pas proposée », `reconciliation-bancaire.tex:30`) ; si elle l'était sur une page ouverte avant un
@@ -534,7 +534,7 @@ Journaux hors dépôt, `kesh-gate-logs/e72/` :
   puis `cargo fmt --check` et `cargo clippy --workspace --all-targets -- -D warnings` verts (`72-0-clippy2.log`), et
   les deux lib rejouées : `265 passed` (`M0-base.log`, puis `M99-apres-restauration.log`). `reconciliation_rules_e2e`
   et `reconciliation_group_e2e`, nommés par T4, **n'ont pas tourné** : ils vont au gate complet.
-- **T6.** 13 mutations sur 13 tuées (M13 ajoutée par la remédiation de la revue P1), chacune restaurée par `git checkout --` puis `touch` (tableau :
+- **T6.** 13 mutations sur 13 tuées (M13 ajoutée par la remédiation de la revue P1 ; sa restauration ne se constate qu'à l'arbre propre, son journal n'ayant pas de relance verte), chacune restaurée par `git checkout --` puis `touch` (tableau :
   `72-0-mutations/SYNTHESE.md`). Remarque : sous M3, l'AC 11 rougit aussi (la QRR de relevé de la facture 11 la
   ferait passer en tête) ; ce test, déclaré « de documentation », discrimine donc plus que prévu.
 - **Manuel** : `make user`, puis `make fr`, dans une copie hors dépôt : quatre PDF générés, aucune référence
@@ -581,3 +581,6 @@ Journaux hors dépôt, `kesh-gate-logs/e72/` :
   « non codé » remplacé (le comportement existe et est testé ; seule la phrase du manuel est neuve). L-3 : `read_qrr`
   range sous `ValidOther` toute QRR valide non lisible comme QRR Kesh ; la phrase du manuel en dit le cas courant,
   laissée telle quelle. Remédiation de texte par l'orchestrateur ; passe ciblée P4 à suivre (un MEDIUM appelle une passe).
+- 2026-12-13 — **Revue de code P4** (Sonnet 5.5, ciblée sur `687e342c1`) : 0/0/0/2, texte seul, corrigés par `grep`
+  sans passe de plus (plage `matching.rs:1127-1142`, restauration de M13 dite à T6). **Revue terminée en 4 passes** :
+  P1 Opus 0/0/1/5, P2 Sonnet 0/0/0/3, P3 Haiku ciblée 0/0/1/3, P4 Sonnet ciblée 0/0/0/2.
