@@ -1,10 +1,10 @@
 # Story 2067b : « Rester connecté sur cet appareil », la case
 
-Status: ready-for-dev
+Status: in-progress
 
 <!-- Fiche issue du découpage de la story 2067 (décision de Guy du 2026-12-12). Rédigée par remédiation de la validation P1 de la 2067 (0/1/11/9), Opus 5.5. Statut « drafted » jusqu'à la clôture de la boucle de validation (CLAUDE.md § Review Iteration Rule). Fiche sœur : `2067a-rester-connecte-serveur.md`. -->
 
-- **Issue** : **#2073** (CR, `enhancement`), la case à l'écran de connexion ; milestone **v0.27.0** si elle tient la coupure du 2026-12-17 à midi, sinon **v0.27.1** (release `c`, sans migration). **#2067 est scindée** (décision de Guy du 2026-12-12) : **#2067 ne porte que la fiche 2067a** (le serveur, v0.27.0) ; cette fiche est la nouvelle issue **#2073**, qui peut glisser seule en v0.27.1. Chaque issue n'appartient ainsi qu'à une release, et aucune n'est résolue par morceaux. Tout `refs` de cette fiche (en-tête, notes de version, commits prévus) cite `refs #2073`, jamais `#2067`.
+- **Issue** : **#2073** (CR, `enhancement`), la case à l'écran de connexion ; milestone **v0.27.0** si elle tient la coupure du samedi 2026-12-19 à midi (décision de Guy, reportée du 2026-12-17), sinon **v0.27.1** (release `c`, sans migration). **#2067 est scindée** (décision de Guy du 2026-12-12) : **#2067 ne porte que la fiche 2067a** (le serveur, v0.27.0) ; cette fiche est la nouvelle issue **#2073**, qui peut glisser seule en v0.27.1. Chaque issue n'appartient ainsi qu'à une release, et aucune n'est résolue par morceaux. Tout `refs` de cette fiche (en-tête, notes de version, commits prévus) cite `refs #2073`, jamais `#2067`.
 - **Décision du Project Lead du 2026-12-12** : une case « Rester connecté sur cet appareil » à l'écran de connexion ; cochée, la session de cet appareil échappe à la durée d'inactivité mais **expire dans tous les cas au bout d'une durée absolue configurable** — jamais de session sans fin ; non cochée, rien ne change. La fiche d'origine `2067-rester-connecte.md` est **superseded** : elle se découpe en `2067a-rester-connecte-serveur.md` (le serveur, le réglage de l'administrateur) et cette fiche (l'écran de connexion).
 - **Hors epic** (story isolée), même branche `story/2067-rester-connecte` ou branche fille selon l'orchestrateur.
 - **Migration** : **non**. Aucun bump de `kesh_version_min_required`. Release `c` possible.
@@ -161,7 +161,7 @@ Captures (§ T6), thème clair, données de démonstration : connexion case déc
 
 Modules dont le **code de production** change : le socle du frontend hors `features/` (`app/stores`, `shared/utils`, `routes/login`, `routes/+layout.svelte`), compté comme un module, et les catalogues `kesh-i18n` (quatre locales). Deux modules : la règle ne s'impose pas. Cette fiche est la **moitié écran de connexion** du découpage décidé par le Project Lead le 2026-12-12 ; la moitié serveur est `2067a-rester-connecte-serveur.md`.
 
-## Estimation jusqu'à la coupure du 2026-12-17 à midi
+## Estimation jusqu'à la coupure du samedi 2026-12-19 à midi
 
 | Étape | Durée |
 |---|---|
@@ -172,7 +172,7 @@ Modules dont le **code de production** change : le socle du frontend hors `featu
 | Gates frontend, gate Rust ciblé sur les catalogues et E2E complet (file comprise) | 3 à 5 h |
 | **Total** | **15 à 24 h** |
 
-Elle ne démarre qu'avec 2067a (au moins son code). **Si elle manque la coupure du 2026-12-17** : elle part en **v0.27.1**, release `c` sans migration (CLAUDE.md § Cadence), 2067a seule (#2067) étant dans la v0.27.0 ; la fonction reste alors invisible dans l'interface jusqu'à la v0.27.1 (voir 2067a, « Ce que livre cette fiche »). La scission en deux issues (#2067, #2073) permet ce glissement sans qu'aucune issue ne soit livrée par morceaux.
+Elle ne démarre qu'avec 2067a (au moins son code). **Si elle manque la coupure du 2026-12-19** : elle part en **v0.27.1**, release `c` sans migration (CLAUDE.md § Cadence), 2067a seule (#2067) étant dans la v0.27.0 ; la fonction reste alors invisible dans l'interface jusqu'à la v0.27.1 (voir 2067a, « Ce que livre cette fiche »). La scission en deux issues (#2067, #2073) permet ce glissement sans qu'aucune issue ne soit livrée par morceaux.
 
 ## Dev Notes
 
