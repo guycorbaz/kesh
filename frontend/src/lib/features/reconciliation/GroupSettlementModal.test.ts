@@ -1679,7 +1679,9 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 
 		it('solde refusé après le paiement : message, lien vers la fiche, grisé, Fermer seul, onSuccess à la fermeture', async () => {
 			enchainement();
-			mockInvoice.writeOffInvoice.mockRejectedValue({ status: 400, code: 'WRITE_OFF_ACCOUNT_NOT_CONFIGURED', message: 'compte de TVA non désigné' });
+			// Le code que rend réellement le serveur pour un compte de TVA due non désigné
+			// (test d'API `s1019b_les_echecs_apres_le_paiement_et_la_perte_sans_tva`).
+			mockInvoice.writeOffInvoice.mockRejectedValue({ status: 400, code: 'CONFIGURATION_REQUIRED', message: 'compte de TVA non désigné' });
 			const { r, cb } = await client('99.60');
 			await waitFor(() => expect(submit(r).disabled).toBe(false));
 			await fireEvent.click(submit(r));

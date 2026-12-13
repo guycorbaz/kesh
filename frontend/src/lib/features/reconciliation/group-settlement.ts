@@ -460,10 +460,14 @@ const LINK_REFUSALS = new Set([
 	'RECONCILIATION_SETTLEMENT_NOT_LINKABLE',
 	'NOT_FOUND',
 ]);
+// `CONFIGURATION_REQUIRED` : le compte de TVA due non désigné (`vat_payable_account_for_write`,
+// lu dans la transaction du solde, qui ne commit pas) — le premier cas d'AC21, absent de la liste
+// de la fiche et ajouté au développement (test d'API `s1019b_les_echecs_apres_le_paiement…`).
 const WRITE_OFF_REFUSALS = new Set([
 	'INVALID_INPUT',
 	'OPTIMISTIC_LOCK_CONFLICT',
 	'WRITE_OFF_ACCOUNT_NOT_CONFIGURED',
+	'CONFIGURATION_REQUIRED',
 	'FISCAL_YEAR_CLOSED',
 ]);
 
