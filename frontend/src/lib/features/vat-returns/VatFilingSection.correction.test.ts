@@ -29,6 +29,16 @@ vi.mock('./vat-return-documents.api', () => ({
 	addVatReturnDocument: vi.fn(),
 	downloadVatReturnDocument: vi.fn(),
 }));
+// Story tva4b-5 — les panneaux de comptabilisation et de paiement : rien à comptabiliser ni à payer.
+const s = vi.hoisted(() => ({ getVatSettlement: vi.fn(), readVatReturnPayment: vi.fn() }));
+vi.mock('./vat-return-settlement.api', () => ({
+	getVatSettlement: s.getVatSettlement,
+	settleVatReturn: vi.fn(),
+	cancelVatSettlement: vi.fn(),
+	getVatPaymentProposal: vi.fn(),
+	setVatReturnPayment: vi.fn(),
+	readVatReturnPayment: s.readVatReturnPayment,
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('$lib/shared/utils/i18n.svelte', async () => {
@@ -47,6 +57,8 @@ import {
 	erreur,
 	formServi,
 	resume,
+	vueComptabilisee,
+	vueProposee,
 } from './vat-returns.test-helper';
 import type { VatReturnsOfYear } from './vat-returns.types';
 
@@ -86,6 +98,21 @@ beforeEach(() => {
 	m.listVatReturnsOfPeriod.mockResolvedValue(anneeRectifiee());
 	m.getVatReturn.mockImplementation(async (id: number) => (id === 8 ? V1 : V2));
 	m.getAnnualReconciliation.mockImplementation(async (year: number) => concordanceAnnuelle({ year, ready: false }));
+	s.getVatSettlement.mockReset().mockResolvedValue(vueProposee({ nothingToPost: true }));
+	s.readVatReturnPayment.mockReset().mockResolvedValue(depose({ paymentStatus: 'nothing_due' }));
+});
+
+describe('Story tva4b-5 (C-5-2 (c), C-5-13) — la vue d’une version passée', () => {
+	it('comptabilisation en lecture seule (lien, sans Annuler), paiement modifiable', async () => {
+		s.getVatSettlement.mockResolvedValue(vueComptabilisee());
+		s.readVatReturnPayment.mockResolvedValue(depose({ id: 8, status: 'superseded', paymentStatus: 'open', paymentDueDate: '2025-08-29' }));
+		rendre(8);
+		await screen.findByTestId('vat-return-version');
+		await waitFor(() => expect(s.getVatSettlement).toHaveBeenCalledWith(8));
+		expect(await screen.findByTestId('vat-return-settlement-entry')).toBeTruthy();
+		expect(screen.queryByTestId('vat-return-settlement-cancel')).toBeNull();
+		expect(await screen.findByTestId('vat-return-payment-edit')).toBeTruthy();
+	});
 });
 
 function rendre(returnId: number | null, period: number | null = 2) {

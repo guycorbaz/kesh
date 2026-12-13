@@ -236,10 +236,96 @@ export function vatReturnPayablePhrase(payableRounded: string): string {
 	const brut = payableRounded.trim();
 	// Story 84-4b, revue de code P2 (L-7) : « négatif non nul » par la règle commune de l'écart.
 	const negatif = brut.startsWith('-') && isNonZeroDelta(brut);
-	const amount = formatReportAmount(brut.replace(/^-/, ''));
+	const amount = formatReportAmount(unsignedAmountString(brut));
 	return negatif
 		? i18nMsg('vat-returns-amount-receivable', '{ $amount } à recevoir de l’AFC', { amount })
 		: i18nMsg('vat-returns-amount-payable', '{ $amount } à payer à l’AFC', { amount });
+}
+
+/**
+ * Story tva4b-5 (AC-11, C-6-16) — une chaîne décimale signée sans son « - » de tête (rognée) : le
+ * montant d'un champ qui ne porte que des montants positifs, le sens étant dit à part. Aucun calcul
+ * (jamais `Number`). Réemployée par tva4b-6.
+ */
+export function unsignedAmountString(value: string): string {
+	return value.trim().replace(/^-/, '');
+}
+
+/**
+ * Revue de code P2 (issue 15) — un montant décimal servi (`338.8500`) montré à deux décimales
+ * (`338.85`) dans un champ de saisie : des zéros de queue au-delà du centime sont retirés, un
+ * montant entier ou à une décimale est complété. Une décimale significative au-delà du centime
+ * n'est jamais coupée (la valeur est rendue telle quelle). Aucun calcul, jamais `Number`.
+ */
+export function amountTwoDecimals(value: string): string {
+	const m = /^(\d+)(?:\.(\d*))?$/.exec(value);
+	if (!m) return value;
+	const dec = m[2] ?? '';
+	if (dec.length > 2 && /[1-9]/.test(dec.slice(2))) return value;
+	return `${m[1]}.${dec.slice(0, 2).padEnd(2, '0')}`;
+}
+
+/**
+ * Story tva4b-5 (AC-10, C-5-11) — le libellé du statut de paiement servi (`paymentStatus`) :
+ * `paid` se dit « Reçu » pour un remboursement (`refund`). `switch` littéral, sans clé composée ;
+ * une valeur inconnue s'affiche brute, avec un `console.warn`.
+ */
+export function vatReturnPaymentStatusLabel(status: string, refund: boolean): string {
+	switch (status) {
+		case 'open':
+			return i18nMsg('vat-returns-payment-status-open', 'Ouvert');
+		case 'paid':
+			return refund
+				? i18nMsg('vat-returns-payment-status-received', 'Reçu')
+				: i18nMsg('vat-returns-payment-status-paid', 'Payé');
+		case 'overdue':
+			return i18nMsg('vat-returns-payment-status-overdue', 'En retard');
+		case 'nothing_due':
+			return i18nMsg('vat-returns-payment-status-nothing-due', 'Rien à payer');
+		default:
+			console.warn('[vatReturnPaymentStatusLabel] statut inconnu :', status);
+			return status;
+	}
+}
+
+/**
+ * Story tva4b-5 (AC-8) — une référence RF groupée par quatre caractères, pour l'affichage seul (la
+ * valeur entière reste celle du serveur). Fonction pure.
+ */
+export function formatRfReference(rf: string): string {
+	return (rf.match(/.{1,4}/g) ?? []).join(' ');
+}
+
+/**
+ * Story tva4b-5 (C-5-14) — la phrase d'un avertissement, d'un blocage ou d'une notice servis par
+ * tva4b-1 et tva4b-3 : le `message` traduit par le serveur s'il est non vide, sinon la phrase de
+ * `vatReturnNoticeLabel` (générique pour un code qu'elle ne connaît pas, avec son `console.warn`).
+ */
+export function vatReturnServedNoticeLabel(notice: VatReturnNotice): string {
+	const m = notice.message?.trim() ?? '';
+	return m !== '' ? m : vatReturnNoticeLabel(notice);
+}
+
+/**
+ * Story tva4b-5 (AC-5) — la raison pour laquelle la comptabilisation ne s'annule pas
+ * (`settled.cancelBlockedBy`) ; une valeur inconnue s'affiche brute, avec un `console.warn`.
+ */
+export function vatSettlementCancelBlockedLabel(code: string): string {
+	switch (code) {
+		case 'VAT_SETTLEMENT_PAID':
+			return i18nMsg(
+				'vat-returns-settlement-cancel-blocked-paid',
+				'Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.',
+			);
+		case 'VAT_SETTLEMENT_LATER_VERSION_SETTLED':
+			return i18nMsg(
+				'vat-returns-settlement-cancel-blocked-later',
+				'Une version plus récente est comptabilisée : annulez d’abord la sienne.',
+			);
+		default:
+			console.warn('[vatSettlementCancelBlockedLabel] raison inconnue :', code);
+			return code;
+	}
 }
 
 /** Longueur de l'abréviation d'une empreinte. */

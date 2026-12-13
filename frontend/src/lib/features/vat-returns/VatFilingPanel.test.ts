@@ -14,7 +14,19 @@ const m = vi.hoisted(() => ({
 	deleteVatReturn: vi.fn(),
 	downloadVatReturnXml: vi.fn(),
 	listVatReturnDocuments: vi.fn(),
+	getVatSettlement: vi.fn(),
+	readVatReturnPayment: vi.fn(),
 	messages: {} as Record<string, string>,
+}));
+
+// Story tva4b-5 (AC-1, AC-8) — les panneaux de comptabilisation et de paiement lisent leurs données.
+vi.mock('./vat-return-settlement.api', () => ({
+	getVatSettlement: m.getVatSettlement,
+	settleVatReturn: vi.fn(),
+	cancelVatSettlement: vi.fn(),
+	getVatPaymentProposal: vi.fn(),
+	setVatReturnPayment: vi.fn(),
+	readVatReturnPayment: m.readVatReturnPayment,
 }));
 
 // Story 84-6b (AC-1) — le panneau des pièces monté dans la vue lit ses propres données.
@@ -39,7 +51,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', async () => {
 });
 
 import VatFilingPanel from './VatFilingPanel.svelte';
-import { decompte, depose, erreur, formServi, periodeDeDepot } from './vat-returns.test-helper';
+import { decompte, depose, erreur, formServi, periodeDeDepot, vueProposee } from './vat-returns.test-helper';
 import type { VatFilingFormState, VatFilingPeriod, VatReturnDetail } from './vat-returns.types';
 
 interface Options {
@@ -71,7 +83,29 @@ function rendre(o: Options = {}) {
 beforeEach(() => {
 	for (const f of [m.createVatReturn, m.fileVatReturn, m.deleteVatReturn, m.downloadVatReturnXml, onStale, onUpdated, onShowUncounted]) f.mockReset();
 	m.listVatReturnDocuments.mockReset().mockResolvedValue([]);
+	m.getVatSettlement.mockReset().mockResolvedValue(vueProposee());
+	m.readVatReturnPayment.mockReset().mockResolvedValue(depose({ paymentStatus: 'open', paymentDueDate: '2025-08-29' }));
 	m.messages = {};
+});
+
+describe('Story tva4b-5 (AC-1, AC-8, C-5-2) — comptabiliser et payer', () => {
+	it('décompte déposé : les deux panneaux, lus sur le décompte affiché', async () => {
+		rendre({
+			filingPeriod: periodeDeDepot(2, { status: 'filed', currentReturnId: 8, revision: 1, filedAt: '2025-07-10T09:30:00' }),
+			current: depose(),
+		});
+		expect(screen.getByTestId('vat-return-settlement')).toBeTruthy();
+		expect(screen.getByTestId('vat-return-payment')).toBeTruthy();
+		await waitFor(() => expect(m.getVatSettlement).toHaveBeenCalledWith(8));
+		await waitFor(() => expect(m.readVatReturnPayment).toHaveBeenCalledWith(8));
+	});
+
+	it('brouillon : aucun des deux panneaux, aucune lecture', () => {
+		rendre({ filingPeriod: periodeDeDepot(2, { status: 'draft', draftId: 7 }), draft: decompte() });
+		expect(screen.queryByTestId('vat-return-settlement')).toBeNull();
+		expect(screen.queryByTestId('vat-return-payment')).toBeNull();
+		expect(m.getVatSettlement).not.toHaveBeenCalled();
+	});
 });
 
 const prep = () => screen.getByTestId('vat-returns-prepare') as HTMLButtonElement;

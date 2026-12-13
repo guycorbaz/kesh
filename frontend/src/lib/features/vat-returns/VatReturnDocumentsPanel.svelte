@@ -18,7 +18,7 @@
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '$lib/shared/utils/notify';
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
 	import { formatSwissAmount } from '$lib/shared/utils/amount-format';
@@ -201,7 +201,8 @@
 			resetForm();
 			load(id, true);
 		} catch (err) {
-			const unknown = isUnknownOutcome(err);
+			// Revue de code P2 (issue 14) : délai, coupure ET tout 5xx — l'envoi a pu aboutir ; relire la liste, ne pas annoncer d'échec.
+			const unknown = isSettlementOutcomeUnknown(err);
 			const message = unknown
 				? i18nMsg(
 						'vat-returns-documents-unknown-outcome',

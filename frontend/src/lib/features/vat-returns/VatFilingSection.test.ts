@@ -25,6 +25,18 @@ vi.mock('./vat-return-documents.api', () => ({
 	addVatReturnDocument: vi.fn(),
 	downloadVatReturnDocument: vi.fn(),
 }));
+// Story tva4b-5 — les panneaux de comptabilisation et de paiement : rien à comptabiliser ni à payer.
+vi.mock('./vat-return-settlement.api', async () => {
+	const h = await import('./vat-returns.test-helper');
+	return {
+		getVatSettlement: vi.fn(async () => h.vueProposee({ nothingToPost: true })),
+		settleVatReturn: vi.fn(),
+		cancelVatSettlement: vi.fn(),
+		getVatPaymentProposal: vi.fn(),
+		setVatReturnPayment: vi.fn(),
+		readVatReturnPayment: vi.fn(async () => h.depose({ paymentStatus: 'nothing_due' })),
+	};
+});
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', async () => {
 	const h = await import('./vat-returns.test-helper');

@@ -34,6 +34,8 @@
 	import VatReturnFileDialog from './VatReturnFileDialog.svelte';
 	import VatReturnDeleteDialog from './VatReturnDeleteDialog.svelte';
 	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
+	import VatReturnSettlementPanel from './VatReturnSettlementPanel.svelte';
+	import VatReturnPaymentPanel from './VatReturnPaymentPanel.svelte';
 	import { createAnnualReconciliation, getAnnualReconciliation, getVatReturn } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
 	import { vatReturnStatusLabel } from './vat-returns-labels';
@@ -603,6 +605,9 @@
 				<!-- 84-6b : pièces (concordance) -->
 				<VatReturnXmlButton vatReturnId={filedId} onGone={relire} />
 				<VatReturnDocumentsPanel returnId={filedId} status="filed" onStale={relire} />
+				<!-- tva4b-5 : comptabiliser et payer la concordance (C-5-2 (b)) -->
+				<VatReturnSettlementPanel returnId={filedId} {canWrite} onStale={relire} />
+				<VatReturnPaymentPanel returnId={filedId} {canWrite} onStale={relire} />
 			</div>
 		{:else if draftId !== null}
 			<div class="space-y-2" data-testid="vat-returns-annual-draft">

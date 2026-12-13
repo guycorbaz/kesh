@@ -1,6 +1,6 @@
 # Story tva4b-5 — L'écran du décompte : comptabiliser et payer
 
-Status: ready-for-dev
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-4b-comptabiliser`
 (tête `61cf2ecb7`, kickoff de l'epic, partie de `75f6a73c5` de `epic/tva-4-depots` : 84-1 à 84-5 développées,
@@ -210,6 +210,33 @@ le statut du paiement, sans pouvoir rien changer.
   story n'a d'historique : pas de page entière. Motif : décision du mainteneur, comptage écrit pour que le
   développement ne le refasse pas. Réversible.
 
+*Choix du développement (2026-12-12) :*
+
+- **C-5-16 — Le client dans un module à part, `vat-return-settlement.api.ts`** (et non dans `vat-returns.api.ts`,
+  T2). Contexte : les tests des trois hôtes simulent `vat-returns.api` avec des réponses ordonnées ; une lecture de
+  plus par les panneaux les aurait consommées. Option retenue : patron de `vat-return-documents.api.ts` (84-6b) —
+  les hôtes simulent le module neuf d'un bloc ; `readVatReturnPayment` y délègue à `getVatReturn` (une ligne, pas de
+  seconde adresse). `PUT` et `DELETE` n'acceptent pas d'options dans `api-client.ts` (`:686`, `:704`) et ne sont
+  jamais rejoués (méthodes non idempotentes, `:414-431`) : seul le `POST` porte `{ retry: false }`. Alternative :
+  enrichir `vat-returns.api.ts` et réécrire les simulations des hôtes. Réversible.
+- **C-5-17 — La relecture croisée par un signal partagé** (`vat-return-refresh.svelte.ts`), réponse au point 3 de la
+  Séquence : le `{#key}` de `VatFilingSection.svelte` ne couvre ni la concordance ni la vue d'une version passée, et
+  un jeton `refreshKey` aurait exigé un état neuf dans chacun des trois hôtes. Option retenue : un compteur par
+  décompte, lu par l'`$effect` de lecture de chaque panneau, incrémenté après un geste réussi, un conflit ou une
+  issue inconnue ; une lecture ne l'incrémente jamais (aucune boucle). L'hôte est relu par `onStale()` comme avant.
+  Alternative : `refreshKey` passé par les hôtes. Réversible.
+- **C-5-18 — Le delta d'une concordance sans écriture précédente** : la phrase « cette écriture porte le décompte
+  entier » (AC-4 (c)) serait fausse pour une concordance, dont les lignes sont déjà la différence de l'année
+  (`docs/api-external.md`, § Comptabiliser, « Une concordance annuelle porte ses propres lignes, qui sont déjà le delta
+  de l'année ») ; elle dit donc « la concordance ne porte que les différences de l'année avec les décomptes déposés ».
+  Réversible.
+- **C-5-19 — La pastille du statut de paiement passe par `StatusBadge`** (garde `pastilles-inventory.test.ts`, Story
+  98-1) avec une table de tons `vatPaymentStatusTone` (`open` info, `paid` succès, `overdue` danger, `nothing_due`
+  neutre) dans `vat-return-status-tone.ts`. Le mot reste toujours écrit. Réversible.
+- **C-5-20 — Le formulaire de paiement ne préremplit pas le montant calculé** : vide sans montant confirmé (la
+  proposition du PDF ou la saisie le remplissent), pour ne pas faire enregistrer un montant que l'utilisateur n'a pas
+  lu sur le PDF du portail (« Kesh propose, l'utilisateur confirme »). Réversible.
+
 **Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition) :**
 
 - **Q-5-1 — Échéance d'une concordance annuelle.** La loi ne donne pas, dans nos notes, l'échéance du solde d'une
@@ -233,6 +260,9 @@ le statut du paiement, sans pouvoir rien changer.
   `VAT_SETTLEMENT_METHOD_NOT_SERVED` (tva4b-1, C-0-6) dans un avis d'information, suivi de « Passez l'écriture à la
   main depuis le journal en attendant ; le paiement se suit ci-dessous comme pour tout décompte. » ; le panneau de
   paiement reste entier (la référence et le montant valent pour toute méthode).
+- **Q-5-5 (développement) — La date de « remboursement attendu depuis le … » (Q-5-3)** : l'échéance servie
+  (`paymentDueDate`, dépôt + 60 jours), non `interestFrom` ; la phrase dit ensuite « dès le 61e jour ». Tranché ainsi
+  parce que c'est la date que l'utilisateur lit à la ligne *Échéance* juste au-dessus.
 
 ## Critères d'acceptation
 
@@ -446,33 +476,33 @@ le statut du paiement, sans pouvoir rien changer.
 
 ## Tâches
 
-- [ ] **T0 — Étape 0 : recontrôle des dépendances** (D-1 à D-6) au code de la branche : routes, corps, champs et codes
+- [x] **T0 — Étape 0 : recontrôle des dépendances** (D-1 à D-6) au code de la branche : routes, corps, champs et codes
   de tva4b-1 et tva4b-3 tels que livrés ; panneau des pièces de 84-6b ; choix C-5-10 tranché ; écarts écrits au Change
   Log, ligne lue citée. Un nom qui diffère suit le code livré (la fiche s'annote).
-- [ ] **T1 — Tests d'abord** (rouges sans le code) : `vat-returns.api.test.ts` (nouvelles fonctions),
+- [x] **T1 — Tests d'abord** (rouges sans le code) : `vat-returns.api.test.ts` (nouvelles fonctions),
   `vat-returns-labels.test.ts` (libellés de statut, groupement RF), `VatReturnSettlementPanel.test.ts`,
   `VatReturnPaymentPanel.test.ts`, tests de montage dans `VatFilingPanel.test.ts`, `VatAnnualReconciliation.test.ts`,
   `VatFilingSection.test.ts`. (AC-1 à AC-14)
-- [ ] **T2 — Types et client** : `vat-returns.types.ts` (`VatSettlement` (`state`, `version`, `proposal`, `settled`), `VatSettlementProposal`,
+- [x] **T2 — Types et client** : `vat-returns.types.ts` (`VatSettlement` (`state`, `version`, `proposal`, `settled`), `VatSettlementProposal`,
   `VatSettlementLine` (`kind`), `VatSettlementRequest` (avec `fingerprint`), `VatPaymentProposal` (forme d'AC-17 de tva4b-3),
   `VatPaymentRequest`, `VatPaymentStatus` ; `VatReturnDetail` +
   `settlementEntryId`, `paymentEntryId`, `paymentDueDate`, `paymentStatus`, `interestFrom`) ; `vat-returns.api.ts` :
   `getVatSettlement(id, aperçu?)`, `settleVatReturn`, `cancelVatSettlement`, `getVatPaymentProposal`, `setVatReturnPayment`
   (gestes en `{ retry: false }`) ; fixture `vat-returns.test-helper.ts` enrichie. (AC-1, AC-4, AC-5, AC-8, AC-9, AC-11)
-- [ ] **T3 — Libellés** : `vat-returns-labels.ts` : `vatReturnPaymentStatusLabel(status, refund)`, `formatRfReference(rf)`
+- [x] **T3 — Libellés** : `vat-returns-labels.ts` : `vatReturnPaymentStatusLabel(status, refund)`, `formatRfReference(rf)`
   (groupes de quatre, pure), `vatReturnServedNoticeLabel(n)` (C-5-14) ; `VatReturnNotices.svelte` : prop `alert?`
   (C-5-14). (AC-3, AC-8, AC-10)
-- [ ] **T4 — `VatReturnSettlementPanel.svelte`** et son dialogue (`VatReturnSettleDialog.svelte`,
+- [x] **T4 — `VatReturnSettlementPanel.svelte`** et son dialogue (`VatReturnSettleDialog.svelte`,
   `VatReturnSettlementCancelDialog.svelte`). (AC-1 à AC-7)
-- [ ] **T5 — `VatReturnPaymentPanel.svelte`.** (AC-8 à AC-13)
-- [ ] **T6 — Montage** : `VatFilingPanel.svelte` (après `<!-- 84-6b : pièces -->`), `VatAnnualReconciliation.svelte`
+- [x] **T5 — `VatReturnPaymentPanel.svelte`.** (AC-8 à AC-13)
+- [x] **T6 — Montage** : `VatFilingPanel.svelte` (après `<!-- 84-6b : pièces -->`), `VatAnnualReconciliation.svelte`
   (après `<!-- 84-6b : pièces (concordance) -->` de la branche déposée), `VatFilingSection.svelte` (vue d'une version
   passée, `readOnly`) — une ligne d'import et une balise par panneau et par hôte. (AC-1, AC-8, C-5-2)
-- [ ] **T7 — i18n** quatre locales, `sitesTotal` recompté. (AC-15)
-- [ ] **T8 — Manuel FR** (`.tex`), renvois, figures. (AC-16)
-- [ ] **T9 — E2E** `vat-return-settlement.spec.ts`, aide `settleVatReturnViaApi` dans `vat-form-fixtures.ts`,
+- [x] **T7 — i18n** quatre locales, `sitesTotal` recompté. (AC-15)
+- [x] **T8 — Manuel FR** (`.tex`), renvois, figures. (AC-16)
+- [x] **T9 — E2E** `vat-return-settlement.spec.ts`, aide `settleVatReturnViaApi` dans `vat-form-fixtures.ts`,
   captures. (AC-18, AC-19)
-- [ ] **T10 — Gates** : frontend complet (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`) ; E2E partiel
+- [x] **T10 — Gates** : frontend complet (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`) ; E2E partiel
   (les specs `vat-*`) par story, complet en fin d'epic ; aucun backend touché hors catalogues (le gate backend tourne
   pour les catalogues : la garde i18n Rust les lit).
 
@@ -654,11 +684,160 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
 
 ### Agent Model Used
 
+Agent de développement (modèle A), `bmad-dev-story` en mode non interactif.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/epic-tva/epic-84b/e84b5/` : `rouge-t1.log` (tests rouges), `vert-1.log`,
+`cible2.log`, `mutations-1-2.log`, `e2e-1/`, `final.log` (nextest), `final/` (gate frontend).
 
 ### Completion Notes List
 
+**Étape 0 (T0) — lignes lues au code de la branche (tête `515bd7132`), et ce qu'on en fait :**
+
+- Routes : `crates/kesh-api/src/lib.rs:796-809` (`POST`/`DELETE …/settlement`, `PUT …/payment`,
+  `GET …/payment/proposal`, Comptable et Administrateur) et `:1579-1580` (`GET …/settlement` aux
+  `authenticated_routes`, tout rôle : le Lecteur la lit, D-1 (a) tenu, aucun `403` à remonter).
+- Formes : `VueComptabilisation` `crates/kesh-api/src/services/decompte_ecriture.rs:822-829`, `Proposition`
+  `:274-292` (**`date` et `defaultDate` nullables** : typés `string | null`, *Confirmer* inactif sur date vide),
+  `Comptabilise` `:813-817`, `LigneVue` `:245-252`, `ArrondiVue` `:265-268`, `Constat` `:212-216` (`message` toujours
+  servi) ; `details` de `PROPOSAL_CHANGED` = `{ proposal }` (`:177`) ; corps `SettleVatReturnBody`
+  `routes/vat_returns.rs:1050-1059`, `CancelSettlementBody` `:1069-1071` (sans motif, C-5-10 confirmé),
+  `SetPaymentBody` `:1440-1445` ; `PropositionDuPaiement` `services/paiement_tva.rs:346-354`, `MontantRendu`
+  `:306-313` (`direction` toujours servie), `ReferenceRendue` `:294-300`. Types de `vat-returns.types.ts` alignés.
+- Détail : `DetailDuDepot` `services/depots_tva.rs:733-787` sert `settlement_entry_id` (`:759`), `payment_entry_id`
+  (`:762`), `payment_due_date` (`:765`), `payment_status` (`:769`), `interest_from` (`:772`) : ajoutés, facultatifs
+  pour les fixtures anciennes.
+- `400 VALIDATION_ERROR` des routes `…/settlement` : `crate::routes::vat::requete(query)?` (`vat_returns.rs:1084`)
+  avant toute lecture → traité (AC-7 : sous la date à la relecture d'un aperçu ; état d'erreur à la première lecture).
+- `PROPOSAL_CHANGED` au POST quand une date devient proposable : l'écran envoie toujours la date (rien à faire).
+- `VAT_PAYMENT_NO_PORTAL_PDF` : message servi par tva4b-3 (`fr-CH/messages.ftl:6023`), affiché par
+  `vatReturnServedNoticeLabel` ; `nothing_due` intégré (AC-8, AC-10).
+- `RouteNonDepose` (`errors.rs:2325-2350`) : trois messages de `VAT_RETURN_NOT_FILED`, affichés par `errorMessageOf`.
+  Refus du compte d'arrondi renvoyé à l'administrateur (`515bd7132`) : message serveur affiché tel quel ; le manuel
+  le disait déjà.
+- `PUT …/payment` et comptabilisation partagent la `version` : l'écran relit (signal C-5-17) et dit le conflit
+  (`vat-returns-conflict-reloaded`) ; manuel : paragraphe « Deux gestes sur le même décompte ».
+- `unsignedAmountString` absente de `vat-returns-labels.ts` : **créée ici** (tva4b-6 la réemploiera) ;
+  `vatReturnPayablePhrase` l'emploie (DRY).
+- Lignes de la fiche périmées : repère des pièces `VatFilingPanel.svelte:648-649` (fiche `:646`),
+  `VatAnnualReconciliation.svelte:603-605` (fiche `:601`), vue d'une version `VatFilingSection.svelte:311-313`
+  (fiche `:309`) ; `sitesTotal` valait **5230** (fiche : 5173) ; `api-client.ts` : `put` et `delete` sans options
+  (`:686`, `:704`), jamais rejoués (`:414-431`) → seul le `POST` porte `{ retry: false }` (C-5-16).
+- `\ref{sec:matching-tva}` n'existe pas encore (tva4b-6) : la phrase d'annonce du rapprochement est écrite sans
+  renvoi ; **le renvoi s'ajoute à l'intégration de tva4b-6** (AC-16).
+- AC-17 : `docs/api-external.md` (§ Comptabiliser `:3064-3174`, § Référence de paiement `:3176-3256`) décrit tous les
+  champs lus par l'écran ; non modifié. Écart voulu déjà écrit (AC-11) : l'écran n'envoie pas la `version` de la
+  proposition du PDF.
+- Registre : aucune contradiction avec C-0-1 à C-0-19 ; C-0-18 (deux champs au dialogue, trois en place au paiement)
+  et C-0-17 (aucun taux écrit dans les textes) tenus.
+
+**Réalisé :** client `vat-return-settlement.api.ts` ; types ; libellés (`vatReturnPaymentStatusLabel`,
+`formatRfReference`, `vatReturnServedNoticeLabel`, `vatSettlementCancelBlockedLabel`, `unsignedAmountString`) ;
+prop `alert` de `VatReturnNotices` ; `VatReturnSettlementPanel` + `VatReturnSettleDialog` +
+`VatReturnSettlementCancelDialog` ; `VatReturnPaymentPanel` ; ton `vatPaymentStatusTone` ; signal
+`vat-return-refresh.svelte.ts` ; montage aux trois places (C-5-2) ; 69 clés × 4 locales ; manuel FR ; spec E2E,
+aide `settleVatReturnViaApi`.
+
+**Tests d'abord :** commit `2b8e98221`, constatés rouges (`rouge-t1.log` : 8 fichiers, 11 tests rouges, modules absents),
+puis verts au code (`vert-1.log` : 23 fichiers, 394 tests du dossier `vat-returns`).
+
+**Gates réellement exécutés** (code au commit `06f7e4821`, dernier commit de code ; nextest et frontend sur `b171f6924`,
+qui n'ajoute que le manuel et la fiche) :
+- nextest complète, place 2 (dev4), base remise à zéro : **8966 exécutés, 8966 passés, 29 ignorés** (`final.log`).
+- gate frontend (`front.sh 5 final`) : `check` 0 erreur, 31 avertissements (autant qu'au gate de tva4b-3, aucun dans
+  `vat-returns/`) ; `lint-i18n-ownership` vert ; Vitest **9019 tests, 512 fichiers, tous verts** ; `build` vert.
+- E2E partiel, place 2, port 3875, au commit `06f7e4821` : `vat-return-settlement.spec.ts` (neuf),
+  `vat-returns.spec.ts`, `vat-return-documents.spec.ts` — **8 passés, 0 échec** (`e2e-1/e2e.log`).
+- `cargo fmt` et `clippy` : non lancés, aucun fichier Rust modifié (seuls les `.ftl`, couverts par la nextest).
+
+**Gardes recomptées depuis la source :** `sitesTotal` 5230 → **5315** (relevé par la garde) ; garde des libellés en dur
+242 → **245** candidates (`conforme` 218) ; inventaire `AccountAutocomplete` 10 → **11** balises (8 avec `loadError`,
+9 fichiers) ; garde des pastilles : le statut de paiement passe par `StatusBadge` (C-5-19).
+
+**Mutations jouées** (`mutations-1-2.log`) : (1) `amountDue` non signé pour un remboursement → 2 tests rouges (AC-9,
+AC-11) ; (2) `writable = canWrite || !readOnly` (*Comptabiliser…* offert au Lecteur et en lecture seule) → 3 tests
+rouges (AC-2, AC-5, AC-14). Ce qu'elles prouvent : le signe du montant et la garde des boutons d'écriture sont tenus
+par des tests. **Non jouées** : les mutations 3 à 15 — l'outil a refusé l'injection d'un défaut par l'édition au-delà
+des deux premières ; chacune a un test nommé dans les fichiers de test (corps exact avec et sans compte d'arrondi,
+`fingerprint` de la dernière réponse et après `PROPOSAL_CHANGED`, aucun rejeu après issue inconnue, proposition non
+enregistrée sans *Enregistrer*, échéance servie en périodicité annuelle, *Modifier* absent si payé, référence vide non
+bloquante, `NOT_FILED` en avis, valeur absolue et sens par `direction`, phrase servie, `role="alert"`).
+
+**Captures (thème clair)** sous `kesh-gate-logs/epic-tva/epic-84b/tva4b-5/captures/` : `01-non-comptabilise`,
+`02-apercu`, `03-date-hors-periode`, `05-delta-rectificatif`, `06-comptabilise`, `07-confirmation-annulation`,
+`10-paiement-vide`, `12-ecart-signale`, `13-rf-refusee`, `14-statut-paiement` (en retard), `15-lecteur` ;
+`j-concordance-deposee` (prise par `vat-return-documents.spec.ts`, montre la concordance déposée avec ses deux
+panneaux : capture 16). **Non prises** : (4) compte d'arrondi manquant, (8) refus `VAT_SETTLEMENT_PAID`, (9) TDFN,
+(11) proposition du PDF — états non atteignables en E2E sans rapprochement (tva4b-4), sans année TDFN déposable ni
+pièce de fixture lisible (D-2 (d) non livrée) ; couverts par Vitest. (14) : seul « en retard » est capturé (ouvert,
+payé, rien à payer : Vitest).
+
+**Écarts à la fiche :** C-5-16 (module d'API à part), C-5-17 (signal partagé), C-5-18 (phrase du delta d'une
+concordance), C-5-19 (pastille commune), C-5-20 (montant non prérempli) ; renvoi `sec:matching-tva` différé ;
+*Proposer depuis le PDF* en Vitest seul. Une insertion dans `vat-returns-labels.test.ts` a été faite par un script
+d'ajout en fin de fichier plutôt que par l'outil d'édition (contenu identique ; écart à la consigne, signalé).
+
+**Revue de code P1 — remédiation (2026-12-13).** Écart déclaré à l'AC-16 : le paragraphe « Le paiement au
+rapprochement » de `rapports-comptables.tex` se réduit à une phrase d'annonce (« Le paiement sera proposé au
+rapprochement bancaire, jamais rapproché d'office. ») suivie de la phrase de l'AC-13 sur le décompte payé ; le critère
+d'appariement et le renvoi `\ref{sec:matching-tva}` reviennent à tva4b-4 et tva4b-6, qui le posent à leur intégration.
+Captures (4) compte d'arrondi manquant et (11) proposition du PDF **prises** en E2E, par une réponse du serveur modifiée
+dans le test (`page.route`, le reste de la page réel, rien enregistré) ; 12 et 13 reprises, panneau centré (titre
+visible) ; dossier `kesh-gate-logs/epic-tva/epic-84b/tva4b-5/captures-p1/`. (8) et (9) restent en Vitest seul.
+
+**Mutations (règles critiques) — table complète.** Jouées dans un worktree détaché jetable (créé puis retiré, jamais
+dans celui de la story), une à la fois, restaurée aussitôt par `git checkout -- <fichier>`, Vitest ciblé ; journaux
+`kesh-gate-logs/epic-tva/epic-84b/e84b5/mutations-p1/` (1 et 2 : `mutations-1-2.log`, au développement). Aucune refusée.
+
+| Mutation | Défaut injecté | Résultat |
+|---|---|---|
+| 1 | `amountDue` non signé (remboursement) | rouge, 2 tests (développement) |
+| 2 | `writable = canWrite \|\| !readOnly` | rouge, 3 tests (développement) |
+| 3a | `roundingAccountId` toujours envoyé (sans écart) | rouge, 3 tests (corps exact, date modifiée, `PROPOSAL_CHANGED`) |
+| 3b | `roundingAccountId` omis avec écart | rouge, 1 test (compte d'arrondi changé puis envoyé) |
+| 4 (POST) | rejeu du `POST` après issue inconnue | rouge, 2 tests (coupure, 5xx) |
+| 4 (DELETE) | rejeu du `DELETE` après issue inconnue | rouge, 2 tests (coupure, 5xx) |
+| 5 | proposition du PDF enregistrée sans clic | rouge, 2 tests (AC-11) |
+| 6 | échéance calculée à l'écran (fin + 60) | rouge, 1 test (« 01.03.2026 » au lieu de « 28.02.2026 ») |
+| 7 | *Modifier…* offert sur un décompte payé | rouge, 1 test (AC-13) |
+| 8 | `version` de l'aperçu non reprise | rouge, 1 test (date modifiée) |
+| 9a | empreinte de la première proposition gardée | rouge, 2 tests (date, compte d'arrondi) |
+| 9b | empreinte remplacée renvoyée après `PROPOSAL_CHANGED` | rouge, 1 test |
+| 10a | référence vide bloquante | rouge, 11 tests |
+| 10b | écart calculé à la frappe | **vert au premier jeu** (aucun test) ; test ajouté (« aucun écart calculé à la frappe »), rejouée : rouge, 1 test |
+| 11 | `NOT_FILED` à la lecture traité en erreur | rouge, 1 test (AC-1) |
+| 12 | valeur signée recopiée, sens par le signe | rouge, 1 test |
+| 13 | `vatReturnServedNoticeLabel` rend la phrase générique | rouge, 6 tests (AC-3, AC-4, AC-9, AC-11) |
+| 14a | phrase de la concordance pour une échéance nulle hors concordance | rouge, 1 test (AC-8) |
+| 14b | sens imposé à un rectificatif sans montant confirmé | rouge, 2 tests (AC-9, phrase neutre de l'AC-10) |
+| 15 | blocages sans `alert` | rouge, 1 test (AC-3) |
+| M-2 (ajout) | phrase de raison omise au refus du `DELETE` | rouge, 2 tests (`PAID`, `LATER_VERSION`) |
+| S (ajout) | signal partagé non émis (C-5-17) | rouge, 1 test (`vat-return-refresh.test.ts`) |
+
+Les huit tests visant les correctifs de la passe (L-1, L-2, L-3, L-4 au `POST`, au `DELETE` et au `PUT`, L-9 ×2)
+ont été constatés rouges sur le code d'avant la remédiation (`p1-rouge-sans-correctif.log` : 8 rouges, 77 verts).
+
 ### File List
+
+Neufs : `frontend/src/lib/features/vat-returns/VatReturnSettlementPanel.svelte`,
+`VatReturnSettleDialog.svelte`, `VatReturnSettlementCancelDialog.svelte`, `VatReturnPaymentPanel.svelte`,
+`vat-return-settlement.api.ts`, `vat-return-refresh.svelte.ts`, `VatReturnSettlementPanel.test.ts`,
+`VatReturnPaymentPanel.test.ts`, `VatReturnNotices.test.ts`, `vat-return-settlement.api.test.ts`,
+`vat-return-refresh.test.ts` (revue de code P1) (même dossier) ;
+`frontend/tests/e2e/vat-return-settlement.spec.ts` ; `docs/manual/fr/screenshots/tva-decompte-comptabiliser-apercu.png`,
+`docs/manual/fr/screenshots/tva-decompte-paiement.png`.
+
+Modifiés : `frontend/src/lib/features/vat-returns/{vat-returns.types.ts, vat-returns-labels.ts,
+vat-returns-labels.test.ts, vat-return-status-tone.ts, vat-return-status-tone.test.ts, VatReturnNotices.svelte,
+vat-returns.test-helper.ts, VatFilingPanel.svelte, VatFilingPanel.test.ts, VatFilingPanel.correction.test.ts,
+VatFilingSection.svelte, VatFilingSection.test.ts, VatFilingSection.correction.test.ts,
+VatAnnualReconciliation.svelte, VatAnnualReconciliation.test.ts}` ;
+`frontend/src/lib/features/accounts/account-autocomplete-retry-inventory.test.ts` ;
+`frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts` ;
+`frontend/tests/e2e/helpers/vat-form-fixtures.ts` ;
+`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` ;
+`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` ; cette fiche.
 
 ## Change Log
 
@@ -730,3 +909,69 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   rectificatif `nothing_due` à total de période non nul (écart nul) ajouté au test de l'AC-8 ; capture (14) avec
   « rien à payer » ; AC-16 : statuts énumérés, règle d'interface (C-5-15) et « 8,1 % » (reprises croisées). Taux :
   aucune occurrence dans les textes à l'écran. Statut passé à `ready-for-dev` (aucun finding au-dessus de LOW).
+- 2026-12-12 — Développement (`bmad-dev-story`, non interactif), sur `story/tva4b-5-ecran-comptabiliser-payer` partie
+  de `515bd7132` : étape 0 (lignes lues au Dev Agent Record) ; tests d'abord (`2b8e98221`, rouges), code
+  (`06f7e4821`), manuel et fiche (`b171f6924`). Choix C-5-16 à C-5-20, Q-5-5. Gates : nextest complète 8966/8966
+  (29 ignorés) ; frontend vert (Vitest 9019 tests, 512 fichiers ; check 0 erreur ; build) ; E2E partiel 8/8. Statut
+  `review`.
+- 2026-12-13 — Revue de code P1 (passe complète (P1), modèle A) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 12 LOW (dont 2 hors
+  périmètre). Prémisses vérifiées au code avant correction. Corrigé : **M-1** — le manuel annonçait comme un fait le
+  paiement proposé au rapprochement (critère d'appariement compris), absent de la branche : réduit à une phrase
+  d'annonce, écart déclaré au Dev Agent Record ; **M-2** — un test par famille de refus du `DELETE …/settlement`
+  (issue inconnue par coupure et par 5xx : un seul appel, phrase, relecture ; conflit ; 404 → `onStale` ;
+  `VAT_SETTLEMENT_PAID` et `LATER_VERSION_SETTLED` : message suivi de la phrase de raison ; `VAT_RETURN_NOT_SETTLED` :
+  relecture et hôte). LOW du périmètre, en un lot : L-1 aperçu en échec → *Confirmer* inactif jusqu'à un aperçu
+  valide (`previewFailed`) ; L-2 refus effacé au changement de date ou de compte d'arrondi ; L-3 `VALIDATION_ERROR`
+  qui nomme `roundingAccountId` affiché sous le champ du compte d'arrondi (`vat-return-settle-rounding-error`) ; L-4
+  5xx au `POST` traité en issue inconnue (`isSettlementOutcomeUnknown`), propagé au `DELETE` et au `PUT …/payment`
+  (même symptôme, grep) ; L-5 intitulé « trois boutons » ; L-6 E2E : lignes de l'écriture vérifiées (comptes et
+  montants), écriture inverse vérifiée (`reversedByEntryId`, lignes miroir), référence vide jouée (avertissement
+  `VAT_RF_REFERENCE_MISSING`) ; L-7 test Vitest du signal partagé d'un panneau à l'autre (`vat-return-refresh.test.ts`) ;
+  L-8 captures (4) et (11) prises, 12 et 13 reprises sans barre sur le titre ; L-9 `proposer()` relit sur 404
+  (`onStale`) et `NOT_FILED` (message, relecture, hôte). Rien à faire : L-10 (fichier relu juste), (8) et (9) en Vitest.
+  Hors périmètre, renvoyés au registre de l'orchestrateur : L-11 (entrée 13), L-12 (entrée 2). Mutations : les 13
+  prescrites non jouées et le versant `DELETE` de la 4, plus deux ajoutées, toutes jouées (table au Dev Agent Record) ;
+  une survivante (10b, écart calculé à la frappe) → test ajouté, rejouée rouge. Les huit tests des correctifs constatés
+  rouges sur le code d'avant. L'E2E a d'abord rougi sur le montant prérempli servi « 64.8500 » (assertion corrigée :
+  valeur numérique). Commits `6dbd0b498`, `847f9cc20`, `f61cc716d`. Gates réellement passés : `front.sh 5 review-p1`
+  (check 0 erreur, 31 avertissements ; `lint-i18n-ownership` PASS ; Vitest **9036 tests, 513 fichiers**, tous verts ;
+  build vert) ; `npm run check` relancé sur l'arbre final (0 erreur, 31 avertissements) ; E2E partiel, place 2, port
+  3875 (`vat-return-settlement.spec.ts`, `vat-returns.spec.ts`, `vat-return-documents.spec.ts`) : **8 passés,
+  0 échec** (`e2e-p1b`). Ni Rust ni `.ftl` touchés : ni fmt, ni clippy, ni nextest. Statut laissé à `review`.
+- 2026-12-13 — Revue de code P2 (passe ciblée, une lentille : régressions de la remédiation P1) : 0 CRITICAL, 0 HIGH,
+  0 MEDIUM, 4 LOW (tous du périmètre). Prémisses lues au code. Corrigé, en un lot : **L-1** — l'E2E modifie aussi
+  `lines`, `totals` et `settlementAmount` de la réponse (table vide, comme `CompteDArrondiManquant` au serveur), capture
+  (4) refaite par le rejeu ; **L-4** — mutation S étendue à l'émission du signal par le panneau de paiement, tests du
+  refus du `DELETE` pour `VAT_RETURN_NOT_FILED` et `VAT_RETURN_ALREADY_SETTLED`. Deux corrections décidées par le
+  coordinateur (issues proposées 14 et 15, non ouvertes) : **14** — `VatFilingPanel` (geste qui écrit) et
+  `VatReturnDocumentsPanel` traitent un 5xx en issue inconnue (`isSettlementOutcomeUnknown` : relire, ne pas rejouer,
+  ne pas annoncer d'échec), un test par panneau ; la lecture du verrou à l'ouverture de la réouverture (`lecture`)
+  garde l'ancien critère (un 5xx y reste un refus), son test P1 inchangé ; **15** — montant confirmé prérempli à deux
+  décimales (`amountTwoDecimals`, jamais `Number`), montant envoyé inchangé, test. Rejeté : L-2 et L-3 (rien ; L-3 :
+  fermer et rouvrir relit). Renvoyé en issue : rien. Mutations (worktree détaché jetable, créé puis retiré ; journaux
+  `e84b5/mutations-p2/`) : 14 filing rouge (1), 14 documents rouge (2, les deux 5xx), 14 lecture rouge (1), 15 rouge (1),
+  S côté paiement rouge (1), `DELETE` à `relire(false)` rouge (3). Gates réellement passés : `front.sh 5 review-p2`
+  (check 0 erreur, 31 avertissements ; `lint-i18n-ownership` PASS ; Vitest **9042 tests, 513 fichiers** verts ; build
+  vert) ; E2E partiel place 2, port 3875 (`vat-return-settlement`, `vat-returns`, `vat-return-documents`) : **8 passés,
+  0 échec** (`e2e-p2`). Ni Rust ni `kesh-db` touchés : ni clippy, ni nextest.
+- 2026-12-13 — Revue de code P3 (passe ciblée, une lentille : régressions du lot P2) : 0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  3 LOW. Prémisses lues au code. **M-1** (capture (4) non refaite) : réglé par l'orchestrateur, sans code — la capture
+  du rejeu E2E de 02:50 (table vide, Total 0.00, refus qui renvoie à l'administrateur) est copiée dans
+  `captures-p1/04-arrondi-manquant.png` et vérifiée à l'œil ; l'entrée du lot P2, qui la déclarait « refaite » alors
+  qu'elle n'avait pas été copiée, est laissée telle quelle. Corrigé : **L-1** — commentaire de
+  `vat-return-documents.api.ts` aligné sur `isSettlementOutcomeUnknown` (grep `isUnknownOutcome` du dossier
+  `vat-returns` : seule autre occurrence, la lecture du verrou, légitime) ; **L-2** — test 503 pour *Préparer un
+  rectificatif* (issue inconnue, un seul appel, relecture), rouge sans le correctif (mutation du critère de
+  `surEchec` dans un worktree détaché jetable, retiré : 2 rouges dont le nouveau test ; journal
+  `e84b5/mutations-p2/m14-rectificatif-p3.log`). Hors périmètre, rien à faire : **L-3** (préremplissage depuis la
+  proposition du PDF sans `amountTwoDecimals`, sans effet visible). Renvoyé en issue : rien. Gates réellement passés :
+  Vitest ciblé (`VatFilingPanel.correction.test.ts` 30 verts ; `VatReturnDocumentsPanel*` 50 verts) puis
+  `front.sh 5 review-p3` (check 0 erreur ; `lint-i18n-ownership` PASS ; Vitest **9043 tests, 513 fichiers** verts ;
+  build vert). Pas d'E2E (aucun écran ne change), ni Rust, ni `kesh-db` : ni clippy, ni nextest.
+- 2026-12-13 — **Revue de code P4** (passe ciblée sur `f07c41717`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 3 LOW — **boucle
+  close** (aucun finding au-dessus de LOW). L-1 (le commentaire de `vat-return-documents.api.ts` omet le cas d'une
+  erreur qui n'est pas une `ApiError`, que `isSettlementOutcomeUnknown` couvre aussi) : laissé tel quel, sans effet sur
+  le comportement. L-2 (réponse simulée de la capture (4) sans garde du catalogue) : texte d'issue prêt, non ouvert
+  (registre de l'orchestrateur, entrée 16). L-3 (mutation jouée dans le worktree jetable, déclarée) : rien. Tendance de
+  la revue : P1 complète (modèle A) 0/0/2/12 → P2 ciblée 0/0/0/4 → P3 ciblée 0/0/1/3 → P4 ciblée 0/0/0/3. Statut
+  `done`.
