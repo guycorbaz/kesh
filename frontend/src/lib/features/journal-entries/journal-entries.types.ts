@@ -233,6 +233,19 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	 * antérieur.
 	 */
 	vatSettlement?: VatReturnRef | null;
+	/**
+	 * Story tva4b-6 (revue de code P1, M1) — le décompte dont cette écriture est l'écriture de
+	 * décompte **annulée** (`cancelled`) ou la **contre-passation** de celle-ci (`reversal`), lu
+	 * dans l'historique des annulations ; `null` sinon. Toujours servi ; facultatif ici pour un
+	 * serveur antérieur.
+	 */
+	vatSettlementCancelledOf?: VatSettlementPair | null;
+}
+
+/** Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation annulée. */
+export interface VatSettlementPair {
+	vatReturnId: number;
+	role: 'cancelled' | 'reversal';
 }
 
 /** Le document d'une écriture d'achat ou de règlement fournisseur (Story 30-2c). */

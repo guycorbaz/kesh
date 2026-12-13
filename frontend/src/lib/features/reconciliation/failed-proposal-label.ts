@@ -512,17 +512,19 @@ export function failedProposalLabel(
 						'Ce décompte TVA n’est pas déposé : seul le paiement d’un décompte déposé se rapproche.'
 					);
 		}
+		// Revue de code P1 (L7) — le serveur ne refuse que l'absence de montant (la référence RF est
+		// facultative, `vat_liabilities.rs`, `eligibilite`).
 		case 'VAT_PAYMENT_NOT_CONFIRMED': {
 			const id = detailNumber(details, 'vatReturnId');
 			return id !== null
 				? i18nMsg(
 						'reconciliation-failed-vat-payment-not-confirmed',
-						'La référence RF et le montant du décompte TVA n° { $id } ne sont pas confirmés : confirmez-les depuis le décompte, puis rechargez la liste.',
+						'Le montant du décompte TVA n° { $id } n’est pas confirmé : confirmez-le depuis le décompte, puis rechargez la liste.',
 						{ id }
 					)
 				: i18nMsg(
 						'reconciliation-failed-vat-payment-not-confirmed-generic',
-						'La référence RF et le montant de ce décompte TVA ne sont pas confirmés : confirmez-les depuis le décompte, puis rechargez la liste.'
+						'Le montant de ce décompte TVA n’est pas confirmé : confirmez-le depuis le décompte, puis rechargez la liste.'
 					);
 		}
 		case 'VAT_RETURN_NOTHING_DUE': {

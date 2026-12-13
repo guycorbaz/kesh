@@ -323,6 +323,9 @@ impl McpTool for KeshEcriture {
                 // Story tva4b-6 (C-6-1) — le décompte de l'écriture de décompte
                 // n'est pas exposé par MCP (son détail est un DTO propre).
                 decompte_tva: _,
+                // Story tva4b-6 (revue de code P1, M1) — ni la paire d'une
+                // comptabilisation annulée.
+                paire_decompte_annulee: _,
             } = d;
             let sortie = FicheEcriture {
                 ecriture: ecriture(e),

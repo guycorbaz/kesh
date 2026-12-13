@@ -26,6 +26,7 @@
 		type KnownVatStatus
 	} from '$lib/features/journal-entries/LineAttributesDialog.svelte';
 	import {
+		isVatSettlementEntry,
 		lineAttributesNeedsVatStatus,
 		lineAttributesOffered
 	} from '$lib/features/journal-entries/line-attributes-offer';
@@ -493,6 +494,13 @@
 	let freezeNotice = $derived(entry ? editPermissionNotice(entry, lineAttributesButtonOffered) : null);
 	/** Story 84-4b (AC-15) — le décompte de TVA qui gèle l'écriture (cause principale ou « Aussi »). */
 	let vatFreeze = $derived(entry ? vatReturnFreezeOf(entry.editPermission) : null);
+	/**
+	 * Story tva4b-6 (revue de code P1, M2) — l'écriture de décompte (ou la paire d'une
+	 * comptabilisation annulée) ne se corrige ni par la réouverture ni par une écriture
+	 * correctrice saisie à la main (elle se défait par l'annulation de la comptabilisation, que
+	 * dit le motif) : la phrase du remède du gel de TVA n'y est pas montrée, le lien reste.
+	 */
+	let vatFreezeRemedyShown = $derived(entry ? !isVatSettlementEntry(entry) : false);
 
 	/** Rend le focus au bouton, ou, s'il n'est plus offert, au titre de la fiche (C-82-2-30). */
 	async function focusAfterLineAttributes() {
@@ -769,7 +777,9 @@
 			     période, et les deux voies (même bloc, mêmes rôles). -->
 			{#if vatFreeze}
 				<div class="text-sm text-text-muted text-right" data-testid="edit-permission-vat-return">
-					<p data-testid="edit-permission-vat-return-remedy">{vatReturnFreezeRemedy()}</p>
+					{#if vatFreezeRemedyShown}
+						<p data-testid="edit-permission-vat-return-remedy">{vatReturnFreezeRemedy()}</p>
+					{/if}
 					<a
 						class="text-primary underline"
 						href={vatReturnHref(vatFreeze.vatReturnId)}
@@ -899,7 +909,7 @@
 						);
 				}}
 			>
-				{i18nMsg('journal-entries-vat-settlement-documents', 'Justificatifs')}
+				{i18nMsg('journal-entries-vat-settlement-documents', 'Voir les justificatifs')}
 			</Button>
 		</div>
 	{/if}
@@ -1196,5 +1206,5 @@
 {/if}
 
 <!-- Story tva4b-6 (AC-11, C-6-5) — le dialogue des justificatifs, une instance sur la fiche (celle du
-     Journal et du Grand livre), ouverte par le bouton « Justificatifs » de l'écriture de décompte. -->
+     Journal et du Grand livre), ouverte par le bouton « Voir les justificatifs » de l'écriture de décompte. -->
 <EntryDocuments bind:this={entryDocuments} />

@@ -2962,6 +2962,57 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 		expect(ligne(view, 1).querySelector('[data-testid="candidate-vat-liability-amount-only"]')).toBeNull();
 	});
 
+	// Revue de code P1 (M3) — les deux causes du montant seul : une référence confirmée non retrouvée,
+	// ou aucune référence confirmée (un remboursement n'en porte pas) — alors rien n'a été cherché.
+	it('(c bis) montant seul : référence confirmée non retrouvée, ou aucune référence confirmée', async () => {
+		const view = await monterTva([
+			makeProposalWithCandidates(1, [vatCandidate({ referenceMatched: false, score: 0.4 })]),
+			makeProposalWithCandidates(2, [vatCandidate({ referenceMatched: false, rfReference: null, score: 0.4 })]),
+			makeProposalWithCandidates(3, [vatCandidate({ referenceMatched: false, rfReference: null, amountDue: '-480.50', score: 0.4 })]),
+		]);
+		const seul = (id: number) => ligne(view, id).querySelector('[data-testid="candidate-vat-liability-amount-only"]')?.textContent ?? '';
+		expect(seul(1)).toContain('aucune référence RF correspondante n’a été trouvée');
+		for (const id of [2, 3]) {
+			expect(seul(id)).toContain('aucune référence RF n’a été confirmée');
+			expect(seul(id)).not.toContain('correspondante');
+		}
+	});
+
+	// Revue de code P1 (Q-0-5) — un décompte déposé non comptabilisé reste proposé, sans refus : la
+	// ligne l'avertit et renvoie au décompte ; rien n'est dit quand il est comptabilisé, ni pour un
+	// serveur qui ne sert pas le champ (mutation : la condition sur `settled` retirée ou inversée).
+	it('(c ter) décompte non comptabilisé : avertissement et lien, la ligne reste acceptable', async () => {
+		const vr = (settled?: boolean): VatLiabilityCandidateVatReturn => ({
+			year: 2026,
+			period: 2,
+			periodicity: 'quarterly',
+			kind: 'initial',
+			revision: 1,
+			status: 'filed',
+			periodStart: '2026-04-01',
+			periodEnd: '2026-06-30',
+			...(settled === undefined ? {} : { settled }),
+		});
+		const view = await monterTva([
+			makeProposalWithCandidates(1, [vatCandidate({ vatReturn: vr(false) })]),
+			makeProposalWithCandidates(2, [vatCandidate({ vatReturn: vr(true) })]),
+			makeProposalWithCandidates(3, [vatCandidate({ vatReturn: vr() })]),
+		]);
+		const avis = (id: number) => ligne(view, id).querySelector<HTMLElement>('[data-testid="candidate-vat-liability-not-settled"]');
+		expect(avis(1)?.textContent).toContain('Ce décompte n’est pas encore comptabilisé');
+		const a = avis(1)!.querySelector<HTMLAnchorElement>('[data-testid="candidate-vat-liability-settle-link"]')!;
+		expect(a.getAttribute('href')).toBe('/vat?returnId=12');
+		expect(a.textContent).toBe('Comptabiliser le décompte');
+		expect(avis(2)).toBeNull();
+		expect(avis(3)).toBeNull();
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
+			{ type: 'vat_liability', bankTransactionId: 1, target: { kind: 'vat_return', id: 12 } },
+		]);
+	});
+
 	it('(d) Accepter envoie la cible recopiée (kind inconnu compris)', async () => {
 		const view = await monterTva([
 			makeProposalWithCandidates(1, [vatCandidate()]),
@@ -3076,6 +3127,22 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
 		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
 		expect(view.queryByTestId('reconciliation-error')).toBeNull();
+	});
+
+	// Revue de code P1 (L3) — une candidate `vat_liability` sans son objet : genre connu, ligne
+	// « incomplète » (non « d'un genre inconnu »), non acceptable (mutation : la condition
+	// `vat_liability && !vatLiability` retirée d'`acceptableCandidate` — le lot partirait).
+	it('(h bis) candidate vat_liability sans objet : « Proposition incomplète », non acceptable', async () => {
+		const sansObjet = { ...vatCandidate(), vatLiability: undefined };
+		const view = await monterTva([makeProposalWithCandidates(1, [sansObjet])]);
+		const top = ligne(view, 1).querySelector<HTMLElement>('[data-testid="candidate-top-1"]')!;
+		expect(top.getAttribute('data-candidate-type')).toBe('vat_liability');
+		expect(top.textContent).toContain('Proposition incomplète');
+		expect(top.textContent).not.toContain('genre inconnu');
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		expect((view.getByTestId('reconciliation-accept-btn') as HTMLButtonElement).disabled).toBe(true);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
 	});
 
 	it('(i) cible de kind inconnu (vatReturn null) : ligne, écart et bilan neutres, sans « décompte »', async () => {

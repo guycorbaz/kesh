@@ -19,9 +19,11 @@
  *    (`camt053_v04_minimal.xml` réécrite en `DBIT`, la référence RF du décompte dans
  *    `<Strd><CdtrRefInf><Ref>`) ; *Réconciliation* → la ligne proposée → *Accepter* → bilan, décompte
  *    payé, `vat_return.paid` ; la fiche de l'écriture de décompte (bandeau, lien, motif,
- *    *Justificatifs* → le PDF du portail) ; le bloc des écritures écartées de la concordance du T2 ;
+ *    *Voir les justificatifs* → le PDF du portail, choisi d'office parmi les deux pièces) ; le bloc des écritures écartées de la concordance du T2 ;
  *    la ligne du compte de décompte aux postes ouverts ; *Annuler le rapprochement* → le décompte de
- *    nouveau à payer, `vat_return.payment_cancelled`, la ligne revient.
+ *    nouveau à payer, `vat_return.payment_cancelled`, la ligne revient ; la comptabilisation annulée
+ *    (revue de code P1, Q-0-5) : la ligne et le panneau de paiement avertissent que le décompte n'est
+ *    pas encore comptabilisé.
  * 2. Une écriture de décompte datée hors de sa période (C-0-8) : la concordance de la période de la
  *    date liste l'écart, avec le lien vers son décompte (AC-13).
  *
@@ -226,6 +228,17 @@ test('payer un décompte de TVA au rapprochement : proposition, acceptation, fic
 		decompteCompteId = c.decompte.id;
 		await operations(ctx, c, `${prec}-05`);
 		returnId = await fileVatReturnViaApi(ctx, prec, 2);
+		// Revue de code P1 (L2) — le XML envoyé d'abord, le PDF du portail ensuite : la liste des
+		// justificatifs les montre dans l'ordre du serveur, et le PDF y est sélectionné d'office (C-6-9).
+		const xmlDepot = await ctx.get(`/api/v1/vat-returns/${returnId}/xml`);
+		expect(xmlDepot.status(), `XML du dépôt : ${xmlDepot.status()}`).toBe(200);
+		const pieceXml = await ctx.post(`/api/v1/vat-returns/${returnId}/documents`, {
+			multipart: {
+				kind: 'xml_sent',
+				file: { name: `depot-t2-${unique}.xml`, mimeType: 'application/xml', buffer: Buffer.from(await xmlDepot.body()) },
+			},
+		});
+		expect(pieceXml.status(), `pièce XML : ${await pieceXml.text()}`).toBe(201);
 		const piece = await ctx.post(`/api/v1/vat-returns/${returnId}/documents`, {
 			multipart: {
 				kind: 'portal_pdf',
@@ -275,19 +288,39 @@ test('payer un décompte de TVA au rapprochement : proposition, acceptation, fic
 		await ligne.screenshot({ path: capturePath(testInfo, '01-ligne-proposee') });
 
 		// (2) à (4) Les états que le parcours n'atteint pas, pour leur seule capture : la réponse des
-		// propositions modifiée dans le test (écart, montant seul, remboursement).
-		const variantes: [string, (v: Record<string, unknown>) => void][] = [
-			['02-ligne-ecart', (v) => (v.amountGap = '-5.00')],
-			['03-ligne-montant-seul', (v) => (v.referenceMatched = false)],
-			['04-ligne-remboursement', (v) => ((v.amountDue = '-64.80'), (v.direction = 'refund'), (v.rfReference = null))],
+		// propositions modifiée dans le test (écart, montant seul, remboursement). Revue de code P1 (L1) :
+		// chaque variante est un état que le serveur produit — le score suit la note (référence 0,60,
+		// montant 0,40), l'écart suit le montant confirmé, et un remboursement se propose contre un
+		// crédit, sans référence RF (donc au montant seul).
+		type Prop = { transaction: { amount: string }; candidates: { score: Record<string, number>; vatLiability: Record<string, unknown> }[] };
+		const note = (reference: number, montant: number) => ({
+			total: reference * 0.6 + montant * 0.4,
+			amountScore: montant,
+			referenceScore: reference,
+			contactScore: 0,
+		});
+		const variantes: [string, (p: Prop) => void][] = [
+			[
+				'02-ligne-ecart',
+				(p) => ((p.candidates[0].vatLiability.amountDue = '69.80'), (p.candidates[0].vatLiability.amountGap = '-5.00'), (p.candidates[0].score = note(1, 0))),
+			],
+			['03-ligne-montant-seul', (p) => ((p.candidates[0].vatLiability.referenceMatched = false), (p.candidates[0].score = note(0, 1)))],
+			[
+				'04-ligne-remboursement',
+				(p) => {
+					const v = p.candidates[0].vatLiability;
+					((v.amountDue = '-64.80'), (v.direction = 'refund'), (v.rfReference = null), (v.referenceMatched = false));
+					p.candidates[0].score = note(0, 1);
+					p.transaction.amount = '64.80';
+				},
+			],
 		];
 		for (const [nom, modifier] of variantes) {
 			await page.route('**/api/v1/reconciliation/proposals*', async (route) => {
 				const reponse = await route.fetch();
 				const corps = await reponse.json();
 				for (const prop of corps.proposals) {
-					const cand = prop.candidates?.[0];
-					if (prop.bankTransactionId === txId && cand?.vatLiability) modifier(cand.vatLiability);
+					if (prop.bankTransactionId === txId && prop.candidates?.[0]?.vatLiability) modifier(prop as Prop);
 				}
 				await route.fulfill({ response: reponse, json: corps });
 			});
@@ -296,10 +329,14 @@ test('payer un décompte de TVA au rapprochement : proposition, acceptation, fic
 			await expect(ligne).toBeVisible({ timeout: 10000 });
 			if (nom === '02-ligne-ecart') {
 				await expect(ligne.getByTestId('candidate-vat-liability-gap')).toContainText('est inférieur de 5.00');
+				await expect(ligne.getByTestId('score-badge')).toHaveText('60%');
 			} else if (nom === '03-ligne-montant-seul') {
-				await expect(ligne.getByTestId('candidate-vat-liability-amount-only')).toBeVisible();
+				await expect(ligne.getByTestId('candidate-vat-liability-amount-only')).toContainText('aucune référence RF correspondante');
+				await expect(ligne.getByTestId('score-badge')).toHaveText('40%');
 			} else {
+				await expect(ligne.getByTestId('score-badge')).toHaveText('40%');
 				await expect(ligne.getByTestId('candidate-top-1')).toContainText(`Remboursement du décompte TVA ${periode}`);
+				await expect(ligne.getByTestId('candidate-vat-liability-amount-only')).toContainText('aucune référence RF n’a été confirmée');
 			}
 			await ligne.screenshot({ path: capturePath(testInfo, nom) });
 			await page.unroute('**/api/v1/reconciliation/proposals*');
@@ -336,10 +373,27 @@ test('payer un décompte de TVA au rapprochement : proposition, acceptation, fic
 		await expect(page.getByTestId('reverse-blocked-reason')).toContainText("l'écriture de décompte d'un décompte de TVA");
 		await expect(page.getByTestId('edit-entry')).toHaveCount(0);
 		await expect(page.getByTestId('reverse-entry')).toHaveCount(0);
+		await expect(page.getByTestId('line-attributes-open')).toHaveCount(0);
+		// Revue de code P1 (M2) — datée de la période déposée, elle porte le lien du gel de TVA, sans
+		// la phrase « … sinon, passez une écriture correctrice » (le motif dit le seul remède).
+		await expect(page.getByTestId('edit-permission-vat-return-link')).toHaveAttribute('href', `/vat?returnId=${returnId}`);
+		await expect(page.getByTestId('edit-permission-vat-return-remedy')).toHaveCount(0);
+		await expect(page.locator('body')).not.toContainText('écriture correctrice');
 		await page.screenshot({ path: capturePath(testInfo, '07-fiche-ecriture-de-decompte'), fullPage: true });
+		await expect(page.getByTestId('entry-documents-open')).toHaveText('Voir les justificatifs');
 		await page.getByTestId('entry-documents-open').click();
 		const frame = page.getByTestId('document-preview-frame');
 		await expect(frame).toHaveAttribute('title', `portail-t2-${unique}.pdf`);
+		// Revue de code P1 (L2) — les deux pièces du dépôt listées, dans l'ordre du serveur (le XML
+		// d'abord), le PDF du portail sélectionné d'office et libellé précisément (C-6-9, C-6-21).
+		// ⚠️ Limite de la capture : le navigateur sans tête ne rend pas le PDF dans le cadre (cadre
+		// blanc) ; le `title` du cadre et la sélection de la liste sont ce qui se vérifie.
+		const liste = page.getByTestId('entry-documents-list');
+		await expect(liste.getByRole('button')).toHaveCount(2);
+		await expect(liste.getByRole('button').nth(0)).toContainText(`Pièce du décompte TVA (XML envoyé) — depot-t2-${unique}.xml`);
+		const choisie = liste.locator('[aria-current="true"]');
+		await expect(choisie).toHaveCount(1);
+		await expect(choisie).toContainText(`Pièce du décompte TVA (PDF du portail) — portail-t2-${unique}.pdf`);
 		await page.getByRole('dialog').screenshot({ path: capturePath(testInfo, '08-justificatifs') });
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog')).toBeHidden();
@@ -396,6 +450,40 @@ test('payer un décompte de TVA au rapprochement : proposition, acceptation, fic
 			String(returnId),
 			{ timeout: 10000 },
 		);
+		await expect(ligne.getByTestId('candidate-vat-liability-not-settled')).toHaveCount(0);
+
+		// Revue de code P1 (Q-0-5) — la comptabilisation annulée (par l'API) : le décompte déposé non
+		// comptabilisé reste proposé, sans refus ; la ligne et le panneau de paiement l'avertissent et
+		// renvoient à *Comptabiliser*.
+		ctx = await authedApiContext(page);
+		try {
+			const { version } = await decompteLu(ctx, returnId);
+			const annule = await ctx.delete(`/api/v1/vat-returns/${returnId}/settlement`, { data: { version } });
+			expect(annule.status(), `annulation de la comptabilisation : ${await annule.text()}`).toBe(200);
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.reload();
+		await page.getByTestId('bank-account-select').selectOption(bankAccountId.toString());
+		await expect(ligne.getByTestId('candidate-top-1')).toHaveAttribute('data-target-id', String(returnId), { timeout: 10000 });
+		const avis = ligne.getByTestId('candidate-vat-liability-not-settled');
+		await expect(avis).toContainText('Ce décompte n’est pas encore comptabilisé');
+		await expect(avis.getByTestId('candidate-vat-liability-settle-link')).toHaveAttribute('href', `/vat?returnId=${returnId}`);
+		const contrasteAvis = await new AxeBuilder({ page })
+			.withRules(['color-contrast'])
+			.include(`[data-testid="reconciliation-row"][data-tx-id="${txId}"]`)
+			.analyze();
+		expect(contrasteAvis.violations).toEqual([]);
+		await ligne.screenshot({ path: capturePath(testInfo, '12-ligne-decompte-non-comptabilise') });
+		await page.goto(`/vat?returnId=${returnId}`);
+		const avisPanneau = page.getByTestId('vat-return-payment-not-settled').first();
+		await expect(avisPanneau).toBeVisible({ timeout: 15000 });
+		await expect(avisPanneau).toContainText('Ce décompte n’est pas encore comptabilisé');
+		await expect(avisPanneau.getByTestId('vat-return-payment-settle-link')).toHaveText('Comptabiliser');
+		await expect(page.getByTestId('vat-return-settle').first()).toBeVisible();
+		await avisPanneau
+			.locator('xpath=ancestor::section[1]')
+			.screenshot({ path: capturePath(testInfo, '13-panneau-paiement-non-comptabilise') });
 	} finally {
 		ctx = await authedApiContext(page);
 		try {

@@ -1208,6 +1208,17 @@ async fn detail_porte_le_decompte_de_l_ecriture_de_decompte(pool: MySqlPool) {
     assert_eq!(s, 200, "{b}");
     assert!(b.as_object().unwrap().contains_key("vatSettlement"));
     assert!(b["vatSettlement"].is_null());
+    // Revue de code P1 (M1) — `vatSettlementCancelledOf` : présent, `null` hors
+    // de la paire d'une comptabilisation annulée (l'écriture de décompte en
+    // vigueur comprise, que nomme `vatSettlement`).
+    assert!(
+        b.as_object()
+            .unwrap()
+            .contains_key("vatSettlementCancelledOf")
+    );
+    assert!(b["vatSettlementCancelledOf"].is_null());
+    let (_, b) = get(&m.c, &detail).await;
+    assert!(b["vatSettlementCancelledOf"].is_null(), "{b}");
 
     // La Consultation et une clé en lecture lisent le champ (droits du détail).
     let consultation = un_utilisateur(&pool, cid, "consultation", Role::Consultation).await;
@@ -1256,6 +1267,39 @@ async fn detail_porte_le_decompte_de_l_ecriture_de_decompte(pool: MySqlPool) {
         assert_eq!(s, 200, "{b}");
         assert!(b["vatSettlement"].is_null(), "écriture {e} : {b}");
     }
+    // Revue de code P1 (M1) — la paire se nomme : l'écriture annulée et son
+    // inverse portent le décompte et leur rôle (lus dans l'historique des
+    // annulations), ce qui permet à l'écran de ne pas offrir *Modifier les
+    // attributs* (refus certain du rang 5 bis de `line_attributes`).
+    for (e, role) in [(entree, "cancelled"), (inverse, "reversal")] {
+        let (s, b) = get(&m.c, &format!("/api/v1/journal-entries/{e}")).await;
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(
+            b["vatSettlementCancelledOf"],
+            json!({ "vatReturnId": id, "role": role }),
+            "écriture {e} : {b}"
+        );
+    }
+    // La lecture du dépôt est filtrée par société.
+    for e in [entree, inverse] {
+        assert_eq!(
+            kesh_db::repositories::vat_returns::find_cancelled_settlement_pair_of_entry(
+                &pool, b_id, e
+            )
+            .await
+            .unwrap(),
+            None
+        );
+    }
+    let (s, b) = req(
+        &m.c,
+        &jwt_b,
+        reqwest::Method::GET,
+        &format!("/api/v1/journal-entries/{inverse}"),
+        None,
+    )
+    .await;
+    assert_eq!(s, 404, "{b}");
 }
 
 // ---------------------------------------------------------------------------

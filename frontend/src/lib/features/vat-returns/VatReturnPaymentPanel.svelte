@@ -377,6 +377,22 @@
 			</p>
 		{/if}
 
+		<!-- Story tva4b-6 (revue de code P1, Q-0-5) — un décompte déposé non comptabilisé reste
+		     proposé au paiement (aucun refus) : le panneau l'avertit et renvoie à *Comptabiliser*
+		     (le panneau de l'écriture de décompte, au-dessus). Rien n'est dit sans montant confirmé
+		     non nul (aucun paiement n'est alors proposé) ni pour un serveur qui ne sert pas le champ. -->
+		{#if !paid && d.settlementEntryId === null && d.amountDue != null && isNonZeroDelta(d.amountDue)}
+			<p class="rounded border border-warning bg-warning-soft p-2" role="status" data-testid="vat-return-payment-not-settled">
+				{i18nMsg(
+					'vat-returns-payment-not-settled',
+					'Ce décompte n’est pas encore comptabilisé : son paiement est déjà proposé au rapprochement, mais le compte de décompte ne se soldera qu’après la comptabilisation.',
+				)}
+				<a class="text-primary underline" href="#vat-return-settlement-title-{returnId}" data-testid="vat-return-payment-settle-link"
+					>{i18nMsg('vat-returns-payment-settle-link', 'Comptabiliser')}</a
+				>
+			</p>
+		{/if}
+
 		{#if paid}
 			<p>
 				<a class="text-primary underline" href="/journal-entries/{d.paymentEntryId}" data-testid="vat-return-payment-entry"

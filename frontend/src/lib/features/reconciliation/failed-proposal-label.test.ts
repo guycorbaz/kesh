@@ -208,6 +208,28 @@ describe('failedProposalLabel', () => {
 			expect(label).toContain('la dette de TVA');
 		});
 
+		// Revue de code P1 (L4 b) — une cible mal formée (`id` non entier, `kind` non chaîne) prend
+		// la variante neutre (mutation : le contrôle de l'entier ou du `kind` retiré de `detailTarget`).
+		it.each([
+			[{ kind: 'vat_return', id: 12.5 }],
+			[{ kind: 'vat_return', id: '12' }],
+			[{ kind: 3, id: 12 }],
+		])('VAT_LIABILITY_NO_LONGER_MATCHES, cible mal formée %o : la variante neutre', (target) => {
+			const label = failedProposalLabel('VAT_LIABILITY_NO_LONGER_MATCHES', { target });
+			expect(calls).toEqual(['reconciliation-failed-vat-liability-no-longer-matches-neutral']);
+			expect(label).not.toMatch(/décompte/i);
+		});
+
+		// Revue de code P1 (L7) — le serveur ne refuse que l'absence de montant : la phrase parle du
+		// montant, non de la référence RF (facultative).
+		it('VAT_PAYMENT_NOT_CONFIRMED : la phrase parle du montant seul', () => {
+			for (const details of [{ vatReturnId: 12 }, null]) {
+				const label = failedProposalLabel('VAT_PAYMENT_NOT_CONFIRMED', details);
+				expect(label).toMatch(/montant/);
+				expect(label).not.toMatch(/référence/i);
+			}
+		});
+
 		it('VAT_SETTLEMENT_ACCOUNT_MISSING (details null) : le texte serveur réemployé', () => {
 			const label = failedProposalLabel('VAT_SETTLEMENT_ACCOUNT_MISSING', null);
 			expect(calls).toEqual(['error-vat-settlement-account-missing']);

@@ -159,6 +159,10 @@ pub enum PayableFacts {
         period_start: NaiveDate,
         period_end: NaiveDate,
         status: VatReturnStatus,
+        /// Story tva4b-6 (revue de code P1, Q-0-5) — le décompte est-il
+        /// **comptabilisé** (`settlement_entry_id` posé) ? Un décompte déposé non
+        /// comptabilisé reste payable (aucun refus) ; l'écran le signale.
+        settled: bool,
     },
 }
 
@@ -246,6 +250,7 @@ fn faits_du_decompte(v: &VatReturnRecord) -> Result<PayableFacts, DbError> {
         period_start: v.period_start,
         period_end: v.period_end,
         status: v.status()?,
+        settled: v.settlement_entry_id.is_some(),
     })
 }
 

@@ -125,6 +125,11 @@ pub struct CandidateVatReturn {
     pub status: &'static str,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
+    /// Story tva4b-6 (revue de code P1, Q-0-5) — le décompte est-il
+    /// **comptabilisé** ? Un décompte déposé non comptabilisé reste proposé
+    /// (aucun refus) ; l'écran avertit et renvoie à *Comptabiliser*. Champ
+    /// additif.
+    pub settled: bool,
 }
 
 /// L'objet `vatLiability` d'une candidate `vat_liability` (AC-5).
@@ -153,6 +158,7 @@ fn candidate_view(t: &PayableVatLiability, p: &VatLiabilityProposal) -> VatLiabi
             period_start,
             period_end,
             status,
+            settled,
         } => CandidateVatReturn {
             year: *year,
             period: *period,
@@ -162,6 +168,7 @@ fn candidate_view(t: &PayableVatLiability, p: &VatLiabilityProposal) -> VatLiabi
             status: status.as_str(),
             period_start: *period_start,
             period_end: *period_end,
+            settled: *settled,
         },
     };
     VatLiabilityCandidate {

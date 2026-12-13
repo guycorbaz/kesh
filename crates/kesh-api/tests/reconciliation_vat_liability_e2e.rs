@@ -442,6 +442,58 @@ async fn t13_la_candidate_vat_liability(pool: MySqlPool) {
     );
 }
 
+/// Story tva4b-6 (revue de code P1, Q-0-5) — un décompte déposé **non
+/// comptabilisé** reste proposé au paiement, sans refus, et la candidate dit
+/// s'il est comptabilisé (`vatReturn.settled`), ce que l'écran signale ; la
+/// comptabilisation le fait passer à `true`, et l'acceptation passe dans les
+/// deux cas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn q05_un_decompte_non_comptabilise_reste_propose_et_le_dit(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let du = decompte_du(&m).await;
+    let tx = transaction(&m, "-81.00", Some(RF_A), "").await;
+
+    // Déposé, montant confirmé, non comptabilisé : proposé, `settled: false`.
+    let b = propositions(&m).await;
+    let c0 = proposition_de(&b, tx)["candidates"][0].clone();
+    assert_eq!(c0["candidateType"], "vat_liability", "{c0}");
+    assert_eq!(c0["vatLiability"]["target"]["id"], du);
+    assert_eq!(c0["vatLiability"]["vatReturn"]["settled"], false, "{c0}");
+
+    // Comptabilisé (tva4b-1) : `settled: true`.
+    let (s, p) = get(&m.c, &format!("/api/v1/vat-returns/{du}/settlement")).await;
+    assert_eq!(s, 200, "{p}");
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/vat-returns/{du}/settlement"),
+        json!({ "version": p["version"], "fingerprint": p["proposal"]["fingerprint"] }),
+    )
+    .await;
+    assert_eq!(s, 200, "comptabilisation : {r}");
+    let b = propositions(&m).await;
+    let c0 = proposition_de(&b, tx)["candidates"][0].clone();
+    assert_eq!(c0["vatLiability"]["target"]["id"], du, "{c0}");
+    assert_eq!(c0["vatLiability"]["vatReturn"]["settled"], true, "{c0}");
+
+    // Comptabilisation annulée : de nouveau `false`, toujours proposé, et
+    // l'acceptation n'est pas refusée.
+    let v = version(&m.c, du).await;
+    let (s, r) = envoyer(
+        &m.c,
+        reqwest::Method::DELETE,
+        &format!("/api/v1/vat-returns/{du}/settlement"),
+        json!({ "version": v }),
+    )
+    .await;
+    assert_eq!(s, 200, "annulation : {r}");
+    let b = propositions(&m).await;
+    let c0 = proposition_de(&b, tx)["candidates"][0].clone();
+    assert_eq!(c0["vatLiability"]["vatReturn"]["settled"], false, "{c0}");
+    let r = accepter(&m, json!([vat(tx, du)])).await;
+    assert_eq!(r["accepted"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["failed"].as_array().unwrap().len(), 0, "{r}");
+}
+
 // ---------------------------------------------------------------------------
 // T-14, T-21 — l'acceptation d'un paiement
 // ---------------------------------------------------------------------------

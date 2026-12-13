@@ -43,6 +43,12 @@ export interface VatLiabilityTarget {
 /** Le décompte visé par une candidate (`vatLiability.vatReturn`, tva4b-4 AC-5). */
 export interface VatLiabilityCandidateVatReturn extends VatReturnRef {
 	status: string;
+	/**
+	 * Story tva4b-6 (revue de code P1, Q-0-5) — le décompte est-il comptabilisé ? `false` : il reste
+	 * proposé, la ligne l'avertit et renvoie à *Comptabiliser*. Facultatif pour un serveur antérieur
+	 * (absent : rien n'est dit).
+	 */
+	settled?: boolean;
 }
 
 /**

@@ -342,6 +342,36 @@ pub struct JournalEntryDetailResponse {
     /// pour toute autre écriture, et dès que la comptabilisation est annulée
     /// (l'inverse comprise). Champ **additif**, sur ce détail seul.
     pub vat_settlement: Option<ecritures::ReferenceDeDecompte>,
+    /// Story tva4b-6 (revue de code P1, M1) — le décompte dont cette écriture
+    /// est l'écriture de décompte **annulée** (`role: "cancelled"`) ou la
+    /// **contre-passation** de celle-ci (`role: "reversal"`), lu dans
+    /// l'historique des annulations : `{ vatReturnId, role }` ; `null` pour
+    /// toute autre écriture (l'écriture de décompte en vigueur comprise, que
+    /// nomme `vatSettlement`). Champ **additif**, sur ce détail seul.
+    pub vat_settlement_cancelled_of: Option<VatSettlementPairResponse>,
+}
+
+/// Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
+/// annulée, vue d'une de ses deux écritures.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatSettlementPairResponse {
+    pub vat_return_id: i64,
+    /// `cancelled` (l'écriture de décompte annulée) ou `reversal` (sa
+    /// contre-passation).
+    pub role: &'static str,
+}
+
+impl From<ecritures::PaireDeDecompteAnnulee> for VatSettlementPairResponse {
+    fn from(p: ecritures::PaireDeDecompteAnnulee) -> Self {
+        Self {
+            vat_return_id: p.vat_return_id,
+            role: match p.role {
+                ecritures::RoleDansLaPaire::Annulee => "cancelled",
+                ecritures::RoleDansLaPaire::ContrePassation => "reversal",
+            },
+        }
+    }
 }
 
 /// Story 88-2 (AC-6) — la projection de
@@ -740,6 +770,9 @@ pub async fn get_journal_entry(
         edit_permission: EditPermissionResponse::from(&detail.permission),
         source_document: detail.piece_source.map(EntrySourceDocumentResponse::from),
         vat_settlement: detail.decompte_tva,
+        vat_settlement_cancelled_of: detail
+            .paire_decompte_annulee
+            .map(VatSettlementPairResponse::from),
     }))
 }
 

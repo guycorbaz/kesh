@@ -12,8 +12,15 @@ vi.mock('$lib/shared/utils/i18n.svelte', async (importOriginal) => {
 	return { ...vrai, i18nMsg: vi.fn(vrai.i18nMsg) };
 });
 
+// Revue de code P1 de tva4b-6 (L4 c) — la lecture d'une pièce du dépôt, relevée.
+const fetchVatReturnDocumentMock = vi.hoisted(() => vi.fn(async (_r: number, _d: number) => new Blob(['%PDF'])));
+vi.mock('$lib/features/vat-returns/vat-return-documents.api', () => ({
+	fetchVatReturnDocument: fetchVatReturnDocumentMock,
+}));
+
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import {
+	entryDocumentLoader,
 	entryDocumentErrorMessage,
 	entryDocumentFileName,
 	entryDocumentItemLabel,
@@ -86,6 +93,18 @@ describe('les pièces du décompte TVA (Story tva4b-6)', () => {
 		const f = { kind: 'invoice' as const, id: 1, number: 'F-1', pdfStatus: 'frozen' };
 		const a = { kind: 'creditNote' as const, id: 2, number: 'A-1' };
 		expect(preferredDocument([f, a])).toBe(f);
+	});
+
+	// Revue de code P1 (L4 c) — la pièce se lit par son décompte ET son identifiant ; sans
+	// `vatReturnId` (serveur incohérent), le lecteur rejette sans rien lire (mutation : le contrôle
+	// de `vatReturnId` retiré de `readerOf`).
+	it('entryDocumentLoader : la pièce lue par (décompte, pièce) ; sans vatReturnId, rejet sans lecture', async () => {
+		fetchVatReturnDocumentMock.mockClear();
+		await entryDocumentLoader(piece())();
+		expect(fetchVatReturnDocumentMock).toHaveBeenCalledWith(12, 31);
+		fetchVatReturnDocumentMock.mockClear();
+		await expect(entryDocumentLoader(piece({ vatReturnId: undefined }))()).rejects.toThrow('sans vatReturnId');
+		expect(fetchVatReturnDocumentMock).not.toHaveBeenCalled();
 	});
 
 	it('une erreur d’API d’une pièce : le message du serveur (410 VAT_RETURN_DOCUMENT_GONE)', () => {

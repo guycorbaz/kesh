@@ -90,9 +90,11 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 vi.mock('$lib/features/settings/settings.api', () => ({ fetchCompanyCurrent: vi.fn() }));
 // Story 74-4b (AC-2) — la lecture de la bulle « i », simulée.
 const summaryMock = vi.hoisted(() => vi.fn());
+// Story tva4b-6 (revue de code P1, L4 d) — la liste des justificatifs, lue à l'ouverture du dialogue.
+const fetchEntryDocumentsMock = vi.hoisted(() => vi.fn(async (_id: number): Promise<unknown[]> => []));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const orig = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
-	return { ...orig, getAccountSummary: summaryMock };
+	return { ...orig, getAccountSummary: summaryMock, fetchEntryDocuments: fetchEntryDocumentsMock };
 });
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: vi.fn() }));
 // Story 81-5a (AC-1, AC-10) — la liste des codes TVA, sans date, inactifs compris.
@@ -1555,5 +1557,66 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		r.unmount();
 		await renderEntry(entry());
 		expect(screen.queryByTestId('entry-vat-settlement')).toBeNull();
+	});
+
+	// Revue de code P1 (L4 d) — le clic sur « Voir les justificatifs » ouvre le dialogue de l'écriture
+	// et lit sa liste (mutation : `openFor` non appelé).
+	it('« Voir les justificatifs » ouvre le dialogue et lit la liste de l’écriture', async () => {
+		await renderEntry(decompte());
+		const bouton = screen.getByTestId('entry-documents-open');
+		expect(bouton.textContent?.trim()).toBe('Voir les justificatifs');
+		await fireEvent.click(bouton);
+		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledWith(7));
+		await waitFor(() =>
+			expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Justificatifs de l'écriture n° 12")
+		);
+	});
+
+	// Revue de code P1 (M2) — datée d'une période déposée, l'écriture de décompte porte le gel de TVA :
+	// le lien vers le décompte déposé reste, la phrase « rouvre … sinon, passez une écriture
+	// correctrice » (faux pour elle : elle se défait par l'annulation de la comptabilisation) non.
+	const GEL_TVA: FreezeCause = {
+		code: 'VAT_PERIOD_FILED',
+		label: null,
+		details: { vatReturnId: 12, periodStart: '2026-04-01', periodEnd: '2026-06-30' }
+	};
+	const sousGelTva = (): EditPermission => ({
+		amounts: { verdict: 'refused', cause: GEL_TVA },
+		vatAttributes: { verdict: 'refused', cause: GEL_TVA },
+		otherAttributes: { verdict: 'needsAcknowledgement', cause: GEL_TVA },
+		freezes: [GEL_TVA]
+	});
+
+	it('écriture de décompte d’une période déposée : le lien du gel, sans la phrase « écriture correctrice »', async () => {
+		await renderEntry({ ...decompte(), editPermission: sousGelTva() });
+		expect(screen.getByTestId('edit-permission-vat-return-link').getAttribute('href')).toBe('/vat?returnId=12');
+		expect(screen.queryByTestId('edit-permission-vat-return-remedy')).toBeNull();
+		expect(document.body.textContent).not.toContain('écriture correctrice');
+		expect(screen.getByTestId('reverse-blocked-reason').textContent).toContain(
+			"l'écriture de décompte d'un décompte de TVA"
+		);
+	});
+
+	it('paire d’une comptabilisation annulée sous gel de TVA : ni la phrase ni « Modifier les attributs »', async () => {
+		await renderEntry(
+			entry({
+				vatSettlement: null,
+				vatSettlementCancelledOf: { vatReturnId: 12, role: 'reversal' },
+				reversesEntryId: 5,
+				reversable: false,
+				reversalBlockedBy: 'IS_A_REVERSAL',
+				modifiable: false,
+				modificationBlockedBy: 'IS_A_REVERSAL',
+				editPermission: sousGelTva()
+			})
+		);
+		expect(screen.getByTestId('edit-permission-vat-return-link')).toBeTruthy();
+		expect(screen.queryByTestId('edit-permission-vat-return-remedy')).toBeNull();
+		expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+	});
+
+	it('écriture ordinaire sous gel de TVA : la phrase du remède reste (84-4b)', async () => {
+		await renderEntry(entry({ modifiable: false, modificationBlockedBy: 'PERIOD_LOCKED', editPermission: sousGelTva() }));
+		expect(screen.getByTestId('edit-permission-vat-return-remedy').textContent).toContain('écriture correctrice');
 	});
 });

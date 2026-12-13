@@ -1065,13 +1065,44 @@
 										</p>
 									{/if}
 									{#if !vl.referenceMatched}
+										<!-- Revue de code P1 (M3) — sans référence RF confirmée (un remboursement
+										     n'en porte pas), la proposition n'a rien cherché : elle le dit. -->
 										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-amount-only">
-											{i18nMsg(
-												'reconciliation-vat-liability-amount-only',
-												'Proposé d’après le montant seulement : aucune référence RF correspondante n’a été trouvée.',
-											)}
+											{#if vl.rfReference === null}
+												{i18nMsg(
+													'reconciliation-vat-liability-amount-only-no-reference',
+													'Proposé d’après le montant : aucune référence RF n’a été confirmée.',
+												)}
+											{:else}
+												{i18nMsg(
+													'reconciliation-vat-liability-amount-only',
+													'Proposé d’après le montant seulement : aucune référence RF correspondante n’a été trouvée.',
+												)}
+											{/if}
 										</p>
 									{/if}
+									{#if vl.vatReturn?.settled === false}
+										<!-- Revue de code P1 (Q-0-5) — un décompte déposé non comptabilisé reste
+										     proposé, sans refus ; la ligne l'avertit et renvoie au décompte. -->
+										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-not-settled">
+											{i18nMsg(
+												'reconciliation-vat-liability-not-settled',
+												'Ce décompte n’est pas encore comptabilisé : le compte de décompte ne se soldera qu’après sa comptabilisation.',
+											)}
+											<a
+												class={LINK_CLASS}
+												href={vatReturnHref(vl.target.id)}
+												data-testid="candidate-vat-liability-settle-link"
+												>{i18nMsg('reconciliation-vat-liability-settle-link', 'Comptabiliser le décompte')}</a
+											>
+										</p>
+									{/if}
+								{:else if p.candidates[0].candidateType === 'vat_liability'}
+									<!-- Revue de code P1 (L3) — une candidate `vat_liability` sans son objet : genre connu,
+									     proposition incomplète (non acceptable, AC-7). -->
+									<span data-testid="candidate-top-1" data-candidate-type="vat_liability">
+										{i18nMsg('reconciliation-labels-incomplete-candidate', 'Proposition incomplète : elle ne peut pas être acceptée.')}
+									</span>
 								{:else if p.candidates[0].candidateType !== 'invoice'}
 									<!-- Story tva4b-6 (AC-7, C-6-15) — un genre que cet écran ne connaît pas (serveur
 									     plus récent) : une ligne neutre, le genre brut ; jamais rendue comme une facture. -->

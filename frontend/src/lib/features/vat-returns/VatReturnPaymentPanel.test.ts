@@ -533,3 +533,35 @@ describe('AC-14 — RBAC', () => {
 		expect(ids.sort()).toEqual(['vat-return-payment-cancel', 'vat-return-payment-propose', 'vat-return-payment-save'].sort());
 	});
 });
+
+// Story tva4b-6 (revue de code P1, Q-0-5) — un décompte déposé non comptabilisé reste proposé au
+// paiement (aucun refus) : le panneau l'avertit et renvoie à *Comptabiliser* ; rien sans montant
+// confirmé non nul, ni une fois comptabilisé ou payé, ni pour un serveur qui ne sert pas le champ.
+describe('Q-0-5 — décompte non comptabilisé', () => {
+	it('montant confirmé, non comptabilisé : l’avertissement et le lien vers Comptabiliser', async () => {
+		m.read.mockResolvedValue(ouvert({ amountDue: '338.85' }));
+		rendre();
+		const avis = await screen.findByTestId('vat-return-payment-not-settled');
+		expect(avis.textContent).toContain('Ce décompte n’est pas encore comptabilisé');
+		const a = screen.getByTestId('vat-return-payment-settle-link');
+		expect(a.getAttribute('href')).toBe('#vat-return-settlement-title-8');
+		expect(a.textContent?.trim()).toBe('Comptabiliser');
+	});
+
+	it('aucun avertissement : sans montant, montant nul, comptabilisé, payé, champ absent', async () => {
+		const cas: Partial<VatReturnDetail>[] = [
+			{},
+			{ amountDue: '0.00', paymentStatus: 'nothing_due' },
+			{ amountDue: '338.85', settlementEntryId: 501 },
+			{ amountDue: '338.85', paymentStatus: 'paid', paymentEntryId: 610 },
+			{ amountDue: '338.85', settlementEntryId: undefined },
+		];
+		for (const p of cas) {
+			m.read.mockResolvedValue(ouvert(p));
+			const r = rendre();
+			await screen.findByTestId('vat-return-payment-status');
+			expect(screen.queryByTestId('vat-return-payment-not-settled')).toBeNull();
+			r.unmount();
+		}
+	});
+});

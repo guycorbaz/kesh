@@ -201,6 +201,7 @@ mod tests {
                 period_start: d(2025, 10, 1),
                 period_end: fin,
                 status: VatReturnStatus::Filed,
+                settled: true,
             },
         }
     }

@@ -24,6 +24,9 @@ use kesh_db::errors::{DbError, ModificationBlocker, map_db_error};
 use kesh_db::repositories::imported_supplier_invoices;
 use kesh_db::repositories::journal_entries::{self, JournalEntryListQuery, ReversalBlockerHit};
 use kesh_db::repositories::vat_returns;
+/// Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
+/// annulée, réexportée pour la route du détail.
+pub use kesh_db::repositories::vat_returns::{PaireDeDecompteAnnulee, RoleDansLaPaire};
 
 /// Réexportés pour l'outil MCP de la 32-9a (C-32-9-25) : `src/mcp/` ne nomme
 /// pas `kesh_db::repositories`.
@@ -241,6 +244,11 @@ pub struct DetailEcriture {
     /// l'écriture de décompte (`settlement_entry_id`), `None` sinon. Le serveur
     /// MCP ne l'expose pas.
     pub decompte_tva: Option<ReferenceDeDecompte>,
+    /// Story tva4b-6 (revue de code P1, M1) — le décompte dont elle est
+    /// l'écriture de décompte **annulée** ou la **contre-passation** de
+    /// celle-ci (historique des annulations), `None` sinon. Le serveur MCP ne
+    /// l'expose pas.
+    pub paire_decompte_annulee: Option<PaireDeDecompteAnnulee>,
 }
 
 /// Le détail de l'écriture `id` de la société du contexte.
@@ -280,6 +288,10 @@ pub async fn detail(
         imported_supplier_invoices::find_source_document_of_entry(&mut *tx, company.id, id).await?;
     // Story tva4b-6 (AC-8) — le décompte qu'elle solde, dans le même instantané.
     let decompte_tva = vat_returns::find_settlement_ref_of_entry(&mut *tx, company.id, id).await?;
+    // Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
+    // annulée, dans le même instantané.
+    let paire_decompte_annulee =
+        vat_returns::find_cancelled_settlement_pair_of_entry(&mut *tx, company.id, id).await?;
     tx.rollback().await.map_err(map_db_error)?;
 
     Ok(DetailEcriture {
@@ -290,6 +302,7 @@ pub async fn detail(
         permission: etat_modification.permission,
         piece_source,
         decompte_tva,
+        paire_decompte_annulee,
     })
 }
 
@@ -374,6 +387,9 @@ mod tests {
             ),
             // Story tva4b-6 (AC-8) — le décompte de l'écriture de décompte.
             ("vat_returns", "find_settlement_ref_of_entry"),
+            // Story tva4b-6 (revue de code P1, M1) — la paire d'une
+            // comptabilisation annulée.
+            ("vat_returns", "find_cancelled_settlement_pair_of_entry"),
         ] {
             let motif = format!("{module}::{lecteur}(");
             let appels: Vec<&str> = corps

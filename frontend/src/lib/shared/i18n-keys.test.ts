@@ -1701,7 +1701,11 @@ const ATTENDU = {
 	// (`error-vat-return-not-found`, `error-vat-settlement-account-missing`,
 	// `vat-returns-annual-title`, `journal-entries-reverse-blocked-vat-return`) + 4 en-têtes de
 	// colonne de la concordance réemployés par le bloc des écritures écartées.
-	sitesTotal: 5374,
+	// Revue de code P1 de tva4b-6 (2026-12-13) : **5380**, relevé par la garde (« expected 5380 to
+	// be 5374 ») — six clés neuves, un site chacune : la ligne au montant seul sans référence, le
+	// décompte non comptabilisé (phrase et lien) de la ligne et du panneau de paiement, la candidate
+	// incomplète.
+	sitesTotal: 5380,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

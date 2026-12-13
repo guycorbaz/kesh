@@ -878,6 +878,65 @@ where
     ligne.map(|l| l.lue()).transpose()
 }
 
+/// Story tva4b-6 (revue de code P1, M1) — le rôle d'une écriture dans la
+/// **paire** d'une comptabilisation annulée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoleDansLaPaire {
+    /// L'écriture de décompte annulée (`journal_entry_id` de l'historique).
+    Annulee,
+    /// Sa contre-passation (`reversal_entry_id` de l'historique).
+    ContrePassation,
+}
+
+/// Story tva4b-6 (revue de code P1, M1) — le décompte dont une écriture est
+/// l'écriture de décompte annulée ou sa contre-passation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaireDeDecompteAnnulee {
+    pub vat_return_id: i64,
+    pub role: RoleDansLaPaire,
+}
+
+/// Story tva4b-6 (revue de code P1, M1) — le décompte de TVA dont `entry_id`
+/// est l'écriture de décompte **annulée** ou sa **contre-passation**, lu dans
+/// l'historique des annulations (`vat_return_settlement_cancellations`, deux
+/// `UNIQUE`), filtré par `company_id` ; `None` si l'écriture n'y figure pas.
+/// Lecture ordinaire : une ligne d'historique ne se modifie ni ne se supprime.
+/// **Seule** requête de cette lecture : la garde des attributs (rang 5 bis de
+/// `line_attributes`, Story tva4b-1) et le détail d'une écriture
+/// (`vatSettlementCancelledOf`) la partagent.
+pub async fn find_cancelled_settlement_pair_of_entry<'e, E>(
+    executor: E,
+    company_id: i64,
+    entry_id: i64,
+) -> Result<Option<PaireDeDecompteAnnulee>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let ligne = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT vat_return_id, CAST(0 AS SIGNED) FROM vat_return_settlement_cancellations \
+         WHERE company_id = ? AND journal_entry_id = ? \
+         UNION ALL \
+         SELECT vat_return_id, CAST(1 AS SIGNED) FROM vat_return_settlement_cancellations \
+         WHERE company_id = ? AND reversal_entry_id = ? \
+         LIMIT 1",
+    )
+    .bind(company_id)
+    .bind(entry_id)
+    .bind(company_id)
+    .bind(entry_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)?;
+    Ok(ligne.map(|(vat_return_id, role)| PaireDeDecompteAnnulee {
+        vat_return_id,
+        role: if role == 0 {
+            RoleDansLaPaire::Annulee
+        } else {
+            RoleDansLaPaire::ContrePassation
+        },
+    }))
+}
+
 /// Pose la référence RF et le montant à payer d'un décompte déposé (Story
 /// tva4b-3, AC-8) : **seule** écriture de `rf_reference` et `amount_due`,
 /// appelée **après** [`lock_for_update_in_tx`]. Gardée par la version, un statut
