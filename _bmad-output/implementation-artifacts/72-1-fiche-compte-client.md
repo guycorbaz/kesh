@@ -88,11 +88,11 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   disparaît pas).
 - **D2 — Le prédicat « facture ouverte » s'écrit une fois, et tous ses sites sont inventoriés.** Une constante nouvelle de
   `kesh-db`, `OPEN_RECEIVABLE_INVOICE_SQL = "i.status = 'validated' AND i.paid_at IS NULL"`, vit **à un seul endroit** :
-  `crates/kesh-db/src/repositories/invoices.rs`, à côté de `INVOICE_TTC_DERIVED_SQL` et réexportée par `kesh-db` (elle ne
+  `crates/kesh-db/src/repositories/invoices.rs`, à côté de `INVOICE_TTC_DERIVED_SQL`, lue par le chemin `kesh_db::repositories::invoices::` sans réexportation (elle ne
   va **pas** dans `invoice_settlements.rs`, que l'epic déclare en lecture seule). Elle est lue par la balance âgée
   (`aged_receivables.rs:151`), par la liste des factures ouvertes du compte (D4) et par l'échéancier (`invoices.rs:1100`). **Inventaire
   clos** des sites qui récrivent le prédicat « ouverte » (sortie de `grep -rn "paid_at IS NULL" crates/*/src/*` au
-  `e52e621bb`, sept lignes, la balance âgée comprise ; `routes/reconciliation.rs:3286` parle déjà de « cinq sites »)
+  `e52e621bb`, sept lignes de code (treize avec les commentaires), la balance âgée comprise ; `routes/reconciliation.rs:3286` parle déjà de « cinq sites »)
   :
 
   | Site | Sort |
@@ -240,7 +240,7 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   `20260827000001_invoice_settlements.sql:67`, `20260627000001_credit_notes.sql:60`). *Migration breaking policy* : sans objet.
   Une route ajoutée est un ajout au contrat : **release `c`** (*Versions de l'API*).
 - **D18 — Fichiers de production touchés** : `kesh-db` (`repositories/invoices.rs` : la constante et `due_dates_summary` ;
-  `repositories/customer_accounts.rs`, neuf ; `repositories/mod.rs`, déclaration du dépôt, lignes 36-38) ; `kesh-report`
+  `repositories/customer_accounts.rs`, neuf ; `repositories/mod.rs`, déclaration du dépôt entre `credit_notes` (ligne 23) et `dunning_eligibility` (ligne 24)) ; `kesh-report`
   (`aged_receivables.rs` ; `lib.rs`, réexport de `generate_for_contact` à côté de `generate as generate_aged_receivables`,
   lignes 48-49) ; `kesh-api` (`services/comptes_clients.rs`, neuf ; `services/mod.rs` ; `routes/contacts.rs` ; `lib.rs`).
   `routes/mod.rs` n'est pas touché : le handler va dans `contacts.rs`, module existant. `AgedBucket` gagne
@@ -468,7 +468,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
     la part dépôt de l'AC 20 (l'ordre littéral F2, F3, F1, F5, F4) ; ce que le dépôt ne peut pas dire (les statuts,
     `totalToClaim`, l'isolement par jeton, calculés ou contrôlés au service) n'y est pas testé ;
   - `crates/kesh-api/tests/customer_account_e2e.rs` (nouveau, sur le modèle de `account_summary_e2e.rs`) : AC 2, **3 et 9
-    (qui reposent sur les statuts du service, L-2)**, 4, **6 (la route)**, 7, **8 (la route : confrontation à
+    (qui reposent sur les statuts du service, L-2)**, 4, **5 (volet rappel : un rappel envoyé à 23 h 30 UTC porte la date du jour suisse suivant, M17b)**, **6 (la route)**, 7, **8 (la route : confrontation à
     `GET /invoices/{id}`, Σ et `totalToClaim`)**, 10, 11, **12 (IDOR par jeton, M12)**, 13, 14, 15, 16, 19, 20 ;
   - `crates/kesh-api/tests/services_motif.rs` : le motif R7 du nouveau service (AC 13, 14) et l'ordre « contact d'abord »
     de l'AC 11 (table `invoices` renommée) ;
@@ -486,8 +486,8 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
   réexporté par `kesh-report/src/lib.rs` (lignes 48-49) ; `AgedBucket::zero()` lui-même n'est pas modifié
   (la mise à l'échelle des zéros est faite par le service, D14) ; doc-comments mis à jour ; **aucun** changement
   de comportement de `generate` (AC 17).
-- [ ] **T4 — `kesh-api`** : `services/comptes_clients.rs` (exigence, demande, assemblage ; `jour_suisse` pour les
-  rappels ; `is_invoice_overdue` pour les statuts ; `lecture.aujourd_hui()` lue dans le service, D5) ; `services/mod.rs` (déclaration, ligne de la table) ; handler dans
+- [ ] **T4 — `kesh-api`** : `services/comptes_clients.rs` (exigence, demande, assemblage ; `jour_suisse(sent_at)`, **calculé dans le service** à
+  l'assemblage de la chronologie, pour la date des rappels (D8) ; `is_invoice_overdue` pour les statuts ; `lecture.aujourd_hui()` lue dans le service, D5) ; `services/mod.rs` (déclaration, ligne de la table) ; handler dans
   `routes/contacts.rs` ; route dans `authenticated_routes` (`lib.rs`, à côté de `contacts/{id}/persons`, ligne 1345) ;
   `docs/api-external.md` (AC 18 : la section de la route et la ligne « Contacts » du tableau du § 7).
 - [ ] **T5 — Tests verts.** Les rouges de T1 verts ; gate ciblé : `cargo fmt --all -- --check`, `cargo clippy --workspace
@@ -527,7 +527,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 | M15 | Dans le tri Rust de la liste (D7), `imputation_order` remplacé par une comparaison sur `due_date` seule, ou le tri retiré (ordre de lecture SQL). Si le développement retient le repli SQL de D7, la mutation devient `INVOICE_EXIGIBILITY_DATE_SQL` remplacé par `COALESCE(i.due_date, i.date)`, déclarée au Dev Agent Record | AC 20 (l'ordre littéral change) |
 | M16 | `due_dates_summary` perd la constante et son `paid_at IS NULL` | AC 19 |
 | M17a | `asOf` lu au jour UTC de l'horloge au lieu de `lecture.aujourd_hui()` (jour suisse) | AC 16 |
-| M17b | La date d'un rappel prise par `sent_at.date()` (jour UTC) au lieu de `jour_suisse(sent_at.and_utc())` | AC 5 (rappel de 23 h 30 UTC) |
+| M17b | La date d'un rappel prise par `sent_at.date()` (jour UTC) au lieu de `jour_suisse(sent_at.and_utc())` | AC 5, à la route (`customer_account_e2e.rs`, rappel de 23 h 30 UTC) |
 | M18 | La lecture du contact déplacée après celle des factures | AC 11 (`services_motif.rs`, table `invoices` renommée) |
 
 *Équivalentes possibles à constater (à lire, non à supposer)* : l'ordre d'identifiant à égalité complète (identifiants
@@ -758,3 +758,4 @@ R-M9**, pour ne pas se confondre avec les mutations M1 à M18 :
 ### Completion Notes List
 
 ### File List
+- 2026-12-13 — **Validation P3 ciblée Haiku : 0/0/1/3**, sur le seul commit `8e4b00327`. MEDIUM-1 : M17b n'avait pas de test ; corrigé par l'orchestrateur, avec l'AC 5 (volet rappel) ajouté à `customer_account_e2e.rs` et le calcul de `jour_suisse` fixé dans le service (T4, D8). LOW-1 : ancre de `repositories/mod.rs` corrigée. LOW-2 : « sept lignes de code, treize avec les commentaires ». LOW-3 : pas de réexportation, le chemin `kesh_db::repositories::invoices::` est écrit. La passe a aussi signalé que la remédiation de P2 changeait une règle métier (`daysOverdue` à `null` pour `feesDue`) : une passe ciblée ne suffit pas, et la **P4 est complète** (Opus). Rapport : `kesh-gate-logs/s721/validation-P3.md`.
