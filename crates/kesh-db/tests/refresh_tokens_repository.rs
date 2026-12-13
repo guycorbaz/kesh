@@ -553,7 +553,7 @@ async fn set_idle_deadline_refuse_ligne_marquee(pool: MySqlPool) {
 }
 
 /// Story 2067a (S7, T-3b, M18) — la lecture du battement : par jeton **et** par
-/// `user_id`, échéance jugée à l'horloge de l'application. Ligne vivante ⇒ rendue ;
+/// `user_id`, échéance jugée à l'horloge du serveur. Ligne vivante ⇒ rendue ;
 /// révoquée, échue (à `now`) ou d'un autre utilisateur ⇒ `None`.
 #[sqlx::test(migrations = "./test-schema")]
 async fn find_active_for_user_juge_a_l_horloge_de_l_application(pool: MySqlPool) {
@@ -577,7 +577,7 @@ async fn find_active_for_user_juge_a_l_horloge_de_l_application(pool: MySqlPool)
             .unwrap()
             .is_none()
     );
-    // Échue à l'horloge de l'application (la base, elle, la croit encore vivante).
+    // Échue à l'horloge du serveur (la base, elle, la croit encore vivante).
     let apres = futur + ChronoDuration::seconds(1);
     assert!(
         refresh_tokens::find_active_for_user_by_token(&pool, &tok, u1, apres)

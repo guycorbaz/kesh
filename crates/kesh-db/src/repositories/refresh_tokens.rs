@@ -64,7 +64,7 @@ const FIND_BY_TOKEN_INCLUDE_REVOKED_SQL: &str = "SELECT id, user_id, token, expi
      FROM refresh_tokens WHERE token = ?";
 
 /// Story 2067a (S7) — la ligne du cookie d'un battement : par jeton **et** par
-/// `user_id`, non révoquée, non échue à `now` (horloge de l'application, jamais
+/// `user_id`, non révoquée, non échue à `now` (horloge du serveur, jamais
 /// `NOW(3)`).
 const FIND_ACTIVE_FOR_USER_BY_TOKEN_SQL: &str = "SELECT id, user_id, token, expires_at, created_at, revoked_at, revoked_reason, remember_device \
      FROM refresh_tokens \
@@ -144,7 +144,7 @@ pub async fn find_active_by_token(
 }
 
 /// Story 2067a (S7) — la ligne vivante du cookie d'un battement : filtrée par
-/// `user_id`, jugée à `now` (horloge de l'application). Une ligne d'un autre
+/// `user_id`, jugée à `now` (horloge du serveur). Une ligne d'un autre
 /// utilisateur, révoquée ou échue se rend comme absente.
 pub async fn find_active_for_user_by_token(
     pool: &MySqlPool,
@@ -293,7 +293,7 @@ pub async fn revoke_all_for_user_counting_live(
 /// (battement d'activité, `POST /api/v1/auth/activity`).
 ///
 /// Une requête, une écriture : la ligne doit porter ce `token`, appartenir à
-/// `user_id`, n'être ni révoquée ni échue à `now` (horloge de l'application,
+/// `user_id`, n'être ni révoquée ni échue à `now` (horloge du serveur,
 /// jamais `NOW(3)`). Rend `false` si aucune ligne ne convient (cookie absent
 /// ou d'un autre utilisateur, ligne révoquée ou expirée) — l'appelant rend 401.
 ///
@@ -378,8 +378,8 @@ pub async fn revoke_all_in_tx(
 /// `"admin_disable"`, la distinction étant portée par l'audit
 /// `admin.remember_device_disabled`).
 ///
-/// Rend le nombre de sessions **vivantes** fermées (`expires_at > now`, horloge de
-/// l'application) : une ligne échue mais non révoquée est révoquée aussi, sans
+/// Rend le nombre de sessions **vivantes** fermées (`expires_at > now`, horloge du
+/// serveur) : une ligne échue mais non révoquée est révoquée aussi, sans
 /// entrer dans le compte (comme [`revoke_all_for_user_counting_live`]).
 pub async fn revoke_remembered_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,

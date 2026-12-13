@@ -978,8 +978,9 @@ async fn activity_with(
     // Story 2067a (S7) — une session « rester connecté » n'est jamais écrite par
     // le battement : la décision se lit sur la **ligne** du cookie (par jeton et
     // par `user_id`, jugée à l'horloge du serveur, `Utc::now`, comme les
-    // échéances de session), non sur la revendication du jeton. Ligne marquée vivante ⇒ aucune écriture, 200 avec le temps
-    // restant jusqu'à l'échéance absolue, jeton non réémis. Ligne absente,
+    // échéances de session), non sur la revendication du jeton. Ligne marquée
+    // vivante ⇒ aucune écriture, 200 avec le temps restant jusqu'à l'échéance
+    // absolue, jeton non réémis. Ligne absente,
     // révoquée, échue ou d'un autre utilisateur ⇒ on retombe sur l'écriture
     // ordinaire, qui rend 401 comme avant.
     if let Some(row) = refresh_tokens::find_active_for_user_by_token(
