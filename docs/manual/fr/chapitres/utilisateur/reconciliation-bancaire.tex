@@ -17,6 +17,8 @@ La réconciliation consiste à passer en comptabilité les transactions bancaire
 
 \textbf{Un lot de paiement en cours sur ce compte.} Si une facture fournisseur validée du montant \textbf{exact} du débit figure dans un lot de paiement \textbf{en cours} (fichier généré, non confirmé) sur le compte bancaire de la transaction, la ligne ne propose \textbf{rien} --- ni facture, ni règle --- et dit pourquoi, en nommant la facture, par son numéro interne, et le lot~: ce débit est peut-être le paiement de ce lot, et accepter une autre facture du même montant (la mensualité suivante, typiquement) réglerait deux fois la même dépense. Si le débit est bien le paiement du lot, \textbf{annulez le lot} --- un administrateur l'annule en déclarant que son débit figure sur votre relevé, si son fichier a été téléchargé (\S\ref{sec:lot-telecharge})~: la facture sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle (\S\ref{sec:ecriture-manuelle}). Si vous \textbf{confirmez} plutôt le lot, la confirmation enregistre un paiement par facture~: un lot d'\textbf{une} facture produit un paiement égal au débit, qui se rattache ensuite à lui (\S\ref{sec:rattacher-reglement})~; un lot de \textbf{plusieurs} factures débité par la banque en une seule ligne ne s'y rattache pas --- aucun paiement n'égale la somme --- et la transaction resterait en attente (issue \#1236~; voir l'encadré «~Dépense déjà réglée~» ci-dessous). Un lot \textbf{oublié} --- fichier généré que vous n'avez jamais déposé à la banque --- retient ainsi, tant qu'il reste en cours, tout débit de ce montant sur ce compte, sans limite de date~: annulez-le s'il n'a pas été téléchargé~; sinon, un administrateur libère ses factures ou l'annule (\S\ref{sec:paiements-fournisseurs}, \S\ref{sec:lot-telecharge}).
 
+\paragraph{Le paiement d'un décompte de TVA.}\label{sec:matching-tva} \emph{(Depuis la version qui introduit la comptabilisation des décomptes.)} Le paiement d'un décompte de TVA \textbf{déposé} (\S\ref{sec:depot-tva}) passe par la réconciliation ordinaire~: Kesh le \textbf{propose}, il ne le rapproche jamais d'office. Un décompte est proposé quand sa \textbf{référence RF} et son \textbf{montant} ont été confirmés (\S\ref{sec:decompte-tva-payer}) et que son paiement n'est pas encore rapproché~; un brouillon ou un décompte sans montant confirmé (ou à montant nul) n'est jamais proposé. Le \textbf{sens} est une certitude~: un montant à payer à l'AFC n'est proposé que contre un \textbf{débit}, un montant à recevoir que contre un \textbf{crédit}. La proposition se note sur deux critères~: la \textbf{référence RF} confirmée retrouvée dans la référence, l'identifiant ou le texte de la transaction (60\,\%), et le \textbf{montant} égal au montant confirmé (40\,\%). La ligne porte la pastille \emph{TVA}, dit «~Paiement du décompte TVA \emph{période}~» (ou «~Remboursement du décompte TVA \emph{période}~»), la période étant un lien vers le décompte, puis le montant confirmé et la référence RF. Sans référence retrouvée, la proposition au \textbf{montant seul} (score~0,40) le dit en toutes lettres~; avec la référence mais un autre montant (un paiement partiel, ou un montant arrondi), la ligne \textbf{signale l'écart} dans son sens --- «~Le montant de la transaction dépasse de \ldots~» ou «~est inférieur de \ldots~» --- sans rien bloquer. \emph{Accepter} passe l'écriture \textbf{banque ↔ compte de décompte TVA}, au montant de la transaction, datée de la date de valeur, et marque le décompte \emph{Payé} (\emph{Reçu} pour un remboursement)~; un écart reste au compte de décompte, où il se voit, et le bilan sous le compteur le rappelle («~Décompte TVA \emph{période}~: paiement rapproché.~»). Comptabilisez le décompte (\S\ref{sec:decompte-tva-comptabiliser}) pour que ce compte se solde. Un décompte ne se paie qu'une fois~: un second paiement est refusé, avec le motif dans les \emph{Échecs partiels}. Le rapprochement s'annule comme les autres (\S\ref{sec:annuler-rapprochement}).
+
 Chaque candidate reçoit un score, somme de trois critères :
 
 \begin{itemize}
@@ -299,6 +301,11 @@ Avant de confirmer, Kesh dit ce qui va se passer. À la confirmation~:
           \textbf{paiement est retiré}~: la facture redevient \emph{validée}, à payer, et
           revient parmi les propositions de son débit. Il en va de même d'une transaction
           rattachée au paiement saisi depuis la fiche d'une facture fournisseur, ou par un lot~;
+    \item si le rapprochement avait payé (ou reçu en remboursement) un \textbf{décompte de TVA}
+          (\S\ref{sec:matching-tva}), son \textbf{paiement est retiré}~: le décompte redevient
+          à payer (ou en attente de remboursement), sa référence RF et son montant redeviennent
+          modifiables, et il revient parmi les propositions~; la confirmation et le message
+          final nomment le décompte et sa période~;
     \item une transaction rattachée à une \textbf{écriture saisie au journal} voit cette
           écriture \textbf{contre-passée}~: le rattachement ne se défait pas sans elle~;
     \item la transaction redevient \textbf{à rapprocher}, et réapparaît dans la réconciliation,
@@ -306,7 +313,8 @@ Avant de confirmer, Kesh dit ce qui va se passer. À la confirmation~:
 \end{itemize}
 
 \keshAttention\ L'écriture inverse change les \textbf{soldes de la période} de l'écriture. Pour un
-règlement de facture client, un paiement de facture fournisseur ou un règlement groupé, c'est
+règlement de facture client, un paiement de facture fournisseur, un règlement groupé ou le
+paiement d'un décompte de TVA, c'est
 tout~: ils ne portent aucune ligne de TVA, et aucun décompte de TVA ne change. Pour une
 \textbf{écriture propre} (éclatement, règle, rapprochement manuel, écriture saisie au journal),
 le décompte de TVA de la période ne change que si l'écriture porte des lignes codées de TVA
