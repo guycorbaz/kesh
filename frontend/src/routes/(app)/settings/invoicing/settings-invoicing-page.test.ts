@@ -795,7 +795,9 @@ describe('Administration → Facturation — seuil du compte d’arrondi', () =>
 			settings({ differenceRoundingThreshold: '0.10', version: 4 }),
 		);
 		const { input, container } = await ouvrir();
-		await fireEvent.input(input, { target: { value: '0.10' } });
+		// Saisie « 0,10 », valeur rendue « 0.10 » : le champ prend la forme du serveur
+		// (affectation de `roundingThreshold` après l'enregistrement, mutation M14).
+		await fireEvent.input(input, { target: { value: '0,10' } });
 		await fireEvent.submit(container.querySelector('form')!);
 		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
 		await waitFor(() => expect(input.value).toBe('0.10'));

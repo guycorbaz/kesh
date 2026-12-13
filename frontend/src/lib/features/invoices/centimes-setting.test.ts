@@ -30,7 +30,9 @@ describe('readCentimesSetting — seuil du compte d’arrondi (borne 1)', () => 
 		['0.005', 'scale'],
 		['1.250', 'ambiguous'],
 		['abc', 'unreadable'],
-		['-0.01', 'unreadable'],
+		['-0.01', 'range'],
+		['-0,05', 'range'],
+		['-abc', 'unreadable'],
 		['', 'empty'],
 	])('refuse %s (%s)', (raw, problem) => {
 		expect(readCentimesSetting(raw, ROUNDING_THRESHOLD_CEILING)).toEqual({ ok: false, problem });

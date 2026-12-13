@@ -283,9 +283,7 @@ async fn the_threshold_bounds(pool: MySqlPool) {
         assert_eq!(resp["error"]["code"], "VALIDATION_ERROR", "{bad}");
         let message = resp["error"]["message"].as_str().unwrap();
         assert!(
-            message.contains("Seuil du compte d'arrondi")
-                && message.contains("0")
-                && message.contains("1.00"),
+            message.contains("Seuil du compte d'arrondi") && message.contains("entre 0 et 1.00"),
             "{bad} : le refus nomme le champ et les bornes : {resp}"
         );
     }
