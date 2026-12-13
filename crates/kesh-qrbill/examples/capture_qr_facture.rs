@@ -15,6 +15,8 @@
 //! (`49-1b-*.pdf`) — commentaire entre deux lignes, sur plusieurs paragraphes, long et
 //! coupé, sur un avoir, titre de section (rendu comme un commentaire jusqu'à la 49-3) — et,
 //! en témoin, une facture de lignes chiffrées seulement.
+//!
+//! fix-1374 (#1374) : les pièces de plusieurs pages, en français (`1374-*.pdf`).
 
 use std::path::PathBuf;
 
@@ -22,7 +24,7 @@ use chrono::NaiveDate;
 use kesh_qrbill::validation::build_qrr;
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillI18n, Reference, generate_credit_note_pdf_with_date,
+    QrBillData, QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
     generate_qr_bill_pdf_with_date,
 };
 use printpdf::OffsetDateTime;
@@ -351,6 +353,104 @@ fn pieces_49_1b() -> Vec<(&'static str, bool, InvoicePdfData)> {
     ]
 }
 
+/// `n` lignes chiffrées « Prestation i » au taux donné (centièmes), de prix croissants.
+fn prestations_1374(n: i64, taux: i64) -> Vec<InvoiceLinePdf> {
+    (1..=n)
+        .map(|i| {
+            ligne_49(
+                LinePdfKind::Priced,
+                &format!("Prestation {i}"),
+                1,
+                1_000 + 100 * i,
+                taux,
+            )
+        })
+        .collect()
+}
+
+/// Un commentaire de `k` lignes de texte.
+fn commentaire_1374(k: usize) -> InvoiceLinePdf {
+    let texte = (1..=k)
+        .map(|i| format!("Note de chantier, paragraphe {i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    ligne_49(LinePdfKind::Comment, &texte, 0, 0, 0)
+}
+
+/// Les pièces de la recette visuelle de fix-1374 (#1374) : `(nom, avoir ?, corps)`. Factures
+/// de deux et trois pages, section de paiement seule en dernière page (cas (B)), bloc de fin
+/// seul avec la section (cas (C)), rappel de deux pages, avoir de plusieurs pages, commentaire
+/// déplacé entier, page 1 qui reporte 0.00.
+fn pieces_fix_1374() -> Vec<(&'static str, bool, InvoicePdfData)> {
+    let rappel = |mut f: InvoicePdfData| {
+        f.reminder = Some(ReminderPdf {
+            amount_settled: Decimal::new(10_000, 2),
+            amount_due: f.total - Decimal::new(10_000, 2),
+            fees: Decimal::new(2_000, 2),
+        });
+        f
+    };
+    let mut commentaire_deplace = prestations_1374(22, 810);
+    commentaire_deplace.insert(20, commentaire_1374(10));
+    let mut report_nul = vec![commentaire_1374(30)];
+    report_nul.extend(prestations_1374(3, 810));
+    let mut trois_taux = prestations_1374(27, 810);
+    for (i, l) in trois_taux.iter_mut().enumerate() {
+        l.vat_rate = [
+            Decimal::new(810, 2),
+            Decimal::new(260, 2),
+            Decimal::new(380, 2),
+        ][i % 3];
+    }
+    let mut avoir = facture_49("AV-2026-0074", prestations_1374(60, 810));
+    avoir.origin_reference = Some("F-2026-0174".into());
+    avoir.due_date = None;
+    avoir.payment_terms = None;
+    vec![
+        (
+            "1374-deux-pages",
+            false,
+            facture_49("F-2026-0170", prestations_1374(35, 810)),
+        ),
+        (
+            "1374-trois-pages",
+            false,
+            facture_49("F-2026-0171", prestations_1374(80, 810)),
+        ),
+        (
+            "1374-cas-b-sans-tva-15-lignes",
+            false,
+            facture_49("F-2026-0172", prestations_1374(15, 0)),
+        ),
+        (
+            "1374-cas-b-avec-tva-8-lignes",
+            false,
+            facture_49("F-2026-0173", prestations_1374(8, 810)),
+        ),
+        (
+            "1374-cas-c-rappel-trois-taux",
+            false,
+            rappel(facture_49("F-2026-0175", trois_taux)),
+        ),
+        (
+            "1374-rappel-deux-pages",
+            false,
+            rappel(facture_49("F-2026-0176", prestations_1374(40, 810))),
+        ),
+        ("1374-avoir-plusieurs-pages", true, avoir),
+        (
+            "1374-commentaire-deplace",
+            false,
+            facture_49("F-2026-0177", commentaire_deplace),
+        ),
+        (
+            "1374-page-1-reporte-zero",
+            false,
+            facture_49("F-2026-0178", report_nul),
+        ),
+    ]
+}
+
 fn main() {
     let dossier: PathBuf = std::env::args_os()
         .nth(1)
@@ -366,12 +466,17 @@ fn main() {
         .entries
         .insert("invoice-pdf-number", "N° d'avoir".into());
     let base = fixtures().remove(0).donnees;
-    for (nom, est_avoir, corps) in pieces_49_1b() {
+    for (nom, est_avoir, corps) in pieces_49_1b().into_iter().chain(pieces_fix_1374()) {
         let pdf = if est_avoir {
             generate_credit_note_pdf_with_date(&corps, &fr_avoir, date)
         } else {
+            // Un rappel se paie de son reste dû et de ses frais.
+            let montant = corps
+                .reminder
+                .as_ref()
+                .map_or(corps.total, |r| r.amount_due + r.fees);
             let donnees = QrBillData {
-                amount: Some(corps.total.round_dp(2)),
+                amount: Some(montant.round_dp(2)),
                 unstructured_message: Some(format!("Facture {}", corps.invoice_number)),
                 ..base.clone()
             };
