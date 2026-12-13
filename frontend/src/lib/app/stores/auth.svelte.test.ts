@@ -607,7 +607,8 @@ describe('authState — message du canal (Story 2067b)', () => {
 			expect(neuf.rememberDevice).toBe(true);
 			const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
 			for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change' } });
-			await vi.waitFor(() => expect(neuf.currentUser).toBeNull());
+			await vi.waitFor(() => expect(neuf.rememberDevice).toBe(false));
+			expect(neuf.currentUser).toBeNull();
 			expect(neuf.rememberDevice).toBe(false);
 		}
 	});
