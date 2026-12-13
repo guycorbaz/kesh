@@ -113,6 +113,9 @@ Après la mise à jour, faites désigner le compte de produit des frais de rappe
 \paragraph{Version 0.23.0.}
 Le titre du PDF d'un rapport par compte analytique garde en entier le nom du rapport et le code du compte (\S\ref{sec:analytique-rapports}).
 
+\paragraph{Version 0.22.0.}
+Le bouton \emph{Envoyer un e-mail d'essai} de \emph{Paramètres} vérifie la configuration de l'envoi avant le premier envoi réel. Il dit si l'e-mail a été remis au serveur d'envoi, ou pourquoi il ne l'a pas été (manuel d'administration, chapitre \emph{Premier démarrage}).
+
 \paragraph{Version 0.20.0.}
 Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
 L'export des réglages de facturation écrit le plafond du règlement groupé à quatre décimales, tel que la base le garde.
@@ -135,10 +138,6 @@ La mise en place n'est plus refusée quand vous avez ouvert le journal, les comp
 Elle ne désigne plus comme compte débiteurs ou créanciers un compte lié à un compte bancaire.
 Les dates du journal d'audit filtrent des jours de Zurich, à l'écran comme à l'export. Avant cette version, elles filtraient des jours UTC~: une opération faite entre minuit et une heure du matin (deux en été) paraissait à la veille.
 Un solde du reste en escompte ou en perte qui corrige de la TVA refuse un compte de TVA due qui n'est plus un passif.
-
-\paragraph{Version 0.17.8.}
-Quand une clé API annule un règlement ou un solde, le journal d'audit ajoute «~(clé API)~» au nom de l'auteur (\S\ref{sec:tracabilite-auteur}).
-Cela vaut pour une facture client et pour le paiement d'une facture fournisseur. Les entrées d'avant cette version ne portent pas cette marque.
 
 \subsection{Raccourcis clavier}
 
