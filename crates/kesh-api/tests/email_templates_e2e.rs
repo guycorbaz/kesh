@@ -766,7 +766,10 @@ async fn list_inherited_level_has_no_version_and_survives_generic_restore(pool: 
             .expect("entrée de la liste")
     };
     assert_eq!(find(0)["version"].as_i64(), Some(1));
-    assert!(find(1)["version"].is_null(), "niveau 1 hérité : version nulle");
+    assert!(
+        find(1)["version"].is_null(),
+        "niveau 1 hérité : version nulle"
+    );
     let stale_read = find(1)["version"].as_i64();
 
     let del = app
@@ -778,7 +781,14 @@ async fn list_inherited_level_has_no_version_and_survives_generic_restore(pool: 
         .unwrap();
     assert_eq!(del.status(), 204);
 
-    let put = put_template(&app, &token, 1, "Rappel 1 propre {invoiceNumber}", stale_read).await;
+    let put = put_template(
+        &app,
+        &token,
+        1,
+        "Rappel 1 propre {invoiceNumber}",
+        stale_read,
+    )
+    .await;
     assert_eq!(put.status(), 200);
 }
 
@@ -836,8 +846,14 @@ async fn optimistic_lock_stays_strict_for_own_and_inherited_levels(pool: MySqlPo
     // (c) Générique : version lue, mise à jour avec cette version.
     let g = get_template(&app, &token, 0).await;
     assert_eq!(g["version"].as_i64(), Some(1));
-    let up = put_template(&app, &token, 0, "Générique 2 {invoiceNumber}", g["version"].as_i64())
-        .await;
+    let up = put_template(
+        &app,
+        &token,
+        0,
+        "Générique 2 {invoiceNumber}",
+        g["version"].as_i64(),
+    )
+    .await;
     assert_eq!(up.status(), 200);
     let up_body: Value = up.json().await.unwrap();
     assert_eq!(up_body["version"].as_i64(), Some(2));
