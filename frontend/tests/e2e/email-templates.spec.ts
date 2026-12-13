@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { seedTestState, clearAuthStorage } from './helpers/test-state';
+import {
+	seedTestState,
+	clearAuthStorage,
+	authedApiContext,
+	disposeContextSafe,
+} from './helpers/test-state';
 
 /**
  * Tests E2E — Story 20-2 (Epic 20 #224) : section Admin « Modèles d'e-mail ».
@@ -236,5 +241,54 @@ test.describe('Modèles d\'e-mail — section Admin', () => {
 			.include('[data-testid="email-template-badge"]')
 			.analyze();
 		expect(results.violations).toEqual([]);
+	});
+
+	// #2082 — le Générique de la langue est personnalisé AVANT l'ouverture de l'écran :
+	// l'enregistrement d'un niveau sans modèle propre ne doit pas être refusé (409).
+	// Précondition posée par l'API après `login` et avant le `goto` : sans elle l'écran
+	// charge le modèle fourni du niveau 1 (version nulle) et ne passe pas par ce chemin.
+	test('Générique personnalisé : enregistrer Rappel 1 du premier coup, sans conflit de version (#2082)', async ({
+		page,
+	}) => {
+		await login(page);
+		const ctx = await authedApiContext(page);
+		const reminderFr = '/api/v1/admin/email-templates/invoice_reminder/FR';
+		const body = '{salutation}, montant dû {totalDue} (facture {invoiceNumber}). {companyName}';
+		try {
+			const generic = await ctx.put(`${reminderFr}?level=0`, {
+				data: { subject: 'Générique E2E {invoiceNumber}', body },
+			});
+			expect(generic.ok(), `Générique non posé: ${generic.status()}`).toBeTruthy();
+
+			await page.goto('/settings/email-templates');
+			await expect(page).toHaveURL(/\/settings\/email-templates/);
+
+			const subject = page.getByTestId('email-template-subject');
+			await page.getByTestId('email-template-type-invoice_reminder').click();
+			await page.getByTestId('email-template-level-1').click();
+			await expect(page.getByTestId('email-template-badge')).toHaveAttribute(
+				'data-variant',
+				'custom',
+			);
+			await expect(subject).toHaveValue('Générique E2E {invoiceNumber}');
+
+			await subject.fill('Rappel 1 propre E2E {invoiceNumber}');
+			await page.getByTestId('email-template-save-button').click();
+			await expect(page.getByText('Modèle enregistré')).toBeVisible();
+			await expect(page.getByText('Conflit de version')).toHaveCount(0);
+
+			// Rechargement : Rappel 1 porte l'objet saisi, Rappel 2 reste sur le Générique.
+			await page.reload();
+			await page.getByTestId('email-template-type-invoice_reminder').click();
+			await page.getByTestId('email-template-level-1').click();
+			await expect(subject).toHaveValue('Rappel 1 propre E2E {invoiceNumber}');
+			await page.getByTestId('email-template-level-2').click();
+			await expect(subject).toHaveValue('Générique E2E {invoiceNumber}');
+		} finally {
+			// Restaure les niveaux touchés (le niveau 1 d'abord, puis le Générique).
+			await ctx.delete(`${reminderFr}?level=1`);
+			await ctx.delete(`${reminderFr}?level=0`);
+			await disposeContextSafe(ctx);
+		}
 	});
 });
