@@ -311,8 +311,8 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
      celle d'une facture émise par **une autre installation de Kesh** peut désigner ici la facture de même numéro
      (mise en garde du manuel : vérifier la proposition, n'importer que les relevés de ses propres comptes) ; et une
      référence QR valide émise par **un autre logiciel de facturation** ne donne **aucun** point de référence, même si
-     elle contient le numéro de la facture (facture reprise d'un autre logiciel : cas rare écrit au manuel, non codé,
-     R1600) ;
+     elle contient le numéro de la facture (facture reprise d'un autre logiciel : cas rare écrit au manuel, R1600, sans code neuf ; le comportement est
+     celui de `matching.rs:100`, `ValidOther` → 0, déjà testé à `matching.rs:1127-1139`) ;
   8. **la note nulle** : une facture que la référence QR du paiement ne désigne pas, dont le montant diffère et sans
      contrepartie liée au client, a une note nulle : **elle n'est pas proposée** (« Une candidate dont le score vaut
      zéro n'est pas proposée », `reconciliation-bancaire.tex:30`) ; si elle l'était sur une page ouverte avant un
@@ -534,7 +534,7 @@ Journaux hors dépôt, `kesh-gate-logs/e72/` :
   puis `cargo fmt --check` et `cargo clippy --workspace --all-targets -- -D warnings` verts (`72-0-clippy2.log`), et
   les deux lib rejouées : `265 passed` (`M0-base.log`, puis `M99-apres-restauration.log`). `reconciliation_rules_e2e`
   et `reconciliation_group_e2e`, nommés par T4, **n'ont pas tourné** : ils vont au gate complet.
-- **T6.** 12 mutations sur 12 tuées, chacune restaurée par `git checkout --` puis `touch` (tableau :
+- **T6.** 13 mutations sur 13 tuées (M13 ajoutée par la remédiation de la revue P1), chacune restaurée par `git checkout --` puis `touch` (tableau :
   `72-0-mutations/SYNTHESE.md`). Remarque : sous M3, l'AC 11 rougit aussi (la QRR de relevé de la facture 11 la
   ferait passer en tête) ; ce test, déclaré « de documentation », discrimine donc plus que prévu.
 - **Manuel** : `make user`, puis `make fr`, dans une copie hors dépôt : quatre PDF générés, aucune référence
@@ -573,3 +573,11 @@ Journaux hors dépôt, `kesh-gate-logs/e72/` :
 - `_bmad-output/planning-artifacts/architecture.md`
 - `_bmad-output/implementation-artifacts/72-0-reference-qr-typee.md`
 - `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- 2026-12-13 — **Revue de code P3** (Haiku 5.5, ciblée sur `6435481b7`) : 0/0/1/3. M-1 : `M13-P1.diff` est une
+  reconstitution, non rejouable (`git apply --check` échoue : en-tête de hunk faux, aucune ligne de contexte) ; la preuve
+  du rouge est `M13-P1.log` (01:04, `what_is_not_a_valid_qrr_keeps_the_fallback_score` seul rouge, 122 verts), et la
+  restauration se constate à l'arbre propre. Corrigé par l'écrit : l'en-tête du `.diff` le dit, et l'entrée de P2
+  ci-dessus est à lire ainsi (« tracée » = journal du rouge, diff reconstitué). L-1 : T6 recompté à 13 sur 13. L-2 :
+  « non codé » remplacé (le comportement existe et est testé ; seule la phrase du manuel est neuve). L-3 : `read_qrr`
+  range sous `ValidOther` toute QRR valide non lisible comme QRR Kesh ; la phrase du manuel en dit le cas courant,
+  laissée telle quelle. Remédiation de texte par l'orchestrateur ; passe ciblée P4 à suivre (un MEDIUM appelle une passe).
