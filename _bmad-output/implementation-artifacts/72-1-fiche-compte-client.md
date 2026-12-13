@@ -1,6 +1,6 @@
 # Story 72-1-fiche-compte-client : la route du compte d'un client
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-13 (Opus 5.5), workflow `bmad-create-story`, sur `story/72-1-fiche-compte-client`, partie de
 `epic/72-comptes-clients` après la clôture de la 72-0 (`56873c34e`). Lecture seule, **aucune migration**, trois modules

@@ -1479,6 +1479,114 @@ async fn resume_compte_motif(pool: MySqlPool) {
     assert_eq!(lu.account_id, livres.compte());
 }
 
+/// Le client de [`poser_livres`] (sa facture de 108.10, validée et non réglée).
+async fn client_des_livres(pool: &MySqlPool, livres: &Livres) -> i64 {
+    sqlx::query_scalar("SELECT id FROM contacts WHERE company_id = ? AND name = ?")
+        .bind(livres.company_id())
+        .bind("Client Synthétique SA")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Story 72-1 (D12, AC 13, AC 14) — le compte d'un client, motif R7 : le canal
+/// MCP est refusé quelle que soit la portée, **avant** la lecture (un contact
+/// absent rend `Forbidden`, non `NotFound`) ; l'API le lit sur une `Lecture` en
+/// lecture seule, pour tous les rôles, sans trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_client_motif(pool: MySqlPool) {
+    use kesh_api::services::comptes_clients::{self, DemandeCompteClient};
+    let livres = poser_livres(&pool).await;
+    let client = client_des_livres(&pool, &livres).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(comptes_clients::EXIGENCE_COMPTE_CLIENT.portee_mcp, None);
+    assert_eq!(
+        comptes_clients::EXIGENCE_COMPTE_CLIENT.role_api,
+        Role::Consultation
+    );
+
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        for contact in [client, 999_999_999] {
+            let refuse = comptes_clients::compte(
+                &mcp(&livres, portees),
+                &lecture,
+                contact,
+                DemandeCompteClient::default(),
+            )
+            .await;
+            assert!(
+                matches!(refuse, Err(AppError::Forbidden)),
+                "canal MCP, portées {portees:?}, contact {contact} : {:?}",
+                refuse.err()
+            );
+        }
+    }
+
+    // Contrôle positif, sur la connexion en lecture seule, sans trace.
+    let avant: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for role in [Role::Consultation, Role::Comptable, Role::Admin] {
+        let lu = comptes_clients::compte(
+            &api(&livres, role),
+            &lecture,
+            client,
+            DemandeCompteClient::default(),
+        )
+        .await
+        .expect("lecture seule : aucune écriture ni verrou");
+        assert_eq!(lu.balance.total, dec!(108.10), "fixture opérante");
+        assert_eq!(lu.open_invoices.len(), 1);
+    }
+    let apres: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(apres, avant, "aucune trace d'audit");
+}
+
+/// Story 72-1 (AC 11) — le contact est lu **avant** toute autre lecture : la
+/// table des factures renommée, un contact absent rend `NotFound` (et non une
+/// erreur SQL) ; un contact présent, lui, atteint bien les factures (témoin).
+/// *Mutation M18.*
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_client_lit_le_contact_d_abord(pool: MySqlPool) {
+    use kesh_api::services::comptes_clients::{self, DemandeCompteClient};
+    let livres = poser_livres(&pool).await;
+    let client = client_des_livres(&pool, &livres).await;
+    sqlx::query("RENAME TABLE invoices TO invoices_absente")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let lecture = lecture_seule(&pool).await;
+    let acces = api(&livres, Role::Consultation);
+
+    let absent = comptes_clients::compte(
+        &acces,
+        &lecture,
+        999_999_999,
+        DemandeCompteClient::default(),
+    )
+    .await;
+    assert!(
+        matches!(
+            absent,
+            Err(AppError::Database(kesh_db::errors::DbError::NotFound))
+        ),
+        "contact absent : NotFound avant toute lecture de facture, reçu {:?}",
+        absent.err()
+    );
+    let present =
+        comptes_clients::compte(&acces, &lecture, client, DemandeCompteClient::default()).await;
+    assert!(
+        matches!(&present, Err(e) if !matches!(e, AppError::Database(kesh_db::errors::DbError::NotFound))),
+        "témoin : le compte d'un contact présent lit les factures, reçu {:?}",
+        present.as_ref().err()
+    );
+}
+
 /// AC8 (d) — les exports ne sont jamais servis au MCP, même avec toutes les
 /// portées.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
