@@ -2917,6 +2917,9 @@ settings-session-remember-help = From { $min } to { $max } days. A “stay signe
 settings-session-remember-days-invalid = Enter a whole number from { $min } to { $max } days.
 login-session-idle = Session closed after { $minutes } minutes of inactivity.
 login-session-idle-one = Session closed after 1 minute of inactivity.
+# Story 2067b (#2073) — the sign-in page checkbox.
+login-remember-device = Stay signed in on this device
+login-remember-device-hint = Only on a device that you alone use. The session ends after the maximum duration set by the administrator.
 # Story v0174-session-2 (0.17.4, #895) — the warning before the session closes.
 session-idle-warning-announce = Your session will soon be closed due to inactivity: click “Continue my session”.
 session-idle-warning-countdown = Closing in { $remaining }.

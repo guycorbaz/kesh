@@ -29,6 +29,12 @@ let _forgotPasswordEnabled = $state<boolean>(false);
 // « Envoyer par e-mail » reste grisé tant que /health n'a pas confirmé le SMTP.
 let _smtpConfigured = $state<boolean>(false);
 
+// Story 2067b (#2073) : même défaut `false` — la case « Rester connecté sur cet
+// appareil » de l'écran de connexion reste absente tant que /health n'a pas dit
+// que l'administrateur autorise la fonction. Même limite que ci-dessus : figé à la
+// valeur du démarrage hors d'un épisode dégradé (R1284 du manuel utilisateur).
+let _rememberDeviceEnabled = $state<boolean>(false);
+
 export const featureFlags = {
 	/** `true` si le backend expose le recovery self-service (KESH_FEATURE_FORGOT_PASSWORD). */
 	get forgotPasswordEnabled(): boolean {
@@ -51,6 +57,18 @@ export const featureFlags = {
 	setSmtpConfigured(value: unknown): void {
 		if (typeof value === 'boolean') {
 			_smtpConfigured = value;
+		}
+	},
+
+	/** `true` si l'administrateur autorise les sessions « rester connecté » (`/health`). */
+	get rememberDeviceEnabled(): boolean {
+		return _rememberDeviceEnabled;
+	},
+
+	/** Mémorise le flag renvoyé par `/health`. No-op si la valeur n'est pas un booléen. */
+	setRememberDeviceEnabled(value: unknown): void {
+		if (typeof value === 'boolean') {
+			_rememberDeviceEnabled = value;
 		}
 	},
 };

@@ -29,9 +29,17 @@
 	// abonnement à l'objet arrêterait puis redémarrerait le module. Les champs de
 	// transit sont lus sous `untrack`. Le nettoyage arrête le module quand
 	// l'identifiant devient nul, ou avant de le redémarrer pour un autre.
+	//
+	// Story 2067b (#2073, S21) — une session « rester connecté » échappe à la
+	// fermeture pour inactivité : le module ne démarre pas, et s'arrête si la
+	// marque devient vraie (connexion marquée dans un autre onglet, relue par
+	// `/me`) ; il redémarre si elle repasse à faux. La marque est lue HORS
+	// `untrack` (sinon un basculement n'arrêterait rien) ; un booléen inchangé ne
+	// relance pas l'effet, si bien qu'un renouvellement ne redémarre rien.
 	const sessionUserId = $derived(authState.currentUser?.userId ?? null);
+	const sessionRemembered = $derived(authState.rememberDevice);
 	$effect(() => {
-		if (sessionUserId === null) return;
+		if (sessionUserId === null || sessionRemembered) return;
 		untrack(() =>
 			sessionIdle.start({
 				idleTimeoutMinutes: authState.idleTimeoutMinutes,
@@ -83,8 +91,12 @@
 				version?: unknown;
 				forgotPasswordEnabled?: unknown;
 				smtpConfigured?: unknown;
+				rememberDeviceEnabled?: unknown;
 			};
 			appVersion.set(body.version);
+			// Story 2067b (#2073, S31) : la case « Rester connecté sur cet appareil »
+			// de l'écran de connexion (`false` dans la réponse 503 : case absente).
+			featureFlags.setRememberDeviceEnabled(body.rememberDeviceEnabled);
 			// Story 17-4d (DD-1/DC9) : flag recovery présent dans les 2 branches
 			// 200/503 — conditionne le lien « Mot de passe oublié ? » du login.
 			featureFlags.setForgotPasswordEnabled(body.forgotPasswordEnabled);

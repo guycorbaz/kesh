@@ -13,6 +13,9 @@
 
 	let username = $state('');
 	let password = $state('');
+	// Story 2067b (#2073) — « Rester connecté sur cet appareil » : décochée à chaque
+	// affichage de l'écran, jamais mémorisée (ni stockage, ni cookie).
+	let rememberDevice = $state(false);
 	let loading = $state(false);
 	let errorMessage = $state('');
 	let errorIcon = $state<'credentials' | 'rate' | 'network' | 'server' | 'session' | null>(null);
@@ -63,7 +66,14 @@
 				role: string;
 				idleTimeoutMinutes?: number;
 				idleExpiresIn?: number | null;
-			}>('/api/v1/auth/login', { username, password });
+				rememberDevice?: boolean;
+			}>('/api/v1/auth/login', {
+				username,
+				password,
+				// Story 2067b — une case masquée entre-temps (fonction coupée) ne
+				// demande rien ; le serveur l'ignorerait de toute façon.
+				rememberDevice: rememberDevice && featureFlags.rememberDeviceEnabled,
+			});
 			authState.login({
 				userId: String(data.userId),
 				username: data.username,
@@ -71,6 +81,10 @@
 				expiresIn: data.expiresIn,
 				idleTimeoutMinutes: data.idleTimeoutMinutes,
 				idleExpiresIn: data.idleExpiresIn,
+				// Story 2067b — la marque suit la RÉPONSE du serveur, non la case
+				// (fonction coupée : `false`). Passée brute : une réponse sans le
+				// champ laisse la clé `undefined`, que `authState` lit comme faux.
+				rememberDevice: data.rememberDevice,
 			});
 			await goto('/');
 		} catch (err) {
@@ -204,6 +218,35 @@
 					</a>
 				{/if}
 			</div>
+
+			<!-- Story 2067b (#2073) : la case, seulement si l'administrateur autorise la
+			     fonction (`rememberDeviceEnabled` de /health, défaut false). Libellé et
+			     phrase en repli français, comme le reste de /login (messages non chargés). -->
+			{#if featureFlags.rememberDeviceEnabled}
+				<div class="flex flex-col gap-1">
+					<label class="flex items-center gap-2 text-sm text-text" for="remember-device">
+						<input
+							id="remember-device"
+							type="checkbox"
+							class="h-4 w-4 rounded border-border"
+							bind:checked={rememberDevice}
+							aria-describedby="remember-device-hint"
+							data-testid="login-remember-device"
+						/>
+						{i18nMsg('login-remember-device', 'Rester connecté sur cet appareil')}
+					</label>
+					<p
+						id="remember-device-hint"
+						class="text-xs text-muted-foreground"
+						data-testid="login-remember-device-hint"
+					>
+						{i18nMsg(
+							'login-remember-device-hint',
+							"Seulement sur un appareil que vous êtes seul à utiliser. La session prend fin après la durée maximale réglée par l'administrateur.",
+						)}
+					</p>
+				</div>
+			{/if}
 
 			<Button
 				type="submit"

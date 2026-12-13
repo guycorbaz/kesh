@@ -1488,7 +1488,8 @@ const ATTENDU = {
 	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story 2067a : 4315 + 5 (l'interrupteur, la durée et son aide, de `SessionIdleSection`) = **4320**.
-	sitesTotal: 4320,
+	// Story 2067b (#2073) : 4320 + 2 (la case `login-remember-device` et sa phrase `login-remember-device-hint`, de `routes/login/+page.svelte`) = **4322**, relevé par la garde (`expected 4322 to be 4320`).
+	sitesTotal: 4322,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
