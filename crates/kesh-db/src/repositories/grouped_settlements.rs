@@ -3085,21 +3085,36 @@ mod tests {
 
     #[test]
     fn bounds_and_duplicates_are_refused_before_any_read() {
+        // 101-9b : une pièce seule n'est admise qu'avec un compte pour l'écart.
         assert_eq!(
-            check_bounds(GroupFamily::Client, &[1]),
+            check_bounds(GroupFamily::Client, &[1], None),
             Some(GroupRefusal::TooFew { count: 1 })
+        );
+        assert_eq!(check_bounds(GroupFamily::Client, &[1], Some(9)), None);
+        assert_eq!(check_bounds(GroupFamily::Supplier, &[1], Some(9)), None);
+        for compte in [None, Some(9)] {
+            assert_eq!(
+                check_bounds(GroupFamily::Client, &[], compte),
+                Some(GroupRefusal::TooFew { count: 0 })
+            );
+        }
+        assert_eq!(
+            check_bounds(GroupFamily::Supplier, &[4, 4], Some(9)),
+            Some(GroupRefusal::Duplicate {
+                document: GroupedDocument::SupplierInvoice(4)
+            })
         );
         let many: Vec<i64> = (1..=51).collect();
         assert_eq!(
-            check_bounds(GroupFamily::Client, &many),
+            check_bounds(GroupFamily::Client, &many, None),
             Some(GroupRefusal::TooMany { count: 51 })
         );
         assert_eq!(
-            check_bounds(GroupFamily::Supplier, &[3, 4, 3]),
+            check_bounds(GroupFamily::Supplier, &[3, 4, 3], None),
             Some(GroupRefusal::Duplicate {
                 document: GroupedDocument::SupplierInvoice(3)
             })
         );
-        assert_eq!(check_bounds(GroupFamily::Client, &[1, 2]), None);
+        assert_eq!(check_bounds(GroupFamily::Client, &[1, 2], None), None);
     }
 }

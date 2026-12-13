@@ -3687,3 +3687,143 @@ async fn s671_a_concurrent_fee_change_refuses_the_group(pool: MySqlPool) {
         assert_eq!(part_de_frais(&pool, a).await, Decimal::ZERO, "{cas}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Story 101-9b (#2050) — une facture seule, avec un compte pour l'écart
+// ---------------------------------------------------------------------------
+
+/// AC3, AC7, AC8 — une facture client seule, trop-perçue de 10.00 (plafond porté à
+/// 20.00), est réglée au compte de passif choisi ; sans compte, toujours refusée
+/// (`TooFew { count: 1 }`) ; liste vide : `TooFew { count: 0 }` ; la banque comme
+/// compte d'écart est refusée, rien d'écrit. Mutations M1, M2, M5.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_a_single_client_invoice_with_a_gap_account_is_settled(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    sqlx::query("UPDATE company_invoice_settings SET group_settlement_max_difference = 20 WHERE company_id = ?")
+        .bind(m.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let passif = m.s.accounts["2000"];
+    let a = facture(&pool, &m, "S-1", dec!(1000.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(1010.00), jour(6, 15)).await;
+
+    // Sans compte : refusé, quel que soit l'écart ; liste vide : count 0.
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        regler(&pool, &m, bt, &[a], None).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
+    assert_eq!(
+        regler(&pool, &m, bt, &[], None).await,
+        Err(GroupRefusal::TooFew { count: 0 })
+    );
+    assert_eq!(
+        regler(&pool, &m, bt, &[], Some(passif)).await,
+        Err(GroupRefusal::TooFew { count: 0 })
+    );
+    // Les refus du compte s'appliquent à une pièce.
+    assert_eq!(
+        regler(&pool, &m, bt, &[a], Some(m.bank_ledger)).await,
+        Err(GroupRefusal::DifferenceAccountIsBankLedger {
+            account_id: m.bank_ledger
+        })
+    );
+    assert!(matches!(
+        regler(&pool, &m, bt, &[a], Some(m.s.accounts["1100"])).await,
+        Err(GroupRefusal::ClaimAccount { .. })
+    ));
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+
+    let done = regler(&pool, &m, bt, &[a], Some(passif))
+        .await
+        .expect("une pièce réglée avec son écart");
+    assert_eq!(done.decomposition.gap, dec!(10.00));
+    assert_eq!(done.difference_account_id, Some(passif));
+    assert_eq!(
+        lignes(&pool, done.journal_entry_id).await,
+        vec![
+            (m.bank_ledger, dec!(1010.00), Decimal::ZERO),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(1000.00)),
+            (passif, Decimal::ZERO, dec!(10.00)),
+        ]
+    );
+    assert_eq!(reste(&pool, a).await, Decimal::ZERO);
+    let nb: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = ?")
+        .bind(a)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(nb, 1);
+}
+
+/// AC4 — une facture seule portant 10.00 de frais de rappel, payée 1 012.00 : 10.00
+/// au produit des frais, 2.00 au compte choisi ; et le cas `e = 0` (1 010.00) : les
+/// frais absorbent tout, le compte est ignoré.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_a_single_invoice_puts_reminder_fees_before_the_gap(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let passif = m.s.accounts["2000"];
+    for (k, (paye, ecart)) in [(dec!(1012.00), dec!(2.00)), (dec!(1010.00), dec!(0))]
+        .into_iter()
+        .enumerate()
+    {
+        let a = facture(&pool, &m, &format!("SF-{k}"), dec!(1000.00), jour(6, 1), None).await;
+        rappel(&pool, &m, a, 2, dec!(10.00)).await;
+        let bt = transaction(&pool, &m, paye, jour(6, 15)).await;
+        // Le compte « produit des frais » sert de compte requis à `e = 0`.
+        let compte = if ecart == Decimal::ZERO { fee_account } else { passif };
+        let done = regler(&pool, &m, bt, &[a], Some(compte))
+            .await
+            .unwrap_or_else(|r| panic!("{paye} : {r:?}"));
+        assert_eq!(done.fees, dec!(10.00));
+        assert_eq!(done.decomposition.gap, ecart);
+        let mut attendu = vec![
+            (m.bank_ledger, paye, Decimal::ZERO),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(1000.00)),
+            (fee_account, Decimal::ZERO, dec!(10.00)),
+        ];
+        if ecart > Decimal::ZERO {
+            attendu.push((passif, Decimal::ZERO, ecart));
+        }
+        assert_eq!(lignes(&pool, done.journal_entry_id).await, attendu);
+        assert_eq!(part_de_frais(&pool, a).await, dec!(10.00));
+    }
+}
+
+/// AC13 — une facture client déjà réglée par une pièce est refusée au second geste,
+/// rien d'écrit. Mutation M7.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_a_single_invoice_cannot_be_settled_twice(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let ecart = m.s.accounts["4000"];
+    let a = facture(&pool, &m, "D-1", dec!(100.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(102.00), jour(6, 15)).await;
+    regler(&pool, &m, bt, &[a], Some(ecart)).await.expect("premier");
+    let bt2 = transaction(&pool, &m, dec!(102.00), jour(6, 16)).await;
+    let avant = empreinte(&pool).await;
+    let refus = regler(&pool, &m, bt2, &[a], Some(ecart))
+        .await
+        .expect_err("déjà payée");
+    assert!(
+        matches!(
+            refus,
+            GroupRefusal::InvoiceNotEligible {
+                reason: kesh_db::repositories::grouped_settlements::IneligibleReason::AlreadyPaid,
+                ..
+            }
+        ),
+        "{refus:?}"
+    );
+    assert_eq!(empreinte(&pool).await, avant);
+    // `[a, a]` : doublon, même avec un compte.
+    assert_eq!(
+        regler(&pool, &m, bt2, &[a, a], Some(ecart)).await,
+        Err(GroupRefusal::Duplicate {
+            document: GroupedDocument::Invoice(a)
+        })
+    );
+}
