@@ -3896,6 +3896,7 @@ async fn s1019b_rem2_a_single_invoice_without_account_is_judged_after_the_decomp
 
     // (3) Sans écart ni frais : refusée comme avant.
     let bt3 = transaction(&pool, &m, dec!(1000.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
     assert_eq!(
         regler(&pool, &m, bt3, &[b], None).await,
         Err(GroupRefusal::TooFew { count: 1 })

@@ -297,7 +297,6 @@ export function effectiveDifferenceAccount(
 /** Ce qui retient *Enregistrer*, dans l'ordre où l'écran le dit. */
 export type SubmitBlock =
 	| 'too-few'
-	| 'fee-account'
 	| 'unreadable'
 	| 'rounding-not-configured'
 	| 'gap-too-large'
@@ -329,19 +328,15 @@ export interface SubmitInput {
 	treatment?: GapTreatment['kind'];
 	/** Story 101-9b — ce que `missingAccount` dit manquer pour la perte (réglages lus). */
 	lossMissing?: 'nature' | 'rounding' | null;
-	/**
-	 * Story 101-9b — le compte de produit des frais de rappel (envoyé pour une facture seule dont
-	 * les frais absorbent tout l'écart) : un identifiant, `null` non désigné, `undefined` illisible.
-	 */
-	feeIncomeAccountId?: number | null;
 }
 
 /**
  * Story 101-9b — **la seule définition** de la pièce seule dont les frais de rappel absorbent
- * tout l'écart (`e = 0`, `fees > 0`) : elle envoie le compte de produit des frais, que le dépôt
- * exige pour une pièce et que le serveur ignore à `e = 0`.
+ * tout l'écart (`e = 0`, `fees > 0`) : elle se règle sans compte, et aucun compte n'est envoyé
+ * (revue de code P2, H1, décision de Guy du 2026-12-13 ; le serveur l'admet sans compte et
+ * demande un compte si un écart réapparaît).
  */
-export function isFeesOnlyPiece(count: number, decomposition: Decomposition | null): boolean {
+function isFeesOnlyPiece(count: number, decomposition: Decomposition | null): boolean {
 	return (
 		count === 1 && decomposition !== null && decomposition.gap === 0n && decomposition.fees > 0n
 	);
@@ -369,10 +364,11 @@ export function enoughInvoices(
  * *Enregistrer* est actif (fiche, D3) : assez de factures (`enoughInvoices`) ; si `r ≠ 0`, un
  * compte d'arrondi désigné ; si `e ≠ 0`, `|e| ≤ maxDifference` et un compte choisi (ou, pour la
  * perte, les comptes de `missingAccount`). Avec `e = 0`, le plafond ne joue pas, même réglé à
- * 0.00, comme le serveur. Une cause n'en masque aucune autre (revue P1, A M-1, E-M1) ; une
- * facture seule qui n'a pas assez de raisons d'être réglée ici ne dit que `too-few` : l'écran
- * n'annonce alors aucun écart ; le compte de produit des frais, non désigné ou illisible, a sa
- * propre cause (`fee-account`), non la phrase « deux factures ».
+ * 0.00, comme le serveur. Une cause n'en masque aucune autre (revue P1, A M-1, E-M1), sauf
+ * deux cas où rien d'autre ne peut se calculer : une facture seule qui n'a pas assez de raisons
+ * d'être réglée ici ne dit que `too-few` (l'écran n'annonce alors aucun écart), et une
+ * décomposition illisible ne dit que `unreadable`. Le compte de produit des frais de rappel ne
+ * retient jamais *Enregistrer* : non désigné, le serveur refuse et l'écran le dit.
  */
 export function submitBlocks(input: SubmitInput): SubmitBlock[] {
 	const blocks: SubmitBlock[] = [];
@@ -381,11 +377,6 @@ export function submitBlocks(input: SubmitInput): SubmitBlock[] {
 	if (!enough) blocks.push('too-few');
 	if (input.count === 1 && !enough) return blocks;
 	if (dec === null) return [...blocks, 'unreadable'];
-	// Une facture seule dont les frais de rappel absorbent tout l'écart envoie le compte de
-	// produit des frais (exigé par le dépôt pour une pièce) : illisible ou non désigné, rien ne part.
-	if (isFeesOnlyPiece(input.count, dec) && typeof input.feeIncomeAccountId !== 'number') {
-		return [...blocks, 'fee-account'];
-	}
 	if (dec.rounding !== 0n && input.roundingDesignated === false) blocks.push('rounding-not-configured');
 	if (dec.gap !== 0n) {
 		const max = parseUnits(input.maxDifference);

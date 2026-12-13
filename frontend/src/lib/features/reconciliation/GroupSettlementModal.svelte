@@ -72,7 +72,6 @@
 		displayDue,
 		effectiveDifferenceAccount,
 		enoughInvoices as isEnoughInvoices,
-		isFeesOnlyPiece,
 		gapTreatment,
 		settleWithLoss,
 		type LossOutcome,
@@ -267,7 +266,6 @@
 			serverWantsAccount,
 			treatment: treatment.kind,
 			lossMissing,
-			feeIncomeAccountId: typeof feeIncomeAccountId === 'number' ? feeIncomeAccountId : null,
 		}),
 	);
 	/**
@@ -350,16 +348,6 @@
 							'Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.',
 						),
 					];
-				case 'fee-account':
-					// Non désigné (`null`) : l'avis des frais le dit déjà ; illisible : la lecture a échoué.
-					return feeIncomeAccountId === null
-						? []
-						: [
-								i18nMsg(
-									'reconciliation-group-block-unreadable',
-									'Kesh n’a pas pu lire un montant ou le plafond de l’écart : relancez la recherche.',
-								),
-							];
 				case 'loss-missing-bad-debt-account':
 					return [
 						i18nMsg(
@@ -891,16 +879,10 @@
 		}
 		const txId = proposal.bankTransactionId;
 		const ids = imputed.map((c) => c.id);
-		// Une facture seule dont les frais de rappel absorbent tout l'écart envoie le compte de
-		// produit des frais (exigé par le dépôt pour une pièce, ignoré à `e = 0`).
-		const feesOnlyAccount =
-			isFeesOnlyPiece(ids.length, decomposition)
-				? typeof feeIncomeAccountId === 'number'
-					? feeIncomeAccountId
-					: null
-				: null;
-		const sentAccountId =
-			decomposition.gap !== 0n || serverWantsAccount ? differenceAccountId : feesOnlyAccount;
+		// Écart nul : aucun compte n'est envoyé, même pour une facture seule dont les frais de
+		// rappel absorbent l'écart (revue de code P2, H1, décision de Guy du 2026-12-13) ; si un
+		// écart réapparaît au serveur, il demande un compte (`serverWantsAccount`).
+		const sentAccountId = decomposition.gap !== 0n || serverWantsAccount ? differenceAccountId : null;
 		const account = sentAccountId === null ? {} : { differenceAccountId: sentAccountId };
 		const body: AcceptProposalInput =
 			family === 'client'
