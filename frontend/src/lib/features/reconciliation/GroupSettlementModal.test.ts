@@ -1602,6 +1602,51 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 		]);
 	});
 
+	// Revue de code P3 (L1) : la course d'une pièce à frais seuls. L'écran n'envoie aucun compte ;
+	// entre-temps le rappel a été annulé ailleurs, le serveur refuse `difference_account_required`
+	// (écart 5.00) ; la fenêtre relit les restes dus, affiche le sélecteur, et le renvoi porte le
+	// compte choisi. (Aucun E2E Playwright ne couvre ce parcours : angle mort écrit à la fiche.)
+	it('L1 : pièce à frais seuls, refus difference_account_required → relecture, sélecteur, renvoi avec compte', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940, 3805, '0.05'));
+		const pool = [
+			{ ...(inv(12, '1000.0000') as Extract<GroupCandidate, { kind: 'invoice' }>), unpaidReminderFees: '10.00' },
+		];
+		serve(pool);
+		const { r } = monter(proposal('1005.00'), [...ACCOUNTS, FRAIS, PASSIF]);
+		await ajouter(r, 12);
+		await waitFor(() => expect(r.queryByTestId('group-fees')).not.toBeNull());
+		expect(submit(r).disabled).toBe(false);
+		expect(r.queryByTestId('group-account-section')).toBeNull();
+		// Le rappel est annulé ailleurs : la relecture ne rend plus de frais.
+		pool[0] = { ...pool[0], unpaidReminderFees: '0.00' };
+		mockApi.acceptProposals.mockResolvedValueOnce({
+			accepted: [],
+			failed: [
+				{
+					bankTransactionId: TX,
+					errorCode: 'RECONCILIATION_GROUP_INVALID',
+					details: { reason: 'difference_account_required', gap: '5.00' },
+				},
+			],
+		});
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-account-section');
+		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
+			{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12] },
+		]);
+		expect(submit(r).disabled).toBe(true);
+		await choisirCompte(r, '2030');
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		mockApi.acceptProposals.mockResolvedValueOnce({ accepted: [], failed: [] });
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(2));
+		expect(mockApi.acceptProposals.mock.calls[1][1][0]).toMatchObject({
+			type: 'invoice_group',
+			invoiceIds: [12],
+			differenceAccountId: expect.any(Number),
+		});
+	});
+
 	// Revue de code P2 (M1, M2) : réglages des rappels illisibles ou compte non désigné —
 	// *Enregistrer* reste actif, aucune phrase de blocage ; le refus du serveur reste le filet.
 	it('AC12 : frais de rappel, réglages des rappels illisibles ou compte non désigné → actif, aucun compte envoyé', async () => {
