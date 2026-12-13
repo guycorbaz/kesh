@@ -66,7 +66,7 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
 | Contact client | drapeaux `is_client` / `is_supplier` indépendants (un contact peut être les deux, ou aucun) ; `active` (archivé = `false`) | `crates/kesh-db/src/entities/contact.rs:181-182`, `:208` |
 | Lecture d'un contact scopé société | `contacts::find_by_id_in_company` ; absent ou d'une autre société → `NotFound` (404 sans fuite d'existence) | `crates/kesh-db/src/repositories/contacts.rs:351` ; `services/carnet.rs` (`detail`) |
 | Date du jour | `Lecture::aujourd_hui()` (Zurich, horloge de l'état) ; jour d'un instant enregistré : `kesh_core::horloge::jour_suisse` | `services/poignees.rs:62` ; `crates/kesh-core/src/horloge.rs:65` |
-| Motif de service | `acces.exiger(EXIGENCE)` en première instruction, `Lecture` seule, lecture **sans trace** rendue directement (R5) ; précédent : `rapports::resume_compte` (`Consultation` / jamais servi au MCP) | `services/mod.rs:34-90`, `services/rapports.rs:1153` |
+| Motif de service | `acces.exiger(EXIGENCE)` en première instruction, `Lecture` seule, lecture **sans trace** rendue directement (R5) ; précédent : `rapports::resume_compte` (`Consultation` / jamais servi au MCP) | `services/mod.rs:34-90`, `services/rapports.rs:1170` |
 
 ### Ce qui n'existe pas
 
@@ -86,34 +86,70 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   une tranche ou un total : **« pas de calcul parallèle »**. Un contact sans reste dû non nul n'a pas de ligne dans la balance
   âgée : `generate_for_contact` rend alors un `AgedBucket` **à zéro** (le compte d'un client à jour montre zéro, il ne
   disparaît pas).
-- **D2 — Le prédicat « facture ouverte » s'écrit une fois.** Une constante nouvelle de `kesh-db`
-  (`OPEN_RECEIVABLE_INVOICE_SQL = "i.status = 'validated' AND i.paid_at IS NULL"`, à côté de
-  `INVOICE_AMOUNT_DUE_DERIVED_SQL`) est lue par la balance âgée (ligne 151) **et** par la liste des factures ouvertes du
-  compte ; la modifier change les deux, et le test de concordance (AC 2) les confronte sur des montages qui la mettent à
-  l'épreuve (brouillon, annulée, payée, suspendue).
+- **D2 — Le prédicat « facture ouverte » s'écrit une fois, et tous ses sites sont inventoriés.** Une constante nouvelle de
+  `kesh-db`, `OPEN_RECEIVABLE_INVOICE_SQL = "i.status = 'validated' AND i.paid_at IS NULL"`, vit **à un seul endroit** :
+  `crates/kesh-db/src/repositories/invoices.rs`, à côté de `INVOICE_TTC_DERIVED_SQL` et réexportée par `kesh-db` (elle ne
+  va **pas** dans `invoice_settlements.rs`, que l'epic déclare en lecture seule). Elle est lue par la balance âgée
+  (`aged_receivables.rs:151`), par la liste des factures ouvertes du compte (D4) et par les sites ci-dessous. **Inventaire
+  clos** des sites qui récrivent le prédicat « ouverte » (sortie de `grep -rn "paid_at IS NULL" crates/*/src/*` au
+  `e52e621bb`, sept lignes, la balance âgée comprise ; `routes/reconciliation.rs:3286` parle déjà de « cinq sites »)
+  :
+
+  | Site | Sort |
+  |---|---|
+  | `aged_receivables.rs:151` (balance âgée) | **repris** par la constante (T3) |
+  | `invoices.rs:1100` (`due_dates_summary` : `unpaid_total`, `overdue_total` par client ; la 72-2 y met un lien vers le compte) | **repris** par la constante (T2), et confronté à la balance par l'AC 19 |
+  | `invoices.rs:439` (filtre « non payées » de la liste des factures) | **repris** par la constante (T2) |
+  | `invoices.rs:449` (filtre « en retard » de la liste) | **repris** : constante, puis `AND i.due_date < ?` (T2) |
+  | `dunning_eligibility.rs:101` (éligibilité au rappel : ajoute `dunning_paused_at IS NULL`, `due_date IS NOT NULL`) | **laissé en l'état** : prédicat d'un autre sujet (le rappel), conditions propres qui ne se composent pas avec la constante sans refonte ; hors des trois modules visés |
+  | `reconciliation.rs:797` (candidates du rapprochement : ajoute `journal_entry_id`, date, ancrage de paiement) | **laissé en l'état** : fichier de la 72-3 et de l'Epic 101, conflits de texte assurés ; il rend un reste dû par facture, non un solde par client |
+  | `reconciliation_group_candidates.rs:223` (candidates du règlement groupé : mêmes conditions) | **laissé en l'état** : même motif (Epic 101, #2050) |
+
+  Les trois sites laissés ne calculent aucun solde par client : aucun ne peut s'écarter du compte. Si l'un d'eux change un
+  jour de définition de « ouverte », la constante et un grep de `paid_at IS NULL` le diront ; **angle mort assumé**, non
+  codé. Les quatre sites repris sont tous dans `kesh-db` et `kesh-report`, déjà dans le périmètre : aucun module de plus.
 - **D3 — Le solde est une créance, les frais en sont à part.** `balance` = restes dus des factures validées non payées
   (R13 du cadrage : une écriture saisie à la main au compte débiteurs n'y figure pas, comme à la balance âgée). Les
   **frais de rappel non encaissés** sont **hors des livres** (D27 de #401) : ils se totalisent à part (`unpaidFees`) et
   s'ajoutent au **montant à réclamer** (`totalToClaim` = `balance.total + unpaidFees`), jamais au solde. Ils se lisent à
   la **même source** que la fiche de facture (`UNPAID_FEES_JOIN_SQL`, au centime), **sans second calcul ni copie**.
-- **D4 — Les frais d'une facture déjà payée comptent.** `openInvoices` porte les factures **validées** dont le reste dû
-  est non nul **ou** dont les frais non encaissés sont non nuls. Une facture payée dont des frais restent dus (« Payée,
-  frais de rappel dus ») y figure donc, au statut `feesDue`, avec un reste dû de 0 ; sans cela, le montant à réclamer
-  d'un client qui ne doit plus que des frais serait faux. *Question Q2 pour Guy* (recommandation : oui).
+- **D4 — Les frais d'une facture déjà payée comptent** (Q2, **acceptée par Guy le 2026-12-13**). `openInvoices` porte les
+  factures **validées** dont le reste dû est non nul **ou** dont les frais non encaissés sont non nuls. Une facture payée
+  dont des frais restent dus (« Payée, frais de rappel dus ») y figure donc, au statut `feesDue` ; sans cela, le montant
+  à réclamer d'un client qui ne doit plus que des frais serait faux. **`WHERE` exact de la liste** (la constante de D2
+  seule ne suffit pas, puisqu'une payée y figure) :
+  `i.company_id = ? AND i.contact_id = ? AND ( ({OPEN_RECEIVABLE_INVOICE_SQL} AND {INVOICE_AMOUNT_DUE_DERIVED_SQL} <> 0)
+  OR (i.status = 'validated' AND COALESCE(uf.unpaid_fees, 0) > 0) )`, sur les mêmes tables dérivées que la balance
+  (`amount_due_derived_joins()` et `UNPAID_FEES_JOIN_SQL`). **`amountDue` d'une ligne** : le reste dû **calculé** pour une
+  facture ouverte ; **forcé à `"0.0000"`** pour une facture payée (`paid_at` posé), quel que soit son reste dû calculé,
+  puisque la balance âgée l'ignore (sans cela, Σ `amountDue` s'écarterait de `balance.total`). Une facture payée
+  héritée, à reste dû non nul **et sans frais**, n'entre pas dans la liste (AC 3).
 - **D5 — La date du compte est celle du jour, jamais une date au choix.** Comme la balance âgée, la route lit
   `lecture.aujourd_hui()` (Zurich) ; **pas de paramètre `asOf`** : les règlements ne sont pas filtrés par date, un solde
-  « à une date passée » serait faux (Q8 de Guy, 2026-12-12 : pas de relevé antidaté). La réponse porte `asOf`. Le service
-  prend la date en paramètre interne (`fn compte(acces, lecture, contact_id, demande, as_of)`) pour que les tests la
-  fixent ; **la route ne l'expose pas**.
+  « à une date passée » serait faux (Q8 de Guy, 2026-12-12 : pas de relevé antidaté). La réponse porte `asOf`. **Le
+  service lit lui-même `lecture.aujourd_hui()`**, après avoir lu le contact, comme `rapports::balance_agee`
+  (`rapports.rs:991`) : la signature est `fn compte(acces, lecture, contact_id, demande)`, **sans paramètre `as_of`**. Les
+  tests fixent l'horloge de la `Lecture`, jamais un paramètre. *Motif : la date se lit une fois, dans le service ; un
+  paramètre `as_of` obligerait le handler à lire l'horloge, et le futur outil MCP (R1), qui appelle le service tel quel,
+  hériterait d'une porte vers un compte antidaté, que Q8 refuse.*
 - **D6 — Le statut d'une facture est dérivé côté serveur, en cinq valeurs.** `unpaid` (ouverte, aucun règlement, non
   échue), `overdue` (aucun règlement, échue), `partial` (réglée en partie, non échue), `partialOverdue` (réglée en partie
-  **et** échue, la décision Q6 du 2026-12-12), `feesDue` (payée, frais dus). « Réglée en partie » = règlements > 0 **et**
-  reste dû ≠ 0 ; « échue » = `is_invoice_overdue` (une seule définition Rust, `routes/invoices.rs:365`). `daysOverdue` =
+  **et** échue, la décision Q6 du 2026-12-12), `feesDue` (reste dû nul **et** frais dus : une payée qui porte des frais, ou
+  une ouverte à reste dû nul). « Réglée en partie » = règlements > 0 **et**
+  reste dû ≠ 0 ; « échue » = `is_invoice_overdue` (une seule définition Rust, `routes/invoices.rs:365`). **Angle mort
+  assumé** : le reste dû **négatif** hérité (trop-perçu d'avant la 0.12.1) reçoit le statut que la règle donne (`partial`
+  ou `partialOverdue`, puisque règlements > 0 et reste dû ≠ 0), qui peut surprendre ; cas rare qui ne fausse pas les
+  livres, écrit au manuel (M3), non codé. `daysOverdue` =
   `as_of − due_date` en jours (≥ 1) quand la facture est échue, `null` sinon (le « (n jours) » de Q6). Le frontend ne
   recalcule rien (même discipline que `isOverdue`, `invoice-helpers.ts:126-148`).
-- **D7 — Les factures ouvertes se lisent dans l'ordre d'imputation.** Échéance (à défaut la date de la facture), puis date,
-  puis identifiant : l'ordre que le rapprochement emploie (`imputation_order`, `reconciliation.rs:421-426`, art. 87 CO) ;
-  la 72-3 imputera dans cet ordre. T0 relit `invoice_exigibility_date` pour reprendre le même repli.
+- **D7 — Les factures ouvertes se lisent dans l'ordre d'imputation, par la fonction qui le définit.** Le dépôt **réemploie
+  `imputation_order`** (`reconciliation.rs:421-426`, art. 87 CO, générique sur `PayableDocument`) : la ligne de facture
+  ouverte implémente `PayableDocument` (`document_id`, `document_date`, `due_date`) et la liste se trie en Rust par
+  `imputation_order` ; à défaut, un tri SQL sur `INVOICE_EXIGIBILITY_DATE_SQL`. **Jamais un `COALESCE` recopié** : la date
+  d'exigibilité est `max(date, échéance)` (`invoice_exigibility_date`, `reconciliation.rs:336-338`), et non « l'échéance, à
+  défaut la date » ; les deux diffèrent pour une facture dont l'échéance précède la date (données d'avant #245). Puis date,
+  puis identifiant, comme la fonction. La 72-3 imputera dans le même ordre, par la même fonction : la liste du compte et
+  l'imputation ne peuvent pas diverger. Aucune règle recopiée : T0 **lit** la fonction, il ne la reprend pas.
 - **D8 — La chronologie : cinq natures, un solde courant.** Une ligne par pièce, du plus ancien au plus récent pour le
   calcul, rendue du plus récent au plus ancien par défaut (`order=desc`, `asc` admis) :
 
@@ -133,6 +169,14 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   `balance.total`, sauf donnée héritée incohérente (angle mort, § Hors périmètre). Une facture annulée par avoir
   contribue `+TTC` puis `−TTC` : zéro. Les brouillons et les factures `cancelled` **sans** avoir émis n'y figurent pas.
   Un rappel annulé (`cancelled_at`) n'y figure pas.
+  **Ce que la chronologie montre d'un règlement groupé ou d'un écart** (Q4, en attente de Guy ; la fiche suit la
+  recommandation) : une ligne de règlement porte la **part imputée à la facture**, c'est-à-dire, dans un règlement groupé
+  (`grouped_settlements.rs:880`, `amount: m.raw_due`), **le reste dû entier**, et non le montant effectivement viré. L'écart
+  (moins-payé, trop-perçu, arrondi) passe au compte choisi par une ligne d'écriture et **ne laisse aucune ligne
+  `invoice_settlements`** : la chronologie ne le montre pas. Le solde, lui, reste juste (il est celui de la balance
+  âgée). Aucun code : **écrit au manuel (M5)**. **Un règlement peut précéder sa facture** (la fenêtre du rapprochement
+  admet `F ≤ D + 1`, `reconciliation.rs`) : la chronologie le montre avant elle, avec un solde courant négatif ; cas rare
+  sans effet sur les livres, écrit au manuel (M5), non codé.
 - **D9 — Le calcul de la chronologie est une fonction pure.** `kesh-db` expose `build_chronology(rows) -> Vec<Ligne>`
   (tri, solde courant, ordre), **sans I/O**, testée sans base ; le dépôt ne fait que lire les quatre ensembles de pièces
   du contact. Les trois lectures SQL (factures avec TTC, règlements, avoirs avec TTC) réemploient `INVOICE_TTC_DERIVED_SQL`
@@ -146,12 +190,18 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
 - **D11 — Contact inconnu : 404 ; contact qui n'est pas (ou plus) un client : 200.** Le contact est lu **avant** toute
   autre lecture, scopé société : absent ou d'une autre société → `404 NOT_FOUND` (aucune fuite d'existence). Un contact dont
   `is_client` est faux **n'est pas refusé** : on lit son compte (vide s'il n'a aucune facture) et la réponse porte
-  `contact.isClient`. *Motif : un client dont on décoche la case peut encore devoir de l'argent ; refuser le cacherait.
-  Question Q1 pour Guy* (recommandation : ne pas refuser).
+  `contact.isClient` **tel qu'il est en base**. *Motif : un client dont on décoche la case peut encore devoir de l'argent ;
+  refuser le cacherait.* **Q1, tranchée par Guy le 2026-12-13** : « un contact qui a des factures client doit rester un
+  client ». Pour la 72-1, la route lit donc le compte de tout contact qui a des factures. **La règle elle-même (refus de
+  décocher « client » tant que des factures existent) est hors de la 72-1** : sa forme exacte est soumise à Guy et ira
+  probablement dans une **story 72-6** ; **dépendance déclarée, non codée ici** (voir § Recoupements).
 - **D12 — Droits : tous les rôles, comme la balance âgée ; jamais servie au MCP ; sans trace.** Route en
   `authenticated_routes` (lecture, `Consultation` et plus, clés d'API `read` comprises). Exigence nommée
   `EXIGENCE_COMPTE_CLIENT { role_api: Consultation, portee_mcp: None }` (R3 de `services`) : **ouvrir le compte d'un client
-  au serveur MCP est une décision à part**, comme pour `resume_compte` (D6 de la 74-4a). **Sans trace d'audit** : c'est une
+  au serveur MCP est une décision à part**, comme pour `resume_compte` (D6 de la 74-4a). Cette exclusion n'est pas un
+  argument de sécurité : **la même ligne par client est déjà servie au MCP** par la balance âgée (outil
+  `kesh_balance_agee`, `EXIGENCES_BALANCE_AGEE.affichage.portee_mcp = Some(Portee::InvoicesRead)`, `rapports.rs:184`) ; le
+  compte, nominatif et accompagné d'une chronologie, reste hors du MCP jusqu'à une décision de Guy. **Sans trace d'audit** : c'est une
   fiche qui s'ouvre d'un clic (précédent `carnet::detail`, `resume_compte`) ; la balance âgée, un **rapport**, trace. Aucune
   écriture sur ce chemin (R4).
 - **D13 — Rien ne se crée, rien ne se propose.** La route lit et ne propose rien : la règle « un appariement automatique
@@ -159,16 +209,20 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
 - **D14 — Montants.** Créances (`balance`, `total`, `settled`, `amountDue`, `amount`, `runningBalance`) : chaînes
   décimales **à quatre décimales**, comme la balance âgée et la fiche de facture (`"190.0000"`) — le même texte que
   `reports/aged-receivables`, ce que le test de concordance compare **au texte**. **Frais** (`unpaidFees`, `feeAmount`) :
-  **deux décimales** (`at_centime`, comme `unpaidReminderFees`). `totalToClaim` : somme des deux, à quatre décimales. Aucun
+  **deux décimales** (`at_centime`, comme `unpaidReminderFees`). `totalToClaim` : somme des deux, à quatre décimales.
+  **Échelle fixée y compris à zéro** : `AgedBucket::zero()` vaut `Decimal::ZERO` (échelle 0, sérialisé `"0"`,
+  `aged_receivables.rs:62-70`) et une somme vide de frais donne de même `"0"` ; le service les ramène à l'échelle
+  (`rescale(4)` pour une créance, `rescale(2)` pour des frais) avant de sérialiser, pour que le client sans dette rende
+  `"0.0000"` et `"0.00"` (AC 11, AC 15). Aucun
   `format!("{:.2}", …)` sur un `Decimal` (garde `arrondi_centime_garde.rs`). Un montant n'est jamais arrondi avant sommation.
 - **D15 — La QRR n'est pas servie.** Le CR (#2083) et le cadrage listent « référence » parmi les champs d'une facture
   ouverte. **Cette fiche sert le numéro de facture et ne sert pas la référence QR** : elle dépend du réglage **actuel** du
   compte principal (QR-IBAN ou non, `invoice_pdf_service.rs:437-461`), qu'il faudrait relire pour chaque facture ; l'écran
   du compte n'en a pas l'usage (le paiement se rapproche à la facture ; Q1 de Guy, 2026-12-12 : pas de référence QR par
   ligne au relevé). Si Guy la veut, c'est un champ **facultatif ajouté** (`c`), construit par `build_kesh_qrr` (72-0).
-  *Question Q3 pour Guy* (recommandation : sans).
+  **Q3, acceptée par Guy le 2026-12-13 : pas de référence QR.**
 - **D16 — Où vit le code.** Dépôt `crates/kesh-db/src/repositories/customer_accounts.rs` (lectures, `build_chronology`,
-  constante D2) ; `kesh-report::aged_receivables` (D1) ; service `crates/kesh-api/src/services/comptes_clients.rs`
+  tri par `imputation_order`) ; constante D2 dans `invoices.rs` ; `kesh-report::aged_receivables` (D1) ; service `crates/kesh-api/src/services/comptes_clients.rs`
   (`compte`, exigence, présentation de la demande, assemblage) ; handler dans `routes/contacts.rs` (présentation seule,
   R1 : le service ne reçoit ni `AppState` ni type d'Axum). Route `GET /api/v1/contacts/{id}/account`.
   **Aucune dépendance de crate nouvelle** (`kesh-api` compile déjà `kesh-report` et `kesh-db`).
@@ -200,7 +254,8 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
     "total": 9, "limit": 50, "offset": 0, "order": "desc",
     "items": [
       { "kind": "settlement", "date": "2026-11-20", "documentId": 12, "invoiceId": 31, "number": "F-2026-0031",
-        "amount": "-250.0000", "feeAmount": null, "levelNumber": null, "runningBalance": "550.0000" }
+        "invoiceNumber": "F-2026-0031", "amount": "-250.0000", "feeAmount": null, "levelNumber": null,
+        "writeOffNature": null, "runningBalance": "550.0000" }
     ]
   }
 }
@@ -214,11 +269,14 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
     `date`, `dueDate` (`null` si absente), `total` (TTC), `settled`, `amountDue`, `unpaidFees`, `status`
     (`unpaid | overdue | partial | partialOverdue | feesDue`), `daysOverdue` (entier ou `null`).
   - `chronology.items[]` (D8) : `kind` (`invoice | creditNote | settlement | writeOff | reminder`), `date`, `documentId`
-    (identifiant de la pièce de sa nature), `invoiceId` (la facture que la pièce touche), `number` (numéro de la facture ;
-    pour `creditNote`, le **numéro de l'avoir** et `invoiceNumber` celui de la facture), `invoiceNumber`, `amount` (signé,
+    (identifiant de la pièce de sa nature), `invoiceId` (la facture que la pièce touche), `number` (**numéro de la pièce** :
+    celui de la facture pour `invoice`, `settlement`, `writeOff` et `reminder` ; celui de l'**avoir** pour `creditNote`),
+    `invoiceNumber` (**toujours le numéro de la facture touchée**, donc égal à `number` hors `creditNote` ; `null` seulement
+    si la facture n'en a pas, typé `Option`), `amount` (signé,
     `null` pour `reminder`), `feeAmount` (rappel : frais du niveau ; règlement : part de frais encaissée par ce règlement,
     sinon `null`), `levelNumber` (rappel seulement), `writeOffNature` (`discount`, `bankFees`, `badDebt`, `rounding`, pour
-    `writeOff` seulement), `runningBalance`.
+    `writeOff` seulement, `null` ailleurs), `runningBalance`. `unpaidFees` et `balance` d'un compte sans dette : `"0.00"` et
+    `"0.0000"` (D14).
 - **Erreurs.**
 
   | Cas | Réponse |
@@ -236,37 +294,52 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
 ## Critères d'acceptation
 
 *Convention de la story : chaque AC a son test **rouge d'abord** (cité au Dev Agent Record), puis vert. Montages sur des
-montants inventés. Les AC 1 à 9 portent la concordance et le calcul ; les AC 10 à 18, le contrat, l'isolement, les droits et la documentation.*
+montants inventés. Les AC 1 à 9, 19 et 20 portent la concordance et le calcul ; les AC 10 à 18, le contrat, l'isolement, les droits et la documentation.
+**Une concordance ne se prouve qu'entre extracteurs distincts** (CLAUDE.md, *Inventorier les sites NON RÉSOLUS*) : les
+AC 3, 4 et 19 confrontent la liste, la chronologie, l'échéancier et la balance âgée, qui ne partagent pas leur requête ; l'AC 2,
+dont les deux côtés sortent de la même fonction (D1), ne prouve que la plomberie.*
 
 1. **Un seul calcul du solde (D1).** `kesh_report::aged_receivables::generate_for_contact(pool, company, contact, as_of)`
    rend, pour chaque contact d'un montage de dix factures (non échue, 1-30, 31-60, 61-90, 90+ jours, aux frontières
    30/31, 60/61, 90/91 ; payée en partie ; échéance absente ; suspendue aux rappels), **exactement** la ligne de
    `generate(...)` pour ce contact (`==` sur `AgedBucket`, six champs). Un contact sans reste dû non nul rend un
    `AgedBucket` à zéro (la balance âgée n'a alors pas de ligne). *Rouge aujourd'hui : la fonction n'existe pas.*
-2. **Concordance du compte avec la balance âgée.** À travers la route (`GET /contacts/{id}/account`) : pour le même
+2. **Plomberie de la route (filtre, texte, jour).** À travers la route (`GET /contacts/{id}/account`) : pour le même
    contact, le même jour (horloge de test fixée), `balance.total` et chacune des cinq tranches égalent, **au texte**, la
-   ligne du contact de `GET /reports/aged-receivables`. Le montage met à l'épreuve le prédicat commun (D2) : une facture
-   **brouillon**, une **annulée par avoir**, une **payée**, une **d'une autre société**, une **d'un autre contact**, une
+   ligne du contact de `GET /reports/aged-receivables`. **Ce test ne prouve pas la concordance** : `generate` et
+   `generate_for_contact` sortent d'une même fonction (D1), donc les deux côtés partagent le prédicat ; il vérifie le
+   filtre `c.id = ?`, le texte (quatre décimales) et le jour. La concordance est celle des AC 3, 4 et 19. Le montage
+   est celui de l'AC 3. *Mutation M2.*
+3. **La liste explique le solde, contre des valeurs écrites à la main.** Montage aux montants inventés : une facture **brouillon**, une **annulée par avoir**, une **payée à reste dû nul**, une **payée à reste dû non nul
+   (donnée héritée, d'avant la 0.12.1, sans frais)**, une **d'une autre société**, une **d'un autre contact**, une
    **suspendue** aux rappels (incluse), une **sans lignes** (reste dû 0, hors de la liste), un **reste dû négatif hérité**
-   (inclus, comme à la balance âgée). *Mutations M1, M2.*
-3. **La liste explique le solde.** Pour le montage de l'AC 2 : Σ des `amountDue` de `openInvoices` = `balance.total` ;
-   Σ des `amountDue` des factures `overdue`, `partialOverdue` = `overdueTotal` ; Σ des `amountDue` des autres = `balance.notDue`.
-   *Mutation M3 (un statut d'échéance décalé d'un jour).*
-4. **La chronologie aboutit au solde (D8).** Pour le même montage : le solde courant de la ligne **la plus récente** égale
-   `balance.total` ; le sens `asc` rend la séquence exactement inverse (mêmes `runningBalance` par pièce) ; la première
-   ligne d'une page 2 (`offset=N`) porte le solde courant qu'elle a sur la chronologie entière (non un solde repartant de
-   zéro). *Mutations M4, M5.*
+   (inclus, comme à la balance âgée), et les cinq tranches. **Les totaux attendus sont écrits en littéraux dans le test**
+   (calculés à la main, non lus d'une route) : `balance.total` et chaque tranche égalent ces littéraux **et** la ligne de
+   `GET /reports/aged-receivables` ; Σ des `amountDue` de `openInvoices` = `balance.total` ; Σ des `amountDue` des factures
+   `overdue`, `partialOverdue` = `overdueTotal` ; Σ des `amountDue` des autres = `balance.notDue`. La payée héritée est
+   **absente** de la liste et du solde (le littéral change si l'on compte sa dette). Placé dans
+   `customer_account_e2e.rs` (le statut, qui fonde ces égalités, se calcule dans le service). *Mutations M1 (la payée
+   héritée entre au solde : le littéral rougit), M3 (un statut d'échéance décalé d'un jour).*
+4. **La chronologie aboutit au solde (D8).** Sur le montage de l'AC 3 **sans la payée héritée** : le solde courant de la
+   ligne **la plus récente** égale `balance.total` (littéral de l'AC 3) ; le sens `asc` rend la séquence exactement inverse
+   (mêmes `runningBalance` par pièce) ; la première ligne d'une page 2 (`offset=N`) porte le solde courant qu'elle a sur
+   la chronologie entière (non un solde repartant de zéro). **Avec la payée héritée**, le dernier solde courant s'écarte de
+   `balance.total` **exactement de son reste dû** : c'est l'écart documenté (§ Hors périmètre), figé par ce test. *Mutations
+   M4, M5.*
 5. **Chronologie : natures et signes (D8).** Un client dont l'histoire contient : une facture, un règlement partiel, un
    deuxième règlement qui la solde, une facture avec **solde d'un reste** (`writeOff`, nature `discount`), une facture
    **annulée par un avoir** (lignes `invoice` puis `creditNote`, net nul), une facture avec **deux rappels** (niveaux 1 et
    2) dont un **annulé**, et un brouillon. La chronologie rend exactement : `invoice` `+TTC`, `settlement` et `writeOff`
    `−amount`, `creditNote` `−TTC`, `reminder` sans `amount` avec `feeAmount` et `levelNumber` et **sans effet sur le solde
    courant** ; le rappel annulé et le brouillon **absents** ; le numéro de l'avoir pour `creditNote`, la nature du solde
-   (`writeOffNature`) pour `writeOff`. *Mutations M6, M7.*
+   (`writeOffNature`) pour `writeOff`. **Un règlement groupé avec écart** (deux factures, un virement inférieur à leur somme,
+   l'écart passé au compte choisi, une part de frais) fige ce que la chronologie montre (Q4) : chaque règlement porte le
+   **reste dû entier de sa facture**, l'écart n'y figure pas, le solde courant aboutit à `balance.total`. *Mutations M6, M7.*
 6. **Ordre à date égale (D8).** Facture, règlement et avoir datés du même jour : l'ordre est `invoice`, `creditNote`,
    `settlement`, `writeOff`, `reminder`, puis identifiant ; test **de la fonction pure** `build_chronology` (permutation
    des lignes d'entrée : même sortie) **et** de la route. Un règlement du jour d'émission n'a jamais un solde courant
-   inférieur à zéro à cause de l'ordre (il passe après sa facture).
+   inférieur à zéro à cause de l'ordre (il passe après sa facture). Un règlement daté **de la veille** de sa facture (fenêtre
+   `F ≤ D + 1`) passe avant elle, avec un solde courant négatif : cas figé par le test, écrit au manuel (M5), non codé.
 7. **Statuts et jours de retard (D6).** Cinq factures : `unpaid` (aucun règlement, échéance demain), `overdue` (échue hier :
    `daysOverdue = 1`), `partial` (règlement, échéance demain), `partialOverdue` (règlement, échue il y a 73 jours :
    `daysOverdue = 73`), `feesDue` (payée, deux rappels, frais non encaissés > 0, reste dû 0). Échéance **aujourd'hui** :
@@ -284,18 +357,21 @@ montants inventés. Les AC 1 à 9 portent la concordance et le calcul ; les AC 1
     ramené à 1, `limit=500` ramené à 200, `offset=-3` ramené à 0, `offset=500` rend `items = []` avec `total = 120` ;
     `order=desc` par défaut ; `order=zzz` → `400 VALIDATION_ERROR`. `openInvoices` n'est pas paginée (60 factures ouvertes,
     60 lignes).
-11. **Contact : 404, 200 (D11).** Contact **absent** → `404 NOT_FOUND` ; contact **d'une autre société** (même
-    identifiant numérique côté test) → `404`, **corps identique** à celui du contact absent (aucune fuite) ; contact
+11. **Contact : 404, 200 (D11).** Contact **absent** → `404 NOT_FOUND` ; **l'identifiant d'un contact de la société B**
+    présenté avec le jeton de A (les identifiants sont globaux : deux sociétés ne partagent jamais un identifiant) → `404`,
+    **corps identique** à celui du contact absent (aucune fuite) ; contact
     **non client** avec une facture validée → `200`, `isClient = false`, solde et liste fidèles ; contact **archivé** →
     `200` ; contact client **sans aucune facture** → `200`, `balance` à zéro, `openInvoices = []`, `chronology.items = []`,
-    `total = 0`. Le contact est lu **avant** toute autre lecture : le test de service (`services_motif.rs`) le prouve par
+    `total = 0`, et les montants à **l'échelle fixée** (`"0.0000"` aux six champs de `balance` et à `overdueTotal` et
+    `totalToClaim`, `"0.00"` à `unpaidFees` : D14, L-3). Le contact est lu **avant** toute autre lecture : le test de service (`services_motif.rs`) le prouve par
     un contact absent qui rend `NotFound` sans qu'aucune facture ne soit lue (mode de preuve au choix du développement,
     cité au Dev Agent Record).
 12. **Isolement de société.** Deux sociétés, deux clients de **même nom** et d'**identifiants de factures** imbriqués ;
     le compte d'un client ne lit ni facture, ni règlement, ni avoir, ni rappel de l'autre société, **y compris** les frais
-    (`UNPAID_FEES_JOIN_SQL` n'est pas scopée par société : la jointure se fait sur une facture déjà scopée, `invoice_reminders.rs:87`).
-    Un test d'IDOR sur le modèle de `idor_multi_tenant_e2e.rs` : le jeton de la société A, l'identifiant d'un contact de B →
-    `404`. *Mutation M12.*
+    (`UNPAID_FEES_JOIN_SQL` n'a, par construction, aucun lien de société : la jointure se fait sur une facture déjà
+    scopée, `invoice_reminders.rs:81-85` ; retirer `i.company_id = ?` à côté de `i.contact_id = ?` serait équivalent, le
+    contact étant propre à sa société). Un test d'IDOR sur le modèle de `idor_multi_tenant_e2e.rs` : le jeton de la société
+    A, l'identifiant d'un contact de B → `404`. *Mutation M12 (le contact lu hors société).*
 13. **Droits (D12).** `Consultation`, `Comptable`, `Admin` : `200` ; clé d'API `read` : `200` ; clé `read` d'une autre
     société : `404` ; sans jeton : `401`. L'exigence `EXIGENCE_COMPTE_CLIENT` est `Consultation` / `portee_mcp: None` ;
     **le MCP ne la sert pas** (test de refus du service avec une portée MCP : refusé avant la lecture, **motif R7 de
@@ -305,44 +381,63 @@ montants inventés. Les AC 1 à 9 portent la concordance et le calcul ; les AC 1
     qu'à lire (R4, R8).
 15. **Montants (D14).** Les créances à **quatre** décimales (`"50.0000"`), les frais à **deux** (`"20.00"`) ; un
     `rounding_amount` d'arrondi à 5 centimes figure dans le TTC et le reste dû (le TTC de la route = `total_ttc` de la
-    fiche de facture) ; `garde arrondi_centime_garde.rs` verte sans nouvelle entrée (aucun `{:.2}` sur un `Decimal`).
-16. **Date du jour (D5).** Le service prend la date de l'horloge de la `Lecture` ; avec l'horloge de test à 23 h 30 UTC
-    la veille de l'échéance, `asOf` est le jour **suisse** (le lendemain UTC) et la facture est échue d'un jour ;
-    **aucune** famille de la garde `date_du_jour_garde.rs` (1 à 4) ne gagne de site (`jour_suisse(sent_at.and_utc())` pour
-    la date d'un rappel, jamais `.date()` sur un instant).
+    fiche de facture) ; garde `arrondi_centime_garde.rs` verte sans nouvelle entrée (aucun `{:.2}` sur un `Decimal`). **Les zéros** : un client sans
+    dette rend `"0.0000"` et `"0.00"` (échelle fixée, D14), non `"0"`.
+16. **Date du jour (D5).** Le service lit `lecture.aujourd_hui()` (aucun paramètre `as_of`) ; une facture d'échéance `E` :
+    avec l'horloge de test à **23 h 30 UTC le jour `E`**, le jour suisse est `E + 1` : `asOf = E + 1`, la facture est
+    échue d'un jour, `daysOverdue = 1` ; à **22 h 30 UTC le même jour, en hiver** (heure suisse UTC+1), `asOf = E`, la facture
+    n'est pas échue (échéance du jour, AC 7), `daysOverdue = null`. **Aucune** des cinq familles de la garde
+    `date_du_jour_garde.rs` (1 à 5) ne gagne de site (`jour_suisse(sent_at.and_utc())` pour la date d'un rappel, jamais
+    `.date()` sur un instant). *Mutation M17.*
 17. **Non-régression de la balance âgée.** Tous les tests existants de `crates/kesh-report/tests/aged_receivables.rs`,
     de `reports_e2e.rs` (balance âgée, export CSV) et de `services_motif.rs` (traces `report.generated`) restent verts
     **sans retouche**. L'export CSV de la balance âgée reste identique à l'octet sur un jeu figé.
-18. **Documentation de l'API.** `docs/api-external.md` gagne la section de la route (contrat, erreurs, droits, jamais
-    servie au MCP, sans trace) ; la table de `services/mod.rs` (§ « Le résumé d'un compte ») gagne sa ligne ; le décompte
-    des routes de la garde `audit_route_registry.rs` ne bouge pas (lecture : la garde ne compte que les routes
-    mutantes) — **à vérifier**, le décompte de `lib.rs` se recompte.
+18. **Documentation de l'API, complète dès cette story.** `docs/api-external.md` gagne la section de la route : contrat,
+    erreurs, droits, jamais servie au MCP, sans trace, **et chacune des règles M1 à M9 et des deux angles morts** (donnée
+    héritée, centime d'affichage) du § Manuel, une à une ; **la validation de la story les vérifie une à une**. La route est
+    visible d'un intégrateur dès sa livraison : **si la 72-2 sort de l'epic à la coupure, la route part avec sa seule
+    documentation d'intégrateur, complète.** La table de `services/mod.rs` (§ « Le résumé d'un compte ») gagne sa ligne.
+    **Fait, non à vérifier** : `LIB_ROUTES` de `audit_route_registry.rs` ne liste que les routes mutantes (entrées
+    `("post", …)`, assertion à 170) ; un `GET` n'y entre pas, le décompte ne bouge pas. Le décompte des routes de `lib.rs`
+    se recompte.
+19. **Concordance de l'échéancier (D2).** Sur le montage de l'AC 3, `GET /invoices/due-dates?contactId=…`
+    (`due_dates_summary`, site repris par la constante) rend `unpaid_total` = `balance.total` et `overdue_total` =
+    `overdueTotal`, **au texte**. Les extracteurs sont distincts (échéancier, balance âgée) : c'est un vrai test de
+    concordance. *Mutation M16 (l'échéancier retire `paid_at IS NULL`).*
+20. **Ordre d'imputation de la liste (D7).** Trois factures ouvertes, dont une **dont l'échéance précède la date**
+    (donnée d'avant #245) : la liste est dans l'ordre de `imputation_order`, c'est-à-dire de `max(date, échéance)`, puis la
+    date, puis l'identifiant. Un test compare la liste au tri direct de `imputation_order` sur les mêmes lignes.
+    *Mutation M15 (`max` remplacé par un `COALESCE(échéance, date)`).*
 
 ## Tâches
 
 - [ ] **T0 — Base.** Branche `story/72-1-fiche-compte-client` depuis `epic/72-comptes-clients` ; `gh issue view 2083`
-  (lecture seule) ; relire les lignes citées et noter tout écart au Dev Agent Record ; relire `invoice_exigibility_date`
-  (D7), la sérialisation JSON d'un `Decimal` de la balance âgée (quatre décimales, D14), et le champ `sent_at` (UTC,
+  (lecture seule) ; relire les lignes citées et noter tout écart au Dev Agent Record ; **lire** `imputation_order` et
+  `PayableDocument` (D7, à réemployer, non à reprendre), la sérialisation JSON d'un `Decimal` de la balance âgée (quatre décimales, D14), et le champ `sent_at` (UTC,
   `and_utc()`) ; **grep du symptôme** : `rg "aged_receivables::generate"` pour recenser les appelants que le refactor de
   D1 touche (`services/rapports.rs`, le CSV, le MCP éventuel).
 - [ ] **T1 — Tests rouges d'abord** (commit à part, sortie rouge citée au Dev Agent Record) :
   - `crates/kesh-report/tests/aged_receivables.rs` : AC 1 (échec de compilation : la fonction n'existe pas) ;
   - `crates/kesh-db/src/repositories/customer_accounts.rs`, module `tests` : AC 6 (fonction pure, permutations), AC 4
-    (sens inverse, solde par pièce) ;
-  - `crates/kesh-db/tests/customer_accounts.rs` (nouveau, `sqlx::test`) : AC 3, 5, 8, 9, 12 sur le dépôt ;
-  - `crates/kesh-api/tests/customer_account_e2e.rs` (nouveau, sur le modèle de `account_summary_e2e.rs`) : AC 2, 4, 7, 10,
-    11, 13, 14, 15, 16 ;
+    (sens inverse, solde par pièce, sur des lignes données) ;
+  - `crates/kesh-db/tests/customer_accounts.rs` (nouveau, `sqlx::test`) : AC 5, 8, 12 et **les lectures du dépôt** de l'AC 20
+    (ordre, par `imputation_order`) ; ce que le dépôt ne peut pas dire (les statuts, calculés au service) n'y est pas testé ;
+  - `crates/kesh-api/tests/customer_account_e2e.rs` (nouveau, sur le modèle de `account_summary_e2e.rs`) : AC 2, **3 et 9
+    (qui reposent sur les statuts du service, L-2)**, 4, 7, 10, 11, 13, 14, 15, 16, 19, 20 ;
   - `crates/kesh-api/tests/services_motif.rs` : le motif R7 du nouveau service (AC 13, 14) ;
   - le **rouge** de chaque test est attendu (route absente → `404` de routage, fonctions absentes → compilation).
-- [ ] **T2 — `kesh-db`** : constante `OPEN_RECEIVABLE_INVOICE_SQL` (D2) à côté de `INVOICE_AMOUNT_DUE_DERIVED_SQL` ;
-  dépôt `customer_accounts.rs` : `open_invoices(pool, company, contact)` (D4, D7), `chronology_rows(pool, company,
+- [ ] **T2 — `kesh-db`** : constante `OPEN_RECEIVABLE_INVOICE_SQL` (D2) **dans `invoices.rs`**, à côté de
+  `INVOICE_TTC_DERIVED_SQL`, **un seul endroit** ; les trois sites de `invoices.rs` (`:439`, `:449`, `:1100`) la lisent ;
+  les trois sites laissés en l'état sont écrits au tableau de D2 ; dépôt `customer_accounts.rs` : `open_invoices(pool,
+  company, contact)` (D4 : le `WHERE` exact ; D7 : tri par `imputation_order`), `chronology_rows(pool, company,
   contact)` (factures, règlements, avoirs, rappels ; D8), `build_chronology` pure (D9), types de ligne ; `mod.rs` ;
   doc-comments (`///`) qui disent les invariants (D3, D8).
 - [ ] **T3 — `kesh-report`** (D1) : `generate_for_contact` ; la requête devient une fonction privée à filtre
-  facultatif ; `generate` délègue ; le prédicat lit la constante de T2 ; doc-comments mis à jour ; **aucun** changement
+  facultatif ; `generate` délègue ; le prédicat lit la constante de T2 ; `AgedBucket::zero()` lui-même n'est pas modifié
+  (la mise à l'échelle des zéros est faite par le service, D14) ; doc-comments mis à jour ; **aucun** changement
   de comportement de `generate` (AC 17).
 - [ ] **T4 — `kesh-api`** : `services/comptes_clients.rs` (exigence, demande, assemblage ; `jour_suisse` pour les
-  rappels ; `is_invoice_overdue` pour les statuts) ; `services/mod.rs` (déclaration, ligne de la table) ; handler dans
+  rappels ; `is_invoice_overdue` pour les statuts ; `lecture.aujourd_hui()` lue dans le service, D5) ; `services/mod.rs` (déclaration, ligne de la table) ; handler dans
   `routes/contacts.rs` ; route dans `authenticated_routes` (`lib.rs`, à côté de `contacts/{id}/persons`, ligne 1345) ;
   `docs/api-external.md` (AC 18).
 - [ ] **T5 — Tests verts.** Les rouges de T1 verts ; gate ciblé : `cargo fmt --all -- --check`, `cargo clippy --workspace
@@ -351,9 +446,10 @@ montants inventés. Les AC 1 à 9 portent la concordance et le calcul ; les AC 1
   est touché, **gate complet** (`scripts/gate-ci.sh`) avant tout push et avant `done`, base remise à zéro d'abord.
 - [ ] **T6 — Mutations** (§ suivant), chacune jouée sur le code vert, constatée rouge, puis le fichier **touché** après
   restauration (`touch`, cargo garde sinon le binaire muté).
-- [ ] **T7 — Manuel et documentation.** Voir § *Manuel* : `docs/api-external.md` ici ; les règles M1 à M9 sont **portées à la
-  72-2**, qui écrit le chapitre « Compte client » du manuel utilisateur (story qui livre l'écran) ; le story de la 72-2 les
-  reprend dans sa tâche « manuel » et sa validation les vérifie une à une. Aucun PDF commité dans la branche d'epic.
+- [ ] **T7 — Manuel et documentation.** Voir § *Manuel* : **`docs/api-external.md` ici, avec les règles M1 à M9 et les deux
+  angles morts, toutes** (AC 18) ; le chapitre « Compte client » du manuel utilisateur reste à la **72-2** (l'écran), qui
+  reprend la même liste dans sa tâche « manuel », sa validation les vérifiant une à une. Aucun PDF commité dans la branche
+  d'epic.
 - [ ] **T8 — Propagation.** Après les patchs de revue : grep de la valeur (`\b50\b`, `\b200\b`, `unpaidFees`, `totalToClaim`,
   `partialOverdue`, `feesDue`) sur code, fiche, `api-external.md`, i18n des quatre locales (aucune clé ajoutée ici),
   manuels.
@@ -364,7 +460,7 @@ montants inventés. Les AC 1 à 9 portent la concordance et le calcul ; les AC 1
 
 | N° | Mutation | Test qui doit rougir |
 |---|---|---|
-| M1 | Le compte lit son prédicat « ouverte » sans `paid_at IS NULL` | AC 2 (facture payée comptée) |
+| M1 | La constante « ouverte » perd `paid_at IS NULL` (la payée héritée à reste dû non nul entre au solde et à la liste) | AC 3 (les totaux écrits à la main changent ; les comparaisons des deux côtés d'une même fonction, AC 2, restent vertes : elles ne tuent pas M1) |
 | M2 | Le filtre `c.id = ?` de `generate_for_contact` retiré (tous les contacts sommés) | AC 1, AC 2 |
 | M3 | `daysOverdue` / échéance : `<` remplacé par `<=` dans le statut (échéance du jour échue) | AC 3, AC 7 |
 | M4 | Le solde courant calculé sur la **page** et non sur la chronologie entière | AC 4 (page 2) |
@@ -375,12 +471,16 @@ montants inventés. Les AC 1 à 9 portent la concordance et le calcul ; les AC 1
 | M9 | Les frais lus de **tous** les rappels (plus du dernier de chaque niveau) | AC 8 |
 | M10 | Les frais non déduits de la part déjà encaissée (`fee_amount` des règlements ignoré) | AC 8 |
 | M11 | La liste ne garde que les factures à reste dû non nul (D4 retiré) | AC 9 |
-| M12 | `UNPAID_FEES_JOIN_SQL` joint sans lien de société (ou le contact lu hors société) | AC 12 |
+| M12 | Le contact lu hors société (sans `company_id`) | AC 12 |
 | M13 | L'ordre à date égale : `settlement` avant `invoice` | AC 6 |
 | M14 | `limit` non borné par le haut | AC 10 |
+| M15 | La liste trie par `COALESCE(échéance, date)` au lieu de `imputation_order` (`max(date, échéance)`) | AC 20 |
+| M16 | `due_dates_summary` perd la constante et son `paid_at IS NULL` | AC 19 |
+| M17 | `asOf` pris au jour UTC au lieu du jour suisse (`jour_suisse` remplacé) | AC 16 |
 
 *Équivalentes possibles à constater (à lire, non à supposer)* : l'ordre d'identifiant à égalité complète (identifiants
-uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimales).
+uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimales) ; retirer `i.company_id = ?` à côté de
+`i.contact_id = ?` (le contact est propre à sa société : mutation équivalente, donc non jouée).
 
 ## Manuel (règles visibles, à écrire)
 
@@ -388,18 +488,25 @@ Ce que cette story rend vrai et que l'utilisateur voudra savoir ; **api-external
 manuel utilisateur à la 72-2** (liste reprise par sa fiche, vérifiée par sa validation) :
 
 - **M1.** Ce qu'est le solde d'un client : la somme des restes dus de ses factures validées non payées, **égale à sa ligne
-  de la balance âgée** ; ce qui n'y figure pas (une écriture saisie à la main au compte débiteurs ; les frais de rappel).
+  de la balance âgée** ; ce qui n'y figure pas (une écriture saisie à la main au compte débiteurs ; les frais de rappel). **Deux angles morts, une phrase chacun** : une facture marquée payée à reste
+  dû non nul (donnée d'avant la 0.12.1) sort du solde, et le dernier solde courant s'en écarte de ce reste dû ; le total
+  (somme des restes dus bruts) peut différer d'un centime de la somme des restes dus arrondis un à un.
 - **M2.** Le montant à réclamer = le solde + les frais de rappel non encaissés ; les frais sont **hors des livres** tant
   qu'ils ne sont pas encaissés.
 - **M3.** Les cinq statuts d'une facture ouverte et leur définition, dont « partiellement payée · en retard (n jours) » ;
-  « payée, frais de rappel dus » ; échéance du jour : non échue ; sans échéance : jamais en retard.
+  « payée, frais de rappel dus » ; échéance du jour : non échue ; sans échéance : jamais en retard ; le statut d'un reste dû
+  négatif hérité est celui que la règle donne (angle mort, D6).
 - **M4.** Les tranches (non échu, 1-30, 31-60, 61-90, plus de 90 jours) et le « en retard » = tout ce qui est échu.
 - **M5.** La chronologie : ce qu'elle liste (factures, avoirs, règlements, soldes d'un reste, rappels), ce qu'elle ne liste
-  pas (brouillons, rappels annulés), l'ordre à date égale, et que les rappels n'y changent pas le solde.
+  pas (brouillons, rappels annulés), l'ordre à date égale, et que les rappels n'y changent pas le solde. **Un règlement montre la part imputée à la facture** :
+  dans un règlement groupé, c'est le **reste dû entier** de la facture, non le montant viré ; l'écart passé au compte choisi
+  n'y figure pas, le solde restant juste (Q4). Un règlement daté de la veille de sa facture s'affiche avant elle, avec un
+  solde courant négatif.
 - **M6.** Le solde courant se calcule sur **toute** l'histoire, quelle que soit la page lue.
 - **M7.** Le compte est **celui du jour** ; aucune date au choix ; un règlement daté d'avance compte déjà.
-- **M8.** Qui peut le lire : tous les rôles ; un contact qui n'est plus (ou pas) un client se lit aussi ; le serveur MCP
-  ne le sert pas.
+- **M8.** Qui peut le lire : tous les rôles ; un contact qui n'est plus (ou pas) un client se lit aussi (un contact qui a des
+  factures client doit rester un client : décision de Guy du 2026-12-13, dont la règle de refus est la 72-6) ; le
+  serveur MCP ne le sert pas (la balance âgée, elle, lui est servie).
 - **M9.** Les frais d'une facture déjà payée comptent dans le montant à réclamer.
 
 ## Hors périmètre (angles morts assumés)
@@ -431,28 +538,38 @@ manuel utilisateur à la 72-2** (liste reprise par sa fiche, vérifiée par sa v
 
 ## Questions pour Guy
 
-*Chacune porte ma recommandation ; la fiche suit la recommandation tant que Guy n'a pas répondu, et un autre choix ne
-change que la route (jamais une migration).*
+*Q1 à Q3 sont **tranchées par Guy le 2026-12-13**. Q4 attend sa réponse : la fiche suit sa recommandation tant que Guy
+n'a pas répondu, et un autre choix ne change que la route (jamais une migration).*
 
-1. **Q1 — Un contact qui n'est pas client : refuser ou lire ?** Un contact dont la case « client » est décochée, mais qui
-   a des factures impayées : la route (D11) **lit son compte** et rend `isClient: false`. *Recommandation : ne pas refuser*
-   (un client dont on décoche la case peut encore devoir de l'argent ; un refus le cacherait). Variante : `409` avec un code
-   constant. L'écran (72-2) peut, lui, ne proposer le lien que pour les clients.
-2. **Q2 — Les frais de rappel d'une facture déjà payée comptent-ils dans ce que le client doit ?** Aujourd'hui une facture
-   « Payée, frais de rappel dus » (#1809) existe. *Recommandation : oui* (D4) : la facture figure à la liste (statut
-   `feesDue`), les frais entrent dans `unpaidFees` et le montant à réclamer, **jamais** dans le solde ; sans cela, un client
-   qui ne doit plus que des frais aurait un compte à zéro. Variante : ne compter que les frais des factures ouvertes.
-3. **Q3 — La référence QR de la facture, au compte client ?** Le CR (#2083) cite « référence » parmi les champs d'une
-   facture ouverte. *Recommandation : pas de référence QR* (D15) : elle dépend du réglage actuel du compte principal et ne
-   sert pas à lire un compte ; le numéro de facture suffit, et un champ **facultatif** peut s'ajouter plus tard sans rien
-   casser. Variante : la servir (`null` sans QR-IBAN), construite par `build_kesh_qrr` de la 72-0.
+1. **Q1 — Un contact qui n'est pas client : refuser ou lire ? Tranchée le 2026-12-13.** Décision de Guy : « un contact qui
+   a des factures client doit rester un client ». **Pour la 72-1** : la route lit le compte de tout contact qui a des
+   factures et rend `isClient` tel qu'il est en base (D11) ; comportement déjà prévu, conservé. **Hors de la 72-1** : la
+   règle elle-même (refus de décocher « client » tant que le contact a des factures) ; sa forme exacte (refus à la
+   modification du contact, code d'erreur, cas d'un contact importé) est **soumise à Guy** et ira probablement dans une
+   **story 72-6**. Dépendance déclarée, rien de codé ici. L'écran (72-2) peut ne proposer le lien que pour les clients.
+2. **Q2 — Les frais de rappel d'une facture déjà payée comptent-ils dans ce que le client doit ? Acceptée le 2026-12-13.**
+   Oui (D4) : la facture figure à la liste (statut `feesDue`), les frais entrent dans `unpaidFees` et le montant à
+   réclamer, **jamais** dans le solde.
+3. **Q3 — La référence QR de la facture, au compte client ? Acceptée le 2026-12-13 : pas de référence QR** (D15). Un champ
+   **facultatif** pourra s'ajouter plus tard sans rien casser.
+4. **Q4 — Règlement groupé et écart : que montre la chronologie ? En attente de Guy.** Dans un règlement groupé (#2050) et,
+   demain, dans le règlement d'une facture seule avec écart (101-9b), chaque facture reçoit une ligne de règlement égale à
+   **tout son reste dû brut** ; le moins-payé ou le trop-perçu passe au compte choisi par une ligne d'écriture et ne laisse
+   aucune ligne dans `invoice_settlements` (`grouped_settlements.rs:880`, `:1149-1246`). Exemple : le client vire 990.00
+   pour une facture de 1 000.00, l'écart de 10.00 passe au compte choisi ; la chronologie affiche « règlement −1 000.00 »,
+   solde 0. **Le solde est juste**, mais le client n'a jamais payé 1 000.00 et rien dans le compte ne montre l'écart ; le
+   cas n'est pas rare (tout écart de quelques centimes ou de frais bancaires). *Recommandation : variante (a), l'écrire
+   au manuel, sans code* (D8, M5) : « un règlement montre la part imputée à la facture ; l'écart passé au compte choisi
+   n'y figure pas ». Variante (b) : servir l'écart d'un règlement (lecture de la ligne d'écart par `journal_entry_line_id`
+   ou par l'écriture) ; elle demande une lecture de plus et touche les fichiers de la 72-3. **La fiche suit (a)** ; l'AC 5
+   en fige l'effet.
 
 ## Recoupements
 
 - **72-2** (écran) lit cette route ; elle attend la fusion de la 72-1 dans la branche d'epic (ordre de l'epic) et reprend la
   liste M1 à M9 pour le manuel.
-- **72-3** (imputation répartie, dépend de #2050) : lit l'ordre d'imputation de D7 ; **aucun fichier commun** avec cette
-  story (`grouped_settlements.rs`, `reconciliation.rs`).
+- **72-3** (imputation répartie, dépend de #2050) : lit l'ordre d'imputation de D7 (même fonction, `imputation_order`) ;
+  **aucun fichier commun** avec cette story (`grouped_settlements.rs`, `reconciliation.rs`, lus et non modifiés).
 - **Epic 105** : lira `balance`, `unpaidFees` et `openInvoices` pour l'encours (Q11) ; D2 et D1 rendent cet encours
   concordant à la balance âgée.
 - **#1984** (filtre par paiement de la liste des factures, v0.27.0) : fichiers voisins, `routes/invoices.rs` et
@@ -460,9 +577,26 @@ change que la route (jamais une migration).*
   Si #1984 arrive avant dans `main`, le second arrivé reprend.
 - **Epic 103** (modules activables, v0.28.0) : la route se rangera dans le module « Facturation clients » (garde de
   couverture des routes) ; le premier arrivé le dit à l'autre.
-- **Epics 81 à 83 (TVA), 85, 104 de Beat** : aucun fichier commun. `kesh-report/src/aged_receivables.rs` entre dans la liste des
-  fichiers de l'Epic 72 (déclaration à ajouter à la section « Modules et fichiers touchés » du fichier d'epic, à la
-  fusion), **non déclaré au kickoff** : à annoncer à l'agent de Beat par le message de synchronisation.
+- **Fichiers touchés par cette story, non déclarés au kickoff** (à ajouter à la section « Modules et fichiers touchés » du
+  fichier d'epic, à la fusion, et à annoncer à l'agent de Beat par le message de synchronisation) :
+  `crates/kesh-report/src/aged_receivables.rs` et `crates/kesh-report/tests/aged_receivables.rs` ; `crates/kesh-api/src/services/mod.rs`
+  et `services/comptes_clients.rs` (neuf) ; `crates/kesh-api/tests/services_motif.rs` et `customer_account_e2e.rs` (neuf) ;
+  `crates/kesh-db/src/repositories/invoices.rs` (la constante et trois sites : D2) ; `docs/api-external.md`.
+  `invoice_settlements.rs` reste **en lecture seule**, comme l'epic le déclare. L'epic (ligne 393) dit encore « quatre
+  statuts » : la fiche en a **cinq** ; correction à porter au fichier d'epic à la fusion.
+- **PR #1997 de Beat (ouverte)** : **des conflits de texte seulement, aucun conflit de logique**. Fichiers communs :
+  `crates/kesh-api/src/lib.rs` (la route), `services/mod.rs` (l'inventaire des écritures), `tests/services_motif.rs`,
+  `docs/api-external.md` et `crates/kesh-report/src/lib.rs`. Ses `credit_notes.rs`, `invoice_settlements.rs` et `invoices.rs`
+  sont à +0 −0 : leur contenu ne change pas, et elle ne touche ni `credit_note_ttc_sql!` ni
+  `INVOICE_AMOUNT_DUE_DERIVED_SQL`. **Le second arrivé résout, dans sa branche** (CLAUDE.md, *Fusions et fichiers communs*).
+- **Epic 101** (`story/101-9-ecart-facture-seule`) : fichiers communs, **`docs/api-external.md` seulement** (conflit de
+  texte) ; il touche aussi `routes/reconciliation.rs`, que la 72-1 ne modifie pas. La sémantique est commune sur un point,
+  tranché par Q4 : ce que la chronologie montre d'un écart.
+- **Story 72-6 (à créer, dépendance de Q1)** : la règle « un contact qui a des factures client doit rester un client » ; la
+  72-1 ne la code pas et n'en dépend pas pour sa livraison.
+- **Échéancier** : la 72-2 y met un lien vers le compte et **aligne ses statuts sur les cinq du service** (D6, Q6) ; elle ne
+  fait pas une troisième écriture de la règle de statut (`paymentStatusOf`, `invoice-helpers.ts:141-148`, dit « une seule
+  règle » ; le service Rust en est la seconde, déclarée ici).
 - **Règle de splitting** : trois modules de production (`kesh-db`, `kesh-report`, `kesh-api`), loin de la borne de cinq ;
   aucun recyclage de défauts à signaler. Pas de dérogation.
 
@@ -484,6 +618,10 @@ change que la route (jamais une migration).*
   `AppState` ni type d'Axum (R1).
 - **Pureté** : `build_chronology` n'a aucune I/O ; il reçoit des lignes déjà lues (TTC, règlements, avoirs, rappels) et
   l'`as_of` n'y entre pas (les pièces ne sont pas filtrées par date).
+- **Exception assumée (L-1)** : `is_invoice_overdue` vit dans `routes/invoices.rs` ; le service du compte l'importe de
+  `crate::routes`, premier import de ce sens dans `services/` (`grep -rn "routes::" crates/kesh-api/src/services/*.rs` ne
+  trouve aujourd'hui qu'un commentaire). On ne la déplace pas ici : #1984 modifie ce fichier, et la fonction reste la
+  **seule définition** de « échue ». Un déplacement vers un module neutre est une dette de nettoyage, non codée.
 - **Sérialisation** : réemployer les types `AgedBucket` (renames explicites, `kesh-report`) ; ne pas dupliquer ses champs.
 - **Recompter** : tout décompte écrit au Dev Agent Record (tests, mutations, routes de `lib.rs`) se recompte depuis la
   source, avec son périmètre.
@@ -497,7 +635,7 @@ change que la route (jamais une migration).*
 - `crates/kesh-db/src/repositories/credit_notes.rs:429-448`, `:846`.
 - `crates/kesh-db/src/repositories/reconciliation.rs:421-426`.
 - `crates/kesh-api/src/lib.rs:1342-1347`, `:1581` ; `crates/kesh-api/src/routes/invoices.rs:365` ;
-  `crates/kesh-api/src/services/{mod.rs:34-90,rapports.rs:985,1153,carnet.rs,poignees.rs:62}`.
+  `crates/kesh-api/src/services/{mod.rs:34-90,rapports.rs:985,1170,carnet.rs,poignees.rs:62}`.
 - `crates/kesh-api/tests/{account_summary_e2e.rs,services_motif.rs:1454,date_du_jour_garde.rs,arrondi_centime_garde.rs}`.
 - `_bmad-output/planning-artifacts/epic-72-comptes-clients.md`, sections « Décisions de Guy du 2026-12-12 », « Lancement
   de l'Epic 72 », R13, Q6, Q8, Q11.
@@ -506,6 +644,25 @@ change que la route (jamais une migration).*
 
 - 2026-12-13 — Fiche créée (Opus 5.5), `drafted` ; validation à partir de la P1 (première passe complète, ni ciblée ni
   Haiku), lancée par l'orchestrateur. Trois questions pour Guy (Q1 à Q3), recommandations suivies par défaut.
+- 2026-12-13 — **Validation P1 Opus : 0 CRITICAL / 0 HIGH / 8 MEDIUM / 11 LOW** (rapport
+  `kesh-gate-logs/s721/validation-P1.md` ; prémisses relues au code avant correction, toutes confirmées, dont
+  `imputation_order` en `max(date, échéance)`, les sept lignes `paid_at IS NULL`, `AgedBucket::zero()` à l'échelle 0,
+  `resume_compte` à `rapports.rs:1170`). **Corrigé** : M-1 (l'AC 2 requalifiée en test de plomberie ; les AC 3, 4 et 19
+  portent la concordance, avec une payée héritée à reste dû non nul et des totaux écrits à la main ; M1 rattachée à
+  l'AC 3) ; M-2 (inventaire clos des sites du prédicat « ouverte » : quatre repris par la constante, trois laissés avec
+  leur motif ; constante à un seul endroit, `invoices.rs` ; `WHERE` exact de la liste ; AC 19, M16) ; M-4 (D7 réemploie
+  `imputation_order` ; AC 20, M15) ; M-5 (D5 : le service lit `lecture.aujourd_hui()`, sans paramètre `as_of`) ; M-6
+  (AC 16 : 23 h 30 UTC le jour de l'échéance, M17) ; M-7 (AC 18 : M1 à M9 et angles morts à `api-external.md` dès cette
+  story) ; M-8 (périmètre complet ; recoupements avec la PR #1997 et l'Epic 101 : conflits de texte seulement). **LOW,
+  tous en un lot** : L-1 (exception assumée en Dev Notes), L-2 (AC 3 et 9 déplacés au service), L-3 (échelle des zéros),
+  L-4 (règlement avant sa facture, au manuel), L-5 (reste dû négatif : angle mort ; `amountDue` forcé à zéro pour une
+  payée), L-6 (`number` et `invoiceNumber` par nature, exemple complété), L-7 (recoupement de l'échéancier), L-8 (cinq
+  familles), L-9 (fait, non « à vérifier »), L-10 (D12 : la balance âgée est servie au MCP), L-11 (quatre coquilles ;
+  « quatre statuts » de l'epic à corriger à la fusion). **Décisions de Guy du 2026-12-13** : Q1 « un contact qui a des
+  factures client doit rester un client » (la 72-1 lit tout contact ; la règle de refus est hors fiche, probable story
+  72-6, forme soumise à Guy) ; Q2 acceptée ; Q3 acceptée. **Q4 ouverte** (M-3, chronologie d'un règlement groupé :
+  montant imputé et non montant viré), recommandation (a) suivie : écrit au manuel, sans code. Une P2 reste due après
+  ce lot (huit MEDIUM, règle de relance).
 
 ## Dev Agent Record
 
