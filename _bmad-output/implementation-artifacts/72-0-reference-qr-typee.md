@@ -374,14 +374,18 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
 - **Plusieurs installations sur un même compte à QR-IBAN** : la QRR porte la société et la facture, non l'installation ;
   deux installations qui importeraient le relevé d'un même compte verraient une QRR de l'une désigner une facture de
   même identifiant chez l'autre, si le montant concorde. Cas rare, sans effet sans acceptation : non codé (CLAUDE.md,
-  *les cas rares s'écrivent*) ; au manuel, au plus : « la référence QR ne désigne une facture que dans l'installation
-  qui l'a émise ».
+  *les cas rares s'écrivent*) ; au manuel, une mise en garde : la référence identifie la facture par la société et le numéro
+  interne, celle d'une autre installation peut donc désigner ici la facture de même numéro, et la proposition reste à
+  vérifier (revue P1, M-1 : la promesse « seulement dans l'installation qui l'a émise » était fausse).
 - **Doublon de `normalize_iban` dans `kesh-api`** (`crates/kesh-api/src/routes/reconciliation_rules.rs:198-205`,
   `normalize_iban_canonical`, corps identique, même excuse périmée « pour éviter coupling `kesh-qrbill` » alors que
   `kesh-api` dépend déjà de `kesh-qrbill`) : autre module, non touché ici. Déjà tracé par l'issue **#1512**
   (« Duplication : Quatre normalize_iban », ouverte) ; aucune issue neuve. La 72-0 retire la copie de `rules.rs`, ce
   qui en laisse une de moins à traiter (#1512 propose de regrouper dans `kesh_core`, la 72-0 regroupe dans
   `kesh_qrbill` : la direction diffère, et le commit cite `refs #1512`) ; `bank_imports.rs:944` n'est pas identique et reste à part.
+- **Une QRR Kesh qui désigne une facture existante non candidate** (un paiement partiel, par exemple) ne masque pas une
+  règle d'affectation : la règle peut être proposée et acceptée. Défaut antérieur à la story, relevé par la revue P1 ;
+  tracé par l'issue #2092 (P2, « Plus tard »).
 - **Référence RF (SCOR)** d'une facture client sans QR-IBAN : Epic 104 de Beat.
 - **Une QRR qui désigne une facture déjà payée** : la transaction reste proposée sur une autre facture du même montant,
   par le seul montant (note 0.5 du montant, plus 0.1 de contact éventuelle), comme aujourd'hui. Le cas est désormais détectable (la QRR
@@ -474,6 +478,13 @@ Dans `crates/kesh-reconciliation/src/matching.rs`, `impl MatchableDocument for I
   gate ciblé vert ; gate complet et E2E complet laissés à l'orchestrateur (autre serveur). Statut : `review`. L'entrée
   « Validation terminée en 5 passes », rangée par erreur sous *File List*, a été remontée ici, au Change Log, sans
   changement de texte.
+- 2026-12-13 — **Revue de code P1** (Opus 5.5) : 0/0/1/5. Remédiation en un lot : M-1 (manuel, mise en garde sur les
+  autres installations, plus de promesse), L-1 (contrat de l'API), L-2 (règle 4 du manuel), L-3 (doc-comment de
+  `rules.rs`, copie suivie par #1512), L-4 (test de l'AC 7 et mutation M13), L-5 (`format_qrr` publique employée par les
+  tests de `kesh-qrbill` et de `kesh-reconciliation` ; `kesh-import` garde un littéral, sans dépendance interne).
+  Décision de Guy du 2026-12-13 : release c, phrase datée au guide de l'API (les deux phrases « depuis la v0.27.1 » de
+  `docs/api-external.md` : sens de `referenceScore` pour une QRR, cas neuf de `RECONCILIATION_SCORE_TOO_LOW`) ; sans ⚠️.
+  P1 Opus : 0/0/1/5.
 
 ## Dev Agent Record
 

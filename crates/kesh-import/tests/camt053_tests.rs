@@ -79,17 +79,10 @@ fn parse_v04_minimal_extracts_all_transactions() {
 fn a_qr_reference_lands_in_reference_with_or_without_blanks() {
     const QRR: &str = "000000000004200000000001008";
     let base = String::from_utf8(load("v04_minimal.xml")).expect("UTF-8");
-    // Forme imprimée (groupes de cinq depuis la droite), dérivée du littéral,
+    // Forme imprimée, littéral figé (`kesh-import` ne dépend d'aucun crate
+    // interne : `kesh_qrbill::pdf::format_qrr` n'y est pas accessible),
     // entourée de blancs extérieurs.
-    let printed = format!(
-        "\n  {} {} {} {} {} {}  \n",
-        &QRR[0..2],
-        &QRR[2..7],
-        &QRR[7..12],
-        &QRR[12..17],
-        &QRR[17..22],
-        &QRR[22..27]
-    );
+    let printed = "\n  00 00000 00004 20000 00000 01008  \n".to_string();
     for written in [QRR, printed.as_str()] {
         let xml = base.replace(
             "<Ref>RF18539007547034</Ref>",

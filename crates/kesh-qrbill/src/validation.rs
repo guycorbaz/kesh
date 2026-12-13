@@ -1011,19 +1011,10 @@ mod tests {
     // récursif, implantation à part) : aucune assertion n'est vraie par
     // construction.
 
-    /// La forme imprimée d'une QRR : groupes de cinq chiffres depuis la droite,
-    /// séparés par `sep`. Dérivée du littéral d'un bloc, jamais recopiée.
+    /// La forme imprimée d'une QRR, celle que Kesh imprime (`format_qrr`),
+    /// avec `sep` pour séparateur. Jamais réécrite ici.
     fn grouped(qrr: &str, sep: char) -> String {
-        let chars: Vec<char> = qrr.chars().collect();
-        let head = chars.len() % 5;
-        let mut out = String::new();
-        for (i, c) in chars.iter().enumerate() {
-            if i > 0 && (i + 5 - head).is_multiple_of(5) {
-                out.push(sep);
-            }
-            out.push(*c);
-        }
-        out
+        crate::pdf::format_qrr(qrr).replace(' ', &sep.to_string())
     }
 
     #[test]

@@ -20,9 +20,10 @@
 //! - [`fn@normalize`] — `trim().to_lowercase()` pour
 //!   `CounterpartyContains` / `CounterpartyExact` / `ReferenceContains`.
 //! - [`kesh_qrbill::validation::normalize_iban`] dans la branche `IbanExact`
-//!   — `uppercase + strip whitespace`, la même fonction que celle appliquée
-//!   au `post_create` d'une règle (Story 72-0 : la copie inline de ce module
-//!   est retirée, #1512). NE PAS appliquer [`fn@normalize`] à un IBAN (Pass 2
+//!   — `uppercase + strip whitespace`, une fonction au corps identique à
+//!   celle du `post_create` d'une règle (`normalize_iban_canonical`, dans
+//!   `kesh-api`, autre copie que suit #1512 ; Story 72-0 : la copie inline de
+//!   ce module est retirée). NE PAS appliquer [`fn@normalize`] à un IBAN (Pass 2
 //!   Q2 BH-F7) : les IBAN stockés en DB sont canoniques (uppercase) par
 //!   construction handler-side, donc un `to_lowercase()` ici casserait
 //!   l'égalité.

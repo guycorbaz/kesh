@@ -1053,19 +1053,10 @@ mod tests {
     /// QRR valide à préfixe inconnu et société nulle.
     const QRR_UNKNOWN_COMPANY_ZERO: &str = "000002000000000000000000078";
 
-    /// La forme imprimée d'une QRR : groupes de cinq chiffres depuis la droite,
-    /// séparés par `sep`. Dérivée du littéral d'un bloc, jamais recopiée.
+    /// La forme imprimée d'une QRR, celle que Kesh imprime (`format_qrr`),
+    /// avec `sep` pour séparateur. Jamais réécrite ici.
     fn grouped(qrr: &str, sep: char) -> String {
-        let chars: Vec<char> = qrr.chars().collect();
-        let head = chars.len() % 5;
-        let mut out = String::new();
-        for (i, c) in chars.iter().enumerate() {
-            if i > 0 && (i + 5 - head).is_multiple_of(5) {
-                out.push(sep);
-            }
-            out.push(*c);
-        }
-        out
+        kesh_qrbill::pdf::format_qrr(qrr).replace(' ', &sep.to_string())
     }
 
     /// Une facture client d'une société donnée, au montant de 250.00.
@@ -1149,6 +1140,30 @@ mod tests {
             let scores = reference_scores(&tx, vec![client_invoice(1, 314, Some(number))]);
             assert_eq!(scores, vec![(314, 0.0)], "QRR {qrr}");
         }
+    }
+
+    /// AC 7 — ce qui n'est pas une QRR Kesh valide garde la note d'avant : une
+    /// chaîne de 27 chiffres au contrôle faux, ou une référence SCOR, se juge
+    /// par le numéro de la facture (repli), non par la lecture de la QRR.
+    #[test]
+    fn what_is_not_a_valid_qrr_keeps_the_fallback_score() {
+        // 27 chiffres, contrôle faux (le bon est 6) ; contient « 00031 ».
+        let bad_check = "000000000000100000000003147";
+        assert!(bad_check.contains("00031"));
+        assert!(matches!(read_qrr(bad_check), QrrReading::NotAQrr));
+        let tx = make_tx(dec!(250.00), Some(bad_check), None);
+        assert_eq!(
+            reference_scores(&tx, vec![client_invoice(1, 314, Some("00031"))]),
+            vec![(314, 1.0)]
+        );
+        // SCOR : le numéro de la facture y figure.
+        let scor = "RF18539007547034";
+        assert!(matches!(read_qrr(scor), QrrReading::NotAQrr));
+        let tx = make_tx(dec!(250.00), Some(scor), None);
+        assert_eq!(
+            reference_scores(&tx, vec![client_invoice(1, 314, Some("5390075"))]),
+            vec![(314, 1.0)]
+        );
     }
 
     /// AC 8 — la QRR se lit aussi dans `end_to_end_id` et `transaction_id`,
