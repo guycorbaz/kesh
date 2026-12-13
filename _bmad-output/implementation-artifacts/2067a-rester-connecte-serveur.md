@@ -446,3 +446,12 @@ Voir `git diff --name-only origin/main...HEAD` hors `_bmad-output/`. En tête : 
   L'orchestrateur l'a inscrit au garde (entrée `Fonction`, tableau porté à 37). Le garde est vert localement (4/4), `cargo fmt --check` est propre. Ce correctif ne touche qu'un fichier de test Rust : on ne rejoue que gate-ci, puisque le frontend et l'E2E sont verts sur `49095edc2`.
 
   **À l'intégration**, fix-1374 porte aussi le tableau à 37 avec une autre entrée (`mod pagination`). Après la fusion des deux, le total se recompte : 38.
+
+- 2026-12-13 — **Reprise de `origin/main`** (`e1d7c5172`, après #2080, #2081, #2088, #2089, #2087, #2093 et #2095). Six conflits, tous résolus en gardant les deux intentions.
+  - `sprint-status.yaml` : les deux piles de lignes `# last_updated` gardées, celle de la 2067a en tête ; le YAML se lit (`yaml.safe_load`).
+  - `i18n-keys.test.ts` : `sitesTotal` = 4315 + 2 (fix-2069, #2069) + 5 (2067a) = **4322** ; la garde vitest `i18n-keys` passe.
+  - `routes/health.rs` : les deux champs figurent dans les deux branches (200 et 503), `passwordMinLength` (#2069) et `rememberDeviceEnabled` (2067a, `false` en 503). `crates/kesh-api/README.md` décrit les deux, 200 et 503.
+  - Manuel (`installation.tex`, `monitoring-et-logs.tex`) : la version réécrite de `main` est prise ; l'exemple de `/health` porte les deux champs, la ligne `rememberDeviceEnabled` (R1278) est réinsérée à côté de `passwordMinLength` (R1269 de `main`), et « six champs » devient « sept champs » (deux occurrences). Les autres phrases de la 2067a (`securite.tex`, `mise-a-jour-de-kesh.tex`, etc.) ont fusionné sans conflit.
+  - `lexique_sondes.rs` : git a fusionné sans conflit, mais le tableau restait déclaré à 37 ; porté à **38** (entrées `update_session_idle_minutes` et `mod pagination` présentes).
+  - **Marqueur renumérotée** : `% R1270` figurait deux fois (`securite.tex` et `tracabilite-journal-d-audit.tex`), doublon né dans la branche et non dans `main` ; le second devient `% R1280` (réservé à la story, libre sur toutes les références distantes).
+  - Contrôles : `cargo fmt --check` et `clippy -D warnings` propres ; nextest `lexique_sondes`, `health*`, `refresh_tokens`, `session_settings`, `auth*` : 98 passés, 0 échec ; frontend `npm run check` 0 erreur, `lint-i18n-ownership` PASS, vitest `i18n-keys` 11/11 ; `make admin user` sur une copie hors du dépôt, PDF effacés avant : aucun « ?? » dans les journaux ni dans le texte des PDF, aucun marqueur en double de plus que `origin/main`.
