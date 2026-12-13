@@ -1165,6 +1165,100 @@ async fn rbac_et_societe(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// Story tva4b-6 (AC-8, AC-18) — `vatSettlement` sur le détail d'une écriture
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn detail_porte_le_decompte_de_l_ecriture_de_decompte(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    ecritures_t1(&m).await;
+    let (id, _) = deposer_initial(&m.c, 1, false).await;
+    let r = comptabiliser_ok(&m.c, id).await;
+    let entree = r["entry"]["id"].as_i64().unwrap();
+    let v = r["vatReturn"]["version"].as_i64().unwrap();
+    let attendu = json!({
+        "vatReturnId": id,
+        "year": 2025,
+        "period": 1,
+        "periodicity": "quarterly",
+        "kind": "initial",
+        "revision": 1,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-03-31",
+    });
+
+    // L'écriture de décompte : la référence complète, forme de `settledVatReturn`.
+    let detail = format!("/api/v1/journal-entries/{entree}");
+    let (s, b) = get(&m.c, &detail).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["vatSettlement"], attendu);
+    assert_eq!(b["reversalBlockedBy"], "OWNED_BY_VAT_RETURN");
+
+    // Une écriture ordinaire : `null`, toujours présent.
+    let ordinaire: i64 = sqlx::query_scalar(
+        "SELECT id FROM journal_entries WHERE company_id = ? AND id <> ? ORDER BY id LIMIT 1",
+    )
+    .bind(cid)
+    .bind(entree)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (s, b) = get(&m.c, &format!("/api/v1/journal-entries/{ordinaire}")).await;
+    assert_eq!(s, 200, "{b}");
+    assert!(b.as_object().unwrap().contains_key("vatSettlement"));
+    assert!(b["vatSettlement"].is_null());
+
+    // La Consultation et une clé en lecture lisent le champ (droits du détail).
+    let consultation = un_utilisateur(&pool, cid, "consultation", Role::Consultation).await;
+    let jwt = forge_jwt(consultation, "Consultation", cid);
+    let (s, b) = req(&m.c, &jwt, reqwest::Method::GET, &detail, None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["vatSettlement"], attendu);
+    let (_, lecture) =
+        create_key_via_http(&m.c.client, &m.c.base_url, &m.c.admin, "Lecture", "read").await;
+    let (s, b) = req(&m.c, &lecture, reqwest::Method::GET, &detail, None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["vatSettlement"], attendu);
+
+    // Une autre société : `404`, et la lecture du dépôt, filtrée par société, ne
+    // rend jamais le décompte d'une autre société.
+    let b_id: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre société SA', 'Rue fictive 1', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let autre = un_utilisateur(&pool, b_id, "autre", Role::Admin).await;
+    let jwt_b = forge_jwt(autre, "Admin", b_id);
+    let (s, b) = req(&m.c, &jwt_b, reqwest::Method::GET, &detail, None).await;
+    assert_eq!(s, 404, "{b}");
+    assert_eq!(
+        kesh_db::repositories::vat_returns::find_settlement_ref_of_entry(&pool, b_id, entree)
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        kesh_db::repositories::vat_returns::find_settlement_ref_of_entry(&pool, cid, entree)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    // La comptabilisation annulée : `null` sur l'écriture d'origine et sur son inverse.
+    let (s, b) = annuler(&m.c, id, v).await;
+    assert_eq!(s, 200, "{b}");
+    let inverse = b["reversalEntry"]["id"].as_i64().unwrap();
+    for e in [entree, inverse] {
+        let (s, b) = get(&m.c, &format!("/api/v1/journal-entries/{e}")).await;
+        assert_eq!(s, 200, "{b}");
+        assert!(b["vatSettlement"].is_null(), "écriture {e} : {b}");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Tests 13, 24 — l'écriture en lecture seule hors du décompte
 // ---------------------------------------------------------------------------
 

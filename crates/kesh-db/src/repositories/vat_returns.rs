@@ -96,6 +96,7 @@ use std::collections::BTreeMap;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::freezes::{FiledVatReturn, ReopenedVatPeriod, ordre_des_decomptes};
+use kesh_core::accounting::vat_concordance::ReferenceDeDecompte;
 use kesh_core::accounting::vat_returns::{
     DemandeCreation, InstantaneDecompte, LigneInstantanee, RefusDecompte, VatReturnKind,
     VatReturnStatus, VersionExistante, VersionRemplacee, controler_creation, controler_reouverture,
@@ -846,6 +847,35 @@ pub async fn clear_settlement_in_tx(
         return Err(DbError::OptimisticLockConflict);
     }
     relire_pour_maj(tx, company_id, id).await
+}
+
+/// Story tva4b-6 (AC-8, C-6-1) — le décompte de la société dont l'écriture
+/// `entry_id` est l'**écriture de décompte** (`settlement_entry_id`), ou `None` :
+/// écriture ordinaire, comptabilisation annulée (`settlement_entry_id` remis à
+/// `NULL`), ou écriture d'une autre société. Lecture ordinaire (aucun verrou),
+/// **une** requête sur l'index `uq_vat_returns_settlement_entry`, filtrée par
+/// `company_id` **et** `settlement_entry_id`. La référence est celle de la
+/// concordance ([`super::vat_concordance::ReferenceDeDecompteBrute`]) : un seul
+/// type, une seule conversion.
+pub async fn find_settlement_ref_of_entry<'e, E>(
+    executor: E,
+    company_id: i64,
+    entry_id: i64,
+) -> Result<Option<ReferenceDeDecompte>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let sql = format!(
+        "SELECT {} FROM vat_returns vr WHERE vr.company_id = ? AND vr.settlement_entry_id = ?",
+        super::vat_concordance::COLONNES_DE_LA_REFERENCE
+    );
+    let ligne = sqlx::query_as::<_, super::vat_concordance::ReferenceDeDecompteBrute>(&sql)
+        .bind(company_id)
+        .bind(entry_id)
+        .fetch_optional(executor)
+        .await
+        .map_err(map_db_error)?;
+    ligne.map(|l| l.lue()).transpose()
 }
 
 /// Pose la référence RF et le montant à payer d'un décompte déposé (Story

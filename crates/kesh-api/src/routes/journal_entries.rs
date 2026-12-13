@@ -335,6 +335,13 @@ pub struct JournalEntryDetailResponse {
     /// seul constructeur de cette réponse : `null` veut dire « aucun document »,
     /// jamais « non calculé ».
     pub source_document: Option<EntrySourceDocumentResponse>,
+    /// Story tva4b-6 (AC-8, C-6-1) — le décompte de TVA dont cette écriture est
+    /// l'**écriture de décompte** (`settlement_entry_id`), de la forme de
+    /// `settledVatReturn` (concordance, tva4b-2) : `{ vatReturnId, year,
+    /// period, periodicity, kind, revision, periodStart, periodEnd }` ; `null`
+    /// pour toute autre écriture, et dès que la comptabilisation est annulée
+    /// (l'inverse comprise). Champ **additif**, sur ce détail seul.
+    pub vat_settlement: Option<ecritures::ReferenceDeDecompte>,
 }
 
 /// Story 88-2 (AC-6) — la projection de
@@ -732,6 +739,7 @@ pub async fn get_journal_entry(
         modification_blocked_label: modification.and_then(|m| m.label()),
         edit_permission: EditPermissionResponse::from(&detail.permission),
         source_document: detail.piece_source.map(EntrySourceDocumentResponse::from),
+        vat_settlement: detail.decompte_tva,
     }))
 }
 

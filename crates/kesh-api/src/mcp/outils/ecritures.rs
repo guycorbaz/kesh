@@ -320,6 +320,9 @@ impl McpTool for KeshEcriture {
                 // Story 88-2 (AC-6) — la permission n'est pas exposée par MCP.
                 permission: _,
                 piece_source,
+                // Story tva4b-6 (C-6-1) — le décompte de l'écriture de décompte
+                // n'est pas exposé par MCP (son détail est un DTO propre).
+                decompte_tva: _,
             } = d;
             let sortie = FicheEcriture {
                 ecriture: ecriture(e),
