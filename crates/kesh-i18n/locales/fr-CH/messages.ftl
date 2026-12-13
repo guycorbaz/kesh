@@ -6313,7 +6313,7 @@ vat-returns-settlement-settle = Comptabiliser…
 vat-returns-settlement-settled = Comptabilisé par l’écriture n° { $number } du { $date }
 vat-returns-settlement-entry-link = Voir l’écriture de décompte
 vat-returns-settlement-cancel = Annuler la comptabilisation…
-vat-returns-settlement-cancel-blocked-paid = Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.
+vat-returns-settlement-cancel-blocked-paid = Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.
 vat-returns-settlement-cancel-blocked-later = Une version plus récente est comptabilisée : annulez d’abord la sienne.
 vat-returns-settlement-not-served-hint = Passez l’écriture à la main depuis le journal en attendant ; le paiement se suit ci-dessous comme pour tout décompte.
 vat-returns-settlement-done-toast = Écriture de décompte passée.
@@ -6380,6 +6380,9 @@ error-vat-return-not-filed = Ce décompte est un brouillon : une pièce ne se jo
 
 ## Story tva4b-1 (Epic TVA-4b) — l'écriture de décompte : refus et avertissements
 error-vat-return-not-filed-settlement = Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.
+# Story tva4b-7 (solde) — la comptabilisation d'une version rouverte ou remplacée, qui a été déposée
+error-vat-return-not-filed-settlement-reopened = Ce décompte est rouvert : il ne se comptabilise pas ; déposez son rectificatif, c’est lui qui se comptabilise.
+error-vat-return-not-filed-settlement-superseded = Ce décompte est remplacé par un rectificatif : c’est le rectificatif déposé qui se comptabilise.
 error-vat-return-already-settled = Ce décompte est déjà comptabilisé : annulez sa comptabilisation pour en passer une autre.
 error-vat-return-not-settled = Ce décompte n’est pas comptabilisé : il n’y a rien à annuler.
 error-vat-settlement-paid = Le paiement de ce décompte est rapproché : annulez d’abord ce rapprochement, puis la comptabilisation.
@@ -6457,7 +6460,7 @@ vat-returns-payment-not-settled = Ce décompte n’est pas encore comptabilisé 
 vat-returns-payment-settle-link = Comptabiliser
 vat-form-concordance-settlement-of = décompte { $periode }
 vat-form-concordance-settlement-entries-title = Écritures de décompte écartées de la comparaison
-vat-form-concordance-settlement-entries-help = L’écriture de décompte solde la TVA de sa période : elle n’est pas une opération imposable, elle n’entre ni dans le grand livre ni dans les écarts.
+vat-form-concordance-settlement-entries-help = L’écriture de décompte solde la TVA de sa période : elle n’est pas une opération imposable, elle n’entre donc ni dans la comparaison ni dans les écarts.
 vat-form-concordance-settlement-column-state = État
 vat-form-concordance-settlement-column-return = Décompte
 vat-form-concordance-settlement-state-live = en vigueur

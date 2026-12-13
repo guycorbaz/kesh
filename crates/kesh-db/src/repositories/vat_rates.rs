@@ -1020,15 +1020,17 @@ mod tests {
         assert_eq!(PorteeTaux::Historique(d).jour(), d);
     }
 
-    /// Forme LaTeX d'un taux en centièmes de pour-cent : `810` → `8.1\%`, `0` → `0\%`.
+    /// Forme LaTeX d'un taux en centièmes de pour-cent, à la française (virgule
+    /// décimale, espace insécable avant `\%` ; C-0-17 de l'epic TVA-4b, appliqué
+    /// par la Story tva4b-7) : `810` → `8,1~\%`, `0` → `0~\%`.
     fn forme_latex(centiemes: i64) -> String {
         let entier = centiemes / 100;
         let decimales = format!("{:02}", centiemes % 100);
         let decimales = decimales.trim_end_matches('0');
         if decimales.is_empty() {
-            format!("{entier}\\%")
+            format!("{entier}~\\%")
         } else {
-            format!("{entier}.{decimales}\\%")
+            format!("{entier},{decimales}~\\%")
         }
     }
 

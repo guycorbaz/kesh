@@ -6216,7 +6216,7 @@ vat-returns-settlement-settle = Contabilizza…
 vat-returns-settlement-settled = Contabilizzato con la scrittura n. { $number } del { $date }
 vat-returns-settlement-entry-link = Vedi la scrittura di rendiconto
 vat-returns-settlement-cancel = Annulla la contabilizzazione…
-vat-returns-settlement-cancel-blocked-paid = Il pagamento è riconciliato: annullate prima la riconciliazione, nella schermata di riconciliazione.
+vat-returns-settlement-cancel-blocked-paid = Il pagamento è riconciliato: annullate prima la riconciliazione, dal dettaglio dell’importazione bancaria.
 vat-returns-settlement-cancel-blocked-later = Una versione più recente è contabilizzata: annullate prima la sua contabilizzazione.
 vat-returns-settlement-not-served-hint = Nel frattempo registrate la scrittura a mano dal giornale; il pagamento si segue qui sotto come per ogni rendiconto.
 vat-returns-settlement-done-toast = Scrittura di rendiconto registrata.
@@ -6283,6 +6283,9 @@ error-vat-return-not-filed = Questo rendiconto è una bozza: un documento si all
 
 ## Story tva4b-1 (Epic TVA-4b) — la scrittura di rendiconto: rifiuti e avvisi
 error-vat-return-not-filed-settlement = Questo rendiconto non è depositato: si contabilizza solo un rendiconto depositato.
+# Story tva4b-7 (saldo) — la contabilizzazione di una versione riaperta o sostituita, che è stata depositata
+error-vat-return-not-filed-settlement-reopened = Questo rendiconto è riaperto: non si contabilizza; depositate il suo rendiconto correttivo, è quello che si contabilizza.
+error-vat-return-not-filed-settlement-superseded = Questo rendiconto è sostituito da un rendiconto correttivo: si contabilizza il rendiconto correttivo depositato.
 error-vat-return-already-settled = Questo rendiconto è già contabilizzato: annulla la sua contabilizzazione per registrarne un'altra.
 error-vat-return-not-settled = Questo rendiconto non è contabilizzato: non c'è nulla da annullare.
 error-vat-settlement-paid = Il pagamento di questo rendiconto è riconciliato: annulla prima questa riconciliazione, poi la contabilizzazione.
@@ -6359,7 +6362,7 @@ vat-returns-payment-not-settled = Questo rendiconto non è ancora contabilizzato
 vat-returns-payment-settle-link = Contabilizzare
 vat-form-concordance-settlement-of = rendiconto { $periode }
 vat-form-concordance-settlement-entries-title = Scritture di rendiconto escluse dal confronto
-vat-form-concordance-settlement-entries-help = La scrittura di rendiconto salda l’IVA del suo periodo: non è un’operazione imponibile, non entra né nel libro mastro né negli scarti.
+vat-form-concordance-settlement-entries-help = La scrittura di rendiconto salda l’IVA del suo periodo: non è un’operazione imponibile, non entra quindi né nel confronto né negli scarti.
 vat-form-concordance-settlement-column-state = Stato
 vat-form-concordance-settlement-column-return = Rendiconto
 vat-form-concordance-settlement-state-live = in vigore

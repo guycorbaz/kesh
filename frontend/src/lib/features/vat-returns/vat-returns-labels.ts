@@ -318,7 +318,7 @@ export function vatSettlementCancelBlockedLabel(code: string): string {
 		case 'VAT_SETTLEMENT_PAID':
 			return i18nMsg(
 				'vat-returns-settlement-cancel-blocked-paid',
-				'Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.',
+				'Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.',
 			);
 		case 'VAT_SETTLEMENT_LATER_VERSION_SETTLED':
 			return i18nMsg(

@@ -6215,7 +6215,7 @@ vat-returns-settlement-settle = Verbuchen…
 vat-returns-settlement-settled = Verbucht mit Buchung Nr. { $number } vom { $date }
 vat-returns-settlement-entry-link = Abrechnungsbuchung anzeigen
 vat-returns-settlement-cancel = Verbuchung aufheben…
-vat-returns-settlement-cancel-blocked-paid = Die Zahlung ist abgeglichen: Heben Sie zuerst den Abgleich auf, im Bildschirm des Abgleichs.
+vat-returns-settlement-cancel-blocked-paid = Die Zahlung ist abgeglichen: Heben Sie zuerst den Abgleich auf, in den Details des Bankimports.
 vat-returns-settlement-cancel-blocked-later = Eine neuere Version ist verbucht: Heben Sie zuerst deren Verbuchung auf.
 vat-returns-settlement-not-served-hint = Erfassen Sie die Buchung bis dahin von Hand im Journal; die Zahlung wird unten wie bei jeder Abrechnung verfolgt.
 vat-returns-settlement-done-toast = Abrechnungsbuchung erfasst.
@@ -6282,6 +6282,9 @@ error-vat-return-not-filed = Diese Abrechnung ist ein Entwurf: Belege werden nur
 
 ## Story tva4b-1 (Epic TVA-4b) — die Abrechnungsbuchung: Ablehnungen und Hinweise
 error-vat-return-not-filed-settlement = Diese Abrechnung ist nicht eingereicht: Nur eine eingereichte Abrechnung wird verbucht.
+# Story tva4b-7 (Abschluss) — die Verbuchung einer wieder geöffneten oder ersetzten, also eingereichten Fassung
+error-vat-return-not-filed-settlement-reopened = Diese Abrechnung ist wieder geöffnet: Sie wird nicht verbucht; reichen Sie ihre Korrekturabrechnung ein, diese wird verbucht.
+error-vat-return-not-filed-settlement-superseded = Diese Abrechnung ist durch eine Korrekturabrechnung ersetzt: Verbucht wird die eingereichte Korrekturabrechnung.
 error-vat-return-already-settled = Diese Abrechnung ist bereits verbucht: Heben Sie ihre Verbuchung auf, um eine andere vorzunehmen.
 error-vat-return-not-settled = Diese Abrechnung ist nicht verbucht: Es gibt nichts aufzuheben.
 error-vat-settlement-paid = Die Zahlung dieser Abrechnung ist abgeglichen: Heben Sie zuerst diesen Abgleich auf, dann die Verbuchung.
@@ -6358,7 +6361,7 @@ vat-returns-payment-not-settled = Diese Abrechnung ist noch nicht verbucht: Ihre
 vat-returns-payment-settle-link = Verbuchen
 vat-form-concordance-settlement-of = Abrechnung { $periode }
 vat-form-concordance-settlement-entries-title = Vom Vergleich ausgenommene Abrechnungsbuchungen
-vat-form-concordance-settlement-entries-help = Die Abrechnungsbuchung gleicht die MWST ihrer Periode aus: Sie ist kein steuerbarer Umsatz und geht weder in das Hauptbuch noch in die Abweichungen ein.
+vat-form-concordance-settlement-entries-help = Die Abrechnungsbuchung gleicht die MWST ihrer Periode aus: Sie ist kein steuerbarer Umsatz und geht daher weder in den Vergleich noch in die Abweichungen ein.
 vat-form-concordance-settlement-column-state = Status
 vat-form-concordance-settlement-column-return = Abrechnung
 vat-form-concordance-settlement-state-live = gültig

@@ -272,6 +272,23 @@ fn normaliser(texte: &str) -> String {
     sortie
 }
 
+/// La position du mot `fn ` suivant dans `reste` (texte normalisé), sinon sa
+/// longueur : la borne d'un statement, qui ne franchit pas la fonction suivante
+/// (Story tva4b-7, solde, entrée 11 ; remplace une fenêtre fixe de 240 octets et
+/// l'arrêt au premier guillemet).
+fn fonction_suivante(reste: &str) -> usize {
+    reste
+        .match_indices("fn ")
+        .map(|(i, _)| i)
+        .find(|&i| {
+            !reste[..i]
+                .chars()
+                .last()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        })
+        .unwrap_or(reste.len())
+}
+
 /// Les sites qui **affectent** `rf_reference` ou `amount_due` de la table
 /// `vat_returns` : `(fichier relatif, fonction englobante)`.
 fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
@@ -314,7 +331,11 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
                     .min()
                     .unwrap_or(reste.len());
                 let mut clause = reste[..fin].to_string();
-                let statement = &reste[..reste.find('"').unwrap_or(reste.len())];
+                // Story tva4b-7 (solde, entrée 11) : la clause `ON DUPLICATE KEY
+                // UPDATE` peut s'écrire dans un littéral suivant (`qb.push(…)`) ;
+                // elle se cherche donc jusqu'à la fonction suivante, non jusqu'au
+                // premier guillemet.
+                let statement = &reste[..fonction_suivante(reste)];
                 if let Some(d) = statement.find("on duplicate key update") {
                     clause.push(' ');
                     clause.push_str(&statement[d..]);
@@ -336,13 +357,11 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
             // Revue de code P3, M2 : ni la cible ni la clause ne s'arrêtent au
             // premier `"` — un `QueryBuilder` ou un `concat!` écrit le statement
             // sur plusieurs littéraux (`"UPDATE vat_returns "` puis `"SET …"`).
-            // Les cibles se cherchent dans une fenêtre bornée avant ` set `
-            // (hors `fn`, pour ne pas franchir une autre fonction) ; un faux
+            // Les cibles se cherchent avant ` set `, jusqu'à la fonction
+            // suivante (Story tva4b-7, solde, entrée 11 : une fenêtre fixe de
+            // 240 octets laissait échapper un `UPDATE … JOIN` long) ; un faux
             // positif rougit l'inventaire, un faux négatif le laisserait muet.
-            let mut borne = reste.len().min(240);
-            while !reste.is_char_boundary(borne) {
-                borne -= 1;
-            }
+            let borne = fonction_suivante(reste);
             // Le mot `set`, ni précédé ni suivi d'un caractère de mot (il peut
             // ouvrir un littéral : `"SET amount_due = ?"`).
             let Some(set) = reste[..borne]

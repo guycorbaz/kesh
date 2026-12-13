@@ -2336,12 +2336,24 @@ pub enum RouteNonDepose {
 }
 
 impl RouteNonDepose {
-    /// La clé i18n du message et son repli (identique au français).
-    fn message(self) -> (&'static str, &'static str) {
+    /// La clé i18n du message et son repli (identique au français). La
+    /// comptabilisation suit aussi le `status` refusé (Story tva4b-7, solde) :
+    /// une version rouverte ou remplacée **a été** déposée, le message ne dit
+    /// donc pas « n’est pas déposé » ; code et `details` ne changent pas.
+    fn message(self, status: &str) -> (&'static str, &'static str) {
+        use kesh_core::accounting::vat_returns::VatReturnStatus;
         match self {
             Self::Piece => (
                 "error-vat-return-not-filed",
                 "Ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé.",
+            ),
+            Self::Comptabilisation if status == VatReturnStatus::Reopened.as_str() => (
+                "error-vat-return-not-filed-settlement-reopened",
+                "Ce décompte est rouvert : il ne se comptabilise pas ; déposez son rectificatif, c’est lui qui se comptabilise.",
+            ),
+            Self::Comptabilisation if status == VatReturnStatus::Superseded.as_str() => (
+                "error-vat-return-not-filed-settlement-superseded",
+                "Ce décompte est remplacé par un rectificatif : c’est le rectificatif déposé qui se comptabilise.",
             ),
             Self::Comptabilisation => (
                 "error-vat-return-not-filed-settlement",
@@ -5564,7 +5576,7 @@ impl IntoResponse for AppError {
                 StatusCode::CONFLICT,
                 "VAT_RETURN_NOT_FILED",
                 {
-                    let (cle, repli) = route.message();
+                    let (cle, repli) = route.message(status);
                     t(cle, repli)
                 },
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),

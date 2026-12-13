@@ -369,7 +369,7 @@ describe('AC-5 — comptabilisé', () => {
 	});
 
 	for (const [code, phrase] of [
-		['VAT_SETTLEMENT_PAID', 'Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.'],
+		['VAT_SETTLEMENT_PAID', 'Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.'],
 		['VAT_SETTLEMENT_LATER_VERSION_SETTLED', 'Une version plus récente est comptabilisée : annulez d’abord la sienne.'],
 	]) {
 		it(`cancellable faux (${code}) : la raison à la place du bouton`, async () => {
@@ -440,7 +440,7 @@ describe('AC-7 — refus du DELETE …/settlement (un test par famille)', () => 
 	});
 
 	for (const [code, phrase] of [
-		['VAT_SETTLEMENT_PAID', 'Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.'],
+		['VAT_SETTLEMENT_PAID', 'Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.'],
 		['VAT_SETTLEMENT_LATER_VERSION_SETTLED', 'Une version plus récente est comptabilisée : annulez d’abord la sienne.'],
 	]) {
 		it(`${code} : le message du serveur suivi de la raison, relecture sans l’hôte`, async () => {

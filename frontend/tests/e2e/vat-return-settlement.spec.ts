@@ -371,4 +371,29 @@ test('comptabiliser et payer un décompte TVA : aperçu, écriture, annulation, 
 		await expect(page.getByTestId(t)).toHaveCount(0);
 	}
 	await page.screenshot({ path: capturePath(testInfo, '15-lecteur'), fullPage: true });
+
+	// (16) Story tva4b-7 (solde, entrée 13 du relevé de la dette) : un décompte déposé puis rouvert,
+	// jamais comptabilisé, dit qu'il est rouvert — non « pas déposé » ; le texte est celui du
+	// catalogue servi (`error-vat-return-not-filed-settlement-reopened`), jamais recopié ici.
+	await login(page);
+	ctx = await authedApiContext(page);
+	let rouvert = '';
+	try {
+		const cat = await ctx.get('/api/v1/i18n/messages');
+		expect(cat.ok()).toBeTruthy();
+		const { messages } = (await cat.json()) as { messages: Record<string, string> };
+		rouvert = messages['error-vat-return-not-filed-settlement-reopened'];
+		expect(rouvert, 'la clé du décompte rouvert doit être servie par le catalogue').toBeTruthy();
+		const t3 = await fileVatReturnViaApi(ctx, prec, 3);
+		const v3 = (await (await ctx.get(`/api/v1/vat-returns/${t3}`)).json()) as { version: number };
+		const ro3 = await ctx.post(`/api/v1/vat-returns/${t3}/reopen`, { data: { version: v3.version, motif: 'Recette E2E' } });
+		expect(ro3.ok(), `réouverture T3 : ${ro3.status()} ${await ro3.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await page.goto(`/vat?year=${prec}&period=3`);
+	const avis = page.getByTestId('vat-return-settlement-not-filed');
+	await expect(avis).toHaveText(rouvert);
+	await expect(avis).not.toContainText('pas déposé');
+	await captureCentree(panneau, capturePath(testInfo, '16-rouvert-non-comptabilise'));
 });
