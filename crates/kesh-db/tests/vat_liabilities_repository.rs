@@ -799,7 +799,11 @@ async fn t32c_une_ecriture_propre_ordinaire_ne_verrouille_pas_l_index(pool: MySq
     let lu = reconciliation_cancel::read_payment_outside_tx(&pool, s.company_id, tx_id)
         .await
         .unwrap();
-    assert!(!lu.pays_vat_target, "montage : une écriture ordinaire");
+    assert_eq!(
+        lu,
+        reconciliation_cancel::PaymentReadOutsideTx::fabrique(Some(entry), false),
+        "montage : une écriture ordinaire"
+    );
     let mut annulation = pool.begin().await.unwrap();
     let fait = reconciliation_cancel::cancel_in_tx(
         &mut annulation,
@@ -1064,7 +1068,9 @@ async fn t34b_un_paiement_de_tva_passe_avant_une_saisie_arrivee_apres(pool: MySq
     assert_eq!(liees, 1, "l'écriture de paiement est contre-passée");
 }
 
-/// (c) **Le cycle qui reste, réservé au paiement de TVA, et son rejeu.** La
+/// (c) **Le cycle qui reste, et son rejeu.** Il vaut pour tout geste qui tient
+/// la sentinelle puis demande l'exercice, contre tout créateur qui tient
+/// l'exercice puis insère (l'annulation ordinaire en est un, sans test ici). La
 /// création attend l'exercice la première ; l'annulation d'un paiement de TVA
 /// prend la sentinelle puis attend l'exercice derrière elle. À la libération,
 /// la création prend l'exercice et insère : son contrôle de clé étrangère
@@ -1154,11 +1160,13 @@ async fn t34c_le_cycle_restant_du_paiement_de_tva_est_rejoue(pool: MySqlPool) {
     assert_eq!(saisies, saisies_avant + 1, "une seule saisie");
 }
 
-/// (d) **La lecture hors transaction revue sous verrou.** Une lecture qui ne
-/// nomme pas l'écriture tenue (rien lu, ou une autre écriture) fait prendre
-/// la sentinelle, comme une cible lue ; une cible lue sur l'écriture tenue
-/// aussi ; une écriture ordinaire lue comme telle, non. Une cible trouvée sans
-/// sentinelle arrête le geste (`Invariant`), rien d'écrit.
+/// (d) **La lecture hors transaction revue sous verrou.** Deux gardes, une
+/// assertion chacune : (1) une cible trouvée sans sentinelle (lecture fausse
+/// « ne paie rien » sur l'écriture tenue) arrête le geste (`Invariant`), rien
+/// d'écrit ; (2) une lecture qui nomme une **autre** écriture que celle tenue
+/// fait prendre la sentinelle, le geste aboutit. La lecture exacte d'une cible
+/// (sentinelle prise) et celle d'une écriture ordinaire (sentinelle non prise)
+/// sont prouvées par T-34 (a) et (b), non ici.
 #[sqlx::test(migrations = "./test-schema")]
 async fn t34d_la_lecture_hors_transaction_est_revue_sous_verrou(pool: MySqlPool) {
     let s = monter(&pool).await;
@@ -1169,16 +1177,10 @@ async fn t34d_la_lecture_hors_transaction_est_revue_sous_verrou(pool: MySqlPool)
         .unwrap();
     assert_eq!(
         lu,
-        reconciliation_cancel::PaymentReadOutsideTx {
-            entry_id: Some(entry),
-            pays_vat_target: true
-        }
+        reconciliation_cancel::PaymentReadOutsideTx::fabrique(Some(entry), true)
     );
     // Une lecture fausse (« ne paie rien ») sur l'écriture tenue : arrêt.
-    let faux = reconciliation_cancel::PaymentReadOutsideTx {
-        entry_id: Some(entry),
-        pays_vat_target: false,
-    };
+    let faux = reconciliation_cancel::PaymentReadOutsideTx::fabrique(Some(entry), false);
     let mut tx = pool.begin().await.unwrap();
     let r = reconciliation_cancel::cancel_in_tx(
         &mut tx,
@@ -1198,10 +1200,7 @@ async fn t34d_la_lecture_hors_transaction_est_revue_sous_verrou(pool: MySqlPool)
     assert_eq!(ligne(&pool, v.id).await.0, Some(entry), "rien d'écrit");
     // Une lecture qui nomme une autre écriture : la sentinelle est prise, le
     // geste aboutit.
-    let perime = reconciliation_cancel::PaymentReadOutsideTx {
-        entry_id: Some(entry + 1_000),
-        pays_vat_target: false,
-    };
+    let perime = reconciliation_cancel::PaymentReadOutsideTx::fabrique(Some(entry + 1_000), false);
     let mut tx = pool.begin().await.unwrap();
     let fait = reconciliation_cancel::cancel_in_tx(
         &mut tx,

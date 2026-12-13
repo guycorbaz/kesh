@@ -16,8 +16,11 @@
 //!   `SELECT` sans liste de colonnes) ; le nom de la table peut être qualifié
 //!   par la base ou entre guillemets obliques, pour l'`UPDATE` comme pour
 //!   l'insertion — aucun aujourd'hui ; un littéral dont les colonnes viennent d'une constante
-//!   interpolée (`{COLONNES}`) n'est pas vu : la restauration d'installation,
-//!   angle mort assumé ci-dessous ;
+//!   interpolée est signalé quand elle n'est ni collée à une parenthèse ni
+//!   précédée de `SET` (`INSERT INTO vat_returns {COLONNES} …`, lu comme
+//!   positionnel : échec fermé, aucun site), et **n'est pas vu** quand la
+//!   constante est écrite entre parenthèses (`({COLONNES})`) : la
+//!   restauration d'installation, angle mort assumé ci-dessous ;
 //! - (b) les sites qui **défont** un lien de transaction rapprochée (littéraux
 //!   `UPDATE bank_transactions` qui portent `matched_entry_id = NULL`), chacun
 //!   avec son statut ;

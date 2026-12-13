@@ -160,7 +160,14 @@ impl ReconciliationKind {
 ///   l'exercice, le cycle exercice ↔ sentinelle est réel : InnoDB le rompt,
 ///   et la victime, rejouée, aboutit (test `t34c_…`, rejeu fait par le test ;
 ///   les routes rejouent par `retry_app_on_deadlock` et `retry_on_deadlock`).
-///   Ce cycle n'est pas fermé : il est rejoué, et réservé au paiement de TVA ;
+///   Ce cycle n'est pas fermé : il est rejoué. Il vaut pour tout créateur qui
+///   tient l'exercice puis insère contre tout détenteur de la sentinelle qui
+///   demande ensuite l'exercice — l'annulation **ordinaire** (étape 3 : exercice,
+///   puis contre-passation) y est exposée contre un dépôt, une
+///   comptabilisation, un `lock_for_payment_in_tx` ou un lot `vat_liability`,
+///   comme l'annulation d'un paiement de TVA l'est contre une création ; rejoué
+///   des deux côtés (`retry_app_on_deadlock`), sans test pour l'annulation
+///   ordinaire ;
 /// - les cycles qui passent par les verrous d'intervalle du classement
 ///   (étape 2) restent possibles, sans test (doc de [`cancel_in_tx`],
 ///   étape 3 zéro).
@@ -197,19 +204,35 @@ async fn refine_vat_liability(
 pub struct PaymentReadOutsideTx {
     /// L'écriture liée lue (`matched_entry_id`) ; `None` si la transaction
     /// n'était pas rapprochée (ou introuvable) à la lecture.
-    pub entry_id: Option<i64>,
+    entry_id: Option<i64>,
     /// Cette écriture paie une cible de TVA (`payment_entry_id` = elle).
-    pub pays_vat_target: bool,
+    pays_vat_target: bool,
 }
 
+/// Les deux seules façons de fabriquer une lecture sans passer par
+/// [`read_payment_outside_tx`] — **réservées aux tests** (revue de code P3,
+/// L3) : la feature `test-support` n'entre dans aucune construction de
+/// production, si bien qu'un appelant de production qui passerait `NOT_READ`
+/// (le coût de la revue P2, M1, reviendrait sans signal) ou une lecture forgée
+/// (sentinelle omise, ou arrêt `Invariant`) **ne compile pas**. Les champs sont
+/// privés : aucun littéral hors du module.
+#[cfg(any(test, feature = "test-support"))]
 impl PaymentReadOutsideTx {
-    /// Rien lu (appelant qui tient déjà sa transaction, tests) : aucune
-    /// écriture n'est nommée, si bien que [`cancel_in_tx`] prend la sentinelle
-    /// pour toute écriture propre — l'ordre prudent, celui de la revue P1.
+    /// Rien lu (tests) : aucune écriture n'est nommée, si bien que
+    /// [`cancel_in_tx`] prend la sentinelle pour toute écriture propre —
+    /// l'ordre prudent, celui de la revue P1.
     pub const NOT_READ: Self = Self {
         entry_id: None,
         pays_vat_target: false,
     };
+
+    /// Une lecture fabriquée (tests : lecture fausse ou périmée).
+    pub const fn fabrique(entry_id: Option<i64>, pays_vat_target: bool) -> Self {
+        Self {
+            entry_id,
+            pays_vat_target,
+        }
+    }
 }
 
 /// Lit, sur une connexion **à part** du pool (autocommit, lecture ordinaire),
@@ -901,7 +924,13 @@ pub struct ReconciliationCancellation {
 ///    `ReconciliationAccountLocked`, et elle-même en 1205, non rejoué, au-delà
 ///    de `innodb_lock_wait_timeout`). Contre une création d'écriture du même
 ///    exercice qui tient déjà l'exercice, le cycle exercice ↔ sentinelle est
-///    réel et **rejoué** (test `t34c_…`), non fermé. ⚠️ **Cycles du
+///    réel et **rejoué** (test `t34c_…`), non fermé. Il vaut aussi dans
+///    l'autre sens pour l'annulation **ordinaire** : elle tient l'exercice
+///    (étape 3) puis insère la contre-passation, et se trouve donc exposée au
+///    même cycle contre tout détenteur de la sentinelle qui demande ensuite
+///    l'exercice (dépôt, comptabilisation, `lock_for_payment_in_tx`, lot
+///    `vat_liability`) ; rejoué des deux côtés, sans test (revue de code P3,
+///    L1). ⚠️ **Cycles du
 ///    classement, rejoués et non testés** : la lecture verrouillante du
 ///    classement (étape 2) pose, sur une écriture propre, un verrou
 ///    d'intervalle sur l'index de `invoice_settlements` (règlements clients)
@@ -913,8 +942,8 @@ pub struct ReconciliationCancellation {
 ///    règlement d'une facture fournisseur, dans cet intervalle forme un cycle :
 ///    InnoDB le rompt, les deux routes rejouent (`retry_app_on_deadlock`,
 ///    `retry_with`, `retry_on_deadlock`). Le cycle par l'exercice préexistait
-///    à la story ; celui par la sentinelle n'existe que pour le paiement de
-///    TVA ;
+///    à la story ; celui par la sentinelle n'existe, côté classement, que pour
+///    le paiement de TVA (l'annulation ordinaire ne la prend pas) ;
 /// 3. verrou de l'écriture **et de son exercice** avant de juger — sans lui,
 ///    une clôture validée entre la lecture du rang 2 et la contre-passation
 ///    passerait inaperçue (leçon de la revue de la 25-3-a-1) ; puis (Story

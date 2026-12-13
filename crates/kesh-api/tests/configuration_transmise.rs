@@ -260,6 +260,8 @@ const FEATURES_DE_TEST: &[(&str, &str)] = &[
         "test-support = [\"dep:sha2\"]",
     ),
     ("crates/kesh-core/Cargo.toml", "test-support = []"),
+    // Story tva4b-4 (revue de code P3, L3) — la fabrique de `PaymentReadOutsideTx`.
+    ("crates/kesh-db/Cargo.toml", "test-support = []"),
 ];
 
 /// Variables de `.env.example` que le code ne lit pas, utilisées par le
