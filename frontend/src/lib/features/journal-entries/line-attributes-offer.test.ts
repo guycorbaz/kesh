@@ -13,6 +13,7 @@ import type {
 import {
 	hasOwnershipGuard,
 	isRevaluation,
+	isVatSettlementEntry,
 	lineAttributesNeedsVatStatus,
 	lineAttributesOffered,
 	type LineAttributesOfferInput
@@ -141,6 +142,22 @@ describe('lineAttributesOffered — visibilité du bouton', () => {
 		expect(hasOwnershipGuard(blocked('MATCHED_BANK_TRANSACTION'))).toBe(true);
 		expect(hasOwnershipGuard(blocked('ENTRY_LETTERED'))).toBe(false);
 		expect(isRevaluation(blocked('ENTRY_IS_FX_REVALUATION'))).toBe(true);
+	});
+
+	// Story tva4b-6 (AC-10) — l'écriture de décompte d'un décompte de TVA est une garde de propriété,
+	// lue sur le seul motif de modification (mutation : retirée d'`OWNERSHIP_BLOCKERS`).
+	it('OWNED_BY_VAT_RETURN est une garde de propriété (motif de modification seul)', () => {
+		expect(hasOwnershipGuard({ modificationBlockedBy: 'OWNED_BY_VAT_RETURN', reversalBlockedBy: null })).toBe(true);
+	});
+
+	// Story tva4b-6 (C-6-22) — aucun champ ne s'y modifie (le serveur refuse aussi la TVA) : pas de
+	// bouton, même société inscrite avec un code actif (mutation : `isVatSettlementEntry` retiré).
+	it('écriture de décompte (OWNED_BY_VAT_RETURN) : jamais de bouton', () => {
+		const e = blocked('OWNED_BY_VAT_RETURN', 'OWNED_BY_VAT_RETURN');
+		expect(lineAttributesOffered(input(e))).toBe(false);
+		expect(lineAttributesOffered(input(e, { registration: 'unknown' }))).toBe(false);
+		expect(isVatSettlementEntry(e)).toBe(true);
+		expect(isVatSettlementEntry(blocked('OWNED_BY_INVOICE', 'OWNED_BY_INVOICE'))).toBe(false);
 	});
 });
 

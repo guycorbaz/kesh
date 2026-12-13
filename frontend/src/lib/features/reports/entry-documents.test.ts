@@ -13,7 +13,14 @@ vi.mock('$lib/shared/utils/i18n.svelte', async (importOriginal) => {
 });
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { entryDocumentItemLabel } from './entry-documents';
+import {
+	entryDocumentErrorMessage,
+	entryDocumentFileName,
+	entryDocumentItemLabel,
+	entryDocumentKindLabel,
+	preferredDocument,
+} from './entry-documents';
+import type { EntryDocument } from './reports.types';
 
 const appelsDe = (cle: string) => vi.mocked(i18nMsg).mock.calls.filter((c) => c[0] === cle);
 
@@ -40,5 +47,50 @@ describe('entryDocumentItemLabel (Story 74-5, #1724)', () => {
 		expect(
 			entryDocumentItemLabel({ kind: 'supplierDocument', id: 1, number: 'A', fileName: 'prix $& { $kind }.pdf' }),
 		).toBe('Document fournisseur A — prix $& { $kind }.pdf');
+	});
+});
+
+// Story tva4b-6 (AC-11) — la pièce du dépôt d'un décompte de TVA, justificatif de l'écriture de décompte.
+describe('les pièces du décompte TVA (Story tva4b-6)', () => {
+	const piece = (over: Partial<EntryDocument> = {}): EntryDocument => ({
+		kind: 'vatReturnDocument',
+		id: 31,
+		number: null,
+		fileName: 'portail-t2.pdf',
+		vatReturnId: 12,
+		documentKind: 'portal_pdf',
+		...over,
+	});
+
+	it('libellé du genre, précisé par le genre de pièce (table de 84-6b), sans numéro', () => {
+		expect(entryDocumentKindLabel('vatReturnDocument')).toBe('Pièce du décompte TVA');
+		expect(entryDocumentItemLabel(piece())).toBe('Pièce du décompte TVA (PDF du portail) — portail-t2.pdf');
+		expect(entryDocumentItemLabel(piece({ documentKind: 'xml_sent', fileName: 'depot.xml' }))).toBe(
+			'Pièce du décompte TVA (XML envoyé) — depot.xml',
+		);
+		expect(entryDocumentItemLabel(piece({ fileName: undefined }))).toBe('Pièce du décompte TVA (PDF du portail)');
+		expect(entryDocumentItemLabel(piece({ documentKind: undefined }))).toBe('Pièce du décompte TVA — portail-t2.pdf');
+		expect(entryDocumentItemLabel(piece())).not.toContain('#31');
+	});
+
+	it('nom du fichier : `fileName`, à défaut `decompte-tva-{id}`', () => {
+		expect(entryDocumentFileName(piece())).toBe('portail-t2.pdf');
+		expect(entryDocumentFileName(piece({ fileName: undefined }))).toBe('decompte-tva-31');
+	});
+
+	it('preferredDocument : le PDF du portail d’abord, sinon le premier (listes sans pièce inchangées)', () => {
+		const xml = piece({ id: 30, documentKind: 'xml_sent', fileName: 'depot.xml' });
+		const pdf = piece();
+		expect(preferredDocument([xml, pdf])).toBe(pdf);
+		expect(preferredDocument([xml])).toBe(xml);
+		const f = { kind: 'invoice' as const, id: 1, number: 'F-1', pdfStatus: 'frozen' };
+		const a = { kind: 'creditNote' as const, id: 2, number: 'A-1' };
+		expect(preferredDocument([f, a])).toBe(f);
+	});
+
+	it('une erreur d’API d’une pièce : le message du serveur (410 VAT_RETURN_DOCUMENT_GONE)', () => {
+		const err = { code: 'VAT_RETURN_DOCUMENT_GONE', status: 410, message: 'Le fichier de cette pièce est absent.' };
+		expect(entryDocumentErrorMessage('vatReturnDocument', err)).toBe('Le fichier de cette pièce est absent.');
+		expect(entryDocumentErrorMessage('supplierDocument', err)).toBeUndefined();
 	});
 });

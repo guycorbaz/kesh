@@ -535,7 +535,8 @@ export interface AccountRef {
  * Story 55-3a / 55-3b (D9 à D12) — le genre d'un justificatif d'écriture :
  * PDF d'une facture client, PDF d'un avoir, document d'une facture fournisseur.
  */
-export type EntryDocumentKind = 'invoice' | 'creditNote' | 'supplierDocument';
+/** Story tva4b-6 (AC-11) — `vatReturnDocument` : une pièce du dépôt d'un décompte de TVA (tva4b-2). */
+export type EntryDocumentKind = 'invoice' | 'creditNote' | 'supplierDocument' | 'vatReturnDocument';
 
 /**
  * Un justificatif d'une écriture, tel que le rend `GET /api/v1/journal-entries/{id}/documents`.
@@ -552,6 +553,10 @@ export interface EntryDocument {
 	number: string | null;
 	fileName?: string;
 	pdfStatus?: string;
+	/** Story tva4b-6 — le décompte d'une pièce du dépôt (`vatReturnDocument`), pour sa route de lecture. */
+	vatReturnId?: number;
+	/** Story tva4b-6 — le genre de la pièce du dépôt : `xml_sent` | `portal_pdf` | `other`. */
+	documentKind?: string;
 }
 
 /**

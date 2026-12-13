@@ -6405,6 +6405,60 @@ vat-return-document-warning-already-attached = Cette pièce est déjà jointe au
 vat-return-document-warning-xml-sent-differs = Le XML envoyé n’est pas celui du dépôt enregistré dans Kesh : vérifiez le fichier transmis au portail. La pièce est conservée.
 audit-log-action-vat-return-document-added = Pièce jointe à un décompte TVA
 
+# Story tva4b-6 — le rapprochement du paiement d'un décompte de TVA, l'écriture de décompte sur sa
+# fiche, la concordance et les postes ouverts.
+reconciliation-vat-liability-badge = TVA
+reconciliation-vat-liability-reference = référence { $reference }
+reconciliation-vat-liability-target-number = n° { $id }
+reconciliation-vat-liability-target-unknown = la dette de TVA
+reconciliation-vat-liability-row-payment = Paiement du décompte TVA { $cible }
+reconciliation-vat-liability-row-refund = Remboursement du décompte TVA { $cible }
+reconciliation-vat-liability-unknown-target = Paiement de TVA proposé (cible « { $kind } » n° { $id })
+reconciliation-vat-liability-unknown-target-refund = Remboursement de TVA proposé (cible « { $kind } » n° { $id })
+reconciliation-vat-liability-gap-over = Le montant de la transaction dépasse de { $gap } le montant confirmé du décompte ({ $amountDue }) : si vous acceptez, l’écart reste au compte de décompte.
+reconciliation-vat-liability-gap-under = Le montant de la transaction est inférieur de { $gap } au montant confirmé du décompte ({ $amountDue }) : si vous acceptez, l’écart reste au compte de décompte.
+reconciliation-vat-liability-gap-over-neutral = Le montant de la transaction dépasse de { $gap } le montant confirmé ({ $amountDue }) : si vous acceptez, l’écart reste au compte de la dette de TVA.
+reconciliation-vat-liability-gap-under-neutral = Le montant de la transaction est inférieur de { $gap } au montant confirmé ({ $amountDue }) : si vous acceptez, l’écart reste au compte de la dette de TVA.
+reconciliation-vat-liability-amount-only = Proposé d’après le montant seulement : aucune référence RF correspondante n’a été trouvée.
+reconciliation-vat-liability-accepted-payment = Décompte TVA { $cible } : paiement rapproché.
+reconciliation-vat-liability-accepted-refund = Décompte TVA { $cible } : remboursement rapproché.
+reconciliation-vat-liability-accepted-payment-neutral = Paiement de TVA rapproché (cible « { $kind } » n° { $id }).
+reconciliation-vat-liability-accepted-refund-neutral = Remboursement de TVA rapproché (cible « { $kind } » n° { $id }).
+reconciliation-vat-liability-accepted-gap = Écart de { $gap } laissé au compte de décompte.
+reconciliation-vat-liability-accepted-gap-neutral = Écart de { $gap } laissé au compte de la dette de TVA.
+reconciliation-labels-unknown-candidate = Proposition d’un genre inconnu ({ $type })
+reconciliation-failed-vat-liability-no-longer-matches = La proposition de paiement du décompte TVA { $cible } ne correspond plus : sa référence RF ou son montant confirmé ont changé, ou le décompte a déjà été rapproché. Rechargez la liste.
+reconciliation-failed-vat-liability-no-longer-matches-neutral = La proposition de paiement de la dette de TVA ne correspond plus : sa référence RF ou son montant confirmé ont changé, ou elle a déjà été rapprochée. Rechargez la liste.
+reconciliation-failed-vat-return-not-filed = Le décompte TVA n° { $id } n’est pas déposé : seul le paiement d’un décompte déposé se rapproche.
+reconciliation-failed-vat-return-not-filed-generic = Ce décompte TVA n’est pas déposé : seul le paiement d’un décompte déposé se rapproche.
+reconciliation-failed-vat-payment-not-confirmed = La référence RF et le montant du décompte TVA n° { $id } ne sont pas confirmés : confirmez-les depuis le décompte, puis rechargez la liste.
+reconciliation-failed-vat-payment-not-confirmed-generic = La référence RF et le montant de ce décompte TVA ne sont pas confirmés : confirmez-les depuis le décompte, puis rechargez la liste.
+reconciliation-failed-vat-return-nothing-due = Le décompte TVA n° { $id } ne laisse rien à payer ni à recevoir : aucun paiement ne s’y rapproche.
+reconciliation-failed-vat-return-nothing-due-generic = Ce décompte TVA ne laisse rien à payer ni à recevoir : aucun paiement ne s’y rapproche.
+reconciliation-failed-vat-return-paid = Le paiement du décompte TVA n° { $id } est déjà rapproché (écriture n° { $entry }) : annulez d’abord ce rapprochement.
+reconciliation-failed-vat-return-paid-generic = Le paiement de ce décompte TVA est déjà rapproché : annulez d’abord ce rapprochement.
+reconciliation-cancel-confirm-vat-liability-payment = Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement du décompte TVA { $cible } sera retiré et le décompte redeviendra à payer ; la transaction redeviendra à rapprocher.
+reconciliation-cancel-confirm-vat-liability-refund = Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le remboursement du décompte TVA { $cible } sera retiré et le décompte redeviendra en attente de remboursement ; la transaction redeviendra à rapprocher.
+reconciliation-cancel-done-vat-liability-payment = Rapprochement annulé : le décompte TVA { $cible } est de nouveau à payer.
+reconciliation-cancel-done-vat-liability-refund = Rapprochement annulé : le décompte TVA { $cible } est de nouveau en attente de remboursement.
+vat-returns-ref-correction = { $period } — { $kind }, version { $revision }
+vat-returns-ref-correction-no-revision = { $period } — { $kind }
+reports-nav-documents-kind-vat-return = Pièce du décompte TVA
+reports-nav-documents-kind-vat-return-precise = { $kind } ({ $documentKind })
+reports-nav-documents-item-vat-return-document = { $kind } — { $fileName }
+journal-entries-vat-settlement-banner = Écriture de décompte de la TVA — { $period }
+journal-entries-vat-settlement-link = Voir le décompte
+journal-entries-vat-settlement-documents = Justificatifs
+vat-form-concordance-settlement-of = décompte { $periode }
+vat-form-concordance-settlement-entries-title = Écritures de décompte écartées de la comparaison
+vat-form-concordance-settlement-entries-help = L’écriture de décompte solde la TVA de sa période : elle n’est pas une opération imposable, elle n’entre ni dans le grand livre ni dans les écarts.
+vat-form-concordance-settlement-column-state = État
+vat-form-concordance-settlement-column-return = Décompte
+vat-form-concordance-settlement-state-live = en vigueur
+vat-form-concordance-settlement-state-cancelled = annulée
+vat-form-concordance-settlement-state-reversal = contre-passation
+open-items-document-vat-return = décompte TVA
+
 # Story 94-1 (textes et présentation) — fermeture des dialogues, notifications, jointures libellé/valeur,
 # statuts des transactions d'un relevé, champ de fichier de la restauration.
 common-close = Fermer

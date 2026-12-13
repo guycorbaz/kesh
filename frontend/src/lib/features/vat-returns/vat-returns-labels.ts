@@ -16,6 +16,9 @@ import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { vatFormBoxLabel } from '$lib/features/vat-form/vat-form-labels';
 import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
 import { isNonZeroDelta } from './vat-returns-correction';
+// Story tva4b-6 — import circulaire assumé (`vat-annual.ts` lit ce module) : seules des fonctions
+// s'y croisent, appelées après le chargement des deux modules.
+import { vatAnnualPeriodLabel } from './vat-annual';
 import type { VatReturnNotice } from './vat-returns.types';
 
 /**
@@ -326,6 +329,56 @@ export function vatSettlementCancelBlockedLabel(code: string): string {
 			console.warn('[vatSettlementCancelBlockedLabel] raison inconnue :', code);
 			return code;
 	}
+}
+
+/**
+ * Story tva4b-6 (AC-14, C-6-2) — **la** référence d'un décompte, telle que le serveur la sert sous
+ * trois formes : `settledVatReturn` (concordance, tva4b-2) et `vatSettlement` (détail d'une
+ * écriture) complètes ; `vatLiability.vatReturn` (rapprochement, tva4b-4) sans `vatReturnId` ni
+ * bornes — l'identifiant y est `target.id`. `revision` est le numéro de version du décompte de la
+ * période (jamais la colonne `version` du verrou optimiste).
+ */
+export interface VatReturnRef {
+	year: number;
+	period: number;
+	/** `monthly` | `quarterly` | `half_yearly` | `yearly` ; une valeur inconnue prend le repli du helper. */
+	periodicity: string;
+	/** `initial` | `correction` | `annual`. */
+	kind: string;
+	revision?: number;
+	periodStart?: string;
+	periodEnd?: string;
+	vatReturnId?: number;
+}
+
+/**
+ * Story tva4b-6 (AC-14) — le libellé d'une référence de décompte : la période
+ * (`vatAnnualPeriodLabel`) pour un décompte initial ; suivie du genre et de la version pour un
+ * rectificatif (« Trimestre 2 de 2026 — Décompte rectificatif, version 2 ») ; « Concordance annuelle
+ * 2026 » pour une concordance. Seul gabarit de période des écrans de tva4b-6.
+ */
+export function vatReturnRefLabel(ref: VatReturnRef): string {
+	if (ref.kind === 'annual') {
+		return i18nMsg('vat-returns-annual-title', 'Concordance annuelle { $year }', { year: ref.year });
+	}
+	const period = vatAnnualPeriodLabel(ref.periodicity, ref.period, ref.year);
+	if (ref.kind !== 'correction') return period;
+	const kind = vatReturnKindLabel(ref.kind);
+	return ref.revision !== undefined
+		? i18nMsg('vat-returns-ref-correction', '{ $period } — { $kind }, version { $revision }', {
+				period,
+				kind,
+				revision: ref.revision,
+			})
+		: i18nMsg('vat-returns-ref-correction-no-revision', '{ $period } — { $kind }', { period, kind });
+}
+
+/**
+ * Story tva4b-6 (AC-14, C-6-4) — l'adresse d'un décompte à l'écran *Décompte TVA*
+ * (`/vat?returnId=…`), écrite par l'écrivain canonique de l'adresse de l'écran.
+ */
+export function vatReturnHref(id: number): string {
+	return `/vat?${buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: id })}`;
 }
 
 /** Longueur de l'abréviation d'une empreinte. */

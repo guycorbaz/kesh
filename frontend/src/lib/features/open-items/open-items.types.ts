@@ -14,7 +14,9 @@ export type DocumentType =
 	| 'creditNote'
 	| 'supplierInvoice'
 	| 'settlement'
-	| 'bankTransaction';
+	| 'bankTransaction'
+	// Story tva4b-6 (AC-21) — une ligne du compte de décompte : `id` = le décompte, `number` nul.
+	| 'vatReturn';
 
 /** La pièce qui possède l'écriture d'une ligne (`DocumentResponse`). */
 export interface DocumentRef {

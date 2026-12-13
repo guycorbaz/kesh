@@ -2,6 +2,7 @@
 
 import type { VatProposalView } from '$lib/features/provider/provider-review.types';
 import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
+import type { VatReturnRef } from '$lib/features/vat-returns/vat-returns-labels';
 
 export interface MatchScore {
 	total: number;
@@ -24,7 +25,59 @@ export interface TransactionSummary {
 // Story 8-5b — discriminator candidate_type. Les fields invoice/rule
 // sont Some/None selon ce type. Story 30-1b (#686) : `supplier_invoice`, une
 // facture fournisseur proposée pour un débit.
-export type CandidateType = 'invoice' | 'rule' | 'supplier_invoice';
+// Story tva4b-6 (AC-1) — `vat_liability`, le paiement (débit) ou le remboursement (crédit) d'une
+// dette de TVA (tva4b-4). L'écran reçoit le genre comme une chaîne : un genre inconnu (serveur plus
+// récent) se rend neutre et ne s'accepte pas (AC-7, C-6-15).
+export type CandidateType = 'invoice' | 'rule' | 'supplier_invoice' | 'vat_liability';
+
+/**
+ * Story tva4b-6 (AC-1) — la cible d'un paiement de TVA (`{ kind, id }`, tva4b-4 AC-2), **générique** :
+ * `vat_return` aujourd'hui, l'Epic 87 y ajoute `vat_instalment`. Typée `string` : l'écran ne code
+ * aucune valeur de `kind` hors du `switch` de `vat-liability-label.ts`.
+ */
+export interface VatLiabilityTarget {
+	kind: string;
+	id: number;
+}
+
+/** Le décompte visé par une candidate (`vatLiability.vatReturn`, tva4b-4 AC-5). */
+export interface VatLiabilityCandidateVatReturn extends VatReturnRef {
+	status: string;
+}
+
+/**
+ * Story tva4b-6 (AC-1, AC-2) — l'objet `vatLiability` d'une candidate `vat_liability` (tva4b-4,
+ * AC-5). `amountDue` est signé (positif : à payer ; négatif : à recevoir) ; `amountGap` vaut
+ * `|transaction| − |amountDue|`, `null` sans écart. `vatReturn` vaut `null` pour une cible qui
+ * n'est pas un décompte.
+ */
+export interface VatLiabilityCandidate {
+	target: VatLiabilityTarget;
+	direction: 'payment' | 'refund' | string;
+	rfReference: string | null;
+	amountDue: string;
+	amountGap: string | null;
+	referenceMatched: boolean;
+	vatReturn: VatLiabilityCandidateVatReturn | null;
+}
+
+/**
+ * Story tva4b-6 (AC-6) — l'objet `vatLiability` de `GET …/transactions/{id}` et de la réponse de
+ * `POST …/cancel` (tva4b-4 AC-15) ; `direction` lue au sens de la transaction (C-4-21).
+ */
+export interface VatLiabilityView {
+	target: VatLiabilityTarget;
+	direction: 'payment' | 'refund' | string;
+	vatReturn: VatReturnRef | null;
+}
+
+/** Story tva4b-6 (AC-4) — l'objet `vatLiability` d'un élément d'`accepted[]` (tva4b-4 AC-9). */
+export interface AcceptedVatLiability {
+	target: VatLiabilityTarget;
+	direction: 'payment' | 'refund' | string;
+	amountGap: string | null;
+	referenceMatched: boolean;
+}
 
 export interface ReconciliationCandidate {
 	candidateType: CandidateType;
@@ -55,6 +108,8 @@ export interface ReconciliationCandidate {
 	 * (82-5a AC-7) ; **omis** quand aucun code n'est proposé et pour une facture.
 	 */
 	vat?: VatProposalView;
+	/** Story tva4b-6 — la cible d'une candidate `vat_liability` ; omis pour les autres genres. */
+	vatLiability?: VatLiabilityCandidate;
 }
 
 /**
@@ -164,7 +219,9 @@ export type AcceptProposalInput =
 			bankTransactionId: number;
 			supplierInvoiceIds: number[];
 			differenceAccountId?: number;
-	  };
+	  }
+	// Story tva4b-6 (AC-3) — le paiement d'une dette de TVA : la cible recopiée de la candidate.
+	| { type: 'vat_liability'; bankTransactionId: number; target: VatLiabilityTarget };
 
 export interface SplitProposalLine {
 	counterpartyAccountId: number;
@@ -204,6 +261,8 @@ export interface AcceptedProposal {
 	 * (82-5a AC-8, forme de la saisie), omis vides.
 	 */
 	warnings?: VatEntryWarning[];
+	/** Story tva4b-6 (AC-4) — le paiement d'une dette de TVA accepté ; omis pour les autres types. */
+	vatLiability?: AcceptedVatLiability;
 }
 
 /** Story 43-3 — une facture réglée par un groupe (`accepted[].settledInvoices`). */
@@ -338,7 +397,16 @@ export interface ReconciliationTransactionResponse {
 	 * `invoice_settlement`, `supplier_settlement` (Story 30-1a, un règlement fournisseur) ou
 	 * `entry` ; `null` si la transaction n'est pas rapprochée.
 	 */
-	kind: 'invoice_settlement' | 'supplier_settlement' | 'grouped_settlement' | 'entry' | null;
+	kind:
+		| 'invoice_settlement'
+		| 'supplier_settlement'
+		| 'grouped_settlement'
+		// Story tva4b-6 (AC-6) — le paiement d'une dette de TVA (tva4b-4).
+		| 'vat_liability'
+		| 'entry'
+		| null;
+	/** Story tva4b-6 (AC-6) — la cible d'un paiement de TVA rapproché ; absent ou `null` sinon. */
+	vatLiability?: VatLiabilityView | null;
 	invoiceId: number | null;
 	invoiceNumber: string | null;
 	/** Story 30-1a — la facture fournisseur réglée, si `kind = supplier_settlement`. */
@@ -413,6 +481,8 @@ export interface CancelReconciliationResponse {
 	kind?: string;
 	/** Story 43-3 — les factures d'un règlement groupé défait ; vide hors groupe. */
 	cancelledInvoices?: GroupedPieceRef[];
+	/** Story tva4b-6 (AC-6) — le paiement de TVA défait ; absent ou `null` sinon. */
+	vatLiability?: VatLiabilityView | null;
 }
 
 // Story 29-8 (#670) — rattacher une transaction au règlement saisi depuis la fiche.

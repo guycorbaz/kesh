@@ -33,8 +33,11 @@ vi.mock('$app/state', async () => ({
 	page: (await import('./page-state.test-helper.svelte')).pageState
 }));
 import { pageState } from './page-state.test-helper.svelte';
+// Story tva4b-6 — les variables `{ $x }` sont remplacées (le libellé de période d'une écriture de
+// décompte passe par le module partagé).
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		fallback.replace(/\{ \$(\w+) \}/g, (m, k: string) => (args && k in args ? String(args[k]) : m))
 }));
 /** Les clés demandées par la page, pour prouver la clé et non le seul repli. */
 const keysAsked = vi.hoisted(() => new Set<string>());
@@ -1491,5 +1494,66 @@ describe('fiche d’écriture — liste des comptes en échec (Story 89-8)', () 
 		expect(screen.queryAllByTestId('account-retry').length).toBe(0);
 		expect((screen.getByTestId('journal-entry-submit') as HTMLButtonElement).disabled).toBe(false);
 		expect(getJournalEntryMock.mock.calls.length).toBe(lectures);
+	});
+});
+
+// Story tva4b-6 (AC-9, AC-10, AC-11) — l'écriture de décompte d'un décompte de TVA, reconnue sur sa fiche.
+describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)', () => {
+	const SETTLEMENT = {
+		vatReturnId: 12,
+		year: 2026,
+		period: 2,
+		periodicity: 'quarterly',
+		kind: 'initial',
+		revision: 1,
+		periodStart: '2026-04-01',
+		periodEnd: '2026-06-30'
+	};
+	const decompte = () =>
+		entry({
+			vatSettlement: SETTLEMENT,
+			reversable: false,
+			reversalBlockedBy: 'OWNED_BY_VAT_RETURN',
+			modifiable: false,
+			modificationBlockedBy: 'OWNED_BY_VAT_RETURN'
+		});
+
+	it('le bandeau, le lien vers le décompte et le bouton Justificatifs', async () => {
+		await renderEntry(decompte());
+		const bandeau = screen.getByTestId('entry-vat-settlement');
+		expect(bandeau.textContent).toContain('Écriture de décompte de la TVA — Trimestre 2 de 2026');
+		const lien = screen.getByTestId('entry-vat-settlement-link');
+		expect(lien.getAttribute('href')).toBe('/vat?returnId=12');
+		expect(lien.textContent?.trim()).toBe('Voir le décompte');
+		expect(screen.getByTestId('entry-documents-open')).toBeTruthy();
+	});
+
+	it('le motif OWNED_BY_VAT_RETURN est dit, sans Modifier ni Contre-passer', async () => {
+		await renderEntry(decompte());
+		expect(screen.getByTestId('reverse-blocked-reason').textContent).toContain(
+			"l'écriture de décompte d'un décompte de TVA"
+		);
+		expect(screen.queryByTestId('edit-entry')).toBeNull();
+		expect(screen.queryByTestId('reverse-entry')).toBeNull();
+		expect(screen.queryByTestId('delete-entry')).toBeNull();
+	});
+
+	it('rôle Consultation : le bandeau, le lien et le bouton Justificatifs, sans motif', async () => {
+		await authState.logout();
+		authState.login({ userId: '2', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		await renderEntry(decompte());
+		expect(screen.getByTestId('entry-vat-settlement')).toBeTruthy();
+		expect(screen.getByTestId('entry-vat-settlement-link').getAttribute('href')).toBe('/vat?returnId=12');
+		expect(screen.getByTestId('entry-documents-open')).toBeTruthy();
+		expect(screen.queryByTestId('reverse-blocked-reason')).toBeNull();
+	});
+
+	it('`vatSettlement` nul ou absent : ni bandeau ni bouton', async () => {
+		const r = await renderEntry(entry({ vatSettlement: null }));
+		expect(screen.queryByTestId('entry-vat-settlement')).toBeNull();
+		expect(screen.queryByTestId('entry-documents-open')).toBeNull();
+		r.unmount();
+		await renderEntry(entry());
+		expect(screen.queryByTestId('entry-vat-settlement')).toBeNull();
 	});
 });
