@@ -60,7 +60,7 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
 | Réglé | `INVOICE_AMOUNT_SETTLED_DERIVED_SQL` (`COALESCE(st.settled,0)`) | `invoice_settlements.rs:153` |
 | Règlements (lignes) | table `invoice_settlements` : `amount` > 0, `fee_amount` (part de frais, **hors** `amount`), `settled_on`, `settlement_type` (`bank_transfer`, `internal_account`, `write_off`), `write_off_nature` | `crates/kesh-db/src/entities/invoice_settlement.rs:21-56` |
 | Avoir | **total seulement**, un par facture, `status = 'issued'`, date `date`, TTC par `credit_note_ttc_sql!` ; l'émission bascule la facture en `cancelled` ; **refusée si la facture a un règlement** (`DbError::CreditNoteBlockedBySettlement`) | `entities/credit_note.rs:1-13`, `repositories/credit_notes.rs:429-448`, `:846` |
-| Frais de rappel non encaissés | `UNPAID_FEES_JOIN_SQL` (alias `uf`, colonne `unpaid_fees`) : `max(0, F − Σ fee_amount)`, `F` = frais du dernier rappel non annulé de chaque niveau ; **hors des livres** ; **une facture payée peut en porter** (« Payée, frais de rappel dus », #1809) | `repositories/invoice_reminders.rs:87`, `:116` (`unpaid_fees_joined`, au centime), `:198` |
+| Frais de rappel non encaissés | `UNPAID_FEES_JOIN_SQL` (alias `uf`, colonne `unpaid_fees`) : `max(0, F − Σ fee_amount)`, `F` = frais du dernier rappel non annulé de chaque niveau ; **hors des livres** ; **une facture payée peut en porter** (libellé « frais de rappel dus », #1809) | `repositories/invoice_reminders.rs:87`, `:116` (`unpaid_fees_joined`, au centime), `:198` |
 | Rappels (lignes) | `invoice_reminders` : `level_number`, `fee_amount`, `sent_at` (instant), `channel`, `cancelled_at` | `entities/invoice_reminder.rs:50-73` |
 | « En retard » | `is_invoice_overdue(status, paid_at, due_date, today)` = `validated ∧ non payée ∧ due_date < today` | `crates/kesh-api/src/routes/invoices.rs:365` |
 | Contact client | drapeaux `is_client` / `is_supplier` indépendants (un contact peut être les deux, ou aucun) ; `active` (archivé = `false`) | `crates/kesh-db/src/entities/contact.rs:181-182`, `:208` |
@@ -119,7 +119,7 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   la **même source** que la fiche de facture (`UNPAID_FEES_JOIN_SQL`, au centime), **sans second calcul ni copie**.
 - **D4 — Les frais d'une facture déjà payée comptent** (Q2, **acceptée par Guy le 2026-12-13**). `openInvoices` porte les
   factures **validées** dont le reste dû est non nul **ou** dont les frais non encaissés sont non nuls. Une facture payée
-  dont des frais restent dus (« Payée, frais de rappel dus ») y figure donc, au statut `feesDue` ; sans cela, le montant
+  dont des frais restent dus (libellé « frais de rappel dus ») y figure donc, au statut `feesDue` ; sans cela, le montant
   à réclamer d'un client qui ne doit plus que des frais serait faux. **`WHERE` exact de la liste** (la constante de D2
   seule ne suffit pas, puisqu'une payée y figure) :
   `i.company_id = ? AND i.contact_id = ? AND ( ({OPEN_RECEIVABLE_INVOICE_SQL} AND {INVOICE_AMOUNT_DUE_DERIVED_SQL} <> 0)
@@ -142,8 +142,8 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   une ouverte à reste dû nul). **Le statut se lit sur le `amountDue` rendu, et une facture payée (`paid_at` posé) est
   toujours `feesDue`** : une payée héritée dont le reste dû calculé est non nul et qui porte des frais dus n'est donc
   jamais `partial` ni `partialOverdue`, avec un `amountDue` à zéro (même priorité que le frontend, qui donne la priorité
-  à `paidAt`, `paymentStatusOf`, `invoice-helpers.ts:145`). Le libellé « Payée, frais de rappel dus » ne vaut que pour une
-  payée ; pour une ouverte à reste dû nul, `feesDue` se dit « reste dû nul, frais de rappel dus » (R-M3). « Réglée en
+  à `paidAt`, `paymentStatusOf`, `invoice-helpers.ts:145`). Un **seul libellé**, « frais de rappel dus », sert `feesDue`, payée ou ouverte à reste dû nul : la réponse ne distingue pas
+  les deux cas (R-M3). « Réglée en
   partie » = règlements > 0 **et** reste dû rendu ≠ 0 ; « échue » = `is_invoice_overdue` (une seule définition Rust, `routes/invoices.rs:365`). **Angle mort
   assumé** : le reste dû **négatif** hérité (trop-perçu d'avant la 0.12.1) reçoit le statut que la règle donne (`partial`
   ou `partialOverdue`, puisque règlements > 0 et reste dû ≠ 0), qui peut surprendre ; cas rare qui ne fausse pas les
@@ -196,7 +196,7 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
   sans effet sur les livres, écrit au manuel (R-M5), non codé.
 - **D9 — Le calcul de la chronologie est une fonction pure.** `kesh-db` expose `build_chronology(rows) -> Vec<Ligne>`
   (tri, solde courant, ordre), **sans I/O**, testée sans base ; le dépôt ne fait que lire les quatre ensembles de pièces
-  du contact, par **quatre lectures SQL** (factures avec TTC, règlements, avoirs avec TTC, rappels). Les factures et les
+  du contact et dater les rappels (`jour_suisse`, D8), par **quatre lectures SQL** (factures avec TTC, règlements, avoirs avec TTC, rappels). Les factures et les
   avoirs réemploient `INVOICE_TTC_DERIVED_SQL` et `credit_note_ttc_sql!` : **aucun TTC recalculé**. `credit_note_ttc_sql!`
   exige la table dérivée `cl_ttc` de `credit_note_ttc_derived_sql!` (`invoice_settlements.rs:85`, prérequis que
   `INVOICE_CREDITED_DERIVED_JOIN_SQL` montre, lignes 120-125).
@@ -384,7 +384,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
    non échue (`due_date < today`, comme `is_invoice_overdue`), `daysOverdue = null`. Échéance **absente** : jamais échue.
    Une facture **ouverte, échue, à reste dû nul et frais dus** : statut `feesDue`, `daysOverdue = null` (D6).
    Une facture **payée** à reste dû calculé non nul et frais dus : `feesDue`, `amountDue = "0.0000"` (D6).
-   *Mutations M3, M8, M19.*
+   *Mutations M3, M8, M19, M20.*
 8. **Frais de rappel (D3, D4), contre des valeurs écrites à la main.** Une facture porte un rappel de niveau 1 à
    **10.00**, un rappel de niveau 2 à **20.00** puis le même niveau **ré-émis à 15.00** (le dernier non annulé du niveau,
    D28 de #401), un rappel **annulé** à 30.00, et un règlement dont la part de frais encaissée (`fee_amount`) vaut
@@ -547,6 +547,7 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 | M17b | La date d'un rappel prise par `sent_at.date()` (jour UTC) au lieu de `jour_suisse(sent_at.and_utc())`, ou convertie après le tri | AC 5, à la route (`customer_account_e2e.rs`, rappel de 23 h 30 UTC : date **et position**) |
 | M18 | La lecture du contact déplacée après celle des factures | AC 11 (`services_motif.rs`, table `invoices` renommée) |
 | M19 | `daysOverdue` rempli pour une ligne `feesDue` échue | AC 7 |
+| M20 | Une payée n'est pas forcée à `feesDue` et `amountDue` à zéro (statut lu sur le reste dû calculé) | AC 7, AC 9 |
 
 *Équivalentes possibles à constater (à lire, non à supposer)* : l'ordre d'identifiant à égalité complète (identifiants
 uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimales) ; retirer `i.company_id = ?` à côté de
@@ -556,7 +557,7 @@ uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimal
 
 Ce que cette story rend vrai et que l'utilisateur voudra savoir ; **api-external.md ici**, **chapitre « Compte client » du
 manuel utilisateur à la 72-2** (liste reprise par sa fiche, vérifiée par sa validation). Les règles se nomment **R-M1 à
-R-M10**, pour ne pas se confondre avec les mutations M1 à M19 :
+R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
 
 - **R-M1.** Ce qu'est le solde d'un client : la somme des restes dus de ses factures validées non payées, **égale à sa ligne
   de la balance âgée** ; ce qui n'y figure pas (une écriture saisie à la main au compte débiteurs ; les frais de rappel). **Deux angles morts, une phrase chacun** : une facture marquée payée à reste
@@ -565,8 +566,8 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M19 :
 - **R-M2.** Le montant à réclamer = le solde + les frais de rappel non encaissés ; les frais sont **hors des livres** tant
   qu'ils ne sont pas encaissés.
 - **R-M3.** Les cinq statuts d'une facture ouverte et leur définition, dont « partiellement payée · en retard (n jours) » ;
-  « payée, frais de rappel dus » (une facture payée est toujours de ce statut, même si un reste dû calculé subsiste ; une
-  facture ouverte à reste dû nul se dit « reste dû nul, frais de rappel dus »), sans nombre de jours de retard ; échéance du jour : non échue ; sans échéance : jamais en
+  « frais de rappel dus » (un seul libellé pour `feesDue` : une facture payée est toujours de ce statut, même si un reste dû
+  calculé subsiste, et une ouverte à reste dû nul l'est aussi), sans nombre de jours de retard ; échéance du jour : non échue ; sans échéance : jamais en
   retard ; le statut d'un reste dû négatif hérité est celui que la règle donne (angle mort, D6).
 - **R-M4.** Les tranches (non échu, 1-30, 31-60, 61-90, plus de 90 jours) et le « en retard » = tout ce qui est échu.
 - **R-M5.** La chronologie : ce qu'elle liste (factures, avoirs, règlements, soldes d'un reste, rappels), ce qu'elle ne liste
@@ -580,8 +581,9 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M19 :
   rendu tel qu'en base ; le serveur MCP ne le sert pas (la balance âgée, elle, lui est servie).
 - **R-M9.** Les frais d'une facture déjà payée comptent dans le montant à réclamer. Ils restent au montant à réclamer, au
   statut « feesDue », tant qu'ils ne sont ni encaissés ni annulés ; une fois une part encaissée, le rappel ne s'annule
-  plus (`ReminderFeeCollected`), et une facture payée ne reçoit plus de règlement : **aucun geste ne solde alors ces
-  frais** tant que la demande de changement #1809 n'est pas traitée. Cas visible, conséquence de Q2, non codé ici.
+  plus (`ReminderFeeCollected`), et une facture payée ne reçoit plus de règlement. **Seul le détour les solde** : annuler
+  d'abord le règlement qui a encaissé une part (la facture se rouvre), puis annuler les rappels ; un geste direct (rappel du
+  solde des frais, report sur une facture suivante) relève de la CR #1809. Cas visible, conséquence de Q2, non codé ici.
 - **R-M10.** L'ordre de la liste des factures ouvertes est celui de l'imputation : d'abord la date d'exigibilité (la plus
   tardive de la date et de l'échéance ; sans échéance, la date), puis la date, puis l'ordre d'enregistrement. Une facture
   d'échéance antérieure peut donc se lire après une autre d'échéance plus tardive.
@@ -598,7 +600,7 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M19 :
 - **Une écriture saisie à la main au compte débiteurs** (solde d'ouverture, journal) : hors du solde, comme à la balance
   âgée (R13) ; **donnée héritée incohérente** (facture marquée payée à reste dû non nul, antérieure à la 0.12.1) : le
   dernier solde courant peut alors s'écarter de `balance.total` ; le solde du compte, qui est celui de la balance âgée,
-  fait foi. Cas rare qui ne fausse pas les livres : **écrit au manuel (R-M1, une phrase), non codé** (CLAUDE.md, *Les cas
+  fait foi ; pour une payée héritée, `amountDue` vaut zéro quel que soit `total − settled`. Cas rare qui ne fausse pas les livres : **écrit au manuel (R-M1, une phrase), non codé** (CLAUDE.md, *Les cas
   rares s'écrivent*, décision de Guy du 2026-12-04).
 - **Un centime d'écart d'affichage** : le total (somme des restes dus **bruts**, arrondi à l'affichage) peut différer d'un
   centime de la somme des restes dus **arrondis un à un** d'une liste, quand un reste dû brut a une demi-décimale (le
@@ -788,6 +790,16 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M19 :
   `:979-993`), L-8 (R-M9 : frais jamais soldés, renvoi à la CR #1809, aucun code), L-9 (fichier d'epic : lignes 350, 397
   et règle 5), L-10 (entrée de la P3 déplacée ici), L-11 (R-M8 : contact archivé), L-12 (D7 : la liste montre aussi des
   payées à frais dus que la 72-3 n'impute pas). Une P5 est due (règle de relance : la P4 rend des MEDIUM).
+- 2026-12-13 — **Validation P5 Sonnet : 0/0/1/5** (0 CRITICAL / 0 HIGH / 1 MEDIUM / 5 LOW ; rapport
+  `kesh-gate-logs/s721/validation-P5.md` ; prémisses relues au code : `invoice_settlements_write.rs:1235`,
+  `invoice_reminders.rs:433-436`, `reconciliation.rs:421-426`). Tendance des MEDIUM : 8 → 3 → 1 → 2 → 1. **Troisième
+  recyclage** : le MEDIUM (R-M9, L-8 de P4) et quatre LOW (libellé de `feesDue`, D9, mutation de la payée, ordre « par
+  numéro » de l'epic) sont nés de la remédiation P4. **Corrigé, variantes simples** : MEDIUM-1 (R-M9 écrit le détour qui
+  existe, annuler le règlement puis les rappels, et renvoie à la CR #1809 pour un geste direct) ; LOW-1 (un seul libellé
+  « frais de rappel dus », D4, D6, R-M3) ; LOW-2 (epic, R9 : « par date puis par identifiant » ; grep de « par numéro » vide
+  sur la fiche et l'epic) ; LOW-3 (D9 : le dépôt date les rappels) ; LOW-4 (mutation M20, AC 7 et 9 ; « M1 à M20 ») ; LOW-5
+  (R-M1 : `amountDue` d'une payée héritée vaut zéro quel que soit `total − settled`). **La remédiation ne porte que sur du
+  texte et une ligne de mutation, sans règle métier changée** ; une **P6 ciblée** suit.
 
 ## Dev Agent Record
 
