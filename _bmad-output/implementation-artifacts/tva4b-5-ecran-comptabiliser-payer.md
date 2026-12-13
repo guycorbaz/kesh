@@ -954,3 +954,17 @@ VatAnnualReconciliation.svelte, VatAnnualReconciliation.test.ts}` ;
   (check 0 erreur, 31 avertissements ; `lint-i18n-ownership` PASS ; Vitest **9042 tests, 513 fichiers** verts ; build
   vert) ; E2E partiel place 2, port 3875 (`vat-return-settlement`, `vat-returns`, `vat-return-documents`) : **8 passés,
   0 échec** (`e2e-p2`). Ni Rust ni `kesh-db` touchés : ni clippy, ni nextest.
+- 2026-12-13 — Revue de code P3 (passe ciblée, une lentille : régressions du lot P2) : 0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  3 LOW. Prémisses lues au code. **M-1** (capture (4) non refaite) : réglé par l'orchestrateur, sans code — la capture
+  du rejeu E2E de 02:50 (table vide, Total 0.00, refus qui renvoie à l'administrateur) est copiée dans
+  `captures-p1/04-arrondi-manquant.png` et vérifiée à l'œil ; l'entrée du lot P2, qui la déclarait « refaite » alors
+  qu'elle n'avait pas été copiée, est laissée telle quelle. Corrigé : **L-1** — commentaire de
+  `vat-return-documents.api.ts` aligné sur `isSettlementOutcomeUnknown` (grep `isUnknownOutcome` du dossier
+  `vat-returns` : seule autre occurrence, la lecture du verrou, légitime) ; **L-2** — test 503 pour *Préparer un
+  rectificatif* (issue inconnue, un seul appel, relecture), rouge sans le correctif (mutation du critère de
+  `surEchec` dans un worktree détaché jetable, retiré : 2 rouges dont le nouveau test ; journal
+  `e84b5/mutations-p2/m14-rectificatif-p3.log`). Hors périmètre, rien à faire : **L-3** (préremplissage depuis la
+  proposition du PDF sans `amountTwoDecimals`, sans effet visible). Renvoyé en issue : rien. Gates réellement passés :
+  Vitest ciblé (`VatFilingPanel.correction.test.ts` 30 verts ; `VatReturnDocumentsPanel*` 50 verts) puis
+  `front.sh 5 review-p3` (check 0 erreur ; `lint-i18n-ownership` PASS ; Vitest **9043 tests, 513 fichiers** verts ;
+  build vert). Pas d'E2E (aucun écran ne change), ni Rust, ni `kesh-db` : ni clippy, ni nextest.

@@ -379,6 +379,15 @@ describe('AC-6 — Préparer le rectificatif', () => {
 		expect(onStale).toHaveBeenCalled();
 	});
 
+	it('revue P3 (L-2) : 5xx (panne au COMMIT) = issue inconnue, aucun rejeu, relecture', async () => {
+		m.createVatReturnCorrection.mockRejectedValue(erreur(503, 'SERVICE_UNAVAILABLE', undefined, 'Indisponible.'));
+		rendre({ filingPeriod: rouverte(), current: versionRouverte(), yearReturns: [resume({ status: 'reopened' })] });
+		await fireEvent.click(screen.getByTestId('vat-return-prepare-correction'));
+		expect((await screen.findByTestId('vat-returns-unknown-outcome')).textContent).toContain('La réponse n’est pas parvenue');
+		expect(m.createVatReturnCorrection).toHaveBeenCalledTimes(1);
+		expect(onStale).toHaveBeenCalled();
+	});
+
 	it('conflit de version : phrase « relu » dans le panneau et relecture', async () => {
 		m.createVatReturnCorrection.mockRejectedValue(erreur(409, 'OPTIMISTIC_LOCK_CONFLICT'));
 		rendre({ filingPeriod: rouverte(), current: versionRouverte(), yearReturns: [resume({ status: 'reopened' })] });

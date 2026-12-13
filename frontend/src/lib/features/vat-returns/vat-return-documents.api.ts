@@ -27,8 +27,8 @@ export function listVatReturnDocuments(returnId: number): Promise<VatReturnDocum
 
 /**
  * Joint une pièce : `FormData` à deux champs, `kind` et `file` (nom d'origine conservé), rien
- * d'autre. Rejette l'`ApiError` du serveur ; une issue inconnue (délai, coupure) se reconnaît par
- * `isUnknownOutcome`.
+ * d'autre. Rejette l'`ApiError` du serveur ; une issue inconnue (délai, coupure, 5xx) se reconnaît
+ * par `isSettlementOutcomeUnknown`.
  */
 export function addVatReturnDocument(
 	returnId: number,
