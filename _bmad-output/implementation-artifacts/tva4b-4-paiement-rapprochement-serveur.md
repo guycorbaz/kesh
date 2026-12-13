@@ -1,6 +1,6 @@
 # Story tva4b-4 : Le paiement du décompte de TVA proposé au rapprochement bancaire, côté serveur
 
-Status: review
+Status: done
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1, tva4b-3 et tva4b-6, qui peuvent encore bouger : elle s'appuie
@@ -1640,3 +1640,12 @@ Modifiés :
     un fichier de test) ; **nextest complète finale** (`review-p3.log`, profil ci, arbre final) : **9013 exécutés, 9013
     passés, 29 ignorés** (un premier passage : 1 échec, la garde `la_feature_de_test_n_entre_pas_en_production`,
     corrigé par l'inscription). Aucun frontend ni E2E : aucun écran touché.
+- 2026-12-13 — **Revue de code P4** (passe ciblée sur `a1e1f54a8..323b3d984`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW —
+  **boucle close**. Clippy `--workspace --all-targets -D warnings` rejoué sur l'arbre final par l'orchestrateur : vert
+  (`e84b4/clippy-p4.log`). LOW-1, annotation de l'orchestrateur : « un appelant de production qui passe `NOT_READ` ne
+  compile pas » vaut pour le binaire de production (`cargo build --release -p kesh-api`, Dockerfile), non pour le build
+  `--workspace --all-targets` de la CI, qui unifie les dev-dépendances ; le filet réel est l'image publiée. LOW-2
+  (cycle exercice ↔ sentinelle de l'annulation ordinaire, sans test) : texte d'issue prêt, non ouvert (registre de
+  l'orchestrateur, entrée 18). Tendance de la revue : P1 complète (A) 0/0/1/8 → P2 complète (A) 0/0/1/4 → P3 complète
+  (B) 0/0/0/4 → P4 ciblée 0/0/0/2. Signal de découpage déclaré en P2, non suivi (C-0-21), non redéclenché en P3.
+  Statut `done`.
