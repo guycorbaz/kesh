@@ -2,7 +2,9 @@
 
 *Kickoff rédigé le 2026-12-09 (Sonnet 5.5), planification seulement : aucun code, aucune écriture sur GitHub, aucun courriel.* Branche `epic/101-corrections-0270` (partie de `origin/main`, v0.26.0). Release visée : celle du **18 décembre 2026** (milestone v0.27.0, numéro **provisoire** jusqu'au tag). L'epic n'entre dans `main` que terminé. Pas de CHANGELOG écrit dans les stories ; aucun PDF commité.
 
-**Aucune migration a priori.** Une question demeure sur la 101-1 (Q1) : si l'identifiant de la banque devait être saisi et conservé, il faudrait une colonne ; la voie proposée (le numéro de clearing lu dans l'IBAN suisse) n'en demande aucune.
+**Une migration** depuis le 2026-12-11 : `20261212000002_difference_rounding_threshold.sql` (101-9a, une colonne sur `company_invoice_settings`). La release qui porte l'epic est donc une `b`, et la sauvegarde complète d'avant la mise à jour s'écrit en tête de ses notes. Q1 (101-1) est réglée sans colonne.
+
+**Stories ajoutées le 2026-12-11** (décision de Guy, #2050, P1) : 101-9a (le seuil du compte d'arrondi réglable), 101-9b (l'écart sur une facture seule) et 101-9c (la liste des propositions à écart). La 9a ne part pas sans la 9b. L'epic compte ainsi onze stories, au-dessus de la borne de huit à dix : c'est déclaré au Project Lead le 2026-12-13.
 
 ## But
 
@@ -58,9 +60,9 @@ Recherche en lecture seule (`gh issue list --search`, une requête toutes les 2 
 
 ## Migration et contrat de l'API
 
-- **Migration : aucune.** Si la 101-1 exigeait un identifiant de banque saisi, ce serait une colonne : la fiche le déclarerait et on rouvrirait la question (Q1).
+- **Migration** : `20261212000002_difference_rounding_threshold.sql` (101-9a), non breaking (`ADD COLUMN` avec défaut). La 101-9b et la 101-9c n'en ajoutent pas, d'après leurs fiches.
 - **Contrat de l'API** : inchangé a priori. La 101-1 change le **contenu du fichier** pain.001 téléchargé (agent du débiteur) : à dire aux notes de version, non une rupture de l'API. La 101-6 corrige un comportement contraire au contrat documenté (l'attribution par clé) : **annoncée ⚠️ en tête des notes de version, et `b`** si le contrat documenté l'exige, sinon `c` (à lire au guide de l'API à la fiche ; pas de nouvelle version de l'API avant la 1.0).
-- **Version** : sans migration ni rupture, la release est une `c`.
+- **Version** : la migration de la 101-9a fait de la release une `b`.
 
 ## Dépendances
 
