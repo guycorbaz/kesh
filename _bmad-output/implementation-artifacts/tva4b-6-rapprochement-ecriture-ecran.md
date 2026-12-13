@@ -1100,3 +1100,47 @@ Rust sans mutation : 3/3 verts.
     contenus relus, `cargo fmt` et Vitest verts. Un fichier de différence temporaire a été écrit sous `/tmp` pour monter
     un premier worktree de mutation, puis supprimé avec ce worktree (sans effet ; les mutations ont été jouées sur le
     commit).
+- **Revue de code P2** (passe complète bornée au diff de la remédiation P1, modèle A) : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 5 LOW**, tous du périmètre. Remédiation au commit `0fc2f79db`.
+  - **M1** (corrigé, C-6-28, décision de l'orchestrateur) — prémisse lue : `vat_liabilities.rs` `settled:
+    v.settlement_entry_id.is_some()` ; `find_payable` admet `status <> draft` ; `decompte_ecriture.rs`
+    `controler_l_etat` refuse `status != Filed` puis `controler_methode` `NetTaxRate | FlatRate` ; l'écran lisait
+    `settled === false` (ligne) et `settlementEntryId === null` (panneau). Remède : un seul champ servi par le serveur,
+    `settlementPending` (`VatReturnRecord::settlement_pending` : `filed`, méthode effective, `settlement_entry_id` nul),
+    sur la candidate (il **remplace** `vatReturn.settled`, jamais publié) et sur `GET /vat-returns/{id}` ; les deux
+    écrans le lisent (`=== true`). Tests : `kesh-db` `settlement_pending_seulement_quand_le_geste_est_ouvert` (brouillon,
+    rouvert, remplacé, TDFN, forfait, comptabilisé, statut inconnu) ; HTTP `q05_…` récrit (candidate et détail :
+    vrai, faux après comptabilisation, vrai après son annulation) et `m1_en_attente_seulement_si_le_geste_est_ouvert`
+    (méthodes non servies, rouvert, remplacé : faux sur la candidate et le détail, toujours proposé et accepté ;
+    rectificatif déposé : vrai) ; Vitest (c ter) (vrai, faux, absent, rouvert, remplacé) et panneau (rouvert, remplacé,
+    TDFN, forfait, comptabilisé, absent). `docs/api-external.md` (« cette version », les deux sites) ; manuel
+    (`reconciliation-bancaire.tex`, `rapports-comptables.tex` : « déposé », ni rouvert ni remplacé, méthode effective).
+    Q-0-5 tenu : aucun refus.
+  - **LOW, en un lot** — L1 : lien *Comptabiliser* du panneau sous `writable` (Consultation et lecture seule : phrase
+    sans lien), test ; L2 : la ligne prend le ton d'attention du panneau (`border-warning bg-warning-soft`), test ;
+    L3 : `\emph{Comptabiliser le décompte}~;` ; L4 : « ne porte aucun des deux champs. Champs additifs » ; L5 : positive
+    de `find_cancelled_settlement_pair_of_entry` pour la société A (les deux rôles) dans
+    `detail_porte_le_decompte_de_l_ecriture_de_decompte`.
+  - **Rejeté** : aucun. **Renvoyé en issue** : aucun.
+  - **Grep des valeurs** : `vatReturn.settled`, `vatReturn?.settled`, `["settled"]` de la candidate, `settled?:
+    boolean`, `settled: bool` (`PayableFacts`, `CandidateVatReturn`) — plus aucun site hors des entrées passées de ce
+    Change Log ; `settled` restant légitime : l'état de `GET …/settlement` (`state`, `settled: { entry, … }`). Aucune
+    clé i18n changée (`sitesTotal` inchangé, 5380) ; manuels DE/IT/EN sans ce paragraphe.
+  - **Mutations** (worktree détaché jetable `e84b-6-mut` sur `0fc2f79db`, créé puis retiré ; une à la fois, restaurée
+    par `git checkout`, journaux `e84b6/mut/front-mutations-p2.log`, `rust-mutations-p2.log`) : témoins `P2-base`
+    verts (front 144/144, Rust 4/4) ; Vitest — ligne : champ absent pris pour vrai, relecture du statut, condition
+    retirée, ton gris ; panneau : ancienne règle (`settlementEntryId === null`), champ absent pris pour vrai, condition
+    retirée, lien sans `writable` — **8/8 tuées** ; Rust — `settlement_pending` sans le statut, sans la méthode, sans
+    l'écriture ; candidate et détail sur l'ancienne règle ; paire de la société A rendue vide — **6/6 tuées**.
+  - **Gates réellement exécutés** (code à `0fc2f79db`) : `cargo fmt --all` ; clippy `--workspace --all-targets -D
+    warnings` vert (`e84b6/clippy-p2.log`) ; nextest **complète** (place 2, `e84b6/review-p2.log`) : **9018 passés,
+    29 ignorés**, 0 échec ; `front.sh 6 review-p2` : `check` 0 erreur (31 avertissements préexistants),
+    `lint-i18n-ownership` vert, `test:unit` **514 fichiers, 9131 tests verts**, `build` vert ; E2E partiel (place 2,
+    port 3876) : `reconciliation-vat-liability` et `vat-return-settlement` (`e2e-p2`, **3 passés**) puis
+    `vat-return-correction` (`e2e-p2-correction`, **1 passé**), 0 échec. Captures refaites sous
+    `kesh-gate-logs/epic-tva/epic-84b/tva4b-6/captures-p2/` (12 : la ligne au ton d'attention ; 13 : le panneau),
+    relues.
+  - **Écart de méthode, déclaré** : une première rédaction de `docs/api-external.md` a été faite par un script de
+    remplacement, aussitôt annulée (`git checkout` du fichier) et refaite par l'outil d'édition ; le commit de la
+    remédiation (`0fc2f79db`) a été suivi d'un commit de fiche (`b4339bb6e`) parti sans cette entrée, ajoutée par le
+    commit suivant.
