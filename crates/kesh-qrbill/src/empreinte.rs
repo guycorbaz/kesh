@@ -176,6 +176,46 @@ pub fn nombre_de_pages(bytes: &[u8]) -> usize {
     document(bytes).get_pages().len()
 }
 
+/// fix-1374 (#1374) — **ajout pur** au comparateur gelé : les opérations de contenu de chaque
+/// page, page après page (`operations` les met à la suite sans dire la page).
+pub fn operations_par_page(bytes: &[u8]) -> Vec<Vec<Operation>> {
+    let doc = document(bytes);
+    doc.get_pages()
+        .values()
+        .map(|page| {
+            let brut = doc.get_page_content(*page).expect("contenu de page");
+            Content::decode(&brut)
+                .expect("contenu décodable")
+                .operations
+        })
+        .collect()
+}
+
+/// fix-1374 (#1374) — **ajout pur** : les textes dessinés de chaque page, page après page,
+/// lus comme [`textes`] (`Tj` décodé en WinAnsi, à la position du `Td` précédent, en mm).
+pub fn textes_par_page(bytes: &[u8]) -> Vec<Vec<(f32, f32, String)>> {
+    operations_par_page(bytes)
+        .into_iter()
+        .map(|operations| {
+            let mut textes = Vec::new();
+            let mut position = (0.0, 0.0);
+            for op in operations {
+                match op.operator.as_str() {
+                    "Td" => {
+                        position = (
+                            nombre(&op.operands[0]) * MM_PAR_POINT,
+                            nombre(&op.operands[1]) * MM_PAR_POINT,
+                        );
+                    }
+                    "Tj" => textes.push((position.0, position.1, texte_du_tj(&op))),
+                    _ => {}
+                }
+            }
+            textes
+        })
+        .collect()
+}
+
 /// L'empreinte d'un PDF.
 pub fn empreinte(bytes: &[u8]) -> Empreinte {
     let operations = operations(bytes);

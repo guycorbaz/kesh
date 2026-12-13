@@ -246,7 +246,7 @@ pub async fn create_credit_note(
 /// `build_qrbill_inputs` côté facture.
 ///
 /// ⚠️ Cette extraction n'est pas cosmétique : facture et avoir partagent la
-/// **même** fonction de rendu (`draw_invoice_section`), si bien que la seule
+/// **même** fonction de rendu (`dessiner_pages`), si bien que la seule
 /// divergence possible entre les deux documents est **ici**, au site de
 /// construction. Un test posé dans `kesh-qrbill` ne pourrait donc pas voir un
 /// champ oublié côté avoir — il resterait vert. C'est le seul niveau où la
@@ -285,7 +285,7 @@ fn build_credit_note_pdf_data(
         // même titre que le nom et l'adresse : pas de copie dénormalisée sur
         // `invoices`, un changement doit se refléter sur les PDF régénérés.
         //
-        // ⚠️ C'EST LE SITE QUE LA MUTATION D'AC7 DOIT TUER. `draw_invoice_section`
+        // ⚠️ C'EST LE SITE QUE LA MUTATION D'AC7 DOIT TUER. `dessiner_pages`
         // est partagée par la facture et l'avoir : un test posé dans `pdf.rs` ne
         // peut STRUCTURELLEMENT pas discriminer les deux et resterait vert si
         // l'un des deux sites oubliait de renseigner le champ.
@@ -313,11 +313,9 @@ pub async fn get_credit_note_pdf(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
-    // Pas de pré-filtre `MAX_LINES_PER_PDF` ici : un avoir n'a PAS de section QR
-    // (pleine page disponible) → sa capacité géométrique réelle est bien plus
-    // haute que celle d'une facture. La garde de `draw_invoice_section`
-    // (plancher = marge basse pour l'avoir) refuse proprement le dépassement en
-    // 400 « trop de lignes » si besoin (#151 code-review).
+    // fix-1374 (#1374) : un avoir se rend sur autant de pages qu'il en faut, sans
+    // section de paiement ; seule une ligne plus haute qu'une page entière est
+    // refusée, en 400 `INVOICE_TOO_MANY_LINES_FOR_PDF` (phrase neutre).
 
     let contact = contacts::find_by_id(&state.pool, cn.contact_id)
         .await?
@@ -493,7 +491,7 @@ mod tests {
     ///
     /// ⚠️ **Ce test ne peut PAS vivre dans `kesh-qrbill`**, et c'est tout son
     /// intérêt : facture et avoir partagent la **même** fonction de rendu
-    /// (`draw_invoice_section`, un seul appel par générateur). La seule
+    /// (`dessiner_pages`, un seul appel par générateur). La seule
     /// divergence possible entre les deux documents est donc **au site de
     /// construction** — ici. Un test de rendu resterait vert alors que l'avoir
     /// sortirait sans coordonnées, ce que D3 qualifie de « piège qui coûterait
@@ -571,7 +569,7 @@ mod tests {
     /// fixture de facture par `..base` — c'est précisément ce qui avait rendu
     /// muet le test d'AC5 de la Story 16-3a. La mutation à tuer est « ne pas
     /// renseigner `debtor_client_number` au site de construction de l'avoir » ;
-    /// aucun test posé dans `pdf.rs` ne peut la voir, `draw_invoice_section`
+    /// aucun test posé dans `pdf.rs` ne peut la voir, `dessiner_pages`
     /// étant partagée par les deux documents.
     #[test]
     fn credit_note_pdf_carries_the_debtor_client_number() {

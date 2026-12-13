@@ -332,6 +332,10 @@ pub const I18N_KEYS: &[&str] = &[
     "invoice-pdf-rounding",
     // Story 66-1a (#1771) — le filigrane du spécimen de l'e-mail d'essai. EN FIN.
     "invoice-pdf-specimen",
+    // fix-1374 (#1374, D7, D8) — numéro de page et report du sous-total. EN FIN.
+    "invoice-pdf-page",
+    "invoice-pdf-carried-forward",
+    "invoice-pdf-brought-forward",
 ];
 
 /// ⚠️ Invariant tenu **à la compilation** : `I18N_KEYS` et `DEFAULT_EN` ont
@@ -403,6 +407,10 @@ const DEFAULT_EN: &[&str] = &[
     "Rounding",
     // Story 66-1a (#1771) — MÊME POSITION que la dernière de `I18N_KEYS`.
     "SPECIMEN",
+    // fix-1374 (#1374) — MÊMES POSITIONS que les trois dernières de `I18N_KEYS`.
+    "Page",
+    "Carried forward",
+    "Brought forward",
 ];
 
 #[derive(Debug, Error)]
@@ -443,18 +451,23 @@ pub enum QrBillError {
     #[error("Erreur génération PDF: {0}")]
     PdfGeneration(String),
 
-    /// Trop de lignes pour tenir sur un PDF A4 mono-page (avec le récap TVA #151).
-    /// Distinct de `PdfGeneration` : le handler HTTP le mappe en **400** « trop
-    /// de lignes » (actionnable) plutôt qu'un 500 opaque. Le `usize` = nb de lignes.
-    #[error("trop de lignes ({0}) pour un PDF A4 mono-page")]
-    TooManyLines(usize),
+    /// fix-1374 (#1374, D9, D10) — le seul refus de la pagination : la ligne de rang
+    /// `ligne` (depuis 1) imprime `besoin` lignes, une page de suite vide n'en offre que
+    /// `place`. Le document se rend sinon sur autant de pages qu'il en faut. Distinct de
+    /// `PdfGeneration` : le handler HTTP le mappe en **400** actionnable, non en 500.
+    #[error("la ligne {ligne} imprime {besoin} lignes, une page en offre {place}")]
+    LigneHorsPage {
+        ligne: usize,
+        besoin: usize,
+        place: usize,
+    },
 
     /// Le bloc d'en-tête (émetteur + destinataire) déborde sur le tableau des
     /// lignes (Story 16-3a, #151). Le `f32` = ordonnée atteinte, en mm.
     ///
-    /// ⚠️ Garde **symétrique** de `TooManyLines`, qui ne surveillait que le bas
-    /// de page : le tableau démarre à une ordonnée **constante** que rien ne
-    /// repousse, si bien qu'un en-tête trop haut le chevauchait **en silence**.
+    /// ⚠️ Garde **symétrique** de la garde du bas de page : le tableau démarre à une
+    /// ordonnée **constante** que rien ne repousse, si bien qu'un en-tête trop haut le
+    /// chevauchait **en silence**.
     #[error("l'en-tête déborde sur le tableau des lignes (y = {0} mm)")]
     HeaderOverflow(f32),
     /// Payload SPC malformé (en-tête absent, type de référence inconnu, structure invalide).

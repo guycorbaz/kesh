@@ -1,10 +1,11 @@
 //! Tests E2E — Story 49-4a (#1364) : **la capacité du PDF se contrôle à la validation**.
 //!
-//! Une facture dont les lignes ne tiendraient pas sur la page de son PDF est refusée par
-//! `POST /api/v1/invoices/{id}/validate` (`400 INVOICE_LINES_DO_NOT_FIT_PDF`, avec les lignes
-//! demandées et offertes), **sans rien écrire** — ni statut, ni numéro, ni écriture, ni
-//! version, ni compteur de numérotation —, au lieu d'être validée puis refusée au premier
-//! téléchargement. Les seuils exacts passent, et leur PDF se rend.
+//! Le PDF a autant de pages qu'il en faut (fix-1374, #1374) ; une facture dont **une ligne**
+//! est plus haute qu'une page est refusée par `POST /api/v1/invoices/{id}/validate`
+//! (`400 INVOICE_LINES_DO_NOT_FIT_PDF`, avec le rang de la ligne, son extrait et ses nombres,
+//! et `details { line, rowsNeeded, rowsAvailable }`), **sans rien écrire** — ni statut, ni
+//! numéro, ni écriture, ni version, ni compteur de numérotation —, au lieu d'être validée puis
+//! refusée au premier téléchargement. Les seuils exacts passent, et leur PDF se rend.
 //!
 //! Les brouillons se créent **par le dépôt** (`invoices::create`), qui accepte les lignes de
 //! commentaire (l'API ne les ouvre qu'avec la 49-1c) ; la validation, elle, passe **par la
@@ -23,7 +24,7 @@ use kesh_db::entities::bank_account::NewBankAccount;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::invoice::{InvoiceUpdate, NewInvoice, NewInvoiceLine};
 use kesh_db::repositories::{bank_accounts, contacts, invoices};
-use kesh_db::test_fixtures::seed_accounting_company;
+use kesh_db::test_fixtures::{designate_rounding_account, seed_accounting_company};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use serde_json::json;
@@ -259,16 +260,26 @@ async fn ecritures(pool: &MySqlPool) -> i64 {
         .unwrap()
 }
 
-/// La phrase fr-CH du refus (catalogue `error-invoice-lines-do-not-fit-pdf`).
-fn phrase(besoin: usize, place: usize) -> String {
+/// La phrase fr-CH du refus (catalogue `error-invoice-lines-do-not-fit-pdf`, fix-1374 D11).
+fn phrase(ligne: usize, extrait: &str, besoin: usize, place: usize) -> String {
     format!(
-        "Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent {besoin} lignes, la page en offre {place}. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon."
+        "La ligne {ligne} de cette facture (« {extrait} ») ne tient pas sur une page de son PDF : elle demande {besoin} lignes imprimées, une page en offre {place}. Raccourcissez-la, ou répartissez son texte sur plusieurs lignes de commentaire. La facture reste un brouillon."
     )
 }
 
-/// Valide par la route une pièce qui ne tient pas : `400 INVOICE_LINES_DO_NOT_FIT_PDF`, et
-/// **rien d'écrit** (état de la facture, écritures, compteur). Rend les deux nombres du
-/// message.
+/// Un commentaire de `rangees` lignes imprimées : « Début », des lignes vides intérieures,
+/// « Fin » (D9 : le cas qui rend une ligne plus haute qu'une page).
+fn commentaire_haut(rangees: usize) -> NewInvoiceLine {
+    commentaire(&format!("Début{}Fin", "\n".repeat(rangees - 1)))
+}
+
+/// Les lignes imprimées qu'offre une page de suite vide (fix-1374, D4 : de 244 à 29 mm).
+const PLACE: usize = 44;
+
+/// Valide par la route une pièce dont une ligne ne tient pas sur une page :
+/// `400 INVOICE_LINES_DO_NOT_FIT_PDF`, et **rien d'écrit** (état de la facture, écritures,
+/// compteur). Vérifie la phrase (rang, extrait « Début », nombres) et rend
+/// `(ligne, besoin, place)` lus dans `details`.
 async fn refusee(
     app: &TestApp,
     token: &str,
@@ -276,7 +287,7 @@ async fn refusee(
     company_id: i64,
     id: i64,
     cas: &str,
-) -> (usize, usize) {
+) -> (usize, usize, usize) {
     let avant = etat(pool, id).await;
     let (ecritures_avant, compteur_avant) =
         (ecritures(pool).await, compteur(pool, company_id).await);
@@ -300,21 +311,23 @@ async fn refusee(
         compteur_avant,
         "{cas} : le compteur de numérotation a bougé"
     );
-    let nombres: Vec<usize> = message
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.parse().unwrap())
-        .collect();
-    assert_eq!(nombres.len(), 2, "{cas} : {message}");
-    let (besoin, place) = (nombres[0], nombres[1]);
-    assert_eq!(message, phrase(besoin, place), "{cas}");
-    (besoin, place)
+    let details = &body["error"]["details"];
+    let lu = |champ: &str| {
+        details[champ]
+            .as_u64()
+            .unwrap_or_else(|| panic!("{cas} : {body}")) as usize
+    };
+    let (ligne, besoin, place) = (lu("line"), lu("rowsNeeded"), lu("rowsAvailable"));
+    assert_eq!(message, phrase(ligne, "Début", besoin, place), "{cas}");
+    (ligne, besoin, place)
 }
 
 /// Valide par la route une pièce qui tient : `200`, puis son PDF : `200`.
 async fn acceptee(app: &TestApp, token: &str, pool: &MySqlPool, id: i64, cas: &str) {
     let resp = valider(app, token, id).await;
-    assert_eq!(resp.status(), 200, "{cas} : validation");
+    let code = resp.status();
+    let corps = resp.text().await.unwrap_or_default();
+    assert_eq!(code, 200, "{cas} : validation : {corps}");
     let (statut, numero, _, ecriture) = etat(pool, id).await;
     assert_eq!(statut, "validated", "{cas}");
     assert!(numero.is_some() && ecriture.is_some(), "{cas}");
@@ -323,10 +336,11 @@ async fn acceptee(app: &TestApp, token: &str, pool: &MySqlPool, id: i64, cas: &s
     assert!(resp.bytes().await.unwrap().starts_with(b"%PDF-1."), "{cas}");
 }
 
-/// **T1 (AC1)** — la validation refuse les pièces qui ne tiennent pas, aux deux nombres justes,
-/// sans rien écrire ; le compteur de numérotation n'a pas bougé (la validation suivante d'une
-/// pièce qui tient prend le numéro qui suit) ; la pièce (e), validée sans contrôle, est refusée
-/// au rendu ; (c) passe, arrondi désactivé.
+/// **T1 (AC1 de la 49-4a, AC-11 de fix-1374)** — la validation ne refuse plus qu'une ligne
+/// plus haute qu'une page (D9), avec son rang, son extrait et ses nombres, sans rien écrire ;
+/// le compteur de numérotation n'a pas bougé. Les pièces que la 49-4a refusait faute de place
+/// se valident désormais, et leur PDF se rend. La pièce refusée, validée sans contrôle par le
+/// dépôt, est refusée au rendu.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_validation_refuse_une_facture_qui_ne_tient_pas(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -340,67 +354,30 @@ async fn la_validation_refuse_une_facture_qui_ne_tient_pas(pool: MySqlPool) {
     let numero_premiere = etat(&pool, premiere).await.1.unwrap();
     let compteur_initial = compteur(&pool, company_id).await;
 
-    // (a) Une ligne chiffrée à 8.10 % (récapitulatif « sous-total, TVA », place 6) et un
-    // commentaire de mille caractères.
-    let mille: String = "Commentaire de mille caracteres. ".repeat(30);
-    let mille = format!("{mille}{}", "x".repeat(1000 - mille.chars().count()));
-    assert_eq!(mille.chars().count(), 1000);
-    let a = brouillon(
+    // Un commentaire de 45 lignes imprimées, en deuxième ligne : refusé, rang 2.
+    let lignes_trop_hautes = vec![
+        chiffree(dec!(100.00), dec!(8.10)),
+        commentaire_haut(PLACE + 1),
+    ];
+    let a = brouillon(&pool, ids, lignes_trop_hautes.clone()).await;
+    assert_eq!(
+        refusee(&app, &token, &pool, company_id, a, "(a)").await,
+        (2, PLACE + 1, PLACE)
+    );
+    // Deux lignes trop hautes : la première est nommée.
+    let b = brouillon(
         &pool,
         ids,
-        vec![chiffree(dec!(100.00), dec!(8.10)), commentaire(&mille)],
+        vec![
+            commentaire_haut(PLACE + 3),
+            chiffree(dec!(100.00), dec!(0)),
+            commentaire_haut(PLACE + 1),
+        ],
     )
     .await;
-    let (besoin, place) = refusee(&app, &token, &pool, company_id, a, "(a)").await;
-    assert_eq!(place, 6, "(a)");
-    assert!(
-        besoin > 1 + 6,
-        "(a) : le commentaire compte ses lignes imprimées ({besoin})"
-    );
-
-    // (b) Huit lignes chiffrées à deux taux (récapitulatif de trois lignes, place 5) ; total
-    // 842.80, rond aux 5 centimes : pas d'arrondi.
-    let mut lignes_b: Vec<_> = (0..4).map(|_| chiffree(dec!(100.00), dec!(8.10))).collect();
-    lignes_b.extend((0..4).map(|_| chiffree(dec!(100.00), dec!(2.60))));
-    let b = brouillon(&pool, ids, lignes_b).await;
     assert_eq!(
         refusee(&app, &token, &pool, company_id, b, "(b)").await,
-        (8, 5)
-    );
-
-    // (c) Sept lignes chiffrées sans TVA à 10.02 (total 70.14, arrondi +0.01 : récapitulatif
-    // « sous-total, arrondi », place 6).
-    let lignes_c: Vec<_> = (0..7).map(|_| chiffree(dec!(10.02), dec!(0))).collect();
-    let c = brouillon(&pool, ids, lignes_c).await;
-    assert_eq!(
-        refusee(&app, &token, &pool, company_id, c, "(c)").await,
-        (7, 6)
-    );
-
-    // (d) Neuf lignes chiffrées courtes, sans récapitulatif (place 8).
-    let d = brouillon(&pool, ids, sans_recap(9)).await;
-    assert_eq!(
-        refusee(&app, &token, &pool, company_id, d, "(d)").await,
-        (9, 8)
-    );
-
-    // (e) Huit lignes chiffrées et deux commentaires « Ω » (rien d'imprimable : zéro ligne
-    // imprimée) : le contrôle géométrique accepte (8), le pré-filtre refuse (10 lignes de la
-    // pièce, 9 au plus).
-    let mut lignes_e = sans_recap(8);
-    lignes_e.insert(3, commentaire("Ω"));
-    lignes_e.push(commentaire("Ω"));
-    let e = brouillon(&pool, ids, lignes_e.clone()).await;
-    assert_eq!(
-        refusee(&app, &token, &pool, company_id, e, "(e)").await,
-        (10, 9)
-    );
-
-    // (f) Douze lignes chiffrées : le contrôle géométrique passe d'abord (12 et 8, non 9).
-    let f = brouillon(&pool, ids, sans_recap(12)).await;
-    assert_eq!(
-        refusee(&app, &token, &pool, company_id, f, "(f)").await,
-        (12, 8)
+        (1, PLACE + 3, PLACE)
     );
 
     // Le compteur n'a pas bougé : la pièce suivante qui tient prend le numéro qui suit.
@@ -412,35 +389,59 @@ async fn la_validation_refuse_une_facture_qui_ne_tient_pas(pool: MySqlPool) {
     assert_eq!(
         compteur(&pool, company_id).await,
         compteur_initial.map(|n| n + 1),
-        "un seul numéro tiré pour la pièce suivante, aucun pour les six refus"
+        "un seul numéro tiré pour la pièce suivante, aucun pour les refus"
     );
 
-    // La pièce (e), validée par le dépôt (sans contrôle), est refusée au rendu : c'est le
+    // Les pièces que la 49-4a refusait se valident, et leur PDF se rend (plusieurs pages). La
+    // pièce « arrondi » garde son arrondi (récapitulatif « sous-total, arrondi ») : un compte de
+    // différences d'arrondi est désigné.
+    designate_rounding_account(&pool, company_id)
+        .await
+        .expect("compte d'arrondi");
+    let mille: String = "Commentaire de mille caracteres. ".repeat(30);
+    let mille = format!("{mille}{}", "x".repeat(1000 - mille.chars().count()));
+    let mut deux_taux: Vec<_> = (0..4).map(|_| chiffree(dec!(100.00), dec!(8.10))).collect();
+    deux_taux.extend((0..4).map(|_| chiffree(dec!(100.00), dec!(2.60))));
+    let mut omegas = sans_recap(8);
+    omegas.insert(3, commentaire("Ω"));
+    omegas.push(commentaire("Ω"));
+    for (cas, lignes) in [
+        (
+            "mille caractères",
+            vec![chiffree(dec!(100.00), dec!(8.10)), commentaire(&mille)],
+        ),
+        ("deux taux", deux_taux),
+        (
+            "arrondi",
+            (0..7).map(|_| chiffree(dec!(10.02), dec!(0))).collect(),
+        ),
+        ("neuf lignes", sans_recap(9)),
+        ("dix lignes de la pièce", omegas),
+        ("douze lignes", sans_recap(12)),
+        ("quarante lignes", sans_recap(40)),
+        ("cent cinquante lignes", sans_recap(150)),
+    ] {
+        let id = brouillon(&pool, ids, lignes).await;
+        acceptee(&app, &token, &pool, id, cas).await;
+    }
+
+    // La pièce refusée, validée par le dépôt (sans contrôle), est refusée au rendu : c'est le
     // refus que la validation devance.
-    let e_sans_controle = brouillon(&pool, ids, lignes_e).await;
-    invoices::validate_invoice(&pool, company_id, e_sans_controle, admin_id)
+    let sans_controle = brouillon(&pool, ids, lignes_trop_hautes).await;
+    invoices::validate_invoice(&pool, company_id, sans_controle, admin_id)
         .await
         .expect("validate_invoice par le dépôt");
-    let resp = pdf(&app, &token, e_sans_controle).await;
+    let resp = pdf(&app, &token, sans_controle).await;
     assert_eq!(resp.status(), 400);
     let body: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(body["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
-
-    // (c) passe arrondi désactivé : plus de récapitulatif, place 8.
-    sqlx::query(
-        "UPDATE company_invoice_settings SET round_to_5_centimes = FALSE WHERE company_id = ?",
-    )
-    .bind(company_id)
-    .execute(&pool)
-    .await
-    .unwrap();
-    acceptee(&app, &token, &pool, c, "(c) arrondi désactivé").await;
 }
 
-/// **T1 (AC2)** — les seuils exacts passent, et leur PDF se rend : (a) huit lignes chiffrées
-/// sans récapitulatif ; (b) cinq lignes chiffrées et un récapitulatif de **quatre** lignes
-/// (trois taux : la cinquième ligne tombe à l'égalité exacte du plancher, 139 mm) — et une
-/// sixième est refusée ; (c) cinq lignes chiffrées et un commentaire de trois lignes imprimées.
+/// **T1 (AC2 de la 49-4a, D9 de fix-1374)** — les seuils exacts passent, et leur PDF se rend :
+/// (a) huit lignes chiffrées sans récapitulatif ; (b) cinq lignes chiffrées et un récapitulatif
+/// de **quatre** lignes, puis six (désormais deux pages) ; un commentaire d'exactement une page
+/// (44 lignes imprimées) passe, un de 45 est refusé ; (c) cinq lignes chiffrées et un
+/// commentaire de trois lignes imprimées.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn les_seuils_exacts_passent_et_le_pdf_se_rend(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
@@ -466,9 +467,17 @@ async fn les_seuils_exacts_passent_et_le_pdf_se_rend(pool: MySqlPool) {
     let mut six = trois_taux();
     six.push(chiffree(dec!(100.00), dec!(3.80)));
     let b6 = brouillon(&pool, ids, six).await;
+    acceptee(&app, &token, &pool, b6, "(b) + 1").await;
+
+    // D9 : la frontière d'une page de suite vide, derrière une ligne chiffrée (une facture à
+    // zéro ne se valide pas).
+    let avec = |k: usize| vec![chiffree(dec!(100.00), dec!(0)), commentaire_haut(k)];
+    let page = brouillon(&pool, ids, avec(PLACE)).await;
+    acceptee(&app, &token, &pool, page, "une page juste").await;
+    let plus_une = brouillon(&pool, ids, avec(PLACE + 1)).await;
     assert_eq!(
-        refusee(&app, &token, &pool, company_id, b6, "(b) + 1").await,
-        (6, 5)
+        refusee(&app, &token, &pool, company_id, plus_une, "une page + 1").await,
+        (2, PLACE + 1, PLACE)
     );
 
     let mut lignes_c = sans_recap(5);
@@ -480,8 +489,8 @@ async fn les_seuils_exacts_passent_et_le_pdf_se_rend(pool: MySqlPool) {
     acceptee(&app, &token, &pool, c, "(c)").await;
 }
 
-/// **T1 (AC2)** — une facture dévalidée puis allongée au-delà de la place est refusée à la
-/// revalidation, sans rien écrire : elle reste un brouillon, garde le numéro qu'elle porte,
+/// **T1 (AC2)** — une facture dévalidée puis complétée d'une ligne plus haute qu'une page est
+/// refusée à la revalidation, sans rien écrire : elle reste un brouillon, garde le numéro qu'elle porte,
 /// sans écriture, à la même version ; le compteur ne bouge pas.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_revalidation_d_une_facture_devalidee_est_controlee(pool: MySqlPool) {
@@ -515,7 +524,11 @@ async fn la_revalidation_d_une_facture_devalidee_est_controlee(pool: MySqlPool) 
             due_date: None,
             payment_terms: Some("30 jours net".into()),
             project_id: None,
-            lines: sans_recap(9),
+            lines: {
+                let mut lignes = sans_recap(8);
+                lignes.push(commentaire_haut(PLACE + 1));
+                lignes
+            },
         },
     )
     .await
@@ -523,7 +536,7 @@ async fn la_revalidation_d_une_facture_devalidee_est_controlee(pool: MySqlPool) 
 
     assert_eq!(
         refusee(&app, &token, &pool, company_id, id, "revalidation").await,
-        (9, 8)
+        (9, PLACE + 1, PLACE)
     );
     let (statut, numero_apres, _, ecriture) = etat(&pool, id).await;
     assert_eq!(statut, "draft");
@@ -535,8 +548,8 @@ async fn la_revalidation_d_une_facture_devalidee_est_controlee(pool: MySqlPool) 
 }
 
 /// **E-1 (revue P1)** — le contrôle ne s'exécute que sur un **brouillon existant** : une pièce
-/// déjà validée (neuf lignes, validée par le dépôt, donc d'avant la 0.20.0) rend `409
-/// ILLEGAL_STATE_TRANSITION`, un identifiant inconnu `404`, comme avant la 49-4a — jamais
+/// déjà validée (une ligne plus haute qu'une page, validée par le dépôt, sans contrôle) rend
+/// `409 ILLEGAL_STATE_TRANSITION`, un identifiant inconnu `404`, comme avant la 49-4a — jamais
 /// `400 INVOICE_LINES_DO_NOT_FIT_PDF`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn le_controle_ne_masque_ni_le_409_ni_le_404(pool: MySqlPool) {
@@ -545,7 +558,12 @@ async fn le_controle_ne_masque_ni_le_409_ni_le_404(pool: MySqlPool) {
     let (admin_id, company_id, _) = ids;
     let token = login(&app).await;
 
-    let id = brouillon(&pool, ids, sans_recap(9)).await;
+    let id = brouillon(
+        &pool,
+        ids,
+        vec![chiffree(dec!(100.00), dec!(0)), commentaire_haut(PLACE + 1)],
+    )
+    .await;
     invoices::validate_invoice(&pool, company_id, id, admin_id)
         .await
         .expect("validate_invoice par le dépôt");

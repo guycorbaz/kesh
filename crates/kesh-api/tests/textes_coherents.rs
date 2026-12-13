@@ -852,12 +852,16 @@ fn les_replis_rust_suivent_le_catalogue() {
     const PAYS: &[(&str, &str)] = &[("{ $code }", "{code}")];
     // Story 71-3 (#1102) — le code pays d'un IBAN étranger, nommé `pays`.
     const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
-    // Story 35-2b (#955, revue P1 B1) — le nombre de lignes du refus « trop de lignes ».
-    const LIGNES: &[(&str, &str)] = &[("{ $count }", "{n}")];
     // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil d'import bancaire.
     const RAISON: &[(&str, &str)] = &[("{ $reason }", "{reason}")];
-    // Story 49-4a (#1364) — les lignes demandées et offertes du refus à la validation.
-    const BESOIN_PLACE: &[(&str, &str)] = &[("{ $besoin }", "{besoin}"), ("{ $place }", "{place}")];
+    // Story 49-4a (#1364), fix-1374 (D11) — la ligne refusée à la validation : son rang, le
+    // début de son texte, ses lignes imprimées et celles d'une page.
+    const LIGNE_HORS_PAGE: &[(&str, &str)] = &[
+        ("{ $ligne }", "{ligne}"),
+        ("{ $extrait }", "{extrait}"),
+        ("{ $besoin }", "{besoin}"),
+        ("{ $place }", "{place}"),
+    ];
     // Story 47-5 — les comptes sources d'un compte miroir, et ceux qui sont archivés.
     const SOURCES: &[(&str, &str)] = &[("{ $sources }", "{sources}")];
     const ARCHIVEES: &[(&str, &str)] = &[("{ $archived }", "{archived}")];
@@ -898,10 +902,11 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ),
                 ("error-invoice-pdf-header-overflow", 1, &[]),
                 // Story 35-2b (#955, revue P1 B1) — un seul site : la fonction
-                // `message_trop_de_lignes_pdf`, commune à la route et au lot.
-                ("error-invoice-too-many-lines-for-pdf", 1, LIGNES),
+                // `message_trop_de_lignes_pdf`, commune à la route et au lot ; phrase
+                // neutre, sans argument depuis fix-1374 (D11).
+                ("error-invoice-too-many-lines-for-pdf", 1, &[]),
                 // Story 49-4a (#1364, AC8) — un seul site : `message_lignes_hors_page`.
-                ("error-invoice-lines-do-not-fit-pdf", 1, BESOIN_PLACE),
+                ("error-invoice-lines-do-not-fit-pdf", 1, LIGNE_HORS_PAGE),
                 // Story 15-1a2-0 (#518) — le rang 2 bis, un bras par famille, et
                 // le message neutre de `LETTERING_IS_DOCUMENT` (validation P1, R-2).
                 ("settlement-cancel-blocked-lettering-closed", 1, &[]),
@@ -3431,23 +3436,59 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
     );
 }
 
-/// **T4 (Story 49-4a, #1364, AC8)** — le refus de capacité à la validation a sa phrase dans
-/// les **quatre** catalogues, chacune avec les deux nombres (`$besoin`, `$place`) : une
-/// traduction qui en perdrait un dirait un refus sans ce qu'il faut retirer.
+/// **T4 (Story 49-4a, #1364, AC8 ; fix-1374, D11)** — le refus de capacité à la validation a
+/// sa phrase dans les **quatre** catalogues, chacune avec ses quatre arguments (`$ligne`,
+/// `$extrait`, `$besoin`, `$place`) : une traduction qui en perdrait un dirait un refus sans
+/// la ligne à corriger. La phrase du rendu, neutre, n'en a **aucun** ; et les trois libellés
+/// neufs du PDF (`invoice-pdf-page`, `invoice-pdf-carried-forward`,
+/// `invoice-pdf-brought-forward`) sont présents, valeur attendue, dans chaque catalogue — non
+/// par différence avec le français, puisque « Page » et « Übertrag » se répètent.
 #[test]
 fn le_refus_de_capacite_a_ses_deux_nombres_en_quatre_langues() {
-    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
-        let catalogue = lire(&format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
-        let lignes: Vec<&str> = catalogue
+    let libelles = [
+        ("fr-CH", ["Page", "À reporter", "Report"]),
+        ("de-CH", ["Seite", "Übertrag", "Übertrag"]),
+        ("it-CH", ["Pagina", "Da riportare", "Riporto"]),
+        ("en-CH", ["Page", "Carried forward", "Brought forward"]),
+    ];
+    fn lignes_de<'a>(catalogue: &'a str, cle: &str) -> Vec<&'a str> {
+        let prefixe = format!("{cle} =");
+        catalogue
             .lines()
-            .filter(|l| l.starts_with("error-invoice-lines-do-not-fit-pdf ="))
-            .collect();
+            .filter(|l| l.starts_with(&prefixe))
+            .collect()
+    }
+    for (locale, attendus) in libelles {
+        let catalogue = lire(&format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
+        let ligne_de = |cle: &str| lignes_de(&catalogue, cle);
+        let lignes = ligne_de("error-invoice-lines-do-not-fit-pdf");
         assert_eq!(lignes.len(), 1, "{locale} : {lignes:?}");
-        for variable in ["{ $besoin }", "{ $place }"] {
+        for variable in ["{ $ligne }", "{ $extrait }", "{ $besoin }", "{ $place }"] {
             assert!(
                 lignes[0].contains(variable),
                 "{locale} : {variable} absent de {}",
                 lignes[0]
+            );
+        }
+        let rendu = ligne_de("error-invoice-too-many-lines-for-pdf");
+        assert_eq!(rendu.len(), 1, "{locale} : {rendu:?}");
+        assert!(
+            !rendu[0].contains("{ $"),
+            "{locale} : argument dans {}",
+            rendu[0]
+        );
+        for (cle, valeur) in [
+            "invoice-pdf-page",
+            "invoice-pdf-carried-forward",
+            "invoice-pdf-brought-forward",
+        ]
+        .into_iter()
+        .zip(attendus)
+        {
+            assert_eq!(
+                ligne_de(cle),
+                vec![format!("{cle} = {valeur}").as_str()],
+                "{locale} : {cle}"
             );
         }
     }
