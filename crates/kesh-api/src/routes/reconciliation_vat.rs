@@ -341,31 +341,38 @@ fn database_error(bank_transaction_id: i64, e: &dyn std::fmt::Display) -> Failed
 }
 
 /// Le refus d'éligibilité de la cible verrouillée (AC-8.3) ; chaque code est
-/// écrit au site de construction.
+/// écrit au site de construction. Codes et clé de `details` se choisissent par
+/// un `match` exhaustif sur la **cible** (revue de code P1, L2) : la sorte que
+/// l'Epic 87 ajoute (l'acompte) y gagne un bras, que le compilateur exige,
+/// au lieu d'hériter en silence des codes d'un décompte.
 fn refusal_failed_proposal(
     bank_transaction_id: i64,
     target: VatLiabilityTarget,
     refusal: VatLiabilityRefusal,
 ) -> FailedProposal {
-    let id = target.id();
-    let (code, details) = match refusal {
-        VatLiabilityRefusal::NotFound => ("VAT_RETURN_NOT_FOUND", None),
-        VatLiabilityRefusal::NotFiled => (
-            "VAT_RETURN_NOT_FILED",
-            Some(serde_json::json!({ "vatReturnId": id })),
-        ),
-        VatLiabilityRefusal::AmountNotConfirmed => (
-            "VAT_PAYMENT_NOT_CONFIRMED",
-            Some(serde_json::json!({ "vatReturnId": id })),
-        ),
-        VatLiabilityRefusal::NothingDue => (
-            "VAT_RETURN_NOTHING_DUE",
-            Some(serde_json::json!({ "vatReturnId": id })),
-        ),
-        VatLiabilityRefusal::Paid { payment_entry_id } => (
-            "VAT_RETURN_PAID",
-            Some(serde_json::json!({ "vatReturnId": id, "paymentEntryId": payment_entry_id })),
-        ),
+    let (code, details) = match target {
+        VatLiabilityTarget::Return { vat_return_id } => match refusal {
+            VatLiabilityRefusal::NotFound => ("VAT_RETURN_NOT_FOUND", None),
+            VatLiabilityRefusal::NotFiled => (
+                "VAT_RETURN_NOT_FILED",
+                Some(serde_json::json!({ "vatReturnId": vat_return_id })),
+            ),
+            VatLiabilityRefusal::AmountNotConfirmed => (
+                "VAT_PAYMENT_NOT_CONFIRMED",
+                Some(serde_json::json!({ "vatReturnId": vat_return_id })),
+            ),
+            VatLiabilityRefusal::NothingDue => (
+                "VAT_RETURN_NOTHING_DUE",
+                Some(serde_json::json!({ "vatReturnId": vat_return_id })),
+            ),
+            VatLiabilityRefusal::Paid { payment_entry_id } => (
+                "VAT_RETURN_PAID",
+                Some(serde_json::json!({
+                    "vatReturnId": vat_return_id,
+                    "paymentEntryId": payment_entry_id,
+                })),
+            ),
+        },
     };
     FailedProposal {
         bank_transaction_id,
@@ -383,8 +390,10 @@ fn refusal_failed_proposal(
 /// 2. le compte du grand livre de la banque, actif (aide partagée avec la
 ///    règle, C-4-8) ;
 /// 3. les verrous de la cible (`lock_payable_in_tx`, à la date du paiement :
-///    sentinelle, `vat_years`, exercice de la date, versions de la période ;
-///    toutes les lectures verrouillantes), puis l'éligibilité —
+///    sentinelle — déjà prise en tête de lot par `accept_batch` (revue de code
+///    P1), la reprendre est sans effet —, `vat_years`, exercice de la date,
+///    versions de la période ; toutes les lectures verrouillantes), puis
+///    l'éligibilité —
 ///    `VAT_RETURN_NOT_FOUND`, `VAT_RETURN_NOT_FILED`,
 ///    `VAT_PAYMENT_NOT_CONFIRMED`, `VAT_RETURN_NOTHING_DUE`, `VAT_RETURN_PAID` ;
 /// 4. le sens (`refuse_wrong_direction`) ;
@@ -402,7 +411,7 @@ fn refusal_failed_proposal(
 pub(super) async fn accept_one_vat_liability(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     g: VatPaymentGesture,
-    libelles: Option<&LibellesTva>,
+    libelles: &LibellesTva,
 ) -> Result<AcceptedProposal, FailedProposal> {
     let bt_id = g.bank_transaction_id;
     let company_id = g.company_id;
@@ -526,14 +535,6 @@ pub(super) async fn accept_one_vat_liability(
             period_end,
             ..
         } => (*period_start, *period_end),
-    };
-    let Some(libelles) = libelles else {
-        tracing::error!("vat_liability : langue comptable non lue pour le lot");
-        return Err(FailedProposal {
-            bank_transaction_id: bt_id,
-            error_code: "INTERNAL_ERROR".to_string(),
-            details: None,
-        });
     };
     let new_je = build_journal_entry_for_counterparty(
         &bt,

@@ -29,6 +29,8 @@
 //! 5. **Tri** : total décroissant, puis [`PayableVatLiability::cle_de_tri`]
 //!    croissante (le plus ancien d'abord, ordre total, C-4-6).
 
+use std::collections::BTreeSet;
+
 use kesh_core::types::CreditorReference;
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::repositories::vat_liabilities::{PayableVatLiability, VatLiabilityTarget};
@@ -66,12 +68,10 @@ fn sens_conforme(tx_amount: Decimal, amount_due: Decimal) -> bool {
         || (amount_due < Decimal::ZERO && tx_amount > Decimal::ZERO)
 }
 
-/// La référence stockée figure-t-elle, normalisée, parmi les références RF
-/// trouvées dans l'un des quatre champs de la transaction ?
-fn reference_trouvee(tx: &BankTransaction, stockee: Option<&str>) -> bool {
-    let Some(stockee) = stockee else {
-        return false;
-    };
+/// Les références RF trouvées, normalisées, dans les quatre champs de la
+/// transaction — extraites **une fois par transaction** (revue de code P1,
+/// L8), puis comparées à chaque cible.
+fn references_trouvees(tx: &BankTransaction) -> BTreeSet<String> {
     [
         tx.reference.as_deref(),
         tx.end_to_end_id.as_deref(),
@@ -80,11 +80,9 @@ fn reference_trouvee(tx: &BankTransaction, stockee: Option<&str>) -> bool {
     ]
     .into_iter()
     .flatten()
-    .any(|champ| {
-        CreditorReference::trouver_dans(champ)
-            .iter()
-            .any(|r| r.as_str() == stockee)
-    })
+    .flat_map(CreditorReference::trouver_dans)
+    .map(|r| r.as_str().to_string())
+    .collect()
 }
 
 /// Note une transaction contre les cibles payables (AC-4) ; rend les
@@ -93,11 +91,17 @@ pub fn propose_vat_liabilities(
     tx: &BankTransaction,
     targets: &[PayableVatLiability],
 ) -> Vec<VatLiabilityProposal> {
+    // La référence stockée figure-t-elle, normalisée, parmi les références
+    // trouvées ? Sans référence stockée, 0 (C-4-14).
+    let trouvees = references_trouvees(tx);
     let mut out: Vec<(&PayableVatLiability, VatLiabilityProposal)> = targets
         .iter()
         .filter(|t| sens_conforme(tx.amount, t.amount_due))
         .filter_map(|t| {
-            let reference_matched = reference_trouvee(tx, t.rf_reference.as_deref());
+            let reference_matched = t
+                .rf_reference
+                .as_deref()
+                .is_some_and(|stockee| trouvees.contains(stockee));
             let paye = tx.amount.abs();
             let du = t.amount_due.abs();
             let montant_egal = paye.normalize() == du.normalize();

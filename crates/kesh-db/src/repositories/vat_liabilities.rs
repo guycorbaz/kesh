@@ -74,13 +74,6 @@ impl VatLiabilityKind {
 }
 
 impl VatLiabilityTarget {
-    /// La sorte de la cible.
-    pub fn kind(self) -> VatLiabilityKind {
-        match self {
-            Self::Return { .. } => VatLiabilityKind::Return,
-        }
-    }
-
     /// L'identifiant de la ligne visée.
     pub fn id(self) -> i64 {
         match self {
@@ -380,42 +373,71 @@ pub async fn mark_paid_in_tx(
     }
 }
 
-/// La lecture de la cible que paie une écriture, sans son éventuel
-/// ` FOR UPDATE` — publique pour le test de son plan (`EXPLAIN`, T-32).
+/// La lecture de la cible que paie une écriture, toujours **ordinaire** —
+/// publique pour le test de son plan (`EXPLAIN`, T-32 (a)).
 ///
 /// ⚠️ **Le plan doit passer par l'index `idx_vat_returns_payment_entry`**
-/// (`payment_entry_id`, `company_id`) : en forme verrouillante, un parcours par
-/// `idx_vat_returns_company_status_period` verrouillerait tous les décomptes
-/// déposés de la société à chaque annulation d'une écriture propre.
+/// (`payment_entry_id`, `company_id`) : un parcours par
+/// `idx_vat_returns_company_status_period` lirait tous les décomptes déposés de
+/// la société à chaque annulation d'une écriture propre (et, en forme
+/// verrouillante, les verrouillerait tous).
 pub const VAT_RETURN_BY_PAYMENT_ENTRY_SQL: &str =
     "SELECT id FROM vat_returns WHERE company_id = ? AND payment_entry_id = ?";
 
+/// Le verrou de la ligne trouvée par [`VAT_RETURN_BY_PAYMENT_ENTRY_SQL`], par
+/// sa clé primaire, gardé par le paiement lu (revue de code P1, L5).
+const VAT_RETURN_PAYMENT_LOCK_SQL: &str = "SELECT id FROM vat_returns \
+     WHERE id = ? AND company_id = ? AND payment_entry_id = ? FOR UPDATE";
+
 /// La cible que paie l'écriture `entry_id`, ou `None` (AC-13) — lecture
-/// ordinaire ([`Lecture::Conseil`]) ou verrouillante ([`Lecture::Verrouillante`],
-/// `FOR UPDATE` par l'index de `payment_entry_id`).
+/// ordinaire ([`Lecture::Conseil`]) ou verrouillante ([`Lecture::Verrouillante`]).
+///
+/// **Forme verrouillante** (revue de code P1, L5) : lecture ordinaire d'abord,
+/// puis `FOR UPDATE` de la **seule ligne trouvée**, par sa clé primaire — une
+/// écriture propre ordinaire, qui ne paie rien, ne pose donc aucun verrou
+/// d'intervalle sur l'index de `payment_entry_id`.
+/// **Précondition** : l'appelant tient la **sentinelle de la société**
+/// ([`super::bank_accounts::acquire_company_sentinel_lock`]), et la lecture est
+/// la première lecture ordinaire de sa transaction. Les deux seuls écrivains de
+/// `payment_entry_id` ([`mark_paid_in_tx`], [`clear_payment_in_tx`]) la tiennent
+/// aussi : entre la lecture et le verrou, aucun paiement ne se pose ni ne se
+/// retire, et la vue, née après la sentinelle, voit tout ce qui a été validé
+/// avant — aucune course ne s'ouvre. Une ligne trouvée que le verrou ne
+/// retrouve plus signale une précondition rompue : [`DbError::Invariant`].
 pub async fn find_by_payment_entry(
     conn: &mut MySqlConnection,
     company_id: i64,
     entry_id: i64,
     lecture: Lecture,
 ) -> Result<Option<VatLiabilityTarget>, DbError> {
-    let suffixe = match lecture {
-        Lecture::Verrouillante => " FOR UPDATE",
-        Lecture::Conseil => "",
-    };
     for sorte in VatLiabilityKind::ALL {
         match sorte {
             VatLiabilityKind::Return => {
-                let ids: Vec<i64> =
-                    sqlx::query_scalar(&format!("{VAT_RETURN_BY_PAYMENT_ENTRY_SQL}{suffixe}"))
-                        .bind(company_id)
-                        .bind(entry_id)
-                        .fetch_all(&mut *conn)
-                        .await
-                        .map_err(map_db_error)?;
+                let ids: Vec<i64> = sqlx::query_scalar(VAT_RETURN_BY_PAYMENT_ENTRY_SQL)
+                    .bind(company_id)
+                    .bind(entry_id)
+                    .fetch_all(&mut *conn)
+                    .await
+                    .map_err(map_db_error)?;
                 match ids.as_slice() {
                     [] => {}
                     [vat_return_id] => {
+                        if lecture == Lecture::Verrouillante {
+                            let tenue: Option<i64> =
+                                sqlx::query_scalar(VAT_RETURN_PAYMENT_LOCK_SQL)
+                                    .bind(vat_return_id)
+                                    .bind(company_id)
+                                    .bind(entry_id)
+                                    .fetch_optional(&mut *conn)
+                                    .await
+                                    .map_err(map_db_error)?;
+                            if tenue.is_none() {
+                                return Err(DbError::Invariant(format!(
+                                    "décompte {vat_return_id} : paiement {entry_id} retiré \
+                                     entre la lecture et le verrou (sentinelle non tenue ?)"
+                                )));
+                            }
+                        }
                         return Ok(Some(VatLiabilityTarget::Return {
                             vat_return_id: *vat_return_id,
                         }));

@@ -131,11 +131,21 @@ impl ReconciliationKind {
 /// Précise une écriture propre (`Entry`) qui paie une cible de TVA en
 /// [`ReconciliationKind::VatLiability`] (Story tva4b-4, AC-13) ; tout autre
 /// genre est rendu tel quel. **Seul** site de la précision : [`cancel_in_tx`]
-/// l'appelle en lecture verrouillante **après** le verrou de l'écriture et de
-/// son exercice (étape 3 : rang 3 avant le rang 4 des décomptes, jamais
-/// l'inverse), [`entry_cancel_outlook`] et [`get_view`] en lecture ordinaire.
-/// `classify` ne lit pas `vat_returns` : il précéderait le verrou de
-/// l'exercice, dans l'ordre inverse de celui du dépôt des décomptes.
+/// l'appelle en lecture verrouillante **sous la sentinelle de la société** et
+/// **après** le verrou de l'écriture et de son exercice (étapes 3 zéro et 3 :
+/// sentinelle, puis rang 3, puis rang 4 des décomptes — l'ordre de tous les
+/// gestes de décompte, jamais l'inverse), [`entry_cancel_outlook`] et
+/// [`get_view`] en lecture ordinaire. `classify` ne lit pas `vat_returns` : il
+/// précéderait le verrou de l'exercice, dans l'ordre inverse de celui du dépôt
+/// des décomptes.
+///
+/// ⚠️ **Ce que l'ordre garantit, et ce qu'il ne garantit pas** : contre un
+/// geste qui prend la sentinelle (dépôt, comptabilisation, `PUT …/payment`,
+/// acceptation d'un paiement `vat_liability`), les deux se sérialisent sur la
+/// sentinelle, sans interblocage (test `t31_…`, deux connexions). Les cycles
+/// qui passent par des verrous pris **avant** la sentinelle (étapes 1 et 2)
+/// restent possibles et sont rejoués par la route (doc de [`cancel_in_tx`],
+/// étape 3 zéro).
 async fn refine_vat_liability(
     conn: &mut MySqlConnection,
     company_id: i64,
@@ -762,13 +772,34 @@ pub struct ReconciliationCancellation {
 ///    `settlement_journal_entry_id` ; la facture est ainsi tenue **avant**
 ///    l'écriture, comme dans `supplier_invoices::cancel_settlement_in_tx`
 ///    (facture → écriture) : même ordre que le geste appelé ;
+///
+///    3 zéro. (Story tva4b-4, revue de code P1) pour une écriture propre
+///    (`Entry`, le seul genre que la précision peut changer), la
+///    **sentinelle de la société** est prise **avant** le verrou de
+///    l'exercice : l'annulation entre alors dans l'ordre de tous les gestes
+///    de décompte — sentinelle → exercice → `vat_returns` → écritures —, au
+///    lieu de demander une ligne `vat_returns` en exclusif après un exercice
+///    tenu sans sentinelle (interblocage contre la localisation partagée d'un
+///    geste de décompte, test `t31_…`). Prise sans savoir si l'écriture paie
+///    une cible : le savoir avant l'étape 3 exigerait une lecture ordinaire,
+///    interdite à cet endroit. **Prix** : chaque annulation d'une écriture
+///    propre tient la sentinelle (exclusive) jusqu'à sa fin, et attend ou fait
+///    attendre les gestes qui la prennent (décomptes, réglages de TVA, comptes
+///    bancaires, projets, niveaux de relance). ⚠️ **Cycle restant, rejoué** :
+///    la lecture verrouillante du classement (étape 2) pose, sur une écriture
+///    propre, un verrou d'intervalle sur l'index de `invoice_settlements`
+///    avant la sentinelle ; un lot d'acceptation qui tient la sentinelle (il
+///    porte une proposition `vat_liability`) et insère le règlement d'une
+///    facture dans cet intervalle forme un cycle — InnoDB le rompt, les deux
+///    routes rejouent (`retry_app_on_deadlock`, `retry_with`) ;
 /// 3. verrou de l'écriture **et de son exercice** avant de juger — sans lui,
 ///    une clôture validée entre la lecture du rang 2 et la contre-passation
 ///    passerait inaperçue (leçon de la revue de la 25-3-a-1) ; puis (Story
 ///    tva4b-4, AC-13) la précision d'une écriture propre qui paie une cible de
-///    TVA ([`refine_vat_liability`], lecture **verrouillante** de la ligne
-///    `vat_returns` par l'index de `payment_entry_id`) : l'exercice est tenu
-///    avant la ligne du décompte, dans l'ordre du dépôt des décomptes ;
+///    TVA ([`refine_vat_liability`] : lecture **ordinaire** par l'index de
+///    `payment_entry_id`, puis verrou de la seule ligne trouvée) : la
+///    sentinelle et l'exercice sont tenus avant la ligne du décompte, dans
+///    l'ordre du dépôt des décomptes ;
 ///
 ///    3 bis. (Story 34-11b, #972) l'autre côté d'un virement, par une lecture
 ///    **ordinaire** après ce verrou : s'il existe, seul le lien est retiré
@@ -874,6 +905,14 @@ pub async fn cancel_in_tx(
             .ok_or(DbError::NotFound)?;
     }
 
+    // (3 zéro) Story tva4b-4 (revue de code P1) — une écriture propre peut
+    //     payer une cible de TVA : la sentinelle de la société d'abord, comme
+    //     tout geste de décompte (sentinelle → exercice → `vat_returns`). Les
+    //     autres genres ne touchent jamais `vat_returns`.
+    if matches!(kind, ReconciliationKind::Entry) {
+        super::bank_accounts::acquire_company_sentinel_lock(tx, company_id).await?;
+    }
+
     // (3) ⛔ Verrou de l'écriture ET de son exercice, avant de juger.
     sqlx::query(
         "SELECT fy.id FROM journal_entries je \
@@ -888,10 +927,15 @@ pub async fn cancel_in_tx(
     .ok_or(DbError::NotFound)?;
 
     // (3, suite) Story tva4b-4 (AC-13, C-4-13) — la précision d'une écriture
-    //     propre qui paie une cible de TVA, par une lecture VERROUILLANTE
-    //     (`FOR UPDATE` par l'index de `payment_entry_id`), APRÈS le verrou de
-    //     l'exercice (rang 3 avant le rang 4 de l'ordre des décomptes) et avant
-    //     les motifs (3 bis), qui doivent voir le genre précisé.
+    //     propre qui paie une cible de TVA, sous la sentinelle (3 zéro), APRÈS
+    //     le verrou de l'exercice (rang 3 avant le rang 4 de l'ordre des
+    //     décomptes) et avant les motifs (3 bis), qui doivent voir le genre
+    //     précisé : lecture ordinaire par l'index de `payment_entry_id`, puis
+    //     verrou de la seule ligne trouvée (`Lecture::Verrouillante`). C'est la
+    //     première lecture ordinaire du geste : la vue naît ici, après la
+    //     sentinelle, que tiennent les deux seuls écrivains de
+    //     `payment_entry_id` — aucune course ne s'ouvre entre la lecture et le
+    //     verrou.
     let kind = refine_vat_liability(tx, company_id, entry_id, kind, Lecture::Verrouillante).await?;
 
     // Story 28-4a (#642, W9) — compte clos : lecture non verrouillante APRÈS

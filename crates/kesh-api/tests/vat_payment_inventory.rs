@@ -8,7 +8,13 @@
 //!   `vat_liabilities::mark_paid_in_tx` et `vat_liabilities::clear_payment_in_tx` ;
 //!   les littéraux qui ne la nomment qu'en garde (`WHERE … payment_entry_id IS
 //!   NULL` de `set_payment_in_tx` et `clear_settlement_in_tx`) ne l'écrivent
-//!   pas ;
+//!   pas ; et (revue de code P1, L6) tout littéral `INSERT` ou `REPLACE` (avec
+//!   ou sans `INTO`, `IGNORE`, `LOW_PRIORITY`, `HIGH_PRIORITY`, `DELAYED`) dans
+//!   `vat_returns` dont la liste de colonnes (jusqu'au `SELECT` d'un `INSERT …
+//!   SELECT`) ou la clause `ON DUPLICATE KEY UPDATE` nomme la colonne — aucun
+//!   aujourd'hui ; un littéral dont les colonnes viennent d'une constante
+//!   interpolée (`{COLONNES}`) n'est pas vu : la restauration d'installation,
+//!   angle mort assumé ci-dessous ;
 //! - (b) les sites qui **défont** un lien de transaction rapprochée (littéraux
 //!   `UPDATE bank_transactions` qui portent `matched_entry_id = NULL`), chacun
 //!   avec son statut ;
@@ -107,9 +113,53 @@ fn sites(
     out
 }
 
-/// (a) Un littéral qui écrit `payment_entry_id` : `UPDATE vat_returns` dont la
-/// clause `SET` (jusqu'au `WHERE`) nomme la colonne.
+/// (a) Un littéral qui écrit `payment_entry_id` : un `UPDATE vat_returns` dont
+/// la clause `SET` (jusqu'au `WHERE`) nomme la colonne, ou une insertion dans
+/// `vat_returns` qui la nomme ([`insere_payment_entry_id`]).
 fn ecrit_payment_entry_id(t: &str) -> bool {
+    met_a_jour_payment_entry_id(t) || insere_payment_entry_id(t)
+}
+
+/// Les mots qui peuvent séparer `INSERT` / `REPLACE` du nom de la table.
+const MODIFICATEURS_D_INSERTION: [&str; 5] =
+    ["INTO", "IGNORE", "LOW_PRIORITY", "HIGH_PRIORITY", "DELAYED"];
+
+/// (a, revue de code P1, L6) Une insertion (`INSERT` ou `REPLACE`, toutes
+/// formes) dans `vat_returns` dont la liste de colonnes — jusqu'au `SELECT`
+/// d'un `INSERT … SELECT`, dont le `WHERE` peut nommer la colonne en garde —
+/// ou la clause `ON DUPLICATE KEY UPDATE` nomme `payment_entry_id`.
+fn insere_payment_entry_id(t: &str) -> bool {
+    let mots: Vec<&str> = t.split(' ').collect();
+    for (i, mot) in mots.iter().enumerate() {
+        if *mot != "INSERT" && *mot != "REPLACE" {
+            continue;
+        }
+        let mut j = i + 1;
+        while j < mots.len() && MODIFICATEURS_D_INSERTION.contains(&mots[j]) {
+            j += 1;
+        }
+        let Some(table) = mots.get(j) else {
+            continue;
+        };
+        let table = table.trim_matches('`');
+        let nom = table.split('(').next().unwrap_or("").trim_matches('`');
+        if nom != "VAT_RETURNS" {
+            continue;
+        }
+        let reste = mots[j..].join(" ");
+        let colonnes = reste.split(" SELECT ").next().unwrap_or("");
+        let doublon = reste
+            .split_once("ON DUPLICATE KEY UPDATE")
+            .map_or("", |(_, apres)| apres);
+        if colonnes.contains("PAYMENT_ENTRY_ID") || doublon.contains("PAYMENT_ENTRY_ID") {
+            return true;
+        }
+    }
+    false
+}
+
+/// (a) L'`UPDATE vat_returns` dont la clause `SET` nomme la colonne.
+fn met_a_jour_payment_entry_id(t: &str) -> bool {
     let Some(p) = t.find("UPDATE VAT_RETURNS") else {
         return false;
     };
@@ -234,6 +284,43 @@ fn t29_les_cas_construits_rougissent() {
             .to_string(),
     )];
     assert!(sites(&garde, ecrit_payment_entry_id).is_empty());
+    // (a, revue de code P1, L6) : les insertions qui nomment la colonne sont des
+    // écritures, toutes formes ; celles qui ne la nomment qu'en garde, non.
+    for ecriture in [
+        "INSERT INTO vat_returns (company_id, payment_entry_id) VALUES (?, ?)",
+        "insert ignore into `vat_returns` (company_id,\n payment_entry_id) values (?, ?)",
+        "INSERT LOW_PRIORITY vat_returns(company_id, payment_entry_id) VALUES (?, ?)",
+        "REPLACE INTO vat_returns (id, payment_entry_id) VALUES (?, ?)",
+        "INSERT INTO vat_returns (id, payment_entry_id) SELECT id, payment_entry_id FROM vat_returns",
+        "INSERT INTO vat_returns (id) VALUES (?) ON DUPLICATE KEY UPDATE payment_entry_id = NULL",
+    ] {
+        let insere = vec![(
+            "kesh-db/src/repositories/vat_returns.rs".to_string(),
+            format!("pub async fn recopier() {{ let _ = {ecriture:?}; }}"),
+        )];
+        let f = fautes(&sites(&insere, ecrit_payment_entry_id), ECRIVAINS);
+        assert!(
+            f.contains(
+                &"site neuf : kesh-db/src/repositories/vat_returns.rs::recopier".to_string()
+            ),
+            "{ecriture} : {f:?}"
+        );
+    }
+    for neutre in [
+        "INSERT INTO vat_returns (company_id, kind) VALUES (?, ?)",
+        "INSERT INTO vat_returns (id, kind) SELECT id, kind FROM vat_returns \
+         WHERE payment_entry_id IS NULL",
+        "INSERT INTO vat_return_lines (vat_return_id, payment_entry_id) VALUES (?, ?)",
+    ] {
+        let insere = vec![(
+            "x.rs".to_string(),
+            format!("fn n() {{ let _ = {neutre:?}; }}"),
+        )];
+        assert!(
+            sites(&insere, ecrit_payment_entry_id).is_empty(),
+            "{neutre}"
+        );
+    }
     // (b) : un lien défait ailleurs.
     let delie = vec![(
         "kesh-api/src/routes/x.rs".to_string(),

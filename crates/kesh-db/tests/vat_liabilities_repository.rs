@@ -34,7 +34,8 @@ use kesh_db::repositories::vat_liabilities::{
 };
 use kesh_db::repositories::{reconciliation_cancel, vat_returns as vr};
 use kesh_db::test_fixtures::{
-    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+    SeededCompany, attendre_des_requetes_en_cours, attendre_une_requete_en_cours,
+    seed_accounting_company,
 };
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -592,24 +593,78 @@ async fn t12_le_verrou_du_paiement_prend_l_exercice_de_la_date(pool: MySqlPool) 
 }
 
 // ---------------------------------------------------------------------------
-// T-31 — l'ordre des verrous de l'annulation (mutation M7)
+// T-31 — l'ordre des verrous de l'annulation, contre un VRAI geste de décompte
+// (revue de code P1, M1 ; mutation M7 et retrait de la sentinelle)
 // ---------------------------------------------------------------------------
 
-/// Un geste de décompte tient l'exercice puis demande la ligne `vat_returns`
-/// (l'ordre du dépôt) pendant que l'annulation du rapprochement du paiement
-/// attend l'exercice : l'un attend l'autre, **aucun interblocage**. Si la
-/// précision se faisait avant le verrou de l'exercice (M7), l'annulation
-/// tiendrait la ligne du décompte en attendant l'exercice : cycle, 1213.
+/// Le geste de décompte réel du paiement — `lock_for_payment_in_tx` à la date
+/// de l'écriture (sentinelle, localisation `LOCK IN SHARE MODE` de la ligne,
+/// `vat_years`, exercice de la date, versions de la période) —, dans sa propre
+/// transaction, validée s'il aboutit. Rend son issue.
+fn geste_de_decompte(
+    pool: &MySqlPool,
+    company_id: i64,
+    vat_return_id: i64,
+) -> tokio::task::JoinHandle<Result<(), DbError>> {
+    let p = pool.clone();
+    tokio::spawn(async move {
+        let mut tx = p.begin().await.unwrap();
+        vr::lock_for_payment_in_tx(&mut tx, company_id, vat_return_id, d(2027, 1, 20)).await?;
+        tx.commit().await.unwrap();
+        Ok(())
+    })
+}
+
+/// Les deux issues, sans interblocage : l'annulation a précisé, contre-passé
+/// et retiré le paiement ; le geste de décompte a abouti.
+async fn sans_interblocage(
+    pool: &MySqlPool,
+    annulation: tokio::task::JoinHandle<
+        Result<reconciliation_cancel::ReconciliationCancellation, DbError>,
+    >,
+    geste: tokio::task::JoinHandle<Result<(), DbError>>,
+    vat_return_id: i64,
+    entry: i64,
+) {
+    let fait = annulation.await.unwrap();
+    let decompte = geste.await.unwrap();
+    assert!(
+        fait.is_ok() && decompte.is_ok(),
+        "⛔ aucun 1213 attendu : annulation {:?}, geste de décompte {decompte:?}",
+        fait.as_ref().map(|f| f.kind)
+    );
+    assert!(matches!(
+        fait.unwrap().kind,
+        reconciliation_cancel::ReconciliationKind::VatLiability { target }
+            if target == retour(vat_return_id)
+    ));
+    assert_eq!(ligne(pool, vat_return_id).await.0, None, "paiement retiré");
+    let liees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = ?")
+            .bind(entry)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(liees, 1, "l'écriture de paiement est contre-passée");
+}
+
+/// (a) **La sentinelle avant l'exercice.** Un tiers tient l'exercice ;
+/// l'annulation l'attend la première, puis le geste de décompte arrive. À la
+/// libération, l'annulation prend l'exercice : sans la sentinelle (code
+/// d'avant la revue P1), le geste tiendrait déjà la sentinelle et la ligne du
+/// décompte en partagé (localisation) en attendant l'exercice, et l'annulation
+/// demanderait cette ligne en exclusif — cycle, 1213. Avec elle, le geste
+/// attend la sentinelle, les deux aboutissent l'un après l'autre.
 #[sqlx::test(migrations = "./test-schema")]
-async fn t31_l_annulation_tient_l_exercice_avant_le_decompte(pool: MySqlPool) {
+async fn t31a_l_annulation_prend_la_sentinelle_avant_l_exercice(pool: MySqlPool) {
     let s = monter(&pool).await;
     let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
     let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
 
-    let mut geste = pool.begin().await.unwrap();
+    let mut tiers = pool.begin().await.unwrap();
     sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
         .bind(s.fiscal_year_id)
-        .fetch_all(&mut *geste)
+        .fetch_all(&mut *tiers)
         .await
         .unwrap();
     let p = pool.clone();
@@ -618,31 +673,66 @@ async fn t31_l_annulation_tient_l_exercice_avant_le_decompte(pool: MySqlPool) {
         reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
     });
     assert!(
-        attendre_une_requete_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], || annulation
-            .is_finished())
+        attendre_une_requete_en_cours(&pool, &["JOIN fiscal_years", "FOR UPDATE"], || {
+            annulation.is_finished()
+        })
         .await,
         "l'annulation attend l'exercice"
     );
-    // Le geste de décompte demande la ligne : elle est libre.
-    let r = sqlx::query("SELECT id FROM vat_returns WHERE id = ? FOR UPDATE")
-        .bind(v.id)
-        .fetch_all(&mut *geste)
-        .await;
-    assert!(r.is_ok(), "aucun interblocage : {r:?}");
-    geste.commit().await.unwrap();
-    let fait = annulation.await.unwrap().expect("annulation");
-    assert!(matches!(
-        fait.kind,
-        reconciliation_cancel::ReconciliationKind::VatLiability { target } if target == retour(v.id)
-    ));
-    assert_eq!(ligne(&pool, v.id).await.0, None, "paiement retiré");
-    let liees: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = ?")
-            .bind(entry)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(liees, 1, "l'écriture de paiement est contre-passée");
+    let geste = geste_de_decompte(&pool, c, v.id);
+    assert!(
+        attendre_des_requetes_en_cours(&pool, &["FOR UPDATE"], 2, || {
+            annulation.is_finished() || geste.is_finished()
+        })
+        .await,
+        "le geste de décompte attend à son tour"
+    );
+    tiers.commit().await.unwrap();
+    sans_interblocage(&pool, annulation, geste, v.id, entry).await;
+}
+
+/// (b) **La précision après la sentinelle** (mutation M7). Un tiers tient la
+/// sentinelle ; le geste de décompte l'attend le premier, puis l'annulation
+/// arrive. À la libération, le geste prend la sentinelle puis la ligne du
+/// décompte : si l'annulation avait précisé (et verrouillé la ligne) avant la
+/// sentinelle, elle tiendrait la ligne en attendant la sentinelle — cycle,
+/// 1213. Avec l'ordre tenu, elle attend la sentinelle sans rien tenir du
+/// décompte, les deux aboutissent l'un après l'autre.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t31b_la_precision_suit_la_sentinelle(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    let c = s.company_id;
+
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM companies WHERE id = ? FOR UPDATE")
+        .bind(c)
+        .fetch_all(&mut *tiers)
+        .await
+        .unwrap();
+    let geste = geste_de_decompte(&pool, c, v.id);
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["FROM companies", "FOR UPDATE"], || {
+            geste.is_finished()
+        })
+        .await,
+        "le geste de décompte attend la sentinelle"
+    );
+    let p = pool.clone();
+    let u = s.admin_user_id;
+    let annulation = tokio::spawn(async move {
+        reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
+    });
+    assert!(
+        attendre_des_requetes_en_cours(&pool, &["FROM companies", "FOR UPDATE"], 2, || {
+            annulation.is_finished() || geste.is_finished()
+        })
+        .await,
+        "l'annulation attend la sentinelle derrière le geste"
+    );
+    tiers.commit().await.unwrap();
+    sans_interblocage(&pool, annulation, geste, v.id, entry).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -663,7 +753,9 @@ async fn t32a_la_precision_passe_par_l_index_du_paiement(pool: MySqlPool) {
         .replacen('?', &s.company_id.to_string(), 1)
         .replacen('?', &entry.to_string(), 1);
     assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
-    let lignes = sqlx::query(&format!("EXPLAIN {lie} FOR UPDATE"))
+    // Revue de code P1 (L5) : la lecture est toujours ordinaire, le verrou
+    // porte ensuite sur la seule ligne trouvée, par sa clé primaire.
+    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
         .fetch_all(&pool)
         .await
         .unwrap();
@@ -672,8 +764,71 @@ async fn t32a_la_precision_passe_par_l_index_du_paiement(pool: MySqlPool) {
     assert_eq!(
         cle.as_deref(),
         Some("idx_vat_returns_payment_entry"),
-        "⛔ la précision verrouillerait d'autres décomptes que le sien"
+        "⛔ la précision lirait tous les décomptes de la société"
     );
+}
+
+/// T-32 (c) — revue de code P1 (L5) : l'annulation d'une écriture propre
+/// ordinaire (qui ne paie rien) ne pose **aucun** verrou sur l'index de
+/// `payment_entry_id`. Un tiers y insère, pendant l'annulation tenue ouverte,
+/// le paiement d'une écriture plus récente (l'intervalle final, celui que la
+/// lecture verrouillante d'avant tenait) : l'insertion n'attend pas.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t32c_une_ecriture_propre_ordinaire_ne_verrouille_pas_l_index(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    // Une écriture propre rapprochée, qui ne paie rien.
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    sqlx::query("UPDATE vat_returns SET payment_entry_id = NULL WHERE id = ?")
+        .bind(v.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Le second décompte, d'une AUTRE société, préparé avant : l'annulation
+    // tient ensuite les verrous de la sienne (sentinelle, exercice, et les
+    // lectures partagées de ses décomptes par la contre-passation), qu'on ne
+    // mesure pas ici. Seul l'index de `payment_entry_id` est commun.
+    let autre = autre_societe(&pool).await;
+    let v2 = decompte(&pool, autre, s.admin_user_id, 2, true).await;
+    // Un identifiant d'écriture plus récent que tous, posé sans contrôle de clé
+    // étrangère (session du tiers) : le contrôle verrouillerait une ligne
+    // `journal_entries`, autre chose que l'index mesuré.
+    let recente = entry + 1_000;
+    let mut annulation = pool.begin().await.unwrap();
+    let fait = reconciliation_cancel::cancel_in_tx(
+        &mut annulation,
+        s.company_id,
+        tx_id,
+        Acteur::utilisateur(s.admin_user_id),
+        None,
+    )
+    .await
+    .expect("annulation");
+    assert_eq!(fait.kind, reconciliation_cancel::ReconciliationKind::Entry);
+    // Un tiers pose le paiement de l'écriture plus récente sur l'autre
+    // décompte, sans attendre l'annulation (délai de verrou court : une attente
+    // rendrait 1205).
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SET SESSION innodb_lock_wait_timeout = 2, foreign_key_checks = 0")
+        .execute(&mut *tiers)
+        .await
+        .unwrap();
+    let r =
+        sqlx::query("UPDATE vat_returns SET amount_due = 81.00, payment_entry_id = ? WHERE id = ?")
+            .bind(recente)
+            .bind(v2.id)
+            .execute(&mut *tiers)
+            .await;
+    sqlx::query("SET SESSION innodb_lock_wait_timeout = DEFAULT, foreign_key_checks = 1")
+        .execute(&mut *tiers)
+        .await
+        .unwrap();
+    assert!(
+        r.is_ok(),
+        "⛔ l'insertion dans l'index attend l'annulation : {r:?}"
+    );
+    tiers.rollback().await.unwrap();
+    annulation.rollback().await.unwrap();
 }
 
 #[sqlx::test(migrations = "./test-schema")]

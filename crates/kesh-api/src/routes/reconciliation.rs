@@ -2497,6 +2497,22 @@ async fn accept_batch(
     let mut accepted: Vec<AcceptedProposal> = Vec::new();
     let mut failed: Vec<FailedProposal> = Vec::new();
 
+    // Story tva4b-4 (revue de code P1) — un lot qui porte une proposition
+    // `vat_liability` prend la **sentinelle de la société en tête**, avant
+    // toute proposition : sans elle, une proposition acceptée avant (règle,
+    // facture, éclatement…) tiendrait déjà l'exercice (`create_in_tx`) quand
+    // la proposition `vat_liability` demande la sentinelle
+    // (`lock_payable_in_tx`) — l'ordre inverse de tout geste de décompte
+    // (sentinelle → exercice), donc un interblocage contre un dépôt, une
+    // comptabilisation ou une autre acceptation (test `t31c_…`). Prix : le lot
+    // tient la sentinelle jusqu'à son commit.
+    if proposals
+        .iter()
+        .any(|p| matches!(p, AcceptProposalInput::VatLiability { .. }))
+    {
+        bank_accounts::acquire_company_sentinel_lock(tx_outer, company_id).await?;
+    }
+
     // Story 74-2 (#1596, D3) — les réceptions de versements de prestataire
     // déjà comptabilisées, lues **une fois pour le lot**, sous le verrou du
     // compte, avant la boucle : transactions relues (sans filtre de statut,
@@ -2554,7 +2570,7 @@ async fn accept_batch(
                     aujourd_hui,
                     libelles_tva,
                 )
-                .await
+                .await?
             }
         };
         match outcome {
@@ -2619,6 +2635,13 @@ fn is_savepoint_lost(err: &sqlx::Error) -> bool {
 /// Story 8-5a-bis F3''' Pass 3 Opus + H1 Pass 4 : pattern match top-level
 /// pour briser les 29 accès directs `proposal.bank_transaction_id` /
 /// `.invoice_id` (qui cassent avec l'enum tagged).
+///
+/// Story tva4b-4 (revue de code P1, L4) — l'`Err` extérieur est une erreur
+/// **de lot** (§ *Pattern batch* : bug structurel, jamais une erreur par
+/// proposition) ; l'`Err` intérieur, le refus de la proposition. Seul cas
+/// aujourd'hui : une proposition `vat_liability` sans la langue comptable, que
+/// `post_accept` lit dès que le lot en porte une — un défaut de câblage, rendu
+/// en `500`.
 #[allow(clippy::too_many_arguments)]
 async fn accept_one(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -2630,8 +2653,8 @@ async fn accept_one(
     batch_size: i64,
     aujourd_hui: NaiveDate,
     libelles_tva: Option<&super::reconciliation_vat::LibellesTva>,
-) -> Result<AcceptedProposal, FailedProposal> {
-    match proposal {
+) -> Result<Result<AcceptedProposal, FailedProposal>, ReconciliationError> {
+    Ok(match proposal {
         AcceptProposalInput::Invoice {
             bank_transaction_id,
             invoice_id,
@@ -2752,6 +2775,12 @@ async fn accept_one(
             bank_transaction_id,
             target,
         } => {
+            let Some(libelles) = libelles_tva else {
+                tracing::error!("vat_liability : langue comptable non lue pour le lot");
+                return Err(ReconciliationError::Db(DbError::Invariant(
+                    "vat_liability : langue comptable non lue pour le lot".into(),
+                )));
+            };
             super::reconciliation_vat::accept_one_vat_liability(
                 tx,
                 super::reconciliation_vat::VatPaymentGesture {
@@ -2765,11 +2794,11 @@ async fn accept_one(
                         api_key_id: actor_api_key_id,
                     },
                 },
-                libelles_tva,
+                libelles,
             )
             .await
         }
-    }
+    })
 }
 
 /// Convertit le refus « compte = créance » (Story 15-6b, #474) en

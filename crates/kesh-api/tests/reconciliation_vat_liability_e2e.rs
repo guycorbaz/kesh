@@ -926,6 +926,111 @@ async fn t20_deux_lots_concurrents_sur_deux_comptes(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// T-31 (c) — le lot mixte prend la sentinelle en tête (revue de code P1, M1)
+// ---------------------------------------------------------------------------
+
+/// Un lot porte un éclatement puis une proposition `vat_liability`. Un tiers
+/// tient l'exercice ; le lot l'attend (l'éclatement écrit son écriture), puis
+/// un vrai geste de décompte (`lock_for_payment_in_tx`, le verrou de
+/// l'acceptation d'un paiement) arrive. À la libération, le lot prend
+/// l'exercice : sans la sentinelle en tête de lot (code d'avant la revue P1),
+/// le geste tiendrait déjà la sentinelle en attendant l'exercice, et la
+/// proposition `vat_liability` demanderait la sentinelle en tenant l'exercice
+/// — cycle, 1213 (le geste, sans rejeu, échoue). Avec elle, le geste attend la
+/// sentinelle : le lot accepte les deux propositions, le geste aboutit après.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn t31c_le_lot_mixte_prend_la_sentinelle_en_tete(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let du = decompte_du(&m).await;
+    let eclatee = transaction(&m, "-50.00", None, "Frais fictifs").await;
+    let payee = transaction(&m, "-81.00", Some(RF_A), "").await;
+    let exercice: i64 = sqlx::query_scalar(
+        "SELECT id FROM fiscal_years WHERE company_id = ? \
+         AND start_date <= '2026-01-20' AND end_date >= '2026-01-20'",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+        .bind(exercice)
+        .fetch_all(&mut *tiers)
+        .await
+        .unwrap();
+    let lot = {
+        let c = m.c.base_url.clone();
+        let jeton = m.c.admin.clone();
+        let client = m.c.client.clone();
+        let banque = m.banque;
+        let charge = m.c.seeded.accounts["4000"];
+        tokio::spawn(async move {
+            let resp = client
+                .post(format!("{c}/api/v1/reconciliation/accept"))
+                .bearer_auth(jeton)
+                .json(&json!({ "bankAccountId": banque, "proposals": [
+                    { "type": "split", "bankTransactionId": eclatee, "splits": [
+                        { "counterpartyAccountId": charge, "amount": "30.00",
+                          "description": "Frais fictifs A" },
+                        { "counterpartyAccountId": charge, "amount": "20.00",
+                          "description": "Frais fictifs B" } ] },
+                    vat(payee, du),
+                ] }))
+                .send()
+                .await
+                .unwrap();
+            let s = resp.status().as_u16();
+            (s, resp.json::<Value>().await.unwrap())
+        })
+    };
+    if !kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &pool,
+        &["fiscal_years", "FOR UPDATE"],
+        || lot.is_finished(),
+    )
+    .await
+    {
+        tiers.rollback().await.unwrap();
+        panic!(
+            "le lot devait attendre l'exercice ; il a rendu {:?}",
+            lot.await.unwrap()
+        );
+    }
+    let geste = {
+        let p = pool.clone();
+        tokio::spawn(async move {
+            let mut tx = p.begin().await.unwrap();
+            kesh_db::repositories::vat_returns::lock_for_payment_in_tx(
+                &mut tx,
+                cid,
+                du,
+                d(2026, 1, 20),
+            )
+            .await?;
+            tx.commit().await.unwrap();
+            Ok::<(), kesh_db::errors::DbError>(())
+        })
+    };
+    assert!(
+        kesh_db::test_fixtures::attendre_des_requetes_en_cours(&pool, &["FOR UPDATE"], 2, || {
+            lot.is_finished() || geste.is_finished()
+        })
+        .await,
+        "le geste de décompte attend à son tour"
+    );
+    tiers.commit().await.unwrap();
+    let (s, b) = lot.await.unwrap();
+    let decompte = geste.await.unwrap();
+    assert!(decompte.is_ok(), "⛔ aucun 1213 attendu : {decompte:?}");
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 2, "{b}");
+    assert_eq!(b["failed"].as_array().unwrap().len(), 0, "{b}");
+    assert!(paiement(&pool, du).await.is_some(), "le décompte est payé");
+}
+
+// ---------------------------------------------------------------------------
 // T-22, T-23 — l'annulation
 // ---------------------------------------------------------------------------
 
