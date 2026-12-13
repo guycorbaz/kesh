@@ -274,8 +274,10 @@ test.describe('Modèles d\'e-mail — section Admin', () => {
 
 			await subject.fill('Rappel 1 propre E2E {invoiceNumber}');
 			await page.getByTestId('email-template-save-button').click();
-			await expect(page.getByText('Modèle enregistré')).toBeVisible();
-			await expect(page.getByText('Conflit de version')).toHaveCount(0);
+			// Toast par son type, non par son libellé traduit (garde KF-043, #326) :
+			// un succès s'affiche, et aucune erreur (le conflit de version en est une).
+			await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
+			await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
 
 			// Rechargement : Rappel 1 porte l'objet saisi, Rappel 2 reste sur le Générique.
 			await page.reload();
