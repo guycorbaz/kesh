@@ -1280,7 +1280,26 @@ async fn detail_porte_le_decompte_de_l_ecriture_de_decompte(pool: MySqlPool) {
             "écriture {e} : {b}"
         );
     }
-    // La lecture du dépôt est filtrée par société.
+    // La lecture du dépôt est filtrée par société : la paire se lit pour la
+    // société A (revue de code P2, L5 : la positive au niveau du dépôt), jamais
+    // pour la société B.
+    use kesh_db::repositories::vat_returns::{PaireDeDecompteAnnulee, RoleDansLaPaire};
+    for (e, role) in [
+        (entree, RoleDansLaPaire::Annulee),
+        (inverse, RoleDansLaPaire::ContrePassation),
+    ] {
+        assert_eq!(
+            kesh_db::repositories::vat_returns::find_cancelled_settlement_pair_of_entry(
+                &pool, cid, e
+            )
+            .await
+            .unwrap(),
+            Some(PaireDeDecompteAnnulee {
+                vat_return_id: id,
+                role
+            })
+        );
+    }
     for e in [entree, inverse] {
         assert_eq!(
             kesh_db::repositories::vat_returns::find_cancelled_settlement_pair_of_entry(

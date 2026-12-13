@@ -44,11 +44,13 @@ export interface VatLiabilityTarget {
 export interface VatLiabilityCandidateVatReturn extends VatReturnRef {
 	status: string;
 	/**
-	 * Story tva4b-6 (revue de code P1, Q-0-5) — le décompte est-il comptabilisé ? `false` : il reste
-	 * proposé, la ligne l'avertit et renvoie à *Comptabiliser*. Facultatif pour un serveur antérieur
-	 * (absent : rien n'est dit).
+	 * Story tva4b-6 (revue de code P1 puis P2, Q-0-5, M1) — cette version attend-elle sa
+	 * comptabilisation, le geste lui étant ouvert (déposée, méthode servie, sans écriture de
+	 * décompte) ? Règle du serveur, la même que `settlementPending` du détail du décompte. `true` :
+	 * la ligne l'avertit et renvoie à *Comptabiliser* ; la candidate reste proposée dans tous les cas.
+	 * Facultatif pour un serveur antérieur (absent : rien n'est dit).
 	 */
-	settled?: boolean;
+	settlementPending?: boolean;
 }
 
 /**

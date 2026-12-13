@@ -757,6 +757,12 @@ pub struct DetailDuDepot {
     pub filed_by_label: Option<String>,
     pub supersedes_id: Option<i64>,
     pub settlement_entry_id: Option<i64>,
+    /// Story tva4b-6 (revue de code P2, M1, Q-0-5) : **cette version** attend
+    /// sa comptabilisation, le geste lui étant ouvert (déposée, méthode servie,
+    /// sans écriture de décompte : `VatReturnRecord::settlement_pending`) ;
+    /// la même règle que `vatReturn.settlementPending` d'une candidate de
+    /// paiement. Le panneau de paiement n'avertit que si `true`.
+    pub settlement_pending: bool,
     /// Story tva4b-1 (AC-4) : l'écriture de paiement rapprochée, écrite par
     /// tva4b-4 ; `null` sinon.
     pub payment_entry_id: Option<i64>,
@@ -921,6 +927,7 @@ async fn detail_de(
         filed_by_label,
         supersedes_id: v.supersedes_id,
         settlement_entry_id: v.settlement_entry_id,
+        settlement_pending: v.settlement_pending()?,
         payment_entry_id: v.payment_entry_id,
         payment_due_date,
         payment_status,

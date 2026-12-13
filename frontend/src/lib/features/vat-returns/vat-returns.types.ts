@@ -121,6 +121,13 @@ export interface VatReturnDetail {
 	// les fixtures antérieures, toujours présents dans une réponse du serveur.
 	/** L'écriture de décompte passée (tva4b-1), `null` sinon. */
 	settlementEntryId?: number | null;
+	/**
+	 * Story tva4b-6 (revue de code P2, M1, Q-0-5) — cette version attend sa comptabilisation, le
+	 * geste lui étant ouvert (déposée, méthode servie, sans écriture de décompte) : règle du serveur,
+	 * la même que `vatReturn.settlementPending` d'une candidate de paiement. Absent (serveur
+	 * antérieur) : le panneau de paiement n'avertit pas.
+	 */
+	settlementPending?: boolean;
 	/** L'écriture de paiement rapprochée (tva4b-4), `null` sinon. */
 	paymentEntryId?: number | null;
 	/** L'échéance de paiement calculée par le serveur ; `null` : concordance, montant nul, brouillon. */

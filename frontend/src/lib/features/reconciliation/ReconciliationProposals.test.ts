@@ -2978,33 +2978,40 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 		}
 	});
 
-	// Revue de code P1 (Q-0-5) — un décompte déposé non comptabilisé reste proposé, sans refus : la
-	// ligne l'avertit et renvoie au décompte ; rien n'est dit quand il est comptabilisé, ni pour un
-	// serveur qui ne sert pas le champ (mutation : la condition sur `settled` retirée ou inversée).
-	it('(c ter) décompte non comptabilisé : avertissement et lien, la ligne reste acceptable', async () => {
-		const vr = (settled?: boolean): VatLiabilityCandidateVatReturn => ({
+	// Revue de code P1 (Q-0-5) puis P2 (M1, L2) — un décompte non comptabilisé reste proposé, sans
+	// refus ; la ligne ne l'avertit (ton d'attention) et ne renvoie au décompte que si le serveur dit le
+	// geste ouvert (`settlementPending: true`). Rien n'est dit pour un décompte comptabilisé, rouvert,
+	// remplacé ou de méthode non servie (`false`, quel que soit le statut), ni pour un serveur qui ne
+	// sert pas le champ (mutations : la condition retirée, inversée, ou relue sur le statut).
+	it('(c ter) décompte à comptabiliser : avertissement et lien, la ligne reste acceptable', async () => {
+		const vr = (status: string, settlementPending?: boolean): VatLiabilityCandidateVatReturn => ({
 			year: 2026,
 			period: 2,
 			periodicity: 'quarterly',
 			kind: 'initial',
 			revision: 1,
-			status: 'filed',
+			status,
 			periodStart: '2026-04-01',
 			periodEnd: '2026-06-30',
-			...(settled === undefined ? {} : { settled }),
+			...(settlementPending === undefined ? {} : { settlementPending }),
 		});
 		const view = await monterTva([
-			makeProposalWithCandidates(1, [vatCandidate({ vatReturn: vr(false) })]),
-			makeProposalWithCandidates(2, [vatCandidate({ vatReturn: vr(true) })]),
-			makeProposalWithCandidates(3, [vatCandidate({ vatReturn: vr() })]),
+			makeProposalWithCandidates(1, [vatCandidate({ vatReturn: vr('filed', true) })]),
+			// Déposé et comptabilisé, ou de méthode non servie : `false`.
+			makeProposalWithCandidates(2, [vatCandidate({ vatReturn: vr('filed', false) })]),
+			makeProposalWithCandidates(3, [vatCandidate({ vatReturn: vr('filed') })]),
+			makeProposalWithCandidates(4, [vatCandidate({ vatReturn: vr('reopened', false) })]),
+			makeProposalWithCandidates(5, [vatCandidate({ vatReturn: vr('superseded', false) })]),
 		]);
 		const avis = (id: number) => ligne(view, id).querySelector<HTMLElement>('[data-testid="candidate-vat-liability-not-settled"]');
 		expect(avis(1)?.textContent).toContain('Ce décompte n’est pas encore comptabilisé');
+		expect(avis(1)!.className).toContain('border-warning');
+		expect(avis(1)!.className).toContain('bg-warning-soft');
 		const a = avis(1)!.querySelector<HTMLAnchorElement>('[data-testid="candidate-vat-liability-settle-link"]')!;
 		expect(a.getAttribute('href')).toBe('/vat?returnId=12');
 		expect(a.textContent).toBe('Comptabiliser le décompte');
-		expect(avis(2)).toBeNull();
-		expect(avis(3)).toBeNull();
+		for (const id of [2, 3, 4, 5]) expect(avis(id), `ligne ${id}`).toBeNull();
+		expect(view.queryAllByTestId('candidate-vat-liability-settle-link')).toHaveLength(1);
 		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
 		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));

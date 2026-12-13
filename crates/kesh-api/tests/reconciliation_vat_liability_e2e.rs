@@ -442,25 +442,37 @@ async fn t13_la_candidate_vat_liability(pool: MySqlPool) {
     );
 }
 
-/// Story tva4b-6 (revue de code P1, Q-0-5) — un décompte déposé **non
-/// comptabilisé** reste proposé au paiement, sans refus, et la candidate dit
-/// s'il est comptabilisé (`vatReturn.settled`), ce que l'écran signale ; la
-/// comptabilisation le fait passer à `true`, et l'acceptation passe dans les
-/// deux cas.
+/// La candidate `vat_liability` de la transaction `tx` (la première), et le
+/// `settlementPending` du détail du décompte qu'elle vise — les deux lectures
+/// de la même règle (revue de code P2, M1).
+async fn en_attente(m: &Montage, tx: i64, id: i64) -> (Value, Value) {
+    let b = propositions(m).await;
+    let c0 = proposition_de(&b, tx)["candidates"][0].clone();
+    assert_eq!(c0["candidateType"], "vat_liability", "{c0}");
+    assert_eq!(c0["vatLiability"]["target"]["id"], id, "{c0}");
+    let d = detail(&m.c, id).await;
+    assert!(d["settlementPending"].is_boolean(), "{d}");
+    (
+        c0["vatLiability"]["vatReturn"]["settlementPending"].clone(),
+        d["settlementPending"].clone(),
+    )
+}
+
+/// Story tva4b-6 (revue de code P1 puis P2, Q-0-5, M1) — un décompte déposé
+/// **non comptabilisé** reste proposé au paiement, sans refus, et la candidate
+/// comme le détail disent que la comptabilisation l'attend
+/// (`settlementPending`), ce que les écrans signalent ; la comptabilisation le
+/// fait passer à `false`, son annulation à `true`, et l'acceptation passe.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn q05_un_decompte_non_comptabilise_reste_propose_et_le_dit(pool: MySqlPool) {
     let m = monter(&pool).await;
     let du = decompte_du(&m).await;
     let tx = transaction(&m, "-81.00", Some(RF_A), "").await;
 
-    // Déposé, montant confirmé, non comptabilisé : proposé, `settled: false`.
-    let b = propositions(&m).await;
-    let c0 = proposition_de(&b, tx)["candidates"][0].clone();
-    assert_eq!(c0["candidateType"], "vat_liability", "{c0}");
-    assert_eq!(c0["vatLiability"]["target"]["id"], du);
-    assert_eq!(c0["vatLiability"]["vatReturn"]["settled"], false, "{c0}");
+    // Déposé, effectif, montant confirmé, non comptabilisé : proposé, en attente.
+    assert_eq!(en_attente(&m, tx, du).await, (json!(true), json!(true)));
 
-    // Comptabilisé (tva4b-1) : `settled: true`.
+    // Comptabilisé (tva4b-1) : plus en attente.
     let (s, p) = get(&m.c, &format!("/api/v1/vat-returns/{du}/settlement")).await;
     assert_eq!(s, 200, "{p}");
     let (s, r) = post(
@@ -470,12 +482,9 @@ async fn q05_un_decompte_non_comptabilise_reste_propose_et_le_dit(pool: MySqlPoo
     )
     .await;
     assert_eq!(s, 200, "comptabilisation : {r}");
-    let b = propositions(&m).await;
-    let c0 = proposition_de(&b, tx)["candidates"][0].clone();
-    assert_eq!(c0["vatLiability"]["target"]["id"], du, "{c0}");
-    assert_eq!(c0["vatLiability"]["vatReturn"]["settled"], true, "{c0}");
+    assert_eq!(en_attente(&m, tx, du).await, (json!(false), json!(false)));
 
-    // Comptabilisation annulée : de nouveau `false`, toujours proposé, et
+    // Comptabilisation annulée : de nouveau en attente, toujours proposé, et
     // l'acceptation n'est pas refusée.
     let v = version(&m.c, du).await;
     let (s, r) = envoyer(
@@ -486,12 +495,86 @@ async fn q05_un_decompte_non_comptabilise_reste_propose_et_le_dit(pool: MySqlPoo
     )
     .await;
     assert_eq!(s, 200, "annulation : {r}");
-    let b = propositions(&m).await;
-    let c0 = proposition_de(&b, tx)["candidates"][0].clone();
-    assert_eq!(c0["vatLiability"]["vatReturn"]["settled"], false, "{c0}");
+    assert_eq!(en_attente(&m, tx, du).await, (json!(true), json!(true)));
     let r = accepter(&m, json!([vat(tx, du)])).await;
     assert_eq!(r["accepted"].as_array().unwrap().len(), 1, "{r}");
     assert_eq!(r["failed"].as_array().unwrap().len(), 0, "{r}");
+}
+
+/// Story tva4b-6 (revue de code P2, M1) — un décompte payable sur lequel
+/// *Comptabiliser* serait refusé n'est **pas** dit en attente (aucun avis à
+/// l'écran) : rouvert (`VAT_RETURN_NOT_FILED`), remplacé (idem), et de méthode
+/// non servie (`VAT_SETTLEMENT_METHOD_NOT_SERVED`, TDFN et forfait jusqu'à
+/// l'Epic 86). Il reste proposé dans tous les cas, sans refus (Q-0-5) ; le
+/// rectificatif déposé, lui, est en attente.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn m1_en_attente_seulement_si_le_geste_est_ouvert(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let r1 = decompte_du(&m).await;
+    let remb = decompte_remboursement(&m).await;
+    let tx = transaction(&m, "-81.00", Some(RF_A), "").await;
+    let credit = transaction(&m, "300.00", None, "Remboursement TVA").await;
+    assert_eq!(en_attente(&m, tx, r1).await, (json!(true), json!(true)));
+    assert_eq!(
+        en_attente(&m, credit, remb).await,
+        (json!(true), json!(true))
+    );
+
+    // Méthode non servie (posée en SQL : le dépôt d'une TDFN n'est pas le
+    // sujet) : déposé, non comptabilisé, toujours proposé, mais le geste
+    // serait refusé.
+    for methode in ["net_tax_rate", "flat_rate"] {
+        sqlx::query("UPDATE vat_returns SET method = ? WHERE id = ?")
+            .bind(methode)
+            .bind(remb)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            en_attente(&m, credit, remb).await,
+            (json!(false), json!(false)),
+            "{methode}"
+        );
+    }
+
+    // Rouvert : toujours proposé, plus en attente (le geste serait refusé).
+    let v = version(&m.c, r1).await;
+    let (s, b) = post(
+        &m.c,
+        &format!("/api/v1/vat-returns/{r1}/reopen"),
+        json!({ "version": v, "motif": "Erreur de saisie" }),
+    )
+    .await;
+    assert_eq!(s, 200, "réouverture : {b}");
+    assert_eq!(detail(&m.c, r1).await["status"], "reopened");
+    assert_eq!(en_attente(&m, tx, r1).await, (json!(false), json!(false)));
+
+    // Remplacé par un rectificatif déposé : toujours proposé (montant confirmé,
+    // non payé), plus en attente ; le rectificatif déposé, lui, l'est.
+    saisir(&m.c, vente(&m.c, "2025-12-10", m.normal, "500.00", "40.50")).await;
+    let v = version(&m.c, r1).await;
+    let (s, b) = post(
+        &m.c,
+        &format!("/api/v1/vat-returns/{r1}/corrections"),
+        json!({ "version": v }),
+    )
+    .await;
+    assert_eq!(s, 201, "rectificatif : {b}");
+    let r2 = b["id"].as_i64().unwrap();
+    let (s, b) = post(
+        &m.c,
+        &format!("/api/v1/vat-returns/{r2}/file"),
+        json!({ "version": b["version"], "acknowledgeStale": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "dépôt du rectificatif : {b}");
+    assert_eq!(detail(&m.c, r1).await["status"], "superseded");
+    assert_eq!(en_attente(&m, tx, r1).await, (json!(false), json!(false)));
+    assert_eq!(detail(&m.c, r2).await["settlementPending"], true);
+
+    // Aucun refus de l'acceptation pour une version remplacée (Q-0-5).
+    let r = accepter(&m, json!([vat(tx, r1)])).await;
+    assert_eq!(r["accepted"].as_array().unwrap().len(), 1, "{r}");
 }
 
 // ---------------------------------------------------------------------------

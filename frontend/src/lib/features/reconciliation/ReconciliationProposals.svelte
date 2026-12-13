@@ -1081,10 +1081,17 @@
 											{/if}
 										</p>
 									{/if}
-									{#if vl.vatReturn?.settled === false}
-										<!-- Revue de code P1 (Q-0-5) — un décompte déposé non comptabilisé reste
-										     proposé, sans refus ; la ligne l'avertit et renvoie au décompte. -->
-										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-not-settled">
+									{#if vl.vatReturn?.settlementPending === true}
+										<!-- Revue de code P1 (Q-0-5) puis P2 (M1, L2) — un décompte payable non
+										     comptabilisé reste proposé, sans refus ; la ligne ne l'avertit (ton
+										     d'attention, CO2, celui du panneau de paiement) et ne renvoie au décompte
+										     que si le serveur dit le geste ouvert (`settlementPending` : déposé, méthode
+										     servie, sans écriture de décompte) — jamais pour un décompte rouvert,
+										     remplacé ou de méthode non servie, où *Comptabiliser* serait refusé. -->
+										<p
+											class="rounded border border-warning bg-warning-soft px-2 py-1 text-xs"
+											data-testid="candidate-vat-liability-not-settled"
+										>
 											{i18nMsg(
 												'reconciliation-vat-liability-not-settled',
 												'Ce décompte n’est pas encore comptabilisé : le compte de décompte ne se soldera qu’après sa comptabilisation.',
