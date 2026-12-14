@@ -1864,10 +1864,8 @@ reconciliation-gap-treat = Handle the difference
 reconciliation-gap-modify = Change
 reconciliation-gap-treated = Difference of { $difference } to account { $account }.
 reconciliation-gap-treated-loss = Difference of { $difference } as bad debt.
-reconciliation-gap-accept-blocked = { $count ->
-    [one] 1 checked line is marked “Difference to handle”: handle it (“Handle the difference”) if the panel allows it, otherwise uncheck it, before accepting.
-   *[other] { $count } checked lines are marked “Difference to handle”: handle them (“Handle the difference”) if the panel allows it, otherwise uncheck them, before accepting.
-}
+reconciliation-gap-accept-blocked-one = 1 checked line is marked “Difference to handle”: handle it (“Handle the difference”) if the panel allows it, otherwise uncheck it, before accepting.
+reconciliation-gap-accept-blocked-other = { $count } checked lines are marked “Difference to handle”: handle them (“Handle the difference”) if the panel allows it, otherwise uncheck them, before accepting.
 reconciliation-gap-panel-title = Handle the difference
 reconciliation-gap-panel-settles = The invoice will be settled; the difference goes to the chosen account.
 reconciliation-gap-panel-window = Kesh does not handle this difference here (unreadable amounts, or reminder fees partly paid): settle this invoice with “Settle invoices…” or reject the line.

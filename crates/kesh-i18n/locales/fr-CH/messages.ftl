@@ -1953,10 +1953,8 @@ reconciliation-gap-treat = Traiter l’écart
 reconciliation-gap-modify = Modifier
 reconciliation-gap-treated = Écart de { $difference } au compte { $account }.
 reconciliation-gap-treated-loss = Écart de { $difference } en perte sur débiteur.
-reconciliation-gap-accept-blocked = { $count ->
-    [one] 1 ligne cochée porte « Écart à traiter » : traitez-la (« Traiter l’écart ») si le panneau le permet, sinon décochez-la, avant d’accepter.
-   *[other] { $count } lignes cochées portent « Écart à traiter » : traitez-les (« Traiter l’écart ») si le panneau le permet, sinon décochez-les, avant d’accepter.
-}
+reconciliation-gap-accept-blocked-one = 1 ligne cochée porte « Écart à traiter » : traitez-la (« Traiter l’écart ») si le panneau le permet, sinon décochez-la, avant d’accepter.
+reconciliation-gap-accept-blocked-other = { $count } lignes cochées portent « Écart à traiter » : traitez-les (« Traiter l’écart ») si le panneau le permet, sinon décochez-les, avant d’accepter.
 reconciliation-gap-panel-title = Traiter l’écart
 reconciliation-gap-panel-settles = La facture sera soldée ; l’écart va au compte choisi.
 reconciliation-gap-panel-window = Kesh ne traite pas cet écart ici (montants illisibles, ou frais de rappel payés en partie) : réglez cette facture par « Régler des factures… » ou rejetez la ligne.

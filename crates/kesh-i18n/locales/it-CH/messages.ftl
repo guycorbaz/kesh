@@ -1864,10 +1864,8 @@ reconciliation-gap-treat = Tratta la differenza
 reconciliation-gap-modify = Modifica
 reconciliation-gap-treated = Differenza di { $difference } sul conto { $account }.
 reconciliation-gap-treated-loss = Differenza di { $difference } come perdita su debitore.
-reconciliation-gap-accept-blocked = { $count ->
-    [one] 1 riga selezionata porta «Differenza da trattare»: trattatela («Tratta la differenza») se il pannello lo consente, altrimenti deselezionatela, prima di accettare.
-   *[other] { $count } righe selezionate portano «Differenza da trattare»: trattatele («Tratta la differenza») se il pannello lo consente, altrimenti deselezionatele, prima di accettare.
-}
+reconciliation-gap-accept-blocked-one = 1 riga selezionata porta «Differenza da trattare»: trattatela («Tratta la differenza») se il pannello lo consente, altrimenti deselezionatela, prima di accettare.
+reconciliation-gap-accept-blocked-other = { $count } righe selezionate portano «Differenza da trattare»: trattatele («Tratta la differenza») se il pannello lo consente, altrimenti deselezionatele, prima di accettare.
 reconciliation-gap-panel-title = Tratta la differenza
 reconciliation-gap-panel-settles = La fattura sarà saldata; la differenza va sul conto scelto.
 reconciliation-gap-panel-window = Kesh non tratta qui questa differenza (importi illeggibili, o spese di sollecito pagate in parte): saldate questa fattura con «Salda fatture…» o rifiutate la riga.

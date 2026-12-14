@@ -1864,10 +1864,8 @@ reconciliation-gap-treat = Differenz behandeln
 reconciliation-gap-modify = Ändern
 reconciliation-gap-treated = Differenz von { $difference } auf Konto { $account }.
 reconciliation-gap-treated-loss = Differenz von { $difference } als Debitorenverlust.
-reconciliation-gap-accept-blocked = { $count ->
-    [one] 1 angekreuzte Zeile trägt «Zu behandelnde Differenz»: Behandeln Sie sie («Differenz behandeln»), wenn das Feld es zulässt, sonst entfernen Sie das Häkchen, bevor Sie annehmen.
-   *[other] { $count } angekreuzte Zeilen tragen «Zu behandelnde Differenz»: Behandeln Sie sie («Differenz behandeln»), wenn das Feld es zulässt, sonst entfernen Sie die Häkchen, bevor Sie annehmen.
-}
+reconciliation-gap-accept-blocked-one = 1 angekreuzte Zeile trägt «Zu behandelnde Differenz»: Behandeln Sie sie («Differenz behandeln»), wenn das Feld es zulässt, sonst entfernen Sie das Häkchen, bevor Sie annehmen.
+reconciliation-gap-accept-blocked-other = { $count } angekreuzte Zeilen tragen «Zu behandelnde Differenz»: Behandeln Sie sie («Differenz behandeln»), wenn das Feld es zulässt, sonst entfernen Sie die Häkchen, bevor Sie annehmen.
 reconciliation-gap-panel-title = Differenz behandeln
 reconciliation-gap-panel-settles = Die Rechnung wird ausgeglichen; die Differenz geht auf das gewählte Konto.
 reconciliation-gap-panel-window = Kesh behandelt diese Differenz hier nicht (unlesbare Beträge oder teilweise bezahlte Mahngebühren): Begleichen Sie diese Rechnung über «Rechnungen begleichen…» oder lehnen Sie die Zeile ab.

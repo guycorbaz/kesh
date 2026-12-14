@@ -786,13 +786,18 @@
 				     *Accepter* ; la phrase dit combien, sans `aria-describedby` (comme sa sœur). -->
 				{#if selectionUntreatedGaps > 0}
 					<p class="text-sm text-text-muted" data-testid="reconciliation-gap-accept-blocked">
-						{i18nMsg(
-							'reconciliation-gap-accept-blocked',
-							selectionUntreatedGaps === 1
-								? '1 ligne cochée porte « Écart à traiter » : traitez-la (« Traiter l’écart ») si le panneau le permet, sinon décochez-la, avant d’accepter.'
-								: '{ $count } lignes cochées portent « Écart à traiter » : traitez-les (« Traiter l’écart ») si le panneau le permet, sinon décochez-les, avant d’accepter.',
-							{ count: selectionUntreatedGaps },
-						)}
+						<!-- Deux clés plates : le dictionnaire servi au frontend résout sans
+						     arguments, un sélecteur Fluent y tomberait toujours sur `other`. -->
+						{selectionUntreatedGaps === 1
+							? i18nMsg(
+									'reconciliation-gap-accept-blocked-one',
+									'1 ligne cochée porte « Écart à traiter » : traitez-la (« Traiter l’écart ») si le panneau le permet, sinon décochez-la, avant d’accepter.',
+								)
+							: i18nMsg(
+									'reconciliation-gap-accept-blocked-other',
+									'{ $count } lignes cochées portent « Écart à traiter » : traitez-les (« Traiter l’écart ») si le panneau le permet, sinon décochez-les, avant d’accepter.',
+									{ count: selectionUntreatedGaps },
+								)}
 					</p>
 				{/if}
 			</div>
