@@ -2941,6 +2941,8 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		const panneau = await ouvrirPanneau(view, 1);
 		// Sous la ligne.
 		expect(rangee(view, 1).nextElementSibling?.contains(panneau)).toBe(true);
+		// Le panneau ouvert, la ligne garde sa marque : seul Confirmer la retire (M15).
+		expect(within(rangee(view, 1)).getByTestId('proposal-gap-mark')).toBeTruthy();
 		await waitFor(() =>
 			expect(texte(within(panneau).getByTestId('gap-panel-hint'))).toBe(
 				'Compte proposé par Kesh ; vous pouvez le changer.',
