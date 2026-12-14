@@ -163,8 +163,13 @@ pub(crate) fn couper_en_lignes(texte: &str, largeur_max_mm: f32, gras: bool) -> 
         .split(|c: char| c.is_whitespace() && c != '\u{a0}')
         .filter(|m| !m.is_empty())
     {
+        // Une U+00A0 de tête ou de queue n'a pas de voisin à lier : elle ne laisse ni espace
+        // parasite ni double espace (le mot réduit à ces blancs est sauté).
         let mot = mot.replace('\u{a0}', " ");
-        let mot = mot.as_str();
+        let mot = mot.trim();
+        if mot.is_empty() {
+            continue;
+        }
         let essai = if courante.is_empty() {
             mot.to_string()
         } else {

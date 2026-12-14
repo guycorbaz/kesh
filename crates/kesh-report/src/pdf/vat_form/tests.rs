@@ -595,6 +595,33 @@ fn le_taux_et_son_signe_ne_se_coupent_pas() {
     assert!(lignes.iter().all(|l| !l.contains('\u{a0}')), "{lignes:?}");
 }
 
+/// Une U+00A0 de tête ou de queue ne laisse ni espace parasite ni double espace ; le mot réduit
+/// à ces blancs est sauté ; le taux et son signe restent liés.
+#[test]
+fn une_espace_insecable_de_bord_ne_laisse_aucune_espace_parasite() {
+    let nb = '\u{a0}';
+    let coupe = |t: &str| couper_en_lignes(t, 100.0, false);
+    assert_eq!(coupe(&format!("a{nb}")), vec!["a"]);
+    assert_eq!(coupe(&format!("a {nb}b")), vec!["a b"]);
+    assert_eq!(coupe(&format!("{nb}a")), vec!["a"]);
+    assert_eq!(coupe(&format!("a {nb} b")), vec!["a b"]);
+    assert!(coupe(&nb.to_string()).is_empty());
+    assert_eq!(coupe(&format!("x 8,1{nb}% y")), vec!["x 8,1 % y"]);
+}
+
+/// Lecture de l'**octet brut** du flux de la page (non compressé sous `cargo test`, chaque
+/// texte en hexadécimal) : entre « 8,1 » et « % », l'octet est 0x20 — ni 0xA0, ni rien.
+#[test]
+fn l_espace_entre_le_taux_et_son_signe_est_l_octet_0x20_du_flux() {
+    let pdf = rendre(&formulaire_avec_corrections());
+    let flux = String::from_utf8_lossy(&pdf).to_ascii_lowercase();
+    // « 8,1 » = 38 2c 31 ; « % » = 25 ; l'espace ordinaire = 20.
+    assert!(flux.contains("382c312025"), "octet 0x20 absent");
+    assert!(!flux.contains("382c3125"), "espace supprimée");
+    assert!(!flux.contains("382c31a025"), "octet 0xA0 imprimé");
+    assert!(!flux.contains("382c3120a025") && !flux.contains("382c31a02025"));
+}
+
 #[test]
 fn sans_correction_ni_part_non_deductible_aucune_des_deux_sections() {
     let l = lignes(&rendre(&formulaire_a_montants_uniques(
