@@ -229,3 +229,8 @@ Journaux sous `kesh-gate-logs/s1019c/` : `t1-rouge-back.log`, `t1-rouge-front.lo
   - **L2** (le test de la phrase « hors du panneau » passe par le repli du mock i18n) : accepté tel quel, la branche étant aussi prouvée par `proposal-gap.test.ts`.
 
   La passe ciblée suivante porte sur ce lot.
+- 2026-12-14 — **Revue de code P4 ciblée Sonnet : 0/0/0/0** (rapport `kesh-gate-logs/s1019c/review-P4.md`).
+  - **Revue de code terminée en 4 passes**, sur une passe sans finding.
+  - **Tendance** (CRITICAL/HIGH/MEDIUM/LOW) : P1 Opus 0/1/3/7 → P2 Sonnet 0/0/2/3 → P3 Haiku ciblée 0/0/0/4 → P4 Sonnet ciblée 0/0/0/0.
+  - **Reclassement** : L1 de la P1 (Consultation voit *Accepter*) était faux, corrigé en P2 (M1).
+  - Le statut reste `review` jusqu'au gate complet et à l'E2E complet sur la tête finale.
