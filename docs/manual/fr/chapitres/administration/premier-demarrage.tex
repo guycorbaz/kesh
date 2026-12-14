@@ -235,6 +235,23 @@ L'écran \emph{Rappels}, que lit l'utilisateur, est au manuel utilisateur, chapi
     \item Chaque création, modification ou suppression d'un niveau s'inscrit au journal d'audit, sous «~Niveau de rappel créé~», «~Niveau de rappel modifié~» ou «~Niveau de rappel supprimé~». Chaque modification enregistrée de la période de grâce ou du compte de produit s'inscrit aussi. Les trois niveaux d'origine n'ont aucune entrée. Le manuel utilisateur, chapitre \emph{Traçabilité (journal d'audit)}, décrit le journal. % R1452
 \end{itemize}
 
+\paragraph{Supprimer un niveau}
+
+\begin{itemize}
+    \item Supprimer un niveau renumérote les niveaux suivants~: le niveau~3 devient le niveau~2. % R1286
+    \item Kesh \textbf{refuse} la suppression tant qu'un modèle d'e-mail propre à ce niveau ou à un niveau suivant, ou une facture impayée déjà rappelée à ce niveau ou à un niveau suivant (le dernier niveau excepté), en dépend~; le refus nomme la ou les causes, avec leur nombre (l'écran n'affiche que les causes de nombre non nul~; les modèles se comptent à raison d'un par langue, si bien que «~3 modèles~» peut désigner un seul niveau dans trois langues), et le panneau de suppression reste ouvert sur le message. % R1287
+    \item Une facture \textbf{partiellement réglée} compte comme impayée~: elle bloque tant qu'elle n'est pas soldée ou annulée par un avoir. % R1560
+    \item Ne bloquent pas~: le modèle général, les modèles d'envoi de facture, le modèle d'un niveau qui n'est pas configuré, une facture soldée ou annulée, un rappel annulé, une facture rappelée seulement à un niveau plus bas, une facture jamais rappelée, une facture impayée qui a déjà reçu le dernier rappel. % R1288
+    \item Pour supprimer le niveau~: rétablissez le modèle par défaut de ce niveau et des suivants (\emph{Restaurer le défaut}, page \emph{Modèles d'e-mail}), ou attendez que les factures soient réglées (règlement, solde ou avoir). % R1289
+    \item Rétablir le modèle par défaut d'un niveau suivant efface son texte personnalisé, sans retour~: on le ressaisit après la suppression. Une issue plus douce~: supprimer le \textbf{dernier} niveau, s'il n'a pas de modèle propre (rien ne se décale, mais son propre modèle bloque aussi), et modifier délais et frais des autres. % R1292
+    \item N'annulez pas un rappel réellement envoyé pour pouvoir supprimer un niveau~: l'annulation est faite pour un rappel envoyé par erreur~; elle retire ses frais des frais non encaissés (et se refuse si des frais ont été encaissés), et fausse la piste des relances. % R1293
+    \item Une facture dont les rappels sont \textbf{suspendus} compte comme les autres~: suspendre ou reprendre ses rappels ne change rien au refus. Elle cesse de bloquer quand elle est réglée ou annulée par un avoir. % R1298
+    \item Un modèle enregistré, ou un rappel inscrit, \textbf{après} la suppression, avec l'ancien numéro de niveau (écran resté ouvert, envoi de rappels en lot commencé avant la suppression), garde cet ancien numéro, qui désigne désormais un autre niveau. Après une suppression, vérifiez les modèles d'e-mail des niveaux suivants et le niveau de rappel des factures rappelées pendant ce temps. % R1290
+    \item Une facture soldée dont le règlement est annulé \textbf{après} la suppression se rouvre avec son ancien niveau de rappel, et peut recevoir un autre rappel que celui prévu. % R1294
+    \item Si, pendant la suppression même, quelqu'un annule un rappel ou un règlement, la suppression ne le voit pas~: tout se passe comme si l'annulation avait eu lieu après elle (voir ci-dessus). % R1299
+    \item Après une suppression, un niveau ajouté ensuite reprend le numéro du plus haut niveau d'avant la suppression~; une facture qui avait déjà reçu ce dernier rappel ne reçoit donc pas le nouveau niveau. % R1295
+\end{itemize}
+
 \subsection{Le compte de produit des frais de rappel}\label{sec:dunning-fee-account-admin}
 
 \keshconcept
