@@ -559,7 +559,7 @@ Retirer seulement `x.status = 'issued'` de la clause « annulée par un avoir é
 et ne change d'état nulle part en production ; la facture ne devient `cancelled` que dans la transaction de l'avoir
 (`crates/kesh-db/src/repositories/credit_notes.rs:849`). Jouée : 13 tests sur 13 verts (`mut-L4b.log`). Retirer **toute la
 branche** n'est pas équivalent : l'AC 4, l'AC 5 et l'AC 6 rougissent (`mut-L4a.log`, 3 échecs sur 13). Un brouillon, lui,
-est testé (AC 6).
+est testé (AC 3 et AC 5).
 
 ## Manuel (règles visibles, à écrire)
 
@@ -1034,3 +1034,7 @@ sur idefix ; l'E2E Playwright (aucun écran touché, la 72-2 porte l'écran).
 - `docs/api-external.md` — section de la route (R-M1 à R-M10, deux angles morts), ligne « Contacts » du § 7.
 - `docs/MULTI-TENANT-SCOPING-PATTERNS.md` — la route dans l'invariant « company exists ».
 - `_bmad-output/implementation-artifacts/72-1-fiche-compte-client.md`, `sprint-status.yaml` — statut.
+- 2026-12-14 — **Revue de code P3 ciblée Sonnet : 0/0/0/1**, sur le commit `571d5217e` (rapport `kesh-gate-logs/s721/review-P3.md`). Le LOW, un brouillon qu'on disait testé à l'AC 6 alors qu'il l'est aux AC 3 et 5, est corrigé par l'orchestrateur et vérifié par `grep -nF`.
+  - **Revue de code terminée en 3 passes**, sur une passe sans finding au-dessus de LOW.
+  - **Tendance** (CRITICAL/HIGH/MEDIUM/LOW) : P1 Sonnet 0/0/1/7 → P2 Haiku ciblée 0/0/1/0 → P3 Sonnet ciblée 0/0/0/1.
+  - Le statut reste `review` jusqu'au gate complet sur la tête finale.
