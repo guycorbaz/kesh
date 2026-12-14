@@ -563,7 +563,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // la garde (« expected 191 to be 189 », vitest ciblé du 2026-12-05).
 // **192** (reprise de main v0.25.1 dans l'Epic 94, 2026-12-07) : 191 + 1 ; `conforme` **170**, `ecartee` **22**, confirmés par la garde.
 // Story 101-9b : 192 + 2 = 194 (relevé par la garde ; les deux déclarations neuves sont conformes).
-const CANDIDATES_ATTENDUES = 194;
+// Story 101-9c (#2050) : 194 + 5 = 199 — `gapNoticeText`, `treatedText`, `amountText` (`proposal-gap.ts`),
+// `accountLabel` et `blockText` (`GapTreatmentPanel.svelte`) ; `conforme` **176**, `ecartee` **23**,
+// relevés par la garde (« expected 199 to be 194 »).
+const CANDIDATES_ATTENDUES = 199;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1080,7 +1083,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 172 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 23, conforme: 176 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

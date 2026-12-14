@@ -1857,6 +1857,22 @@ reconciliation-group-loss-link-already-reconciled = Pagamento registrato sulla f
 reconciliation-group-unconfirmed = Kesh non può confermare ciò che è stato registrato. Aprite la scheda della fattura e verificate i suoi pagamenti prima di ogni nuovo tentativo.
 reconciliation-group-loss-no-candidate = il pagamento non è proposto per il collegamento
 reconciliation-group-loss-open-invoice = Apri la scheda della fattura
+# Story 101-9c (#2050) — le righe con differenza nell'elenco delle proposte.
+reconciliation-gap-mark = Differenza da trattare
+reconciliation-gap-notice = { $paid } pagato per { $due } dovuto (differenza di { $difference }).
+reconciliation-gap-treat = Tratta la differenza
+reconciliation-gap-modify = Modifica
+reconciliation-gap-treated = Differenza di { $difference } sul conto { $account }.
+reconciliation-gap-treated-loss = Differenza di { $difference } come perdita su debitore.
+reconciliation-gap-accept-blocked = { $count ->
+    [one] 1 riga selezionata porta «Differenza da trattare»: trattatela («Tratta la differenza») se il pannello lo consente, altrimenti deselezionatela, prima di accettare.
+   *[other] { $count } righe selezionate portano «Differenza da trattare»: trattatele («Tratta la differenza») se il pannello lo consente, altrimenti deselezionatele, prima di accettare.
+}
+reconciliation-gap-panel-title = Tratta la differenza
+reconciliation-gap-panel-settles = La fattura sarà saldata; la differenza va sul conto scelto.
+reconciliation-gap-panel-window = Kesh non tratta qui questa differenza (importi illeggibili, o spese di sollecito pagate in parte): saldate questa fattura con «Salda fatture…» o rifiutate la riga.
+reconciliation-gap-panel-too-large = Differenza troppo grande: supera la differenza ammessa della società.
+reconciliation-gap-panel-confirm = Conferma
 reconciliation-group-close = Chiudi
 reconciliation-failed-group-too-few = Una fattura singola si salda così solo se l’estratto ne differisce; altrimenti accettatela nelle proposte o aggiungete un’altra fattura.
 reconciliation-failed-group-too-many = Un pagamento di più fatture ne comprende al massimo { $max }.
@@ -3159,12 +3175,12 @@ settings-invoicing-minimum-label = Importo minimo di una fattura
 settings-invoicing-minimum-hint = Una fattura con un totale inferiore non può essere convalidata. Lasciare vuoto per non applicare alcuna soglia. Le note di credito non sono interessate.
 settings-invoicing-group-max-title = Saldare fatture dall'estratto conto
 settings-invoicing-group-max-label = Differenza ammessa dall'operazione Salda fatture (pagamento in meno o in più)
-settings-invoicing-group-max-hint = 0: nessuna differenza ammessa, passa solo l'arrotondamento inferiore al centesimo; al massimo 100.00. Oltre questo importo, Kesh rifiuta questo pagamento. L'accettazione di una proposta dell'estratto conto non vi è soggetta.
+settings-invoicing-group-max-hint = 0: nessuna differenza ammessa, passa solo l'arrotondamento inferiore al centesimo; al massimo 100.00. Oltre questo importo, Kesh rifiuta questo pagamento. L'accettazione di una proposta senza differenza non vi è soggetta; una riga contrassegnata «Differenza da trattare» lo è, una volta trattata.
 settings-invoicing-group-max-scale = La differenza ammessa si imposta al centesimo: al massimo due decimali.
 settings-invoicing-group-max-range = La differenza ammessa non può superare 100.00.
 settings-invoicing-group-max-required = Indicare la differenza ammessa (0 per non ammetterne nessuna).
 settings-invoicing-rounding-threshold-label = Soglia del conto di arrotondamento
-settings-invoicing-rounding-threshold-hint = Fino a questo importo, Kesh propone il conto delle differenze di arrotondamento per la differenza di un pagamento dall'estratto conto (Salda fatture…); oltre, un altro trattamento secondo il caso — spese bancarie, perdita su debitore — o nessun conto (vedere il manuale). Accettate o modificate il conto proposto. Da 0 a 1.00, al centesimo; 0.05 per impostazione predefinita. Modificarla non tocca alcuna registrazione passata.
+settings-invoicing-rounding-threshold-hint = Fino a questo importo, Kesh propone il conto delle differenze di arrotondamento per la differenza di un pagamento dall'estratto conto (Salda fatture…, o una riga contrassegnata delle proposte); oltre, un altro trattamento secondo il caso — spese bancarie, perdita su debitore — o nessun conto (vedere il manuale). Accettate o modificate il conto proposto. Da 0 a 1.00, al centesimo; 0.05 per impostazione predefinita. Modificarla non tocca alcuna registrazione passata.
 settings-invoicing-rounding-threshold-scale = La soglia si imposta al centesimo: al massimo due decimali.
 settings-invoicing-rounding-threshold-range = La soglia va da 0 a 1.00.
 settings-invoicing-rounding-threshold-required = Indicare la soglia (0: Kesh non propone mai il conto di arrotondamento).

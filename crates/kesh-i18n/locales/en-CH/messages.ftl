@@ -1857,6 +1857,22 @@ reconciliation-group-loss-link-already-reconciled = Payment recorded on the invo
 reconciliation-group-unconfirmed = Kesh cannot confirm what was recorded. Open the invoice page and check its payments before trying again.
 reconciliation-group-loss-no-candidate = the payment is not offered for linking
 reconciliation-group-loss-open-invoice = Open the invoice page
+# Story 101-9c (#2050) — lines with a difference in the list of proposals.
+reconciliation-gap-mark = Difference to handle
+reconciliation-gap-notice = { $paid } paid for { $due } due (difference of { $difference }).
+reconciliation-gap-treat = Handle the difference
+reconciliation-gap-modify = Change
+reconciliation-gap-treated = Difference of { $difference } to account { $account }.
+reconciliation-gap-treated-loss = Difference of { $difference } as bad debt.
+reconciliation-gap-accept-blocked = { $count ->
+    [one] 1 checked line is marked “Difference to handle”: handle it (“Handle the difference”) if the panel allows it, otherwise uncheck it, before accepting.
+   *[other] { $count } checked lines are marked “Difference to handle”: handle them (“Handle the difference”) if the panel allows it, otherwise uncheck them, before accepting.
+}
+reconciliation-gap-panel-title = Handle the difference
+reconciliation-gap-panel-settles = The invoice will be settled; the difference goes to the chosen account.
+reconciliation-gap-panel-window = Kesh does not handle this difference here (unreadable amounts, or reminder fees partly paid): settle this invoice with “Settle invoices…” or reject the line.
+reconciliation-gap-panel-too-large = Difference too large: it exceeds the company’s allowed difference.
+reconciliation-gap-panel-confirm = Confirm
 reconciliation-group-close = Close
 reconciliation-failed-group-too-few = A single invoice is settled this way only if the statement differs from it; otherwise accept it in the proposals or add another invoice.
 reconciliation-failed-group-too-many = A settlement of several invoices covers at most { $max }.
@@ -3165,12 +3181,12 @@ settings-invoicing-minimum-label = Minimum invoice amount
 settings-invoicing-minimum-hint = An invoice whose total is lower cannot be validated. Leave empty to apply no threshold. Credit notes are not affected.
 settings-invoicing-group-max-title = Settle invoices from the statement
 settings-invoicing-group-max-label = Difference allowed by the Settle invoices action (underpaid or overpaid)
-settings-invoicing-group-max-hint = 0: no difference allowed, only rounding below one cent passes; at most 100.00. Beyond this amount, Kesh refuses this settlement. Accepting a proposal from the statement is not subject to it.
+settings-invoicing-group-max-hint = 0: no difference allowed, only rounding below one cent passes; at most 100.00. Beyond this amount, Kesh refuses this settlement. Accepting a proposal without a difference is not subject to it; a line marked “Difference to handle” is, once handled.
 settings-invoicing-group-max-scale = The allowed difference is set to the cent: two decimals at most.
 settings-invoicing-group-max-range = The allowed difference cannot exceed 100.00.
 settings-invoicing-group-max-required = Enter the allowed difference (0 to allow none).
 settings-invoicing-rounding-threshold-label = Rounding account threshold
-settings-invoicing-rounding-threshold-hint = Up to this amount, Kesh proposes the rounding differences account for the difference of a settlement from the statement (Settle invoices…); above it, another treatment depending on the case — bank charges, bad debt — or no account (see the manual). You accept or change the proposed account. From 0 to 1.00, to the cent; 0.05 by default. Changing it does not affect any past entry.
+settings-invoicing-rounding-threshold-hint = Up to this amount, Kesh proposes the rounding differences account for the difference of a settlement from the statement (Settle invoices…, or a marked line of the proposals); above it, another treatment depending on the case — bank charges, bad debt — or no account (see the manual). You accept or change the proposed account. From 0 to 1.00, to the cent; 0.05 by default. Changing it does not affect any past entry.
 settings-invoicing-rounding-threshold-scale = The threshold is set to the cent: two decimals at most.
 settings-invoicing-rounding-threshold-range = The threshold ranges from 0 to 1.00.
 settings-invoicing-rounding-threshold-required = Enter the threshold (0: Kesh never proposes the rounding account).

@@ -42,7 +42,6 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	import { missingAccount } from '$lib/features/invoices/write-off';
 	import { getDunningSettings } from '$lib/features/dunning/dunning.api';
@@ -73,6 +72,7 @@
 		effectiveDifferenceAccount,
 		enoughInvoices as isEnoughInvoices,
 		gapTreatment,
+		loadDifferenceAccountContext,
 		settleWithLoss,
 		type LossOutcome,
 		formatSignedUnits,
@@ -436,24 +436,13 @@
 	 * Gardés par l'ouverture, non par la session : une soumission ne les perd pas (E-L2).
 	 */
 	async function loadDesignated(myOpen: number): Promise<void> {
-		try {
-			const s = await getInvoiceSettings();
-			if (myOpen !== openToken) return;
-			designated = {
-				roundingAccountId: s.defaultRoundingAccountId,
-				bankFeesAccountId: s.defaultBankFeesAccountId,
-				badDebtAccountId: s.defaultBadDebtAccountId,
-			};
-			invoiceSettings = s;
-			// Le seuil est relu à chaque ouverture (101-9a) ; il ne part dans aucun envoi.
-			threshold = s.differenceRoundingThreshold ?? null;
-		} catch {
-			if (myOpen === openToken) {
-				designated = null;
-				invoiceSettings = null;
-				threshold = null;
-			}
-		}
+		// Story 101-9c : la lecture est partagée avec le panneau de la liste. Le seuil est relu à
+		// chaque ouverture (101-9a) ; il ne part dans aucun envoi.
+		const ctx = await loadDifferenceAccountContext();
+		if (myOpen !== openToken) return;
+		designated = ctx?.designated ?? null;
+		invoiceSettings = ctx?.settings ?? null;
+		threshold = ctx?.threshold ?? null;
 	}
 
 	/** Story 67-1b (D32) — le compte de produit des frais ; illisible : `undefined`. */

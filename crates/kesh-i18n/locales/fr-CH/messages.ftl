@@ -799,12 +799,12 @@ settings-invoicing-minimum-label = Montant minimum d'une facture
 settings-invoicing-minimum-hint = Une facture dont le total est inférieur ne peut pas être validée. Laissez vide pour n'appliquer aucun seuil. Les avoirs ne sont pas concernés.
 settings-invoicing-group-max-title = Régler des factures depuis le relevé
 settings-invoicing-group-max-label = Écart admis par le geste Régler des factures (moins-payé ou trop-perçu)
-settings-invoicing-group-max-hint = 0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse ce règlement. L'acceptation d'une proposition du relevé n'y est pas soumise.
+settings-invoicing-group-max-hint = 0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse ce règlement. L'acceptation d'une proposition sans écart n'y est pas soumise ; une ligne marquée « Écart à traiter » l'est, une fois traitée.
 settings-invoicing-group-max-scale = L'écart admis se règle au centime : deux décimales au plus.
 settings-invoicing-group-max-range = L'écart admis ne peut pas dépasser 100.00.
 settings-invoicing-group-max-required = Indiquez l'écart admis (0 pour n'en admettre aucun).
 settings-invoicing-rounding-threshold-label = Seuil du compte d'arrondi
-settings-invoicing-rounding-threshold-hint = Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.
+settings-invoicing-rounding-threshold-hint = Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…, ou une ligne marquée des propositions) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.
 settings-invoicing-rounding-threshold-scale = Le seuil se règle au centime : deux décimales au plus.
 settings-invoicing-rounding-threshold-range = Le seuil va de 0 à 1.00.
 settings-invoicing-rounding-threshold-required = Indiquez le seuil (0 : Kesh ne propose jamais le compte d'arrondi).
@@ -1946,6 +1946,22 @@ reconciliation-group-loss-link-already-reconciled = Paiement enregistré sur la 
 reconciliation-group-unconfirmed = Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.
 reconciliation-group-loss-no-candidate = le règlement n’est pas proposé au rattachement
 reconciliation-group-loss-open-invoice = Ouvrir la fiche de la facture
+# Story 101-9c (#2050) — les lignes à écart de la liste des propositions.
+reconciliation-gap-mark = Écart à traiter
+reconciliation-gap-notice = { $paid } payé pour { $due } dû (écart de { $difference }).
+reconciliation-gap-treat = Traiter l’écart
+reconciliation-gap-modify = Modifier
+reconciliation-gap-treated = Écart de { $difference } au compte { $account }.
+reconciliation-gap-treated-loss = Écart de { $difference } en perte sur débiteur.
+reconciliation-gap-accept-blocked = { $count ->
+    [one] 1 ligne cochée porte « Écart à traiter » : traitez-la (« Traiter l’écart ») si le panneau le permet, sinon décochez-la, avant d’accepter.
+   *[other] { $count } lignes cochées portent « Écart à traiter » : traitez-les (« Traiter l’écart ») si le panneau le permet, sinon décochez-les, avant d’accepter.
+}
+reconciliation-gap-panel-title = Traiter l’écart
+reconciliation-gap-panel-settles = La facture sera soldée ; l’écart va au compte choisi.
+reconciliation-gap-panel-window = Kesh ne traite pas cet écart ici (montants illisibles, ou frais de rappel payés en partie) : réglez cette facture par « Régler des factures… » ou rejetez la ligne.
+reconciliation-gap-panel-too-large = Écart trop grand : il dépasse l’écart admis de la société.
+reconciliation-gap-panel-confirm = Confirmer
 reconciliation-group-close = Fermer
 reconciliation-failed-group-too-few = Une facture seule ne se règle ainsi que si le relevé en diffère ; sinon, acceptez-la dans les propositions, ou ajoutez une autre facture.
 reconciliation-failed-group-too-many = Un règlement de plusieurs factures en compte au plus { $max }.

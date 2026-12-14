@@ -192,7 +192,7 @@ Solder le reste éteint ce qu'un client ne paiera pas. Kesh passe la somme à un
 
 \keshconcept
 
-Depuis le relevé, le geste \emph{Régler des factures\ldots} règle une ou plusieurs factures d'un seul versement --- une facture seule dès que le versement en diffère d'au moins un centime. Le montant versé peut différer du total dû. Kesh admet cet écart jusqu'à un plafond que vous fixez. Un second réglage, le seuil, choisit le compte que Kesh vous propose pour l'écart.
+Depuis le relevé, le geste \emph{Régler des factures\ldots} règle une ou plusieurs factures d'un seul versement --- une facture seule dès que le versement en diffère d'au moins un centime. Le montant versé peut différer du total dû. Kesh admet cet écart jusqu'à un plafond que vous fixez~; le même plafond borne l'écart d'une ligne des propositions marquée «~Écart à traiter~», une fois traitée. Un second réglage, le seuil, choisit le compte que Kesh vous propose pour l'écart.
 
 \keshmiseenoeuvre
 
@@ -210,7 +210,7 @@ Le plafond~:
 \begin{itemize}
     \item Le plafond vaut 5.00 par défaut. Il va de 0 à 100.00, au centime. % R249
     \item À 0, Kesh n'admet aucun écart. Seul l'arrondi sous le centime n'y est pas soumis. % R250
-    \item Au-delà du plafond, Kesh refuse ce règlement et n'écrit rien. L'acceptation d'une proposition du relevé n'est pas soumise au plafond. % R251
+    \item Au-delà du plafond, Kesh refuse ce règlement et n'écrit rien. L'acceptation d'une proposition sans écart n'est pas soumise au plafond~; une ligne marquée «~Écart à traiter~» l'est, une fois traitée. % R251
     \item Kesh lit le plafond au moment du geste. Le modifier ne touche aucun règlement passé. % R252
     \item Seul un administrateur règle le plafond. Kesh trace le changement, avec l'ancienne et la nouvelle valeur. % R253
     \item Le compte de l'écart se choisit à chaque règlement, non à cette page~: Kesh en propose un selon le seuil, et vous le gardez ou le changez. % R254
@@ -225,9 +225,9 @@ Le seuil du compte d'arrondi~:
     \item Le seuil vaut 0.05 par défaut. Il va de 0 à 1.00, au centime. Au-delà, l'écran refuse la saisie~: «~Le seuil va de 0 à 1.00.~» % R1229
     \item Le seuil vaut dans les deux sens~: avec 0.05, un écart de 5 centimes en plus ou en moins reste dans le seuil. % R1601
     \item Un montant négatif est refusé comme illisible, pour le seuil comme pour le plafond~: «~Montant illisible : chiffres, apostrophe des milliers (1'250), point ou virgule décimale, 2 décimales au plus.~» % R1602
-    \item Seul un administrateur règle le seuil, à \emph{Administration} → \emph{Facturation}. Kesh trace le changement, avec l'ancienne et la nouvelle valeur. Le seuil vaut dès l'enregistrement, sans redémarrage, pour les fenêtres de règlement ouvertes ensuite. Une fenêtre déjà ouverte garde l'ancien seuil. % R1230
+    \item Seul un administrateur règle le seuil, à \emph{Administration} → \emph{Facturation}. Kesh trace le changement, avec l'ancienne et la nouvelle valeur. Le seuil vaut dès l'enregistrement, sans redémarrage, pour les fenêtres de règlement et les panneaux de traitement d'un écart (liste des propositions) ouverts ensuite. Une fenêtre ou un panneau déjà ouverts gardent l'ancien seuil~; un traitement déjà confirmé dans la liste reste tel quel (cas rare). % R1230
     \item Le seuil ne fait que choisir le traitement proposé pour l'écart. Jusqu'au seuil, Kesh propose le compte de différences d'arrondi. Au-delà, il propose un autre traitement selon le cas --- frais bancaires, perte sur débiteur --- ou aucun compte. Vous acceptez ou modifiez la proposition. Le seuil ne refuse aucun règlement et ne touche aucune écriture passée. % R1231
-    \item Le plafond borne l'écart admis par le geste \emph{Régler des factures\ldots}~; le seuil choisit le traitement proposé. Un seuil plus haut que le plafond n'a pas d'effet nuisible~: le compte d'arrondi est alors toujours proposé. % R1232
+    \item Le plafond borne l'écart admis par le geste \emph{Régler des factures\ldots} et par une ligne marquée traitée des propositions~; le seuil choisit le traitement proposé. Un seuil plus haut que le plafond n'a pas d'effet nuisible~: le compte d'arrondi est alors toujours proposé. % R1232
     \item Les comptes en jeu se désignent ailleurs sur cette page~: le compte de différences d'arrondi, puis, dans la section \emph{Solde du reste}, les comptes des frais bancaires et des pertes sur créances. Un compte non désigné laisse le champ vide au règlement~; sans compte de pertes sur créances, la perte sur débiteur ne s'enregistre pas. La règle qui choisit entre ces comptes est décrite au manuel utilisateur, chapitre du rapprochement bancaire, section du règlement groupé. % R1233
     \item La saisie suit les règles du plafond ci-dessus (deux décimales au plus, arrondi d'une valeur posée dans la base). Un champ vide est refusé. 0 est accepté~: Kesh ne propose alors jamais le compte d'arrondi. % R1235
 \end{itemize}

@@ -27,7 +27,13 @@
  * joue qu'ici : le serveur ne le lit jamais.
  */
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-import { getInvoice, settleInvoice, writeOffInvoice } from '$lib/features/invoices/invoices.api';
+import {
+	getInvoice,
+	getInvoiceSettings,
+	settleInvoice,
+	writeOffInvoice,
+} from '$lib/features/invoices/invoices.api';
+import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { getLinkCandidates, linkTransaction } from './reconciliation.api';
@@ -201,6 +207,40 @@ export interface DesignatedAccounts {
 	bankFeesAccountId: number | null;
 	/** Le compte de pertes sur créances : sert la phrase de la perte (Story 101-9b). */
 	badDebtAccountId?: number | null;
+}
+
+/**
+ * Ce que le traitement d'un écart lit des réglages de facturation : les comptes désignés, les
+ * réglages entiers (pour `missingAccount`), le seuil et le plafond de l'écart.
+ */
+export interface DifferenceAccountContext {
+	designated: DesignatedAccounts;
+	settings: InvoiceSettingsResponse;
+	threshold: string | null;
+	maxDifference: string | null;
+}
+
+/**
+ * Story 101-9c — **une lecture** des réglages pour la fenêtre du règlement groupé et le panneau
+ * de la liste : relus à chaque ouverture (101-9a), jamais envoyés. Illisibles : `null` (aucun
+ * compte proposé, jamais la perte).
+ */
+export async function loadDifferenceAccountContext(): Promise<DifferenceAccountContext | null> {
+	try {
+		const s = await getInvoiceSettings();
+		return {
+			designated: {
+				roundingAccountId: s.defaultRoundingAccountId,
+				bankFeesAccountId: s.defaultBankFeesAccountId,
+				badDebtAccountId: s.defaultBadDebtAccountId,
+			},
+			settings: s,
+			threshold: s.differenceRoundingThreshold ?? null,
+			maxDifference: s.groupSettlementMaxDifference ?? null,
+		};
+	} catch {
+		return null;
+	}
 }
 
 /** Comment l'écart résiduel se traite : par un compte, ou par la perte sur débiteur. */

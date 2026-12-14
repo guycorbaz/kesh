@@ -1857,6 +1857,22 @@ reconciliation-group-loss-link-already-reconciled = Zahlung auf der Rechnung erf
 reconciliation-group-unconfirmed = Kesh kann nicht bestätigen, was erfasst wurde. Öffnen Sie das Blatt der Rechnung und prüfen Sie ihre Zahlungen, bevor Sie es erneut versuchen.
 reconciliation-group-loss-no-candidate = die Zahlung wird nicht zur Zuordnung angeboten
 reconciliation-group-loss-open-invoice = Blatt der Rechnung öffnen
+# Story 101-9c (#2050) — die Zeilen mit Differenz in der Liste der Vorschläge.
+reconciliation-gap-mark = Zu behandelnde Differenz
+reconciliation-gap-notice = { $paid } bezahlt für { $due } geschuldet (Differenz von { $difference }).
+reconciliation-gap-treat = Differenz behandeln
+reconciliation-gap-modify = Ändern
+reconciliation-gap-treated = Differenz von { $difference } auf Konto { $account }.
+reconciliation-gap-treated-loss = Differenz von { $difference } als Debitorenverlust.
+reconciliation-gap-accept-blocked = { $count ->
+    [one] 1 angekreuzte Zeile trägt «Zu behandelnde Differenz»: Behandeln Sie sie («Differenz behandeln»), wenn das Feld es zulässt, sonst entfernen Sie das Häkchen, bevor Sie annehmen.
+   *[other] { $count } angekreuzte Zeilen tragen «Zu behandelnde Differenz»: Behandeln Sie sie («Differenz behandeln»), wenn das Feld es zulässt, sonst entfernen Sie die Häkchen, bevor Sie annehmen.
+}
+reconciliation-gap-panel-title = Differenz behandeln
+reconciliation-gap-panel-settles = Die Rechnung wird ausgeglichen; die Differenz geht auf das gewählte Konto.
+reconciliation-gap-panel-window = Kesh behandelt diese Differenz hier nicht (unlesbare Beträge oder teilweise bezahlte Mahngebühren): Begleichen Sie diese Rechnung über «Rechnungen begleichen…» oder lehnen Sie die Zeile ab.
+reconciliation-gap-panel-too-large = Differenz zu gross: Sie übersteigt die zulässige Differenz der Firma.
+reconciliation-gap-panel-confirm = Bestätigen
 reconciliation-group-close = Schliessen
 reconciliation-failed-group-too-few = Eine einzelne Rechnung wird so nur beglichen, wenn der Auszug von ihr abweicht; sonst nehmen Sie sie in den Vorschlägen an oder fügen eine weitere Rechnung hinzu.
 reconciliation-failed-group-too-many = Eine Zahlung mehrerer Rechnungen umfasst höchstens { $max } Rechnungen.
@@ -3158,12 +3174,12 @@ settings-invoicing-minimum-label = Mindestbetrag einer Rechnung
 settings-invoicing-minimum-hint = Eine Rechnung mit tieferem Gesamtbetrag kann nicht freigegeben werden. Leer lassen, um keinen Schwellenwert anzuwenden. Gutschriften sind nicht betroffen.
 settings-invoicing-group-max-title = Rechnungen aus dem Kontoauszug begleichen
 settings-invoicing-group-max-label = Zulässige Differenz beim Vorgang Rechnungen begleichen (Minder- oder Mehrzahlung)
-settings-invoicing-group-max-hint = 0: keine Differenz zulässig, nur die Rundung unter einem Rappen geht durch; höchstens 100.00. Bei einer grösseren Differenz verweigert Kesh diese Begleichung. Die Annahme eines Vorschlags aus dem Kontoauszug unterliegt dieser Grenze nicht.
+settings-invoicing-group-max-hint = 0: keine Differenz zulässig, nur die Rundung unter einem Rappen geht durch; höchstens 100.00. Bei einer grösseren Differenz verweigert Kesh diese Begleichung. Die Annahme eines Vorschlags ohne Differenz unterliegt dieser Grenze nicht; eine mit «Zu behandelnde Differenz» markierte Zeile unterliegt ihr, sobald sie behandelt ist.
 settings-invoicing-group-max-scale = Die zulässige Differenz wird auf den Rappen genau festgelegt: höchstens zwei Dezimalstellen.
 settings-invoicing-group-max-range = Die zulässige Differenz darf 100.00 nicht überschreiten.
 settings-invoicing-group-max-required = Geben Sie die zulässige Differenz an (0, wenn keine zulässig ist).
 settings-invoicing-rounding-threshold-label = Schwelle für das Rundungskonto
-settings-invoicing-rounding-threshold-hint = Bis zu diesem Betrag schlägt Kesh für die Differenz einer Begleichung aus dem Kontoauszug (Rechnungen begleichen…) das Konto für Rundungsdifferenzen vor; darüber je nach Fall eine andere Behandlung — Bankspesen, Debitorenverlust — oder kein Konto (siehe Handbuch). Sie übernehmen oder ändern das vorgeschlagene Konto. Von 0 bis 1.00, auf den Rappen genau; Standard 0.05. Eine Änderung berührt keine vergangene Buchung.
+settings-invoicing-rounding-threshold-hint = Bis zu diesem Betrag schlägt Kesh für die Differenz einer Begleichung aus dem Kontoauszug (Rechnungen begleichen… oder eine markierte Zeile der Vorschläge) das Konto für Rundungsdifferenzen vor; darüber je nach Fall eine andere Behandlung — Bankspesen, Debitorenverlust — oder kein Konto (siehe Handbuch). Sie übernehmen oder ändern das vorgeschlagene Konto. Von 0 bis 1.00, auf den Rappen genau; Standard 0.05. Eine Änderung berührt keine vergangene Buchung.
 settings-invoicing-rounding-threshold-scale = Die Schwelle wird auf den Rappen genau festgelegt: höchstens zwei Dezimalstellen.
 settings-invoicing-rounding-threshold-range = Die Schwelle liegt zwischen 0 und 1.00.
 settings-invoicing-rounding-threshold-required = Geben Sie die Schwelle an (0: Kesh schlägt das Rundungskonto nie vor).
