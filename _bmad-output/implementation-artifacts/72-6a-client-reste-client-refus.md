@@ -1,6 +1,6 @@
 # Story 72-6a-client-reste-client-refus : le rôle client ne se retire pas
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche née du découpage de la 72-6 le 2026-12-14 (décision de Guy, après le recyclage de la validation P3). Elle porte
 D1 à D10 de la fiche d'origine `72-6-client-reste-client.md` (gardée pour l'historique : validations P1 à P3, rapports
@@ -92,7 +92,7 @@ validation d'une facture (site 11, **traité par la 72-6b**).
 |---|---|---|---|
 | 1 | `contacts::update` (`repositories/contacts.rs:578`), seul appelant de production : `routes/contacts.rs:810` (`PUT /contacts/{id}`) — **et c'est aussi l'API externe** (une clé `read-write` atteint la même route, `docs/api-external.md` § 6) | décoche (et coche) | **Résolu : le refus se pose ici**, dans la transaction du dépôt (AC 1 à 5), donc pour tout appelant présent ou futur. |
 | 2 | `contacts::create` (`repositories/contacts.rs:266`) ; appelants : `routes/contacts.rs:744` (`POST /contacts`), `kesh-seed/src/pieges.rs:560-561` (fixtures de test piégées, `#[cfg(feature = "pieges")]` : **ce n'est pas la démonstration**, `seed_demo` ne crée aucun contact) | pose à la création | **Hors règle** : un contact neuf n'a aucune facture ; il peut naître non client (fournisseur seul) ; **la validation de sa première facture lui pose le rôle** (72-6b, site 11). Aucun code ici. |
-| 3 | Restauration d'une sauvegarde (`backup.rs`, table `contacts` à `:126`) et import `.keshbackup` (`admin_backup/import.rs`) | recopie la table entière | **Angle mort assumé** : restaurer rend l'état de la source, factures **et** contacts ensemble ; aucune correction d'office (décision de Guy). Une source déjà incohérente (contact décoché avant la 72-6, avec des factures) reste telle quelle. Écrit au manuel (AC 14). |
+| 3 | Restauration d'une sauvegarde (`backup.rs`, table `contacts` à `:126`) et import `.keshbackup` (`admin_backup/import.rs`) | recopie la table entière | **Angle mort assumé** : restaurer rend l'état de la source, factures **et** contacts ensemble ; aucune correction d'office (décision de Guy). Une source déjà incohérente (contact décoché avant la 72-6, avec des factures) reste telle quelle. Écrit au manuel (AC 14, règle A6). |
 | 4 | Import d'installation et export CSV (`exports/csv_tables.rs:482-514`) | lecture seule / recopie | Idem 3 ; l'export ne fait que lire. |
 | 5 | Migrations et `backfill.rs` | `backfill.rs:246-253` ne touche que `client_number` ; aucune migration n'écrit `is_client` | Rien. **La 72-6 (a et b) n'ajoute ni migration ni rattrapage** (« aucune correction d'office »). |
 | 6 | MCP (`mcp/outils/contacts.rs`) | **lecture seule** (`kesh_contacts`, portée `ContactsRead` ; aucune portée d'écriture sur les contacts, `grep ContactsWrite` vide) | Rien : la garde de `contacts::update` (site 1) couvre d'ailleurs tout futur outil d'écriture. |
@@ -157,7 +157,11 @@ sites, n° 1 et n° 11.)*
   `aria-describedby` : « Ce contact a { n } factures émises : il reste client. » (« Ce contact a 1 facture émise : il
   reste client. » au singulier, convention `-one` du dépôt). Une
   bulle d'aide ne se lit ni au clavier ni au doigt ; le précédent du dépôt est la phrase sous le champ grisé
-  (`contact-form-payment-terms-disabled-hint`). La case reste **cochée dans la charge utile** : un champ `disabled`
+  (`contact-form-payment-terms-disabled-hint`). **Un seul état** commande la case, la phrase et sa clé : `lockedInvoiceCount`
+  (nombre appris du serveur), initialisé à `c.clientInvoiceCount ?? 0` à `openEdit` et mis à jour au `409` (D7) ; `disabled`,
+  la phrase, `aria-describedby` et le choix de la clé `-one` ou plurielle s'en déduisent, **jamais** de
+  `editing.clientInvoiceCount` seul (périmé après un `409`). La case reçoit `data-testid="contact-form-is-client"` et la
+  phrase `data-testid="contact-form-is-client-locked-hint"` (la garde KF-043 interdit de viser un libellé traduit). La case reste **cochée dans la charge utile** : un champ `disabled`
   ne sort pas de la requête, mais `formIsClient` est lu par `submitForm`, non le DOM.
 - **D7 — Le serveur reste maître.** L'écran peut être périmé (une facture validée entre-temps) : le `409` est alors
   traduit par l'écran, qui **recoche** la case, affiche **sous la case** la phrase de D6 avec le nombre du serveur
@@ -279,12 +283,13 @@ sites, n° 1 et n° 11.)*
 ## Tâches
 
 - [ ] **Tâche 0 — Étape 0 du développement** (AC: 16)
-  - [ ] 0.1 Reprendre `main` si la tête de l'Epic 72 a bougé ; relire les lignes citées (le dépôt a pu changer).
+  - [ ] 0.1 Reprendre `main` si la tête de l'Epic 72 a bougé ; relire les lignes citées **contre la tête réelle** (elles ont été
+    relevées sur `e104db8b5`, `29d940ec4`, puis `430381836` ; le dépôt a pu changer).
   - [ ] 0.2 Inventorier les tests existants qui décochent un client à factures **ou qui l'écrasent sans le dire**. Le grep
     couvre **les deux formes** — Rust `is_client: false` et JSON `"isClient": false` (deux sites dans les tests d'API) — **et
     les `PUT` qui omettent `isClient`** : `grep -rnE "isClient\"?: *false|is_client: *false" crates/*/tests crates/*/src
-    frontend/tests` **plus** la liste de tous les `PUT …/contacts/{` de `crates/kesh-api/tests/` (huit fichiers, dont
-    `customer_account_e2e.rs`) ; pour chacun, noter s'il porte `isClient` et si le contact a des factures émises. Ceux qui
+    frontend/tests` **plus** la liste de tous les `PUT …/contacts/{` de `crates/kesh-api/tests/` (la commande, non un
+    décompte, qui se refait à l'étape 0) ; pour chacun, noter s'il porte `isClient` et si le contact a des factures émises. Ceux qui
     attendent un `200` se corrigent, ou se convertissent en tests du refus.
 - [ ] **Tâche 1 — Dépôt** (AC: 1-5)
   - [ ] 1.1 `DbError::ContactClientHasInvoices { count: i64 }` (`kesh-db/src/errors.rs`, avec le code `CONTACT_CLIENT_HAS_INVOICES` à la table des codes, `:3180-3240`).
@@ -308,7 +313,8 @@ sites, n° 1 et n° 11.)*
   - [ ] 3.3 Vérifier `lint-i18n-ownership` et `i18n-keys.test.ts` (`sitesTotal` se recompte depuis la source).
 - [ ] **Tâche 4 — Écran** (AC: 11-13)
   - [ ] 4.1 `contacts.types.ts` : `clientInvoiceCount?: number`.
-  - [ ] 4.2 `+page.svelte` des contacts : `disabled` de la case, phrase, `aria-describedby`, bras `CONTACT_CLIENT_HAS_INVOICES` de `submitForm` (D7).
+  - [ ] 4.2 `+page.svelte` des contacts : `disabled` de la case, phrase, `aria-describedby`, bras `CONTACT_CLIENT_HAS_INVOICES` de `submitForm` (D7) ;
+    état unique `lockedInvoiceCount` et deux `data-testid` (`contact-form-is-client`, `contact-form-is-client-locked-hint`), D6.
   - [ ] 4.3 **Recette visuelle** (CLAUDE.md) : captures de **chaque état touché** (case active sans facture ;
     case grisée avec phrase au pluriel ; au singulier ; contact non client à factures, case active ; refus d'un écran périmé),
     thème clair seulement, hors dépôt (`kesh-gate-logs/`), jointes au Dev Agent Record et au prompt de la revue de code.
@@ -323,8 +329,13 @@ sites, n° 1 et n° 11.)*
     (dernier commit de code, suite complète en local, `docs/testing.md`).
 - [ ] **Tâche 6 — Manuel** (AC: 14) — voir § *Manuel*. **D'abord** décrire les cases « Client » et « Fournisseur » à la liste des champs
   de `carnet-d-adresses.tex` (`:14-24`, qui n'en dit rien), **puis** les neuf règles et la FAQ.
-- [ ] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 15) : le ⚠️ en tête du 409 `CONTACT_CLIENT_HAS_INVOICES` et de
-  l'omission de `isClient`, sur le modèle de `:86` ; la ligne des contacts (`:237`, champ `clientInvoiceCount`).
+- [ ] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 15) : le guide n'a aucune section sur `PUT /contacts/{id}` (la ligne
+  `:237` dit `POST /contacts, …`) ; **créer** `### Modifier un contact — PUT /api/v1/contacts/{id}` (avant `### Le compte d'un
+  client`, `:658`), avec en tête le ⚠️ du 409 `CONTACT_CLIENT_HAS_INVOICES` (`details.invoiceCount`) et de l'omission de
+  `isClient` (D8), sur le modèle de `:86` ; y dire le champ `clientInvoiceCount` des réponses de `GET /contacts`,
+  `GET /contacts/{id}`, `POST`, `PUT` et de l'archivage (absent des candidats de `…/supplier-candidates`, `:1490`) ; la ligne
+  des contacts (`:237`) ; relire `:727` (« un contact … qui n'est pas (ou plus) client se lit aussi ») : vrai pour un
+  contact décoché avant cette version, son « plus » devient rare.
 - [ ] **Tâche 8 — Notes de version** (AC: 15) : § *Notes de version* ci-dessous, avec leur ⚠️ en tête, pour le CHANGELOG assemblé à l'intégration.
 - [ ] **Tâche 9 — Propagation** : grep de la **valeur** `is_client|isClient` sur le dépôt après le patch (code, fiches, i18n des quatre
   locales, fallbacks Svelte, manuels, `docs/api-external.md`, MCP) ; aucun site écrivant le rôle hors de celui de l'inventaire
@@ -351,10 +362,12 @@ sites, n° 1 et n° 11.)*
 | M11 | Rendre `422` au lieu de `409`, ou changer le code | AC 6 |
 | M12 | Omettre `details.invoiceCount` | AC 6, 13 |
 | M13 | `clientInvoiceCount` calculé par contact dans la liste (N requêtes) | **Tuée par lecture** (aucun test ne compte les requêtes) : la liste de `routes/contacts.rs` n'appelle que `count_issued_by_contacts`, **une seule fois, hors de toute boucle**, sur tous les identifiants de la page (`grep -n "count_issued_by_contact" crates/kesh-api/src/routes/contacts.rs` : aucune occurrence de la forme au singulier dans la fonction de liste, et l'appel groupé lu hors de tout `for`/`map`/`iter` ; extrait cité au Dev Agent Record) ; la fonction groupée est testée seule (AC 8). |
-| M14 | Écran : retirer `disabled`, ou la phrase, ou `aria-describedby` | AC 11 |
-| M15 | Écran : lire la case dans le DOM au lieu de `formIsClient` (case grisée envoie `false`) | AC 12 |
+| M14 | Écran : retirer `disabled`, ou la phrase, ou `aria-describedby`, ou ne jamais choisir la clé `-one` (pluriel à 1) | AC 11 (dont le singulier) |
+| M15 | Écran : la charge utile envoie `isClient: formIsClient && !verrou` (la case grisée envoie `false`), ou se construit depuis `FormData`, qui omet un champ `disabled` | AC 12 |
 | M16 | Écran : traiter le `409` dans le `else` générique | AC 13 |
 | M17 | Écrire `is_client` en base à la montée (correction d'office) | **Tuée par lecture** (un rattrapage dans `backfill.rs` ou au démarrage ne change pas le nombre de migrations, et `#[sqlx::test]` ne l'exécute pas) : AC 16, `grep -rn "is_client" crates/kesh-db/migrations crates/kesh-db/src/backfill.rs` et `git diff` n'y trouvent aucune écriture, relevés cités au Dev Agent Record ; le contact décoché d'avant est gardé par AC 4. |
+| M18 | `clientInvoiceCount` absent de l'une des cinq réponses (liste, fiche, création, modification, archivage : surtout l'archivage, qui passe par `contact_response_with_label`, `routes/contacts.rs:840`) | AC 8 |
+| M19 | Garde sur `before.is_client` seul, sans `!changes.is_client` (refuse le `PUT` qui garde `is_client = true`) | AC 4 (3e phrase : le client à factures dont on change le téléphone en gardant `is_client = true` réussit) |
 
 ## Manuel (règles visibles, à écrire)
 
@@ -367,7 +380,11 @@ story qui arrive la seconde garde les deux blocs.*
 
 **Préalable (L-6)** : le chapitre ne décrit pas aujourd'hui les cases « Client » et « Fournisseur » (sa liste des champs,
 `:14-24`, n'en dit rien ; seule la ligne 6 cite « clients, fournisseurs »). La tâche 6 les y **décrit d'abord** : ce que
-chaque case veut dire, qu'elles sont indépendantes (un contact peut être les deux, ou aucun), puis les neuf règles.
+chaque case veut dire, qu'elles sont indépendantes (un contact peut être les deux, ou aucun), puis les neuf règles. **Elle dit
+aussi** ce que font les cases : la case « Fournisseur » détermine les contacts proposés à la saisie d'une facture fournisseur
+(`supplier-invoices/new/+page.svelte:105`, `:134`) ; la case « Client » n'est pas exigée pour créer une facture, le sélecteur
+de contact des factures client ne filtrant pas sur `isClient` (`ContactPicker.svelte:166`) : elle se coche à la validation
+(72-6b, B1).
 
 A1. **Un contact client qui a des factures émises le reste.** Tant que le contact a des factures émises, la case
    « Client » est **grisée et cochée**, et Kesh refuse de la décocher. *(La pose du rôle à la validation d'une facture
@@ -387,7 +404,8 @@ A4. **Comment redevenir décochable** : seule la **dévalidation de toutes** les
 A5. **Un fournisseur n'est pas concerné** : la case « Fournisseur » se décoche librement ; un contact peut être client
    **et** fournisseur.
 A6. **Rien n'est corrigé d'office** : un contact décoché avant cette version, qui a des factures, reste tel quel ; on
-   peut le recocher à la main ; il ne se décoche de nouveau que lorsqu'il n'a plus de facture émise (règle A4). *(Il
+   peut le recocher à la main ; il ne se décoche de nouveau que lorsqu'il n'a plus de facture émise (règle A4). Une sauvegarde restaurée rend les contacts
+   tels qu'ils étaient : un contact décoché qui avait des factures le reste. *(Il
    devient aussi client à la validation de sa prochaine facture : règle B2 de la 72-6b.)*
 A7. **Qui peut** : les rôles qui modifient un contact (Comptable et plus) ; une clé d'API `read-write` est soumise à la
    même règle.
@@ -396,7 +414,7 @@ A8. **Une application qui modifie un contact par l'API** : le `PUT` est un **rem
    d'un contact qui a des factures émises est refusée (guide de l'API). *(Constat, non promesse : cette story ne change
    pas ce comportement.)*
 A9. **Cas rare** : si une facture est validée à l'instant même où un autre utilisateur décoche la case d'un contact déjà
-   client, la décoche peut passer (D9, E3, seul angle mort) ; recochez la case, ou validez la facture suivante.
+   client, la décoche peut passer (D9, E3, seul angle mort) ; recochez la case.
 
 FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → règles A1, A2 et A4 (renvoi au tableau de
 « Dévalider une facture »).
@@ -465,13 +483,16 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
 ## Dev Notes
 
 - **Lignes à relire avant de coder** : `repositories/contacts.rs:496-563` (no-op, verrous), `:578-615` (`UPDATE` et audit) ;
-  `routes/contacts.rs:133` (défaut serde), `:539` (`contact_response_with_label`), `:756-822` (`update_contact`) ;
+  `routes/contacts.rs:132-133` (défaut serde et champ), `:539` (`contact_response_with_label`), `:756-830` (`update_contact`) ;
   `errors.rs:6992-7011` (modèle d'un bras avec `details`), `:3139` ; `+page.svelte:447`, `:567`, `:631`, `:1034-1038`.
 - **Pas de nouveau dépôt, pas de service.** La règle est une garde du dépôt ; le décompte est une requête de
   `repositories/invoices.rs`. Les tests de dépôt `#[sqlx::test]` montent le squash `crates/kesh-db/test-schema/`.
+- **Données qui exigent un avoir** : un `credit_notes.status = 'issued'` exige un numéro et une écriture (`CHECK` de
+  `credit_notes`) : le test de l'AC 2 (facture `cancelled` portant un avoir `issued`) passe par l'émission réelle d'un avoir
+  ou par une écriture en SQL brut complète ; la facture `cancelled` **sans** avoir (M3) s'insère en SQL brut.
 - **Piège des types** : `COUNT(*)` rend `i64` en sqlx/MariaDB (`query_scalar::<_, i64>`).
-- **Piège de l'écran** : un `<input disabled>` ne se lit pas dans le DOM par `bind:checked` quand on le désactive dynamiquement ;
-  garder la valeur dans `formIsClient`, jamais dans l'élément (M15).
+- **Piège de l'écran** : un champ `disabled` est omis de `FormData` (`bind:checked` et `.checked` restent lisibles, eux) ;
+  la charge utile se construit depuis l'état `formIsClient`, jamais depuis `FormData` (M15).
 - **Standards** : `scripts/test-fast.sh`, puis gate complet avant déclaration de fin (CLAUDE.md § Test Locally First) ; E2E
   complet en local au dernier commit de code ; commits « refs #2083 », sans mot-clé de fermeture.
 - **Modules touchés** (module = crate ou domaine du frontend dont le **code de production** change, CLAUDE.md § La passe
@@ -536,6 +557,7 @@ numéro se retrouve dans une seule fiche. Ce tableau est la table complète des 
 | M12 | 72-6a | M15 |
 | M13 | 72-6a | M16 |
 | M14 | 72-6a | M17 |
+| (neuves, validation P1) | 72-6a | M18, M19 |
 | M15 à M24 (dont M16b, M16c) | 72-6b | M1 à M12 de la 72-6b |
 | Manuel, règles 2 à 5, 7, 8 | 72-6a | A2, A3, A4, A5, A7, A8 |
 | Manuel, règle 1 (case grisée) | 72-6a | A1 |
@@ -558,6 +580,14 @@ numéro se retrouve dans une seule fiche. Ce tableau est la table complète des 
   manuel et les *Notes de version* qui portent sur le refus. L'historique de la 72-6 (validations P1 à P3, remédiations,
   décisions de Guy) reste dans la fiche d'origine `72-6-client-reste-client.md`. **Modules** : quatre (`kesh-db`,
   `kesh-api`, `kesh-i18n`, `frontend/contacts`), sous le seuil de la règle de splitting. La 72-6b en dépend.
+
+- 2026-12-14 — **Validation P1 (Sonnet) : 0/0/0/9 ; LOW corrigés en un lot, texte seul, vérifiés par grep ; validation terminée.**
+  Rapport `kesh-gate-logs/s726/72-6a-validation-P1.md`. Corrigés : L-1 (A9 ne promet plus « validez la facture suivante », geste de
+  la 72-6b, B2) ; L-2 (la restauration est décrite à A6) ; L-3 (`data-testid`, état unique `lockedInvoiceCount`) ; L-4 (M15 et sa
+  Dev Note réécrites : le piège est `FormData`, non `bind:checked`) ; L-5 (M18, M19, clé `-one` à M14 : dix-neuf mutations) ;
+  L-6 (section du guide de l'API à créer) ; L-7 (préalable : ce que font les cases) ; L-8 (tâche 0.2 sans décompte, têtes,
+  lignes `:132-133`, `:756-830`) ; L-9 (Dev Note des données d'avoir). Prémisses relues : L-4 (`+page.svelte:567` construit la
+  charge utile depuis l'état), L-8 (`#[serde(default)]` à `:132`) : vraies. Aucun faux positif.
 
 ## Dev Agent Record
 
