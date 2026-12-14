@@ -5695,6 +5695,7 @@ vat-recoding-refusal-fiscal-year-closed = Das Geschäftsjahr dieser Buchung ist 
 vat-recoding-refusal-later-fiscal-year-closed = Ein späteres abgeschlossenes Geschäftsjahr übernimmt diese Buchung.
 vat-recoding-refusal-account-frozen = Ein Konto der Buchung ist gesperrt.
 vat-recoding-refusal-fx-revaluation = Eine Buchung einer Fremdwährungsbewertung wird nicht umcodiert.
+vat-recoding-refusal-owned-by-vat-return = Diese Buchung gehört zu einer MWST-Abrechnung: Sie wird nicht umcodiert.
 vat-recoding-refusal-closed-period = Der Zeitraum ist gesperrt: Ein Administrator muss das Umcodieren bestätigen.
 vat-recoding-refusal-closed-period-admin-only = Nur ein Administrator kann eine Buchung eines gesperrten Zeitraums umcodieren.
 vat-recoding-refusal-unknown-line = Eine Zeile gehört nicht mehr zur Buchung: Laden Sie die Seite neu.

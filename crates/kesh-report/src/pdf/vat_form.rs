@@ -156,7 +156,15 @@ pub(crate) fn couper_en_lignes(texte: &str, largeur_max_mm: f32, gras: bool) -> 
     let tient = |s: &str| largeur_mm(s, FONT_SIZE_PT, gras) <= largeur_max_mm;
     let mut lignes = Vec::new();
     let mut courante = String::new();
-    for mot in texte.split_whitespace() {
+    // Une espace insécable (U+00A0) lie ses deux voisins : le mot reste d'un bloc à la coupe, puis
+    // s'imprime en espace ordinaire — `lopdf` retire U+00A0 et U+202F, absents de WinAnsi sous
+    // un octet imprimable (`kesh_qrbill::largeurs`), et le blanc disparaîtrait au rendu.
+    for mot in texte
+        .split(|c: char| c.is_whitespace() && c != '\u{a0}')
+        .filter(|m| !m.is_empty())
+    {
+        let mot = mot.replace('\u{a0}', " ");
+        let mot = mot.as_str();
         let essai = if courante.is_empty() {
             mot.to_string()
         } else {
@@ -698,12 +706,13 @@ fn taux_du_pdf(taux: Decimal, locale: &str) -> String {
     format!("{} %", kesh_core::accounting::vat::taux_court(taux, locale))
 }
 
-/// Revue de code P1 de 83-3b (L4) — un taux sans espace avant le signe
-/// (« 8,1% ») : la coupe des lignes se fait aux espaces
-/// (`split_whitespace`, qui compte aussi l'espace insécable), et « % » ne
-/// doit jamais commencer une ligne.
+/// Un taux dont l'espace avant le signe est **insécable** (« 8,1 % », U+00A0) : la coupe des
+/// lignes (`couper_en_lignes`) garde le taux et « % » d'un bloc, et « % » ne commence jamais
+/// une ligne (revue de code P1 de 83-3b, L4 ; décision de l'espace avant « % », #2053).
+/// `couper_en_lignes` rend cette espace ordinaire à l'impression : U+00A0 comme U+202F n'ont
+/// pas d'octet imprimable en WinAnsi, `lopdf` les retirerait.
 fn taux_colle(taux: &str) -> String {
-    taux.replace(' ', "")
+    taux.replace(' ', "\u{a0}")
 }
 
 /// Story 83-3b (AC-10, C-4-9, C-4-11, C-4-13) — la part non déductible

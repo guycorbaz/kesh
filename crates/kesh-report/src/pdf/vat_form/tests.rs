@@ -560,7 +560,7 @@ fn la_part_non_deductible_et_le_taux_inconnu() {
     };
     assert!(rang("TITRECORRECTIONS") < rang("TITRENONDED"));
     assert!(contient(&l, "NOTENONDED"));
-    assert!(contient(&l, "CODEND — 8,1% — PARTCODE: 50%"), "{l:?}");
+    assert!(contient(&l, "CODEND — 8,1 % — PARTCODE: 50 %"), "{l:?}");
     for t in [
         "LIBNDBASE 1'234.50",
         "LIBTVAATT 99.99",
@@ -571,7 +571,7 @@ fn la_part_non_deductible_et_le_taux_inconnu() {
         assert!(contient(&l, t), "{t} : {l:?}");
     }
     // Taux inconnu : la mention au lieu des trois attendus ; base et déduit imprimés.
-    let i = rang("CODEINC — TAUXINCONNU — PARTCODE: 50%");
+    let i = rang("CODEINC — TAUXINCONNU — PARTCODE: 50 %");
     let suite = &l[i + 1..i + 6];
     assert!(suite[0].starts_with("LIBNDBASE"), "{suite:?}");
     for (j, lib) in ["LIBTVAATT", "LIBDEDATT", "LIBNONDEDATT"]
@@ -581,6 +581,18 @@ fn la_part_non_deductible_et_le_taux_inconnu() {
         assert_eq!(suite[j + 1], format!("{lib}: TAUXINCONNU"), "{suite:?}");
     }
     assert!(suite[4].starts_with("LIBDEDUIT 98.76"), "{suite:?}");
+}
+
+/// L'espace insécable lie le taux et « % » à la coupe, puis s'imprime en espace ordinaire
+/// (U+00A0 et U+202F n'ont pas d'octet imprimable en WinAnsi : `lopdf` les retirerait).
+#[test]
+fn le_taux_et_son_signe_ne_se_coupent_pas() {
+    let texte = format!("AAAA BBBB 8,1{}% CCCC", '\u{a0}');
+    let largeur = largeur_mm("AAAA BBBB 8,1", FONT_SIZE_PT, false);
+    let lignes = couper_en_lignes(&texte, largeur + 0.5, false);
+    assert!(lignes.iter().all(|l| !l.starts_with('%')), "{lignes:?}");
+    assert!(lignes.iter().any(|l| l.contains("8,1 %")), "{lignes:?}");
+    assert!(lignes.iter().all(|l| !l.contains('\u{a0}')), "{lignes:?}");
 }
 
 #[test]

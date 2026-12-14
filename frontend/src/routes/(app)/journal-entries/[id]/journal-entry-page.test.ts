@@ -1640,5 +1640,10 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		expect(screen.queryByTestId('line-attributes-open')).toBeNull();
 		expect(document.body.textContent).not.toContain('Modifier les attributs');
 		expect(document.body.textContent).not.toContain('écriture correctrice');
+		// La phrase des gels nomme le verrou et dit l'écriture en lecture seule, sans rien promettre de modifiable.
+		const cause = screen.getByTestId('edit-permission-cause').textContent ?? '';
+		expect(cause).toContain('La période est verrouillée jusqu’au');
+		expect(cause).toContain('L’écriture est en lecture seule.');
+		expect(cause).not.toContain('restent modifiables');
 	});
 });

@@ -859,3 +859,26 @@ soldée par le volet B.
   `factures-fournisseurs-et-paiements.tex` précisés ; `textes_coherents` 64/64 (`e84b7/orch-p2-textes.log`). LOW-2
   (mutations regroupées dans un journal, verdict inchangé) : constat. Tendance de la revue : P1 complète (modèle A)
   0/0/2/6 et passe ciblée de la dette 0/0/0/5 → P2 ciblée 0/0/0/2. Statut `done`.
+- 2026-12-14 — **Revue de code d'intégration de la fin de l'Epic 84** (fusion `da2d492ff` dans `epic/104-comptabiliser` ;
+  passe complète, modèle A) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW — aucun rejet, aucune issue à ouvrir. Lot corrigé
+  (règle du mainteneur, un commit) : **L1** test Vitest de la fusion, qui affirme désormais la phrase des gels
+  (`edit-permission-cause` : « La période est verrouillée jusqu’au… », « L’écriture est en lecture seule. », sans
+  « restent modifiables ») ; **L2** `ecritures-comptables.tex` (la fiche nomme le motif du décompte puis le verrou ;
+  retours à la ligne parasites retirés) ; **L3** test `paire_annulee_sous_verrou_de_periode` (la paire d'une
+  comptabilisation annulée sous verrou : `409 OWNED_BY_VAT_RETURN` au `PATCH` et par élément du lot du recodage, avec
+  `documentId`) ; **L4** `docs/api-external.md` (« rendu avant les gels, dont `PERIOD_LOCKED` ») ; **L5** même
+  fichier (le lot de l'appariement refuse ces écritures `VAT_PAIRING_NO_LONGER_MATCHES`) ; **L6** écran du recodage :
+  libellé `OWNED_BY_VAT_RETURN` (`vat-recoding-refusal-owned-by-vat-return`, quatre locales, test de l'ensemble clos et
+  cardinalité de `i18n-keys.test.ts`). Production touchée : `vat-recoding.ts` (une entrée de table) et les catalogues.
+  **Ajout du coordinateur — espace avant « % » (#2053), site manquant** : `taux_colle` (`kesh-report`,
+  `pdf/vat_form.rs`) imprimait « 8,1% ». U+00A0 comme U+202F n'ont aucun octet imprimable en WinAnsi (polices
+  intégrées) : `lopdf` les retire, l'espace disparaîtrait au rendu ; retenu U+00A0 en interne, que
+  `couper_en_lignes` traite comme un lien insécable (le taux et « % » ne se coupent pas) puis imprime en espace
+  ordinaire. Test mis à jour (« CODEND — 8,1 % — PARTCODE: 50 % », texte relu du PDF rendu) et test neuf
+  `le_taux_et_son_signe_ne_se_coupent_pas`. L'écrivain XML de l'AFC n'est pas concerné (aucun « % » dans
+  `kesh-vat/src/xml.rs`, recherche vide). Liste des sites au compte rendu `espace-pourcent`. Gates réellement passés :
+  fmt ; clippy `--workspace --all-targets -D warnings` rc 0 ; nextest `-p kesh-report` (vat_form) 85/85 ; nextest
+  `-p kesh-api --test vat_return_settlement_e2e --test textes_coherents` 84/84 ; frontend `front.sh` : check,
+  lint-i18n-ownership, Vitest 9135/9135 (514 fichiers), build (un premier passage avait rougi sur la cardinalité de
+  `i18n-keys.test.ts`, corrigée). Aucun fichier de `kesh-db` touché ; pas d'E2E (aucun écran de la fiche ne change,
+  libellé d'un refus de lot rare).

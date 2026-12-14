@@ -5701,6 +5701,7 @@ vat-recoding-refusal-fiscal-year-closed = The fiscal year of this entry is close
 vat-recoding-refusal-later-fiscal-year-closed = A later closed fiscal year carries this entry forward.
 vat-recoding-refusal-account-frozen = An account of the entry is frozen.
 vat-recoding-refusal-fx-revaluation = A foreign-exchange revaluation entry is not recoded.
+vat-recoding-refusal-owned-by-vat-return = This entry belongs to a VAT return: it is not recoded.
 vat-recoding-refusal-closed-period = The period is locked: an Administrator must confirm the recoding.
 vat-recoding-refusal-closed-period-admin-only = Only an Administrator can recode an entry of a locked period.
 vat-recoding-refusal-unknown-line = A line no longer belongs to the entry: reload the page.

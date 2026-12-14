@@ -1891,7 +1891,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// sept raisons sans proposition, les remèdes aux gels.
 	'vat-recoding-refusal-': [
 		'not-found', 'optimistic-lock-conflict', 'fiscal-year-closed', 'later-fiscal-year-closed',
-		'account-frozen', 'fx-revaluation', 'closed-period', 'closed-period-admin-only', 'unknown-line',
+		'account-frozen', 'fx-revaluation', 'owned-by-vat-return', 'closed-period', 'closed-period-admin-only', 'unknown-line',
 		'code-not-found', 'code-inactive', 'code-not-registered', 'code-not-registered-year-not-set',
 		'code-not-valid-for-method', 'tax-line-not-allowed', 'tax-line-not-on-vat-account',
 		'tax-line-jurisdiction-mismatch', 'base-line-on-vat-account', 'sale-code-on-expense-debit',

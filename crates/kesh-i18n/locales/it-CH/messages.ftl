@@ -5696,6 +5696,7 @@ vat-recoding-refusal-fiscal-year-closed = L’esercizio di questa registrazione 
 vat-recoding-refusal-later-fiscal-year-closed = Un esercizio successivo chiuso riprende questa registrazione.
 vat-recoding-refusal-account-frozen = Un conto della registrazione è congelato.
 vat-recoding-refusal-fx-revaluation = Una registrazione di rivalutazione dei cambi non si ricodifica.
+vat-recoding-refusal-owned-by-vat-return = Questa registrazione appartiene a una dichiarazione IVA: non si ricodifica.
 vat-recoding-refusal-closed-period = Il periodo è bloccato: un Amministratore deve confermare la ricodifica.
 vat-recoding-refusal-closed-period-admin-only = Solo un Amministratore può ricodificare una registrazione di un periodo bloccato.
 vat-recoding-refusal-unknown-line = Una riga non appartiene più alla registrazione: ricaricate la pagina.

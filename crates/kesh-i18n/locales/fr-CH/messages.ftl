@@ -5791,6 +5791,7 @@ vat-recoding-refusal-fiscal-year-closed = L’exercice de cette écriture est cl
 vat-recoding-refusal-later-fiscal-year-closed = Un exercice postérieur clôturé reprend cette écriture.
 vat-recoding-refusal-account-frozen = Un compte de l’écriture est gelé.
 vat-recoding-refusal-fx-revaluation = Une écriture de réévaluation de change ne se recode pas.
+vat-recoding-refusal-owned-by-vat-return = Cette écriture appartient à un décompte de TVA : elle ne se recode pas.
 vat-recoding-refusal-closed-period = La période est verrouillée : un Administrateur doit confirmer le recodage.
 vat-recoding-refusal-closed-period-admin-only = Seul un Administrateur peut recoder une écriture d’une période verrouillée.
 vat-recoding-refusal-unknown-line = Une ligne n’appartient plus à l’écriture : rechargez la page.

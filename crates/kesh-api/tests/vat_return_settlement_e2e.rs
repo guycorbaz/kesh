@@ -1755,6 +1755,60 @@ async fn paire_annulee_non_recodable(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// Revue du code d'intégration de la fin de l'Epic 84 (L3) — la paire d'une
+// comptabilisation annulée, sous verrou de période : `OWNED_BY_VAT_RETURN`
+// l'emporte sur `PERIOD_LOCKED`, au `PATCH` et par élément du lot
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn paire_annulee_sous_verrou_de_periode(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    ecritures_t1(&m).await;
+    let (id, v) = deposer_initial(&m.c, 1, false).await;
+    let (s, r) = comptabiliser(&m.c, id, json!({ "version": v, "date": "2025-04-01" })).await;
+    assert_eq!(s, 200, "{r}");
+    let entree = r["entry"]["id"].as_i64().unwrap();
+    let (s, b) = annuler(&m.c, id, r["vatReturn"]["version"].as_i64().unwrap()).await;
+    assert_eq!(s, 200, "{b}");
+    let inverse = b["reversalEntry"]["id"].as_i64().unwrap();
+    // Le verrou se pose après l'annulation, sur la période des deux écritures.
+    sqlx::query("UPDATE companies SET books_locked_through = '2025-06-30' WHERE id = ?")
+        .bind(m.c.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for ecriture in [entree, inverse] {
+        let (ve, le) = lignes_de(&m, ecriture).await;
+        let ligne = ligne_du_compte(&le, m.decompte);
+        let (s, b) = envoyer(
+            &m.c,
+            reqwest::Method::PATCH,
+            &format!("/api/v1/journal-entries/{ecriture}/line-attributes"),
+            json!({ "version": ve, "lines": [ { "lineId": ligne, "vat": vat(m.achat, "base", 1) } ] }),
+        )
+        .await;
+        assert_eq!(
+            (s, code_erreur(&b)),
+            (409, "OWNED_BY_VAT_RETURN"),
+            "PATCH sous verrou {ecriture} : {b}"
+        );
+        assert_eq!(b["error"]["details"]["documentId"], id, "{b}");
+        let (s, b) = post(
+            &m.c,
+            "/api/v1/vat-recoding/apply",
+            json!({ "entries": [ { "entryId": ecriture, "version": ve,
+                                   "lines": [ { "lineId": ligne, "vatCodeId": m.achat } ] } ] }),
+        )
+        .await;
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(b["accepted"], json!([]), "{b}");
+        assert_eq!(b["failed"][0]["errorCode"], "OWNED_BY_VAT_RETURN", "{b}");
+        assert_eq!(b["failed"][0]["details"]["documentId"], id, "{b}");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Revue de code P1 (L4) — l'audit ne nomme un compte d'arrondi que s'il y a un
 // arrondi
 // ---------------------------------------------------------------------------
