@@ -160,6 +160,19 @@ début. Si elle arrive, 104-7 en prend une parmi les P3 et P4 du rapprochement b
 | `docs/manual/fr/…` (chapitre TVA), `docs/api-external.md` | toutes | tous ; PDF régénérés à la release seulement |
 | `sprint-status.yaml`, registre des choix | toutes | un bloc par epic |
 
+**Ordre des migrations, constat du 2026-12-14 (gates de fin d'epic)** — relevé par `git ls-tree` des branches
+voisines : `20261212000001_remember_device.sql` (`origin/story/2067-rester-connecte` : `ALTER TABLE refresh_tokens`,
+`ALTER TABLE _kesh_installation_settings`), `20261212000002_difference_rounding_threshold.sql`
+(`origin/epic/101-corrections-0270` : `ALTER TABLE company_invoice_settings`) et `20261214000001_vat_documents.sql`
+(Epic 85, branches locales `story/85-2` à `story/85-7b`, même contenu : `ALTER TABLE` de `company_invoice_settings`,
+`contacts`, `products`, `invoices`, `invoice_lines`, `credit_notes`, `credit_note_lines`, `supplier_invoices`,
+`supplier_invoice_lines`, clés vers `vat_codes`). Aucune version ne collisionne avec la nôtre,
+`20261215000001_vat_return_payment.sql` (aucune autre branche ne porte ce numéro), qui passe après les trois. La nôtre ne
+touche que `vat_returns` (colonne `payment_entry_id`, `UNIQUE` sur `settlement_entry_id`) et sa table neuve
+`vat_return_settlement_cancellations`, avec des clés vers `companies`, `journal_entries`, `users`, `vat_returns` : aucune
+des trois ne lit ni n'altère ces tables, et la nôtre ne lit ni n'altère les leurs. À noter pour l'intégration des
+Epics 85 et 101 entre eux (hors de cet epic) : les deux altèrent `company_invoice_settings`.
+
 ## Reprises pour l'epic d'écran (écarts à la charte d'interface)
 
 Relevés au développement de 104-6 (2026-12-13), contre la charte d'interface de `main` (PR #2081) ; déjà portés au
