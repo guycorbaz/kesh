@@ -158,6 +158,15 @@ case "${1:-}" in
         printf '%s' "$c" | sha256sum | cut -d' ' -f1 ;;
       "SET SESSION group_concat_max_len"*) printf '%s\n' '`id`,`x`' ;;
       *"FROM _sqlx_migrations"*) echo "migrations-$migre" ;;
+      # Epic 104 (#397) : l'existence d'une table de l'empreinte. TABLE_ABSENTE_AVANT : absente de la base
+      # d'avant (et du retour), née de la montée ; TABLE_TOUJOURS_ABSENTE : jamais créée ;
+      # TABLE_DISPARUE : présente avant, absente après la montée.
+      *"FROM information_schema.TABLES WHERE"*)
+        t=${sql##*TABLE_NAME = \'}; t=${t%\'}
+        if [ "${TABLE_TOUJOURS_ABSENTE:-}" = "$t" ]; then echo 0
+        elif [ "$migre" != oui ] && [ "${TABLE_ABSENTE_AVANT:-}" = "$t" ]; then echo 0
+        elif [ "$migre" = oui ] && [ "${TABLE_DISPARUE:-}" = "$t" ]; then echo 0
+        else echo 1; fi ;;
       "SELECT * FROM "*)
         t=${sql#SELECT \* FROM }; t=${t%% *}
         # Revue P2 (B-P2-1) : une table vide, avant comme après — cohérent avec sa projection, vide aussi.
@@ -797,6 +806,11 @@ scenario "S16d crochet en échec après l'import seulement" 15 "crochet --apres 
 echo '[ "$PHASE_APRES" != 2 ] || exit 1' > "$WORK/kesh-gate-logs/verifs-phase2.sh"
 scenario "S16f crochet en échec en phase 2 seulement" 12 "crochet --apres en échec" -- "${BASE_ARGS[@]}" --import --apres "$WORK/kesh-gate-logs/verifs-phase2.sh"
 scenario "S16e valeur d'avant de api changée par l'import, nommée" 15 "api (valeurs d'avant changées" ECART_IMPORT=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}" --import
+echo "  S20 : une table de l'empreinte absente de la base d'avant (Epic 104, #397)"
+scenario "S20a table absente avant, née de la montée, retour et import compris" 0 "table vat_returns absente avant la montée" TABLE_ABSENTE_AVANT=vat_returns -- "${BASE_ARGS[@]}" --import
+scenario "S20b table absente avant et jamais créée" 12 "table vat_returns absente avant et toujours absente" TABLE_TOUJOURS_ABSENTE=vat_returns -- "${BASE_ARGS[@]}"
+scenario "S20c table présente avant, disparue après la montée" 12 "écart hors de --diff-attendu (avant → apres) : vat_returns" TABLE_DISPARUE=vat_returns -- "${BASE_ARGS[@]}"
+scenario "S20d table présente avant, disparue après, nommée" 12 "vat_returns (valeurs d'avant changées" TABLE_DISPARUE=vat_returns -- "${BASE_ARGS[@]}" --diff-attendu migrations,vat_returns
 echo "  S17 : la ligne finale dit ce qui a été joué (revue P3, E-P3-2)"
 echo 'true' > "$WORK/kesh-gate-logs/verifs-vert.sh"
 scenario "S17a import et crochet joués" 0 "vert ; phase 3 : jouée ; import : joué ; crochet : joué en phases 2 et 5" -- "${BASE_ARGS[@]}" --import --apres "$WORK/kesh-gate-logs/verifs-vert.sh"

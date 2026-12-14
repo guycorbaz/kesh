@@ -426,31 +426,47 @@ lancer_binaire() { # $1 = suffixe du journal, $2 = port de la base, $3 = dossier
 
 # --- L'empreinte -------------------------------------------------------------------------
 # Ce qu'elle couvre est dit à `docs/testing.md` : y tenir la liste à jour.
-TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines"
+TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations"
 AUDIT_N=0
 AUDIT_DECALAGE=0
 # Les colonnes d'une table, relevées à l'empreinte `avant`, dans l'ordre de `SELECT *`, chaque nom
 # entre apostrophes inverses (`CHAR(96)`) : la projection de D2 (Story 49-1d) les relit telles quelles.
 COLONNES=$L/colonnes-avant
 est_table() { case " $TABLES " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+# Une table de `TABLES` absente de la base d'avant (Epic 104, #397) : elle naît de la montée. Son
+# fichier d'empreinte porte alors le marqueur ci-dessous, son nom va à `$L/tables-absentes-avant`.
+# Après la montée et après l'import, elle DOIT exister (sinon la liste est périmée : échec), et sa
+# différence avec l'avant compte comme l'ajout attendu, non comme un écart ; au retour, l'image
+# d'avant ne la porte pas, et le marqueur se compare au marqueur, à l'égalité stricte. Une table
+# présente avant et absente après rend le marqueur, que la comparaison voit comme tout écart.
+TABLE_ABSENTE_MARQUEUR="-- table absente de la base --"
+TABLES_ABSENTES_AVANT=$L/tables-absentes-avant
+absente_avant() { [ -f "$TABLES_ABSENTES_AVANT" ] && /usr/bin/grep -qxF -- "$1" "$TABLES_ABSENTES_AVANT"; }
+# Le nombre de tables de ce nom dans la base courante (0 ou 1), sur la sortie.
+table_presente() { SQL "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1'"; }
 empreinte() { # $1 = étiquette
-  local o=$L/empreinte-$1 j=$L/projection-$1 t id
+  local o=$L/empreinte-$1 j=$L/projection-$1 t id n
   mkdir -p "$o" "$j"
   SQL "SELECT version, description, success, HEX(checksum) FROM _sqlx_migrations ORDER BY version" > "$o/migrations" || return 1
   if [ "$1" = avant ]; then
     mkdir -p "$COLONNES"
+    : > "$TABLES_ABSENTES_AVANT"
     for t in $TABLES; do
+      n=$(table_presente "$t") || return 1
+      if [ "$n" = 0 ]; then echo "$t" >> "$TABLES_ABSENTES_AVANT"; continue; fi
       SQL "SET SESSION group_concat_max_len = 65535; SELECT GROUP_CONCAT(CONCAT(CHAR(96), COLUMN_NAME, CHAR(96)) ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$t'" > "$COLONNES/$t" || return 1
       [ -s "$COLONNES/$t" ] && [ "$(cat "$COLONNES/$t")" != NULL ] || return 1
     done
   fi
   for t in $TABLES; do
+    n=$(table_presente "$t") || return 1
+    if [ "$n" = 0 ]; then printf '%s\n' "$TABLE_ABSENTE_MARQUEUR" > "$o/$t"; continue; fi
     # `ORDER BY 1` : la première colonne, `id` ou `company_id` (réglages de facturation).
     SQL "SELECT * FROM $t ORDER BY 1" > "$o/$t" || return 1
     # Projection sur les colonnes d'avant, pour une table que `--diff-attendu` nomme : hors de
     # l'empreinte (son dossier propre), comparée par `ecarts_hors_attendu`. Une colonne d'avant
     # retirée ou renommée fait échouer la requête, donc la phase : voulu.
-    if [ "$1" != avant ] && attendu_en_diff "$t"; then
+    if [ "$1" != avant ] && attendu_en_diff "$t" && ! absente_avant "$t"; then
       SQL "SELECT $(cat "$COLONNES/$t") FROM $t ORDER BY 1" > "$j/$t" || return 1
     fi
   done
@@ -521,7 +537,10 @@ projection_identique() { # $1 = fichier, $2, $3 = étiquettes
 ecarts_hors_attendu() { # $1 = phase, $2, $3 = étiquettes
   local e faute=""
   for e in $(ecarts "$2" "$3"); do
-    if ! attendu_en_diff "$e"; then
+    if est_table "$e" && absente_avant "$e"; then
+      # L'ajout attendu : absente avant, présente ici ; `tables_nees_presentes` l'exige aussi.
+      [ "$(cat "$L/empreinte-$3/$e")" != "$TABLE_ABSENTE_MARQUEUR" ] || faute="$faute $e (toujours absente)"
+    elif ! attendu_en_diff "$e"; then
       faute="$faute $e"
     elif { est_table "$e" || [ "$e" = api ]; } && ! projection_identique "$e" "$2" "$3"; then
       # Story 49-1d (D2) : une table ou `api` nommés ne peuvent différer que par ajout.
@@ -529,6 +548,16 @@ ecarts_hors_attendu() { # $1 = phase, $2, $3 = étiquettes
     fi
   done
   [ -z "$faute" ] || echec "$1" "écart hors de --diff-attendu ($2 → $3) :$faute"
+}
+# Chaque table absente de la base d'avant existe à l'empreinte `$2` (après la montée, après l'import) :
+# une table qui n'arrive jamais rendrait le marqueur des deux côtés, égal, et passerait sans rien dire.
+tables_nees_presentes() { # $1 = phase, $2 = étiquette
+  local t
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    [ "$(cat "$L/empreinte-$2/$t")" != "$TABLE_ABSENTE_MARQUEUR" ] \
+      || echec "$1" "table $t absente avant et toujours absente ($2) : la montée ne la crée pas"
+  done < "$TABLES_ABSENTES_AVANT"
 }
 journal_sans_erreur() { # $1 = phase, $2 = journal
   # « Recovery effectué » est au niveau ERROR à dessein : c'est l'avis du compte d'administration
@@ -784,6 +813,8 @@ done < "$L/pieces-ids"
 empreinte avant || echec 1 "empreinte avant"
 # Une table vide des deux côtés serait égale à vide (revue P2, B-P2-1) : chaque table de l'empreinte est peuplée.
 for t in $TABLES; do
+  # Une table absente avant naît de la montée : elle n'a rien d'avant à comparer (voir `absente_avant`).
+  if absente_avant "$t"; then echo "  table $t absente avant la montée : son apparition sera exigée"; continue; fi
   [ -s "$L/empreinte-avant/$t" ] || echec 1 "table $t vide à l'empreinte d'avant : sa comparaison serait à vide"
 done
 C -f --max-time 600 -o "$D/avant.keshbackup" "$URL/api/v1/admin/full-export" -H "Authorization: Bearer $TOKEN" \
@@ -823,6 +854,7 @@ else
   [ "$NB_PRE" -eq 0 ] || echec 2 "une sauvegarde pre-upgrade sans migration"
 fi
 empreinte apres || echec 2 "empreinte après"
+tables_nees_presentes 2 apres
 ecarts_hors_attendu 2 avant apres
 # Story 83-6 (AC-5, C-2-12, C-6-7) — sonde à sens unique du décompte de la TVA, après la montée :
 # `GET /api/v1/vat-periods/<année du jour>` rend 200 (la liste des périodes, `.year`) ou
@@ -936,6 +968,7 @@ if [ "$IMPORT" = 1 ]; then
     -H "Authorization: Bearer $TOKEN" -F "file=@$D/avant.keshbackup")
   [ "$CODE_HTTP" = 200 ] || echec 5 "import : HTTP $CODE_HTTP ($L/import-reponse.json)"
   empreinte import || echec 5 "empreinte import"
+  tables_nees_presentes 5 import
   ecarts_hors_attendu 5 avant import
   jouer_crochet 5
   # F8 compris : l'archive, prise avant le retrait de son fichier, le porte.
