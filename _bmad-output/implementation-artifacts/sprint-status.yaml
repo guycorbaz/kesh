@@ -1,3 +1,4 @@
+# last_updated: 2026-12-13 (fix-2071 développée, en review ; refs #2071)
 # last_updated: 2026-12-12 (fix-1374 : développement terminé, review ; refs #1374)
 # last_updated: 2026-12-12 (fix-1374 : en développement, étape 0 faite ; refs #1374)
 # last_updated: 2026-12-12 (fix-1374 : fiche rédigée, ready-for-dev ; factures sur plusieurs pages, avant fix-1363 ; refs #1374)
@@ -1374,6 +1375,7 @@ development_status:
   # 2026-11-18 — Correctifs hors epic (Beat), non urgents, à la release 0.20.0, sans migration (lignes reportées dans main par l'orchestrateur le 2026-11-20, à la demande des PR).
   fix-cours-afc-bgn: done  # 2026-11-19 fusionnée (PR #1353) ; cours AFC des monnaies retirées (BGN, HRK…) retenus, comptes toujours en monnaie active
   fix-bilan-resultat-reporte: done  # 2026-11-20 fusionnée (PR #1346, b5333177a) ; bilan sans la ligne « Résultat reporté (calculé) » quand elle vaut zéro ; revue d'intégration 0/0/0/2
+  fix-2071-suppression-niveau-rappel: done  # 2026-12-14 close : gate complet vert (gate-ci 7616/0, E2E 689 + 7 KF-029) ; 2026-12-13 développée (48a918b38 rouge, d5d736a19 vert, 524f88151 manuels), 15 mutations tuées, recette visuelle prise ; gate complet et E2E complet à jouer sur le serveur d'exécution ; 2026-12-12 fiche rédigée (#2071, P2, v0.27.0, décision de Guy du 2026-12-12) ; refus de supprimer un niveau de rappel tant qu'un modèle d'e-mail ou une facture en cours en dépend ; sans migration ; remédiée après la passe P1 de validation (0/1/6/4), Q1 à Q5 closes (borne K <= c < M), manuel écrit par la story dans main ; validation terminée en 3 passes
   fix-1847-nom-sauvegarde: done  # 2026-12-12 close, gate-ci 7594/0 et E2E 687 passés (7 KF-029 + 2 de pollution) ; développée (9 mutations rouges, gate complet et E2E au serveur d'exécution) ; validation terminée en 4 passes (Opus 0/0/3/8, Sonnet 0/0/1/7, Haiku ciblée 0/0/2/5, Sonnet ciblée 0/0/0/1) ; #1847 ; v0.27.0
   fix-2074-recherche-arobase: done  # 2026-12-12 gate complet vert sur 85705fd59 (gate-ci 7592/0, front 0, E2E 689 passés, 7 = KF-029), close ; fiche rédigée ; une recherche dont le terme contient « @ » rend 500 (contacts, factures, articles) : « @ » est l'opérateur de proximité InnoDB ; #2074 P2 ; v0.27.0
   fix-2069-longueur-mot-de-passe: done  # 2026-12-12 gate complet vert, close ; 2026-12-12 validation terminée en 4 passes (Opus 0/0/4/6, Sonnet 0/0/1/5, Haiku ciblée 0/0/1/3, Sonnet ciblée 0/0/0/1) ; #2069 ; v0.27.0

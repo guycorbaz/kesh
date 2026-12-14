@@ -1489,7 +1489,8 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
 	// Story fix-2069 (#2069), revue P1 : les deux appels `i18nMsg` de `routes/(app)/users/+page.svelte`
 	// (`users-password-too-short`, `users-password-blank`) : 4315 + 2 = **4317**, relevé par la garde.
-	sitesTotal: 4317,
+	// fix-2071 (#2071) : les deux compteurs du refus de suppression d'un niveau de rappel (`dunning-delete-blocked-templates`, `…-invoices`) : 4317 + 2 = **4319** après la reprise de main (fix-2069), recompté par la garde.
+	sitesTotal: 4319,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
