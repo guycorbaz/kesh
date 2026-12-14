@@ -1,3 +1,4 @@
+# last_updated: 2026-12-14 (72-6 : validation P1 remédiée, décisions de Guy du 2026-12-14, boucle neuve ; refs #2083)
 # last_updated: 2026-12-14 (72-6 : fiche rédigée, drafted ; validation P1 à lancer ; refs #2083)
 # last_updated: 2026-12-14 (72-1 close et fusionnée dans l'Epic 72 ; refs #2083)
 # last_updated: 2026-12-14 (72-1 : développement terminé, review ; refs #2083)
@@ -1494,7 +1495,7 @@ development_status:
   72-3-imputation-repartie: backlog  # imputation pure (CO 86-87, plus anciennes d'abord puis frais) ; dernière facture partielle dans le règlement groupé ; dépend de #2050
   72-4-repartition-au-rapprochement: backlog  # proposition de répartition modifiable, confirmée par l'utilisateur ; frontend reconciliation, manuel
   72-5-solde: backlog  # story de solde
-  72-6-client-reste-client: drafted  # 2026-12-14 fiche rédigée (Opus 5.5), 16 AC, 3 modules (kesh-db, kesh-api, frontend contacts), sans migration, deux questions pour Guy (facture annulée par avoir ; classement c/b du refus d'API) ; prochaine : validation P1 (complète) ; refs #2083 ; 2026-12-13 décision Q1 de Guy : case « client » grisée et refus de la décocher tant que le contact a des factures validées, brouillons exclus ; pas de correction d office ; sans migration ; contacts (kesh-api, frontend contacts), manuel
+  72-6-client-reste-client: drafted  # 2026-12-14 validation P1 Opus 0/0/6/9 remédiée + décisions de Guy du 2026-12-14 (variante A : valider une facture pose le rôle client ; facture annulée par avoir comptée ; release c avec ⚠️) ; 22 AC, 5 modules (kesh-db, kesh-api, kesh-i18n, frontend contacts, frontend invoices : au seuil, non au-delà), sans migration ; boucle neuve, prochaine : validation P1 complète sur Sonnet ; refs #2083 ; 2026-12-14 fiche rédigée (Opus 5.5) ; 2026-12-13 décision Q1 de Guy : case « client » grisée et refus de la décocher tant que le contact a des factures validées, brouillons exclus ; pas de correction d office ; sans migration ; contacts (kesh-api, frontend contacts), manuel
   72-7-solder-compte-client: backlog  # 2026-12-13 : solder depuis le compte client en perte sur débiteur, TVA corrigée, factures ouvertes cochées (toutes par défaut, tout ou partie), par le mécanisme de solde existant ; frais de rappel non payés annulés avec ; Comptable et plus ; résumé avant confirmation ; journal d audit ; sans migration ; dépend de 72-2
   epic-72-retrospective: optional
 

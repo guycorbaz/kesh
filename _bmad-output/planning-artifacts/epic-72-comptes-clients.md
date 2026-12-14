@@ -62,7 +62,7 @@ que Kesh imprime sur ses factures. Le relevé, le plafond de crédit et le bloca
 | **72-3-imputation-repartie** | Imputation pure (R7 à R9 : les plus anciennes d'abord, puis les frais) ; la dernière facture d'un règlement groupé peut rester partielle ; refus constant au-delà du plafond d'écart ; proposition par l'API (pattern batch). Protocole complet de revue (risque P1 : paiement compté deux fois). **Dépend de #2050.** | `kesh-core`, `kesh-db`, `kesh-api` | #2085 |
 | **72-4-repartition-au-rapprochement** | L'écran de rapprochement propose la répartition, modifiable, que l'utilisateur confirme. | `frontend` (`reconciliation`), i18n, manuel | #2086 |
 | **72-5-solde** | Story de solde : la seule dette des stories de l'epic, **plafonnée à cinq issues**. | selon la dette | — |
-| **72-6-client-reste-client** | Case « client » grisée et refus de la décocher tant que le contact a des factures validées, brouillons exclus ; aucune correction d'office des contacts existants ; sans migration (décision de Guy du 2026-12-13, Q1 de la fiche 72-1). | `kesh-api`, `frontend` (`contacts`), manuel | — |
+| **72-6-client-reste-client** | Case « client » grisée et refus de la décocher tant que le contact a des factures émises (validées ou annulées par un avoir), brouillons exclus ; **variante A** : valider une facture pose le rôle « client » au contact qui ne l'a pas (même transaction, audit, phrase à l'écran) ; aucune correction d'office des contacts existants ; sans migration ; release `c` avec ⚠️ (décisions de Guy du 2026-12-13, Q1 de la fiche 72-1, et du 2026-12-14). | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend` (`contacts`, `invoices`), manuel — cinq modules, au seuil de la règle de splitting | — (`refs #2083`) |
 | **72-7-solder-compte-client** | Depuis l'écran du compte client, solder en perte sur débiteur, TVA corrigée, les factures ouvertes cochées (toutes par défaut, « tout ou partie »), par le mécanisme de solde existant ; frais de rappel non payés annulés avec ; Comptable et plus ; résumé avant confirmation ; journal d'audit ; sans migration. **Dépend de 72-2.** | à préciser à la fiche (mécanisme de solde existant ; `frontend` `customer-accounts`), manuel | — |
 
 Ordre : 72-0, puis 72-1 et 72-3 (indépendantes ; la 72-3 attend #2050), puis 72-2 et 72-4, la 72-6 (indépendante), la
@@ -109,7 +109,10 @@ quatre issues sont au milestone v0.27.1, avec celles de l'epic.
   `invoice_reminders.rs` ; `crates/kesh-db/tests/customer_accounts.rs` (neuf, 72-1).
 - `crates/kesh-report` (72-1) : `src/aged_receivables.rs` (`generate_for_contact`, `PartialEq` sur `AgedBucket`),
   `src/lib.rs` (réexport), `tests/aged_receivables.rs`.
-- `crates/kesh-api/src/routes/` : `contacts.rs` (72-1 ; 72-6), `reconciliation.rs`, `reconciliation_group.rs` (72-3) ;
+- `crates/kesh-db/src/repositories/contacts.rs` (72-6 : garde de la décoche et `ensure_client_in_tx`, variante A),
+  `invoices.rs` (72-6 : décomptes, appel de la pose du rôle à la validation) et `customer_accounts.rs` (72-6 : constante
+  `CHRONOLOGY_INVOICE_SQL` partagée) ; `crates/kesh-db/src/errors.rs` et `crates/kesh-api/src/errors.rs` (72-6) ;
+- `crates/kesh-api/src/routes/` : `contacts.rs` (72-1 ; 72-6), `invoices.rs` (72-6 : `contactMarkedClient`), `reconciliation.rs`, `reconciliation_group.rs` (72-3) ;
   `crates/kesh-api/src/services/` : `comptes_clients.rs` (neuf) et `mod.rs` (72-1) ; `crates/kesh-api/tests/` :
   `customer_account_e2e.rs` (neuf) et `services_motif.rs` (72-1) ; `crates/kesh-api/src/lib.rs` (routes) ;
   `docs/api-external.md`.
@@ -352,7 +355,7 @@ L'ensemble (compte client, imputation répartie, lecture de la QRR, relevé, pai
 | **72-3-imputation-repartie** | Fonction pure `kesh_core` d'imputation (R7 à R9) ; `settle_invoices_in_tx` admet que la **dernière** facture reste partielle quand le montant est inférieur au total ; refus constant au-delà du plafond (R12) ; proposition de répartition par l'API (pattern batch, `FailedProposal`). Dépend de #2050 (écart sur une facture seule, même plafond). | `kesh-core`, `kesh-db`, `kesh-api` |
 | **72-4-repartition-au-rapprochement** | L'écran de rapprochement propose la répartition d'un paiement d'un client sur ses factures ouvertes, les plus anciennes d'abord, modifiable, confirmée par l'utilisateur. | `frontend` (`features/reconciliation`), i18n, manuel |
 | **72-5-solde** | Story de solde de l'epic. | selon la dette |
-| **72-6-client-reste-client** | Case « client » grisée et refus de la décocher tant que le contact a des factures validées, brouillons exclus ; sans migration. *(Ajoutée le 2026-12-13, décision Q1 de Guy sur la fiche 72-1.)* | `kesh-api`, `frontend` (`contacts`), manuel |
+| **72-6-client-reste-client** | Case « client » grisée et refus de la décocher tant que le contact a des factures émises (validées ou annulées par un avoir), brouillons exclus ; **variante A** : valider une facture pose le rôle « client » (même transaction, audit, phrase à l'écran) ; sans migration. *(Ajoutée le 2026-12-13, décision Q1 de Guy sur la fiche 72-1 ; variante A et facture annulée comptée, décisions du 2026-12-14.)* | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend` (`contacts`, `invoices`), manuel |
 | **72-7-solder-compte-client** | Depuis l'écran du compte client, solder en perte sur débiteur, TVA corrigée, les factures ouvertes cochées (toutes par défaut, « tout ou partie »), par le mécanisme de solde existant ; frais de rappel non payés annulés avec ; Comptable et plus ; résumé avant confirmation ; journal d'audit ; sans migration ; dépend de 72-2. *(Ajoutée le 2026-12-13.)* | à préciser à la fiche, manuel |
 
 Huit stories *(six au cadrage, deux ajoutées le 2026-12-13)* ; **aucune migration** ; release `c` possible.
