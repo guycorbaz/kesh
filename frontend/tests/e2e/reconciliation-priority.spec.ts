@@ -1,8 +1,10 @@
 /**
  * Story 29-3 (#527, AC6) — une facture reconnue par le seul nom de son client passe devant la
  * règle d'affectation qui vise la même contrepartie, de bout en bout : la ligne montre la
- * facture, pas le badge *Règle* ; la page dit la priorité au-dessus de la liste ; « Accepter »
- * règle la facture, dont il reste 0,01 dû.
+ * facture, pas le badge *Règle* ; la page dit la priorité au-dessus de la liste. Depuis la
+ * Story 101-9c, la ligne porte « Écart à traiter » (0,01 de moins que le dû) et « Accepter » est
+ * grisé : le test traite l'écart dans le panneau (compte d'arrondi désigné, écart sous le seuil),
+ * puis « Accepter » solde la facture (reste dû 0).
  *
  * Montage, fixtures synthétiques, base E2E PARTAGÉE :
  *
@@ -15,9 +17,10 @@
  * - contrepartie = nom du contact + valeur de la règle, tous deux uniques : la facture marque
  *   0,1 (contact), la règle correspond.
  *
- * Ce qui tient la facture hors de portée des autres specs, c'est le reste de 0,01 que laisse
- * l'acceptation. Si le parcours échoue avant, le `finally` règle la facture de 972,89 par l'API,
- * ce qui laisse le même reste (C-29-3-18) ; la règle est supprimée, l'import aussi s'il n'a rien rapproché (409 sinon, toléré). Chaque nettoyage
+ * Ce qui tient la facture hors de portée des autres specs, c'est qu'elle est soldée par
+ * l'acceptation (reste dû 0). Si le parcours échoue avant, le `finally` règle la facture de 972,89
+ * par l'API, ce qui laisse un reste de 0,01, jamais 972,90 (C-29-3-18) ; les comptes désignés sont
+ * rendus tels qu'ils étaient ; la règle est supprimée, l'import aussi s'il n'a rien rapproché (409 sinon, toléré). Chaque nettoyage
  * a son propre `try`, statut vérifié ; l'erreur d'origine n'est jamais masquée.
  *
  * Limite : la ligne est cherchée dans la première page de propositions (`GET /proposals`,
@@ -49,6 +52,9 @@ import {
 	createContactWithAddressViaApi,
 	createAndValidateInvoiceViaApi,
 	invoiceVersionViaApi,
+	expenseAccount,
+	setDesignatedAccountsViaApi,
+	type DesignatedAccounts,
 } from './helpers/api-fixtures';
 
 const FIXTURE = path.join(
@@ -166,10 +172,19 @@ for (const [colorScheme, suffixe] of [
 		let ruleId: number | null = null;
 		let importId: number | null = null;
 		let unlinked: BankAccount | null = null;
+		let designatedBefore: DesignatedAccounts | null = null;
 		let parcoursReussi = false;
 		try {
 			const baId = await bankAccountId(ctx);
 			unlinked = await linkToLedger(ctx, baId);
+			// Story 101-9c : l'écart de 0,01 se traite dans le panneau ; un compte d'arrondi désigné
+			// (seuil de 0,05) en fait un écart « au compte d'arrondi ». Rendu en `finally`.
+			const rounding = await expenseAccount(ctx, 'Différences d’arrondi 29-3');
+			designatedBefore = await setDesignatedAccountsViaApi(page, {
+				defaultRoundingAccountId: rounding.id,
+				differenceRoundingThreshold: '0.05',
+				roundTo5Centimes: false,
+			});
 			// Le nom ENREGISTRÉ du contact (une `Personne` le compose : « Pia <nom> »), relu plutôt
 			// que supposé : c'est lui que le score de contact compare à la contrepartie.
 			const contact = await ctx.get(`/api/v1/contacts/${contactId}`);
@@ -242,12 +257,20 @@ for (const [colorScheme, suffixe] of [
 			await expect(hint).toContainText(PRIORITY);
 			await page.screenshot({ path: capturePath(testInfo, `reconciliation-priorite-${suffixe}`) });
 
+			// Story 101-9c : la ligne porte « Écart à traiter », « Accepter » reste grisé tant que
+			// l'écart n'est pas traité ; la facture, elle, reste reconnue (la règle ne passe pas devant).
+			await expect(row.getByTestId('proposal-gap-mark')).toBeVisible();
 			await row.getByTestId('tx-checkbox').check();
+			await expect(page.getByTestId('reconciliation-accept-btn')).toBeDisabled();
+			await row.getByTestId('proposal-gap-treat').click();
+			await page.getByTestId('gap-panel-confirm').click();
+			await expect(row.getByTestId('proposal-gap-mark')).toHaveCount(0);
+			await expect(page.getByTestId('reconciliation-accept-btn')).toBeEnabled();
 			await page.getByTestId('reconciliation-accept-btn').click();
 			await expect(page.getByTestId('reconciliation-success')).toHaveText(/^\s*1\s+\D/);
 			await expect(row).toHaveCount(0);
 			await expect(page.getByTestId('reconciliation-failed')).toHaveCount(0);
-			expect(await amountDue(ctx, invoiceId)).toBe(0.01);
+			expect(await amountDue(ctx, invoiceId)).toBe(0);
 			parcoursReussi = true;
 		} finally {
 			// Chaque nettoyage dans son propre `try` : l'échec de l'un n'empêche pas les suivants, et
@@ -266,7 +289,9 @@ for (const [colorScheme, suffixe] of [
 				if (!res.ok()) throw new Error(`${what} : statut ${res.status()}`);
 			};
 			// C-29-3-18 — une facture restée due à 972,90 serait candidate À MONTANT EXACT pour
-			// toute transaction de 972,90 d'un autre spec : la régler laisse le même reste de 0,01.
+			// toute transaction de 972,90 d'un autre spec : après un parcours échoué avant
+			// « Accepter », la régler de 972,89 laisse un reste de 0,01 (après un parcours réussi,
+			// la facture est soldée : rien à faire).
 			await step('règlement de secours', async () => {
 				if ((await amountDue(ctx, invoiceId)) !== 972.9) return;
 				const accountsRes = await ctx.get('/api/v1/accounts');
@@ -305,6 +330,12 @@ for (const [colorScheme, suffixe] of [
 				await step('suppression de l’import', async () => {
 					const res = await ctx.delete(`/api/v1/bank-imports/${id}`);
 					if (res.status() !== 409) ok(res, 'statut');
+				});
+			}
+			if (designatedBefore !== null) {
+				const original = designatedBefore;
+				await step('restauration des comptes désignés', async () => {
+					await setDesignatedAccountsViaApi(page, original);
 				});
 			}
 			if (unlinked !== null) {

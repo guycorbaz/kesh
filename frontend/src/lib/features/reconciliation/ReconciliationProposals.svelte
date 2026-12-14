@@ -99,6 +99,7 @@
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import { TriangleAlert } from '@lucide/svelte';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
 	import {
 		acceptItemOf,
@@ -976,12 +977,13 @@
 										</p>
 									{:else}
 										<p class="mt-1 text-xs">
-											<span
-												class="inline-flex items-center gap-1 rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-900"
-												data-testid="proposal-gap-mark"
-											>
-												<TriangleAlert class="size-3" aria-hidden="true" />
-												{i18nMsg('reconciliation-gap-mark', 'Écart à traiter')}
+											<span class="inline-flex items-center gap-1">
+												<TriangleAlert class="size-3 text-badge-warning-text" aria-hidden="true" />
+												<StatusBadge
+													tone="warning"
+													label={i18nMsg('reconciliation-gap-mark', 'Écart à traiter')}
+													data-testid="proposal-gap-mark"
+												/>
 											</span>
 											<button
 												type="button"

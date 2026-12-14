@@ -4,12 +4,12 @@
  * Toute balise `<AccountAutocomplete` de `src/` (hors tests) qui passe `loadError=` passe aussi
  * `onRetry=` : un champ en lecture seule sans geste de reprise perdrait la saisie en cours (il
  * faudrait recharger la page). Inversement, une balise sans `loadError=` figure sur la liste
- * fermée ci-dessous : les trois dialogues de rapprochement, dont l'échec de chargement laisse une
+ * fermée ci-dessous : les quatre dialogues de rapprochement (trois modales et le panneau de traitement d'un écart, Story 101-9c, dont les comptes viennent de la liste des propositions), dont l'échec de chargement laisse une
  * liste vide silencieuse (angle mort assumé de la fiche 89-8 : aucun identifiant n'y part).
  *
  * Le relais des composants intermédiaires (`JournalEntryForm`, `VatPurchaseAssistant`,
  * `ConversionAssistant`) est tenu par le typage (`onRetryAccounts` obligatoire), non par ce test.
- * Une sonde positive prouve que la garde VOIT les dix balises de l'inventaire.
+ * Une sonde positive prouve que la garde VOIT les onze balises de l'inventaire.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -22,6 +22,7 @@ const SANS_LOAD_ERROR: Record<string, number> = {
 	'lib/features/reconciliation/ManualMatchModal.svelte': 1,
 	'lib/features/reconciliation/TransactionSplitModal.svelte': 1,
 	'lib/features/reconciliation/GroupSettlementModal.svelte': 1,
+	'lib/features/reconciliation/GapTreatmentPanel.svelte': 1,
 };
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -51,10 +52,10 @@ function inventaire(): { fichier: string; balise: string }[] {
 describe('AccountAutocomplete — inventaire de « Réessayer » (Story 89-8)', () => {
 	const tout = inventaire();
 
-	it('sonde positive : la garde voit les dix balises (sept avec loadError, trois sans)', () => {
-		expect(tout.length).toBe(10);
+	it('sonde positive : la garde voit les onze balises (sept avec loadError, quatre sans)', () => {
+		expect(tout.length).toBe(11);
 		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(7);
-		expect(new Set(tout.map((b) => b.fichier)).size).toBe(8);
+		expect(new Set(tout.map((b) => b.fichier)).size).toBe(9);
 	});
 
 	it('toute balise qui passe loadError= passe aussi onRetry=', () => {

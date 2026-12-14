@@ -1210,7 +1210,9 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		expect(capped.textContent?.toLowerCase()).not.toContain('rejet');
 		expect(queryByTestId('reconciliation-show-older-btn')).toBeNull();
 		expect(queryByTestId('reconciliation-more')).toBeNull();
-	});
+		// 500 lignes rendues, chacune avec sa bulle d'aide (Story 101-9b) : 0,2 s avant, 1,4 s seul et
+		// 4 à 7 s sous la charge du gate complet. Le délai de 5 s par défaut y était trop juste.
+	}, 30_000);
 
 	it('V5 — après le clic, un « Accepter » réussi relit la liste au plafond, pas à 100 (M5)', async () => {
 		mockApi.getProposals
