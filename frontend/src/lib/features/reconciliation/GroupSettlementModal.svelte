@@ -83,6 +83,7 @@
 		gapSense,
 		parseUnits,
 		prefillAccount,
+		reasonWithoutFinalPeriod,
 		selectAccount,
 		submitBlocks,
 		type AccountChoice,
@@ -253,7 +254,7 @@
 			(lossOutcome.status === 'link-failed' ||
 				lossOutcome.status === 'link-already-reconciled' ||
 				lossOutcome.status === 'write-off-failed' ||
-			lossOutcome.status === 'amount-changed'),
+				lossOutcome.status === 'amount-changed'),
 	);
 	const differenceAccountId = $derived(
 		effectiveDifferenceAccount(choice, prefill, accounts, bankLedgerAccountId),
@@ -330,6 +331,8 @@
 	/** Story 101-9b — la phrase de la perte (montant et compte de pertes), ou `null`. */
 	const lossNotice = $derived.by((): string | null => {
 		if (!isLoss || !decomposition || !enoughInvoices || tooLarge) return null;
+		// Revue de code P2, M2 — sans compte de pertes désigné, la phrase du compte manquant la remplace.
+		if (designated?.badDebtAccountId == null) return null;
 		return i18nMsg(
 			'reconciliation-group-loss-notice',
 			'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
@@ -841,13 +844,13 @@
 				return i18nMsg(
 					'reconciliation-group-loss-link-failed',
 					'Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »), puis soldez le reste de { $amount } depuis la fiche de la facture.',
-					{ reason: o.reason, amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
 				);
 			case 'write-off-failed':
 				return i18nMsg(
 					'reconciliation-group-loss-failed',
 					'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-					{ reason: o.reason, amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
 				);
 			case 'amount-changed':
 				return amountChangedText(o.remaining, o.amountDue);

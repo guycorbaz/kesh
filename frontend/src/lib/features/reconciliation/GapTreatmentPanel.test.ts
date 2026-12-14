@@ -170,4 +170,37 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 		await fireEvent.keyDown(c, { key: 'Escape' });
 		expect(onCancel).toHaveBeenCalledTimes(1);
 	});
+
+	// Revue de code P2, M2 — sans compte de pertes désigné, la phrase du compte manquant remplace
+	// « au compte — » (qui contredisait la phrase du dessous).
+	it('perte sans compte de pertes désigné : pas de « au compte — », la phrase du compte manquant, Confirmer grisé', async () => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue({
+			defaultRoundingAccountId: 6960,
+			defaultBankFeesAccountId: 6940,
+			defaultBadDebtAccountId: null,
+			differenceRoundingThreshold: '0.05',
+			groupSettlementMaxDifference: '5.00',
+		});
+		const { r } = monter(proposal('99.60'));
+		await waitFor(() => expect(r.getByTestId('gap-panel-block')).toBeTruthy());
+		expect(r.getByTestId('gap-panel-block').textContent).toContain('Aucun compte de pertes sur créances');
+		expect(r.queryByTestId('gap-panel-loss-notice')).toBeNull();
+		expect(r.container.textContent).not.toContain('au compte —');
+		expect((r.getByTestId('gap-panel-confirm') as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('perte avec compte de pertes désigné : la phrase de la perte nomme le compte', async () => {
+		const { r } = monter(proposal('99.60'));
+		await waitFor(() => expect(r.getByTestId('gap-panel-loss-notice')).toBeTruthy());
+		expect(r.getByTestId('gap-panel-loss-notice').textContent).toContain('en perte sur débiteur');
+	});
+
+	// Revue de code P2, axe 7 — la phrase « hors du panneau » n'était vue par aucun test d'écran.
+	it('frais de rappel payés en partie : la phrase « Kesh ne traite pas cet écart ici », aucun sélecteur ni Confirmer', async () => {
+		const { r } = monter(proposal('1005.00', '1000.00', '10.00'));
+		await waitFor(() => expect(r.getByTestId('gap-panel-window')).toBeTruthy());
+		expect(r.getByTestId('gap-panel-window').textContent).toContain('Kesh ne traite pas cet écart ici');
+		expect(champ()).toBeNull();
+		expect((r.getByTestId('gap-panel-confirm') as HTMLButtonElement).disabled).toBe(true);
+	});
 });

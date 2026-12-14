@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import {
+	reasonWithoutFinalPeriod,
 	NO_CHOICE,
 	candidateNumber,
 	decompose,
@@ -789,5 +790,14 @@ describe('candidateNumber', () => {
 		expect(
 			candidateNumber({ kind: 'supplier_invoice', id: 4, internalNumber: null, supplierInvoiceNumber: 'X' }),
 		).toBe('X');
+	});
+});
+
+describe('reasonWithoutFinalPeriod (revue de code P2, L1)', () => {
+	it('retire le point final du motif, et lui seul', () => {
+		expect(reasonWithoutFinalPeriod('compte de TVA non désigné.')).toBe('compte de TVA non désigné');
+		expect(reasonWithoutFinalPeriod('compte de TVA non désigné')).toBe('compte de TVA non désigné');
+		expect(reasonWithoutFinalPeriod('Version 1.2 refusée. ')).toBe('Version 1.2 refusée');
+		expect(reasonWithoutFinalPeriod('')).toBe('');
 	});
 });

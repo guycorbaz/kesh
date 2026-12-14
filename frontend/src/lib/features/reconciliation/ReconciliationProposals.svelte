@@ -99,7 +99,7 @@
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import { TriangleAlert } from '@lucide/svelte';
-	import { amountChangedText, formatUnits } from './group-settlement';
+	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
 	import {
 		acceptItemOf,
 		gapNoticeText,
@@ -1280,7 +1280,7 @@
 							{i18nMsg(
 								'reconciliation-group-loss-failed',
 								'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-								{ reason: l.reason, amount: l.remaining },
+								{ reason: reasonWithoutFinalPeriod(l.reason), amount: l.remaining },
 							)}
 						{:else}
 							{i18nMsg(

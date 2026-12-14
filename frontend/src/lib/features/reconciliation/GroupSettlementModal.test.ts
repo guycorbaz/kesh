@@ -1735,6 +1735,9 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 				expect(texte(r, 'group-block-hint')).toContain('Aucun compte de pertes sur créances n’est désigné'),
 			);
 			expect(submit(r).disabled).toBe(true);
+			// Revue de code P2, M2 — pas de « au compte — » : la phrase du compte manquant la remplace.
+			expect(r.queryByTestId('group-loss-notice')).toBeNull();
+			expect(r.container.textContent).not.toContain('au compte —');
 			r.unmount();
 			const m = await client('99.60', '100.0040', {}, { settings: settings(null, 6940, 3805, '0.05') });
 			await waitFor(() => expect(texte(m.r, 'group-block-hint')).toContain('fraction de centime'));

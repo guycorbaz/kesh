@@ -682,6 +682,16 @@ export function amountChangedText(remaining: string, amountDue: string): string 
 }
 
 /**
+ * Un motif d'échec sans son point final (revue de code P2, L1). Le motif vient du serveur ou d'un
+ * message d'erreur, qui finit ou non par un point : les phrases de bilan qui l'enchâssent
+ * (`reconciliation-group-loss-failed`, `…-link-failed`) portent leur propre point, et sans cette
+ * normalisation il se doublait (« … . ») ou manquait.
+ */
+export function reasonWithoutFinalPeriod(reason: string): string {
+	return reason.trimEnd().replace(/[.。]+$/u, '');
+}
+
+/**
  * Un compte nommé « numéro nom », `#id` s'il n'est pas dans la liste, `—` sans compte : une
  * définition pour la fenêtre de la 9b et le panneau de la 9c (revue de code P1 de la 9c, L6).
  */

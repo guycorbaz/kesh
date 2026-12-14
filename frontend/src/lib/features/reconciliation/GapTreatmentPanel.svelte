@@ -152,6 +152,8 @@
 	 * Relevé en capture, avant que le sélecteur ne ferme la liste : à la remontée, son
 	 * `aria-expanded` pourrait déjà dire « fermé ».
 	 */
+	// Hypothèse : le sélecteur ne fait pas `stopPropagation` sur Échap. S'il le faisait, ce drapeau
+	// resterait vrai et avalerait le premier Échap suivant.
 	let escapeClosesList = false;
 
 	function onKeydownCapture(e: KeyboardEvent): void {
@@ -225,13 +227,16 @@
 		</div>
 	{:else if panelCase?.kind === 'loss'}
 		<div class="mt-2" data-testid="gap-panel-loss">
-			<p>
-				{i18nMsg(
-					'reconciliation-group-loss-notice',
-					'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
-					{ amount: formatUnits(-gap), account: accountLabel(ctx?.designated.badDebtAccountId) },
-				)}
-			</p>
+			<!-- Revue de code P2, M2 — sans compte de pertes désigné, la phrase du compte manquant la remplace. -->
+			{#if ctx?.designated.badDebtAccountId != null}
+				<p data-testid="gap-panel-loss-notice">
+					{i18nMsg(
+						'reconciliation-group-loss-notice',
+						'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
+						{ amount: formatUnits(-gap), account: accountLabel(ctx.designated.badDebtAccountId) },
+					)}
+				</p>
+			{/if}
 			<p class="text-text-muted">
 				{i18nMsg('reconciliation-group-loss-vat', 'La TVA due est corrigée au prorata des taux de la facture.')}
 			</p>
