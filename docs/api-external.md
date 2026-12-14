@@ -234,7 +234,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 |-----------|------------------|--------------------------|
 | Identité de la clé | `GET /auth/me` | — |
 | Plan comptable | `GET /accounts` ¹⁴ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, … |
-| Contacts | `GET /contacts`, `GET /contacts/{id}` | `POST /contacts`, … |
+| Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, *depuis la v0.27.1*, § « Le compte d'un client ») | `POST /contacts`, … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), … |
@@ -653,6 +653,82 @@ d'ouverture, son solde à une date et ses cinq derniers mouvements. Lecture seul
 ```sh
 curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
      "https://kesh.example.ch/api/v1/accounts/12/summary?date=2026-06-30"
+```
+
+### Le compte d'un client — `GET /api/v1/contacts/{id}/account`
+
+*(depuis la v0.27.1, [#2083](https://github.com/guycorbaz/kesh/issues/2083))* Ce qu'un client doit, et ce qui
+l'explique, en une réponse : le solde ventilé, ses factures ouvertes, les frais de rappel non encaissés, le montant à
+réclamer et la suite de ses pièces avec un solde courant. Lecture seule, ouverte à **tous les rôles** et aux clés
+`read`, **sans trace au journal d'audit**, **jamais servie au serveur MCP** (la balance âgée, elle, lui est servie).
+
+**Paramètres** (facultatifs, ils ne règlent que la chronologie) : `limit` (50 par défaut, ramené entre 1 et 200),
+`offset` (0 par défaut, ramené à 0 s'il est négatif), `order` (`desc` par défaut, ou `asc`). **Aucune date** : le
+compte est **celui du jour, à Zurich** (`asOf`) ; un règlement daté d'avance y compte déjà, puisque les règlements ne
+sont pas filtrés par date.
+
+**Réponse** (montants en chaînes décimales, à quatre décimales au moins ; frais à deux décimales) :
+
+- `asOf` ; `contact` : `id`, `name`, `clientNumber`, `isClient`, `isSupplier`, `active`, tels qu'en base.
+- `balance` : `notDue`, `days1To30`, `days31To60`, `days61To90`, `daysOver90`, `total` — **la ligne du contact dans
+  la balance âgée** (`GET /reports/aged-receivables`), lue par la même requête ; un client sans reste dû rend six zéros.
+- `overdueTotal` = `total − notDue` : tout ce qui est échu.
+- `unpaidFees` : la somme des frais de rappel non encaissés des factures de la liste ; `totalToClaim` =
+  `balance.total + unpaidFees`.
+- `openInvoices` (non paginée) : `invoiceId`, `number`, `date`, `dueDate`, `total` (TTC), `settled`, `amountDue`,
+  `unpaidFees`, `status`, `daysOverdue`.
+- `chronology` : `total` (nombre de pièces avant pagination), `limit`, `offset`, `order`, `items` — chacune `kind`
+  (`invoice`, `creditNote`, `settlement`, `writeOff`, `reminder`), `date`, `documentId`, `invoiceId`, `number` (celui
+  de l'avoir pour un avoir, de la facture sinon), `invoiceNumber`, `amount` (signé : `+` augmente le solde ; `null`
+  pour un rappel), `feeAmount` (frais d'un rappel, ou part de frais encaissée par un règlement), `levelNumber` (rappel),
+  `writeOffNature` (solde d'un reste, en snake_case : `discount`, `bank_fees`…), `runningBalance`.
+
+**Les règles** :
+
+- **Le solde** est la somme des restes dus des factures validées non payées du contact : **sa ligne de la balance
+  âgée**, à l'identique. N'y figurent ni une écriture saisie à la main au compte débiteurs (solde d'ouverture,
+  journal), ni les frais de rappel. Une facture marquée payée à reste dû non nul (donnée d'avant la v0.12.1) sort du
+  solde, et le dernier solde courant de la chronologie s'en écarte de ce reste dû ; le solde fait foi. Le total
+  (somme des restes dus bruts) peut différer d'un centime de la somme des restes dus arrondis un à un.
+- **Le montant à réclamer** = le solde + les frais de rappel non encaissés ; ces frais sont **hors des livres** tant
+  qu'ils ne sont pas encaissés.
+- **Les tranches** : non échu (sans échéance, ou échéance aujourd'hui ou plus tard), 1-30, 31-60, 61-90 et plus de 90
+  jours de retard ; « en retard » = tout ce qui est échu.
+- **La liste des factures ouvertes** porte les factures validées à reste dû non nul (celles que somme la balance âgée)
+  et les factures validées dont des frais de rappel restent dus, payées comprises. **Son ordre est celui de
+  l'imputation d'un paiement** : la date d'exigibilité (la plus tardive de la date et de l'échéance ; sans échéance, la
+  date), puis la date, puis l'ordre d'enregistrement ; une facture d'échéance antérieure peut donc se lire après une
+  autre d'échéance plus tardive.
+- **Les cinq statuts** (`status`) : `unpaid` (aucun règlement, non échue), `overdue` (aucun règlement, échue),
+  `partial` (réglée en partie, non échue), `partialOverdue` (réglée en partie et échue), `feesDue` (frais de rappel
+  dus : une facture payée est toujours de ce statut, `amountDue` valant alors zéro même si un reste dû calculé subsiste ;
+  une facture ouverte à reste dû nul l'est aussi). « Réglée en partie » = des règlements et un reste dû non nul.
+  `daysOverdue` (jours depuis l'échéance) ne vaut que pour `overdue` et `partialOverdue`, `null` sinon. Une facture
+  échue aujourd'hui n'est pas en retard ; sans échéance, elle ne l'est jamais. Un reste dû négatif hérité prend le statut
+  que ces règles lui donnent.
+- **Les frais d'une facture déjà payée** comptent dans le montant à réclamer, au statut `feesDue`, tant qu'ils ne sont
+  ni encaissés ni annulés. Une fois une part encaissée, le rappel ne s'annule plus (`ReminderFeeCollected`), et une
+  facture payée ne reçoit plus de règlement : pour les solder, annuler d'abord chacun des règlements qui ont encaissé
+  une part (la facture se rouvre), puis les rappels ; si l'annulation d'un de ces règlements est refusée (période
+  verrouillée, exercice clos…), le refus en donne la cause et les frais restent dus.
+- **La chronologie** liste les factures validées (ou annulées par un avoir émis), les avoirs émis, les règlements, les
+  soldes d'un reste et les rappels non annulés ; ni les brouillons, ni les rappels annulés. **À date égale** : facture,
+  avoir, règlement, solde d'un reste, rappel, puis l'ordre d'enregistrement ; le même dans les deux sens. Un rappel ne
+  change pas le solde ; il est daté du jour, à l'heure suisse, de son envoi. **Un règlement montre la part imputée à la
+  facture** : dans un règlement groupé, c'est le reste dû entier de la facture, non le montant viré ; l'écart passé au
+  compte choisi n'y figure pas, le solde restant juste. Un règlement daté de la veille de sa facture se lit avant elle,
+  avec un solde courant négatif.
+- **Le solde courant** se calcule sur **toute** l'histoire, quelle que soit la page lue : chaque pièce garde le même en
+  `asc` et en `desc`.
+- **Qui le lit** : tous les rôles ; un contact archivé ou qui n'est pas (ou plus) client se lit aussi, `contact.isClient`
+  étant rendu tel qu'en base.
+- **Erreurs** : contact inconnu ou d'une autre société → `404 NOT_FOUND` ; `order` autre que `asc` ou `desc` →
+  `400 VALIDATION_ERROR` ; `limit` ou `offset` mal formé (`limit=abc`) → `400` de l'extracteur de requête, au corps
+  texte brut. Aucune ne laisse de trace.
+
+```sh
+curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
+     "https://kesh.example.ch/api/v1/contacts/42/account?order=asc&limit=100"
 ```
 
 ### Les lignes d'une facture client — le type de ligne (`lineType`)

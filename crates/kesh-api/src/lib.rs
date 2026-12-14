@@ -1345,6 +1345,12 @@ pub fn build_router_avec_registre(
             "/api/v1/contacts/{id}/persons",
             get(routes::contact_persons::list_persons),
         )
+        // Story 72-1 : le compte d'un client (tout rôle, lecture, sans trace ;
+        // jamais servi au MCP).
+        .route(
+            "/api/v1/contacts/{id}/account",
+            get(routes::contacts::get_customer_account),
+        )
         // Story 4.2 : lecture catalogue produits (tout rôle authentifié)
         .route("/api/v1/products", get(routes::products::list_products))
         .route("/api/v1/products/{id}", get(routes::products::get_product))

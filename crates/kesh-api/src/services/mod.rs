@@ -301,6 +301,19 @@
 //! sans trace. `kesh_report::account_summary::generate` et
 //! `fiscal_years::find_by_id_in_company` ne font que des `SELECT`.
 //!
+//! # Le compte d'un client — Story 72-1, sans trace
+//!
+//! | Service | Route | Exigence API / MCP |
+//! |---|---|---|
+//! | `comptes_clients::compte` | `GET /contacts/{id}/account` | `Consultation` / jamais servi |
+//!
+//! Même motif : une fiche qui s'ouvre d'un clic, sans trace (la balance âgée,
+//! un rapport, trace, elle). `contacts::find_by_id_in_company`,
+//! `kesh_report::aged_receivables::generate_for_contact` et
+//! `customer_accounts::{open_invoices, chronology_rows}` ne font que des
+//! `SELECT` (établi par lecture, confirmé par `tests/services_motif.rs` sur une
+//! `Lecture` en lecture seule).
+//!
 //! # La lecture seule du MCP — Q11, tranchée le 2026-10-24
 //!
 //! La réponse de Guy à Q11 : la lecture seule est **tenue par l'application**
@@ -337,6 +350,7 @@
 pub mod acces;
 pub mod carnet;
 pub mod cles_mcp;
+pub mod comptes_clients;
 pub mod ecritures;
 pub mod envois_mcp;
 pub mod exercices;

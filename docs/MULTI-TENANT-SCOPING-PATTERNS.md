@@ -285,7 +285,9 @@ pub async fn list_invoices(
   unchanged by the move:** `GET /api/v1/invoices/{id}` (`factures::detail`) and `GET /api/v1/invoices/due-dates`
   (`factures::echeances`) do **not** read the company — the invoice is read under the context's `company_id`
   (404 for an orphaned token), and the due-date page and summary are filtered by it (an empty page and a zero
-  summary).)*
+  summary). Story 72-1 adds `GET /api/v1/contacts/{id}/account` (`services::comptes_clients::compte`), which
+  does **not** read the company either: the contact is read under the context's `company_id` first (404 if absent,
+  foreign, or for an orphaned token), and every later read is scoped by company **and** contact.)*
 - **Fast failure:** If company missing, error returned immediately
 - **Clear error:** `Forbidden` indicates permission issue, not data absence
 

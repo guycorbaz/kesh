@@ -2536,6 +2536,8 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/imported_supplier_invoices.rs", "list_imported"),
     // Story 73-1b (#1404) : un document par identifiant.
     ("routes/imported_supplier_invoices.rs", "get_imported"),
+    // Story 72-1 (#2083) : le compte d'un client.
+    ("routes/contacts.rs", "get_customer_account"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -2627,10 +2629,11 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         ],
         &[],
     ),
+    // Story 72-1 (#2083) : 5 → 6 — le compte d'un client, lecture par un service.
     (
         "routes/contacts.rs",
-        5,
-        5,
+        6,
+        6,
         &["archive_contact", "create_contact", "update_contact"],
         &[],
     ),
@@ -3017,10 +3020,11 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        16,
-        "services/ : seize fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        17,
+        "services/ : dix-sept fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
-         exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii), {:?}",
+         exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
+         comptes_clients.rs de la 72-1), {:?}",
         services.iter().map(|(f, _)| f).collect::<Vec<_>>()
     );
     assert_eq!(
