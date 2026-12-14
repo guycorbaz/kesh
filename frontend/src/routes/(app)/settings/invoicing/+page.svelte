@@ -941,7 +941,7 @@
 				>
 					{i18nMsg(
 						'settings-invoicing-group-max-hint',
-						"0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse ce règlement. L'acceptation d'une proposition du relevé n'y est pas soumise.",
+						"0 : aucun écart admis, seul l'arrondi sous le centime passe ; au plus 100.00. Au-delà de ce montant, Kesh refuse ce règlement. L'acceptation d'une proposition sans écart n'y est pas soumise ; une ligne marquée « Écart à traiter » l'est, une fois traitée.",
 					)}
 				</p>
 			</div>
@@ -980,7 +980,7 @@
 				>
 					{i18nMsg(
 						'settings-invoicing-rounding-threshold-hint',
-						"Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.",
+						"Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…, ou une ligne marquée des propositions) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.",
 					)}
 				</p>
 			</div>

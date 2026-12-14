@@ -42,7 +42,6 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	import { missingAccount } from '$lib/features/invoices/write-off';
 	import { getDunningSettings } from '$lib/features/dunning/dunning.api';
@@ -68,11 +67,14 @@
 		MAX_GROUP_INVOICES,
 		NO_CHOICE,
 		candidateNumber,
+		accountLabelOf,
+		amountChangedText,
 		decompose,
 		displayDue,
 		effectiveDifferenceAccount,
 		enoughInvoices as isEnoughInvoices,
 		gapTreatment,
+		loadDifferenceAccountContext,
 		settleWithLoss,
 		type LossOutcome,
 		formatSignedUnits,
@@ -81,6 +83,7 @@
 		gapSense,
 		parseUnits,
 		prefillAccount,
+		reasonWithoutFinalPeriod,
 		selectAccount,
 		submitBlocks,
 		type AccountChoice,
@@ -250,7 +253,8 @@
 		lossOutcome !== null &&
 			(lossOutcome.status === 'link-failed' ||
 				lossOutcome.status === 'link-already-reconciled' ||
-				lossOutcome.status === 'write-off-failed'),
+				lossOutcome.status === 'write-off-failed' ||
+				lossOutcome.status === 'amount-changed'),
 	);
 	const differenceAccountId = $derived(
 		effectiveDifferenceAccount(choice, prefill, accounts, bankLedgerAccountId),
@@ -327,6 +331,8 @@
 	/** Story 101-9b — la phrase de la perte (montant et compte de pertes), ou `null`. */
 	const lossNotice = $derived.by((): string | null => {
 		if (!isLoss || !decomposition || !enoughInvoices || tooLarge) return null;
+		// Revue de code P2, M2 — sans compte de pertes désigné, la phrase du compte manquant la remplace.
+		if (designated?.badDebtAccountId == null) return null;
 		return i18nMsg(
 			'reconciliation-group-loss-notice',
 			'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
@@ -436,24 +442,13 @@
 	 * Gardés par l'ouverture, non par la session : une soumission ne les perd pas (E-L2).
 	 */
 	async function loadDesignated(myOpen: number): Promise<void> {
-		try {
-			const s = await getInvoiceSettings();
-			if (myOpen !== openToken) return;
-			designated = {
-				roundingAccountId: s.defaultRoundingAccountId,
-				bankFeesAccountId: s.defaultBankFeesAccountId,
-				badDebtAccountId: s.defaultBadDebtAccountId,
-			};
-			invoiceSettings = s;
-			// Le seuil est relu à chaque ouverture (101-9a) ; il ne part dans aucun envoi.
-			threshold = s.differenceRoundingThreshold ?? null;
-		} catch {
-			if (myOpen === openToken) {
-				designated = null;
-				invoiceSettings = null;
-				threshold = null;
-			}
-		}
+		// Story 101-9c : la lecture est partagée avec le panneau de la liste. Le seuil est relu à
+		// chaque ouverture (101-9a) ; il ne part dans aucun envoi.
+		const ctx = await loadDifferenceAccountContext();
+		if (myOpen !== openToken) return;
+		designated = ctx?.designated ?? null;
+		invoiceSettings = ctx?.settings ?? null;
+		threshold = ctx?.threshold ?? null;
 	}
 
 	/** Story 67-1b (D32) — le compte de produit des frais ; illisible : `undefined`. */
@@ -736,11 +731,9 @@
 		refusals = [...refusals, text];
 	}
 
-	/** Le compte nommé « numéro nom », ou l'identifiant s'il n'est pas dans la liste. */
+	/** Le compte nommé « numéro nom » (`accountLabelOf`, une définition avec le panneau de la 9c). */
 	function accountLabel(id: number | null | undefined): string {
-		if (id === null || id === undefined) return '—';
-		const a = accounts.find((x) => x.id === id);
-		return a ? `${a.number} ${a.name}` : `#${id}`;
+		return accountLabelOf(accounts, id);
 	}
 
 	/**
@@ -851,14 +844,16 @@
 				return i18nMsg(
 					'reconciliation-group-loss-link-failed',
 					'Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »), puis soldez le reste de { $amount } depuis la fiche de la facture.',
-					{ reason: o.reason, amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
 				);
 			case 'write-off-failed':
 				return i18nMsg(
 					'reconciliation-group-loss-failed',
 					'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-					{ reason: o.reason, amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
 				);
+			case 'amount-changed':
+				return amountChangedText(o.remaining, o.amountDue);
 		}
 	});
 
