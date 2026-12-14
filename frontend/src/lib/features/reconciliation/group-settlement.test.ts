@@ -800,4 +800,11 @@ describe('reasonWithoutFinalPeriod (revue de code P2, L1)', () => {
 		expect(reasonWithoutFinalPeriod('Version 1.2 refusée. ')).toBe('Version 1.2 refusée');
 		expect(reasonWithoutFinalPeriod('')).toBe('');
 	});
+
+	it('ne retire jamais plus d’un point, ni ne vide le motif (revue de code P3, L1)', () => {
+		expect(reasonWithoutFinalPeriod('etc..')).toBe('etc..');
+		expect(reasonWithoutFinalPeriod('...')).toBe('...');
+		expect(reasonWithoutFinalPeriod('.')).toBe('.');
+		expect(reasonWithoutFinalPeriod('refusé…')).toBe('refusé…');
+	});
 });

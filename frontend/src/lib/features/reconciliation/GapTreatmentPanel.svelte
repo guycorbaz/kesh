@@ -151,9 +151,9 @@
 	 * Revue de code P1, L2 — Échap dans le sélecteur de compte **ouvert** ne ferme que sa liste.
 	 * Relevé en capture, avant que le sélecteur ne ferme la liste : à la remontée, son
 	 * `aria-expanded` pourrait déjà dire « fermé ».
+	 * Hypothèse : le sélecteur ne fait pas `stopPropagation` sur Échap. S'il le faisait, ce drapeau
+	 * resterait vrai et avalerait le premier Échap suivant.
 	 */
-	// Hypothèse : le sélecteur ne fait pas `stopPropagation` sur Échap. S'il le faisait, ce drapeau
-	// resterait vrai et avalerait le premier Échap suivant.
 	let escapeClosesList = false;
 
 	function onKeydownCapture(e: KeyboardEvent): void {

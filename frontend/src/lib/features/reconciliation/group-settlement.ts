@@ -688,7 +688,10 @@ export function amountChangedText(remaining: string, amountDue: string): string 
  * normalisation il se doublait (« … . ») ou manquait.
  */
 export function reasonWithoutFinalPeriod(reason: string): string {
-	return reason.trimEnd().replace(/[.。]+$/u, '');
+	const t = reason.trimEnd();
+	// Un seul point, et seulement s'il clôt une phrase : « etc.. » garde « etc. », des points de
+	// suspension restent tels quels, et un motif réduit à « . » ne devient jamais vide (revue P3, L1).
+	return t.length > 1 && t.endsWith('.') && !t.endsWith('..') ? t.slice(0, -1) : t;
 }
 
 /**
