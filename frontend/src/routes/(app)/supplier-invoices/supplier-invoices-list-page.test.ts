@@ -86,9 +86,9 @@ describe('liste des factures fournisseurs', () => {
 		});
 	});
 
-	it('la case « Afficher les factures annulées » relit la liste sans filtre', async () => {
+	it('cocher « Annulée » relit la liste avec les annulées (quatre cases, aucun statut envoyé), la décocher revient au défaut', async () => {
 		const { findByTestId } = render(Page);
-		const box = (await findByTestId('supplier-invoices-show-cancelled')) as HTMLInputElement;
+		const box = (await findByTestId('supplier-invoices-status-cancelled')) as HTMLInputElement;
 		expect(box.checked).toBe(false);
 		await fireEvent.click(box);
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
@@ -119,7 +119,7 @@ describe('liste des factures fournisseurs', () => {
 	// celle de la DERNIÈRE bascule.
 	it('une réponse périmée ne remplace pas celle de la dernière bascule', async () => {
 		const { findByTestId, findAllByTestId } = render(Page);
-		const box = (await findByTestId('supplier-invoices-show-cancelled')) as HTMLInputElement;
+		const box = (await findByTestId('supplier-invoices-status-cancelled')) as HTMLInputElement;
 		await findAllByTestId('supplier-invoice-row');
 		let resolveFirst: (v: unknown) => void = () => {};
 		listMock.mockImplementationOnce(
@@ -210,18 +210,12 @@ describe('liste des factures fournisseurs — pagination et filtre (v0172, #870)
 		pageState.url = new URL(`http://localhost/supplier-invoices${search}`);
 	};
 
-	it('AC-B1 — `?status=draft` : la liste ne demande que les brouillons, le bandeau le dit, la case est masquée', async () => {
+	it('AC-B1 — `?status=draft` : la liste ne demande que les brouillons, seule la case Brouillon est cochée (99-3)', async () => {
 		at('?status=draft');
-		const { findByTestId, queryByTestId } = render(Page);
+		const { findByTestId } = render(Page);
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
 		expect(listMock.mock.calls[0][0]).toEqual({ limit: 50, offset: 0, status: ['draft'] });
-		const banner = await findByTestId('supplier-invoices-filter-banner');
-		expect(banner.textContent).toContain('« Brouillon »');
-		expect(banner.textContent).toContain('tous exercices confondus');
-		const all = await findByTestId('supplier-invoices-filter-clear');
-		// Revue de code P1 (E-5, C-v0172b-35) : « toutes » dit vrai — les annulées comprises.
-		expect(all.getAttribute('href')).toBe('/supplier-invoices?cancelled=1');
-		expect(queryByTestId('supplier-invoices-show-cancelled')).toBeNull();
+		expect(await coches(findByTestId)).toEqual({ draft: true, open: false, paid: false, cancelled: false });
 	});
 
 	// Revue de code P1 (B-4 = E-4) : une liste vide dit ce qui est vide, non « aucune
@@ -249,13 +243,12 @@ describe('liste des factures fournisseurs — pagination et filtre (v0172, #870)
 		);
 	});
 
-	it('AC-B1 — `?status=bogus` est ignoré : liste par défaut, sans bandeau', async () => {
+	it('AC-B1 — `?status=bogus` est ignoré : liste par défaut, trois cases cochées', async () => {
 		at('?status=bogus&limit=0&offset=-3');
-		const { queryByTestId, findByTestId } = render(Page);
+		const { findByTestId } = render(Page);
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
 		expect(listMock.mock.calls[0][0]).toEqual({ limit: 50, offset: 0, status: DEFAULT });
-		await findByTestId('supplier-invoices-show-cancelled');
-		expect(queryByTestId('supplier-invoices-filter-banner')).toBeNull();
+		expect(await coches(findByTestId)).toEqual({ draft: true, open: true, paid: true, cancelled: false });
 	});
 
 	it('AC-B2 — 120 factures : Précédent désactivé, Suivant demande offset 50 et réécrit l’adresse (statut gardé), page 3 sans Suivant (MB1)', async () => {
@@ -306,31 +299,42 @@ describe('liste des factures fournisseurs — pagination et filtre (v0172, #870)
 		await findByTestId('supplier-invoices-count');
 	});
 
-	it('AC-B2 — basculer la case ou retirer le filtre remet `offset` à 0', async () => {
+	it('AC-B2 — basculer une case remet `offset` à 0 (M9)', async () => {
 		serveur(120);
 		at('?offset=50');
 		const { findByTestId } = render(Page);
-		const box = (await findByTestId('supplier-invoices-show-cancelled')) as HTMLInputElement;
+		const box = (await findByTestId('supplier-invoices-status-cancelled')) as HTMLInputElement;
 		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 50, status: DEFAULT }));
 		await fireEvent.click(box);
 		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 0 }));
 		expect(pageState.url.searchParams.get('offset')).toBeNull();
 	});
 
-	it('AC-B2 bis — la case : `?cancelled=1`, Suivant le garde, retour arrière la décoche', async () => {
+	it('AC-B2 bis — la case Annulée : quatre statuts à l’adresse, Suivant les garde, retour arrière la décoche', async () => {
 		serveur(120);
 		const { findByTestId } = render(Page);
-		const box = (await findByTestId('supplier-invoices-show-cancelled')) as HTMLInputElement;
+		const box = (await findByTestId('supplier-invoices-status-cancelled')) as HTMLInputElement;
 		await fireEvent.click(box);
 		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 0 }));
-		expect(pageState.url.search).toBe('?cancelled=1');
+		expect(pageState.url.search).toBe('?status=draft,open,paid,cancelled');
 		expect(pageState.url.pathname).toBe('/supplier-invoices');
 		await fireEvent.click(await findByTestId('supplier-invoices-next'));
 		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 50 }));
-		expect(pageState.url.searchParams.get('cancelled')).toBe('1');
+		expect(pageState.url.searchParams.get('status')).toBe('draft,open,paid,cancelled');
 		at('');
 		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 0, status: DEFAULT }));
 		await waitFor(() => expect(box.checked).toBe(false));
+	});
+
+	it('de `?cancelled=1`, décocher Annulée écrit l’adresse nue, sans `cancelled` (M13)', async () => {
+		serveur(120);
+		at('?cancelled=1');
+		const { findByTestId } = render(Page);
+		const box = (await findByTestId('supplier-invoices-status-cancelled')) as HTMLInputElement;
+		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 0 }));
+		await fireEvent.click(box);
+		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 0, status: DEFAULT }));
+		expect(pageState.url.search).toBe('');
 	});
 
 	it('une seule facture : « 1 facture », au singulier', async () => {
@@ -446,6 +450,283 @@ describe('liste des factures fournisseurs — le numéro interne (33-1b, #926)',
 			rappel({ to: { url: new URL('http://localhost/supplier-invoices?sort=internalNumber') } });
 		}
 		await waitFor(() => expect(pageState.url.searchParams.get('q')).toBe('Dupont'));
+	});
+});
+
+/** L'état coché des quatre cases du filtre de statut. */
+async function coches(
+	findByTestId: (id: string) => Promise<HTMLElement>,
+): Promise<Record<string, boolean>> {
+	const out: Record<string, boolean> = {};
+	for (const s of ['draft', 'open', 'paid', 'cancelled']) {
+		out[s] = ((await findByTestId(`supplier-invoices-status-${s}`)) as HTMLInputElement).checked;
+	}
+	return out;
+}
+
+// Story 99-3 (#1584) — le filtre de statut à cases à cocher.
+describe('liste des factures fournisseurs — le filtre de statut (99-3, #1584)', () => {
+	const lastQuery = () => listMock.mock.calls[listMock.mock.calls.length - 1][0];
+	const at = (search: string) => {
+		pageState.url = new URL(`http://localhost/supplier-invoices${search}`);
+	};
+	const DEFAULT = ['draft', 'open', 'paid'];
+	const vide = () => listMock.mockImplementation(async () => ({ items: [], total: 0, offset: 0, limit: 50 }));
+
+	it('AC1 — un fieldset nommé par sa légende, quatre cases natives dans l’ordre, chacune dans un label', async () => {
+		const { findByTestId, getByRole } = render(Page);
+		const groupe = await findByTestId('supplier-invoices-status-filter');
+		expect(groupe.tagName).toBe('FIELDSET');
+		expect(groupe.querySelector('legend')?.textContent?.trim()).toBe('Statut');
+		expect(getByRole('group', { name: 'Statut' })).toBe(groupe);
+		const boites = [...groupe.querySelectorAll('input[type=checkbox]')] as HTMLInputElement[];
+		expect(boites.map((b) => b.dataset.testid)).toEqual([
+			'supplier-invoices-status-draft',
+			'supplier-invoices-status-open',
+			'supplier-invoices-status-paid',
+			'supplier-invoices-status-cancelled',
+		]);
+		expect(boites.map((b) => b.closest('label')?.textContent?.trim())).toEqual([
+			'Brouillon',
+			'Validée',
+			'Payée',
+			'Annulée',
+		]);
+	});
+
+	it('AC1 — le contrôle est là pendant le chargement, en erreur et sur liste vide, et le même nœud après un geste (M10)', async () => {
+		let fin: (v: unknown) => void = () => {};
+		listMock.mockImplementationOnce(() => new Promise((r) => (fin = r)));
+		const { findByTestId, queryByTestId, getByText } = render(Page);
+		const noeud = await findByTestId('supplier-invoices-status-filter');
+		expect(getByText('Chargement…')).toBeTruthy(); // sonde positive : l'état de chargement est bien là
+		fin({ items: [], total: 0, offset: 0, limit: 50 });
+		await findByTestId('supplier-invoices-empty');
+		expect(queryByTestId('supplier-invoices-status-filter')).toBe(noeud);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-paid'));
+		await waitFor(() => expect(lastQuery().status).toEqual(['draft', 'open']));
+		expect(queryByTestId('supplier-invoices-status-filter')).toBe(noeud);
+	});
+
+	it('AC1 — le contrôle est là en erreur (M10)', async () => {
+		listMock.mockImplementation(async () => {
+			throw { code: 'INTERNAL_ERROR', status: 500, message: 'Erreur du serveur' };
+		});
+		const { findByText, queryByTestId } = render(Page);
+		await findByText('Erreur du serveur'); // sonde positive : l'erreur est affichée
+		expect(queryByTestId('supplier-invoices-status-filter')).not.toBeNull();
+	});
+
+	it('AC2 — adresse nue : trois cases cochées, Annulée non, pas de lien de réinitialisation', async () => {
+		const { findByTestId, queryByTestId } = render(Page);
+		expect(await coches(findByTestId)).toEqual({ draft: true, open: true, paid: true, cancelled: false });
+		expect(queryByTestId('supplier-invoices-status-reset')).toBeNull();
+	});
+
+	it('AC3 — du défaut, décocher Payée écrit `?status=draft,open` ; cocher Annulée en plus, `draft,open,cancelled` (M2)', async () => {
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-paid'));
+		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 0, status: ['draft', 'open'] }));
+		expect(pageState.url.search).toBe('?status=draft,open');
+		await fireEvent.click(await findByTestId('supplier-invoices-status-cancelled'));
+		await waitFor(() =>
+			expect(lastQuery()).toEqual({ limit: 50, offset: 0, status: ['draft', 'open', 'cancelled'] }),
+		);
+		expect(pageState.url.search).toBe('?status=draft,open,cancelled');
+	});
+
+	it('AC3 — l’ordre d’écriture est canonique quel que soit l’ordre des clics (M2)', async () => {
+		at('?status=open');
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-cancelled'));
+		await waitFor(() => expect(pageState.url.search).toBe('?status=open,cancelled'));
+		await fireEvent.click(await findByTestId('supplier-invoices-status-draft'));
+		await waitFor(() => expect(pageState.url.search).toBe('?status=draft,open,cancelled'));
+	});
+
+	it('AC4 — revenir à la sélection du défaut s’écrit sans paramètre (M3)', async () => {
+		at('?status=draft,open');
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-paid'));
+		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 0, status: DEFAULT }));
+		expect(pageState.url.search).toBe('');
+	});
+
+	it('AC5 — la dernière case cochée est désactivée, sans navigation au clic ; une autre la réactive (M6)', async () => {
+		at('?status=paid');
+		const { findByTestId, getByRole } = render(Page);
+		const paid = (await findByTestId('supplier-invoices-status-paid')) as HTMLInputElement;
+		expect(paid.disabled).toBe(true);
+		expect(getByRole('checkbox', { name: 'Payée', checked: true })).toBe(paid);
+		vi.mocked(goto).mockClear();
+		listMock.mockClear();
+		await fireEvent.click(paid);
+		expect(goto).not.toHaveBeenCalled();
+		expect(listMock).not.toHaveBeenCalled();
+		// La case garde son état : le clic forcé de jsdom l'a décochée, `toggle` la restaure.
+		expect(paid.checked).toBe(true);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-open'));
+		await waitFor(() => expect((paid as HTMLInputElement).disabled).toBe(false));
+	});
+
+	// La lecture de l'adresse : une requête attendue par cas, jamais un `status` vide ni inconnu.
+	const LECTURES: [string, string[] | undefined][] = [
+		['?status=draft', ['draft']],
+		['?status=draft,open', ['draft', 'open']],
+		['?status=paid,%20draft,draft', ['draft', 'paid']],
+		['?status=open,bogus', ['open']],
+		['?status=bogus', DEFAULT],
+		['?status=', DEFAULT],
+		['?status=,', DEFAULT],
+		['?status=draft&status=open', ['draft']],
+		['?status=DRAFT', DEFAULT],
+		['?status=bogus&cancelled=1', undefined],
+		['?cancelled=1', undefined],
+		['?status=draft&cancelled=1', ['draft']],
+	];
+	for (const [adresse, statuts] of LECTURES) {
+		it(`AC6 — ${adresse} : requête ${statuts ? statuts.join(',') : 'sans statut'} (M1, M7, M8)`, async () => {
+			at(adresse);
+			render(Page);
+			await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+			expect(listMock.mock.calls[0][0]).toEqual({
+				limit: 50,
+				offset: 0,
+				...(statuts ? { status: statuts } : {}),
+			});
+			for (const [q] of listMock.mock.calls) {
+				if ('status' in q) {
+					expect(q.status.length).toBeGreaterThan(0);
+					for (const v of q.status) expect(['draft', 'open', 'paid', 'cancelled']).toContain(v);
+				}
+			}
+		});
+	}
+
+	it('AC7 — ni bandeau, ni case autonome ; le contrôle est là (sonde positive)', async () => {
+		at('?status=draft');
+		const { findByTestId, queryByTestId } = render(Page);
+		await findByTestId('supplier-invoices-status-filter');
+		expect(queryByTestId('supplier-invoices-filter-banner')).toBeNull();
+		expect(queryByTestId('supplier-invoices-filter-clear')).toBeNull();
+		expect(queryByTestId('supplier-invoices-show-cancelled')).toBeNull();
+	});
+
+	it('AC8 — le lien « Statuts par défaut » : visible hors défaut, retire statut et cancelled, remet offset à 0, garde q, sort, order (M11)', async () => {
+		at('?status=draft,open&offset=50&q=FF&sort=internalNumber&order=desc&limit=20');
+		const { findByTestId, queryByTestId } = render(Page);
+		const lien = await findByTestId('supplier-invoices-status-reset');
+		await fireEvent.click(lien);
+		await waitFor(() => expect(queryByTestId('supplier-invoices-status-reset')).toBeNull());
+		const p = pageState.url.searchParams;
+		expect([p.get('status'), p.get('cancelled'), p.get('offset')]).toEqual([null, null, null]);
+		expect([p.get('q'), p.get('sort'), p.get('order'), p.get('limit')]).toEqual(['FF', 'internalNumber', 'desc', '20']);
+	});
+
+	it('AC8 — le href du lien porte q, sort, order, limit ; ni status, ni cancelled, ni offset', async () => {
+		at('?status=draft,open&cancelled=1&offset=50&q=FF&sort=internalNumber&order=desc&limit=20');
+		const { findByTestId } = render(Page);
+		const lien = await findByTestId('supplier-invoices-status-reset');
+		expect(lien.getAttribute('href')).toBe('/supplier-invoices?q=FF&sort=internalNumber&order=desc&limit=20');
+	});
+
+	it('AC8 — Ctrl, Méta, Maj, Alt ou le bouton du milieu laissent le navigateur faire ; le clic simple navigue', async () => {
+		at('?status=draft');
+		const { findByTestId } = render(Page);
+		const lien = await findByTestId('supplier-invoices-status-reset');
+		vi.mocked(goto).mockClear();
+		for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+			const evt = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+			lien.dispatchEvent(evt);
+			expect(evt.defaultPrevented, JSON.stringify(init)).toBe(false);
+		}
+		expect(goto).not.toHaveBeenCalled();
+		const simple = new MouseEvent('click', { bubbles: true, cancelable: true });
+		lien.dispatchEvent(simple);
+		expect(simple.defaultPrevented).toBe(true);
+		expect(goto).toHaveBeenCalledTimes(1);
+	});
+
+	it('L8 — le lien activé disparaît : le focus passe au contrôle', async () => {
+		at('?status=draft');
+		const { findByTestId, queryByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-reset'));
+		await waitFor(() => expect(queryByTestId('supplier-invoices-status-reset')).toBeNull());
+		expect(document.activeElement).toBe(await findByTestId('supplier-invoices-status-filter'));
+	});
+
+	it('AC8 — le lien est aussi là pour les quatre cases cochées', async () => {
+		at('?cancelled=1');
+		const { findByTestId } = render(Page);
+		expect(await findByTestId('supplier-invoices-status-reset')).toBeTruthy();
+	});
+
+	it('AC10 — un geste garde `q`, `sort`, `order`, `limit` (M9)', async () => {
+		at('?offset=50&q=FF&sort=internalNumber&order=desc&limit=20');
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-paid'));
+		await waitFor(() => expect(pageState.url.searchParams.get('status')).toBe('draft,open'));
+		const p = pageState.url.searchParams;
+		expect([p.get('offset'), p.get('q'), p.get('sort'), p.get('order'), p.get('limit')]).toEqual([
+			null,
+			'FF',
+			'internalNumber',
+			'desc',
+			'20',
+		]);
+	});
+
+	it('AC10 — `?status=draft&offset=500` pour 120 factures ramène à la dernière page en gardant `status`', async () => {
+		listMock.mockImplementation(async (q: { limit: number; offset: number }) => ({
+			items: Array.from({ length: Math.max(0, Math.min(q.limit, 120 - q.offset)) }, (_, i) =>
+				item({ id: q.offset + i + 1 }),
+			),
+			total: 120,
+			offset: q.offset,
+			limit: q.limit,
+		}));
+		at('?status=draft&offset=500');
+		render(Page);
+		await waitFor(() => expect(lastQuery()).toEqual({ limit: 50, offset: 100, status: ['draft'] }));
+		expect(pageState.url.searchParams.get('status')).toBe('draft');
+	});
+
+	it('AC10 — deux clics avant la navigation : chaque case égale la dernière requête partie (M14)', async () => {
+		const { findByTestId } = render(Page);
+		const paid = (await findByTestId('supplier-invoices-status-paid')) as HTMLInputElement;
+		const open = (await findByTestId('supplier-invoices-status-open')) as HTMLInputElement;
+		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+		await fireEvent.click(paid);
+		await fireEvent.click(open);
+		await new Promise((r) => setTimeout(r, 50));
+		await waitFor(() => expect(listMock.mock.calls.length).toBeGreaterThanOrEqual(2));
+		const dernier = lastQuery().status ?? ['draft', 'open', 'paid', 'cancelled'];
+		const etat = await coches(findByTestId);
+		for (const s of ['draft', 'open', 'paid', 'cancelled']) expect(etat[s]).toBe(dernier.includes(s));
+	});
+
+	it('AC11 — liste vide, une branche par sélection : recherche, défaut, quatre, un seul statut, plusieurs (M12)', async () => {
+		vide();
+		const { findByTestId } = render(Page);
+		const texte = async () => (await findByTestId('supplier-invoices-empty')).textContent?.trim();
+		const MSG = {
+			recherche: 'Aucune facture ne correspond à « FF ».',
+			defaut: 'Aucune facture fournisseur à afficher : les factures annulées sont masquées.',
+			quatre: 'Aucune facture fournisseur enregistrée.',
+			un: 'Aucune facture « Payée ».',
+			plusieurs: 'Aucune facture ne correspond aux statuts choisis.',
+		};
+		const cas: [string, string][] = [
+			['?q=FF', MSG.recherche],
+			['', MSG.defaut],
+			['?status=draft,open,paid,cancelled', MSG.quatre],
+			['?status=paid', MSG.un],
+			['?status=draft,cancelled', MSG.plusieurs],
+		];
+		for (const [adresse, attendu] of cas) {
+			at(adresse);
+			await waitFor(async () => expect(await texte()).toBe(attendu));
+		}
 	});
 });
 
@@ -573,5 +854,56 @@ describe('liste des factures fournisseurs — le gabarit de page (98-3, #1973)',
 		expect(vide.textContent).toBe(
 			'Aucune facture fournisseur à afficher : les factures annulées sont masquées.',
 		);
+	});
+});
+
+// Story 98-4 (#1974, #1976) — le tableau commun, et une ligne qui s'ouvre au clavier.
+describe('liste des factures fournisseurs — le tableau commun (98-4)', () => {
+	const liste = (items: SupplierInvoiceListItemResponse[]) =>
+		listMock.mockImplementation(async () => ({ items, total: items.length, offset: 0, limit: 50 }));
+
+	it('AC1 — chaque en-tête porte scope="col" ; la colonne Actions est la dernière', async () => {
+		const { container, findByTestId } = render(Page);
+		await findByTestId('supplier-invoices-table');
+		const th = [...container.querySelectorAll('th')];
+		expect(th.map((e) => e.getAttribute('scope'))).toEqual(Array(8).fill('col'));
+		expect(th[7].textContent?.trim()).toBe('Actions');
+	});
+
+	it('AC6 — chaque ligne porte un lien nommé par le numéro interne, sinon celui du fournisseur, sinon son nom', async () => {
+		liste([
+			item({ id: 11, internalNumber: 'FF-2026-001', supplierInvoiceNumber: 'ABC' }),
+			item({ id: 12, status: 'draft', internalNumber: null, supplierInvoiceNumber: 'ABC' }),
+			item({ id: 13, status: 'draft', internalNumber: null, supplierInvoiceNumber: null }),
+		]);
+		const { findAllByTestId } = render(Page);
+		const liens = await findAllByTestId('supplier-invoice-open');
+		expect(liens.map((l) => [l.tagName, l.getAttribute('href'), l.getAttribute('aria-label')])).toEqual([
+			['A', '/supplier-invoices/11', 'Voir la facture FF-2026-001'],
+			['A', '/supplier-invoices/12', 'Voir la facture ABC'],
+			['A', '/supplier-invoices/13', 'Voir la facture Dubarde SA'],
+		]);
+	});
+
+	it('AC7 — un clic sur une cellule ouvre la facture, une fois ; un clic sur le lien ou son icône n’appelle pas la ligne', async () => {
+		liste([item({ id: 11 })]);
+		const { findByTestId, getByTestId } = render(Page);
+		const lien = await findByTestId('supplier-invoice-open');
+		// jsdom ne suit pas les liens ; on lui évite de le dire.
+		lien.addEventListener('click', (e) => e.preventDefault());
+		await fireEvent.click(lien);
+		await fireEvent.click(lien, { ctrlKey: true });
+		await fireEvent.click(lien.querySelector('svg') as SVGElement);
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.click(getByTestId('supplier-invoice-row-date'));
+		expect(vi.mocked(goto).mock.calls).toEqual([['/supplier-invoices/11']]);
+	});
+
+	it('C-7 — les numéros sont dans la police du texte, en chiffres de même largeur', async () => {
+		const { findAllByTestId, container } = render(Page);
+		for (const id of ['supplier-invoice-row-internal-number', 'supplier-invoice-row-supplier-number']) {
+			for (const c of await findAllByTestId(id)) expect([...c.classList]).toContain('tabular-nums');
+		}
+		expect(container.querySelector('.font-mono')).toBeNull();
 	});
 });

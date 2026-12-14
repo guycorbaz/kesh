@@ -11,21 +11,26 @@
 	 * - le statut s'affiche en **pastille** (`StatusBadge`, Story 98-1) — « Brouillon »,
 	 *   « Validée » (l'état stocké `open`, décision Q4), « Payée », « Annulée » ;
 	 * - les factures **annulées** sont masquées par défaut (C-v017-4-14, C-v017-4-21) : la
-	 *   liste demande `?status=draft,open,paid` ; la case « Afficher les factures
-	 *   annulées » la relit sans filtre. Leur écriture d'achat et sa contre-passation
+	 *   liste demande `?status=draft,open,paid`. Leur écriture d'achat et sa contre-passation
 	 *   restent au journal (limite L6) ;
 	 * - le TTC s'affiche aux **décimales exactes** (`formatExactAmount`, #831) : un total
 	 *   sous le centime ne s'arrondit plus à deux décimales.
 	 *
 	 * Story v0172-correctifs (#870, C-v0172b-7, C-v0172b-26) — la liste **se pagine** (50 par
 	 * page, *Précédent* / *Suivant*, le total) et **se filtre par statut depuis l'adresse** :
-	 * `?status=` (une valeur parmi `draft`, `open`, `paid`, `cancelled`), `?cancelled=1` (la
-	 * case), `?offset=`, `?limit=` (borné à [1, 200], comme le serveur). L'adresse est la
-	 * **source de vérité**, lue de façon réactive (`page.url`, `$derived`) : un lien vers
-	 * `/supplier-invoices` depuis la page filtrée, ou le retour arrière, relit la liste. Les
-	 * gestes (boutons, case) **naviguent**, ils ne posent pas d'état local. Le filtre ne porte
-	 * que sur le statut : depuis le contrôle de clôture K8, la liste montre les brouillons de
-	 * tous les exercices.
+	 * `?status=` (une ou plusieurs valeurs parmi `draft`, `open`, `paid`, `cancelled`, séparées par
+	 * des virgules), `?cancelled=1` (ancien lien : les quatre statuts), `?offset=`, `?limit=`
+	 * (borné à [1, 200], comme le serveur). L'adresse est la **source de vérité**, lue de façon
+	 * réactive (`page.url`, `$derived`) : un lien vers `/supplier-invoices` depuis la page filtrée,
+	 * ou le retour arrière, relit la liste. Les gestes (boutons, cases) **naviguent**, ils ne posent
+	 * pas d'état local. Le filtre ne porte que sur le statut : depuis le contrôle de clôture K8, la
+	 * liste montre les brouillons de tous les exercices.
+	 *
+	 * Story 99-3 (#1584) — le statut se choisit à l'écran par **quatre cases à cocher** (Brouillon,
+	 * Validée, Payée, Annulée), plusieurs à la fois (l'un ou l'autre) ; la lecture, l'écriture
+	 * canonique et la bascule sont des fonctions pures (`supplier-invoice-status-filter.ts`). La
+	 * dernière case cochée est désactivée ; le lien « Statuts par défaut » (hors défaut)
+	 * réinitialise. Le contrôle remplace la case « Afficher les factures annulées » et le bandeau.
 	 *
 	 * Story 33-1b (#926) — deux colonnes, **N° interne** (triable) et **N° fournisseur** ;
 	 * `?sort=internalNumber`, `?order=asc|desc` et `?q=` (numéro interne, numéro et nom du
@@ -43,8 +48,20 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Plus } from '@lucide/svelte';
+	import { IconLink } from '$lib/components/ui/icon-link';
+	import * as Table from '$lib/components/ui/table';
+	import { Eye, Plus } from '@lucide/svelte';
 	import { supplierInvoiceStatusLabel } from '$lib/features/supplier-invoices/supplier-invoice-helpers';
+	import {
+		STATUSES,
+		isDefaultSelection,
+		isEverySelection,
+		isLastChecked,
+		parseStatusFilter,
+		statusFilterParam,
+		statusesToRequest,
+		toggleStatus,
+	} from '$lib/features/supplier-invoices/supplier-invoice-status-filter';
 	import { supplierInvoiceStatusTone } from '$lib/features/supplier-invoices/supplier-invoice-status-tone';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -53,12 +70,9 @@
 		SupplierInvoiceStatus,
 	} from '$lib/features/supplier-invoices/supplier-invoices.types';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
-	/** Les statuts listés par défaut : tout, sauf les annulées. */
-	const WITHOUT_CANCELLED: SupplierInvoiceStatus[] = ['draft', 'open', 'paid'];
-	/** Les valeurs admises de `?status=` ; toute autre est ignorée, jamais envoyée. */
-	const STATUSES: readonly SupplierInvoiceStatus[] = ['draft', 'open', 'paid', 'cancelled'];
 	/** Taille de page par défaut et bornes de `?limit=` — celles du serveur. */
 	const DEFAULT_LIMIT = 50;
 	const MAX_LIMIT = 200;
@@ -70,14 +84,14 @@
 		return Number.isSafeInteger(n) ? n : null;
 	}
 
-	const statusFilter = $derived.by((): SupplierInvoiceStatus | null => {
-		const raw = page.url.searchParams.get('status');
-		return STATUSES.find((s) => s === raw) ?? null;
-	});
-	/** La case « annulées » : ignorée quand un statut est imposé. */
-	const showCancelled = $derived(
-		statusFilter === null && page.url.searchParams.get('cancelled') === '1',
+	/** Les statuts cochés, lus de l'adresse (`?status=`, ancien `?cancelled=1`) ; le défaut sans l'un ni l'autre. */
+	const selected = $derived(
+		parseStatusFilter(
+			page.url.searchParams.get('status'),
+			page.url.searchParams.get('cancelled'),
+		),
 	);
+	const isDefault = $derived(isDefaultSelection(selected));
 	const offset = $derived(intParam(page.url.searchParams.get('offset')) ?? 0);
 	const limit = $derived.by(() => {
 		const n = intParam(page.url.searchParams.get('limit'));
@@ -130,10 +144,31 @@
 		navigate({ sort: 'internalNumber', order: next, offset: null });
 	}
 
+	/**
+	 * Story 98-4 (#1976) — toute la ligne s'ouvre à la souris ; au clavier, par son lien « Voir ». Un clic
+	 * sur ce lien lui appartient : sinon Ctrl+clic ouvrirait un onglet ET quitterait la liste.
+	 */
+	function openFromRow(e: MouseEvent, id: number): void {
+		if (e.target instanceof Element && e.target.closest('a, button')) return;
+		void goto(`/supplier-invoices/${id}`);
+	}
+
 	let items = $state<SupplierInvoiceListItemResponse[]>([]);
 	let total = $state(0);
 	let loading = $state(true);
 	let errorMsg = $state('');
+
+	/** L'adresse de la liste avec les paramètres `changes` appliqués à l'adresse courante (`null` retire le paramètre). */
+	function hrefWith(changes: Record<string, string | null>): string {
+		const params = new URLSearchParams(page.url.searchParams);
+		for (const [k, v] of Object.entries(changes)) {
+			if (v === null || (k === 'offset' && v === '0')) params.delete(k);
+			else params.set(k, v);
+		}
+		// Les virgules du filtre de statut restent lisibles : `?status=draft,open`.
+		const qs = params.toString().replace(/%2C/gi, ',');
+		return `/supplier-invoices${qs ? `?${qs}` : ''}`;
+	}
 
 	/**
 	 * Navigue vers la liste avec les paramètres `changes` appliqués à l'adresse courante
@@ -143,13 +178,7 @@
 		changes: Record<string, string | null>,
 		opts: { replaceState?: boolean } = {},
 	): void {
-		const params = new URLSearchParams(page.url.searchParams);
-		for (const [k, v] of Object.entries(changes)) {
-			if (v === null || (k === 'offset' && v === '0')) params.delete(k);
-			else params.set(k, v);
-		}
-		const qs = params.toString();
-		void goto(`/supplier-invoices${qs ? `?${qs}` : ''}`, {
+		void goto(hrefWith(changes), {
 			keepFocus: true,
 			noScroll: true,
 			replaceState: opts.replaceState ?? false,
@@ -160,16 +189,52 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
 
+	/** Les quatre cases du filtre, pour lire ce que l'utilisateur vient de cocher. */
+	let filterGroup: HTMLFieldSetElement | undefined;
+	const boxes: Partial<Record<SupplierInvoiceStatus, HTMLInputElement>> = {};
+
 	/**
-	 * Revue P1 (B-4 = E-8) — le jeton de la dernière lecture : deux bascules rapprochées de
-	 * la case lancent deux lectures ; seule la réponse de la plus récente s'affiche, sans
-	 * quoi la case pourrait dire « masquées » au-dessus d'une liste qui les montre.
+	 * Une case du filtre : écrit `status` (la sélection canonique, rien pour le défaut) et retire
+	 * `cancelled`. La sélection de départ est celle que **les cases montrent** (la case cliquée
+	 * remise dans son état d'avant), non celle de l'adresse : deux clics avant la navigation
+	 * s'additionnent au lieu de s'écraser, et les cases disent la même chose que l'adresse.
+	 */
+	function toggle(status: SupplierInvoiceStatus, box: HTMLInputElement): void {
+		const before = STATUSES.filter((s) => (s === status ? !box.checked : boxes[s]?.checked));
+		const next = toggleStatus(before, status);
+		if (next.length === before.length) {
+			// Refus (dernière case cochée, clic forcé) : la case garde son état.
+			box.checked = before.includes(status);
+			return;
+		}
+		navigate({ status: statusFilterParam(next), cancelled: null, offset: null });
+	}
+
+	/** « Statuts par défaut » : ni `status`, ni `cancelled`, ni `offset` ; `q`, `sort`, `order`, `limit` gardés. */
+	const RESET_CHANGES = { status: null, cancelled: null, offset: null };
+	const resetHref = $derived(hrefWith(RESET_CHANGES));
+
+	/**
+	 * Le clic simple navigue sans recharger ; avec Ctrl, Méta, Maj, Alt ou le bouton du milieu, le
+	 * navigateur garde son geste (nouvel onglet). Le lien disparaît une fois activé : le focus passe
+	 * au contrôle (`fieldset`), pour ne pas retomber en tête de page.
+	 */
+	function resetStatuses(e: MouseEvent): void {
+		if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		filterGroup?.focus();
+		navigate(RESET_CHANGES);
+	}
+
+	/**
+	 * Revue P1 (B-4 = E-8) — le jeton de la dernière lecture : deux bascules rapprochées des
+	 * cases lancent deux lectures ; seule la réponse de la plus récente s'affiche, sans
+	 * quoi les cases pourraient dire « masquées » au-dessus d'une liste qui les montre.
 	 */
 	let requestSeq = 0;
 
 	async function load(
-		filter: SupplierInvoiceStatus | null,
-		cancelled: boolean,
+		statuses: SupplierInvoiceStatus[] | undefined,
 		off: number,
 		lim: number,
 		q: string,
@@ -182,11 +247,7 @@
 			const res = await listSupplierInvoices({
 				limit: lim,
 				offset: off,
-				...(filter
-					? { status: [filter] }
-					: cancelled
-						? {}
-						: { status: WITHOUT_CANCELLED }),
+				...(statuses ? { status: statuses } : {}),
 				...(q ? { q } : {}),
 				...(sorted ? { sort: 'internalNumber' as const, order } : {}),
 			});
@@ -212,7 +273,7 @@
 
 	// L'adresse change (geste, lien, retour arrière) : la liste se relit.
 	$effect(() => {
-		void load(statusFilter, showCancelled, offset, limit, searchTerm, sortedByNumber, sortOrder);
+		void load(statusesToRequest(selected), offset, limit, searchTerm, sortedByNumber, sortOrder);
 	});
 </script>
 
@@ -231,35 +292,39 @@
 	{/snippet}
 </PageHeader>
 
-{#if statusFilter}
-	<div
-		class="mb-4 flex flex-wrap items-center gap-3 rounded border border-border bg-surface-alt px-3 py-2 text-sm"
-		data-testid="supplier-invoices-filter-banner"
-	>
-		<span>
-			{i18nMsg(
-				'supplier-invoices-filter-status',
-				'Seules les factures « { $status } » sont affichées, tous exercices confondus.',
-				{ status: supplierInvoiceStatusLabel(statusFilter) },
-			)}
-		</span>
-		<!-- Revue de code P1 (E-5, C-v0172b-35) : « toutes » comprend les annulées. -->
-		<a class="text-primary underline" href="/supplier-invoices?cancelled=1" data-testid="supplier-invoices-filter-clear">
-			{i18nMsg('supplier-invoices-filter-show-all', 'Afficher toutes les factures')}
+<fieldset
+	bind:this={filterGroup}
+	tabindex="-1"
+	class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
+	data-testid="supplier-invoices-status-filter"
+>
+	<legend class="float-left mr-4 font-medium">
+		{i18nMsg('supplier-invoices-status-filter-legend', 'Statut')}
+	</legend>
+	{#each STATUSES as status (status)}
+		<label class="flex items-center gap-2">
+			<input
+				type="checkbox"
+				data-testid={`supplier-invoices-status-${status}`}
+				checked={selected.includes(status)}
+				disabled={selected.includes(status) && isLastChecked(selected)}
+				bind:this={boxes[status]}
+				onchange={(e) => toggle(status, e.currentTarget)}
+			/>
+			{supplierInvoiceStatusLabel(status)}
+		</label>
+	{/each}
+	{#if !isDefault}
+		<a
+			class={LINK_CLASS}
+			href={resetHref}
+			data-testid="supplier-invoices-status-reset"
+			onclick={resetStatuses}
+		>
+			{i18nMsg('supplier-invoices-status-reset', 'Statuts par défaut')}
 		</a>
-	</div>
-{:else}
-	<label class="mb-4 flex items-center gap-2 text-sm">
-		<input
-			type="checkbox"
-			data-testid="supplier-invoices-show-cancelled"
-			checked={showCancelled}
-			onchange={(e) =>
-				navigate({ cancelled: e.currentTarget.checked ? '1' : null, offset: null })}
-		/>
-		{i18nMsg('supplier-invoices-show-cancelled', 'Afficher les factures annulées')}
-	</label>
-{/if}
+	{/if}
+</fieldset>
 
 <label class="mb-4 block max-w-md text-sm">
 	<span class="mb-1 block">
@@ -287,79 +352,91 @@
 			{i18nMsg('supplier-invoices-empty-search', 'Aucune facture ne correspond à « { $term } ».', {
 				term: searchTerm,
 			})}
-		{:else if statusFilter}
-			{i18nMsg('supplier-invoices-empty-filtered', 'Aucune facture « { $status } ».', {
-				status: supplierInvoiceStatusLabel(statusFilter),
-			})}
-		{:else if !showCancelled}
+		{:else if isDefault}
 			{i18nMsg(
 				'supplier-invoices-empty-active',
 				'Aucune facture fournisseur à afficher : les factures annulées sont masquées.',
 			)}
-		{:else}
+		{:else if isEverySelection(selected)}
 			{i18nMsg('supplier-invoices-empty', 'Aucune facture fournisseur enregistrée.')}
+		{:else if selected.length === 1}
+			{i18nMsg('supplier-invoices-empty-filtered', 'Aucune facture « { $status } ».', {
+				status: supplierInvoiceStatusLabel(selected[0]),
+			})}
+		{:else}
+			{i18nMsg(
+				'supplier-invoices-empty-filtered-several',
+				'Aucune facture ne correspond aux statuts choisis.',
+			)}
 		{/if}
 	</EmptyState>
 {:else}
-	<table class="w-full border-collapse text-sm" data-testid="supplier-invoices-table">
-		<thead>
-			<tr class="border-b text-left text-text-muted">
-				<th
-					class="py-2"
-					aria-sort={sortedByNumber ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+	<Table.Root data-testid="supplier-invoices-table">
+		<Table.Header>
+			<Table.Row>
+				<Table.SortHead
+					direction={sortedByNumber ? sortOrder : null}
+					onsort={toggleNumberSort}
+					data-testid="supplier-invoices-sort-internal-number"
 				>
-					<button
-						type="button"
-						class="underline-offset-2 hover:underline"
-						data-testid="supplier-invoices-sort-internal-number"
-						onclick={toggleNumberSort}
-					>
-						{i18nMsg('supplier-invoices-col-internal-number', 'N° interne')}
-						{#if sortedByNumber}<span aria-hidden="true">{sortOrder === 'asc' ? '▲' : '▼'}</span>{/if}
-					</button>
-				</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-number', 'N° fournisseur')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-supplier', 'Fournisseur')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-date', 'Date')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-due', 'Échéance')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-status', 'Statut')}</th>
-				<th class="py-2 text-right">{i18nMsg('supplier-invoices-col-total', 'TTC')}</th>
-			</tr>
-		</thead>
-		<tbody>
+					{i18nMsg('supplier-invoices-col-internal-number', 'N° interne')}
+				</Table.SortHead>
+				<Table.Head>{i18nMsg('supplier-invoices-col-number', 'N° fournisseur')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-supplier', 'Fournisseur')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-date', 'Date')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-due', 'Échéance')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-status', 'Statut')}</Table.Head>
+				<Table.Head class="text-right">{i18nMsg('supplier-invoices-col-total', 'TTC')}</Table.Head>
+				<Table.Head class="text-right">{i18nMsg('supplier-invoices-col-actions', 'Actions')}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each items as inv (inv.id)}
-				<tr
-					class="cursor-pointer border-b hover:bg-surface-hover"
+				<Table.Row
+					class="cursor-pointer"
 					data-testid="supplier-invoice-row"
-					onclick={() => goto(`/supplier-invoices/${inv.id}`)}
+					onclick={(e: MouseEvent) => openFromRow(e, inv.id)}
 				>
-					<td class="py-2 font-mono" data-testid="supplier-invoice-row-internal-number"
-						>{inv.internalNumber ?? '—'}</td
+					<Table.Cell class="tabular-nums" data-testid="supplier-invoice-row-internal-number"
+						>{inv.internalNumber ?? '—'}</Table.Cell
 					>
-					<td class="py-2 font-mono" data-testid="supplier-invoice-row-supplier-number"
-						>{inv.supplierInvoiceNumber ?? '—'}</td
+					<Table.Cell class="whitespace-normal tabular-nums" data-testid="supplier-invoice-row-supplier-number"
+						>{inv.supplierInvoiceNumber ?? '—'}</Table.Cell
 					>
-					<td class="py-2">{inv.contactName}</td>
+					<Table.Cell class="whitespace-normal">{inv.contactName}</Table.Cell>
 					<!-- Story v0171 (#871) : dates en forme suisse. -->
-					<td class="py-2" data-testid="supplier-invoice-row-date">{formatSwissDate(inv.invoiceDate)}</td>
-					<td class="py-2" data-testid="supplier-invoice-row-due">
+					<Table.Cell data-testid="supplier-invoice-row-date">{formatSwissDate(inv.invoiceDate)}</Table.Cell>
+					<Table.Cell data-testid="supplier-invoice-row-due">
 						{inv.dueDate ? formatSwissDate(inv.dueDate) : '—'}
-					</td>
-					<td class="py-2">
+					</Table.Cell>
+					<Table.Cell>
 						<StatusBadge
 							tone={supplierInvoiceStatusTone(inv.status)}
 							label={supplierInvoiceStatusLabel(inv.status)}
 							data-testid="supplier-invoice-status-badge"
 							data-status={inv.status}
 						/>
-					</td>
-					<td class="py-2 text-right" data-testid="supplier-invoice-row-total"
-						><Amount value={formatExactAmount(inv.totalAmount)} /></td
+					</Table.Cell>
+					<Table.Cell class="text-right" data-testid="supplier-invoice-row-total"
+						><Amount value={formatExactAmount(inv.totalAmount)} /></Table.Cell
 					>
-				</tr>
+					<Table.Cell>
+						<div class="flex justify-end">
+							<IconLink
+								href={`/supplier-invoices/${inv.id}`}
+								label={i18nMsg('supplier-invoices-view-aria', 'Voir la facture { $ref }', {
+									ref: inv.internalNumber ?? inv.supplierInvoiceNumber ?? inv.contactName,
+								})}
+								data-testid="supplier-invoice-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+						</div>
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
+		</Table.Body>
+	</Table.Root>
 	<Pagination
 		{total}
 		{offset}

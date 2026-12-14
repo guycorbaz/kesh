@@ -21,7 +21,7 @@
  *
  * Angle mort écrit : un `<Button href variant="…">` rend un `<a>` par `button.svelte`, dont la classe vient
  * de `buttonVariants` ; seule la variante `link` est tenue ici. Les `<Button href>` sont aujourd'hui de la
- * variante par défaut (bouton plein) ou `outline` (relevé du 2026-12-03).
+ * variante par défaut (bouton plein), `outline` ou `ghost` (`IconLink`, icône sans texte ; relevé du 2026-12-09).
  *
  * La racine des sources est résolue depuis CE fichier, non depuis le répertoire courant (#1645).
  */

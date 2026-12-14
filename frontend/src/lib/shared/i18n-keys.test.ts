@@ -1490,7 +1490,22 @@ const ATTENDU = {
 	// Story 101-9a (#2050) : le seuil du compte d'arrondi (`settings-invoicing-rounding-threshold-label`, `-hint`, `-scale`, `-range`, `-required`) : 4315 + 5 = **4320**, relevé par la garde (`expected 4320 to be 4315`).
 	// Story 101-9b (#2050) : la fenêtre *Régler des factures* (clés neuves dont `-button-hint`, `-account-proposed`, `-loss-*`, `-unconfirmed`, `-close`) : la garde compte des **sites** d'appel, non des clés ; quinze sites neufs, relevés par elle : 4320 + 15 = **4335** (`expected 4335 to be 4320`) ; revue de code P1 : un site de plus (la cause `fee-account` de la fenêtre, repli de `-block-unreadable`) : **4336** ; revue de code P2 (H1, décision de Guy du 2026-12-13) : la cause `fee-account` retirée, son site avec elle : **4335** (`expected 4335 to be 4336`).
 	// Story 101-9c (#2050) : la liste des propositions à écart — `proposal-gap.ts` (mention, ligne traitée), `GapTreatmentPanel.svelte` (panneau) et `ReconciliationProposals.svelte` (marque, boutons, phrase de blocage, bilan des soldes) : vingt-trois sites neufs, relevés par la garde : 4335 + 23 = **4358** (`expected 4358 to be 4335`) ; la phrase de blocage scindée en deux clés plates (`-one`, `-other` : le dictionnaire du frontend ne résout pas un sélecteur Fluent) : un site de plus, **4359** (`expected 4359 to be 4358`) ; revue de code P1 (H1) : la phrase « le reste dû a changé » (`amountChangedText`, `group-settlement.ts`, clé `reconciliation-group-loss-amount-changed`), un site neuf : **4360** (`expected 4360 to be 4359`).
-	sitesTotal: 4360,
+	// Story 99-1 (#1370) : le conflit de version d'un contact — onze clés neuves (`contact-conflict-will-replace`,
+	// `-merged`, `-reloaded`, `-reload-failed`, `-type-changed`, `-already-saved`, `-reload`, `-yes`, `-no`, `-days-one`,
+	// `-days`) et six sites de clés déjà comptées ailleurs (`contact-type-personne`/`-entreprise`, les trois civilités,
+	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = 4331, puis +1 (revue P1, L3 : `error-unexpected` du refus d'un envoi périmé) = **4332**, relevé par la garde.
+	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
+	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
+	// Fusion de la 98-4 dans la 99-3 (étape 0) : les deux côtés gardés ; 4332 + 3 = **4335**, confirmé par la garde.
+	// Story 99-3 (#1584) : **4335 → 4335** (inchangé, confirmé par la garde) — trois sites retirés (`supplier-invoices-show-cancelled`,
+	// `-filter-status`, `-filter-show-all`), trois neufs (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
+	// Story 99-4 (#1984) : +5 = **4340**, relevé par la garde — le contrôle « Paiement » de la
+	// liste des factures clients : `invoice-payment-filter-label` et les quatre options
+	// `due-dates-filter-all`, `-unpaid`, `-overdue`, `-paid` (appels littéraux, déjà comptés
+	// ailleurs par l'échéancier sous forme composée, que le moissonneur ne résout pas).
+	// Fusion de la 99-4 dans l'epic 99 : les deux côtés gardés ; 4335 (99-3, neutre) + 5 = **4340**.
+	// Fusion de l'Epic 99 dans l'Epic 101 (2026-12-14) : les deux côtés gardés ; base commune 4314, +46 (Epic 101) +26 (Epic 99) = **4386**, à confirmer par la garde.
+	sitesTotal: 4386,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

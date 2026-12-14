@@ -587,6 +587,17 @@ contact-error-not-found = Contact introuvable
 contact-error-archived-no-modify = Contact archivé — modification ou archivage supplémentaire interdit
 contact-conflict-title = Conflit de version
 contact-conflict-body = Ce contact a été modifié ailleurs. Voulez-vous recharger la version actuelle ?
+contact-conflict-will-replace = Conflit de version : le contact a été modifié entre-temps. Enregistrer de nouveau remplacera les valeurs enregistrées indiquées sous les champs.
+contact-conflict-merged = Conflit de version : les champs que vous n’aviez pas modifiés ont repris la valeur enregistrée entre-temps. Vérifiez, puis enregistrez de nouveau.
+contact-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
+contact-conflict-reload-failed = Conflit de version et relecture impossible — rechargez la page.
+contact-conflict-reloaded = Conflit de version : le contact a été relu, enregistrez de nouveau.
+contact-conflict-type-changed = Conflit de version : le type du contact (entreprise ou personne) a été modifié entre-temps, rien n’est repris. Rechargez la page, puis refaites votre modification.
+contact-conflict-reload = Recharger
+contact-conflict-yes = oui
+contact-conflict-no = non
+contact-conflict-days-one = 1 jour
+contact-conflict-days = { $days } jours
 error-ide-already-exists = Un contact avec ce numéro IDE existe déjà
 
 # Story 4.2 — Conditions de paiement & catalogue produits
@@ -713,6 +724,7 @@ invoice-filter-date-from = Depuis
 invoice-filter-date-to = Jusqu'à
 invoice-filter-search-label = Recherche
 invoice-filter-status-label = Statut
+invoice-payment-filter-label = Paiement
 invoice-filter-contact-label = Contact
 invoice-filter-reset = Réinitialiser
 invoice-filter-date-range-error = La date « Depuis » doit être antérieure ou égale à « Jusqu'à »
@@ -2904,6 +2916,7 @@ error-smtp-not-configured = L'envoi d'e-mails n'est pas configuré sur cette ins
 error-contact-email-missing = Le contact de la facture n'a pas d'adresse e-mail. Renseignez-la sur la fiche contact.
 error-invoice-email-empty-content = L'objet et le corps de l'e-mail ne peuvent pas être vides.
 error-invoice-due-date-before-date = L'échéance ne peut pas être antérieure à la date de la facture
+error-invoice-list-payment-needs-validated = Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements
 error-contact-archived = Le contact de la facture est archivé. Réactivez-le avant d'envoyer la facture par e-mail.
 error-email-sent-invoice-gone = L'e-mail a bien été envoyé au contact, mais la facture a été supprimée entre-temps — elle n'a pas pu être marquée « envoyée ». Ne renvoyez pas l'e-mail.
 error-company-email-invalid = L'adresse e-mail de la société n'est pas valide.
@@ -3416,11 +3429,14 @@ supplier-invoices-col-qty = Qté
 supplier-invoices-col-vat = TVA
 supplier-invoices-col-supplier = Fournisseur
 supplier-invoices-col-total = TTC
+supplier-invoices-col-actions = Actions
+supplier-invoices-view-aria = Voir la facture { $ref }
 supplier-invoices-detail-project = Compte analytique
 supplier-invoices-detail-reference = Référence
 supplier-invoices-detail-title = Facture fournisseur
 supplier-invoices-empty = Aucune facture fournisseur enregistrée.
 supplier-invoices-empty-filtered = Aucune facture « { $status } ».
+supplier-invoices-empty-filtered-several = Aucune facture ne correspond aux statuts choisis.
 supplier-invoices-empty-active = Aucune facture fournisseur à afficher : les factures annulées sont masquées.
 supplier-invoices-err-lines = Chaque ligne requiert une description, un montant et un compte de charge.
 supplier-invoices-err-supplier = Sélectionnez un fournisseur.
@@ -3477,12 +3493,12 @@ supplier-invoices-status-draft = Brouillon
 supplier-invoices-status-open = Validée
 supplier-invoices-status-paid = Payée
 supplier-invoices-status-cancelled = Annulée
+# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+supplier-invoices-status-filter-legend = Statut
+supplier-invoices-status-reset = Statuts par défaut
 # Story v017-4b (#849) — l'écran du cycle brouillon → validée → payée : liste, fiche,
 # édition d'un brouillon, formulaire (#853, #830, #835). L'état stocké `open` se nomme
 # « validée » (décision Q4, C-v017-4-24).
-supplier-invoices-show-cancelled = Afficher les factures annulées
-supplier-invoices-filter-status = Seules les factures « { $status } » sont affichées, tous exercices confondus.
-supplier-invoices-filter-show-all = Afficher toutes les factures
 supplier-invoices-count-one = { $count } facture
 supplier-invoices-count-other = { $count } factures
 supplier-invoices-purchase-entry-link = Voir l'écriture d'achat

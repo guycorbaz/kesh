@@ -2094,6 +2094,17 @@ async fn ac324b_d_e_f_la_liste_des_factures_par_la_route(pool: MySqlPool) {
         ("paused=paused".into(), vec!["F2"]),
         ("paused=not-paused".into(), vec!["F1", "F3", "F4", "F5"]),
         ("paused=all".into(), vec!["F1", "F2", "F3", "F4", "F5"]),
+        // Story 99-4 (#1984) : le paiement. F1 (réglée en partie, échue) et F3
+        // (échue) et F2 (non échue) sont impayées ; F4 est soldée ; F5, brouillon.
+        ("paymentStatus=unpaid".into(), vec!["F1", "F2", "F3"]),
+        ("paymentStatus=overdue".into(), vec!["F1", "F3"]),
+        ("paymentStatus=paid".into(), vec!["F4"]),
+        (
+            "paymentStatus=all".into(),
+            vec!["F1", "F2", "F3", "F4", "F5"],
+        ),
+        ("status=validated&paymentStatus=paid".into(), vec!["F4"]),
+        ("paymentStatus=unpaid&paused=paused".into(), vec!["F2"]),
     ];
     for (filtre, attendu) in table {
         let chemin = format!("/api/v1/invoices?{filtre}");
@@ -2466,6 +2477,8 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
     const SEARCH: &str = "search doit faire au plus 100 caractères";
     const STATUS: &str = "status invalide";
     const DATES: &str = "dateFrom doit être antérieur ou égal à dateTo";
+    const PAIEMENT: &str = "Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements";
+    let p = |f| Some(f);
     // (nom, demande, message attendu ; `None` : acceptée)
     let liste: Vec<(&str, DemandeListeFactures, Option<&str>)> = vec![
         (
@@ -2623,6 +2636,69 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
             DemandeListeFactures {
                 date_from: jour(2021, 2, 1),
                 date_to: jour(2021, 2, 1),
+                ..l()
+            },
+            None,
+        ),
+        // Story 99-4 (#1984) : un brouillon ou une annulée n'a pas de paiement.
+        (
+            "status draft + paiement payé",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "status cancelled + paiement impayé",
+            DemandeListeFactures {
+                status: s("cancelled"),
+                payment_status: p(PaymentStatusFilter::Unpaid),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "status draft + paiement en retard",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::Overdue),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "ordre status invalide avant la contradiction",
+            DemandeListeFactures {
+                status: s("x"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            Some(STATUS),
+        ),
+        (
+            "status validated + paiement payé",
+            DemandeListeFactures {
+                status: s("validated"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            None,
+        ),
+        (
+            "status draft + paiement toutes",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::All),
+                ..l()
+            },
+            None,
+        ),
+        (
+            "sans statut + paiement payé",
+            DemandeListeFactures {
+                payment_status: p(PaymentStatusFilter::Paid),
                 ..l()
             },
             None,

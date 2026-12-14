@@ -318,8 +318,14 @@ const PREFIXES = [
  * Story 96-10 (#1880) : **528 → 530**, relevé par la garde (`expected 530 to be 528`) —
  * `supplier-invoices-pay-in-batch`, `supplier-invoices-pay-in-batch-link`.
  * Branche commune de l'Epic 96 : les deux côtés gardés ; 529 + 2 = **531**.
+ * Story 98-4 (#1976) : **531 → 533**, relevé par la garde (`expected 533 to be 531`) —
+ * `supplier-invoices-col-actions`, `supplier-invoices-view-aria`.
+ * Story 99-3 (#1584) : **533 → 533**, confirmé par la garde — trois clés retirées
+ * (`supplier-invoices-show-cancelled`, `-filter-status`, `-filter-show-all`) et trois neuves
+ * (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
+ * L'historique plus haut, qui nomme `-filter-status` et `-filter-show-all`, ne se réécrit pas.
  */
-const CLES_RELEVEES = 531;
+const CLES_RELEVEES = 533;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
