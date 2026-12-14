@@ -65,6 +65,7 @@ Kesh utilise un modèle JWT avec rotation de refresh tokens :
 
 \begin{sloppypar}
 \textbf{Ce que c'est.} À la connexion, le client peut demander une session « rester connecté » (paramètre \texttt{rememberDevice} de la route de connexion). La session n'est alors pas fermée pour inactivité~: elle prend fin à une \textbf{échéance absolue}, la connexion plus la durée maximale réglée, quelle que soit l'activité. Le renouvellement du jeton recopie cette échéance, il ne la prolonge pas ; le battement d'activité n'écrit rien. Au-delà, ou après une déconnexion, la page de connexion revient. Changer son mot de passe ferme la session et en ouvre une ordinaire. % R1271
+Dans l'interface, l'utilisateur la demande en cochant \emph{Rester connecté sur cet appareil} à l'écran de connexion~: la case n'apparaît que si la fonction est activée, elle est décochée à chaque affichage, et l'écran ne montre pas la durée maximale (manuel utilisateur, \emph{Se connecter}). Une session ainsi ouverte n'affiche pas d'avertissement d'inactivité, ni avant son échéance. % R1280 R1284
 \end{sloppypar}
 
 \begin{sloppypar}

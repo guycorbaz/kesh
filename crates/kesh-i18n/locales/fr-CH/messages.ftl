@@ -3060,6 +3060,9 @@ settings-session-remember-help = De { $min } à { $max } jours. Une session « r
 settings-session-remember-days-invalid = Saisissez un nombre entier de { $min } à { $max } jours.
 login-session-idle = Session fermée après { $minutes } minutes d'inactivité.
 login-session-idle-one = Session fermée après 1 minute d'inactivité.
+# Story 2067b (#2073) — la case de l'écran de connexion (affichée en repli français tant que /login ne charge pas les messages).
+login-remember-device = Rester connecté sur cet appareil
+login-remember-device-hint = Seulement sur un appareil que vous êtes seul à utiliser. La session prend fin après la durée maximale réglée par l'administrateur.
 # Story v0174-session-2 (0.17.4, #895) — l'avertissement avant la fermeture.
 session-idle-warning-announce = Votre session va bientôt se fermer faute d'activité : cliquez sur « Continuer ma session ».
 session-idle-warning-countdown = Fermeture dans { $remaining }.

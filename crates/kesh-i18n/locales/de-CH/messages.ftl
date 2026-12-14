@@ -2918,6 +2918,9 @@ settings-session-remember-help = Von { $min } bis { $max } Tage. Eine Sitzung «
 settings-session-remember-days-invalid = Geben Sie eine ganze Zahl von { $min } bis { $max } Tagen ein.
 login-session-idle = Sitzung nach { $minutes } Minuten Inaktivität beendet.
 login-session-idle-one = Sitzung nach 1 Minute Inaktivität beendet.
+# Story 2067b (#2073) — das Kontrollkästchen der Anmeldeseite.
+login-remember-device = Auf diesem Gerät angemeldet bleiben
+login-remember-device-hint = Nur auf einem Gerät, das Sie allein benutzen. Die Sitzung endet nach der vom Administrator eingestellten Höchstdauer.
 # Story v0174-session-2 (0.17.4, #895) — die Warnung vor dem Sitzungsende.
 session-idle-warning-announce = Ihre Sitzung wird wegen Inaktivität bald beendet: Klicken Sie auf «Sitzung fortsetzen».
 session-idle-warning-countdown = Ende in { $remaining }.
