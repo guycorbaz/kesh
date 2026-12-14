@@ -371,11 +371,14 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
             else {
                 continue;
             };
+            // Les cibles s'arrêtent avant `borne`, donc avant la fonction
+            // suivante : la garde `cibles.contains("fn ")` d'avant le solde n'y
+            // pouvait plus rien, sauf écarter à tort un mot finissant en `fn`
+            // (revue de code P1, L6) — retirée.
             let cibles = &reste[..set];
-            if cibles.contains("fn ")
-                || !cibles
-                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                    .any(|m| m == "vat_returns")
+            if !cibles
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|m| m == "vat_returns")
             {
                 continue;
             }

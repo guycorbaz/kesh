@@ -6381,7 +6381,7 @@ error-vat-return-not-filed = Ce décompte est un brouillon : une pièce ne se jo
 ## Story tva4b-1 (Epic TVA-4b) — l'écriture de décompte : refus et avertissements
 error-vat-return-not-filed-settlement = Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.
 # Story tva4b-7 (solde) — la comptabilisation d'une version rouverte ou remplacée, qui a été déposée
-error-vat-return-not-filed-settlement-reopened = Ce décompte est rouvert : il ne se comptabilise pas ; déposez son rectificatif, c’est lui qui se comptabilise.
+error-vat-return-not-filed-settlement-reopened = Ce décompte est rouvert : il ne se comptabilise pas ; préparez puis déposez son rectificatif, c’est lui qui se comptabilise.
 error-vat-return-not-filed-settlement-superseded = Ce décompte est remplacé par un rectificatif : c’est le rectificatif déposé qui se comptabilise.
 error-vat-return-already-settled = Ce décompte est déjà comptabilisé : annulez sa comptabilisation pour en passer une autre.
 error-vat-return-not-settled = Ce décompte n’est pas comptabilisé : il n’y a rien à annuler.

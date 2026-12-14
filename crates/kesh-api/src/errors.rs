@@ -1180,7 +1180,9 @@ pub enum AppError {
     /// `superseded` jamais comptabilisé ne se comptabilise pas (`status` porte
     /// la valeur réelle). Story tva4b-3 la réemploie pour le paiement d'un
     /// brouillon. Le code reste le même ; le message dépend de la route
-    /// ([`RouteNonDepose`] : la pièce, la comptabilisation, le paiement).
+    /// ([`RouteNonDepose`] : la pièce, la comptabilisation, le paiement) et,
+    /// pour la comptabilisation, du `status` (Story tva4b-7 : brouillon,
+    /// rouvert, remplacé).
     #[error("Décompte de TVA non déposé : {vat_return_id}")]
     VatReturnNotFiled {
         vat_return_id: i64,
@@ -2349,7 +2351,7 @@ impl RouteNonDepose {
             ),
             Self::Comptabilisation if status == VatReturnStatus::Reopened.as_str() => (
                 "error-vat-return-not-filed-settlement-reopened",
-                "Ce décompte est rouvert : il ne se comptabilise pas ; déposez son rectificatif, c’est lui qui se comptabilise.",
+                "Ce décompte est rouvert : il ne se comptabilise pas ; préparez puis déposez son rectificatif, c’est lui qui se comptabilise.",
             ),
             Self::Comptabilisation if status == VatReturnStatus::Superseded.as_str() => (
                 "error-vat-return-not-filed-settlement-superseded",
@@ -9926,7 +9928,11 @@ mod tests {
         use kesh_core::accounting::vat_returns::VatReturnStatus as S;
         let cas = [
             (S::Draft, "n’est pas déposé"),
-            (S::Reopened, "rouvert"),
+            // Revue de code P1 (L3) : le rectificatif se prépare avant de se déposer.
+            (
+                S::Reopened,
+                "rouvert : il ne se comptabilise pas ; préparez puis déposez",
+            ),
             (S::Superseded, "remplacé"),
         ];
         let mut messages = std::collections::BTreeSet::new();

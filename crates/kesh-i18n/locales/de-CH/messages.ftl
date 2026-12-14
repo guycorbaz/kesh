@@ -6283,7 +6283,7 @@ error-vat-return-not-filed = Diese Abrechnung ist ein Entwurf: Belege werden nur
 ## Story tva4b-1 (Epic TVA-4b) — die Abrechnungsbuchung: Ablehnungen und Hinweise
 error-vat-return-not-filed-settlement = Diese Abrechnung ist nicht eingereicht: Nur eine eingereichte Abrechnung wird verbucht.
 # Story tva4b-7 (Abschluss) — die Verbuchung einer wieder geöffneten oder ersetzten, also eingereichten Fassung
-error-vat-return-not-filed-settlement-reopened = Diese Abrechnung ist wieder geöffnet: Sie wird nicht verbucht; reichen Sie ihre Korrekturabrechnung ein, diese wird verbucht.
+error-vat-return-not-filed-settlement-reopened = Diese Abrechnung ist wieder geöffnet: Sie wird nicht verbucht; bereiten Sie ihre Korrekturabrechnung vor und reichen Sie sie ein, diese wird verbucht.
 error-vat-return-not-filed-settlement-superseded = Diese Abrechnung ist durch eine Korrekturabrechnung ersetzt: Verbucht wird die eingereichte Korrekturabrechnung.
 error-vat-return-already-settled = Diese Abrechnung ist bereits verbucht: Heben Sie ihre Verbuchung auf, um eine andere vorzunehmen.
 error-vat-return-not-settled = Diese Abrechnung ist nicht verbucht: Es gibt nichts aufzuheben.

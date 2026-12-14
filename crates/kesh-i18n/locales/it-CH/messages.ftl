@@ -6284,7 +6284,7 @@ error-vat-return-not-filed = Questo rendiconto è una bozza: un documento si all
 ## Story tva4b-1 (Epic TVA-4b) — la scrittura di rendiconto: rifiuti e avvisi
 error-vat-return-not-filed-settlement = Questo rendiconto non è depositato: si contabilizza solo un rendiconto depositato.
 # Story tva4b-7 (saldo) — la contabilizzazione di una versione riaperta o sostituita, che è stata depositata
-error-vat-return-not-filed-settlement-reopened = Questo rendiconto è riaperto: non si contabilizza; depositate il suo rendiconto correttivo, è quello che si contabilizza.
+error-vat-return-not-filed-settlement-reopened = Questo rendiconto è riaperto: non si contabilizza; preparate e poi depositate il suo rendiconto correttivo, è quello che si contabilizza.
 error-vat-return-not-filed-settlement-superseded = Questo rendiconto è sostituito da un rendiconto correttivo: si contabilizza il rendiconto correttivo depositato.
 error-vat-return-already-settled = Questo rendiconto è già contabilizzato: annulla la sua contabilizzazione per registrarne un'altra.
 error-vat-return-not-settled = Questo rendiconto non è contabilizzato: non c'è nulla da annullare.

@@ -6289,7 +6289,7 @@ error-vat-return-not-filed = This return is a draft: a document is attached only
 ## Story tva4b-1 (Epic TVA-4b) — the settlement entry: refusals and warnings
 error-vat-return-not-filed-settlement = This return is not filed: only a filed return can be posted.
 # Story tva4b-7 (wrap-up) — posting a reopened or superseded version, which was filed
-error-vat-return-not-filed-settlement-reopened = This return is reopened: it is not posted; file its corrective return, which is the one that gets posted.
+error-vat-return-not-filed-settlement-reopened = This return is reopened: it is not posted; prepare and then file its corrective return, which is the one that gets posted.
 error-vat-return-not-filed-settlement-superseded = This return is superseded by a corrective return: the filed corrective return is the one that gets posted.
 error-vat-return-already-settled = This return is already posted: cancel its posting to post another one.
 error-vat-return-not-settled = This return is not posted: there is nothing to cancel.

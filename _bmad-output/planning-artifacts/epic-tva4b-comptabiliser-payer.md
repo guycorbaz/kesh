@@ -163,6 +163,12 @@ sur sa fiche (`entry-vat-settlement`) et l'avertissement « décompte non compta
 décompte (Q-0-5) sont des éléments faits main, le composant `Notice` n'existant pas encore ; à reprendre quand l'epic
 d'écran le créera. P3 — le badge « TVA » neutre (gris) diffère des badges règle (bleu) et facture fournisseur (ambre)
 faits main de `/reconciliation`, écart déjà au fichier des écarts (CO1/CO3).
+Revue de code P1 de tva4b-7 (L1) : deux des trois captures du recodage (Epic 82) sont prises par les E2E existants
+(`tva-recodage-apercu.png`, `tva-recodage-appariement.png`) ; la troisième, `tva-recodage-compte-rendu.png`
+(`ecritures-comptables.tex`, « le compte rendu, avec une écriture refusée et le rejeu de l'accusé »), n'a pas d'état
+correspondant dans `vat-recoding.spec.ts` (son compte rendu n'a aucune écriture refusée, et la capture pleine page
+de l'accusé superpose l'en-tête fixe) : à prendre par l'epic d'écran, ou sa légende à récrire ; le manuel garde
+l'emplacement vide d'ici là.
 
 ## Notes de version
 
@@ -199,7 +205,11 @@ le `CHANGELOG.md` s'écrit à la release, depuis ce texte. La tête suit le* Typ
   et impôt préalable déclarés passés au compte de décompte, écart d'arrondi aux 5 centimes sur un compte choisi,
   datée de la fin de la période (déplacée, et dit, par un exercice clos, un verrou ou un gel) —, et, pour un
   rectificatif ou une concordance annuelle, le seul delta ; l'utilisateur voit l'aperçu, confirme, et peut annuler par
-  contre-passation datée de l'écriture. Lien vers l'écriture passée.
+  contre-passation datée de l'écriture. Lien vers l'écriture passée. Les avertissements de la proposition (date
+  déplacée, date hors de la période, lignes qui ne concordent pas, version précédente non comptabilisée, période déjà
+  couverte par une concordance, ligne sur un compte sans rôle de TVA) **signalent, sans refuser**. Confirmer passe
+  l'écriture vue : la proposition porte une empreinte (`fingerprint`), et si elle a changé entre-temps, Kesh refuse
+  (`409 VAT_SETTLEMENT_PROPOSAL_CHANGED`) en rendant la nouvelle proposition (`details.proposal`), sans rien passer.
 - **La référence RF et le montant à payer** d'un décompte déposé : `PUT /api/v1/vat-returns/{id}/payment` et le
   panneau *Paiement* les enregistrent (référence contrôlée selon ISO 11649, montant à payer ou à recevoir) et
   signalent, sans refuser, un écart avec le montant calculé ; `GET /api/v1/vat-returns/{id}/payment/proposal` et
@@ -231,7 +241,10 @@ le `CHANGELOG.md` s'écrit à la release, depuis ce texte. La tête suit le* Typ
   annulée et sa contre-passation n'offrent plus *Modifier les attributs*.
 - `amountDue` et `rfReference` du décompte portent les valeurs confirmées (`null` avant) ; aucun champ retiré.
 - Documentation : le manuel utilisateur, le manuel d'administration et le contrat de l'API relus d'un tenant contre
-  le code de l'epic (comptabiliser, payer, rapprocher) ; taux écrits « 8,1 % » dans le manuel.
+  le code de l'epic (comptabiliser, payer, rapprocher) ; taux écrits « 8,1 % » dans le manuel. Le manuel dit aussi
+  que l'annulation d'une pièce d'une période dont le décompte est déposé dans Kesh est refusée jusqu'à la réouverture
+  du décompte, dont le rectificatif reprend l'écart, et que l'écriture de décompte prend le compte du rôle
+  « Décompte TVA » du plan comptable, non le compte de décompte de la page Facturation.
 
 ### Corrigé
 

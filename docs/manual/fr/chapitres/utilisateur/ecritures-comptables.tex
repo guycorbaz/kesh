@@ -720,8 +720,13 @@ sa propre date}, non au jour, pour ne jamais fausser deux exercices
 verrouillée ne s'annule donc pas sans faire reculer le verrou --- la fiche le dit avant le clic.
 C'est notamment le cas d'une facture fournisseur d'un trimestre TVA déjà verrouillé~: une fois le
 verrou reculé et l'annulation passée, les totaux de ce trimestre changent (charge, impôt
-préalable), et Kesh ne garde pas le décompte déjà déposé. L'écart se corrige auprès de l'AFC, par
-une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire. La
+préalable). Si le décompte de ce trimestre est \textbf{déposé}, l'annulation est refusée, même le
+verrou reculé~: sa contre-passation, datée dans la période déposée, y écrirait des lignes codées
+(\S\ref{sec:depot-tva}), et Kesh garde le décompte déposé tel quel. Un administrateur rouvre
+alors le décompte (\S\ref{sec:decompte-tva-corriger})~; l'annulation passe --- le verrou reculé
+au besoin ---, et le décompte rectificatif de la période, préparé puis déposé, reprend l'écart.
+Un décompte déclaré hors de Kesh, lui, ne change pas~: l'écart se corrige auprès de l'AFC, par
+une correction du décompte (selon les formulaires de l'AFC), à voir avec la fiduciaire. La
 contre-passation depuis la fiche d'une écriture \textbf{non possédée} et non rapprochée reste
 datée du jour et passe~; celle d'une écriture rapprochée est refusée par la contre-passation
 directe, qui renvoie à l'annulation du rapprochement.

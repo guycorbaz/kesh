@@ -436,7 +436,10 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   l'import bancaire ; l'aide des écritures de décompte écartées de la concordance dit qu'elles sortent de la
   comparaison (non du grand livre).
 - **Modifié** — Documentation : le manuel utilisateur, le manuel d'administration et le contrat de l'API relus d'un
-  tenant contre le code de l'epic : comptabiliser un décompte, payer, rapprocher ; taux écrits « 8,1 % ».
+  tenant contre le code de l'epic : comptabiliser un décompte, payer, rapprocher ; taux écrits « 8,1 % ». Revue de
+  code P1 : l'annulation d'une pièce d'une période dont le décompte est déposé dans Kesh est refusée jusqu'à la
+  réouverture du décompte ; l'écriture de décompte prend le compte du rôle « Décompte TVA », non le compte de décompte
+  de la page Facturation.
 - *(Entrée 11, détecteur des écrivains du paiement : test seulement, aucune note.)*
 
 ## Choix autonomes et questions produit
@@ -810,3 +813,43 @@ soldée par le volet B.
   corrigés dans les quatre locales (C-7-17). Notes de version de l'epic assemblées. Gates : fmt, clippy, nextest
   complète 9020/9020, frontend (Vitest 9131/9131), E2E partiel 3/3 ; captures sous
   `kesh-gate-logs/epic-tva/epic-84b/tva4b-7/captures/`. Aucune migration, aucun PDF, aucun `CHANGELOG.md`.
+- 2026-12-14 — **Revue de code P1** (passe complète, modèle A, et passe ciblée sur la dette, lentille : les deux
+  correctifs retenus du solde). Passe complète : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW ; passe ciblée : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 5 LOW. Prémisses relues au code avant tout correctif. **Corrigés** — (M1) `ecritures-comptables.tex`
+  (« Kesh ne garde pas le décompte déjà déposé ») : prémisse confirmée en substance, précisée au code — la
+  contre-passation datée de l'origine d'une écriture codée dans une période déposée est refusée
+  (`journal_entries.rs`, étape 3-ter-tva ; `tests/vat_return_freezes.rs` `la_contre_passation` : datée du jour elle
+  passe, datée de l'origine elle est refusée `VAT_PERIOD_FILED`, non `VAT_RETURN_FROZEN`) ; phrase récrite : refus même
+  verrou reculé, réouverture par un administrateur, rectificatif préparé puis déposé qui reprend l'écart, et le cas
+  d'un décompte déclaré hors de Kesh ; « ou dans un décompte suivant » retiré (contraire à l'art. 129 OTVA écrit à
+  `sec:decompte-tva-corriger`). Valeur grepée : deux copies traitées de même, `factures-fournisseurs-et-paiements.tex`
+  (annulation d'une facture fournisseur) et `securite.tex` (verrou de période, manuel d'administration) ; (M2) R233
+  (`conformite-legale-suisse.tex`) rétablit la clause : le compte de décompte de la page Facturation n'y sert pas
+  (`decompte_ecriture.rs:461` → `usable_settlement_account`, `AccountRole::VatSettlement`), et une phrase au même effet
+  à `rapports-comptables.tex` (« Ce que Kesh propose ») ; (L1) captures : `tva-recodage-apercu.png` et
+  `tva-recodage-appariement.png` prises par les E2E existants (`vat-recoding.spec.ts` 03, `vat-pairing.spec.ts` 02) ;
+  la troisième, `tva-recodage-compte-rendu.png`, sans état correspondant dans la spec, écrite au fichier d'epic,
+  § « Reprises pour l'epic d'écran » ; au passage, `vat-recoding.spec.ts:268` rendait `lignes(…)` sans `await` avant
+  le `finally` qui ferme le contexte (« Request context disposed », rouge à `e2e-p1`) — `return await`, vert à
+  `e2e-p1b` ; (L2) ligne générique `VALIDATION_ERROR` du § 10 : les routes `…/settlement` citées ; (L3) message
+  « rouvert » : « préparez puis déposez son rectificatif », quatre locales, repli Rust et `api-external.md` (le test
+  `non_depose_comptabilisation_dit_le_statut` lit désormais ce membre de phrase) ; (L4) notes de version de l'epic :
+  les avertissements de la comptabilisation signalent sans refuser, empreinte et `409
+  VAT_SETTLEMENT_PROPOSAL_CHANGED` rendu avec la nouvelle proposition ; une phrase de documentation pour M1 et M2 aux
+  notes de l'epic et de la fiche ; (L6) détecteur T10 : la garde `cibles.contains("fn ")` retirée (elle ne pouvait plus
+  qu'écarter à tort un mot finissant en `fn`) ; cible (L1) doc de `AppError::VatReturnNotFiled` : le message suit aussi
+  le `status` pour la comptabilisation ; cible (L2) les trois clés de la comptabilisation (`-settlement`,
+  `-reopened`, `-superseded`) inscrites à la table G9 de `textes_coherents.rs` ; cible (L3) M-7-2 rejouée en deux
+  mutations distinctes, une à une : fenêtre de 240 octets (`fonction_suivante(reste).min(240)`, branche `UPDATE`) →
+  `t10_sonde_negative_statements_longs_et_litteraux_suivants` rouge, `jointure_longue` manquante (journal
+  `e84b7/remed-p1-mut-ac.log`) ; arrêt au premier guillemet (branche `INSERT`) → même test rouge, seule
+  `doublon_litteral_suivant` manquante (`e84b7/remed-p1-mut-b.log`). Mutation des replis (texte d'avant L3 remis dans
+  le repli Rust) : G9 et `non_depose_comptabilisation_dit_le_statut` rouges (`remed-p1-mut-ac.log`). **Laissés** — L5
+  (forme des pourcentages hors taux) : hors du périmètre de l'epic, décision du coordinateur ; cible L4 (largeur du
+  détecteur côté faux positifs) : issue 20 du registre de l'orchestrateur ; cible L5 : constat. Aucune issue proposée
+  par le développement ne s'ouvre (M1, L2 et L1 de la revue les soldent). Gates : fmt ; clippy `-D warnings` vert ;
+  nextest ciblée 72/72 (`remed-p1-cible`) ; nextest complète **9020 passés, 29 ignorés** (`e84b7/review-p1.log`) ;
+  frontend (`front.sh`) : check, lint-i18n-ownership, Vitest 9131/9131 (514 fichiers), build ; E2E partiel :
+  `vat-return-settlement` et `vat-pairing` verts, `vat-recoding` rouge (défaut de spec ci-dessus) puis vert après
+  correctif (1/1) ; `npm run check` rejoué après ce correctif, 0 erreur. Le correctif de spec étant postérieur à
+  `front.sh`, Vitest n'a pas été rejoué (le fichier E2E n'est pas dans sa suite).

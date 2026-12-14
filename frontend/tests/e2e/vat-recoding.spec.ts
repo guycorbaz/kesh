@@ -265,7 +265,9 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 	const ligneA = (await (async () => {
 		const c = await authedApiContext(page);
 		try {
-			return lignes(c, achatA);
+			// `await` avant `finally` : sans lui, le contexte est fermé pendant la requête
+			// (« Request context disposed », revue de code P1 de tva4b-7).
+			return await lignes(c, achatA);
 		} finally {
 			await disposeContextSafe(c);
 		}
