@@ -180,8 +180,8 @@ Relu au code à `56873c34e` (tête de `epic/72-comptes-clients`) le 2026-12-13. 
 
   **Le solde courant** (`runningBalance`) est la somme signée des lignes jusqu'à elle comprise, dans l'ordre
   chronologique, **toutes pièces comprises, sans filtre de date** (comme le solde). **Ordre à date égale** :
-  `invoice`, `creditNote`, `settlement`, `writeOff`, `reminder`, puis identifiant croissant ; il est **le même dans les
-  deux sens** (le sens `desc` inverse la séquence entière). Un règlement d'une facture ouverte datée du jour de son
+  `invoice`, `creditNote`, `settlement`, `writeOff`, `reminder`, puis identifiant croissant ; `desc` rend exactement la
+  séquence de `asc`, retournée, et chaque pièce garde son solde courant. Un règlement d'une facture ouverte datée du jour de son
   émission ne passe donc jamais avant elle. **Invariant** : le dernier solde courant (le plus récent) égale
   `balance.total`, sauf donnée héritée incohérente (angle mort, § Hors périmètre). Une facture annulée par avoir
   contribue `+TTC` puis `−TTC` : zéro. Les brouillons et les factures `cancelled` **sans** avoir émis n'y figurent pas.
@@ -554,6 +554,10 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 *Équivalentes possibles à constater (à lire, non à supposer)* : l'ordre d'identifiant à égalité complète (identifiants
 uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimales) ; retirer `i.company_id = ?` à côté de
 `i.contact_id = ?` (le contact est propre à sa société : mutation équivalente, donc non jouée).
+Retirer de `CHRONOLOGY_INVOICE_SQL` la clause « annulée par un avoir émis » (`EXISTS … x.status = 'issued'`) est de même une
+**mutation équivalente, déclarée** (L-4 de la revue P1) : une facture ne devient `cancelled` que par l'émission d'un
+avoir (`credit_notes.rs:849`), si bien que `cancelled` sans avoir émis n'existe pas en données ; la clause est défensive,
+non jouée. Un brouillon, lui, est testé (AC 6).
 
 ## Manuel (règles visibles, à écrire)
 
@@ -607,6 +611,9 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   dernier solde courant peut alors s'écarter de `balance.total` ; le solde du compte, qui est celui de la balance âgée,
   fait foi ; pour une payée héritée, `amountDue` vaut zéro quel que soit `total − settled`. Cas rare qui ne fausse pas les livres : **écrit au manuel (R-M1, une phrase), non codé** (CLAUDE.md, *Les cas
   rares s'écrivent*, décision de Guy du 2026-12-04).
+- **Trois lectures sans instantané commun** (`generate_for_contact`, `open_invoices`, `chronology_rows`, chacune sur le
+  pool) : un règlement écrit entre deux lectures donne un solde et une chronologie qui divergent d'une pièce. Cas rare,
+  sans effet sur les livres : écrit au manuel, non codé.
 - **Un centime d'écart d'affichage** : le total (somme des restes dus **bruts**, arrondi à l'affichage) peut différer d'un
   centime de la somme des restes dus **arrondis un à un** d'une liste, quand un reste dû brut a une demi-décimale (le
   reste dû n'est jamais arrondi avant sommation, `amount_due_to_centime`). Cas rare, sans effet sur les livres : écrit au
@@ -708,6 +715,9 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
 - **Ce qui doit rester** : la balance âgée au bit près (AC 17) — son comportement, ses tranches, son `HAVING`, sa trace,
   son export CSV ; le reste dû (`INVOICE_AMOUNT_DUE_DERIVED_SQL`), jamais arrondi avant sommation ; les frais lus par
   `UNPAID_FEES_JOIN_SQL`, **non scopée par société** (D4/AC 12 : la jointure se fait sur une facture déjà scopée).
+- **Dette (L-6 de la revue P1)** : `is_invoice_overdue` vit dans `routes/invoices.rs` et le service l'importe de `crate::routes`
+  (la garde `ac10_vi_services_sans_axum_ni_app_state` ne le voit pas). Son déplacement hors de `routes/` se fera plus tard,
+  avec #1984 ; angle mort assumé, sans issue.
 - **Ordre du service** : `acces.exiger` ; contact lu et scopé (404) ; `as_of` ; **puis** les lectures. Le service ne reçoit ni
   `AppState` ni type d'Axum (R1).
 - **Pureté** : `build_chronology` n'a aucune I/O ; il reçoit des lignes déjà lues (TTC, règlements, avoirs, rappels) et
@@ -835,6 +845,14 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   `api-external.md`. 24 tests ont été ajoutés, et les rouges de T1 sont cités au Dev Agent Record. Les mutations sont
   21 sur 21 rouges. Le gate ciblé est vert (2027 sur 2027) ; le gate complet revient à l'orchestrateur. Aucun écart de
   règle métier : les écarts mineurs sont au Dev Agent Record. Statut : `review`.
+- 2026-12-14 — **Revue de code P1 Sonnet : 0/0/1/7.** MEDIUM : `desc` n'était pas « le même ordre » (M-1). **Corrigé** :
+  M-1 (`desc` rend la séquence de `asc`, retournée, chaque pièce gardant son solde courant : `api-external.md`, D8) ;
+  L-1 (trois lectures sans instantané commun, angle mort écrit) ; L-2 (cinq sites `paid_at IS NULL` listés) ; L-3 (fmt et
+  clippy rejoués, gate complet dit exactement) ; L-4 (clause « annulée par un avoir émis » déclarée mutation équivalente) ;
+  L-5 (`a_l_echelle(.., 2)` redondant, `Default` et `#[serde(default)]` de `CustomerAccountQuery`, préfixe `s721_`
+  retirés) ; L-6 (dette de `is_invoice_overdue`, Dev Notes, sans issue) ; L-7 (« depuis la v0.27.1 » retiré de
+  `api-external.md`). **Du code de production change (L-5) : une passe ciblée suit.**
+
 
 ## Dev Agent Record
 
@@ -912,7 +930,7 @@ Test qui rougit, par mutation :
 | Mutation | Test |
 |---|---|
 | M1 | ac3 |
-| M2 | ac3 et `s721_generate_for_contact_is_the_contact_line` |
+| M2 | ac3 et `aged_generate_for_contact_is_the_contact_line` |
 | M3 | ac3 et ac7 |
 | M4 et M5 | ac4 |
 | M6 | ac5 (route) |
@@ -953,6 +971,10 @@ Après toutes les mutations, l'arbre est propre et le vert est rejoué : **60 te
   `kesh_721` était vide (« Table 'kesh_721.companies' doesn't exist »). La base a été migrée et peuplée, puis tout
   était vert.
 
+**Après la revue de code P1** : `cargo fmt --all -- --check` et `cargo clippy --workspace --all-targets -- -D warnings`
+rejoués sur l'arbre final (les journaux d'avant la dernière retouche ne comptaient pas) ; nextest ciblé (base `kesh_721`, `rem-P1-nextest.log`) : **1459 tests, 1459 réussis, 6 ignorés** (binaires `customer_account_e2e`, `services_motif`, `customer_accounts`, `aged_receivables`, `reports_e2e`, `invoice_echeancier_e2e`, `textes_coherents`, `lexique_sondes`, `arrondi_centime_garde`, `audit_route_registry`, tout `kesh-report`, lib de `kesh-api`). Écart au gate d'origine : `arrondi_centime_garde` et `audit_route_registry` ont tourné ici (verts) ; `mcp_*` n'a pas tourné. Le gate complet (`scripts/gate-ci.sh`, idefix) reste le garant de `mcp_*` et du reste. Avant cette revue, `arrondi_centime_garde`, `audit_route_registry` et `mcp_*` n'ont pas tourné au gate ciblé : ils sont couverts
+par le gate complet (`scripts/gate-ci.sh`), lancé sur idefix.
+
 **Non lancés** : le gate complet (`scripts/gate-ci.sh`), exigé par l'exception `kesh-db`, que l'orchestrateur lance
 sur idefix ; l'E2E Playwright (aucun écran touché, la 72-2 porte l'écran).
 
@@ -968,8 +990,8 @@ sur idefix ; l'E2E Playwright (aucun écran touché, la 72-2 porte l'écran).
   scopé, d'abord. Cette phrase n'est pas prévue par la fiche ; c'est de la propagation.
 - La section « File List » de la fiche portait par erreur l'entrée P8 du Change Log : elle est déplacée en fin de
   Change Log, sans modification.
-- Les sites `paid_at IS NULL` restants sont `invoices.rs:456` et `:466` (filtres de la liste) et
-  `reconciliation_group_candidates.rs:223`. Ils sont conformes à l'inventaire de D2 : grep T8 refait après le code.
+- Les cinq sites `paid_at IS NULL` restants sont `invoices.rs:456` et `:466` (filtres de la liste),
+  `reconciliation_group_candidates.rs:223`, `dunning_eligibility.rs:101` et `reconciliation.rs:797`. Ils sont conformes à l'inventaire de D2 : grep T8 refait après le code.
 
 **Scripts employés, déclarés :**
 - `sed`, pour l'import de `aged_receivables.rs` ;

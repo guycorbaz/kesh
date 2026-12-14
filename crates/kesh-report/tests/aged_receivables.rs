@@ -638,7 +638,7 @@ async fn aged_cancelled_settlement_no_longer_counts(pool: MySqlPool) {
 /// à zéro. *Mutation M2 (filtre `c.id = ?` retiré : Alpha recevrait la somme des
 /// trois contacts).*
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn s721_generate_for_contact_is_the_contact_line(pool: MySqlPool) {
+async fn aged_generate_for_contact_is_the_contact_line(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
     let alpha = mk_contact(&pool, &seeded, "Alpha SA").await;
     let beta = mk_contact(&pool, &seeded, "Beta SA").await;
@@ -721,7 +721,7 @@ async fn s721_generate_for_contact_is_the_contact_line(pool: MySqlPool) {
 /// sur un jeu figé. Littéral relevé sur le code d'avant la 72-1 (`5170161d5`) :
 /// le refactor de `generate` (requête à filtre facultatif) ne doit rien y changer.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn s721_aged_csv_is_byte_identical_on_a_frozen_set(pool: MySqlPool) {
+async fn aged_csv_is_byte_identical_on_a_frozen_set(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
     let alpha = mk_contact(&pool, &seeded, "Alpha SA").await;
     let beta = mk_contact(&pool, &seeded, "Beta SA").await;

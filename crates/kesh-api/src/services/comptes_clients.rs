@@ -313,7 +313,7 @@ fn facture_ouverte(f: OpenInvoiceRow, as_of: NaiveDate) -> FactureOuverte {
         total: a_l_echelle(f.total_ttc, 4),
         settled: a_l_echelle(f.settled, 4),
         amount_due: a_l_echelle(amount_due, 4),
-        unpaid_fees: a_l_echelle(f.unpaid_fees, 2),
+        unpaid_fees: f.unpaid_fees,
         status,
         days_overdue,
     }
@@ -335,7 +335,7 @@ fn ligne_chronologie(l: ChronologyLine) -> LigneChronologie {
         number: r.number,
         invoice_number: r.invoice_number,
         amount: r.amount.map(|a| a_l_echelle(a, 4)),
-        fee_amount: r.fee_amount.map(|f| a_l_echelle(f, 2)),
+        fee_amount: r.fee_amount,
         level_number: r.level_number,
         write_off_nature: r.write_off_nature,
         running_balance: a_l_echelle(l.running_balance, 4),

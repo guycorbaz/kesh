@@ -656,13 +656,10 @@ pub async fn get_contact(
 
 /// Paramètres de `GET /api/v1/contacts/{id}/account` (Story 72-1) : la page et
 /// le sens de la chronologie.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct CustomerAccountQuery {
-    #[serde(default)]
     pub limit: Option<i64>,
-    #[serde(default)]
     pub offset: Option<i64>,
-    #[serde(default)]
     pub order: Option<String>,
 }
 

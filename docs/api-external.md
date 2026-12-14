@@ -234,7 +234,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 |-----------|------------------|--------------------------|
 | Identité de la clé | `GET /auth/me` | — |
 | Plan comptable | `GET /accounts` ¹⁴ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, … |
-| Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, *depuis la v0.27.1*, § « Le compte d'un client ») | `POST /contacts`, … |
+| Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), … |
@@ -657,7 +657,7 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 
 ### Le compte d'un client — `GET /api/v1/contacts/{id}/account`
 
-*(depuis la v0.27.1, [#2083](https://github.com/guycorbaz/kesh/issues/2083))* Ce qu'un client doit, et ce qui
+*([#2083](https://github.com/guycorbaz/kesh/issues/2083))* Ce qu'un client doit, et ce qui
 l'explique, en une réponse : le solde ventilé, ses factures ouvertes, les frais de rappel non encaissés, le montant à
 réclamer et la suite de ses pièces avec un solde courant. Lecture seule, ouverte à **tous les rôles** et aux clés
 `read`, **sans trace au journal d'audit**, **jamais servie au serveur MCP** (la balance âgée, elle, lui est servie).
@@ -713,11 +713,15 @@ sont pas filtrés par date.
   verrouillée, exercice clos…), le refus en donne la cause et les frais restent dus.
 - **La chronologie** liste les factures validées (ou annulées par un avoir émis), les avoirs émis, les règlements, les
   soldes d'un reste et les rappels non annulés ; ni les brouillons, ni les rappels annulés. **À date égale** : facture,
-  avoir, règlement, solde d'un reste, rappel, puis l'ordre d'enregistrement ; le même dans les deux sens. Un rappel ne
+  avoir, règlement, solde d'un reste, rappel, puis l'ordre d'enregistrement ; `desc` rend exactement la séquence de `asc`, retournée, et chaque pièce garde son solde
+  courant. Un rappel ne
   change pas le solde ; il est daté du jour, à l'heure suisse, de son envoi. **Un règlement montre la part imputée à la
   facture** : dans un règlement groupé, c'est le reste dû entier de la facture, non le montant viré ; l'écart passé au
   compte choisi n'y figure pas, le solde restant juste. Un règlement daté de la veille de sa facture se lit avant elle,
   avec un solde courant négatif.
+- **Trois lectures, sans instantané commun** : le solde, la liste des factures ouvertes et la chronologie sont lues l'une
+  après l'autre. Un règlement écrit entre deux lectures peut les faire diverger d'une pièce ; cas rare, sans effet sur
+  les livres, qu'une nouvelle lecture corrige.
 - **Le solde courant** se calcule sur **toute** l'histoire, quelle que soit la page lue : chaque pièce garde le même en
   `asc` et en `desc`.
 - **Qui le lit** : tous les rôles ; un contact archivé ou qui n'est pas (ou plus) client se lit aussi, `contact.isClient`
