@@ -1491,7 +1491,9 @@ const ATTENDU = {
 	// Story fix-2069 (#2069), revue P1 : les deux appels `i18nMsg` de `routes/(app)/users/+page.svelte`
 	// (`users-password-too-short`, `users-password-blank`) : 4315 + 2 = **4317**, relevé par la garde.
 	// Reprise de main dans la 2067a : 4315 + 2 + 5 = **4322**.
-	sitesTotal: 4322,
+	// fix-2071 (#2071) : les deux compteurs du refus de suppression d'un niveau de rappel (`dunning-delete-blocked-templates`, `…-invoices`) : 4317 + 2 = **4319** après la reprise de main (fix-2069), recompté par la garde.
+	// Reprise de main (fix-2071, fix-2082) dans la 2067a (2026-12-14) : les deux côtés gardés ; 4322 + 2 = **4324**.
+	sitesTotal: 4324,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
