@@ -285,7 +285,7 @@ describe('tva4b-5 — vatReturnServedNoticeLabel (C-5-14)', () => {
 describe('tva4b-5 — vatSettlementCancelBlockedLabel', () => {
 	it('les deux raisons, puis une inconnue brute', () => {
 		expect(vatSettlementCancelBlockedLabel('VAT_SETTLEMENT_PAID')).toBe(
-			'Le paiement est rapproché : annulez d’abord le rapprochement, à l’écran de rapprochement.',
+			'Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.',
 		);
 		expect(vatSettlementCancelBlockedLabel('VAT_SETTLEMENT_LATER_VERSION_SETTLED')).toBe(
 			'Une version plus récente est comptabilisée : annulez d’abord la sienne.',

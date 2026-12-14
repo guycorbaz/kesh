@@ -163,12 +163,97 @@ sur sa fiche (`entry-vat-settlement`) et l'avertissement « décompte non compta
 décompte (Q-0-5) sont des éléments faits main, le composant `Notice` n'existant pas encore ; à reprendre quand l'epic
 d'écran le créera. P3 — le badge « TVA » neutre (gris) diffère des badges règle (bleu) et facture fournisseur (ambre)
 faits main de `/reconciliation`, écart déjà au fichier des écarts (CO1/CO3).
+Revue de code P1 de tva4b-7 (L1) : deux des trois captures du recodage (Epic 82) sont prises par les E2E existants
+(`tva-recodage-apercu.png`, `tva-recodage-appariement.png`) ; la troisième, `tva-recodage-compte-rendu.png`
+(`ecritures-comptables.tex`, « le compte rendu, avec une écriture refusée et le rejeu de l'accusé »), n'a pas d'état
+correspondant dans `vat-recoding.spec.ts` (son compte rendu n'a aucune écriture refusée, et la capture pleine page
+de l'accusé superpose l'en-tête fixe) : à prendre par l'epic d'écran, ou sa légende à récrire ; le manuel garde
+l'emplacement vide d'ici là.
 
 ## Notes de version
 
-*À assembler à la release depuis les « Notes de version » des fiches.* En tête : ⚠️ sauvegarde complète avant la
-mise à jour (migration) ; ⚠️ valeurs neuves dans des listes fermées existantes et champs du décompte qui se remplissent
-(voir *Type de release*) ; routes neuves.
+*Assemblées par la Story tva4b-7 (AC-11) depuis les « Notes de version » des fiches tva4b-1 à tva4b-7, dédoublonnées ;
+le `CHANGELOG.md` s'écrit à la release, depuis ce texte. La tête suit le* Type de release *ci-dessus.*
+
+- ⚠️ **Sauvegarde complète avant la mise à jour** (base, `.keshbackup` **et** dossier des documents). La release porte
+  une migration, `20261215000001_vat_return_payment` : une colonne `vat_returns.payment_entry_id` et une table
+  d'historique `vat_return_settlement_cancellations`, DDL seul, non breaking, `kesh_version_min_required` inchangé ;
+  comme toute migration, la version précédente refuse de démarrer sur une base qui la porte. Retour : la sauvegarde.
+  Le `.keshbackup` emporte la table et la colonne neuves ; une sauvegarde d'avant la migration se réimporte, avec un
+  historique d'annulations vide.
+- ⚠️ **Contrat de l'API : ajouts, et des valeurs neuves dans des listes fermées.** Routes neuves (ci-dessous). Refus
+  neuf limité à un objet neuf : l'écriture de décompte appartient à son décompte, son `PUT`, son `DELETE`, sa
+  contre-passation directe et la pose d'un code TVA sont refusés (`409 OWNED_BY_VAT_RETURN`), comme ceux d'une écriture
+  de facture. **Champs jusqu'ici toujours nuls qui se remplissent** : `amountDue` et `rfReference` du décompte (par la
+  confirmation du paiement), `settlementEntryId` (par la comptabilisation). **Champs ajoutés** : `paymentEntryId`,
+  `paymentDueDate`, `paymentStatus`, `interestFrom`, `settlementPending` au détail d'un décompte ; `vatSettlement` et
+  `vatSettlementCancelledOf` à `GET /journal-entries/{id}` ; `settlementEntries` et `settledVatReturn` à la
+  concordance. **Valeurs neuves de listes fermées**, qu'un client strict doit accepter : motif de blocage
+  `OWNED_BY_VAT_RETURN` ; genre d'écart de concordance `SETTLEMENT_ENTRY_OF_OTHER_PERIOD` ; genre de justificatif
+  d'écriture `vatReturnDocument` ; type de pièce et `nature` `vatReturn` des postes ouverts (outil MCP
+  `kesh_postes_ouverts` compris) ; `candidateType`, `type` d'acceptation et `kind` d'annulation `vat_liability` au
+  rapprochement.
+- ⚠️ **Limites assumées** : la méthode des taux de la dette fiscale nette et celle des taux forfaitaires ne sont pas
+  encore comptabilisées (refus nommé `VAT_SETTLEMENT_METHOD_NOT_SERVED`, message à l'écran) — leur paiement, lui, se
+  propose comme un autre ; un paiement groupé de plusieurs décomptes n'est pas proposé ; Kesh signale l'intérêt
+  moratoire ou rémunératoire, il ne le calcule pas.
+
+### Ajouté
+
+- **Comptabiliser un décompte de TVA déposé**, à l'écran (*Mensuel* → *Décompte TVA*, *Comptabiliser…*) et par
+  l'API (`GET`, `POST`, `DELETE /api/v1/vat-returns/{id}/settlement`) : Kesh propose l'écriture de décompte — TVA due
+  et impôt préalable déclarés passés au compte de décompte, écart d'arrondi aux 5 centimes sur un compte choisi,
+  datée de la fin de la période (déplacée, et dit, par un exercice clos, un verrou ou un gel) —, et, pour un
+  rectificatif ou une concordance annuelle, le seul delta ; l'utilisateur voit l'aperçu, confirme, et peut annuler par
+  contre-passation datée de l'écriture. Lien vers l'écriture passée. Les avertissements de la proposition (date
+  déplacée, date hors de la période, lignes qui ne concordent pas, version précédente non comptabilisée, période déjà
+  couverte par une concordance, ligne sur un compte sans rôle de TVA) **signalent, sans refuser**. Confirmer passe
+  l'écriture vue : la proposition porte une empreinte (`fingerprint`), et si elle a changé entre-temps, Kesh refuse
+  (`409 VAT_SETTLEMENT_PROPOSAL_CHANGED`) en rendant la nouvelle proposition (`details.proposal`), sans rien passer.
+- **La référence RF et le montant à payer** d'un décompte déposé : `PUT /api/v1/vat-returns/{id}/payment` et le
+  panneau *Paiement* les enregistrent (référence contrôlée selon ISO 11649, montant à payer ou à recevoir) et
+  signalent, sans refuser, un écart avec le montant calculé ; `GET /api/v1/vat-returns/{id}/payment/proposal` et
+  *Proposer depuis le PDF du portail* les proposent d'après le PDF joint au dépôt, sans rien enregistrer. Une fois le
+  paiement rapproché, ils ne se changent plus.
+- **Échéance et statut du paiement** au détail du décompte et à l'écran : 60 jours après la fin de la période (art. 86
+  al. 1 LTVA), fin février en périodicité annuelle, aucune pour une concordance annuelle, 60 jours après le dépôt pour
+  un remboursement ; un rectificatif garde l'échéance de sa période ; statut ouvert, payé, en retard ou rien à payer ;
+  premier jour de retard (`interestFrom`) ; aucun intérêt calculé.
+- **Payer le décompte par le rapprochement bancaire** : le débit qui paie l'AFC — ou le crédit qui rembourse — est
+  **proposé** avec le décompte qu'il vise, reconnu par le montant confirmé et la référence RF (facultative : un
+  remboursement se propose par son montant) ; jamais rapproché d'office. L'accepter passe l'écriture banque ↔ compte
+  de décompte et marque le décompte payé ; annuler le rapprochement défait les deux. Un écart de montant est signalé
+  dans son sens. Un décompte déposé pas encore comptabilisé est proposé aussi, avec un avertissement et un lien vers
+  *Comptabiliser* (de même sur le panneau de paiement).
+- **Concordance** : l'écriture de décompte datée dans la période de son décompte, et une comptabilisation annulée avec
+  son inverse, sont écartées de la comparaison et nommées à part ; une écriture de décompte datée d'une autre période
+  paraît comme écart, avec un lien vers son décompte.
+- **Fiche d'écriture et justificatifs** : l'écriture de décompte se reconnaît (« Écriture de décompte de la TVA —
+  période »), mène au décompte, dit pourquoi elle ne se modifie pas, et montre le PDF du portail et les autres pièces
+  du dépôt comme justificatifs (`hasDocuments` au journal et au grand livre) ; aux postes ouverts, une ligne du compte
+  de décompte renvoie à son décompte.
+- **Audit** : `vat_return.settled`, `vat_return.settlement_cancelled`, `vat_return.payment_set`, `vat_return.paid`,
+  `vat_return.payment_cancelled`, au nom de la clé d'API le cas échéant.
+
+### Modifié
+
+- L'écriture de décompte appartient à son décompte (`409 OWNED_BY_VAT_RETURN`) ; l'écriture d'une comptabilisation
+  annulée et sa contre-passation n'offrent plus *Modifier les attributs*.
+- `amountDue` et `rfReference` du décompte portent les valeurs confirmées (`null` avant) ; aucun champ retiré.
+- Documentation : le manuel utilisateur, le manuel d'administration et le contrat de l'API relus d'un tenant contre
+  le code de l'epic (comptabiliser, payer, rapprocher) ; taux écrits « 8,1 % » dans le manuel. Le manuel dit aussi
+  que l'annulation d'une pièce d'une période dont le décompte est déposé dans Kesh est refusée jusqu'à la réouverture
+  du décompte, dont le rectificatif reprend l'écart, et que l'écriture de décompte prend le compte du rôle
+  « Décompte TVA » du plan comptable, non le compte de décompte de la page Facturation.
+
+### Corrigé
+
+- La comptabilisation d'une version rouverte ou remplacée — qui a bien été déposée — ne dit plus « ce décompte n'est
+  pas déposé » : le refus `VAT_RETURN_NOT_FILED` dit qu'elle est rouverte (son rectificatif se comptabilise) ou
+  remplacée (le rectificatif déposé se comptabilise) ; code et `details` inchangés.
+- L'annulation d'une comptabilisation dont le paiement est rapproché renvoie au détail de l'import bancaire, où se
+  trouve *Annuler le rapprochement*, et non à l'écran de rapprochement ; l'aide des écritures de décompte écartées
+  de la concordance dit qu'elles sortent de la comparaison, non du grand livre.
 
 ## Décisions du mainteneur
 

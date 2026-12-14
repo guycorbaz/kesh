@@ -1,6 +1,6 @@
 # Story tva4b-7 : Solde de l'Epic TVA-4b « Comptabiliser et payer le décompte de TVA »
 
-Status: ready-for-dev
+Status: done
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1 à tva4b-6, qui peuvent encore bouger : cette fiche s'appuie sur
@@ -276,20 +276,20 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Étape 0 : dépendances lues au code** (§ Dépendances, D-1 à D-9) : lignes citées au Change Log ; arrêt et
+- [x] **T0 — Étape 0 : dépendances lues au code** (§ Dépendances, D-1 à D-9) : lignes citées au Change Log ; arrêt et
   « À reprendre de tva4b-x » si l'une manque. Relever les noms réels (routes, codes, clés) qui s'écartent des noms
   partagés du fichier d'epic.
-- [ ] **T1 — Relevé de la dette (AC-1 à AC-3)** : remplir et signer le § « Registre de la dette de l'epic » ; classer ;
+- [x] **T1 — Relevé de la dette (AC-1 à AC-3)** : remplir et signer le § « Registre de la dette de l'epic » ; classer ;
   écrire la méthode appliquée et les deux retenues (au plus) au Change Log ; table « laissé ouvert » (AC-6).
-- [ ] **T2 — Tests d'abord** pour chaque entrée retenue (AC-4, AC-5) : le test rouge est commité avant le correctif.
-- [ ] **T3 — Correctifs retenus** (au plus deux) ; mutation relevée pour chacun ; passe ciblée.
-- [ ] **T4 — Relecture du manuel FR (AC-7, AC-8, AC-10)** : une table « énoncé → preuve » au Change Log ; `securite.tex:113` complété (C-7-12) ; phrases périmées relevées et corrigées (C-7-11).
-- [ ] **T5 — Relecture de `docs/api-external.md` (AC-9)**, table des codes complétée (C-7-10), et de l'audit, du RBAC, du multi-société (AC-15).
-- [ ] **T6 — Catalogues relus (AC-14)**, `sitesTotal` recompté si besoin.
-- [ ] **T7 — Notes de version assemblées (AC-11)** dans le fichier d'epic.
-- [ ] **T8 — Texte de la PR et grep des mots-clés de fermeture (AC-12)** ; renommage des clés si le numéro d'epic est
+- [x] **T2 — Tests d'abord** pour chaque entrée retenue (AC-4, AC-5) : le test rouge est commité avant le correctif.
+- [x] **T3 — Correctifs retenus** (au plus deux) ; mutation relevée pour chacun ; passe ciblée.
+- [x] **T4 — Relecture du manuel FR (AC-7, AC-8, AC-10)** : une table « énoncé → preuve » au Change Log ; `securite.tex:113` complété (C-7-12) ; phrases périmées relevées et corrigées (C-7-11).
+- [x] **T5 — Relecture de `docs/api-external.md` (AC-9)**, table des codes complétée (C-7-10), et de l'audit, du RBAC, du multi-société (AC-15).
+- [x] **T6 — Catalogues relus (AC-14)**, `sitesTotal` recompté si besoin.
+- [x] **T7 — Notes de version assemblées (AC-11)** dans le fichier d'epic.
+- [x] **T8 — Texte de la PR et grep des mots-clés de fermeture (AC-12)** ; renommage des clés si le numéro d'epic est
   attribué (AC-13).
-- [ ] **T9 — Gates** au dernier commit de code (s'il y en a un : un correctif retenu) : nextest complète, gate
+- [x] **T9 — Gates** au dernier commit de code (s'il y en a un : un correctif retenu) : nextest complète, gate
   frontend, E2E partiel des specs touchées ; **au gate d'epic** (dernier commit de l'epic, après cette story) :
   `gate-ci.sh` et E2E complet, chiffres déclarés tels qu'ils ont tourné (CLAUDE.md : « ne déclarer que ce qui a
   tourné »). Si la story ne touche que de la documentation, les gates de code ne se rejouent pas pour elle et le
@@ -341,7 +341,38 @@ rougit ; relevée au Change Log avec le nom du test. Aucune mutation prescrite d
 
 | # | Source (fiche, passe, issue) | Constat | Sév. | Prio. | Module | Éligible (i à v) | Rang | Décision |
 |---|---|---|---|---|---|---|---|---|
-| *(vide jusqu'à T1)* | | | | | | | | retenue / laissée ouverte (raison) |
+| 1 | issues-a-ouvrir 1 (fiche tva4b-3) | copie privée du MOD-97 de `kesh-qrbill` | LOW | P4 | `kesh-qrbill` | (ii) non : `kesh-qrbill` hors des modules de l'epic ; copie antérieure à l'epic | — | laissée ouverte (non éligible) |
+| 1b | issues-a-ouvrir 1, puce (tva4b-3 P1) | rendre `reste_mod97` public pour `kesh-qrbill` | LOW | P4 | `kesh-core` | complète 1 ; même motif | — | laissée ouverte (non éligible, liée à 1) |
+| 2 | issues-a-ouvrir 2 (tva4b-5 P1) | annuler à l'écran la comptabilisation d'une version passée | — | P4 (`enhancement`) | écran du décompte | (iv) non : fonctionnalité d'écran neuve (C-5-13), coût élevé | — | laissée ouverte (non éligible) |
+| 3 | issues-a-ouvrir 3 (tva4b-2 P3 L2) | invariant « deux décomptes sur une écriture » sans test ; fonction pure de collision | LOW | P4 | `kesh-core`, `kesh-db` | (i)-(v) oui ; coût moyen (extraire une fonction de production) | 5 | laissée ouverte (hors plafond) |
+| 4 | issues-a-ouvrir 4 (tva4b-7 P3) | « 8.1\% » de `carnet-d-adresses.tex:94` | — | P4 (`documentation`) | manuel | volet B, hors plafond | — | **corrigée par le volet B** : la garde G1 (`vat_rates.rs`, `le_manuel_cite_les_taux_poses_par_kesh`) lit cette ligne avec celle de `rapports-comptables.tex` ; passer l'une à « 8,1 % » (C-0-17) oblige l'autre (C-7-16) |
+| 5 | issues-a-ouvrir 5 (tva4b-1 dev, revue P1 M10) | ordre des verrous rangs 3 et 4 de `lock_for_settlement_in_tx` sans test qui rougisse ; mutation M13 non jouée | MEDIUM reclassé | P3 | `kesh-db` | (iv) : test à deux connexions sur les verrous, coût élevé ; consigne : sans toucher aux verrous | — | laissée ouverte (coût) |
+| 6 | issues-a-ouvrir 6 (tva4b-1 dev) | `PROPOSAL_CHANGED` sur date changée entre pool et verrous : aucun test d'injection | LOW | P3 | `kesh-api`, `kesh-db` | idem (test à deux connexions) | — | laissée ouverte (coût) |
+| 7 | issues-a-ouvrir 7 (tva4b-3) | `mod97_valid` de `kesh-qrbill` | LOW | P3 | `kesh-qrbill` | (ii) non (même constat que 1) | — | laissée ouverte (non éligible, doublon de 1) |
+| 8 | issues-a-ouvrir 8 (tva4b-3) | point (vi) d'`audit_route_registry.rs` (« quarante-sept » routes rejouées) tenu par aucun test | LOW | P3 | `kesh-api` (tests) | éligible ; le remède sûr (détecteur d'appels `retry_*on_deadlock` par route) n'est pas peu coûteux, le remède bon marché (retirer le nombre) ne viendrait avec aucun test qui rougisse (AC-4 (d)) | — | laissée ouverte (coût) |
+| 9 | issues-a-ouvrir 9 (tva4b-3) | test pdfium T17 jamais joué (libpdfium absente) | LOW | P3 | CI, image Docker | (iv) non : outillage de CI | — | laissée ouverte (non éligible) |
+| 10 | issues-a-ouvrir 10 (tva4b-2) | deux montages HTTP de l'écriture de décompte à réunir | LOW | P4 | `kesh-api` (tests) | éligible ; déborde (deux fichiers de tests longs ; consigne : ne pas s'y engager s'il déborde) | 4 | laissée ouverte (hors plafond) |
+| 11 | issues-a-ouvrir 11 (tva4b-3 revue P4 L1, L3) | détecteur T10 : fenêtre fixe de 240 octets pour l'`UPDATE`, branche `INSERT` arrêtée au premier guillemet | LOW | P4 | `kesh-db` (tests) | (i)-(v) oui, coût faible | **2** | **retenue** (C-7-15) |
+| 12 | issues-a-ouvrir 12 (tva4b-5) | E2E : pas de PDF du portail de fixture pour « Proposer depuis le PDF du portail » | LOW | P3 | E2E | (iv) non : la lecture exige libpdfium, absente de la station et de la CI (entrée 9) | — | laissée ouverte (non éligible) |
+| 13 | issues-a-ouvrir 13 (tva4b-5 revue P1 L-11) | `VAT_RETURN_NOT_FILED` de la comptabilisation dit « n'est pas déposé » pour une version rouverte ou remplacée | LOW | P4 (`bug`) | `kesh-api`, `kesh-i18n` | (i)-(v) oui, effet visible, coût faible | **1** | **retenue** (C-7-14) |
+| 14 | issues-a-ouvrir 14 | 5xx non traité en issue inconnue (dépôt, pièces) | — | P2 | écran | déjà corrigée dans l'epic 104 (consigne) | — | hors relevé (corrigée) |
+| 15 | issues-a-ouvrir 15 | montant prérempli à quatre décimales | — | P4 | écran | déjà corrigée dans l'epic 104 (consigne) | — | hors relevé (corrigée) |
+| 16 | issues-a-ouvrir 16 (tva4b-5 revue P4 L-2) | E2E `vat-return-settlement.spec.ts` : réponse simulée de la capture (4) recopiée du catalogue | LOW | P4 | E2E | (i)-(v) oui, coût faible, mais la mutation qui le prouve exige de modifier un catalogue et de recompiler le serveur | 3 | laissée ouverte (hors plafond) |
+| 17 | issues-a-ouvrir 17 (tva4b-4 P2, hors périmètre) | interblocage dé-rapprochement ↔ création d'écriture du même exercice | — | P3 | `kesh-db` | (i) non : antérieur à l'epic (Story 25-2-c) ; touche les verrous | — | laissée ouverte (non éligible) |
+| 18 | issues-a-ouvrir 18 (tva4b-4 revue P4 LOW-2) | cycle exercice ↔ sentinelle de l'annulation sans test | LOW | P4 | `kesh-db` | test à deux connexions, coût élevé | — | laissée ouverte (coût) |
+| 19 | relecture du manuel (T4, cette story) | `ecritures-comptables.tex:723` : « Kesh ne garde pas le décompte déjà déposé » (phrase antérieure à l'epic, hors de ses sections) | — | P3 (`documentation`) | manuel | (i) non : texte antérieur à l'epic | — | laissée ouverte (issue proposée) |
+| 20 | relecture du manuel (T4, cette story) | trois captures `tva-recodage-*.png` absentes (`ecritures-comptables.tex:516`, `:591`, `:655`) | — | P4 (`documentation`) | manuel | (i) non : Epic 82 | — | laissée ouverte (issue proposée) |
+| 21 | (d) `TODO`/`FIXME`/`XXX` neufs | `git diff 75f6a73c5..HEAD -- crates frontend \| grep -E '^\+.*(TODO\|FIXME\|XXX)'` : une ligne, `\uXXXX` d'un commentaire (non un TODO) | — | — | — | — | — | aucun constat |
+
+*Signé à T1 le 2026-12-13 (agent de développement de tva4b-7).* Sources lues : (a) Change Log et Dev Agent Record des
+six fiches (`grep -niE "hors périmètre|issue proposée|à ouvrir"`) — leurs renvois aboutissent tous au registre de
+l'orchestrateur ; (b) les rapports de revue sont consolidés par l'orchestrateur dans ce même registre (consigne du
+prompt : « le registre de l'orchestrateur est `issues-a-ouvrir.md` ») ; (c) `issues-a-ouvrir.md`, **18 entrées**
+recomptées (plus une puce sous l'entrée 1), 14 et 15 déjà corrigées ; (d) le diff des `TODO`. Aucune liste
+d'« issues peu coûteuses » reçue (fichier d'epic, § « Issues peu coûteuses ») : les deux places vont au classement
+(C-7-2). **Filtre « coût faible »** (consigne du prompt, appliqué avant l'AC-3) : 5, 6, 8, 18 (tests à deux
+connexions ou détecteur neuf) et 2 n'y satisfont pas ; parmi les éligibles de coût faible, aucun P3 ; classement P4
+par l'AC-3 : effet visible d'abord (13), puis coût (11 < 16 < 10 < 3).
 
 Le relevé est **clos** : chaque ligne se justifie par sa source ; une ligne absente de la table ne se solde pas.
 Aucune ligne n'est inventée par la fiche.
@@ -398,10 +429,18 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
 
 ## Notes de version
 
-- **Corrigé** — *(selon les entrées retenues à T1 ; une ligne par entrée, au registre de la dette)*. Si aucune
-  entrée n'est retenue : aucune ligne de cette rubrique.
-- **Modifié** — Documentation : le manuel utilisateur et le contrat de l'API relus d'un tenant contre le code de l'epic :
-  comptabiliser un décompte, payer, rapprocher.
+- **Corrigé** — La comptabilisation d'une version rouverte ou remplacée, qui a bien été déposée, ne dit plus « ce
+  décompte n'est pas déposé » : le refus `VAT_RETURN_NOT_FILED` dit qu'elle est rouverte ou remplacée et quel
+  rectificatif se comptabilise (entrée 13 ; code et `details` inchangés).
+- **Corrigé** — Le renvoi d'une annulation de comptabilisation bloquée par un paiement rapproché mène au détail de
+  l'import bancaire ; l'aide des écritures de décompte écartées de la concordance dit qu'elles sortent de la
+  comparaison (non du grand livre).
+- **Modifié** — Documentation : le manuel utilisateur, le manuel d'administration et le contrat de l'API relus d'un
+  tenant contre le code de l'epic : comptabiliser un décompte, payer, rapprocher ; taux écrits « 8,1 % ». Revue de
+  code P1 : l'annulation d'une pièce d'une période dont le décompte est déposé dans Kesh est refusée jusqu'à la
+  réouverture du décompte ; l'écriture de décompte prend le compte du rôle « Décompte TVA », non le compte de décompte
+  de la page Facturation.
+- *(Entrée 11, détecteur des écrivains du paiement : test seulement, aucune note.)*
 
 ## Choix autonomes et questions produit
 
@@ -459,6 +498,36 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   commun. Alternative : l'écarter de l'éligibilité (la place réservée ne serait jamais occupée, contre « tva4b-7 en
   prend une » du fichier d'epic). Réversible.
 
+- **C-7-14** — Entrée retenue : relevé n° 13 (issues-a-ouvrir 13, revue P1 de tva4b-5, L-11), rang 1. *(Développement,
+  2026-12-13.)* Le message de `VAT_RETURN_NOT_FILED` pour la comptabilisation suit le `status` refusé : `reopened` →
+  `error-vat-return-not-filed-settlement-reopened` (« Ce décompte est rouvert : il ne se comptabilise pas ; déposez
+  son rectificatif, c'est lui qui se comptabilise. »), `superseded` → `…-superseded`, sinon le message existant.
+  Option retenue : deux clés neuves et un garde sur `status` dans `RouteNonDepose::message` (prolonge C-0-20 sans la
+  contredire : la liste fermée reste celle des routes). Alternatives : une sélection Fluent sur `$status` (le repli
+  Rust, identique au français, ne pourrait plus l'être d'un seul texte) ; un texte neutre « n'est pas déposé en
+  l'état » (moins utile : ne dit pas quoi faire). Code, statut HTTP et `details` inchangés : contrat inchangé.
+  Réversible.
+- **C-7-15** — Entrée retenue : relevé n° 11 (issues-a-ouvrir 11, revue P4 de tva4b-3, L1 et L3), rang 2. Le
+  détecteur T10 borne la recherche de la cible d'un `UPDATE` et la clause `ON DUPLICATE KEY UPDATE` d'un `INSERT` à la
+  **fonction suivante** (`fonction_suivante`, mot `fn ` non précédé d'un caractère de mot), au lieu d'une fenêtre fixe
+  de 240 octets et du premier guillemet. Alternative : suivre les littéraux un à un (plus fin, plus coûteux, et
+  `concat!`/`QueryBuilder` varient). Un faux positif rougit l'inventaire, il ne se tait pas. Réversible.
+- **C-7-16** — **« 8,1 % » et la garde G1** : `rapports-comptables.tex` (ligne « TVA due ») et
+  `carnet-d-adresses.tex:94` (ligne « Taux TVA ») sont lues par la garde `le_manuel_cite_les_taux_poses_par_kesh`
+  (`kesh-db/src/repositories/vat_rates.rs`), qui exigeait la forme au point (`forme_latex` : `8.1\%`). Appliquer C-0-17
+  aux sites relus imposait donc de changer la forme attendue par la garde (`8,1~\%`, `0~\%`, celle déjà employée
+  ailleurs au manuel, `rapports-comptables.tex:857`, `ecritures-comptables.tex:53`) et la ligne du carnet d'adresses,
+  hors des chapitres relus (entrée 4 du registre de l'orchestrateur, ainsi soldée par le volet B, hors plafond). La
+  détection des taux périmés (`perimes`) admettait déjà virgule et `~`. Alternative : laisser ces deux lignes au point
+  (contre C-0-17, et la garde aurait figé la forme fautive). Réversible.
+- **C-7-17** — **Libellés corrigés hors des entrées retenues** (AC-14, relecture des catalogues) : `vat-returns-settlement-cancel-blocked-paid`
+  renvoyait « à l'écran de rapprochement », alors qu'*Annuler le rapprochement* n'est qu'au détail de l'import (et à
+  la fiche d'une facture client) — renvoi corrigé ; `vat-form-concordance-settlement-entries-help` disait que l'écriture
+  de décompte « n'entre ni dans le grand livre ni dans les écarts » (elle est au grand livre ; elle sort de la
+  **comparaison**) — corrigé. Quatre locales, replis TypeScript/Svelte et deux tests Vitest qui citent le repli.
+  Corrections de texte d'une story de l'epic, au même titre que le manuel (volet B) ; elles ne comptent pas au
+  plafond. Alternative : les tracer en issue (deux textes faux visibles laissés à la release). Réversible.
+
 ### Questions produit
 
 - **Q-7-1** — Si la relecture trouve une promesse du manuel ou une phrase de l'API que le code **ne tient pas**
@@ -473,11 +542,172 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
 
 ### Agent Model Used
 
+Agent de développement (modèle A), mode non interactif. Deux lentilles de relecture en lecture seule (manuel ;
+contrat de l'API), rapports hors dépôt : `kesh-gate-logs/epic-tva/epic-84b/tva4b-7/audit-manuel.md` et `audit-api.md`.
+Chaque écart qu'elles ont rendu a été relu au code par l'agent avant d'être appliqué (lignes citées ci-dessous).
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-84b/e84b7/` : `rouge.log` (tests rouges), `vert.log` (ciblée verte),
+`clippy.log`, `final.log` (nextest complète), `final/front-*.log`, `e2e-final/e2e.log`.
 
 ### Completion Notes List
 
+**Base** : branche `story/tva4b-7-solde` partie de `d88b39011` (tête de `story/tva4b-6-rapprochement-ecran`) ; aucun
+numéro d'epic attribué (AC-13 : rien à renommer).
+
+**Étape 0 (T0), lu au code à `d88b39011`** :
+- D-1/D-3 routes : `lib.rs:796-798` (`POST`/`DELETE …/settlement`, `comptable_routes`), `:804-809` (`PUT …/payment`,
+  `GET …/payment/proposal`, `comptable_routes`), `:1579-1580` (`GET …/settlement`, `authenticated_routes`) —
+  conformes aux rôles de l'AC-9 (exigences : `EXIGENCE_LIRE_DEPOT`, `EXIGENCE_DEPOSER`, `vat_returns.rs:1275`,
+  `:1405`, `:1555`, `paiement_tva.rs:383`).
+- Codes : relevé `grep -rhoE '"(VAT_[A-Z_]+|OWNED_BY_VAT_RETURN|SETTLEMENT_ENTRY_OF_OTHER_PERIOD)"' crates/*/src` —
+  les huit du fichier d'epic, les six de C-1-13, `OWNED_BY_VAT_RETURN`, `VAT_RETURN_SUPERSEDED_MISSING`, les trois de
+  C-4-10, les six avertissements, les cinq `notices` : tous présents.
+- `VAT_RETURN_NOT_FILED` : trois messages par route (`RouteNonDepose`, `errors.rs:2325-2354`, C-0-20) — l'entrée 13
+  y ajoute deux messages par statut.
+- D-3 périmé (« aucun `.tex` ») : tva4b-3 a bien écrit `securite.tex:113` (paiement, proposition) ; la reprise est
+  appliquée en pratique (le filet C-7-12 n'a eu à ajouter que `vat_return.paid` et `vat_return.payment_cancelled`).
+- D-7 : 84-3b, 84-6a, 84-6b dans la branche (`lib.rs:817`, `:1585-1590`). D-8 : aucune migration `vat_instalments`
+  dans la branche (Epic 87 absent) ; le manuel ne promet pas les acomptes (seule mention : `api-external.md:1207`, le
+  `kind` générique) ; `VAT_SETTLEMENT_METHOD_NOT_SERVED` encore en vigueur. D-9 : sprint-status non touché (consigne).
+- Les numéros de ligne de la fiche ont glissé : `rapports-comptables.tex:535` → `:538`, `:847` → `:925` ; § 10 de
+  `api-external.md` à `:3434` ; les phrases `:677`, `:697` (manuel) et `:2678`, `:2861`, `:2972-2973` (API) avaient
+  déjà été récrites par tva4b-1, tva4b-3 et tva4b-4 (relecture de la lentille API : `:2774`, `:2971-2974`,
+  `:3092-3098` justes).
+- La table du § 10 portait déjà les 23 codes de la liste close (lentille API, table « Codes de l'AC-9 ») : C-7-10
+  n'a eu aucune ligne à ajouter ; seul `VAT_RETURN_NOT_FILED` a été complété (messages par statut).
+
+**Volet A — dette (T1 à T3)** : relevé signé au § « Registre de la dette » (21 lignes). Retenues : **N = 2 ≤ 2**
+(contrôle : `grep -cE '^- \*\*C-7-[0-9]+\*\* — Entrée retenue' …tva4b-7-solde.md` → `2`).
+- **C-7-14 (entrée 13, rang 1)** — (a) ligne 13 ; (b) (i) tva4b-1/tva4b-3, (ii) routes `vat_returns`, `errors.rs`,
+  catalogues, (iii) aucun changement de contrat (message seul), (iv) deux modules, aucune règle métier, (v) sans effet
+  sur les comptes ; (c) rang 1 (P4, effet visible) ; (d) test `errors::tests::non_depose_comptabilisation_dit_le_statut`
+  (et E2E (16) de `vat-return-settlement.spec.ts`, texte lu du catalogue servi) ; (e) mutation **M-7-1** : le
+  comportement fautif (message unique « n'est pas déposé ») — joué au commit des tests rouges `8e80b1103`, le test
+  rougit (`Reopened : Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.`, `rouge.log`).
+- **C-7-15 (entrée 11, rang 2)** — (a) ligne 11 ; (b) (i) T10 de tva4b-3, (ii) `kesh-db` tests, (iii)-(v) test seul ;
+  (c) rang 2 ; (d) test `t10_sonde_negative_statements_longs_et_litteraux_suivants` (sondes positives et négatives) ;
+  (e) mutation **M-7-2** : la fenêtre de 240 octets et l'arrêt au premier guillemet — joués à `8e80b1103`, le test
+  rougit (`left: []`, `right: ["doublon_litteral_suivant", "jointure_longue"]`). L'inventaire réel
+  `t10_inventaire_clos_des_ecrivains_du_paiement` reste vert avec la borne élargie (aucun faux positif dans les
+  sources de production).
+- Laissées ouvertes : table du registre (raisons : non éligible, coût, hors plafond). Textes d'issues proposés au
+  rapport de fin (`done/dev-7.md`).
+- **Passe ciblée** (règle du mainteneur, AC-5) : les deux correctifs touchent la production (entrée 13 : `errors.rs`,
+  catalogues) ou un détecteur de test (entrée 11) ; la passe ciblée sur ces seuls correctifs revient à la revue de
+  code de l'orchestrateur.
+
+**Volet B — documentation (T4 à T6)**. Manuel (`.tex` seulement) :
+- `securite.tex:113` (C-7-12) : ajout du paiement rapproché (`vat_return.paid` avec `reconciliation.accepted`,
+  `vat_return.payment_cancelled` avec `reconciliation.cancelled`) — preuve `vat_liabilities.rs:101`, `:108`,
+  `reconciliation_vat.rs:418`, `reconciliation_cancel.rs:1363`. Rôles des cinq routes déjà justes (lus ci-dessus).
+  Compteurs `:107` (« 186 des 195 ») : inchangés par cette story (aucune route), garde
+  `le_manuel_dit_le_compte_du_registre` verte (nextest complète).
+- `conformite-legale-suisse.tex` R233 : « Kesh n'écrit rien sur le compte de décompte » → Kesh propose l'écriture de
+  décompte sur le compte de rôle *Décompte TVA* (`decompte_ecriture.rs:461` → `usable_settlement_account`,
+  `company_invoice_settings.rs:2158-2176`), TDFN et forfait encore à la main ; ajout : l'écriture ne se supprime pas,
+  elle se contre-passe, les pièces se conservent (art. 70 LTVA) (`vat_returns.rs` annulation `OriginDate`).
+- `rapports-comptables.tex` : `:560` « Kesh ne tient pas de décompte déposé … Conservez vos décomptes hors de
+  Kesh » → renvoi à `sec:depot-tva` ; `:538` et `:925` taux « 8,1~\% » (C-0-17, C-7-16) ; `:745` motifs du compte
+  d'arrondi complétés (miroir, déjà soldé : `raison_du_compte_d_arrondi`, `decompte_ecriture.rs:361-393`) ; `:747`
+  aucune date proposable (piège a, `VAT_SETTLEMENT_DATE_UNAVAILABLE`) ; `:755` renvoi du dé-rapprochement au détail de
+  l'import (`reconciliation-bancaire.tex:276-285`) et version rouverte ou remplacée (entrée 13) ; `:769`
+  *Modifier…* → *Modifier la référence et le montant* (`vat-returns-payment-modify`) ; `:773` un rectificatif garde
+  l'échéance de sa période (`vat_payment.rs` `echeance_du_paiement`, piège g).
+- `reconciliation-bancaire.tex:20` « le même avertissement » → « un avertissement semblable » (deux textes,
+  `reconciliation-vat-liability-not-settled` et `vat-returns-payment-not-settled`) ; `:318` « aucun décompte de TVA
+  ne change » → « aucun chiffre d'un décompte … (le paiement d'un décompte est retiré, ci-dessus) ».
+- `ecritures-comptables.tex:101` « 8,1~\% » ; `:438` « la même fenêtre » → « la même visionneuse »
+  (`sec:journal-justificatifs`).
+- `plan-comptable.tex:369` : rôle *Décompte TVA* (unique, actif, imputable, passif :
+  `VAT_SETTING_ACCOUNT_TYPES.settlement = Liability`).
+- `carnet-d-adresses.tex:94` : « 0~\%, 2,6~\%, 3,8~\%, 8,1~\% » (C-7-16, garde G1).
+- `sauvegarde-et-restauration.tex` : n'énumère aucune table des décomptes — rien à écrire (AC-7, constat).
+- Pièges de l'AC-8, une ligne chacun : (a) date — juste, le cas « aucune date proposable » ajouté ; (b) arrondi —
+  juste, motifs complétés ; (c) TDFN et forfait — juste (le manuel ne promet pas l'Epic 86, le paiement se propose) ;
+  (d) paiement proposé, jamais rapproché d'office, RF facultative — juste (`reconciliation-bancaire.tex:20`) ; (e)
+  annulation — juste, renvoi d'écran corrigé ; (f) concordance — juste (`settlementEntries`, écart d'autre période) ;
+  (g) échéance — juste, cas du rectificatif ajouté.
+- Relevés (après correction) : taux au point dans les quatre chapitres et dans `docs/manual/fr` — **0 ligne** (le
+  relevé rendait 3 + 1 avant) ; phrases « ne comptabilise pas / viendra » — 0 ; noms d'écran cités contrôlés par
+  `grep -cF` dans fr-CH : *Modifier la référence et le montant* 1, *Saisir la référence et le montant* 1, *Proposer
+  depuis le PDF du portail* 1, *Voir l’écriture de décompte* 1, *Voir les justificatifs* 1, *Annuler la
+  comptabilisation* 3, *Comptabiliser le décompte* 2, *Voir l’écriture de paiement* 1, *Décompte TVA* 11.
+- Conteneurs (C-0-18) : dialogue de comptabilisation à deux champs, confirmation d'annulation sans champ, formulaire
+  de paiement dans le panneau — conformes au manuel (lentille manuel, relu).
+- Figures citées par les sections de l'epic : présentes. Hors epic : trois captures `tva-recodage-*.png` absentes
+  (registre, ligne 20).
+
+`docs/api-external.md` (T5) : `warnings[]` avec leurs `params` (`decompte_ecriture.rs:590-597`, `:619-625`,
+`:761-773`) ; `notices` `VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL`, `VAT_RF_REFERENCE_MISSING`, `VAT_PAYMENT_NO_PORTAL_PDF`
+avec leurs `params` (`vat_payment.rs:230-248`, `:686`) ; `details` des traces `vat_return.settled`
+(`vat_returns.rs:1217-1245`, `details_communs` `:325-332`) et `vat_return.settlement_cancelled` (`:1367-1370`) ; les
+trois routes `…/settlement` au tableau des routes ; `403` du `DELETE …/settlement` ; messages de
+`VAT_RETURN_NOT_FILED` par statut. RBAC et multi-société (AC-15) : les cinq routes conformes (groupe de route et
+exigence ; `company_id` de session à chaque lecture et verrou) ; registre `audit_route_registry.rs:600`, `:607-608`
+couvre les trois routes qui écrivent. Écart non appliqué : E8 (préciser `VALIDATION_ERROR` des routes
+`…/settlement` sur la ligne générique), LOW facultatif, déjà dit dans leur section.
+
+Catalogues (T6, AC-14) : deux clés neuves (entrée 13) dans les quatre locales ; deux libellés corrigés dans les quatre
+locales (C-7-17) avec leurs replis (`vat-returns-labels.ts`, `VatConcordanceSection.svelte`) et deux tests Vitest qui
+citent le repli. Aucun site d'appel frontend ajouté : `sitesTotal` inchangé, garde `i18n-keys.test.ts` verte.
+
+**Notes de version (T7)** : assemblées au fichier d'epic, § « Notes de version » (tête : sauvegarde et migration,
+contrat additif et listes fermées, limites ; puis *Ajouté / Modifié / Corrigé*). `CHANGELOG.md` non écrit.
+
+**PR (T8, AC-12)** — texte préparé, non ouvert :
+> Titre : `Epic TVA-4b — comptabiliser et payer le décompte de TVA (closes #397)`
+> Corps : « Comptabiliser un décompte de TVA déposé (écriture de décompte proposée, confirmée, annulable par
+> contre-passation), référence RF et montant à payer, échéance et statut, paiement proposé au rapprochement bancaire,
+> concordance et justificatifs de l'écriture de décompte. Une migration non breaking
+> (`20261215000001_vat_return_payment`). Notes de version : `_bmad-output/planning-artifacts/epic-tva4b-comptabiliser-payer.md`.
+> closes #397 »
+Contrôle : `git log 75f6a73c5..HEAD --format=%B | grep -niE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]'` → aucune
+ligne.
+
+**Gates réellement exécutés** (place 2, `kesh-mariadb-dev4`) :
+- `cargo fmt --all -- --check` : vert.
+- nextest ciblée `rouge` (au commit `8e80b1103`, tests seuls) : 11 tests, 9 passés, **2 rouges attendus**.
+- nextest ciblée `vert` (`test(non_depose) | test(/^t10_/) | test(le_manuel_cite_les_taux_poses_par_kesh) |
+  binary(textes_coherents) | package(kesh-i18n)`) : **120/120**.
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy.log`).
+- nextest complète (`final`, profil ci, au commit de code `bf3a354d9` — docs comprises, lues par les gardes) :
+  **9020/9020** passés, 29 ignorés (1641,9 s).
+- gate frontend (`front.sh 7 final`) : `check`, `lint-i18n-ownership`, `test:unit` (**9131/9131**, 514 fichiers),
+  `build` — verts.
+- E2E partiel (`e2e-final`, port 3877) : `vat-return-settlement.spec.ts` et `reconciliation-vat-liability.spec.ts`,
+  **3/3**.
+- Non exécutés : `gate-ci.sh` et E2E complet (gate d'epic, C-7-9) ; mutation E2E de l'état (16) (le serveur d'avant
+  rendrait la clé absente, non jouée).
+
+**Captures (AC-16)**, thème clair, hors dépôt : `kesh-gate-logs/epic-tva/epic-84b/tva4b-7/captures/` —
+`16-rouvert-non-comptabilise.png` (état neuf : décompte rouvert, message de l'entrée 13) et
+`10-concordance-ecritures-ecartees.png` (aide corrigée, C-7-17), relues ; les autres captures des deux specs sont
+rejouées à l'identique. L'état « annulation bloquée par un paiement rapproché » (libellé corrigé, C-7-17) n'est
+atteint par aucun E2E : Vitest le couvre (`VatReturnSettlementPanel.test.ts`), sans capture.
+
+**Écarts à la fiche** : la place réservée aux « issues peu coûteuses » reste vide (aucune liste) ; C-7-10 n'a ajouté
+aucune ligne (les stories l'avaient fait) ; le volet B a touché un fichier Rust de garde (`vat_rates.rs`, C-7-16) et
+deux libellés d'écran (C-7-17), ce que la fiche ne prévoyait pas ; l'entrée 4 du registre de l'orchestrateur est
+soldée par le volet B.
+
 ### File List
+
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-db/src/repositories/vat_rates.rs`
+- `crates/kesh-db/tests/vat_returns_payment.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/vat-form/VatConcordanceSection.svelte`
+- `frontend/src/lib/features/vat-returns/vat-returns-labels.ts`
+- `frontend/src/lib/features/vat-returns/vat-returns-labels.test.ts`
+- `frontend/src/lib/features/vat-returns/VatReturnSettlementPanel.test.ts`
+- `frontend/tests/e2e/vat-return-settlement.spec.ts`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/{securite,conformite-legale-suisse}.tex`
+- `docs/manual/fr/chapitres/utilisateur/{rapports-comptables,reconciliation-bancaire,ecritures-comptables,plan-comptable,carnet-d-adresses}.tex`
+- `_bmad-output/planning-artifacts/epic-tva4b-comptabiliser-payer.md` (§ « Notes de version »)
+- `_bmad-output/implementation-artifacts/tva4b-7-solde.md`
 
 ## Change Log
 
@@ -573,3 +803,59 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   nomme tva4b-1 et tva4b-3 pour les compteurs de `securite.tex:107` alors que tva4b-4 déclare n'ajouter aucune route et
   qu'une reprise croisée dit le contraire — formulation rendue indépendante (compte refait à la source). Aucun MEDIUM :
   statut passé à `ready-for-dev`. Splitting : aucun signal. Rapport : `kesh-gate-logs/epic-tva/epic-84b/tva4b-7-validate-p5.md`.
+- 2026-12-14 — **Développement** (statut `review`). Étape 0 à `d88b39011` (Dev Agent Record : lignes lues, numéros
+  glissés, phrases périmées déjà récrites par les stories, § 10 déjà complet). Volet A : relevé de 21 lignes signé
+  (registre de l'orchestrateur, 18 entrées recomptées), **retenues : 2 ≤ 2** — entrée 13 (refus
+  `VAT_RETURN_NOT_FILED` d'une version rouverte ou remplacée, C-7-14) et entrée 11 (détecteur T10, C-7-15), tests
+  rouges commités d'abord (`8e80b1103`), correctifs (`bc2c3ebdc`), mutations M-7-1 et M-7-2 jouées au commit rouge.
+  Volet B : manuel et contrat de l'API relus d'un tenant par deux lentilles en lecture seule, chaque écart relu au code
+  avant application (`bf3a354d9`) ; taux « 8,1 % » et garde G1 alignée (C-7-16, entrée 4 soldée) ; deux libellés
+  corrigés dans les quatre locales (C-7-17). Notes de version de l'epic assemblées. Gates : fmt, clippy, nextest
+  complète 9020/9020, frontend (Vitest 9131/9131), E2E partiel 3/3 ; captures sous
+  `kesh-gate-logs/epic-tva/epic-84b/tva4b-7/captures/`. Aucune migration, aucun PDF, aucun `CHANGELOG.md`.
+- 2026-12-14 — **Revue de code P1** (passe complète, modèle A, et passe ciblée sur la dette, lentille : les deux
+  correctifs retenus du solde). Passe complète : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW ; passe ciblée : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 5 LOW. Prémisses relues au code avant tout correctif. **Corrigés** — (M1) `ecritures-comptables.tex`
+  (« Kesh ne garde pas le décompte déjà déposé ») : prémisse confirmée en substance, précisée au code — la
+  contre-passation datée de l'origine d'une écriture codée dans une période déposée est refusée
+  (`journal_entries.rs`, étape 3-ter-tva ; `tests/vat_return_freezes.rs` `la_contre_passation` : datée du jour elle
+  passe, datée de l'origine elle est refusée `VAT_PERIOD_FILED`, non `VAT_RETURN_FROZEN`) ; phrase récrite : refus même
+  verrou reculé, réouverture par un administrateur, rectificatif préparé puis déposé qui reprend l'écart, et le cas
+  d'un décompte déclaré hors de Kesh ; « ou dans un décompte suivant » retiré (contraire à l'art. 129 OTVA écrit à
+  `sec:decompte-tva-corriger`). Valeur grepée : deux copies traitées de même, `factures-fournisseurs-et-paiements.tex`
+  (annulation d'une facture fournisseur) et `securite.tex` (verrou de période, manuel d'administration) ; (M2) R233
+  (`conformite-legale-suisse.tex`) rétablit la clause : le compte de décompte de la page Facturation n'y sert pas
+  (`decompte_ecriture.rs:461` → `usable_settlement_account`, `AccountRole::VatSettlement`), et une phrase au même effet
+  à `rapports-comptables.tex` (« Ce que Kesh propose ») ; (L1) captures : `tva-recodage-apercu.png` et
+  `tva-recodage-appariement.png` prises par les E2E existants (`vat-recoding.spec.ts` 03, `vat-pairing.spec.ts` 02) ;
+  la troisième, `tva-recodage-compte-rendu.png`, sans état correspondant dans la spec, écrite au fichier d'epic,
+  § « Reprises pour l'epic d'écran » ; au passage, `vat-recoding.spec.ts:268` rendait `lignes(…)` sans `await` avant
+  le `finally` qui ferme le contexte (« Request context disposed », rouge à `e2e-p1`) — `return await`, vert à
+  `e2e-p1b` ; (L2) ligne générique `VALIDATION_ERROR` du § 10 : les routes `…/settlement` citées ; (L3) message
+  « rouvert » : « préparez puis déposez son rectificatif », quatre locales, repli Rust et `api-external.md` (le test
+  `non_depose_comptabilisation_dit_le_statut` lit désormais ce membre de phrase) ; (L4) notes de version de l'epic :
+  les avertissements de la comptabilisation signalent sans refuser, empreinte et `409
+  VAT_SETTLEMENT_PROPOSAL_CHANGED` rendu avec la nouvelle proposition ; une phrase de documentation pour M1 et M2 aux
+  notes de l'epic et de la fiche ; (L6) détecteur T10 : la garde `cibles.contains("fn ")` retirée (elle ne pouvait plus
+  qu'écarter à tort un mot finissant en `fn`) ; cible (L1) doc de `AppError::VatReturnNotFiled` : le message suit aussi
+  le `status` pour la comptabilisation ; cible (L2) les trois clés de la comptabilisation (`-settlement`,
+  `-reopened`, `-superseded`) inscrites à la table G9 de `textes_coherents.rs` ; cible (L3) M-7-2 rejouée en deux
+  mutations distinctes, une à une : fenêtre de 240 octets (`fonction_suivante(reste).min(240)`, branche `UPDATE`) →
+  `t10_sonde_negative_statements_longs_et_litteraux_suivants` rouge, `jointure_longue` manquante (journal
+  `e84b7/remed-p1-mut-ac.log`) ; arrêt au premier guillemet (branche `INSERT`) → même test rouge, seule
+  `doublon_litteral_suivant` manquante (`e84b7/remed-p1-mut-b.log`). Mutation des replis (texte d'avant L3 remis dans
+  le repli Rust) : G9 et `non_depose_comptabilisation_dit_le_statut` rouges (`remed-p1-mut-ac.log`). **Laissés** — L5
+  (forme des pourcentages hors taux) : hors du périmètre de l'epic, décision du coordinateur ; cible L4 (largeur du
+  détecteur côté faux positifs) : issue 20 du registre de l'orchestrateur ; cible L5 : constat. Aucune issue proposée
+  par le développement ne s'ouvre (M1, L2 et L1 de la revue les soldent). Gates : fmt ; clippy `-D warnings` vert ;
+  nextest ciblée 72/72 (`remed-p1-cible`) ; nextest complète **9020 passés, 29 ignorés** (`e84b7/review-p1.log`) ;
+  frontend (`front.sh`) : check, lint-i18n-ownership, Vitest 9131/9131 (514 fichiers), build ; E2E partiel :
+  `vat-return-settlement` et `vat-pairing` verts, `vat-recoding` rouge (défaut de spec ci-dessus) puis vert après
+  correctif (1/1) ; `npm run check` rejoué après ce correctif, 0 erreur. Le correctif de spec étant postérieur à
+  `front.sh`, Vitest n'a pas été rejoué (le fichier E2E n'est pas dans sa suite).
+- 2026-12-14 — **Revue de code P2** (passe ciblée sur `6ce1b38c9`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW — **boucle
+  close**. LOW-1, corrigé par l'orchestrateur dans le manuel (`.tex` seul) : le refus de l'annulation ne vaut que si
+  l'écriture porte un code TVA (sans ligne codée, la contre-passation passe) — `ecritures-comptables.tex` et
+  `factures-fournisseurs-et-paiements.tex` précisés ; `textes_coherents` 64/64 (`e84b7/orch-p2-textes.log`). LOW-2
+  (mutations regroupées dans un journal, verdict inchangé) : constat. Tendance de la revue : P1 complète (modèle A)
+  0/0/2/6 et passe ciblée de la dette 0/0/0/5 → P2 ciblée 0/0/0/2. Statut `done`.

@@ -1105,6 +1105,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 ("error-designated-account-wrong-type-action", 1, &[]),
+                // Story tva4b-7 (refs #397, revue de code P1-cible L2) — les trois
+                // messages de `VAT_RETURN_NOT_FILED` de la comptabilisation, un par
+                // statut, un seul site chacun : `RouteNonDepose::message`. Les tests
+                // unitaires tournent sans catalogue : sans cette ligne, aucun ne
+                // lirait la clé « remplacé » du catalogue.
+                ("error-vat-return-not-filed-settlement", 1, &[]),
+                ("error-vat-return-not-filed-settlement-reopened", 1, &[]),
+                ("error-vat-return-not-filed-settlement-superseded", 1, &[]),
                 // Story tva1-2a (#395, AC-9) — les trois refus du taux de TVA
                 // hors vigueur, un seul site chacun :
                 // `vat_rate_not_valid_at_date_response`.

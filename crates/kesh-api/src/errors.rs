@@ -1180,7 +1180,9 @@ pub enum AppError {
     /// `superseded` jamais comptabilisé ne se comptabilise pas (`status` porte
     /// la valeur réelle). Story tva4b-3 la réemploie pour le paiement d'un
     /// brouillon. Le code reste le même ; le message dépend de la route
-    /// ([`RouteNonDepose`] : la pièce, la comptabilisation, le paiement).
+    /// ([`RouteNonDepose`] : la pièce, la comptabilisation, le paiement) et,
+    /// pour la comptabilisation, du `status` (Story tva4b-7 : brouillon,
+    /// rouvert, remplacé).
     #[error("Décompte de TVA non déposé : {vat_return_id}")]
     VatReturnNotFiled {
         vat_return_id: i64,
@@ -2336,12 +2338,24 @@ pub enum RouteNonDepose {
 }
 
 impl RouteNonDepose {
-    /// La clé i18n du message et son repli (identique au français).
-    fn message(self) -> (&'static str, &'static str) {
+    /// La clé i18n du message et son repli (identique au français). La
+    /// comptabilisation suit aussi le `status` refusé (Story tva4b-7, solde) :
+    /// une version rouverte ou remplacée **a été** déposée, le message ne dit
+    /// donc pas « n’est pas déposé » ; code et `details` ne changent pas.
+    fn message(self, status: &str) -> (&'static str, &'static str) {
+        use kesh_core::accounting::vat_returns::VatReturnStatus;
         match self {
             Self::Piece => (
                 "error-vat-return-not-filed",
                 "Ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé.",
+            ),
+            Self::Comptabilisation if status == VatReturnStatus::Reopened.as_str() => (
+                "error-vat-return-not-filed-settlement-reopened",
+                "Ce décompte est rouvert : il ne se comptabilise pas ; préparez puis déposez son rectificatif, c’est lui qui se comptabilise.",
+            ),
+            Self::Comptabilisation if status == VatReturnStatus::Superseded.as_str() => (
+                "error-vat-return-not-filed-settlement-superseded",
+                "Ce décompte est remplacé par un rectificatif : c’est le rectificatif déposé qui se comptabilise.",
             ),
             Self::Comptabilisation => (
                 "error-vat-return-not-filed-settlement",
@@ -5564,7 +5578,7 @@ impl IntoResponse for AppError {
                 StatusCode::CONFLICT,
                 "VAT_RETURN_NOT_FILED",
                 {
-                    let (cle, repli) = route.message();
+                    let (cle, repli) = route.message(status);
                     t(cle, repli)
                 },
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
@@ -9904,6 +9918,51 @@ mod tests {
             messages.insert(message);
         }
         assert_eq!(messages.len(), 3, "un message par route : {messages:?}");
+    }
+
+    /// Story tva4b-7 (solde, entrée 13 du relevé de la dette) — comptabiliser une version
+    /// rouverte ou remplacée, qui **a été** déposée, ne dit pas « n’est pas déposé » : le
+    /// message suit le statut ; code, statut HTTP et `details` inchangés.
+    #[tokio::test]
+    async fn non_depose_comptabilisation_dit_le_statut() {
+        use kesh_core::accounting::vat_returns::VatReturnStatus as S;
+        let cas = [
+            (S::Draft, "n’est pas déposé"),
+            // Revue de code P1 (L3) : le rectificatif se prépare avant de se déposer.
+            (
+                S::Reopened,
+                "rouvert : il ne se comptabilise pas ; préparez puis déposez",
+            ),
+            (S::Superseded, "remplacé"),
+        ];
+        let mut messages = std::collections::BTreeSet::new();
+        for (statut, attendu) in cas {
+            let (s, b) = response_body(
+                AppError::VatReturnNotFiled {
+                    vat_return_id: 7,
+                    status: statut.as_str(),
+                    route: RouteNonDepose::Comptabilisation,
+                }
+                .into_response(),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CONFLICT);
+            assert_eq!(b["error"]["code"], "VAT_RETURN_NOT_FILED");
+            assert_eq!(
+                b["error"]["details"],
+                serde_json::json!({ "vatReturnId": 7, "status": statut.as_str() })
+            );
+            let message = b["error"]["message"].as_str().unwrap().to_string();
+            assert!(message.contains(attendu), "{statut:?} : {message}");
+            if statut != S::Draft {
+                assert!(
+                    !message.contains("n’est pas déposé"),
+                    "{statut:?} a été déposé : {message}"
+                );
+            }
+            messages.insert(message);
+        }
+        assert_eq!(messages.len(), 3, "un message par statut : {messages:?}");
     }
 
     /// Story 84-1 (AC-7) — le bras générique de `DbError::VatReturnRefused` :

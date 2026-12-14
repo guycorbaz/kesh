@@ -6221,7 +6221,7 @@ vat-returns-settlement-settle = Post…
 vat-returns-settlement-settled = Posted by entry no. { $number } of { $date }
 vat-returns-settlement-entry-link = View the settlement entry
 vat-returns-settlement-cancel = Cancel the posting…
-vat-returns-settlement-cancel-blocked-paid = The payment is reconciled: cancel the reconciliation first, on the reconciliation screen.
+vat-returns-settlement-cancel-blocked-paid = The payment is reconciled: cancel the reconciliation first, from the bank import details.
 vat-returns-settlement-cancel-blocked-later = A more recent version is posted: cancel its posting first.
 vat-returns-settlement-not-served-hint = Meanwhile, post the entry by hand from the journal; the payment is tracked below as for any return.
 vat-returns-settlement-done-toast = Settlement entry posted.
@@ -6288,6 +6288,9 @@ error-vat-return-not-filed = This return is a draft: a document is attached only
 
 ## Story tva4b-1 (Epic TVA-4b) — the settlement entry: refusals and warnings
 error-vat-return-not-filed-settlement = This return is not filed: only a filed return can be posted.
+# Story tva4b-7 (wrap-up) — posting a reopened or superseded version, which was filed
+error-vat-return-not-filed-settlement-reopened = This return is reopened: it is not posted; prepare and then file its corrective return, which is the one that gets posted.
+error-vat-return-not-filed-settlement-superseded = This return is superseded by a corrective return: the filed corrective return is the one that gets posted.
 error-vat-return-already-settled = This return is already posted: cancel its posting to post another one.
 error-vat-return-not-settled = This return is not posted: there is nothing to cancel.
 error-vat-settlement-paid = The payment of this return is reconciled: first undo that reconciliation, then the posting.
@@ -6364,7 +6367,7 @@ vat-returns-payment-not-settled = This return is not posted yet: its payment is 
 vat-returns-payment-settle-link = Post
 vat-form-concordance-settlement-of = return { $periode }
 vat-form-concordance-settlement-entries-title = Settlement entries left out of the comparison
-vat-form-concordance-settlement-entries-help = The settlement entry settles the VAT of its period: it is not a taxable transaction, and it enters neither the ledger nor the discrepancies.
+vat-form-concordance-settlement-entries-help = The settlement entry settles the VAT of its period: it is not a taxable transaction, so it enters neither the comparison nor the discrepancies.
 vat-form-concordance-settlement-column-state = State
 vat-form-concordance-settlement-column-return = Return
 vat-form-concordance-settlement-state-live = in force

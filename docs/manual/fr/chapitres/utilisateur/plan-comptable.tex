@@ -366,7 +366,7 @@ proposition dont l'écriture tomberait sur un compte gelé, et accepte les autre
 
 Chaque compte peut porter un \textbf{rôle} qui indique à Kesh à quoi il sert : compte de créances clients, de TVA due, de capital, de résultat de l'exercice, etc. Ce rôle est \textbf{explicite et modifiable} : Kesh ne devine jamais la fonction d'un compte à partir de son \emph{numéro}. C'est ce qui vous permet de renuméroter ou de restructurer votre plan comptable sans rien casser — le plan comptable suisse est un usage, pas une obligation légale.
 
-Certains rôles sont \textbf{uniques} : un seul compte actif à la fois peut être le compte de créances clients, de TVA due, de résultat de l'exercice, etc. D'autres peuvent être portés par plusieurs comptes (capital, autres fonds propres). Si vous attribuez un rôle unique déjà pris, Kesh refuse la modification et vous indique quel compte le détient.
+Certains rôles sont \textbf{uniques} : un seul compte actif à la fois peut être le compte de créances clients, de TVA due, de résultat de l'exercice, etc. D'autres peuvent être portés par plusieurs comptes (capital, autres fonds propres). Si vous attribuez un rôle unique déjà pris, Kesh refuse la modification et vous indique quel compte le détient. Le rôle \emph{Décompte TVA}, unique, désigne le compte où l'écriture de décompte d'un décompte de TVA déposé reporte la TVA due et l'impôt préalable ; il doit être actif, imputable et au passif (section~\ref{sec:decompte-tva-comptabiliser}).
 
 \paragraph{Les rôles des contre-prestations reçues.}\label{sec:roles-tva-differes} Deux rôles de
 TVA s'ajoutent à la liste : \emph{TVA due sur créances ouvertes} et \emph{Impôt préalable sur dettes

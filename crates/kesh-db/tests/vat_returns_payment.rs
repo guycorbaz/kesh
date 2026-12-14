@@ -272,6 +272,23 @@ fn normaliser(texte: &str) -> String {
     sortie
 }
 
+/// La position du mot `fn ` suivant dans `reste` (texte normalisé), sinon sa
+/// longueur : la borne d'un statement, qui ne franchit pas la fonction suivante
+/// (Story tva4b-7, solde, entrée 11 ; remplace une fenêtre fixe de 240 octets et
+/// l'arrêt au premier guillemet).
+fn fonction_suivante(reste: &str) -> usize {
+    reste
+        .match_indices("fn ")
+        .map(|(i, _)| i)
+        .find(|&i| {
+            !reste[..i]
+                .chars()
+                .last()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        })
+        .unwrap_or(reste.len())
+}
+
 /// Les sites qui **affectent** `rf_reference` ou `amount_due` de la table
 /// `vat_returns` : `(fichier relatif, fonction englobante)`.
 fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
@@ -314,7 +331,11 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
                     .min()
                     .unwrap_or(reste.len());
                 let mut clause = reste[..fin].to_string();
-                let statement = &reste[..reste.find('"').unwrap_or(reste.len())];
+                // Story tva4b-7 (solde, entrée 11) : la clause `ON DUPLICATE KEY
+                // UPDATE` peut s'écrire dans un littéral suivant (`qb.push(…)`) ;
+                // elle se cherche donc jusqu'à la fonction suivante, non jusqu'au
+                // premier guillemet.
+                let statement = &reste[..fonction_suivante(reste)];
                 if let Some(d) = statement.find("on duplicate key update") {
                     clause.push(' ');
                     clause.push_str(&statement[d..]);
@@ -336,13 +357,11 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
             // Revue de code P3, M2 : ni la cible ni la clause ne s'arrêtent au
             // premier `"` — un `QueryBuilder` ou un `concat!` écrit le statement
             // sur plusieurs littéraux (`"UPDATE vat_returns "` puis `"SET …"`).
-            // Les cibles se cherchent dans une fenêtre bornée avant ` set `
-            // (hors `fn`, pour ne pas franchir une autre fonction) ; un faux
+            // Les cibles se cherchent avant ` set `, jusqu'à la fonction
+            // suivante (Story tva4b-7, solde, entrée 11 : une fenêtre fixe de
+            // 240 octets laissait échapper un `UPDATE … JOIN` long) ; un faux
             // positif rougit l'inventaire, un faux négatif le laisserait muet.
-            let mut borne = reste.len().min(240);
-            while !reste.is_char_boundary(borne) {
-                borne -= 1;
-            }
+            let borne = fonction_suivante(reste);
             // Le mot `set`, ni précédé ni suivi d'un caractère de mot (il peut
             // ouvrir un littéral : `"SET amount_due = ?"`).
             let Some(set) = reste[..borne]
@@ -352,11 +371,14 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
             else {
                 continue;
             };
+            // Les cibles s'arrêtent avant `borne`, donc avant la fonction
+            // suivante : la garde `cibles.contains("fn ")` d'avant le solde n'y
+            // pouvait plus rien, sauf écarter à tort un mot finissant en `fn`
+            // (revue de code P1, L6) — retirée.
             let cibles = &reste[..set];
-            if cibles.contains("fn ")
-                || !cibles
-                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                    .any(|m| m == "vat_returns")
+            if !cibles
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|m| m == "vat_returns")
             {
                 continue;
             }
@@ -491,6 +513,35 @@ fn t10_sonde_negative_formes_larges() {
             "update_join_apres",
             "update_join_avant",
         ]
+    );
+}
+
+/// Story tva4b-7 (solde, entrée 11 du relevé de la dette ; revue de code P4 de tva4b-3, L1 et
+/// L3) — deux formes que le détecteur laissait passer : un `UPDATE … JOIN` dont le `SET` tombe
+/// au-delà d'une fenêtre fixe (la cible se cherche jusqu'à la fonction suivante), et un
+/// `INSERT` dont la clause `ON DUPLICATE KEY UPDATE` est écrite dans un littéral distinct (la
+/// clause se suit au-delà du premier guillemet, sans franchir la fonction suivante).
+#[test]
+fn t10_sonde_negative_statements_longs_et_litteraux_suivants() {
+    let jointure = (0..12)
+        .map(|k| format!("AND d.colonne_de_jointure_{k} = r.colonne_de_jointure_{k} "))
+        .collect::<String>();
+    let factice = (
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/factice.rs"),
+        format!(
+            "fn jointure_longue() {{ sqlx::query(\"UPDATE vat_returns r JOIN vat_return_documents d ON d.vat_return_id = r.id {jointure}SET r.amount_due = ? WHERE r.id = ?\") }}\n\
+             fn jointure_longue_sans_colonne() {{ sqlx::query(\"UPDATE vat_returns r JOIN vat_return_documents d ON d.vat_return_id = r.id {jointure}SET r.status = ? WHERE r.id = ?\") }}\n\
+             fn doublon_litteral_suivant() {{ let mut qb = QueryBuilder::new(\"INSERT INTO vat_returns (id, status) VALUES (?, ?) \"); qb.push(\"ON DUPLICATE KEY UPDATE rf_reference = VALUES(rf_reference)\"); }}\n\
+             fn doublon_litteral_sans_colonne() {{ let mut qb = QueryBuilder::new(\"INSERT INTO vat_returns (id, status) VALUES (?, ?) \"); qb.push(\"ON DUPLICATE KEY UPDATE status = VALUES(status)\"); }}\n\
+             fn insert_seul() {{ sqlx::query(\"INSERT INTO vat_returns (id, status) VALUES (?, ?)\") }}\n\
+             fn autre_insert() {{ sqlx::query(\"INSERT INTO invoices (id) VALUES (?) ON DUPLICATE KEY UPDATE amount_due = ?\") }}"
+        ),
+    );
+    let fonctions: Vec<String> = ecrivains(&[factice]).into_iter().map(|(_, f)| f).collect();
+    assert_eq!(
+        fonctions,
+        vec!["doublon_litteral_suivant", "jointure_longue"],
+        "le SET lointain et la clause d'un littéral suivant sont relevés, sans franchir la fonction suivante"
     );
 }
 

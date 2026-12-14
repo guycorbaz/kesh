@@ -310,7 +310,7 @@
 				<p class="mb-1 text-sm">
 					{i18nMsg(
 						'vat-form-concordance-settlement-entries-help',
-						'L’écriture de décompte solde la TVA de sa période : elle n’est pas une opération imposable, elle n’entre ni dans le grand livre ni dans les écarts.',
+						'L’écriture de décompte solde la TVA de sa période : elle n’est pas une opération imposable, elle n’entre donc ni dans la comparaison ni dans les écarts.',
 					)}
 				</p>
 				<div class="overflow-x-auto">
