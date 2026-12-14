@@ -1,6 +1,6 @@
 # Story 101.9b : régler une facture seule avec un petit écart (#2050)
 
-Status: review
+Status: done
 
 *Epic 101 (corrections de la v0.27.0), story 101-9b, née du découpage de la 101-9 décidé par Guy le 2026-12-11 (la 101-9 est remplacée par 101-9a, 101-9b et 101-9c) ; issue [#2050](https://github.com/guycorbaz/kesh/issues/2050), **P1** (décision de Guy du 2026-12-10 : le seul contournement fausse les livres), milestone **v0.27.0**. **Sans migration propre.** **Dépend de la 101-9a** (le champ `differenceRoundingThreshold` de `GET /company/invoice-settings`) : son développement part de la branche où la 9a est fusionnée. **Bloque la 101-9c** (la liste des propositions), qui reprend ses fonctions. Fiche rédigée le 2026-12-11 (Opus 5.5) depuis la fiche 101-9 du même jour, sur `story/101-9-ecart-facture-seule`, partie de `origin/epic/101-corrections-0270` ; code lu à `608dc5f0c`. Boucle de validation **neuve**, rouverte le 2026-12-11 par les décisions Q-m, Q-j, Q-k, Q-l de Guy (Change Log) ; validation P3 (Opus), P4 (Sonnet), P5 ciblée (Haiku), P6 ciblée (Sonnet) puis P7 ciblée (Haiku) et P8 ciblée (Sonnet) remédiées le 2026-12-11 ; **validation terminée**, aucune passe de plus.*
 
@@ -369,3 +369,4 @@ Journaux dans `kesh-gate-logs/s1019b/` : `api-neufs-2.log` (tests d'API), `mut-M
   - **Tendance** (CRITICAL/HIGH/MEDIUM/LOW) : P1 Sonnet 0/0/2/9 → P2 Opus 0/1/2/4 → P3 Sonnet 0/0/1/5 → P4 Haiku ciblée 0/0/1/4 → P5 Sonnet ciblée 0/0/0/1.
   - **Décisions de Guy du 2026-12-13** : sur H1 de P2, la facture seule sans compte ; sur M1 de P3, le refus même avec un compte (premier recyclage, variante simple).
   - Le statut reste `review` jusqu'au gate complet.
+- 2026-12-14 — **Gate complet vert sur `7aaf2435c`** (idefix, run 20261214-002345, tête finale) : gate-ci 7633 passés, 0 échec ; frontend 7553/7553 ; E2E 696 passés, et seulement les sept échecs de la KF-029. Le test unitaire de `single_invoice_refusal`, que la remédiation P3 n'avait pas exécuté, passe dans gate-ci. **Story close.** Elle est fusionnée dans `epic/101-corrections-0270`. Rappel : la 9a ne part pas sans la 9b, et toutes deux sont maintenant closes.
