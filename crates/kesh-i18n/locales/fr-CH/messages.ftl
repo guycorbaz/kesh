@@ -5311,8 +5311,8 @@ reminders-error-pdf-with-message = { $label } : { $message }
 ## de facture, libellé d'un taux hors de la date (commun aux trois formulaires datés),
 ## assistant d'achat sans taux à la date, taux d'article hors vigueur. Taux et date
 ## reçus déjà formatés.
-invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
-common-vat-rate-option-not-valid-at-date = { $rate }% (non valide au { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate } % n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
+common-vat-rate-option-not-valid-at-date = { $rate } % (non valide au { $date })
 common-vat-rates-none-at-date = Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA).
 
 ## Story tva1-3 (Epic TVA-1) — Paramètres TVA : inscriptions, réglages par année,

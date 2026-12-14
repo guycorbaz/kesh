@@ -5035,9 +5035,9 @@ vat-code-std-subv = Subsidies and tourist taxes
 vat-code-std-subv-description = Subsidies, tourist taxes and similar (art. 18 para. 2 let. a to c VAT Act)
 vat-code-std-dons = Donations, dividends, compensation
 vat-code-std-dons-description = Donations, dividends, compensation and other (art. 18 para. 2 let. d to l VAT Act)
-product-vat-normal-2018 = 7.70% — Standard rate (2018-2023)
-product-vat-special-2018 = 3.70% — Accommodation (2018-2023)
-product-vat-reduced-2018 = 2.50% — Reduced rate (2018-2023)
+product-vat-normal-2018 = 7.70 % — Standard rate (2018-2023)
+product-vat-special-2018 = 3.70 % — Accommodation (2018-2023)
+product-vat-reduced-2018 = 2.50 % — Reduced rate (2018-2023)
 audit-log-entity-vat-code = VAT code
 audit-log-action-vat-code-created = VAT code created
 audit-log-action-vat-code-updated = VAT code updated
@@ -5163,11 +5163,11 @@ vat-codes-inactive-mark = (inactive)
 ## Story 81-1d (Epic 81, #394) — the VAT code selector: label of an option (name, rate
 ## and box at the date; jurisdiction of a foreign code), “None”, text of the closed field,
 ## “Other codes…”, search. Codes are not translated.
-vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
-vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
 vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
 vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
-vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
 vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
 vat-codes-select-none = None
 vat-codes-select-by-account = From account: { $label }
@@ -5218,17 +5218,17 @@ vat-codes-box-910 = Donations, dividends, compensation
 
 ## Story tva1-2a (Epic TVA-1, #395) — VAT rate checked at the date: the three
 ## `VAT_RATE_NOT_VALID_AT_DATE` refusals (document, credit note, product).
-error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates }%. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
-error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates }% (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
-error-vat-rate-not-valid-today = VAT rate not valid: { $rates }% (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
+error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates } %. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
+error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates } % (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
+error-vat-rate-not-valid-today = VAT rate not valid: { $rates } % (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
 
 reminders-error-pdf-with-message = { $label }: { $message }
 
 ## Story tva1-2b (Epic TVA-1, #395) — VAT rate at the date, screens: refusal of an
 ## invoice line, label of a rate outside the date, purchase assistant without a rate at
 ## the date, product rate no longer in force.
-invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate }% is not in force on { $date }. Choose a rate valid on that date.
-common-vat-rate-option-not-valid-at-date = { $rate }% (not valid on { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate } % is not in force on { $date }. Choose a rate valid on that date.
+common-vat-rate-option-not-valid-at-date = { $rate } % (not valid on { $date })
 common-vat-rates-none-at-date = No VAT rate in force on { $date }. For a date from 2018 to 2023, the administrator installs the Swiss set (Settings → VAT codes); otherwise they enter the dated rate (Settings → VAT rates).
 
 ## Story tva1-3 (Epic TVA-1) — VAT settings: registrations, settings per year,

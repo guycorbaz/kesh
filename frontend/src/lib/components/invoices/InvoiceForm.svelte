@@ -761,7 +761,7 @@
 				if (horsDateRates.has(l.vatRate) && taux.date !== null) {
 					return i18nMsg(
 						'invoice-line-vat-rate-not-valid-at-date-error',
-						'Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.',
+						'Ligne { $line } : le taux de TVA { $rate } % n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.',
 						// Le taux au séparateur de la langue (« 7,7 » en français), décision du mainteneur
 						// pour la release des Epics 81 à 83.
 						{ line: i + 1, rate: formatSwissRate(l.vatRate, i18nLocale()), date: formatSwissDate(taux.date) },

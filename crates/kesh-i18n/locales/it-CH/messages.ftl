@@ -5158,11 +5158,11 @@ vat-codes-inactive-mark = (inattivo)
 ## Story 81-1d (Epic 81, #394) — il selettore del codice IVA: etichetta di un'opzione
 ## (nome, aliquota e cifra alla data; giurisdizione di un codice estero), «Nessuna», testo
 ## del campo chiuso, «Altri codici…», ricerca. I codici non si traducono.
-vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
-vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
 vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
 vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
-vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
 vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
 vat-codes-select-none = Nessuna
 vat-codes-select-by-account = Secondo il conto: { $label }
@@ -5222,8 +5222,8 @@ reminders-error-pdf-with-message = { $label }: { $message }
 ## Story tva1-2b (Epic TVA-1, #395) — aliquota alla data, schermi: rifiuto di una riga
 ## di fattura, etichetta di un’aliquota fuori data, assistente senza aliquota alla data,
 ## aliquota d’articolo non più in vigore.
-invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate }% non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
-common-vat-rate-option-not-valid-at-date = { $rate }% (non valida al { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate } % non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
+common-vat-rate-option-not-valid-at-date = { $rate } % (non valida al { $date })
 common-vat-rates-none-at-date = Nessuna aliquota IVA in vigore al { $date }. Per una data dal 2018 al 2023, l’amministratore installa il set svizzero (Impostazioni → Codici IVA); altrimenti registra l’aliquota datata (Impostazioni → Aliquote IVA).
 
 ## Story tva1-3 (Epic TVA-1) — Parametri IVA: iscrizioni, impostazioni per anno,

@@ -883,11 +883,11 @@ describe('SupplierInvoiceForm — revue de code P1 (B-8, B-9 = E-5, E-6, E-7)', 
 		const sel = getByTestId('supplier-invoice-line-vat') as HTMLSelectElement;
 		const opt = [...sel.options].find((o) => o.value === '7.7000');
 		// tva1-2b (#395, AC-3) : hors de la liste de la date, il est marqué à cette date.
-		expect(opt?.textContent?.trim()).toBe('7.70% (non valide au 10.05.2026)');
+		expect(opt?.textContent?.trim()).toBe('7.70 % (non valide au 10.05.2026)');
 		expect(sel.value).toBe('7.7000');
 		// Revue P1 (M-1) : la marque, tronquée dans le `<select>` fermé, se lit sous le champ.
 		const hint = getByTestId('supplier-invoice-line-vat-hint');
-		expect(hint.textContent?.trim()).toBe('7.70% (non valide au 10.05.2026)');
+		expect(hint.textContent?.trim()).toBe('7.70 % (non valide au 10.05.2026)');
 		expect(sel.getAttribute('aria-describedby')).toBe(hint.id);
 	});
 
@@ -945,7 +945,7 @@ describe('SupplierInvoiceForm — taux à la date de la facture (tva1-2b, #395)'
 		await waitFor(() => expect(labels(sel(container))).toContain('7.70%'));
 		const s = sel(container);
 		expect(s.value).toBe('8.10');
-		expect(labels(s)).toContain('8.10% (non valide au 10.05.2023)');
+		expect(labels(s)).toContain('8.10 % (non valide au 10.05.2023)');
 	});
 
 	it('date incomplète pendant la frappe : aucun chargement', async () => {
@@ -991,7 +991,7 @@ describe('SupplierInvoiceForm — taux à la date de la facture (tva1-2b, #395)'
 			vatRates: [{ id: 1, rate: '8.10' }],
 			initial: initial({ invoiceDate: '2023-05-10', lines: [ligne('8.10')] }),
 		});
-		await waitFor(() => expect(labels(sel(container))).toContain('8.10% (non valide au 10.05.2023)'));
+		await waitFor(() => expect(labels(sel(container))).toContain('8.10 % (non valide au 10.05.2023)'));
 		await fireEvent.click(getByTestId('supplier-invoice-submit'));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
 		expect(onSubmit.mock.calls[0][0].lines[0].vatRate).toBe('8.10');

@@ -5221,8 +5221,8 @@ reminders-error-pdf-with-message = { $label }: { $message }
 ## Story tva1-2b (Epic TVA-1, #395) — MWST-Satz am Datum, Bildschirme: Ablehnung einer
 ## Rechnungszeile, Bezeichnung eines Satzes ausserhalb des Datums, Assistent ohne Satz am
 ## Datum, nicht mehr geltender Artikelsatz.
-invoice-line-vat-rate-not-valid-at-date-error = Zeile { $line }: Der MWST-Satz { $rate }% ist am { $date } nicht in Kraft. Wählen Sie einen an diesem Datum gültigen Satz.
-common-vat-rate-option-not-valid-at-date = { $rate }% (am { $date } nicht gültig)
+invoice-line-vat-rate-not-valid-at-date-error = Zeile { $line }: Der MWST-Satz { $rate } % ist am { $date } nicht in Kraft. Wählen Sie einen an diesem Datum gültigen Satz.
+common-vat-rate-option-not-valid-at-date = { $rate } % (am { $date } nicht gültig)
 common-vat-rates-none-at-date = Am { $date } ist kein MWST-Satz in Kraft. Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz (Einstellungen → MWST-Codes); andernfalls erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze).
 
 ## Story tva1-3 (Epic TVA-1) — MWST-Einstellungen: Eintragungen, Einstellungen pro
