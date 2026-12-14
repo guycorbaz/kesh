@@ -1,6 +1,12 @@
 # Story 72-6-client-reste-client : un client reste client
 
-Status: drafted
+> **Remplacée par 72-6a et 72-6b (découpage du 2026-12-14).** Décision de Guy, après le recyclage de la validation P3.
+> Cette fiche est **gardée pour l'historique** (validations P1 à P3, rapports `kesh-gate-logs/s726/validation-P1.md` à
+> `P3.md`, décisions de Guy) et **ne se développe plus** : voir `72-6a-client-reste-client-refus.md` (le rôle client ne se
+> retire pas : D1 à D10) et `72-6b-validation-pose-role-client.md` (valider une facture pose le rôle client : D11 ; dépend
+> de la 72-6a). Table de correspondance des anciens numéros (AC, D, M) : § *Correspondance* en fin de fiche.
+
+Status: archived-split
 
 <!-- Fiche rédigée le 2026-12-14 (Opus 5.5), refs #2083 (la CR de l'Epic 72). Traçabilité : la 72-6 n'a PAS d'issue propre,
 à dessein ; ses commits citent `refs #2083`, qui porte la décision de Guy du 2026-12-13 (Q1 de la fiche 72-1), et c'est
@@ -751,6 +757,17 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
   L-8 (l'écriture contre-passée est retirée avec la copie du tableau), L-9 (D9 couvre E2). **Découpage 72-6a / 72-6b
   proposé, en attente de la décision de Guy** (72-6a : garde et refus, D1 à D10 ; 72-6b : la pose à la validation, D11).
   Passes de la boucle P : P1 Opus 0/0/6/9, P2 Sonnet 0/0/3/9, P3 Opus 0/0/3/9.
+- 2026-12-14 — **Fiche scindée en 72-6a et 72-6b** (décision de Guy, après le recyclage de la P3). Statut `archived-split`
+  (fiche gardée pour l'historique, plus développée). 72-6a : D1 à D10, le refus de décocher ; 72-6b : D11, la pose du rôle
+  à la validation, dépend de la 72-6a. Chacune ouvre une boucle de validation neuve, première passe complète. Aucun AC ni
+  aucune mutation ne s'est perdu : table de correspondance de la 72-6a.
+
+## Correspondance (découpage du 2026-12-14)
+
+La table complète (AC 1 à 22, D1 à D11, M1 à M24 avec M2b, M4b, M4c, M16b, M16c, règles du manuel, sites des inventaires)
+est à la fin de `72-6a-client-reste-client-refus.md` ; la part de la 72-6b est à la fin de
+`72-6b-validation-pose-role-client.md`. En bref : AC 1 à 16 et D1 à D10 vont à la 72-6a (avec la part « refus » des AC 14
+à 16) ; AC 17 à 22, D11, M15 à M24 et V1 à V11 vont à la 72-6b (avec la part « pose » des AC 14 à 16).
 
 ## Dev Agent Record
 
