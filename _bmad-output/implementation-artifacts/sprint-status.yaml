@@ -1,3 +1,5 @@
+# last_updated: 2026-12-14 (2067a : reprise de main avant fusion ; refs #2067)
+# last_updated: 2026-12-12 (2067a : développement terminé, en review ; gate complet et E2E complet à jouer ; refs #2067)
 # last_updated: 2026-12-13 (fix-2082-modele-rappel-409 : développée, revue de code en cours ; refs #2082)
 # last_updated: 2026-12-13 (fix-2071 développée, en review ; refs #2071)
 # last_updated: 2026-12-12 (fix-1374 : développement terminé, review ; refs #1374)
@@ -1692,3 +1694,7 @@ development_status:
   103-10-garde-transversale-et-recette: backlog  # garde de disparition, recette visuelle, recette de montée (modules déjà utilisés restent allumés)
   103-11-solde-dette-epic: backlog  # plafond proposé : quatre issues
   epic-103-retrospective: optional
+  # Story isolée 2067 — « Rester connecté sur cet appareil » (CR #2067, décision de Guy du 2026-12-12) ; milestone v0.27.0 ; migration (release `b`).
+  2067-rester-connecte: superseded  # 2026-12-12 découpée en 2067a et 2067b (décision de Guy) ; validation P1 0/1/11/9 remédiée
+  2067a-rester-connecte-serveur: done  # 2026-12-13 close : gate complet vert sur idefix (gate-ci 7675/0, E2E 691 + 7 KF-029), revue en 8 passes ; 2026-12-12 développement terminé (gates ciblés lus, mutations M1-M19 : 26 rouges sur 26, captures, deux specs E2E vertes ; gate et E2E complets à jouer) ; validation terminée en 5 passes (Opus 0/1/11/9, Sonnet 0/0/2/11, Opus 0/0/3/6, Sonnet 0/0/2/10, Haiku ciblée 0/0/0/1) ; migration, backend, réglage de l'administrateur à l'écran, bouton « Continuer ma session », manuel d'administration ; v0.27.0 ; validation P4 0/0/2/10 remédiée, passe ciblée à lancer
+  2067b-rester-connecte-case: ready-for-dev  # 2026-12-12 case de l'écran de connexion, E2E, manuel utilisateur ; sans migration, v0.27.0 ou v0.27.1 ; dépend de 2067a ; validation terminée en 4 passes

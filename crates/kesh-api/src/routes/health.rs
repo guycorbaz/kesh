@@ -23,6 +23,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use kesh_db::repositories::installation_settings;
 use serde_json::json;
 
 use crate::AppState;
@@ -41,17 +42,33 @@ pub async fn health_check(State(state): State<AppState>) -> impl IntoResponse {
     // #2069 — longueur minimale des mots de passe, dans les DEUX branches.
     let password_min_length = state.config.password_min_length;
     match sqlx::query("SELECT 1").execute(&state.pool).await {
-        Ok(_) => (
-            StatusCode::OK,
-            Json(json!({
-                "status": "ok",
-                "db": true,
-                "version": version,
-                "forgotPasswordEnabled": forgot_password_enabled,
-                "passwordMinLength": password_min_length,
-                "smtpConfigured": smtp_configured,
-            })),
-        ),
+        Ok(_) => {
+            // Story 2067a (S18) — la fonction « rester connecté » est-elle
+            // activée ? Si la lecture du réglage échoue alors que `SELECT 1`
+            // réussit : 200 avec `false` et une alerte, jamais 503 (le 503 ne
+            // vient que de l'échec du `SELECT 1`).
+            let remember_device_enabled = match installation_settings::get(&state.pool).await {
+                Ok(s) => s.remember_device_enabled,
+                Err(e) => {
+                    tracing::warn!(
+                        "Healthcheck : lecture du réglage « rester connecté » échouée: {e:?}"
+                    );
+                    false
+                }
+            };
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "status": "ok",
+                    "db": true,
+                    "version": version,
+                    "forgotPasswordEnabled": forgot_password_enabled,
+                    "passwordMinLength": password_min_length,
+                    "rememberDeviceEnabled": remember_device_enabled,
+                    "smtpConfigured": smtp_configured,
+                })),
+            )
+        }
         Err(e) => {
             tracing::warn!("Healthcheck DB échoué: {}", e);
             (
@@ -62,6 +79,7 @@ pub async fn health_check(State(state): State<AppState>) -> impl IntoResponse {
                     "version": version,
                     "forgotPasswordEnabled": forgot_password_enabled,
                     "passwordMinLength": password_min_length,
+                    "rememberDeviceEnabled": false,
                     "smtpConfigured": smtp_configured,
                 })),
             )
