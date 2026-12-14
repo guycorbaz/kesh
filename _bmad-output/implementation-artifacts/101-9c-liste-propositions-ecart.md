@@ -1,6 +1,6 @@
 # Story 101.9c : la liste des propositions, une ligne à écart marquée puis traitée (#2050)
 
-Status: ready-for-dev
+Status: in-progress
 
 *Epic 101 (corrections de la v0.27.0), story 101-9c, née le 2026-12-11 du découpage de la 101-9b décidé par Guy (Q-i) ; issue [#2050](https://github.com/guycorbaz/kesh/issues/2050) (**P1** par sa 101-9b ; cette story n'en porte pas le correctif, elle protège la liste), milestone **v0.27.0**. **Sans migration.** **Dépend de la 101-9b** (fonctions `gapTreatment`, `prefillAccount`, `decompose` et ses clés, et l'**export séparé** `writeOffAfterPayment` avec `paymentDateOf` ; règlement d'une pièce) **et de la 101-9a** (le seuil) : son développement part de la branche où les deux sont fusionnées. La 9a et la 9b partent sans elle si elle n'est pas prête ; **elle ne part pas sans elles**. Fiche rédigée le 2026-12-11 (Opus 5.5) depuis la fiche 101-9b du même jour (Décision point 4, AC20 à AC24, T5, R1234, R1237 à R1241 de sa rédaction précédente), sur `story/101-9-ecart-facture-seule` ; code lu à `608dc5f0c`. Boucle de validation **neuve**, rouverte le 2026-12-11 par les décisions Q-j, Q-k, Q-l de Guy (Change Log) ; validation P2 (Opus) puis P3 (Sonnet) remédiées le 2026-12-11 ; validation P4 ciblée (Haiku) remédiée le 2026-12-11 ; **validation terminée** (boucle de 4 passes).*
 

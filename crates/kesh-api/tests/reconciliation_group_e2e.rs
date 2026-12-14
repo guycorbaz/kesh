@@ -471,6 +471,20 @@ impl Ctx {
 
     /// Une transaction `pending` de `montant` en `devise` sur `bank`.
     async fn transaction_sur(&self, bank: i64, montant: &str, devise: &str, le: &str) -> i64 {
+        self.transaction_referencee(bank, montant, devise, le, None)
+            .await
+    }
+
+    /// Story 101-9c — comme [`Ctx::transaction_sur`], avec la référence du relevé
+    /// (le numéro de la facture fait une proposition réelle : score de référence).
+    async fn transaction_referencee(
+        &self,
+        bank: i64,
+        montant: &str,
+        devise: &str,
+        le: &str,
+        reference: Option<&str>,
+    ) -> i64 {
         let jour = d(le);
         let cle = format!(
             "{bank}-{montant}-{devise}-{le}-{}",
@@ -500,7 +514,7 @@ impl Ctx {
                 value_date: Some(jour),
                 amount: dec(montant),
                 currency: devise.into(),
-                reference: None,
+                reference: reference.map(Into::into),
                 details: "Virement groupé".into(),
                 end_to_end_id: None,
                 transaction_id: None,
@@ -3195,4 +3209,182 @@ async fn s1019b_refus_plafond_et_roles_d_une_piece(pool: MySqlPool) {
         .await;
     assert_eq!(s, 200, "{body}");
     assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+}
+
+// ============================================================
+// Story 101-9c (#2050) — la liste des propositions : les frais de rappel de la
+// candidate, et les livres d'une ligne à écart traitée
+// ============================================================
+
+impl Ctx {
+    /// Les propositions du compte bancaire, par identifiant de transaction.
+    async fn propositions(&self) -> std::collections::BTreeMap<i64, Value> {
+        let (s, b) = self
+            .get(&format!(
+                "/api/v1/reconciliation/proposals?bankAccountId={}",
+                self.bank
+            ))
+            .await;
+        assert_eq!(s, 200, "{b}");
+        b["proposals"]
+            .as_array()
+            .expect("proposals")
+            .iter()
+            .map(|p| (p["bankTransactionId"].as_i64().unwrap(), p.clone()))
+            .collect()
+    }
+
+    /// Un rappel `(niveau 2, frais)` envoyé sur la facture.
+    async fn rappel(&self, inv: i64, frais: &str) {
+        sqlx::query(
+            "INSERT INTO invoice_reminders \
+             (company_id, invoice_id, level_number, fee_amount, sent_at, channel, subject, body) \
+             VALUES (?, ?, 2, ?, '2026-06-10 09:00:00', 'manual', 'Rappel', 'Rappel')",
+        )
+        .bind(self.company_id())
+        .bind(inv)
+        .bind(dec(frais))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// La candidate en tête d'une proposition, et le champ `unpaidReminderFees`, qui
+/// doit être **présent** (valeur ou `null`), jamais absent.
+fn frais_de_la_candidate(p: &Value) -> (Value, Value) {
+    let c = p["candidates"][0].clone();
+    let o = c.as_object().unwrap_or_else(|| panic!("candidate : {p}"));
+    assert!(
+        o.contains_key("unpaidReminderFees"),
+        "le champ est présent : {c}"
+    );
+    (c["candidateType"].clone(), c["unpaidReminderFees"].clone())
+}
+
+/// Story 101-9c — AC2 : la candidate client porte ses frais de rappel non encaissés
+/// au centime (`"10.00"`), `"0.00"` sans rappel ; une candidate fournisseur et une
+/// règle portent `null`. Mutation M28.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019c_la_candidate_porte_les_frais_de_rappel_non_encaisses(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let a = ctx.facture("S9C-1", "100.00", "2026-06-01").await;
+    ctx.rappel(a, "10.00").await;
+    let tx_a = ctx
+        .transaction_referencee(ctx.bank, "110.00", "CHF", "2026-06-20", Some("S9C-1"))
+        .await;
+    let b = ctx.facture("S9C-2", "200.00", "2026-06-01").await;
+    let tx_b = ctx
+        .transaction_referencee(ctx.bank, "200.00", "CHF", "2026-06-20", Some("S9C-2"))
+        .await;
+    let f = ctx.facture_achat("SF9C-1", "42.15", "2026-06-01").await;
+    let tx_f = ctx.transaction("-42.15", "2026-06-20").await;
+    let tx_r = ctx.transaction("7.77", "2026-06-20").await;
+    let (s, regle) = ctx
+        .post(
+            "/api/v1/reconciliation/rules",
+            json!({ "label": "Payeuse 101-9c", "matchType": "counterparty_contains",
+                    "matchValue": "Banque payeuse", "counterpartyAccountId": ctx.frais }),
+        )
+        .await;
+    assert_eq!(s, 201, "{regle}");
+
+    let props = ctx.propositions().await;
+    let (genre, frais) = frais_de_la_candidate(&props[&tx_a]);
+    assert_eq!(genre, "invoice");
+    assert_eq!(props[&tx_a]["candidates"][0]["invoiceId"], a);
+    assert_eq!(frais, "10.00", "frais non encaissés, au centime");
+    let (genre, frais) = frais_de_la_candidate(&props[&tx_b]);
+    assert_eq!(genre, "invoice");
+    assert_eq!(props[&tx_b]["candidates"][0]["invoiceId"], b);
+    assert_eq!(frais, "0.00", "sans rappel");
+    let (genre, frais) = frais_de_la_candidate(&props[&tx_f]);
+    assert_eq!(genre, "supplier_invoice");
+    assert_eq!(props[&tx_f]["candidates"][0]["supplierInvoiceId"], f);
+    assert_eq!(frais, Value::Null, "facture fournisseur");
+    let (genre, frais) = frais_de_la_candidate(&props[&tx_r]);
+    assert_eq!(genre, "rule");
+    assert_eq!(frais, Value::Null, "règle");
+}
+
+/// Story 101-9c — AC6 (compte) : une proposition client de 100.00 payée 99.97,
+/// traitée au compte d'arrondi, part en `invoice_group` d'une facture avec ce compte
+/// (le corps de l'écran) : la facture est **soldée**, 0.03 au débit du compte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019c_une_ligne_traitee_au_compte_d_arrondi_solde_la_facture(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let arrondi = compte(
+        &pool,
+        ctx.company_id(),
+        "6960",
+        "Différences d'arrondi 101-9c",
+        "Expense",
+    )
+    .await;
+    let inv = ctx.facture("S9C-6", "100.00", "2026-06-01").await;
+    let tx = ctx
+        .transaction_referencee(ctx.bank, "99.97", "CHF", "2026-06-20", Some("S9C-6"))
+        .await;
+    // Une proposition réelle : la ligne de la liste.
+    let props = ctx.propositions().await;
+    assert_eq!(props[&tx]["candidates"][0]["invoiceId"], inv, "proposée");
+    assert_eq!(props[&tx]["candidates"][0]["invoiceAmount"], "100");
+
+    let (ok, ko) = ctx.grouper(tx, &[inv], Some(arrondi)).await;
+    assert!(ko.is_null(), "{ko}");
+    assert_eq!(ok["gap"], "-0.03");
+    let entry = ok["journalEntryId"].as_i64().unwrap();
+    assert_eq!(
+        ctx.solde_ligne(entry, arrondi).await,
+        Some(dec("-0.03")),
+        "0.03 au débit du compte confirmé"
+    );
+    let (s, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
+    assert_eq!(s, 200);
+    assert!(!f["paidAt"].is_null(), "facture soldée : {f}");
+    assert_eq!(ctx.statut_transaction(tx).await.0, "reconciled");
+}
+
+/// Story 101-9c — AC6 (perte) : une proposition client de 100.00 payée 99.96, la
+/// référence portant le numéro de la facture (score positif, comme une proposition
+/// réelle), acceptée en `invoice` (paiement partiel), puis soldée `bad_debt` à la
+/// date de paiement (date de valeur) : facture payée, le solde à la même date que le
+/// paiement, un seul paiement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019c_une_ligne_traitee_en_perte_se_paie_puis_se_solde(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let pertes = ctx.pertes_designees().await;
+    let inv = ctx.facture("S9C-7", "100.00", "2026-06-01").await;
+    let tx = ctx
+        .transaction_referencee(ctx.bank, "99.96", "CHF", "2026-06-20", Some("S9C-7"))
+        .await;
+    let props = ctx.propositions().await;
+    assert_eq!(props[&tx]["candidates"][0]["invoiceId"], inv, "proposée");
+
+    let (s, b) = ctx
+        .accepter(json!([{ "type": "invoice", "bankTransactionId": tx, "invoiceId": inv }]))
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+    let (_, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
+    assert_eq!(num(&f["amountDue"]), dec("0.04"), "ouverte du reste : {f}");
+
+    let (s, solde) = ctx.solder_en_perte(inv, "2026-06-20").await;
+    assert_eq!(s, 200, "{solde}");
+    let entree = solde["journalEntryId"].as_i64().unwrap();
+    assert_eq!(ctx.solde_ligne(entree, pertes).await, Some(dec("-0.04")));
+    let (_, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
+    assert!(!f["paidAt"].is_null(), "facture payée : {f}");
+    let lignes: Vec<(String, NaiveDate)> = sqlx::query_as(
+        "SELECT settlement_type, settled_on FROM invoice_settlements \
+         WHERE invoice_id = ? ORDER BY id",
+    )
+    .bind(inv)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lignes.len(), 2, "un paiement, un solde : {lignes:?}");
+    assert_eq!(lignes[1].0, "write_off");
+    assert_eq!(lignes[0].1, d("2026-06-20"), "date de paiement");
+    assert_eq!(lignes[1].1, lignes[0].1, "le solde à la date du paiement");
 }
