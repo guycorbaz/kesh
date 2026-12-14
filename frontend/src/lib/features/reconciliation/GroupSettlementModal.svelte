@@ -67,6 +67,8 @@
 		MAX_GROUP_INVOICES,
 		NO_CHOICE,
 		candidateNumber,
+		accountLabelOf,
+		amountChangedText,
 		decompose,
 		displayDue,
 		effectiveDifferenceAccount,
@@ -250,7 +252,8 @@
 		lossOutcome !== null &&
 			(lossOutcome.status === 'link-failed' ||
 				lossOutcome.status === 'link-already-reconciled' ||
-				lossOutcome.status === 'write-off-failed'),
+				lossOutcome.status === 'write-off-failed' ||
+			lossOutcome.status === 'amount-changed'),
 	);
 	const differenceAccountId = $derived(
 		effectiveDifferenceAccount(choice, prefill, accounts, bankLedgerAccountId),
@@ -725,11 +728,9 @@
 		refusals = [...refusals, text];
 	}
 
-	/** Le compte nommé « numéro nom », ou l'identifiant s'il n'est pas dans la liste. */
+	/** Le compte nommé « numéro nom » (`accountLabelOf`, une définition avec le panneau de la 9c). */
 	function accountLabel(id: number | null | undefined): string {
-		if (id === null || id === undefined) return '—';
-		const a = accounts.find((x) => x.id === id);
-		return a ? `${a.number} ${a.name}` : `#${id}`;
+		return accountLabelOf(accounts, id);
 	}
 
 	/**
@@ -848,6 +849,8 @@
 					'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
 					{ reason: o.reason, amount: o.remaining },
 				);
+			case 'amount-changed':
+				return amountChangedText(o.remaining, o.amountDue);
 		}
 	});
 

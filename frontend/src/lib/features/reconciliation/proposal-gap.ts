@@ -200,22 +200,50 @@ export function isUntreatedGap(
 	return proposalGap(p) !== null && treatmentOf(p, treatments) === undefined;
 }
 
+/** L'élément « règle » du lot. */
+type RuleAcceptItem = Extract<AcceptProposalInput, { type: 'rule' }>;
+
+/**
+ * Les champs facultatifs de l'élément « règle » au-delà de ceux qu'`acceptItemOf` tire de la
+ * candidate — aucun aujourd'hui ; `vatCodeId` à l'intégration de la PR #1997.
+ */
+export type RuleItemExtras = Partial<
+	Omit<RuleAcceptItem, 'type' | 'bankTransactionId' | 'ruleId' | 'counterpartyAccountId'>
+>;
+
+/** Les options d'`acceptItemOf`. */
+export interface AcceptItemOptions {
+	ruleExtras?: RuleItemExtras;
+}
+
 /**
  * **L'élément du lot** d'une ligne cochée (une définition) : sans traitement, la candidate en
  * tête comme avant (`invoice`, `supplier_invoice`, `rule`) ; traitée « compte », le règlement
  * d'une pièce avec le compte confirmé (`invoice_group` ou `supplier_invoice_group`) ; traitée
  * « perte », `invoice` (paiement partiel), le solde suivant après le lot. Lève une erreur pour
  * une ligne sans candidate exploitable.
+ *
+ * `options.ruleExtras` : les champs propres à l'élément « règle » que le composant calcule
+ * (revue de code P1, M3). À l'intégration de la PR #1997, `vatCodeId` passe par lui
+ * (`{ ruleExtras: { vatCodeId: bodyVatCodeId(…) } }`), jamais par un `map` à côté : la fiche
+ * 101-9c, section des recoupements, le dit.
  */
 export function acceptItemOf(
 	p: ReconciliationProposal,
 	treatment: GapTreatmentChoice | undefined,
+	options: AcceptItemOptions = {},
 ): AcceptProposalInput {
 	const txId = p.bankTransactionId;
 	const c = p.candidates[0];
 	if (!c) throw new Error(`No candidate for txId=${txId}`);
 	if (c.candidateType === 'rule' && c.ruleId !== null && c.counterpartyAccountId !== null) {
-		return { type: 'rule', bankTransactionId: txId, ruleId: c.ruleId, counterpartyAccountId: c.counterpartyAccountId };
+		return {
+			type: 'rule',
+			bankTransactionId: txId,
+			ruleId: c.ruleId,
+			counterpartyAccountId: c.counterpartyAccountId,
+			...options.ruleExtras,
+		};
 	}
 	if (c.candidateType === 'invoice' && c.invoiceId !== null) {
 		if (treatment?.kind === 'account') {
@@ -249,25 +277,31 @@ export interface LossLine {
 	invoiceId: number;
 	/** La transaction relevée avant l'envoi : sa date de paiement fait la date du solde. */
 	transaction: { valueDate?: string | null; bookingDate: string };
-	/** Le reste que la ligne laisse ouvert (dû − payé), au centime. */
+	/**
+	 * Le reste que la ligne laisse ouvert (dû − payé), au centime : l'écart que l'utilisateur a
+	 * confirmé. Le solde n'a lieu que si le reste dû relu après le paiement lui est égal.
+	 */
 	remaining: string;
 }
 
-/** Un solde qui n'a pas abouti après le paiement : refusé, ou non confirmé. */
+/** Un solde qui n'a pas abouti après le paiement : refusé, non confirmé, ou reste dû changé. */
 export interface LossFailure {
 	bankTransactionId: number;
 	invoiceId: number;
-	status: 'write-off-failed' | 'unconfirmed';
-	/** La raison d'un refus net ; vide pour un solde non confirmé. */
+	status: 'write-off-failed' | 'unconfirmed' | 'amount-changed';
+	/** La raison d'un refus net ; vide sinon. */
 	reason: string;
 	remaining: string;
+	/** Le reste dû relu, pour `amount-changed` seulement. */
+	amountDue?: string;
 }
 
 /**
  * Après le lot et avant la relecture : solde, **une ligne après l'autre**, chaque ligne « perte »
- * **acceptée** par `writeOffAfterPayment` (101-9b : relecture de la version, `write-off`
- * `bad_debt` à la date de paiement). Rend les soldes refusés ou non confirmés, que le bilan du
- * lot dit ; aucune annulation, aucun nouvel essai.
+ * **acceptée** par `writeOffAfterPayment` (101-9b : relecture de la version et du reste dû, comparé
+ * à `remaining` ; `write-off` `bad_debt` à la date de paiement). Rend les soldes refusés, non
+ * confirmés ou retenus parce que le reste dû a changé, que le bilan du lot dit ; aucune
+ * annulation, aucun nouvel essai.
  */
 export async function settleLossesAfterBatch(
 	lines: readonly LossLine[],
@@ -284,6 +318,7 @@ export async function settleLossesAfterBatch(
 			status: r.status,
 			reason: r.status === 'write-off-failed' ? r.reason : '',
 			remaining: l.remaining,
+			...(r.status === 'amount-changed' ? { amountDue: r.amountDue } : {}),
 		});
 	}
 	return failures;

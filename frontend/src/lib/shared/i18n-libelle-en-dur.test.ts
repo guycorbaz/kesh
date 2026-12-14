@@ -566,7 +566,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Story 101-9c (#2050) : 194 + 5 = 199 — `gapNoticeText`, `treatedText`, `amountText` (`proposal-gap.ts`),
 // `accountLabel` et `blockText` (`GapTreatmentPanel.svelte`) ; `conforme` **176**, `ecartee` **23**,
 // relevés par la garde (« expected 199 to be 194 »).
-const CANDIDATES_ATTENDUES = 199;
+// Story 101-9c, revue de code P1 (H1) : 199 + 1 = 200 — `amountChangedText` (`group-settlement.ts`),
+// un appel `i18nMsg` littéral ; et les deux `accountLabel` (`GapTreatmentPanel.svelte`,
+// `GroupSettlementModal.svelte`), écartées tant qu'elles portaient le gabarit, délèguent à
+// `accountLabelOf` (L6) et passent conformes : `conforme` **179**, `ecartee` **21**, relevés par la
+// garde (« expected 200 to be 199 », `kesh-gate-logs/s1019c/p1-vert-1.log` et `p1-vert-2.log`).
+const CANDIDATES_ATTENDUES = 200;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1083,7 +1088,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 23, conforme: 176 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 179 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -99,7 +99,7 @@
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import { TriangleAlert } from '@lucide/svelte';
-	import { formatUnits } from './group-settlement';
+	import { amountChangedText, formatUnits } from './group-settlement';
 	import {
 		acceptItemOf,
 		gapNoticeText,
@@ -1264,12 +1264,19 @@
 					</li>
 				{/each}
 				<!-- Story 101-9c (#2050, AC5) — une ligne « perte » payée dans le lot, dont le solde a
-				     échoué ou n'est pas confirmé : la ligne a quitté la liste, le bilan le dit, avec
-				     le lien vers la fiche de la facture. Effacé au seul bilan suivant. -->
+				     échoué, n'est pas confirmé ou n'a pas été tenté parce que le reste dû a changé
+				     (revue de code P1, H1) : la ligne a quitté la liste, le bilan le dit, avec le lien
+				     vers la fiche de la facture. Effacé au seul bilan suivant. -->
 				{#each lossFailures as l (l.bankTransactionId)}
-					<li data-testid="reconciliation-loss-failed-item" data-tx-id={l.bankTransactionId}>
+					<li
+						data-testid="reconciliation-loss-failed-item"
+						data-tx-id={l.bankTransactionId}
+						data-status={l.status}
+					>
 						{describeTx(l.bankTransactionId)} —
-						{#if l.status === 'write-off-failed'}
+						{#if l.status === 'amount-changed'}
+							{amountChangedText(l.remaining, l.amountDue ?? '')}
+						{:else if l.status === 'write-off-failed'}
 							{i18nMsg(
 								'reconciliation-group-loss-failed',
 								'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',

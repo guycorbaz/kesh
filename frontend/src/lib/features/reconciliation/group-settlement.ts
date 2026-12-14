@@ -478,7 +478,13 @@ export type LossOutcome =
 	| { status: 'payment-refused'; reason: string }
 	| { status: 'link-already-reconciled'; remaining: string }
 	| { status: 'link-failed'; reason: string; remaining: string }
-	| { status: 'write-off-failed'; reason: string; remaining: string };
+	| { status: 'write-off-failed'; reason: string; remaining: string }
+	/**
+	 * Revue de code P1 de la 101-9c (H1) — le paiement est écrit, mais le reste dû relu avant le
+	 * solde n'est plus celui qu'on attendait (`remaining`) : rien n'est passé en perte. `amountDue` :
+	 * le reste dû relu, tel que le serveur l'a rendu.
+	 */
+	| { status: 'amount-changed'; remaining: string; amountDue: string };
 
 /**
  * La liste fermée des refus nets (fiche 101-9b, Décision, point 3) : un statut 4xx portant l'un de
@@ -519,27 +525,56 @@ function netRefusal(e: unknown, codes: ReadonlySet<string>): { code: string; rea
 	return { code: e.code, reason: typeof e.message === 'string' ? e.message : e.code };
 }
 
+/** Ce que rend la relecture d'une facture contre le reste dû attendu. */
+type DueReading =
+	| { kind: 'same'; version: number }
+	| { kind: 'changed'; amountDue: string }
+	| { kind: 'unreadable' };
+
 /**
- * Les étapes 5 et 6 : relit la facture (sa `version` a monté avec le règlement), puis la solde
- * « perte sur débiteur » au compte désigné, TVA corrigée par le serveur. Seule exportée pour la
- * liste des propositions (101-9c), qui paie dans son lot puis solde : jamais un second paiement.
- * `remaining` : le reste que l'écran a affiché, que la fenêtre dit à l'utilisateur si le solde
- * échoue.
+ * **La relecture unique** d'une facture avant un geste qui suppose son reste dû : sa `version`, et
+ * son `amountDue` comparé **numériquement** (`parseUnits`, jamais le texte) par `same`. Toute
+ * réponse sans `version` ou sans reste dû lisible, et tout échec de lecture, sont `unreadable` :
+ * aucun refus net à la relecture. Employée avant le paiement (`settleWithLoss`, étape 1) et avant
+ * le solde (`writeOffAfterPayment`).
+ */
+async function readInvoiceDue(invoiceId: number, same: (due: bigint) => boolean): Promise<DueReading> {
+	try {
+		const inv = await getInvoice(invoiceId);
+		const due = parseUnits(inv?.amountDue);
+		if (typeof inv?.version !== 'number' || due === null) return { kind: 'unreadable' };
+		return same(due) ? { kind: 'same', version: inv.version } : { kind: 'changed', amountDue: inv.amountDue as string };
+	} catch {
+		return { kind: 'unreadable' };
+	}
+}
+
+/**
+ * Les étapes 5 et 6 : relit la facture (sa `version` a monté avec le règlement), **compare son
+ * reste dû à `remaining`**, puis la solde « perte sur débiteur » au compte désigné, TVA corrigée par
+ * le serveur. Exportée pour la liste des propositions (101-9c), qui paie dans son lot puis solde :
+ * jamais un second paiement.
+ *
+ * `remaining` : le reste que le paiement devait laisser ouvert — l'écart que l'utilisateur a vu et
+ * confirmé. Le serveur solde **tout** le reste dû, sans le borner : s'il diffère de `remaining`
+ * (un règlement annulé ailleurs entre l'affichage et le solde, revue de code P1 de la 101-9c, H1),
+ * rien n'est soldé et l'issue est `amount-changed`. La comparaison se fait **au centime**, arrondi
+ * comme le serveur arrondit le reste dû qu'il propose (demi-centime en s'éloignant de zéro) : le
+ * reste d'une ligne de la liste est au centime, celui d'une facture peut porter une fraction.
  */
 export async function writeOffAfterPayment(
 	invoiceId: number,
 	settledOn: string,
-	remaining = '',
-): Promise<Extract<LossOutcome, { status: 'done' | 'unconfirmed' | 'write-off-failed' }>> {
-	let version: number;
-	try {
-		const inv = await getInvoice(invoiceId);
-		if (typeof inv?.version !== 'number') return { status: 'unconfirmed' };
-		version = inv.version;
-	} catch {
-		// Aucun refus net à la relecture : tout échec est non confirmé.
-		return { status: 'unconfirmed' };
+	remaining: string,
+): Promise<Extract<LossOutcome, { status: 'done' | 'unconfirmed' | 'write-off-failed' | 'amount-changed' }>> {
+	const expected = parseUnits(remaining);
+	if (expected === null) return { status: 'unconfirmed' };
+	const reading = await readInvoiceDue(invoiceId, (due) => gapOf(due) === gapOf(expected));
+	if (reading.kind === 'unreadable') return { status: 'unconfirmed' };
+	if (reading.kind === 'changed') {
+		return { status: 'amount-changed', remaining, amountDue: reading.amountDue };
 	}
+	const version = reading.version;
 	try {
 		const r = await writeOffInvoice(invoiceId, { nature: 'bad_debt', settledOn, version });
 		if (r === undefined || r === null || typeof r !== 'object') return { status: 'unconfirmed' };
@@ -568,7 +603,8 @@ export interface SettleWithLossInput {
  * déjà et où l'utilisateur a désigné la facture** (la garde de score de l'acceptation n'est pas
  * touchée), dans cet ordre : (1) relecture de la facture (`version`) et **comparaison numérique**
  * de son reste dû à l'affiché ; (2) règlement par virement ; (3) candidates du rattachement,
- * celle du règlement neuf par `journalEntryId` ; (4) rattachement ; (5, 6) `writeOffAfterPayment`.
+ * celle du règlement neuf par `journalEntryId` ; (4) rattachement ; (5, 6) `writeOffAfterPayment`,
+ * dont la relecture compare à son tour le reste dû au reste attendu (affiché − payé).
  *
  * Aucune compensation, aucun nouvel essai ; chaque issue qui n'est pas un refus net de la liste
  * fermée est `unconfirmed`. **Jamais** `acceptProposals` dans ce chemin.
@@ -582,18 +618,10 @@ export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOu
 	const amount = formatUnits(abs(paid));
 	const remaining = formatTotal(shown - abs(paid));
 
-	// (1) Relecture : `version` et reste dû.
-	let version: number;
-	try {
-		const inv = await getInvoice(invoiceId);
-		const due = parseUnits(inv?.amountDue);
-		if (typeof inv?.version !== 'number' || due === null || due !== shown) {
-			return { status: 'unconfirmed' };
-		}
-		version = inv.version;
-	} catch {
-		return { status: 'unconfirmed' };
-	}
+	// (1) Relecture : `version` et reste dû, égal à l'affiché à l'unité près.
+	const reading = await readInvoiceDue(invoiceId, (due) => due === shown);
+	if (reading.kind !== 'same') return { status: 'unconfirmed' };
+	const version = reading.version;
 
 	// (2) Le paiement s'enregistre en règlement partiel.
 	let journalEntryId: number;
@@ -638,6 +666,29 @@ export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOu
 
 	// (5, 6) Le solde du reste.
 	return writeOffAfterPayment(invoiceId, settledOn, remaining);
+}
+
+/**
+ * La phrase de l'issue `amount-changed` (revue de code P1 de la 101-9c, H1), une définition pour
+ * la fenêtre de la 9b et le bilan de la liste des propositions : le reste dû relu (`amountDue`,
+ * affiché comme l'écran affiche un reste dû) et le reste attendu.
+ */
+export function amountChangedText(remaining: string, amountDue: string): string {
+	return i18nMsg(
+		'reconciliation-group-loss-amount-changed',
+		'Paiement enregistré, mais le reste dû de la facture a changé : { $amountDue } au lieu de { $amount }. Rien n’a été passé en perte ; vérifiez ses règlements depuis sa fiche avant de solder le reste.',
+		{ amountDue: displayDue(amountDue), amount: remaining },
+	);
+}
+
+/**
+ * Un compte nommé « numéro nom », `#id` s'il n'est pas dans la liste, `—` sans compte : une
+ * définition pour la fenêtre de la 9b et le panneau de la 9c (revue de code P1 de la 9c, L6).
+ */
+export function accountLabelOf(accounts: readonly AccountResponse[], id: number | null | undefined): string {
+	if (id === null || id === undefined) return '—';
+	const a = accounts.find((x) => x.id === id);
+	return a ? `${a.number} ${a.name}` : `#${id}`;
 }
 
 /** L'issue d'un échec du rattachement ou de la lecture de ses candidates. */

@@ -12,7 +12,8 @@
     frais) : *Confirmer* grisé, la phrase dit pourquoi.
 
   *Confirmer* rend le traitement au parent (`onConfirm`) : **rien n'est envoyé**. *Annuler* ou
-  Échap rend la main (`onCancel`) sans rien retenir.
+  Échap rend la main (`onCancel`) sans rien retenir ; dans le sélecteur de compte ouvert, Échap
+  ne ferme que sa liste.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -24,6 +25,7 @@
 	import { counterpartyAccounts } from './reconciliation-counterparties';
 	import {
 		NO_CHOICE,
+		accountLabelOf,
 		effectiveDifferenceAccount,
 		formatUnits,
 		loadDifferenceAccountContext,
@@ -133,9 +135,7 @@
 	);
 
 	function accountLabel(id: number | null | undefined): string {
-		if (id === null || id === undefined) return '—';
-		const a = accounts.find((x) => x.id === id);
-		return a ? `${a.number} ${a.name}` : `#${id}`;
+		return accountLabelOf(accounts, id);
 	}
 
 	function confirm(): void {
@@ -147,11 +147,28 @@
 		}
 	}
 
+	/**
+	 * Revue de code P1, L2 — Échap dans le sélecteur de compte **ouvert** ne ferme que sa liste.
+	 * Relevé en capture, avant que le sélecteur ne ferme la liste : à la remontée, son
+	 * `aria-expanded` pourrait déjà dire « fermé ».
+	 */
+	let escapeClosesList = false;
+
+	function onKeydownCapture(e: KeyboardEvent): void {
+		escapeClosesList =
+			e.key === 'Escape' &&
+			e.target instanceof HTMLElement &&
+			e.target.getAttribute('aria-expanded') === 'true';
+	}
+
 	function onKeydown(e: KeyboardEvent): void {
-		if (e.key === 'Escape') {
-			e.stopPropagation();
-			onCancel();
+		if (e.key !== 'Escape') return;
+		e.stopPropagation();
+		if (escapeClosesList) {
+			escapeClosesList = false;
+			return;
 		}
+		onCancel();
 	}
 </script>
 
@@ -162,6 +179,7 @@
 	aria-labelledby={`gap-panel-title-${txId}`}
 	class="rounded border border-border bg-surface p-3 text-sm"
 	data-testid="gap-panel"
+	onkeydowncapture={onKeydownCapture}
 	onkeydown={onKeydown}
 >
 	<h3 id={`gap-panel-title-${txId}`} class="mb-1 font-medium">
