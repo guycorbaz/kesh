@@ -200,6 +200,7 @@ le `CHANGELOG.md` s'écrit à la release, depuis ce texte.*
 ### Modifié
 
 - Le formulaire d'une écriture comptée dans un décompte déposé grise ses montants et ses codes TVA, et dit pourquoi.
+- ⚠️ **Changement de contrat de l'API** : sous verrou de période, le code TVA d'une ligne est figé, comme le formulaire le montrait déjà. Un Administrateur reçoit désormais `400 PERIOD_LOCKED` (et, dans les lots de recodage et d'appariement, un élément `failed[]` à `PERIOD_LOCKED`) là où l'accusé d'un changement de code TVA sous verrou donnait 200 ; `acknowledgeClosedPeriods` reste accepté, sans effet pour ce geste. Les autres attributs de ligne restent modifiables avec l'accusé.
 
 ### Sécurité
 

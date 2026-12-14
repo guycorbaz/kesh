@@ -560,7 +560,7 @@ journal-entries-line-account-unusable = Conto archiviato o non imputabile — da
 journal-entries-modify-blocked-fiscal-year-closed = L’esercizio di questa scrittura è chiuso: i suoi importi restano bloccati. Correggeteli con uno storno.
 journal-entries-modify-blocked-later-fiscal-year-closed = L’esercizio successivo « { $name } » è chiuso (il più vicino), e il suo bilancio riprende questa scrittura: i suoi importi restano bloccati finché lo è. Correggeteli con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
 error-later-fiscal-year-closed = L’esercizio successivo « { $name } » è chiuso (il più vicino), e il suo bilancio riprende tutto ciò che lo precede: nessuna scrittura datata prima della sua data d’inizio può essere registrata, modificata o eliminata finché lo è. Una scrittura esistente si corregge con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
-journal-entries-modify-blocked-period-locked = Il periodo è bloccato fino al { $date }: gli importi di questa scrittura, datata nel periodo, restano bloccati. Correggeteli con uno storno.
+journal-entries-modify-blocked-period-locked = Il periodo è bloccato fino al { $date }: gli importi e i codici IVA di questa scrittura, datata nel periodo, restano bloccati. Correggeteli con uno storno.
 journal-entries-modify-blocked-detached-settlement = Questo pagamento appartiene a una fattura fornitore annullata: il denaro è uscito, i suoi importi restano bloccati. Correggeteli con uno storno.
 journal-entries-modify-blocked-lettered = Questa scrittura è abbinata: disabbinatela prima.
 journal-entries-period-locked = Le scritture sono bloccate fino al { $lockedThrough }; questa è datata { $attempted }.
@@ -6169,8 +6169,10 @@ vat-returns-version-title = Versione { $revision } — { $status }
 vat-returns-version-back = Ritorno al periodo
 journal-entries-freeze-vat-return-link = Vedere il rendiconto depositato
 journal-entries-freeze-vat-return-remedy = Per correggere questa registrazione nel suo periodo, un amministratore riapre il rendiconto depositato di questo periodo; altrimenti, registrate una scrittura correttiva datata in un periodo aperto.
-vat-recoding-remedy-vat-return-frozen = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo.
-vat-recoding-remedy-vat-period-filed = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo.
+vat-recoding-remedy-vat-return-frozen = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo, e togliere il blocco del periodo se copre anch’esso il periodo.
+vat-recoding-remedy-vat-period-filed = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo, e togliere il blocco del periodo se copre anch’esso il periodo.
+# Epic 84 — il codice IVA bloccato dal blocco del periodo (decisione del manutentore)
+vat-recoding-remedy-period-locked = Per ricodificare questa registrazione, un amministratore deve prima togliere il blocco del periodo o anticiparlo a prima della sua data.
 # Story 84-4b — revisione del codice P1
 vat-returns-reopen-description = Riaprire questo rendiconto permette di correggere il periodo e di depositare un rendiconto correttivo.
 vat-returns-delta-sign-change = { $previous } → { $current }

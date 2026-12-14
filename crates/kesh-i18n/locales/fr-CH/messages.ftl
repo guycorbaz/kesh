@@ -554,7 +554,7 @@ journal-entries-line-account-unusable = Compte archivé ou non imputable — à 
 journal-entries-modify-blocked-fiscal-year-closed = L’exercice de cette écriture est clôturé : ses montants restent figés. Corrigez-les par une contre-passation.
 journal-entries-modify-blocked-later-fiscal-year-closed = « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend cette écriture : ses montants restent figés tant qu’il l’est. Corrigez-les par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
 error-later-fiscal-year-closed = « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
-journal-entries-modify-blocked-period-locked = La période est verrouillée jusqu’au { $date } : les montants de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.
+journal-entries-modify-blocked-period-locked = La période est verrouillée jusqu’au { $date } : les montants et les codes TVA de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.
 journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, ses montants restent figés. Corrigez-les par une contre-passation.
 journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délettrez-la d’abord.
 journal-entries-period-locked = Les écritures sont verrouillées jusqu'au { $lockedThrough } ; celle-ci est datée du { $attempted }.
@@ -6266,8 +6266,10 @@ vat-returns-version-title = Version { $revision } — { $status }
 vat-returns-version-back = Retour à la période
 journal-entries-freeze-vat-return-link = Voir le décompte déposé
 journal-entries-freeze-vat-return-remedy = Pour corriger cette écriture dans sa période, un administrateur rouvre le décompte déposé de cette période ; sinon, passez une écriture correctrice datée d’une période ouverte.
-vat-recoding-remedy-vat-return-frozen = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.
-vat-recoding-remedy-vat-period-filed = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.
+vat-recoding-remedy-vat-return-frozen = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.
+vat-recoding-remedy-vat-period-filed = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.
+# Epic 84 — le code TVA figé sous verrou de période (décision du mainteneur)
+vat-recoding-remedy-period-locked = Pour recoder cette écriture, un administrateur doit d’abord lever le verrou de période ou le reculer avant sa date.
 # Story 84-4b — revue de code P1
 vat-returns-reopen-description = Rouvrir ce décompte permet de corriger la période et de déposer un décompte rectificatif.
 vat-returns-delta-sign-change = { $previous } → { $current }

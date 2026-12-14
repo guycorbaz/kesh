@@ -107,9 +107,13 @@ const GEL_PERIODE: EditPermission = {
 };
 const SANS_GEL: EditPermission = { amounts: PERMIS, vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [] };
 const VERROU: FreezeCause = { code: 'PERIOD_LOCKED', label: '2026-03-31', details: { through: '2026-03-31' } };
+// La table des gels sous verrou de période (Epic 84, décision du mainteneur) : montants et
+// codes TVA refusés, autres attributs avec accusé. ⚠️ Garde de forme seulement : la fiche
+// n'offre pas *Modifier* sous verrou (le `PUT` refuse tout geste, `writer_refusal`) ; le
+// test vérifie que le formulaire, s'il était monté dans cet état, figerait le code TVA.
 const SOUS_VERROU: EditPermission = {
-	amounts: { verdict: 'needsAcknowledgement', cause: VERROU },
-	vatAttributes: { verdict: 'needsAcknowledgement', cause: VERROU },
+	amounts: { verdict: 'refused', cause: VERROU },
+	vatAttributes: { verdict: 'refused', cause: VERROU },
 	otherAttributes: { verdict: 'needsAcknowledgement', cause: VERROU },
 	freezes: [VERROU],
 };
@@ -263,10 +267,17 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 		expect(screen.getByTestId('journal-entry-vat-frozen').textContent?.trim()).toBe('Les codes TVA de cette écriture ne se modifient pas.');
 	});
 
-	it('verrou de période : la TVA est figée aussi (le serveur la refuse déjà à l’écrivain)', async () => {
+	it('garde de forme — verrou de période : la TVA est figée, sans accusé offert, et la phrase le dit (Epic 84)', async () => {
 		monter(CODEE, SOUS_VERROU);
 		await settle();
 		expect(champCode(0).disabled).toBe(true);
+		expect(screen.getByTestId('journal-entry-amounts-frozen').textContent?.trim()).toBe(
+			'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+		);
+		expect(screen.getByTestId('journal-entry-vat-frozen').textContent).toContain(
+			'La période est verrouillée jusqu’au 31.03.2026'
+		);
+		expect(screen.queryByRole('checkbox', { name: /accus|confirm/i })).toBeNull();
 	});
 
 	it('gel complet d’un compte : la phrase dit l’écriture en lecture seule, rien de modifiable', async () => {

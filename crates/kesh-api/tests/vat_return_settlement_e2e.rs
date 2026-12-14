@@ -1618,6 +1618,77 @@ async fn recodage_lot_refus_par_element(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// Intégration de la fin de l'Epic 84 — l'écriture de décompte sous verrou de
+// période : `OWNED_BY_VAT_RETURN` (rang 5 bis, définitif) l'emporte sur
+// `PERIOD_LOCKED` (rang 8, le code TVA figé, levé par l'Administrateur)
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_de_decompte_sous_verrou_de_periode(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    ecritures_t1(&m).await;
+    let (id, _) = deposer_initial(&m.c, 1, false).await;
+    let r = comptabiliser_ok(&m.c, id).await;
+    let entree = r["entry"]["id"].as_i64().unwrap();
+    // Le témoin : une écriture ordinaire sans code, hors de la période déposée,
+    // sous le même verrou.
+    let temoin = saisir(
+        &m.c,
+        ecriture_sans_code(&m, "2025-05-10", m.c.seeded.accounts["4000"]),
+    )
+    .await;
+    sqlx::query("UPDATE companies SET books_locked_through = '2025-05-31' WHERE id = ?")
+        .bind(cid)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Le geste unitaire : un seul refus, celui de la propriété.
+    let (ve, le) = lignes_de(&m, entree).await;
+    let (s, b) = envoyer(
+        &m.c,
+        reqwest::Method::PATCH,
+        &format!("/api/v1/journal-entries/{entree}/line-attributes"),
+        json!({ "version": ve, "lines": [
+            { "lineId": ligne_du_compte(&le, m.c.tva_due), "vat": vat(m.normal, "tax", 1) } ] }),
+    )
+    .await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (409, "OWNED_BY_VAT_RETURN"),
+        "PATCH sous verrou {b}"
+    );
+
+    // Le lot du recodage : un refus par élément, chacun avec ses `details`.
+    let (vt, lt) = lignes_de(&m, temoin).await;
+    let (s, b) = post(
+        &m.c,
+        "/api/v1/vat-recoding/apply",
+        json!({ "entries": [
+            { "entryId": entree, "version": ve,
+              "lines": [ { "lineId": ligne_du_compte(&le, m.decompte), "vatCodeId": m.achat } ] },
+            { "entryId": temoin, "version": vt,
+              "lines": [ { "lineId": ligne_du_compte(&lt, m.c.seeded.accounts["4000"]),
+                           "vatCodeId": m.achat } ] },
+        ]}),
+    )
+    .await;
+    assert_eq!(s, 200, "le lot entier refusé : {b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    let mut failed = b["failed"].as_array().unwrap().clone();
+    failed.sort_by_key(|f| f["entryId"].as_i64().unwrap());
+    let mut attendu = vec![
+        json!({ "entryId": entree, "errorCode": "OWNED_BY_VAT_RETURN",
+                "details": { "documentId": id, "documentNumber": null } }),
+        json!({ "entryId": temoin, "errorCode": "PERIOD_LOCKED",
+                "details": { "lockedThrough": "2025-05-31", "attempted": "2025-05-10" } }),
+    ];
+    attendu.sort_by_key(|f| f["entryId"].as_i64().unwrap());
+    assert_eq!(failed, attendu, "{b}");
+}
+
+// ---------------------------------------------------------------------------
 // Revue de code P1 (M1) — la paire d'une comptabilisation annulée
 // ---------------------------------------------------------------------------
 

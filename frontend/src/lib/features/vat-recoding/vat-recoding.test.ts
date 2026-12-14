@@ -419,11 +419,25 @@ describe('remedeGel et phraseDeGel (AC-3)', () => {
 		);
 		expect(remedeGel('ACCOUNT_FROZEN_FULL')).toBe('Levez le gel du compte pour la recoder.');
 		// Story 84-4b (AC-15) — le remède du décompte déposé : le rouvrir.
-		const rouvrir = 'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.';
+		const rouvrir = 'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.';
 		expect(remedeGel('VAT_RETURN_FROZEN')).toBe(rouvrir);
 		expect(remedeGel('VAT_PERIOD_FILED')).toBe(rouvrir);
+		// Epic 84 (décision du mainteneur) — le verrou de période fige le code TVA : le lever.
+		expect(remedeGel('PERIOD_LOCKED')).toBe(
+			'Pour recoder cette écriture, un administrateur doit d’abord lever le verrou de période ou le reculer avant sa date.',
+		);
 		expect(remedeGel('INCONNU')).toBeNull();
-		expect(Object.keys(VAT_RECODING_REMEDY_LABELS)).toHaveLength(5);
+		expect(Object.keys(VAT_RECODING_REMEDY_LABELS)).toHaveLength(6);
+	});
+	it('Epic 84 — causeDeRefus et motifRefus disent le verrou de période d’un élément refusé (code TVA figé)', () => {
+		const details = { lockedThrough: '2024-01-31', attempted: '2024-01-10' };
+		expect(causeDeRefus('PERIOD_LOCKED', details)).toEqual({
+			code: 'PERIOD_LOCKED',
+			label: '2024-01-31',
+			details: { through: '2024-01-31' },
+		});
+		expect(motifRefus('PERIOD_LOCKED', details)).toContain('La période est verrouillée jusqu’au 31.01.2024');
+		expect(causeDeRefus('PERIOD_LOCKED', {})).toBeNull();
 	});
 	it('Story 84-2 — causeDeRefus reconnaît les deux gels de TVA quand `details` porte la période', () => {
 		const details = { vatReturnId: 5, periodStart: '2026-01-01', periodEnd: '2026-03-31', attempted: '2026-02-15' };

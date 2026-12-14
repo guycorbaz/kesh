@@ -52,8 +52,8 @@
 //! 4. `VatPeriodFiled` — la date de l'état est dans la période d'un décompte
 //!    déposé (portée b) ; levé par la réouverture du décompte ;
 //! 5. `AccountFrozenFull` — refuse tout ; levé par l'Administrateur, avec motif ;
-//! 6. `PeriodLocked` — attributs avec accusé ; levé par l'Administrateur, avec
-//!    motif ;
+//! 6. `PeriodLocked` — attributs de TVA figés, autres attributs avec accusé ;
+//!    levé par l'Administrateur, avec motif ;
 //! 7. `AccountFrozenAmounts` — attributs permis.
 //!
 //! C'est l'ordre des refus existants des écrivains (exercice clos, exercice
@@ -214,7 +214,9 @@ pub enum Gel {
         account_number: String,
         through: NaiveDate,
     },
-    /// La date de l'écriture est dans la période verrouillée.
+    /// La date de l'écriture est dans la période verrouillée. Montants et
+    /// attributs de TVA refusés (le code TVA est figé, même accusé) ; les
+    /// autres attributs avec accusé. Code `PERIOD_LOCKED`.
     PeriodLocked { through: NaiveDate },
     /// Une ligne porte un compte gelé en montants à la date de l'écriture.
     AccountFrozenAmounts {
@@ -357,13 +359,18 @@ impl Verdict {
 /// | période déposée, état avec ligne codée (`VatPeriodFiled`) | refusé | refusé | permis |
 /// | période déposée, état sans ligne codée | **permis** | refusé | permis |
 /// | gel complet | refusé | refusé | refusé |
-/// | verrou de période | refusé | accusé | accusé |
+/// | verrou de période | refusé | **refusé** | accusé |
 /// | gel des montants | refusé | permis | permis |
 ///
 /// Story 84-2 (C-2-2) : la règle « une écriture sans ligne codée reste
 /// permise » vit ici, portée par le gel (`lignes_codees`) ; `VatAttributes`
 /// reste refusé sans ligne codée, le geste ferait porter un code à une ligne de
 /// la période.
+///
+/// Sous verrou de période, le code TVA d'une ligne est **figé** (décision du
+/// mainteneur, Epic 84) : un accusé ne suffit pas à le changer, comme le dit
+/// déjà le formulaire d'écriture (« ni les codes TVA »). Le refus porte le
+/// code du verrou, `PERIOD_LOCKED`.
 pub fn verdict_of(gel: &Gel, gesture: Gesture) -> Verdict {
     use Gesture::*;
     #[derive(Clone, Copy)]
@@ -389,7 +396,8 @@ pub fn verdict_of(gel: &Gel, gesture: Gesture) -> Verdict {
         (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, VatAttributes) => Refuse,
         (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, OtherAttributes) => Permis,
         (Gel::AccountFrozenFull { .. }, _) => Refuse,
-        (Gel::PeriodLocked { .. }, _) => Accuse,
+        (Gel::PeriodLocked { .. }, VatAttributes) => Refuse,
+        (Gel::PeriodLocked { .. }, OtherAttributes) => Accuse,
         (Gel::AccountFrozenAmounts { .. }, _) => Permis,
     };
     match case {
@@ -1053,7 +1061,7 @@ mod tests {
             (periode(true), [Refuse, Refuse, Permis]),
             (periode(false), [Permis, Refuse, Permis]),
             (gel_complet("1000"), [Refuse, Refuse, Refuse]),
-            (verrou(), [Refuse, Accuse, Accuse]),
+            (verrou(), [Refuse, Refuse, Accuse]),
             (gel_montants("1100"), [Refuse, Permis, Permis]),
         ];
         let mut cases = 0;
@@ -1097,11 +1105,11 @@ mod tests {
     /// du rang le plus strict.
     #[test]
     fn edit_permission_combines_two_freezes() {
-        // Verrou de période et gel des montants : montants refusés par le
-        // verrou (rang), attributs avec accusé (verrou).
+        // Verrou de période et gel des montants : montants et attributs de TVA
+        // refusés par le verrou, autres attributs avec accusé (verrou).
         let p = edit_permission(&[gel_montants("1100"), verrou()]);
         assert_eq!(p.amounts, Verdict::Refused(verrou()));
-        assert_eq!(p.vat_attributes, Verdict::NeedsAcknowledgement(verrou()));
+        assert_eq!(p.vat_attributes, Verdict::Refused(verrou()));
         assert_eq!(p.other_attributes, Verdict::NeedsAcknowledgement(verrou()));
         assert_eq!(p.freezes, vec![verrou(), gel_montants("1100")]);
 

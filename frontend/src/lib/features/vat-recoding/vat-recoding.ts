@@ -368,8 +368,9 @@ function entier(v: unknown): number | null {
 /**
  * L'adaptateur des `details` d'un refus du lot vers une `FreezeCause` de 88-2, pour que la
  * phrase du fait vienne de `freezeCauseLabel` : `LATER_FISCAL_YEAR_CLOSED` (`fiscalYearName`),
- * `ACCOUNT_FROZEN` (`accountNumber`, `frozenThrough`, `level` `full` | `amounts`) et, depuis la
- * Story 84-2, `VAT_RETURN_FROZEN` et `VAT_PERIOD_FILED` (`periodStart`, `periodEnd`). Rend
+ * `ACCOUNT_FROZEN` (`accountNumber`, `frozenThrough`, `level` `full` | `amounts`), depuis la
+ * Story 84-2, `VAT_RETURN_FROZEN` et `VAT_PERIOD_FILED` (`periodStart`, `periodEnd`) et, depuis
+ * l'Epic 84 (le code TVA figé sous verrou), `PERIOD_LOCKED` (`lockedThrough`). Rend
  * `null` dès qu'un champ employé par la phrase manque, et pour tout autre code (C-82-3c-13).
  */
 export function causeDeRefus(code: string, details: Record<string, unknown> | null | undefined): FreezeCause | null {
@@ -388,6 +389,12 @@ export function causeDeRefus(code: string, details: Record<string, unknown> | nu
 			label: null,
 			details: { accountNumber: account, through },
 		};
+	}
+	// Epic 84, décision du mainteneur — le verrou de période fige le code TVA : le refus
+	// `PERIOD_LOCKED` d'un élément, quand `details` porte la borne.
+	if (code === 'PERIOD_LOCKED') {
+		const through = texte(d.lockedThrough);
+		return through === null ? null : { code, label: through, details: { through } };
 	}
 	// Story 84-2 (AC-10) — les deux gels d'un décompte de TVA déposé, quand
 	// `details` porte la période.
@@ -505,11 +512,16 @@ export const VAT_RECODING_REMEDY_LABELS: Record<string, [string, string]> = {
 	// Story 84-4b (AC-15) — un décompte de TVA déposé : le rouvrir.
 	VAT_RETURN_FROZEN: [
 		'vat-return-frozen',
-		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.',
+		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.',
 	],
 	VAT_PERIOD_FILED: [
 		'vat-period-filed',
-		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.',
+		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.',
+	],
+	// Epic 84, décision du mainteneur — sous verrou de période, le code TVA est figé, même accusé.
+	PERIOD_LOCKED: [
+		'period-locked',
+		'Pour recoder cette écriture, un administrateur doit d’abord lever le verrou de période ou le reculer avant sa date.',
 	],
 };
 

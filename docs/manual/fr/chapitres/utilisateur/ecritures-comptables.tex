@@ -305,8 +305,9 @@ comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'a
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
 correction soit apparente}. Une fois l'exercice clôturé, ou la période verrouillée,
 les montants de l'écriture sont figés et ne se corrigent plus que par contre-passation~; ce
-que le gel laisse corrigeable --- code TVA, base déclarée, comptes analytiques, libellé --- se
-corrige par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
+que le gel laisse corrigeable --- comptes analytiques et libellé~; le code TVA et la base
+déclarée y sont figés (\S\ref{sec:ecriture-lecture-seule}) --- se corrige par \emph{Modifier
+les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
 journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
 (rôles Administrateur et Comptable).
@@ -339,9 +340,10 @@ Plusieurs \textbf{gels} peuvent figer une écriture~: l'exercice clôturé, un e
 postérieur clôturé, un décompte de TVA déposé, le verrou de période (\S\ref{sec:verrou-periode})
 et le gel d'un compte (\S\ref{sec:gel-compte}). Ce que tous figent, ce sont ses \textbf{montants} (sauf ceux d'une
 écriture sans code TVA datée d'une période de TVA déposée, ci-dessous)~: la «~lecture
-seule~» du titre ne vaut entière que sous gel complet --- sous les autres gels, le code TVA et
-les autres attributs se corrigent encore, avec ou sans accusé, par \emph{Modifier les attributs}
-(\S\ref{sec:modifier-attributs}). Ils ne figent pas tous la même chose~:
+seule~» du titre ne vaut entière que sous gel complet --- sous les autres gels, les autres
+attributs se corrigent encore, avec ou sans accusé, et le code TVA sous le seul gel des montants,
+par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}). Ils ne figent pas tous la
+même chose~:
 
 \begin{center}
 \begin{tabular}{p{3.6cm}p{1.9cm}p{2.2cm}p{2.4cm}p{3.0cm}}
@@ -351,7 +353,7 @@ les autres attributs se corrigent encore, avec ou sans accusé, par \emph{Modifi
 Exercice clôturé, ou exercice postérieur clôturé & refusés & refusé & avec accusé & réouverture de l'exercice \\
 Décompte de TVA déposé & refusés & refusé & \textbf{permis} & réouverture du décompte \\
 Gel complet d'un compte & refusés & refusé & refusés & Administrateur, avec motif \\
-Verrou de période & refusés & avec accusé & avec accusé & Administrateur, avec motif \\
+Verrou de période & refusés & refusé & avec accusé & Administrateur, avec motif \\
 Gel des montants d'un compte & refusés & \textbf{permis} & \textbf{permis} & Administrateur, avec motif \\
 \bottomrule
 \end{tabular}
@@ -362,7 +364,9 @@ changement de sa date, d'un compte, d'un montant ou des lignes~; par \emph{code 
 d'une ligne, et avec lui son rôle, son groupe et sa base déclarée~; par \emph{autres
 attributs}, le journal, le libellé et les comptes analytiques. «~Avec accusé~»~: seul un
 \textbf{Administrateur} le fait, et confirme d'abord un avertissement qui nomme l'exercice clos ou
-la borne du verrou.
+la borne du verrou. Sous verrou de période, le \textbf{code TVA est figé}~: un accusé ne suffit
+pas à le changer, même pour l'Administrateur~; pour le corriger, faites d'abord lever ou reculer
+le verrou.
 
 \paragraph{Le décompte de TVA déposé.} Un décompte déposé se reproduit toujours depuis le grand
 livre~: Kesh refuse, partout où une écriture peut changer, ce qui le modifierait. Le gel a deux
@@ -403,15 +407,16 @@ par la facture. Aucun de ces gestes ne touche une écriture d'un compte gelé co
 \paragraph{Le plus strict l'emporte.} Quand plusieurs gels pèsent sur une écriture, Kesh
 retient pour chaque geste le gel le plus strict~: deux gels qui se superposent ne se
 contredisent jamais. Une écriture sous gel des montants d'un compte et gel complet d'un
-autre est en lecture seule~; sous gel des montants et verrou de période, ses attributs passent
-par l'accusé de l'Administrateur.
+autre est en lecture seule~; sous gel des montants et verrou de période, son code TVA est figé
+et ses autres attributs passent par l'accusé de l'Administrateur.
 
 \paragraph{Ce que dit la fiche.} Sur la fiche d'une écriture, pour les rôles Administrateur
 et Comptable~:
 \begin{itemize}
     \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, la fiche n'offre
           ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui ne parle
-          plus que des \textbf{montants} et dit quoi faire~: le plus souvent, les corriger par
+          plus que des \textbf{montants} (et, sous verrou de période, des codes TVA) et dit
+          quoi faire~: le plus souvent, les corriger par
           une contre-passation (datée après la borne, offerte quand elle est possible)~; sous
           gel complet, il nomme aussi la levée du gel par un administrateur. Sous exercice
           clôturé ou verrou de période, la fiche offre \emph{Modifier les attributs} quand
@@ -435,7 +440,9 @@ et Comptable~:
 Si plusieurs gels pèsent sur l'écriture, une ligne «~Aussi~:~\ldots~» nomme les autres.
 La fiche ne dit pas deux fois la même cause.
 
-\paragraph{L'écriture de décompte de la TVA.}\label{sec:ecriture-de-decompte-fiche} \emph{(Depuis la version qui introduit la comptabilisation des décomptes.)} L'écriture qui comptabilise un décompte de TVA (\S\ref{sec:decompte-tva-comptabiliser}) se reconnaît sur sa fiche, pour \textbf{tout rôle}, Consultation comprise~: «~Écriture de décompte de la TVA --- \emph{période}~» (le genre suit pour un rectificatif~; «~Concordance annuelle \emph{année}~» pour la concordance), le lien \emph{Voir le décompte} et le bouton \emph{Voir les justificatifs}, qui ouvre la même visionneuse qu'au Journal et au Grand livre (\S\ref{sec:journal-justificatifs})~: le \textbf{PDF du portail} joint au dépôt (\S\ref{sec:pieces-depot-tva}) s'y affiche d'office, les autres pièces du dépôt --- le XML envoyé, une autre pièce --- se choisissent dans la liste et un XML se télécharge. Elle \textbf{ne se modifie pas}~: ni \emph{Modifier}, ni \emph{Supprimer}, ni \emph{Contre-passer}, ni \emph{Modifier les attributs}~; pour l'Administrateur et le Comptable, le motif dit pourquoi~: «~Cette écriture est l'écriture de décompte d'un décompte de TVA~: annulez la comptabilisation depuis le décompte, qui indique si c'est possible.~» Datée d'une période déposée, elle porte aussi le lien du gel de TVA vers le décompte déposé, mais non la phrase qui l'accompagne sur une autre écriture («~\ldots{}rouvre le décompte déposé de cette période~; sinon, passez une écriture correctrice\ldots~»)~: l'écriture de décompte ne se corrige ni par la réouverture ni par une écriture saisie à la main~; elle se défait par l'annulation de la comptabilisation, que dit le motif. Une fois la comptabilisation annulée, l'écriture d'origine et sa contre-passation ne sont plus des écritures de décompte~: la fiche ne montre plus ce bloc, et l'inverse garde son renvoi «~Contre-passe l'écriture n°~\ldots~». Elles restent pourtant liées au décompte, et \emph{Modifier les attributs} ne s'y offre pas davantage~: un code TVA posé sur l'une d'elles la ferait compter par un décompte suivant, ce que Kesh refuse~; la phrase du gel de TVA y est tue de même.
+\paragraph{L'écriture de décompte de la TVA.}\label{sec:ecriture-de-decompte-fiche} \emph{(Depuis la version qui introduit la comptabilisation des décomptes.)} L'écriture qui comptabilise un décompte de TVA (\S\ref{sec:decompte-tva-comptabiliser}) se reconnaît sur sa fiche, pour \textbf{tout rôle}, Consultation comprise~: «~Écriture de décompte de la TVA --- \emph{période}~» (le genre suit pour un rectificatif~; «~Concordance annuelle \emph{année}~» pour la concordance), le lien \emph{Voir le décompte} et le bouton \emph{Voir les justificatifs}, qui ouvre la même visionneuse qu'au Journal et au Grand livre (\S\ref{sec:journal-justificatifs})~: le \textbf{PDF du portail} joint au dépôt (\S\ref{sec:pieces-depot-tva}) s'y affiche d'office, les autres pièces du dépôt --- le XML envoyé, une autre pièce --- se choisissent dans la liste et un XML se télécharge. Elle \textbf{ne se modifie pas}~: ni \emph{Modifier}, ni \emph{Supprimer}, ni \emph{Contre-passer}, ni \emph{Modifier les attributs}~; pour l'Administrateur et le Comptable, le motif dit pourquoi~: «~Cette écriture est l'écriture de décompte d'un décompte de TVA~: annulez la comptabilisation depuis le décompte, qui indique si c'est possible.~» Datée d'une période déposée, elle porte aussi le lien du gel de TVA vers le décompte déposé, mais non la phrase qui l'accompagne sur une autre écriture («~\ldots{}rouvre le décompte déposé de cette période~; sinon, passez une écriture correctrice\ldots~»)~: l'écriture de décompte ne se corrige ni par la réouverture ni par une écriture saisie à la main~; elle se défait par l'annulation de la comptabilisation, que dit le motif. Datée d'une période
+verrouillée, elle garde ce motif, et non celui du verrou~: lever le verrou ne rendrait pas son
+code TVA modifiable. Une fois la comptabilisation annulée, l'écriture d'origine et sa contre-passation ne sont plus des écritures de décompte~: la fiche ne montre plus ce bloc, et l'inverse garde son renvoi «~Contre-passe l'écriture n°~\ldots~». Elles restent pourtant liées au décompte, et \emph{Modifier les attributs} ne s'y offre pas davantage~: un code TVA posé sur l'une d'elles la ferait compter par un décompte suivant, ce que Kesh refuse~; la phrase du gel de TVA y est tue de même.
 
 \subsection{Modifier les attributs d'une écriture}\label{sec:modifier-attributs}
 
@@ -477,7 +484,8 @@ d'une contre-passation, ou d'une écriture déjà contre-passée, ne s'y changen
 dialogue montre ces champs désactivés, avec la raison.
 
 \paragraph{Période close~: l'accusé de l'Administrateur.} Sur une écriture d'un exercice clôturé
-(libellé et compte analytique seulement~: le code TVA y est refusé) ou d'une période verrouillée,
+ou d'une période verrouillée (libellé et compte analytique seulement~: le code TVA y est refusé,
+et l'accusé ne le lève pas),
 \emph{Enregistrer} ouvre un avertissement qui nomme l'exercice clos et la borne du verrou~;
 \emph{Confirmer} enregistre. Un \textbf{Comptable} voit d'avance la phrase «~Seul un
 Administrateur peut modifier les attributs d'une écriture d'une période close~», les champs
@@ -533,8 +541,9 @@ sélecteurs désactivés~; la cause et le remède (rouvrir l'exercice, lever le 
 Écriture de réévaluation de change & grisée~: elle ne se recode pas \\
 Proposition refusée par le contrôle & le motif est écrit, avec le rang de la ligne~; changez un
 code pour recoder~: Kesh jugera votre choix à l'envoi \\
-Période verrouillée & pour l'Administrateur, «~à confirmer~» (accusé à l'envoi)~; pour le
-Comptable, cases désactivées --- seul un Administrateur peut la recoder \\
+Période verrouillée & écriture grisée, cases et sélecteurs désactivés, la borne du verrou
+écrite~: le code TVA y est figé, même pour l'Administrateur~; faites d'abord lever ou reculer le
+verrou \\
 Permise & sélectionnable \\
 \bottomrule
 \end{tabular}
@@ -573,22 +582,14 @@ contre-passation, si elle est sur la page et recodable (décocher ne se propage 
 écriture est hors de la page, une phrase le rappelle~; le compte rendu signale une paire recodée
 d'un seul côté.
 
-\paragraph{L'envoi, l'accusé et les lots.} \emph{Recoder la sélection} envoie les lignes cochées,
+\paragraph{L'envoi et les lots.} \emph{Recoder la sélection} envoie les lignes cochées,
 avec la version de l'écriture affichée, en \textbf{lots} successifs de deux cents écritures et
 mille lignes au plus (une écriture et sa contre-passation partent toujours dans le même lot).
-Si la sélection porte une écriture d'une période verrouillée, une confirmation nomme le nombre
-d'écritures concernées, la borne du verrou et leurs dates~; \emph{Annuler} n'envoie rien. Un
-refus faute d'accusé (verrou posé entre l'affichage et l'envoi) se rejoue depuis le compte rendu
-par \emph{Confirmer et réessayer}, pour ces seules écritures et avec les mêmes codes~; le compte
-rendu reprend alors celui de l'envoi, complété du rejeu, et une écriture que le rejeu n'a pas pu
-envoyer garde son refus et se rejoue encore~; une erreur ou un lot non envoyé de l'envoi
-initial reste signalé après le rejeu, et celle du dernier rejeu est dite à part, précédée de
-«~Au nouvel essai~», jusqu'au rejeu suivant, qui la remplace ou l'efface s'il aboutit. Si la
-réponse d'un rejeu s'est perdue et que ses écritures ont été recodées, le rejeu suivant les
-refuse pour version périmée~: relisez la page pour le vérifier. Kesh rejuge
-tout à l'envoi~: l'aperçu conseille, le serveur tranche.
+Une écriture d'une période verrouillée ne se recode pas, accusé ou non~: si le verrou a été posé
+entre l'affichage et l'envoi, le compte rendu la dit refusée, avec la borne du verrou. Kesh
+rejuge tout à l'envoi~: l'aperçu conseille, le serveur tranche.
 
-\keshscreenshot{tva-recodage-compte-rendu.png}{Recoder la TVA : le compte rendu, avec une écriture refusée et le rejeu de l'accusé.}
+\keshscreenshot{tva-recodage-compte-rendu.png}{Recoder la TVA : le compte rendu, avec une écriture refusée.}
 
 \paragraph{Le compte rendu.} Il dit combien d'écritures ont été recodées et refusées, avec le
 motif de chaque refus (écriture changée entre-temps, exercice clôturé, compte gelé, code refusé
@@ -654,8 +655,8 @@ note neutre signale un groupe déjà codé qu'aucune ligne de TVA ne rejoint.
 
 \keshscreenshot{tva-recodage-appariement.png}{Lignes de TVA à apparier : un lien proposé (la base recevra aussi ce code) et une ligne laissée à rattacher avec sa raison.}
 
-\emph{Apparier la sélection} envoie les liens cochés par lots, avec l'accusé d'une période
-verrouillée et le compte rendu de l'autre onglet («~écritures appariées~», «~refusées~», paire
+\emph{Apparier la sélection} envoie les liens cochés par lots (une écriture d'une période
+verrouillée n'est pas appariée, accusé ou non), avec le compte rendu de l'autre onglet («~écritures appariées~», «~refusées~», paire
 appariée d'un seul côté). \textbf{Kesh recalcule chaque lien au moment d'appliquer}~: si la
 proposition a changé depuis l'affichage (défaut de compte, code, taux ou réglage modifiés),
 l'écriture est refusée sans rien écrire, et le compte rendu le dit avec le rang de la ligne de

@@ -1184,7 +1184,8 @@ async fn projeter_appariement(
 /// L'ensemble clos des `errorCode` d'un élément refusé (`DbError::error_code`) :
 /// `NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT`, `FISCAL_YEAR_CLOSED`,
 /// `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `VAT_RETURN_FROZEN`,
-/// `VAT_PERIOD_FILED` (Story 84-2), `ENTRY_IS_FX_REVALUATION`,
+/// `VAT_PERIOD_FILED` (Story 84-2), `PERIOD_LOCKED` (le code TVA figé sous
+/// verrou de période, décision du mainteneur, Epic 84), `ENTRY_IS_FX_REVALUATION`,
 /// `LINE_ATTRIBUTES_CLOSED_PERIOD`, `LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`,
 /// `LINE_ATTRIBUTES_UNKNOWN_LINE`, les codes `VAT_*` des contrôles de fond
 /// (`VatLineRefused`), les `VAT_RECODING_*` et, depuis la Story 82-4a,
@@ -1208,6 +1209,9 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé.
         | DbError::VatReturnFrozen { .. }
         | DbError::VatPeriodFiled { .. }
+        // Epic 84, décision du mainteneur — sous verrou de période, le code
+        // TVA d'une ligne est figé : le refus vise l'écriture, non le lot.
+        | DbError::PeriodLocked { .. }
         | DbError::EntryIsFxRevaluation
         | DbError::LineAttributesClosedPeriod(_)
         | DbError::LineAttributesClosedPeriodAdminOnly(_)
@@ -1315,7 +1319,6 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::JournalEntryProbableDuplicate { .. }
         | DbError::EntryIsReversed
         | DbError::EntryNotModifiable(_)
-        | DbError::PeriodLocked { .. }
         | DbError::ProjectReassignmentClosedPeriod(_)
         | DbError::ProjectReassignmentClosedPeriodAdminOnly(_)
         | DbError::ProjectReassignmentGroupedSettlement { .. }
@@ -1885,6 +1888,10 @@ mod tests {
                 frozen_through: d(2024, 12, 31),
                 attempted: d(2024, 3, 1),
             },
+            DbError::PeriodLocked {
+                locked_through: d(2024, 1, 1),
+                attempted: d(2024, 1, 1),
+            },
             DbError::EntryIsFxRevaluation,
             DbError::LineAttributesClosedPeriod(exposition()),
             DbError::LineAttributesClosedPeriodAdminOnly(exposition()),
@@ -1917,6 +1924,7 @@ mod tests {
         "FISCAL_YEAR_CLOSED",
         "LATER_FISCAL_YEAR_CLOSED",
         "ACCOUNT_FROZEN",
+        "PERIOD_LOCKED",
         "ENTRY_IS_FX_REVALUATION",
         "LINE_ATTRIBUTES_CLOSED_PERIOD",
         "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY",
@@ -1949,10 +1957,6 @@ mod tests {
             DbError::InvalidInput("x".into()),
             DbError::DataLengthOrRange("x".into()),
             DbError::UniqueConstraintViolation("x".into()),
-            DbError::PeriodLocked {
-                locked_through: d(2024, 1, 1),
-                attempted: d(2024, 1, 1),
-            },
             DbError::ProjectReassignmentClosedPeriod(exposition()),
             DbError::EntryIsReversed,
             // Les autres gardes de modification restent des erreurs du lot.

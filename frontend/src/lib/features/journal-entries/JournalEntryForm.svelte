@@ -220,7 +220,10 @@
 	 * de TVA sont figés, avec la cause. Même forme qu'`amountsFrozen`, à côté : les deux
 	 * gels se combinent (une écriture sans code d'une période déposée garde ses montants
 	 * modifiables). La forme `!== 'allowed'` fige aussi la TVA sous verrou de période ou
-	 * gel complet, que le serveur refuse déjà pour un écrivain. Le serveur reste juge.
+	 * gel complet, que le serveur refuse déjà pour un écrivain. Sous verrou de période, la
+	 * table des gels la refuse aussi au geste « attributs de ligne », sans accusé possible
+	 * (décision du mainteneur, Epic 84) : l'écran et le serveur disent la même chose. Le
+	 * serveur reste juge.
 	 */
 	const vatFrozen = $derived(
 		isEdit &&

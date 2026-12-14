@@ -560,7 +560,7 @@ journal-entries-line-account-unusable = Account archived or not postable — rep
 journal-entries-modify-blocked-fiscal-year-closed = The fiscal year of this entry is closed: its amounts stay fixed. Correct them with a reversal.
 journal-entries-modify-blocked-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed (the nearest), and its balance sheet includes this entry: its amounts stay fixed while that year is closed. Correct them with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
 error-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed (the nearest), and its balance sheet includes everything before it: no entry dated before its start date can be recorded, changed or deleted while it is closed. An existing entry is corrected with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
-journal-entries-modify-blocked-period-locked = The period is locked through { $date }: the amounts of this entry, dated within it, stay fixed. Correct them with a reversal.
+journal-entries-modify-blocked-period-locked = The period is locked through { $date }: the amounts and VAT codes of this entry, dated within it, stay fixed. Correct them with a reversal.
 journal-entries-modify-blocked-detached-settlement = This payment belongs to a cancelled supplier invoice: the money has left, its amounts stay fixed. Correct them with a reversal.
 journal-entries-modify-blocked-lettered = This entry is matched: unmatch it first.
 journal-entries-period-locked = Entries are locked through { $lockedThrough }; this one is dated { $attempted }.
@@ -6174,8 +6174,10 @@ vat-returns-version-title = Version { $revision } — { $status }
 vat-returns-version-back = Back to the period
 journal-entries-freeze-vat-return-link = See the filed return
 journal-entries-freeze-vat-return-remedy = To correct this entry in its period, an administrator reopens the filed return of this period; otherwise, post a correcting entry dated in an open period.
-vat-recoding-remedy-vat-return-frozen = Before this entry can be recoded, an administrator must reopen the VAT return of its period.
-vat-recoding-remedy-vat-period-filed = Before this entry can be recoded, an administrator must reopen the VAT return of its period.
+vat-recoding-remedy-vat-return-frozen = Before this entry can be recoded, an administrator must reopen the VAT return of its period, and lift the period lock if it also covers that period.
+vat-recoding-remedy-vat-period-filed = Before this entry can be recoded, an administrator must reopen the VAT return of its period, and lift the period lock if it also covers that period.
+# Epic 84 — the VAT code fixed under a period lock (maintainer's decision)
+vat-recoding-remedy-period-locked = Before this entry can be recoded, an administrator must first lift the period lock or move it back before its date.
 # Story 84-4b — code review P1
 vat-returns-reopen-description = Reopening this return lets you correct the period and file a corrective return.
 vat-returns-delta-sign-change = { $previous } → { $current }

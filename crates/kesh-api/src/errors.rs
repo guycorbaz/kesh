@@ -2526,7 +2526,8 @@ pub(crate) fn vat_return_db_refusal(
 
 /// Story 82-3b (AC-4, C-82-3b-6) — les `details` d'un **élément refusé** du lot
 /// de recodage, pris à la **même** source que la réponse d'erreur unitaire de
-/// chaque code : aucune table recopiée. `None` pour un refus sans `details`
+/// chaque code : aucune table recopiée (`PERIOD_LOCKED` compris depuis l'Epic
+/// 84, le code TVA figé sous verrou). `None` pour un refus sans `details`
 /// (`NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT`, `FISCAL_YEAR_CLOSED`) et pour toute
 /// variante qui n'est pas un refus d'élément.
 pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
@@ -2565,8 +2566,27 @@ pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
                 ..
             },
         ) => Some(document_refusal_details(guard.document_id(), guard.label())),
+        // Epic 84, décision du mainteneur — le code TVA figé sous verrou de période :
+        // les `details` de la réponse unitaire `PERIOD_LOCKED`.
+        DbError::PeriodLocked {
+            locked_through,
+            attempted,
+        } => Some(period_locked_details(*locked_through, *attempted)),
         _ => None,
     }
+}
+
+/// Les `details` d'un refus `PERIOD_LOCKED` (#869) : la borne du verrou et la
+/// date refusée, en ISO — une source, lue par la réponse unitaire et par les
+/// éléments refusés du lot de recodage.
+fn period_locked_details(
+    locked_through: chrono::NaiveDate,
+    attempted: chrono::NaiveDate,
+) -> serde_json::Value {
+    serde_json::json!({
+        "lockedThrough": locked_through.to_string(),
+        "attempted": attempted.to_string(),
+    })
 }
 
 /// Les `details` du refus d'un `lineId` qui n'est pas une ligne de l'écriture
@@ -8715,10 +8735,7 @@ impl IntoResponse for AppError {
                         "error": {
                             "code": "PERIOD_LOCKED",
                             "message": t_args("journal-entries-period-locked", &fallback, &args),
-                            "details": {
-                                "lockedThrough": locked_through.to_string(),
-                                "attempted": attempted.to_string(),
-                            },
+                            "details": period_locked_details(locked_through, attempted),
                         }
                     });
                     (StatusCode::BAD_REQUEST, Json(body)).into_response()

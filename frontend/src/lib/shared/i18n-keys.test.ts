@@ -1904,13 +1904,15 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'no-default', 'not-assessed', 'default-not-valid', 'received-mode', 'net-rate-vat-line',
 		'vat-line-to-pair', 'entry-partly-coded'
 	],
-	// Story 84-4b (AC-15) : + les deux gels d'un décompte de TVA déposé.
+	// Story 84-4b (AC-15) : + les deux gels d'un décompte de TVA déposé ; Epic 84 (décision du
+	// mainteneur) : + le verrou de période, qui fige le code TVA.
 	'vat-recoding-remedy-': [
 		'fiscal-year-closed',
 		'later-fiscal-year-closed',
 		'account-frozen-full',
 		'vat-return-frozen',
-		'vat-period-filed'
+		'vat-period-filed',
+		'period-locked'
 	],
 	// Story 82-4b (AC-6) — `lib/features/vat-recoding/vat-pairing.ts`, table close des sept raisons
 	// « à rattacher » propres à l'appariement (les deux partagées délèguent à `vat-recoding-reason-`).

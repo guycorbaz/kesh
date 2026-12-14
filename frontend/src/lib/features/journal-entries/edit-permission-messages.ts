@@ -132,8 +132,9 @@ export interface EditPermissionNotice {
  * - (b) **gel des montants**, écriture **modifiable** : « seuls le journal, le
  *   libellé, le code TVA et les comptes analytiques restent modifiables »,
  *   *Modifier* restant offert, quel que soit le prédicat ;
- * - (b bis) **décompte de TVA déposé** (Story 84-2), écriture modifiable ou
- *   bouton offert : « seuls le journal, le libellé et les comptes analytiques
+ * - (b bis) **décompte de TVA déposé** (Story 84-2), ou **verrou de période**
+ *   (le code TVA y est figé, même accusé — décision du mainteneur, Epic 84),
+ *   écriture modifiable ou bouton offert : « seuls le journal, le libellé et les comptes analytiques
  *   restent modifiables : ni les montants ni les codes TVA » — jamais la phrase
  *   qui annonce le code TVA corrigeable ; sinon « l'écriture est en lecture
  *   seule » ;
@@ -170,15 +171,18 @@ export function editPermissionNotice(
 	// seule cause des montants — une écriture sans code d'une période déposée,
 	// sous gel des montants d'un compte, a pour cause des montants le compte.
 	// ⚠️ Deux lectures du « gel de TVA », voulues : la fiche (ici) juge sur la CAUSE (un
-	// décompte déposé) pour choisir sa phrase ; le formulaire (`JournalEntryForm.svelte`,
-	// `vatFrozen`) juge sur le VERDICT du geste, qui fige aussi les codes sous verrou de
-	// période. Les phrases « restantes » sont les mêmes clés des deux côtés.
-	const deTva = (code: string | undefined) =>
-		code === 'VAT_RETURN_FROZEN' || code === 'VAT_PERIOD_FILED';
+	// décompte déposé, ou le verrou de période) pour choisir sa phrase ; le formulaire
+	// (`JournalEntryForm.svelte`, `vatFrozen`) juge sur le VERDICT du geste. Les phrases
+	// « restantes » sont les mêmes clés des deux côtés.
+	// Epic 84, décision du mainteneur — sous verrou de période, le code TVA est figé, un
+	// accusé ne suffit pas à le changer (`verdict_of`, freezes.rs) : jamais la phrase qui
+	// l'annonce corrigeable par « Modifier les attributs ».
+	const figeLaTva = (code: string | undefined) =>
+		code === 'VAT_RETURN_FROZEN' || code === 'VAT_PERIOD_FILED' || code === 'PERIOD_LOCKED';
 	const vatFrozen =
-		deTva(cause.code) ||
+		figeLaTva(cause.code) ||
 		(permission.vatAttributes.verdict !== 'allowed' &&
-			deTva(permission.vatAttributes.cause?.code));
+			figeLaTva(permission.vatAttributes.cause?.code));
 	let remaining: string | null;
 	if (vatFrozen && (entry.modifiable || buttonOffered)) {
 		remaining = i18nMsg(

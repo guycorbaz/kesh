@@ -835,6 +835,44 @@ async fn l_accuse_de_la_periode_verrouillee(pool: MySqlPool) {
     );
 }
 
+/// Verrou de période (décision du mainteneur, Epic 84) : le code TVA d'une
+/// ligne est figé — `400 PERIOD_LOCKED` même avec l'accusé de l'Administrateur,
+/// rien d'écrit ; le libellé, lui, passe avec l'accusé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_verrou_de_periode_fige_le_code_tva_meme_accuse(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let x = vente(&pool, &c, "V1").await;
+    let (id, v, l) = vente_sans_code(&c, "2026-03-02").await;
+    sqlx::query("UPDATE companies SET books_locked_through = '2026-03-31' WHERE id = ?")
+        .bind(c.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for ack in [false, true] {
+        let (s, b) = patch(
+            &c,
+            id,
+            json!({ "version": v, "lines": [ { "lineId": l[1], "vat": vat(x, "base", 1) } ],
+                    "acknowledgeClosedPeriods": ack }),
+        )
+        .await;
+        refus(s, &b, 400, "PERIOD_LOCKED");
+        assert_eq!(
+            b["error"]["details"],
+            json!({ "lockedThrough": "2026-03-31", "attempted": "2026-03-02" }),
+            "accusé {ack} : {b}"
+        );
+    }
+    assert!(audits(&pool, id).await.is_empty(), "rien d'écrit");
+    let (s, b) = patch(
+        &c,
+        id,
+        json!({ "version": v, "description": "Corrigé", "acknowledgeClosedPeriods": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "le libellé reste acquittable : {b}");
+}
+
 /// Exercice clos : la TVA est refusée (`400 FISCAL_YEAR_CLOSED`), le libellé
 /// demande l'accusé et nomme l'exercice.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

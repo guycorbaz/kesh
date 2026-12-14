@@ -560,7 +560,7 @@ journal-entries-line-account-unusable = Konto archiviert oder nicht bebuchbar �
 journal-entries-modify-blocked-fiscal-year-closed = Das Geschäftsjahr dieser Buchung ist abgeschlossen: Ihre Beträge bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-later-fiscal-year-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält diese Buchung: Ihre Beträge bleiben fixiert, solange es abgeschlossen ist. Korrigieren Sie sie durch eine Stornobuchung; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
 error-later-fiscal-year-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält alles, was ihm vorangeht: Eine Buchung vor seinem Beginn kann weder erfasst noch geändert oder gelöscht werden, solange es abgeschlossen ist. Eine bestehende Buchung wird durch eine Stornobuchung korrigiert; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
-journal-entries-modify-blocked-period-locked = Die Periode ist bis zum { $date } gesperrt: Die Beträge dieser Buchung, datiert in der Periode, bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
+journal-entries-modify-blocked-period-locked = Die Periode ist bis zum { $date } gesperrt: Die Beträge und MWST-Codes dieser Buchung, datiert in der Periode, bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-detached-settlement = Diese Zahlung gehört zu einer stornierten Lieferantenrechnung: Das Geld ist abgeflossen, ihre Beträge bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-lettered = Diese Buchung ist ausgeglichen: Heben Sie den Ausgleich zuerst auf.
 journal-entries-period-locked = Die Buchungen sind bis zum { $lockedThrough } gesperrt; diese ist auf den { $attempted } datiert.
@@ -6168,8 +6168,10 @@ vat-returns-version-title = Version { $revision } — { $status }
 vat-returns-version-back = Zurück zur Periode
 journal-entries-freeze-vat-return-link = Eingereichte Abrechnung anzeigen
 journal-entries-freeze-vat-return-remedy = Um diese Buchung in ihrer Periode zu korrigieren, öffnet ein Administrator die eingereichte Abrechnung dieser Periode wieder; andernfalls erfassen Sie eine Korrekturbuchung mit Datum in einer offenen Periode.
-vat-recoding-remedy-vat-return-frozen = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen.
-vat-recoding-remedy-vat-period-filed = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen.
+vat-recoding-remedy-vat-return-frozen = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen und die Periodensperre aufheben, falls sie die Periode ebenfalls abdeckt.
+vat-recoding-remedy-vat-period-filed = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen und die Periodensperre aufheben, falls sie die Periode ebenfalls abdeckt.
+# Epic 84 — der MWST-Code unter Periodensperre fixiert (Entscheid des Maintainers)
+vat-recoding-remedy-period-locked = Damit diese Buchung umcodiert werden kann, muss ein Administrator zuerst die Periodensperre aufheben oder vor ihr Datum zurücksetzen.
 # Story 84-4b — Code-Review P1
 vat-returns-reopen-description = Das Wiederöffnen dieser Abrechnung erlaubt, die Periode zu korrigieren und eine Korrekturabrechnung einzureichen.
 vat-returns-delta-sign-change = { $previous } → { $current }
