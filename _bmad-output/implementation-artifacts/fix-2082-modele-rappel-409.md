@@ -1,6 +1,6 @@
 # Correctif : personnaliser un niveau de rappel n'est plus refusé (409) quand seul le Générique est personnalisé (#2082)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-13, branche `fix/2082-modele-rappel-409`, partie de `origin/main` à `f24f44945`, reprise sur `origin/main` à `987ee0309` (77-19b fusionnée, 2026-12-13). Issue #2082 (P2, `bug`), milestone v0.27.0. **Décision de Guy du 2026-12-13** : story de correction dans la v0.27.0 si elle tient avant le samedi 19 décembre à midi, sinon dans la v0.27.1. **Sans migration** (vérifié, § Prémisses 6). Aucun changement de contrat documenté : `c` (§ Prémisses 7). Validée en 4 passes, développée, en revue de code (Change Log).*
 
@@ -201,3 +201,4 @@ Aucun contrôle visible n'est ajouté ni modifié (badge, boutons, dialogue, mes
 **Migration.** `git diff --stat origin/main -- crates/kesh-db/migrations crates/kesh-db/test-schema` vide.
 
 **Fichiers touchés.** `crates/kesh-db/src/repositories/email_templates.rs`, `crates/kesh-db/src/entities/email_template.rs`, `crates/kesh-api/src/routes/email_templates.rs`, `frontend/src/lib/features/email-templates/email-templates.types.ts` (commentaires), `crates/kesh-db/tests/email_templates_repository.rs`, `crates/kesh-api/tests/email_templates_e2e.rs`, `frontend/tests/e2e/email-templates.spec.ts`, `docs/manual/fr/chapitres/administration/premier-demarrage.tex`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `_bmad-output/implementation-artifacts/77-19b-inventaire-regles.md`, `_bmad-output/implementation-artifacts/77-19b-admin-email-et-rappels.md`, cette fiche.
+- 2026-12-14 — **Le premier gate complet** (run 20261213-132815) rougissait sur un vrai défaut, né de la story : `e2e-selecteurs-traduits.test.ts`, deux `getByText` sur des libellés français dans `email-templates.spec.ts`. La spec vise désormais le type du toast (`33fa1eba4`). Une relance (run 20261213-231210) s'est effondrée pour une raison d'environnement : `pool timed out` sur la base d'idefix, 230 tests non lancés. **Gate complet vert sur `3b43cba5e`** (run 20261214-022715), tête qui contient `main` à `341c9d380`, avec fix-2071 : gate-ci 7654 passés, 0 échec ; frontend 7516/7516 ; E2E 690 passés, et seulement les sept échecs de la KF-029. **Story close.**
