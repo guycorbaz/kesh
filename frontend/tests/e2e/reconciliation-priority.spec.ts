@@ -173,6 +173,7 @@ for (const [colorScheme, suffixe] of [
 		let importId: number | null = null;
 		let unlinked: BankAccount | null = null;
 		let designatedBefore: DesignatedAccounts | null = null;
+		let roundingCreated: { id: number; version: number } | null = null;
 		let parcoursReussi = false;
 		try {
 			const baId = await bankAccountId(ctx);
@@ -180,6 +181,7 @@ for (const [colorScheme, suffixe] of [
 			// Story 101-9c : l'écart de 0,01 se traite dans le panneau ; un compte d'arrondi désigné
 			// (seuil de 0,05) en fait un écart « au compte d'arrondi ». Rendu en `finally`.
 			const rounding = await expenseAccount(ctx, 'Différences d’arrondi 29-3');
+			roundingCreated = { id: rounding.id, version: rounding.version };
 			designatedBefore = await setDesignatedAccountsViaApi(page, {
 				defaultRoundingAccountId: rounding.id,
 				differenceRoundingThreshold: '0.05',
@@ -338,13 +340,29 @@ for (const [colorScheme, suffixe] of [
 					await setDesignatedAccountsViaApi(page, original);
 				});
 			}
+			if (roundingCreated !== null) {
+				// Le compte est créé à chaque passage (numéro unique) : une fois la désignation
+				// restaurée, on l'archive pour qu'il ne s'accumule pas dans le plan comptable.
+				const created = roundingCreated;
+				await step('archivage du compte d’arrondi', async () =>
+					ok(
+						await ctx.put(`/api/v1/accounts/${created.id}/archive`, { data: { version: created.version } }),
+						'archivage du compte d’arrondi',
+					),
+				);
+			}
 			if (unlinked !== null) {
 				const original = unlinked;
 				await step('restauration du lien du compte bancaire', () => restoreJournalLink(ctx, original));
 			}
 			await step('libération du contexte', () => disposeContextSafe(ctx));
 			if (cleanupFailures.length > 0) {
-				console.warn(`[reconciliation-priority] nettoyage incomplet : ${cleanupFailures.join(' ; ')}`);
+				// Rapporté dans tous les cas : en annotation du test (visible au rapport Playwright, même
+				// si le parcours a échoué) ; il fait en outre échouer un parcours réussi.
+				testInfo.annotations.push({
+					type: 'nettoyage incomplet',
+					description: cleanupFailures.join(' ; '),
+				});
 				if (parcoursReussi) throw new Error(`nettoyage incomplet : ${cleanupFailures.join(' ; ')}`);
 			}
 		}
