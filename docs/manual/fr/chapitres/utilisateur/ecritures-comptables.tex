@@ -720,7 +720,8 @@ sa propre date}, non au jour, pour ne jamais fausser deux exercices
 verrouillée ne s'annule donc pas sans faire reculer le verrou --- la fiche le dit avant le clic.
 C'est notamment le cas d'une facture fournisseur d'un trimestre TVA déjà verrouillé~: une fois le
 verrou reculé et l'annulation passée, les totaux de ce trimestre changent (charge, impôt
-préalable). Si le décompte de ce trimestre est \textbf{déposé}, l'annulation est refusée, même le
+préalable). Si l'écriture porte un code TVA et que le décompte de ce trimestre est \textbf{déposé},
+l'annulation est refusée, même le
 verrou reculé~: sa contre-passation, datée dans la période déposée, y écrirait des lignes codées
 (\S\ref{sec:depot-tva}), et Kesh garde le décompte déposé tel quel. Un administrateur rouvre
 alors le décompte (\S\ref{sec:decompte-tva-corriger})~; l'annulation passe --- le verrou reculé

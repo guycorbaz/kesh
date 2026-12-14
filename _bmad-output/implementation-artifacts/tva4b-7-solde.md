@@ -1,6 +1,6 @@
 # Story tva4b-7 : Solde de l'Epic TVA-4b « Comptabiliser et payer le décompte de TVA »
 
-Status: review
+Status: done
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1 à tva4b-6, qui peuvent encore bouger : cette fiche s'appuie sur
@@ -853,3 +853,9 @@ soldée par le volet B.
   `vat-return-settlement` et `vat-pairing` verts, `vat-recoding` rouge (défaut de spec ci-dessus) puis vert après
   correctif (1/1) ; `npm run check` rejoué après ce correctif, 0 erreur. Le correctif de spec étant postérieur à
   `front.sh`, Vitest n'a pas été rejoué (le fichier E2E n'est pas dans sa suite).
+- 2026-12-14 — **Revue de code P2** (passe ciblée sur `6ce1b38c9`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW — **boucle
+  close**. LOW-1, corrigé par l'orchestrateur dans le manuel (`.tex` seul) : le refus de l'annulation ne vaut que si
+  l'écriture porte un code TVA (sans ligne codée, la contre-passation passe) — `ecritures-comptables.tex` et
+  `factures-fournisseurs-et-paiements.tex` précisés ; `textes_coherents` 64/64 (`e84b7/orch-p2-textes.log`). LOW-2
+  (mutations regroupées dans un journal, verdict inchangé) : constat. Tendance de la revue : P1 complète (modèle A)
+  0/0/2/6 et passe ciblée de la dette 0/0/0/5 → P2 ciblée 0/0/0/2. Statut `done`.
