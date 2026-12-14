@@ -658,3 +658,203 @@ async fn level_query_param_crud_and_validation(pool: MySqlPool) {
         .unwrap();
     assert_eq!(negative.status(), 400);
 }
+
+// ---------------------------------------------------------------------------
+// #2082 — niveau de rappel hérité du Générique : pas de version à verrouiller
+// ---------------------------------------------------------------------------
+
+const REMINDER_FR: &str = "/api/v1/admin/email-templates/invoice_reminder/FR";
+
+async fn put_template(
+    app: &TestApp,
+    token: &str,
+    level: i16,
+    subject: &str,
+    expected_version: Option<i64>,
+) -> reqwest::Response {
+    let mut body = json!({
+        "subject": subject,
+        "body": "{salutation}, montant dû {totalDue} (facture {invoiceNumber}). {companyName}",
+    });
+    if let Some(v) = expected_version {
+        body["expectedVersion"] = json!(v);
+    }
+    app.client
+        .put(app.url(&format!("{REMINDER_FR}?level={level}")))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+}
+
+async fn get_template(app: &TestApp, token: &str, level: i16) -> Value {
+    app.client
+        .get(app.url(&format!("{REMINDER_FR}?level={level}")))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+/// AC2 : le scénario de l'issue passe du premier coup, avec la version lue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn inherited_level_save_with_read_version_succeeds(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let company_id = create_company(&pool, "Inherit Co").await;
+    let admin_id = create_user(&pool, "admin1", Role::Admin, company_id).await;
+    let token = forge_jwt(admin_id, "Admin", company_id);
+
+    let generic = put_template(&app, &token, 0, "Générique {invoiceNumber}", None).await;
+    assert_eq!(generic.status(), 200);
+
+    let read = get_template(&app, &token, 1).await;
+    assert!(read["version"].is_null(), "niveau hérité : version nulle");
+    let version = read["version"].as_i64();
+
+    let put = put_template(&app, &token, 1, "Rappel 1 propre {invoiceNumber}", version).await;
+    assert_eq!(put.status(), 200);
+    let saved: Value = put.json().await.unwrap();
+    assert_eq!(saved["version"].as_i64(), Some(1));
+    assert_eq!(saved["levelNumber"].as_i64(), Some(1));
+
+    let get1 = get_template(&app, &token, 1).await;
+    assert_eq!(get1["subject"], "Rappel 1 propre {invoiceNumber}");
+    assert_eq!(get1["version"].as_i64(), Some(1));
+
+    let get2 = get_template(&app, &token, 2).await;
+    assert_eq!(get2["subject"], "Générique {invoiceNumber}");
+    assert!(get2["version"].is_null());
+}
+
+/// AC3 : la liste suit la même règle, et la restauration du Générique ne laisse
+/// pas de version périmée (chemin M1).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn list_inherited_level_has_no_version_and_survives_generic_restore(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let company_id = create_company(&pool, "Restore Co").await;
+    let admin_id = create_user(&pool, "admin1", Role::Admin, company_id).await;
+    let token = forge_jwt(admin_id, "Admin", company_id);
+
+    assert_eq!(
+        put_template(&app, &token, 0, "Générique {invoiceNumber}", None)
+            .await
+            .status(),
+        200
+    );
+
+    let list: Vec<Value> = app
+        .client
+        .get(app.url("/api/v1/admin/email-templates"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let find = |level: i64| {
+        list.iter()
+            .find(|t| {
+                t["templateType"] == "invoice_reminder"
+                    && t["language"] == "FR"
+                    && t["levelNumber"].as_i64() == Some(level)
+            })
+            .expect("entrée de la liste")
+    };
+    assert_eq!(find(0)["version"].as_i64(), Some(1));
+    assert!(
+        find(1)["version"].is_null(),
+        "niveau 1 hérité : version nulle"
+    );
+    let stale_read = find(1)["version"].as_i64();
+
+    let del = app
+        .client
+        .delete(app.url(&format!("{REMINDER_FR}?level=0")))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del.status(), 204);
+
+    let put = put_template(
+        &app,
+        &token,
+        1,
+        "Rappel 1 propre {invoiceNumber}",
+        stale_read,
+    )
+    .await;
+    assert_eq!(put.status(), 200);
+}
+
+/// AC4 : le verrou optimiste reste entier (vert avant et après le correctif).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn optimistic_lock_stays_strict_for_own_and_inherited_levels(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let company_id = create_company(&pool, "Lock Co").await;
+    let admin_id = create_user(&pool, "admin1", Role::Admin, company_id).await;
+    let token = forge_jwt(admin_id, "Admin", company_id);
+
+    // Niveau 1 avec ligne propre en version 1 (créée avant le Générique).
+    assert_eq!(
+        put_template(&app, &token, 1, "Propre 1 {invoiceNumber}", None)
+            .await
+            .status(),
+        200
+    );
+
+    // (a) version périmée → 409 OPTIMISTIC_LOCK_CONFLICT.
+    let a = put_template(&app, &token, 1, "x {invoiceNumber}", Some(2)).await;
+    assert_eq!(a.status(), 409);
+    let a_body: Value = a.json().await.unwrap();
+    assert_eq!(a_body["error"]["code"], "OPTIMISTIC_LOCK_CONFLICT");
+
+    // (a2) même niveau, sans version : l'INSERT heurte l'unicité → 409 aussi.
+    let a2 = put_template(&app, &token, 1, "y {invoiceNumber}", None).await;
+    assert_eq!(a2.status(), 409);
+    let a2_body: Value = a2.json().await.unwrap();
+    assert_eq!(a2_body["error"]["code"], "OPTIMISTIC_LOCK_CONFLICT");
+    let kept = get_template(&app, &token, 1).await;
+    assert_eq!(kept["subject"], "Propre 1 {invoiceNumber}");
+    assert_eq!(kept["version"].as_i64(), Some(1));
+
+    // (b) niveau hérité : la version du Générique (écran périmé) → 409, aucune ligne créée.
+    assert_eq!(
+        put_template(&app, &token, 0, "Générique {invoiceNumber}", None)
+            .await
+            .status(),
+        200
+    );
+    let b = put_template(&app, &token, 2, "z {invoiceNumber}", Some(1)).await;
+    assert_eq!(b.status(), 409);
+    let b_body: Value = b.json().await.unwrap();
+    assert_eq!(b_body["error"]["code"], "OPTIMISTIC_LOCK_CONFLICT");
+    let own_rows: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM email_templates WHERE company_id = ? AND level_number = 2",
+    )
+    .bind(company_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(own_rows.0, 0, "aucune ligne créée au niveau 2");
+
+    // (c) Générique : version lue, mise à jour avec cette version.
+    let g = get_template(&app, &token, 0).await;
+    assert_eq!(g["version"].as_i64(), Some(1));
+    let up = put_template(
+        &app,
+        &token,
+        0,
+        "Générique 2 {invoiceNumber}",
+        g["version"].as_i64(),
+    )
+    .await;
+    assert_eq!(up.status(), 200);
+    let up_body: Value = up.json().await.unwrap();
+    assert_eq!(up_body["version"].as_i64(), Some(2));
+}

@@ -1,6 +1,6 @@
 # Story 2067a : « Rester connecté sur cet appareil », le serveur
 
-Status: review
+Status: done
 
 <!-- Fiche issue du découpage de la story 2067 (décision de Guy du 2026-12-12). Rédigée par remédiation de la validation P1 de la 2067 (0/1/11/9), Opus 5.5. Statut « drafted » jusqu'à la clôture de la boucle de validation (CLAUDE.md § Review Iteration Rule). Fiche sœur : `2067b-rester-connecte-case.md`. -->
 
@@ -456,3 +456,4 @@ Voir `git diff --name-only origin/main...HEAD` hors `_bmad-output/`. En tête : 
   - **Marqueur renumérotée** : `% R1270` figurait deux fois (`securite.tex` et `tracabilite-journal-d-audit.tex`), doublon né dans la branche et non dans `main` ; le second devient `% R1280` (réservé à la story, libre sur toutes les références distantes).
   - Contrôles : `cargo fmt --check` et `clippy -D warnings` propres ; nextest `lexique_sondes`, `health*`, `refresh_tokens`, `session_settings`, `auth*` : 98 passés, 0 échec ; frontend `npm run check` 0 erreur, `lint-i18n-ownership` PASS, vitest `i18n-keys` 11/11 ; `make admin user` sur une copie hors du dépôt, PDF effacés avant : aucun « ?? » dans les journaux ni dans le texte des PDF, aucun marqueur en double de plus que `origin/main`.
 - 2026-12-13 — Correction de l'orchestrateur à la renumérotation ci-dessus : `% R1280` est réservé à la 2067b, qui l'emploie déjà. Le marqueur de `tracabilite-journal-d-audit.tex` devient donc **`% R1610`**, libre sur toutes les branches `origin` (vérifié par `git grep`).
+- 2026-12-13 — **Gate complet vert sur `61ea53ef6`** (idefix, run 20261213-150133, tête après la reprise de `main` à `e1d7c5172`) : gate-ci 7675 passés, 0 échec ; frontend vert ; E2E 691 passés, et seulement les sept échecs de la KF-029. **Story close.** PR vers `main`, dont la fusion revient à Guy (migration). La 2067b suit dans une PR empilée.
