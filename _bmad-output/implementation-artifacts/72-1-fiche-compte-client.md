@@ -1,6 +1,6 @@
 # Story 72-1-fiche-compte-client : la route du compte d'un client
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-13 (Opus 5.5), workflow `bmad-create-story`, sur `story/72-1-fiche-compte-client`, partie de
 `epic/72-comptes-clients` après la clôture de la 72-0 (`56873c34e`). Lecture seule, **aucune migration**, trois modules
@@ -1038,3 +1038,8 @@ sur idefix ; l'E2E Playwright (aucun écran touché, la 72-2 porte l'écran).
   - **Revue de code terminée en 3 passes**, sur une passe sans finding au-dessus de LOW.
   - **Tendance** (CRITICAL/HIGH/MEDIUM/LOW) : P1 Sonnet 0/0/1/7 → P2 Haiku ciblée 0/0/1/0 → P3 Sonnet ciblée 0/0/0/1.
   - Le statut reste `review` jusqu'au gate complet sur la tête finale.
+- 2026-12-14 — **Story close (orchestrateur).** Gate complet vert sur idefix, tête `eba31e5b3`. La tête n'a pas bougé : le dernier commit de code est `382dbc0b9` ; `571d5217e` et `eba31e5b3` ne touchent que la fiche.
+  - **Run 20261214-063543** : gate-ci 7625 réussis, 0 échec ; front-unit vert (425 fichiers).
+  - **Son E2E s'est effondré** (87 échecs, `sqlx: pool timed out` en série dans `backend-e2e.log`). Il tournait en même temps que la compilation Rust du gate d'une autre branche : la cause est l'environnement, la story ne touche aucun écran.
+  - **E2E rejoué seul (run 20261214-120610)** : 689 réussis, 7 échecs, les seuls KF-029, sans aucun `pool timed out`.
+
