@@ -1,6 +1,12 @@
 <!--
-  Story 43-3 (#823) — « Régler plusieurs factures… » : une transaction du relevé règle plusieurs
-  factures, par une recherche de factures ouvertes à cocher (C-43-14).
+  Story 43-3 (#823) — « Régler des factures… » : une transaction du relevé règle une ou
+  plusieurs factures, par une recherche de factures ouvertes à cocher (C-43-14).
+
+  Story 101-9b (#2050) — une facture SEULE se règle ici quand le relevé en diffère d'un écart
+  dans le plafond (`enoughInvoices`). Kesh PROPOSE le traitement de l'écart (`gapTreatment`,
+  `prefillAccount`) ; *Enregistrer* vaut acceptation. Une facture client payée en moins au-delà
+  du seuil est soldée par une perte sur débiteur : la fenêtre enchaîne, au clic, des gestes
+  existants (`settleWithLoss`), sans sélecteur de compte.
 
   En tête, la ligne du relevé ; un champ de recherche (`GET …/group-candidates`, Story 43-2)
   dont chaque résultat s'AJOUTE d'un clic ; la liste des factures IMPUTÉES, chacune retirable,
@@ -37,6 +43,8 @@
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
+	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
+	import { missingAccount } from '$lib/features/invoices/write-off';
 	import { getDunningSettings } from '$lib/features/dunning/dunning.api';
 	import FeeAccountMissingNotice from '$lib/features/dunning/FeeAccountMissingNotice.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
@@ -63,6 +71,10 @@
 		decompose,
 		displayDue,
 		effectiveDifferenceAccount,
+		enoughInvoices as isEnoughInvoices,
+		gapTreatment,
+		settleWithLoss,
+		type LossOutcome,
 		formatSignedUnits,
 		formatTotal,
 		formatUnits,
@@ -163,6 +175,15 @@
 	let searchError = $state('');
 	let imputed = $state<GroupCandidate[]>([]);
 	let designated = $state<DesignatedAccounts | null>(null);
+	/** Les réglages de facturation lus (comptes désignés, seuil) ; `null` : illisibles. */
+	let invoiceSettings = $state<InvoiceSettingsResponse | null>(null);
+	/** Le seuil du compte d'arrondi (101-9a) ; `null` : illisible. */
+	let threshold = $state<string | null>(null);
+	/**
+	 * Story 101-9b — l'issue de la perte quand elle ne s'est pas terminée : `locked` (un paiement
+	 * est écrit : la fenêtre ne permet plus que de la fermer) ou non (`unconfirmed`).
+	 */
+	let lossOutcome = $state<Exclude<LossOutcome, { status: 'done' }> | null>(null);
 	let choice = $state<AccountChoice>(NO_CHOICE);
 	let accountError = $state('');
 	let refusals = $state<string[]>([]);
@@ -208,7 +229,29 @@
 	let feeIncomeAccountId = $state<number | null | undefined>(undefined);
 	const isAdmin = $derived(authState.currentUser?.role === 'Admin');
 	const sense = $derived(decomposition ? gapSense(family, decomposition.gap) : null);
-	const prefill = $derived(prefillAccount(sense, designated, accounts, bankLedgerAccountId));
+	/** Story 101-9b — un compte, ou la perte d'une facture client payée en moins. */
+	const treatment = $derived(
+		decomposition
+			? gapTreatment(family, decomposition.gap, imputed.length, threshold)
+			: ({ kind: 'account' } as const),
+	);
+	const isLoss = $derived(treatment.kind === 'loss');
+	const prefill = $derived(
+		decomposition
+			? prefillAccount(family, decomposition.gap, designated, threshold, accounts, bankLedgerAccountId)
+			: null,
+	);
+	/** Ce qui manque pour solder le reste en perte (comptes de pertes ou d'arrondi). */
+	const lossMissing = $derived(
+		isLoss && imputed[0] ? missingAccount(invoiceSettings, 'bad_debt', imputed[0].amountDueRaw) : null,
+	);
+	/** Le paiement est écrit et la suite a échoué : plus rien à faire ici que fermer. */
+	const locked = $derived(
+		lossOutcome !== null &&
+			(lossOutcome.status === 'link-failed' ||
+				lossOutcome.status === 'link-already-reconciled' ||
+				lossOutcome.status === 'write-off-failed'),
+	);
 	const differenceAccountId = $derived(
 		effectiveDifferenceAccount(choice, prefill, accounts, bankLedgerAccountId),
 	);
@@ -221,10 +264,16 @@
 			roundingDesignated: designated === null ? null : designated.roundingAccountId !== null,
 			differenceAccountId,
 			serverWantsAccount,
+			treatment: treatment.kind,
+			lossMissing,
 		}),
 	);
-	/** Au moins deux factures : avant, l'écran n'annonce aucun écart (revue P1, A M-1, E-M1). */
-	const enoughInvoices = $derived(imputed.length >= 2);
+	/**
+	 * Assez de factures (`enoughInvoices`, seule définition) : avant, l'écran n'annonce aucun
+	 * écart (revue P1, A M-1, E-M1) ; une facture seule n'en a que si son écart est dans le plafond
+	 * ou absorbé par ses frais de rappel (Story 101-9b).
+	 */
+	const enoughInvoices = $derived(isEnoughInvoices(imputed.length, decomposition, maxDifference));
 	/** Story 67-1b (AC 7) — les frais encaissés par le groupe, s'il y en a. */
 	const groupFees = $derived(
 		decomposition && enoughInvoices && decomposition.fees > 0n ? decomposition : null,
@@ -249,15 +298,41 @@
 
 	/**
 	 * Le sélecteur n'apparaît que pour un écart non nul — ou un compte que le serveur a demandé
-	 * (revue P2, L-1) —, dans le plafond, d'au moins deux factures, le plafond lu.
+	 * (revue P2, L-1) —, dans le plafond, pour assez de factures (`enoughInvoices`), le plafond lu.
 	 */
 	const showAccount = $derived(
 		decomposition !== null &&
 			enoughInvoices &&
 			(decomposition.gap !== 0n || serverWantsAccount) &&
 			!tooLarge &&
+			!isLoss &&
 			!blocks.includes('unreadable'),
 	);
+	/**
+	 * Story 101-9b (AC17) — la phrase sous le champ : un compte est proposé et l'utilisateur n'a
+	 * pas choisi, ou aucun n'est proposé pour un écart non nul.
+	 */
+	const accountHint = $derived.by((): string | null => {
+		if (!showAccount || choice.byUser || decomposition === null || decomposition.gap === 0n) return null;
+		return prefill !== null
+			? i18nMsg(
+					'reconciliation-group-account-proposed',
+					'Compte proposé par Kesh ; vous pouvez le changer.',
+				)
+			: i18nMsg(
+					'reconciliation-group-account-none-proposed',
+					'Kesh ne propose pas de compte pour cet écart : choisissez-en un.',
+				);
+	});
+	/** Story 101-9b — la phrase de la perte (montant et compte de pertes), ou `null`. */
+	const lossNotice = $derived.by((): string | null => {
+		if (!isLoss || !decomposition || !enoughInvoices || tooLarge) return null;
+		return i18nMsg(
+			'reconciliation-group-loss-notice',
+			'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
+			{ amount: formatUnits(-decomposition.gap), account: accountLabel(designated?.badDebtAccountId) },
+		);
+	});
 
 	/**
 	 * Les phrases qui disent pourquoi *Enregistrer* reste inactif — une par cause (revue P1,
@@ -268,7 +343,24 @@
 			switch (b) {
 				case 'too-few':
 					return [
-						i18nMsg('reconciliation-group-min-two', 'Ajoutez au moins deux factures.'),
+						i18nMsg(
+							'reconciliation-group-min-two',
+							'Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.',
+						),
+					];
+				case 'loss-missing-bad-debt-account':
+					return [
+						i18nMsg(
+							'reconciliation-group-loss-missing-bad-debt-account',
+							'Aucun compte de pertes sur créances n’est désigné : demandez à un administrateur de le choisir dans Administration → Facturation, section Solde du reste.',
+						),
+					];
+				case 'loss-missing-rounding-account':
+					return [
+						i18nMsg(
+							'reconciliation-group-loss-missing-rounding-account',
+							'Ce reste porte une fraction de centime, qui va au compte de différences d’arrondi — aucun n’est désigné : demandez à un administrateur de le choisir dans Administration → Facturation.',
+						),
 					];
 				case 'unreadable':
 					return [
@@ -324,6 +416,9 @@
 			searchError = '';
 			imputed = [];
 			designated = null;
+			invoiceSettings = null;
+			threshold = null;
+			lossOutcome = null;
 			choice = NO_CHOICE;
 			accountError = '';
 			refusals = [];
@@ -347,9 +442,17 @@
 			designated = {
 				roundingAccountId: s.defaultRoundingAccountId,
 				bankFeesAccountId: s.defaultBankFeesAccountId,
+				badDebtAccountId: s.defaultBadDebtAccountId,
 			};
+			invoiceSettings = s;
+			// Le seuil est relu à chaque ouverture (101-9a) ; il ne part dans aucun envoi.
+			threshold = s.differenceRoundingThreshold ?? null;
 		} catch {
-			if (myOpen === openToken) designated = null;
+			if (myOpen === openToken) {
+				designated = null;
+				invoiceSettings = null;
+				threshold = null;
+			}
 		}
 	}
 
@@ -442,6 +545,7 @@
 		accountError = '';
 		errorMsg = '';
 		serverWantsAccount = false;
+		if (!locked) lossOutcome = null;
 	}
 
 	/** Les phrases des factures imputées dont le reste dû n'a pas pu être relu (revue P2, L-1). */
@@ -675,12 +779,110 @@
 		);
 	}
 
+	/**
+	 * Story 101-9b (Q-f, Q-m) — la perte : au clic, la fenêtre enchaîne des gestes existants
+	 * (`settleWithLoss`), sans `POST /reconciliation/accept`. Un paiement écrit puis un refus net
+	 * verrouille la fenêtre (seul *Fermer* reste, `onSuccess` à la fermeture) ; une issue non
+	 * confirmée la laisse ouverte, *Enregistrer* actif (le second clic relit la facture).
+	 */
+	async function submitLoss(): Promise<void> {
+		if (!proposal || !imputed[0]) return;
+		const invoice = imputed[0];
+		const mySession = session.next();
+		latest.cancel();
+		searching = false;
+		submitting = true;
+		errorMsg = '';
+		accountError = '';
+		refusals = [];
+		lossOutcome = null;
+		try {
+			const out = await settleWithLoss({
+				bankAccountId,
+				bankTransactionId: proposal.bankTransactionId,
+				transaction: proposal.transaction,
+				invoiceId: invoice.id,
+				displayedAmountDue: invoice.amountDueRaw,
+			});
+			if (out.status === 'done') {
+				const successText = i18nMsg(
+					'reconciliation-group-success',
+					'Règlement enregistré : { $count } factures réglées par cette transaction.',
+					{ count: 1 },
+				);
+				toast.success(successText);
+				if (!session.isCurrent(mySession)) {
+					onSettledInBackground();
+					return;
+				}
+				onSuccess();
+				onOpenChange(false);
+				return;
+			}
+			if (!session.isCurrent(mySession)) {
+				// Fermée pendant l'envoi : quelque chose a pu s'écrire, le parent relit sa liste.
+				onSettledInBackground();
+				return;
+			}
+			lossOutcome = out;
+		} finally {
+			if (session.isCurrent(mySession)) submitting = false;
+		}
+	}
+
+	/** La phrase d'une issue de la perte qui ne s'est pas terminée (AC21, AC27). */
+	const lossOutcomeText = $derived.by((): string | null => {
+		const o = lossOutcome;
+		if (o === null) return null;
+		switch (o.status) {
+			case 'unconfirmed':
+				return i18nMsg(
+					'reconciliation-group-unconfirmed',
+					'Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.',
+				);
+			case 'payment-refused':
+				return o.reason;
+			case 'link-already-reconciled':
+				return i18nMsg(
+					'reconciliation-group-loss-link-already-reconciled',
+					'Paiement enregistré sur la facture, mais cette transaction a déjà été rapprochée ailleurs : elle serait comptée deux fois. Ne la rattachez pas ; annulez ce règlement depuis la fiche de la facture (« Annuler le règlement »).',
+				);
+			case 'link-failed':
+				return i18nMsg(
+					'reconciliation-group-loss-link-failed',
+					'Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »), puis soldez le reste de { $amount } depuis la fiche de la facture.',
+					{ reason: o.reason, amount: o.remaining },
+				);
+			case 'write-off-failed':
+				return i18nMsg(
+					'reconciliation-group-loss-failed',
+					'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
+					{ reason: o.reason, amount: o.remaining },
+				);
+		}
+	});
+
+	/**
+	 * La fermeture : si une issue de la perte reste affichée, quelque chose a pu s'écrire — le
+	 * parent relit sa liste (`onSuccess`), appelée à la fermeture et non à l'échec.
+	 */
+	function handleOpenChange(v: boolean): void {
+		if (!v && lossOutcome !== null) onSuccess();
+		onOpenChange(v);
+	}
+
 	async function submit(): Promise<void> {
-		if (!proposal || blocks.length > 0 || submitting || !decomposition) return;
+		if (!proposal || blocks.length > 0 || submitting || !decomposition || locked) return;
+		if (isLoss) {
+			await submitLoss();
+			return;
+		}
 		const txId = proposal.bankTransactionId;
 		const ids = imputed.map((c) => c.id);
-		const sentAccountId =
-			decomposition.gap !== 0n || serverWantsAccount ? differenceAccountId : null;
+		// Écart nul : aucun compte n'est envoyé, même pour une facture seule dont les frais de
+		// rappel absorbent l'écart (revue de code P2, H1, décision de Guy du 2026-12-13) ; si un
+		// écart réapparaît au serveur, il demande un compte (`serverWantsAccount`).
+		const sentAccountId = decomposition.gap !== 0n || serverWantsAccount ? differenceAccountId : null;
 		const account = sentAccountId === null ? {} : { differenceAccountId: sentAccountId };
 		const body: AcceptProposalInput =
 			family === 'client'
@@ -744,14 +946,14 @@
 	}
 </script>
 
-<Dialog.Root {open} {onOpenChange}>
+<Dialog.Root {open} onOpenChange={handleOpenChange}>
 	<Dialog.Content
 		class="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
 		data-testid="group-settlement-modal"
 	>
 		<Dialog.Header>
 			<Dialog.Title>
-				{i18nMsg('reconciliation-group-modal-title', 'Régler plusieurs factures')}
+				{i18nMsg('reconciliation-group-modal-title', 'Régler des factures')}
 			</Dialog.Title>
 		</Dialog.Header>
 
@@ -783,7 +985,7 @@
 						query = e.currentTarget.value;
 						search();
 					}}
-					disabled={submitting}
+					disabled={submitting || locked}
 				/>
 			</div>
 
@@ -858,7 +1060,7 @@
 												size="sm"
 												variant="outline"
 												onclick={() => addInvoice(c)}
-												disabled={submitting || imputed.length >= MAX_INVOICES}
+												disabled={submitting || locked || imputed.length >= MAX_INVOICES}
 												aria-label={i18nMsg(
 													'reconciliation-group-add-aria',
 													'Ajouter la facture { $number }',
@@ -903,7 +1105,7 @@
 					<p class="mt-1 text-sm text-text-muted" data-testid="group-imputed-empty">
 						{i18nMsg(
 							'reconciliation-group-imputed-empty',
-							'Aucune facture imputée : ajoutez-en au moins deux depuis la recherche.',
+							'Aucune facture imputée : ajoutez-en depuis la recherche.',
 						)}
 					</p>
 				{:else}
@@ -937,7 +1139,7 @@
 											size="sm"
 											variant="ghost"
 											onclick={() => removeInvoice(c.id)}
-											disabled={submitting}
+											disabled={submitting || locked}
 											aria-label={i18nMsg(
 												'reconciliation-group-remove-aria',
 												'Retirer la facture { $number }',
@@ -1056,8 +1258,18 @@
 							onSelect={onAccountSelect}
 							allowClear={true}
 							excludeForeignCurrency={true}
-							disabled={submitting}
+							disabled={submitting || locked}
+							describedBy={accountHint ? 'group-account-hint' : undefined}
 						/>
+						{#if accountHint}
+							<p
+								class="mt-1 text-sm text-text-muted"
+								id="group-account-hint"
+								data-testid="group-account-hint"
+							>
+								{accountHint}
+							</p>
+						{/if}
 						{#if accountError}
 							<p
 								class="mt-1 text-sm text-destructive"
@@ -1069,7 +1281,38 @@
 						{/if}
 					</div>
 				{/if}
+
+				{#if lossNotice}
+					<!-- Story 101-9b (Q-f) : aucun sélecteur ; la perte se dit, TVA comprise. -->
+					<div class="mt-3" data-testid="group-loss-notice">
+						<p>{lossNotice}</p>
+						<p class="text-text-muted">
+							{i18nMsg(
+								'reconciliation-group-loss-vat',
+								'La TVA due est corrigée au prorata des taux de la facture.',
+							)}
+						</p>
+					</div>
+				{/if}
 			</section>
+
+			{#if lossOutcomeText}
+				<div
+					class="mt-2 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+					role="alert"
+					data-testid="group-loss-outcome"
+					data-status={lossOutcome?.status}
+				>
+					<p>{lossOutcomeText}</p>
+					{#if imputed[0]}
+						<p class="mt-1">
+							<a class="underline" href={`/invoices/${imputed[0].id}`} data-testid="group-loss-invoice-link">
+								{i18nMsg('reconciliation-group-loss-open-invoice', 'Ouvrir la fiche de la facture')}
+							</a>
+						</p>
+					{/if}
+				</div>
+			{/if}
 
 			{#if refusals.length > 0}
 				<ul
@@ -1120,15 +1363,17 @@
 		<Dialog.Footer>
 			<Button
 				variant="outline"
-				onclick={() => onOpenChange(false)}
+				onclick={() => handleOpenChange(false)}
 				disabled={submitting}
 				data-testid="group-cancel"
 			>
-				{i18nMsg('reconciliation-group-cancel', 'Annuler')}
+				{locked
+					? i18nMsg('reconciliation-group-close', 'Fermer')
+					: i18nMsg('reconciliation-group-cancel', 'Annuler')}
 			</Button>
 			<Button
 				onclick={submit}
-				disabled={submitting || blocks.length > 0}
+				disabled={submitting || locked || blocks.length > 0}
 				aria-describedby={blockTexts.length > 0 ? 'group-block-hint' : undefined}
 				data-testid="group-submit"
 			>

@@ -314,9 +314,31 @@ impl Ctx {
         project_id: Option<i64>,
         receivable: i64,
     ) -> i64 {
+        self.facture_lignes(
+            client,
+            numero,
+            &[(dec(montant), Decimal::ZERO)],
+            date,
+            project_id,
+            receivable,
+        )
+        .await
+    }
+
+    /// Story 101-9b — une facture validée portant `lignes` (HT, taux) : écriture de
+    /// vente `D créance TTC / C 3000 HT / C TVA due (2000) par taux`. Au taux 0,
+    /// c'est l'écriture de [`Ctx::facture_sur`].
+    async fn facture_lignes(
+        &self,
+        client: &str,
+        numero: &str,
+        lignes: &[(Decimal, Decimal)],
+        date: &str,
+        project_id: Option<i64>,
+        receivable: i64,
+    ) -> i64 {
         let s = &self.seeded;
         let contact_id = self.contact(client).await;
-        let amount = dec(montant);
         let inv = invoices::create(
             &self.pool,
             s.admin_user_id,
@@ -327,19 +349,49 @@ impl Ctx {
                 due_date: Some(d(date)),
                 payment_terms: None,
                 project_id,
-                lines: vec![NewInvoiceLine {
-                    description: "Prestation".into(),
-                    quantity: Decimal::ONE,
-                    unit_price: amount,
-                    vat_rate: Decimal::ZERO,
-                    revenue_account_id: Some(s.accounts["3000"]),
-                    line_type: kesh_db::entities::LineType::Priced,
-                }],
+                lines: lignes
+                    .iter()
+                    .map(|(ht, taux)| NewInvoiceLine {
+                        description: "Prestation".into(),
+                        quantity: Decimal::ONE,
+                        unit_price: *ht,
+                        vat_rate: *taux,
+                        revenue_account_id: Some(s.accounts["3000"]),
+                        line_type: kesh_db::entities::LineType::Priced,
+                    })
+                    .collect(),
             },
         )
         .await
         .expect("facture")
         .0;
+        let ttc = kesh_core::accounting::vat::invoice_total_ttc(lignes.iter().copied());
+        let ht: Decimal = lignes.iter().map(|(h, _)| *h).sum();
+        let mut lines = vec![
+            NewJournalEntryLine {
+                account_id: receivable,
+                debit: ttc,
+                credit: Decimal::ZERO,
+                project_id: None,
+                foreign: None,
+            },
+            NewJournalEntryLine {
+                account_id: s.accounts["3000"],
+                debit: Decimal::ZERO,
+                credit: ht,
+                project_id: None,
+                foreign: None,
+            },
+        ];
+        for taux in kesh_core::accounting::vat::vat_breakdown_by_rate(lignes.iter().copied()) {
+            lines.push(NewJournalEntryLine {
+                account_id: s.accounts["2000"],
+                debit: Decimal::ZERO,
+                credit: taux.vat_amount,
+                project_id: None,
+                foreign: None,
+            });
+        }
         let je = journal_entries::create_with_policy(
             &self.pool,
             s.fiscal_year_id,
@@ -350,22 +402,7 @@ impl Ctx {
                 journal: Journal::Ventes,
                 description: "Vente".into(),
                 project_id: None,
-                lines: vec![
-                    NewJournalEntryLine {
-                        account_id: receivable,
-                        debit: amount,
-                        credit: Decimal::ZERO,
-                        project_id: None,
-                        foreign: None,
-                    },
-                    NewJournalEntryLine {
-                        account_id: s.accounts["3000"],
-                        debit: Decimal::ZERO,
-                        credit: amount,
-                        project_id: None,
-                        foreign: None,
-                    },
-                ],
+                lines,
             },
             // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`)
             // fait rougir 8 test(s) de ce binaire : `le_tableau_de_la_decision`,
@@ -823,13 +860,13 @@ async fn le_type_et_le_pre_vol(pool: MySqlPool) {
         assert_refus(s, &b, 400, "VALIDATION_ERROR");
     }
     // Sonde : la même proposition bien formée passe le pré-vol (refusée au
-    // dépôt, en `failed[]`).
+    // dépôt, en `failed[]` : la facture 3 n'existe pas — une facture seule sans
+    // compte se juge après la décomposition, revue P2 de la 101-9b, H1).
     let (s, b) = ctx
         .accepter(json!([{ "type": "invoice_group", "bankTransactionId": tx, "invoiceIds": [3] }]))
         .await;
     assert_eq!(s, 200, "{b}");
-    assert_eq!(b["failed"][0]["errorCode"], "RECONCILIATION_GROUP_INVALID");
-    assert_eq!(b["failed"][0]["details"]["reason"], "too_few");
+    assert_eq!(b["failed"][0]["errorCode"], "INVOICE_NOT_FOUND", "{b}");
 }
 
 // ============================================================
@@ -1031,7 +1068,10 @@ async fn sens_montant_nul_et_ordre(pool: MySqlPool) {
     let (_, ko) = ctx.grouper(i64::MAX, &[a], None).await;
     assert_eq!(ko["errorCode"], "BANK_TRANSACTION_NOT_FOUND");
     let tx = ctx.transaction("30.00", "2026-06-20").await;
-    let (_, ko) = ctx.grouper(tx, &[a], None).await;
+    // Une facture seule sans compte, crédit exact (écart nul, sans frais) : `too_few`
+    // (101-9b, revue P2, H1 : jugée après la décomposition).
+    let exact = ctx.transaction("10.00", "2026-06-20").await;
+    let (_, ko) = ctx.grouper(exact, &[a], None).await;
     assert_eq!(ko["details"]["reason"], "too_few");
     let many: Vec<i64> = (1..=51).collect();
     let (_, ko) = ctx.grouper(tx, &many, None).await;
@@ -2462,4 +2502,697 @@ async fn s671_un_groupe_ne_reencaisse_pas_une_facture_a_frais_soldee(pool: MySql
     assert_eq!(ko["details"]["invoiceId"], a, "{ko}");
     assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
     assert_eq!(somme_des_frais().await, dec("20.00"));
+}
+
+/// Story 101-9b (#2050) — AC1, AC3, AC7, AC9, AC11 : une facture seule, client ou
+/// fournisseur, se règle par le groupe quand un compte pour l'écart est fourni ;
+/// sans compte, l'écart exige un compte (`difference_account_required`, revue P2, H1,
+/// décision de Guy du 2026-12-13) ; la vue montre une seule entrée ; l'annulation
+/// défait tout, écart compris. Mutations M1, M2, rem2 (a).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_une_facture_seule_se_regle_avec_un_compte_d_ecart(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.plafond("20.00").await;
+
+    // Client : trop-perçu de 10.00 sur une facture de 1 000.00.
+    let a = ctx.facture("S-1", "1000.00", "2026-06-01").await;
+    let tx = ctx.transaction("1010.00", "2026-06-20").await;
+    let empreinte = ctx.empreinte().await;
+    let (_, ko) = ctx.grouper(tx, &[a], None).await;
+    assert_eq!(ko["errorCode"], "RECONCILIATION_GROUP_INVALID");
+    assert_eq!(ko["details"]["reason"], "difference_account_required");
+    assert_eq!(ko["details"]["gap"], "10.00");
+    assert_eq!(ctx.empreinte().await, empreinte, "rien d'écrit");
+    let (ok, ko) = ctx.grouper(tx, &[a], Some(ctx.frais)).await;
+    assert!(ko.is_null(), "{ko}");
+    assert_eq!(ok["gap"], "10.00");
+    let entry = ok["journalEntryId"].as_i64().unwrap();
+    assert_eq!(ctx.solde_ligne(entry, ctx.frais).await, Some(dec("10.00")));
+    let v = vue(&ctx, tx).await;
+    assert_eq!(v["kind"], "grouped_settlement");
+    assert_eq!(v["groupedInvoices"].as_array().unwrap().len(), 1);
+    assert_eq!(v["gap"], "10.00");
+    assert_eq!(v["differenceAccount"]["id"], ctx.frais);
+    let (s, body) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{tx}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["kind"], "grouped_settlement");
+    assert!(body["reversalJournalEntryId"].as_i64().is_some());
+    assert_eq!(vue(&ctx, tx).await["kind"], Value::Null);
+
+    // Fournisseur : débit de 42.20 pour une facture de 42.15.
+    let f = ctx.facture_achat("SF-1", "42.15", "2026-06-01").await;
+    let txf = ctx.transaction("-42.20", "2026-06-20").await;
+    let (_, ko) = ctx.grouper_fournisseur(txf, &[f], None).await;
+    assert_eq!(ko["details"]["reason"], "difference_account_required");
+    let exact = ctx.transaction("-42.15", "2026-06-20").await;
+    let (_, ko) = ctx.grouper_fournisseur(exact, &[f], None).await;
+    assert_eq!(ko["details"]["reason"], "too_few");
+    assert_eq!(ko["details"]["count"], 1);
+    let (ok, ko) = ctx.grouper_fournisseur(txf, &[f], Some(ctx.frais)).await;
+    assert!(ko.is_null(), "{ko}");
+    assert_eq!(ok["gap"], "0.05");
+    let vf = vue(&ctx, txf).await;
+    assert_eq!(vf["kind"], "grouped_settlement");
+    assert_eq!(vf["groupedInvoices"].as_array().unwrap().len(), 1);
+    // Une facture payée ne se règle pas deux fois (failed[], 200).
+    let tx2 = ctx.transaction("-42.20", "2026-06-21").await;
+    let (_, ko) = ctx.grouper_fournisseur(tx2, &[f], Some(ctx.frais)).await;
+    assert_eq!(ko["errorCode"], "RECONCILIATION_INVOICE_NOT_ELIGIBLE");
+    assert_eq!(ko["details"]["reason"], "supplier_invoice_not_open");
+}
+
+/// Story 101-9b, revue de code P2 (H1, décision de Guy du 2026-12-13) — une facture
+/// client seule **sans** `differenceAccountId` : (1) ses frais de rappel couvrent tout
+/// l'écart → acceptée, frais au produit, **aucune ligne d'écart** ; (2) la course (le
+/// serveur ne trouve plus de frais, l'écart réapparaît) → `difference_account_required`
+/// dans `failed[]`, réponse 200, rien d'écrit ; (3) sans écart ni frais → `too_few`.
+/// Mutations rem2 (a) et (c).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_rem2_facture_seule_sans_compte_jugee_apres_la_decomposition(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let fee_account = compte(
+        &pool,
+        ctx.company_id(),
+        "3490",
+        "Frais de rappel",
+        "Revenue",
+    )
+    .await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.company_id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(fee_account)
+    .bind(ctx.company_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // (1) 1 000.00 dus, 10.00 de frais, crédit 1 005.00 : 5.00 de frais, écart nul.
+    let a = ctx.facture("SN-1", "1000.00", "2026-06-01").await;
+    sqlx::query(
+        "INSERT INTO invoice_reminders \
+         (company_id, invoice_id, level_number, fee_amount, sent_at, channel, subject, body) \
+         VALUES (?, ?, 2, 10.00, '2026-06-10 09:00:00', 'manual', 'Rappel', 'Rappel')",
+    )
+    .bind(ctx.company_id())
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tx = ctx.transaction("1005.00", "2026-06-20").await;
+    let (ok, ko) = ctx.grouper(tx, &[a], None).await;
+    assert!(ko.is_null(), "{ko}");
+    let entry = ok["journalEntryId"].as_i64().unwrap();
+    assert_eq!(ctx.solde_ligne(entry, fee_account).await, Some(dec("5.00")));
+    assert_eq!(
+        ctx.scalaire(
+            "SELECT COUNT(*) FROM journal_entry_lines WHERE entry_id = ?",
+            entry
+        )
+        .await,
+        3,
+        "banque, créance, frais : aucune ligne d'écart"
+    );
+
+    // (2) La course : une facture sans frais au serveur, le même crédit → l'écart de
+    //     5.00 (plafond 5.00, borne comprise) exige un compte ; 200, rien d'écrit.
+    let b = ctx.facture("SN-2", "1000.00", "2026-06-01").await;
+    let tx2 = ctx.transaction("1005.00", "2026-06-20").await;
+    let avant = ctx.empreinte().await;
+    let (s, body) = ctx
+        .accepter(json!([{ "type": "invoice_group", "bankTransactionId": tx2, "invoiceIds": [b] }]))
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"], json!([]), "{body}");
+    let ko = &body["failed"][0];
+    assert_eq!(ko["errorCode"], "RECONCILIATION_GROUP_INVALID", "{body}");
+    assert_eq!(ko["details"]["reason"], "difference_account_required");
+    assert_eq!(ko["details"]["gap"], "5.00");
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+
+    // (3) Sans écart ni frais : `too_few`, comme avant.
+    let tx3 = ctx.transaction("1000.00", "2026-06-20").await;
+    let (_, ko) = ctx.grouper(tx3, &[b], None).await;
+    assert_eq!(ko["details"]["reason"], "too_few");
+    assert_eq!(ko["details"]["count"], 1);
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+
+    // (4) M1 (revue de code P3, décision de Guy du 2026-12-13) : même refus **avec**
+    //     un compte envoyé, puisque l'écart est nul et qu'il n'y a pas de frais ;
+    //     200, `failed[]`, rien d'écrit.
+    let (ok, ko) = ctx.grouper(tx3, &[b], Some(ctx.frais)).await;
+    assert!(ok.is_null(), "{ok}");
+    assert_eq!(ko["details"]["reason"], "too_few");
+    assert_eq!(ko["details"]["count"], 1);
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+}
+
+// ============================================================
+// Story 101-9b (#2050) — la perte d'un client qui paie moins : les routes
+// existantes que la fenêtre enchaîne (règlement, rattachement, solde)
+// ============================================================
+
+impl Ctx {
+    /// Un compte « 3805 Pertes sur créances 101-9b » désigné pour la nature
+    /// `bad_debt`.
+    async fn pertes_designees(&self) -> i64 {
+        let id = compte(
+            &self.pool,
+            self.company_id(),
+            "3805",
+            "Pertes sur créances 101-9b",
+            "Expense",
+        )
+        .await;
+        sqlx::query(
+            "UPDATE company_invoice_settings SET default_bad_debt_account_id = ? \
+             WHERE company_id = ?",
+        )
+        .bind(id)
+        .bind(self.company_id())
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
+    async fn version_facture(&self, inv: i64) -> i64 {
+        let (s, b) = self.get(&format!("/api/v1/invoices/{inv}")).await;
+        assert_eq!(s, 200, "{b}");
+        b["version"].as_i64().expect("version")
+    }
+
+    /// Étape 2 : `POST /invoices/{id}/settlements` par virement.
+    async fn regler_par_virement(
+        &self,
+        inv: i64,
+        montant: &str,
+        le: &str,
+        version: i64,
+    ) -> (u16, Value) {
+        self.post(
+            &format!("/api/v1/invoices/{inv}/settlements"),
+            json!({ "settlementType": "bank_transfer", "bankAccountId": self.bank,
+                    "amount": montant, "settledOn": le, "version": version }),
+        )
+        .await
+    }
+
+    /// Étapes 3 et 4 : la candidate du règlement `entry`, puis le rattachement.
+    async fn rattacher_reglement(&self, tx: i64, entry: i64) -> (u16, Value) {
+        let (s, b) = self
+            .get(&format!(
+                "/api/v1/reconciliation/transactions/{tx}/link-candidates"
+            ))
+            .await;
+        assert_eq!(s, 200, "{b}");
+        let candidates = b["candidates"].as_array().expect("candidates");
+        let mine: Vec<&Value> = candidates
+            .iter()
+            .filter(|c| c["journalEntryId"].as_i64() == Some(entry))
+            .collect();
+        assert_eq!(mine.len(), 1, "une candidate porte l'écriture : {b}");
+        let settlement = mine[0]["settlementId"].as_i64().unwrap();
+        self.post(
+            &format!("/api/v1/reconciliation/transactions/{tx}/link"),
+            json!({ "settlementId": settlement }),
+        )
+        .await
+    }
+
+    /// Étapes 5 et 6 : relecture de la `version`, puis solde `bad_debt`.
+    async fn solder_en_perte(&self, inv: i64, le: &str) -> (u16, Value) {
+        let version = self.version_facture(inv).await;
+        self.post(
+            &format!("/api/v1/invoices/{inv}/write-off"),
+            json!({ "nature": "bad_debt", "settledOn": le, "version": version }),
+        )
+        .await
+    }
+
+    async fn statut_transaction(&self, tx: i64) -> (String, Option<i64>) {
+        sqlx::query_as("SELECT status, matched_entry_id FROM bank_transactions WHERE id = ?")
+            .bind(tx)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn audits(&self, action: &str, entity: i64) -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT details_json FROM audit_log WHERE action = ? AND entity_id = ? ORDER BY id",
+        )
+        .bind(action)
+        .bind(entity)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+/// Story 101-9b — AC5, AC13 (perte), AC23 : une facture client de 100.00 TTC à
+/// 8.1 %, payée 99.60 par un virement **sans référence ni contrepartie
+/// concordantes**. La sonde : `accept` type `invoice` est refusé par la garde de
+/// score (le test ne passe pas à vide). Puis règlement, rattachement, solde en
+/// perte, TVA corrigée ; les gestes rejoués sont refusés ; défaire = annuler le
+/// solde, puis le rapprochement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_la_perte_enchaine_reglement_rattachement_et_solde(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let pertes = ctx.pertes_designees().await;
+    let tva_due = ctx.seeded.accounts["2000"];
+    let lignes = [(dec("92.51"), dec("8.1"))];
+    assert_eq!(
+        kesh_core::accounting::vat::invoice_total_ttc(lignes.iter().copied()),
+        dec("100.00"),
+        "montage : 100.00 TTC"
+    );
+    let inv = ctx
+        .facture_lignes(
+            "Atelier Vermeil 101-9b",
+            "F-101-9b-1",
+            &lignes,
+            "2026-03-01",
+            None,
+            ctx.seeded.accounts["1100"],
+        )
+        .await;
+    let tx = ctx.transaction("99.60", "2026-03-05").await;
+
+    // Sonde : la garde de score refuse ce couple, rien n'est écrit.
+    let avant = ctx.empreinte().await;
+    let (s, b) = ctx
+        .accepter(json!([{ "type": "invoice", "bankTransactionId": tx, "invoiceId": inv }]))
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "RECONCILIATION_SCORE_TOO_LOW",
+        "{b}"
+    );
+    assert_eq!(ctx.empreinte().await, avant, "la sonde n'écrit rien");
+
+    // (a) Règlement partiel.
+    let v0 = ctx.version_facture(inv).await;
+    let (s, reglement) = ctx
+        .regler_par_virement(inv, "99.60", "2026-03-05", v0)
+        .await;
+    assert_eq!(s, 200, "{reglement}");
+    assert_eq!(num(&reglement["amountDueAfter"]), dec("0.40"));
+    assert_eq!(reglement["fullySettled"], false);
+    let entree_reglement = reglement["journalEntryId"].as_i64().unwrap();
+    assert_eq!(
+        ctx.solde_ligne(entree_reglement, ctx.ledger).await,
+        Some(dec("-99.60")),
+        "banque au débit 99.60"
+    );
+    assert_eq!(
+        ctx.solde_ligne(entree_reglement, ctx.seeded.accounts["1100"])
+            .await,
+        Some(dec("99.60")),
+        "débiteurs au crédit 99.60"
+    );
+    // AC13 : un second règlement à la version d'avant le premier → 409.
+    let avant = ctx.empreinte().await;
+    let (s, b) = ctx.regler_par_virement(inv, "0.40", "2026-03-05", v0).await;
+    assert_refus(s, &b, 409, "OPTIMISTIC_LOCK_CONFLICT");
+    assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
+
+    // (b, c) Rattachement : la transaction pointe l'écriture du règlement.
+    let (s, b) = ctx.rattacher_reglement(tx, entree_reglement).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        ctx.statut_transaction(tx).await,
+        ("reconciled".to_string(), Some(entree_reglement))
+    );
+    // AC13 : un second rattachement → NOT_PENDING.
+    let (s, b) = ctx
+        .get(&format!(
+            "/api/v1/reconciliation/transactions/{tx}/link-candidates"
+        ))
+        .await;
+    assert_refus(s, &b, 404, "RECONCILIATION_TRANSACTION_NOT_PENDING");
+
+    // (d) Solde en perte, TVA corrigée.
+    let (s, solde) = ctx.solder_en_perte(inv, "2026-03-05").await;
+    assert_eq!(s, 200, "{solde}");
+    let entree_solde = solde["journalEntryId"].as_i64().unwrap();
+    let parts = kesh_core::accounting::vat::write_off_vat_shares(
+        lignes.iter().copied(),
+        dec("100.00"),
+        dec("0.40"),
+    );
+    let tva: Decimal = parts.iter().map(|p| p.vat_amount).sum();
+    assert_eq!(tva, dec("0.03"), "la part de TVA recomptée");
+    assert_eq!(
+        ctx.solde_ligne(entree_solde, pertes).await,
+        Some(dec("-0.40") + tva),
+        "pertes au débit 0.37"
+    );
+    assert_eq!(ctx.solde_ligne(entree_solde, tva_due).await, Some(-tva));
+    assert_eq!(
+        ctx.solde_ligne(entree_solde, ctx.seeded.accounts["1100"])
+            .await,
+        Some(dec("0.40"))
+    );
+    let (s, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
+    assert_eq!(s, 200);
+    assert!(!f["paidAt"].is_null(), "facture payée : {f}");
+    let natures: Vec<String> = sqlx::query_scalar(
+        "SELECT settlement_type FROM invoice_settlements WHERE invoice_id = ? ORDER BY id",
+    )
+    .bind(inv)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        natures,
+        ["bank_transfer", "write_off"],
+        "règlement puis solde"
+    );
+    assert_eq!(ctx.audits("invoice.partially_settled", inv).await.len(), 1);
+    assert_eq!(ctx.audits("reconciliation.linked", tx).await.len(), 1);
+    let w = ctx.audits("invoice.written_off", inv).await;
+    assert_eq!(w.len(), 1);
+    assert_eq!(num(&w[0]["vat_corrected"]), dec("0.03"));
+    // AC13 : un second solde → refusé, rien n'est écrit.
+    let avant = ctx.empreinte().await;
+    let (s, b) = ctx.solder_en_perte(inv, "2026-03-05").await;
+    assert_refus(s, &b, 400, "INVALID_INPUT");
+    assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
+
+    // AC23 : annuler le rapprochement est refusé tant que le solde existe.
+    let avant = ctx.empreinte().await;
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{tx}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert!(s >= 400, "refusé : {s} {b}");
+    assert!(
+        b["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("annulez d'abord le solde"),
+        "{b}"
+    );
+    assert_eq!(ctx.empreinte().await, avant, "rien ne change");
+    // Le solde annulé depuis la fiche, puis le rapprochement.
+    let (_, liste) = ctx
+        .get(&format!("/api/v1/invoices/{inv}/settlements"))
+        .await;
+    let solde_id = liste
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["writeOffNature"] == "bad_debt")
+        .unwrap_or_else(|| panic!("ligne de solde : {liste}"))["id"]
+        .as_i64()
+        .unwrap();
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/invoices/{inv}/settlements/{solde_id}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{tx}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let (_, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
+    assert_eq!(
+        num(&f["amountDue"]),
+        dec("100.00"),
+        "de nouveau à régler : {f}"
+    );
+}
+
+/// Story 101-9b — AC21 (côté API) et AC22. (1) Le solde refusé faute de compte
+/// de TVA due : le paiement reste écrit et rapproché, la facture ouverte de
+/// 0.40, une seule écriture ; le compte désigné, le solde passe depuis la fiche.
+/// (2) Sans TVA (taux 0), le compte de TVA due non désigné ne bloque pas : pertes
+/// au débit 0.40, aucune ligne de TVA. (3) Le rattachement manqué : la
+/// transaction en attente porte `alreadyBooked`, *Rattacher* la rapproche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_les_echecs_apres_le_paiement_et_la_perte_sans_tva(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let pertes = ctx.pertes_designees().await;
+    let tva_due = ctx.seeded.accounts["2000"];
+    let sans_tva_due = || async {
+        sqlx::query(
+            "UPDATE company_invoice_settings SET default_vat_payable_account_id = NULL \
+             WHERE company_id = ?",
+        )
+        .bind(ctx.company_id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    sans_tva_due().await;
+
+    // (1) Facture à 8.1 % : le solde est refusé.
+    let lignes = [(dec("92.51"), dec("8.1"))];
+    let inv = ctx
+        .facture_lignes(
+            "Atelier Ocre 101-9b",
+            "F-101-9b-2",
+            &lignes,
+            "2026-03-01",
+            None,
+            ctx.seeded.accounts["1100"],
+        )
+        .await;
+    let tx = ctx.transaction("99.60", "2026-03-06").await;
+    let v = ctx.version_facture(inv).await;
+    let (s, r) = ctx.regler_par_virement(inv, "99.60", "2026-03-06", v).await;
+    assert_eq!(s, 200, "{r}");
+    let entree = r["journalEntryId"].as_i64().unwrap();
+    let (s, b) = ctx.rattacher_reglement(tx, entree).await;
+    assert_eq!(s, 200, "{b}");
+    let avant = ctx.empreinte().await;
+    let (s, b) = ctx.solder_en_perte(inv, "2026-03-06").await;
+    assert_eq!(s, 400, "{b}");
+    assert_eq!(b["error"]["code"], "CONFIGURATION_REQUIRED", "{b}");
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit par le refus");
+    assert_eq!(ctx.statut_transaction(tx).await.0, "reconciled");
+    let (_, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
+    assert_eq!(num(&f["amountDue"]), dec("0.40"), "{f}");
+    assert!(f["paidAt"].is_null());
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_vat_payable_account_id = ? \
+         WHERE company_id = ?",
+    )
+    .bind(tva_due)
+    .bind(ctx.company_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, b) = ctx.solder_en_perte(inv, "2026-03-06").await;
+    assert_eq!(s, 200, "{b}");
+
+    // (2) Sans TVA, compte de TVA due non désigné.
+    sans_tva_due().await;
+    let inv0 = ctx.facture("F-101-9b-3", "100.00", "2026-03-01").await;
+    let tx0 = ctx.transaction("99.60", "2026-03-07").await;
+    let v = ctx.version_facture(inv0).await;
+    let (s, r) = ctx
+        .regler_par_virement(inv0, "99.60", "2026-03-07", v)
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, b) = ctx
+        .rattacher_reglement(tx0, r["journalEntryId"].as_i64().unwrap())
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let (s, solde) = ctx.solder_en_perte(inv0, "2026-03-07").await;
+    assert_eq!(s, 200, "{solde}");
+    let e = solde["journalEntryId"].as_i64().unwrap();
+    assert_eq!(ctx.solde_ligne(e, pertes).await, Some(dec("-0.40")));
+    assert_eq!(
+        ctx.solde_ligne(e, tva_due).await,
+        None,
+        "aucune ligne de TVA"
+    );
+
+    // (3) Le rattachement manqué : la ligne porte « déjà comptabilisée ».
+    let inv3 = ctx.facture("F-101-9b-4", "100.00", "2026-03-01").await;
+    let tx3 = ctx.transaction("99.60", "2026-03-08").await;
+    let v = ctx.version_facture(inv3).await;
+    let (s, r) = ctx
+        .regler_par_virement(inv3, "99.60", "2026-03-08", v)
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, b) = ctx
+        .get(&format!(
+            "/api/v1/reconciliation/proposals?bankAccountId={}",
+            ctx.bank
+        ))
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let ligne = b["proposals"]
+        .as_array()
+        .or_else(|| b["items"].as_array())
+        .or_else(|| b.as_array())
+        .unwrap_or_else(|| panic!("forme de la liste : {b}"))
+        .iter()
+        .find(|p| {
+            p["bankTransaction"]["id"].as_i64() == Some(tx3)
+                || p["bankTransactionId"].as_i64() == Some(tx3)
+        })
+        .cloned()
+        .unwrap_or_else(|| panic!("ligne absente : {b}"));
+    assert!(!ligne["alreadyBooked"].is_null(), "{ligne}");
+    let (s, b) = ctx
+        .rattacher_reglement(tx3, r["journalEntryId"].as_i64().unwrap())
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.statut_transaction(tx3).await.0, "reconciled");
+}
+
+/// Story 101-9b — AC14 : groupe fournisseur d'une pièce **avec écart**, puis la
+/// facture payée annulée (colonnes `settlement_*` vidées) : la vue de la
+/// transaction ne rend ni 500 ni `Invariant`, et *Annuler le rapprochement*
+/// réussit ou refuse par un gel existant, jamais par un 500.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_detacher_le_seul_membre_d_un_groupe_fournisseur(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let f = ctx.facture_achat("SF-101-9b", "42.15", "2026-06-01").await;
+    let tx = ctx.transaction("-42.20", "2026-06-20").await;
+    let (ok, ko) = ctx.grouper_fournisseur(tx, &[f], Some(ctx.frais)).await;
+    assert!(ko.is_null(), "{ko}");
+    assert_eq!(ok["gap"], "0.05");
+    let (s, b) = ctx
+        .post(&format!("/api/v1/supplier-invoices/{f}/cancel"), json!({}))
+        .await;
+    eprintln!("AC14 annulation de la facture payée : {s} {b}");
+    assert!(s < 500, "jamais un 500 : {s} {b}");
+    let (s, v) = ctx
+        .get(&format!("/api/v1/reconciliation/transactions/{tx}"))
+        .await;
+    eprintln!("AC14 vue : {s} {v}");
+    assert_eq!(s, 200, "la vue ne casse pas : {v}");
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{tx}/cancel"),
+            json!({}),
+        )
+        .await;
+    eprintln!("AC14 annulation du rapprochement : {s} {b}");
+    assert!(s < 500, "jamais un 500 : {s} {b}");
+    if s != 200 {
+        assert!(b["error"]["code"].is_string(), "refus nommé : {b}");
+    }
+}
+
+/// Story 101-9b — AC8 (une pièce, chaque famille), AC6 (le plafond comparé au
+/// réglage lu par `GET /company/invoice-settings`) et AC10 (rôles).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1019b_refus_plafond_et_roles_d_une_piece(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // AC8 client : le compte de l'écart = la banque de la transaction, puis les débiteurs.
+    let a = ctx.facture("S-8", "100.00", "2026-06-01").await;
+    let tx = ctx.transaction("100.50", "2026-06-20").await;
+    let avant = ctx.empreinte().await;
+    let (_, ko) = ctx.grouper(tx, &[a], Some(ctx.ledger)).await;
+    assert!(!ko.is_null(), "banque refusée");
+    let (_, ko2) = ctx
+        .grouper(tx, &[a], Some(ctx.seeded.accounts["1100"]))
+        .await;
+    assert_eq!(
+        ko2["errorCode"], "SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT",
+        "{ko2}"
+    );
+    assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
+    eprintln!("AC8 client banque : {ko}");
+    // AC8 fournisseur : un compte archivé.
+    let archive = compte(&pool, ctx.company_id(), "6901", "Archivé 101-9b", "Expense").await;
+    sqlx::query("UPDATE accounts SET active = 0 WHERE id = ?")
+        .bind(archive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let f = ctx.facture_achat("SF-8", "42.15", "2026-06-01").await;
+    let txf = ctx.transaction("-42.20", "2026-06-20").await;
+    let avant = ctx.empreinte().await;
+    let (_, ko) = ctx.grouper_fournisseur(txf, &[f], Some(archive)).await;
+    assert_eq!(ko["errorCode"], "ACCOUNT_NOT_FOUND", "{ko}");
+    let (_, ko) = ctx.grouper_fournisseur(txf, &[f], Some(ctx.ledger)).await;
+    assert!(!ko.is_null(), "banque refusée");
+    assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
+
+    // AC6 : plafond par défaut 5.00, lu par une source indépendante.
+    let (s, reglages) = ctx.get("/api/v1/company/invoice-settings").await;
+    assert_eq!(s, 200, "{reglages}");
+    let plafond = num(&reglages["groupSettlementMaxDifference"]);
+    assert_eq!(plafond, dec("5.00"));
+    let g = ctx.facture_achat("SF-6", "1000.00", "2026-06-01").await;
+    let txg = ctx.transaction("-1010.00", "2026-06-20").await;
+    let avant = ctx.empreinte().await;
+    let (_, ko) = ctx.grouper_fournisseur(txg, &[g], Some(ctx.frais)).await;
+    assert_eq!(
+        ko["errorCode"], "RECONCILIATION_GROUP_DIFFERENCE_TOO_LARGE",
+        "{ko}"
+    );
+    assert_eq!(num(&ko["details"]["maxDifference"]), plafond);
+    let (s, c) = ctx.candidats(txg, "").await;
+    assert_eq!(s, 200, "{c}");
+    assert_eq!(num(&c["maxDifference"]), plafond);
+    assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
+
+    // AC10 : une proposition d'une pièce.
+    let corps = json!({ "bankAccountId": ctx.bank, "proposals": [
+        { "type": "supplier_invoice_group", "bankTransactionId": txf,
+          "supplierInvoiceIds": [f], "differenceAccountId": ctx.frais }
+    ] });
+    let consultation = forge_jwt(ctx.seeded.admin_user_id, "Consultation", ctx.company_id());
+    let (s, _) = ctx
+        .req_as(
+            &consultation,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(corps.clone()),
+        )
+        .await;
+    assert_eq!(s, 403);
+    let (_, lecture) = common::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "lecture",
+        "read",
+    )
+    .await;
+    let (s, body) = ctx
+        .req_as(
+            &lecture,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(corps.clone()),
+        )
+        .await;
+    assert_refus(s, &body, 403, "API_KEY_READ_ONLY");
+    let comptable = forge_jwt(ctx.seeded.admin_user_id, "Comptable", ctx.company_id());
+    let (s, body) = ctx
+        .req_as(
+            &comptable,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(corps),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
 }

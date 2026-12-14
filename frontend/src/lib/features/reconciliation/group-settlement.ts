@@ -18,8 +18,19 @@
  * Seul `|e|` se compare au plafond (`maxDifference`, réglage de la société lu dans la réponse
  * de la recherche, jamais écrit ici). Le compte de l'écart est obligatoire dès que `e ≠ 0` ;
  * un compte d'arrondi désigné l'est dès que `r ≠ 0`.
+ *
+ * Story 101-9b (#2050) — **une facture seule** se règle par ce geste quand elle porte un écart
+ * non nul dans le plafond, ou des frais de rappel qui absorbent tout l'écart (`enoughInvoices`,
+ * seule définition). `gapTreatment` choisit comment l'écart se traite (un compte, ou la perte
+ * sur débiteur d'une facture client payée en moins au-delà du seuil) ; `prefillAccount` le
+ * compte proposé ; `settleWithLoss` enchaîne les gestes existants de la perte. Le seuil ne
+ * joue qu'ici : le serveur ne le lit jamais.
  */
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+import { getInvoice, settleInvoice, writeOffInvoice } from '$lib/features/invoices/invoices.api';
+import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { isApiError } from '$lib/shared/utils/api-error';
+import { getLinkCandidates, linkTransaction } from './reconciliation.api';
 import { counterpartyAccounts, keepOfferedCounterparty } from './reconciliation-counterparties';
 
 /** Unités par franc : un montant se lit en 1/10 000. */
@@ -188,25 +199,57 @@ export function gapSense(family: GroupFamily, gap: bigint): GapSense | null {
 export interface DesignatedAccounts {
 	roundingAccountId: number | null;
 	bankFeesAccountId: number | null;
+	/** Le compte de pertes sur créances : sert la phrase de la perte (Story 101-9b). */
+	badDebtAccountId?: number | null;
+}
+
+/** Comment l'écart résiduel se traite : par un compte, ou par la perte sur débiteur. */
+export type GapTreatment = { kind: 'account' } | { kind: 'loss' };
+
+/** `|e| ≤ seuil` (borne incluse, en plus ou en moins) ; `null` si le seuil est illisible. */
+function withinThreshold(gap: bigint, threshold: string | null | undefined): boolean | null {
+	const t = parseUnits(threshold);
+	return t === null ? null : abs(gap) <= t;
 }
 
 /**
- * Le compte qui préremplit le champ (C-43-26) : frais bancaires pour un moins-payé (client) ou
- * un débit supérieur aux factures (fournisseur), arrondi pour l'autre sens — **seulement s'il
- * figure dans la liste du sélecteur** (actif, imputable, hors banque de la transaction) ;
- * sinon `null`, champ vide : jamais une valeur invisible envoyée (#1000).
+ * Story 101-9b (Q-e, Q-f, Q-j) — **la seule définition** du traitement de l'écart résiduel `e`
+ * (après les frais de rappel) : la **perte sur débiteur** pour **une seule** facture client
+ * payée en moins au-delà du seuil ; un **compte** dans tous les autres cas. Un seuil illisible
+ * donne toujours un compte : la perte suppose de savoir que l'écart dépasse le seuil.
+ */
+export function gapTreatment(
+	family: GroupFamily,
+	gap: bigint,
+	count: number,
+	threshold: string | null | undefined,
+): GapTreatment {
+	const within = withinThreshold(gap, threshold);
+	if (within === false && family === 'client' && gap < 0n && count === 1) return { kind: 'loss' };
+	return { kind: 'account' };
+}
+
+/**
+ * Le compte proposé quand le traitement est un compte (C-43-26, Q-a, Q-g, Q-j) : l'**arrondi**
+ * jusqu'au seuil (borne incluse) ; au-delà, les **frais bancaires** pour un fournisseur payé plus,
+ * **aucun** compte ailleurs (client dans les deux sens, fournisseur payé moins). Seulement si le
+ * compte figure dans la liste du sélecteur (actif, imputable, hors banque, #1000) ; sinon, ou
+ * si un réglage est illisible, `null` : champ vide, **jamais de repli** sur un autre compte.
  */
 export function prefillAccount(
-	sense: GapSense | null,
+	family: GroupFamily,
+	gap: bigint,
 	designated: DesignatedAccounts | null,
+	threshold: string | null | undefined,
 	accounts: readonly AccountResponse[],
 	bankLedgerAccountId: number | null,
 ): number | null {
-	if (sense === null || designated === null) return null;
-	const id =
-		sense === 'client-under' || sense === 'supplier-over'
-			? designated.bankFeesAccountId
-			: designated.roundingAccountId;
+	if (gap === 0n || designated === null) return null;
+	const within = withinThreshold(gap, threshold);
+	if (within === null) return null;
+	let id: number | null = null;
+	if (within) id = designated.roundingAccountId;
+	else if (family === 'supplier' && gap > 0n) id = designated.bankFeesAccountId;
 	if (id === null) return null;
 	return counterpartyAccounts(accounts, bankLedgerAccountId).some((a) => a.id === id) ? id : null;
 }
@@ -257,7 +300,9 @@ export type SubmitBlock =
 	| 'unreadable'
 	| 'rounding-not-configured'
 	| 'gap-too-large'
-	| 'account-required';
+	| 'account-required'
+	| 'loss-missing-bad-debt-account'
+	| 'loss-missing-rounding-account';
 
 /** Les entrées de `submitBlock`. */
 export interface SubmitInput {
@@ -279,21 +324,58 @@ export interface SubmitInput {
 	 * recherche et l'envoi, relecture impossible — revue P2, L-1).
 	 */
 	serverWantsAccount?: boolean;
+	/** Story 101-9b — le traitement de l'écart ; absent : un compte. */
+	treatment?: GapTreatment['kind'];
+	/** Story 101-9b — ce que `missingAccount` dit manquer pour la perte (réglages lus). */
+	lossMissing?: 'nature' | 'rounding' | null;
+}
+
+/**
+ * Story 101-9b — **la seule définition** de la pièce seule dont les frais de rappel absorbent
+ * tout l'écart (`e = 0`, `fees > 0`) : elle se règle sans compte, et aucun compte n'est envoyé
+ * (revue de code P2, H1, décision de Guy du 2026-12-13 ; le serveur l'admet sans compte et
+ * demande un compte si un écart réapparaît).
+ */
+function isFeesOnlyPiece(count: number, decomposition: Decomposition | null): boolean {
+	return (
+		count === 1 && decomposition !== null && decomposition.gap === 0n && decomposition.fees > 0n
+	);
+}
+
+/**
+ * Story 101-9b — **la seule définition** de « assez de factures » : deux au moins ; **une seule**
+ * quand l'écart résiduel est non nul **et** dans le plafond (le plafond lu), ou nul avec des frais
+ * de rappel qui absorbent tout l'écart. Le plafond ne joue pas quand `e = 0`, comme le serveur.
+ */
+export function enoughInvoices(
+	count: number,
+	decomposition: Decomposition | null,
+	maxDifference: string | null,
+): boolean {
+	if (count >= 2) return true;
+	if (count !== 1 || decomposition === null) return false;
+	if (decomposition.gap === 0n) return isFeesOnlyPiece(count, decomposition);
+	const max = parseUnits(maxDifference);
+	return max !== null && abs(decomposition.gap) <= max;
 }
 
 /**
  * **Toutes** les causes qui empêchent l'envoi, dans l'ordre où l'écran les dit ; vide si
- * *Enregistrer* est actif (fiche, D3) : au moins deux factures ; si `r ≠ 0`, un compte
- * d'arrondi désigné ; si `e ≠ 0`, `|e| ≤ maxDifference` et un compte choisi. Avec `e = 0`, le
- * plafond ne joue pas, même réglé à 0.00, comme le serveur. Une cause n'en masque aucune autre
- * (revue P1, A M-1, E-M1 : l'écart au-delà du plafond s'annonçait « dans le plafond » sous
- * deux factures). Le compte n'est demandé que si l'écart est dans le plafond, et d'au moins
- * deux factures (sous deux, l'écran n'annonce aucun écart).
+ * *Enregistrer* est actif (fiche, D3) : assez de factures (`enoughInvoices`) ; si `r ≠ 0`, un
+ * compte d'arrondi désigné ; si `e ≠ 0`, `|e| ≤ maxDifference` et un compte choisi (ou, pour la
+ * perte, les comptes de `missingAccount`). Avec `e = 0`, le plafond ne joue pas, même réglé à
+ * 0.00, comme le serveur. Une cause n'en masque aucune autre (revue P1, A M-1, E-M1), sauf
+ * deux cas où rien d'autre ne peut se calculer : une facture seule qui n'a pas assez de raisons
+ * d'être réglée ici ne dit que `too-few` (l'écran n'annonce alors aucun écart), et une
+ * décomposition illisible ne dit que `unreadable`. Le compte de produit des frais de rappel ne
+ * retient jamais *Enregistrer* : non désigné, le serveur refuse et l'écran le dit.
  */
 export function submitBlocks(input: SubmitInput): SubmitBlock[] {
 	const blocks: SubmitBlock[] = [];
-	if (input.count < 2) blocks.push('too-few');
 	const dec = input.decomposition;
+	const enough = enoughInvoices(input.count, dec, input.maxDifference);
+	if (!enough) blocks.push('too-few');
+	if (input.count === 1 && !enough) return blocks;
 	if (dec === null) return [...blocks, 'unreadable'];
 	if (dec.rounding !== 0n && input.roundingDesignated === false) blocks.push('rounding-not-configured');
 	if (dec.gap !== 0n) {
@@ -301,10 +383,15 @@ export function submitBlocks(input: SubmitInput): SubmitBlock[] {
 		// Revue P2 (M-1) : un plafond encore non lu (`null` pendant le chargement) n'est pas un
 		// montant illisible ; sous deux factures, l'écran n'annonce rien de l'écart.
 		if (max === null) {
-			if (input.count >= 2) blocks.push('unreadable');
+			if (enough) blocks.push('unreadable');
 		} else if (abs(dec.gap) > max) blocks.push('gap-too-large');
-		else if (input.differenceAccountId === null && input.count >= 2) blocks.push('account-required');
-	} else if (input.serverWantsAccount && input.differenceAccountId === null && input.count >= 2) {
+		else if (enough) {
+			if (input.treatment === 'loss') {
+				if (input.lossMissing === 'nature') blocks.push('loss-missing-bad-debt-account');
+				else if (input.lossMissing === 'rounding') blocks.push('loss-missing-rounding-account');
+			} else if (input.differenceAccountId === null) blocks.push('account-required');
+		}
+	} else if (input.serverWantsAccount && input.differenceAccountId === null && enough) {
 		blocks.push('account-required');
 	}
 	return blocks;
@@ -326,4 +413,207 @@ export function candidateNumber(c: {
 	const n =
 		c.kind === 'invoice' ? c.number : (c.internalNumber ?? c.supplierInvoiceNumber ?? null);
 	return n !== null && n !== undefined && n.trim() !== '' ? n : `#${c.id}`;
+}
+
+// ---------------------------------------------------------------------------
+// Story 101-9b (#2050, Q-e, Q-f, Q-m) — la perte d'un client qui paie moins
+// ---------------------------------------------------------------------------
+
+/**
+ * La date de paiement d'une transaction : sa date de valeur, à défaut sa date de comptabilisation
+ * — la règle de `payment_date` du serveur (`repositories/reconciliation.rs`), **une** définition
+ * pour la fenêtre et la liste des propositions.
+ */
+export function paymentDateOf(transaction: {
+	valueDate?: string | null;
+	bookingDate: string;
+}): string {
+	return transaction.valueDate ?? transaction.bookingDate;
+}
+
+/** Ce que rend un enchaînement : réussi, ou l'issue qui dit où il s'est arrêté. */
+export type LossOutcome =
+	| { status: 'done' }
+	| { status: 'unconfirmed' }
+	| { status: 'payment-refused'; reason: string }
+	| { status: 'link-already-reconciled'; remaining: string }
+	| { status: 'link-failed'; reason: string; remaining: string }
+	| { status: 'write-off-failed'; reason: string; remaining: string };
+
+/**
+ * La liste fermée des refus nets (fiche 101-9b, Décision, point 3) : un statut 4xx portant l'un de
+ * ces codes d'erreur, **lu dans `error.code`** (jamais sur le texte). Toute autre issue — 5xx,
+ * code ou statut inconnu, délai dépassé, coupure, réponse illisible — est « non confirmée » :
+ * le serveur a pu écrire.
+ */
+const PAYMENT_REFUSALS = new Set([
+	'INVALID_INPUT',
+	'OPTIMISTIC_LOCK_CONFLICT',
+	'FISCAL_YEAR_CLOSED',
+	'DATE_OUTSIDE_FISCAL_YEAR',
+	'FISCAL_YEAR_INVALID',
+	'DUNNING_FEE_ACCOUNT_NOT_CONFIGURED',
+	// Rôle Consultation : refusé avant toute écriture (R1225). `ACCOUNT_FROZEN` s'y ajoutera, et
+	// aux étapes 4 à 6, à l'intégration de la PR #1997 (88-1b).
+	'FORBIDDEN',
+]);
+const LINK_REFUSALS = new Set([
+	'RECONCILIATION_TRANSACTION_NOT_PENDING',
+	'RECONCILIATION_SETTLEMENT_NOT_LINKABLE',
+	'NOT_FOUND',
+]);
+// `CONFIGURATION_REQUIRED` : le compte de TVA due non désigné (`vat_payable_account_for_write`,
+// lu dans la transaction du solde, qui ne commit pas) — le premier cas d'AC21, absent de la liste
+// de la fiche et ajouté au développement (test d'API `s1019b_les_echecs_apres_le_paiement…`).
+const WRITE_OFF_REFUSALS = new Set([
+	'INVALID_INPUT',
+	'OPTIMISTIC_LOCK_CONFLICT',
+	'WRITE_OFF_ACCOUNT_NOT_CONFIGURED',
+	'CONFIGURATION_REQUIRED',
+	'FISCAL_YEAR_CLOSED',
+]);
+
+/** Le refus net de la liste `codes`, ou `null` : l'issue est alors non confirmée. */
+function netRefusal(e: unknown, codes: ReadonlySet<string>): { code: string; reason: string } | null {
+	if (!isApiError(e) || e.status < 400 || e.status >= 500 || !codes.has(e.code)) return null;
+	return { code: e.code, reason: typeof e.message === 'string' ? e.message : e.code };
+}
+
+/**
+ * Les étapes 5 et 6 : relit la facture (sa `version` a monté avec le règlement), puis la solde
+ * « perte sur débiteur » au compte désigné, TVA corrigée par le serveur. Seule exportée pour la
+ * liste des propositions (101-9c), qui paie dans son lot puis solde : jamais un second paiement.
+ * `remaining` : le reste que l'écran a affiché, que la fenêtre dit à l'utilisateur si le solde
+ * échoue.
+ */
+export async function writeOffAfterPayment(
+	invoiceId: number,
+	settledOn: string,
+	remaining = '',
+): Promise<Extract<LossOutcome, { status: 'done' | 'unconfirmed' | 'write-off-failed' }>> {
+	let version: number;
+	try {
+		const inv = await getInvoice(invoiceId);
+		if (typeof inv?.version !== 'number') return { status: 'unconfirmed' };
+		version = inv.version;
+	} catch {
+		// Aucun refus net à la relecture : tout échec est non confirmé.
+		return { status: 'unconfirmed' };
+	}
+	try {
+		const r = await writeOffInvoice(invoiceId, { nature: 'bad_debt', settledOn, version });
+		if (r === undefined || r === null || typeof r !== 'object') return { status: 'unconfirmed' };
+		return { status: 'done' };
+	} catch (e) {
+		const refus = netRefusal(e, WRITE_OFF_REFUSALS);
+		if (refus === null) return { status: 'unconfirmed' };
+		return { status: 'write-off-failed', reason: refus.reason, remaining };
+	}
+}
+
+/** Les entrées de `settleWithLoss`. */
+export interface SettleWithLossInput {
+	/** Le compte bancaire de la fenêtre (le compte de la transaction). */
+	bankAccountId: number;
+	bankTransactionId: number;
+	/** `amount` signé du relevé ; `valueDate` et `bookingDate` pour la date de paiement. */
+	transaction: { amount: string; valueDate?: string | null; bookingDate: string };
+	invoiceId: number;
+	/** Le reste dû que la fenêtre a affiché (`amountDueRaw` de la facture imputée). */
+	displayedAmountDue: string;
+}
+
+/**
+ * Story 101-9b (Q-f, Q-m) — la perte d'un client qui paie moins, **par des gestes qui existent
+ * déjà et où l'utilisateur a désigné la facture** (la garde de score de l'acceptation n'est pas
+ * touchée), dans cet ordre : (1) relecture de la facture (`version`) et **comparaison numérique**
+ * de son reste dû à l'affiché ; (2) règlement par virement ; (3) candidates du rattachement,
+ * celle du règlement neuf par `journalEntryId` ; (4) rattachement ; (5, 6) `writeOffAfterPayment`.
+ *
+ * Aucune compensation, aucun nouvel essai ; chaque issue qui n'est pas un refus net de la liste
+ * fermée est `unconfirmed`. **Jamais** `acceptProposals` dans ce chemin.
+ */
+export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOutcome> {
+	const { bankAccountId, bankTransactionId, invoiceId } = input;
+	const settledOn = paymentDateOf(input.transaction);
+	const paid = parseUnits(input.transaction.amount);
+	const shown = parseUnits(input.displayedAmountDue);
+	if (paid === null || shown === null) return { status: 'unconfirmed' };
+	const amount = formatUnits(abs(paid));
+	const remaining = formatTotal(shown - abs(paid));
+
+	// (1) Relecture : `version` et reste dû.
+	let version: number;
+	try {
+		const inv = await getInvoice(invoiceId);
+		const due = parseUnits(inv?.amountDue);
+		if (typeof inv?.version !== 'number' || due === null || due !== shown) {
+			return { status: 'unconfirmed' };
+		}
+		version = inv.version;
+	} catch {
+		return { status: 'unconfirmed' };
+	}
+
+	// (2) Le paiement s'enregistre en règlement partiel.
+	let journalEntryId: number;
+	try {
+		const r = await settleInvoice(invoiceId, {
+			settlementType: 'bank_transfer',
+			bankAccountId,
+			amount,
+			settledOn,
+			version,
+		});
+		if (typeof r?.journalEntryId !== 'number') return { status: 'unconfirmed' };
+		journalEntryId = r.journalEntryId;
+	} catch (e) {
+		const refus = netRefusal(e, PAYMENT_REFUSALS);
+		return refus === null
+			? { status: 'unconfirmed' }
+			: { status: 'payment-refused', reason: refus.reason };
+	}
+
+	// (3) La candidate du rattachement : celle de l'écriture du règlement.
+	let settlementId: number;
+	try {
+		const c = await getLinkCandidates(bankTransactionId);
+		if (!Array.isArray(c?.candidates)) return { status: 'unconfirmed' };
+		const mine = c.candidates.find((x) => x.journalEntryId === journalEntryId);
+		if (mine === undefined) {
+			return { status: 'link-failed', reason: NO_CANDIDATE_REASON(), remaining };
+		}
+		settlementId = mine.settlementId;
+	} catch (e) {
+		return linkFailure(e, remaining);
+	}
+
+	// (4) Le rattachement, sans écriture.
+	try {
+		const l = await linkTransaction(bankTransactionId, settlementId);
+		if (l === undefined || l === null || typeof l !== 'object') return { status: 'unconfirmed' };
+	} catch (e) {
+		return linkFailure(e, remaining);
+	}
+
+	// (5, 6) Le solde du reste.
+	return writeOffAfterPayment(invoiceId, settledOn, remaining);
+}
+
+/** L'issue d'un échec du rattachement ou de la lecture de ses candidates. */
+function linkFailure(e: unknown, remaining: string): LossOutcome {
+	const refus = netRefusal(e, LINK_REFUSALS);
+	if (refus === null) return { status: 'unconfirmed' };
+	if (refus.code === 'RECONCILIATION_TRANSACTION_NOT_PENDING') {
+		return { status: 'link-already-reconciled', remaining };
+	}
+	return { status: 'link-failed', reason: refus.reason, remaining };
+}
+
+/** Le motif quand aucune candidate ne porte l'écriture du règlement (texte du domaine). */
+function NO_CANDIDATE_REASON(): string {
+	return i18nMsg(
+		'reconciliation-group-loss-no-candidate',
+		'le règlement n’est pas proposé au rattachement',
+	);
 }

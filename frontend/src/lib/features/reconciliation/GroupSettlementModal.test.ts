@@ -20,10 +20,15 @@ import type {
 vi.mock('./reconciliation.api', () => ({
 	getGroupCandidates: vi.fn(),
 	acceptProposals: vi.fn(),
+	getLinkCandidates: vi.fn(),
+	linkTransaction: vi.fn(),
 }));
 
 vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: vi.fn(),
+	getInvoice: vi.fn(),
+	settleInvoice: vi.fn(),
+	writeOffInvoice: vi.fn(),
 }));
 
 // Story 67-1b (#401, D32) — le compte de produit des frais de rappel ; désigné par défaut.
@@ -126,10 +131,17 @@ function response(
 	};
 }
 
-function settings(rounding: number | null = 6960, bankFees: number | null = 6940) {
+function settings(
+	rounding: number | null = 6960,
+	bankFees: number | null = 6940,
+	badDebt: number | null = 6970,
+	threshold = '1.00',
+) {
 	return {
 		defaultRoundingAccountId: rounding,
 		defaultBankFeesAccountId: bankFees,
+		defaultBadDebtAccountId: badDebt,
+		differenceRoundingThreshold: threshold,
 	} as unknown as Awaited<ReturnType<typeof invoicesApi.getInvoiceSettings>>;
 }
 
@@ -323,7 +335,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(r.getByTestId('group-imputed-empty')).toBeTruthy();
 		expect(r.queryAllByTestId('group-imputed-row')).toHaveLength(0);
 		expect(submit(r).disabled).toBe(true);
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
 	});
 
 	// Revue P1 (A M-1, E-M1) : sous deux factures, aucun écart annoncé, aucun sélecteur — le
@@ -338,7 +350,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(texte(r, 'group-gap')).toBe('—');
 		expect(r.queryByTestId('group-account-section')).toBeNull();
 		expect(r.queryByTestId('group-rounding')).toBeNull();
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
 	});
 
 	// Story 71-2b (#1020, D8, revue P1 L2/L5) : quand un montant d'une facture est illisible, la
@@ -432,12 +444,12 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 
 	// Revue P2 (M-1) : pendant le chargement, le plafond n'est pas encore lu ; ce n'est pas un
 	// montant illisible, et sous deux factures l'écran n'annonce rien de l'écart.
-	it('pendant le chargement, une seule phrase : « Ajoutez au moins deux factures. »', async () => {
+	it('pendant le chargement, une seule phrase : la phrase des deux factures', async () => {
 		mockApi.getGroupCandidates.mockReturnValue(new Promise(() => {}));
 		mockSettings.mockReturnValue(new Promise(() => {}));
 		const { r } = monter();
 		await r.findByTestId('group-loading');
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
 	});
 });
 
@@ -450,13 +462,23 @@ describe('GroupSettlementModal — écart, arrondi et compte (D2 bis, D3)', () =
 		return m;
 	}
 
-	it('moins-payé de 0.40 entre deux clients : compte de frais bancaires prérempli, corps envoyé', async () => {
+	// Q-j (Guy, 2026-12-11) : un paiement qui règle plusieurs factures avec de l'argent en moins,
+	// au-delà du seuil : aucun compte proposé ; l'utilisateur choisit.
+	it('moins-payé de 0.40 entre deux clients, au-delà du seuil : aucun compte proposé, corps envoyé avec le compte choisi', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940, 6970, '0.05'));
 		const { r, cb } = await deuxFactures('799.60', ['500.0000', '300.0000']);
 		expect(texte(r, 'group-transaction-amount')).toBe('799.60');
 		expect(texte(r, 'group-total-imputed')).toBe('800.00');
 		expect(texte(r, 'group-gap')).toBe('Moins-payé de 0.40');
-		await waitFor(() => expect(champCompte()?.value).toBe('6940 — Frais bancaires'));
+		await r.findByTestId('group-account-section');
+		expect(champCompte()?.value).toBe('');
+		expect(submit(r).disabled).toBe(true);
+		expect(texte(r, 'group-account-hint')).toBe(
+			'Kesh ne propose pas de compte pour cet écart : choisissez-en un.',
+		);
+		await choisirCompte(r, '6970');
 		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		expect(r.queryByTestId('group-account-hint')).toBeNull();
 		mockApi.acceptProposals.mockResolvedValue({
 			accepted: [
 				{
@@ -468,7 +490,7 @@ describe('GroupSettlementModal — écart, arrondi et compte (D2 bis, D3)', () =
 					difference: '-0.4000',
 					roundingDifference: '0.0000',
 					gap: '-0.40',
-					differenceAccountId: 6940,
+					differenceAccountId: 6970,
 					settledInvoices: [
 						{ invoiceId: 12, amount: '500.0000' },
 						{ invoiceId: 15, amount: '300.0000' },
@@ -480,7 +502,7 @@ describe('GroupSettlementModal — écart, arrondi et compte (D2 bis, D3)', () =
 		await fireEvent.click(submit(r));
 		await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
 		expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
-			{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12, 15], differenceAccountId: 6940 },
+			{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12, 15], differenceAccountId: 6970 },
 		]);
 		expect(cb.onOpenChange).toHaveBeenCalledWith(false);
 		expect(mockToast.success).toHaveBeenCalledTimes(1);
@@ -589,7 +611,7 @@ describe('GroupSettlementModal — écart, arrondi et compte (D2 bis, D3)', () =
 	});
 
 	it('compte désigné archivé : champ vide, compte demandé, Enregistrer inactif', async () => {
-		mockSettings.mockResolvedValue(settings(6960, 6941));
+		mockSettings.mockResolvedValue(settings(6941, 6941));
 		const { r } = await deuxFactures('799.60', ['500.0000', '300.0000']);
 		await r.findByTestId('group-account-section');
 		expect(champCompte()?.value).toBe('');
@@ -600,7 +622,7 @@ describe('GroupSettlementModal — écart, arrondi et compte (D2 bis, D3)', () =
 	});
 
 	it('Epic 37 — un compte en devise n’est ni prérempli ni offert dans le sélecteur', async () => {
-		mockSettings.mockResolvedValue(settings(6960, 6945));
+		mockSettings.mockResolvedValue(settings(6945, 6945));
 		const { r } = await deuxFactures('799.60', ['500.0000', '300.0000']);
 		await r.findByTestId('group-account-section');
 		expect(champCompte()?.value).toBe('');
@@ -667,7 +689,7 @@ describe('GroupSettlementModal — écart, arrondi et compte (D2 bis, D3)', () =
 
 	it('vider le champ prérempli le laisse vide, et le compte est demandé (C-e433-13)', async () => {
 		const { r } = await deuxFactures('799.60', ['500.0000', '300.0000']);
-		await waitFor(() => expect(champCompte()?.value).toBe('6940 — Frais bancaires'));
+		await waitFor(() => expect(champCompte()?.value).toBe('6960 — Différences d’arrondi'));
 		const effacer = r
 			.getByTestId('group-account-section')
 			.querySelector('button[aria-label="Effacer le compte sélectionné"]');
@@ -783,7 +805,7 @@ describe('GroupSettlementModal — refus (D5, AC4)', () => {
 		['ACCOUNT_NOT_FOUND', { missingAccountIds: [6940] }, 'Le compte choisi pour l’écart est introuvable ou archivé.'],
 		[
 			'ACCOUNT_IN_FOREIGN_CURRENCY',
-			{ accountId: 6940, currency: 'EUR' },
+			{ accountId: 6960, currency: 'EUR' },
 			'Le compte choisi pour l’écart est tenu en EUR : choisissez un compte en CHF.',
 		],
 		[
@@ -793,7 +815,7 @@ describe('GroupSettlementModal — refus (D5, AC4)', () => {
 		],
 		[
 			'SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT',
-			{ accountId: 6940, accountNumber: '6940', claim: 'receivable', role: 'counterparty' },
+			{ accountId: 6960, accountNumber: '6960', claim: 'receivable', role: 'counterparty' },
 			'Le compte choisi pour l’écart est le compte de créance (ou de dette) d’une facture du groupe : choisissez-en un autre.',
 		],
 	])('refus du compte de l’écart %s → sous le sélecteur, qui reste ouvert', async (code, details, phrase) => {
@@ -870,7 +892,7 @@ describe('GroupSettlementModal — refus (D5, AC4)', () => {
 		await r.findByTestId('group-account-error');
 		expect(texte(r, 'group-gap')).toBe('Moins-payé de 0.40');
 		// Le champ porte le compte prérempli (6940) : la phrase dit de le vérifier (revue P3 ciblée, L-B).
-		expect(champCompte()?.value).toBe('6940 — Frais bancaires');
+		expect(champCompte()?.value).toBe('6960 — Différences d’arrondi');
 		expect(texte(r, 'group-account-error')).toBe(
 			'Kesh demande un compte pour l’écart : vérifiez le compte choisi, puis enregistrez de nouveau.',
 		);
@@ -1364,7 +1386,8 @@ describe('GroupSettlementModal — un débit règle plusieurs factures fournisse
 		return m;
 	}
 
-	it('débit supérieur aux factures : frais bancaires préremplis, corps supplier_invoice_group', async () => {
+	it('débit supérieur aux factures, au-delà du seuil : frais bancaires préremplis, corps supplier_invoice_group', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940, 6970, '0.05'));
 		const { r } = await deuxFournisseurs('-800.40');
 		expect(texte(r, 'group-gap')).toBe('Débit supérieur aux factures de 0.40');
 		await waitFor(() => expect(champCompte()?.value).toBe('6940 — Frais bancaires'));
@@ -1445,5 +1468,348 @@ describe('GroupSettlementModal — phrase d’arrondi sans compte désigné (Sto
 		const { r } = await arrondi();
 		expect(texte(r, 'group-rounding')).toBe('Arrondi de -0.0049 passé au compte d’arrondi');
 		expect(r.queryByTestId('group-rounding-not-configured')).toBeNull();
+	});
+});
+
+// Story 101-9b (#2050) — une facture seule : le traitement de l'écart, le compte proposé et la
+// perte d'un client qui paie moins (AC12, AC17, AC18, AC20, AC21, AC26, AC27).
+describe('GroupSettlementModal — une facture seule (101-9b)', () => {
+	const mockInvoice = vi.mocked(invoicesApi);
+	const FRAIS = account(3800, '3800', 'Frais de rappel', { accountType: 'Revenue' });
+	const PASSIF = account(2030, '2030', 'Acomptes de clients', { accountType: 'Liability' });
+	const PERTES = account(3805, '3805', 'Pertes sur créances');
+
+	// `clearAllMocks` ne défait pas les implémentations : celles des gestes d'écriture, à zéro.
+	beforeEach(() => {
+		for (const f of [
+			mockInvoice.getInvoice,
+			mockInvoice.settleInvoice,
+			mockInvoice.writeOffInvoice,
+			mockApi.getLinkCandidates,
+			mockApi.linkTransaction,
+			mockApi.acceptProposals,
+		]) {
+			f.mockReset();
+		}
+	});
+
+	function sup(id: number, raw: string): GroupCandidate {
+		return {
+			kind: 'supplier_invoice',
+			id,
+			internalNumber: `FF-${id}`,
+			supplierInvoiceNumber: `R-${id}`,
+			contactName: 'Fournisseur SA',
+			date: '2026-10-01',
+			dueDate: null,
+			paymentReference: null,
+			amountDue: raw.slice(0, raw.indexOf('.') + 3),
+			amountDueRaw: raw,
+		};
+	}
+
+	function ecrans(): { writes: number } {
+		return { writes: 0 };
+	}
+	void ecrans;
+
+	function aucunEcrit(): void {
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+		expect(mockInvoice.settleInvoice).not.toHaveBeenCalled();
+		expect(mockApi.linkTransaction).not.toHaveBeenCalled();
+		expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+	}
+
+	async function client(amount: string, raw = '100.0000', over: Partial<GroupCandidatesResponse> = {}, opts?: { settings?: ReturnType<typeof settings> }) {
+		mockSettings.mockResolvedValue(opts?.settings ?? settings(6960, 6940, 3805, '0.05'));
+		serve([inv(12, raw)], over);
+		const m = monter(proposal(amount), [...ACCOUNTS, FRAIS, PASSIF, PERTES]);
+		await ajouter(m.r, 12);
+		return m;
+	}
+
+	it('AC12/AC18 : écart nul sans frais → grisé, phrase de blocage, rien d’annoncé ; rien d’écrit à l’ouverture', async () => {
+		const { r } = await client('100.00');
+		expect(texte(r, 'group-gap')).toBe('—');
+		expect(r.queryByTestId('group-account-section')).toBeNull();
+		expect(submit(r).disabled).toBe(true);
+		expect(texte(r, 'group-block-hint')).toContain('ou une seule si le relevé en diffère');
+		aucunEcrit();
+	});
+
+	it('AC12/AC17/AC18 : écart dans le seuil → compte d’arrondi proposé, phrase, envoi du compte proposé', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940, 3805, '0.05'));
+		serve([sup(7, '42.1500')], { direction: 'supplier' });
+		const { r } = monter(proposal('-42.20'));
+		await ajouter(r, 7);
+		await waitFor(() => expect(champCompte()?.value).toBe('6960 — Différences d’arrondi'));
+		expect(texte(r, 'group-gap')).toBe('Débit supérieur aux factures de 0.05');
+		expect(texte(r, 'group-account-hint')).toBe('Compte proposé par Kesh ; vous pouvez le changer.');
+		expect(champCompte()?.getAttribute('aria-describedby')).toContain('group-account-hint');
+		aucunEcrit();
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] });
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
+			{ type: 'supplier_invoice_group', bankTransactionId: TX, supplierInvoiceIds: [7], differenceAccountId: 6960 },
+		]);
+	});
+
+	it('AC17/AC18 : choisir un autre compte retire la phrase et part dans le corps ; vider grise', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940, 3805, '0.05'));
+		serve([sup(7, '42.1500')], { direction: 'supplier' });
+		const { r } = monter(proposal('-42.20'));
+		await ajouter(r, 7);
+		await waitFor(() => expect(champCompte()?.value).toBe('6960 — Différences d’arrondi'));
+		await choisirCompte(r, '6940');
+		await waitFor(() => expect(r.queryByTestId('group-account-hint')).toBeNull());
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] });
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect((mockApi.acceptProposals.mock.calls[0][1][0] as { differenceAccountId: number }).differenceAccountId).toBe(6940);
+	});
+
+	it('AC12/AC26 : au-delà du plafond → grisé, rien d’annoncé, aucun appel ; au plafond exactement → la perte, active', async () => {
+		const { r } = await client('94.99');
+		expect(texte(r, 'group-gap')).toBe('—');
+		expect(r.queryByTestId('group-loss-notice')).toBeNull();
+		expect(submit(r).disabled).toBe(true);
+		await fireEvent.click(submit(r));
+		aucunEcrit();
+		expect(mockInvoice.getInvoice).not.toHaveBeenCalled();
+		r.unmount();
+		const m = await client('95.00');
+		await waitFor(() => expect(m.r.queryByTestId('group-loss-notice')).not.toBeNull());
+		expect(submit(m.r).disabled).toBe(false);
+	});
+
+	// Revue de code P2 (H1, décision de Guy du 2026-12-13) : écart nul, aucun compte n'est envoyé
+	// (le compte de produit des frais ne part plus comme compte de l'écart). Mutation rem2 (b).
+	it('AC12 : frais de rappel qui absorbent l’écart → aucun sélecteur, actif, envoi sans aucun compte', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940, 3805, '0.05'));
+		serve([{ ...(inv(12, '1000.0000') as Extract<GroupCandidate, { kind: 'invoice' }>), unpaidReminderFees: '10.00' }]);
+		const { r } = monter(proposal('1005.00'), [...ACCOUNTS, FRAIS]);
+		await ajouter(r, 12);
+		await waitFor(() => expect(r.queryByTestId('group-fees')).not.toBeNull());
+		expect(submit(r).disabled).toBe(false);
+		expect(r.queryByTestId('group-account-section')).toBeNull();
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] });
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
+			{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12] },
+		]);
+	});
+
+	// Revue de code P3 (L1) : la course d'une pièce à frais seuls. L'écran n'envoie aucun compte ;
+	// entre-temps le rappel a été annulé ailleurs, le serveur refuse `difference_account_required`
+	// (écart 5.00) ; la fenêtre relit les restes dus, affiche le sélecteur, et le renvoi porte le
+	// compte choisi. (Aucun E2E Playwright ne couvre ce parcours : angle mort écrit à la fiche.)
+	it('L1 : pièce à frais seuls, refus difference_account_required → relecture, sélecteur, renvoi avec compte', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940, 3805, '0.05'));
+		const pool = [
+			{ ...(inv(12, '1000.0000') as Extract<GroupCandidate, { kind: 'invoice' }>), unpaidReminderFees: '10.00' },
+		];
+		serve(pool);
+		const { r } = monter(proposal('1005.00'), [...ACCOUNTS, FRAIS, PASSIF]);
+		await ajouter(r, 12);
+		await waitFor(() => expect(r.queryByTestId('group-fees')).not.toBeNull());
+		expect(submit(r).disabled).toBe(false);
+		expect(r.queryByTestId('group-account-section')).toBeNull();
+		// Le rappel est annulé ailleurs : la relecture ne rend plus de frais.
+		pool[0] = { ...pool[0], unpaidReminderFees: '0.00' };
+		mockApi.acceptProposals.mockResolvedValueOnce({
+			accepted: [],
+			failed: [
+				{
+					bankTransactionId: TX,
+					errorCode: 'RECONCILIATION_GROUP_INVALID',
+					details: { reason: 'difference_account_required', gap: '5.00' },
+				},
+			],
+		});
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-account-section');
+		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
+			{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12] },
+		]);
+		expect(submit(r).disabled).toBe(true);
+		await choisirCompte(r, '2030');
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		mockApi.acceptProposals.mockResolvedValueOnce({ accepted: [], failed: [] });
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(2));
+		expect(mockApi.acceptProposals.mock.calls[1][1][0]).toMatchObject({
+			type: 'invoice_group',
+			invoiceIds: [12],
+			differenceAccountId: expect.any(Number),
+		});
+	});
+
+	// Revue de code P2 (M1, M2) : réglages des rappels illisibles ou compte non désigné —
+	// *Enregistrer* reste actif, aucune phrase de blocage ; le refus du serveur reste le filet.
+	it('AC12 : frais de rappel, réglages des rappels illisibles ou compte non désigné → actif, aucun compte envoyé', async () => {
+		for (const lecture of ['illisible', 'non désigné'] as const) {
+			vi.clearAllMocks();
+			if (lecture === 'illisible') dunning.getDunningSettings.mockRejectedValue(new Error('x'));
+			else dunning.getDunningSettings.mockResolvedValue({ feeIncomeAccountId: null } as never);
+			mockSettings.mockResolvedValue(settings());
+			serve([{ ...(inv(12, '1000.0000') as Extract<GroupCandidate, { kind: 'invoice' }>), unpaidReminderFees: '10.00' }]);
+			const { r } = monter(proposal('1005.00'), [...ACCOUNTS, FRAIS]);
+			await ajouter(r, 12);
+			await waitFor(() => expect(r.queryByTestId('group-fees')).not.toBeNull());
+			expect(submit(r).disabled, lecture).toBe(false);
+			expect(r.queryByTestId('group-block-hint'), lecture).toBeNull();
+			if (lecture === 'non désigné') expect(await r.findByTestId('group-fee-account-missing')).toBeTruthy();
+			mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] });
+			await fireEvent.click(submit(r));
+			await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+			expect(mockApi.acceptProposals.mock.calls[0][1], lecture).toEqual([
+				{ type: 'invoice_group', bankTransactionId: TX, invoiceIds: [12] },
+			]);
+			r.unmount();
+		}
+	});
+
+	it('AC16/AC12 : client payé plus au-delà du seuil → aucun compte proposé, grisé jusqu’au choix d’un compte de passif', async () => {
+		const { r } = await client('105.00', '100.0000');
+		await r.findByTestId('group-account-section');
+		expect(champCompte()?.value).toBe('');
+		expect(texte(r, 'group-account-hint')).toBe('Kesh ne propose pas de compte pour cet écart : choisissez-en un.');
+		expect(submit(r).disabled).toBe(true);
+		await choisirCompte(r, '2030');
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+	});
+
+	describe('la perte (AC12, AC20, AC21, AC27)', () => {
+		function enchainement() {
+			mockInvoice.getInvoice
+				.mockResolvedValueOnce({ amountDue: '100.00', version: 3 } as never)
+				.mockResolvedValueOnce({ amountDue: '0.40', version: 4 } as never);
+			mockInvoice.settleInvoice.mockResolvedValue({ journalEntryId: 900 } as never);
+			mockApi.getLinkCandidates.mockResolvedValue({
+				bankTransactionId: TX,
+				candidates: [
+					{ settlementId: 1, journalEntryId: 111 },
+					{ settlementId: 2, journalEntryId: 900 },
+				],
+			} as never);
+			mockApi.linkTransaction.mockResolvedValue({} as never);
+			mockInvoice.writeOffInvoice.mockResolvedValue({ amount: '0.40' } as never);
+		}
+
+		it('la phrase de la perte et de la TVA, aucun sélecteur ; au clic six appels, jamais accept ; succès', async () => {
+			enchainement();
+			const { r, cb } = await client('99.60');
+			await waitFor(() => expect(r.queryByTestId('group-loss-notice')).not.toBeNull());
+			expect(texte(r, 'group-loss-notice')).toBe(
+				'La facture sera soldée : 0.40 en perte sur débiteur, au compte 3805 Pertes sur créances. La TVA due est corrigée au prorata des taux de la facture.',
+			);
+			expect(r.queryByTestId('group-account-section')).toBeNull();
+			aucunEcrit();
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
+			expect(mockInvoice.getInvoice).toHaveBeenCalledTimes(2);
+			expect(mockInvoice.settleInvoice).toHaveBeenCalledWith(12, {
+				settlementType: 'bank_transfer',
+				bankAccountId: 17,
+				amount: '99.60',
+				settledOn: '2026-11-10',
+				version: 3,
+			});
+			expect(mockApi.linkTransaction).toHaveBeenCalledWith(TX, 2);
+			expect(mockInvoice.writeOffInvoice).toHaveBeenCalledWith(12, {
+				nature: 'bad_debt',
+				settledOn: '2026-11-10',
+				version: 4,
+			});
+			expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
+		});
+
+		it('compte de pertes non désigné → grisé avec sa phrase ; fraction de centime sans compte d’arrondi → grisé', async () => {
+			const { r } = await client('99.60', '100.0000', {}, { settings: settings(6960, 6940, null, '0.05') });
+			await waitFor(() =>
+				expect(texte(r, 'group-block-hint')).toContain('Aucun compte de pertes sur créances n’est désigné'),
+			);
+			expect(submit(r).disabled).toBe(true);
+			r.unmount();
+			const m = await client('99.60', '100.0040', {}, { settings: settings(null, 6940, 3805, '0.05') });
+			await waitFor(() => expect(texte(m.r, 'group-block-hint')).toContain('fraction de centime'));
+			expect(submit(m.r).disabled).toBe(true);
+		});
+
+		it('solde refusé après le paiement : message, lien vers la fiche, grisé, Fermer seul, onSuccess à la fermeture', async () => {
+			enchainement();
+			// Le code que rend réellement le serveur pour un compte de TVA due non désigné
+			// (test d'API `s1019b_les_echecs_apres_le_paiement_et_la_perte_sans_tva`).
+			mockInvoice.writeOffInvoice.mockRejectedValue({ status: 400, code: 'CONFIGURATION_REQUIRED', message: 'compte de TVA non désigné' });
+			const { r, cb } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			expect(texte(r, 'group-loss-outcome')).toContain(
+				'Paiement enregistré, mais le solde du reste a échoué : compte de TVA non désigné. La facture reste ouverte de 0.40',
+			);
+			expect(r.getByTestId('group-loss-invoice-link').getAttribute('href')).toBe('/invoices/12');
+			expect(submit(r).disabled).toBe(true);
+			expect((r.getByTestId('group-search-input') as HTMLInputElement).disabled).toBe(true);
+			expect(r.getByTestId('group-cancel').textContent?.trim()).toBe('Fermer');
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+			expect(mockInvoice.writeOffInvoice).toHaveBeenCalledTimes(1);
+			await fireEvent.click(r.getByTestId('group-cancel'));
+			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
+			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
+		});
+
+		it('transaction déjà rapprochée ailleurs : message distinct, aucun solde', async () => {
+			enchainement();
+			mockApi.linkTransaction.mockRejectedValue({ status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' });
+			const { r } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			expect(texte(r, 'group-loss-outcome')).toContain('déjà été rapprochée ailleurs');
+			expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+			expect(submit(r).disabled).toBe(true);
+		});
+
+		it('rattachement refusé : « la transaction n’a pas été rapprochée », aucun solde', async () => {
+			enchainement();
+			mockApi.linkTransaction.mockRejectedValue({ status: 409, code: 'RECONCILIATION_SETTLEMENT_NOT_LINKABLE', message: 'plus rattachable' });
+			const { r } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			expect(texte(r, 'group-loss-outcome')).toContain('la transaction n’a pas été rapprochée : plus rattachable');
+			expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+		});
+
+		it('reste dû relu différent (second clic, onglet périmé) : message unique, aucun règlement, Enregistrer actif', async () => {
+			mockInvoice.getInvoice.mockResolvedValueOnce({ amountDue: '0.40', version: 4 } as never);
+			const { r } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			expect(texte(r, 'group-loss-outcome')).toContain('Kesh ne peut pas confirmer ce qui a été enregistré.');
+			expect(mockInvoice.settleInvoice).not.toHaveBeenCalled();
+			expect(submit(r).disabled).toBe(false);
+		});
+
+		it('délai dépassé au règlement : message unique, aucun appel suivant, Enregistrer actif', async () => {
+			mockInvoice.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 } as never);
+			mockInvoice.settleInvoice.mockRejectedValue({ status: 0, code: 'TIMEOUT', message: 'délai' });
+			const { r, cb } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			expect(texte(r, 'group-loss-outcome')).toContain('Kesh ne peut pas confirmer');
+			expect(mockApi.getLinkCandidates).not.toHaveBeenCalled();
+			expect(submit(r).disabled).toBe(false);
+			await fireEvent.click(r.getByTestId('group-cancel'));
+			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
+		});
 	});
 });

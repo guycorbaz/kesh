@@ -7026,7 +7026,7 @@ impl IntoResponse for AppError {
                             "code": "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT",
                             "message": t(
                                 "error-project-reassignment-grouped-settlement",
-                                "Cette facture est réglée avec d'autres par un même virement : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement groupé.",
+                                "Cette facture est réglée par un règlement groupé : son compte analytique ne se change pas. Annulez d’abord le rapprochement de ce règlement.",
                             ),
                             "details": {
                                 "invoiceId": invoice_id,

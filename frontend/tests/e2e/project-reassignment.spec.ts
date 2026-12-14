@@ -291,8 +291,8 @@ test('derrière le verrou des livres : avertissement, Confirmer, succès', async
 	}
 });
 
-// Story 43-6 (#823, #1167) — une facture réglée avec d'autres par un même virement : le geste est
-// refusé (`409 PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT`) et le dialogue affiche le message de
+// Story 43-6 (#823, #1167) — une facture réglée par un règlement groupé (une ou plusieurs factures
+// par un même virement, Story 101-9b) : le geste est refusé (`409 PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT`) et le dialogue affiche le message de
 // l'API, sans avertissement ni *Confirmer* ; aucune ligne ne change. C'est la valeur réelle du
 // serveur qui traverse la frontière (aucune simulation). Capture : `43-6-refus-groupe`.
 test('une facture réglée en groupe : le refus s’affiche, rien ne change', async ({
@@ -329,7 +329,7 @@ test('une facture réglée en groupe : le refus s’affiche, rien ne change', as
 		await page.goto(`/invoices/${a}`);
 		await chooseAndSave(page, a, q.id);
 		const error = page.getByTestId('project-reassign-error');
-		await expect(error).toContainText('réglée avec d');
+		await expect(error).toContainText('réglée par un règlement groupé');
 		await expect(page.getByTestId('project-reassign-warning')).toHaveCount(0);
 		await expect(page.getByTestId('project-reassign-confirm')).toHaveCount(0);
 		await page.screenshot({ path: capturePath(testInfo, '43-6-refus-groupe'), fullPage: true });

@@ -971,7 +971,9 @@ pub enum AcceptProposalInput {
         supplier_invoice_id: i64,
     },
     /// Story 43-2 (#823) — **une** transaction au crédit règle **plusieurs**
-    /// factures clients (2 à 50), de tiers quelconques :
+    /// factures clients (1 à 50 ; une seule sans `differenceAccountId` seulement si
+    /// ses frais de rappel couvrent l'écart, Story 101-9b ; l'écart ne corrige pas la
+    /// TVA), de tiers quelconques :
     /// `reconciliation_group::accept_one_invoice_group`, par
     /// `grouped_settlements::settle_invoices_in_tx` (Story 43-1a).
     /// `differenceAccountId` : le compte de l'écart au centime `e`, choisi par
@@ -984,7 +986,8 @@ pub enum AcceptProposalInput {
         difference_account_id: Option<i64>,
     },
     /// Story 43-2 (#823, D4 ; sort avec la 43-1b) — **une** transaction au
-    /// débit règle **plusieurs** factures fournisseur `open` :
+    /// débit règle **plusieurs** factures fournisseur `open` (1 à 50 ; une seule
+    /// avec `differenceAccountId` pour un écart, Story 101-9b) :
     /// `reconciliation_group::accept_one_supplier_invoice_group`, par
     /// `grouped_settlements::pay_supplier_invoices_in_tx` (Story 43-1b).
     #[serde(rename = "supplier_invoice_group", rename_all = "camelCase")]

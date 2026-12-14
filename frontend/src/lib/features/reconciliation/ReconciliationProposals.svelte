@@ -51,7 +51,7 @@
   Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà comptabilisée
   (`isPostedByProvider`, `providerPostedCount > 0`) : le serveur refuse tout geste qui passerait
   une seconde écriture (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). L'avertissement prend la
-  forme « versement » ; *Écriture manuelle*, *Éclater* et *Régler plusieurs factures…* sont
+  forme « versement » ; *Écriture manuelle*, *Éclater* et *Régler des factures…* sont
   désactivés sur la ligne (`title` = la phrase « versement », `aria-describedby` vers
   l'avertissement) ; *Accepter* ne demande plus de confirmation pour elle (le serveur la rend dans
   `failed[]`, avec son libellé) ; *Rejeter* garde sa confirmation ; *Rattacher à une écriture
@@ -63,7 +63,7 @@
   liste (`load()`) referme toute confirmation ouverte : elle ne peut jamais être validée sur des
   lignes qui ne sont plus celles de la liste.
 
-  Story 43-3 (#823, D1) — *Régler plusieurs factures…* (`GroupSettlementModal`) : une ligne du
+  Story 43-3 (#823, D1) — *Régler des factures…* (`GroupSettlementModal`) : une ligne du
   relevé règle plusieurs factures, ajoutées une à une par recherche. Offert à la même condition
   que *Rattacher* (`canLink` : CHF, montant non nul). Il passe une écriture : il entre dans la
   garde « déjà comptabilisée » comme *Écriture manuelle* et *Éclater* (geste `group`).
@@ -89,6 +89,7 @@
 		FailedProposal,
 		ReconciliationProposal,
 	} from './reconciliation.types';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import ScoreBadge from './ScoreBadge.svelte';
 	import { failedProposalLabel } from './failed-proposal-label';
 	import ManualMatchModal from './ManualMatchModal.svelte';
@@ -340,7 +341,7 @@
 	}
 
 	/**
-	 * Story 43-3 (#823, D1) — *Régler plusieurs factures…* : la même condition que le rattachement
+	 * Story 43-3 (#823, D1) — *Régler des factures…* : la même condition que le rattachement
 	 * (`canLink`, CHF, montant non nul) ; un crédit règle des factures clients, un débit (D6,
 	 * commit retirable) des factures fournisseur. ⚠️ Retirer le commit D6 ramène ici la garde du
 	 * crédit seul. Quand le multi-devise arrivera, cette condition est le seul point à élargir.
@@ -427,7 +428,7 @@
 	 * Story 34-4 (#828, AC-6) — le geste qui attend la confirmation d'une ligne signalée « déjà
 	 * comptabilisée », et les lignes signalées qu'il concerne (relevées à la demande).
 	 * *Accepter*, *Écriture manuelle*, *Éclater* et, depuis la Story 43-3 (#823, D1), *Régler
-	 * plusieurs factures…* passent par là parce qu'ils passeraient une écriture ; *Rejeter* depuis
+	 * des factures…* passent par là parce qu'ils passeraient une écriture ; *Rejeter* depuis
 	 * la Story 35-4 (#1023), parce qu'il retirerait de la liste, sans écriture, un mouvement
 	 * peut-être réel.
 	 */
@@ -512,7 +513,7 @@
 	}
 
 	/**
-	 * *Écriture manuelle*, *Éclater*, *Régler plusieurs factures…* : confirmation sur une ligne
+	 * *Écriture manuelle*, *Éclater*, *Régler des factures…* : confirmation sur une ligne
 	 * signalée. Story 74-2 (#1596, D6) : sur une ligne [`isPostedByProvider`], le bouton est
 	 * désactivé ; la demande ne fait rien non plus (le serveur refuserait le geste) — un événement
 	 * délégué peut atteindre le gestionnaire d'un bouton désactivé.
@@ -536,7 +537,17 @@
 		return `already-booked-warning-${p.bankTransactionId}`;
 	}
 
-	/** Story 43-3 (#823, D1) — *Régler plusieurs factures…* : confirmation sur une ligne signalée. */
+	/**
+	 * Story 101-9b (#2050, AC19) — l'identifiant de la bulle de *Régler des factures…*, que le
+	 * bouton nomme en `aria-describedby` tant qu'elle est ouverte. Posé par l'écran : bits-ui
+	 * (2.16) rend ici une description vide et ne pose pas d'identifiant sur le contenu affiché
+	 * (constaté par la spec Playwright) : l'identifiant va à un `<span>` dans la bulle.
+	 */
+	function groupHintId(p: ReconciliationProposal): string {
+		return `group-settlement-hint-${p.bankTransactionId}`;
+	}
+
+	/** Story 43-3 (#823, D1) — *Régler des factures…* : confirmation sur une ligne signalée. */
 	function requestGroup(p: ReconciliationProposal): void {
 		if (isPostedByProvider(p)) return;
 		guard({ kind: 'group', proposal: p }, [p].filter(isAlreadyBooked));
@@ -546,7 +557,7 @@
 	 * *Continuer quand même* (ou *Rejeter quand même*) : le geste reprend tel quel. Depuis la
 	 * Story 35-4 (#1024, D3), une relecture de la liste referme la confirmation (`load()`) : le
 	 * geste confirmé porte donc toujours sur la liste que la confirmation a vue : la ligne que
-	 * portent *Écriture manuelle*, *Éclater* et *Régler plusieurs factures…* est celle
+	 * portent *Écriture manuelle*, *Éclater* et *Régler des factures…* est celle
 	 * qu'a relevée la demande (`guard`), sans relecture dans la liste. Cet invariant est tenu par
 	 * `ReconciliationProposals.test.ts` (« AC4 … une relecture de la liste referme la confirmation »),
 	 * pour les cinq gestes. *Accepter* et *Rejeter* relisent la sélection (`onAccept`, `onReject`,
@@ -932,21 +943,48 @@
 									{i18nMsg('reconciliation-link-button-label', 'Rattacher à une écriture existante')}
 								</button>
 							{/if}
-							<!-- Story 43-3 (#823, D1) — régler plusieurs factures par cette transaction
-							     (`canGroup`) ; geste gardé (« déjà comptabilisée »). -->
+							<!-- Story 43-3 (#823, D1) — régler des factures par cette transaction
+							     (`canGroup`) ; geste gardé (« déjà comptabilisée »). Story 101-9b (#2050) :
+							     une bulle d'aide (survol et focus clavier), exposée comme description du
+							     bouton ; sur une ligne de versement d'un prestataire, le bouton reste
+							     désactivé et garde son `title` (une bulle ne s'ouvre pas sur un bouton
+							     désactivé). -->
 							{#if canGroup(p)}
-								<button
-									type="button"
-									class="ml-2 text-xs text-primary underline disabled:opacity-50"
-									disabled={busy || postedNotice !== null}
-									title={postedNotice ?? undefined}
-									aria-describedby={postedNotice !== null ? warningId(p) : undefined}
-									onclick={() => requestGroup(p)}
-									data-testid="group-settlement-button"
-									data-tx-id={p.bankTransactionId}
-								>
-									{i18nMsg('reconciliation-group-button-label', 'Régler plusieurs factures…')}
-								</button>
+								<Tooltip.Root>
+									<Tooltip.Trigger>
+										{#snippet child({ props })}
+											<button
+												{...props}
+												type="button"
+												class="ml-2 text-xs text-primary underline disabled:opacity-50"
+												disabled={busy || postedNotice !== null}
+												title={postedNotice ?? undefined}
+												aria-describedby={postedNotice !== null
+													? warningId(p)
+													: props['data-state'] !== 'closed'
+														? groupHintId(p)
+														: undefined}
+												onclick={(e: MouseEvent) => {
+													// Les deux gestionnaires : celui de bits-ui (fermeture de la bulle), puis le nôtre.
+													(props as { onclick?: (ev: MouseEvent) => void }).onclick?.(e);
+													requestGroup(p);
+												}}
+												data-testid="group-settlement-button"
+												data-tx-id={p.bankTransactionId}
+											>
+												{i18nMsg('reconciliation-group-button-label', 'Régler des factures…')}
+											</button>
+										{/snippet}
+									</Tooltip.Trigger>
+									<Tooltip.Content class="max-w-xs">
+										<span id={groupHintId(p)}>
+											{i18nMsg(
+												'reconciliation-group-button-hint',
+												'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez.',
+											)}
+										</span>
+									</Tooltip.Content>
+								</Tooltip.Root>
 							{/if}
 						</td>
 					</tr>
