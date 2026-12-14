@@ -20,7 +20,7 @@ use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementCho
 use kesh_db::repositories::invoices::ValidatedInvoice;
 use kesh_db::repositories::{contacts, credit_notes, invoice_settlements_write, invoices};
 use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
-use kesh_report::aged_receivables::generate;
+use kesh_report::aged_receivables::{generate, generate_for_contact};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use sqlx::MySqlPool;
@@ -627,3 +627,126 @@ async fn aged_cancelled_settlement_no_longer_counts(pool: MySqlPool) {
     assert_eq!(r.rows[0].buckets.days_31_to_60, dec!(1081.00));
     assert_eq!(r.totals.total, dec!(1081.00));
 }
+
+// ─── Story 72-1 (#2083) — la balance âgée d'un seul contact (D1) ─────────────
+
+/// AC 1 (72-1) — `generate_for_contact` rend, pour chaque contact, **exactement**
+/// la ligne de `generate` (six montants, `==` sur `AgedBucket`) : dix factures
+/// d'Alpha (non échue, frontières 30/31, 60/61, 90/91, payée en partie, sans
+/// échéance, suspendue aux rappels), deux de Beta, et Gamma dont la seule facture
+/// est payée — qui n'a pas de ligne dans la balance âgée et rend un `AgedBucket`
+/// à zéro. *Mutation M2 (filtre `c.id = ?` retiré : Alpha recevrait la somme des
+/// trois contacts).*
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn aged_generate_for_contact_is_the_contact_line(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let alpha = mk_contact(&pool, &seeded, "Alpha SA").await;
+    let beta = mk_contact(&pool, &seeded, "Beta SA").await;
+    let gamma = mk_contact(&pool, &seeded, "Gamma SA").await;
+    let z = Decimal::ZERO;
+
+    mk_validated(&pool, &seeded, alpha, Some(as_of()), z, dec!(100)).await;
+    mk_validated(&pool, &seeded, alpha, None, z, dec!(10)).await;
+    mk_validated(&pool, &seeded, alpha, Some(days_before(30)), z, dec!(20)).await;
+    mk_validated(&pool, &seeded, alpha, Some(days_before(31)), z, dec!(30)).await;
+    mk_validated(&pool, &seeded, alpha, Some(days_before(60)), z, dec!(40)).await;
+    mk_validated(&pool, &seeded, alpha, Some(days_before(61)), z, dec!(50)).await;
+    mk_validated(&pool, &seeded, alpha, Some(days_before(90)), z, dec!(60)).await;
+    mk_validated(&pool, &seeded, alpha, Some(days_before(91)), z, dec!(70)).await;
+    let partial = mk_validated(&pool, &seeded, alpha, Some(days_before(15)), z, dec!(80)).await;
+    settle(&pool, &seeded, partial.invoice.id, dec!(30), days_before(5)).await;
+    let paused = mk_validated(&pool, &seeded, alpha, Some(days_before(120)), z, dec!(90)).await;
+    invoices::set_dunning_pause(
+        &pool,
+        seeded.admin_user_id,
+        paused.invoice.id,
+        seeded.company_id,
+        paused.invoice.version,
+        true,
+        Some("litige".into()),
+    )
+    .await
+    .expect("pause");
+
+    mk_validated(&pool, &seeded, beta, Some(days_before(45)), z, dec!(500)).await;
+    mk_validated(&pool, &seeded, beta, Some(days_before(2)), z, dec!(5)).await;
+
+    let paid = mk_validated(&pool, &seeded, gamma, Some(days_before(10)), z, dec!(25)).await;
+    settle(&pool, &seeded, paid.invoice.id, dec!(25), days_before(3)).await;
+
+    let report = generate(&pool, seeded.company_id, as_of()).await.unwrap();
+    assert_eq!(report.rows.len(), 2, "Alpha et Beta ; Gamma n'a rien dû");
+
+    for contact in [alpha, beta] {
+        let line = report
+            .rows
+            .iter()
+            .find(|r| r.contact_id == contact)
+            .expect("ligne du contact")
+            .buckets
+            .clone();
+        let one = generate_for_contact(&pool, seeded.company_id, contact, as_of())
+            .await
+            .unwrap();
+        assert_eq!(
+            one, line,
+            "contact {contact} : même ligne que la balance âgée"
+        );
+    }
+    // Anti-vacuité : Alpha porte bien ses dix factures, ventilées.
+    let a = generate_for_contact(&pool, seeded.company_id, alpha, as_of())
+        .await
+        .unwrap();
+    assert_eq!(a.not_due, dec!(110));
+    assert_eq!(a.days_1_to_30, dec!(70), "20 (j30) + 50 (reste de 80, j15)");
+    assert_eq!(a.days_31_to_60, dec!(70));
+    assert_eq!(a.days_61_to_90, dec!(110));
+    assert_eq!(a.days_over_90, dec!(160));
+    assert_eq!(a.total, dec!(520));
+
+    let g = generate_for_contact(&pool, seeded.company_id, gamma, as_of())
+        .await
+        .unwrap();
+    assert_eq!(g.total, Decimal::ZERO, "un client à jour montre zéro");
+    assert_eq!(g.not_due, Decimal::ZERO);
+    assert_eq!(g.days_over_90, Decimal::ZERO);
+    // Un contact d'une autre société : zéro, jamais la ligne d'Alpha.
+    let other = generate_for_contact(&pool, seeded.company_id + 99_999, alpha, as_of())
+        .await
+        .unwrap();
+    assert_eq!(other.total, Decimal::ZERO);
+}
+
+/// AC 17 (72-1) — l'export CSV de la balance âgée reste identique **à l'octet**
+/// sur un jeu figé. Littéral relevé sur le code d'avant la 72-1 (`5170161d5`) :
+/// le refactor de `generate` (requête à filtre facultatif) ne doit rien y changer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn aged_csv_is_byte_identical_on_a_frozen_set(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    let alpha = mk_contact(&pool, &seeded, "Alpha SA").await;
+    let beta = mk_contact(&pool, &seeded, "Beta SA").await;
+    let z = Decimal::ZERO;
+    mk_validated(&pool, &seeded, alpha, Some(as_of()), z, dec!(100)).await;
+    mk_validated(&pool, &seeded, alpha, Some(days_before(45)), z, dec!(30.50)).await;
+    mk_validated(
+        &pool,
+        &seeded,
+        beta,
+        Some(days_before(95)),
+        dec!(8.10),
+        dec!(200),
+    )
+    .await;
+    mk_validated(&pool, &seeded, beta, None, z, dec!(12.25)).await;
+
+    let report = generate(&pool, seeded.company_id, as_of()).await.unwrap();
+    let mut buf = Vec::new();
+    kesh_report::render_aged_receivables_csv(&report, &mut buf).unwrap();
+    let csv = String::from_utf8(buf).unwrap();
+    assert_eq!(csv, CSV_FIGE, "CSV de la balance âgée changé : {csv:?}");
+}
+
+const CSV_FIGE: &str = "\u{feff}Contact;Non échu;1-30;31-60;61-90;90+;Total\r\n\
+Alpha SA;100.00;0.00;30.50;0.00;0.00;130.50\r\n\
+Beta SA;12.25;0.00;0.00;0.00;216.20;228.45\r\n\
+Total général;112.25;0.00;30.50;0.00;216.20;358.95\r\n";

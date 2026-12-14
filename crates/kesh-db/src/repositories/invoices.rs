@@ -280,6 +280,23 @@ pub const INVOICE_TTC_DERIVED_JOIN_SQL: &str = concat!(
 /// `lt.ttc` nu.
 pub const INVOICE_TTC_DERIVED_SQL: &str = "(COALESCE(lt.ttc, 0) + i.rounding_amount)";
 
+/// Le prédicat **« facture ouverte »** d'une créance client : validée et non
+/// payée (Story 72-1, #2083, D2). **Prérequis : alias `i` sur `invoices`.**
+///
+/// Écrit une fois, lu par les trois lectures qui calculent un solde par client :
+/// la balance âgée (`kesh_report::aged_receivables`), la liste des factures
+/// ouvertes du compte client ([`super::customer_accounts::open_invoices`]) et
+/// l'échéancier ([`due_dates_summary`]) — si bien que le solde du compte, la
+/// ligne de la balance âgée et le total de l'échéancier ne peuvent pas diverger
+/// sur ce qu'est une facture ouverte.
+///
+/// **Sites laissés en l'état** (inventaire clos, fiche 72-1, D2) : les filtres
+/// « non payées » et « en retard » de la liste des factures (même texte), et les
+/// prédicats de l'éligibilité au rappel et des candidates du rapprochement, qui
+/// ajoutent leurs propres conditions et ne calculent aucun solde par client. Un
+/// `grep "paid_at IS NULL"` les retrouve.
+pub const OPEN_RECEIVABLE_INVOICE_SQL: &str = "i.status = 'validated' AND i.paid_at IS NULL";
+
 /// TTC canonique d'UNE facture (#246) via la forme scalaire — pour les
 /// call-sites qui n'ont pas les lignes chargées (ex. re-score de la
 /// réconciliation, 21-2b). Générique sur l'executor (utilisable en tx).
@@ -1097,7 +1114,8 @@ pub async fn due_dates_summary(
     ));
     qb.push(" WHERE i.company_id = ");
     qb.push_bind(company_id);
-    qb.push(" AND i.status = 'validated' AND i.paid_at IS NULL");
+    // Story 72-1 (D2) : le prédicat « ouverte », écrit une fois.
+    qb.push(format!(" AND {OPEN_RECEIVABLE_INVOICE_SQL}"));
 
     if let Some(cid) = query.contact_id {
         qb.push(" AND i.contact_id = ");

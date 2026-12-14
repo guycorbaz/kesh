@@ -654,6 +654,39 @@ pub async fn get_contact(
     )))
 }
 
+/// Paramètres de `GET /api/v1/contacts/{id}/account` (Story 72-1) : la page et
+/// le sens de la chronologie.
+#[derive(Debug, Deserialize)]
+pub struct CustomerAccountQuery {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+    pub order: Option<String>,
+}
+
+/// GET /api/v1/contacts/{id}/account — le compte d'un client (Story 72-1,
+/// #2083) : solde ventilé (ligne de la balance âgée), factures ouvertes, frais
+/// de rappel, chronologie. Tout rôle, lecture, sans trace ; `404` pour un
+/// contact absent ou d'une autre société. `services::comptes_clients::compte`.
+pub async fn get_customer_account(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Query(q): Query<CustomerAccountQuery>,
+) -> Result<Json<crate::services::comptes_clients::CompteClient>, AppError> {
+    let compte = crate::services::comptes_clients::compte(
+        &ContexteAcces::depuis_api(&current_user),
+        &state.lecture(),
+        id,
+        crate::services::comptes_clients::DemandeCompteClient {
+            limit: q.limit,
+            offset: q.offset,
+            order: q.order,
+        },
+    )
+    .await?;
+    Ok(Json(compte))
+}
+
 /// POST /api/v1/contacts — crée un contact.
 /// Story 6.2: Scoped by current_user.company_id.
 pub async fn create_contact(
