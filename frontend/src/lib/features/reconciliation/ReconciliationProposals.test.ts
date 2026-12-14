@@ -2843,7 +2843,8 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		vi.clearAllMocks();
 		vi.mocked(fetchAccountsMock).mockResolvedValue(ACCOUNTS as never);
 		invoicesMock.getInvoiceSettings.mockResolvedValue(reglages());
-		invoicesMock.getInvoice.mockResolvedValue({ id: 0, version: 4 });
+		// Le reste dû relu après le paiement d'une ligne 99.96 pour 100.00 (revue P1, H1).
+		invoicesMock.getInvoice.mockResolvedValue({ id: 0, version: 4, amountDue: '0.04' });
 		invoicesMock.writeOffInvoice.mockResolvedValue({ journalEntryId: 77 });
 		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
 		mockApi.rejectProposals.mockResolvedValue({ rejected: [], failed: [] } satisfies RejectResponse);
@@ -3042,7 +3043,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		});
 		invoicesMock.getInvoice.mockImplementation(async () => {
 			ordre.push('get');
-			return { id: 101, version: 8 };
+			return { id: 101, version: 8, amountDue: '0.04' };
 		});
 		invoicesMock.writeOffInvoice.mockImplementation(async () => {
 			ordre.push('write-off');
@@ -3129,6 +3130,50 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		expect(texte(item)).toContain('Kesh ne peut pas confirmer ce qui a été enregistré.');
 	});
 
+	it('AC5 — une ligne « perte » refusée par le lot (failed[]) : aucun solde tenté, le refus seul au bilan (revue P1, M1)', async () => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue(reglages({ differenceRoundingThreshold: '0.00' }));
+		mockApi.acceptProposals.mockResolvedValueOnce({
+			accepted: [
+				{ bankTransactionId: 2, invoiceId: 102, supplierInvoiceId: null, journalEntryId: 10, score: { total: 1, amountScore: 1, referenceScore: 1, contactScore: 0 } },
+			],
+			failed: [{ bankTransactionId: 1, errorCode: 'PERIOD_LOCKED' }],
+		} as AcceptResponse);
+		const view = await monter([ligne(1, '99.96'), ligne(2, '100.00')], [ligne(1, '99.96')]);
+		await ouvrirPanneau(view, 1);
+		await confirmer(view);
+		await cocher(view, 1);
+		await cocher(view, 2);
+		await fireEvent.click(accepter(view));
+		const refus = await view.findByTestId('reconciliation-failed-item');
+		expect(refus.getAttribute('data-tx-id')).toBe('1');
+		expect(invoicesMock.getInvoice).not.toHaveBeenCalled();
+		expect(invoicesMock.writeOffInvoice).not.toHaveBeenCalled();
+		expect(view.queryByTestId('reconciliation-loss-failed-item')).toBeNull();
+	});
+
+	it('AC5 — le reste dû a changé entre l’affichage et le solde : rien n’est soldé, le bilan le dit avec le lien (revue P1, H1)', async () => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue(reglages({ differenceRoundingThreshold: '0.00' }));
+		mockApi.acceptProposals.mockResolvedValueOnce({
+			accepted: [
+				{ bankTransactionId: 1, invoiceId: 101, supplierInvoiceId: null, journalEntryId: 9, score: { total: 0.9, amountScore: 0, referenceScore: 1, contactScore: 0 } },
+			],
+			failed: [],
+		});
+		invoicesMock.getInvoice.mockResolvedValue({ id: 101, version: 9, amountDue: '900.04' });
+		const view = await monter([ligne(1, '99.96')]);
+		await ouvrirPanneau(view, 1);
+		await confirmer(view);
+		await cocher(view, 1);
+		await fireEvent.click(accepter(view));
+		const item = await view.findByTestId('reconciliation-loss-failed-item');
+		expect(item.getAttribute('data-status')).toBe('amount-changed');
+		expect(texte(item)).toContain(
+			'Paiement enregistré, mais le reste dû de la facture a changé : 900.04 au lieu de 0.04. Rien n’a été passé en perte',
+		);
+		expect(within(item).getByTestId('reconciliation-loss-failed-link').getAttribute('href')).toBe('/invoices/101');
+		expect(invoicesMock.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
 	it('AC5 — compte de pertes non désigné : Confirmer grisé, avec la phrase de la 9b', async () => {
 		invoicesMock.getInvoiceSettings.mockResolvedValue(
 			reglages({ differenceRoundingThreshold: '0.00', defaultBadDebtAccountId: null }),
@@ -3181,6 +3226,20 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
 			{ type: 'invoice_group', bankTransactionId: 1, invoiceIds: [101], differenceAccountId: 6960 },
 		]);
+	});
+
+	it('AC5 — le panneau ouvert se referme à la relecture d’après le lot, la ligne restée dans la liste (revue P1, L5)', async () => {
+		const view = await monter([ligne(1, '99.97'), ligne(2, '100.00')], [ligne(1, '99.97')]);
+		await ouvrirPanneau(view, 1);
+		await confirmer(view);
+		await fireEvent.click(within(rangee(view, 1)).getByTestId('proposal-gap-modify'));
+		await view.findByTestId('gap-panel');
+		await cocher(view, 2);
+		await fireEvent.click(accepter(view));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.getAllByTestId('reconciliation-row')).toHaveLength(1));
+		expect(view.queryByTestId('gap-panel')).toBeNull();
+		expect(within(rangee(view, 1)).getByTestId('proposal-gap-treated')).toBeTruthy();
 	});
 
 	it('AC5 — traitée et « déjà comptabilisée » : la confirmation existante s’ouvre, Annuler n’envoie rien', async () => {

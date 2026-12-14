@@ -28,6 +28,7 @@ import {
 	settleLossesAfterBatch,
 	treatmentKey,
 	type GapTreatmentChoice,
+	type RuleItemExtras,
 } from './proposal-gap';
 
 const mockInvoices = vi.mocked(invoicesApi);
@@ -178,6 +179,11 @@ describe('gapPanelCase — ce que le panneau propose', () => {
 		expect(gapPanelCase(ligne('99.97'), '0.05', null)).toEqual({ kind: 'account', gap: -300n });
 	});
 
+	it('écart égal au plafond → admis, comme au serveur ; un centime au-delà → trop grand (L4, mutation `>=`)', () => {
+		expect(gapPanelCase(ligne('99.97'), '0.05', '0.03')).toEqual({ kind: 'account', gap: -300n });
+		expect(gapPanelCase(ligne('99.97'), '0.05', '0.02')).toEqual({ kind: 'too-large', gap: -300n });
+	});
+
 	it('fournisseur payé plus → compte', () => {
 		const p = ligne('-42.20', {
 			candidateType: 'supplier_invoice',
@@ -286,6 +292,30 @@ describe('acceptItemOf — l’élément du lot d’une ligne', () => {
 		});
 	});
 
+	it('les champs propres à la règle passent par ruleExtras, et seulement pour une règle (M3, PR #1997)', () => {
+		const regle = ligne('7.77', {
+			candidateType: 'rule',
+			invoiceId: null,
+			invoiceAmount: null,
+			ruleId: 3,
+			counterpartyAccountId: 3000,
+		});
+		// Le champ de la PR #1997 n'existe pas encore sur ce type : le test le pose par conversion.
+		const ruleExtras = { vatCodeId: 12 } as unknown as RuleItemExtras;
+		expect(acceptItemOf(regle, undefined, { ruleExtras })).toEqual({
+			type: 'rule',
+			bankTransactionId: 1,
+			ruleId: 3,
+			counterpartyAccountId: 3000,
+			vatCodeId: 12,
+		});
+		expect(acceptItemOf(ligne('100.00'), undefined, { ruleExtras })).toEqual({
+			type: 'invoice',
+			bankTransactionId: 1,
+			invoiceId: 101,
+		});
+	});
+
 	it('ligne sans candidate ou candidate incomplète → erreur', () => {
 		expect(() => acceptItemOf(ligne('7.77', null), undefined)).toThrow();
 		expect(() => acceptItemOf(ligne('7.77', { invoiceId: null }), undefined)).toThrow();
@@ -308,7 +338,7 @@ describe('settleLossesAfterBatch — le solde des lignes « perte » acceptées'
 		const ordre: string[] = [];
 		mockInvoices.getInvoice.mockImplementation(async (id: number) => {
 			ordre.push(`get ${id}`);
-			return { id, version: 7 } as never;
+			return { id, version: 7, amountDue: '0.40' } as never;
 		});
 		mockInvoices.writeOffInvoice.mockImplementation(async (id: number) => {
 			ordre.push(`write-off ${id}`);
@@ -329,7 +359,7 @@ describe('settleLossesAfterBatch — le solde des lignes « perte » acceptées'
 	});
 
 	it('un solde refusé ou non confirmé se range, ligne par ligne', async () => {
-		mockInvoices.getInvoice.mockResolvedValue({ version: 7 } as never);
+		mockInvoices.getInvoice.mockResolvedValue({ version: 7, amountDue: '0.40' } as never);
 		mockInvoices.writeOffInvoice
 			.mockRejectedValueOnce({ code: 'WRITE_OFF_ACCOUNT_NOT_CONFIGURED', message: 'Compte manquant', status: 400 })
 			.mockRejectedValueOnce({ code: 'TIMEOUT', message: 'délai', status: 0 });
@@ -338,5 +368,41 @@ describe('settleLossesAfterBatch — le solde des lignes « perte » acceptées'
 			{ bankTransactionId: 1, invoiceId: 101, status: 'write-off-failed', reason: 'Compte manquant', remaining: '0.40' },
 			{ bankTransactionId: 2, invoiceId: 102, status: 'unconfirmed', reason: '', remaining: '0.40' },
 		]);
+	});
+
+	it('H1 — le reste dû relu a changé (900.04 pour 0.04 attendu) : aucun solde, « montant changé »', async () => {
+		mockInvoices.getInvoice.mockResolvedValue({ id: 101, version: 7, amountDue: '900.04' } as never);
+		const echecs = await settleLossesAfterBatch([{ ...lossLine(1, 101), remaining: '0.04' }], new Set([1]));
+		expect(mockInvoices.writeOffInvoice).not.toHaveBeenCalled();
+		expect(echecs).toEqual([
+			{
+				bankTransactionId: 1,
+				invoiceId: 101,
+				status: 'amount-changed',
+				reason: '',
+				remaining: '0.04',
+				amountDue: '900.04',
+			},
+		]);
+	});
+
+	it('H1 — égalité numérique, non textuelle (0.4 = 0.40 = 0.4000), et une fraction de centime arrondie comme le serveur', async () => {
+		for (const amountDue of ['0.4', '0.40', '0.4000', '0.4049']) {
+			mockInvoices.writeOffInvoice.mockClear();
+			mockInvoices.getInvoice.mockResolvedValue({ id: 101, version: 7, amountDue } as never);
+			mockInvoices.writeOffInvoice.mockResolvedValue({ journalEntryId: 9 } as never);
+			expect(await settleLossesAfterBatch([lossLine(1, 101)], new Set([1]))).toEqual([]);
+			expect(mockInvoices.writeOffInvoice).toHaveBeenCalledTimes(1);
+		}
+	});
+
+	it('H1 — reste dû absent ou illisible à la relecture : aucun solde, non confirmé', async () => {
+		for (const amountDue of [null, undefined, 'abc']) {
+			mockInvoices.writeOffInvoice.mockClear();
+			mockInvoices.getInvoice.mockResolvedValue({ id: 101, version: 7, amountDue } as never);
+			const echecs = await settleLossesAfterBatch([lossLine(1, 101)], new Set([1]));
+			expect(mockInvoices.writeOffInvoice).not.toHaveBeenCalled();
+			expect(echecs).toMatchObject([{ status: 'unconfirmed' }]);
+		}
 	});
 });

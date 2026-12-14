@@ -719,9 +719,33 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	it('writeOffAfterPayment seule : relecture puis solde, sans règlement', async () => {
 		mocks.getInvoice.mockReset();
 		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '0.40', version: 9 });
-		expect(await writeOffAfterPayment(5, '2026-03-05')).toEqual({ status: 'done' });
+		expect(await writeOffAfterPayment(5, '2026-03-05', '0.40')).toEqual({ status: 'done' });
 		expect(mocks.settleInvoice).not.toHaveBeenCalled();
 		expect(mocks.writeOffInvoice).toHaveBeenCalledWith(5, { nature: 'bad_debt', settledOn: '2026-03-05', version: 9 });
+	});
+
+	it('writeOffAfterPayment seule : reste dû relu différent de l’attendu → amount-changed, aucun solde (H1 de la 9c)', async () => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '900.04', version: 9 });
+		expect(await writeOffAfterPayment(5, '2026-03-05', '0.04')).toEqual({
+			status: 'amount-changed',
+			remaining: '0.04',
+			amountDue: '900.04',
+		});
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	it('étape 5 : le reste a changé entre le paiement et le solde → amount-changed, aucun solde (9b, H1 de la 9c)', async () => {
+		mocks.getInvoice.mockReset();
+		mocks.getInvoice
+			.mockResolvedValueOnce({ amountDue: '100.00', version: 3 })
+			.mockResolvedValueOnce({ amountDue: '900.40', version: 4 });
+		expect(await settleWithLoss(input)).toEqual({
+			status: 'amount-changed',
+			remaining: '0.40',
+			amountDue: '900.40',
+		});
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
 	});
 });
 

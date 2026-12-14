@@ -155,4 +155,19 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 		expect(onCancel).toHaveBeenCalledTimes(2);
 		expect(onConfirm).not.toHaveBeenCalled();
 	});
+
+	it('Échap dans le sélecteur ouvert ferme sa liste, pas le panneau ; un second Échap ferme le panneau (L2)', async () => {
+		const { onCancel } = monter(proposal('99.97'));
+		await waitFor(() => expect(champ()?.value).toContain('6960'));
+		const c = champ() as HTMLInputElement;
+		await fireEvent.focus(c);
+		await fireEvent.keyDown(c, { key: 'ArrowDown' });
+		await waitFor(() => expect(c.getAttribute('aria-expanded')).toBe('true'));
+		await fireEvent.keyDown(c, { key: 'Escape' });
+		await waitFor(() => expect(c.getAttribute('aria-expanded')).toBe('false'));
+		expect(onCancel).not.toHaveBeenCalled();
+		expect(c.value).toContain('6960');
+		await fireEvent.keyDown(c, { key: 'Escape' });
+		expect(onCancel).toHaveBeenCalledTimes(1);
+	});
 });

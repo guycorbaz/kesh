@@ -1764,6 +1764,25 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
 		});
 
+		it('reste dû changé entre le paiement et le solde : message distinct, aucun solde, grisé, Fermer seul (H1 de la 9c)', async () => {
+			enchainement();
+			mockInvoice.getInvoice.mockReset();
+			mockInvoice.getInvoice
+				.mockResolvedValueOnce({ amountDue: '100.00', version: 3 } as never)
+				.mockResolvedValueOnce({ amountDue: '900.40', version: 4 } as never);
+			const { r } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			expect(texte(r, 'group-loss-outcome')).toContain(
+				'Paiement enregistré, mais le reste dû de la facture a changé : 900.40 au lieu de 0.40. Rien n’a été passé en perte',
+			);
+			expect(r.getByTestId('group-loss-invoice-link').getAttribute('href')).toBe('/invoices/12');
+			expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+			expect(submit(r).disabled).toBe(true);
+			expect(r.getByTestId('group-cancel').textContent?.trim()).toBe('Fermer');
+		});
+
 		it('transaction déjà rapprochée ailleurs : message distinct, aucun solde', async () => {
 			enchainement();
 			mockApi.linkTransaction.mockRejectedValue({ status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' });
