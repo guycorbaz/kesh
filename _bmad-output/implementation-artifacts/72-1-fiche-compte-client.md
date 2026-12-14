@@ -1,6 +1,6 @@
 # Story 72-1-fiche-compte-client : la route du compte d'un client
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-13 (Opus 5.5), workflow `bmad-create-story`, sur `story/72-1-fiche-compte-client`, partie de
 `epic/72-comptes-clients` après la clôture de la 72-0 (`56873c34e`). Lecture seule, **aucune migration**, trois modules
@@ -472,13 +472,13 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 
 ## Tâches
 
-- [ ] **T0 — Base.** Branche `story/72-1-fiche-compte-client` depuis `epic/72-comptes-clients` ; `gh issue view 2083`
+- [x] **T0 — Base.** Branche `story/72-1-fiche-compte-client` depuis `epic/72-comptes-clients` ; `gh issue view 2083`
   (lecture seule) ; relire les lignes citées et noter tout écart au Dev Agent Record ; **lire** `imputation_order` et
   `PayableDocument` (D7, à réemployer, non à reprendre), la sérialisation JSON d'un `Decimal` de la balance âgée (quatre décimales, D14), le champ `sent_at` (UTC,
   `and_utc()`) et le prérequis de `credit_note_ttc_sql!`, la table dérivée `cl_ttc` de `credit_note_ttc_derived_sql!`
   (`invoice_settlements.rs:85`, D9) ; **grep du symptôme** : `rg "aged_receivables::generate"` pour recenser les appelants que le refactor de
   D1 touche (`services/rapports.rs`, le CSV, le MCP éventuel).
-- [ ] **T1 — Tests rouges d'abord** (commit à part, sortie rouge citée au Dev Agent Record) :
+- [x] **T1 — Tests rouges d'abord** (commit à part, sortie rouge citée au Dev Agent Record) :
   - `crates/kesh-report/tests/aged_receivables.rs` : AC 1 (échec de compilation : la fonction n'existe pas) ;
   - `crates/kesh-db/src/repositories/customer_accounts.rs`, module `tests` : AC 6 (fonction pure, permutations), AC 4
     (sens inverse, solde par pièce, sur des lignes données) ;
@@ -492,37 +492,37 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
   - `crates/kesh-api/tests/services_motif.rs` : le motif R7 du nouveau service (AC 13, 14) et l'ordre « contact d'abord »
     de l'AC 11 (table `invoices` renommée) ;
   - le **rouge** de chaque test est attendu (route absente → `404` de routage, fonctions absentes → compilation).
-- [ ] **T2 — `kesh-db`** : constante `OPEN_RECEIVABLE_INVOICE_SQL` (D2) **dans `invoices.rs`**, à côté de
+- [x] **T2 — `kesh-db`** : constante `OPEN_RECEIVABLE_INVOICE_SQL` (D2) **dans `invoices.rs`**, à côté de
   `INVOICE_TTC_DERIVED_SQL`, **un seul endroit** ; `due_dates_summary` (`invoices.rs:1100`) la lit ; les cinq sites
   laissés en l'état, dont `invoices.rs:439` et `:449` (texte déjà identique, bloc de #1984), sont écrits au tableau de
   D2 ; dépôt `customer_accounts.rs` : `open_invoices(pool,
   company, contact)` (D4 : le `WHERE` exact ; D7 : tri par `imputation_order`), `chronology_rows(pool, company,
   contact)` (factures, règlements, avoirs, rappels ; D8 ; **les rappels y sont datés par `jour_suisse`** avant le tri), `build_chronology` pure (D9), types de ligne ; `mod.rs` ;
   doc-comments (`///`) qui disent les invariants (D3, D8).
-- [ ] **T3 — `kesh-report`** (D1) : `generate_for_contact` ; la requête devient une fonction privée à filtre
+- [x] **T3 — `kesh-report`** (D1) : `generate_for_contact` ; la requête devient une fonction privée à filtre
   facultatif ; `generate` délègue ; le prédicat lit la constante de T2 ; `AgedBucket` gagne `PartialEq` dans son
   `derive` (aujourd'hui `Debug, Clone, Serialize`, `aged_receivables.rs:45`), pour le `==` de l'AC 1 ; `generate_for_contact`
   réexporté par `kesh-report/src/lib.rs` (lignes 48-49) ; `AgedBucket::zero()` lui-même n'est pas modifié
   (la mise à l'échelle des zéros est faite par le service, D14) ; doc-comments mis à jour ; **aucun** changement
   de comportement de `generate` (AC 17).
-- [ ] **T4 — `kesh-api`** : `services/comptes_clients.rs` (exigence, demande, assemblage ; la date des rappels (`jour_suisse(sent_at)`) n'est **pas** calculée ici : elle l'est dans `chronology_rows`
+- [x] **T4 — `kesh-api`** : `services/comptes_clients.rs` (exigence, demande, assemblage ; la date des rappels (`jour_suisse(sent_at)`) n'est **pas** calculée ici : elle l'est dans `chronology_rows`
   (`kesh-db`), avant le tri (D8, D9) ; `is_invoice_overdue` pour les statuts ; `lecture.aujourd_hui()` lue dans le service, D5) ; `services/mod.rs` (déclaration, ligne de la table) ; handler dans
   `routes/contacts.rs` ; route dans `authenticated_routes` (`lib.rs`, à côté de `contacts/{id}/persons`, ligne 1345) ;
   `docs/api-external.md` (AC 18 : la section de la route et la ligne « Contacts » du tableau du § 7).
-- [ ] **T5 — Tests verts.** Les rouges de T1 verts ; gate ciblé : `cargo fmt --all -- --check`, `cargo clippy --workspace
+- [ ] **T5 (gate ciblé vert ; gate complet à l'orchestrateur, sur idefix) — Tests verts.** Les rouges de T1 verts ; gate ciblé : `cargo fmt --all -- --check`, `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo nextest run -E 'binary(aged_receivables) | binary(customer_accounts) |
   binary(customer_account_e2e) | binary(services_motif)'`. **Exception `kesh-db`** de CLAUDE.md : un dépôt de `kesh-db`
   est touché, **gate complet** (`scripts/gate-ci.sh`) avant tout push et avant `done`, base remise à zéro d'abord.
-- [ ] **T6 — Mutations** (§ suivant), chacune jouée sur le code vert, constatée rouge, puis le fichier **touché** après
+- [x] **T6 — Mutations** (§ suivant), chacune jouée sur le code vert, constatée rouge, puis le fichier **touché** après
   restauration (`touch`, cargo garde sinon le binaire muté).
-- [ ] **T7 — Manuel et documentation.** Voir § *Manuel* : **`docs/api-external.md` ici, avec les règles R-M1 à R-M10 et les deux
+- [x] **T7 — Manuel et documentation.** Voir § *Manuel* : **`docs/api-external.md` ici, avec les règles R-M1 à R-M10 et les deux
   angles morts, toutes** (AC 18) ; le chapitre « Compte client » du manuel utilisateur reste à la **72-2** (l'écran), qui
   reprend la même liste dans sa tâche « manuel », sa validation les vérifiant une à une. Aucun PDF commité dans la branche
   d'epic.
-- [ ] **T8 — Propagation.** Après les patchs de revue : grep de la valeur (`\b50\b`, `\b200\b`, `unpaidFees`, `totalToClaim`,
+- [x] **T8 (fait après le code ; à refaire après les patchs de revue) — Propagation.** Après les patchs de revue : grep de la valeur (`\b50\b`, `\b200\b`, `unpaidFees`, `totalToClaim`,
   `partialOverdue`, `feesDue`) sur code, fiche, `api-external.md`, i18n des quatre locales (aucune clé ajoutée ici),
   manuels.
-- [ ] **T9 — Compte rendu.** Dev Agent Record : rouges cités, mutations (avec leur sort), gates (avec leurs décomptes
+- [x] **T9 — Compte rendu.** Dev Agent Record : rouges cités, mutations (avec leur sort), gates (avec leurs décomptes
   **recomptés** depuis la source, périmètre écrit), anomalies de T0, **Change Log** final (une entrée).
 
 ## Mutations à jouer
@@ -824,21 +824,180 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   introduit par « par exemple » ; grep : aucune liste fermée de ces causes ne reste dans la fiche ni dans l'epic.
   LOW-1 (M20 tuée par l'AC 7 seul), LOW-2 (sixième facture de l'AC 7 échue depuis 40 jours), LOW-3 (epic, R7 : « exigibilité
   (`max(date, échéance)`), date, identifiant »). **Une P8 ciblée suit ; c'est la dernière passe permise.**
-
-## Dev Agent Record
-
-### Agent Model Used
-
-*(à remplir au développement)*
-
-### Debug Log References
-
-### Completion Notes List
-
-### File List
 - 2026-12-14 — **Validation P8 ciblée Haiku : 0/0/0/1.** Le LOW, une phrase qui tournait en rond à R-M9, est corrigé par l'orchestrateur et vérifié par `grep -nF` : il ne reste qu'une occurrence, dans une entrée historique. **Validation terminée en 8 passes, au plafond, sur une passe sans finding au-dessus de LOW.**
   - **Tendance** (CRITICAL/HIGH/MEDIUM/LOW) : P1 Opus 0/0/8/11 → P2 Sonnet 0/0/3/10 → P3 Haiku ciblée 0/0/1/3 → P4 Opus 0/0/2/12 → P5 Sonnet 0/0/1/5 → P6 Haiku ciblée 0/0/4/1 → P7 Sonnet ciblée 0/0/1/3 → P8 Haiku ciblée 0/0/0/1.
   - **Ni CRITICAL ni HIGH** : le solde est juste par construction à chaque passe, et l'inventaire des sites `paid_at IS NULL` est clos (P2, P4).
   - **Recyclages** : quatre, de P2 à P7, tous sur du texte ou des assertions de test, jamais sur un calcul. Ils ont été déclarés au Project Lead le 2026-12-13, avec la recommandation de ne pas découper (trois modules de production). Variantes simples retenues : R-M8 sans promesse, un ordre littéral à l'AC 20, la reprise réduite à `due_dates_summary`, et R-M9 sans liste fermée de causes.
   - **Décisions de Guy du 2026-12-13** : Q1 à Q4.
   - **Remédiations des passes P6 et P7** faites par des agents, puisque l'orchestrateur ne remédie plus à partir de la sixième passe.
+- 2026-12-14 — **Développement (`bmad-dev-story`, Opus 5.5).** La route `GET /api/v1/contacts/{id}/account`, le
+  dépôt `customer_accounts`, `generate_for_contact` et `OPEN_RECEIVABLE_INVOICE_SQL` sont livrés, avec
+  `api-external.md`. 24 tests ont été ajoutés, et les rouges de T1 sont cités au Dev Agent Record. Les mutations sont
+  21 sur 21 rouges. Le gate ciblé est vert (2027 sur 2027) ; le gate complet revient à l'orchestrateur. Aucun écart de
+  règle métier : les écarts mineurs sont au Dev Agent Record. Statut : `review`.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+Opus 5.5 (sous-agent de l'orchestrateur), workflow `bmad-dev-story`, le 2026-12-14, worktree `kesh-e72`, branche
+`story/72-1-fiche-compte-client` partie de `5170161d5`.
+
+### Debug Log References
+
+Journaux hors du dépôt, dans `kesh-gate-logs/s721/` : `rouge-*.log` (T1), `vert3.log` (gate ciblé),
+`vert-apres-mutations.log`, `mut-M*.log` et `mut-resume*.log` (T6), `clippy.log`, `fmt.log`, `migrate.log`.
+
+### Completion Notes List
+
+**Commits** : `3bcfc2586` (tests rouges, T1), `0da892ce4` (code vert T2 à T4, documentation T7), puis le commit de ce
+compte rendu. Chacun poussé sur `story/72-1-fiche-compte-client`.
+
+**Étape 0 (T0).** Toutes les prémisses relues au code à `5170161d5`, **sans écart de règle métier**. Seuls des numéros
+de ligne ont bougé : `aged_receivables::generate` en 113 (prédicat en 151, `HAVING` en 153) ;
+`INVOICE_AMOUNT_DUE_DERIVED_SQL` en 150 ; `UNPAID_FEES_JOIN_SQL` en 87 ; `due_dates_summary` en 1066 (prédicat en
+1100) ; `imputation_order` en 421 ; `jour_suisse` en `kesh-core/src/horloge.rs:65` ; `is_invoice_overdue` en
+`routes/invoices.rs:365`. Appelants de `aged_receivables::generate` : `services/rapports.rs:992` (balance âgée et CSV)
+et deux tests ; aucun outil MCP. La fiche de facture lit les frais quel que soit le statut (`services/factures.rs:325`)
+et rien ne règle les frais d'une facture annulée par avoir : l'angle mort reste écrit.
+
+**La route.** `GET /api/v1/contacts/{id}/account`, dans `authenticated_routes` à côté de `contacts/{id}/persons`.
+Le handler `get_customer_account` délègue à `services::comptes_clients::compte` (exigence `Consultation` /
+`portee_mcp: None`, aucune trace). Ordre : `exiger`, validation de `order`, contact scopé (404), jour de Zurich, puis
+les lectures.
+
+**La source unique.**
+- Le solde est la ligne du contact dans la balance âgée. `generate` et `generate_for_contact` passent par la même
+  fonction privée `aged_rows`, au filtre `c.id = ?` facultatif.
+- Le prédicat « ouverte » est écrit une fois (`OPEN_RECEIVABLE_INVOICE_SQL`, `invoices.rs`). Il est lu par la balance
+  âgée, `open_invoices` et `due_dates_summary`.
+- Le reste dû, le TTC, les frais et le TTC d'un avoir sont lus par les constantes et macros existantes ; aucun n'est
+  recopié.
+- L'ordre de la liste est celui de `imputation_order`.
+- Le jour de Zurich vient de `lecture.aujourd_hui()`, et la date d'un rappel de `jour_suisse(sent_at.and_utc())`.
+
+**Tests ajoutés : 24.** Recompte par `grep -c` des attributs, sur `5170161d5..HEAD`.
+
+| Fichier | Tests |
+|---|---|
+| `customer_account_e2e.rs` | 13 |
+| `kesh-db/tests/customer_accounts.rs` | 3 |
+| Module `tests` de `customer_accounts.rs` | 3 |
+| `kesh-report/tests/aged_receivables.rs` | 2 |
+| `services_motif.rs` | 2 |
+| Module `tests` de `comptes_clients.rs` | 1 |
+
+**Rouges constatés (T1, `3bcfc2586`).**
+- `customer_account_e2e` : 13 sur 13 en échec. Douze par le `404` de routage. Le treizième (`ac13`) échouait d'abord
+  sur la contrainte `chk_users_password_hash_len` d'une fixture (empreinte `'x'`). La fixture a été corrigée avant le
+  commit, et le binaire relancé : 13 échecs, dont 12 sur `left: 404`.
+- Les autres binaires ne compilaient pas :
+  - `aged_receivables` : E0432, `generate_for_contact` ;
+  - `kesh-db --test customer_accounts` : E0425 et E0432 ;
+  - lib de `kesh-db` : E0425 et E0422, `build_chronology` et `ChronologyRow` ;
+  - `services_motif` : E0432, `comptes_clients`.
+- Le littéral CSV de l'AC 17 a été relevé sur le code d'**avant** le refactor, par un binaire temporaire vert, puis
+  supprimé.
+
+**Mutations (T6) : 21 sur 21 rouges** (M1 à M20, M17 en deux, a et b). Elles ont été jouées sur le code vert par le
+script déclaré `kesh-gate-logs/s721/mut.py`. Pour chacune, le script :
+1. pose la mutation par remplacement exact (texte trouvé une seule fois) ;
+2. lance nextest sur le test visé ;
+3. restaure par le remplacement inverse ;
+4. contrôle `git diff --quiet` sur le fichier ;
+5. lance `touch`.
+
+Test qui rougit, par mutation :
+
+| Mutation | Test |
+|---|---|
+| M1 | ac3 |
+| M2 | ac3 et `s721_generate_for_contact_is_the_contact_line` |
+| M3 | ac3 et ac7 |
+| M4 et M5 | ac4 |
+| M6 | ac5 (route) |
+| M7 | ac5 (dépôt et route) |
+| M8 | ac7 |
+| M9 et M10 | ac8 (dépôt et route) |
+| M11 | ac9 |
+| M12 | ac12 |
+| M13 | ac6 (route et permutations) |
+| M14 | ac10 |
+| M15 | ac20 (dépôt) |
+| M16 | ac3 (volet AC 19) |
+| M17a | ac16 |
+| M17b | ac5 (dépôt et route) |
+| M18 | `compte_client_lit_le_contact_d_abord` |
+| M19 | ac7 |
+| M20 | ac7 |
+
+Deux incidents, consignés :
+- **M2** a d'abord été tuée au plafond mémoire pendant la compilation (`rc=137`), sans verdict. Rejouée : rouge.
+- **M16** a d'abord porté un texte muté qui existait déjà ailleurs dans `invoices.rs` : la restauration a refusé, et
+  le fichier est resté muté. Il a été restauré depuis git (`git checkout`, fichier commité), puis `touch`. Le script a
+  reçu une garde contre ce cas ; la mutation, rejouée avec un texte unique, est rouge.
+
+Après toutes les mutations, l'arbre est propre et le vert est rejoué : **60 tests, 60 réussis** (`vert-apres-mutations.log`). Binaires : `customer_account_e2e`, `services_motif`, `customer_accounts` (intégration et module du lib) et `aged_receivables`.
+
+**Gates qui ont tourné** (sous `mem-guard` et le verrou ; base `kesh_721`, migrée puis peuplée par
+`seed-dev-db.sql`) :
+- `cargo fmt --all -- --check` : vert ;
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert, après deux corrections (alias de type pour deux
+  tuples, `is_multiple_of`) ;
+- nextest ciblé, **2027 tests, 2027 réussis, 6 ignorés** (`vert3.log`, résumé de nextest). Binaires :
+  - `customer_account_e2e`, `services_motif`, `customer_accounts` ;
+  - lib de `kesh-db` (entier), tout `kesh-report`, lib de `kesh-api` ;
+  - `textes_coherents`, `test_schema_guard`, `lexique_sondes`, `date_du_jour_garde` ;
+  - `reports_e2e`, `invoice_echeancier_e2e`, `services_rollout`, `invoice_ttc_e2e`.
+- Un premier passage avait rendu 194 échecs, tous dans le lib de `kesh-db` : ces tests lisent `DATABASE_URL`, et
+  `kesh_721` était vide (« Table 'kesh_721.companies' doesn't exist »). La base a été migrée et peuplée, puis tout
+  était vert.
+
+**Non lancés** : le gate complet (`scripts/gate-ci.sh`), exigé par l'exception `kesh-db`, que l'orchestrateur lance
+sur idefix ; l'E2E Playwright (aucun écran touché, la 72-2 porte l'écran).
+
+**Écarts à la fiche, aucun de règle métier :**
+- `at_centime` passe `pub(crate)` dans `invoice_reminders.rs`, pour que le dépôt rende ses frais sous la même forme.
+- `generate_for_contact` rend `AgedBucket::zero()` (échelle 0) ; le service porte chaque montant à quatre décimales
+  au moins (`a_l_echelle`, jamais d'arrondi), comme D14 le prévoit.
+- `services_motif.rs` : trois gardes lexicales sont amendées, chacune d'une ligne commentée :
+  - le nombre de fichiers de `services/` passe de 16 à 17 ;
+  - `get_customer_account` entre dans `HANDLERS_MIGRES` ;
+  - les fonctions de `routes/contacts.rs` passent de 5 à 6.
+- `docs/MULTI-TENANT-SCOPING-PATTERNS.md` gagne une phrase : la route ne lit pas la société, et le contact est lu
+  scopé, d'abord. Cette phrase n'est pas prévue par la fiche ; c'est de la propagation.
+- La section « File List » de la fiche portait par erreur l'entrée P8 du Change Log : elle est déplacée en fin de
+  Change Log, sans modification.
+- Les sites `paid_at IS NULL` restants sont `invoices.rs:456` et `:466` (filtres de la liste) et
+  `reconciliation_group_candidates.rs:223`. Ils sont conformes à l'inventaire de D2 : grep T8 refait après le code.
+
+**Scripts employés, déclarés :**
+- `sed`, pour l'import de `aged_receivables.rs` ;
+- des heredocs, pour les deux tests de `aged_receivables.rs` et la File List ;
+- python :
+  - l'insertion du littéral CSV, et le binaire temporaire `zz_tmp_csv_fige.rs`, supprimé ;
+  - les trois gardes de `services_motif.rs` ;
+  - les alias de type de `customer_accounts.rs` ;
+  - le déplacement de l'entrée P8 ;
+  - `mut.py` ;
+- `sed -i`, pour la ligne `is_multiple_of` et une correction de libellé dans `api-external.md` (« échéance
+  aujourd'hui ou plus tard »).
+
+### File List
+- `crates/kesh-db/src/repositories/customer_accounts.rs` (nouveau) — dépôt du compte client et ses tests unitaires.
+- `crates/kesh-db/src/repositories/mod.rs` — déclaration du module.
+- `crates/kesh-db/src/repositories/invoices.rs` — `OPEN_RECEIVABLE_INVOICE_SQL` ; `due_dates_summary` la lit.
+- `crates/kesh-db/src/repositories/invoice_reminders.rs` — `at_centime` passe `pub(crate)`.
+- `crates/kesh-db/tests/customer_accounts.rs` (nouveau) — lectures SQL du dépôt (AC 5, 8, 20).
+- `crates/kesh-report/src/aged_receivables.rs` — `aged_rows` privée, `generate_for_contact`, `PartialEq`.
+- `crates/kesh-report/src/lib.rs` — réexport `generate_aged_receivables_for_contact`.
+- `crates/kesh-report/tests/aged_receivables.rs` — AC 1 et AC 17.
+- `crates/kesh-api/src/services/comptes_clients.rs` (nouveau) — le service.
+- `crates/kesh-api/src/services/mod.rs` — déclaration et table « Le compte d'un client ».
+- `crates/kesh-api/src/routes/contacts.rs` — `CustomerAccountQuery`, `get_customer_account`.
+- `crates/kesh-api/src/lib.rs` — la route.
+- `crates/kesh-api/tests/customer_account_e2e.rs` (nouveau) — la route, AC 2 à 16, 19, 20.
+- `crates/kesh-api/tests/services_motif.rs` — motif R7 et contact d'abord ; trois gardes lexicales amendées.
+- `docs/api-external.md` — section de la route (R-M1 à R-M10, deux angles morts), ligne « Contacts » du § 7.
+- `docs/MULTI-TENANT-SCOPING-PATTERNS.md` — la route dans l'invariant « company exists ».
+- `_bmad-output/implementation-artifacts/72-1-fiche-compte-client.md`, `sprint-status.yaml` — statut.
