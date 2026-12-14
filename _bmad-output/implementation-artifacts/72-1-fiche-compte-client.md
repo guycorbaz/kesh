@@ -554,10 +554,12 @@ dont les deux côtés sortent de la même fonction (D1), ne prouve que la plombe
 *Équivalentes possibles à constater (à lire, non à supposer)* : l'ordre d'identifiant à égalité complète (identifiants
 uniques dans une nature) ; l'arrondi du `overdueTotal` (somme exacte de décimales) ; retirer `i.company_id = ?` à côté de
 `i.contact_id = ?` (le contact est propre à sa société : mutation équivalente, donc non jouée).
-Retirer de `CHRONOLOGY_INVOICE_SQL` la clause « annulée par un avoir émis » (`EXISTS … x.status = 'issued'`) est de même une
-**mutation équivalente, déclarée** (L-4 de la revue P1) : une facture ne devient `cancelled` que par l'émission d'un
-avoir (`credit_notes.rs:849`), si bien que `cancelled` sans avoir émis n'existe pas en données ; la clause est défensive,
-non jouée. Un brouillon, lui, est testé (AC 6).
+Retirer seulement `x.status = 'issued'` de la clause « annulée par un avoir émis » de `CHRONOLOGY_INVOICE_SQL` est une
+**mutation équivalente, déclarée** (L-4 de la revue P1, M-1 de la revue P2) : un avoir n'est inséré qu'à l'état `issued`
+et ne change d'état nulle part en production ; la facture ne devient `cancelled` que dans la transaction de l'avoir
+(`crates/kesh-db/src/repositories/credit_notes.rs:849`). Jouée : 13 tests sur 13 verts (`mut-L4b.log`). Retirer **toute la
+branche** n'est pas équivalent : l'AC 4, l'AC 5 et l'AC 6 rougissent (`mut-L4a.log`, 3 échecs sur 13). Un brouillon, lui,
+est testé (AC 6).
 
 ## Manuel (règles visibles, à écrire)
 
@@ -852,6 +854,15 @@ R-M10**, pour ne pas se confondre avec les mutations M1 à M20 :
   L-5 (`a_l_echelle(.., 2)` redondant, `Default` et `#[serde(default)]` de `CustomerAccountQuery`, préfixe `s721_`
   retirés) ; L-6 (dette de `is_invoice_overdue`, Dev Notes, sans issue) ; L-7 (« depuis la v0.27.1 » retiré de
   `api-external.md`). **Du code de production change (L-5) : une passe ciblée suit.**
+  *Annotation du 2026-12-14 (revue P2, M-1) : la mention « L-4 déclarée mutation équivalente » n'était vraie que du retrait
+  de `x.status = 'issued'` ; la clause entière n'est pas équivalente (AC 4, 5 et 6 rougissent). Les deux mutations ont été
+  jouées, voir l'entrée suivante.*
+- 2026-12-14 — **Revue de code P2 ciblée Haiku : 0/0/1/0.** MEDIUM M-1 : la mutation L-4 était déclarée équivalente à tort,
+  et non jouée. **Corrigé** : (a) retrait de toute la branche, 3 tests rouges sur 13 (AC 4, 5, 6 ; `mut-L4a.log`) ;
+  (b) retrait de `AND x.status = 'issued'` seul, 13 sur 13 verts, équivalente déclarée (`mut-L4b.log`) ; le paragraphe de la
+  table des mutations est réécrit, la référence est `crates/kesh-db/src/repositories/credit_notes.rs:849`. Le brief de la
+  passe reposait sur une prémisse fausse : le défaut d'`order` est `desc`. Sans effet sur le code. Aucun code de production
+  ne change dans cette remédiation (texte de fiche seulement).
 
 
 ## Dev Agent Record
