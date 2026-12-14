@@ -1,6 +1,6 @@
 # Story tva4b-6 : Le rapprochement et l'écriture de décompte à l'écran
 
-Status: review
+Status: done
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (numéro d'epic à attribuer, clés provisoires `tva4b-…`),
 story « Comptabiliser et payer » (TVA-4.3) de la conception, refs #397. Fiche écrite le 2026-12-10 en mode non
@@ -1144,3 +1144,8 @@ Rust sans mutation : 3/3 verts.
     remplacement, aussitôt annulée (`git checkout` du fichier) et refaite par l'outil d'édition ; le commit de la
     remédiation (`0fc2f79db`) a été suivi d'un commit de fiche (`b4339bb6e`) parti sans cette entrée, ajoutée par le
     commit suivant.
+- 2026-12-13 — **Revue de code P3** (passe ciblée sur `0e22f3422..d88b39011`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW —
+  **boucle close**. L-P3-1 (`settlementPending` vrai pour un delta nul, que la comptabilisation refuse) et L-P3-2 (lien de
+  la ligne de rapprochement hors de `writable`, sans effet établi) : texte d'issue prêt, non ouvert (registre de
+  l'orchestrateur, entrée 19). Tendance de la revue : P1 complète (modèle A) 0/0/3/8 → P2 complète (modèle A, bornée au
+  diff) 0/0/1/5 → P3 ciblée 0/0/0/2. Statut `done`.
