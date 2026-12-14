@@ -36,8 +36,9 @@ Prises sur les deux questions ouvertes de la première version de la fiche et su
    case devient « **n factures émises** » (singulier et pluriel). Voir D1, AC 2, M2 et les règles 1 et 2 du manuel.
 3. **Release `c`, avec ⚠️ en tête des notes de version**, sur le précédent de la v0.20.1 (`docs/api-external.md:86`). Le
    **champ omis** (`#[serde(default)] is_client: bool`, `routes/contacts.rs:133-134`) **ne change pas dans cette story** :
-   l'orchestrateur ouvre une **issue P3 à part** (le `PUT /contacts/{id}` est un remplacement complet qui efface en silence
-   les champs omis). L'AC 7 décrit ce comportement, sans l'approuver. Voir D8.
+   **#2106 (P3), déjà ouverte** (« API : un PUT de contact sans isClient ou isSupplier retire le rôle en silence » ; son
+   titre couvre aussi `isSupplier`, que la 72-6 ne garde pas : le `PUT /contacts/{id}` est un remplacement complet qui
+   efface en silence les champs omis). L'AC 7 décrit ce comportement, sans l'approuver. Voir D8.
 
 *La variante A est un contenu neuf décidé en cours de boucle : elle ouvre une boucle de validation neuve (Change Log).*
 
@@ -107,7 +108,7 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
 | V3 | **API externe** : une clé `read-write` atteint la route V2 (`docs/api-external.md:758`) | Même route, même règle, même réponse, même audit (AC 20). |
 | V4 | **MCP** : `mcp/outils/factures.rs` ne porte aucun outil d'écriture de facture (le mot « validated » n'y est qu'un filtre de statut, `:297`) | Rien. Un futur outil de validation passerait par V1. |
 | V5 | **Validation en lot** | **N'existe pas** (`grep` vide ; `payment_batches` traite des lots de paiement fournisseurs). Si elle naît, elle appelle V1. |
-| V6 | **Factures récurrentes** (Epic 70, demande #223) | **N'existe pas dans le code** (`grep -rniE "recurr\|récurr"` : seuls deux commentaires, `entities/email_template.rs:21` et `mail/mod.rs:59`). L'Epic 70, s'il valide des factures, appelle V1 : la règle s'y applique d'office ; **sa fiche le reprend**. |
+| V6 | **Factures récurrentes** (Epic 70, demande #223) | **N'existe pas dans le code** (`grep -rniE "recurr\|récurr"` : seuls deux commentaires, `entities/email_template.rs:21` et `mail/mod.rs:59`). L'Epic 70, s'il valide des factures, appelle V1 : la règle s'y applique d'office ; **elle sera rappelée dans #223** (aucune fiche d'epic n'existe encore). |
 | V7 | `kesh-seed/src/pieges.rs:590` appelle `validate_invoice` | Fixtures de test (`feature pieges`) ; la signature de V1 ne change pas ; aucune écriture de plus à prévoir. |
 | V8 | Création directe d'une facture déjà `validated` | **Aucune en production** : le seul `INSERT INTO invoices` de production (`invoices.rs:860`) ne pose pas de statut (`draft` par défaut) ; les autres sont des tests (`pre_upgrade_backup/tests.rs:274`, `journal_entries.rs:4997`). |
 | V9 | Restauration d'une sauvegarde et import d'installation | Recopient les tables ensemble : **angle mort assumé** (inventaire des écritures, n° 3). |
@@ -155,7 +156,8 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
   calcule **par une seule requête groupée** sur les identifiants de la page (`GROUP BY contact_id`, au plus **100** lignes,
   borne de `LIMITE_MAX`, `services/carnet.rs:30`), la **fiche**, la **création**, la **modification** et l'**archivage**
   (`contact_response_with_label` sert aussi `routes/contacts.rs:840`) par une requête simple : l'archivage rend donc le
-  décompte, comme la fiche. Un ajout de champ à la réponse est une release `c` (§ *Versions de l'API*). **Aucune colonne ne s'ajoute à `contacts`** : ni
+  décompte, comme la fiche. **La requête groupée porte le même filtre `i.company_id = ?` que le décompte simple** (le schéma
+  permet le même `contact_id` dans deux sociétés, `20260416000001_invoices.sql:31-32`) : mutation M4c. Un ajout de champ à la réponse est une release `c` (§ *Versions de l'API*). **Aucune colonne ne s'ajoute à `contacts`** : ni
   `Contact`, ni `COLUMNS`, ni la projection exhaustive du MCP (`mcp/outils/contacts.rs:151-178`) ne bougent.
 - **D6 — L'écran : case grisée, phrase sous la case, pas de bulle.** Quand le contact édité est client et que
   `clientInvoiceCount > 0`, la case est `disabled` (cochée) et une phrase s'affiche **sous elle**, rattachée par
@@ -175,8 +177,9 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
   seul l'audit garde `before/after`). **Cette story ne change pas ce comportement** (décision de Guy du 2026-12-14,
   point 3) : conséquence, un client d'API qui modifie un contact **à factures émises** sans renvoyer `isClient: true`
   recevra le refus de D4. C'est une **conséquence constatée**, non un comportement approuvé : le guide de l'API le dit
-  (AC 15) comme un piège à connaître, et **l'orchestrateur ouvre une issue P3 à part** (« le `PUT /contacts/{id}` efface
-  en silence les champs omis », après recherche de doublon), hors de cette story.
+  (AC 15) comme un piège à connaître, et il est suivi par **#2106 (P3), déjà ouverte** (« API : un PUT de contact sans
+  isClient ou isSupplier retire le rôle en silence » ; son titre couvre aussi `isSupplier`, que la 72-6 ne garde pas),
+  hors de cette story.
   Classement de la release : `c`, **avec ⚠️ en tête des notes** (précédent de la v0.20.1, `docs/api-external.md:86`).
 - **D9 — Concurrence : angle mort assumé.** Le décompte lit sans verrouiller les factures ; une facture validée **à
   l'instant** où un autre utilisateur décoche la case peut passer (instantané `REPEATABLE READ` de la transaction de
@@ -198,18 +201,39 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     contact_id, user_id) -> Result<bool, DbError>` (neuve, dans `repositories/contacts.rs`, à côté de `update` : tout ce
     qui écrit `is_client` vit dans ce fichier). Elle prend une **transaction**, jamais le pool : la pose ne peut pas
     survivre à un refus de la validation.
-  - **Quand.** Juste après l'`UPDATE invoices … 'validated'` (étape 8) et **avant** l'audit `invoice.validated` (étape 9) :
-    tous les refus de la validation (numéro, exercice, comptes, lignes, version) sont **déjà passés** ; un refus plus tôt
-    ne laisse rien derrière lui. Rien n'est écrit si la validation échoue.
-  - **Quoi.** `SELECT … FROM contacts WHERE id = ? AND company_id = ? FOR UPDATE` (la société de la facture : le schéma
-    n'a pas de clé étrangère composite, `20260416000001_invoices.sql:31-32`). Contact absent de cette société : rien
-    (`Ok(false)`). `is_client` déjà vrai : rien (`Ok(false)`, **ni version ni audit**). Sinon `UPDATE contacts SET
-    is_client = TRUE, version = version + 1 WHERE id = ? AND company_id = ?`, puis audit ; `Ok(true)`. **Aucun filtre
-    `active`** : le contact archivé qui reçoit une facture est un client de l'histoire (la facture existe, le rôle suit).
+  - **Quand.** Juste après l'`UPDATE invoices … 'validated'` (étape 8) et **avant** l'audit `invoice.validated` (étape 9).
+    **Ce n'est pas la position qui protège** : tout se passe dans une seule transaction (`pool.begin()`, `invoices.rs:2237`)
+    et chaque erreur du bloc finit par `tx.rollback()` (`:2698-2702`) ; une pose placée plus tôt serait donc **annulée
+    aussi** par un refus ultérieur (`invoiceTotalZero`, `ConfigurationRequired`). La position ne change que **la durée
+    du verrou de ligne du contact** (le plus court possible : après tous les refus) et **l'ordre des lignes d'audit**
+    (`contact.updated` d'abord, `invoice.validated` ensuite : AC 17). Rien n'est écrit si la validation échoue, grâce au
+    rollback. Voir M15 et M16, déclarées équivalentes pour ce qui est du résultat observable.
+  - **Quoi.** Lecture **sans verrou** : `SELECT … FROM contacts WHERE id = ? AND company_id = ?` (la société de la
+    facture : le schéma n'a pas de clé étrangère composite, `20260416000001_invoices.sql:31-32`). Contact absent de cette
+    société : rien (`Ok(false)`) ; **branche défensive, inatteignable par la route** : l'étape 6 de `validate_invoice`
+    (`invoices.rs:2534-2547`, `SELECT name FROM contacts WHERE id = ? AND company_id = ?`, `ok_or_else(… NotFound)`)
+    refuse avant, en 404 ; elle se teste **directement** sur la fonction (AC 18). `is_client` déjà vrai : rien
+    (`Ok(false)`, **ni version ni audit**, et **aucun verrou pris**). Sinon `UPDATE contacts SET is_client = TRUE,
+    version = version + 1 WHERE id = ? AND company_id = ? AND is_client = FALSE` ; **seulement si `rows_affected = 1`**,
+    l'audit s'écrit (la lecture « avant » sert à lui seul) et la fonction rend `Ok(true)` ; si `rows_affected = 0`
+    (quelqu'un a coché entre-temps) : `Ok(false)`. *Motif : un `FOR UPDATE` pris même quand le rôle est déjà posé
+    sérialiserait toutes les validations d'un contact et bloquerait ses modifications sans rien écrire ; il ne fermait pas
+    non plus D9. L'`UPDATE` conditionnel ne verrouille que lorsqu'il écrit.* **Aucun filtre `active`** : le contact
+    archivé qui reçoit une facture est un client de l'histoire (la facture existe, le rôle suit). **Il n'est atteignable
+    que par un brouillon antérieur à l'archivage** (la création et la modification d'une facture refusent un contact
+    archivé, `routes/invoices.rs:695` ; `contacts::archive` ne regarde pas les brouillons) : le rôle s'y pose quand même
+    (sans lui, un contact archivé qui a une facture émise resterait non client), et comme un contact archivé ne se
+    modifie pas (`update` le refuse), le rôle ne gêne rien.
   - **Audit.** Une ligne `contact.updated` (entité `contact`, id du contact, auteur : l'utilisateur de la validation)
     dont les détails reprennent le format du dépôt, `{ before, after }` par `contact_snapshot_json`, plus
     `cause: "invoice.validated"` et `invoiceId`. Elle s'écrit dans la **même transaction** que l'audit
-    `invoice.validated`.
+    `invoice.validated`. **Seul ce détail (`cause`) distingue une pose automatique d'une saisie à la main** : l'écran du
+    journal d'audit donne le même libellé aux deux (`audit_labels.rs:115`) ; aucun code d'événement neuf (aucune garde de
+    vocabulaire ne bouge).
+  - **Un formulaire de contact ouvert pendant la validation.** La pose fait `version + 1` : un utilisateur qui avait
+    ouvert la fiche du contact avant la validation et l'enregistre ensuite reçoit `409 OPTIMISTIC_LOCK_CONFLICT`
+    (`repositories/contacts.rs:535-563`), alors que rien ne concerne ce qu'il modifiait. C'est acceptable (la mise à jour
+    est correcte et le dialogue de conflit existe) ; **écrit au manuel** (règle 9 : rechargez la fiche, ou recochez).
   - **Ce que la route rend.** `ValidatedInvoice` porte `client_role_added: bool` ; `InvoiceResponse` reçoit
     `contactMarkedClient: Option<bool>` (complément `with_contact_marked_client`, comme les `with_*` de la fiche
     `routes/invoices.rs:784-790`) : **présent** (`true` ou `false`) dans la réponse de `POST /invoices/{id}/validate`,
@@ -220,9 +244,13 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     l'écran qui le dit » ; la trace durable est l'audit.
   - **Jamais retiré.** Ni la dévalidation, ni la suppression d'un brouillon, ni l'annulation par un avoir ne retirent le
     rôle (AC 21). Seul un utilisateur le décoche, et seulement s'il n'a plus de facture émise (D1).
-  - **Ordre des verrous.** `validate_invoice` tient la facture (`FOR UPDATE`) puis prend le contact ; `contacts::update`
-    prend le contact (verrou de ligne de l'`UPDATE`) et **lit** le décompte des factures sans verrou : aucun cycle. La
-    validation est déjà rejouée sur interblocage (`retry_on_deadlock`, `routes/invoices.rs:1009`).
+  - **Ordre des verrous.** `validate_invoice` tient la facture (`FOR UPDATE`) puis, **seulement s'il faut écrire**, le
+    contact (verrou de ligne de l'`UPDATE`) ; `contacts::update` prend le contact (verrou de ligne de l'`UPDATE`) et
+    **lit** le décompte des factures sans verrou : aucun cycle. La validation est déjà rejouée sur interblocage
+    (`retry_on_deadlock`, `routes/invoices.rs:1009`). Une pose bloquée par un `UPDATE` concurrent attend simplement.
+    **Angle mort assumé** : sous `innodb_snapshot_isolation = ON`, une écriture ou une lecture verrouillante d'une ligne
+    modifiée depuis la vue rendrait l'erreur 1020, ni rejouée ni traduite (doc-comment de `bank_accounts.rs:1198-1215`) ;
+    **sans effet sous MariaDB 10.11**, version de production.
   - **Ce que la règle ne fait pas.** Elle ne corrige pas d'office les contacts existants (décision de Guy) : un contact
     non client qui a déjà des factures émises le reste jusqu'à la validation de sa **prochaine** facture ; on peut aussi
     le cocher à la main (D2). Elle ne bloque jamais une validation : elle pose un rôle, elle ne refuse rien.
@@ -246,9 +274,14 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
    `contacts(id)` seul, `20260416000001_invoices.sql:31-32`) ; une facture `cancelled` **sans** avoir `issued` (donnée
    restaurée ou ancienne : même définition que la chronologie, `CHRONOLOGY_INVOICE_SQL`). Un contact qui n'a que des
    brouillons se décoche (`Ok`, `is_client = false`, `version + 1`). Le décompte lit la société de `before.company_id`.
-3. **Dévalidation.** Après `unvalidate` de sa seule facture validée, le même contact se décoche. *(Une facture payée,
-   envoyée par e-mail, rappelée, annulée par un avoir ou d'un exercice clos ne se dévalide pas : son contact ne redevient
-   jamais décochable ; c'est ce que dit le manuel, règle 4.)*
+3. **Dévalidation.** Après `unvalidate` de sa seule facture validée, le même contact se décoche. *(Trois motifs de refus
+   de `unvalidate` sont **définitifs** : facture créditée par un avoir, envoyée par e-mail depuis Kesh, ou avec un
+   historique de rappels ; l'écriture contre-passée et l'exercice clôturé le sont en pratique (le manuel renvoie à
+   l'avoir). Le contact d'une telle facture reste client. Les autres **se lèvent** : règlement à annuler, rapprochement
+   à annuler, exercice postérieur clos à rouvrir, période verrouillée à reculer ; la facture se dévalide alors et le
+   contact devient décochable ; c'est ce que dit le manuel, règle 4. Le lettrage, lui, n'est pas atteignable par la
+   dévalidation : une facture lettrée a un règlement ou un avoir, refusés avant. Causes relues au doc-comment
+   d'`unvalidate`, `invoices.rs:1635-1648`, et au tableau `keshrefus` de `facturation.tex:1175-1210`.)*
 4. **La décoche seule (D2).** Un contact `is_client = false` ayant des factures émises : `update` avec
    `is_client = false` et un autre champ changé (téléphone) réussit ; `update` avec `is_client = true` réussit. Un contact
    `is_client = true` à factures dont on change le téléphone en gardant `is_client = true` réussit.
@@ -264,13 +297,14 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
 7. **Le `PUT` qui omet `isClient` (D8) : ce que fait le code, sans l'approuver.** Le même contact, `PUT` sans
    `isClient` : le champ omis est lu `false`, donc `409 CONTACT_CLIENT_HAS_INVOICES`. Un contact client **sans** facture
    émise, `PUT` sans `isClient` : `200`, `isClient: false` — le comportement actuel du champ omis, que cette story ne
-   modifie pas ; le test le **constate** et porte en commentaire la référence de l'issue P3 ouverte à part, pour qu'on le
+   modifie pas ; le test le **constate** et porte en commentaire la référence **`#2106`** (commentaire du test), pour qu'on le
    retire quand elle sera traitée.
 8. **Le décompte dans les réponses (D5).** `GET /contacts` (liste de deux contacts : l'un à 2 factures émises, l'autre
    à un brouillon seul) rend `clientInvoiceCount: 2` et `0` ; `GET /contacts/{id}`, `POST`, `PUT` et **l'archivage**
    (`POST /contacts/{id}/archive`) le rendent aussi ; le **dépôt** a un test de `count_issued_by_contacts` (N
    identifiants, **une** requête, une `HashMap` : les contacts sans facture émise y valent `0`) ; la liste n'appelle que
-   cette fonction groupée (M10, tuée par lecture). Une réponse de `imported_supplier_invoices` (candidats) n'a pas le
+   cette fonction groupée (M10, tuée par lecture) ; **la facture d'une autre société portant le même `contact_id`**, insérée
+   en SQL brut, ne compte pas dans la requête groupée (M4c). Une réponse de `imported_supplier_invoices` (candidats) n'a pas le
    champ.
 9. **API externe.** Une clé `read-write` obtient le même `409` ; le même corps (la route est la même). Une clé `read`
    garde son `403` d'avant (le refus de la 72-6 n'est atteint qu'après les droits).
@@ -291,39 +325,9 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     avec, pour texte, le **message du serveur** (« Ce contact a des factures émises : il reste client. »), le reste de la
     saisie est conservé, la liste est rechargée. Le `409 OPTIMISTIC_LOCK_CONFLICT` garde son dialogue.
 
-**Validation d'une facture (D11, variante A)**
-
-17. **Le rôle se pose (`kesh-db`).** Un contact `is_client = false` (fournisseur seul) et un brouillon de facture :
-    `validate_invoice` réussit ; le contact lu ensuite est `is_client = true`, `version + 1` ;
-    `ValidatedInvoice.client_role_added == true` ; l'audit porte **une** ligne `contact.updated` (entité `contact`, id du
-    contact, auteur : l'utilisateur de la validation, **même transaction** que `invoice.validated`) dont les détails
-    sont `before.isClient = false`, `after.isClient = true`, `cause = "invoice.validated"`, `invoiceId` ; la ligne
-    `invoice.validated` existante est inchangée.
-18. **Rien à poser.** Contact **déjà client** : `client_role_added == false`, `version` du contact **inchangée**, **aucune**
-    ligne `contact.updated` ajoutée. Contact **d'une autre société** (facture de la société A visant, en SQL brut dans le
-    test, le contact de la société B) : le contact de B n'est **pas** touché (`is_client`, `version`, audit), la
-    validation réussit, `client_role_added == false`. Contact **archivé** non client : le rôle est posé (D11).
-19. **Atomicité.** Une validation **refusée** (facture dont toutes les lignes sont à zéro : `invoiceTotalZero` ; et
-    configuration manquante : `ConfigurationRequired`) laisse le contact non client, `version` inchangée, aucune ligne
-    `contact.updated` ; une validation réussie puis une seconde validation d'une autre facture du même contact :
-    `client_role_added == false` la seconde fois, `version` du contact inchangée.
-20. **Route et API externe (`kesh-api`).** `POST /api/v1/invoices/{id}/validate` d'un brouillon d'un contact non client :
-    `200`, `contactMarkedClient: true` ; d'un brouillon d'un contact client : `contactMarkedClient: false` ; les autres
-    réponses de facture (`GET`, `PUT`, `POST`, `unvalidate`, règlements) **n'ont pas** le champ. Ensuite
-    `GET /contacts/{id}` rend `isClient: true`, `clientInvoiceCount: 1`, et le `PUT` qui le décoche rend `409` (chaîne
-    complète). Une clé `read-write` obtient la même réponse, la même pose et la même ligne d'audit (auteur : la clé,
-    comme à `invoice.validated`) ; une clé `read` garde son `403`.
-21. **Le rôle n'est jamais retiré.** Après `unvalidate` de cette facture, le contact **reste** `is_client = true`, sa
-    `version` est inchangée, aucune ligne `contact.updated` n'est ajoutée ; après sa suppression comme brouillon, de
-    même ; après l'annulation par un avoir d'une autre facture du contact, de même.
-22. **L'écran dit la pose (`frontend/invoices`).** Quand la réponse de la validation porte `contactMarkedClient: true`,
-    la page de la facture affiche la notification « Le contact de cette facture n'était pas client : Kesh lui a donné le
-    rôle « Client ». » (`invoice-validate-contact-marked-client`) **en plus** de « Facture validée — { $invoiceNumber } » ;
-    avec `false` ou sans le champ, **aucune** seconde notification. Quatre locales, repli compris.
-
 **Manuel et documentation**
 
-14. **Le manuel écrit chaque règle (tâche « manuel »).** Les dix règles de la section *Manuel* ci-dessous figurent
+14. **Le manuel écrit chaque règle (tâche « manuel »).** Les dix règles (et la 9 bis) de la section *Manuel* ci-dessous figurent
     au chapitre `carnet-d-adresses.tex` et, pour la question qu'un utilisateur se pose, à la FAQ ; **le chapitre décrit
     d'abord les cases « Client » et « Fournisseur »** (il ne les décrit pas aujourd'hui : sa liste des champs,
     `carnet-d-adresses.tex:14-24`, n'en dit rien). La phrase de la pose du rôle figure aussi à `facturation.tex`
@@ -339,6 +343,45 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     `grep -rn "is_client" crates/kesh-db/migrations crates/kesh-db/src/backfill.rs` n'apporte rien de neuf ; un contact
     décoché avant la 72-6, avec des factures, reste non client après la montée de version tant qu'on ne lui valide pas
     une nouvelle facture (test du dépôt sur ce contact, AC 4 ; M14 tuée par lecture).
+
+**Validation d'une facture (D11, variante A)**
+
+17. **Le rôle se pose (`kesh-db`).** Un contact `is_client = false` (fournisseur seul) et un brouillon de facture :
+    `validate_invoice` réussit ; le contact lu ensuite est `is_client = true`, `version + 1` ;
+    `ValidatedInvoice.client_role_added == true` ; l'audit porte **une** ligne `contact.updated` (entité `contact`, id du
+    contact, auteur : l'utilisateur de la validation, **même transaction** que `invoice.validated`) dont les détails
+    sont `before.isClient = false`, `after.isClient = true`, `cause = "invoice.validated"`, `invoiceId` ; la ligne
+    `invoice.validated` existante est inchangée. **Ordre** : la ligne `contact.updated` a un `id` **inférieur** à celle de
+    `invoice.validated` (M16b).
+18. **Rien à poser.** Contact **déjà client** : `client_role_added == false`, `version` du contact **inchangée**, **aucune**
+    ligne `contact.updated` ajoutée. Contact **d'une autre société** (facture de la société A visant, en SQL brut dans le
+    test, le contact de la société B) : **`validate_invoice` rend `NotFound` (404)** à l'étape 6
+    (`invoices.rs:2534-2547`), **aucune pose** : le contact de B est intact (`is_client`, `version`, audit) et rien n'est
+    écrit. La branche `Ok(false)` de `contacts::ensure_client_in_tx` pour un contact d'une autre société est
+    **défensive, inatteignable par la route** ; elle se teste **directement** (appel de la fonction, dans une
+    transaction, avec le `company_id` de A et le `contact_id` de B : `Ok(false)`, B non touché ; tue M19). Contact
+    **archivé** non client : le rôle est posé (D11) ; le test archive le contact **après** la création du brouillon
+    (seul un brouillon antérieur à l'archivage atteint ce cas).
+19. **Atomicité.** Une validation **refusée** (facture dont toutes les lignes sont à zéro : `invoiceTotalZero` ; et
+    configuration manquante : `ConfigurationRequired`) laisse le contact non client, `version` inchangée, aucune ligne
+    `contact.updated` (**le rollback annule la pose quelle que soit sa position** : M15 est équivalente, voir § Mutations) ;
+    une validation réussie puis une seconde validation d'une autre facture du même contact :
+    `client_role_added == false` la seconde fois, `version` du contact inchangée.
+20. **Route et API externe (`kesh-api`).** `POST /api/v1/invoices/{id}/validate` d'un brouillon d'un contact non client :
+    `200`, `contactMarkedClient: true` ; d'un brouillon d'un contact client : `contactMarkedClient: false` ; les autres
+    réponses de facture (`GET`, `PUT`, `POST`, `unvalidate`, règlements) **n'ont pas** le champ. Ensuite
+    `GET /contacts/{id}` rend `isClient: true`, `clientInvoiceCount: 1`, et le `PUT` qui le décoche rend `409` (chaîne
+    complète). Une clé `read-write` obtient la même réponse, la même pose et la même ligne d'audit (auteur : la clé,
+    comme à `invoice.validated`) ; une clé `read` garde son `403`.
+21. **Le rôle n'est jamais retiré.** Après `unvalidate` de cette facture, le contact **reste** `is_client = true`, sa
+    `version` est inchangée, aucune ligne `contact.updated` n'est ajoutée ; après sa suppression comme brouillon, de
+    même ; après l'annulation par un avoir d'une autre facture du contact, de même.
+22. **L'écran dit la pose (`frontend/invoices`).** Quand la réponse de la validation porte `contactMarkedClient: true`,
+    la page de la facture affiche, par **`notifyInfo`** (notification d'information, non `notifyWarning`, **4 000 ms**, la
+    durée des notifications de succès, `frontend/src/lib/shared/utils/notify.ts:22`, contre 6 000 ms pour une erreur,
+    `:25`), la notification « Le contact de cette facture n'était pas client : Kesh lui a donné le
+    rôle « Client ». » (`invoice-validate-contact-marked-client`) **en plus** de « Facture validée — { $invoiceNumber } » ;
+    avec `false` ou sans le champ, **aucune** seconde notification. Quatre locales, repli compris.
 
 ## Tâches
 
@@ -391,13 +434,17 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     **crée à la main des contacts et des factures inventés**.
 - [ ] **Tâche 5 — Tests** (AC: 1-13, 17-22), tous **vus rouges** avant le correctif (§ Mutations)
   - [ ] 5.1 `kesh-db` : tests `#[sqlx::test]` du dépôt (AC 1-5, 17-19, 21), dont le contact décoché d'avant (AC 4, 16), l'insertion en SQL
-    brut d'une facture d'une autre société portant le `contact_id` d'un contact de A (AC 2, 18), et `count_issued_by_contacts` (AC 8).
+    brut d'une facture d'une autre société portant le `contact_id` d'un contact de A (AC 2, 8), le **test direct** de
+    `contacts::ensure_client_in_tx` sur le contact d'une autre société (AC 18, M19) et `count_issued_by_contacts` (AC 8).
   - [ ] 5.2 `kesh-api` : `crates/kesh-api/tests/contacts_client_reste_client_e2e.rs` (AC 6-10, 20) ; test unitaire du bras d'`errors.rs`.
   - [ ] 5.3 `frontend` : `contacts-page.test.ts` (AC 11-13), `invoice-validate-page.test.ts` (AC 22) ; **E2E Playwright** : un parcours
     « valider une facture d'un fournisseur seul, puis voir sa case Client grisée » et un parcours « décocher un client à factures »
     (dernier commit de code, suite complète en local, `docs/testing.md`).
 - [ ] **Tâche 6 — Manuel** (AC: 14, 15) — voir § *Manuel*. **D'abord** décrire les cases « Client » et « Fournisseur » à la liste des champs
   de `carnet-d-adresses.tex` (`:14-24`, qui n'en dit rien), **puis** les dix règles ; la pose du rôle aussi à `facturation.tex`.
+- [ ] **Tâche 6 bis — Guide de l'API `docs/api-external.md`** (AC: 15) : le ⚠️ en tête du 409 `CONTACT_CLIENT_HAS_INVOICES` et de
+  l'omission de `isClient`, sur le modèle de `:86` ; la ligne des contacts (`:237`, champ `clientInvoiceCount`) ; le § de
+  `POST /invoices/{id}/validate` (`:758` : la pose du rôle par la validation et le champ `contactMarkedClient`).
 - [ ] **Tâche 7 — Notes de version** (AC: 15) : § *Notes de version* ci-dessous, avec leur ⚠️ en tête, pour le CHANGELOG assemblé à l'intégration.
 - [ ] **Tâche 8 — Propagation** : grep de la **valeur** `is_client|isClient` sur le dépôt après le patch (code, fiches, i18n des quatre
   locales, fallbacks Svelte, manuels, `docs/api-external.md`, MCP) ; aucun site écrivant le rôle hors de ceux de l'inventaire
@@ -417,6 +464,7 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
 | M3 | `status IN ('draft','validated','cancelled')` ou aucun filtre de statut | AC 2 (le brouillon ne compte pas) |
 | M4 | Retirer le filtre `contact_id` du décompte | AC 2 (la facture d'un autre contact) |
 | M4b | Retirer le filtre `company_id` du décompte | AC 2 (la facture d'**une autre société portant le même `contact_id`**, insérée en SQL brut) |
+| M4c | Retirer le filtre `company_id` de la requête **groupée** (`count_issued_by_contacts`) | AC 8 (la facture, en SQL brut, d'une autre société portant le même `contact_id` ne compte pas) |
 | M5 | Garde sans `before.is_client` (refuser tout `is_client = false`) | AC 4 (contact non client à factures) |
 | M6 | Garde avant le test de version (ordre des refus inversé) | AC 5 |
 | M7 | Garde placée **avant** `is_no_op_change` | **Équivalente, déclarée.** La garde est `before.is_client && !changes.is_client` ; un changement nul a `changes.is_client == before.is_client`, donc elle ne se déclenche jamais, quel que soit l'ordre : aucun test ne peut la distinguer, et « sans décompte lu » n'est pas observable. Aucun AC ne la couvre. |
@@ -427,11 +475,13 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
 | M12 | Écran : lire la case dans le DOM au lieu de `formIsClient` (case grisée envoie `false`) | AC 12 |
 | M13 | Écran : traiter le `409` dans le `else` générique | AC 13 |
 | M14 | Écrire `is_client` en base à la montée (correction d'office) | **Tuée par lecture** (un rattrapage dans `backfill.rs` ou au démarrage ne change pas le nombre de migrations, et `#[sqlx::test]` ne l'exécute pas) : AC 16, `grep -rn "is_client" crates/kesh-db/migrations crates/kesh-db/src/backfill.rs` et `git diff` n'y trouvent aucune écriture, relevés cités au Dev Agent Record ; le contact décoché d'avant est gardé par AC 4. |
-| M15 | `ensure_client_in_tx` appelée **avant** les refus de `validate_invoice` (par exemple juste après le verrou de l'étape 1) | AC 19 (validation refusée : le contact reste non client) |
-| M16 | Rôle posé sans audit, ou sans `version + 1`, ou audit hors de la transaction | AC 17 |
+| M15 | `ensure_client_in_tx` appelée **avant** les refus de `validate_invoice` (par exemple juste après le verrou de l'étape 1) | **Équivalente quant au résultat observable, déclarée.** Tout est dans une seule transaction et chaque erreur finit par `tx.rollback()` (`invoices.rs:2237`, `:2698-2702`) : un refus ultérieur annule aussi la pose, le contact reste non client, `version` inchangée, aucune ligne d'audit. L'AC 19 passe avec la mutation. La position ne joue que sur la durée du verrou du contact (non observable par un test) ; l'**ordre** des audits est gardé par l'AC 17 (voir M16b). |
+| M16 | Rôle posé sans audit, ou sans `version + 1` | AC 17 |
+| M16b | Pose et audit `contact.updated` placés **après** l'audit `invoice.validated` | AC 17 (assertion d'ordre : `id` de `contact.updated` < `id` de `invoice.validated`) |
+| M16c | Audit écrit **hors de la transaction** (par le pool) | **Équivalente, déclarée** : après l'étape 8 il ne reste aucun refus possible, donc rien ne distingue l'audit par le pool de l'audit par `tx` dans un test ; **tuée par lecture** (la signature de `audit_log::insert_in_tx` prend la transaction ; relevé cité au Dev Agent Record). |
 | M17 | Rôle posé à **chaque** validation (sans tester `is_client`) : version et audit à chaque fois | AC 18, 19 (contact déjà client : version inchangée, aucune ligne) |
 | M18 | La dévalidation, la suppression ou l'avoir retire le rôle | AC 21 |
-| M19 | Pose sans filtre `company_id` (contact d'une autre société touché) | AC 18 (SQL brut) |
+| M19 | Pose sans filtre `company_id` (contact d'une autre société touché) | AC 18 (**test direct** de `contacts::ensure_client_in_tx` en SQL brut : `company_id` de A, `contact_id` de B ; passer par `validate_invoice` est impossible, l'étape 6 refuse d'abord en 404) |
 | M20 | Pose par le pool, hors transaction | **Tuée par lecture** : `ensure_client_in_tx` prend `&mut Transaction`, le compilateur interdit le pool ; relevé de la signature cité au Dev Agent Record. |
 | M21 | Route : omettre `contactMarkedClient`, ou le poser hors de la réponse de validation | AC 20 |
 | M22 | Écran : seconde notification affichée quand `contactMarkedClient` est `false` ou absent, ou jamais | AC 22 |
@@ -460,10 +510,18 @@ chaque case veut dire, qu'elles sont indépendantes (un contact peut être les d
    reste client. ») ; le nombre figure sous la case (« Ce contact a 3 factures émises : il reste client. », « Ce contact
    a 1 facture émise : il reste client. »).
 4. **Comment redevenir décochable** : seule la **dévalidation de toutes** les factures comptées rend la case décochable
-   (supprimer des brouillons n'y change rien ; les factures validées ne se suppriment pas). **Une facture payée, envoyée
-   par e-mail, rappelée, rapprochée d'une transaction bancaire, annulée par un avoir ou d'un exercice clos ne se dévalide
-   pas** : le contact d'une telle facture **reste client pour toujours**. Renvoi à « Dévalider une facture »
-   (`facturation.tex`, `\ref{sec:suppression-facture}`) ; même phrase dans la FAQ.
+   (supprimer des brouillons n'y change rien ; les factures validées ne se suppriment pas). Deux familles, selon le
+   tableau des refus de « Dévalider une facture » (`facturation.tex:1175-1210`) :
+   - **définitifs** : une facture **créditée par un avoir**, **envoyée par e-mail depuis Kesh** ou **avec un historique de
+     rappels** ne se dévalide jamais, et une écriture **contre-passée** ou d'un **exercice clôturé** (le manuel renvoie à
+     l'avoir) non plus : le contact de cette facture **reste client** ;
+   - **qui se lèvent** : une facture **réglée** (annulez d'abord le règlement), une écriture **rapprochée** (annulez
+     d'abord le rapprochement), un **exercice postérieur clôturé** (un administrateur rouvre les exercices) ou une écriture
+     en **période verrouillée** (un administrateur recule le verrou) : on lève l'empêchement, on dévalide, et le contact
+     devient décochable.
+   Le lettrage n'entre pas ici : une facture lettrée a un règlement ou un avoir, refusés avant. **Ne jamais écrire
+   « pour toujours » sans cette distinction.** Renvoi à « Dévalider une facture » (`facturation.tex`,
+   `\ref{sec:suppression-facture}`) ; même distinction dans la FAQ.
 5. **Un fournisseur n'est pas concerné** : la case « Fournisseur » se décoche librement ; un contact peut être client
    **et** fournisseur.
 6. **Rien n'est corrigé d'office** : un contact décoché avant cette version, qui a des factures, reste tel quel — il
@@ -476,12 +534,18 @@ chaque case veut dire, qu'elles sont indépendantes (un contact peut être les d
    d'un contact qui a des factures émises est refusée (guide de l'API). *(Constat, non promesse : cette story ne change
    pas ce comportement.)*
 9. **Cas rare** : si une facture est validée à l'instant même où un autre utilisateur décoche la case, la décoche peut
-   passer ; recochez la case, ou validez la facture suivante (D9).
+   passer ; recochez la case, ou validez la facture suivante (D9). **Et** : un formulaire de contact resté ouvert pendant
+   la validation d'une de ses factures reçoit, à l'enregistrement, un « Conflit de version » (la validation a posé le
+   rôle) : rechargez la fiche, ou recochez la case, puis enregistrez de nouveau.
+9 bis. **Contact archivé** : un contact archivé depuis qu'on a préparé un brouillon de facture reçoit quand même le rôle
+   « Client » à la validation de ce brouillon (la création d'une facture refuse un contact archivé ; seul un brouillon
+   antérieur à l'archivage atteint ce cas).
 10. **Le rôle n'est jamais retiré par Kesh** : ni la dévalidation d'une facture, ni la suppression d'un brouillon, ni un
     avoir ne retirent le rôle « Client » ; seul un utilisateur le décoche, et seulement quand le contact n'a plus de
     facture émise.
 
-FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → règles 1, 2 et 4.
+FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → règles 1, 2 et 4 (avec la distinction
+définitif / se lève).
 
 ## Hors périmètre (angles morts assumés)
 
@@ -490,7 +554,7 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
 - **Le niveau de confiance** (#2103), **le blocage manuel d'un client** (Epic 105), **le compte client** (72-1, 72-2) : autres stories.
 - **Exiger `is_client` pour créer une facture** : hors décision de Guy ; non traité. (La **validation**, elle, pose le
   rôle : D11.) Un brouillon peut donc exister pour un contact non client ; le rôle se pose à sa validation.
-- **Le `PUT /contacts/{id}` qui efface en silence les champs omis** (D8) : **issue P3 à part**, ouverte par l'orchestrateur ;
+- **Le `PUT /contacts/{id}` qui efface en silence les champs omis** (D8) : **#2106 (P3), déjà ouverte** ;
   cette story n'y touche pas, et ses tests le constatent sans l'approuver (AC 7).
 - **Les contacts existants non clients à factures** : non corrigés (décision de Guy) ; ils le sont à la validation de leur
   prochaine facture (D11).
@@ -506,7 +570,7 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
    (précédent de la v0.20.1, `docs/api-external.md:86`). Pas de `b` : la v0.27.1 reste la release `c` de l'Epic 72
    (fichier d'epic : « l'Epic 72 reste une release `c` »), et le milestone v0.28.0 (Epic 105, #2103) n'est pas touché.
 3. **Variante A** (D11) : la validation d'une facture pose le rôle.
-4. **Le champ omis** ne change pas (D8) : l'orchestrateur ouvre une issue P3 à part.
+4. **Le champ omis** ne change pas (D8) : il est suivi par **#2106 (P3)**, déjà ouverte.
 
 ## Recoupements
 
@@ -524,7 +588,9 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
 - **Epic 77** (manuels en langage clair, story 77-8 « carnet d'adresses ») : le chapitre est partagé ; la story qui
   arrive la seconde reprend les règles de la § Manuel.
 - **Epic 70** (factures récurrentes, #223) : s'il valide des factures, il passe par `validate_invoice` et hérite de la pose
-  du rôle (V6) ; sa fiche le reprend.
+  du rôle (V6). **Aucune fiche de l'Epic 70 n'existe** (seule #223 porte la demande) : la règle « valider pose le rôle ;
+  `contactMarkedClient` n'a pas d'écran dans un traitement par lot » **sera rappelée dans #223** (commentaire ajouté par
+  l'orchestrateur, rien n'est écrit sur GitHub par cette fiche) et reprise au fichier d'epic quand il naîtra.
 - **Epics de Beat** : aucun fichier commun (`routes/contacts.rs`, `routes/invoices.rs`, `repositories/invoices.rs` :
   à confirmer par le message de synchronisation).
 - **Module `kesh-db`** : la story touche un repository ; **gate complet obligatoire** en cours de boucle
@@ -541,9 +607,10 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
 - **Un contact qui a des factures client reste un client.** Quand vous validez une facture pour un contact qui n'est pas
   client, Kesh lui donne le rôle « Client », le dit à l'écran et l'inscrit au journal d'audit. La case « Client » du
   carnet d'adresses est ensuite grisée, et Kesh refuse de la décocher, tant que le contact a des factures émises
-  (validées, payées ou non, ou annulées par un avoir) ; les brouillons ne comptent pas. Une facture payée, envoyée,
-  rappelée, annulée par un avoir ou d'un exercice clos ne se dévalide pas : son contact reste client. Les contacts
-  décochés avant cette version ne sont pas modifiés ; le rôle n'est jamais retiré automatiquement.
+  (validées, payées ou non, ou annulées par un avoir) ; les brouillons ne comptent pas. Une facture créditée par un
+  avoir, envoyée par e-mail depuis Kesh ou rappelée ne se dévalide jamais (son contact reste client) ; un règlement, un
+  rapprochement, un exercice postérieur clôturé ou une période verrouillée se lèvent, et la facture se dévalide alors.
+  Les contacts décochés avant cette version ne sont pas modifiés ; le rôle n'est jamais retiré automatiquement.
 - **API** : les réponses du carnet portent un champ `clientInvoiceCount` (nombre de factures émises), et la réponse de la
   validation d'une facture un champ `contactMarkedClient`. Aucune migration.
 
@@ -614,7 +681,7 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
 - 2026-12-14 — **Décisions de Guy du 2026-12-14** (elles font foi, voir § Les décisions de Guy du 2026-12-14) : (1) variante A
   — valider une facture pose le rôle « client », même transaction, audit, phrase à l'écran, jamais retiré, pas de correction
   d'office ; (2) une facture annulée par un avoir compte (« n factures émises ») ; (3) release `c` avec ⚠️ en tête des
-  notes (précédent v0.20.1), champ omis inchangé, issue P3 à part ouverte par l'orchestrateur.
+  notes (précédent v0.20.1), champ omis inchangé, suivi par #2106 (P3, déjà ouverte).
   **La variante A est un contenu neuf décidé en cours de boucle : elle ouvre une boucle de validation neuve** (CLAUDE.md,
   § Review Iteration Rule, décision de Guy du 2026-12-04), déclarée ici à l'ouverture ; **la passe suivante est une passe
   complète, sur Sonnet** (modèle différent de la passe Opus ; jamais ciblée ni Haiku). Elle ajoute D11, AC 17 à 22, les
@@ -626,6 +693,18 @@ FAQ : « Pourquoi ne puis-je pas décocher la case Client d'un contact ? » → 
   validation suivante recycle ses défauts, ou si un sixième module s'ajoute, elle se découpe (story zéro : garde et refus ;
   story suivante : la pose à la validation).
   Passes de la boucle P : P1 Opus 0/0/6/9.
+- 2026-12-14 — **Validation P2 Sonnet : 0/0/3/9** (rapport `kesh-gate-logs/s726/validation-P2.md`). Prémisses relues au code
+  avant correction, confirmées (`invoices.rs:2237`, `:2534-2547`, `:2698-2702`, `:1635-1648` ; `facturation.tex:1175-1210` ;
+  `notify.ts:22-25`). Remédiation (Opus 5.5) : M-1 AC 18 réécrit (404 à l'étape 6, aucune pose ; branche `Ok(false)`
+  défensive testée en direct, M19 tuée par ce test) ; M-2 M15 et la moitié « audit hors transaction » de M16 déclarées
+  équivalentes (rollback), motif de D11 corrigé, assertion d'ordre à l'AC 17 (M16b) ; M-3 règle 4, AC 3 et notes de
+  version distinguent définitif / se lève, avec période verrouillée, écriture contre-passée et lettrage. L-1 à L-10 en un
+  lot : #2106 citée ; tâche 6 bis (`api-external.md`) ; conflit de version et angle mort `innodb_snapshot_isolation`
+  écrits ; lecture sans verrou, `UPDATE … AND is_client = FALSE` conditionnel ; contact archivé ; type et durée du toast
+  (`notifyInfo`, 4 000 ms) ; `cause` seule trace de l'audit ; requête groupée filtrée par société (M4c) ; bloc des AC 14
+  à 16 déplacé avant celui des AC 17 à 22, sans renumérotation ; règle de l'Epic 70 à rappeler dans #223 (commentaire
+  ajouté par l'orchestrateur). **Passe suivante : complète, sur Opus** (modèle différent de la passe Sonnet).
+  Passes de la boucle P : P1 Opus 0/0/6/9, P2 Sonnet 0/0/3/9.
 
 ## Dev Agent Record
 
