@@ -10,7 +10,7 @@
  * Le nom n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape. Sonde positive à chaque absence.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 
 vi.mock('$app/state', () => ({
@@ -18,14 +18,6 @@ vi.mock('$app/state', () => ({
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string) => fallback,
-}));
-const roleState = { role: 'Comptable' };
-vi.mock('$lib/app/stores/auth.svelte', () => ({
-	authState: {
-		get currentUser() {
-			return { role: roleState.role, username: 'u', userId: '1' };
-		},
-	},
 }));
 const getMock = vi.fn();
 vi.mock('$lib/features/invoices/invoices.api', () => ({
@@ -41,9 +33,6 @@ function invoice(status: string) {
 	return { id: 7, status, version: 1 };
 }
 
-beforeEach(() => {
-	roleState.role = 'Comptable';
-});
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
@@ -74,16 +63,12 @@ describe('page de modification d’une facture client (64-1)', () => {
 		expect('Cette facture est validée : elle ne se modifie plus.').toMatch(/ne se modifie plus/);
 	});
 
-	it.each(['Comptable', 'Admin'])(
-		'AC5 — brouillon en %s : le formulaire, pas d’avis (non-régression)',
-		async (role) => {
-			roleState.role = role;
-			getMock.mockResolvedValue(invoice('draft'));
-			const r = render(Page);
-			await r.findByTestId('invoice-form-stub');
-			expect(r.queryByTestId('invoice-edit-not-draft')).toBeNull();
-		},
-	);
+	it('AC5 — brouillon : le formulaire, pas d’avis (non-régression ; le rôle est hors sujet, `+page.ts` le garde)', async () => {
+		getMock.mockResolvedValue(invoice('draft'));
+		const r = render(Page);
+		await r.findByTestId('invoice-form-stub');
+		expect(r.queryByTestId('invoice-edit-not-draft')).toBeNull();
+	});
 
 	it('AC5 — une erreur de chargement garde son message', async () => {
 		getMock.mockRejectedValue({ code: 'NOT_FOUND', status: 404, message: 'Facture introuvable' });
