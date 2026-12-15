@@ -324,8 +324,12 @@ const PREFIXES = [
  * (`supplier-invoices-show-cancelled`, `-filter-status`, `-filter-show-all`) et trois neuves
  * (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
  * L'historique plus haut, qui nomme `-filter-status` et `-filter-show-all`, ne se réécrit pas.
+ * Story 98-8 (#2061, #2062) : **533 → 534**, relevé par la garde (`expected 534 to be 533`) —
+ * `payment-batches-view-aria`.
+ * Fusion de l'Epic 100 dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 531, la 98-4 (+2) déjà
+ * contenue des deux côtés : 533 + 1 (98-8) = **534**, confirmé par la garde.
  */
-const CLES_RELEVEES = 533;
+const CLES_RELEVEES = 534;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

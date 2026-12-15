@@ -138,6 +138,32 @@ pub async fn insert_in_tx(
     Ok(entry)
 }
 
+/// Dit si l'utilisateur `user_id` a déjà une entrée `action` écrite dans les
+/// `window_secs` dernières secondes (Story 2067a, M1 de la revue P2).
+///
+/// Sert à borner une écriture d'audit qu'un titulaire de compte peut provoquer à
+/// volonté (la connexion marquée) : le journal est append-only, il ne doit pas
+/// grossir sans limite. La fenêtre se mesure sur `created_at` (instant UTC, session
+/// sqlx en `+00:00`) contre `NOW(3)` de la même session.
+pub async fn exists_recent_for_user(
+    pool: &MySqlPool,
+    user_id: i64,
+    action: &str,
+    window_secs: i64,
+) -> Result<bool, DbError> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM audit_log \
+         WHERE user_id = ? AND action = ? AND created_at > NOW(3) - INTERVAL ? SECOND",
+    )
+    .bind(user_id)
+    .bind(action)
+    .bind(window_secs)
+    .fetch_one(pool)
+    .await
+    .map_err(map_db_error)?;
+    Ok(n > 0)
+}
+
 /// Liste les entrées d'audit pour une entité donnée, triées du plus
 /// récent au plus ancien.
 ///

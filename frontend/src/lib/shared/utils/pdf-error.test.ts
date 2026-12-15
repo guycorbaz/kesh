@@ -8,7 +8,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const CATALOGUE: Record<string, string> = {
-	'error-invoice-too-many-lines-for-pdf': 'La facture contient ⁨{ $count }⁩ lignes.',
+	// Distinct du message du serveur, pour qu'une résolution par le catalogue se voie.
+	'error-invoice-too-many-lines-for-pdf': 'Une ligne est trop longue (catalogue).',
 	'error-invoice-pdf-gone': 'Le fichier ⁨{ $sha256 }⁩.pdf manque.',
 	'invoice-pdf-error-invoice-not-pdf-ready': 'Facture pas prête pour le PDF.',
 	'invoice-pdf-error-invoice-not-validated': 'Facture non validée.',
@@ -23,9 +24,11 @@ import { pdfErrorMessage } from './pdf-error';
 const err = (code: string, message: string) => ({ code, message, status: 400 });
 
 describe('pdfErrorMessage', () => {
-	it('« trop de lignes » : le message du serveur, avec le nombre (mutation : clé du catalogue, `{ $count }` brut)', () => {
-		const msg = pdfErrorMessage(err('INVOICE_TOO_MANY_LINES_FOR_PDF', 'La facture contient 12 lignes.'));
-		expect(msg).toBe('La facture contient 12 lignes.');
+	it('« ligne plus haute qu\'une page » : le message du serveur, sans argument, repris tel quel (mutation : clé du catalogue)', () => {
+		const neutre =
+			'Une ligne de ce document est trop longue pour tenir sur une page ; le PDF ne peut pas être produit.';
+		const msg = pdfErrorMessage(err('INVOICE_TOO_MANY_LINES_FOR_PDF', neutre));
+		expect(msg).toBe(neutre);
 	});
 
 	it('410 : le message du serveur, qui nomme le fichier', () => {

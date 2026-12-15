@@ -127,7 +127,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "fiscal_years",
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
     "email_templates", // Story 20-1 (#224) — enfant de companies (CASCADE), aucune table ne référence email_templates.
-    "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK — hard-delete + renumérotation sûrs).
+    "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK : montants et niveau envoyé protégés ; ni les modèles par niveau ni la progression d'une facture ne suivent la renumérotation, d'où le refus de la route, fix-2071).
     "refresh_tokens",
     "password_reset_tokens", // Story 17-4a (#122) — enfant de users (CASCADE), tokens recovery éphémères.
     "onboarding_state",

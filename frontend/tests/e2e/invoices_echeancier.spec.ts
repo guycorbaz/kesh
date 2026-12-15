@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { invoiceVersionViaApi, todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { tabJusqua } from './helpers/clavier';
+import { verifierLargeurDeMain } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	// Story 6.4 : preset `with-data` (= with-company + 1 contact + 1 product,
@@ -277,5 +280,54 @@ test.describe('Échéancier factures — Story 5.4', () => {
 		await page.goto('/invoices/due-dates');
 		// Redirect vers login si non authentifié.
 		await expect(page).toHaveURL(/\/login/);
+	});
+});
+
+// Story 98-8 (#2060) — le tri de l'échéancier au clavier ; AC5 (axe) et AC6 (pas de défilement horizontal).
+test.describe('Échéancier — le tri au clavier (98-8, #2060)', () => {
+	async function peupler(page: import('@playwright/test').Page): Promise<string> {
+		const nom = uniq('EchClavier');
+		const contactId = await createContactViaApi(page, nom);
+		await createAndValidateInvoice(page, contactId, daysFromToday(-30), daysFromToday(-1), '100.00');
+		await createAndValidateInvoice(page, contactId, daysFromToday(0), daysFromToday(30), '250.00');
+		return nom;
+	}
+
+	test('Entrée sur l’en-tête trie, le focus revient sur l’en-tête trié une fois la liste relue', async ({
+		page,
+	}) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		const entete = page.getByTestId('due-dates-sort-contact');
+		await expect(entete).toBeVisible();
+		await tabJusqua(page, entete);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/sortBy=ContactName/);
+		await expect(page.getByTestId('due-dates-sort-contact')).toBeFocused();
+		await expect(page.locator('th[aria-sort="ascending"]')).toHaveCount(1);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/sortDirection=Desc/);
+		await expect(page.getByTestId('due-dates-sort-contact')).toBeFocused();
+		await expect(page.locator('th[aria-sort="descending"]')).toHaveCount(1);
+	});
+
+	test('AC5 — axe-core sans violations sur la liste peuplée', async ({ page }) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		const results = await new AxeBuilder({ page }).analyze();
+		expect(results.violations).toEqual([]);
+	});
+
+	test('AC6 — la zone principale ne défile pas de côté, à 1280 et 1024 px', async ({ page }) => {
+		await login(page);
+		await peupler(page);
+		await page.goto('/invoices/due-dates');
+		await expect(page.getByTestId('due-dates-sort-date')).toBeVisible();
+		// `main.scrollWidth <= main.clientWidth` : la largeur du document ne dit rien du tableau (`min-w-[1280px]`).
+		await verifierLargeurDeMain(page);
 	});
 });

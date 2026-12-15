@@ -5700,13 +5700,11 @@ mod tests {
     /// `test_list_filter_description_escapes_percent` qui vérifiait
     /// l'échappement applicatif du `%` dans la clause LIKE.
     ///
-    /// Sémantique nouvelle (BOOLEAN MODE) : `%` n'est PAS dans la
-    /// strip-list de `escape_boolean_ft` (10 caractères opérateurs
-    /// uniquement). Il est traité comme caractère **non-token** par le
-    /// tokenizer InnoDB FULLTEXT, donc silencieusement ignoré. Le test
-    /// vérifie que (i) la query `MATCH AGAINST '50%*'` passe sans erreur
-    /// SQL et (ii) le row `"Remise 50% client"` est trouvé via le token
-    /// `50` extrait par le tokenizer (puis match `50*` du prefix wildcard).
+    /// Sémantique nouvelle (BOOLEAN MODE) : `%` est remplacé par une espace
+    /// par `escape_boolean_ft` (liste de 12 caractères, #2074). Le test
+    /// vérifie que (i) la query passe sans erreur SQL et (ii) le row
+    /// `"Remise 500% client"` est trouvé via le token `500` (puis match
+    /// `500*` du prefix wildcard).
     /// Le seed a été ajusté pour que la 2e écriture ne contienne aucun
     /// token préfixé par `50` (sinon BOOLEAN MODE matcherait aussi).
     #[tokio::test]
@@ -5769,8 +5767,8 @@ mod tests {
             .await
             .unwrap();
 
-        // Recherche « 500% » : le `%` est un non-token côté InnoDB
-        // FULLTEXT. La query `MATCH AGAINST '500%*' IN BOOLEAN MODE`
+        // Recherche « 500% » : le `%` est remplacé par une espace avant la
+        // requête (#2074). La query `MATCH AGAINST '500*' IN BOOLEAN MODE`
         // tokenize en `500` + prefix wildcard → matche
         // `"Remise 500% client"` via le token `500` mais pas
         // `"Achat fournisseur ABC"`.
@@ -5783,7 +5781,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             result.total, 1,
-            "le `%` doit être traité comme non-token par InnoDB FULLTEXT et ne matcher que le token `500`"
+            "le `%` doit être remplacé par une espace et ne matcher que le token `500`"
         );
         assert!(result.items[0].entry.description.contains("500%"));
     }

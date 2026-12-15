@@ -42,6 +42,11 @@ use crate::journal_report::JournalReport;
 use crate::trial_balance::TrialBalance;
 use crate::vat_report::VatReport;
 
+// Story 100-1 — le plan comptable imprimable : enfant du module, pour employer
+// `PdfBuilder` (ses champs et `new_page` sont privés) sans le modifier.
+mod plan;
+pub use plan::{PlanPdfLabels, render_plan_comptable_pdf};
+
 // ============================================================================
 // Constants centralisées — A4 portrait (T2.3a + Pass 3 ECH3-M3)
 // ============================================================================
@@ -5666,6 +5671,53 @@ mod tests {
     fn est_cp1252(c: char) -> bool {
         const SPECIAUX: &str = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
         c.is_ascii() || ('\u{A1}'..='\u{FF}').contains(&c) || SPECIAUX.contains(c)
+    }
+
+    /// Story 100-1 (C6) — les comptes qui ont des sous-comptes s'impriment en
+    /// gras, les autres non ; `texte_pdf` ne lit pas la graisse, d'où ce test ici.
+    #[test]
+    fn plan_comptable_pdf_met_les_groupes_en_gras() {
+        use crate::plan_comptable::LignePlan;
+        let ligne = |numero: &str, sous: bool| LignePlan {
+            niveau: 0,
+            numero: numero.into(),
+            nom: format!("Nom {numero}"),
+            account_type: AccountType::Asset,
+            archive: false,
+            a_des_sous_comptes: sous,
+        };
+        let labels = PlanPdfLabels {
+            title: "Plan comptable".into(),
+            printed_on: "Imprimé le".into(),
+            filter_active_only: "Comptes actifs seulement".into(),
+            filter_with_archived: "Comptes actifs et archivés".into(),
+            col_number: "Numéro".into(),
+            col_name: "Libellé".into(),
+            col_type: "Type".into(),
+            type_asset: "Actif".into(),
+            type_liability: "Passif".into(),
+            type_revenue: "Produit".into(),
+            type_expense: "Charge".into(),
+            archived_mark: "(archivé)".into(),
+            empty_message: "Aucun compte.".into(),
+        };
+        let pdf = render_plan_comptable_pdf(
+            &[ligne("1", true), ligne("1000", false)],
+            &PdfContext::fr_ch_default("Test SA"),
+            &labels,
+            NaiveDate::from_ymd_opt(2026, 12, 11).unwrap(),
+            false,
+        )
+        .unwrap();
+        let poses = pdf_poses(&pdf);
+        let gras_de = |t: &str| poses.iter().find(|p| p.text == t).unwrap().bold;
+        assert!(gras_de("1") && gras_de("Nom 1"), "le groupe est en gras");
+        assert!(
+            !gras_de("1000") && !gras_de("Nom 1000"),
+            "le compte ne l'est pas"
+        );
+        // Le titre du document reste en gras, l'en-tête de colonnes aussi.
+        assert!(gras_de("Plan comptable") && gras_de("Numéro"));
     }
 
     /// #1424, D6 (AC3) — le code de production de `pdf.rs` (hors commentaires et

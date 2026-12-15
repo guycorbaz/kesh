@@ -156,7 +156,8 @@ pub struct EffectiveEmailTemplate {
     pub level_number: i16,
     pub subject: String,
     pub body: String,
-    /// `None` quand `is_default = true` (rien à verrouiller : pas de ligne).
+    /// `None` quand le niveau n'a pas de ligne propre (texte par défaut, ou hérité du
+    /// Générique) : rien à verrouiller.
     pub version: Option<i32>,
     pub is_default: bool,
     pub allowed_variables: Vec<String>,
