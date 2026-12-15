@@ -457,6 +457,12 @@ B5. **Kesh ne décoche jamais la case « Client »** : ni la dévalidation d'une
   `rollback`), `:1904` (`ValidatedInvoice`) ; `repositories/contacts.rs:54`, `:625-640` (audit) ;
   `routes/invoices.rs:379`, `:784-790` (`from_parts`, les `with_*`), `:990-1015` (`validate_invoice_handler`) ;
   `invoices/[id]/+page.svelte:607-614` (`confirmValidate`).
+- **Deux tests de la 72-6a à adapter** (revue P1 de la 72-6a, L5) : `la_garde_ne_porte_que_sur_la_decoche`
+  (`crates/kesh-db/tests/contact_client_reste_client.rs`, helper `facture`) et le test 3 de
+  `frontend/tests/e2e/contact-client-reste-client.spec.ts` (« un contact non client à factures reste modifiable »)
+  fabriquent un contact **non client** à factures **en validant** une facture ; dès que la validation pose le rôle,
+  ce contact devient client. Le fabriquer en SQL brut (`UPDATE contacts SET is_client = FALSE` après la validation, et
+  relire la `version`).
 - **Variante A : ce qu'il faut savoir en développant.** La pose du rôle est dans la transaction de `validate_invoice`,
   après l'`UPDATE` de l'étape 8, par un `SELECT … FOR UPDATE` du contact (lecture courante, jamais l'instantané) ; la
   fonction est déjà rejouée sur interblocage, et l'ordre des verrous (facture, puis contact) ne forme pas de cycle avec

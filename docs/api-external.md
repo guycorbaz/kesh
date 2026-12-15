@@ -663,7 +663,7 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 
 - **`clientInvoiceCount`** : les réponses de `GET /contacts` (une requête groupée pour la page), `GET /contacts/{id}`, `POST /contacts`, `PUT /contacts/{id}` et `PUT /contacts/{id}/archive` portent le nombre de factures émises du contact. Il est absent des candidats de `…/supplier-candidates`.
 - **Erreurs** : `409 CONTACT_CLIENT_HAS_INVOICES` comme ci-dessus ; version périmée → `409 OPTIMISTIC_LOCK_CONFLICT` (rendu **avant** le refus) ; contact archivé → `409 ILLEGAL_STATE_TRANSITION`. Une clé `read` reçoit `403`, comme avant.
-- Les règles sont celles du manuel d'utilisation, § « Contacts ».
+- Les règles sont celles du manuel d'utilisation, § « Un client qui a des factures émises le reste ».
 
 ### Le compte d'un client — `GET /api/v1/contacts/{id}/account`
 

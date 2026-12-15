@@ -399,15 +399,17 @@ A4. **Comment redevenir décochable** : seule la **dévalidation de toutes** les
    (supprimer des brouillons n'y change rien ; les factures validées ne se suppriment pas). **Le chapitre ne recopie pas
    la liste des refus de la dévalidation : il renvoie au tableau de « Dévalider une facture »** (`facturation.tex`,
    `\ref{sec:suppression-facture}`), qui dit chaque empêchement et la façon de le lever (variante simple retenue par Guy
-   le 2026-12-14). Une seule phrase s'y ajoute : une facture créditée par un avoir, envoyée par e-mail depuis Kesh ou
-   avec un historique de rappels est **définitive**, et son contact reste alors client. Même renvoi dans la FAQ.
+   le 2026-12-14). *Revue P1 (2026-12-15) : la phrase qui redisait « avoir, e-mail, rappels = définitive » est retirée
+   (consigne de Guy du 2026-12-15, postérieure à la fiche : une règle s'écrit une fois au manuel) ; le chapitre dit
+   seulement qu'une facture que le tableau déclare définitive laisse son contact client.* La FAQ ne réécrit pas la règle :
+   elle renvoie à `\ref{sec:client-reste-client}`.
 A5. **Un fournisseur n'est pas concerné** : la case « Fournisseur » se décoche librement ; un contact peut être client
    **et** fournisseur.
-A6. **Rien n'est corrigé d'office** : un contact décoché avant cette version, qui a des factures, reste tel quel ; on
+A6. **Rien n'est corrigé d'office** : Kesh ne coche jamais d'office : un contact décoché qui a des factures reste tel quel (le corps du manuel ne dit pas « avant cette version ») ; on
    peut le recocher à la main ; il ne se décoche de nouveau que lorsqu'il n'a plus de facture émise (règle A4). Une sauvegarde restaurée rend les contacts
    tels qu'ils étaient : un contact décoché qui avait des factures le reste. *(Il
    devient aussi client à la validation de sa prochaine facture : règle B2 de la 72-6b.)*
-A7. **Qui peut** : les rôles qui modifient un contact (Comptable et plus) ; une clé d'API `read-write` est soumise à la
+A7. **Qui peut** : les rôles qui modifient un contact (le chapitre renvoie au tableau des rôles du manuel d'administration, sans le redire) ; une clé d'API `read-write` est soumise à la
    même règle.
 A8. **Une application qui modifie un contact par l'API** : le `PUT` est un **remplacement complet**, un champ omis vaut
    `false` ou s'efface, `isClient` comme les autres ; il faut donc renvoyer `isClient: true`, sans quoi la modification
@@ -572,6 +574,14 @@ numéro se retrouve dans une seule fiche. Ce tableau est la table complète des 
 | Inventaire des validations, V1 à V11 | 72-6b | V1 à V11 |
 
 ## Change Log
+
+- 2026-12-15 — **Revue de code P1 (Opus) : 0/0/0/6, LOW corrigés en un lot.** Rapport `kesh-gate-logs/s72-6a/revue-P1.md`.
+  L1 (manuel : c'est à l'enregistrement que Kesh refuse et recoche, non « d'elle-même ») ; L2 (la consigne de Guy du
+  2026-12-15, « dans la mesure du possible, évite les répétitions dans le manuel », postérieure à la fiche, prime sur la
+  phrase d'A4 : le chapitre renvoie à `facturation.tex` et au tableau des rôles au lieu de les redire, la FAQ renvoie à
+  `sec:client-reste-client` sans réécrire la règle) ; L3 (« avant cette version » retiré du corps) ; L4 (renvoi du guide
+  de l'API à la vraie section) ; L5 (ligne à la fiche 72-6b : deux tests à adapter) ; L6 (assertion
+  `clientInvoiceCount` absent des candidats fournisseur, `supplier_candidates_by_iban`).
 
 - 2026-12-15 — **Développée** (Sonnet 5.5) : dépôt, route, i18n, écran, manuel, guide de l'API ; mutations M1 à M9, M11, M12, M14 à M16, M18, M19 vues rouges ; gate ciblé vert ; statut `review`.
 
