@@ -803,6 +803,10 @@ invoice-pdf-subtotal = Subtotale
 invoice-pdf-total = Totale
 invoice-pdf-rounding = Arrotondamento
 invoice-pdf-total-ttc = Totale IVA incl.
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Pagina
+invoice-pdf-carried-forward = Da riportare
+invoice-pdf-brought-forward = Riporto
 invoice-pdf-payment-terms = Condizioni di pagamento
 invoice-pdf-qr-section-payment = Sezione pagamento
 invoice-pdf-qr-section-receipt = Ricevuta
@@ -833,7 +837,7 @@ invoices-download-pdf = Scarica PDF
 invoices-download-pdf-aria-label = Scarica la fattura { $number } in formato PDF
 
 error-invoice-not-validated = La fattura deve essere convalidata prima di generare il PDF.
-error-invoice-too-many-lines-for-pdf = La fattura contiene { $count } righe — il PDF A4 monopagina non può mostrarle tutte con il riepilogo IVA. Riduca il numero di righe o divida la fattura.
+error-invoice-too-many-lines-for-pdf = Una riga di questo documento è troppo lunga per stare su una pagina; il PDF non può essere prodotto.
 error-pdf-generation-failed = Generazione PDF fallita.
 # Story 9-2a + Pass 1 code-review H1 — variante CSV dedicata.
 error-csv-generation-failed = Generazione CSV fallita.
@@ -2503,6 +2507,7 @@ admin-backup-banner-overdue = Nessun backup automatico riuscito dal { $date }.
 admin-backup-schedule-error-out-of-domain = Impostazione del backup fuori dai valori ammessi: frequenza 6, 12, 24 o 168 ore, da 1 a 60 backup conservati.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Durata di inattività fuori dai valori ammessi: da 1 minuto a 24 ore.
+admin-session-settings-error-remember-days-out-of-domain = Durata della sessione «resta connesso» fuori dai valori ammessi: da 1 a 30 giorni.
 admin-backup-server-download = Scarica
 admin-backup-server-download-error = Il download non è riuscito.
 admin-backup-server-empty = Nessun backup sul server.
@@ -2751,7 +2756,7 @@ setup-username-label = Nome utente
 setup-username-placeholder = admin
 setup-username-required = Il nome utente è obbligatorio.
 setup-password-label = Password
-setup-password-min = Almeno 12 caratteri.
+setup-password-min = Almeno { $min } caratteri.
 setup-password-confirm-label = Conferma password
 setup-password-mismatch = Le password non corrispondono.
 setup-email-label = Email (consigliata)
@@ -2843,7 +2848,9 @@ auth-recovery-reset-title = Nuova password
 auth-recovery-reset-intro = Scegli la tua nuova password.
 auth-recovery-new-password-label = Nuova password
 auth-recovery-password-confirm-label = Conferma la password
-auth-recovery-password-min = Almeno 12 caratteri.
+auth-recovery-password-min = Almeno { $min } caratteri.
+users-password-too-short = La password deve contenere almeno { $min } caratteri.
+users-password-blank = La password non può essere vuota.
 auth-recovery-password-mismatch = Le password non corrispondono.
 auth-recovery-reset-submit = Reimposta la password
 auth-recovery-reset-success = La tua password è stata reimpostata. Ora puoi accedere.
@@ -2942,16 +2949,24 @@ settings-session-idle-label = Chiudi la sessione dopo
 settings-session-idle-unit = minuti di inattività
 settings-session-idle-help = Da { $min } a { $max } minuti. Ogni attività in Kesh azzera il conteggio; una sessione applica una nuova durata alla sua prossima attività.
 settings-session-idle-invalid = Inserire un numero intero da { $min } a { $max } minuti.
-settings-session-saved = Durata di inattività salvata
+settings-session-saved = Impostazioni di sessione salvate
 settings-session-conflict = Conflitto di versione — i dati sono stati ricaricati, riprovare.
 settings-session-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricare la pagina.
 settings-session-load-error = Impossibile leggere la durata di inattività.
+settings-session-remember-enabled-label = Consenti le sessioni «resta connesso»
+settings-session-remember-days-label = Durata massima di una sessione «resta connesso»
+settings-session-remember-days-unit = giorni
+settings-session-remember-help = Da { $min } a { $max } giorni. Una sessione «resta connesso» non viene chiusa per inattività, ma termina a questa scadenza, qualunque sia l'attività. Disattivare la funzione chiude queste sessioni.
+settings-session-remember-days-invalid = Inserite un numero intero da { $min } a { $max } giorni.
 login-session-idle = Sessione chiusa dopo { $minutes } minuti di inattività.
 login-session-idle-one = Sessione chiusa dopo 1 minuto di inattività.
+# Story 2067b (#2073) — la casella della pagina di accesso.
+login-remember-device = Restate connessi su questo dispositivo
+login-remember-device-hint = Solo su un dispositivo che usate soltanto voi. La sessione termina dopo la durata massima impostata dall'amministratore.
 # Story v0174-session-2 (0.17.4, #895) — l'avviso prima della chiusura.
-session-idle-warning-announce = La sessione sta per essere chiusa per inattività: cliccate su «Resta connesso».
+session-idle-warning-announce = La sessione sta per essere chiusa per inattività: cliccate su «Continua la sessione».
 session-idle-warning-countdown = Chiusura tra { $remaining }.
-session-idle-warning-stay = Resta connesso
+session-idle-warning-stay = Continua la sessione
 
 # --- Solleciti debitori (Story 21-4, #231) ---
 dunning-title = Solleciti debitori
@@ -2989,6 +3004,8 @@ dunning-updated = Livello di sollecito aggiornato.
 dunning-deleted = Livello di sollecito eliminato.
 dunning-conflict = Il livello è stato modificato nel frattempo, ricaricato.
 dunning-delete-error = Eliminazione non riuscita.
+dunning-delete-blocked-templates = Modello/i di e-mail interessato/i: { $count }.
+dunning-delete-blocked-invoices = Fattura/e non pagata/e interessata/e: { $count }.
 dunning-grace-error = Il periodo di tolleranza deve essere un numero intero positivo.
 dunning-settings-conflict = Le impostazioni sono cambiate nel frattempo, ricaricate.
 settings-dunning-link = Configura i livelli di sollecito (scadenze e spese), il periodo di tolleranza e personalizza i testi delle e-mail di sollecito per livello.
@@ -4019,6 +4036,7 @@ audit-log-action-auth-password-changed = Password modificata
 audit-log-action-auth-session-theft-detected = Furto di token rilevato, sessioni revocate
 audit-log-action-auth-password-reset-requested = Reimpostazione della password richiesta
 audit-log-action-auth-password-reset-completed = Reimpostazione della password completata
+audit-log-action-auth-remember-device-login = Accesso con «resta connesso»
 audit-log-action-admin-break-glass-reset = Reimpostazione d'emergenza dell'amministratore
 audit-log-action-company-created = Società creata
 audit-log-action-company-currency-settings-updated = Impostazione multivaluta modificata
@@ -4033,7 +4051,8 @@ audit-log-action-installation-ui-mode-changed = Modalità d'uso modificata
 audit-log-action-admin-backup-downloaded = Backup del server scaricato
 audit-log-action-admin-backup-run = Backup avviato manualmente
 audit-log-action-admin-backup-schedule-updated = Impostazione del backup automatico modificata
-audit-log-action-admin-session-settings-updated = Durata di inattività della sessione modificata
+audit-log-action-admin-session-settings-updated = Impostazioni di sessione modificate
+audit-log-action-admin-remember-device-disabled = Funzione «resta connesso» disattivata, sessioni chiuse
 audit-log-action-admin-full-export = Backup completo esportato
 audit-log-action-admin-full-import = Backup importato
 audit-log-action-exports-global = Esportazione globale effettuata
@@ -4642,7 +4661,7 @@ projects-reassign-confirm = Conferma
 projects-reassign-done = Conto analitico cambiato.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Le righe di questa fattura non stanno sulla pagina del suo PDF: richiedono { $besoin } righe, la pagina ne offre { $place }. Rimuova delle righe, accorci i commenti o ripartisca le righe su due fatture. La fattura resta una bozza.
+error-invoice-lines-do-not-fit-pdf = La riga { $ligne } di questa fattura («{ $extrait }») non sta su una pagina del suo PDF: richiede { $besoin } righe stampate, una pagina ne offre { $place }. La accorci, o ripartisca il suo testo su più righe di commento. La fattura resta una bozza.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Commento
@@ -4674,6 +4693,7 @@ reports-groups-group-accounts-only = { $name } (solo conti)
 error-onboarding-reset-forbidden = La reimpostazione dell'onboarding non è consentita su questa istanza.
 error-invoice-already-paid = La fattura è già pagata — non è possibile registrare alcun sollecito.
 error-dunning-level-not-found = Il livello di sollecito richiesto non esiste nella configurazione.
+error-dunning-level-in-use = Questo livello di sollecito non può essere eliminato: ne dipende un modello di e-mail di questo livello o di un livello successivo, oppure una fattura non pagata già sollecitata a questo livello o a un livello successivo (eccetto l'ultimo livello). Eliminare un livello sposta i successivi; i modelli e i solleciti già inviati non seguirebbero. Ripristinate prima il modello predefinito di questo livello e dei successivi, oppure attendete che queste fatture siano saldate.
 error-reminder-date-in-future = La data di un sollecito non può essere nel futuro.
 error-invoice-not-paused = Questa fattura non è sospesa.
 error-dunning-paused = I solleciti sono sospesi per questa fattura.

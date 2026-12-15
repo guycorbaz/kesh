@@ -243,6 +243,37 @@ describe('apiClient', () => {
 			expect(mockFetch.mock.calls[2][0]).toBe('/api/v1/auth/me');
 		});
 
+		// Story 2067b (#2073, AC 7 (a), M7) — `doRefresh` propage la marque de `/me`
+		// à `authState.login` : sinon le premier renouvellement la remettrait à faux.
+		it('T-FE-2 renouvellement_maintient_rememberDevice', async () => {
+			authState.login(
+				{ userId: '1', username: 'test', role: 'Admin', expiresIn: 900, rememberDevice: true },
+				{ broadcast: false },
+			);
+			mockFetch
+				.mockResolvedValueOnce(
+					mockResponse(401, { error: { code: 'UNAUTHENTICATED', message: 'Token expiré' } }),
+				)
+				.mockResolvedValueOnce(mockResponse(200, { expiresIn: 900 }))
+				.mockResolvedValueOnce(
+					mockResponse(200, {
+						userId: 1,
+						username: 'test',
+						role: 'Admin',
+						expiresIn: 900,
+						idleTimeoutMinutes: 60,
+						idleExpiresIn: 2_592_000,
+						rememberDevice: true,
+					}),
+				)
+				.mockResolvedValueOnce(mockResponse(200, { data: 'success' }));
+
+			await apiClient.get<{ data: string }>('/api/v1/users');
+
+			expect(mockFetch.mock.calls[2][0]).toBe('/api/v1/auth/me');
+			expect(authState.rememberDevice).toBe(true);
+		});
+
 		it('refresh échoué → clearSession + redirect login', async () => {
 			authState.login({ userId: '1', username: 'test', role: 'Admin', expiresIn: 900 });
 

@@ -22,7 +22,7 @@ Rien à faire~: Kesh remplit le journal seul. Pour le garder avec vos livres, fa
     \item Il inscrit aussi les imports, les réconciliations, les exports et les rapports. Il suit de même les utilisateurs, les clés API (\S\ref{sec:cles-api}), celles du serveur MCP (\S\ref{sec:agent-mcp}), la société et l'installation.
     \item La liste \emph{Action} de l'écran montre tout ce que Kesh peut inscrire (\S\ref{sec:tracabilite-consulter}).
     \item Quelques changements des livres n'ont pas leur entrée. Exemple~: un compte qui n'accepte plus d'écritures, parce qu'il a reçu un sous-compte.
-    \item Kesh n'inscrit ni la connexion, ni la déconnexion, ni le renouvellement de session. C'est voulu. Il n'inscrit pas non plus la consultation et l'export du journal. % R002
+    \item Kesh n'inscrit ni la déconnexion, ni le renouvellement de session, ni la connexion ordinaire. C'est voulu. Seule fait exception la connexion qui demande une session longue (\emph{Connexion « rester connecté »}, avec la durée accordée, sans l'échéance), à raison d'une entrée par utilisateur et par heure au plus (deux connexions simultanées du même utilisateur peuvent en écrire deux ; détails au manuel d'administration). Il n'inscrit pas non plus la consultation et l'export du journal. % R1610 R002
     \item Aucun écran ne modifie une entrée. % R003
     \item Sur une installation en service, aucun écran ne supprime une entrée. Seule la réinitialisation efface le journal, avant la mise en service (\S\ref{sec:tracabilite-reinitialisation}).
     \item Cette protection ne vaut que dans Kesh. Elle n'arrête pas une personne qui ouvre les données de l'installation sans passer par Kesh.
@@ -221,6 +221,9 @@ Kesh inscrit ces entrées seul. Si «~Vol de jeton détecté, sessions révoqué
     «~Réinitialisation de mot de passe demandée~» & quelqu'un a demandé un lien par \emph{Mot de passe oublié ?} & le titulaire du compte, même si un autre a fait la demande \\
     «~Réinitialisation de mot de passe effectuée~» & le lien a servi à choisir un nouveau mot de passe & le titulaire du compte \\
     «~Réinitialisation d'urgence de l'administrateur~» & la personne qui a installé Kesh a imposé un mot de passe au démarrage & le compte concerné \\
+    «~Connexion « rester connecté »~» & une session longue a été ouverte (une entrée par utilisateur et par heure au plus : elle peut couvrir plusieurs sessions) ; le détail donne la durée accordée en jours (écrite au mieux : si l'inscription échoue, la connexion aboutit) & l'utilisateur qui se connecte \\
+    «~Fonction « rester connecté » coupée, sessions fermées~» & l'administrateur a désactivé la fonction ; le détail donne le nombre de sessions fermées & l'administrateur \\
+    «~Paramètres de session modifiés~» & l'administrateur a modifié la durée d'inactivité, l'interrupteur ou la durée maximale de la session & l'administrateur \\
     \bottomrule
 \end{xltabular}
 

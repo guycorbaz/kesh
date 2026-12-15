@@ -803,6 +803,10 @@ invoice-pdf-subtotal = Zwischentotal
 invoice-pdf-total = Total
 invoice-pdf-rounding = Rundung
 invoice-pdf-total-ttc = Total inkl. MWST
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Seite
+invoice-pdf-carried-forward = Übertrag
+invoice-pdf-brought-forward = Übertrag
 invoice-pdf-payment-terms = Zahlungsbedingungen
 invoice-pdf-qr-section-payment = Zahlteil
 invoice-pdf-qr-section-receipt = Empfangsschein
@@ -833,7 +837,7 @@ invoices-download-pdf = PDF herunterladen
 invoices-download-pdf-aria-label = Rechnung { $number } als PDF herunterladen
 
 error-invoice-not-validated = Die Rechnung muss validiert sein, bevor ein PDF erzeugt werden kann.
-error-invoice-too-many-lines-for-pdf = Die Rechnung enthält { $count } Positionen — das einseitige A4-PDF kann sie mit der MWST-Zusammenfassung nicht alle darstellen. Reduzieren Sie die Positionen oder teilen Sie die Rechnung.
+error-invoice-too-many-lines-for-pdf = Eine Zeile dieses Dokuments ist zu lang, um auf eine Seite zu passen; das PDF kann nicht erstellt werden.
 error-pdf-generation-failed = PDF-Erzeugung fehlgeschlagen.
 # Story 9-2a + Pass 1 code-review H1 — dedizierter CSV-Variant.
 error-csv-generation-failed = CSV-Erzeugung fehlgeschlagen.
@@ -2503,6 +2507,7 @@ admin-backup-banner-overdue = Seit dem { $date } keine erfolgreiche automatische
 admin-backup-schedule-error-out-of-domain = Sicherungseinstellung ausserhalb des zulässigen Bereichs: Häufigkeit 6, 12, 24 oder 168 Stunden, 1 bis 60 aufbewahrte Sicherungen.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Inaktivitätsdauer ausserhalb des zulässigen Bereichs: 1 Minute bis 24 Stunden.
+admin-session-settings-error-remember-days-out-of-domain = Dauer der Sitzung «angemeldet bleiben» ausserhalb des zulässigen Bereichs: 1 bis 30 Tage.
 admin-backup-server-download = Herunterladen
 admin-backup-server-download-error = Das Herunterladen ist fehlgeschlagen.
 admin-backup-server-empty = Keine Sicherung auf dem Server.
@@ -2751,7 +2756,7 @@ setup-username-label = Benutzername
 setup-username-placeholder = admin
 setup-username-required = Benutzername ist erforderlich.
 setup-password-label = Passwort
-setup-password-min = Mindestens 12 Zeichen.
+setup-password-min = Mindestens { $min } Zeichen.
 setup-password-confirm-label = Passwort bestätigen
 setup-password-mismatch = Die Passwörter stimmen nicht überein.
 setup-email-label = E-Mail (empfohlen)
@@ -2843,7 +2848,9 @@ auth-recovery-reset-title = Neues Passwort
 auth-recovery-reset-intro = Wählen Sie Ihr neues Passwort.
 auth-recovery-new-password-label = Neues Passwort
 auth-recovery-password-confirm-label = Passwort bestätigen
-auth-recovery-password-min = Mindestens 12 Zeichen.
+auth-recovery-password-min = Mindestens { $min } Zeichen.
+users-password-too-short = Das Passwort muss mindestens { $min } Zeichen enthalten.
+users-password-blank = Das Passwort darf nicht leer sein.
 auth-recovery-password-mismatch = Die Passwörter stimmen nicht überein.
 auth-recovery-reset-submit = Passwort zurücksetzen
 auth-recovery-reset-success = Ihr Passwort wurde zurückgesetzt. Sie können sich jetzt anmelden.
@@ -2944,16 +2951,24 @@ settings-session-idle-label = Sitzung beenden nach
 settings-session-idle-unit = Minuten Inaktivität
 settings-session-idle-help = { $min } bis { $max } Minuten. Jede Aktivität in Kesh setzt den Zähler zurück; eine Sitzung übernimmt eine neue Dauer bei ihrer nächsten Aktivität.
 settings-session-idle-invalid = Geben Sie eine ganze Zahl von { $min } bis { $max } Minuten ein.
-settings-session-saved = Inaktivitätsdauer gespeichert
+settings-session-saved = Sitzungseinstellungen gespeichert
 settings-session-conflict = Versionskonflikt — die Daten wurden neu geladen, versuchen Sie es erneut.
 settings-session-conflict-reload-failed = Versionskonflikt und Neuladen fehlgeschlagen — laden Sie die Seite neu.
 settings-session-load-error = Die Inaktivitätsdauer kann nicht gelesen werden.
+settings-session-remember-enabled-label = Sitzungen «angemeldet bleiben» erlauben
+settings-session-remember-days-label = Maximale Dauer einer Sitzung «angemeldet bleiben»
+settings-session-remember-days-unit = Tage
+settings-session-remember-help = Von { $min } bis { $max } Tage. Eine Sitzung «angemeldet bleiben» wird nicht wegen Inaktivität beendet, endet aber zu diesem Zeitpunkt, unabhängig von der Aktivität. Das Ausschalten der Funktion beendet solche Sitzungen.
+settings-session-remember-days-invalid = Geben Sie eine ganze Zahl von { $min } bis { $max } Tagen ein.
 login-session-idle = Sitzung nach { $minutes } Minuten Inaktivität beendet.
 login-session-idle-one = Sitzung nach 1 Minute Inaktivität beendet.
+# Story 2067b (#2073) — das Kontrollkästchen der Anmeldeseite.
+login-remember-device = Auf diesem Gerät angemeldet bleiben
+login-remember-device-hint = Nur auf einem Gerät, das Sie allein benutzen. Die Sitzung endet nach der vom Administrator eingestellten Höchstdauer.
 # Story v0174-session-2 (0.17.4, #895) — die Warnung vor dem Sitzungsende.
-session-idle-warning-announce = Ihre Sitzung wird wegen Inaktivität bald beendet: Klicken Sie auf «Angemeldet bleiben».
+session-idle-warning-announce = Ihre Sitzung wird wegen Inaktivität bald beendet: Klicken Sie auf «Sitzung fortsetzen».
 session-idle-warning-countdown = Ende in { $remaining }.
-session-idle-warning-stay = Angemeldet bleiben
+session-idle-warning-stay = Sitzung fortsetzen
 
 # --- Mahnwesen (Story 21-4, #231) ---
 dunning-title = Mahnungen
@@ -2991,6 +3006,8 @@ dunning-updated = Mahnstufe aktualisiert.
 dunning-deleted = Mahnstufe gelöscht.
 dunning-conflict = Die Stufe wurde zwischenzeitlich geändert, neu geladen.
 dunning-delete-error = Löschen fehlgeschlagen.
+dunning-delete-blocked-templates = Betroffene E-Mail-Vorlage(n): { $count }.
+dunning-delete-blocked-invoices = Betroffene unbezahlte Rechnung(en): { $count }.
 dunning-grace-error = Die Karenzfrist muss eine positive ganze Zahl sein.
 dunning-settings-conflict = Die Einstellungen wurden zwischenzeitlich geändert, neu geladen.
 settings-dunning-link = Konfigurieren Sie die Mahnstufen (Fristen und Gebühren), die Karenzfrist und passen Sie die Mahn-E-Mail-Texte pro Stufe an.
@@ -4018,6 +4035,7 @@ audit-log-action-auth-password-changed = Passwort geändert
 audit-log-action-auth-session-theft-detected = Token-Diebstahl erkannt, Sitzungen widerrufen
 audit-log-action-auth-password-reset-requested = Zurücksetzen des Passworts angefordert
 audit-log-action-auth-password-reset-completed = Zurücksetzen des Passworts abgeschlossen
+audit-log-action-auth-remember-device-login = Anmeldung mit «angemeldet bleiben»
 audit-log-action-admin-break-glass-reset = Notfall-Zurücksetzung des Administrators
 audit-log-action-company-created = Unternehmen erstellt
 audit-log-action-company-currency-settings-updated = Mehrwährungseinstellung geändert
@@ -4032,7 +4050,8 @@ audit-log-action-installation-ui-mode-changed = Nutzungsmodus geändert
 audit-log-action-admin-backup-downloaded = Sicherung vom Server heruntergeladen
 audit-log-action-admin-backup-run = Sicherung manuell gestartet
 audit-log-action-admin-backup-schedule-updated = Einstellung der automatischen Sicherung geändert
-audit-log-action-admin-session-settings-updated = Inaktivitätsdauer der Sitzung geändert
+audit-log-action-admin-session-settings-updated = Sitzungseinstellungen geändert
+audit-log-action-admin-remember-device-disabled = Funktion «angemeldet bleiben» ausgeschaltet, Sitzungen beendet
 audit-log-action-admin-full-export = Vollständige Sicherung exportiert
 audit-log-action-admin-full-import = Sicherung importiert
 audit-log-action-exports-global = Globaler Export durchgeführt
@@ -4641,7 +4660,7 @@ projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Die Positionen dieser Rechnung passen nicht auf die Seite ihres PDFs: Benötigt werden { $besoin } Zeilen, die Seite bietet { $place }. Entfernen Sie Positionen, kürzen Sie die Kommentare oder verteilen Sie die Positionen auf zwei Rechnungen. Die Rechnung bleibt ein Entwurf.
+error-invoice-lines-do-not-fit-pdf = Die Zeile { $ligne } dieser Rechnung («{ $extrait }») passt nicht auf eine Seite ihres PDFs: Sie benötigt { $besoin } gedruckte Zeilen, eine Seite bietet { $place }. Kürzen Sie sie oder verteilen Sie ihren Text auf mehrere Kommentarzeilen. Die Rechnung bleibt ein Entwurf.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Kommentar
@@ -4673,6 +4692,7 @@ reports-groups-group-accounts-only = { $name } (nur Konten)
 error-onboarding-reset-forbidden = Das Zurücksetzen des Onboardings ist auf dieser Instanz nicht erlaubt.
 error-invoice-already-paid = Die Rechnung ist bereits bezahlt — es kann keine Mahnung erfasst werden.
 error-dunning-level-not-found = Die verlangte Mahnstufe existiert in der Konfiguration nicht.
+error-dunning-level-in-use = Diese Mahnstufe kann nicht gelöscht werden: Eine E-Mail-Vorlage dieser oder einer folgenden Stufe oder eine unbezahlte Rechnung, die bereits auf dieser oder einer folgenden Stufe gemahnt wurde (ausser auf der letzten Stufe), hängt von ihr ab. Das Löschen einer Stufe verschiebt die folgenden; die Vorlagen und die bereits versandten Mahnungen würden nicht mitgehen. Stellen Sie zuerst die Standardvorlage dieser und der folgenden Stufen wieder her, oder warten Sie, bis diese Rechnungen beglichen sind.
 error-reminder-date-in-future = Das Datum einer Mahnung darf nicht in der Zukunft liegen.
 error-invoice-not-paused = Diese Rechnung ist nicht ausgesetzt.
 error-dunning-paused = Die Mahnungen sind für diese Rechnung ausgesetzt.

@@ -803,6 +803,10 @@ invoice-pdf-subtotal = Subtotal
 invoice-pdf-total = Total
 invoice-pdf-rounding = Rounding
 invoice-pdf-total-ttc = Total (incl. VAT)
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Page
+invoice-pdf-carried-forward = Carried forward
+invoice-pdf-brought-forward = Brought forward
 invoice-pdf-payment-terms = Payment terms
 invoice-pdf-qr-section-payment = Payment part
 invoice-pdf-qr-section-receipt = Receipt
@@ -833,7 +837,7 @@ invoices-download-pdf = Download PDF
 invoices-download-pdf-aria-label = Download invoice { $number } as PDF
 
 error-invoice-not-validated = The invoice must be validated before generating a PDF.
-error-invoice-too-many-lines-for-pdf = The invoice contains { $count } lines — the single-page A4 PDF cannot fit them all with the VAT summary. Reduce the number of lines or split the invoice.
+error-invoice-too-many-lines-for-pdf = A line of this document is too long to fit on one page; the PDF cannot be produced.
 error-pdf-generation-failed = PDF generation failed.
 # Story 9-2a + Pass 1 code-review H1 — dedicated CSV variant.
 error-csv-generation-failed = CSV generation failed.
@@ -2503,6 +2507,7 @@ admin-backup-banner-overdue = No successful automatic backup since { $date }.
 admin-backup-schedule-error-out-of-domain = Backup setting out of range: frequency 6, 12, 24 or 168 hours, 1 to 60 backups kept.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Inactivity duration out of range: 1 minute to 24 hours.
+admin-session-settings-error-remember-days-out-of-domain = “Stay signed in” session duration out of range: 1 to 30 days.
 admin-backup-server-download = Download
 admin-backup-server-download-error = The download failed.
 admin-backup-server-empty = No backup on the server.
@@ -2751,7 +2756,7 @@ setup-username-label = Username
 setup-username-placeholder = admin
 setup-username-required = Username is required.
 setup-password-label = Password
-setup-password-min = At least 12 characters.
+setup-password-min = At least { $min } characters.
 setup-password-confirm-label = Confirm password
 setup-password-mismatch = Passwords do not match.
 setup-email-label = Email (recommended)
@@ -2843,7 +2848,9 @@ auth-recovery-reset-title = New password
 auth-recovery-reset-intro = Choose your new password.
 auth-recovery-new-password-label = New password
 auth-recovery-password-confirm-label = Confirm password
-auth-recovery-password-min = At least 12 characters.
+auth-recovery-password-min = At least { $min } characters.
+users-password-too-short = The password must contain at least { $min } characters.
+users-password-blank = The password cannot be empty.
 auth-recovery-password-mismatch = Passwords do not match.
 auth-recovery-reset-submit = Reset password
 auth-recovery-reset-success = Your password has been reset. You can now sign in.
@@ -2949,16 +2956,24 @@ settings-session-idle-label = Close the session after
 settings-session-idle-unit = minutes of inactivity
 settings-session-idle-help = From { $min } to { $max } minutes. Any activity in Kesh resets the count; a session applies a new duration at its next activity.
 settings-session-idle-invalid = Enter a whole number from { $min } to { $max } minutes.
-settings-session-saved = Inactivity duration saved
+settings-session-saved = Session settings saved
 settings-session-conflict = Version conflict — the data has been reloaded, try again.
 settings-session-conflict-reload-failed = Version conflict and reload failed — reload the page.
 settings-session-load-error = Unable to read the inactivity duration.
+settings-session-remember-enabled-label = Allow “stay signed in” sessions
+settings-session-remember-days-label = Maximum duration of a “stay signed in” session
+settings-session-remember-days-unit = days
+settings-session-remember-help = From { $min } to { $max } days. A “stay signed in” session is not closed for inactivity, but ends at that deadline whatever the activity. Switching the feature off closes such sessions.
+settings-session-remember-days-invalid = Enter a whole number from { $min } to { $max } days.
 login-session-idle = Session closed after { $minutes } minutes of inactivity.
 login-session-idle-one = Session closed after 1 minute of inactivity.
+# Story 2067b (#2073) — the sign-in page checkbox.
+login-remember-device = Stay signed in on this device
+login-remember-device-hint = Only on a device that you alone use. The session ends after the maximum duration set by the administrator.
 # Story v0174-session-2 (0.17.4, #895) — the warning before the session closes.
-session-idle-warning-announce = Your session will soon be closed due to inactivity: click “Stay signed in”.
+session-idle-warning-announce = Your session will soon be closed due to inactivity: click “Continue my session”.
 session-idle-warning-countdown = Closing in { $remaining }.
-session-idle-warning-stay = Stay signed in
+session-idle-warning-stay = Continue my session
 
 # --- Debtor reminders (Story 21-4, #231) ---
 dunning-title = Debtor reminders
@@ -2996,6 +3011,8 @@ dunning-updated = Reminder level updated.
 dunning-deleted = Reminder level deleted.
 dunning-conflict = The level was changed in the meantime, reloaded.
 dunning-delete-error = Delete failed.
+dunning-delete-blocked-templates = Email template(s) involved: { $count }.
+dunning-delete-blocked-invoices = Unpaid invoice(s) involved: { $count }.
 dunning-grace-error = The grace period must be a positive integer.
 dunning-settings-conflict = The settings changed in the meantime, reloaded.
 settings-dunning-link = Configure reminder levels (delays and fees), the grace period, and customise the reminder e-mail texts per level.
@@ -4024,6 +4041,7 @@ audit-log-action-auth-password-changed = Password changed
 audit-log-action-auth-session-theft-detected = Token theft detected, sessions revoked
 audit-log-action-auth-password-reset-requested = Password reset requested
 audit-log-action-auth-password-reset-completed = Password reset completed
+audit-log-action-auth-remember-device-login = Sign-in with “stay signed in”
 audit-log-action-admin-break-glass-reset = Emergency administrator reset
 audit-log-action-company-created = Company created
 audit-log-action-company-currency-settings-updated = Multi-currency setting changed
@@ -4038,7 +4056,8 @@ audit-log-action-installation-ui-mode-changed = Usage mode changed
 audit-log-action-admin-backup-downloaded = Server backup downloaded
 audit-log-action-admin-backup-run = Backup started manually
 audit-log-action-admin-backup-schedule-updated = Automatic backup setting changed
-audit-log-action-admin-session-settings-updated = Session inactivity duration changed
+audit-log-action-admin-session-settings-updated = Session settings changed
+audit-log-action-admin-remember-device-disabled = “Stay signed in” switched off, sessions closed
 audit-log-action-admin-full-export = Full backup exported
 audit-log-action-admin-full-import = Backup imported
 audit-log-action-exports-global = Global export completed
@@ -4647,7 +4666,7 @@ projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = The lines of this invoice do not fit on the page of its PDF: they need { $besoin } lines, the page offers { $place }. Remove lines, shorten the comments, or split the lines across two invoices. The invoice remains a draft.
+error-invoice-lines-do-not-fit-pdf = Line { $ligne } of this invoice (“{ $extrait }”) does not fit on one page of its PDF: it needs { $besoin } printed lines, a page offers { $place }. Shorten it, or spread its text over several comment lines. The invoice remains a draft.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Comment
@@ -4679,6 +4698,7 @@ reports-groups-group-accounts-only = { $name } (accounts only)
 error-onboarding-reset-forbidden = Resetting the onboarding is not allowed on this instance.
 error-invoice-already-paid = The invoice is already paid — no reminder can be recorded.
 error-dunning-level-not-found = The requested reminder level does not exist in the configuration.
+error-dunning-level-in-use = This reminder level cannot be deleted: an email template specific to this level or to a following level, or an unpaid invoice already reminded at this level or at a following level (except the last level), depends on it. Deleting a level shifts the following ones; the templates and the reminders already sent would not follow. First restore the default template of this level and the following ones, or wait until these invoices are settled.
 error-reminder-date-in-future = The date of a reminder cannot be in the future.
 error-invoice-not-paused = This invoice is not paused.
 error-dunning-paused = Reminders are paused for this invoice.
