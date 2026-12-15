@@ -907,3 +907,157 @@ describe('liste des factures fournisseurs — le tableau commun (98-4)', () => {
 		expect(container.querySelector('.font-mono')).toBeNull();
 	});
 });
+
+// Story 101-3 (#1987) — une erreur de chargement n'est plus une liste vide, ni l'ancienne liste.
+describe('liste des factures fournisseurs — l’erreur de chargement (101-3, #1987)', () => {
+	const erreurApi = (message = 'Service indisponible', status = 503) => ({ code: 'service-unavailable', message, status });
+	const REPLI = 'Les factures fournisseurs n\'ont pas pu être chargées.';
+	const reponse = (n: number) => ({
+		items: Array.from({ length: n }, (_, i) => item({ id: i + 1, supplierInvoiceNumber: `FF-${i + 1}` })),
+		total: n,
+		offset: 0,
+		limit: 50,
+	});
+	const differee = () => {
+		let ok!: (r: unknown) => void;
+		const p = new Promise((res) => (ok = res));
+		return { p, ok };
+	};
+	const at = (search: string) => {
+		pageState.url = new URL(`http://localhost/supplier-invoices${search}`);
+	};
+
+	it('AC5 — erreur d’API : l’avis (role alert, icône, message), Réessayer ; ni liste vide, ni tableau, ni pagination', async () => {
+		listMock.mockRejectedValueOnce(erreurApi());
+		const { findByTestId, queryByTestId, container } = render(Page);
+		const avis = await findByTestId('supplier-invoices-load-error');
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+		expect(avis.textContent).toContain('Service indisponible');
+		expect((await findByTestId('supplier-invoices-retry')).textContent?.trim()).toBe('Réessayer');
+		expect(queryByTestId('supplier-invoices-empty')).toBeNull();
+		expect(queryByTestId('supplier-invoices-table')).toBeNull();
+		expect(queryByTestId('supplier-invoices-count')).toBeNull();
+		expect(container.textContent).not.toContain('Aucune facture');
+	});
+
+	it('AC5 — une exception ordinaire, ou une ApiError au message vide : l’avis de repli, jamais « Aucune facture fournisseur… »', async () => {
+		listMock.mockRejectedValueOnce(new Error('boom'));
+		const r = render(Page);
+		expect((await r.findByTestId('supplier-invoices-load-error')).textContent).toContain(REPLI);
+		expect(r.container.textContent).not.toContain('boom');
+		expect(r.queryByTestId('supplier-invoices-empty')).toBeNull();
+		cleanup();
+		listMock.mockRejectedValueOnce(erreurApi('  ', 500));
+		const r2 = render(Page);
+		expect((await r2.findByTestId('supplier-invoices-load-error')).textContent).toContain(REPLI);
+		expect(r2.queryByTestId('supplier-invoices-empty')).toBeNull();
+	});
+
+	it('AC5 — une erreur qui n’est pas une ApiError n’affiche plus la liste précédente (mutation 3 : items = [] retiré)', async () => {
+		const { findByTestId, findAllByTestId, queryByTestId, container } = render(Page);
+		await findAllByTestId('supplier-invoice-row');
+		listMock.mockRejectedValueOnce(new Error('boom'));
+		await fireEvent.click(await findByTestId('supplier-invoices-status-cancelled'));
+		await findByTestId('supplier-invoices-load-error');
+		expect(queryByTestId('supplier-invoice-row')).toBeNull();
+		expect(queryByTestId('supplier-invoices-table')).toBeNull();
+		expect(container.textContent).not.toContain('FF-BR');
+	});
+
+	it('AC3/AC5 — Réessayer relit avec les mêmes paramètres (offset gardé), une seule lecture par clic ; succès : le tableau', async () => {
+		at('?status=draft&q=abc&sort=internalNumber&order=desc&offset=50&limit=25');
+		listMock.mockRejectedValueOnce(erreurApi());
+		const { findByTestId, queryByTestId } = render(Page);
+		await findByTestId('supplier-invoices-load-error');
+		const attendu = {
+			limit: 25,
+			offset: 50,
+			status: ['draft'],
+			q: 'abc',
+			sort: 'internalNumber',
+			order: 'desc',
+		};
+		expect(listMock.mock.calls.at(-1)![0]).toEqual(attendu);
+		const avant = listMock.mock.calls.length;
+		listMock.mockRejectedValueOnce(erreurApi('Encore indisponible'));
+		await fireEvent.click(await findByTestId('supplier-invoices-retry'));
+		await waitFor(async () =>
+			expect((await findByTestId('supplier-invoices-load-error')).textContent).toContain('Encore indisponible'),
+		);
+		expect(listMock.mock.calls.length).toBe(avant + 1);
+		expect(listMock.mock.calls.at(-1)![0]).toEqual(attendu);
+		listMock.mockImplementationOnce(async () => ({ ...reponse(2), total: 60, offset: 50, limit: 25 }));
+		await fireEvent.click(await findByTestId('supplier-invoices-retry'));
+		await findByTestId('supplier-invoices-table');
+		expect(listMock.mock.calls.length).toBe(avant + 2);
+		expect(listMock.mock.calls.at(-1)![0]).toEqual(attendu);
+		expect(queryByTestId('supplier-invoices-load-error')).toBeNull();
+	});
+
+	it('AC4 — après une erreur, changer un filtre relit la liste et lève l’avis (mutation 1)', async () => {
+		listMock.mockRejectedValueOnce(erreurApi());
+		const { findByTestId, queryByTestId } = render(Page);
+		await findByTestId('supplier-invoices-load-error');
+		await fireEvent.click(await findByTestId('supplier-invoices-status-cancelled'));
+		await findByTestId('supplier-invoices-table');
+		expect(queryByTestId('supplier-invoices-load-error')).toBeNull();
+	});
+
+	it('scénario imposé — tableau affiché, erreur sur un filtre, relecture en attente : « Chargement… », aucune ligne périmée', async () => {
+		const { findByTestId, findAllByTestId, queryByTestId, container } = render(Page);
+		await findAllByTestId('supplier-invoice-row');
+		const box = (await findByTestId('supplier-invoices-status-cancelled')) as HTMLInputElement;
+		listMock.mockRejectedValueOnce(erreurApi());
+		await fireEvent.click(box);
+		await findByTestId('supplier-invoices-load-error');
+		const d = differee();
+		listMock.mockImplementationOnce(() => d.p);
+		await fireEvent.click(box);
+		await waitFor(() => expect(container.textContent).toContain('Chargement'));
+		expect(queryByTestId('supplier-invoice-row')).toBeNull();
+		expect(queryByTestId('supplier-invoices-table')).toBeNull();
+		expect(queryByTestId('supplier-invoices-load-error')).toBeNull();
+		expect(queryByTestId('supplier-invoices-empty')).toBeNull();
+		d.ok(reponse(1));
+		await findAllByTestId('supplier-invoice-row');
+	});
+
+	it('inverse (mutation 7) — tableau affiché, tri en attente : le tableau reste, sans « Chargement… »', async () => {
+		const { findByTestId, findAllByTestId, queryByTestId, container } = render(Page);
+		await findAllByTestId('supplier-invoice-row');
+		const d = differee();
+		listMock.mockImplementationOnce(() => d.p);
+		await fireEvent.click(await findByTestId('supplier-invoices-sort-internal-number'));
+		await waitFor(() => expect(listMock.mock.calls.length).toBe(2));
+		expect(queryByTestId('supplier-invoices-table')).not.toBeNull();
+		expect((await findAllByTestId('supplier-invoice-row')).length).toBe(2);
+		expect(container.textContent).not.toContain('Chargement');
+		d.ok(reponse(1));
+		await waitFor(async () => expect((await findAllByTestId('supplier-invoice-row')).length).toBe(1));
+	});
+
+	it('AC4 — une réponse périmée ne pose pas l’erreur (mutation 5)', async () => {
+		let rejeter!: (e: unknown) => void;
+		listMock.mockReset();
+		listMock.mockImplementationOnce(() => new Promise((_, ko) => (rejeter = ko)));
+		listMock.mockImplementation(async () => reponse(2));
+		const { findByTestId, findAllByTestId, queryByTestId } = render(Page);
+		await waitFor(() => expect(listMock.mock.calls.length).toBe(1));
+		await fireEvent.click(await findByTestId('supplier-invoices-status-cancelled'));
+		await findAllByTestId('supplier-invoice-row');
+		rejeter(erreurApi('Tardive'));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(queryByTestId('supplier-invoices-load-error')).toBeNull();
+		expect((await findAllByTestId('supplier-invoice-row')).length).toBe(2);
+	});
+
+	it('AC6 — une réponse 200 sans élément reste la liste vide, sans avis', async () => {
+		listMock.mockImplementation(async () => ({ items: [], total: 0, offset: 0, limit: 50 }));
+		const { findByTestId, queryByTestId } = render(Page);
+		expect((await findByTestId('supplier-invoices-empty')).textContent?.trim()).toBe(
+			'Aucune facture fournisseur à afficher : les factures annulées sont masquées.',
+		);
+		expect(queryByTestId('supplier-invoices-load-error')).toBeNull();
+	});
+});

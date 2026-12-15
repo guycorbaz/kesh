@@ -22,6 +22,7 @@ const etat = vi.hoisted(() => ({
 	url: new URL('http://localhost/invoices'),
 	items: [] as unknown[],
 	total: 0,
+	echec: false,
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -46,12 +47,10 @@ vi.mock('$lib/features/contacts/contacts.api', () => ({
 	listContacts: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 20 })),
 }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
-	listInvoices: vi.fn(async () => ({
-		items: etat.items,
-		total: etat.total,
-		offset: 0,
-		limit: 20,
-	})),
+	listInvoices: vi.fn(async () => {
+		if (etat.echec) throw new Error('panne');
+		return { items: etat.items, total: etat.total, offset: 0, limit: 20 };
+	}),
 	deleteInvoice: vi.fn(async () => {
 		throw new Error('panne');
 	}),
@@ -119,6 +118,9 @@ const LITTERAUX_FRANCAIS = [
 	'Impayées',
 	'En retard',
 	'Payées',
+	// Story 101-3 (#1987) : l'avis d'erreur de chargement et son bouton.
+	'ont pas pu être chargées',
+	'Réessayer',
 ];
 
 function sansLitteraux(html: string) {
@@ -138,6 +140,7 @@ afterEach(() => {
 	etat.url = new URL('http://localhost/invoices');
 	etat.items = [];
 	etat.total = 0;
+	etat.echec = false;
 	document.title = '';
 });
 
@@ -230,6 +233,14 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 	it('liste vide : invoice-empty-list', async () => {
 		const { container } = render(Page);
 		await waitFor(() => expect(container.innerHTML).toContain('⟦invoice-empty-list⟧'));
+		sansLitteraux(container.innerHTML);
+	});
+
+	it('erreur de chargement : l’avis et le bouton viennent des clés invoice-list-load-error et invoice-list-retry (101-3)', async () => {
+		etat.echec = true;
+		const { container, findByTestId } = render(Page);
+		expect((await findByTestId('invoice-list-load-error')).textContent).toContain('⟦invoice-list-load-error⟧');
+		expect((await findByTestId('invoice-list-retry')).textContent).toContain('⟦invoice-list-retry⟧');
 		sansLitteraux(container.innerHTML);
 	});
 
