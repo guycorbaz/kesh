@@ -2682,6 +2682,13 @@ pub enum DbError {
         journal_entry_id: i64,
     },
 
+    /// Story 72-6a (#2083) : le contact est client et a des factures émises
+    /// (validées, ou annulées par un avoir) ; décocher « Client » est refusé,
+    /// sans rien écrire. → `409 CONTACT_CLIENT_HAS_INVOICES`,
+    /// `details { invoiceCount }`.
+    #[error("Le contact est client et a {count} facture(s) émise(s) : il reste client")]
+    ContactClientHasInvoices { count: i64 },
+
     // --- Lettrage (Story 15-1a-i, #518) — refus de la primitive unique ---
     //
     // ⚠️ L'ordre des variantes ci-dessous suit les RANGS des refus de
@@ -3238,6 +3245,7 @@ impl DbError {
             Self::ProjectReassignmentGroupedSettlement { .. } => {
                 "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT"
             }
+            Self::ContactClientHasInvoices { .. } => "CONTACT_CLIENT_HAS_INVOICES",
             Self::LetteringTooFewLines => "LETTERING_TOO_FEW_LINES",
             Self::LetteringTooManyLines { .. } => "LETTERING_TOO_MANY_LINES",
             Self::LetteringAccountsDiffer => "LETTERING_ACCOUNTS_DIFFER",

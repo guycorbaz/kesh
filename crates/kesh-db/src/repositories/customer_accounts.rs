@@ -209,7 +209,10 @@ pub fn build_chronology(mut rows: Vec<ChronologyRow>, order: SortDirection) -> V
 /// Les factures qui entrent dans la chronologie : validées, ou annulées par un
 /// avoir émis (D8). Un brouillon, ou une facture annulée sans avoir, n'y entre
 /// pas — ni elle, ni ses pièces. **Prérequis : alias `i` sur `invoices`.**
-const CHRONOLOGY_INVOICE_SQL: &str = "(i.status = 'validated' OR (i.status = 'cancelled' \
+///
+/// `pub(crate)` : c'est aussi la définition de « facture émise » du refus de
+/// décocher « Client » (Story 72-6a, D1) — une seule définition.
+pub(crate) const CHRONOLOGY_INVOICE_SQL: &str = "(i.status = 'validated' OR (i.status = 'cancelled' \
      AND EXISTS (SELECT 1 FROM credit_notes x WHERE x.invoice_id = i.id AND x.status = 'issued')))";
 
 /// Un règlement tel que lu : id, facture, numéro de facture, date, montant,

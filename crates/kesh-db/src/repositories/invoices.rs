@@ -947,6 +947,70 @@ pub async fn find_by_id(
         .map_err(map_db_error)
 }
 
+/// Nombre de factures **émises** d'un contact dans une société (Story 72-6a,
+/// D1) : validées (payées ou non), ou annulées par un avoir émis — la définition
+/// de « facture du compte » de la chronologie du compte client
+/// ([`CHRONOLOGY_INVOICE_SQL`]). Un brouillon ne compte pas.
+///
+/// Prend un exécuteur : le pool, ou la transaction de `contacts::update`
+/// (`&mut *tx`). Lecture cohérente, sans verrou.
+pub async fn count_issued_by_contact<'e, E>(
+    executor: E,
+    company_id: i64,
+    contact_id: i64,
+) -> Result<i64, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT COUNT(*) FROM invoices i \
+         WHERE i.company_id = ? AND i.contact_id = ? AND {}",
+        crate::repositories::customer_accounts::CHRONOLOGY_INVOICE_SQL
+    ))
+    .bind(company_id)
+    .bind(contact_id)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Comme [`count_issued_by_contact`], pour plusieurs contacts en **une seule**
+/// requête groupée (liste des contacts, Story 72-6a, D5). Les contacts sans
+/// facture émise valent `0` dans la table rendue.
+pub async fn count_issued_by_contacts(
+    pool: &MySqlPool,
+    company_id: i64,
+    contact_ids: &[i64],
+) -> Result<std::collections::HashMap<i64, i64>, DbError> {
+    let mut counts: std::collections::HashMap<i64, i64> =
+        contact_ids.iter().map(|id| (*id, 0)).collect();
+    if contact_ids.is_empty() {
+        return Ok(counts);
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "SELECT i.contact_id, COUNT(*) FROM invoices i WHERE i.company_id = ",
+    );
+    qb.push_bind(company_id);
+    qb.push(format!(
+        " AND {} AND i.contact_id IN (",
+        crate::repositories::customer_accounts::CHRONOLOGY_INVOICE_SQL
+    ));
+    let mut sep = qb.separated(", ");
+    for id in contact_ids {
+        sep.push_bind(*id);
+    }
+    qb.push(") GROUP BY i.contact_id");
+    let rows: Vec<(i64, i64)> = qb
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+    for (contact_id, n) in rows {
+        counts.insert(contact_id, n);
+    }
+    Ok(counts)
+}
+
 /// Retourne une facture par ID avec ses lignes, scopée par `company_id`.
 pub async fn find_by_id_with_lines(
     pool: &MySqlPool,

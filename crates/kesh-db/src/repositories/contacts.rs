@@ -521,6 +521,12 @@ fn is_no_op_change(before: &Contact, changes: &ContactUpdate) -> bool {
 
 /// Met à jour un contact actif. Verrouillage optimiste + audit log (wrapper before/after).
 /// Retourne `IllegalStateTransition` si le contact est archivé.
+///
+/// **Un client qui a des factures émises le reste** (Story 72-6a, #2083) : décocher
+/// `is_client` d'un contact qui a des factures émises (validées, ou annulées par un
+/// avoir ; [`invoices::count_issued_by_contact`](crate::repositories::invoices::count_issued_by_contact))
+/// rend `DbError::ContactClientHasInvoices { count }`, sans rien écrire. Le refus
+/// vient après le conflit de version et le court-circuit « rien n'a changé ».
 pub async fn update(
     pool: &MySqlPool,
     id: i64,
@@ -563,6 +569,21 @@ pub async fn update(
     if is_no_op_change(&before, &changes) {
         tx.rollback().await.map_err(map_db_error)?;
         return Ok(before);
+    }
+
+    // Story 72-6a (#2083, D2-D3) : un client qui a des factures émises le reste.
+    // Après le verrou de version et le no-op, avant l'UPDATE ; seule la DÉCOCHE
+    // est refusée (un non-client à factures se modifie, et se coche, comme avant).
+    // Le décompte lit la société du contact (`before.company_id`), sans verrou :
+    // aucun cycle de verrous avec la validation d'une facture (D9, E3 assumé).
+    if before.is_client && !changes.is_client {
+        let count =
+            crate::repositories::invoices::count_issued_by_contact(&mut *tx, before.company_id, id)
+                .await?;
+        if count > 0 {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::ContactClientHasInvoices { count });
+        }
     }
 
     let display = crate::entities::contact::derive_contact_address_display(
