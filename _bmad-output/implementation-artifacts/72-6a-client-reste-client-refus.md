@@ -1,6 +1,6 @@
 # Story 72-6a-client-reste-client-refus : le rôle client ne se retire pas
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche née du découpage de la 72-6 le 2026-12-14 (décision de Guy, après le recyclage de la validation P3). Elle porte
 D1 à D10 de la fiche d'origine `72-6-client-reste-client.md` (gardée pour l'historique : validations P1 à P3, rapports
@@ -282,62 +282,62 @@ sites, n° 1 et n° 11.)*
 
 ## Tâches
 
-- [ ] **Tâche 0 — Étape 0 du développement** (AC: 16)
-  - [ ] 0.1 Reprendre `main` si la tête de l'Epic 72 a bougé ; relire les lignes citées **contre la tête réelle** (elles ont été
+- [x] **Tâche 0 — Étape 0 du développement** (AC: 16)
+  - [x] 0.1 Reprendre `main` si la tête de l'Epic 72 a bougé ; relire les lignes citées **contre la tête réelle** (elles ont été
     relevées sur `e104db8b5`, `29d940ec4`, puis `430381836` ; le dépôt a pu changer).
-  - [ ] 0.2 Inventorier les tests existants qui décochent un client à factures **ou qui l'écrasent sans le dire**. Le grep
+  - [x] 0.2 Inventorier les tests existants qui décochent un client à factures **ou qui l'écrasent sans le dire**. Le grep
     couvre **les deux formes** — Rust `is_client: false` et JSON `"isClient": false` (deux sites dans les tests d'API) — **et
     les `PUT` qui omettent `isClient`** : `grep -rnE "isClient\"?: *false|is_client: *false" crates/*/tests crates/*/src
     frontend/tests` **plus** la liste de tous les `PUT …/contacts/{` de `crates/kesh-api/tests/` (la commande, non un
     décompte, qui se refait à l'étape 0) ; pour chacun, noter s'il porte `isClient` et si le contact a des factures émises. Ceux qui
     attendent un `200` se corrigent, ou se convertissent en tests du refus.
-- [ ] **Tâche 1 — Dépôt** (AC: 1-5)
-  - [ ] 1.1 `DbError::ContactClientHasInvoices { count: i64 }` (`kesh-db/src/errors.rs`, avec le code `CONTACT_CLIENT_HAS_INVOICES` à la table des codes, `:3180-3240`).
-  - [ ] 1.2 `invoices::count_issued_by_contact` (`COUNT(*)`, D1) et `count_issued_by_contacts` (groupée, D5), exécutables sur une
+- [x] **Tâche 1 — Dépôt** (AC: 1-5)
+  - [x] 1.1 `DbError::ContactClientHasInvoices { count: i64 }` (`kesh-db/src/errors.rs`, avec le code `CONTACT_CLIENT_HAS_INVOICES` à la table des codes, `:3180-3240`).
+  - [x] 1.2 `invoices::count_issued_by_contact` (`COUNT(*)`, D1) et `count_issued_by_contacts` (groupée, D5), exécutables sur une
     transaction ; rangées dans `repositories/invoices.rs` à côté de leurs voisines (pas de dépôt neuf). Le prédicat est
     **`CHRONOLOGY_INVOICE_SQL`** (D1), promue `pub(crate)` ou déplacée à côté d'`OPEN_RECEIVABLE_INVOICE_SQL` : une seule
     définition (DRY).
-  - [ ] 1.3 La garde dans `contacts::update`, entre le court-circuit no-op et l'`UPDATE` (`repositories/contacts.rs:~575`) :
+  - [x] 1.3 La garde dans `contacts::update`, entre le court-circuit no-op et l'`UPDATE` (`repositories/contacts.rs:~575`) :
     `if before.is_client && !changes.is_client { count > 0 → rollback, Err }`, société lue sur `before.company_id`.
     Doc-comment de la fonction mis à jour.
-- [ ] **Tâche 2 — Route** (AC: 6-10)
-  - [ ] 2.1 `errors.rs` : le bras de `DbError::ContactClientHasInvoices` (409, `details.invoiceCount`, clé `error-contact-client-has-invoices`) ;
+- [x] **Tâche 2 — Route** (AC: 6-10)
+  - [x] 2.1 `errors.rs` : le bras de `DbError::ContactClientHasInvoices` (409, `details.invoiceCount`, clé `error-contact-client-has-invoices`) ;
     ligne de `textes_coherents.rs` (`("error-contact-client-has-invoices", 1, &[])`).
-  - [ ] 2.2 `ContactResponse.client_invoice_count: Option<i64>` (`skip_serializing_if`), renseigné par `contact_response_with_label` ou ses appelants
+  - [x] 2.2 `ContactResponse.client_invoice_count: Option<i64>` (`skip_serializing_if`), renseigné par `contact_response_with_label` ou ses appelants
     (liste groupée, fiche, création, modification, **archivage**) ; `contact_response_with_label` (`routes/contacts.rs:539`) reçoit le décompte.
-  - [ ] 2.3 Ne pas toucher `Contact`, `COLUMNS`, `services/carnet.rs`, `mcp/outils/contacts.rs` (D10). Si la liste passe par
+  - [x] 2.3 Ne pas toucher `Contact`, `COLUMNS`, `services/carnet.rs`, `mcp/outils/contacts.rs` (D10). Si la liste passe par
     `carnet::lister`, le décompte se lit dans la route, après la page.
-- [ ] **Tâche 3 — Catalogues i18n** (AC: 6, 11, 13) : quatre locales, un seul bloc par epic.
-  - [ ] 3.1 `error-contact-client-has-invoices` (message serveur, sans compteur : « Ce contact a des factures émises : il reste client. »).
-  - [ ] 3.2 `contact-form-is-client-locked-hint` et `contact-form-is-client-locked-hint-one` (avec `{ $count }`), repli `i18nMsg` dans `+page.svelte`.
-  - [ ] 3.3 Vérifier `lint-i18n-ownership` et `i18n-keys.test.ts` (`sitesTotal` se recompte depuis la source).
-- [ ] **Tâche 4 — Écran** (AC: 11-13)
-  - [ ] 4.1 `contacts.types.ts` : `clientInvoiceCount?: number`.
-  - [ ] 4.2 `+page.svelte` des contacts : `disabled` de la case, phrase, `aria-describedby`, bras `CONTACT_CLIENT_HAS_INVOICES` de `submitForm` (D7) ;
+- [x] **Tâche 3 — Catalogues i18n** (AC: 6, 11, 13) : quatre locales, un seul bloc par epic.
+  - [x] 3.1 `error-contact-client-has-invoices` (message serveur, sans compteur : « Ce contact a des factures émises : il reste client. »).
+  - [x] 3.2 `contact-form-is-client-locked-hint` et `contact-form-is-client-locked-hint-one` (avec `{ $count }`), repli `i18nMsg` dans `+page.svelte`.
+  - [x] 3.3 Vérifier `lint-i18n-ownership` et `i18n-keys.test.ts` (`sitesTotal` se recompte depuis la source).
+- [x] **Tâche 4 — Écran** (AC: 11-13)
+  - [x] 4.1 `contacts.types.ts` : `clientInvoiceCount?: number`.
+  - [x] 4.2 `+page.svelte` des contacts : `disabled` de la case, phrase, `aria-describedby`, bras `CONTACT_CLIENT_HAS_INVOICES` de `submitForm` (D7) ;
     état unique `lockedInvoiceCount` et deux `data-testid` (`contact-form-is-client`, `contact-form-is-client-locked-hint`), D6.
-  - [ ] 4.3 **Recette visuelle** (CLAUDE.md) : captures de **chaque état touché** (case active sans facture ;
+  - [x] 4.3 **Recette visuelle** (CLAUDE.md) : captures de **chaque état touché** (case active sans facture ;
     case grisée avec phrase au pluriel ; au singulier ; contact non client à factures, case active ; refus d'un écran périmé),
     thème clair seulement, hors dépôt (`kesh-gate-logs/`), jointes au Dev Agent Record et au prompt de la revue de code.
     **La base de démonstration (`seed_demo`) ne crée ni contact ni facture** (`grep contacts crates/kesh-seed/src/lib.rs` est
     vide ; `pieges.rs` est un module de fixtures de test, non la démonstration) : les captures se prennent sur une base de
     démonstration où l'on **crée à la main des contacts et des factures inventés**.
-- [ ] **Tâche 5 — Tests** (AC: 1-13), tous **vus rouges** avant le correctif (§ Mutations)
-  - [ ] 5.1 `kesh-db` : tests `#[sqlx::test]` du dépôt (AC 1-5), dont le contact décoché d'avant (AC 4, 16), l'insertion en SQL
+- [x] **Tâche 5 — Tests** (AC: 1-13), tous **vus rouges** avant le correctif (§ Mutations)
+  - [x] 5.1 `kesh-db` : tests `#[sqlx::test]` du dépôt (AC 1-5), dont le contact décoché d'avant (AC 4, 16), l'insertion en SQL
     brut d'une facture d'une autre société portant le `contact_id` d'un contact de A (AC 2, 8) et `count_issued_by_contacts` (AC 8).
-  - [ ] 5.2 `kesh-api` : `crates/kesh-api/tests/contacts_client_reste_client_e2e.rs` (AC 6-10) ; test unitaire du bras d'`errors.rs`.
-  - [ ] 5.3 `frontend` : `contacts-page.test.ts` (AC 11-13) ; **E2E Playwright** : un parcours « décocher un client à factures »
+  - [x] 5.2 `kesh-api` : `crates/kesh-api/tests/contacts_client_reste_client_e2e.rs` (AC 6-10) ; test unitaire du bras d'`errors.rs`.
+  - [x] 5.3 `frontend` : `contacts-page.test.ts` (AC 11-13) ; **E2E Playwright** : un parcours « décocher un client à factures »
     (dernier commit de code, suite complète en local, `docs/testing.md`).
-- [ ] **Tâche 6 — Manuel** (AC: 14) — voir § *Manuel*. **D'abord** décrire les cases « Client » et « Fournisseur » à la liste des champs
+- [x] **Tâche 6 — Manuel** (AC: 14) — voir § *Manuel*. **D'abord** décrire les cases « Client » et « Fournisseur » à la liste des champs
   de `carnet-d-adresses.tex` (`:14-24`, qui n'en dit rien), **puis** les neuf règles et la FAQ.
-- [ ] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 15) : le guide n'a aucune section sur `PUT /contacts/{id}` (la ligne
+- [x] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 15) : le guide n'a aucune section sur `PUT /contacts/{id}` (la ligne
   `:237` dit `POST /contacts, …`) ; **créer** `### Modifier un contact — PUT /api/v1/contacts/{id}` (avant `### Le compte d'un
   client`, `:658`), avec en tête le ⚠️ du 409 `CONTACT_CLIENT_HAS_INVOICES` (`details.invoiceCount`) et de l'omission de
   `isClient` (D8), sur le modèle de `:86` ; y dire le champ `clientInvoiceCount` des réponses de `GET /contacts`,
   `GET /contacts/{id}`, `POST`, `PUT` et de l'archivage (absent des candidats de `…/supplier-candidates`, `:1490`) ; la ligne
   des contacts (`:237`) ; relire `:727` (« un contact … qui n'est pas (ou plus) client se lit aussi ») : vrai pour un
   contact décoché avant cette version, son « plus » devient rare.
-- [ ] **Tâche 8 — Notes de version** (AC: 15) : § *Notes de version* ci-dessous, avec leur ⚠️ en tête, pour le CHANGELOG assemblé à l'intégration.
-- [ ] **Tâche 9 — Propagation** : grep de la **valeur** `is_client|isClient` sur le dépôt après le patch (code, fiches, i18n des quatre
+- [x] **Tâche 8 — Notes de version** (AC: 15) : § *Notes de version* ci-dessous, avec leur ⚠️ en tête, pour le CHANGELOG assemblé à l'intégration.
+- [x] **Tâche 9 — Propagation** : grep de la **valeur** `is_client|isClient` sur le dépôt après le patch (code, fiches, i18n des quatre
   locales, fallbacks Svelte, manuels, `docs/api-external.md`, MCP) ; aucun site écrivant le rôle hors de celui de l'inventaire
   (n° 1) ; grep de la **valeur** « factures validées » / « facture validée » dans les phrases de l'écran, du
   message, du manuel et des notes (elles disent désormais « émises »).
@@ -573,6 +573,8 @@ numéro se retrouve dans une seule fiche. Ce tableau est la table complète des 
 
 ## Change Log
 
+- 2026-12-15 — **Développée** (Sonnet 5.5) : dépôt, route, i18n, écran, manuel, guide de l'API ; mutations M1 à M9, M11, M12, M14 à M16, M18, M19 vues rouges ; gate ciblé vert ; statut `review`.
+
 - 2026-12-14 — **Née du découpage de la 72-6** (décision de Guy après le recyclage de la validation P3) ; **boucle de
   validation neuve ; première passe complète** (jamais ciblée, jamais Haiku ; modèle différent de la dernière passe de la
   fiche d'origine, Opus). Reprend D1 à D10, AC 1 à 16, les dix-sept mutations M1 à M14 de la fiche d'origine (dont M2b, M4b, M4c ;
@@ -593,8 +595,46 @@ numéro se retrouve dans une seule fiche. Ce tableau est la table complète des 
 
 ### Agent Model Used
 
+Claude Sonnet 5.5 (2026-12-15).
+
 ### Debug Log References
+
+`kesh-gate-logs/s72-6a/` : `mutations-db.txt`, `mutations-api.txt`, `mutations-fe.txt` (journaux des mutations), `gate-cible.txt`, `gate-fe.txt`, `avant-apres.html` et `captures/`.
 
 ### Completion Notes List
 
+- **Étape 0** : `git merge --no-ff origin/epic/72-comptes-clients` : « Déjà à jour » (la branche contenait déjà la tête de l'epic). Prémisses relues contre l'arbre : `contacts::update` (verrou de version, puis `is_no_op_change`, puis `UPDATE`) tel que décrit ; `CHRONOLOGY_INVOICE_SQL` privée à `customer_accounts.rs` (promue `pub(crate)`) ; `UpdateContactRequest.is_client` `#[serde(default)]` ; `+page.svelte` construit la charge utile depuis `formIsClient`. Seuls les numéros de ligne ont glissé. **Aucune prémisse fausse.**
+- **Tâche 0.2** (grep `isClient: false` / `is_client: false` et liste des `PUT …/contacts/{`) : aucun test existant ne décoche un client à factures ; les occurrences sont des créations de fournisseurs (`NewContact`) ; les `PUT` (`kf004_no_op_e2e`, `contact_payment_terms_e2e`, `contact_client_number_e2e`, `contact_field_lengths_e2e`, `idor_multi_tenant_e2e`) portent sur des contacts sans facture et sont verts.
+- **Dépôt** : `DbError::ContactClientHasInvoices { count }` ; `invoices::count_issued_by_contact` (exécuteur générique : pool ou transaction) et `count_issued_by_contacts` (une requête groupée) sur `CHRONOLOGY_INVOICE_SQL` ; garde de `contacts::update` après verrou de version et no-op, avant l'`UPDATE`, société lue sur `before.company_id`.
+- **Route** : bras 409 d'`errors.rs` (`details.invoiceCount`), `ContactResponse.clientInvoiceCount` (omis pour les candidats fournisseur), liste par une seule requête groupée ; fiche, création, modification et archivage par `contact_response_counted`. M13 tuée par lecture : `grep -n "count_issued_by_contact" crates/kesh-api/src/routes/contacts.rs` ne rend, dans `list_contacts`, que `count_issued_by_contacts` (une fois, hors boucle : `let counts = invoices::count_issued_by_contacts(&state.pool, company.id, &ids).await?;` suivi d'un `.map(|c| … counts.get(&c.id) …)`) ; la forme au singulier n'apparaît que dans `contact_response_counted`.
+- **i18n** : trois clés dans les quatre catalogues (bloc de fin) ; `sitesTotal` 4315 → 4317 (relevé par la garde, deux sites).
+- **Écran** : état unique `lockedInvoiceCount`, `isClientLocked` dérivé (client édité et nombre > 0), case `disabled`, phrase `aria-describedby`, bras `CONTACT_CLIENT_HAS_INVOICES` de `submitForm` (recoche, nombre du serveur, notification du message du serveur, recharge ; formulaire gardé).
+- **Manuel** : `carnet-d-adresses.tex` (cases Client et Fournisseur décrites d'abord, puis A1 à A9 en une sous-section, `\label{sec:client-reste-client}`) et FAQ ; renvoi à `\ref{sec:suppression-facture}` pour les empêchements à la dévalidation (aucune liste recopiée). Greppé avant d'écrire : aucune règle préexistante sur ces cases dans `docs/manual/fr`. **Guide de l'API** : section « Modifier un contact » créée avec ⚠️ en tête ; ligne des contacts et phrase de « Le compte d'un client » ajustées. Notes de version : celles de la fiche, inchangées. Les PDF ne sont pas régénérés ni commités.
+- **AC 16** : aucune migration (`ls crates/kesh-db/migrations/*.sql | wc -l` inchangé) ; `git diff origin/epic/72-comptes-clients -- crates/kesh-db/migrations crates/kesh-db/src/backfill.rs` vide ; seul `contacts::update` écrit `is_client` d'une ligne existante (M17 tuée par lecture ; le contact décoché d'avant est gardé par `la_garde_ne_porte_que_sur_la_decoche`).
+- **Mutations jouées une à une (restaurées, puis `touch`)**, journaux dans `kesh-gate-logs/s72-6a/mutations-*.txt` : M1, M2, M3, M4, M5, M6, M7, M8, M9, M19 (dépôt), M11, M12, M18 (API), M14 (disabled, aria-describedby, singulier, phrase), M15, M16 (écran) : **toutes rougissent** au moins un test nommé (détail aux journaux). M9 jouée à la main (version testée après la garde). **M10** équivalente déclarée (fiche). M13 et M17 tuées par lecture.
+- **Ce qui a tourné** : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ; nextest ciblé 177 tests verts (`binary(contact_client_reste_client)`, `contacts_client_reste_client_e2e`, `textes_coherents`, `kf004_no_op_e2e`, `contact_payment_terms_e2e`, `contact_client_number_e2e`, `contact_field_lengths_e2e`, `idor_multi_tenant_e2e`, `customer_account_e2e`, `customer_accounts`, `test_schema_guard`, `mcp_outils_e2e`) plus le test unitaire `errors::tests::contact_client_has_invoices_rend_409_et_le_nombre` ; vitest `contacts-page.test.ts` et `contacts-i18n-realpath.test.ts` (86 tests) et `i18n-keys.test.ts` (11) verts ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS. **E2E : seulement** `contact-client-reste-client.spec.ts` (3 tests), `contacts.spec.ts` et `contact-client-number.spec.ts` (verts, 2 sautés d'origine) sur `kesh_e2e_72_6a`. **Gate complet et E2E complet non lancés** (à l'orchestrateur).
+- **Recette visuelle** : `kesh-gate-logs/s72-6a/avant-apres.html` (cinq états : case active, grisée au singulier et au pluriel, non client à factures, écran périmé), contacts et factures inventés.
+- **Écart à la fiche** : aucun sur le comportement. Détail : le test AC 8 de la route vérifie le décompte dans les cinq réponses ; la facture « d'une autre société » est insérée en déplaçant par SQL brut une facture validée vers une seconde société.
+
 ### File List
+
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/contacts.rs`
+- `crates/kesh-db/src/repositories/invoices.rs`
+- `crates/kesh-db/src/repositories/customer_accounts.rs`
+- `crates/kesh-db/tests/contact_client_reste_client.rs` (neuf)
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/routes/contacts.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-api/tests/contacts_client_reste_client_e2e.rs` (neuf)
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/lib/features/contacts/contacts.types.ts`
+- `frontend/src/routes/(app)/contacts/+page.svelte`
+- `frontend/src/routes/(app)/contacts/contacts-page.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/contact-client-reste-client.spec.ts` (neuf)
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`
+- `docs/manual/fr/chapitres/utilisateur/faq-et-depannage-utilisateur.tex`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `_bmad-output/implementation-artifacts/72-6a-client-reste-client-refus.md`

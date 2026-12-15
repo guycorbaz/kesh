@@ -39,6 +39,8 @@ async function login(page: Page): Promise<void> {
 
 async function capture(page: Page, nom: string): Promise<void> {
 	if (!process.env.KESH_CAPTURES_DIR) return;
+	// La case est sous les champs du formulaire : on la ramène à l'écran.
+	await page.getByTestId('contact-form-is-client').scrollIntoViewIfNeeded();
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/72-6a-${nom}.png` });
 }
 
@@ -119,5 +121,27 @@ test.describe('Un client qui a des factures émises le reste', () => {
 		await expect(page.getByTestId('contact-form-is-client')).toBeDisabled();
 		await expect(page.locator('#form-phone')).toHaveValue('021 555 11 11');
 		await capture(page, 'ecran-perime');
+	});
+
+	test('un contact non client à factures reste modifiable : case active, aucune phrase', async ({ page }) => {
+		await login(page);
+		const nom = `Non Client ${Date.now()}`;
+		const ctx = await authedApiContext(page);
+		let id: number;
+		try {
+			const r = await ctx.post('/api/v1/contacts', {
+				data: { contactType: 'Entreprise', name: nom, isClient: false, isSupplier: true },
+			});
+			expect(r.ok()).toBeTruthy();
+			id = (await r.json()).id as number;
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await createAndValidateInvoiceViaApi(page, id);
+		await ouvrirEdition(page, nom);
+		await expect(page.getByTestId('contact-form-is-client')).toBeEnabled();
+		await expect(page.getByTestId('contact-form-is-client')).not.toBeChecked();
+		await expect(page.getByTestId('contact-form-is-client-locked-hint')).toHaveCount(0);
+		await capture(page, 'non-client-a-factures');
 	});
 });
