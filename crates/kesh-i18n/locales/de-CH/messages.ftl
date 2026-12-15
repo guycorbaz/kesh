@@ -753,6 +753,8 @@ invoice-list-view-aria = Rechnung { $ref } anzeigen
 invoice-list-edit-aria = Rechnung { $ref } bearbeiten
 invoice-list-delete-aria = Rechnung { $ref } löschen
 invoice-list-delete-error = Fehler beim Löschen
+invoice-list-load-error = Die Rechnungen konnten nicht geladen werden.
+invoice-list-retry = Erneut versuchen
 # Story 21-6a (D10) — suspension des rappels : badge + filtre en liste factures.
 invoice-paused-badge = Pausiert
 invoice-paused-filter-label = Mahnungen
@@ -3428,6 +3430,8 @@ supplier-invoices-detail-project = Analytisches Konto
 supplier-invoices-detail-reference = Referenz
 supplier-invoices-detail-title = Lieferantenrechnung
 supplier-invoices-empty = Keine Lieferantenrechnung erfasst.
+supplier-invoices-load-error = Die Lieferantenrechnungen konnten nicht geladen werden.
+supplier-invoices-retry = Erneut versuchen
 supplier-invoices-empty-filtered = Keine Rechnung mit dem Status « { $status } ».
 supplier-invoices-empty-filtered-several = Keine Rechnung entspricht den gewählten Status.
 supplier-invoices-empty-active = Keine Lieferantenrechnung anzuzeigen: stornierte Rechnungen sind ausgeblendet.

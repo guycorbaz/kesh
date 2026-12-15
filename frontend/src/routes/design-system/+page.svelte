@@ -9,6 +9,7 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Notice } from '$lib/components/ui/notice';
 	import { IconLink } from '$lib/components/ui/icon-link';
 	import { Eye, Pencil, Plus } from '@lucide/svelte';
 	import * as Select from '$lib/components/ui/select';
@@ -149,6 +150,20 @@
 		{/each}
 		<p class="mt-6 mb-2 text-sm font-medium">Liste vide</p>
 		<EmptyState>Aucune facture fournisseur enregistrée.</EmptyState>
+	</section>
+
+	<!-- Avis (Story 101-3, #1987) : l'avis d'erreur standard, à la place d'une liste qui n'a pas pu être chargée (TA7) -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-notice">
+		<h2 class="text-xl font-semibold mb-2">Avis</h2>
+		<p class="mb-2 text-sm font-medium">Erreur, avec une action</p>
+		<Notice tone="erreur" data-testid="ds-notice-erreur">
+			Les factures n'ont pas pu être chargées.
+			{#snippet action()}
+				<Button variant="outline" size="sm">Réessayer</Button>
+			{/snippet}
+		</Notice>
+		<p class="mt-4 mb-2 text-sm font-medium">Erreur, sans action</p>
+		<Notice tone="erreur">Service indisponible.</Notice>
 	</section>
 
 	<!-- Textes d'état (Story 98-2) -->

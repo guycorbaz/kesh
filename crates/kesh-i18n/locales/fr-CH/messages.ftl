@@ -749,6 +749,8 @@ invoice-list-view-aria = Voir la facture { $ref }
 invoice-list-edit-aria = Modifier la facture { $ref }
 invoice-list-delete-aria = Supprimer la facture { $ref }
 invoice-list-delete-error = Erreur lors de la suppression
+invoice-list-load-error = Les factures n'ont pas pu être chargées.
+invoice-list-retry = Réessayer
 # Story 21-6a (D10) — suspension des rappels : badge + filtre en liste factures.
 invoice-paused-badge = Suspendu
 invoice-paused-filter-label = Rappels
@@ -3471,6 +3473,8 @@ supplier-invoices-detail-project = Compte analytique
 supplier-invoices-detail-reference = Référence
 supplier-invoices-detail-title = Facture fournisseur
 supplier-invoices-empty = Aucune facture fournisseur enregistrée.
+supplier-invoices-load-error = Les factures fournisseurs n'ont pas pu être chargées.
+supplier-invoices-retry = Réessayer
 supplier-invoices-empty-filtered = Aucune facture « { $status } ».
 supplier-invoices-empty-filtered-several = Aucune facture ne correspond aux statuts choisis.
 supplier-invoices-empty-active = Aucune facture fournisseur à afficher : les factures annulées sont masquées.

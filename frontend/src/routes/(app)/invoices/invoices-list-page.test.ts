@@ -40,7 +40,7 @@ import { tick } from 'svelte';
 import Page from './+page.svelte';
 import { listInvoices, deleteInvoice } from '$lib/features/invoices/invoices.api';
 import { notifyError } from '$lib/shared/utils/notify';
-import { listContacts } from '$lib/features/contacts/contacts.api';
+import { getContact, listContacts } from '$lib/features/contacts/contacts.api';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
@@ -622,7 +622,7 @@ describe('liste des factures — le tableau commun (98-4)', () => {
 		expect(document.activeElement).toBe(bouton);
 	});
 
-	it('AC3 — au premier chargement, « Chargement… » ; une lecture en échec vide la liste', async () => {
+	it('AC3 — au premier chargement, « Chargement… » ; une lecture en échec vide la liste et dit l’erreur (101-3)', async () => {
 		page.url = adresse('http://localhost/invoices');
 		const premiere = retenir();
 		const { container, findByTestId, getByTestId } = render(Page);
@@ -632,7 +632,9 @@ describe('liste des factures — le tableau commun (98-4)', () => {
 		const seconde = retenir();
 		await fireEvent.click(getByTestId('invoices-sort-total'));
 		seconde.refuser(new Error('panne'));
-		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		// 101-3 (#1987) : la liste vidée par l'échec montre l'avis d'erreur, jamais « Aucune facture. ».
+		await findByTestId('invoice-list-load-error');
+		expect(container.textContent).not.toContain('Aucune facture.');
 	});
 
 	it('AC4 — la facture supprimée quitte la liste et le nombre avant la relecture', async () => {
@@ -711,11 +713,11 @@ describe('liste des factures — le filtre de paiement (99-4)', () => {
 		expect((sel as HTMLSelectElement).value).toBe('all');
 	});
 
-	it('AC7 — présent pendant le chargement, en erreur et sur liste vide ; même nœud avant et après un geste', async () => {
+	it('99-4 — le contrôle est présent pendant le chargement, en erreur et sur liste vide ; même nœud avant et après un geste', async () => {
 		page.url = adresse('http://localhost/invoices');
 		let livrer!: (r: unknown) => void;
 		vi.mocked(listInvoices).mockImplementationOnce(() => new Promise((ok) => (livrer = ok)) as never);
-		const { container, findByTestId, getByTestId } = render(Page);
+		const { container, findByTestId, getByTestId, queryByTestId } = render(Page);
 		const sel = await findByTestId('invoice-payment-filter');
 		await waitFor(() => expect(container.textContent).toContain('Chargement'));
 		expect(getByTestId('invoice-payment-filter')).toBe(sel);
@@ -724,7 +726,10 @@ describe('liste des factures — le filtre de paiement (99-4)', () => {
 		expect(getByTestId('invoice-payment-filter')).toBe(sel);
 		vi.mocked(listInvoices).mockRejectedValueOnce(new Error('panne'));
 		await choisir(sel, 'paid');
-		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		// 101-3 (#1987) : l'erreur n'est plus une liste vide ; le contrôle reste le même nœud.
+		await findByTestId('invoice-list-load-error');
+		expect(queryByTestId('invoice-empty-list')).toBeNull();
+		expect(container.textContent).not.toContain('Aucune facture.');
 		expect(getByTestId('invoice-payment-filter')).toBe(sel);
 	});
 
@@ -921,5 +926,223 @@ describe('liste des factures — le filtre de paiement (99-4)', () => {
 		vi.mocked(listInvoices).mockImplementation(async () => reponse([]) as never);
 		const { container } = render(Page);
 		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+	});
+});
+
+// Story 101-3 (#1987) — une erreur de chargement n'est plus une liste vide.
+describe('liste des factures — l’erreur de chargement (101-3, #1987)', () => {
+	const adresse = (u: string) => new URL(u) as typeof page.url;
+	const reponse = (items: InvoiceListItemResponse[], total = items.length) => ({ items, total, offset: 0, limit: 20 });
+	const erreurApi = (message = 'Service indisponible', status = 503) => ({ code: 'service-unavailable', message, status });
+	const REPLI = 'Les factures n\'ont pas pu être chargées.';
+	const parDefaut = async () => reponse([facture()]);
+	const differee = () => {
+		let ok!: (r: unknown) => void;
+		let ko!: (e: unknown) => void;
+		const p = new Promise((res, rej) => {
+			ok = res;
+			ko = rej;
+		});
+		return { p, ok, ko };
+	};
+	const choisir = async (sel: HTMLElement, valeur: string) => {
+		await fireEvent.change(sel, { target: { value: valeur } });
+		await tick();
+	};
+	const lectures = () => vi.mocked(listInvoices).mock.calls.length;
+	beforeEach(() => {
+		page.url = adresse('http://localhost/invoices');
+		vi.mocked(listInvoices).mockImplementation(parDefaut as never);
+	});
+	afterEach(() => {
+		vi.mocked(listInvoices).mockImplementation(parDefaut as never);
+		vi.mocked(getContact).mockReset();
+		page.url = adresse('http://localhost/invoices');
+	});
+
+	it('AC1 — erreur d’API : l’avis (role alert, icône, message du serveur, Réessayer), ni liste vide, ni tableau, ni pagination, aucun toast', async () => {
+		vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi());
+		const { findByTestId, queryByTestId, container } = render(Page);
+		const avis = await findByTestId('invoice-list-load-error');
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+		expect(avis.textContent).toContain('Service indisponible');
+		expect((await findByTestId('invoice-list-retry')).textContent?.trim()).toBe('Réessayer');
+		expect(queryByTestId('invoice-empty-list')).toBeNull();
+		expect(container.querySelector('table')).toBeNull();
+		expect(container.textContent).not.toContain('Aucune facture.');
+		expect(queryByTestId('invoice-pagination-count')).toBeNull();
+		expect(notifyError).not.toHaveBeenCalled();
+	});
+
+	it('AC2 — une exception ordinaire, ou une ApiError au message vide : l’avis de repli, jamais « Aucune facture. »', async () => {
+		vi.mocked(listInvoices).mockRejectedValueOnce(new Error('boom'));
+		const r = render(Page);
+		expect((await r.findByTestId('invoice-list-load-error')).textContent).toContain(REPLI);
+		expect(r.container.textContent).not.toContain('boom');
+		expect(r.queryByTestId('invoice-empty-list')).toBeNull();
+		cleanup();
+		vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi('', 500));
+		const r2 = render(Page);
+		expect((await r2.findByTestId('invoice-list-load-error')).textContent).toContain(REPLI);
+		expect(r2.queryByTestId('invoice-empty-list')).toBeNull();
+		expect(notifyError).not.toHaveBeenCalled();
+	});
+
+	it('AC3 — Réessayer relit avec les mêmes paramètres, une seule lecture par clic ; succès : le tableau ; échec : l’avis revient', async () => {
+		vi.mocked(getContact).mockResolvedValue({ id: 7, name: 'Client Démo SA' } as ContactResponse);
+		page.url = adresse(
+			'http://localhost/invoices?search=abc&status=validated&paymentStatus=unpaid&contactId=7&dateFrom=2026-01-01&dateTo=2026-12-31&paused=paused&sortBy=ContactName&sortDirection=Asc&limit=10&offset=10',
+		);
+		vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi());
+		const { findByTestId, queryByTestId } = render(Page);
+		await findByTestId('invoice-list-load-error');
+		const avant = lectures();
+		const attendu = vi.mocked(listInvoices).mock.calls.at(-1)![0];
+		expect(attendu).toEqual(
+			expect.objectContaining({
+				search: 'abc',
+				status: 'validated',
+				contactId: 7,
+				dateFrom: '2026-01-01',
+				dateTo: '2026-12-31',
+				paused: 'paused',
+				paymentStatus: 'unpaid',
+				sortBy: 'ContactName',
+				sortDirection: 'Asc',
+				limit: 10,
+				offset: 10,
+			}),
+		);
+		// Échec encore : l’avis revient.
+		vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi('Encore indisponible'));
+		await fireEvent.click(await findByTestId('invoice-list-retry'));
+		await waitFor(async () =>
+			expect((await findByTestId('invoice-list-load-error')).textContent).toContain('Encore indisponible'),
+		);
+		expect(lectures()).toBe(avant + 1);
+		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(attendu);
+		// Succès : le tableau, plus d’avis.
+		await fireEvent.click(await findByTestId('invoice-list-retry'));
+		await findByTestId('invoice-row-date');
+		expect(lectures()).toBe(avant + 2);
+		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(attendu);
+		expect(queryByTestId('invoice-list-load-error')).toBeNull();
+	});
+
+	it('AC3 — Réessayer qui rend une liste réellement vide : « Aucune facture. », sans avis', async () => {
+		vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi());
+		const { findByTestId, queryByTestId } = render(Page);
+		vi.mocked(listInvoices).mockImplementation(async () => reponse([]) as never);
+		await fireEvent.click(await findByTestId('invoice-list-retry'));
+		await findByTestId('invoice-empty-list');
+		expect(queryByTestId('invoice-list-load-error')).toBeNull();
+	});
+
+	it('AC4 — après une erreur, changer un filtre relit la liste et lève l’avis (mutation 1 : loadError non remis à zéro)', async () => {
+		vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi());
+		const { findByTestId, queryByTestId } = render(Page);
+		await findByTestId('invoice-list-load-error');
+		// Les filtres restent affichés au-dessus de l’avis.
+		await choisir(await findByTestId('invoice-payment-filter'), 'unpaid');
+		await findByTestId('invoice-row-date');
+		expect(queryByTestId('invoice-list-load-error')).toBeNull();
+		expect(queryByTestId('invoice-empty-list')).toBeNull();
+	});
+
+	it('scénario imposé — tableau affiché, erreur sur un filtre, relecture en attente : « Chargement… », aucune ligne périmée (mutation 8)', async () => {
+		const { findByTestId, queryByTestId, container } = render(Page);
+		await findByTestId('invoice-row-date');
+		const sel = await findByTestId('invoice-payment-filter');
+		vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi());
+		await choisir(sel, 'unpaid');
+		await findByTestId('invoice-list-load-error');
+		expect(queryByTestId('invoice-row-date')).toBeNull();
+		const d = differee();
+		vi.mocked(listInvoices).mockImplementationOnce(() => d.p as never);
+		await choisir(sel, 'overdue');
+		await waitFor(() => expect(container.textContent).toContain('Chargement'));
+		expect(queryByTestId('invoice-row-date')).toBeNull();
+		expect(container.querySelector('table')).toBeNull();
+		expect(queryByTestId('invoice-list-load-error')).toBeNull();
+		expect(queryByTestId('invoice-empty-list')).toBeNull();
+		d.ok(reponse([facture()]));
+		await findByTestId('invoice-row-date');
+	});
+
+	it('AC4 — une réponse périmée ne pose pas l’erreur (mutation 5)', async () => {
+		const lente = differee();
+		vi.mocked(listInvoices).mockImplementationOnce(() => lente.p as never);
+		const { findByTestId, queryByTestId } = render(Page);
+		const sel = await findByTestId('invoice-payment-filter');
+		await waitFor(() => expect(lectures()).toBe(1));
+		await choisir(sel, 'unpaid');
+		await findByTestId('invoice-row-date');
+		lente.ko(erreurApi('Tardive'));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(queryByTestId('invoice-list-load-error')).toBeNull();
+		expect(queryByTestId('invoice-row-date')).not.toBeNull();
+	});
+
+	it('AC4 — état initial : adresse à ?contactId=, getContact en attente : « Chargement… », ni liste vide ni tableau (mutation 9)', async () => {
+		const c = differee();
+		vi.mocked(getContact).mockImplementation(() => c.p as never);
+		page.url = adresse('http://localhost/invoices?contactId=7');
+		const { container, queryByTestId, findByTestId } = render(Page);
+		await tick();
+		expect(container.textContent).toContain('Chargement');
+		expect(queryByTestId('invoice-empty-list')).toBeNull();
+		expect(container.querySelector('table')).toBeNull();
+		expect(container.textContent).not.toContain('Aucune facture.');
+		c.ok({ id: 7, name: 'Client Démo SA' });
+		await findByTestId('invoice-row-date');
+	});
+
+	describe('l’avis reste tant qu’aucune nouvelle lecture n’a eu lieu (gardes de date)', () => {
+		const champ = (id: string, r: { container: HTMLElement }) => r.container.querySelector(`#${id}`) as HTMLInputElement;
+		const quitter = async (input: HTMLInputElement, v: string) => {
+			await fireEvent.input(input, { target: { value: v } });
+			await fireEvent.blur(input);
+			await tick();
+		};
+
+		it('échec de lecture, puis une date illisible : l’avis reste, « Aucune facture. » absent', async () => {
+			vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi());
+			const r = render(Page);
+			await r.findByTestId('invoice-list-load-error');
+			await quitter(champ('invoice-date-from', r), 'abc');
+			await tick();
+			expect(r.queryByTestId('invoice-list-load-error')).not.toBeNull();
+			expect(r.queryByTestId('invoice-empty-list')).toBeNull();
+			expect(r.container.textContent).not.toContain('Aucune facture.');
+			expect(r.container.textContent).toContain('Saisissez une date au format');
+		});
+
+		it('échec de lecture, puis une plage inversée : l’avis reste, « Aucune facture. » absent', async () => {
+			vi.mocked(listInvoices).mockRejectedValue(erreurApi());
+			const r = render(Page);
+			await r.findByTestId('invoice-list-load-error');
+			await quitter(champ('invoice-date-from', r), '02.05.2026');
+			await quitter(champ('invoice-date-to', r), '01.05.2026');
+			await waitFor(() => expect(r.container.textContent).toContain('antérieure ou égale'));
+			expect(r.queryByTestId('invoice-list-load-error')).not.toBeNull();
+			expect(r.queryByTestId('invoice-empty-list')).toBeNull();
+		});
+
+		it('sans échec préalable, une plage inversée garde la liste vide (comportement existant)', async () => {
+			const r = render(Page);
+			await r.findByTestId('invoice-row-date');
+			await quitter(champ('invoice-date-from', r), '02.05.2026');
+			await quitter(champ('invoice-date-to', r), '01.05.2026');
+			await r.findByTestId('invoice-empty-list');
+			expect(r.queryByTestId('invoice-list-load-error')).toBeNull();
+		});
+	});
+
+	it('AC6 — une réponse 200 sans élément reste « Aucune facture. », sans avis', async () => {
+		vi.mocked(listInvoices).mockImplementation(async () => reponse([]) as never);
+		const { findByTestId, queryByTestId } = render(Page);
+		expect((await findByTestId('invoice-empty-list')).textContent?.trim()).toBe('Aucune facture.');
+		expect(queryByTestId('invoice-list-load-error')).toBeNull();
 	});
 });

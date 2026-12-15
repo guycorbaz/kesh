@@ -753,6 +753,8 @@ invoice-list-view-aria = Mostra la fattura { $ref }
 invoice-list-edit-aria = Modifica la fattura { $ref }
 invoice-list-delete-aria = Elimina la fattura { $ref }
 invoice-list-delete-error = Errore durante l’eliminazione
+invoice-list-load-error = Non è stato possibile caricare le fatture.
+invoice-list-retry = Riprova
 # Story 21-6a (D10) — suspension des rappels : badge + filtre en liste factures.
 invoice-paused-badge = Sospeso
 invoice-paused-filter-label = Solleciti
@@ -3429,6 +3431,8 @@ supplier-invoices-detail-project = Conto analitico
 supplier-invoices-detail-reference = Riferimento
 supplier-invoices-detail-title = Fattura fornitore
 supplier-invoices-empty = Nessuna fattura fornitore registrata.
+supplier-invoices-load-error = Non è stato possibile caricare le fatture fornitore.
+supplier-invoices-retry = Riprova
 supplier-invoices-empty-filtered = Nessuna fattura « { $status } ».
 supplier-invoices-empty-filtered-several = Nessuna fattura corrisponde agli stati scelti.
 supplier-invoices-empty-active = Nessuna fattura fornitore da mostrare: le fatture annullate sono nascoste.

@@ -7,6 +7,7 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Notice } from '$lib/components/ui/notice';
 	import { IconLink } from '$lib/components/ui/icon-link';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Table from '$lib/components/ui/table';
@@ -15,6 +16,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { filtreDeLAdresse } from '$lib/shared/utils/date-filtre';
 	import { REPLI_ERR_DATE_FORMAT } from '$lib/shared/utils/swiss-date-parse';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
@@ -52,7 +54,11 @@
 
 	let items = $state<InvoiceListItemResponse[]>([]);
 	let total = $state(0);
-	let loading = $state(false);
+	// `true` à l'ouverture : tant que `initFromUrl` n'a pas fini (dont l'`await getContact` d'une adresse à
+	// `?contactId=`), l'écran dit « Chargement… » et jamais « Aucune facture. » (101-3, #1987).
+	let loading = $state(true);
+	/** Le texte de l'erreur de la dernière lecture, `''` si elle a réussi (101-3, #1987). */
+	let loadError = $state('');
 
 	let search = $state('');
 	let effectiveSearch = $state('');
@@ -213,6 +219,9 @@
 			loading = false;
 			return;
 		}
+		// L'avis d'une erreur antérieure ne se lève qu'à une vraie lecture : les gardes ci-dessus n'ont rien
+		// relu, et l'avis ne cède pas la place à « Aucune facture. » (101-3).
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		let replie = false;
@@ -245,7 +254,12 @@
 			total = res.total;
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) notifyError(err.message);
+			// 101-3 (#1987) : toujours un texte (repli pour une exception ordinaire ou un message vide), dans
+			// l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('invoice-list-load-error', 'Les factures n\'ont pas pu être chargées.'),
+			);
 			items = [];
 			total = 0;
 		} finally {
@@ -499,6 +513,16 @@
      focus de l'en-tête que l'on vient de trier au clavier. -->
 {#if loading && items.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<!-- Story 101-3 (#1987, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="invoice-list-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="invoice-list-retry" onclick={() => load()}>
+				{i18nMsg('invoice-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if items.length === 0}
 	<EmptyState data-testid="invoice-empty-list">{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
 {:else}
