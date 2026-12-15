@@ -47,6 +47,6 @@ L'icône est décorative (`aria-hidden`) ; c'est le texte qui porte le sens, à 
 	<CircleAlert class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
 	<p class="min-w-0 flex-1">{@render children?.()}</p>
 	{#if action}
-		<div class="shrink-0">{@render action()}</div>
+		<div class="shrink-0 text-foreground">{@render action()}</div>
 	{/if}
 </div>

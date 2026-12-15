@@ -44,6 +44,8 @@ describe('Notice — l’avis d’erreur (AC7)', () => {
 		const avec = rendre('x', { avecAction: true });
 		expect(avec.querySelectorAll('button').length).toBe(1);
 		expect(avec.querySelector('[data-testid="notice-action"]')?.textContent).toBe('Réessayer');
+		// L'action n'hérite pas du rouge de l'avis (charte CO2/CO4, BO4).
+		expect([...avec.querySelector('[data-testid="notice-action"]')!.parentElement!.classList]).toContain('text-foreground');
 	});
 
 	it('un role reçu est ignoré : l’avis d’erreur reste une alerte', () => {

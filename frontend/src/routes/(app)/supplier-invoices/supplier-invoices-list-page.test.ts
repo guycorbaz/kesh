@@ -954,7 +954,7 @@ describe('liste des factures fournisseurs — l’erreur de chargement (101-3, #
 		expect(r2.queryByTestId('supplier-invoices-empty')).toBeNull();
 	});
 
-	it('AC5 — une erreur qui n’est pas une ApiError n’affiche plus la liste précédente (mutation 3 : items = [] retiré)', async () => {
+	it('AC5 — une erreur qui n’est pas une ApiError n’affiche plus la liste précédente', async () => {
 		const { findByTestId, findAllByTestId, queryByTestId, container } = render(Page);
 		await findAllByTestId('supplier-invoice-row');
 		listMock.mockRejectedValueOnce(new Error('boom'));

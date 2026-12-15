@@ -221,6 +221,21 @@ test.describe('Recette visuelle 101-3', () => {
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 		}
 
+		// Erreur après données : tableau affiché, puis échec d'un changement de filtre.
+		await page.goto('/supplier-invoices');
+		await expect(page.getByTestId('supplier-invoices-table')).toBeVisible({ timeout: 15000 });
+		await page.route(estLaListe('/api/v1/supplier-invoices'), (route) =>
+			route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: MESSAGE_SERVEUR } }),
+			}),
+		);
+		await page.getByTestId('supplier-invoices-status-cancelled').click();
+		await expect(page.getByTestId('supplier-invoices-load-error')).toBeVisible({ timeout: 15000 });
+		await shot('fournisseurs-6-erreur-apres-filtre');
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+
 		await page.goto('/design-system');
 		const section = page.getByTestId('ds-notice');
 		await expect(section).toBeVisible();

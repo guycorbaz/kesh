@@ -971,7 +971,7 @@ describe('liste des factures — l’erreur de chargement (101-3, #1987)', () =>
 		expect(queryByTestId('invoice-empty-list')).toBeNull();
 		expect(container.querySelector('table')).toBeNull();
 		expect(container.textContent).not.toContain('Aucune facture.');
-		expect(container.querySelector('[data-testid="invoice-list-count"], nav')).toBeNull();
+		expect(queryByTestId('invoice-pagination-count')).toBeNull();
 		expect(notifyError).not.toHaveBeenCalled();
 	});
 
