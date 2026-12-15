@@ -1,0 +1,52 @@
+/**
+ * Story 101-3 (#1987) — `Notice` : l'avis standard de la charte (TA7, AC4, AC7, ME4). Une icône et un
+ * texte, `role="alert"` pour l'erreur, au plus une action ; le ton `erreur` seul.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render } from '@testing-library/svelte';
+import Hote from './NoticeHost.test.svelte';
+
+afterEach(() => cleanup());
+
+function rendre(texte: string, props: Record<string, unknown> = {}) {
+	const { container } = render(Hote, { props: { texte, ...props } });
+	return container.firstElementChild as HTMLElement;
+}
+
+describe('Notice — l’avis d’erreur (AC7)', () => {
+	it('role="alert" ; le ton erreur est écrit', () => {
+		const el = rendre('Les factures n’ont pas pu être chargées.');
+		expect(el.getAttribute('role')).toBe('alert');
+		expect(el.getAttribute('data-tone')).toBe('erreur');
+	});
+
+	it('une icône aria-hidden ET le texte (AC4), rendu à l’octet', () => {
+		const t = 'Service indisponible & « réessayez ».';
+		const el = rendre(t);
+		const icone = el.querySelector('svg');
+		expect(icone).not.toBeNull();
+		expect(icone!.getAttribute('aria-hidden')).toBe('true');
+		expect(el.textContent?.trim()).toBe(t);
+	});
+
+	it('transmet data-testid ; une classe reçue est ignorée, la forme de l’erreur est gardée', () => {
+		const el = rendre('x', { 'data-testid': 'invoice-list-load-error', class: 'p-0 text-red-500' });
+		expect(el.getAttribute('data-testid')).toBe('invoice-list-load-error');
+		expect([...el.classList]).not.toContain('p-0');
+		expect([...el.classList]).not.toContain('text-red-500');
+		for (const c of ['bg-error-soft', 'border-error', 'text-error']) expect([...el.classList]).toContain(c);
+	});
+
+	it('l’action est rendue, une seule ; sans action, aucun bouton', () => {
+		const sans = rendre('x');
+		expect(sans.querySelector('button')).toBeNull();
+		cleanup();
+		const avec = rendre('x', { avecAction: true });
+		expect(avec.querySelectorAll('button').length).toBe(1);
+		expect(avec.querySelector('[data-testid="notice-action"]')?.textContent).toBe('Réessayer');
+	});
+
+	it('un role reçu est ignoré : l’avis d’erreur reste une alerte', () => {
+		expect(rendre('x', { role: 'status' }).getAttribute('role')).toBe('alert');
+	});
+});
