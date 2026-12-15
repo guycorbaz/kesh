@@ -4992,3 +4992,8 @@ bank-accounts-labels-kind-colon = Account type:
 reports-total-debit-colon = Total Debit:
 reports-total-credit-colon = Total Credit:
 reports-grand-total-colon = Grand Total:
+
+# Story 72-6a (#2083) — un client qui a des factures émises le reste.
+error-contact-client-has-invoices = This contact has issued invoices: it stays a client.
+contact-form-is-client-locked-hint-one = This contact has 1 issued invoice: it stays a client.
+contact-form-is-client-locked-hint = This contact has { $count } issued invoices: it stays a client.

@@ -21,6 +21,7 @@ use kesh_db::entities::Language;
 use kesh_db::entities::contact::{Contact, ContactType, ContactUpdate, NewContact, Salutation};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::contacts::{self, ContactSortBy};
+use kesh_db::repositories::invoices;
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -209,6 +210,12 @@ pub struct ContactResponse {
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Nombre de factures émises du contact — validées, ou annulées par un avoir
+    /// (Story 72-6a, #2083). Au-delà de zéro, un client le reste : la case
+    /// « Client » est grisée et `PUT` refuse de la décocher. Absent (omis) là où
+    /// la réponse se construit sans lecture (candidats fournisseur).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_invoice_count: Option<i64>,
 }
 
 impl From<Contact> for ContactResponse {
@@ -250,6 +257,7 @@ impl From<Contact> for ContactResponse {
             version: c.version,
             created_at: c.created_at,
             updated_at: c.updated_at,
+            client_invoice_count: None,
         }
     }
 }
@@ -540,6 +548,7 @@ fn contact_response_with_label(
     contact: Contact,
     company: &kesh_db::entities::company::Company,
     i18n: &kesh_i18n::I18nBundle,
+    client_invoice_count: i64,
 ) -> ContactResponse {
     let language = crate::routes::invoice_email::resolve_language(&contact, company);
     let label = contact
@@ -547,7 +556,24 @@ fn contact_response_with_label(
         .map(|d| payment_terms_label(d, kesh_i18n::Locale::from(language.as_str()), i18n));
     let mut resp = ContactResponse::from(contact);
     resp.default_payment_terms_label = label;
+    resp.client_invoice_count = Some(client_invoice_count);
     resp
+}
+
+/// Comme [`contact_response_with_label`], en lisant le décompte des factures
+/// émises du contact (fiche, création, modification, archivage — Story 72-6a, D5).
+async fn contact_response_counted(
+    contact: Contact,
+    company: &kesh_db::entities::company::Company,
+    state: &AppState,
+) -> Result<ContactResponse, AppError> {
+    let n = invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
+    Ok(contact_response_with_label(
+        contact,
+        company,
+        &state.i18n,
+        n,
+    ))
 }
 
 /// Remappe les `UniqueConstraintViolation` de la table `contacts` vers leur code
@@ -617,11 +643,18 @@ pub async fn list_contacts(
     )
     .await?;
 
+    // Story 72-6a (D5) : le décompte des factures émises de la page, en UNE
+    // requête groupée (jamais une par contact).
+    let ids: Vec<i64> = result.items.iter().map(|c| c.id).collect();
+    let counts = invoices::count_issued_by_contacts(&state.pool, company.id, &ids).await?;
     Ok(Json(ListResponse {
         items: result
             .items
             .into_iter()
-            .map(|c| contact_response_with_label(c, &company, &state.i18n))
+            .map(|c| {
+                let n = counts.get(&c.id).copied().unwrap_or(0);
+                contact_response_with_label(c, &company, &state.i18n, n)
+            })
             .collect(),
         total: result.total,
         limit: result.limit,
@@ -647,11 +680,9 @@ pub async fn get_contact(
         id,
     )
     .await?;
-    Ok(Json(contact_response_with_label(
-        contact,
-        &company,
-        &state.i18n,
-    )))
+    Ok(Json(
+        contact_response_counted(contact, &company, &state).await?,
+    ))
 }
 
 /// Paramètres de `GET /api/v1/contacts/{id}/account` (Story 72-1) : la page et
@@ -747,7 +778,7 @@ pub async fn create_contact(
 
     Ok((
         StatusCode::CREATED,
-        Json(contact_response_with_label(contact, &company, &state.i18n)),
+        Json(contact_response_counted(contact, &company, &state).await?),
     ))
 }
 
@@ -813,11 +844,9 @@ pub async fn update_contact(
 
     // #245 : Company requise pour la langue d'instance (fallback du libellé).
     let company = get_company_for(&current_user, &state.pool).await?;
-    Ok(Json(contact_response_with_label(
-        contact,
-        &company,
-        &state.i18n,
-    )))
+    Ok(Json(
+        contact_response_counted(contact, &company, &state).await?,
+    ))
 }
 
 /// PUT /api/v1/contacts/{id}/archive — archive un contact.
@@ -837,11 +866,9 @@ pub async fn archive_contact(
 
     // #245 : uniformité API — le libellé est posé sur les 5 endpoints contacts.
     let company = get_company_for(&current_user, &state.pool).await?;
-    Ok(Json(contact_response_with_label(
-        contact,
-        &company,
-        &state.i18n,
-    )))
+    Ok(Json(
+        contact_response_counted(contact, &company, &state).await?,
+    ))
 }
 
 // ---------------------------------------------------------------------------

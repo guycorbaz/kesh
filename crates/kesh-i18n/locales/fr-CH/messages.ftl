@@ -5070,3 +5070,8 @@ bank-accounts-labels-kind-colon = Type de compte :
 reports-total-debit-colon = Total débit :
 reports-total-credit-colon = Total crédit :
 reports-grand-total-colon = Total général :
+
+# Story 72-6a (#2083) — un client qui a des factures émises le reste.
+error-contact-client-has-invoices = Ce contact a des factures émises : il reste client.
+contact-form-is-client-locked-hint-one = Ce contact a 1 facture émise : il reste client.
+contact-form-is-client-locked-hint = Ce contact a { $count } factures émises : il reste client.

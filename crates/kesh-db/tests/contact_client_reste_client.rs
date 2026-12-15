@@ -377,7 +377,10 @@ async fn ordre_des_refus(pool: MySqlPool) {
         changes(&c, false, None),
     )
     .await;
-    assert!(matches!(r, Err(DbError::IllegalStateTransition(_))), "{r:?}");
+    assert!(
+        matches!(r, Err(DbError::IllegalStateTransition(_))),
+        "{r:?}"
+    );
 }
 
 // AC 8 (dépôt)

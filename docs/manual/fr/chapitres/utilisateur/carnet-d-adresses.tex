@@ -19,6 +19,7 @@
     \item \textbf{Adresse structurée} : rue, numéro, NPA, localité, pays en \emph{champs séparés}. Ce format « structuré » (type S) est celui exigé par les banques suisses sur les QR-factures — le NPA et la localité sont requis pour générer une facture. Le NPA reste libre (adresses étrangères possibles). Le pays est un code ISO à deux lettres \textbf{connu} («~CH~», «~FR~», «~DE~»…)~: depuis la version~0.17.4, un code inconnu («~SU~» pour «~Suisse~», «~XX~») est refusé à l'enregistrement, avec un message qui le nomme. Un contact enregistré avant la~0.17.4 avec un tel code se lit toujours et \textbf{se modifie} sans toucher au pays~; l'écran signale alors le code inconnu sous le champ \emph{Pays} --- la QR-facture de ce contact ne pourra pas être produite tant qu'il n'est pas corrigé. Un pays changé doit être valide. La rue compte 70 caractères au plus, le numéro et le NPA 16, la localité 35~: un champ trop long, même collé, est \textbf{refusé, jamais coupé}, le message nomme le champ et le nombre de caractères saisis, et votre saisie reste à l'écran. Depuis la version~0.19.1, un pays saisi seul, sans NPA ni localité, est refusé (sauf «~CH~», le pays proposé par défaut, qui veut dire~: pas d'adresse)~; pour retirer l'adresse d'un contact étranger, videz aussi le pays.
     \item \textbf{Email}, \textbf{Téléphone} (optionnels). L'email compte 320 caractères au plus, le téléphone 50~: plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran.
     \item \textbf{Conditions de paiement} : par exemple « 30 jours net ».
+    \item \textbf{Client} et \textbf{Fournisseur} : deux cases \emph{indépendantes}~; un contact peut être l'un, l'autre, les deux ou aucun. \emph{Fournisseur} détermine les contacts proposés à la saisie d'une facture fournisseur. \emph{Client} n'est pas exigée pour créer une facture (le sélecteur de la facture client propose tous les contacts), mais elle décide du rôle du contact au carnet~: voir «~Un client qui a des factures émises le reste~» ci-dessous.
 \end{itemize}
 
 Tant que le bouton d'enregistrement reste grisé, la ligne au-dessus de lui, ou le champ en cause, dit pourquoi~: nom manquant, adresse partielle, pays seul, numéro IDE mal formé. Une raison sociale de plus de 255 caractères et un délai de paiement hors bornes ne s'affichent que sous leur champ.
@@ -63,6 +64,21 @@ et aucun écran ne permet de la rétablir. Un ajout refusé --- par exemple un p
 fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…) ---
 affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus de la liste.
 \end{keshnote}
+
+\subsubsection{Un client qui a des factures émises le reste}
+\label{sec:client-reste-client}
+
+\begin{itemize}
+    \item Tant qu'un contact a des \textbf{factures émises}, la case \emph{Client} de sa fiche est \textbf{grisée et cochée}, et Kesh refuse de la décocher. Une phrase sous la case dit le nombre~: «~Ce contact a 3 factures émises~: il reste client.~» (« Ce contact a 1 facture émise… » au singulier).
+    \item \textbf{Comptent}~: les factures validées, payées ou non, \emph{et} les factures annulées par un avoir (toute facture remboursée, en tout ou en partie, l'est par un avoir~: elle reste une facture de ce client). \textbf{Ne comptent pas}~: les brouillons, et les avoirs à part, qui suivent leur facture.
+    \item Le refus porte le code \texttt{CONTACT\_CLIENT\_HAS\_INVOICES} et le message «~Ce contact a des factures émises~: il reste client.~» Si la fiche était restée ouverte pendant qu'une facture se validait, la case se recoche d'elle-même, la phrase s'affiche et le reste de votre saisie est conservé.
+    \item \textbf{Pour redevenir décochable}, il faut dévalider \emph{toutes} les factures comptées~: supprimer des brouillons n'y change rien, et une facture validée ne se supprime pas. Les empêchements à la dévalidation, et la façon de les lever, sont au tableau de «~Dévalider une facture~» (\S\ref{sec:suppression-facture}). Une facture créditée par un avoir, envoyée par e-mail depuis Kesh ou suivie de rappels est \textbf{définitive}~: son contact reste alors client.
+    \item La case \emph{Fournisseur} n'est pas concernée~: elle se décoche librement, et un contact peut être client \emph{et} fournisseur.
+    \item \textbf{Rien n'est corrigé d'office.} Un contact décoché avant cette version, qui a des factures, reste tel quel~; on peut le recocher à la main, et il ne se décochera de nouveau que lorsqu'il n'aura plus de facture émise. Une sauvegarde restaurée rend les contacts tels qu'ils étaient.
+    \item \textbf{Qui peut}~: les rôles qui modifient un contact (Comptable et Administrateur)~; une clé d'API \texttt{read-write} est soumise à la même règle.
+    \item \textbf{Par l'API}~: la modification d'un contact remplace tous ses champs, et un champ omis vaut «~faux~» ou s'efface, \texttt{isClient} comme les autres. Renvoyez \texttt{isClient: true}, sans quoi la modification d'un contact qui a des factures émises est refusée (guide de l'API, «~Modifier un contact~»).
+    \item \textbf{Cas rare}~: si une facture est validée à l'instant même où un autre utilisateur décoche la case d'un contact déjà client, la décoche peut passer~; recochez la case.
+\end{itemize}
 
 \subsubsection{Recherche de contacts}
 

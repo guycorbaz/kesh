@@ -7008,6 +7008,22 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 72-6a (#2083) — un client qui a des factures émises le reste :
+                // refus d'état (409) ; le nombre voyage dans `details`, l'écran le
+                // dit sous la case.
+                DbError::ContactClientHasInvoices { count } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "CONTACT_CLIENT_HAS_INVOICES",
+                            "message": t(
+                                "error-contact-client-has-invoices",
+                                "Ce contact a des factures émises : il reste client.",
+                            ),
+                            "details": { "invoiceCount": count },
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 DbError::IllegalStateTransition(m) => {
                     tracing::warn!("illegal state: {m}");
                     build_response(
@@ -7985,6 +8001,23 @@ mod tests {
         let bytes = body.collect().await.expect("body collect").to_bytes();
         let json: serde_json::Value = serde_json::from_slice(&bytes).expect("body should be JSON");
         (parts.status, json)
+    }
+
+    /// Story 72-6a (#2083, M11, M12) — le refus de décocher un client à factures
+    /// émises : 409, code constant, `details.invoiceCount`.
+    #[tokio::test]
+    async fn contact_client_has_invoices_rend_409_et_le_nombre() {
+        let resp =
+            AppError::Database(DbError::ContactClientHasInvoices { count: 3 }).into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "CONTACT_CLIENT_HAS_INVOICES");
+        assert_eq!(body["error"]["details"]["invoiceCount"], 3);
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .is_some_and(|m| !m.is_empty())
+        );
     }
 
     /// Story 50-solde (#1492, AC-2) — le refus de doublon que la couche base

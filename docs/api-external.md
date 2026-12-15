@@ -234,7 +234,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 |-----------|------------------|--------------------------|
 | Identité de la clé | `GET /auth/me` | — |
 | Plan comptable | `GET /accounts` ¹⁴ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, … |
-| Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, … |
+| Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, `PUT /contacts/{id}` (§ « Modifier un contact »), … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), … |
@@ -655,6 +655,16 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
      "https://kesh.example.ch/api/v1/accounts/12/summary?date=2026-06-30"
 ```
 
+### Modifier un contact — `PUT /api/v1/contacts/{id}`
+
+> ⚠️ **Un client qui a des factures émises le reste** *(depuis la v0.27.1)* : `PUT /contacts/{id}` rend **`409 CONTACT_CLIENT_HAS_INVOICES`** (`details.invoiceCount`) quand il décoche `isClient` d'un contact qui a des factures émises (validées, ou annulées par un avoir ; les brouillons ne comptent pas). Rien n'est écrit. Le refus ne porte que sur la décoche : un contact déjà non client se modifie, et se coche, comme avant.
+>
+> **Le `PUT` est un remplacement complet : un champ omis vaut `false` ou s'efface, `isClient` comme les autres.** Une intégration qui modifie un contact à factures émises sans renvoyer `isClient: true` recevait `200` et retirait le rôle ; elle reçoit désormais `409`. Renvoyez `isClient: true`. (L'omission elle-même reste un piège, suivi par [#2106](https://github.com/guycorbaz/kesh/issues/2106).)
+
+- **`clientInvoiceCount`** : les réponses de `GET /contacts` (une requête groupée pour la page), `GET /contacts/{id}`, `POST /contacts`, `PUT /contacts/{id}` et `PUT /contacts/{id}/archive` portent le nombre de factures émises du contact. Il est absent des candidats de `…/supplier-candidates`.
+- **Erreurs** : `409 CONTACT_CLIENT_HAS_INVOICES` comme ci-dessus ; version périmée → `409 OPTIMISTIC_LOCK_CONFLICT` (rendu **avant** le refus) ; contact archivé → `409 ILLEGAL_STATE_TRANSITION`. Une clé `read` reçoit `403`, comme avant.
+- Les règles sont celles du manuel d'utilisation, § « Contacts ».
+
 ### Le compte d'un client — `GET /api/v1/contacts/{id}/account`
 
 *([#2083](https://github.com/guycorbaz/kesh/issues/2083))* Ce qu'un client doit, et ce qui
@@ -724,7 +734,7 @@ sont pas filtrés par date.
   les livres, qu'une nouvelle lecture corrige.
 - **Le solde courant** se calcule sur **toute** l'histoire, quelle que soit la page lue : chaque pièce garde le même en
   `asc` et en `desc`.
-- **Qui le lit** : tous les rôles ; un contact archivé ou qui n'est pas (ou plus) client se lit aussi, `contact.isClient`
+- **Qui le lit** : tous les rôles ; un contact archivé ou qui n'est pas client se lit aussi (un contact décoché avant la v0.27.1 reste lisible), `contact.isClient`
   étant rendu tel qu'en base.
 - **Erreurs** : contact inconnu ou d'une autre société → `404 NOT_FOUND` ; `order` autre que `asc` ou `desc` →
   `400 VALIDATION_ERROR` ; `limit` ou `offset` mal formé (`limit=abc`) → `400` de l'extracteur de requête, au corps

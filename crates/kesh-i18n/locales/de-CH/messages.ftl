@@ -4986,3 +4986,8 @@ bank-accounts-labels-kind-colon = Kontotyp:
 reports-total-debit-colon = Total Soll:
 reports-total-credit-colon = Total Haben:
 reports-grand-total-colon = Gesamttotal:
+
+# Story 72-6a (#2083) — un client qui a des factures émises le reste.
+error-contact-client-has-invoices = Dieser Kontakt hat ausgestellte Rechnungen: Er bleibt Kunde.
+contact-form-is-client-locked-hint-one = Dieser Kontakt hat 1 ausgestellte Rechnung: Er bleibt Kunde.
+contact-form-is-client-locked-hint = Dieser Kontakt hat { $count } ausgestellte Rechnungen: Er bleibt Kunde.
