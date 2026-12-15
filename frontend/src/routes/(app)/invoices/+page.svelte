@@ -205,8 +205,6 @@
 	);
 
 	async function load() {
-		// Une erreur antérieure ne reste pas affichée à côté d'un message de garde (101-3).
-		loadError = '';
 		// Un champ de date illisible gèle la liste (C-9, variante A), pour TOUS les appelants (l'effet,
 		// la suppression d'un brouillon) : aucune requête, donc jamais de plage inversée gardée envoyée au
 		// serveur (400), ni liste vidée ni notification. La garde précède `loadSeq`.
@@ -221,6 +219,9 @@
 			loading = false;
 			return;
 		}
+		// L'avis d'une erreur antérieure ne se lève qu'à une vraie lecture : les gardes ci-dessus n'ont rien
+		// relu, et l'avis ne cède pas la place à « Aucune facture. » (101-3).
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		let replie = false;

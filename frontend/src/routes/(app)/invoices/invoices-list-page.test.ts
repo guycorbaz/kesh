@@ -1098,6 +1098,47 @@ describe('liste des factures — l’erreur de chargement (101-3, #1987)', () =>
 		await findByTestId('invoice-row-date');
 	});
 
+	describe('l’avis reste tant qu’aucune nouvelle lecture n’a eu lieu (gardes de date)', () => {
+		const champ = (id: string, r: { container: HTMLElement }) => r.container.querySelector(`#${id}`) as HTMLInputElement;
+		const quitter = async (input: HTMLInputElement, v: string) => {
+			await fireEvent.input(input, { target: { value: v } });
+			await fireEvent.blur(input);
+			await tick();
+		};
+
+		it('échec de lecture, puis une date illisible : l’avis reste, « Aucune facture. » absent', async () => {
+			vi.mocked(listInvoices).mockRejectedValueOnce(erreurApi());
+			const r = render(Page);
+			await r.findByTestId('invoice-list-load-error');
+			await quitter(champ('invoice-date-from', r), 'abc');
+			await tick();
+			expect(r.queryByTestId('invoice-list-load-error')).not.toBeNull();
+			expect(r.queryByTestId('invoice-empty-list')).toBeNull();
+			expect(r.container.textContent).not.toContain('Aucune facture.');
+			expect(r.container.textContent).toContain('Saisissez une date au format');
+		});
+
+		it('échec de lecture, puis une plage inversée : l’avis reste, « Aucune facture. » absent', async () => {
+			vi.mocked(listInvoices).mockRejectedValue(erreurApi());
+			const r = render(Page);
+			await r.findByTestId('invoice-list-load-error');
+			await quitter(champ('invoice-date-from', r), '02.05.2026');
+			await quitter(champ('invoice-date-to', r), '01.05.2026');
+			await waitFor(() => expect(r.container.textContent).toContain('antérieure ou égale'));
+			expect(r.queryByTestId('invoice-list-load-error')).not.toBeNull();
+			expect(r.queryByTestId('invoice-empty-list')).toBeNull();
+		});
+
+		it('sans échec préalable, une plage inversée garde la liste vide (comportement existant)', async () => {
+			const r = render(Page);
+			await r.findByTestId('invoice-row-date');
+			await quitter(champ('invoice-date-from', r), '02.05.2026');
+			await quitter(champ('invoice-date-to', r), '01.05.2026');
+			await r.findByTestId('invoice-empty-list');
+			expect(r.queryByTestId('invoice-list-load-error')).toBeNull();
+		});
+	});
+
 	it('AC6 — une réponse 200 sans élément reste « Aucune facture. », sans avis', async () => {
 		vi.mocked(listInvoices).mockImplementation(async () => reponse([]) as never);
 		const { findByTestId, queryByTestId } = render(Page);
