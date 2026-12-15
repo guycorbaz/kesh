@@ -160,12 +160,12 @@ pub(crate) fn couper_en_lignes(texte: &str, largeur_max_mm: f32, gras: bool) -> 
     // s'imprime en espace ordinaire — `lopdf` retire U+00A0 et U+202F, absents de WinAnsi sous
     // un octet imprimable (`kesh_qrbill::largeurs`), et le blanc disparaîtrait au rendu.
     for mot in texte
-        .split(|c: char| c.is_whitespace() && c != '\u{a0}')
+        .split(|c: char| c.is_whitespace() && c != INSECABLE)
         .filter(|m| !m.is_empty())
     {
         // Une U+00A0 de tête ou de queue n'a pas de voisin à lier : elle ne laisse ni espace
         // parasite ni double espace (le mot réduit à ces blancs est sauté).
-        let mot = mot.replace('\u{a0}', " ");
+        let mot = mot.replace(INSECABLE, " ");
         let mot = mot.trim();
         if mot.is_empty() {
             continue;
@@ -717,8 +717,13 @@ fn taux_du_pdf(taux: Decimal, locale: &str) -> String {
 /// `couper_en_lignes` rend cette espace ordinaire à l'impression : U+00A0 comme U+202F n'ont
 /// pas d'octet imprimable en WinAnsi, `lopdf` les retirerait.
 fn taux_colle(taux: &str) -> String {
-    taux.replace(' ', "\u{a0}")
+    taux.replace(' ', INSECABLE.encode_utf8(&mut [0u8; 4]))
 }
+
+/// L'espace insécable (U+00A0) de [`taux_colle`] et de [`couper_en_lignes`], écrite par son
+/// code et non par un échappement ni un caractère invisible : le code de production du PDF ne
+/// porte que du CP1252 visible (garde #1424, `pdf::tests::le_code_de_production_de_pdf_ne_contient_que_du_cp1252`).
+const INSECABLE: char = 0xA0 as char;
 
 /// Story 83-3b (AC-10, C-4-9, C-4-11, C-4-13) — la part non déductible
 /// (information), après les corrections : la phrase d'information, puis, par
