@@ -129,7 +129,12 @@ const gone = {
   status: 410,
 };
 
-type Rendered = ReturnType<typeof render>;
+/** Le sous-ensemble de `render` utilisé ici (le type complet ne se laisse pas passer en paramètre). */
+interface Rendered {
+  findByTestId: (id: string) => Promise<HTMLElement>;
+  getByTestId: (id: string) => HTMLElement;
+  queryByTestId: (id: string) => HTMLElement | null;
+}
 interface Dialogue {
   nom: string;
   role: "Admin" | "Comptable";
