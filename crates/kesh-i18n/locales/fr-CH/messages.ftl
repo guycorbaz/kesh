@@ -250,6 +250,21 @@ accounts-updated = Compte { $number } modifié
 accounts-archived = Compte { $number } archivé
 accounts-count = { $count } comptes
 accounts-show-archived = Afficher les comptes archivés
+# Story 100-1 — plan comptable imprimable (PDF) et exportable (CSV) ; les libellés accounts-pdf-* sont sans argument.
+accounts-print-pdf-button = Imprimer (PDF)
+accounts-export-csv-button = Exporter (CSV)
+accounts-print-include-archived = Inclure les comptes archivés dans l'impression
+accounts-export-error = Impossible d'exporter le plan comptable. Vérifiez votre connexion et réessayez.
+accounts-pdf-title = Plan comptable
+accounts-pdf-printed-on = Imprimé le
+accounts-pdf-filter-active = Comptes actifs seulement
+accounts-pdf-filter-with-archived = Comptes actifs et archivés
+accounts-pdf-col-number = Numéro
+accounts-pdf-col-name = Libellé
+accounts-pdf-col-type = Type
+accounts-pdf-archived-mark = (archivé)
+accounts-pdf-empty = Aucun compte.
+reports-filename-chart-of-accounts = plan-comptable
 # Story 14-3a — code review : libellés des dialogs et erreurs de rôle
 accounts-create-description = Ajoutez un compte au plan comptable.
 accounts-edit-title = Modifier le compte { $number }
@@ -866,6 +881,10 @@ invoice-pdf-subtotal = Sous-total
 invoice-pdf-total = Total
 invoice-pdf-rounding = Arrondi
 invoice-pdf-total-ttc = Total TTC
+# fix-1374 (#1374) : PDF de plusieurs pages — numéro de page et report du sous-total
+invoice-pdf-page = Page
+invoice-pdf-carried-forward = À reporter
+invoice-pdf-brought-forward = Report
 invoice-pdf-payment-terms = Conditions de paiement
 invoice-pdf-qr-section-payment = Section paiement
 invoice-pdf-qr-section-receipt = Récépissé
@@ -899,7 +918,7 @@ invoices-download-pdf-aria-label = Télécharger la facture { $number } au forma
 
 # Fallbacks AppError
 error-invoice-not-validated = La facture doit être validée avant de pouvoir être générée en PDF.
-error-invoice-too-many-lines-for-pdf = La facture contient { $count } lignes — le PDF A4 mono-page ne peut pas toutes les afficher avec le récapitulatif TVA. Réduisez le nombre de lignes ou scindez la facture.
+error-invoice-too-many-lines-for-pdf = Une ligne de ce document est trop longue pour tenir sur une page ; le PDF ne peut pas être produit.
 error-pdf-generation-failed = Échec de la génération du PDF.
 # Story 9-2a + Pass 1 code-review H1 — variant CSV dédié (au lieu de réutiliser
 # error-pdf-generation-failed qui aurait affiché « Échec PDF » pour un export CSV).
@@ -1138,6 +1157,7 @@ credit-note-pdf-error-contact-missing = Le contact lié à l'avoir est introuvab
 
 # Commons
 common-loading = Chargement…
+common-actions = Actions
 common-previous = Précédent
 common-next = Suivant
 common-pagination = Pagination
@@ -1145,6 +1165,7 @@ common-pagination-range = { $from }–{ $to } sur { $total }
 common-cancel = Annuler
 common-back = Retour
 common-error = Erreur inattendue
+common-optional = (facultatif)
 
 invoice-pdf-error-not-found = Facture introuvable.
 invoice-pdf-error-generic = Erreur lors du téléchargement du PDF.
@@ -2599,6 +2620,8 @@ admin-backup-banner-overdue = Aucune sauvegarde automatique réussie depuis le {
 admin-backup-schedule-error-out-of-domain = Réglage de sauvegarde hors domaine : fréquence 6, 12, 24 ou 168 heures, de 1 à 60 sauvegardes conservées.
 # Story v0172-session (0.17.3, CR #891) — refus d'une durée d'inactivité hors bornes.
 admin-session-settings-error-out-of-domain = Durée d'inactivité hors bornes : de 1 minute à 24 heures.
+# Story 2067a — refus d'une durée « rester connecté » hors bornes.
+admin-session-settings-error-remember-days-out-of-domain = Durée de la session « rester connecté » hors bornes : de 1 à 30 jours.
 admin-backup-server-download = Télécharger
 admin-backup-server-download-error = Le téléchargement a échoué.
 admin-backup-server-empty = Aucune sauvegarde sur le serveur.
@@ -2851,7 +2874,7 @@ setup-username-label = Nom d'utilisateur
 setup-username-placeholder = admin
 setup-username-required = Le nom d'utilisateur est obligatoire.
 setup-password-label = Mot de passe
-setup-password-min = Au moins 12 caractères.
+setup-password-min = Au moins { $min } caractères.
 setup-password-confirm-label = Confirmer le mot de passe
 setup-password-mismatch = Les mots de passe ne correspondent pas.
 setup-email-label = Email (recommandé)
@@ -2943,7 +2966,9 @@ auth-recovery-reset-title = Nouveau mot de passe
 auth-recovery-reset-intro = Choisissez votre nouveau mot de passe.
 auth-recovery-new-password-label = Nouveau mot de passe
 auth-recovery-password-confirm-label = Confirmer le mot de passe
-auth-recovery-password-min = Au moins 12 caractères.
+auth-recovery-password-min = Au moins { $min } caractères.
+users-password-too-short = Le mot de passe doit contenir au moins { $min } caractères.
+users-password-blank = Le mot de passe ne peut pas être vide.
 auth-recovery-password-mismatch = Les mots de passe ne correspondent pas.
 auth-recovery-reset-submit = Réinitialiser le mot de passe
 auth-recovery-reset-success = Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.
@@ -3089,16 +3114,25 @@ settings-session-idle-label = Fermer la session après
 settings-session-idle-unit = minutes d'inactivité
 settings-session-idle-help = De { $min } à { $max } minutes. Toute activité dans Kesh remet le compte à zéro ; une session applique une nouvelle durée à sa prochaine activité.
 settings-session-idle-invalid = Saisissez un nombre entier de { $min } à { $max } minutes.
-settings-session-saved = Durée d'inactivité enregistrée
+settings-session-saved = Paramètres de session enregistrés
 settings-session-conflict = Conflit de version — les données ont été rechargées, réessayez.
 settings-session-conflict-reload-failed = Conflit de version et rechargement impossible — rechargez la page.
 settings-session-load-error = Impossible de lire la durée d'inactivité.
+# Story 2067a — l'interrupteur et la durée maximale des sessions « rester connecté ».
+settings-session-remember-enabled-label = Autoriser les sessions « rester connecté »
+settings-session-remember-days-label = Durée maximale d'une session « rester connecté »
+settings-session-remember-days-unit = jours
+settings-session-remember-help = De { $min } à { $max } jours. Une session « rester connecté » n'est pas fermée pour inactivité, mais prend fin à cette échéance, quelle que soit l'activité. Désactiver la fonction ferme les sessions de ce genre.
+settings-session-remember-days-invalid = Saisissez un nombre entier de { $min } à { $max } jours.
 login-session-idle = Session fermée après { $minutes } minutes d'inactivité.
 login-session-idle-one = Session fermée après 1 minute d'inactivité.
+# Story 2067b (#2073) — la case de l'écran de connexion (affichée en repli français tant que /login ne charge pas les messages).
+login-remember-device = Rester connecté sur cet appareil
+login-remember-device-hint = Seulement sur un appareil que vous êtes seul à utiliser. La session prend fin après la durée maximale réglée par l'administrateur.
 # Story v0174-session-2 (0.17.4, #895) — l'avertissement avant la fermeture.
-session-idle-warning-announce = Votre session va bientôt se fermer faute d'activité : cliquez sur « Rester connecté ».
+session-idle-warning-announce = Votre session va bientôt se fermer faute d'activité : cliquez sur « Continuer ma session ».
 session-idle-warning-countdown = Fermeture dans { $remaining }.
-session-idle-warning-stay = Rester connecté
+session-idle-warning-stay = Continuer ma session
 
 # --- Rappels débiteurs (Story 21-4, #231) ---
 dunning-title = Rappels débiteurs
@@ -3136,6 +3170,8 @@ dunning-updated = Niveau de rappel mis à jour.
 dunning-deleted = Niveau de rappel supprimé.
 dunning-conflict = Le niveau a été modifié entre-temps, rechargé.
 dunning-delete-error = Échec de la suppression.
+dunning-delete-blocked-templates = Modèle(s) d’e-mail en cause : { $count }.
+dunning-delete-blocked-invoices = Facture(s) impayée(s) en cause : { $count }.
 dunning-grace-error = La période de grâce doit être un entier positif.
 dunning-settings-conflict = Les réglages ont changé entre-temps, rechargés.
 settings-dunning-link = Configurez les niveaux de rappel (délais et frais), la période de grâce, et personnalisez les textes d'e-mail de rappel par niveau.
@@ -3669,6 +3705,7 @@ credit-notes-col-status = Statut
 credit-notes-col-total = Total HT
 # Story 90-1 (#1874) : la liste des avoirs et le pied du détail (valeurs de `invoice-detail-total-ttc`).
 credit-notes-col-total-ttc = Total TTC
+credit-notes-view-aria = Voir l’avoir { $ref }
 credit-notes-col-unit-price = Prix unitaire
 credit-notes-col-vat = TVA %
 credit-notes-confirm-body = Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?
@@ -3806,6 +3843,7 @@ payment-batches-col-date = Exécution
 payment-batches-col-id = Lot
 payment-batches-col-status = Statut
 payment-batches-col-total = Total
+payment-batches-view-aria = Voir le lot { $ref }
 payment-batches-confirm = Confirmer le lot
 payment-batches-confirm-hint = Une fois le virement exécuté dans votre e-banking, confirmez pour comptabiliser les règlements.
 payment-batches-confirm-title = Confirmer le règlement
@@ -3870,15 +3908,20 @@ projects-created = Compte analytique créé.
 projects-edit = Modifier
 projects-empty = Aucun compte analytique. Créez votre premier compte analytique pour commencer.
 projects-err-code = Le code du compte analytique est requis.
+projects-err-code-too-long = Le code du compte analytique dépasse 32 caractères.
+projects-err-dates = La date de début est postérieure à la date de fin.
 projects-err-name = Le nom du compte analytique est requis.
+projects-err-name-too-long = Le nom du compte analytique dépasse 150 caractères.
 projects-field-code = Code
-projects-field-description = Description (optionnel)
+projects-field-description = Description
 projects-field-end = Fin
 projects-field-name = Nom
-projects-field-parent = Compte analytique parent (optionnel)
+projects-field-parent = Compte analytique parent
 projects-field-start = Début
 projects-form-create = Nouveau compte analytique
 projects-form-edit = Modifier le compte analytique
+projects-help-code = 32 caractères au plus.
+projects-help-name = 150 caractères au plus.
 projects-load-error = Impossible de charger les comptes analytiques.
 projects-new = Nouveau compte analytique
 projects-parent-none = — Aucun (compte analytique racine)
@@ -4100,6 +4143,7 @@ audit-log-action-auth-password-changed = Mot de passe modifié
 audit-log-action-auth-session-theft-detected = Vol de jeton détecté, sessions révoquées
 audit-log-action-auth-password-reset-requested = Réinitialisation de mot de passe demandée
 audit-log-action-auth-password-reset-completed = Réinitialisation de mot de passe effectuée
+audit-log-action-auth-remember-device-login = Connexion « rester connecté »
 audit-log-action-admin-break-glass-reset = Réinitialisation d'urgence de l'administrateur
 audit-log-action-company-created = Société créée
 audit-log-action-company-currency-settings-updated = Réglage multi-devises modifié
@@ -4114,7 +4158,8 @@ audit-log-action-installation-ui-mode-changed = Mode d'utilisation changé
 audit-log-action-admin-backup-downloaded = Sauvegarde du serveur téléchargée
 audit-log-action-admin-backup-run = Sauvegarde lancée manuellement
 audit-log-action-admin-backup-schedule-updated = Réglage de la sauvegarde automatique modifié
-audit-log-action-admin-session-settings-updated = Durée d'inactivité de la session modifiée
+audit-log-action-admin-session-settings-updated = Paramètres de session modifiés
+audit-log-action-admin-remember-device-disabled = Fonction « rester connecté » coupée, sessions fermées
 audit-log-action-admin-full-export = Sauvegarde complète exportée
 audit-log-action-admin-full-import = Sauvegarde importée
 audit-log-action-exports-global = Export global effectué
@@ -4722,8 +4767,8 @@ projects-reassign-warning-reports = Les rapports analytiques de cette période c
 projects-reassign-confirm = Confirmer
 projects-reassign-done = Compte analytique changé.
 
-# --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent { $besoin } lignes, la page en offre { $place }. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon.
+# --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ; fix-1374 : une ligne plus haute qu'une page ---
+error-invoice-lines-do-not-fit-pdf = La ligne { $ligne } de cette facture (« { $extrait } ») ne tient pas sur une page de son PDF : elle demande { $besoin } lignes imprimées, une page en offre { $place }. Raccourcissez-la, ou répartissez son texte sur plusieurs lignes de commentaire. La facture reste un brouillon.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Commentaire
@@ -4757,6 +4802,7 @@ reports-groups-group-accounts-only = { $name } (comptes seuls)
 error-onboarding-reset-forbidden = Le reset de l'onboarding n'est pas autorisé sur cette instance.
 error-invoice-already-paid = La facture est déjà payée — aucun rappel ne peut être enregistré.
 error-dunning-level-not-found = Le niveau de rappel demandé n'existe pas dans la configuration.
+error-dunning-level-in-use = Ce niveau de rappel ne peut pas être supprimé : un modèle d'e-mail propre à ce niveau ou à un niveau suivant, ou une facture impayée déjà rappelée à ce niveau ou à un niveau suivant (le dernier niveau excepté), en dépend. Supprimer un niveau décale les suivants ; les modèles et les rappels déjà envoyés ne suivraient pas. Rétablissez d'abord le modèle par défaut de ce niveau et des suivants, ou attendez que ces factures soient réglées.
 error-reminder-date-in-future = La date d'un rappel ne peut pas être dans le futur.
 error-invoice-not-paused = Cette facture n'est pas suspendue.
 error-dunning-paused = Les rappels sont suspendus pour cette facture.
@@ -5112,10 +5158,15 @@ common-link-new-tab = (s'ouvre dans un nouvel onglet)
 # statuts des transactions d'un relevé, champ de fichier de la restauration.
 common-close = Fermer
 common-notifications = Notifications
+# Story 98-7 (#1893) — mot lu par le lecteur d'écran avant le titre d'un message d'erreur.
+common-error-label = Erreur :
 bank-import-detail-status-pending = À rapprocher
 bank-import-detail-status-reconciled = Rapprochée
 admin-restore-choose-file = Choisir un fichier
 admin-restore-no-file = Aucun fichier choisi
+# Story 98-6 (#1978) — le champ de date à la forme suisse.
+date-input-placeholder = JJ.MM.AAAA
+common-err-date-format = Saisissez une date au format 04.12.2026.
 email-templates-type-label-colon = Type :
 email-templates-level-label-colon = Niveau :
 bank-accounts-labels-kind-colon = Type de compte :

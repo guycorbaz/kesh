@@ -69,6 +69,11 @@ pub struct SessionClaims {
     /// jeton sans échéance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_exp: Option<i64>,
+    /// Story 2067a — session « rester connecté » : `idle_exp` porte alors
+    /// l'échéance **absolue**. Absente des jetons ordinaires et de ceux d'avant la
+    /// 0.27 (se décode `false`, `#[serde(default)]`), non sérialisée si fausse.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remember: bool,
 }
 
 /// Encode un JWT HS256 **sans échéance d'inactivité**.
@@ -114,6 +119,7 @@ pub fn encode_session(
     secret: &[u8],
     lifetime: TimeDelta,
     idle_exp: i64,
+    remember: bool,
 ) -> Result<String, AppError> {
     let now = Utc::now();
     encode_session_claims(
@@ -126,6 +132,7 @@ pub fn encode_session(
                 exp: (now + lifetime).timestamp(),
             },
             idle_exp: Some(idle_exp),
+            remember,
         },
         secret,
     )
@@ -205,6 +212,7 @@ mod tests {
             TEST_SECRET,
             TimeDelta::minutes(15),
             1_900_000_000,
+            false,
         )
         .unwrap();
         let s = decode_session(&token, TEST_SECRET).unwrap();
@@ -222,6 +230,7 @@ mod tests {
         let sans = SessionClaims {
             claims: s.claims,
             idle_exp: None,
+            remember: false,
         };
         assert!(
             serde_json::to_value(&sans)
@@ -230,6 +239,45 @@ mod tests {
                 .is_none(),
             "idle_exp absente n'est pas sérialisée"
         );
+    }
+
+    /// Story 2067a (T-21, AC 12, M10) — un jeton émis par la 0.26.1 (sans `remember`)
+    /// se décode `remember = false` ; un jeton marqué porte et rend la revendication ;
+    /// un jeton ordinaire ne la sérialise pas.
+    #[test]
+    fn jeton_sans_remember_se_decode_faux() {
+        let ancien = encode(42, Role::Comptable, 7, TEST_SECRET, TimeDelta::minutes(15)).unwrap();
+        assert!(!decode_session(&ancien, TEST_SECRET).unwrap().remember);
+        // Un jeton de 0.26.1 avec `idle_exp` mais sans `remember`.
+        let ordinaire = encode_session(
+            42,
+            Role::Comptable,
+            7,
+            TEST_SECRET,
+            TimeDelta::minutes(15),
+            1_900_000_000,
+            false,
+        )
+        .unwrap();
+        let s = decode_session(&ordinaire, TEST_SECRET).unwrap();
+        assert!(!s.remember);
+        assert!(
+            serde_json::to_value(&s).unwrap().get("remember").is_none(),
+            "remember fausse n'est pas sérialisée"
+        );
+        let marque = encode_session(
+            42,
+            Role::Comptable,
+            7,
+            TEST_SECRET,
+            TimeDelta::minutes(15),
+            1_900_000_000,
+            true,
+        )
+        .unwrap();
+        let s = decode_session(&marque, TEST_SECRET).unwrap();
+        assert!(s.remember);
+        assert_eq!(serde_json::to_value(&s).unwrap()["remember"], true);
     }
 
     #[test]

@@ -25,18 +25,18 @@ de la rédaction technique. La norme est une référence, non un produit.
 
 Une phrase plus longue se coupe en deux. Un paragraphe plus long se coupe, ou devient une liste.
 
-*Avant* (une phrase de 61 mots) :
+*Avant* (une phrase de 56 mots) :
 
-> Le PDF d'une facture tient sur une page : huit lignes imprimées au plus, moins avec un récapitulatif
-> — TVA ou arrondi aux 5 centimes (une ligne chiffrée s'imprime sur une ligne, un commentaire sur
-> autant de lignes que son texte en demande) ; le récapitulatif, que l'arrondi seul fait paraître […],
-> même sans TVA, prend lui aussi de la place.
+> Le PDF d'une facture a autant de pages qu'il en faut : les lignes continuent d'une page à l'autre
+> sans jamais se couper (une ligne chiffrée s'imprime sur une ligne, un commentaire sur autant de
+> lignes que son texte en demande) ; les totaux suivent la dernière ligne […], et la section de
+> paiement va en bas de la dernière page.
 
 *Après* :
 
-> Le PDF d'une facture tient sur une page. Il imprime huit lignes au plus, moins avec un
-> récapitulatif. Une ligne chiffrée prend une ligne. Un commentaire prend autant de lignes que son
-> texte.
+> Le PDF d'une facture a autant de pages qu'il en faut. Une ligne ne se coupe jamais entre deux
+> pages. Une ligne chiffrée prend une ligne. Un commentaire prend autant de lignes que son texte.
+> Les totaux suivent la dernière ligne. La section de paiement est en bas de la dernière page.
 
 ## 3. Une idée par phrase, une action par étape
 

@@ -1505,7 +1505,34 @@ const ATTENDU = {
 	// ailleurs par l'échéancier sous forme composée, que le moissonneur ne résout pas).
 	// Fusion de la 99-4 dans l'epic 99 : les deux côtés gardés ; 4335 (99-3, neutre) + 5 = **4340**.
 	// Fusion de l'Epic 99 dans l'Epic 101 (2026-12-14) : les deux côtés gardés ; base commune 4314, +46 (Epic 101) +26 (Epic 99) = **4386**, à confirmer par la garde.
-	sitesTotal: 4386,
+	// Story 2067a : 4315 + 5 (l'interrupteur, la durée et son aide, de `SessionIdleSection`).
+	// Story fix-2069 (#2069), revue P1 : les deux appels `i18nMsg` de `routes/(app)/users/+page.svelte`
+	// (`users-password-too-short`, `users-password-blank`) : 4315 + 2 = **4317**, relevé par la garde.
+	// Reprise de main dans la 2067a : 4315 + 2 + 5 = **4322**.
+	// fix-2071 (#2071) : les deux compteurs du refus de suppression d'un niveau de rappel (`dunning-delete-blocked-templates`, `…-invoices`) : 4317 + 2 = **4319** après la reprise de main (fix-2069), recompté par la garde.
+	// Reprise de main (fix-2071, fix-2082) dans la 2067a (2026-12-14) : les deux côtés gardés ; 4322 + 2 = **4324**.
+	// Story 2067b (#2073) : + 2 (la case `login-remember-device` et sa phrase `login-remember-device-hint`, de `routes/login/+page.svelte`). Reprise de la 2067a (avec main) : 4322 + 2 = **4324**.
+	// Reprise de la 2067a (avec main : fix-2071, fix-2082) dans la 2067b (2026-12-14) : 4324 + 2 (2067b) = **4326**.
+	// Reprise de main (2067a, 2067b, fix-2069, fix-2071) dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 4315, 4386 + (4326 − 4315) = **4397**, à confirmer par la garde.
+	// Story 98-5 (#1977) : **4317 → 4323**, relevé par la garde — les six clés neuves (`projects-err-code-too-long`,
+	// `projects-err-name-too-long`, `projects-err-dates`, `projects-help-code`, `projects-help-name`,
+	// `common-optional`) ; les deux messages « requis » ont changé de fichier (`project-form.ts`), non de nombre.
+	// Story 98-7 (#1893) : **4317 → 4320**, relevé par la garde (`expected 4320 to be 4319`) —
+	// `common-close` et `common-error-label` au `<Toaster>` de `routes/+layout.svelte` (+2), et
+	// `common-error-label` dans l'alerte du dialogue d'archivage de `routes/(app)/accounts` (+1).
+	// Fusion de la 98-7 dans l'Epic 100 (2026-12-11) : les deux côtés gardés ; 4317 + 6 + 3 = **4326**, recompté par la garde.
+	// Story 100-1 (#2056) : **4326 → 4332**, relevé par la garde (`expected 4332 to be 4326`) — six sites dans
+	// `routes/(app)/accounts` : `accounts-print-include-archived`, `accounts-print-pdf-button`,
+	// `accounts-export-csv-button`, `accounts-export-error`, et `reports-export-loading` aux deux boutons.
+	// Story 98-6 (#1978) : **4326 → 4331**, relevé par la garde (`expected 4331 to be 4326`) — `date-input-placeholder`
+	// au composant `DateInput` (+1), `common-err-date-format` à `project-form.ts` (Début et Fin, +2) et aux deux
+	// filtres de la page des Factures (+2).
+	// Fusion de la 98-6 dans l'Epic 100 (2026-12-12) : les deux côtés gardés ; 4326 + 6 + 5 = **4337**, recompté par la garde.
+	// Story 98-8 (#2060, #2061, #2062) : **4337 → 4343**, relevé par la garde (`expected 4343 to be 4337`) —
+	// `common-actions` (échéancier, Avoirs, lots : +3), `credit-notes-view-aria` et `payment-batches-view-aria` (+2),
+	// `common-loading` aux Avoirs (+1).
+	// Fusion de l'Epic 100 dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 4314, Epic 100 +29 (dont +3 de la 98-4, déjà contenue dans l'Epic 101 par l'Epic 99) : 4397 + 26 = **4423**, confirmé par la garde.
+	sitesTotal: 4423,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

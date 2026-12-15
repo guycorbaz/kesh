@@ -18,6 +18,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { apiHealth, HEALTH_POLL_INTERVAL_MS } from './api-health.svelte';
+import { featureFlags } from './feature-flags.svelte';
+import { passwordPolicy as politiqueMotDePasse } from './password-policy.svelte';
 
 describe('apiHealth (Story 10.3)', () => {
 	beforeEach(() => {
@@ -25,6 +27,8 @@ describe('apiHealth (Story 10.3)', () => {
 	});
 
 	afterEach(() => {
+		// #2069 : la politique revient à 12 même si une assertion a échoué.
+		politiqueMotDePasse.setPasswordMinLength(12);
 		apiHealth.clearDegraded();
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
@@ -79,6 +83,23 @@ describe('apiHealth (Story 10.3)', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	it('(d-bis) pollHealth() alimente la politique de mot de passe (#2069, AC-10)', async () => {
+		const { passwordPolicy } = await import('./password-policy.svelte');
+		passwordPolicy.setPasswordMinLength(12);
+		const okResponse = {
+			ok: true,
+			status: 200,
+			json: () =>
+				Promise.resolve({ status: 'ok', db: true, version: '0.1.0', passwordMinLength: 8 }),
+		} as Response;
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse));
+
+		apiHealth.setDegraded();
+		await vi.advanceTimersByTimeAsync(HEALTH_POLL_INTERVAL_MS);
+
+		expect(passwordPolicy.passwordMinLength).toBe(8);
+	});
+
 	it("(e) pollHealth() resiliency : fetch qui throw ne pollue pas unhandledrejection, isDegraded reste true", async () => {
 		// Pass 1 code review F8 : on **ajoute** un spy à la liste des listeners existants
 		// (incluant celui de Vitest) sans les retirer. Si pollHealth's try/catch swallow
@@ -112,5 +133,25 @@ describe('apiHealth (Story 10.3)', () => {
 		} finally {
 			process.removeListener('unhandledRejection', unhandledSpy);
 		}
+	});
+
+	// Story 2067b (#2073, AC 2, S29) — après un épisode dégradé, `pollHealth` range
+	// `rememberDeviceEnabled` : la case de connexion apparaît sans rechargement.
+	it('(f) pollHealth() range rememberDeviceEnabled dans featureFlags (premier /health en échec, puis succès)', async () => {
+		featureFlags.setRememberDeviceEnabled(false);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: () => Promise.resolve({ db: true, version: '0.27.0', rememberDeviceEnabled: true }),
+			} as Response),
+		);
+		// Le premier `/health` du démarrage a échoué : état dégradé.
+		apiHealth.setDegraded();
+		await vi.advanceTimersByTimeAsync(HEALTH_POLL_INTERVAL_MS);
+		expect(featureFlags.rememberDeviceEnabled).toBe(true);
+		expect(apiHealth.isDegraded).toBe(false);
+		featureFlags.setRememberDeviceEnabled(false);
 	});
 });

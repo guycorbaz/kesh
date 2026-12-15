@@ -1,4 +1,5 @@
 import { apiClient } from '$lib/shared/utils/api-client';
+import { parseContentDispositionFilename, triggerDownload } from '$lib/shared/utils/download';
 import type {
 	AccountResponse,
 	CreateAccountRequest,
@@ -47,6 +48,31 @@ export async function reactivateAccount(
 	req: ReactivateAccountRequest
 ): Promise<AccountResponse> {
 	return apiClient.put<AccountResponse>(`/api/v1/accounts/${id}/reactivate`, req);
+}
+
+/**
+ * Story 100-1 (#2056) — l'adresse du plan comptable imprimé (PDF) ou exporté
+ * (CSV) : `GET /api/v1/accounts/export`, ouvert à tous les rôles.
+ */
+export function accountsExportUrl(format: 'pdf' | 'csv', includeArchived: boolean): string {
+	return `/api/v1/accounts/export?format=${format}&includeArchived=${includeArchived}`;
+}
+
+/**
+ * Story 100-1 — télécharge le plan comptable (PDF ou CSV). Le nom du fichier est
+ * celui que donne le serveur (`Content-Disposition`) ; à défaut, un nom neutre.
+ * Un échec (réseau, refus) remonte tel quel à l'appelant, qui l'annonce.
+ */
+export async function downloadAccountsExport(
+	format: 'pdf' | 'csv',
+	includeArchived: boolean
+): Promise<void> {
+	const response = await apiClient.getBlob(accountsExportUrl(format, includeArchived));
+	const blob = await response.blob();
+	const filename =
+		parseContentDispositionFilename(response.headers.get('Content-Disposition')) ??
+		`kesh-plan-comptable.${format}`;
+	triggerDownload(blob, filename);
 }
 
 /**

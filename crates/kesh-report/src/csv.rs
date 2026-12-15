@@ -1339,6 +1339,43 @@ pub fn render_general_ledger_csv<W: Write>(
     Ok(())
 }
 
+/// Génère le CSV du plan comptable (Story 100-1, #2056).
+///
+/// Colonnes **fixes**, qui ne changent pas avec la langue (décision de Guy du
+/// 2026-12-11, Q6) : `Niveau;NumeroCompte;NomCompte;Type;Etat`. `Niveau` = la
+/// profondeur dans l'arbre (0 = racine), les lignes dans l'ordre d'arbre ;
+/// `Type` = `actif | passif | produit | charge` ; `Etat` = `ouvert | archive`.
+/// Les noms de comptes sortent tels que saisis, par `txt()`. Plan vide : l'en-tête
+/// seul.
+pub fn render_plan_comptable_csv<W: Write>(
+    lignes: &[crate::plan_comptable::LignePlan],
+    mut writer: W,
+) -> Result<(), ReportError> {
+    use kesh_db::entities::AccountType;
+    write_bom(&mut writer)?;
+    let mut wtr = make_writer(writer);
+    wtr.write_record(["Niveau", "NumeroCompte", "NomCompte", "Type", "Etat"])
+        .map_err(map_csv_err)?;
+    for l in lignes {
+        let type_compte = match l.account_type {
+            AccountType::Asset => "actif",
+            AccountType::Liability => "passif",
+            AccountType::Revenue => "produit",
+            AccountType::Expense => "charge",
+        };
+        wtr.write_record([
+            l.niveau.to_string().as_str(),
+            txt(&l.numero).as_str(),
+            txt(&l.nom).as_str(),
+            type_compte,
+            if l.archive { "archive" } else { "ouvert" },
+        ])
+        .map_err(map_csv_err)?;
+    }
+    wtr.flush().map_err(map_io_err)?;
+    Ok(())
+}
+
 // ============================================================================
 // Tests unit (T10.1)
 // ============================================================================
@@ -3107,5 +3144,68 @@ mod tests {
         let body = String::from_utf8(buf[3..].to_vec()).unwrap();
         assert!(body.contains("10.01"), "{body}");
         assert!(!body.contains("10.00"), "{body}");
+    }
+
+    // ------------------------------------------------------------------
+    // Story 100-1 — CSV du plan comptable
+    // ------------------------------------------------------------------
+
+    fn ligne_plan(
+        niveau: u32,
+        numero: &str,
+        nom: &str,
+        t: AccountType,
+        archive: bool,
+    ) -> crate::plan_comptable::LignePlan {
+        crate::plan_comptable::LignePlan {
+            niveau,
+            numero: numero.into(),
+            nom: nom.into(),
+            account_type: t,
+            archive,
+            a_des_sous_comptes: false,
+        }
+    }
+
+    fn plan_csv(lignes: &[crate::plan_comptable::LignePlan]) -> Vec<u8> {
+        let mut buf = Vec::new();
+        render_plan_comptable_csv(lignes, &mut buf).unwrap();
+        buf
+    }
+
+    #[test]
+    fn plan_comptable_csv_colonnes_bom_separateur_crlf() {
+        let buf = plan_csv(&[
+            ligne_plan(0, "1", "Actifs", AccountType::Asset, false),
+            ligne_plan(1, "2000", "Dettes; \"x\"", AccountType::Liability, true),
+            ligne_plan(1, "3000", "Ventes", AccountType::Revenue, false),
+            ligne_plan(1, "4000", "Achats", AccountType::Expense, false),
+        ]);
+        assert_eq!(&buf[..3], UTF8_BOM);
+        let body = String::from_utf8(buf[3..].to_vec()).unwrap();
+        assert_eq!(
+            body,
+            "Niveau;NumeroCompte;NomCompte;Type;Etat\r\n\
+             0;1;Actifs;actif;ouvert\r\n\
+             1;2000;\"Dettes; \"\"x\"\"\";passif;archive\r\n\
+             1;3000;Ventes;produit;ouvert\r\n\
+             1;4000;Achats;charge;ouvert\r\n"
+        );
+    }
+
+    #[test]
+    fn plan_comptable_csv_vide_en_tete_seul() {
+        let body = String::from_utf8(plan_csv(&[])[3..].to_vec()).unwrap();
+        assert_eq!(body, "Niveau;NumeroCompte;NomCompte;Type;Etat\r\n");
+    }
+
+    #[test]
+    fn plan_comptable_csv_neutralise_les_formules() {
+        let body = String::from_utf8(
+            plan_csv(&[ligne_plan(0, "1", "=2+3", AccountType::Asset, false)])[3..].to_vec(),
+        )
+        .unwrap();
+        assert!(body.contains("'=2+3"), "{body}");
+        assert!(!body.contains(";=2+3"), "{body}");
     }
 }

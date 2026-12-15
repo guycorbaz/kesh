@@ -219,7 +219,7 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
     // fichier, tête et forme, **sans numéro de ligne** (une ligne ajoutée plus haut dans un
     // fichier de production ne doit pas rougir ce test). Un item ajouté, retiré ou renommé
     // rougit : on le range alors ici, avec sa forme.
-    let attendus: [(&str, &str, FormeItem); 36] = [
+    let attendus: [(&str, &str, FormeItem); 38] = [
         (
             "kesh-api/src/auth/bootstrap.rs",
             "mod installations_atteintes",
@@ -359,6 +359,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::ModAvecCorps,
         ),
         (
+            "kesh-db/src/repositories/installation_settings.rs",
+            "async fn update_session_idle_minutes",
+            FormeItem::Fonction,
+        ),
+        (
             "kesh-db/src/repositories/journal_entries.rs",
             "mod verdict_de_datation",
             FormeItem::ModAvecCorps,
@@ -372,6 +377,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "kesh-qrbill/src/pdf.rs",
             "fn lignes_adresse",
             FormeItem::Fonction,
+        ),
+        (
+            "kesh-qrbill/src/pdf.rs",
+            "mod pagination",
+            FormeItem::ModAvecCorps,
         ),
         (
             "kesh-qrbill/src/texte.rs",

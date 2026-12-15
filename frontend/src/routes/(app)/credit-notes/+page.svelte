@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { openFromRow } from '$lib/shared/navigation/open-from-row';
+	import { Eye } from '@lucide/svelte';
+	import { IconLink } from '$lib/components/ui/icon-link';
 	import { listCreditNotes } from '$lib/features/credit-notes/credit-notes.api';
 	import {
 		creditNoteStatusLabel,
@@ -34,7 +36,7 @@
 <h1 class="mb-6 text-2xl font-semibold">{i18nMsg('credit-notes-title', 'Avoirs')}</h1>
 
 {#if loading}
-	<p class="text-sm text-text-muted">Chargement…</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if errorMsg}
 	<p class="text-sm text-destructive">{errorMsg}</p>
 {:else if items.length === 0}
@@ -53,6 +55,7 @@
 				<th class="py-2">{i18nMsg('credit-notes-col-status', 'Statut')}</th>
 				<!-- Story 90-1 (#1874) : toutes les listes disent le total TVA comprise. -->
 				<th class="py-2 text-right">{i18nMsg('credit-notes-col-total-ttc', 'Total TTC')}</th>
+				<th class="py-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -60,7 +63,7 @@
 				<tr
 					class="cursor-pointer border-b hover:bg-surface-hover"
 					data-testid="credit-note-row"
-					onclick={() => goto(`/credit-notes/${cn.id}`)}
+					onclick={(e: MouseEvent) => openFromRow(e, `/credit-notes/${cn.id}`)}
 				>
 					<td class="py-2 font-mono">{cn.creditNoteNumber ?? `#${cn.id}`}</td>
 					<!-- Story v0171 (#879) : date en forme suisse. -->
@@ -68,6 +71,19 @@
 					<td class="py-2">{creditNoteStatusLabel(cn.status)}</td>
 					<td class="py-2 text-right" data-testid="credit-note-row-total">
 						{formatCreditNoteTotal(cn.totalTtc)}
+					</td>
+					<td class="py-2">
+						<div class="flex justify-end">
+							<IconLink
+								href={`/credit-notes/${cn.id}`}
+								label={i18nMsg('credit-notes-view-aria', 'Voir l’avoir { $ref }', {
+									ref: cn.creditNoteNumber ?? `#${cn.id}`,
+								})}
+								data-testid="credit-note-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+						</div>
 					</td>
 				</tr>
 			{/each}

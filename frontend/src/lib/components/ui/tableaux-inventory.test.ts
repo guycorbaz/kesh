@@ -83,9 +83,8 @@ const TABLES_A_LA_MAIN: Record<string, number> = {
 
 /** Les éléments de tableau à gestionnaire de souris. */
 const CLICS: Record<string, Record<string, number>> = {
-	'routes/(app)/credit-notes/+page.svelte': { tr: 1 }, // ne s'ouvre pas au clavier : au déploiement
-	'routes/(app)/invoices/due-dates/+page.svelte': { th: 4 }, // ne se trie pas au clavier : au déploiement
-	'routes/(app)/payment-batches/+page.svelte': { tr: 1 }, // ne s'ouvre pas au clavier : au déploiement
+	'routes/(app)/credit-notes/+page.svelte': { tr: 1 }, // à la souris ; le lien « Voir » de la ligne le double
+	'routes/(app)/payment-batches/+page.svelte': { tr: 1 }, // à la souris ; le lien « Voir » de la ligne le double
 	'routes/(app)/supplier-invoices/+page.svelte': { 'Table.Row': 1 }, // à la souris ; le lien « Voir » de la ligne le double
 };
 

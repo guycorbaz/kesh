@@ -1378,6 +1378,15 @@ mod tests {
             prise < ouverture && ouverture < appel,
             "ordre : garde, fermeture, appel"
         );
+        // #1847 — la lecture du nom de la société se fait sous le garde, avant son
+        // déplacement dans la fermeture (aucune restauration ne peut s'intercaler).
+        let lecture = export
+            .find("find_by_id(")
+            .expect("full_export lit la société du jeton");
+        assert!(
+            prise < lecture && lecture < ouverture,
+            "ordre : garde, lecture du nom de la société, fermeture"
+        );
         let fermeture = &export[ouverture..appel];
         let nom_du_garde = export[..prise]
             .rsplit("let ")

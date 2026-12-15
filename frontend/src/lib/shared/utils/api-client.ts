@@ -165,6 +165,7 @@ async function doRefresh(): Promise<boolean> {
 					expiresIn: number;
 					idleTimeoutMinutes?: number;
 					idleExpiresIn?: number | null;
+					rememberDevice?: boolean;
 				};
 				// Refresh ne doit pas broadcast cross-tab (option `broadcast: false`)
 				// — sinon chaque refresh proactif ferait re-hydrate les autres tabs
@@ -179,6 +180,10 @@ async function doRefresh(): Promise<boolean> {
 						expiresIn: meBody.expiresIn,
 						idleTimeoutMinutes: meBody.idleTimeoutMinutes,
 						idleExpiresIn: meBody.idleExpiresIn,
+						// Story 2067b (#2073, S23) — sans elle, `login()` remettrait la
+						// marque à faux au premier renouvellement, et le layout
+						// démarrerait la fermeture pour inactivité d'une session marquée.
+						rememberDevice: meBody.rememberDevice,
 					},
 					{ broadcast: false },
 				);
