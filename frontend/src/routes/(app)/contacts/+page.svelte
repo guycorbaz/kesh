@@ -1271,7 +1271,12 @@
 			</p>
 
 			<div class="flex justify-end gap-2 pt-2">
-				<Button type="button" variant="outline" onclick={() => (formOpen = false)}>
+				<Button
+					type="button"
+					variant="outline"
+					onclick={() => (formOpen = false)}
+					data-testid="contact-form-cancel"
+				>
 					{i18nMsg('contact-form-cancel', 'Annuler')}
 				</Button>
 				<Button

@@ -575,6 +575,7 @@ numéro se retrouve dans une seule fiche. Ce tableau est la table complète des 
 
 ## Change Log
 
+- 2026-12-15 — **Gate complet rouge, deux défauts nés de la story, corrigés.** (1) `services_motif` (AC10 i-ii, AC12 iii, AC13 ix) : l'aide `contact_response_counted` lisait `state.pool` et `list_contacts` / `get_contact`, handlers migrés, lisaient le pool pour le décompte (7 `async fn` au lieu de 6). Correction du code, sans toucher aux gardes ni à l'inventaire : le décompte passe par le service (`carnet::lister` rend `nb_factures`, une requête groupée ; `carnet::detail` rend `nb_factures`), l'aide est supprimée, et les trois mutants (create/update/archive, déjà inventoriés sur `state.pool`) lisent le décompte en ligne. (2) `e2e-selecteurs-traduits` : les 4 sites « Annuler » / « Enregistrer » de `contact-client-reste-client.spec.ts` visent `contact-form-cancel` (ajouté au bouton) et `contact-form-submit` (existant) ; rien ajouté à `DETTE_CONNUE`. Gate ciblé vert (fmt, clippy, `services_motif`, `services_rollout`, `contacts_client_reste_client_e2e`, `e2e-selecteurs-traduits`, `npm run check`, `lint-i18n-ownership`) ; gate complet à relancer.
 - 2026-12-15 — **Revue de code P1 (Opus) : 0/0/0/6, LOW corrigés en un lot.** Rapport `kesh-gate-logs/s72-6a/revue-P1.md`.
   L1 (manuel : c'est à l'enregistrement que Kesh refuse et recoche, non « d'elle-même ») ; L2 (la consigne de Guy du
   2026-12-15, « dans la mesure du possible, évite les répétitions dans le manuel », postérieure à la fiche, prime sur la

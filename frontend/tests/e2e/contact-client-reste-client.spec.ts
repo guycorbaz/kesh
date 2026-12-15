@@ -62,7 +62,7 @@ test.describe('Un client qui a des factures émises le reste', () => {
 		await expect(page.getByTestId('contact-form-is-client')).toBeEnabled();
 		await expect(page.getByTestId('contact-form-is-client-locked-hint')).toHaveCount(0);
 		await capture(page, 'case-active');
-		await page.getByRole('button', { name: 'Annuler' }).click();
+		await page.getByTestId('contact-form-cancel').click();
 
 		// Une facture émise : singulier.
 		await createAndValidateInvoiceViaApi(page, id);
@@ -73,7 +73,7 @@ test.describe('Un client qui a des factures émises le reste', () => {
 			'Ce contact a 1 facture émise : il reste client.'
 		);
 		await capture(page, 'case-grisee-singulier');
-		await page.getByRole('button', { name: 'Annuler' }).click();
+		await page.getByTestId('contact-form-cancel').click();
 
 		// Deux factures émises : pluriel.
 		await createAndValidateInvoiceViaApi(page, id);
@@ -85,7 +85,7 @@ test.describe('Un client qui a des factures émises le reste', () => {
 
 		// Enregistrer un champ sans rapport garde le rôle.
 		await page.fill('#form-phone', '021 555 00 00');
-		await page.getByRole('button', { name: 'Enregistrer' }).click();
+		await page.getByTestId('contact-form-submit').click();
 		await expect(page.getByTestId('contact-form-is-client')).toHaveCount(0);
 		const ctx = await authedApiContext(page);
 		try {
@@ -112,7 +112,7 @@ test.describe('Un client qui a des factures émises le reste', () => {
 
 		await page.getByTestId('contact-form-is-client').uncheck();
 		await page.fill('#form-phone', '021 555 11 11');
-		await page.getByRole('button', { name: 'Enregistrer' }).click();
+		await page.getByTestId('contact-form-submit').click();
 
 		await expect(page.getByTestId('contact-form-is-client-locked-hint')).toHaveText(
 			'Ce contact a 2 factures émises : il reste client.'

@@ -560,22 +560,6 @@ fn contact_response_with_label(
     resp
 }
 
-/// Comme [`contact_response_with_label`], en lisant le décompte des factures
-/// émises du contact (fiche, création, modification, archivage — Story 72-6a, D5).
-async fn contact_response_counted(
-    contact: Contact,
-    company: &kesh_db::entities::company::Company,
-    state: &AppState,
-) -> Result<ContactResponse, AppError> {
-    let n = invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
-    Ok(contact_response_with_label(
-        contact,
-        company,
-        &state.i18n,
-        n,
-    ))
-}
-
 /// Remappe les `UniqueConstraintViolation` de la table `contacts` vers leur code
 /// client dédié, selon la contrainte violée :
 ///
@@ -636,6 +620,7 @@ pub async fn list_contacts(
     let carnet::PageContacts {
         page: result,
         societe: company,
+        nb_factures: counts,
     } = carnet::lister(
         &ContexteAcces::depuis_api(&current_user),
         &state.lecture(),
@@ -643,10 +628,6 @@ pub async fn list_contacts(
     )
     .await?;
 
-    // Story 72-6a (D5) : le décompte des factures émises de la page, en UNE
-    // requête groupée (jamais une par contact).
-    let ids: Vec<i64> = result.items.iter().map(|c| c.id).collect();
-    let counts = invoices::count_issued_by_contacts(&state.pool, company.id, &ids).await?;
     Ok(Json(ListResponse {
         items: result
             .items
@@ -674,15 +655,19 @@ pub async fn get_contact(
     let carnet::FicheContact {
         contact,
         societe: company,
+        nb_factures,
     } = carnet::detail(
         &ContexteAcces::depuis_api(&current_user),
         &state.lecture(),
         id,
     )
     .await?;
-    Ok(Json(
-        contact_response_counted(contact, &company, &state).await?,
-    ))
+    Ok(Json(contact_response_with_label(
+        contact,
+        &company,
+        &state.i18n,
+        nb_factures,
+    )))
 }
 
 /// Paramètres de `GET /api/v1/contacts/{id}/account` (Story 72-1) : la page et
@@ -778,7 +763,11 @@ pub async fn create_contact(
 
     Ok((
         StatusCode::CREATED,
-        Json(contact_response_counted(contact, &company, &state).await?),
+        Json({
+            let n = invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id)
+                .await?;
+            contact_response_with_label(contact, &company, &state.i18n, n)
+        }),
     ))
 }
 
@@ -844,9 +833,11 @@ pub async fn update_contact(
 
     // #245 : Company requise pour la langue d'instance (fallback du libellé).
     let company = get_company_for(&current_user, &state.pool).await?;
-    Ok(Json(
-        contact_response_counted(contact, &company, &state).await?,
-    ))
+    Ok(Json({
+        let n =
+            invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
+        contact_response_with_label(contact, &company, &state.i18n, n)
+    }))
 }
 
 /// PUT /api/v1/contacts/{id}/archive — archive un contact.
@@ -866,9 +857,11 @@ pub async fn archive_contact(
 
     // #245 : uniformité API — le libellé est posé sur les 5 endpoints contacts.
     let company = get_company_for(&current_user, &state.pool).await?;
-    Ok(Json(
-        contact_response_counted(contact, &company, &state).await?,
-    ))
+    Ok(Json({
+        let n =
+            invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
+        contact_response_with_label(contact, &company, &state.i18n, n)
+    }))
 }
 
 // ---------------------------------------------------------------------------
