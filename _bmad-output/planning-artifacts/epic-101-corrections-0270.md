@@ -4,6 +4,8 @@
 
 **Une migration** depuis le 2026-12-11 : `20261212000002_difference_rounding_threshold.sql` (101-9a, une colonne sur `company_invoice_settings`). La release qui porte l'epic est donc une `b`, et la sauvegarde complète d'avant la mise à jour s'écrit en tête de ses notes. Q1 (101-1) est réglée sans colonne.
 
+**Décision de Guy du 2026-12-15** : la 101-7 (solde, #1989 et #1966) part en v0.27.1, avec les 101-5 et 101-6 : sa fiche attend l'entrée de la PR #1997 dans `main`, qui n'a lieu qu'à la coupure. L'epic se clôt pour la v0.27.0 sans story de solde.
+
 **Stories ajoutées le 2026-12-11** (décision de Guy, #2050, P1) : 101-9a (le seuil du compte d'arrondi réglable), 101-9b (l'écart sur une facture seule) et 101-9c (la liste des propositions à écart). La 9a ne part pas sans la 9b ; toutes deux sont closes et fusionnées dans cette branche le 2026-12-14 (gate complet vert de la 9b sur `7aaf2435c`). L'epic compte ainsi onze stories, au-dessus de la borne de huit à dix : c'est déclaré au Project Lead le 2026-12-13. **Décision de Guy du 2026-12-13** : les 101-2 à 101-6 restent dans l'epic pour l'instant ; on réévalue mercredi 16 ou jeudi 17 décembre, avant la coupure.
 
 ## But
