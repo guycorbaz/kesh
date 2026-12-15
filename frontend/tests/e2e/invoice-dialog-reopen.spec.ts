@@ -176,4 +176,30 @@ test.describe('Dialogues de la fiche facture — réouverture sans ancien refus 
 		await capture(page, 'valider-2-rouvert');
 		await expect(page.getByTestId('invoice-validate-error')).toHaveCount(0);
 	});
+
+	test('Valider : refus qui laisse le dialogue ouvert, Annuler, réouverture sans message', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const contact = await createContactWithAddressViaApi(page, uniq('Rouvrir Valider ouvert SA'));
+		const id = await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		// Un code hors de la liste de fermeture : le refus reste affiché dans le dialogue.
+		const refus = await refuser(page, 'POST', new RegExp(`/api/v1/invoices/${id}/validate$`));
+		await page.goto(`/invoices/${id}`);
+
+		await page.getByTestId('invoice-validate-button').click();
+		await page.getByTestId('invoice-validate-confirm').click();
+		await expect(page.getByTestId('invoice-validate-error')).toHaveText(REFUS);
+		expect(refus.appels.n).toBe(1);
+		await capture(page, 'valider-3-refus-ouvert');
+
+		await page.getByTestId('invoice-validate-cancel').click();
+		await expect(page.getByTestId('invoice-validate-confirm')).toHaveCount(0);
+		await refus.retirer();
+		await page.getByTestId('invoice-validate-button').click();
+		await expect(page.getByTestId('invoice-validate-confirm')).toBeVisible();
+		await capture(page, 'valider-4-rouvert-apres-annuler');
+		await expect(page.getByTestId('invoice-validate-error')).toHaveCount(0);
+	});
 });

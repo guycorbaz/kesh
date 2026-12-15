@@ -206,6 +206,12 @@ async function ouvrir(r: Rendered, d: Dialogue) {
   await fireEvent.click(await r.findByTestId(d.ouvreur));
   await r.findByTestId(d.confirm);
 }
+async function fermerParCroix(r: Rendered, confirm: string) {
+  const croix = document.querySelector('[data-slot="dialog-close"]');
+  expect(croix, "la croix du dialogue existe").not.toBeNull();
+  await fireEvent.click(croix as Element);
+  await waitFor(() => expect(r.queryByTestId(confirm)).toBeNull());
+}
 async function fermerParEchap(r: Rendered, confirm: string) {
   await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   await waitFor(() => expect(r.queryByTestId(confirm)).toBeNull());
@@ -243,6 +249,18 @@ for (const d of dialogues) {
       await fermerParEchap(r, d.confirm);
       reject({ code: "VALIDATION_ERROR", status: 400, message: REFUS });
       await new Promise((done) => setTimeout(done, 0));
+      await ouvrir(r, d);
+      expect(r.queryByTestId(d.erreur)).toBeNull();
+    });
+
+    it("NON-RÉGRESSION : refus, croix, réouverture : plus de message", async () => {
+      d.mock.mockRejectedValue({ code: "VALIDATION_ERROR", status: 400, message: REFUS });
+      const r = render(Page);
+      await d.prepare(r);
+      await ouvrir(r, d);
+      await fireEvent.click(r.getByTestId(d.confirm));
+      await r.findByTestId(d.erreur);
+      await fermerParCroix(r, d.confirm);
       await ouvrir(r, d);
       expect(r.queryByTestId(d.erreur)).toBeNull();
     });
@@ -296,6 +314,17 @@ describe("fiche facture — « Valider » : l'ancien refus ne reste pas à la r�
     expect((await r.findByTestId(d.erreur)).textContent).toContain(REFUS);
     await fireEvent.click(r.getByTestId(d.cancel));
     await waitFor(() => expect(r.queryByTestId(d.confirm)).toBeNull());
+    await ouvrirV(r);
+    expect(r.queryByTestId(d.erreur)).toBeNull();
+  });
+
+  it("NON-RÉGRESSION : refus, croix, réouverture : plus de message", async () => {
+    validateMock.mockRejectedValue({ code: "VALIDATION_ERROR", status: 400, message: REFUS });
+    const r = render(Page);
+    await ouvrirV(r);
+    await fireEvent.click(r.getByTestId(d.confirm));
+    await r.findByTestId(d.erreur);
+    await fermerParCroix(r, d.confirm);
     await ouvrirV(r);
     expect(r.queryByTestId(d.erreur)).toBeNull();
   });

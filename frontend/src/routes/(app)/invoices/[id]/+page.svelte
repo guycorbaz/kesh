@@ -2003,7 +2003,7 @@
 			if (!o) deleteError = '';
 		}}
 	>
-		<Dialog.Content>
+		<Dialog.Content data-testid="invoice-delete-dialog">
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('invoice-delete-confirm-title', 'Supprimer la facture ?')}
