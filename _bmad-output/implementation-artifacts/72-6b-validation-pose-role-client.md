@@ -1,6 +1,6 @@
 # Story 72-6b-validation-pose-role-client : valider une facture pose le rôle client
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche née du découpage de la 72-6 le 2026-12-14 (décision de Guy, après le recyclage de la validation P3). Elle porte
 D11 et la variante A de la fiche d'origine `72-6-client-reste-client.md` (gardée pour l'historique : validations P1 à P3,
@@ -129,8 +129,12 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     `20260416000001_invoices.sql:31-32`). C'est une lecture **courante** : elle ne juge jamais sur l'instantané de la
     transaction de validation, qui s'ouvre dès la première lecture ordinaire (`fetch_lines`, juste après l'étape 1,
     `invoices.rs:2260`) et peut être périmé (D2, E2 et E5). Le verrou ne dure que de l'étape 8 au commit, quelques millisecondes, après tous les refus
-    possibles : il ne fait attendre que `contacts::update`, `contacts::archive` et la création ou la modification d'une facture qui
-    posent un verrou partagé de clé étrangère sur le contact. Deux validations d'une même société sont déjà sérialisées à
+    possibles : il fait attendre les écritures qui posent un verrou sur le contact (`contacts::update`, `contacts::archive`, l'`INSERT`
+    d'une facture, d'un avoir, d'une facture fournisseur ou d'une personne de contact : les tables `credit_notes`,
+    `supplier_invoices` et `contact_persons` ont une clé étrangère vers `contacts(id)`). L'avoir ne forme pas de cycle :
+    `create_credit_note` prend `company_invoice_settings` `FOR UPDATE` (`credit_notes.rs:488`) bien avant son `INSERT`
+    (`:788`), donc la validation, qui tient cette ligne dès l'étape (2), le sérialise avant tout verrou du contact ; les
+    deux autres n'attendent rien que la validation tienne. Deux validations d'une même société sont déjà sérialisées à
     l'étape (2), où `company_invoice_settings` est lu `FOR UPDATE` (`invoices.rs:2137`, `:2187`). Contact absent de cette
     société : rien (`Ok(false)`) ; **branche défensive, inatteignable par la route** : l'étape 6 de `validate_invoice`
     (`invoices.rs:2534-2547`, `SELECT name FROM contacts WHERE id = ? AND company_id = ?`, `ok_or_else(… NotFound)`)
@@ -167,17 +171,21 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     `routes/invoices.rs:784-790`) : **présent** (`true` ou `false`) dans la réponse de `POST /invoices/{id}/validate`,
     **omis** partout ailleurs. Un ajout de champ : release `c`. L'API externe, qui n'a pas d'écran, lit ce champ.
   - **L'écran.** Si `contactMarkedClient` vaut `true`, la page de la facture affiche, après « Facture validée », une
-    seconde notification : « Le contact de cette facture n'était pas client : Kesh lui a donné le rôle « Client ». »
+    seconde notification : « Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ». »
     (clé `invoice-validate-contact-marked-client`, quatre locales). C'est la lecture minimale de « une phrase à l'écran qui
     le dit » ; la trace durable est l'audit.
   - **Jamais retiré.** Ni la dévalidation, ni la suppression d'un brouillon, ni l'annulation par un avoir ne retirent le
     rôle (AC 5). Seul un utilisateur le décoche, et seulement s'il n'a plus de facture émise (72-6a, D1).
-  - **Verrou partagé de clé étrangère (cas rare, sans perte).** `invoices::create` (`INSERT`, `invoices.rs:860`) et
-    `invoices::update` (`UPDATE … contact_id`, `:~1437`) posent un verrou **partagé** sur le contact. Un cycle est
-    possible si le brouillon créé porte une ligne sur le compte d'arrondi que la validation tient en exclusif à l'étape
-    (2 bis') : la création tient le contact et attend ce compte, la validation tient ce compte et attend le contact. Les
-    trois routes sont rejouées sur interblocage (`routes/invoices.rs:877`, `:944`, `:1009`) : aucune perte, rien à coder
-    (*Les cas rares s'écrivent*).
+  - **Verrou partagé de clé étrangère (cas rare, sans perte).** `invoices::create` (`INSERT`, `invoices.rs:860`) pose un
+    verrou **partagé** sur le contact ; `invoices::update` (`UPDATE invoices SET contact_id = ?`, `invoices.rs:1437`) peut
+    en poser un (InnoDB ne contrôle la clé étrangère que sur une valeur modifiée : à vérifier, non rejoué). Un cycle est
+    possible **seulement** si l'administrateur a désigné comme compte d'arrondi un compte de **produit**
+    (`company_invoice_settings.rs:799` : « charge ou produit ») et si une ligne de brouillon vise ce compte (un compte de
+    produit de ligne doit être de type `Revenue`) : la création tient le contact et attend ce compte (`insert_lines`,
+    `invoices.rs:578-596`), la validation tient ce compte à l'étape (2 bis') et attend le contact. **Inatteignable avec les
+    plans standard** : leur compte d'arrondi est le 6940, de type `Expense` (`kesh-core/assets/charts/pme.json:77`,
+    `association.json:74`, `independant.json:77`). Les trois routes sont rejouées sur interblocage
+    (`routes/invoices.rs:877`, `:944`, `:1009`) : aucune perte, rien à coder (*Les cas rares s'écrivent*).
   - **Ordre des verrous.** `validate_invoice` tient la facture (`FOR UPDATE`, étape 1) puis, **après l'étape 8**, le
     contact (`SELECT … FOR UPDATE`, pris même quand le rôle est déjà posé) ; `contacts::update` (72-6a) prend le contact
     (verrou de ligne de l'`UPDATE`) et **lit** le décompte des factures par une lecture cohérente, **sans verrou** : il ne
@@ -193,7 +201,7 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     le cocher à la main (72-6a, D2). Elle ne bloque jamais une validation : elle pose un rôle, elle ne refuse rien.
   - **Ce que la 72-2 peut lire.** Tout contact dont une facture est émise après cette version est client : le lien vers
     son compte, s'il est réservé aux clients (72-1, Q1), ne le perd pas.
-- **D2 — Concurrence : E2 et E5 fermés par la lecture courante.** Sous `REPEATABLE READ`, deux entrelacements entre la
+- **D2 — Concurrence : E2 et E5 fermés par la lecture courante.** Sous `REPEATABLE READ`, deux entrelacements (E2 et E5) entre la
   validation d'une facture (T1) et la modification du même contact (T2, `contacts::update`) concernent la pose du rôle ;
   les numéros sont ceux de la validation P3 de la fiche d'origine. *(Le troisième, E3, est l'angle mort assumé de la
   72-6a, D9 : il porte sur le décompte de `update`, non sur la pose.)*
@@ -202,6 +210,8 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     jugé sur l'instantané périmé et laissé un client facturé non client (mutation M12).
   - **E5 — fermé** (D1). L'audit est écrit à partir de la ligne verrouillée, lue après tout commit concurrent : `before`
     dit l'état réellement remplacé (téléphone et version compris), non un instantané périmé.
+  - **E4 — accepté** : `update` ou `archive` du contact lit la version avant la pose, puis attend le verrou ; son
+    `UPDATE … WHERE version = ?` ne trouve plus la ligne et rend `409 OPTIMISTIC_LOCK_CONFLICT` (D1, règle B3).
   - **Ce n'est plus le seul trou** de l'invariant que la première version de la fiche d'origine laissait : un contact non
     client auquel on émettait une facture (fournisseur seul ; client décoché alors qu'il n'avait que des brouillons) restait
     non client sans aucune course. La variante A (D1) le ferme.
@@ -253,8 +263,8 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
    (AC 4, `invoices/[id]/+page.svelte:607-614`) ; le test simule les deux appels. Quand cette réponse porte `contactMarkedClient: true`,
    la page de la facture affiche, par **`notifyInfo`** (notification d'information, non `notifyWarning`, **4 000 ms**, la
    durée des notifications de succès, `frontend/src/lib/shared/utils/notify.ts:22`, contre 6 000 ms pour une erreur,
-   `:25`), la notification « Le contact de cette facture n'était pas client : Kesh lui a donné le
-   rôle « Client ». » (`invoice-validate-contact-marked-client`) **en plus** de « Facture validée — { $invoiceNumber } » ;
+   `:25`), la notification « Le contact de cette facture n'était pas client : Kesh a coché sa
+   case « Client ». » (`invoice-validate-contact-marked-client`) **en plus** de « Facture validée — { $invoiceNumber } » ;
    avec `false` ou sans le champ, **aucune** seconde notification. Quatre locales, repli compris.
 
 **Manuel et documentation**
@@ -283,7 +293,11 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
   - [ ] 0.1 Vérifier que la 72-6a est fusionnée dans la branche de l'epic et partir de sa tête ; reprendre `main` si la tête de
     l'Epic 72 a bougé ; relire les lignes citées (le dépôt a pu changer).
   - [ ] 0.2 Inventorier les tests existants qui **valident une facture d'un contact non client et lisent ensuite `is_client`,
-    `version` ou l'audit du contact** (la variante A les change) ; les corriger, ou les convertir en tests de la pose.
+    `version` ou l'audit du contact**, **ou qui comptent ou listent des lignes d'audit toutes actions confondues** (`FROM
+    audit_log` sans filtre d'action, routes `/audit-log*`, exports : `homepage_summary_e2e.rs:1479`, `:1631`, `:1827` ;
+    `mcp_outils_e2e.rs:416`, `:438`), **ou qui comparent des `version` de contact** : la pose ajoute une ligne
+    `contact.updated` à tout décompte pris après la validation d'une facture d'un contact non client (94 appels à
+    `validate_invoice(` hors `repositories/invoices.rs`, à recompter) ; risque signalé, non prouvé (la variante A les change) ; les corriger, ou les convertir en tests de la pose.
 - [ ] **Tâche 1 — Dépôt** (AC: 1-3, 5)
   - [ ] 1.1 **`contacts::ensure_client_in_tx`** (D1, `SELECT … FOR UPDATE` du contact), appelée par
     `invoices::validate_invoice` entre l'`UPDATE` de l'étape 8 et l'audit de l'étape 9.
@@ -324,13 +338,14 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     ses voisins). Le numéro est le premier libre de l'ensemble des chapitres : à lire au `grep -rhoE "% R[0-9]+"
     docs/manual/fr/chapitres` au moment d'écrire, jamais deviné ; `python3 scripts/langage-clair.py structure` compte les
     marqueurs et doit rester vert.
-- [ ] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 8) : le § de `POST /invoices/{id}/validate` (`:758` : la pose
-  du rôle par la validation et le champ `contactMarkedClient`), **avec, sous le ⚠️, la phrase** : la pose incrémente la
+- [ ] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 8) : **créer un `###` « Valider une facture — le contact
+  devient client » après la section des lignes du PDF (`:762`)** (les sections `:758` et `:762` ne bougent pas ; `:86` est
+  le précédent du ⚠️) : la pose du rôle par la validation et le champ `contactMarkedClient`, **avec, sous le ⚠️, la phrase** : la pose incrémente la
   `version` du contact ; une intégration qui garde cette `version` reçoit `409 OPTIMISTIC_LOCK_CONFLICT` à son prochain
   `PUT` : relire le contact après une validation qui rend `contactMarkedClient: true`. **Et une seconde phrase** (effet
   croisé avec la 72-6a) : après la pose, le contact a une facture émise ; un `PUT` qui envoie `isClient: false`, ou qui
   l'omet (#2106, D8 de la 72-6a), est alors refusé en `409 CONTACT_CLIENT_HAS_INVOICES` ; une intégration qui tient ses
-  fournisseurs par `PUT` sans `isClient` échoue donc après leur première facture de vente (renvoi au ⚠️ de la 72-6a).
+  fournisseurs par `PUT` sans `isClient` échoue donc après leur première facture de vente (renvoi à l'avertissement sur `CONTACT_CLIENT_HAS_INVOICES` plus haut).
   **Aussi `:769`** (dévalidation) : « Réponse : la facture, même forme que la validation » devient inexact ; écrire que la
   réponse de la dévalidation n'a pas `contactMarkedClient` (le `grep` de la tâche 9 ne trouve pas ce site).
 - [ ] **Tâche 8 — Notes de version** (AC: 8) : § *Notes de version* ci-dessous, avec leur ⚠️ en tête, pour le CHANGELOG assemblé à l'intégration.
@@ -346,7 +361,7 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
 | # | Mutation | Test qui doit rougir |
 |---|---|---|
 | M1 | `ensure_client_in_tx` appelée **avant** les refus de `validate_invoice` (par exemple juste après le verrou de l'étape 1) | **Équivalente quant au résultat observable, déclarée.** Tout est dans une seule transaction et chaque erreur finit par `tx.rollback()` (`invoices.rs:2237`, `:2689-2698`) : un refus ultérieur annule aussi la pose, le contact reste non client, `version` inchangée, aucune ligne d'audit. L'AC 3 passe avec la mutation. La position ne joue que sur la durée du verrou du contact (non observable par un test) ; l'**ordre** des audits est gardé par l'AC 1 (voir M3). |
-| M2 | Rôle posé sans audit, ou sans `version + 1` | AC 1 |
+| M2 | Rôle posé sans audit, ou sans `version + 1`, ou audit sans `cause` ou sans `invoiceId`, ou d'un autre auteur que l'utilisateur de la validation | AC 1 |
 | M3 | Pose et audit `contact.updated` placés **après** l'audit `invoice.validated` | AC 1 (assertion d'ordre : `id` de `contact.updated` < `id` de `invoice.validated`) |
 | M4 | Audit écrit **hors de la transaction** (par le pool) | **Équivalente, déclarée** : après l'étape 8 il ne reste aucun refus possible, donc rien ne distingue l'audit par le pool de l'audit par `tx` dans un test ; **tuée par lecture**, pour deux faits : `ensure_client_in_tx` ne reçoit **pas de pool** (elle prend `&mut Transaction`), et `audit_log` n'a **aucune** écriture par pool (`grep -n "pub async fn" crates/kesh-db/src/repositories/audit_log.rs` : seule `insert_in_tx` écrit ; relevés cités au Dev Agent Record). |
 | M5 | Rôle posé à **chaque** validation (sans tester `is_client`) : version et audit à chaque fois | AC 2, 3 (contact déjà client : version inchangée, aucune ligne) |
@@ -370,13 +385,14 @@ deux blocs.*
 
 B1. **Valider une facture coche la case « Client » de son contact.** Quand vous **validez** une facture pour un contact dont
    la case « Client » n'est pas cochée (un fournisseur seul, par exemple), Kesh la lui **coche**, dans la même opération, le **dit à
-   l'écran** (« Le contact de cette facture n'était pas client : Kesh lui a donné le rôle « Client ». ») et l'inscrit au
-   journal d'audit. *(La case grisée et le refus de la décocher, tant que le contact a des factures émises, sont la règle
-   A1 de la 72-6a.)*
+   l'écran** (« Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ». ») et l'inscrit au
+   journal d'audit. *[note de rédaction, ne pas recopier : la case grisée et le refus de la décocher, tant que le contact a des factures
+   émises, sont la règle A1 de la 72-6a.]*
 B2. **Rien n'est corrigé d'office** : un contact décoché avant cette version, qui a des factures, devient client à la
-   validation de sa **prochaine** facture. *(La règle A6 de la 72-6a dit le reste : on peut aussi le recocher à la main.)*
-B3. **Si vous enregistrez ou archivez un contact dont une facture vient d'être validée**, Kesh répond « Conflit de
-   version » et n'enregistre rien (la validation a posé le rôle) : cliquez sur *Recharger*, rouvrez le contact et refaites
+   validation de sa **prochaine** facture. *[note de rédaction, ne pas recopier : la règle A6 de la 72-6a dit le reste, on peut aussi le recocher à la main.]*
+B3. **Si vous enregistrez ou archivez un contact dont la case « Client » vient d'être cochée par la validation d'une
+   facture**, Kesh répond « Conflit de version » et n'enregistre rien (cas fréquent : la fiche était ouverte avant la
+   validation) : cliquez sur *Recharger*, rouvrez le contact et refaites
    votre modification.
 B4. **Contact archivé** : un contact archivé depuis qu'on a préparé un brouillon de facture reçoit quand même le rôle
    « Client » à la validation de ce brouillon (la création d'une facture refuse un contact archivé ; seul un brouillon
@@ -424,13 +440,13 @@ B5. **Kesh ne décoche jamais la case « Client »** : ni la dévalidation d'une
 ## Notes de version (pour le CHANGELOG)
 
 - ⚠️ **Changement de comportement de l'API** *(en tête des notes, sur le modèle de la v0.20.1)* :
-  `POST /api/v1/invoices/{id}/validate` **pose le rôle « Client »** du contact qui ne l'avait pas, et la réponse porte
+  `POST /api/v1/invoices/{id}/validate` **coche la case « Client »** du contact qui ne l'avait pas, et la réponse porte
   `contactMarkedClient`. **La pose incrémente la `version` du contact** : une intégration qui garde cette `version` reçoit
   `409 OPTIMISTIC_LOCK_CONFLICT` à son prochain `PUT` ; relisez le contact après une validation qui rend
   `contactMarkedClient: true`. **Effet croisé** : le contact ayant alors une facture émise, un `PUT` qui envoie
-  `isClient: false` ou omet le champ est refusé en `409 CONTACT_CLIENT_HAS_INVOICES` (⚠️ de la 72-6a).
-- **Valider une facture pose le rôle client.** Quand vous validez une facture pour un contact qui n'est pas client, Kesh
-  lui donne le rôle « Client », le dit à l'écran et l'inscrit au journal d'audit. Le rôle n'est jamais retiré
+  `isClient: false` ou omet le champ est refusé en `409 CONTACT_CLIENT_HAS_INVOICES` (voir l'avertissement sur `CONTACT_CLIENT_HAS_INVOICES` plus haut).
+- **Valider une facture coche la case « Client » du contact.** Quand vous validez une facture pour un contact qui n'est pas client, Kesh
+  coche sa case « Client », le dit à l'écran et l'inscrit au journal d'audit. Le rôle n'est jamais retiré
   automatiquement (ni par la dévalidation, ni par la suppression d'un brouillon, ni par un avoir). Les contacts décochés
   avant cette version ne sont pas modifiés : ils reçoivent le rôle à la validation de leur prochaine facture.
 - **API** : la réponse de la validation d'une facture porte un champ `contactMarkedClient`. Aucune migration.
@@ -535,13 +551,24 @@ partie de la 72-6b se lit ici.*
   « Conflit de version » / « Ce contact a été modifié ailleurs. Voulez-vous recharger la version actuelle ? ») ; L-2
   (`invoices.rs:2260`, `fetch_lines` suit l'étape 1) ; L-5 (`api-external.md:769`) : toutes vraies. **M-1** : B3, D1 et E4
   réécrits (Recharger, rouvrir, refaire ; enregistrement **et** archivage) ; `grep recochez` : plus aucun site dans les
-  fiches 72-6a et 72-6b ; la fiche d'origine 72-6 (`:259`, `:570`, `:572`) garde son historique. **LOW L-1 à L-10
+  fiches 72-6a et 72-6b *[annotation du 2026-12-15 : faux à sa date ; `72-6a-client-reste-client-refus.md:417` (règle A9, E3) porte « recochez », usage légitime ; plus aucun site du conflit de version]* ; la fiche d'origine 72-6 (`:259`, `:570`, `:572`) garde son historique. **LOW L-1 à L-10
   corrigés en un lot** : signature `pub` avec `invoice_id` (D1, AC 2, M7) ; D1 (instantané, verrou) ; paragraphe du verrou
   partagé de clé étrangère et ligne « (8 bis) » à la tâche 1.2 ; `api-external.md:769` et ⚠️ croisé avec la 72-6a (tâche
   7, AC 8, Notes de version) ; M13 (filtre `active`) ; format `\keshregles` et marqueur `% Rnnn` (tâche 6 : numéro à lire
   au `grep`, dernier numéro de `facturation.tex` R1208, plus haut global R1600) ; B1 et B5 en « case Client » (le
   glossaire du manuel n'a aucune entrée « client » ni « rôle » ; la phrase de la notification, littéral de l'AC 6, garde
   « rôle ») ; ligne « 4.1 » de la correspondance. Texte seul, aucune remédiation de code de production.
+
+- 2026-12-15 — **Passe P2 (Sonnet) : 0/0/0/9 (LOW de texte seulement) ; LOW corrigés en un lot, contrôlés par grep, sans
+  passe de plus (CLAUDE.md, LOW de texte) ; validation terminée.** Rapport `kesh-gate-logs/s726/72-6b-validation-P2.md`.
+  Prémisses relues au code avant chaque correction. L-1 (renvoi « 72-6a » dans les notes destinées à l'utilisateur :
+  remplacé par un renvoi à l'avertissement ; B1 et B2 marquées « note de rédaction, ne pas recopier ») ; L-2 (annotation
+  de l'entrée P1) ; L-3 (liste des verrous : trois autres tables ont une clé étrangère vers `contacts(id)`, pas de cycle
+  pour l'avoir) ; L-4 (cycle du compte d'arrondi : seulement avec un compte de produit, inatteignable avec le 6940 des
+  plans standard ; `invoices.rs:1437` sans tilde) ; L-5 (E4 défini à D2) ; L-6 (tâche 0.2 élargie aux décomptes d'audit :
+  `homepage_summary_e2e.rs:1479`, `:1631`, `:1827`, `mcp_outils_e2e.rs:416`, `:438`) ; L-7 (« Kesh a coché sa case
+  « Client » » partout : D1, AC 6, B1, Notes de version) ; L-8 (tâche 7 : section neuve après `:762`) ; L-9 (amorce de B3) ;
+  L-10 (M2 étendue). Contrôles : voir le message du commit (greps).
 
 ## Dev Agent Record
 
