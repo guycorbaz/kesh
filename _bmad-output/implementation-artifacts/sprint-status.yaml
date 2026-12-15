@@ -1,3 +1,4 @@
+# last_updated: 2026-12-15 (Epic 106 : kickoff, décision de Guy du 2026-12-15)
 # last_updated: 2026-12-14 (2067a : reprise de main avant fusion ; refs #2067)
 # last_updated: 2026-12-13 (2067b : développement terminé, en review ; gate complet et E2E complet à jouer ; refs #2073)
 # last_updated: 2026-12-12 (2067a : développement terminé, en review ; gate complet et E2E complet à jouer ; refs #2067)
@@ -1695,6 +1696,20 @@ development_status:
   103-10-garde-transversale-et-recette: backlog  # garde de disparition, recette visuelle, recette de montée (modules déjà utilisés restent allumés)
   103-11-solde-dette-epic: backlog  # plafond proposé : quatre issues
   epic-103-retrospective: optional
+
+  # Epic 106 — Corrections de bugs (kickoff le 2026-12-15, décision de Guy) ; parti de origin/main (9d8340f3d) ; v0.27.0 si prêt avant la coupure, sinon v0.27.1 ; sans migration ; une issue par story ; fichier : planning-artifacts/epic-106-corrections-bugs.md
+  epic-106: in-progress  # 2026-12-15 kickoff rédigé (Sonnet 5.5) ; branche epic/106-corrections-bugs ; huit issues (#2049, #1363, #2090, #906, #1369, #950, #1820, #293) ; réserve #1813, #2091, #1007 ; liste à soumettre à l'agent du contributeur avant les fiches ; question Q5 (classement de la 106-2) au Project Lead ; #936 en 106-10 après la PR #1997
+  106-1-demarrage-numeros-client-collision: backlog  # #2049 (P2) ; décision de Guy : démarrer en signalant
+  106-2-designation-pdf-plusieurs-lignes: backlog  # #1363 (P2) ; reprend la fiche validée fix-1363-designation-pdf (origin/fix/1363-designation-pdf) ; changement de contrat annoncé ; les PDF figés gardent leurs octets
+  106-3-modeles-email-restaurer-defaut-herite: backlog  # #2090 (P2) ; décision de Guy : bouton désactivé « reprend le modèle générique »
+  106-4-lots-paiement-au-dela-de-cent: backlog  # #906 (P3) ; même page que #2130 (Epic 105)
+  106-5-comptes-analytiques-409-reboucle: backlog  # #1369 (P3)
+  106-6-date-refusee-message-lisible: backlog  # #950 (P3) ; api-client.ts et deux pages
+  106-7-compte-bancaire-409-cloture-relecture: backlog  # #1820 (P3) ; même page que #2113 (Epic 105)
+  106-8-pdf-schema-numerotation-long: backlog  # #293 (P3) ; après la 106-2 (même pdf.rs) ; épreuve avant/après
+  106-10-reconciliation-lot-texte-sqlx: backlog  # #936 (P1, décision de Guy du 2026-12-15) ; hors du compte des huit ; après la fusion de la PR #1997 (routes/reconciliation.rs)
+  106-9-solde-dette-epic: backlog  # story de solde ; plafond : deux issues
+  epic-106-retrospective: optional
   # Story isolée 2067 — « Rester connecté sur cet appareil » (CR #2067, décision de Guy du 2026-12-12) ; milestone v0.27.0 ; migration (release `b`).
   2067-rester-connecte: superseded  # 2026-12-12 découpée en 2067a et 2067b (décision de Guy) ; validation P1 0/1/11/9 remédiée
   2067a-rester-connecte-serveur: done  # 2026-12-13 close : gate complet vert sur idefix (gate-ci 7675/0, E2E 691 + 7 KF-029), revue en 8 passes ; 2026-12-12 développement terminé (gates ciblés lus, mutations M1-M19 : 26 rouges sur 26, captures, deux specs E2E vertes ; gate et E2E complets à jouer) ; validation terminée en 5 passes (Opus 0/1/11/9, Sonnet 0/0/2/11, Opus 0/0/3/6, Sonnet 0/0/2/10, Haiku ciblée 0/0/0/1) ; migration, backend, réglage de l'administrateur à l'écran, bouton « Continuer ma session », manuel d'administration ; v0.27.0 ; validation P4 0/0/2/10 remédiée, passe ciblée à lancer
