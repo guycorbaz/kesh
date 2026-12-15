@@ -1,6 +1,6 @@
 # Story 101.2 : un rôle ne voit pas ce qu'il ne peut pas faire — les factures clients (#1986)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 101 (corrections de la v0.27.0), story 101-2 ; issue [#1986](https://github.com/guycorbaz/kesh/issues/1986) (bug, **P2**), milestone **v0.27.0** (provisoire). **Sans migration, sans changement du contrat de l'API** (le serveur refuse déjà : la story ne touche que l'interface). Fiche rédigée le 2026-12-14 (Opus 5.5), **réancrée et remédiée le 2026-12-15** sur `story/101-2-nouvelle-facture-role-consultation`, après la fusion de `epic/101-corrections-0270` à `6e1fc5ec5` (main + Epics 99 et 100) ; **tout le code cité est lu à cette tête**. Le périmètre a changé le 2026-12-15 (décisions de Guy, ci-dessous) : l'issue #1986 ne parle que du bouton *Nouvelle facture* ; son titre et sa description sont à élargir par le Project Lead (« les gestes de facture client que le rôle Consultation ne peut pas faire »).*
 
@@ -168,13 +168,24 @@ Règles exercées : **BO7** (un bouton qu'un rôle ne peut pas utiliser ne lui e
 
 ### Agent Model Used
 
-*(à remplir au développement)*
+Claude Sonnet 5.5 (dev-story, 2026-12-15).
 
 ### Debug Log References
 
+Étape 0 : `origin/epic/101-corrections-0270` fusionnée sans conflit (merge automatique de `sprint-status.yaml`). Lignes relues contre l'arbre fusionné : toutes conformes à la fiche ; seul écart, `facturation.tex` (R1702 étendue par l'epic), sans effet sur la place de R1711 (après R474). R1711 libre : sonde positive, la commande rend bien `1702 1703 1704` en queue, aucune ligne `R1711` avant la story.
+
 ### Completion Notes List
 
+- Liste : dérivé `canWrite`, `{#if}` autour du bouton et de l'icône *Modifier*. Fiche : `{#if canManage}` autour de *Valider*+*Modifier* (un seul bloc) et de *Enregistrer un règlement* ; `data-testid="invoice-edit-button"` ajouté au bouton *Modifier* de la fiche (la garde `e2e-selecteurs-traduits` refuse un sélecteur par libellé). `new/+page.ts` et `[id]/edit/+page.ts` : garde, 302 vers `/invoices`. Avis de rôle de `[id]/edit` retiré, clé `invoice-edit-forbidden` retirée des quatre `messages.ftl`, `sitesTotal` 4423 -> 4421 (garde verte).
+- Charte : BO7, NA4, § 15 (intitulé élargi, bloc « Décision du 2026-12-15 »). Manuel : une phrase, R1711, après R474, `facturation.tex` seul.
+- Mutations (chacune jouée, restaurée puis `touch`, vue rouge) : M1, M2 (liste), M3, M4, M5 (Valider ; Modifier seul ; règlement), M2 de la fiche, M6 (les deux `+page.ts` retirés : fichier de test rouge à l'import), M7 (cible `/`), M8 (garde du PDF par `canManage`) : toutes rouges, restauration vérifiée par `git status` propre.
+- Propagation : `grep -rnE "(^|[^-])invoice-edit-forbidden" frontend/src frontend/tests crates` vide ; `invoice-validate-button` n'a plus de site non gardé (reste le bouton de confirmation du dialogue, `[id]/+page.svelte:2135`, une clé i18n et non un testid) ; `settle-open` unique, gardé.
+- Recette : `/home/gcorbaz/devel/kesh-gate-logs/s101-2/avant-apres.html` (captures 1 à 6, Consultation et Comptable, thème clair, base E2E jetable `kesh_e2e_101_2` ; la rangée du brouillon Consultation n'a pas de trou).
+- Le manuel PDF n'a pas été régénéré (règle des branches d'epic) : contrôle `pdftotext` à faire à la release.
+
 ### Gates exécutés
+
+`npx vitest run` sur `src/routes/(app)/invoices` et `src/lib/shared` (76 fichiers, 1087 tests) vert ; `npm run check` 0 erreur ; `npm run lint-i18n-ownership` vert ; `npm run build` ; `cargo test -p kesh-i18n` vert ; `cargo test -p kesh-api --test textes_coherents` vert (50). E2E, sur base `kesh_e2e_101_2` : `invoice-role-consultation`, `invoice-edit-guard`, `invoices`, `invoice-comment-lines`, `invoice-contact-tardif`, `invoice-create-unknown-outcome` : 33 verts. Gate complet et E2E complet non lancés (orchestrateur).
 
 ### File List
 
@@ -182,6 +193,7 @@ Prévu : `frontend/src/routes/(app)/invoices/+page.svelte`, `frontend/src/routes
 
 ## Change Log
 
+- 2026-12-15 — **Développement** (Sonnet 5.5) : code, tests, mutations, charte, manuel R1711, captures ; statut `review`. Écart : `data-testid="invoice-edit-button"` ajouté au bouton *Modifier* de la fiche (garde E2E des sélecteurs traduits).
 - 2026-12-14 — **Fiche créée** (Opus 5.5) ; recoupement avec la 101-3 déclaré ; autres écrans listés pour des issues ; Q1 et Q2 ouvertes ; boucle de validation à lancer.
 - 2026-12-15 — **Réancrage** : `epic/101-corrections-0270` (`6e1fc5ec5`) fusionnée dans la branche (conflit de `sprint-status.yaml`, les deux côtés gardés, `20a405cf8`) ; la fiche avait été écrite sur une base sans la charte d'interface (#2081), la pagination (#1374) ni l'Epic 100 : **tous les numéros de ligne, chemins et marqueurs relus au code fusionné** (le bouton passe de `:345-351` à `:361-368`, l'icône *Modifier* est à `:568-573`, `isAdmin` à `:84`).
 - 2026-12-15 — **Remédiation de la passe P1** (Sonnet ; 1 HIGH, 2 MEDIUM, 2 LOW ; chaque prémisse relue au code avant traitement) :
