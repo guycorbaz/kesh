@@ -1222,7 +1222,10 @@
 			<Button
 				variant="outline"
 				data-testid="invoice-pdf-refreeze-button"
-				onclick={() => (refreezeOpen = true)}
+				onclick={() => {
+					refreezeError = '';
+					refreezeOpen = true;
+				}}
 			>
 				{i18nMsg('invoice-pdf-refreeze-button', 'Refiger le document')}
 			</Button>
@@ -1251,7 +1254,13 @@
 	</Button>
 	{#if invoice?.status === 'draft'}
 		<div class="flex gap-2">
-			<Button onclick={() => (validateOpen = true)} data-testid="invoice-validate-button">
+			<Button
+				onclick={() => {
+					validateError = '';
+					validateOpen = true;
+				}}
+				data-testid="invoice-validate-button"
+			>
 				<CheckCircle2 class="h-4 w-4" aria-hidden="true" />
 				Valider
 			</Button>
@@ -1267,7 +1276,10 @@
 				<Button
 					variant="destructive"
 					data-testid="invoice-delete-button"
-					onclick={() => (deleteOpen = true)}
+					onclick={() => {
+						deleteError = '';
+						deleteOpen = true;
+					}}
 				>
 					<Trash2 class="h-4 w-4" aria-hidden="true" />
 					{i18nMsg('invoice-delete-button', 'Supprimer')}
@@ -1414,7 +1426,10 @@
 				<Button
 					variant="destructive"
 					data-testid="invoice-unvalidate-button"
-					onclick={() => (unvalidateOpen = true)}
+					onclick={() => {
+						unvalidateError = '';
+						unvalidateOpen = true;
+					}}
 				>
 					<Undo2 class="h-4 w-4" aria-hidden="true" />
 					{i18nMsg('invoice-unvalidate-button', 'Dévalider')}
