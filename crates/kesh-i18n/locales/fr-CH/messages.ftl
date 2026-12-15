@@ -701,7 +701,6 @@ invoices-format-error-no-placeholder = Le format doit contenir au moins un place
 invoices-format-error-rendered-too-long = Le format générerait un numéro de { $len } octets (max { $max })
 invoice-new-title = Nouvelle facture
 invoice-edit-title = Modifier la facture
-invoice-edit-forbidden = Votre rôle ne permet pas de modifier une facture.
 invoice-edit-not-draft-validated = Cette facture est validée : elle ne se modifie qu'après dévalidation, si rien ne la retient.
 invoice-edit-not-draft-cancelled = Cette facture est annulée : elle ne se modifie plus.
 invoice-edit-back = Revenir à la facture

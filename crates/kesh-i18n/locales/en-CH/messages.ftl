@@ -707,7 +707,6 @@ invoices-format-error-no-placeholder = The format must contain at least one know
 invoices-format-error-rendered-too-long = The format would produce a { $len }-byte number (max { $max })
 invoice-new-title = New invoice
 invoice-edit-title = Edit invoice
-invoice-edit-forbidden = Your role does not allow editing an invoice.
 invoice-edit-not-draft-validated = This invoice is validated: it can only be edited after unvalidation, if nothing holds it back.
 invoice-edit-not-draft-cancelled = This invoice is cancelled: it can no longer be edited.
 invoice-edit-back = Back to the invoice

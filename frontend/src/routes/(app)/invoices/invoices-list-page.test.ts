@@ -19,9 +19,11 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
 }));
 vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
-vi.mock('$lib/app/stores/auth.svelte', () => ({
-	authState: { currentUser: { role: 'Admin', username: 'a', userId: '1' } },
+// 101-2 (#1986) : le rôle est posé par test (modifiable), Admin par défaut.
+const auth = vi.hoisted(() => ({
+	currentUser: { role: 'Admin', username: 'a', userId: '1' },
 }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({ authState: auth }));
 vi.mock('$lib/features/contacts/contacts.api', () => ({
 	getContact: vi.fn(),
 	listContacts: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 20 })),
@@ -74,6 +76,29 @@ function facture(over: Partial<InvoiceListItemResponse> = {}): InvoiceListItemRe
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
+	auth.currentUser = { role: 'Admin', username: 'a', userId: '1' };
+});
+
+// 101-2 (#1986) — un rôle ne voit pas ce qu'il ne peut pas faire : `POST` et `PUT /invoices`
+// sont Comptable+ ; le serveur refusait déjà, l'écran ne doit plus l'offrir au Consultation.
+describe('liste des factures — gestes réservés au Comptable+ (101-2, #1986)', () => {
+	const editLink = (c: HTMLElement) => c.querySelector('a[href$="/edit"]');
+	for (const role of ['Admin', 'Comptable']) {
+		it(`${role} voit « Nouvelle facture » et l'icône Modifier d'un brouillon (M2 : critère réduit à Admin ; M4 : icône masquée à tous)`, async () => {
+			auth.currentUser = { role, username: 'u', userId: '1' };
+			const { findByTestId, container } = render(Page);
+			await findByTestId('invoice-open');
+			expect(container.querySelector('[data-testid="invoice-create-button"]')).not.toBeNull();
+			expect(editLink(container)).not.toBeNull();
+		});
+	}
+	it('Consultation ne voit ni « Nouvelle facture » ni Modifier, mais Voir (M1, M3 : {#if canWrite} retiré)', async () => {
+		auth.currentUser = { role: 'Consultation', username: 'u', userId: '1' };
+		const { findByTestId, container } = render(Page);
+		await findByTestId('invoice-open');
+		expect(container.querySelector('[data-testid="invoice-create-button"]')).toBeNull();
+		expect(editLink(container)).toBeNull();
+	});
 });
 
 describe('liste des factures — dates (v0171)', () => {

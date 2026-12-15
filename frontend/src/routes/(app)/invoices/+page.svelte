@@ -88,6 +88,10 @@
 	// Effacer reste réservé à l'Administrateur (#219) — l'asymétrie assumée
 	// avec la dévalidation, ouverte au Comptable.
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
+	// #1986 : `POST` et `PUT /invoices` sont Comptable+ ; un rôle ne voit pas ce qu'il ne peut pas faire.
+	let canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
+	);
 	let deleteOpen = $state(false);
 	let deleteTarget = $state<InvoiceListItemResponse | null>(null);
 	let deleteSubmitting = $state(false);
@@ -375,10 +379,12 @@
 
 <PageHeader title={i18nMsg('invoices-page-title', 'Factures')}>
 	{#snippet actions()}
-		<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
-			<Plus class="h-4 w-4" aria-hidden="true" />
-			{i18nMsg('invoice-new-button', 'Nouvelle facture')}
-		</Button>
+		{#if canWrite}
+			<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
+				<Plus class="h-4 w-4" aria-hidden="true" />
+				{i18nMsg('invoice-new-button', 'Nouvelle facture')}
+			</Button>
+		{/if}
 	{/snippet}
 </PageHeader>
 
@@ -589,12 +595,14 @@
 								<Eye class="h-4 w-4" aria-hidden="true" />
 							</IconLink>
 							{#if inv.status === 'draft'}
-								<IconLink
-									href={`/invoices/${inv.id}/edit`}
-									label={i18nMsg('invoice-list-edit-aria', 'Modifier la facture { $ref }', { ref })}
-								>
-									<Pencil class="h-4 w-4" aria-hidden="true" />
-								</IconLink>
+								{#if canWrite}
+									<IconLink
+										href={`/invoices/${inv.id}/edit`}
+										label={i18nMsg('invoice-list-edit-aria', 'Modifier la facture { $ref }', { ref })}
+									>
+										<Pencil class="h-4 w-4" aria-hidden="true" />
+									</IconLink>
+								{/if}
 								<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` de la
 								     ligne : il enveloppe aussi *Modifier*, que le Comptable doit
 								     garder. Même défaut que sur l'écran de fiche — un symptôme se
