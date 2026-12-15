@@ -332,7 +332,7 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     (créé par la 72-6a) ou un fichier voisin ; `audit_acteur_garde.rs` (ligne `SITES`).
   - [ ] 5.3 `frontend` : `invoice-validate-page.test.ts` (AC 6) ; **E2E Playwright** : un parcours « valider une facture d'un
     fournisseur seul, puis voir sa case Client grisée » (dernier commit de code, suite complète en local, `docs/testing.md`).
-- [ ] **Tâche 6 — Manuel** (AC: 7) — voir § *Manuel* : les règles B1 à B5 ; la pose du rôle aussi à `facturation.tex`.
+- [ ] **Tâche 6 — Manuel** (AC: 7) — voir § *Manuel* : les règles B1 à B5 ; la pose du rôle aussi à `facturation.tex`. **À revoir** : la phrase de la 72-6a « Kesh ne coche jamais d'office un contact » (`carnet-d-adresses.tex`, puce « Rien n'est corrigé d'office ») devient inexacte avec la pose du rôle à la validation (B2) : la réécrire dans la même tâche (revue de code P2 de la 72-6a, 2026-12-15).
   - `facturation.tex` est déjà réécrit en langage clair : B1 y entre comme un `\item` de `\keshregles` de la sous-section
     « Valider une facture » (`:235`), en langage clair, suivi de son marqueur `% Rnnn` (marqueur de fin de ligne, comme
     ses voisins). Le numéro est le premier libre de l'ensemble des chapitres : à lire au `grep -rhoE "% R[0-9]+"

@@ -401,7 +401,7 @@ A4. **Comment redevenir décochable** : seule la **dévalidation de toutes** les
    `\ref{sec:suppression-facture}`), qui dit chaque empêchement et la façon de le lever (variante simple retenue par Guy
    le 2026-12-14). *Revue P1 (2026-12-15) : la phrase qui redisait « avoir, e-mail, rappels = définitive » est retirée
    (consigne de Guy du 2026-12-15, postérieure à la fiche : une règle s'écrit une fois au manuel) ; le chapitre dit
-   seulement qu'une facture que le tableau déclare définitive laisse son contact client.* La FAQ ne réécrit pas la règle :
+   seulement qu'une facture que le tableau ne laisse pas dévalider laisse son contact client.* La FAQ ne réécrit pas la règle :
    elle renvoie à `\ref{sec:client-reste-client}`.
 A5. **Un fournisseur n'est pas concerné** : la case « Fournisseur » se décoche librement ; un contact peut être client
    **et** fournisseur.
@@ -648,3 +648,4 @@ Claude Sonnet 5.5 (2026-12-15).
 - `docs/manual/fr/chapitres/utilisateur/faq-et-depannage-utilisateur.tex`
 - `_bmad-output/implementation-artifacts/sprint-status.yaml`
 - `_bmad-output/implementation-artifacts/72-6a-client-reste-client-refus.md`
+- 2026-12-15 : **Revue de code P2 (Haiku, ciblée sur d47a8c526) : 0/0/0/3**, texte seul, corrigés par l'orchestrateur sans passe de plus (règle des LOW de texte, contrôle par grep) : P2-1, « que ce tableau déclare définitive » → « que ce tableau ne laisse pas dévalider » (manuel et A4) ; P2-2, le renvoi au tableau des rôles reste nommé en texte : `securite.tex` est au manuel d'administration, qu'un `\S\ref` du manuel utilisateur ne peut pas viser ; P2-3, la fiche 72-6b nomme la phrase « Kesh ne coche jamais d'office » à revoir dans sa tâche Manuel. **Revue de code terminée** : P1 (Opus) 0/0/0/6, P2 (Haiku, ciblée) 0/0/0/3. Restent, avant `done` : gate complet et E2E complet.
