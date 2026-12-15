@@ -310,7 +310,8 @@ describe('Story 74-5 (#1736) — la garde du soulignement léger', () => {
 		'routes/(app)/supplier-invoices/new/+page.svelte': 2,
 		'routes/(app)/supplier-invoices/[id]/edit/+page.svelte': 1,
 		'lib/features/bank-import/BankProfileList.svelte': 1,
-		'routes/(app)/invoices/[id]/edit/+page.svelte': 2,
+		// 101-2 (#1986) : l'avis de rôle et son lien sont retirés (renvoi à la liste) ; reste l'avis « validée ou annulée ».
+		'routes/(app)/invoices/[id]/edit/+page.svelte': 1,
 	};
 
 	it('par site : le balayage de la 55-2 porte `LINK_UNDERLINE_CLASS` (mutation : `hover:underline` à sa place → rouge)', () => {

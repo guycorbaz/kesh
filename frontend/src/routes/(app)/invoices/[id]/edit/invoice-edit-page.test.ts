@@ -1,14 +1,17 @@
 /**
  * Story 64-1 (#1758, D3) — la page `/invoices/[id]/edit` refuse d'entrée ce que
  * l'utilisateur ne peut pas enregistrer : une facture qui n'est plus un brouillon
- * (AC4), un rôle sans droit d'écriture (AC5-bis) ; un brouillon, en Administrateur ou
+ * (AC4) ; un brouillon, en Administrateur ou
  * en Comptable, garde son formulaire (AC5).
+ *
+ * Un rôle sans droit d'écriture n'arrive plus ici : `+page.ts` le renvoie à la liste
+ * (101-2, #1986 ; `edit-page-guard.test.ts`).
  *
  * Le nom n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape. Sonde positive à chaque absence.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { render, cleanup } from '@testing-library/svelte';
 
 vi.mock('$app/state', () => ({
 	page: { params: { id: '7' }, url: new URL('http://localhost/invoices/7/edit') },
@@ -79,7 +82,6 @@ describe('page de modification d’une facture client (64-1)', () => {
 			const r = render(Page);
 			await r.findByTestId('invoice-form-stub');
 			expect(r.queryByTestId('invoice-edit-not-draft')).toBeNull();
-			expect(r.queryByTestId('invoice-edit-forbidden')).toBeNull();
 		},
 	);
 
@@ -87,18 +89,6 @@ describe('page de modification d’une facture client (64-1)', () => {
 		getMock.mockRejectedValue({ code: 'NOT_FOUND', status: 404, message: 'Facture introuvable' });
 		const r = render(Page);
 		expect((await r.findByText('Facture introuvable')).textContent).toBe('Facture introuvable');
-		expect(r.queryByTestId('invoice-form-stub')).toBeNull();
-	});
-
-	it('AC5-bis — Consultation : avis de rôle et lien, getInvoice non appelé, jamais le formulaire, même sur un brouillon (mutation : supprimer la garde de rôle)', async () => {
-		roleState.role = 'Consultation';
-		getMock.mockResolvedValue(invoice('draft'));
-		const r = render(Page);
-		const notice = await r.findByTestId('invoice-edit-forbidden');
-		expect(notice.textContent).toMatch(/ne permet pas de modifier une facture/);
-		expect(r.getByTestId('invoice-edit-back').getAttribute('href')).toBe('/invoices/7');
-		await waitFor(() => expect(r.queryByTestId('invoice-edit-not-draft')).toBeNull());
-		expect(getMock).not.toHaveBeenCalled();
 		expect(r.queryByTestId('invoice-form-stub')).toBeNull();
 	});
 });
