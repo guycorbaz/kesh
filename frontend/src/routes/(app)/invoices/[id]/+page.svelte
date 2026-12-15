@@ -1251,14 +1251,21 @@
 	</Button>
 	{#if invoice?.status === 'draft'}
 		<div class="flex gap-2">
-			<Button onclick={() => (validateOpen = true)} data-testid="invoice-validate-button">
-				<CheckCircle2 class="h-4 w-4" aria-hidden="true" />
-				Valider
-			</Button>
-			<Button variant="outline" onclick={() => goto(`/invoices/${invoice!.id}/edit`)}>
-				<Pencil class="h-4 w-4" aria-hidden="true" />
-				Modifier
-			</Button>
+			<!-- #1986 : Valider et Modifier sont Comptable+ (`comptable_routes`). -->
+			{#if canManage}
+				<Button onclick={() => (validateOpen = true)} data-testid="invoice-validate-button">
+					<CheckCircle2 class="h-4 w-4" aria-hidden="true" />
+					Valider
+				</Button>
+				<Button
+					variant="outline"
+					onclick={() => goto(`/invoices/${invoice!.id}/edit`)}
+					data-testid="invoice-edit-button"
+				>
+					<Pencil class="h-4 w-4" aria-hidden="true" />
+					Modifier
+				</Button>
+			{/if}
 			<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` qui enveloppe
 			     aussi Valider et Modifier : l'y mettre retirerait au Comptable la
 			     validation et la modification d'un brouillon, soit l'inverse exact
@@ -1279,14 +1286,17 @@
 			     règlement se fait depuis la liste des règlements (Story 25-3-a-1),
 			     par contre-passation — pas par un retrait de drapeau. -->
 			{#if !invoice.paidAt}
-				<Button
-					variant="outline"
-					onclick={() => (markOpen = true)}
-					disabled={settleBlocked}
-					data-testid="settle-open"
-				>
-					{i18nMsg('invoice-settle-button', 'Enregistrer un règlement')}
-				</Button>
+				<!-- #1986 : Enregistrer un règlement (`POST …/settlements`) est Comptable+, comme Solder le reste. -->
+				{#if canManage}
+					<Button
+						variant="outline"
+						onclick={() => (markOpen = true)}
+						disabled={settleBlocked}
+						data-testid="settle-open"
+					>
+						{i18nMsg('invoice-settle-button', 'Enregistrer un règlement')}
+					</Button>
+				{/if}
 				<!-- Story 25-4-d2b (#490) : réservé au Comptable et à l'Administrateur. -->
 				{#if canManage && hasAmountDue}
 					<Button

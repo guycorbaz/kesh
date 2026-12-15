@@ -81,7 +81,7 @@ test.describe('Factures clients selon le rôle (101-2)', () => {
 		await page.goto(`/invoices/${draftId}`);
 		await expect(page.getByTestId('invoice-detail-date')).toBeVisible();
 		await expect(page.getByTestId('invoice-validate-button')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Modifier' })).toBeVisible();
+		await expect(page.getByTestId('invoice-edit-button')).toBeVisible();
 		await page.goto(`/invoices/${validatedId}`);
 		await expect(page.getByTestId('invoice-download-pdf')).toBeVisible();
 		await expect(page.getByTestId('settle-open')).toBeVisible();
@@ -99,7 +99,7 @@ test.describe('Factures clients selon le rôle (101-2)', () => {
 		await page.goto(`/invoices/${draftId}`);
 		await expect(page.getByTestId('invoice-detail-date')).toBeVisible();
 		await expect(page.getByTestId('invoice-validate-button')).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Modifier' })).toHaveCount(0);
+		await expect(page.getByTestId('invoice-edit-button')).toHaveCount(0);
 		await capture(page, '3-fiche-brouillon-consultation');
 
 		await page.goto(`/invoices/${validatedId}`);

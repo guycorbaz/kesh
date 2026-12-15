@@ -707,7 +707,6 @@ invoices-format-error-no-placeholder = Das Format muss mindestens einen bekannte
 invoices-format-error-rendered-too-long = Das Format würde eine Nummer mit { $len } Bytes erzeugen (max. { $max })
 invoice-new-title = Neue Rechnung
 invoice-edit-title = Rechnung bearbeiten
-invoice-edit-forbidden = Ihre Rolle erlaubt es nicht, eine Rechnung zu ändern.
 invoice-edit-not-draft-validated = Diese Rechnung ist validiert: Sie lässt sich erst ändern, nachdem ihre Freigabe aufgehoben wurde, sofern nichts sie zurückhält.
 invoice-edit-not-draft-cancelled = Diese Rechnung ist storniert: sie kann nicht mehr geändert werden.
 invoice-edit-back = Zurück zur Rechnung
