@@ -49,6 +49,7 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Notice } from '$lib/components/ui/notice';
 	import { IconLink } from '$lib/components/ui/icon-link';
 	import * as Table from '$lib/components/ui/table';
 	import { Eye, Plus } from '@lucide/svelte';
@@ -70,7 +71,7 @@
 		SupplierInvoiceListItemResponse,
 		SupplierInvoiceStatus,
 	} from '$lib/features/supplier-invoices/supplier-invoices.types';
-	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
@@ -148,7 +149,8 @@
 	let items = $state<SupplierInvoiceListItemResponse[]>([]);
 	let total = $state(0);
 	let loading = $state(true);
-	let errorMsg = $state('');
+	/** Le texte de l'erreur de la dernière lecture, `''` si elle a réussi (101-3, #1987). */
+	let loadError = $state('');
 
 	/** L'adresse de la liste avec les paramètres `changes` appliqués à l'adresse courante (`null` retire le paramètre). */
 	function hrefWith(changes: Record<string, string | null>): string {
@@ -234,7 +236,10 @@
 		order: 'asc' | 'desc',
 	) {
 		const seq = ++requestSeq;
-		errorMsg = '';
+		// Tête de chaque lecture : une relecture dont la liste est vide dit « Chargement… » ; un tableau
+		// déjà affiché reste affiché (rendu `loading && items.length === 0`, 98-4, charte TA6).
+		loading = true;
+		loadError = '';
 		try {
 			const res = await listSupplierInvoices({
 				limit: lim,
@@ -257,10 +262,21 @@
 			total = res.total;
 		} catch (err) {
 			if (seq !== requestSeq) return;
-			if (isApiError(err)) errorMsg = err.message;
+			// 101-3 (#1987) : toujours un texte, jamais la liste précédente ni une liste vide.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('supplier-invoices-load-error', 'Les factures fournisseurs n\'ont pas pu être chargées.'),
+			);
+			items = [];
+			total = 0;
 		} finally {
 			if (seq === requestSeq) loading = false;
 		}
+	}
+
+	/** Relit la liste avec le tri, les filtres et la page courants (bouton *Réessayer*), sans naviguer. */
+	function reload(): void {
+		void load(statusesToRequest(selected), offset, limit, searchTerm, sortedByNumber, sortOrder);
 	}
 
 	// L'adresse change (geste, lien, retour arrière) : la liste se relit.
@@ -332,10 +348,18 @@
 	/>
 </label>
 
-{#if loading}
+{#if loading && items.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
-{:else if errorMsg}
-	<p class="text-sm text-destructive">{errorMsg}</p>
+{:else if loadError}
+	<!-- Story 101-3 (#1987, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="supplier-invoices-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="supplier-invoices-retry" onclick={reload}>
+				{i18nMsg('supplier-invoices-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if items.length === 0}
 	<!-- Revue de code P1 (B-4 = E-4) : le message dit ce qui est vide — le filtre, la liste
 	     sans les annulées, ou toute la liste. -->

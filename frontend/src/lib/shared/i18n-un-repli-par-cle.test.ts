@@ -328,8 +328,10 @@ const PREFIXES = [
  * `payment-batches-view-aria`.
  * Fusion de l'Epic 100 dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 531, la 98-4 (+2) déjà
  * contenue des deux côtés : 533 + 1 (98-8) = **534**, confirmé par la garde.
+ * Story 101-3 (#1987) : **534 → 536**, relevé par la garde (`expected 536 to be 534`) —
+ * `supplier-invoices-load-error` et `supplier-invoices-retry` (l'avis d'erreur de la liste).
  */
-const CLES_RELEVEES = 534;
+const CLES_RELEVEES = 536;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

@@ -1532,7 +1532,9 @@ const ATTENDU = {
 	// `common-actions` (échéancier, Avoirs, lots : +3), `credit-notes-view-aria` et `payment-batches-view-aria` (+2),
 	// `common-loading` aux Avoirs (+1).
 	// Fusion de l'Epic 100 dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 4314, Epic 100 +29 (dont +3 de la 98-4, déjà contenue dans l'Epic 101 par l'Epic 99) : 4397 + 26 = **4423**, confirmé par la garde.
-	sitesTotal: 4423,
+	// Story 101-3 (#1987) : **4423 → 4427**, relevé par la garde (`expected 4427 to be 4423`) — `invoice-list-load-error`
+	// et `supplier-invoices-load-error` (repli de `errorMessageOf`), `invoice-list-retry` et `supplier-invoices-retry` (+4).
+	sitesTotal: 4427,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

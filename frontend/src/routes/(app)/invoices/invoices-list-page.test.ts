@@ -622,7 +622,7 @@ describe('liste des factures — le tableau commun (98-4)', () => {
 		expect(document.activeElement).toBe(bouton);
 	});
 
-	it('AC3 — au premier chargement, « Chargement… » ; une lecture en échec vide la liste', async () => {
+	it('AC3 — au premier chargement, « Chargement… » ; une lecture en échec vide la liste et dit l’erreur (101-3)', async () => {
 		page.url = adresse('http://localhost/invoices');
 		const premiere = retenir();
 		const { container, findByTestId, getByTestId } = render(Page);
@@ -632,7 +632,9 @@ describe('liste des factures — le tableau commun (98-4)', () => {
 		const seconde = retenir();
 		await fireEvent.click(getByTestId('invoices-sort-total'));
 		seconde.refuser(new Error('panne'));
-		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		// 101-3 (#1987) : la liste vidée par l'échec montre l'avis d'erreur, jamais « Aucune facture. ».
+		await findByTestId('invoice-list-load-error');
+		expect(container.textContent).not.toContain('Aucune facture.');
 	});
 
 	it('AC4 — la facture supprimée quitte la liste et le nombre avant la relecture', async () => {
