@@ -207,7 +207,9 @@ async function ouvrir(r: Rendered, d: Dialogue) {
   await r.findByTestId(d.confirm);
 }
 async function fermerParCroix(r: Rendered, confirm: string) {
-  const croix = document.querySelector('[data-slot="dialog-close"]');
+  // Scopée au dialogue qui porte le bouton de confirmation.
+  const contenu = r.getByTestId(confirm).closest('[data-slot="dialog-content"]');
+  const croix = contenu?.querySelector('[data-slot="dialog-close"]') ?? null;
   expect(croix, "la croix du dialogue existe").not.toBeNull();
   await fireEvent.click(croix as Element);
   await waitFor(() => expect(r.queryByTestId(confirm)).toBeNull());
