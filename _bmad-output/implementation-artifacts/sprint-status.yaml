@@ -1,3 +1,4 @@
+# last_updated: 2026-12-15 (Epic 105 : kickoff, décision de Guy du 2026-12-15)
 # last_updated: 2026-12-15 (101-2 fusionnée dans l'Epic 101 ; refs #1986)
 # last_updated: 2026-12-15 (101-3 et 101-4 closes et fusionnées dans l'Epic 101 ; refs #1987, #1990)
 # last_updated: 2026-12-15 (Epic 101 : fusion de l'Epic 100, décision de Guy du 2026-12-14)
@@ -1722,6 +1723,20 @@ development_status:
   103-10-garde-transversale-et-recette: backlog  # garde de disparition, recette visuelle, recette de montée (modules déjà utilisés restent allumés)
   103-11-solde-dette-epic: backlog  # plafond proposé : quatre issues
   epic-103-retrospective: optional
+
+  # Epic 105 — Listes en erreur de chargement et gestes refusés au rôle Consultation (kickoff le 2026-12-15, décision de Guy) ; parti de epic/101-corrections-0270 (726dae2cf) ; coupure du 2026-12-19 (v0.27.0, provisoire) ; sans migration, sans changement d'API ; dérogation « une story par motif et par domaine » ; fichier : planning-artifacts/epic-105-deploiement-motifs-101.md
+  epic-105: in-progress  # 2026-12-15 kickoff rédigé (Sonnet 5.5) ; branche epic/105-deploiement-motifs-101 ; 25 issues (#2107 à #2131) ; avec ou après l'Epic 101, jamais sans lui ; liste à soumettre à l'agent du contributeur avant les fiches
+  105-1-facture-supprimer-message-efface: backlog  # #2107 (P2) ; liste des factures, même défaut que #1990
+  105-2-erreur-chargement-contacts-articles-utilisateurs: backlog  # #2122, #2123, #2121 ; première (impact)
+  105-3-erreur-chargement-ecritures-plan-groupes-exercices: backlog  # #2119, #2120, #2127, #2124
+  105-4-erreur-chargement-echeancier-rappels-avoirs-lots-import-fournisseurs: backlog  # #2117, #2118, #2129, #2130, #2131 ; avant la 105-6 (échéancier)
+  105-5-erreur-chargement-reconciliation-import-bancaire-parametres: backlog  # #2125, #2128, #2126 ; avant la 105-7 (réconciliation)
+  105-6-consultation-echeancier-contacts-articles: backlog  # #2108, #2109, #2110 ; après les 105-2 et 105-4
+  105-7-consultation-regles-profils-comptes-rapprochement: backlog  # #2111, #2112, #2113, #2114 ; après la 105-5
+  105-8-consultation-renvoi-liste-cinq-pages: backlog  # #2115, #2116 ; renvoi vers la liste, clés i18n retirées
+  105-9-export-csv-echeancier-tri-affiche: backlog  # #1929 (P4, fonctionnalité) ; décision de Guy du 2026-12-15 au soir ; après les 105-4 et 105-6 (même page)
+  105-10-solde-dette-epic: backlog  # story de solde ; plafond : deux issues
+  epic-105-retrospective: optional
   epic-99: ready-for-release  # 2026-12-14 déjà contenu dans epic/101-corrections-0270 (fusion b3a771596) : à l'intégration, il entre par l'Epic 101, pas une seconde fois ; 2026-12-09 TERMINÉ : quatre stories closes ; gate complet idefix vert sur la tête 6a4a2a826 (gate-ci 7586/0, E2E 718 + 7 KF-029), branche poussée ; — 2026-12-09 kickoff : planning-artifacts/epic-99-listes-et-contacts.md, branche epic/99-listes-et-contacts ; v0.27.0 ; aucune migration ; #1370, #1985, #1584, #1984 ; 99-3 et 99-4 après la 98-4 ; pas de story de solde fixée (Q1)
   99-1-contact-conflit-saisie-gardee: done  # 2026-12-09 close : revue 0/0/1/3, 0/0/0/2, 0/0/0/0 ; gate complet vert (7580 Rust, E2E 687, KF-029 + 2 pollutions rejouées vertes) ; 2026-12-09 DÉVELOPPEMENT FAIT (Sonnet 5.5) : rouge 279f42da5, correctif da78f945d, dernier commit de code bbef9e8a9 (retry: false), dernier commit ce6035803 ; mutations M1-M16 et M-seq tuées sauf M10 (équivalente) ; gates frontend verts (7485 tests, check, build, lint-i18n), E2E ciblé 24 passés ; cargo, textes_coherents, gate complet et E2E complet à l orchestrateur ; manuel R480-R491 ; captures kesh-gate-logs/s99-1/avant-apres.html ; revue de code P1 à lancer (99-1-review-prompt-p1.md, Opus). // 2026-12-09 validation terminée (0/0/3/6, 0/0/1/7, 0/0/0/2) ; 2026-12-09 fiche rédigée (Sonnet 5.5) ; #1370 (P3) ; motif de la 34-6 et de la 73-1a repris ; personnes de contact sans le défaut ; validation P1 à lancer (99-1-validation-prompt-p1.md, Opus)
   99-2-fiche-contact-deux-colonnes: done  # 2026-12-09 close : revue 0/0/0/2, 0/0/0/1 ; gate complet vert (7580 Rust, E2E 697 + les 7 de la KF-029) ;  # 2026-12-09 DÉVELOPPEMENT FAIT (Sonnet 5.5) : rouges fef1b5b60 (Vitest) et dceeded3f (E2E), correctif 9e5068744 (balisage seulement), dernier commit de code 310f0ee2d (E2E) ; mutations M1-M7 tuées, M8 équivalente (Tailwind minmax(0,1fr)) ; gates frontend verts (7501 tests, check, lint-i18n, build), E2E ciblé 36 passés ; cargo, textes_coherents, gate complet et E2E complet à l orchestrateur ; manuel R493-R497 ; captures kesh-gate-logs/s99-2/avant-apres.html ; revue de code P1 à lancer (99-2-review-prompt-p1.md, Opus) // 2026-12-09 validation terminée (0/0/1/4, 0/0/0/3), Q1-Q4 tranchées par Guy le 2026-12-09 (recommandations) ; 2026-12-09 fiche rédigée (Sonnet 5.5) ; #1985 (P3) ; balisage de contacts/+page.svelte seulement, sm:max-w-3xl sur la seule fiche (ui/dialog intact, Q1), deux colonnes dès md ; après la 99-1 (même fichier, en revue) ; 4 questions pour Guy ; validation P1 faite (0/0/1/4, remédiée) ; validation P2 à lancer (99-2-validation-prompt-p2.md, Sonnet)
