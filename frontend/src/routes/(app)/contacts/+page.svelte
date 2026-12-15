@@ -136,6 +136,13 @@
 	let formFirstName = $state('');
 	let formLastName = $state('');
 	let formIsClient = $state(true);
+	// Story 72-6a (#2083) : nombre de factures émises appris du serveur (liste, ou
+	// `409 CONTACT_CLIENT_HAS_INVOICES`). Un seul état commande la case grisée, la
+	// phrase et sa clé : jamais `editing.clientInvoiceCount` seul (périmé après un 409).
+	let lockedInvoiceCount = $state(0);
+	let isClientLocked = $derived(
+		editing !== null && editing.isClient && lockedInvoiceCount > 0
+	);
 	let formIsSupplier = $state(false);
 	let formEmail = $state('');
 	let formPhone = $state('');
@@ -419,6 +426,7 @@
 		formFirstName = '';
 		formLastName = '';
 		formIsClient = true;
+		lockedInvoiceCount = 0;
 		formIsSupplier = false;
 		formEmail = '';
 		formPhone = '';
@@ -445,6 +453,7 @@
 		formFirstName = c.firstName ?? '';
 		formLastName = c.lastName ?? '';
 		formIsClient = c.isClient;
+		lockedInvoiceCount = c.clientInvoiceCount ?? 0;
 		formIsSupplier = c.isSupplier;
 		formEmail = c.email ?? '';
 		formPhone = c.phone ?? '';
@@ -619,6 +628,15 @@
 					// revue de code.
 					ideHolder = null;
 					notifyError(formError);
+				} else if (err.code === 'CONTACT_CLIENT_HAS_INVOICES') {
+					// Écran périmé : le serveur reste maître (72-6a, D7). On recoche, on grise,
+					// on garde le reste de la saisie, on recharge la liste.
+					const details = err.details as { invoiceCount?: number } | undefined;
+					lockedInvoiceCount = details?.invoiceCount ?? 1;
+					formIsClient = true;
+					formError = '';
+					notifyError(err.message);
+					await loadContacts();
 				} else if (err.code === 'CLIENT_NUMBER_ALREADY_EXISTS') {
 					formError = i18nMsg(
 						'contact-error-client-number-duplicate',
@@ -1032,7 +1050,14 @@
 
 			<div class="flex gap-4">
 				<label class="flex items-center gap-2">
-					<input type="checkbox" bind:checked={formIsClient} class="w-4 h-4" />
+					<input
+						type="checkbox"
+						bind:checked={formIsClient}
+						disabled={isClientLocked}
+						aria-describedby={isClientLocked ? 'contact-form-is-client-locked-hint' : undefined}
+						data-testid="contact-form-is-client"
+						class="w-4 h-4"
+					/>
 					{i18nMsg('contact-form-is-client', 'Client')}
 				</label>
 				<label class="flex items-center gap-2">
@@ -1040,6 +1065,24 @@
 					{i18nMsg('contact-form-is-supplier', 'Fournisseur')}
 				</label>
 			</div>
+			{#if isClientLocked}
+				<p
+					id="contact-form-is-client-locked-hint"
+					data-testid="contact-form-is-client-locked-hint"
+					class="text-xs text-muted-foreground -mt-2"
+				>
+					{lockedInvoiceCount === 1
+						? i18nMsg(
+								'contact-form-is-client-locked-hint-one',
+								'Ce contact a 1 facture émise : il reste client.'
+							)
+						: i18nMsg(
+								'contact-form-is-client-locked-hint',
+								'Ce contact a { $count } factures émises : il reste client.',
+								{ count: lockedInvoiceCount }
+							)}
+				</p>
+			{/if}
 
 			<div>
 				<label for="form-email">{i18nMsg('contact-form-email', 'Email')}</label>
