@@ -6,7 +6,7 @@
 // ⚠️ Ce test établit le texte FRANÇAIS, non une traduction : sur `/login`, les
 // messages i18n ne sont pas chargés (endpoint authentifié).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import { readable } from 'svelte/store';
 
@@ -26,6 +26,7 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 }));
 
 import Page from './+page.svelte';
+import { featureFlags } from '$lib/shared/utils/feature-flags.svelte';
 
 function at(search: string) {
 	url = new URL(`http://localhost/login${search}`);
@@ -110,5 +111,97 @@ describe('page de connexion — fin de session (Story v0172-session, AC-9)', () 
 			idleTimeoutMinutes: 60,
 			idleExpiresIn: 3600,
 		});
+	});
+});
+
+// Story 2067b (#2073, AC 1, AC 3, AC 4) — la case « Rester connecté sur cet appareil ».
+describe('page de connexion — case « Rester connecté sur cet appareil » (Story 2067b)', () => {
+	const REPONSE = {
+		accessToken: 'a',
+		refreshToken: 'r',
+		expiresIn: 900,
+		userId: 3,
+		username: 'alice',
+		role: 'Admin',
+		idleTimeoutMinutes: 60,
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		at('');
+		featureFlags.setRememberDeviceEnabled(true);
+	});
+	afterEach(() => featureFlags.setRememberDeviceEnabled(false));
+
+	async function seConnecter(container: HTMLElement) {
+		await fireEvent.input(container.querySelector('#username') as HTMLInputElement, {
+			target: { value: 'alice' },
+		});
+		await fireEvent.input(container.querySelector('#password') as HTMLInputElement, {
+			target: { value: 'secret-password' },
+		});
+		await fireEvent.submit(container.querySelector('form') as HTMLFormElement);
+		await vi.waitFor(() => expect(loginMock).toHaveBeenCalled());
+	}
+
+	it('fonction coupée (drapeau faux) ⇒ case et phrase absentes', () => {
+		featureFlags.setRememberDeviceEnabled(false);
+		const { queryByTestId } = render(Page);
+		expect(queryByTestId('login-remember-device')).toBeNull();
+		expect(queryByTestId('login-remember-device-hint')).toBeNull();
+	});
+
+	it('fonction activée ⇒ case présente, décochée, avec son libellé et sa phrase', () => {
+		const { getByTestId, getByLabelText } = render(Page);
+		const caseACocher = getByTestId('login-remember-device') as HTMLInputElement;
+		expect(caseACocher.type).toBe('checkbox');
+		expect(caseACocher.checked).toBe(false);
+		expect(getByLabelText('Rester connecté sur cet appareil')).toBe(caseACocher);
+		expect(getByTestId('login-remember-device-hint').textContent?.trim()).toBe(
+			"Seulement sur un appareil que vous êtes seul à utiliser. La session prend fin après la durée maximale réglée par l'administrateur.",
+		);
+	});
+
+	it('décochée à chaque affichage, même après un affichage où elle était cochée', async () => {
+		const premier = render(Page);
+		await fireEvent.click(premier.getByTestId('login-remember-device'));
+		expect((premier.getByTestId('login-remember-device') as HTMLInputElement).checked).toBe(true);
+		premier.unmount();
+		const second = render(Page);
+		expect((second.getByTestId('login-remember-device') as HTMLInputElement).checked).toBe(false);
+	});
+
+	it('non cochée ⇒ le corps du login porte rememberDevice: false', async () => {
+		postMock.mockResolvedValue({ ...REPONSE, rememberDevice: false });
+		const { container } = render(Page);
+		await seConnecter(container);
+		expect(postMock).toHaveBeenCalledWith('/api/v1/auth/login', {
+			username: 'alice',
+			password: 'secret-password',
+			rememberDevice: false,
+		});
+		expect(loginMock.mock.calls[0][0].rememberDevice).toBe(false);
+	});
+
+	it('cochée ⇒ le corps porte rememberDevice: true, et la réponse du serveur passe à authState.login', async () => {
+		postMock.mockResolvedValue({ ...REPONSE, idleExpiresIn: 2_592_000, rememberDevice: true });
+		const { container, getByTestId } = render(Page);
+		await fireEvent.click(getByTestId('login-remember-device'));
+		await seConnecter(container);
+		expect(postMock).toHaveBeenCalledWith('/api/v1/auth/login', {
+			username: 'alice',
+			password: 'secret-password',
+			rememberDevice: true,
+		});
+		expect(loginMock.mock.calls[0][0].rememberDevice).toBe(true);
+	});
+
+	it('cochée mais fonction coupée au serveur (R-2) ⇒ authState suit la réponse, non la case', async () => {
+		postMock.mockResolvedValue({ ...REPONSE, rememberDevice: false });
+		const { container, getByTestId } = render(Page);
+		await fireEvent.click(getByTestId('login-remember-device'));
+		await seConnecter(container);
+		expect(postMock.mock.calls[0][1].rememberDevice).toBe(true);
+		expect(loginMock.mock.calls[0][0].rememberDevice).toBe(false);
 	});
 });

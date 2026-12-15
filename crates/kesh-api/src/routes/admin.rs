@@ -57,6 +57,11 @@ const HEADER_EXCEEDS_IMPORT_LIMIT: &str = "x-kesh-backup-exceeds-import-limit";
 /// (créé s'il manque) — monté, contrairement au `/tmp` du conteneur. La réponse
 /// porte les comptes de pièces, et prévient si l'archive dépasse le plafond
 /// d'import.
+///
+/// Le fichier se nomme par [`nom_de_la_sauvegarde`] (#1847). Ordre voulu : le
+/// garde `backup_lock`, **puis** la lecture du nom de la société (une restauration
+/// ne peut pas tourner entre les deux), **puis** la fermeture `remplir` ; la
+/// lecture n'a aucun effet sur l'export si elle échoue (repli `installation`).
 pub async fn full_export(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -75,6 +80,16 @@ pub async fn full_export(
     // l'assemblage, quel que soit le sort du client (C-31-1-55) ; il est rendu
     // avant la diffusion (un téléchargement lent ne bloque rien).
     let garde = state.backup_lock.clone().lock_owned().await;
+    // #1847 — le nom de la société se lit **sous le garde**, avant son déplacement :
+    // aucune restauration ne peut alors tourner, et le nom est celui de l'archive
+    // produite. Une société introuvable ou une lecture en erreur ne fait jamais
+    // échouer la sauvegarde : repli sur le jeton `installation`.
+    let nom_societe = nom_societe_ou_repli(
+        kesh_db::repositories::companies::find_by_id(&state.pool, current_user.company_id)
+            .await
+            .map(|societe| societe.map(|s| s.name)),
+        current_user.company_id,
+    );
     let remplir = move |export: InstallationExport, documents: PathBuf| {
         let _garde = garde;
         let temporaire = tempfile::spooled_tempfile_in(seuil, &backup_dir);
@@ -94,12 +109,10 @@ pub async fn full_export(
     // pas le téléchargement.
     emit_full_export_audit(&state, &current_user, &meta).await;
 
-    // Le nom porte la date du jour de Zurich (Story 35-5b, #929) ; le contenu
-    // garde ses horodatages en UTC (#669).
-    let filename = format!(
-        "kesh-installation-{}.keshbackup",
-        state.horloge.aujourd_hui().format("%Y-%m-%d")
-    );
+    // Le nom porte la société, la date et l'heure de Zurich (#1847, #929), prises
+    // d'un seul instant à la fin de l'assemblage ; le contenu garde ses
+    // horodatages en UTC (#669).
+    let filename = nom_de_la_sauvegarde(&nom_societe, state.horloge.maintenant());
     let content_disposition = crate::util::build_content_disposition(&filename, "fr-CH")?;
     let body = corps_de_l_archive(archive)?;
 
@@ -116,6 +129,54 @@ pub async fn full_export(
     reponse
         .body(body)
         .map_err(|e| AppError::Internal(format!("response build: {e}")))
+}
+
+/// Nom du fichier de la sauvegarde complète téléchargée (#1847) :
+/// `kesh-installation-<société>-<AAAA-MM-JJ>-<HHMM>.keshbackup`.
+///
+/// Décision du Project Lead du 2026-12-02, confirmée le 2026-12-12 (elle remplace
+/// celle du 2026-10-31, heure UTC suffixée `Z`). `<société>` est le nom de la société de
+/// l'installation réduit par [`crate::util::slugify`] (20 caractères au plus), avec le
+/// repli `installation` ; date et heure sont celles de **Zurich** (#929), lues d'un seul
+/// instant. Le nom est entièrement ASCII (`[a-z0-9.-]`) : il traverse
+/// `build_content_disposition` sans transformation. Les sauvegardes que Kesh écrit seul
+/// (`kesh-auto-…Z`, `kesh-pre-upgrade-…Z`, `kesh-pre-import-…`) gardent leur nom.
+///
+/// Fonction pure : ni horloge ni base.
+fn nom_de_la_sauvegarde(nom_societe: &str, instant: chrono::DateTime<Utc>) -> String {
+    format!(
+        "kesh-installation-{}-{}.keshbackup",
+        crate::util::slugify(nom_societe, "installation"),
+        kesh_core::horloge::heure_suisse(instant).format("%Y-%m-%d-%H%M")
+    )
+}
+
+/// #1847 — le nom de la société pour nommer la sauvegarde, tiré du résultat de sa
+/// lecture (nom seul). Société introuvable ou lecture en erreur : chaîne vide (que
+/// `nom_de_la_sauvegarde` remplace par `installation`) et `tracing::warn!` ; la
+/// sauvegarde n'échoue jamais pour son nom.
+fn nom_societe_ou_repli(
+    lecture: Result<Option<String>, kesh_db::errors::DbError>,
+    company_id: i64,
+) -> String {
+    match lecture {
+        Ok(Some(nom)) => nom,
+        Ok(None) => {
+            tracing::warn!(
+                company_id,
+                "full_export : société du jeton introuvable, nom de fichier de repli"
+            );
+            String::new()
+        }
+        Err(e) => {
+            tracing::warn!(
+                company_id,
+                error = ?e,
+                "full_export : lecture de la société en erreur, nom de fichier de repli"
+            );
+            String::new()
+        }
+    }
 }
 
 /// Le dossier des documents de l'installation (`KESH_DOCUMENTS_DIR`).
@@ -915,7 +976,128 @@ mod tests {
     //! sauvegarde créé par `ensure_backup_dir`, import dans une tâche détachée.
 
     use super::*;
+    use chrono::TimeZone;
     use std::io::Write;
+
+    // ── #1847 — nom de la sauvegarde complète ─────────────────────────────
+    // Instants construits par `with_ymd_and_hms` (la garde `date_du_jour_garde`
+    // interdit `.date_naive(` et `HorlogeFixe` dans ce fichier).
+
+    fn instant(a: i32, m: u32, j: u32, h: u32, mi: u32) -> chrono::DateTime<Utc> {
+        Utc.with_ymd_and_hms(a, m, j, h, mi, 0).unwrap()
+    }
+
+    /// AC-1 — hiver (UTC+1) : 14 h 30 UTC = 15 h 30 à Zurich.
+    #[test]
+    fn nom_sauvegarde_exemple_sa_hiver() {
+        assert_eq!(
+            nom_de_la_sauvegarde("Exemple SA", instant(2026, 12, 2, 14, 30)),
+            "kesh-installation-exemple-sa-2026-12-02-1530.keshbackup"
+        );
+    }
+
+    /// AC-2 — Zurich, non UTC : 23 h 30 UTC le 31 décembre = 00 h 30 le 1er janvier.
+    #[test]
+    fn nom_sauvegarde_minuit_de_zurich() {
+        assert_eq!(
+            nom_de_la_sauvegarde("Exemple SA", instant(2025, 12, 31, 23, 30)),
+            "kesh-installation-exemple-sa-2026-01-01-0030.keshbackup"
+        );
+    }
+
+    /// AC-2 — été (UTC+2), format 24 h : 13 h 05 UTC = 15 h 05.
+    #[test]
+    fn nom_sauvegarde_ete_24_heures() {
+        assert_eq!(
+            nom_de_la_sauvegarde("Exemple SA", instant(2026, 7, 15, 13, 5)),
+            "kesh-installation-exemple-sa-2026-07-15-1505.keshbackup"
+        );
+    }
+
+    /// AC-3 — jeton : accents, `&`, coupure à 20, coupure sur un tiret, `ß`.
+    #[test]
+    fn nom_sauvegarde_jeton() {
+        let t = instant(2026, 12, 2, 14, 30);
+        let jeton = |n: &str| {
+            nom_de_la_sauvegarde(n, t)
+                .strip_prefix("kesh-installation-")
+                .unwrap()
+                .strip_suffix("-2026-12-02-1530.keshbackup")
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(jeton("Müller & Söhne"), "muller-sohne");
+        assert_eq!(jeton("Société Générale Sàrl"), "societe-generale-sar");
+        assert_eq!(jeton("Boulangerie Martins X"), "boulangerie-martins");
+        assert_eq!(jeton("Großmann"), "gro-mann");
+        assert_eq!(jeton("2024"), "2024");
+    }
+
+    /// AC-11 — le choix du nom : société lue, introuvable, lecture en erreur.
+    /// Une erreur de lecture ne fait jamais échouer : repli, jamais `Err`.
+    #[test]
+    fn nom_societe_ou_repli_trois_issues() {
+        let t = instant(2026, 12, 2, 14, 30);
+        let repli = "kesh-installation-installation-2026-12-02-1530.keshbackup";
+        let lue = nom_societe_ou_repli(Ok(Some("Exemple SA".into())), 1);
+        assert_eq!(lue, "Exemple SA");
+        assert_eq!(
+            nom_de_la_sauvegarde(&lue, t),
+            "kesh-installation-exemple-sa-2026-12-02-1530.keshbackup"
+        );
+        let introuvable = nom_societe_ou_repli(Ok(None), 1);
+        assert_eq!(nom_de_la_sauvegarde(&introuvable, t), repli);
+        let en_erreur = nom_societe_ou_repli(Err(kesh_db::errors::DbError::NotFound), 1);
+        assert_eq!(en_erreur, "");
+        assert_eq!(nom_de_la_sauvegarde(&en_erreur, t), repli);
+        // Nom sans lettre ni chiffre, une fois réduit : même repli.
+        let sans_lettre = nom_societe_ou_repli(Ok(Some("---".into())), 1);
+        assert_eq!(nom_de_la_sauvegarde(&sans_lettre, t), repli);
+    }
+
+    /// AC-4 — vide, blanc, sans lettre ni chiffre : repli `installation`.
+    #[test]
+    fn nom_sauvegarde_repli_installation() {
+        let t = instant(2026, 12, 2, 14, 30);
+        for n in ["", " ", "---", "北京公司"] {
+            assert_eq!(
+                nom_de_la_sauvegarde(n, t),
+                "kesh-installation-installation-2026-12-02-1530.keshbackup",
+                "nom {n:?}"
+            );
+        }
+    }
+
+    /// AC-5 — deux minutes différentes donnent deux noms ; la longueur est bornée.
+    #[test]
+    fn nom_sauvegarde_minutes_distinctes_et_longueur() {
+        let a = nom_de_la_sauvegarde("Exemple SA", instant(2026, 12, 2, 14, 30));
+        let b = nom_de_la_sauvegarde("Exemple SA", instant(2026, 12, 2, 14, 31));
+        assert_ne!(a, b);
+        let long = nom_de_la_sauvegarde(&"x".repeat(200), instant(2026, 12, 2, 14, 30));
+        assert!(long.len() <= 65, "{long}");
+    }
+
+    /// AC-6 — alphabet `[a-z0-9.-]` ; `filename` ASCII = `filename*` décodé,
+    /// par `build_content_disposition`.
+    #[test]
+    fn nom_sauvegarde_ascii_sans_transformation() {
+        for n in ["Müller & Söhne \"x\" \\ % é", "北京公司", "Exemple SA"] {
+            let nom = nom_de_la_sauvegarde(n, instant(2026, 12, 2, 14, 30));
+            assert!(
+                nom.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.'),
+                "{nom}"
+            );
+            let cd = crate::util::build_content_disposition(&nom, "fr-CH").unwrap();
+            let cd = cd.to_str().unwrap();
+            assert!(cd.contains(&format!("filename=\"{nom}\"")), "{cd}");
+            assert!(
+                cd.ends_with(&format!("filename*=UTF-8'fr-CH'{nom}")),
+                "{cd}"
+            );
+        }
+    }
 
     /// Fermeture de remplissage de test : écrit `contenu`.
     fn ecrire(

@@ -1,6 +1,7 @@
 <!--
   Story v0174-session-2 (0.17.4, #895) — l'avertissement avant la fermeture de
-  la session pour inactivité, avec « Rester connecté ».
+  la session pour inactivité, avec « Continuer ma session » (story 2067a : renommé
+  pour ne pas ressembler à la case « Rester connecté sur cet appareil »).
 
   Composant à propriétés (C-v0174s-20) : le layout racine le rend quand
   `sessionIdle.warningRemainingMs` est un nombre, et lui passe le temps restant
@@ -26,7 +27,7 @@
 	interface Props {
 		/** Temps restant avant la fermeture (ms). */
 		remainingMs: number;
-		/** Action de « Rester connecté ». */
+		/** Action de « Continuer ma session ». */
 		onStay: () => void;
 	}
 
@@ -57,7 +58,7 @@
 	<p role="alert" data-testid="session-idle-warning-announce">
 		{i18nMsg(
 			'session-idle-warning-announce',
-			"Votre session va bientôt se fermer faute d'activité : cliquez sur « Rester connecté »."
+			"Votre session va bientôt se fermer faute d'activité : cliquez sur « Continuer ma session »."
 		)}
 	</p>
 	<div class="mt-2 flex items-center justify-between gap-3">
@@ -70,7 +71,7 @@
 			data-testid="session-idle-warning-stay"
 			onclick={() => onStay()}
 		>
-			{i18nMsg('session-idle-warning-stay', 'Rester connecté')}
+			{i18nMsg('session-idle-warning-stay', 'Continuer ma session')}
 		</button>
 	</div>
 </div>

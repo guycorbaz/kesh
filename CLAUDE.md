@@ -397,6 +397,7 @@ Règle décidée par le Project Lead le 2026-11-21, et pour la 0.x par Guy le 20
 - **Seul le majeur figure dans l'URL**, et il reste `/api/v1/` jusqu'à la 1.0 : pas de nouvelle version de l'API avant la 1.x.y. La version fine se lit dans `/health`, la description OpenAPI et `docs/api-external.md`.
 - **Un ajout** (route, champ facultatif, code d'erreur neuf) ne change rien pour le client : `c`.
 - **Une rupture** (renommage, suppression, type changé, champ devenu obligatoire) reste sous `/api/v1/` avant la 1.0 : annoncée ⚠️ en tête des notes de version, et `b`. À partir de la 1.0, elle ouvre une nouvelle version de l'API, et `b`.
+- **Pour la nouvelle interface** (décision de Guy du 2026-12-10) : routes et adresses d'écrans se changent quand cela simplifie l'interface, sans redirection depuis les anciennes adresses ; chaque rupture suit la puce précédente.
 - **La correction d'un comportement contraire au contrat documenté** : annoncée ⚠️ en tête des notes de version, `b`, sans nouvelle version de l'API.
 - **À partir de la 1.0, deux versions sont servies**, l'actuelle et la précédente ; le retrait de la précédente est annoncé d'avance (en-têtes `Deprecation` et `Sunset`). Une route inchangée garde le même handler sous les deux préfixes ; une route modifiée vit dans la nouvelle version, et l'ancienne devient un adaptateur, testé sur son seul contrat. Une garde statique vérifie que chaque route de la version précédente est présente, adaptée ou déclarée retirée.
 

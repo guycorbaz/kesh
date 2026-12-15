@@ -1,17 +1,21 @@
 /**
- * Story 49-4a (#1364, AC5) — la capacité du PDF se contrôle à la validation.
+ * Story 49-4a (#1364, AC5), réduite par fix-1374 (#1374, AC-11) — le PDF d'une facture a autant de
+ * pages qu'il en faut ; la validation ne refuse plus qu'une ligne plus haute qu'une page.
  *
- * (a) Un brouillon de neuf lignes chiffrées (créé par l'API, sans TVA, total rond : aucun
- * récapitulatif, place de huit lignes) → *Valider* → le refus de capacité est visible dans le
- * dialogue, avec ses deux nombres (9 et 8) ; la facture reste un brouillon, sans numéro.
- * (b) Une ligne retirée, la validation réussit et le PDF se télécharge (`200`).
+ * (a) Un brouillon de neuf lignes chiffrées (refusé avant fix-1374) → *Valider* → la validation
+ * réussit et le PDF se télécharge (`200`), sur deux pages.
+ * (b) Un brouillon dont la deuxième ligne est un commentaire de 45 lignes imprimées (« Début », des
+ * lignes vides, « Fin ») → *Valider* → le refus est visible dans le dialogue : rang de la ligne,
+ * début de son texte, lignes demandées et offertes ; la facture reste un brouillon, sans numéro.
+ * (c) Le commentaire raccourci, la validation réussit.
  *
- * Aucun fichier de `frontend/src` ne change (D4) : l'écran affiche le message du serveur.
+ * Aucun fichier de `frontend/src` ne change pour ce parcours : l'écran affiche le message du
+ * serveur.
  *
  * Pré-requis : MariaDB up + KESH_TEST_MODE=true (cf. docs/testing.md).
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import {
 	seedTestState,
 	clearAuthStorage,
@@ -50,69 +54,91 @@ function lignes(n: number) {
 	}));
 }
 
-test('une facture qui ne tient pas sur la page de son PDF est refusée à la validation', async ({
+/** Un commentaire de `rangees` lignes imprimées : « Début », des lignes vides, « Fin ». */
+function commentaireHaut(rangees: number) {
+	return { lineType: 'comment', description: `Début${'\n'.repeat(rangees - 1)}Fin` };
+}
+
+/** Valide la facture par l'écran et rend le statut de la réponse de la route. */
+async function validerParLEcran(page: Page, invoiceId: number): Promise<number> {
+	await page.goto(`/invoices/${invoiceId}`);
+	await page.getByTestId('invoice-validate-button').click();
+	const reponse = page.waitForResponse((r) =>
+		r.url().endsWith(`/api/v1/invoices/${invoiceId}/validate`),
+	);
+	await page.getByTestId('invoice-validate-confirm').click();
+	return (await reponse).status();
+}
+
+async function pdfRendu(ctx: APIRequestContext, invoiceId: number): Promise<void> {
+	const pdf = await ctx.get(`/api/v1/invoices/${invoiceId}/pdf`);
+	expect(pdf.status()).toBe(200);
+	expect((await pdf.body()).subarray(0, 7).toString('utf8')).toMatch(/^%PDF-1\./);
+}
+
+test('une facture de plusieurs pages se valide ; une ligne plus haute qu’une page est refusée', async ({
 	page,
 }) => {
 	await login(page);
 	await ensurePrimaryBankAccountViaApi(page);
 	const contactId = await createContactWithAddressViaApi(
 		page,
-		`Client Capacité ${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+		`Client Pages ${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
 	);
 	const today = todayInZurich();
 	const ctx = await authedApiContext(page);
-	let invoiceId = 0;
 	try {
-		const created = await ctx.post('/api/v1/invoices', {
+		// (a) Neuf lignes : validées, PDF rendu.
+		const neuf = await ctx.post('/api/v1/invoices', {
 			data: { contactId, date: today, dueDate: today, lines: lignes(9) },
 		});
-		expect(created.ok(), `création : ${created.status()}`).toBeTruthy();
-		invoiceId = (await created.json()).id;
+		expect(neuf.ok(), `création : ${neuf.status()}`).toBeTruthy();
+		const neufId = (await neuf.json()).id;
+		expect(await validerParLEcran(page, neufId)).toBe(200);
+		await expect(page.getByTestId('invoice-validate-dialog')).toBeHidden();
+		await pdfRendu(ctx, neufId);
 
-		// (a) Le refus, visible dans le dialogue, avec ses deux nombres.
-		await page.goto(`/invoices/${invoiceId}`);
-		await page.getByTestId('invoice-validate-button').click();
-		await page.getByTestId('invoice-validate-confirm').click();
-		const error = page.getByTestId('invoice-validate-error');
-		await expect(error).toBeVisible();
-		await expect(error).toContainText('ne tiennent pas sur la page de son PDF');
-		await expect(error).toContainText('elles demandent 9 lignes, la page en offre 8');
-		await expect(error).toContainText('La facture reste un brouillon.');
-
-		const brouillon = await (await ctx.get(`/api/v1/invoices/${invoiceId}`)).json();
-		expect(brouillon.status).toBe('draft');
-		expect(brouillon.invoiceNumber ?? null).toBeNull();
-		expect(brouillon.journalEntryId ?? null).toBeNull();
-		// #1496 — et l'écran le dit aussi : la fiche reste un brouillon (« Brouillon — Brouillon » :
-		// numéro absent, statut), le bouton de validation n'existe que pour un brouillon.
-		await expect(page.getByTestId('invoice-detail')).toContainText(/—\s*Brouillon/);
-		await expect(page.getByTestId('invoice-detail')).not.toContainText('Validée');
-		await expect(page.getByTestId('invoice-validate-button')).toBeVisible();
-
-		// (b) Une ligne retirée, la validation passe et le PDF se rend.
-		const modifie = await ctx.put(`/api/v1/invoices/${invoiceId}`, {
+		// (b) Une ligne plus haute qu'une page : le refus, visible dans le dialogue.
+		const haute = await ctx.post('/api/v1/invoices', {
 			data: {
 				contactId,
 				date: today,
 				dueDate: today,
-				lines: lignes(8),
+				lines: [...lignes(1), commentaireHaut(45)],
+			},
+		});
+		expect(haute.ok(), `création : ${haute.status()}`).toBeTruthy();
+		const hauteId = (await haute.json()).id;
+		expect(await validerParLEcran(page, hauteId)).toBe(400);
+		const error = page.getByTestId('invoice-validate-error');
+		await expect(error).toBeVisible();
+		await expect(error).toContainText('La ligne 2 de cette facture (« Début »)');
+		await expect(error).toContainText('elle demande 45 lignes imprimées, une page en offre 44');
+		await expect(error).toContainText('La facture reste un brouillon.');
+
+		const brouillon = await (await ctx.get(`/api/v1/invoices/${hauteId}`)).json();
+		expect(brouillon.status).toBe('draft');
+		expect(brouillon.invoiceNumber ?? null).toBeNull();
+		expect(brouillon.journalEntryId ?? null).toBeNull();
+		// #1496 — l'écran le dit aussi : la fiche reste un brouillon.
+		await expect(page.getByTestId('invoice-detail')).toContainText(/—\s*Brouillon/);
+		await expect(page.getByTestId('invoice-detail')).not.toContainText('Validée');
+		await expect(page.getByTestId('invoice-validate-button')).toBeVisible();
+
+		// (c) Le commentaire raccourci à une page, la validation passe et le PDF se rend.
+		const modifie = await ctx.put(`/api/v1/invoices/${hauteId}`, {
+			data: {
+				contactId,
+				date: today,
+				dueDate: today,
+				lines: [...lignes(1), commentaireHaut(44)],
 				version: brouillon.version,
 			},
 		});
 		expect(modifie.ok(), `modification : ${modifie.status()}`).toBeTruthy();
-
-		await page.goto(`/invoices/${invoiceId}`);
-		await page.getByTestId('invoice-validate-button').click();
-		const valide = page.waitForResponse(
-			(r) => r.url().endsWith(`/api/v1/invoices/${invoiceId}/validate`),
-		);
-		await page.getByTestId('invoice-validate-confirm').click();
-		expect((await valide).status()).toBe(200);
+		expect(await validerParLEcran(page, hauteId)).toBe(200);
 		await expect(page.getByTestId('invoice-validate-dialog')).toBeHidden();
-
-		const pdf = await ctx.get(`/api/v1/invoices/${invoiceId}/pdf`);
-		expect(pdf.status()).toBe(200);
-		expect((await pdf.body()).subarray(0, 7).toString('utf8')).toMatch(/^%PDF-1\./);
+		await pdfRendu(ctx, hauteId);
 	} finally {
 		await disposeContextSafe(ctx);
 	}

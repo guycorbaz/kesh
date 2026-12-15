@@ -15,7 +15,7 @@ L'application est multilingue **FR / DE / IT / EN**, hébergée localement (sur 
 
 ## 2. Premier accès
 
-Au premier démarrage de Kesh (v0.1.2+), l'écran `/setup` affiche un formulaire de création du compte administrateur. Choisissez un nom d'utilisateur et un mot de passe robuste (≥ 12 caractères). Une fois validé, vous êtes connecté automatiquement.
+Au premier démarrage de Kesh (v0.1.2+), l'écran `/setup` affiche un formulaire de création du compte administrateur. Choisissez un nom d'utilisateur et un mot de passe robuste (au moins la longueur réglée, 12 par défaut). Une fois validé, vous êtes connecté automatiquement.
 
 Si vous oubliez votre mot de passe, le manuel administrateur explique la procédure de recovery break-glass via la variable d'environnement `KESH_ADMIN_PASSWORD`.
 

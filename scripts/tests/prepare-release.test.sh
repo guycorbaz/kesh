@@ -153,12 +153,112 @@ expect_rc 0
 expect_preflight
 expect_out "aucun tag publié dans l'intervalle"
 expect_out "[1/3] Bump des Cargo.toml workspace : 0.12.1 → 0.13.0"
-expect_out "2 crates bumpés."
+expect_out "2 crates bumpés, tous à 0.13.0."
 expect_no_out "bump sauté"
 expect_version "$R" kesh-api 0.13.0
 expect_version "$R" kesh-core 0.13.0
 expect_dated_today "$R" 0.13.0
 grep -qF "cargo check --workspace --offline" "$STUB_LOG" && ok "Cargo.lock régénéré" || fail "cargo check non lancé"
+
+cas "crate EN RETARD (kesh-vat à 0.11.0, kesh-api à 0.12.1) : bumpé aussi, aucun oublié"
+R="$WORK/retard"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion = "0.11.0"\nedition = "2024"\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate en retard"
+run "$R" 0.13.0
+expect_rc 0
+expect_out "3 crates bumpés, tous à 0.13.0."
+expect_version "$R" kesh-api 0.13.0
+expect_version "$R" kesh-core 0.13.0
+expect_version "$R" kesh-vat 0.13.0
+expect_dated_today "$R" 0.13.0
+
+cas "crate EN AVANCE sur la cible (kesh-vat à 0.14.0, cible 0.13.0) : refus avant toute écriture"
+R="$WORK/avance"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion = "0.14.0"\nedition = "2024"\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate en avance"
+run "$R" 0.13.0
+expect_rc 1
+expect_out "EN AVANCE sur la version cible 0.13.0"
+expect_out "crates/kesh-vat/Cargo.toml(0.14.0)"
+expect_version "$R" kesh-api 0.12.1
+expect_version "$R" kesh-core 0.12.1
+expect_version "$R" kesh-vat 0.14.0
+expect_changelog "$R" 0.13.0 "Non publié" 1
+expect_clean "$R"
+
+cas "version d'une DÉPENDANCE (table [dependencies.x]) : jamais réécrite, seule celle du [package] l'est"
+R="$WORK/dependance"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion = "0.11.0"\nedition = "2024"\n\n[dependencies.x]\nversion = "0.4"\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate avec table de dépendance"
+run "$R" 0.13.0
+expect_rc 0
+expect_version "$R" kesh-vat 0.13.0
+grep -qxF 'version = "0.4"' "$R/crates/kesh-vat/Cargo.toml" && ok "version de la dépendance intacte" \
+    || fail "version de la dépendance réécrite : $(tr '\n' ' ' < "$R/crates/kesh-vat/Cargo.toml")"
+
+# Cas « table à `version = "…"` AVANT le [package] » : seule la version du [package]
+# change. cas_section_avant <nom du cas> <répertoire> <contenu du Cargo.toml de
+# kesh-vat> <ligne qui doit rester intacte>
+cas_section_avant() {
+    cas "$1"
+    R="$WORK/$2"
+    new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+    mkdir -p "$R/crates/kesh-vat"
+    printf "$3" > "$R/crates/kesh-vat/Cargo.toml"
+    git -C "$R" add -A && git -C "$R" commit -q -m "crate à sections variées"
+    run "$R" 0.13.0
+    expect_rc 0
+    expect_version "$R" kesh-vat 0.13.0
+    grep -qxF "$4" "$R/crates/kesh-vat/Cargo.toml" && ok "« $4 » intacte" \
+        || fail "« $4 » réécrite : $(tr '\n' ' ' < "$R/crates/kesh-vat/Cargo.toml")"
+}
+
+cas_section_avant "[dependencies.x] placée AVANT le [package] : la dépendance n'est pas réécrite" \
+    dep-avant '[dependencies.x]\nversion = "0.4"\n\n[package]\nname = "kesh-vat"\nversion = "0.11.0"\n' 'version = "0.4"'
+
+cas_section_avant "[package] qui n'est pas en tête (autre table à version avant) : seule la sienne change" \
+    package-pas-en-tete '[workspace.lints]\nversion = "2"\n\n[package]\nname = "kesh-vat"\nversion = "0.11.0"\n' 'version = "2"'
+
+cas_section_avant "[package.metadata.x] avant le [package] : sa version n'est pas réécrite" \
+    metadata-avant '[package.metadata.x]\nversion = "7.7"\n\n[package]\nname = "kesh-vat"\nversion = "0.11.0"\n' 'version = "7.7"'
+
+cas "commentaire en fin de ligne version : la valeur écrite est juste"
+R="$WORK/commentaire"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion = "0.11.0" # garder\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate avec commentaire"
+run "$R" 0.13.0
+expect_rc 0
+expect_version "$R" kesh-vat 0.13.0
+
+cas "[package] en version.workspace + table de dépendance : refus, la dépendance n'est pas touchée"
+R="$WORK/workspace-dep"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+mkdir -p "$R/crates/kesh-vat"
+printf '[package]\nname = "kesh-vat"\nversion.workspace = true\n\n[dependencies.x]\nversion = "0.4"\n' > "$R/crates/kesh-vat/Cargo.toml"
+git -C "$R" add -A && git -C "$R" commit -q -m "crate en version.workspace"
+run "$R" 0.13.0
+expect_rc 1
+expect_out "section [package] de crates/kesh-vat/Cargo.toml"
+expect_clean "$R"
+
+cas "version illisible dans un crate autre que kesh-api (kesh-core) : refus nommé, dépôt intact"
+R="$WORK/core-illisible"
+new_repo "$R" 0.12.1 0.12.1 "## [0.13.0] — Non publié"
+sed -i '/^version = /d' "$R/crates/kesh-core/Cargo.toml"
+git -C "$R" commit -qam "kesh-core sans version"
+run "$R" 0.13.0
+expect_rc 1
+expect_out "section [package] de crates/kesh-core/Cargo.toml"
+expect_version "$R" kesh-api 0.12.1
+expect_clean "$R"
 
 cas "déjà bumpé : bump sauté, pré-vol exécuté, CHANGELOG daté"
 R="$WORK/deja"
