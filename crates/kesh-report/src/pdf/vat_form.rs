@@ -720,10 +720,14 @@ fn taux_colle(taux: &str) -> String {
     taux.replace(' ', INSECABLE.encode_utf8(&mut [0u8; 4]))
 }
 
-/// L'espace insécable (U+00A0) de [`taux_colle`] et de [`couper_en_lignes`], écrite par son
-/// code et non par un échappement ni un caractère invisible : le code de production du PDF ne
-/// porte que du CP1252 visible (garde #1424, `pdf::tests::le_code_de_production_de_pdf_ne_contient_que_du_cp1252`).
-const INSECABLE: char = 0xA0 as char;
+/// L'espace insécable (U+00A0) de [`taux_colle`] et de [`couper_en_lignes`] : un **marqueur
+/// interne**, jamais imprimé. Elle lie un taux à son « % » pendant la coupe des lignes, puis
+/// `couper_en_lignes` la rend en espace ordinaire (octet 0x20) avant tout rendu — U+00A0 n'a
+/// pas d'octet imprimable pour `lopdf`. C'est le seul échappement `\u{…}` admis dans le code de
+/// production du PDF : la garde #1424 l'exempte par son nom (`EXEMPTIONS_CP1252` de
+/// `pdf::tests`), et le test `l_espace_entre_le_taux_et_son_signe_est_l_octet_0x20_du_flux`
+/// prouve qu'il n'atteint pas le flux.
+const INSECABLE: char = '\u{a0}';
 
 /// Story 83-3b (AC-10, C-4-9, C-4-11, C-4-13) — la part non déductible
 /// (information), après les corrections : la phrase d'information, puis, par
