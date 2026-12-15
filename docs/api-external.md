@@ -233,7 +233,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Ressource | Lecture (`read`) | Écriture (`read-write`) |
 |-----------|------------------|--------------------------|
 | Identité de la clé | `GET /auth/me` | — |
-| Plan comptable | `GET /accounts` ¹⁴ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, … |
+| Plan comptable | `GET /accounts` ¹⁴, `GET /accounts/export` ¹⁵ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, … |
 | Contacts | `GET /contacts`, `GET /contacts/{id}` | `POST /contacts`, … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
@@ -252,6 +252,8 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 ¹³ *Depuis la v0.19.0* — voir « Cours de change » ci-dessous ; société multi-devises seulement (`409 MULTI_CURRENCY_DISABLED` sinon).
 
 ¹⁴ *Depuis la v0.23.0* — le **compte miroir** d'un compte (`mirrorAccountId`) : voir « Compte miroir » ci-dessous.
+
+¹⁵ *Depuis la v0.27.0* — le plan imprimé (PDF) ou exporté (CSV) : voir « Imprimer le plan comptable » ci-dessous.
 
 ⁴ Depuis la v0.13.0 — voir « Modifier une écriture » et « Supprimer une écriture » ci-dessous.
 
@@ -653,6 +655,22 @@ d'ouverture, son solde à une date et ses cinq derniers mouvements. Lecture seul
 ```sh
 curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
      "https://kesh.example.ch/api/v1/accounts/12/summary?date=2026-06-30"
+```
+
+### Imprimer le plan comptable — `GET /api/v1/accounts/export`
+
+*(Depuis la v0.27.0, [#2056](https://github.com/guycorbaz/kesh/issues/2056) ; ajout, sans rupture : `GET /accounts` et ses réponses ne changent pas.)* Le plan comptable de la société du jeton, en PDF ou en CSV, **sans solde ni période**.
+
+- **Paramètres.** `format=pdf|csv` — minuscules strictes ; absent ou autre (`PDF`, `xml`, vide) : `400 VALIDATION_ERROR`, contrôlé **avant** tout accès. `includeArchived=true|false`, facultatif, `false` par défaut ; une valeur mal formée est refusée par l'extracteur de requête d'axum en `400` au corps texte brut, comme pour `GET /accounts`. Aucun `companyId` : la société est celle du jeton.
+- **Droits.** Tous les rôles, Consultation compris, et toute clé d'API, `read` comprise (`401` sans jeton). Jamais servie au serveur MCP. **Aucune trace au journal d'audit** (ni `report.exported`, ni autre) : l'impression du plan n'a pas d'aspect légal.
+- **Réponse.** `200`, `application/pdf` ou `text/csv; charset=utf-8`, avec `Content-Disposition: attachment` (`filename` et `filename*` RFC 5987). **Nom** : `kesh-<type>-<société>-<AAAA-MM-JJ>`, où `<type>` est `plan-comptable`, `kontenplan`, `piano-dei-conti` ou `chart-of-accounts` selon la langue de la comptabilité, et la date celle du jour **à Zurich**.
+- **Contenu.** Les comptes sortent **dans l'ordre et les groupes de l'écran** : parcours en profondeur depuis les racines, chaque compte suivi de ses sous-comptes, frères par numéro. Un compte dont le parent n'est pas dans la liste (parent archivé, archivés exclus) sort au premier niveau. Par défaut les comptes archivés n'y sont pas ; avec `includeArchived=true`, ils sont à leur place d'arbre, marqués « archivé » (PDF) ou `Etat = archive` (CSV).
+- **PDF.** Société, titre, date d'impression, ligne du filtre, puis numéro, libellé et type de chaque compte, l'en-tête des colonnes répété à chaque page. **Tous les libellés suivent `accounting_language` de la société** ; **seul le mot « page » du pied « page X / Y » reste français**, comme dans les autres PDF. Les autres rapports PDF de l'API restent en français.
+- **CSV.** UTF-8 avec BOM, `;`, fin de ligne CRLF. Colonnes **fixes, qui ne changent pas avec la langue** : `Niveau;NumeroCompte;NomCompte;Type;Etat` — `Niveau` = profondeur (0 = racine), `Type` = `actif | passif | produit | charge`, `Etat` = `ouvert | archive`. Les noms de comptes sortent tels que saisis, un nom qui commence par `=`, `+`, `-` ou `@` précédé d'une apostrophe. Un plan sans compte : l'en-tête seul.
+
+```sh
+curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" -OJ \
+     "https://kesh.example.ch/api/v1/accounts/export?format=csv&includeArchived=true"
 ```
 
 ### Les lignes d'une facture client — le type de ligne (`lineType`)

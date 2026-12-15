@@ -250,6 +250,21 @@ accounts-updated = Compte { $number } modifié
 accounts-archived = Compte { $number } archivé
 accounts-count = { $count } comptes
 accounts-show-archived = Afficher les comptes archivés
+# Story 100-1 — plan comptable imprimable (PDF) et exportable (CSV) ; les libellés accounts-pdf-* sont sans argument.
+accounts-print-pdf-button = Imprimer (PDF)
+accounts-export-csv-button = Exporter (CSV)
+accounts-print-include-archived = Inclure les comptes archivés dans l'impression
+accounts-export-error = Impossible d'exporter le plan comptable. Vérifiez votre connexion et réessayez.
+accounts-pdf-title = Plan comptable
+accounts-pdf-printed-on = Imprimé le
+accounts-pdf-filter-active = Comptes actifs seulement
+accounts-pdf-filter-with-archived = Comptes actifs et archivés
+accounts-pdf-col-number = Numéro
+accounts-pdf-col-name = Libellé
+accounts-pdf-col-type = Type
+accounts-pdf-archived-mark = (archivé)
+accounts-pdf-empty = Aucun compte.
+reports-filename-chart-of-accounts = plan-comptable
 # Story 14-3a — code review : libellés des dialogs et erreurs de rôle
 accounts-create-description = Ajoutez un compte au plan comptable.
 accounts-edit-title = Modifier le compte { $number }
@@ -1142,6 +1157,7 @@ credit-note-pdf-error-contact-missing = Le contact lié à l'avoir est introuvab
 
 # Commons
 common-loading = Chargement…
+common-actions = Actions
 common-previous = Précédent
 common-next = Suivant
 common-pagination = Pagination
@@ -1149,6 +1165,7 @@ common-pagination-range = { $from }–{ $to } sur { $total }
 common-cancel = Annuler
 common-back = Retour
 common-error = Erreur inattendue
+common-optional = (facultatif)
 
 invoice-pdf-error-not-found = Facture introuvable.
 invoice-pdf-error-generic = Erreur lors du téléchargement du PDF.
@@ -3688,6 +3705,7 @@ credit-notes-col-status = Statut
 credit-notes-col-total = Total HT
 # Story 90-1 (#1874) : la liste des avoirs et le pied du détail (valeurs de `invoice-detail-total-ttc`).
 credit-notes-col-total-ttc = Total TTC
+credit-notes-view-aria = Voir l’avoir { $ref }
 credit-notes-col-unit-price = Prix unitaire
 credit-notes-col-vat = TVA %
 credit-notes-confirm-body = Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?
@@ -3825,6 +3843,7 @@ payment-batches-col-date = Exécution
 payment-batches-col-id = Lot
 payment-batches-col-status = Statut
 payment-batches-col-total = Total
+payment-batches-view-aria = Voir le lot { $ref }
 payment-batches-confirm = Confirmer le lot
 payment-batches-confirm-hint = Une fois le virement exécuté dans votre e-banking, confirmez pour comptabiliser les règlements.
 payment-batches-confirm-title = Confirmer le règlement
@@ -3889,15 +3908,20 @@ projects-created = Compte analytique créé.
 projects-edit = Modifier
 projects-empty = Aucun compte analytique. Créez votre premier compte analytique pour commencer.
 projects-err-code = Le code du compte analytique est requis.
+projects-err-code-too-long = Le code du compte analytique dépasse 32 caractères.
+projects-err-dates = La date de début est postérieure à la date de fin.
 projects-err-name = Le nom du compte analytique est requis.
+projects-err-name-too-long = Le nom du compte analytique dépasse 150 caractères.
 projects-field-code = Code
-projects-field-description = Description (optionnel)
+projects-field-description = Description
 projects-field-end = Fin
 projects-field-name = Nom
-projects-field-parent = Compte analytique parent (optionnel)
+projects-field-parent = Compte analytique parent
 projects-field-start = Début
 projects-form-create = Nouveau compte analytique
 projects-form-edit = Modifier le compte analytique
+projects-help-code = 32 caractères au plus.
+projects-help-name = 150 caractères au plus.
 projects-load-error = Impossible de charger les comptes analytiques.
 projects-new = Nouveau compte analytique
 projects-parent-none = — Aucun (compte analytique racine)
@@ -5134,10 +5158,15 @@ common-link-new-tab = (s'ouvre dans un nouvel onglet)
 # statuts des transactions d'un relevé, champ de fichier de la restauration.
 common-close = Fermer
 common-notifications = Notifications
+# Story 98-7 (#1893) — mot lu par le lecteur d'écran avant le titre d'un message d'erreur.
+common-error-label = Erreur :
 bank-import-detail-status-pending = À rapprocher
 bank-import-detail-status-reconciled = Rapprochée
 admin-restore-choose-file = Choisir un fichier
 admin-restore-no-file = Aucun fichier choisi
+# Story 98-6 (#1978) — le champ de date à la forme suisse.
+date-input-placeholder = JJ.MM.AAAA
+common-err-date-format = Saisissez une date au format 04.12.2026.
 email-templates-type-label-colon = Type :
 email-templates-level-label-colon = Niveau :
 bank-accounts-labels-kind-colon = Type de compte :
