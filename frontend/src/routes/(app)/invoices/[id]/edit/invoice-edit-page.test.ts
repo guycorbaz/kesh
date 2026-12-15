@@ -1,8 +1,8 @@
 /**
  * Story 64-1 (#1758, D3) — la page `/invoices/[id]/edit` refuse d'entrée ce que
  * l'utilisateur ne peut pas enregistrer : une facture qui n'est plus un brouillon
- * (AC4) ; un brouillon, en Administrateur ou
- * en Comptable, garde son formulaire (AC5).
+ * (AC4) ; un brouillon garde son formulaire (AC5). La page ne lit pas le rôle :
+ * un seul test, sans paramétrage par rôle.
  *
  * Un rôle sans droit d'écriture n'arrive plus ici : `+page.ts` le renvoie à la liste
  * (101-2, #1986 ; `edit-page-guard.test.ts`).
