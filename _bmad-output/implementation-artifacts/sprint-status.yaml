@@ -1702,7 +1702,7 @@ development_status:
   106-1-demarrage-numeros-client-collision: drafted  # #2049 (P2) ; décision de Guy : démarrer en signalant
   106-2-designation-pdf-plusieurs-lignes: backlog  # #1363 (P2) ; reprend la fiche validée fix-1363-designation-pdf (origin/fix/1363-designation-pdf) ; changement de contrat annoncé ; les PDF figés gardent leurs octets
   106-3-modeles-email-restaurer-defaut-herite: ready-for-dev  # 2026-12-16 validation terminée (P1-P4, 0/0/0/2 en dernière passe) ; #2090 (P2) ; décision de Guy : bouton désactivé « reprend le modèle générique »
-  106-4-lots-paiement-au-dela-de-cent: backlog  # #906 (P3) ; même page que #2130 (Epic 105)
+  106-4-lots-paiement-au-dela-de-cent: drafted  # #906 (P3) ; même page que #2130 (Epic 105)
   106-5-comptes-analytiques-409-reboucle: drafted  # 2026-12-16 fiche rédigée ; #1369 (P3) ; recoupe l Epic 101 (page projects)
   106-6-date-refusee-message-lisible: backlog  # #950 (P3) ; api-client.ts et deux pages
   106-7-compte-bancaire-409-cloture-relecture: backlog  # #1820 (P3) ; même page que #2113 (Epic 105)
