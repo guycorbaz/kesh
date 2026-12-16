@@ -34,6 +34,10 @@ Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne.
     \item Le journal d'audit garde la création, la modification, l'archivage et la réactivation d'un compte (\S\ref{sec:tracabilite}). % R007
     \item Le bouton \emph{Nouveau compte analytique}, marqué d'un «~+~», est à droite du titre de l'écran, sur la même ligne. % R052
     \item Quand la liste est vide, l'écran le dit dans un cadre à bord pointillé et vous invite à créer un compte. Les comptes archivés n'y figurent que si vous cochez \emph{Afficher les comptes analytiques archivés}. % R053
+    \item La règle écrite pour la société (\S\ref{sec:conflit-societe}) vaut aussi pour la modification d'un compte analytique~: si quelqu'un l'a modifié entre-temps, Kesh relit le compte, montre ce qui a changé et attend votre clic. Il compare le code, le nom, la description, le compte parent, le début et la fin. Le parent se lit par son code et son nom, le compte relu s'obtient même archivé entre-temps et même quand \emph{Afficher les comptes analytiques archivés} est décoché. Un parent relu qui n'est plus proposé se lit «~(compte introuvable)~», un parent vide «~Aucun (compte analytique racine)~», les dates comme à l'écran. Si le compte ne peut pas être relu, l'avis demande de recharger la page et votre saisie reste. Si seul l'archivage a changé, l'avis dit que le compte a été relu et l'enregistrement suivant passe. Une seconde modification faite pendant la relecture rend un nouveau refus, jugé contre les valeurs relues. % R070
+    \item Le code déjà pris et les dates incohérentes (refus ci-dessous) gardent leur message, sans relecture. % R071
+    \item Si le parent relu a été archivé entre-temps, il n'est plus proposé et l'enregistrement rend le refus «~parent archivé~» (§\ref{sec:analytique-sous-comptes}). % R072
+    \item Pendant un enregistrement, un archivage ou un désarchivage, relecture comprise, les autres contrôles de l'écran (\emph{Enregistrer}, \emph{Annuler}, \emph{Nouveau compte analytique}, \emph{Modifier}, \emph{Archiver}, \emph{Désarchiver} et la case \emph{Afficher les comptes analytiques archivés}) sont inactifs~: ils se réactivent à la fin, que l'opération ait réussi ou été refusée. % R073
 \end{itemize}
 
 \begin{keshrefus}
@@ -97,6 +101,7 @@ Pour reprendre un compte archivé, cochez \emph{Afficher les comptes analytiques
     \item Les rapports ne proposent pas non plus un compte archivé. Désarchivez-le pour lire le sien.
     \item Ce qui est enregistré garde son compte archivé. Une écriture qui le porte se modifie sans le perdre. % R017
     \item L'archivage n'empêche ni l'avoir ni le règlement d'une facture qui porte ce compte (\S\ref{sec:analytique-imputer}).
+    \item Un conflit de version à l'archivage ou au désarchivage relit la liste~: le message reste affiché et le clic suivant part avec la version relue. % R071
     \item Un sous-compte archivé reste compté dans le rapport de son compte parent.
     \item Un brouillon de facture garde aussi son compte archivé. Le formulaire le marque «~Compte analytique archivé~» pour un client, «~(archivé)~» pour un fournisseur. % R049
 \end{itemize}
