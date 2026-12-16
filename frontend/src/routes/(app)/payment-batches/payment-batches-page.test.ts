@@ -9,6 +9,7 @@ import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accoun
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/payment-batches') } }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	// Story 96-9 (#1879) : le repli s'interpole (`{ $batch }`), comme le vrai `i18nMsg`.
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
