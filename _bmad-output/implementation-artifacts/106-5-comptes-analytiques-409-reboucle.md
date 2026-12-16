@@ -1,6 +1,6 @@
 # Story 106-5 : Comptes analytiques — un conflit de version est relu et montré, le second clic ne reboucle plus (#1369)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche rédigée le 2026-12-16 (Opus 5.5) avec `bmad-create-story`, depuis `epic/106-corrections-bugs` (partie de `origin/main` à `9d8340f3d`). Epic : `planning-artifacts/epic-106-corrections-bugs.md`. Clé `sprint-status.yaml` : `106-5-comptes-analytiques-409-reboucle`. Toutes les lignes citées sont lues dans ce worktree. Aucun code écrit. Validation adversariale à suivre, par un autre agent. -->
 
@@ -161,3 +161,27 @@ Pas de recoupement avec l'Epic 105, ni avec la PR #1997 (aucun fichier de `setti
 - 2026-12-16 — Annotation de l'entrée Validation B2-P2 : sa mention « M13 équivalente » était fausse (Svelte 5 délègue le clic d'un bouton `disabled`, `events.js:271-278` ; M13 est tuée par `fireEvent.click` sur `project-archive`), voir B2-P3.
 - 2026-12-16 — Validation B2-P3 (Haiku, ciblée) : 0/1/0/2 (rapport `kesh-gate-logs/e106/106-5-validation-B2-P3.md`). Remédiation, prémisse relue au code (`svelte/src/internal/client/dom/elements/events.js:271-278`) : **HIGH-1** vraie -> D10, AC14, T6 (clic sur `project-archive` seul ; `project-edit` lu, non cliqué, `openEdit` sans garde), M13 tuable, règle T0. **LOW-1** vraie -> T6 dit que la tâche 4 pose les `data-testid`. **LOW-2** sans finding. Aucun faux positif. `sitesTotal` inchangé ; statut `drafted`.
 - 2026-12-16 : **Validation B2-P4 (Sonnet, ciblée sur e0d520626) : 0/0/0/2.** Corrigés par l'orchestrateur sans passe de plus (texte seul, contrôle par grep) : LOW-1, la phrase de T6 sur le clic d'un bouton désactivé s'accorde avec T0 et M13 (et la phrase jumelle de D10) ; LOW-2, prémisse vérifiée au code : `frontend/src/lib/components/ui/button/button.svelte:80-85` rend un `<button>` natif qui reçoit `{disabled}` et `{...restProps}` (dont `onclick`) quand `href` est absent. **Validation terminée** : boucle B2 ouverte par la décision de Guy du 2026-12-16 — B2-P1 (Opus) 0/0/2/6, B2-P2 (Sonnet) 0/0/3/6, B2-P3 (Haiku, ciblée) 0/1/0/2, B2-P4 (Sonnet, ciblée) 0/0/0/2. Status : ready-for-dev.
+
+## Dev Agent Record
+
+### Étape 0 (2026-12-16)
+- `git merge --no-ff origin/epic/106-corrections-bugs` : « Déjà à jour », aucun conflit. Lignes citées relues contre l'arbre : `+page.svelte` (309 lignes) conforme à la fiche (`submit` l. 97-133, `toggleArchive` l. 135-153, boutons sans `data-testid` hors `project-new`/`project-submit`/`project-code`/`project-name`) ; `projects.api.ts` sans `getProject` ; `company-conflict.ts` et `CompanyConflictNotice.svelte` conformes. Aucune prémisse fausse.
+
+### Ce qui a tourné
+- **Tests rouges d'abord** (commit `d0af2b06b`, journal `kesh-gate-logs/s106-5/rouge.log`) : `projects.api.test.ts` (`getProject is not a function`), `project-conflict.test.ts` (module absent), `projects-page.test.ts` : 21 rouges sur 27 (seul AC11 passait déjà, par construction).
+- **Code** : `getProject` ; `features/projects/project-conflict.ts` (champs, `projectConflictValues`, `projectConflictDisplay`, `projectEditSourceOf`) ; page : `formBase`, `editConflict`, `resolveEditConflict`, `load(silent)`, `submitting` sur tous les boutons et sur `toggleArchive`, `data-testid` `project-filter-archived`, `project-cancel`, `project-edit`, `project-archive`, `project-description`, `project-parent`. Les lignes sous les champs sont des `CompanyConflictNotice` avec `field` ; l'avis de bloc est écrit en ligne.
+- **Vitest ciblé** (`settings/projects`, `features/projects`, `i18n-keys`, `e2e-selecteurs-traduits`) : vert, 63 tests. `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : PASS. `npm run test:unit` complet : première passe : 2 rouges dans `i18n-libelle-en-dur.test.ts` (`projectConflictDisplay` nouvelle candidate `*Display`, 192 → 193, `conforme` 170 → 171, constantes mises à jour) ; passe finale après correction : **431 fichiers, 7586 tests verts** (`kesh-gate-logs/s106-5/unit2.log`).
+- **Mutations** (`kesh-gate-logs/s106-5/mutations.log`, script `mutate.py`, fichier restauré et `touch` après chacune) : M1 à M8, M9a à M9e (plus les variantes sous-compte de M9d et M9e), M10 à M16 : **toutes rouges**, aucune survivante. M6 jouée en M6a (description non rognée) et M6b (`parentId` non décimal). Tests nommés : M1 T1/AC1 ; M2 AC8 (409 RESOURCE_CONFLICT) ; M3 AC1 et AC9 ; M4 T1/AC1 ; M5 AC7 ; M6 `project-conflict.test.ts` ; M7 AC3 ; M8 AC10 ; M9 « AC14 — tous les boutons… » ; M10 le même ; M11 « AC14 — Entrée… » ; M12 « AC14 — archivage… » ; M13 « AC14 — tous… » ; M14 AC4 ; M15 AC6 ; M16 AC11.
+- **E2E (T5)** : `tests/e2e/projects-conflict.spec.ts` (conflit réel, aucun `page.route`) vert, ainsi que `projects.spec.ts`, contre un backend compilé depuis ce worktree (port 3105, base `kesh_s106_5`, `KESH_COOKIE_SECURE=false`, `LANG=fr_CH.UTF-8`), arrêté ensuite par son PID. Pas de suite complète (à l'orchestrateur).
+- **Recette visuelle** : `kesh-gate-logs/s106-5/avant-apres.html` et cinq captures (champs repris, champ modifié, `unchanged`, relecture impossible, `already-saved`).
+- Gate complet (`test-fast.sh`, `gate-ci.sh`, build, E2E complet) : **non lancé**, à l'orchestrateur.
+
+### Écarts à la fiche
+- `sitesTotal` : **4327 → 4334** (+7 : les six clés `projects-conflict-*`, plus un second site d'appel de `projects-parent-none` dans `resolveEditConflict`), relevé par la garde (`expected 4334 to be 4327`). À recompter à la fusion avec la 106-4 et l'Epic 101.
+- Clé `already-saved` non partagée avec `bank-accounts-conflict-already-saved` (propriété d'un autre écran) : clé propre, six clés au total comme prévu.
+- Manuel : R070 à R073 écrites dans `comptabilite-analytique.tex` (R070, R071, R072, R073 au § « Créer » ; une ligne R071 au § « Archiver » pour l'archivage). R060 de l'Epic 101 absente de cette branche : à réécrire à l'intégration (voir fiche).
+- Le test de T6 sur « Modifier » ne clique pas `project-edit` (conforme) ; les tests de page utilisent `getAllByTestId('project-archive')[0]`.
+- Les points D8 (a) à (d) et le recoupement avec l'Epic 101 (dates reprises dans `DateInput`, formateur de date de l'avis) sont **laissés à l'intégration**, comme la fiche le dit.
+
+## Change Log (développement)
+- 2026-12-16 — Développement (Opus 5.5) : étape 0 sans écart, tests rouges, code, 23 mutations rouges, manuel, E2E, captures. Statut `review`.
