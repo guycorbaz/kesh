@@ -19,6 +19,15 @@ export async function listProjects(includeArchived = false): Promise<ProjectResp
 	return apiClient.get<ProjectResponse[]>(url);
 }
 
+/**
+ * Lit un projet par son identifiant (tous rôles), archivé ou non. Story 106-5 (#1369) : la
+ * relecture après un conflit de version passe par là, et non par la liste, qui ne rend pas un
+ * compte archivé entre-temps quand le filtre « archivés » est décoché.
+ */
+export async function getProject(id: number): Promise<ProjectResponse> {
+	return apiClient.get<ProjectResponse>(`${BASE}/${id}`);
+}
+
 /** Crée un projet (Comptable+). */
 export async function createProject(payload: NewProjectPayload): Promise<ProjectResponse> {
 	return apiClient.post<ProjectResponse>(BASE, payload);

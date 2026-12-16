@@ -115,7 +115,8 @@ function deferred<T = unknown>() {
 	return { promise, resolve, reject };
 }
 
-type Q = ReturnType<typeof render>;
+type Q = Awaited<ReturnType<typeof renderPage>>;
+const renderPage = () => render(Page);
 
 /** Rend la page avec la liste donnée et ouvre la modification de la ligne `index` de `project-edit`. */
 async function openEdit(list: unknown[], index = 0): Promise<Q> {
