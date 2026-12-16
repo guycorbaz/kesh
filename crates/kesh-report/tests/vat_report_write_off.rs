@@ -321,18 +321,33 @@ async fn a_cancelled_write_off_disappears(pool: MySqlPool) {
 async fn s631_ac3_a_cancelled_discount_is_reversed_in_its_own_period(pool: MySqlPool) {
     let seeded = company(&pool).await;
     let contact = seed_contact(&pool, &seeded).await;
-    let inv = create_validated_invoice(&pool, &seeded, contact, ymd(2026, 3, 1), &LINES).await;
-    let sid = write_off(&pool, &seeded, inv, Nature::Discount, ymd(2026, 3, 10)).await;
+    // Story 107-1 (#1125) : le trimestre du solde est celui qui précède le
+    // trimestre du jour du test (l'annulation, datée du jour, tombe donc hors de
+    // lui) ; facture au premier jour, escompte au dixième.
+    let jour = crate::jour::aujourd_hui_test();
+    let debut_trimestre_du_jour = {
+        let mois = (chrono::Datelike::month(&jour) - 1) / 3 * 3 + 1;
+        ymd(chrono::Datelike::year(&jour), mois, 1)
+    };
+    let fin_q = debut_trimestre_du_jour - chrono::Duration::days(1);
+    let debut_q = {
+        let mois = (chrono::Datelike::month(&fin_q) - 1) / 3 * 3 + 1;
+        ymd(chrono::Datelike::year(&fin_q), mois, 1)
+    };
+    let inv = create_validated_invoice(&pool, &seeded, contact, debut_q, &LINES).await;
+    let sid = write_off(
+        &pool,
+        &seeded,
+        inv,
+        Nature::Discount,
+        debut_q + chrono::Duration::days(9),
+    )
+    .await;
     let q1 = ReportPeriod {
         fiscal_year_id: seeded.fiscal_year_id,
-        start_date: ymd(2026, 1, 1),
-        end_date: ymd(2026, 3, 31),
+        start_date: debut_q,
+        end_date: fin_q,
     };
-    let jour_du_poste = crate::jour::aujourd_hui_test();
-    assert!(
-        jour_du_poste > q1.end_date,
-        "montage : le jour ({jour_du_poste}) est hors du trimestre du solde"
-    );
     invoice_settlements_write::cancel_settlement(
         &pool,
         kesh_db::entities::audit_log::Acteur::utilisateur(seeded.admin_user_id),

@@ -1671,10 +1671,6 @@ async fn cancelled_invoice_returns_to_draft(pool: MySqlPool) {
     )
     .await;
     let veille = aujourdhui().pred_opt().unwrap();
-    assert!(
-        veille >= date,
-        "montage : l'achat précède la veille de l'annulation"
-    );
     let effet_achat = effet(&pool, a.achat).await;
     assert_eq!(
         effet_achat.len(),
@@ -1813,7 +1809,6 @@ async fn cancelled_invoice_returns_to_draft_legacy_reversal_dated_today(pool: My
     .await;
     datee_du_jour_comme_avant_la_v0210(&pool, &seeded, a).await;
     let veille = aujourdhui().pred_opt().unwrap();
-    assert!(veille >= date, "montage : l'achat précède la veille");
     let effet_achat = effet(&pool, a.achat).await;
     assert_eq!(effet_achat.len(), 3, "montage : {effet_achat:?}");
     let mut avant = Vec::new();

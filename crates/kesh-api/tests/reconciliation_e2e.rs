@@ -4407,29 +4407,37 @@ async fn ensure_fiscal_year_today(pool: &MySqlPool, company_id: i64) {
     // Story 35-5a0 (D4, revue P2) : le jour de l'horloge de test, celle du serveur
     // (`new_for_tests`) qui date la contre-passation.
     let today = crate::common::jour::aujourd_hui_test();
+    ensure_fiscal_year_covering(pool, company_id, today).await;
+}
+
+/// Un exercice qui couvre `date` (Story 107-1, #1125) : celui qui existe, sinon
+/// l'année civile de `date`. Rend son identifiant.
+async fn ensure_fiscal_year_covering(pool: &MySqlPool, company_id: i64, date: NaiveDate) -> i64 {
     let covered: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM fiscal_years WHERE company_id = ? AND start_date <= ? AND end_date >= ?",
     )
     .bind(company_id)
-    .bind(today)
-    .bind(today)
+    .bind(date)
+    .bind(date)
     .fetch_optional(pool)
     .await
     .unwrap();
-    if covered.is_none() {
-        let year = chrono::Datelike::year(&today);
-        sqlx::query(
-            "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status, \
-             created_at, updated_at) VALUES (?, ?, ?, ?, 'Open', NOW(3), NOW(3))",
-        )
-        .bind(company_id)
-        .bind(format!("FY {year} jour c{company_id}"))
-        .bind(NaiveDate::from_ymd_opt(year, 1, 1).unwrap())
-        .bind(NaiveDate::from_ymd_opt(year, 12, 31).unwrap())
-        .execute(pool)
-        .await
-        .unwrap();
+    if let Some(id) = covered {
+        return id;
     }
+    let year = chrono::Datelike::year(&date);
+    sqlx::query(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status, \
+         created_at, updated_at) VALUES (?, ?, ?, ?, 'Open', NOW(3), NOW(3))",
+    )
+    .bind(company_id)
+    .bind(format!("FY {year} jour c{company_id}"))
+    .bind(NaiveDate::from_ymd_opt(year, 1, 1).unwrap())
+    .bind(NaiveDate::from_ymd_opt(year, 12, 31).unwrap())
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
 }
 
 async fn cancel_reco(app: &TestApp, jwt: &str, tx_id: i64) -> (u16, Value) {
@@ -7525,10 +7533,15 @@ async fn accept_split_bank_ledger_counterparty_precedes_not_postable(pool: MySql
 async fn unreconcile_of_a_closed_lettering_is_refused_in_its_family(pool: MySqlPool) {
     let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
     ensure_fiscal_year_today(&pool, ctx.company_id).await;
-    let app = spawn_app(pool.clone()).await;
     // Story 107-1 (#1125) : la facture précède le paiement, et la borne (= le
-    // paiement) reste antérieure au jour du test ; les deux dates le suivent.
+    // paiement) reste antérieure au jour du test ; les deux dates le suivent, et
+    // leurs exercices existent même en janvier (jour - 55 tombe en N-1).
     let paid_on = crate::common::jour::jours_avant(30);
+    ensure_fiscal_year_covering(&pool, ctx.company_id, paid_on).await;
+    let fy_facture =
+        ensure_fiscal_year_covering(&pool, ctx.company_id, crate::common::jour::jours_avant(55))
+            .await;
+    let app = spawn_app(pool.clone()).await;
     let (inv_id, tx_id) = reconciled_invoice(
         &pool,
         &app,
@@ -7548,12 +7561,16 @@ async fn unreconcile_of_a_closed_lettering_is_refused_in_its_family(pool: MySqlP
     // `reconciled_invoice` pose l'écriture de vente (`insert_fake_journal_entry`) au
     // 2026-05-01 : sous un jour de test antérieur, elle serait postérieure à la
     // borne (= le paiement) et resterait en période ouverte. Sa date suit la facture.
-    sqlx::query("UPDATE journal_entries SET entry_date = ? WHERE id = ?")
-        .bind(crate::common::jour::jours_avant(55))
-        .bind(vente)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE journal_entries SET entry_date = ?, fiscal_year_id = ?, entry_number = 900 \
+         WHERE id = ?",
+    )
+    .bind(crate::common::jour::jours_avant(55))
+    .bind(fy_facture)
+    .bind(vente)
+    .execute(&pool)
+    .await
+    .unwrap();
     let cle = document_group::poser_groupe_document(
         &pool,
         ctx.receivable_account_id,

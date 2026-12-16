@@ -2053,7 +2053,7 @@ async fn settlement_cancel_blocked_by_closed_lettering(pool: MySqlPool) {
         &pool,
         admin_id,
         company_id,
-        crate::common::jour::jours_avant(20),
+        crate::common::jour::jours_avant(30),
         crate::common::jour::aujourd_hui_test(),
     )
     .await

@@ -2038,10 +2038,6 @@ async fn full_import_letters_a_reopened_historical_piece(pool: MySqlPool) {
     erase_marks(&pool).await;
     let borne = crate::common::jour::jours_avant(20);
     // Story 35-5a0 (D4, revue P2) : le jour que reçoivent `lock_books` / `unlock_books`.
-    assert!(
-        borne < crate::common::jour::aujourd_hui_test(),
-        "montage : borne passée"
-    );
     companies::lock_books(
         &pool,
         biz.ctx.user_id,
@@ -2312,10 +2308,6 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
     // aujourd'hui — les deux conditions que `lock_books` impose.
     // Story 107-1 (#1125) : la borne et la facture suivent le jour du test.
     let borne = crate::common::jour::jours_avant(20);
-    assert!(
-        borne < crate::common::jour::aujourd_hui_test(),
-        "le test suppose une borne passée"
-    );
     sqlx::query("UPDATE companies SET books_locked_through = ? WHERE id = ?")
         .bind(borne)
         .bind(biz.ctx.company_id)

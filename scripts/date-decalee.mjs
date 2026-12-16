@@ -8,21 +8,22 @@
 //
 // Limites : un test qui arrête lui-même l'horloge (`vi.useFakeTimers()`, `vi.setSystemTime`,
 // `pinClock`) la remplace et ne dépend pas de ce décalage ; seule `Date` est décalée, ni
-// `performance.now()` ni le fuseau. Vitest ne lit pas KESH_TEST_INSTANT (variable des tests Rust).
+// `performance.now()` ni le fuseau ; `Date()` sans `new` rend la chaîne de l'heure réelle, non décalée. Vitest ne lit pas KESH_TEST_INSTANT (variable des tests Rust).
 // Recette annuelle : docs/testing.md § « Les tests dans une autre année ».
 const cible = process.env.KESH_TEST_INSTANT_JS;
 if (cible) {
   const RealDate = Date;
   const decalage = RealDate.parse(cible) - RealDate.now();
   if (Number.isNaN(decalage)) throw new Error(`KESH_TEST_INSTANT_JS invalide : ${cible}`);
-  class DateDecalee extends RealDate {
-    constructor(...args) {
-      if (args.length === 0) super(RealDate.now() + decalage);
-      else super(...args);
-    }
-    static now() {
-      return RealDate.now() + decalage;
-    }
-  }
-  globalThis.Date = DateDecalee;
+  // Un Proxy plutôt qu'une classe : `Date()` sans `new` reste un appel valide (il rend la chaîne
+  // de l'heure réelle, voir Limites), et `instanceof Date` tient.
+  globalThis.Date = new Proxy(RealDate, {
+    construct(cible, args, nouveau) {
+      return Reflect.construct(cible, args.length === 0 ? [RealDate.now() + decalage] : args, nouveau);
+    },
+    get(cible, propriete) {
+      if (propriete === 'now') return () => RealDate.now() + decalage;
+      return Reflect.get(cible, propriete, cible);
+    },
+  });
 }
