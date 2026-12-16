@@ -869,8 +869,9 @@ fn designation_insecable_au_pied_de_la_page() {
 }
 
 /// 106-2 (revue P1, L-1) — un bloc d'**une rangée de plus** que la place restante au pied de la
-/// page 1 (24 prestations : la prochaine rangée part à 39 mm, le plancher est à 27 mm, donc
-/// 39, 34 et 29 mm tiennent, 24 mm non) passe **entier** en page 2. Un plan qui sous-compte
+/// page 1 (24 prestations ; ordre de grandeur, non recalculé : la prochaine rangée part vers 39 mm,
+/// le plancher vers 27 mm, trois rangées tiennent, la quatrième non) passe **entier** en page 2 ;
+/// le test ne dépend pas de ces valeurs, il le vérifie par le dessin. Un plan qui sous-compte
 /// d'une rangée (mutation M6) dessinerait la quatrième sous le plancher : seul
 /// `verifier_les_planchers` le voit, car les tests de décompte ne regardent pas le dessin.
 #[test]
