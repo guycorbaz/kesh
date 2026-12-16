@@ -310,8 +310,9 @@ async fn a_cancelled_write_off_disappears(pool: MySqlPool) {
 }
 
 /// Story 63-1 (#1752, AC-3, P8) — **le décompte et le grand livre concordent
-/// dans la période du solde** : un escompte du 10 mars 2026 annulé (le jour du
-/// poste, hors du premier trimestre) — le décompte du trimestre ne retient plus
+/// dans la période du solde** : un escompte du dixième jour du
+/// trimestre qui précède celui du jour, annulé le jour du test (hors de ce
+/// trimestre) — le décompte du trimestre ne retient plus
 /// le solde (il part des pièces) et, au grand livre, le compte de TVA due du
 /// trimestre, lu **par date d'écriture**, dit la même TVA nette : l'inverse est
 /// datée du solde, dans le trimestre. Datée du jour, elle tombait hors du
