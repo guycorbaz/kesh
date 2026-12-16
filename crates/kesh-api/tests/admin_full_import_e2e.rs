@@ -2142,6 +2142,63 @@ async fn full_import_refuses_client_number_collision_400(pool: MySqlPool) {
     assert_eq!((remaining, filled), (2, 0), "état précédent préservé");
 }
 
+/// Story 106-1 (#2133, AC8) — un contact **archivé** dont la forme normalisée
+/// dépasse 50 caractères ne fait plus refuser la sauvegarde : l'import répond
+/// 200, la fiche saine est remplie, la canonique de l'archivé n'est pas écrite,
+/// et le démarrage suivant (`remplir_numeros_client`) ne signale rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_accepts_an_archived_overlong_client_number(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "cn_archive_long").await;
+
+    let ligatures = "\u{FB01}".repeat(50);
+    for (name, number, active) in [
+        ("Archivé long", ligatures.as_str(), false),
+        ("Actif sain", "CLI-ARCH-1", true),
+    ] {
+        sqlx::query(
+            "INSERT INTO contacts (company_id, contact_type, name, is_client, active, client_number) \
+             VALUES (?, 'Personne', ?, TRUE, ?, ?)",
+        )
+        .bind(ctx.company_id)
+        .bind(name)
+        .bind(active)
+        .bind(number)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let resp = post_import(&app, &ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "l'archivé trop long ne refuse plus");
+
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT name, CAST(client_number_canonical AS CHAR) FROM contacts \
+         WHERE name IN ('Archivé long', 'Actif sain') ORDER BY name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("Actif sain".to_string(), Some("cli-arch-1".to_string())),
+            ("Archivé long".to_string(), None),
+        ],
+        "actif rempli, canonique de l'archivé non écrite"
+    );
+
+    let rapport = kesh_api::demarrage::remplir_numeros_client(&pool)
+        .await
+        .expect("démarrage sur la base restaurée");
+    assert!(
+        rapport.est_vide(),
+        "le démarrage suivant ne signale rien : {}",
+        rapport.rapport()
+    );
+}
+
 /// Story 24-4c (#380) — **la restauration qui fait RECULER le verrou de période
 /// laisse une trace, et cette trace porte l'ANCIENNE valeur.**
 ///

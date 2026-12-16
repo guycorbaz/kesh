@@ -442,7 +442,11 @@ async fn tolerant_skips_a_unique_violation_and_returns_ok(pool: MySqlPool) {
         .await
         .expect("une 1062 ne remonte pas");
     assert_eq!(out.written, 0);
-    assert_eq!(canonical_of(&pool, sane).await, None, "fiche laissée telle quelle");
+    assert_eq!(
+        canonical_of(&pool, sane).await,
+        None,
+        "fiche laissée telle quelle"
+    );
 }
 
 /// AC11 (première moitié) — toute autre erreur SQL remonte en `Err`.
