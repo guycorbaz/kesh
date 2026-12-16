@@ -6,7 +6,18 @@
 
 ## Décision du Project Lead (2026-12-16)
 
-Guy retient trois issues : **#1125** (KF-060, tests à dates fixes de 2026 ; échéance dure : le 2027-01-01), **#1891** (Débit et Crédit sans nom accessible) et **#1892** (montant invalide signalé par la seule couleur). **Ajout de l'orchestrateur** : **#1909** (guide de démarrage rapide : affirmations de conformité sans preuve), au titre de la règle « une promesse fausse dans la documentation se corrige vite » (décision de Guy du 2026-12-05) ; Guy le confirme ou le retire.
+Guy retient trois issues : **#1125** (KF-060, tests à dates fixes de 2026 ; échéance dure : le 2027-01-01), **#1891** (Débit et Crédit sans nom accessible) et **#1892** (montant invalide signalé par la seule couleur). **Ajout de l'orchestrateur** : **#1909** (guide de démarrage rapide : affirmations de conformité sans preuve), au titre de la règle « une promesse fausse dans la documentation se corrige vite » (décision de Guy du 2026-12-05) ; **Guy l'a confirmée le 2026-12-16** (voir ci-dessous).
+
+## Décisions de Guy (2026-12-16)
+
+Guy a accepté les six recommandations de la première version de ce kickoff :
+
+- **Q1 — Pas de story de solde** : plafond de solde **0** ; la dette que les trois stories feront naître va, en issues, à l'epic de nettoyage suivant (v0.27.1).
+- **Q2 — La campagne « 2027 » se rejoue une fois sur l'arbre intégré** de la branche de release, comme gate de la release (instants `2027-01-04T10:00:00Z` et `2026-12-31T23:30:00Z`) ; la 107-1 livre la recette et les onze corrections ; les rouges neufs vus à l'intégration se corrigent dans la branche de release.
+- **Q3 — #1909 : retirer les phrases sans preuve et garder le guide.** (Le contenu pratique du guide n'est pas pour autant tenu pour exact : la 107-3 relit chaque phrase, menus et libellés compris.)
+- **Q4 — #1891 et #1892 en une seule story (107-2)**, par dérogation à « une issue par story » : voir *Dérogation* ci-dessous.
+- **Q5 — Pas de garde statique contre le retour des dates fixes** ; la recette annuelle de `docs/testing.md` reste le filet.
+- **#1909 est confirmée dans l'epic.**
 
 ## But
 
@@ -16,16 +27,20 @@ Solder ce que la 0.27.0 laisse de plus pressant dans le registre « sans risque 
 
 | Story | Issue | Nature | Taille | Modules (production) |
 |---|---|---|---|---|
-| **107-1-tests-dates-2027** | **#1125** (`known-failure`, P3, échéance 2027-01-01) | tests, sans risque. **Reprend la fiche validée `73-2a-tests-dates-2027`** (sortie de l'Epic 73 le 2026-12-02), rejouée contre `main` ; la prémisse de l'issue est **en grande partie réfutée** : les sites qu'elle cite sont corrigés depuis la 0.18.0, restent **onze** tests rouges sous un instant **antérieur** et la **campagne sous 2027**, jamais rejouée depuis le 2026-11-16 | M (campagne : deux heures de gates) | **aucun** (tests, `scripts/date-decalee.mjs`, `docs/testing.md`) |
+| **107-1-tests-dates-2027** | **#1125** (`known-failure`, P3, échéance 2027-01-01) | tests, sans risque. **Reprend la fiche `73-2a-tests-dates-2027`** (sortie de l'Epic 73 le 2026-12-02 ; **validée P1 à P4 seulement : la P4 a rendu deux MEDIUM et déclaré un recyclage, la P5 n'a jamais été jouée** ; la 107-1 n'en hérite aucune validation et a sa propre boucle), rejouée contre `main` ; la prémisse de l'issue est **en grande partie réfutée** : les sites qu'elle cite sont corrigés depuis la 0.18.0, restent **onze** tests rouges sous un instant **antérieur** et la **campagne sous 2027**, jamais rejouée depuis le 2026-11-16 | M (campagne : deux heures de gates) | **aucun** (tests, `scripts/date-decalee.mjs`, `docs/testing.md`) |
 | **107-2-saisie-ecriture-accessibilite** | **#1891** et **#1892** (`bug`, P3 chacune) | accessibilité du même formulaire, mêmes lignes ; **une seule story, pas de scission** (voir *Découpage*) | S | `frontend/src/lib/features/journal-entries` (un domaine), `kesh-i18n` |
 | **107-3-guide-demarrage-promesses** | **#1909** (`documentation`, P3) | texte seul : retirer ou prouver chaque promesse de `docs/user-guide/fr/getting-started.md` | S | **aucun** (un fichier Markdown) |
 
-**Trois stories ; pas de story de solde.** *Proposition au Project Lead* : plafond de solde **0** ; la dette que les trois stories feront naître va à l'epic de nettoyage suivant (v0.27.1), en issues (« on trace toujours »). *Motif* : l'epic doit sortir avant la coupure du samedi 19 à midi, et trois stories de taille S à M n'en font pas assez pour justifier une quatrième.
+**Trois stories ; pas de story de solde** (décision de Guy du 2026-12-16, Q1) : plafond de solde **0** ; la dette que les trois stories feront naître va à l'epic de nettoyage suivant (v0.27.1), en issues (« on trace toujours »). *Motif* : l'epic doit sortir avant la coupure du samedi 19 à midi, et trois stories de taille S à M n'en font pas assez pour justifier une quatrième.
 
 ### Découpage, selon « Deux traitements selon la nature du défaut »
 
 - **107-1** : issue sans risque (tests), seule dans sa story à cause de son volume (campagne) et de son échéance, non d'un risque.
-- **107-2** : #1891 et #1892 sont deux défauts de **comportement** (accessibilité) au sens strict ; la règle les voudrait en deux stories. Mais ils tiennent **aux mêmes lignes** (`JournalEntryForm.svelte:1103-1128`, les deux `<Input>` Débit et Crédit), au même test neuf et à la même passe de recette ; deux stories se recouvriraient ligne pour ligne et la seconde ferait réviser ce que la première vient de poser. **La seule différence visible de #1892 est l'alignement du champ en erreur** (il perd `tabular-nums text-right` aujourd'hui, `:1115`, `:1127`) : cosmétique, sans règle métier, sans effet sur les données. **Je ne propose donc pas de scinder** ; si Guy préfère la règle à la lettre, la coupe est nette : 107-2a = #1891 (noms et `scope`), 107-2b = #1892 (`aria-invalid`, `aria-describedby`, alignement).
+- **107-2** : #1891 et #1892 sont deux défauts de **comportement** (accessibilité) au sens strict ; la règle les voudrait en deux stories (dérogation ci-dessous). Mais ils tiennent **aux mêmes lignes** (`JournalEntryForm.svelte:1103-1128`, les deux `<Input>` Débit et Crédit), au même test neuf et à la même passe de recette ; deux stories se recouvriraient ligne pour ligne et la seconde ferait réviser ce que la première vient de poser. **La seule différence visible de #1892 est l'alignement du champ en erreur** (il perd `tabular-nums text-right` aujourd'hui, `:1115`, `:1127`) : cosmétique, sans règle métier, sans effet sur les données. **Guy a décidé le 2026-12-16 de ne pas scinder** (Q4).
+
+#### Dérogation à « une issue par story » (107-2)
+
+*Raison* : les deux issues tiennent aux mêmes lignes, au même test neuf et à la même recette visuelle ; deux stories se recouvriraient ligne pour ligne. *Décision* : Guy, 2026-12-16. *Coupe de réserve, écrite* : 107-2a = #1891 (noms et `scope`), 107-2b = #1892 (`aria-invalid`, `aria-describedby`, alignement), la 107-2b après la 107-2a ; elle se prend si la validation de la fiche recycle ses défauts.
 - **107-3** : issue sans risque, texte seul.
 
 ### Prémisses vérifiées au code (lecture seule, `main` à `9d8340f3d`)
@@ -50,10 +65,10 @@ Méthode : `git fetch`, puis `git diff origin/main...origin/<branche> --name-onl
 
 | Branche | Fichiers communs | Story | Observation |
 |---|---|---|---|
-| **Epics 101 et 105** (105 contient 101) | `admin_full_import_e2e.rs`, `invoice_echeancier_e2e.rs`, `services_rollout.rs`, `docs/testing.md` | 107-1 | **recoupement réel** : l'Epic 101 modifie trois des fichiers de test à corriger et ajoute **42 fichiers de test** que la campagne sous 2027 doit voir ; ses tests ne sont pas dans `main`. Le second arrivé résout ; **la campagne se rejoue sur l'arbre intégré** (Q2) |
-| **PR #1997** (Beat, `origin/pr-1997`) | `JournalEntryForm.svelte` (une vingtaine de blocs, dont les lignes d'écriture : `withUid`, `debit`/`credit` : `+3 -1` aux lignes de montants), `ecritures-comptables.tex`, `docs/testing.md`, `admin_full_import_e2e.rs`, `project_reports_e2e.rs`, `reconciliation_e2e.rs`, `services_rollout.rs`, catalogues i18n, `i18n-keys.test.ts` ; ajoute **128 fichiers de test** | 107-1, 107-2 | **recoupement réel sur `JournalEntryForm.svelte`**, le fichier même de la 107-2 : conflit de texte probable aux lignes des `<Input>` montant ; **la 107-2 relit la branche de release avant de poser son patch** et le second arrivé résout. Les 128 tests neufs sont, eux aussi, à voir par la campagne sur l'arbre intégré |
+| **Epics 101 et 105** (105 contient 101) | `admin_full_import_e2e.rs`, `invoice_echeancier_e2e.rs`, `services_rollout.rs`, `docs/testing.md` ; **aussi** `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex` (hunk vers `:410`, loin de `:21`), les catalogues i18n et `i18n-keys.test.ts` | 107-1, 107-2 | **recoupement réel** : l'Epic 101 modifie trois des fichiers de test à corriger et ajoute **42 fichiers de test** que la campagne sous 2027 doit voir ; ses tests ne sont pas dans `main`. Le second arrivé résout ; **la campagne se rejoue sur l'arbre intégré** (Q2) |
+| **PR #1997** (Beat, `origin/pr-1997`) | `JournalEntryForm.svelte` (**environ 35 hunks, +568/−51** ; mesuré le 2026-12-16 : un cinquième `<th>` « Code TVA » sous `showVatColumn`, `disabled={amountsFrozen}` sur les champs de montant), `ecritures-comptables.tex` (**la puce « Montant » (`:21`), celle où la 107-2 écrit sa règle, est réécrite par la PR**), `docs/testing.md`, `textes_coherents.rs` (107-3), `admin_full_import_e2e.rs`, `project_reports_e2e.rs`, `reconciliation_e2e.rs`, `services_rollout.rs`, catalogues i18n, `i18n-keys.test.ts` ; ajoute **128 fichiers de test** | 107-1, 107-2 | **recoupement réel sur `JournalEntryForm.svelte`**, le fichier même de la 107-2 : conflit de texte probable aux lignes des `<Input>` montant et aux `<th>` ; **la 107-2 relit la branche de release avant de poser son patch** ; **l'AC2 de la 107-2 est écrite pour tenir avec ou sans la PR** (tous les `<th>` à intitulé) ; le second arrivé résout. Les 128 tests neufs sont, eux aussi, à voir par la campagne sur l'arbre intégré |
 | **Epic 72** | `reconciliation_e2e.rs`, `textes_coherents.rs`, catalogues | 107-1, 107-3 | conflits mécaniques ; 5 fichiers de test ajoutés |
-| **Epic 70** | `admin_full_import_e2e.rs`, catalogues | 107-1 | conflit mécanique ; 9 fichiers de test ajoutés |
+| **Epic 70** | `admin_full_import_e2e.rs`, `textes_coherents.rs`, catalogues | 107-1, 107-3 | conflits mécaniques ; 9 fichiers de test ajoutés |
 | **Epic 106** | catalogues i18n, `i18n-keys.test.ts` | 107-2 | aucun fichier commun avec les trois stories hors les catalogues et `sitesTotal` (recomptés après chaque fusion) |
 | tous | catalogues i18n, `sprint-status.yaml`, `sitesTotal` | 107-2 | un bloc chacun ; compteurs à recompter |
 
@@ -69,7 +84,7 @@ Méthode : `git fetch`, puis `git diff origin/main...origin/<branche> --name-onl
 
 ## Lancement (synchro)
 
-*Forme fixe, objet « [Kesh synchro] Epic 107 : début » ; aucun courriel n'est envoyé par ce fichier.* **Périmètre et issues** : #1125, #1891, #1892, #1909. **Fichiers et modules** : ci-dessus. **Migration** : aucune. **Release visée** : v0.27.0 (coupure du 19 décembre 2026 à midi) si prêt. **Dépendances** : aucune ; liens avec les Epics 101 et 105 (tests communs) et la PR #1997 de Beat (`JournalEntryForm.svelte`, `ecritures-comptables.tex`, `docs/testing.md`). **À annoncer** à l'agent du contributeur : la 107-2 touche `JournalEntryForm.svelte` aux deux `<Input>` Débit et Crédit et aux cinq `<th>` du tableau des lignes ; la 107-1 demande que les tests ajoutés par sa PR (128 fichiers) soient rejoués sous une horloge de 2027 avant l'entrée dans `main`.
+*Forme fixe, objet « [Kesh synchro] Epic 107 : début » ; aucun courriel n'est envoyé par ce fichier.* **Périmètre et issues** : #1125, #1891, #1892, #1909. **Fichiers et modules** : ci-dessus. **Migration** : aucune. **Release visée** : v0.27.0 (coupure du 19 décembre 2026 à midi) si prêt. **Dépendances** : aucune ; liens avec les Epics 101 et 105 (tests communs) et la PR #1997 de Beat (`JournalEntryForm.svelte`, `ecritures-comptables.tex`, `docs/testing.md`). **À annoncer** à l'agent du contributeur : la 107-2 touche `JournalEntryForm.svelte` aux deux `<Input>` Débit et Crédit et aux `<th>` du tableau des lignes (quatre à intitulé aujourd'hui ; un cinquième, « Code TVA », si la PR #1997 entre avant) et à la puce « Montant » de `ecritures-comptables.tex` ; la 107-1 demande que les tests ajoutés par sa PR (128 fichiers) soient rejoués sous une horloge de 2027 avant l'entrée dans `main`.
 
 ## Décompte des issues
 
@@ -80,12 +95,9 @@ Méthode : `git fetch`, puis `git diff origin/main...origin/<branche> --name-onl
 
 ## Questions pour le Project Lead
 
-- **Q1. Plafond de la story de solde : 0 ?** *Recommandation* : oui, trois stories, dette en issues vers la v0.27.1.
-- **Q2. La campagne sous 2027 (107-1) se joue-t-elle aussi sur l'arbre intégré de la branche de release ?** Les Epics 101, 105, 70, 72 et la PR #1997 ajoutent environ 180 fichiers de test qui n'existent pas dans `main` ; la 107-1 sur sa seule branche ne les voit pas. *Recommandation* : oui, une fois, comme gate de la branche de release (instants `2027-01-04T10:00:00Z` et `2026-12-31T23:30:00Z`), la 107-1 livrant la recette (`scripts/date-decalee.mjs`, `docs/testing.md`) et les onze corrections ; les rouges neufs vus à l'intégration se corrigent dans la branche de release.
-- **Q3. #1909 : retirer les phrases, ou retirer le guide ?** *Recommandation* : retirer les phrases sans preuve et renvoyer à la **fiche technique** et au chapitre « Conformité légale suisse » du manuel d'administration pour les normes ; garder le guide (il tient encore par les gardes G4 et G18). Retirer tout le guide est une décision plus large (un manuel de moins) : à ne prendre qu'à la demande de Guy.
-- **Q4. #1892 : une seule story avec #1891 ?** *Recommandation* : oui (voir *Découpage*).
-- **Q5. Garde statique contre le retour des dates fixes ?** La 73-2a l'avait écartée (D6 : la lecture d'un fichier ne distingue pas un décor volontaire d'un défaut). *Recommandation* : ne pas en écrire ; la recette annuelle de `docs/testing.md` est le filet, avec un rappel de fin d'année.
+**Aucune ouverte** : Q1 à Q5 sont tranchées (*Décisions de Guy (2026-12-16)*, en tête).
 
 ## Change Log
 
 - 2026-12-16 — Kickoff rédigé (Opus 5.5, décision de Guy du 2026-12-16 ; #1909 ajoutée par l'orchestrateur) ; sprint-status : bloc `epic-107`, trois stories en `drafted` ; décompte : 345 bugs, 925 issues ouvertes (kickoff), 867 issues et 305 bugs à v0.26.1.
+- 2026-12-16 — **Validation P1 (Opus) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW (K-1, K-2), remédiés ; décisions de Guy** : Q1 à Q5 acceptées, #1909 confirmée ; recoupements complétés (101/105 : `ecritures-comptables.tex`, catalogues ; 70 et PR #1997 : `textes_coherents.rs` ; PR #1997 : environ 35 hunks, cinquième `<th>`, puce « Montant » réécrite) ; « cinq `<th>` » aligné sur la fiche 107-2 ; dérogation à « une issue par story » écrite comme telle ; la 73-2a n'a eu que P1 à P4 (voir 107-1).

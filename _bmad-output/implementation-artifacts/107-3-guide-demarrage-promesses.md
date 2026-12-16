@@ -11,9 +11,11 @@ En tant que lecteur du guide de démarrage rapide, je veux qu'il n'affirme que d
 - Issue : [#1909](https://github.com/guycorbaz/kesh/issues/1909) (`documentation`, **P3**). Décision du Project Lead du 2026-12-04 : « aucune promesse sans preuve (c'est dangereux) ». **Texte seul** : aucun code, aucune migration, aucun changement de l'API.
 - Modules de production touchés : **aucun**.
 
-## Question ouverte pour le Project Lead
+## Décisions de Guy (2026-12-16)
 
-- **Retirer les phrases, ou retirer le guide ?** L'issue donne les deux voies (« retirer ou prouver chaque affirmation, ou retirer le guide au profit du manuel »). *Recommandation* : **retirer ou reformuler les phrases sans preuve et garder le guide** : il n'est plus lié du `README.md` (Story 77-33) mais trois gardes de `crates/kesh-api/tests/textes_coherents.rs` le lisent (`:266`, `:535`, `:1634`) et son contenu pratique (§ 3 à § 9) est exact. Retirer le fichier entier est une décision plus large (un document de moins, trois gardes à retoucher) : à ne prendre qu'à la demande de Guy.
+- **#1909 est confirmée dans l'epic.**
+- **Retirer les phrases sans preuve et garder le guide** (il n'est plus lié du `README.md` depuis la Story 77-33, mais trois gardes de `crates/kesh-api/tests/textes_coherents.rs` le lisent : `:266`, `:535`, `:1634`). Retirer le fichier entier reste une décision plus large, à ne prendre qu'à la demande de Guy.
+- **Ce que la décision n'établit pas** : que le contenu pratique du guide (§ 3 à § 9) soit exact. Il ne l'est pas partout (menu « Quotidien → Facturer » alors que l'entrée est « Factures » ; numéro d'issue, chemin de fichier source cités) : voir la table et la règle « une promesse fausse dans la documentation se corrige vite » (décision du 2026-12-05) ; **la 107-3 corrige toute phrase du guide qui ne décrit pas ce que fait Kesh.**
 
 ## Le constat, relu au code de `main`
 
@@ -25,7 +27,7 @@ En tant que lecteur du guide de démarrage rapide, je veux qu'il n'affirme que d
 | `:9` | « **QR Bill 2.2** — génération de factures avec QR code SIX » | fiche technique `datasheet.tex:48` : « Spécification SIX 2.2. Kesh génère la facture en PDF… » ; manuel `facturation.tex:519` | **garder**, reformulé sans « conforme » (« QR-facture, spécification SIX 2.2 ») |
 | `:10` | « **pain.001.001.09** — fichiers de paiement ISO 20022 (Swiss Payment Standards / SIX) » | `datasheet.tex:50` ; `factures-fournisseurs-et-paiements.tex:664` | **garder** |
 | `:11` | « **CAMT.053.001.04** + CSV multi-encodage — import des relevés bancaires » | `import-bancaire.tex`, `comptes-bancaires.tex:67` (CAMT.053) ; **le « `.04` » et le « multi-encodage » sont à relire au code** (`crates/kesh-import`) | **garder après relecture du parseur** (tâche 1) ; sinon retirer le numéro de version |
-| `:12` | « **CO Art. 957–958f** — journal d'audit comptable, **conservé 10 ans** » | **aucune** : le manuel dit « Kesh ne purge pas cet historique » (`conformite-legale-suisse.tex:87`) et le journal « se consulte à l'écran » (`annexes.tex:37`, CO art. 957a) ; **« conservé 10 ans » n'est écrit nulle part** : Kesh ne conserve rien dix ans (il ne purge rien : la durée relève de l'utilisateur) ; la fiche technique `datasheet.tex:58` dit seulement « conservation de dix ans comprise » pour dimensionner le disque | **retirer la ligne** ; renvoyer au chapitre « Conformité légale suisse » du manuel d'administration, qui dit ce que Kesh fait (journal d'audit, pas de purge) |
+| `:12` | « **CO Art. 957–958f** — journal d'audit comptable, **conservé 10 ans** » | **aucune** : le manuel dit « Il ne supprime jamais de lui-même une entrée du journal d'audit » (`conformite-legale-suisse.tex:55` ; `:87`, lui, porte sur l'historique des rappels) et le journal « se consulte à l'écran » (`annexes.tex:37`, CO art. 957a) ; **« conservé 10 ans » n'est écrit nulle part** : Kesh ne conserve rien dix ans (il ne purge rien : la durée relève de l'utilisateur) ; la fiche technique `datasheet.tex:58` dit seulement « conservation de dix ans comprise » pour dimensionner le disque | **retirer la ligne** ; renvoyer au chapitre « Conformité légale suisse » du manuel d'administration, qui dit ce que Kesh fait (journal d'audit, pas de purge) |
 | `:14` | « Les données **ne quittent jamais la machine** » | **fausse** : Kesh envoie des courriels à votre demande (`bienvenue-dans-kesh.tex:32`), lit les cours de change (`exchange_rates_fetch`) et les relevés d'un prestataire de paiement (`configuration.tex:634`) ; l'export global les emporte hors de la machine par définition | **retirer la phrase** |
 | `:14` | « hébergée localement (sur le NAS Synology de l'utilisateur, par exemple) » | l'installation sur un NAS est celle du manuel (`installation.tex`) | garder |
 | `:18` | « Au premier démarrage de Kesh (**v0.1.2+**) » | numéro de version périmé ; règle du `CLAUDE.md` : « le corps des manuels décrit la dernière version, sans mention "depuis la version X" » | **retirer « (v0.1.2+) »** |
@@ -33,32 +35,40 @@ En tant que lecteur du guide de démarrage rapide, je veux qu'il n'affirme que d
 | `:42` | « réconciliation automatique (**FR47**) » | `FR47` est un numéro de la spec interne, sans sens pour l'utilisateur | **retirer « (FR47) »** |
 | `:55`, `:66` | « la hiérarchie parent/enfants n'est pas remontée **v0.1** » ; « **Note v0.1** — … planifiée pour **Epic 12+** » | numéros de version et d'epic périmés ; « Epic N » est interdit dans un document pour l'utilisateur (CLAUDE.md, § *Documentation à synchroniser*) | **retirer** la note et la mention de version ; vérifier au code si le solde de la page d'accueil agrège encore le parent (sinon la consigne « NE PAS lier au compte parent » est à relire) |
 | `:88` | « Génération PDF avec **QR Bill 2.2 conforme SIX** » | idem `:9` | **retirer « conforme SIX »** |
+| `:3` | « le manuel administrateur (`docs/manual/fr/admin-manual.tex`) » | un **chemin de fichier source** n'a pas de sens pour l'utilisateur ; le manuel est un PDF (`kesh-manuel-administrateur-X.Y.Z.pdf`) | **retirer le chemin**, nommer « le manuel d'administration » |
+| `:26` | « … suivent cette dernière (**#859**) » | numéro d'issue GitHub dans un document pour l'utilisateur | **retirer « (#859) »** ; la phrase elle-même se relit contre le code (langue du PDF d'un avoir) |
+| `:42`, `:55`, `:62` | « chaque **`bank_account`** » | nom interne de la table ; le menu dit « Comptes bancaires » (`nav-bank-accounts`) | **dire « compte bancaire »** |
+| `:70` | « validation **balanced** » | jargon anglais interne | **dire ce que fait Kesh** (une écriture se valide quand débit et crédit s'équilibrent ; à relire contre `ecritures-comptables.tex`) |
+| `:88` | « Menu **Quotidien → Facturer** » | **fausse** : l'entrée du menu Quotidien est « Factures » (`nav-invoices`, `frontend/src/routes/(app)/+layout.svelte:108`, `messages.ftl:125`) ; le titre « § 7 Facturer » est un titre de section, non un menu | **corriger en « Quotidien → Factures »** |
 | `:78-82` | « **Automatique** avec score de similarité. **Manuelle**… **Éclatement**… » | `reconciliation-bancaire.tex` | garder (à relire contre le chapitre : tâche 1) |
+
+*Menus et libellés relus le 2026-12-16 contre `+layout.svelte` et `messages.ftl`* : « Mensuel → Écritures », « Mensuel → Réconciliation », « Mensuel → Rapports », « Quotidien → Importer des relevés », « Administration → Profils bancaires », « Administration → Règles d'affectation » et « Administration → Export global » existent ; **seul « Facturer » est faux**. La tâche 1 les relit tous à nouveau contre `frontend/src/lib/i18n` ou les catalogues `.ftl`.
 
 *Cette table est un point de départ, non un inventaire clos* : la tâche 1 relit **chaque phrase** du guide contre le manuel et le code ; toute phrase qui affirme un fait sans preuve se retire ou se prouve. Ce que la fiche **ne fait pas** : refaire le guide, ni le réécrire en langage clair (Epic 77).
 
 ## Critères d'acceptation
 
-1. **AC1** — Le guide ne contient plus « conforme », « conformité », « CO Art. 957 » ni « conservé 10 ans » : `grep -niE 'conform|957|958|10 ans|dix ans' docs/user-guide/fr/getting-started.md` : **aucune occurrence**.
+1. **AC1** — Le guide n'**affirme** plus aucune conformité, ni « CO Art. 957 », ni « conservé 10 ans » : `grep -niE 'conform|957|958|10 ans|dix ans' docs/user-guide/fr/getting-started.md` ne rend **que** la ligne de renvoi de l'AC5 (le titre cité du chapitre « Conformité légale suisse ») ; toute autre occurrence est un échec. Ce qui est interdit, ce sont les affirmations de conformité sans preuve ; le renvoi au chapitre est permis.
 2. **AC2** — « Les données ne quittent jamais la machine » (ou toute variante : `grep -niE 'jamais|quittent'`) est retirée.
-3. **AC3** — Plus aucun numéro de version ni d'epic périmé : `grep -nE 'v0\.[0-9]|Epic [0-9]|FR[0-9]+' docs/user-guide/fr/getting-started.md` : aucune occurrence.
+3. **AC3** — Plus aucun numéro de version, d'epic, d'exigence ni d'issue, ni chemin de fichier source : `grep -nE 'v0\.[0-9]|Epic [0-9]|FR[0-9]+|#[0-9]+|\.tex|\.rs|docs/' docs/user-guide/fr/getting-started.md` : aucune occurrence.
+   **AC3-bis** — Chaque menu et libellé cité existe : `Quotidien → Factures` (et non « Facturer »), et chaque autre chemin de menu relu contre les catalogues `.ftl` / `+layout.svelte`, vérification écrite phrase par phrase au Dev Agent Record.
 4. **AC4** — Chaque affirmation restante renvoie à une **preuve** que le Dev Agent Record cite (chapitre du manuel, ligne de la fiche technique, ou ligne de code), phrase par phrase ; la table de *Le constat* est complétée, ligne par ligne, de la décision prise.
 5. **AC5** — Le guide renvoie, pour les normes et la conformité, à la **fiche technique** (`kesh-fiche-technique-X.Y.Z.pdf`) et au chapitre « Conformité légale suisse » du manuel d'administration, **sans** recopier leur contenu (consigne de Guy du 2026-12-15 : pas de répétition).
 6. **AC6** — Les gardes restent vertes : `cargo nextest run -E 'binary(textes_coherents)'` (le guide est lu aux `:266`, `:535`, `:1634` ; la phrase `il détermine le plan comptable que Kesh met en place`, `:286`, **doit subsister**, ainsi que les numéros de comptes que la garde `:535` contrôle). Toute garde qui cite une phrase retirée se retouche **dans le même commit**.
-7. **AC7** — Aucune ligne de code de production ne bouge ; `git diff --stat origin/epic/107-nettoyage-0270...HEAD` ne nomme que `docs/user-guide/fr/getting-started.md` et, au besoin, `crates/kesh-api/tests/textes_coherents.rs`.
+7. **AC7** — Aucune ligne de code de production ne bouge ; `git diff --stat origin/epic/107-nettoyage-0270...HEAD` ne nomme que `docs/user-guide/fr/getting-started.md`, au besoin `crates/kesh-api/tests/textes_coherents.rs`, **et les fichiers que la tâche 5 corrige** (README, site, brochure, fiche technique, manuel), chacun nommé au Dev Agent Record.
 
 ## Tâches (le contrôle d'abord)
 
 1. **Étape 0** : brancher depuis `epic/107-nettoyage-0270` (`story/107-3-guide-demarrage-promesses`) ; lire le guide entier ; **rejouer les `grep` de l'AC1 à l'AC3 sur `main`** : ils rendent des occurrences (le rouge de départ, journalisé) ; relire contre le manuel les phrases que la table marque « à relire » : `crates/kesh-import` (version CAMT et encodages), `reconciliation-bancaire.tex` (trois modes), le comportement du solde de la page d'accueil avec un compte parent (§ 3 bis).
 2. **Garde d'abord** : `cargo nextest run -E 'binary(textes_coherents)'` sur `main` (vert), pour fixer l'état de départ des gardes qui lisent le guide.
 3. **Réécrire** les phrases retenues par la table et par la relecture (AC1 à AC5).
-4. **Rejouer** les `grep` (vides) et la garde (verte) ; si une garde cite une phrase retirée, la retoucher.
+4. **Rejouer** les `grep` (vides, hors la ligne de renvoi de l'AC1) et la garde (verte) ; si une garde cite une phrase retirée, la retoucher. **Rejouer M1 et M2** (§ *Mutations*) et journaliser leur rouge au Dev Agent Record : M1 par le `grep` de l'AC1, M2 par `textes_coherents`.
 5. **Manuel** : aucune règle visible ; mais **le manuel** (`docs/manual/`, PDF compris, aplati par `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) est relu pour trouver la **même promesse** (« conforme », « conservé 10 ans », « ne quittent jamais ») : un grep de la valeur sur `docs/manual/fr`, `README.md`, `website/` (FR et EN), `docs/manual/fr/datasheet.tex` et `marketing-brochure.tex` ; **toute occurrence trouvée est une promesse fausse du même ordre** : la corriger dans cette story si elle tient en une phrase d'un seul fichier, sinon la nommer au Dev Agent Record et proposer une story de correction (sans ouvrir d'issue, règle du 2026-12-05).
 6. **Gates** : la modification est du Markdown, mais `textes_coherents.rs` est un test Rust : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run -E 'binary(textes_coherents)'` ; gate complet seulement si `textes_coherents.rs` est retouché.
 
 ## Mutations
 
-- **M1** : remettre « conforme » à la ligne 7 → l'AC1 (le `grep`) n'est plus vide ; **si une garde ne le voit pas**, c'est que l'AC1 vit dans la fiche et dans le contrôle de la tâche 4, non dans un test (voir *Angles morts*).
+- **M1** : remettre « conforme » à la ligne 7 → le `grep` de l'AC1 rend une occurrence de plus que la ligne de renvoi ; **si une garde ne le voit pas**, c'est que l'AC1 vit dans la fiche et dans le contrôle de la tâche 4, non dans un test (voir *Angles morts*).
 - **M2** : retirer la phrase « il détermine le plan comptable que Kesh met en place » → `textes_coherents` rouge (`:286`).
 
 ## Manuel
@@ -83,3 +93,4 @@ Aucune règle visible neuve. Le guide **renvoie** au manuel (AC5), sans le rép�
 ## Change Log
 
 - 2026-12-16 — Fiche rédigée (Opus 5.5), ajoutée à l'Epic 107 par l'orchestrateur ; la promesse « les données ne quittent jamais la machine » est fausse (courriels, cours de change, relevés d'un prestataire) et s'ajoute à celles du texte de l'issue ; « conservé 10 ans » n'est écrit nulle part au manuel.
+- 2026-12-16 — **Validation P1 (Opus) : 0 CRITICAL / 0 HIGH / 2 MEDIUM / 3 LOW, tous remédiés ; décisions de Guy** (#1909 confirmée ; phrases retirées, guide gardé). V3-1 : AC1 et AC5 compatibles (le renvoi au chapitre est permis, les affirmations sans preuve non). V3-2 : prémisse « le contenu pratique est exact » réfutée (`nav-invoices` = « Factures », `+layout.svelte:108`) ; table complétée (`:3`, `:26`, `:42`, `:70`, `:88`), AC3 élargie aux numéros d'issue et aux chemins, AC3-bis sur les menus, Q3 reformulée. V3-3 : preuve du journal d'audit corrigée (`conformite-legale-suisse.tex:55`). V3-4 : AC7 couvre les fichiers de la tâche 5. V3-5 : M1 et M2 jouées à la tâche 4.
