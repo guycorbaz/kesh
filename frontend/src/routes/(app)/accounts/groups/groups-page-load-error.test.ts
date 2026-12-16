@@ -189,6 +189,12 @@ describe('groupes de comptes — erreur de chargement (105-3, #2127)', () => {
 		await settle();
 		expect(tid('account-groups-load-error')!.textContent).toContain('Récente en échec');
 		expect(tid('account-groups-selection')).toBeNull();
+
+		// Réessayer en attente : « Chargement… », non l'ancienne grille posée par la lecture périmée (M5).
+		fetchAccountsMock.mockReturnValueOnce(deferred<AccountResponse[]>().promise);
+		await fireEvent.click(tid('account-groups-retry')!);
+		await waitFor(() => expect(texte('Chargement…')).toBe(true));
+		expect(tid('account-groups-selection')).toBeNull();
 	});
 
 	it('AC5 : un plan réellement vide rend la grille, sans avis ni « Chargement… »', async () => {
