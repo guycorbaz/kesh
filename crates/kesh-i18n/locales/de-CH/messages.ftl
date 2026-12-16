@@ -5007,3 +5007,15 @@ bank-accounts-labels-kind-colon = Kontotyp:
 reports-total-debit-colon = Total Soll:
 reports-total-credit-colon = Total Haben:
 reports-grand-total-colon = Gesamttotal:
+# Story 106-1 (#2049) — numéros de client à corriger : bandeau de l'Administrateur et page de liste.
+contacts-client-number-issues-banner-one = { $count } Kundenkarte hat eine Nummer, die korrigiert werden muss. Solange sie nicht korrigiert ist, können die Sicherungen der Installation nicht wiederhergestellt werden.
+contacts-client-number-issues-banner-other = { $count } Kundenkarten haben eine Nummer, die korrigiert werden muss. Solange sie nicht korrigiert sind, können die Sicherungen der Installation nicht wiederhergestellt werden.
+contacts-client-number-issues-banner-link = Karten anzeigen
+contacts-client-number-issues-title = Zu korrigierende Kundennummern
+contacts-client-number-issues-description = Ändern Sie die Nummer der Karte im Adressbuch, oder archivieren Sie die Karte.
+contacts-client-number-issues-col-number = Kundennummer
+contacts-client-number-issues-col-reason = Grund
+contacts-client-number-issues-reason-collision = Kollidiert mit: { $others }
+contacts-client-number-issues-reason-overlong = Zu lang: { $chars } Zeichen nach der Normalisierung (höchstens 50)
+contacts-client-number-issues-empty = Keine Kundennummer muss korrigiert werden.
+contacts-client-number-issues-error = Die zu korrigierenden Kundennummern konnten nicht gelesen werden.

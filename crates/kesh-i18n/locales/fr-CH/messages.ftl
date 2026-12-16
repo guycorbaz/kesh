@@ -5093,3 +5093,15 @@ bank-accounts-labels-kind-colon = Type de compte :
 reports-total-debit-colon = Total débit :
 reports-total-credit-colon = Total crédit :
 reports-grand-total-colon = Total général :
+# Story 106-1 (#2049) — numéros de client à corriger : bandeau de l'Administrateur et page de liste.
+contacts-client-number-issues-banner-one = { $count } fiche de client a un numéro à corriger. Tant qu'elle n'est pas corrigée, les sauvegardes de l'installation ne pourront pas être restaurées.
+contacts-client-number-issues-banner-other = { $count } fiches de client ont un numéro à corriger. Tant qu'elles ne sont pas corrigées, les sauvegardes de l'installation ne pourront pas être restaurées.
+contacts-client-number-issues-banner-link = Voir les fiches
+contacts-client-number-issues-title = Numéros de client à corriger
+contacts-client-number-issues-description = Changez le numéro de la fiche dans le carnet d’adresses, ou archivez-la.
+contacts-client-number-issues-col-number = Numéro de client
+contacts-client-number-issues-col-reason = Motif
+contacts-client-number-issues-reason-collision = En collision avec : { $others }
+contacts-client-number-issues-reason-overlong = Trop long : { $chars } caractères une fois normalisé (50 au plus)
+contacts-client-number-issues-empty = Aucun numéro de client à corriger.
+contacts-client-number-issues-error = Les numéros de client à corriger n’ont pas pu être lus.
