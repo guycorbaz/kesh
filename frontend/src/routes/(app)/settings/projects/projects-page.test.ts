@@ -510,3 +510,32 @@ describe('comptes analytiques — boutons inactifs pendant l’envoi et la relec
 		expect((r.getByTestId('project-new') as HTMLButtonElement).disabled).toBe(false);
 	});
 });
+
+// ---------------------------------------------------------------------------
+// Story 106-6 (#950) — les dates refusent d'emblée une année hors de 1000 à 9999 ; un 422 se lit.
+// ---------------------------------------------------------------------------
+
+describe('comptes analytiques — champs de date (Story 106-6, #950)', () => {
+	it.each(['project-start-date', 'project-end-date'])(
+		'AC6/AC9 — %s : min 1000-01-01, max 9999-12-31, facultatif',
+		async (testid) => {
+			const r = await openEdit([ROOT]);
+			const champ = await r.findByTestId(testid);
+			expect(champ.tagName).toBe('INPUT');
+			expect(champ.getAttribute('type')).toBe('date');
+			expect(champ.getAttribute('min')).toBe('1000-01-01');
+			expect(champ.getAttribute('max')).toBe('9999-12-31');
+			expect(champ.hasAttribute('required')).toBe(false);
+		},
+	);
+
+	it('AC6 — un 422 rejeté est affiché tel quel dans project-form-error (non-régression)', async () => {
+		const texte = 'Une valeur saisie est refusée (test)';
+		const r = await openEdit([ROOT]);
+		updateMock.mockRejectedValueOnce({ code: 'UNKNOWN_ERROR', status: 422, message: texte });
+		await save(r);
+		const err = await r.findByTestId('project-form-error');
+		expect(err.textContent).toContain(texte);
+		expect(err.textContent).not.toContain('Erreur serveur (422)');
+	});
+});

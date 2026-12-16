@@ -376,6 +376,18 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 		expect((await findByTestId('payment-batch-submit') as HTMLButtonElement).disabled).toBe(false);
 	});
 
+	it('AC7 (106-6) — un 422 en clair : message affiché, saisie gardée, formulaire modifiable', async () => {
+		const texte = 'Une valeur saisie est refusée (test)';
+		createPaymentBatchMock.mockRejectedValueOnce({ code: 'UNKNOWN_ERROR', status: 422, message: texte });
+		const { form, date, findByTestId } = await remplir();
+		soumettre(form);
+		const err = await findByTestId('payment-batch-form-error');
+		expect(err.textContent).toContain(texte);
+		expect(err.textContent).not.toContain('Erreur serveur (422)');
+		expect(date.value).toBe('2026-06-30');
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+	});
+
 	it('AC7bis — lot créé, relecture en échec : pas figé, résultat affiché', async () => {
 		createPaymentBatchMock.mockResolvedValueOnce(RESULT);
 		const { form, findByTestId, queryByTestId } = await remplir();
@@ -497,5 +509,26 @@ describe('page des lots de virements — factures déjà dans un lot (Story 96-9
 			expect(apres.map((b) => b.disabled)).toEqual([true, false]);
 		});
 		expect(form.querySelector('a')?.getAttribute('href')).toBe('/payment-batches/9');
+	});
+});
+
+describe('page des lots de virements — date d’exécution bornée (Story 106-6, #950)', () => {
+	pinClock();
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+	});
+
+	it('AC7 — le champ porte min, max et required', async () => {
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const champ = await findByTestId('payment-batch-execution-date');
+		expect(champ.tagName).toBe('INPUT');
+		expect(champ.getAttribute('type')).toBe('date');
+		expect(champ.getAttribute('min')).toBe('1000-01-01');
+		expect(champ.getAttribute('max')).toBe('9999-12-31');
+		expect(champ.hasAttribute('required')).toBe(true);
 	});
 });

@@ -623,6 +623,7 @@ describe('apiClient', () => {
 			'error-network': 'Server nicht erreichbar. Überprüfen Sie Ihre Verbindung.',
 			'error-timeout': 'Der Server antwortet nicht. Versuchen Sie es später erneut.',
 			'error-server-status': 'Serverfehler ({ $status })',
+			'error-unprocessable': 'Ein Wert wurde abgelehnt (Test).',
 		};
 
 		/** Charge un catalogue par le vrai `loadI18nMessages`, `fetch` simulé. */
@@ -688,6 +689,76 @@ describe('apiClient', () => {
 				status: 502,
 				message: 'Serverfehler (502)',
 			});
+		});
+
+		// --- Story 106-6 (#950) : un 422 sans description est dit en clair ---
+
+		it('AC1 : 422 non JSON → error-unprocessable du catalogue chargé', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			mockFetch.mockResolvedValueOnce(mockNonJsonResponse(422));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'UNKNOWN_ERROR',
+				status: 422,
+				message: CATALOGUE_DE['error-unprocessable'],
+			});
+		});
+
+		it('AC1 : sans catalogue, le repli français', async () => {
+			mockFetch.mockResolvedValueOnce(mockNonJsonResponse(422));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				status: 422,
+				message: expect.stringContaining('Une valeur saisie est refusée'),
+			});
+		});
+
+		it('AC2 : 422 JSON sans `error` ou sans message → même message, code gardé', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			mockFetch.mockResolvedValueOnce(mockResponse(422, { autre: 1 }));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'UNKNOWN_ERROR',
+				message: CATALOGUE_DE['error-unprocessable'],
+			});
+			mockFetch.mockResolvedValueOnce(mockResponse(422, { error: { code: 'X' } }));
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'X',
+				message: CATALOGUE_DE['error-unprocessable'],
+			});
+		});
+
+		it('AC3 : 422 JSON avec message → le message du corps, inchangé', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			mockFetch.mockResolvedValueOnce(
+				mockResponse(422, { error: { code: 'REMINDER_SENT_BEFORE_LAST', message: 'Refus métier' } }),
+			);
+			await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+				code: 'REMINDER_SENT_BEFORE_LAST',
+				message: 'Refus métier',
+			});
+		});
+
+		it.each([400, 413, 502, 503, 504])(
+			'AC4 : %i non JSON → « Serverfehler (statut) », pas le message du 422',
+			async (statut) => {
+				await chargerCatalogue(CATALOGUE_DE);
+				mockFetch.mockResolvedValueOnce(mockNonJsonResponse(statut));
+				await expect(apiClient.get('/api/v1/users')).rejects.toMatchObject({
+					status: statut,
+					message: `Serverfehler (${statut})`,
+				});
+			},
+		);
+
+		it('AC5 : le corps texte du 422 n’apparaît jamais dans le message', async () => {
+			await chargerCatalogue(CATALOGUE_DE);
+			const texte = 'Failed to deserialize the JSON body: année hors de 1000 à 9999';
+			mockFetch.mockResolvedValueOnce(
+				new Response(texte, { status: 422, headers: { 'Content-Type': 'text/plain' } }),
+			);
+			const err = await apiClient.get('/api/v1/users').catch((e) => e);
+			expect(err.status).toBe(422);
+			expect(err.message).toBe(CATALOGUE_DE['error-unprocessable']);
+			expect(err.message).not.toContain('Failed to deserialize');
+			expect(err.message).not.toContain('1000 à 9999');
 		});
 
 		it('JSON sans `error` → error-server-status interpolé', async () => {
