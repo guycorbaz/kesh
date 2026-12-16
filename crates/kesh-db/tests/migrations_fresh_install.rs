@@ -62,6 +62,8 @@ async fn migrations_apply_all_tables_present(pool: MySqlPool) {
         // Story 84-1 — les décomptes de TVA déposés.
         "vat_return_documents",
         "vat_return_lines",
+        // Story tva4b-1 — l'historique des comptabilisations annulées.
+        "vat_return_settlement_cancellations",
         "vat_returns",
         "vat_years",
     ];

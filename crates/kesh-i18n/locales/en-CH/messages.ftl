@@ -118,6 +118,7 @@ demo-reset-confirm-ok = Confirm
 demo-reset-confirm-cancel = Cancel
 demo-reset-error = Error while resetting
 demo-reset-forbidden = Only an administrator can reset this instance
+demo-reset-not-enabled = Reset is not enabled on this server (setting KESH_PRODUCTION_RESET). Ask the person who manages the server; see the administration manual (in French), § “Premier démarrage”.
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Home
@@ -429,12 +430,12 @@ error-number-format-unrenderable-too-long = The format “{ $format }” gives, 
 error-number-format-unrenderable-brace = The fiscal year name “{ $fiscalYear }” contains a brace, which the format “{ $format }” would carry into the number: an administrator must rename the fiscal year, or remove {"{"}FY{"}"} from the format in Administration → Invoicing.
 error-number-format-unrenderable-duplicate = The format “{ $format }” produces, in the fiscal year “{ $fiscalYear }”, a number already assigned in the company — in this fiscal year, in another, or under a previous format: each document must have a distinct number. A counter ({"{"}SEQ{"}"}) restarts every fiscal year; to tell fiscal years apart you need {"{"}FY{"}"}, or {"{"}YEAR{"}"} if two fiscal years never start in the same year. An administrator must correct it in Administration → Invoicing.
 error-number-format-unrenderable-invalid = The saved format “{ $format }” is not valid: an administrator must correct it in Administration → Invoicing.
-error-rounding-account-not-configured = This payment settles the invoice to the centime, but no usable rounding-difference account is designated: choose one in Administration → Invoicing.
-error-rounding-account-not-configured-issuance = The total of this document is rounded to 5 centimes, but no usable rounding-difference account is designated: choose one in Administration → Invoicing.
-error-write-off-account-not-configured-discount = No usable discount account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
-error-write-off-account-not-configured-bank-fees = No usable bank fees account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
-error-write-off-account-not-configured-bad-debt = No usable bad debt losses account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
-error-write-off-account-not-configured-rounding = No usable rounding differences account is designated: choose one in Administration → Invoicing.
+error-rounding-account-not-configured = This payment settles the invoice to the centime, but no usable rounding-difference account is designated: an administrator must designate one in Administration → Invoicing.
+error-rounding-account-not-configured-issuance = The total of this document is rounded to 5 centimes, but no usable rounding-difference account is designated: an administrator must designate one in Administration → Invoicing.
+error-write-off-account-not-configured-discount = No usable discount account is designated: an administrator must designate one in Administration → Invoicing, section Writing off the remainder.
+error-write-off-account-not-configured-bank-fees = No usable bank fees account is designated: an administrator must designate one in Administration → Invoicing, section Writing off the remainder.
+error-write-off-account-not-configured-bad-debt = No usable bad debt losses account is designated: an administrator must designate one in Administration → Invoicing, section Writing off the remainder.
+error-write-off-account-not-configured-rounding = No usable rounding differences account is designated: an administrator must designate one in Administration → Invoicing.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = This payment exceeds the amount due and carries reminder fees, but no usable income account for reminder fees is designated: an administrator must designate one in Settings → Debtor reminders.
 error-dunning-fee-account-invalid = This account cannot receive reminder fees: it must be an active, postable income account in Swiss francs, different from the receivable account.
@@ -542,6 +543,7 @@ journal-entries-reverse-blocked-credit-note = This entry belongs to a credit not
 journal-entries-reverse-blocked-supplier-invoice = This entry belongs to a supplier invoice: it is corrected from the invoice page, which shows what is possible.
 journal-entries-reverse-blocked-settlement = This entry is an invoice settlement: cancel the settlement from the invoice page, which shows whether it is possible.
 journal-entries-reverse-blocked-bank-match = This entry is reconciled with a bank transaction: undo the reconciliation from the bank import detail.
+journal-entries-reverse-blocked-vat-return = This entry is the settlement entry of a VAT return: cancel the posting from the return, which tells whether that is possible.
 journal-entries-reverse-blocked-account-archived = An account of this entry has been archived: reactivate it to be able to reverse.
 journal-entries-reverse-account-archived = Cannot reverse — archived account(s): { $detail }. Reactivate the accounts concerned.
 # Story 29-1b (#232) — reverse at the start of the next fiscal year (accruals and deferrals).
@@ -2192,7 +2194,7 @@ reconciliation-rules-direction-both = Incoming and outgoing
 reconciliation-rules-direction-credit = Incoming
 reconciliation-rules-direction-debit = Outgoing
 reconciliation-rules-filter-provider-type = Type = { $value }
-reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: the type as written in the statement (Website Payment, General Payment…). Wise: the identifier prefix (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = number of cells differs from the header
 paypal-csv-line-date = date unreadable or in another format than the file
@@ -5033,9 +5035,9 @@ vat-code-std-subv = Subsidies and tourist taxes
 vat-code-std-subv-description = Subsidies, tourist taxes and similar (art. 18 para. 2 let. a to c VAT Act)
 vat-code-std-dons = Donations, dividends, compensation
 vat-code-std-dons-description = Donations, dividends, compensation and other (art. 18 para. 2 let. d to l VAT Act)
-product-vat-normal-2018 = 7.70% — Standard rate (2018-2023)
-product-vat-special-2018 = 3.70% — Accommodation (2018-2023)
-product-vat-reduced-2018 = 2.50% — Reduced rate (2018-2023)
+product-vat-normal-2018 = 7.70 % — Standard rate (2018-2023)
+product-vat-special-2018 = 3.70 % — Accommodation (2018-2023)
+product-vat-reduced-2018 = 2.50 % — Reduced rate (2018-2023)
 audit-log-entity-vat-code = VAT code
 audit-log-action-vat-code-created = VAT code created
 audit-log-action-vat-code-updated = VAT code updated
@@ -5161,11 +5163,11 @@ vat-codes-inactive-mark = (inactive)
 ## Story 81-1d (Epic 81, #394) — the VAT code selector: label of an option (name, rate
 ## and box at the date; jurisdiction of a foreign code), “None”, text of the closed field,
 ## “Other codes…”, search. Codes are not translated.
-vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
-vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
 vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
 vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
-vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
 vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
 vat-codes-select-none = None
 vat-codes-select-by-account = From account: { $label }
@@ -5216,17 +5218,17 @@ vat-codes-box-910 = Donations, dividends, compensation
 
 ## Story tva1-2a (Epic TVA-1, #395) — VAT rate checked at the date: the three
 ## `VAT_RATE_NOT_VALID_AT_DATE` refusals (document, credit note, product).
-error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates }%. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
-error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates }% (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
-error-vat-rate-not-valid-today = VAT rate not valid: { $rates }% (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
+error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates } %. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
+error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates } % (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
+error-vat-rate-not-valid-today = VAT rate not valid: { $rates } % (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
 
 reminders-error-pdf-with-message = { $label }: { $message }
 
 ## Story tva1-2b (Epic TVA-1, #395) — VAT rate at the date, screens: refusal of an
 ## invoice line, label of a rate outside the date, purchase assistant without a rate at
 ## the date, product rate no longer in force.
-invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate }% is not in force on { $date }. Choose a rate valid on that date.
-common-vat-rate-option-not-valid-at-date = { $rate }% (not valid on { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate } % is not in force on { $date }. Choose a rate valid on that date.
+common-vat-rate-option-not-valid-at-date = { $rate } % (not valid on { $date })
 common-vat-rates-none-at-date = No VAT rate in force on { $date }. For a date from 2018 to 2023, the administrator installs the Swiss set (Settings → VAT codes); otherwise they enter the dated rate (Settings → VAT rates).
 
 ## Story tva1-3 (Epic TVA-1) — VAT settings: registrations, settings per year,
@@ -5699,6 +5701,7 @@ vat-recoding-refusal-fiscal-year-closed = The fiscal year of this entry is close
 vat-recoding-refusal-later-fiscal-year-closed = A later closed fiscal year carries this entry forward.
 vat-recoding-refusal-account-frozen = An account of the entry is frozen.
 vat-recoding-refusal-fx-revaluation = A foreign-exchange revaluation entry is not recoded.
+vat-recoding-refusal-owned-by-vat-return = This entry belongs to a VAT return: it is not recoded.
 vat-recoding-refusal-closed-period = The period is locked: an Administrator must confirm the recoding.
 vat-recoding-refusal-closed-period-admin-only = Only an Administrator can recode an entry of a locked period.
 vat-recoding-refusal-unknown-line = A line no longer belongs to the entry: reload the page.
@@ -5818,6 +5821,7 @@ vat-form-concordance-kind-coded-line-not-counted = Coded line on a VAT account, 
 vat-form-concordance-kind-tax-line-off-vat-account = VAT counted in the form outside the VAT accounts
 vat-form-concordance-kind-tax-line-on-other-side = VAT counted on the VAT account of the other side
 vat-form-concordance-kind-tax-amount-deviation = VAT that differs from base × rate
+vat-form-concordance-kind-settlement-entry-of-other-period = Settlement entry of another period
 vat-form-concordance-reason-foreign-code = code of another jurisdiction
 vat-form-concordance-reason-deferred-role = deferred VAT (considerations received)
 vat-form-concordance-reason-base-role = base line on a VAT account
@@ -5908,6 +5912,35 @@ vat-return-notice-annual-reconciliation-filed = The { $year } annual reconciliat
 vat-return-notice-prescription-likely = The { $year } tax period ended more than five years ago: the claim is probably time-barred since { $date } (art. 42 para. 1 VAT Act), unless interrupted.
 vat-return-notice-prescription-absolute = The { $year } tax period ended more than ten years ago: absolutely time-barred since { $date } (art. 42 para. 6 VAT Act).
 audit-log-action-vat-return-reopened = VAT return reopened
+audit-log-action-vat-return-settled = VAT return posted
+audit-log-action-vat-return-settlement-cancelled = VAT return posting cancelled
+# Story tva4b-3 — RF reference and amount to pay of a filed return.
+audit-log-action-vat-return-payment-set = VAT return payment reference and amount recorded
+# Story tva4b-4 — the payment of a return, proposed in bank reconciliation.
+audit-log-action-vat-return-paid = VAT return payment reconciled
+audit-log-action-vat-return-payment-cancelled = VAT return payment reconciliation cancelled
+reconciliation-vat-payment-entry-description = VAT payment { $start } – { $end }
+reconciliation-vat-refund-entry-description = VAT refund { $start } – { $end }
+error-vat-rf-reference-invalid-format = An RF reference starts with RF, followed by two check digits, then letters or digits only.
+error-vat-rf-reference-invalid-length = An RF reference has 5 to 25 characters, spaces not counted.
+error-vat-rf-reference-invalid-check-digits = The check digits of an RF reference range from 02 to 98: check the reference you copied.
+error-vat-rf-reference-invalid-checksum = The RF reference fails its check (ISO 11649): check it in the payment part of the portal PDF.
+error-vat-return-not-filed-payment = This return is a draft: its payment reference and amount are entered once it is filed.
+error-vat-return-paid = The payment of this return is reconciled: its reference and amount can no longer change. Cancel the payment reconciliation first.
+error-vat-return-superseded-missing = The version this correction replaces cannot be found: Kesh cannot compute the amount to compare. Contact the administrator.
+error-vat-amount-due-invalid = amountDue: a decimal amount is expected, with a point as separator (for example 81.00 or -80.00).
+error-vat-amount-due-scale = amountDue: two decimals at most.
+error-vat-amount-due-too-large = amountDue: the amount exceeds fifteen digits before the decimal point.
+vat-return-notice-vat-amount-due-differs = The amount entered ({ $amountDue }) differs by { $difference } from the amount Kesh computed ({ $computedAmountDue }): check it in the portal PDF; Kesh records it as entered.
+vat-return-notice-vat-amount-due-equals-period-total = The amount entered ({ $amountDue }) is the period total: if the previous version is paid, only the difference ({ $computedAmountDue }) remains due.
+vat-return-notice-vat-rf-reference-missing = Amount to pay ({ $amountDue }) without an RF reference: reconciliation can only propose this payment by its amount.
+vat-return-notice-vat-payment-no-portal-pdf = No portal PDF is attached to this return: Kesh cannot propose anything. Enter the RF reference and the amount from the payment part of the portal PDF, or attach it to the filing.
+vat-return-notice-vat-payment-document-unreadable = Document { $documentId } could not be read ({ $reason ->
+        [gone] the file cannot be found in the documents folder
+        [altered] the file has changed since it was attached
+        [io] the documents folder could not be read
+       *[other] the PDF could not be decoded
+    }): Kesh proposes nothing from it.
 # Story 84-3a — code review P1 (C-0-20)
 error-vat-return-stale-settings-changed = The VAT setting of the year has changed since the draft: restore it before filing, or delete the draft and create it again under the current setting.
 ## Story 84-5 — the annual reconciliation (server: refusals, notices, XML file name)
@@ -6183,8 +6216,101 @@ vat-returns-documents-added = Document attached.
 vat-returns-documents-duplicate = This document is already attached to this filing.
 vat-returns-documents-already-attached = This file was already attached as { $existing }: it stays under that type.
 vat-returns-documents-unknown-outcome = The response did not arrive. Check the list: if the document is not there, attach it again (the same file is never attached twice).
+# Story tva4b-5 — posting and paying the return
+vat-returns-settlement-title = Settlement entry
+vat-returns-settlement-pending = This return is not posted yet.
+vat-returns-settlement-nothing = The difference with the entries already posted is zero: nothing to post.
+vat-returns-settlement-settle = Post…
+vat-returns-settlement-settled = Posted by entry no. { $number } of { $date }
+vat-returns-settlement-entry-link = View the settlement entry
+vat-returns-settlement-cancel = Cancel the posting…
+vat-returns-settlement-cancel-blocked-paid = The payment is reconciled: cancel the reconciliation first, from the bank import details.
+vat-returns-settlement-cancel-blocked-later = A more recent version is posted: cancel its posting first.
+vat-returns-settlement-not-served-hint = Meanwhile, post the entry by hand from the journal; the payment is tracked below as for any return.
+vat-returns-settlement-done-toast = Settlement entry posted.
+vat-returns-settlement-cancelled-toast = Posting cancelled.
+vat-returns-settlement-proposal-changed = The proposal has changed: check it before confirming.
+vat-returns-settlement-dialog-title = Post the return
+vat-returns-settlement-dialog-description = Kesh proposes the settlement entry below; check it, then confirm.
+vat-returns-settlement-col-account = Account
+vat-returns-settlement-col-debit = Debit
+vat-returns-settlement-col-credit = Credit
+vat-returns-settlement-line-previous = previous account: reversed
+vat-returns-settlement-total = Total
+vat-returns-settlement-balance = Balance on the settlement account: { $amount }
+vat-returns-settlement-delta-intro = Only the difference is posted:
+vat-returns-settlement-delta-previous = version { $revision } has already been posted by entry no. { $number } of { $date }.
+vat-returns-settlement-delta-annual = Only the difference is posted: the annual reconciliation carries only the year’s differences with the filed returns.
+vat-returns-settlement-delta-none = No previous version is posted: this entry carries the whole return.
+vat-returns-settlement-date = Entry date
+vat-returns-settlement-rounding = Rounding difference: { $amount }
+vat-returns-settlement-rounding-account = Rounding account
+vat-returns-settlement-accounts-link = Chart of accounts
+vat-returns-settlement-confirm = Confirm
+vat-returns-settlement-cancel-title = Cancel the posting
+vat-returns-settlement-cancel-body = Entry no. { $number } will be reversed: it stays in the journal with its reversing entry, and the return can be posted again.
+vat-returns-settlement-cancel-confirm = Cancel the posting
+vat-returns-payment-title = Payment
+vat-returns-payment-computed = Amount computed by Kesh
+vat-returns-payment-computed-correction = total of the period: the amount of the corrective return is the difference with the replaced version
+vat-returns-payment-rf = RF reference
+vat-returns-payment-rf-none = not entered
+vat-returns-payment-amount = Confirmed amount
+vat-returns-payment-amount-none = not entered
+vat-returns-payment-status = Status
+vat-returns-payment-status-open = Open
+vat-returns-payment-status-paid = Paid
+vat-returns-payment-status-received = Received
+vat-returns-payment-status-overdue = Overdue
+vat-returns-payment-status-nothing-due = Nothing to pay
+vat-returns-payment-due-label = Due date
+vat-returns-payment-due-none = No due date: the amount to pay or to receive is zero.
+vat-returns-payment-due-annual = The FTA sets the due date of the annual reconciliation balance in its invoice.
+vat-returns-payment-overdue-payment = The due date of { $date } has passed: default interest runs from { $from } (art. 87 VAT Act); Kesh does not compute it, the FTA invoices it.
+vat-returns-payment-overdue-refund = Refund expected since { $date }; the FTA owes remuneration interest from the 61st day (art. 88 para. 4 VAT Act); Kesh does not compute it.
+vat-returns-payment-overdue-neutral = The due date of { $date } has passed: interest runs from { $from } (default interest on an additional amount, art. 87 VAT Act; remuneration interest on a refund, art. 88 para. 4 VAT Act); Kesh does not compute it.
+vat-returns-payment-entry-link = View the payment entry
+vat-returns-payment-paid-note = To change the reference or the amount, cancel the payment reconciliation first.
+vat-returns-payment-enter = Enter the reference and the amount
+vat-returns-payment-modify = Change the reference and the amount
+vat-returns-payment-rf-label = RF reference (optional)
+vat-returns-payment-direction = Direction
+vat-returns-payment-direction-payment = Payable to the FTA
+vat-returns-payment-direction-refund = Receivable from the FTA
+vat-returns-payment-amount-label = Amount (CHF)
+vat-returns-payment-amount-ambiguous = Ambiguous amount: write thousands with an apostrophe (1’234) and cents with a point (1.25).
+vat-returns-payment-amount-unreadable = Unreadable amount: write a positive amount, for example 1’250.50.
+vat-returns-payment-proposed = Proposed from the portal PDF: check before saving.
+vat-returns-payment-ambiguous = Several values found in the portal PDF: choose by hand.
+vat-returns-payment-nothing-found = No value found in the portal PDF.
+vat-returns-payment-propose = Propose from the portal PDF
+vat-returns-payment-save = Save
+vat-returns-payment-saved-toast = Reference and amount saved.
 # Story 84-6a — the filing documents (API refusals, warnings, audit)
-error-vat-return-not-filed = A document is attached only to a filed return, never to a draft.
+error-vat-return-not-filed = This return is a draft: a document is attached only to a filed return.
+
+## Story tva4b-1 (Epic TVA-4b) — the settlement entry: refusals and warnings
+error-vat-return-not-filed-settlement = This return is not filed: only a filed return can be posted.
+# Story tva4b-7 (wrap-up) — posting a reopened or superseded version, which was filed
+error-vat-return-not-filed-settlement-reopened = This return is reopened: it is not posted; prepare and then file its corrective return, which is the one that gets posted.
+error-vat-return-not-filed-settlement-superseded = This return is superseded by a corrective return: the filed corrective return is the one that gets posted.
+error-vat-return-already-settled = This return is already posted: cancel its posting to post another one.
+error-vat-return-not-settled = This return is not posted: there is nothing to cancel.
+error-vat-settlement-paid = The payment of this return is reconciled: first undo that reconciliation, then the posting.
+error-vat-settlement-later-version-settled = Version { $revision } of this return is posted: cancel its posting first.
+error-vat-settlement-method-not-served = Kesh does not yet post a return under the net tax rate or flat tax rate method.
+error-vat-settlement-nothing-to-post = Nothing to post: this return changes no amount already posted.
+error-vat-settlement-proposal-changed = The proposed entry has changed since it was displayed: check the new proposal, then confirm again.
+error-vat-settlement-account-missing = No usable VAT settlement account: designate an active, postable account with the "VAT settlement" role in the chart of accounts.
+error-vat-settlement-rounding-account-missing = Rounding to 5 centimes leaves a difference: choose the account to post it to, or ask an administrator to designate the rounding differences account in Administration → Invoicing.
+error-vat-settlement-rounding-account-invalid = This account cannot receive the rounding difference: choose an active, postable account in francs, other than the VAT accounts and the settlement account.
+error-vat-settlement-date-unavailable = No date after the end of the period allows the entry: the following fiscal years are closed or locked. Open a fiscal year or choose a date.
+vat-settlement-warning-date-moved = The end of the period is closed, locked or frozen: the entry is proposed on the first free date.
+vat-settlement-warning-date-outside-period = The chosen date is outside the period of the return.
+vat-settlement-warning-lines-mismatch = The declared lines do not add up to the computed amount: the balance of the settlement account will differ from this amount.
+vat-settlement-warning-previous-not-settled = The replaced version was never posted: this entry carries the whole return.
+vat-settlement-warning-after-annual = This year's annual reconciliation is posted and declared a difference for this period: check that it is not counted twice.
+vat-settlement-warning-non-vat-account = A declared VAT line is on an account without a VAT role: the entry still settles it on that account.
 error-vat-document-too-large = The document exceeds the maximum size of { $maxMib } MiB.
 error-vat-document-invalid-type = The document's content does not match its kind: the sent XML must be well-formed XML, the portal PDF a PDF, another document a PDF, a PNG or JPEG image, or well-formed XML.
 error-vat-return-document-not-found = This document does not exist for this return.
@@ -6192,6 +6318,65 @@ error-vat-return-document-gone = This document's file is missing from the docume
 vat-return-document-warning-already-attached = This document is already attached to the return under another kind: the existing document is kept.
 vat-return-document-warning-xml-sent-differs = The sent XML is not the one of the filing recorded in Kesh: check the file transmitted to the portal. The document is kept.
 audit-log-action-vat-return-document-added = Document attached to a VAT return
+
+# Story tva4b-6 — reconciling the payment of a VAT return, the settlement entry, the reconciliation check, open items.
+reconciliation-vat-liability-badge = VAT
+reconciliation-vat-liability-reference = reference { $reference }
+reconciliation-vat-liability-target-number = no. { $id }
+reconciliation-vat-liability-target-unknown = the VAT liability
+reconciliation-vat-liability-row-payment = Payment of VAT return { $cible }
+reconciliation-vat-liability-row-refund = Refund of VAT return { $cible }
+reconciliation-vat-liability-unknown-target = VAT payment proposed (target “{ $kind }” no. { $id })
+reconciliation-vat-liability-unknown-target-refund = VAT refund proposed (target “{ $kind }” no. { $id })
+reconciliation-vat-liability-gap-over = The transaction amount exceeds the confirmed amount of the return ({ $amountDue }) by { $gap }: if you accept, the difference stays on the VAT settlement account.
+reconciliation-vat-liability-gap-under = The transaction amount is { $gap } below the confirmed amount of the return ({ $amountDue }): if you accept, the difference stays on the VAT settlement account.
+reconciliation-vat-liability-gap-over-neutral = The transaction amount exceeds the confirmed amount ({ $amountDue }) by { $gap }: if you accept, the difference stays on the VAT liability account.
+reconciliation-vat-liability-gap-under-neutral = The transaction amount is { $gap } below the confirmed amount ({ $amountDue }): if you accept, the difference stays on the VAT liability account.
+reconciliation-vat-liability-amount-only = Proposed on the amount only: no matching RF reference was found.
+reconciliation-vat-liability-amount-only-no-reference = Proposed on the amount: no RF reference has been confirmed.
+reconciliation-vat-liability-not-settled = This return is not posted yet: the VAT settlement account will only clear once it is posted.
+reconciliation-vat-liability-settle-link = Post the return
+reconciliation-labels-incomplete-candidate = Incomplete proposal: it cannot be accepted.
+reconciliation-vat-liability-accepted-payment = VAT return { $cible }: payment reconciled.
+reconciliation-vat-liability-accepted-refund = VAT return { $cible }: refund reconciled.
+reconciliation-vat-liability-accepted-payment-neutral = VAT payment reconciled (target “{ $kind }” no. { $id }).
+reconciliation-vat-liability-accepted-refund-neutral = VAT refund reconciled (target “{ $kind }” no. { $id }).
+reconciliation-vat-liability-accepted-gap = Difference of { $gap } left on the VAT settlement account.
+reconciliation-vat-liability-accepted-gap-neutral = Difference of { $gap } left on the VAT liability account.
+reconciliation-labels-unknown-candidate = Proposal of an unknown kind ({ $type })
+reconciliation-failed-vat-liability-no-longer-matches = The proposed payment of VAT return { $cible } no longer matches: its RF reference or confirmed amount has changed, or the return has already been reconciled. Reload the list.
+reconciliation-failed-vat-liability-no-longer-matches-neutral = The proposed payment of the VAT liability no longer matches: its RF reference or confirmed amount has changed, or it has already been reconciled. Reload the list.
+reconciliation-failed-vat-return-not-filed = VAT return no. { $id } is not filed: only the payment of a filed return can be reconciled.
+reconciliation-failed-vat-return-not-filed-generic = This VAT return is not filed: only the payment of a filed return can be reconciled.
+reconciliation-failed-vat-payment-not-confirmed = The amount of VAT return no. { $id } is not confirmed: confirm it from the return, then reload the list.
+reconciliation-failed-vat-payment-not-confirmed-generic = The amount of this VAT return is not confirmed: confirm it from the return, then reload the list.
+reconciliation-failed-vat-return-nothing-due = VAT return no. { $id } leaves nothing to pay or receive: no payment can be reconciled with it.
+reconciliation-failed-vat-return-nothing-due-generic = This VAT return leaves nothing to pay or receive: no payment can be reconciled with it.
+reconciliation-failed-vat-return-paid = The payment of VAT return no. { $id } is already reconciled (entry no. { $entry }): cancel that reconciliation first.
+reconciliation-failed-vat-return-paid-generic = The payment of this VAT return is already reconciled: cancel that reconciliation first.
+reconciliation-cancel-confirm-vat-liability-payment = A reversing entry dated { $date } (the date of the reconciliation's entry) will be posted in fiscal year “{ $fiscalYear }”, the payment of VAT return { $cible } will be removed and the return will be back to be paid; the transaction will be back to reconcile.
+reconciliation-cancel-confirm-vat-liability-refund = A reversing entry dated { $date } (the date of the reconciliation's entry) will be posted in fiscal year “{ $fiscalYear }”, the refund of VAT return { $cible } will be removed and the return will be back to awaiting the refund; the transaction will be back to reconcile.
+reconciliation-cancel-done-vat-liability-payment = Reconciliation cancelled: VAT return { $cible } is to be paid again.
+reconciliation-cancel-done-vat-liability-refund = Reconciliation cancelled: VAT return { $cible } is awaiting the refund again.
+vat-returns-ref-correction = { $period } — { $kind }, version { $revision }
+vat-returns-ref-correction-no-revision = { $period } — { $kind }
+reports-nav-documents-kind-vat-return = VAT return document
+reports-nav-documents-kind-vat-return-precise = { $kind } ({ $documentKind })
+reports-nav-documents-item-vat-return-document = { $kind } — { $fileName }
+journal-entries-vat-settlement-banner = VAT settlement entry — { $period }
+journal-entries-vat-settlement-link = View the return
+journal-entries-vat-settlement-documents = View supporting documents
+vat-returns-payment-not-settled = This return is not posted yet: its payment is already proposed at reconciliation, but the VAT settlement account will only clear once it is posted.
+vat-returns-payment-settle-link = Post
+vat-form-concordance-settlement-of = return { $periode }
+vat-form-concordance-settlement-entries-title = Settlement entries left out of the comparison
+vat-form-concordance-settlement-entries-help = The settlement entry settles the VAT of its period: it is not a taxable transaction, so it enters neither the comparison nor the discrepancies.
+vat-form-concordance-settlement-column-state = State
+vat-form-concordance-settlement-column-return = Return
+vat-form-concordance-settlement-state-live = in force
+vat-form-concordance-settlement-state-cancelled = cancelled
+vat-form-concordance-settlement-state-reversal = reversal
+open-items-document-vat-return = VAT return
 
 # Story 94-1 (textes et présentation) — fermeture des dialogues, notifications, jointures libellé/valeur,
 # statuts des transactions d'un relevé, champ de fichier de la restauration.

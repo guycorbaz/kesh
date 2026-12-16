@@ -810,7 +810,7 @@ async fn le_type_et_le_pre_vol(pool: MySqlPool) {
     let message = b["error"]["message"].as_str().unwrap_or_default();
     assert!(
         message.contains(
-            "[\"invoice\", \"split\", \"rule\", \"supplier_invoice\", \"invoice_group\", \"supplier_invoice_group\"]"
+            "[\"invoice\", \"split\", \"rule\", \"supplier_invoice\", \"invoice_group\", \"supplier_invoice_group\", \"vat_liability\"]"
         ),
         "{message}"
     );

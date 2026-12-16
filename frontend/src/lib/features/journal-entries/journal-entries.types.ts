@@ -6,6 +6,8 @@
  * erreurs d'arrondi JSON (JavaScript n'a que des f64).
  */
 
+import type { VatReturnRef } from '$lib/features/vat-returns/vat-returns-labels';
+
 export type Journal = 'Achats' | 'Ventes' | 'Banque' | 'Caisse' | 'OD';
 
 export interface JournalEntryLineResponse {
@@ -182,6 +184,8 @@ export type ReversalBlocker =
 	| 'OWNED_BY_CREDIT_NOTE'
 	| 'OWNED_BY_SUPPLIER_INVOICE'
 	| 'OWNED_BY_SETTLEMENT'
+	// Story tva4b-6 (AC-10) — l'écriture de décompte d'un décompte de TVA (motif de tva4b-1).
+	| 'OWNED_BY_VAT_RETURN'
 	| 'MATCHED_BANK_TRANSACTION'
 	| 'ACCOUNT_ARCHIVED';
 
@@ -222,6 +226,26 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	 * constructeur : jamais « non calculé »).
 	 */
 	sourceDocument: JournalEntrySourceDocument | null;
+	/**
+	 * Story tva4b-6 (AC-8, C-6-1) — le décompte de TVA dont cette écriture est l'écriture de
+	 * décompte (`settlement_entry_id`), forme de `settledVatReturn` ; `null` sinon, et dès que la
+	 * comptabilisation est annulée. Toujours servi par le détail ; facultatif ici pour un serveur
+	 * antérieur.
+	 */
+	vatSettlement?: VatReturnRef | null;
+	/**
+	 * Story tva4b-6 (revue de code P1, M1) — le décompte dont cette écriture est l'écriture de
+	 * décompte **annulée** (`cancelled`) ou la **contre-passation** de celle-ci (`reversal`), lu
+	 * dans l'historique des annulations ; `null` sinon. Toujours servi ; facultatif ici pour un
+	 * serveur antérieur.
+	 */
+	vatSettlementCancelledOf?: VatSettlementPair | null;
+}
+
+/** Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation annulée. */
+export interface VatSettlementPair {
+	vatReturnId: number;
+	role: 'cancelled' | 'reversal';
 }
 
 /** Le document d'une écriture d'achat ou de règlement fournisseur (Story 30-2c). */

@@ -325,7 +325,9 @@ const PREFIXES = [
  * 497 + 32 (89-1 : 495 → 527) = **529**, relevé par la garde.
  */
 // Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
-const CLES_RELEVEES = 533;
+// Story tva4b-6 (AC-21, 2026-12-13) : **534**, relevé par la garde (« expected 534 to be 533 ») —
+// `open-items-document-vat-return` (`open-items-labels.ts`), la pièce d'une ligne du compte de décompte.
+const CLES_RELEVEES = 534;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

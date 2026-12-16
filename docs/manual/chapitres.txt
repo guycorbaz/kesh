@@ -27,6 +27,7 @@ utilisateur/facturation
 utilisateur/factures-fournisseurs-et-paiements
 utilisateur/comptes-bancaires
 utilisateur/import-bancaire
+utilisateur/comptes-prestataires
 utilisateur/reconciliation-bancaire
 utilisateur/lettrage-et-postes-ouverts
 utilisateur/rapports-comptables

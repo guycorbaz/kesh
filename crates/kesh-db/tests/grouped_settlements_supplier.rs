@@ -1079,8 +1079,15 @@ async fn unreconciling_a_supplier_group_undoes_it_entirely(pool: MySqlPool) {
     // Jamais un retrait seul : refusé sans `Invariant`, rien d'écrit.
     let avant = empreinte(&pool).await;
     let mut tx = pool.begin().await.unwrap();
-    let changed =
-        reconciliation_cancel::cancel_in_tx(&mut tx, m.s.company_id, bt, cle, Some(true)).await;
+    let changed = reconciliation_cancel::cancel_in_tx(
+        &mut tx,
+        m.s.company_id,
+        bt,
+        cle,
+        Some(true),
+        reconciliation_cancel::PaymentReadOutsideTx::NOT_READ,
+    )
+    .await;
     assert!(
         matches!(
             changed,

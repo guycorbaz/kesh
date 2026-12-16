@@ -6821,6 +6821,193 @@ async fn full_import_of_a_backup_without_vat_returns_leaves_them_empty(pool: MyS
     assert_eq!(n, 0, "aucun décompte après l'import");
 }
 
+/// Story tva4b-1 (AC-3) — une sauvegarde **antérieure** à la migration
+/// `20261215000001` (simulée : `vat_returns` sans `payment_entry_id`, sans la
+/// table `vat_return_settlement_cancellations`) se réimporte : 200, les
+/// décomptes avec `payment_entry_id` à `NULL`, l'historique vide.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_settlement_history_leaves_it_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Sans historique tva4b-1").await;
+    sqlx::query(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, filed_at, \
+         filed_by, created_by) VALUES (?, 2026, 1, '2026-01-01', '2026-03-31', 'initial', 1, \
+         'filed', 'effective', 'quarterly', 'agreed', '{}', FALSE, '2026-04-10 10:00:00', ?, ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(ctx.user_id)
+    .bind(ctx.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    let table = "vat_return_settlement_cancellations";
+    assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+    manifest["tables"].as_object_mut().unwrap().remove(table);
+    data.remove(table);
+    recrire_table(&mut manifest, &mut data, "vat_returns", |o| {
+        o.remove("payment_entry_id");
+    });
+    strip_column(&mut manifest, "vat_returns", "payment_entry_id");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let (decomptes, payes, annulations): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM vat_returns), \
+         (SELECT COUNT(*) FROM vat_returns WHERE payment_entry_id IS NOT NULL), \
+         (SELECT COUNT(*) FROM vat_return_settlement_cancellations)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((decomptes, payes, annulations), (1, 0, 0));
+}
+
+/// Story tva4b-1 (test 26) — **aller-retour** d'un décompte comptabilisé, puis
+/// annulé, puis comptabilisé de nouveau : `settlement_entry_id` et la ligne
+/// d'historique reviennent intacts, et la propriété de l'écriture de décompte
+/// est rétablie (`document_owners` la rend au décompte). Montage brut : état
+/// imité d'un cycle comptabiliser / annuler / comptabiliser.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_settlement_and_its_history(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Aller-retour tva4b-1").await;
+    let (c, u) = (ctx.company_id, ctx.user_id);
+    let fy = sqlx::query(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
+         VALUES (?, 'Exercice 2026', '2026-01-01', '2026-12-31')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let compte = |numero: &'static str, typ: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO accounts (company_id, number, name, account_type) \
+                 VALUES (?, ?, 'Compte fictif', ?)",
+            )
+            .bind(c)
+            .bind(numero)
+            .bind(typ)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id() as i64
+        }
+    };
+    let tva = compte("2200", "Liability").await;
+    let decompte = compte("2201", "Liability").await;
+    let ecriture = |numero: i64, reverses: Option<i64>, (d, cr): (i64, i64)| {
+        let pool = pool.clone();
+        async move {
+            let e = sqlx::query(
+                "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, \
+                 entry_date, journal, description, reverses_entry_id) \
+                 VALUES (?, ?, ?, '2026-03-31', 'OD', 'Décompte TVA fictif', ?)",
+            )
+            .bind(c)
+            .bind(fy)
+            .bind(numero)
+            .bind(reverses)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id() as i64;
+            for (n, (a, deb, cre)) in [(d, "81.00", "0"), (cr, "0", "81.00")]
+                .into_iter()
+                .enumerate()
+            {
+                sqlx::query(
+                    "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, \
+                     credit) VALUES (?, ?, ?, ?, ?)",
+                )
+                .bind(e)
+                .bind(a)
+                .bind(n as i32 + 1)
+                .bind(deb)
+                .bind(cre)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            e
+        }
+    };
+    let annulee = ecriture(1, None, (tva, decompte)).await;
+    let inverse = ecriture(2, Some(annulee), (decompte, tva)).await;
+    let passee = ecriture(3, None, (tva, decompte)).await;
+    let vr = sqlx::query(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, filed_at, \
+         filed_by, created_by, settlement_entry_id) VALUES (?, 2026, 1, '2026-01-01', \
+         '2026-03-31', 'initial', 1, 'filed', 'effective', 'quarterly', 'agreed', '{}', FALSE, \
+         '2026-04-10 10:00:00', ?, ?, ?)",
+    )
+    .bind(c)
+    .bind(u)
+    .bind(u)
+    .bind(passee)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO vat_return_settlement_cancellations (company_id, vat_return_id, \
+         journal_entry_id, reversal_entry_id, cancelled_at, cancelled_by) \
+         VALUES (?, ?, ?, ?, '2026-04-20 09:00:00.123', ?)",
+    )
+    .bind(c)
+    .bind(vr)
+    .bind(annulee)
+    .bind(inverse)
+    .bind(u)
+    .execute(&pool)
+    .await
+    .unwrap();
+    type Historique = Vec<(i64, i64, i64, chrono::NaiveDateTime, i64)>;
+    let lire = || {
+        let pool = pool.clone();
+        async move {
+            let s: Option<i64> =
+                sqlx::query_scalar("SELECT settlement_entry_id FROM vat_returns WHERE id = ?")
+                    .bind(vr)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            let h: Historique = sqlx::query_as(
+                "SELECT vat_return_id, journal_entry_id, reversal_entry_id, cancelled_at, \
+                 cancelled_by FROM vat_return_settlement_cancellations ORDER BY id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            (s, h)
+        }
+    };
+    let avant = lire().await;
+    assert_eq!(avant.0, Some(passee));
+    assert_eq!(avant.1.len(), 1);
+
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let resp = post_import(&app, &ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(lire().await, avant, "décompte et historique intacts");
+    let mut conn = pool.acquire().await.unwrap();
+    let owners = kesh_db::repositories::journal_entries::document_owners(&mut conn, c, &[passee])
+        .await
+        .unwrap();
+    assert_eq!(
+        owners[&passee][0].kind,
+        kesh_db::repositories::journal_entries::DocumentKind::VatReturn,
+        "propriété rétablie"
+    );
+}
+
 /// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables
 /// des réglages TVA (simulée : retirées du manifeste et des données), se
 /// réimporte : 200, tables vides — la société est non assujettie — même si la
@@ -8233,4 +8420,177 @@ async fn full_import_does_not_trace_a_kept_or_advancing_account_freeze(pool: MyS
         traces_de_gel_restaure(&pool).await.is_empty(),
         "rien ne recule : rien à tracer"
     );
+}
+
+/// Story tva4b-2 (AC-8, test 22) — **aller-retour** d'une société dont un
+/// décompte est comptabilisé et porte un PDF du portail, et dont une autre
+/// comptabilisation a été annulée : la concordance de la période
+/// (`settlementEntries` compris, états `live`, `cancelled`, `reversal`), les
+/// justificatifs de l'écriture de décompte et la pièce téléchargeable sont
+/// identiques après l'import. Montage brut (SQL direct) : l'état d'un cycle
+/// comptabiliser / annuler / comptabiliser, comme le test 26 de tva4b-1.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_settlement_in_concordance_and_documents(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let ctx = seed_admin(&pool, "Aller-retour tva4b-2").await;
+    let (c, u) = (ctx.company_id, ctx.user_id);
+    let executer = |sql: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(&sql)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64
+        }
+    };
+    executer(format!(
+        "INSERT INTO vat_registrations (company_id, registered_from, vat_number) \
+         VALUES ({c}, '2020-01-01', 'CHE109322551')"
+    ))
+    .await;
+    executer(format!(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+         VALUES ({c}, 2025, 'effective', 'quarterly', 'agreed')"
+    ))
+    .await;
+    let fy = executer(format!(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
+         VALUES ({c}, 'Exercice 2025', '2025-01-01', '2025-12-31')"
+    ))
+    .await;
+    let mut comptes = Vec::new();
+    for (numero, typ, role) in [
+        ("2200", "Liability", "VatPayable"),
+        ("1170", "Asset", "VatRecoverable"),
+        ("2201", "Liability", "VatSettlement"),
+    ] {
+        comptes.push(
+            executer(format!(
+                "INSERT INTO accounts (company_id, number, name, account_type, role) \
+                 VALUES ({c}, '{numero}', 'Compte fictif', '{typ}', '{role}')"
+            ))
+            .await,
+        );
+    }
+    let (due, prealable, decompte) = (comptes[0], comptes[1], comptes[2]);
+    // Une écriture de décompte sans code au 31.03.2025 : TVA due au débit,
+    // impôt préalable et compte de décompte au crédit ; sens inversés pour la
+    // contre-passation.
+    let ecriture = |n: i64, reverses: Option<i64>| async move {
+        let e = executer(format!(
+            "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, \
+                 entry_date, journal, description, reverses_entry_id) \
+                 VALUES ({c}, {fy}, {n}, '2025-03-31', 'OD', 'Décompte TVA fictif', {})",
+            reverses.map_or("NULL".to_string(), |r| r.to_string())
+        ))
+        .await;
+        for (rang, (compte, mut debit, mut credit)) in [
+            (due, "81.00", "0"),
+            (prealable, "0", "16.20"),
+            (decompte, "0", "64.80"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if reverses.is_some() {
+                std::mem::swap(&mut debit, &mut credit);
+            }
+            executer(format!(
+                "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, \
+                     credit) VALUES ({e}, {compte}, {}, {debit}, {credit})",
+                rang + 1
+            ))
+            .await;
+        }
+        e
+    };
+    let annulee = ecriture(1, None).await;
+    let inverse = ecriture(2, Some(annulee)).await;
+    let vivante = ecriture(3, None).await;
+    let vr = executer(format!(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, filed_at, \
+         filed_by, created_by, settlement_entry_id) VALUES ({c}, 2025, 1, '2025-01-01', \
+         '2025-03-31', 'initial', 1, 'filed', 'effective', 'quarterly', 'agreed', '{{}}', FALSE, \
+         '2025-04-10 10:00:00', {u}, {u}, {vivante})"
+    ))
+    .await;
+    executer(format!(
+        "INSERT INTO vat_return_settlement_cancellations (company_id, vat_return_id, \
+         journal_entry_id, reversal_entry_id, cancelled_at, cancelled_by) \
+         VALUES ({c}, {vr}, {annulee}, {inverse}, '2025-04-20 09:00:00', {u})"
+    ))
+    .await;
+    let contenu = b"%PDF-1.4\n% confirmation de depot fictive tva4b-2\n%%EOF\n".to_vec();
+    let h = sha256_hex(&contenu);
+    let chemin = format!("{h}.pdf");
+    std::fs::write(docs.path().join(&chemin), &contenu).unwrap();
+    let piece = executer(format!(
+        "INSERT INTO vat_return_documents (vat_return_id, company_id, kind, storage_path, \
+         original_filename, mime_type, size_bytes, sha256, uploaded_by) \
+         VALUES ({vr}, {c}, 'portal_pdf', '{chemin}', 'confirmation.pdf', 'application/pdf', \
+         {}, '{h}', {u})",
+        contenu.len()
+    ))
+    .await;
+
+    let lire = |chemin: String| {
+        let app = &app;
+        let jwt = ctx.jwt.clone();
+        async move {
+            let resp = app
+                .client
+                .get(app.url(&chemin))
+                .bearer_auth(jwt)
+                .send()
+                .await
+                .unwrap();
+            (resp.status().as_u16(), resp.bytes().await.unwrap().to_vec())
+        }
+    };
+    let concordance = "/api/v1/vat-periods/2025/1/concordance".to_string();
+    let justificatifs = format!("/api/v1/journal-entries/{vivante}/documents");
+    let telechargement = format!("/api/v1/vat-returns/{vr}/documents/{piece}");
+    let (s, avant) = lire(concordance.clone()).await;
+    assert_eq!(s, 200, "{}", String::from_utf8_lossy(&avant));
+    let avant: Value = serde_json::from_slice(&avant).unwrap();
+    assert_eq!(avant["status"], "balanced", "{avant}");
+    let etats: Vec<(i64, &str)> = avant["settlementEntries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["entryId"].as_i64().unwrap(), s["state"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        etats,
+        [
+            (annulee, "cancelled"),
+            (inverse, "reversal"),
+            (vivante, "live")
+        ]
+    );
+    let (s, docs_avant) = lire(justificatifs.clone()).await;
+    assert_eq!(s, 200);
+    let docs_avant: Value = serde_json::from_slice(&docs_avant).unwrap();
+    assert_eq!(docs_avant[0]["kind"], "vatReturnDocument", "{docs_avant}");
+    assert_eq!(lire(telechargement.clone()).await, (200, contenu.clone()));
+
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+    std::fs::remove_file(docs.path().join(&chemin)).unwrap();
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+
+    let (s, apres) = lire(concordance).await;
+    assert_eq!(s, 200);
+    assert_eq!(serde_json::from_slice::<Value>(&apres).unwrap(), avant);
+    let (s, docs_apres) = lire(justificatifs).await;
+    assert_eq!(s, 200);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&docs_apres).unwrap(),
+        docs_avant
+    );
+    assert_eq!(lire(telechargement).await, (200, contenu));
 }

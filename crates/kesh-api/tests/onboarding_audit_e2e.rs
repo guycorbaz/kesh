@@ -2135,6 +2135,8 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     // Story 84-1 : l'onboarding ne dépose aucun décompte de TVA.
     "vat_return_documents",
     "vat_return_lines",
+    // Story tva4b-1 : ni ne comptabilise, ni n'annule.
+    "vat_return_settlement_cancellations",
     "vat_returns",
     "vat_years",
 ];

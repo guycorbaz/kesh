@@ -4,7 +4,8 @@
   ⛔ UN SEUL composant, pour deux pages : le détail d'un import bancaire et la
   fiche facture client (à côté d'un règlement refusé au motif « rapproché »).
   Trois genres de rapprochement (Story 30-1b) : règlement client, règlement
-  fournisseur (`supplier_settlement`), écriture propre.
+  fournisseur (`supplier_settlement`), écriture propre ; depuis la Story tva4b-6, le paiement
+  d'une dette de TVA (`vat_liability`), sans phrase de TVA (l'écriture de paiement n'en porte pas).
   Premier dialogue partagé entre deux pages : la 25-3-a-1 confirme DANS la page.
 
   Contrat : `bankTransactionId`, `open`, `onClose()`, `onSuccess(result)`.
@@ -39,6 +40,7 @@
 	import { displayDue, formatUnits, parseUnits } from './group-settlement';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { gapSenseLabel } from './gap-label';
+	import { vatLiabilityPhrases } from './vat-liability-label';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { getJournalEntry } from '$lib/features/journal-entries/journal-entries.api';
 	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
@@ -240,6 +242,16 @@
 				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le règlement des factures { $invoices } sera retiré et elles redeviendront à régler ; la transaction redeviendra à rapprocher.",
 				{ date, fiscalYear, invoices },
 			);
+		}
+		// Story tva4b-6 (AC-6) — le paiement d'une dette de TVA : la phrase de sa cible et de son sens
+		// (`vat-liability-label.ts`) ; une cible inconnue prend la phrase de l'écriture propre.
+		if (view?.kind === 'vat_liability' && view.vatLiability) {
+			const phrase = vatLiabilityPhrases(view.vatLiability).cancelConfirm(
+				view.vatLiability.direction,
+				date,
+				fiscalYear,
+			);
+			if (phrase !== null) return phrase;
 		}
 		return i18nMsg(
 			'reconciliation-cancel-confirm-entry',

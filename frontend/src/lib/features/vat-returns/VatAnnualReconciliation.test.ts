@@ -19,6 +19,18 @@ const m = vi.hoisted(() => ({
 	lockBooks: vi.fn(),
 	goto: vi.fn(),
 	listVatReturnDocuments: vi.fn(),
+	getVatSettlement: vi.fn(),
+	readVatReturnPayment: vi.fn(),
+}));
+
+// Story tva4b-5 (AC-1, AC-8) — les panneaux de comptabilisation et de paiement de la concordance déposée.
+vi.mock('./vat-return-settlement.api', () => ({
+	getVatSettlement: m.getVatSettlement,
+	settleVatReturn: vi.fn(),
+	cancelVatSettlement: vi.fn(),
+	getVatPaymentProposal: vi.fn(),
+	setVatReturnPayment: vi.fn(),
+	readVatReturnPayment: m.readVatReturnPayment,
 }));
 
 vi.mock('./vat-returns.api', () => ({
@@ -45,7 +57,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', async () => {
 
 import { authState } from '$lib/app/stores/auth.svelte';
 import VatAnnualReconciliation from './VatAnnualReconciliation.svelte';
-import { concordanceAnnuelle, decompte, depose, erreur } from './vat-returns.test-helper';
+import { concordanceAnnuelle, decompte, depose, erreur, vueProposee } from './vat-returns.test-helper';
 import type { VatAnnualReconciliation as Concordance } from './vat-returns.types';
 
 function connecter(role: 'Admin' | 'Comptable' | 'Consultation') {
@@ -57,6 +69,8 @@ const onChanged = vi.fn();
 beforeEach(() => {
 	for (const f of Object.values(m)) f.mockReset();
 	m.listVatReturnDocuments.mockResolvedValue([]);
+	m.getVatSettlement.mockResolvedValue(vueProposee({ basis: 'annual' }));
+	m.readVatReturnPayment.mockResolvedValue(depose({ id: 31, kind: 'annual', period: 0, paymentStatus: 'open', paymentDueDate: null }));
 	onChanged.mockReset();
 	connecter('Comptable');
 });
@@ -323,6 +337,18 @@ describe('déposée', () => {
 		await waitFor(() => expect(m.listVatReturnDocuments).toHaveBeenCalledWith(31));
 		expect(await screen.findByTestId('vat-return-documents-form')).toBeTruthy();
 	});
+
+	it('Story tva4b-5 (C-5-2 (b)) — les panneaux de comptabilisation et de paiement, lus sur filedId', async () => {
+		await rendre(deposee());
+		const bloc = screen.getByTestId('vat-returns-annual-filed');
+		expect(within(bloc).getByTestId('vat-return-settlement')).toBeTruthy();
+		expect(within(bloc).getByTestId('vat-return-payment')).toBeTruthy();
+		await waitFor(() => expect(m.getVatSettlement).toHaveBeenCalledWith(31));
+		await waitFor(() => expect(m.readVatReturnPayment).toHaveBeenCalledWith(31));
+		expect((await screen.findByTestId('vat-return-payment-due')).textContent).toContain(
+			'L’AFC fixe l’échéance du solde de la concordance dans sa facture.',
+		);
+	});
 });
 
 describe('Story 84-6b (AC-1) — brouillon de concordance', () => {
@@ -332,6 +358,8 @@ describe('Story 84-6b (AC-1) — brouillon de concordance', () => {
 		const panneau = await screen.findByTestId('vat-return-documents');
 		expect(panneau.textContent).toContain('Les pièces se joignent une fois le décompte déposé.');
 		expect(m.listVatReturnDocuments).not.toHaveBeenCalled();
+		expect(screen.queryByTestId('vat-return-settlement')).toBeNull();
+		expect(screen.queryByTestId('vat-return-payment')).toBeNull();
 	});
 });
 

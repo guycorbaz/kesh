@@ -260,3 +260,83 @@ describe('VatConcordanceSection — comptes désignés', () => {
 		expect(p.textContent).toContain('factures fournisseur');
 	});
 });
+
+// Story tva4b-6 (AC-13, AC-20) — l'écriture de décompte d'une autre période (écart, avec le lien vers son
+// décompte) et les écritures de décompte écartées de la comparaison (bloc sous la liste, hors pied).
+describe('VatConcordanceSection — écritures de décompte (Story tva4b-6)', () => {
+	const t1 = {
+		vatReturnId: 12,
+		year: 2025,
+		period: 1,
+		periodicity: 'quarterly',
+		kind: 'initial',
+		revision: 1,
+		periodStart: '2025-01-01',
+		periodEnd: '2025-03-31',
+	};
+	const horsPeriode = (avecRef: boolean) =>
+		ecart({
+			lineId: 9,
+			kind: 'SETTLEMENT_ENTRY_OF_OTHER_PERIOD',
+			debit: '81.00',
+			effectTaxDue: '-81.00',
+			...(avecRef ? { settledVatReturn: t1 } : {}),
+		});
+
+	it('écart avec settledVatReturn : la mention du décompte et son lien ; pied inchangé (effet du serveur)', async () => {
+		const base = concordance();
+		await rendre({ ...base, discrepancies: [...base.discrepancies, horsPeriode(true)] });
+		const lignes = screen.getAllByTestId('vat-concordance-discrepancy');
+		const l = lignes.find((x) => x.dataset.kind === 'SETTLEMENT_ENTRY_OF_OTHER_PERIOD')!;
+		expect(l.textContent).toContain('Écriture de décompte d’une autre période');
+		const a = l.querySelector<HTMLAnchorElement>('[data-testid="vat-concordance-settlement-link"]')!;
+		expect(a.getAttribute('href')).toBe('/vat?returnId=12');
+		expect(a.textContent).toContain('Trimestre 1 de 2025');
+		// Le pied somme les effets du serveur : 81.00 + (−81.00).
+		expect(screen.getByTestId('vat-concordance-total-taxDue').dataset.value).toBe('0.0000');
+	});
+
+	it('écart sans settledVatReturn : le libellé seul, sans lien', async () => {
+		await rendre(concordance({ discrepancies: [horsPeriode(false)] }));
+		expect(screen.getByTestId('vat-concordance-kind').textContent).toContain('Écriture de décompte d’une autre période');
+		expect(screen.queryByTestId('vat-concordance-settlement-link')).toBeNull();
+	});
+
+	it('settlementEntries non vide : le bloc, trois états et une valeur inconnue brute, liens ; ni pied ni « N écarts » touchés', async () => {
+		const sortie = (entryId: number, state: string) => ({
+			entryId,
+			entryNumber: 500 + entryId,
+			entryDate: '2025-04-15',
+			state,
+			settledVatReturn: t1,
+			effectTaxDue: '-81.00',
+			effectInputTax: '10.00',
+		});
+		const base = concordance();
+		await rendre({
+			...base,
+			settlementEntries: [sortie(1, 'live'), sortie(2, 'cancelled'), sortie(3, 'reversal'), sortie(4, 'future_state')],
+		});
+		const bloc = screen.getByTestId('vat-concordance-settlement-entries');
+		expect(bloc.textContent).toContain('Écritures de décompte écartées de la comparaison');
+		const lignes = screen.getAllByTestId('vat-concordance-settlement-entry');
+		expect(lignes.map((l) => l.textContent?.includes('en vigueur'))).toEqual([true, false, false, false]);
+		expect(lignes[1].textContent).toContain('annulée');
+		expect(lignes[2].textContent).toContain('contre-passation');
+		expect(lignes[3].textContent).toContain('future_state');
+		expect(lignes[0].querySelector('a[href="/journal-entries/1"]')).toBeTruthy();
+		expect(lignes[0].querySelector('a[href="/vat?returnId=12"]')?.textContent).toContain('Trimestre 1 de 2025');
+		expect(lignes[0].textContent).toContain('-81.00');
+		// Ni le pied ni le statut ne bougent : ce sont ceux de la liste des écarts.
+		expect(screen.getByTestId('vat-concordance-total-taxDue').dataset.value).toBe('81.0000');
+		expect(screen.getByTestId('vat-concordance-status').textContent).toContain('5 écarts');
+	});
+
+	it('settlementEntries vide ou absent : aucun bloc', async () => {
+		const r = await rendre(concordance({ settlementEntries: [] }));
+		expect(screen.queryByTestId('vat-concordance-settlement-entries')).toBeNull();
+		r.unmount();
+		await rendre(concordance());
+		expect(screen.queryByTestId('vat-concordance-settlement-entries')).toBeNull();
+	});
+});

@@ -72,6 +72,7 @@ use crate::services::concordance_annuelle::{
     brouillons_orphelins_in_tx, creer_concordance_in_tx, ecarts_de_la_concordance_in_tx,
     lecture_de_la_concordance, notices_du_depot_in_tx,
 };
+use crate::services::decompte_ecriture::{self, Choix};
 use crate::services::depots_tva::{
     self, EXIGENCE_DEPOSER, Ecarts, Notice, codes_des_notices, concordance_deposee_in_tx,
     controler_periode_finie, controler_periode_libre_in_tx, creer_brouillon_in_tx, delta_du_depot,
@@ -79,6 +80,7 @@ use crate::services::depots_tva::{
     montant_calcule, notices_d_etat, notices_de_reouverture, refus_de_reouverture,
     refus_du_brouillon_orphelin_in_tx, xml_de_l_instantane,
 };
+use crate::services::paiement_tva;
 use crate::services::vat_xml::traduire_par_l_installation;
 
 use super::tx::{begin, commit};
@@ -1025,6 +1027,574 @@ pub async fn create_vat_return_correction(
         .into_response();
     reponse.headers_mut().insert(header::LOCATION, location);
     Ok(reponse)
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-1 — l'écriture de décompte (comptabiliser, annuler)
+// ---------------------------------------------------------------------------
+
+/// Paramètres de `GET /vat-returns/{id}/settlement` (AC-11) : prévisualiser un
+/// choix de date ou de compte d'arrondi.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettlementQuery {
+    #[serde(default, deserialize_with = "crate::dates_recues::date_opt")]
+    pub date: Option<NaiveDate>,
+    #[serde(default)]
+    pub rounding_account_id: Option<i64>,
+}
+
+/// Corps de `POST /vat-returns/{id}/settlement` (AC-12).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettleVatReturnBody {
+    pub version: i32,
+    #[serde(default, deserialize_with = "crate::dates_recues::date_opt")]
+    pub date: Option<NaiveDate>,
+    #[serde(default)]
+    pub rounding_account_id: Option<i64>,
+    /// L'empreinte de la proposition vue (facultative, C-1-9).
+    #[serde(default)]
+    pub fingerprint: Option<String>,
+}
+
+impl_validation_extractor!(
+    SettleVatReturnExtractor,
+    SettleVatReturnBody,
+    "version, date? (AAAA-MM-JJ), roundingAccountId?, fingerprint?"
+);
+
+/// Corps de `DELETE /vat-returns/{id}/settlement` (AC-13), sans motif (C-1-11).
+#[derive(Debug, Deserialize)]
+pub struct CancelSettlementBody {
+    pub version: i32,
+}
+
+impl_validation_extractor!(CancelSettlementExtractor, CancelSettlementBody, "version");
+
+/// `GET /api/v1/vat-returns/{id}/settlement` (AC-11) : la proposition, ou
+/// l'écriture passée ; tous rôles, clés d'API comprises ; aucune trace.
+pub async fn get_vat_return_settlement(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    query: Result<Query<SettlementQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<decompte_ecriture::VueComptabilisation>, AppError> {
+    // Le refus de forme d'abord, avant toute lecture (C-1-17).
+    let q = crate::routes::vat::requete(query)?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let choix = Choix {
+        date: q.date,
+        rounding_account_id: q.rounding_account_id,
+    };
+    Ok(Json(
+        decompte_ecriture::vue_du_decompte(&acces, &state.lecture(), id, choix).await?,
+    ))
+}
+
+/// Ce que rend la transaction de la comptabilisation.
+struct Comptabilisation {
+    v: VatReturnRecord,
+    entry: (i64, i64, NaiveDate),
+    warnings: Vec<decompte_ecriture::Constat>,
+}
+
+/// La transaction de la comptabilisation (AC-12, AC-14) : verrous d'abord,
+/// puis les refus dans l'ordre, la proposition recalculée **avec la date
+/// d'avant les verrous**, l'écriture, `settlement_entry_id`, l'audit.
+async fn comptabiliser(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+    body: &SettleVatReturnBody,
+    date_avant: Option<NaiveDate>,
+) -> Result<Comptabilisation, AppError> {
+    use decompte_ecriture::{DateRefusee, RefusComptabilisation as R, controle_de_date};
+    let company_id = user.company_id;
+    let mut tx = begin(state).await?;
+    let (v, versions) = vat_returns::lock_for_settlement_in_tx(&mut tx, company_id, id, date_avant)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    if v.version != body.version {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    if let Some(entry_id) = v.settlement_entry_id {
+        return Err(R::AlreadySettled { entry_id }.into());
+    }
+    decompte_ecriture::controler_l_etat(&v)?;
+    let choix = Choix {
+        date: body.date,
+        rounding_account_id: body.rounding_account_id,
+    };
+    let calcul = decompte_ecriture::proposition_in(
+        &mut tx,
+        company_id,
+        &v,
+        &versions,
+        choix,
+        vat_returns::Lecture::Verrouillante,
+    )
+    .await?;
+    // Les empêchements de compte, dans leur ordre (AC-12).
+    if let Some(e) = calcul.empechements.iter().find(|e| {
+        matches!(
+            e,
+            R::AccountMissing | R::RoundingAccountInvalid { .. } | R::RoundingAccountMissing
+        )
+    }) {
+        return Err(e.clone().into());
+    }
+    let date_refusee =
+        controle_de_date(body.date, date_avant, calcul.date_proposee.map(|p| p.date));
+    if date_refusee == Some(DateRefusee::Indisponible) {
+        return Err(R::DateUnavailable.into());
+    }
+    if calcul.empechements.contains(&R::NothingToPost) {
+        return Err(R::NothingToPost.into());
+    }
+    let empreinte_changee = body
+        .fingerprint
+        .as_deref()
+        .is_some_and(|f| f != calcul.vue.fingerprint);
+    if date_refusee == Some(DateRefusee::Changee) || empreinte_changee {
+        let proposal = serde_json::to_value(&calcul.vue)
+            .map_err(|e| AppError::Internal(format!("proposition : {e}")))?;
+        return Err(R::ProposalChanged {
+            proposal: Box::new(proposal),
+        }
+        .into());
+    }
+    let (Some(date), Some(s)) = (calcul.vue.date, calcul.compte_de_decompte) else {
+        return Err(AppError::Internal(
+            "proposition sans date ou sans compte de décompte".into(),
+        ));
+    };
+
+    // L'écriture (journal OD, sans code TVA, sans projet, en CHF) : les refus
+    // de la création restent ceux du socle (gels, exercice, verrou).
+    let fy =
+        kesh_db::repositories::fiscal_years::find_covering_date_in_tx(&mut tx, company_id, date)
+            .await?
+            .ok_or_else(|| AppError::NoFiscalYear {
+                date: date.to_string(),
+            })?;
+    let lines = kesh_core::accounting::vat_settlement::lignes_d_ecriture(
+        &calcul.table,
+        calcul.compte_d_arrondi,
+        s,
+    )
+    .into_iter()
+    .map(|l| kesh_db::entities::NewJournalEntryLine {
+        account_id: l.account_id,
+        debit: l.debit,
+        credit: l.credit,
+        project_id: None,
+        foreign: None,
+        vat: None,
+    })
+    .collect();
+    let cree = kesh_db::repositories::journal_entries::create_in_tx(
+        &mut tx,
+        fy.id,
+        kesh_db::entities::audit_log::Acteur::from(user),
+        kesh_db::entities::NewJournalEntry {
+            company_id,
+            entry_date: date,
+            journal: kesh_db::entities::journal_entry::Journal::OD,
+            description: calcul.vue.label.clone(),
+            project_id: None,
+            lines,
+        },
+        false,
+    )
+    .await?;
+    let entry_id = cree.entry.id;
+    let marque = vat_returns::mark_settled_in_tx(&mut tx, company_id, id, entry_id)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+
+    let codes: Vec<&str> = calcul.vue.warnings.iter().map(|w| w.code).collect();
+    let mut details = details_communs(&marque);
+    details["entry_id"] = serde_json::json!(entry_id);
+    details["entry_number"] = serde_json::json!(cree.entry.entry_number);
+    details["entry_date"] = serde_json::json!(date.to_string());
+    details["default_date"] = serde_json::json!(calcul.vue.default_date.map(|d| d.to_string()));
+    details["date_moved"] = serde_json::json!(calcul.vue.date_moved.as_ref().map(|m| m.reason));
+    details["basis"] = serde_json::json!(calcul.vue.basis);
+    details["previous_entry_ids"] = serde_json::json!(
+        calcul
+            .precedentes
+            .iter()
+            .map(|p| p.entry_id)
+            .collect::<Vec<_>>()
+    );
+    details["settlement_amount"] = serde_json::json!(kesh_core::types::format_two_decimals(
+        calcul.vue.settlement_amount
+    ));
+    details["rounding_amount"] =
+        serde_json::json!(kesh_core::types::format_two_decimals(calcul.arrondi));
+    // Revue de code P1 (L4) : le compte d'arrondi n'est tracé que s'il y a un
+    // arrondi — sans écart, le compte proposé par défaut n'a servi à rien.
+    details["rounding_account_id"] = serde_json::json!(
+        calcul
+            .compte_d_arrondi
+            .filter(|_| !calcul.arrondi.is_zero())
+    );
+    details["warnings"] = serde_json::json!(codes);
+    details["fingerprint_checked"] = serde_json::json!(body.fingerprint.is_some());
+    auditer(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            user.user_id,
+            user.api_key_id,
+            "vat_return.settled",
+            "vat_return",
+            id,
+            Some(details),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(Comptabilisation {
+        v: marque,
+        entry: (entry_id, cree.entry.entry_number, date),
+        warnings: calcul.vue.warnings,
+    })
+}
+
+/// `POST /api/v1/vat-returns/{id}/settlement` (AC-12) : comptabilise le
+/// décompte déposé ; Comptable et Administrateur, clés `read-write` du même
+/// rang. Enveloppé dans `retry_app_on_deadlock` (`vat_returns::settle`).
+pub async fn settle_vat_return(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    SettleVatReturnExtractor(body): SettleVatReturnExtractor,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let acces = ContexteAcces::depuis_api(&current_user);
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    let company_id = current_user.company_id;
+    // L'identifiant inconnu se juge avant la transaction, sur le pool ; la date
+    // de l'écriture aussi (AC-14 : aucune lecture consistante avant les verrous).
+    let v0 = vat_returns::find_by_id(&state.pool, company_id, id)
+        .await?
+        .ok_or(AppError::VatReturnNotFound { vat_return_id: id })?;
+    let date_avant = match body.date {
+        Some(d) => Some(d),
+        None => {
+            decompte_ecriture::date_avant_les_verrous(
+                &state.lecture(),
+                company_id,
+                &v0,
+                Choix {
+                    date: None,
+                    rounding_account_id: body.rounding_account_id,
+                },
+            )
+            .await?
+        }
+    };
+    let fait = retry_app_on_deadlock("vat_returns::settle", || {
+        comptabiliser(&state, &current_user, id, &body, date_avant)
+    })
+    .await?;
+    let detail = depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &fait.v).await?;
+    let (eid, number, date) = fait.entry;
+    Ok(Json(serde_json::json!({
+        "vatReturn": detail,
+        "entry": { "id": eid, "number": number, "date": date },
+        "warnings": fait.warnings,
+    })))
+}
+
+/// Ce que rend la transaction de l'annulation.
+struct Annulation {
+    v: VatReturnRecord,
+    reversal: (i64, i64, NaiveDate),
+}
+
+/// La transaction de l'annulation (AC-13, AC-14).
+async fn decomptabiliser(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+    version: i32,
+    lu: (Option<i64>, Option<NaiveDate>),
+) -> Result<Annulation, AppError> {
+    use decompte_ecriture::RefusComptabilisation as R;
+    let company_id = user.company_id;
+    let (entree_lue, date_lue) = lu;
+    let mut tx = begin(state).await?;
+    let (v, versions) = vat_returns::lock_for_settlement_in_tx(&mut tx, company_id, id, date_lue)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    // La date lue avant les verrous vaut encore : même version, même écriture.
+    if v.version != version || v.settlement_entry_id != entree_lue {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    let Some(entry_id) = v.settlement_entry_id else {
+        return Err(R::NotSettled.into());
+    };
+    if let Some(refus) = decompte_ecriture::blocage_d_annulation(&v, &versions) {
+        return Err(refus.into());
+    }
+    let inverse = kesh_db::repositories::journal_entries::reverse_owned_in_tx(
+        &mut tx,
+        company_id,
+        entry_id,
+        kesh_db::entities::audit_log::Acteur::from(user),
+        kesh_db::repositories::journal_entries::ReversalAuthority::VatReturn { vat_return_id: id },
+        kesh_db::repositories::journal_entries::CancellationDating::OriginDate,
+    )
+    .await?;
+    use chrono::SubsecRound;
+    let maintenant = state.horloge.maintenant().naive_utc().trunc_subsecs(3);
+    vat_returns::insert_settlement_cancellation_in_tx(
+        &mut tx,
+        &vat_returns::NewSettlementCancellation {
+            company_id,
+            vat_return_id: id,
+            journal_entry_id: entry_id,
+            reversal_entry_id: inverse.entry.id,
+            cancelled_at: maintenant,
+            cancelled_by: user.user_id,
+        },
+    )
+    .await?;
+    let decomptabilise = vat_returns::clear_settlement_in_tx(&mut tx, company_id, id, entry_id)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    let mut details = details_communs(&decomptabilise);
+    details["entry_id"] = serde_json::json!(entry_id);
+    details["reversal_entry_id"] = serde_json::json!(inverse.entry.id);
+    details["reversal_date"] = serde_json::json!(inverse.entry.entry_date.to_string());
+    auditer(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            user.user_id,
+            user.api_key_id,
+            "vat_return.settlement_cancelled",
+            "vat_return",
+            id,
+            Some(details),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(Annulation {
+        v: decomptabilise,
+        reversal: (
+            inverse.entry.id,
+            inverse.entry.entry_number,
+            inverse.entry.entry_date,
+        ),
+    })
+}
+
+/// `DELETE /api/v1/vat-returns/{id}/settlement` (AC-13) : annule la
+/// comptabilisation par contre-passation datée de l'écriture ; mêmes rôles que
+/// le `POST`. Enveloppé dans `retry_app_on_deadlock`
+/// (`vat_returns::cancel_settlement`).
+pub async fn cancel_vat_return_settlement(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    CancelSettlementExtractor(body): CancelSettlementExtractor,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let acces = ContexteAcces::depuis_api(&current_user);
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    let company_id = current_user.company_id;
+    let v0 = vat_returns::find_by_id(&state.pool, company_id, id)
+        .await?
+        .ok_or(AppError::VatReturnNotFound { vat_return_id: id })?;
+    let date_lue =
+        decompte_ecriture::date_de_l_ecriture_avant_les_verrous(&state.lecture(), company_id, &v0)
+            .await?;
+    let fait = retry_app_on_deadlock("vat_returns::cancel_settlement", || {
+        decomptabiliser(
+            &state,
+            &current_user,
+            id,
+            body.version,
+            (v0.settlement_entry_id, date_lue),
+        )
+    })
+    .await?;
+    let detail = depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &fait.v).await?;
+    let (rid, number, date) = fait.reversal;
+    Ok(Json(serde_json::json!({
+        "vatReturn": detail,
+        "reversalEntry": { "id": rid, "number": number, "date": date },
+    })))
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-3 — la référence RF et le montant à payer
+// ---------------------------------------------------------------------------
+
+/// Corps de `PUT /vat-returns/{id}/payment` (AC-4) : `amountDue` en chaîne
+/// décimale signée (positif dû, négatif remboursé) ; `rfReference` facultative
+/// (`null`, vide ou blanche : aucune, C-3-11).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetPaymentBody {
+    pub version: i32,
+    #[serde(default)]
+    pub rf_reference: Option<String>,
+    pub amount_due: String,
+}
+
+impl_validation_extractor!(SetPaymentExtractor, SetPaymentBody, "version, amountDue");
+
+/// Ce que rend la transaction de la confirmation.
+struct PaiementPose {
+    v: VatReturnRecord,
+    notices: Vec<Notice>,
+}
+
+/// La transaction de la confirmation (AC-5 (4) à AC-10), rejouée sur
+/// interblocage : verrous (rangs 1, 2 et 4) d'abord, puis, sur la ligne
+/// verrouillée, brouillon, paiement rapproché, version ; la version remplacée
+/// (déjà verrouillée, même période) pour la comparaison ; l'écriture et son
+/// audit — sauf aux valeurs identiques (aucune écriture, aucune trace, C-3-5).
+async fn poser_paiement(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+    version: i32,
+    rf: Option<&kesh_core::types::CreditorReference>,
+    montant: rust_decimal::Decimal,
+) -> Result<PaiementPose, AppError> {
+    use kesh_core::accounting::vat_payment::{montant_en_texte, notices_du_montant};
+    use kesh_core::accounting::vat_returns::VatReturnStatus;
+    let company_id = user.company_id;
+    let mut tx = begin(state).await?;
+    let v = vat_returns::lock_for_update_in_tx(&mut tx, company_id, id)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    if v.status()? == VatReturnStatus::Draft {
+        return Err(AppError::VatReturnNotFiled {
+            vat_return_id: id,
+            status: VatReturnStatus::Draft.as_str(),
+            route: crate::errors::RouteNonDepose::Paiement,
+        });
+    }
+    if let Some(p) = v.payment_entry_id {
+        return Err(AppError::VatReturnPaid {
+            payment_entry_id: p,
+        });
+    }
+    if v.version != version {
+        return Err(AppError::Database(DbError::OptimisticLockConflict));
+    }
+    // La version remplacée, de la même période, déjà verrouillée (rang 4) : lue
+    // sur la connexion de la transaction (patron de `rouvrir`).
+    let remplacee = match v.supersedes_id {
+        Some(sid) => vat_returns::list_by_year_on(&mut tx, company_id, i32::from(v.year))
+            .await?
+            .into_iter()
+            .find(|w| w.id == sid),
+        None => None,
+    };
+    let comparaison = paiement_tva::comparaison_de(&v, remplacee.as_ref())?;
+    let rf_texte = rf.map(|r| r.as_str());
+    let avis = notices_du_montant(montant, rf_texte, &comparaison);
+    let notices = paiement_tva::notices(&avis);
+    if v.rf_reference.as_deref() == rf_texte && v.amount_due == Some(montant) {
+        // Valeurs identiques : rien n'est écrit ni tracé (C-3-5).
+        return Ok(PaiementPose { v, notices });
+    }
+    let pose = vat_returns::set_payment_in_tx(&mut tx, company_id, id, version, rf_texte, montant)
+        .await
+        .map_err(|e| erreur_du_depot(e, id))?;
+    let texte = |m: Option<rust_decimal::Decimal>| m.map(montant_en_texte);
+    let mut details = details_communs(&pose);
+    details["previous"] = serde_json::json!({
+        "rf_reference": v.rf_reference,
+        "amount_due": texte(v.amount_due),
+    });
+    details["new"] = serde_json::json!({
+        "rf_reference": rf_texte,
+        "amount_due": montant_en_texte(montant),
+    });
+    details["computed_amount_due"] =
+        serde_json::json!(montant_en_texte(comparaison.computed_amount_due));
+    details["comparison_basis"] = serde_json::json!(comparaison.basis.as_str());
+    details["period_total"] = serde_json::json!(texte(comparaison.period_total));
+    details["notices"] = codes_des_notices(&notices);
+    auditer(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            user.user_id,
+            user.api_key_id,
+            "vat_return.payment_set",
+            "vat_return",
+            id,
+            Some(details),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(PaiementPose { v: pose, notices })
+}
+
+/// `PUT /api/v1/vat-returns/{id}/payment` (AC-4 à AC-12) : la référence RF et
+/// le montant confirmés d'un décompte déposé ; Comptable et Administrateur, clé
+/// `read-write` du même rang. Refus dans l'ordre : rôle, `404` (lecture sans
+/// verrou), corps, puis sous verrou brouillon, payé, version. Enveloppé dans
+/// `retry_app_on_deadlock` (`vat_returns::set_payment`). Rend le détail et
+/// ses `notices` (calculées sur les valeurs écrites). Aucune écriture au
+/// journal, aucun gel touché (C-3-9).
+pub async fn set_vat_return_payment(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    SetPaymentExtractor(body): SetPaymentExtractor,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let acces = ContexteAcces::depuis_api(&current_user);
+    acces.exiger(EXIGENCE_DEPOSER)?;
+    if vat_returns::find_by_id(&state.pool, current_user.company_id, id)
+        .await?
+        .is_none()
+    {
+        return Err(AppError::VatReturnNotFound { vat_return_id: id });
+    }
+    let montant = paiement_tva::montant_du_corps(&body.amount_due)?;
+    let rf = paiement_tva::reference_du_corps(body.rf_reference.as_deref())?;
+    let fait = retry_app_on_deadlock("vat_returns::set_payment", || {
+        poser_paiement(
+            &state,
+            &current_user,
+            id,
+            body.version,
+            rf.as_ref(),
+            montant,
+        )
+    })
+    .await?;
+    let detail = depots_tva::detail_de_l_enregistrement(&acces, &state.lecture(), &fait.v).await?;
+    Ok(Json(avec_notices(detail, &fait.notices)?))
+}
+
+/// `GET /api/v1/vat-returns/{id}/payment/proposal` (AC-13 à AC-17) : la
+/// proposition lue du PDF du portail ; Comptable et Administrateur, clés
+/// `read` comprises ; aucune écriture, aucune trace.
+pub async fn get_vat_return_payment_proposal(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> Result<Json<paiement_tva::PropositionDuPaiement>, AppError> {
+    let acces = ContexteAcces::depuis_api(&current_user);
+    Ok(Json(
+        paiement_tva::proposition_du_paiement(
+            &acces,
+            &state.lecture(),
+            id,
+            std::path::PathBuf::from(&state.config.documents_dir),
+            std::sync::Arc::new(paiement_tva::lire_par_pdfium),
+        )
+        .await?,
+    ))
 }
 
 #[cfg(test)]

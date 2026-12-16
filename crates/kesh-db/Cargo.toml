@@ -1,6 +1,6 @@
 [package]
 name = "kesh-db"
-version = "0.26.0"
+version = "0.26.1"
 edition.workspace = true
 license.workspace = true
 
@@ -39,7 +39,17 @@ semver = "1"
 # `kesh-api` : crate déjà au graphe, aucune entrée neuve au Cargo.lock.
 sha2 = "0.10"
 
+[features]
+# Story tva4b-4 (revue de code P3, L3) — fabrique de `PaymentReadOutsideTx` (`NOT_READ`,
+# `fabrique`), réservée aux tests : activée pour les tests de la crate par
+# l'auto-dev-dépendance ci-dessous, et pour ceux de `kesh-api` par sa dev-dépendance.
+# Jamais `required-features` (un test sauté en silence).
+test-support = []
+
 [dev-dependencies]
+# Revue de code P3, L3 — auto-dev-dépendance : les tests de la crate voient `test-support`
+# (résolveur 3 : la feature n'entre pas dans un build de production).
+kesh-db = { path = ".", features = ["test-support"] }
 tokio = { version = "1", features = ["full"] }
 dotenvy = "0.15"
 uuid = { version = "1", features = ["v4"] }

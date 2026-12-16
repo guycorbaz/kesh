@@ -34,6 +34,18 @@ vi.mock('./vat-return-documents.api', () => ({
 	addVatReturnDocument: vi.fn(),
 	downloadVatReturnDocument: vi.fn(),
 }));
+// Story tva4b-5 — les panneaux de comptabilisation et de paiement : rien à comptabiliser ni à payer.
+vi.mock('./vat-return-settlement.api', async () => {
+	const h = await import('./vat-returns.test-helper');
+	return {
+		getVatSettlement: vi.fn(async () => h.vueProposee({ nothingToPost: true })),
+		settleVatReturn: vi.fn(),
+		cancelVatSettlement: vi.fn(),
+		getVatPaymentProposal: vi.fn(),
+		setVatReturnPayment: vi.fn(),
+		readVatReturnPayment: vi.fn(async () => h.depose({ paymentStatus: 'nothing_due' })),
+	};
+});
 vi.mock('$lib/app/stores/auth.svelte', () => ({ authState: { hydrate: m.hydrate, currentUser: null } }));
 vi.mock('svelte-sonner', () => ({ toast: { success: m.toastSuccess, error: vi.fn() } }));
 vi.mock('$lib/shared/utils/i18n.svelte', async () => {
@@ -203,6 +215,16 @@ describe('AC-10, AC-11 — refus, conflit, issue inconnue', () => {
 		expect(screen.getByTestId('vat-return-reload')).toBeTruthy();
 	});
 
+	it('revue P2 (issue 14) : 5xx (panne au COMMIT) = issue inconnue, aucun rejeu, relecture', async () => {
+		m.reopenVatReturn.mockRejectedValue(erreur(503, 'SERVICE_UNAVAILABLE', undefined, 'Indisponible.'));
+		rendre();
+		await ouvrirEtSaisir();
+		await fireEvent.click(screen.getByTestId('vat-return-reopen-confirm'));
+		expect((await screen.findByTestId('vat-returns-unknown-outcome')).textContent).toContain('La réponse n’est pas parvenue');
+		expect(m.reopenVatReturn).toHaveBeenCalledTimes(1);
+		expect(onStale).toHaveBeenCalled();
+	});
+
 	it('403 : relecture de l’utilisateur courant et de l’écran', async () => {
 		m.reopenVatReturn.mockRejectedValue(erreur(403, 'FORBIDDEN', undefined, 'Interdit.'));
 		rendre();
@@ -354,6 +376,15 @@ describe('AC-6 — Préparer le rectificatif', () => {
 		await fireEvent.click(screen.getByTestId('vat-return-prepare-correction'));
 		expect((await screen.findByTestId('vat-returns-message')).textContent).toContain('Un brouillon existe.');
 		await fireEvent.click(screen.getByTestId('vat-return-refusal-show-draft'));
+		expect(onStale).toHaveBeenCalled();
+	});
+
+	it('revue P3 (L-2) : 5xx (panne au COMMIT) = issue inconnue, aucun rejeu, relecture', async () => {
+		m.createVatReturnCorrection.mockRejectedValue(erreur(503, 'SERVICE_UNAVAILABLE', undefined, 'Indisponible.'));
+		rendre({ filingPeriod: rouverte(), current: versionRouverte(), yearReturns: [resume({ status: 'reopened' })] });
+		await fireEvent.click(screen.getByTestId('vat-return-prepare-correction'));
+		expect((await screen.findByTestId('vat-returns-unknown-outcome')).textContent).toContain('La réponse n’est pas parvenue');
+		expect(m.createVatReturnCorrection).toHaveBeenCalledTimes(1);
 		expect(onStale).toHaveBeenCalled();
 	});
 

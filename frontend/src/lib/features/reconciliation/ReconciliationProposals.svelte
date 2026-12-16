@@ -67,6 +67,14 @@
   relevé règle plusieurs factures, ajoutées une à une par recherche. Offert à la même condition
   que *Rattacher* (`canLink` : CHF, montant non nul). Il passe une écriture : il entre dans la
   garde « déjà comptabilisée » comme *Écriture manuelle* et *Éclater* (geste `group`).
+
+  Story tva4b-6 (AC-1 à AC-4, AC-7) — le paiement (débit) ou le remboursement (crédit) d'un
+  décompte de TVA déposé est proposé (`candidateType = 'vat_liability'`, tva4b-4) : badge « TVA »,
+  libellé de la cible avec un lien vers le décompte, montant confirmé sans signe, référence RF,
+  l'écart et la proposition au montant seul dits en texte ; « Accepter » envoie
+  `{ type: 'vat_liability', bankTransactionId, target }`, la cible recopiée de la candidate ; le bilan
+  nomme chaque paiement accepté. La colonne *Proposition* est fermée : un genre inconnu se rend
+  neutre (jamais comme une facture) et compte comme une ligne sans proposition (*Accepter* grisé).
 -->
 <script lang="ts">
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -121,6 +129,19 @@
 	import { registrationAt, type VatRegistrationsRead } from '$lib/features/vat-codes/vat-code-visibility';
 	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
 	import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
+	// Story tva4b-6 (AC-1 à AC-4, AC-7) — le paiement d'une dette de TVA proposé : la référence et
+	// les phrases de sa cible (un seul `switch`, `vat-liability-label.ts`), le montant sans signe, la
+	// référence RF, le lien vers le décompte, la pastille de ton neutre (charte CO1, C-6-17).
+	import type { ReconciliationCandidate, VatLiabilityCandidate } from './reconciliation.types';
+	import { vatLiabilityGapOf, vatLiabilityPhrases, vatLiabilityTargetLabel } from './vat-liability-label';
+	import {
+		formatRfReference,
+		unsignedAmountString,
+		vatReturnHref,
+	} from '$lib/features/vat-returns/vat-returns-labels';
+	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 
 	type Props = {
 		bankAccountId: number;
@@ -164,6 +185,28 @@
 	const vatCodesPending = $derived(vatRegistrations === 'pending');
 	const vatChoices = new SvelteMap<string, number | null>();
 	let acceptedWarnings = $state<{ warning: VatEntryWarning; journalEntryId: number | null }[]>([]);
+	/**
+	 * Story tva4b-6 (AC-4, C-6-10) — le bilan des paiements de TVA acceptés du dernier lot : une
+	 * phrase par paiement, et l'écart laissé au compte de décompte. Comme `acceptedWarnings`, il
+	 * survit à la relecture qui suit le lot et se remet à zéro avec `clearBatchReport()`.
+	 */
+	let acceptedVatLiabilities = $state<{ id: number; text: string; gap: string | null }[]>([]);
+
+	/** Les genres de candidate que l'écran sait rendre et accepter (AC-7, C-6-15). */
+	const KNOWN_CANDIDATE_TYPES: ReadonlySet<string> = new Set(['invoice', 'rule', 'supplier_invoice', 'vat_liability']);
+
+	/**
+	 * Story tva4b-6 (AC-7, C-6-15) — la première candidate d'une ligne, si l'écran sait la rendre et
+	 * construire son corps ; `null` pour une ligne sans candidate, d'un genre inconnu (serveur plus
+	 * récent) ou d'une candidate `vat_liability` sans son objet. Une telle ligne se traite comme une
+	 * ligne sans candidate : cochable pour *Rejeter*, mais *Accepter* grisé.
+	 */
+	function acceptableCandidate(p: ReconciliationProposal): ReconciliationCandidate | null {
+		const c = p.candidates[0];
+		if (!c || !KNOWN_CANDIDATE_TYPES.has(c.candidateType)) return null;
+		if (c.candidateType === 'vat_liability' && !c.vatLiability) return null;
+		return c;
+	}
 
 	/** Relève, avant l'envoi d'un lot, les transactions qui le composent. */
 	function snapshotSelected(): void {
@@ -187,6 +230,7 @@
 		lastSuccessCount = 0;
 		failedTx = new Map();
 		acceptedWarnings = [];
+		acceptedVatLiabilities = [];
 	}
 
 	/**
@@ -614,8 +658,10 @@
 
 	// Story 29-6 (#665, AC10) — une ligne sans proposition se coche (pour
 	// « Rejeter ») ; « Accepter » ne la traite pas : grisé, gardé, et dit.
+	// Story tva4b-6 (AC-7, C-6-15) — une ligne dont la candidate est d'un genre inconnu compte
+	// comme une ligne sans proposition : le `throw` d'`onAccept` ne fait jamais échouer le lot.
 	const selectionHasUnmatched = $derived(
-		proposals.some((p) => selected.has(p.bankTransactionId) && p.candidates.length === 0),
+		proposals.some((p) => selected.has(p.bankTransactionId) && acceptableCandidate(p) === null),
 	);
 
 	function toggle(txId: number) {
@@ -669,14 +715,51 @@
 						supplierInvoiceId: c.supplierInvoiceId,
 					};
 				}
+				// Story tva4b-6 (AC-3) — le paiement d'une dette de TVA : la cible RECOPIÉE de la
+				// candidate, jamais saisie ni reconstruite (un `kind` inconnu passe tel quel, C-6-12).
+				if (c.candidateType === 'vat_liability' && c.vatLiability) {
+					return {
+						type: 'vat_liability' as const,
+						bankTransactionId: txId,
+						target: { ...c.vatLiability.target },
+					};
+				}
 				throw new Error(`Invalid candidate for txId=${txId}`);
 			});
+			// Story tva4b-6 (AC-4, C-6-10) — les candidates `vat_liability` du lot, relevées AVANT la
+			// relecture (`accepted[]` ne porte pas la période du décompte).
+			const vatCandidates = new Map<number, VatLiabilityCandidate>();
+			for (const p of proposals) {
+				const c = p.candidates[0];
+				if (selected.has(p.bankTransactionId) && c?.candidateType === 'vat_liability' && c.vatLiability) {
+					vatCandidates.set(p.bankTransactionId, c.vatLiability);
+				}
+			}
 			const r = await acceptProposals(bankAccountId, items);
 			lastSuccessCount = r.accepted.length;
 			failed = r.failed;
 			acceptedWarnings = r.accepted.flatMap((a) =>
 				(a.warnings ?? []).map((warning) => ({ warning, journalEntryId: a.journalEntryId })),
 			);
+			acceptedVatLiabilities = r.accepted.flatMap((a) => {
+				const v = a.vatLiability;
+				if (!v) return [];
+				const relevee = vatCandidates.get(a.bankTransactionId);
+				// La période de la candidate relevée, si c'est bien la même cible ; sinon « n° id ».
+				const vatReturn =
+					relevee && relevee.target.kind === v.target.kind && relevee.target.id === v.target.id
+						? relevee.vatReturn
+						: null;
+				const gap = vatLiabilityGapOf(v.amountGap);
+				const phrases = vatLiabilityPhrases({ target: v.target, vatReturn });
+				return [
+					{
+						id: a.bankTransactionId,
+						text: phrases.accepted(v.direction),
+						gap: gap === null ? null : phrases.acceptedGap(formatAmountString(gap.gap)),
+					},
+				];
+			});
 			await load();
 		} catch (e) {
 			errorMsg = errorMessageOf(e);
@@ -720,6 +803,12 @@
 			{i18nMsg('reconciliation-labels-success-suffix', 'opération(s) réussie(s).')}
 		</p>
 	{/if}
+	<!-- Story tva4b-6 (AC-4) — une ligne par paiement de TVA accepté, sous le compteur. -->
+	{#each acceptedVatLiabilities as v (v.id)}
+		<p class="mb-1 text-sm" data-testid="reconciliation-vat-liability-accepted" data-tx-id={v.id}>
+			{v.text}{#if v.gap}{' '}{v.gap}{/if}
+		</p>
+	{/each}
 	<!-- Story 82-5b (AC-4) — les avertissements de TVA des règles acceptées du dernier lot. -->
 	<VatAcceptWarnings warnings={acceptedWarnings} testId="reconciliation" />
 	{#if loading}
@@ -934,6 +1023,100 @@
 											supplierInvoiceNumber: p.candidates[0].invoiceNumber,
 										})}
 										({formatAmountString(p.candidates[0].invoiceAmount ?? '')})
+									</span>
+								{:else if p.candidates[0].candidateType === 'vat_liability' && p.candidates[0].vatLiability}
+									<!-- Story tva4b-6 (AC-1, AC-2) — le paiement ou le remboursement d'une dette de
+									     TVA : badge, libellé de la cible (lien vers le décompte), montant confirmé
+									     sans signe, référence RF ; l'écart et la proposition au montant seul dits. -->
+									{@const vl = p.candidates[0].vatLiability}
+									{@const ph = vatLiabilityPhrases(vl)}
+									{@const due = formatAmountString(unsignedAmountString(vl.amountDue))}
+									{@const ecart = vatLiabilityGapOf(vl.amountGap)}
+									{@const parts = ph.linksToVatReturn ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
+									<StatusBadge
+										tone="neutral"
+										label={i18nMsg('reconciliation-vat-liability-badge', 'TVA')}
+										data-testid="candidate-vat-liability-badge"
+									/>
+									<span
+										data-testid="candidate-top-1"
+										data-candidate-type="vat_liability"
+										data-target-kind={vl.target.kind}
+										data-target-id={vl.target.id}
+									>
+										{#if parts}{parts.before}<a
+												class={LINK_CLASS}
+												href={vatReturnHref(vl.target.id)}
+												data-testid="candidate-vat-liability-link">{vatLiabilityTargetLabel(vl)}</a
+											>{parts.after}{:else if ph.linksToVatReturn}{ph.proposal(vl.direction, vatLiabilityTargetLabel(vl))}{:else}{ph.proposal(
+												vl.direction,
+												'',
+											)}{/if}
+										({due}){#if vl.rfReference},
+											<span data-testid="candidate-vat-liability-rf"
+												>{i18nMsg('reconciliation-vat-liability-reference', 'référence { $reference }', {
+													reference: formatRfReference(vl.rfReference),
+												})}</span
+											>{/if}
+									</span>
+									{#if ecart}
+										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-gap">
+											{ph.gap({ over: ecart.over, gap: formatAmountString(ecart.gap) }, due)}
+										</p>
+									{/if}
+									{#if !vl.referenceMatched}
+										<!-- Revue de code P1 (M3) — sans référence RF confirmée (un remboursement
+										     n'en porte pas), la proposition n'a rien cherché : elle le dit. -->
+										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-amount-only">
+											{#if vl.rfReference === null}
+												{i18nMsg(
+													'reconciliation-vat-liability-amount-only-no-reference',
+													'Proposé d’après le montant : aucune référence RF n’a été confirmée.',
+												)}
+											{:else}
+												{i18nMsg(
+													'reconciliation-vat-liability-amount-only',
+													'Proposé d’après le montant seulement : aucune référence RF correspondante n’a été trouvée.',
+												)}
+											{/if}
+										</p>
+									{/if}
+									{#if vl.vatReturn?.settlementPending === true}
+										<!-- Revue de code P1 (Q-0-5) puis P2 (M1, L2) — un décompte payable non
+										     comptabilisé reste proposé, sans refus ; la ligne ne l'avertit (ton
+										     d'attention, CO2, celui du panneau de paiement) et ne renvoie au décompte
+										     que si le serveur dit le geste ouvert (`settlementPending` : déposé, méthode
+										     servie, sans écriture de décompte) — jamais pour un décompte rouvert,
+										     remplacé ou de méthode non servie, où *Comptabiliser* serait refusé. -->
+										<p
+											class="rounded border border-warning bg-warning-soft px-2 py-1 text-xs"
+											data-testid="candidate-vat-liability-not-settled"
+										>
+											{i18nMsg(
+												'reconciliation-vat-liability-not-settled',
+												'Ce décompte n’est pas encore comptabilisé : le compte de décompte ne se soldera qu’après sa comptabilisation.',
+											)}
+											<a
+												class={LINK_CLASS}
+												href={vatReturnHref(vl.target.id)}
+												data-testid="candidate-vat-liability-settle-link"
+												>{i18nMsg('reconciliation-vat-liability-settle-link', 'Comptabiliser le décompte')}</a
+											>
+										</p>
+									{/if}
+								{:else if p.candidates[0].candidateType === 'vat_liability'}
+									<!-- Revue de code P1 (L3) — une candidate `vat_liability` sans son objet : genre connu,
+									     proposition incomplète (non acceptable, AC-7). -->
+									<span data-testid="candidate-top-1" data-candidate-type="vat_liability">
+										{i18nMsg('reconciliation-labels-incomplete-candidate', 'Proposition incomplète : elle ne peut pas être acceptée.')}
+									</span>
+								{:else if p.candidates[0].candidateType !== 'invoice'}
+									<!-- Story tva4b-6 (AC-7, C-6-15) — un genre que cet écran ne connaît pas (serveur
+									     plus récent) : une ligne neutre, le genre brut ; jamais rendue comme une facture. -->
+									<span data-testid="candidate-top-1" data-candidate-type={p.candidates[0].candidateType}>
+										{i18nMsg('reconciliation-labels-unknown-candidate', 'Proposition d’un genre inconnu ({ $type })', {
+											type: p.candidates[0].candidateType,
+										})}
 									</span>
 								{:else}
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>

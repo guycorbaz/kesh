@@ -1687,7 +1687,25 @@ const ATTENDU = {
 	// Fusion de 84-6b dans l'epic (après la PI2) : 5197 + 30 = **5227**, à relever par la garde.
 	// Story 84-7 : **5229** (`vat-returns-notice-correction-draft-orphaned`,
 	// `vat-returns-notice-draft-link`), relevé par la garde (« expected 5229 to be 5227 »).
-	sitesTotal: 5229,
+	// Fusion de `main` (v0.26.1 et deux PR, `0ebc8d919`) dans epic/tva-4b-comptabiliser
+	// (2026-12-12) : les deux côtés gardés ; `main` passe de 4314 à 4315 (+1 :
+	// `demo-reset-not-enabled`, `DemoBanner.svelte`, #1961) — **5230**, relevé par la garde.
+	// Story tva4b-5 (AC-15, 2026-12-12) : **5315**, relevé par la garde (« expected 5315 to be
+	// 5230 ») — les panneaux de comptabilisation et de paiement, leurs deux dialogues et les
+	// libellés de `vat-returns-labels.ts` (69 clés neuves, plus les sites des clés réemployées).
+	// Story tva4b-6 (AC-15, 2026-12-13) : **5374**, relevé par la garde (« expected 5374 to be
+	// 5315 ») — le paiement d'un décompte au rapprochement (`vat-liability-label.ts`, la ligne, le
+	// bilan, sept refus de `failed-proposal-label.ts`), la fiche de l'écriture de décompte, ses
+	// justificatifs, la concordance et les postes ouverts : 59 sites = 51 clés neuves (quatre
+	// catalogues, un site chacune) + 4 sites de clés réemployées de sœurs
+	// (`error-vat-return-not-found`, `error-vat-settlement-account-missing`,
+	// `vat-returns-annual-title`, `journal-entries-reverse-blocked-vat-return`) + 4 en-têtes de
+	// colonne de la concordance réemployés par le bloc des écritures écartées.
+	// Revue de code P1 de tva4b-6 (2026-12-13) : **5380**, relevé par la garde (« expected 5380 to
+	// be 5374 ») — six clés neuves, un site chacune : la ligne au montant seul sans référence, le
+	// décompte non comptabilisé (phrase et lien) de la ligne et du panneau de paiement, la candidate
+	// incomplète.
+	sitesTotal: 5380,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1873,7 +1891,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// sept raisons sans proposition, les remèdes aux gels.
 	'vat-recoding-refusal-': [
 		'not-found', 'optimistic-lock-conflict', 'fiscal-year-closed', 'later-fiscal-year-closed',
-		'account-frozen', 'fx-revaluation', 'closed-period', 'closed-period-admin-only', 'unknown-line',
+		'account-frozen', 'fx-revaluation', 'owned-by-vat-return', 'closed-period', 'closed-period-admin-only', 'unknown-line',
 		'code-not-found', 'code-inactive', 'code-not-registered', 'code-not-registered-year-not-set',
 		'code-not-valid-for-method', 'tax-line-not-allowed', 'tax-line-not-on-vat-account',
 		'tax-line-jurisdiction-mismatch', 'base-line-on-vat-account', 'sale-code-on-expense-debit',
@@ -1915,7 +1933,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// Story 83-3b (AC-12) — `lib/features/vat-form/vat-concordance-labels.ts`.
 	'vat-form-concordance-kind-': [
 		'uncoded-line-on-vat-account', 'coded-line-not-counted', 'tax-line-off-vat-account',
-		'tax-line-on-other-side', 'tax-amount-deviation'
+		'tax-line-on-other-side', 'tax-amount-deviation',
+		// Story tva4b-2 (AC-6).
+		'settlement-entry-of-other-period'
 	],
 	'vat-form-concordance-reason-': ['foreign-code', 'deferred-role', 'base-role', 'form-warning'],
 	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies'],

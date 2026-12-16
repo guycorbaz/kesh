@@ -610,8 +610,11 @@ fn l_inventaire_n_est_pas_vide() {
 /// fusion de la 81-1c dans la branche de l'Epic 82 (83 + 1), relevé par la garde ;
 /// 86 depuis la Story 82-3b (`RecodingLinesQuery::from` et `::to`, requête, bornées
 /// par `dates_recues::date_opt`), relevé par la garde ; 88 depuis la Story 82-4a
-/// (`PairingsQuery::from` et `::to`, mêmes bornes), relevé par la garde.
-const COMPTE_CHAMPS: usize = 88;
+/// (`PairingsQuery::from` et `::to`, mêmes bornes), relevé par la garde ; 90
+/// depuis la Story tva4b-1 (`SettlementQuery::date` et
+/// `SettleVatReturnBody::date`, bornées par `dates_recues::date_opt`), relevé
+/// par la garde.
+const COMPTE_CHAMPS: usize = 90;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

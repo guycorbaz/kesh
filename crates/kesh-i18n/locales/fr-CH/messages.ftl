@@ -118,6 +118,7 @@ demo-reset-confirm-ok = Confirmer
 demo-reset-confirm-cancel = Annuler
 demo-reset-error = Erreur lors de la réinitialisation
 demo-reset-forbidden = Seul un administrateur peut réinitialiser cette instance
+demo-reset-not-enabled = La réinitialisation n'est pas activée sur ce serveur (réglage KESH_PRODUCTION_RESET). Demandez à la personne qui gère le serveur ; voir le manuel d'administration, Premier démarrage.
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Accueil
@@ -429,12 +430,12 @@ error-number-format-unrenderable-too-long = Le format « { $format } » donne, d
 error-number-format-unrenderable-brace = Le nom « { $fiscalYear } » de l’exercice contient une accolade, que le format « { $format } » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {"{"}FY{"}"} du format dans Administration → Facturation.
 error-number-format-unrenderable-duplicate = Le format « { $format } » produit, dans « { $fiscalYear } », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({"{"}SEQ{"}"}) repart à chaque exercice ; pour distinguer les exercices il faut {"{"}FY{"}"}, ou {"{"}YEAR{"}"} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation.
 error-number-format-unrenderable-invalid = Le format « { $format } » enregistré n’est pas valide : un administrateur doit le corriger dans Administration → Facturation.
-error-rounding-account-not-configured = Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
-error-rounding-account-not-configured-issuance = Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
-error-write-off-account-not-configured-discount = Aucun compte d'escompte utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
-error-write-off-account-not-configured-bank-fees = Aucun compte de frais bancaires utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
-error-write-off-account-not-configured-bad-debt = Aucun compte de pertes sur créances utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
-error-write-off-account-not-configured-rounding = Aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
+error-rounding-account-not-configured = Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.
+error-rounding-account-not-configured-issuance = Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.
+error-write-off-account-not-configured-discount = Aucun compte d'escompte utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.
+error-write-off-account-not-configured-bank-fees = Aucun compte de frais bancaires utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.
+error-write-off-account-not-configured-bad-debt = Aucun compte de pertes sur créances utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.
+error-write-off-account-not-configured-rounding = Aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.
 error-dunning-fee-account-invalid = Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.
@@ -536,6 +537,7 @@ journal-entries-reverse-blocked-credit-note = Cette écriture est celle d'un avo
 journal-entries-reverse-blocked-supplier-invoice = Cette écriture appartient à une facture fournisseur : elle se corrige depuis la fiche de la facture, qui indique ce qui est possible.
 journal-entries-reverse-blocked-settlement = Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture, qui indique si c'est possible.
 journal-entries-reverse-blocked-bank-match = Cette écriture est rapprochée d'une transaction bancaire : annulez le rapprochement depuis le détail de l'import bancaire.
+journal-entries-reverse-blocked-vat-return = Cette écriture est l'écriture de décompte d'un décompte de TVA : annulez la comptabilisation depuis le décompte, qui indique si c'est possible.
 journal-entries-reverse-blocked-account-archived = Un compte de cette écriture a été archivé : réactivez-le pour pouvoir la contre-passer.
 journal-entries-reverse-account-archived = Impossible de contre-passer — compte(s) archivé(s) : { $detail }. Réactivez le ou les comptes concernés.
 # Story 29-1b (#232) — contre-passer au début de l'exercice suivant (transitoires).
@@ -2277,7 +2279,7 @@ reconciliation-rules-direction-both = Entrées et sorties
 reconciliation-rules-direction-credit = Entrées
 reconciliation-rules-direction-debit = Sorties
 reconciliation-rules-filter-provider-type = Type = { $value }
-reconciliation-rules-help-provider-type = PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal : le type tel qu’écrit dans le relevé (Website Payment, General Payment…). Wise : le préfixe de l’identifiant (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-mail = { $value }
 paypal-csv-line-field-count = nombre de cellules différent de l’en-tête
 paypal-csv-line-date = date illisible ou d’un autre format que le fichier
@@ -5309,8 +5311,8 @@ reminders-error-pdf-with-message = { $label } : { $message }
 ## de facture, libellé d'un taux hors de la date (commun aux trois formulaires datés),
 ## assistant d'achat sans taux à la date, taux d'article hors vigueur. Taux et date
 ## reçus déjà formatés.
-invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
-common-vat-rate-option-not-valid-at-date = { $rate }% (non valide au { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate } % n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
+common-vat-rate-option-not-valid-at-date = { $rate } % (non valide au { $date })
 common-vat-rates-none-at-date = Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA).
 
 ## Story tva1-3 (Epic TVA-1) — Paramètres TVA : inscriptions, réglages par année,
@@ -5789,6 +5791,7 @@ vat-recoding-refusal-fiscal-year-closed = L’exercice de cette écriture est cl
 vat-recoding-refusal-later-fiscal-year-closed = Un exercice postérieur clôturé reprend cette écriture.
 vat-recoding-refusal-account-frozen = Un compte de l’écriture est gelé.
 vat-recoding-refusal-fx-revaluation = Une écriture de réévaluation de change ne se recode pas.
+vat-recoding-refusal-owned-by-vat-return = Cette écriture appartient à un décompte de TVA : elle ne se recode pas.
 vat-recoding-refusal-closed-period = La période est verrouillée : un Administrateur doit confirmer le recodage.
 vat-recoding-refusal-closed-period-admin-only = Seul un Administrateur peut recoder une écriture d’une période verrouillée.
 vat-recoding-refusal-unknown-line = Une ligne n’appartient plus à l’écriture : rechargez la page.
@@ -5909,6 +5912,7 @@ vat-form-concordance-kind-coded-line-not-counted = Ligne codée sur un compte de
 vat-form-concordance-kind-tax-line-off-vat-account = TVA comptée au formulaire hors des comptes de TVA
 vat-form-concordance-kind-tax-line-on-other-side = TVA comptée sur le compte de TVA de l’autre côté
 vat-form-concordance-kind-tax-amount-deviation = TVA qui s’écarte de base × taux
+vat-form-concordance-kind-settlement-entry-of-other-period = Écriture de décompte d’une autre période
 vat-form-concordance-reason-foreign-code = code d’une autre juridiction
 vat-form-concordance-reason-deferred-role = TVA différée (contre-prestations reçues)
 vat-form-concordance-reason-base-role = ligne de base sur un compte de TVA
@@ -6000,6 +6004,35 @@ vat-return-notice-annual-reconciliation-filed = La concordance annuelle { $year 
 vat-return-notice-prescription-likely = La période fiscale { $year } est finie depuis plus de cinq ans : la créance est probablement prescrite depuis le { $date } (art. 42 al. 1 LTVA), sauf interruption.
 vat-return-notice-prescription-absolute = La période fiscale { $year } est finie depuis plus de dix ans : prescription absolue depuis le { $date } (art. 42 al. 6 LTVA).
 audit-log-action-vat-return-reopened = Décompte TVA rouvert
+audit-log-action-vat-return-settled = Décompte TVA comptabilisé
+audit-log-action-vat-return-settlement-cancelled = Comptabilisation du décompte TVA annulée
+# Story tva4b-3 — la référence RF et le montant à payer d'un décompte déposé.
+audit-log-action-vat-return-payment-set = Référence et montant à payer du décompte TVA enregistrés
+# Story tva4b-4 — le paiement d'un décompte proposé au rapprochement bancaire.
+audit-log-action-vat-return-paid = Paiement du décompte TVA rapproché
+audit-log-action-vat-return-payment-cancelled = Rapprochement du paiement du décompte TVA annulé
+reconciliation-vat-payment-entry-description = Paiement TVA { $start } – { $end }
+reconciliation-vat-refund-entry-description = Remboursement TVA { $start } – { $end }
+error-vat-rf-reference-invalid-format = La référence RF doit commencer par RF, suivi de deux chiffres de contrôle, puis de lettres ou de chiffres seulement.
+error-vat-rf-reference-invalid-length = La référence RF compte de 5 à 25 caractères, blancs non comptés.
+error-vat-rf-reference-invalid-check-digits = Les chiffres de contrôle d’une référence RF valent de 02 à 98 : vérifiez la référence recopiée.
+error-vat-rf-reference-invalid-checksum = La référence RF ne passe pas son contrôle (ISO 11649) : vérifiez-la dans la partie paiement du PDF du portail.
+error-vat-return-not-filed-payment = Ce décompte est un brouillon : sa référence de paiement et son montant se posent une fois déposé.
+error-vat-return-paid = Le paiement de ce décompte est rapproché : sa référence et son montant ne se changent plus. Annulez d’abord le rapprochement du paiement.
+error-vat-return-superseded-missing = La version que ce rectificatif remplace est introuvable : Kesh ne peut pas calculer le montant à comparer. Contactez l’administrateur.
+error-vat-amount-due-invalid = amountDue : un montant décimal est attendu, avec le point comme séparateur (par exemple 81.00 ou -80.00).
+error-vat-amount-due-scale = amountDue : deux décimales au plus.
+error-vat-amount-due-too-large = amountDue : le montant dépasse quinze chiffres avant la virgule.
+vat-return-notice-vat-amount-due-differs = Le montant saisi ({ $amountDue }) diffère de { $difference } du montant calculé par Kesh ({ $computedAmountDue }) : vérifiez-le dans le PDF du portail ; Kesh l’enregistre tel quel.
+vat-return-notice-vat-amount-due-equals-period-total = Le montant saisi ({ $amountDue }) est le total de la période : si la version précédente est payée, seule la différence ({ $computedAmountDue }) reste due.
+vat-return-notice-vat-rf-reference-missing = Montant à payer ({ $amountDue }) sans référence RF : le rapprochement ne pourra proposer ce paiement que par son montant.
+vat-return-notice-vat-payment-no-portal-pdf = Aucun PDF du portail n’est joint à ce décompte : Kesh ne peut rien proposer. Saisissez la référence RF et le montant depuis la partie paiement du PDF du portail, ou joignez-le au dépôt.
+vat-return-notice-vat-payment-document-unreadable = La pièce { $documentId } n’a pas pu être lue ({ $reason ->
+        [gone] le fichier est introuvable dans le dossier des documents
+        [altered] le fichier a changé depuis qu’il a été joint
+        [io] le dossier des documents n’a pas pu être lu
+       *[other] le PDF n’a pas pu être décodé
+    }) : Kesh n’en propose rien.
 # Story 84-3a — revue de code P1 (C-0-20)
 error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.
 ## Story 84-5 — la concordance annuelle (serveur : refus, notices, nom du fichier XML)
@@ -6275,8 +6308,101 @@ vat-returns-documents-added = Pièce jointe.
 vat-returns-documents-duplicate = Cette pièce est déjà jointe à ce dépôt.
 vat-returns-documents-already-attached = Ce fichier était déjà joint comme { $existing } : il y reste sous ce genre.
 vat-returns-documents-unknown-outcome = La réponse n’est pas arrivée. Vérifiez la liste : si la pièce n’y figure pas, joignez-la de nouveau (un même fichier ne se joint jamais deux fois).
+# Story tva4b-5 — l'écran du décompte : comptabiliser et payer
+vat-returns-settlement-title = Écriture de décompte
+vat-returns-settlement-pending = Ce décompte n’est pas encore comptabilisé.
+vat-returns-settlement-nothing = L’écart avec les écritures déjà passées est nul : rien à comptabiliser.
+vat-returns-settlement-settle = Comptabiliser…
+vat-returns-settlement-settled = Comptabilisé par l’écriture n° { $number } du { $date }
+vat-returns-settlement-entry-link = Voir l’écriture de décompte
+vat-returns-settlement-cancel = Annuler la comptabilisation…
+vat-returns-settlement-cancel-blocked-paid = Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.
+vat-returns-settlement-cancel-blocked-later = Une version plus récente est comptabilisée : annulez d’abord la sienne.
+vat-returns-settlement-not-served-hint = Passez l’écriture à la main depuis le journal en attendant ; le paiement se suit ci-dessous comme pour tout décompte.
+vat-returns-settlement-done-toast = Écriture de décompte passée.
+vat-returns-settlement-cancelled-toast = Comptabilisation annulée.
+vat-returns-settlement-proposal-changed = La proposition a changé : vérifiez-la avant de confirmer.
+vat-returns-settlement-dialog-title = Comptabiliser le décompte
+vat-returns-settlement-dialog-description = Kesh propose l’écriture de décompte ci-dessous ; vérifiez-la, puis confirmez.
+vat-returns-settlement-col-account = Compte
+vat-returns-settlement-col-debit = Débit
+vat-returns-settlement-col-credit = Crédit
+vat-returns-settlement-line-previous = ancien compte : contre-passé
+vat-returns-settlement-total = Total
+vat-returns-settlement-balance = Solde au compte de décompte : { $amount }
+vat-returns-settlement-delta-intro = Seul l’écart est comptabilisé :
+vat-returns-settlement-delta-previous = la version { $revision } a déjà été comptabilisée par l’écriture n° { $number } du { $date }.
+vat-returns-settlement-delta-annual = Seul l’écart est comptabilisé : la concordance ne porte que les différences de l’année avec les décomptes déposés.
+vat-returns-settlement-delta-none = Aucune version précédente n’est comptabilisée : cette écriture porte le décompte entier.
+vat-returns-settlement-date = Date de l’écriture
+vat-returns-settlement-rounding = Écart d’arrondi : { $amount }
+vat-returns-settlement-rounding-account = Compte d’arrondi
+vat-returns-settlement-accounts-link = Plan comptable
+vat-returns-settlement-confirm = Confirmer
+vat-returns-settlement-cancel-title = Annuler la comptabilisation
+vat-returns-settlement-cancel-body = L’écriture n° { $number } sera contre-passée : elle reste au journal avec son écriture inverse, et le décompte pourra être comptabilisé à nouveau.
+vat-returns-settlement-cancel-confirm = Annuler la comptabilisation
+vat-returns-payment-title = Paiement
+vat-returns-payment-computed = Montant calculé par Kesh
+vat-returns-payment-computed-correction = total de la période : le montant du rectificatif est l’écart avec la version remplacée
+vat-returns-payment-rf = Référence RF
+vat-returns-payment-rf-none = non saisie
+vat-returns-payment-amount = Montant confirmé
+vat-returns-payment-amount-none = non saisi
+vat-returns-payment-status = Statut
+vat-returns-payment-status-open = Ouvert
+vat-returns-payment-status-paid = Payé
+vat-returns-payment-status-received = Reçu
+vat-returns-payment-status-overdue = En retard
+vat-returns-payment-status-nothing-due = Rien à payer
+vat-returns-payment-due-label = Échéance
+vat-returns-payment-due-none = Aucune échéance : le montant à payer ou à recevoir est nul.
+vat-returns-payment-due-annual = L’AFC fixe l’échéance du solde de la concordance dans sa facture.
+vat-returns-payment-overdue-payment = L’échéance du { $date } est passée : un intérêt moratoire court depuis le { $from } (art. 87 LTVA) ; Kesh ne le calcule pas, l’AFC le facture.
+vat-returns-payment-overdue-refund = Remboursement attendu depuis le { $date } ; l’AFC doit un intérêt rémunératoire dès le 61e jour (art. 88 al. 4 LTVA) ; Kesh ne le calcule pas.
+vat-returns-payment-overdue-neutral = L’échéance du { $date } est passée : un intérêt court depuis le { $from } (moratoire sur un supplément, art. 87 LTVA ; rémunératoire sur un remboursement, art. 88 al. 4 LTVA) ; Kesh ne le calcule pas.
+vat-returns-payment-entry-link = Voir l’écriture de paiement
+vat-returns-payment-paid-note = Pour changer la référence ou le montant, annulez d’abord le rapprochement du paiement.
+vat-returns-payment-enter = Saisir la référence et le montant
+vat-returns-payment-modify = Modifier la référence et le montant
+vat-returns-payment-rf-label = Référence RF (facultative)
+vat-returns-payment-direction = Sens
+vat-returns-payment-direction-payment = À payer à l’AFC
+vat-returns-payment-direction-refund = À recevoir de l’AFC
+vat-returns-payment-amount-label = Montant (CHF)
+vat-returns-payment-amount-ambiguous = Montant ambigu : écrivez les milliers avec une apostrophe (1’234) et les centimes avec un point (1.25).
+vat-returns-payment-amount-unreadable = Montant illisible : écrivez un montant positif, par exemple 1’250.50.
+vat-returns-payment-proposed = Proposé depuis le PDF du portail : vérifiez avant d’enregistrer.
+vat-returns-payment-ambiguous = Plusieurs valeurs trouvées dans le PDF du portail : choisissez à la main.
+vat-returns-payment-nothing-found = Aucune valeur trouvée dans le PDF du portail.
+vat-returns-payment-propose = Proposer depuis le PDF du portail
+vat-returns-payment-save = Enregistrer
+vat-returns-payment-saved-toast = Référence et montant enregistrés.
 # Story 84-6a — les pièces du dépôt (refus de l'API, avertissements, audit)
-error-vat-return-not-filed = Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.
+error-vat-return-not-filed = Ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé.
+
+## Story tva4b-1 (Epic TVA-4b) — l'écriture de décompte : refus et avertissements
+error-vat-return-not-filed-settlement = Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.
+# Story tva4b-7 (solde) — la comptabilisation d'une version rouverte ou remplacée, qui a été déposée
+error-vat-return-not-filed-settlement-reopened = Ce décompte est rouvert : il ne se comptabilise pas ; préparez puis déposez son rectificatif, c’est lui qui se comptabilise.
+error-vat-return-not-filed-settlement-superseded = Ce décompte est remplacé par un rectificatif : c’est le rectificatif déposé qui se comptabilise.
+error-vat-return-already-settled = Ce décompte est déjà comptabilisé : annulez sa comptabilisation pour en passer une autre.
+error-vat-return-not-settled = Ce décompte n’est pas comptabilisé : il n’y a rien à annuler.
+error-vat-settlement-paid = Le paiement de ce décompte est rapproché : annulez d’abord ce rapprochement, puis la comptabilisation.
+error-vat-settlement-later-version-settled = La version { $revision } de ce décompte est comptabilisée : annulez d’abord sa comptabilisation.
+error-vat-settlement-method-not-served = Kesh ne comptabilise pas encore un décompte selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires.
+error-vat-settlement-nothing-to-post = Rien à comptabiliser : ce décompte ne change aucun montant déjà passé.
+error-vat-settlement-proposal-changed = L’écriture proposée a changé depuis son affichage : vérifiez la nouvelle proposition, puis confirmez de nouveau.
+error-vat-settlement-account-missing = Aucun compte de décompte TVA utilisable : désignez un compte actif et imputable au rôle « Décompte TVA » dans le plan comptable.
+error-vat-settlement-rounding-account-missing = L’arrondi aux 5 centimes laisse un écart : choisissez le compte où le passer, ou demandez à un administrateur de désigner le compte de différences d’arrondi dans Administration → Facturation.
+error-vat-settlement-rounding-account-invalid = Ce compte ne peut pas recevoir l’écart d’arrondi : choisissez un compte actif, imputable, en francs, hors des comptes de TVA et du compte de décompte.
+error-vat-settlement-date-unavailable = Aucune date ne permet de passer l’écriture après la fin de la période : les exercices suivants sont clos ou verrouillés. Ouvrez un exercice ou choisissez une date.
+vat-settlement-warning-date-moved = La fin de la période est close, verrouillée ou gelée : l’écriture est proposée à la première date libre.
+vat-settlement-warning-date-outside-period = La date choisie est hors de la période du décompte.
+vat-settlement-warning-lines-mismatch = Les lignes déclarées ne retombent pas sur le montant calculé : le solde du compte de décompte différera de ce montant.
+vat-settlement-warning-previous-not-settled = La version remplacée n’a jamais été comptabilisée : cette écriture porte tout le décompte.
+vat-settlement-warning-after-annual = La concordance annuelle de cette année est comptabilisée et a déclaré une différence pour cette période : vérifiez qu’elle n’est pas comptée deux fois.
+vat-settlement-warning-non-vat-account = Une ligne de TVA déclarée porte sur un compte sans rôle de TVA : l’écriture la solde quand même sur ce compte.
 error-vat-document-too-large = La pièce dépasse la taille maximale de { $maxMib } Mio.
 error-vat-document-invalid-type = Le contenu de la pièce ne correspond pas à son genre : le XML envoyé doit être un XML bien formé, le PDF du portail un PDF, une autre pièce un PDF, une image PNG ou JPEG, ou un XML bien formé.
 error-vat-return-document-not-found = Cette pièce n’existe pas pour ce décompte.
@@ -6284,6 +6410,66 @@ error-vat-return-document-gone = Le fichier de cette pièce est absent ou altér
 vat-return-document-warning-already-attached = Cette pièce est déjà jointe au décompte sous un autre genre : la pièce existante est conservée.
 vat-return-document-warning-xml-sent-differs = Le XML envoyé n’est pas celui du dépôt enregistré dans Kesh : vérifiez le fichier transmis au portail. La pièce est conservée.
 audit-log-action-vat-return-document-added = Pièce jointe à un décompte TVA
+
+# Story tva4b-6 — le rapprochement du paiement d'un décompte de TVA, l'écriture de décompte sur sa
+# fiche, la concordance et les postes ouverts.
+reconciliation-vat-liability-badge = TVA
+reconciliation-vat-liability-reference = référence { $reference }
+reconciliation-vat-liability-target-number = n° { $id }
+reconciliation-vat-liability-target-unknown = la dette de TVA
+reconciliation-vat-liability-row-payment = Paiement du décompte TVA { $cible }
+reconciliation-vat-liability-row-refund = Remboursement du décompte TVA { $cible }
+reconciliation-vat-liability-unknown-target = Paiement de TVA proposé (cible « { $kind } » n° { $id })
+reconciliation-vat-liability-unknown-target-refund = Remboursement de TVA proposé (cible « { $kind } » n° { $id })
+reconciliation-vat-liability-gap-over = Le montant de la transaction dépasse de { $gap } le montant confirmé du décompte ({ $amountDue }) : si vous acceptez, l’écart reste au compte de décompte.
+reconciliation-vat-liability-gap-under = Le montant de la transaction est inférieur de { $gap } au montant confirmé du décompte ({ $amountDue }) : si vous acceptez, l’écart reste au compte de décompte.
+reconciliation-vat-liability-gap-over-neutral = Le montant de la transaction dépasse de { $gap } le montant confirmé ({ $amountDue }) : si vous acceptez, l’écart reste au compte de la dette de TVA.
+reconciliation-vat-liability-gap-under-neutral = Le montant de la transaction est inférieur de { $gap } au montant confirmé ({ $amountDue }) : si vous acceptez, l’écart reste au compte de la dette de TVA.
+reconciliation-vat-liability-amount-only = Proposé d’après le montant seulement : aucune référence RF correspondante n’a été trouvée.
+reconciliation-vat-liability-amount-only-no-reference = Proposé d’après le montant : aucune référence RF n’a été confirmée.
+reconciliation-vat-liability-not-settled = Ce décompte n’est pas encore comptabilisé : le compte de décompte ne se soldera qu’après sa comptabilisation.
+reconciliation-vat-liability-settle-link = Comptabiliser le décompte
+reconciliation-labels-incomplete-candidate = Proposition incomplète : elle ne peut pas être acceptée.
+reconciliation-vat-liability-accepted-payment = Décompte TVA { $cible } : paiement rapproché.
+reconciliation-vat-liability-accepted-refund = Décompte TVA { $cible } : remboursement rapproché.
+reconciliation-vat-liability-accepted-payment-neutral = Paiement de TVA rapproché (cible « { $kind } » n° { $id }).
+reconciliation-vat-liability-accepted-refund-neutral = Remboursement de TVA rapproché (cible « { $kind } » n° { $id }).
+reconciliation-vat-liability-accepted-gap = Écart de { $gap } laissé au compte de décompte.
+reconciliation-vat-liability-accepted-gap-neutral = Écart de { $gap } laissé au compte de la dette de TVA.
+reconciliation-labels-unknown-candidate = Proposition d’un genre inconnu ({ $type })
+reconciliation-failed-vat-liability-no-longer-matches = La proposition de paiement du décompte TVA { $cible } ne correspond plus : sa référence RF ou son montant confirmé ont changé, ou le décompte a déjà été rapproché. Rechargez la liste.
+reconciliation-failed-vat-liability-no-longer-matches-neutral = La proposition de paiement de la dette de TVA ne correspond plus : sa référence RF ou son montant confirmé ont changé, ou elle a déjà été rapprochée. Rechargez la liste.
+reconciliation-failed-vat-return-not-filed = Le décompte TVA n° { $id } n’est pas déposé : seul le paiement d’un décompte déposé se rapproche.
+reconciliation-failed-vat-return-not-filed-generic = Ce décompte TVA n’est pas déposé : seul le paiement d’un décompte déposé se rapproche.
+reconciliation-failed-vat-payment-not-confirmed = Le montant du décompte TVA n° { $id } n’est pas confirmé : confirmez-le depuis le décompte, puis rechargez la liste.
+reconciliation-failed-vat-payment-not-confirmed-generic = Le montant de ce décompte TVA n’est pas confirmé : confirmez-le depuis le décompte, puis rechargez la liste.
+reconciliation-failed-vat-return-nothing-due = Le décompte TVA n° { $id } ne laisse rien à payer ni à recevoir : aucun paiement ne s’y rapproche.
+reconciliation-failed-vat-return-nothing-due-generic = Ce décompte TVA ne laisse rien à payer ni à recevoir : aucun paiement ne s’y rapproche.
+reconciliation-failed-vat-return-paid = Le paiement du décompte TVA n° { $id } est déjà rapproché (écriture n° { $entry }) : annulez d’abord ce rapprochement.
+reconciliation-failed-vat-return-paid-generic = Le paiement de ce décompte TVA est déjà rapproché : annulez d’abord ce rapprochement.
+reconciliation-cancel-confirm-vat-liability-payment = Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement du décompte TVA { $cible } sera retiré et le décompte redeviendra à payer ; la transaction redeviendra à rapprocher.
+reconciliation-cancel-confirm-vat-liability-refund = Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le remboursement du décompte TVA { $cible } sera retiré et le décompte redeviendra en attente de remboursement ; la transaction redeviendra à rapprocher.
+reconciliation-cancel-done-vat-liability-payment = Rapprochement annulé : le décompte TVA { $cible } est de nouveau à payer.
+reconciliation-cancel-done-vat-liability-refund = Rapprochement annulé : le décompte TVA { $cible } est de nouveau en attente de remboursement.
+vat-returns-ref-correction = { $period } — { $kind }, version { $revision }
+vat-returns-ref-correction-no-revision = { $period } — { $kind }
+reports-nav-documents-kind-vat-return = Pièce du décompte TVA
+reports-nav-documents-kind-vat-return-precise = { $kind } ({ $documentKind })
+reports-nav-documents-item-vat-return-document = { $kind } — { $fileName }
+journal-entries-vat-settlement-banner = Écriture de décompte de la TVA — { $period }
+journal-entries-vat-settlement-link = Voir le décompte
+journal-entries-vat-settlement-documents = Voir les justificatifs
+vat-returns-payment-not-settled = Ce décompte n’est pas encore comptabilisé : son paiement est déjà proposé au rapprochement, mais le compte de décompte ne se soldera qu’après la comptabilisation.
+vat-returns-payment-settle-link = Comptabiliser
+vat-form-concordance-settlement-of = décompte { $periode }
+vat-form-concordance-settlement-entries-title = Écritures de décompte écartées de la comparaison
+vat-form-concordance-settlement-entries-help = L’écriture de décompte solde la TVA de sa période : elle n’est pas une opération imposable, elle n’entre donc ni dans la comparaison ni dans les écarts.
+vat-form-concordance-settlement-column-state = État
+vat-form-concordance-settlement-column-return = Décompte
+vat-form-concordance-settlement-state-live = en vigueur
+vat-form-concordance-settlement-state-cancelled = annulée
+vat-form-concordance-settlement-state-reversal = contre-passation
+open-items-document-vat-return = décompte TVA
 
 # Story 94-1 (textes et présentation) — fermeture des dialogues, notifications, jointures libellé/valeur,
 # statuts des transactions d'un relevé, champ de fichier de la restauration.

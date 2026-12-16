@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
@@ -178,6 +178,7 @@ fn du_grand_livre(x: &L, codes: &HashMap<i64, CodeDuFormulaire>) -> LigneDeConco
             group,
             base_amount: x.base_declaree,
         }),
+        decompte: None,
     }
 }
 
@@ -750,6 +751,7 @@ fn les_listes_fermees_dans_les_deux_sens() {
     aller_retour(&MotifNonCompte::ALL);
     aller_retour(&StatutConcordance::ALL);
     aller_retour(&CoteTva::ALL);
+    aller_retour(&EtatDEcritureDeDecompte::ALL);
     assert_eq!(
         GenreEcartConcordance::ALL.map(|g| g.as_str()),
         [
@@ -758,7 +760,12 @@ fn les_listes_fermees_dans_les_deux_sens() {
             "TAX_LINE_OFF_VAT_ACCOUNT",
             "TAX_LINE_ON_OTHER_SIDE",
             "TAX_AMOUNT_DEVIATION",
+            "SETTLEMENT_ENTRY_OF_OTHER_PERIOD",
         ]
+    );
+    assert_eq!(
+        EtatDEcritureDeDecompte::ALL.map(|g| g.as_str()),
+        ["live", "cancelled", "reversal"]
     );
     assert_eq!(
         MotifNonCompte::ALL.map(|g| g.as_str()),
@@ -922,6 +929,7 @@ fn depuis_le_tirage(
             group: x.vat_group,
             base_amount: x.vat_base_amount,
         }),
+        decompte: None,
     }
 }
 
@@ -975,6 +983,7 @@ fn tirage_etendu(graine: u64) -> EntreeConcordance {
                 debit,
                 credit,
                 vat: None,
+                decompte: None,
             });
         } else {
             let code = rng.choisir(&catalogue).id;
@@ -988,6 +997,30 @@ fn tirage_etendu(graine: u64) -> EntreeConcordance {
             x.account_role = *rng.choisir(&ROLES_AJOUTES);
             entree.lignes.push(x);
         }
+    }
+    // Story tva4b-2 : certaines lignes sans code sont des lignes d'écritures de
+    // décompte (tirage à part, pour ne pas déplacer les tirages existants) —
+    // vivantes à leur place ou hors de leur place, annulées, inverses.
+    let mut rng_marques = Lcg::new(graine.wrapping_mul(97).wrapping_add(13));
+    for l in &mut sans_code {
+        if !rng_marques.chance(50) {
+            continue;
+        }
+        let un_jour = chrono::Days::new(1);
+        let (debut, fin) = match rng_marques.entre(4) {
+            // À sa place : la période tirée.
+            0 => (periode.du, periode.au),
+            // Hors de sa place : une période qui finit la veille de la ligne.
+            1 => (l.entry_date - chrono::Days::new(90), l.entry_date - un_jour),
+            _ => (periode.du - chrono::Days::new(400), periode.du - un_jour),
+        };
+        let state = *rng_marques.choisir(&[
+            EtatDEcritureDeDecompte::Live,
+            EtatDEcritureDeDecompte::Live,
+            EtatDEcritureDeDecompte::Cancelled,
+            EtatDEcritureDeDecompte::Reversal,
+        ]);
+        l.decompte = Some(ecriture_de_decompte(state, debut, fin));
     }
     let formulaire = calculer_formulaire(&entree);
     let mut grand_livre: Vec<LigneDeConcordance> = entree
@@ -1038,9 +1071,21 @@ fn proprietes_sur_le_generateur() {
                 )
             })
             .collect();
+        // Story tva4b-2 — la règle d'exclusion, écrite ici sans `est_exclue` :
+        // ligne sans code d'une écriture de décompte annulée, inverse, ou
+        // vivante datée dans la période de son décompte.
+        let exclue = |l: &LigneDeConcordance| {
+            l.vat.is_none()
+                && l.decompte.as_ref().is_some_and(|d| {
+                    d.state != EtatDEcritureDeDecompte::Live
+                        || (d.vat_return.period_start..=d.vat_return.period_end)
+                            .contains(&l.entry_date)
+                })
+        };
         let attendues: Vec<i64> = e
             .grand_livre
             .iter()
+            .filter(|l| !exclue(l))
             .filter(|l| {
                 mouvement_(l)
                     != effets
@@ -1057,6 +1102,31 @@ fn proprietes_sur_le_generateur() {
             .map(|d| d.line_id)
             .collect();
         assert_eq!(listees, attendues, "graine {graine} — {c:#?}");
+        // Le membre « grand livre » est la somme des lignes non exclues.
+        let (du, prealable) = e
+            .grand_livre
+            .iter()
+            .filter(|l| !exclue(l))
+            .map(mouvement_)
+            .fold((Decimal::ZERO, Decimal::ZERO), |(a, b), (x, y)| {
+                (a + x, b + y)
+            });
+        assert_eq!((c.ledger.tax_due, c.ledger.input_tax), (du, prealable));
+        // Chaque écriture exclue est nommée, une fois, et elle seule.
+        let mut nommees: Vec<i64> = Vec::new();
+        for l in e.grand_livre.iter().filter(|l| exclue(l)) {
+            if !nommees.contains(&l.entry_id) {
+                nommees.push(l.entry_id);
+            }
+        }
+        assert_eq!(
+            c.settlement_entries
+                .iter()
+                .map(|s| s.entry_id)
+                .collect::<Vec<_>>(),
+            nommees,
+            "graine {graine}"
+        );
         genres_vus.extend(c.discrepancies.iter().map(|d| d.kind));
     }
     // Le tirage atteint chaque genre (sans quoi une propriété passerait à vide).
@@ -1064,4 +1134,339 @@ fn proprietes_sur_le_generateur() {
         genres_vus.into_iter().collect::<Vec<_>>(),
         GenreEcartConcordance::ALL.to_vec()
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story tva4b-2 — l'écriture de décompte (AC-2, AC-3, AC-5)
+// ---------------------------------------------------------------------------
+
+/// Une écriture de décompte d'un décompte trimestriel initial (fixture), de
+/// période `debut..=fin`, à l'état donné.
+fn ecriture_de_decompte(
+    state: EtatDEcritureDeDecompte,
+    debut: NaiveDate,
+    fin: NaiveDate,
+) -> EcritureDeDecompte {
+    EcritureDeDecompte {
+        vat_return: ReferenceDeDecompte {
+            vat_return_id: 77,
+            year: debut.year(),
+            period: 1,
+            periodicity: VatPeriodicity::Quarterly,
+            kind: VatReturnKind::Initial,
+            revision: 1,
+            period_start: debut,
+            period_end: fin,
+        },
+        state,
+    }
+}
+
+/// Une vente (1000 + 81) et un achat (200 + 16.20) du trimestre.
+fn trimestre() -> Vec<L> {
+    let mut jeu = vente(1, 1, dec!(1000), dec!(81.00));
+    jeu.extend([
+        l(
+            4,
+            2,
+            Some(AccountRole::Payable),
+            None,
+            dec!(0),
+            dec!(216.20),
+        ),
+        l(5, 2, None, base(ACHAT), dec!(200), dec!(0)),
+        l(6, 2, RECOVERABLE, tax(ACHAT), dec!(16.20), dec!(0)),
+    ]);
+    jeu
+}
+
+/// L'écriture de décompte `entry`, datée `date`, sans code : TVA due au débit
+/// (81), impôt préalable au crédit (16.20), compte de décompte (non lu).
+fn ecriture_de_decompte_du_trimestre(entry: i64, premiere: i64, date: NaiveDate) -> Vec<L> {
+    let mut lignes = vec![
+        l(premiere, entry, PAYABLE, None, dec!(81.00), dec!(0)),
+        l(premiere + 1, entry, RECOVERABLE, None, dec!(0), dec!(16.20)),
+        l(
+            premiere + 2,
+            entry,
+            Some(AccountRole::VatSettlement),
+            None,
+            dec!(0),
+            dec!(64.80),
+        ),
+    ];
+    for x in &mut lignes {
+        x.date = date;
+    }
+    lignes
+}
+
+/// La concordance d'un jeu, les écritures de `marques` marquées par
+/// [`marquer_les_ecritures_de_decompte`].
+fn concorde_marque(jeu: &[L], marques: &[(i64, EcritureDeDecompte)]) -> ConcordanceTva {
+    let mut e = entree_de(jeu, toujours());
+    let carte: HashMap<i64, EcritureDeDecompte> = marques.iter().cloned().collect();
+    marquer_les_ecritures_de_decompte(&mut e.grand_livre, &carte);
+    let c = concorder(&e).expect("concordance");
+    invariant(&c);
+    c
+}
+
+fn t1() -> (NaiveDate, NaiveDate) {
+    (d(2024, 1, 1), d(2024, 3, 31))
+}
+
+/// Test 1 (AC-2, M1, M4).
+#[test]
+fn ecriture_de_decompte_a_sa_place_exclue() {
+    let (du, au) = t1();
+    let mut jeu = trimestre();
+    jeu.extend(ecriture_de_decompte_du_trimestre(50, 50, au));
+    let marque = ecriture_de_decompte(EtatDEcritureDeDecompte::Live, du, au);
+    let c = concorde_marque(&jeu, &[(50, marque.clone())]);
+    assert_eq!(c.status, StatutConcordance::Equilibree, "{c:#?}");
+    assert!(c.discrepancies.is_empty());
+    assert_eq!(c.ledger.tax_due, c.form.tax_due);
+    assert_eq!(c.ledger.input_tax, c.form.input_tax);
+    // Les comptes lus ne portent pas ses montants.
+    for a in &c.ledger.accounts {
+        match a.side {
+            CoteTva::TvaDue => assert_eq!((a.debit, a.credit), (dec!(0), dec!(81.00))),
+            CoteTva::ImpotPrealable => assert_eq!((a.debit, a.credit), (dec!(16.20), dec!(0))),
+        }
+    }
+    assert_eq!(
+        c.settlement_entries,
+        vec![EcritureDeDecompteExclue {
+            entry_id: 50,
+            entry_number: 50,
+            entry_date: au,
+            state: EtatDEcritureDeDecompte::Live,
+            settled_vat_return: marque.vat_return,
+            effect_tax_due: -c.form.tax_due,
+            effect_input_tax: -c.form.input_tax,
+        }]
+    );
+}
+
+/// Test 2 (AC-2, M1).
+#[test]
+fn meme_concordance_avant_et_apres_la_comptabilisation() {
+    let (du, au) = t1();
+    let avant = concorde(&trimestre());
+    let mut jeu = trimestre();
+    jeu.extend(ecriture_de_decompte_du_trimestre(50, 50, au));
+    let apres = concorde_marque(
+        &jeu,
+        &[(
+            50,
+            ecriture_de_decompte(EtatDEcritureDeDecompte::Live, du, au),
+        )],
+    );
+    assert_eq!(apres.ledger, avant.ledger);
+    assert_eq!(apres.discrepancies, avant.discrepancies);
+    assert_eq!(apres.status, avant.status);
+    assert!(avant.settlement_entries.is_empty());
+}
+
+/// Test 3 (AC-3, M2).
+#[test]
+fn ecriture_de_decompte_hors_place_en_ecart() {
+    // L'écriture d'un décompte du trimestre précédent, datée dans celui-ci.
+    let marque = ecriture_de_decompte(
+        EtatDEcritureDeDecompte::Live,
+        d(2023, 10, 1),
+        d(2023, 12, 31),
+    );
+    let mut jeu = trimestre();
+    jeu.extend(ecriture_de_decompte_du_trimestre(50, 50, d(2024, 1, 15)));
+    let c = concorde_marque(&jeu, &[(50, marque.clone())]);
+    assert_eq!(
+        genres(&c),
+        [
+            (50, GenreEcartConcordance::EcritureDeDecompteHorsPeriode),
+            (51, GenreEcartConcordance::EcritureDeDecompteHorsPeriode),
+        ]
+    );
+    assert_eq!(c.status, StatutConcordance::Ecarts);
+    assert!(c.settlement_entries.is_empty());
+    let (a, b) = (&c.discrepancies[0], &c.discrepancies[1]);
+    assert_eq!(
+        (a.effect_tax_due, a.effect_input_tax),
+        (dec!(-81.00), dec!(0))
+    );
+    assert_eq!(
+        (b.effect_tax_due, b.effect_input_tax),
+        (dec!(0), dec!(-16.20))
+    );
+    assert_eq!(a.settled_vat_return.as_ref(), Some(&marque.vat_return));
+    assert_eq!(a.reason, None);
+    // La forme JSON de la référence.
+    let v = serde_json::to_value(a).unwrap();
+    assert_eq!(v["kind"], "SETTLEMENT_ENTRY_OF_OTHER_PERIOD");
+    assert_eq!(
+        v["settledVatReturn"],
+        serde_json::json!({
+            "vatReturnId": 77, "year": 2023, "period": 1, "periodicity": "quarterly",
+            "kind": "initial", "revision": 1, "periodStart": "2023-10-01",
+            "periodEnd": "2023-12-31"
+        })
+    );
+    // Tout autre genre ne porte pas le champ.
+    let autre = concorde(&[l(9, 9, PAYABLE, None, dec!(0), dec!(1))]);
+    assert!(
+        serde_json::to_value(&autre.discrepancies[0])
+            .unwrap()
+            .get("settledVatReturn")
+            .is_none()
+    );
+}
+
+/// Test 4 (M3).
+#[test]
+fn a_sa_place_bornes_incluses() {
+    let (du, au) = t1();
+    let marque = ecriture_de_decompte(EtatDEcritureDeDecompte::Live, du, au);
+    assert!(est_exclue(&marque, du));
+    assert!(est_exclue(&marque, au));
+    assert!(!est_exclue(&marque, du.pred_opt().unwrap()));
+    assert!(!est_exclue(&marque, au.succ_opt().unwrap()));
+}
+
+/// Test 5 (AC-3 (b), M3) : l'écriture de la concordance annuelle, datée du 31
+/// décembre, est à sa place dans la concordance du dernier trimestre.
+#[test]
+fn ecriture_annuelle_au_31_decembre_a_sa_place() {
+    let annuelle = EcritureDeDecompte {
+        vat_return: ReferenceDeDecompte {
+            period: 0,
+            kind: VatReturnKind::Annual,
+            ..ecriture_de_decompte(
+                EtatDEcritureDeDecompte::Live,
+                d(2024, 1, 1),
+                d(2024, 12, 31),
+            )
+            .vat_return
+        },
+        state: EtatDEcritureDeDecompte::Live,
+    };
+    let mut jeu = ecriture_de_decompte_du_trimestre(60, 60, d(2024, 12, 31));
+    jeu.truncate(1);
+    let c = concorde_marque(&jeu, &[(60, annuelle)]);
+    assert!(c.discrepancies.is_empty(), "{c:#?}");
+    assert_eq!(c.settlement_entries.len(), 1);
+    assert_eq!(c.settlement_entries[0].effect_tax_due, dec!(-81.00));
+}
+
+/// Test 6 (AC-3 (d), M2 bis) : l'annulée et son inverse, hors de la période de
+/// leur décompte, s'excluent sans épreuve de place ; une vivante hors place,
+/// elle, reste en écart.
+#[test]
+fn annulee_et_inverse_exclues_sans_epreuve_de_place() {
+    let (autre_du, autre_au) = (d(2023, 10, 1), d(2023, 12, 31));
+    let date = d(2024, 1, 15);
+    let mut jeu = trimestre();
+    jeu.extend(ecriture_de_decompte_du_trimestre(50, 50, date));
+    // L'inverse : mêmes comptes, sens opposés.
+    let mut inverse = ecriture_de_decompte_du_trimestre(53, 53, date);
+    for x in &mut inverse {
+        std::mem::swap(&mut x.debit, &mut x.credit);
+    }
+    jeu.extend(inverse);
+    let c = concorde_marque(
+        &jeu,
+        &[
+            (
+                50,
+                ecriture_de_decompte(EtatDEcritureDeDecompte::Cancelled, autre_du, autre_au),
+            ),
+            (
+                53,
+                ecriture_de_decompte(EtatDEcritureDeDecompte::Reversal, autre_du, autre_au),
+            ),
+        ],
+    );
+    assert!(c.discrepancies.is_empty(), "{c:#?}");
+    assert_eq!(c.ledger, concorde(&trimestre()).ledger);
+    let etats: Vec<_> = c
+        .settlement_entries
+        .iter()
+        .map(|s| (s.entry_id, s.state, s.effect_tax_due, s.effect_input_tax))
+        .collect();
+    assert_eq!(
+        etats,
+        [
+            (
+                50,
+                EtatDEcritureDeDecompte::Cancelled,
+                dec!(-81.00),
+                dec!(-16.20)
+            ),
+            (
+                53,
+                EtatDEcritureDeDecompte::Reversal,
+                dec!(81.00),
+                dec!(16.20)
+            ),
+        ]
+    );
+    // Contraste : la même écriture vivante reste en écart.
+    let c = concorde_marque(
+        &jeu,
+        &[(
+            50,
+            ecriture_de_decompte(EtatDEcritureDeDecompte::Live, autre_du, autre_au),
+        )],
+    );
+    assert!(
+        c.discrepancies
+            .iter()
+            .any(|e| e.kind == GenreEcartConcordance::EcritureDeDecompteHorsPeriode)
+    );
+}
+
+/// Test 7 (AC-5, C-2-4, M5) : une ligne codée d'une écriture de décompte suit
+/// le chemin ordinaire.
+#[test]
+fn ligne_codee_d_une_ecriture_de_decompte_suit_le_chemin_ordinaire() {
+    let (du, au) = t1();
+    let jeu = vente(1, 1, dec!(1000), dec!(81.00));
+    let sans_marque = concorde(&jeu);
+    let marque = concorde_marque(
+        &jeu,
+        &[(
+            1,
+            ecriture_de_decompte(EtatDEcritureDeDecompte::Live, du, au),
+        )],
+    );
+    assert_eq!(marque.ledger, sans_marque.ledger);
+    assert_eq!(marque.discrepancies, sans_marque.discrepancies);
+    assert!(marque.settlement_entries.is_empty());
+    // Une ligne codée hors place de même : son genre ordinaire.
+    let jeu = vec![l(1, 1, PAYABLE, tax(VENTE_EXONEREE), dec!(0), dec!(19))];
+    let c = concorde_marque(
+        &jeu,
+        &[(
+            1,
+            ecriture_de_decompte(EtatDEcritureDeDecompte::Live, d(2023, 1, 1), d(2023, 3, 31)),
+        )],
+    );
+    assert_eq!(
+        mouvements(&c),
+        [(1, GenreEcartConcordance::LigneCodeeNonComptee)]
+    );
+}
+
+/// `marquer_les_ecritures_de_decompte` pose la marque de son écriture, et
+/// `None` sur toute autre.
+#[test]
+fn la_marque_suit_l_ecriture() {
+    let (du, au) = t1();
+    let mut e = entree_de(&trimestre(), toujours());
+    let marque = ecriture_de_decompte(EtatDEcritureDeDecompte::Live, du, au);
+    e.grand_livre[0].decompte = Some(marque.clone());
+    marquer_les_ecritures_de_decompte(&mut e.grand_livre, &HashMap::from([(2, marque.clone())]));
+    for l in &e.grand_livre {
+        assert_eq!(l.decompte.is_some(), l.entry_id == 2, "ligne {}", l.line_id);
+    }
 }

@@ -599,8 +599,12 @@ changent, TVA comprise~; si elle a déjà été déclarée, faites-la d'abord ve
 sera alors refusée, ce qui protège la déclaration. Une facture d'un trimestre déjà verrouillé ne
 s'annule donc qu'après que l'administrateur a fait reculer le verrou avant la date de l'achat
 (\S\ref{sec:verrou-periode}). \textbf{Le trimestre déjà déclaré change alors} : sa charge et son
-impôt préalable ne sont plus ceux du décompte déposé, et Kesh ne garde pas ce décompte. L'écart se
-corrige auprès de l'AFC, par une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la
+impôt préalable ne sont plus ceux du décompte déposé. Si l'écriture de la facture porte un code TVA et
+que ce décompte a été \textbf{déposé dans
+Kesh} (\S\ref{sec:depot-tva}), l'annulation est refusée, même le verrou reculé~: un administrateur
+rouvre d'abord le décompte, puis le décompte rectificatif de la période, préparé puis déposé,
+reprend l'écart (\S\ref{sec:decompte-tva-corriger}). Déclaré hors de Kesh, l'écart se corrige
+auprès de l'AFC, par une correction du décompte (selon les formulaires de l'AFC), à voir avec la
 fiduciaire~; l'administrateur repose ensuite le verrou.
 
 \textbf{Annuler ou repasser en brouillon~?} Annulez une facture qui \textbf{n'était pas due}~:

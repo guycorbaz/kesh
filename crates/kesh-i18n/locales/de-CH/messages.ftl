@@ -118,6 +118,7 @@ demo-reset-confirm-ok = Bestätigen
 demo-reset-confirm-cancel = Abbrechen
 demo-reset-error = Fehler beim Zurücksetzen
 demo-reset-forbidden = Nur ein Administrator kann diese Instanz zurücksetzen
+demo-reset-not-enabled = Die Zurücksetzung ist auf diesem Server nicht aktiviert (Einstellung KESH_PRODUCTION_RESET). Wenden Sie sich an die Person, die den Server verwaltet; siehe Administrationshandbuch (auf Französisch), § «Premier démarrage».
 
 # Navigation sidebar (Story 6.3 + v014-1)
 nav-home = Startseite
@@ -429,12 +430,12 @@ error-number-format-unrenderable-too-long = Das Format «{ $format }» ergibt im
 error-number-format-unrenderable-brace = Der Name des Geschäftsjahres «{ $fiscalYear }» enthält eine geschweifte Klammer, die das Format «{ $format }» in die Nummer übernehmen würde: Eine Administratorin oder ein Administrator muss das Geschäftsjahr umbenennen oder {"{"}FY{"}"} aus dem Format unter Administration → Fakturierung entfernen.
 error-number-format-unrenderable-duplicate = Das Format «{ $format }» erzeugt im Geschäftsjahr «{ $fiscalYear }» eine in der Gesellschaft bereits vergebene Nummer – in diesem Geschäftsjahr, in einem anderen oder unter einem früheren Format: Jeder Beleg muss eine eigene Nummer haben. Ein Zähler ({"{"}SEQ{"}"}) beginnt in jedem Geschäftsjahr neu; um die Geschäftsjahre zu unterscheiden, braucht es {"{"}FY{"}"}, oder {"{"}YEAR{"}"}, wenn nie zwei Geschäftsjahre im selben Jahr beginnen. Eine Administratorin oder ein Administrator muss es unter Administration → Fakturierung korrigieren.
 error-number-format-unrenderable-invalid = Das gespeicherte Format «{ $format }» ist ungültig: Eine Administratorin oder ein Administrator muss es unter Administration → Fakturierung korrigieren.
-error-rounding-account-not-configured = Diese Zahlung begleicht die Rechnung auf den Rappen genau, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
-error-rounding-account-not-configured-issuance = Der Gesamtbetrag dieses Belegs ist auf 5 Rappen gerundet, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
-error-write-off-account-not-configured-discount = Es ist kein verwendbares Skontokonto festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
-error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
+error-rounding-account-not-configured = Diese Zahlung begleicht die Rechnung auf den Rappen genau, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
+error-rounding-account-not-configured-issuance = Der Gesamtbetrag dieses Belegs ist auf 5 Rappen gerundet, aber es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
+error-write-off-account-not-configured-discount = Es ist kein verwendbares Skontokonto festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen, festlegen.
+error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Eine Administratorin oder ein Administrator muss eines unter Administration → Fakturierung festlegen.
 # Story 67-1a (#401) — frais de rappel encaissés.
 error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Ein Administrator muss eines unter Einstellungen → Mahnungen festlegen.
 error-dunning-fee-account-invalid = Dieses Konto kann die Mahngebühren nicht aufnehmen: Es muss ein aktives, buchbares Ertragskonto in Schweizer Franken sein und sich vom Forderungskonto unterscheiden.
@@ -542,6 +543,7 @@ journal-entries-reverse-blocked-credit-note = Diese Buchung gehört zu einer Gut
 journal-entries-reverse-blocked-supplier-invoice = Diese Buchung gehört zu einer Lieferantenrechnung: Sie wird auf der Rechnungsseite korrigiert, die angibt, was möglich ist.
 journal-entries-reverse-blocked-settlement = Diese Buchung ist eine Rechnungszahlung: Stornieren Sie die Zahlung auf der Rechnungsseite, die angibt, ob dies möglich ist.
 journal-entries-reverse-blocked-bank-match = Diese Buchung ist mit einer Banktransaktion abgeglichen: Heben Sie den Abgleich im Detail des Bankimports auf.
+journal-entries-reverse-blocked-vat-return = Diese Buchung ist die Abrechnungsbuchung einer MWST-Abrechnung: Heben Sie die Verbuchung in der Abrechnung auf, die angibt, ob dies möglich ist.
 journal-entries-reverse-blocked-account-archived = Ein Konto dieser Buchung wurde archiviert: Reaktivieren Sie es, um stornieren zu können.
 journal-entries-reverse-account-archived = Stornierung nicht möglich — archivierte(s) Konto/Konten: { $detail }. Reaktivieren Sie die betroffenen Konten.
 # Story 29-1b (#232) — Stornierung zu Beginn des folgenden Geschäftsjahres (Rechnungsabgrenzungen).
@@ -2192,7 +2194,7 @@ reconciliation-rules-direction-both = Eingänge und Ausgänge
 reconciliation-rules-direction-credit = Eingänge
 reconciliation-rules-direction-debit = Ausgänge
 reconciliation-rules-filter-provider-type = Typ = { $value }
-reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER, FEE-TRANSFER…).
+reconciliation-rules-help-provider-type = PayPal: der Typ wie im Auszug geschrieben (Website Payment, General Payment…). Wise: das Präfix der Kennung (TRANSFER, CARD, BALANCE, CONVERSION_ORDER…).
 reconciliation-rules-filter-email = E-Mail = { $value }
 paypal-csv-line-field-count = Anzahl Zellen weicht von der Kopfzeile ab
 paypal-csv-line-date = Datum unlesbar oder in einem anderen Format als die Datei
@@ -5219,8 +5221,8 @@ reminders-error-pdf-with-message = { $label }: { $message }
 ## Story tva1-2b (Epic TVA-1, #395) — MWST-Satz am Datum, Bildschirme: Ablehnung einer
 ## Rechnungszeile, Bezeichnung eines Satzes ausserhalb des Datums, Assistent ohne Satz am
 ## Datum, nicht mehr geltender Artikelsatz.
-invoice-line-vat-rate-not-valid-at-date-error = Zeile { $line }: Der MWST-Satz { $rate }% ist am { $date } nicht in Kraft. Wählen Sie einen an diesem Datum gültigen Satz.
-common-vat-rate-option-not-valid-at-date = { $rate }% (am { $date } nicht gültig)
+invoice-line-vat-rate-not-valid-at-date-error = Zeile { $line }: Der MWST-Satz { $rate } % ist am { $date } nicht in Kraft. Wählen Sie einen an diesem Datum gültigen Satz.
+common-vat-rate-option-not-valid-at-date = { $rate } % (am { $date } nicht gültig)
 common-vat-rates-none-at-date = Am { $date } ist kein MWST-Satz in Kraft. Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz (Einstellungen → MWST-Codes); andernfalls erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze).
 
 ## Story tva1-3 (Epic TVA-1) — MWST-Einstellungen: Eintragungen, Einstellungen pro
@@ -5693,6 +5695,7 @@ vat-recoding-refusal-fiscal-year-closed = Das Geschäftsjahr dieser Buchung ist 
 vat-recoding-refusal-later-fiscal-year-closed = Ein späteres abgeschlossenes Geschäftsjahr übernimmt diese Buchung.
 vat-recoding-refusal-account-frozen = Ein Konto der Buchung ist gesperrt.
 vat-recoding-refusal-fx-revaluation = Eine Buchung einer Fremdwährungsbewertung wird nicht umcodiert.
+vat-recoding-refusal-owned-by-vat-return = Diese Buchung gehört zu einer MWST-Abrechnung: Sie wird nicht umcodiert.
 vat-recoding-refusal-closed-period = Der Zeitraum ist gesperrt: Ein Administrator muss das Umcodieren bestätigen.
 vat-recoding-refusal-closed-period-admin-only = Nur ein Administrator kann eine Buchung eines gesperrten Zeitraums umcodieren.
 vat-recoding-refusal-unknown-line = Eine Zeile gehört nicht mehr zur Buchung: Laden Sie die Seite neu.
@@ -5812,6 +5815,7 @@ vat-form-concordance-kind-coded-line-not-counted = Codierte Zeile auf einem MWST
 vat-form-concordance-kind-tax-line-off-vat-account = Im Formular gezählte MWST ausserhalb der MWST-Konten
 vat-form-concordance-kind-tax-line-on-other-side = Auf dem MWST-Konto der anderen Seite gezählte MWST
 vat-form-concordance-kind-tax-amount-deviation = MWST, die von Basis × Satz abweicht
+vat-form-concordance-kind-settlement-entry-of-other-period = Abrechnungsbuchung einer anderen Periode
 vat-form-concordance-reason-foreign-code = Code einer anderen Rechtsordnung
 vat-form-concordance-reason-deferred-role = aufgeschobene MWST (vereinnahmte Entgelte)
 vat-form-concordance-reason-base-role = Basiszeile auf einem MWST-Konto
@@ -5902,6 +5906,35 @@ vat-return-notice-annual-reconciliation-filed = Die Jahresabstimmung { $year } i
 vat-return-notice-prescription-likely = Die Steuerperiode { $year } ist seit mehr als fünf Jahren abgelaufen: Die Forderung ist wahrscheinlich seit dem { $date } verjährt (Art. 42 Abs. 1 MWSTG), ausser bei Unterbrechung.
 vat-return-notice-prescription-absolute = Die Steuerperiode { $year } ist seit mehr als zehn Jahren abgelaufen: absolute Verjährung seit dem { $date } (Art. 42 Abs. 6 MWSTG).
 audit-log-action-vat-return-reopened = MWST-Abrechnung wieder geöffnet
+audit-log-action-vat-return-settled = MWST-Abrechnung verbucht
+audit-log-action-vat-return-settlement-cancelled = Verbuchung der MWST-Abrechnung aufgehoben
+# Story tva4b-3 — RF-Referenz und zu zahlender Betrag einer eingereichten Abrechnung.
+audit-log-action-vat-return-payment-set = Referenz und zu zahlender Betrag der MWST-Abrechnung erfasst
+# Story tva4b-4 — die Zahlung einer Abrechnung, im Bankabgleich vorgeschlagen.
+audit-log-action-vat-return-paid = Zahlung der MWST-Abrechnung abgeglichen
+audit-log-action-vat-return-payment-cancelled = Abgleich der Zahlung der MWST-Abrechnung aufgehoben
+reconciliation-vat-payment-entry-description = Zahlung MWST { $start } – { $end }
+reconciliation-vat-refund-entry-description = Rückerstattung MWST { $start } – { $end }
+error-vat-rf-reference-invalid-format = Die RF-Referenz beginnt mit RF, gefolgt von zwei Prüfziffern, danach nur Buchstaben oder Ziffern.
+error-vat-rf-reference-invalid-length = Die RF-Referenz umfasst 5 bis 25 Zeichen, Leerzeichen nicht mitgezählt.
+error-vat-rf-reference-invalid-check-digits = Die Prüfziffern einer RF-Referenz liegen zwischen 02 und 98: Prüfen Sie die abgeschriebene Referenz.
+error-vat-rf-reference-invalid-checksum = Die RF-Referenz besteht ihre Prüfung (ISO 11649) nicht: Prüfen Sie sie im Zahlteil des PDF aus dem Portal.
+error-vat-return-not-filed-payment = Diese Abrechnung ist ein Entwurf: Zahlungsreferenz und Betrag werden erst nach der Einreichung erfasst.
+error-vat-return-paid = Die Zahlung dieser Abrechnung ist abgeglichen: Referenz und Betrag lassen sich nicht mehr ändern. Heben Sie zuerst den Abgleich der Zahlung auf.
+error-vat-return-superseded-missing = Die Version, die diese Berichtigung ersetzt, wurde nicht gefunden: Kesh kann den Vergleichsbetrag nicht berechnen. Wenden Sie sich an die Administration.
+error-vat-amount-due-invalid = amountDue: Erwartet wird ein Dezimalbetrag mit dem Punkt als Trennzeichen (zum Beispiel 81.00 oder -80.00).
+error-vat-amount-due-scale = amountDue: höchstens zwei Dezimalstellen.
+error-vat-amount-due-too-large = amountDue: Der Betrag hat mehr als fünfzehn Stellen vor dem Komma.
+vat-return-notice-vat-amount-due-differs = Der erfasste Betrag ({ $amountDue }) weicht um { $difference } vom von Kesh berechneten Betrag ({ $computedAmountDue }) ab: Prüfen Sie ihn im PDF aus dem Portal; Kesh speichert ihn unverändert.
+vat-return-notice-vat-amount-due-equals-period-total = Der erfasste Betrag ({ $amountDue }) ist der Gesamtbetrag der Periode: Ist die vorherige Version bezahlt, bleibt nur die Differenz ({ $computedAmountDue }) geschuldet.
+vat-return-notice-vat-rf-reference-missing = Zu zahlender Betrag ({ $amountDue }) ohne RF-Referenz: Der Abgleich kann diese Zahlung nur über ihren Betrag vorschlagen.
+vat-return-notice-vat-payment-no-portal-pdf = Dieser Abrechnung ist kein PDF aus dem Portal beigefügt: Kesh kann nichts vorschlagen. Erfassen Sie RF-Referenz und Betrag aus dem Zahlteil des PDF aus dem Portal, oder fügen Sie es der Einreichung bei.
+vat-return-notice-vat-payment-document-unreadable = Der Beleg { $documentId } konnte nicht gelesen werden ({ $reason ->
+        [gone] die Datei ist im Dokumentenordner nicht auffindbar
+        [altered] die Datei hat sich seit dem Beifügen verändert
+        [io] der Dokumentenordner konnte nicht gelesen werden
+       *[other] das PDF konnte nicht ausgewertet werden
+    }): Kesh schlägt daraus nichts vor.
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.
 ## Story 84-5 — die Jahresabstimmung (Server: Ablehnungen, Hinweise, Name der XML-Datei)
@@ -6177,8 +6210,101 @@ vat-returns-documents-added = Beleg angehängt.
 vat-returns-documents-duplicate = Dieser Beleg ist dieser Einreichung bereits angehängt.
 vat-returns-documents-already-attached = Diese Datei war bereits als { $existing } angehängt: Sie bleibt unter dieser Art.
 vat-returns-documents-unknown-outcome = Die Antwort ist nicht eingetroffen. Prüfen Sie die Liste: Fehlt der Beleg dort, hängen Sie ihn erneut an (dieselbe Datei wird nie zweimal angehängt).
+# Story tva4b-5 — die Abrechnung verbuchen und bezahlen
+vat-returns-settlement-title = Abrechnungsbuchung
+vat-returns-settlement-pending = Diese Abrechnung ist noch nicht verbucht.
+vat-returns-settlement-nothing = Die Differenz zu den bereits verbuchten Buchungen ist null: nichts zu verbuchen.
+vat-returns-settlement-settle = Verbuchen…
+vat-returns-settlement-settled = Verbucht mit Buchung Nr. { $number } vom { $date }
+vat-returns-settlement-entry-link = Abrechnungsbuchung anzeigen
+vat-returns-settlement-cancel = Verbuchung aufheben…
+vat-returns-settlement-cancel-blocked-paid = Die Zahlung ist abgeglichen: Heben Sie zuerst den Abgleich auf, in den Details des Bankimports.
+vat-returns-settlement-cancel-blocked-later = Eine neuere Version ist verbucht: Heben Sie zuerst deren Verbuchung auf.
+vat-returns-settlement-not-served-hint = Erfassen Sie die Buchung bis dahin von Hand im Journal; die Zahlung wird unten wie bei jeder Abrechnung verfolgt.
+vat-returns-settlement-done-toast = Abrechnungsbuchung erfasst.
+vat-returns-settlement-cancelled-toast = Verbuchung aufgehoben.
+vat-returns-settlement-proposal-changed = Der Vorschlag hat sich geändert: Prüfen Sie ihn, bevor Sie bestätigen.
+vat-returns-settlement-dialog-title = Abrechnung verbuchen
+vat-returns-settlement-dialog-description = Kesh schlägt die Abrechnungsbuchung unten vor; prüfen Sie sie und bestätigen Sie dann.
+vat-returns-settlement-col-account = Konto
+vat-returns-settlement-col-debit = Soll
+vat-returns-settlement-col-credit = Haben
+vat-returns-settlement-line-previous = früheres Konto: storniert
+vat-returns-settlement-total = Total
+vat-returns-settlement-balance = Saldo auf dem Abrechnungskonto: { $amount }
+vat-returns-settlement-delta-intro = Nur die Differenz wird verbucht:
+vat-returns-settlement-delta-previous = Die Version { $revision } wurde bereits mit Buchung Nr. { $number } vom { $date } verbucht.
+vat-returns-settlement-delta-annual = Nur die Differenz wird verbucht: Die Abstimmung enthält nur die Differenzen des Jahres zu den eingereichten Abrechnungen.
+vat-returns-settlement-delta-none = Keine frühere Version ist verbucht: Diese Buchung enthält die ganze Abrechnung.
+vat-returns-settlement-date = Buchungsdatum
+vat-returns-settlement-rounding = Rundungsdifferenz: { $amount }
+vat-returns-settlement-rounding-account = Rundungskonto
+vat-returns-settlement-accounts-link = Kontenplan
+vat-returns-settlement-confirm = Bestätigen
+vat-returns-settlement-cancel-title = Verbuchung aufheben
+vat-returns-settlement-cancel-body = Die Buchung Nr. { $number } wird storniert: Sie bleibt mit ihrer Gegenbuchung im Journal, und die Abrechnung kann erneut verbucht werden.
+vat-returns-settlement-cancel-confirm = Verbuchung aufheben
+vat-returns-payment-title = Zahlung
+vat-returns-payment-computed = Von Kesh berechneter Betrag
+vat-returns-payment-computed-correction = Total der Periode: Der Betrag der Korrekturabrechnung ist die Differenz zur ersetzten Version
+vat-returns-payment-rf = RF-Referenz
+vat-returns-payment-rf-none = nicht erfasst
+vat-returns-payment-amount = Bestätigter Betrag
+vat-returns-payment-amount-none = nicht erfasst
+vat-returns-payment-status = Status
+vat-returns-payment-status-open = Offen
+vat-returns-payment-status-paid = Bezahlt
+vat-returns-payment-status-received = Erhalten
+vat-returns-payment-status-overdue = Überfällig
+vat-returns-payment-status-nothing-due = Nichts zu zahlen
+vat-returns-payment-due-label = Fälligkeit
+vat-returns-payment-due-none = Keine Fälligkeit: Der zu zahlende oder zu erhaltende Betrag ist null.
+vat-returns-payment-due-annual = Die ESTV setzt die Fälligkeit des Saldos der Abstimmung in ihrer Rechnung fest.
+vat-returns-payment-overdue-payment = Die Fälligkeit vom { $date } ist überschritten: Seit dem { $from } läuft ein Verzugszins (Art. 87 MWSTG); Kesh berechnet ihn nicht, die ESTV stellt ihn in Rechnung.
+vat-returns-payment-overdue-refund = Rückerstattung erwartet seit dem { $date }; die ESTV schuldet ab dem 61. Tag einen Vergütungszins (Art. 88 Abs. 4 MWSTG); Kesh berechnet ihn nicht.
+vat-returns-payment-overdue-neutral = Die Fälligkeit vom { $date } ist überschritten: Seit dem { $from } läuft ein Zins (Verzugszins auf einer Nachzahlung, Art. 87 MWSTG; Vergütungszins auf einer Rückerstattung, Art. 88 Abs. 4 MWSTG); Kesh berechnet ihn nicht.
+vat-returns-payment-entry-link = Zahlungsbuchung anzeigen
+vat-returns-payment-paid-note = Um die Referenz oder den Betrag zu ändern, heben Sie zuerst den Abgleich der Zahlung auf.
+vat-returns-payment-enter = Referenz und Betrag erfassen
+vat-returns-payment-modify = Referenz und Betrag ändern
+vat-returns-payment-rf-label = RF-Referenz (freiwillig)
+vat-returns-payment-direction = Richtung
+vat-returns-payment-direction-payment = An die ESTV zu zahlen
+vat-returns-payment-direction-refund = Von der ESTV zu erhalten
+vat-returns-payment-amount-label = Betrag (CHF)
+vat-returns-payment-amount-ambiguous = Mehrdeutiger Betrag: Schreiben Sie die Tausender mit Apostroph (1’234) und die Rappen mit Punkt (1.25).
+vat-returns-payment-amount-unreadable = Unlesbarer Betrag: Schreiben Sie einen positiven Betrag, zum Beispiel 1’250.50.
+vat-returns-payment-proposed = Aus dem PDF des Portals vorgeschlagen: Prüfen Sie vor dem Speichern.
+vat-returns-payment-ambiguous = Mehrere Werte im PDF des Portals gefunden: Wählen Sie von Hand.
+vat-returns-payment-nothing-found = Kein Wert im PDF des Portals gefunden.
+vat-returns-payment-propose = Aus dem PDF des Portals vorschlagen
+vat-returns-payment-save = Speichern
+vat-returns-payment-saved-toast = Referenz und Betrag gespeichert.
 # Story 84-6a — die Belege der Einreichung (API-Ablehnungen, Warnungen, Protokoll)
-error-vat-return-not-filed = Ein Beleg wird nur einer eingereichten Abrechnung beigefügt, nie einem Entwurf.
+error-vat-return-not-filed = Diese Abrechnung ist ein Entwurf: Belege werden nur einer eingereichten Abrechnung beigefügt.
+
+## Story tva4b-1 (Epic TVA-4b) — die Abrechnungsbuchung: Ablehnungen und Hinweise
+error-vat-return-not-filed-settlement = Diese Abrechnung ist nicht eingereicht: Nur eine eingereichte Abrechnung wird verbucht.
+# Story tva4b-7 (Abschluss) — die Verbuchung einer wieder geöffneten oder ersetzten, also eingereichten Fassung
+error-vat-return-not-filed-settlement-reopened = Diese Abrechnung ist wieder geöffnet: Sie wird nicht verbucht; bereiten Sie ihre Korrekturabrechnung vor und reichen Sie sie ein, diese wird verbucht.
+error-vat-return-not-filed-settlement-superseded = Diese Abrechnung ist durch eine Korrekturabrechnung ersetzt: Verbucht wird die eingereichte Korrekturabrechnung.
+error-vat-return-already-settled = Diese Abrechnung ist bereits verbucht: Heben Sie ihre Verbuchung auf, um eine andere vorzunehmen.
+error-vat-return-not-settled = Diese Abrechnung ist nicht verbucht: Es gibt nichts aufzuheben.
+error-vat-settlement-paid = Die Zahlung dieser Abrechnung ist abgeglichen: Heben Sie zuerst diesen Abgleich auf, dann die Verbuchung.
+error-vat-settlement-later-version-settled = Die Version { $revision } dieser Abrechnung ist verbucht: Heben Sie zuerst deren Verbuchung auf.
+error-vat-settlement-method-not-served = Kesh verbucht noch keine Abrechnung nach der Saldosteuersatz- oder der Pauschalsteuersatzmethode.
+error-vat-settlement-nothing-to-post = Nichts zu verbuchen: Diese Abrechnung ändert keinen bereits verbuchten Betrag.
+error-vat-settlement-proposal-changed = Die vorgeschlagene Buchung hat sich seit der Anzeige geändert: Prüfen Sie den neuen Vorschlag und bestätigen Sie erneut.
+error-vat-settlement-account-missing = Kein verwendbares MWST-Abrechnungskonto: Bestimmen Sie im Kontenplan ein aktives, bebuchbares Konto mit der Rolle «MWST-Abrechnung».
+error-vat-settlement-rounding-account-missing = Die Rundung auf 5 Rappen hinterlässt eine Differenz: Wählen Sie das Konto dafür, oder bitten Sie eine Administratorin oder einen Administrator, das Konto für Rundungsdifferenzen unter Administration → Fakturierung festzulegen.
+error-vat-settlement-rounding-account-invalid = Dieses Konto kann die Rundungsdifferenz nicht aufnehmen: Wählen Sie ein aktives, bebuchbares Konto in Franken, das weder ein MWST-Konto noch das Abrechnungskonto ist.
+error-vat-settlement-date-unavailable = Kein Datum nach dem Ende der Periode erlaubt die Buchung: Die folgenden Geschäftsjahre sind abgeschlossen oder gesperrt. Öffnen Sie ein Geschäftsjahr oder wählen Sie ein Datum.
+vat-settlement-warning-date-moved = Das Ende der Periode ist abgeschlossen, gesperrt oder eingefroren: Die Buchung wird zum ersten freien Datum vorgeschlagen.
+vat-settlement-warning-date-outside-period = Das gewählte Datum liegt ausserhalb der Periode der Abrechnung.
+vat-settlement-warning-lines-mismatch = Die deklarierten Zeilen ergeben nicht den berechneten Betrag: Der Saldo des Abrechnungskontos wird von diesem Betrag abweichen.
+vat-settlement-warning-previous-not-settled = Die ersetzte Version wurde nie verbucht: Diese Buchung trägt die ganze Abrechnung.
+vat-settlement-warning-after-annual = Die Jahresabstimmung dieses Jahres ist verbucht und hat für diese Periode eine Differenz deklariert: Prüfen Sie, dass sie nicht doppelt gezählt wird.
+vat-settlement-warning-non-vat-account = Eine deklarierte MWST-Zeile betrifft ein Konto ohne MWST-Rolle: Die Buchung gleicht sie trotzdem auf diesem Konto aus.
 error-vat-document-too-large = Der Beleg überschreitet die Höchstgrösse von { $maxMib } MiB.
 error-vat-document-invalid-type = Der Inhalt des Belegs entspricht nicht seiner Art: Das gesendete XML muss ein wohlgeformtes XML sein, das PDF des Portals ein PDF, ein anderer Beleg ein PDF, ein PNG- oder JPEG-Bild oder ein wohlgeformtes XML.
 error-vat-return-document-not-found = Dieser Beleg existiert für diese Abrechnung nicht.
@@ -6186,6 +6312,65 @@ error-vat-return-document-gone = Die Datei dieses Belegs fehlt im Dokumentenordn
 vat-return-document-warning-already-attached = Dieser Beleg ist der Abrechnung bereits unter einer anderen Art beigefügt: Der vorhandene Beleg bleibt erhalten.
 vat-return-document-warning-xml-sent-differs = Das gesendete XML ist nicht dasjenige der in Kesh erfassten Einreichung: Prüfen Sie die an das Portal übermittelte Datei. Der Beleg bleibt erhalten.
 audit-log-action-vat-return-document-added = Beleg einer MWST-Abrechnung beigefügt
+
+# Story tva4b-6 — Abgleich der Zahlung einer MWST-Abrechnung, Abrechnungsbuchung, Abstimmung, offene Posten.
+reconciliation-vat-liability-badge = MWST
+reconciliation-vat-liability-reference = Referenz { $reference }
+reconciliation-vat-liability-target-number = Nr. { $id }
+reconciliation-vat-liability-target-unknown = die MWST-Schuld
+reconciliation-vat-liability-row-payment = Zahlung der MWST-Abrechnung { $cible }
+reconciliation-vat-liability-row-refund = Rückerstattung der MWST-Abrechnung { $cible }
+reconciliation-vat-liability-unknown-target = MWST-Zahlung vorgeschlagen (Ziel «{ $kind }» Nr. { $id })
+reconciliation-vat-liability-unknown-target-refund = MWST-Rückerstattung vorgeschlagen (Ziel «{ $kind }» Nr. { $id })
+reconciliation-vat-liability-gap-over = Der Betrag der Transaktion übersteigt den bestätigten Betrag der Abrechnung ({ $amountDue }) um { $gap }: Wenn Sie annehmen, bleibt die Differenz auf dem Abrechnungskonto.
+reconciliation-vat-liability-gap-under = Der Betrag der Transaktion liegt um { $gap } unter dem bestätigten Betrag der Abrechnung ({ $amountDue }): Wenn Sie annehmen, bleibt die Differenz auf dem Abrechnungskonto.
+reconciliation-vat-liability-gap-over-neutral = Der Betrag der Transaktion übersteigt den bestätigten Betrag ({ $amountDue }) um { $gap }: Wenn Sie annehmen, bleibt die Differenz auf dem Konto der MWST-Schuld.
+reconciliation-vat-liability-gap-under-neutral = Der Betrag der Transaktion liegt um { $gap } unter dem bestätigten Betrag ({ $amountDue }): Wenn Sie annehmen, bleibt die Differenz auf dem Konto der MWST-Schuld.
+reconciliation-vat-liability-amount-only = Nur nach dem Betrag vorgeschlagen: Es wurde keine passende RF-Referenz gefunden.
+reconciliation-vat-liability-amount-only-no-reference = Nach dem Betrag vorgeschlagen: Es wurde keine RF-Referenz bestätigt.
+reconciliation-vat-liability-not-settled = Diese Abrechnung ist noch nicht verbucht: Das Abrechnungskonto wird erst nach ihrer Verbuchung ausgeglichen.
+reconciliation-vat-liability-settle-link = Abrechnung verbuchen
+reconciliation-labels-incomplete-candidate = Unvollständiger Vorschlag: Er kann nicht angenommen werden.
+reconciliation-vat-liability-accepted-payment = MWST-Abrechnung { $cible }: Zahlung abgeglichen.
+reconciliation-vat-liability-accepted-refund = MWST-Abrechnung { $cible }: Rückerstattung abgeglichen.
+reconciliation-vat-liability-accepted-payment-neutral = MWST-Zahlung abgeglichen (Ziel «{ $kind }» Nr. { $id }).
+reconciliation-vat-liability-accepted-refund-neutral = MWST-Rückerstattung abgeglichen (Ziel «{ $kind }» Nr. { $id }).
+reconciliation-vat-liability-accepted-gap = Differenz von { $gap } auf dem Abrechnungskonto belassen.
+reconciliation-vat-liability-accepted-gap-neutral = Differenz von { $gap } auf dem Konto der MWST-Schuld belassen.
+reconciliation-labels-unknown-candidate = Vorschlag einer unbekannten Art ({ $type })
+reconciliation-failed-vat-liability-no-longer-matches = Der Zahlungsvorschlag für die MWST-Abrechnung { $cible } passt nicht mehr: Deren RF-Referenz oder bestätigter Betrag hat sich geändert, oder die Abrechnung wurde bereits abgeglichen. Laden Sie die Liste neu.
+reconciliation-failed-vat-liability-no-longer-matches-neutral = Der Zahlungsvorschlag für die MWST-Schuld passt nicht mehr: Deren RF-Referenz oder bestätigter Betrag hat sich geändert, oder sie wurde bereits abgeglichen. Laden Sie die Liste neu.
+reconciliation-failed-vat-return-not-filed = Die MWST-Abrechnung Nr. { $id } ist nicht eingereicht: Nur die Zahlung einer eingereichten Abrechnung wird abgeglichen.
+reconciliation-failed-vat-return-not-filed-generic = Diese MWST-Abrechnung ist nicht eingereicht: Nur die Zahlung einer eingereichten Abrechnung wird abgeglichen.
+reconciliation-failed-vat-payment-not-confirmed = Der Betrag der MWST-Abrechnung Nr. { $id } ist nicht bestätigt: Bestätigen Sie ihn in der Abrechnung und laden Sie die Liste neu.
+reconciliation-failed-vat-payment-not-confirmed-generic = Der Betrag dieser MWST-Abrechnung ist nicht bestätigt: Bestätigen Sie ihn in der Abrechnung und laden Sie die Liste neu.
+reconciliation-failed-vat-return-nothing-due = Die MWST-Abrechnung Nr. { $id } ergibt weder eine Zahlung noch ein Guthaben: Keine Zahlung wird ihr zugeordnet.
+reconciliation-failed-vat-return-nothing-due-generic = Diese MWST-Abrechnung ergibt weder eine Zahlung noch ein Guthaben: Keine Zahlung wird ihr zugeordnet.
+reconciliation-failed-vat-return-paid = Die Zahlung der MWST-Abrechnung Nr. { $id } ist bereits abgeglichen (Buchung Nr. { $entry }): Heben Sie zuerst diesen Abgleich auf.
+reconciliation-failed-vat-return-paid-generic = Die Zahlung dieser MWST-Abrechnung ist bereits abgeglichen: Heben Sie zuerst diesen Abgleich auf.
+reconciliation-cancel-confirm-vat-liability-payment = Eine Gegenbuchung mit dem Datum { $date } (Datum der Buchung dieses Abgleichs) wird im Geschäftsjahr «{ $fiscalYear }» erfasst, die Zahlung der MWST-Abrechnung { $cible } wird entfernt und die Abrechnung ist danach wieder zu bezahlen; die Transaktion wird wieder abzugleichen sein.
+reconciliation-cancel-confirm-vat-liability-refund = Eine Gegenbuchung mit dem Datum { $date } (Datum der Buchung dieses Abgleichs) wird im Geschäftsjahr «{ $fiscalYear }» erfasst, die Rückerstattung der MWST-Abrechnung { $cible } wird entfernt und die Abrechnung wartet danach wieder auf die Rückerstattung; die Transaktion wird wieder abzugleichen sein.
+reconciliation-cancel-done-vat-liability-payment = Abgleich aufgehoben: Die MWST-Abrechnung { $cible } ist wieder zu bezahlen.
+reconciliation-cancel-done-vat-liability-refund = Abgleich aufgehoben: Die MWST-Abrechnung { $cible } wartet wieder auf die Rückerstattung.
+vat-returns-ref-correction = { $period } — { $kind }, Version { $revision }
+vat-returns-ref-correction-no-revision = { $period } — { $kind }
+reports-nav-documents-kind-vat-return = Beleg der MWST-Abrechnung
+reports-nav-documents-kind-vat-return-precise = { $kind } ({ $documentKind })
+reports-nav-documents-item-vat-return-document = { $kind } — { $fileName }
+journal-entries-vat-settlement-banner = Abrechnungsbuchung der MWST — { $period }
+journal-entries-vat-settlement-link = Abrechnung anzeigen
+journal-entries-vat-settlement-documents = Belege anzeigen
+vat-returns-payment-not-settled = Diese Abrechnung ist noch nicht verbucht: Ihre Zahlung wird beim Abgleich bereits vorgeschlagen, das Abrechnungskonto wird aber erst nach der Verbuchung ausgeglichen.
+vat-returns-payment-settle-link = Verbuchen
+vat-form-concordance-settlement-of = Abrechnung { $periode }
+vat-form-concordance-settlement-entries-title = Vom Vergleich ausgenommene Abrechnungsbuchungen
+vat-form-concordance-settlement-entries-help = Die Abrechnungsbuchung gleicht die MWST ihrer Periode aus: Sie ist kein steuerbarer Umsatz und geht daher weder in den Vergleich noch in die Abweichungen ein.
+vat-form-concordance-settlement-column-state = Status
+vat-form-concordance-settlement-column-return = Abrechnung
+vat-form-concordance-settlement-state-live = gültig
+vat-form-concordance-settlement-state-cancelled = aufgehoben
+vat-form-concordance-settlement-state-reversal = Stornobuchung
+open-items-document-vat-return = MWST-Abrechnung
 
 # Story 94-1 (textes et présentation) — fermeture des dialogues, notifications, jointures libellé/valeur,
 # statuts des transactions d'un relevé, champ de fichier de la restauration.

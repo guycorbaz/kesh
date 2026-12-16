@@ -436,11 +436,12 @@ pub struct FailedRecoding {
 }
 
 impl FailedRecoding {
-    /// Depuis un refus d'élément.
+    /// Depuis un refus d'élément : le code de la réponse unitaire
+    /// ([`vat_recoding::code_d_element`]).
     pub fn refus(entry_id: i64, e: &DbError) -> Self {
         Self {
             entry_id,
-            error_code: e.error_code().to_string(),
+            error_code: vat_recoding::code_d_element(e).to_string(),
             details: details_d_element(e),
         }
     }

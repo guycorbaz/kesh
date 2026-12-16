@@ -89,6 +89,11 @@ describe('AC2 — la table des liens de pièce (test 3)', () => {
 		// Aucune route n'ouvre une transaction (mutation : lien vers /bank-import/{id}).
 		expect(documentHref(doc({ type: 'bankTransaction' }))).toBeNull();
 	});
+
+	// Story tva4b-6 (AC-21) — une ligne du compte de décompte : sa pièce est le décompte (`id`).
+	it('vatReturn → le décompte à l’écran Décompte TVA', () => {
+		expect(documentHref(doc({ type: 'vatReturn', number: null }))).toBe('/vat?returnId=5');
+	});
 });
 
 describe('AC6 — le numéro de la pièce d’un groupe `document` (C-15-1c-25)', () => {

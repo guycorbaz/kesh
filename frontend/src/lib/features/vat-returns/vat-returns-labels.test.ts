@@ -18,7 +18,16 @@ import {
 	vatReturnNoticeLabel,
 	vatReturnPayablePhrase,
 	vatReturnStatusLabel,
+	formatRfReference,
+	unsignedAmountString,
+	amountTwoDecimals,
+	vatReturnPaymentStatusLabel,
+	vatReturnServedNoticeLabel,
+	vatSettlementCancelBlockedLabel,
+	vatReturnRefLabel,
+	vatReturnHref,
 } from './vat-returns-labels';
+import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
 import { canWriteVatReturns } from './vat-returns-access';
 
 afterEach(() => vi.restoreAllMocks());
@@ -211,5 +220,114 @@ describe('canWriteVatReturns', () => {
 		expect(canWriteVatReturns('Consultation')).toBe(false);
 		expect(canWriteVatReturns(undefined)).toBe(false);
 		expect(canWriteVatReturns(null)).toBe(false);
+	});
+});
+
+// Story tva4b-5 (AC-3, AC-5, AC-8, AC-10, AC-11, C-5-11, C-5-14) — statut du paiement, référence RF
+// groupée, phrase servie des avertissements, raison d'une annulation impossible, montant sans signe.
+describe('tva4b-5 — formatRfReference', () => {
+	it('groupes de quatre, longueur non multiple de quatre, vide', () => {
+		expect(formatRfReference('RF18539007547034')).toBe('RF18 5390 0754 7034');
+		expect(formatRfReference('RF18539007547034X')).toBe('RF18 5390 0754 7034 X');
+		expect(formatRfReference('')).toBe('');
+	});
+});
+
+describe('tva4b-5 — unsignedAmountString', () => {
+	it('retire le seul « - » de tête, laisse le reste', () => {
+		expect(unsignedAmountString('-1250.00')).toBe('1250.00');
+		expect(unsignedAmountString('  -3.5 ')).toBe('3.5');
+		expect(unsignedAmountString('1250.00')).toBe('1250.00');
+	});
+});
+
+describe('tva4b-5 (revue P2, issue 15) — amountTwoDecimals', () => {
+	it('retire les zéros de queue au-delà du centime, complète, ne coupe jamais une décimale significative', () => {
+		expect(amountTwoDecimals('338.8500')).toBe('338.85');
+		expect(amountTwoDecimals('1250.0000')).toBe('1250.00');
+		expect(amountTwoDecimals('1250')).toBe('1250.00');
+		expect(amountTwoDecimals('3.5')).toBe('3.50');
+		expect(amountTwoDecimals('338.8501')).toBe('338.8501');
+		expect(amountTwoDecimals('abc')).toBe('abc');
+	});
+});
+
+describe('tva4b-5 — vatReturnPaymentStatusLabel', () => {
+	it('quatre statuts ; « Reçu » pour un remboursement payé', () => {
+		expect(vatReturnPaymentStatusLabel('open', false)).toBe('Ouvert');
+		expect(vatReturnPaymentStatusLabel('overdue', false)).toBe('En retard');
+		expect(vatReturnPaymentStatusLabel('nothing_due', false)).toBe('Rien à payer');
+		expect(vatReturnPaymentStatusLabel('paid', false)).toBe('Payé');
+		expect(vatReturnPaymentStatusLabel('paid', true)).toBe('Reçu');
+	});
+	it('valeur inconnue : brute, avec un avertissement en console', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(vatReturnPaymentStatusLabel('weird', false)).toBe('weird');
+		expect(warn).toHaveBeenCalled();
+	});
+});
+
+describe('tva4b-5 — vatReturnServedNoticeLabel (C-5-14)', () => {
+	it('le message du serveur, tel quel', () => {
+		expect(vatReturnServedNoticeLabel({ code: 'VAT_SETTLEMENT_DATE_MOVED', params: {}, message: 'Date déplacée.' })).toBe(
+			'Date déplacée.',
+		);
+	});
+	it('message vide ou absent : la phrase de vatReturnNoticeLabel (générique pour un code inconnu)', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const generique = 'Kesh signale un point à vérifier sur ce dépôt ; le journal d’audit en garde le détail.';
+		expect(vatReturnServedNoticeLabel({ code: 'X_NEUF', params: {}, message: '  ' })).toBe(generique);
+		expect(vatReturnServedNoticeLabel({ code: 'X_NEUF', params: {} })).toBe(generique);
+		expect(warn).toHaveBeenCalled();
+	});
+});
+
+describe('tva4b-5 — vatSettlementCancelBlockedLabel', () => {
+	it('les deux raisons, puis une inconnue brute', () => {
+		expect(vatSettlementCancelBlockedLabel('VAT_SETTLEMENT_PAID')).toBe(
+			'Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.',
+		);
+		expect(vatSettlementCancelBlockedLabel('VAT_SETTLEMENT_LATER_VERSION_SETTLED')).toBe(
+			'Une version plus récente est comptabilisée : annulez d’abord la sienne.',
+		);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(vatSettlementCancelBlockedLabel('AUTRE')).toBe('AUTRE');
+		expect(warn).toHaveBeenCalled();
+	});
+});
+
+describe('tva4b-6 (AC-14) — vatReturnRefLabel, vatReturnHref, unsignedAmountString', () => {
+	it('initial : la période seule', () => {
+		expect(vatReturnRefLabel({ year: 2026, period: 2, periodicity: 'quarterly', kind: 'initial', revision: 1 })).toBe(
+			'Trimestre 2 de 2026',
+		);
+		expect(vatReturnRefLabel({ year: 2026, period: 1, periodicity: 'yearly', kind: 'initial' })).toBe('Année 2026');
+	});
+	it('correction : la période, le genre et la révision (jamais `version`)', () => {
+		expect(vatReturnRefLabel({ year: 2026, period: 2, periodicity: 'quarterly', kind: 'correction', revision: 2 })).toBe(
+			'Trimestre 2 de 2026 — Décompte rectificatif, version 2',
+		);
+		expect(vatReturnRefLabel({ year: 2026, period: 2, periodicity: 'quarterly', kind: 'correction' })).toBe(
+			'Trimestre 2 de 2026 — Décompte rectificatif',
+		);
+	});
+	it('annual : « Concordance annuelle { year } »', () => {
+		expect(vatReturnRefLabel({ year: 2025, period: 0, periodicity: 'quarterly', kind: 'annual', revision: 1 })).toBe(
+			'Concordance annuelle 2025',
+		);
+	});
+	it('périodicité inconnue : le repli du helper (« année / n »)', () => {
+		expect(vatReturnRefLabel({ year: 2026, period: 3, periodicity: 'weekly', kind: 'initial' })).toBe('2026 / 3');
+	});
+	it('vatReturnHref égale l’adresse de buildVatFormSearch', () => {
+		expect(vatReturnHref(42)).toBe(
+			`/vat?${buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: 42 })}`,
+		);
+		expect(vatReturnHref(42)).toBe('/vat?returnId=42');
+	});
+	it('unsignedAmountString : chaîne vide inchangée', () => {
+		expect(unsignedAmountString('-12.50')).toBe('12.50');
+		expect(unsignedAmountString('12.50')).toBe('12.50');
+		expect(unsignedAmountString('')).toBe('');
 	});
 });
