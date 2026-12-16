@@ -2349,9 +2349,10 @@ fn lignes_de_designation(description: &str) -> Vec<String> {
     lignes_de_texte(description, DESIGNATION_LARGEUR)
 }
 
-/// La première ligne **imprimée** d'une description de commentaire — celle que
-/// [`lignes_de_commentaire`] rend en tête, donc celle du PDF —, ou `None` si la description ne
-/// porte rien d'imprimable (fix-1374, L2). Le message de validation s'y lit : une seule
+/// La première ligne d'une description **coupée à la largeur du commentaire** — celle que
+/// [`lignes_de_commentaire`] rend en tête —, ou `None` si la description ne porte rien
+/// d'imprimable (fix-1374, L2). C'est la ligne imprimée d'un commentaire ; pour une désignation
+/// (87 mm), elle peut différer de la première rangée imprimée (angle mort assumé, 106-2). Le message de validation s'y lit : une seule
 /// définition de ce qu'une ligne imprime, sans la réécrire côté API.
 #[must_use]
 pub fn premiere_ligne_imprimee(description: &str) -> Option<String> {
@@ -7337,7 +7338,7 @@ mod tests {
         let largeur = |t: &str| largeur_mm(t, 9.0, false);
         // 44, 45 caractères ordinaires : une seule rangée, telle quelle (identité, D5).
         for d in ["x".repeat(44), "x".repeat(45), "Déplacement".to_string()] {
-            assert_eq!(lignes_de_designation(&d), [d.clone()]);
+            assert_eq!(lignes_de_designation(&d), std::slice::from_ref(&d));
         }
         // 46 caractères qui tiennent encore dans 87 mm : une rangée (la coupe est en mm).
         assert_eq!(lignes_de_designation(&"x".repeat(46)).len(), 1);

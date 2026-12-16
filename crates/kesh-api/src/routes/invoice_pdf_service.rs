@@ -97,7 +97,7 @@ fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
 /// **brouillon** tient-elle sur une page de son PDF ? Appelé par la validation, **avant**
 /// toute écriture : la facture se rend sur autant de pages qu'il en faut, et le seul refus
 /// restant — une ligne plus haute qu'une page entière, un commentaire fait surtout de lignes
-/// vides — se lit quand le brouillon se corrige encore. Le contrôle est celui de
+/// vides ou une désignation — se lit quand le brouillon se corrige encore. Le contrôle est celui de
 /// `kesh-qrbill` ([`kesh_qrbill::controler_les_lignes`], le plan même du rendu) ; il ne
 /// dépend ni du récapitulatif, ni de l'arrondi, ni du rappel.
 ///
@@ -123,9 +123,9 @@ pub(crate) fn controler_la_capacite_du_pdf(lines: &[InvoiceLine]) -> Result<(), 
 const EXTRAIT_MAX_CARACTERES: usize = 30;
 
 /// Le début du texte d'une ligne, pour le message de validation (fix-1374, D11) : sa
-/// **première ligne imprimée** par le PDF ([`kesh_qrbill::premiere_ligne_imprimee`], la
-/// définition même du dessin : sauts de ligne, caractères sans largeur, tiret conditionnel),
-/// rognée, 30 caractères au plus.
+/// **première ligne**, coupée à la largeur du commentaire
+/// ([`kesh_qrbill::premiere_ligne_imprimee`] : sauts de ligne, caractères sans largeur, tiret
+/// conditionnel), rognée, 30 caractères au plus.
 pub(crate) fn extrait_de_ligne(description: &str) -> String {
     kesh_qrbill::premiere_ligne_imprimee(description)
         .map(|l| l.trim().chars().take(EXTRAIT_MAX_CARACTERES).collect())

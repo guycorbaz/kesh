@@ -665,7 +665,7 @@ peupler "écriture des réglages de facturation" PUT /api/v1/company/invoice-set
 R=$(peupler client POST /api/v1/contacts -d '{"contactType":"Personne","name":"Synthetique","firstName":"Pia","lastName":"Synthetique","isClient":true,"isSupplier":false,"addressStructured":{"street":"Marktgasse","building":"28","postalCode":"9400","city":"Rorschach","country":"CH"},"defaultPaymentTerms":"30 jours net"}') || exit $?
 CLIENT=$(id_de 1 client "$R") || exit $?
 # Huit factures (D1), dans l'ordre de leurs pièces : F1 à F8. Les désignations de F2 à F8 restent
-# dans ce que la 49-4b ne change pas (au plus 44 caractères, ASCII imprimable, espaces simples,
+# dans ce que la 106-2 (#1363) ne change pas (au plus 44 caractères, ASCII imprimable, espaces simples,
 # aucune de bord) ; celle de F1, figée, dépasse 44 caractères.
 ligne() { printf '{"description":"%s","quantity":"%s","unitPrice":"%s","vatRate":"%s"}' "$1" "$2" "$3" "$4"; }
 : > "$L/ids-factures"

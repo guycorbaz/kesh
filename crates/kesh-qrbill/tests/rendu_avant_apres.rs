@@ -558,8 +558,9 @@ fn s7_la_designation_longue_se_coupe_en_deux_rangees() {
         .map(|(_, pdf)| pdf)
         .expect("scénario S7");
     let obtenue = empreinte(&pdf);
-    let texte = std::fs::read_to_string(dossier_des_references().join(format!("{NOM_S7}.empreinte")))
-        .expect("référence de S7");
+    let texte =
+        std::fs::read_to_string(dossier_des_references().join(format!("{NOM_S7}.empreinte")))
+            .expect("référence de S7");
     let reference = Empreinte::relire(&texte).expect("empreinte relue");
     assert_eq!(obtenue.pages, 1);
     assert_eq!(obtenue.pages, reference.pages);

@@ -884,7 +884,11 @@ fn seuil_de_44_et_45_rangees() {
         assert!(
             matches!(
                 r,
-                Err(kesh_qrbill::QrBillError::LigneHorsPage { ligne: 1, place: 44, .. })
+                Err(kesh_qrbill::QrBillError::LigneHorsPage {
+                    ligne: 1,
+                    place: 44,
+                    ..
+                })
             ),
             "{:?}",
             r.err()
@@ -950,10 +954,6 @@ fn rappel_imprime_la_designation_entiere() {
         .filter(|(_, _, t)| !t.starts_with("Payment terms"))
         .map(|(_, _, t)| t.clone())
         .collect();
-    assert!(
-        rangees.join(" ").starts_with(&description),
-        "{:?}",
-        rangees
-    );
+    assert!(rangees.join(" ").starts_with(&description), "{:?}", rangees);
     verifier_les_planchers(&pdf, true);
 }
