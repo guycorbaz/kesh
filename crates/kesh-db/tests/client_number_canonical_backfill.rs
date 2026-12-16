@@ -482,5 +482,14 @@ async fn unique_constraint_still_holds_for_sane_rows(pool: MySqlPool) {
     .bind(company)
     .execute(&pool)
     .await;
-    assert!(dup.is_err(), "l'unicité refuse le doublon canonique");
+    let err = dup.expect_err("l'unicité refuse le doublon canonique");
+    let code = err
+        .as_database_error()
+        .and_then(|d| d.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+        .map(|m| m.number());
+    assert_eq!(
+        code,
+        Some(1062),
+        "refus par duplicate entry, non autre erreur"
+    );
 }

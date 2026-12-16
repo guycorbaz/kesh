@@ -3,8 +3,8 @@
 //! La migration `20260814000001` est du DDL pur : MariaDB ne sait ni
 //! normaliser NFKC ni retirer un jeu ouvert de caractères invisibles, le
 //! remplissage de `contacts.client_number_canonical` se fait donc ici, en
-//! Rust, par [`backfill_client_number_canonical`] — appelée à **deux**
-//! endroits, les seuls où du Rust s'exécute :
+//! Rust, par [`backfill_client_number_canonical`] et sa variante tolérante, appelées
+//! à **deux** endroits, les seuls où du Rust s'exécute :
 //!
 //! - au **boot** (`kesh-api/src/main.rs`, juste après `MIGRATOR.run`), par la
 //!   variante **tolérante** [`reconcile_client_numbers_tolerant`] (Story
