@@ -82,7 +82,7 @@ Kesh s'arrête aussi pour des causes qui ne viennent pas de la configuration~: l
     \item « FATAL : La base a été migrée par Kesh » suivi de deux versions.
     \item « Vérification de version DB échouée ». Le message propose parfois une commande SQL. Ne la lancez pas.
     \item « Échec des migrations », suivi de \texttt{previously applied but is missing}, \texttt{previously applied but has been modified}, \texttt{partially applied} ou d'un autre texte. Ne modifiez pas la table \texttt{\_sqlx\_migrations}.
-    \item « Backfill client\_number\_canonical refusé »~: des numéros de client se heurtent, ou sont trop longs une fois normalisés. Le message nomme chaque fiche.
+    \item « Backfill client\_number\_canonical : erreur de base de données pendant le traitement ».
     \item « Backfill client\_number\_canonical : connexion impossible ».
     \item « Échec du bootstrap admin ».
     \item « Échec du chargement i18n ».
@@ -228,6 +228,38 @@ Kesh ne propose ici aucun diagnostic ni aucune réparation.
     \item Les tâches programmées continuent pendant l'arrêt, sur le NAS comme dans la crontab du script de sauvegarde. Elles purgent les anciennes sauvegardes, ou remplacent la dernière saine par une copie de l'état suspect. Demandez de l'aide sans tarder. % R760
     \item Les sauvegardes et leurs copies sont décrites au chapitre \emph{Sauvegarde et restauration}. Ce chapitre-ci ne décrit aucune copie.
     \item Avant toute restauration, lisez l'avis en tête de la section \emph{Sauvegarde et restauration} (\S\ref{sec:sauvegarde-et-restauration}). % R1218
+\end{itemize}
+
+%%── 7 ──
+\subsection{Numéros de client à corriger}\label{sec:depannage-numeros-client}
+
+\keshconcept
+
+Un bandeau et une page de liste, visibles de l'administrateur seul, nomment des fiches de client. Leur numéro se heurte à celui d'une autre fiche active, ou il est trop long une fois normalisé. % R770
+Kesh démarre malgré elles. Les fiches saines sont à jour, les fiches en cause restent telles quelles. Le journal porte un avertissement qui les nomme. % R771
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez la page de liste par le lien du bandeau.
+    \item Dans le carnet d'adresses, changez le numéro de l'une des fiches, ou archivez-la. Une fiche archivée sort du contrôle, sans commande SQL. % R772
+    \item Sauvegardez aussitôt.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshrefus}
+    la restauration d'une sauvegarde qui porte une fiche \emph{active} en collision ou à numéro trop long & l'import recalcule la forme normalisée depuis le numéro du fichier, et la fiche heurterait l'unicité & Corrigez la fiche, puis sauvegardez à nouveau. Corriger la fiche ne rend pas restaurable une sauvegarde déjà écrite. % R773
+    \\
+\end{keshrefus}
+
+\begin{itemize}
+    \item La rotation des sauvegardes automatiques remplace peu à peu celles d'avant la faute~; elle ne promet pas que les anciennes se restaureront. % R774
+    \item Modifier une fiche en cause peut être refusé~; changer son numéro la corrige. Le manuel utilisateur donne la règle (chapitre \emph{Facturation}, \emph{Le numéro de client}).
+    \item Un contact archivé à numéro trop long n'est pas signalé~: la règle est au chapitre \emph{Sauvegarde et restauration} (\S\ref{sec:sauvegarde-et-restauration}).
+    \item Le bandeau s'éteint au rechargement de la page, ou au plus tard 30 minutes après la correction. % R775
+    \item Une fiche saine dont l'écriture se heurte à une valeur périmée d'une fiche en cause se retente au démarrage suivant. % R776
+    \item Après une correction, l'autre fiche du groupe garde sa forme normalisée périmée, et les fiches en cause échappent à la détection des doublons. Cela dure jusqu'au redémarrage qui suit. % R777
 \end{itemize}
 
 \keshfintroisparties
