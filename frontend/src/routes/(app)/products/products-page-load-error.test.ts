@@ -218,7 +218,7 @@ describe('produits — erreur de chargement (105-2, #2122)', () => {
 		expect(tid('product-list-load-error')).toBeNull();
 	});
 
-	it('AC10 : à l’ouverture, avant toute réponse, l’écran ne dit pas « Aucun produit »', () => {
+	it('AC10 (précaution, M7 survit : état initial non observable ici) : à l’ouverture, avant toute réponse, l’écran ne dit pas « Aucun produit »', () => {
 		listProductsMock.mockReturnValue(new Promise(() => {}));
 		render(Page);
 		// Assertion synchrone, avant tout `await`.
