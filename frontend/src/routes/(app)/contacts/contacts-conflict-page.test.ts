@@ -714,11 +714,18 @@ describe('AC8 (suite) — la version relue ne s’écrit jamais dans la ligne de
 		listContactsMock.mockRejectedValue({ code: 'X', message: 'liste illisible', status: 500 });
 		await enregistrer();
 		await waitFor(() => expect(tid('contact-conflict-merged-email')).not.toBeNull());
-		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith('liste illisible'));
+		// 105-2 (#2122) : une liste illisible montre l'avis à la place du tableau (plus de toast).
+		await waitFor(() => expect(tid('contact-list-load-error')).not.toBeNull());
+		expect(notifyErrorMock).not.toHaveBeenCalledWith('liste illisible');
 		const avant = listCalls();
 		const annuler = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Annuler');
 		await fireEvent.click(annuler!);
 		await waitFor(() => expect(formOuvert()).toBe(false));
+		// La ligne ne se rouvre pas sur une liste illisible : plus de bouton « Modifier » sous l'avis.
+		expect(document.querySelectorAll('button[aria-label="Modifier"]').length).toBe(0);
+		// Réessayer relit la liste : la ligne revient avec la version de la LISTE.
+		liste(A);
+		await fireEvent.click(tid('contact-list-retry')!);
 		await ouvrirEdition();
 		expect(champ('form-email').value).toBe('contact@tilleuls.example');
 		await saisir('form-phone', '021 888 88 88');

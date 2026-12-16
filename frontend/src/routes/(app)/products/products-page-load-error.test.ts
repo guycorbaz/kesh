@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-describe('produits — erreur de chargement (105-2, #2122)', () => {
+describe('produits — erreur de chargement (105-2, #2123)', () => {
 	it('AC1 : une ApiError montre l’avis et Réessayer, ni liste vide, ni tableau, ni pagination, ni toast', async () => {
 		listProductsMock.mockRejectedValue(apiError('Service indisponible'));
 		render(Page);
@@ -185,6 +185,16 @@ describe('produits — erreur de chargement (105-2, #2122)', () => {
 			await settle();
 			expect(tid('product-list-load-error')).toBeNull();
 			expect(nom('Alpha')).toBe(true);
+		});
+
+		it('la plus ancienne réussit après la plus récente réussie : la liste récente reste (M11)', async () => {
+			const { d1, d2 } = await deuxLectures();
+			d2.resolve(page([c(1, 'Alpha')]));
+			await waitFor(() => expect(nom('Alpha')).toBe(true));
+			d1.resolve(page([c(9, 'Ancien')]));
+			await settle();
+			expect(nom('Alpha')).toBe(true);
+			expect(nom('Ancien')).toBe(false);
 		});
 
 		it('la plus ancienne réussit après la plus récente en échec : l’avis reste, la liste reste vide', async () => {

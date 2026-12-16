@@ -186,6 +186,16 @@ describe('utilisateurs — erreur de chargement (105-2, #2121)', () => {
 			expect(nom('recent')).toBe(true);
 		});
 
+		it('la plus ancienne réussit après la plus récente réussie : la liste récente reste (M11)', async () => {
+			const { d1, d2 } = await deuxLectures();
+			d2.resolve(liste(['recent'], 200, 100));
+			await waitFor(() => expect(nom('recent')).toBe(true));
+			d1.resolve(liste(['ancien'], 200, 50));
+			await settle();
+			expect(nom('recent')).toBe(true);
+			expect(nom('ancien')).toBe(false);
+		});
+
 		it('la plus ancienne réussit après la plus récente en échec : l’avis reste, la liste reste vide', async () => {
 			const { d1, d2 } = await deuxLectures();
 			d2.reject(apiError('Panne récente'));
@@ -196,9 +206,8 @@ describe('utilisateurs — erreur de chargement (105-2, #2121)', () => {
 			expect(nom('ancien')).toBe(false);
 		});
 
-		// La garde du `finally` (M12) n'a pas d'effet visible ici : `loading` ne se lit que sous
-		// `loading && users.length === 0`, et deux lectures en vol ne coexistent qu'avec une liste affichée.
-		// Le test fige ce qu'on voit : la réponse périmée ne remplace rien.
+		// Liste affichée : la garde du `finally` (M12) n'a pas d'effet visible ici ; elle se prouve par le test
+		// de la création pendant le chargement initial. Celui-ci fige : la réponse périmée ne remplace rien.
 		it('la plus ancienne résolue, la plus récente en attente : la liste affichée reste, rien de périmé', async () => {
 			const { d1 } = await deuxLectures();
 			d1.resolve(liste(['ancien'], 200, 50));
@@ -208,6 +217,30 @@ describe('utilisateurs — erreur de chargement (105-2, #2121)', () => {
 			expect(vide()).toBe(false);
 			expect(tid('users-load-error')).toBeNull();
 		});
+	});
+
+	// M12 : la lecture de l'ouverture est encore en vol quand une création en lance une seconde (le bouton
+	// « Nouvel utilisateur » reste affiché pendant « Chargement… »). Si l'ancienne finit la première, l'écran
+	// reste en chargement : il ne dit pas « Aucun utilisateur trouvé. » tant que la récente attend.
+	it('la plus ancienne résolue, la plus récente en attente, liste vide : toujours « Chargement… » (M12)', async () => {
+		const d1 = deferred<unknown>();
+		const d2 = deferred<unknown>();
+		getMock.mockReturnValueOnce(d1.promise).mockReturnValueOnce(d2.promise);
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('user-create-button'));
+		await waitFor(() => expect(document.querySelector('#create-password')).not.toBeNull());
+		const pw = 'Mot2passe-assez-long-12';
+		await fireEvent.input(document.querySelector('#create-username')!, { target: { value: 'nouveau' } });
+		await fireEvent.input(document.querySelector('#create-password')!, { target: { value: pw } });
+		await fireEvent.input(document.querySelector('#create-confirm')!, { target: { value: pw } });
+		await fireEvent.click(await findByTestId('user-create-dialog-submit'));
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		d1.resolve(liste([]));
+		await settle();
+		expect(vide()).toBe(false);
+		expect(nom('Chargement…')).toBe(true);
+		d2.resolve(liste(['nouveau']));
+		await waitFor(() => expect(nom('nouveau')).toBe(true));
 	});
 
 	it('AC5 : une réponse sans élément reste « Aucun utilisateur trouvé. »', async () => {

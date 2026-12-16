@@ -188,6 +188,16 @@ describe('contacts — erreur de chargement (105-2, #2122)', () => {
 			expect(nom('Alpha SA')).toBe(true);
 		});
 
+		it('la plus ancienne réussit après la plus récente réussie : la liste récente reste (M11)', async () => {
+			const { d1, d2 } = await deuxLectures();
+			d2.resolve(page([c(1, 'Alpha SA')]));
+			await waitFor(() => expect(nom('Alpha SA')).toBe(true));
+			d1.resolve(page([c(9, 'Ancien SA')]));
+			await settle();
+			expect(nom('Alpha SA')).toBe(true);
+			expect(nom('Ancien SA')).toBe(false);
+		});
+
 		it('la plus ancienne réussit après la plus récente en échec : l’avis reste, la liste reste vide', async () => {
 			const { d1, d2 } = await deuxLectures();
 			d2.reject(apiError('Panne récente'));

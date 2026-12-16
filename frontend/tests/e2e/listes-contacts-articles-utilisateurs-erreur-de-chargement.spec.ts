@@ -9,7 +9,9 @@ import { estLaListe, pannePuisReprise } from './helpers/panne-liste';
  * *Réessayer* (motif de la 101-3).
  *
  * L'erreur se provoque par une **interception de route** (`page.route`), jamais en arrêtant le backend.
- * Sélecteurs par `data-testid` (jamais un libellé traduit, garde KF-043).
+ * Sélecteurs par `data-testid`, sauf le message de liste vide, qui n'en porte pas (`data-testid` dans le
+ * `<tbody>` : conflit déclaré avec l'Epic 70) et se lit par son texte français : `LANG=fr_CH.UTF-8` est
+ * obligatoire au runner, et `e2e-selecteurs-traduits.test.ts` ne voit pas ce texte (variable, non littéral).
  *
  * # Recette visuelle
  *
@@ -135,9 +137,21 @@ test.describe('Recette visuelle 105-2', () => {
 
 	test('captures des trois listes', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
-		await login(page);
-		await createContactWithAddressViaApi(page, uniq('Cabinet Exemple'));
-		await creerProduit(page, uniq('Conseil exemple'));
+		// Base de démonstration (`kesh-seed`, chemin A de l'assistant de première installation), non des
+		// fixtures E2E : contacts et produits viennent des données de démonstration.
+		await seedTestState('fresh');
+		await page.goto('/login');
+		await page.fill('#username', 'changeme');
+		await page.fill('#password', 'changeme');
+		await page.click('button[type="submit"]');
+		await expect(page).toHaveURL(/\/onboarding/);
+		await page.getByTestId('onboarding-language-FR').click();
+		await page.getByTestId('onboarding-mode-guided').click();
+		await page.getByTestId('onboarding-path-demo').click();
+		await expect(page).toHaveURL(/\/$/, { timeout: 60000 });
+		// Les données de démonstration n'ont ni contact ni produit : un de chacun, aux noms inventés.
+		await createContactWithAddressViaApi(page, 'Cabinet Exemple SA');
+		await creerProduit(page, 'Conseil exemple');
 		const shot = (nom: string) => page.screenshot({ path: `${dossier}/${nom}.png`, fullPage: true });
 
 		for (const e of ECRANS) {
