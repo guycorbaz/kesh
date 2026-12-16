@@ -1,6 +1,6 @@
 # Story 106-5 : Comptes analytiques — un conflit de version est relu et montré, le second clic ne reboucle plus (#1369)
 
-Status: review
+Status: done
 
 <!-- Fiche rédigée le 2026-12-16 (Opus 5.5) avec `bmad-create-story`, depuis `epic/106-corrections-bugs` (partie de `origin/main` à `9d8340f3d`). Epic : `planning-artifacts/epic-106-corrections-bugs.md`. Clé `sprint-status.yaml` : `106-5-comptes-analytiques-409-reboucle`. Toutes les lignes citées sont lues dans ce worktree. Aucun code écrit. Validation adversariale à suivre, par un autre agent. -->
 
@@ -161,6 +161,7 @@ Pas de recoupement avec l'Epic 105, ni avec la PR #1997 (aucun fichier de `setti
 - 2026-12-16 — Annotation de l'entrée Validation B2-P2 : sa mention « M13 équivalente » était fausse (Svelte 5 délègue le clic d'un bouton `disabled`, `events.js:271-278` ; M13 est tuée par `fireEvent.click` sur `project-archive`), voir B2-P3.
 - 2026-12-16 — Validation B2-P3 (Haiku, ciblée) : 0/1/0/2 (rapport `kesh-gate-logs/e106/106-5-validation-B2-P3.md`). Remédiation, prémisse relue au code (`svelte/src/internal/client/dom/elements/events.js:271-278`) : **HIGH-1** vraie -> D10, AC14, T6 (clic sur `project-archive` seul ; `project-edit` lu, non cliqué, `openEdit` sans garde), M13 tuable, règle T0. **LOW-1** vraie -> T6 dit que la tâche 4 pose les `data-testid`. **LOW-2** sans finding. Aucun faux positif. `sitesTotal` inchangé ; statut `drafted`.
 - 2026-12-16 : **Validation B2-P4 (Sonnet, ciblée sur e0d520626) : 0/0/0/2.** Corrigés par l'orchestrateur sans passe de plus (texte seul, contrôle par grep) : LOW-1, la phrase de T6 sur le clic d'un bouton désactivé s'accorde avec T0 et M13 (et la phrase jumelle de D10) ; LOW-2, prémisse vérifiée au code : `frontend/src/lib/components/ui/button/button.svelte:80-85` rend un `<button>` natif qui reçoit `{disabled}` et `{...restProps}` (dont `onclick`) quand `href` est absent. **Validation terminée** : boucle B2 ouverte par la décision de Guy du 2026-12-16 — B2-P1 (Opus) 0/0/2/6, B2-P2 (Sonnet) 0/0/3/6, B2-P3 (Haiku, ciblée) 0/1/0/2, B2-P4 (Sonnet, ciblée) 0/0/0/2. Status : ready-for-dev.
+- 2026-12-16 — Gate complet sur le serveur d'exécution, run `20261216-170732`, tête `d326741f7` : gate-ci 7691 passés / 0 échoué ; E2E 697 passés, 23 ignorés, 7 échecs = exactement les sept de la KF-029. Story `done`.
 
 ## Dev Agent Record
 

@@ -1703,7 +1703,7 @@ development_status:
   106-2-designation-pdf-plusieurs-lignes: backlog  # #1363 (P2) ; reprend la fiche validée fix-1363-designation-pdf (origin/fix/1363-designation-pdf) ; changement de contrat annoncé ; les PDF figés gardent leurs octets
   106-3-modeles-email-restaurer-defaut-herite: done  # 2026-12-16 close : gate complet vert sur 96662a6f0 (run 20261216-055805, gate-ci 7691/0, E2E 696 + 7 KF-029) ; 2026-12-16 validation terminée (P1-P4, 0/0/0/2 en dernière passe) ; #2090 (P2) ; décision de Guy : bouton désactivé « reprend le modèle générique »
   106-4-lots-paiement-au-dela-de-cent: ready-for-dev  # 2026-12-16 validation terminée (boucle B2, B2-P3 0/0/0/2) ; décision de Guy du 2026-12-16 (variante simple) ; #906 (P3) ; même page que #2130 (Epic 105)
-  106-5-comptes-analytiques-409-reboucle: review  # 2026-12-16 développée (dev Opus), en revue ; validation terminée (boucle B2, B2-P4 0/0/0/2) ; décision de Guy du 2026-12-16 (boutons désactivés) ; 2026-12-16 fiche rédigée ; #1369 (P3) ; recoupe l Epic 101 (page projects)
+  106-5-comptes-analytiques-409-reboucle: done  # 2026-12-16 gate complet vert (run 20261216-170732, KF-029 seules) ; 2026-12-16 développée (dev Opus), en revue ; validation terminée (boucle B2, B2-P4 0/0/0/2) ; décision de Guy du 2026-12-16 (boutons désactivés) ; 2026-12-16 fiche rédigée ; #1369 (P3) ; recoupe l Epic 101 (page projects)
   106-6-date-refusee-message-lisible: backlog  # #950 (P3) ; api-client.ts et deux pages
   106-7-compte-bancaire-409-cloture-relecture: backlog  # #1820 (P3) ; même page que #2113 (Epic 105)
   106-8-pdf-schema-numerotation-long: backlog  # #293 (P3) ; après la 106-2 (même pdf.rs) ; épreuve avant/après
