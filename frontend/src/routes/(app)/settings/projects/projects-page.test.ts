@@ -249,6 +249,27 @@ describe('comptes analytiques — conflit de version (Story 106-5, #1369)', () =
 		expect(r.queryByTestId('project-conflict-notice')).toBeNull();
 		expect(nameValue(r)).toBe('Mien');
 		expect(updateMock).toHaveBeenCalledTimes(1);
+		// AC6/AC14 : la relecture impossible rend la main — tous les contrôles se réactivent (lu sur `disabled`).
+		await waitFor(() => expect(r.getByTestId('project-submit')).toHaveProperty('disabled', false));
+		expect(r.getByTestId('project-new')).toHaveProperty('disabled', false);
+		expect(r.getByTestId('project-cancel')).toHaveProperty('disabled', false);
+		for (const b of [...r.getAllByTestId('project-edit'), ...r.getAllByTestId('project-archive')]) {
+			expect((b as HTMLButtonElement).disabled).toBe(false);
+		}
+	});
+
+	it('D6 — la liste ne se relit pas pendant le conflit : l’ancienne reste, aucune erreur de chargement, l’avis s’affiche', async () => {
+		const r = await openEdit([ROOT, CHILD]);
+		await setName(r, 'Mien');
+		updateMock.mockRejectedValueOnce(LOCK);
+		getMock.mockResolvedValueOnce(P({ name: 'Serveur', version: 2 }));
+		listMock.mockRejectedValueOnce({ code: 'INTERNAL', status: 500, message: 'Panne de liste' });
+		await save(r);
+		await r.findByTestId('project-conflict-notice');
+		expect(listMock).toHaveBeenCalledTimes(2);
+		expect(r.getAllByTestId('project-edit').length).toBe(2);
+		expect(r.queryByText('Panne de liste')).toBeNull();
+		expect(r.queryByText('Chargement…')).toBeNull();
 	});
 
 	it('AC7 — projet archivé relu hors liste (filtre décoché)', async () => {
@@ -396,6 +417,9 @@ describe('comptes analytiques — boutons inactifs pendant l’envoi et la relec
 		expect(archiveMock).not.toHaveBeenCalled();
 		get.resolve(P({ name: 'Serveur', version: 2 }));
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+		// D2 : la relecture est discrète — la liste reste affichée, aucun « Chargement… » ne la remplace.
+		expect(r.getAllByTestId('project-edit').length).toBe(2);
+		expect(r.getAllByTestId('project-archive').length).toBe(2);
 		expect(states(r).every((d) => d === true)).toBe(true);
 		list.resolve([P({ name: 'Serveur', version: 2 }), CHILD]);
 		await waitFor(() => expect(states(r).every((d) => d === false)).toBe(true));

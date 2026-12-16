@@ -12,6 +12,7 @@
  * Modèle : `features/bank-accounts/bank-account-conflict.ts`.
  */
 
+import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import type { ProjectResponse } from './projects.types';
 
 /** Les champs comparés, dans l'ordre où l'écran les affiche. */
@@ -90,5 +91,11 @@ export function projectConflictDisplay(
 		const found = parents.find((p) => p.id === source.parentId);
 		parent = found ? `${found.code} — ${found.name}` : labels.missing;
 	}
-	return { ...values, parentId: parent };
+	// Les dates en forme suisse `JJ.MM.AAAA` (le formateur du frontend), jamais l'ISO du serveur.
+	return {
+		...values,
+		parentId: parent,
+		startDate: values.startDate ? formatSwissDate(values.startDate) : '',
+		endDate: values.endDate ? formatSwissDate(values.endDate) : '',
+	};
 }

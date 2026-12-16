@@ -140,9 +140,9 @@ describe('projectConflictDisplay (Story 106-5, D9)', () => {
 		);
 	});
 
-	it('les autres champs gardent leur forme canonique ; les dates comme l’écran (ISO)', () => {
-		const d = projectConflictDisplay({ ...SRC, startDate: '2026-03-01' }, parents, labels);
-		expect(d.startDate).toBe('2026-03-01');
+	it('les autres champs gardent leur forme canonique ; les dates en JJ.MM.AAAA (formateur suisse), jamais l’ISO', () => {
+		const d = projectConflictDisplay({ ...SRC, startDate: '2026-03-01', endDate: null }, parents, labels);
+		expect(d.startDate).toBe('01.03.2026');
 		expect(d.endDate).toBe('');
 		expect(d.code).toBe('IMM-1');
 	});

@@ -14,6 +14,6 @@ describe('projects.api — getProject (Story 106-5)', () => {
 		const spy = vi.spyOn(apiClient, 'get').mockResolvedValue(project);
 		await expect(getProject(7)).resolves.toBe(project);
 		expect(spy).toHaveBeenCalledTimes(1);
-		expect(spy).toHaveBeenCalledWith('/api/v1/projects/7');
+		expect(spy).toHaveBeenCalledWith('/api/v1/projects/7', { retry: false });
 	});
 });
