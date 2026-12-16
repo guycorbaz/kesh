@@ -80,7 +80,7 @@ const PREFIXES = [
  * |---|---:|
  * | `supplier-invoices-` | 58 |
  * | `imported-supplier-invoices-` | 52 |
- * | `payment-batches-` | 44 |
+ * | `payment-batches-` | 42 |
  * | `onboarding-` | 34 |
  * | **total** | **186** |
  *

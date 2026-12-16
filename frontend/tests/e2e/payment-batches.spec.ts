@@ -12,7 +12,6 @@ import {
   ensureSetup,
   login,
   lotParApi,
-  uniq,
 } from "./helpers/payment-batches-fixtures";
 
 test.beforeAll(async () => {

@@ -142,7 +142,7 @@
 	}
 
 	onMount(async () => {
-		// La page se lit de l'adresse une seule fois, au montage (pas de `$effect`) ; `?limit=` est ignoré.
+		// La page se lit de l'adresse une seule fois, au montage (aucun effet réactif) ; `?limit=` est ignoré.
 		const start = Math.max(0, parseInt(page.url.searchParams.get('offset') ?? '0', 10) || 0);
 		try {
 			const [, , banks] = await Promise.all([load(start), loadOpenInvoices(), listBankAccounts()]);
@@ -203,6 +203,11 @@
 				// Le lot, s'il existe, apparaît dans la liste ; un échec de la relecture
 				// laisse l'avis et la liste telle quelle.
 				// Retour à la première page, où se trouve le lot éventuel (tri du plus récent).
+				// L'adresse perd son `offset` tout de suite : si la relecture échoue, recharger la page
+				// (geste du manuel) ramène à la page 1, où se trouve le lot éventuel.
+				if (!detruit) {
+					void goto('/payment-batches', { replaceState: true, keepFocus: true, noScroll: true });
+				}
 				void load(0).catch(() => {});
 			} else {
 				etat = 'saisie';
@@ -259,7 +264,11 @@
 		<div class="grid grid-cols-2 gap-4">
 			<label class="block text-sm">
 				{i18nMsg('payment-batches-field-bank', 'Compte bancaire source')}
-				<select class="mt-1 w-full rounded border px-2 py-1" bind:value={fBankAccountId}>
+				<select
+					class="mt-1 w-full rounded border px-2 py-1"
+					bind:value={fBankAccountId}
+					data-testid="payment-batch-bank-select"
+				>
 					<option value={null}>—</option>
 					{#each bankAccounts as b (b.id)}
 						<option value={b.id}>{bankAccountOptionLabel(b)}</option>

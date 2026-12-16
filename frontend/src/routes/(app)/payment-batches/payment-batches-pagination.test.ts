@@ -10,9 +10,12 @@
 // (Svelte 5 délègue `onclick` et appellerait le gestionnaire d'un bouton désactivé).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { render, fireEvent } from '@testing-library/svelte';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 import type { PaymentBatchListItemResponse } from '$lib/features/payment-batches/payment-batches.types';
+
+const pageSource = readFileSync(`${import.meta.dirname}/+page.svelte`, 'utf8');
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://localhost/payment-batches') }));
 vi.mock('$app/environment', () => ({ browser: true }));
@@ -279,6 +282,7 @@ describe('AC3 — l’adresse porte la page', () => {
 		gotoMock.mockClear();
 		soumettre(form);
 		await vi.waitFor(() => expect(listPaymentBatchesMock).toHaveBeenCalledTimes(3));
+		gotoMock.mockClear(); // l'effacement d'`offset` de l'avis « figé » est écrit tout de suite
 		d0.resolve({ items: descendant(120, 71), total: 120, offset: 0, limit: 50 });
 		await vi.waitFor(() => expect(gotoMock).toHaveBeenCalledTimes(1));
 		gotoMock.mockClear();
@@ -321,9 +325,12 @@ describe('AC3 — l’adresse porte la page', () => {
 	it('l’adresse ne relance aucune lecture', async () => {
 		serveur({ items: descendant(120, 1) });
 		await monter();
+		const avant = listPaymentBatchesMock.mock.calls.length;
 		pageState.url = new URL('http://localhost/payment-batches?offset=100');
 		await new Promise((r) => setTimeout(r, 0));
-		expect(listPaymentBatchesMock).toHaveBeenCalledTimes(1);
+		expect(listPaymentBatchesMock.mock.calls.length).toBe(avant);
+		// `pageState` n'est pas réactif : l'absence de `$effect` se prouve aussi à la source.
+		expect(pageSource).not.toContain('$effect');
 	});
 });
 
@@ -368,6 +375,8 @@ describe('AC4 — après toute création, la page 1 est relue', () => {
 		expect(plage(u.container)).toBe('51–100 sur 120');
 		expect(u.container.textContent).not.toContain('panne de lecture');
 		expect(u.queryByTestId('payment-batch-form-error')).toBeNull();
+		// Le rechargement (geste du manuel) doit ramener à la page 1 : l'adresse perd son offset.
+		expect(gotoMock).toHaveBeenLastCalledWith('/payment-batches', expect.anything());
 	});
 });
 

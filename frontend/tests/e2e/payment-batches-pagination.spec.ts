@@ -81,9 +81,11 @@ test.describe("Lots de paiement — pagination (#906)", () => {
     await page.goto("/payment-batches");
     await expect(rows).toHaveCount(50);
     await page.getByTestId("payment-batch-new").click();
-    const form = page.getByTestId("payment-batch-form");
-    await form.locator("select").selectOption({ index: 1 });
-    await page.getByTestId("payment-batch-invoice-checkbox").first().check();
+    await page.getByTestId("payment-batch-bank-select").selectOption({ index: 1 });
+    await page
+      .getByTestId("payment-batch-invoice-checkbox")
+      .and(page.locator(":enabled"))
+      .check();
     await page.route("**/api/v1/payment-batches", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       await route.fetch();
