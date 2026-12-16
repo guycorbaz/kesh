@@ -222,14 +222,14 @@ describe('échéancier — erreur de chargement (105-4, #2117)', () => {
 		listDueDatesMock.mockResolvedValueOnce(response([item()], 7));
 		render(Page);
 		await waitFor(() => expect(tid('due-dates-summary')).not.toBeNull());
-		expect(tid('due-dates-summary')!.textContent).toContain('7');
+		expect(tid('due-dates-summary')!.textContent).toMatch(/\b7\s+factures impayées/);
 		const d = deferred<DueDatesResponse>();
 		listDueDatesMock.mockReturnValueOnce(d.promise);
 		await fireEvent.click(onglet('Payées'));
 		await settle();
 		expect(chargement()).toBe(true);
 		expect(tid('due-dates-summary')).not.toBeNull();
-		expect(tid('due-dates-summary')!.textContent).toContain('7');
+		expect(tid('due-dates-summary')!.textContent).toMatch(/\b7\s+factures impayées/);
 		d.resolve(response([], 0));
 	});
 
@@ -295,7 +295,7 @@ describe('échéancier — erreur de chargement (105-4, #2117)', () => {
 		await waitFor(() => expect(vide()).toBe(true));
 		expect(tid('due-dates-load-error')).toBeNull();
 		expect(tid('due-dates-summary')).not.toBeNull();
-		expect(tid('due-dates-summary')!.textContent).toContain('0');
+		expect(tid('due-dates-summary')!.textContent).toMatch(/\b0\s+factures impayées/);
 	});
 
 	it('AC8 : sous l’avis, changer un filtre relit la liste et lève l’avis ; l’export CSV reste là', async () => {
