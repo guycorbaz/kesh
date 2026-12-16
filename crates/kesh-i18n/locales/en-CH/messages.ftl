@@ -3617,6 +3617,7 @@ payment-batches-status-generated = Created
 closing = Closing…
 email-templates-badge-custom = Custom
 email-templates-badge-default = Default
+email-templates-inherited-note = This level reuses the generic template
 email-templates-body-label = Message body
 email-templates-conflict = Version conflict — the template was reloaded
 email-templates-load-error = Loading error
