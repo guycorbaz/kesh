@@ -1701,7 +1701,7 @@ development_status:
   epic-106: in-progress  # 2026-12-15 kickoff rédigé (Sonnet 5.5) ; branche epic/106-corrections-bugs ; huit issues (#2049, #1363, #2090, #906, #1369, #950, #1820, #293) ; réserve #1813, #2091, #1007 ; liste à soumettre à l'agent du contributeur avant les fiches ; question Q5 (classement de la 106-2) au Project Lead ; #936 en 106-10 après la PR #1997
   106-1-demarrage-numeros-client-collision: drafted  # #2049 (P2) ; décision de Guy : démarrer en signalant
   106-2-designation-pdf-plusieurs-lignes: backlog  # #1363 (P2) ; reprend la fiche validée fix-1363-designation-pdf (origin/fix/1363-designation-pdf) ; changement de contrat annoncé ; les PDF figés gardent leurs octets
-  106-3-modeles-email-restaurer-defaut-herite: backlog  # #2090 (P2) ; décision de Guy : bouton désactivé « reprend le modèle générique »
+  106-3-modeles-email-restaurer-defaut-herite: drafted  # #2090 (P2) ; décision de Guy : bouton désactivé « reprend le modèle générique »
   106-4-lots-paiement-au-dela-de-cent: backlog  # #906 (P3) ; même page que #2130 (Epic 105)
   106-5-comptes-analytiques-409-reboucle: backlog  # #1369 (P3)
   106-6-date-refusee-message-lisible: backlog  # #950 (P3) ; api-client.ts et deux pages

@@ -1,0 +1,90 @@
+# Story 106-3 : modèles d'e-mail, « Restaurer le défaut » désactivé sur un niveau qui reprend le Générique (#2090)
+
+Status: drafted
+
+*Fiche rédigée le 2026-12-16 (consignes `kesh-gate-logs/prompts/e105-106-fiche-commun.md`), branche `epic/106-corrections-bugs`. Issue #2090 (bug, P2). Release visée : v0.27.0 si l'epic est prêt, sinon la suivante ; sans migration, contrat de l'API inchangé.*
+
+## Décision de Guy (2026-12-15 au soir, fichier d'epic § *Décisions du Project Lead*)
+
+Le bouton « Restaurer le défaut » est **désactivé** sur un niveau hérité, avec la mention « reprend le modèle générique ». Le second remède de l'issue (un badge qui dise l'héritage) n'est pas retenu. #2091 (le texte d'un niveau hérité reste périmé jusqu'au rechargement) et #2096 (texte du dialogue « Restaurer ») sont **hors de la story** : une issue par story.
+
+## Intention
+
+En tant qu'**administrateur**, je ne veux pas qu'un bouton qui ne change rien annonce « Modèle par défaut restauré ». Sur un niveau de rappel qui n'a pas de texte à lui et reprend le Générique personnalisé, le bouton est grisé et l'écran dit pourquoi.
+
+## Prémisses (lues dans ce worktree)
+
+1. **Ce qu'est un niveau « hérité ».** `to_effective_override` (`crates/kesh-db/src/repositories/email_templates.rs:71-82`) rend, pour un niveau N sans ligne propre mais dont le Générique est personnalisé, le texte du Générique avec `is_default: false` (l. 79) et `version: (row.level_number == requested_level).then_some(row.version)` (l. 78) : donc **`version === null` et `isDefault === false`**. Un niveau sans ligne propre et sans Générique personnalisé rend `to_effective_default` (l. 84…) : `isDefault: true`, `version: null`. Un niveau avec ligne propre : `isDefault: false`, `version` entière. Le serveur ne porte aucun champ « hérité » : **le client le déduit de `!isDefault && version === null`**, couple documenté par `frontend/src/lib/features/email-templates/email-templates.types.ts` (commentaire de `EmailTemplateResponse`, l. 234-237 : « Un niveau de rappel sans ligne propre reprend le Générique personnalisé de la langue : `isDefault: false`, mais `version: null` »), et par `crates/kesh-api/src/routes/email_templates.rs:40-42`. Cette distinction existe depuis #2082 (PR #2102, fusionnée dans `main`).
+2. **Le défaut.** `+page.svelte` (`frontend/src/routes/(app)/settings/email-templates/+page.svelte`) : `isDefault = current?.isDefault ?? true` (l. 72) ; le bouton est `disabled={isDefault || submitting}` (l. 382). Sur un niveau hérité `isDefault` est faux : le bouton est actif, le badge dit « Personnalisé » (l. 298-305), le dialogue s'ouvre, `submitRestore` (l. 189-213) appelle `restoreEmailTemplateDefault`, puis annonce « Modèle par défaut restauré » (l. 207) alors que rien n'a changé.
+3. **Le serveur est idempotent** : `restore_email_template_default` (`crates/kesh-api/src/routes/email_templates.rs:211-231`) rend toujours `204` ; `restore_default` (`crates/kesh-db/src/repositories/email_templates.rs:386-408…`) cherche la ligne propre du niveau (`SELECT … FOR UPDATE`) et, sans ligne (`let Some(row) = existing else`, l. 408), ne supprime rien. **Aucun changement serveur n'est nécessaire** : le défaut est entièrement dans l'écran.
+4. **Cas voisins déjà justes.** Niveau par défaut (`isDefault` vrai) : bouton déjà grisé. Niveau 0 (Générique) personnalisé : ligne propre, `version` entière, bouton actif, restauration réelle. `invoice_send` n'existe qu'au niveau 0 (`selectType`, l. 98-99) : jamais hérité.
+5. **Après une restauration réelle** d'un niveau qui a sa ligne, `reloadCurrent` (l. 131-139) relit la combinaison : si le Générique est personnalisé, le niveau devient hérité (`version: null`, `isDefault: false`) et le bouton se grise aussitôt, sans code de plus : à vérifier par un test (AC4).
+6. **Pas de test de page existant** pour cet écran ; les tests de page voisins suivent le patron de `frontend/src/routes/(app)/invoices/due-dates/due-dates-page.test.ts` (mocks hoistés de `$app/*`, `i18nMsg`, `notify` avant l'import du composant ; une MUTATION nommée par test). L'E2E `frontend/tests/e2e/email-templates.spec.ts` couvre déjà la restauration d'un niveau propre (test l. 113) et pose, par l'API, un Générique personnalisé avant l'écran (test #2082, l. 250-300).
+7. **Manuel.** La règle R456 de `docs/manual/fr/chapitres/utilisateur/facturation.tex:705` écrit aujourd'hui le défaut : « Sur ce niveau, le bouton reste actif mais ne change rien : l'écran annonce pourtant une restauration. » Elle devient fausse à la livraison (promesse décrivant l'ancien comportement : à corriger dans la story).
+8. **Sans migration, sans changement de contrat** (aucun champ, route ni code d'erreur touché) : version `c`.
+
+## Conception : la correction la plus simple
+
+- Un dérivé `isInherited = !isDefault && current?.version === null` (garde contre `current` absent : faux).
+- Le bouton : `disabled={isDefault || isInherited || submitting}`.
+- Sous ou à côté du bouton, **seulement quand `isInherited`**, un texte `data-testid="email-template-inherited-note"` : « Ce niveau reprend le modèle générique » (clé neuve `email-templates-inherited-note`, quatre locales ; le Générique se nomme comme `email-templates-level-generic`). Texte discret (`text-xs text-text-muted`), lié au bouton par `aria-describedby` (l'`id` de la mention) pour que le lecteur d'écran dise pourquoi le bouton est inactif.
+- **Ni badge, ni dialogue, ni message touchés** (#2096), ni rechargement des niveaux voisins (#2091).
+
+## Critères d'acceptation (chacun avec son test rouge, puis vert)
+
+1. **AC1** : sur un niveau de rappel hérité (`isDefault: false`, `version: null`), le bouton `email-template-restore-button` est désactivé et la mention `email-template-inherited-note` est visible ; le clic ne ferme ni n'ouvre rien et **aucun appel `DELETE` n'est émis**.
+2. **AC2** : sur un niveau qui a sa ligne (`isDefault: false`, `version` entière), le bouton est actif et la mention absente (y compris le niveau 0 personnalisé).
+3. **AC3** : sur un niveau par défaut (`isDefault: true`), le bouton reste désactivé et la mention est **absente** (le niveau ne reprend pas le Générique).
+4. **AC4** : après une restauration réelle d'un niveau qui a sa ligne, quand le Générique est personnalisé, la relecture rend le niveau hérité : bouton désactivé et mention visible, sans rechargement de page.
+5. **AC5** : la mention porte une clé présente dans les quatre catalogues (`fr-CH`, `de-CH`, `it-CH`, `en-CH`) ; les gardes i18n (`i18n-keys.test.ts`, ownership) passent ; la mention est reliée au bouton par `aria-describedby`.
+6. **AC6** (E2E) : Générique posé par l'API puis écran ouvert, Rappel 1 sans texte propre : le bouton est désactivé et la mention visible ; après enregistrement d'un texte propre au Rappel 1, bouton actif et mention absente. Contrôles par `data-testid` seulement.
+7. **AC7** (manuel) : R456 décrit le nouveau comportement (voir tâche « Manuel »).
+
+## Tâches (tests d'abord)
+
+1. **Test de page rouge** : nouveau `frontend/src/routes/(app)/settings/email-templates/email-templates-page.test.ts` (patron `due-dates-page.test.ts`) : mocks de `$lib/features/email-templates` (liste de modèles : Générique FR personnalisé, Rappel 1 hérité, Rappel 2 par défaut, Rappel 3 avec ligne propre) ; AC1 à AC4 ; chaque test nomme sa MUTATION. Un rôle non-Admin n'atteint pas ce code (garde existante `isAdmin`, l. 228) : pas de cas.
+2. **Correctif** dans `+page.svelte` : `isInherited`, `disabled`, mention, `aria-describedby`.
+3. **i18n** : clé `email-templates-inherited-note` dans les quatre `crates/kesh-i18n/locales/*/messages.ftl`, dans le bloc des clés `email-templates-badge-*` ; recompter `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` (4326 à la rédaction ; +1 site attendu, à recompter depuis la source) ; fallback français du `msg(...)` identique au catalogue.
+4. **E2E** : un test ajouté à `frontend/tests/e2e/email-templates.spec.ts` (AC6), sur le patron du test #2082 : précondition par l'API, restauration des niveaux touchés dans `finally`. Suite E2E complète en local avant le push (CLAUDE.md § E2E).
+5. **Manuel** (ci-dessous).
+6. **Recette visuelle** : captures du bouton grisé avec sa mention (niveau hérité), du bouton actif (niveau propre), du niveau par défaut ; base de démonstration, thème clair, dans `/home/gcorbaz/devel/kesh-gate-logs/e106/106-3/` ; jointes au Dev Agent Record et au prompt de revue.
+
+## Mutations qui doivent faire rougir les tests
+
+- **M1** : retirer `isInherited` du `disabled` du bouton (retour au code actuel) : AC1 rouge (bouton actif, `DELETE` émis).
+- **M2** : définir `isInherited = !isDefault` (sans le test `version === null`) : AC2 rouge (le niveau propre est grisé à tort).
+- **M3** : définir `isInherited = current?.version === null` (sans `!isDefault`) : AC3 rouge (le niveau par défaut porte la mention).
+- **M4** : supprimer la mention ou son `data-testid` : AC1 et AC6 rouges.
+- **M5** : retirer la clé d'un des quatre catalogues : AC5 rouge (garde i18n).
+- **M6** : retirer `aria-describedby` : AC5 rouge.
+
+## Tâche « Manuel » (`docs/manual/fr/…`, `.tex` seulement ; PDF non commités ; DE/IT/EN viendront plus tard)
+
+Une règle s'écrit une fois ; ailleurs on renvoie (consigne de Guy du 2026-12-15).
+
+- **R456** (`chapitres/utilisateur/facturation.tex:705`), réécrite, non annotée : un niveau de rappel qui n'a pas de texte à lui reprend le Générique personnalisé, l'écran le marque « Personnalisé », et **le bouton *Restaurer le défaut* y est grisé avec la mention « reprend le modèle générique »** ; il n'y a rien à restaurer sur ce niveau. Retirer la phrase « le bouton reste actif mais ne change rien : l'écran annonce pourtant une restauration ».
+- **Ce qui est restauré, et vers quoi** (le dialogue annonce le modèle d'origine, #2096) : **hors story**, la règle R456 le dit déjà (« rend le Générique s'il est personnalisé, sinon le modèle fourni du niveau »).
+- Aucune autre règle nouvelle ; `chapitres/administration/premier-demarrage.tex:245` (R1289) parle de supprimer un niveau de rappel, pas de ce bouton : inchangé.
+- Contrôle : `grep -rn "reste actif\|annonce pourtant" docs/manual/fr` et le PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) ne doivent plus rendre l'ancienne phrase ; vérifier qu'aucun autre chapitre ne répète la règle.
+
+## Modules touchés
+
+Deux : frontend `routes/(app)/settings/email-templates` (production : un fichier) et `kesh-i18n` (catalogues) ; plus tests, E2E, manuel. **Moins de cinq : pas de splitting.**
+
+## Angles morts assumés et défauts voisins (hors périmètre)
+
+- **#2091** : après l'enregistrement ou la restauration du Générique, un niveau hérité déjà chargé garde l'ancien texte, **et donc aussi son ancien état** (la mention et le bouton grisé peuvent persister, ou manquer, jusqu'au rechargement de la page). Aucune donnée n'est faussée : le serveur est la référence et l'envoi lit `get_effective`. Reste en réserve de l'epic ; si Guy l'accorde, elle entre dans cette story seulement avec son accord.
+- **#2096** : le texte du dialogue et du message « Modèle par défaut restauré » sur un niveau qui a sa ligne : epic de nettoyage.
+- **Pas de champ `inherited` côté serveur** : le client déduit l'héritage de `isDefault`/`version` (prémisse 1). Un champ explicite changerait le contrat de l'API : non retenu (cas simple, couple documenté).
+
+## Notes de version
+
+Modèles d'e-mail : sur un niveau de rappel qui n'a pas de texte à lui et reprend le modèle Générique, le bouton « Restaurer le défaut » est désormais grisé, avec la mention « reprend le modèle générique », au lieu d'annoncer une restauration qui ne change rien. Aucune migration ; aucun changement de l'API.
+
+## Questions pour Guy
+
+Aucune : la décision est prise (2026-12-15). Question de périmètre, non bloquante : prendre #2091 dans cette story (même écran, même fichier, petite) ou la laisser en réserve ; **recommandation** : la laisser en réserve (une issue par story, règle de l'epic).
+
+## Change Log
+
+- 2026-12-16 : fiche rédigée (`drafted`), validation adversariale à suivre par un autre agent.
