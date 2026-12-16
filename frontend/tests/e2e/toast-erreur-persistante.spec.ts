@@ -10,8 +10,9 @@ import {
  * Tests E2E — un message d'erreur reste à l'écran jusqu'à fermeture (Story 98-7, #1893).
  *
  * 1. Archivage d'un compte refusé (409 de version) : l'erreur s'affiche DANS le dialogue,
- *    resté ouvert, sans toast ; elle y est encore après 9 s. Hors dialogue : une erreur de
- *    chargement donne un toast qui reste 9 s, porte « Fermer », et un clic le retire.
+ *    resté ouvert, sans toast ; elle y est encore après 9 s. Hors dialogue : un geste qui
+ *    échoue (la réactivation d'un compte archivé) donne un toast qui reste 9 s, porte « Fermer », et un clic le retire.
+ *    (La liste des comptes qui ne se charge pas n'en donne plus : elle affiche un avis, story 105-3.)
  * 2. Une réussite s'efface seule.
  * 3. Au clavier : Alt+T, deux Tab, Entrée ferme le toast ; le focus d'arrivée est consigné.
  * 4. La même erreur deux fois : un seul toast, toujours là après 9 s.
@@ -72,20 +73,45 @@ async function creerCompte(page: Page, number: string): Promise<string> {
 	return number;
 }
 
-/** Fait échouer le chargement de la liste des comptes (erreur hors dialogue). */
-async function casserChargement(page: Page) {
-	await casserChargementAvec(page, () => 'Panne du serveur');
+/** Crée un compte puis l'archive par l'API ; rend son numéro (le bouton « Réactiver » de sa ligne est le déclencheur). */
+async function creerCompteArchive(page: Page): Promise<string> {
+	const number = await creerCompte(page, `96${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`);
+	const ctx = await authedApiContext(page);
+	try {
+		const liste = await ctx.get('/api/v1/accounts');
+		expect(liste.ok()).toBeTruthy();
+		const compte = ((await liste.json()) as { id: number; number: string; version: number }[]).find(
+			(c) => c.number === number
+		)!;
+		const res = await ctx.put(`/api/v1/accounts/${compte.id}/archive`, { data: { version: compte.version } });
+		expect(res.ok(), `archivage de ${number} : ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	return number;
 }
 
-/** Fait répondre 500 à la lecture de la liste des comptes, avec le message donné (lu à chaque appel). */
-async function casserChargementAvec(page: Page, message: () => string) {
-	await page.route('**/api/v1/accounts?*', (route) =>
+/** Fait répondre 500 à la réactivation d'un compte, avec le message donné (lu à chaque appel). */
+async function casserReactivation(page: Page, message: () => string) {
+	await page.route('**/api/v1/accounts/*/reactivate', (route) =>
 		route.fulfill({
 			status: 500,
 			contentType: 'application/json',
 			body: JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: message() } })
 		})
 	);
+}
+
+/** Ouvre le plan, coche les archivés, casse la réactivation ; rend le bouton de la ligne archivée. */
+async function preparerReactivation(page: Page, message: () => string): Promise<Locator> {
+	const number = await creerCompteArchive(page);
+	await page.goto('/accounts');
+	await expect(page.getByTestId('account-create-button')).toBeVisible();
+	await page.getByTestId('account-show-archived-toggle').check();
+	await casserReactivation(page, message);
+	const bouton = page.getByTestId(`account-row-${number}-reactivate-button`);
+	await expect(bouton).toBeVisible();
+	return bouton;
 }
 
 test('1a. archivage en conflit : l’erreur reste dans le dialogue, sans toast, après 9 s', async ({
@@ -122,10 +148,8 @@ test('1b. hors dialogue : le toast d’erreur reste 9 s, porte « Fermer », un 
 	page
 }) => {
 	await login(page);
-	await page.goto('/accounts');
-	await expect(page.getByTestId('account-create-button')).toBeVisible();
-	await casserChargement(page);
-	await page.reload();
+	const reactiver = await preparerReactivation(page, () => 'Panne du serveur');
+	await reactiver.click();
 
 	const toast = page.locator(TOAST_ERREUR);
 	await expect(toast).toHaveCount(1);
@@ -168,10 +192,8 @@ test('3. au clavier : Alt+T, deux Tab, Entrée ferme le toast (le focus d’arri
 }) => {
 	test.skip(browserName !== 'chromium', 'Firefox : Alt+T ouvre le menu Outils.');
 	await login(page);
-	await page.goto('/accounts');
-	await expect(page.getByTestId('account-create-button')).toBeVisible();
-	await casserChargement(page);
-	await page.reload();
+	const reactiver = await preparerReactivation(page, () => 'Panne du serveur');
+	await reactiver.click();
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 
 	await page.keyboard.press('Alt+KeyT');
@@ -196,17 +218,15 @@ test('4. la même erreur deux fois : un seul toast, toujours là après 9 s ; un
 	page
 }) => {
 	await login(page);
-	await page.goto('/accounts');
-	await expect(page.getByTestId('account-create-button')).toBeVisible();
-	await casserChargementAvec(page, () => 'Panne A');
-	await page.getByTestId('account-show-archived-toggle').check();
+	const reactiver = await preparerReactivation(page, () => 'Panne A');
+	await reactiver.click();
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
-	// Même erreur : la liste est relue une seconde fois (décochage de la case).
-	const secondeLecture = page.waitForResponse(
-		(r) => /\/api\/v1\/accounts\?/.test(r.url()) && r.status() === 500
+	// Même erreur : la réactivation est tentée une seconde fois (le compte reste archivé, le bouton reste).
+	const secondeTentative = page.waitForResponse(
+		(r) => /\/reactivate$/.test(r.url()) && r.status() === 500
 	);
-	await page.getByTestId('account-show-archived-toggle').uncheck();
-	await secondeLecture; // la seconde erreur est bien arrivée avant de compter
+	await reactiver.click();
+	await secondeTentative; // la seconde erreur est bien arrivée avant de compter
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 	await page.mouse.move(0, 0);
 	// Attente fixe voulue : absence d'événement (le toast ne disparaît pas seul).
@@ -216,14 +236,12 @@ test('4. la même erreur deux fois : un seul toast, toujours là après 9 s ; un
 
 test('5. deux erreurs différentes s’empilent', async ({ page }) => {
 	await login(page);
-	await page.goto('/accounts');
-	await expect(page.getByTestId('account-create-button')).toBeVisible();
 	let texte = 'Panne A';
-	await casserChargementAvec(page, () => texte);
-	await page.getByTestId('account-show-archived-toggle').check();
+	const reactiver = await preparerReactivation(page, () => texte);
+	await reactiver.click();
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 	texte = 'Panne B';
-	await page.getByTestId('account-show-archived-toggle').uncheck();
+	await reactiver.click();
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(2);
 	await page.mouse.move(0, 0);
 	await attendreEntree(page, page.locator(TOAST_ERREUR).first());

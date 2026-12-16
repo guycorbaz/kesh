@@ -6,6 +6,8 @@
 	import { saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import * as Select from '$lib/components/ui/select';
 	import { ChevronRight, Plus } from '@lucide/svelte';
 	import Big from 'big.js';
@@ -76,7 +78,12 @@
 	const canEnterEntries = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
-	let loading = $state(false);
+	// 105-3 (#2119) : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucune écriture saisie » avant la
+	// première lecture ; `loadError` : texte de l'avis de lecture, '' si aucune erreur ; le jeton écarte une
+	// lecture dépassée par une plus récente (deux changements de filtre successifs).
+	let loading = $state(true);
+	let loadError = $state('');
+	let loadSeq = 0;
 
 	// Story 3.4 — pagination + filtres.
 	let total = $state(0);
@@ -149,6 +156,8 @@
 	}
 
 	async function loadFiltered() {
+		loadError = '';
+		const seq = ++loadSeq;
 		loading = true;
 		try {
 			const query = buildQuery();
@@ -157,6 +166,8 @@
 				fetchAccounts(false),
 				listProjects()
 			]);
+			// Une lecture plus récente est partie : celle-ci est périmée, elle ne pose rien.
+			if (seq !== loadSeq) return;
 
 			if (entriesResult.status === 'fulfilled') {
 				entries = entriesResult.value.items;
@@ -169,6 +180,11 @@
 			} else {
 				entries = [];
 				total = 0;
+				// Toujours un texte, dans l'avis à la place de la liste : le motif du rejet est celui des écritures.
+				loadError = errorMessageOf(
+					entriesResult.reason,
+					i18nMsg('journal-entries-load-error', "Les écritures n'ont pas pu être chargées.")
+				);
 			}
 
 			if (accountsResult.status === 'fulfilled') {
@@ -181,7 +197,7 @@
 
 			projects = projectsResult.status === 'fulfilled' ? projectsResult.value : [];
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -625,6 +641,20 @@
 			<p class="text-sm text-muted-foreground">
 				{i18nMsg('journal-entries-loading', 'Chargement…')}
 			</p>
+		{:else if loadError}
+			<Notice tone="erreur" data-testid="journal-entries-load-error">
+				{loadError}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="journal-entries-retry"
+						onclick={() => loadFiltered()}
+					>
+						{i18nMsg('journal-entries-retry', 'Réessayer')}
+					</Button>
+				{/snippet}
+			</Notice>
 		{:else if entries.length === 0}
 			<p class="text-sm text-muted-foreground">
 				{i18nMsg('journal-entries-empty-list', "Aucune écriture saisie pour l'instant")}
