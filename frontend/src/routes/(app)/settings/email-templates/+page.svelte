@@ -378,7 +378,7 @@
 				{/if}
 
 				<div class="flex items-center justify-between">
-					<div class="flex flex-col gap-1">
+					<div class="flex flex-col items-start gap-1">
 						<Button
 							type="button"
 							variant="outline"

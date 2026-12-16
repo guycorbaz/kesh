@@ -97,7 +97,9 @@ describe("Restaurer le défaut sur un niveau hérité (#2090)", () => {
     expect(note.textContent).toContain("Ce niveau reprend le modèle générique");
     expect(note.id).toBeTruthy();
     expect(bouton.getAttribute("aria-describedby")).toBe(note.id);
-    // jsdom laisse passer un clic synthétique sur un bouton désactivé : la preuve est `disabled`.
+    // `click()` respecte `disabled` dans jsdom : le clic est impossible (sous M1, le dialogue s'ouvrirait).
+    (bouton as HTMLButtonElement).click();
+    await new Promise((res) => setTimeout(res, 50));
     expect(document.querySelectorAll("[role=dialog]").length).toBe(0);
     expect(restoreMock).not.toHaveBeenCalled();
   });
