@@ -1730,7 +1730,7 @@ development_status:
   105-2-erreur-chargement-contacts-articles-utilisateurs: done  # 2026-12-16 validation terminée (P1-P3, 0/0/0/2 en dernière passe) ; #2122, #2123, #2121 ; première (impact)
   105-3-erreur-chargement-ecritures-plan-groupes-exercices: ready-for-dev  # 2026-12-16 validation terminée (P1-P3, 0/0/0/3 en dernière passe) ; 2026-12-16 fiche rédigée (Sonnet 5.5), validation à suivre ; #2119, #2120, #2127, #2124 ; après la 105-2 ; reprend la spec E2E 98-7 (toast d'échec de la liste des comptes)
   105-4-erreur-chargement-echeancier-rappels-avoirs-lots-import-fournisseurs: ready-for-dev  # 2026-12-16 validation B2 terminée (4 passes) ; 2026-12-16 fiche rédigée (Sonnet 5.5), validation à suivre ; #2117, #2118, #2129, #2130, #2131 ; avant la 105-6 (échéancier)
-  105-5-erreur-chargement-reconciliation-import-bancaire-parametres: drafted  # 2026-12-16 fiche réécrite selon les décisions de Guy (Q1 branche « société absente » retirée, Q2 variante B à l'import), validation à suivre ; #2125, #2128, #2126 ; avant la 105-7 (réconciliation)
+  105-5-erreur-chargement-reconciliation-import-bancaire-parametres: ready-for-dev  # 2026-12-16 validation terminée (B2-P3 ciblée 0/0/0/2) ; après la fusion des 105-3 et 105-4 ; 2026-12-16 fiche réécrite selon les décisions de Guy (Q1 branche « société absente » retirée, Q2 variante B à l'import), validation à suivre ; #2125, #2128, #2126 ; avant la 105-7 (réconciliation)
   105-6-consultation-echeancier-contacts-articles: backlog  # #2108, #2109, #2110 ; après les 105-2 et 105-4
   105-7-consultation-regles-profils-comptes-rapprochement: backlog  # #2111, #2112, #2113, #2114 ; après la 105-5
   105-8-consultation-renvoi-liste-cinq-pages: backlog  # #2115, #2116 ; renvoi vers la liste, clés i18n retirées
