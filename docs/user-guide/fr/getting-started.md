@@ -9,7 +9,7 @@ Kesh est un logiciel de comptabilité en partie double pour la Suisse. Il gère 
 - **la QR-facture** (spécification SIX 2.2) — factures en PDF avec leur QR code ;
 - **les fichiers de paiement** pain.001.001.09 (ISO 20022, variante Swiss Payment Standards) ;
 - **l'import des relevés bancaires** — CAMT.053 ou CSV (UTF-8 ou ISO-8859-1/windows-1252) ;
-- **un journal d'audit** des modifications des écritures.
+- **un journal d'audit** des actions qui modifient vos données.
 
 L'application est multilingue **FR / DE / IT / EN** et s'héberge chez vous (sur un NAS Synology, par exemple). Ce que Kesh fait et ce qui reste à votre charge en matière de normes : voir la fiche technique et le chapitre « Conformité légale suisse » du manuel d'administration.
 

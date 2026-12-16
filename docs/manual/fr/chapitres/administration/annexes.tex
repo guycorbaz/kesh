@@ -45,7 +45,7 @@ export global) ou par les mécanismes documentés ailleurs dans ce manuel :
     \item[Company] Entité comptable (PME, association) dans Kesh ; isolation multi-tenant par \texttt{company\_id}.
     \item[Fiscal year] Exercice comptable, généralement annuel (1\textsuperscript{er} janvier -- 31 décembre par défaut).
     \item[IDOR] Insecure Direct Object Reference, classe d'attaque évitée via le scoping \texttt{company\_id}.
-    \item[Journal d'audit (angl. audit log)] Trace des actions métier (table \texttt{audit\_log}), inaltérable sur une installation en service. \keshAttention\ \emph{La couverture n'est pas totale~: voir les réserves de la section «~Conformité~».}
+    \item[Journal d'audit (angl. audit log)] Trace des actions métier (table \texttt{audit\_log}), inaltérable sur une installation en service. \keshAttention\ \emph{La couverture n'est pas totale~: voir les réserves de \S\ref{sec:conformite-audit}.}
     \item[Journal entry] Écriture comptable en partie double.
     \item[OLICo] Ordonnance sur la tenue et la conservation des livres de comptes (RS 221.431).
     \item[pain.001] Standard ISO 20022 d'ordre de paiement (Customer Credit Transfer Initiation).
