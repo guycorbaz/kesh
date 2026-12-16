@@ -30,6 +30,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { DATE_MIN, DATE_MAX } from '$lib/shared/utils/date-filtre';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 
 	let batches = $state<PaymentBatchListItemResponse[]>([]);
@@ -277,7 +278,15 @@
 			</label>
 			<label class="block text-sm">
 				{i18nMsg('payment-batches-field-date', "Date d'exécution souhaitée")}
-				<input type="date" class="mt-1 w-full rounded border px-2 py-1" bind:value={fExecutionDate} />
+				<input
+					type="date"
+					data-testid="payment-batch-execution-date"
+					min={DATE_MIN}
+					max={DATE_MAX}
+					required
+					class="mt-1 w-full rounded border px-2 py-1"
+					bind:value={fExecutionDate}
+				/>
 			</label>
 		</div>
 

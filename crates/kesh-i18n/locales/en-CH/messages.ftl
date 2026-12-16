@@ -2829,6 +2829,7 @@ error-unexpected = Unexpected error.
 error-network = Unable to reach the server. Check your connection.
 error-timeout = The server is not responding. Try again later.
 error-server-status = Server error ({ $status })
+error-unprocessable = A value you entered was refused, for example a date outside the limits (year 1000 to year 9999). Check the form fields.
 invoice-send-email-button = Send by email
 invoice-resend-email-button = Resend by email
 invoice-send-email-smtp-tooltip = Email sending is not configured (KESH_SMTP_* variables) — see the administrator manual.

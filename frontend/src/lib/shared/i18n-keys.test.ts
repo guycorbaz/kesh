@@ -1500,7 +1500,9 @@ const ATTENDU = {
 	// d'appel de `projects-parent-none`, le libellé de l'option vide du parent pour l'avis), relevé par la garde
 	// (`expected 4334 to be 4327`). À recompter depuis la source à la fusion avec la 106-4 et l'Epic 101.
 	// Fusion de la 106-5 dans l'Epic 106 (2026-12-16), qui porte la 106-4 (+2, 4327 → 4329) : 4327 + 2 + 7 = **4336**.
-	sitesTotal: 4336,
+	// Story 106-6 (#950) : **4336 → 4337** (+1 : `statusMessage` d'`api-client.ts` porte deux appels littéraux,
+	// `error-unprocessable` et `error-server-status`, au lieu d'un), relevé par la garde (`expected 4337 to be 4336`).
+	sitesTotal: 4337,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

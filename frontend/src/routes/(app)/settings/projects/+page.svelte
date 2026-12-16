@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { DATE_MIN, DATE_MAX } from '$lib/shared/utils/date-filtre';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -392,14 +393,28 @@
 				<div>
 					<label class="block text-sm">
 						{i18nMsg('projects-field-start', 'Début')}
-						<input type="date" class="mt-1 w-full rounded border px-2 py-1" bind:value={fStartDate} />
+						<input
+							type="date"
+							data-testid="project-start-date"
+							min={DATE_MIN}
+							max={DATE_MAX}
+							class="mt-1 w-full rounded border px-2 py-1"
+							bind:value={fStartDate}
+						/>
 					</label>
 					{@render conflictLine('startDate')}
 				</div>
 				<div>
 					<label class="block text-sm">
 						{i18nMsg('projects-field-end', 'Fin')}
-						<input type="date" class="mt-1 w-full rounded border px-2 py-1" bind:value={fEndDate} />
+						<input
+							type="date"
+							data-testid="project-end-date"
+							min={DATE_MIN}
+							max={DATE_MAX}
+							class="mt-1 w-full rounded border px-2 py-1"
+							bind:value={fEndDate}
+						/>
 					</label>
 					{@render conflictLine('endDate')}
 				</div>
