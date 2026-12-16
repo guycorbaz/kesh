@@ -1,6 +1,6 @@
 # Story 106-4 : la liste des lots de paiement se pagine, au-delà de cent lots rien ne disparaît (#906)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-16 (consignes `kesh-gate-logs/prompts/e105-106-fiche-commun.md`), branche `epic/106-corrections-bugs`, tête `9ae5b0276`. Issue #906 (bug, P3, relevé de la fiche v0174-correctifs, voisin de #888). Release visée : v0.27.0 si l'epic est prêt, sinon la suivante ; sans migration, contrat de l'API inchangé.*
 
@@ -117,3 +117,26 @@ Deux : `frontend/src/routes/(app)/payment-batches` (page et tests) et `crates/ke
 - 2026-12-16 : Validation B2-P1 (Opus) : 0/0/4/9 (rapport `kesh-gate-logs/e106/106-4-validation-B2-P1.md`). Remédiés, prémisses relues au code (aucun faux positif) : M1 (la page reste dans l'adresse : TA10 et Q5 de la charte, motif `contacts`, lecture au montage sans `$effect`, `replaceState` à la lecture réussie ; l'attribution à Guy de l'abandon de l'adresse retirée ; TA6 : `contacts` (`+page.svelte:820-821`) et `supplier-invoices` remplacent aussi le tableau, écart déclaré, rattrapage à l'epic de charte ; D1, D2, AC3, M13, cas rare (d), `$app/state` aux deux tests existants), M2 (D2 : `finally loading = false` sans condition, lecture périmée qui se résout sans rien poser, `errorMsg = ''` à la lecture courante réussie, scénario « *Suivant* pendant l'envoi, puis réponse perdue » écrit ; M11, M12 ; blocage dès `en-vol` non retenu : la décision du 2026-12-16 dit « tant que l'avis est affiché »), M3 (AC6 réécrit sur les croisements réels, étapes (i) à (v), M4 vue aux étapes (ii) et (iv)), M4 (consigne de test du `fieldset` en AC5 et tâche 2), L1 à L9 (l. 114 ; 4327 ; recoupement 105-4 : la lecture de la liste est celle que *Réessayer* appelle via `loadAll()`, `load(off)` scindée comme `fetchBatches` ; mutations M6 et M6b en `WHERE ? IS NOT NULL` ; AC3 porte désormais une vraie garde ; D1 sans promesse de manuel ; `offset = off` ; cas rare (c) complété ; \emph{Précédent} et \emph{Suivant} au manuel, toujours une seule phrase). Passe suivante : Sonnet. *(Annotation du 2026-12-16, B2-P3 : l'écart TA6 n'est vrai qu'à moitié pour `contacts`, qui garde l'en-tête du tableau et ne remplace que les lignes ; `supplier-invoices` remplace tout ; voir l'entrée B2-P2.)*
 - 2026-12-16 : Validation B2-P2 (Sonnet) : 0/0/1/7 (rapport `kesh-gate-logs/e106/106-4-validation-B2-P2.md`). Remédiés, prémisses relues au code (aucun faux positif) : M1 (`load` écrivait l'adresse par `goto` après le départ de l'utilisateur : drapeau `detruit` posé par `onDestroy`, relu à l'écriture, motif de nettoyage de `contacts` ; écriture inconditionnelle, `page.url` seulement au montage, ce qui rend la garde testable avec le simulacre statique de `$app/state` ; test de démontage en AC3, M14), L1 (TA6 : `contacts` garde l'en-tête et remplace les lignes, `supplier-invoices` remplace tout ; *annotation datée* : l'entrée B2-P1 ci-dessus attribuait à `contacts` le remplacement du tableau, c'était inexact), L2 (cas rare (d) : ni compteur ni bouton), L3 (M4 vue aux étapes (i), (iii), (iv) ; AC6 (i)), L4 (105-4 : *Réessayer* relit l'ancienne page ; `errorMsg` devient `loadError`), L5 (`CLES_RELEVEES` 531 → 533, relu à la valeur actuelle), L6 (`load(offset)` au montage), L7 (compteur et plage déjà dits au paragraphe des factures, renvoi laissé à Guy, aucune phrase de plus). Passe suivante : Opus.
 - 2026-12-16 : **Validation B2-P3 (Haiku, ciblée sur e45ee2033) : 0/0/0/2.** Corrigés par l'orchestrateur sans passe de plus (texte seul, contrôle par grep) : L1, annotation datée posée sur l'entrée B2-P1 ; L2 (ordre des étiquettes de mutation, M11 à M14 avant M5) laissé tel quel, sans effet sur le sens. **Validation terminée** : boucle B2 ouverte par la décision de Guy du 2026-12-16 — B2-P1 (Opus) 0/0/4/9, B2-P2 (Sonnet) 0/0/1/7, B2-P3 (Haiku, ciblée) 0/0/0/2. Status : ready-for-dev.
+
+## Dev Agent Record
+
+### Étape 0 (2026-12-16)
+`git merge --no-ff origin/epic/106-corrections-bugs` : « Déjà à jour » (tête `97322a5cf`). Lignes citées relues à l'arbre : `+page.svelte` `reload()` l. 55-58 (`limit: 100`), `onMount` l. 88-104, `void reload().catch(() => {})` l. 147, `await reload()` l. 157, fieldset l. 199 ; `pagination.svelte` sans prop `disabled` ; manuel l. 851-857 ; hunks de l'Epic 101 sur le chapitre (`-141 … -688`) ne recouvrent pas ces lignes. Aucune prémisse fausse.
+
+### Tests rouges constatés
+`payment-batches-pagination.test.ts` (nouveau, 30 tests) : 25 rouges avant le code (`kesh-gate-logs/s106-4/rouge-liste.log`), 30 verts après. Les deux tests existants ne gagnent que le `vi.mock('$app/state', …)`. Test du dépôt `list_pagine_avec_un_ordre_total_et_borne_a_la_societe` (AC8) : fixation, vert d'emblée.
+
+### Mutations (journal `kesh-gate-logs/s106-4/mutations.log`), toutes rouges puis restaurées et `touch`
+Serveur : M5 (retrait de `, id DESC`) rouge (l'optimiseur ne rend pas l'ordre) ; M6 rouge ; M6b rouge.
+Page : M1 (8 rouges), M2 (19), M3 (2, AC5), M4 (5, AC6 i/iii/iv/iv bis + AC3 périmée), M11 (3), M12 (1, AC6 v), M13 (2), M14 (2, démontage), M7 (1), M8 (1), M9 (1), M10 (2).
+
+### Fichiers
+`frontend/src/routes/(app)/payment-batches/+page.svelte`, `payment-batches-pagination.test.ts` (neuf), `payment-batches-page.test.ts` et `payment-batches-dates-page.test.ts` (mock `$app/state`) ; `crates/kesh-i18n/locales/*/messages.ftl` (`payment-batches-count-one/-other`) ; `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal` 4327 → 4329, relevé par la garde) et `i18n-un-repli-par-cle.test.ts` (`CLES_RELEVEES` 531 → 533, tableau 42 → 44) ; `crates/kesh-db/tests/payment_batches_repository.rs` ; `frontend/tests/e2e/payment-batches-pagination.spec.ts` (neuf), `helpers/payment-batches-fixtures.ts` (helpers sortis de `payment-batches.spec.ts`) ; manuel `factures-fournisseurs-et-paiements.tex` (une phrase).
+
+### Ce qui a tourné
+`npm run check` : 0 erreur ; `npm run lint-i18n-ownership` : PASS ; `npm run test:unit` complet vert (voir `controles.log`) ; `cargo fmt --check` et `clippy -p kesh-db --all-targets -D warnings` verts ; `cargo nextest run -E 'binary(payment_batches_repository) and test(list_pagine)'` vert. E2E : `payment-batches-pagination.spec.ts` et `payment-batches.spec.ts` (10 tests) verts contre un backend compilé depuis ce worktree, base `kesh_106_4_e2e`, port 3106, arrêté par son PID. Gate complet et E2E complet : à l'orchestrateur. Captures (thème clair, données de la base E2E jetable) : `kesh-gate-logs/s106-4/avant-apres.html`.
+
+### Écarts à la fiche
+- Manuel : la phrase est posée après « la création reste votre geste. » et non juste après « plus bas sur la page. », pour ne pas couper « Vérifiez-y ». Texte inchangé.
+- Fiche : tests E2E assertent le compteur par `/\b51 lots\b/` (garde G2 des nombres nus).
+- Captures sur la base E2E jetable (données de test générées), non une base de démonstration.

@@ -51,7 +51,7 @@ function lot(id: number): PaymentBatchListItemResponse {
 		requestedExecutionDate: '2026-06-30',
 		totalAmount: '100.00',
 		createdAt: '2026-06-01T08:00:00',
-	} as PaymentBatchListItemResponse;
+	} as unknown as PaymentBatchListItemResponse;
 }
 
 /** Les lots `from` à `to` inclus, du plus récent (identifiant le plus grand) au plus ancien. */
