@@ -196,13 +196,17 @@ describe('utilisateurs — erreur de chargement (105-2, #2121)', () => {
 			expect(nom('ancien')).toBe(false);
 		});
 
-		it('la plus ancienne résolue, la plus récente en attente : l’écran reste en chargement', async () => {
+		// La garde du `finally` (M12) n'a pas d'effet visible ici : `loading` ne se lit que sous
+		// `loading && users.length === 0`, et deux lectures en vol ne coexistent qu'avec une liste affichée.
+		// Le test fige ce qu'on voit : la réponse périmée ne remplace rien.
+		it('la plus ancienne résolue, la plus récente en attente : la liste affichée reste, rien de périmé', async () => {
 			const { d1 } = await deuxLectures();
 			d1.resolve(liste(['ancien'], 200, 50));
 			await settle();
 			expect(nom('ancien')).toBe(false);
+			expect(nom('premier')).toBe(true);
 			expect(vide()).toBe(false);
-			expect(nom('Chargement…')).toBe(true);
+			expect(tid('users-load-error')).toBeNull();
 		});
 	});
 
