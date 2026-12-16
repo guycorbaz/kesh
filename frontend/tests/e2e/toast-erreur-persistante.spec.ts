@@ -214,34 +214,44 @@ test('3. au clavier : Alt+T, deux Tab, Entrée ferme le toast (le focus d’arri
 	test.info().annotations.push({ type: 'focus-apres-fermeture', description: arrivee });
 });
 
+/**
+ * Provoque une erreur de toast **sans clic de bouton** (un clic sur un bouton ferme les toasts d'erreur, Q7 :
+ * `notify.ts`, `effacerErreursAuClic`) : à *Réglages de facturation*, un format de numérotation refusé par la
+ * validation du formulaire s'annonce par `notifyError` ; `requestSubmit()` soumet le formulaire sans événement `click`.
+ */
+async function erreurDeFormat(page: Page, champ: 'format' | 'credit-note-format', valeur: string): Promise<void> {
+	await page.locator(`#${champ}`).fill(valeur);
+	await page.locator('form', { has: page.locator('#format') }).evaluate((f) => (f as HTMLFormElement).requestSubmit());
+}
+
+async function ouvrirReglagesFacturation(page: Page): Promise<void> {
+	await page.goto('/settings/invoicing');
+	await expect(page.locator('#format')).toBeVisible({ timeout: 15000 });
+}
+
 test('4. la même erreur deux fois : un seul toast, toujours là après 9 s ; une autre erreur s’empile', async ({
 	page
 }) => {
 	await login(page);
-	const reactiver = await preparerReactivation(page, () => 'Panne A');
-	await reactiver.click();
+	await ouvrirReglagesFacturation(page);
+	await erreurDeFormat(page, 'format', '{ABC}');
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
-	// Même erreur : la réactivation est tentée une seconde fois (le compte reste archivé, le bouton reste).
-	const secondeTentative = page.waitForResponse(
-		(r) => /\/reactivate$/.test(r.url()) && r.status() === 500
-	);
-	await reactiver.click();
-	await secondeTentative; // la seconde erreur est bien arrivée avant de compter
-	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
+	// Même erreur, sans clic de bouton : le toast existant n'est pas dupliqué.
+	await erreurDeFormat(page, 'format', '{ABC}');
 	await page.mouse.move(0, 0);
-	// Attente fixe voulue : absence d'événement (le toast ne disparaît pas seul).
+	// Attente fixe voulue : absence d'événement (le toast ne disparaît pas seul, et le second ne s'ajoute pas).
 	await page.waitForTimeout(9000);
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 });
 
 test('5. deux erreurs différentes s’empilent', async ({ page }) => {
 	await login(page);
-	let texte = 'Panne A';
-	const reactiver = await preparerReactivation(page, () => texte);
-	await reactiver.click();
+	await ouvrirReglagesFacturation(page);
+	await erreurDeFormat(page, 'format', '{ABC}');
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
-	texte = 'Panne B';
-	await reactiver.click();
+	// Le format de numérotation devient valide ; c'est celui des avoirs qui est refusé (autre message).
+	await page.locator('#format').fill('FA-{YEAR}-{SEQ}');
+	await erreurDeFormat(page, 'credit-note-format', '{XYZ}');
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(2);
 	await page.mouse.move(0, 0);
 	await attendreEntree(page, page.locator(TOAST_ERREUR).first());

@@ -218,7 +218,7 @@ describe('écritures — erreur de chargement (105-3, #2119)', () => {
 		expect(tid('journal-entries-load-error')).toBeNull();
 	});
 
-	it('AC10 : juste après le rendu, avant tout await, la liste n’est pas déclarée vide', () => {
+	it('précaution, non probant (M10 survit : état initial non observable aux écritures) : juste après le rendu, la liste n’est pas déclarée vide', () => {
 		fetchEntriesMock.mockReturnValue(new Promise(() => {}));
 		render(Page);
 		expect(texte(VIDE)).toBe(false);
