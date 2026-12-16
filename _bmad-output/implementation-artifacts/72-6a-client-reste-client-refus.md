@@ -1,6 +1,6 @@
 # Story 72-6a-client-reste-client-refus : le rôle client ne se retire pas
 
-Status: review
+Status: done
 
 <!-- Fiche née du découpage de la 72-6 le 2026-12-14 (décision de Guy, après le recyclage de la validation P3). Elle porte
 D1 à D10 de la fiche d'origine `72-6-client-reste-client.md` (gardée pour l'historique : validations P1 à P3, rapports
@@ -575,6 +575,7 @@ numéro se retrouve dans une seule fiche. Ce tableau est la table complète des 
 
 ## Change Log
 
+- 2026-12-16 — **Gate complet vert, story close.** Run idefix `20261216-010613` sur 7902ce4f1 : gate-ci 7638 passés, 0 échec ; front vert ; E2E 692 passés, 23 ignorés, 7 échecs, exactement les sept de la KF-029 (`mode-expert:26,:41`, `onboarding-path-b:65,:92`, `onboarding:57,:77,:150`) ; `contact-client-reste-client.spec.ts` passe. Statut `done` ; fusion dans `epic/72-comptes-clients`.
 - 2026-12-15 — **Revue de code P3 (Sonnet, complète, la remédiation touchant deux modules) : 0/0/0/4.** Rapport `kesh-gate-logs/s72-6a/revue-P3.md`. P3-2 (fiche périmée : M13 et Dev Agent Record citaient `contact_response_counted`) corrigé par annotation datée, texte seul, vérifié par grep. P3-1 (bloc de décompte répété dans create/update/archive : une aide async dans la route violerait la garde des six `async fn`), P3-3 (une requête de plus côté MCP, sur le pool de lecture, JSON inchangé) et P3-4 (forme `Json({ let n = … })`, cosmétique) : sans changement, consignés ; aucun ne touche les comptes ni les données, et une retouche du code rouvrirait une passe. **Revue terminée** : P1 Opus 0/0/0/6, P2 Haiku ciblée 0/0/0/3, P3 Sonnet complète 0/0/0/4. Reste : gate complet sur 34b39b6d4 et suivants.
 - 2026-12-15 — **Gate complet rouge, deux défauts nés de la story, corrigés.** (1) `services_motif` (AC10 i-ii, AC12 iii, AC13 ix) : l'aide `contact_response_counted` lisait `state.pool` et `list_contacts` / `get_contact`, handlers migrés, lisaient le pool pour le décompte (7 `async fn` au lieu de 6). Correction du code, sans toucher aux gardes ni à l'inventaire : le décompte passe par le service (`carnet::lister` rend `nb_factures`, une requête groupée ; `carnet::detail` rend `nb_factures`), l'aide est supprimée, et les trois mutants (create/update/archive, déjà inventoriés sur `state.pool`) lisent le décompte en ligne. (2) `e2e-selecteurs-traduits` : les 4 sites « Annuler » / « Enregistrer » de `contact-client-reste-client.spec.ts` visent `contact-form-cancel` (ajouté au bouton) et `contact-form-submit` (existant) ; rien ajouté à `DETTE_CONNUE`. Gate ciblé vert (fmt, clippy, `services_motif`, `services_rollout`, `contacts_client_reste_client_e2e`, `e2e-selecteurs-traduits`, `npm run check`, `lint-i18n-ownership`) ; gate complet à relancer.
 - 2026-12-15 — **Revue de code P1 (Opus) : 0/0/0/6, LOW corrigés en un lot.** Rapport `kesh-gate-logs/s72-6a/revue-P1.md`.
