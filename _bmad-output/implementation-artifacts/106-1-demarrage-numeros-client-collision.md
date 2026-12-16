@@ -1,6 +1,6 @@
 # Story 106-1 : Kesh démarre malgré des numéros de client fautifs, et les signale à l'administrateur
 
-Status: ready-for-dev
+Status: done
 
 *Fiche rédigée le 2026-12-16 (Sonnet 5.5), remédiée le même jour après la validation P1, puis remaniée selon les décisions de Guy du 2026-12-16 (boucle de validation neuve), branche `epic/106-corrections-bugs` (partie de `origin/main` à `9d8340f3d`). Issue **#2049** (bug, P2, milestone v0.27.0) ; la story traite aussi l'issue **#2133** (bug, **P1**, ouverte le 2026-12-16 : « Restauration : un contact archivé dont le numéro de client normalisé dépasse 50 caractères fait refuser toute sauvegarde »), que la décision Q1 ci-dessous résout. Une story, deux issues du même code (`backfill.rs:199-206`). **Sans migration.** Les numéros de ligne ci-dessous sont lus dans ce worktree.*
 
@@ -138,3 +138,41 @@ Kesh **démarre** désormais même quand des numéros de client se heurtent ou s
 - 2026-12-16 : **Validation B2-P4 (Opus) : 0/0/2/6.** Remédiation par un agent (Opus 5.5), chaque prémisse relue au code (`tests/common/binaire.rs` et ses trois inclusions, `arret_propre.rs:165-179` (stdout et stderr du processus enfant dans `sortie.log`), `capture_trace.rs`, `facturation.tex:440-466`, `77-24-inventaire-regles.md`). **MEDIUM-1 vraie** : règle (c) : foyer `sauvegarde-et-restauration.tex:911`, la phrase de S7 et la fin de D69 sortent, renvoi sans marqueur ; règle (b) : foyer l'item de `facturation.tex` (chapitre « Facturation », « Le numéro de client »), S7 y renvoie sans marqueur (D70 devient une ligne de renvoi) ; marqueurs de S7 ramenés à `R770`-`R777` (huit), `R775` à `R777` renumérotés ; décomptes de l'inventaire recomptés au fichier : 73 D, 15 M, 88, 18 omises (inchangés). **MEDIUM-2 vraie** : `capture_trace.rs` est un abonné par fil du processus de test ; le `warn!` est émis par `main.rs`, **AC11 fusionné dans AC15** (journal du binaire, capture par fichier comme `arret_propre.rs`), **renumérotation** : ancien AC12 à AC15 = AC11 à AC14 (AC, M, tâches, inventaire alignés ; les entrées passées du Change Log gardent l'ancienne numérotation). **LOW-1 vraie** (inventaire marqué écrit à la validation, à relire à la livraison, tâche 7), **LOW-2 vraie** (module voisin `binaire_serveur.rs`, `arret_propre.rs` nommé ; **à reporter par l'orchestrateur au fichier d'epic `:71`**), **LOW-3 vraie** (`RapportDemarrage` = `ToleranceOutcome`, `est_vide`, `info!` conservé), **LOW-4 vraie** (`:445-465`), **LOW-5 vraie** (question posée à Guy, fiche ; **fichier d'epic `:113` à aligner par l'orchestrateur**), **LOW-6 vraie** (phrase retirée de S7). **Faux positifs : aucun.** Contenu neuf à relire : AC14 fusionné, renvois des règles (b) et (c), module `binaire_serveur.rs`.
 - 2026-12-16 : **Validation B2-P5 ciblée (Haiku), sur `55f1903d4` : 0/0/1/2.** Correction par l'orchestrateur, texte seul, vérifiée par grep. **M-1 vraie** : `sauvegarde-et-restauration.tex:911` dit encore « … est refusée » et `facturation.tex` ne porte pas l'item « dépasse 50 » (`grep -cF` = 0) ; les deux foyers sont à écrire à la tâche 4, qui est **bloquante avant la relecture de la section S7** ; D69 et D70 de l'inventaire le disent désormais (« qui la possédera », « foyer à écrire ») ; l'entrée B2-P4 ci-dessus, qui nomme `:911` comme foyer, se lit ainsi (annotation, sans réécriture). **L-1** : la ligne S7 du tableau des marqueurs porte « prévus, non posés ». **L-2** : la phrase de priorité sur le fichier d'epic est mise à jour (`71d12222c`).
 - 2026-12-16 : **Validation B2-P6 ciblée (Sonnet), sur `ef08da6e3` : 0/0/0/1.** LOW-1 (texte seul) corrigé par l'orchestrateur, vérifié par grep : la tâche 4 se déclare bloquante avant S7 et la tâche 6 contrôle l'existence des deux foyers. **Boucle B2 terminée** (passe sans finding au-dessus de LOW ; LOW de texte corrigé sans passe de plus). Tendance B2 : P1 Sonnet 0/0/1/7 → P2 Opus 0/0/3/6 → P3 Sonnet 0/0/3/9 → P4 Opus 0/0/2/6 → P5 Haiku (ciblée) 0/0/1/2 → P6 Sonnet (ciblée) 0/0/0/1. **Status : ready-for-dev.**
+- 2026-12-16 : **Revue P1 (Opus) : 0/0/0/6 ; LOW corrigés en un lot.** LOW-1 vraie : le manuel et D70 citent le message de l'écran (`contact-error-client-number-duplicate`). LOW-2 vraie : R773 distingue collision (unicité) et numéro trop long (50 caractères). LOW-3 vraie : R778 sort de la plage de S7 ; renuméroté `R518` (suite du chapitre, libre partout), D70 aligné. LOW-4 vraie : `post_restore.rs:573` et `backfill.rs:6-7` nomment la variante tolérante du démarrage. LOW-5 : angle mort écrit (Écarts à la fiche), sans code. LOW-6 vraie : le test d'AC4 exige le code MariaDB 1062. Faux positifs : aucun.
+- 2026-12-16 — Gate complet sur le serveur d'exécution, tête 6f3d9efa8 (run `20261216-185059`) : gate-ci 7708 passés / 0 échoué ; E2E 696 passés, 23 ignorés, 7 échecs, exactement les sept de la KF-029. Story `done`.
+
+## Dev Agent Record
+
+### Étape 0 (2026-12-16)
+
+`git fetch` puis fusion de `origin/epic/106-corrections-bugs` : déjà à jour (tête de l'epic = `069fd557c`, celle de la branche). Prémisses relues dans l'arbre : `backfill.rs` (longueur comptée avant `if !active`, écriture de toutes les lignes, `is_empty` privé), `main.rs` bloc 4-bis (`exit(1)` sur `Err`), `admin.rs:557` (`backfill_client_number_canonical(&mut tx)` mappé en `ImportClientNumberCollision`) : conformes à la fiche. Rien n'a bougé.
+
+### Ce qui a tourné
+
+- `kesh-db`, gate ciblé `binary(client_number_canonical_backfill)` : 15 tests verts (rouge d'abord par compilation : `scan_client_numbers` et `reconcile_client_numbers_tolerant` n'existaient pas).
+- `kesh-api`, gate ciblé : `binary(client_number_issues_e2e)` (8), `admin_full_import_e2e` (dont le test neuf `full_import_accepts_an_archived_overlong_client_number`, et `full_import_refuses_client_number_collision_400` inchangé, vert), `demarrage_binaire_numeros_client` (AC14, binaire réel), `arret_propre` (factorisé vers `tests/common/binaire_serveur.rs`), `admin_pat_denied_e2e` (compteurs 61, (16, 45) et 14 HEAD discriminants), `services_motif`, `services_rollout`, `audit_route_registry`, `textes_coherents`, `kesh-i18n` : verts. `cargo fmt` et `clippy --workspace --all-targets -D warnings` verts.
+- Frontend : `npm run check` (0 erreur), `lint-i18n-ownership`, `npm run test:unit` complet (431 fichiers, 7563 tests) verts ; `sitesTotal` 4327 -> 4340 (recompté par la garde).
+- Manuel : `langage-clair.py structure`, `mesure`, `glossaire` sur `depannage.tex` : 0 erreur, 0 phrase au-dessus du seuil, 0 terme à éviter ; `admin-manual` et `user-manual` compilés (PDF restaurés, non commités), aucun renvoi `??`.
+- Gate complet et E2E complet : **non lancés** (à l'orchestrateur).
+
+### Mutations jouées (chacune rougit, puis restaurée)
+
+M1, M2, M5, M9, M13, M18, M19, M21, M22 (voir le compte rendu de l'agent) ; M3, M4, M6, M7, M8, M10, M11, M12, M14 à M17, M20 : couvertes par les tests, **non rejouées** une à une.
+
+### Écarts à la fiche
+
+- Compteur « N fiches » : **deux clés** (`...-banner-one` / `...-banner-other`) choisies par le Svelte, et non un sélecteur de pluriel Fluent : le serveur sert les messages sans arguments (`i18nMsg` remplace `{ $x }`), un sélecteur ne se résoudrait pas côté navigateur.
+- Erreur de lecture de la page : `<p class="text-destructive">` (pas de `Notice` dans cette branche ; à passer à `Notice tone="erreur"` à l'intégration de l'Epic 101).
+- AC5 « refusé à une clé d'API » : tenu par `admin_pat_denied_e2e` (couple de la route), non par un test propre.
+- Marqueur de l'item de `facturation.tex` : `R518` (suite du chapitre : R468 y est le dernier, R517 le plus haut des branches `epic/…` lues, libre au `grep` partout ; ni plage de S7, ni `R14xx` de la 77-19b). Angle mort assumé : la page de liste rend le numéro brut, sans rendre visibles les caractères invisibles ; deux lignes peuvent sembler identiques (cas rare, sans effet sur les comptes ni les données, décision de Guy du 2026-12-04), et le geste de correction reste possible.
+- `Display` de `ClientNumberBackfillRefusal` reformulé (« numéros de client à corriger … ») ; `RapportDemarrage` est un newtype sur `ToleranceOutcome`.
+- La page de liste porte un seul `Table.Root` sans pagination (écrit, cas rare).
+
+### Captures (recette visuelle)
+
+`/home/gcorbaz/devel/kesh-gate-logs/s106-1/avant-apres.html` : base saine, bandeau, page de liste, renvoi, erreur, chargement, liste vide, Comptable sans bandeau, Comptable renvoyé à `/contacts` (base jetable `kesh_106_1_demo`).
+
+### Fichiers
+
+`crates/kesh-db/src/backfill.rs`, `crates/kesh-api/src/{demarrage.rs,main.rs,lib.rs,routes/client_number_issues.rs,routes/mod.rs}`, tests (`client_number_canonical_backfill.rs`, `client_number_issues_e2e.rs`, `demarrage_binaire_numeros_client.rs`, `admin_full_import_e2e.rs`, `admin_pat_denied_e2e.rs`, `arret_propre.rs`, `common/binaire_serveur.rs`, `test_schema_guard.rs`), quatre `messages.ftl`, frontend (`features/contacts/` bandeau, API, état, tests ; `routes/(app)/admin/client-number-issues/` ; `+layout.svelte` ; `i18n-keys.test.ts`), manuel (`depannage.tex` S7, `sauvegarde-et-restauration.tex`, `facturation.tex`), `docs/api-external.md`, `77-24-inventaire-regles.md`.
+- 2026-12-16 : **Revue P2 ciblée (Haiku), sur `0bf9f0a0e..f62a7a216` : 0/0/0/1.** LOW-A (texte) corrigé par l'orchestrateur : annotation datée au paragraphe « Mise à jour du 2026-12-16 » de `77-24-inventaire-regles.md` (R778 devenu R518). **Revue terminée** : P1 Opus 0/0/0/6 → P2 Haiku (ciblée) 0/0/0/1. Gate complet et E2E complet sur idefix à suivre.

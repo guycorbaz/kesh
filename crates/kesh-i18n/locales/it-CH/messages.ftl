@@ -5016,3 +5016,15 @@ bank-accounts-labels-kind-colon = Tipo di conto:
 reports-total-debit-colon = Totale dare:
 reports-total-credit-colon = Totale avere:
 reports-grand-total-colon = Totale generale:
+# Story 106-1 (#2049) — numéros de client à corriger : bandeau de l'Administrateur et page de liste.
+contacts-client-number-issues-banner-one = { $count } scheda cliente ha un numero da correggere. Finché non è corretta, i backup dell'installazione non potranno essere ripristinati.
+contacts-client-number-issues-banner-other = { $count } schede cliente hanno un numero da correggere. Finché non sono corrette, i backup dell'installazione non potranno essere ripristinati.
+contacts-client-number-issues-banner-link = Vedi le schede
+contacts-client-number-issues-title = Numeri cliente da correggere
+contacts-client-number-issues-description = Cambiate il numero della scheda nella rubrica, oppure archiviatela.
+contacts-client-number-issues-col-number = Numero cliente
+contacts-client-number-issues-col-reason = Motivo
+contacts-client-number-issues-reason-collision = In collisione con: { $others }
+contacts-client-number-issues-reason-overlong = Troppo lungo: { $chars } caratteri dopo la normalizzazione (al massimo 50)
+contacts-client-number-issues-empty = Nessun numero cliente da correggere.
+contacts-client-number-issues-error = Non è stato possibile leggere i numeri cliente da correggere.

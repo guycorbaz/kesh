@@ -458,6 +458,7 @@ Dans la fiche du contact, saisissez le \emph{Numéro de client}, puis enregistre
     \item Le champ est facultatif~; vide, il n'imprime aucune ligne. Il compte 50 caractères au plus. % R132 % R133
     \item Il s'imprime sur les factures et avoirs du contact dont le PDF n'est pas figé. % R134
     \item Il est unique parmi les contacts actifs~: Kesh refuse un numéro pris. % R135
+    \item Sur une fiche déjà en collision avec une autre, ou dont la forme normalisée dépasse 50 caractères, la modifier peut être refusé (« Un contact avec ce numéro de client existe déjà », ou un refus de longueur)~: changer son numéro la corrige. L'administrateur voit ces fiches dans un bandeau (manuel d'administration, chapitre « Dépannage », « Numéros de client à corriger »). % R518
     \item Ni la casse, ni la composition d'un accent ne distinguent deux numéros (\texttt{CLI-1} = \texttt{cli-1}). Kesh ignore les caractères invisibles d'un copier-coller. % R136 % R137
     \item Un accent distingue~: \texttt{CLI-É1} et \texttt{CLI-E1} diffèrent. % R138
     \item Kesh garde, affiche et imprime ce que vous avez tapé, sans les blancs de début et de fin. % R139

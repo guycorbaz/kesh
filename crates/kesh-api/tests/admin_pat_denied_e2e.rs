@@ -43,9 +43,9 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **60 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **61 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
-/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la 89-1, 59 avant la 96-6), un par couple
+/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la 89-1, 59 avant la 96-6, 60 avant la 106-1), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -108,6 +108,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("GET", "/api/v1/admin/backup-schedule"),
     ("PUT", "/api/v1/admin/backup-schedule"),
     ("POST", "/api/v1/admin/backup-schedule/run"),
+    // Story 106-1 (#2049) — les numéros de client à corriger (lecture).
+    ("GET", "/api/v1/admin/client-number-issues"),
     // Story v0172-session (0.17.3, CR #891) — la durée d'inactivité de la session.
     ("GET", "/api/v1/admin/session-settings"),
     ("PUT", "/api/v1/admin/session-settings"),
@@ -810,7 +812,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 60 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 61 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -906,7 +908,9 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // par le gate de portée.
         // (15, 44) → (15, 45) : Story 96-6 (refs #1959) — le `PUT` du numéro IDE de la
         // société est arrêté par le gate de portée.
-        (15, 45),
+        // (15, 45) → (16, 45) : Story 106-1 (refs #2049) — le `GET` des numéros de
+        // client à corriger atteint la couche.
+        (16, 45),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }
@@ -960,9 +964,10 @@ async fn head_couples_are_denied_too(pool: MySqlPool) {
     // Story 32-8b (refs #723) — les deux `GET` des envois (liste, détail).
     // 10 → 12 : Story 32-10a-iii (refs #723) — les deux `GET` des prompts
     // (liste, détail). 12 → 13 : Story v0172-session (refs #891) — le `GET` du
-    // réglage de la durée d'inactivité, sans garde dans son handler.
+    // réglage de la durée d'inactivité, sans garde dans son handler. 13 → 14 :
+    // Story 106-1 (refs #2049) — le `GET` des numéros de client à corriger.
     assert_eq!(
-        discriminating, 13,
+        discriminating, 14,
         "le nombre de couples HEAD discriminants a changé : un chemin dont le \
          handler rend déjà 403 par lui-même doit figurer dans GUARDED_BY_HANDLER"
     );

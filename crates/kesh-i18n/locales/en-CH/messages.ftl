@@ -5021,3 +5021,15 @@ bank-accounts-labels-kind-colon = Account type:
 reports-total-debit-colon = Total Debit:
 reports-total-credit-colon = Total Credit:
 reports-grand-total-colon = Grand Total:
+# Story 106-1 (#2049) — numéros de client à corriger : bandeau de l'Administrateur et page de liste.
+contacts-client-number-issues-banner-one = { $count } customer record has a number to correct. Until it is corrected, the installation's backups cannot be restored.
+contacts-client-number-issues-banner-other = { $count } customer records have a number to correct. Until they are corrected, the installation's backups cannot be restored.
+contacts-client-number-issues-banner-link = View the records
+contacts-client-number-issues-title = Customer numbers to correct
+contacts-client-number-issues-description = Change the record's number in the address book, or archive the record.
+contacts-client-number-issues-col-number = Customer number
+contacts-client-number-issues-col-reason = Reason
+contacts-client-number-issues-reason-collision = Collides with: { $others }
+contacts-client-number-issues-reason-overlong = Too long: { $chars } characters once normalised (50 at most)
+contacts-client-number-issues-empty = No customer number to correct.
+contacts-client-number-issues-error = The customer numbers to correct could not be read.
