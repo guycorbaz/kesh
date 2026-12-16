@@ -1,6 +1,6 @@
 # Story 72-6b-validation-pose-role-client : valider une facture pose le rôle client
 
-Status: review
+Status: done
 
 <!-- Fiche née du découpage de la 72-6 le 2026-12-14 (décision de Guy, après le recyclage de la validation P3). Elle porte
 D11 et la variante A de la fiche d'origine `72-6-client-reste-client.md` (gardée pour l'historique : validations P1 à P3,
@@ -625,3 +625,4 @@ Claude Sonnet 5.5 (développement du 2026-12-16).
 ### File List
 
 `crates/kesh-db/src/repositories/{contacts,invoices}.rs` ; `crates/kesh-db/tests/{contact_valide_pose_role,contact_client_reste_client}.rs` ; `crates/kesh-api/src/routes/invoices.rs` ; `crates/kesh-api/tests/{audit_acteur_garde,contacts_client_reste_client_e2e}.rs` ; `crates/kesh-i18n/locales/*/messages.ftl` ; `frontend/src/lib/features/invoices/invoices.types.ts` ; `frontend/src/routes/(app)/invoices/[id]/{+page.svelte,invoice-validate-page.test.ts}` ; `frontend/src/lib/shared/i18n-keys.test.ts` ; `frontend/tests/e2e/{facture-validation-pose-client,contact-client-reste-client}.spec.ts` ; `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{carnet-d-adresses,facturation}.tex` ; `sprint-status.yaml`.
+- 2026-12-16 : **Close (done).** Gate complet rejoué sur idefix, run `20261216-122814` sur `2367695d1` : gate-ci 7651 passés / 0 échoué (dont `customer_account_e2e::ac11_contact_404_et_200`, corrigé à `3da16bf28`), front vert, E2E 692 passés, 23 sautés, 8 échecs : les sept de la KF-029 plus `fx-entries.spec.ts:457` (délai dépassé sur le bouton d'enregistrement). Ce huitième est classé pollution, preuve à l'appui : le run précédent sur `3aa4e22ac`, au même code de production (seul `customer_account_e2e.rs` diffère, 8 lignes de test Rust), l'avait vert ; il rougit aussi dans 10 autres runs d'idefix sur 273, d'autres branches.
