@@ -1,10 +1,12 @@
 # Story 106-6 : un champ de date refusé s'affiche en clair, non « Erreur serveur (422) »
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-16 (Sonnet 5.5), branche `epic/106-corrections-bugs`, après la clôture de la 106-4 et la fiche de la 106-5 (mêmes pages). Issue **#950** (bug, P3, milestone v0.27.0). Toutes les lignes citées sont lues dans ce worktree le 2026-12-16.*
 
-## Question ouverte pour Guy (recommandation de la fiche, rien n'est tranché)
+## Question pour Guy — tranchée le 2026-12-16
+
+**Décision de Guy du 2026-12-16** (« j'accepte ») : Q2 — le serveur reste hors de cette story ; la correction du serveur est suivie par l'issue #2156 (milestone « Plus tard »).
 
 *La Q1 des bornes est retirée (validation P1) : les champs suivent la règle déjà en vigueur, an 1000 à 9999 (D3).*
 
@@ -95,3 +97,4 @@ Pas de base ni de migration. Gate ciblé : `npm run test:unit` des trois fichier
 - 2026-12-16 — Validation P2 (Sonnet) : 0/0/1/8 ; corrections. M-1 : ligne `sprint-status.yaml` réécrite (Q2 seule à Guy, plus de 1900). Fait établi écrit (les deux écrans n'émettent plus le 422, le message vaut pour les autres `Json` natifs). LOW : AC4/M2 avec 413 et 400, grep `Erreur serveur (4` (angle mort `AdminRestorePanel.svelte:208`), DRY des constantes (`estDateStockable`, `premier-exercice.ts`, `audit-log`), fixture `CATALOGUE_DE`, bornes écrites une fois au manuel avec étiquette `sec:faq-valeur-refusee`, Q2 étendue à `api-external.md:446,737`, `dates_recues_garde.rs`, notes de version, numéros de ligne recalés. Q2 reste à Guy.
 - 2026-12-16 — Validation P3 ciblée (Haiku) : 0/0/4/6 (F1 recyclage, variante simple : T5 réduite aux deux pages) ; corrections. F1 : `audit-log` et `premier-exercice` retirés de T5 (littéraux laissés, angle mort assumé sans issue), périmètre à quatre modules ; F2 : « Fait établi » séparé en aujourd'hui / après la story ; F3 : inventaire à 106 sites (103 + 3 `Option<Json<…>>`), « 104 autres » ; F4 : `api-external.md:662` ; F5 à F10 corrigés (import neuf supprimé avec T5, grep de T8, ellipse de la citation `:119`, chemin et lignes 6-7 de `dates_recues.rs`, un seul nom `statusMessage`, « une seule fois dans le manuel utilisateur »).
 - 2026-12-16 : **Validation P4 ciblée (Sonnet) sur 176d83a2f : 0/0/0/2**, LOW de texte corrigés par l'orchestrateur, vérifiés par grep (`dates_recues.rs:7-9` et `:9` ; « 103 autres », les trois handlers des deux routes nommés). **Validation terminée** : P1 Opus 0/1/2/6, P2 Sonnet 0/0/1/8, P3 Haiku ciblée 0/0/4/6 (F1 recyclage, variante simple), P4 Sonnet ciblée 0/0/0/2. Q1 retirée (règle existante an 1000-9999) ; Q2 (serveur en 400 JSON) à Guy : `ready-for-dev` à sa réponse.
+- 2026-12-16 : **Décision de Guy** (« j'accepte ») : Q2 — serveur hors de la story, issue #2156 ouverte. Statut `ready-for-dev`.
