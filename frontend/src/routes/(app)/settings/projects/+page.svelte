@@ -426,7 +426,7 @@
 		</div>
 		{#if editConflict?.reloadFailed}
 			<p class="text-sm text-destructive" role="alert" data-testid="project-conflict-reload-failed">
-				{i18nMsg('projects-conflict-reload-failed', 'Conflit de version et relecture impossible — rechargez la page.')}
+				{i18nMsg('projects-conflict-reload-failed', 'Conflit de version et relecture impossible — réessayez d’enregistrer ; si cela persiste, rechargez la page.')}
 			</p>
 		{/if}
 		{#if formError}

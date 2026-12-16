@@ -258,6 +258,30 @@ describe('comptes analytiques — conflit de version (Story 106-5, #1369)', () =
 		}
 	});
 
+	it('AC6 bis — relecture impossible, puis second clic : la relecture repart, l’avis du conflit s’affiche, puis l’enregistrement aboutit', async () => {
+		const r = await openEdit([ROOT, CHILD]);
+		await setName(r, 'Mien');
+		updateMock.mockRejectedValueOnce(LOCK);
+		getMock.mockRejectedValueOnce({ code: 'INTERNAL', status: 500, message: 'Panne' });
+		await save(r);
+		await r.findByTestId('project-conflict-reload-failed');
+		// Second clic : l'ancienne version repart (409 sûr), la relecture réussit cette fois.
+		updateMock.mockRejectedValueOnce(LOCK);
+		getMock.mockResolvedValueOnce(P({ name: 'Serveur', version: 2 }));
+		listMock.mockResolvedValueOnce([P({ name: 'Serveur', version: 2 }), CHILD]);
+		await save(r);
+		await r.findByTestId('project-conflict-notice');
+		expect(r.queryByTestId('project-conflict-reload-failed')).toBeNull();
+		expect(updateMock).toHaveBeenCalledTimes(2);
+		expect(updateMock.mock.calls[1][1]).toMatchObject({ version: 1 });
+		// Troisième clic : la version relue part, l'enregistrement passe.
+		updateMock.mockResolvedValueOnce(P({ name: 'Mien', version: 3 }));
+		listMock.mockResolvedValueOnce([P({ name: 'Mien', version: 3 }), CHILD]);
+		await save(r);
+		await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(3));
+		expect(updateMock.mock.calls[2][1]).toMatchObject({ version: 2, name: 'Mien' });
+	});
+
 	it('D6 — la liste ne se relit pas pendant le conflit : l’ancienne reste, aucune erreur de chargement, l’avis s’affiche', async () => {
 		const r = await openEdit([ROOT, CHILD]);
 		await setName(r, 'Mien');
