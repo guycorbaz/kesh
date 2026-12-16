@@ -295,6 +295,8 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`archive_contact` (lib.rs:620)"),
     ("crates/kesh-db/src/repositories/contacts.rs", "create", User, 1, AConvertir,
         "`create_contact` (lib.rs:613)"),
+    ("crates/kesh-db/src/repositories/contacts.rs", "ensure_client_in_tx", User, 1, AConvertir,
+        "`validate_invoice_handler` (lib.rs:888-889) par `invoices::validate_invoice` ; conversion vers la clé : #431"),
     ("crates/kesh-db/src/repositories/contacts.rs", "update", User, 1, AConvertir,
         "`update_contact` (lib.rs:616)"),
     ("crates/kesh-db/src/repositories/credit_notes.rs", "create_credit_note", User, 2, AConvertir,

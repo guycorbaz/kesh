@@ -4992,3 +4992,6 @@ reports-grand-total-colon = Totale generale:
 error-contact-client-has-invoices = Questo contatto ha fatture emesse: resta cliente.
 contact-form-is-client-locked-hint-one = Questo contatto ha 1 fattura emessa: resta cliente.
 contact-form-is-client-locked-hint = Questo contatto ha { $count } fatture emesse: resta cliente.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = Il contatto di questa fattura non era cliente: Kesh ha spuntato la sua casella « Cliente ».

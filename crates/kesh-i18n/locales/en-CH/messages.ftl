@@ -4997,3 +4997,6 @@ reports-grand-total-colon = Grand Total:
 error-contact-client-has-invoices = This contact has issued invoices: it stays a client.
 contact-form-is-client-locked-hint-one = This contact has 1 issued invoice: it stays a client.
 contact-form-is-client-locked-hint = This contact has { $count } issued invoices: it stays a client.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = The contact on this invoice was not a client: Kesh ticked its “Client” box.

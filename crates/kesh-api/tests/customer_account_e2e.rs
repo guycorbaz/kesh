@@ -1288,6 +1288,14 @@ async fn ac11_contact_404_et_200(pool: MySqlPool) {
     let de_b = contact(&pool, &b, "Dupont SA", true).await;
     let non_client = contact(&pool, &s, "Fournisseur SA", false).await;
     facture(&pool, &s, non_client, t(-10), Some(t(5)), dec!(90)).await;
+    // Depuis la 72-6b, valider une facture pose le rôle client (#2083) : un « non client »
+    // porteur de factures vient des données d'avant cette règle (base ancienne, ou sauvegarde
+    // ancienne restaurée). On le reconstitue ainsi, pour garder le cas de l'AC 11.
+    sqlx::query("UPDATE contacts SET is_client = FALSE WHERE id = ?")
+        .bind(non_client)
+        .execute(&pool)
+        .await
+        .unwrap();
     let archive = contact(&pool, &s, "Ancien SA", true).await;
     facture(&pool, &s, archive, t(-10), Some(t(5)), dec!(45)).await;
     sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")

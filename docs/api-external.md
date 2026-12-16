@@ -771,12 +771,22 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 
 *(Depuis la v0.20.0, [#1364](https://github.com/guycorbaz/kesh/issues/1364).)* Le PDF d'une facture tient sur une page A4 : **huit lignes imprimées au plus, moins avec un récapitulatif — TVA ou arrondi aux 5 centimes** (une ligne chiffrée s'imprime sur une ligne, un commentaire sur autant de lignes que son texte en demande) ; Kesh le vérifie à la validation : **`POST /api/v1/invoices/{id}/validate`** d'un brouillon dont les lignes ne tiendraient pas rend **`400 INVOICE_LINES_DO_NOT_FIT_PDF`**, avant tout le reste, et **rien n'est écrit** — la facture reste un brouillon modifiable, sans numéro neuf ni écriture, à la même version, et aucun numéro n'est consommé ; une facture dévalidée qui se revalide y passe de même. Le `message`, localisé et destiné à l'utilisateur, dit les lignes demandées et offertes, et ce qu'il faut faire (retirer des lignes, raccourcir les commentaires, répartir les lignes sur deux factures) ; aucun `details`. Le **rappel** d'une facture qui remplit juste sa page peut, lui, être refusé faute de place (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`) : la sortie est d'annuler la facture par un avoir et de la refaire sur deux factures. ⚠️ **Changement de contrat** *(depuis la v0.20.0)* : une facture que la v0.19.1 validait — puis refusait au premier `GET /invoices/{id}/pdf` — est désormais refusée à la validation.
 
+### Valider une facture — le contact devient client
+
+> ⚠️ **Changement de comportement** *(depuis la v0.27.1)* : **`POST /api/v1/invoices/{id}/validate`** coche la case « Client » (`isClient`) du contact de la facture quand il ne l'avait pas, dans la même transaction que la validation, avec une ligne `contact.updated` au journal d'audit (détails `cause: "invoice.validated"` et `invoiceId`). Le rôle n'est jamais retiré, ni par la dévalidation, ni par la suppression d'un brouillon, ni par un avoir.
+>
+> **La pose incrémente la `version` du contact** : une intégration qui garde cette `version` reçoit `409 OPTIMISTIC_LOCK_CONFLICT` à son prochain `PUT`. Relisez le contact après une validation qui rend `contactMarkedClient: true`.
+>
+> **Effet croisé** : après la pose, le contact a une facture émise ; un `PUT` qui envoie `isClient: false`, ou qui omet le champ (#2106), est alors refusé en `409 CONTACT_CLIENT_HAS_INVOICES` (voir l'avertissement sur ce code plus haut). Une intégration qui tient ses fournisseurs par `PUT` sans `isClient` échoue donc après leur première facture de vente.
+
+La réponse de la validation porte un champ **`contactMarkedClient`** (booléen) : `true` si la validation vient de cocher la case, `false` si le contact était déjà client. Il n'existe **que** dans cette réponse : ni `GET`, ni `PUT`, ni `POST /invoices`, ni la dévalidation, ni les règlements ne le portent. Une clé `read-write` obtient la même pose et la même réponse ; la ligne d'audit est attribuée à l'utilisateur créateur de la clé, comme `invoice.validated` (conversion vers la clé : #431). Les contacts existants ne sont pas corrigés d'office : ils reçoivent le rôle à la validation de leur prochaine facture. Aucune migration.
+
 ### Dévalider une facture — `POST /api/v1/invoices/{id}/unvalidate`
 
 **Ouverte aux clés API** en écriture, comme la validation (`POST /invoices/{id}/validate`).
 Elle repasse une facture validée en **brouillon**, **conserve son numéro** et supprime son écriture comptable. Deux sorties ensuite : supprimer le brouillon, ou le corriger et le revalider — la revalidation **reprend le même numéro**, sans consommer de nouveau.
 
-Corps : `{ "version": n }` — le verrou optimiste. Réponse : la facture, même forme que la validation.
+Corps : `{ "version": n }` — le verrou optimiste. Réponse : la facture, même forme que la validation, **sans** le champ `contactMarkedClient` (propre à la validation) ; la dévalidation ne retire jamais le rôle « client ».
 
 | Refus | Code | Statut |
 |---|---|---|

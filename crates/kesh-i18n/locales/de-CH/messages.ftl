@@ -4991,3 +4991,6 @@ reports-grand-total-colon = Gesamttotal:
 error-contact-client-has-invoices = Dieser Kontakt hat ausgestellte Rechnungen: Er bleibt Kunde.
 contact-form-is-client-locked-hint-one = Dieser Kontakt hat 1 ausgestellte Rechnung: Er bleibt Kunde.
 contact-form-is-client-locked-hint = Dieser Kontakt hat { $count } ausgestellte Rechnungen: Er bleibt Kunde.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = Der Kontakt dieser Rechnung war kein Kunde: Kesh hat sein Kästchen « Kunde » angekreuzt.

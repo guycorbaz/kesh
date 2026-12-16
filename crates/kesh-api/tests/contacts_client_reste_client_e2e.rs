@@ -420,3 +420,112 @@ async fn ac9_api_externe(pool: MySqlPool) {
         .await;
     assert_eq!(st, 403);
 }
+
+// ---------------------------------------------------------------------------
+// Story 72-6b (#2083) — valider une facture pose le rôle « client » (AC 4).
+// ---------------------------------------------------------------------------
+
+/// AC 4 — la validation d'une facture d'un contact non client : `200`,
+/// `contactMarkedClient: true`, le contact devient client (`clientInvoiceCount`
+/// 1), et sa décoche est refusée (chaîne complète avec la 72-6a). (M9.)
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac4_validation_pose_le_role_et_le_dit(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = contact(&pool, &s, "Fournisseur SA", false).await;
+    let f = brouillon(&pool, &s, c).await;
+    let app = spawn_app(pool.clone()).await;
+    let jwt = admin_jwt(&s);
+
+    let (st, b) = app
+        .envoyer(
+            reqwest::Method::POST,
+            &jwt,
+            &format!("/api/v1/invoices/{f}/validate"),
+            None,
+        )
+        .await;
+    assert_eq!(st, 200, "{b}");
+    assert_eq!(b["contactMarkedClient"], true);
+
+    let (_, fiche) = app.get(&jwt, &format!("/api/v1/contacts/{c}")).await;
+    assert_eq!(fiche["isClient"], true);
+    assert_eq!(fiche["clientInvoiceCount"], 1);
+
+    let (st, b) = app
+        .put(
+            &jwt,
+            &format!("/api/v1/contacts/{c}"),
+            corps_put(
+                "Fournisseur SA",
+                Some(false),
+                fiche["version"].as_i64().unwrap(),
+            ),
+        )
+        .await;
+    assert_eq!(st, 409, "{b}");
+    assert_eq!(b["error"]["code"], "CONTACT_CLIENT_HAS_INVOICES");
+
+    // Le champ n'existe que dans la réponse de la validation.
+    let (_, lue) = app.get(&jwt, &format!("/api/v1/invoices/{f}")).await;
+    assert!(lue.get("contactMarkedClient").is_none(), "{lue}");
+    let (st, undo) = app
+        .envoyer(
+            reqwest::Method::POST,
+            &jwt,
+            &format!("/api/v1/invoices/{f}/unvalidate"),
+            Some(json!({"version": lue["version"]})),
+        )
+        .await;
+    assert_eq!(st, 200, "{undo}");
+    assert!(undo.get("contactMarkedClient").is_none(), "{undo}");
+}
+
+/// AC 4 — un contact déjà client : `contactMarkedClient: false`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac4_contact_deja_client_rend_false(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = contact(&pool, &s, "Client SA", true).await;
+    let f = brouillon(&pool, &s, c).await;
+    let app = spawn_app(pool.clone()).await;
+    let (st, b) = app
+        .envoyer(
+            reqwest::Method::POST,
+            &admin_jwt(&s),
+            &format!("/api/v1/invoices/{f}/validate"),
+            None,
+        )
+        .await;
+    assert_eq!(st, 200, "{b}");
+    assert_eq!(b["contactMarkedClient"], false);
+}
+
+/// AC 4 — une clé `read-write` obtient la même réponse et la même pose, l'audit
+/// attribué à l'utilisateur créateur (`actor_type = user`, #431) ; une clé `read`
+/// garde son `403`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac4_api_externe(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = contact(&pool, &s, "Fournisseur SA", false).await;
+    let f = brouillon(&pool, &s, c).await;
+    let rw = cle_api(&pool, &s, ApiKeyScope::ReadWrite).await;
+    let ro = cle_api(&pool, &s, ApiKeyScope::Read).await;
+    let app = spawn_app(pool.clone()).await;
+    let chemin = format!("/api/v1/invoices/{f}/validate");
+
+    let (st, _) = app.envoyer(reqwest::Method::POST, &ro, &chemin, None).await;
+    assert_eq!(st, 403);
+
+    let (st, b) = app.envoyer(reqwest::Method::POST, &rw, &chemin, None).await;
+    assert_eq!(st, 200, "{b}");
+    assert_eq!(b["contactMarkedClient"], true);
+    let (acteur, user): (String, Option<i64>) = sqlx::query_as(
+        "SELECT actor_type, user_id FROM audit_log \
+         WHERE action = 'contact.updated' AND entity_id = ?",
+    )
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(acteur, "user");
+    assert_eq!(user, Some(s.admin_user_id));
+}

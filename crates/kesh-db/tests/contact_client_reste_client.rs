@@ -313,8 +313,16 @@ async fn apres_devalidation_le_contact_se_decoche(pool: MySqlPool) {
 async fn la_garde_ne_porte_que_sur_la_decoche(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     // Un contact décoché avant la 72-6, qui a des factures.
+    // Story 72-6b : valider pose le rôle ; on le défait en SQL brut pour fabriquer
+    // l'état d'avant la 72-6 (et on relit la `version`).
     let non_client = contact(&pool, &s, "Ancien SA", false).await;
     facture(&pool, &s, non_client.id).await;
+    sqlx::query("UPDATE contacts SET is_client = FALSE WHERE id = ?")
+        .bind(non_client.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let non_client = lire(&pool, non_client.id).await;
     let n = contacts::update(
         &pool,
         non_client.id,

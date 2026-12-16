@@ -669,6 +669,72 @@ pub async fn update(
     Ok(after)
 }
 
+/// Story 72-6b (#2083, D1) — valider une facture **pose** le rôle « client » de
+/// son contact. Appelée par `invoices::validate_invoice` dans sa transaction,
+/// entre l'`UPDATE` de la facture et l'audit `invoice.validated` ; elle prend une
+/// **transaction**, jamais le pool : la pose ne survit pas à un refus.
+///
+/// Lecture **verrouillante** (`FOR UPDATE`, lecture courante, jamais l'instantané
+/// de la transaction, E2 et E5). Contact absent de la société : `Ok(false)`
+/// (branche défensive, l'étape 6 de la validation refuse avant). Rôle déjà posé :
+/// `Ok(false)`, ni version ni audit. Sinon `is_client = TRUE`, `version + 1`, une
+/// ligne `contact.updated` (`before`/`after`, `cause: "invoice.validated"`,
+/// `invoiceId`) au nom de l'utilisateur, et `Ok(true)`. Aucun filtre `active` : un
+/// contact archivé qui reçoit une facture est un client de l'histoire. Ne retire
+/// jamais le rôle.
+pub async fn ensure_client_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    contact_id: i64,
+    invoice_id: i64,
+    user_id: i64,
+) -> Result<bool, DbError> {
+    let before =
+        sqlx::query_as::<_, Contact>(&format!("{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"))
+            .bind(contact_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    let Some(before) = before else {
+        return Ok(false);
+    };
+    if before.is_client {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE contacts SET is_client = TRUE, version = version + 1 WHERE id = ? AND company_id = ?",
+    )
+    .bind(contact_id)
+    .bind(company_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let after = sqlx::query_as::<_, Contact>(FIND_BY_ID_SQL)
+        .bind(contact_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    let details = serde_json::json!({
+        "before": contact_snapshot_json(&before),
+        "after": contact_snapshot_json(&after),
+        "cause": "invoice.validated",
+        "invoiceId": invoice_id,
+    });
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::user(
+            user_id,
+            "contact.updated".to_string(),
+            "contact".to_string(),
+            contact_id,
+            Some(details),
+        ),
+    )
+    .await?;
+    Ok(true)
+}
+
 /// Archive un contact (active = false). Verrouillage optimiste + audit log.
 /// Retourne `IllegalStateTransition` si le contact est déjà archivé.
 pub async fn archive(
