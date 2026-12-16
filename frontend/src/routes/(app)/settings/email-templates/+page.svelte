@@ -70,6 +70,8 @@
 	let activeKey = $derived(ckey(activeType, activeLevel, activeLang));
 	let current = $derived(templatesMap[activeKey]);
 	let isDefault = $derived(current?.isDefault ?? true);
+	/** Niveau sans ligne propre qui reprend le Générique personnalisé (#2090) : `!isDefault` et `version === null`. */
+	let isInherited = $derived(!isDefault && current?.version === null);
 	let allowedVariables = $derived(current?.allowedVariables ?? []);
 	let canSave = $derived(
 		(drafts[activeKey]?.subject.trim().length ?? 0) > 0 &&
@@ -376,18 +378,29 @@
 				{/if}
 
 				<div class="flex items-center justify-between">
-					<Button
-						type="button"
-						variant="outline"
-						disabled={isDefault || submitting}
-						data-testid="email-template-restore-button"
-						onclick={() => {
-							restoreError = '';
-							restoreOpen = true;
-						}}
-					>
-						{msg('email-templates-restore', 'Restaurer le défaut')}
-					</Button>
+					<div class="flex flex-col gap-1">
+						<Button
+							type="button"
+							variant="outline"
+							disabled={isDefault || isInherited || submitting}
+							aria-describedby={isInherited ? `${uid}-inherited-note` : undefined}
+							data-testid="email-template-restore-button"
+							onclick={() => {
+								restoreError = '';
+								restoreOpen = true;
+							}}
+						>
+							{msg('email-templates-restore', 'Restaurer le défaut')}
+						</Button>
+						{#if isInherited}
+							<span
+								id="{uid}-inherited-note"
+								class="text-xs text-text-muted"
+								data-testid="email-template-inherited-note"
+								>{msg('email-templates-inherited-note', 'Ce niveau reprend le modèle générique')}</span
+							>
+						{/if}
+					</div>
 					<Button
 						type="submit"
 						disabled={submitting || !canSave}

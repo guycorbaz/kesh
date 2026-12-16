@@ -3611,6 +3611,7 @@ payment-batches-status-generated = Erstellt
 closing = Abschluss…
 email-templates-badge-custom = Angepasst
 email-templates-badge-default = Standard
+email-templates-inherited-note = Diese Stufe übernimmt die allgemeine Vorlage
 email-templates-body-label = Nachrichtentext
 email-templates-conflict = Versionskonflikt — die Vorlage wurde neu geladen
 email-templates-load-error = Fehler beim Laden
