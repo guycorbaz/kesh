@@ -1,6 +1,6 @@
 # Story 106-1 : Kesh démarre malgré des numéros de client fautifs, et les signale à l'administrateur
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-16 (Sonnet 5.5), remédiée le même jour après la validation P1, puis remaniée selon les décisions de Guy du 2026-12-16 (boucle de validation neuve), branche `epic/106-corrections-bugs` (partie de `origin/main` à `9d8340f3d`). Issue **#2049** (bug, P2, milestone v0.27.0) ; la story traite aussi l'issue **#2133** (bug, **P1**, ouverte le 2026-12-16 : « Restauration : un contact archivé dont le numéro de client normalisé dépasse 50 caractères fait refuser toute sauvegarde »), que la décision Q1 ci-dessous résout. Une story, deux issues du même code (`backfill.rs:199-206`). **Sans migration.** Les numéros de ligne ci-dessous sont lus dans ce worktree.*
 
@@ -139,6 +139,7 @@ Kesh **démarre** désormais même quand des numéros de client se heurtent ou s
 - 2026-12-16 : **Validation B2-P5 ciblée (Haiku), sur `55f1903d4` : 0/0/1/2.** Correction par l'orchestrateur, texte seul, vérifiée par grep. **M-1 vraie** : `sauvegarde-et-restauration.tex:911` dit encore « … est refusée » et `facturation.tex` ne porte pas l'item « dépasse 50 » (`grep -cF` = 0) ; les deux foyers sont à écrire à la tâche 4, qui est **bloquante avant la relecture de la section S7** ; D69 et D70 de l'inventaire le disent désormais (« qui la possédera », « foyer à écrire ») ; l'entrée B2-P4 ci-dessus, qui nomme `:911` comme foyer, se lit ainsi (annotation, sans réécriture). **L-1** : la ligne S7 du tableau des marqueurs porte « prévus, non posés ». **L-2** : la phrase de priorité sur le fichier d'epic est mise à jour (`71d12222c`).
 - 2026-12-16 : **Validation B2-P6 ciblée (Sonnet), sur `ef08da6e3` : 0/0/0/1.** LOW-1 (texte seul) corrigé par l'orchestrateur, vérifié par grep : la tâche 4 se déclare bloquante avant S7 et la tâche 6 contrôle l'existence des deux foyers. **Boucle B2 terminée** (passe sans finding au-dessus de LOW ; LOW de texte corrigé sans passe de plus). Tendance B2 : P1 Sonnet 0/0/1/7 → P2 Opus 0/0/3/6 → P3 Sonnet 0/0/3/9 → P4 Opus 0/0/2/6 → P5 Haiku (ciblée) 0/0/1/2 → P6 Sonnet (ciblée) 0/0/0/1. **Status : ready-for-dev.**
 - 2026-12-16 : **Revue P1 (Opus) : 0/0/0/6 ; LOW corrigés en un lot.** LOW-1 vraie : le manuel et D70 citent le message de l'écran (`contact-error-client-number-duplicate`). LOW-2 vraie : R773 distingue collision (unicité) et numéro trop long (50 caractères). LOW-3 vraie : R778 sort de la plage de S7 ; renuméroté `R518` (suite du chapitre, libre partout), D70 aligné. LOW-4 vraie : `post_restore.rs:573` et `backfill.rs:6-7` nomment la variante tolérante du démarrage. LOW-5 : angle mort écrit (Écarts à la fiche), sans code. LOW-6 vraie : le test d'AC4 exige le code MariaDB 1062. Faux positifs : aucun.
+- 2026-12-16 — Gate complet sur le serveur d'exécution, tête 6f3d9efa8 (run `20261216-185059`) : gate-ci 7708 passés / 0 échoué ; E2E 696 passés, 23 ignorés, 7 échecs, exactement les sept de la KF-029. Story `done`.
 
 ## Dev Agent Record
 
