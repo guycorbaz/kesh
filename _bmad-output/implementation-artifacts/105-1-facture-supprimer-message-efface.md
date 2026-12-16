@@ -89,6 +89,7 @@ Aucune migration, aucun changement d'API, aucune clé i18n. Release `c`.
 - 2026-12-16 — Validation P1 (Opus) : 0/0/2/8 ; corrections : M1 (phrases fausses corrigées, réouverture pendant l'envoi écrite en angle mort assumé, *Annuler* nommé), M2 (préfixe `invoice-list-delete-*`, l'erreur en `…-dialog-error` car `invoice-list-delete-error` est une clé i18n), L1 à L8 (M3 reformulée, AC2 nomme l'autre facture, citations de lignes, R392-R397, E2E ciblé sur la facture créée, méthode du refus en recette visuelle, correction du commentaire d'`onOpenChange`).
 - 2026-12-16 — Validation P2 (Sonnet) : 0/0/0/5, LOW de texte corrigés par l'orchestrateur (Échap asserté en AC3, `Client 2` lu dans le dialogue, « rouvr » du manuel situés, ciblage de ligne et captures en T4/T5, avis pouvant viser la facture précédente, l. 611), vérifiés par grep. **Validation terminée** : P1 Opus 0/0/2/8, P2 Sonnet 0/0/0/5 ; aucun reclassement. Statut ready-for-dev.
 - 2026-12-16 — Développement (Sonnet 5.5) : T0 à T6 faits, statut `review`. Gate complet et E2E complet laissés à l'orchestrateur.
+- 2026-12-16 — Revue de code P1 (Opus) : 0/0/0/2, LOW de texte corrigés par l'orchestrateur (commentaire d'`onOpenChange` : phrase « deleteTarget stale » retirée ; `avant-apres.html` ne prétend plus à une capture d'avant), vérifiés par grep. **Revue terminée** ; gate complet sur le serveur d'exécution à suivre.
 
 ## Dev Agent Record
 

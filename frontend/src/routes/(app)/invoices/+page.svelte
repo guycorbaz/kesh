@@ -646,9 +646,8 @@
 		deleteOpen = o;
 		if (!o) {
 			// Reset les états locaux à la fermeture par Échap, la croix ou le fond (Annuler ferme par la
-			// prop, que Bits UI ne signale pas : c'est l'ouvreur `openDelete` qui efface l'erreur).
-			// Sans ça, un deleteTarget stale pourrait réapparaître à l'ouverture
-			// suivante avant le prochain appel à openDelete.
+			// prop, que Bits UI ne signale pas : c'est l'ouvreur `openDelete` qui efface l'erreur et
+			// repose `deleteTarget`). `deleteTarget` est gardé pendant un envoi, pour sa réponse.
 			deleteError = '';
 			if (!deleteSubmitting) deleteTarget = null;
 		}
