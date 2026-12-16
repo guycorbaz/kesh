@@ -7,15 +7,15 @@ Ce guide accompagne le premier usage de Kesh pour un indépendant suisse, une PM
 Kesh est un logiciel de comptabilité en partie double pour la Suisse. Il gère :
 
 - **la QR-facture** (spécification SIX 2.2) — factures en PDF avec leur QR code ;
-- **les fichiers de paiement** pain.001.001.09 (ISO 20022) ;
+- **les fichiers de paiement** pain.001.001.09 (ISO 20022, variante Swiss Payment Standards) ;
 - **l'import des relevés bancaires** — CAMT.053 ou CSV (UTF-8 ou ISO-8859-1/windows-1252) ;
 - **un journal d'audit** des modifications des écritures.
 
-L'application est multilingue **FR / DE / IT / EN** et s'héberge chez vous (sur un NAS Synology, par exemple). Ce que Kesh garantit et ce qui reste à votre charge en matière de normes : voir la fiche technique et le chapitre « Conformité légale suisse » du manuel d'administration.
+L'application est multilingue **FR / DE / IT / EN** et s'héberge chez vous (sur un NAS Synology, par exemple). Ce que Kesh fait et ce qui reste à votre charge en matière de normes : voir la fiche technique et le chapitre « Conformité légale suisse » du manuel d'administration.
 
 ## 2. Premier accès
 
-Au premier démarrage de Kesh l'écran `/setup` affiche un formulaire de création du compte administrateur. Choisissez un nom d'utilisateur et un mot de passe robuste (au moins la longueur réglée, 12 par défaut). Une fois validé, vous êtes connecté automatiquement.
+Au premier démarrage de Kesh, l'écran `/setup` affiche un formulaire de création du compte administrateur. Choisissez un nom d'utilisateur et un mot de passe robuste (au moins la longueur réglée, 12 par défaut). Une fois validé, vous êtes connecté automatiquement.
 
 Si vous oubliez votre mot de passe, le manuel d'administration explique la procédure de secours par la variable d'environnement `KESH_ADMIN_PASSWORD` (section « Remettre le mot de passe de l'administrateur par `.env` »).
 
@@ -52,7 +52,7 @@ Pour que la **réconciliation** puisse créer les écritures vers le bon compte 
 
 **Cas multi-comptes courants** (ex. BCV + UBS) :
 
-Si vous avez plusieurs comptes courants distincts, **NE PAS** lier les deux au compte parent `1020 Banque`. Sinon les deux cartes de la page d'accueil afficheraient le même solde, celui des deux comptes ensemble, donc faux pour chacun Le solde d'un compte bancaire est celui du compte comptable lié seul : les sous-comptes ne sont pas comptés.
+Si vous avez plusieurs comptes courants distincts, **NE PAS** lier les deux au compte parent `1020 Banque`. Sinon les deux cartes de la page d'accueil afficheraient le même solde, celui des deux comptes ensemble, donc faux pour chacun. Le solde d'un compte bancaire est celui du compte comptable lié seul : les sous-comptes ne sont pas comptés.
 
 À la place :
 
@@ -67,7 +67,7 @@ Le solde affiché en page d'accueil sera alors correct pour chaque compte bancai
 
 ## 4. Saisir des écritures
 
-Menu **Mensuel → Écritures**. Saisie en partie double L'écriture ne se valide que si le total des débits égale celui des crédits.
+Menu **Mensuel → Écritures**. Saisie en partie double. L'écriture ne se valide que si le total des débits égale celui des crédits.
 
 ## 5. Importer des relevés bancaires
 
@@ -75,13 +75,13 @@ Menu **Quotidien → Importer des relevés**. Glisser-déposer un fichier CAMT.0
 
 ## 6. Réconcilier les transactions importées
 
-Menu **Mensuel → Réconciliation**. Trois modes :
+Menu **Mensuel → Réconciliation**. Modes principaux :
 
 - **Proposition automatique**, avec score de similarité : Kesh propose, vous acceptez ; rien n'est passé sans votre accord.
 - **Manuelle** par sélection.
 - **Éclatement** d'une transaction agrégée en plusieurs écritures.
 
-Pour automatiser les écritures récurrentes (loyer, salaires) : créer des **règles d'affectation** via **Administration → Règles d'affectation**.
+Pour que Kesh propose la même imputation à chaque loyer ou salaire : créer des **règles d'affectation** via **Administration → Règles d'affectation**.
 
 ## 7. Facturer
 
@@ -93,4 +93,4 @@ Menu **Mensuel → Rapports** : balance, résultat, bilan.
 
 ## 9. Export
 
-Menu **Administration → Export global** : ZIP complet de toutes les données comptables, journal d'audit compris. Cette entrée est réservée au Comptable et à l'Administrateur. L'export est une copie lisible dans un autre logiciel ; il ne remplace pas la conservation légale de vos livres, qui reste à votre charge.
+Menu **Administration → Export global** : ZIP des données comptables, journal d'audit compris, sans les pièces justificatives ni les PDF des factures émises. Cette entrée est réservée au Comptable et à l'Administrateur. L'export est une copie lisible dans un autre logiciel ; il ne remplace pas la conservation légale de vos livres, qui reste à votre charge.
