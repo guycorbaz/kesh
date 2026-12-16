@@ -538,4 +538,28 @@ describe('comptes analytiques — champs de date (Story 106-6, #950)', () => {
 		expect(err.textContent).toContain(texte);
 		expect(err.textContent).not.toContain('Erreur serveur (422)');
 	});
+
+	// Revue P1 (M-1) : le navigateur retient l'envoi d'une année hors bornes (vrai clic sur le bouton
+	// d'envoi). Le test rougit si le <form> reçoit `novalidate`. Sonde positive d'abord.
+	it.each(['project-start-date', 'project-end-date'])(
+		'M-1 — %s : une année 0026 est retenue par le navigateur, aucun envoi',
+		async (testid) => {
+			const r = await openEdit([ROOT]);
+			const champ = (await r.findByTestId(testid)) as HTMLInputElement;
+			updateMock.mockResolvedValue(undefined);
+			listMock.mockResolvedValue([ROOT]);
+			const envoyer = () => (r.getByTestId('project-submit') as HTMLButtonElement).click();
+
+			await fireEvent.input(champ, { target: { value: '0026-01-01' } });
+			expect(champ.validity.rangeUnderflow).toBe(true);
+			envoyer();
+			await new Promise((res) => setTimeout(res, 20));
+			expect(updateMock).not.toHaveBeenCalled();
+
+			// Sonde positive : une année valide part, le même clic.
+			await fireEvent.input(champ, { target: { value: '2026-06-30' } });
+			envoyer();
+			await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+		},
+	);
 });

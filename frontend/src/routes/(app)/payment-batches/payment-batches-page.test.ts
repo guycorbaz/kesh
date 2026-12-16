@@ -531,4 +531,56 @@ describe('page des lots de virements — date d’exécution bornée (Story 106-
 		expect(champ.getAttribute('max')).toBe('9999-12-31');
 		expect(champ.hasAttribute('required')).toBe(true);
 	});
+
+	// Revue P1 (M-1) : les attributs ne prouvent rien si le formulaire porte `novalidate`. On
+	// clique donc le vrai bouton d'envoi, avec un lot qui partirait sans cela (compte et facture
+	// choisis) : seule la validation native du navigateur retient l'envoi. Sonde positive d'abord.
+	it('M-1 — une date vide ou hors bornes est retenue par le navigateur, aucun envoi', async () => {
+		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
+		listSupplierInvoicesMock.mockResolvedValue({
+			items: [
+				{
+					id: 2,
+					contactId: 1,
+					contactName: 'Fournisseur 2',
+					supplierInvoiceNumber: 'FF-2',
+					status: 'open' as const,
+					invoiceDate: '2026-05-10',
+					dueDate: null,
+					totalAmount: '100.00',
+					openPaymentBatchId: null,
+				},
+			],
+			total: 1,
+		});
+		createPaymentBatchMock.mockReset();
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		const { findByTestId, findAllByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const form = (await findByTestId('payment-batch-form')) as HTMLFormElement;
+		const box = (await findAllByTestId('payment-batch-invoice-checkbox'))[0];
+		await fireEvent.click(box);
+		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {
+			target: { value: '1' },
+		});
+		const date = (await findByTestId('payment-batch-execution-date')) as HTMLInputElement;
+		const envoyer = () => (container.ownerDocument.querySelector('[data-testid="payment-batch-submit"]') as HTMLButtonElement).click();
+
+		await fireEvent.input(date, { target: { value: '' } });
+		expect(date.validity.valid).toBe(false);
+		envoyer();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(createPaymentBatchMock).not.toHaveBeenCalled();
+
+		await fireEvent.input(date, { target: { value: '0026-01-01' } });
+		expect(date.validity.rangeUnderflow).toBe(true);
+		envoyer();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(createPaymentBatchMock).not.toHaveBeenCalled();
+
+		// Sonde positive : une date valide part, le même clic.
+		await fireEvent.input(date, { target: { value: '2026-06-30' } });
+		envoyer();
+		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(1));
+	});
 });
