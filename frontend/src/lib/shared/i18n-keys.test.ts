@@ -1495,7 +1495,12 @@ const ATTENDU = {
 	// Reprise de main (fix-2071, fix-2082) dans la 2067a (2026-12-14) : les deux côtés gardés ; 4322 + 2 = **4324**.
 	// Story 2067b (#2073) : + 2 (la case `login-remember-device` et sa phrase `login-remember-device-hint`, de `routes/login/+page.svelte`). Reprise de la 2067a (avec main) : 4322 + 2 = **4324**.
 	// Reprise de la 2067a (avec main : fix-2071, fix-2082) dans la 2067b (2026-12-14) : 4324 + 2 (2067b) = **4326**.
-	sitesTotal: 4329,
+	// Story 106-5 (#1369) : **4327 → 4334** (+7 : les six clés `projects-conflict-*` de `settings/projects/+page.svelte`
+	// — `will-replace`, `merged`, `already-saved`, `reload-failed`, `reloaded`, `parent-missing` — et un second site
+	// d'appel de `projects-parent-none`, le libellé de l'option vide du parent pour l'avis), relevé par la garde
+	// (`expected 4334 to be 4327`). À recompter depuis la source à la fusion avec la 106-4 et l'Epic 101.
+	// Fusion de la 106-5 dans l'Epic 106 (2026-12-16), qui porte la 106-4 (+2, 4327 → 4329) : 4327 + 2 + 7 = **4336**.
+	sitesTotal: 4336,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
