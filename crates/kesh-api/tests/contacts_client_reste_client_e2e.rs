@@ -455,7 +455,11 @@ async fn ac4_validation_pose_le_role_et_le_dit(pool: MySqlPool) {
         .put(
             &jwt,
             &format!("/api/v1/contacts/{c}"),
-            corps_put("Fournisseur SA", Some(false), fiche["version"].as_i64().unwrap()),
+            corps_put(
+                "Fournisseur SA",
+                Some(false),
+                fiche["version"].as_i64().unwrap(),
+            ),
         )
         .await;
     assert_eq!(st, 409, "{b}");
@@ -508,14 +512,10 @@ async fn ac4_api_externe(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     let chemin = format!("/api/v1/invoices/{f}/validate");
 
-    let (st, _) = app
-        .envoyer(reqwest::Method::POST, &ro, &chemin, None)
-        .await;
+    let (st, _) = app.envoyer(reqwest::Method::POST, &ro, &chemin, None).await;
     assert_eq!(st, 403);
 
-    let (st, b) = app
-        .envoyer(reqwest::Method::POST, &rw, &chemin, None)
-        .await;
+    let (st, b) = app.envoyer(reqwest::Method::POST, &rw, &chemin, None).await;
     assert_eq!(st, 200, "{b}");
     assert_eq!(b["contactMarkedClient"], true);
     let (acteur, user): (String, Option<i64>) = sqlx::query_as(

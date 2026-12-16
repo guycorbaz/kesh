@@ -76,7 +76,12 @@ fn changes(c: &Contact, phone: Option<&str>) -> ContactUpdate {
     }
 }
 
-async fn brouillon_prix(pool: &MySqlPool, s: &SeededCompany, contact_id: i64, prix: Decimal) -> i64 {
+async fn brouillon_prix(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    contact_id: i64,
+    prix: Decimal,
+) -> i64 {
     invoices::create(
         pool,
         s.admin_user_id,
@@ -165,7 +170,10 @@ async fn valider_pose_le_role_avec_audit_et_ordre(pool: MySqlPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(id_contact < id_facture, "contact.updated avant invoice.validated (M3)");
+    assert!(
+        id_contact < id_facture,
+        "contact.updated avant invoice.validated (M3)"
+    );
 }
 
 // AC 1 : lecture courante (M12, E5)

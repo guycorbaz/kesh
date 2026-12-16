@@ -1,6 +1,6 @@
 # Story 72-6b-validation-pose-role-client : valider une facture pose le rôle client
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche née du découpage de la 72-6 le 2026-12-14 (décision de Guy, après le recyclage de la validation P3). Elle porte
 D11 et la variante A de la fiche d'origine `72-6-client-reste-client.md` (gardée pour l'historique : validations P1 à P3,
@@ -289,56 +289,56 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
 
 ## Tâches
 
-- [ ] **Tâche 0 — Étape 0 du développement** (AC: 9)
-  - [ ] 0.1 Vérifier que la 72-6a est fusionnée dans la branche de l'epic et partir de sa tête ; reprendre `main` si la tête de
+- [x] **Tâche 0 — Étape 0 du développement** (AC: 9)
+  - [x] 0.1 Vérifier que la 72-6a est fusionnée dans la branche de l'epic et partir de sa tête ; reprendre `main` si la tête de
     l'Epic 72 a bougé ; relire les lignes citées (le dépôt a pu changer).
-  - [ ] 0.2 Inventorier les tests existants qui **valident une facture d'un contact non client et lisent ensuite `is_client`,
+  - [x] 0.2 Inventorier les tests existants qui **valident une facture d'un contact non client et lisent ensuite `is_client`,
     `version` ou l'audit du contact**, **ou qui comptent ou listent des lignes d'audit toutes actions confondues** (`FROM
     audit_log` sans filtre d'action, routes `/audit-log*`, exports : `homepage_summary_e2e.rs:1479`, `:1631`, `:1827` ;
     `mcp_outils_e2e.rs:416`, `:438`), **ou qui comparent des `version` de contact** : la pose ajoute une ligne
     `contact.updated` à tout décompte pris après la validation d'une facture d'un contact non client (94 appels à
     `validate_invoice(` hors `repositories/invoices.rs`, à recompter) ; risque signalé, non prouvé (la variante A les change) ; les corriger, ou les convertir en tests de la pose.
-- [ ] **Tâche 1 — Dépôt** (AC: 1-3, 5)
-  - [ ] 1.1 **`contacts::ensure_client_in_tx`** (D1, `SELECT … FOR UPDATE` du contact), appelée par
+- [x] **Tâche 1 — Dépôt** (AC: 1-3, 5)
+  - [x] 1.1 **`contacts::ensure_client_in_tx`** (D1, `SELECT … FOR UPDATE` du contact), appelée par
     `invoices::validate_invoice` entre l'`UPDATE` de l'étape 8 et l'audit de l'étape 9.
-  - [ ] 1.2 `ValidatedInvoice.client_role_added`. Doc-comments de `validate_invoice` et de `ensure_client_in_tx` ; **ajouter
+  - [x] 1.2 `ValidatedInvoice.client_role_added`. Doc-comments de `validate_invoice` et de `ensure_client_in_tx` ; **ajouter
     au tableau canonique des verrous** du doc-comment de `validate_invoice` (`invoices.rs:2132-2163`) la ligne
     « (8 bis) `contacts` `FOR UPDATE`, après l'`UPDATE` de la facture ».
     `kesh-seed/src/pieges.rs:590` compile sans changement.
-  - [ ] 1.3 **Garde des acteurs** (`crates/kesh-api/tests/audit_acteur_garde.rs`, table `SITES`) : ajouter la ligne
+  - [x] 1.3 **Garde des acteurs** (`crates/kesh-api/tests/audit_acteur_garde.rs`, table `SITES`) : ajouter la ligne
     `("crates/kesh-db/src/repositories/contacts.rs", "ensure_client_in_tx", User, 1, AConvertir, "`validate_invoice_handler`
     (lib.rs:888-889) par `invoices::validate_invoice` ; conversion vers la clé : #431")`, faute de quoi la garde rougit
     (le `NewAuditLogEntry::user(` neuf n'y est pas inventorié). Ne pas faire porter la clé par `validate_invoice` ici :
     hors périmètre, #431.
-- [ ] **Tâche 2 — Route** (AC: 4)
-  - [ ] 2.1 `InvoiceResponse.contact_marked_client: Option<bool>` (`skip_serializing_if`, complément `with_contact_marked_client`,
+- [x] **Tâche 2 — Route** (AC: 4)
+  - [x] 2.1 `InvoiceResponse.contact_marked_client: Option<bool>` (`skip_serializing_if`, complément `with_contact_marked_client`,
     posé **seulement** par `validate_invoice_handler`, `routes/invoices.rs:1013`) ; test des autres réponses (absent).
-- [ ] **Tâche 3 — Catalogues i18n** (AC: 6) : quatre locales, un seul bloc par epic.
-  - [ ] 3.1 `invoice-validate-contact-marked-client` (page de la facture), repli `i18nMsg`.
-  - [ ] 3.2 Vérifier `lint-i18n-ownership` et `i18n-keys.test.ts` (`sitesTotal` se recompte depuis la source).
-- [ ] **Tâche 4 — Écran** (AC: 6)
-  - [ ] 4.1 `invoices` : `contactMarkedClient?: boolean` sur la réponse de `validateInvoice` (types et appel de
+- [x] **Tâche 3 — Catalogues i18n** (AC: 6) : quatre locales, un seul bloc par epic.
+  - [x] 3.1 `invoice-validate-contact-marked-client` (page de la facture), repli `i18nMsg`.
+  - [x] 3.2 Vérifier `lint-i18n-ownership` et `i18n-keys.test.ts` (`sitesTotal` se recompte depuis la source).
+- [x] **Tâche 4 — Écran** (AC: 6)
+  - [x] 4.1 `invoices` : `contactMarkedClient?: boolean` sur la réponse de `validateInvoice` (types et appel de
     `frontend/src/lib/features/invoices/`).
-  - [ ] 4.2 `invoices/[id]/+page.svelte` : la seconde notification de `confirmValidate` (D1).
-  - [ ] 4.3 **Recette visuelle** (CLAUDE.md) : captures de **chaque état touché** (validation d'une facture d'un contact non
+  - [x] 4.2 `invoices/[id]/+page.svelte` : la seconde notification de `confirmValidate` (D1).
+  - [x] 4.3 **Recette visuelle** (CLAUDE.md) : captures de **chaque état touché** (validation d'une facture d'un contact non
     client : les deux notifications ; validation d'un contact déjà client : une seule), thème clair seulement, hors dépôt
     (`kesh-gate-logs/`), jointes au Dev Agent Record et au prompt de la revue de code. **La base de démonstration
     (`seed_demo`) ne crée ni contact ni facture** : les captures se prennent sur une base de démonstration où l'on
     **crée à la main des contacts et des factures inventés**.
-- [ ] **Tâche 5 — Tests** (AC: 1-6), tous **vus rouges** avant le correctif (§ Mutations)
-  - [ ] 5.1 `kesh-db` : tests `#[sqlx::test]` du dépôt (AC 1-3, 5), dont le **test direct** de `contacts::ensure_client_in_tx`
+- [x] **Tâche 5 — Tests** (AC: 1-6), tous **vus rouges** avant le correctif (§ Mutations)
+  - [x] 5.1 `kesh-db` : tests `#[sqlx::test]` du dépôt (AC 1-3, 5), dont le **test direct** de `contacts::ensure_client_in_tx`
     sur le contact d'une autre société (AC 2, M7) et le test à deux connexions de la lecture courante (AC 1, M12).
-  - [ ] 5.2 `kesh-api` : tests de la route de validation (AC 4), dans `crates/kesh-api/tests/contacts_client_reste_client_e2e.rs`
+  - [x] 5.2 `kesh-api` : tests de la route de validation (AC 4), dans `crates/kesh-api/tests/contacts_client_reste_client_e2e.rs`
     (créé par la 72-6a) ou un fichier voisin ; `audit_acteur_garde.rs` (ligne `SITES`).
-  - [ ] 5.3 `frontend` : `invoice-validate-page.test.ts` (AC 6) ; **E2E Playwright** : un parcours « valider une facture d'un
+  - [x] 5.3 `frontend` : `invoice-validate-page.test.ts` (AC 6) ; **E2E Playwright** : un parcours « valider une facture d'un
     fournisseur seul, puis voir sa case Client grisée » (dernier commit de code, suite complète en local, `docs/testing.md`).
-- [ ] **Tâche 6 — Manuel** (AC: 7) — voir § *Manuel* : les règles B1 à B5 ; la pose du rôle aussi à `facturation.tex`. **À revoir** : la phrase de la 72-6a « Kesh ne coche jamais d'office un contact » (`carnet-d-adresses.tex`, puce « Rien n'est corrigé d'office ») devient inexacte avec la pose du rôle à la validation (B2) : la réécrire dans la même tâche (revue de code P2 de la 72-6a, 2026-12-15).
+- [x] **Tâche 6 — Manuel** (AC: 7) — voir § *Manuel* : les règles B1 à B5 ; la pose du rôle aussi à `facturation.tex`. **À revoir** : la phrase de la 72-6a « Kesh ne coche jamais d'office un contact » (`carnet-d-adresses.tex`, puce « Rien n'est corrigé d'office ») devient inexacte avec la pose du rôle à la validation (B2) : la réécrire dans la même tâche (revue de code P2 de la 72-6a, 2026-12-15).
   - `facturation.tex` est déjà réécrit en langage clair : B1 y entre comme un `\item` de `\keshregles` de la sous-section
     « Valider une facture » (`:235`), en langage clair, suivi de son marqueur `% Rnnn` (marqueur de fin de ligne, comme
     ses voisins). Le numéro est le premier libre de l'ensemble des chapitres : à lire au `grep -rhoE "% R[0-9]+"
     docs/manual/fr/chapitres` au moment d'écrire, jamais deviné ; `python3 scripts/langage-clair.py structure` compte les
     marqueurs et doit rester vert.
-- [ ] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 8) : **créer un `###` « Valider une facture — le contact
+- [x] **Tâche 7 — Guide de l'API `docs/api-external.md`** (AC: 8) : **créer un `###` « Valider une facture — le contact
   devient client » après la section des lignes du PDF (`:762`)** (les sections `:758` et `:762` ne bougent pas ; `:86` est
   le précédent du ⚠️) : la pose du rôle par la validation et le champ `contactMarkedClient`, **avec, sous le ⚠️, la phrase** : la pose incrémente la
   `version` du contact ; une intégration qui garde cette `version` reçoit `409 OPTIMISTIC_LOCK_CONFLICT` à son prochain
@@ -348,8 +348,8 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
   fournisseurs par `PUT` sans `isClient` échoue donc après leur première facture de vente (renvoi à l'avertissement sur `CONTACT_CLIENT_HAS_INVOICES` plus haut).
   **Aussi `:769`** (dévalidation) : « Réponse : la facture, même forme que la validation » devient inexact ; écrire que la
   réponse de la dévalidation n'a pas `contactMarkedClient` (le `grep` de la tâche 9 ne trouve pas ce site).
-- [ ] **Tâche 8 — Notes de version** (AC: 8) : § *Notes de version* ci-dessous, avec leur ⚠️ en tête, pour le CHANGELOG assemblé à l'intégration.
-- [ ] **Tâche 9 — Propagation** : grep de la **valeur** `is_client|isClient|contactMarkedClient` sur le dépôt après le patch
+- [x] **Tâche 8 — Notes de version** (AC: 8) : § *Notes de version* ci-dessous, avec leur ⚠️ en tête, pour le CHANGELOG assemblé à l'intégration.
+- [x] **Tâche 9 — Propagation** : grep de la **valeur** `is_client|isClient|contactMarkedClient` sur le dépôt après le patch
   (code, fiches, i18n des quatre locales, fallbacks Svelte, manuels, `docs/api-external.md`, MCP) ; aucun site écrivant le
   rôle hors de ceux de l'inventaire (n° 1 et n° 11).
 
@@ -580,8 +580,23 @@ partie de la 72-6b se lit ici.*
 
 ### Agent Model Used
 
+Claude Sonnet 5.5 (développement du 2026-12-16).
+
 ### Debug Log References
+
+- Étape 0 : `git fetch origin` ; tête de la branche d'epic inchangée pour le code (seule la ligne `sprint-status.yaml` diffère). Lignes relues : `validate_invoice` (étape 8 `UPDATE invoices … 'validated'`, puis audit étape 9), `ValidatedInvoice`, `validate_invoice_handler`, `contacts::update` (garde 72-6a) : conformes à la fiche (les numéros de ligne ont bougé de quelques lignes depuis la 72-6a).
+- M4/M8 tuées par lecture : `ensure_client_in_tx(tx: &mut Transaction<…>, …)` ne reçoit aucun pool ; `audit_log` n'a que `insert_in_tx`.
+- Mutation M12 jouée (retrait de `FOR UPDATE`) : rougissent `la_pose_juge_sur_la_ligne_courante_pas_sur_l_instantane` et `une_decoche_concurrente_n_empeche_pas_la_pose` ; fichier restauré puis `touch`. Mutation M10 (`!== undefined` au lieu de `=== true`) : rougit le test `false`. Les autres mutations de la fiche n'ont pas été rejouées une à une.
+- Écart : la route de validation reste dans `routes/invoices.rs` (écriture, pas de service) ; aucun `async fn` ni usage de `state` ajouté (gardes `services_motif`/`services_rollout`).
+- Tâche 0.2 : le seul test existant touché est `la_garde_ne_porte_que_sur_la_decoche` (72-6a), qui fabrique désormais le non-client à factures en SQL brut ; le test 3 de `contact-client-reste-client.spec.ts` devient « un brouillon seul » (le non-client à factures n'est plus fabricable par l'API).
+- Manuel : B1 à B5 réunies dans la liste de `\ref{sec:client-reste-client}` (une seule fois) ; `facturation.tex` renvoie par `\ref` (marqueur R1601) ; la puce « Rien n'est corrigé d'office » de la 72-6a est réécrite. `langage-clair.py structure` : 0 erreur.
+- Captures : `kesh-gate-logs/s72-6b/avant-apres.html` (thème clair, base `kesh_72_6b`, contacts inventés).
 
 ### Completion Notes List
 
+- Gates ciblés verts : `binary(contact_valide_pose_role)`, `binary(contact_client_reste_client)`, `binary(contacts_client_reste_client_e2e)`, `binary(audit_acteur_garde)` ; fmt et clippy `--workspace --all-targets` verts ; vitest `invoice-validate-page`, `i18n-keys`, `e2e-selecteurs-traduits` verts ; `npm run check` 0 erreur, `lint-i18n-ownership` PASS ; E2E des deux specs touchées (5 tests) verts sur `kesh_72_6b`. Gate complet et E2E complet : non lancés (orchestrateur).
+- `sitesTotal` de `i18n-keys.test.ts` : 4317 → 4318.
+
 ### File List
+
+`crates/kesh-db/src/repositories/{contacts,invoices}.rs` ; `crates/kesh-db/tests/{contact_valide_pose_role,contact_client_reste_client}.rs` ; `crates/kesh-api/src/routes/invoices.rs` ; `crates/kesh-api/tests/{audit_acteur_garde,contacts_client_reste_client_e2e}.rs` ; `crates/kesh-i18n/locales/*/messages.ftl` ; `frontend/src/lib/features/invoices/invoices.types.ts` ; `frontend/src/routes/(app)/invoices/[id]/{+page.svelte,invoice-validate-page.test.ts}` ; `frontend/src/lib/shared/i18n-keys.test.ts` ; `frontend/tests/e2e/{facture-validation-pose-client,contact-client-reste-client}.spec.ts` ; `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{carnet-d-adresses,facturation}.tex` ; `sprint-status.yaml`.

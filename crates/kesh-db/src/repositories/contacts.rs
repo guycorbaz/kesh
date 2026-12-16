@@ -689,14 +689,13 @@ pub async fn ensure_client_in_tx(
     invoice_id: i64,
     user_id: i64,
 ) -> Result<bool, DbError> {
-    let before = sqlx::query_as::<_, Contact>(&format!(
-        "{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"
-    ))
-    .bind(contact_id)
-    .bind(company_id)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
+    let before =
+        sqlx::query_as::<_, Contact>(&format!("{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"))
+            .bind(contact_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
     let Some(before) = before else {
         return Ok(false);
     };
