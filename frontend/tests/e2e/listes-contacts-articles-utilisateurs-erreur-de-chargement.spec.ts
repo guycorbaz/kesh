@@ -9,9 +9,9 @@ import { estLaListe, pannePuisReprise } from './helpers/panne-liste';
  * *Réessayer* (motif de la 101-3).
  *
  * L'erreur se provoque par une **interception de route** (`page.route`), jamais en arrêtant le backend.
- * Sélecteurs par `data-testid`, sauf le message de liste vide, qui n'en porte pas (`data-testid` dans le
- * `<tbody>` : conflit déclaré avec l'Epic 70) et se lit par son texte français : `LANG=fr_CH.UTF-8` est
- * obligatoire au runner, et `e2e-selecteurs-traduits.test.ts` ne voit pas ce texte (variable, non littéral).
+ * Sélecteurs par `data-testid` ou par rôle, jamais par un libellé traduit : le message de liste vide n'a pas
+ * de `data-testid` (en poser un toucherait le `<tbody>`, que l'Epic 70 modifie), et l'on affirme à sa place
+ * l'absence du tableau sous l'avis (`getByRole('table')`), puis sa présence après *Réessayer*.
  *
  * # Recette visuelle
  *
@@ -97,13 +97,13 @@ test.describe('Listes en erreur de chargement (Story 105-2)', () => {
 			await expect(avis).toBeVisible({ timeout: 15000 });
 			await expect(avis).toHaveAttribute('role', 'alert');
 			await expect(avis).toContainText(MESSAGE_SERVEUR);
-			await expect(page.getByText(e.vide)).toHaveCount(0);
+			await expect(page.getByRole('table')).toHaveCount(0);
 			await expect(page.getByTestId(e.ligne)).toHaveCount(0);
 
 			await page.getByTestId(e.reessayer).click();
 			await expect(page.getByTestId(e.ligne).first()).toBeVisible({ timeout: 15000 });
 			await expect(avis).toHaveCount(0);
-			await expect(page.getByText(e.vide)).toHaveCount(0);
+			await expect(page.getByRole('table')).toBeVisible();
 			expect(lectures()).toBe(2);
 		});
 	}
@@ -179,7 +179,8 @@ test.describe('Recette visuelle 105-2', () => {
 
 			await vide(page, e.chemin);
 			await page.goto(e.url);
-			await expect(page.getByText(e.vide)).toBeVisible({ timeout: 15000 });
+			await expect(page.getByRole('table')).toBeVisible({ timeout: 15000 });
+			await expect(page.getByTestId(e.avis)).toHaveCount(0);
 			await shot(`${e.nom}-4-vide`);
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 		}

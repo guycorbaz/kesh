@@ -704,7 +704,7 @@ describe('AC8 (suite) — le même contact rouvert : la réponse de l’ancien f
 });
 
 describe('AC8 (suite) — la version relue ne s’écrit jamais dans la ligne de la liste', () => {
-	it('relecture réussie, liste illisible : rouvrir la ligne repart à la version de la LISTE, jamais à une version relue sous des champs périmés (M10)', async () => {
+	it('liste illisible après un conflit : l\'avis remplace le tableau (aucune ligne à rouvrir), Réessayer relit la liste, la ligne rouverte repart à la version de la liste (105-2 ; M10 de la 99-1 devenue équivalente)', async () => {
 		mount();
 		await ouvrirEdition();
 		await saisir('form-phone', '021 999 99 99');
@@ -717,7 +717,6 @@ describe('AC8 (suite) — la version relue ne s’écrit jamais dans la ligne de
 		// 105-2 (#2122) : une liste illisible montre l'avis à la place du tableau (plus de toast).
 		await waitFor(() => expect(tid('contact-list-load-error')).not.toBeNull());
 		expect(notifyErrorMock).not.toHaveBeenCalledWith('liste illisible');
-		const avant = listCalls();
 		const annuler = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Annuler');
 		await fireEvent.click(annuler!);
 		await waitFor(() => expect(formOuvert()).toBe(false));
@@ -733,7 +732,6 @@ describe('AC8 (suite) — la version relue ne s’écrit jamais dans la ligne de
 		await waitFor(() => expect(updateContactMock).toHaveBeenCalledTimes(2));
 		// Version de la ligne (3) : le serveur répond de nouveau par un conflit, aucun écrasement sans 409.
 		expect(updateContactMock.mock.calls[1][1]).toMatchObject({ version: 3 });
-		expect(listCalls()).toBeGreaterThanOrEqual(avant);
 	});
 });
 
