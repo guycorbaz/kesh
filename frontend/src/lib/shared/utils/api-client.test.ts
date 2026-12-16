@@ -754,7 +754,7 @@ describe('apiClient', () => {
 			mockFetch.mockResolvedValueOnce(
 				new Response(texte, { status: 422, headers: { 'Content-Type': 'text/plain' } }),
 			);
-			const err = await apiClient.get('/api/v1/users').catch((e) => e);
+			const err = (await apiClient.get('/api/v1/users').catch((e: unknown) => e)) as { status: number; message: string };
 			expect(err.status).toBe(422);
 			expect(err.message).toBe(CATALOGUE_DE['error-unprocessable']);
 			expect(err.message).not.toContain('Failed to deserialize');
