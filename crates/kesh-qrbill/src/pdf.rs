@@ -2314,6 +2314,15 @@ fn lignes_de_commentaire(description: &str) -> Vec<String> {
     lignes
 }
 
+/// Largeur de la désignation d'une ligne chiffrée, en mm (stub rouge, 106-2).
+#[allow(dead_code)]
+const DESIGNATION_LARGEUR: f32 = COL_QTY - COL_DESC - 3.0;
+
+#[allow(dead_code)]
+fn lignes_de_designation(description: &str) -> Vec<String> {
+    vec![truncate_display(description, 45)]
+}
+
 /// La première ligne **imprimée** d'une description de commentaire — celle que
 /// [`lignes_de_commentaire`] rend en tête, donc celle du PDF —, ou `None` si la description ne
 /// porte rien d'imprimable (fix-1374, L2). Le message de validation s'y lit : une seule
@@ -7294,6 +7303,99 @@ mod tests {
             .collect()
     }
 
+    /// **106-2 (#1363, D1 à D5, D2)** — `lignes_de_designation` : la désignation d'une ligne
+    /// chiffrée se coupe à 87 mm entre deux mots, rien ne se perd, une désignation sans rien
+    /// d'imprimable ne donne aucune ligne (le plan en compte une, `max(1, n)`).
+    #[test]
+    fn la_designation_se_coupe_en_largeur() {
+        let largeur = |t: &str| largeur_mm(t, 9.0, false);
+        // 44, 45 caractères ordinaires : une seule rangée, telle quelle (identité, D5).
+        for d in ["x".repeat(44), "x".repeat(45), "Déplacement".to_string()] {
+            assert_eq!(lignes_de_designation(&d), [d.clone()]);
+        }
+        // 46 caractères qui tiennent encore dans 87 mm : une rangée (la coupe est en mm).
+        assert_eq!(lignes_de_designation(&"x".repeat(46)).len(), 1);
+        // 80 et 200 caractères de mots ordinaires : plusieurs rangées, aucune au-delà de 87 mm,
+        // rangées jointes = désignation.
+        for n in [80_usize, 200] {
+            let mut d = String::new();
+            while d.chars().count() < n {
+                d.push_str("Entretien annuel ");
+            }
+            let d = d.trim_end().to_string();
+            let lignes = lignes_de_designation(&d);
+            assert!(lignes.len() >= 2, "{n} : {lignes:?}");
+            assert!(lignes.iter().all(|l| largeur(l) <= DESIGNATION_LARGEUR));
+            assert_eq!(lignes.join(" "), d);
+        }
+        assert_eq!(lignes_de_designation(&"x".repeat(200)).len(), 4);
+        // Frontière : 54 `x` (85,7 mm) tiennent, 55 (87,3 mm) se coupent.
+        assert_eq!(lignes_de_designation(&"x".repeat(54)).len(), 1);
+        assert_eq!(lignes_de_designation(&"x".repeat(55)).len(), 2);
+        // Capitales : la coupe se fait en largeur, non en nombre de caractères.
+        let w = lignes_de_designation(&"W".repeat(40));
+        assert!(w.len() >= 2 && w.iter().all(|l| largeur(l) <= DESIGNATION_LARGEUR));
+        // Mot de 120 caractères : coupé, rien de perdu.
+        let mot = "abcdefghij".repeat(12);
+        let l = lignes_de_designation(&mot);
+        assert!(l.len() >= 2);
+        assert_eq!(l.concat(), mot);
+        // Rien d'imprimable : aucune rangée de texte.
+        for rien in ["", "   ", "\u{200B}", "\n\n", "汉字"] {
+            assert!(lignes_de_designation(rien).is_empty(), "{rien:?}");
+        }
+        // Mille caractères : rangées bornées, rien de perdu.
+        let mille = "alpha beta gamma delta ".repeat(44);
+        let l = lignes_de_designation(&mille);
+        assert!(l.len() <= 20, "{}", l.len());
+        assert_eq!(l.join(" "), mille.trim_end());
+    }
+
+    /// **106-2 (D5)** — ce que la normalisation change d'une désignation, même courte :
+    /// espaces multiples, de tête et de fin, tabulation, U+00A0 (espace coupable), U+00AD
+    /// (retiré), lettre hors police (lettre de base). Cible de M9.
+    #[test]
+    fn la_designation_prend_la_normalisation_du_commentaire() {
+        assert_eq!(lignes_de_designation("un  deux"), ["un deux"]);
+        assert_eq!(lignes_de_designation("  un deux  "), ["un deux"]);
+        assert_eq!(lignes_de_designation("un\tdeux"), ["un deux"]);
+        assert_eq!(lignes_de_designation("un\u{a0}deux"), ["un deux"]);
+        assert_eq!(lignes_de_designation("un\u{ad}deux"), ["undeux"]);
+        assert_eq!(lignes_de_designation("Čaj"), ["Caj"]);
+    }
+
+    /// **106-2 (AC-6)** — le seuil se compte en rangées imprimées, sans saut de ligne aussi :
+    /// 44 tient, 45 non ; 35 mots de 27 `@` font 70 rangées ; 1000 `@` d'un tenant en font 39 et
+    /// tiennent ; 1000 `W` en font 35.
+    #[test]
+    fn le_seuil_de_la_designation_se_compte_en_rangees() {
+        let rangees = |d: &str| lignes_imprimees(&chiffree(d, dec!(1)));
+        assert_eq!(rangees(&format!("x{}x", "\n".repeat(43))), 44);
+        assert_eq!(rangees(&format!("x{}x", "\n".repeat(44))), 45);
+        assert_eq!(rangees(&vec!["@".repeat(27); 35].join(" ")), 70);
+        assert_eq!(rangees(&"@".repeat(1000)), 39);
+        assert_eq!(rangees(&"W".repeat(1000)), 35);
+        // Sans rien d'imprimable : la ligne chiffrée garde sa rangée de montants (max(1, n)).
+        assert_eq!(rangees("\u{200B}"), 1);
+        assert_eq!(rangees("45 sauts\n"), 1);
+        assert_eq!(rangees(&"\n".repeat(45)), 1);
+        for d in ["x".repeat(200), "Mot ".repeat(60)] {
+            assert_eq!(rangees(&d), lignes_de_designation(&d).len());
+        }
+        let refus = |d: &str| controler_les_lignes(&[chiffree(d, dec!(1))]);
+        assert!(refus(&format!("x{}x", "\n".repeat(43))).is_ok());
+        assert_eq!(
+            refus(&format!("x{}x", "\n".repeat(44))),
+            Err(LigneHorsPage {
+                ligne: 1,
+                besoin: 45,
+                place: 44
+            })
+        );
+        assert!(refus(&vec!["@".repeat(27); 35].join(" ")).is_err());
+        assert!(refus(&"@".repeat(1000)).is_ok());
+    }
+
     /// **T2 (Story 49-4a, AC3)**, successeur fix-1374 (#1374, AC-13) — `controler_les_lignes`
     /// rend `Ok` **si et seulement si** le rendu réel de la facture
     /// (`generate_qr_bill_pdf_with_date`) rend `Ok` ; quand il refuse, le rendu refuse en
@@ -7318,7 +7420,8 @@ mod tests {
             assert_eq!(lignes_imprimees(&commentaire(vide)), 0, "{vide:?}");
         }
         assert_eq!(lignes_imprimees(&commentaire("un\ndeux\ntrois")), 3);
-        assert_eq!(lignes_imprimees(&chiffree(&"x".repeat(200), dec!(1))), 1);
+        // 106-2 : 200 `x` sans espace se coupent en 4 rangées de 87 mm au plus (54 `x` tiennent).
+        assert_eq!(lignes_imprimees(&chiffree(&"x".repeat(200), dec!(1))), 4);
 
         let t1 = [dec!(8.10)];
         let t2 = [dec!(8.10), dec!(2.60)];
