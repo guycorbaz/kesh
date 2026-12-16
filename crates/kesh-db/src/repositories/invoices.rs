@@ -1969,6 +1969,9 @@ pub struct ValidatedInvoice {
     pub invoice: Invoice,
     pub lines: Vec<InvoiceLine>,
     pub journal_entry: crate::entities::JournalEntryWithLines,
+    /// Story 72-6b (#2083) : `true` si la validation a **posé** le rôle « client »
+    /// sur le contact de la facture (il ne l'avait pas) ; `false` s'il l'avait déjà.
+    pub client_role_added: bool,
 }
 
 /// Génère les lignes d'écriture comptable de la validation d'une facture de
@@ -2223,6 +2226,9 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///                                      (fk_journal_entries_company), chaque compte
 ///                                      écrit (fk_jel_account), chaque projet tagué
 ///                                      (fk_jel_project)
+/// (8 bis)    contacts                  FOR UPDATE, après l'`UPDATE` de la facture
+///                                      (Story 72-6b : pose du rôle « client »,
+///                                      `contacts::ensure_client_in_tx`)
 /// ```
 ///
 /// L'étape (2 ter) ne prend aucun verrou.
@@ -2711,6 +2717,18 @@ pub async fn validate_invoice(
             .await
             .map_err(map_db_error)?;
 
+        // (8 bis) Story 72-6b (#2083, D1) : valider une facture pose le rôle
+        // « client » du contact, dans cette transaction, avant l'audit
+        // `invoice.validated` (la ligne `contact.updated` le précède).
+        let client_role_added = super::contacts::ensure_client_in_tx(
+            &mut tx,
+            company_id,
+            invoice_before.contact_id,
+            invoice_id,
+            user_id,
+        )
+        .await?;
+
         // (9) Audit log.
         let audit_details = serde_json::json!({
             "before": invoice_snapshot_json(&invoice_before, &lines_pre_materialization),
@@ -2746,6 +2764,7 @@ pub async fn validate_invoice(
             invoice: invoice_after,
             lines: lines_before,
             journal_entry: je,
+            client_role_added,
         })
     }
     .await;
