@@ -100,6 +100,7 @@ Pas de base ni de migration. Gate ciblé : `npm run test:unit` des trois fichier
 - 2026-12-16 : **Décision de Guy** (« j'accepte ») : Q2 — serveur hors de la story, issue #2156 ouverte. Statut `ready-for-dev`.
 - 2026-12-16 : **Développement (Opus 5.5)** : T1 à T10 faits, statut `review`. Gates : ciblés seulement (voir Dev Agent Record) ; gate complet et E2E à l'orchestrateur.
 - 2026-12-16 : **Revue de code P1 (Opus) : 0/0/2/2 ; remédiation.** M-1 : un test de comportement par page (vrai clic sur le bouton d'envoi, date vide / année 0026, mock d'API non appelé, sonde positive) ; mutation `novalidate` sur chaque `<form>` jouée : 3 tests rouges (1 lot, 2 projets), restaurée, `touch`. M-2 : captures reprises sur base de démonstration (voir Dev Agent Record). L-1, L-2 : FAQ (bornes écrites une fois, « la plus courante » retiré, paragraphe sur le refus par le navigateur des deux écrans) et deux renvois reformulés. Gate ciblé seulement ; gate complet et E2E non lancés.
+- 2026-12-16 — Revue de code P2 ciblée (Sonnet) sur f8d32bf52 : 0/0/0/3, trois LOW sur les captures (hors dépôt) corrigés : captures reprises sous `LANG=fr_CH.UTF-8` (bulle native en français), légende `validationMessage` hors de la bulle, `lots-3` avec compte et facture choisis (`kesh-gate-logs/s106-6/`). **Revue terminée** : P1 Opus 0/0/2/2, P2 Sonnet ciblée 0/0/0/3. Gate complet sur le serveur d'exécution à suivre.
 
 ## Dev Agent Record
 
