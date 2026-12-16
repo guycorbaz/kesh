@@ -1659,7 +1659,8 @@ async fn cles_reversal(pool: &MySqlPool, a: Annulee) -> Vec<i64> {
 async fn cancelled_invoice_returns_to_draft(pool: MySqlPool) {
     let (seeded, f) = decor(&pool).await;
     let c = seeded.company_id;
-    let date = jour(2026, 6, 15);
+    // Story 107-1 (#1125) : l'achat précède la veille du jour du test ; sa date le suit.
+    let date = aujourdhui() - chrono::Duration::days(40);
     let a = annulee(
         &pool,
         &seeded,
@@ -1799,7 +1800,8 @@ async fn cancelled_invoice_returns_to_draft(pool: MySqlPool) {
 async fn cancelled_invoice_returns_to_draft_legacy_reversal_dated_today(pool: MySqlPool) {
     let (seeded, f) = decor(&pool).await;
     let c = seeded.company_id;
-    let date = jour(2026, 6, 15);
+    // Story 107-1 (#1125) : l'achat précède la veille du jour du test ; sa date le suit.
+    let date = aujourdhui() - chrono::Duration::days(40);
     let a = annulee(
         &pool,
         &seeded,

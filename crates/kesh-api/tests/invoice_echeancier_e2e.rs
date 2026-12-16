@@ -568,6 +568,25 @@ async fn removed_mark_paid_routes_are_gone(pool: MySqlPool) {
 
 /// Facture validée réglée en espèces ; rend `(invoice_id, settlement_id)`.
 async fn settled_invoice(pool: &MySqlPool, app: &TestApp, token: &str) -> (i64, i64) {
+    settled_invoice_au(
+        pool,
+        app,
+        token,
+        NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2026, 4, 15).unwrap(),
+    )
+    .await
+}
+
+/// [`settled_invoice`] à des dates données : facture à `facture`, réglée le `regle`
+/// (Story 107-1 : un test dont le verrou suit le jour du test date ses pièces sur lui).
+async fn settled_invoice_au(
+    pool: &MySqlPool,
+    app: &TestApp,
+    token: &str,
+    facture: NaiveDate,
+    regle: NaiveDate,
+) -> (i64, i64) {
     let (company_id, admin_id): (i64, i64) =
         sqlx::query_as("SELECT company_id, id FROM users WHERE username = 'admin'")
             .fetch_one(pool)
@@ -579,8 +598,8 @@ async fn settled_invoice(pool: &MySqlPool, app: &TestApp, token: &str) -> (i64, 
         company_id,
         contact_id,
         admin_id,
-        NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
-        NaiveDate::from_ymd_opt(2026, 4, 30).unwrap(),
+        facture,
+        regle + chrono::Duration::days(15),
         dec!(100.00),
     )
     .await;
@@ -593,7 +612,7 @@ async fn settled_invoice(pool: &MySqlPool, app: &TestApp, token: &str) -> (i64, 
             "settlementType": "internal_account",
             "accountId": caisse,
             "amount": "108.10",
-            "settledOn": "2026-04-15",
+            "settledOn": regle.format("%Y-%m-%d").to_string(),
             "version": common::invoice_version(pool, id).await
         }))
         .send()
@@ -2006,7 +2025,15 @@ async fn settlement_cancel_blocked_by_closed_lettering(pool: MySqlPool) {
     let (admin_id, company_id) = seed_base(&pool).await;
     let app = spawn_app(pool.clone()).await;
     let token = login(&app).await;
-    let (id, sid) = settled_invoice(&pool, &app, &token).await;
+    // Story 107-1 (#1125) : pièces et borne suivent le jour du test.
+    let (id, sid) = settled_invoice_au(
+        &pool,
+        &app,
+        &token,
+        crate::common::jour::jours_avant(40),
+        crate::common::jour::jours_avant(30),
+    )
+    .await;
     let (vente, reglement): (i64, i64) = sqlx::query_as(
         "SELECT i.journal_entry_id, s.journal_entry_id FROM invoices i \
          JOIN invoice_settlements s ON s.invoice_id = i.id WHERE s.id = ?",
@@ -2026,7 +2053,7 @@ async fn settlement_cancel_blocked_by_closed_lettering(pool: MySqlPool) {
         &pool,
         admin_id,
         company_id,
-        NaiveDate::from_ymd_opt(2026, 4, 15).unwrap(),
+        crate::common::jour::jours_avant(20),
         crate::common::jour::aujourd_hui_test(),
     )
     .await

@@ -7526,13 +7526,15 @@ async fn unreconcile_of_a_closed_lettering_is_refused_in_its_family(pool: MySqlP
     let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
     ensure_fiscal_year_today(&pool, ctx.company_id).await;
     let app = spawn_app(pool.clone()).await;
-    let paid_on = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
+    // Story 107-1 (#1125) : la facture précède le paiement, et la borne (= le
+    // paiement) reste antérieure au jour du test ; les deux dates le suivent.
+    let paid_on = crate::common::jour::jours_avant(30);
     let (inv_id, tx_id) = reconciled_invoice(
         &pool,
         &app,
         &ctx,
         "INV-2026-001",
-        NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
+        crate::common::jour::jours_avant(55),
         paid_on,
         dec!(1234.56),
     )
@@ -7541,6 +7543,15 @@ async fn unreconcile_of_a_closed_lettering_is_refused_in_its_family(pool: MySqlP
     let vente: i64 = sqlx::query_scalar("SELECT journal_entry_id FROM invoices WHERE id = ?")
         .bind(inv_id)
         .fetch_one(&pool)
+        .await
+        .unwrap();
+    // `reconciled_invoice` pose l'écriture de vente (`insert_fake_journal_entry`) au
+    // 2026-05-01 : sous un jour de test antérieur, elle serait postérieure à la
+    // borne (= le paiement) et resterait en période ouverte. Sa date suit la facture.
+    sqlx::query("UPDATE journal_entries SET entry_date = ? WHERE id = ?")
+        .bind(crate::common::jour::jours_avant(55))
+        .bind(vente)
+        .execute(&pool)
         .await
         .unwrap();
     let cle = document_group::poser_groupe_document(
