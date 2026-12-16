@@ -1705,5 +1705,5 @@ development_status:
   epic-107: in-progress  # 2026-12-16 kickoff rédigé (Opus 5.5) ; branche epic/107-nettoyage-0270 ; quatre issues (#1125, #1891, #1892, #1909) en trois stories ; pas de story de solde (décidé par Guy le 2026-12-16, Q1) ; recoupe les Epics 101/105 et la PR #1997 (tests, JournalEntryForm.svelte)
   107-1-tests-dates-2027: drafted  # #1125 (P3, échéance dure 2027-01-01) ; reprend la fiche 73-2a rejouée contre main ; prémisse réfutée en grande partie (36-7a) : dix tests rouges sous instant antérieur (validation P2) + campagne 2027 jamais rejouée depuis le 2026-11-16 ; aucun module de production
   107-2-saisie-ecriture-accessibilite: ready-for-dev  # #1891 + #1892 (P3 chacune) ; même formulaire JournalEntryForm.svelte ; une story, dérogation à « une issue par story » (décidé par Guy le 2026-12-16, Q4) ; le message de #1892 existe déjà, seul le lien manque ; recoupe la PR #1997
-  107-3-guide-demarrage-promesses: review  # #1909 (P3, promesse fausse) ; ajoutée par l'orchestrateur (règle du 2026-12-05), confirmée par Guy le 2026-12-16 ; texte seul : docs/user-guide/fr/getting-started.md
+  107-3-guide-demarrage-promesses: done  # #1909 (P3, promesse fausse) ; ajoutée par l'orchestrateur (règle du 2026-12-05), confirmée par Guy le 2026-12-16 ; texte seul : docs/user-guide/fr/getting-started.md
   epic-107-retrospective: optional
