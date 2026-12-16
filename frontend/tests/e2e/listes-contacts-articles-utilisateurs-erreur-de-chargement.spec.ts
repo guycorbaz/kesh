@@ -112,6 +112,17 @@ test.describe('Recette visuelle 105-2', () => {
 	const dossier = process.env.KESH_E2E_CAPTURES_DIR;
 	test.skip(!dossier, 'KESH_E2E_CAPTURES_DIR non posé : aucune capture');
 
+	/** Une lecture retenue jusqu'à `liberer()` : l'état pendant le chargement. */
+	async function retenir(page: Page, chemin: string) {
+		let liberer!: () => void;
+		const porte = new Promise<void>((ok) => (liberer = ok));
+		await page.route(estLaListe(chemin), async (route) => {
+			await porte;
+			await route.continue();
+		});
+		return liberer;
+	}
+
 	async function vide(page: Page, chemin: string) {
 		await page.route(estLaListe(chemin), (route) =>
 			route.fulfill({
@@ -133,6 +144,14 @@ test.describe('Recette visuelle 105-2', () => {
 			await page.goto(e.url);
 			await expect(page.getByTestId(e.ligne).first()).toBeVisible({ timeout: 15000 });
 			await shot(`${e.nom}-1-liste`);
+			await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+			const liberer = await retenir(page, e.chemin);
+			await page.goto(e.url);
+			await expect(page.locator('main, body').first()).toBeVisible();
+			await page.waitForTimeout(500);
+			await shot(`${e.nom}-1b-chargement`);
+			liberer();
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 
 			await pannePuisReprise(page, e.chemin, MESSAGE_SERVEUR);
