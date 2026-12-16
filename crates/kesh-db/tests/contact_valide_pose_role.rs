@@ -343,6 +343,29 @@ async fn une_validation_refusee_ne_pose_rien(pool: MySqlPool) {
     assert_eq!(audits_maj(&pool, c.id).await, 0);
 }
 
+// AC 3 : un refus `ConfigurationRequired` (compte de créance non désigné) ne pose rien non plus
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_configuration_manquante_ne_pose_rien(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = contact(&pool, &s, "Fournisseur SA", false).await;
+    let f = brouillon(&pool, &s, c.id).await;
+    sqlx::query("UPDATE company_invoice_settings SET default_receivable_account_id = NULL WHERE company_id = ?")
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = invoices::validate_invoice(&pool, s.company_id, f, s.admin_user_id).await;
+    assert!(
+        matches!(r, Err(DbError::ConfigurationRequired(_))),
+        "{:?}",
+        r.map(|_| ())
+    );
+    let apres = lire(&pool, c.id).await;
+    assert!(!apres.is_client);
+    assert_eq!(apres.version, c.version);
+    assert_eq!(audits_maj(&pool, c.id).await, 0);
+}
+
 // AC 3 : la seconde validation ne pose plus rien
 #[sqlx::test(migrations = "./test-schema")]
 async fn la_seconde_validation_ne_repose_rien(pool: MySqlPool) {

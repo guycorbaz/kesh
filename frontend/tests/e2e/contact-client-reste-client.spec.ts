@@ -138,12 +138,14 @@ test.describe('Un client qui a des factures émises le reste', () => {
 		} finally {
 			await disposeContextSafe(ctx);
 		}
-		// Story 72-6b : valider poserait le rôle ; un brouillon, lui, ne change rien.
+		// Story 72-6b : valider poserait le rôle ; un brouillon, lui, ne change rien. Le non-client qui a des
+		// factures émises (données d'avant la 72-6) n'est plus fabricable par l'API : il est couvert par le test
+		// d'intégration `la_garde_ne_porte_que_sur_la_decoche` (kesh-db) et par `contacts-page.test.ts` (case active).
 		await createInvoiceWithLinesViaApi(page, id, 1, 'draft');
 		await ouvrirEdition(page, nom);
 		await expect(page.getByTestId('contact-form-is-client')).toBeEnabled();
 		await expect(page.getByTestId('contact-form-is-client')).not.toBeChecked();
 		await expect(page.getByTestId('contact-form-is-client-locked-hint')).toHaveCount(0);
-		await capture(page, 'non-client-a-factures');
+		await capture(page, 'non-client-brouillon-seul');
 	});
 });

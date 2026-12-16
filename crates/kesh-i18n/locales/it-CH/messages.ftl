@@ -4056,7 +4056,6 @@ invoice-unvalidate-error = Errore durante l'annullamento della convalida
 invoice-delete-numbered-warning = Questa fattura porta già il numero { $number }: eliminarla lascerà un vuoto definitivo nella sequenza, poiché il contatore non torna indietro.
 invoice-delete-confirm-body-context = Confermare l'eliminazione della fattura del { $date } per { $contact }?
 invoice-validate-success-no-number = Fattura convalidata
-invoice-validate-contact-marked-client = Il contatto di questa fattura non era cliente: Kesh ha spuntato la sua casella « Cliente ».
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Gruppo { $code }
@@ -4993,3 +4992,6 @@ reports-grand-total-colon = Totale generale:
 error-contact-client-has-invoices = Questo contatto ha fatture emesse: resta cliente.
 contact-form-is-client-locked-hint-one = Questo contatto ha 1 fattura emessa: resta cliente.
 contact-form-is-client-locked-hint = Questo contatto ha { $count } fatture emesse: resta cliente.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = Il contatto di questa fattura non era cliente: Kesh ha spuntato la sua casella « Cliente ».

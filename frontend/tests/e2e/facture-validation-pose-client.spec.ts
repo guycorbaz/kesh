@@ -18,7 +18,9 @@ import { createInvoiceWithLinesViaApi } from './helpers/api-fixtures';
  * ⚠️ Nommé `*.spec.ts` : `playwright.config.ts` ignore le reste.
  */
 
-const PHRASE = "Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».";
+// Les notifications se ciblent par leur type (`data-type` de svelte-sonner), jamais par un libellé traduit.
+const NOTIFICATION_INFO = '[data-sonner-toast][data-type="info"]';
+const NOTIFICATION_SUCCES = '[data-sonner-toast][data-type="success"]';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -68,14 +70,20 @@ test.describe('Valider une facture pose le rôle client', () => {
 		const facture = await createInvoiceWithLinesViaApi(page, id, 1, 'draft');
 
 		await validerParLEcran(page, facture);
-		await expect(page.getByText(PHRASE)).toBeVisible();
+		await expect(page.locator(NOTIFICATION_SUCCES)).toHaveCount(1);
+		await expect(page.locator(NOTIFICATION_INFO)).toHaveCount(1);
+		// Repliées (état par défaut de svelte-sonner : la plus ancienne se cache derrière la plus récente)…
+		await capture(page, 'deux-notifications-repliees');
+		// …puis dépliées par le survol : les deux textes se lisent.
+		await page.locator('[data-sonner-toast][data-type="info"]').hover();
+		await page.waitForTimeout(600);
 		await capture(page, 'deux-notifications');
 
 		await page.goto(`/contacts?search=${encodeURIComponent(nom)}`);
 		await page
 			.locator('tr', { hasText: nom })
 			.first()
-			.getByRole('button', { name: /Modifier/ })
+			.getByTestId('contact-edit')
 			.click();
 		await expect(page.getByTestId('contact-form-is-client')).toBeChecked();
 		await expect(page.getByTestId('contact-form-is-client')).toBeDisabled();
@@ -88,8 +96,8 @@ test.describe('Valider une facture pose le rôle client', () => {
 		const facture = await createInvoiceWithLinesViaApi(page, id, 1, 'draft');
 
 		await validerParLEcran(page, facture);
-		await expect(page.getByText(/Facture validée/).first()).toBeVisible();
-		await expect(page.getByText(PHRASE)).toHaveCount(0);
+		await expect(page.locator(NOTIFICATION_SUCCES)).toHaveCount(1);
+		await expect(page.locator(NOTIFICATION_INFO)).toHaveCount(0);
 		await capture(page, 'une-notification');
 	});
 });

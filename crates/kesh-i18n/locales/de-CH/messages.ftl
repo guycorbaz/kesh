@@ -4055,7 +4055,6 @@ invoice-unvalidate-error = Fehler beim Aufheben der Freigabe
 invoice-delete-numbered-warning = Diese Rechnung trägt bereits die Nummer { $number }: durch das Löschen entsteht eine endgültige Lücke in der Nummernfolge, da der Zähler nicht zurückgesetzt wird.
 invoice-delete-confirm-body-context = Löschung der Rechnung vom { $date } für { $contact } bestätigen?
 invoice-validate-success-no-number = Rechnung validiert
-invoice-validate-contact-marked-client = Der Kontakt dieser Rechnung war kein Kunde: Kesh hat sein Kästchen « Kunde » angekreuzt.
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Gruppe { $code }
@@ -4992,3 +4991,6 @@ reports-grand-total-colon = Gesamttotal:
 error-contact-client-has-invoices = Dieser Kontakt hat ausgestellte Rechnungen: Er bleibt Kunde.
 contact-form-is-client-locked-hint-one = Dieser Kontakt hat 1 ausgestellte Rechnung: Er bleibt Kunde.
 contact-form-is-client-locked-hint = Dieser Kontakt hat { $count } ausgestellte Rechnungen: Er bleibt Kunde.
+
+# Story 72-6b (#2083) — valider une facture pose le rôle client.
+invoice-validate-contact-marked-client = Der Kontakt dieser Rechnung war kein Kunde: Kesh hat sein Kästchen « Kunde » angekreuzt.

@@ -2231,6 +2231,18 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ///                                      `contacts::ensure_client_in_tx`)
 /// ```
 ///
+/// **Cycles rares, sans perte, non codés** (Story 72-6b, revue P1, L-1). La pose
+/// du rôle (8 bis) ajoute deux cycles possibles, tous deux rejoués sur
+/// interblocage. (a) Un contact à la fois client et fournisseur : la création ou la
+/// modification d'une facture fournisseur tient le contact `FOR UPDATE`
+/// (`supplier_invoices::lock_supplier_in_tx`) puis demande un verrou partagé sur le
+/// compte de ses lignes ; la validation tient le compte d'arrondi (2 bis') puis
+/// demande le contact. Il faut un écart d'arrondi et une ligne fournisseur sur le
+/// compte d'arrondi (6940 des plans livrés, de type charge). (b) Le repassage d'une
+/// facture fournisseur annulée tient l'exercice puis le fournisseur et balaie les
+/// exercices postérieurs ; une validation datée dans l'un d'eux le tient puis
+/// demande le contact (selon le plan d'exécution, non rejoué).
+///
 /// L'étape (2 ter) ne prend aucun verrou.
 ///
 /// Les comptes désignés de `(2 bis', suite)` et les comptes de produit de

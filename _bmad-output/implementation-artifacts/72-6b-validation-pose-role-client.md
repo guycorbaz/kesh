@@ -134,7 +134,7 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     `supplier_invoices` et `contact_persons` ont une clé étrangère vers `contacts(id)`). L'avoir ne forme pas de cycle :
     `create_credit_note` prend `company_invoice_settings` `FOR UPDATE` (`credit_notes.rs:488`) bien avant son `INSERT`
     (`:788`), donc la validation, qui tient cette ligne dès l'étape (2), le sérialise avant tout verrou du contact ; les
-    deux autres n'attendent rien que la validation tienne. Deux validations d'une même société sont déjà sérialisées à
+    deux autres peuvent attendre le contact, et deux cycles rares en découlent (voir « Verrou partagé de clé étrangère »). Deux validations d'une même société sont déjà sérialisées à
     l'étape (2), où `company_invoice_settings` est lu `FOR UPDATE` (`invoices.rs:2137`, `:2187`). Contact absent de cette
     société : rien (`Ok(false)`) ; **branche défensive, inatteignable par la route** : l'étape 6 de `validate_invoice`
     (`invoices.rs:2534-2547`, `SELECT name FROM contacts WHERE id = ? AND company_id = ?`, `ok_or_else(… NotFound)`)
@@ -186,6 +186,17 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     plans standard** : leur compte d'arrondi est le 6940, de type `Expense` (`kesh-core/assets/charts/pme.json:77`,
     `association.json:74`, `independant.json:77`). Les trois routes sont rejouées sur interblocage
     (`routes/invoices.rs:877`, `:944`, `:1009`) : aucune perte, rien à coder (*Les cas rares s'écrivent*).
+  - **Cycles par les factures fournisseurs (cas rares, sans perte, non codés ; revue de code P1, L-1).** (a) Un contact
+    à la fois client et fournisseur : `supplier_invoices::lock_supplier_in_tx` (`supplier_invoices.rs:610`, appelée à la
+    création et à la modification) prend le contact `FOR UPDATE`, puis l'`INSERT` des lignes demande un verrou partagé sur
+    chaque compte de charge ; la validation tient le compte d'arrondi `FOR UPDATE` (étape 2 bis') puis demande le contact.
+    Conditions réunies : un écart d'arrondi, et une ligne de facture fournisseur sur le compte d'arrondi (6940 des trois
+    plans livrés, de type `Expense`, donc possible). (b) Le repassage d'une facture fournisseur annulée tient l'exercice N
+    puis le fournisseur, puis balaie les exercices postérieurs `FOR UPDATE` ; une validation datée dans N+1 tient
+    l'exercice (`find_open_covering_date`) puis demande le contact : cycle possible selon le plan d'exécution, non rejoué.
+    Toutes les routes concernées sont rejouées sur interblocage (`routes/invoices.rs`, `routes/supplier_invoices.rs`,
+    `routes/imported_supplier_invoices.rs`) : aucune perte, rien à coder (*Les cas rares s'écrivent*). Aucun chemin ne
+    verrouille un contact puis une facture **client** : pas de cycle facture, contact, facture.
   - **Ordre des verrous.** `validate_invoice` tient la facture (`FOR UPDATE`, étape 1) puis, **après l'étape 8**, le
     contact (`SELECT … FOR UPDATE`, pris même quand le rôle est déjà posé) ; `contacts::update` (72-6a) prend le contact
     (verrou de ligne de l'`UPDATE`) et **lit** le décompte des factures par une lecture cohérente, **sans verrou** : il ne
@@ -576,6 +587,8 @@ partie de la 72-6b se lit ici.*
   « Client » » partout : D1, AC 6, B1, Notes de version) ; L-8 (tâche 7 : section neuve après `:762`) ; L-9 (amorce de B3) ;
   L-10 (M2 étendue). Contrôles : voir le message du commit (greps).
 
+- 2026-12-16 — **Revue de code P1 (Opus) : 0/0/0/9, LOW corrigés en un lot.** Rapport `kesh-gate-logs/s72-6b/revue-P1.md`. Prémisses relues au code avant correction (`supplier_invoices.rs:610`, `invoices.rs:2209`, `pme.json:77`). L-1 : cycles par les factures fournisseurs écrits (D1, doc-comment « 8 bis »), non codés ; L-2, L-3 : manuel (« avant cette version » retiré ; une seule puce « fiche ouverte pendant une validation » à deux branches, la phrase redondante de la 72-6a retirée) ; L-4 : test `une_configuration_manquante_ne_pose_rien` ; L-5 : mutations manquantes rejouées et portées au journal ; L-6 : boîte vide = artefact de svelte-sonner, captures reprises (repliée et dépliée) ; L-7 : clé i18n dans le bloc de l'Epic 72 ; L-8 : couverture du non-client à factures déclarée (test de dépôt et `contacts-page.test.ts`), capture renommée ; L-9 : E2E ciblé par `data-sonner-toast`/`data-type` et `data-testid`. Contrôles ciblés : fmt, clippy, binaires touchés (98 tests), vitest, `check`, `e2e-selecteurs-traduits`, E2E des deux specs.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -600,7 +613,8 @@ Claude Sonnet 5.5 (développement du 2026-12-16).
 - Écart : la route de validation reste dans `routes/invoices.rs` (écriture, pas de service) ; aucun `async fn` ni usage de `state` ajouté (gardes `services_motif`/`services_rollout`).
 - Tâche 0.2 : le seul test existant touché est `la_garde_ne_porte_que_sur_la_decoche` (72-6a), qui fabrique désormais le non-client à factures en SQL brut ; le test 3 de `contact-client-reste-client.spec.ts` devient « un brouillon seul » (le non-client à factures n'est plus fabricable par l'API).
 - Manuel : B1 à B5 réunies dans la liste de `\ref{sec:client-reste-client}` (une seule fois) ; `facturation.tex` renvoie par `\ref` (marqueur R1601) ; la puce « Rien n'est corrigé d'office » de la 72-6a est réécrite. `langage-clair.py structure` : 0 erreur.
-- Captures : `kesh-gate-logs/s72-6b/avant-apres.html` (thème clair, base `kesh_72_6b`, contacts inventés).
+- Captures : `kesh-gate-logs/s72-6b/avant-apres.html` (thème clair, base `kesh_72_6b`, contacts inventés). **La boîte blanche vide de la première capture est un artefact de svelte-sonner, non un défaut de l'écran** : replié (état par défaut), le toast le plus ancien se cache derrière le plus récent ; le survol déplie la pile et les deux textes se lisent (captures `…-repliees.png` et `…deux-notifications.png`). Aucun correctif.
+- Revue P1 : le non-client qui a des factures émises n'est plus fabricable par l'API ; il reste couvert par `la_garde_ne_porte_que_sur_la_decoche` (`kesh-db`, SQL brut) et par `contacts-page.test.ts` (case active, `clientInvoiceCount: 4`). Les mutations M2 (version), M4/M8, M6 (avoir), M9 (champ posé sur le GET) et M10 (jamais affichée) sont au journal `mutations.log` (section « Rejeu complémentaire »).
 
 ### Completion Notes List
 
