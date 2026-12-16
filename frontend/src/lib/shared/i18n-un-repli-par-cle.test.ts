@@ -330,8 +330,11 @@ const PREFIXES = [
  * contenue des deux côtés : 533 + 1 (98-8) = **534**, confirmé par la garde.
  * Story 101-3 (#1987) : **534 → 536**, relevé par la garde (`expected 536 to be 534`) —
  * `supplier-invoices-load-error` et `supplier-invoices-retry` (l'avis d'erreur de la liste).
+ * Story 105-4 (#2130, #2131) : **536 → 540**, relevé par la garde (`expected 540 to be 536`) —
+ * `payment-batches-load-error`, `payment-batches-retry`, `imported-supplier-invoices-load-error` et
+ * `imported-supplier-invoices-retry` (les deux autres préfixes de la story ne sont pas relevés).
  */
-const CLES_RELEVEES = 536;
+const CLES_RELEVEES = 540;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

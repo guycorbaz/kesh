@@ -2,7 +2,9 @@
 	import { onMount } from 'svelte';
 	import { openFromRow } from '$lib/shared/navigation/open-from-row';
 	import { Eye } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { IconLink } from '$lib/components/ui/icon-link';
+	import { Notice } from '$lib/components/ui/notice';
 	import {
 		createPaymentBatch,
 		listPaymentBatches,
@@ -29,6 +31,7 @@
 	import { bankAccountOptionLabel } from '$lib/features/bank-accounts/format';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { todayLocal } from '$lib/shared/utils/local-date';
@@ -37,7 +40,8 @@
 	let openInvoices = $state<SupplierInvoiceListItemResponse[]>([]);
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let loading = $state(true);
-	let errorMsg = $state('');
+	// 105-4 (#2130) : l'avis d'une lecture en échec (la liste, les factures à payer ou les comptes), `''` sinon.
+	let loadError = $state('');
 
 	let showForm = $state(false);
 	/**
@@ -55,9 +59,13 @@
 	let fExecutionDate = $state(todayLocal());
 	let fSelected = $state<Set<number>>(new Set());
 
-	async function reload() {
+	async function fetchBatches() {
 		const res = await listPaymentBatches({ limit: 100 });
-		batches = res.items;
+		return res.items;
+	}
+
+	async function reload() {
+		batches = await fetchBatches();
 	}
 
 	/**
@@ -74,7 +82,7 @@
 	 * facture peut alors manquer jusqu'à la relecture suivante — ce qu'aucune lecture par
 	 * pages n'évite.
 	 */
-	async function loadOpenInvoices() {
+	async function fetchOpenInvoices() {
 		const PAGE = 200;
 		const byId = new Map<number, SupplierInvoiceListItemResponse>();
 		let offset = 0;
@@ -85,27 +93,64 @@
 			// `!(offset < total)` plutôt que `offset >= total` : un `total` absent arrête aussi.
 			if (res.items.length === 0 || !(offset < res.total)) break;
 		}
-		openInvoices = [...byId.values()].filter((i) => i.status === 'open');
+		return [...byId.values()].filter((i) => i.status === 'open');
 	}
 
-	onMount(async () => {
+	async function loadOpenInvoices() {
+		openInvoices = await fetchOpenInvoices();
+	}
+
+	/**
+	 * 105-4 (#2130) : les trois lectures du montage (la liste, les factures à payer, les comptes
+	 * sources du formulaire) sont couplées : un seul avis, *Réessayer* les relit toutes. `allSettled` :
+	 * l'avis et *Réessayer* n'apparaissent qu'une fois les trois terminées, si bien qu'aucune lecture sœur
+	 * ne résout ensuite sur un écran déjà en erreur. Leurs résultats se posent d'un bloc, seulement si
+	 * les trois ont réussi : un formulaire sans factures ni comptes ne dirait pas « Aucune facture… » à tort.
+	 */
+	async function loadAll() {
+		loadError = '';
+		loading = true;
 		try {
-			const [, , banks] = await Promise.all([reload(), loadOpenInvoices(), listBankAccounts()]);
-			// Story 34-11a1 (#972, AC-5) — un compte sans IBAN ne peut pas débiter
-			// un `pain.001` : il n'est pas proposé (le serveur le refuse en 409
-			// PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN).
-			// Story 101-1 (#1843) — ni un compte à IBAN étranger, ni un QR-IBAN (409
-			// PAYMENT_BATCH_ACCOUNT_NOT_SWISS / PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN) :
-			// `canDebitPaymentBatch` porte la règle.
-			// Story 38-11d (AC-1) — ni un compte de prestataire (PayPal), même porteur d'un
-			// IBAN : le serveur refuse le lot (409 BANK_ACCOUNT_IS_PROVIDER, 38-11b).
-			bankAccounts = withoutProviders(banks).filter(canDebitPaymentBatch);
-		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			const [listed, invoices, accounts] = await Promise.allSettled([
+				fetchBatches(),
+				fetchOpenInvoices(),
+				listBankAccounts(),
+			]);
+			if (
+				listed.status === 'fulfilled' &&
+				invoices.status === 'fulfilled' &&
+				accounts.status === 'fulfilled'
+			) {
+				batches = listed.value;
+				openInvoices = invoices.value;
+				// Story 34-11a1 (#972, AC-5) — un compte sans IBAN ne peut pas débiter
+				// un `pain.001` : il n'est pas proposé (le serveur le refuse en 409
+				// PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN).
+				// Story 101-1 (#1843) — ni un compte à IBAN étranger, ni un QR-IBAN (409
+				// PAYMENT_BATCH_ACCOUNT_NOT_SWISS / PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN) :
+				// `canDebitPaymentBatch` porte la règle.
+				// Story 38-11d (AC-1) — ni un compte de prestataire (PayPal), même porteur d'un
+				// IBAN : le serveur refuse le lot (409 BANK_ACCOUNT_IS_PROVIDER, 38-11b).
+				bankAccounts = withoutProviders(accounts.value).filter(canDebitPaymentBatch);
+			} else {
+				const failed = [listed, invoices, accounts].find((x) => x.status === 'rejected');
+				loadError = errorMessageOf(
+					failed?.status === 'rejected' ? failed.reason : undefined,
+					i18nMsg(
+						'payment-batches-load-error',
+						"Les lots de paiement et les données du formulaire n'ont pas pu être chargés.",
+					),
+				);
+				batches = [];
+				openInvoices = [];
+				bankAccounts = [];
+			}
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	onMount(loadAll);
 
 	function toggle(id: number) {
 		const next = new Set(fSelected);
@@ -178,18 +223,22 @@
 	<h1 class="text-2xl font-semibold">
 		{i18nMsg('payment-batches-title', 'Paiements fournisseurs')}
 	</h1>
-	<button
-		class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
-		data-testid="payment-batch-new"
-		onclick={() => (showForm = !showForm)}
-	>
-		{showForm
-			? i18nMsg('payment-batches-form-close', 'Fermer')
-			: i18nMsg('payment-batches-new', 'Créer un lot de virements')}
-	</button>
+	<!-- 105-4 : ni bouton ni formulaire pendant le chargement ni sous l'avis (ils s'appuient sur les lectures
+	     qui viennent d'échouer) ; la saisie reste en `$state`. -->
+	{#if !loading && !loadError}
+		<button
+			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
+			data-testid="payment-batch-new"
+			onclick={() => (showForm = !showForm)}
+		>
+			{showForm
+				? i18nMsg('payment-batches-form-close', 'Fermer')
+				: i18nMsg('payment-batches-new', 'Créer un lot de virements')}
+		</button>
+	{/if}
 </div>
 
-{#if showForm}
+{#if showForm && !loading && !loadError}
 	<form
 		class="mb-8 space-y-4 rounded border border-border p-4"
 		data-testid="payment-batch-form"
@@ -326,8 +375,21 @@
 
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
-{:else if errorMsg}
-	<p class="text-sm text-destructive">{errorMsg}</p>
+{:else if loadError}
+	<!-- 105-4 (#2130, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="payment-batches-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="payment-batches-retry"
+				onclick={() => void loadAll()}
+			>
+				{i18nMsg('payment-batches-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if batches.length === 0}
 	<p class="text-sm text-text-muted">
 		{i18nMsg('payment-batches-empty', 'Aucun lot de paiement.')}

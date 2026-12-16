@@ -1538,7 +1538,9 @@ const ATTENDU = {
 	// Story 105-2 (#2122, #2123, #2121) : **4425 → 4429**, relevé par la garde (`expected 4429 to be 4425`) —
 	// six sites neufs (message et bouton des contacts, des produits, des utilisateurs), moins les deux appels
 	// `error-unexpected` retirés de `loadContacts` et `loadProducts` (+6 −2 = +4).
-	sitesTotal: 4429,
+	// Story 105-4 (#2117, #2118, #2129, #2130, #2131) : **4429 → 4439**, relevé par la garde (`expected 4439 to be 4429`) —
+	// dix sites neufs (message et bouton de l'échéancier, des rappels, des avoirs, des lots de paiement, des documents à traiter).
+	sitesTotal: 4439,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
