@@ -120,4 +120,23 @@ Quand Kesh confirme ou refuse un geste, il l'écrit dans un petit encadré en ba
     \item Un message d'erreur n'est pas une preuve~: pour une opération dont le résultat est incertain (avis «~a peut-être abouti~»), l'écran concerné fait foi. % 98-7 R7
 \end{itemize}
 
+%%── 5 ──
+\subsection{Quand une liste n'a pas pu être chargée}\label{sec:liste-non-chargee}
+
+\keshconcept
+
+Quand Kesh n'arrive pas à charger une liste (coupure du réseau, erreur du serveur), il ne vous laisse pas croire qu'elle est vide~: un avis d'erreur prend la place de la liste.
+
+\keshmiseenoeuvre
+
+\begin{itemize}
+    \item Lisez l'avis, puis cliquez sur \emph{Réessayer}.
+\end{itemize}
+
+\keshregles
+
+\begin{itemize}
+    \item Sur les listes des factures client, des factures fournisseur, des contacts, des produits et des utilisateurs, une liste qui n'a pas pu être chargée affiche un avis d'erreur à la place de la liste, avec le bouton \emph{Réessayer}, qui relit la même page avec les mêmes filtres et le même tri~; le message de liste vide (« Aucune facture. », « Aucun contact. »…) n'apparaît que pour une liste réellement vide. % R1720
+\end{itemize}
+
 \keshfintroisparties

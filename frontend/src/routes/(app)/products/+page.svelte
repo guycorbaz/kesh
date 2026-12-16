@@ -2,7 +2,9 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
@@ -82,7 +84,9 @@
 	// --- State ---
 	let products = $state<ProductResponse[]>([]);
 	let total = $state(0);
-	let loading = $state(false);
+	// 105-2 : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun produit » avant la première lecture.
+	let loading = $state(true);
+	let loadError = $state('');
 
 	// Filters + pagination (sync with URL)
 	let search = $state('');
@@ -209,6 +213,8 @@
 	}
 
 	async function loadProducts() {
+		// 105-2 (#2123) : l'avis d'une erreur antérieure ne se lève qu'à une vraie lecture.
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		try {
@@ -228,11 +234,13 @@
 			total = result.total;
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) {
-				notifyError(err.message);
-			} else {
-				notifyError(i18nMsg('error-unexpected', 'Erreur inattendue.'));
-			}
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('product-list-load-error', "Les produits n'ont pas pu être chargés.")
+			);
+			products = [];
+			total = 0;
 		} finally {
 			if (seq === loadSeq) loading = false;
 		}
@@ -624,6 +632,22 @@
 		</Button>
 	</div>
 
+	{#if loadError}
+	<!-- Story 105-2 (#2123, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="product-list-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="product-list-retry"
+				onclick={() => loadProducts()}
+			>
+				{i18nMsg('product-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
+	{:else}
 	<!-- Table -->
 	<div class="border rounded-md overflow-hidden">
 		<table class="w-full text-sm">
@@ -730,6 +754,7 @@
 			</Button>
 		</div>
 	</div>
+	{/if}
 </div>
 
 <!-- Create/Edit dialog -->
