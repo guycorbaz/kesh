@@ -1535,7 +1535,10 @@ const ATTENDU = {
 	// Story 101-3 (#1987) : **4423 → 4427**, relevé par la garde (`expected 4427 to be 4423`) — `invoice-list-load-error`
 	// et `supplier-invoices-load-error` (repli de `errorMessageOf`), `invoice-list-retry` et `supplier-invoices-retry` (+4).
 	// Fusion de la 101-2 (#1986, `invoice-edit-forbidden` retirée, −2 sites) dans l'Epic 101 : **4427 → 4425**.
-	sitesTotal: 4425,
+	// Story 105-2 (#2122, #2123, #2121) : **4425 → 4429**, relevé par la garde (`expected 4429 to be 4425`) —
+	// six sites neufs (message et bouton des contacts, des produits, des utilisateurs), moins les deux appels
+	// `error-unexpected` retirés de `loadContacts` et `loadProducts` (+6 −2 = +4).
+	sitesTotal: 4429,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

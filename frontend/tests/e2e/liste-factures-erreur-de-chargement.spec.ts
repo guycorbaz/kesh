@@ -1,10 +1,11 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import {
 	createContactWithAddressViaApi,
 	createSupplierInvoiceViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
+import { estLaListe, pannePuisReprise as panneListe } from './helpers/panne-liste';
 
 /**
  * Story 101-3 (#1987) — une erreur de chargement des listes de factures (clients et fournisseurs) ne
@@ -44,26 +45,8 @@ function uniq(prefix: string): string {
 
 const MESSAGE_SERVEUR = 'Le serveur a rencontré une erreur de test (101-3).';
 
-/** La lecture de la liste (et non une fiche ni une sous-ressource) : le chemin exact. */
-const estLaListe = (chemin: string) => (url: URL) => url.pathname === chemin;
-
-/** La première lecture rend 500 ; les suivantes passent. Rend le nombre de lectures vues. */
-async function pannePuisReprise(page: Page, chemin: string): Promise<() => number> {
-	let lectures = 0;
-	await page.route(estLaListe(chemin), async (route: Route) => {
-		lectures += 1;
-		if (lectures === 1) {
-			await route.fulfill({
-				status: 500,
-				contentType: 'application/json',
-				body: JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: MESSAGE_SERVEUR } }),
-			});
-			return;
-		}
-		await route.continue();
-	});
-	return () => lectures;
-}
+/** Lie l'assistant partagé au message de cette spec. */
+const pannePuisReprise = (page: Page, chemin: string) => panneListe(page, chemin, MESSAGE_SERVEUR);
 
 test.describe('Liste en erreur de chargement (Story 101-3, #1987)', () => {
 	test('factures clients : l’avis d’erreur, jamais « Aucune facture. » ; Réessayer rend le tableau', async ({ page }) => {
