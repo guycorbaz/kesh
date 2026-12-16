@@ -1,6 +1,6 @@
 # Story 107-2 : saisie d'écriture — les champs Débit et Crédit portent un nom, et un montant refusé est annoncé (#1891, #1892)
 
-Status: review
+Status: done
 
 <!-- Fiche rédigée le 2026-12-16 (Opus 5.5) avec `bmad-create-story`, depuis `epic/107-nettoyage-0270` (partie de `origin/main` à `9d8340f3d`). Epic : `planning-artifacts/epic-107-nettoyage-0270.md`. Clé `sprint-status.yaml` : `107-2-saisie-ecriture-accessibilite`. Toutes les lignes citées sont lues dans ce worktree. Aucun code écrit. Validation adversariale à suivre, par un autre agent. -->
 
@@ -101,6 +101,7 @@ Règle visible à écrire **une seule fois**, au chapitre *Écritures comptables
 - 2026-12-16 — **Validation P1 (Opus) : 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW, tous remédiés ; décisions de Guy** (une seule story, dérogation écrite). V2-1 : prémisse vraie (`git diff origin/main...origin/pr-1997` : `<th>` « Code TVA », `disabled={amountsFrozen}`, puce « Montant » réécrite) ; AC2, D4, M4 et le test énumèrent tous les `<th>` à intitulé (tiennent avec ou sans la PR), manuel : relecture du `.tex` de la branche de release. V2-2 : cas rare écrit aux angles morts. V2-3 : `getByRole('textbox', { name })` ; preuve des quatre locales nommée (`i18n-keys.test.ts`). V2-4 : tâche 7 (mutations M1-M8 jouées, `touch`).
 - 2026-12-16 — **Validation P2 (Sonnet) : 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW, tous remédiés.** M2-1 : prémisse vraie (`input.svelte:41` : `aria-invalid:border-destructive`, `aria-invalid:ring-3`, `aria-invalid:ring-destructive/20`) : le changement visible est l'alignement **et** un halo rouge ; constat, D5 (classe fixe, `border-destructive` explicite retiré), AC4, AC6 (le test lit `aria-invalid` et `aria-describedby`, `classList.contains` pour l'alignement, jamais une sous-chaîne de classe), recette avant/après, manuel et note de version corrigés ; prémisse de la décision Q4 complétée, la décision inchangée (à dire à Guy). LOW : M2-2 (AC7 : retrait de `journal-entries-fx-amount-label`, `sitesTotal` +2 net), M2-3 (noms identiques du compte analytique, du bouton « Retirer » et du « Montant CHF » en angle mort), M2-4 (AC5 : ligne en devise sans champ CHF, aucun `aria-describedby`).
 - 2026-12-16 — **Validation P3 (Opus) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW, tous remédiés ; boucle de validation terminée.** L3-2-1 : prémisse vraie (`JournalEntryForm.svelte:1035-1039`, `<th>` analytique sous `showProjectColumn`) ; AC2 : montage affichant les colonnes conditionnelles et nombre minimal de `<th>`. L3-2-2 : prémisse vraie (D3 compose `side` avec l'intitulé de colonne existant) ; « +2 net » dit estimation, intitulé réemployé par variable dérivée. Statut `ready-for-dev`.
+- 2026-12-16 — Gate complet sur le serveur d'exécution, tête ed4dccb29 (run `20261216-211310`) : gate-ci 7691 passés / 0 échoué ; E2E 695 passés, 23 ignorés, 7 échecs, exactement les sept de la KF-029. Story `done`.
 
 ## Dev Agent Record
 
