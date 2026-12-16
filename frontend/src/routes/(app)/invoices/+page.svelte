@@ -612,6 +612,7 @@
 										variant="ghost"
 										size="sm"
 										aria-label={i18nMsg('invoice-list-delete-aria', 'Supprimer la facture { $ref }', { ref })}
+										data-testid="invoice-list-delete-open"
 										onclick={() => openDelete(inv)}
 									>
 										{i18nMsg('invoice-delete-button', 'Supprimer')}
@@ -651,7 +652,7 @@
 		}
 	}}
 >
-	<Dialog.Content>
+	<Dialog.Content data-testid="invoice-list-delete-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('invoice-delete-confirm-title', 'Supprimer la facture ?')}</Dialog.Title>
 		</Dialog.Header>
@@ -676,15 +677,23 @@
 			</div>
 		{/if}
 		{#if deleteError}
-			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+			<div
+				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				data-testid="invoice-list-delete-dialog-error"
+			>
 				{deleteError}
 			</div>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => (deleteOpen = false)}>
+			<Button variant="outline" data-testid="invoice-list-delete-cancel" onclick={() => (deleteOpen = false)}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
-			<Button variant="destructive" onclick={confirmDelete} disabled={deleteSubmitting}>
+			<Button
+				variant="destructive"
+				data-testid="invoice-list-delete-confirm"
+				onclick={confirmDelete}
+				disabled={deleteSubmitting}
+			>
 				{i18nMsg('invoice-delete-button', 'Supprimer')}
 			</Button>
 		</Dialog.Footer>
