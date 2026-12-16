@@ -134,7 +134,7 @@ Source : `grep -rn "validate_invoice\|status = 'validated'"` sur `crates/kesh-db
     `supplier_invoices` et `contact_persons` ont une clé étrangère vers `contacts(id)`). L'avoir ne forme pas de cycle :
     `create_credit_note` prend `company_invoice_settings` `FOR UPDATE` (`credit_notes.rs:488`) bien avant son `INSERT`
     (`:788`), donc la validation, qui tient cette ligne dès l'étape (2), le sérialise avant tout verrou du contact ; les
-    deux autres peuvent attendre le contact, et deux cycles rares en découlent (voir « Verrou partagé de clé étrangère »). Deux validations d'une même société sont déjà sérialisées à
+    deux autres peuvent attendre le contact, et deux cycles rares en découlent (voir « Cycles par les factures fournisseurs »). Deux validations d'une même société sont déjà sérialisées à
     l'étape (2), où `company_invoice_settings` est lu `FOR UPDATE` (`invoices.rs:2137`, `:2187`). Contact absent de cette
     société : rien (`Ok(false)`) ; **branche défensive, inatteignable par la route** : l'étape 6 de `validate_invoice`
     (`invoices.rs:2534-2547`, `SELECT name FROM contacts WHERE id = ? AND company_id = ?`, `ok_or_else(… NotFound)`)
@@ -588,6 +588,7 @@ partie de la 72-6b se lit ici.*
   L-10 (M2 étendue). Contrôles : voir le message du commit (greps).
 
 - 2026-12-16 — **Revue de code P1 (Opus) : 0/0/0/9, LOW corrigés en un lot.** Rapport `kesh-gate-logs/s72-6b/revue-P1.md`. Prémisses relues au code avant correction (`supplier_invoices.rs:610`, `invoices.rs:2209`, `pme.json:77`). L-1 : cycles par les factures fournisseurs écrits (D1, doc-comment « 8 bis »), non codés ; L-2, L-3 : manuel (« avant cette version » retiré ; une seule puce « fiche ouverte pendant une validation » à deux branches, la phrase redondante de la 72-6a retirée) ; L-4 : test `une_configuration_manquante_ne_pose_rien` ; L-5 : mutations manquantes rejouées et portées au journal ; L-6 : boîte vide = artefact de svelte-sonner, captures reprises (repliée et dépliée) ; L-7 : clé i18n dans le bloc de l'Epic 72 ; L-8 : couverture du non-client à factures déclarée (test de dépôt et `contacts-page.test.ts`), capture renommée ; L-9 : E2E ciblé par `data-sonner-toast`/`data-type` et `data-testid`. Contrôles ciblés : fmt, clippy, binaires touchés (98 tests), vitest, `check`, `e2e-selecteurs-traduits`, E2E des deux specs.
+- 2026-12-16 — **Revue de code P2 (Sonnet, complète, la remédiation touchant plusieurs modules) : 0/0/0/4**, corrigés par l'orchestrateur sans passe de plus (texte seul, aucun code de production, vérifiés par grep) : L-P2-1, renvoi de D1 vers « Cycles par les factures fournisseurs » ; L-P2-2, Dev Agent Record aligné sur `mutations.log` ; L-P2-3, `carnet-d-adresses.tex` : la puce « Fiche ouverte pendant une validation » ne parle plus que de l'enregistrement (l'archivage passe, seule la décoche est refusée) ; L-P2-4, `waitForTimeout(600)` de la spec E2E ne sert qu'à la capture « dépliée » de la recette visuelle, sans assertion : gardé, écrit ici comme limite de la recette. **Revue de code terminée** : P1 (Opus) 0/0/0/9, P2 (Sonnet) 0/0/0/4. Restent, avant `done` : gate complet et E2E complet.
 
 ## Dev Agent Record
 
@@ -602,7 +603,7 @@ Claude Sonnet 5.5 (développement du 2026-12-16).
 - Mutation M12 jouée (retrait de `FOR UPDATE`) : rougissent `la_pose_juge_sur_la_ligne_courante_pas_sur_l_instantane` et `une_decoche_concurrente_n_empeche_pas_la_pose` ; fichier restauré puis `touch`. Mutation M10 (`!== undefined` au lieu de `=== true`) : rougit le test `false`. Les autres mutations de la fiche n'ont pas été rejouées une à une.
 - **Mutations jouées une à une (2026-12-16)**, appliquées, test vu rouge, fichier restauré puis `touch` ; journal `kesh-gate-logs/s72-6b/mutations.log`. Commandes : `mem-guard.sh cargo nextest run -p kesh-db -E 'binary(contact_valide_pose_role)'` (dépôt), `-p kesh-api -E 'binary(contacts_client_reste_client_e2e)'` (route), `npx vitest run …/invoice-validate-page.test.ts` (écran). Aucun test neuf exigé.
   - M1 (pose avant les refus) : **verte, comme la fiche le déclare** (équivalente : rollback).
-  - M2 (sans `version + 1` ; sans `cause` ; sans `invoiceId` ; auteur `user_id + 1` ; sans audit) : rouge, `valider_pose_le_role_avec_audit_et_ordre` (sans audit : `la_pose_juge_sur_la_ligne_courante…`).
+  - M2 (sans `version + 1` ; sans `cause` ; sans `invoiceId` ; auteur `user_id + 1` ; sans audit) : rouge, `valider_pose_le_role_avec_audit_et_ordre` (sans audit, et sans `version + 1` : `la_pose_juge_sur_la_ligne_courante…`, seul rouge au journal pour ces deux variantes ; revue P2, L-P2-2).
   - M3 (pose après l'audit facture) : rouge, `valider_pose_le_role_avec_audit_et_ordre`.
   - M4 et M8 (pose par le pool au lieu de la transaction) : rouge **à la compilation** (`cargo check -p kesh-db`, `E0308`/`E0614`).
   - M5 : rouge, `un_contact_deja_client_n_est_pas_touche`, `la_seconde_validation_ne_repose_rien`, `le_role_n_est_jamais_retire`. M11 : rouge, `un_contact_deja_client_n_est_pas_touche`, `le_role_n_est_jamais_retire`.
