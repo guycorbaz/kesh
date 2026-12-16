@@ -4061,6 +4061,7 @@ invoice-unvalidate-error = Could not unvalidate the invoice
 invoice-delete-numbered-warning = This invoice already carries number { $number }: deleting it will leave a permanent gap in the sequence, as the counter does not go back.
 invoice-delete-confirm-body-context = Confirm deletion of the invoice dated { $date } for { $contact }?
 invoice-validate-success-no-number = Invoice validated
+invoice-validate-contact-marked-client = The contact on this invoice was not a client: Kesh ticked its “Client” box.
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Group { $code }

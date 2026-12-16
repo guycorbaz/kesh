@@ -142,6 +142,11 @@ export interface InvoiceResponse {
 	 * Jamais recalculés côté client ; absents ou `null` valent zéro.
 	 */
 	unpaidReminderFees?: string | null;
+	/**
+	 * Story 72-6b — présent dans la **seule** réponse de `POST /invoices/{id}/validate` :
+	 * `true` si la validation a coché la case « Client » du contact. Absent ailleurs.
+	 */
+	contactMarkedClient?: boolean;
 	version: number;
 	createdAt: string;
 	updatedAt: string;
