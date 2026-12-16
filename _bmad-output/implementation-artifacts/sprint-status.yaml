@@ -1699,7 +1699,7 @@ development_status:
 
   # Epic 106 — Corrections de bugs (kickoff le 2026-12-15, décision de Guy) ; parti de origin/main (9d8340f3d) ; v0.27.0 si prêt avant la coupure, sinon v0.27.1 ; sans migration ; une issue par story ; fichier : planning-artifacts/epic-106-corrections-bugs.md
   epic-106: in-progress  # 2026-12-15 kickoff rédigé (Sonnet 5.5) ; branche epic/106-corrections-bugs ; huit issues (#2049, #1363, #2090, #906, #1369, #950, #1820, #293) ; réserve #1813, #2091, #1007 ; liste à soumettre à l'agent du contributeur avant les fiches ; question Q5 (classement de la 106-2) au Project Lead ; #936 en 106-10 après la PR #1997
-  106-1-demarrage-numeros-client-collision: drafted  # #2049 (P2) ; décision de Guy : démarrer en signalant
+  106-1-demarrage-numeros-client-collision: ready-for-dev  # 2026-12-16 validation B2 terminée (6 passes) ; #2133 (P1) aussi ; #2049 (P2) ; décision de Guy : démarrer en signalant
   106-2-designation-pdf-plusieurs-lignes: backlog  # #1363 (P2) ; reprend la fiche validée fix-1363-designation-pdf (origin/fix/1363-designation-pdf) ; changement de contrat annoncé ; les PDF figés gardent leurs octets
   106-3-modeles-email-restaurer-defaut-herite: done  # 2026-12-16 close : gate complet vert sur 96662a6f0 (run 20261216-055805, gate-ci 7691/0, E2E 696 + 7 KF-029) ; 2026-12-16 validation terminée (P1-P4, 0/0/0/2 en dernière passe) ; #2090 (P2) ; décision de Guy : bouton désactivé « reprend le modèle générique »
   106-4-lots-paiement-au-dela-de-cent: ready-for-dev  # 2026-12-16 validation terminée (boucle B2, B2-P3 0/0/0/2) ; décision de Guy du 2026-12-16 (variante simple) ; #906 (P3) ; même page que #2130 (Epic 105)
