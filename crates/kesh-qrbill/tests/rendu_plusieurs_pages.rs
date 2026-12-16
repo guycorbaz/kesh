@@ -868,6 +868,35 @@ fn designation_insecable_au_pied_de_la_page() {
     verifier_les_planchers(&pdf, true);
 }
 
+/// 106-2 (revue P1, L-1) — un bloc d'**une rangée de plus** que la place restante au pied de la
+/// page 1 (24 prestations : la prochaine rangée part à 39 mm, le plancher est à 27 mm, donc
+/// 39, 34 et 29 mm tiennent, 24 mm non) passe **entier** en page 2. Un plan qui sous-compte
+/// d'une rangée (mutation M6) dessinerait la quatrième sous le plancher : seul
+/// `verifier_les_planchers` le voit, car les tests de décompte ne regardent pas le dessin.
+#[test]
+fn designation_d_une_rangee_de_trop_ne_passe_pas_sous_le_plancher() {
+    let mut lignes = prestations(24, Decimal::ZERO);
+    lignes.push(ligne("Bloc\n\n\nFin", dec!(5), Decimal::ZERO)); // 4 rangées
+    lignes.extend(prestations(2, Decimal::ZERO));
+    let (data, inv) = facture(lignes);
+    let pdf = rendre(&data, &inv);
+    let pages = textes_par_page(&pdf);
+    assert!(pages.len() >= 2);
+    assert!(
+        !pages[0]
+            .iter()
+            .any(|(x, _, t)| proche(*x, COL_DESC) && t == "Bloc"),
+        "le bloc de quatre rangées ne commence pas en page 1"
+    );
+    assert!(
+        pages[1]
+            .iter()
+            .any(|(x, _, t)| proche(*x, COL_DESC) && t == "Bloc"),
+        "le bloc est entier en page 2"
+    );
+    verifier_les_planchers(&pdf, true);
+}
+
 /// AC-6 — le seuil se compte en rangées imprimées : 44 tient, 45 est refusée (au rendu :
 /// `LigneHorsPage`).
 #[test]

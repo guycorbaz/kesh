@@ -159,7 +159,7 @@ test('une désignation de 200 caractères se valide par l’écran et son PDF se
 	const ctx = await authedApiContext(page);
 	try {
 		const description = 'Entretien annuel de la chaudière et des radiateurs du bâtiment B, '
-			.repeat(3)
+			.repeat(4)
 			.slice(0, 200);
 		const creation = await ctx.post('/api/v1/invoices', {
 			data: {
