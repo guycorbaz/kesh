@@ -119,11 +119,13 @@ describe('JournalEntryForm — noms accessibles des montants (#1891)', () => {
 	});
 
 	it('AC2 : chaque <th> à intitulé porte scope="col", la cellule vide non', () => {
-		monter({ showProjectColumn: true });
+		// `showProjectColumn` est un `$derived` interne (projets actifs ou ligne taguée) : on fournit un projet.
+		monter({ projects: [{ id: 5, parentId: null, code: 'P1', name: 'Projet', description: null, archived: false, startDate: null, endDate: null, version: 1, createdAt: '2026-01-01T00:00:00' }] });
 		const ths = Array.from(document.querySelectorAll('table thead th'));
 		const avecTexte = ths.filter((th) => (th.textContent ?? '').trim() !== '');
-		// Compte, Débit, Crédit au minimum (Compte analytique et Code TVA : conditionnels).
-		expect(avecTexte.length).toBeGreaterThanOrEqual(3);
+		// Compte, Débit, Crédit, Compte analytique : exactement quatre (Code TVA, de la PR #1997, s'y ajoutera).
+		expect(avecTexte.map((th) => (th.textContent ?? '').trim())).toContain('Compte analytique');
+		expect(avecTexte.length).toBe(4);
 		for (const th of avecTexte) {
 			expect(th.getAttribute('scope'), (th.textContent ?? '').trim()).toBe('col');
 		}
