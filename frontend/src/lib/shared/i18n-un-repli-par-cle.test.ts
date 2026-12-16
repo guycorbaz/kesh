@@ -318,8 +318,11 @@ const PREFIXES = [
  * Story 96-10 (#1880) : **528 → 530**, relevé par la garde (`expected 530 to be 528`) —
  * `supplier-invoices-pay-in-batch`, `supplier-invoices-pay-in-batch-link`.
  * Branche commune de l'Epic 96 : les deux côtés gardés ; 529 + 2 = **531**.
+ *
+ * Story 106-4 (#906) : **531 → 533**, relevé par la garde (`expected 533 to be 531`) —
+ * `payment-batches-count-one` et `payment-batches-count-other`.
  */
-const CLES_RELEVEES = 531;
+const CLES_RELEVEES = 533;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
