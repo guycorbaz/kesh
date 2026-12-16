@@ -32,6 +32,9 @@ async function login(page: Page) {
 	await page.fill('#password', 'admin123');
 	await page.click('button[type="submit"]');
 	await expect(page).toHaveURL('/');
+	// L'accueil lit lui-même l'échéancier (limit=1) et les rappels : attendre la fin de ces lectures avant de
+	// poser la panne, pour que ce soit la page visée, et non l'accueil, qui prenne le premier 500.
+	await page.waitForLoadState('networkidle');
 }
 
 const MESSAGE_SERVEUR = 'Le serveur a rencontré une erreur de test (105-4).';

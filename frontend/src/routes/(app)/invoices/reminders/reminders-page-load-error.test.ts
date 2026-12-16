@@ -192,7 +192,7 @@ describe('rappels — erreur de chargement (105-4, #2118)', () => {
 		expect(tid('reminder-batch-send')).not.toBeNull();
 	});
 
-	it('AC11 : à l’ouverture, avant toute réponse, ni « Aucune facture à rappeler. » ni barre (M10)', () => {
+	it('AC11 : à l’ouverture, avant toute réponse, ni « Aucune facture à rappeler. » ni barre (garde ; M10 non observable)', () => {
 		api.listReminders.mockReturnValue(new Promise(() => {}));
 		render(Page);
 		// Assertion synchrone, avant tout `await`.
