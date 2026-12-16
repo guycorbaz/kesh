@@ -743,4 +743,4 @@ Les renvois « AC-n » du corps de cette fiche suivent la numérotation de **cet
 
 ### Clôture de la revue de code (2026-12-05)
 
-Revue de code P1 complète (Opus) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW ; lot des LOW du périmètre (L-1, L-3, L-5, L-6, L-7) au commit `4faad13b4`, L-2 rejeté (81-5a sort dans la même release), L-4 et L-8 en issues. P2 ciblée sur ce lot : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW (alignement des montants du journal, expression régulière non échappée d'un E2E), portés en issues. Boucle close sur une passe sans rien au-dessus de LOW. Prompts versionnés hors dépôt (`81-5b-review-p1.md`, `81-5b-review-p2.md`). Statut `done`.
+Revue de code P1 complète (modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW ; lot des LOW du périmètre (L-1, L-3, L-5, L-6, L-7) au commit `4faad13b4`, L-2 rejeté (81-5a sort dans la même release), L-4 et L-8 en issues. P2 ciblée sur ce lot : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW (alignement des montants du journal, expression régulière non échappée d'un E2E), portés en issues. Boucle close sur une passe sans rien au-dessus de LOW. Prompts versionnés hors dépôt (`81-5b-review-p1.md`, `81-5b-review-p2.md`). Statut `done`.
