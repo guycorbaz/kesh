@@ -594,7 +594,7 @@ Claude Sonnet 5.5 (développement du 2026-12-16).
 
 ### Completion Notes List
 
-- Gates ciblés verts : `binary(contact_valide_pose_role)`, `binary(contact_client_reste_client)`, `binary(contacts_client_reste_client_e2e)`, `binary(audit_acteur_garde)` ; fmt et clippy `--workspace --all-targets` verts ; vitest `invoice-validate-page`, `i18n-keys`, `e2e-selecteurs-traduits` verts ; `npm run check` 0 erreur, `lint-i18n-ownership` PASS ; E2E des deux specs touchées (5 tests) verts sur `kesh_72_6b`. Gate complet et E2E complet : non lancés (orchestrateur).
+- Gates ciblés verts : `binary(services_motif)`, `binary(services_rollout)`, `binary(textes_coherents)`, `binary(homepage_summary_e2e)`, `binary(mcp_outils_e2e)`, `binary(audit_log_e2e)`, vitest `src/lib/shared` (664), `binary(contact_valide_pose_role)`, `binary(contact_client_reste_client)`, `binary(contacts_client_reste_client_e2e)`, `binary(audit_acteur_garde)` ; fmt et clippy `--workspace --all-targets` verts ; vitest `invoice-validate-page`, `i18n-keys`, `e2e-selecteurs-traduits` verts ; `npm run check` 0 erreur, `lint-i18n-ownership` PASS ; E2E des deux specs touchées (5 tests) verts sur `kesh_72_6b`. Gate complet et E2E complet : non lancés (orchestrateur).
 - `sitesTotal` de `i18n-keys.test.ts` : 4317 → 4318.
 
 ### File List
