@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import Pagination from '$lib/components/ui/pagination/pagination.svelte';
 	import {
 		createPaymentBatch,
 		listPaymentBatches,
@@ -36,6 +38,22 @@
 	let loading = $state(true);
 	let errorMsg = $state('');
 
+	/** Story 106-4 (#906) : cinquante lots par page (charte TA4), sans réglage. */
+	const PAGE_SIZE = 50;
+	/** Le rang du premier lot de la page affichée ; ne change qu'à la lecture réussie. */
+	let offset = $state(0);
+	let total = $state(0);
+	/** Le jeton de la dernière lecture : seule la réponse de la plus récente se pose. */
+	let requestSeq = 0;
+	/**
+	 * Vrai une fois la page quittée : `goto` est global, une lecture qui revient après le
+	 * départ de l'utilisateur ne doit pas le ramener à la liste en écrivant l'adresse.
+	 */
+	let detruit = false;
+	onDestroy(() => {
+		detruit = true;
+	});
+
 	let showForm = $state(false);
 	/**
 	 * Story 73-1b (#1356, D4) — état d'envoi de l'écran, porté par la page (il survit à la
@@ -52,9 +70,47 @@
 	let fExecutionDate = $state(todayLocal());
 	let fSelected = $state<Set<number>>(new Set());
 
-	async function reload() {
-		const res = await listPaymentBatches({ limit: 100 });
+	/**
+	 * Story 106-4 (#906) — l'unique lecture de la liste, appelée explicitement : montage,
+	 * changement de page, création d'un lot, réponse perdue. Elle pose la page, le total,
+	 * `offset` (l'argument) et l'adresse (`replaceState`, motif de `contacts`) **seulement si
+	 * elle est la plus récente** ; une lecture périmée, qu'elle réussisse ou rejette, se
+	 * résout sans rien poser ni signaler. Un échec non périmé rejette.
+	 */
+	async function load(off: number) {
+		const seq = ++requestSeq;
+		let res;
+		try {
+			res = await listPaymentBatches({ limit: PAGE_SIZE, offset: off });
+		} catch (err) {
+			if (seq !== requestSeq) return;
+			throw err;
+		}
+		if (seq !== requestSeq) return;
 		batches = res.items;
+		total = res.total;
+		offset = off;
+		errorMsg = '';
+		if (!detruit) {
+			void goto('/payment-batches' + (off ? `?offset=${off}` : ''), {
+				replaceState: true,
+				keepFocus: true,
+				noScroll: true,
+			});
+		}
+	}
+
+	/** Changement de page : « Chargement… » le temps de la lecture, `loading` levé sans condition. */
+	async function goToPage(o: number) {
+		errorMsg = '';
+		loading = true;
+		try {
+			await load(o);
+		} catch (err) {
+			if (isApiError(err)) errorMsg = err.message;
+		} finally {
+			loading = false;
+		}
 	}
 
 	/**
@@ -86,8 +142,10 @@
 	}
 
 	onMount(async () => {
+		// La page se lit de l'adresse une seule fois, au montage (pas de `$effect`) ; `?limit=` est ignoré.
+		const start = Math.max(0, parseInt(page.url.searchParams.get('offset') ?? '0', 10) || 0);
 		try {
-			const [, , banks] = await Promise.all([reload(), loadOpenInvoices(), listBankAccounts()]);
+			const [, , banks] = await Promise.all([load(start), loadOpenInvoices(), listBankAccounts()]);
 			// Story 34-11a1 (#972, AC-5) — un compte sans IBAN ne peut pas débiter
 			// un `pain.001` : il n'est pas proposé (le serveur le refuse en 409
 			// PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN).
@@ -144,7 +202,8 @@
 				etat = 'fige';
 				// Le lot, s'il existe, apparaît dans la liste ; un échec de la relecture
 				// laisse l'avis et la liste telle quelle.
-				void reload().catch(() => {});
+				// Retour à la première page, où se trouve le lot éventuel (tri du plus récent).
+				void load(0).catch(() => {});
 			} else {
 				etat = 'saisie';
 				if (isApiError(err)) formError = err.message;
@@ -154,7 +213,7 @@
 		lastResult = created;
 		fSelected = new Set();
 		try {
-			await reload();
+			await load(0);
 			// Recharger les factures validées (celles incluses sont maintenant verrouillées).
 			await loadOpenInvoices();
 		} catch (err) {
@@ -374,4 +433,19 @@
 			{/each}
 		</tbody>
 	</table>
+	<!-- Story 106-4 (D4) : sous l'avis « réponse perdue », la pagination est bloquée (un
+	     `fieldset` désactivé désactive ses boutons) : passer en page 2 ferait perdre de vue la
+	     tête de la liste, où se trouve le lot éventuel. -->
+	<fieldset class="contents" disabled={etat === 'fige'}>
+		<Pagination
+			{total}
+			{offset}
+			limit={PAGE_SIZE}
+			count={total > 1
+				? i18nMsg('payment-batches-count-other', '{ $count } lots', { count: total })
+				: i18nMsg('payment-batches-count-one', '{ $count } lot', { count: total })}
+			onoffset={(o) => goToPage(o)}
+			data-testid="payment-batches"
+		/>
+	</fieldset>
 {/if}
