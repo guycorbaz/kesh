@@ -1,6 +1,6 @@
 # Story 106-3 : modèles d'e-mail, « Restaurer le défaut » désactivé sur un niveau qui reprend le Générique (#2090)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-16 (consignes `kesh-gate-logs/prompts/e105-106-fiche-commun.md`), branche `epic/106-corrections-bugs`. Issue #2090 (bug, P2). Release visée : v0.27.0 si l'epic est prêt, sinon la suivante ; sans migration, contrat de l'API inchangé.*
 
@@ -111,3 +111,4 @@ Aucune : la décision est prise (2026-12-15). Question de périmètre, non bloqu
 
 - 2026-12-16 : **Revue de code P1 (Opus) : 0/0/0/3, LOW corrigés en un lot.** L-1 : AC1 clique avec `click()` ; L-3 : `items-start` sur le conteneur du bouton ; L-2 : captures reprises après le fondu (`opacity` 0.5 attendue), E2E rejoué : 13 passed (12 de la spec plus le script de capture, retiré). Vitest de la page 4/4, `npm run check` 0 erreur, ownership PASS.
 - 2026-12-16 : **Revue de code P2 (Haiku, ciblée sur 57756c51a..b0648a190) : 0/0/0/1.** Les trois LOW de la P1 sont corrigés (L-1 clic réel, vitest 4/4 ; L-2 captures reprises, bouton grisé, mention visible ; L-3 `items-start`). L-4 (« 13 passed » contre 12 tests dans la spec) écarté comme faux positif par l'orchestrateur : l'entrée précédente dit « 13 passed (12 de la spec plus le script de captures) », vrai (`grep -cE '^\s*test\(' email-templates.spec.ts` = 12). **Revue de code terminée** : P1 (Opus, complète) 0/0/0/3, P2 (Haiku, ciblée) 0/0/0/1 (faux positif). Restent, avant `done` : gate complet et E2E complet sur le serveur d'exécution.
+- 2026-12-16 : **Story close.** Gate complet vert sur 96662a6f0 (run idefix 20261216-055805 : gate-ci 7691/0, front vert, E2E 696 passés, 23 ignorés, 7 échecs, exactement les sept de la KF-029).
