@@ -6621,6 +6621,206 @@ async fn full_import_of_a_backup_without_vat_codes_leaves_them_empty(pool: MySql
     );
 }
 
+/// Les lignes d'une table, colonne par colonne (sauf `exclues`), en texte
+/// (`∅` pour `NULL`), triées par `id`.
+async fn lignes_en_texte(pool: &MySqlPool, table: &str, exclues: &[&str]) -> Vec<String> {
+    let colonnes: Vec<String> = sqlx::query_scalar(
+        "SELECT COLUMN_NAME FROM information_schema.COLUMNS \
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION",
+    )
+    .bind(table)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let expr: Vec<String> = colonnes
+        .iter()
+        .filter(|c| !exclues.contains(&c.as_str()))
+        .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '∅')"))
+        .collect();
+    assert!(!expr.is_empty(), "table {table} sans colonne");
+    sqlx::query_scalar(&format!(
+        "SELECT CONCAT_WS('|', {}) FROM `{table}` ORDER BY id",
+        expr.join(", ")
+    ))
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 84-1 (AC-9.4 a) — **aller-retour** des décomptes de TVA : une version
+/// remplacée (rouverte, motif), sa correction déposée avec empreinte, un
+/// brouillon d'une autre période, une concordance déposée, leurs lignes (dont
+/// une sans chiffre) et une pièce, **avec son fichier** : tout revient
+/// identique, colonne par colonne (`current_slot`, générée, hors liste), et le
+/// fichier de la pièce est restauré.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_vat_returns(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let ctx = seed_admin(&pool, "Aller-retour 84-1").await;
+    let (c, u) = (ctx.company_id, ctx.user_id);
+    let inserer = |sql: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(&sql)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64
+        }
+    };
+    let entete = "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, \
+         kind, revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+         xml_sha256, filed_at, filed_by, supersedes_id, reopened_at, reopened_by, reopen_reason, \
+         created_at, created_by) VALUES ";
+    let ancienne = inserer(format!(
+        "{entete}({c}, 2026, 1, '2026-01-01', '2026-03-31', 'initial', 1, 'superseded', \
+         'effective', 'quarterly', 'agreed', '{{\"format\":1,\"x\":\"12.3400\"}}', FALSE, NULL, \
+         '2026-04-10 10:00:00.123', {u}, NULL, '2026-05-01 09:00:00.456', {u}, \
+         'Erreur de saisie', '2026-04-01 08:00:00', {u})"
+    ))
+    .await;
+    let correction = inserer(format!(
+        "{entete}({c}, 2026, 1, '2026-01-01', '2026-03-31', 'correction', 2, 'filed', \
+         'effective', 'quarterly', 'agreed', '{{\"format\":1}}', TRUE, '{}', \
+         '2026-05-10 10:00:00', {u}, {ancienne}, NULL, NULL, NULL, '2026-05-02 08:00:00', {u})",
+        "ab".repeat(32)
+    ))
+    .await;
+    inserer(format!(
+        "{entete}({c}, 2026, 2, '2026-04-01', '2026-06-30', 'initial', 1, 'draft', \
+         'effective', 'quarterly', 'agreed', '{{}}', FALSE, NULL, NULL, NULL, NULL, NULL, NULL, \
+         NULL, '2026-07-01 08:00:00', {u})"
+    ))
+    .await;
+    inserer(format!(
+        "{entete}({c}, 2026, 0, '2026-01-01', '2026-12-31', 'annual', 1, 'filed', \
+         'effective', 'quarterly', 'agreed', '{{}}', FALSE, NULL, '2027-02-01 10:00:00', {u}, \
+         NULL, NULL, NULL, NULL, '2027-01-15 08:00:00', {u})"
+    ))
+    .await;
+    for (vr, form_box, rate, amount, base) in [
+        (ancienne, "302", "8.10", "0", "-1000"),
+        (ancienne, "NULL", "NULL", "0", "0"),
+        (correction, "302", "8.10", "-81", "0"),
+    ] {
+        inserer(format!(
+            "INSERT INTO vat_return_lines (vat_return_id, company_id, journal_entry_id, \
+             journal_entry_line_id, entry_number, entry_date, account_id, account_number, \
+             vat_code_id, vat_code, rate_category, vat_role, line_amount, form_box, rate, amount, \
+             base_amount) VALUES ({vr}, {c}, 11, 111, 7, '2026-02-10', 5, '3200', 3, 'V81', \
+             'normal', 'base', -1000.0001, {form_box}, {rate}, {amount}, {base})"
+        ))
+        .await;
+    }
+    let contenu = b"%PDF-1.4\n% confirmation de depot fictive 84-1\n%%EOF\n".to_vec();
+    let h = sha256_hex(&contenu);
+    let chemin = format!("{h}.pdf");
+    std::fs::write(docs.path().join(&chemin), &contenu).unwrap();
+    inserer(format!(
+        "INSERT INTO vat_return_documents (vat_return_id, company_id, kind, storage_path, \
+         original_filename, mime_type, size_bytes, sha256, uploaded_at, uploaded_by) \
+         VALUES ({correction}, {c}, 'portal_pdf', '{chemin}', 'confirmation.pdf', \
+         'application/pdf', {}, '{h}', '2026-05-10 10:05:00', {u})",
+        contenu.len()
+    ))
+    .await;
+    let tables = ["vat_returns", "vat_return_lines", "vat_return_documents"];
+    let mut avant = Vec::new();
+    for t in tables {
+        avant.push(lignes_en_texte(&pool, t, &["current_slot"]).await);
+    }
+    assert_eq!(
+        avant.iter().map(Vec::len).collect::<Vec<_>>(),
+        vec![4, 3, 1],
+        "montage"
+    );
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+
+    for t in ["vat_return_documents", "vat_return_lines"] {
+        sqlx::query(&format!("DELETE FROM {t}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("UPDATE vat_returns SET supersedes_id = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM vat_returns")
+        .execute(&pool)
+        .await
+        .unwrap();
+    std::fs::remove_file(docs.path().join(&chemin)).unwrap();
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["filesMissing"], 0, "{body}");
+    for (t, a) in tables.iter().zip(&avant) {
+        assert_eq!(
+            &lignes_en_texte(&pool, t, &["current_slot"]).await,
+            a,
+            "{t} identique après l'import"
+        );
+    }
+    let restaure = std::fs::read(docs.path().join(&chemin)).expect("pièce restaurée");
+    assert_eq!(sha256_hex(&restaure), h);
+}
+
+/// Story 84-1 (AC-9.4 b) — une sauvegarde **antérieure** à la migration
+/// `20261211000001`, sans les trois tables des décomptes (simulée : retirées
+/// du manifeste et des données), se réimporte : 200, trois tables vides, même
+/// si la base en portait avant l'import.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_returns_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Sans décomptes 84-1").await;
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for table in ["vat_returns", "vat_return_lines", "vat_return_documents"] {
+        assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+        manifest["tables"].as_object_mut().unwrap().remove(table);
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    let vr = sqlx::query(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, filed_at, \
+         filed_by, created_by) VALUES (?, 2026, 1, '2026-01-01', '2026-03-31', 'initial', 1, \
+         'filed', 'effective', 'quarterly', 'agreed', '{}', FALSE, '2026-04-10 10:00:00', ?, ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(ctx.user_id)
+    .bind(ctx.user_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO vat_return_lines (vat_return_id, company_id, journal_entry_id, \
+         journal_entry_line_id, entry_number, entry_date, account_id, account_number, \
+         vat_code_id, vat_code, vat_role, line_amount, amount, base_amount) \
+         VALUES (?, ?, 1, 1, 1, '2026-02-01', 1, '3200', 1, 'V', 'base', 1, 0, 0)",
+    )
+    .bind(vr)
+    .bind(ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let n: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM vat_returns) + (SELECT COUNT(*) FROM vat_return_lines) \
+         + (SELECT COUNT(*) FROM vat_return_documents)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 0, "aucun décompte après l'import");
+}
+
 /// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables
 /// des réglages TVA (simulée : retirées du manifeste et des données), se
 /// réimporte : 200, tables vides — la société est non assujettie — même si la

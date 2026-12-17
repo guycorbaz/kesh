@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate, TimeDelta, Utc};
 use common::capture_rejeu::CaptureRejeu;
+use common::interblocage::transaction_lourde;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
 use kesh_api::auth::password::hash_password;
@@ -43,7 +44,7 @@ use kesh_db::repositories::{
 };
 use rust_decimal_macros::dec;
 use serde_json::{Value, json};
-use sqlx::{MySql, MySqlPool, Transaction};
+use sqlx::MySqlPool;
 
 const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
 const PROPOSALS: &str = "/api/v1/accounts/vat-defaults/proposals";
@@ -1035,26 +1036,6 @@ async fn aucune_ligne_touchee(pool: MySqlPool) {
     assert_eq!(lire().await, avant);
     assert_eq!(avant[0].1, None);
     assert_eq!(avant[1].1, Some(exclue));
-}
-
-/// Une transaction de test **alourdie** (la victime choisie par InnoDB est la
-/// plus légère).
-async fn transaction_lourde(pool: &MySqlPool) -> Transaction<'static, MySql> {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS lest_rejeu (id INT AUTO_INCREMENT PRIMARY KEY, x INT) \
-         ENGINE=InnoDB",
-    )
-    .execute(pool)
-    .await
-    .unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    for _ in 0..10 {
-        sqlx::query("INSERT INTO lest_rejeu (x) SELECT seq FROM seq_1_to_50")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx
 }
 
 /// Interblocage dans un élément : le lot est **rejoué** en entier, jamais un

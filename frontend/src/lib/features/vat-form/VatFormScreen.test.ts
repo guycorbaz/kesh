@@ -39,6 +39,18 @@ vi.mock('./vat-form.api', () => ({
 // Story 83-3b — la section de concordance montée par l'écran : sa requête est simulée.
 vi.mock('./vat-concordance.api', () => ({ getVatConcordance: m.getVatConcordance }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: vi.fn().mockResolvedValue([]) }));
+// Story 84-3b — la section du dépôt montée par l'écran : ses requêtes sont simulées (année sans dépôt).
+vi.mock('$lib/features/vat-returns/vat-returns.api', () => ({
+	listVatReturns: vi.fn(async (year: number) => ({ year, periodicity: 'quarterly', periods: [], returns: [] })),
+	getVatReturn: vi.fn(),
+	createVatReturn: vi.fn(),
+	fileVatReturn: vi.fn(),
+	deleteVatReturn: vi.fn(),
+	downloadVatReturnXml: vi.fn(),
+	// Story 84-5 — la concordance annuelle montée par la section : sa lecture reste en attente.
+	getAnnualReconciliation: vi.fn(() => new Promise(() => {})),
+	createAnnualReconciliation: vi.fn(),
+}));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (key: string, fallback: string, args?: Record<string, string | number>) => {
 		const raw = m.messages[key] ?? fallback;

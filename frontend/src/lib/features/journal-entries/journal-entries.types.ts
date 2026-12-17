@@ -258,12 +258,15 @@ export type ModificationBlocker =
 /**
  * Story 88-2 (AC-6) — les causes d'écran d'un gel. ⚠️ Ce ne sont pas des codes
  * d'erreur : le refus HTTP d'un gel de compte reste `409 ACCOUNT_FROZEN`.
- * `VAT_RETURN_FILED` est réservé (décompte déposé, TVA-4.1).
+ * Story 84-2 (AC-10) : un décompte de TVA déposé — `VAT_RETURN_FROZEN`
+ * (l'écriture est comptée) et `VAT_PERIOD_FILED` (sa date est dans une période
+ * déposée), dont le refus HTTP porte le même code.
  */
 export type FreezeCauseCode =
 	| 'FISCAL_YEAR_CLOSED'
 	| 'LATER_FISCAL_YEAR_CLOSED'
-	| 'VAT_RETURN_FILED'
+	| 'VAT_RETURN_FROZEN'
+	| 'VAT_PERIOD_FILED'
 	| 'ACCOUNT_FROZEN_FULL'
 	| 'PERIOD_LOCKED'
 	| 'ACCOUNT_FROZEN_AMOUNTS';
@@ -275,13 +278,18 @@ export interface FreezeCause {
 	label: string | null;
 	/**
 	 * `{ accountId, accountNumber, through }` pour un gel de compte, `{ through }`
-	 * pour le verrou de période, `{ fiscalYearName }` pour un exercice, `null` sinon.
+	 * pour le verrou de période, `{ fiscalYearName }` pour un exercice,
+	 * `{ vatReturnId, periodStart, periodEnd }` pour un décompte de TVA déposé
+	 * (Story 84-2), `null` sinon.
 	 */
 	details: {
 		accountId?: number;
 		accountNumber?: string;
 		through?: string;
 		fiscalYearName?: string;
+		vatReturnId?: number;
+		periodStart?: string;
+		periodEnd?: string;
 	} | null;
 }
 

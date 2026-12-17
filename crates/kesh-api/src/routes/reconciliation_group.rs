@@ -45,6 +45,7 @@ use super::reconciliation::{
     counterparty_is_bank_ledger_failed_proposal, fx_failed_proposal,
     later_fiscal_year_closed_failed_proposal, link_preflight, non_postable_failed_proposal,
     payment_before_invoice_details, period_locked_failed_proposal, refuse_wrong_direction,
+    vat_freeze_failed_proposal,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -523,7 +524,46 @@ pub(super) fn group_refusal_to_failed_proposal(
             frozen_through,
             attempted,
         ),
+        // Story 84-2 (AC-8) — un décompte de TVA déposé : le constructeur des
+        // voies unitaires, mêmes `details` que la réponse HTTP.
+        GroupRefusal::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        } => vat_freeze_refusal(
+            bank_transaction_id,
+            DbError::VatReturnFrozen {
+                vat_return_id,
+                period_start,
+                period_end,
+            },
+        ),
+        GroupRefusal::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        } => vat_freeze_refusal(
+            bank_transaction_id,
+            DbError::VatPeriodFiled {
+                vat_return_id,
+                period_start,
+                period_end,
+                attempted,
+            },
+        ),
     }
+}
+
+/// Story 84-2 (AC-8) — le `failed[]` d'un refus de groupe pour un décompte de
+/// TVA déposé, par [`vat_freeze_failed_proposal`] (le repli ne sert que si la
+/// variante n'était pas un gel de TVA, ce que les deux appelants excluent).
+fn vat_freeze_refusal(bank_transaction_id: i64, e: DbError) -> FailedProposal {
+    vat_freeze_failed_proposal(bank_transaction_id, &e).unwrap_or_else(|| FailedProposal {
+        bank_transaction_id,
+        error_code: e.error_code().to_string(),
+        details: None,
+    })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1053,7 +1093,8 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    const RANGS: usize = 28;
+    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé.
+    const RANGS: usize = 30;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1093,6 +1134,9 @@ mod tests {
             GroupRefusal::DunningFeeAccountNotConfigured { .. } => 26,
             // Story 88-1b (AC-9) ; 27 à la reprise de `main` (Story 67-1a prend 26).
             GroupRefusal::AccountFrozen { .. } => 27,
+            // Story 84-2 (AC-8).
+            GroupRefusal::VatReturnFrozen { .. } => 28,
+            GroupRefusal::VatPeriodFiled { .. } => 29,
         }
     }
 
@@ -1366,6 +1410,35 @@ mod tests {
                     "accountNumber": "1020",
                     "level": "full",
                     "frozenThrough": "2026-11-10",
+                    "attempted": "2026-11-05",
+                })),
+            ),
+            // Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé.
+            (
+                GroupRefusal::VatReturnFrozen {
+                    vat_return_id: 8,
+                    period_start: date(1),
+                    period_end: date(30),
+                },
+                "VAT_RETURN_FROZEN",
+                Some(json!({
+                    "vatReturnId": 8,
+                    "periodStart": "2026-11-01",
+                    "periodEnd": "2026-11-30",
+                })),
+            ),
+            (
+                GroupRefusal::VatPeriodFiled {
+                    vat_return_id: 8,
+                    period_start: date(1),
+                    period_end: date(30),
+                    attempted: date(5),
+                },
+                "VAT_PERIOD_FILED",
+                Some(json!({
+                    "vatReturnId": 8,
+                    "periodStart": "2026-11-01",
+                    "periodEnd": "2026-11-30",
                     "attempted": "2026-11-05",
                 })),
             ),

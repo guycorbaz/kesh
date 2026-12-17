@@ -51,14 +51,280 @@ impl std::fmt::Display for ReadDocumentError {
 
 impl std::error::Error for ReadDocumentError {}
 
-/// Type MIME canonique pour une extension de la liste blanche.
+/// Type MIME canonique pour une extension de la liste blanche (Story 84-6a :
+/// + `xml`).
 pub fn mime_for_ext(ext: &str) -> &'static str {
     match ext.to_ascii_lowercase().as_str() {
         "pdf" => "application/pdf",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
+        "xml" => "application/xml",
         _ => "application/octet-stream",
     }
+}
+
+// ---------------------------------------------------------------------------
+// Story 84-6a (AC-3, AC-12 a) — le type d'un contenu, reconnu à ses octets
+// ---------------------------------------------------------------------------
+
+/// Le type d'un contenu, reconnu à ses **octets** — jamais au nom du fichier ni
+/// au `Content-Type` déclaré par le client. Règle partagée par l'import de la
+/// boîte de réception (Story 12-5c) et les pièces d'un décompte de TVA (Story
+/// 84-6a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContentKind {
+    /// Commence par `%PDF-`.
+    Pdf,
+    /// Signature PNG de huit octets.
+    Png,
+    /// Commence par `FF D8 FF`.
+    Jpeg,
+    /// XML bien formé ([`xml_bien_forme`]).
+    Xml,
+    /// Rien de ce qui précède.
+    Unknown,
+}
+
+impl ContentKind {
+    /// Le nom du type tel que le rend `details.detected` :
+    /// `pdf`, `png`, `jpeg`, `xml`, `unknown`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Png => "png",
+            Self::Jpeg => "jpeg",
+            Self::Xml => "xml",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// L'extension du fichier stocké (`{sha256}.{ext}`), `None` pour un type
+    /// inconnu.
+    pub fn ext(self) -> Option<&'static str> {
+        match self {
+            Self::Pdf => Some("pdf"),
+            Self::Png => Some("png"),
+            Self::Jpeg => Some("jpg"),
+            Self::Xml => Some("xml"),
+            Self::Unknown => None,
+        }
+    }
+
+    /// Le type MIME enregistré ([`mime_for_ext`] de l'extension).
+    pub fn mime(self) -> &'static str {
+        self.ext().map_or("application/octet-stream", mime_for_ext)
+    }
+}
+
+/// Signature d'un PDF (en-tête `%PDF-1.x`, ISO 32000).
+const SIGNATURE_PDF: &[u8] = b"%PDF-";
+/// Signature d'un PNG.
+const SIGNATURE_PNG: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+/// Signature d'un JPEG.
+const SIGNATURE_JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
+/// Marque d'ordre des octets UTF-8, tolérée en tête d'un XML.
+const BOM_UTF8: &[u8] = &[0xEF, 0xBB, 0xBF];
+
+/// Le type d'un contenu, reconnu à ses octets de tête (PDF, PNG, JPEG), puis,
+/// à défaut, par la lecture complète d'un XML bien formé.
+pub fn detect_content_kind(bytes: &[u8]) -> ContentKind {
+    match detect_signature(bytes) {
+        ContentKind::Unknown if xml_bien_forme(bytes) => ContentKind::Xml,
+        autre => autre,
+    }
+}
+
+/// Le type d'un contenu reconnu à ses **seuls octets de tête** (PDF, PNG,
+/// JPEG), sans lire le contenu en XML : la règle de l'import de la boîte de
+/// réception, qui n'admet que ces trois types (revue P1, L4).
+pub fn detect_signature(bytes: &[u8]) -> ContentKind {
+    if bytes.starts_with(SIGNATURE_PDF) {
+        ContentKind::Pdf
+    } else if bytes.starts_with(SIGNATURE_PNG) {
+        ContentKind::Png
+    } else if bytes.starts_with(SIGNATURE_JPEG) {
+        ContentKind::Jpeg
+    } else {
+        ContentKind::Unknown
+    }
+}
+
+/// `true` si `bytes` est un XML **bien formé** (Story 84-6a, AC-3, C-6a-17) :
+///
+/// - UTF-8 valide, marque d'ordre des octets tolérée ;
+/// - lu jusqu'à la fin par `quick-xml`, la vérification des balises fermantes
+///   posée explicitement (`check_end_names`), aucune balise fermante orpheline ;
+/// - **un seul** élément racine, aucun texte ni CDATA hors de lui, une
+///   déclaration XML seulement en tête (aucun blanc avant elle) ;
+/// - **aucune déclaration `DOCTYPE`** (ferme aussi les bombes d'entités) ;
+/// - toute erreur d'échappement ou entité non définie compte comme mal formé :
+///   `quick-xml` rend textes et valeurs d'attribut bruts et ne signale une
+///   entité inconnue qu'au déséchappement, appelé ici **explicitement** —
+///   `quick_xml::escape::unescape` sur chaque texte (patron
+///   `kesh-import/src/camt053/mod.rs`), résolution de chaque référence
+///   (`Event::GeneralRef`, émise à part depuis quick-xml 0.39 : caractère, ou
+///   l'une des cinq entités prédéfinies) et `Attribute::normalized_value` sur
+///   chaque valeur d'attribut (`unescape_value`, dépréciée en 0.42, en est la
+///   forme d'avant ; même résolution des entités prédéfinies).
+pub fn xml_bien_forme(bytes: &[u8]) -> bool {
+    use quick_xml::events::{BytesStart, Event};
+
+    let sans_bom = bytes.strip_prefix(BOM_UTF8).unwrap_or(bytes);
+    let Ok(texte) = std::str::from_utf8(sans_bom) else {
+        return false;
+    };
+    // Court-circuit : un contenu qui ne commence pas par une balise n'est pas
+    // lu en entier (un binaire de 10 Mio n'est pas parcouru comme du texte).
+    if !texte.trim_start().starts_with('<') {
+        return false;
+    }
+
+    /// Chaque attribut se lit, et sa valeur se déséchappe.
+    fn attributs_lisibles(e: &BytesStart<'_>) -> bool {
+        e.attributes().all(|a| {
+            a.is_ok_and(|a| {
+                a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                    .is_ok()
+            })
+        })
+    }
+
+    let mut lecteur = quick_xml::Reader::from_str(texte);
+    let config = lecteur.config_mut();
+    config.check_end_names = true;
+    config.allow_unmatched_ends = false;
+    let mut profondeur: usize = 0;
+    let mut racine_vue = false;
+    let mut contenu_vu = false;
+    loop {
+        let evenement = match lecteur.read_event() {
+            Ok(e) => e,
+            Err(_) => return false,
+        };
+        match evenement {
+            Event::Eof => return racine_vue && profondeur == 0,
+            Event::DocType(_) => return false,
+            Event::Decl(_) => {
+                if contenu_vu {
+                    return false;
+                }
+            }
+            Event::Start(e) => {
+                if profondeur == 0 {
+                    if racine_vue {
+                        return false;
+                    }
+                    racine_vue = true;
+                }
+                if !attributs_lisibles(&e) {
+                    return false;
+                }
+                profondeur += 1;
+            }
+            Event::Empty(e) => {
+                if profondeur == 0 {
+                    if racine_vue {
+                        return false;
+                    }
+                    racine_vue = true;
+                }
+                if !attributs_lisibles(&e) {
+                    return false;
+                }
+            }
+            Event::End(_) => {
+                if profondeur == 0 {
+                    return false;
+                }
+                profondeur -= 1;
+            }
+            Event::Text(t) => {
+                let brut = t.into_inner();
+                // Des blancs hors de la racine sont permis ; ils comptent comme
+                // contenu : une déclaration XML qui les suit est refusée (XML
+                // 1.0 § 2.8, `XMLDecl` en tête du document ; revue P1, L1).
+                if profondeur == 0 && !brut.trim().is_empty() {
+                    return false;
+                }
+                if quick_xml::escape::unescape(&brut).is_err() {
+                    return false;
+                }
+            }
+            Event::GeneralRef(r) => {
+                if profondeur == 0 {
+                    return false;
+                }
+                match r.resolve_char_ref() {
+                    Ok(Some(_)) => {}
+                    Ok(None) => {
+                        if quick_xml::escape::resolve_predefined_entity(&r).is_none() {
+                            return false;
+                        }
+                    }
+                    Err(_) => return false,
+                }
+            }
+            Event::CData(_) => {
+                if profondeur == 0 {
+                    return false;
+                }
+            }
+            Event::Comment(_) | Event::PI(_) => {}
+        }
+        contenu_vu = true;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Story 84-6a (AC-12 b) — l'en-tête de téléchargement, partagé
+// ---------------------------------------------------------------------------
+
+/// Construit un en-tête `Content-Disposition: attachment` robuste aux noms
+/// **accentués** (courant en Suisse romande : `Reçu_Müller_été.pdf`),
+/// code-review 12-5c EC2/BH4. Partagé par le téléchargement d'un document
+/// fournisseur (12-5c) et celui d'une pièce de décompte de TVA (84-6a).
+///
+/// - `filename=` : repli ASCII assaini (strip non-ASCII + guillemets/backslash/
+///   contrôles) — les vieux clients le lisent.
+/// - `filename*=UTF-8''<pct>` (RFC 5987) : nom complet UTF-8 percent-encodé — les
+///   clients modernes le préfèrent. Sans lui, un nom accentué faisait échouer
+///   `HeaderValue::from_str` (valeurs d'en-tête HTTP = ASCII only) → header omis,
+///   le navigateur retombait sur le nom dérivé de l'URL.
+pub(crate) fn content_disposition(original_filename: &str) -> String {
+    let ascii_fallback: String = original_filename
+        .chars()
+        .filter(|c| c.is_ascii() && *c != '"' && *c != '\\' && !c.is_control())
+        .collect();
+    let ascii_fallback = if ascii_fallback.is_empty() {
+        "source-document".to_string()
+    } else {
+        ascii_fallback
+    };
+    format!(
+        "attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{}",
+        rfc5987_encode(original_filename)
+    )
+}
+
+/// Percent-encode RFC 5987 : seuls les `attr-char` (alphanum + `!#$&+-.^_`|~`)
+/// restent littéraux ; tout le reste (espace, accents UTF-8, ...) est `%HH` sur
+/// chaque octet UTF-8.
+fn rfc5987_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        let keep = b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'!' | b'#' | b'$' | b'&' | b'+' | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~'
+            );
+        if keep {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push_str(&format!("{b:02X}"));
+        }
+    }
+    out
 }
 
 /// `true` si `ext` est un composant d'extension sûr (alphanumérique court, pas de
@@ -422,7 +688,92 @@ mod tests {
         assert_eq!(mime_for_ext("pdf"), "application/pdf");
         assert_eq!(mime_for_ext("PNG"), "image/png");
         assert_eq!(mime_for_ext("jpeg"), "image/jpeg");
+        assert_eq!(mime_for_ext("xml"), "application/xml");
         assert_eq!(mime_for_ext("xyz"), "application/octet-stream");
+    }
+
+    // =======================================================================
+    // Story 84-6a (AC-3, AC-12) — type reconnu aux octets, XML bien formé
+    // =======================================================================
+
+    /// AC-12 a — la règle des octets de tête : PDF, PNG, JPEG ; le nom n'y est
+    /// pour rien (la fonction ne le reçoit pas).
+    #[test]
+    fn detect_content_kind_par_les_octets_de_tete() {
+        assert_eq!(detect_content_kind(b"%PDF-1.7\n..."), ContentKind::Pdf);
+        assert_eq!(
+            detect_content_kind(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]),
+            ContentKind::Png
+        );
+        assert_eq!(
+            detect_content_kind(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            ContentKind::Jpeg
+        );
+        assert_eq!(detect_content_kind(b"<a>texte</a>"), ContentKind::Xml);
+        // Revue P1, L4 : les signatures seules ne lisent pas le XML.
+        assert_eq!(detect_signature(b"<a>texte</a>"), ContentKind::Unknown);
+        assert_eq!(detect_signature(b"%PDF-1.7"), ContentKind::Pdf);
+        assert_eq!(detect_content_kind(b"texte brut"), ContentKind::Unknown);
+        assert_eq!(detect_content_kind(b""), ContentKind::Unknown);
+        assert_eq!(ContentKind::Jpeg.ext(), Some("jpg"));
+        assert_eq!(ContentKind::Xml.mime(), "application/xml");
+        assert_eq!(ContentKind::Unknown.ext(), None);
+        assert_eq!(ContentKind::Unknown.as_str(), "unknown");
+    }
+
+    /// AC-3 — ce qui est un XML bien formé.
+    #[test]
+    fn xml_bien_forme_accepte() {
+        for xml in [
+            &b"<racine/>"[..],
+            b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r a=\"x &amp; y\">t &lt; u &#233; &#x41;</r>\n",
+            b"\xEF\xBB\xBF<?xml version=\"1.0\"?><r><![CDATA[<pas une balise>]]></r>",
+            b"\n  <r><!-- commentaire --><e/><?pi donnee?></r>  \n",
+        ] {
+            assert!(xml_bien_forme(xml), "{}", String::from_utf8_lossy(xml));
+        }
+    }
+
+    /// AC-3, mutation 7 — ce qui ne l'est pas : entité non définie (dans un
+    /// texte et dans un attribut), `DOCTYPE`, balise non fermée ou mal fermée,
+    /// deux racines, texte hors de la racine, UTF-8 invalide, déclaration
+    /// tardive.
+    #[test]
+    fn xml_bien_forme_refuse() {
+        for xml in [
+            &b"<r>&inconnue;</r>"[..],
+            b"<r a=\"&inconnue;\"/>",
+            b"<r>&amp</r>",
+            b"<!DOCTYPE r [<!ENTITY e \"x\">]><r>&e;</r>",
+            b"<!DOCTYPE r><r/>",
+            b"<r><e></r>",
+            b"<r>",
+            b"<r></s>",
+            b"</r>",
+            b"<r/><s/>",
+            b"<r/>texte",
+            b"texte<r/>",
+            b"<r>\xFF</r>",
+            b"<r/><?xml version=\"1.0\"?>",
+            // Revue P1, L1 : un blanc avant la déclaration.
+            b"\n<?xml version=\"1.0\"?><r/>",
+            b"",
+        ] {
+            assert!(!xml_bien_forme(xml), "{}", String::from_utf8_lossy(xml));
+        }
+    }
+
+    /// AC-12 b — l'en-tête partagé : repli ASCII et `filename*` RFC 5987.
+    #[test]
+    fn content_disposition_nom_accentue() {
+        assert_eq!(
+            content_disposition("Reçu été.pdf"),
+            "attachment; filename=\"Reu t.pdf\"; filename*=UTF-8''Re%C3%A7u%20%C3%A9t%C3%A9.pdf"
+        );
+        assert_eq!(
+            content_disposition("éè"),
+            "attachment; filename=\"source-document\"; filename*=UTF-8''%C3%A9%C3%A8"
+        );
     }
 
     // =======================================================================
@@ -580,8 +931,9 @@ mod tests {
     /// AC2 — inventaire clos des **écrivains** du dossier des documents : dans
     /// le code de production de tous les crates (`src/`, avant la première
     /// ligne `#[cfg(test)]`, lignes `//` écartées), les appelants de
-    /// `store_document(` sont exactement `inbox_import.rs` et
-    /// `routes/issued_invoice_pdf.rs`. Un appelant neuf écrit une pièce que la
+    /// `store_document(` sont exactement `inbox_import.rs`,
+    /// `routes/issued_invoice_pdf.rs` et, depuis la Story 84-6a,
+    /// `routes/vat_return_documents.rs`. Un appelant neuf écrit une pièce que la
     /// sauvegarde doit connaître : mettre à jour l'AC1 de la Story 31-1 (la
     /// lecture des fichiers référencés, `kesh_db::backup`), puis cette liste.
     #[test]
@@ -623,6 +975,9 @@ mod tests {
             vec![
                 "kesh-api/src/inbox_import.rs".to_string(),
                 "kesh-api/src/routes/issued_invoice_pdf.rs".to_string(),
+                // Story 84-6a — les pièces d'un décompte de TVA déposé, lues par la
+                // sauvegarde (`vat_return_documents.storage_path`, 84-1, C-1-23).
+                "kesh-api/src/routes/vat_return_documents.rs".to_string(),
             ],
             "écrivain neuf du dossier des documents : mettre à jour la lecture des \
              fichiers référencés (Story 31-1a, AC1 — kesh_db::backup), puis cette liste"

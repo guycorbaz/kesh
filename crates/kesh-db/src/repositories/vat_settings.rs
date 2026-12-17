@@ -144,29 +144,48 @@ pub async fn status_at_on(
     Ok(statut_a_la_date(&inscriptions, &annees, date))
 }
 
-/// Point d'accroche des dépôts (AC-8) : `true` si l'année porte une période de
-/// TVA **déposée**. Les dépôts n'existent qu'en TVA-4.1 (`vat_returns`) : la
-/// fonction rend aujourd'hui `false`.
+/// Point d'accroche des dépôts (AC-8 de tva1-3, branché par la Story 84-1,
+/// AC-11) : `true` si la société porte, pour cette année, un décompte **déjà
+/// déposé** — `filed_at IS NOT NULL`, statuts `filed`, `reopened` et
+/// `superseded`, concordance `annual` comprise (TVA-0002 : pas de changement de
+/// méthode dans une année qui a un dépôt, rouvert ou non ; C-1-16).
 ///
-/// ACCROCHE-TVA-4 — la story qui crée `vat_returns` réécrit ce site (requête sur
-/// les périodes déposées de l'année) et retire ce marqueur ; la garde
-/// `l_accroche_des_depots_est_branchee_quand_vat_returns_existe`
-/// (`tests/vat_settings_repository.rs`) rougit tant qu'elle ne l'a pas fait.
+/// Lecture **verrouillante** (`LOCK IN SHARE MODE`), qui attend un dépôt
+/// concurrent non commité ; les routes des réglages la lisent après la
+/// sentinelle de société qu'elles prennent déjà (sous-suite de l'ordre C-0-8).
 ///
-/// Générique en exécuteur comme [`status_at`] (AC-8 ; revue de code P1, L8) :
-/// un pool ou une transaction (`&mut *tx`). ⚠️ Quand le corps appellera
-/// `acquire().await`, le futur d'un handler qui le passe en transaction peut
-/// cesser d'être `Send` (C-3-31) : reprendre alors le patron
-/// [`status_at`] / [`status_at_on`] (une forme sur connexion pour les handlers).
+/// Générique en exécuteur comme [`status_at`] : un pool ou une transaction ;
+/// [`year_has_filed_period_on`] est la forme sur connexion.
 pub async fn year_has_filed_period<'a, A>(
-    _acq: A,
-    _company_id: i64,
-    _year: i32,
+    acq: A,
+    company_id: i64,
+    year: i32,
 ) -> Result<bool, DbError>
 where
     A: Acquire<'a, Database = MySql>,
 {
-    Ok(false)
+    let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    year_has_filed_period_on(&mut conn, company_id, year).await
+}
+
+/// [`year_has_filed_period`] sur une connexion (celle d'une transaction :
+/// `&mut *tx`) — patron [`status_at`] / [`status_at_on`] (C-3-31 : le futur
+/// d'un handler reste `Send`).
+pub async fn year_has_filed_period_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    year: i32,
+) -> Result<bool, DbError> {
+    let deposes: Vec<(i64,)> = sqlx::query_as(
+        "SELECT id FROM vat_returns WHERE company_id = ? AND year = ? \
+         AND filed_at IS NOT NULL LIMIT 1 LOCK IN SHARE MODE",
+    )
+    .bind(company_id)
+    .bind(year)
+    .fetch_all(conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok(!deposes.is_empty())
 }
 
 // ---------------------------------------------------------------------------

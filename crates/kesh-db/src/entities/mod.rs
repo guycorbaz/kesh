@@ -46,6 +46,7 @@ pub mod supplier_invoice;
 pub mod user;
 pub mod vat_code;
 pub mod vat_rate;
+pub mod vat_return;
 pub mod vat_settings;
 
 pub use account::{

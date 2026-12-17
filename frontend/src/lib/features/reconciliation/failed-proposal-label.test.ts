@@ -144,6 +144,10 @@ const EXPECTED_KEYS: Record<string, string> = {
 	VAT_SALE_CODE_ON_EXPENSE_DEBIT: 'reconciliation-failed-vat-sale-code-on-expense-debit',
 	VAT_GROUP_MIXED_CODES: 'reconciliation-failed-vat-group-mixed-codes',
 	VAT_TAX_LINE_WITHOUT_BASE: 'reconciliation-failed-vat-tax-line-without-base',
+	// Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé, posés par
+	// `vat_freeze_failed_proposal` ; sans `details`, la forme générique.
+	VAT_PERIOD_FILED: 'reconciliation-failed-vat-period-filed-generic',
+	VAT_RETURN_FROZEN: 'reconciliation-failed-vat-return-frozen-generic',
 };
 
 describe('failedProposalLabel', () => {
@@ -151,8 +155,25 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 66 codes à libellé sans `details` (39 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b) ; `CONFIGURATION_REQUIRED`, 67ᵉ code, ne se libelle qu’avec ses `details`', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(66);
+	it('couvre les 68 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b) ; `CONFIGURATION_REQUIRED`, 69ᵉ code, ne se libelle qu’avec ses `details`', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(68);
+	});
+
+	// Story 84-2 (AC-8, AC-10) — un décompte de TVA déposé : la période en date suisse.
+	it.each([
+		['VAT_PERIOD_FILED', 'reconciliation-failed-vat-period-filed', 'est déposée'],
+		['VAT_RETURN_FROZEN', 'reconciliation-failed-vat-return-frozen', 'comptée'],
+	])('%s + details → la période en date suisse', (code, key, mot) => {
+		const label = failedProposalLabel(code, {
+			vatReturnId: 5,
+			periodStart: '2026-01-01',
+			periodEnd: '2026-03-31',
+			attempted: '2026-02-15',
+		});
+		expect(calls).toEqual([key]);
+		expect(label).toContain('01.01.2026');
+		expect(label).toContain('31.03.2026');
+		expect(label).toContain(mot);
 	});
 
 	// Story 82-5b (AC-4) — les refus du code TVA d'une acceptation.

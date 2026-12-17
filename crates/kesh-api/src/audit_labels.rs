@@ -60,6 +60,8 @@ pub const ENTITY_TYPES: &[&str] = &[
     "vat_rate",
     // Story tva1-3 — les réglages TVA : inscription et année.
     "vat_registration",
+    // Story 84-3a — les décomptes de TVA déposés.
+    "vat_return",
     "vat_year",
 ];
 
@@ -260,6 +262,15 @@ pub const ACTIONS: &[&str] = &[
     "vat_rate.created",
     "vat_rate.deactivated",
     "vat_rate.updated",
+    // Story 84-3a — le brouillon d'un décompte de TVA, son dépôt et sa suppression.
+    "vat_return.created",
+    // Story 84-6a — une pièce jointe à un décompte déposé (XML envoyé, PDF du
+    // portail, autre pièce).
+    "vat_return.document_added",
+    "vat_return.draft_deleted",
+    "vat_return.filed",
+    // Story 84-4a — la réouverture d'un décompte déposé (motif aux `details`).
+    "vat_return.reopened",
     // Story tva1-3 — toute mutation d'un réglage TVA (inscription ou année).
     "vat_settings.changed",
     // Story 39-11b — l'import des relevés CSV d'un compte Wise (une entrée par

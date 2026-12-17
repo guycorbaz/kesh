@@ -37,7 +37,11 @@
 		modificationBlockerLabel,
 		reversalBlockerLabel
 	} from '$lib/features/journal-entries/blocker-messages';
-	import { editPermissionNotice } from '$lib/features/journal-entries/edit-permission-messages';
+	import {
+		editPermissionNotice,
+		vatReturnFreezeOf,
+		vatReturnFreezeRemedy
+	} from '$lib/features/journal-entries/edit-permission-messages';
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
@@ -479,6 +483,8 @@
 	 * lit le même prédicat que le bouton des attributs.
 	 */
 	let freezeNotice = $derived(entry ? editPermissionNotice(entry, lineAttributesButtonOffered) : null);
+	/** Story 84-4b (AC-15) — le décompte de TVA qui gèle l'écriture (cause principale ou « Aussi »). */
+	let vatFreeze = $derived(entry ? vatReturnFreezeOf(entry.editPermission) : null);
 
 	/** Rend le focus au bouton, ou, s'il n'est plus offert, au titre de la fiche (C-82-2-30). */
 	async function focusAfterLineAttributes() {
@@ -749,6 +755,19 @@
 					{#if freezeNotice.others}
 						<p data-testid="edit-permission-others">{freezeNotice.others}</p>
 					{/if}
+				</div>
+			{/if}
+			<!-- Story 84-4b (AC-15) — le remède d'un gel de TVA : le décompte déposé de la
+			     période, et les deux voies (même bloc, mêmes rôles). -->
+			{#if vatFreeze}
+				<div class="text-sm text-text-muted text-right" data-testid="edit-permission-vat-return">
+					<p data-testid="edit-permission-vat-return-remedy">{vatReturnFreezeRemedy()}</p>
+					<a
+						class="text-primary underline"
+						href={`/vat?returnId=${vatFreeze.vatReturnId}`}
+						data-testid="edit-permission-vat-return-link"
+						>{i18nMsg('journal-entries-freeze-vat-return-link', 'Voir le décompte déposé')}</a
+					>
 				</div>
 			{/if}
 			{#if !entry.reversable && entry.reversalBlockedBy}

@@ -42,8 +42,9 @@ use crate::services::poignees::Lecture;
 use crate::services::rapports::EXIGENCES_FORMULAIRE_TVA;
 
 /// Le réglage de l'année et les inscriptions suisses, lus sur la connexion ;
-/// `409 year_not_set` si l'année n'a pas de ligne `vat_years`.
-async fn reglage_et_inscriptions(
+/// `409 year_not_set` si l'année n'a pas de ligne `vat_years`. La concordance
+/// annuelle (84-5) l'appelle aussi.
+pub(crate) async fn reglage_et_inscriptions(
     conn: &mut MySqlConnection,
     company_id: i64,
     year: i32,
@@ -71,7 +72,7 @@ async fn reglage_et_inscriptions(
 
 /// Le refus `409` d'un motif rendu par `motif_d_indisponibilite` (83-1a) ;
 /// `details.method` pour `method_not_served`.
-fn refus_du_motif(
+pub(crate) fn refus_du_motif(
     motif: MotifFormulaireIndisponible,
     reglage: &ReglageAnnee,
     period: Option<&str>,
@@ -124,12 +125,38 @@ pub async fn formulaire_tva_et_entree_sur(
     if let Some(motif) = motif_d_indisponibilite(&reglage, &periode, &inscriptions) {
         return Err(refus_du_motif(motif, &reglage, Some(period)));
     }
+    let entree = entree_de_la_periode_sur(
+        conn,
+        company_id,
+        aujourd_hui,
+        reglage,
+        periode,
+        inscriptions,
+    )
+    .await?;
+    let formulaire = calculer_formulaire(&entree);
+    Ok((entree, formulaire))
+}
+
+/// L'entrée du calcul d'une période calendaire quelconque, lue sur la connexion
+/// (Story 84-5, D-8) : les lignes codées de la période, leurs codes, les taux à
+/// la date et l'historique des taux. Partagée par le formulaire d'une période
+/// ([`formulaire_tva_et_entree_sur`]) et la concordance annuelle (période
+/// `numero = 0`, l'année entière) : aucune règle, aucun refus.
+pub(crate) async fn entree_de_la_periode_sur(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    aujourd_hui: NaiveDate,
+    reglage: ReglageAnnee,
+    periode: PeriodeCalendaire,
+    inscriptions: Vec<Inscription>,
+) -> Result<EntreeFormulaire, AppError> {
     let lignes =
         vat_form::lignes_codees_suisses(&mut *conn, company_id, periode.du, periode.au).await?;
     let codes = vat_form::codes_des_lignes(&mut *conn, company_id, &lignes).await?;
     let taux = vat_form::taux_des_lignes(conn, company_id, &lignes, &codes).await?;
     let historique_des_taux = vat_form::historique_des_taux(&mut *conn, company_id).await?;
-    let entree = EntreeFormulaire {
+    Ok(EntreeFormulaire {
         reglage,
         periode,
         inscriptions,
@@ -138,9 +165,7 @@ pub async fn formulaire_tva_et_entree_sur(
         taux,
         historique_des_taux,
         aujourd_hui,
-    };
-    let formulaire = calculer_formulaire(&entree);
-    Ok((entree, formulaire))
+    })
 }
 
 /// Le formulaire de décompte d'une période et son entrée (AC-6, D-1b-1) : la

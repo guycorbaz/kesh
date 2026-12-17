@@ -762,12 +762,13 @@ impl ModificationBlocker {
 /// motif rendu dépendrait de l'ordre des requêtes.
 ///
 /// ⚠️ **Les autres empêchements (exercice clos, exercice postérieur clos,
-/// contre-passée, gel complet de compte, période verrouillée, gel des
-/// montants) ne sont PAS ici** : ils vivent dans
+/// contre-passée, décompte de TVA déposé, gel complet de compte, période
+/// verrouillée, gel des montants) ne sont PAS ici** : ils vivent dans
 /// [`super::repositories::journal_entries::delete_in_tx`] et gardent leurs
 /// variantes propres — `FiscalYearClosed`, `LaterFiscalYearClosed` (Story
-/// 15-12b), `EntryIsReversed`, `AccountFrozen` (niveau `full`, Story 88-1b),
-/// `PeriodLocked`, `AccountFrozen` (niveau `amounts`). La marque de lettrage
+/// 15-12b), `EntryIsReversed`, `VatReturnFrozen` puis `VatPeriodFiled` (Story
+/// 84-2), `AccountFrozen` (niveau `full`, Story 88-1b), `PeriodLocked`,
+/// `AccountFrozen` (niveau `amounts`). La marque de lettrage
 /// (`ModificationGuard::Lettered`, Story 15-1a-ii) est tenue au même point de
 /// passage, mais elle est inatteignable par la dévalidation d'une facture
 /// **client** (une facture lettrée a un règlement ou un avoir, refusés avant) :
@@ -841,6 +842,7 @@ impl UnvalidationBlocker {
 /// contre-passation, annulée) → les refus de `delete_in_tx` pour la
 /// **contre-passation** (annulée), puis pour l'**achat** : `FISCAL_YEAR_CLOSED`,
 /// `LATER_FISCAL_YEAR_CLOSED`, `ENTRY_IS_REVERSED` (inatteignable),
+/// `VAT_RETURN_FROZEN`, `VAT_PERIOD_FILED` (Story 84-2),
 /// `ACCOUNT_FROZEN` (gel complet, Story 88-1b), `PERIOD_LOCKED`,
 /// `ACCOUNT_FROZEN` (gel des montants), `ENTRY_LETTERED` — patron de sa fonction sœur
 /// `invoices::unvalidate`, dont les empêchements propres à la pièce précèdent
@@ -1714,6 +1716,16 @@ pub enum DbError {
     /// (`GET /vat-recoding/lines`) passe aussi par elle.
     #[error("Recodage refusé ({})", .0.code())]
     VatRecodingRefused(RefusRecodage),
+
+    /// Un refus de règle d'un décompte de TVA (Story 84-1, C-1-17) : création
+    /// d'un brouillon, suppression, dépôt, réouverture. Le refus typé porte son
+    /// code stable (`RefusDecompte::as_str`) et ses données ; jamais
+    /// [`DbError::IllegalStateTransition`], dont le `Display` est log-only.
+    /// Mappé vers HTTP **409** par le bras générique `vat_return_db_refusal`
+    /// de `kesh-api` ; les routes démêlent avant lui ceux dont leur fiche fixe
+    /// le corps.
+    #[error("Décompte de TVA refusé ({})", .0.as_str())]
+    VatReturnRefused(kesh_core::accounting::vat_returns::RefusDecompte),
 
     /// Un code de devise hors de la liste ISO 4217 embarquée (Story 37-1,
     /// AC-4). Mappé vers HTTP **400** `CURRENCY_UNKNOWN`, `details: { value }`.
@@ -2848,6 +2860,50 @@ pub enum DbError {
         attempted: chrono::NaiveDate,
     },
 
+    // --- Les décomptes de TVA déposés (Story 84-2, AC-7, AC-9) ---
+    /// L'écriture est **comptée** par un décompte de TVA déposé : ni ses
+    /// montants ni ses codes TVA ne changent, elle ne se supprime pas
+    /// (`Gel::VatReturnFrozen`). → `409 VAT_RETURN_FROZEN`, `details {
+    /// vatReturnId, periodStart, periodEnd }`. Pour tout acteur : seule la
+    /// réouverture du décompte la lève.
+    ///
+    /// ⛔ **Un seul constructeur** : `journal_entries::refusal_of`.
+    #[error("VAT_RETURN_FROZEN ({vat_return_id}, {period_start}, {period_end})")]
+    VatReturnFrozen {
+        vat_return_id: i64,
+        period_start: chrono::NaiveDate,
+        period_end: chrono::NaiveDate,
+    },
+
+    /// Une ligne **codée** datée de la période d'un décompte de TVA déposé et
+    /// non rouvert serait créée, modifiée, supprimée ou recodée
+    /// (`Gel::VatPeriodFiled`) ; `attempted` = la date de l'état qui refuse.
+    /// → `409 VAT_PERIOD_FILED`, `details { vatReturnId, periodStart,
+    /// periodEnd, attempted }`.
+    ///
+    /// ⛔ **Un seul constructeur** : `journal_entries::refusal_of`.
+    #[error("VAT_PERIOD_FILED ({vat_return_id}, {period_start}, {period_end}, {attempted})")]
+    VatPeriodFiled {
+        vat_return_id: i64,
+        period_start: chrono::NaiveDate,
+        period_end: chrono::NaiveDate,
+        attempted: chrono::NaiveDate,
+    },
+
+    /// Le changement d'un taux TVA modifierait le taux résolu à la date d'une
+    /// ligne comptée par un décompte déposé (Story 84-2, AC-9) : la première
+    /// ligne comptée en cause (plus petite date, puis plus petit décompte).
+    /// `vat_rate_id` vaut `None` à la création. → `409 VAT_RATE_FROZEN`,
+    /// `details { vatRateId, vatReturnId, periodStart, periodEnd, entryDate }`.
+    #[error("VAT_RATE_FROZEN ({vat_rate_id:?}, {vat_return_id}, {entry_date})")]
+    VatRateFrozen {
+        vat_rate_id: Option<i64>,
+        vat_return_id: i64,
+        period_start: chrono::NaiveDate,
+        period_end: chrono::NaiveDate,
+        entry_date: chrono::NaiveDate,
+    },
+
     // --- Changer le compte analytique après coup (Story 36-16a, #1167) ---
     //
     // Le geste change des écritures d'un exercice clos ou d'une période
@@ -3380,6 +3436,7 @@ impl DbError {
             Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
             Self::VatLineRefused(refus) => refus.code.as_str(),
             Self::VatRecodingRefused(refus) => refus.code(),
+            Self::VatReturnRefused(refus) => refus.as_str(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",
             Self::RateUnavailable { .. } => "RATE_UNAVAILABLE",
             Self::AccountCurrencyLocked => "ACCOUNT_CURRENCY_LOCKED",
@@ -3478,6 +3535,9 @@ impl DbError {
             Self::EntryNotModifiable(_) => "ENTRY_NOT_MODIFIABLE",
             Self::PeriodLocked { .. } => "PERIOD_LOCKED",
             Self::AccountFrozen { .. } => "ACCOUNT_FROZEN",
+            Self::VatReturnFrozen { .. } => "VAT_RETURN_FROZEN",
+            Self::VatPeriodFiled { .. } => "VAT_PERIOD_FILED",
+            Self::VatRateFrozen { .. } => "VAT_RATE_FROZEN",
             Self::ProjectReassignmentClosedPeriod(_) => "PROJECT_REASSIGNMENT_CLOSED_PERIOD",
             Self::ProjectReassignmentClosedPeriodAdminOnly(_) => {
                 "PROJECT_REASSIGNMENT_CLOSED_PERIOD_ADMIN_ONLY"

@@ -51,8 +51,10 @@ const PREMIERE_EN_ATTENTE: i64 = 20261027000001;
 /// `exchange_rates` de `20261114000002_exchange_rates` (Story 37-2), créée
 /// après elle et donc tout aussi absente de la version de départ (0.17.3), de
 /// même que `vat_code_equivalences` et `vat_codes` de `20261203000001_vat_codes`
-/// (Story tva1-1a), et `vat_registrations` et `vat_years` de
-/// `20261203000003_vat_settings` (Story tva1-3).
+/// (Story tva1-1a), `vat_registrations` et `vat_years` de
+/// `20261203000003_vat_settings` (Story tva1-3), et `vat_returns`,
+/// `vat_return_lines` et `vat_return_documents` de `20261211000001_vat_returns`
+/// (Story 84-1).
 const TABLES_EN_ATTENTE: &[&str] = &[
     "exchange_rates",
     "mcp_prompt_versions",
@@ -60,6 +62,9 @@ const TABLES_EN_ATTENTE: &[&str] = &[
     "vat_code_equivalences",
     "vat_codes",
     "vat_registrations",
+    "vat_return_documents",
+    "vat_return_lines",
+    "vat_returns",
     "vat_years",
 ];
 

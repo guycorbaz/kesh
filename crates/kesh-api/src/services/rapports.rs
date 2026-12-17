@@ -1806,29 +1806,74 @@ pub async fn tracer_export_xml_tva(trace: &Trace, acces: &ContexteAcces, d: Deta
     details["submission_type"] = serde_json::json!(d.submission_type);
     details["rounding"] = serde_json::json!(d.rounding);
     details["payable_tax"] = serde_json::json!(d.payable_tax);
-    let result = async {
-        let mut tx = trace
-            .pool()
-            .begin()
-            .await
-            .map_err(kesh_db::errors::map_db_error)?;
-        kesh_db::repositories::audit_log::insert_in_tx(
-            &mut tx,
-            NewAuditLogEntry::for_actor(
-                auteur.user_id,
-                auteur.cle_api(),
-                "report.exported",
-                "report",
-                AUDIT_ENTITY_ID_NONE,
-                Some(auteur.detail(details)),
-            ),
-        )
-        .await?;
-        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
-        Ok::<(), kesh_db::errors::DbError>(())
-    }
-    .await;
-    if let Err(e) = result {
+    if let Err(e) = inserer_export_xml(trace, &auteur, details).await {
         tracing::warn!(error = ?e, user_id = auteur.user_id, year = d.year, period = d.period, "audit insert failed (report.exported vat xml) — non-blocking");
+    }
+}
+
+/// L'insertion de la trace `report.exported` d'un fichier XML de TVA (entité
+/// `report`, sans identifiant), commune au XML d'une période (83-5b) et à celui
+/// d'un décompte déposé (84-3a), sur la `Trace`.
+async fn inserer_export_xml(
+    trace: &Trace,
+    auteur: &Auteur,
+    details: serde_json::Value,
+) -> Result<(), kesh_db::errors::DbError> {
+    let mut tx = trace
+        .pool()
+        .begin()
+        .await
+        .map_err(kesh_db::errors::map_db_error)?;
+    kesh_db::repositories::audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            auteur.user_id,
+            auteur.cle_api(),
+            "report.exported",
+            "report",
+            AUDIT_ENTITY_ID_NONE,
+            Some(auteur.detail(details)),
+        ),
+    )
+    .await?;
+    tx.commit().await.map_err(kesh_db::errors::map_db_error)
+}
+
+/// Story 84-3a (C-3a-13) — ce que la trace du XML d'un décompte déposé porte :
+/// `report_type` `vat-return`, `format` `xml`, l'identifiant, la période, le
+/// genre, la révision, le statut et le type de dépôt.
+#[derive(Debug, Clone)]
+pub struct DetailsExportXmlDepot {
+    pub vat_return_id: i64,
+    pub year: i32,
+    pub period: u32,
+    pub kind: &'static str,
+    pub revision: i32,
+    pub status: &'static str,
+    pub submission_type: u8,
+}
+
+/// Story 84-3a (C-3a-13) — audit best-effort `report.exported` du XML d'un
+/// décompte déposé (ou de son brouillon), sœur de [`tracer_export_xml_tva`],
+/// appelée **après** un rendu réussi ; l'auteur est celui du contexte.
+pub async fn tracer_export_xml_depot_tva(
+    trace: &Trace,
+    acces: &ContexteAcces,
+    d: DetailsExportXmlDepot,
+) {
+    let auteur = Auteur::de(acces);
+    let details = serde_json::json!({
+        "report_type": "vat-return",
+        "format": "xml",
+        "vat_return_id": d.vat_return_id,
+        "year": d.year,
+        "period": d.period,
+        "kind": d.kind,
+        "revision": d.revision,
+        "status": d.status,
+        "submission_type": d.submission_type,
+    });
+    if let Err(e) = inserer_export_xml(trace, &auteur, details).await {
+        tracing::warn!(error = ?e, user_id = auteur.user_id, vat_return_id = d.vat_return_id, "audit insert failed (report.exported vat return xml) — non-blocking");
     }
 }

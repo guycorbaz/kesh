@@ -223,6 +223,42 @@ pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
         poser,
     )
     .await;
+    tables_decomptes_tva(pool, poser).await;
+}
+
+/// Story 84-2 — les deux tables de `20261211000001_vat_returns` (Story 84-1)
+/// que **tout** écrivain du journal lit depuis la 84-2
+/// (`vat_returns::filed_freeze_facts_in_tx`), réduites aux colonnes lues :
+/// posées vides le temps d'un semis par le dépôt courant, puis retirées avant
+/// `MIGRATOR.run()`, qui les crée lui-même (toute base d'avant la 47-1 ou la
+/// 37-1 est aussi d'avant la 84-1). Sans clé étrangère ni contrainte ; avec
+/// les trois index que la lecture force (`FORCE INDEX`).
+async fn tables_decomptes_tva(pool: &MySqlPool, poser: bool) {
+    let requetes: &[&str] = if poser {
+        &[
+            "CREATE TABLE vat_returns (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \
+             company_id BIGINT NOT NULL, period_start DATE NOT NULL, period_end DATE NOT NULL, \
+             kind VARCHAR(16) NOT NULL, status VARCHAR(16) NOT NULL, filed_at DATETIME(3) NULL, \
+             reopened_at DATETIME(3) NULL, \
+             INDEX idx_vat_returns_company_status_period \
+             (company_id, status, period_start, period_end))",
+            "CREATE TABLE vat_return_lines (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \
+             vat_return_id BIGINT NOT NULL, company_id BIGINT NOT NULL, \
+             journal_entry_id BIGINT NOT NULL, entry_date DATE NOT NULL, \
+             rate_category VARCHAR(32) NULL, \
+             INDEX idx_vat_return_lines_company_entry (company_id, journal_entry_id), \
+             INDEX idx_vat_return_lines_company_category_date \
+             (company_id, rate_category, entry_date))",
+        ]
+    } else {
+        &["DROP TABLE vat_return_lines", "DROP TABLE vat_returns"]
+    };
+    for sql in requetes {
+        sqlx::query(sql)
+            .execute(pool)
+            .await
+            .unwrap_or_else(|e| panic!("tables des décomptes de TVA ({sql}) : {e}"));
+    }
 }
 
 async fn poser_ou_retirer<'a>(
@@ -289,4 +325,5 @@ pub async fn colonnes_multi_devises(pool: &MySqlPool, poser: bool) {
         poser,
     )
     .await;
+    tables_decomptes_tva(pool, poser).await;
 }

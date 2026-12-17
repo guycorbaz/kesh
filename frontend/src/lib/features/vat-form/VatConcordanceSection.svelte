@@ -178,7 +178,7 @@
 
 		{#if data.ledger.accounts.length > 0}
 			<p class="mb-2 text-sm" data-testid="vat-concordance-accounts">
-				<span class="text-muted-foreground">{i18nMsg('vat-form-concordance-accounts', 'Comptes lus :')}</span>
+				<span class="text-muted-foreground">{i18nMsg('vat-form-concordance-accounts', 'Comptes lus :')}</span>
 				{#each data.ledger.accounts as a, i (a.accountId)}{i > 0 ? ', ' : ' '}<AccountLink
 						accountId={a.accountId}
 						number={a.accountNumber}

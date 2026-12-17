@@ -376,13 +376,27 @@
 //! `kesh_vat::generate`. Trace `report.exported` (format `xml`,
 //! `rapports::tracer_export_xml_tva`) après une génération réussie ; aucun refus
 //! tracé. Jamais servi au MCP.
+//!
+//! # Les décomptes de TVA déposés — Story 84-3a
+//!
+//! `depots_tva` : les lectures (liste d'une année, détail, lignes) ne tracent
+//! pas ; le XML de l'instantané trace `report.exported`
+//! (`rapports::tracer_export_xml_depot_tva`, sœur de celle de 83-5b, sur la
+//! `Trace`) après un rendu réussi. **Dérogation écrite à R4** : les fonctions
+//! `*_in_tx` (construction d'un brouillon, recalcul du dépôt) reçoivent la
+//! transaction d'écriture du handler et n'ouvrent aucune connexion ;
+//! `enregistrer_brouillon_in_tx` y insère par le dépôt `kesh-db` de 84-1.
+//! L'audit et le commit restent au handler (`routes/vat_returns.rs`). Jamais
+//! servi au MCP.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
 pub mod acces;
 pub mod carnet;
 pub mod cles_mcp;
+pub mod concordance_annuelle;
 pub mod concordance_tva;
+pub mod depots_tva;
 pub mod ecritures;
 pub mod envois_mcp;
 pub mod exercices;

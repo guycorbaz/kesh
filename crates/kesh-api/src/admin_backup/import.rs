@@ -111,12 +111,14 @@ impl<R> ParsedBackup<R> {
     /// dédoublonnés, triés. Une colonne de référence absente des
     /// `columnNames` d'une table vaut « aucune référence » pour cette table
     /// (`invoices.pdf_storage_path` n'existe pas avant la migration
-    /// `20261003000001`).
+    /// `20261003000001`) ; une table absente d'une sauvegarde antérieure
+    /// (`vat_return_documents`, Story 84-1, avant `20261211000001`) aussi.
     pub fn referenced_files(&self) -> Vec<ReferencedFile> {
         let mut couples = BTreeSet::new();
         for (table, chemin, empreinte) in [
             ("imported_supplier_invoices", "storage_path", "file_hash"),
             ("invoices", "pdf_storage_path", "pdf_sha256"),
+            ("vat_return_documents", "storage_path", "sha256"),
         ] {
             let Some(t) = self.tables.get(table) else {
                 continue;

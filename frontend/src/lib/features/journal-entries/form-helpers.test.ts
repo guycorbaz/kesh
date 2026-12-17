@@ -192,7 +192,10 @@ describe('editRefusalOutcome', () => {
 		'VALIDATION_ERROR',
 		// Story 88-1b (AC-13) — date ou compte déplacé dans la période gelée : recharger
 		// perdrait la saisie.
-		'ACCOUNT_FROZEN'
+		'ACCOUNT_FROZEN',
+		// Story 84-2 (AC-10) — un décompte de TVA déposé.
+		'VAT_RETURN_FROZEN',
+		'VAT_PERIOD_FILED'
 	])('%s : la saisie est en cause — le formulaire reste ouvert', (code) => {
 		expect(editRefusalOutcome(code)).toBe('stay');
 	});

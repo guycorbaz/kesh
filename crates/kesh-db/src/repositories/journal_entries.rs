@@ -714,6 +714,31 @@ async fn create_in_tx_inner(
         Lecture::Verrouillante,
     )
     .await?;
+    // L'état proposé porte-t-il une ligne codée (C-2-7) ?
+    let ligne_codee = new.lines.iter().any(|l| l.vat.is_some());
+    // Étape 1-tva (Story 84-2, AC-5, AC-6) : LIRE les décomptes de TVA déposés
+    // dont la période couvre la date (aucune écriture comptée : elle n'existe
+    // pas), avec les bornes de gel et pour la même raison — lecture
+    // VERROUILLANTE (`LOCK IN SHARE MODE` sur les statuts susceptibles de
+    // changer), qui ne fait pas naître l'instantané de l'étape 0-bis et attend
+    // un dépôt, une réouverture ou un rectificatif en cours. Ordre des verrous :
+    // exercice, comptes, puis `vat_returns` en partagé (sous-suite de C-0-13).
+    // Jugée à la position du verrou (étape 1-ter). Revue de code P1 (M1) : lue
+    // seulement si l'écriture porte une ligne codée — sans elle, aucun gel de
+    // TVA ne refuse une création (montants permis par `VatPeriodFiled`) et
+    // aucune de ses lignes n'entre dans un instantané : ni lecture ni verrou.
+    let faits_tva = if ligne_codee {
+        vat_gel_facts(
+            tx,
+            new.company_id,
+            None,
+            &[new.entry_date],
+            Lecture::Verrouillante,
+        )
+        .await?
+    } else {
+        GelFacts::default()
+    };
 
     // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période —
     // **après** le verrou de l'exercice (Story 53-1a, D3).
@@ -761,6 +786,7 @@ async fn create_in_tx_inner(
             // changerait en silence le bilan de l'exercice clos. Précédence,
             // celle du `PUT` : `NotFound` → `FISCAL_YEAR_CLOSED` →
             // `LATER_FISCAL_YEAR_CLOSED` → `DATE_OUTSIDE_FISCAL_YEAR` →
+            // `VAT_PERIOD_FILED` (Story 84-2) →
             // `ACCOUNT_FROZEN` (gel complet, Story 88-1b) → `PERIOD_LOCKED`
             // → `ACCOUNT_FROZEN` (gel des montants).
             //
@@ -790,6 +816,7 @@ async fn create_in_tx_inner(
                 &[EtatEcriture {
                     date: new.entry_date,
                     account_ids: &comptes_des_lignes,
+                    coded: ligne_codee,
                 }],
                 Gesture::Amounts,
             )?;
@@ -842,15 +869,23 @@ async fn create_in_tx_inner(
     //
     // - 1-quater (Story 88-1b, AC-4, AC-5 bis) : le GEL DES MONTANTS, juste
     //   après le verrou de période — une création (`Amounts`) y est refusée.
+    //
+    // - 1-tva (Story 84-2, AC-6) : la PÉRIODE DE TVA DÉPOSÉE, avant le gel
+    //   complet (rang) — une création codée datée d'une période déposée et non
+    //   rouverte est refusée `VAT_PERIOD_FILED` ; sans ligne codée, permise
+    //   (la table). La contre-passation recopie les codes (C-4-10) : datée de
+    //   l'origine dans une période déposée (annulations `OriginDate`), elle est
+    //   refusée ici, comme le verrou de période la refuse sous la borne.
     refuse_frozen(
         &GelFacts {
             books_locked_through,
             accounts: bornes_gel,
-            ..GelFacts::default()
+            ..faits_tva
         },
         &[EtatEcriture {
             date: new.entry_date,
             account_ids: &comptes_des_lignes,
+            coded: ligne_codee,
         }],
         Gesture::Amounts,
     )?;
@@ -1910,10 +1945,9 @@ fn fiscal_year_facts(closed: bool, later_closed: Option<(i64, String)>) -> GelFa
 /// constructeur unique de [`DbError::AccountFrozen`]
 /// (`accounts::freeze_refusal`).
 ///
-/// `VatReturnFiled`, inerte jusqu'à TVA-4.1, n'est jamais construit en
-/// production : s'il l'était, c'est une erreur d'intégration — journalisée et
-/// rendue en `Invariant`, jamais un `unreachable!()` (§ *Pattern batch* de
-/// `CLAUDE.md`).
+/// Story 84-2 (AC-7) — **le seul** constructeur de [`DbError::VatReturnFrozen`]
+/// et de [`DbError::VatPeriodFiled`] (`attempted` = la date de l'état qui
+/// refuse).
 pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
     match gel {
         Gel::FiscalYearClosed { .. } => DbError::FiscalYearClosed,
@@ -1932,17 +1966,48 @@ pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
             Some(by) => super::accounts::freeze_refusal(by, attempted),
             None => DbError::Invariant(format!("gel de compte sans compte : {gel:?}")),
         },
-        Gel::VatReturnFiled { .. } => {
-            tracing::error!(
-                ?gel,
-                "gel VatReturnFiled construit en production avant TVA-4.1 (variante inerte)"
-            );
-            DbError::Invariant(
-                "décompte de TVA déposé : variante inerte jusqu'à TVA-4.1, aucun refus à rendre"
-                    .into(),
-            )
-        }
+        Gel::VatReturnFrozen {
+            vat_return_id,
+            period_start,
+            period_end,
+        } => DbError::VatReturnFrozen {
+            vat_return_id: *vat_return_id,
+            period_start: *period_start,
+            period_end: *period_end,
+        },
+        Gel::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            ..
+        } => DbError::VatPeriodFiled {
+            vat_return_id: *vat_return_id,
+            period_start: *period_start,
+            period_end: *period_end,
+            attempted,
+        },
     }
+}
+
+/// Les faits de gel des décomptes de TVA (Story 84-2, AC-5) : la lecture
+/// unique ([`super::vat_returns::filed_freeze_facts_in_tx`]) devenue
+/// [`GelFacts`] pour l'écriture `entry_id` (`None` à la création).
+async fn vat_gel_facts(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entry_id: Option<i64>,
+    dates: &[NaiveDate],
+    lecture: Lecture,
+) -> Result<GelFacts, DbError> {
+    let ids: Vec<i64> = entry_id.into_iter().collect();
+    let f = super::vat_returns::filed_freeze_facts_in_tx(conn, company_id, &ids, dates, lecture)
+        .await?;
+    Ok(GelFacts {
+        vat_returns_counting: entry_id.map(|id| f.counting_of(id)).unwrap_or_default(),
+        vat_returns_filed: f.filed,
+        vat_periods_reopened: f.reopened,
+        ..GelFacts::default()
+    })
 }
 
 /// **Une** décision d'écrivain (Story 88-2, AC-1 bis, AC-3) : les gels de
@@ -1979,7 +2044,7 @@ fn refuse_frozen(
 /// Visible du crate (Story 88-1b, AC-3) : appelants dans `journal_entries`,
 /// `accounts`, `letterings` et `project_reassignment`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Lecture {
+pub enum Lecture {
     /// Lecture verrouillante, dont le verrou est celui de l'appelant (`FOR
     /// UPDATE` pour les lignes du lettrage, `LOCK IN SHARE MODE` pour les
     /// bornes d'un compte) — dans les transactions des gestes, sous le verrou
@@ -2074,16 +2139,40 @@ async fn screen_freeze_facts(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     id: i64,
-) -> Result<(GelFacts, NaiveDate, Vec<i64>), DbError> {
+) -> Result<FaitsEcran, DbError> {
     screen_freeze_facts_many(conn, company_id, &[id])
         .await?
         .remove(&id)
         .ok_or(DbError::NotFound)
 }
 
-/// Les faits d'écran d'une écriture : ses faits de gel, sa date et les
-/// comptes de ses lignes ([`screen_freeze_facts_many`]).
-pub(crate) type FaitsEcran = (GelFacts, NaiveDate, Vec<i64>);
+/// Les faits d'écran d'une écriture ([`screen_freeze_facts_many`]) : ses faits
+/// de gel, sa date, les comptes de ses lignes et si l'une d'elles porte un code
+/// TVA (Story 84-2, AC-5 : structure nommée).
+#[derive(Debug, Clone)]
+pub(crate) struct FaitsEcran {
+    pub faits: GelFacts,
+    pub date: NaiveDate,
+    pub comptes: Vec<i64>,
+    /// Au moins une ligne porte `vat_code_id` (C-2-7).
+    pub coded: bool,
+}
+
+impl FaitsEcran {
+    /// L'état de l'écriture, tel que les gels le jugent.
+    pub(crate) fn etat(&self) -> EtatEcriture<'_> {
+        EtatEcriture {
+            date: self.date,
+            account_ids: &self.comptes,
+            coded: self.coded,
+        }
+    }
+
+    /// Les gels de l'écriture, et ce qu'ils permettent.
+    pub(crate) fn permission(&self) -> EditPermission {
+        freezes::edit_permission(&freezes::gels_from_facts(&self.faits, self.etat()))
+    }
+}
 
 /// [`screen_freeze_facts`] **en lot** (Story 82-3b, AC-3) : les faits d'écran
 /// de plusieurs écritures en un **nombre borné** de requêtes, quel que soit le
@@ -2091,10 +2180,14 @@ pub(crate) type FaitsEcran = (GelFacts, NaiveDate, Vec<i64>);
 /// l'exercice postérieur clos **par exercice ouvert distinct**, la borne des
 /// livres (une), les comptes des lignes (une), les bornes de gel de tous ces
 /// comptes (une, [`super::accounts::freeze_bounds_in_tx`] en
+/// [`Lecture::Conseil`]), et, depuis la Story 84-2 (AC-5), les faits des
+/// décomptes de TVA déposés de toutes ces écritures et de leurs dates (deux
+/// requêtes au plus, [`super::vat_returns::filed_freeze_facts_in_tx`] en
 /// [`Lecture::Conseil`]). Sans verrou, dans la transaction de lecture de
 /// l'appelant ; scopé par société. Une écriture absente (ou d'une autre
 /// société) manque au résultat. Les faits de chaque écriture sont **ceux**
-/// de la lecture unitaire : bornes des seuls comptes de ses lignes.
+/// de la lecture unitaire : bornes des seuls comptes de ses lignes, décomptes
+/// qui la comptent, décomptes et périodes rouvertes qui couvrent sa date.
 pub(crate) async fn screen_freeze_facts_many(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -2144,23 +2237,37 @@ pub(crate) async fn screen_freeze_facts_many(
             .flatten();
     let presentes: Vec<i64> = ecritures.iter().map(|e| e.0).collect();
     let sql = format!(
-        "SELECT entry_id, account_id FROM journal_entry_lines WHERE entry_id IN ({})",
+        "SELECT entry_id, account_id, vat_code_id IS NOT NULL FROM journal_entry_lines \
+         WHERE entry_id IN ({})",
         vec!["?"; presentes.len()].join(", ")
     );
-    let mut q = sqlx::query_as::<_, (i64, i64)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, i64, bool)>(&sql);
     for id in &presentes {
         q = q.bind(id);
     }
     let mut comptes_par_ecriture: HashMap<i64, Vec<i64>> = HashMap::new();
-    for (entry_id, account_id) in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
+    let mut codees: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    for (entry_id, account_id, codee) in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
         comptes_par_ecriture
             .entry(entry_id)
             .or_default()
             .push(account_id);
+        if codee {
+            codees.insert(entry_id);
+        }
     }
     let tous: Vec<i64> = comptes_par_ecriture.values().flatten().copied().collect();
     let bornes =
         super::accounts::freeze_bounds_in_tx(conn, company_id, &tous, Lecture::Conseil).await?;
+    let dates: Vec<NaiveDate> = ecritures.iter().map(|e| e.5).collect();
+    let tva = super::vat_returns::filed_freeze_facts_in_tx(
+        conn,
+        company_id,
+        &presentes,
+        &dates,
+        Lecture::Conseil,
+    )
+    .await?;
 
     let mut out = HashMap::with_capacity(ecritures.len());
     for (id, fy_id, status, _, fy_name, entry_date) in ecritures {
@@ -2176,10 +2283,13 @@ pub(crate) async fn screen_freeze_facts_many(
         } else {
             posterieurs.get(&fy_id).cloned().flatten()
         };
+        // Les faits de TVA de cette écriture : ceux de la lecture unitaire
+        // (décomptes et périodes rouvertes qui couvrent SA date).
+        let couvre = |debut: NaiveDate, fin: NaiveDate| debut <= entry_date && entry_date <= fin;
         out.insert(
             id,
-            (
-                GelFacts {
+            FaitsEcran {
+                faits: GelFacts {
                     fiscal_year: Some(FiscalYearFact {
                         closed,
                         name: Some(fy_name),
@@ -2187,11 +2297,24 @@ pub(crate) async fn screen_freeze_facts_many(
                     later_closed,
                     books_locked_through,
                     accounts,
-                    vat_returns_filed: Vec::new(),
+                    vat_returns_filed: tva
+                        .filed
+                        .iter()
+                        .filter(|d| couvre(d.period_start, d.period_end))
+                        .cloned()
+                        .collect(),
+                    vat_returns_counting: tva.counting_of(id),
+                    vat_periods_reopened: tva
+                        .reopened
+                        .iter()
+                        .filter(|r| couvre(r.period_start, r.period_end))
+                        .cloned()
+                        .collect(),
                 },
-                entry_date,
+                date: entry_date,
                 comptes,
-            ),
+                coded: codees.contains(&id),
+            },
         );
     }
     Ok(out)
@@ -2209,7 +2332,9 @@ pub(crate) async fn screen_freeze_facts_many(
 /// puis la marque de lettrage (`lettering_guard`, Story 15-1a-ii), en dernier.
 /// Le gel des montants ne produit **aucun** motif : un `PUT` d'attributs y
 /// passe ; c'est `permission.amounts` qui dit qu'on n'y supprime ni ne déplace
-/// rien.
+/// rien. De même les deux gels d'un décompte de TVA déposé (Story 84-2, C-2-6) :
+/// journal, libellé et comptes analytiques restent modifiables, et
+/// `permission` dit ce qui est figé.
 ///
 /// Lecture **sans verrou**, dans la transaction de lecture de l'appelant —
 /// un instantané pour toutes ses lectures (Story 15-1b-0, D2 ; en `REPEATABLE
@@ -2228,14 +2353,9 @@ pub async fn modification_state(
 ) -> Result<ModificationState, DbError> {
     let conn: &mut sqlx::MySqlConnection = tx;
 
-    let (faits, entry_date, comptes) = screen_freeze_facts(&mut *conn, company_id, id).await?;
-    let permission = freezes::edit_permission(&freezes::gels_from_facts(
-        &faits,
-        EtatEcriture {
-            date: entry_date,
-            account_ids: &comptes,
-        },
-    ));
+    let permission = screen_freeze_facts(&mut *conn, company_id, id)
+        .await?
+        .permission();
     let gel = |pred: fn(&Gel) -> bool| permission.freezes.iter().find(|g| pred(g)).cloned();
 
     let blocker = 'motif: {
@@ -2355,6 +2475,13 @@ fn new_line_amounts(l: &NewJournalEntryLine) -> LineAmounts<'_> {
 /// Le geste d'un `PUT` au regard des gels (Story 88-1b, AC-5 ; Story 88-2 :
 /// un [`Gesture`]) : [`freezes::classify_update`] sur l'état persisté et le
 /// corps.
+///
+/// Story 84-2 (AC-4, C-2-4) : à montants identiques, un `PUT` dont les
+/// attributs de TVA d'une ligne diffèrent ([`vat_columns_match`], ligne à ligne
+/// dans l'ordre) est `VatAttributes`, non plus `OtherAttributes` — la règle
+/// s'écrit **ici, une fois** ; `classify_update` ne voit que les montants. Sans
+/// effet sur les gels d'avant le décompte déposé : `VatAttributes` et
+/// `OtherAttributes` y ont le même sort pour un écrivain.
 fn update_gesture(
     before_date: NaiveDate,
     before_lines: &[JournalEntryLine],
@@ -2362,7 +2489,17 @@ fn update_gesture(
 ) -> Gesture {
     let avant: Vec<LineAmounts<'_>> = before_lines.iter().map(stored_line_amounts).collect();
     let apres: Vec<LineAmounts<'_>> = updated.lines.iter().map(new_line_amounts).collect();
-    freezes::classify_update(before_date, &avant, updated.entry_date, &apres)
+    match freezes::classify_update(before_date, &avant, updated.entry_date, &apres) {
+        Gesture::OtherAttributes
+            if !before_lines
+                .iter()
+                .zip(updated.lines.iter())
+                .all(|(b, c)| vat_columns_match(b, c.vat.as_ref())) =>
+        {
+            Gesture::VatAttributes
+        }
+        g => g,
+    }
 }
 
 /// Story tva1-4a (AC-3) : les attributs TVA d'une ligne persistée égalent-ils
@@ -2508,7 +2645,10 @@ enum UpdateOutcome {
 /// refusée, C-15-8-4) → contrôle central des lignes en devise (étape 6-bis,
 /// Story 37-3a : `MULTI_CURRENCY_DISABLED`, `FX_MULTIPLE_CURRENCIES` si
 /// l'ensemble des devises s'élargit, accord ligne-compte, provenance des seules
-/// lignes `afc` nouvelles ou modifiées) → contrôles de fond d'une écriture codée
+/// lignes `afc` nouvelles ou modifiées) → décompte de TVA déposé (étape
+/// 6-bis-tva, Story 84-2 : `409 VAT_RETURN_FROZEN` pour une écriture comptée,
+/// puis `409 VAT_PERIOD_FILED` pour une ligne codée d'une période déposée, état
+/// « avant » puis « après ») → contrôles de fond d'une écriture codée
 /// (étape 6-ter, Story tva1-4b : les dix refus `VAT_*` (400), seulement si une
 /// ligne porte `vat`) → gel complet d'un compte, état « avant » puis « après »
 /// (409 `ACCOUNT_FROZEN`, étape 6-quater, Story 88-1b) → verrou de période,
@@ -2643,6 +2783,7 @@ async fn update_in_tx(
         &[EtatEcriture {
             date: old_date,
             account_ids: &[],
+            coded: false,
         }],
         Gesture::OtherAttributes,
     )?;
@@ -2713,6 +2854,53 @@ async fn update_in_tx(
     )
     .await?;
 
+    // Les deux états du `PUT`, « avant » (ancienne date, comptes et codes
+    // anciens) puis « après » (nouvelle date, comptes et codes du corps), et le
+    // geste, classé sur les lignes APRÈS le contrôle central des lignes en
+    // devise (provenance résolue), comme le no-op — jamais sur le corps brut.
+    // Story 84-2 (AC-6) : le geste se calcule ICI, juste après l'étape 6-bis,
+    // pour l'étape 6-bis-tva.
+    let comptes_avant: Vec<i64> = before_lines.iter().map(|l| l.account_id).collect();
+    let comptes_apres: Vec<i64> = updated.lines.iter().map(|l| l.account_id).collect();
+    let etats = [
+        EtatEcriture {
+            date: old_date,
+            account_ids: &comptes_avant,
+            coded: before_lines.iter().any(|l| l.vat_code_id.is_some()),
+        },
+        EtatEcriture {
+            date: updated.entry_date,
+            account_ids: &comptes_apres,
+            coded: updated.lines.iter().any(|l| l.vat.is_some()),
+        },
+    ];
+    let geste = update_gesture(old_date, &before_lines, &updated);
+
+    // Étape 6-bis-tva (Story 84-2, AC-6) — les DÉCOMPTES DE TVA DÉPOSÉS, un
+    // appel propre de `refuse_frozen`, AVANT les contrôles de TVA (6-ter) : un
+    // état figé parle avant un contenu refusé (« code inactif » sur une
+    // écriture comptée enverrait corriger la mauvaise chose). Faits lus pour
+    // l'écriture (comptée ?) et ses deux dates, en lecture VERROUILLANTE
+    // (après l'écriture et l'exercice : `vat_returns` en partagé, sous-suite de
+    // l'ordre C-0-13). États « avant » puis « après » ; au rang :
+    // `VAT_RETURN_FROZEN` (l'écriture comptée : montants, date, comptes,
+    // lignes, codes — non le journal, le libellé ni les comptes analytiques),
+    // puis `VAT_PERIOD_FILED` (une ligne codée de la période déposée, avant ou
+    // après). Les gels de compte et le verrou gardent leur position (6-quater,
+    // 7, 7-gel).
+    refuse_frozen(
+        &vat_gel_facts(
+            tx,
+            company_id,
+            Some(id),
+            &[old_date, updated.entry_date],
+            Lecture::Verrouillante,
+        )
+        .await?,
+        &etats,
+        geste,
+    )?;
+
     // Étape 6-ter (Story tva1-4b, AC-4, AC-5) — les contrôles de fond d'une
     // écriture CODÉE, à la date d'APRÈS la modification, avec les codes des
     // lignes d'avant (exception du rang 2, C-4-15). Après les comptes et les
@@ -2745,8 +2933,6 @@ async fn update_in_tx(
     // des lignes en devise (provenance résolue), comme le no-op — jamais sur
     // le corps brut. Les deux états, « avant » (date et comptes anciens) et
     // « après » (date et comptes nouveaux), sont jugés.
-    let comptes_avant: Vec<i64> = before_lines.iter().map(|l| l.account_id).collect();
-    let comptes_apres: Vec<i64> = updated.lines.iter().map(|l| l.account_id).collect();
     let bornes_gel = super::accounts::freeze_bounds_in_tx(
         tx,
         company_id,
@@ -2754,7 +2940,6 @@ async fn update_in_tx(
         Lecture::Verrouillante,
     )
     .await?;
-    let geste = update_gesture(old_date, &before_lines, &updated);
 
     // Étapes 6-quater, 7 et 7-gel — Story 88-2 (AC-1 bis, AC-3) : la POSITION
     // DU VERROU DE PÉRIODE, **un** appel à `writer_refusal` sur la tranche des
@@ -2780,16 +2965,7 @@ async fn update_in_tx(
             accounts: bornes_gel,
             ..GelFacts::default()
         },
-        &[
-            EtatEcriture {
-                date: old_date,
-                account_ids: &comptes_avant,
-            },
-            EtatEcriture {
-                date: updated.entry_date,
-                account_ids: &comptes_apres,
-            },
-        ],
+        &etats,
         geste,
     )?;
 
@@ -2959,6 +3135,11 @@ pub async fn delete_by_id(
 ///   ([`modification_guard`] → [`modification_refusal`]) : contre-passation,
 ///   pièce, rapprochement bancaire, paiement détaché →
 ///   [`DbError::EntryNotModifiable`] ;
+/// - **3-ter-tva** (Story 84-2 ; **quel que soit** `enforce_ownership`) —
+///   l'écriture est comptée par un décompte de TVA déposé →
+///   [`DbError::VatReturnFrozen`] ; puis, une ligne codée et la date dans une
+///   période déposée → [`DbError::VatPeriodFiled`] (sans ligne codée :
+///   permise) ;
 /// - **3-ter-ter** (Story 88-1b ; **quel que soit** `enforce_ownership`) —
 ///   une ligne sur un compte **gelé complètement** à la date de l'écriture →
 ///   [`DbError::AccountFrozen`] (niveau `full`) : juste avant le verrou de
@@ -3084,6 +3265,7 @@ pub(crate) async fn delete_in_tx(
         &[EtatEcriture {
             date: entry_date,
             account_ids: &[],
+            coded: false,
         }],
         Gesture::Amounts,
     )?;
@@ -3127,6 +3309,19 @@ pub(crate) async fn delete_in_tx(
     let bornes_gel =
         super::accounts::freeze_bounds_in_tx(tx, company_id, &comptes, Lecture::Verrouillante)
             .await?;
+    // Étape 3-ter-tva (Story 84-2, AC-5, AC-6) : les décomptes de TVA déposés
+    // qui comptent l'écriture ou couvrent sa date, en lecture VERROUILLANTE
+    // (après l'écriture, son exercice et ses comptes). Jugés à la position du
+    // verrou, quel que soit `enforce_ownership` (la dévalidation d'une facture
+    // et d'une facture fournisseur en hérite).
+    let faits_tva = vat_gel_facts(
+        tx,
+        company_id,
+        Some(id),
+        &[entry_date],
+        Lecture::Verrouillante,
+    )
+    .await?;
 
     // Étape 3-quater (Story 25-2-b-zero, #443) : LIRE la borne du VERROU DE
     // PÉRIODE. Une écriture datée d'une période verrouillée ne disparaît pas —
@@ -3148,16 +3343,20 @@ pub(crate) async fn delete_in_tx(
     // les gels de l'écriture, au rang : le GEL COMPLET (Story 88-1b, AC-5 bis),
     // le VERROU DE PÉRIODE, puis le GEL DES MONTANTS — une suppression
     // (`Amounts`) est refusée par chacun. Ils parlent avant la marque de
-    // lettrage (3-quinquies).
+    // lettrage (3-quinquies). Story 84-2 (AC-6) : avant le gel complet, au
+    // rang, l'ÉCRITURE COMPTÉE par un décompte déposé (`VAT_RETURN_FROZEN`),
+    // puis l'écriture CODÉE d'une période déposée (`VAT_PERIOD_FILED`) ; une
+    // écriture sans code de la période reste supprimable (la table).
     refuse_frozen(
         &GelFacts {
             books_locked_through,
             accounts: bornes_gel,
-            ..GelFacts::default()
+            ..faits_tva
         },
         &[EtatEcriture {
             date: entry_date,
             account_ids: &comptes,
+            coded: before_lines.iter().any(|l| l.vat_code_id.is_some()),
         }],
         Gesture::Amounts,
     )?;
@@ -4110,16 +4309,40 @@ mod conversion_des_gels {
                 autre => panic!("{autre:?}"),
             }
         }
-        assert!(matches!(
-            refusal_of(
-                &Gel::VatReturnFiled {
-                    period_start: d(1, 1),
-                    period_end: d(3, 31)
-                },
-                d(3, 1)
+        // Story 84-2 (AC-7) — les deux gels de TVA, chacun son refus.
+        let r = refusal_of(
+            &Gel::VatReturnFrozen {
+                vat_return_id: 7,
+                period_start: d(1, 1),
+                period_end: d(3, 31),
+            },
+            d(3, 1),
+        );
+        assert!(
+            matches!(
+                r,
+                DbError::VatReturnFrozen { vat_return_id: 7, period_start, period_end }
+                    if period_start == d(1, 1) && period_end == d(3, 31)
             ),
-            DbError::Invariant(_)
-        ));
+            "{r:?}"
+        );
+        let r = refusal_of(
+            &Gel::VatPeriodFiled {
+                vat_return_id: 7,
+                period_start: d(1, 1),
+                period_end: d(3, 31),
+                lignes_codees: true,
+            },
+            d(3, 1),
+        );
+        assert!(
+            matches!(
+                r,
+                DbError::VatPeriodFiled { vat_return_id: 7, period_start, period_end, attempted }
+                    if period_start == d(1, 1) && period_end == d(3, 31) && attempted == d(3, 1)
+            ),
+            "{r:?}"
+        );
     }
 }
 

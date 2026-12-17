@@ -601,13 +601,6 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // texte d'un avertissement TVA après l'envoi, et `notSubjectText` de `JournalEntryForm.svelte`, avis
 // « non assujettie » selon le motif du statut — tous deux par `i18nMsg`) ; `conforme` **183**,
 // `ecartee` **22** ; 206 et 184 sur la branche avant la fusion de 81-6, relevés par la garde.
-// **209** (Story 83-2b, AC-12, 2026-12-07) : 205 + 4 (`vatFormBoxLabel`, `vatFormRateLineLabel`,
-// `vatFormUnavailableLabel`, `vatFormPeriodLabel` de `vat-form-labels.ts`, toutes par `i18nMsg`) ;
-// `conforme` **187**, `ecartee` **22**, relevés par la garde (« expected 209 to be 205 »).
-// **212** (Story 83-3b, AC-12, 2026-12-07) : 209 + 3 (`concordanceKindLabel`, `concordanceReasonLabel`,
-// `concordanceStatusLabel` de `vat-concordance-labels.ts`, toutes par `i18nMsg`, le code brut d'une
-// valeur inconnue n'étant pas un littéral) ; `conforme` **190**, `ecartee` **22**, relevés par la garde
-// (« expected 212 to be 209 »).
 // **211** (fusion de epic/tva-1-codes — 81-5a, 81-6 — dans epic/82-saisie-recodage, 2026-12-06) :
 // depuis la base commune (204, `conforme` 182, `ecartee` 22), +6 côté 82 (210 ; +4 conformes,
 // +2 écartées) et +1 côté TVA-1 (205 ; +1 conforme) : **211**, `conforme` **187**, `ecartee` **24**,
@@ -640,11 +633,41 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **222** (fusion de `main` — v0.25.0 — dans epic/82-saisie-recodage, 2026-12-07) : 217 + 5
 // (89-1 : 186 → 191, +4 conformes, +1 écartée) ; `conforme` **196**, `ecartee` **26**, relevés
 // par la garde.
-// **229** (fusion de epic/82-saisie-recodage dans epic/tva-3-xml, Epic 83, 2026-12-08) : les deux
-// côtés gardés — 222 de l'Epic 82 et +7 de l'Epic 83 (83-2b +4, 83-3b +3, toutes conformes) ;
-// `conforme` **203**, `ecartee` **26**, relevés par la garde après la fusion.
-// Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 230 (229 + 1, conforme), relevé par la garde.
-const CANDIDATES_ATTENDUES = 230;
+// Côté epic/tva-3-xml (Epic 83), depuis 205 :
+// **209** (Story 83-2b, AC-12, 2026-12-07) : 205 + 4 (`vatFormBoxLabel`, `vatFormRateLineLabel`,
+// `vatFormUnavailableLabel`, `vatFormPeriodLabel` de `vat-form-labels.ts`, toutes par `i18nMsg`) ;
+// `conforme` **187**, `ecartee` **22**, relevés par la garde (« expected 209 to be 205 »).
+// **212** (Story 83-3b, AC-12, 2026-12-07) : 209 + 3 (`concordanceKindLabel`, `concordanceReasonLabel`,
+// `concordanceStatusLabel` de `vat-concordance-labels.ts`, toutes par `i18nMsg`, le code brut d'une
+// valeur inconnue n'étant pas un littéral) ; `conforme` **190**, `ecartee` **22**, relevés par la garde
+// (« expected 212 to be 209 »).
+// **229** (fusion de epic/tva-3-xml — 83-2b à 83-5b — dans epic/tva-4-depots, 2026-12-08) : depuis
+// la base commune (205, `conforme` 183, `ecartee` 22), +17 côté 82 et `main` (222) et +7 côté 83
+// (212) ; `conforme` **203**, `ecartee` **26**, relevés par la garde.
+// **232** (Story 84-3b, AC-12, 2026-12-09) : 229 + 3 déclarations de `vat-returns-labels.ts`, toutes
+// par `i18nMsg` (le statut ou le genre inconnu brut n'étant pas un littéral) ; `conforme` **206**,
+// `ecartee` **26**, relevés par la garde (« expected 232 to be 229 »).
+// **237** (Story 84-5, 2026-12-09, sur sa branche) : 232 + 5 déclarations de `vat-annual.ts` et de
+// la section « Concordance annuelle », toutes conformes ; `conforme` **211**, `ecartee` **26**,
+// relevés par la garde (« expected 237 to be 232 »).
+// **233** (Story 84-4b, AC-17, 2026-12-09) : 232 + 1 — `periodLabel` de `VatFilingSection.svelte`
+// (le libellé de période du dialogue de réouverture, par `vatFormPeriodLabel`, `''` sans période,
+// neutre) ; `conforme` **206**, `ecartee` **27**, relevés par la garde (« expected 233 to be 232 »).
+// Fusion de epic/tva-4-depots (84-4b) dans story/84-5 (2026-12-09) : relevé par la garde après la
+// fusion.
+// **241** (Story 84-6b, AC-13, 2026-12-09) : 238 + 3 — deux déclarations de
+// `vat-return-documents.ts` (`vatReturnDocumentKindLabel`, `vatDocumentWarningLabel` : le genre brut
+// et le message du serveur ne sont pas des littéraux) et `dropZoneLabel` de
+// `VatReturnDocumentsPanel.svelte`, toutes conformes ; `conforme` **214**, `ecartee` **27**,
+// relevés par la garde (« expected 241 to be 238 »).
+// Côté release des Epics 81 à 83 : 229 à la fusion de epic/82-saisie-recodage dans epic/tva-3-xml,
+// puis 230 à la fusion de la v0.26.0 (229 + 1, conforme).
+// Fusion de release/tva-81-83 (v0.26.0) dans epic/tva-4-depots (2026-12-10) : les deux côtés gardés,
+// relevé par la garde après la fusion.
+// Fusion de epic/tva-4-depots (84-6a, release v0.26.0) dans story/84-6b (2026-12-10) : les deux
+// côtés gardés, **242** (239 + les trois de 84-6b), `conforme` **215**, relevés par la garde
+// (« expected 242 to be 239 »).
+const CANDIDATES_ATTENDUES = 242;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1161,7 +1184,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 204 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 215 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -1283,8 +1283,13 @@ mod tests {
         // (`bank-accounts-errors-closed` : rouvrir un COMPTE BANCAIRE clos, Story
         // 28-4a, #642 — aucun exercice, aucun ordre ; et les quatre clés d'écran de la
         // Story 28-4b, même objet : l'action « Rouvrir », les deux dialogues, le refus
-        // d'une proposition de rapprochement).
-        const EXEMPTEES: [&str; 15] = [
+        // d'une proposition de rapprochement ; Story 84-2 : rouvrir un DÉCOMPTE DE
+        // TVA déposé, aucun exercice, aucun ordre ; Story 84-3a : ses trois refus ;
+        // Story 84-4a : les refus et le motif de cette réouverture, même objet ;
+        // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
+        // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
+        // rouvrir une période après la concordance annuelle, même objet).
+        const EXEMPTEES: [&str; 42] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1300,6 +1305,46 @@ mod tests {
             "bank-accounts-close-dialog-body",
             "bank-accounts-reopen-dialog-body",
             "reconciliation-failed-bank-account-closed",
+            "journal-entries-vat-return-frozen",
+            "journal-entries-vat-period-filed",
+            // Story 84-3a : rouvrir un DÉCOMPTE DE TVA déposé (aucun exercice,
+            // aucun ordre).
+            "error-vat-return-already-filed",
+            "error-vat-return-immutable",
+            "error-vat-return-not-correctable",
+            // Story 84-7 : rouvrir la PÉRIODE DE TVA d'un brouillon rectificatif
+            // rendu sans objet par la concordance (refus et notices) — aucun
+            // exercice, aucun ordre.
+            "error-vat-return-not-correctable-annual",
+            "vat-return-notice-correction-draft-orphaned",
+            "vat-returns-notice-correction-draft-orphaned",
+            // Story 84-4a : les refus et le motif de cette réouverture.
+            "error-vat-return-not-reopenable-not-filed",
+            "error-vat-return-not-reopenable-superseded",
+            "error-vat-return-not-reopenable-superseded-latest",
+            "error-vat-return-not-reopenable-annual-not-correctable",
+            "error-vat-return-reopen-motif-empty",
+            "error-vat-return-reopen-motif-too-long",
+            // Story 84-3b : « un administrateur peut rouvrir le décompte » (dialogue
+            // de dépôt) — un DÉCOMPTE DE TVA, aucun exercice, aucun ordre.
+            "vat-returns-file-how-to-correct",
+            // Story 84-5 : rouvrir une PÉRIODE DE TVA après la concordance annuelle
+            // (dialogue de dépôt) — aucun exercice, aucun ordre.
+            "vat-returns-annual-file-irreversible",
+            // Story 84-4b : l'écran de la réouverture d'un DÉCOMPTE DE TVA (bouton,
+            // phrase du Comptable, dialogue, historique) et le remède du gel de TVA
+            // (fiche d'écriture, recodage) — aucun exercice, aucun ordre.
+            "vat-returns-reopen",
+            "vat-returns-reopen-ask-admin",
+            "vat-returns-reopen-title",
+            "vat-returns-reopen-effect-refile",
+            "vat-returns-reopen-effect-annual",
+            "vat-returns-reopen-confirm",
+            "vat-returns-history-col-reopened",
+            "journal-entries-freeze-vat-return-remedy",
+            "vat-recoding-remedy-vat-return-frozen",
+            "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1399,7 +1444,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 15] = [
+        const EXEMPTEES: [&str; 42] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1415,6 +1460,42 @@ mod tests {
             "bank-accounts-close-dialog-body",
             "bank-accounts-reopen-dialog-body",
             "reconciliation-failed-bank-account-closed",
+            "journal-entries-vat-return-frozen",
+            "journal-entries-vat-period-filed",
+            // Story 84-3a : rouvrir un DÉCOMPTE DE TVA déposé (aucun exercice,
+            // aucun ordre).
+            "error-vat-return-already-filed",
+            "error-vat-return-immutable",
+            "error-vat-return-not-correctable",
+            // Story 84-7 : rouvrir la PÉRIODE DE TVA d'un brouillon rectificatif
+            // rendu sans objet par la concordance (refus et notices) — aucun
+            // exercice, aucune borne.
+            "error-vat-return-not-correctable-annual",
+            "vat-return-notice-correction-draft-orphaned",
+            "vat-returns-notice-correction-draft-orphaned",
+            // Story 84-4a : les refus et le motif de cette réouverture.
+            "error-vat-return-not-reopenable-not-filed",
+            "error-vat-return-not-reopenable-superseded",
+            "error-vat-return-not-reopenable-superseded-latest",
+            "error-vat-return-not-reopenable-annual-not-correctable",
+            "error-vat-return-reopen-motif-empty",
+            "error-vat-return-reopen-motif-too-long",
+            // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt.
+            "vat-returns-file-how-to-correct",
+            // Story 84-5 : rouvrir une période après la concordance annuelle.
+            "vat-returns-annual-file-irreversible",
+            // Story 84-4b : l'écran de la réouverture d'un décompte et le remède du gel.
+            "vat-returns-reopen",
+            "vat-returns-reopen-ask-admin",
+            "vat-returns-reopen-title",
+            "vat-returns-reopen-effect-refile",
+            "vat-returns-reopen-effect-annual",
+            "vat-returns-reopen-confirm",
+            "vat-returns-history-col-reopened",
+            "journal-entries-freeze-vat-return-remedy",
+            "vat-recoding-remedy-vat-return-frozen",
+            "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =

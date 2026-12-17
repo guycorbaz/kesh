@@ -56,6 +56,10 @@ use crate::exports::csv_tables::serialize_exchange_rates_csv;
 use crate::exports::csv_tables::{serialize_vat_code_equivalences_csv, serialize_vat_codes_csv};
 // Story tva1-3 — les réglages TVA par année.
 use crate::exports::csv_tables::{serialize_vat_registrations_csv, serialize_vat_years_csv};
+// Story 84-1 — les décomptes de TVA, leurs lignes comptées et leurs pièces.
+use crate::exports::csv_tables::{
+    serialize_vat_return_documents_csv, serialize_vat_return_lines_csv, serialize_vat_returns_csv,
+};
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::Company;
@@ -168,6 +172,12 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // civile — un autre logiciel en a besoin pour relire les décomptes.
     "vat_registrations",
     "vat_years",
+    // Story 84-1 (C-1-15) : les décomptes de TVA déposés, leurs lignes comptées
+    // et la liste de leurs pièces — conservation (art. 70 LTVA) ; les fichiers
+    // des pièces restent dans la seule sauvegarde.
+    "vat_returns",
+    "vat_return_lines",
+    "vat_return_documents",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -181,11 +191,13 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 49 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 52 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
 /// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
 /// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
-/// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi).
+/// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi ;
+/// Story 84-1 : + `vat_returns`, `vat_return_lines`, `vat_return_documents`,
+/// exportées aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -446,6 +458,19 @@ pub async fn build_global_export(
         kesh_db::repositories::vat_settings::load_for_company(pool, company_id)
             .await
             .map_err(map_db)?;
+    // Story 84-1 — les décomptes de TVA, leurs lignes et leurs pièces.
+    let vat_returns_rows =
+        kesh_db::repositories::vat_returns::list_all_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
+    let vat_return_lines_rows =
+        kesh_db::repositories::vat_returns::list_all_lines_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
+    let vat_return_documents_rows =
+        kesh_db::repositories::vat_returns::list_all_documents_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
     //
@@ -606,6 +631,21 @@ pub async fn build_global_export(
         serialize_vat_registrations_csv
     );
     push_csv!("vat_years.csv", vat_years_rows, serialize_vat_years_csv);
+    push_csv!(
+        "vat_returns.csv",
+        vat_returns_rows,
+        serialize_vat_returns_csv
+    );
+    push_csv!(
+        "vat_return_lines.csv",
+        vat_return_lines_rows,
+        serialize_vat_return_lines_csv
+    );
+    push_csv!(
+        "vat_return_documents.csv",
+        vat_return_documents_rows,
+        serialize_vat_return_documents_csv
+    );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à
     // sept endroits — dont deux `debug_assert_eq!` qui **paniquaient en test**

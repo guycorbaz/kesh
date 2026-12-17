@@ -1118,6 +1118,10 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         // Story tva1-3 (AC-14, AC-18) : aucun réglage TVA par défaut.
         ("vat_registrations.csv", 0),
         ("vat_years.csv", 0),
+        // Story 84-1 (AC-10) : aucun décompte de TVA.
+        ("vat_returns.csv", 0),
+        ("vat_return_lines.csv", 0),
+        ("vat_return_documents.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();
@@ -1126,6 +1130,219 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
             "rowCount mismatch for {name}: expected={expected_count} actual={actual}"
         );
     }
+}
+
+/// Story 84-1 (AC-10) — les trois fichiers des décomptes de TVA : en-têtes
+/// exacts, valeurs, et rien d'une autre société.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_decomptes_tva_scopes(pool: MySqlPool) {
+    let ctx_a = seed_company(&pool, "co_a_vr", Role::Admin).await;
+    let ctx_b = seed_company(&pool, "co_b_vr", Role::Admin).await;
+    let mut ids = BTreeMap::new();
+    for ctx in [&ctx_a, &ctx_b] {
+        let vr = sqlx::query(
+            "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+             revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+             xml_sha256, filed_at, filed_by, created_at, created_by) VALUES (?, 2026, 1, \
+             '2026-01-01', '2026-03-31', 'initial', 1, 'filed', 'effective', 'quarterly', \
+             'agreed', '{}', FALSE, ?, '2026-04-10 10:00:00', ?, '2026-04-01 08:00:00', ?)",
+        )
+        .bind(ctx.company_id)
+        .bind("cd".repeat(32))
+        .bind(ctx.user_id)
+        .bind(ctx.user_id)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        for (form_box, rate, amount, base) in [
+            (Some(302_i16), Some("8.10"), "0.0000", "-1000.0000"),
+            (None, None, "0", "0"),
+        ] {
+            sqlx::query(
+                "INSERT INTO vat_return_lines (vat_return_id, company_id, journal_entry_id, \
+                 journal_entry_line_id, entry_number, entry_date, account_id, account_number, \
+                 vat_code_id, vat_code, rate_category, vat_role, line_amount, form_box, rate, \
+                 amount, base_amount) VALUES (?, ?, 11, 111, 7, '2026-02-10', 5, '3200', 3, \
+                 'V81', 'normal', 'base', -1000, ?, ?, ?, ?)",
+            )
+            .bind(vr)
+            .bind(ctx.company_id)
+            .bind(form_box)
+            .bind(rate)
+            .bind(amount)
+            .bind(base)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO vat_return_documents (vat_return_id, company_id, kind, storage_path, \
+             original_filename, mime_type, size_bytes, sha256, uploaded_at, uploaded_by) \
+             VALUES (?, ?, 'portal_pdf', CONCAT(?, '.pdf'), 'confirmation.pdf', \
+             'application/pdf', 42, ?, '2026-04-10 10:05:00', ?)",
+        )
+        .bind(vr)
+        .bind(ctx.company_id)
+        .bind("ef".repeat(32))
+        .bind("ef".repeat(32))
+        .bind(ctx.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        ids.insert(ctx.company_id, vr);
+    }
+
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&ctx_a.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body = resp.bytes().await.unwrap();
+    let entries = assert_zip_response(&body);
+    let texte = |name: &str| -> Vec<Vec<String>> {
+        let raw = entry_bytes(&entries, name);
+        std::str::from_utf8(&raw[3..])
+            .unwrap()
+            .split("\r\n")
+            .filter(|l| !l.is_empty())
+            .map(|l| {
+                l.split(';')
+                    .map(|c| c.trim_matches('"').to_string())
+                    .collect()
+            })
+            .collect()
+    };
+    let decomptes = texte("vat_returns.csv");
+    assert_eq!(
+        decomptes[0],
+        [
+            "id",
+            "company_id",
+            "year",
+            "period",
+            "period_start",
+            "period_end",
+            "kind",
+            "revision",
+            "status",
+            "method",
+            "periodicity",
+            "consideration",
+            "figures",
+            "rounding_5ct",
+            "xml_sha256",
+            "rf_reference",
+            "amount_due",
+            "filed_at",
+            "filed_by",
+            "supersedes_id",
+            "settlement_entry_id",
+            "reopened_at",
+            "reopened_by",
+            "reopen_reason",
+            "version",
+            "created_at",
+            "created_by",
+            "updated_at",
+        ]
+    );
+    assert_eq!(
+        decomptes.len(),
+        2,
+        "une seule version, celle de A : {decomptes:?}"
+    );
+    let d = &decomptes[1];
+    assert_eq!(d[0], ids[&ctx_a.company_id].to_string());
+    assert_eq!(d[1], ctx_a.company_id.to_string());
+    assert_eq!(
+        &d[2..9],
+        [
+            "2026",
+            "1",
+            "2026-01-01",
+            "2026-03-31",
+            "initial",
+            "1",
+            "filed"
+        ]
+    );
+    assert_eq!(d[12], "{}");
+    assert_eq!(d[14], "cd".repeat(32));
+    assert_eq!(d[16], "", "amount_due vide");
+    assert_eq!(d[17], "2026-04-10T10:00:00Z");
+    let lignes = texte("vat_return_lines.csv");
+    assert_eq!(
+        lignes[0],
+        [
+            "id",
+            "vat_return_id",
+            "company_id",
+            "journal_entry_id",
+            "journal_entry_line_id",
+            "entry_number",
+            "entry_date",
+            "account_id",
+            "account_number",
+            "vat_code_id",
+            "vat_code",
+            "rate_category",
+            "vat_role",
+            "line_amount",
+            "form_box",
+            "rate",
+            "amount",
+            "base_amount",
+        ]
+    );
+    assert_eq!(lignes.len(), 3, "{lignes:?}");
+    assert!(
+        lignes[1..]
+            .iter()
+            .all(|l| l[2] == ctx_a.company_id.to_string())
+    );
+    assert_eq!(
+        &lignes[1][13..],
+        ["-1000.0000", "302", "8.10", "0.0000", "-1000.0000"]
+    );
+    assert_eq!(
+        &lignes[2][14..],
+        ["", "", "0.0000", "0.0000"],
+        "ligne sans chiffre"
+    );
+    let pieces = texte("vat_return_documents.csv");
+    assert_eq!(
+        pieces[0],
+        [
+            "id",
+            "vat_return_id",
+            "company_id",
+            "kind",
+            "storage_path",
+            "original_filename",
+            "mime_type",
+            "size_bytes",
+            "sha256",
+            "uploaded_at",
+            "uploaded_by",
+        ]
+    );
+    assert_eq!(pieces.len(), 2);
+    assert_eq!(pieces[1][2], ctx_a.company_id.to_string());
+    assert_eq!(pieces[1][4], format!("{}.pdf", "ef".repeat(32)));
+    let meta = extract_meta(&entries);
+    assert_eq!(
+        meta["tables"]["vat_returns.csv"]["rowCount"].as_u64(),
+        Some(1)
+    );
+    assert_eq!(
+        meta["tables"]["vat_return_lines.csv"]["rowCount"].as_u64(),
+        Some(2)
+    );
 }
 
 /// Story tva1-1a, revue de code P1 (L-4) : `vat_codes.csv` et
@@ -3209,6 +3426,33 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         v2,
         fictif + 7
     );
+    // Story 84-1 : vat_returns (`amount_due`, à quatre) et vat_return_lines
+    // (`line_amount`, `amount`, `base_amount` à quatre ; `rate` à deux).
+    let vat_return_id = ins!(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, amount_due, \
+         created_by) VALUES (?, 2026, 1, '2026-01-01', '2026-03-31', 'initial', 1, 'draft', \
+         'effective', 'quarterly', 'agreed', '{}', FALSE, ?, ?) RETURNING id",
+        cid,
+        v4,
+        fictif + 8
+    );
+    ins!(
+        "INSERT INTO vat_return_lines (vat_return_id, company_id, journal_entry_id, \
+         journal_entry_line_id, entry_number, entry_date, account_id, account_number, vat_code_id, \
+         vat_code, vat_role, line_amount, form_box, rate, amount, base_amount) \
+         VALUES (?, ?, ?, ?, 1, '2026-02-01', ?, '3200', ?, 'V', 'base', ?, 302, ?, ?, ?) RETURNING id",
+        vat_return_id,
+        cid,
+        fictif + 9,
+        fictif + 10,
+        fictif + 11,
+        fictif + 12,
+        v4,
+        v2,
+        v4,
+        v4
+    );
     sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
         .execute(&mut *conn)
         .await
@@ -3242,7 +3486,10 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
         // Story 81-1a : + `vat_codes.deductible_pct` (à deux décimales) : 40, à 2 : 12.
         // Story 81-4a : + `journal_entry_lines.vat_base_amount` (à quatre) : 41, à 4 : 26.
-        (41, 26, 12, 3),
+        // Story 84-1 : + `vat_returns.amount_due`, `vat_return_lines.line_amount`,
+        // `amount`, `base_amount` (à quatre) et `vat_return_lines.rate` (à deux) :
+        // 46, à 4 : 30, à 2 : 13 (recompté depuis `information_schema`).
+        (46, 30, 13, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3313,5 +3560,6 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
     // Story 81-1a : une colonne de plus (`vat_codes.deductible_pct`).
     // Story 81-4a : une colonne de plus (`journal_entry_lines.vat_base_amount`).
-    assert_eq!(verifiees, 41);
+    // Story 84-1 : cinq colonnes de plus (`vat_returns`, `vat_return_lines`).
+    assert_eq!(verifiees, 46);
 }

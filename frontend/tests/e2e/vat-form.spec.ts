@@ -1,10 +1,11 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
 import { retirerInscriptions } from './helpers/vat-settings';
+import { codesDeRecette, compteDeRole, creerCompte, saisir } from './helpers/vat-form-fixtures';
 
 /**
  * Story 83-2b (AC-14, AC-15) — l'écran *Mensuel → Décompte TVA*.
@@ -50,19 +51,6 @@ async function login(page: Page, username = 'admin', password = 'admin123') {
 	await expect(page).toHaveURL('/');
 }
 
-interface Compte {
-	id: number;
-	number: string;
-}
-interface Code {
-	id: number;
-	kind: string;
-	formBox: number | null;
-	rateCategory: string | null;
-	deductiblePct: string;
-	active: boolean;
-	jurisdiction?: string;
-}
 interface Periode {
 	number: number;
 	calendarFrom: string;
@@ -74,23 +62,6 @@ interface Formulaire {
 	suppliesPerRate: { box: number; rate: string; base: string; tax: string }[];
 	totals: { taxDue: string; inputTax: string };
 	lines: { lineId: number; entryId: number; contributions: unknown[] }[];
-}
-
-async function creerCompte(ctx: APIRequestContext, data: Record<string, unknown>): Promise<Compte> {
-	const res = await ctx.post('/api/v1/accounts', { data });
-	expect(res.ok(), `création du compte : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return (await res.json()) as Compte;
-}
-
-async function compteDeRole(ctx: APIRequestContext, role: string, data: Record<string, unknown>): Promise<Compte> {
-	const plan = (await (await ctx.get('/api/v1/accounts')).json()) as (Compte & { role: string | null })[];
-	return plan.find((a) => a.role === role) ?? creerCompte(ctx, { ...data, role });
-}
-
-async function saisir(ctx: APIRequestContext, data: Record<string, unknown>): Promise<number> {
-	const r = await ctx.post('/api/v1/journal-entries', { data });
-	expect(r.status(), `écriture : ${await r.text()}`).toBe(201);
-	return ((await r.json()) as { id: number }).id;
 }
 
 /** Un montant suisse comme l'écran l'affiche (`formatReportAmount`) : deux décimales, apostrophe. */
@@ -161,16 +132,7 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	let venteHors = 0;
 	const ctx = await authedApiContext(page);
 	try {
-		const jeu = await ctx.post('/api/v1/vat-codes/swiss-set');
-		expect(jeu.ok() || jeu.status() === 409, `jeu suisse : ${jeu.status()}`).toBeTruthy();
-		const codes = (await (await ctx.get('/api/v1/vat-codes')).json()) as Code[];
-		const ch = (c: Code) => c.active && (c.jurisdiction ?? 'CH') === 'CH';
-		const vente = codes.find((c) => ch(c) && c.kind === 'sale' && c.formBox === null && c.rateCategory === 'normal')!;
-		const diminution = codes.find((c) => ch(c) && c.kind === 'sale' && c.formBox === 235 && c.rateCategory === 'normal')!;
-		const achat = codes.find(
-			(c) => ch(c) && c.kind === 'purchase' && c.formBox === 400 && c.rateCategory === 'normal' && Number(c.deductiblePct) === 100,
-		)!;
-		expect(vente && diminution && achat, 'codes du jeu suisse retrouvés par genre et chiffre').toBeTruthy();
+		const { vente, diminution, achat } = await codesDeRecette(ctx);
 		const tvaDue = await compteDeRole(ctx, 'VatPayable', { number: '2200', name: 'TVA due', accountType: 'Liability' });
 		const prealable = await compteDeRole(ctx, 'VatRecoverable', { number: '1170', name: 'Impôt préalable', accountType: 'Asset' });
 		const produit = await creerCompte(ctx, { number: `38${k}`, name: 'Ventes de marchandises', accountType: 'Revenue' });

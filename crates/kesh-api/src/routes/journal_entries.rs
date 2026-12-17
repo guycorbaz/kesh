@@ -381,8 +381,24 @@ impl From<&Gel> for FreezeCauseResponse {
             } => Some(serde_json::json!({ "fiscalYearName": name })),
             Gel::FiscalYearClosed {
                 fiscal_year_name: None,
+            } => None,
+            // Story 84-2 (AC-10) — les deux gels d'un décompte de TVA déposé :
+            // `label` null, les dates en ISO (l'écran les met en forme suisse).
+            Gel::VatReturnFrozen {
+                vat_return_id,
+                period_start,
+                period_end,
             }
-            | Gel::VatReturnFiled { .. } => None,
+            | Gel::VatPeriodFiled {
+                vat_return_id,
+                period_start,
+                period_end,
+                ..
+            } => Some(serde_json::json!({
+                "vatReturnId": vat_return_id,
+                "periodStart": period_start.to_string(),
+                "periodEnd": period_end.to_string(),
+            })),
             Gel::AccountFrozenFull {
                 account_id,
                 account_number,

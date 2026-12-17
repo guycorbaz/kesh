@@ -107,7 +107,7 @@ export function modificationBlockerLabel(
 		case 'PERIOD_LOCKED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-period-locked',
-				'La période est verrouillée jusqu’au { $date } : les montants de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.',
+				'La période est verrouillée jusqu’au { $date } : les montants et les codes TVA de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.',
 				{ date: formatSwissDate(label ?? '') }
 			);
 		case 'DETACHED_SUPPLIER_SETTLEMENT':

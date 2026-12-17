@@ -2132,6 +2132,10 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     // Story tva1-3 (AC-14, AC-18) : l'onboarding n'écrit aucun réglage TVA,
     // l'assujettissement se déclare.
     "vat_registrations",
+    // Story 84-1 : l'onboarding ne dépose aucun décompte de TVA.
+    "vat_return_documents",
+    "vat_return_lines",
+    "vat_returns",
     "vat_years",
 ];
 

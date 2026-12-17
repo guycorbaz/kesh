@@ -69,6 +69,19 @@
 //! gardant lui-même (choix C-1c-23). Tous les appelants actuels passent
 //! [`Juridiction::CH`] (les documents de Kesh sont suisses, C-1c-14), sauf les
 //! avertissements d'une écriture codée, qui passent la juridiction du code.
+//!
+//! **Les taux figés** (Story 84-2, AC-9, C-2-9, C-2-10) : un changement qui
+//! modifierait le taux résolu à la date d'une ligne comptée par un décompte de
+//! TVA déposé est refusé `VAT_RATE_FROZEN`, **dans** les trois fonctions
+//! d'écriture ([`create_for_company`], [`update_for_company`],
+//! [`deactivate_for_company`]) — l'installation du jeu suisse en hérite. Une
+//! ligne comptée relève d'un taux si sa catégorie (instantané, par valeur)
+//! égale celle du taux **et** que le taux porte la juridiction du formulaire
+//! ([`super::vat_form::JURIDICTION_DU_FORMULAIRE`]). Le libellé seul reste
+//! libre ; raccourcir la validité **après** la dernière ligne comptée aussi
+//! (changement de taux légal, Q-2-2). La lecture des lignes comptées vit dans
+//! `vat_returns` ([`super::vat_returns::counted_line_in_rate_range_in_tx`]) et
+//! ne lit pas `vat_rates`.
 
 use std::collections::BTreeSet;
 
@@ -597,12 +610,93 @@ pub async fn has_overlap_in_category(
     Ok(exists.is_some())
 }
 
+/// Story 84-2 (AC-9) — une validité semi-ouverte `[from, to)` (`None` = +∞)
+/// convertie **une fois** en bornes incluses `(from, to − 1 jour)` (`None` pour
+/// +∞) ; `None` si elle est vide (`to <= from`).
+pub(crate) fn bornes_incluses(
+    from: NaiveDate,
+    to_exclusive: Option<NaiveDate>,
+) -> Option<(NaiveDate, Option<NaiveDate>)> {
+    match to_exclusive {
+        None => Some((from, None)),
+        Some(to) if to <= from => None,
+        Some(to) => to.pred_opt().map(|veille| (from, Some(veille))),
+    }
+}
+
+/// Story 84-2 (AC-9) — les dates dont un changement de **fin** de validité
+/// déplace le taux résolu : l'intervalle entre l'ancienne et la nouvelle fin
+/// (exclusives, `None` = +∞), borné par le début de validité, en semi-ouvert ;
+/// `None` si la fin ne change pas.
+pub(crate) fn plage_du_changement_de_fin(
+    valid_from: NaiveDate,
+    ancienne: Option<NaiveDate>,
+    nouvelle: Option<NaiveDate>,
+) -> Option<(NaiveDate, Option<NaiveDate>)> {
+    if ancienne == nouvelle {
+        return None;
+    }
+    // La plus petite fin ouvre la plage, la plus grande la ferme (+∞ est la
+    // plus grande).
+    let (petite, grande) = match (ancienne, nouvelle) {
+        (Some(a), Some(n)) => (a.min(n), Some(a.max(n))),
+        (Some(x), None) | (None, Some(x)) => (x, None),
+        (None, None) => return None,
+    };
+    Some((petite.max(valid_from), grande))
+}
+
+/// Story 84-2 (AC-9) — refuse `VAT_RATE_FROZEN` si la plage semi-ouverte
+/// `[from, to)` d'un taux de catégorie `category` et de juridiction
+/// `juridiction` contient la date d'une ligne comptée par un décompte déposé.
+/// Un taux d'une autre juridiction que celle du formulaire ne relève d'aucune
+/// ligne comptée et passe sans lecture.
+async fn refuser_si_ligne_comptee(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    vat_rate_id: Option<i64>,
+    juridiction: Option<Juridiction>,
+    category: &str,
+    plage: Option<(NaiveDate, Option<NaiveDate>)>,
+) -> Result<(), DbError> {
+    if juridiction != Some(super::vat_form::JURIDICTION_DU_FORMULAIRE) {
+        return Ok(());
+    }
+    let Some((from, to)) = plage.and_then(|(from, to)| bornes_incluses(from, to)) else {
+        return Ok(());
+    };
+    match super::vat_returns::counted_line_in_rate_range_in_tx(tx, company_id, category, from, to)
+        .await?
+    {
+        None => Ok(()),
+        Some(l) => Err(DbError::VatRateFrozen {
+            vat_rate_id,
+            vat_return_id: l.vat_return_id,
+            period_start: l.period_start,
+            period_end: l.period_end,
+            entry_date: l.entry_date,
+        }),
+    }
+}
+
 /// Story 11-1 — crée un taux TVA (CRUD admin). À appeler **sous sentinel lock**,
 /// après vérification de non-chevauchement par le handler. Retourne le taux créé.
+///
+/// Story 84-2 (AC-9) : refusé `VAT_RATE_FROZEN` si sa validité contient la date
+/// d'une ligne comptée de sa catégorie (juridiction du formulaire).
 pub async fn create_for_company(
     tx: &mut Transaction<'_, MySql>,
     new: &NewVatRate,
 ) -> Result<VatRate, DbError> {
+    refuser_si_ligne_comptee(
+        tx,
+        new.company_id,
+        None,
+        Some(new.jurisdiction),
+        &new.category,
+        Some((new.valid_from, new.valid_to)),
+    )
+    .await?;
     let result = sqlx::query(
         "INSERT INTO vat_rates \
             (company_id, jurisdiction, category, label, rate, valid_from, valid_to, active, \
@@ -634,6 +728,11 @@ pub async fn create_for_company(
 /// `DbError::OptimisticLockConflict` (mappé HTTP 409). Un taux d'une autre
 /// juridiction que `CH` → `NotFound` (Story 81-1c, AC-3 : les routes suisses ne
 /// modifient qu'un taux suisse).
+///
+/// Story 84-2 (AC-9) : refusé `VAT_RATE_FROZEN` si la fin de validité change et
+/// que l'intervalle entre l'ancienne et la nouvelle fin contient la date d'une
+/// ligne comptée de sa catégorie, ou si `active` change et que la validité en
+/// contient une ; le libellé seul reste libre.
 pub async fn update_for_company(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -649,6 +748,25 @@ pub async fn update_for_company(
     if existing.version != expected_version {
         return Err(DbError::OptimisticLockConflict);
     }
+    let plage = if fields.active != existing.active {
+        // La validité entière, sous l'ancienne et la nouvelle fin.
+        let fin = match (existing.valid_to, fields.valid_to) {
+            (Some(a), Some(n)) => Some(a.max(n)),
+            _ => None,
+        };
+        Some((existing.valid_from, fin))
+    } else {
+        plage_du_changement_de_fin(existing.valid_from, existing.valid_to, fields.valid_to)
+    };
+    refuser_si_ligne_comptee(
+        tx,
+        company_id,
+        Some(existing.id),
+        existing.juridiction(),
+        &existing.category,
+        plage,
+    )
+    .await?;
 
     let rows = sqlx::query(
         "UPDATE vat_rates SET label = ?, valid_to = ?, active = ?, version = version + 1 \
@@ -678,6 +796,10 @@ pub async fn update_for_company(
 /// optimiste. **Jamais de hard-delete** (audit-trail : un taux a pu servir à
 /// des factures/écritures historiques). À appeler **sous sentinel lock**. Un
 /// taux d'une autre juridiction que `CH` → `NotFound` (Story 81-1c, AC-3).
+///
+/// Story 84-2 (AC-9, Q-2-6) : refusé `VAT_RATE_FROZEN` si la validité contient
+/// la date d'une ligne comptée de sa catégorie — la voie est de raccourcir la
+/// validité après la dernière ligne comptée.
 pub async fn deactivate_for_company(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -692,6 +814,15 @@ pub async fn deactivate_for_company(
     if existing.version != expected_version {
         return Err(DbError::OptimisticLockConflict);
     }
+    refuser_si_ligne_comptee(
+        tx,
+        company_id,
+        Some(existing.id),
+        existing.juridiction(),
+        &existing.category,
+        Some((existing.valid_from, existing.valid_to)),
+    )
+    .await?;
 
     let rows = sqlx::query(
         "UPDATE vat_rates SET active = FALSE, version = version + 1 \
@@ -738,6 +869,12 @@ pub(crate) const DEFAULT_SWISS_RATES: [(&str, &str, i64); 4] = [
 /// `exempt`) — sinon le défaut `'custom'` casserait la continuité par catégorie.
 /// **N'écrit pas elle-même d'audit** : l'appelant `finalize` écrit un
 /// `vat_rate.created` par taux rendu (Story 15-7a2).
+///
+/// Story 84-2 (AC-9, AC-11 ; revue de code P1, L5) — **angle mort assumé** des
+/// taux figés : cet écrivain ne passe pas par `refuser_si_ligne_comptee`. Il ne
+/// sert qu'à l'onboarding (`routes/onboarding.rs`) et à la démo (`kesh-seed`),
+/// avant tout dépôt de décompte, et `INSERT IGNORE` laisse un taux déjà présent
+/// tel quel (clé `(company_id, jurisdiction, rate, valid_from)`).
 pub async fn seed_default_swiss_rates_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
@@ -803,6 +940,64 @@ pub async fn seed_default_swiss_rates(pool: &MySqlPool, company_id: i64) -> Resu
     seed_default_swiss_rates_in_tx(&mut tx, company_id).await?;
     tx.commit().await.map_err(map_db_error)?;
     Ok(())
+}
+
+/// Story 84-2 (AC-9) — les deux fonctions pures des taux figés.
+#[cfg(test)]
+mod taux_figes {
+    use super::{bornes_incluses, plage_du_changement_de_fin};
+    use chrono::NaiveDate;
+
+    fn d(y: i32, m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, j).unwrap()
+    }
+
+    /// La fin exclusive devient la veille ; +∞ reste ouvert ; vide si la fin
+    /// n'est pas après le début.
+    #[test]
+    fn la_fin_exclusive_devient_la_veille() {
+        assert_eq!(
+            bornes_incluses(d(2026, 1, 1), Some(d(2026, 2, 10))),
+            Some((d(2026, 1, 1), Some(d(2026, 2, 9))))
+        );
+        assert_eq!(
+            bornes_incluses(d(2026, 1, 1), None),
+            Some((d(2026, 1, 1), None))
+        );
+        assert_eq!(bornes_incluses(d(2026, 1, 1), Some(d(2026, 1, 1))), None);
+        assert_eq!(
+            bornes_incluses(d(2026, 1, 1), Some(d(2026, 1, 2))),
+            Some((d(2026, 1, 1), Some(d(2026, 1, 1))))
+        );
+    }
+
+    /// L'intervalle entre les deux fins, dans les deux sens, borné par le
+    /// début ; rien si la fin ne change pas (M8).
+    #[test]
+    fn la_plage_va_de_l_ancienne_a_la_nouvelle_fin() {
+        let debut = d(2024, 1, 1);
+        assert_eq!(
+            plage_du_changement_de_fin(debut, None, Some(d(2026, 2, 10))),
+            Some((d(2026, 2, 10), None))
+        );
+        assert_eq!(
+            plage_du_changement_de_fin(debut, Some(d(2026, 2, 10)), Some(d(2026, 5, 1))),
+            Some((d(2026, 2, 10), Some(d(2026, 5, 1))))
+        );
+        assert_eq!(
+            plage_du_changement_de_fin(debut, Some(d(2026, 5, 1)), Some(d(2026, 2, 10))),
+            Some((d(2026, 2, 10), Some(d(2026, 5, 1))))
+        );
+        assert_eq!(
+            plage_du_changement_de_fin(debut, Some(d(2026, 5, 1)), Some(d(2026, 5, 1))),
+            None
+        );
+        assert_eq!(
+            plage_du_changement_de_fin(d(2026, 3, 1), Some(d(2026, 1, 1)), None),
+            Some((d(2026, 3, 1), None)),
+            "bornée par le début de validité"
+        );
+    }
 }
 
 #[cfg(test)]

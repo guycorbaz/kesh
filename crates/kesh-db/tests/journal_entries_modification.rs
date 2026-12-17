@@ -79,6 +79,15 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
         "matched_entry_id",
         "MatchedBankTransaction",
     ),
+    // Story 84-1 (C-0-3) — l'écriture de règlement d'un décompte de TVA, colonne
+    // déclarée par la migration de l'Epic 84 et `NULL` dans tout l'epic : aucune
+    // fonction ne l'écrit. La story « Comptabiliser et payer », qui l'écrira,
+    // trie alors la propriété dans `DocumentKind` / `document_owners`.
+    (
+        "vat_returns",
+        "settlement_entry_id",
+        "déclarée, jamais écrite dans l'Epic 84 (C-0-3) — propriété à trier par « Comptabiliser et payer »",
+    ),
 ];
 
 /// Les références vers une **ligne** d'écriture (`journal_entry_lines`), triées
@@ -145,11 +154,28 @@ const COLONNES_DES_LIGNES: &[&str] = &[
 
 /// Colonnes dont le nom évoque une écriture, sans clé étrangère, déclarées avec
 /// leur justification.
-const COLONNES_SANS_CLE_DECLAREES: &[(&str, &str, &str)] = &[(
-    "company_invoice_settings",
-    "journal_entry_description_template",
-    "gabarit de libellé, pas une référence",
-)];
+const COLONNES_SANS_CLE_DECLAREES: &[(&str, &str, &str)] = &[
+    (
+        "company_invoice_settings",
+        "journal_entry_description_template",
+        "gabarit de libellé, pas une référence",
+    ),
+    // Story 84-1 (C-1-2) — l'instantané d'un décompte de TVA, PAR VALEUR : une
+    // écriture réécrite ou supprimée après une réouverture ne doit ni être
+    // bloquée par une version remplacée ni l'emporter. La modification d'une
+    // écriture comptée par un décompte déposé est refusée par le gel (84-2),
+    // non par une clé.
+    (
+        "vat_return_lines",
+        "journal_entry_id",
+        "instantané par valeur d'un décompte de TVA (C-1-2) ; le gel est de 84-2",
+    ),
+    (
+        "vat_return_lines",
+        "journal_entry_line_id",
+        "instantané par valeur, informatif (C-1-2)",
+    ),
+];
 
 /// Story 15-1b-0 (T3) : un type de pièce propriétaire neuf s'ajoute à
 /// `DocumentKind` / `document_owners` (rangs 3 à 7), non plus à la requête de
