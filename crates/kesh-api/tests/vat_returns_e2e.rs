@@ -1876,6 +1876,7 @@ async fn enregistrer_un_instantane_construit_a_la_main(pool: MySqlPool) {
         exp: i64::MAX,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     };
     let acces = ContexteAcces::depuis_api(&user);
     let horloge = HorlogeFixe(instant("2025-04-20T12:34:56Z"));

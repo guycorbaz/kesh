@@ -423,6 +423,7 @@ async fn journal_aucune_erreur(pool: MySqlPool) {
                     currency: None,
                     own_fx_accounts: None,
                     mirror_account_id: None,
+                    default_vat_code_id: None,
                 },
             )
             .await
@@ -447,6 +448,7 @@ async fn journal_aucune_erreur(pool: MySqlPool) {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: comptes[0],
@@ -454,6 +456,7 @@ async fn journal_aucune_erreur(pool: MySqlPool) {
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

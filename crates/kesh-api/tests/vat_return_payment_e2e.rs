@@ -828,6 +828,7 @@ async fn t16_proposition(pool: MySqlPool) {
         exp: 0,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     };
     let acces = ContexteAcces::depuis_api(&user);
     let lecteur: paiement_tva::Lecteur = Arc::new(|_octets: &[u8]| LectureDuPdf::Lue {
