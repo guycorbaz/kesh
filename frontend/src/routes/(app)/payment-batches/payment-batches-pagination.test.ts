@@ -534,6 +534,8 @@ describe('AC6 — les réponses qui se croisent', () => {
 		soumettre(form);
 		// L'avis ne remplace plus la liste (M3) : on attend sa levée, non le retour du tableau.
 		await vi.waitFor(() => expect(u.container.textContent).not.toContain('panne de lecture'));
+		// La création relit la première page : c'est cet appel qui lève l'avis.
+		expect(args().at(-1)).toEqual({ limit: 50, offset: 0 });
 		expect(lignes(u.container)[0]).toBe('#120');
 	});
 });
