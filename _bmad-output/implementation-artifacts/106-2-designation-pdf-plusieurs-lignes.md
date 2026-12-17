@@ -1,6 +1,6 @@
 # Story 106-2 : la désignation d'une ligne chiffrée se coupe sur plusieurs lignes dans le PDF, au lieu d'être tronquée à 44 caractères (#1363)
 
-Status: review
+Status: done
 
 <!-- Fiche rédigée le 2026-12-16 (Sonnet 5.5) avec `bmad-create-story`, sur `epic/106-corrections-bugs` (tête au moment de la rédaction : `25b9baba5`, partie de `origin/main` `9d8340f3d`, qui contient #1374). Elle **reprend** la fiche `fix-1363-designation-pdf` (branche `origin/fix/1363-designation-pdf`, commit `b3216ade1`, validée une passe, P1 remédiée, écrite pour une page unique) et la **réécrit sur le code paginé** de la story fix-1374 (#1374, fusionnée le 2026-12-15, PR #2095), comme la section « Conséquences pour fix-1363 » de `fix-1374-factures-plusieurs-pages.md` (l. 754-801) le prévoyait. Chaque citation de code est lue dans ce worktree. Epic : `_bmad-output/planning-artifacts/epic-106-corrections-bugs.md`. Clé `sprint-status.yaml` : `106-2-designation-pdf-plusieurs-lignes`. -->
 
@@ -208,6 +208,8 @@ Captures **du PDF** (thème sans objet), rendues par `mutool draw -r 100` ou `pd
 - 2026-12-16 : **Décisions de Guy** (« j'accepte ») : Q1 ⚠️ annoncé en une phrase limitée au cas exact ; Q2 phrase du refus inchangée. Statut `ready-for-dev`.
 - 2026-12-16 : **Revue de code P1 (Opus) : 0/0/1/5 ; remédiation.** M-1 (renvoi `\ref` du manuel d'administration vers une étiquette du seul manuel utilisateur, « ?? » imprimé : renvoi textuel ; fiche rectifiée ; grep des `\ref`/`\pageref` du manuel d'administration contre les étiquettes des chapitres chargés par `admin-manual.tex` : aucun autre site), L-1 (test `designation_d_une_rangee_de_trop_ne_passe_pas_sous_le_plancher`, M6 tuée), L-2 (spec E2E (d) : `repeat(4)`, 200 caractères exacts), L-3 (refus au rendu écrit une fois à `docs/api-external.md`), L-4 (critère « 87 mm » ajouté à `docs/testing.md` et au commentaire de `recette-montee.sh`), L-5 sans action.
 - 2026-12-16 : **Revue de code P2 ciblée (Haiku) sur 2d5d96af9 : 0/0/0/2**, LOW de texte corrigés par l'orchestrateur : `binary(pdf_avant_apres_e2e)` rejoué par l'orchestrateur, 1/1 vert (trace : `kesh-gate-logs/s106-2/pdf_avant_apres_e2e-P2.log`) ; commentaire du test `designation_d_une_rangee_de_trop_ne_passe_pas_sous_le_plancher` : les cotes sont dites indicatives, le test vérifie par le dessin. **Revue terminée** : P1 Opus 0/0/1/5, P2 Haiku ciblée 0/0/0/2. Gate complet sur le serveur d'exécution à suivre.
+
+- 2026-12-17 : **Clôture.** Gate complet sur idefix `20261217-111000`, tête 786ca71b4 : gate-ci 7711 passés, 0 échoué ; E2E 698 passés, 23 ignorés, 7 échecs, tous de la KF-029 (`mode-expert:26,:41`, `onboarding-path-b:65,:92`, `onboarding:57,:77,:150`). Story `done`.
 
 ## Dev Agent Record
 
