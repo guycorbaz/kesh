@@ -302,7 +302,7 @@ function statusMessage(status: number): string {
 	if (status === 422) {
 		return i18nMsg(
 			'error-unprocessable',
-			'Une valeur saisie est refusée, par exemple une date hors des limites (de l\'an 1000 à l\'an 9999). Vérifiez les champs du formulaire.',
+			'Une valeur saisie est refusée, par exemple une date hors des limites (du 01.01.1000 au 31.12.9999). Vérifiez les champs du formulaire.',
 		);
 	}
 	return i18nMsg('error-server-status', 'Erreur serveur ({ $status })', { status });
