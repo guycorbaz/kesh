@@ -152,7 +152,7 @@ describe('ProjectReassignDialog', () => {
 		const submit = vi.fn().mockRejectedValueOnce({
 			code: 'PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT',
 			status: 409,
-			message: 'Cette facture est réglée avec d’autres par un même virement…',
+			message: 'Cette facture est réglée par un règlement groupé : son compte analytique ne se change pas…',
 			details: { invoiceId: 7, journalEntryId: 42 },
 		});
 		const { r, onDone } = open(submit);
@@ -162,7 +162,7 @@ describe('ProjectReassignDialog', () => {
 		await fireEvent.click(r.getByTestId('project-reassign-save'));
 
 		const error = await r.findByTestId('project-reassign-error');
-		expect(error.textContent).toContain('réglée avec d’autres par un même virement');
+		expect(error.textContent).toContain('réglée par un règlement groupé');
 		expect(r.queryByTestId('project-reassign-confirm')).toBeNull();
 		expect(r.queryByTestId('project-reassign-warning')).toBeNull();
 		expect(onDone).not.toHaveBeenCalled();

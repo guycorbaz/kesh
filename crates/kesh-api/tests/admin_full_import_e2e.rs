@@ -7345,6 +7345,82 @@ async fn full_import_of_a_0_18_0_backup_resets_the_group_ceiling(pool: MySqlPool
     );
 }
 
+/// Story 101-9a (#2050, AC6 a) — le seuil du compte d'arrondi lu après l'import.
+async fn rounding_threshold(pool: &MySqlPool, company_id: i64) -> rust_decimal::Decimal {
+    sqlx::query_scalar(
+        "SELECT difference_rounding_threshold FROM company_invoice_settings \
+         WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 101-9a (#2050, AC6 a) — une sauvegarde d'avant la migration du seuil
+/// (colonne retirée du manifeste) s'importe : le seuil reçoit son défaut, 0.0500.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_the_rounding_threshold_resets_it(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "S9A").await;
+    let c = biz.ctx.company_id;
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.40 \
+         WHERE company_id = ?",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, data) = unzip(&backup);
+    strip_column(
+        &mut manifest,
+        "company_invoice_settings",
+        "difference_rounding_threshold",
+    );
+    import_ok(&app, &biz.ctx.jwt, &manifest, &data).await;
+
+    assert_eq!(
+        rounding_threshold(&pool, c).await,
+        dec!(0.0500),
+        "le seuil revient à sa valeur par défaut"
+    );
+}
+
+/// Story 101-9a (#2050, AC6 b) — l'aller-retour d'une base au seuil 0.25 le
+/// restitue. **Garde de non-régression, vraie par construction** : la sauvegarde
+/// est générique (colonnes lues du schéma), aucun code ne nomme la colonne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_rounding_threshold(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "S9B").await;
+    let c = biz.ctx.company_id;
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.25 \
+         WHERE company_id = ?",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (manifest, data) = unzip(&backup);
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.90 \
+         WHERE company_id = ?",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    import_ok(&app, &biz.ctx.jwt, &manifest, &data).await;
+
+    assert_eq!(rounding_threshold(&pool, c).await, dec!(0.2500));
+}
+
 // ---------------------------------------------------------------------------
 // Story 49-1a (#1242) — T3 : les types de lignes à l'import (AC4)
 // ---------------------------------------------------------------------------

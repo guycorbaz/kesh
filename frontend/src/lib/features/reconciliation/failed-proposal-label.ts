@@ -882,7 +882,7 @@ export function failedProposalLabel(
 			if (reason === 'too_few') {
 				return i18nMsg(
 					'reconciliation-failed-group-too-few',
-					'Un règlement de plusieurs factures en demande au moins deux.'
+					'Une facture seule ne se règle ainsi que si le relevé en diffère ; sinon, acceptez-la dans les propositions, ou ajoutez une autre facture.'
 				);
 			}
 			if (reason === 'too_many') {

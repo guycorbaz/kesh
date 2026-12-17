@@ -1,0 +1,11 @@
+# 101-9b — prompt de la validation P7, passe ciblée (Haiku, contexte frais)
+
+Dépôt : le worktree de la story (branche story/101-9-ecart-facture-seule). Lecture seule : tu n'écris que ton rapport `validation-P7-ciblee-9b.md` dans le dossier des rapports qu'on te donne. Interdits : aucune modification du dépôt, aucun commit, aucune commande git qui écrit (ni fetch), aucune commande `gh` qui écrit, ni `scripts/prepare-release.sh` ni aucun script mutant, ni npm, ni cargo, ni docker, jamais pkill/killall.
+
+**Une seule lentille, sur le seul commit `b6c8f4bb6`**, partie de la fiche `_bmad-output/implementation-artifacts/101-9b-ecart-facture-seule.md` : diff aplati dans le dossier des rapports, `diff-b6c8f4bb6-9b.diff`. Lis aussi les rapports `validation-P5-ciblee-9b.md` et `validation-P6-ciblee-9b.md` (les findings que ce commit remédie) et la fiche entière pour le contexte.
+
+Lentille : **chaque correction du commit est-elle juste au code, complète dans la fiche (AC, tâches, tests, mutations, section manuel, notes de version), et sans contradiction neuve ni promesse que le code ne tiendra pas ?** Vérifie au code chaque référence que le commit ajoute ou change (`grep -nF` simple, sortie copiée ; jamais de grep avec un contexte borné obligatoire).
+
+Pour tout finding CRITICAL ou HIGH qui affirme une absence, la preuve `grep -nF` est obligatoire. Classe chaque constat CRITICAL / HIGH / MEDIUM / LOW avec fichier:ligne et extrait ; bilan chiffré en tête ; liste des axes exercés et non exercés.
+
+Points propres à cette passe (décision de Guy du 2026-12-11 : message unique « Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative. », statut `unconfirmed`, pour facture changée, non relue, et délai ou coupure à toute étape ; les refus nets gardent leur message) : (a) chaque cause d'incertitude, à chacune des six étapes, mène-t-elle au statut `unconfirmed`, et chaque refus net à son propre message, sans trou ni recouvrement (vérifie au code les codes d'erreur que rendent les routes) ? (b) plus aucune phrase ne dit que « rien n'a été enregistré » là où ce n'est pas sûr ; (c) les mutations M44 à M50 rougiraient-elles, et AC27 (a) à (e) a-t-il chacun son test ? (d) le décompte « onze » clés neuves est-il juste (recompte depuis T9) ?

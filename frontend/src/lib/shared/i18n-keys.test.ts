@@ -1518,6 +1518,24 @@ const ATTENDU = {
 	// Intégration de la release du 2026-12-11, Epic 96 : les deux côtés gardés ; 4290 + 15 = **4305**.
 	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
 	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
+	// Story 101-9a (#2050) : le seuil du compte d'arrondi (`settings-invoicing-rounding-threshold-label`, `-hint`, `-scale`, `-range`, `-required`) : 4315 + 5 = **4320**, relevé par la garde (`expected 4320 to be 4315`).
+	// Story 101-9b (#2050) : la fenêtre *Régler des factures* (clés neuves dont `-button-hint`, `-account-proposed`, `-loss-*`, `-unconfirmed`, `-close`) : la garde compte des **sites** d'appel, non des clés ; quinze sites neufs, relevés par elle : 4320 + 15 = **4335** (`expected 4335 to be 4320`) ; revue de code P1 : un site de plus (la cause `fee-account` de la fenêtre, repli de `-block-unreadable`) : **4336** ; revue de code P2 (H1, décision de Guy du 2026-12-13) : la cause `fee-account` retirée, son site avec elle : **4335** (`expected 4335 to be 4336`).
+	// Story 101-9c (#2050) : la liste des propositions à écart — `proposal-gap.ts` (mention, ligne traitée), `GapTreatmentPanel.svelte` (panneau) et `ReconciliationProposals.svelte` (marque, boutons, phrase de blocage, bilan des soldes) : vingt-trois sites neufs, relevés par la garde : 4335 + 23 = **4358** (`expected 4358 to be 4335`) ; la phrase de blocage scindée en deux clés plates (`-one`, `-other` : le dictionnaire du frontend ne résout pas un sélecteur Fluent) : un site de plus, **4359** (`expected 4359 to be 4358`) ; revue de code P1 (H1) : la phrase « le reste dû a changé » (`amountChangedText`, `group-settlement.ts`, clé `reconciliation-group-loss-amount-changed`), un site neuf : **4360** (`expected 4360 to be 4359`).
+	// Story 99-1 (#1370) : le conflit de version d'un contact — onze clés neuves (`contact-conflict-will-replace`,
+	// `-merged`, `-reloaded`, `-reload-failed`, `-type-changed`, `-already-saved`, `-reload`, `-yes`, `-no`, `-days-one`,
+	// `-days`) et six sites de clés déjà comptées ailleurs (`contact-type-personne`/`-entreprise`, les trois civilités,
+	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = 4331, puis +1 (revue P1, L3 : `error-unexpected` du refus d'un envoi périmé) = **4332**, relevé par la garde.
+	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
+	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
+	// Fusion de la 98-4 dans la 99-3 (étape 0) : les deux côtés gardés ; 4332 + 3 = **4335**, confirmé par la garde.
+	// Story 99-3 (#1584) : **4335 → 4335** (inchangé, confirmé par la garde) — trois sites retirés (`supplier-invoices-show-cancelled`,
+	// `-filter-status`, `-filter-show-all`), trois neufs (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
+	// Story 99-4 (#1984) : +5 = **4340**, relevé par la garde — le contrôle « Paiement » de la
+	// liste des factures clients : `invoice-payment-filter-label` et les quatre options
+	// `due-dates-filter-all`, `-unpaid`, `-overdue`, `-paid` (appels littéraux, déjà comptés
+	// ailleurs par l'échéancier sous forme composée, que le moissonneur ne résout pas).
+	// Fusion de la 99-4 dans l'epic 99 : les deux côtés gardés ; 4335 (99-3, neutre) + 5 = **4340**.
+	// Fusion de l'Epic 99 dans l'Epic 101 (2026-12-14) : les deux côtés gardés ; base commune 4314, +46 (Epic 101) +26 (Epic 99) = **4386**, à confirmer par la garde.
 	// Story 2067a : 4315 + 5 (l'interrupteur, la durée et son aide, de `SessionIdleSection`).
 	// Story fix-2069 (#2069), revue P1 : les deux appels `i18nMsg` de `routes/(app)/users/+page.svelte`
 	// (`users-password-too-short`, `users-password-blank`) : 4315 + 2 = **4317**, relevé par la garde.
@@ -1773,7 +1791,30 @@ const ATTENDU = {
 	// Story 107-2 (#1891) : 4326 + 3 clés neuves − 1 retirée (`journal-entries-fx-amount-label`) = **4328**, recomptée par la garde.
 	// Fusion de l'Epic 107 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5391 + 2 (107-2)
 	// = **5393**, relevé par la garde (vitest ciblé).
-	sitesTotal: 5393,
+	// Reprise de main (2067a, 2067b, fix-2069, fix-2071) dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 4315, 4386 + (4326 − 4315) = **4397**, à confirmer par la garde.
+	// Story 98-5 (#1977) : **4317 → 4323**, relevé par la garde — les six clés neuves (`projects-err-code-too-long`,
+	// `projects-err-name-too-long`, `projects-err-dates`, `projects-help-code`, `projects-help-name`,
+	// `common-optional`) ; les deux messages « requis » ont changé de fichier (`project-form.ts`), non de nombre.
+	// Story 98-7 (#1893) : **4317 → 4320**, relevé par la garde (`expected 4320 to be 4319`) —
+	// `common-close` et `common-error-label` au `<Toaster>` de `routes/+layout.svelte` (+2), et
+	// `common-error-label` dans l'alerte du dialogue d'archivage de `routes/(app)/accounts` (+1).
+	// Fusion de la 98-7 dans l'Epic 100 (2026-12-11) : les deux côtés gardés ; 4317 + 6 + 3 = **4326**, recompté par la garde.
+	// Story 100-1 (#2056) : **4326 → 4332**, relevé par la garde (`expected 4332 to be 4326`) — six sites dans
+	// `routes/(app)/accounts` : `accounts-print-include-archived`, `accounts-print-pdf-button`,
+	// `accounts-export-csv-button`, `accounts-export-error`, et `reports-export-loading` aux deux boutons.
+	// Story 98-6 (#1978) : **4326 → 4331**, relevé par la garde (`expected 4331 to be 4326`) — `date-input-placeholder`
+	// au composant `DateInput` (+1), `common-err-date-format` à `project-form.ts` (Début et Fin, +2) et aux deux
+	// filtres de la page des Factures (+2).
+	// Fusion de la 98-6 dans l'Epic 100 (2026-12-12) : les deux côtés gardés ; 4326 + 6 + 5 = **4337**, recompté par la garde.
+	// Story 98-8 (#2060, #2061, #2062) : **4337 → 4343**, relevé par la garde (`expected 4343 to be 4337`) —
+	// `common-actions` (échéancier, Avoirs, lots : +3), `credit-notes-view-aria` et `payment-batches-view-aria` (+2),
+	// `common-loading` aux Avoirs (+1).
+	// Fusion de l'Epic 100 dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 4314, Epic 100 +29 (dont +3 de la 98-4, déjà contenue dans l'Epic 101 par l'Epic 99) : 4397 + 26 = **4423**, confirmé par la garde.
+	// Story 101-3 (#1987) : **4423 → 4427**, relevé par la garde (`expected 4427 to be 4423`) — `invoice-list-load-error`
+	// et `supplier-invoices-load-error` (repli de `errorMessageOf`), `invoice-list-retry` et `supplier-invoices-retry` (+4).
+	// Fusion de la 101-2 (#1986, `invoice-edit-forbidden` retirée, −2 sites) dans l'Epic 101 : **4427 → 4425**.
+	// Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5393 + (4425 − 4326) = **5492**, à confirmer par la garde.
+	sitesTotal: 5492,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

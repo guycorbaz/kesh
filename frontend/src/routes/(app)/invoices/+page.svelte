@@ -1,18 +1,24 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { DateInput } from '$lib/components/ui/date-input';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Notice } from '$lib/components/ui/notice';
+	import { IconLink } from '$lib/components/ui/icon-link';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Plus, Pencil, Trash2, Eye } from '@lucide/svelte';
+	import * as Table from '$lib/components/ui/table';
+	import { Plus, Pencil, Eye } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { isApiError } from '$lib/shared/utils/api-client';
-	import { filtreDeLAdresse, saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { filtreDeLAdresse } from '$lib/shared/utils/date-filtre';
+	import { REPLI_ERR_DATE_FORMAT } from '$lib/shared/utils/swiss-date-parse';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 
 	import { listInvoices, deleteInvoice } from '$lib/features/invoices/invoices.api';
@@ -26,8 +32,15 @@
 		InvoiceSortBy,
 		InvoiceStatus,
 		PausedFilter,
+		PaymentStatusFilter,
 		SortDirection,
 	} from '$lib/features/invoices/invoices.types';
+	import {
+		parsePaymentParam,
+		paymentOptionAllowed,
+		reconcileStatusAndPayment,
+		statusOptionAllowed,
+	} from '$lib/features/invoices/invoice-list-filters';
 	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
 	import { invoiceStatusTone } from '$lib/features/invoices/invoice-status-tone';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -41,7 +54,11 @@
 
 	let items = $state<InvoiceListItemResponse[]>([]);
 	let total = $state(0);
-	let loading = $state(false);
+	// `true` à l'ouverture : tant que `initFromUrl` n'a pas fini (dont l'`await getContact` d'une adresse à
+	// `?contactId=`), l'écran dit « Chargement… » et jamais « Aucune facture. » (101-3, #1987).
+	let loading = $state(true);
+	/** Le texte de l'erreur de la dernière lecture, `''` si elle a réussi (101-3, #1987). */
+	let loadError = $state('');
 
 	let search = $state('');
 	let effectiveSearch = $state('');
@@ -49,8 +66,16 @@
 	let contactFilter = $state<ContactResponse | null>(null);
 	let dateFromFilter = $state('');
 	let dateToFilter = $state('');
+	/** Le texte d'un champ de date est-il illisible (98-6) ? Le filtre garde alors sa dernière date (Q2) et la liste ne se relance pas (C-9). */
+	let fromInvalide = $state(false);
+	let toInvalide = $state(false);
 	/** Story 21-6a (D10). `all` = défaut, ne filtre rien et n'est pas écrit en URL. */
 	let pausedFilter = $state<PausedFilter>('all');
+	/**
+	 * Story 99-4 (#1984). `all` = Toutes, défaut : aucune facture écartée, jamais écrit en
+	 * URL ni envoyé. Seules les factures validées ont un paiement (voir `invoice-list-filters`).
+	 */
+	let paymentFilter = $state<PaymentStatusFilter>('all');
 	let sortBy = $state<InvoiceSortBy>('Date');
 	let sortDirection = $state<SortDirection>('Desc');
 	let limit = $state(20);
@@ -63,6 +88,10 @@
 	// Effacer reste réservé à l'Administrateur (#219) — l'asymétrie assumée
 	// avec la dévalidation, ouverte au Comptable.
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
+	// #1986 : `POST` et `PUT /invoices` sont Comptable+ ; un rôle ne voit pas ce qu'il ne peut pas faire.
+	let canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
+	);
 	let deleteOpen = $state(false);
 	let deleteTarget = $state<InvoiceListItemResponse | null>(null);
 	let deleteSubmitting = $state(false);
@@ -89,6 +118,12 @@
 		pausedFilter = (VALID_PAUSED as string[]).includes(rawPaused)
 			? (rawPaused as PausedFilter)
 			: 'all';
+		// Story 99-4 : valeur inconnue → Toutes ; le paiement l'emporte sur un statut sans paiement
+		// (lien fait à la main) et `syncUrl` réécrit l'adresse cohérente.
+		({ status: statusFilter, payment: paymentFilter } = reconcileStatusAndPayment(
+			statusFilter,
+			parsePaymentParam(params.get('paymentStatus')),
+		));
 		const rawContactId = parseInt(params.get('contactId') ?? '', 10);
 		// Await avant `mounted = true` pour éviter qu'un premier `load()` parte
 		// sans le filtre contact — sinon l'utilisateur voit brièvement une liste
@@ -133,6 +168,8 @@
 			// syncUrl — l'omettre ici perdrait silencieusement le filtre dès
 			// qu'une plage de dates est invalide.
 			if (pausedFilter !== 'all') p.set('paused', pausedFilter);
+			// Story 99-4 : idem pour `paymentStatus` (les DEUX branches).
+			if (paymentFilter !== 'all') p.set('paymentStatus', paymentFilter);
 			if (sortBy !== 'Date') p.set('sortBy', sortBy);
 			if (sortDirection !== 'Desc') p.set('sortDirection', sortDirection);
 			if (limit !== 20) p.set('limit', String(limit));
@@ -151,6 +188,7 @@
 		if (dateFromFilter) p.set('dateFrom', dateFromFilter);
 		if (dateToFilter) p.set('dateTo', dateToFilter);
 		if (pausedFilter !== 'all') p.set('paused', pausedFilter);
+		if (paymentFilter !== 'all') p.set('paymentStatus', paymentFilter);
 		if (sortBy !== 'Date') p.set('sortBy', sortBy);
 		if (sortDirection !== 'Desc') p.set('sortDirection', sortDirection);
 		if (limit !== 20) p.set('limit', String(limit));
@@ -159,8 +197,10 @@
 		goto(`/invoices${s ? `?${s}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });
 	}
 
+	// La plage ne se juge que si les deux dates sont lisibles (C-9) : sinon, elle porterait sur une date que
+	// l'écran ne montre plus (la valeur gardée), et seul le message de format s'affiche.
 	let dateRangeError = $derived(
-		dateFromFilter && dateToFilter && dateFromFilter > dateToFilter
+		!fromInvalide && !toInvalide && dateFromFilter && dateToFilter && dateFromFilter > dateToFilter
 			? i18nMsg(
 					'invoice-filter-date-range-error',
 					'La date « Depuis » doit être antérieure ou égale à « Jusqu\'à »',
@@ -169,6 +209,13 @@
 	);
 
 	async function load() {
+		// Un champ de date illisible gèle la liste (C-9, variante A), pour TOUS les appelants (l'effet,
+		// la suppression d'un brouillon) : aucune requête, donc jamais de plage inversée gardée envoyée au
+		// serveur (400), ni liste vidée ni notification. La garde précède `loadSeq`.
+		if (fromInvalide || toInvalide) {
+			loading = false;
+			return;
+		}
 		// Guard client : évite l'aller-retour 400 et l'affichage d'une liste vide trompeuse.
 		if (dateRangeError) {
 			items = [];
@@ -176,17 +223,23 @@
 			loading = false;
 			return;
 		}
+		// L'avis d'une erreur antérieure ne se lève qu'à une vraie lecture : les gardes ci-dessus n'ont rien
+		// relu, et l'avis ne cède pas la place à « Aucune facture. » (101-3).
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		let replie = false;
 		try {
+			// Story 99-4 : jamais un statut sans paiement avec un paiement (le serveur le refuse).
+			const envoi = reconcileStatusAndPayment(statusFilter, paymentFilter);
 			const res = await listInvoices({
 				search: effectiveSearch || undefined,
-				status: statusFilter || undefined,
+				status: envoi.status || undefined,
 				contactId: contactFilter?.id,
 				dateFrom: dateFromFilter || undefined,
 				dateTo: dateToFilter || undefined,
 				paused: pausedFilter,
+				paymentStatus: envoi.payment,
 				sortBy,
 				sortDirection,
 				limit,
@@ -205,7 +258,12 @@
 			total = res.total;
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) notifyError(err.message);
+			// 101-3 (#1987) : toujours un texte (repli pour une exception ordinaire ou un message vide), dans
+			// l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('invoice-list-load-error', 'Les factures n\'ont pas pu être chargées.'),
+			);
 			items = [];
 			total = 0;
 		} finally {
@@ -222,11 +280,15 @@
 		dateFromFilter;
 		dateToFilter;
 		pausedFilter;
+		paymentFilter;
 		sortBy;
 		sortDirection;
 		limit;
 		offset;
-		syncUrl();
+		fromInvalide;
+		toInvalide;
+		// L'adresse garde sa dernière valeur tant qu'un champ de date est illisible.
+		if (!fromInvalide && !toInvalide) syncUrl();
 		load();
 	});
 
@@ -249,6 +311,12 @@
 		offset = 0;
 	}
 
+	/** Le sens du tri affiché sur une colonne, `null` si la liste est triée autrement. */
+	function sortOf(col: InvoiceSortBy): 'asc' | 'desc' | null {
+		if (sortBy !== col) return null;
+		return sortDirection === 'Asc' ? 'asc' : 'desc';
+	}
+
 	function openDelete(item: InvoiceListItemResponse) {
 		deleteTarget = item;
 		deleteOpen = true;
@@ -259,10 +327,16 @@
 		deleteSubmitting = true;
 		deleteError = '';
 		try {
-			await deleteInvoice(deleteTarget.id);
+			const deletedId = deleteTarget.id;
+			await deleteInvoice(deletedId);
 			notifySuccess(i18nMsg('invoice-deleted-success', 'Facture supprimée'));
 			deleteOpen = false;
 			deleteTarget = null;
+			// La liste reste affichée pendant la relecture : la facture supprimée la quitte tout de suite.
+			if (items.some((i) => i.id === deletedId)) {
+				items = items.filter((i) => i.id !== deletedId);
+				total -= 1;
+			}
 			await load();
 		} catch (err) {
 			if (isApiError(err)) {
@@ -305,10 +379,12 @@
 
 <PageHeader title={i18nMsg('invoices-page-title', 'Factures')}>
 	{#snippet actions()}
-		<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
-			<Plus class="h-4 w-4" aria-hidden="true" />
-			{i18nMsg('invoice-new-button', 'Nouvelle facture')}
-		</Button>
+		{#if canWrite}
+			<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
+				<Plus class="h-4 w-4" aria-hidden="true" />
+				{i18nMsg('invoice-new-button', 'Nouvelle facture')}
+			</Button>
+		{/if}
 	{/snippet}
 </PageHeader>
 
@@ -332,9 +408,26 @@
 			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
 		>
 			<option value="">{i18nMsg('invoice-filter-status-all', 'Tous les statuts')}</option>
-			<option value="draft">{i18nMsg('invoice-status-draft', 'Brouillon')}</option>
+			<option value="draft" disabled={!statusOptionAllowed('draft', paymentFilter)}>{i18nMsg('invoice-status-draft', 'Brouillon')}</option>
 			<option value="validated">{i18nMsg('invoice-status-validated', 'Validée')}</option>
-			<option value="cancelled">{i18nMsg('invoice-status-cancelled', 'Annulée')}</option>
+			<option value="cancelled" disabled={!statusOptionAllowed('cancelled', paymentFilter)}>{i18nMsg('invoice-status-cancelled', 'Annulée')}</option>
+		</select>
+	</div>
+	<div>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-payment-filter">
+			{i18nMsg('invoice-payment-filter-label', 'Paiement')}
+		</label>
+		<select
+			id="invoice-payment-filter"
+			data-testid="invoice-payment-filter"
+			bind:value={paymentFilter}
+			onchange={() => (offset = 0)}
+			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
+		>
+			<option value="all">{i18nMsg('due-dates-filter-all', 'Toutes')}</option>
+			<option value="unpaid" disabled={!paymentOptionAllowed('unpaid', statusFilter)}>{i18nMsg('due-dates-filter-unpaid', 'Impayées')}</option>
+			<option value="overdue" disabled={!paymentOptionAllowed('overdue', statusFilter)}>{i18nMsg('due-dates-filter-overdue', 'En retard')}</option>
+			<option value="paid" disabled={!paymentOptionAllowed('paid', statusFilter)}>{i18nMsg('due-dates-filter-paid', 'Payées')}</option>
 		</select>
 	</div>
 	<div>
@@ -365,33 +458,38 @@
 			placeholder={i18nMsg('invoice-filter-contact-all', 'Tous les contacts')}
 		/>
 	</div>
-	<div>
+	<div class="relative w-36">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-from">{i18nMsg('invoice-filter-date-from', 'Depuis')}</label>
-		<Input
+		<DateInput
 			id="invoice-date-from"
-			type="date"
-			value={dateFromFilter}
-			oninput={(e: Event) =>
-				saisieDeFiltre(e, (date) => {
-					dateFromFilter = date;
-					offset = 0;
-				})}
-			onblur={(e: Event) => sortieDeFiltre(e, dateFromFilter)}
+			bind:value={dateFromFilter}
+			bind:invalide={fromInvalide}
+			onchange={() => (offset = 0)}
+			aria-invalid={fromInvalide ? 'true' : undefined}
+			aria-describedby={fromInvalide ? 'invoice-date-from-error' : undefined}
 		/>
+		{#if fromInvalide}
+			<!-- La place est réservée : le message se pose dans la marge de la barre, la liste ne bouge pas (Q2). -->
+			<p id="invoice-date-from-error" class="absolute left-0 top-full z-10 mt-0.5 w-full break-words text-xs leading-tight text-error">
+				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
+			</p>
+		{/if}
 	</div>
-	<div>
+	<div class="relative w-36">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-to">{i18nMsg('invoice-filter-date-to', "Jusqu'à")}</label>
-		<Input
+		<DateInput
 			id="invoice-date-to"
-			type="date"
-			value={dateToFilter}
-			oninput={(e: Event) =>
-				saisieDeFiltre(e, (date) => {
-					dateToFilter = date;
-					offset = 0;
-				})}
-			onblur={(e: Event) => sortieDeFiltre(e, dateToFilter)}
+			bind:value={dateToFilter}
+			bind:invalide={toInvalide}
+			onchange={() => (offset = 0)}
+			aria-invalid={toInvalide ? 'true' : undefined}
+			aria-describedby={toInvalide ? 'invoice-date-to-error' : undefined}
 		/>
+		{#if toInvalide}
+			<p id="invoice-date-to-error" class="absolute left-0 top-full z-10 mt-0.5 w-full break-words text-xs leading-tight text-error">
+				{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
+			</p>
+		{/if}
 	</div>
 	{#if contactFilter || dateFromFilter || dateToFilter}
 		<Button
@@ -409,39 +507,66 @@
 	{/if}
 </div>
 {#if dateRangeError}
-	<div class="mb-4 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+	<div
+		class="mb-4 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+		data-testid="invoice-date-range-error"
+	>
 		{dateRangeError}
 	</div>
 {/if}
 
-{#if loading}
+<!-- Story 98-4 (#1975) : le tableau reste affiché pendant une relecture. Le retirer ferait perdre le
+     focus de l'en-tête que l'on vient de trier au clavier. -->
+{#if loading && items.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<!-- Story 101-3 (#1987, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="invoice-list-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="invoice-list-retry" onclick={() => load()}>
+				{i18nMsg('invoice-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if items.length === 0}
-	<EmptyState>{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
+	<EmptyState data-testid="invoice-empty-list">{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
 {:else}
-	<table class="w-full border-collapse text-sm">
-		<thead>
-			<tr class="border-b border-border text-left">
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('Date')}>{i18nMsg('invoice-col-date', 'Date')}</th>
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('ContactName')}>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.SortHead direction={sortOf('Date')} onsort={() => toggleSort('Date')} data-testid="invoices-sort-date">
+					{i18nMsg('invoice-col-date', 'Date')}
+				</Table.SortHead>
+				<Table.SortHead
+					direction={sortOf('ContactName')}
+					onsort={() => toggleSort('ContactName')}
+					data-testid="invoices-sort-contact"
+				>
 					{i18nMsg('invoice-col-contact', 'Contact')}
-				</th>
-				<th class="py-2 pr-2">{i18nMsg('invoice-col-number', 'N°')}</th>
-				<th class="py-2 pr-2">{i18nMsg('invoice-col-status', 'Statut')}</th>
-				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalTtc')}>
+				</Table.SortHead>
+				<Table.Head>{i18nMsg('invoice-col-number', 'N°')}</Table.Head>
+				<Table.Head>{i18nMsg('invoice-col-status', 'Statut')}</Table.Head>
+				<Table.SortHead
+					align="right"
+					direction={sortOf('TotalTtc')}
+					onsort={() => toggleSort('TotalTtc')}
+					data-testid="invoices-sort-total"
+				>
 					{i18nMsg('invoice-col-total-ttc', 'Total TTC')}
-				</th>
-				<th class="py-2 pr-2 text-right">{i18nMsg('invoice-col-actions', 'Actions')}</th>
-			</tr>
-		</thead>
-		<tbody>
+				</Table.SortHead>
+				<Table.Head class="text-right">{i18nMsg('invoice-col-actions', 'Actions')}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each items as inv (inv.id)}
-				<tr class="border-b border-border">
+				{@const ref = inv.invoiceNumber ?? inv.contactName}
+				<Table.Row>
 					<!-- Story v0171 (#879) : date en forme suisse. -->
-					<td class="py-2 pr-2" data-testid="invoice-row-date">{formatSwissDate(inv.date)}</td>
-					<td class="py-2 pr-2">{inv.contactName}</td>
-					<td class="py-2 pr-2">{inv.invoiceNumber ?? '—'}</td>
-					<td class="py-2 pr-2">
+					<Table.Cell data-testid="invoice-row-date">{formatSwissDate(inv.date)}</Table.Cell>
+					<Table.Cell class="whitespace-normal">{inv.contactName}</Table.Cell>
+					<Table.Cell class="tabular-nums">{inv.invoiceNumber ?? '—'}</Table.Cell>
+					<Table.Cell>
 						<span class="inline-flex flex-wrap items-center gap-1.5">
 							<StatusBadge
 								tone={invoiceStatusTone(inv.status)}
@@ -453,34 +578,52 @@
 								<DunningPausedBadge note={inv.dunningPausedNote} />
 							{/if}
 						</span>
-					</td>
+					</Table.Cell>
 					<!-- Story 90-1 (#1874) : le total TVA comprise, arrondi compris, comme la fiche. -->
-					<td class="py-2 pr-2 text-right" data-testid="invoice-row-total">
+					<Table.Cell class="text-right" data-testid="invoice-row-total">
 						<Amount value={formatInvoiceTotal(inv.totalTtc)} />
-					</td>
-					<td class="flex justify-end gap-1 py-2 pr-2">
-						<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}`)}>
-							<Eye class="h-4 w-4" aria-hidden="true" />
-						</Button>
-						{#if inv.status === 'draft'}
-							<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-edit-aria', 'Modifier la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}/edit`)}>
-								<Pencil class="h-4 w-4" aria-hidden="true" />
-							</Button>
-							<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` de la
-							     ligne : il enveloppe aussi *Modifier*, que le Comptable doit
-							     garder. Même défaut que sur l'écran de fiche — un symptôme se
-							     grepe sur les DEUX écrans. -->
-							{#if isAdmin}
-								<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-delete-aria', 'Supprimer la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => openDelete(inv)}>
-									<Trash2 class="h-4 w-4" aria-hidden="true" />
-								</Button>
+					</Table.Cell>
+					<Table.Cell>
+						<!-- Règle D3 (98-4) : une icône à bulle d'aide pour voir et modifier, un bouton texte pour
+						     supprimer, geste irréversible et réservé à un rôle. -->
+						<div class="flex items-center justify-end gap-1">
+							<IconLink
+								href={`/invoices/${inv.id}`}
+								label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref })}
+								data-testid="invoice-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+							{#if inv.status === 'draft'}
+								{#if canWrite}
+									<IconLink
+										href={`/invoices/${inv.id}/edit`}
+										label={i18nMsg('invoice-list-edit-aria', 'Modifier la facture { $ref }', { ref })}
+									>
+										<Pencil class="h-4 w-4" aria-hidden="true" />
+									</IconLink>
+								{/if}
+								<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` de la
+								     ligne : il enveloppe aussi *Modifier*, que le Comptable doit
+								     garder. Même défaut que sur l'écran de fiche — un symptôme se
+								     grepe sur les DEUX écrans. -->
+								{#if isAdmin}
+									<Button
+										variant="ghost"
+										size="sm"
+										aria-label={i18nMsg('invoice-list-delete-aria', 'Supprimer la facture { $ref }', { ref })}
+										onclick={() => openDelete(inv)}
+									>
+										{i18nMsg('invoice-delete-button', 'Supprimer')}
+									</Button>
+								{/if}
 							{/if}
-						{/if}
-					</td>
-				</tr>
+						</div>
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
+		</Table.Body>
+	</Table.Root>
 	<!-- Deux clés, choisies ici : le frontend reçoit les messages sans arguments, donc sans
 	     sélecteur de pluriel Fluent. -->
 	<Pagination

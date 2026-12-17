@@ -16,7 +16,7 @@
   Story 74-2 (#1596, D6) : la réception d'un versement de prestataire déjà comptabilisée
   (`isPostedByProvider`) ne passe pas par lui pour un geste d'écriture — le serveur la refuse
   (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`) : *Écriture manuelle*, *Éclater* et *Régler
-  plusieurs factures…* sont désactivés sur sa ligne, et *Accepter* ne la nomme pas ; *Rejeter*
+  des factures…* sont désactivés sur sa ligne, et *Accepter* ne la nomme pas ; *Rejeter*
   la confirme toujours. *Rattacher à une écriture existante*, que l'avertissement recommande, ne
   passe pas par lui (choix C-e342-8).
 

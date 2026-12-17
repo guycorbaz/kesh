@@ -215,10 +215,10 @@ Recherche du 2026-12-08, `gh issue list --state all` (1444 issues, une lecture),
 - **Q1 (tranchée le 2026-12-08 : oui). Les trois écrans d'essai** : Factures (la liste), Factures fournisseurs (la liste), Comptes analytiques. D'accord ? *Recommandation : oui. Les deux premiers se voient tous les jours, le troisième est le plus petit formulaire libre.*
 - **Q2 (tranchée le 2026-12-08 : oui, maintenant et sobre). Les couleurs et les filets changent partout à la fois** (story 98-2) : le réglage est commun, donc les écrans de la TVA changeront aussi d'apparence, sans que leur code soit touché. Le faire maintenant, ou après la TVA ? Et garder une allure sobre (fond blanc, bleu actuel, filets gris fins, pastilles de couleur douce) ? *Recommandation : maintenant, et sobre. Vous verriez les captures avant et après des deux premières stories, et vous diriez si cela vous plaît avant que l'on continue.*
 - **Q3. Créer un compte analytique** : le formulaire a exactement six champs, juste entre vos deux règles (« moins de six : une fenêtre », « au-delà : une page »). Fenêtre, page, ou panneau dans la page comme aujourd'hui ? *Recommandation : une fenêtre, comme pour les contacts.*
-- **Q4. Les messages d'erreur** : doivent-ils rester à l'écran jusqu'à ce qu'on les ferme ? *Recommandation : oui pour les erreurs ; les confirmations de réussite continuent de s'effacer seules après quelques secondes.*
+- **Q4 (tranchée le 2026-12-05 avec l'audit, confirmée le 2026-12-09 : oui). Les messages d'erreur** : doivent-ils rester à l'écran jusqu'à ce qu'on les ferme ? *Recommandation : oui pour les erreurs ; les confirmations de réussite continuent de s'effacer seules après quelques secondes.*
 - **Q5 (tranchée le 2026-12-08 : oui aux deux). Les issues** : ouvrir les neuf neuves ci-dessus, et fixer à trois le plafond de la story de solde ? *Recommandation : oui aux deux ; les neuf se ferment avec l'epic.*
 
-Q1, Q2 et Q5 sont tranchées : la 98-1 est terminée, la 98-2 est en revue.
+Q1, Q2, Q4 et Q5 sont tranchées : la 98-1 est terminée, la 98-2 est en revue.
 
 ## Choix de l'orchestration (soumis à Guy, non décidés par lui)
 

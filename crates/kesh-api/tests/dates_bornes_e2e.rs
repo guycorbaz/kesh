@@ -369,7 +369,7 @@ impl Monde {
             NewBankAccount {
                 company_id: self.company_id(),
                 bank_name: "Banque des bornes".into(),
-                iban: "CH4431999123000889012".into(),
+                iban: "CH9300762011623852957".into(),
                 qr_iban: None,
                 is_primary: false,
             },

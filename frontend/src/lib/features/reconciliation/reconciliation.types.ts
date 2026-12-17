@@ -104,6 +104,12 @@ export interface ReconciliationCandidate {
 	/** TTC, présent seulement si la facture est déjà réglée en partie (Story 25-4-c). */
 	invoiceTotalTtc: string | null;
 	invoiceDate: string | null;
+	/**
+	 * Story 101-9c (#2050) — les frais de rappel non encaissés de la facture client, au centime
+	 * (`"0.00"` sans frais) ; `null` pour une facture fournisseur et une règle. Facultatif : un
+	 * serveur antérieur ne l'envoie pas (zéro).
+	 */
+	unpaidReminderFees?: string | null;
 	// Story 8-5b — Rule candidate fields
 	ruleId: number | null;
 	ruleLabel: string | null;

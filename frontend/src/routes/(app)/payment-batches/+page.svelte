@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { openFromRow } from '$lib/shared/navigation/open-from-row';
+	import { Eye } from '@lucide/svelte';
+	import { IconLink } from '$lib/components/ui/icon-link';
 	import {
 		createPaymentBatch,
 		listPaymentBatches,
 	} from '$lib/features/payment-batches/payment-batches.api';
 	import {
+		canDebitPaymentBatch,
 		failedItemLabel,
 		formatBatchTotal,
 		paymentBatchStatusLabel,
@@ -91,11 +94,12 @@
 			// Story 34-11a1 (#972, AC-5) — un compte sans IBAN ne peut pas débiter
 			// un `pain.001` : il n'est pas proposé (le serveur le refuse en 409
 			// PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN).
+			// Story 101-1 (#1843) — ni un compte à IBAN étranger, ni un QR-IBAN (409
+			// PAYMENT_BATCH_ACCOUNT_NOT_SWISS / PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN) :
+			// `canDebitPaymentBatch` porte la règle.
 			// Story 38-11d (AC-1) — ni un compte de prestataire (PayPal), même porteur d'un
 			// IBAN : le serveur refuse le lot (409 BANK_ACCOUNT_IS_PROVIDER, 38-11b).
-			bankAccounts = withoutProviders(banks).filter(
-				(b) => b.journalAccountId !== null && b.iban !== null,
-			);
+			bankAccounts = withoutProviders(banks).filter(canDebitPaymentBatch);
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		} finally {
@@ -336,6 +340,7 @@
 				<th class="py-2">{i18nMsg('payment-batches-col-date', "Exécution")}</th>
 				<th class="py-2">{i18nMsg('payment-batches-col-status', 'Statut')}</th>
 				<th class="py-2 text-right">{i18nMsg('payment-batches-col-total', 'Total')}</th>
+				<th class="py-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -343,7 +348,7 @@
 				<tr
 					class="cursor-pointer border-b hover:bg-surface-hover"
 					data-testid="payment-batch-row"
-					onclick={() => goto(`/payment-batches/${b.id}`)}
+					onclick={(e: MouseEvent) => openFromRow(e, `/payment-batches/${b.id}`)}
 				>
 					<td class="py-2 font-mono">#{b.id}</td>
 					<!-- Story v0171 (#871) : date en forme suisse. -->
@@ -370,6 +375,19 @@
 						{/if}
 					</td>
 					<td class="py-2 text-right">{formatBatchTotal(b.totalAmount)}</td>
+					<td class="py-2">
+						<div class="flex justify-end">
+							<IconLink
+								href={`/payment-batches/${b.id}`}
+								label={i18nMsg('payment-batches-view-aria', 'Voir le lot { $ref }', {
+									ref: `#${b.id}`,
+								})}
+								data-testid="payment-batch-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+						</div>
+					</td>
 				</tr>
 			{/each}
 		</tbody>

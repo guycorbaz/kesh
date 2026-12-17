@@ -1,4 +1,5 @@
 import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type TestInfo } from "@playwright/test";
 import {
   seedTestState,
@@ -7,6 +8,8 @@ import {
   disposeContextSafe,
 } from "./helpers/test-state";
 import { todayInZurich } from "./helpers/api-fixtures";
+import { tabJusqua } from "./helpers/clavier";
+import { verifierLargeurDeMain } from "./helpers/largeur";
 
 test.beforeAll(async () => {
   await seedTestState("with-company");
@@ -718,5 +721,58 @@ test.describe("Facture dans un lot « Créé » — l'avis de la fiche (Story 96
     await expect(page.getByTestId("supplier-invoice-pay-submit")).toBeEnabled();
     await expect(page.getByTestId("supplier-invoice-pay-in-batch")).toHaveCount(0);
     await page.screenshot({ path: capturePath(testInfo, "23-formulaire-apres-annulation"), fullPage: true });
+  });
+});
+
+// Story 98-8 (#2062) — la ligne d'un lot s'ouvre au clavier ; AC5 (axe) et AC6 (pas de défilement horizontal).
+test.describe("Lots de paiement — la liste au clavier (98-8, #2062)", () => {
+  async function creerLot(page: import("@playwright/test").Page): Promise<number> {
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const invoiceId = await createSupplierWithInvoice(page, expenseAccountId);
+    const ctx = await authedApiContext(page);
+    try {
+      const res = await ctx.post("/api/v1/payment-batches", {
+        data: {
+          bankAccountId,
+          requestedExecutionDate: todayInZurich(),
+          supplierInvoiceIds: [invoiceId],
+        },
+      });
+      expect(res.ok(), `create batch failed: ${res.status()}`).toBeTruthy();
+      return (await res.json()).batch.id as number;
+    } finally {
+      await disposeContextSafe(ctx);
+    }
+  }
+
+  test("Tab atteint le lien « Voir le lot », Entrée ouvre le lot", async ({ page }) => {
+    await login(page);
+    const id = await creerLot(page);
+    await page.goto("/payment-batches");
+    const lien = page.locator(`a[href="/payment-batches/${id}"][data-testid="payment-batch-open"]`);
+    await expect(lien).toBeVisible();
+    await expect(lien).toHaveAttribute("aria-label", `Voir le lot #${id}`);
+    await tabJusqua(page, lien);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/payment-batches/${id}$`));
+  });
+
+  test("AC5 — axe-core sans violations sur la liste peuplée", async ({ page }) => {
+    await login(page);
+    await creerLot(page);
+    await page.goto("/payment-batches");
+    await expect(page.getByTestId("payment-batch-open").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test("AC6 — la zone principale ne défile pas de côté, à 1280 et 1024 px", async ({ page }) => {
+    await login(page);
+    await creerLot(page);
+    await page.goto("/payment-batches");
+    await expect(page.getByTestId("payment-batch-open").first()).toBeVisible();
+    // `main.scrollWidth <= main.clientWidth` : la largeur du document ne dit rien du tableau (`min-w-[1280px]`).
+    await verifierLargeurDeMain(page);
   });
 });

@@ -14,6 +14,11 @@
 //! groupe butent sur les gardes existantes (`MATCHED_BANK_TRANSACTION`, facture
 //! payée).
 //!
+//! **Le nombre de factures** (Story 101-9b, #2050) : de une à cinquante
+//! (`check_bounds`) ; une facture **seule** n'est admise que s'il y a un écart ou
+//! des frais de rappel encaissés (`single_invoice_refusal`, après la
+//! décomposition), que le compte d'écart soit envoyé ou non.
+//!
 //! **Le côté client** est ici ([`settle_invoices_in_tx`]) ; le côté fournisseur
 //! ([`pay_supplier_invoices_in_tx`]) est la Story 43-1b ; l'API, la 43-2.
 //!
@@ -35,8 +40,11 @@ use crate::entities::{
 use crate::errors::{ClaimSide, DbError, SettlementAccountRole, map_db_error};
 use crate::repositories::invoice_settlements::amount_due_to_centime;
 
-/// Le nombre minimal de factures d'un groupe (C-43-7).
-pub const GROUP_MIN_INVOICES: usize = 2;
+// Le nombre minimal de factures d'un groupe (C-43-7, Story 101-9b) : **une** ;
+// une facture seule n'est admise que s'il y a un écart ou des frais de rappel
+// encaissés, avec ou sans compte (`check_bounds` puis `single_invoice_refusal`,
+// les seules définitions de la règle). Aucune constante : la règle dépend de la
+// décomposition.
 /// Le nombre maximal de factures d'un groupe (C-43-7).
 pub const GROUP_MAX_INVOICES: usize = 50;
 
@@ -154,7 +162,9 @@ impl IneligibleReason {
 /// SQL (1213, 1305) et celles du **lettrage**, jamais traduites en refus (D6).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GroupRefusal {
-    /// Moins de [`GROUP_MIN_INVOICES`] factures.
+    /// Aucune facture (`check_bounds`), ou une seule dont le relevé égale le reste
+    /// dû, sans frais de rappel encaissés, avec ou sans compte d'écart
+    /// (`single_invoice_refusal`, après la décomposition).
     TooFew { count: usize },
     /// Plus de [`GROUP_MAX_INVOICES`] factures.
     TooMany { count: usize },
@@ -487,9 +497,14 @@ async fn refuse<T>(
 
 /// Ce que la règle des bornes et du doublon refuse, **avant toute lecture**
 /// (étape 2) — la seule définition : la route n'en fait aucune copie.
+///
+/// Une liste vide est toujours refusée. Une facture **seule** passe ici, avec ou
+/// sans compte d'écart : elle se juge **après la décomposition**
+/// ([`single_invoice_refusal`], Story 101-9b, revue de code P2, H1, décision de
+/// Guy du 2026-12-13).
 fn check_bounds(family: GroupFamily, ids: &[i64]) -> Option<GroupRefusal> {
-    if ids.len() < GROUP_MIN_INVOICES {
-        return Some(GroupRefusal::TooFew { count: ids.len() });
+    if ids.is_empty() {
+        return Some(GroupRefusal::TooFew { count: 0 });
     }
     if ids.len() > GROUP_MAX_INVOICES {
         return Some(GroupRefusal::TooMany { count: ids.len() });
@@ -503,6 +518,22 @@ fn check_bounds(family: GroupFamily, ids: &[i64]) -> Option<GroupRefusal> {
         }
     }
     None
+}
+
+/// Le refus d'une facture **seule** sans écart ni frais, jugé **après la
+/// décomposition** (Story 101-9b, revue de code P2, H1, puis P3, M1, décisions de
+/// Guy du 2026-12-13) — la seule définition, appelée par les deux familles une fois
+/// [`difference_accounts`] passé.
+///
+/// À ce point, un écart résiduel non nul sans compte a déjà rendu
+/// `DifferenceAccountRequired` (le filet commun aux groupes) ; reste le cas où le
+/// relevé égale le reste dû : `TooFew { count: 1 }` si l'écart est nul **et**
+/// qu'aucun frais de rappel n'est encaissé (`fees`, toujours nul côté
+/// fournisseur), **que le compte d'écart soit envoyé ou non** (il serait ignoré à
+/// écart nul). Une facture seule dont les frais couvrent tout l'écart est
+/// admise sans compte, et aucun compte n'est écrit pour elle.
+fn single_invoice_refusal(count: usize, gap: Decimal, fees: Decimal) -> Option<GroupRefusal> {
+    (count == 1 && gap.is_zero() && fees.is_zero()).then_some(GroupRefusal::TooFew { count })
 }
 
 // ---------------------------------------------------------------------------
@@ -827,6 +858,11 @@ async fn settle_client_inner(
         Ok(a) => a,
         Err(r) => return Ok(Err(r)),
     };
+    // La facture seule sans écart ni frais, jugée après la décomposition, avec ou
+    // sans compte envoyé (H1 puis M1, 101-9b).
+    if let Some(r) = single_invoice_refusal(ids.len(), accounts.decomposition.gap, fees) {
+        return Ok(Err(r));
+    }
 
     // (7) L'écriture : banque (au débit), une créance par facture (identifiant
     //     croissant), arrondi, écart (D2) ; exercice ouvert couvrant la date de
@@ -1159,6 +1195,11 @@ struct DifferenceAccounts {
 ///
 /// `claims` : les comptes de tiers des factures (créances ou dettes) ; `claim` :
 /// leur côté, porté par le refus `ClaimAccount`.
+///
+/// Le seuil de l'écart (réglage de la société, 101-9a) n'est lu par aucun code
+/// serveur ; invariant, liste des sites admis et commande au doc-comment de
+/// l'entité `CompanyInvoiceSettings`. Ce chemin ne corrige pas la TVA ; une perte
+/// client passe par le solde (`write_off_invoice`).
 #[allow(clippy::too_many_arguments)]
 async fn difference_accounts(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -2700,6 +2741,13 @@ async fn pay_supplier_inner(
         Ok(a) => a,
         Err(r) => return Ok(Err(r)),
     };
+    // La facture seule sans écart, jugée après la décomposition, avec ou sans compte
+    // envoyé (H1 puis M1, 101-9b) ; un groupe fournisseur n'a jamais de frais de rappel.
+    if let Some(r) =
+        single_invoice_refusal(members.len(), accounts.decomposition.gap, Decimal::ZERO)
+    {
+        return Ok(Err(r));
+    }
 
     // (7) L'écriture : banque (au crédit), une dette par facture (identifiant
     //     croissant), arrondi, écart ; exercice ouvert couvrant la date de
@@ -3152,9 +3200,21 @@ mod tests {
 
     #[test]
     fn bounds_and_duplicates_are_refused_before_any_read() {
+        // 101-9b, revue de code P2 (H1) : une pièce seule passe les bornes, avec ou
+        // sans compte ; elle se juge après la décomposition.
+        assert_eq!(check_bounds(GroupFamily::Client, &[1]), None);
+        assert_eq!(check_bounds(GroupFamily::Supplier, &[1]), None);
+        for family in [GroupFamily::Client, GroupFamily::Supplier] {
+            assert_eq!(
+                check_bounds(family, &[]),
+                Some(GroupRefusal::TooFew { count: 0 })
+            );
+        }
         assert_eq!(
-            check_bounds(GroupFamily::Client, &[1]),
-            Some(GroupRefusal::TooFew { count: 1 })
+            check_bounds(GroupFamily::Supplier, &[4, 4]),
+            Some(GroupRefusal::Duplicate {
+                document: GroupedDocument::SupplierInvoice(4)
+            })
         );
         let many: Vec<i64> = (1..=51).collect();
         assert_eq!(
@@ -3168,5 +3228,24 @@ mod tests {
             })
         );
         assert_eq!(check_bounds(GroupFamily::Client, &[1, 2]), None);
+    }
+
+    /// Revue de code P2 (H1) et P3 (M1), décisions de Guy du 2026-12-13 — la facture
+    /// seule : refusée seulement sans écart **et** sans frais, que le compte d'écart
+    /// soit envoyé ou non (la règle ne le lit plus).
+    #[test]
+    fn a_single_invoice_is_refused_only_without_gap_and_fees() {
+        let z = Decimal::ZERO;
+        let five = Decimal::new(500, 2);
+        assert_eq!(
+            single_invoice_refusal(1, z, z),
+            Some(GroupRefusal::TooFew { count: 1 })
+        );
+        // Les frais couvrent l'écart : admise.
+        assert_eq!(single_invoice_refusal(1, z, five), None);
+        // Deux factures : jamais ce refus.
+        assert_eq!(single_invoice_refusal(2, z, z), None);
+        // Un écart non nul sans compte a déjà rendu `DifferenceAccountRequired`.
+        assert_eq!(single_invoice_refusal(1, five, z), None);
     }
 }

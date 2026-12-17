@@ -1545,7 +1545,7 @@ async fn paiement_fournisseur_et_ses_annulations_refuses(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn lots_de_paiement_refuses(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let a = ctx.compte(IBAN_RELEVE, false).await;
+    let a = ctx.compte("CH9300762011623852957", false).await;
     let f = ctx.facture_fournisseur().await;
     let creer = json!({
         "bankAccountId": a,
@@ -1584,7 +1584,7 @@ async fn lots_de_paiement_refuses(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn annuler_un_lot_reste_permis_sur_un_compte_clos(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let a = ctx.compte(IBAN_RELEVE, false).await;
+    let a = ctx.compte("CH9300762011623852957", false).await;
     let f = ctx.facture_fournisseur().await;
     let (s, b) = ctx
         .post(

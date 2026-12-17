@@ -681,7 +681,18 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `i18nMsg` littéral chacun) ; `conforme` **172**, `ecartee` **22**, confirmés par la garde.
 // **251** (fusion de l'Epic 107 dans release/2026-12-18, 2026-12-17) : 249 + 2 (les deux de la 107-2) ;
 // `conforme` **224**, `ecartee` **27**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 251;
+// Story 101-9b : 192 + 2 = 194 (relevé par la garde ; les deux déclarations neuves sont conformes).
+// Story 101-9c (#2050) : 194 + 5 = 199 — `gapNoticeText`, `treatedText`, `amountText` (`proposal-gap.ts`),
+// `accountLabel` et `blockText` (`GapTreatmentPanel.svelte`) ; `conforme` **176**, `ecartee` **23**,
+// relevés par la garde (« expected 199 to be 194 »).
+// Story 101-9c, revue de code P1 (H1) : 199 + 1 = 200 — `amountChangedText` (`group-settlement.ts`),
+// un appel `i18nMsg` littéral ; et les deux `accountLabel` (`GapTreatmentPanel.svelte`,
+// `GroupSettlementModal.svelte`), écartées tant qu'elles portaient le gabarit, délèguent à
+// `accountLabelOf` (L6) et passent conformes : `conforme` **179**, `ecartee` **21**, relevés par la
+// garde (« expected 200 to be 199 », `kesh-gate-logs/s1019c/p1-vert-1.log` et `p1-vert-2.log`).
+// **259** (fusion de l'Epic 101 dans release/2026-12-18, 2026-12-17) : 251 + 8 (les candidates de la branche de l'Epic 101, 192 → 200) ;
+// `conforme` **233**, `ecartee` **26**, à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 259;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1198,7 +1209,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 224 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 233 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 
 vi.mock('$app/environment', () => ({ browser: true }));
@@ -119,6 +120,34 @@ describe('page des lots de virements — compte source (Story 26-2b, D4)', () =>
 		);
 		expect(labels).toContain(`UBS — Personnel — ${compte(1, null).iban}`);
 		expect(labels.some((l) => l.includes('Visa'))).toBe(false);
+	});
+
+	// Story 101-1 (#1843, AC-5) — le fichier désigne la banque par l'IID de l'IBAN : un
+	// compte à IBAN étranger ou à QR-IBAN n'est pas proposé ; un IBAN suisse ou
+	// liechtensteinois ordinaire l'est.
+	it('un compte à IBAN étranger ou à QR-IBAN n’est pas proposé', async () => {
+		const avecIban = (id: number, bankName: string, iban: string): BankAccountSummary => ({
+			...compte(id, null),
+			bankName,
+			iban,
+			isPrimary: false,
+		});
+		listBankAccountsMock.mockResolvedValue([
+			avecIban(1, 'Banque CH', 'CH9300762011623852957'),
+			avecIban(2, 'Banque LI', 'LI21088100002324013AA'),
+			avecIban(3, 'Banque DE', 'DE89370400440532013000'),
+			avecIban(4, 'Banque QR', 'CH4431999123000889012'),
+		]);
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const form = await findByTestId('payment-batch-form');
+		const labels = Array.from(form.querySelectorAll('select option')).map(
+			(o) => o.textContent?.trim() ?? '',
+		);
+		expect(labels.some((l) => l.includes('Banque CH'))).toBe(true);
+		expect(labels.some((l) => l.includes('Banque LI'))).toBe(true);
+		expect(labels.some((l) => l.includes('Banque DE'))).toBe(false);
+		expect(labels.some((l) => l.includes('Banque QR'))).toBe(false);
 	});
 
 	// Story 38-11d (AC-1) — un compte PayPal, même porteur d'un IBAN, n'est pas proposé : le
@@ -375,6 +404,23 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 		expect((await findByTestId('payment-batch-submit') as HTMLButtonElement).disabled).toBe(false);
 	});
 
+	// Story 101-1 (#1843, AC-5) — liste périmée : le serveur refuse le compte (409) ; son
+	// message s'affiche, le formulaire reste modifiable.
+	it('409 PAYMENT_BATCH_ACCOUNT_NOT_SWISS : le message du serveur s’affiche, formulaire modifiable', async () => {
+		createPaymentBatchMock.mockRejectedValueOnce({
+			code: 'PAYMENT_BATCH_ACCOUNT_NOT_SWISS',
+			status: 409,
+			message: 'Ce compte n’a pas d’IBAN suisse ou liechtensteinois',
+		});
+		const { form, findByTestId, queryByTestId } = await remplir();
+		soumettre(form);
+		expect((await findByTestId('payment-batch-form-error')).textContent).toContain(
+			'Ce compte n’a pas d’IBAN suisse ou liechtensteinois',
+		);
+		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+	});
+
 	it('AC7bis — lot créé, relecture en échec : pas figé, résultat affiché', async () => {
 		createPaymentBatchMock.mockResolvedValueOnce(RESULT);
 		const { form, findByTestId, queryByTestId } = await remplir();
@@ -496,5 +542,59 @@ describe('page des lots de virements — factures déjà dans un lot (Story 96-9
 			expect(apres.map((b) => b.disabled)).toEqual([true, false]);
 		});
 		expect(form.querySelector('a')?.getAttribute('href')).toBe('/payment-batches/9');
+	});
+});
+
+// Story 98-8 (#2062) — une ligne de lot s'ouvre au clavier par son lien « Voir ».
+describe('page des lots de virements — la ligne au clavier (98-8, #2062)', () => {
+	const lot = (id: number, fileState: 'downloaded' | 'never' = 'never') => ({
+		id,
+		bankAccountId: 1,
+		status: 'generated',
+		requestedExecutionDate: '2026-03-02',
+		totalAmount: '100.00',
+		createdAt: '2026-03-01T00:00:00',
+		pain001DownloadedAt: null,
+		pain001FileState: fileState,
+		cancelDeclaration: null,
+	});
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+		listPaymentBatchesMock.mockResolvedValue({ items: [lot(12), lot(13, 'downloaded')], total: 2 });
+	});
+
+	it('AC3/AC4 — un lien « Voir le lot #id » par ligne (mutation : lien retiré)', async () => {
+		const { findAllByTestId } = render(Page);
+		const liens = await findAllByTestId('payment-batch-open');
+		expect(liens.map((l) => l.getAttribute('aria-label'))).toEqual(['Voir le lot #12', 'Voir le lot #13']);
+		expect(liens.map((l) => l.getAttribute('href'))).toEqual(['/payment-batches/12', '/payment-batches/13']);
+	});
+
+	it('une ligne portant la marque « fichier téléchargé » garde son lien', async () => {
+		const { findAllByTestId } = render(Page);
+		const lignes = await findAllByTestId('payment-batch-row');
+		expect(lignes[1].textContent).toContain('fichier téléchargé');
+		expect(lignes[1].querySelector('a')?.getAttribute('aria-label')).toBe('Voir le lot #13');
+	});
+
+	it('AC3 — la ligne s’ouvre une fois à la souris ; le lien et son icône n’appellent pas `goto` (mutation : garde `closest` retirée)', async () => {
+		const { findAllByTestId } = render(Page);
+		const lien = (await findAllByTestId('payment-batch-open'))[0];
+		lien.addEventListener('click', (e) => e.preventDefault());
+		await fireEvent.click(lien);
+		await fireEvent.click(lien, { ctrlKey: true });
+		await fireEvent.click(lien.querySelector('svg') as SVGElement);
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.click((await findAllByTestId('payment-batch-row'))[0].querySelector('td') as HTMLElement);
+		expect(vi.mocked(goto).mock.calls).toEqual([['/payment-batches/12']]);
+	});
+
+	it('le lien est dans la dernière colonne, après les cellules de données', async () => {
+		const { findAllByTestId } = render(Page);
+		const cellule = (await findAllByTestId('payment-batch-open'))[0].closest('td') as HTMLElement;
+		expect(cellule.nextElementSibling).toBeNull();
+		expect(cellule.previousElementSibling?.textContent).toContain('100.00');
 	});
 });

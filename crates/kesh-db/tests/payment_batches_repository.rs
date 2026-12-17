@@ -2570,3 +2570,211 @@ async fn la_vue_ignore_un_lot_annule_et_un_lot_d_une_autre_societe(pool: MySqlPo
         .unwrap();
     assert_eq!(lot_ouvert_de(&pool, &ctx, a).await, None, "lot annulé");
 }
+
+// ===========================================================================
+// Story 101-1 (#1843) — le compte débité est suisse ou liechtensteinois,
+// ordinaire ; l'agent du débiteur s'écrit par son IID
+// ===========================================================================
+
+const IBAN_DE: &str = "DE89370400440532013000";
+const IBAN_LI: &str = "LI21088100002324013AA";
+
+/// Pose un IBAN sur le compte source du contexte (forgé en base : la saisie d'un
+/// compte à IBAN étranger reste permise).
+async fn poser_iban(pool: &MySqlPool, ctx: &Ctx, iban: &str) {
+    sqlx::query("UPDATE bank_accounts SET iban = ? WHERE id = ?")
+        .bind(iban)
+        .bind(ctx.bank_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Compte de lignes écrites par une création de lot : lots, lignes, audit.
+async fn ecritures_de_lot(pool: &MySqlPool, ctx: &Ctx) -> (i64, i64, i64) {
+    let lots = batch_count(pool, ctx).await;
+    let lignes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM payment_batch_items")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let audit: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_log WHERE entity_type LIKE 'payment_batch%'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (lots, lignes, audit)
+}
+
+/// Refus à la création sur un IBAN étranger : `PaymentBatchAccountNotSwiss`, rien
+/// d'écrit (ni lot, ni ligne, ni audit), facture non verrouillée.
+#[sqlx::test(migrations = "./test-schema")]
+async fn create_batch_refuse_un_compte_a_iban_etranger(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
+    poser_iban(&pool, &ctx, IBAN_DE).await;
+    let avant = ecritures_de_lot(&pool, &ctx).await;
+
+    let err =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
+            .await
+            .expect_err("un IBAN allemand ne débite pas un pain.001 suisse");
+    assert!(
+        matches!(err, DbError::PaymentBatchAccountNotSwiss { bank_account_id } if bank_account_id == ctx.bank_id),
+        "{err:?}"
+    );
+    assert_eq!(err.error_code(), "PAYMENT_BATCH_ACCOUNT_NOT_SWISS");
+    assert_eq!(ecritures_de_lot(&pool, &ctx).await, avant, "rien d'écrit");
+    let (facture, _) = supplier_invoices::get(&pool, ctx.seeded.company_id, inv)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(facture.status, "open");
+}
+
+/// D2-bis : un QR-IBAN débiteur est refusé sous son propre code, rien d'écrit.
+#[sqlx::test(migrations = "./test-schema")]
+async fn create_batch_refuse_un_compte_a_qr_iban(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
+    poser_iban(&pool, &ctx, QR_IBAN).await;
+    let avant = ecritures_de_lot(&pool, &ctx).await;
+
+    let err =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
+            .await
+            .expect_err("un QR-IBAN n'est pas un compte débité");
+    assert!(
+        matches!(err, DbError::PaymentBatchAccountIsQrIban { bank_account_id } if bank_account_id == ctx.bank_id),
+        "{err:?}"
+    );
+    assert_eq!(err.error_code(), "PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN");
+    assert_eq!(ecritures_de_lot(&pool, &ctx).await, avant, "rien d'écrit");
+}
+
+/// Un compte liechtensteinois ordinaire passe, et son fichier porte son IID.
+#[sqlx::test(migrations = "./test-schema")]
+async fn create_batch_accepte_un_compte_liechtensteinois(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
+    poser_iban(&pool, &ctx, IBAN_LI).await;
+    let batch_id =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .unwrap()
+            .batch
+            .id;
+    let xml = telecharger(&pool, &ctx, batch_id).await;
+    assert!(xml.contains("<Cd>CHBCC</Cd>") && xml.contains("<MmbId>08810</MmbId>"));
+}
+
+/// Un compte suisse ordinaire : le fichier nomme la banque par son IID et ne porte plus
+/// `NOTPROVIDED`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_fichier_d_un_compte_suisse_porte_l_iid(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
+    let batch_id =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .unwrap()
+            .batch
+            .id;
+    let xml = telecharger(&pool, &ctx, batch_id).await;
+    assert!(xml.contains("<Cd>CHBCC</Cd>") && xml.contains("<MmbId>00762</MmbId>"));
+    assert!(!xml.contains("NOTPROVIDED"));
+}
+
+/// D3, cas d'usage normal : un lot créé sur un compte suisse, dont le compte reçoit
+/// ensuite `iban`, **rend son fichier** au premier téléchargement, avec l'ancienne
+/// identification : ni erreur nommée, ni `Invariant`.
+async fn telechargement_apres_changement_d_iban(pool: &MySqlPool, iban: &str) {
+    let ctx = setup(pool).await;
+    let inv = make_invoice(pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(10.00)).await;
+    let batch_id =
+        payment_batches::create_batch(pool, new_batch(&ctx, vec![inv]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .unwrap()
+            .batch
+            .id;
+    poser_iban(pool, &ctx, iban).await;
+    let xml = telecharger(pool, &ctx, batch_id).await;
+    assert!(xml.contains("<Othr><Id>NOTPROVIDED</Id></Othr>"), "{iban}");
+    assert!(!xml.contains("<ClrSysMmbId>"), "{iban}");
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_telechargement_ne_refuse_jamais_un_compte_devenu_etranger(pool: MySqlPool) {
+    telechargement_apres_changement_d_iban(&pool, IBAN_DE).await;
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_telechargement_ne_refuse_jamais_un_compte_devenu_a_qr_iban(pool: MySqlPool) {
+    telechargement_apres_changement_d_iban(&pool, QR_IBAN).await;
+}
+
+/// Un IBAN valide (clé recalculée) de pays `pays` dont le BBAN commence par `bban`.
+fn iban_valide(pays: &str, bban: &str) -> String {
+    let rearrange = format!("{bban}{pays}00");
+    let reste = rearrange
+        .chars()
+        .map(|c| c.to_digit(36).unwrap())
+        .fold(0u64, |acc, v| {
+            if v >= 10 {
+                (acc * 100 + u64::from(v)) % 97
+            } else {
+                (acc * 10 + u64::from(v)) % 97
+            }
+        });
+    format!("{pays}{:02}{bban}", 98 - reste)
+}
+
+/// AC-7 — parité : `debtor_agent_iid` (la fonction du fichier et de `create_batch`) rend
+/// l'IID de `Iban::bank_clearing_number` pour un CH/LI ordinaire ; un QR-IBAN (jugé par
+/// `QrIban::new`, jamais par une plage recopiée) est refusé comme tel ; un IBAN d'un
+/// autre pays est refusé des deux côtés. Jeu d'IBAN **valides** seulement : les bornes
+/// 29999, 30000, 31999 et 32000 ont leur clé recalculée.
+#[test]
+fn l_iid_du_fichier_est_celui_de_iban_bank_clearing_number() {
+    use kesh_core::types::{Iban, QrIban};
+    use kesh_payment::pain001::{PaymentError, debtor_agent_iid};
+
+    let mut jeu: Vec<String> = vec![
+        "CH9300762011623852957".into(), // IID à zéro de tête
+        "CH5604835012345678009".into(),
+        IBAN_LI.into(),
+        QR_IBAN.into(),
+    ];
+    for iid in ["29999", "30000", "31999", "32000", "00001", "08810"] {
+        jeu.push(iban_valide("CH", &format!("{iid}000000000000")));
+    }
+    jeu.push(iban_valide("LI", "3000000000000000A"));
+    for iban in &jeu {
+        let valide = Iban::new(iban).unwrap_or_else(|e| panic!("{iban} : {e:?}"));
+        match QrIban::new(iban) {
+            Ok(_) => assert_eq!(
+                debtor_agent_iid(iban),
+                Err(PaymentError::DebtorIbanIsQrIban),
+                "{iban}"
+            ),
+            Err(_) => assert_eq!(
+                debtor_agent_iid(iban).ok(),
+                valide.bank_clearing_number(),
+                "{iban}"
+            ),
+        }
+    }
+    // Les deux côtés refusent un IBAN d'un autre pays.
+    let de = Iban::new(IBAN_DE).unwrap();
+    assert_eq!(de.bank_clearing_number(), None);
+    assert_eq!(
+        debtor_agent_iid(IBAN_DE),
+        Err(PaymentError::DebtorIbanNotSwiss)
+    );
+}

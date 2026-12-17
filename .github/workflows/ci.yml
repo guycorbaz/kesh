@@ -198,6 +198,12 @@ jobs:
       - name: Install mold linker
         run: sudo apt-get update && sudo apt-get install -y mold
 
+      # Story 101-1 (#1843) — `kesh-payment/tests/pain001_xsd.rs` valide le pain.001 produit
+      # contre le XSD de SIX avec `xmllint` (paquet `libxml2-utils`) ; le test ÉCHOUE si
+      # la commande est absente. Après `apt-get update` de l'étape mold.
+      - name: Install xmllint (libxml2-utils)
+        run: command -v xmllint >/dev/null || sudo apt-get install -y libxml2-utils
+
       # Cache lu par toutes les exécutions, écrit depuis `main` seulement : le cache du
       # dépôt est plafonné à 10 Go (8,2 occupés le 2026-11-15), et chaque PR ou branche
       # d'epic qui écrirait le sien en évincerait d'autres (CLAUDE.md § « Travailler à

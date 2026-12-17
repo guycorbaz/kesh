@@ -14,22 +14,34 @@ Un compte analytique rattache une opération à ce que vous suivez à part~: un 
 
 \begin{keshetapes}
     \item Ouvrez \emph{Administration} → \emph{Comptes analytiques}.
-    \item Cliquez sur \emph{Nouveau compte analytique}.
+    \item Cliquez sur \emph{Nouveau compte analytique}. Un panneau s'ouvre sous le titre, et la liste reste visible dessous. Le curseur est déjà sur le \emph{Code}.
     \item Saisissez le \emph{Code} et le \emph{Nom}.
-    \item Au besoin, remplissez les champs facultatifs.
+    \item Au besoin, remplissez les champs facultatifs, ceux dont le nom porte «~(facultatif)~».
     \item Cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
 \keshscreenshot{comptes-analytiques.png}{L'écran \emph{Comptes analytiques}, avec le formulaire d'un nouveau compte.}
 
-Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne.
+Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne~: le même panneau s'ouvre, rempli.
 
 \keshregles
 
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent cet écran. Le rôle \emph{Consultation} voit l'entrée de menu, mais Kesh le renvoie à l'accueil. % R001
-    \item Le \emph{Code} et le \emph{Nom} sont obligatoires. \emph{Description (optionnel)}, \emph{Compte analytique parent (optionnel)}, \emph{Début} et \emph{Fin} sont facultatifs. % R002
-    \item Le code a 32 caractères au plus, le nom 150. Kesh refuse un texte trop long, sans le couper. Le message dit le maximum, et votre saisie reste à l'écran. % R003
+    \item Le \emph{Code} et le \emph{Nom} sont obligatoires. \emph{Description}, \emph{Compte analytique parent}, \emph{Début} et \emph{Fin} sont facultatifs, et leur nom porte «~(facultatif)~»~: un champ sans cette mention est obligatoire. % R002
+    \item Le code a 32 caractères au plus, le nom 150, et chaque limite est rappelée sous le champ. Les espaces au début et à la fin ne comptent pas. Kesh refuse un texte trop long, sans le couper~: le message s'affiche sous le champ, et votre saisie reste à l'écran. % R003
+    \item Le formulaire est un panneau, sous le titre de l'écran, et la liste reste visible dessous. \emph{Annuler} le ferme sans rien enregistrer, et la saisie est perdue~; un enregistrement réussi le ferme aussi. \emph{Échap}, quand le curseur est dans le panneau, le ferme de même, sans rien enregistrer. Un clic ailleurs dans la page ne le ferme pas. Cliquer sur \emph{Nouveau compte analytique} ou sur \emph{Modifier} pendant qu'un panneau est ouvert le remplace sans confirmation, et la saisie en cours est perdue. Pendant l'envoi, \emph{Annuler} est grisé et \emph{Échap} reste sans effet~; si le serveur ne répond pas dans les 30~secondes, un message le dit et le panneau se libère. % R054
+    \item Quand Kesh refuse l'enregistrement, il signale d'un coup tous les champs à corriger, chacun par son message sous lui, et place le curseur sur le premier. Rien n'est signalé avant que vous cliquiez sur \emph{Enregistrer}. % R055
+    \item Un champ signalé se contrôle de nouveau quand vous le quittez, jamais pendant la frappe~: son message disparaît si la saisie est devenue valide. Un champ qui n'était pas signalé n'est pas contrôlé à sa sortie. % R056
+    \item Au clavier, \emph{Tab} parcourt les champs et \emph{Entrée} enregistre. À l'ouverture du panneau, le curseur est sur le \emph{Code}. Après \emph{Annuler} ou \emph{Échap}, il revient au bouton qui a ouvert le panneau, \emph{Nouveau compte analytique} ou \emph{Modifier}~; après un enregistrement, il va sur \emph{Nouveau compte analytique}. % R057
+    \item \emph{Début} et \emph{Fin} se saisissent et s'affichent à la forme suisse, \texttt{04.12.2026} (jour, mois, année), quelle que soit la langue du navigateur. L'indication «~JJ.MM.AAAA~», en gris dans le champ vide, rappelle cette forme~; elle disparaît dès la première touche. % R058
+    \item Le point, la barre oblique et le tiret séparent le jour, le mois et l'année~: \texttt{4.12.2026}, \texttt{4/12/2026} et \texttt{4-12-2026} sont lus de même, avec le même séparateur deux fois. L'espace, la virgule et un séparateur mêlé (\texttt{4.12/2026}) sont refusés. Les zéros sont facultatifs (\texttt{4.1.2026}). La forme \texttt{2026-12-04}, collée depuis un export, est acceptée. % R062
+    \item L'année s'écrit toujours en entier, sur quatre chiffres, pour éviter les confusions en fin et début d'année~: \texttt{4.12.26} et \texttt{4.12} sont refusés, et Kesh ne devine pas l'année. Son premier chiffre n'est jamais un zéro. Sont aussi refusés un jour ou un mois qui n'existe pas (\texttt{31.04.2026}, \texttt{30.02.2026}, \texttt{29.02.2027}), huit chiffres collés (\texttt{04122026}) et tout texte («~aujourd'hui~»). % R063
+    \item Kesh lit la date quand vous quittez le champ ou que vous appuyez sur \emph{Entrée}, jamais pendant la frappe. Il réécrit alors la date en entier~: \texttt{4.12.2026} devient \texttt{04.12.2026}. Un clic direct sur \emph{Enregistrer} lit aussi la date tapée. % R064
+    \item Un champ vidé veut dire «~pas de date~»~: \emph{Début} et \emph{Fin} sont facultatifs. % R065
+    \item Le champ n'a pas de calendrier~; la date se saisit au clavier. % R066
+    \item Un texte de date illisible qui n'a pas été enregistré est perdu quand le panneau se rouvre (\emph{Nouveau compte analytique}, \emph{Modifier}, ou après \emph{Annuler})~: le champ montre alors la date enregistrée. % R067
+    \item Les autres écrans gardent pour l'instant le champ de date de leur navigateur~: la forme affichée y dépend de la langue du navigateur. % R068
     \item \emph{Début} et \emph{Fin} bornent la vue cumulée des rapports (\S\ref{sec:analytique-rapports}). Ils n'empêchent pas d'imputer une opération d'une autre date.
     \item Le journal d'audit garde la création, la modification, l'archivage et la réactivation d'un compte (\S\ref{sec:tracabilite}). % R007
     \item Le bouton \emph{Nouveau compte analytique}, marqué d'un «~+~», est à droite du titre de l'écran, sur la même ligne. % R052
@@ -37,9 +49,12 @@ Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne.
 \end{itemize}
 
 \begin{keshrefus}
-    un code vide ou un nom vide, par «~Le code du compte analytique est requis.~» ou «~Le nom du compte analytique est requis.~» & le compte ne se reconnaîtrait pas dans les listes & saisissez le champ que nomme le message \\ % R004
-    un code déjà pris, même par un compte archivé, par «~Ressource déjà existante~» & un code désigne un seul compte & choisissez un autre code~; majuscules et accents ne comptent pas~: «~Été~» et «~ete~» sont le même code \\ % R005
-    un \emph{Début} après la \emph{Fin}, par «~La date de début est postérieure à la date de fin.~» & aucune opération ne tiendrait entre les deux dates & corrigez l'une des deux dates \\ % R006
+    un code vide ou un nom vide, par «~Le code du compte analytique est requis.~» ou «~Le nom du compte analytique est requis.~», sous le champ concerné & le compte ne se reconnaîtrait pas dans les listes & saisissez le champ que nomme le message \\ % R004
+    un code déjà pris, même par un compte archivé, par «~Ressource déjà existante~», sous \emph{Code} & un code désigne un seul compte & choisissez un autre code~; majuscules et accents ne comptent pas~: «~Été~» et «~ete~» sont le même code \\ % R005
+    un \emph{Début} après la \emph{Fin}, par «~La date de début est postérieure à la date de fin.~», sous \emph{Fin}~; ce message ne vient qu'une fois les deux dates lisibles & aucune opération ne tiendrait entre les deux dates & corrigez l'une des deux dates \\ % R006
+    un texte illisible dans \emph{Début} ou \emph{Fin}, par «~Saisissez une date au format 04.12.2026.~», sous le champ, le curseur se plaçant sur le premier champ fautif & Kesh ne devine pas une date~: année sur deux chiffres, année absente, jour inexistant, huit chiffres collés & retapez la date à la forme \texttt{04.12.2026}~; le message disparaît quand vous quittez le champ corrigé \\ % R069
+    un code de plus de 32 caractères ou un nom de plus de 150, par «~Le code du compte analytique dépasse 32 caractères.~» ou «~Le nom du compte analytique dépasse 150 caractères.~», sous le champ concerné & les listes et les rapports ne montrent que des textes de cette longueur & raccourcissez le texte, qui reste à l'écran \\ % R059
+    toute autre erreur, comme une coupure du réseau, une erreur du serveur ou un compte modifié entre-temps par quelqu'un d'autre, par un message en tête du panneau & le compte n'a pas été enregistré & lisez le message~: le panneau reste ouvert avec votre saisie~; après une coupure ou une erreur du serveur, vous pouvez réessayer, mais pour un compte modifié entre-temps par quelqu'un d'autre, rechargez d'abord la page, puis refaites la modification \\ % R060
 \end{keshrefus}
 
 %%── 2 ──
@@ -53,7 +68,7 @@ Un sous-compte analytique détaille un compte analytique. Pour un immeuble, il s
 
 \begin{keshetapes}
     \item Créez un compte analytique, ou cliquez sur \emph{Modifier} à la ligne d'un compte existant.
-    \item Choisissez un compte dans \emph{Compte analytique parent (optionnel)}.
+    \item Choisissez un compte dans \emph{Compte analytique parent}.
     \item Cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
@@ -67,9 +82,9 @@ Pour en refaire un compte de premier niveau, choisissez «~— Aucun (compte ana
 \end{itemize}
 
 \begin{keshrefus}
-    un parent archivé, par «~Le compte analytique parent est archivé — désarchivez-le d'abord.~» & le sous-compte ne se verrait plus dans la liste & désarchivez le parent, ou choisissez-en un autre \\ % R009
-    un sous-compte comme parent, par «~Un sous-compte analytique ne peut pas être parent (hiérarchie limitée à 2 niveaux).~» & il y aurait un troisième niveau & choisissez un compte de premier niveau \\
-    un parent pour un compte qui a des sous-comptes, même archivés, par un message qui finit par «~il ne peut pas devenir lui-même sous-compte analytique.~» & il y aurait un troisième niveau & donnez d'abord un autre parent à ses sous-comptes, ou faites-en des comptes de premier niveau \\ % R010
+    un parent archivé, par «~Le compte analytique parent est archivé — désarchivez-le d'abord.~», sous \emph{Compte analytique parent} & le sous-compte ne se verrait plus dans la liste & désarchivez le parent, ou choisissez-en un autre \\ % R009
+    un sous-compte comme parent, par «~Un sous-compte analytique ne peut pas être parent (hiérarchie limitée à 2 niveaux).~», sous \emph{Compte analytique parent} & il y aurait un troisième niveau & choisissez un compte de premier niveau \\ % R061
+    un parent pour un compte qui a des sous-comptes, même archivés, par un message qui finit par «~il ne peut pas devenir lui-même sous-compte analytique.~», sous \emph{Compte analytique parent} & il y aurait un troisième niveau & donnez d'abord un autre parent à ses sous-comptes, ou faites-en des comptes de premier niveau \\ % R010
 \end{keshrefus}
 
 %%── 3 ──
@@ -200,7 +215,7 @@ Une facture client déjà validée peut changer de compte analytique, même pay�
 
 \begin{keshrefus}
     de changer une période close pour un \emph{Comptable} ou une clé API, même celle d'un \emph{Administrateur}, par un message qui commence par «~Seul un Administrateur connecté à l'interface web~» & les rapports d'une période close changeraient & demandez le changement à un \emph{Administrateur} \\
-    une facture réglée avec d'autres, par «~Cette facture est réglée avec d'autres par un même virement : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement groupé.~» & l'écriture du règlement porte aussi la banque et les autres factures & annulez le rapprochement (\S\ref{sec:annuler-rapprochement}), puis changez le compte \\ % R031
+    une facture réglée par un règlement groupé (avec d'autres factures, ou seule avec un écart), par «~Cette facture est réglée par un règlement groupé : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement.~» & l'écriture du règlement porte aussi la banque, l'écart éventuel et les autres factures & annulez le rapprochement (\S\ref{sec:annuler-rapprochement}), puis changez le compte \\ % R031
     une facture modifiée entre-temps, par «~Conflit de version — la ressource a été modifiée~» & le changement écraserait celui d'une autre personne & rechargez la page, puis recommencez \\
 \end{keshrefus}
 
