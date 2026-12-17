@@ -1,6 +1,6 @@
 # Story 105-1 : Liste des factures — le dialogue « Supprimer » n'affiche plus l'ancien refus à la réouverture (#2107)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-16 (`bmad-create-story`, Sonnet 5.5). Worktree `/home/gcorbaz/devel/kesh-e105`, branche d'epic `epic/105-deploiement-motifs-101` (tête `8b1740936`). Issue **#2107** (`bug`, P2, milestone v0.27.0). Fichier d'epic : `_bmad-output/planning-artifacts/epic-105-deploiement-motifs-101.md`. Sans migration, sans changement d'API, sans clé i18n : frontend seulement. Tout le code cité est lu à cette tête.*
 
@@ -90,6 +90,7 @@ Aucune migration, aucun changement d'API, aucune clé i18n. Release `c`.
 - 2026-12-16 — Validation P2 (Sonnet) : 0/0/0/5, LOW de texte corrigés par l'orchestrateur (Échap asserté en AC3, `Client 2` lu dans le dialogue, « rouvr » du manuel situés, ciblage de ligne et captures en T4/T5, avis pouvant viser la facture précédente, l. 611), vérifiés par grep. **Validation terminée** : P1 Opus 0/0/2/8, P2 Sonnet 0/0/0/5 ; aucun reclassement. Statut ready-for-dev.
 - 2026-12-16 — Développement (Sonnet 5.5) : T0 à T6 faits, statut `review`. Gate complet et E2E complet laissés à l'orchestrateur.
 - 2026-12-16 — Revue de code P1 (Opus) : 0/0/0/2, LOW de texte corrigés par l'orchestrateur (commentaire d'`onOpenChange` : phrase « deleteTarget stale » retirée ; `avant-apres.html` ne prétend plus à une capture d'avant), vérifiés par grep. **Revue terminée** ; gate complet sur le serveur d'exécution à suivre.
+- 2026-12-17 — **Gate complet sur idefix** (run `20261217-062633`, tête `bed3a032c`) : gate-ci 7786 passés, 0 échoué ; E2E 778 passés, 25 sautés, 7 échecs, exactement ceux de la KF-029 (#97). **Status : done.**
 
 ## Dev Agent Record
 
