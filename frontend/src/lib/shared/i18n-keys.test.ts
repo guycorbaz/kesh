@@ -1828,7 +1828,18 @@ const ATTENDU = {
 	// l'import bancaire (+4) avec un second `common-loading` (+1), des Paramètres (+2), moins `settings-no-company`
 	// retirée (−1) : +8.
 	// Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5492 + (4452 − 4425) = **5519**, à confirmer par la garde.
-	sitesTotal: 5519,
+	// Story 106-5 (#1369) : **4327 → 4334** (+7 : les six clés `projects-conflict-*` de `settings/projects/+page.svelte`
+	// — `will-replace`, `merged`, `already-saved`, `reload-failed`, `reloaded`, `parent-missing` — et un second site
+	// d'appel de `projects-parent-none`, le libellé de l'option vide du parent pour l'avis), relevé par la garde
+	// (`expected 4334 to be 4327`). À recompter depuis la source à la fusion avec la 106-4 et l'Epic 101.
+	// Fusion de la 106-5 dans l'Epic 106 (2026-12-16), qui porte la 106-4 (+2, 4327 → 4329) : 4327 + 2 + 7 = **4336**.
+	// Story 106-1 (#2049) : + 13 (le bandeau des numéros de client à corriger : 3 ; sa page de liste : 10), recomptés par la garde : 4327 + 13 = **4340**.
+	// Fusion de la 106-1 dans l'Epic 106 (2026-12-16), qui porte les 106-4 et 106-5 : 4336 + 13 = **4349**.
+	// Story 106-6 (#950) : **4336 → 4337** (+1 : `statusMessage` d'`api-client.ts` porte deux appels littéraux,
+	// `error-unprocessable` et `error-server-status`, au lieu d'un), relevé par la garde (`expected 4337 to be 4336`).
+	// Fusion de la 106-6 dans l'Epic 106 (2026-12-17), qui porte les 106-1, 106-2, 106-4 et 106-5 : 4349 + 1 = **4350**, à confirmer par la garde.
+	// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5519 + (4350 − 4326) = **5543**, confirmé par la garde.
+	sitesTotal: 5543,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

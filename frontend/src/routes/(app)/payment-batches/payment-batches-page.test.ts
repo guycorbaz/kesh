@@ -10,6 +10,7 @@ import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accoun
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/payment-batches') } }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	// Story 96-9 (#1879) : le repli s'interpole (`{ $batch }`), comme le vrai `i18nMsg`.
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
@@ -421,6 +422,18 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
 	});
 
+	it('AC7 (106-6) — un 422 en clair : message affiché, saisie gardée, formulaire modifiable', async () => {
+		const texte = 'Une valeur saisie est refusée (test)';
+		createPaymentBatchMock.mockRejectedValueOnce({ code: 'UNKNOWN_ERROR', status: 422, message: texte });
+		const { form, date, findByTestId } = await remplir();
+		soumettre(form);
+		const err = await findByTestId('payment-batch-form-error');
+		expect(err.textContent).toContain(texte);
+		expect(err.textContent).not.toContain('Erreur serveur (422)');
+		expect(date.value).toBe('2026-06-30');
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+	});
+
 	it('AC7bis — lot créé, relecture en échec : pas figé, résultat affiché', async () => {
 		createPaymentBatchMock.mockResolvedValueOnce(RESULT);
 		const { form, findByTestId, queryByTestId } = await remplir();
@@ -583,6 +596,9 @@ describe('page des lots de virements — la ligne au clavier (98-8, #2062)', () 
 		const { findAllByTestId } = render(Page);
 		const lien = (await findAllByTestId('payment-batch-open'))[0];
 		lien.addEventListener('click', (e) => e.preventDefault());
+		// Fusion de l'Epic 106 dans release/2026-12-18 : la lecture du montage écrit l'adresse de la
+		// page (`goto` en `replaceState`, 106-4) ; seuls les clics qui suivent sont jugés.
+		vi.mocked(goto).mockClear();
 		await fireEvent.click(lien);
 		await fireEvent.click(lien, { ctrlKey: true });
 		await fireEvent.click(lien.querySelector('svg') as SVGElement);
@@ -596,5 +612,78 @@ describe('page des lots de virements — la ligne au clavier (98-8, #2062)', () 
 		const cellule = (await findAllByTestId('payment-batch-open'))[0].closest('td') as HTMLElement;
 		expect(cellule.nextElementSibling).toBeNull();
 		expect(cellule.previousElementSibling?.textContent).toContain('100.00');
+	});
+});
+
+describe('page des lots de virements — date d’exécution bornée (Story 106-6, #950)', () => {
+	pinClock();
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+	});
+
+	it('AC7 — le champ porte min, max et required', async () => {
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const champ = await findByTestId('payment-batch-execution-date');
+		expect(champ.tagName).toBe('INPUT');
+		expect(champ.getAttribute('type')).toBe('date');
+		expect(champ.getAttribute('min')).toBe('1000-01-01');
+		expect(champ.getAttribute('max')).toBe('9999-12-31');
+		expect(champ.hasAttribute('required')).toBe(true);
+	});
+
+	// Revue P1 (M-1) : les attributs ne prouvent rien si le formulaire porte `novalidate`. On
+	// clique donc le vrai bouton d'envoi, avec un lot qui partirait sans cela (compte et facture
+	// choisis) : seule la validation native du navigateur retient l'envoi. Sonde positive d'abord.
+	it('M-1 — une date vide ou hors bornes est retenue par le navigateur, aucun envoi', async () => {
+		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
+		listSupplierInvoicesMock.mockResolvedValue({
+			items: [
+				{
+					id: 2,
+					contactId: 1,
+					contactName: 'Fournisseur 2',
+					supplierInvoiceNumber: 'FF-2',
+					status: 'open' as const,
+					invoiceDate: '2026-05-10',
+					dueDate: null,
+					totalAmount: '100.00',
+					openPaymentBatchId: null,
+				},
+			],
+			total: 1,
+		});
+		createPaymentBatchMock.mockReset();
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		const { findByTestId, findAllByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const form = (await findByTestId('payment-batch-form')) as HTMLFormElement;
+		const box = (await findAllByTestId('payment-batch-invoice-checkbox'))[0];
+		await fireEvent.click(box);
+		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {
+			target: { value: '1' },
+		});
+		const date = (await findByTestId('payment-batch-execution-date')) as HTMLInputElement;
+		const envoyer = () => (container.ownerDocument.querySelector('[data-testid="payment-batch-submit"]') as HTMLButtonElement).click();
+
+		await fireEvent.input(date, { target: { value: '' } });
+		expect(date.validity.valid).toBe(false);
+		envoyer();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(createPaymentBatchMock).not.toHaveBeenCalled();
+
+		await fireEvent.input(date, { target: { value: '0026-01-01' } });
+		expect(date.validity.rangeUnderflow).toBe(true);
+		envoyer();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(createPaymentBatchMock).not.toHaveBeenCalled();
+
+		// Sonde positive : une date valide part, le même clic.
+		await fireEvent.input(date, { target: { value: '2026-06-30' } });
+		envoyer();
+		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(1));
 	});
 });

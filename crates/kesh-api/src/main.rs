@@ -240,29 +240,30 @@ async fn main() {
     }
     tracing::info!("Migrations appliquées");
 
-    // 4-bis. Backfill Rust du parc (Story 22-1, D6) — idempotent, une requête
-    // quand tout est rempli. En cas de collision canonique entre numéros de
-    // client, LE BOOT REFUSE : c'est la forme concrète du « la migration
-    // refuse » de D5, la migration elle-même étant du DDL pur. Le rapport
-    // d'erreur nomme chaque fiche en collision — c'est lui, l'outil de
-    // réparation.
-    match pool.acquire().await {
-        Ok(mut conn) => {
-            match kesh_db::backfill::backfill_client_number_canonical(&mut conn).await {
-                Ok(0) => {}
-                Ok(n) => {
-                    tracing::info!("Backfill client_number_canonical : {n} ligne(s) remplie(s)")
-                }
-                Err(e) => {
-                    tracing::error!(
-                        "Backfill client_number_canonical refusé (refus du boot, cf. Story 22-1 D5/D6) :\n{e}"
-                    );
-                    std::process::exit(1);
-                }
+    // 4-bis. Réconciliation des canoniques des numéros de client (Story 22-1,
+    // D6 ; Story 106-1, #2049). Idempotente : une lecture quand tout est
+    // rempli. Kesh **démarre** malgré des fiches fautives (collision entre
+    // actifs, forme normalisée trop longue) : les fiches saines sont
+    // réconciliées, les fautives restent telles quelles, nommées par un
+    // avertissement (et par le bandeau de l'Administrateur). Seule une panne de
+    // base arrête le démarrage.
+    match kesh_api::demarrage::remplir_numeros_client(&pool).await {
+        Ok(rapport) => {
+            if rapport.written() > 0 {
+                tracing::info!(
+                    "Backfill client_number_canonical : {} ligne(s) remplie(s)",
+                    rapport.written()
+                );
+            }
+            if !rapport.est_vide() {
+                tracing::warn!(
+                    "Numéros de client à corriger (Kesh démarre ; fiches fautives laissées telles quelles) :\n{}",
+                    rapport.rapport()
+                );
             }
         }
         Err(e) => {
-            tracing::error!("Backfill client_number_canonical : connexion impossible : {e}");
+            tracing::error!("{e}");
             std::process::exit(1);
         }
     }

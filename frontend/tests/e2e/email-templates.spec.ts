@@ -293,4 +293,36 @@ test.describe('Modèles d\'e-mail — section Admin', () => {
 			await disposeContextSafe(ctx);
 		}
 	});
+	// #2090 — sur un niveau qui reprend le Générique personnalisé, « Restaurer le défaut »
+	// est grisé et l'écran dit pourquoi ; un texte propre le réactive.
+	test('Niveau hérité : Restaurer grisé avec sa mention, actif une fois le texte propre enregistré (#2090)', async ({
+		page,
+	}) => {
+		await login(page);
+		const ctx = await authedApiContext(page);
+		const reminderFr = '/api/v1/admin/email-templates/invoice_reminder/FR';
+		const body = '{salutation}, montant dû {totalDue} (facture {invoiceNumber}). {companyName}';
+		try {
+			const generic = await ctx.put(`${reminderFr}?level=0`, {
+				data: { subject: 'Générique E2E {invoiceNumber}', body },
+			});
+			expect(generic.ok(), `Générique non posé: ${generic.status()}`).toBeTruthy();
+
+			await page.goto('/settings/email-templates');
+			await page.getByTestId('email-template-type-invoice_reminder').click();
+			await page.getByTestId('email-template-level-1').click();
+			await expect(page.getByTestId('email-template-restore-button')).toBeDisabled();
+			await expect(page.getByTestId('email-template-inherited-note')).toBeVisible();
+
+			await page.getByTestId('email-template-subject').fill('Rappel 1 propre E2E {invoiceNumber}');
+			await page.getByTestId('email-template-save-button').click();
+			await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
+			await expect(page.getByTestId('email-template-restore-button')).toBeEnabled();
+			await expect(page.getByTestId('email-template-inherited-note')).toHaveCount(0);
+		} finally {
+			await ctx.delete(`${reminderFr}?level=1`);
+			await ctx.delete(`${reminderFr}?level=0`);
+			await disposeContextSafe(ctx);
+		}
+	});
 });

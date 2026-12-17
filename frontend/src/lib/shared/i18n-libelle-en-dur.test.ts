@@ -692,7 +692,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // garde (« expected 200 to be 199 », `kesh-gate-logs/s1019c/p1-vert-1.log` et `p1-vert-2.log`).
 // **259** (fusion de l'Epic 101 dans release/2026-12-18, 2026-12-17) : 251 + 8 (les candidates de la branche de l'Epic 101, 192 → 200) ;
 // `conforme` **233**, `ecartee` **26**, à confirmer par la garde.
-const CANDIDATES_ATTENDUES = 259;
+// **193** (Story 106-5, #1369) : 192 + 1 (`projectConflictDisplay` de `features/projects/project-conflict.ts`, nom en
+// `*Display`, qui ne rend aucun littéral : les libellés lui viennent de l'écran) ; `conforme` **171**, `ecartee` **22**,
+// relevés par la garde (« expected 193 to be 192 »). À recompter à la fusion avec la 106-4 et l'Epic 101.
+// **260** (fusion de l'Epic 106 dans release/2026-12-18, 2026-12-17) : 259 + 1 (la candidate de la 106-5) ;
+// `conforme` **234**, `ecartee` **26**, confirmés par la garde.
+const CANDIDATES_ATTENDUES = 260;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1209,7 +1214,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 233 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 234 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

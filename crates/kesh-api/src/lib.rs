@@ -19,6 +19,7 @@ pub mod auth;
 pub mod auto_backup;
 pub mod config;
 pub mod dates_recues;
+pub mod demarrage;
 pub mod document_storage;
 pub mod errors;
 pub mod exchange_rates;
@@ -326,7 +327,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 71 (84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 72 (106-1, numéros de client à corriger, unie par la fusion de l'Epic 106 : +1 ; 71 après la 84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -449,6 +450,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/admin/backup-schedule/run",
             post(routes::backup_schedule::run_backup_now),
+        )
+        // Story 106-1 (#2049) : les fiches de client à corriger (bandeau de
+        // l'Administrateur), relues à chaque appel.
+        .route(
+            "/api/v1/admin/client-number-issues",
+            get(routes::client_number_issues::get_client_number_issues),
         )
         .route(
             "/api/v1/admin/backups",

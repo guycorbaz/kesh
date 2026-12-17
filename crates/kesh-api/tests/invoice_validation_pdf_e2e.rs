@@ -579,3 +579,78 @@ async fn le_controle_ne_masque_ni_le_409_ni_le_404(pool: MySqlPool) {
     let body: serde_json::Value = resp.json().await.unwrap();
     assert_ne!(body["error"]["code"], "INVOICE_LINES_DO_NOT_FIT_PDF");
 }
+
+/// Une ligne chiffrée de désignation donnée.
+fn chiffree_designee(designation: &str) -> NewInvoiceLine {
+    NewInvoiceLine {
+        description: designation.into(),
+        ..chiffree(dec!(100.00), dec!(0))
+    }
+}
+
+/// **106-2 (#1363, AC-6)** — la désignation d'une ligne chiffrée se compte en lignes imprimées :
+/// 44 tiennent (la validation passe, le PDF se rend), 45 sont refusées
+/// (`400 INVOICE_LINES_DO_NOT_FIT_PDF`, rien d'écrit) ; 35 mots de 27 `@` séparés par une espace,
+/// **sans aucun saut de ligne**, en font 70 et sont refusés aussi ; 1000 caractères de texte
+/// ordinaire tiennent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_designation_se_compte_en_lignes_imprimees(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ids = seed(&pool).await;
+    let company_id = ids.1;
+    let token = login(&app).await;
+
+    let a_44 = brouillon(
+        &pool,
+        ids,
+        vec![chiffree_designee(&format!(
+            "Début{}Fin",
+            "\n".repeat(PLACE - 1)
+        ))],
+    )
+    .await;
+    acceptee(&app, &token, &pool, a_44, "désignation de 44 lignes").await;
+
+    let a_45 = brouillon(
+        &pool,
+        ids,
+        vec![chiffree_designee(&format!(
+            "Début{}Fin",
+            "\n".repeat(PLACE)
+        ))],
+    )
+    .await;
+    assert_eq!(
+        refusee(
+            &app,
+            &token,
+            &pool,
+            company_id,
+            a_45,
+            "désignation de 45 lignes"
+        )
+        .await,
+        (1, PLACE + 1, PLACE)
+    );
+
+    // Des mots très larges, aucun saut de ligne : 70 lignes imprimées.
+    let larges = vec!["@".repeat(27); 35].join(" ");
+    let id = brouillon(&pool, ids, vec![chiffree_designee(&larges)]).await;
+    let avant = etat(&pool, id).await;
+    let resp = valider(&app, &token, id).await;
+    assert_eq!(resp.status(), 400);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "INVOICE_LINES_DO_NOT_FIT_PDF");
+    assert_eq!(
+        body["error"]["details"],
+        serde_json::json!({ "line": 1, "rowsNeeded": 70, "rowsAvailable": PLACE })
+    );
+    assert_eq!(etat(&pool, id).await, avant);
+    assert_eq!(avant.0, "draft");
+
+    // 1000 caractères de texte ordinaire : une vingtaine de lignes, la validation passe.
+    let mille = "Entretien annuel de la chaudière ".repeat(30);
+    assert!(mille.chars().count() <= 1000);
+    let id = brouillon(&pool, ids, vec![chiffree_designee(&mille)]).await;
+    acceptee(&app, &token, &pool, id, "désignation de 1000 caractères").await;
+}

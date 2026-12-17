@@ -153,7 +153,8 @@ describe('lots de paiement — erreur de chargement (105-4, #2130)', () => {
 		expect(listBatchesMock).toHaveBeenCalledTimes(2);
 		expect(listInvoicesMock).toHaveBeenCalledTimes(2);
 		expect(listBanksMock).toHaveBeenCalledTimes(2);
-		expect(listBatchesMock).toHaveBeenLastCalledWith({ limit: 100 });
+		// 106-4 (fusion dans release/2026-12-18) : la liste se lit par pages de 50, à la page affichée.
+		expect(listBatchesMock).toHaveBeenLastCalledWith({ limit: 50, offset: 0 });
 		expect(listInvoicesMock).toHaveBeenLastCalledWith({ limit: 200, offset: 0, status: ['open'] });
 		expect(tid('payment-batches-load-error')).toBeNull();
 		expect(tid('payment-batches-table')).not.toBeNull();

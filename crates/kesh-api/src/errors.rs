@@ -502,7 +502,7 @@ pub enum AppError {
 
     /// fix-1374 (#1374, D9 à D11) — refus **au rendu** (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`)
     /// du seul cas que la pagination ne sait pas traiter : une ligne plus haute qu'une page
-    /// entière (un commentaire fait surtout de lignes vides). Une ligne ne se coupe jamais
+    /// entière (un commentaire fait surtout de lignes vides, ou une désignation). Une ligne ne se coupe jamais
     /// entre deux pages. La phrase est **neutre** (ni numéro, ni extrait, ni mention facture
     /// ou avoir : elle sert la facture, le rappel et l'avoir) ; `details { line, rowsNeeded,
     /// rowsAvailable }` porte le diagnostic.

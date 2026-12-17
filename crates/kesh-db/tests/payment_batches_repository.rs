@@ -2778,3 +2778,96 @@ fn l_iid_du_fichier_est_celui_de_iban_bank_clearing_number() {
         Err(PaymentError::DebtorIbanNotSwiss)
     );
 }
+
+/// Story 106-4 (#906, AC8) — `list` pagine et trie de façon stable : à `created_at` égal,
+/// l'`id` départage (ordre total), si bien que deux pages ne se chevauchent pas ; le total et
+/// les lots ne comptent que la société demandée. Test de fixation : aucun code de production
+/// n'a changé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn list_pagine_avec_un_ordre_total_et_borne_a_la_societe(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let mut ids: Vec<i64> = Vec::new();
+    for i in 0..7 {
+        let inv = make_invoice(
+            &pool,
+            &ctx,
+            Some(IBAN_A),
+            None,
+            Some(&format!("R{i}")),
+            dec!(10.00),
+        )
+        .await;
+        let outcome = payment_batches::create_batch(
+            &pool,
+            new_batch(&ctx, vec![inv]),
+            ctx.seeded.admin_user_id,
+        )
+        .await
+        .unwrap();
+        ids.push(outcome.batch.expect("lot créé").batch.id);
+    }
+    // Égalité forcée : seul l'`id` ordonne.
+    sqlx::query(
+        "UPDATE payment_batches SET created_at = '2026-01-01 00:00:00.000' WHERE company_id = ?",
+    )
+    .bind(ctx.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Un lot d'une autre société (insertion directe : `seed_accounting_company` ne se rappelle pas).
+    let autre: i64 = sqlx::query(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre SA', 'Rue 1\n1000 Lausanne', 'Independant', 'FR', 'FR')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let autre_banque: i64 =
+        sqlx::query("INSERT INTO bank_accounts (company_id, bank_name, iban) VALUES (?, 'Autre banque', 'CH5604835012345678009')")
+            .bind(autre)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id() as i64;
+    let lot_autre: i64 = sqlx::query(
+        "INSERT INTO payment_batches (company_id, bank_account_id, requested_execution_date, \
+         msg_id, payment_info_id, created_at) VALUES (?, ?, '2026-07-01', 'KESH-AUTRE', 'PMT-AUTRE', '2026-01-01 00:00:00.000')",
+    )
+    .bind(autre)
+    .bind(autre_banque)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+
+    let mut attendu: Vec<i64> = ids.clone();
+    attendu.sort_unstable_by(|a, b| b.cmp(a));
+    let page = |limit: i64, offset: i64| {
+        let pool = pool.clone();
+        let company = ctx.seeded.company_id;
+        async move {
+            let (items, total) = payment_batches::list(&pool, company, limit, offset)
+                .await
+                .unwrap();
+            (items.iter().map(|b| b.id).collect::<Vec<i64>>(), total)
+        }
+    };
+
+    let (p0, total) = page(3, 0).await;
+    assert_eq!(total, 7, "le total ne compte que la société demandée");
+    assert_eq!(p0, attendu[0..3], "les 3 plus récents, l'id départage");
+    let (p1, total) = page(3, 3).await;
+    assert_eq!(total, 7);
+    assert_eq!(p1, attendu[3..6], "les 3 suivants, sans doublon");
+    let (p2, _) = page(3, 6).await;
+    assert_eq!(p2, attendu[6..7], "un seul lot en dernière page");
+    let (p3, total) = page(3, 9).await;
+    assert!(p3.is_empty(), "au-delà du total : liste vide");
+    assert_eq!(total, 7);
+    assert!(
+        !p0.iter().chain(&p1).chain(&p2).any(|id| *id == lot_autre),
+        "un lot d'une autre société n'entre pas"
+    );
+}

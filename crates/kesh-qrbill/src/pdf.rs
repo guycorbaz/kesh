@@ -509,10 +509,10 @@ type DessinDeLaSection<'a> = dyn Fn(&PdfLayerReference) -> Result<(), QrBillErro
 /// la story (D1) : en-tête, colonnes, lignes, bloc de fin, séparateur, section.
 ///
 /// **Lignes de la pièce** (Story 49-1b, #1242) : une ligne chiffrée
-/// ([`LinePdfKind::Priced`]) se dessine dans ses cinq colonnes, sa description, **au-delà de
-/// 45 caractères, réduite à 44 suivis de « … »** (`truncate_display`) — inchangé depuis la 0.19.0 : la
-/// lever changerait le PDF de factures déjà émises et d'avoirs jamais figés (D8, #1363). Un
-/// commentaire ([`LinePdfKind::Comment`]), et jusqu'à la Story 49-3 un titre de section
+/// ([`LinePdfKind::Priced`]) se dessine dans ses cinq colonnes ; sa désignation **s'imprime
+/// entière**, coupée à 87 mm entre deux mots sur autant de rangées qu'il faut
+/// ([`lignes_de_designation`], 106-2, #1363), et la quantité, le prix, la TVA et le total se
+/// posent sur la première rangée. Un commentaire ([`LinePdfKind::Comment`]), et jusqu'à la Story 49-3 un titre de section
 /// ([`LinePdfKind::Heading`]), se dessine sur toute la largeur, sans colonne chiffrée, **coupé**
 /// en lignes de texte sans rien tronquer ([`lignes_de_commentaire`]) : c'est un texte libre,
 /// qui n'a pas de colonne à respecter. Chaque ligne de texte prend le pas d'une ligne (5 mm).
@@ -987,14 +987,25 @@ fn dessiner_ligne(
                 return Ok(ty);
             }
         }
+        // 106-2 (#1363, D2, D3) : la désignation est un bloc de `n` rangées ; quantité, prix,
+        // TVA et total se posent à l'ordonnée de la **première** (`ty_montants`), les rangées
+        // suivantes ne portent que la désignation. Une désignation sans rien d'imprimable
+        // garde sa rangée de montants.
+        let ty_montants = ty;
         garder_la_rangee(ty, plancher)?;
-        layer.use_text(
-            truncate_display(&line.description, 45),
-            9.0,
-            Mm(col_desc),
-            Mm(ty),
-            helv,
-        );
+        let rangees = lignes_de_designation(&line.description);
+        for (i, texte) in rangees.iter().enumerate() {
+            if i > 0 {
+                ty -= LIGNE_PAS;
+                garder_la_rangee(ty, plancher)?;
+            }
+            // Une rangée vide intérieure consomme son pas sans rien dessiner.
+            if !texte.is_empty() {
+                layer.use_text(texte, 9.0, Mm(col_desc), Mm(ty), helv);
+            }
+        }
+        let ty_suivante = ty - LIGNE_PAS;
+        ty = ty_montants;
         layer.use_text(format_ch(line.quantity, 2), 9.0, Mm(col_qty), Mm(ty), helv);
         layer.use_text(
             format_ch(line.unit_price, 2),
@@ -1017,7 +1028,7 @@ fn dessiner_ligne(
             Mm(ty),
             helv,
         );
-        ty -= LIGNE_PAS;
+        ty = ty_suivante;
     }
     Ok(ty)
 }
@@ -1232,13 +1243,14 @@ fn plan_des_pages(inv: &InvoicePdfData, avec_section: bool) -> Result<Vec<PagePl
     )
 }
 
-/// Le nombre de lignes qu'une ligne de la pièce **imprime** : une pour une ligne chiffrée (sa
-/// désignation tient sur une ligne, réduite par `truncate_display`) ; pour un commentaire ou un
-/// titre, autant que [`lignes_de_commentaire`] en rend — la fonction même dont le dessin
-/// parcourt le résultat —, **zéro** pour une description sans rien d'imprimable.
+/// Le nombre de lignes qu'une ligne de la pièce **imprime** : pour une ligne chiffrée, autant
+/// que [`lignes_de_designation`] en rend, **au moins une** (la rangée de ses montants, même
+/// pour une désignation sans rien d'imprimable) ; pour un commentaire ou un titre, autant que
+/// [`lignes_de_commentaire`] en rend, **zéro** pour une description sans rien d'imprimable.
+/// Dans les deux cas, la fonction même dont le dessin parcourt le résultat.
 fn lignes_imprimees(line: &InvoiceLinePdf) -> usize {
     match line.kind {
-        LinePdfKind::Priced => 1,
+        LinePdfKind::Priced => lignes_de_designation(&line.description).len().max(1),
         LinePdfKind::Comment | LinePdfKind::Heading => {
             lignes_de_commentaire(&line.description).len()
         }
@@ -2284,18 +2296,25 @@ fn texte_de_commentaire(description: &str) -> String {
 }
 
 /// Les lignes de texte d'un commentaire (ou d'un titre de section, D1), telles qu'elles
-/// s'impriment (Story 49-1b, D5) : le texte de [`texte_de_commentaire`], découpé en
-/// paragraphes sur `\n`, chacun coupé à [`COMMENTAIRE_LARGEUR`] par [`couper_ligne_a`] à
-/// [`COMMENTAIRE_TAILLE`]. Un paragraphe vide **intérieur** donne une ligne vide (l'aération
-/// voulue) ; les lignes vides **en tête et en fin** sont retirées (revue P1, E-4 et L2 : une
-/// fin faite de blancs ne consomme aucun pas, et ne fait pas refuser une pièce au seuil de
-/// capacité) ; une description sans rien d'imprimable ne donne **aucune** ligne. Rien n'est
-/// tronqué : un mot plus large que la ligne se coupe au dernier caractère qui tient.
+/// s'impriment (Story 49-1b, D5) : [`lignes_de_texte`] à [`COMMENTAIRE_LARGEUR`].
 fn lignes_de_commentaire(description: &str) -> Vec<String> {
+    lignes_de_texte(description, COMMENTAIRE_LARGEUR)
+}
+
+/// Les lignes d'un texte libre, coupé à `largeur` mm à [`COMMENTAIRE_TAILLE`] (106-2, #1363,
+/// D1 : extraite de [`lignes_de_commentaire`] pour que la désignation d'une ligne chiffrée
+/// prenne **la même coupe**, sans la réécrire) : le texte de [`texte_de_commentaire`], découpé
+/// en paragraphes sur `\n`, chacun coupé par [`couper_ligne_a`]. Un paragraphe vide
+/// **intérieur** donne une ligne vide (l'aération voulue) ; les lignes vides **en tête et en
+/// fin** sont retirées (revue P1, E-4 et L2 : une fin faite de blancs ne consomme aucun pas, et
+/// ne fait pas refuser une pièce au seuil de capacité) ; un texte sans rien d'imprimable ne
+/// donne **aucune** ligne. Rien n'est tronqué : un mot plus large que la ligne se coupe au
+/// dernier caractère qui tient.
+fn lignes_de_texte(description: &str, largeur: f32) -> Vec<String> {
     let mut lignes: Vec<String> = texte_de_commentaire(description)
         .split('\n')
         .flat_map(|paragraphe| {
-            let lignes = couper_ligne_a(paragraphe, COMMENTAIRE_LARGEUR, COMMENTAIRE_TAILLE);
+            let lignes = couper_ligne_a(paragraphe, largeur, COMMENTAIRE_TAILLE);
             if lignes.is_empty() {
                 vec![String::new()]
             } else {
@@ -2314,9 +2333,26 @@ fn lignes_de_commentaire(description: &str) -> Vec<String> {
     lignes
 }
 
-/// La première ligne **imprimée** d'une description de commentaire — celle que
-/// [`lignes_de_commentaire`] rend en tête, donc celle du PDF —, ou `None` si la description ne
-/// porte rien d'imprimable (fix-1374, L2). Le message de validation s'y lit : une seule
+/// Largeur de la désignation d'une ligne chiffrée, en mm (106-2, #1363) : de [`COL_DESC`] à
+/// [`COL_QTY`], moins 3 mm d'écart avec la quantité. Mesurée par `largeur_mm` à 9 pt, non plus
+/// en nombre de caractères.
+const DESIGNATION_LARGEUR: f32 = COL_QTY - COL_DESC - 3.0;
+
+/// Les rangées de la désignation d'une ligne chiffrée, telles qu'elles s'impriment (106-2,
+/// #1363, D1) : le texte de [`lignes_de_texte`] à [`DESIGNATION_LARGEUR`] — la **même coupe**
+/// que celle du commentaire, avec la même normalisation (espaces réduites, lettres hors police
+/// repliées sur leur base, caractères sans glyphe retirés). Rien n'est tronqué : un mot plus
+/// large que la rangée se coupe au dernier caractère qui tient. **Aucune rangée** pour une
+/// désignation sans rien d'imprimable ; la ligne chiffrée garde alors sa rangée de montants
+/// (D2, `max(1, n)` de [`lignes_imprimees`]).
+fn lignes_de_designation(description: &str) -> Vec<String> {
+    lignes_de_texte(description, DESIGNATION_LARGEUR)
+}
+
+/// La première ligne d'une description **coupée à la largeur du commentaire** — celle que
+/// [`lignes_de_commentaire`] rend en tête —, ou `None` si la description ne porte rien
+/// d'imprimable (fix-1374, L2). C'est la ligne imprimée d'un commentaire ; pour une désignation
+/// (87 mm), elle peut différer de la première rangée imprimée (angle mort assumé, 106-2). Le message de validation s'y lit : une seule
 /// définition de ce qu'une ligne imprime, sans la réécrire côté API.
 #[must_use]
 pub fn premiere_ligne_imprimee(description: &str) -> Option<String> {
@@ -7294,6 +7330,99 @@ mod tests {
             .collect()
     }
 
+    /// **106-2 (#1363, D1 à D5, D2)** — `lignes_de_designation` : la désignation d'une ligne
+    /// chiffrée se coupe à 87 mm entre deux mots, rien ne se perd, une désignation sans rien
+    /// d'imprimable ne donne aucune ligne (le plan en compte une, `max(1, n)`).
+    #[test]
+    fn la_designation_se_coupe_en_largeur() {
+        let largeur = |t: &str| largeur_mm(t, 9.0, false);
+        // 44, 45 caractères ordinaires : une seule rangée, telle quelle (identité, D5).
+        for d in ["x".repeat(44), "x".repeat(45), "Déplacement".to_string()] {
+            assert_eq!(lignes_de_designation(&d), std::slice::from_ref(&d));
+        }
+        // 46 caractères qui tiennent encore dans 87 mm : une rangée (la coupe est en mm).
+        assert_eq!(lignes_de_designation(&"x".repeat(46)).len(), 1);
+        // 80 et 200 caractères de mots ordinaires : plusieurs rangées, aucune au-delà de 87 mm,
+        // rangées jointes = désignation.
+        for n in [80_usize, 200] {
+            let mut d = String::new();
+            while d.chars().count() < n {
+                d.push_str("Entretien annuel ");
+            }
+            let d = d.trim_end().to_string();
+            let lignes = lignes_de_designation(&d);
+            assert!(lignes.len() >= 2, "{n} : {lignes:?}");
+            assert!(lignes.iter().all(|l| largeur(l) <= DESIGNATION_LARGEUR));
+            assert_eq!(lignes.join(" "), d);
+        }
+        assert_eq!(lignes_de_designation(&"x".repeat(200)).len(), 4);
+        // Frontière : 54 `x` (85,7 mm) tiennent, 55 (87,3 mm) se coupent.
+        assert_eq!(lignes_de_designation(&"x".repeat(54)).len(), 1);
+        assert_eq!(lignes_de_designation(&"x".repeat(55)).len(), 2);
+        // Capitales : la coupe se fait en largeur, non en nombre de caractères.
+        let w = lignes_de_designation(&"W".repeat(40));
+        assert!(w.len() >= 2 && w.iter().all(|l| largeur(l) <= DESIGNATION_LARGEUR));
+        // Mot de 120 caractères : coupé, rien de perdu.
+        let mot = "abcdefghij".repeat(12);
+        let l = lignes_de_designation(&mot);
+        assert!(l.len() >= 2);
+        assert_eq!(l.concat(), mot);
+        // Rien d'imprimable : aucune rangée de texte.
+        for rien in ["", "   ", "\u{200B}", "\n\n", "汉字"] {
+            assert!(lignes_de_designation(rien).is_empty(), "{rien:?}");
+        }
+        // Mille caractères : rangées bornées, rien de perdu.
+        let mille = "alpha beta gamma delta ".repeat(44);
+        let l = lignes_de_designation(&mille);
+        assert!(l.len() <= 20, "{}", l.len());
+        assert_eq!(l.join(" "), mille.trim_end());
+    }
+
+    /// **106-2 (D5)** — ce que la normalisation change d'une désignation, même courte :
+    /// espaces multiples, de tête et de fin, tabulation, U+00A0 (espace coupable), U+00AD
+    /// (retiré), lettre hors police (lettre de base). Cible de M9.
+    #[test]
+    fn la_designation_prend_la_normalisation_du_commentaire() {
+        assert_eq!(lignes_de_designation("un  deux"), ["un deux"]);
+        assert_eq!(lignes_de_designation("  un deux  "), ["un deux"]);
+        assert_eq!(lignes_de_designation("un\tdeux"), ["un deux"]);
+        assert_eq!(lignes_de_designation("un\u{a0}deux"), ["un deux"]);
+        assert_eq!(lignes_de_designation("un\u{ad}deux"), ["undeux"]);
+        assert_eq!(lignes_de_designation("Čaj"), ["Caj"]);
+    }
+
+    /// **106-2 (AC-6)** — le seuil se compte en rangées imprimées, sans saut de ligne aussi :
+    /// 44 tient, 45 non ; 35 mots de 27 `@` font 70 rangées ; 1000 `@` d'un tenant en font 39 et
+    /// tiennent ; 1000 `W` en font 35.
+    #[test]
+    fn le_seuil_de_la_designation_se_compte_en_rangees() {
+        let rangees = |d: &str| lignes_imprimees(&chiffree(d, dec!(1)));
+        assert_eq!(rangees(&format!("x{}x", "\n".repeat(43))), 44);
+        assert_eq!(rangees(&format!("x{}x", "\n".repeat(44))), 45);
+        assert_eq!(rangees(&vec!["@".repeat(27); 35].join(" ")), 70);
+        assert_eq!(rangees(&"@".repeat(1000)), 39);
+        assert_eq!(rangees(&"W".repeat(1000)), 35);
+        // Sans rien d'imprimable : la ligne chiffrée garde sa rangée de montants (max(1, n)).
+        assert_eq!(rangees("\u{200B}"), 1);
+        assert_eq!(rangees("45 sauts\n"), 1);
+        assert_eq!(rangees(&"\n".repeat(45)), 1);
+        for d in ["x".repeat(200), "Mot ".repeat(60)] {
+            assert_eq!(rangees(&d), lignes_de_designation(&d).len());
+        }
+        let refus = |d: &str| controler_les_lignes(&[chiffree(d, dec!(1))]);
+        assert!(refus(&format!("x{}x", "\n".repeat(43))).is_ok());
+        assert_eq!(
+            refus(&format!("x{}x", "\n".repeat(44))),
+            Err(LigneHorsPage {
+                ligne: 1,
+                besoin: 45,
+                place: 44
+            })
+        );
+        assert!(refus(&vec!["@".repeat(27); 35].join(" ")).is_err());
+        assert!(refus(&"@".repeat(1000)).is_ok());
+    }
+
     /// **T2 (Story 49-4a, AC3)**, successeur fix-1374 (#1374, AC-13) — `controler_les_lignes`
     /// rend `Ok` **si et seulement si** le rendu réel de la facture
     /// (`generate_qr_bill_pdf_with_date`) rend `Ok` ; quand il refuse, le rendu refuse en
@@ -7318,7 +7447,8 @@ mod tests {
             assert_eq!(lignes_imprimees(&commentaire(vide)), 0, "{vide:?}");
         }
         assert_eq!(lignes_imprimees(&commentaire("un\ndeux\ntrois")), 3);
-        assert_eq!(lignes_imprimees(&chiffree(&"x".repeat(200), dec!(1))), 1);
+        // 106-2 : 200 `x` sans espace se coupent en 4 rangées de 87 mm au plus (54 `x` tiennent).
+        assert_eq!(lignes_imprimees(&chiffree(&"x".repeat(200), dec!(1))), 4);
 
         let t1 = [dec!(8.10)];
         let t2 = [dec!(8.10), dec!(2.60)];

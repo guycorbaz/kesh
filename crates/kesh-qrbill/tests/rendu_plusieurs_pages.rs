@@ -663,3 +663,327 @@ fn famille_de_pieces_planchers_tenus() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------
+// 106-2 (#1363) — la désignation d'une ligne chiffrée se coupe sur plusieurs rangées au lieu
+// d'être tronquée à 44 caractères. Largeur de la désignation : 87 mm (9 pt).
+// ---------------------------------------------------------------------------------------
+
+/// Largeur maximale d'une rangée de désignation, en mm (`COL_QTY - COL_DESC - 3`).
+const DESIGNATION_LARGEUR: f32 = 87.0;
+
+/// Des mots ordinaires, sur `n` caractères au moins (coupés au mot entier).
+fn mots(n: usize) -> String {
+    let base = [
+        "Entretien",
+        "annuel",
+        "de",
+        "la",
+        "chaudière",
+        "et",
+        "des",
+        "radiateurs",
+        "du",
+        "bâtiment",
+        "principal",
+        "avec",
+        "contrôle",
+    ];
+    let mut texte = String::new();
+    let mut i = 0;
+    while texte.chars().count() < n {
+        if !texte.is_empty() {
+            texte.push(' ');
+        }
+        texte.push_str(base[i % base.len()]);
+        i += 1;
+    }
+    texte
+}
+
+/// Les rangées de désignation d'une page d'une facture d'une seule page : textes à `COL_DESC`
+/// entre l'en-tête de colonnes (« Description ») et le total, de haut en bas.
+fn rangees_de_designation(page: &[Texte]) -> Vec<(f32, String)> {
+    let haut = page
+        .iter()
+        .find(|(x, _, t)| proche(*x, COL_DESC) && t == "Description")
+        .expect("en-tête de colonne")
+        .1;
+    let bas = page
+        .iter()
+        .find(|(x, _, t)| proche(*x, COL_UNIT) && t == "Total (incl. VAT)")
+        .expect("total")
+        .1;
+    let mut rangees: Vec<(f32, String)> = page
+        .iter()
+        .filter(|(x, y, _)| proche(*x, COL_DESC) && *y < haut - 0.01 && *y > bas + 0.01)
+        .map(|(_, y, t)| (*y, t.clone()))
+        .collect();
+    rangees.sort_by(|a, b| b.0.total_cmp(&a.0));
+    rangees
+}
+
+/// Facture d'une ligne chiffrée de désignation donnée, rendue.
+fn rendu_d_une_designation(description: &str) -> Vec<u8> {
+    let (data, inv) = facture(vec![ligne(description, dec!(10), Decimal::ZERO)]);
+    rendre(&data, &inv)
+}
+
+/// AC-1 — une désignation de 80 et de 200 caractères s'imprime **entière**, coupée entre deux
+/// mots, chaque rangée d'au plus 87 mm ; aucun « … » ; rangées jointes, elle redonne la
+/// désignation.
+#[test]
+fn designation_de_80_et_200_caracteres_entiere() {
+    for (n, minimum) in [(80, 2), (200, 4)] {
+        let description = mots(n);
+        let pdf = rendu_d_une_designation(&description);
+        let pages = textes_par_page(&pdf);
+        assert_eq!(pages.len(), 1);
+        let rangees = rangees_de_designation(&pages[0]);
+        assert!(
+            rangees.len() >= minimum,
+            "{n} caractères : {} rangées",
+            rangees.len()
+        );
+        for (_, t) in &rangees {
+            assert!(
+                kesh_qrbill::largeur_mm(t, 9.0, false) <= DESIGNATION_LARGEUR,
+                "rangée trop large : {t:?}"
+            );
+            assert!(!t.contains('…'), "{t:?}");
+        }
+        let jointes: Vec<&str> = rangees.iter().map(|(_, t)| t.as_str()).collect();
+        assert_eq!(jointes.join(" "), description);
+    }
+}
+
+/// AC-3 — un mot de 120 caractères se coupe au dernier caractère qui tient, sans rien perdre.
+#[test]
+fn mot_de_120_caracteres_coupe() {
+    let mot = "abcdefghij".repeat(12);
+    let pdf = rendu_d_une_designation(&mot);
+    let rangees = rangees_de_designation(&textes_par_page(&pdf)[0]);
+    assert!(rangees.len() >= 2);
+    for (_, t) in &rangees {
+        assert!(kesh_qrbill::largeur_mm(t, 9.0, false) <= DESIGNATION_LARGEUR);
+    }
+    let concat: String = rangees.iter().map(|(_, t)| t.as_str()).collect();
+    assert_eq!(concat, mot);
+}
+
+/// AC-4 — quantité, prix, TVA et total à l'ordonnée de la **première** rangée ; les rangées
+/// suivantes n'ont aucun montant ; la ligne suivante commence `n` pas plus bas.
+#[test]
+fn montants_sur_la_premiere_rangee() {
+    let description = mots(200);
+    let (data, inv) = facture(vec![
+        ligne(&description, dec!(10), dec!(8.10)),
+        ligne("Suivante", dec!(20), dec!(8.10)),
+    ]);
+    let pdf = rendre(&data, &inv);
+    let page = &textes_par_page(&pdf)[0];
+    let premiere = page
+        .iter()
+        .find(|(x, _, t)| proche(*x, COL_DESC) && t.starts_with("Entretien"))
+        .expect("première rangée")
+        .1;
+    for (x, v) in [
+        (COL_QTY, "1.00"),
+        (COL_UNIT, "10.00"),
+        (COL_VAT, "8.10%"),
+        (COL_TOT, "10.00"),
+    ] {
+        assert_eq!(a(page, x, premiere).as_deref(), Some(v), "colonne {x}");
+    }
+    let suivante = page
+        .iter()
+        .find(|(x, _, t)| proche(*x, COL_DESC) && t == "Suivante")
+        .expect("ligne suivante")
+        .1;
+    // Rangées de la désignation : celles à COL_DESC entre la première et « Suivante ».
+    let n = page
+        .iter()
+        .filter(|(x, y, _)| proche(*x, COL_DESC) && *y <= premiere + 0.01 && *y > suivante + 0.01)
+        .count();
+    assert!(n >= 4, "{n} rangées");
+    assert!(proche(premiere - suivante, 5.0 * n as f32));
+    // Aucun montant entre la première rangée et la ligne suivante.
+    for (x, y, t) in page {
+        if [COL_QTY, COL_UNIT, COL_VAT, COL_TOT]
+            .iter()
+            .any(|c| proche(*x, *c))
+            && *y < premiere - 0.01
+            && *y > suivante + 0.01
+        {
+            panic!("montant « {t} » sur une rangée de suite, à ({x}, {y})");
+        }
+    }
+    assert_eq!(a(page, COL_TOT, suivante).as_deref(), Some("20.00"));
+}
+
+/// AC-5 — une désignation de plusieurs rangées qui ne tient plus au pied de la page 1 passe
+/// **entière** en page 2 : « À reporter » en bas de la page 1, « Report » en haut de la 2,
+/// aucun texte sous le plancher.
+#[test]
+fn designation_insecable_au_pied_de_la_page() {
+    let mut lignes = prestations(24, Decimal::ZERO); // la ligne suivante part à 39 mm
+    let longue = mots(450); // une dizaine de rangées : ne tient pas sous 39 mm
+    lignes.push(ligne(&longue, dec!(5), Decimal::ZERO));
+    lignes.extend(prestations(2, Decimal::ZERO));
+    let (data, inv) = facture(lignes);
+    let pdf = rendre(&data, &inv);
+    let pages = textes_par_page(&pdf);
+    assert!(pages.len() >= 2);
+    let premiere_mot = longue.split(' ').next().unwrap();
+    assert!(
+        !pages[0]
+            .iter()
+            .any(|(x, _, t)| proche(*x, COL_DESC) && t.starts_with(premiere_mot)),
+        "la désignation ne commence pas en page 1"
+    );
+    assert!(contient(&pages[0], "Carried forward"));
+    assert!(contient(&pages[1], "Brought forward"));
+    // Toutes les rangées de la désignation sont sur la page 2, à pas de 5 mm.
+    let debut = pages[1]
+        .iter()
+        .find(|(x, _, t)| proche(*x, COL_DESC) && t.starts_with(premiere_mot))
+        .expect("début de la désignation en page 2");
+    let rangees: Vec<&Texte> = pages[1]
+        .iter()
+        .filter(|(x, y, _)| proche(*x, COL_DESC) && *y <= debut.1 + 0.01 && *y > debut.1 - 60.0)
+        .collect();
+    let mut ys: Vec<f32> = rangees.iter().map(|(_, y, _)| *y).collect();
+    ys.sort_by(|a, b| b.total_cmp(a));
+    let jointes: String = {
+        let mut v: Vec<&Texte> = rangees.clone();
+        v.sort_by(|a, b| b.1.total_cmp(&a.1));
+        v.iter()
+            .take_while(|(_, _, t)| !t.starts_with("Prestation"))
+            .map(|(_, _, t)| t.as_str())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(jointes, longue);
+    verifier_les_numeros(&pdf);
+    verifier_les_planchers(&pdf, true);
+}
+
+/// 106-2 (revue P1, L-1) — un bloc d'**une rangée de plus** que la place restante au pied de la
+/// page 1 (24 prestations ; ordre de grandeur, non recalculé : la prochaine rangée part vers 39 mm,
+/// le plancher vers 27 mm, trois rangées tiennent, la quatrième non) passe **entier** en page 2 ;
+/// le test ne dépend pas de ces valeurs, il le vérifie par le dessin. Un plan qui sous-compte
+/// d'une rangée (mutation M6) dessinerait la quatrième sous le plancher : seul
+/// `verifier_les_planchers` le voit, car les tests de décompte ne regardent pas le dessin.
+#[test]
+fn designation_d_une_rangee_de_trop_ne_passe_pas_sous_le_plancher() {
+    let mut lignes = prestations(24, Decimal::ZERO);
+    lignes.push(ligne("Bloc\n\n\nFin", dec!(5), Decimal::ZERO)); // 4 rangées
+    lignes.extend(prestations(2, Decimal::ZERO));
+    let (data, inv) = facture(lignes);
+    let pdf = rendre(&data, &inv);
+    let pages = textes_par_page(&pdf);
+    assert!(pages.len() >= 2);
+    assert!(
+        !pages[0]
+            .iter()
+            .any(|(x, _, t)| proche(*x, COL_DESC) && t == "Bloc"),
+        "le bloc de quatre rangées ne commence pas en page 1"
+    );
+    assert!(
+        pages[1]
+            .iter()
+            .any(|(x, _, t)| proche(*x, COL_DESC) && t == "Bloc"),
+        "le bloc est entier en page 2"
+    );
+    verifier_les_planchers(&pdf, true);
+}
+
+/// AC-6 — le seuil se compte en rangées imprimées : 44 tient, 45 est refusée (au rendu :
+/// `LigneHorsPage`).
+#[test]
+fn seuil_de_44_et_45_rangees() {
+    let a_44 = format!("x{}x", "\n".repeat(43));
+    let a_45 = format!("x{}x", "\n".repeat(44));
+    let (data, inv) = facture(vec![ligne(&a_44, dec!(10), Decimal::ZERO)]);
+    let pdf = rendre(&data, &inv);
+    verifier_les_planchers(&pdf, true);
+    assert!(nombre_de_pages(&pdf) >= 2);
+    for refusee in [a_45, vec!["@".repeat(27); 35].join(" ")] {
+        let (data, inv) = facture(vec![ligne(&refusee, dec!(10), Decimal::ZERO)]);
+        let r = generate_qr_bill_pdf_with_date(&data, &inv, &QrBillI18n::default(), date_figee());
+        assert!(
+            matches!(
+                r,
+                Err(kesh_qrbill::QrBillError::LigneHorsPage {
+                    ligne: 1,
+                    place: 44,
+                    ..
+                })
+            ),
+            "{:?}",
+            r.err()
+        );
+    }
+    // Des mots très larges d'un seul tenant (1000 `W`, 1000 `@`) tiennent.
+    for large in ["W".repeat(1000), "@".repeat(1000)] {
+        let (data, inv) = facture(vec![ligne(&large, dec!(10), Decimal::ZERO)]);
+        let pdf = rendre(&data, &inv);
+        verifier_les_planchers(&pdf, true);
+    }
+}
+
+/// AC-8 — une désignation sans rien d'imprimable compte une rangée : ses montants s'impriment.
+#[test]
+fn designation_sans_rien_d_imprimable() {
+    let (data, inv) = facture(vec![ligne("\u{200B}", dec!(10), Decimal::ZERO)]);
+    let pdf = rendre(&data, &inv);
+    let page = &textes_par_page(&pdf)[0];
+    assert!(
+        page.iter()
+            .any(|(x, _, t)| proche(*x, COL_TOT) && t == "10.00"),
+        "{:?}",
+        textes(page)
+    );
+}
+
+/// AC-7 — l'avoir imprime lui aussi la désignation entière, montants sur la première rangée.
+#[test]
+fn avoir_imprime_la_designation_entiere() {
+    let description = mots(200);
+    let (_, mut inv) = facture(vec![ligne(&description, dec!(10), Decimal::ZERO)]);
+    inv.payment_terms = None;
+    inv.origin_reference = Some("F-1374-0099".into());
+    let pdf = rendre_avoir(&inv);
+    let pages = textes_par_page(&pdf);
+    let rangees: Vec<String> = pages[0]
+        .iter()
+        .filter(|(x, y, _)| proche(*x, COL_DESC) && *y < 167.0 && *y > 100.0)
+        .map(|(_, _, t)| t.clone())
+        .collect();
+    assert_eq!(rangees.join(" "), description);
+    assert!(!rangees.iter().any(|t| t.contains('…')));
+    verifier_les_planchers(&pdf, false);
+}
+
+/// AC-7 — le rappel imprime la désignation entière, le bloc de rappel sous la dernière rangée.
+#[test]
+fn rappel_imprime_la_designation_entiere() {
+    let description = mots(200);
+    let (mut data, mut inv) = facture(vec![ligne(&description, dec!(10), Decimal::ZERO)]);
+    inv.reminder = Some(ReminderPdf {
+        amount_settled: dec!(2.00),
+        amount_due: inv.total - dec!(2.00),
+        fees: dec!(5.00),
+    });
+    data.amount = Some(inv.total + dec!(3.00));
+    let pdf = rendre(&data, &inv);
+    let pages = textes_par_page(&pdf);
+    let rangees: Vec<String> = pages[0]
+        .iter()
+        .filter(|(x, y, _)| proche(*x, COL_DESC) && *y < 167.0 && *y > 100.0)
+        .filter(|(_, _, t)| !t.starts_with("Payment terms"))
+        .map(|(_, _, t)| t.clone())
+        .collect();
+    assert!(rangees.join(" ").starts_with(&description), "{:?}", rangees);
+    verifier_les_planchers(&pdf, true);
+}

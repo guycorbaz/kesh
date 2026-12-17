@@ -338,13 +338,17 @@ const PREFIXES = [
  * Story 105-4 (#2130, #2131) : **536 → 540**, relevé par la garde (`expected 540 to be 536`) —
  * `payment-batches-load-error`, `payment-batches-retry`, `imported-supplier-invoices-load-error` et
  * `imported-supplier-invoices-retry` (les deux autres préfixes de la story ne sont pas relevés).
+ *
+ * Story 106-4 (#906) : **531 → 533**, relevé par la garde (`expected 533 to be 531`) —
+ * `payment-batches-count-one` et `payment-batches-count-other`.
  */
 // Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
 // Story tva4b-6 (AC-21, 2026-12-13) : **534**, relevé par la garde (« expected 534 to be 533 ») —
 // `open-items-document-vat-return` (`open-items-labels.ts`), la pièce d'une ligne du compte de décompte.
 // Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 534 + (536 − 531) = **539**, à confirmer par la garde.
 // Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 539 + (540 − 536) = **543**, à confirmer par la garde.
-const CLES_RELEVEES = 543;
+// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 543 + (533 − 531) = **545**, confirmé par la garde.
+const CLES_RELEVEES = 545;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
