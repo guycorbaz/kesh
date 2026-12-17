@@ -24,6 +24,22 @@ const EXEMPTES = ['lib/components/ui/notice/notice.svelte', 'routes/design-syste
 const EMPLOIS: Record<string, number> = {
 	'routes/(app)/invoices/+page.svelte': 1,
 	'routes/(app)/supplier-invoices/+page.svelte': 1,
+	'routes/(app)/contacts/+page.svelte': 1,
+	'routes/(app)/products/+page.svelte': 1,
+	'routes/(app)/users/+page.svelte': 1,
+	'routes/(app)/journal-entries/+page.svelte': 1,
+	'routes/(app)/accounts/+page.svelte': 1,
+	'routes/(app)/accounts/groups/+page.svelte': 1,
+	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
+	'routes/(app)/invoices/due-dates/+page.svelte': 1,
+	'routes/(app)/invoices/reminders/+page.svelte': 1,
+	'routes/(app)/credit-notes/+page.svelte': 1,
+	'routes/(app)/payment-batches/+page.svelte': 1,
+	'routes/(app)/supplier-invoices/import/+page.svelte': 1,
+	// Story 105-5 (#2125, #2128, #2126) : l'import a deux avis (comptes, imports précédents).
+	'routes/(app)/reconciliation/+page.svelte': 1,
+	'routes/(app)/bank-import/+page.svelte': 2,
+	'routes/(app)/settings/+page.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {

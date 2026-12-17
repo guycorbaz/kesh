@@ -1814,7 +1814,21 @@ const ATTENDU = {
 	// et `supplier-invoices-load-error` (repli de `errorMessageOf`), `invoice-list-retry` et `supplier-invoices-retry` (+4).
 	// Fusion de la 101-2 (#1986, `invoice-edit-forbidden` retirée, −2 sites) dans l'Epic 101 : **4427 → 4425**.
 	// Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5393 + (4425 − 4326) = **5492**, à confirmer par la garde.
-	sitesTotal: 5492,
+	// Story 105-2 (#2122, #2123, #2121) : **4425 → 4429**, relevé par la garde (`expected 4429 to be 4425`) —
+	// six sites neufs (message et bouton des contacts, des produits, des utilisateurs), moins les deux appels
+	// `error-unexpected` retirés de `loadContacts` et `loadProducts` (+6 −2 = +4).
+	// Story 105-3 (#2119, #2120, #2127, #2124) : **4429 → 4434**, relevé par la garde (`expected 4434 to be 4429`) —
+	// huit sites neufs (message et bouton des écritures, du plan, des groupes, des exercices), moins les trois appels
+	// `error-unexpected` retirés de `loadAccounts` (plan, groupes) et de `loadFiscalYears` (+8 −3 = +5).
+	// Story 105-4 (#2117, #2118, #2129, #2130, #2131) : **4429 → 4439**, relevé par la garde (`expected 4439 to be 4429`) —
+	// dix sites neufs (message et bouton de l'échéancier, des rappels, des avoirs, des lots de paiement, des documents à traiter).
+	// Fusion de la 105-4 dans l'Epic 105 (2026-12-17), qui porte la 105-3 : 4429 + 5 (105-3) + 10 (105-4) = **4444**, à confirmer par la garde.
+	// Story 105-5 (#2125, #2128, #2126) : **4444 → 4452**, relevé par la garde (`expected 4452 to be 4444`) —
+	// message et bouton de la réconciliation (+2), de l'avis des comptes et de celui des imports précédents de
+	// l'import bancaire (+4) avec un second `common-loading` (+1), des Paramètres (+2), moins `settings-no-company`
+	// retirée (−1) : +8.
+	// Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5492 + (4452 − 4425) = **5519**, à confirmer par la garde.
+	sitesTotal: 5519,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

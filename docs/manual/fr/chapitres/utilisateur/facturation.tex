@@ -65,7 +65,7 @@ Rien à faire~: chaque geste change l'état.
     \item Quand vous supprimez la seule facture de la dernière page, la liste revient à la page d'avant au lieu de rester vide. % R465
     \item Le bouton \emph{Nouvelle facture}, avec un «~+~», est à droite du titre, sur la même ligne. % R466
     \item Sans facture à montrer, que des filtres soient posés ou non, la liste le dit dans un cadre à bord pointillé~: « Aucune facture. » % R467
-    \item Si la liste n'a pas pu être chargée (coupure du réseau, erreur du serveur), Kesh affiche un avis d'erreur à la place de la liste, avec le bouton \emph{Réessayer}~; « Aucune facture. » n'apparaît que pour une liste réellement vide. % R1703
+    \item Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1703
     \item La recherche de la liste lit le nom du client, le numéro de facture et les conditions de paiement. Dans le nom du client, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~; dans le numéro et les conditions de paiement, le texte est cherché tel quel~: un «~\%~» retrouve donc «~2~\%~escompte~». Le nom retrouve aussi les factures dont le client contient l'un des mots du terme. % R1532
     \item Les filtres \emph{Depuis} et \emph{Jusqu'à} se saisissent et s'affichent à la forme suisse, \texttt{04.12.2026}, quelle que soit la langue du navigateur~; l'adresse de la page garde les dates sous la forme \texttt{2026-12-04}. Le point, la barre oblique et le tiret sont acceptés (\texttt{4.12.2026}, \texttt{4/12/2026}, \texttt{4-12-2026}, le même séparateur deux fois~; l'espace, la virgule et un séparateur mêlé comme \texttt{4.12/2026} sont refusés), les zéros sont facultatifs, et l'année s'écrit toujours en entier, sur quatre chiffres~: \texttt{4.12.26} et \texttt{4.12} sont refusés. Son premier chiffre n'est jamais un zéro. Sont aussi refusés un jour inexistant (\texttt{31.04.2026}), huit chiffres collés ou du texte. La forme \texttt{2026-12-04} est acceptée. % R475
     \item Kesh lit la date quand vous quittez le champ ou que vous appuyez sur \emph{Entrée}, jamais pendant la frappe, et la réécrit en entier (\texttt{4.12.2026} devient \texttt{04.12.2026}). Un champ vidé retire le filtre. Le champ n'a pas de calendrier~; la date se saisit au clavier. L'indication «~JJ.MM.AAAA~», en gris dans le champ vide, disparaît dès la première touche. % R476
@@ -805,6 +805,7 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
     \item \emph{Régler} ouvre le dialogue de règlement, pré-rempli au reste dû, modifiable pour un acompte. % R262
     \item Une facture aux rappels suspendus reste dans l'échéancier. % R264
     \item La même recherche que celle de la liste des factures s'applique à l'échéancier, à ses totaux du haut et à son export CSV. % R1533
+    \item Les totaux du haut ne s'affichent qu'une fois la liste lue~: ils sont absents à l'ouverture jusqu'à la première lecture, et quand elle n'a pas pu être chargée (\S\ref{sec:liste-non-chargee})~; ils restent à l'écran pendant une simple relecture. Après un règlement d'issue inconnue ou refusé pour conflit dont la relecture échoue, l'avis du règlement et l'avis de liste s'affichent ensemble. % R1741
 \end{itemize}
 
 %%── 25 ──
@@ -1004,7 +1005,8 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Modifier les frais, comme changer de niveau, régénère l'objet et le texte, sauf si vous les avez retouchés~: ils restent tels quels. Un changement de niveau les régénère toujours. La QR-facture suit toujours les frais. % R428
     \item Si vous changez les frais après avoir retouché l'objet ou le texte, la fenêtre avertit que «~les montants écrits dans votre texte ne correspondent plus aux frais~» et retient \emph{Envoyer le rappel}. \emph{Régénérer le texte} reprend l'aperçu, retouches perdues~; \emph{J'ai corrigé les montants du texte} garde votre texte et débloque l'envoi. Un nouveau changement des frais rétablit l'avertissement. % R429
     \item Un contact sans e-mail reste visible, pastille \emph{sans e-mail}~: rappel manuel seulement. % R343
-    \item Un double clic n'envoie pas deux fois le même rappel. % R344
+    \item Un double clic n'envoie pas deux fois le même rappel~: tant qu'un envoi, un aperçu ou l'enregistrement d'un rappel manuel est en cours, la barre et les boutons de chaque ligne sont inactifs (pendant un rechargement, ils sont absents). % R344
+    \item Si la liste n'a pas pu être chargée (\S\ref{sec:liste-non-chargee}), la barre d'envoi par lot disparaît avec elle~; vos coches reviennent avec la liste relue, sauf pour les factures qui ont disparu de la liste ou ne peuvent plus partir par lot (contact sans e-mail, dernier niveau atteint). % R1742
     \item Au dernier niveau, la facture reste affichée, pastille \emph{Dernier niveau atteint}~: elle ne disparaît jamais en silence. % R345
     \item Une facture non validée, payée ou suspendue ne reçoit pas de rappel par e-mail. % R346
 \end{itemize}
@@ -1165,6 +1167,8 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
 \begin{keshnote}
 Kesh n'émet pas d'avoir partiel, ni d'avoir pour rembourser une facture encaissée. Les paiements sortants passent par fichier de paiement (\S\ref{sec:paiements-fournisseurs}).
 \end{keshnote}
+
+Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1743
 
 %%── 35 ──
 \subsection{Un avoir refusé pour un compte archivé}\label{sec:avoir-compte-archive}

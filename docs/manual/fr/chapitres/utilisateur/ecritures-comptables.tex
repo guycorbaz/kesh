@@ -903,11 +903,10 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
 
 \begin{itemize}
     \item Période (date début / date fin).
-    \item Compte (un ou plusieurs).
+    \item Compte (un seul).
     \item Montant (>=, <=). Depuis la version~0.19.1, une borne se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq. Une borne ambiguë ou illisible \textbf{n'est pas appliquée}~: le message sous le champ le dit, la liste s'affiche sans elle et le champ garde votre saisie~; un lien enregistré qui porte une telle borne s'ouvre de même. Avant, \texttt{1.250} filtrait à un franc vingt-cinq sans avertissement, et \texttt{1'250} vidait la liste sans le dire.
     \item Libellé (recherche par mots).
-    \item Référence externe.
-    \item Statut (brouillon / validée / annulée).
+    \item Journal (Achats, Ventes, Banque, Caisse, OD, ou \emph{Tous}). % R1731
 \end{itemize}
 
 \textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
@@ -928,4 +927,6 @@ suisse \texttt{04.12.2026}, sont décrits au chapitre Facturation.
 \begin{keshtip}
 La recherche du libellé se fait par mots. Le début du dernier mot suffit, dès la première lettre~: \texttt{Marc} trouve \texttt{Marcel}, \texttt{Marcus} et \texttt{Marchand}~; il est inutile d'ajouter \texttt{*}. Dans le libellé, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots. Une recherche retrouve aussi les écritures dont le libellé contient l'un des mots du terme. Un terme fait uniquement de ces signes ne trouve aucune écriture.
 \end{keshtip}
+
+Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1732
 

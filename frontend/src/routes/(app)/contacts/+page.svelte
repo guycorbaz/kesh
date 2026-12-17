@@ -3,6 +3,7 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import ContactPersonsManager from '$lib/features/contacts/ContactPersonsManager.svelte';
 	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
 	import {
@@ -11,6 +12,7 @@
 		type CompanyConflictNoticeState
 	} from '$lib/features/settings/company-conflict';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { Plus, Pencil, Archive, Search } from '@lucide/svelte';
@@ -61,7 +63,10 @@
 	// --- State ---
 	let contacts = $state<ContactResponse[]>([]);
 	let total = $state(0);
-	let loading = $state(false);
+	// 105-2 : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun contact » avant la première lecture.
+	let loading = $state(true);
+	let loadError = $state('');
+	let loadSeq = 0;
 
 	// Filters + pagination (sync with URL)
 	let search = $state('');
@@ -292,6 +297,10 @@
 
 	// --- API load ---
 	async function loadContacts() {
+		// 105-2 (#2122) : l'avis d'une erreur antérieure ne se lève qu'à une vraie lecture ; le jeton écarte
+		// la réponse d'une lecture dépassée par une plus récente.
+		loadError = '';
+		const seq = ++loadSeq;
 		loading = true;
 		try {
 			const query: ListContactsQuery = {
@@ -307,16 +316,20 @@
 			if (filterIsSupplier) query.isSupplier = filterIsSupplier === 'true';
 
 			const result = await listContacts(query);
+			if (seq !== loadSeq) return;
 			contacts = result.items;
 			total = result.total;
 		} catch (err) {
-			if (isApiError(err)) {
-				notifyError(err.message);
-			} else {
-				notifyError(i18nMsg('error-unexpected', 'Erreur inattendue.'));
-			}
+			if (seq !== loadSeq) return;
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('contact-list-load-error', "Les contacts n'ont pas pu être chargés.")
+			);
+			contacts = [];
+			total = 0;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -1048,6 +1061,22 @@
 		<Button variant="outline" size="sm" onclick={resetFilters}>Réinitialiser</Button>
 	</div>
 
+	{#if loadError}
+	<!-- Story 105-2 (#2122, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="contact-list-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="contact-list-retry"
+				onclick={() => loadContacts()}
+			>
+				{i18nMsg('contact-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
+	{:else}
 	<!-- Table -->
 	<div class="border rounded-md overflow-hidden">
 		<table class="w-full text-sm">
@@ -1156,6 +1185,7 @@
 			<Button variant="outline" size="sm" disabled={!canNext} onclick={nextPage}>Suivant</Button>
 		</div>
 	</div>
+	{/if}
 </div>
 
 <!-- Create/Edit dialog -->

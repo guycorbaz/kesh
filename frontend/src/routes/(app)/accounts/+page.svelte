@@ -3,6 +3,8 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
@@ -126,7 +128,10 @@
 	// fx-filtre-comptes : exempté — le plan comptable : tous les comptes, en devise
 	// compris.
 	let accounts = $state<AccountResponse[]>([]);
-	let loading = $state(false);
+	// 105-3 (#2120) : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun élément trouvé » avant la
+	// première lecture ; `loadError` : texte de l'avis de lecture, '' si aucune erreur.
+	let loading = $state(true);
+	let loadError = $state('');
 	let showArchived = $state(false);
 
 	// Create dialog
@@ -284,6 +289,7 @@
 	let loadSeq = 0;
 
 	async function loadAccounts() {
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		try {
@@ -292,11 +298,12 @@
 			accounts = result;
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) {
-				toast.error(err.message);
-			} else {
-				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
-			}
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('accounts-load-error', "Le plan comptable n'a pas pu être chargé.")
+			);
+			accounts = [];
 		} finally {
 			if (seq === loadSeq) loading = false;
 		}
@@ -847,6 +854,15 @@
 <!-- Arborescence des comptes -->
 {#if loading && accounts.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="accounts-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="accounts-retry" onclick={() => loadAccounts()}>
+				{i18nMsg('accounts-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if treeAccounts.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-empty', 'Aucun élément trouvé.')}</p>
 {:else}

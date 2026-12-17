@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isPlausibleEmail } from '$lib/shared/utils/email';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -46,7 +49,10 @@
 	let users = $state<UserResponse[]>([]);
 	let total = $state(0);
 	let offset = $state(0);
-	let loading = $state(false);
+	// 105-2 : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun utilisateur trouvé » avant la première lecture.
+	let loading = $state(true);
+	let loadError = $state('');
+	let loadSeq = 0;
 
 	// Create dialog
 	let createOpen = $state(false);
@@ -89,19 +95,27 @@
 
 	// --- API ---
 	async function loadUsers() {
+		// 105-2 (#2121) : l'avis d'une erreur antérieure ne se lève qu'à une vraie lecture ; le jeton écarte
+		// la réponse d'une lecture dépassée par une plus récente.
+		loadError = '';
+		const seq = ++loadSeq;
 		loading = true;
 		try {
 			const res = await apiClient.get<UserListResponse>(`/api/v1/users?limit=${PAGE_SIZE}&offset=${offset}`);
+			if (seq !== loadSeq) return;
 			users = res.items;
 			total = res.total;
 		} catch (err) {
-			if (isApiError(err)) {
-				toast.error(err.message);
-			} else {
-				toast.error('Erreur inattendue.');
-			}
+			if (seq !== loadSeq) return;
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('users-load-error', "Les utilisateurs n'ont pas pu être chargés.")
+			);
+			users = [];
+			total = 0;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -312,7 +326,9 @@
 	// Initial load — $effect ensures auth state is hydrated before API call
 	$effect(() => {
 		if (authState.isAuthenticated) {
-			loadUsers();
+			// `untrack` : la lecture lit `offset`, que `nextPage` / `prevPage` changent avant de relire eux-mêmes ;
+			// sans lui l'effet relancerait une seconde lecture par changement de page.
+			untrack(() => loadUsers());
 		}
 	});
 </script>
@@ -332,6 +348,16 @@
 <!-- Tableau des utilisateurs -->
 {#if loading && users.length === 0}
 	<p class="text-sm text-text-muted">Chargement…</p>
+{:else if loadError}
+	<!-- Story 105-2 (#2121, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="users-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="users-retry" onclick={() => loadUsers()}>
+				{i18nMsg('users-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else}
 	<Table.Root data-testid="user-table">
 		<Table.Header>
