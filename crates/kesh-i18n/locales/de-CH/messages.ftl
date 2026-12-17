@@ -204,7 +204,9 @@ settings-edit = Bearbeiten
 settings-edit-coming-soon = Bearbeitung bald verfügbar
 settings-manage = Verwalten
 settings-no-bank = Kein Bankkonto konfiguriert.
-settings-no-company = Keine Organisation konfiguriert. Schliessen Sie das Onboarding ab.
+# Story 105-5 (#2126) — avis d'erreur de lecture des Paramètres.
+settings-company-load-error = Die Einstellungen der Organisation konnten nicht geladen werden.
+settings-company-retry = Erneut versuchen
 
 # Kontenplan (Story 3.1)
 accounts-title = Kontenplan
@@ -1626,6 +1628,11 @@ bank-import-errors-no-valid-lines-to-commit = Keine gültige Zeile zum Importier
 bank-import-labels-list-title = Frühere Importe
 bank-import-labels-import-success = Import erfolgreich.
 bank-import-labels-empty = Kein Bankimport.
+# Story 105-5 (#2128) — avis d'erreur de lecture de la page d'import (comptes, imports précédents).
+bank-import-company-load-error = Die Bankkonten konnten nicht geladen werden.
+bank-import-company-retry = Erneut versuchen
+bank-import-list-load-error = Die früheren Importe konnten nicht geladen werden.
+bank-import-list-retry = Erneut versuchen
 
 # Story 8-2 — bank-csv + bank-profile keys
 bank-import-csv-errors-no-profile-match = Kein Bankprofil entspricht dieser Datei.
@@ -1698,6 +1705,9 @@ reconciliation-labels-amount-due-of = Rest von insgesamt { $total }
 reconciliation-labels-success-suffix = Vorgang/Vorgänge erfolgreich.
 reconciliation-labels-failed = Teilfehler
 reconciliation-labels-rejected-hint = Eine abgelehnte Transaktion verlässt diese Liste. Sie bleibt im Detail ihres Imports (Kontoauszüge importieren), wo ihre Ablehnung aufgehoben werden kann, sofern Ihre Rolle es erlaubt.
+# Story 105-5 (#2125) — avis d'erreur de lecture de la page de réconciliation.
+reconciliation-load-error = Die Bankkonten konnten nicht geladen werden.
+reconciliation-retry = Erneut versuchen
 # Story 29-3 (#527) — die Rangfolge der Vorschläge, über der Liste angezeigt.
 reconciliation-labels-priority-hint = Pro Transaktion wird ein einziger Vorschlag angezeigt: bei einer Gutschrift die am besten bewertete Kundenrechnung, bei einer Belastung die am besten bewertete Lieferantenrechnung, falls es eine gibt, sonst die passende Zuordnungsregel. Eine vorgeschlagene Rechnung geht einer Regel immer vor.
 reconciliation-labels-supplier-invoice-badge = Lieferantenrechnung

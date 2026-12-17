@@ -204,7 +204,9 @@ settings-edit = Modifier
 settings-edit-coming-soon = Édition bientôt disponible
 settings-manage = Gérer
 settings-no-bank = Aucun compte bancaire configuré.
-settings-no-company = Aucune organisation configurée. Complétez l'onboarding.
+# Story 105-5 (#2126) — avis d'erreur de lecture des Paramètres.
+settings-company-load-error = Les paramètres de l'organisation n'ont pas pu être chargés.
+settings-company-retry = Réessayer
 
 # Plan comptable (Story 3.1)
 accounts-title = Plan comptable
@@ -1713,6 +1715,11 @@ bank-import-errors-no-valid-lines-to-commit = Aucune ligne valide à importer da
 bank-import-labels-list-title = Imports précédents
 bank-import-labels-import-success = Import réussi.
 bank-import-labels-empty = Aucun import bancaire.
+# Story 105-5 (#2128) — avis d'erreur de lecture de la page d'import (comptes, imports précédents).
+bank-import-company-load-error = Les comptes bancaires n'ont pas pu être chargés.
+bank-import-company-retry = Réessayer
+bank-import-list-load-error = Les imports précédents n'ont pas pu être chargés.
+bank-import-list-retry = Réessayer
 
 # Story 8-2 — bank-csv + bank-profile keys
 bank-import-csv-errors-no-profile-match = Aucun profil bancaire ne matche ce fichier.
@@ -1785,6 +1792,9 @@ reconciliation-labels-amount-due-of = reste dû sur { $total }
 reconciliation-labels-success-suffix = opération(s) réussie(s).
 reconciliation-labels-failed = Échecs partiels
 reconciliation-labels-rejected-hint = Une transaction rejetée quitte cette liste. Elle reste dans le détail de son import (Importer des relevés), où son rejet peut être annulé si votre rôle le permet.
+# Story 105-5 (#2125) — avis d'erreur de lecture de la page de réconciliation.
+reconciliation-load-error = Les comptes bancaires n'ont pas pu être chargés.
+reconciliation-retry = Réessayer
 # Story 29-3 (#527) — la priorité des candidates, dite au-dessus de la liste.
 reconciliation-labels-priority-hint = Une seule proposition est affichée par transaction : pour un crédit, la facture client la mieux notée, pour un débit, la facture fournisseur la mieux notée, s’il y en a une, sinon la règle d’affectation qui correspond. Une facture proposée passe toujours devant une règle.
 reconciliation-labels-supplier-invoice-badge = Facture fournisseur

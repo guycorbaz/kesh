@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { companyIdentity } from '$lib/app/stores/company-identity.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { Input } from '$lib/components/ui/input';
 	import { Separator } from '$lib/components/ui/separator';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
@@ -743,15 +744,27 @@
 		}
 	}
 
-	onMount(async () => {
+	// Story 105-5 (#2126, charte TA7) : texte de l'avis de lecture, '' si aucune erreur. Tout rejet est un avis,
+	// 404 compris (le serveur ne rend jamais 404 ici : une société absente est une erreur interne). Pas de
+	// jeton : un seul déclencheur (le montage), et *Réessayer* disparaît sous le chargement dès le clic.
+	let loadError = $state('');
+
+	async function loadCompany(): Promise<void> {
+		loadError = '';
+		loading = true;
 		try {
 			data = await fetchCompanyCurrent();
-		} catch {
-			// Company may not exist (404) — that's OK
+		} catch (err) {
+			loadError = errorMessageOf(
+				err,
+				msg('settings-company-load-error', "Les paramètres de l'organisation n'ont pas pu être chargés.")
+			);
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	onMount(loadCompany);
 
 
 	/**
@@ -893,6 +906,15 @@
 
 {#if loading}
 	<p class="text-text-muted">{msg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="settings-company-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="settings-company-retry" onclick={() => loadCompany()}>
+				{msg('settings-company-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if data}
 	<div class="flex flex-col gap-6">
 		<!-- Section Organisation -->
@@ -1461,6 +1483,4 @@
 			</p>
 		</section>
 	</div>
-{:else}
-	<p class="text-text-muted">{msg('settings-no-company', 'Aucune organisation configurée. Complétez l\'onboarding.')}</p>
 {/if}

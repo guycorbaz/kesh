@@ -204,7 +204,9 @@ settings-edit = Modificare
 settings-edit-coming-soon = Modifica presto disponibile
 settings-manage = Gestire
 settings-no-bank = Nessun conto bancario configurato.
-settings-no-company = Nessuna organizzazione configurata. Completare l'onboarding.
+# Story 105-5 (#2126) — avis d'erreur de lecture des Paramètres.
+settings-company-load-error = Non è stato possibile caricare le impostazioni dell'organizzazione.
+settings-company-retry = Riprova
 
 # Piano dei conti (Story 3.1)
 accounts-title = Piano dei conti
@@ -1626,6 +1628,11 @@ bank-import-errors-no-valid-lines-to-commit = Nessuna riga valida da importare n
 bank-import-labels-list-title = Importazioni precedenti
 bank-import-labels-import-success = Importazione riuscita.
 bank-import-labels-empty = Nessuna importazione bancaria.
+# Story 105-5 (#2128) — avis d'erreur de lecture de la page d'import (comptes, imports précédents).
+bank-import-company-load-error = Non è stato possibile caricare i conti bancari.
+bank-import-company-retry = Riprova
+bank-import-list-load-error = Non è stato possibile caricare le importazioni precedenti.
+bank-import-list-retry = Riprova
 
 # Story 8-2 — bank-csv + bank-profile keys
 bank-import-csv-errors-no-profile-match = Nessun profilo bancario corrisponde a questo file.
@@ -1698,6 +1705,9 @@ reconciliation-labels-amount-due-of = residuo su { $total }
 reconciliation-labels-success-suffix = operazione/i riuscita/e.
 reconciliation-labels-failed = Errori parziali
 reconciliation-labels-rejected-hint = Una transazione rifiutata lascia questo elenco. Resta nel dettaglio della sua importazione (Importa estratti conto), dove il rifiuto si può annullare se il suo ruolo lo consente.
+# Story 105-5 (#2125) — avis d'erreur de lecture de la page de réconciliation.
+reconciliation-load-error = Non è stato possibile caricare i conti bancari.
+reconciliation-retry = Riprova
 # Story 29-3 (#527) — la priorità delle proposte, indicata sopra l'elenco.
 reconciliation-labels-priority-hint = Per ogni transazione è mostrata una sola proposta: per un accredito, la fattura cliente con il punteggio migliore, per un addebito, la fattura fornitore con il punteggio migliore, se ce n’è una, altrimenti la regola di assegnazione corrispondente. Una fattura proposta precede sempre una regola.
 reconciliation-labels-supplier-invoice-badge = Fattura fornitore
