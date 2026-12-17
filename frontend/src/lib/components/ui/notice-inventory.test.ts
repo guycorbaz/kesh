@@ -34,7 +34,7 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/invoices/due-dates/+page.svelte': 1,
 	'routes/(app)/invoices/reminders/+page.svelte': 1,
 	'routes/(app)/credit-notes/+page.svelte': 1,
-	'routes/(app)/payment-batches/+page.svelte': 1,
+	'routes/(app)/payment-batches/+page.svelte': 2,
 	'routes/(app)/supplier-invoices/import/+page.svelte': 1,
 	// Story 105-5 (#2125, #2128, #2126) : l'import a deux avis (comptes, imports précédents).
 	'routes/(app)/reconciliation/+page.svelte': 1,

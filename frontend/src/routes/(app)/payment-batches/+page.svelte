@@ -59,6 +59,8 @@
 	 */
 	let pageLoading = $state(false);
 	let pageError = $state('');
+	/** La page dont la lecture a échoué : *Réessayer* la relit (M3 de la revue d'intégration). */
+	let pageErrorOffset = $state(0);
 	/** Le jeton de la dernière lecture : seule la réponse de la plus récente se pose. */
 	let requestSeq = 0;
 	/**
@@ -135,7 +137,15 @@
 		try {
 			await load(o);
 		} catch (err) {
-			if (isApiError(err)) pageError = err.message;
+			// L'avis garde la liste et la pagination affichées, avec *Réessayer* (R1720, charte TA7).
+			pageError = errorMessageOf(
+				err,
+				i18nMsg(
+					'payment-batches-load-error',
+					"Les lots de paiement et les données du formulaire n'ont pas pu être chargés.",
+				),
+			);
+			pageErrorOffset = o;
 		} finally {
 			pageLoading = false;
 		}
@@ -473,6 +483,23 @@
 	</div>
 {/if}
 
+{#if pageError && !loading && !pageLoading && !loadError}
+	<!-- M3 : l'échec d'un changement de page ne remplace ni la liste ni la pagination. -->
+	<Notice tone="erreur" data-testid="payment-batches-page-error">
+		{pageError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="payment-batches-page-retry"
+				onclick={() => void goToPage(pageErrorOffset)}
+			>
+				{i18nMsg('payment-batches-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
+{/if}
+
 {#if loading || pageLoading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
@@ -490,8 +517,6 @@
 			</Button>
 		{/snippet}
 	</Notice>
-{:else if pageError}
-	<p class="text-sm text-destructive">{pageError}</p>
 {:else if batches.length === 0}
 	<p class="text-sm text-text-muted">
 		{i18nMsg('payment-batches-empty', 'Aucun lot de paiement.')}

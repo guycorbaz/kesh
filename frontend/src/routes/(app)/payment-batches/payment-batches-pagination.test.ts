@@ -532,8 +532,8 @@ describe('AC6 — les réponses qui se croisent', () => {
 		await vi.waitFor(() => expect(u.container.textContent).toContain('panne de lecture'));
 		createPaymentBatchMock.mockResolvedValueOnce(RESULT);
 		soumettre(form);
-		await u.findByTestId('payment-batches-table');
-		expect(u.container.textContent).not.toContain('panne de lecture');
+		// L'avis ne remplace plus la liste (M3) : on attend sa levée, non le retour du tableau.
+		await vi.waitFor(() => expect(u.container.textContent).not.toContain('panne de lecture'));
 		expect(lignes(u.container)[0]).toBe('#120');
 	});
 });
@@ -551,6 +551,25 @@ describe('AC7 — les erreurs de lecture gardent leur sens', () => {
 		await suivant(u);
 		await vi.waitFor(() => expect(u.container.textContent).toContain('panne de lecture'));
 		expect(u.container.textContent).not.toContain('Chargement');
+	});
+	it('(ii bis) M3 : l’échec d’un changement de page affiche l’avis avec Réessayer, liste et pagination gardées ; Réessayer relit la page visée', async () => {
+		serveur({ items: descendant(120, 1) });
+		const u = await monter();
+		listPaymentBatchesMock.mockRejectedValueOnce(panne);
+		await suivant(u);
+		const avis = await u.findByTestId('payment-batches-page-error');
+		expect(avis.textContent).toContain('panne de lecture');
+		expect(u.queryByTestId('payment-batches-page-retry')).not.toBeNull();
+		// La liste de la page 1 et la pagination restent là.
+		expect(lignes(u.container)[0]).toBe('#120');
+		expect(plage(u.container)).toBe('1–50 sur 120');
+		expect(bouton(u.container, 'next')).not.toBeNull();
+		// Réessayer relit la page visée (offset 50) ; l'avis disparaît.
+		await fireEvent.click(u.getByTestId('payment-batches-page-retry'));
+		await vi.waitFor(() => expect(u.queryByTestId('payment-batches-page-error')).toBeNull());
+		expect(args().at(-1)).toEqual({ limit: 50, offset: 50 });
+		expect(lignes(u.container)[0]).toBe('#70');
+		expect(plage(u.container)).toBe('51–100 sur 120');
 	});
 	it('(iii) les factures rejettent : le message s’affiche', async () => {
 		serveur({ items: [] });

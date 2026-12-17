@@ -1005,18 +1005,25 @@ describe('comptes analytiques — conflit de version (Story 106-5, #1369)', () =
 	});
 
 	it.each([
-		['409 RESOURCE_CONFLICT', { code: 'RESOURCE_CONFLICT', status: 409, message: 'Code déjà pris' }, 'Code déjà pris'],
-		['400 VALIDATION_ERROR', { code: 'VALIDATION_ERROR', status: 400, message: 'Dates invalides' }, 'Dates invalides'],
-		['500', { code: 'INTERNAL', status: 500, message: 'Panne serveur' }, 'Panne serveur'],
-		['panne réseau', new Error('x'), 'Enregistrement impossible.'],
-	])('AC8 — les autres refus ne relisent pas (%s)', async (_n, err, texte) => {
+		['409 RESOURCE_CONFLICT', { code: 'RESOURCE_CONFLICT', status: 409, message: 'Code déjà pris' }, 'Code déjà pris', 'champ-code'],
+		['400 VALIDATION_ERROR', { code: 'VALIDATION_ERROR', status: 400, message: 'Dates invalides' }, 'Dates invalides', 'form-error'],
+		['500', { code: 'INTERNAL', status: 500, message: 'Panne serveur' }, 'Panne serveur', 'form-error'],
+		['panne réseau', new Error('x'), 'Enregistrement impossible.', 'form-error'],
+	])('AC8 — les autres refus ne relisent pas (%s)', async (_n, err, texte, ou) => {
 		const r = await openEdit([ROOT, CHILD]);
 		await setName(r, 'Mien');
 		updateMock.mockRejectedValueOnce(err);
 		await save(r);
-		// Fusion de l'Epic 106 dans release/2026-12-18 : un doublon de code (409 RESOURCE_CONFLICT) se
-		// montre sous le champ Code (98-5), les autres refus en tête du panneau ; le message est dans le panneau.
-		await waitFor(() => expect(r.getByTestId('project-form').textContent).toContain(texte));
+		// Un doublon de code (409 RESOURCE_CONFLICT) se montre sous le champ Code (98-5), les autres
+		// refus en tête du panneau (`project-form-error`) : l'assertion porte sur l'élément attendu.
+		if (ou === 'champ-code') {
+			await waitFor(() => {
+				const ids = (r.getByTestId('project-code').getAttribute('aria-describedby') ?? '').split(' ').filter((i) => i.endsWith('-error'));
+				expect(document.getElementById(ids[0] ?? '')?.textContent?.trim()).toBe(texte);
+			});
+		} else {
+			await waitFor(() => expect(r.getByTestId('project-form-error').textContent).toContain(texte));
+		}
 		expect(getMock).not.toHaveBeenCalled();
 		expect(listMock).toHaveBeenCalledTimes(1);
 	});
