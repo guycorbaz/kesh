@@ -29,3 +29,30 @@ export async function pannePuisReprise(
 	});
 	return () => lectures;
 }
+
+/**
+ * Story 105-3 : **toutes** les lectures de `chemin` rendent 500 tant que `lever()` n'a pas été appelée, puis
+ * passent (`route.continue()`). À employer quand la lecture de la page n'est pas la seule du chemin
+ * (d'autres composants lisent `/api/v1/accounts`, `/api/v1/fiscal-years`).
+ */
+export async function panneJusqua(
+	page: Page,
+	chemin: string,
+	message: string,
+): Promise<{ lever: () => void; lectures: () => number }> {
+	let lectures = 0;
+	let levee = false;
+	await page.route(estLaListe(chemin), async (route: Route) => {
+		lectures += 1;
+		if (!levee) {
+			await route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({ error: { code: 'INTERNAL_ERROR', message } }),
+			});
+			return;
+		}
+		await route.continue();
+	});
+	return { lever: () => (levee = true), lectures: () => lectures };
+}
