@@ -26,9 +26,9 @@
  * la page migrée.
  *
  * **Relevé du 2026-12-11, par cet extracteur** : 266 fichiers `.svelte` hors tests ; 43 écrivent un
- * `<select>` brut (dont `native-select.svelte`, exempté : 42 lignes à la table) ; `grep -rlE "<select\b"`
+ * `<select>` brut (dont `native-select.svelte`, exempté : 42 lignes à la table ; 47 depuis l'entrée des écrans de TVA de la release 0.27.0) ; `grep -rlE "<select\b"`
  * en voit 44, car `accounts/+page.svelte` n'écrit `<select` qu'en commentaire (il choisit par bits-ui :
- * il est de l'ensemble (b)) et `native-select.svelte` s'y ajoute. 7 importeurs de `ui/select`.
+ * il est de l'ensemble (b)) et `native-select.svelte` s'y ajoute. 7 importeurs de `ui/select` (6 depuis que `VatPurchaseAssistant` n'existe plus).
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -60,6 +60,7 @@ const SELECTS_BRUTS: Record<string, string> = {
 	'lib/features/homepage/FiscalYearPicker.svelte': DEPLOIEMENT,
 	'lib/features/invoices/SettleInvoiceDialog.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/JournalEntryForm.svelte': TVA,
+	'lib/features/journal-entries/LineAttributesDialog.svelte': TVA,
 	'lib/features/open-items/OpenItemsScreen.svelte': DEPLOIEMENT,
 	'lib/features/projects/ProjectReassignDialog.svelte': DEPLOIEMENT,
 	'lib/features/provider/ProviderReviewPage.svelte': DEPLOIEMENT,
@@ -74,6 +75,10 @@ const SELECTS_BRUTS: Record<string, string> = {
 	'lib/features/settings/EmailTestSection.svelte': DEPLOIEMENT,
 	'lib/features/supplier-invoices/SupplierCreatePanel.svelte': DEPLOIEMENT,
 	'lib/features/supplier-invoices/SupplierInvoiceForm.svelte': TVA,
+	'lib/features/vat-codes/VatCodeDialog.svelte': TVA,
+	'lib/features/vat-form/VatFormScreen.svelte': TVA,
+	'lib/features/vat-recoding/VatRecodingPager.svelte': TVA,
+	'lib/features/vat-settings/VatSettingsScreen.svelte': TVA,
 	'routes/(app)/accounts/groups/+page.svelte': DEPLOIEMENT,
 	'routes/(app)/audit-log/+page.svelte': DEPLOIEMENT,
 	'routes/(app)/bank-accounts/+page.svelte': DEPLOIEMENT,
@@ -98,8 +103,6 @@ const IMPORTEURS_UI_SELECT: Record<string, string> = {
 	'routes/(app)/contacts/+page.svelte': 'à migrer vers NativeSelect — d4, après l’Epic 99',
 	'routes/(app)/journal-entries/+page.svelte': 'à migrer vers NativeSelect — d4, après l’Epic 99',
 	'lib/features/journal-entries/JournalEntryForm.svelte': 'à migrer vers NativeSelect — TVA, epic du contributeur',
-	'lib/features/journal-entries/VatPurchaseAssistant.svelte':
-		'à migrer vers NativeSelect — TVA, epic du contributeur',
 	'routes/design-system/+page.svelte': 'démonstration de ui/select, retirée avec son dernier emploi',
 };
 
@@ -248,9 +251,9 @@ describe('formulaires — (a) les <select> bruts sont un ensemble clos', () => {
 		for (const [r, motif] of Object.entries(SELECTS_BRUTS)) expect(motif.length, r).toBeGreaterThan(5);
 	});
 
-	it('le total : 42 lignes (43 fichiers à <select> brut au relevé, moins l’exempté)', () => {
-		expect(Object.keys(SELECTS_BRUTS).length).toBe(42);
-		expect(relevé.length).toBe(42);
+	it('le total : 47 lignes (48 fichiers à <select> brut au relevé, moins l’exempté)', () => {
+		expect(Object.keys(SELECTS_BRUTS).length).toBe(47);
+		expect(relevé.length).toBe(47);
 	});
 
 	it('la page des Comptes analytiques et /design-system ne sont plus à la table', () => {
@@ -296,9 +299,9 @@ describe('formulaires — (b) les importeurs de ui/select sont un ensemble clos'
 		expect(perimees, 'ligne à retirer de IMPORTEURS_UI_SELECT').toEqual([]);
 	});
 
-	it('le total : 7 importeurs, tous « à migrer vers NativeSelect » ou démonstration', () => {
-		expect(Object.keys(IMPORTEURS_UI_SELECT).length).toBe(7);
-		expect(importeurs.length).toBe(7);
+	it('le total : 6 importeurs, tous « à migrer vers NativeSelect » ou démonstration', () => {
+		expect(Object.keys(IMPORTEURS_UI_SELECT).length).toBe(6);
+		expect(importeurs.length).toBe(6);
 		for (const [r, motif] of Object.entries(IMPORTEURS_UI_SELECT)) {
 			expect(/à migrer vers NativeSelect|démonstration/.test(motif), r).toBe(true);
 		}

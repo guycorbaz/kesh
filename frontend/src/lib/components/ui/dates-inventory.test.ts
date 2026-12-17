@@ -37,6 +37,8 @@ const TVA = 'TVA, epic du contributeur';
 /** Les champs de date natifs encore écrits : chaque fichier avec le motif de son maintien. */
 const DATES_NATIVES: Record<string, string> = {
 	'lib/components/invoices/InvoiceForm.svelte': TVA,
+	'lib/features/accounts/AccountFreezeDialog.svelte': TVA,
+	'lib/features/accounts/AccountUnfreezeDialog.svelte': TVA,
 	'lib/features/bank-import/ManualStatementForm.svelte': DEPLOIEMENT,
 	'lib/features/invoices/SettleInvoiceDialog.svelte': DEPLOIEMENT,
 	'lib/features/invoices/WriteOffDialog.svelte': DEPLOIEMENT,
@@ -50,6 +52,9 @@ const DATES_NATIVES: Record<string, string> = {
 	'lib/features/reminders/ManualReminderDialog.svelte': DEPLOIEMENT,
 	'lib/features/reports/ReportSelector.svelte': DEPLOIEMENT,
 	'lib/features/supplier-invoices/SupplierInvoiceForm.svelte': TVA,
+	'lib/features/vat-recoding/VatRecodingPeriodFilter.svelte': TVA,
+	'lib/features/vat-returns/VatReturnSettleDialog.svelte': TVA,
+	'lib/features/vat-settings/VatSettingsScreen.svelte': TVA,
 	'routes/(app)/audit-log/+page.svelte': DEPLOIEMENT,
 	'routes/(app)/bank-accounts/+page.svelte': DEPLOIEMENT,
 	'routes/(app)/invoices/due-dates/+page.svelte': DEPLOIEMENT,
@@ -236,5 +241,5 @@ describe('dates — sondes positives de l’extracteur', () => {
 	});
 });
 
-/** 26 fichiers : 29 au `grep` (46 lignes), moins les pages des projets et des Factures et `/design-system` (le `grep` voit aussi le commentaire d'`onboarding`, qui porte de vrais champs). */
-const TOTAL_FICHIERS = 26;
+/** 31 fichiers : 26 au relevé du 2026-12-11, plus cinq écrans de TVA entrés par la release 0.27.0 (accounts : gel et dégel, vat-recoding, vat-returns, vat-settings). */
+const TOTAL_FICHIERS = 31;
