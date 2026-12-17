@@ -2391,8 +2391,7 @@ Deux fichiers neufs s'ajoutent à `GET /exports/global.zip` :
 `vat_number`, `version`, `created_at`, `updated_at`) et `vat_years.csv` (`id`,
 `company_id`, `year`, `method`, `periodicity`, `consideration`,
 `received_authorized_on`, `afc_reference`, `prices_include_vat`,
-`round_payable_to_5ct`, `version`, `created_at`, `updated_at`) ; aucun fichier
-existant ne change de colonnes. *Story 81-1c* : `vat_registrations.csv` gagne
+`round_payable_to_5ct`, `version`, `created_at`, `updated_at`). `vat_registrations.csv` gagne
 `jurisdiction` puis `scheme` (`domestic`, `oss_union`, `oss_non_union`, `ioss`,
 `foreign_domestic`), `vat_codes.csv` et `vat_rates.csv` gagnent `jurisdiction`,
 **en fin de ligne** (les colonnes d'avant ne bougent pas) ; l'export rend **toutes**

@@ -505,6 +505,10 @@ fn commentaire_haut(rangees: usize) -> NewInvoiceLine {
 /// taux. Depuis #1374 le PDF se rend sur plusieurs pages : le seul refus de capacité
 /// est une ligne plus haute qu'une page entière. La place d'une page est lue dans le
 /// refus même du code (`rowsAvailable`), non écrite en dur.
+///
+/// Angle mort assumé : le test ne vérifie pas la valeur de la place, seulement que
+/// le contrôle et le rapport s'accordent ; s'ils étaient faux de la même façon, il
+/// resterait vert. La valeur est couverte par `invoice_validation_pdf_e2e`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_capacite_du_pdf_precede_le_taux(pool: MySqlPool) {
     let (app, s, contact) = setup(&pool).await;

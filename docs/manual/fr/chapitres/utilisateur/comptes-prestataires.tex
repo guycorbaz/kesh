@@ -59,7 +59,7 @@ Les lignes d'un paiement par carte «~à examiner~» s'affichent sous lui, chacu
 \paragraph{Limites.}
 \begin{itemize}
     \item Les dates sont celles de l'export, sans conversion de fuseau horaire~; pas de téléchargement automatique depuis Wise.
-    \item Le code TVA se pose à l'acceptation, au choix de l'utilisateur~: les cas couverts et les limites sont dits une fois, \S\ref{sec:tva-acceptation}.
+    \item Le code TVA se pose à l'acceptation, au choix de l'utilisateur~: voir \S\ref{sec:tva-acceptation}.
     \item \textbf{Une facture fournisseur ne se paie pas depuis un compte Wise}~: réglez-la par un compte interne ou par une écriture à la main, puis rattachez la transaction.
     \item Un compte Wise n'est proposé ni à l'import bancaire, ni à la saisie d'un relevé, ni au règlement d'une facture client, ni à l'écran de réconciliation~; le serveur refuse aussi, par l'API, la réconciliation générique d'un compte Wise, quelle que soit sa devise (les propositions, leur acceptation, l'écriture manuelle, l'éclatement, le rattachement à un règlement et le règlement groupé), comme pour un compte PayPal (\S\ref{sec:comptes-paypal}). Ses lignes se traitent par la page Wise, sans quoi une conversion ou des frais pourraient s'écrire deux fois.
     \item \textbf{Continuité des relevés}~: Kesh tient pour complet l'intervalle entre deux relevés d'un solde quand l'ouverture du second égale la clôture du premier. Des lignes non importées qui s'annulent (une recharge et une dépense du même montant, ou un solde resté à zéro) n'y paraissent pas~: un paiement par carte se propose alors sans elles. Exportez chaque solde sur des périodes jointives, sans trou.
