@@ -204,8 +204,8 @@ export function isUntreatedGap(
 type RuleAcceptItem = Extract<AcceptProposalInput, { type: 'rule' }>;
 
 /**
- * Les champs facultatifs de l'élément « règle » au-delà de ceux qu'`acceptItemOf` tire de la
- * candidate — `vatCodeId` depuis l'intégration de la PR #1997 (release/2026-12-18).
+ * Les champs de l'élément « règle » au-delà de ceux qu'`acceptItemOf` tire de la
+ * candidate — `vatCodeId`, obligatoire depuis l'intégration de la PR #1997 (release/2026-12-18).
  */
 export type RuleItemExtras = Omit<RuleAcceptItem, 'type' | 'bankTransactionId' | 'ruleId' | 'counterpartyAccountId'>;
 
