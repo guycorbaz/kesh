@@ -12,6 +12,7 @@ import { render, fireEvent, screen, waitFor } from '@testing-library/svelte';
 const { statusMock, listMock } = vi.hoisted(() => ({ statusMock: vi.fn(), listMock: vi.fn() }));
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nLocale: () => 'fr-CH',
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, unknown>) =>
 		fallback.replace(/\{ \$(\w+) \}/g, (_m: string, k: string) => String(args?.[k] ?? ''))
 }));
