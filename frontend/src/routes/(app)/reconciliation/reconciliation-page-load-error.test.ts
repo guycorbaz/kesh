@@ -75,7 +75,6 @@ describe('réconciliation — erreur de chargement (105-5, #2125)', () => {
 		expect(tid('reconciliation-retry')).not.toBeNull();
 		expect(tid('reconciliation-no-account')).toBeNull();
 		expect(texte(VIDE)).toBe(false);
-		expect(texte('Aucune organisation configurée')).toBe(false);
 		expect(tid('bank-account-select')).toBeNull();
 		expect(tid('proposals-stub')).toBeNull();
 		expect(tid('reconciliation-page-loading')).toBeNull();

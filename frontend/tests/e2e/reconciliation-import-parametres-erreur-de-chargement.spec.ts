@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedTestState, clearAuthStorage } from './helpers/test-state';
+import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { panneJusqua } from './helpers/panne-liste';
 
 /**
@@ -39,6 +39,19 @@ async function login(page: Page) {
 	await expect(page).toHaveURL('/');
 }
 
+/** Un compte bancaire pour la réconciliation : la base `with-company` n'en porte aucun. */
+async function creerCompte(page: Page) {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/bank-accounts', {
+			data: { bankName: 'UBS Test 105-5', iban: 'CH4431999123000889012', qrIban: null, isPrimary: true },
+		});
+		expect(res.ok(), `bank-account create: ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
 const MESSAGE_SERVEUR = 'Le serveur a rencontré une erreur de test (105-5).';
 const SOCIETE = '/api/v1/companies/current';
 const IMPORTS = '/api/v1/bank-imports';
@@ -52,8 +65,9 @@ const ECRANS = [
 		reessayer: 'reconciliation-retry',
 		remplace: 'bank-account-select',
 		vide: 'Aucun compte bancaire configuré.',
-		// La base `with-company` n'a aucun compte bancaire : la page relue dit son vide réel.
-		revient: 'reconciliation-no-account',
+		// Un compte bancaire est créé dans le test (`creerCompte`) : sans lui, le choix du compte n'existerait
+		// pas non plus avant la panne, et son absence sous l'avis ne prouverait rien.
+		revient: 'bank-account-select',
 	},
 	{
 		nom: 'import bancaire',
@@ -79,6 +93,7 @@ test.describe('Réconciliation, import, Paramètres en erreur de chargement (Sto
 	for (const e of ECRANS) {
 		test(`${e.nom} : l’avis d’erreur, jamais un vide ; Réessayer rend l’écran`, async ({ page }) => {
 			await login(page);
+			if (e.url === '/reconciliation') await creerCompte(page);
 			const panne = await panneJusqua(page, SOCIETE, MESSAGE_SERVEUR);
 			await page.goto(e.url);
 
@@ -137,7 +152,9 @@ test.describe('Recette visuelle 105-5', () => {
 	test('captures des trois écrans', async ({ page }) => {
 		test.setTimeout(180_000);
 		await page.setViewportSize({ width: 1280, height: 800 });
+		await seedTestState('with-company');
 		await login(page);
+		await creerCompte(page);
 		const cap = (nom: string) => page.screenshot({ path: `${dossier}/${nom}.png`, fullPage: true });
 
 		// Réconciliation, Paramètres, import (avis des comptes) : avis, puis après Réessayer.
@@ -158,7 +175,7 @@ test.describe('Recette visuelle 105-5', () => {
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 		}
 
-		// Import : avis de la liste seul, puis après Réessayer (liste réellement vide sur cette base).
+		// Import : avis de la liste seul, puis après Réessayer (liste vide sur cette base : aucun relevé importé).
 		let panne = await panneJusqua(page, IMPORTS, MESSAGE_SERVEUR);
 		await page.goto('/bank-import');
 		await expect(page.getByTestId('bank-import-list-load-error')).toBeVisible({ timeout: 15000 });
@@ -181,7 +198,10 @@ test.describe('Recette visuelle 105-5', () => {
 		panne.lever();
 		await page.unrouteAll({ behavior: 'ignoreErrors' });
 
-		// Vides réels : la réconciliation sans compte, l'import sans relevé (base `with-company`).
+		// Vides réels : la réconciliation sans compte, l'import sans relevé (base `with-company` reprise à zéro).
+		await clearAuthStorage(page);
+		await seedTestState('with-company');
+		await login(page);
 		await page.goto('/reconciliation');
 		await expect(page.getByTestId('reconciliation-no-account')).toBeVisible({ timeout: 15000 });
 		await cap('reconciliation-3-vide');

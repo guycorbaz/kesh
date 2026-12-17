@@ -211,11 +211,21 @@ La page de réconciliation, la page d'import de relevés bancaires et les Param�
 
 **Écarts à la fiche**
 - Le rendu de l'import est réécrit en trois zones (l'ancien `{#if loading} … {:else}` englobant disparaît) : impossible « sans réindenter », la variante B change la structure.
-- Spec E2E, réconciliation : la base `with-company` n'a aucun compte bancaire ; après *Réessayer*, l'écran attendu est `reconciliation-no-account` (vide réel). Les captures « après Réessayer » de la réconciliation et le « vide réel » montrent donc le même état.
-- Recette visuelle sur la base E2E `with-company` (comme les 105-3 et 105-4), non sur une base de démonstration peuplée.
+- Spec E2E, réconciliation : la base `with-company` n'a aucun compte bancaire ; le test en crée un (`creerCompte`, revue P1 L-3) et l'écran attendu après *Réessayer* est `bank-account-select`.
+- Recette visuelle : reprise après la revue P1 (M-1) sur une base de démonstration (`kesh_105_5_demo`, onboarding « données de démo », un compte `UBS Démo`, un import précédent) ; seules les deux captures « vide réel » viennent de la base E2E `with-company`.
+
+### Remédiation de la revue de code P1 (Opus, 2026-12-17)
+
+- M-1 : captures « erreur / après *Réessayer* » reprises sur `kesh_105_5_demo` (Chromium `channel: 'chromium'`, `fr-CH`, thème clair, cadre entier, seules les lectures mises en échec interceptées) : le choix du compte et la ligne à traiter reviennent à la réconciliation, l'import précédent à l'import ; `avant-apres.html` mis à jour ; `md5sum` : aucun doublon.
+- L-1 : `mutations.log` complété (M6 réécrite rejouée : tuée par AC5 (b) et (e), 2 tests).
+- L-2 : assertion `Aucune organisation configurée` retirée de `reconciliation-page-load-error.test.ts`.
+- L-3 : la spec crée un compte bancaire avant l'écran de réconciliation ; le bloc de captures de la spec repart d'une base reprise à zéro. Spec rejouée contre `kesh_105_5_demo` (port 3175) : 4 passés, 1 ignoré (captures), puis le bloc de captures seul : 1 passé.
+- L-4 : rien (issue ouverte par l'orchestrateur). L-5 : phrase `% R1720` raccourcie (« chaque \emph{Réessayer} ne relit que sa propre lecture, et le lien… »).
+- Gate ciblé : `vitest run` sur réconciliation, import bancaire, Paramètres et `src/lib/shared` (82 fichiers, 1397 tests) vert ; `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` vert (50). Non lancés : gate complet, E2E complet.
 
 **Fichiers touchés** : `frontend/src/routes/(app)/reconciliation/+page.svelte`, `…/reconciliation/reconciliation-page-load-error.test.ts` (neuf), `frontend/src/routes/(app)/bank-import/+page.svelte`, `…/bank-import/bank-import-page-load-error.test.ts` (neuf), `…/bank-import/BankImportUploadStub.test.svelte` (neuf), `frontend/src/routes/(app)/settings/+page.svelte`, `…/settings/settings-page-load-error.test.ts` (neuf), `frontend/src/lib/components/ui/notice-inventory.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`, `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`, `frontend/tests/e2e/reconciliation-import-parametres-erreur-de-chargement.spec.ts` (neuf), `docs/manual/fr/chapitres/utilisateur/{conseils-d-utilisation-au-quotidien,reconciliation-bancaire,gestion-de-votre-compte,import-bancaire}.tex`, cette fiche, `sprint-status.yaml`.
 
 ## Change Log (développement)
 
 - 2026-12-17 — Développement (Opus 5.5, `bmad-dev-story`) : T0 à T7 ; corrections de la revue de la fusion 105-4 (L2, L3) et complément de l'orchestrateur (L1, L2 de la passe ciblée sur a6d4d18c8) appliqués à l'étape 0 et au manuel ; 33 mutants tués ; statut `review`. Gate complet et E2E complet à l'orchestrateur.
+- 2026-12-17 — Revue de code P1 (Opus) : 0/0/1/5 ; remédiation (Sonnet 5.5) : M-1 captures sur base de démonstration, L-1 journal des mutations, L-2 assertion retirée, L-3 compte bancaire dans la spec, L-5 phrase du manuel ; L-4 renvoyé à une issue. Gate ciblé vert ; gate complet et E2E complet à l'orchestrateur.
