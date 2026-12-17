@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 108 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 109 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1639,6 +1639,30 @@ CREATE TABLE `vat_return_lines` (
   CONSTRAINT `chk_vat_return_lines_no_box` CHECK (`form_box` is not null or `rate` is null and `amount` = 0 and `base_amount` = 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_return_settlement_cancellations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_return_settlement_cancellations` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `vat_return_id` bigint(20) NOT NULL,
+  `journal_entry_id` bigint(20) NOT NULL COMMENT 'Écriture de décompte annulée',
+  `reversal_entry_id` bigint(20) NOT NULL COMMENT 'Sa contre-passation',
+  `cancelled_at` datetime(3) NOT NULL COMMENT 'Horloge de l''application',
+  `cancelled_by` bigint(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_return_settlement_cancellations_entry` (`journal_entry_id`),
+  UNIQUE KEY `uq_vat_return_settlement_cancellations_reversal` (`reversal_entry_id`),
+  KEY `fk_vat_return_settlement_cancellations_return` (`vat_return_id`),
+  KEY `fk_vat_return_settlement_cancellations_cancelled_by` (`cancelled_by`),
+  KEY `idx_vat_return_settlement_cancellations_return` (`company_id`,`vat_return_id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_cancelled_by` FOREIGN KEY (`cancelled_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_entry` FOREIGN KEY (`journal_entry_id`) REFERENCES `journal_entries` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_return` FOREIGN KEY (`vat_return_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_reversal` FOREIGN KEY (`reversal_entry_id`) REFERENCES `journal_entries` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_returns`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -1664,6 +1688,7 @@ CREATE TABLE `vat_returns` (
   `filed_by` bigint(20) DEFAULT NULL,
   `supersedes_id` bigint(20) DEFAULT NULL COMMENT 'Version remplacée par celle-ci',
   `settlement_entry_id` bigint(20) DEFAULT NULL COMMENT 'Écriture de règlement (hors de l''Epic 84)',
+  `payment_entry_id` bigint(20) DEFAULT NULL COMMENT 'Écriture de paiement rapprochée (tva4b-4)',
   `reopened_at` datetime(3) DEFAULT NULL,
   `reopened_by` bigint(20) DEFAULT NULL,
   `reopen_reason` varchar(500) DEFAULT NULL,
@@ -1675,14 +1700,16 @@ CREATE TABLE `vat_returns` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_vat_returns_supersedes` (`supersedes_id`),
   UNIQUE KEY `uq_vat_returns_slot` (`company_id`,`year`,`period`,`current_slot`),
+  UNIQUE KEY `uq_vat_returns_settlement_entry` (`settlement_entry_id`),
   KEY `fk_vat_returns_filed_by` (`filed_by`),
-  KEY `fk_vat_returns_settlement_entry` (`settlement_entry_id`),
   KEY `fk_vat_returns_reopened_by` (`reopened_by`),
   KEY `fk_vat_returns_created_by` (`created_by`),
   KEY `idx_vat_returns_company_status_period` (`company_id`,`status`,`period_start`,`period_end`),
+  KEY `idx_vat_returns_payment_entry` (`payment_entry_id`,`company_id`),
   CONSTRAINT `fk_vat_returns_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `fk_vat_returns_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_vat_returns_filed_by` FOREIGN KEY (`filed_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_returns_payment_entry` FOREIGN KEY (`payment_entry_id`) REFERENCES `journal_entries` (`id`),
   CONSTRAINT `fk_vat_returns_reopened_by` FOREIGN KEY (`reopened_by`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_vat_returns_settlement_entry` FOREIGN KEY (`settlement_entry_id`) REFERENCES `journal_entries` (`id`),
   CONSTRAINT `fk_vat_returns_supersedes` FOREIGN KEY (`supersedes_id`) REFERENCES `vat_returns` (`id`),

@@ -5415,7 +5415,8 @@ mod tests {
     /// ne sait pas les écrire. Angles morts : les libellés des catalogues (#943) ;
     /// sur la ligne de continuation d'une chaîne multiligne, un `//` (une URL) est
     /// pris pour un commentaire et le reste de la ligne n'est pas contrôlé. Un
-    /// échappement `\u{…}` est refusé tel quel, faute de savoir le résoudre.
+    /// échappement `\u{…}` est refusé tel quel, faute de savoir le résoudre, sauf les
+    /// exemptions nommées et justifiées de `EXEMPTIONS_CP1252`.
     ///
     /// Story 83-2a (AC-4) : le module enfant `pdf/vat_form.rs` (le formulaire de
     /// TVA) est lu de même, jusqu'à son propre module de tests.
@@ -5433,6 +5434,39 @@ mod tests {
             fautes.extend(fautes_cp1252(nom, &source[..fin]));
         }
         assert!(fautes.is_empty(), "hors WinAnsi : {fautes:#?}");
+    }
+
+    /// Les seuls échappements `\u{…}` admis dans le code de production du PDF, par
+    /// fichier et par ligne exacte (après `trim`), chacun justifié :
+    /// - `INSECABLE` de `pdf/vat_form.rs` (U+00A0) est un **marqueur interne** de la
+    ///   coupe des lignes (un taux et son « % » restent d'un bloc, décision #2053) ;
+    ///   `couper_en_lignes` le rend en espace ordinaire avant tout rendu, ce que prouve
+    ///   `vat_form::tests::l_espace_entre_le_taux_et_son_signe_est_l_octet_0x20_du_flux`.
+    ///
+    /// Une exemption ne couvre que sa ligne exacte, dans son fichier : tout autre
+    /// échappement reste refusé (`la_garde_cp1252_n_exempte_que_la_constante_nommee`).
+    const EXEMPTIONS_CP1252: &[(&str, &str)] =
+        &[("pdf/vat_form.rs", "const INSECABLE: char = '\\u{a0}';")];
+
+    /// #1424 — l'exemption nommée ne couvre que sa ligne, dans son fichier : un autre
+    /// échappement, ou la même ligne dans un autre fichier, reste une faute.
+    #[test]
+    fn la_garde_cp1252_n_exempte_que_la_constante_nommee() {
+        let constante = "const INSECABLE: char = '\\u{a0}';\n";
+        assert!(fautes_cp1252("pdf/vat_form.rs", constante).is_empty());
+        assert_eq!(fautes_cp1252("pdf.rs", constante).len(), 1, "autre fichier");
+        let ailleurs = "let x = '\\u{a0}';\n";
+        assert_eq!(
+            fautes_cp1252("pdf/vat_form.rs", ailleurs).len(),
+            1,
+            "autre ligne"
+        );
+        let autre_valeur = "const INSECABLE: char = '\\u{202f}';\n";
+        assert_eq!(
+            fautes_cp1252("pdf/vat_form.rs", autre_valeur).len(),
+            1,
+            "autre valeur"
+        );
     }
 
     /// Les caractères hors cp1252 du code de production `source` (commentaires
@@ -5459,7 +5493,10 @@ mod tests {
                 garde.push(c);
                 prec = c;
             }
-            if garde.contains("\\u{") {
+            let exemptee = EXEMPTIONS_CP1252
+                .iter()
+                .any(|(fichier, exemptee)| *fichier == nom && ligne.trim() == *exemptee);
+            if garde.contains("\\u{") && !exemptee {
                 fautes.push(format!("{nom}:{} : échappement \\u{{…}}", n + 1));
             }
             for c in garde.chars().filter(|c| !est_cp1252(*c)) {

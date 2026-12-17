@@ -3359,8 +3359,8 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        23,
-        "services/ : vingt-trois fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        25,
+        "services/ : vingt-cinq fichiers attendus (paiement_tva.rs de la tva4b-3 ; decompte_ecriture.rs de la tva4b-1 ; cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
          exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
          formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a, vat_xml.rs et \

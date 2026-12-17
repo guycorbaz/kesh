@@ -9,6 +9,7 @@
  */
 
 import type { VatFormPeriod } from './vat-form.types';
+import type { VatReturnRef } from '$lib/features/vat-returns/vat-returns-labels';
 
 /** Le genre d'un écart (`GenreEcartConcordance::ALL`). */
 export type ConcordanceKind =
@@ -16,7 +17,9 @@ export type ConcordanceKind =
 	| 'CODED_LINE_NOT_COUNTED'
 	| 'TAX_LINE_OFF_VAT_ACCOUNT'
 	| 'TAX_LINE_ON_OTHER_SIDE'
-	| 'TAX_AMOUNT_DEVIATION';
+	| 'TAX_AMOUNT_DEVIATION'
+	// Story tva4b-6 (AC-13) — une écriture de décompte datée hors de la période qu'elle solde (tva4b-2).
+	| 'SETTLEMENT_ENTRY_OF_OTHER_PERIOD';
 
 /** Le motif d'une ligne codée non comptée (`MotifNonCompte::ALL`). */
 export type ConcordanceReason = 'foreign_code' | 'deferred_role' | 'base_role' | 'form_warning';
@@ -74,6 +77,28 @@ export interface ConcordanceDiscrepancy {
 	effectInputTax: string;
 	expected?: string;
 	found?: string;
+	/**
+	 * Story tva4b-6 (AC-13) — le décompte que solde l'écriture (`SETTLEMENT_ENTRY_OF_OTHER_PERIOD`
+	 * seulement, tva4b-2) ; absent sinon, ou d'un serveur antérieur.
+	 */
+	settledVatReturn?: VatReturnRef;
+}
+
+/** Story tva4b-6 (AC-20) — l'état d'une écriture de décompte écartée (`EtatDEcritureDeDecompte`). */
+export type SettlementEntryState = 'live' | 'cancelled' | 'reversal';
+
+/**
+ * Story tva4b-6 (AC-20) — une écriture de décompte **écartée** de la comparaison (tva4b-2, AC-2 :
+ * `settlementEntries`), avec ses effets (chaînes du serveur, mêmes signes que le grand livre).
+ */
+export interface ConcordanceSettlementEntry {
+	entryId: number;
+	entryNumber: number;
+	entryDate: string;
+	state: SettlementEntryState | string;
+	settledVatReturn: VatReturnRef;
+	effectTaxDue: string;
+	effectInputTax: string;
 }
 
 /** Un compte désigné (réglages de facturation) qui n'est pas le compte du rôle. */
@@ -92,4 +117,6 @@ export interface VatConcordance {
 	difference: ConcordanceTotals;
 	discrepancies: ConcordanceDiscrepancy[];
 	designatedAccountMismatches: ConcordanceDesignatedMismatch[];
+	/** Story tva4b-6 (AC-20) — les écritures de décompte écartées ; absent d'un serveur antérieur. */
+	settlementEntries?: ConcordanceSettlementEntry[];
 }

@@ -19,6 +19,7 @@ import type {
 	CancelReconciliationResponse,
 	ReconciliationCancelCode,
 } from './reconciliation.types';
+import { vatLiabilityPhrases } from './vat-liability-label';
 
 const MOTIFS: readonly ReconciliationCancelCode[] = [
 	'BANK_TRANSACTION_NOT_RECONCILED',
@@ -127,6 +128,12 @@ export function reconciliationCancelDoneMessage(result: CancelReconciliationResp
 			'reconciliation-cancel-done-unlink-only',
 			'Le lien est retiré ; l’écriture reste celle de l’autre côté du virement.',
 		);
+	}
+	// Story tva4b-6 (AC-6) — le paiement d'une dette de TVA défait : la cible est de nouveau à payer
+	// (ou en attente de remboursement), selon le sens ; une cible inconnue, le message générique.
+	if (result.vatLiability) {
+		const phrase = vatLiabilityPhrases(result.vatLiability).cancelDone(result.vatLiability.direction);
+		if (phrase !== null) return phrase;
 	}
 	// Story 43-3 (#823, AC5) — un règlement groupé défait rouvre ses N factures.
 	const reopened = result.cancelledInvoices?.length ?? 0;

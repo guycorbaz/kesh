@@ -2039,6 +2039,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "kesh-core",
+ "kesh-db",
  "kesh-import",
  "kesh-payment",
  "kesh-qrbill",

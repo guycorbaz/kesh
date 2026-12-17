@@ -21,6 +21,7 @@ export const CONCORDANCE_KIND_LABELS: Record<string, [string, string]> = {
 	TAX_LINE_OFF_VAT_ACCOUNT: ['tax-line-off-vat-account', 'TVA comptée au formulaire hors des comptes de TVA'],
 	TAX_LINE_ON_OTHER_SIDE: ['tax-line-on-other-side', 'TVA comptée sur le compte de TVA de l’autre côté'],
 	TAX_AMOUNT_DEVIATION: ['tax-amount-deviation', 'TVA qui s’écarte de base × taux'],
+	SETTLEMENT_ENTRY_OF_OTHER_PERIOD: ['settlement-entry-of-other-period', 'Écriture de décompte d’une autre période'],
 };
 
 /** Motif d'une ligne codée non comptée → `[suffixe, repli français]` (`MotifNonCompte::ALL`). */

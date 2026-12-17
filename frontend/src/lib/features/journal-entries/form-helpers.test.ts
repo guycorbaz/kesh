@@ -175,6 +175,8 @@ describe('editRefusalOutcome', () => {
 		'OWNED_BY_CREDIT_NOTE',
 		'OWNED_BY_SUPPLIER_INVOICE',
 		'OWNED_BY_SETTLEMENT',
+		// Story tva4b-6 (AC-10) — l'écriture est devenue celle d'un décompte de TVA.
+		'OWNED_BY_VAT_RETURN',
 		'MATCHED_BANK_TRANSACTION',
 		'DETACHED_SUPPLIER_SETTLEMENT',
 		'ENTRY_LETTERED',

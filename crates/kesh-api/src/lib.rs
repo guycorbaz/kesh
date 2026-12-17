@@ -789,6 +789,25 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-returns/{id}",
             delete(routes::vat_returns::delete_vat_return),
         )
+        // Story tva4b-1 : comptabiliser un décompte déposé, et annuler la
+        // comptabilisation (Admin + Comptable, clé `read-write`) ; la lecture
+        // (`GET`, tous rôles) est aux `authenticated_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/settlement",
+            post(routes::vat_returns::settle_vat_return)
+                .delete(routes::vat_returns::cancel_vat_return_settlement),
+        )
+        // Story tva4b-3 : la référence RF et le montant à payer d'un décompte
+        // déposé (Admin + Comptable, clé `read-write`), et leur proposition lue
+        // du PDF du portail (mêmes rôles, clés `read` admises : lecture).
+        .route(
+            "/api/v1/vat-returns/{id}/payment",
+            put(routes::vat_returns::set_vat_return_payment),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/payment/proposal",
+            get(routes::vat_returns::get_vat_return_payment_proposal),
+        )
         // Story 84-6a : joindre une pièce à un décompte déposé (multipart ;
         // Admin + Comptable, clé `read-write`). Limite propre : la pièce
         // (`VAT_DOCUMENT_MAX_BYTES`) et son enveloppe multipart. Aucune route
@@ -1553,6 +1572,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}/xml",
             get(routes::vat_returns::export_vat_return_xml),
+        )
+        // Story tva4b-1 : la proposition de l'écriture de décompte, ou
+        // l'écriture passée (tout rôle, clés d'API comprises ; jamais au MCP).
+        .route(
+            "/api/v1/vat-returns/{id}/settlement",
+            get(routes::vat_returns::get_vat_return_settlement),
         )
         // Story 84-6a : les pièces d'un décompte, en lecture (tout rôle, clés
         // d'API comprises) ; l'ajout est aux `comptable_routes`.

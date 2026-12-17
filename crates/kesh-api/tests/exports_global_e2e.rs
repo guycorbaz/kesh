@@ -1122,6 +1122,8 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         ("vat_returns.csv", 0),
         ("vat_return_lines.csv", 0),
         ("vat_return_documents.csv", 0),
+        // Story tva4b-1 : aucune comptabilisation annulée.
+        ("vat_return_settlement_cancellations.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();
@@ -1242,6 +1244,8 @@ async fn export_global_zip_decomptes_tva_scopes(pool: MySqlPool) {
             "filed_by",
             "supersedes_id",
             "settlement_entry_id",
+            // Story tva4b-1 : placée après `settlement_entry_id` (`AFTER`).
+            "payment_entry_id",
             "reopened_at",
             "reopened_by",
             "reopen_reason",

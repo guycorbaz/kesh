@@ -21,6 +21,10 @@
  * décompte, concordance, export XML, page `/vat`) ne montent ni `AccountAutocomplete`, ni
  * `JournalEntryForm`, `VatAssistant` ou `ConversionAssistant` (recompté par `grep` sur
  * `src/` à la fusion) : l'inventaire reste de dix balises dans huit fichiers.
+ *
+ * Story tva4b-5 (2026-12-12) : le dialogue de comptabilisation d'un décompte de TVA
+ * (`VatReturnSettleDialog`) monte le compte d'arrondi, avec `loadError=` et `onRetry=` :
+ * onze balises dans neuf fichiers, huit avec `loadError`.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -62,10 +66,10 @@ function inventaire(): { fichier: string; balise: string }[] {
 describe('AccountAutocomplete — inventaire de « Réessayer » (Story 89-8)', () => {
 	const tout = inventaire();
 
-	it('sonde positive : la garde voit les dix balises (sept avec loadError, trois sans)', () => {
-		expect(tout.length).toBe(10);
-		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(7);
-		expect(new Set(tout.map((b) => b.fichier)).size).toBe(8);
+	it('sonde positive : la garde voit les onze balises (huit avec loadError, trois sans)', () => {
+		expect(tout.length).toBe(11);
+		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(8);
+		expect(new Set(tout.map((b) => b.fichier)).size).toBe(9);
 	});
 
 	it('toute balise qui passe loadError= passe aussi onRetry=', () => {

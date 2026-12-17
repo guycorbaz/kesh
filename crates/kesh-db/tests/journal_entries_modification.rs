@@ -79,14 +79,31 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
         "matched_entry_id",
         "MatchedBankTransaction",
     ),
-    // Story 84-1 (C-0-3) — l'écriture de règlement d'un décompte de TVA, colonne
-    // déclarée par la migration de l'Epic 84 et `NULL` dans tout l'epic : aucune
-    // fonction ne l'écrit. La story « Comptabiliser et payer », qui l'écrira,
-    // trie alors la propriété dans `DocumentKind` / `document_owners`.
+    // Story 84-1 (C-0-3) — l'écriture de décompte d'un décompte de TVA, déclarée
+    // par l'Epic 84 ; Story tva4b-1 : écrite par `mark_settled_in_tx`, triée
+    // dans `DocumentKind::VatReturn` / `document_owners`.
+    ("vat_returns", "settlement_entry_id", "OwnedByVatReturn"),
+    // Story tva4b-1 — l'écriture de paiement rapprochée (écrite par tva4b-4).
     (
         "vat_returns",
-        "settlement_entry_id",
-        "déclarée, jamais écrite dans l'Epic 84 (C-0-3) — propriété à trier par « Comptabiliser et payer »",
+        "payment_entry_id",
+        "MatchedBankTransaction — l'écriture de paiement reste possédée par sa transaction bancaire ; la colonne la désigne (tva4b-4)",
+    ),
+    // Story tva4b-1 — l'historique des comptabilisations annulées : traces, non
+    // propriétaires ; les deux écritures sont gelées par les motifs de
+    // contre-passation existants pour le `PUT`, le `DELETE` et la
+    // contre-passation, et — revue de code P1 (M1) — pour leurs attributs de
+    // TVA par la règle 5 bis de `line_attributes` (`OWNED_BY_VAT_RETURN`),
+    // que ces motifs ne couvrent pas.
+    (
+        "vat_return_settlement_cancellations",
+        "journal_entry_id",
+        "AlreadyReversed — trace d'une écriture de décompte annulée, non propriétaire (elle est contre-passée) ; attributs de TVA refusés par line_attributes 5 bis",
+    ),
+    (
+        "vat_return_settlement_cancellations",
+        "reversal_entry_id",
+        "IsAReversal — trace de la contre-passation, non propriétaire ; attributs de TVA refusés par line_attributes 5 bis",
     ),
 ];
 

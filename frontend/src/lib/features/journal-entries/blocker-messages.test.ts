@@ -33,6 +33,8 @@ const ATTENDU: ReadonlyArray<[ModificationBlocker, string]> = [
 	['OWNED_BY_CREDIT_NOTE', "celle d'un avoir"],
 	['OWNED_BY_SUPPLIER_INVOICE', 'facture fournisseur : elle se corrige'],
 	['OWNED_BY_SETTLEMENT', 'règlement de facture'],
+	// Story tva4b-6 (AC-10) — le texte posé par tva4b-1, recopié en repli.
+	['OWNED_BY_VAT_RETURN', "l'écriture de décompte d'un décompte de TVA : annulez la comptabilisation depuis le décompte"],
 	['MATCHED_BANK_TRANSACTION', 'transaction bancaire'],
 	['DETACHED_SUPPLIER_SETTLEMENT', 'facture fournisseur annulée'],
 	['ENTRY_IS_FX_REVALUATION', 'réévaluation des comptes en devise'],
@@ -54,10 +56,10 @@ describe('modificationBlockerLabel — un message par code', () => {
 		expect(modificationBlockerLabel(code, label)).toContain(fragment);
 	});
 
-	it('couvre exactement quatorze codes, tous distincts', () => {
+	it('couvre exactement quinze codes, tous distincts (tva4b-6 : + OWNED_BY_VAT_RETURN)', () => {
 		const messages = ATTENDU.map(([c]) => modificationBlockerLabel(c, 'X'));
-		expect(ATTENDU).toHaveLength(14);
-		expect(new Set(messages).size).toBe(14);
+		expect(ATTENDU).toHaveLength(15);
+		expect(new Set(messages).size).toBe(15);
 	});
 
 	it('les codes communs rendent le message de la contre-passation (une seule source)', () => {
@@ -68,6 +70,7 @@ describe('modificationBlockerLabel — un message par code', () => {
 			'OWNED_BY_CREDIT_NOTE',
 			'OWNED_BY_SUPPLIER_INVOICE',
 			'OWNED_BY_SETTLEMENT',
+			'OWNED_BY_VAT_RETURN',
 			'MATCHED_BANK_TRANSACTION'
 		] as const) {
 			expect(modificationBlockerLabel(code, null)).toBe(reversalBlockerLabel(code));

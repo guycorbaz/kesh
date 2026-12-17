@@ -179,8 +179,11 @@
 //!   `payment_batches::download_pain001`, qui ne rend rien sans sa trace) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
 //!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
-//! - **(vi)** **quarante-six routes `SansEcritureAuJournal` sont rejouées quand
-//!   même** (Story 84-6a : + 1, `vat_return_documents::post_document`, enveloppe
+//! - **(vi)** **quarante-sept routes `SansEcritureAuJournal` sont rejouées quand
+//!   même** (Story tva4b-3 : + 1, `vat_returns::set_vat_return_payment`,
+//!   enveloppe `AppError`, opération `vat_returns::set_payment` — sa
+//!   transaction prend `lock_for_update_in_tx`, rangs 1, 2 et 4, sentinelle
+//!   comprise, cycle réel avec un écrivain du journal ; Story 84-6a : + 1, `vat_return_documents::post_document`, enveloppe
 //!   `AppError` `retry_app_on_deadlock`, opération `vat_return_documents::add` —
 //!   par défense : sa transaction prend `lock_for_update_in_tx`, rangs 1, 2 et 4 ;
 //!   Story 84-4a : + 2, `vat_returns::reopen_vat_return` et
@@ -588,6 +591,19 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     // journal des écritures ; enveloppée de `retry_app_on_deadlock` (opération
     // `vat_return_documents::add`, point (vi)).
     ("post", "vat_return_documents::post_document", Traced, SansEcritureAuJournal),
+    // Story tva4b-3 — la référence RF et le montant à payer d'un décompte déposé
+    // (`vat_return.payment_set`), dans la transaction ; aucune écriture au
+    // journal des écritures ; enveloppée de `retry_app_on_deadlock` (opération
+    // `vat_returns::set_payment`, point (vi)).
+    ("put", "vat_returns::set_vat_return_payment", Traced, SansEcritureAuJournal),
+    // Story tva4b-1 — la comptabilisation d'un décompte déposé (écriture de
+    // décompte, `journal_entry.created` et `vat_return.settled`) et son
+    // annulation (contre-passation, `journal_entry.reversed` et
+    // `vat_return.settlement_cancelled`), dans la transaction ; enveloppées de
+    // `retry_app_on_deadlock` (opérations `vat_returns::settle`,
+    // `vat_returns::cancel_settlement`).
+    ("post", "vat_returns::settle_vat_return", Traced, Rejouee),
+    ("delete", "vat_returns::cancel_vat_return_settlement", Traced, Rejouee),
     ("put", "company_dunning_settings::update_dunning_settings", Traced, SansEcritureAuJournal),
     ("post", "dunning_levels::create_dunning_level", Traced, SansEcritureAuJournal),
     ("put", "dunning_levels::update_dunning_level", Traced, SansEcritureAuJournal),
@@ -1345,8 +1361,8 @@ fn the_registry_partition_is_what_the_story_declares() {
 
     assert_eq!(
         LIB_ROUTES.len(),
-        192,
-        "l'inventaire porte sur 192 routes (+ 1 : une pièce jointe à un décompte de TVA déposé, 84-6a ; + 1 : l'IDE de la société, 96-6, unie par la fusion de la v0.26.0 dans l'Epic 84 ; + 2 : la réouverture et le rectificatif d'un décompte de TVA, 84-4a ; + 3 : la création, le dépôt et la suppression d'un décompte de TVA, 84-3a ; + 2 : la libération d'une facture d'un lot et l'annulation d'un lot téléchargé, 89-1, unie par la fusion de la v0.25.0 ; + 1 : le lot de l'appariement, 82-4a ; + 1 : le lot du recodage, 82-3b ; + 1 : le lot des codes TVA par défaut, 82-3a ; + 1 : le geste « attributs de ligne », 82-2a ; + 1 : l'assistant de TVA, 82-1a ; + 2 : la pose et la levée d'un gel de compte, 88-1a, unie à l'Epic 81 par la fusion de l'Epic 88 ; + 5 : la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA, tva1-3 ; + 4 : la création, la modification et la suppression d'un code TVA, et l'installation du jeu suisse, tva1-1a ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
+        195,
+        "l'inventaire porte sur 195 routes (+ 1 : la référence RF et le montant à payer d'un décompte de TVA déposé, tva4b-3 ; + 2 : la comptabilisation d'un décompte de TVA déposé et son annulation, tva4b-1 ; + 1 : une pièce jointe à un décompte de TVA déposé, 84-6a ; + 1 : l'IDE de la société, 96-6, unie par la fusion de la v0.26.0 dans l'Epic 84 ; + 2 : la réouverture et le rectificatif d'un décompte de TVA, 84-4a ; + 3 : la création, le dépôt et la suppression d'un décompte de TVA, 84-3a ; + 2 : la libération d'une facture d'un lot et l'annulation d'un lot téléchargé, 89-1, unie par la fusion de la v0.25.0 ; + 1 : le lot de l'appariement, 82-4a ; + 1 : le lot du recodage, 82-3b ; + 1 : le lot des codes TVA par défaut, 82-3a ; + 1 : le geste « attributs de ligne », 82-2a ; + 1 : l'assistant de TVA, 82-1a ; + 2 : la pose et la levée d'un gel de compte, 88-1a, unie à l'Epic 81 par la fusion de l'Epic 88 ; + 5 : la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA, tva1-3 ; + 4 : la création, la modification et la suppression d'un code TVA, et l'installation du jeu suisse, tva1-1a ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
          envoi MCP, 32-8b ; + 5 : les routes mutantes des prompts du serveur MCP, 32-10a-iii ; \
          + 1 : le rattachement d'une transaction à une écriture, v017-3a ; + 2 : l'aperçu et \
          la création d'un relevé saisi à la main, v016-2a ; + 4 : le `PUT`, le `DELETE`, la \
@@ -1428,11 +1444,17 @@ fn the_registry_partition_is_what_the_story_declares() {
     // Story 84-6a (Epic 84) : 182 → 183 (une pièce jointe à un décompte de TVA
     // déposé, tracée par `vat_return.document_added`) ; recompté à la source par
     // la garde.
-    // Story 2067a (refs #2067), unie par la fusion de la v0.27.0 : 183 → 184 (la
+    // Story tva4b-1 (Epic TVA-4b) : 183 → 185 (la comptabilisation d'un décompte
+    // de TVA déposé et son annulation, tracées par `vat_return.settled` et
+    // `vat_return.settlement_cancelled`) ; recompté à la source par la garde.
+    // Story tva4b-3 (Epic TVA-4b) : 185 → 186 (la référence RF et le montant à
+    // payer d'un décompte déposé, tracés par `vat_return.payment_set`) ;
+    // recompté à la source par la garde.
+    // Story 2067a (refs #2067), unie par la fusion de la v0.27.0 : 186 → 187 (la
     // connexion « rester connecté », tracée par `auth.remember_device_login` ;
     // `auth::login` quitte les exemptions).
     assert_eq!(
-        traced, 184,
+        traced, 187,
         "73 tracées avant la 25-1b, plus ses 14, plus la dévalidation (25-2-b-1, #440), \
          plus l'annulation d'un règlement client (25-3-a-1) et fournisseur (25-3-a-2, #414), \
          plus l'annulation d'un rapprochement (25-3-b, #418), plus le solde du reste \
@@ -1477,7 +1499,9 @@ fn the_registry_partition_is_what_the_story_declares() {
          et l'annulation d'un lot téléchargé (89-1, refs #1873), plus la connexion « rester \
          connecté » (2067a, refs #2067), plus la création, le dépôt, la suppression, la \
          réouverture d'un décompte de TVA et une pièce jointe à un décompte déposé (84-3a, \
-         84-4a, 84-6a)"
+         84-4a, 84-6a), plus la comptabilisation d'un décompte de TVA déposé et son \
+         annulation (tva4b-1, refs #397), plus la référence RF et le montant à payer d'un \
+         décompte déposé (tva4b-3, refs #397)"
     );
     assert_eq!(
         exempt, 3,
@@ -1503,9 +1527,11 @@ fn the_registry_partition_is_what_the_story_declares() {
         // 84-3a (Epic 84) : 193 (les trois écritures d'un décompte de TVA) ;
         // 84-4a (Epic 84) : 195 (la réouverture et le rectificatif) ;
         // à la fusion de la v0.26.0 dans l'Epic 84 : 96-6 (l'IDE de la société) : 196 ;
-        // 84-6a (Epic 84) : 197 (une pièce jointe à un décompte déposé).
+        // 84-6a (Epic 84) : 197 (une pièce jointe à un décompte déposé) ;
+        // tva4b-1 (Epic TVA-4b) : 199 (comptabiliser un décompte, et annuler) ;
+        // tva4b-3 (Epic TVA-4b) : 200 (la référence RF et le montant à payer).
         LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len(),
-        197,
+        200,
         "le registre est plus large que l'inventaire, et c'est voulu"
     );
 }
@@ -1761,8 +1787,8 @@ fn every_replayed_route_calls_an_envelope() {
         }
     }
     assert_eq!(
-        examinees, 36,
-        "les trente-six routes Rejouee ont été examinées (82-4a : + le lot de l'appariement ; 82-3b : + le lot du recodage ; 82-2a : + le geste « attributs de ligne » ; 39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
+        examinees, 38,
+        "les trente-huit routes Rejouee ont été examinées (tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation ; 82-4a : + le lot de l'appariement ; 82-3b : + le lot du recodage ; 82-2a : + le geste « attributs de ligne » ; 39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
          entre devises, 37-3b, et la passation de la réévaluation de fin d'exercice, 37-5 ; \
          36-16a : + le changement de compte analytique d'une facture ; 38-11c2 : + \
          l'acceptation de la revue PayPal)"
@@ -1902,8 +1928,8 @@ fn the_replay_partition_is_what_the_story_declares() {
         .count();
 
     assert_eq!(
-        rejouees, 36,
-        "82-4a : + le lot de l'appariement — 36 ; 82-3b : + le lot du recodage — 35 ; 82-2a : + le geste « attributs de ligne » — 34 ; 39-11c : + l'acceptation de la revue Wise — 33 ; 40-7c : + l'acceptation de la revue Stripe — 32 ; 38-11c2 : + l'acceptation de la revue PayPal — 31 ; 36-16a : + le changement de compte analytique d'une facture — 30 ; 37-5 : + la passation de la réévaluation — 29 ; 37-3b : + la conversion entre devises — 28 ; 5 rejouées avant la 15-5e1 (write_off, accept, cancel du rapprochement, \
+        rejouees, 38,
+        "tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation — 38 ; 82-4a : + le lot de l'appariement — 36 ; 82-3b : + le lot du recodage — 35 ; 82-2a : + le geste « attributs de ligne » — 34 ; 39-11c : + l'acceptation de la revue Wise — 33 ; 40-7c : + l'acceptation de la revue Stripe — 32 ; 38-11c2 : + l'acceptation de la revue PayPal — 31 ; 36-16a : + le changement de compte analytique d'une facture — 30 ; 37-5 : + la passation de la réévaluation — 29 ; 37-3b : + la conversion entre devises — 28 ; 5 rejouées avant la 15-5e1 (write_off, accept, cancel du rapprochement, \
          complément des soldes de départ, modification d'une écriture — 15-8a) + 4 par \
          elle (validation, règlement, annulation de règlement, saisie fournisseur) + la \
          suppression d'une écriture (15-8b) + 12 par la 15-5e2 (dévalidation, avoir, \
@@ -1922,8 +1948,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     );
     assert_eq!(exemptees, 3, "full_import, /seed, /reset");
     assert_eq!(
-        sans_ecriture, 158,
-        "158 avec 84-6a (+ 1 — une pièce jointe à un décompte de TVA déposé) — 157 à la fusion de la v0.26.0 dans l'Epic 84 (96-6 : + 1 — l'IDE de la société) — 156 avec 84-4a (+ 2 — la réouverture et le rectificatif d'un décompte de TVA) — 154 avec 84-3a (+ 3 — la création, le dépôt et la suppression d'un décompte de TVA) — 151 à la fusion de la v0.25.0 (90-3 : + 1 — la route de test qui retire le compte des frais ; 89-1 : + 2 — la libération d'une facture d'un lot et l'annulation d'un lot téléchargé) — 148 avant ; 146 routes de lib.rs (82-3a : + 1 — le lot des codes TVA par défaut) — 145 avant (82-1a : + 1 — l'assistant de TVA) — 144 avant (88-1a : + 2 — la pose et la levée d'un gel de compte, unie par la fusion de l'Epic 88) — 142 avant (tva1-3 : + 5 — la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA) — 137 avant (tva1-1a : + 4 — la création, la modification et la suppression d'un code TVA, l'installation du jeu suisse) — 133 avant (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
+        sans_ecriture, 159,
+        "159 avec tva4b-3 (+ 1 — la référence RF et le montant à payer d'un décompte de TVA déposé) — 158 avec 84-6a (+ 1 — une pièce jointe à un décompte de TVA déposé) — 157 à la fusion de la v0.26.0 dans l'Epic 84 (96-6 : + 1 — l'IDE de la société) — 156 avec 84-4a (+ 2 — la réouverture et le rectificatif d'un décompte de TVA) — 154 avec 84-3a (+ 3 — la création, le dépôt et la suppression d'un décompte de TVA) — 151 à la fusion de la v0.25.0 (90-3 : + 1 — la route de test qui retire le compte des frais ; 89-1 : + 2 — la libération d'une facture d'un lot et l'annulation d'un lot téléchargé) — 148 avant ; 146 routes de lib.rs (82-3a : + 1 — le lot des codes TVA par défaut) — 145 avant (82-1a : + 1 — l'assistant de TVA) — 144 avant (88-1a : + 2 — la pose et la levée d'un gel de compte, unie par la fusion de l'Epic 88) — 142 avant (tva1-3 : + 5 — la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA) — 137 avant (tva1-1a : + 4 — la création, la modification et la suppression d'un code TVA, l'installation du jeu suisse) — 133 avant (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
          `Rejouee`) — 119 avant (33-5 : + 1 — l'adresse de la société ; v0172-session : + 2 — le réglage de la durée d'inactivité \
          et le battement d'activité ; v017-4a : + 4 — la saisie fournisseur et la complétion \
          d'import reclassées, le `PUT` et le `DELETE` d'un brouillon) — 112 avant \
@@ -1991,7 +2017,11 @@ fn the_replay_partition_is_what_the_story_declares() {
     // (l'IDE de la société).
     // Story 84-6a (Epic 84) : 196 → 197 (une pièce jointe à un décompte de TVA
     // déposé).
-    assert_eq!(tout.len(), 197);
+    // Story tva4b-1 (Epic TVA-4b) : 197 → 199 (comptabiliser un décompte de TVA
+    // déposé, et annuler la comptabilisation).
+    // Story tva4b-3 (Epic TVA-4b) : 199 → 200 (la référence RF et le montant à
+    // payer d'un décompte déposé).
+    assert_eq!(tout.len(), 200);
 }
 
 /// Visiteur `syn` d'un fichier de routes : relève chaque appel à la primitive

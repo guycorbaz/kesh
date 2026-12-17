@@ -17,6 +17,10 @@ import type {
 	VatReturnDetail,
 	VatReturnSummary,
 	VatReturnsOfYear,
+	VatPaymentProposal,
+	VatSettlement,
+	VatSettlementProposal,
+	VatSettlementSettled,
 } from './vat-returns.types';
 
 /**
@@ -311,3 +315,73 @@ export function traduireAvec(messages: Record<string, string>) {
 
 /** Une promesse dont on décide la résolution (réponses tardives). */
 export { differee } from '$lib/features/vat-form/vat-form.test-helper';
+
+// ---------------------------------------------------------------------------
+// Story tva4b-5 — la comptabilisation (tva4b-1) et le paiement (tva4b-3).
+// ---------------------------------------------------------------------------
+
+/** Une proposition d'écriture de décompte : T2 2025, deux comptes de TVA, le compte de décompte. */
+export function propositionDeDecompte(p: Partial<VatSettlementProposal> = {}): VatSettlementProposal {
+	return {
+		date: '2025-06-30',
+		defaultDate: '2025-06-30',
+		dateMoved: null,
+		periodFrom: '2025-04-01',
+		periodTill: '2025-06-30',
+		label: 'Décompte TVA du 01.04.2025 au 30.06.2025',
+		basis: 'initial',
+		previousEntries: [],
+		lines: [
+			{ accountId: 21, accountNumber: '2200', accountName: 'TVA due', kind: 'vat', debit: '350.00', credit: '0.00' },
+			{ accountId: 11, accountNumber: '1170', accountName: 'Impôt préalable', kind: 'vat', debit: '0.00', credit: '11.11' },
+			{ accountId: 22, accountNumber: '2201', accountName: 'Décompte TVA', kind: 'settlement', debit: '0.00', credit: '338.89' },
+		],
+		totals: { debit: '350.00', credit: '350.00' },
+		settlementAmount: '338.89',
+		rounding: null,
+		nothingToPost: false,
+		fingerprint: 'fp-1',
+		warnings: [],
+		blockers: [],
+		...p,
+	};
+}
+
+/** `GET …/settlement` d'un décompte déposé non comptabilisé (`state = proposed`). */
+export function vueProposee(p: Partial<VatSettlementProposal> = {}, version = 3): VatSettlement {
+	return { vatReturnId: 8, version, state: 'proposed', proposal: propositionDeDecompte(p), settled: null };
+}
+
+/** `GET …/settlement` d'un décompte comptabilisé (`state = settled`). */
+export function vueComptabilisee(p: Partial<VatSettlementSettled> = {}, version = 4): VatSettlement {
+	return {
+		vatReturnId: 8,
+		version,
+		state: 'settled',
+		proposal: null,
+		settled: { entry: { id: 501, number: 42, date: '2025-06-30' }, cancellable: true, cancelBlockedBy: null, ...p },
+	};
+}
+
+/** Une proposition de paiement lue du PDF du portail ; rien trouvé par défaut. */
+export function propositionDePaiement(p: Partial<VatPaymentProposal> = {}): VatPaymentProposal {
+	return {
+		vatReturnId: 8,
+		version: 9,
+		current: { rfReference: null, amountDue: null },
+		comparison: { basis: 'return', computedAmountDue: '338.89', periodTotal: null },
+		rfReference: { status: 'not_found', value: null, formatted: null, source: null, documentId: null, candidates: [] },
+		amountDue: {
+			status: 'not_found',
+			value: null,
+			direction: 'payment',
+			source: null,
+			documentId: null,
+			matchesComputed: false,
+			candidates: [],
+		},
+		documents: [],
+		notices: [],
+		...p,
+	};
+}

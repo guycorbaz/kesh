@@ -140,6 +140,29 @@ pub async fn setup_avec_horloge(pool: &MySqlPool, horloge: Arc<dyn Horloge>) -> 
     monter_sur(pool, etat_avec_horloge(pool, horloge)).await
 }
 
+/// [`setup_a`] avec un dossier des documents propre au test (Story tva4b-2 :
+/// les pièces d'un décompte s'y écrivent), l'horloge arrêtée sur `instant`.
+pub async fn setup_avec_documents(
+    pool: &MySqlPool,
+    instant: DateTime<Utc>,
+    documents: &std::path::Path,
+) -> Ctx {
+    let mut config = test_config();
+    config.documents_dir = documents.to_string_lossy().to_string();
+    let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
+    let i18n = bundle();
+    kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
+    let state =
+        AppState::new_for_tests(pool.clone(), Arc::new(config), Arc::new(rate_limiter), i18n);
+    monter_sur(pool, super::horloge::avec_horloge(state, instant)).await
+}
+
+/// [`setup_a`] sur l'état donné (Story tva4b-3 : un dossier des documents
+/// propre au test).
+pub async fn setup_sur(pool: &MySqlPool, state: AppState) -> Ctx {
+    monter_sur(pool, state).await
+}
+
 /// Le montage de [`setup_a`] sur l'état donné.
 async fn monter_sur(pool: &MySqlPool, state: AppState) -> Ctx {
     let seeded = seed_accounting_company(pool).await.expect("seed");

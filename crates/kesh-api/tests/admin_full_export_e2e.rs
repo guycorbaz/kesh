@@ -341,14 +341,15 @@ async fn full_export_structure_manifest_and_integrity(pool: MySqlPool) {
         .filter(|n| n.starts_with("data/") && n.ends_with(".ndjson"))
         .count();
     assert_eq!(
-        data_count, 52,
-        "52 fichiers data/<table>.ndjson (Story 24-2 : +invoice_settlements ; \
+        data_count, 53,
+        "53 fichiers data/<table>.ndjson (Story 24-2 : +invoice_settlements ; \
          Story 25-2-c : +journal_entry_number_sequences ; Story 32-5a : +mcp_keys, \
          +mcp_server_settings ; Story 32-8a : +mcp_sends ; Story 32-10a-i : \
          +mcp_prompts, +mcp_prompt_versions ; Story 37-2 : +exchange_rates ; \
          Story tva1-1a : +vat_codes, +vat_code_equivalences ; Story tva1-3 : \
          +vat_registrations, +vat_years ; Story 84-1 : +vat_returns, \
-         +vat_return_lines, +vat_return_documents) : {names:?}"
+         +vat_return_lines, +vat_return_documents ; Story tva4b-1 : \
+         +vat_return_settlement_cancellations) : {names:?}"
     );
 
     // Lire manifest.json.

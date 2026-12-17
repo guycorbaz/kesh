@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vatReturnStatusTone } from './vat-return-status-tone';
+import { vatPaymentStatusTone, vatReturnStatusTone } from './vat-return-status-tone';
 
 describe('vatReturnStatusTone', () => {
 	it.each([
@@ -13,5 +13,17 @@ describe('vatReturnStatusTone', () => {
 
 	it('un statut inconnu (bundle périmé) est neutre', () => {
 		expect(vatReturnStatusTone('autre')).toBe('neutral');
+	});
+});
+
+describe('vatPaymentStatusTone (Story tva4b-5)', () => {
+	it.each([
+		['open', 'info'],
+		['paid', 'success'],
+		['overdue', 'danger'],
+		['nothing_due', 'neutral'],
+		['autre', 'neutral'],
+	] as const)('%s → %s', (statut, ton) => {
+		expect(vatPaymentStatusTone(statut)).toBe(ton);
 	});
 });

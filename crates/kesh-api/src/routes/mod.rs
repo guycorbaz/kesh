@@ -54,6 +54,7 @@ pub mod provider_imports;
 pub mod reconciliation;
 pub mod reconciliation_group;
 pub mod reconciliation_rules;
+pub mod reconciliation_vat;
 pub mod reports;
 pub mod session_settings;
 pub mod setup;

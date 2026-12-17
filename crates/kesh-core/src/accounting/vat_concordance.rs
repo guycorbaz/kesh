@@ -27,6 +27,27 @@
 //! résidu, une ligne inclassable —, c'est un **bug**, rendu par
 //! [`InvariantConcordance`], jamais par une panique ni par un écart.
 //!
+//! **L'écriture de décompte** (Story tva4b-2, conception § 3.2 et § 6.3) : elle
+//! n'est pas une opération imposable, elle solde le mouvement de la période vers
+//! le compte de décompte. Ses lignes sur les comptes de TVA sont **sans code** ;
+//! sans règle propre, elles paraîtraient en `UNCODED_LINE_ON_VAT_ACCOUNT`. Le
+//! service marque donc chaque ligne de son écriture de décompte
+//! ([`LigneDeConcordance::decompte`], posé par
+//! [`marquer_les_ecritures_de_decompte`] depuis l'ensemble que lit `kesh-db`),
+//! et une ligne **sans code** marquée :
+//!
+//! - est **exclue** (ni au membre « grand livre », totaux et comptes lus, ni aux
+//!   écarts) si son écriture est vivante **à sa place** — datée dans la période
+//!   du décompte qu'elle porte, bornes incluses — ou si elle est une écriture
+//!   annulée ou sa contre-passation, sans épreuve de place (C-2-12) :
+//!   [`est_exclue`]. Chaque écriture exclue est **nommée** dans
+//!   [`ConcordanceTva::settlement_entries`], avec son état et son effet : rien
+//!   n'est retranché en silence ;
+//! - sinon (vivante hors de sa place), est comptée et rend un écart de genre
+//!   `SETTLEMENT_ENTRY_OF_OTHER_PERIOD`, avec le décompte qu'elle porte.
+//!
+//! Une ligne **codée** ignore la marque (C-2-4) : l'exclure romprait l'invariant.
+//!
 //! Aucun numéro de chiffre n'est écrit ici (garde mécanique des tests :
 //! `vat_concordance_tests.rs`), aucun nom de code du jeu suisse : le genre, la
 //! juridiction, le rôle et l'effet d'une contribution suffisent.
@@ -49,7 +70,8 @@ use crate::accounting::vat_lines::{
     AvertissementTva, CodeAvertissementTva, LigneACoder, LineVat, TauxALaDate, VatLineRole,
     avertissements_du_groupe,
 };
-use crate::accounting::vat_settings::statut_a_la_date;
+use crate::accounting::vat_returns::VatReturnKind;
+use crate::accounting::vat_settings::{VatPeriodicity, statut_a_la_date};
 use crate::chart_of_accounts::{AccountRole, AccountType};
 
 // ---------------------------------------------------------------------------
@@ -92,6 +114,10 @@ pub struct LigneDeConcordance {
     pub credit: Decimal,
     /// `None` : ligne sans code.
     pub vat: Option<TvaDeLaLigne>,
+    /// L'écriture de décompte qu'est son écriture (Story tva4b-2, AC-2), posée
+    /// par [`marquer_les_ecritures_de_decompte`] ; `None` pour toute autre
+    /// écriture (le dépôt rend toujours `None`).
+    pub decompte: Option<EcritureDeDecompte>,
 }
 
 impl LigneDeConcordance {
@@ -176,8 +202,10 @@ macro_rules! liste_fermee {
 }
 
 liste_fermee! {
-    /// Le genre d'un écart (AC-4) — **liste fermée**, dans l'ordre de décision.
-    GenreEcartConcordance (5) {
+    /// Le genre d'un écart (AC-4) — **liste fermée**, dans l'ordre de décision,
+    /// sauf le dernier (tva4b-2, C-2-3) : ajouté en fin de liste pour ne
+    /// déplacer aucune valeur, il est décidé **avant** les autres.
+    GenreEcartConcordance (6) {
         /// Ligne sans code sur un compte `VatPayable` ou `VatRecoverable`.
         LigneSansCode => "UNCODED_LINE_ON_VAT_ACCOUNT",
         /// Ligne codée sur un compte de TVA, sans contribution d'impôt au formulaire.
@@ -188,6 +216,23 @@ liste_fermee! {
         ImpotDeLAutreCote => "TAX_LINE_ON_OTHER_SIDE",
         /// Groupe dont la TVA s'écarte de base × taux (aucun effet sur les totaux).
         EcartBaseFoisTaux => "TAX_AMOUNT_DEVIATION",
+        /// Ligne sans code d'une écriture de décompte vivante datée hors de la
+        /// période du décompte qu'elle porte (Story tva4b-2, AC-3).
+        EcritureDeDecompteHorsPeriode => "SETTLEMENT_ENTRY_OF_OTHER_PERIOD",
+    }
+}
+
+liste_fermee! {
+    /// L'état d'une écriture de décompte (Story tva4b-2, AC-1) — **liste fermée**.
+    EtatDEcritureDeDecompte (3) {
+        /// Désignée par `vat_returns.settlement_entry_id`, quels que soient la
+        /// version et le statut du décompte.
+        Live => "live",
+        /// Annulée : nommée par `vat_return_settlement_cancellations.journal_entry_id`.
+        Cancelled => "cancelled",
+        /// Contre-passation d'une annulée : nommée par
+        /// `vat_return_settlement_cancellations.reversal_entry_id`.
+        Reversal => "reversal",
     }
 }
 
@@ -238,6 +283,84 @@ impl CoteTva {
             Some(AccountRole::VatRecoverable) => Some(CoteTva::ImpotPrealable),
             _ => None,
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// L'écriture de décompte (Story tva4b-2)
+// ---------------------------------------------------------------------------
+
+/// Sérialise une valeur par sa forme `Display` (périodicité, genre de
+/// décompte : leur `as_str`).
+fn en_texte<T: fmt::Display, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
+    s.collect_str(v)
+}
+
+/// Le décompte que porte une écriture de décompte (AC-1, AC-3 ; JSON
+/// `settledVatReturn`). `revision` est le numéro de version du décompte de la
+/// période, non la colonne `version` du verrou optimiste.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReferenceDeDecompte {
+    pub vat_return_id: i64,
+    pub year: i32,
+    /// `0` : concordance annuelle.
+    pub period: u32,
+    #[serde(serialize_with = "en_texte")]
+    pub periodicity: VatPeriodicity,
+    #[serde(serialize_with = "en_texte")]
+    pub kind: VatReturnKind,
+    pub revision: i32,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+}
+
+/// Une écriture de décompte de l'ensemble lu par `kesh-db`
+/// (`vat_concordance::ecritures_de_decompte`) : son décompte et son état.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EcritureDeDecompte {
+    pub vat_return: ReferenceDeDecompte,
+    pub state: EtatDEcritureDeDecompte,
+}
+
+/// Une écriture de décompte **exclue** de la concordance (AC-2 ; JSON, un
+/// élément de `settlementEntries`) : effets = la somme des mouvements de ses
+/// lignes exclues, mêmes signes que le membre « grand livre ».
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcritureDeDecompteExclue {
+    pub entry_id: i64,
+    pub entry_number: i64,
+    pub entry_date: NaiveDate,
+    pub state: EtatDEcritureDeDecompte,
+    pub settled_vat_return: ReferenceDeDecompte,
+    pub effect_tax_due: Decimal,
+    pub effect_input_tax: Decimal,
+}
+
+/// `true` si une ligne **sans code** de l'écriture de décompte `d`, datée
+/// `date`, est exclue de la concordance (AC-2) : une écriture vivante **à sa
+/// place** (`period_start <= date <= period_end` du décompte qu'elle porte,
+/// bornes incluses, C-2-1), une écriture annulée ou sa contre-passation
+/// toujours — la paire tombe le même jour et s'annule (C-2-12).
+pub fn est_exclue(d: &EcritureDeDecompte, date: NaiveDate) -> bool {
+    match d.state {
+        EtatDEcritureDeDecompte::Live => {
+            d.vat_return.period_start <= date && date <= d.vat_return.period_end
+        }
+        EtatDEcritureDeDecompte::Cancelled | EtatDEcritureDeDecompte::Reversal => true,
+    }
+}
+
+/// Pose sur chaque ligne la marque de son écriture de décompte (`None` pour
+/// toute autre écriture) — **la seule** écriture de la règle de jointure
+/// « ligne → écriture de décompte » (C-2-8).
+pub fn marquer_les_ecritures_de_decompte(
+    lignes: &mut [LigneDeConcordance],
+    decomptes: &HashMap<i64, EcritureDeDecompte>,
+) {
+    for l in lignes {
+        l.decompte = decomptes.get(&l.entry_id).cloned();
     }
 }
 
@@ -313,6 +436,10 @@ pub struct EcartConcordance {
     pub expected: Option<Decimal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub found: Option<Decimal>,
+    /// Le décompte que porte l'écriture (genre
+    /// `SETTLEMENT_ENTRY_OF_OTHER_PERIOD` seulement, Story tva4b-2, AC-3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settled_vat_return: Option<ReferenceDeDecompte>,
 }
 
 /// Un compte désigné qui n'est pas le compte actif du rôle (AC-7, C-3-10).
@@ -335,6 +462,10 @@ pub struct ConcordanceTva {
     pub difference: Totaux,
     pub discrepancies: Vec<EcartConcordance>,
     pub designated_account_mismatches: Vec<CompteDesigneDivergent>,
+    /// Les écritures de décompte exclues de la comparaison (Story tva4b-2,
+    /// AC-2), une par écriture, dans l'ordre de la lecture ; vide sans
+    /// écriture de décompte.
+    pub settlement_entries: Vec<EcritureDeDecompteExclue>,
 }
 
 /// Un invariant rompu (AC-2) : un **bug** de lecture, jamais un écart.
@@ -453,6 +584,7 @@ fn ecart(
         effect_input_tax,
         expected: None,
         found: None,
+        settled_vat_return: None,
     }
 }
 
@@ -658,8 +790,39 @@ pub fn concorder(e: &EntreeConcordance) -> Result<ConcordanceTva, InvariantConco
     let mut comptes: BTreeMap<(CoteTva, String, i64), CompteLu> = BTreeMap::new();
     let mut discrepancies = Vec::new();
     let mut somme_des_effets = Totaux::default();
+    let mut settlement_entries: Vec<EcritureDeDecompteExclue> = Vec::new();
     for l in &e.grand_livre {
         let (m_du, m_prealable) = mouvement(l);
+        // L'écriture de décompte (Story tva4b-2) : une ligne **sans code**
+        // seulement (C-2-4) ; exclue à sa place, annulée ou inverse ; sinon
+        // comptée, et son écart est décidé avant `classer`.
+        let decompte_hors_place = match (&l.vat, &l.decompte) {
+            (None, Some(d)) if est_exclue(d, l.entry_date) => {
+                let i = match settlement_entries
+                    .iter()
+                    .position(|s| s.entry_id == l.entry_id)
+                {
+                    Some(i) => i,
+                    None => {
+                        settlement_entries.push(EcritureDeDecompteExclue {
+                            entry_id: l.entry_id,
+                            entry_number: l.entry_number,
+                            entry_date: l.entry_date,
+                            state: d.state,
+                            settled_vat_return: d.vat_return.clone(),
+                            effect_tax_due: zero,
+                            effect_input_tax: zero,
+                        });
+                        settlement_entries.len() - 1
+                    }
+                };
+                settlement_entries[i].effect_tax_due += m_du;
+                settlement_entries[i].effect_input_tax += m_prealable;
+                continue;
+            }
+            (None, Some(d)) => Some(&d.vat_return),
+            _ => None,
+        };
         ledger.tax_due += m_du;
         ledger.input_tax += m_prealable;
         if let Some(cote) = CoteTva::du_role(l.account_role) {
@@ -682,13 +845,20 @@ pub fn concorder(e: &EntreeConcordance) -> Result<ConcordanceTva, InvariantConco
         let (f_du, f_prealable) = vue.effet();
         if (m_du, m_prealable) != (f_du, f_prealable) {
             let effets = (m_du - f_du, m_prealable - f_prealable);
-            let (kind, reason, form_warning) =
-                classer(l, &vue, bloquants.get(&l.line_id).copied())?;
+            let (kind, reason, form_warning) = match decompte_hors_place {
+                Some(_) => (
+                    GenreEcartConcordance::EcritureDeDecompteHorsPeriode,
+                    None,
+                    None,
+                ),
+                None => classer(l, &vue, bloquants.get(&l.line_id).copied())?,
+            };
             somme_des_effets.tax_due += effets.0;
             somme_des_effets.input_tax += effets.1;
             discrepancies.push(EcartConcordance {
                 reason,
                 form_warning,
+                settled_vat_return: decompte_hors_place.cloned(),
                 ..ecart(l, kind, effets)
             });
         }
@@ -752,6 +922,7 @@ pub fn concorder(e: &EntreeConcordance) -> Result<ConcordanceTva, InvariantConco
         difference,
         discrepancies,
         designated_account_mismatches: comptes_designes_divergents(&e.comptes_designes),
+        settlement_entries,
     })
 }
 

@@ -156,7 +156,20 @@ pub(crate) fn couper_en_lignes(texte: &str, largeur_max_mm: f32, gras: bool) -> 
     let tient = |s: &str| largeur_mm(s, FONT_SIZE_PT, gras) <= largeur_max_mm;
     let mut lignes = Vec::new();
     let mut courante = String::new();
-    for mot in texte.split_whitespace() {
+    // Une espace insécable (U+00A0) lie ses deux voisins : le mot reste d'un bloc à la coupe, puis
+    // s'imprime en espace ordinaire — `lopdf` retire U+00A0 et U+202F, absents de WinAnsi sous
+    // un octet imprimable (`kesh_qrbill::largeurs`), et le blanc disparaîtrait au rendu.
+    for mot in texte
+        .split(|c: char| c.is_whitespace() && c != INSECABLE)
+        .filter(|m| !m.is_empty())
+    {
+        // Une U+00A0 de tête ou de queue n'a pas de voisin à lier : elle ne laisse ni espace
+        // parasite ni double espace (le mot réduit à ces blancs est sauté).
+        let mot = mot.replace(INSECABLE, " ");
+        let mot = mot.trim();
+        if mot.is_empty() {
+            continue;
+        }
         let essai = if courante.is_empty() {
             mot.to_string()
         } else {
@@ -698,13 +711,23 @@ fn taux_du_pdf(taux: Decimal, locale: &str) -> String {
     format!("{} %", kesh_core::accounting::vat::taux_court(taux, locale))
 }
 
-/// Revue de code P1 de 83-3b (L4) — un taux sans espace avant le signe
-/// (« 8,1% ») : la coupe des lignes se fait aux espaces
-/// (`split_whitespace`, qui compte aussi l'espace insécable), et « % » ne
-/// doit jamais commencer une ligne.
+/// Un taux dont l'espace avant le signe est **insécable** (« 8,1 % », U+00A0) : la coupe des
+/// lignes (`couper_en_lignes`) garde le taux et « % » d'un bloc, et « % » ne commence jamais
+/// une ligne (revue de code P1 de 83-3b, L4 ; décision de l'espace avant « % », #2053).
+/// `couper_en_lignes` rend cette espace ordinaire à l'impression : U+00A0 comme U+202F n'ont
+/// pas d'octet imprimable en WinAnsi, `lopdf` les retirerait.
 fn taux_colle(taux: &str) -> String {
-    taux.replace(' ', "")
+    taux.replace(' ', INSECABLE.encode_utf8(&mut [0u8; 4]))
 }
+
+/// L'espace insécable (U+00A0) de [`taux_colle`] et de [`couper_en_lignes`] : un **marqueur
+/// interne**, jamais imprimé. Elle lie un taux à son « % » pendant la coupe des lignes, puis
+/// `couper_en_lignes` la rend en espace ordinaire (octet 0x20) avant tout rendu — U+00A0 n'a
+/// pas d'octet imprimable pour `lopdf`. C'est le seul échappement `\u{…}` admis dans le code de
+/// production du PDF : la garde #1424 l'exempte par son nom (`EXEMPTIONS_CP1252` de
+/// `pdf::tests`), et le test `l_espace_entre_le_taux_et_son_signe_est_l_octet_0x20_du_flux`
+/// prouve qu'il n'atteint pas le flux.
+const INSECABLE: char = '\u{a0}';
 
 /// Story 83-3b (AC-10, C-4-9, C-4-11, C-4-13) — la part non déductible
 /// (information), après les corrections : la phrase d'information, puis, par

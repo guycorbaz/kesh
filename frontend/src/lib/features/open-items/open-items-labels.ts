@@ -112,7 +112,9 @@ export function noCheckboxLabel(item: OpenItem): string {
 		});
 	}
 	if (item.documentState === 'nothingDue') return nothingDueLabel();
-	if (item.document && item.document.type !== 'bankTransaction') {
+	// Story tva4b-6 (AC-21) — une ligne du compte de décompte se lettre à la main (tva4b-1 C-1-8) :
+	// « son lettrage suit sa pièce » y serait faux, comme pour une transaction bancaire.
+	if (item.document && item.document.type !== 'bankTransaction' && item.document.type !== 'vatReturn') {
 		return i18nMsg(
 			'open-items-no-checkbox-document',
 			'son lettrage suit sa pièce et ses règlements',
@@ -164,6 +166,9 @@ export function documentLabel(doc: DocumentRef): string {
 			});
 		case 'bankTransaction':
 			return i18nMsg('open-items-document-bank-transaction', 'transaction bancaire');
+		// Story tva4b-6 (AC-21).
+		case 'vatReturn':
+			return i18nMsg('open-items-document-vat-return', 'décompte TVA');
 		default: {
 			const _exhaustif: never = doc.type;
 			void _exhaustif;

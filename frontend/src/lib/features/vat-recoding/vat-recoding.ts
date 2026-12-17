@@ -324,6 +324,7 @@ export const VAT_RECODING_REFUSAL_LABELS: Record<string, [string, string]> = {
 	LATER_FISCAL_YEAR_CLOSED: ['later-fiscal-year-closed', 'Un exercice postérieur clôturé reprend cette écriture.'],
 	ACCOUNT_FROZEN: ['account-frozen', 'Un compte de l’écriture est gelé.'],
 	ENTRY_IS_FX_REVALUATION: ['fx-revaluation', 'Une écriture de réévaluation de change ne se recode pas.'],
+	OWNED_BY_VAT_RETURN: ['owned-by-vat-return', 'Cette écriture appartient à un décompte de TVA : elle ne se recode pas.'],
 	LINE_ATTRIBUTES_CLOSED_PERIOD: ['closed-period', 'La période est verrouillée : un Administrateur doit confirmer le recodage.'],
 	LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY: ['closed-period-admin-only', 'Seul un Administrateur peut recoder une écriture d’une période verrouillée.'],
 	LINE_ATTRIBUTES_UNKNOWN_LINE: ['unknown-line', 'Une ligne n’appartient plus à l’écriture : rechargez la page.'],

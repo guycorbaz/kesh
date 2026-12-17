@@ -76,3 +76,25 @@ export async function fileVatReturnViaApi(ctx: APIRequestContext, year: number, 
 	expect(f.status(), `dépôt ${year}/${period} : ${await f.text()}`).toBe(200);
 	return ((await f.json()) as { vatReturn: { id: number } }).vatReturn.id;
 }
+
+/**
+ * Story tva4b-5 (C-5-12) — comptabilise un décompte déposé par l'API : lit la proposition
+ * (`GET …/settlement`), puis la confirme à sa date, avec son empreinte, son compte d'arrondi et la
+ * `version` lue (ou celle passée, si elle est donnée) ; rend l'identifiant de l'écriture de
+ * décompte. Réemployée par tva4b-6.
+ */
+export async function settleVatReturnViaApi(ctx: APIRequestContext, id: number, version?: number): Promise<number> {
+	const lu = await ctx.get(`/api/v1/vat-returns/${id}/settlement`);
+	expect(lu.status(), `proposition ${id} : ${await lu.text()}`).toBe(200);
+	const vue = (await lu.json()) as {
+		version: number;
+		proposal: { date: string; fingerprint: string; rounding: { accountId: number | null } | null } | null;
+	};
+	expect(vue.proposal, `décompte ${id} : une proposition`).toBeTruthy();
+	const p = vue.proposal!;
+	const data: Record<string, unknown> = { version: version ?? vue.version, date: p.date, fingerprint: p.fingerprint };
+	if (p.rounding?.accountId != null) data.roundingAccountId = p.rounding.accountId;
+	const r = await ctx.post(`/api/v1/vat-returns/${id}/settlement`, { data });
+	expect(r.status(), `comptabilisation ${id} : ${await r.text()}`).toBe(200);
+	return ((await r.json()) as { entry: { id: number } }).entry.id;
+}

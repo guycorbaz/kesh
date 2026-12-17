@@ -108,14 +108,14 @@ export class TauxALaDate {
 }
 
 /**
- * Le libellé d'une option de taux qui n'est pas dans la liste de la date : « 8.10% (non
+ * Le libellé d'une option de taux qui n'est pas dans la liste de la date : « 8.10 % (non
  * valide au 01.05.2023) ». Un seul site (AC-5, C-2-10), appelé par les trois formulaires
  * datés. `taux` est le taux tel que le formulaire l'affiche ; `dateIso` la date de la liste
  * affichée (`AAAA-MM-JJ`), formatée ici en forme suisse ; sans date, le taux seul.
  */
 export function libelleTauxHorsDate(taux: string, dateIso: string | null): string {
-	if (dateIso === null) return `${taux}%`;
-	return i18nMsg('common-vat-rate-option-not-valid-at-date', '{ $rate }% (non valide au { $date })', {
+	if (dateIso === null) return `${taux} %`;
+	return i18nMsg('common-vat-rate-option-not-valid-at-date', '{ $rate } % (non valide au { $date })', {
 		rate: taux,
 		date: formatSwissDate(dateIso),
 	});

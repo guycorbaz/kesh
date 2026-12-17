@@ -543,6 +543,7 @@ journal-entries-reverse-blocked-credit-note = Questa scrittura appartiene a una 
 journal-entries-reverse-blocked-supplier-invoice = Questa scrittura appartiene a una fattura fornitore: si corregge dalla scheda della fattura, che indica cosa è possibile.
 journal-entries-reverse-blocked-settlement = Questa scrittura è un pagamento di fattura: annulla il pagamento dalla scheda della fattura, che indica se è possibile.
 journal-entries-reverse-blocked-bank-match = Questa scrittura è riconciliata con una transazione bancaria: annulla la riconciliazione dal dettaglio dell'importazione bancaria.
+journal-entries-reverse-blocked-vat-return = Questa scrittura è la scrittura di rendiconto di un rendiconto IVA: annulla la contabilizzazione dal rendiconto, che indica se è possibile.
 journal-entries-reverse-blocked-account-archived = Un conto di questa scrittura è stato archiviato: riattivatelo per poterla stornare.
 journal-entries-reverse-account-archived = Impossibile stornare — conto/conti archiviato/i: { $detail }. Riattivate i conti interessati.
 # Story 29-1b (#232) — stornare all'inizio dell'esercizio successivo (ratei e risconti).
@@ -5177,11 +5178,11 @@ vat-codes-inactive-mark = (inattivo)
 ## Story 81-1d (Epic 81, #394) — il selettore del codice IVA: etichetta di un'opzione
 ## (nome, aliquota e cifra alla data; giurisdizione di un codice estero), «Nessuna», testo
 ## del campo chiuso, «Altri codici…», ricerca. I codici non si traducono.
-vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
-vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
 vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
 vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
-vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
 vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
 vat-codes-select-none = Nessuna
 vat-codes-select-by-account = Secondo il conto: { $label }
@@ -5241,8 +5242,8 @@ reminders-error-pdf-with-message = { $label }: { $message }
 ## Story tva1-2b (Epic TVA-1, #395) — aliquota alla data, schermi: rifiuto di una riga
 ## di fattura, etichetta di un’aliquota fuori data, assistente senza aliquota alla data,
 ## aliquota d’articolo non più in vigore.
-invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate }% non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
-common-vat-rate-option-not-valid-at-date = { $rate }% (non valida al { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate } % non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
+common-vat-rate-option-not-valid-at-date = { $rate } % (non valida al { $date })
 common-vat-rates-none-at-date = Nessuna aliquota IVA in vigore al { $date }. Per una data dal 2018 al 2023, l’amministratore installa il set svizzero (Impostazioni → Codici IVA); altrimenti registra l’aliquota datata (Impostazioni → Aliquote IVA).
 
 ## Story tva1-3 (Epic TVA-1) — Parametri IVA: iscrizioni, impostazioni per anno,
@@ -5715,6 +5716,7 @@ vat-recoding-refusal-fiscal-year-closed = L’esercizio di questa registrazione 
 vat-recoding-refusal-later-fiscal-year-closed = Un esercizio successivo chiuso riprende questa registrazione.
 vat-recoding-refusal-account-frozen = Un conto della registrazione è congelato.
 vat-recoding-refusal-fx-revaluation = Una registrazione di rivalutazione dei cambi non si ricodifica.
+vat-recoding-refusal-owned-by-vat-return = Questa registrazione appartiene a una dichiarazione IVA: non si ricodifica.
 vat-recoding-refusal-closed-period = Il periodo è bloccato: un Amministratore deve confermare la ricodifica.
 vat-recoding-refusal-closed-period-admin-only = Solo un Amministratore può ricodificare una registrazione di un periodo bloccato.
 vat-recoding-refusal-unknown-line = Una riga non appartiene più alla registrazione: ricaricate la pagina.
@@ -5834,6 +5836,7 @@ vat-form-concordance-kind-coded-line-not-counted = Riga codificata su un conto I
 vat-form-concordance-kind-tax-line-off-vat-account = IVA contata nel modulo fuori dai conti IVA
 vat-form-concordance-kind-tax-line-on-other-side = IVA contata sul conto IVA dell’altro lato
 vat-form-concordance-kind-tax-amount-deviation = IVA che si scosta da base × aliquota
+vat-form-concordance-kind-settlement-entry-of-other-period = Registrazione di rendiconto di un altro periodo
 vat-form-concordance-reason-foreign-code = codice di un’altra giurisdizione
 vat-form-concordance-reason-deferred-role = IVA differita (controprestazioni ricevute)
 vat-form-concordance-reason-base-role = riga di base su un conto IVA
@@ -5924,6 +5927,35 @@ vat-return-notice-annual-reconciliation-filed = La concordanza annuale { $year }
 vat-return-notice-prescription-likely = Il periodo fiscale { $year } è terminato da più di cinque anni: il credito è probabilmente prescritto dal { $date } (art. 42 cpv. 1 LIVA), salvo interruzione.
 vat-return-notice-prescription-absolute = Il periodo fiscale { $year } è terminato da più di dieci anni: prescrizione assoluta dal { $date } (art. 42 cpv. 6 LIVA).
 audit-log-action-vat-return-reopened = Rendiconto IVA riaperto
+audit-log-action-vat-return-settled = Rendiconto IVA contabilizzato
+audit-log-action-vat-return-settlement-cancelled = Contabilizzazione del rendiconto IVA annullata
+# Story tva4b-3 — riferimento RF e importo da pagare di un rendiconto depositato.
+audit-log-action-vat-return-payment-set = Riferimento e importo da pagare del rendiconto IVA registrati
+# Story tva4b-4 — il pagamento di un rendiconto proposto alla riconciliazione bancaria.
+audit-log-action-vat-return-paid = Pagamento del rendiconto IVA riconciliato
+audit-log-action-vat-return-payment-cancelled = Riconciliazione del pagamento del rendiconto IVA annullata
+reconciliation-vat-payment-entry-description = Pagamento IVA { $start } – { $end }
+reconciliation-vat-refund-entry-description = Rimborso IVA { $start } – { $end }
+error-vat-rf-reference-invalid-format = Il riferimento RF inizia con RF, seguito da due cifre di controllo, poi solo lettere o cifre.
+error-vat-rf-reference-invalid-length = Il riferimento RF conta da 5 a 25 caratteri, spazi esclusi.
+error-vat-rf-reference-invalid-check-digits = Le cifre di controllo di un riferimento RF valgono da 02 a 98: verificate il riferimento ricopiato.
+error-vat-rf-reference-invalid-checksum = Il riferimento RF non supera il controllo (ISO 11649): verificatelo nella sezione pagamento del PDF del portale.
+error-vat-return-not-filed-payment = Questo rendiconto è una bozza: il riferimento di pagamento e l’importo si registrano una volta depositato.
+error-vat-return-paid = Il pagamento di questo rendiconto è riconciliato: riferimento e importo non si modificano più. Annullate prima la riconciliazione del pagamento.
+error-vat-return-superseded-missing = La versione sostituita da questa rettifica non si trova: Kesh non può calcolare l'importo da confrontare. Contattate l'amministratore.
+error-vat-amount-due-invalid = amountDue: è atteso un importo decimale con il punto come separatore (per esempio 81.00 o -80.00).
+error-vat-amount-due-scale = amountDue: al massimo due decimali.
+error-vat-amount-due-too-large = amountDue: l'importo supera quindici cifre prima della virgola.
+vat-return-notice-vat-amount-due-differs = L'importo inserito ({ $amountDue }) differisce di { $difference } dall'importo calcolato da Kesh ({ $computedAmountDue }): verificatelo nel PDF del portale; Kesh lo registra così com'è.
+vat-return-notice-vat-amount-due-equals-period-total = L'importo inserito ({ $amountDue }) è il totale del periodo: se la versione precedente è pagata, resta dovuta solo la differenza ({ $computedAmountDue }).
+vat-return-notice-vat-rf-reference-missing = Importo da pagare ({ $amountDue }) senza riferimento RF: la riconciliazione potrà proporre questo pagamento solo in base all'importo.
+vat-return-notice-vat-payment-no-portal-pdf = Nessun PDF del portale è allegato a questo rendiconto: Kesh non può proporre nulla. Inserite riferimento RF e importo dalla sezione pagamento del PDF del portale, oppure allegatelo al deposito.
+vat-return-notice-vat-payment-document-unreadable = Il documento { $documentId } non ha potuto essere letto ({ $reason ->
+        [gone] il file non si trova nella cartella dei documenti
+        [altered] il file è cambiato da quando è stato allegato
+        [io] la cartella dei documenti non ha potuto essere letta
+       *[other] il PDF non ha potuto essere decodificato
+    }): Kesh non ne propone nulla.
 # Story 84-3a — revisione del codice P1 (C-0-20)
 error-vat-return-stale-settings-changed = L'impostazione IVA dell'anno è cambiata dopo la bozza: ripristinatela prima del deposito, oppure eliminate la bozza e ricreatela secondo l'impostazione attuale.
 ## Story 84-5 — la concordanza annuale (server: rifiuti, avvisi, nome del file XML)
@@ -6199,8 +6231,101 @@ vat-returns-documents-added = Documento allegato.
 vat-returns-documents-duplicate = Questo documento è già allegato a questo deposito.
 vat-returns-documents-already-attached = Questo file era già allegato come { $existing }: vi resta con questo genere.
 vat-returns-documents-unknown-outcome = La risposta non è arrivata. Verificate l’elenco: se il documento non vi figura, allegatelo di nuovo (uno stesso file non si allega mai due volte).
+# Story tva4b-5 — contabilizzare e pagare il rendiconto
+vat-returns-settlement-title = Scrittura di rendiconto
+vat-returns-settlement-pending = Questo rendiconto non è ancora contabilizzato.
+vat-returns-settlement-nothing = La differenza con le scritture già registrate è nulla: nulla da contabilizzare.
+vat-returns-settlement-settle = Contabilizza…
+vat-returns-settlement-settled = Contabilizzato con la scrittura n. { $number } del { $date }
+vat-returns-settlement-entry-link = Vedi la scrittura di rendiconto
+vat-returns-settlement-cancel = Annulla la contabilizzazione…
+vat-returns-settlement-cancel-blocked-paid = Il pagamento è riconciliato: annullate prima la riconciliazione, dal dettaglio dell’importazione bancaria.
+vat-returns-settlement-cancel-blocked-later = Una versione più recente è contabilizzata: annullate prima la sua contabilizzazione.
+vat-returns-settlement-not-served-hint = Nel frattempo registrate la scrittura a mano dal giornale; il pagamento si segue qui sotto come per ogni rendiconto.
+vat-returns-settlement-done-toast = Scrittura di rendiconto registrata.
+vat-returns-settlement-cancelled-toast = Contabilizzazione annullata.
+vat-returns-settlement-proposal-changed = La proposta è cambiata: verificatela prima di confermare.
+vat-returns-settlement-dialog-title = Contabilizza il rendiconto
+vat-returns-settlement-dialog-description = Kesh propone la scrittura di rendiconto qui sotto; verificatela, poi confermate.
+vat-returns-settlement-col-account = Conto
+vat-returns-settlement-col-debit = Dare
+vat-returns-settlement-col-credit = Avere
+vat-returns-settlement-line-previous = conto precedente: stornato
+vat-returns-settlement-total = Totale
+vat-returns-settlement-balance = Saldo sul conto di rendiconto: { $amount }
+vat-returns-settlement-delta-intro = Si contabilizza solo la differenza:
+vat-returns-settlement-delta-previous = la versione { $revision } è già stata contabilizzata con la scrittura n. { $number } del { $date }.
+vat-returns-settlement-delta-annual = Si contabilizza solo la differenza: la concordanza porta solo le differenze dell’anno con i rendiconti inoltrati.
+vat-returns-settlement-delta-none = Nessuna versione precedente è contabilizzata: questa scrittura porta l’intero rendiconto.
+vat-returns-settlement-date = Data della scrittura
+vat-returns-settlement-rounding = Differenza di arrotondamento: { $amount }
+vat-returns-settlement-rounding-account = Conto di arrotondamento
+vat-returns-settlement-accounts-link = Piano contabile
+vat-returns-settlement-confirm = Conferma
+vat-returns-settlement-cancel-title = Annulla la contabilizzazione
+vat-returns-settlement-cancel-body = La scrittura n. { $number } sarà stornata: resta nel giornale con la sua scrittura inversa, e il rendiconto potrà essere contabilizzato di nuovo.
+vat-returns-settlement-cancel-confirm = Annulla la contabilizzazione
+vat-returns-payment-title = Pagamento
+vat-returns-payment-computed = Importo calcolato da Kesh
+vat-returns-payment-computed-correction = totale del periodo: l’importo del rendiconto correttivo è la differenza con la versione sostituita
+vat-returns-payment-rf = Riferimento RF
+vat-returns-payment-rf-none = non inserito
+vat-returns-payment-amount = Importo confermato
+vat-returns-payment-amount-none = non inserito
+vat-returns-payment-status = Stato
+vat-returns-payment-status-open = Aperto
+vat-returns-payment-status-paid = Pagato
+vat-returns-payment-status-received = Ricevuto
+vat-returns-payment-status-overdue = In ritardo
+vat-returns-payment-status-nothing-due = Nulla da pagare
+vat-returns-payment-due-label = Scadenza
+vat-returns-payment-due-none = Nessuna scadenza: l’importo da pagare o da ricevere è nullo.
+vat-returns-payment-due-annual = L’AFC fissa la scadenza del saldo della concordanza nella sua fattura.
+vat-returns-payment-overdue-payment = La scadenza del { $date } è passata: dal { $from } decorre un interesse moratorio (art. 87 LIVA); Kesh non lo calcola, l’AFC lo fattura.
+vat-returns-payment-overdue-refund = Rimborso atteso dal { $date }; l’AFC deve un interesse rimuneratorio dal 61° giorno (art. 88 cpv. 4 LIVA); Kesh non lo calcola.
+vat-returns-payment-overdue-neutral = La scadenza del { $date } è passata: dal { $from } decorre un interesse (moratorio su un supplemento, art. 87 LIVA; rimuneratorio su un rimborso, art. 88 cpv. 4 LIVA); Kesh non lo calcola.
+vat-returns-payment-entry-link = Vedi la scrittura di pagamento
+vat-returns-payment-paid-note = Per cambiare il riferimento o l’importo, annullate prima la riconciliazione del pagamento.
+vat-returns-payment-enter = Inserisci il riferimento e l’importo
+vat-returns-payment-modify = Modifica il riferimento e l’importo
+vat-returns-payment-rf-label = Riferimento RF (facoltativo)
+vat-returns-payment-direction = Senso
+vat-returns-payment-direction-payment = Da pagare all’AFC
+vat-returns-payment-direction-refund = Da ricevere dall’AFC
+vat-returns-payment-amount-label = Importo (CHF)
+vat-returns-payment-amount-ambiguous = Importo ambiguo: scrivete le migliaia con un apostrofo (1’234) e i centesimi con un punto (1.25).
+vat-returns-payment-amount-unreadable = Importo illeggibile: scrivete un importo positivo, per esempio 1’250.50.
+vat-returns-payment-proposed = Proposto dal PDF del portale: verificate prima di salvare.
+vat-returns-payment-ambiguous = Più valori trovati nel PDF del portale: scegliete a mano.
+vat-returns-payment-nothing-found = Nessun valore trovato nel PDF del portale.
+vat-returns-payment-propose = Proponi dal PDF del portale
+vat-returns-payment-save = Salva
+vat-returns-payment-saved-toast = Riferimento e importo salvati.
 # Story 84-6a — i documenti del deposito (rifiuti dell'API, avvertenze, audit)
-error-vat-return-not-filed = Un documento si allega solo a un rendiconto depositato, mai a una bozza.
+error-vat-return-not-filed = Questo rendiconto è una bozza: un documento si allega solo a un rendiconto depositato.
+
+## Story tva4b-1 (Epic TVA-4b) — la scrittura di rendiconto: rifiuti e avvisi
+error-vat-return-not-filed-settlement = Questo rendiconto non è depositato: si contabilizza solo un rendiconto depositato.
+# Story tva4b-7 (saldo) — la contabilizzazione di una versione riaperta o sostituita, che è stata depositata
+error-vat-return-not-filed-settlement-reopened = Questo rendiconto è riaperto: non si contabilizza; preparate e poi depositate il suo rendiconto correttivo, è quello che si contabilizza.
+error-vat-return-not-filed-settlement-superseded = Questo rendiconto è sostituito da un rendiconto correttivo: si contabilizza il rendiconto correttivo depositato.
+error-vat-return-already-settled = Questo rendiconto è già contabilizzato: annulla la sua contabilizzazione per registrarne un'altra.
+error-vat-return-not-settled = Questo rendiconto non è contabilizzato: non c'è nulla da annullare.
+error-vat-settlement-paid = Il pagamento di questo rendiconto è riconciliato: annulla prima questa riconciliazione, poi la contabilizzazione.
+error-vat-settlement-later-version-settled = La versione { $revision } di questo rendiconto è contabilizzata: annulla prima la sua contabilizzazione.
+error-vat-settlement-method-not-served = Kesh non contabilizza ancora un rendiconto secondo il metodo delle aliquote saldo o delle aliquote forfettarie.
+error-vat-settlement-nothing-to-post = Nulla da contabilizzare: questo rendiconto non cambia alcun importo già registrato.
+error-vat-settlement-proposal-changed = La scrittura proposta è cambiata dalla sua visualizzazione: verifica la nuova proposta, poi conferma di nuovo.
+error-vat-settlement-account-missing = Nessun conto di rendiconto IVA utilizzabile: designa nel piano contabile un conto attivo e imputabile con il ruolo «Rendiconto IVA».
+error-vat-settlement-rounding-account-missing = L'arrotondamento a 5 centesimi lascia una differenza: scegli il conto su cui registrarla, oppure chiedi a un amministratore di designare il conto delle differenze di arrotondamento in Amministrazione → Fatturazione.
+error-vat-settlement-rounding-account-invalid = Questo conto non può ricevere la differenza di arrotondamento: scegli un conto attivo, imputabile, in franchi, diverso dai conti IVA e dal conto di rendiconto.
+error-vat-settlement-date-unavailable = Nessuna data dopo la fine del periodo permette di registrare la scrittura: gli esercizi seguenti sono chiusi o bloccati. Apri un esercizio o scegli una data.
+vat-settlement-warning-date-moved = La fine del periodo è chiusa, bloccata o congelata: la scrittura è proposta alla prima data libera.
+vat-settlement-warning-date-outside-period = La data scelta è fuori dal periodo del rendiconto.
+vat-settlement-warning-lines-mismatch = Le righe dichiarate non corrispondono all'importo calcolato: il saldo del conto di rendiconto differirà da questo importo.
+vat-settlement-warning-previous-not-settled = La versione sostituita non è mai stata contabilizzata: questa scrittura porta tutto il rendiconto.
+vat-settlement-warning-after-annual = La riconciliazione annuale di quest'anno è contabilizzata e ha dichiarato una differenza per questo periodo: verifica che non sia contata due volte.
+vat-settlement-warning-non-vat-account = Una riga IVA dichiarata riguarda un conto senza ruolo IVA: la scrittura la salda comunque su questo conto.
 error-vat-document-too-large = Il documento supera la dimensione massima di { $maxMib } MiB.
 error-vat-document-invalid-type = Il contenuto del documento non corrisponde al suo genere: l'XML inviato deve essere un XML ben formato, il PDF del portale un PDF, un altro documento un PDF, un'immagine PNG o JPEG, o un XML ben formato.
 error-vat-return-document-not-found = Questo documento non esiste per questo rendiconto.
@@ -6208,6 +6333,65 @@ error-vat-return-document-gone = Il file di questo documento manca nella cartell
 vat-return-document-warning-already-attached = Questo documento è già allegato al rendiconto con un altro genere: il documento esistente è conservato.
 vat-return-document-warning-xml-sent-differs = L'XML inviato non è quello del deposito registrato in Kesh: verificate il file trasmesso al portale. Il documento è conservato.
 audit-log-action-vat-return-document-added = Documento allegato a un rendiconto IVA
+
+# Story tva4b-6 — riconciliazione del pagamento di un rendiconto IVA, scrittura di rendiconto, concordanza, partite aperte.
+reconciliation-vat-liability-badge = IVA
+reconciliation-vat-liability-reference = riferimento { $reference }
+reconciliation-vat-liability-target-number = n. { $id }
+reconciliation-vat-liability-target-unknown = il debito IVA
+reconciliation-vat-liability-row-payment = Pagamento del rendiconto IVA { $cible }
+reconciliation-vat-liability-row-refund = Rimborso del rendiconto IVA { $cible }
+reconciliation-vat-liability-unknown-target = Pagamento IVA proposto (destinazione «{ $kind }» n. { $id })
+reconciliation-vat-liability-unknown-target-refund = Rimborso IVA proposto (destinazione «{ $kind }» n. { $id })
+reconciliation-vat-liability-gap-over = L’importo della transazione supera di { $gap } l’importo confermato del rendiconto ({ $amountDue }): se accettate, la differenza resta sul conto di rendiconto.
+reconciliation-vat-liability-gap-under = L’importo della transazione è inferiore di { $gap } all’importo confermato del rendiconto ({ $amountDue }): se accettate, la differenza resta sul conto di rendiconto.
+reconciliation-vat-liability-gap-over-neutral = L’importo della transazione supera di { $gap } l’importo confermato ({ $amountDue }): se accettate, la differenza resta sul conto del debito IVA.
+reconciliation-vat-liability-gap-under-neutral = L’importo della transazione è inferiore di { $gap } all’importo confermato ({ $amountDue }): se accettate, la differenza resta sul conto del debito IVA.
+reconciliation-vat-liability-amount-only = Proposto in base al solo importo: non è stato trovato alcun riferimento RF corrispondente.
+reconciliation-vat-liability-amount-only-no-reference = Proposto in base all’importo: nessun riferimento RF è stato confermato.
+reconciliation-vat-liability-not-settled = Questo rendiconto non è ancora contabilizzato: il conto di rendiconto si salderà solo dopo la sua contabilizzazione.
+reconciliation-vat-liability-settle-link = Contabilizzare il rendiconto
+reconciliation-labels-incomplete-candidate = Proposta incompleta: non può essere accettata.
+reconciliation-vat-liability-accepted-payment = Rendiconto IVA { $cible }: pagamento riconciliato.
+reconciliation-vat-liability-accepted-refund = Rendiconto IVA { $cible }: rimborso riconciliato.
+reconciliation-vat-liability-accepted-payment-neutral = Pagamento IVA riconciliato (destinazione «{ $kind }» n. { $id }).
+reconciliation-vat-liability-accepted-refund-neutral = Rimborso IVA riconciliato (destinazione «{ $kind }» n. { $id }).
+reconciliation-vat-liability-accepted-gap = Differenza di { $gap } lasciata sul conto di rendiconto.
+reconciliation-vat-liability-accepted-gap-neutral = Differenza di { $gap } lasciata sul conto del debito IVA.
+reconciliation-labels-unknown-candidate = Proposta di un tipo sconosciuto ({ $type })
+reconciliation-failed-vat-liability-no-longer-matches = La proposta di pagamento del rendiconto IVA { $cible } non corrisponde più: il suo riferimento RF o il suo importo confermato sono cambiati, oppure il rendiconto è già stato riconciliato. Ricaricate l’elenco.
+reconciliation-failed-vat-liability-no-longer-matches-neutral = La proposta di pagamento del debito IVA non corrisponde più: il suo riferimento RF o il suo importo confermato sono cambiati, oppure è già stato riconciliato. Ricaricate l’elenco.
+reconciliation-failed-vat-return-not-filed = Il rendiconto IVA n. { $id } non è depositato: si riconcilia solo il pagamento di un rendiconto depositato.
+reconciliation-failed-vat-return-not-filed-generic = Questo rendiconto IVA non è depositato: si riconcilia solo il pagamento di un rendiconto depositato.
+reconciliation-failed-vat-payment-not-confirmed = L’importo del rendiconto IVA n. { $id } non è confermato: confermatelo dal rendiconto, poi ricaricate l’elenco.
+reconciliation-failed-vat-payment-not-confirmed-generic = L’importo di questo rendiconto IVA non è confermato: confermatelo dal rendiconto, poi ricaricate l’elenco.
+reconciliation-failed-vat-return-nothing-due = Il rendiconto IVA n. { $id } non lascia nulla da pagare né da ricevere: nessun pagamento vi si riconcilia.
+reconciliation-failed-vat-return-nothing-due-generic = Questo rendiconto IVA non lascia nulla da pagare né da ricevere: nessun pagamento vi si riconcilia.
+reconciliation-failed-vat-return-paid = Il pagamento del rendiconto IVA n. { $id } è già riconciliato (scrittura n. { $entry }): annullate prima questa riconciliazione.
+reconciliation-failed-vat-return-paid-generic = Il pagamento di questo rendiconto IVA è già riconciliato: annullate prima questa riconciliazione.
+reconciliation-cancel-confirm-vat-liability-payment = Verrà registrata una scrittura di storno con la data del { $date } (data della scrittura della riconciliazione) nell'esercizio «{ $fiscalYear }», il pagamento del rendiconto IVA { $cible } verrà rimosso e il rendiconto tornerà da pagare; la transazione tornerà da riconciliare.
+reconciliation-cancel-confirm-vat-liability-refund = Verrà registrata una scrittura di storno con la data del { $date } (data della scrittura della riconciliazione) nell'esercizio «{ $fiscalYear }», il rimborso del rendiconto IVA { $cible } verrà rimosso e il rendiconto tornerà in attesa di rimborso; la transazione tornerà da riconciliare.
+reconciliation-cancel-done-vat-liability-payment = Riconciliazione annullata: il rendiconto IVA { $cible } è di nuovo da pagare.
+reconciliation-cancel-done-vat-liability-refund = Riconciliazione annullata: il rendiconto IVA { $cible } è di nuovo in attesa di rimborso.
+vat-returns-ref-correction = { $period } — { $kind }, versione { $revision }
+vat-returns-ref-correction-no-revision = { $period } — { $kind }
+reports-nav-documents-kind-vat-return = Documento del rendiconto IVA
+reports-nav-documents-kind-vat-return-precise = { $kind } ({ $documentKind })
+reports-nav-documents-item-vat-return-document = { $kind } — { $fileName }
+journal-entries-vat-settlement-banner = Scrittura di rendiconto dell’IVA — { $period }
+journal-entries-vat-settlement-link = Vedere il rendiconto
+journal-entries-vat-settlement-documents = Vedere i giustificativi
+vat-returns-payment-not-settled = Questo rendiconto non è ancora contabilizzato: il suo pagamento è già proposto alla riconciliazione, ma il conto di rendiconto si salderà solo dopo la contabilizzazione.
+vat-returns-payment-settle-link = Contabilizzare
+vat-form-concordance-settlement-of = rendiconto { $periode }
+vat-form-concordance-settlement-entries-title = Scritture di rendiconto escluse dal confronto
+vat-form-concordance-settlement-entries-help = La scrittura di rendiconto salda l’IVA del suo periodo: non è un’operazione imponibile, non entra quindi né nel confronto né negli scarti.
+vat-form-concordance-settlement-column-state = Stato
+vat-form-concordance-settlement-column-return = Rendiconto
+vat-form-concordance-settlement-state-live = in vigore
+vat-form-concordance-settlement-state-cancelled = annullata
+vat-form-concordance-settlement-state-reversal = storno
+open-items-document-vat-return = rendiconto IVA
 
 # Story 94-1 (textes et présentation) — fermeture des dialogues, notifications, jointures libellé/valeur,
 # statuts des transactions d'un relevé, champ de fichier de la restauration.

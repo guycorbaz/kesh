@@ -1110,6 +1110,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 ("error-designated-account-wrong-type-action", 1, &[]),
+                // Story tva4b-7 (refs #397, revue de code P1-cible L2) — les trois
+                // messages de `VAT_RETURN_NOT_FILED` de la comptabilisation, un par
+                // statut, un seul site chacun : `RouteNonDepose::message`. Les tests
+                // unitaires tournent sans catalogue : sans cette ligne, aucun ne
+                // lirait la clé « remplacé » du catalogue.
+                ("error-vat-return-not-filed-settlement", 1, &[]),
+                ("error-vat-return-not-filed-settlement-reopened", 1, &[]),
+                ("error-vat-return-not-filed-settlement-superseded", 1, &[]),
                 // Story tva1-2a (#395, AC-9) — les trois refus du taux de TVA
                 // hors vigueur, un seul site chacun :
                 // `vat_rate_not_valid_at_date_response`.
@@ -6282,4 +6290,70 @@ fn les_six_refus_de_compte_non_designe_renvoient_a_l_administrateur() {
             }
         }
     }
+}
+
+/// **Intégration de `main` (#1924) dans l'epic TVA-4b** — le refus d'arrondi de
+/// l'écriture de décompte (`error-vat-settlement-rounding-account-missing`) suit la même
+/// règle que les six refus ci-dessus : le Comptable choisit le compte dans le dialogue, ou
+/// renvoie à l'administrateur la désignation du compte de différences d'arrondi, qu'il ne
+/// peut pas ouvrir lui-même (*Administration → Facturation*). Les quatre locales et le
+/// repli Rust (identique au français) sont lus ; l'ancienne forme (« désignez … dans les
+/// réglages de facturation ») est interdite.
+#[test]
+fn le_refus_d_arrondi_du_decompte_renvoie_a_l_administrateur() {
+    const CLE: &str = "error-vat-settlement-rounding-account-missing";
+    // (locale, mot de l'administrateur, nom de la page, formes de l'ancien texte interdites)
+    const LOCALES: [(&str, &str, &str, &[&str]); 4] = [
+        (
+            "fr-CH",
+            "administrateur",
+            "Administration → Facturation",
+            &["désignez", "réglages de facturation"],
+        ),
+        (
+            "de-CH",
+            "Administrator",
+            "Administration → Fakturierung",
+            &["bestimmen Sie", "Rechnungseinstellungen"],
+        ),
+        (
+            "it-CH",
+            "amministratore",
+            "Amministrazione → Fatturazione",
+            &["designa il", "impostazioni di fatturazione"],
+        ),
+        (
+            "en-CH",
+            "administrator",
+            "Administration → Invoicing",
+            &["or designate", "invoicing settings"],
+        ),
+    ];
+    for (locale, admin, page, interdits) in LOCALES {
+        let valeur = catalogue(locale)
+            .get(CLE)
+            .unwrap_or_else(|| panic!("{locale} : clé {CLE} absente"))
+            .clone();
+        assert!(
+            valeur.contains(admin),
+            "{locale} : le mot « {admin} » manque : {valeur}"
+        );
+        assert!(
+            valeur.contains(page),
+            "{locale} : la page « {page} » manque : {valeur}"
+        );
+        for interdit in interdits {
+            assert!(
+                !valeur.contains(interdit),
+                "{locale} : forme de l'ancien texte « {interdit} » : {valeur}"
+            );
+        }
+    }
+    // Le repli Rust répète le français mot pour mot.
+    let fr = catalogue("fr-CH")[CLE].clone();
+    let source = lire("crates/kesh-api/src/services/decompte_ecriture.rs");
+    assert!(
+        source.contains(&fr),
+        "repli Rust de decompte_ecriture.rs différent du catalogue fr-CH : {fr}"
+    );
 }
