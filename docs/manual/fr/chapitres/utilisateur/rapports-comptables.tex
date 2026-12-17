@@ -686,7 +686,7 @@ La correction se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, d
 
 \subsubsection{La concordance annuelle}\label{sec:concordance-tva}
 
-\emph{(Depuis la version qui introduit le dépôt des décomptes. Les gestes ci-dessous passent par l'API, \texttt{/api/v1/vat-returns/annual-reconciliation} et \texttt{/api/v1/vat-returns} ; l'écran, section « Concordance annuelle » de la vue de l'année, les reprend.)}
+\emph{(Les gestes ci-dessous passent par l'API, \texttt{/api/v1/vat-returns/annual-reconciliation} et \texttt{/api/v1/vat-returns} ; l'écran, section « Concordance annuelle » de la vue de l'année, les reprend.)}
 
 \paragraph{Quand.} La concordance annuelle s'établit \textbf{après la clôture des comptes} de l'exercice : c'est là qu'on trouve les erreurs de l'année. Le délai se compte depuis la fin de l'\textbf{exercice}, non de l'année civile (art.~72 LTVA) : les corrections de l'exercice se déposent au plus tard dans le décompte de la période qui contient le \textbf{180\textsuperscript{e}~jour} après la fin de l'exercice, et l'AFC tient l'année pour \textbf{finalisée} au 240\textsuperscript{e}~jour. Kesh calcule ces dates pour chaque exercice qui chevauche l'année, les affiche avec leur état (\emph{ouvert}, \emph{finalisée}, \emph{délai dépassé}) et ne bloque rien. Un exercice encore ouvert est signalé : la concordance s'établit après sa clôture.
 
@@ -732,7 +732,7 @@ Un décompte déposé garde ses \textbf{pièces} : le \textbf{fichier XML réell
 
 \subsubsection{Comptabiliser le décompte}\label{sec:decompte-tva-comptabiliser}
 
-\emph{(Depuis la version qui introduit la comptabilisation des décomptes. Les mêmes gestes passent aussi par l'API, \texttt{/api/v1/vat-returns/\{id\}/settlement}.)}
+\emph{(Les mêmes gestes passent aussi par l'API, \texttt{/api/v1/vat-returns/\{id\}/settlement}.)}
 
 \paragraph{Où, à l'écran.} Le panneau \emph{Écriture de décompte} paraît sous le décompte déposé ou rouvert d'une période (section~\ref{sec:depot-tva}), sous la concordance annuelle déposée (section~\ref{sec:concordance-tva}) et sous une version remplacée ouverte depuis l'historique de la période, où il ne fait que montrer l'écriture. Jamais sous un brouillon. Il dit si le décompte est comptabilisé ; s'il ne l'est pas, le \emph{Comptable} et l'\emph{Administrateur} y trouvent \emph{Comptabiliser…}. Une version rouverte, ou remplacée, qui n'a jamais été comptabilisée le dit, sans bouton : seule la version déposée qui fait foi se comptabilise.
 
@@ -760,7 +760,7 @@ Un décompte déposé garde ses \textbf{pièces} : le \textbf{fichier XML réell
 
 \subsubsection{Payer le décompte}\label{sec:decompte-tva-payer}
 
-\emph{(Depuis la version qui introduit la comptabilisation des décomptes. Les mêmes gestes passent aussi par l'API, \texttt{/api/v1/vat-returns/\{id\}/payment}.)}
+\emph{(Les mêmes gestes passent aussi par l'API, \texttt{/api/v1/vat-returns/\{id\}/payment}.)}
 
 \keshscreenshot{tva-decompte-paiement.png}{Le panneau \emph{Paiement} d'un décompte en retard : montant calculé, référence RF et montant confirmés, échéance et intérêt moratoire signalé.}
 

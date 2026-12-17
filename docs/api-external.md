@@ -2388,12 +2388,13 @@ avertissements, motif).
 **L'export global et les réglages TVA** *(depuis la v0.27.0)*.
 Deux fichiers neufs s'ajoutent à `GET /exports/global.zip` :
 `vat_registrations.csv` (`id`, `company_id`, `registered_from`, `registered_to`,
-`vat_number`, `version`, `created_at`, `updated_at`) et `vat_years.csv` (`id`,
+`vat_number`, `version`, `created_at`, `updated_at`, `jurisdiction`, `scheme`) et
+`vat_years.csv` (`id`,
 `company_id`, `year`, `method`, `periodicity`, `consideration`,
 `received_authorized_on`, `afc_reference`, `prices_include_vat`,
-`round_payable_to_5ct`, `version`, `created_at`, `updated_at`). `vat_registrations.csv` gagne
-`jurisdiction` puis `scheme` (`domestic`, `oss_union`, `oss_non_union`, `ioss`,
-`foreign_domestic`), `vat_codes.csv` et `vat_rates.csv` gagnent `jurisdiction`,
+`round_payable_to_5ct`, `version`, `created_at`, `updated_at`). `scheme` prend
+l'une des valeurs `domestic`, `oss_union`, `oss_non_union`, `ioss`,
+`foreign_domestic`. `vat_codes.csv` et `vat_rates.csv` gagnent `jurisdiction`,
 **en fin de ligne** (les colonnes d'avant ne bougent pas) ; l'export rend **toutes**
 les inscriptions, de toute juridiction et de tout régime. `form_box` de
 `vat_codes.csv` reste le chiffre posé (un chiffre déduit du taux n'est pas une
