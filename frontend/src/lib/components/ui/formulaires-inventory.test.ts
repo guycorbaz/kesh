@@ -26,9 +26,10 @@
  * la page migrée.
  *
  * **Relevé du 2026-12-11, par cet extracteur** : 266 fichiers `.svelte` hors tests ; 43 écrivent un
- * `<select>` brut (dont `native-select.svelte`, exempté : 42 lignes à la table ; 47 depuis l'entrée des écrans de TVA de la release 0.27.0) ; `grep -rlE "<select\b"`
+ * `<select>` brut (dont `native-select.svelte`, exempté : 42 lignes à la table ; 47 depuis l'entrée des écrans de TVA de la release 0.27.0, sur 48 fichiers) ; `grep -rlE "<select\b"`
  * en voit 44, car `accounts/+page.svelte` n'écrit `<select` qu'en commentaire (il choisit par bits-ui :
- * il est de l'ensemble (b)) et `native-select.svelte` s'y ajoute. 7 importeurs de `ui/select` (6 depuis que `VatPurchaseAssistant` n'existe plus).
+ * il est de l'ensemble (b)) et `native-select.svelte` s'y ajoute ; 50 depuis la même entrée, `AccountVatDefaultField.svelte`
+ * ne l'écrivant aussi qu'en commentaire. 7 importeurs de `ui/select` (6 depuis que `VatPurchaseAssistant` n'existe plus).
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
