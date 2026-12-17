@@ -1770,7 +1770,10 @@ const ATTENDU = {
 	// Fusion de la PR #2158 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5241 et
 	// 5380 (PR #2158, qui avait repris main à 0ebc8d919) ; **5391** (5380 + 11 sites de main venus
 	// depuis), relevé par la garde (vitest ciblé).
-	sitesTotal: 5391,
+	// Story 107-2 (#1891) : 4326 + 3 clés neuves − 1 retirée (`journal-entries-fx-amount-label`) = **4328**, recomptée par la garde.
+	// Fusion de l'Epic 107 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5391 + 2 (107-2)
+	// = **5393**, relevé par la garde (vitest ciblé).
+	sitesTotal: 5393,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
