@@ -54,6 +54,7 @@ async fn post(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts[credit_account],
@@ -61,6 +62,7 @@ async fn post(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

@@ -115,6 +115,20 @@ pub async fn find_by_id(pool: &MySqlPool, id: i64) -> Result<Option<Company>, Db
         .map_err(map_db_error)
 }
 
+/// [`find_by_id`] dans la transaction de l'appelant (Story 82-3a, AC-3 : la
+/// route de proposition lit société, comptes et codes dans un seul
+/// instantané). Même requête, aucun verrou.
+pub async fn find_by_id_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    id: i64,
+) -> Result<Option<Company>, DbError> {
+    sqlx::query_as::<_, Company>(FIND_BY_ID_SQL)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)
+}
+
 /// Liste les companies avec pagination offset/limit.
 ///
 /// `limit` est clampé dans `[0, MAX_LIST_LIMIT]` et `offset` à `>= 0`

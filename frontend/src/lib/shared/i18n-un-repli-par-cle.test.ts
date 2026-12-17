@@ -299,7 +299,16 @@ const PREFIXES = [
  * Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
  * page des lots) ; fusion dans epic/73 (2026-12-02) : 493 + 2 = **495**, à confirmer par la garde.
  *
- * Story 89-1 (#1873, #1913) : **495 → 521**, relevé par la garde (`expected 521 to be 495`,
+ * Story 88-1b : **481 → 482**, relevé par la garde (`expected 482 to be 481`,
+ * `logs/1b-final/front-test-unit.log`) — `error-lettering-account-frozen`
+ * (`open-items-labels.ts`), la prévision du délettrage d'un groupe gelé. Revue de code P1 de
+ * 88-1b : **482 → 483** (`expected 483 to be 482`) —
+ * `supplier-invoices-unvalidate-blocked-account-frozen` (`supplier-invoice-unvalidate.ts`).
+ *
+ * Reprise de `main` par l'Epic 88 (2026-12-05), les deux côtés gardés : 495 (main) + 2 (Epic 88 : 481 → 483)
+ * = **497**, à confirmer par la garde.
+ *
+ * Côté `main` (v0.25.0), de la base commune (495) : Story 89-1 (#1873, #1913) : **495 → 521**, relevé par la garde (`expected 521 to be 495`,
  * `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné — les clés neuves de la fiche
  * et de la liste des lots (état du fichier, marques, avertissement, libération, annulation par un
  * administrateur, motifs, refus affichés) et `supplier-invoices-settlement-cancel-batch-attestation`.
@@ -311,15 +320,12 @@ const PREFIXES = [
  * Revue de code P3 (LOW-5) : **525 → 527**, relevé par la garde (`expected 527 to be 525`,
  * `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`) — `payment-batches-download-warning-confirmed`,
  * `payment-batches-download-warning-confirmed-title`.
- * Story 96-1 (#1844) : **527 → 528**, relevé par la garde (`expected 528 to be 527`) —
- * `payment-batches-failed-supplier-invoice-total-not-at-centime`.
- * Story 96-9 (#1879) : **528 → 529**, relevé par la garde (`expected 529 to be 528`) —
- * `payment-batches-invoice-in-batch`.
- * Story 96-10 (#1880) : **528 → 530**, relevé par la garde (`expected 530 to be 528`) —
- * `supplier-invoices-pay-in-batch`, `supplier-invoices-pay-in-batch-link`.
- * Branche commune de l'Epic 96 : les deux côtés gardés ; 529 + 2 = **531**.
+ *
+ * Fusion de `main` (v0.25.0) dans epic/82-saisie-recodage (2026-12-07), les deux côtés gardés :
+ * 497 + 32 (89-1 : 495 → 527) = **529**, relevé par la garde.
  */
-const CLES_RELEVEES = 531;
+// Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
+const CLES_RELEVEES = 533;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

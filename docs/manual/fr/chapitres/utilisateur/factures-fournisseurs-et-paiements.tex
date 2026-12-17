@@ -21,6 +21,12 @@ lignes (description, montant, compte de charge, taux de TVA applicable --- l'imp
 préalable est comptabilisé automatiquement). Le bouton \emph{Scanner une QR-facture}
 pré-remplit IBAN, référence et montant depuis une image de la QR-facture.
 
+\textbf{Les taux de la date de la facture.} La liste des taux de TVA est celle de la
+\textbf{date de la facture}~; elle se recharge quand la date change, une fois la date complète.
+Une ligne dont le taux n'est pas en vigueur à cette date le garde, marqué \emph{(non valide au
+15.06.2026)}, mention répétée en rouge sous le champ~: Kesh ne le change pas et \textbf{ne le refuse pas} --- le serveur ne contrôle pas
+encore le taux des factures fournisseur. Vérifiez-le avant d'enregistrer.
+
 \textbf{Depuis la version~0.17.0, l'enregistrement crée un brouillon.} Le bouton
 \emph{Enregistrer le brouillon} enregistre la facture \textbf{sans rien passer au journal} et
 ouvre sa fiche~: la facture s'y relit, s'y corrige au besoin, puis s'y \textbf{valide} ---

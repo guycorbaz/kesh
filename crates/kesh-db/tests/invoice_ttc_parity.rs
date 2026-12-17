@@ -35,6 +35,11 @@ use sqlx::MySqlPool;
 #[sqlx::test(migrations = "./test-schema")]
 async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
+    // Story tva1-2a (#395) : le taux 1 % de l'arrondi limite n'est pas un taux
+    // suisse ; le test le déclare (la validation contrôle les taux à la date).
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, seeded.company_id, dec!(1.00))
+        .await
+        .unwrap();
     let contact_id = contacts::create(
         &pool,
         seeded.admin_user_id,
@@ -272,6 +277,10 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     use kesh_db::entities::LineType;
 
     let seeded = seed_accounting_company(&pool).await.unwrap();
+    // Story tva1-2a (#395) : le taux 1 % déclaré, comme au test précédent.
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, seeded.company_id, dec!(1.00))
+        .await
+        .unwrap();
     let contact_id: i64 = sqlx::query(
         "INSERT INTO contacts (company_id, contact_type, name, is_client) \
          VALUES (?, 'Entreprise', 'Client Parité TTC 49-1a', TRUE)",

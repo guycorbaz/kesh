@@ -148,6 +148,15 @@ describe('AC6 — origine et motifs du délettrage (test 9)', () => {
 			'error-lettering-all-lines-in-closed-periods',
 		]);
 	});
+
+	// Story 88-1b (AC-7, AC-13) — la quatrième valeur : une écriture du groupe est gelée
+	// complètement. Un texte non vide, sans quoi *Délettrer* disparaîtrait sous une explication
+	// vide ; générique (la prévision ne porte que le code).
+	it('ACCOUNT_FROZEN : un texte non vide, sous sa clé propre', () => {
+		const texte = dissolutionBlockerLabel('ACCOUNT_FROZEN');
+		expect(calls).toEqual(['error-lettering-account-frozen']);
+		expect(texte).toContain('gel');
+	});
 });
 
 describe('AC8 — le pied, en valeur absolue suivie du sens (test 10)', () => {

@@ -59,8 +59,10 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 }));
 
 const getVatRatesMock = vi.fn();
+// Story tva1-2b (#395, AC-4, AC-7) : la page des articles garde la liste PAR DÉFAUT (taux non
+// échus), sans date ; l'argument est relayé pour le vérifier.
 vi.mock('$lib/features/vat-rates', () => ({
-	getVatRates: () => getVatRatesMock(),
+	getVatRates: (date?: string) => getVatRatesMock(date),
 }));
 
 import Page from './+page.svelte';
@@ -809,5 +811,77 @@ describe('fiche produit — liste des comptes en échec (Story 89-8, #1938)', ()
 		await ouvrirCreationRemplie();
 		expect(champCompte().readOnly).toBe(false);
 		expect(submitBtn().disabled).toBe(false);
+	});
+});
+
+// Story tva1-2b (#395, AC-4) — la liste par défaut (taux actifs non échus), sans date ; la
+// création garde le premier taux de la liste ; le refus du serveur s'affiche par son `message`.
+// Fusion de la v0.25.0 : un article dont le taux n'est plus dans cette liste (échu ou
+// désactivé) suit la présentation de la Story 89-7 (champ vidé, avis, enregistrement refusé,
+// bloc précédent), qui remplace l'option « (hors vigueur) » de la tva1-2b.
+describe('fiche produit — liste par défaut des taux (tva1-2b, #395)', () => {
+	const ARTICLE: ProductResponse = {
+		id: 41,
+		companyId: 1,
+		name: 'Conseil',
+		description: null,
+		unitPrice: '150.0000',
+		vatRate: '8.10',
+		defaultRevenueAccountId: null,
+		active: true,
+		version: 1,
+		createdAt: '',
+		updatedAt: '',
+	};
+	const select = () => document.querySelector<HTMLSelectElement>('#form-vat-rate')!;
+	const labels = () => [...select().options].map((o) => o.textContent?.trim());
+
+	it('la liste par défaut, sans date', async () => {
+		render(Page);
+		await settle();
+		expect(getVatRatesMock).toHaveBeenCalledWith(undefined);
+	});
+
+	it('création ouverte avant la fin du chargement : la liste reçue sans 8.10 donne son premier taux (revue P1, L-1)', async () => {
+		let resoudre: (v: unknown) => void = () => {};
+		getVatRatesMock.mockImplementation(() => new Promise((r) => (resoudre = r)));
+		render(Page);
+		await settle();
+		const bouton = [...document.querySelectorAll('button')].find((b) =>
+			/Nouveau produit/.test(b.textContent ?? '')
+		)!;
+		await fireEvent.click(bouton);
+		await settle();
+		resoudre([{ rate: '2.60', label: 'product-vat-reduced' }]);
+		await settle();
+		expect(select().value).toBe('2.60');
+		expect(labels()).toHaveLength(1);
+		expect(document.querySelector('[data-testid="product-form-error"]')).toBeNull();
+	});
+
+	it('création : le premier taux de la liste', async () => {
+		render(Page);
+		await settle();
+		const bouton = [...document.querySelectorAll('button')].find((b) =>
+			/Nouveau produit/.test(b.textContent ?? '')
+		)!;
+		await fireEvent.click(bouton);
+		await settle();
+		expect(select().value).toBe('8.10');
+	});
+
+	it('refus du serveur `VAT_RATE_NOT_VALID_AT_DATE` : son message affiché', async () => {
+		const msg =
+			'Taux de TVA non valable : 8.10 % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.';
+		updateProductMock.mockRejectedValue({ code: 'VAT_RATE_NOT_VALID_AT_DATE', status: 400, message: msg });
+		listProductsMock.mockResolvedValue({ items: [ARTICLE], total: 1, limit: 20, offset: 0 });
+		const r = render(Page);
+		await settle();
+		await fireEvent.click(r.getByLabelText('Modifier'));
+		await settle();
+		await fireEvent.submit(select().form!);
+		await settle();
+		expect(updateProductMock).toHaveBeenCalledTimes(1);
+		expect(document.querySelector('[data-testid="product-form-error"]')?.textContent).toBe(msg);
 	});
 });

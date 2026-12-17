@@ -423,6 +423,7 @@ pub async fn generate_opening_balances(
             // Bornes, signe, arrondi et égalité au CHF : `accounting::validate`
             // ci-dessous ; devise, mode et provenance : contrôle central.
             foreign,
+            vat: None,
         });
     }
 
@@ -494,6 +495,7 @@ pub async fn generate_opening_balances(
                 credit: l.credit.amount(),
                 project_id: None,
                 foreign: l.foreign,
+                vat: None,
             })
             .collect(),
     };

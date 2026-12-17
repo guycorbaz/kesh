@@ -6,7 +6,8 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
-	import { Plus, Pencil, Archive, RotateCcw, FolderTree } from '@lucide/svelte';
+	import { Plus, Pencil, Archive, RotateCcw, FolderTree, Snowflake, LockOpen } from '@lucide/svelte';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		fetchAccounts,
@@ -14,7 +15,18 @@
 		updateAccount,
 		archiveAccount,
 		reactivateAccount,
+		freezeAccount,
+		unfreezeAccount,
 	} from '$lib/features/accounts/accounts.api';
+	import AccountFreezeDialog from '$lib/features/accounts/AccountFreezeDialog.svelte';
+	import AccountUnfreezeDialog from '$lib/features/accounts/AccountUnfreezeDialog.svelte';
+	import { canFreeze, canUnfreeze, freezeMarks } from '$lib/features/accounts/freeze';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import type {
+		FreezeAccountRequest,
+		UnfreezeAccountRequest,
+	} from '$lib/features/accounts/accounts.types';
 	import {
 		ACCOUNT_ROLES,
 		accountRoleKey,
@@ -32,6 +44,18 @@
 		mirrorFieldForCreate,
 		mirrorFieldForUpdate,
 	} from '$lib/features/accounts/mirror';
+	import AccountVatDefaultField from '$lib/features/accounts/AccountVatDefaultField.svelte';
+	import {
+		lectureDesCodes,
+		vatDefaultFieldForCreate,
+		vatDefaultFieldForUpdate,
+		vatDefaultShown,
+		type Lecture,
+	} from '$lib/features/accounts/vat-default';
+	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
+	import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 	import {
 		buildAccountTree,
 		parentCandidates,
@@ -76,6 +100,10 @@
 		EquityOther: 'Autres fonds propres',
 		RetainedEarnings: 'Bénéfice/perte reporté',
 		CurrentYearResult: "Résultat de l'exercice",
+		VatPayableDeferred: 'TVA due sur créances ouvertes',
+		VatRecoverableDeferred: 'Impôt préalable sur dettes ouvertes',
+		ForeignVatPayable: 'TVA étrangère due',
+		ForeignVatRecoverable: 'TVA étrangère récupérable',
 	};
 
 	/** Libellé traduit d'un rôle ; `null` → « Aucun ».
@@ -111,6 +139,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let createMirrorId = $state('');
 	let createMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » (identifiant numérique depuis 81-1d).
+	let createVatDefault = $state<number | null>(null);
 	let createSubmitting = $state(false);
 	let createError = $state('');
 
@@ -126,6 +156,8 @@
 	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
 	let editMirrorId = $state('');
 	let editMirrorError = $state('');
+	// Story 81-5b — code TVA par défaut : `null` = « Aucune » ; posé à l'ouverture depuis le compte.
+	let editVatDefault = $state<number | null>(null);
 	let editSubmitting = $state(false);
 	let editError = $state('');
 
@@ -176,6 +208,33 @@
 		if (!isApiError(err) || err.code !== 'FX_ACCOUNT_INVALID') return null;
 		const field = readFxAccountField(err.details);
 		return field === 'fxGainAccountId' || field === 'fxLossAccountId' ? { [field]: err.message } : null;
+	}
+
+	// --- Story 81-5b (AC-1) : code TVA par défaut ---
+	//
+	// Deux lectures indépendantes, à trois états chacune, faites UNE fois (effet propre, patron
+	// de la société) et seulement pour un rôle qui ouvre les dialogues. Le champ s'affiche par
+	// le prédicat partagé `showVatCodeField` (C-5-27), liste des codes chargée : une société
+	// non inscrite voit l'écran d'avant, et un échec de chargement n'envoie jamais la clé.
+	//
+	// Story 81-1d (AC-5) — les codes viennent du chargeur daté `CodesALaDate`, à la date du jour
+	// de Zurich (libellé « nom, taux (CODE · chiffre) » du sélecteur), instancié ICI et passé au
+	// champ : le champ n'est rendu qu'une fois la liste chargée, un chargeur logé en lui ne se
+	// lancerait jamais. Sa `Lecture` se dérive de son état (`lectureDesCodes`).
+	const vatCodesLoader = new CodesALaDate();
+	let vatCodesLoad = $derived(lectureDesCodes(vatCodesLoader));
+	let vatSettingsLoad = $state<Lecture<VatSettingsResponse>>({ etat: 'pending' });
+	let vatCodes = $derived(vatCodesLoad.etat === 'loaded' ? vatCodesLoad.value : []);
+	let createVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, null));
+	let editVatCurrent = $derived(editAccount?.defaultVatCodeId ?? null);
+	let editVatShown = $derived(vatDefaultShown(vatCodesLoad, vatSettingsLoad, editVatCurrent));
+
+	async function loadVatSettings() {
+		try {
+			vatSettingsLoad = { etat: 'loaded', value: await getVatSettings() };
+		} catch {
+			vatSettingsLoad = { etat: 'failed' };
+		}
 	}
 
 	async function loadCompany() {
@@ -245,6 +304,7 @@
 		createPostable = true;
 		createMirrorId = '';
 		createMirrorError = '';
+		createVatDefault = null;
 		createError = '';
 		createCurrency = initialCurrencyForm(null);
 		createFxErrors = {};
@@ -279,6 +339,8 @@
 				...currencyFieldsForCreate(createCurrency, multiCurrency),
 				// Story 47-2 : seulement si un miroir est choisi.
 				...mirrorFieldForCreate(createMirrorId),
+				// Story 81-5b : seulement si un code est choisi et le champ affiché.
+				...vatDefaultFieldForCreate(createVatDefault, createVatShown),
 			});
 			toast.success(
 				i18nMsg('accounts-created', 'Compte { $number } créé', { number: createNumber.trim() })
@@ -318,6 +380,7 @@
 		editParentId = account.parentId !== null ? String(account.parentId) : '';
 		editMirrorId = account.mirrorAccountId != null ? String(account.mirrorAccountId) : '';
 		editMirrorError = '';
+		editVatDefault = account.defaultVatCodeId ?? null;
 		editError = '';
 		editCurrency = initialCurrencyForm(account);
 		editFxErrors = {};
@@ -363,6 +426,8 @@
 			// Story 47-2 : seulement s'il change (absent = inchangé) ; jamais pour un
 			// compte miroir, dont le dialogue ne montre pas le `<select>`.
 			...mirrorFieldForUpdate(editAccount, editMirrorId),
+			// Story 81-5b : seulement s'il change et que le champ est affiché (absent = inchangé).
+			...vatDefaultFieldForUpdate(editAccount, editVatDefault, editVatShown),
 		});
 	}
 
@@ -574,6 +639,76 @@
 		}
 	}
 
+	// --- Story 88-1a : gel de compte (pose et levée) ---
+	let freezeTarget = $state<AccountResponse | null>(null);
+	let freezeOpen = $state(false);
+	let unfreezeOpen = $state(false);
+	let freezeSubmitting = $state(false);
+	let freezeError = $state('');
+	/** Le jour de Zurich, lu à l'ouverture d'un dialogue (le serveur juge sur le sien). */
+	let freezeToday = $state(todayInZurich());
+
+	function openFreeze(account: AccountResponse) {
+		freezeTarget = account;
+		freezeError = '';
+		freezeToday = todayInZurich();
+		freezeOpen = true;
+	}
+
+	function openUnfreeze(account: AccountResponse) {
+		freezeTarget = account;
+		freezeError = '';
+		freezeToday = todayInZurich();
+		unfreezeOpen = true;
+	}
+
+	/**
+	 * Envoie la pose ou la levée ; refus du serveur dans le dialogue (message traduit), liste
+	 * rechargée après un succès pour que le compte y porte sa `version` neuve.
+	 */
+	async function submitFreezeChange(send: (id: number) => Promise<AccountResponse>, success: string) {
+		if (!freezeTarget) return;
+		freezeSubmitting = true;
+		freezeError = '';
+		try {
+			await send(freezeTarget.id);
+			toast.success(success);
+			freezeOpen = false;
+			unfreezeOpen = false;
+			await loadAccounts();
+		} catch (err) {
+			freezeError = isApiError(err)
+				? err.message
+				: i18nMsg('error-unexpected', 'Erreur inattendue.');
+		} finally {
+			freezeSubmitting = false;
+		}
+	}
+
+	function submitFreeze(req: FreezeAccountRequest) {
+		const number = freezeTarget?.number ?? '';
+		return submitFreezeChange(
+			(id) => freezeAccount(id, req),
+			i18nMsg('accounts-freeze-success', 'Compte { $number } gelé', { number }),
+		);
+	}
+
+	function submitUnfreeze(req: UnfreezeAccountRequest) {
+		const number = freezeTarget?.number ?? '';
+		return submitFreezeChange(
+			(id) => unfreezeAccount(id, req),
+			i18nMsg('accounts-unfreeze-success', 'Gel du compte { $number } levé', { number }),
+		);
+	}
+
+	/** Le libellé d'une marque de gel de la liste. */
+	function freezeMarkLabel(kind: 'full' | 'amounts', through: string): string {
+		const date = formatSwissDate(through);
+		return kind === 'full'
+			? i18nMsg('accounts-freeze-mark-full', "Gelé jusqu'au { $date }", { date })
+			: i18nMsg('accounts-freeze-mark-amounts', "Montants gelés jusqu'au { $date }", { date });
+	}
+
 	// --- Helpers ---
 	function canModify(): boolean {
 		const role = authState.currentUser?.role;
@@ -590,6 +725,13 @@
 	// Revue P2 (R2-2) : la société ne dépend pas de la case ; son propre effet ne la relit pas à chaque coche.
 	$effect(() => {
 		if (authState.isAuthenticated) void loadCompany();
+	});
+	// Story 81-5b (AC-1) — codes et réglages TVA, une fois, pour un rôle qui ouvre les dialogues.
+	$effect(() => {
+		if (authState.isAuthenticated && canModify()) {
+			vatCodesLoader.chargerParDefaut();
+			void loadVatSettings();
+		}
 	});
 
 	/**
@@ -632,6 +774,14 @@
 				<FolderTree class="mr-2 h-4 w-4" aria-hidden="true" />
 				{i18nMsg('accounts-groups-button', 'Créer des groupes')}
 			</Button>
+			<!-- Story 82-3a (AC-7) : la page des codes TVA par défaut proposés, au même prédicat que le
+			     champ du code par défaut (`createVatShown`, `showVatCodeField`) : une société non
+			     inscrite ne la voit pas ; l'URL directe reste servie. -->
+			{#if createVatShown}
+				<Button variant="outline" href="/accounts/vat-defaults" data-testid="account-vat-defaults-button">
+					{i18nMsg('accounts-vat-defaults-button', 'Codes TVA par défaut')}
+				</Button>
+			{/if}
 			<Button onclick={openCreate} data-testid="account-create-button">
 				<Plus class="mr-2 h-4 w-4" aria-hidden="true" />
 				{i18nMsg('accounts-add', 'Nouveau compte')}
@@ -700,9 +850,27 @@
 					{#if !account.active}
 						<span class="text-xs text-text-muted">({i18nMsg('account-archived-label', 'Archivé')})</span>
 					{/if}
+					<!-- Story 88-1a (AC-9) : les bornes de gel du compte, en forme suisse. -->
+					{#each freezeMarks(account) as mark (mark.kind)}
+						<StatusBadge
+							tone="info"
+							label={freezeMarkLabel(mark.kind, mark.through)}
+							data-testid="account-row-{account.number}-freeze-{mark.kind}"
+						/>
+					{/each}
 				</div>
 				{#if canModify()}
 					<div class="flex items-center gap-1 shrink-0">
+						{#if canFreeze(authState.currentUser?.role, account)}
+							<Button variant="ghost" size="icon-xs" onclick={() => openFreeze(account)} aria-label={i18nMsg('accounts-freeze-action-aria', 'Geler le compte { $number }', { number: account.number })} title={i18nMsg('accounts-freeze-action-aria', 'Geler le compte { $number }', { number: account.number })} data-testid="account-row-{account.number}-freeze-button">
+								<Snowflake class="h-4 w-4" aria-hidden="true" />
+							</Button>
+						{/if}
+						{#if canUnfreeze(authState.currentUser?.role, account)}
+							<Button variant="ghost" size="icon-xs" onclick={() => openUnfreeze(account)} aria-label={i18nMsg('accounts-unfreeze-action-aria', 'Lever le gel du compte { $number }', { number: account.number })} title={i18nMsg('accounts-unfreeze-action-aria', 'Lever le gel du compte { $number }', { number: account.number })} data-testid="account-row-{account.number}-unfreeze-button">
+								<LockOpen class="h-4 w-4" aria-hidden="true" />
+							</Button>
+						{/if}
 						{#if account.active}
 							<Button variant="ghost" size="icon-xs" onclick={() => openEdit(account)} aria-label="{i18nMsg('accounts-edit', 'Modifier le compte')} {account.number}" data-testid="account-row-{account.number}-edit-button">
 								<Pencil class="h-4 w-4" aria-hidden="true" />
@@ -819,6 +987,16 @@
 				idPrefix="account-create"
 				error={createMirrorError}
 			/>
+			{#if createVatShown}
+				<AccountVatDefaultField
+					bind:value={createVatDefault}
+					codes={vatCodes}
+					current={null}
+					accountType={createType}
+					disabled={isVatAccountRole(createRole === NO_ROLE ? null : createRole)}
+					idPrefix="account-create"
+				/>
+			{/if}
 			{#if createError}
 				<p class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
@@ -924,6 +1102,16 @@
 				idPrefix="account-edit"
 				error={editMirrorError}
 			/>
+			{#if editVatShown}
+				<AccountVatDefaultField
+					bind:value={editVatDefault}
+					codes={vatCodes}
+					current={editVatCurrent}
+					accountType={editType}
+					disabled={isVatAccountRole(editRole === NO_ROLE ? null : editRole)}
+					idPrefix="account-edit"
+				/>
+			{/if}
 			{#if editError}
 				<p class="text-sm text-red-600" role="alert">{editError}</p>
 			{/if}
@@ -1070,3 +1258,23 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- Story 88-1a (AC-9) : poser ou avancer, puis lever le gel d'un compte. -->
+<AccountFreezeDialog
+	open={freezeOpen}
+	onOpenChange={(v) => (freezeOpen = v)}
+	account={freezeTarget}
+	today={freezeToday}
+	submitting={freezeSubmitting}
+	errorMsg={freezeError}
+	onConfirm={submitFreeze}
+/>
+<AccountUnfreezeDialog
+	open={unfreezeOpen}
+	onOpenChange={(v) => (unfreezeOpen = v)}
+	account={freezeTarget}
+	today={freezeToday}
+	submitting={freezeSubmitting}
+	errorMsg={freezeError}
+	onConfirm={submitUnfreeze}
+/>

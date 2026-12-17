@@ -49,8 +49,19 @@ const PREMIERE_EN_ATTENTE: i64 = 20261027000001;
 /// Les tables applicatives que créent les migrations en attente : absentes de
 /// la base partielle — celles de `20261027000001_mcp_prompts`, et
 /// `exchange_rates` de `20261114000002_exchange_rates` (Story 37-2), créée
-/// après elle et donc tout aussi absente de la version de départ (0.17.3).
-const TABLES_EN_ATTENTE: &[&str] = &["exchange_rates", "mcp_prompt_versions", "mcp_prompts"];
+/// après elle et donc tout aussi absente de la version de départ (0.17.3), de
+/// même que `vat_code_equivalences` et `vat_codes` de `20261203000001_vat_codes`
+/// (Story tva1-1a), et `vat_registrations` et `vat_years` de
+/// `20261203000003_vat_settings` (Story tva1-3).
+const TABLES_EN_ATTENTE: &[&str] = &[
+    "exchange_rates",
+    "mcp_prompt_versions",
+    "mcp_prompts",
+    "vat_code_equivalences",
+    "vat_codes",
+    "vat_registrations",
+    "vat_years",
+];
 
 /// L'inventaire de la version de départ, **littéral** (C-v0174m-17 (c)) :
 /// oracle indépendant du prédicat que lit le module.

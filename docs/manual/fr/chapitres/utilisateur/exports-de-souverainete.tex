@@ -40,6 +40,17 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
     \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv}, \texttt{products.csv}, \texttt{projects.csv}.
     \item \textbf{Banque}~: \texttt{bank\_accounts.csv}, \texttt{bank\_imports.csv}, \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv} (les règles d'affectation), \texttt{bank\_profiles.csv}.
     \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv}, \texttt{exchange\_rates.csv} (les cours de change), \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv} et \texttt{company\_dunning\_settings.csv} (les rappels), \texttt{audit\_log.csv}.
+    \item \textbf{TVA}~: \texttt{vat\_codes.csv} (les codes TVA), \texttt{vat\_code\_equivalences.csv} (le code à employer à la place d'un autre selon la méthode), \texttt{vat\_registrations.csv} (les inscriptions au registre de la TVA), \texttt{vat\_years.csv} (le réglage de chaque année civile~: méthode, périodicité, mode de décompte).
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Les colonnes de TVA}
+
+\begin{itemize}\sloppy
+    \item Une ligne d'écriture porte sa TVA dans quatre colonnes de \texttt{journal\_\allowbreak entry\_\allowbreak lines.csv}~: \texttt{vat\_code\_id} (le code), \texttt{vat\_role} (\texttt{base} ou \texttt{tax}, ou leurs formes différées \texttt{base\_deferred} et \texttt{tax\_deferred}), \texttt{vat\_group} (relie une ligne d'impôt à sa base dans l'écriture) et \texttt{vat\_base\_amount} (la base déclarée d'une ligne d'impôt dont la base n'est pas dans l'écriture). Elles sont vides pour une ligne sans TVA.
+    \item Le fichier \texttt{accounts.csv} donne le code TVA proposé par défaut pour chaque compte (\texttt{default\_\allowbreak vat\_\allowbreak code\_id}) et ses deux dates de gel (\texttt{frozen\_\allowbreak full\_\allowbreak through}, \texttt{frozen\_\allowbreak amounts\_\allowbreak through}), vides si le compte n'est pas gelé.
+    \item Les fichiers \texttt{vat\_rates.csv}, \texttt{vat\_codes.csv} et \texttt{vat\_registrations.csv} ont une colonne \texttt{jurisdiction}~: le pays dont la TVA s'applique, \texttt{CH} pour la Suisse.
+    \item La part déductible d'un code (\texttt{deductible\_pct}) a deux décimales.
 \end{itemize}
 
 %%── 2 ──

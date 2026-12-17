@@ -73,6 +73,7 @@ async fn ecriture_propre(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["3000"],
@@ -80,6 +81,7 @@ async fn ecriture_propre(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
                     credit: dec!(80.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

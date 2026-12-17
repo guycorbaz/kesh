@@ -1,0 +1,120 @@
+// Story 81-5a (AC-8) — les refus TVA d'une ligne, et la garde par l'inventaire du
+// complément (D4-ter) : le tableau des codes d'erreur de la § 10 de `docs/api-external.md`
+// ne porte aucun code `VAT_*` que ni `vat-refusals.ts` ni `AUTRES_CODES_VAT` ne nomme.
+
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { isVatRefusalCode, VAT_LINE_REFUSAL_CODES } from './vat-refusals';
+
+/**
+ * Les codes `VAT_*` du tableau de la § 10 qui ne sont **pas** des refus de ligne
+ * d'écriture : codes, taux, comptes, réglages (liste close, en dur).
+ */
+const AUTRES_CODES_VAT = [
+	'VAT_RATE_NOT_VALID_AT_DATE',
+	'VAT_CODE_DUPLICATE',
+	'VAT_CODE_IN_USE',
+	'VAT_DEFAULT_ON_VAT_ACCOUNT',
+	'VAT_PERIODICITY_INCOMPATIBLE',
+	'VAT_FLAT_RATE_NOT_ALLOWED',
+	'VAT_SETTINGS_REASON_REQUIRED',
+	'VAT_REGISTRATION_OVERLAP',
+	'VAT_YEAR_FILED',
+	// Story 83-1b : les refus du formulaire de décompte (routes `/vat-periods`).
+	'VAT_FORM_UNAVAILABLE',
+	'VAT_PERIOD_NOT_FOUND',
+	// Story 83-5b : les refus du fichier XML du décompte (`…/xml`).
+	'VAT_XML_SUBMISSION_TYPE_NOT_SERVED',
+	'VAT_XML_FORM_NOT_FILEABLE',
+	'VAT_XML_REJECTED',
+	// Story 82-3b — le recodage des lignes sans code TVA : la lecture hors borne et
+	// les éléments refusés du lot (`failed[]`), non des refus de ligne du formulaire.
+	'VAT_RECODING_BEFORE_FIRST_YEAR',
+	'VAT_RECODING_LINE_ALREADY_CODED',
+	'VAT_RECODING_RECEIVED_MODE',
+	'VAT_RECODING_NET_RATE_VAT_LINE',
+	// Story 82-4a — l'appariement des lignes de TVA : un élément refusé du lot.
+	'VAT_PAIRING_NO_LONGER_MATCHES',
+	// Epic 82, story 82-1a — refus de l'assistant de saisie TVA (`POST /journal-entries/vat-assistant`),
+	// avant toute écriture : ce ne sont pas des refus d'une ligne d'écriture.
+	'VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE',
+	'VAT_ASSISTANT_CODE_REQUIRED',
+	'VAT_ASSISTANT_CODE_KIND_MISMATCH',
+	'VAT_ASSISTANT_NO_TAX_LINE',
+	'VAT_ASSISTANT_RATE_MISSING',
+	'VAT_ASSISTANT_VAT_NOT_BELOW_GROSS',
+	'VAT_ASSISTANT_TAX_ACCOUNT_MISSING',
+	// Hors relevé de la garde (aucune ligne `| \`<statut>\` | \`VAT_…\` |` au § 10), donc hors liste :
+	// `VAT_RATE_MISSING_AT_DATE` (avertissement après l'envoi, tableau des avertissements du § 10 ;
+	// refus par proposition au § 7) et `VAT_CODE_KIND_NOT_AUTOMATED` (refus par proposition, § 7),
+	// tous deux de 82-5a ; `VAT_DEFAULT_ALREADY_SET` de 82-3a (ligne « — (`failed[]`) »). Les
+	// nommer ici rougirait la garde (`absentsDuTableau`).
+];
+
+/** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */
+function codesDuTableau(doc: string): string[] {
+	const lignes = doc.split('\n');
+	const debut = lignes.findIndex((l) => l.startsWith('## 10.'));
+	if (debut < 0) throw new Error('§ 10 introuvable');
+	const fin = lignes.findIndex((l, i) => i > debut && l.startsWith('## '));
+	const section = lignes.slice(debut, fin < 0 ? undefined : fin);
+	const codes: string[] = [];
+	for (const l of section) {
+		const m = /^\| `\d{3}` \| `(VAT_[A-Z0-9_]+)` \|/.exec(l);
+		if (m) codes.push(m[1]);
+	}
+	return codes;
+}
+
+/** L'égalité exacte des deux ensembles, en nommant les écarts. */
+function ecarts(tableau: string[], listes: string[]): { absentsDesListes: string[]; absentsDuTableau: string[] } {
+	return {
+		absentsDesListes: tableau.filter((c) => !listes.includes(c)),
+		absentsDuTableau: listes.filter((c) => !tableau.includes(c)),
+	};
+}
+
+describe('vat-refusals', () => {
+	it('douze codes de ligne', () => {
+		expect(VAT_LINE_REFUSAL_CODES).toHaveLength(12);
+		for (const c of VAT_LINE_REFUSAL_CODES) expect(isVatRefusalCode(c)).toBe(true);
+		expect(isVatRefusalCode('VAT_CODE_DUPLICATE')).toBe(false);
+		expect(isVatRefusalCode('FX_RATE_NOT_AFC')).toBe(false);
+		expect(isVatRefusalCode('')).toBe(false);
+	});
+
+	it('le tableau de la § 10 égale exactement codes de ligne + autres codes VAT', () => {
+		const doc = readFileSync('../docs/api-external.md', 'utf-8');
+		const tableau = codesDuTableau(doc);
+		expect(tableau.length).toBeGreaterThan(0);
+		expect(ecarts(tableau, [...VAT_LINE_REFUSAL_CODES, ...AUTRES_CODES_VAT])).toEqual({
+			absentsDesListes: [],
+			absentsDuTableau: [],
+		});
+	});
+
+	it('sonde : une liste à laquelle on retire un code rougit', () => {
+		const doc = readFileSync('../docs/api-external.md', 'utf-8');
+		const tableau = codesDuTableau(doc);
+		const amputee = [...VAT_LINE_REFUSAL_CODES.slice(1), ...AUTRES_CODES_VAT];
+		expect(ecarts(tableau, amputee).absentsDesListes).toEqual([VAT_LINE_REFUSAL_CODES[0]]);
+		// Et un code inventé dans une liste, absent du tableau, aussi.
+		expect(ecarts(tableau, [...VAT_LINE_REFUSAL_CODES, ...AUTRES_CODES_VAT, 'VAT_INVENTE']).absentsDuTableau).toEqual([
+			'VAT_INVENTE',
+		]);
+	});
+
+	it('sonde : les tableaux hors § 10 et sans colonne de statut ne sont pas relevés', () => {
+		const doc = [
+			'## 9. Avant',
+			'| `400` | `VAT_HORS_SECTION` | x |',
+			'## 10. Gestion des erreurs',
+			'| `400` | `VAT_DEDANS` | x |',
+			'| 1 | `VAT_RANG` | x |',
+			'| `VAT_AVERTISSEMENT` | x |',
+			'## 11. Après',
+			'| `409` | `VAT_APRES` | x |',
+		].join('\n');
+		expect(codesDuTableau(doc)).toEqual(['VAT_DEDANS']);
+	});
+});

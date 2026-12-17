@@ -112,6 +112,9 @@
 	let accountsLoaded = $state(false);
 	let formSubmitting = $state(false);
 	let formError = $state('');
+	// Revue P1 (L-1) : en création ouverte avant la fin du chargement, le taux du formulaire
+	// est provisoire ; il est repointé sur le premier taux de la liste à son arrivée.
+	let tauxProvisoire = $state(false);
 	// Évite d'afficher une erreur « champ vide » avant toute interaction utilisateur.
 	let formTouched = $state(false);
 
@@ -296,6 +299,7 @@
 		formDescription = '';
 		formPrice = '';
 		formVatRate = vatOptions[0]?.value ?? '8.10';
+		tauxProvisoire = vatOptions.length === 0;
 		// ⚠️ SANS CE RESET, un nouvel article HÉRITE du compte de celui qu'on
 		// vient d'éditer : les champs sont des `$state` de niveau PAGE, ils
 		// survivent à la fermeture du dialogue. Et rien ne le signalerait —
@@ -321,9 +325,13 @@
 			formPrice = p.unitPrice;
 		}
 		// Story 89-7 (#1854, P1) : la valeur enregistrée, TOUJOURS — jamais une option de
-		// remplacement. Si ce taux n'est plus actif, le `$effect` ci-dessous vide le champ
-		// une fois les taux chargés, et l'avis demande un choix.
+		// remplacement. Si ce taux n'est plus dans la liste par défaut (taux actifs non échus,
+		// Story tva1-2b, #395 : échu ou désactivé), le `$effect` ci-dessous vide le champ une fois
+		// les taux chargés, et l'avis demande un choix. Fusion de la v0.25.0 : la présentation de
+		// la 89-7 (champ vidé, avis) remplace l'option « (hors vigueur) » de la tva1-2b ; les deux
+		// refusent d'enregistrer sans un taux de la liste.
 		formVatRate = p.vatRate;
+		tauxProvisoire = false;
 		formRevenueAccountId = p.defaultRevenueAccountId;
 		formError = '';
 		// En édition, les champs sont déjà remplis : afficher la validation dès l'ouverture.
@@ -398,7 +406,18 @@
 			return i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères');
 		if (priceClass === 'empty')
 			return i18nMsg('product-error-price-required', 'Le prix est obligatoire');
-		return priceMessage;
+		if (priceMessage) return priceMessage;
+		return '';
+	});
+
+	// Story tva1-2b, revue P1 (L-1) : la liste arrive après l'ouverture de la création : le taux
+	// provisoire passe au premier taux reçu (jamais un taux hors de la liste que l'utilisateur
+	// n'a pas choisi).
+	$effect(() => {
+		if (tauxProvisoire && vatLoadState === 'ready') {
+			if (editing === null && vatOptions.length > 0) formVatRate = vatOptions[0].value;
+			tauxProvisoire = false;
+		}
 	});
 
 	/**

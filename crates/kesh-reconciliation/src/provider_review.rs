@@ -305,6 +305,14 @@ pub struct ReviewInput<'a> {
 }
 
 /// Une proposition — servie par la revue, et corps de l'acceptation.
+///
+/// **`vat_code_id`** (Story 82-5a, AC-5) — le choix du code TVA de la ligne de
+/// contrepartie d'un `fee` ou d'une `rule`, **à trois états** : absent (`None`)
+/// = la proposition du serveur à l'acceptation ; `null` (`Some(None)`) = sans
+/// code ; nombre (`Some(Some(id))`) = ce code. Champ du **corps** seulement :
+/// la revue le laisse toujours à `None`, omis à la sérialisation (la
+/// proposition du serveur se lit dans `vat` de [`ReviewProposal`]), si bien
+/// que la revue d'une société sans défaut reste identique à l'octet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -321,12 +329,26 @@ pub enum Proposal {
     Fee {
         bank_transaction_id: i64,
         fee_account_id: i64,
+        /// Le choix du code TVA (voir l'en-tête du type).
+        #[serde(
+            default,
+            deserialize_with = "kesh_core::serde_option::double_option",
+            skip_serializing_if = "Option::is_none"
+        )]
+        vat_code_id: Option<Option<i64>>,
     },
     /// Écrire par une règle.
     Rule {
         bank_transaction_id: i64,
         rule_id: i64,
         counterparty_account_id: i64,
+        /// Le choix du code TVA (voir l'en-tête du type).
+        #[serde(
+            default,
+            deserialize_with = "kesh_core::serde_option::double_option",
+            skip_serializing_if = "Option::is_none"
+        )]
+        vat_code_id: Option<Option<i64>>,
     },
     /// Écrire une conversion (les deux moitiés).
     Conversion {
@@ -487,6 +509,65 @@ pub struct ReviewProposal<P = Proposal> {
     /// L'écriture de vente d'un rattachement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry: Option<EntrySummary>,
+    /// Story 82-5a (AC-7) — le code TVA que l'acceptation donnerait à la ligne
+    /// de contrepartie d'un `fee`, d'une `rule` ou d'un `card_group`, rempli
+    /// par la route de revue ; **omis** quand aucun code n'est proposé.
+    /// Construit à `None` partout ailleurs ; [`Review::map_proposals`] le
+    /// recopie.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat: Option<VatProposalView>,
+}
+
+/// Story 82-5a (AC-7) — ce que la revue d'un prestataire et les propositions
+/// du rapprochement bancaire montrent du code TVA proposé pour la ligne de
+/// contrepartie. Montants en chaînes à deux décimales.
+///
+/// - `status` : `coded` (le plan s'écrirait), `foreign_counterparty`
+///   (contrepartie en devise, non codée), `rate_missing` (aucun taux à la
+///   date : l'acceptation refuserait sans `null`), `vat_account_missing`
+///   (compte de TVA désigné absent ou inutilisable), `kind_not_automated`
+///   (genre non automatisé, l'écriture passerait sans code) ;
+/// - `tax_line` : la ligne de TVA du plan, **calculée** du montant payé ;
+/// - `explicit_choice_required` : ligne d'impôt préalable, écrite seulement
+///   sur un `vatCodeId` explicite (C-82-5-22) ; posé aussi sur `rate_missing`
+///   et `vat_account_missing` d'un impôt préalable proposé, jamais sur
+///   `foreign_counterparty` ni `kind_not_automated` ;
+/// - `category`, `role` : la catégorie de taux du code et le rôle du compte de
+///   TVA que le plan exige (C-82-5-29).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatProposalView {
+    pub status: &'static str,
+    pub vat_code_id: i64,
+    pub code: String,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tax_line: Option<VatTaxLineView>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub explicit_choice_required: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub non_deductible_amount: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_amount: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<&'static str>,
+}
+
+/// La ligne de TVA d'un plan montré par la revue : le compte, le montant, et
+/// `computed` (toujours vrai : la TVA est calculée du montant payé, non lue
+/// d'une pièce).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatTaxLineView {
+    pub account_id: i64,
+    pub amount: String,
+    pub computed: bool,
 }
 
 /// Un écart ou une ligne à examiner.
@@ -577,6 +658,7 @@ impl<P> Review<P> {
                     transaction: p.transaction,
                     other_transaction: p.other_transaction,
                     entry: p.entry,
+                    vat: p.vat,
                 })
                 .collect(),
             gaps: self.gaps,
@@ -687,10 +769,12 @@ pub fn build_review(input: &ReviewInput<'_>, spec: &ProviderSpec) -> Review {
                     proposal: Proposal::Fee {
                         bank_transaction_id: t.id,
                         fee_account_id,
+                        vat_code_id: None,
                     },
                     transaction: TransactionSummary::of(t),
                     other_transaction: None,
                     entry: None,
+                    vat: None,
                 }),
                 None => review.push_to_review(ReviewFinding::on(REVIEW_FEE_ACCOUNT_MISSING, t)),
             },
@@ -705,6 +789,7 @@ pub fn build_review(input: &ReviewInput<'_>, spec: &ProviderSpec) -> Review {
                         transaction: TransactionSummary::of(t),
                         other_transaction: None,
                         entry: None,
+                        vat: None,
                     });
                 } else {
                     review.push_to_review(ReviewFinding::on(REVIEW_WITHDRAWAL_FOREIGN_CURRENCY, t));
@@ -718,10 +803,12 @@ pub fn build_review(input: &ReviewInput<'_>, spec: &ProviderSpec) -> Review {
                             bank_transaction_id: t.id,
                             rule_id: rule.id,
                             counterparty_account_id: rule.counterparty_account_id,
+                            vat_code_id: None,
                         },
                         transaction: TransactionSummary::of(t),
                         other_transaction: None,
                         entry: None,
+                        vat: None,
                     }),
                     None => review.push_to_review(ReviewFinding::on(REVIEW_NO_RULE, t)),
                 }
@@ -834,6 +921,7 @@ fn decide_receipt(
                     transaction: TransactionSummary::of(t),
                     other_transaction: None,
                     entry: Some(EntrySummary::of(entry, ids.clone())),
+                    vat: None,
                 });
                 return;
             }
@@ -1146,6 +1234,7 @@ fn decide_conversion(
                     transaction: TransactionSummary::of(debit),
                     other_transaction: Some(TransactionSummary::of(credit)),
                     entry: None,
+                    vat: None,
                 });
             }
         }
@@ -1493,11 +1582,13 @@ mod tests {
             vec![
                 Proposal::Fee {
                     bank_transaction_id: 1,
-                    fee_account_id: 6940
+                    fee_account_id: 6940,
+                    vat_code_id: None,
                 },
                 Proposal::Fee {
                     bank_transaction_id: 2,
-                    fee_account_id: 6940
+                    fee_account_id: 6940,
+                    vat_code_id: None,
                 },
             ]
         );
@@ -1619,7 +1710,8 @@ mod tests {
             Proposal::Rule {
                 bank_transaction_id: 1,
                 rule_id: 1,
-                counterparty_account_id: 6500
+                counterparty_account_id: 6500,
+                vat_code_id: None,
             }
         );
         assert_eq!(codes(&r.to_review), [REVIEW_NO_RULE]);
@@ -1901,10 +1993,12 @@ mod tests {
             proposal: Proposal::Fee {
                 bank_transaction_id: 1,
                 fee_account_id: 2,
+                vat_code_id: None,
             },
             transaction: TransactionSummary::of(&tx(1, 10, "-1.2", "USD")),
             other_transaction: None,
             entry: None,
+            vat: None,
         };
         let json = serde_json::to_value(&review).unwrap();
         assert_eq!(json["type"], "fee");
@@ -2000,6 +2094,7 @@ mod tests {
             transaction: TransactionSummary::of(&payout),
             other_transaction: None,
             entry: None,
+            vat: None,
         });
         review.sort();
         assert_eq!(counts(&review)["proposals"], 2);

@@ -139,6 +139,7 @@ async fn post_expense(pool: &MySqlPool, seeded: &SeededCompany, project: i64) {
                     credit: rust_decimal::Decimal::ZERO,
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["2000"],
@@ -146,6 +147,7 @@ async fn post_expense(pool: &MySqlPool, seeded: &SeededCompany, project: i64) {
                     credit: rust_decimal_macros::dec!(120.00),
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -322,6 +324,7 @@ async fn project_return_cost_excludes_receivable(pool: MySqlPool) {
                     credit: rust_decimal::Decimal::ZERO,
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["3000"],
@@ -329,6 +332,7 @@ async fn project_return_cost_excludes_receivable(pool: MySqlPool) {
                     credit: rust_decimal_macros::dec!(1080.00),
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

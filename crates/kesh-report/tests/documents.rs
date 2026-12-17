@@ -114,6 +114,7 @@ async fn ecriture(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate, libelle: &str) -
                     credit: dec!(0),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ctx.compte("3000"),
@@ -121,6 +122,7 @@ async fn ecriture(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate, libelle: &str) -
                     credit: dec!(10),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

@@ -18,11 +18,59 @@ Pour chaque ligne :
 
 \begin{itemize}
     \item \textbf{Compte} : sélection dans le plan comptable.
-    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'assistant TVA achat applique la même règle à son montant HT, avec les mêmes messages, et signale en outre un montant HT qui s'arrondit à 0.00 au centime.
+    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'Assistant TVA applique la même règle à son montant et à la TVA facturée, avec les mêmes messages, et signale en outre un montant qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
 
-\textbf{Si la liste des comptes ne peut pas se charger.} Le champ de compte est \textbf{bloqué}~: il ne se remplit plus au clavier et dit «~Liste des comptes indisponible~». Le compte déjà choisi sur la ligne est \textbf{conservé}, et aucun autre ne peut être choisi tant que la liste manque. \textbf{Kesh refuse alors d'enregistrer} (le bouton \emph{Valider} est grisé, Ctrl+S n'envoie rien)~: sans la liste, les comptes des lignes ne s'affichent pas, et un montant pourrait aller sur un compte que vous ne voyez pas. Cliquez sur \emph{Réessayer} pour relancer le chargement des comptes~: le champ redevient utilisable, l'enregistrement aussi, et la saisie en cours (les autres lignes, les montants) n'est pas perdue. Un nouvel essai peut prendre quelques secondes. Une ligne neuve, sans compte, ne peut pas être complétée avant le retour de la liste. L'assistant TVA achat suit la même règle pour ses deux comptes, et son bouton \emph{Insérer les lignes} reste grisé. Chaque champ de compte en échec porte son propre message et son propre bouton~; un seul \emph{Réessayer} les rouvre tous.
+\textbf{Si la liste des comptes ne peut pas se charger.} Le champ de compte est \textbf{bloqué}~: il ne se remplit plus au clavier et dit «~Liste des comptes indisponible~». Le compte déjà choisi sur la ligne est \textbf{conservé}, et aucun autre ne peut être choisi tant que la liste manque. \textbf{Kesh refuse alors d'enregistrer} (le bouton \emph{Valider} est grisé, Ctrl+S n'envoie rien)~: sans la liste, les comptes des lignes ne s'affichent pas, et un montant pourrait aller sur un compte que vous ne voyez pas. Cliquez sur \emph{Réessayer} pour relancer le chargement des comptes~: le champ redevient utilisable, l'enregistrement aussi, et la saisie en cours (les autres lignes, les montants) n'est pas perdue. Un nouvel essai peut prendre quelques secondes. Une ligne neuve, sans compte, ne peut pas être complétée avant le retour de la liste. L'assistant TVA (ci-dessous) suit la même règle pour son compte et sa contrepartie, et son bouton \emph{Insérer les lignes} reste grisé. Chaque champ de compte en échec porte son propre message et son propre bouton~; un seul \emph{Réessayer} les rouvre tous.
+
+\textbf{L'Assistant TVA.} Le panneau \emph{Assistant TVA}, au-dessus des lignes (à la saisie d'une
+nouvelle écriture), saisit un achat ou une vente en une fois. Choisissez \emph{Achat} ou
+\emph{Vente}, le compte (\emph{Compte de charge} à l'achat, \emph{Compte de produit} à la vente), le
+code TVA, le montant de la pièce, sa TVA facturée si elle l'indique, et la contrepartie (banque,
+caisse, créancier ou débiteur), puis \emph{Insérer les lignes}~: Kesh calcule les lignes codées et
+les insère dans l'écriture, où elles restent modifiables~; rien n'est enregistré avant
+\emph{Valider}. Le journal passe à « Achats » ou à « Ventes », et un libellé vide devient « Achat ---
+code » ou « Vente --- code ».
+
+\begin{itemize}
+    \item \textbf{Le code TVA} est proposé par le compte, à la \textbf{date de l'écriture}~: le
+    champ dit « Selon compte~: … », avec le taux et le chiffre du décompte à cette date, et la
+    proposition est relue quand le compte ou la date change. Choisir un autre code le garde~;
+    \emph{Aucune} revient à la proposition. Seuls les codes que l'assistant sait employer sont
+    offerts~: en méthode effective, les codes d'achat à l'achat et les codes de vente à la vente
+    (une acquisition ou une correction se saisit et se code à la ligne).
+    \item \textbf{Le montant} suit la convention de l'année (\emph{Paramètres} → \emph{TVA})~:
+    « Montant TTC » si les prix s'entendent TVA comprise, « Montant HT » sinon~; « Montant TVA
+    comprise » en méthode des taux de la dette fiscale nette ou des taux forfaitaires~; « Montant »
+    pour une société non assujettie à la date. Si le réglage de la date n'est pas encore lu, le champ
+    dit « Montant » et l'assistant affiche, après l'insertion, comment Kesh l'a lu (« Montant lu
+    comme~: Montant TTC »). Si la convention a changé entre la saisie et le calcul, rien n'est
+    inséré et l'assistant le dit~: le libellé du montant, le choix du code et la TVA facturée suivent
+    alors la convention rendue~; vérifiez le montant et insérez de nouveau.
+    \item \textbf{La TVA facturée} est prise telle quelle (art.~28 al.~1 LTVA)~; vide, Kesh la
+    calcule. Un écart avec la TVA attendue est averti, jamais refusé~: un montant TTC de 108.15 avec
+    une TVA facturée de 8.15 au taux de 8,1~\% donne une base de 100.00, une ligne de TVA de 8.15 et
+    l'avertissement « TVA attendue 8.10, saisie 8.15 ». Elle ne s'offre qu'en méthode effective (ou
+    tant que le réglage de la date n'est pas lu), et pas pour un code sans taux, choisi ou proposé
+    par le compte (par exemple une vente exonérée ou exportée, ou un code hors champ). Une TVA
+    facturée déjà saisie qui cesse de s'offrir (code sans taux choisi ou proposé, méthode lue non
+    effective) n'est pas envoyée~; l'assistant le dit à la place du champ, et la reprend si le champ
+    revient.
+    \item \textbf{Un code partiellement déductible} porte la part non déductible au compte de la
+    charge. En méthode des taux de la dette fiscale nette ou des taux forfaitaires, aucune ligne de
+    TVA n'est passée~: deux lignes, le montant TVA comprise~; à l'achat, aucun code n'est offert.
+    Une société non assujettie à la date reçoit deux lignes, sans choix de code.
+    \item \textbf{À configurer}~: le compte d'impôt préalable (achats) et le compte de TVA due
+    (ventes), désignés dans les paramètres de facturation (\emph{Administration} →
+    \emph{Facturation}) et portant le rôle de TVA voulu au plan comptable~; sans eux, l'assistant
+    affiche le refus et n'insère rien. Ces comptes ne se choisissent ni comme compte ni comme
+    contrepartie~: l'assistant y passe lui-même la TVA.
+\end{itemize}
+
+Un avoir se saisit à la main, dans le tableau. Même en année « contre-prestations reçues »,
+une écriture saisie à la main, assistant compris, porte des lignes ordinaires~: seules les
+factures et leurs règlements passent par les comptes de TVA différée.
 
 \textbf{Une écriture identique.} Kesh refuse d'enregistrer une écriture \textbf{identique à une
 écriture de la même date}, quel que soit le jour où celle-ci a été saisie~: même date, même journal, même libellé (casse comprise)
@@ -46,7 +94,7 @@ doublon », Kesh peut écrire l'écriture deux fois~: la confirmation reste votr
 d'audit en garde la trace. À la \emph{modification} d'une écriture, une réponse perdue se dit de même
 (la modification a peut-être été enregistrée~: rechargez l'écriture avant de la modifier encore).
 
-\textbf{Remplacer le brouillon.} Si la saisie n'est pas vide, l'assistant TVA achat demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. \emph{Remplacer} remplace les lignes, passe le journal à « Achats » et garde un libellé déjà saisi. \emph{Annuler}, la touche Échap ou un clic à côté de la fenêtre laissent le brouillon intact.
+\textbf{Remplacer le brouillon.} Si la saisie n'est pas vide, l'Assistant TVA demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. \emph{Remplacer} remplace les lignes, passe le journal à « Achats » ou à « Ventes » selon le genre, et garde un libellé déjà saisi. \emph{Annuler}, la touche Échap ou un clic à côté de la fenêtre laissent le brouillon intact, et l'assistant n'affiche alors ni avertissement ni avis.
 
 \subsection{Exemple de saisie}
 
@@ -59,6 +107,118 @@ Vente d'une marchandise à crédit pour CHF 1'000 + TVA 8.1\% :
 \end{itemize}
 
 Total débit = Total crédit = CHF 1'081.00. L'écriture peut être validée.
+
+\subsection{Code TVA des lignes}\label{sec:code-tva-lignes}
+
+Une société \textbf{inscrite à la TVA à la date de l'écriture} voit, dans le formulaire de saisie,
+une colonne \textbf{Code TVA}~: chaque ligne y porte le code TVA de l'opération (\S\ref{sec:codes-tva}).
+Le décompte de TVA se tire de ces codes, ligne par ligne (\S\ref{sec:decompte-tva}). Une société qui n'est pas inscrite à
+cette date, ou qui n'a aucun code actif, ne voit \textbf{aucune} colonne~: son formulaire est
+celui d'avant. La colonne apparaît aussi dès qu'une ligne porte un code (une écriture relue,
+par exemple), pour que ce code reste visible et se retire. Si le réglage de l'année n'est pas fait
+(\emph{Paramètres} → \emph{TVA}), la colonne s'affiche avec un avis qui le dit~; une société non
+assujettie à la date qui ouvre une écriture codée lit un avis semblable~: aucune ligne de TVA n'est
+offerte, et les codes imposables seront refusés.
+
+\keshscreenshot{tva-saisie-colonne.png}{Formulaire de saisie d'une vente : colonne « Code TVA », code proposé par le compte, et ligne de TVA ajoutée.}
+
+\textbf{Le choix du code.} Chaque ligne a son sélecteur de code TVA, le même que partout ailleurs
+dans Kesh (\S\ref{sec:selecteur-code-tva})~: nom clair, taux et chiffre du formulaire, filtré par
+le type du compte de la ligne et la méthode de l'année, « Autres codes… », recherche par nom ou
+par chiffre. Le libellé suit la \textbf{date de l'écriture}~: une vente de 2026 au code
+\texttt{TVA} se lit « Ventes au taux normal, 8,1~\% (TVA · 303) »~; changer la date change le
+libellé, jamais le code choisi.
+
+\textbf{Le code proposé par le compte.} Quand vous choisissez le compte d'une ligne, Kesh propose
+le \textbf{code par défaut du compte} (\S\ref{sec:code-tva-defaut}), ou, si la méthode de l'année
+ne l'admet pas, son équivalent pour cette méthode. Le champ le dit~: « Selon compte~: … », ou
+« Selon compte, équivalent pour la méthode~: … ». Un code proposé \textbf{suit son compte}~:
+changer le compte de la ligne propose le code du nouveau compte, ou retire le code si le nouveau
+compte n'en a pas. Choisir un code vous-même, ou « Aucune », arrête les propositions sur cette
+ligne~: un code choisi reste quand le compte change. Un compte de TVA ne reçoit jamais de code
+proposé. Un compte choisi avant que la colonne ne s'affiche (date en cours de frappe, par exemple)
+ne reçoit pas de proposition plus tard~: choisissez le code, ou rechoisissez le compte.
+
+\textbf{La ligne de TVA, sur un bouton.} Sous la dernière ligne d'un code de vente ou d'achat
+imposable, le bouton \textbf{Ajouter la ligne de TVA} calcule la TVA de la base (somme des lignes
+de base de ce code, en CHF --- de son groupe, pour une écriture à deux groupes du même code,
+ci-dessous) au taux en vigueur à la date de l'écriture, et l'insère juste après, sur le
+compte de rôle \emph{TVA due} (vente) ou \emph{Impôt préalable} (achat), du même côté que la base.
+Cette ligne est ensuite une ligne comme une autre~: \textbf{elle n'est jamais recalculée}. Si vous
+modifiez la base après le clic, la ligne garde son montant, et l'écart s'affiche sous elle. Pour la
+recalculer, supprimez-la~: le bouton revient. L'écriture se déséquilibre de la TVA ajoutée~:
+ajustez la contrepartie (débiteur, banque…).
+
+Le bouton n'est pas offert, et un avis sous le tableau dit pourquoi quand vous pouvez y remédier,
+si aucun taux n'est en vigueur à la date, si aucun compte actif et imputable ne porte le rôle
+voulu (désignez-le au plan comptable), ou si une ligne \textbf{sans code} est déjà saisie sur le
+compte de TVA voulu --- ou, pour un achat, sur le compte d'impôt préalable désigné dans les
+paramètres de facturation~: « Une ligne de TVA est déjà saisie sur le compte n~: codez-la pour la lier à sa
+base. » Coder cette ligne au code de sa base en fait la ligne de TVA de ce code. Les codes
+d'acquisition (\texttt{APSETRM}, \texttt{APSETRI} et leurs variantes au taux réduit) et de
+correction (\texttt{COR}) n'ont pas de bouton~: leurs lignes de TVA se saisissent et se codent à la
+main (une ligne sur un compte de TVA, codée au code du groupe, en devient la ligne de TVA)~;
+l'avis « TVA attendue X, aucune ligne de TVA » vous le rappelle.
+
+\textbf{Saisir une acquisition.} L'impôt sur les acquisitions (prestation achetée à l'étranger,
+art.~45 LTVA) a deux familles de codes, comme l'impôt préalable~: \texttt{APSETRM} et
+\texttt{APSETRMRED}, dont l'impôt préalable se déduit sur charges (chiffre 400), \texttt{APSETRI} et
+\texttt{APSETRIRED}, dont il se déduit sur investissements (chiffre 405). La dette va au chiffre de
+l'impôt sur les acquisitions de la date (382, puis 383). L'écriture porte la charge codée, une ligne
+de TVA due et une ligne d'impôt préalable, toutes deux au code d'acquisition. Sur un compte dont le
+code par défaut est un code d'impôt préalable, le sélecteur met en tête des acquisitions la famille
+qui lui correspond --- \texttt{APSETRM} pour un compte en \texttt{IPM}, \texttt{APSETRI} pour un
+compte en \texttt{IPI}, au même taux ---, sans la choisir~: le code proposé reste celui du compte.
+
+\textbf{TVA partiellement déductible.} Pour un code d'achat dont la part déductible est inférieure
+à 100~\%, le bouton insère deux lignes~: la part déductible sur l'impôt préalable (ligne de TVA),
+puis la part non déductible, sans code, sur le compte de la première base (la charge). Les deux
+ne sont plus liées ensuite~: supprimer l'une ne touche pas l'autre. À 0~\% déductible, aucun
+bouton~: la TVA se saisit dans la charge.
+
+\keshscreenshot{tva-saisie-scission.png}{Achat au code partiellement déductible : la part déductible sur l'impôt préalable, la part non déductible sur la charge.}
+
+\textbf{L'écart averti.} Pour chaque code à taux, Kesh compare la TVA saisie à la TVA attendue
+(base × taux à la date, part déductible appliquée du côté de l'impôt préalable), côté par côté,
+avec une tolérance d'un centime par ligne de base~; au-delà, la ligne affiche « TVA attendue X,
+saisie Y (écart Z) ». Un code imposable sans ligne de TVA, en méthode effective, affiche « TVA
+attendue X, aucune ligne de TVA ». C'est un \textbf{avertissement, jamais un blocage}~: Kesh ne
+recalcule pas la TVA facturée (art. 28 al. 1 LTVA). Après l'enregistrement, les avertissements du
+serveur s'affichent de même, une ligne par avertissement.
+
+\keshscreenshot{tva-saisie-ecart.png}{Une ligne de TVA retouchée : l'écart averti sous la ligne.}
+
+\textbf{Méthode des taux de la dette fiscale nette ou des taux forfaitaires.} La base se saisit
+\textbf{TVA comprise}, avec le code d'activité, et \textbf{aucune ligne de TVA}~: un avis sous le
+tableau le rappelle, et le bouton n'est pas offert. Une ligne de TVA d'un code suisse est refusée
+dans ces méthodes.
+
+\textbf{La base déclarée.} Une ligne de TVA codée qui n'est liée à aucune base montre un champ
+\emph{Base déclarée}~: la base de cette TVA (montant positif). Vide, la ligne sera refusée~; le
+formulaire le signale avant l'envoi. Une ligne de TVA n'est liée qu'aux bases de son \textbf{groupe}
+--- le même code, en pratique~; une écriture posée par l'API peut porter deux groupes d'un même code,
+chacun avec sa ligne de TVA. Une ligne de TVA sans base (compte de la base corrigé, code de la base
+changé, ou TVA saisie avant sa base) retrouve sa base dès qu'une ligne reprend son code~: aucune
+seconde ligne de TVA n'est alors offerte. Si vous lui aviez saisi une base déclarée, celle-ci est
+effacée~: la TVA se compare désormais à ses lignes de base, et l'écart s'affiche s'il y en a un.
+
+\textbf{Les lignes de l'Assistant TVA.} La base et la ligne de TVA arrivent \textbf{codées} (la
+contrepartie et la part non déductible, sans code), et leur code est tenu pour \textbf{choisi}~: changer ensuite le compte ou la date
+d'une ligne ne le repropose ni ne le retire --- les lignes forment un tout calculé pour une date~;
+pour les recalculer, insérez de nouveau l'assistant. L'écart averti les suit comme toute ligne
+codée.
+
+\textbf{Modifier une écriture codée.} Les codes de ses lignes sont relus et renvoyés tels quels~:
+changer le libellé ne change aucun code, et aucune ligne de TVA n'est ajoutée. La fiche de
+l'écriture montre la colonne \emph{Code TVA} (le code, « TVA » pour une ligne de TVA, la base
+déclarée), avant la colonne \emph{Lettrage}.
+
+\textbf{Les refus courants.} Le serveur juge chaque ligne codée à la date de l'écriture, et son
+refus s'affiche \textbf{sous la ligne}, la saisie restant modifiable~: code inconnu ou désactivé,
+société non assujettie, code non valide pour la méthode de l'année (choisissez un autre code),
+ligne de TVA en TDFN, ligne de TVA hors d'un compte de TVA ou sur un compte de TVA étrangère,
+ligne de base sur un compte de TVA (choisissez « Aucune »), code de vente au débit d'une charge,
+deux codes dans un même groupe, ligne de TVA sans base (saisissez la base déclarée).
 
 \subsection{Cycle de vie d'une écriture}
 
@@ -91,6 +251,10 @@ Le bouton n'est offert que si \textbf{toutes} ces conditions tiennent~:
           (\S\ref{sec:exercices-desordre})~;
     \item sa date est \textbf{après} la période verrouillée (\S\ref{sec:verrou-periode})~---
           et la nouvelle date aussi~;
+    \item aucun de ses comptes n'est \textbf{gelé complètement} à sa date
+          (\S\ref{sec:gel-compte})~; sous \textbf{gel des montants}, \emph{Modifier} reste
+          offert pour le journal, le libellé, les codes TVA et les comptes analytiques
+          (\S\ref{sec:ecriture-lecture-seule})~;
     \item \textbf{aucune pièce} ne la possède~: l'écriture d'une facture, d'un avoir, d'une
           facture fournisseur, d'un règlement ou d'un solde, d'un rapprochement bancaire se
           corrige par le chemin de sa pièce~;
@@ -126,14 +290,19 @@ deux choses avant d'agir~: le \textbf{numéro} de l'écriture \textbf{ne sera pa
 (la numérotation garde un trou, voir «~Numérotation~»), et la suppression est \textbf{inscrite au
 journal d'audit} avec le contenu complet de l'écriture, lignes comprises, et son auteur. Quand
 l'écriture ne se modifie pas, elle ne se supprime pas non plus~: la fiche n'offre alors ni
-\emph{Modifier} ni \emph{Supprimer}, et affiche le motif.
+\emph{Modifier} ni \emph{Supprimer}, et affiche le motif. Une exception~: sous \textbf{gel
+des montants} d'un compte, l'écriture se modifie encore (journal, libellé, comptes
+analytiques) mais \textbf{ne se supprime pas}~; la fiche offre \emph{Modifier} sans
+\emph{Supprimer} (\S\ref{sec:ecriture-lecture-seule}).
 
 \textbf{La correction reste apparente.} Chaque modification est inscrite au journal
 d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, lignes
 comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'art.~958f CO
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
 correction soit apparente}. Une fois l'exercice clôturé, ou la période verrouillée,
-l'écriture est figée et ne se corrige plus que par contre-passation. La fiche d'une écriture
+les montants de l'écriture sont figés et ne se corrigent plus que par contre-passation~; ce
+que le gel laisse corrigeable --- code TVA, base déclarée, comptes analytiques, libellé --- se
+corrige par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
 journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
 (rôles Administrateur et Comptable).
@@ -159,6 +328,298 @@ d'abord). La contrepartie est qu'il faut se
 relire avant de clôturer --- et que l'écran de saisie vous y aide en refusant toute
 écriture déséquilibrée.
 \end{keshtip}
+
+\subsection{Pourquoi une écriture est en lecture seule}\label{sec:ecriture-lecture-seule}
+
+Plusieurs \textbf{gels} peuvent figer une écriture~: l'exercice clôturé, un exercice
+postérieur clôturé, le verrou de période (\S\ref{sec:verrou-periode}) et le gel d'un compte
+(\S\ref{sec:gel-compte}). Ce que tous figent, ce sont ses \textbf{montants}~: la «~lecture
+seule~» du titre ne vaut entière que sous gel complet --- sous les autres gels, le code TVA et
+les autres attributs se corrigent encore, avec ou sans accusé, par \emph{Modifier les attributs}
+(\S\ref{sec:modifier-attributs}). Ils ne figent pas tous la même chose~:
+
+\begin{center}
+\begin{tabular}{p{3.6cm}p{1.9cm}p{2.2cm}p{2.4cm}p{3.0cm}}
+\toprule
+\textbf{Gel} & \textbf{Montants} & \textbf{Code TVA} & \textbf{Autres attributs} & \textbf{Levée} \\
+\midrule
+Exercice clôturé, ou exercice postérieur clôturé & refusés & refusé & avec accusé & réouverture de l'exercice \\
+Gel complet d'un compte & refusés & refusé & refusés & Administrateur, avec motif \\
+Verrou de période & refusés & avec accusé & avec accusé & Administrateur, avec motif \\
+Gel des montants d'un compte & refusés & \textbf{permis} & \textbf{permis} & Administrateur, avec motif \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Par \emph{montants}, on entend la création et la suppression d'une écriture, et tout
+changement de sa date, d'un compte, d'un montant ou des lignes~; par \emph{code TVA}, le code
+d'une ligne, et avec lui son rôle, son groupe et sa base déclarée~; par \emph{autres
+attributs}, le journal, le libellé et les comptes analytiques. «~Avec accusé~»~: seul un
+\textbf{Administrateur} le fait, et confirme d'abord un avertissement qui nomme l'exercice clos ou
+la borne du verrou. Le gel d'un \textbf{décompte de TVA déposé} --- montants et code TVA refusés,
+autres attributs permis --- n'est pas encore en vigueur~: il viendra avec le dépôt des décomptes
+dans Kesh.
+
+Dans le \textbf{formulaire} d'écriture, un changement d'attributs sous exercice clôturé ou verrou
+de période reste refusé~: le chemin est le bouton \textbf{Modifier les attributs} de la fiche
+(\S\ref{sec:modifier-attributs}), qui met les lignes à jour sans toucher aux montants. Le
+changement de compte analytique d'une facture (\S\ref{sec:reimputation-analytique}) passe, lui,
+par la facture. Aucun de ces gestes ne touche une écriture d'un compte gelé complètement.
+
+\paragraph{Le plus strict l'emporte.} Quand plusieurs gels pèsent sur une écriture, Kesh
+retient pour chaque geste le gel le plus strict~: deux gels qui se superposent ne se
+contredisent jamais. Une écriture sous gel des montants d'un compte et gel complet d'un
+autre est en lecture seule~; sous gel des montants et verrou de période, ses attributs passent
+par l'accusé de l'Administrateur.
+
+\paragraph{Ce que dit la fiche.} Sur la fiche d'une écriture, pour les rôles Administrateur
+et Comptable~:
+\begin{itemize}
+    \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, la fiche n'offre
+          ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui ne parle
+          plus que des \textbf{montants} et dit quoi faire~: le plus souvent, les corriger par
+          une contre-passation (datée après la borne, offerte quand elle est possible)~; sous
+          gel complet, il nomme aussi la levée du gel par un administrateur. Sous exercice
+          clôturé ou verrou de période, la fiche offre \emph{Modifier les attributs} quand
+          l'écriture garde un attribut corrigeable (\S\ref{sec:modifier-attributs})~;
+    \item sous \textbf{gel des montants}, une phrase nomme le compte et sa borne, puis
+          «~Seuls le journal, le libellé, le code TVA et les comptes analytiques restent
+          modifiables~»~: \emph{Modifier} reste offert, mais pas \emph{Supprimer}~; dans le
+          formulaire, la date, les comptes, les montants et les lignes sont grisés, avec la
+          même explication~; \emph{Modifier les attributs} s'offre à côté. Si l'écriture est
+          \textbf{figée pour une autre raison} (une pièce, un lettrage), la fiche affiche ce
+          motif et nomme le gel~; quand \emph{Modifier les attributs} s'offre, elle le dit~:
+          «~Les montants ne se modifient plus~; ce que l'écriture permet encore de corriger
+          (code TVA, base déclarée, libellé, comptes analytiques) se corrige par «~Modifier les
+          attributs~».~»
+\end{itemize}
+Si plusieurs gels pèsent sur l'écriture, une ligne «~Aussi~:~\ldots~» nomme les autres.
+La fiche ne dit pas deux fois la même cause.
+
+\subsection{Modifier les attributs d'une écriture}\label{sec:modifier-attributs}
+
+Quand le formulaire ne peut plus modifier une écriture --- exercice clôturé, période verrouillée,
+montants gelés, écriture d'une pièce --- la fiche offre, aux rôles Administrateur et Comptable,
+le bouton \textbf{Modifier les attributs}. Il ouvre un dialogue qui montre toutes les lignes,
+dans leur ordre, avec leur compte, leur débit et leur crédit en \textbf{lecture seule}.
+
+\paragraph{Ce qui change.} Pour chaque ligne~: le \textbf{code TVA}, choisi par le sélecteur de
+code TVA (\S\ref{sec:selecteur-code-tva}), sur la liste des codes à la \textbf{date de
+l'écriture}~; la \textbf{base déclarée} d'une ligne de TVA~; le \textbf{compte analytique}. Pour
+l'écriture~: le \textbf{libellé}. Le \textbf{rôle} et le \textbf{groupe} de la ligne ne se
+saisissent pas~: ils se déduisent, comme à la saisie, du compte (une ligne sur un compte de TVA
+est la ligne de TVA de son groupe) et du code choisi (les lignes de même code forment un
+groupe). Le dialogue ne propose jamais de code~: il pose celui que vous choisissez. Seul ce
+qui a changé est envoyé~; sans changement, \emph{Enregistrer} reste inactif.
+
+\paragraph{Ce qui ne change pas.} Les montants, les comptes, la date, le journal et le nombre de
+lignes~: les lignes sont mises à jour \textbf{en place}, aucune ne s'ajoute ni ne disparaît.
+Recoder la base d'un groupe qui a une ligne de TVA laisse cette ligne sans sa base~: Kesh refuse
+l'enregistrement sous la ligne concernée~; recodez les deux lignes dans le même envoi. Sous la
+méthode des taux de la dette fiscale nette ou des taux forfaitaires, aucune ligne de TVA n'est
+admise~: retirez son code.
+
+\paragraph{Quand le bouton apparaît.} Quand l'écriture ne se modifie plus par le formulaire, ou
+que ses montants sont gelés --- sous gel des montants, il s'offre \textbf{à côté de}
+\emph{Modifier} ---, et qu'au moins un champ du dialogue resterait modifiable. Il n'apparaît pas
+sous gel complet d'un compte, ni pour une réévaluation des comptes en devise, ni au rôle
+Consultation. Le code TVA ne compte que si le dialogue en montrerait les cellules~: sur une
+écriture de pièce d'une société \textbf{non inscrite à la TVA} à la date de l'écriture, dont
+aucune ligne ne porte de code, il n'y aurait rien à corriger, et le bouton n'apparaît pas.
+La table des gels dit ce que chacun laisse corrigeable (\S\ref{sec:ecriture-lecture-seule}).
+
+\paragraph{Les écritures de pièce et les contre-passations.} Le code TVA d'une écriture de facture, d'avoir, de facture
+fournisseur, de règlement ou de rapprochement se corrige ici~; son \textbf{libellé}, non~; son
+\textbf{compte analytique} se change depuis la pièce quand elle l'offre --- aujourd'hui la
+facture client (\S\ref{sec:reimputation-analytique}). Le libellé et les comptes analytiques
+d'une contre-passation, ou d'une écriture déjà contre-passée, ne s'y changent pas non plus. Le
+dialogue montre ces champs désactivés, avec la raison.
+
+\paragraph{Période close~: l'accusé de l'Administrateur.} Sur une écriture d'un exercice clôturé
+(libellé et compte analytique seulement~: le code TVA y est refusé) ou d'une période verrouillée,
+\emph{Enregistrer} ouvre un avertissement qui nomme l'exercice clos et la borne du verrou~;
+\emph{Confirmer} enregistre. Un \textbf{Comptable} voit d'avance la phrase «~Seul un
+Administrateur peut modifier les attributs d'une écriture d'une période close~», les champs
+concernés désactivés, et ne peut pas enregistrer.
+
+\paragraph{Les cas que l'écran ne reconnaît pas d'avance.} Une réévaluation des comptes en devise
+ou un paiement détaché d'une facture fournisseur annulée, d'un exercice clôturé ou d'une période
+verrouillée~: le bouton s'offre, et Kesh refuse l'enregistrement avec son motif, affiché dans le
+dialogue. Si l'écriture a été modifiée entre-temps, le dialogue se ferme, la fiche se recharge et
+un message le dit~: reprenez sur l'état présent.
+
+Après l'enregistrement, la fiche se recharge~; les avertissements de TVA (un écart entre la TVA
+saisie et la TVA attendue, par exemple) s'affichent comme à la saisie, «~Ligne~$n$~» désignant le
+rang de la ligne dans l'écriture. Le journal d'audit inscrit le geste
+(\S\ref{sec:tracabilite}), avec l'écriture avant et après.
+
+\subsection{Recoder la TVA des écritures existantes}\label{sec:recodage-tva}
+
+Le décompte de TVA se tire du grand livre~: une ligne sans code TVA n'y compte pas. Les
+écritures passées avant que vos comptes portent un code par défaut --- y compris celles des
+factures, avoirs et factures fournisseur validés --- se recodent ici, \textbf{par lots}, depuis
+\emph{Écritures comptables → Recoder la TVA} (ou le lien \emph{Recoder la TVA des écritures} de
+\emph{Paramètres → TVA}). L'écran est ouvert à l'Administrateur et au Comptable~; le bouton
+n'apparaît que lorsqu'au moins une année de TVA est réglée.
+
+\paragraph{La période et les comptes.} Choisissez une période (du~/ au, l'année civile en cours
+par défaut) et, si vous le souhaitez, des comptes~: sans compte coché, Kesh prend les comptes
+qui portent un code par défaut (\S\ref{sec:code-tva-defaut}), archivés compris. Les comptes de
+TVA n'y figurent pas (voir plus bas). Le recodage commence au \textbf{1er janvier de la première
+année de TVA réglée} couverte par une inscription~: une période qui commence avant est refusée,
+et un bouton propose de commencer à cette date. Si aucune année réglée n'est couverte par une
+inscription, l'écran le dit et renvoie à \emph{Paramètres → TVA}~: le recodage ne s'applique
+qu'aux périodes où la société est assujettie. \emph{Afficher} montre le nombre de lignes sans
+code de la période, puis les écritures, page par page (50, 100 ou 200 écritures par page).
+
+\keshscreenshot{tva-recodage-apercu.png}{Recoder la TVA : écritures proposées, une écriture d'un exercice clôturé grisée avec sa cause, et le sélecteur de code d'une ligne.}
+
+\paragraph{L'aperçu, écriture par écriture.} Chaque écriture montre sa date, son numéro (un lien
+qui l'ouvre dans un nouvel onglet), son journal, son libellé et \textbf{toutes} ses lignes~; pour
+chaque ligne sans code, le code que Kesh propose (\emph{Selon compte~: \ldots}, le défaut du
+compte ou son équivalent pour la méthode de l'année). \textbf{Rien n'est posé sans votre coche}~:
+les cases sont décochées au départ, et \emph{Tout sélectionner sur la page} est la confirmation
+en bloc. L'état de l'écriture dit ce qui empêcherait de la recoder~:
+
+\begin{center}
+\begin{tabular}{p{4.6cm}p{9cm}}
+\toprule
+\textbf{État} & \textbf{Ce que fait l'écran} \\
+\midrule
+Exercice clôturé, exercice postérieur clôturé, gel complet d'un compte & écriture grisée, cases et
+sélecteurs désactivés~; la cause et le remède (rouvrir l'exercice, lever le gel) sont écrits
+(\S\ref{sec:ecriture-lecture-seule}) \\
+Écriture de réévaluation de change & grisée~: elle ne se recode pas \\
+Proposition refusée par le contrôle & le motif est écrit, avec le rang de la ligne~; changez un
+code pour recoder~: Kesh jugera votre choix à l'envoi \\
+Période verrouillée & pour l'Administrateur, «~à confirmer~» (accusé à l'envoi)~; pour le
+Comptable, cases désactivées --- seul un Administrateur peut la recoder \\
+Permise & sélectionnable \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Corriger un code.} Le sélecteur (\S\ref{sec:selecteur-code-tva}) n'offre que les codes
+valides pour la méthode de l'année de l'écriture, avec leur taux à sa date. Choisir un code coche
+la ligne~; \emph{Aucune} la retire de l'envoi, et la case reste inactive tant qu'aucun code n'est
+choisi.
+
+\paragraph{Les lignes sans proposition.} Kesh dit pourquoi il ne propose rien~:
+\begin{itemize}
+    \item \textbf{compte sans code par défaut}~: choisissez le code à la main, ou posez d'abord les
+          défauts des comptes (\S\ref{sec:codes-tva-defaut-proposes})~;
+    \item \textbf{date hors assujettissement}~: les codes hors du champ de l'impôt sont offerts en
+          tête~; un code qui suppose l'assujettissement sera refusé~;
+    \item \textbf{défaut non valide pour la méthode de l'année}~: choisissez le code à la main~;
+    \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
+          rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
+          s'applique~;
+    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas recodable ici, sans
+          sélecteur ni case~; ce mode n'est pas encore pris en charge par Kesh~;
+    \item en \textbf{TDFN ou au taux forfaitaire}, \textbf{écriture qui porte une ligne de
+          TVA}~: l'écriture n'est pas recodable ici, sans sélecteur ni case~; ses lignes de TVA
+          sont à revoir dans l'écriture.
+\end{itemize}
+
+\paragraph{L'avertissement «~aucune ligne de TVA~».} En méthode effective, un code imposable posé
+sur une écriture qui ne porte pas de ligne de TVA fait dire à l'aperçu, en note~: «~l'écriture
+ne porte pas de ligne de TVA (attendue~: \ldots)~». C'est attendu~: le code ne crée pas la ligne
+de TVA~; passez-la si elle est due. Le compteur de sélection compte ces écritures parmi celles
+«~avec avertissement~».
+
+\paragraph{La paire contre-passée.} Cocher une ligne d'une écriture coche aussi les lignes de sa
+contre-passation, si elle est sur la page et recodable (décocher ne se propage pas). Si l'autre
+écriture est hors de la page, une phrase le rappelle~; le compte rendu signale une paire recodée
+d'un seul côté.
+
+\paragraph{L'envoi, l'accusé et les lots.} \emph{Recoder la sélection} envoie les lignes cochées,
+avec la version de l'écriture affichée, en \textbf{lots} successifs de deux cents écritures et
+mille lignes au plus (une écriture et sa contre-passation partent toujours dans le même lot).
+Si la sélection porte une écriture d'une période verrouillée, une confirmation nomme le nombre
+d'écritures concernées, la borne du verrou et leurs dates~; \emph{Annuler} n'envoie rien. Un
+refus faute d'accusé (verrou posé entre l'affichage et l'envoi) se rejoue depuis le compte rendu
+par \emph{Confirmer et réessayer}, pour ces seules écritures et avec les mêmes codes~; le compte
+rendu reprend alors celui de l'envoi, complété du rejeu, et une écriture que le rejeu n'a pas pu
+envoyer garde son refus et se rejoue encore~; une erreur ou un lot non envoyé de l'envoi
+initial reste signalé après le rejeu, et celle du dernier rejeu est dite à part, précédée de
+«~Au nouvel essai~», jusqu'au rejeu suivant, qui la remplace ou l'efface s'il aboutit. Si la
+réponse d'un rejeu s'est perdue et que ses écritures ont été recodées, le rejeu suivant les
+refuse pour version périmée~: relisez la page pour le vérifier. Kesh rejuge
+tout à l'envoi~: l'aperçu conseille, le serveur tranche.
+
+\keshscreenshot{tva-recodage-compte-rendu.png}{Recoder la TVA : le compte rendu, avec une écriture refusée et le rejeu de l'accusé.}
+
+\paragraph{Le compte rendu.} Il dit combien d'écritures ont été recodées et refusées, avec le
+motif de chaque refus (écriture changée entre-temps, exercice clôturé, compte gelé, code refusé
+\ldots), les avertissements des écritures recodées et les paires recodées d'un seul côté~; puis
+la page se relit, sans les lignes recodées. Une erreur générale arrête les lots suivants, et le
+compte rendu le dit~; si la réponse d'un lot se perd (réseau, délai), son résultat est inconnu~:
+rien n'est renvoyé, la liste se relit, et la version de chaque écriture empêche un double
+recodage. Chaque écriture recodée s'inscrit au journal d'audit~; ses montants, ses comptes et ses
+lignes ne changent pas.
+
+\paragraph{Ce qui ne se recode pas ici.} Les lignes des \textbf{comptes de TVA} se rattachent à
+leur base par l'appariement (ci-dessous)~; les écritures d'un \textbf{exercice clôturé} demandent de le
+rouvrir~; les lignes des documents (factures, avoirs, factures fournisseur) ne se recodent pas
+--- seules leurs écritures.
+
+\paragraph{Apparier les lignes de TVA.}\label{sec:appariement-tva} Le second onglet de l'écran,
+\emph{Lignes de TVA à apparier}, traite les écritures qui portent leur TVA sur un \textbf{compte
+de TVA sans code}~: il rattache chaque ligne de TVA aux lignes de base qui la justifient. La
+période est celle de l'autre onglet~; \emph{Afficher} montre le nombre de lignes de TVA sans code
+de la période, puis les écritures, page par page. Dans l'onglet \emph{Lignes sans code}, une
+ligne dont la TVA se rattache par l'appariement porte un lien vers cet onglet.
+
+Pour chaque écriture, Kesh propose les liens qu'il peut établir avec certitude~: une ligne de TVA
+se rattache à des lignes de base quand la \textbf{base multipliée par le taux} du code (et par sa
+part déductible) retrouve le montant de la TVA \textbf{à un centime près par ligne de base}, et
+qu'\textbf{une seule lecture} est possible. Chaque lien proposé dit «~TVA ligne~$n$ $\leftrightarrow$ base
+ligne(s)~$m$~», le code (nom, taux à la date de l'écriture), les montants, et --- quand une base
+n'a pas encore de code --- que \textbf{la base recevra aussi ce code}. \textbf{Aucune case n'est
+cochée d'office}~: un lien n'est posé que sur votre confirmation, et \emph{Tout sélectionner sur
+la page} est la confirmation en bloc. Cocher (ou décocher) un lien d'une écriture coche (ou
+décoche) le même lien de sa contre-passation (même rang de ligne de TVA, même code), si elle est
+sur la page et peut être appariée~; sinon une phrase le dit. La case \emph{Masquer les écritures sans proposition} n'agit que sur la page
+affichée.
+
+\textbf{Sélection partielle}~: si une écriture porte plusieurs liens et que vous n'en cochez que
+certains, les liens non cochés \textbf{ne seront plus proposés} après l'application (l'écriture,
+codée en partie, n'offre plus que ses groupes existants)~: ils se rattacheront à la main. Une
+phrase le rappelle sous l'écriture.
+
+Les lignes que Kesh laisse \textbf{à rattacher} portent leur raison et son remède~:
+\begin{itemize}
+    \item \textbf{plusieurs lectures possibles}, \textbf{aucune base ne correspond} au montant, ou
+          \textbf{aucune ligne de base} ne peut porter la TVA~: rattachez-la à la main depuis la
+          fiche de l'écriture --- par le formulaire si elle est encore modifiable
+          (\S\ref{sec:code-tva-lignes}), sinon par le dialogue \emph{Modifier les attributs}
+          (\S\ref{sec:modifier-attributs})~; la base d'une TVA à l'importation s'y déclare~;
+    \item \textbf{une seule ligne de TVA pour plusieurs codes}~: une écriture saisie à la main se
+          corrige pour scinder la ligne~; celle d'une pièce (facture, facture fournisseur) ne se
+          corrige pas~: rattachez sa TVA à la main à l'une des bases, l'écart sera signalé~;
+    \item \textbf{aucun taux de TVA à cette date}~: complétez les taux~;
+    \item \textbf{compte de TVA différée}~: pas encore pris en charge par Kesh~;
+    \item \textbf{date hors de l'assujettissement, ou année de TVA non réglée}~: vérifiez la date
+          de l'écriture, ou réglez l'année dans \emph{Paramètres → TVA}~; si c'est l'année qui
+          n'était pas réglée, l'écriture redevient appariable une fois l'année réglée~;
+    \item \textbf{année en contre-prestations reçues}~: l'écriture n'est pas appariable ici~; ce
+          mode n'est pas encore pris en charge par Kesh~;
+    \item en \textbf{TDFN ou au taux forfaitaire}, une écriture qui porte une ligne de TVA~:
+          l'écriture n'est pas appariable ici~; ses lignes de TVA sont à revoir dans l'écriture
+          --- l'écriture d'une pièce ne se corrige pas dans cette version.
+\end{itemize}
+Une raison qui vaut pour toute l'écriture est dite une fois, avec le lien vers sa fiche. Une
+note neutre signale un groupe déjà codé qu'aucune ligne de TVA ne rejoint.
+
+\keshscreenshot{tva-recodage-appariement.png}{Lignes de TVA à apparier : un lien proposé (la base recevra aussi ce code) et une ligne laissée à rattacher avec sa raison.}
+
+\emph{Apparier la sélection} envoie les liens cochés par lots, avec l'accusé d'une période
+verrouillée et le compte rendu de l'autre onglet («~écritures appariées~», «~refusées~», paire
+appariée d'un seul côté). \textbf{Kesh recalcule chaque lien au moment d'appliquer}~: si la
+proposition a changé depuis l'affichage (défaut de compte, code, taux ou réglage modifiés),
+l'écriture est refusée sans rien écrire, et le compte rendu le dit avec le rang de la ligne de
+TVA~: rechargez la page. Après une application dans l'un des onglets, les résultats de l'autre
+sont vidés, et cet onglet le dit~: relancez l'affichage.
 
 \subsection{Arrêter les livres à une date : le verrou de période}
 \label{sec:verrou-periode}
@@ -290,9 +751,11 @@ fois, et une écriture dont un \textbf{compte a été archivé} attend que vous 
 compte --- son numéro vous est indiqué.
 
 \begin{keshnote}
-La contre-passation est \textbf{le} chemin de correction d'une écriture désormais
-figée~: écriture d'un exercice clôturé ou suivi d'un exercice clôturé, d'une période
-verrouillée, ou d'une pièce. Tant que l'exercice est ouvert, une écriture saisie à la main
+La contre-passation est \textbf{le} chemin de correction des \textbf{montants} d'une écriture
+désormais figée~: écriture d'un exercice clôturé ou suivi d'un exercice clôturé, d'une période
+verrouillée, ou d'une pièce~; son code TVA, sa base déclarée, ses comptes analytiques et son
+libellé se corrigent, quand le gel le permet, par \emph{Modifier les attributs}
+(\S\ref{sec:modifier-attributs}). Tant que l'exercice est ouvert, une écriture saisie à la main
 --- délettrée d'abord si l'une de ses lignes est lettrée ---
 se corrige plus simplement par \textbf{modification}, ou disparaît par \textbf{suppression}
 (ci-dessus) --- dans le même cadre. Une écriture disparaît donc par deux voies, toutes deux

@@ -16,12 +16,15 @@ vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } })
 const listMock = vi.fn();
 const createMock = vi.fn();
 const updateMock = vi.fn();
+const deactivateMock = vi.fn();
 vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 	listVatRates: (h: boolean) => listMock(h),
 	createVatRate: (p: unknown) => createMock(p),
 	updateVatRate: (id: number, p: unknown) => updateMock(id, p),
-	deactivateVatRate: vi.fn(),
+	deactivateVatRate: (id: number, v: number) => deactivateMock(id, v),
 }));
+// Story tva1-2b (#395, AC-1, C-2-11) — le cache des taux des formulaires est vidé après
+// chaque tentative de mutation, quelle qu'en soit l'issue.
 // Story 89-7 (#1933, AC10) — espion sur le vidage du cache des taux. Un `vi.spyOn` ne prend pas
 // sur un export ESM : on mocke le module du store, ce qui couvre aussi l'import par
 // `$lib/features/vat-rates`, qui le réexporte (`index.ts`).
@@ -265,6 +268,59 @@ describe('taux de TVA — changement de taux (64-1, AC2, AC3)', () => {
 	});
 });
 
+
+// ---------------------------------------------------------------------------
+// Story tva1-2b (#395, AC-1) — vidage du cache des taux après une mutation, quelle qu'en soit
+// l'issue. Fusion de la v0.25.0 : `load()` vide aussi le cache (89-7, bloc suivant) ; l'espion est
+// donc remis à zéro une fois l'écran ouvert, pour que chaque test ne voie que la mutation.
+// ---------------------------------------------------------------------------
+
+describe('taux de TVA — cache des formulaires vidé après une mutation (tva1-2b, AC-1)', () => {
+	it('création réussie : cache vidé', async () => {
+		createMock.mockResolvedValue({});
+		const r = await openCreateForm();
+		resetCacheMock.mockClear();
+		await fill(r, 'vat-form-rate', '8.1');
+		await fill(r, 'vat-form-from', '2027-01-01');
+		await fireEvent.click(r.getByTestId('vat-form-submit'));
+		await waitFor(() => expect(resetCacheMock).toHaveBeenCalled());
+	});
+
+	it('création refusée : cache vidé aussi (sans relecture de la liste)', async () => {
+		createMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus.' });
+		const r = await openCreateForm();
+		resetCacheMock.mockClear();
+		await fill(r, 'vat-form-rate', '8.1');
+		await fill(r, 'vat-form-from', '2027-01-01');
+		await fireEvent.click(r.getByTestId('vat-form-submit'));
+		await waitFor(() => expect(r.getByTestId('vat-form-error').textContent).toBe('Refus.'));
+		expect(resetCacheMock).toHaveBeenCalled();
+	});
+
+	it('bascule dont le POST échoue après le PUT : cache vidé (l’ancien taux est clos)', async () => {
+		updateMock.mockResolvedValue({});
+		createMock.mockRejectedValue({ code: 'VALIDATION_ERROR', status: 400, message: 'Chevauchement.' });
+		const r = await openChangeForm();
+		resetCacheMock.mockClear();
+		await fill(r, 'vat-change-rate', '8.1');
+		await fill(r, 'vat-change-from', '2027-01-01');
+		await fireEvent.click(r.getByTestId('vat-change-submit'));
+		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toMatch(/clôturé/));
+		expect(resetCacheMock).toHaveBeenCalled();
+	});
+
+	it('désactivation : cache vidé', async () => {
+		deactivateMock.mockResolvedValue({});
+		listMock.mockResolvedValue([ACTIVE]);
+		const r = render(Page);
+		await fireEvent.click(await r.findByText('Désactiver'));
+		resetCacheMock.mockClear();
+		await fireEvent.click(r.getByTestId('vat-deactivate-confirm'));
+		await waitFor(() => expect(deactivateMock).toHaveBeenCalledWith(2, 3));
+		await waitFor(() => expect(resetCacheMock).toHaveBeenCalled());
+	});
+});
+
 // Story 89-7 (#1933, AC10) — le cache de session des taux (`getVatRates`) se vide à chaque
 // `load()` de l'écran : à l'ouverture et après chaque mutation. Sans cela, le *Catalogue* ouvert
 // ensuite dans le même onglet proposait encore un taux désactivé comme actif. Tué par M8.
@@ -284,6 +340,9 @@ describe('taux de TVA — vidage du cache des taux (89-7, #1933)', () => {
 		await fill(r, 'vat-form-from', '2027-01-01');
 		await fireEvent.click(r.getByTestId('vat-form-submit'));
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
-		expect(resetCacheMock).toHaveBeenCalledTimes(2);
+		// Fusion de la v0.25.0 : trois vidages — l'ouverture, la relecture après la création
+		// (89-7) et la fin de la tentative de mutation (tva1-2b) ; la relecture vide avant de lire.
+		await waitFor(() => expect(resetCacheMock).toHaveBeenCalledTimes(3));
+		expect(resetCacheMock.mock.invocationCallOrder[1]).toBeLessThan(listMock.mock.invocationCallOrder[1]);
 	});
 });

@@ -131,6 +131,7 @@ async fn create_acc_with_role(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -180,6 +181,7 @@ async fn post_entry(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -187,6 +189,7 @@ async fn post_entry(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -829,6 +832,7 @@ async fn journal_entry_out_of_fiscal_year_bounds_rejected(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: revenue,
@@ -836,6 +840,7 @@ async fn journal_entry_out_of_fiscal_year_bounds_rejected(pool: MySqlPool) {
                     credit: dec!(100),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

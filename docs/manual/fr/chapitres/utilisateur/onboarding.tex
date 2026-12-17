@@ -45,7 +45,7 @@ La démonstration permet d'essayer Kesh sans données réelles. Kesh prépare~:
     \item une société fictive («~Démo SA~», ou sa traduction dans la langue de l'installation), avec une adresse et un numéro IDE d'exemple~;
     \item le plan comptable PME, dans la langue de l'installation~;
     \item l'exercice de l'année en cours~;
-    \item les quatre taux de TVA suisses et les réglages de facturation par défaut, dont les comptes de TVA.
+    \item les quatre taux de TVA suisses en vigueur, le jeu suisse de codes TVA avec les taux de 2018 à 2023 qu'il installe (\S\ref{sec:codes-tva}), et les réglages de facturation par défaut, dont les comptes de TVA.
 \end{itemize}
 
 Kesh ne crée aucun contact, aucun produit et aucune écriture. Vous pouvez créer, modifier et supprimer des données à votre gré.
@@ -86,7 +86,7 @@ Pour quitter la démonstration :
 
 \keshconcept
 
-Le parcours production prépare votre comptabilité réelle. Vous choisissez le type d'organisation et la langue comptable~: Kesh crée aussitôt le plan comptable. Vous saisissez ensuite vos coordonnées, le premier exercice et le compte bancaire. Kesh crée alors l'exercice, les taux de TVA et les réglages de facturation.
+Le parcours production prépare votre comptabilité réelle. Vous choisissez le type d'organisation et la langue comptable~: Kesh crée aussitôt le plan comptable. Vous saisissez ensuite vos coordonnées, le premier exercice et le compte bancaire. Kesh crée alors l'exercice, les taux de TVA, le jeu suisse de codes TVA (\S\ref{sec:codes-tva}) et les réglages de facturation.
 
 \keshmiseenoeuvre
 
@@ -162,7 +162,7 @@ Tant qu'une date ne convient pas, les boutons \emph{Enregistrer} et \emph{Config
     \item Un compte non imputable ou tenu en devise est inutilisable. Un compte lié à un compte bancaire l'est aussi, comme compte débiteurs ou créanciers.
     \item Si vous avez déjà modifié et enregistré les réglages de facturation, Kesh ne complète que les deux comptes obligatoires, s'ils sont vides.
     \item Il ne règle ni les comptes de change ni ceux de TVA. L'exercice est créé en francs suisses seulement (\S\ref{sec:multi-devises}).
-    \item Un assujetti à la TVA désigne les comptes de TVA dans \emph{Administration} → \emph{Facturation} avant sa première facture avec TVA. Sinon Kesh refuse la validation~: «~Configuration incomplète : configurez les paramètres de facturation avant de valider.~» La TVA suisse n'est pas encore complète dans Kesh (\S\ref{sec:ce-que-fait-kesh}).
+    \item Un assujetti à la TVA désigne les comptes de TVA dans \emph{Administration} → \emph{Facturation} avant sa première facture avec TVA. Sinon Kesh refuse la validation~: «~Configuration incomplète : configurez les paramètres de facturation avant de valider.~» La TVA suisse n'est pas encore complète dans Kesh~: seul le décompte selon la méthode effective est servi (\S\ref{sec:ce-que-fait-kesh}).
     \item Dans \emph{Administration} → \emph{Facturation}, une icône à côté de chaque compte de TVA choisi ouvre son grand livre.
     \item Si vous quittez cette page sans enregistrer, Kesh demande~: \emph{Rester sur la page} ou \emph{Quitter sans enregistrer}. Une déconnexion n'est jamais retenue~: la saisie est perdue.
     \item La page \emph{Configuration terminée} rappelle ce qui a été créé~: société, plan comptable, exercice et compte bancaire, sans l'IBAN. Elle liste ce qui reste à faire. Le réglage de la facturation se décrit au chapitre \emph{Facturation} (\S\ref{sec:facturation}).

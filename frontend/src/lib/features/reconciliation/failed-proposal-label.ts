@@ -30,6 +30,10 @@
  * propre au groupe de `ROUNDING_ACCOUNT_NOT_CONFIGURED` et les libellés qui nomment le **compte
  * de l'écart** ; sans lui, les libellés restent ceux de l'unitaire.
  *
+ * Story 88-1b — **49 codes** : `ACCOUNT_FROZEN` (un compte de l'écriture gelé à sa date), posé
+ * par les quatre voies de `reconciliation.rs`, par le moteur des prestataires et par le refus de
+ * groupe, depuis le constructeur `account_frozen_failed_proposal` (littéral unique) ; il **lit ses
+ * `details`** (`accountNumber`, `frozenThrough`) — le septième code à le faire.
  * Story 67-1b (#401, AC 3) — **50 codes** : deux littéraux neufs de `reconciliation.rs`, posés
  * par la 67-1a (relevé de la commande ci-dessus : 36 → 38), `RECONCILIATION_FEE_AMOUNT_NOT_EXACT`
  * (un montant entre le reste dû et le reste dû plus les frais non encaissés) et
@@ -50,6 +54,16 @@
  * 36 littéraux de `reconciliation.rs` à la 0.23.0, + 2 de la 67-1a, + 1 de la 74-2 = **39** (relevé
  * de la commande ci-dessus, tous libellés, `BANK_ACCOUNT_IS_PROVIDER` compris), + les trois codes sans
  * littéral, + deux du règlement groupé, + les huit de `fx_failed_proposal` : 39 + 3 + 2 + 8 = 52.
+ * Reprise de `main` par l'Epic 88 (2026-12-05), les deux côtés gardés — **53 codes** : les 52 ci-dessus,
+ * + `ACCOUNT_FROZEN` de la Story 88-1b (49 codes sur sa branche : 48 + 1).
+ * Story 82-5b (#1605, AC-4) — **67 codes** : les 53 ci-dessus, + les quatorze refus du code TVA
+ * d'une acceptation, que la page commune des prestataires et le rapprochement lisent ici
+ * (C-82-5-34) — trois de `contrepartie_tva.rs` (82-5a AC-6) : `CONFIGURATION_REQUIRED` (le compte
+ * de TVA désigné, par côté et par motif ; libellé **seulement** sur des `details` de TVA reconnus,
+ * le repli sinon), `VAT_RATE_MISSING_AT_DATE`, `VAT_CODE_KIND_NOT_AUTOMATED` ; et les onze refus de
+ * fond d'une écriture codée de `vat_line_db_refusal` (`errors.rs` ; les dix de 81-4b et le rang
+ * 6 bis de 81-1c, `VAT_TAX_LINE_JURISDICTION_MISMATCH`) : 53 + 3 + 11 = 67. Le test tient 66 codes
+ * à libellé sans `details` (tous sauf `CONFIGURATION_REQUIRED`).
  *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
@@ -95,7 +109,10 @@
  * gardent le libellé générique. Enfin, depuis la Story 27-4 (#634, choix
  * C-27-4-8), `RECONCILIATION_ALREADY_RECONCILED`, pour la seule raison `race_during_update` : la
  * transaction a changé entre la relecture et l'écriture — rapprochée, rejetée **ou supprimée** —,
- * et « déjà réconciliée » serait faux pour une suppression.
+ * et « déjà réconciliée » serait faux pour une suppression. Depuis la Story 82-5b, les refus de la
+ * TVA lisent aussi leurs `details` : `CONFIGURATION_REQUIRED` (`role`, `reason`),
+ * `VAT_RATE_MISSING_AT_DATE` (`category`), `VAT_CODE_KIND_NOT_AUTOMATED` (`kind`), et
+ * `VALIDATION_ERROR` hors groupe, pour la raison `vat_code_on_foreign_counterparty`.
  *
  * ⚠️ **Plusieurs causes sous un libellé unique — limite assumée (choix C32, C37)** :
  * - `PERIOD_LOCKED` porte `lockedThrough` et `attempted`, que le libellé ne lit pas ;
@@ -110,11 +127,16 @@
  *   `counterparty_equals_bank_ledger` — sur deux sites, la proposition ventilée et, depuis la
  *   Story 15-6d (#524), la proposition par règle —, `zero_amount_transaction`, et, depuis la
  *   Story 33-4, `value_date_out_of_range`, que l'écran n'émet pas), toutes rendues
- *   « Erreur de validation » par la clé globale `error-validation`.
+ *   « Erreur de validation » par la clé globale `error-validation` — sauf, depuis la Story 82-5b
+ *   (C-82-5-41), une huitième raison, `vat_code_on_foreign_counterparty` (82-5a, un code TVA
+ *   choisi sur une contrepartie tenue en devise), qui a son libellé : il dit le remède.
  * Le code brut reste en `title` de chaque refus, pour le support.
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { fxRefusalMessage } from '$lib/features/journal-entries/fx-refusals';
+import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
+import { kindLabel } from '$lib/features/vat-codes/vat-codes-labels';
 import { MAX_GROUP_INVOICES } from './group-settlement';
 
 /**
@@ -267,7 +289,11 @@ function isGroupAccountClaimRefusal(details: unknown, differenceAccountId: numbe
  * `RECONCILIATION_INVOICE_NOT_ELIGIBLE`, `RECONCILIATION_ALREADY_RECONCILED`,
  * `RECONCILIATION_RULE_MASKED`, et, depuis la Story 43-3, `RECONCILIATION_GROUP_INVALID`,
  * `RECONCILIATION_GROUP_DIFFERENCE_TOO_LARGE` et, avec le discriminant `group`,
- * `VALIDATION_ERROR` ; un code inconnu rend un repli qui cite le code.
+ * `VALIDATION_ERROR` ; depuis la Story 82-5b, `VALIDATION_ERROR` hors groupe (raison
+ * `vat_code_on_foreign_counterparty`) et les refus de la TVA dont la branche lit `details` :
+ * `CONFIGURATION_REQUIRED` (`role`, `reason`), `VAT_RATE_MISSING_AT_DATE` (`category`),
+ * `VAT_CODE_KIND_NOT_AUTOMATED` (`kind`). Un code inconnu — ou un `CONFIGURATION_REQUIRED` sans
+ * `details` de TVA reconnus — rend un repli qui cite le code.
  */
 export function failedProposalLabel(
 	code: string,
@@ -383,6 +409,24 @@ export function failedProposalLabel(
 				'reconciliation-failed-period-locked',
 				'La date de cette transaction tombe dans la période verrouillée : aucune écriture ne peut y être datée (voir le verrou de période).'
 			);
+		// Story 88-1b (AC-9, AC-13) — un compte de l'écriture est gelé à sa date : le compte et
+		// la borne (`details.accountNumber`, `details.frozenThrough`, en date suisse) ; la création
+		// est refusée aux deux niveaux, le libellé ne lit pas `level`. Repli générique sans eux.
+		case 'ACCOUNT_FROZEN': {
+			const account = detailString(details, 'accountNumber');
+			const through = detailString(details, 'frozenThrough');
+			if (account !== null && through !== null) {
+				return i18nMsg(
+					'reconciliation-failed-account-frozen',
+					"Le compte { $account } est gelé jusqu'au { $through } : aucune écriture ne peut y être datée jusqu'à cette date.",
+					{ account, through: formatSwissDate(through) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-account-frozen-generic',
+				"Un compte de l'écriture est gelé à la date de cette transaction : aucune écriture ne peut y être datée."
+			);
+		}
 		case 'PROJECT_ARCHIVED':
 			return i18nMsg('reconciliation-failed-project-archived', 'Le compte analytique est archivé.');
 		case 'PROJECT_NOT_FOUND':
@@ -597,7 +641,106 @@ export function failedProposalLabel(
 				'Le compte bancaire est lié au compte débiteurs de la facture : reliez-le à son propre compte de banque.'
 			);
 		case 'VALIDATION_ERROR':
+			// Story 82-5b (AC-4, C-82-5-41) — un code TVA choisi sur une contrepartie tenue en devise
+			// (82-5a, C-82-5-30) : le remède ; toute autre raison garde « Erreur de validation ».
+			if (failureReason(details) === 'vat_code_on_foreign_counterparty') {
+				return i18nMsg(
+					'reconciliation-failed-vat-code-on-foreign-counterparty',
+					'Ce compte de contrepartie est tenu en devise : Kesh n’y code pas la TVA. Choisissez « Aucune » comme code TVA.'
+				);
+			}
 			return i18nMsg('error-validation', 'Erreur de validation');
+		// Story 82-5b (AC-4, C-82-5-34) — les refus du code TVA d'une acceptation (82-5a AC-6).
+		case 'CONFIGURATION_REQUIRED': {
+			const label = vatAccountLabel(failureRole(details), failureReason(details));
+			if (label !== null) return label;
+			break;
+		}
+		case 'VAT_RATE_MISSING_AT_DATE': {
+			const category = detailString(details, 'category');
+			if (category !== null) {
+				return i18nMsg(
+					'reconciliation-failed-vat-rate-missing',
+					'Aucun taux de TVA de la catégorie { $category } à la date de la transaction : ajoutez le taux dans Paramètres → TVA, ou choisissez « Aucune » comme code TVA.',
+					{ category: vatCategoryLabel(category) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-vat-rate-missing-generic',
+				'Aucun taux de TVA de ce code à la date de la transaction : ajoutez le taux dans Paramètres → TVA, ou choisissez « Aucune » comme code TVA.'
+			);
+		}
+		case 'VAT_CODE_KIND_NOT_AUTOMATED': {
+			const kind = detailString(details, 'kind');
+			if (kind !== null) {
+				return i18nMsg(
+					'reconciliation-failed-vat-kind-not-automated',
+					'Un code TVA du genre « { $kind } » ne s’écrit pas par une acceptation : choisissez un autre code ou « Aucune », puis recodez l’écriture au besoin.',
+					{ kind: kindLabel(kind) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-vat-kind-not-automated-generic',
+				'Ce code TVA (acquisition ou correction) ne s’écrit pas par une acceptation : choisissez un autre code ou « Aucune », puis recodez l’écriture au besoin.'
+			);
+		}
+		// Les onze refus de fond d'une écriture codée (81-4b, rang 6 bis de 81-1c compris) :
+		// `details.line` / `group` n'ont pas de sens dans une proposition, ils ne sont pas lus.
+		case 'VAT_CODE_NOT_FOUND':
+			return i18nMsg(
+				'reconciliation-failed-vat-code-not-found',
+				'Le code TVA choisi est inconnu ou a été supprimé : rechargez la page et choisissez un autre code, ou « Aucune ».'
+			);
+		case 'VAT_CODE_INACTIVE':
+			return i18nMsg(
+				'reconciliation-failed-vat-code-inactive',
+				'Le code TVA est désactivé : choisissez un autre code, ou « Aucune », ou corrigez le code TVA par défaut du compte.'
+			);
+		case 'VAT_CODE_NOT_REGISTERED':
+			return i18nMsg(
+				'reconciliation-failed-vat-code-not-registered',
+				'La société n’est pas assujettie à la TVA à cette date, ou l’année n’est pas réglée dans Paramètres → TVA : choisissez un code hors champ ou de vente non imposable, ou « Aucune ».'
+			);
+		case 'VAT_CODE_NOT_VALID_FOR_METHOD':
+			return i18nMsg(
+				'reconciliation-failed-vat-code-not-valid-for-method',
+				'Ce code TVA n’est pas valide pour la méthode de décompte de l’année : choisissez « Aucune » ou corrigez le code TVA par défaut du compte.'
+			);
+		case 'VAT_TAX_LINE_NOT_ALLOWED':
+			return i18nMsg(
+				'reconciliation-failed-vat-tax-line-not-allowed',
+				'La méthode de décompte de l’année (TDFN ou taux forfaitaire) n’admet pas de ligne de TVA : choisissez « Aucune » ou corrigez le code TVA par défaut du compte.'
+			);
+		case 'VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT':
+			return i18nMsg(
+				'reconciliation-failed-vat-tax-line-not-on-vat-account',
+				'Le compte de TVA désigné n’est pas un compte de TVA : un administrateur doit le corriger dans Administration → Facturation, ou choisissez « Aucune ».'
+			);
+		case 'VAT_TAX_LINE_JURISDICTION_MISMATCH':
+			return i18nMsg(
+				'reconciliation-failed-vat-tax-line-jurisdiction-mismatch',
+				'Le compte de TVA désigné est un compte de TVA étrangère : un administrateur doit désigner un compte de TVA suisse dans Administration → Facturation, ou choisissez « Aucune ».'
+			);
+		case 'VAT_BASE_LINE_ON_VAT_ACCOUNT':
+			return i18nMsg(
+				'reconciliation-failed-vat-base-line-on-vat-account',
+				'Le compte de contrepartie est un compte de TVA : il ne porte pas de code TVA. Choisissez « Aucune ».'
+			);
+		case 'VAT_SALE_CODE_ON_EXPENSE_DEBIT':
+			return i18nMsg(
+				'reconciliation-failed-vat-sale-code-on-expense-debit',
+				'Un code de vente ne s’emploie pas sur une charge : choisissez un code d’achat, ou « Aucune ».'
+			);
+		case 'VAT_GROUP_MIXED_CODES':
+			return i18nMsg(
+				'reconciliation-failed-vat-group-mixed-codes',
+				'Les lignes codées de l’écriture porteraient des codes différents : choisissez un seul code, ou « Aucune ».'
+			);
+		case 'VAT_TAX_LINE_WITHOUT_BASE':
+			return i18nMsg(
+				'reconciliation-failed-vat-tax-line-without-base',
+				'La ligne de TVA de l’écriture n’aurait pas de ligne de base : choisissez « Aucune », puis recodez l’écriture.'
+			);
 		// Story 43-3 (#823, AC4) — les deux codes neufs du règlement groupé (Story 43-2).
 		case 'RECONCILIATION_GROUP_INVALID': {
 			const reason = failureReason(details);
@@ -673,8 +816,69 @@ export function failedProposalLabel(
 				''
 			);
 		default:
-			return i18nMsg('reconciliation-failed-unknown', 'Refus non reconnu ({ $code }).', { code });
+			break;
 	}
+	// Le repli : un code inconnu, ou un `CONFIGURATION_REQUIRED` sans `details` de TVA reconnus.
+	return i18nMsg('reconciliation-failed-unknown', 'Refus non reconnu ({ $code }).', { code });
+}
+
+/**
+ * Story 82-5b (AC-4, C-82-5-35) — le refus `CONFIGURATION_REQUIRED` d'un compte de TVA (82-5a,
+ * décision C-82-0-5 : le compte désigné aux réglages de facturation, contrôlé par son rôle), par
+ * côté (`VatPayable` : TVA due ; `VatRecoverable` : impôt préalable) et par motif
+ * (`not_configured`, `wrong_role`, `account_unusable` ; absent ou inconnu : le côté seul).
+ * `null` pour tout autre rôle (aucun `details` de TVA reconnu) : le repli.
+ */
+function vatAccountLabel(role: string | null, reason: string | null): string | null {
+	if (role === 'VatPayable') {
+		switch (reason) {
+			case 'not_configured':
+				return i18nMsg(
+					'reconciliation-failed-vat-account-payable-not-configured',
+					'Aucun compte de TVA due n’est désigné : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+			case 'wrong_role':
+				return i18nMsg(
+					'reconciliation-failed-vat-account-payable-wrong-role',
+					'Le compte de TVA due désigné n’a pas le rôle de compte de TVA due : un administrateur doit en désigner un dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+			case 'account_unusable':
+				return i18nMsg(
+					'reconciliation-failed-vat-account-payable-unusable',
+					'Le compte de TVA due désigné est archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un autre dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+			default:
+				return i18nMsg(
+					'reconciliation-failed-vat-account-payable',
+					'Le compte de TVA due n’est pas utilisable : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+		}
+	}
+	if (role === 'VatRecoverable') {
+		switch (reason) {
+			case 'not_configured':
+				return i18nMsg(
+					'reconciliation-failed-vat-account-recoverable-not-configured',
+					'Aucun compte d’impôt préalable n’est désigné : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+			case 'wrong_role':
+				return i18nMsg(
+					'reconciliation-failed-vat-account-recoverable-wrong-role',
+					'Le compte d’impôt préalable désigné n’a pas le rôle de compte d’impôt préalable : un administrateur doit en désigner un dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+			case 'account_unusable':
+				return i18nMsg(
+					'reconciliation-failed-vat-account-recoverable-unusable',
+					'Le compte d’impôt préalable désigné est archivé ou n’accepte pas d’écriture : un administrateur doit en désigner un autre dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+			default:
+				return i18nMsg(
+					'reconciliation-failed-vat-account-recoverable',
+					'Le compte d’impôt préalable n’est pas utilisable : un administrateur doit le désigner dans Administration → Facturation, ou choisissez « Aucune » comme code TVA.'
+				);
+		}
+	}
+	return null;
 }
 
 /**

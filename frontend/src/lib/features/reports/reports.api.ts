@@ -26,7 +26,6 @@ import type {
 	GroupingParams,
 	LedgerQuery,
 	TrialBalanceDto,
-	VatReportDto,
 	EntryDocument,
 } from './reports.types';
 
@@ -126,15 +125,6 @@ export async function getJournalReport(query: JournalReportQuery): Promise<Journ
 	return apiClient.get<JournalReportDto>(`/api/v1/reports/journals?${qs}`);
 }
 
-export async function getVatReport(query: ReportQuery): Promise<VatReportDto> {
-	const qs = buildQuery({
-		fiscalYearId: query.fiscalYearId,
-		periodStart: query.periodStart,
-		periodEnd: query.periodEnd,
-	});
-	return apiClient.get<VatReportDto>(`/api/v1/reports/vat?${qs}`);
-}
-
 // ============================================================================
 // Story 19-6a — Rapport « Dépenses par projet »
 // ============================================================================
@@ -218,7 +208,6 @@ export function isReportEmpty(
 		| IncomeStatementDto
 		| TrialBalanceDto
 		| JournalReportDto
-		| VatReportDto
 		| null
 		| undefined,
 ): boolean {
@@ -250,18 +239,6 @@ export function isReportEmpty(
 		case 'journals': {
 			const jr = dto as JournalReportDto;
 			return jr.journals.every((s) => s.entries.length === 0);
-		}
-		case 'vat': {
-			// Story 18-1d : un décompte sans vente (rows vide) mais avec de la TVA
-			// récupérable (achats seuls) n'est PAS vide — il doit afficher le pied
-			// de tableau (récupérable + solde). Vide = aucune vente ET récupérable 0.
-			// Story 25-4-d2c : ni avec des soldes dans la période.
-			const vr = dto as VatReportDto;
-			return (
-				vr.rows.length === 0 &&
-				Number(vr.totalVatRecoverable) === 0 &&
-				vr.writeOffRows.length === 0
-			);
 		}
 	}
 }
@@ -392,7 +369,6 @@ const TYPE_SLUGS_FALLBACK: Record<ReportType, string> = {
 	'income-statement': 'compte-resultat',
 	'trial-balance': 'balance-comptes',
 	journals: 'journaux',
-	vat: 'decompte-tva',
 };
 
 /**

@@ -8,7 +8,7 @@
 //! (rendu, **puis** trace d'export) : un handler ne peut ni obtenir le contenu
 //! sans écrire la trace, ni tracer un export dont le rendu a échoué.
 //!
-//! La trace s'écrit sur la [`Trace`], par l'une des huit fonctions d'audit de ce
+//! La trace s'écrit sur la [`Trace`], par l'une des dix fonctions d'audit de ce
 //! module (best-effort : un échec est journalisé par `warn!`, jamais remonté).
 //! L'aiguillage `tracer` choisit **quelle fonction** appeler, jamais **quelle
 //! action** écrire : l'action reste un littéral à chaque
@@ -35,10 +35,10 @@ use kesh_report::{
     AccountSummary, AgedReceivables, BalanceSheet, FiscalYearChoice, GeneralLedger,
     HomepageSummary, IncomeStatement, JournalReport, LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT,
     ProjectExpensesReport, ProjectReportScope, ProjectReturnReport, ReportPeriod, TrialBalance,
-    VatReport, generate_account_summary, generate_aged_receivables, generate_balance_sheet,
+    generate_account_summary, generate_aged_receivables, generate_balance_sheet,
     generate_general_ledger, generate_homepage_summary_for, generate_income_statement,
     generate_journal_report, generate_project_expenses, generate_project_return,
-    generate_trial_balance, generate_vat_report,
+    generate_trial_balance,
 };
 
 use crate::errors::AppError;
@@ -166,8 +166,11 @@ pub const EXIGENCES_COMPTE_DE_RESULTAT: ExigencesRapport = LIVRES;
 pub const EXIGENCES_BALANCE: ExigencesRapport = LIVRES;
 /// Exigences des journaux.
 pub const EXIGENCES_JOURNAUX: ExigencesRapport = LIVRES;
-/// Exigences du rapport de TVA.
-pub const EXIGENCES_TVA: ExigencesRapport = LIVRES;
+/// Exigences du formulaire de décompte de la TVA et de la liste des périodes
+/// (Story 83-1b, C-1-13) : les livres, comme les autres rapports (l'ancien
+/// rapport par taux, dont elles reprenaient l'exigence, est retiré par la
+/// Story 83-6).
+pub const EXIGENCES_FORMULAIRE_TVA: ExigencesRapport = LIVRES;
 /// Exigences du grand livre.
 pub const EXIGENCES_GRAND_LIVRE: ExigencesRapport = LIVRES;
 /// Exigences des dépenses par projet.
@@ -189,9 +192,12 @@ pub const EXIGENCES_BALANCE_AGEE: ExigencesRapport = ExigencesRapport {
     },
 };
 
-/// Exigence de [`identite_societe`] : le plus bas des rôles des neuf routes
-/// d'export qu'elle sert (règle R3) ; jamais servie au MCP — le contexte PDF ne
-/// sert qu'aux exports.
+/// Exigence de [`identite_societe`] : le plus bas des rôles des dix routes
+/// d'export qu'elle sert (règle R3 ; dont l'export du formulaire de décompte de
+/// la TVA, depuis la Story 83-2a, et son fichier XML, depuis la Story 83-5b ;
+/// l'export de l'ancien rapport par taux est retiré par la Story 83-6) ;
+/// jamais servie au MCP — le
+/// contexte PDF ne sert qu'aux exports.
 pub const EXIGENCE_IDENTITE_SOCIETE: Exigence = Exigence {
     role_api: Role::Consultation,
     portee_mcp: None,
@@ -201,7 +207,7 @@ pub const EXIGENCE_IDENTITE_SOCIETE: Exigence = Exigence {
 // Demandes
 // ===========================================================================
 
-/// Demande d'un rapport à période (bilan, compte de résultat, balance, TVA).
+/// Demande d'un rapport à période (bilan, compte de résultat, balance).
 #[derive(Debug, Clone, Copy)]
 pub struct DemandePeriode {
     /// Exercice (`fiscalYearId`), strictement positif.
@@ -436,7 +442,7 @@ pub struct DemandeProjet {
 /// Les détails d'une trace, selon la forme du rapport.
 #[derive(Debug, Clone)]
 enum DetailsTrace {
-    /// Rapport à période (bilan, compte de résultat, balance, journaux, TVA).
+    /// Rapport à période (bilan, compte de résultat, balance, journaux).
     Periode {
         report_type: &'static str,
         fiscal_year_id: i64,
@@ -455,6 +461,17 @@ enum DetailsTrace {
         report_type: &'static str,
         project_id: i64,
         mode: ProjectPeriodMode,
+    },
+    /// Rapport d'une période de TVA (Story 83-1b, C-1-12) : le formulaire de
+    /// décompte (`vat-form`), et ceux qui portent leur `report_type` (la
+    /// concordance, 83-3a). Bornes **calendaires** de la période ; pas
+    /// d'exercice : une période de TVA n'en est pas un.
+    PeriodeTva {
+        report_type: &'static str,
+        year: i32,
+        period: u32,
+        period_start: NaiveDate,
+        period_end: NaiveDate,
     },
 }
 
@@ -503,7 +520,7 @@ impl Auteur {
     /// ni pour une clé d'API, `channel` et `mcp_key_id` pour le serveur MCP.
     ///
     /// ⚠️ Un détail qui n'est pas un objet JSON est rendu tel quel, **sans** l'origine
-    /// MCP : les huit appelants passent tous un `json!({…})`, et un appelant neuf qui
+    /// MCP : les dix appelants passent tous un `json!({…})`, et un appelant neuf qui
     /// passerait autre chose perdrait `channel` sans rien signaler.
     fn detail(&self, mut detail: serde_json::Value) -> serde_json::Value {
         if let (OrigineTrace::Mcp(id), Some(objet)) = (self.origine, detail.as_object_mut()) {
@@ -515,7 +532,7 @@ impl Auteur {
 }
 
 impl<T, U> Rapport<T, U> {
-    /// Constructeur commun des neuf services.
+    /// Constructeur commun des dix services.
     fn nouveau(contenu: T, details: DetailsTrace, acces: &ContexteAcces, usage: U) -> Self {
         Self {
             contenu,
@@ -581,7 +598,7 @@ impl<T> Rapport<T, Export> {
     }
 }
 
-/// L'aiguillage commun : selon la forme du rapport et l'usage, l'une des huit
+/// L'aiguillage commun : selon la forme du rapport et l'usage, l'une des dix
 /// fonctions d'audit.
 async fn tracer(
     trace: &Trace,
@@ -695,6 +712,49 @@ async fn tracer(
                 f.as_str(),
                 *project_id,
                 mode.as_str(),
+            )
+            .await
+        }
+        (
+            DetailsTrace::PeriodeTva {
+                report_type,
+                year,
+                period,
+                period_start,
+                period_end,
+            },
+            None,
+        ) => {
+            emit_vat_period_report_audit(
+                trace,
+                auteur,
+                report_type,
+                *year,
+                *period,
+                *period_start,
+                *period_end,
+            )
+            .await
+        }
+        (
+            DetailsTrace::PeriodeTva {
+                report_type,
+                year,
+                period,
+                period_start,
+                period_end,
+            },
+            Some(f),
+        ) => {
+            emit_vat_period_report_export_audit(
+                trace,
+                auteur,
+                report_type,
+                f.as_str(),
+                *year,
+                *period,
+                *period_start,
+                *period_end,
             )
             .await
         }
@@ -925,18 +985,60 @@ pub async fn journaux<U: Usage>(
     Ok(Rapport::nouveau(contenu, details, acces, usage))
 }
 
-/// Le rapport de TVA.
-pub async fn tva<U: Usage>(
+/// Story 83-1b (AC-6, AC-7, D-1b-1) — le formulaire de décompte de la TVA d'une
+/// période, **tracé** : générique sur l'usage dès cette story (l'affichage
+/// trace `report.generated`, l'export `report.exported` avec son format ;
+/// `report_type` `vat-form`, bornes calendaires de la période).
+///
+/// Exige `EXIGENCES_FORMULAIRE_TVA` pour l'usage, puis lit et calcule par
+/// [`formulaire_tva`](crate::services::formulaire_tva::formulaire_tva) (aucun
+/// chiffre recalculé ici). `year` est déjà contrôlée par le handler ; `period`
+/// est le segment brut du chemin.
+pub async fn formulaire_tva_rapport<U: Usage>(
     acces: &ContexteAcces,
     lecture: &Lecture,
-    demande: DemandePeriode,
+    year: i32,
+    period: &str,
     usage: U,
-) -> Result<Rapport<VatReport, U>, AppError> {
-    acces.exiger(EXIGENCES_TVA.pour(&usage))?;
-    validate_fiscal_year_id(demande.fiscal_year_id)?;
-    let period = resoudre_periode(acces, lecture, &demande).await?;
-    let contenu = generate_vat_report(lecture.pool(), acces.company_id(), &period).await?;
-    let details = details_periode("vat", &demande, &period, None);
+) -> Result<Rapport<kesh_core::accounting::vat_form::FormulaireTva, U>, AppError> {
+    acces.exiger(EXIGENCES_FORMULAIRE_TVA.pour(&usage))?;
+    let contenu =
+        crate::services::formulaire_tva::formulaire_tva(acces, lecture, year, period).await?;
+    let details = DetailsTrace::PeriodeTva {
+        report_type: "vat-form",
+        year: contenu.period.year,
+        period: contenu.period.number,
+        period_start: contenu.period.calendar_from,
+        period_end: contenu.period.calendar_till,
+    };
+    Ok(Rapport::nouveau(contenu, details, acces, usage))
+}
+
+/// Story 83-3a (AC-10) — la concordance de la TVA d'une période, **tracée** :
+/// affichage seul (la concordance n'a pas d'export), trace `report.generated`,
+/// `report_type` `vat-concordance`, bornes calendaires de la période.
+///
+/// Exige `EXIGENCES_FORMULAIRE_TVA.affichage`, puis lit et calcule par
+/// [`concordance_tva`](crate::services::concordance_tva::concordance_tva) (un
+/// seul instantané de lecture). `year` est déjà contrôlée par le handler ;
+/// `period` est le segment brut du chemin.
+pub async fn concordance_tva_rapport(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    year: i32,
+    period: &str,
+    usage: Affichage,
+) -> Result<Rapport<kesh_core::accounting::vat_concordance::ConcordanceTva, Affichage>, AppError> {
+    acces.exiger(EXIGENCES_FORMULAIRE_TVA.pour(&usage))?;
+    let contenu =
+        crate::services::concordance_tva::concordance_tva(acces, lecture, year, period).await?;
+    let details = DetailsTrace::PeriodeTva {
+        report_type: "vat-concordance",
+        year: contenu.period.year,
+        period: contenu.period.number,
+        period_start: contenu.period.calendar_from,
+        period_end: contenu.period.calendar_till,
+    };
     Ok(Rapport::nouveau(contenu, details, acces, usage))
 }
 
@@ -1181,7 +1283,7 @@ pub async fn resume_compte(
 }
 
 // ===========================================================================
-// La trace — huit fonctions d'audit, sur la `Trace`
+// La trace — dix fonctions d'audit, sur la `Trace`
 // ===========================================================================
 
 /// Story 21-7 — audit best-effort génération balance âgée (as_of, pas de période).
@@ -1551,5 +1653,182 @@ async fn emit_project_report_export_audit(
     .await;
     if let Err(e) = result {
         tracing::warn!(error = ?e, user_id = auteur.user_id, report_type, format, project_id, "audit insert failed (report.exported project) — non-blocking");
+    }
+}
+
+/// Le détail d'une trace de période de TVA (Story 83-1b, C-1-12) : clés
+/// snake_case, bornes **calendaires**, pas d'exercice ; `format` en export.
+fn details_periode_tva(
+    report_type: &str,
+    format: Option<&str>,
+    year: i32,
+    period: u32,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+) -> serde_json::Value {
+    let mut details = serde_json::json!({
+        "report_type": report_type,
+        "year": year,
+        "period": period,
+        "period_start": period_start.format("%Y-%m-%d").to_string(),
+        "period_end": period_end.format("%Y-%m-%d").to_string(),
+    });
+    if let Some(f) = format {
+        details["format"] = serde_json::json!(f);
+    }
+    details
+}
+
+/// Story 83-1b (AC-7) — audit best-effort `report.generated` d'un rapport de
+/// période de TVA (le formulaire de décompte).
+async fn emit_vat_period_report_audit(
+    trace: &Trace,
+    auteur: Auteur,
+    report_type: &str,
+    year: i32,
+    period: u32,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+) {
+    let result = async {
+        let mut tx = trace
+            .pool()
+            .begin()
+            .await
+            .map_err(kesh_db::errors::map_db_error)?;
+        kesh_db::repositories::audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::for_actor(
+                auteur.user_id,
+                auteur.cle_api(),
+                "report.generated",
+                "report",
+                AUDIT_ENTITY_ID_NONE,
+                Some(auteur.detail(details_periode_tva(
+                    report_type,
+                    None,
+                    year,
+                    period,
+                    period_start,
+                    period_end,
+                ))),
+            ),
+        )
+        .await?;
+        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
+        Ok::<(), kesh_db::errors::DbError>(())
+    }
+    .await;
+    if let Err(e) = result {
+        tracing::warn!(error = ?e, user_id = auteur.user_id, report_type, year, period, "audit insert failed (report.generated vat period) — non-blocking");
+    }
+}
+
+/// Story 83-1b (AC-6) — audit best-effort `report.exported` d'un rapport de
+/// période de TVA, avec son format (l'export du formulaire est monté par la
+/// story qui écrit le PDF et le CSV).
+#[allow(clippy::too_many_arguments)]
+async fn emit_vat_period_report_export_audit(
+    trace: &Trace,
+    auteur: Auteur,
+    report_type: &str,
+    format: &str,
+    year: i32,
+    period: u32,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+) {
+    let result = async {
+        let mut tx = trace
+            .pool()
+            .begin()
+            .await
+            .map_err(kesh_db::errors::map_db_error)?;
+        kesh_db::repositories::audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::for_actor(
+                auteur.user_id,
+                auteur.cle_api(),
+                "report.exported",
+                "report",
+                AUDIT_ENTITY_ID_NONE,
+                Some(auteur.detail(details_periode_tva(
+                    report_type,
+                    Some(format),
+                    year,
+                    period,
+                    period_start,
+                    period_end,
+                ))),
+            ),
+        )
+        .await?;
+        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
+        Ok::<(), kesh_db::errors::DbError>(())
+    }
+    .await;
+    if let Err(e) = result {
+        tracing::warn!(error = ?e, user_id = auteur.user_id, report_type, format, year, period, "audit insert failed (report.exported vat period) — non-blocking");
+    }
+}
+
+/// Story 83-5b (C-5b-15) — ce que la trace d'un fichier XML du décompte ajoute
+/// aux clés de l'export du formulaire : le type de dépôt, l'arrondi et le 500
+/// du fichier. Bornes **calendaires** de la période (`period_start`,
+/// `period_end`), au même sens que l'affichage et les exports PDF et CSV.
+#[derive(Debug, Clone)]
+pub struct DetailsExportXml {
+    pub year: i32,
+    pub period: u32,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub submission_type: u8,
+    pub rounding: &'static str,
+    pub payable_tax: String,
+}
+
+/// Story 83-5b (C-5b-16) — audit best-effort `report.exported` d'un fichier XML
+/// du décompte de la TVA (`report_type` `vat-form`, `format` `xml`), appelé par
+/// le service XML **après** une génération réussie : la trace suit le rendu,
+/// comme [`Rapport::exporter`]. `FormatExport` n'est pas étendu (il reste
+/// `Pdf | Csv`). L'auteur est celui du contexte (une clé d'API écrit
+/// `actor_type = 'api_key'`).
+pub async fn tracer_export_xml_tva(trace: &Trace, acces: &ContexteAcces, d: DetailsExportXml) {
+    let auteur = Auteur::de(acces);
+    let mut details = details_periode_tva(
+        "vat-form",
+        Some("xml"),
+        d.year,
+        d.period,
+        d.period_start,
+        d.period_end,
+    );
+    details["submission_type"] = serde_json::json!(d.submission_type);
+    details["rounding"] = serde_json::json!(d.rounding);
+    details["payable_tax"] = serde_json::json!(d.payable_tax);
+    let result = async {
+        let mut tx = trace
+            .pool()
+            .begin()
+            .await
+            .map_err(kesh_db::errors::map_db_error)?;
+        kesh_db::repositories::audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::for_actor(
+                auteur.user_id,
+                auteur.cle_api(),
+                "report.exported",
+                "report",
+                AUDIT_ENTITY_ID_NONE,
+                Some(auteur.detail(details)),
+            ),
+        )
+        .await?;
+        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
+        Ok::<(), kesh_db::errors::DbError>(())
+    }
+    .await;
+    if let Err(e) = result {
+        tracing::warn!(error = ?e, user_id = auteur.user_id, year = d.year, period = d.period, "audit insert failed (report.exported vat xml) — non-blocking");
     }
 }

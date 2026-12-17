@@ -171,6 +171,7 @@ fn make_journal_report(n_entries: usize) -> JournalReport {
                         amount_currency: None,
                         exchange_rate: None,
                         rate_source: None,
+                        vat_code: None,
                     },
                     JournalEntryLineRow {
                         account_id: 2,
@@ -183,6 +184,7 @@ fn make_journal_report(n_entries: usize) -> JournalReport {
                         amount_currency: None,
                         exchange_rate: None,
                         rate_source: None,
+                        vat_code: None,
                     },
                 ],
             })

@@ -131,6 +131,32 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
         "through",
         ClasseB,
     ),
+    // Story 88-1a : les bornes du gel de compte, en `present_or_null` (absent
+    // ≠ `null`), bornées dans le handler par `borner_opt`.
+    (
+        "routes/accounts.rs",
+        "FreezeAccountRequest",
+        "full_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "FreezeAccountRequest",
+        "amounts_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "UnfreezeAccountRequest",
+        "full_through",
+        ClasseB,
+    ),
+    (
+        "routes/accounts.rs",
+        "UnfreezeAccountRequest",
+        "amounts_through",
+        ClasseB,
+    ),
     (
         "routes/credit_notes.rs",
         "CreateCreditNoteRequest",
@@ -265,6 +291,25 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
     ("routes/vat.rs", "CreateVatRateBody", "valid_from", ClasseB),
     ("routes/vat.rs", "CreateVatRateBody", "valid_to", ClasseB),
     ("routes/vat.rs", "UpdateVatRateBody", "valid_to", ClasseB),
+    // Story tva1-3 (AC-12) — les réglages TVA : `borner` dans le handler, 400 JSON.
+    (
+        "routes/vat_settings.rs",
+        "RegistrationFieldsBody",
+        "registered_from",
+        ClasseB,
+    ),
+    (
+        "routes/vat_settings.rs",
+        "RegistrationFieldsBody",
+        "registered_to",
+        ClasseB,
+    ),
+    (
+        "routes/vat_settings.rs",
+        "VatYearBody",
+        "received_authorized_on",
+        ClasseB,
+    ),
     // MCP, par le service : `analyser_date`, `parse_as_of`.
     (
         "mcp/outils/ecritures.rs",
@@ -553,8 +598,20 @@ fn l_inventaire_n_est_pas_vide() {
 /// 72 depuis la Story 38-12a (`DownloadRequest` du téléchargement PayPal, `from`
 /// et `to`, bornés par `dates_recues::date`) ; 74 depuis la Story 40-8b (le
 /// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ; 75
-/// depuis la Story 74-4a (`AccountSummaryQuery::date`, classe B).
-const COMPTE_CHAMPS: usize = 75;
+/// depuis la Story 74-4a (`AccountSummaryQuery::date`, classe B) ; 76 depuis la
+/// Story 81-1a (`ListVatRatesQuery::date`, requête, bornée par
+/// `dates_recues::date_opt`) — reprise de `main`, recompté ; 79 depuis la Story 81-3
+/// (`registered_from`, `registered_to` et `received_authorized_on` des réglages TVA,
+/// classe B) ; 83 depuis la fusion de l'Epic 88 (Story 88-1a :
+/// `FreezeAccountRequest` et `UnfreezeAccountRequest`, deux bornes chacune, en
+/// exception de classe B ; 79 sur la branche de l'Epic 88, depuis 75) ; 80 sur la
+/// branche de l'Epic 81 depuis la Story 81-1c (`ListVatCodesQuery::date`, requête,
+/// bornée par `dates_recues::date_opt`, comme `ListVatRatesQuery::date`) ; 84 à la
+/// fusion de la 81-1c dans la branche de l'Epic 82 (83 + 1), relevé par la garde ;
+/// 86 depuis la Story 82-3b (`RecodingLinesQuery::from` et `::to`, requête, bornées
+/// par `dates_recues::date_opt`), relevé par la garde ; 88 depuis la Story 82-4a
+/// (`PairingsQuery::from` et `::to`, mêmes bornes), relevé par la garde.
+const COMPTE_CHAMPS: usize = 88;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

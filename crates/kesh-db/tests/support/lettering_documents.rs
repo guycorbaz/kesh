@@ -832,6 +832,7 @@ async fn facture_fournisseur_d_avant_017(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: payable,
@@ -839,6 +840,7 @@ async fn facture_fournisseur_d_avant_017(
                     credit: ttc,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1027,6 +1029,7 @@ pub async fn ecriture_manuelle(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -1034,6 +1037,7 @@ pub async fn ecriture_manuelle(
                     credit: montant,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

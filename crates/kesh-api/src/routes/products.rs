@@ -16,9 +16,9 @@ use unicode_normalization::UnicodeNormalization;
 use kesh_core::listing::SortDirection;
 use kesh_db::entities::account::AccountType;
 use kesh_db::entities::product::{NewProduct, Product, ProductUpdate};
-use kesh_db::errors::{DbError, RevenueAccountRejection};
-use kesh_db::repositories::accounts;
+use kesh_db::errors::{DbError, RevenueAccountRejection, VatRateBasis};
 use kesh_db::repositories::products::{self, ProductListQuery, ProductSortBy};
+use kesh_db::repositories::{accounts, vat_rates};
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -26,7 +26,29 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::limits::{MAX_DECIMAL_SCALE, MAX_UNIT_PRICE, scale_within};
-use crate::routes::vat;
+
+/// Story tva1-2a (#395, AC-6) — le taux d'un article, **non échu au jour de
+/// Zurich** : actif, `valid_to` absente ou postérieure à aujourd'hui (un taux
+/// futur est admis, choix C-2-3) — le prédicat de la liste par défaut de
+/// `GET /vat-rates`, donc ce que l'écran propose est ce que le serveur accepte.
+/// Contrôlé à chaque enregistrement (choix C-2-7). Refus
+/// `400 VAT_RATE_NOT_VALID_AT_DATE`, `basis = "today"`.
+async fn controler_le_taux(
+    state: &AppState,
+    company_id: i64,
+    rate: Decimal,
+) -> Result<(), AppError> {
+    vat_rates::ensure_rates_valid(
+        &state.pool,
+        company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
+        vat_rates::PorteeTaux::NonEchuAu(state.horloge.aujourd_hui()),
+        VatRateBasis::Today,
+        &[rate],
+    )
+    .await?;
+    Ok(())
+}
 
 // ---------------------------------------------------------------------------
 // Limites
@@ -385,7 +407,7 @@ pub async fn create_product(
     let company = get_company_for(&current_user, &state.pool).await?;
 
     let v = validate_common(req.name, req.description, req.unit_price, req.vat_rate)?;
-    vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &[v.vat_rate]).await?;
+    controler_le_taux(&state, current_user.company_id, v.vat_rate).await?;
 
     // D3 s'applique **inconditionnellement** à la création : il n'existe aucun
     // état antérieur auquel comparer, donc rien à exempter (D4 ne concerne que
@@ -413,7 +435,7 @@ pub async fn update_product(
 ) -> Result<Json<ProductResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
     let v = validate_common(req.name, req.description, req.unit_price, req.vat_rate)?;
-    vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &[v.vat_rate]).await?;
+    controler_le_taux(&state, current_user.company_id, v.vat_rate).await?;
 
     // --- Décision D4 : la validation ne se déclenche QUE si le compte CHANGE.
     //
@@ -533,9 +555,9 @@ mod tests {
 
     // Story 7.2 : `validate_common` ne valide plus le `vat_rate` (shape-check
     // sync vs VAT-check async DB-driven séparés). Le shape-check passe pour
-    // n'importe quel `Decimal` ; le rejet d'un rate inconnu se fait dans le
-    // handler via `vat::verify_vat_rates_against_db` (couvert par les E2E
-    // products_e2e.rs et la suite vat_rates_e2e.rs).
+    // n'importe quel `Decimal` ; le refus d'un taux échu, désactivé ou inconnu
+    // se fait dans le handler via `controler_le_taux` (Story tva1-2a, couvert
+    // par `vat_rate_at_date_e2e.rs`).
     #[test]
     fn validate_accepts_any_vat_rate_shape() {
         for d in [dec!(0.00), dec!(2.60), dec!(3.80), dec!(8.10), dec!(7.70)] {

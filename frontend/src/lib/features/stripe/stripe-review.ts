@@ -4,6 +4,7 @@
  * d'envoi.
  */
 import { selectedInDateOrder } from '$lib/features/provider/provider-review';
+import { bodyVatCodeId } from '$lib/features/provider/vat-proposal';
 import type { StripeAcceptProposal, StripeProposal } from './stripe.types';
 
 /** La transaction qui identifie une proposition. */
@@ -16,13 +17,25 @@ export function stripeProposalKey(p: StripeProposal): string {
 	return `${p.type}-${p.bankTransactionId}`;
 }
 
-/** Le corps d'acceptation d'une proposition : ses seuls champs (le versement avec son compte de versement). */
-export function stripeAcceptBody(p: StripeProposal): StripeAcceptProposal {
+/**
+ * Le corps d'acceptation d'une proposition : ses seuls champs (le versement avec son compte de
+ * versement). Story 82-5b (AC-2) : un `fee` porte toujours `vatCodeId`, tiré de son `vat` et
+ * du choix de `vatChoices` (clé absente = aucun choix) ; Stripe n'a ni `rule` ni `card_group`.
+ */
+export function stripeAcceptBody(
+	p: StripeProposal,
+	vatChoices: ReadonlyMap<string, number | null> = new Map(),
+): StripeAcceptProposal {
 	switch (p.type) {
 		case 'link_entry':
 			return { type: 'link_entry', bankTransactionId: p.bankTransactionId, journalEntryId: p.journalEntryId };
 		case 'fee':
-			return { type: 'fee', bankTransactionId: p.bankTransactionId, feeAccountId: p.feeAccountId };
+			return {
+				type: 'fee',
+				bankTransactionId: p.bankTransactionId,
+				feeAccountId: p.feeAccountId,
+				vatCodeId: bodyVatCodeId(p, stripeProposalKey(p), vatChoices),
+			};
 		case 'payout':
 			return {
 				type: 'payout',
@@ -36,8 +49,9 @@ export function stripeAcceptBody(p: StripeProposal): StripeAcceptProposal {
 export function stripeSelectedBodies(
 	proposals: readonly StripeProposal[],
 	selected: ReadonlySet<string>,
+	vatChoices: ReadonlyMap<string, number | null> = new Map(),
 ): StripeAcceptProposal[] {
-	return selectedInDateOrder(proposals, selected, stripeProposalKey, stripeProposalTransactionId).map(
-		stripeAcceptBody,
+	return selectedInDateOrder(proposals, selected, stripeProposalKey, stripeProposalTransactionId).map((p) =>
+		stripeAcceptBody(p, vatChoices),
 	);
 }

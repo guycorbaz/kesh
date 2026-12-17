@@ -20,9 +20,11 @@ use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+use kesh_core::accounting::freezes::{EditPermission, Gel, Verdict};
 use kesh_core::accounting::{
-    self, ForeignAmount, Journal as CoreJournal, JournalEntryDraft, JournalEntryLineDraft,
-    RateFromChfError, RateProvenance, check_foreign_line, fx_chf, fx_line_error, rate_from_chf,
+    self, ForeignAmount, Journal as CoreJournal, JournalEntryDraft, JournalEntryLineDraft, LineVat,
+    RateFromChfError, RateProvenance, VatLineRole, check_foreign_line, fx_chf, fx_line_error,
+    rate_from_chf,
 };
 use kesh_core::errors::CoreError;
 use kesh_core::listing::{SortBy, SortDirection};
@@ -33,7 +35,9 @@ use kesh_db::entities::{
     NewJournalEntryLine,
 };
 use kesh_db::repositories::duplicate_policy::DuplicatePolicy;
-use kesh_db::repositories::{fiscal_years, imported_supplier_invoices, journal_entries};
+use kesh_db::repositories::{
+    fiscal_years, imported_supplier_invoices, journal_entries, line_attributes,
+};
 
 use crate::AppState;
 use crate::dates_recues::borner;
@@ -90,6 +94,39 @@ pub struct CreateJournalEntryLineRequest {
     /// Partie en devise (Story 37-3a, AC-6) ; absente pour une ligne CHF.
     #[serde(default)]
     pub foreign: Option<ForeignLineRequest>,
+    /// Attributs TVA de la ligne (Story tva1-4a, AC-5) ; absent ou `null` =
+    /// ligne sans TVA. ⚠️ Le `PUT` remplace toutes les lignes : une ligne qui
+    /// omet `vat` s'écrit sans code (sémantique de `projectId`).
+    #[serde(default)]
+    pub vat: Option<VatLineRequest>,
+}
+
+/// `vat` d'une ligne du corps (Story tva1-4a, AC-5). Les quatre champs sont
+/// facultatifs à la désérialisation : un champ requis absent (ou `null`) rend
+/// le `400` de forme nommant le champ (`lines[i].vat.codeId`…), et non le `422`
+/// « missing field » d'axum. `role` et `baseAmount` sont des **chaînes** (une
+/// chaîne invalide rend 400, patron [`ForeignLineRequest`] ; un **nombre** JSON
+/// à leur place, ou un `vat` qui n'est pas un objet, rend le `422` de
+/// désérialisation d'axum) ; `codeId` et `group` des entiers `i64` (un `group`
+/// hors 1-999, même 40000, rend le 400 de forme, et non un 422 de dépassement
+/// d'`i16` ; un non-entier rend 422).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatLineRequest {
+    /// Le code TVA (`vat_codes.id`), requis.
+    #[serde(default)]
+    pub code_id: Option<i64>,
+    /// `base` ou `tax` (`base_deferred` et `tax_deferred` refusés jusqu'à
+    /// TVA-7), requis.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// Le groupe qui lie une ligne de TVA à sa base, 1 à 999, requis.
+    #[serde(default)]
+    pub group: Option<i64>,
+    /// Base déclarée (CHF, décimal positif, quatre décimales au plus), sur une
+    /// ligne `tax` seulement.
+    #[serde(default)]
+    pub base_amount: Option<String>,
 }
 
 /// `foreign` d'une ligne du corps (Story 37-3a, AC-6) : la ligne se passe par
@@ -192,6 +229,22 @@ pub struct JournalEntryLineResponse {
     /// contrairement aux champs de lettrage, présents à `null`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreign: Option<ForeignLineResponse>,
+    /// Attributs TVA (Story tva1-4a, AC-5) — **omis** pour une ligne sans TVA :
+    /// le JSON d'une écriture sans TVA ne change pas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat: Option<VatLineResponse>,
+}
+
+/// `vat` d'une ligne rendue (Story tva1-4a, AC-5) : `baseAmount` en chaîne à
+/// la forme de `debit`, omis sans base déclarée.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatLineResponse {
+    pub code_id: i64,
+    pub role: &'static str,
+    pub group: i16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_amount: Option<String>,
 }
 
 /// `foreign` d'une ligne rendue (Story 37-3a, AC-6) : devise **lue sur le
@@ -221,6 +274,11 @@ pub struct JournalEntryResponse {
     pub lines: Vec<JournalEntryLineResponse>,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Avertissements de TVA de l'enregistrement (Story tva1-4b, AC-5) —
+    /// `POST` et `PUT` seulement, **omis** quand il n'y en a pas : le JSON d'une
+    /// écriture sans avertissement ne change pas.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// Détail d'une écriture, enrichi de quoi DÉCIDER côté écran (Story 24-4a).
@@ -254,22 +312,125 @@ pub struct JournalEntryDetailResponse {
     /// L'écriture se modifie-t-elle (Story 15-8a, D8) ? Motif d'écran, sur
     /// l'état **présent** : le `PUT` reste seul juge (corps, version, date).
     pub modifiable: bool,
-    /// Code d'écran du motif, `null` si `modifiable` — l'une de treize valeurs :
+    /// Code d'écran du motif, `null` si `modifiable` — l'une de quatorze valeurs :
     /// `FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `IS_A_REVERSAL`,
     /// `ALREADY_REVERSED`, `OWNED_BY_*`, `MATCHED_BANK_TRANSACTION`,
     /// `DETACHED_SUPPLIER_SETTLEMENT`, `ENTRY_IS_FX_REVALUATION` (Story 37-3a,
-    /// juste après la garde d'écriture), `PERIOD_LOCKED`, `ENTRY_LETTERED`
-    /// (Story 15-1a-ii, en dernier).
+    /// juste après la garde d'écriture), `ACCOUNT_FROZEN_FULL` (Story 88-2,
+    /// juste avant le verrou), `PERIOD_LOCKED`, `ENTRY_LETTERED` (Story
+    /// 15-1a-ii, en dernier).
     pub modification_blocked_by: Option<String>,
-    /// Numéro de pièce, nom de l'exercice postérieur clos, borne du verrou
-    /// (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
+    /// Numéro de pièce, nom de l'exercice postérieur clos, numéro du compte
+    /// gelé, borne du verrou (`AAAA-MM-JJ`), ou code de lettrage ; `null` sinon.
     pub modification_blocked_label: Option<String>,
+    /// Story 88-2 (AC-6) — ce que les **gels** permettent, geste par geste, et
+    /// les gels actifs. Champ **additif**, sur ce détail seul (ni la liste, ni
+    /// les réponses du `POST` et du `PUT`). ⚠️ Il ne décrit que les gels : un
+    /// verdict `allowed` n'ouvre pas un geste que `modifiable: false` ferme pour
+    /// un autre motif (pièce, réévaluation, lettrage, contre-passation).
+    pub edit_permission: EditPermissionResponse,
     /// Story 30-2c (AC21, C-30-2-15) — le document de la facture fournisseur
     /// dont cette écriture est l'**achat** ou le **règlement**, `null` sinon
     /// (écriture d'une autre origine, facture sans document). Le détail est le
     /// seul constructeur de cette réponse : `null` veut dire « aucun document »,
     /// jamais « non calculé ».
     pub source_document: Option<EntrySourceDocumentResponse>,
+}
+
+/// Story 88-2 (AC-6) — la projection de
+/// [`kesh_core::accounting::freezes::EditPermission`].
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditPermissionResponse {
+    pub amounts: GestureVerdictResponse,
+    pub vat_attributes: GestureVerdictResponse,
+    pub other_attributes: GestureVerdictResponse,
+    /// Tous les gels actifs, du plus strict au moins strict.
+    pub freezes: Vec<FreezeCauseResponse>,
+}
+
+/// Le verdict d'un geste : `allowed`, `needsAcknowledgement` ou `refused`, et
+/// sa cause (`null` si permis).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GestureVerdictResponse {
+    pub verdict: &'static str,
+    pub cause: Option<FreezeCauseResponse>,
+}
+
+/// Une cause de gel : `code` (cause d'**écran**, non code d'erreur), `label`
+/// non traduit (nom de l'exercice, borne `AAAA-MM-JJ`, numéro du compte) et
+/// `details`, les données structurées que l'écran met en forme suisse.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FreezeCauseResponse {
+    pub code: &'static str,
+    pub label: Option<String>,
+    pub details: Option<serde_json::Value>,
+}
+
+impl From<&Gel> for FreezeCauseResponse {
+    fn from(gel: &Gel) -> Self {
+        let details = match gel {
+            Gel::FiscalYearClosed {
+                fiscal_year_name: Some(name),
+            }
+            | Gel::LaterFiscalYearClosed {
+                fiscal_year_name: name,
+                ..
+            } => Some(serde_json::json!({ "fiscalYearName": name })),
+            Gel::FiscalYearClosed {
+                fiscal_year_name: None,
+            }
+            | Gel::VatReturnFiled { .. } => None,
+            Gel::AccountFrozenFull {
+                account_id,
+                account_number,
+                through,
+            }
+            | Gel::AccountFrozenAmounts {
+                account_id,
+                account_number,
+                through,
+            } => Some(serde_json::json!({
+                "accountId": account_id,
+                "accountNumber": account_number,
+                "through": through.to_string(),
+            })),
+            Gel::PeriodLocked { through } => {
+                Some(serde_json::json!({ "through": through.to_string() }))
+            }
+        };
+        Self {
+            code: gel.code(),
+            label: gel.label(),
+            details,
+        }
+    }
+}
+
+impl From<&Verdict> for GestureVerdictResponse {
+    fn from(v: &Verdict) -> Self {
+        Self {
+            verdict: match v {
+                Verdict::Allowed => "allowed",
+                Verdict::NeedsAcknowledgement(_) => "needsAcknowledgement",
+                Verdict::Refused(_) => "refused",
+            },
+            cause: v.cause().map(FreezeCauseResponse::from),
+        }
+    }
+}
+
+impl From<&EditPermission> for EditPermissionResponse {
+    fn from(p: &EditPermission) -> Self {
+        Self {
+            amounts: (&p.amounts).into(),
+            vat_attributes: (&p.vat_attributes).into(),
+            other_attributes: (&p.other_attributes).into(),
+            freezes: p.freezes.iter().map(FreezeCauseResponse::from).collect(),
+        }
+    }
 }
 
 /// Le document d'une écriture d'achat ou de règlement (Story 30-2c, AC21) :
@@ -296,6 +457,19 @@ impl From<imported_supplier_invoices::EntrySourceDocument> for EntrySourceDocume
     }
 }
 
+/// La forme `vat` d'une ligne rendue — partagée par les écritures et la liste
+/// du recodage (Story 82-3b, AC-2).
+impl From<LineVat> for VatLineResponse {
+    fn from(v: LineVat) -> Self {
+        Self {
+            code_id: v.code_id,
+            role: v.role.as_str(),
+            group: v.group,
+            base_amount: v.base_amount.map(|b| b.to_string()),
+        }
+    }
+}
+
 impl From<JournalEntryLine> for JournalEntryLineResponse {
     fn from(l: JournalEntryLine) -> Self {
         let foreign = l.foreign().map(|f| ForeignLineResponse {
@@ -304,8 +478,10 @@ impl From<JournalEntryLine> for JournalEntryLineResponse {
             rate: f.rate.normalize().to_string(),
             rate_source: f.source.as_str(),
         });
+        let vat = l.vat().map(VatLineResponse::from);
         Self {
             foreign,
+            vat,
             id: l.id,
             account_id: l.account_id,
             line_order: l.line_order,
@@ -338,12 +514,19 @@ fn convert_entry(entry: JournalEntry, lines: Vec<JournalEntryLine>) -> JournalEn
             .collect(),
         created_at: entry.created_at,
         updated_at: entry.updated_at,
+        warnings: Vec::new(),
     }
 }
 
 impl From<JournalEntryWithLines> for JournalEntryResponse {
     fn from(w: JournalEntryWithLines) -> Self {
-        convert_entry(w.entry, w.lines)
+        let mut r = convert_entry(w.entry, w.lines);
+        r.warnings = w
+            .vat_warnings
+            .iter()
+            .map(kesh_db::repositories::vat_lines::avertissement_json)
+            .collect();
+        r
     }
 }
 
@@ -531,6 +714,7 @@ pub async fn get_journal_entry(
         modifiable: modification.is_none(),
         modification_blocked_by: modification.as_ref().map(|m| m.code().to_string()),
         modification_blocked_label: modification.and_then(|m| m.label()),
+        edit_permission: EditPermissionResponse::from(&detail.permission),
         source_document: detail.piece_source.map(EntrySourceDocumentResponse::from),
     }))
 }
@@ -658,6 +842,21 @@ fn prepare_new_journal_entry(
     Ok(draft_to_new_entry(company_id, balanced.into_draft()))
 }
 
+/// La règle de forme du libellé d'une écriture, **partagée** par la saisie
+/// ([`parse_entry_body`]) et le geste « attributs de ligne » (Story 82-2a,
+/// AC-1, DRY) : trim dès l'entrée (P5, unique source de vérité), puis longueur
+/// avant tout appel à la base (P6). Le « non vide » est celui de
+/// `accounting::validate` (`CoreError::EntryDescriptionEmpty`).
+fn trimmed_description(description: &str) -> Result<String, AppError> {
+    let trimmed = description.trim().to_string();
+    if trimmed.chars().count() > MAX_DESCRIPTION_LEN {
+        return Err(AppError::Validation(format!(
+            "libellé trop long (max {MAX_DESCRIPTION_LEN} caractères)"
+        )));
+    }
+    Ok(trimmed)
+}
+
 /// Partie de [`prepare_new_journal_entry`] **sans** `accounting::validate`
 /// (Story 37-3b, AC-2 bis — extraite, partagée par la route de conversion, qui
 /// ne valide l'équilibre qu'une fois l'écriture à compléter identifiée sous
@@ -670,15 +869,7 @@ fn parse_entry_body(
     description: &str,
     lines: &[CreateJournalEntryLineRequest],
 ) -> Result<JournalEntryDraft, AppError> {
-    // P5 : trim du libellé dès l'entrée — unique source de vérité.
-    let trimmed_description = description.trim().to_string();
-
-    // P6 : validation longueur libellé avant tout appel DB.
-    if trimmed_description.chars().count() > MAX_DESCRIPTION_LEN {
-        return Err(AppError::Validation(format!(
-            "libellé trop long (max {MAX_DESCRIPTION_LEN} caractères)"
-        )));
-    }
+    let trimmed_description = trimmed_description(description)?;
 
     // P7 : borne haute sur le nombre de lignes (vecteur DoS).
     if lines.len() > MAX_LINES_PER_ENTRY {
@@ -697,12 +888,16 @@ fn parse_entry_body(
             line.credit.as_deref(),
             line.foreign.as_ref(),
         )?;
+        // Story tva1-4a (AC-5) : la forme de `vat`, après les montants, dans
+        // l'ordre des lignes, sans lecture de la base.
+        let vat = parse_vat_line(idx + 1, line.vat.as_ref())?;
         line_drafts.push(JournalEntryLineDraft {
             account_id: line.account_id,
             debit: Money::new(debit),
             credit: Money::new(credit),
             project_id: line.project_id,
             foreign,
+            vat,
         });
     }
 
@@ -737,9 +932,111 @@ fn draft_to_new_entry(company_id: i64, validated: JournalEntryDraft) -> NewJourn
                 // Story 37-3a : la partie en devise analysée, provenance
                 // éventuellement `None` (qualifiée par le dépôt).
                 foreign: l.foreign,
+                // Story tva1-4a (AC-3) : les attributs TVA analysés, opaques
+                // pour `validate`.
+                vat: l.vat,
             })
             .collect(),
     }
+}
+
+/// Plus grande valeur absolue d'un `DECIMAL(19,4)` (quinze chiffres entiers) :
+/// au-delà, MariaDB refuserait l'`INSERT` (1264).
+fn max_decimal_19_4() -> Decimal {
+    Decimal::new(1_000_000_000_000_000, 0)
+}
+
+/// Refus de forme d'un attribut TVA de la ligne `line` (rang 1-based) :
+/// `400 VALIDATION_ERROR`, `details.line`, message en français littéral
+/// nommant le champ (Story tva1-4a, AC-5), comme les refus de
+/// [`parse_line_amounts`].
+fn vat_form_error(line: usize, field: &str, why: &str) -> AppError {
+    AppError::ValidationAtLine {
+        message: format!("ligne {line} : lines[{}].vat.{field} {why}", line - 1),
+        line: Some(line),
+    }
+}
+
+/// Analyse l'objet `vat` d'**une** ligne du corps (Story tva1-4a, AC-5) et
+/// rend ses attributs TVA, **sans lecture de la base** (le code n'est pas lu :
+/// ses contrôles viennent avec la story suivante). Un seul refus, dans cet
+/// ordre : `codeId` absent ; `role` absent ou hors des quatre valeurs (`400`
+/// de forme) ; rôle différé (`VAT_ROLE_DEFERRED_NOT_SUPPORTED`, jusqu'à TVA-7) ;
+/// `group` absent ou hors 1-999 ; `baseAmount` sur un rôle autre que `tax`,
+/// non décimal, nul ou négatif, de plus de quatre décimales ou hors de
+/// `DECIMAL(19,4)`.
+fn parse_vat_line(line: usize, vat: Option<&VatLineRequest>) -> Result<Option<LineVat>, AppError> {
+    let Some(v) = vat else {
+        return Ok(None);
+    };
+    let code_id = v
+        .code_id
+        .ok_or_else(|| vat_form_error(line, "codeId", "requis"))?;
+    let role_str = v
+        .role
+        .as_deref()
+        .ok_or_else(|| vat_form_error(line, "role", "requis (base ou tax)"))?;
+    let role = VatLineRole::from_str(role_str).map_err(|_| {
+        vat_form_error(line, "role", &format!("inconnu ({role_str}) : base ou tax"))
+    })?;
+    if role.is_deferred() {
+        return Err(AppError::VatRoleDeferredNotSupported { line });
+    }
+    let group = v
+        .group
+        .ok_or_else(|| vat_form_error(line, "group", "requis (1 à 999)"))?;
+    if !(1..=999).contains(&group) {
+        return Err(vat_form_error(
+            line,
+            "group",
+            &format!("hors bornes ({group}) : 1 à 999"),
+        ));
+    }
+    // Contrôlé dans 1..=999 : la conversion en `i16` ne peut pas échouer.
+    let group =
+        i16::try_from(group).map_err(|_| vat_form_error(line, "group", "hors bornes : 1 à 999"))?;
+    let base_amount = match v.base_amount.as_deref() {
+        None => None,
+        Some(_) if !role.is_tax() => {
+            return Err(vat_form_error(
+                line,
+                "baseAmount",
+                "réservé à une ligne de TVA (role tax)",
+            ));
+        }
+        Some(s) => {
+            let b = Decimal::from_str(s)
+                .map_err(|_| vat_form_error(line, "baseAmount", &format!("invalide ({s})")))?;
+            if b <= Decimal::ZERO {
+                return Err(vat_form_error(
+                    line,
+                    "baseAmount",
+                    "doit être strictement positif",
+                ));
+            }
+            if b.normalize().scale() > 4 {
+                return Err(vat_form_error(
+                    line,
+                    "baseAmount",
+                    "porte plus de quatre décimales",
+                ));
+            }
+            if b >= max_decimal_19_4() {
+                return Err(vat_form_error(
+                    line,
+                    "baseAmount",
+                    "dépasse quinze chiffres entiers",
+                ));
+            }
+            Some(b)
+        }
+    };
+    Ok(Some(LineVat {
+        code_id,
+        role,
+        group,
+        base_amount,
+    }))
 }
 
 /// Analyse un décimal du corps d'une ligne (refus 400 `Validation`).
@@ -975,6 +1272,401 @@ pub async fn create_journal_entry(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// Story 82-1a (#396 b, c) — l'assistant de TVA
+// ---------------------------------------------------------------------------
+
+/// Corps de `POST /api/v1/journal-entries/vat-assistant` (Story 82-1a, AC-3).
+///
+/// ⚠️ **Tous les champs sont facultatifs à la désérialisation** et jugés dans le
+/// handler, pour qu'un champ absent ou mal formé rende le `400 VALIDATION_ERROR`
+/// qui le nomme, et non le `422` en texte d'axum (patron [`VatLineRequest`]).
+/// `kind`, `date`, `amount` et `invoicedVat` sont des chaînes ; un identifiant
+/// qui n'est pas un entier JSON rend le `422` d'axum, comme `codeId` au `POST`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatAssistantRequest {
+    /// `purchase` ou `sale`.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// `AAAA-MM-JJ` : la date de l'écriture, qui fixe le réglage TVA.
+    #[serde(default)]
+    pub date: Option<String>,
+    /// La charge (achat) ou le produit (vente).
+    #[serde(default)]
+    pub account_id: Option<i64>,
+    /// La trésorerie, le débiteur ou le créancier.
+    #[serde(default)]
+    pub counterparty_account_id: Option<i64>,
+    /// Le code TVA ; absent, il est proposé par le compte.
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Le montant, HT ou TTC selon la convention de l'année (`amountMode`).
+    #[serde(default)]
+    pub amount: Option<String>,
+    /// La TVA de la pièce, prise telle quelle.
+    #[serde(default)]
+    pub invoiced_vat: Option<String>,
+}
+
+/// Une ligne proposée : la forme d'une ligne du `POST /journal-entries`
+/// (`vat` omis sans TVA) plus `part`, que le `POST` ignore (C-82-1a-2).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatAssistantLineResponse {
+    pub account_id: i64,
+    pub debit: String,
+    pub credit: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat: Option<VatLineResponse>,
+    /// `base`, `tax`, `nonDeductible` ou `counterparty`.
+    pub part: &'static str,
+}
+
+/// Réponse de `POST /api/v1/journal-entries/vat-assistant` (AC-3).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatAssistantResponse {
+    pub kind: &'static str,
+    pub date: NaiveDate,
+    /// La date est-elle assujettie ?
+    pub subject: bool,
+    /// `not_registered`, `year_not_set`, `null`.
+    pub reason: Option<&'static str>,
+    /// La méthode de l'année, `null` hors assujettissement.
+    pub method: Option<&'static str>,
+    /// `agreed`, `received`, `null` hors assujettissement — informatif
+    /// (C-82-1a-4).
+    pub consideration: Option<&'static str>,
+    /// `net`, `gross`, `null` hors assujettissement.
+    pub amount_mode: Option<&'static str>,
+    /// La convention de l'année, `null` hors assujettissement.
+    pub prices_include_vat: Option<bool>,
+    pub vat_code_id: Option<i64>,
+    /// `entered`, `account`, `equivalence`, `null`.
+    pub code_source: Option<&'static str>,
+    /// Le taux tel qu'enregistré, au moins deux décimales, sans arrondi.
+    pub rate: Option<String>,
+    /// `invoiced`, `computed`, `null`.
+    pub vat_source: Option<&'static str>,
+    pub lines: Vec<VatAssistantLineResponse>,
+    /// Les avertissements de 81-4b, omis sans avertissement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<serde_json::Value>,
+}
+
+/// Refus de forme du corps de l'assistant : `400 VALIDATION_ERROR` nommant le
+/// champ.
+fn assistant_champ(champ: &str, why: &str) -> AppError {
+    AppError::Validation(format!("{champ} : {why}"))
+}
+
+/// Un montant du corps de l'assistant, contrôlé **avant tout calcul**
+/// (C-82-1a-3, C-82-1a-5) : décimal, quatre décimales au plus, au plus
+/// `MAX_LINE_TOTAL` (10¹² : `montant × taux` ne déborde pas un `Decimal`), non
+/// négatif **avant l'arrondi** (`-0.004` est refusé, et non lu `0.00`), puis
+/// arrondi au centime.
+fn assistant_montant(champ: &str, s: &str) -> Result<Decimal, AppError> {
+    use crate::routes::limits::{MAX_DECIMAL_SCALE, MAX_LINE_TOTAL};
+    let d = Decimal::from_str(s.trim())
+        .map_err(|_| assistant_champ(champ, &format!("« {s} » n’est pas un montant décimal")))?;
+    if d.normalize().scale() > MAX_DECIMAL_SCALE {
+        return Err(assistant_champ(champ, "porte plus de quatre décimales"));
+    }
+    if d.is_sign_negative() && !d.is_zero() {
+        return Err(assistant_champ(champ, "ne peut être inférieur à zéro"));
+    }
+    if d.abs() > *MAX_LINE_TOTAL {
+        return Err(assistant_champ(champ, "dépasse 1 000 000 000 000"));
+    }
+    Ok(Money::new(d).round_to_centimes().amount())
+}
+
+/// Le taux tel qu'enregistré, en chaîne d'au moins deux décimales, **sans
+/// arrondi** (`8.10`, `8.101`).
+fn taux_texte(taux: Decimal) -> String {
+    let mut t = taux.normalize();
+    if t.scale() < 2 {
+        t.rescale(2);
+    }
+    t.to_string()
+}
+
+/// `POST /api/v1/journal-entries/vat-assistant` — propose, **sans rien écrire**,
+/// les lignes codées d'un achat ou d'une vente selon le réglage TVA de la date
+/// (Story 82-1a, #396 b et c) :
+///
+/// 1. refus de forme du corps (`400 VALIDATION_ERROR` nommant le champ) ;
+/// 2. dans **une transaction de lecture**, terminée par `rollback` : les
+///    réglages de facturation (`find_by_company`, sans création ni verrou), les
+///    deux comptes (`404` hors de la société), le compte de TVA du genre
+///    (`compte_tva_designe`, partagée avec 82-5a) et son refus comme ligne
+///    (`VAT_ASSISTANT_TAX_ACCOUNT_AS_LINE`), le statut de la date, le code saisi
+///    (`VAT_CODE_NOT_FOUND`) ou proposé (la lecture de `GET /vat-codes/proposal`,
+///    `vat_lines::proposer_code`), le taux de sa catégorie à la date ;
+/// 3. `proposer_lignes` (`kesh-core`), puis `controler_lignes` (81-4b) sur les
+///    lignes proposées : ses refus sans rang dans le message (C-82-1a-7), ses
+///    avertissements dans `warnings`.
+///
+/// Les lignes rendues se postent telles quelles par `POST /journal-entries`.
+pub async fn vat_assistant(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Json(body): Json<VatAssistantRequest>,
+) -> Result<Json<VatAssistantResponse>, AppError> {
+    use kesh_core::accounting::vat_assistant::{
+        self as assistant, CompteTva, EntreeAssistant, GenreAssistant,
+    };
+    use kesh_core::accounting::vat_lines::{self as core_vat_lines, LigneACoder};
+    use kesh_core::accounting::vat_settings::StatutTva;
+    use kesh_db::entities::AccountRole as DbRole;
+    use kesh_db::repositories::{
+        accounts, company_invoice_settings, vat_codes, vat_lines, vat_rates, vat_settings,
+    };
+    use std::collections::{HashMap, HashSet};
+
+    use crate::errors::VatAssistantRefusal as Refus;
+    use crate::vat_tax_account::{CompteTvaDesigne, colonne_du_role, compte_tva_designe};
+
+    // 1. Forme du corps — aucune lecture.
+    let genre = match body.kind.as_deref() {
+        Some("purchase") => GenreAssistant::Achat,
+        Some("sale") => GenreAssistant::Vente,
+        None => return Err(assistant_champ("kind", "requis (purchase ou sale)")),
+        Some(autre) => {
+            return Err(assistant_champ(
+                "kind",
+                &format!("« {autre} » inconnu : purchase ou sale"),
+            ));
+        }
+    };
+    let date = match body.date.as_deref() {
+        None | Some("") => return Err(assistant_champ("date", "requise (AAAA-MM-JJ)")),
+        Some(s) => {
+            let d = NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| {
+                assistant_champ("date", &format!("« {s} » n’est pas une date AAAA-MM-JJ"))
+            })?;
+            borner(d, "date")?;
+            d
+        }
+    };
+    let account_id = body
+        .account_id
+        .ok_or_else(|| assistant_champ("accountId", "requis"))?;
+    let counterparty_id = body
+        .counterparty_account_id
+        .ok_or_else(|| assistant_champ("counterpartyAccountId", "requis"))?;
+    if account_id == counterparty_id {
+        return Err(assistant_champ(
+            "counterpartyAccountId",
+            "doit différer de accountId",
+        ));
+    }
+    let montant = match body.amount.as_deref() {
+        None => return Err(assistant_champ("amount", "requis")),
+        Some(s) => assistant_montant("amount", s)?,
+    };
+    if montant <= Decimal::ZERO {
+        return Err(assistant_champ(
+            "amount",
+            "doit être strictement positif (au centime)",
+        ));
+    }
+    // Le signe est jugé avant l'arrondi, par `assistant_montant`.
+    let tva_facturee = body
+        .invoiced_vat
+        .as_deref()
+        .map(|s| assistant_montant("invoicedVat", s))
+        .transpose()?;
+
+    // 2. Lectures, dans une transaction de lecture jamais validée.
+    let company_id = current_user.company_id;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let reglages = company_invoice_settings::find_by_company(&mut *tx, company_id).await?;
+    let principal = accounts::find_by_id_in_company(&mut *tx, account_id, company_id)
+        .await?
+        .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+    let contrepartie = accounts::find_by_id_in_company(&mut *tx, counterparty_id, company_id)
+        .await?
+        .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+    let role_tva = match genre {
+        GenreAssistant::Achat => DbRole::VatRecoverable,
+        GenreAssistant::Vente => DbRole::VatPayable,
+    };
+    let (designe, colonne) = match &reglages {
+        None => (CompteTvaDesigne::NonDesigne, None),
+        Some(r) => (
+            compte_tva_designe(&mut tx, company_id, r, role_tva).await?,
+            colonne_du_role(r, role_tva).flatten(),
+        ),
+    };
+    // Le compte de TVA désigné pris pour l'un des deux comptes, quel que soit
+    // son rôle et le statut de la date (Q-82-1b-1).
+    if let Some(id) = colonne {
+        if id == account_id {
+            return Err(AppError::VatAssistantRefused(Refus::TaxAccountAsLine {
+                field: "accountId",
+            }));
+        }
+        if id == counterparty_id {
+            return Err(AppError::VatAssistantRefused(Refus::TaxAccountAsLine {
+                field: "counterpartyAccountId",
+            }));
+        }
+    }
+    let statut = vat_settings::status_at_on(&mut tx, company_id, date).await?;
+    let (code, code_source) = match body.vat_code_id {
+        Some(id) => {
+            let c = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
+                .await?
+                .ok_or(AppError::VatAssistantRefused(Refus::CodeNotFound))?;
+            (Some((id, vat_lines::code_lu(&c)?)), Some("entered"))
+        }
+        None => {
+            let (proposition, _) = vat_lines::proposer_code(&mut tx, company_id, account_id, date)
+                .await?
+                .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))?;
+            match proposition.code_id {
+                None => (None, None),
+                Some(id) => match vat_codes::find_by_id_for_company(&mut tx, company_id, id).await?
+                {
+                    None => (None, None),
+                    Some(c) => (
+                        Some((id, vat_lines::code_lu(&c)?)),
+                        proposition.source.map(|s| s.as_str()),
+                    ),
+                },
+            }
+        }
+    };
+    // Le taux se lit dans la juridiction du code (Story 81-1c, AC-7.8), comme
+    // au contrôle des lignes codées (`kesh_db::repositories::vat_lines`).
+    let categorie = code
+        .as_ref()
+        .and_then(|(_, c)| c.rate_category.clone().map(|cat| (c.jurisdiction, cat)));
+    let taux = match &categorie {
+        Some((jur, cat)) => {
+            vat_rates::find_for_category_at_date(&mut *tx, company_id, *jur, cat, date)
+                .await?
+                .map(|r| r.rate)
+        }
+        None => None,
+    };
+    tx.rollback()
+        .await
+        .map_err(|e| AppError::Internal(format!("rollback tx: {e}")))?;
+
+    // 3. La proposition, puis les contrôles de 81-4b sur ses lignes.
+    let compte_tva = match &designe {
+        CompteTvaDesigne::Designe(a) => CompteTva::Designe(a.id),
+        CompteTvaDesigne::NonDesigne => CompteTva::NonDesigne,
+        CompteTvaDesigne::MauvaisRole => CompteTva::MauvaisRole,
+    };
+    let brouillon = assistant::proposer_lignes(EntreeAssistant {
+        genre,
+        statut: &statut,
+        code: code.as_ref().map(|(id, c)| (*id, c)),
+        taux,
+        montant,
+        tva_facturee,
+        compte_principal: account_id,
+        contrepartie: counterparty_id,
+        compte_tva,
+    })
+    .map_err(|refus| AppError::VatAssistantRefused(Refus::Assistant { refus, genre }))?;
+
+    // Rôle et type par la conversion de 81-4b (`vat_lines::role_et_type`).
+    let tva_lue = match &designe {
+        CompteTvaDesigne::Designe(a) => Some(&**a),
+        _ => None,
+    };
+    let mut comptes = HashMap::new();
+    for a in [&principal, &contrepartie].into_iter().chain(tva_lue) {
+        let lu = vat_lines::role_et_type(a.role.map(|r| r.as_str()), a.account_type.as_str())?;
+        comptes.insert(a.id, lu);
+    }
+    let mut a_coder = Vec::with_capacity(brouillon.lignes.len());
+    for (i, l) in brouillon.lignes.iter().enumerate() {
+        let (role, account_type) = comptes.get(&l.compte).copied().ok_or_else(|| {
+            AppError::Internal(format!("assistant de TVA : compte {} non lu", l.compte))
+        })?;
+        a_coder.push(LigneACoder {
+            rang: i + 1,
+            debit: l.debit,
+            credit: l.credit,
+            vat: l.vat.clone(),
+            role,
+            account_type,
+        });
+    }
+    let codes: HashMap<i64, core_vat_lines::CodeLu> =
+        code.iter().map(|(id, c)| (*id, c.clone())).collect();
+    let taux_par_categorie: core_vat_lines::TauxALaDate =
+        categorie.iter().map(|c| (c.clone(), taux)).collect();
+    let avertissements = core_vat_lines::controler_lignes(
+        &a_coder,
+        &statut,
+        &codes,
+        &HashSet::new(),
+        &taux_par_categorie,
+    )
+    .map_err(|refus| {
+        let part = brouillon
+            .lignes
+            .get(refus.ligne.saturating_sub(1))
+            .map_or(assistant::Part::Base, |l| l.part);
+        AppError::VatAssistantRefused(Refus::Line { refus, part })
+    })?;
+
+    let (subject, reason, method, consideration, prices_include_vat) = match &statut {
+        StatutTva::NonAssujetti { motif } => (false, Some(motif.as_str()), None, None, None),
+        StatutTva::Assujetti { reglage, .. } => (
+            true,
+            None,
+            Some(reglage.method.as_str()),
+            Some(reglage.consideration.as_str()),
+            Some(reglage.prices_include_vat),
+        ),
+    };
+    let lines = brouillon
+        .lignes
+        .iter()
+        .map(|l| VatAssistantLineResponse {
+            account_id: l.compte,
+            debit: kesh_core::types::format_two_decimals(l.debit),
+            credit: kesh_core::types::format_two_decimals(l.credit),
+            vat: l.vat.as_ref().map(|v| VatLineResponse {
+                code_id: v.code_id,
+                role: v.role.as_str(),
+                group: v.group,
+                base_amount: None,
+            }),
+            part: l.part.as_str(),
+        })
+        .collect();
+    Ok(Json(VatAssistantResponse {
+        kind: genre.as_str(),
+        date,
+        subject,
+        reason,
+        method,
+        consideration,
+        amount_mode: brouillon.mode.map(|m| m.as_str()),
+        prices_include_vat,
+        vat_code_id: code.as_ref().map(|(id, _)| *id),
+        code_source,
+        rate: taux.map(taux_texte),
+        vat_source: brouillon.source_tva.map(|s| s.as_str()),
+        lines,
+        warnings: (!avertissements.is_empty())
+            .then(|| vat_lines::avertissements_json(&avertissements)),
+    }))
+}
+
 /// Corps de `POST /api/v1/journal-entries/conversions` (Story 37-3b, AC-2 bis).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1107,6 +1799,19 @@ pub async fn create_conversion(
                 error: Box::new(error),
             };
             borner(e.entry_date, "entryDate").map_err(tag)?;
+            // Story tva1-4a (AC-5, C-4a-v1-1) : une conversion ne porte aucun
+            // code TVA. Lu sur les lignes de la REQUÊTE, avant
+            // `parse_entry_body` : aucun contrôle de forme de `vat` ne précède
+            // ce refus, et le message ne dépend pas du contenu de l'objet.
+            if let Some(k) = e.lines.iter().position(|l| l.vat.is_some()) {
+                return Err(tag(AppError::ValidationAtLine {
+                    message: format!(
+                        "ligne {} : lines[{k}].vat n'est pas admis dans une conversion entre devises",
+                        k + 1
+                    ),
+                    line: Some(k + 1),
+                }));
+            }
             let draft =
                 parse_entry_body(e.entry_date, e.journal, &e.description, &e.lines).map_err(tag)?;
             for (k, l) in draft.lines.iter().enumerate() {
@@ -1200,6 +1905,233 @@ pub async fn update_journal_entry(
     .await?;
 
     Ok(Json(JournalEntryResponse::from(updated)))
+}
+
+// ---------------------------------------------------------------------------
+// Story 82-2a — le geste « attributs de ligne »
+// ---------------------------------------------------------------------------
+
+/// Corps de `PATCH /api/v1/journal-entries/{id}/line-attributes` (Story 82-2a,
+/// AC-1). `description` : absent = inchangé, chaîne = le libellé, `null` → `400`.
+/// `lines` : facultatif. Tout autre champ est **capturé** (`extra`) pour être
+/// refusé par son nom : `deny_unknown_fields` rendrait le `422` d'Axum sans le
+/// nommer (et ne se combine pas avec `flatten`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineAttributesRequest {
+    /// La `version` de l'écriture, exigée.
+    pub version: i32,
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub description: Option<Option<String>>,
+    /// Facultatif ; `null` → `400` (comme `description` : absent = aucun
+    /// élément, `null` ne veut rien dire ici).
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub lines: Option<Option<Vec<LineAttributesLineRequest>>>,
+    /// L'accusé de l'avertissement de période close — sans effet hors
+    /// Administrateur en session.
+    #[serde(default)]
+    pub acknowledge_closed_periods: bool,
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// Un élément de `lines` : la ligne (`lineId`, son `id` dans la réponse d'une
+/// écriture) et ses attributs — pour chacun, absent = inchangé, `null` =
+/// retiré, valeur = posée. Un `vat` posé **remplace l'objet entier** (même
+/// analyse que la saisie, [`parse_vat_line`]).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineAttributesLineRequest {
+    #[serde(default)]
+    pub line_id: Option<i64>,
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub vat: Option<Option<VatLineRequest>>,
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub project_id: Option<Option<i64>>,
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+crate::extractors::impl_validation_extractor!(
+    LineAttributesBody,
+    LineAttributesRequest,
+    "version (entier), description, lines (liste), acknowledgeClosedPeriods (booléen)"
+);
+
+/// Un nom de champ cité dans un message, tronqué à 64 caractères.
+fn nom_de_champ(nom: &str) -> String {
+    nom.chars().take(64).collect()
+}
+
+/// Le refus d'un champ que le geste ne modifie pas : les montants, les comptes
+/// et la date se modifient par `PUT`.
+const PAR_PUT: &str = "les montants, les comptes et la date d'une écriture se modifient par \
+     PUT /api/v1/journal-entries/{id}";
+
+/// Préfixe du nom du champ un refus de forme du libellé (C-82-2-27) : le `POST`
+/// et le `PUT` gardent leur message.
+fn refus_de_description(e: AppError) -> AppError {
+    match e {
+        AppError::Validation(m) => AppError::Validation(format!("description : {m}")),
+        other => other,
+    }
+}
+
+/// Analyse le corps du geste (AC-1), **sans lecture de la base** : rend la
+/// demande du dépôt et l'accusé. Les refus, dans cet ordre : champ étranger du
+/// corps ; `description` `null`, vide ou trop longue ; `lines` `null` ; rien à
+/// demander ; plus de [`MAX_LINES_PER_ENTRY`] éléments ; puis, élément par
+/// élément (`details.line` = rang 1-based dans `lines`) : champ étranger,
+/// `lineId` absent ou en double, ni `vat` ni `projectId`, forme de `vat` (rôles
+/// différés compris).
+fn parse_line_attributes_body(
+    entry_id: i64,
+    req: LineAttributesRequest,
+) -> Result<(line_attributes::EntryAttributesChange, bool), AppError> {
+    if let Some(nom) = req.extra.keys().next() {
+        return Err(AppError::Validation(format!(
+            "champ non modifiable par ce geste : {} — {PAR_PUT}",
+            nom_de_champ(nom)
+        )));
+    }
+    let description = match req.description {
+        None => None,
+        Some(None) => {
+            return Err(AppError::Validation(
+                "description : ne peut pas être null (absent = inchangé)".into(),
+            ));
+        }
+        Some(Some(d)) => {
+            let d = trimmed_description(&d).map_err(refus_de_description)?;
+            if d.is_empty() {
+                return Err(refus_de_description(map_core_error(
+                    CoreError::EntryDescriptionEmpty,
+                )));
+            }
+            Some(d)
+        }
+    };
+    let elements = match req.lines {
+        None => Vec::new(),
+        Some(None) => {
+            return Err(AppError::Validation(
+                "lines : ne peut pas être null (absent = aucun élément)".into(),
+            ));
+        }
+        Some(Some(elements)) => elements,
+    };
+    if description.is_none() && elements.is_empty() {
+        return Err(AppError::Validation(
+            "rien à modifier : ni description ni élément dans lines".into(),
+        ));
+    }
+    if elements.len() > MAX_LINES_PER_ENTRY {
+        return Err(AppError::Validation(format!(
+            "trop d'éléments dans lines (max {MAX_LINES_PER_ENTRY})"
+        )));
+    }
+    let a_la_ligne = |n: usize, suite: String| AppError::ValidationAtLine {
+        message: format!("ligne {n} : lines[{}].{suite}", n - 1),
+        line: Some(n),
+    };
+    let mut vus: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    let mut lines = Vec::with_capacity(elements.len());
+    for (i, el) in elements.into_iter().enumerate() {
+        let n = i + 1;
+        if let Some(nom) = el.extra.keys().next() {
+            return Err(a_la_ligne(
+                n,
+                format!(
+                    "{} non modifiable par ce geste — {PAR_PUT}",
+                    nom_de_champ(nom)
+                ),
+            ));
+        }
+        let line_id = el
+            .line_id
+            .ok_or_else(|| a_la_ligne(n, "lineId requis".into()))?;
+        if !vus.insert(line_id) {
+            return Err(a_la_ligne(n, format!("lineId en double ({line_id})")));
+        }
+        if el.vat.is_none() && el.project_id.is_none() {
+            return Err(AppError::ValidationAtLine {
+                message: format!("ligne {n} : lines[{i}] ne porte ni vat ni projectId"),
+                line: Some(n),
+            });
+        }
+        let vat = match el.vat {
+            None => line_attributes::Change::Unchanged,
+            Some(None) => line_attributes::Change::Clear,
+            Some(Some(v)) => match parse_vat_line(n, Some(&v))? {
+                Some(v) => line_attributes::Change::Set(v),
+                None => line_attributes::Change::Clear,
+            },
+        };
+        let project_id = match el.project_id {
+            None => line_attributes::Change::Unchanged,
+            Some(None) => line_attributes::Change::Clear,
+            Some(Some(p)) => line_attributes::Change::Set(p),
+        };
+        lines.push(line_attributes::LineAttributesChange {
+            line_id,
+            vat,
+            project_id,
+        });
+    }
+    Ok((
+        line_attributes::EntryAttributesChange {
+            entry_id,
+            version: req.version,
+            description,
+            lines,
+        },
+        req.acknowledge_closed_periods,
+    ))
+}
+
+/// `PATCH /api/v1/journal-entries/{id}/line-attributes` — modifie le code TVA,
+/// le rôle, le groupe et la base déclarée d'une ligne, son compte analytique et
+/// le libellé de l'écriture, **sans remplacer les lignes** (Story 82-2a ; dépôt
+/// `line_attributes::apply_one`). Réponse `200` : l'écriture telle qu'un `PUT`
+/// la rend, lue dans la transaction (mêmes `id` de lignes), `warnings` omis
+/// quand vide ; rien à faire → `200`, rien d'écrit.
+///
+/// - Administrateur et Comptable en session, clés `read-write`.
+/// - Écriture d'une période verrouillée, ou libellé et compte analytique d'un
+///   exercice clos : **Administrateur en session seulement**, après l'accusé
+///   (`acknowledgeClosedPeriods`) — `403 LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`
+///   pour tout autre auteur, `409 LINE_ATTRIBUTES_CLOSED_PERIOD` sans accusé.
+/// - ⚠️ **Rejoué sur interblocage** (`retry_on_deadlock`) : la transaction est
+///   rejouée entière, la `version` rend le rejeu sûr. L'analyse du corps reste
+///   hors de la fermeture.
+pub async fn patch_line_attributes(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    LineAttributesBody(req): LineAttributesBody,
+) -> Result<Json<JournalEntryResponse>, AppError> {
+    let (change, acknowledge) = parse_line_attributes_body(id, req)?;
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let acteur = Acteur::from(&current_user);
+    let may_acknowledge =
+        current_user.role == kesh_db::entities::Role::Admin && current_user.api_key_id.is_none();
+    let applied =
+        kesh_db::retry::retry_on_deadlock("journal_entries::patch_line_attributes", || {
+            line_attributes::apply_one(
+                &state.pool,
+                acteur,
+                may_acknowledge,
+                company.id,
+                change.clone(),
+                acknowledge,
+            )
+        })
+        .await?;
+    Ok(Json(JournalEntryResponse::from(JournalEntryWithLines {
+        entry: applied.entry,
+        lines: applied.lines,
+        vat_warnings: applied.warnings,
+    })))
 }
 
 /// DELETE /api/v1/journal-entries/{id} — supprime une écriture **dans le cadre
@@ -1334,12 +2266,131 @@ mod tests {
             amount_currency: None,
             exchange_rate: None,
             rate_source: None,
+            vat_code_id: None,
+            vat_role: None,
+            vat_group: None,
+            vat_base_amount: None,
             account_currency: None,
         });
         let json = serde_json::to_value(&resp).unwrap();
         assert_eq!(json["projectId"], 7);
         // Story 37-3a (AC-6) — une ligne CHF n'a pas de clé `foreign`.
         assert!(json.get("foreign").is_none(), "{json}");
+        // Story tva1-4a (AC-5) — une ligne sans TVA n'a pas de clé `vat`.
+        assert!(json.get("vat").is_none(), "{json}");
+    }
+
+    /// Story tva1-4a (AC-5) — une ligne codée expose `vat` : `baseAmount` en
+    /// chaîne à la forme de `debit`, omis sans base.
+    #[test]
+    fn line_response_exposes_vat() {
+        let ligne = |role: &str, base: Option<Decimal>| JournalEntryLine {
+            id: 1,
+            entry_id: 2,
+            account_id: 3,
+            line_order: 1,
+            debit: rust_decimal_macros::dec!(8.1),
+            credit: rust_decimal_macros::dec!(0),
+            project_id: None,
+            lettering_key: None,
+            lettering_origin: None,
+            amount_currency: None,
+            exchange_rate: None,
+            rate_source: None,
+            vat_code_id: Some(5),
+            vat_role: Some(role.to_string()),
+            vat_group: Some(2),
+            vat_base_amount: base,
+            account_currency: None,
+        };
+        let json = serde_json::to_value(JournalEntryLineResponse::from(ligne(
+            "tax",
+            Some(rust_decimal_macros::dec!(100.0000)),
+        )))
+        .unwrap();
+        assert_eq!(
+            json["vat"],
+            serde_json::json!({ "codeId": 5, "role": "tax", "group": 2, "baseAmount": "100.0000" })
+        );
+        let json =
+            serde_json::to_value(JournalEntryLineResponse::from(ligne("base", None))).unwrap();
+        assert_eq!(
+            json["vat"],
+            serde_json::json!({ "codeId": 5, "role": "base", "group": 2 })
+        );
+    }
+
+    /// Story tva1-4a (AC-5) — les refus de forme de `vat`, un par champ, dans
+    /// l'ordre ; le rôle différé a son code ; une forme valide passe.
+    #[test]
+    fn parse_vat_line_refuse_chaque_forme() {
+        let req =
+            |code: Option<i64>, role: Option<&str>, group: Option<i64>, base: Option<&str>| {
+                VatLineRequest {
+                    code_id: code,
+                    role: role.map(str::to_string),
+                    group,
+                    base_amount: base.map(str::to_string),
+                }
+            };
+        let refus = |r: VatLineRequest, champ: &str| match parse_vat_line(3, Some(&r)) {
+            Err(AppError::ValidationAtLine { message, line }) => {
+                assert_eq!(line, Some(3));
+                assert!(
+                    message.contains(&format!("lines[2].vat.{champ}")),
+                    "{message}"
+                );
+            }
+            autre => panic!("attendu le refus de {champ}, reçu {autre:?}"),
+        };
+        assert_eq!(parse_vat_line(1, None).unwrap(), None);
+        refus(req(None, Some("base"), Some(1), None), "codeId");
+        refus(req(Some(1), None, Some(1), None), "role");
+        refus(req(Some(1), Some("Tax"), Some(1), None), "role");
+        refus(req(Some(1), Some("vat"), Some(1), None), "role");
+        refus(req(Some(1), Some("base"), None, None), "group");
+        for g in [0, 1000, 40000, -1] {
+            refus(req(Some(1), Some("base"), Some(g), None), "group");
+        }
+        refus(
+            req(Some(1), Some("base"), Some(1), Some("10")),
+            "baseAmount",
+        );
+        for b in ["abc", "0", "-5", "1.23456", "1000000000000000"] {
+            refus(req(Some(1), Some("tax"), Some(1), Some(b)), "baseAmount");
+        }
+        for role in ["base_deferred", "tax_deferred"] {
+            assert!(matches!(
+                parse_vat_line(4, Some(&req(Some(1), Some(role), Some(1), None))),
+                Err(AppError::VatRoleDeferredNotSupported { line: 4 })
+            ));
+        }
+        // Un rôle inconnu reste le refus de forme, avant le groupe.
+        refus(req(Some(1), Some("autre"), Some(0), None), "role");
+        let ok = parse_vat_line(
+            1,
+            Some(&req(
+                Some(9),
+                Some("tax"),
+                Some(999),
+                Some("999999999999999.9999"),
+            )),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!((ok.code_id, ok.role, ok.group), (9, VatLineRole::Tax, 999));
+        assert_eq!(
+            ok.base_amount,
+            Some(rust_decimal_macros::dec!(999999999999999.9999))
+        );
+        // Zéros terminaux : quatre décimales significatives au plus.
+        assert!(
+            parse_vat_line(
+                1,
+                Some(&req(Some(9), Some("tax"), Some(1), Some("1.50000")))
+            )
+            .is_ok()
+        );
     }
 
     /// Story 37-3a (AC-6) — une ligne en devise expose `foreign` : devise lue
@@ -1360,6 +2411,10 @@ mod tests {
             amount_currency: Some(rust_decimal_macros::dec!(1234.5600)),
             exchange_rate: Some(rust_decimal_macros::dec!(0.9119300000)),
             rate_source: Some("afc".into()),
+            vat_code_id: None,
+            vat_role: None,
+            vat_group: None,
+            vat_base_amount: None,
             account_currency: account_currency.map(str::to_string),
         };
         let json =
@@ -1395,6 +2450,10 @@ mod tests {
             amount_currency: None,
             exchange_rate: None,
             rate_source: None,
+            vat_code_id: None,
+            vat_role: None,
+            vat_group: None,
+            vat_base_amount: None,
             account_currency: None,
         };
         let ouverte =

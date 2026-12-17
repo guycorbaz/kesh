@@ -48,7 +48,6 @@ vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 		getProjectExpenses: vi.fn(),
 		getProjectReturn: vi.fn(),
 		getTrialBalance: vi.fn(),
-		getVatReport: vi.fn(),
 		getGeneralLedger: (q: unknown) => getGeneralLedgerMock(q),
 		downloadGeneralLedger: vi.fn(),
 		getAgedReceivables: vi.fn(),

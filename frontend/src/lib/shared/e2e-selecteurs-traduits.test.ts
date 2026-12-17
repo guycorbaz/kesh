@@ -174,7 +174,7 @@ const DETTE_CONNUE: readonly string[] = [
 	"products.spec.ts :: Annuler",
 	"products.spec.ts :: Créer",
 	"sidebar-navigation.spec.ts :: Administration",
-	"vat-purchase-assistant.spec.ts :: Valider",
+	"vat-assistant.spec.ts :: Valider",
 ];
 
 describe('garde E2E — un sélecteur ne se fige pas sur un libellé traduit (KF-043, #326)', () => {

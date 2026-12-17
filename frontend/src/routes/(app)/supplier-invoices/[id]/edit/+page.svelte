@@ -56,7 +56,9 @@
 	// fx-filtre-comptes : exempté — passe les comptes à `SupplierInvoiceForm`, qui
 	// filtre à son entrée.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { listVatRates } from '$lib/features/vat-rates/vat-rates.api';
+	// Story tva1-2b (#395, AC-3, C-2-9, C-2-12) : la liste des taux de la date de la facture,
+	// par le store (cache vidé après une mutation des taux, relu par le formulaire au montage).
+	import { getVatRates } from '$lib/features/vat-rates/vat-rates.store.svelte';
 	import type { VatRateResponse } from '$lib/features/vat-rates/vat-rates.types';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
@@ -101,11 +103,15 @@
 			return;
 		}
 		try {
+			// tva1-2b (validation P4, L-1 ; P6, L-1) : la date n'est connue qu'avec la facture ;
+			// les taux se chargent APRÈS elle, par la même promesse (une seule lecture de la
+			// facture), les autres lectures restant parallèles.
+			const factureP = getSupplierInvoice(id);
 			const [inv, contactsRes, accountsRes, ratesRes, projectsRes] = await Promise.all([
-				getSupplierInvoice(id),
+				factureP,
 				listContacts({ isSupplier: true, limit: 200 }),
 				fetchAccounts(),
-				listVatRates(),
+				factureP.then((f) => getVatRates(f.invoiceDate)),
 				listProjects(true), // archivés compris : le projet d'un brouillon reste lisible
 			]);
 			if (inv.status !== 'draft') {

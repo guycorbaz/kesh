@@ -53,7 +53,13 @@ async fn migrations_apply_all_tables_present(pool: MySqlPool) {
         "reconciliation_rules",
         "refresh_tokens",
         "users",
+        // Story tva1-1a (#394) — les codes TVA.
+        "vat_code_equivalences",
+        "vat_codes",
         "vat_rates",
+        // Story tva1-3 — les réglages TVA par année.
+        "vat_registrations",
+        "vat_years",
     ];
 
     let missing: Vec<&str> = expected

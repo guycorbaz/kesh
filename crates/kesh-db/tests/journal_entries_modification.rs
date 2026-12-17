@@ -132,6 +132,15 @@ const COLONNES_DES_LIGNES: &[&str] = &[
     "amount_currency",
     "exchange_rate",
     "rate_source",
+    // Story tva1-4a (AC-3) — les attributs TVA. Ils traversent la réinsertion :
+    // le corps du `PUT` les porte (`NewJournalEntryLine.vat`, sans `Default`),
+    // `insert_lines` les écrit, et `is_no_op_change` les compare (test
+    // `un_put_qui_reprend_une_ligne_codee_la_garde_codee`,
+    // `journal_lines_vat_repository.rs`).
+    "vat_code_id",
+    "vat_role",
+    "vat_group",
+    "vat_base_amount",
 ];
 
 /// Colonnes dont le nom évoque une écriture, sans clé étrangère, déclarées avec
@@ -365,6 +374,7 @@ fn corps(
                 credit: dec!(0),
                 project_id: project,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: s.accounts["1100"],
@@ -372,6 +382,7 @@ fn corps(
                 credit: dec!(100.00),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     }

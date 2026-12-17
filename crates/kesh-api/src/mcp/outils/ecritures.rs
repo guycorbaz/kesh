@@ -177,7 +177,9 @@ sortie! {
 }
 
 fn ecriture(e: kesh_db::entities::JournalEntryWithLines) -> Ecriture {
-    let kesh_db::entities::JournalEntryWithLines { entry, lines } = e;
+    // `..` : les avertissements de TVA (Story tva1-4b) ne sont pas rendus par
+    // le serveur MCP, qui ne rend que du texte et ne lit que des écritures.
+    let kesh_db::entities::JournalEntryWithLines { entry, lines, .. } = e;
     Ecriture {
         id: entry.id,
         numero: entry.entry_number,
@@ -315,6 +317,8 @@ impl McpTool for KeshEcriture {
                 contre_passee_par,
                 blocage_contre_passation: _,
                 blocage_modification: _,
+                // Story 88-2 (AC-6) — la permission n'est pas exposée par MCP.
+                permission: _,
                 piece_source,
             } = d;
             let sortie = FicheEcriture {

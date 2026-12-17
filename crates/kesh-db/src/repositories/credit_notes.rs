@@ -306,6 +306,7 @@ fn generate_credit_note_journal_lines(
         project_id: None,
         // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
         foreign: None,
+        vat: None,
     });
     // (1..M) Débit produit HT par compte effectif (annule chaque crédit produit).
     // Mêmes clés, mêmes montants, même ordre que la ventilation de la facture :
@@ -318,6 +319,7 @@ fn generate_credit_note_journal_lines(
                 credit: Decimal::ZERO,
                 project_id: None,
                 foreign: None,
+                vat: None,
             });
         }
     }
@@ -336,6 +338,7 @@ fn generate_credit_note_journal_lines(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 });
             }
         }
@@ -363,12 +366,24 @@ fn generate_credit_note_journal_lines(
 /// (1) invoices                       FOR UPDATE
 ///     invoice_settlements            FOR UPDATE   (garde 25-4-a)
 ///     credit_notes (avoir existant)  FOR UPDATE
+/// (2 bis) vat_rates                  lu SANS verrou (Story tva1-2a)
 /// (3) company_invoice_settings       FOR UPDATE   (get_or_create_default_in_tx)
 /// (3 ter) accounts — tous les comptes que l'avoir écrit, LOCK IN SHARE MODE, par id
 /// (4) fiscal_years                   FOR UPDATE
 /// (5) credit_note_number_sequences   FOR UPDATE
 /// (7) journal_entries / journal_entry_lines (S de clé étrangère sur chaque compte)
 /// ```
+///
+/// # Les taux de la facture (Story tva1-2a, #395, choix C-2-2)
+///
+/// L'avoir reprend les taux des lignes chiffrées de la facture et les juge **à
+/// la date de la facture créditée** (`invoice.date`), non à la sienne : il réduit
+/// la contre-prestation d'une prestation passée, au taux de cette prestation. Un
+/// taux qui n'y était pas en vigueur, ou qui a été désactivé depuis la
+/// validation, refuse l'avoir — [`DbError::VatRatesNotValidAtDate`], `basis =
+/// InvoiceDate` —, après les contrôles de la facture et avant les réglages et
+/// la numérotation : rien n'est écrit. Lecture simple dans la transaction, sans
+/// verrou (même dette de la milliseconde que la validation).
 ///
 /// La règle de l'epic est au doc-comment canonique de
 /// [`super::invoices::validate_invoice`] : l'ordre est une **convention qui
@@ -475,6 +490,21 @@ pub async fn create_credit_note(
         .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
+
+        // (2 bis) Story tva1-2a (#395, AC-7, choix C-2-2) — les taux des lignes
+        // chiffrées recopiées, jugés à la date de la FACTURE créditée, avant les
+        // réglages et la numérotation. Lecture sans verrou, dans la transaction.
+        // Taux suisses seuls (Story 81-1c, C-1c-14 : les documents de Kesh sont
+        // suisses).
+        super::vat_rates::ensure_rates_valid(
+            &mut *tx,
+            company_id,
+            kesh_core::accounting::juridiction::Juridiction::CH,
+            super::vat_rates::PorteeTaux::ALaDate(invoice.date),
+            crate::errors::VatRateBasis::InvoiceDate,
+            &super::vat_rates::rates_of_priced_lines(&invoice_lines),
+        )
+        .await?;
 
         // (3) Config company (lazy create + lock).
         //
@@ -753,6 +783,7 @@ pub async fn create_credit_note(
                 },
                 project_id: None,
                 foreign: None,
+                vat: None,
             });
         }
         let journal: Journal = settings.default_sales_journal;

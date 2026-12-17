@@ -19,5 +19,6 @@ pub mod invoice_format;
 pub mod lettering;
 pub mod listing;
 pub mod payment_text;
+pub mod serde_option;
 pub mod text;
 pub mod types;

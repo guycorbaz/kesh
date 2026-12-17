@@ -251,8 +251,10 @@
 	/**
 	 * Story 53-6a (#1674, D4), corrigée par la 63-1 — la contre-passation d'une **écriture propre**
 	 * (`kind === 'entry'` : éclatement, règle, rapprochement manuel, écriture saisie au journal)
-	 * ne change la TVA de sa période que si l'écriture porte le compte d'impôt préalable : le
-	 * rapport lit ce compte au grand livre (`vat_report.rs`, `recoverable_balance`). Un règlement
+	 * ne change la TVA de sa période que si l'écriture porte des lignes codées de TVA : le décompte lit les
+	 * lignes codées du grand livre (Epic 83 ; l'ancien calcul par taux, depuis les factures, est retiré
+	 * par la Story 83-6) — et, depuis la Story 82-5b, une règle codée écrit une ligne de TVA due ou une
+	 * base codée, et plus seulement le compte d'impôt préalable (C-82-5-44). Un règlement
 	 * client, un paiement fournisseur ou un règlement groupé ne portent aucune ligne de TVA : leurs
 	 * seuls effets sont les soldes de la période (contrepartie, débiteurs ou créanciers) — aucune
 	 * phrase de TVA n'est montrée. Jamais pour un retrait seul (aucune écriture inverse).
@@ -261,7 +263,7 @@
 		view && !view.unlinkOnly && (view.kind === 'entry' || view.kind == null)
 			? i18nMsg(
 					'reconciliation-cancel-confirm-vat',
-					"Si cette écriture porte le compte d'impôt préalable, la TVA de sa période change : si cette période a déjà été déclarée, faites d'abord verrouiller la période — l'annulation sera alors refusée, ce qui protège la déclaration.",
+					"Si cette écriture porte des lignes codées de TVA, le décompte de sa période change : si cette période a déjà été déclarée, faites d'abord verrouiller la période — l'annulation sera alors refusée, ce qui protège la déclaration.",
 				)
 			: null,
 	);

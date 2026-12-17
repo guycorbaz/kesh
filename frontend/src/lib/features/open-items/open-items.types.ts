@@ -115,7 +115,9 @@ export interface ProposalsResponse {
 export type ManualDissolutionBlocker =
 	| 'LETTERING_IS_DOCUMENT'
 	| 'LETTERING_LINE_OWNED_BY_DOCUMENT'
-	| 'LETTERING_ALL_LINES_IN_CLOSED_PERIODS';
+	| 'LETTERING_ALL_LINES_IN_CLOSED_PERIODS'
+	// Story 88-1b (AC-7) — une écriture du groupe est gelée complètement.
+	| 'ACCOUNT_FROZEN';
 
 /** Une ligne d'un groupe lu en détail (`LetteringDetailLineResponse`). */
 export interface LetteringDetailLine {

@@ -291,6 +291,9 @@ fn validate(entry: &NewJournalEntry) -> Result<(), CoreError> {
                 credit: Money::new(l.credit),
                 project_id: l.project_id,
                 foreign: l.foreign.clone(),
+                // Recopie (tva1-4a, AC-3) : `None` en pratique, une conversion ne
+                // portant aucun code (AC-6) ; opaque pour `validate`.
+                vat: l.vat.clone(),
             })
             .collect(),
     };
@@ -714,6 +717,7 @@ pub async fn create_provider_conversion_in_tx(
         credit: if debit { Decimal::ZERO } else { leg.chf },
         project_id: None,
         foreign: leg.foreign.clone(),
+        vat: None,
     };
     let entry = |date: NaiveDate, lines: Vec<NewJournalEntryLine>| NewJournalEntry {
         company_id,
@@ -985,6 +989,7 @@ async fn complete_entry(
         project_id: None,
         // Ligne de différence de change : toujours en CHF.
         foreign: None,
+        vat: None,
     });
     Ok(())
 }

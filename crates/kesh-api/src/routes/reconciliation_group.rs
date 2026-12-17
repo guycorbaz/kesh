@@ -40,11 +40,11 @@ use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 
 use super::reconciliation::{
-    AcceptedProposal, FailedProposal, SettlementDirection, bank_account_of_transaction,
-    classify_db_error_to_failed_proposal, counterparty_is_bank_ledger_failed_proposal,
-    fx_failed_proposal, later_fiscal_year_closed_failed_proposal, link_preflight,
-    non_postable_failed_proposal, payment_before_invoice_details, period_locked_failed_proposal,
-    refuse_wrong_direction,
+    AcceptedProposal, FailedProposal, SettlementDirection, account_frozen_failed_proposal,
+    bank_account_of_transaction, classify_db_error_to_failed_proposal,
+    counterparty_is_bank_ledger_failed_proposal, fx_failed_proposal,
+    later_fiscal_year_closed_failed_proposal, link_preflight, non_postable_failed_proposal,
+    payment_before_invoice_details, period_locked_failed_proposal, refuse_wrong_direction,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -167,6 +167,7 @@ fn accepted_group(bank_transaction_id: i64, done: GroupedSettlement) -> Accepted
                 })
                 .collect(),
         }),
+        warnings: Vec::new(),
     }
 }
 
@@ -505,6 +506,22 @@ pub(super) fn group_refusal_to_failed_proposal(
         GroupRefusal::FiscalYearInvalid { value_date } => fail(
             "FISCAL_YEAR_INVALID",
             Some(serde_json::json!({ "valueDate": value_date })),
+        ),
+        // Story 88-1b (AC-9) — un compte gelé : le constructeur des voies
+        // unitaires, mêmes `details` que la réponse HTTP.
+        GroupRefusal::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        } => account_frozen_failed_proposal(
+            bank_transaction_id,
+            account_id,
+            &account_number,
+            level,
+            frozen_through,
+            attempted,
         ),
     }
 }
@@ -1036,7 +1053,7 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    const RANGS: usize = 27;
+    const RANGS: usize = 28;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1074,6 +1091,8 @@ mod tests {
             GroupRefusal::FiscalYearInvalid { .. } => 24,
             GroupRefusal::DifferenceAccountInForeignCurrency { .. } => 25,
             GroupRefusal::DunningFeeAccountNotConfigured { .. } => 26,
+            // Story 88-1b (AC-9) ; 27 à la reprise de `main` (Story 67-1a prend 26).
+            GroupRefusal::AccountFrozen { .. } => 27,
         }
     }
 
@@ -1331,6 +1350,24 @@ mod tests {
                 },
                 "FISCAL_YEAR_INVALID",
                 Some(json!({ "valueDate": "2026-11-05" })),
+            ),
+            // Story 88-1b (AC-9) — le compte gelé, `details` de la réponse HTTP.
+            (
+                GroupRefusal::AccountFrozen {
+                    account_id: 5,
+                    account_number: "1020".into(),
+                    level: kesh_core::accounting::freezes::FreezeLevel::Full,
+                    frozen_through: date(10),
+                    attempted: date(5),
+                },
+                "ACCOUNT_FROZEN",
+                Some(json!({
+                    "accountId": 5,
+                    "accountNumber": "1020",
+                    "level": "full",
+                    "frozenThrough": "2026-11-10",
+                    "attempted": "2026-11-05",
+                })),
             ),
         ];
         let mut couvertes = std::collections::BTreeSet::new();
