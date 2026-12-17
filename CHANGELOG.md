@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.27.0] — Non publié
+## [0.27.0] — 2026-12-18
 
 **La TVA suisse tirée du grand livre, de la saisie au paiement ; un fichier de paiement conforme au schéma de la banque ; des écrans qui disent quand une liste n'a pas pu se charger.** Les écritures portent désormais un code TVA ; Kesh établit le décompte de l'AFC selon la méthode effective (contre-prestations convenues) depuis ces lignes codées, en contrôle la concordance avec les comptes de TVA, produit le fichier XML à importer au portail de l'AFC, puis garde le décompte déposé, le comptabilise et en suit le paiement. S'y ajoutent le gel de compte, la session « rester connecté », le seuil réglable de l'écart d'un règlement, l'impression du plan comptable et les PDF sur plusieurs pages. Restent à venir : les factures, avoirs et factures fournisseur codés dès leur saisie (d'ici là, leurs écritures se recodent), les méthodes des taux de la dette fiscale nette et des taux forfaitaires, et le décompte selon les contre-prestations reçues.
 
