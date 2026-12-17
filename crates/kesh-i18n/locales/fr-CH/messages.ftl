@@ -2971,6 +2971,7 @@ error-unexpected = Erreur inattendue.
 error-network = Impossible de contacter le serveur. Vérifiez votre connexion.
 error-timeout = Le serveur ne répond pas. Réessayez ultérieurement.
 error-server-status = Erreur serveur ({ $status })
+error-unprocessable = Une valeur saisie est refusée, par exemple une date hors des limites (du 01.01.1000 au 31.12.9999). Vérifiez les champs du formulaire.
 invoice-send-email-button = Envoyer par e-mail
 invoice-resend-email-button = Renvoyer par e-mail
 invoice-send-email-smtp-tooltip = L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.

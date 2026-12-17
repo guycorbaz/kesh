@@ -510,3 +510,56 @@ describe('comptes analytiques — boutons inactifs pendant l’envoi et la relec
 		expect((r.getByTestId('project-new') as HTMLButtonElement).disabled).toBe(false);
 	});
 });
+
+// ---------------------------------------------------------------------------
+// Story 106-6 (#950) — les dates refusent d'emblée une année hors de 1000 à 9999 ; un 422 se lit.
+// ---------------------------------------------------------------------------
+
+describe('comptes analytiques — champs de date (Story 106-6, #950)', () => {
+	it.each(['project-start-date', 'project-end-date'])(
+		'AC6/AC9 — %s : min 1000-01-01, max 9999-12-31, facultatif',
+		async (testid) => {
+			const r = await openEdit([ROOT]);
+			const champ = await r.findByTestId(testid);
+			expect(champ.tagName).toBe('INPUT');
+			expect(champ.getAttribute('type')).toBe('date');
+			expect(champ.getAttribute('min')).toBe('1000-01-01');
+			expect(champ.getAttribute('max')).toBe('9999-12-31');
+			expect(champ.hasAttribute('required')).toBe(false);
+		},
+	);
+
+	it('AC6 — un 422 rejeté est affiché tel quel dans project-form-error (non-régression)', async () => {
+		const texte = 'Une valeur saisie est refusée (test)';
+		const r = await openEdit([ROOT]);
+		updateMock.mockRejectedValueOnce({ code: 'UNKNOWN_ERROR', status: 422, message: texte });
+		await save(r);
+		const err = await r.findByTestId('project-form-error');
+		expect(err.textContent).toContain(texte);
+		expect(err.textContent).not.toContain('Erreur serveur (422)');
+	});
+
+	// Revue P1 (M-1) : le navigateur retient l'envoi d'une année hors bornes (vrai clic sur le bouton
+	// d'envoi). Le test rougit si le <form> reçoit `novalidate`. Sonde positive d'abord.
+	it.each(['project-start-date', 'project-end-date'])(
+		'M-1 — %s : une année 0026 est retenue par le navigateur, aucun envoi',
+		async (testid) => {
+			const r = await openEdit([ROOT]);
+			const champ = (await r.findByTestId(testid)) as HTMLInputElement;
+			updateMock.mockResolvedValue(undefined);
+			listMock.mockResolvedValue([ROOT]);
+			const envoyer = () => (r.getByTestId('project-submit') as HTMLButtonElement).click();
+
+			await fireEvent.input(champ, { target: { value: '0026-01-01' } });
+			expect(champ.validity.rangeUnderflow).toBe(true);
+			envoyer();
+			await new Promise((res) => setTimeout(res, 20));
+			expect(updateMock).not.toHaveBeenCalled();
+
+			// Sonde positive : une année valide part, le même clic.
+			await fireEvent.input(champ, { target: { value: '2026-06-30' } });
+			envoyer();
+			await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+		},
+	);
+});

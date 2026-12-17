@@ -1502,7 +1502,10 @@ const ATTENDU = {
 	// Fusion de la 106-5 dans l'Epic 106 (2026-12-16), qui porte la 106-4 (+2, 4327 → 4329) : 4327 + 2 + 7 = **4336**.
 	// Story 106-1 (#2049) : + 13 (le bandeau des numéros de client à corriger : 3 ; sa page de liste : 10), recomptés par la garde : 4327 + 13 = **4340**.
 	// Fusion de la 106-1 dans l'Epic 106 (2026-12-16), qui porte les 106-4 et 106-5 : 4336 + 13 = **4349**.
-	sitesTotal: 4349,
+	// Story 106-6 (#950) : **4336 → 4337** (+1 : `statusMessage` d'`api-client.ts` porte deux appels littéraux,
+	// `error-unprocessable` et `error-server-status`, au lieu d'un), relevé par la garde (`expected 4337 to be 4336`).
+	// Fusion de la 106-6 dans l'Epic 106 (2026-12-17), qui porte les 106-1, 106-2, 106-4 et 106-5 : 4349 + 1 = **4350**, à confirmer par la garde.
+	sitesTotal: 4350,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
