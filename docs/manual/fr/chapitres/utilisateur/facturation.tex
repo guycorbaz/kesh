@@ -129,7 +129,7 @@ Une facture compte trois sortes de lignes. La \textbf{ligne libre} et la ligne \
     \item Le type d'une ligne ne change plus. Supprimez-la et ajoutez-en une autre. % R023
     \item Un commentaire vide bloque l'enregistrement~; le message nomme la ligne. % R024
     \item Une description compte 1000 caractères au plus, commentaire compris. % R025
-    \item Un commentaire s'imprime sur autant de lignes que son texte en demande. % R026
+    \item Un commentaire s'imprime sur autant de lignes que son texte en demande (\S\ref{sec:facture-plusieurs-pages}). % R026
     \item Une facture de commentaires seuls s'enregistre en brouillon, mais ne se valide pas~: son total est nul. % R027
     \item La quantité d'une ligne chiffrée est strictement positive. % R028
 \end{itemize}
@@ -212,11 +212,11 @@ Choisissez le compte dans la colonne \emph{Compte de produit}. Videz le champ po
 \end{itemize}
 
 %%── 7 ──
-\subsection{Une facture sur plusieurs pages}
+\subsection{Une facture sur plusieurs pages}\label{sec:facture-plusieurs-pages}
 
 \keshconcept
 
-Le PDF d'une facture a autant de pages qu'il en faut. Quand une page est pleine, les lignes continuent sur la suivante. Les totaux suivent la dernière ligne. La section de paiement est en bas de la dernière page. Une facture qui tient sur une page garde sa mise en page.
+Le PDF d'une facture a autant de pages qu'il en faut. Quand une page est pleine, les lignes continuent sur la suivante. Les totaux suivent la dernière ligne. La section de paiement est en bas de la dernière page. Une facture dont les lignes imprimées tiennent sur une page se présente sur une seule page.
 
 \keshmiseenoeuvre
 Rien à faire~: Kesh répartit les lignes quand il produit le PDF. Imprimez-le en recto seul.
@@ -224,23 +224,23 @@ Rien à faire~: Kesh répartit les lignes quand il produit le PDF. Imprimez-le e
 \keshregles
 
 \begin{itemize}
-    \item Une ligne ne se coupe jamais entre deux pages. Un commentaire qui ne tient plus au pied d'une page passe entier à la suivante. % R053
+    \item Une ligne ne se coupe jamais entre deux pages. Un commentaire ou une désignation qui ne tient plus au pied d'une page passe entier à la suivante. % R053
     \item Les pages suivantes répètent un en-tête court~: émetteur, titre, numéro de la facture et destinataire, puis les en-têtes de colonnes. % R054
     \item Dès deux pages, chaque page porte «~Page n / N~» en haut à droite. Une facture d'une page n'en porte pas. % R1562
     \item Au pied de chaque page suivie d'une page de lignes, «~À reporter~» donne la somme de la colonne \emph{Total} des lignes déjà imprimées, sans TVA, même à 0.00. La page suivante la reprend en tête, sous «~Report~». Le libellé est dans la colonne du prix unitaire, la somme dans la colonne \emph{Total}. % R1563
     \item Une page qui ne porte que les totaux, ou que la section de paiement, ne reçoit pas de report. % R1564
     \item Le récapitulatif de TVA, l'arrondi, le total et, pour un rappel, son bloc sont sur la dernière page des lignes. S'ils n'y tiennent pas, ils passent sur une page de plus. % R1212
     \item L'arrondi seul fait paraître le récapitulatif (sous-total et ligne «~Arrondi~»), même sans TVA. % R055
-    \item La section de paiement est en bas de la dernière page. Si la place y manque, elle occupe seule une page de plus, la dernière. Exemple~: une facture un peu plus longue qu'une page (au-delà de huit lignes sans TVA, de six avec un récapitulatif de deux lignes, et jusqu'à 26 lignes au plus, moins quand le récapitulatif est long) tient en une feuille pour ses lignes et ses totaux~; la section de paiement forme une seconde feuille. % R1213
+    \item La section de paiement est en bas de la dernière page. Si la place y manque, elle occupe seule une page de plus, la dernière. Exemple~: une facture un peu plus longue qu'une page (au-delà de huit lignes imprimées sans TVA, de six avec un récapitulatif de deux lignes, et jusqu'à 26 lignes imprimées au plus, moins quand le récapitulatif est long) tient en une feuille pour ses lignes et ses totaux~; la section de paiement forme une seconde feuille. % R1213
     \item Imprimez en recto seul~: la norme veut le verso de la section de paiement blanc. Kesh ne peut pas l'imposer. % R1214
-    \item Une ligne chiffrée occupe une ligne imprimée, un commentaire autant que son texte. % R056
-    \item Le seul refus~: une ligne plus haute qu'une page entière (une page en offre 44), par exemple un commentaire très long fait surtout de lignes vides. Kesh la refuse à la validation. Le message donne le numéro de la ligne et le début de son texte, ses lignes imprimées et celles d'une page, et vous invite à la raccourcir ou à répartir son texte sur plusieurs lignes de commentaire. % R057
+    \item Une ligne chiffrée occupe autant de lignes imprimées que sa désignation en demande (87~mm de large, coupée entre deux mots, un mot trop long se coupe où il tient)~; une désignation sans rien d'imprimable en occupe une. Quantité, prix, TVA et total se placent sur la première ligne imprimée. % R056
+    \item Le seul refus~: une ligne chiffrée ou un commentaire qui imprimerait 45 lignes ou plus (une page en offre 44). Cela n'arrive qu'à un texte fait de très nombreux sauts de ligne (par exemple un commentaire fait surtout de lignes vides) ou, pour une désignation, de mots très larges (capitales, «~@~») séparés par des espaces. Exemples~: «~x~», 43 sauts de ligne, «~x~» fait 44 lignes et tient~; «~x~», 44 sauts de ligne, «~x~» en fait 45 et se refuse. Kesh la refuse à la validation. Le message donne le numéro de la ligne et le début de son texte, ses lignes imprimées et celles d'une page, et vous invite à la raccourcir ou à répartir son texte sur plusieurs lignes de commentaire. % R057
     \item Refusée à la validation, la facture n'a ni numéro ni écriture, et reste un brouillon modifiable. % R058
     \item Le début de texte cité dans le message reprend la ligne telle qu'elle est imprimée~: les lettres que le PDF ne sait pas imprimer y sont remplacées (un titre «~Łódź~» s'y lit «~Lódz~»). % R1219
-    \item Au téléchargement d'une pièce déjà validée (facture, rappel, avoir), le même cas donne une phrase neutre~: une ligne du document est trop longue pour tenir sur une page, et le PDF ne peut pas être produit. % R1565
+    \item Quand Kesh rend de nouveau le PDF d'une pièce déjà validée (téléchargement ou envoi d'une facture non figée, rappel, avoir, regel d'un PDF perdu), le même cas donne une phrase neutre~: une ligne du document est trop longue pour tenir sur une page, et le PDF ne peut pas être produit. % R1565
     \item Une facture compte 200 lignes au plus, donc de l'ordre de 200 pages au plus. Une autre installation de Kesh ne lit que les 20 premières pages d'un PDF reçu dans sa boîte d'entrée, et le code QR est sur la dernière. % R1566
     \item Un rappel et un avoir suivent les mêmes règles. Un avoir n'a pas de section de paiement. % R1567
-    \item Une facture dont le PDF est déjà figé garde son PDF. Un PDF produit ensuite (regel, rappel, avoir) suit ces règles~; une pièce d'une page ne change pas. % R1568
+    \item Une facture dont le PDF est déjà figé garde son PDF (\S\ref{sec:pdf-fige}). % R1568
 \end{itemize}
 
 %%── 8 ──
@@ -571,9 +571,9 @@ Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de
 \begin{itemize}
     \item La police n'a pas 125 lettres du jeu admis (Č, ł, Ș\ldots). Au reçu et à la section de paiement, elles prennent leur lettre de base~: \emph{Čolić} s'imprime «~Colic~». Le code QR garde \emph{Čolić}. % R180 % R181
     \item Au corps d'une facture, d'un rappel ou d'un avoir, le nom et l'adresse des deux parties prennent aussi la lettre de base. % R182
-    \item Ailleurs au corps (libellés des lignes chiffrées, téléphone, e-mail, site), ces lettres disparaissent, sans remplacement. % R183
-    \item Un commentaire les imprime par leur lettre de base, et garde l'apostrophe typographique et le tiret cadratin. % R184
-    \item Les autres caractères absents de la police disparaissent d'un commentaire, sans avertissement~: signe moins «~−~», lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace. % R185
+    \item Ailleurs au corps (téléphone, e-mail, site), ces lettres disparaissent, sans remplacement. % R183
+    \item Un commentaire ou une désignation les imprime par leur lettre de base, et garde l'apostrophe typographique et le tiret cadratin. % R184
+    \item Les autres caractères absents de la police disparaissent d'un commentaire ou d'une désignation, sans avertissement~: signe moins «~−~», lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace~; plusieurs espaces s'impriment comme une, celles du début et de la fin disparaissent. % R185
     \item Dans les adresses du reçu et de la section de paiement, plusieurs espaces s'impriment comme une. Le code QR les garde. % R186
     \item Au nom et à l'adresse du corps, l'apostrophe typographique et le tiret cadratin s'impriment droits. % R187
     \item Limite connue~: aucun réglage ne rend à l'imprimé les lettres absentes de la police. % R188

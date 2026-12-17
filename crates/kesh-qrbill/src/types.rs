@@ -193,8 +193,9 @@ pub struct ReminderPdf {
 /// propre type de ligne vers celui-ci, par un `match` exhaustif.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinePdfKind {
-    /// Ligne chiffrée : description (au-delà de 45 caractères, réduite à 44 et « … »), quantité, prix
-    /// unitaire, taux de TVA et total, dans leurs colonnes.
+    /// Ligne chiffrée : description (entière, coupée à 87 mm sur plusieurs rangées si besoin),
+    /// quantité, prix unitaire, taux de TVA et total, dans leurs colonnes, sur la première
+    /// rangée.
     Priced,
     /// Commentaire : le texte seul, sur toute la largeur du tableau, coupé en lignes aux
     /// frontières de mots, sans rien tronquer ni aucune colonne chiffrée.
