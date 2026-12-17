@@ -488,12 +488,28 @@ async fn la_validation_refuse_un_brouillon_hors_date_sans_rien_ecrire(pool: MySq
     assert_eq!(etat(&pool, s.company_id, id).await, avant, "rien d'écrit");
 }
 
+/// Un commentaire de `rangees` lignes imprimées (« Début », lignes vides, « Fin »), aux
+/// valeurs neutres (`chk_invoice_lines_unpriced_neutral`).
+fn commentaire_haut(rangees: usize) -> NewInvoiceLine {
+    NewInvoiceLine {
+        revenue_account_id: None,
+        line_type: kesh_db::entities::LineType::Comment,
+        description: format!("Début{}Fin", "\n".repeat(rangees - 1)),
+        quantity: dec!(0),
+        unit_price: dec!(0),
+        vat_rate: dec!(0),
+    }
+}
+
 /// Ordre des refus : la capacité du PDF d'abord, puis, la capacité rétablie, le
-/// taux.
+/// taux. Depuis #1374 le PDF se rend sur plusieurs pages : le seul refus de capacité
+/// est une ligne plus haute qu'une page entière. La place d'une page est lue dans le
+/// refus même du code (`rowsAvailable`), non écrite en dur.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_capacite_du_pdf_precede_le_taux(pool: MySqlPool) {
     let (app, s, contact) = setup(&pool).await;
-    let lignes: Vec<_> = (0..12).map(|_| ligne(dec!(7.70))).collect();
+    // Sonde : une ligne bien plus haute qu'une page, pour lire la place d'une page dans le refus.
+    let lignes = vec![ligne(dec!(7.70)), commentaire_haut(200)];
     let id = brouillon_par_le_depot(&pool, &s, contact, d(2026, 4, 14), lignes).await;
     let (status, body) = app
         .post(&format!("/api/v1/invoices/{id}/validate"), json!({}))
@@ -503,29 +519,59 @@ async fn la_capacite_du_pdf_precede_le_taux(pool: MySqlPool) {
         body["error"]["code"], "INVOICE_LINES_DO_NOT_FIT_PDF",
         "{body}"
     );
+    let place = body["error"]["details"]["rowsAvailable"].as_u64().unwrap() as usize;
+    assert!(place > 0, "{body}");
 
+    // Une ligne d'une rangée au-delà de la place : refus de capacité, au taux hors date.
     let version: i32 = sqlx::query_scalar("SELECT version FROM invoices WHERE id = ?")
         .bind(id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    invoices::update(
-        &pool,
-        s.company_id,
-        id,
+    let mettre = |version: i32, lines: Vec<NewInvoiceLine>| {
+        let pool = pool.clone();
+        let (company_id, admin) = (s.company_id, s.admin_user_id);
+        async move {
+            invoices::update(
+                &pool,
+                company_id,
+                id,
+                version,
+                admin,
+                InvoiceUpdate {
+                    contact_id: contact,
+                    date: d(2026, 4, 14),
+                    due_date: None,
+                    payment_terms: None,
+                    project_id: None,
+                    lines,
+                },
+            )
+            .await
+            .unwrap()
+        }
+    };
+    mettre(
         version,
-        s.admin_user_id,
-        InvoiceUpdate {
-            contact_id: contact,
-            date: d(2026, 4, 14),
-            due_date: None,
-            payment_terms: None,
-            project_id: None,
-            lines: vec![ligne(dec!(7.70))],
-        },
+        vec![ligne(dec!(7.70)), commentaire_haut(place + 1)],
     )
-    .await
-    .unwrap();
+    .await;
+    let (status, body) = app
+        .post(&format!("/api/v1/invoices/{id}/validate"), json!({}))
+        .await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(
+        body["error"]["code"], "INVOICE_LINES_DO_NOT_FIT_PDF",
+        "{body}"
+    );
+
+    // La capacité rétablie (la ligne tient à la rangée près), le taux est refusé.
+    let version: i32 = sqlx::query_scalar("SELECT version FROM invoices WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    mettre(version, vec![ligne(dec!(7.70)), commentaire_haut(place)]).await;
     let (status, body) = app
         .post(&format!("/api/v1/invoices/{id}/validate"), json!({}))
         .await;
