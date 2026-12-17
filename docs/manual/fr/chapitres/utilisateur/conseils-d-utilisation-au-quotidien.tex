@@ -121,11 +121,11 @@ Quand Kesh confirme ou refuse un geste, il l'écrit dans un petit encadré en ba
 \end{itemize}
 
 %%── 5 ──
-\subsection{Quand une liste n'a pas pu être chargée}\label{sec:liste-non-chargee}
+\subsection{Quand une liste ou une page n'a pas pu être chargée}\label{sec:liste-non-chargee}
 
 \keshconcept
 
-Sur les écrans nommés ci-dessous, une liste qui ne se charge pas n'est pas confondue avec une liste vide.
+Sur les écrans nommés ci-dessous, une liste ou une page qui ne se charge pas n'est pas confondue avec une liste ou une page vide.
 
 \keshmiseenoeuvre
 
@@ -136,7 +136,7 @@ Sur les écrans nommés ci-dessous, une liste qui ne se charge pas n'est pas con
 \keshregles
 
 \begin{itemize}
-    \item Sur les listes des factures client et fournisseur, des contacts, des produits, des utilisateurs, des écritures, du plan comptable, de la création de groupes de comptes, des exercices comptables, de l'échéancier, des rappels, des avoirs, des lots de paiement et des documents à traiter, une liste qui n'a pas pu être chargée affiche un avis d'erreur à la place de la liste, avec le bouton \emph{Réessayer}, qui la relit avec les filtres et le tri en cours (au plan comptable, avec la case des archivés telle que vous l'aviez mise)~; là où la liste a des filtres, en changer la relit aussi et lève l'avis~; le message de liste vide (« Aucune facture. », « Aucun contact. »…) n'apparaît que pour une liste réellement vide. % R1720
+    \item Sur les listes des factures client et fournisseur, des contacts, des produits, des utilisateurs, des écritures, du plan comptable, de la création de groupes de comptes, des exercices comptables, de l'échéancier, des rappels, des avoirs, des lots de paiement et des documents à traiter, et sur les pages de la réconciliation, de l'import de relevés bancaires et des Paramètres, une lecture qui n'a pas abouti affiche un avis d'erreur à la place de la liste ou de la page, avec le bouton \emph{Réessayer}, qui la relit avec les filtres et le tri en cours (au plan comptable, avec la case des archivés telle que vous l'aviez mise)~; là où des filtres restent affichés sous l'avis, en changer relit la liste et lève l'avis (sauf une plage de dates inversée, qui n'est pas relue)~; à la réconciliation, l'avis remplace le choix du compte et les propositions~; à l'import de relevés, un avis remplace le formulaire d'envoi quand les comptes n'ont pas pu être lus, un autre remplace les imports précédents quand leur liste n'a pas pu l'être, chacun avec son \emph{Réessayer}, qui ne relit que sa propre lecture, le lien \emph{Saisir un relevé à la main} restant affiché pour qui y a droit~; aux Paramètres, l'avis remplace la page entière~; le message de vide (« Aucune facture. », « Aucun compte bancaire configuré. »…) n'apparaît que pour un vide réel. % R1720
 \end{itemize}
 
 \keshfintroisparties
