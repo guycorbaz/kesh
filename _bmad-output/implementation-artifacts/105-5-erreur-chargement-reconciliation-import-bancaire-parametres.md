@@ -1,6 +1,6 @@
 # Story 105-5 : La page de réconciliation, la page d'import bancaire et les Paramètres ne montrent plus une erreur de chargement comme « aucun compte » ou « aucune organisation » (#2125, #2128, #2126)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-16 (`bmad-create-story`, Sonnet 5.5), réécrite le même jour selon les décisions de Guy (Q1 : branche « société absente » retirée ; Q2 : variante B à l'import, deux avis locaux). Worktree `/home/gcorbaz/devel/kesh-e105`, branche d'epic `epic/105-deploiement-motifs-101` (tête `bba38c2ae` à la rédaction : le code de la 105-2 y est ; **ceux des 105-3 et 105-4 n'y sont pas encore**, leurs fiches sont `ready-for-dev`). Tout le code cité est lu à cette tête. Issues **#2125** (réconciliation), **#2128** (import bancaire), **#2126** (paramètres), toutes `bug`, P2. Sans migration, sans changement d'API : frontend, catalogues i18n, manuel.*
 
@@ -173,6 +173,7 @@ La page de réconciliation, la page d'import de relevés bancaires et les Param�
 - 2026-12-16 — Validation B2-P2 (Sonnet) : 0/0/1/4 ; corrections (Opus 5.5). M-1 : le renvoi de la réconciliation se place après le `\end{itemize}` de `reconciliation-bancaire.tex:88` (non après `:80`, qui introduit la liste), adjacent au hunk de l'Epic 102 à rejouer en T0. L1 : distances de recoupement recalculées (plus de `:131`) ; L2 : citations `.tex` exactes (`import-bancaire.tex:57`, `keshnote` `:10-12`, intro `:4-8`) ; L3 : `onMount` sans attente croisée des deux lectures, *Réessayer* en `() => loadImports()` ; L4 : « la saisie à la main restant proposée » devient « le lien *Saisir un relevé à la main* restant affiché pour qui y a droit » (phrase unique et Notes de version).
 - 2026-12-16 — Validation B2-P3 ciblée (Haiku) sur ddb3168a7 : 0/0/0/2. LOW-1 corrigé par l'orchestrateur (recoupement avec l'Epic 102 : « quelques lignes », pas de conflit de texte attendu), vérifié par grep ; LOW-2 écarté après lecture : l'item de l'import (geste 3) renvoie au § sans redire ce que l'avis remplace, seule la phrase unique (geste 1) le dit. **Validation terminée** : ancienne boucle P1 Opus 0/0/5/10, P2 Sonnet 0/0/1/8 ; boucle B2 ouverte par les décisions de Guy du 2026-12-16 : B2-P1 Opus 0/0/2/6, B2-P2 Sonnet 0/0/1/4, B2-P3 Haiku ciblée 0/0/0/2. Statut `ready-for-dev` ; le développement attend la fusion des 105-3 et 105-4 dans l'epic (T0).
 - 2026-12-17 — Revue de code P2 ciblée (Haiku) sur dbf572da8 : 0/0/0/1. LOW (ligne « M6 SURVIT » gardée dans `mutations.log` à côté de sa réfutation) : écarté, la ligne est l'historique de la première M6, déjà annotée, et la M6 réécrite est consignée tuée. **Revue terminée** : P1 Opus 0/0/1/5, P2 Haiku ciblée 0/0/0/1. L-4 de la P1 (intitulé de l'avis des comptes à l'import) ouvert en #2160 (P4, « Plus tard »). Gate complet sur le serveur d'exécution à suivre.
+- 2026-12-17 — Gate complet sur le serveur d'exécution (run `20261217-134127`, tête 9a137490b) : gate-ci 7786 passés, 0 échoué, 25 ignorés ; E2E complet 790 passés, 28 ignorés, 7 échecs, exactement les sept attendus de la KF-029 (`mode-expert:26`, `:41`, `onboarding-path-b:65`, `:92`, `onboarding:57`, `:77`, `:150`). Statut `done`.
 
 ## Dev Agent Record
 
