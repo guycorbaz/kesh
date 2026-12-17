@@ -197,6 +197,12 @@ impl Livres {
 }
 
 async fn poser_livres(pool: &MySqlPool) -> Livres {
+    poser_livres_au(pool, NaiveDate::from_ymd_opt(2026, 6, 1).unwrap()).await
+}
+
+/// [`poser_livres`] à la date donnée (Story 107-1, #1125 : les postes ouverts
+/// s'arrêtent au jour du test).
+async fn poser_livres_au(pool: &MySqlPool, date: NaiveDate) -> Livres {
     let s = societe(pool).await;
     let ecriture = journal_entries::create(
         pool,
@@ -204,7 +210,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         Acteur::utilisateur(s.admin_user_id),
         NewJournalEntry {
             company_id: s.company_id,
-            entry_date: NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+            entry_date: date,
             journal: Journal::Achats,
             description: "Écriture synthétique".into(),
             project_id: None,
@@ -237,7 +243,6 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     .await
     .expect("contact synthétique")
     .last_insert_id() as i64;
-    let date = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
     let brouillon_id = poser_facture(pool, &s, contact_id, date, date, dec!(100), false).await;
     let facture_reglee_id = poser_facture(pool, &s, contact_id, date, date, dec!(100), true).await;
     regler(pool, &s, facture_reglee_id, dec!(50.00), date).await;
@@ -1276,7 +1281,8 @@ async fn ac10_b_les_bornes_des_trois_listes(pool: MySqlPool) {
 /// de verrou sur les branches exercées. Renommé par la 32-4b (C-32-4b-13).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac11_a_les_services_lisent_en_lecture_seule(pool: MySqlPool) {
-    let livres = poser_livres(&pool).await;
+    // Story 107-1 (#1125) : les postes ouverts s'arrêtent au jour du test.
+    let livres = poser_livres_au(&pool, crate::common::jour::jours_avant(40)).await;
     let lecture = lecture_seule(&pool).await;
     let acces = api_societe(
         livres.s.company_id,

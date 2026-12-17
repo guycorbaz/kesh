@@ -881,13 +881,24 @@ async fn seed_business(pool: &MySqlPool, label: &str) -> Business {
 /// écritures en SQL brut, et son seul test passant par le moteur utilise deux
 /// taux non nuls. Ne pas la chercher toute faite.
 async fn validated_invoice(pool: &MySqlPool, biz: &Business) -> i64 {
+    validated_invoice_au(
+        pool,
+        biz,
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+    )
+    .await
+}
+
+/// [`validated_invoice`] à la date donnée (Story 107-1 : un test dont la borne de
+/// verrou suit le jour du test date ses pièces sur lui).
+async fn validated_invoice_au(pool: &MySqlPool, biz: &Business, date: chrono::NaiveDate) -> i64 {
     let invoice_id = invoices::create(
         pool,
         biz.ctx.user_id,
         NewInvoice {
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
-            date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            date,
             due_date: None,
             payment_terms: None,
             project_id: None,
@@ -1683,6 +1694,23 @@ struct LetteringPieces {
 }
 
 async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
+    lettering_pieces_au(
+        pool,
+        biz,
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 15).unwrap(),
+    )
+    .await
+}
+
+/// [`lettering_pieces`] à des dates données : la facture de vente à `vente`, tout
+/// le reste (règlement, achat, écriture manuelle) à `le` (Story 107-1).
+async fn lettering_pieces_au(
+    pool: &MySqlPool,
+    biz: &Business,
+    vente: chrono::NaiveDate,
+    le: chrono::NaiveDate,
+) -> LetteringPieces {
     use kesh_db::entities::{
         Journal, NewJournalEntry, NewJournalEntryLine, NewSupplierInvoice, NewSupplierInvoiceLine,
         SettlementChoice,
@@ -1695,9 +1723,8 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
     let caisse = biz.accounts["1000"];
     let receivable = biz.accounts["1100"];
     let payable = biz.accounts["2000"];
-    let le = chrono::NaiveDate::from_ymd_opt(2026, 3, 15).unwrap();
 
-    let invoice = validated_invoice(pool, biz).await;
+    let invoice = validated_invoice_au(pool, biz, vente).await;
     let due = invoice_settlements::amount_due(pool, invoice)
         .await
         .expect("reste dû");
@@ -1999,14 +2026,18 @@ async fn full_import_of_an_up_to_date_base_is_a_noop(pool: MySqlPool) {
 async fn full_import_letters_a_reopened_historical_piece(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     let biz = seed_business(&pool, "LD").await;
-    let p = lettering_pieces(&pool, &biz).await;
+    // Story 107-1 (#1125) : pièces et borne suivent le jour du test (la borne
+    // vient après le règlement et reste antérieure au jour).
+    let p = lettering_pieces_au(
+        &pool,
+        &biz,
+        crate::common::jour::jours_avant(40),
+        crate::common::jour::jours_avant(30),
+    )
+    .await;
     erase_marks(&pool).await;
-    let borne = chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
+    let borne = crate::common::jour::jours_avant(20);
     // Story 35-5a0 (D4, revue P2) : le jour que reçoivent `lock_books` / `unlock_books`.
-    assert!(
-        borne < crate::common::jour::aujourd_hui_test(),
-        "montage : borne passée"
-    );
     companies::lock_books(
         &pool,
         biz.ctx.user_id,
@@ -2273,13 +2304,10 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
     let _app = spawn_app(pool.clone()).await;
     let biz = seed_business(&pool, "Verrou").await;
 
-    // La borne tombe APRÈS la date de la facture (2026-03-01) et avant
+    // La borne tombe APRÈS la date de la facture (jour − 40) et avant
     // aujourd'hui — les deux conditions que `lock_books` impose.
-    let borne = chrono::NaiveDate::from_ymd_opt(2026, 6, 30).unwrap();
-    assert!(
-        borne < crate::common::jour::aujourd_hui_test(),
-        "le test suppose une borne passée ; il pourrira sinon en 2026"
-    );
+    // Story 107-1 (#1125) : la borne et la facture suivent le jour du test.
+    let borne = crate::common::jour::jours_avant(20);
     sqlx::query("UPDATE companies SET books_locked_through = ? WHERE id = ?")
         .bind(borne)
         .bind(biz.ctx.company_id)
@@ -2293,7 +2321,7 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
         NewInvoice {
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
-            date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            date: crate::common::jour::jours_avant(40),
             due_date: None,
             payment_terms: None,
             project_id: None,
