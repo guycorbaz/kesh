@@ -1,6 +1,6 @@
 # Story 105-4 : Les listes de l'échéancier, des rappels, des avoirs, des lots de paiement et des documents à traiter ne montrent plus une erreur de chargement comme une liste vide (#2117, #2118, #2129, #2130, #2131)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-16 (`bmad-create-story`, Sonnet 5.5). Worktree `/home/gcorbaz/devel/kesh-e105`, branche d'epic `epic/105-deploiement-motifs-101` (tête `1e0feb687` : les fiches 105-2 et 105-3 validées, **leur code n'y est pas encore**). Tout le code cité est lu à cette tête. Issues **#2117** (échéancier, P2), **#2118** (rappels, P2), **#2129** (avoirs, P3), **#2130** (lots de paiement, P3), **#2131** (documents à traiter, P3), toutes `bug`. Sans migration, sans changement d'API : frontend, catalogues i18n, manuel.*
 
@@ -204,6 +204,7 @@ Les listes de l'échéancier, des rappels, des avoirs, des lots de paiement et d
 - 2026-12-16 — **Validation B2-P4 ciblée (Sonnet), sur `bd6ce8c02` : 0/0/0/1.** LOW-1 (texte seul, recoupement avec R344 étendue) corrigé par l'orchestrateur : « comme pendant le chargement » retiré de l'item neuf des rappels, R344 le dit déjà ; vérifié par grep. **Boucle B2 terminée** (passe sans finding au-dessus de LOW). Tendance B2 : P1 Opus 0/1/3/7 → P2 Sonnet 0/0/0/11 → P3 Haiku (ciblée) 0/0/2/4 → P4 Sonnet (ciblée) 0/0/0/1. **Status : ready-for-dev.** À l'étape 0 du développement : partir de la branche d'epic qui contient la 106-4 et la 105-2 (recoupements écrits), recompter `sitesTotal` et `CLES_RELEVEES` depuis la source.
 
 - 2026-12-16 — Revue P1 (Opus) : 0/0/1/4. **M-1** vraie (résolution avec la 106-4 sous-spécifiée) : note `kesh-gate-logs/s105-4/integration-106-4.md` et section Dev Notes. **L-1** vraie (phrase unique du manuel) : forme fusionnée écrite à la note, point 7. **L-2** vraie (`routes/(app)/+page.svelte:101` et `:121` lisent échéancier et rappels à l'accueil) : la spec attend `networkidle` après la connexion. **L-3** vraie (`reminders-page-load-error.test.ts:195`) : titre corrigé. **L-4** vraie : T9 décoché, à jouer par l'orchestrateur. Aucun faux positif.
+- 2026-12-17 — Gate complet sur le serveur d'exécution, tête f8b7fda41 (run `20261217-020925`) : gate-ci vert ; E2E 781 passés, 26 ignorés, 8 échecs : les sept de la KF-029 et `invoices-paiement.spec.ts:118`, **prouvé étranger à la story** : rejoué `--repeat-each=15`, 15/15 sur la tête de la story, 14/15 sur la base de l'epic (3ae6fbf61, sans la story) ; course du test (la sonde attend une ligne déjà visible dans la liste précédente), tracée en #2159 (KF-075). Diagnostic : `kesh-gate-logs/s105-4/diag-invoices-paiement-118.md`. Story `done`.
 
 ## Dev Notes — intégration avec la 106-4 et la 105-3
 
