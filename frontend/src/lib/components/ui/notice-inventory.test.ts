@@ -31,6 +31,11 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/accounts/+page.svelte': 1,
 	'routes/(app)/accounts/groups/+page.svelte': 1,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
+	'routes/(app)/invoices/due-dates/+page.svelte': 1,
+	'routes/(app)/invoices/reminders/+page.svelte': 1,
+	'routes/(app)/credit-notes/+page.svelte': 1,
+	'routes/(app)/payment-batches/+page.svelte': 1,
+	'routes/(app)/supplier-invoices/import/+page.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {

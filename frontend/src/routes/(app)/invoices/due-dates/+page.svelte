@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import { Download } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
 	import * as Table from '$lib/components/ui/table';
@@ -13,6 +14,7 @@
 	import { page } from '$app/state';
 
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { filtreDeLAdresse, saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
 	import { authState } from '$lib/app/stores/auth.svelte';
@@ -84,7 +86,12 @@
 		overdueCount: 0,
 		overdueTotal: '0',
 	});
-	let loading = $state(false);
+	// 105-4 (#2117) : `loading` vaut vrai dès l'ouverture (l'écran ne dit jamais « Aucune facture » avant la
+	// première lecture) ; `summaryKnown` : les totaux ne s'affichent qu'une fois la liste lue (jamais des zéros
+	// d'ouverture ou d'échec) ; `loadError` : l'avis d'une lecture en échec, `''` sinon.
+	let loading = $state(true);
+	let loadError = $state('');
+	let summaryKnown = $state(false);
 
 	let search = $state('');
 	let effectiveSearch = $state('');
@@ -213,6 +220,7 @@
 	/** Vrai si la liste affichée est celle que le serveur vient de rendre. */
 	async function load(): Promise<boolean> {
 		const seq = ++loadSeq;
+		loadError = '';
 		loading = true;
 		try {
 			const res = await listDueDates({
@@ -229,6 +237,7 @@
 			items = res.items;
 			total = res.total;
 			summary = res.summary;
+			summaryKnown = true;
 			// Story 34-5 (revue P1, E1-5) : toute liste relue avec succès lève l'état
 			// bloquant, y compris le chargement d'un filtre qui a supplanté la relecture
 			// d'après un règlement — sans quoi l'avis dirait « n'a pas pu être relue » sur
@@ -238,18 +247,14 @@
 			return true;
 		} catch (err) {
 			if (seq !== loadSeq) return false;
-			if (isApiError(err)) notifyError(err.message);
+			// 105-4 (#2117, charte TA7) : toujours un texte, dans l'avis à la place de la liste ; plus de toast.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('due-dates-load-error', "L'échéancier n'a pas pu être chargé."),
+			);
 			items = [];
 			total = 0;
-			// Reset summary à zéro sur erreur — sinon stale KPIs visibles
-			// à côté d'une table vide (utilisateur croit que ses filtres
-			// ont produit ces chiffres).
-			summary = {
-				unpaidCount: 0,
-				unpaidTotal: '0',
-				overdueCount: 0,
-				overdueTotal: '0',
-			};
+			summaryKnown = false;
 			return false;
 		} finally {
 			// Le chargement le plus récent clôt aussi la relecture d'après un règlement
@@ -498,7 +503,11 @@
 {/if}
 
 <!-- Summary -->
-<div class="mb-4 rounded-md border border-border bg-surface-alt px-4 py-3 text-sm">
+{#if summaryKnown}
+<div
+	class="mb-4 rounded-md border border-border bg-surface-alt px-4 py-3 text-sm"
+	data-testid="due-dates-summary"
+>
 	<strong>{summary.unpaidCount}</strong>
 	{i18nMsg('due-dates-summary-unpaid', 'factures impayées')},
 	<strong>CHF {formatExactAmount(summary.unpaidTotal)}</strong>
@@ -511,6 +520,7 @@
 		</span>
 	{/if}
 </div>
+{/if}
 
 <!-- Filtres -->
 <div class="mb-4 flex flex-wrap items-end gap-3">
@@ -579,6 +589,21 @@
 
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<!-- 105-4 (#2117, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="due-dates-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="due-dates-retry"
+				onclick={() => void load()}
+			>
+				{i18nMsg('due-dates-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if items.length === 0}
 	<p class="text-sm text-text-muted">
 		{i18nMsg('due-dates-no-results', 'Aucune facture à afficher.')}

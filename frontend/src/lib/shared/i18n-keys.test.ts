@@ -1541,7 +1541,10 @@ const ATTENDU = {
 	// Story 105-3 (#2119, #2120, #2127, #2124) : **4429 → 4434**, relevé par la garde (`expected 4434 to be 4429`) —
 	// huit sites neufs (message et bouton des écritures, du plan, des groupes, des exercices), moins les trois appels
 	// `error-unexpected` retirés de `loadAccounts` (plan, groupes) et de `loadFiscalYears` (+8 −3 = +5).
-	sitesTotal: 4434,
+	// Story 105-4 (#2117, #2118, #2129, #2130, #2131) : **4429 → 4439**, relevé par la garde (`expected 4439 to be 4429`) —
+	// dix sites neufs (message et bouton de l'échéancier, des rappels, des avoirs, des lots de paiement, des documents à traiter).
+	// Fusion de la 105-4 dans l'Epic 105 (2026-12-17), qui porte la 105-3 : 4429 + 5 (105-3) + 10 (105-4) = **4444**, à confirmer par la garde.
+	sitesTotal: 4444,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

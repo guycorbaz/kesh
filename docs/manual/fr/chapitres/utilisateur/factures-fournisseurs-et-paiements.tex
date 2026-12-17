@@ -707,6 +707,8 @@ lot si son fichier n'a jamais été téléchargé, sinon la faire libérer par u
 la régler depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est
 alors la première qu'il faut choisir.
 
+Si la liste des lots n'a pas pu être chargée (\S\ref{sec:liste-non-chargee}), le bouton de création d'un lot disparaît aussi (comme pendant le chargement), car le formulaire s'appuie sur les mêmes lectures (factures à payer, comptes)~; \emph{Réessayer} relit les trois. % R1744
+
 \subsubsection{Le fichier téléchargé, et la facture qui ne part jamais deux fois}
 \label{sec:lot-telecharge}
 
@@ -980,6 +982,8 @@ Chaque ligne de la liste porte le nom du fichier, sa date d'import et un badge~:
           QR-facture exploitable » alors que sa section de paiement porte un QR se fait
           relire par le geste décrit plus bas (\emph{Faire relire le QR d'un document}).
 \end{itemize}
+
+Si la liste n'a pas pu être chargée (\S\ref{sec:liste-non-chargee}), \emph{Importer le dossier} reste actif~; un import réussi relit la liste et lève l'avis. Tant que la liste se relit après \emph{Réessayer}, \emph{Importer le dossier} est inactif~; de même, \emph{Réessayer} est inactif tant qu'un import tourne. % R1745
 
 Quatre gestes par document~:
 \begin{description}

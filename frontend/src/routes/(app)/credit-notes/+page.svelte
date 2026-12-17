@@ -2,7 +2,9 @@
 	import { onMount } from 'svelte';
 	import { openFromRow } from '$lib/shared/navigation/open-from-row';
 	import { Eye } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { IconLink } from '$lib/components/ui/icon-link';
+	import { Notice } from '$lib/components/ui/notice';
 	import { listCreditNotes } from '$lib/features/credit-notes/credit-notes.api';
 	import {
 		creditNoteStatusLabel,
@@ -10,23 +12,37 @@
 	} from '$lib/features/credit-notes/credit-note-helpers';
 	import type { CreditNoteListItemResponse } from '$lib/features/credit-notes/credit-notes.types';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
-	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
 	let items = $state<CreditNoteListItemResponse[]>([]);
 	let loading = $state(true);
-	let errorMsg = $state('');
+	let loadError = $state('');
 
-	onMount(async () => {
+	/**
+	 * 105-4 (#2129) : la lecture sort de l'`onMount` pour que *Réessayer* la rejoue. Pas de jeton de
+	 * séquence : les seuls déclencheurs sont le montage et *Réessayer*, que « Chargement… » remplace
+	 * aussitôt (le bouton disparaît) : aucune lecture ne peut en croiser une autre.
+	 */
+	async function load() {
+		loadError = '';
+		loading = true;
 		try {
 			const res = await listCreditNotes({ limit: 100 });
 			items = res.items;
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			// Toujours un texte, dans l'avis à la place de la liste (charte TA7).
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('credit-notes-load-error', "Les avoirs n'ont pas pu être chargés."),
+			);
+			items = [];
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	onMount(load);
 </script>
 
 <svelte:head>
@@ -37,8 +53,20 @@
 
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
-{:else if errorMsg}
-	<p class="text-sm text-destructive">{errorMsg}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="credit-notes-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="credit-notes-retry"
+				onclick={() => void load()}
+			>
+				{i18nMsg('credit-notes-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if items.length === 0}
 	<p class="text-sm text-text-muted">
 		{i18nMsg(
