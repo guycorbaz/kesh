@@ -204,7 +204,9 @@ settings-edit = Edit
 settings-edit-coming-soon = Editing coming soon
 settings-manage = Manage
 settings-no-bank = No bank account configured.
-settings-no-company = No organisation configured. Complete onboarding first.
+# Story 105-5 (#2126) — avis d'erreur de lecture des Paramètres.
+settings-company-load-error = The organisation settings could not be loaded.
+settings-company-retry = Retry
 
 # Chart of Accounts (Story 3.1)
 accounts-title = Chart of accounts
@@ -1626,6 +1628,11 @@ bank-import-errors-no-valid-lines-to-commit = No valid lines to import in the CS
 bank-import-labels-list-title = Previous imports
 bank-import-labels-import-success = Import successful.
 bank-import-labels-empty = No bank imports.
+# Story 105-5 (#2128) — avis d'erreur de lecture de la page d'import (comptes, imports précédents).
+bank-import-company-load-error = The bank accounts could not be loaded.
+bank-import-company-retry = Retry
+bank-import-list-load-error = The previous imports could not be loaded.
+bank-import-list-retry = Retry
 
 # Story 8-2 — bank-csv + bank-profile keys
 bank-import-csv-errors-no-profile-match = No bank profile matches this file.
@@ -1698,6 +1705,9 @@ reconciliation-labels-amount-due-of = remaining out of { $total }
 reconciliation-labels-success-suffix = operation(s) succeeded.
 reconciliation-labels-failed = Partial failures
 reconciliation-labels-rejected-hint = A rejected transaction leaves this list. It remains in the detail of its import (Import statements), where its rejection can be undone if your role allows it.
+# Story 105-5 (#2125) — avis d'erreur de lecture de la page de réconciliation.
+reconciliation-load-error = The bank accounts could not be loaded.
+reconciliation-retry = Retry
 # Story 29-3 (#527) — the priority of the candidates, stated above the list.
 reconciliation-labels-priority-hint = One proposal is shown per transaction: for a credit, the best-scored customer invoice, for a debit, the best-scored supplier invoice, if there is one, otherwise the matching reconciliation rule. A proposed invoice always comes before a rule.
 reconciliation-labels-supplier-invoice-badge = Supplier invoice
