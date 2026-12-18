@@ -8282,8 +8282,8 @@ mod period_lock_tests {
     /// Story 15-1a2-i (AC15 d) — une erreur de la synchronisation du lettrage
     /// est TOUJOURS per-proposal : défaut structurel → `INTERNAL_ERROR` sans
     /// détails, `LETTERING_CONCURRENT_CHANGE` compris (C-15-1a2-14 : il n'entre
-    /// pas dans `failed[]`) ; toute autre erreur → `DATABASE_ERROR` avec son
-    /// message.
+    /// pas dans `failed[]`) ; toute autre erreur → `DATABASE_ERROR`, au
+    /// `details.message` fixe, sans le texte de l'erreur (Story 108-1, #936).
     #[test]
     fn lettering_errors_map_to_failed_proposals() {
         let structurels = [
@@ -8318,13 +8318,11 @@ mod period_lock_tests {
             DbError::Sqlx(sqlx::Error::Protocol("panne".into())),
         );
         assert_eq!(f.error_code, "DATABASE_ERROR");
-        assert!(
-            f.details
-                .as_ref()
-                .and_then(|d| d["message"].as_str())
-                .is_some(),
-            "{:?}",
-            f.details
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
         );
     }
 }
@@ -8911,5 +8909,127 @@ mod fx_failed_proposal_tests {
         )
         .expect("refus FX");
         assert_eq!(sans.details, Some(serde_json::json!({})));
+    }
+}
+
+/// Story 108-1 (#936, AC1, AC6) — une panne de base d'une proposition ne
+/// recopie jamais son texte dans `failed[]` : `DATABASE_ERROR`, un
+/// `details.message` **fixe**, le détail au journal. Le texte attendu est
+/// écrit **en dur** ici, jamais relu de la constante de production (sinon les
+/// deux côtés sortiraient de la même source).
+#[cfg(test)]
+pub(crate) mod database_error_tests {
+    use super::*;
+
+    /// La chaîne témoin glissée dans chaque erreur interne.
+    pub(crate) const TEMOIN: &str = "secret-interne-xyz";
+
+    /// Les deux formes d'erreur interne d'AC1 : une erreur SQLx et une
+    /// contrainte violée, chacune portant le témoin.
+    pub(crate) fn erreurs_internes() -> Vec<DbError> {
+        vec![
+            DbError::Sqlx(sqlx::Error::Protocol(TEMOIN.into())),
+            DbError::UniqueConstraintViolation(format!("uq_bank_tx ({TEMOIN})")),
+        ]
+    }
+
+    /// AC1 : code `DATABASE_ERROR`, `details` égal au littéral fixe et à lui
+    /// seul, témoin absent du JSON sérialisé.
+    pub(crate) fn assert_panne_sans_fuite(f: &FailedProposal, bank_transaction_id: i64) {
+        assert_eq!(f.bank_transaction_id, bank_transaction_id);
+        assert_eq!(f.error_code, "DATABASE_ERROR");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
+        );
+        let json = serde_json::to_string(f).expect("sérialisable");
+        assert!(!json.contains(TEMOIN), "fuite : {json}");
+    }
+
+    #[test]
+    fn project_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = project_error_to_failed_proposal(7, Some(3), err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn classify_db_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = lettering_error_to_failed_proposal(7, err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+        for err in erreurs_internes() {
+            let f = classify_db_error_to_failed_proposal(7, err, "test : groupe");
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn claim_account_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = claim_account_failed_proposal(7, err, Some(2));
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn supplier_payment_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
+        let date = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+        for err in erreurs_internes() {
+            let f = supplier_payment_error_to_failed_proposal(7, 2, Some(3), date, err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    #[test]
+    fn counterparty_entry_refusal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = counterparty_entry_refusal(7, &err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    /// AC6 — les refus métier gardent leurs `details` contextuels.
+    #[test]
+    fn les_refus_metier_gardent_leurs_details() {
+        let f = project_error_to_failed_proposal(
+            7,
+            Some(3),
+            DbError::IllegalStateTransition("le projet analytique est archivé".into()),
+        );
+        assert_eq!(f.error_code, "PROJECT_ARCHIVED");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "projectId": 3,
+                "message": "le projet analytique est archivé"
+            })),
+        );
+        let f = project_error_to_failed_proposal(
+            7,
+            None,
+            DbError::AccountFrozen {
+                account_id: 11,
+                account_number: "1020".into(),
+                level: kesh_core::accounting::freezes::FreezeLevel::Full,
+                frozen_through: NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(),
+                attempted: NaiveDate::from_ymd_opt(2025, 6, 30).unwrap(),
+            },
+        );
+        assert_eq!(f.error_code, "ACCOUNT_FROZEN");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "accountId": 11,
+                "accountNumber": "1020",
+                "level": "full",
+                "frozenThrough": "2025-12-31",
+                "attempted": "2025-06-30",
+            })),
+        );
     }
 }

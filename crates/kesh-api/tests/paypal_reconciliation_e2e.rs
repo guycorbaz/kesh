@@ -2516,7 +2516,11 @@ async fn rattachement_sans_ecriture_declaree_refuse(pool: MySqlPool) {
         .await
         .unwrap();
     let b = serde_json::to_value(prepared.finish(outcome)).unwrap();
-    assert_eq!(b["failed"][0]["errorCode"], "DATABASE_ERROR", "{b}");
+    // Story 108-1 (#936, AC2) : `db_refusal` ne recopie pas le texte de
+    // l'erreur — ici l'invariant « écriture non verrouillée » — dans la
+    // réponse ; `details.message` est fixe.
+    common::panne_de_base::assert_panne_sans_fuite(&b.to_string(), "écriture non verrouillée", id);
+    assert_eq!(b["failed"].as_array().unwrap().len(), 1, "{b}");
     assert_eq!(ctx.etat(id).await, ("pending".into(), None));
 }
 

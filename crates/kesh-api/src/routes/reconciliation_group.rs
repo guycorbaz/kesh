@@ -1039,7 +1039,8 @@ mod tests {
     /// AC2, D2 (L3) — une erreur de base d'un groupe se classe comme dans
     /// l'unitaire : un refus de lettrage exclu par construction et un
     /// `Invariant` en `INTERNAL_ERROR` sans détail, une erreur SQL en
-    /// `DATABASE_ERROR` avec son message — jamais une `AppError`.
+    /// `DATABASE_ERROR` au `details.message` fixe, sans le texte de l'erreur
+    /// (Story 108-1, #936) — jamais une `AppError`.
     #[test]
     fn a_database_error_is_classified_like_the_unit_settlement() {
         let lettered = group_error_to_failed_proposal(
@@ -1054,7 +1055,16 @@ mod tests {
         assert_eq!(invariant.error_code, "INTERNAL_ERROR");
         let sql = group_error_to_failed_proposal(7, DbError::Sqlx(sqlx::Error::PoolTimedOut));
         assert_eq!(sql.error_code, "DATABASE_ERROR");
-        assert!(sql.details.unwrap()["message"].is_string());
+        assert_eq!(
+            sql.details,
+            Some(serde_json::json!({
+                "message": "erreur de base de données, détail au journal du serveur"
+            })),
+        );
+        for err in crate::routes::reconciliation::database_error_tests::erreurs_internes() {
+            let f = group_error_to_failed_proposal(7, err);
+            crate::routes::reconciliation::database_error_tests::assert_panne_sans_fuite(&f, 7);
+        }
     }
 
     /// D2 (mutation a) — la conclusion d'un geste groupé rend une `DbError`

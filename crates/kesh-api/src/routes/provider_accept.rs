@@ -2504,6 +2504,12 @@ mod tests {
         assert_eq!(sales[1].movements[1].amount, Decimal::new(-500, 2));
     }
 
+    /// ⚠️ Malgré son nom, ce test n'a **aucun cas 1213** : une
+    /// `MySqlDatabaseError` ne se construit pas hors de sqlx. L'interblocage
+    /// rendu en `Refusal::Abort` (jamais dans `failed[]`) est prouvé de bout en
+    /// bout par `interblocage_rejoue_*` (`paypal_reconciliation_e2e.rs`,
+    /// `stripe_reconciliation_e2e.rs`, `wise_reconciliation_e2e.rs`), qui
+    /// exigent `failed == []` et un rejeu (Story 108-1, AC4).
     #[test]
     fn un_interblocage_n_est_jamais_un_refus_par_proposition() {
         // Une erreur de base quelconque : `DATABASE_ERROR`.
@@ -2534,6 +2540,21 @@ mod tests {
                 );
             }
             Refusal::Abort(_) => panic!("pas un interblocage"),
+        }
+    }
+
+    /// Story 108-1 (#936, AC1) — `db_refusal` ne recopie pas le texte de
+    /// l'erreur de base dans `failed[]` : `details.message` fixe, témoin absent.
+    #[test]
+    fn db_refusal_ne_recopie_pas_l_erreur() {
+        use crate::routes::reconciliation::database_error_tests::{
+            assert_panne_sans_fuite, erreurs_internes,
+        };
+        for err in erreurs_internes() {
+            match db_refusal(7, err) {
+                Refusal::Failed(f) => assert_panne_sans_fuite(&f, 7),
+                Refusal::Abort(_) => panic!("pas un interblocage"),
+            }
         }
     }
 

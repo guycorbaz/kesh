@@ -660,3 +660,21 @@ pub(super) async fn accept_one_vat_liability(
         }),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::routes::reconciliation::database_error_tests::{
+        assert_panne_sans_fuite, erreurs_internes,
+    };
+
+    /// Story 108-1 (#936, AC1) — la panne de base du paiement d'une dette de
+    /// TVA ne recopie pas le texte de l'erreur dans `failed[]`.
+    #[test]
+    fn database_error_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = database_error(7, &err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+}
