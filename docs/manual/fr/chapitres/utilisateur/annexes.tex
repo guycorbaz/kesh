@@ -82,6 +82,16 @@ Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujou
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
 \paragraph{Version 0.27.1.}
+Le rôle \emph{Consultation} ne voit plus les boutons des gestes que Kesh lui refusait déjà. Cela vaut pour l'échéancier, le carnet d'adresses, le \emph{Catalogue}, les règles d'affectation, les comptes et les profils bancaires (\S\ref{sec:facturation}, \S\ref{sec:recherche-contacts}, \S\ref{sec:regles-affectation}, \S\ref{sec:comptes-bancaires}, \S\ref{sec:import-csv}). Une colonne \emph{Actions} devenue vide n'est plus affichée. Une liste de contacts ou de produits vide n'invite plus à cliquer un bouton absent.
+
+Le rôle \emph{Consultation} qui ouvre l'adresse d'une page qu'il ne peut pas utiliser est renvoyé à une liste, sans message. La saisie et la modification d'une facture fournisseur, et \emph{Documents à traiter}, renvoient à la liste des factures fournisseurs (\S\ref{sec:saisie-facture-fournisseur}, \S\ref{sec:import-factures}). La saisie d'un relevé à la main renvoie à la liste des imports, la création d'un profil bancaire à celle des profils (\S\ref{sec:releve-manuel}, \S\ref{sec:import-csv}). Les rappels renvoient à l'échéancier (\S\ref{sec:relances-user}).
+
+Avant cette version, la saisie ou la modification d'une facture fournisseur et les rappels affichaient un avis de refus. \emph{Documents à traiter} et la saisie d'un relevé menaient à l'accueil, et le formulaire d'un nouveau profil s'ouvrait.
+
+Archiver un compte bancaire qu'une autre personne vient de clore referme désormais le dialogue (\S\ref{sec:conflit-compte-bancaire}). Avant cette version, le même refus revenait à chaque essai.
+
+L'export CSV de l'échéancier suit désormais le tri affiché à l'écran (\S\ref{sec:echeancier}). Avant cette version, il était toujours trié par échéance.
+
 Le numéro long d'une facture, d'un avoir ou d'un rappel, et la référence de la facture d'origine, se coupent sur plusieurs lignes au lieu de déborder du bloc, voire de la feuille (\S\ref{sec:numerotation-factures}).
 
 \paragraph{Version 0.27.0.}
@@ -138,17 +148,6 @@ Avant cette version, un prix d'article ou un montant minimal tapé ainsi était 
 Relisez donc vos articles et votre montant minimal. Relisez aussi les factures qui ont repris un tel prix.
 Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
 L'assistant de démarrage contrôle le nom et l'adresse de la société comme la QR-facture. Avant cette version, un nom trop long ou un caractère refusé ne l'était qu'à la première QR-facture.
-
-\paragraph{Version 0.19.0.}
-Le plafond de l'écart admis pour un règlement de plusieurs factures se règle à la page \emph{Facturation} de l'administration.
-Kesh refuse de lier un compte bancaire à un compte tenu en devise (\S\ref{sec:releve-manuel}).
-
-\paragraph{Version 0.18.0.}
-L'assistant de démarrage affiche «~Configuration en cours…~», puis la page «~Configuration terminée~». Avant cette version, la page restait blanche à la fin.
-La mise en place n'est plus refusée quand vous avez ouvert le journal, les comptes bancaires, une facture ou les réglages de facturation avant de la terminer.
-Elle ne désigne plus comme compte débiteurs ou créanciers un compte lié à un compte bancaire.
-Les dates du journal d'audit filtrent des jours de Zurich, à l'écran comme à l'export. Avant cette version, elles filtraient des jours UTC~: une opération faite entre minuit et une heure du matin (deux en été) paraissait à la veille.
-Un solde du reste en escompte ou en perte qui corrige de la TVA refuse un compte de TVA due qui n'est plus un passif.
 
 \subsection{Raccourcis clavier}
 
