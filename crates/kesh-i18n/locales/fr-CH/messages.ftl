@@ -3274,7 +3274,6 @@ email-templates-level-label = Niveau
 
 # Story 21-6b — Page Rappels (envoi des rappels débiteurs)
 reminders-page-title = Rappels
-reminders-forbidden = Accès réservé aux comptables et administrateurs.
 reminders-empty = Aucune facture à rappeler.
 reminders-load-error = Les rappels n'ont pas pu être chargés.
 reminders-retry = Réessayer
@@ -3696,7 +3695,6 @@ supplier-invoices-err-invoice-date-plain = Saisissez la date de la facture.
 # `-target`) et `supplier-invoices-form-close` sont retirées avec lui ; celles qui servent encore
 # renaissent ici sous le préfixe du composant (`lint-i18n-ownership`).
 supplier-invoices-new-title = Nouvelle facture fournisseur
-supplier-invoices-new-forbidden = Votre rôle ne permet pas de saisir une facture fournisseur.
 supplier-invoices-new-load-error = La page n’a pas pu être chargée.
 supplier-invoices-back-to-list = Revenir aux factures fournisseurs
 supplier-invoices-back-to-documents = Revenir aux documents à traiter
