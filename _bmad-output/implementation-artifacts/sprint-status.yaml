@@ -1877,6 +1877,6 @@ development_status:
   108-4-consultation-renvoi-liste-cinq-pages: ready-for-dev  # #2115, #2116 (P3) ; ex-105-8 ; clés i18n retirées des quatre locales
   108-5-compte-bancaire-409-cloture-relecture: ready-for-dev  # #1820 (P3) ; ex-106-7 ; après la 108-3
   108-6-pdf-schema-numerotation-long: ready-for-dev  # 2026-12-18 validation terminée (P1-P3, P3 Opus 0/0/0/16) ; 2026-12-18 fiche rédigée (Sonnet 5.5), Q1-Q2 retenues (précédent 106-2), validation à suivre ; #293 (P3) ; ex-106-8 ; kesh-qrbill pdf.rs ; épreuve avant/après
-  108-7-export-csv-echeancier-tri-affiche: drafted  # #1929 (P4, fonctionnalité) ; ex-105-9 ; après la 108-2 ; sort la première si l'échéance ne tient pas
+  108-7-export-csv-echeancier-tri-affiche: ready-for-dev  # #1929 (P4, fonctionnalité) ; ex-105-9 ; après la 108-2 ; sort la première si l'échéance ne tient pas
   108-8-solde-dette-epic: backlog  # ex-105-10 et 106-9 ; plafond : deux issues ; la dernière
   epic-108-retrospective: optional
