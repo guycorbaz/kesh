@@ -80,7 +80,8 @@ fn database_error_n_est_construit_que_par_le_constructeur() {
         .expect("une occurrence");
     assert_eq!(
         *fichier, FICHIER_DU_CONSTRUCTEUR,
-        "l'unique occurrence doit être celle du constructeur"
+        "l'unique occurrence doit être dans `reconciliation.rs`, le fichier du \
+         constructeur (la garde vérifie le fichier, non la fonction)"
     );
 }
 

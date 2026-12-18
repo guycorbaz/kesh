@@ -673,9 +673,11 @@ pub(crate) const DATABASE_ERROR_MESSAGE: &str =
 /// qui nomme le geste et l'étape), **jamais** à la réponse, dont
 /// `details.message` est [`DATABASE_ERROR_MESSAGE`]. La garde
 /// `tests/database_error_garde.rs` exige que le littéral du code n'apparaisse
-/// qu'ici. `#[track_caller]` : le journal nomme aussi le **site** de l'appel
-/// (fichier et ligne), qui désigne l'étape quand `context` ne nomme que le
-/// geste.
+/// qu'ici. `#[track_caller]` : le journal nomme aussi le **site** (fichier et
+/// ligne) de la ligne qui appelle ce constructeur, ou une fonction qui porte
+/// elle aussi `#[track_caller]`. Quand cette ligne est dans une fermeture ou
+/// dans un classement d'erreurs, `site` désigne cette ligne intérieure, non
+/// l'étape de l'appelant.
 #[track_caller]
 pub(super) fn database_error_failed_proposal(
     bank_transaction_id: i64,
@@ -1046,7 +1048,7 @@ pub(super) fn project_error_to_failed_proposal(
         ),
         _ => database_error_failed_proposal(
             bank_transaction_id,
-            "rapprochement : validation du projet analytique",
+            "rapprochement : création de l'écriture ou validation du projet analytique",
             &err,
         ),
     }
