@@ -2442,7 +2442,7 @@ async fn list_invoices_payment_filter_is_readable_by_consultation(pool: MySqlPoo
 // --- Story 108-7 (#1929) — l'export suit le tri affiché ----------------------
 
 /// Trois factures validées non payées, créées dans cet ordre (rang = identifiant
-/// croissant) : F1 Mike (échéance 10.05), F2 Zulu (10.06), F3 Alpha (10.04).
+/// croissant) : F1 Mike (échéance 10.07), F2 Zulu (10.08), F3 Alpha (10.06).
 /// Par échéance croissante : Alpha, Mike, Zulu ; par client décroissant : Zulu,
 /// Mike, Alpha ; par identifiant croissant : Mike, Zulu, Alpha ; par identifiant
 /// décroissant : Alpha, Zulu, Mike — quatre suites écrites en littéral.

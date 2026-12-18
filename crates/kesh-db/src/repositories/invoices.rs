@@ -3119,7 +3119,7 @@ pub async fn refreeze_pdf(
 /// Contrairement à [`list_by_company_paginated`], pas de LIMIT/OFFSET exposé :
 /// le handler passe `max_rows + 1` pour détecter le dépassement (> 10_000).
 /// Tri : celui de la requête (`sort_by`, `sort_direction`), comme la liste
-/// ([`push_order_by`]).
+/// (`push_order_by`).
 ///
 /// # Retour
 ///
