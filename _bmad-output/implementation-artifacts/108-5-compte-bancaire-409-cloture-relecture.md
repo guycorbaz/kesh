@@ -117,7 +117,7 @@ Aucune règle neuve ni aucun texte neuf : l'avis et la fermeture sont ceux de la
 
 ## Notes de version
 
-*Corrigé* : comptes bancaires — quand une autre personne vient de clore un compte, archiver ce compte relit désormais la liste et referme le dialogue sur « Le compte visé n'est plus affiché », au lieu de rejouer le même refus à chaque essai. Aucun effet sur les comptes ni les écritures ; sans migration.
+*Corrigé* : comptes bancaires — quand une autre personne vient de clore un compte, archiver ce compte relit désormais la liste et referme le dialogue sur « Le compte visé n'est plus affiché », au lieu de rejouer le même refus à chaque essai. Aucun effet sur les comptes ni les écritures ; sans migration. (#1820)
 
 ## Dev Agent Record
 
