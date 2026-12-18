@@ -154,7 +154,7 @@ describe('comptes bancaires — rôles (108-3, #2113)', () => {
 		expect(nombre('create-bank-account-button')).toBe(0);
 		for (const id of [1, 2, 3, 4]) {
 			for (const t of ['reopen', 'link-button', 'edit-button', 'opening-balance-button', 'archive-button'])
-				expect(nombre(`${t}${t === 'reopen' ? '-' : '-'}${id}`), `${t} ${id}`).toBe(0);
+				expect(nombre(`${t}-${id}`), `${t} ${id}`).toBe(0);
 			expect(nombre(`close-${id}`), `close ${id}`).toBe(0);
 			expect(nombre(`close-primary-hint-${id}`), `hint ${id}`).toBe(0);
 		}

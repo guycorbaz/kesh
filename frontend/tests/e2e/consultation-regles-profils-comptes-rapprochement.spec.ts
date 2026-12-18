@@ -127,7 +127,7 @@ test.describe('Règles, profils, comptes bancaires, rapprochement selon le rôle
 
 		// Réconciliation : le serveur refuse la lecture (Q1) ; aucun geste n'apparaît.
 		await page.goto('/reconciliation');
-		// Un seul compte : il est choisi d'office.
+		// Le premier compte est choisi d'office.
 		await expect(page.getByTestId('bank-account-select')).toBeVisible();
 		await expect(page.getByTestId('reconciliation-error')).toBeVisible();
 		await expect(page.getByTestId('reconciliation-accept-btn')).toHaveCount(0);

@@ -3768,7 +3768,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 			});
 		}
 
-		it('Consultation : lignes, marque et montant de l’écart, « plus anciennes » lisibles ; aucun geste (M11, M12, M13)', async () => {
+		it('Consultation : lignes, marque et montant de l’écart lisibles ; aucun geste (M11, M12, M13)', async () => {
 			passerA('Consultation');
 			const view = await monter([ligne(1, '99.97'), ligne(2, '100.00')]);
 			// sondes positives : la liste est rendue, l'écart est lisible
@@ -3781,6 +3781,18 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 			expect(view.getByTestId('reconciliation-rejected-hint')).toBeTruthy();
 			for (const t of [...TOUS, 'proposal-gap-modify'])
 				expect(view.queryAllByTestId(t).length, t).toBe(0);
+		});
+
+		it('Consultation : « Afficher aussi les plus anciennes » reste visible quand des transactions sont cachées (mutation : bouton caché au Consultation)', async () => {
+			passerA('Consultation');
+			mockApi.getProposals.mockResolvedValue({
+				proposals: [makeProposalWithCandidate(1, 101, 1.0), ...lignes(99, 2)],
+				hasMore: true,
+			} satisfies GetProposalsResponse);
+			const view = render(ReconciliationProposals, { bankAccountId: 17 });
+			expect((await view.findAllByTestId('reconciliation-row')).length).toBe(100);
+			expect(view.queryAllByTestId('reconciliation-show-older-btn')).toHaveLength(1);
+			expect(view.queryAllByTestId('reconciliation-accept-btn')).toHaveLength(0);
 		});
 
 		it('Consultation, ligne sans proposition : ni Écriture manuelle ni Éclater (M12)', async () => {
