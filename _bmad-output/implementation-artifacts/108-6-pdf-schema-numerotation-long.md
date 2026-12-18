@@ -1,6 +1,6 @@
 # Story 108.6 : un numéro de facture long ne déborde plus du bloc de métadonnées du PDF (#293)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche rédigée le 2026-12-18 (Sonnet 5.5) avec `bmad-create-story`, sur `epic/108-corrections-0271`, partie de `origin/main` `7bbe9e61a` (Release 0.27.0). Reprend la 106-8 : le kickoff d'origine (`epic-106-corrections-bugs.md:36`) citait `pdf.rs:405-430` ; la 106-2 (#1363, #1374) a réécrit le fichier, toutes les lignes ci-dessous sont relues dans ce worktree. -->
 
@@ -159,6 +159,14 @@ Vérifier aussi `R154` et `R205` contre le code (PDF des manuels **aplatis** ava
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+*(Dev Agent Record, 2026-12-18, Sonnet 5.5)*
+- **Étape 0** : `origin/epic/108-corrections-0271` déjà fusionnée (« Déjà à jour »). Lignes relues contre l'arbre : `build_meta_lines`, `dessiner_en_tete_court`, `couper_ligne_a`, `META_X`, `truncate_display` à leur place (numéros décalés seulement par les doc-comments ajoutés). Références capturées **avant** tout changement de `pdf.rs` (commit `17d8cc72a`, `tests/fixtures/avant-108-6/`, `sources.sha256`, relues par `comparer`) ; N3 = `F-123456789012345678901234-` (69,89 mm), N4 = N3 + `5` (71,66 mm).
+- **Fichiers** : `crates/kesh-qrbill/src/pdf.rs` (`META_LARGEUR`, `lignes_de_metadonnee`, `build_meta_lines`, `dessiner_en_tete_court`, doc-comments, tests unitaires), `crates/kesh-qrbill/tests/rendu_numero_long.rs` (neuf) et `fixtures/avant-108-6/`, `tests/rendu_avant_apres.rs` (AC1-bis ; T1 renommé `sept_pieces_chiffrees_…`, S7 et S9 sortis), `crates/kesh-api/tests/invoice_frozen_pdf_e2e.rs` + `tests/fixtures/avant-108-6/n5-de-ancien-rendu.pdf` (81 Ko, rendu de N5-de par l'ancien code), `docs/manual/fr/chapitres/utilisateur/facturation.tex` (une puce, `% 108-6 (#293)`) et `annexes.tex` (`\paragraph{Version 0.27.1.}`).
+- **Ce qui a tourné** : `cargo fmt --all -- --check` propre ; clippy `-p kesh-qrbill --all-targets -D warnings` vert ; `cargo nextest run -p kesh-qrbill` : 200 tests, 200 verts (5 ignorés) ; `cargo nextest run -p kesh-api -E 'binary(invoice_frozen_pdf_e2e) | binary(pdf_avant_apres_e2e)'` : 34 verts (dont `un_numero_long_fige_par_l_ancien_rendu_est_servi_tel_quel`). Gate complet, E2E complet, clippy du workspace : **non lancés** (orchestrateur).
+- **Mutations M1 à M10**, chacune jouée seule, restaurée par `git checkout` puis `touch`, toutes rouges ; journaux `kesh-gate-logs/e108/108-6/mutation-M<n>.log` : M1 `meta_largeur_vaut_70`, `n3_la_frontiere_reste_identique` ; M2 `une_ligne_qui_tient_est_rendue_telle_quelle`, `n2_espaces_doubles_restent_identiques` ; M3 `n4_…descendent_d_autant` (+ N5-de, N6, N7, N8, S9, unitaire) ; M4 et M8 `n8_en_tete_court_coupe_en_trois_lignes` ; M5 `n5_fr_reste_identique` (+ 9 autres) ; M6 `an_overlong_client_number_…` et `une_ligne_de_client_…` ; M7 `une_ligne_de_client_en_capitales_larges_reste_une_seule_entree` ; M9 `n4_…` (+ 7 autres) ; M10 `n2_espaces_doubles_restent_identiques`. Écart : M6 rougit aussi `une_ligne_de_client_…` (deux tests, fiche : un).
+- **AC6/AC9** : test HTTP ci-dessus (200 au premier rendu, fichier de l'ancien rendu servi octet pour octet à deux téléchargements, 410, regel 200 différent du fichier posé et au numéro coupé). L'envoi par courriel n'est pas testé : il passe par le même `get_or_freeze`, que la story ne touche pas. Fixture non figée par l'API de l'ancien code (PDF produit par `kesh-qrbill` à l'étape 0, pas par la route) : seul compte que les octets posés soient servis tels quels.
+- **Recette visuelle** : `kesh-gate-logs/e108/108-6/captures/` : PDF `avant/` et `apres/` (11 chacun), PNG 110 dpi `avant-` et `apres-` de N4, N5-de, N7 pire cas (page 1) et N8 (page 2). Pas de `avant-apres.html`. Vérifié à l'œil : N7 pire cas, dix lignes, dernière à 229,5 mm.
+- **Compilation** : `kesh-api` compilé avec `CARGO_BUILD_JOBS=2` après une mise à mort par oomd (pression mémoire de la session, pas du gate).
+- **Angles morts** inchangés (fiche) ; aucune issue ouverte ici (issue à proposer : numéro de client en capitales larges, nom de l'émetteur/destinataire).
 - 2026-12-18 : Q1 et Q2 retenues par l'orchestrateur (précédent de la 106-2) ; statut `drafted`, validation à suivre.
 - 2026-12-18 : validation terminée (orchestrateur) : P1 Opus 0/1/4/14, P2 Sonnet 0/0/2/15, P3 Opus 0/0/0/16 ; LOW de la P3 corrigés dans la fiche. Statut ready-for-dev.

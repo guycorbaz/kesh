@@ -1876,7 +1876,7 @@ development_status:
   108-3-consultation-regles-profils-comptes-rapprochement: ready-for-dev  # 2026-12-18 validation terminée (P1-P5, P5 ciblée Haiku 0/0/0/2 ; recyclage déclaré en P2-P3, D-orch-3) ; 2026-12-18 fiche rédigée (Sonnet 5.5), Q1 retenue (issue #2176), validation à suivre ; #2111, #2112, #2113, #2114 (P2) ; ex-105-7 ; avant la 108-5 (bank-accounts)
   108-4-consultation-renvoi-liste-cinq-pages: backlog  # #2115, #2116 (P3) ; ex-105-8 ; clés i18n retirées des quatre locales
   108-5-compte-bancaire-409-cloture-relecture: backlog  # #1820 (P3) ; ex-106-7 ; après la 108-3
-  108-6-pdf-schema-numerotation-long: ready-for-dev  # 2026-12-18 validation terminée (P1-P3, P3 Opus 0/0/0/16) ; 2026-12-18 fiche rédigée (Sonnet 5.5), Q1-Q2 retenues (précédent 106-2), validation à suivre ; #293 (P3) ; ex-106-8 ; kesh-qrbill pdf.rs ; épreuve avant/après
+  108-6-pdf-schema-numerotation-long: review  # 2026-12-18 développée (gates ciblés verts, M1-M10 rouges) ; 2026-12-18 validation terminée (P1-P3, P3 Opus 0/0/0/16) ; 2026-12-18 fiche rédigée (Sonnet 5.5), Q1-Q2 retenues (précédent 106-2), validation à suivre ; #293 (P3) ; ex-106-8 ; kesh-qrbill pdf.rs ; épreuve avant/après
   108-7-export-csv-echeancier-tri-affiche: backlog  # #1929 (P4, fonctionnalité) ; ex-105-9 ; après la 108-2 ; sort la première si l'échéance ne tient pas
   108-8-solde-dette-epic: backlog  # ex-105-10 et 106-9 ; plafond : deux issues ; la dernière
   epic-108-retrospective: optional
