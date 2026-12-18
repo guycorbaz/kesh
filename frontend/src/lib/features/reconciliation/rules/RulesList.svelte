@@ -18,9 +18,11 @@
 		accounts: AccountResponse[];
 		onEdit: (rule: ReconciliationRule) => void;
 		onRefresh: () => void;
+		/** #2111 : rôle Comptable+ ; sans lui, ni boutons ni colonne d'actions (le 403 du serveur fait foi). */
+		canWrite: boolean;
 	}
 
-	let { rules, accounts, onEdit, onRefresh }: Props = $props();
+	let { rules, accounts, onEdit, onRefresh, canWrite }: Props = $props();
 
 	let busyId = $state<number | null>(null);
 	let errorMsg = $state<string | null>(null);
@@ -159,7 +161,9 @@
 				<th class="py-2 pr-4 font-semibold"
 					>{i18nMsg('reconciliation-rules-labels-status', 'État')}</th
 				>
-				<th class="py-2"></th>
+				{#if canWrite}
+					<th class="py-2"></th>
+				{/if}
 			</tr>
 		</thead>
 		<tbody>
@@ -196,6 +200,7 @@
 							? i18nMsg('reconciliation-rules-labels-active', 'Active')
 							: i18nMsg('reconciliation-rules-labels-archived', 'Archivée')}
 					</td>
+					{#if canWrite}
 					<td class="py-2 space-x-1">
 						<button
 							type="button"
@@ -229,6 +234,7 @@
 							</button>
 						{/if}
 					</td>
+					{/if}
 				</tr>
 			{/each}
 		</tbody>

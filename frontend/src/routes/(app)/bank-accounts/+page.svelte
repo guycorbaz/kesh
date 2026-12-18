@@ -36,6 +36,7 @@
 	import { toast } from 'svelte-sonner';
 	import BankAccountJournalLinkForm from '$lib/features/bank-accounts/BankAccountJournalLinkForm.svelte';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	// Story 73-1a (#984) — la règle du conflit de version de la 34-6, importée telle quelle ;
 	// l'avis de bloc s'écrit ici (le composant ne s'emploie qu'en mode `field`).
@@ -99,6 +100,11 @@
 		openingAmountPreview,
 		type OpeningAmountKind,
 	} from '$lib/features/bank-accounts/format';
+
+	// #2113 : ces mutations sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
 
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
@@ -1603,9 +1609,11 @@
 				? i18nMsg('bank-accounts-actions-hide-closed', 'Masquer les comptes clos')
 				: i18nMsg('bank-accounts-actions-show-closed', 'Afficher les comptes clos')}
 		</Button>
-		<Button onclick={openCreate} data-testid="create-bank-account-button" disabled={mode.kind === 'create'}>
-			{i18nMsg('bank-accounts-actions-create', 'Nouveau compte bancaire')}
-		</Button>
+		{#if canWrite}
+			<Button onclick={openCreate} data-testid="create-bank-account-button" disabled={mode.kind === 'create'}>
+				{i18nMsg('bank-accounts-actions-create', 'Nouveau compte bancaire')}
+			</Button>
+		{/if}
 	</div>
 </div>
 
@@ -1794,7 +1802,9 @@
 						<th class="py-2 pr-4 font-semibold">{i18nMsg('bank-accounts-labels-iban', 'IBAN')}</th>
 						<th class="py-2 pr-4 font-semibold text-right">{i18nMsg('bank-accounts-labels-balance', 'Solde comptable')}</th>
 						<th class="py-2 pr-4 font-semibold">{i18nMsg('bank-accounts-labels-journal-account-id', 'Compte comptable lié')}</th>
-						<th class="py-2"></th>
+						{#if canWrite}
+							<th class="py-2"></th>
+						{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -1844,6 +1854,7 @@
 									{accountLabel(ba.journalAccountId)}
 								{/if}
 							</td>
+							{#if canWrite}
 							<td class="py-2 whitespace-nowrap">
 								{#if !ba.archived && mode.kind === 'none' && ba.closedOn !== null}
 									<!-- Story 28-4b — un compte clos n'offre qu'une action : le rouvrir. -->
@@ -1917,6 +1928,7 @@
 									{/if}
 								{/if}
 							</td>
+							{/if}
 						</tr>
 						<!-- Form journal_account_id inline (legacy 8-5a-zero) -->
 						{#if mode.kind === 'edit-journal' && mode.id === ba.id}
