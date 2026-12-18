@@ -132,6 +132,12 @@ async function openEdit(r: Rendered, id = 5) {
 	await r.findByTestId('edit-bank-account-form');
 }
 
+// L'envoi est fini quand les bascules « archivés » et « clos » se réactivent (Story 96-4 : elles
+// restent inactives pendant l'envoi, relecture comprise) : on ne compte les relectures qu'après.
+async function envoiTermine(r: Rendered) {
+	await waitFor(() => expect((r.getByTestId('toggle-archived') as HTMLButtonElement).disabled).toBe(false));
+}
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	fetchAccountsMock.mockResolvedValue([BANQUE, AUTRE]);
@@ -329,6 +335,9 @@ describe('modification — 409 OPTIMISTIC_LOCK_CONFLICT (Story 73-1a, D1, AC1)',
 		expect(updateBankAccountMock).toHaveBeenCalledTimes(1);
 	});
 
+});
+
+describe('modification — BANK_ACCOUNT_CLOSED (Story 108-5, AC5)', () => {
 	// Story 108-5 (#1820, AC5) — cas que l'écran n'atteint pas aujourd'hui (le serveur ne rend ce code
 	// qu'à une version à jour d'un compte clos), mais que la même fonction traite.
 	it('409 BANK_ACCOUNT_CLOSED à la modification : relit, le formulaire se referme sur l\'avis (M2)', async () => {
@@ -341,6 +350,7 @@ describe('modification — 409 OPTIMISTIC_LOCK_CONFLICT (Story 73-1a, D1, AC1)',
 		await fireEvent.click(r.getByTestId('edit-form-submit'));
 
 		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		await envoiTermine(r);
 		expect(r.queryByTestId('edit-bank-account-form')).toBeNull();
 		expect(listCalls()).toBe(avant + 1);
 		expect(updateBankAccountMock).toHaveBeenCalledTimes(1);
@@ -458,6 +468,7 @@ describe('archivage (Story 73-1a, D2, AC3)', () => {
 		await fireEvent.click(r.getByTestId('archive-confirm-button'));
 
 		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		await envoiTermine(r);
 		expect(r.queryByTestId('archive-confirm')).toBeNull();
 		expect(listCalls()).toBe(avant + 1);
 		expect(toast.error).not.toHaveBeenCalled();
@@ -474,6 +485,7 @@ describe('archivage (Story 73-1a, D2, AC3)', () => {
 		await fireEvent.click(r.getByTestId('archive-confirm-button'));
 
 		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		await envoiTermine(r);
 		expect(r.queryByTestId('archive-confirm')).toBeNull();
 		expect(listCalls()).toBe(avant + 1);
 		expect(toast.error).not.toHaveBeenCalled();

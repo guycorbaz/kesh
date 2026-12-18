@@ -1273,8 +1273,9 @@
 	 * déjà archivé : réponse perdue, ou geste d'un autre). Story 108-5 (#1820, D1) — un
 	 * troisième, `BANK_ACCOUNT_CLOSED`, **seulement avec `closeIfStale`** : à l'archivage et à la
 	 * modification, le serveur le rend avant la comparaison de version, donc un compte clos
-	 * ailleurs rejouait le même refus à chaque essai ; à la clôture et à la réouverture, ce
-	 * code ne se produit que sur une version fraîche, la ligne affichée est déjà exacte. Avec `closeIfStale` (archivage et
+	 * ailleurs rejouait le même refus à chaque essai ; à la clôture, ce code ne se produit que
+	 * sur une version fraîche, la ligne affichée est déjà exacte, et la réouverture ne le rend
+	 * jamais (`NotClosed` donne `BANK_ACCOUNT_NOT_CLOSED`). Avec `closeIfStale` (archivage et
 	 * modification), un compte relu présent mais archivé ou clos referme aussi l'action sur
 	 * l'avis « n'est plus affiché » (`isGoneOrStale`, prédicat partagé avec D1) ; un compte relu
 	 * ouvert laisse le dialogue ou le formulaire ouvert avec le message du serveur. La clôture et
