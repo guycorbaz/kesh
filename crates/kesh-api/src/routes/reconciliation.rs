@@ -661,6 +661,42 @@ pub struct FailedProposal {
     pub details: Option<serde_json::Value>,
 }
 
+/// Le `details.message` **fixe** d'un `DATABASE_ERROR` de `failed[]` (Story
+/// 108-1, #936) : rien d'interne, la cause est au journal du serveur.
+pub(crate) const DATABASE_ERROR_MESSAGE: &str =
+    "erreur de base de données, détail au journal du serveur";
+
+/// Story 108-1 (#936) — **le seul** constructeur d'un `DATABASE_ERROR` de
+/// `failed[]` dans les lots de rapprochement (unitaire, TVA, groupé,
+/// prestataires) : le texte de l'erreur — SQLx, contrainte, table, valeurs —
+/// va au journal (`tracing::error!`, avec la transaction et le `context`,
+/// qui nomme le geste et l'étape), **jamais** à la réponse, dont
+/// `details.message` est [`DATABASE_ERROR_MESSAGE`]. La garde
+/// `tests/database_error_garde.rs` exige que le littéral du code n'apparaisse
+/// qu'ici. `#[track_caller]` : le journal nomme aussi le **site** de l'appel
+/// (fichier et ligne), qui désigne l'étape quand `context` ne nomme que le
+/// geste.
+#[track_caller]
+pub(super) fn database_error_failed_proposal(
+    bank_transaction_id: i64,
+    context: &str,
+    err: &dyn std::fmt::Display,
+) -> FailedProposal {
+    let site = std::panic::Location::caller();
+    tracing::error!(
+        bank_transaction_id,
+        context,
+        site = %site,
+        error = %err,
+        "rapprochement par lot : erreur de base, proposition écartée"
+    );
+    FailedProposal {
+        bank_transaction_id,
+        error_code: "DATABASE_ERROR".to_string(),
+        details: Some(serde_json::json!({ "message": DATABASE_ERROR_MESSAGE })),
+    }
+}
+
 /// Story 19-5 — mappe une [`DbError`] issue de la **validation du projet
 /// analytique** (`validate_taggable_in_tx`, ou `create_in_tx` per-ligne pour le
 /// split) en [`FailedProposal`] avec un `error_code` canonique, plutôt qu'un
@@ -1008,11 +1044,11 @@ pub(super) fn project_error_to_failed_proposal(
             *frozen_through,
             *attempted,
         ),
-        _ => FailedProposal {
+        _ => database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": err.to_string() })),
-        },
+            "rapprochement : validation du projet analytique",
+            &err,
+        ),
     }
 }
 
@@ -2847,11 +2883,11 @@ fn claim_account_failed_proposal(
                 bank_account_id,
             )),
         },
-        other => FailedProposal {
+        other => database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": other.to_string() })),
-        },
+            "rapprochement : contrôle du compte de créance",
+            &other,
+        ),
     }
 }
 
@@ -2869,7 +2905,8 @@ fn claim_account_failed_proposal(
 ///   la primitive vise des lignes tenues `FOR UPDATE` par la même transaction,
 ///   le compte est égal par construction — le code n'entre pas dans `failed[]`.
 /// - Toute autre erreur (`Sqlx`, interblocage…) → `DATABASE_ERROR`
-///   (`details.message`), comme les étapes voisines ; un interblocage est
+///   ([`database_error_failed_proposal`] : `details.message` fixe, le texte
+///   au journal), comme les étapes voisines ; un interblocage est
 ///   ensuite rejoué par `accept_batch` (`retry_with`).
 pub(super) fn lettering_error_to_failed_proposal(
     bank_transaction_id: i64,
@@ -2911,11 +2948,7 @@ pub(super) fn classify_db_error_to_failed_proposal(
                 details: None,
             }
         }
-        other => FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": other.to_string() })),
-        },
+        other => database_error_failed_proposal(bank_transaction_id, context, &other),
     }
 }
 
@@ -3093,6 +3126,9 @@ async fn accept_one_invoice(
     invoice_id: i64,
     batch_size: i64,
 ) -> Result<AcceptedProposal, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1) ; l'étape est
+    // donnée par l'emplacement de l'appel (`#[track_caller]`).
+    const CONTEXTE: &str = "accept_one_invoice";
     // Step 2 — recharger BankTransaction INSIDE le lock (C2 Pass 1
     // TOCTOU fix). Le snapshot `tx_map` pré-lock peut être caduc si un
     // autre flow a updated la transaction entre le pré-flight 0ter et
@@ -3114,11 +3150,11 @@ async fn accept_one_invoice(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -3156,11 +3192,11 @@ async fn accept_one_invoice(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -3217,11 +3253,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
     // Story 28-7 (#548), Story 29-2 (#529) — la fenêtre de dates que la
@@ -3250,11 +3286,7 @@ async fn accept_one_invoice(
     // parité (`invoice_amount_due_parity.rs`).
     let invoice_amount_due = invoice_settlements::amount_due(&mut **tx, invoice.id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let candidates_for_score: Vec<(
         Invoice,
         Option<kesh_db::entities::Contact>,
@@ -3323,11 +3355,7 @@ async fn accept_one_invoice(
     .bind(bank_account_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let bank_ledger_account_id = match bank_ledger_row {
         Some((Some(id),)) => id,
         Some((None,)) => {
@@ -3358,11 +3386,7 @@ async fn accept_one_invoice(
     let receivable_row =
         invoice_settlements::sale_receivable_account(tx, company_id, sale_entry_id)
             .await
-            .map_err(|e| FailedProposal {
-                bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            })?;
+            .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let receivable_account_id = match receivable_row {
         Some(id) => id,
         None => {
@@ -3404,11 +3428,7 @@ async fn accept_one_invoice(
     //     que par un appel direct, ou une facture modifiée entre les deux.
     let due_before = invoice_settlements::amount_due(&mut **tx, invoice_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     // Story 67-1a (D6, H2) : les frais de rappel NON ENCAISSÉS, lus sur le même
     // instantané que le reste dû — sans verrou des rappels (il inverserait l'ordre
     // facture puis rappels) : la barrière est l'`UPDATE … AND version = ?` plus bas,
@@ -3418,11 +3438,7 @@ async fn accept_one_invoice(
     // entre les deux relève du règlement manuel (D4) et va dans `failed[]`.
     let dunning_fees = invoice_reminders::unpaid_fees(&mut **tx, company_id, invoice_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let classification =
         invoice_settlements::classify_payment(bank_transaction.amount, due_before, dunning_fees);
     let (settled_amount, fee_part) = match classification {
@@ -3484,11 +3500,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         }
     } else {
@@ -3529,11 +3545,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         }
     } else {
@@ -3553,11 +3569,11 @@ async fn accept_one_invoice(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
 
@@ -3654,11 +3670,11 @@ async fn accept_one_invoice(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     // (g) ⛔ `paid_at` est la PROJECTION d'un solde tombé à zéro, pas un drapeau
@@ -3668,11 +3684,7 @@ async fn accept_one_invoice(
     //     changer.
     let due_after = invoice_settlements::amount_due(&mut **tx, invoice_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })?;
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let fully_settled = due_after <= Decimal::ZERO;
 
     // C1 Pass 1 — UPDATE avec guard `status='pending'` (defense-in-depth
@@ -3698,11 +3710,7 @@ async fn accept_one_invoice(
     .bind(bank_tx_version_pre)
     .execute(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     if bank_tx_update.rows_affected() != 1 {
         return Err(FailedProposal {
@@ -3753,11 +3761,7 @@ async fn accept_one_invoice(
     .bind(invoice_version_pre)
     .execute(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     if invoice_update.rows_affected() != 1 {
         return Err(FailedProposal {
@@ -3818,11 +3822,7 @@ async fn accept_one_invoice(
         ),
     )
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     // Step 10 — dual audit log (HP3-3 Pass 3 + MP4-4 Pass 4).
     //
@@ -3865,11 +3865,7 @@ async fn accept_one_invoice(
         ),
     )
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
 
     Ok(AcceptedProposal {
         bank_transaction_id,
@@ -4073,11 +4069,11 @@ fn supplier_payment_error_to_failed_proposal(
         | DbError::LetteringAllLinesInClosedPeriods
         | DbError::LetteringLineOwnedByDocument { .. }
         | DbError::LetteringIsDocument => internal(&err),
-        other => FailedProposal {
+        other => database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": other.to_string() })),
-        },
+            "accept_one_supplier_invoice : règlement de la facture fournisseur",
+            other,
+        ),
     }
 }
 
@@ -4097,16 +4093,13 @@ async fn contact_for_score(
     contact_id: i64,
     bank_transaction_id: i64,
 ) -> Result<Option<kesh_db::entities::Contact>, FailedProposal> {
+    const CONTEXTE: &str = "accept_one_invoice : contact du score";
     if contact_id <= 0 {
         return Ok(None);
     }
     contacts_repo::find_by_id_in_company(&mut **tx, contact_id, company_id)
         .await
-        .map_err(|e| FailedProposal {
-            bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        })
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))
 }
 
 /// Story 30-1b (#686, AC-b6) — traite UNE proposition `type='supplier_invoice'`
@@ -4148,10 +4141,8 @@ async fn accept_one_supplier_invoice(
     supplier_invoice_id: i64,
     batch_size: i64,
 ) -> Result<AcceptedProposal, FailedProposal> {
-    let database_error = |e: &dyn std::fmt::Display| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
+    let database_error = |e: &dyn std::fmt::Display| {
+        database_error_failed_proposal(bank_transaction_id, "accept_one_supplier_invoice", e)
     };
 
     // (1) La transaction, rechargée sous le verrou du compte.
@@ -4375,6 +4366,8 @@ async fn accept_one_split(
     splits: &[SplitProposalLine],
     value_date: Option<NaiveDate>,
 ) -> Result<AcceptedProposal, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1).
+    const CONTEXTE: &str = "accept_one_split";
     // Step a — re-validation defense-in-depth (1bis, 2).
     if splits.len() < MIN_SPLIT_LINES || splits.len() > MAX_SPLIT_LINES {
         return Err(FailedProposal {
@@ -4424,11 +4417,11 @@ async fn accept_one_split(
     {
         Ok(r) => r,
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
     let bank_ledger_account_id = match journal_account_row {
@@ -4459,11 +4452,11 @@ async fn accept_one_split(
         {
             Ok(r) => r,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
     match ledger_active {
@@ -4510,11 +4503,11 @@ async fn accept_one_split(
         {
             Ok(r) => r,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
         match row {
@@ -4563,11 +4556,11 @@ async fn accept_one_split(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -4623,11 +4616,11 @@ async fn accept_one_split(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -4702,11 +4695,7 @@ async fn accept_one_split(
     .bind(bank_tx_version_pre)
     .execute(&mut **tx)
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    })?;
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     if bank_tx_update.rows_affected() != 1 {
         return Err(FailedProposal {
             bank_transaction_id,
@@ -4752,11 +4741,11 @@ async fn accept_one_split(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     Ok(AcceptedProposal {
@@ -4856,11 +4845,11 @@ pub(super) fn counterparty_entry_refusal(bank_transaction_id: i64, e: &DbError) 
             details: Some(details),
         };
     }
-    FailedProposal {
+    database_error_failed_proposal(
         bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    }
+        "rapprochement : écriture banque ↔ contrepartie",
+        e,
+    )
 }
 
 /// Story tva4b-4 (C-4-8) — les étapes 1 et 1 bis d'`accept_one_rule`,
@@ -4875,6 +4864,8 @@ pub(super) async fn active_bank_ledger_for_proposal(
     bank_account_id: i64,
     bank_transaction_id: i64,
 ) -> Result<i64, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1).
+    const CONTEXTE: &str = "rapprochement : compte du grand livre de la banque";
     // Step 1 — bank_account.journal_account_id lookup (inline, transaction-bound).
     let journal_account_row: Option<(Option<i64>,)> = match sqlx::query_as(
         "SELECT journal_account_id FROM bank_accounts WHERE company_id = ? AND id = ? LIMIT 1",
@@ -4886,11 +4877,11 @@ pub(super) async fn active_bank_ledger_for_proposal(
     {
         Ok(r) => r,
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
     let bank_ledger_account_id = match journal_account_row {
@@ -4926,11 +4917,11 @@ pub(super) async fn active_bank_ledger_for_proposal(
         {
             Ok(r) => r,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
     if !matches!(ledger_active, Some((true,))) {
@@ -4980,6 +4971,8 @@ async fn accept_one_rule(
     counterparty_account_id: i64,
     choix: ChoixTva,
 ) -> Result<AcceptedProposal, FailedProposal> {
+    // Le `context` du journal d'une panne de base (Story 108-1).
+    const CONTEXTE: &str = "accept_one_rule";
     // Steps 1 et 1 bis — le compte du grand livre de la banque, actif (aide
     // partagée avec le paiement de TVA, Story tva4b-4, C-4-8).
     let bank_ledger_account_id =
@@ -4998,11 +4991,11 @@ async fn accept_one_rule(
                 });
             }
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
 
@@ -5050,11 +5043,7 @@ async fn accept_one_rule(
     {
         Ok(r) => r,
         Err(e) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+            return Err(database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e));
         }
     };
     let (counterparty_name, default_vat_code_id) = match counterparty_row {
@@ -5111,11 +5100,11 @@ async fn accept_one_rule(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -5159,11 +5148,11 @@ async fn accept_one_rule(
             return Err(rule_masked_failed_proposal(bank_transaction_id, &mask));
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     }
 
@@ -5191,11 +5180,11 @@ async fn accept_one_rule(
             });
         }
         Err(e) => {
-            return Err(FailedProposal {
+            return Err(database_error_failed_proposal(
                 bank_transaction_id,
-                error_code: "DATABASE_ERROR".to_string(),
-                details: Some(serde_json::json!({ "message": e.to_string() })),
-            });
+                CONTEXTE,
+                &e,
+            ));
         }
     };
 
@@ -5257,9 +5246,10 @@ async fn accept_one_rule(
         Err(EchecCodage::Refus(r)) => return Err(refus_tva(r.code, r.details)),
         // Un interblocage est rejoué par `accept_batch` (`retry_with`).
         Err(EchecCodage::Erreur(AppError::Database(e))) => {
-            return Err(refus_tva(
-                "DATABASE_ERROR",
-                serde_json::json!({ "message": e.to_string() }),
+            return Err(database_error_failed_proposal(
+                bank_transaction_id,
+                "accept_one_rule : codage TVA de la contrepartie",
+                &e,
             ));
         }
         Err(EchecCodage::Erreur(autre)) => {
@@ -5318,8 +5308,9 @@ async fn accept_one_rule(
     // Step 13 — UPDATE bank_transactions optimistic lock (pattern accept_one_split).
     // Story 38-11c2 (AC-8) : l'`UPDATE` vit dans le dépôt
     // (`reconciliation::mark_reconciled_in_tx`), partagé avec le moteur des
-    // prestataires ; refus et textes inchangés (le message est celui de
-    // l'erreur sqlx, comme avant l'extraction).
+    // prestataires ; refus inchangés. Une erreur de base passe par
+    // `database_error_failed_proposal` (Story 108-1 : texte au journal,
+    // `details.message` fixe).
     let updated = reconciliation_repo::mark_reconciled_in_tx(
         tx,
         company_id,
@@ -5328,13 +5319,12 @@ async fn accept_one_rule(
         bt.version,
     )
     .await
-    .map_err(|e| FailedProposal {
-        bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": match &e {
-            DbError::Sqlx(inner) => inner.to_string(),
-            other => other.to_string(),
-        } })),
+    .map_err(|e| {
+        database_error_failed_proposal(
+            bank_transaction_id,
+            "accept_one_rule : rapprochement de la transaction (étape 13)",
+            &e,
+        )
     })?;
     if !updated {
         return Err(FailedProposal {
@@ -5352,11 +5342,11 @@ async fn accept_one_rule(
         match reconciliation_rules::increment_applied_count_in_tx(tx, company_id, rule_id).await {
             Ok(count) => count,
             Err(e) => {
-                return Err(FailedProposal {
+                return Err(database_error_failed_proposal(
                     bank_transaction_id,
-                    error_code: "DATABASE_ERROR".to_string(),
-                    details: Some(serde_json::json!({ "message": e.to_string() })),
-                });
+                    CONTEXTE,
+                    &e,
+                ));
             }
         };
 
@@ -5395,11 +5385,11 @@ async fn accept_one_rule(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     // Step 16 — audit reconciliation.accepted avec details.type='rule' (extension Pass 1 P-M).
@@ -5431,11 +5421,11 @@ async fn accept_one_rule(
     )
     .await
     {
-        return Err(FailedProposal {
+        return Err(database_error_failed_proposal(
             bank_transaction_id,
-            error_code: "DATABASE_ERROR".to_string(),
-            details: Some(serde_json::json!({ "message": e.to_string() })),
-        });
+            CONTEXTE,
+            &e,
+        ));
     }
 
     Ok(AcceptedProposal {
@@ -8946,6 +8936,14 @@ pub(crate) mod database_error_tests {
         );
         let json = serde_json::to_string(f).expect("sérialisable");
         assert!(!json.contains(TEMOIN), "fuite : {json}");
+    }
+
+    #[test]
+    fn le_constructeur_rend_un_message_fixe() {
+        for err in erreurs_internes() {
+            let f = database_error_failed_proposal(7, "test : constructeur", &err);
+            assert_panne_sans_fuite(&f, 7);
+        }
     }
 
     #[test]

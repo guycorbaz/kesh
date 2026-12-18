@@ -36,7 +36,14 @@ pub async fn poser(pool: &MySqlPool, moment: &str, table: &str, colonne: &str, v
 /// La panne sur la transaction bancaire `tx_id` (`BEFORE UPDATE ON
 /// bank_transactions`).
 pub async fn poser_sur_transaction(pool: &MySqlPool, tx_id: i64) {
-    poser(pool, "UPDATE", "bank_transactions", "id", &tx_id.to_string()).await;
+    poser(
+        pool,
+        "UPDATE",
+        "bank_transactions",
+        "id",
+        &tx_id.to_string(),
+    )
+    .await;
 }
 
 /// Retire le déclencheur (avant les assertions d'état).

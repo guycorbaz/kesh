@@ -344,12 +344,16 @@ pub(super) struct VatPaymentGesture {
     pub acteur: Acteur,
 }
 
+/// Une panne de base du paiement d'une dette de TVA : par le constructeur
+/// commun (Story 108-1, #936 : texte au journal, `details.message` fixe) ;
+/// `#[track_caller]` transmet le site de l'appel au journal.
+#[track_caller]
 fn database_error(bank_transaction_id: i64, e: &dyn std::fmt::Display) -> FailedProposal {
-    FailedProposal {
+    super::reconciliation::database_error_failed_proposal(
         bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": e.to_string() })),
-    }
+        "accept_one_vat_liability",
+        e,
+    )
 }
 
 /// Le refus d'éligibilité de la cible verrouillée (AC-8.3) ; chaque code est

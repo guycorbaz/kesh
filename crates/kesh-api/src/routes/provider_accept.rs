@@ -704,20 +704,20 @@ pub enum Refusal {
 }
 
 /// Une erreur de base d'une proposition : un interblocage (1213) →
-/// [`Refusal::Abort`] ; toute autre → `failed[]` `DATABASE_ERROR`. **Le seul**
-/// passage des erreurs de base du moteur vers un refus.
+/// [`Refusal::Abort`] ; toute autre → `failed[]` `DATABASE_ERROR`, par le
+/// constructeur commun (Story 108-1, #936 : le texte de l'erreur au journal,
+/// `details.message` fixe). **Le seul** passage des erreurs de base du moteur
+/// vers un refus.
+#[track_caller]
 pub fn db_refusal(bank_transaction_id: i64, e: DbError) -> Refusal {
     if is_deadlock_error(&e) {
         return Refusal::Abort(e);
     }
-    Refusal::Failed(FailedProposal {
+    Refusal::Failed(super::reconciliation::database_error_failed_proposal(
         bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": match &e {
-            DbError::Sqlx(inner) => inner.to_string(),
-            other => other.to_string(),
-        } })),
-    })
+        "rapprochement d'un prestataire",
+        &e,
+    ))
 }
 
 /// Une proposition périmée ([`PROVIDER_PROPOSAL_STALE`], `details.reason`).

@@ -12782,9 +12782,7 @@ async fn a_database_failure_on_an_invoice_is_not_copied_to_the_response(pool: My
 /// AC2, genre `supplier_invoice` (fermeture `database_error` d'
 /// `accept_one_supplier_invoice`, étape (7)).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn a_database_failure_on_a_supplier_invoice_is_not_copied_to_the_response(
-    pool: MySqlPool,
-) {
+async fn a_database_failure_on_a_supplier_invoice_is_not_copied_to_the_response(pool: MySqlPool) {
     let c = setup_301b(&pool).await;
     panne_sur_un_genre_108(&pool, &c, "supplier_invoice").await;
 }

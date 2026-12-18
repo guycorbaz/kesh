@@ -245,8 +245,9 @@ fn conclude(
 /// au classement de `lettering_error_to_failed_proposal`
 /// (`classify_db_error_to_failed_proposal`), même classement que l'unitaire —
 /// `INTERNAL_ERROR` (après `tracing::error!`) pour `Invariant`, `NotFound` et
-/// les refus de lettrage exclus par construction, `DATABASE_ERROR` avec
-/// `details.message` pour le reste (un interblocage est rejoué par le lot).
+/// les refus de lettrage exclus par construction, `DATABASE_ERROR` au
+/// `details.message` fixe pour le reste, le texte de l'erreur au journal
+/// (Story 108-1 ; un interblocage est rejoué par le lot).
 /// Le journal nomme le règlement groupé (revue P2, P2-6). Jamais une
 /// `AppError`.
 ///
