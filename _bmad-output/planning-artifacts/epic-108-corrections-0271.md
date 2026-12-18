@@ -12,7 +12,7 @@ Décision de Guy du 2026-12-17 : à la coupure de la v0.27.0, les stories non cl
 
 | Story | Reprend | Issues | Priorité | Modules (production) |
 |---|---|---|---|---|
-| **108-1-reconciliation-lot-texte-sqlx** | 106-10 | **#936** | **P1** (sécurité : texte SQLx dans `failed[].details.message`) | `kesh-api` (`routes/reconciliation.rs`) |
+| **108-1-reconciliation-lot-texte-sqlx** | 106-10 | **#936** | **P1** (sécurité : texte SQLx dans `failed[].details.message`) | `kesh-api` (`routes/reconciliation.rs`, `reconciliation_vat.rs`, `reconciliation_group.rs`, `provider_accept.rs`) |
 | **108-2-consultation-echeancier-contacts-articles** | 105-6 | #2108, #2109, #2110 | P2 | frontend : `invoices/due-dates`, `contacts`, `products` |
 | **108-3-consultation-regles-profils-comptes-rapprochement** | 105-7 | #2111, #2112, #2113, #2114 | P2 | frontend : `reconciliation/rules`, `bank-import/profiles` (+ `new/+page.ts` à créer), `bank-accounts`, `reconciliation` |
 | **108-4-consultation-renvoi-liste-cinq-pages** | 105-8 | #2115, #2116 | P3 | frontend : trois `+page.ts` (factures fournisseurs, rappels), saisie bancaire manuelle, import de factures fournisseurs ; clés i18n retirées des quatre locales |
@@ -36,7 +36,7 @@ Si l'échéance ne tient pas, l'epic se réduit : sortent d'abord la 108-7 (fonc
 
 ## Fichiers et modules touchés
 
-- **Backend** : `crates/kesh-api/src/routes/reconciliation.rs` et ses tests (108-1) ; `crates/kesh-qrbill/src/pdf.rs` et ses tests (108-6).
+- **Backend** : `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_vat.rs`, `reconciliation_group.rs`, `provider_accept.rs` et leurs tests, une garde neuve `crates/kesh-api/tests/database_error_garde.rs`, `docs/api-external.md` (108-1) ; `crates/kesh-qrbill/src/pdf.rs` et ses tests (108-6).
 - **Frontend** (sous `frontend/src/routes/(app)/`) : `invoices/due-dates/+page.svelte` (108-2, 108-7) ; `contacts/+page.svelte`, `products/+page.svelte` (108-2) ; `reconciliation/rules/+page.svelte`, `bank-import/profiles/+page.svelte`, `bank-import/profiles/new/+page.ts`, `reconciliation/+page.svelte` (108-3) ; `bank-accounts/+page.svelte` (108-3, 108-5) ; pages de 108-4.
 - Catalogues i18n des quatre locales, `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`, recompté après chaque story).
 - Manuel utilisateur : les chapitres des écrans touchés (règle « toute règle visible s'écrit au manuel ») ; PDF régénérés à la release seulement.
