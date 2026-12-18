@@ -116,7 +116,14 @@ import { jeuSuisse } from '$lib/features/vat-codes/jeu-suisse.test-helper';
 beforeEach(() => {
 	vi.mocked(listVatCodes).mockResolvedValue([]);
 	vi.mocked(getVatSettings).mockResolvedValue({ registrations: [], years: [], rules: {} } as never);
+	// Story 108-3 (#2114) — le composant lit le rôle : Admin par défaut, comme avant. Connecté, `currentUserId()`
+	// n'est plus nul (link-period.ts:73) : toute proposition à règle rend un `AccountLink` qui lit les exercices ;
+	// `[]` laisse le lien en texte, comme avant (utilisateur nul).
+	resetLinkPeriodCache();
+	vi.mocked(listFiscalYears).mockResolvedValue([]);
+	authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 });
+afterEach(() => authState.clearSession({ broadcast: false }));
 
 const mockApi = vi.mocked(api);
 
@@ -3730,5 +3737,71 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		await view.findByTestId('already-booked-confirm');
 		await fireEvent.click(view.getByTestId('already-booked-confirm-cancel'));
 		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+	});
+
+	// ---------- Story 108-3 (#2114) : selon le rôle ----------
+	// Au Consultation le serveur refuse la lecture des propositions (lib.rs:1283) : la preuve de #2114 est ici,
+	// sur le composant, les propositions moquées. Chaque test nomme la mutation qu'il attrape.
+
+	describe('selon le rôle (Story 108-3, #2114)', () => {
+		const ROLES_ECRITURE = ['Admin', 'Comptable'] as const;
+		const TOUS = [
+			'reconciliation-accept-btn',
+			'reconciliation-reject-btn',
+			'reconciliation-selection-status',
+			'manual-match-button',
+			'split-button',
+			'link-settlement-button',
+			'group-settlement-button',
+			'proposal-gap-treat',
+		];
+
+		function passerA(role: string) {
+			authState.login({ userId: '1', username: 'u', role, expiresIn: 900 }, { broadcast: false });
+		}
+
+		for (const role of ROLES_ECRITURE) {
+			it(`${role} : tous les contrôles (M11, M12, M13, M14)`, async () => {
+				passerA(role);
+				const view = await monter([ligne(1, '99.97'), ligne(2, '100.00')]);
+				for (const t of TOUS) expect(view.queryAllByTestId(t).length, t).toBeGreaterThan(0);
+			});
+		}
+
+		it('Consultation : lignes, marque et montant de l’écart, « plus anciennes » lisibles ; aucun geste (M11, M12, M13)', async () => {
+			passerA('Consultation');
+			const view = await monter([ligne(1, '99.97'), ligne(2, '100.00')]);
+			// sondes positives : la liste est rendue, l'écart est lisible
+			expect(view.getAllByTestId('reconciliation-row')).toHaveLength(2);
+			expect(within(rangee(view, 1)).getByTestId('proposal-gap-mark')).toBeTruthy();
+			expect(texte(within(rangee(view, 1)).getByTestId('proposal-gap-notice'))).toBe(
+				'99.97 payé pour 100.00 dû (écart de 0.03).',
+			);
+			// l'indication des rejets reste visible au Consultation (reconciliation-unreject.spec.ts:207-210)
+			expect(view.getByTestId('reconciliation-rejected-hint')).toBeTruthy();
+			for (const t of [...TOUS, 'proposal-gap-modify'])
+				expect(view.queryAllByTestId(t).length, t).toBe(0);
+		});
+
+		it('Consultation, ligne sans proposition : ni Écriture manuelle ni Éclater (M12)', async () => {
+			passerA('Consultation');
+			const view = await monter([makeProposalWithoutCandidate(7)]);
+			expect(view.getAllByTestId('reconciliation-row')).toHaveLength(1);
+			expect(view.queryAllByTestId('manual-match-button')).toHaveLength(0);
+			expect(view.queryAllByTestId('split-button')).toHaveLength(0);
+		});
+
+		it('un écart traité garde son texte quand le rôle passe à Consultation ; seul Modifier disparaît (M12 : garde sur le <p> entier)', async () => {
+			const view = await monter([ligne(1, '99.97'), ligne(2, '100.00')]);
+			await ouvrirPanneau(view, 1);
+			await confirmer(view);
+			// sonde positive : en Admin, Modifier est là
+			expect(within(rangee(view, 1)).getByTestId('proposal-gap-modify')).toBeTruthy();
+			passerA('Consultation');
+			await waitFor(() => expect(within(rangee(view, 1)).queryByTestId('proposal-gap-modify')).toBeNull());
+			expect(texte(within(rangee(view, 1)).getByTestId('proposal-gap-treated'))).toContain(
+				'Écart de 0.03 au compte 6960',
+			);
+		});
 	});
 });
