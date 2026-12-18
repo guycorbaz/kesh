@@ -596,8 +596,8 @@ describe("échéancier — libellé Contact relié au champ (Story 71-4, #1232)"
 });
 
 // Story 90-1 (#1874, AC 6) — l'en-tête « Total TTC » trie sur le TTC (`TotalTtc`), et
-// l'export CSV reçoit le même `sortBy`. (Le serveur ordonne pourtant le CSV par
-// échéance, `list_for_export` : écart constaté au développement, écrit au manuel.)
+// l'export CSV reçoit le même `sortBy` ; le serveur ordonne le fichier comme la
+// liste (108-7, #1929).
 describe("échéancier — le tri de la colonne Total TTC (90-1, #1874)", () => {
   const urlParDefaut = page.url;
   /** L'adresse simulée de la page (`page` est le double de `$app/state`). */
@@ -628,6 +628,29 @@ describe("échéancier — le tri de la colonne Total TTC (90-1, #1874)", () => 
     await waitFor(() =>
       expect(exportDueDatesCsvMock).toHaveBeenLastCalledWith(
         expect.objectContaining({ sortBy: "TotalTtc" }),
+      ),
+    );
+    click.mockRestore();
+  });
+
+  it("clic deux fois sur « Client » : l'export part avec `sortBy: 'ContactName'` et `sortDirection: 'Desc'` (108-7, #1929)", async () => {
+    exportDueDatesCsvMock.mockResolvedValue(new Blob(["a;b\r\n"], { type: "text/csv" }));
+    const { findByTestId, findByText } = render(Page);
+    await findByTestId("due-dates-amount-due");
+    const entete = await findByTestId("due-dates-sort-contact");
+    await fireEvent.click(entete);
+    await fireEvent.click(await findByTestId("due-dates-sort-contact"));
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn().mockReturnValue("blob:http://localhost/x"),
+      revokeObjectURL: vi.fn(),
+    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    await fireEvent.click(await findByText("Exporter CSV"));
+    await waitFor(() =>
+      expect(exportDueDatesCsvMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: "ContactName", sortDirection: "Desc" }),
       ),
     );
     click.mockRestore();

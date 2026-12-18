@@ -896,8 +896,14 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" -OJ \
 
 *(Depuis la v0.25.0, [#1874](https://github.com/guycorbaz/kesh/issues/1874) ; ajouts, aucun contrat existant ne change.)*
 
-- **Tri** : `GET /invoices` et `GET /invoices/due-dates` acceptent la valeur de tri `sortBy=TotalTtc`, qui ordonne sur le total TVA comprise, arrondi à 5 centimes compris (`totalTtc` de la réponse) ; départage par identifiant décroissant, comme les autres tris. `sortBy=TotalAmount` trie toujours le hors taxe (`totalAmount`). Une valeur inconnue reste refusée en `400`. L'export CSV de l'échéancier (`GET /invoices/due-dates/export.csv`) garde l'ordre des échéances, quel que soit `sortBy`.
+- **Tri** : `GET /invoices` et `GET /invoices/due-dates` acceptent la valeur de tri `sortBy=TotalTtc`, qui ordonne sur le total TVA comprise, arrondi à 5 centimes compris (`totalTtc` de la réponse) ; départage par identifiant décroissant, comme les autres tris. `sortBy=TotalAmount` trie toujours le hors taxe (`totalAmount`). Une valeur inconnue reste refusée en `400`.
 - **Avoirs** : `totalTtc` (total TVA comprise, arrondi recopié de la facture compris) s'ajoute à chaque élément de `GET /credit-notes`, à `GET /credit-notes/{id}` et à la réponse de `POST /credit-notes` ; c'est le total que porte le PDF de l'avoir. `totalAmount` reste le hors taxe.
+
+### L'export CSV de l'échéancier suit le tri
+
+*(Depuis la v0.27.1, [#1929](https://github.com/guycorbaz/kesh/issues/1929).)*
+
+⚠️ **L'ordre des lignes de `GET /invoices/due-dates/export.csv` change, sans rupture du contrat** : le fichier suit désormais `sortBy` et `sortDirection`, comme `GET /invoices/due-dates` (jusqu'à la v0.27.0, il était toujours ordonné par échéance, ce que ce guide disait). Sans `sortBy`, l'ordre reste par échéance croissante, factures sans échéance en dernier. À tri égal, les lignes se départagent par identifiant **décroissant**, comme la liste (auparavant croissant). Mêmes route, colonnes, lignes et codes ; une valeur de tri inconnue reste refusée en `400`.
 
 ### Filtrer la liste des factures par paiement — `paymentStatus`
 
