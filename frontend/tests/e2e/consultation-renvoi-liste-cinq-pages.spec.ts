@@ -78,7 +78,8 @@ test.describe('Cinq adresses renvoyées à la liste pour le Consultation (108-4)
 		await capture(page, '2-modification-facture-fournisseur-consultation', '/supplier-invoices/1/edit');
 
 		await page.goto('/invoices/reminders');
-		await expect(page).toHaveURL('/invoices/due-dates');
+		// L'échéancier ajoute lui-même son filtre par défaut (`?paymentStatus=unpaid`) : le chemin se compare, non la requête.
+		await expect(page).toHaveURL(/\/invoices\/due-dates(\?|$)/);
 		await expect(page.getByTestId('due-dates-link-aged')).toBeVisible();
 		await expect(page.getByTestId('reminders-link-due-dates')).toHaveCount(0);
 		await capture(page, '3-rappels-consultation', '/invoices/reminders');
