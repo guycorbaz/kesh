@@ -963,6 +963,7 @@ async fn la_transaction_d_une_piece_tient_la_sentinelle(pool: MySqlPool) {
         exp: 0,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     };
     let meta = kesh_api::document_storage::store_document(
         a.docs.path(),

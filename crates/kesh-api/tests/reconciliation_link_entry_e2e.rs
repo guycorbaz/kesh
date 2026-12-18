@@ -1010,7 +1010,7 @@ async fn ac2_7_le_domaine_de_la_29_8(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac2_8_reglements_fournisseur(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let bank = ctx.banque(IBAN_A).await;
+    let bank = ctx.banque(IBAN_B).await;
 
     let fiche = ctx.facture_fournisseur("FF-1", "100.00").await;
     let e_fiche = ctx.payer_fournisseur(fiche, bank, "2026-06-20").await;

@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 108 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 110 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -92,9 +92,12 @@ CREATE TABLE `_kesh_installation_settings` (
   `session_idle_minutes` int(11) NOT NULL DEFAULT 60,
   `version` int(11) NOT NULL DEFAULT 1,
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `remember_device_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `remember_device_days` int(11) NOT NULL DEFAULT 30,
   PRIMARY KEY (`id`),
   CONSTRAINT `chk_kesh_installation_settings_single_row` CHECK (`id` = 1),
-  CONSTRAINT `chk_kesh_installation_settings_idle` CHECK (`session_idle_minutes` between 1 and 1440)
+  CONSTRAINT `chk_kesh_installation_settings_idle` CHECK (`session_idle_minutes` between 1 and 1440),
+  CONSTRAINT `chk_kesh_installation_settings_remember_days` CHECK (`remember_device_days` between 1 and 30)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `_kesh_version`;
@@ -437,6 +440,7 @@ CREATE TABLE `company_invoice_settings` (
   `default_bad_debt_account_id` bigint(20) DEFAULT NULL,
   `supplier_internal_number_format` varchar(64) NOT NULL DEFAULT 'FF-{YEAR}-{SEQ:03}',
   `group_settlement_max_difference` decimal(19,4) NOT NULL DEFAULT 5.0000 COMMENT 'Plafond de l''écart admis dans un règlement groupé (0 à 100)',
+  `difference_rounding_threshold` decimal(19,4) NOT NULL DEFAULT 0.0500 COMMENT 'Seuil du compte d''arrondi (0 à 1) : jusqu''à ce montant, l''écran propose le compte de différences d''arrondi pour l''écart d''un règlement ; jamais lu par le serveur',
   PRIMARY KEY (`company_id`),
   KEY `fk_cis_receivable` (`default_receivable_account_id`),
   KEY `fk_cis_revenue` (`default_revenue_account_id`),
@@ -465,7 +469,8 @@ CREATE TABLE `company_invoice_settings` (
   CONSTRAINT `chk_cis_je_template_nonempty` CHECK (char_length(trim(`journal_entry_description_template`)) > 0),
   CONSTRAINT `chk_cis_cn_format_nonempty` CHECK (char_length(trim(`credit_note_number_format`)) > 0),
   CONSTRAINT `chk_cis_supplier_format_nonempty` CHECK (char_length(trim(`supplier_internal_number_format`)) > 0),
-  CONSTRAINT `chk_company_invoice_settings_group_max` CHECK (`group_settlement_max_difference` >= 0 and `group_settlement_max_difference` <= 100)
+  CONSTRAINT `chk_company_invoice_settings_group_max` CHECK (`group_settlement_max_difference` >= 0 and `group_settlement_max_difference` <= 100),
+  CONSTRAINT `chk_company_invoice_settings_rounding_threshold` CHECK (`difference_rounding_threshold` >= 0 and `difference_rounding_threshold` <= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `contact_persons`;
@@ -1355,6 +1360,7 @@ CREATE TABLE `refresh_tokens` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `revoked_at` datetime(3) DEFAULT NULL,
   `revoked_reason` varchar(32) DEFAULT NULL,
+  `remember_device` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_refresh_tokens_token` (`token`),
   KEY `idx_refresh_tokens_user_id` (`user_id`),

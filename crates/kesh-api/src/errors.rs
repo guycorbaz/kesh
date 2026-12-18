@@ -500,25 +500,36 @@ pub enum AppError {
     #[error("Facture non prête pour PDF : {0}")]
     InvoiceNotPdfReady(String),
 
-    /// Trop de lignes pour tenir sur un PDF A4 mono-page. La limite réelle est
-    /// **géométrique** (garde de `kesh-qrbill::pdf`) : elle dépend du nombre de
-    /// taux du récap TVA (#151) et du type de document (une facture s'arrête au
-    /// séparateur QR, un avoir dispose de la pleine page). `MAX_LINES_PER_PDF`
-    /// reste un pré-filtre grossier pour les factures. Le `usize` = nb de lignes.
-    #[error("Facture trop de lignes pour PDF : {0}")]
-    InvoiceTooManyLinesForPdf(usize),
-
-    /// Story 49-4a (#1364, D3) — refus **à la validation** d'un brouillon dont les lignes ne
-    /// tiendraient pas sur la page de son PDF (`400 INVOICE_LINES_DO_NOT_FIT_PDF`), quand il
-    /// se corrige encore. Distinct d'[`AppError::InvoiceTooManyLinesForPdf`], le refus **au
-    /// rendu**, dont la phrase compte les lignes de la pièce : celui-ci dit les lignes
-    /// demandées (`besoin`) et offertes (`place`) — imprimées pour le contrôle géométrique,
-    /// de la pièce pour le pré-filtre `MAX_LINES_PER_PDF`.
-    #[error("Lignes hors de la page du PDF : {besoin} demandées, {place} offertes")]
-    InvoiceLinesDoNotFitPdf {
-        /// Lignes demandées.
+    /// fix-1374 (#1374, D9 à D11) — refus **au rendu** (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`)
+    /// du seul cas que la pagination ne sait pas traiter : une ligne plus haute qu'une page
+    /// entière (un commentaire fait surtout de lignes vides, ou une désignation). Une ligne ne se coupe jamais
+    /// entre deux pages. La phrase est **neutre** (ni numéro, ni extrait, ni mention facture
+    /// ou avoir : elle sert la facture, le rappel et l'avoir) ; `details { line, rowsNeeded,
+    /// rowsAvailable }` porte le diagnostic.
+    #[error("Ligne {ligne} plus haute qu'une page du PDF : {besoin} lignes, {place} offertes")]
+    InvoiceTooManyLinesForPdf {
+        /// Rang de la ligne dans la pièce, 1 = la première.
+        ligne: usize,
+        /// Lignes imprimées qu'elle demande.
         besoin: usize,
-        /// Lignes offertes.
+        /// Lignes imprimées qu'offre une page de suite.
+        place: usize,
+    },
+
+    /// Story 49-4a (#1364, D3), réduite par fix-1374 (D10, D11) — refus **à la validation**
+    /// d'un brouillon dont une ligne est plus haute qu'une page de son PDF (`400
+    /// INVOICE_LINES_DO_NOT_FIT_PDF`), quand il se corrige encore. La phrase nomme la ligne
+    /// (`ligne`) et le début de son texte (`extrait`), que l'éditeur ne numérote pas ;
+    /// `details { line, rowsNeeded, rowsAvailable }` comme au rendu.
+    #[error("Ligne {ligne} hors de la page du PDF : {besoin} lignes demandées, {place} offertes")]
+    InvoiceLinesDoNotFitPdf {
+        /// Rang de la ligne dans la pièce, 1 = la première.
+        ligne: usize,
+        /// Début du texte de la ligne (première ligne non vide, 30 caractères au plus).
+        extrait: String,
+        /// Lignes imprimées qu'elle demande.
+        besoin: usize,
+        /// Lignes imprimées qu'offre une page de suite.
         place: usize,
     },
 
@@ -755,6 +766,15 @@ pub enum AppError {
     /// Story 21-5a — niveau de rappel demandé absent de la configuration. 422.
     #[error("Niveau de rappel inexistant")]
     DunningLevelNotFound,
+    /// fix-2071 (#2071) — suppression d'un niveau de rappel dont dépendent des modèles
+    /// d'e-mail propres à ce niveau ou à un suivant, ou des factures impayées déjà
+    /// rappelées à ce niveau ou à un suivant (le dernier niveau excepté). 409
+    /// `DUNNING_LEVEL_IN_USE`, `details: { templateCount, invoiceCount }`.
+    #[error("Niveau de rappel en usage")]
+    DunningLevelInUse {
+        template_count: i64,
+        invoice_count: i64,
+    },
     /// Story 21-5a — date d'envoi d'un rappel manuel dans le futur. 422.
     #[error("Date de rappel dans le futur")]
     ReminderDateInFuture,
@@ -3993,28 +4013,42 @@ fn opening_complement_refusal_response(
 /// l'installation, destinée à l'utilisateur. Seule source de cette phrase : la
 /// réponse `400 INVOICE_TOO_MANY_LINES_FOR_PDF` et le `details.message` du lot de
 /// rappels (Story 35-2b, #955, C-e350-46) l'appellent tous deux.
-pub(crate) fn message_trop_de_lignes_pdf(n: usize) -> String {
-    // #151 code-review : le cap n'est plus un nombre fixe (il dépend du
-    // récap TVA et du type de document), donc message sans « max ».
-    let fallback = format!(
-        "La facture contient {n} lignes — le PDF A4 mono-page ne peut pas toutes les afficher avec le récapitulatif TVA. Réduisez le nombre de lignes ou scindez la facture."
-    );
-    let mut args = FluentArgs::new();
-    args.set("count", n as i64);
-    t_args("error-invoice-too-many-lines-for-pdf", &fallback, &args)
+///
+/// fix-1374 (D11, décision de Guy du 2026-12-12) : une phrase **neutre, sans argument** —
+/// elle sert la facture, le rappel et l'avoir, au regel comme à l'envoi ; ni numéro de
+/// ligne, ni extrait, ni mention du document. Le diagnostic est dans `details`.
+pub(crate) fn message_trop_de_lignes_pdf() -> String {
+    t(
+        "error-invoice-too-many-lines-for-pdf",
+        "Une ligne de ce document est trop longue pour tenir sur une page ; le PDF ne peut pas être produit.",
+    )
 }
 
-/// La phrase du refus [`AppError::InvoiceLinesDoNotFitPdf`] (Story 49-4a, D3), dans la langue
-/// de l'installation : ce qui est possible sur un brouillon. Elle ne dit pas « raccourcissez
-/// des désignations » : une désignation s'imprime sur une ligne, la raccourcir ne libère rien.
-pub(crate) fn message_lignes_hors_page(besoin: usize, place: usize) -> String {
+/// La phrase du refus [`AppError::InvoiceLinesDoNotFitPdf`] (Story 49-4a, D3 ; fix-1374, D11),
+/// dans la langue de l'installation : la ligne fautive, par son rang et le début de son texte
+/// (l'éditeur de facture ne numérote pas ses lignes), ses lignes imprimées et celles d'une
+/// page, et ce qui est possible sur un brouillon.
+pub(crate) fn message_lignes_hors_page(
+    ligne: usize,
+    extrait: &str,
+    besoin: usize,
+    place: usize,
+) -> String {
     let fallback = format!(
-        "Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent {besoin} lignes, la page en offre {place}. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon."
+        "La ligne {ligne} de cette facture (« {extrait} ») ne tient pas sur une page de son PDF : elle demande {besoin} lignes imprimées, une page en offre {place}. Raccourcissez-la, ou répartissez son texte sur plusieurs lignes de commentaire. La facture reste un brouillon."
     );
     let mut args = FluentArgs::new();
+    args.set("ligne", ligne as i64);
+    args.set("extrait", extrait.to_string());
     args.set("besoin", besoin as i64);
     args.set("place", place as i64);
     t_args("error-invoice-lines-do-not-fit-pdf", &fallback, &args)
+}
+
+/// Les `details` des deux refus de la ligne plus haute qu'une page (fix-1374, D11) : clés en
+/// anglais, en camelCase, comme le reste des `details` de l'API.
+fn details_ligne_hors_page(ligne: usize, besoin: usize, place: usize) -> serde_json::Value {
+    serde_json::json!({ "line": ligne, "rowsNeeded": besoin, "rowsAvailable": place })
 }
 
 /// La phrase du refus [`AppError::InvoicePdfHeaderOverflow`] — même rôle que
@@ -4380,6 +4414,31 @@ impl IntoResponse for AppError {
                     "Le niveau de rappel demandé n'existe pas dans la configuration.",
                 ),
             ),
+            AppError::DunningLevelInUse {
+                template_count,
+                invoice_count,
+            } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "DUNNING_LEVEL_IN_USE",
+                        "message": t(
+                            "error-dunning-level-in-use",
+                            "Ce niveau de rappel ne peut pas être supprimé : un modèle d'e-mail \
+                             propre à ce niveau ou à un niveau suivant, ou une facture impayée \
+                             déjà rappelée à ce niveau ou à un niveau suivant (le dernier niveau \
+                             excepté), en dépend. Supprimer un niveau décale les suivants ; les \
+                             modèles et les rappels déjà envoyés ne suivraient pas. Rétablissez \
+                             d'abord le modèle par défaut de ce niveau et des suivants, ou \
+                             attendez que ces factures soient réglées.",
+                        ),
+                        "details": {
+                            "templateCount": template_count,
+                            "invoiceCount": invoice_count,
+                        },
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
             AppError::ReminderDateInFuture => build_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "REMINDER_DATE_IN_FUTURE",
@@ -4631,15 +4690,26 @@ impl IntoResponse for AppError {
                     "Le fichier du PDF émis a été altéré : son empreinte ne correspond plus. Restaurez-le depuis la sauvegarde, ou écartez-le du répertoire des documents avant de refiger.",
                 ),
             ),
-            AppError::InvoiceTooManyLinesForPdf(n) => build_response(
+            AppError::InvoiceTooManyLinesForPdf {
+                ligne,
+                besoin,
+                place,
+            } => coded_response(
                 StatusCode::BAD_REQUEST,
                 "INVOICE_TOO_MANY_LINES_FOR_PDF",
-                &message_trop_de_lignes_pdf(n),
+                message_trop_de_lignes_pdf(),
+                details_ligne_hors_page(ligne, besoin, place),
             ),
-            AppError::InvoiceLinesDoNotFitPdf { besoin, place } => build_response(
+            AppError::InvoiceLinesDoNotFitPdf {
+                ligne,
+                extrait,
+                besoin,
+                place,
+            } => coded_response(
                 StatusCode::BAD_REQUEST,
                 "INVOICE_LINES_DO_NOT_FIT_PDF",
-                &message_lignes_hors_page(besoin, place),
+                message_lignes_hors_page(ligne, &extrait, besoin, place),
+                details_ligne_hors_page(ligne, besoin, place),
             ),
             AppError::InvoicePdfHeaderOverflow => build_response(
                 StatusCode::BAD_REQUEST,
@@ -7087,6 +7157,34 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 101-1 (#1843) — **409** à la création du lot : le compte
+                // débité n'a pas d'IBAN suisse ou liechtensteinois, ou a un QR-IBAN.
+                DbError::PaymentBatchAccountNotSwiss { bank_account_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ACCOUNT_NOT_SWISS",
+                            "message": t(
+                                "payment-batches-errors-account-not-swiss",
+                                "Ce compte n'a pas d'IBAN suisse ou liechtensteinois : il ne peut pas servir de compte débité d'un lot de paiement.",
+                            ),
+                            "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchAccountIsQrIban { bank_account_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN",
+                            "message": t(
+                                "payment-batches-errors-account-is-qr-iban",
+                                "Ce compte a un QR-IBAN : saisissez son IBAN ordinaire pour l'utiliser comme compte débité d'un lot de paiement.",
+                            ),
+                            "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 89-1 (#1873, #1913) — les refus des lots téléchargés,
                 // tous en **409** : la requête est valide, c'est l'état du lot
                 // (fichier téléchargé, ligne libérée, lot annulé) qui la refuse.
@@ -8852,7 +8950,7 @@ impl IntoResponse for AppError {
                             "code": "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT",
                             "message": t(
                                 "error-project-reassignment-grouped-settlement",
-                                "Cette facture est réglée avec d'autres par un même virement : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement groupé.",
+                                "Cette facture est réglée par un règlement groupé : son compte analytique ne se change pas. Annulez d’abord le rapprochement de ce règlement.",
                             ),
                             "details": {
                                 "invoiceId": invoice_id,
@@ -11083,13 +11181,54 @@ mod tests {
         assert_eq!(body["error"]["message"], "Adresse client manquante");
     }
 
+    /// fix-1374 (D11) — le refus au rendu d'une ligne plus haute qu'une page : 400, la phrase
+    /// neutre (sans numéro de ligne), `details { line, rowsNeeded, rowsAvailable }`.
     #[tokio::test]
     async fn invoice_too_many_lines_maps_to_400() {
-        let resp = AppError::InvoiceTooManyLinesForPdf(42).into_response();
+        let resp = AppError::InvoiceTooManyLinesForPdf {
+            ligne: 3,
+            besoin: 45,
+            place: 44,
+        }
+        .into_response();
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
-        assert!(body["error"]["message"].as_str().unwrap().contains("42"));
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({ "line": 3, "rowsNeeded": 45, "rowsAvailable": 44 })
+        );
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(
+            !message.contains('3') && !message.contains("45") && !message.contains("44"),
+            "la phrase du rendu ne porte aucun nombre : {message}"
+        );
+    }
+
+    /// fix-1374 (D11) — le refus à la validation : 400, le rang et l'extrait de la ligne dans
+    /// la phrase, les mêmes `details`.
+    #[tokio::test]
+    async fn invoice_lines_do_not_fit_pdf_names_the_line() {
+        let resp = AppError::InvoiceLinesDoNotFitPdf {
+            ligne: 2,
+            extrait: "Conditions générales".into(),
+            besoin: 45,
+            place: 44,
+        }
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "INVOICE_LINES_DO_NOT_FIT_PDF");
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({ "line": 2, "rowsNeeded": 45, "rowsAvailable": 44 })
+        );
+        let message = body["error"]["message"].as_str().unwrap();
+        assert_eq!(
+            message,
+            message_lignes_hors_page(2, "Conditions générales", 45, 44)
+        );
+        assert!(message.contains("Conditions générales"), "{message}");
     }
 
     /// Story 35-2b (#955, AC3) — la réponse de la route unitaire garde son statut et
@@ -11099,11 +11238,16 @@ mod tests {
     /// se lit par les deux. Une copie du littéral est gardée par G9 (`textes_coherents.rs`).
     #[tokio::test]
     async fn refus_du_pdf_route_unitaire_rend_la_phrase_de_la_fonction() {
-        let resp = AppError::InvoiceTooManyLinesForPdf(42).into_response();
+        let resp = AppError::InvoiceTooManyLinesForPdf {
+            ligne: 1,
+            besoin: 45,
+            place: 44,
+        }
+        .into_response();
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
-        assert_eq!(body["error"]["message"], message_trop_de_lignes_pdf(42));
+        assert_eq!(body["error"]["message"], message_trop_de_lignes_pdf());
 
         let resp = AppError::InvoicePdfHeaderOverflow.into_response();
         let (status, body) = response_body(resp).await;

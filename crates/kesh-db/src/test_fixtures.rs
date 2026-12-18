@@ -799,6 +799,83 @@ pub fn prompts_standard_seuls() -> Vec<(String, bool, Vec<VersionComparee>)> {
     v
 }
 
+/// Facture `validated`, impayée, avec ses rappels (fix-2071, #2071). Chaque couple
+/// `(niveau, annulé)` de `reminders` devient une ligne `invoice_reminders` ; un rappel
+/// annulé porte `cancelled_at`. Un contact, une écriture liée (exigée par
+/// `chk_invoices_validated_has_je`) et, s'il manque, un exercice 2026 sont créés pour
+/// la société. Rend l'identifiant de la facture ; le statut, `paid_at` et
+/// `dunning_paused_at` se changent ensuite par `UPDATE`.
+///
+/// Les appelants donnent l'**historique complet** d'une facture réelle (à `c = 3`,
+/// les rappels 1, 2 et 3) : l'envoi suit tous les niveaux dans l'ordre.
+pub async fn seed_reminded_invoice(
+    pool: &MySqlPool,
+    company_id: i64,
+    reminders: &[(i16, bool)],
+) -> Result<i64, FixtureError> {
+    let fy_id: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ? ORDER BY id LIMIT 1")
+            .bind(company_id)
+            .fetch_optional(pool)
+            .await?;
+    let fy_id = match fy_id {
+        Some(id) => id,
+        None => sqlx::query(
+            "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
+             VALUES (?, '2026', '2026-01-01', '2026-12-31')",
+        )
+        .bind(company_id)
+        .execute(pool)
+        .await?
+        .last_insert_id() as i64,
+    };
+    let contact_id = sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Personne', 'Débiteur')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    let je_id = sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) \
+         SELECT ?, ?, COALESCE(MAX(entry_number), 0) + 1, '2026-01-01', 'Ventes', 'fixture' \
+         FROM journal_entries WHERE company_id = ? AND fiscal_year_id = ?",
+    )
+    .bind(company_id)
+    .bind(fy_id)
+    .bind(company_id)
+    .bind(fy_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    let invoice_id = sqlx::query(
+        "INSERT INTO invoices (company_id, contact_id, status, date, due_date, total_amount, \
+         journal_entry_id) VALUES (?, ?, 'validated', '2026-01-01', '2026-01-31', 100.00, ?)",
+    )
+    .bind(company_id)
+    .bind(contact_id)
+    .bind(je_id)
+    .execute(pool)
+    .await?
+    .last_insert_id() as i64;
+    for (level, cancelled) in reminders {
+        sqlx::query(
+            "INSERT INTO invoice_reminders (company_id, invoice_id, level_number, fee_amount, \
+             sent_at, channel, subject, body, cancelled_at) \
+             VALUES (?, ?, ?, 0.00, '2026-02-01 10:00:00', 'manual', 'Rappel', 'Corps', \
+             IF(?, '2026-02-02 10:00:00', NULL))",
+        )
+        .bind(company_id)
+        .bind(invoice_id)
+        .bind(level)
+        .bind(cancelled)
+        .execute(pool)
+        .await?;
+    }
+    Ok(invoice_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

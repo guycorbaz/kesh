@@ -34,7 +34,7 @@
     \keshterme{IDE}{Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.}{}
     \keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société.}{}
     \keshterme{Journal}{Enregistrement chronologique de toutes les écritures comptables.}{}
-    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision.} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucun écran n'y modifie une entrée, ni n'en supprime une sur une installation en service.}{}
+    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la déconnexion, ni le renouvellement de session, ni la connexion ordinaire, par décision ; la connexion qui demande une session longue y est inscrite.} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucun écran n'y modifie une entrée, ni n'en supprime une sur une installation en service.}{}
     \keshterme{Lettrage}{Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
           somme est nulle, pour dire qu'elles se soldent entre elles (une écriture et sa
           contre-passation, un acompte et sa reprise\ldots). Le lettrage manuel, les
@@ -81,6 +81,14 @@ Ce manuel décrit la dernière version de Kesh. Si votre installation est plus a
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
+\paragraph{Version 0.27.0.}
+Le PDF d'une facture, d'un avoir ou d'un rappel imprime la désignation entière d'une ligne chiffrée, coupée sur plusieurs lignes, au lieu de la tronquer à 44 caractères (\S\ref{sec:facture-plusieurs-pages}). L'Administrateur règle la durée maximale d'une session longue (« rester connecté », 1 à 30 jours, 30 par défaut) et peut couper la fonction ; à l'écran de connexion, la case \emph{Rester connecté sur cet appareil} demande une telle session, et n'apparaît que si la fonction est activée (\S\ref{sec:se-connecter}). Le bouton de l'avertissement d'inactivité s'appelle désormais \emph{Continuer ma session}. Le journal d'audit inscrit la connexion qui demande une session longue (une entrée par utilisateur et par heure au plus), la coupure de la fonction et la modification des paramètres de session.
+Le décompte de TVA se tire du grand livre~: les codes TVA (jeu suisse installable), le réglage de chaque année, le formulaire de l'AFC rempli depuis les livres, puis le dépôt d'un décompte (version figée, pièces conservées), sa comptabilisation et son paiement. Une écriture comptée par un décompte déposé est gelée, et la facture qui l'a produite ne se dévalide plus (\S\ref{sec:gel-decompte-depose}). L'onglet \emph{TVA} des Rapports, qui calculait la TVA depuis les factures, disparaît. Une sauvegarde d'une version antérieure se réimporte sans codes ni réglages TVA~: ses lignes restent sans code.
+Le fichier de paiement d'un lot désigne la banque du compte débité comme le schéma de SIX l'exige~; en contrepartie, un lot ne se crée plus depuis un compte dont l'IBAN n'est ni suisse ni liechtensteinois, ni depuis un compte à QR-IBAN (\S\ref{sec:lot-compte-debite}). Un fichier déjà téléchargé est rendu tel quel. La liste des paiements fournisseurs montre tous les lots, cinquante par page~; avant, elle s'arrêtait à cent.
+Une facture seule se règle par une transaction dont le montant en diffère d'un petit écart~; Kesh propose le compte de l'écart selon un seuil que l'Administrateur règle dans \emph{Facturation} (\S\ref{sec:lignes-ecart}).
+L'Administration imprime le plan comptable (\S\ref{sec:plan-imprimer}). Le nom du fichier de la sauvegarde complète porte l'entreprise, la date et l'heure de Zurich. Un niveau de rappel que des modèles d'e-mail ou des factures rappelées utilisent ne se supprime plus. Quand Kesh démarre avec des numéros de client en collision, une liste nomme les fiches à corriger (manuel d'administration, chapitre \emph{Dépannage}).
+Une liste qui n'a pas pu se charger ne dit plus «~aucun élément~»~: un avis d'erreur la remplace, avec un bouton \emph{Réessayer} (\S\ref{sec:liste-non-chargee}). Un message d'erreur reste à l'écran jusqu'à ce qu'on le ferme. Les dates des comptes analytiques et du filtre des factures se saisissent à la forme suisse, \texttt{04.12.2026}.
+
 \paragraph{Version 0.26.1.}
 Un rappel manuel daté d'aujourd'hui n'est plus refusé entre minuit et 1~h (2~h en été), heure suisse~: Kesh compare le jour de Zurich de la date au jour de Zurich du serveur. Les messages qui renvoient un Comptable aux comptes de facturation disent qu'un administrateur doit les désigner.
 
@@ -113,6 +121,9 @@ Après la mise à jour, faites désigner le compte de produit des frais de rappe
 \paragraph{Version 0.23.0.}
 Le titre du PDF d'un rapport par compte analytique garde en entier le nom du rapport et le code du compte (\S\ref{sec:analytique-rapports}).
 
+\paragraph{Version 0.22.0.}
+Le bouton \emph{Envoyer un e-mail d'essai} de \emph{Paramètres} vérifie la configuration de l'envoi avant le premier envoi réel. Il dit si l'e-mail a été remis au serveur d'envoi, ou pourquoi il ne l'a pas été (manuel d'administration, chapitre \emph{Premier démarrage}).
+
 \paragraph{Version 0.20.0.}
 Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
 L'export des réglages de facturation écrit le plafond du règlement groupé à quatre décimales, tel que la base le garde.
@@ -135,10 +146,6 @@ La mise en place n'est plus refusée quand vous avez ouvert le journal, les comp
 Elle ne désigne plus comme compte débiteurs ou créanciers un compte lié à un compte bancaire.
 Les dates du journal d'audit filtrent des jours de Zurich, à l'écran comme à l'export. Avant cette version, elles filtraient des jours UTC~: une opération faite entre minuit et une heure du matin (deux en été) paraissait à la veille.
 Un solde du reste en escompte ou en perte qui corrige de la TVA refuse un compte de TVA due qui n'est plus un passif.
-
-\paragraph{Version 0.17.8.}
-Quand une clé API annule un règlement ou un solde, le journal d'audit ajoute «~(clé API)~» au nom de l'auteur (\S\ref{sec:tracabilite-auteur}).
-Cela vaut pour une facture client et pour le paiement d'une facture fournisseur. Les entrées d'avant cette version ne portent pas cette marque.
 
 \subsection{Raccourcis clavier}
 

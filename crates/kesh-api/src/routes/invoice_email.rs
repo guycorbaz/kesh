@@ -1118,14 +1118,16 @@ fn classify_render_error(e: AppError, invoice_id: i64) -> BatchItemError {
         AppError::InvoiceNotValidated => BatchItemError::failed("INVOICE_NOT_VALIDATED"),
         AppError::Database(DbError::NotFound) => BatchItemError::failed("INVOICE_NOT_FOUND"),
         // Données de facturation incomplètes ou refusées (pas de compte bancaire,
-        // adresse ou caractère que la QR-facture refuse, trop de lignes, en-tête
+        // adresse ou caractère que la QR-facture refuse, ligne plus haute qu'une page, en-tête
         // débordant) — le PDF ne peut pas être produit, mais rien n'est cassé.
         // Story 35-2b (#955) : les trois causes portent au lot la phrase de la
         // route unitaire, qui dit quoi corriger ; le lot les rend toutes sous
         // `INVOICE_NOT_PDF_READY`, comme avant.
         AppError::InvoiceNotPdfReady(msg) => refus_pdf_au_lot(msg),
-        AppError::InvoiceTooManyLinesForPdf(n) => {
-            refus_pdf_au_lot(crate::errors::message_trop_de_lignes_pdf(n))
+        // fix-1374 (D11) : une ligne plus haute qu'une page ; la phrase neutre seule,
+        // `details = { message }` sans le diagnostic de la route unitaire.
+        AppError::InvoiceTooManyLinesForPdf { .. } => {
+            refus_pdf_au_lot(crate::errors::message_trop_de_lignes_pdf())
         }
         AppError::InvoicePdfHeaderOverflow => {
             refus_pdf_au_lot(crate::errors::message_entete_pdf_deborde())
@@ -1937,6 +1939,14 @@ mod tests {
     /// propre, et une vraie panne continue de rendre `DATABASE_ERROR`. Sans ce
     /// second volet, déclarer tous les variants métier ferait passer le test
     /// tout en supprimant la détection des pannes.
+    fn ligne_trop_haute() -> AppError {
+        AppError::InvoiceTooManyLinesForPdf {
+            ligne: 2,
+            besoin: 45,
+            place: 44,
+        }
+    }
+
     #[test]
     fn classify_render_error_ne_deguise_pas_un_refus_en_panne() {
         let metier = [
@@ -1946,10 +1956,7 @@ mod tests {
                 AppError::InvoiceNotPdfReady("adresse incomplète".into()),
                 "INVOICE_NOT_PDF_READY",
             ),
-            (
-                AppError::InvoiceTooManyLinesForPdf(42),
-                "INVOICE_NOT_PDF_READY",
-            ),
+            (ligne_trop_haute(), "INVOICE_NOT_PDF_READY"),
             (AppError::InvoicePdfHeaderOverflow, "INVOICE_NOT_PDF_READY"),
             // Story 25-4-b2 (#416) — second site du lot : le rendu du PDF de rappel.
             (AppError::ReminderNothingDue, "REMINDER_NOTHING_DUE"),
@@ -1976,7 +1983,7 @@ mod tests {
         // (aucun catalogue chargé, angle mort écrit à la fiche).
         let refus = [
             AppError::InvoiceNotPdfReady("adresse incomplète".into()),
-            AppError::InvoiceTooManyLinesForPdf(42),
+            ligne_trop_haute(),
             AppError::InvoicePdfHeaderOverflow,
         ];
         for err in refus {
@@ -2008,10 +2015,10 @@ mod tests {
         // AC3 — les deux autres causes portent la phrase de la route unitaire,
         // construite par la même fonction (une seule source).
         assert_eq!(
-            classify_render_error(AppError::InvoiceTooManyLinesForPdf(42), 1)
+            classify_render_error(ligne_trop_haute(), 1)
                 .details()
                 .unwrap()["message"],
-            crate::errors::message_trop_de_lignes_pdf(42)
+            crate::errors::message_trop_de_lignes_pdf()
         );
         assert_eq!(
             classify_render_error(AppError::InvoicePdfHeaderOverflow, 1)

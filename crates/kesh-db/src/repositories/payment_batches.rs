@@ -353,8 +353,29 @@ pub async fn create_batch(
         if provider.is_some() {
             return Err(DbError::BankAccountIsProvider { bank_account_id });
         }
-        if iban.is_none() {
+        let Some(iban) = iban else {
             return Err(DbError::PaymentBatchAccountHasNoIban { bank_account_id });
+        };
+        // Story 101-1 (#1843) : le compte débité doit avoir un IBAN suisse ou
+        // liechtensteinois ordinaire, dont le fichier tire l'IID de sa banque. La règle
+        // est celle du générateur (`debtor_agent_iid`), jamais recopiée. Refus à la
+        // création seulement : le téléchargement d'un lot déjà créé ne refuse pas.
+        match kesh_payment::pain001::debtor_agent_iid(&iban) {
+            Ok(_) => {}
+            Err(kesh_payment::pain001::PaymentError::DebtorIbanNotSwiss) => {
+                return Err(DbError::PaymentBatchAccountNotSwiss { bank_account_id });
+            }
+            Err(kesh_payment::pain001::PaymentError::DebtorIbanIsQrIban) => {
+                return Err(DbError::PaymentBatchAccountIsQrIban { bank_account_id });
+            }
+            Err(e @ (kesh_payment::pain001::PaymentError::EmptyBatch
+            | kesh_payment::pain001::PaymentError::TooLong { .. }
+            | kesh_payment::pain001::PaymentError::Xml(_))) => {
+                tracing::error!(error = %e, bank_account_id, "debtor_agent_iid : variante inattendue");
+                return Err(DbError::Invariant(format!(
+                    "debtor_agent_iid a rendu une erreur inattendue : {e}"
+                )));
+            }
         }
         let Some(bank_ledger_account_id) = journal_account_id else {
             return Err(DbError::ConfigurationRequired(

@@ -443,7 +443,7 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
  * **117 → 119**, relevés par la garde (« expected 140 to be 138 »).
  *
  * **Fusion d'origin/main dans epic/50 (2026-11-24)** : 140 (PayPal) + 2 (48-12b) = **142**, `conforme`
- * 119 + 2 = **121**, provisoires, à confirmer par la garde.
+ * 119 + 2 = **121**, provisoires, confirmés par la garde.
  *
  * **142 → 143** (Story 53-1a, #1355) : `entryDuplicateText` (`journal-entries/entry-submit-state.ts`, par
  * `i18nMsg`) ; `conforme` **121 → 122**, relevés par la garde (« expected 143 to be 142 »).
@@ -471,7 +471,7 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `progressLabel` de la 38-12b ; `conforme` **124 → 126**, relevés par la garde (« expected 147 to be 0 »).
 // **147 → 149** (reprise de main à 1e23edb55, Epics 49 et 50 : 140 → 142 de son côté) ; `conforme`
 // **126 → 128**, confirmés par la garde (`kesh-gate-logs/s40-m2d/compteurs-3.log`).
-// **149 → 150** (Story 53-1a, #1355) : `entryDuplicateText` ; `conforme` **128 → 129**, à confirmer par la garde.
+// **149 → 150** (Story 53-1a, #1355) : `entryDuplicateText` ; `conforme` **128 → 129**, confirmés par la garde.
 // **147 → 149** (fusion d'epic/40-stripe, 38-12b, dans epic/39-wise, après la 39-11d) : les libellés Wise de la
 // 39-11d et ceux de la 38-12b ensemble ; `conforme` **126 → 128**, relevé par la garde (« expected 149 to be 147 »).
 // **149 → 159** (Story 39-11d2, revue Wise à l'écran) : `wiseProposalKindLabel`,
@@ -497,7 +497,7 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // (`features/reports/entry-documents.ts`), par `i18nMsg` et un gabarit ; `conforme` **131 → 133**, relevés par
 // la garde (« expected 154 to be 152 »), non additionnés.
 // **151 → 154** (Story 46-5 ajoutée à la branche pr/46-rapports-groupes-v2, 2026-11-26) : `typeLabel`,
-// `proposalMessageText` et `kindLabel` (46-5b) ; `conforme` **130 → 133**, à confirmer par la garde.
+// `proposalMessageText` et `kindLabel` (46-5b) ; `conforme` **130 → 133**, confirmés par la garde.
 // **168** (fusion anticipée de pr/39-wise-v2 dans pr/46-rapports-groupes-v2, 2026-11-26) : 163 (pr/39) + 5
 // (Epic 46 : `toggleLabel`, `fxText`, `typeLabel`, `proposalMessageText`, `kindLabel`) ; `conforme` **146**
 // (141 + 5), `ecartee` **22** ; confirmés par la garde (`kesh-gate-logs/s46-pr2/compteurs-1.log`).
@@ -519,7 +519,7 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `creditNoteRevenueAccountLabel` rendent la constante `NO_ACCOUNT_LABEL` au lieu du littéral « — » ; `ecartee`
 // **21** (23 − 2), `conforme` **152** (150 + 2), relevés par la garde (`$GATE_LOGS/s56-dev2/56-3/vitest-libelle.log`).
 // **174** (reprise de la 0.20.1 dans epic/53-ecritures-justes, 2026-11-28) : 172 (main) + 2 (53-1a `entryDuplicateText`,
-// 53-6a `vatText`) ; `conforme` **152** (150 + 2), `ecartee` **22** ; à confirmer par la garde.
+// 53-6a `vatText`) ; `conforme` **152** (150 + 2), `ecartee` **22** ; confirmés par la garde.
 // **174** (story 66-1b, 2026-11-29) : 172 + 2 (`smtpFailureLabel` et `detailText` de `EmailTestSection.svelte`,
 // l'un par sept appels `i18nMsg` littéraux, l'autre sans texte à traduire) ; `conforme` **152** (150 + 2), `ecartee` **22**,
 // relevés par la garde.
@@ -535,10 +535,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // introuvable, qui remplace `#<id>` ; `conforme` **156 → 157**, `ecartee` **22**, relevés par la garde (« expected 179 to be 178 »).
 // **+1** (Story 73-1c, #986, 2026-12-01) : `changedFieldLabel` (`SupplierInvoiceForm.svelte` : chaque branche délègue
 // à `i18nMsg`, aucun littéral). Fusion dans epic/73 (2026-12-02) : 179 + 1, valeur recomptée par la garde.
-// **181** (fusion de l'Epic 73 dans release/2026-12-04, 2026-12-03) : 178 (main, v0.23.0) + 3 (Epic 73 : 177 → 180) ; `conforme` **160** (157 + 3), `ecartee` **21**, à confirmer par la garde.
+// **181** (fusion de l'Epic 73 dans release/2026-12-04, 2026-12-03) : 178 (main, v0.23.0) + 3 (Epic 73 : 177 → 180) ; `conforme` **160** (157 + 3), `ecartee` **21**, confirmés par la garde.
 // **179** (story 76-1, #1818, 2026-12-03) : 178 + 1 (la fonction exportée `userRoleLabel` de `shared/utils/role-label.ts`, dont le nom
 // finit en `Label` ; `ROLE_OPTIONS` n'est pas retenue : la garde ne prend que les suffixes `Label`, `Text` ou `Display`) ; `conforme` **158**, `ecartee` **21**, relevés par la garde.
-// **182** (fusion de l'Epic 76 dans release/2026-12-04, 2026-12-03) : 181 + 1 (Epic 76 : 178 → 179, `userRoleLabel`) ; `conforme` **161**, `ecartee` **21**, à confirmer par la garde.
+// **182** (fusion de l'Epic 76 dans release/2026-12-04, 2026-12-03) : 181 + 1 (Epic 76 : 178 → 179, `userRoleLabel`) ; `conforme` **161**, `ecartee` **21**, confirmés par la garde.
 // **177 → 179** (Story 67-1b, #401) : deux déclarations neuves, classées conformes par la garde ; `conforme`
 // **155 → 157**, `ecartee` **22**, relevés par la garde (« expected 179 to be 177 »,
 // `kesh-gate-logs/e67/67-1b/vitest-1.log`).
@@ -547,7 +547,7 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **181** (fusion de la 67-1b dans epic/67-ecritures-justes-suite, 2026-12-04) : 178 (main 0.23.0) + 3 (Story 67-1b et D36,
 // 177 → 180) ; `conforme` **160** (157 + 3), `ecartee` **21**.
 // **185** (fusion de l'Epic 67 dans release/2026-12-05, 2026-12-04) : 182 (main, v0.23.1) + 3 (Epic 67 : 178 → 181) ;
-// `conforme` **164** (161 + 3), `ecartee` **21**, à confirmer par la garde.
+// `conforme` **164** (161 + 3), `ecartee` **21**, confirmés par la garde.
 // **179** (Story 74-4a) : 178 + 1 (`buttonLabel` d'`AccountInfo.svelte`, deux appels `i18nMsg` littéraux) ;
 // `conforme` **158**, `ecartee` **21**, relevés par la garde (« expected 179 to be 178 »).
 // **186** (fusion de l'Epic 74, PR #1861, dans release/2026-12-05, 2026-12-04) : 185 (main v0.23.1 et Epic 67) + 1
@@ -676,7 +676,28 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `vatReturnDocumentPreciseLabel` (`reports/entry-documents.ts`) et `settlementStateLabel`
 // (`VatConcordanceSection.svelte`), toutes conformes (un état inconnu brut n'est pas un littéral) ;
 // `conforme` **222**, `ecartee` **27**, relevés par la garde (« expected 249 to be 245 »).
-const CANDIDATES_ATTENDUES = 249;
+// **192** (reprise de main v0.25.1 dans l'Epic 94, 2026-12-07) : 191 + 1 ; `conforme` **170**, `ecartee` **22**, confirmés par la garde.
+// **194** (Story 107-2, #1891) : 192 + 2 (`colDebitLabel` et `colCreditLabel` de `JournalEntryForm.svelte`, un appel
+// `i18nMsg` littéral chacun) ; `conforme` **172**, `ecartee` **22**, confirmés par la garde.
+// **251** (fusion de l'Epic 107 dans release/2026-12-18, 2026-12-17) : 249 + 2 (les deux de la 107-2) ;
+// `conforme` **224**, `ecartee` **27**, relevés par la garde.
+// Story 101-9b : 192 + 2 = 194 (relevé par la garde ; les deux déclarations neuves sont conformes).
+// Story 101-9c (#2050) : 194 + 5 = 199 — `gapNoticeText`, `treatedText`, `amountText` (`proposal-gap.ts`),
+// `accountLabel` et `blockText` (`GapTreatmentPanel.svelte`) ; `conforme` **176**, `ecartee` **23**,
+// relevés par la garde (« expected 199 to be 194 »).
+// Story 101-9c, revue de code P1 (H1) : 199 + 1 = 200 — `amountChangedText` (`group-settlement.ts`),
+// un appel `i18nMsg` littéral ; et les deux `accountLabel` (`GapTreatmentPanel.svelte`,
+// `GroupSettlementModal.svelte`), écartées tant qu'elles portaient le gabarit, délèguent à
+// `accountLabelOf` (L6) et passent conformes : `conforme` **179**, `ecartee` **21**, relevés par la
+// garde (« expected 200 to be 199 », `kesh-gate-logs/s1019c/p1-vert-1.log` et `p1-vert-2.log`).
+// **259** (fusion de l'Epic 101 dans release/2026-12-18, 2026-12-17) : 251 + 8 (les candidates de la branche de l'Epic 101, 192 → 200) ;
+// `conforme` **233**, `ecartee` **26**, à confirmer par la garde.
+// **193** (Story 106-5, #1369) : 192 + 1 (`projectConflictDisplay` de `features/projects/project-conflict.ts`, nom en
+// `*Display`, qui ne rend aucun littéral : les libellés lui viennent de l'écran) ; `conforme` **171**, `ecartee` **22**,
+// relevés par la garde (« expected 193 to be 192 »). À recompter à la fusion avec la 106-4 et l'Epic 101.
+// **260** (fusion de l'Epic 106 dans release/2026-12-18, 2026-12-17) : 259 + 1 (la candidate de la 106-5) ;
+// `conforme` **234**, `ecartee` **26**, confirmés par la garde.
+const CANDIDATES_ATTENDUES = 260;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1193,7 +1214,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 222 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 234 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

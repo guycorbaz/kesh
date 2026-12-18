@@ -1077,7 +1077,7 @@ pub(crate) async fn load_pdf_context(
 /// résolue dans la locale active (fr-CH → `bilan`, de-CH → `bilanz`, etc.).
 /// Avant ce patch, le slug brut anglais (`balance-sheet`, etc.) était passé à
 /// `build_filename` qui le slugifiait sans traduction — divergence AC #22.
-fn resolve_type_slug(state: &AppState, locale_bcp47: &str, report_type: &str) -> String {
+pub(crate) fn resolve_type_slug(state: &AppState, locale_bcp47: &str, report_type: &str) -> String {
     let locale = kesh_i18n::Locale::from(locale_bcp47);
     let key = format!("reports-filename-{report_type}");
     let resolved = state.i18n.format(&locale, &key, None);
@@ -1125,8 +1125,20 @@ pub(crate) fn build_export_response_with_locale(
     locale_bcp47: &str,
 ) -> Result<Response, AppError> {
     let filename = build_filename(type_slug, company_name, bornes, format.extension());
+    reponse_binaire(format, body, &filename, locale_bcp47)
+}
 
-    let content_disposition = crate::util::build_content_disposition(&filename, locale_bcp47)?;
+/// La `Response` HTTP binaire d'un export : `Content-Type` du format et
+/// `Content-Disposition` (RFC 6266 + RFC 5987) du nom de fichier donné. Partagée
+/// par les exports de rapports et par celui du plan comptable (Story 100-1), qui
+/// n'a pas de période et compose son propre nom.
+pub(crate) fn reponse_binaire(
+    format: ExportFormat,
+    body: Vec<u8>,
+    filename: &str,
+    locale_bcp47: &str,
+) -> Result<Response, AppError> {
+    let content_disposition = crate::util::build_content_disposition(filename, locale_bcp47)?;
 
     let response = Response::builder()
         .status(StatusCode::OK)
@@ -1156,11 +1168,6 @@ pub(crate) fn build_filename(
     ext: &str,
 ) -> String {
     let bornes = bornes.into();
-    // Même borne du type que les rapports analytiques (Story 36-15) : aucun type de ces
-    // rapports ne dépasse 20 caractères, le nom ne change donc pas pour eux.
-    let slug_type =
-        crate::util::slugify_max(type_slug, "report", crate::util::LONGUEUR_MAX_SLUG_DE_TYPE);
-    let slug_company = crate::util::slugify(company_name, "company");
     let period_start = bornes.du.format("%Y-%m-%d").to_string();
     let period_end = bornes.au.format("%Y-%m-%d").to_string();
     // Story 83-5b (C-5b-22) : les suffixes dans l'ordre donné (`-provisoire`, puis
@@ -1172,7 +1179,28 @@ pub(crate) fn build_filename(
         .filter(|s| !s.is_empty())
         .map(|s| format!("-{s}"))
         .collect();
-    format!("kesh-{slug_type}-{slug_company}-{period_start}_{period_end}{suffixes}.{ext}")
+    nom_de_fichier_kesh(
+        type_slug,
+        company_name,
+        &format!("{period_start}_{period_end}{suffixes}"),
+        ext,
+    )
+}
+
+/// `kesh-<type>-<société>-<suffixe>.<ext>` : le gabarit commun des fichiers
+/// exportés (rapports, plan comptable). Revue P1 (100-1, L10).
+pub(crate) fn nom_de_fichier_kesh(
+    type_slug: &str,
+    company_name: &str,
+    suffixe: &str,
+    ext: &str,
+) -> String {
+    // Même borne du type que les rapports analytiques (Story 36-15) : aucun type de ces
+    // rapports ne dépasse 20 caractères, le nom ne change donc pas pour eux.
+    let slug_type =
+        crate::util::slugify_max(type_slug, "report", crate::util::LONGUEUR_MAX_SLUG_DE_TYPE);
+    let slug_company = crate::util::slugify(company_name, "company");
+    format!("kesh-{slug_type}-{slug_company}-{suffixe}.{ext}")
 }
 
 /// Les bornes d'un nom de fichier d'export (premier et dernier jour, inclus) et

@@ -5,10 +5,12 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/payment-batches') } }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	// Story 96-9 (#1879) : le repli s'interpole (`{ $batch }`), comme le vrai `i18nMsg`.
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
@@ -119,6 +121,34 @@ describe('page des lots de virements — compte source (Story 26-2b, D4)', () =>
 		);
 		expect(labels).toContain(`UBS — Personnel — ${compte(1, null).iban}`);
 		expect(labels.some((l) => l.includes('Visa'))).toBe(false);
+	});
+
+	// Story 101-1 (#1843, AC-5) — le fichier désigne la banque par l'IID de l'IBAN : un
+	// compte à IBAN étranger ou à QR-IBAN n'est pas proposé ; un IBAN suisse ou
+	// liechtensteinois ordinaire l'est.
+	it('un compte à IBAN étranger ou à QR-IBAN n’est pas proposé', async () => {
+		const avecIban = (id: number, bankName: string, iban: string): BankAccountSummary => ({
+			...compte(id, null),
+			bankName,
+			iban,
+			isPrimary: false,
+		});
+		listBankAccountsMock.mockResolvedValue([
+			avecIban(1, 'Banque CH', 'CH9300762011623852957'),
+			avecIban(2, 'Banque LI', 'LI21088100002324013AA'),
+			avecIban(3, 'Banque DE', 'DE89370400440532013000'),
+			avecIban(4, 'Banque QR', 'CH4431999123000889012'),
+		]);
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const form = await findByTestId('payment-batch-form');
+		const labels = Array.from(form.querySelectorAll('select option')).map(
+			(o) => o.textContent?.trim() ?? '',
+		);
+		expect(labels.some((l) => l.includes('Banque CH'))).toBe(true);
+		expect(labels.some((l) => l.includes('Banque LI'))).toBe(true);
+		expect(labels.some((l) => l.includes('Banque DE'))).toBe(false);
+		expect(labels.some((l) => l.includes('Banque QR'))).toBe(false);
 	});
 
 	// Story 38-11d (AC-1) — un compte PayPal, même porteur d'un IBAN, n'est pas proposé : le
@@ -375,6 +405,35 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 		expect((await findByTestId('payment-batch-submit') as HTMLButtonElement).disabled).toBe(false);
 	});
 
+	// Story 101-1 (#1843, AC-5) — liste périmée : le serveur refuse le compte (409) ; son
+	// message s'affiche, le formulaire reste modifiable.
+	it('409 PAYMENT_BATCH_ACCOUNT_NOT_SWISS : le message du serveur s’affiche, formulaire modifiable', async () => {
+		createPaymentBatchMock.mockRejectedValueOnce({
+			code: 'PAYMENT_BATCH_ACCOUNT_NOT_SWISS',
+			status: 409,
+			message: 'Ce compte n’a pas d’IBAN suisse ou liechtensteinois',
+		});
+		const { form, findByTestId, queryByTestId } = await remplir();
+		soumettre(form);
+		expect((await findByTestId('payment-batch-form-error')).textContent).toContain(
+			'Ce compte n’a pas d’IBAN suisse ou liechtensteinois',
+		);
+		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+	});
+
+	it('AC7 (106-6) — un 422 en clair : message affiché, saisie gardée, formulaire modifiable', async () => {
+		const texte = 'Une valeur saisie est refusée (test)';
+		createPaymentBatchMock.mockRejectedValueOnce({ code: 'UNKNOWN_ERROR', status: 422, message: texte });
+		const { form, date, findByTestId } = await remplir();
+		soumettre(form);
+		const err = await findByTestId('payment-batch-form-error');
+		expect(err.textContent).toContain(texte);
+		expect(err.textContent).not.toContain('Erreur serveur (422)');
+		expect(date.value).toBe('2026-06-30');
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+	});
+
 	it('AC7bis — lot créé, relecture en échec : pas figé, résultat affiché', async () => {
 		createPaymentBatchMock.mockResolvedValueOnce(RESULT);
 		const { form, findByTestId, queryByTestId } = await remplir();
@@ -496,5 +555,135 @@ describe('page des lots de virements — factures déjà dans un lot (Story 96-9
 			expect(apres.map((b) => b.disabled)).toEqual([true, false]);
 		});
 		expect(form.querySelector('a')?.getAttribute('href')).toBe('/payment-batches/9');
+	});
+});
+
+// Story 98-8 (#2062) — une ligne de lot s'ouvre au clavier par son lien « Voir ».
+describe('page des lots de virements — la ligne au clavier (98-8, #2062)', () => {
+	const lot = (id: number, fileState: 'downloaded' | 'never' = 'never') => ({
+		id,
+		bankAccountId: 1,
+		status: 'generated',
+		requestedExecutionDate: '2026-03-02',
+		totalAmount: '100.00',
+		createdAt: '2026-03-01T00:00:00',
+		pain001DownloadedAt: null,
+		pain001FileState: fileState,
+		cancelDeclaration: null,
+	});
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+		listPaymentBatchesMock.mockResolvedValue({ items: [lot(12), lot(13, 'downloaded')], total: 2 });
+	});
+
+	it('AC3/AC4 — un lien « Voir le lot #id » par ligne (mutation : lien retiré)', async () => {
+		const { findAllByTestId } = render(Page);
+		const liens = await findAllByTestId('payment-batch-open');
+		expect(liens.map((l) => l.getAttribute('aria-label'))).toEqual(['Voir le lot #12', 'Voir le lot #13']);
+		expect(liens.map((l) => l.getAttribute('href'))).toEqual(['/payment-batches/12', '/payment-batches/13']);
+	});
+
+	it('une ligne portant la marque « fichier téléchargé » garde son lien', async () => {
+		const { findAllByTestId } = render(Page);
+		const lignes = await findAllByTestId('payment-batch-row');
+		expect(lignes[1].textContent).toContain('fichier téléchargé');
+		expect(lignes[1].querySelector('a')?.getAttribute('aria-label')).toBe('Voir le lot #13');
+	});
+
+	it('AC3 — la ligne s’ouvre une fois à la souris ; le lien et son icône n’appellent pas `goto` (mutation : garde `closest` retirée)', async () => {
+		const { findAllByTestId } = render(Page);
+		const lien = (await findAllByTestId('payment-batch-open'))[0];
+		lien.addEventListener('click', (e) => e.preventDefault());
+		// Fusion de l'Epic 106 dans release/2026-12-18 : la lecture du montage écrit l'adresse de la
+		// page (`goto` en `replaceState`, 106-4) ; seuls les clics qui suivent sont jugés.
+		vi.mocked(goto).mockClear();
+		await fireEvent.click(lien);
+		await fireEvent.click(lien, { ctrlKey: true });
+		await fireEvent.click(lien.querySelector('svg') as SVGElement);
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.click((await findAllByTestId('payment-batch-row'))[0].querySelector('td') as HTMLElement);
+		expect(vi.mocked(goto).mock.calls).toEqual([['/payment-batches/12']]);
+	});
+
+	it('le lien est dans la dernière colonne, après les cellules de données', async () => {
+		const { findAllByTestId } = render(Page);
+		const cellule = (await findAllByTestId('payment-batch-open'))[0].closest('td') as HTMLElement;
+		expect(cellule.nextElementSibling).toBeNull();
+		expect(cellule.previousElementSibling?.textContent).toContain('100.00');
+	});
+});
+
+describe('page des lots de virements — date d’exécution bornée (Story 106-6, #950)', () => {
+	pinClock();
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listBankAccountsMock.mockResolvedValue([]);
+		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
+	});
+
+	it('AC7 — le champ porte min, max et required', async () => {
+		const { findByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const champ = await findByTestId('payment-batch-execution-date');
+		expect(champ.tagName).toBe('INPUT');
+		expect(champ.getAttribute('type')).toBe('date');
+		expect(champ.getAttribute('min')).toBe('1000-01-01');
+		expect(champ.getAttribute('max')).toBe('9999-12-31');
+		expect(champ.hasAttribute('required')).toBe(true);
+	});
+
+	// Revue P1 (M-1) : les attributs ne prouvent rien si le formulaire porte `novalidate`. On
+	// clique donc le vrai bouton d'envoi, avec un lot qui partirait sans cela (compte et facture
+	// choisis) : seule la validation native du navigateur retient l'envoi. Sonde positive d'abord.
+	it('M-1 — une date vide ou hors bornes est retenue par le navigateur, aucun envoi', async () => {
+		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
+		listSupplierInvoicesMock.mockResolvedValue({
+			items: [
+				{
+					id: 2,
+					contactId: 1,
+					contactName: 'Fournisseur 2',
+					supplierInvoiceNumber: 'FF-2',
+					status: 'open' as const,
+					invoiceDate: '2026-05-10',
+					dueDate: null,
+					totalAmount: '100.00',
+					openPaymentBatchId: null,
+				},
+			],
+			total: 1,
+		});
+		createPaymentBatchMock.mockReset();
+		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
+		const { findByTestId, findAllByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('payment-batch-new'));
+		const form = (await findByTestId('payment-batch-form')) as HTMLFormElement;
+		const box = (await findAllByTestId('payment-batch-invoice-checkbox'))[0];
+		await fireEvent.click(box);
+		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {
+			target: { value: '1' },
+		});
+		const date = (await findByTestId('payment-batch-execution-date')) as HTMLInputElement;
+		const envoyer = () => (container.ownerDocument.querySelector('[data-testid="payment-batch-submit"]') as HTMLButtonElement).click();
+
+		await fireEvent.input(date, { target: { value: '' } });
+		expect(date.validity.valid).toBe(false);
+		envoyer();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(createPaymentBatchMock).not.toHaveBeenCalled();
+
+		await fireEvent.input(date, { target: { value: '0026-01-01' } });
+		expect(date.validity.rangeUnderflow).toBe(true);
+		envoyer();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(createPaymentBatchMock).not.toHaveBeenCalled();
+
+		// Sonde positive : une date valide part, le même clic.
+		await fireEvent.input(date, { target: { value: '2026-06-30' } });
+		envoyer();
+		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(1));
 	});
 });

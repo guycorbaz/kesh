@@ -63,6 +63,15 @@ let _idleTimeoutMinutes: number | undefined = undefined;
 let _idleExpiresIn: number | null | undefined = undefined;
 
 /**
+ * Story 2067b (#2073, S22) — la session est-elle « rester connecté » ? Lue de la
+ * réponse de connexion, de renouvellement (`/me` relu par `doRefresh`) ou de `/me`
+ * (`hydrate()`, que la diffusion `auth-change` relance dans les autres onglets).
+ * **Réactive (`$state`)**, contrairement aux champs de transit ci-dessus : le
+ * layout racine s'y abonne pour arrêter ou redémarrer le suivi d'activité.
+ */
+let _rememberDevice = $state<boolean>(false);
+
+/**
  * Story 36-5 (#931, KF-056) — échéance (ms) du **maintien de session pendant
  * une restauration**, `null` sans maintien. Non réactif, propre à l'onglet
  * (état de module : un rechargement le perd). Posé et réarmé par le panneau
@@ -109,6 +118,11 @@ export interface LoginPayload {
 	idleTimeoutMinutes?: number;
 	/** Story v0172-session — secondes restantes avant l'échéance (`null` : jeton sans échéance). */
 	idleExpiresIn?: number | null;
+	/**
+	 * Story 2067b — la session est-elle « rester connecté » (réponse du serveur,
+	 * passée brute ; absent vaut `false`) ?
+	 */
+	rememberDevice?: boolean;
 }
 
 /** Le marqueur d'une fermeture pour inactivité : `/login?reason=idle`. */
@@ -142,6 +156,10 @@ export const authState = {
 	/** Story v0172-session — transit : secondes restantes avant l'échéance (non réactif). */
 	get idleExpiresIn(): number | null | undefined {
 		return _idleExpiresIn;
+	},
+	/** Story 2067b — vrai pour une session « rester connecté » (réactif). */
+	get rememberDevice(): boolean {
+		return _rememberDevice;
 	},
 
 	/** Story 36-5 (#931) — vrai tant que le maintien de restauration n'est ni levé ni échu. */
@@ -193,6 +211,7 @@ export const authState = {
 		_expiresIn = payload.expiresIn;
 		_idleTimeoutMinutes = payload.idleTimeoutMinutes;
 		_idleExpiresIn = payload.idleExpiresIn;
+		_rememberDevice = payload.rememberDevice === true; // Story 2067b
 		// Story v011-5 — un login réussi implique que les users existent côté
 		// backend → state cohérent. Reset le flag (cas use : setup réussit dans
 		// une autre tab → broadcast → cette tab re-hydrate via login()).
@@ -229,6 +248,7 @@ export const authState = {
 		_currentUser = null;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
+		_rememberDevice = false; // Story 2067b
 		_setupRequired = false;
 		_hydrated = false;
 		// Defensive cleanup localStorage pour utilisateurs migrant depuis pre-Story 10-5.
@@ -260,6 +280,7 @@ export const authState = {
 		_currentUser = null;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
+		_rememberDevice = false; // Story 2067b
 		_hydrated = false; // CR Pass 1 M2 — permet re-hydrate intra-SPA session
 		// Defensive cleanup localStorage.
 		if (typeof window !== 'undefined' && window.localStorage) {
@@ -318,6 +339,7 @@ export const authState = {
 		if (isIdleClosurePage()) {
 			_currentUser = null;
 			_expiresIn = null;
+			_rememberDevice = false; // Story 2067b
 			_hydrated = true;
 			return;
 		}
@@ -332,6 +354,7 @@ export const authState = {
 					expiresIn: number;
 					idleTimeoutMinutes?: number;
 					idleExpiresIn?: number | null;
+					rememberDevice?: boolean;
 				};
 				// CR Pass 4 BH4-M1↓ : validation runtime de la shape /me — endpoint
 				// est server-controlled typé strict (MeResponse Rust), mais defense-
@@ -349,6 +372,7 @@ export const authState = {
 					);
 					_currentUser = null;
 					_expiresIn = null;
+					_rememberDevice = false; // Story 2067b
 				} else {
 					_currentUser = {
 						userId: String(body.userId),
@@ -360,6 +384,9 @@ export const authState = {
 					// les champs d'inactivité transitent aussi.
 					_idleTimeoutMinutes = body.idleTimeoutMinutes;
 					_idleExpiresIn = body.idleExpiresIn;
+					// Story 2067b (#2073) — la marque relue au rechargement et à
+					// chaque diffusion `auth-change` d'un autre onglet.
+					_rememberDevice = body.rememberDevice === true;
 				}
 			} else if (res.status === 401) {
 				// CR Pass 3 ECH3-M1 — reset state si /me retourne 401 : couvre le
@@ -377,6 +404,7 @@ export const authState = {
 				if (!refreshed || authState.currentUser === null) {
 					_currentUser = null;
 					_expiresIn = null;
+					_rememberDevice = false; // Story 2067b
 				}
 			} else if (res.status === 423) {
 				// Story v011-5 (AC #18) — `/me` retourne 423 Locked : la table
@@ -388,6 +416,7 @@ export const authState = {
 				_currentUser = null;
 				_expiresIn = null;
 				_setupRequired = true;
+				_rememberDevice = false; // Story 2067b
 			} else {
 				// CR Pass 3 BH3-M3 — discriminer 5xx (backend KO transitoire) de
 				// 401 (non-auth légitime). Reset state à null pour cohérence

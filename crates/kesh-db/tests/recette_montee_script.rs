@@ -29,6 +29,9 @@ fn recette_montee_refuse_ce_qui_sort_de_son_perimetre_et_enchaine_ses_phases() {
         // Story 49-1d (D9) : le test pose son `mutool` factice à chaque lancement.
         .env_remove("KESH_MUTOOL")
         .env_remove("RECETTE_RACINE_JETABLE")
+        // Story 101-8 : le dossier des verrous de ports ne se réglait que pour le TP-1 du test ;
+        // une valeur héritée fragmenterait l'espace des verrous sans bruit.
+        .env_remove("KESH_RECETTE_TEST_VERROUS")
         .output()
         .expect("impossible de lancer bash");
 

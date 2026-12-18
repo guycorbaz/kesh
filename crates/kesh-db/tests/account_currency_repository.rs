@@ -1104,6 +1104,7 @@ fn reglages_tels_quels(
         default_bank_fees_account_id: r.default_bank_fees_account_id,
         default_bad_debt_account_id: r.default_bad_debt_account_id,
         group_settlement_max_difference: r.group_settlement_max_difference,
+        difference_rounding_threshold: r.difference_rounding_threshold,
     }
 }
 

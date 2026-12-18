@@ -208,19 +208,25 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
 /// lisent les gestes vivants (règlement client, facture fournisseur, réglages de
 /// facturation). Sans clé ni contrainte : seules les colonnes sont lues. ⚠️ Le
 /// retrait est obligatoire avant la montée, pour la même raison.
+///
+/// Story 101-9a (#2050) : s'y ajoute la colonne du seuil du compte d'arrondi
+/// (`20261212000002`), que lisent les réglages de facturation (`COLUMNS`).
 async fn colonnes_du_reglement_groupe(pool: &MySqlPool, poser: bool) {
-    let instructions: [&str; 3] = if poser {
+    let instructions: [&str; 4] = if poser {
         [
             "ALTER TABLE invoice_settlements ADD COLUMN journal_entry_line_id BIGINT NULL",
             "ALTER TABLE supplier_invoices ADD COLUMN settlement_journal_entry_line_id BIGINT NULL",
             "ALTER TABLE company_invoice_settings ADD COLUMN group_settlement_max_difference \
              DECIMAL(19,4) NOT NULL DEFAULT 5.0000",
+            "ALTER TABLE company_invoice_settings ADD COLUMN difference_rounding_threshold \
+             DECIMAL(19,4) NOT NULL DEFAULT 0.0500",
         ]
     } else {
         [
             "ALTER TABLE invoice_settlements DROP COLUMN journal_entry_line_id",
             "ALTER TABLE supplier_invoices DROP COLUMN settlement_journal_entry_line_id",
             "ALTER TABLE company_invoice_settings DROP COLUMN group_settlement_max_difference",
+            "ALTER TABLE company_invoice_settings DROP COLUMN difference_rounding_threshold",
         ]
     };
     for sql in instructions {

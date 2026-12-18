@@ -4,11 +4,31 @@
 
 import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { normalizeIban, qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
+import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 import type {
 	PaymentBatchItemResponse,
 	PaymentBatchResponse,
 	PaymentBatchStatus,
 } from './payment-batches.types';
+
+/**
+ * Story 101-1 (#1843) — vrai si le compte peut être le compte débité d'un lot de paiement :
+ * lié au grand livre, avec un IBAN **suisse ou liechtensteinois ordinaire**. Un compte sans
+ * IBAN (carte de crédit), à IBAN étranger ou à QR-IBAN n'est pas proposé : le fichier
+ * `pain001` désigne la banque du compte débité par l'IID lu dans l'IBAN, et le serveur refuse
+ * le lot en 409 (`PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN`, `PAYMENT_BATCH_ACCOUNT_NOT_SWISS`,
+ * `PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN`). Le QR-IBAN se juge par `qrIbanHasValidQrIid`, jamais
+ * par une plage recopiée. Les comptes de prestataire se filtrent à part (`withoutProviders`).
+ */
+export function canDebitPaymentBatch(
+	b: Pick<BankAccountSummary, 'iban' | 'journalAccountId'>,
+): boolean {
+	if (b.journalAccountId === null || b.iban === null) return false;
+	const iban = normalizeIban(b.iban);
+	if (!iban.startsWith('CH') && !iban.startsWith('LI')) return false;
+	return !qrIbanHasValidQrIid(iban);
+}
 
 /**
  * Story 89-1 (#1873, M-7) — pourquoi le fichier d'un lot ne se télécharge plus, ou `null`

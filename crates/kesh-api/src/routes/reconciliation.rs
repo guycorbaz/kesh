@@ -247,6 +247,11 @@ pub struct ReconciliationCandidate {
     /// reconnaître (Story 25-4-c, Q3). `None` sinon : rien à ajouter.
     pub invoice_total_ttc: Option<String>,
     pub invoice_date: Option<chrono::NaiveDate>,
+    /// Story 101-9c (#2050, Q-l) — les frais de rappel **non encaissés** de la
+    /// facture client, au centime (`"0.00"` sans frais) ; `None` (`null`) pour
+    /// une facture fournisseur et une règle. Ajout au contrat, facultatif pour
+    /// le client : l'écran y reconnaît un paiement « reste dû + frais exacts ».
+    pub unpaid_reminder_fees: Option<String>,
     // ----- Rule candidate fields (Story 8-5b) -----
     pub rule_id: Option<i64>,
     pub rule_label: Option<String>,
@@ -1105,7 +1110,9 @@ pub enum AcceptProposalInput {
         supplier_invoice_id: i64,
     },
     /// Story 43-2 (#823) — **une** transaction au crédit règle **plusieurs**
-    /// factures clients (2 à 50), de tiers quelconques :
+    /// factures clients (1 à 50 ; une seule sans `differenceAccountId` seulement si
+    /// ses frais de rappel couvrent l'écart, Story 101-9b ; l'écart ne corrige pas la
+    /// TVA), de tiers quelconques :
     /// `reconciliation_group::accept_one_invoice_group`, par
     /// `grouped_settlements::settle_invoices_in_tx` (Story 43-1a).
     /// `differenceAccountId` : le compte de l'écart au centime `e`, choisi par
@@ -1118,7 +1125,8 @@ pub enum AcceptProposalInput {
         difference_account_id: Option<i64>,
     },
     /// Story 43-2 (#823, D4 ; sort avec la 43-1b) — **une** transaction au
-    /// débit règle **plusieurs** factures fournisseur `open` :
+    /// débit règle **plusieurs** factures fournisseur `open` (1 à 50 ; une seule
+    /// avec `differenceAccountId` pour un écart, Story 101-9b) :
     /// `reconciliation_group::accept_one_supplier_invoice_group`, par
     /// `grouped_settlements::pay_supplier_invoices_in_tx` (Story 43-1b).
     #[serde(rename = "supplier_invoice_group", rename_all = "camelCase")]
@@ -1661,6 +1669,7 @@ pub async fn get_proposals(
                                     ),
                                     invoice_total_ttc: None,
                                     invoice_date: Some(si.invoice_date),
+                                    unpaid_reminder_fees: None,
                                     rule_id: None,
                                     rule_label: None,
                                     rule_match_type: None,
@@ -1731,6 +1740,13 @@ pub async fn get_proposals(
                                     (due != ttc).then(|| ttc.normalize().to_string())
                                 },
                                 invoice_date: Some(inv.date),
+                                // Story 101-9c (#2050, Q-l) : les frais de rappel non
+                                // encaissés, au centime ("0.00" sans frais), pour que
+                                // l'écran reconnaisse « reste dû + frais exacts ».
+                                unpaid_reminder_fees: Some(super::reconciliation_group::fixed(
+                                    cand.dunning_fees,
+                                    2,
+                                )),
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
@@ -1773,6 +1789,7 @@ pub async fn get_proposals(
                     invoice_amount: None,
                     invoice_total_ttc: None,
                     invoice_date: None,
+                    unpaid_reminder_fees: None,
                     rule_id: Some(rule.id),
                     rule_label: Some(rule.label.clone()),
                     rule_match_type: Some(rule.match_type.as_str().to_string()),
@@ -8592,6 +8609,7 @@ mod candidate_order_tests {
             invoice_amount: Some("100".to_string()),
             invoice_total_ttc: None,
             invoice_date: None,
+            unpaid_reminder_fees: None,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -8620,6 +8638,7 @@ mod candidate_order_tests {
             invoice_amount: None,
             invoice_total_ttc: None,
             invoice_date: None,
+            unpaid_reminder_fees: None,
             rule_id: Some(7),
             rule_label: Some("Règle".to_string()),
             rule_match_type: Some("counterparty_contains".to_string()),

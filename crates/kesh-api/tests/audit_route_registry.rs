@@ -518,15 +518,13 @@ use Status::{Exempt, NoMatter, Traced};
 /// Story 33-7 (C-e334-11, C-e334-28) — le motif des gestes de session : une
 /// décision, et non un manque suivi. `auth::refresh` écrit tout de même une entrée
 /// sur le seul chemin du vol de jeton, ce que le motif dit.
-const DECISION_GESTES_SESSION: &str = "décision de Guy du 2026-11-06 — les gestes de session ne se tracent pas, hors la révocation de masse d'un vol de jeton";
+const DECISION_GESTES_SESSION: &str = "décision de Guy du 2026-11-06 — les gestes de session ne se tracent pas, hors la révocation de masse d'un vol de jeton et hors la connexion marquée (décision de Guy du 2026-12-12)";
 
 /// Les seuls handlers à qui [`DECISION_GESTES_SESSION`] tient lieu de motif.
-const HANDLERS_DECISION_GESTES_SESSION: [&str; 4] = [
-    "auth::login",
-    "auth::logout",
-    "auth::refresh",
-    "auth::activity",
-];
+/// `auth::login` en est sorti (story 2067a) : la connexion « rester connecté » est
+/// tracée (`auth.remember_device_login`), `login` est donc `Traced`.
+const HANDLERS_DECISION_GESTES_SESSION: [&str; 3] =
+    ["auth::logout", "auth::refresh", "auth::activity"];
 
 /// Statut de rejeu sur interblocage d'une route mutante (Story 15-5e1, AC1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -950,7 +948,10 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "onboarding::set_bank_account", Traced, SansEcritureAuJournal),
     ("post", "onboarding::skip_bank", Traced, SansEcritureAuJournal),
     ("post", "onboarding::finalize", Traced, SansEcritureAuJournal),
-    ("post", "auth::login", Exempt(DECISION_GESTES_SESSION), SansEcritureAuJournal),
+    // Story 2067a (refs #2067) : la connexion « rester connecté » s'inscrit
+    // (`auth.remember_device_login`, au mieux) ; la connexion ordinaire, non. Le statut
+    // de rejeu ne change pas : il qualifie le journal comptable.
+    ("post", "auth::login", Traced, SansEcritureAuJournal),
     ("post", "auth::logout", Exempt(DECISION_GESTES_SESSION), SansEcritureAuJournal),
     ("post", "auth::refresh", Exempt(DECISION_GESTES_SESSION), SansEcritureAuJournal),
     ("post", "setup::create_admin", Traced, SansEcritureAuJournal),
@@ -1449,8 +1450,11 @@ fn the_registry_partition_is_what_the_story_declares() {
     // Story tva4b-3 (Epic TVA-4b) : 185 → 186 (la référence RF et le montant à
     // payer d'un décompte déposé, tracés par `vat_return.payment_set`) ;
     // recompté à la source par la garde.
+    // Story 2067a (refs #2067), unie par la fusion de la v0.27.0 : 186 → 187 (la
+    // connexion « rester connecté », tracée par `auth.remember_device_login` ;
+    // `auth::login` quitte les exemptions).
     assert_eq!(
-        traced, 186,
+        traced, 187,
         "73 tracées avant la 25-1b, plus ses 14, plus la dévalidation (25-2-b-1, #440), \
          plus l'annulation d'un règlement client (25-3-a-1) et fournisseur (25-3-a-2, #414), \
          plus l'annulation d'un rapprochement (25-3-b, #418), plus le solde du reste \
@@ -1492,14 +1496,17 @@ fn the_registry_partition_is_what_the_story_declares() {
          levée d'un gel de compte (88-1a), plus le geste « attributs de ligne » (82-2a), \
          plus le lot des codes TVA par défaut (82-3a), plus le lot du recodage (82-3b), \
          plus le lot de l'appariement (82-4a), plus la libération d'une facture d'un lot \
-         et l'annulation d'un lot téléchargé (89-1, refs #1873), plus la comptabilisation \
-         d'un décompte de TVA déposé et son annulation (tva4b-1, refs #397), plus la \
-         référence RF et le montant à payer d'un décompte déposé (tva4b-3, refs #397)"
+         et l'annulation d'un lot téléchargé (89-1, refs #1873), plus la connexion « rester \
+         connecté » (2067a, refs #2067), plus la création, le dépôt, la suppression, la \
+         réouverture d'un décompte de TVA et une pièce jointe à un décompte déposé (84-3a, \
+         84-4a, 84-6a), plus la comptabilisation d'un décompte de TVA déposé et son \
+         annulation (tva4b-1, refs #397), plus la référence RF et le montant à payer d'un \
+         décompte déposé (tva4b-3, refs #397)"
     );
     assert_eq!(
-        exempt, 4,
-        "connexion, déconnexion, renouvellement et battement d'activité : \
-         DECISION_GESTES_SESSION (33-7)"
+        exempt, 3,
+        "déconnexion, renouvellement et battement d'activité : \
+         DECISION_GESTES_SESSION (33-7, la connexion en est sortie à la 2067a)"
     );
     assert_eq!(
         no_matter, 5,
@@ -1607,7 +1614,8 @@ fn motif_recevable_ne_laisse_la_decision_qu_aux_gestes_de_session() {
         ("invoices::create", "issue #1 — suivi", true),
         ("invoices::create", "jamais monté en production", true),
         ("auth::login", "issue #1 — suivi", true),
-        ("auth::login", DECISION_GESTES_SESSION, true),
+        // Story 2067a : la connexion est tracée, la décision ne la couvre plus.
+        ("auth::login", DECISION_GESTES_SESSION, false),
         ("auth::logout", DECISION_GESTES_SESSION, true),
         ("auth::refresh", DECISION_GESTES_SESSION, true),
         ("auth::activity", DECISION_GESTES_SESSION, true),

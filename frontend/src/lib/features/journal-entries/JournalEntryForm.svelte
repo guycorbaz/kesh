@@ -1031,7 +1031,14 @@
 	const lineStatuses = $derived(lines.map((l) => classifyLine(l, journalAmountReader)));
 	/** Story 36-3 (D4) : le message de chaque ligne, ambigu prioritaire. */
 	const lineProblems = $derived(lines.map((l) => lineAmountProblem(l.debit, l.credit)));
-	/** Story 36-3 (D4) : bordure rouge d'un champ ni vide ni clair. */
+	/** Story 107-2 : intitulés de colonne, réemployés par le nom accessible des champs en devise. */
+	const colDebitLabel = $derived(i18nMsg('journal-entry-form-col-debit', 'Débit'));
+	const colCreditLabel = $derived(i18nMsg('journal-entry-form-col-credit', 'Crédit'));
+	/** Story 107-2 : `id` du message de montant refusé de la ligne `i`, désigné par `aria-describedby`. */
+	function amountProblemId(i: number): string {
+		return `journal-entry-line-amount-problem-${i}`;
+	}
+	/** Story 36-3 (D4) : champ ni vide ni clair, annoncé `aria-invalid` (bordure et halo rouges). */
 	function amountFlagged(raw: string): boolean {
 		const kind = readJournalAmount(raw).kind;
 		return kind !== 'empty' && kind !== 'clear';
@@ -1460,27 +1467,27 @@
 	<table class="w-full border-collapse">
 		<thead>
 			<tr class="border-b border-border">
-				<th class="text-left py-2 pr-2 text-sm font-medium">
+				<th scope="col" class="text-left py-2 pr-2 text-sm font-medium">
 					{i18nMsg('journal-entry-form-col-account', 'Compte')}
 				</th>
-				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
+				<th scope="col" class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="debit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
-							{i18nMsg('journal-entry-form-col-debit', 'Débit')}
+							{colDebitLabel}
 						</span>
 					</AccountingTooltip>
 				</th>
-				<th class="text-right py-2 pr-2 text-sm font-medium w-32">
+				<th scope="col" class="text-right py-2 pr-2 text-sm font-medium w-32">
 					<AccountingTooltip term="credit">
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<span tabindex="0" class="cursor-help underline underline-offset-2 decoration-dotted">
-							{i18nMsg('journal-entry-form-col-credit', 'Crédit')}
+							{colCreditLabel}
 						</span>
 					</AccountingTooltip>
 				</th>
 				{#if showProjectColumn}
-					<th class="text-left py-2 text-sm font-medium w-44">
+					<th scope="col" class="text-left py-2 text-sm font-medium w-44">
 						{i18nMsg('journal-entry-form-col-project', 'Compte analytique')}
 					</th>
 				{/if}
@@ -1490,7 +1497,7 @@
 				     18rem avec la colonne du compte analytique : elle laisse le compte lisible à
 				     1280 px ; le libellé fermé du sélecteur et celui du compte, s'ils sont coupés, se
 				     lisent en entier dans leur `title` (revue de code P1, M-2 ; P2, M-2). -->
-					<th class="text-left py-2 pl-2 text-sm font-medium {showProjectColumn ? 'w-72' : 'w-96'}">
+					<th scope="col" class="text-left py-2 pl-2 text-sm font-medium {showProjectColumn ? 'w-72' : 'w-96'}">
 						{i18nMsg('journal-entries-vat-col-code', 'Code TVA')}
 					</th>
 				{/if}
@@ -1549,9 +1556,15 @@
 										type="text"
 										inputmode="decimal"
 										data-testid="journal-entry-line-fx-{side}-{i}"
-										aria-label={i18nMsg('journal-entries-fx-amount-label', 'Montant ({ $currency })', {
-											currency: f.currency
-										})}
+										aria-label={i18nMsg(
+											'journal-entries-line-fx-label',
+											'{ $side }, ligne { $line } ({ $currency })',
+											{
+												side: side === 'debit' ? colDebitLabel : colCreditLabel,
+												line: i + 1,
+												currency: f.currency
+											}
+										)}
 										value={f.side === side ? f.amount : ''}
 										disabled={amountsFrozen}
 										oninput={(e) =>
@@ -1571,8 +1584,13 @@
 								bind:value={lines[i].debit}
 								disabled={amountsFrozen}
 								data-testid="journal-entry-line-debit-{i}"
+								aria-label={i18nMsg('journal-entries-line-debit-label', 'Débit, ligne { $line }', {
+									line: i + 1
+								})}
+								aria-invalid={amountFlagged(line.debit) ? 'true' : undefined}
+								aria-describedby={amountFlagged(line.debit) ? amountProblemId(i) : undefined}
 								oninput={() => (lines[i].chfFromForeign = null)}
-								class={amountFlagged(line.debit) ? 'border-destructive' : 'tabular-nums text-right'}
+								class="tabular-nums text-right"
 								placeholder="0.00"
 							/>
 						</td>
@@ -1583,9 +1601,14 @@
 								bind:value={lines[i].credit}
 								disabled={amountsFrozen}
 								data-testid="journal-entry-line-credit-{i}"
+								aria-label={i18nMsg('journal-entries-line-credit-label', 'Crédit, ligne { $line }', {
+									line: i + 1
+								})}
+								aria-invalid={amountFlagged(line.credit) ? 'true' : undefined}
+								aria-describedby={amountFlagged(line.credit) ? amountProblemId(i) : undefined}
 								oninput={() => (lines[i].chfFromForeign = null)}
 								onkeydown={(e) => handleLineCreditKeydown(e, i)}
-								class={amountFlagged(line.credit) ? 'border-destructive' : 'tabular-nums text-right'}
+								class="tabular-nums text-right"
 								placeholder="0.00"
 							/>
 						</td>
@@ -1836,6 +1859,7 @@
 					<tr>
 						<td
 							colspan={tableColCount}
+							id={amountProblemId(i)}
 							class="text-xs text-destructive pb-2"
 							data-testid="journal-entry-line-amount-ambiguous"
 						>
@@ -1849,6 +1873,7 @@
 					<tr>
 						<td
 							colspan={tableColCount}
+							id={amountProblemId(i)}
 							class="text-xs text-destructive pb-2"
 							data-testid="journal-entry-line-amount-unreadable"
 						>

@@ -1313,6 +1313,10 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::InvoiceMustBeUnvalidatedFirst
         | DbError::SupplierInvoiceMustBeUnvalidatedFirst
         | DbError::SupplierInvoiceHasPaymentBatchHistory { .. }
+        // Epic 101 (fusion dans release/2026-12-18) — les refus de création d'un
+        // lot de paiement : aucun geste du recodage ne crée de lot.
+        | DbError::PaymentBatchAccountNotSwiss { .. }
+        | DbError::PaymentBatchAccountIsQrIban { .. }
         | DbError::SupplierInvoiceNotUnvalidatable { .. }
         | DbError::SupplierInvoiceDuplicate { .. }
         | DbError::SupplierInvoiceProbableDuplicate { .. }

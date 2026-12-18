@@ -1,28 +1,23 @@
 /**
  * Story 64-1 (#1758, D3) — la page `/invoices/[id]/edit` refuse d'entrée ce que
  * l'utilisateur ne peut pas enregistrer : une facture qui n'est plus un brouillon
- * (AC4), un rôle sans droit d'écriture (AC5-bis) ; un brouillon, en Administrateur ou
- * en Comptable, garde son formulaire (AC5).
+ * (AC4) ; un brouillon garde son formulaire (AC5). La page ne lit pas le rôle :
+ * un seul test, sans paramétrage par rôle.
+ *
+ * Un rôle sans droit d'écriture n'arrive plus ici : `+page.ts` le renvoie à la liste
+ * (101-2, #1986 ; `edit-page-guard.test.ts`).
  *
  * Le nom n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape. Sonde positive à chaque absence.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, cleanup } from '@testing-library/svelte';
 
 vi.mock('$app/state', () => ({
 	page: { params: { id: '7' }, url: new URL('http://localhost/invoices/7/edit') },
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string) => fallback,
-}));
-const roleState = { role: 'Comptable' };
-vi.mock('$lib/app/stores/auth.svelte', () => ({
-	authState: {
-		get currentUser() {
-			return { role: roleState.role, username: 'u', userId: '1' };
-		},
-	},
 }));
 const getMock = vi.fn();
 vi.mock('$lib/features/invoices/invoices.api', () => ({
@@ -38,9 +33,6 @@ function invoice(status: string) {
 	return { id: 7, status, version: 1 };
 }
 
-beforeEach(() => {
-	roleState.role = 'Comptable';
-});
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
@@ -71,34 +63,17 @@ describe('page de modification d’une facture client (64-1)', () => {
 		expect('Cette facture est validée : elle ne se modifie plus.').toMatch(/ne se modifie plus/);
 	});
 
-	it.each(['Comptable', 'Admin'])(
-		'AC5 — brouillon en %s : le formulaire, pas d’avis (non-régression)',
-		async (role) => {
-			roleState.role = role;
-			getMock.mockResolvedValue(invoice('draft'));
-			const r = render(Page);
-			await r.findByTestId('invoice-form-stub');
-			expect(r.queryByTestId('invoice-edit-not-draft')).toBeNull();
-			expect(r.queryByTestId('invoice-edit-forbidden')).toBeNull();
-		},
-	);
+	it('AC5 — brouillon : le formulaire, pas d’avis (non-régression ; le rôle est hors sujet, `+page.ts` le garde)', async () => {
+		getMock.mockResolvedValue(invoice('draft'));
+		const r = render(Page);
+		await r.findByTestId('invoice-form-stub');
+		expect(r.queryByTestId('invoice-edit-not-draft')).toBeNull();
+	});
 
 	it('AC5 — une erreur de chargement garde son message', async () => {
 		getMock.mockRejectedValue({ code: 'NOT_FOUND', status: 404, message: 'Facture introuvable' });
 		const r = render(Page);
 		expect((await r.findByText('Facture introuvable')).textContent).toBe('Facture introuvable');
-		expect(r.queryByTestId('invoice-form-stub')).toBeNull();
-	});
-
-	it('AC5-bis — Consultation : avis de rôle et lien, getInvoice non appelé, jamais le formulaire, même sur un brouillon (mutation : supprimer la garde de rôle)', async () => {
-		roleState.role = 'Consultation';
-		getMock.mockResolvedValue(invoice('draft'));
-		const r = render(Page);
-		const notice = await r.findByTestId('invoice-edit-forbidden');
-		expect(notice.textContent).toMatch(/ne permet pas de modifier une facture/);
-		expect(r.getByTestId('invoice-edit-back').getAttribute('href')).toBe('/invoices/7');
-		await waitFor(() => expect(r.queryByTestId('invoice-edit-not-draft')).toBeNull());
-		expect(getMock).not.toHaveBeenCalled();
 		expect(r.queryByTestId('invoice-form-stub')).toBeNull();
 	});
 });

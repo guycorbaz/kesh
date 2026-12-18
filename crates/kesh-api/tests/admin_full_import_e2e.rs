@@ -888,13 +888,24 @@ async fn seed_business(pool: &MySqlPool, label: &str) -> Business {
 /// écritures en SQL brut, et son seul test passant par le moteur utilise deux
 /// taux non nuls. Ne pas la chercher toute faite.
 async fn validated_invoice(pool: &MySqlPool, biz: &Business) -> i64 {
+    validated_invoice_au(
+        pool,
+        biz,
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+    )
+    .await
+}
+
+/// [`validated_invoice`] à la date donnée (Story 107-1 : un test dont la borne de
+/// verrou suit le jour du test date ses pièces sur lui).
+async fn validated_invoice_au(pool: &MySqlPool, biz: &Business, date: chrono::NaiveDate) -> i64 {
     let invoice_id = invoices::create(
         pool,
         biz.ctx.user_id,
         NewInvoice {
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
-            date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            date,
             due_date: None,
             payment_terms: None,
             project_id: None,
@@ -1690,6 +1701,23 @@ struct LetteringPieces {
 }
 
 async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
+    lettering_pieces_au(
+        pool,
+        biz,
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+        chrono::NaiveDate::from_ymd_opt(2026, 3, 15).unwrap(),
+    )
+    .await
+}
+
+/// [`lettering_pieces`] à des dates données : la facture de vente à `vente`, tout
+/// le reste (règlement, achat, écriture manuelle) à `le` (Story 107-1).
+async fn lettering_pieces_au(
+    pool: &MySqlPool,
+    biz: &Business,
+    vente: chrono::NaiveDate,
+    le: chrono::NaiveDate,
+) -> LetteringPieces {
     use kesh_db::entities::{
         Journal, NewJournalEntry, NewJournalEntryLine, NewSupplierInvoice, NewSupplierInvoiceLine,
         SettlementChoice,
@@ -1702,9 +1730,8 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
     let caisse = biz.accounts["1000"];
     let receivable = biz.accounts["1100"];
     let payable = biz.accounts["2000"];
-    let le = chrono::NaiveDate::from_ymd_opt(2026, 3, 15).unwrap();
 
-    let invoice = validated_invoice(pool, biz).await;
+    let invoice = validated_invoice_au(pool, biz, vente).await;
     let due = invoice_settlements::amount_due(pool, invoice)
         .await
         .expect("reste dû");
@@ -2008,14 +2035,18 @@ async fn full_import_of_an_up_to_date_base_is_a_noop(pool: MySqlPool) {
 async fn full_import_letters_a_reopened_historical_piece(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     let biz = seed_business(&pool, "LD").await;
-    let p = lettering_pieces(&pool, &biz).await;
+    // Story 107-1 (#1125) : pièces et borne suivent le jour du test (la borne
+    // vient après le règlement et reste antérieure au jour).
+    let p = lettering_pieces_au(
+        &pool,
+        &biz,
+        crate::common::jour::jours_avant(40),
+        crate::common::jour::jours_avant(30),
+    )
+    .await;
     erase_marks(&pool).await;
-    let borne = chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
+    let borne = crate::common::jour::jours_avant(20);
     // Story 35-5a0 (D4, revue P2) : le jour que reçoivent `lock_books` / `unlock_books`.
-    assert!(
-        borne < crate::common::jour::aujourd_hui_test(),
-        "montage : borne passée"
-    );
     companies::lock_books(
         &pool,
         biz.ctx.user_id,
@@ -2151,6 +2182,63 @@ async fn full_import_refuses_client_number_collision_400(pool: MySqlPool) {
     assert_eq!((remaining, filled), (2, 0), "état précédent préservé");
 }
 
+/// Story 106-1 (#2133, AC8) — un contact **archivé** dont la forme normalisée
+/// dépasse 50 caractères ne fait plus refuser la sauvegarde : l'import répond
+/// 200, la fiche saine est remplie, la canonique de l'archivé n'est pas écrite,
+/// et le démarrage suivant (`remplir_numeros_client`) ne signale rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_accepts_an_archived_overlong_client_number(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "cn_archive_long").await;
+
+    let ligatures = "\u{FB01}".repeat(50);
+    for (name, number, active) in [
+        ("Archivé long", ligatures.as_str(), false),
+        ("Actif sain", "CLI-ARCH-1", true),
+    ] {
+        sqlx::query(
+            "INSERT INTO contacts (company_id, contact_type, name, is_client, active, client_number) \
+             VALUES (?, 'Personne', ?, TRUE, ?, ?)",
+        )
+        .bind(ctx.company_id)
+        .bind(name)
+        .bind(active)
+        .bind(number)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let resp = post_import(&app, &ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "l'archivé trop long ne refuse plus");
+
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT name, CAST(client_number_canonical AS CHAR) FROM contacts \
+         WHERE name IN ('Archivé long', 'Actif sain') ORDER BY name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("Actif sain".to_string(), Some("cli-arch-1".to_string())),
+            ("Archivé long".to_string(), None),
+        ],
+        "actif rempli, canonique de l'archivé non écrite"
+    );
+
+    let rapport = kesh_api::demarrage::remplir_numeros_client(&pool)
+        .await
+        .expect("démarrage sur la base restaurée");
+    assert!(
+        rapport.est_vide(),
+        "le démarrage suivant ne signale rien : {}",
+        rapport.rapport()
+    );
+}
+
 /// Story 24-4c (#380) — **la restauration qui fait RECULER le verrou de période
 /// laisse une trace, et cette trace porte l'ANCIENNE valeur.**
 ///
@@ -2282,13 +2370,10 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
     let _app = spawn_app(pool.clone()).await;
     let biz = seed_business(&pool, "Verrou").await;
 
-    // La borne tombe APRÈS la date de la facture (2026-03-01) et avant
+    // La borne tombe APRÈS la date de la facture (jour − 40) et avant
     // aujourd'hui — les deux conditions que `lock_books` impose.
-    let borne = chrono::NaiveDate::from_ymd_opt(2026, 6, 30).unwrap();
-    assert!(
-        borne < crate::common::jour::aujourd_hui_test(),
-        "le test suppose une borne passée ; il pourrira sinon en 2026"
-    );
+    // Story 107-1 (#1125) : la borne et la facture suivent le jour du test.
+    let borne = crate::common::jour::jours_avant(20);
     sqlx::query("UPDATE companies SET books_locked_through = ? WHERE id = ?")
         .bind(borne)
         .bind(biz.ctx.company_id)
@@ -2302,7 +2387,7 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
         NewInvoice {
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
-            date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            date: crate::common::jour::jours_avant(40),
             due_date: None,
             payment_terms: None,
             project_id: None,
@@ -7317,6 +7402,82 @@ async fn full_import_of_a_0_18_0_backup_resets_the_group_ceiling(pool: MySqlPool
     );
 }
 
+/// Story 101-9a (#2050, AC6 a) — le seuil du compte d'arrondi lu après l'import.
+async fn rounding_threshold(pool: &MySqlPool, company_id: i64) -> rust_decimal::Decimal {
+    sqlx::query_scalar(
+        "SELECT difference_rounding_threshold FROM company_invoice_settings \
+         WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 101-9a (#2050, AC6 a) — une sauvegarde d'avant la migration du seuil
+/// (colonne retirée du manifeste) s'importe : le seuil reçoit son défaut, 0.0500.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_the_rounding_threshold_resets_it(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "S9A").await;
+    let c = biz.ctx.company_id;
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.40 \
+         WHERE company_id = ?",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, data) = unzip(&backup);
+    strip_column(
+        &mut manifest,
+        "company_invoice_settings",
+        "difference_rounding_threshold",
+    );
+    import_ok(&app, &biz.ctx.jwt, &manifest, &data).await;
+
+    assert_eq!(
+        rounding_threshold(&pool, c).await,
+        dec!(0.0500),
+        "le seuil revient à sa valeur par défaut"
+    );
+}
+
+/// Story 101-9a (#2050, AC6 b) — l'aller-retour d'une base au seuil 0.25 le
+/// restitue. **Garde de non-régression, vraie par construction** : la sauvegarde
+/// est générique (colonnes lues du schéma), aucun code ne nomme la colonne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_rounding_threshold(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "S9B").await;
+    let c = biz.ctx.company_id;
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.25 \
+         WHERE company_id = ?",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (manifest, data) = unzip(&backup);
+    sqlx::query(
+        "UPDATE company_invoice_settings SET difference_rounding_threshold = 0.90 \
+         WHERE company_id = ?",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    import_ok(&app, &biz.ctx.jwt, &manifest, &data).await;
+
+    assert_eq!(rounding_threshold(&pool, c).await, dec!(0.2500));
+}
+
 // ---------------------------------------------------------------------------
 // Story 49-1a (#1242) — T3 : les types de lignes à l'import (AC4)
 // ---------------------------------------------------------------------------
@@ -8008,6 +8169,125 @@ async fn full_import_of_a_0_19_1_backup_without_any_new_column(pool: MySqlPool) 
     .await
     .unwrap();
     assert_eq!(comptes, 2, "les comptes du miroir sont importés, sans lien");
+}
+
+// ============================================================
+// Story 2067a (T-22, AC 12, M-compat) — une sauvegarde de la 0.26.1, sans la colonne
+// `remember_device` de `refresh_tokens`, s'importe ; les sessions sont révoquées.
+// ============================================================
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_accepts_a_backup_without_remember_device_column(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Old").await;
+    sqlx::query("INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES (?, ?, ?)")
+        .bind(admin.user_id)
+        .bind("00000000-0000-0000-0000-000000000001")
+        .bind(chrono::Utc::now().naive_utc() + chrono::TimeDelta::hours(1))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    // Ramène la sauvegarde à la forme de la 0.26.1 : ni la colonne au manifeste, ni la
+    // clé dans les lignes ; empreinte recalculée.
+    let (mut manifest, mut data) = unzip(&backup);
+    let table = &mut manifest["tables"]["refresh_tokens"];
+    assert!(
+        table["columnNames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c == "remember_device"),
+        "la sauvegarde de la 0.27 porte la colonne"
+    );
+    table["columnNames"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|c| c != "remember_device");
+    let lignes: Vec<String> = std::str::from_utf8(data.get("refresh_tokens").unwrap())
+        .unwrap()
+        .lines()
+        .map(|l| {
+            let mut o: serde_json::Map<String, Value> = serde_json::from_str(l).unwrap();
+            assert!(o.remove("remember_device").is_some());
+            serde_json::to_string(&Value::Object(o)).unwrap()
+        })
+        .collect();
+    assert!(!lignes.is_empty(), "une session dans la sauvegarde");
+    let ndjson = format!("{}\n", lignes.join("\n")).into_bytes();
+    table["sha256"] = Value::from(sha256_hex(&ndjson));
+    data.insert("refresh_tokens".to_string(), ndjson);
+    let ancienne = rezip(&manifest, &data);
+
+    let resp = post_import(&app, &admin.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "import d'une sauvegarde 0.26.1");
+    let vivantes: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE revoked_at IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(vivantes, 0, "toutes les sessions révoquées");
+    let marquees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE remember_device = TRUE")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(marquees, 0, "lignes anciennes : non marquées");
+}
+
+// ============================================================
+// Story 2067a (T-14, AC 6, M6 de la revue P1) — la restauration complète révoque
+// une session « rester connecté » vivante : la révocation de masse ne filtre pas
+// sur la marque.
+// ============================================================
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_revokes_a_live_remembered_session(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let admin = seed_admin(&pool, "Old").await;
+    let clair = "00000000-0000-0000-0000-0000000000aa";
+    sqlx::query(
+        "INSERT INTO refresh_tokens (user_id, token, expires_at, remember_device) VALUES (?, ?, ?, TRUE)",
+    )
+    .bind(admin.user_id)
+    .bind(crate::common::independent_refresh_digest(clair))
+    .bind(chrono::Utc::now().naive_utc() + chrono::TimeDelta::days(10))
+    .execute(&pool)
+    .await
+    .unwrap();
+    // La sauvegarde (0.27, colonne présente) porte la ligne marquée vivante.
+    let backup = export_backup(&app, &admin.jwt).await;
+
+    let resp = post_import(&app, &admin.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "import complet");
+
+    let vivantes: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE revoked_at IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(vivantes, 0, "aucune session vivante après la restauration");
+    let marquee_revoquee: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM refresh_tokens WHERE remember_device = TRUE AND revoked_at IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(marquee_revoquee, 1, "la session marquée est révoquée");
+
+    let r = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .json(&serde_json::json!({ "refreshToken": clair }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        r.status(),
+        401,
+        "le jeton de la session marquée ne renouvelle plus"
+    );
 }
 
 /// Story tva1-4a (AC-7) — les attributs TVA des lignes d'une société (par

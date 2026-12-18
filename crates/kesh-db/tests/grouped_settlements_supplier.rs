@@ -715,10 +715,19 @@ async fn each_invoice_and_transaction_refusal_writes_nothing(pool: MySqlPool) {
     let credit = transaction(&pool, &m, dec!(150.00), jour(6, 15)).await;
     // Une facture datée plus de sept jours après le paiement.
     let tard = facture(&pool, &m, "R-3", dec!(50.00), jour(6, 30), None).await;
+    // 101-9b, revue P2 (H1) : une facture seule sans compte se juge après la
+    // décomposition ; un débit exact (écart nul) la fait refuser `TooFew`.
+    let exact = transaction(&pool, &m, dec!(-100.00), jour(6, 15)).await;
     let avant = empreinte(&pool).await;
 
     assert_eq!(
-        payer(&pool, &m, bt, &[a], None).await,
+        payer(&pool, &m, exact, &[a], None).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
+    // 101-9b, revue P4 (L2) : le refus ne dépend pas du compte ; le même paiement
+    // exact, envoyé avec un compte d'écart, est refusé de la même façon.
+    assert_eq!(
+        payer(&pool, &m, exact, &[a], Some(m.ecart)).await,
         Err(GroupRefusal::TooFew { count: 1 })
     );
     assert_eq!(
@@ -2486,4 +2495,103 @@ async fn unreconciling_a_supplier_group_leaves_the_characterised_state(pool: MyS
         intact,
         "le second groupe n'est pas touché"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 101-9b (#2050) — une facture fournisseur seule, avec un compte d'écart
+// ---------------------------------------------------------------------------
+
+/// AC1, AC2, AC7, AC13 — une facture de 42.15 payée 42.20 (écart 0.05, débit
+/// supérieur) puis une autre payée 42.10 : l'écart va au compte choisi, la dette
+/// garde le total de la facture ; sans compte : l'écart exige un compte
+/// (`DifferenceAccountRequired`), et sans écart, `TooFew { count: 1 }` (revue P2, H1,
+/// décision de Guy du 2026-12-13) ; payée deux fois : refusée. Mutations M1, M2, M5,
+/// rem2 (a).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1019b_a_single_supplier_invoice_with_a_gap_account_is_paid(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "U-1", dec!(42.15), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(-42.20), jour(6, 15)).await;
+    let exact = transaction(&pool, &m, dec!(-42.15), jour(6, 15)).await;
+
+    let avant = empreinte(&pool).await;
+    assert_eq!(
+        payer(&pool, &m, bt, &[a], None).await,
+        Err(GroupRefusal::DifferenceAccountRequired { gap: dec!(0.05) })
+    );
+    assert_eq!(
+        payer(&pool, &m, exact, &[a], None).await,
+        Err(GroupRefusal::TooFew { count: 1 })
+    );
+    assert_eq!(
+        payer(&pool, &m, bt, &[], None).await,
+        Err(GroupRefusal::TooFew { count: 0 })
+    );
+    assert_eq!(
+        payer(&pool, &m, bt, &[], Some(m.ecart)).await,
+        Err(GroupRefusal::TooFew { count: 0 })
+    );
+    assert_eq!(
+        payer(&pool, &m, bt, &[a, a], Some(m.ecart)).await,
+        Err(GroupRefusal::Duplicate {
+            document: GroupedDocument::SupplierInvoice(a)
+        })
+    );
+    assert_eq!(
+        payer(&pool, &m, bt, &[a], Some(m.bank_ledger)).await,
+        Err(GroupRefusal::DifferenceAccountIsBankLedger {
+            account_id: m.bank_ledger
+        })
+    );
+    assert!(payer(&pool, &m, bt, &[a], Some(m.payable)).await.is_err());
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+
+    let done = payer(&pool, &m, bt, &[a], Some(m.ecart))
+        .await
+        .expect("une pièce payée avec son écart");
+    assert_eq!(done.decomposition.gap, dec!(0.05));
+    let l = lignes(&pool, done.journal_entry_id).await;
+    assert_eq!(l.len(), 3);
+    assert_eq!(
+        (l[0].1, l[0].2, l[0].3),
+        (m.bank_ledger, dec!(0), dec!(42.20))
+    );
+    assert_eq!((l[1].1, l[1].2, l[1].3), (m.payable, dec!(42.15), dec!(0)));
+    assert_eq!((l[2].1, l[2].2, l[2].3), (m.ecart, dec!(0.05), dec!(0)));
+    assert!(equilibree(&l));
+    assert_eq!(etat(&pool, a).await.0, "paid");
+
+    // Débit inférieur : l'écart au crédit du compte choisi.
+    let b = facture(&pool, &m, "U-2", dec!(42.15), jour(6, 1), None).await;
+    let bt2 = transaction(&pool, &m, dec!(-42.10), jour(6, 15)).await;
+    let done = payer(&pool, &m, bt2, &[b], Some(m.ecart))
+        .await
+        .expect("débit inférieur");
+    assert_eq!(done.decomposition.gap, dec!(-0.05));
+    let l = lignes(&pool, done.journal_entry_id).await;
+    assert_eq!(l.len(), 3);
+    assert!(l.iter().any(|x| x.1 == m.ecart && x.3 == dec!(0.05)));
+    assert!(equilibree(&l));
+
+    // Payée deux fois : refusée, rien d'écrit.
+    let bt3 = transaction(&pool, &m, dec!(-42.20), jour(6, 16)).await;
+    let avant = empreinte(&pool).await;
+    assert!(matches!(
+        payer(&pool, &m, bt3, &[a], Some(m.ecart)).await,
+        Err(GroupRefusal::InvoiceNotEligible {
+            reason: kesh_db::repositories::grouped_settlements::IneligibleReason::SupplierNotOpen,
+            ..
+        })
+    ));
+    assert_eq!(empreinte(&pool).await, avant);
+
+    // Au-delà du plafond (5.00) : refusé.
+    let c = facture(&pool, &m, "U-3", dec!(1000.00), jour(6, 1), None).await;
+    let bt4 = transaction(&pool, &m, dec!(-1010.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
+    assert!(matches!(
+        payer(&pool, &m, bt4, &[c], Some(m.ecart)).await,
+        Err(GroupRefusal::DifferenceTooLarge { .. })
+    ));
+    assert_eq!(empreinte(&pool).await, avant);
 }

@@ -207,7 +207,7 @@ function valeurDuCatalogueFr(cle: string): string | undefined {
  * G13 (Story 15-14a, #569 et #547) — les replis frontend **à site unique** suivent le catalogue.
  *
  * ⚠️ La garde ci-dessus ne voit pas ces clés : elle ne retient que celles qui portent **au
- * moins deux** replis distincts (`parTexte.size > 1`). Chacune des quatre-vingt-dix-sept clés
+ * moins deux** replis distincts (`parTexte.size > 1`). Chacune des cent treize clés
  * ci-dessous n'a qu'un texte de repli (un site d'appel, ou plusieurs qui disent la même
  * chose) ; un repli resté à l'ancien texte n'y rougirait pas, et l'écran l'afficherait dès
  * que le catalogue manque (premier rendu, catalogue non chargé). *(« treize » jusqu'à la
@@ -216,7 +216,7 @@ function valeurDuCatalogueFr(cle: string): string | undefined {
  * `bank-import-manual-load-error` ; 94 à celle de sa revue P2, avec
  * `bank-import-manual-preview-outdated-server` ; 96 à la Story v017-5, avec
  * `imported-supplier-invoices-badge-no-qr` et `imported-supplier-invoices-report-no-qr`,
- * recompté sur la liste ; 97 à la Story 95-2, avec `invoice-validate-confirm-body` ; 98 à la Story 95-4, avec `invoice-edit-not-draft-validated` ; 97 à la fusion de la v0.26.0 dans la release des Epics 81 à 83, `vat-purchase-no-rates` retirée avec l'ancien assistant d'achat.)*
+ * recompté sur la liste ; 97 à la Story 95-2, avec `invoice-validate-confirm-body` ; 98 à la Story 95-4, avec `invoice-edit-not-draft-validated` ; 97 à la fusion de la v0.26.0 dans la release des Epics 81 à 83, `vat-purchase-no-rates` retirée avec l'ancien assistant d'achat ; Epic 101, sur sa branche : 109 recompté sur la liste le 2026-12-09 (les entrées intermédiaires n'avaient pas mis le décompte à jour) ; 114 à la Story 99-4, avec les cinq clés du contrôle de paiement ; 113 à la fusion de l'Epic 101 dans la release du 2026-12-18, les deux côtés gardés, recompté sur la liste.)*
  *
  * Le tableau attendu à UN élément est l'anti-test-muet : un relevé vide, une clé disparue du
  * catalogue (`[undefined]`) ou un second repli divergent rougissent tous.
@@ -353,6 +353,14 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	// Story 95-4 (#1955) — le refus de modification d'une facture validée : le repli de
 	// `invoices/[id]/edit/+page.svelte` reprend la valeur fr-CH exacte (un seul site d'appel).
 	'invoice-edit-not-draft-validated',
+	// Story 99-4 (#1984) — le contrôle « Paiement » de la liste des factures clients : une seule
+	// occurrence littérale de chaque clé, au repli égal à la valeur fr-CH (les quatre `due-dates-
+	// filter-*` sont reprises de l'échéancier, qui les compose et dont aucun site n'est littéral).
+	'invoice-payment-filter-label',
+	'due-dates-filter-all',
+	'due-dates-filter-unpaid',
+	'due-dates-filter-overdue',
+	'due-dates-filter-paid',
 ];
 
 describe('les replis frontend à site unique suivent le catalogue fr-CH (G13)', () => {

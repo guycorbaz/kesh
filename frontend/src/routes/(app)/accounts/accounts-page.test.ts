@@ -41,12 +41,15 @@ const fetchAccountsMock = vi.fn<(includeArchived?: boolean) => Promise<AccountRe
 const updateAccountMock = vi.fn();
 const archiveAccountMock = vi.fn();
 const createAccountMock = vi.fn();
+const downloadExportMock = vi.fn<(format: 'pdf' | 'csv', includeArchived: boolean) => Promise<void>>();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: (includeArchived?: boolean) => fetchAccountsMock(includeArchived),
 	updateAccount: (id: number, req: unknown) => updateAccountMock(id, req),
 	createAccount: (req: unknown) => createAccountMock(req),
 	archiveAccount: (id: number, req: unknown) => archiveAccountMock(id, req),
 	reactivateAccount: vi.fn(),
+	downloadAccountsExport: (format: 'pdf' | 'csv', includeArchived: boolean) =>
+		downloadExportMock(format, includeArchived),
 }));
 // Story 37-1 : la page lit la société (multi-devises) ; ici, une lecture qui
 // échoue laisse l'écran du mono-devise, celui que ces tests exercent.
@@ -141,6 +144,8 @@ const EXERCICE = { id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-
 beforeEach(() => {
 	fetchAccountsMock.mockReset();
 	updateAccountMock.mockReset();
+	downloadExportMock.mockReset();
+	downloadExportMock.mockResolvedValue(undefined);
 	fetchAccountsMock.mockResolvedValue([account()]);
 	resetLinkPeriodCache();
 	fy.list.mockReset();
@@ -322,11 +327,56 @@ describe('archivage d’un compte désigné — avertissement, puis confirmation
 		});
 		render(Page);
 		await openAndConfirm();
-		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith('Les données ont été modifiées. Rechargez la page.'),
-		);
+		// Story 98-7 (#1893, AC11) : l'erreur s'affiche DANS le dialogue resté ouvert, sans toast.
+		const alerte = await screen.findByTestId('account-archive-error');
+		expect(alerte.getAttribute('role')).toBe('alert');
+		expect(alerte.textContent).toContain('Les données ont été modifiées. Rechargez la page.');
+		expect(toast.error).not.toHaveBeenCalled();
 		expect(screen.queryByTestId('account-archive-designated')).toBeNull();
 		expect(screen.queryByTestId('account-archive-dialog-anyway')).toBeNull();
+		// Les boutons restent (le dialogue n'est pas fermé).
+		expect(screen.getByTestId('account-archive-dialog-confirm')).toBeTruthy();
+		expect(screen.getByTestId('account-archive-dialog-cancel')).toBeTruthy();
+	});
+
+	it('une autre erreur (serveur) s’affiche dans le dialogue ; la nouvelle tentative l’efface (AC11)', async () => {
+		archiveAccountMock.mockRejectedValueOnce({ code: 'INTERNAL', message: 'Panne serveur', status: 500 });
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		render(Page);
+		await openAndConfirm();
+		const alerte = await screen.findByTestId('account-archive-error');
+		expect(alerte.textContent).toContain('Panne serveur');
+		expect(alerte.textContent).not.toContain('Rechargez');
+		expect(toast.error).not.toHaveBeenCalled();
+		// Nouvelle tentative : l'alerte part dès le début de `submitArchive`.
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
+		await waitFor(() => expect(screen.queryByTestId('account-archive-error')).toBeNull());
+	});
+
+	it('l’erreur ne survit ni à Annuler ni à l’ouverture de l’archivage d’un autre compte (AC11)', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account(),
+			account({ id: 43, number: '6510', name: 'Autre frais' }),
+		]);
+		archiveAccountMock.mockRejectedValueOnce({ code: 'INTERNAL', message: 'Panne serveur', status: 500 });
+		render(Page);
+		await openAndConfirm();
+		expect((await screen.findByTestId('account-archive-error')).textContent).toContain('Panne serveur');
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-cancel'));
+		await waitFor(() => expect(screen.queryByTestId('account-archive-error')).toBeNull());
+		// Archivage d'un autre compte : aucune trace de l'erreur précédente.
+		await fireEvent.click(await screen.findByTestId('account-row-6510-archive-button'));
+		await screen.findByTestId('account-archive-dialog-confirm');
+		expect(screen.queryByTestId('account-archive-error')).toBeNull();
+	});
+
+	it('une erreur inattendue (non ApiError) s’affiche aussi dans le dialogue (AC11)', async () => {
+		archiveAccountMock.mockRejectedValueOnce(new Error('boom'));
+		render(Page);
+		await openAndConfirm();
+		const alerte = await screen.findByTestId('account-archive-error');
+		expect(alerte.textContent).toContain('Erreur inattendue.');
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 
 	// Revue P1 (A L-2) : le Comptable n'est jamais enfermé, même si `details` est illisible.
@@ -501,7 +551,7 @@ describe('Story 56-4 (AC-2) — le filtre « archivés » revient au Retour (`sn
 		expect(snapOf(r).capture()).toEqual({ showArchived: true });
 	});
 
-	it('cocher « Afficher les archivés » ne lance qu’une lecture (revue P1, issue 2 du Dev Agent Record ; mutation : `onchange` qui relit aussi)', async () => {
+	it('cocher « Afficher les comptes archivés » ne lance qu’une lecture (revue P1, issue 2 du Dev Agent Record ; mutation : `onchange` qui relit aussi)', async () => {
 		render(Page);
 		await screen.findByTestId('account-row-6500');
 		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledTimes(1));
@@ -511,7 +561,7 @@ describe('Story 56-4 (AC-2) — le filtre « archivés » revient au Retour (`sn
 		expect(fetchAccountsMock).toHaveBeenCalledTimes(2);
 	});
 
-	it('cocher « Afficher les archivés » ne relit pas la société (revue P2, R2-2 ; mutation : société lue dans l’effet de la liste)', async () => {
+	it('cocher « Afficher les comptes archivés » ne relit pas la société (revue P2, R2-2 ; mutation : société lue dans l’effet de la liste)', async () => {
 		company.reads = 0;
 		render(Page);
 		await screen.findByTestId('account-row-6500');
@@ -857,5 +907,85 @@ describe('Story 82-3a (AC-7) — le bouton « Codes TVA par défaut »', () => {
 		await screen.findByTestId('account-row-6500');
 		await new Promise((res) => setTimeout(res, 0));
 		expect(bouton()).toBeNull();
+	});
+});
+
+// Story 100-1 (#2056) — imprimer (PDF) et exporter (CSV) le plan comptable.
+describe('impression et export du plan', () => {
+	const PRINT_CASE = 'account-print-include-archived';
+	const snapOf = (r: { component: unknown }) =>
+		(r.component as { snapshot: { restore: (v: unknown) => void } }).snapshot;
+
+	it('la case d’impression n’est jamais cochée au chargement, même si « Afficher les comptes archivés » l’est (mutation : case liée à showArchived)', async () => {
+		const r = render(Page);
+		await screen.findByTestId('account-row-6500');
+		snapOf(r).restore({ showArchived: true });
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledWith(true));
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(true);
+		expect((screen.getByTestId(PRINT_CASE) as HTMLInputElement).checked).toBe(false);
+	});
+
+	it('cocher « Afficher les comptes archivés » ne coche pas la case d’impression, et inversement', async () => {
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		expect((screen.getByTestId(PRINT_CASE) as HTMLInputElement).checked).toBe(false);
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		await fireEvent.click(screen.getByTestId(PRINT_CASE));
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(false);
+	});
+
+	it('les deux boutons existent pour un rôle Consultation', async () => {
+		await authState.logout();
+		authState.login({ userId: '2', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		expect(screen.getByTestId('account-print-pdf-button')).toBeTruthy();
+		expect(screen.getByTestId('account-export-csv-button')).toBeTruthy();
+		expect(screen.getByTestId(PRINT_CASE)).toBeTruthy();
+		expect(screen.queryByTestId('account-create-button')).toBeNull();
+	});
+
+	it('le clic demande le bon format et le bon filtre (mutation : filtre ou format inversé)', async () => {
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await fireEvent.click(screen.getByTestId('account-print-pdf-button'));
+		await waitFor(() => expect(downloadExportMock).toHaveBeenCalledWith('pdf', false));
+		await fireEvent.click(screen.getByTestId(PRINT_CASE));
+		await fireEvent.click(screen.getByTestId('account-export-csv-button'));
+		await waitFor(() => expect(downloadExportMock).toHaveBeenCalledWith('csv', true));
+		expect(downloadExportMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('un clic ne part qu’une fois : les deux boutons sont désactivés pendant la demande (mutation : garde retirée)', async () => {
+		const attente = deferred<void>();
+		downloadExportMock.mockReturnValue(attente.promise);
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		const pdf = screen.getByTestId('account-print-pdf-button') as HTMLButtonElement;
+		const csv = screen.getByTestId('account-export-csv-button') as HTMLButtonElement;
+		await fireEvent.click(pdf);
+		await waitFor(() => expect(pdf.disabled).toBe(true));
+		expect(csv.disabled).toBe(true);
+		await fireEvent.click(pdf);
+		await fireEvent.click(csv);
+		expect(downloadExportMock).toHaveBeenCalledTimes(1);
+		attente.resolve();
+		await waitFor(() => expect(pdf.disabled).toBe(false));
+		expect(csv.disabled).toBe(false);
+	});
+
+	it('un échec affiche le toast et rend la main, sans autre effet', async () => {
+		downloadExportMock.mockRejectedValue(new Error('réseau'));
+		vi.mocked(toast.error).mockClear();
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await fireEvent.click(screen.getByTestId('account-print-pdf-button'));
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+		expect(vi.mocked(toast.error).mock.calls[0][0]).toContain('plan comptable');
+		await waitFor(() =>
+			expect((screen.getByTestId('account-print-pdf-button') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(screen.getByTestId('account-row-6500')).toBeTruthy();
 	});
 });

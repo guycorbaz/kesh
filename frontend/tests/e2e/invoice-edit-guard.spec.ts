@@ -60,7 +60,7 @@ async function createDraftViaApi(
 }
 
 test.describe('Page de modification d’une facture (64-1)', () => {
-	test('brouillon : le formulaire ; validée : avis et lien, pas de formulaire ; Consultation : avis de rôle', async ({
+	test('brouillon : le formulaire ; validée : avis et lien, pas de formulaire ; Consultation : renvoi à la liste', async ({
 		page,
 	}) => {
 		const consultation = await createUser(page, 'Consultation');
@@ -74,7 +74,6 @@ test.describe('Page de modification d’une facture (64-1)', () => {
 		await page.goto(`/invoices/${draftId}/edit`);
 		await expect(page.locator('form')).toHaveCount(1);
 		await expect(page.getByTestId('invoice-edit-not-draft')).toHaveCount(0);
-		await expect(page.getByTestId('invoice-edit-forbidden')).toHaveCount(0);
 
 		// Facture validée : l'avis et le lien, jamais le formulaire.
 		await page.goto(`/invoices/${validatedId}/edit`);
@@ -88,15 +87,11 @@ test.describe('Page de modification d’une facture (64-1)', () => {
 		);
 		await expect(page.locator('form')).toHaveCount(0);
 
-		// Consultation, sur un brouillon : l'avis de rôle, pas de formulaire.
+		// Consultation, sur un brouillon : l'adresse renvoie à la liste, sans formulaire ni avis (101-2, #1986).
 		await clearAuthStorage(page);
 		await login(page, consultation, USER_PASSWORD);
 		await page.goto(`/invoices/${draftId}/edit`);
-		await expect(page.getByTestId('invoice-edit-forbidden')).toBeVisible();
-		await expect(page.getByTestId('invoice-edit-back')).toHaveAttribute(
-			'href',
-			`/invoices/${draftId}`,
-		);
+		await expect(page).toHaveURL(/\/invoices$/);
 		await expect(page.locator('form')).toHaveCount(0);
 	});
 });

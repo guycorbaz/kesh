@@ -184,6 +184,69 @@ fn sha256_hex(bytes: &[u8]) -> String {
     s
 }
 
+/// Le `Content-Disposition` de `full-export` pour ce jeton : (statut, en-tête).
+async fn full_export_disposition(app: &TestApp, jwt: &str) -> (u16, String) {
+    let resp = app
+        .client
+        .get(app.url("/api/v1/admin/full-export"))
+        .header("Authorization", format!("Bearer {jwt}"))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status().as_u16();
+    let cd = resp
+        .headers()
+        .get("content-disposition")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    (statut, cd)
+}
+
+/// #1847 AC-10 — de bout en bout : la société du jeton, renommée, donne le nom
+/// entier ; `filename` et `filename*` portent le même nom (preuve que l'en-tête
+/// vient de `build_content_disposition`). Motif par expression régulière : l'horloge
+/// est réelle ici, sans `Utc::now` ni `HorlogeFixe` (garde `date_du_jour_garde`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_export_nom_porte_la_societe_renommee(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed(&pool, "Nom", Role::Admin).await;
+    sqlx::query("UPDATE companies SET name = 'Société Exemple' WHERE id = ?")
+        .bind(ctx.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (statut, cd) = full_export_disposition(&app, &ctx.jwt).await;
+    assert_eq!(statut, 200, "{cd}");
+    let motif = regex::Regex::new(
+        r#"^attachment; filename="(kesh-installation-societe-exemple-\d{4}-\d{2}-\d{2}-\d{4}\.keshbackup)"; filename\*=UTF-8'fr-CH'(kesh-installation-societe-exemple-\d{4}-\d{2}-\d{2}-\d{4}\.keshbackup)$"#,
+    )
+    .unwrap();
+    let c = motif
+        .captures(&cd)
+        .unwrap_or_else(|| panic!("en-tête inattendu : {cd}"));
+    assert_eq!(&c[1], &c[2], "filename et filename* identiques");
+}
+
+/// #1847 AC-11 — une sauvegarde n'échoue jamais pour son nom : société du jeton
+/// introuvable (`company_id` orphelin, cas #528) → 200 et repli `installation`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_export_societe_introuvable_replie_sur_installation(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed(&pool, "Orphelin", Role::Admin).await;
+    let orphelin = ctx.company_id + 100_000;
+    let jwt = forge_jwt(ctx.user_id, Role::Admin.as_str(), orphelin);
+
+    let (statut, cd) = full_export_disposition(&app, &jwt).await;
+    assert_eq!(statut, 200, "société introuvable : l'export réussit ({cd})");
+    let motif = regex::Regex::new(
+        r#"filename="kesh-installation-installation-\d{4}-\d{2}-\d{2}-\d{4}\.keshbackup""#,
+    )
+    .unwrap();
+    assert!(motif.is_match(&cd), "{cd}");
+}
+
 // ============================================================
 // AC1 — succès
 // ============================================================

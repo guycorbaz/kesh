@@ -676,6 +676,117 @@ async fn reminder_level_override_beats_generic_override(pool: MySqlPool) {
     );
 }
 
+/// #2082 (AC1) : un niveau qui hérite du Générique personnalisé de sa langue ne
+/// rend aucune version (il n'a pas de ligne propre à verrouiller) ; la version
+/// rendue est toujours celle de la ligne du niveau. La règle vaut dans la
+/// langue du Générique seulement.
+#[sqlx::test(migrations = "./test-schema")]
+async fn inherited_level_has_no_version_only_own_row_does(pool: MySqlPool) {
+    let company_id = create_test_company(&pool, "Inherit Co").await;
+    let admin = create_admin_user(&pool, company_id).await;
+    let reminder = EmailTemplateType::InvoiceReminder;
+
+    // Générique FR personnalisé, version 1, aucun niveau propre.
+    email_templates::upsert_override(
+        &pool,
+        company_id,
+        reminder,
+        Language::Fr,
+        0,
+        None,
+        admin,
+        None,
+        "Générique {invoiceNumber}".to_string(),
+        "Corps générique {totalDue}".to_string(),
+    )
+    .await
+    .unwrap();
+
+    let lvl1 = email_templates::get_effective(&pool, company_id, reminder, Language::Fr, 1)
+        .await
+        .unwrap();
+    assert_eq!(lvl1.version, None, "niveau hérité : pas de ligne propre");
+    assert!(!lvl1.is_default);
+    assert_eq!(lvl1.subject, "Générique {invoiceNumber}");
+    assert_eq!(lvl1.level_number, 1);
+
+    let list = email_templates::list_effective_for_company(&pool, company_id, 3)
+        .await
+        .unwrap();
+    let find = |list: &[kesh_db::entities::EffectiveEmailTemplate], lang: Language, level: i16| {
+        list.iter()
+            .find(|t| t.template_type == reminder && t.language == lang && t.level_number == level)
+            .expect("combinaison présente")
+            .clone()
+    };
+    assert_eq!(
+        find(&list, Language::Fr, 0).version,
+        Some(1),
+        "le Générique porte sa version"
+    );
+    for level in 1..=3 {
+        let t = find(&list, Language::Fr, level);
+        assert_eq!(t.version, None, "FR niveau {level} hérité");
+        assert!(!t.is_default);
+        assert_eq!(t.subject, "Générique {invoiceNumber}");
+        assert_eq!(t.level_number, level);
+    }
+
+    // Versions distinctes : Générique en version 2, puis ligne propre du
+    // niveau 2 en version 1.
+    email_templates::upsert_override(
+        &pool,
+        company_id,
+        reminder,
+        Language::Fr,
+        0,
+        Some(1),
+        admin,
+        None,
+        "Générique bis {invoiceNumber}".to_string(),
+        "Corps générique bis {totalDue}".to_string(),
+    )
+    .await
+    .unwrap();
+    email_templates::upsert_override(
+        &pool,
+        company_id,
+        reminder,
+        Language::Fr,
+        2,
+        None,
+        admin,
+        None,
+        "Spécial niveau 2 {invoiceNumber}".to_string(),
+        "Corps niveau 2 {totalDue}".to_string(),
+    )
+    .await
+    .unwrap();
+
+    let list = email_templates::list_effective_for_company(&pool, company_id, 3)
+        .await
+        .unwrap();
+    assert_eq!(find(&list, Language::Fr, 0).version, Some(2));
+    assert_eq!(find(&list, Language::Fr, 1).version, None);
+    assert_eq!(find(&list, Language::Fr, 2).version, Some(1));
+    assert_eq!(find(&list, Language::Fr, 3).version, None);
+
+    // Règle « dans cette langue » : le Générique FR ne sert pas les autres langues.
+    let de1 = email_templates::get_effective(&pool, company_id, reminder, Language::De, 1)
+        .await
+        .unwrap();
+    assert!(de1.is_default);
+    assert_eq!(de1.version, None);
+    assert_ne!(de1.subject, "Générique bis {invoiceNumber}");
+    for lang in [Language::De, Language::It, Language::En] {
+        for level in 0..=3 {
+            let t = find(&list, lang, level);
+            assert!(t.is_default, "{lang:?} niveau {level}");
+            assert_eq!(t.version, None, "{lang:?} niveau {level}");
+        }
+    }
+}
+
 /// H4 : un niveau configuré > 3 (avec override) apparaît dans `list_effective`
 /// grâce à la borne dynamique.
 #[sqlx::test(migrations = "./test-schema")]

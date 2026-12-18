@@ -2135,3 +2135,113 @@ async fn payer_une_facture_en_lot_reste_refuse_en_409(pool: MySqlPool) {
         "{body}"
     );
 }
+
+// ===========================================================================
+// Story 101-1 (#1843) — le compte débité est suisse ou liechtensteinois et
+// ordinaire ; le refus ne se rend qu'à la création
+// ===========================================================================
+
+/// Pose un IBAN sur le compte source (forgé en base : la saisie d'un compte à IBAN
+/// étranger reste permise).
+async fn poser_iban(pool: &MySqlPool, m: &Montage, iban: &str) {
+    sqlx::query("UPDATE bank_accounts SET iban = ? WHERE id = ?")
+        .bind(iban)
+        .bind(m.bank_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn lots_ecrits(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM payment_batches")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// `POST /payment-batches` sur `iban` : rend `(statut, corps)`.
+async fn creer_sur(pool: &MySqlPool, m: &Montage, iban: &str) -> (u16, Value) {
+    poser_iban(pool, m, iban).await;
+    let resp = post(
+        &m.app,
+        &m.compta,
+        "/api/v1/payment-batches",
+        json!({
+            "bankAccountId": m.bank_id,
+            "requestedExecutionDate": "2026-07-01",
+            "supplierInvoiceIds": [m.f1]
+        }),
+    )
+    .await;
+    code(resp).await
+}
+
+/// 409 `PAYMENT_BATCH_ACCOUNT_NOT_SWISS` : IBAN allemand, `details.bankAccountId`,
+/// message fr (« suisse ou liechtensteinois »), rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_compte_a_iban_etranger_ne_cree_pas_de_lot(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let (s, b) = creer_sur(&pool, &m, "DE89370400440532013000").await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "PAYMENT_BATCH_ACCOUNT_NOT_SWISS", "{b}");
+    assert_eq!(b["error"]["details"]["bankAccountId"], m.bank_id, "{b}");
+    assert!(
+        b["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("suisse ou liechtensteinois"),
+        "{b}"
+    );
+    assert_eq!(lots_ecrits(&pool).await, 0, "aucun lot écrit");
+}
+
+/// 409 `PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN` (D2-bis) : code distinct, message « QR-IBAN ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_compte_a_qr_iban_ne_cree_pas_de_lot(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let (s, b) = creer_sur(&pool, &m, "CH4431999123000889012").await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(
+        b["error"]["code"], "PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN",
+        "{b}"
+    );
+    assert_eq!(b["error"]["details"]["bankAccountId"], m.bank_id, "{b}");
+    let msg = b["error"]["message"].as_str().unwrap();
+    assert!(msg.contains("QR-IBAN"), "{b}");
+    assert!(!msg.contains("suisse ou liechtensteinois"), "{b}");
+    assert_eq!(lots_ecrits(&pool).await, 0, "aucun lot écrit");
+}
+
+/// Un compte liechtensteinois ordinaire crée son lot (200).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_compte_liechtensteinois_cree_son_lot(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let (s, b) = creer_sur(&pool, &m, "LI21088100002324013AA").await;
+    assert_eq!(s, 200, "{b}");
+    assert!(b["batch"]["id"].as_i64().is_some(), "{b}");
+}
+
+/// D3 : le téléchargement ne refuse jamais. Un lot créé sur un compte suisse, dont le
+/// compte reçoit ensuite `iban`, rend son fichier (200) avec l'ancienne identification
+/// de banque : ni 409, ni 500.
+async fn le_telechargement_rend_le_fichier_apres_changement_d_iban(pool: &MySqlPool, iban: &str) {
+    let m = montage(pool).await;
+    let batch = lot(&m, &[m.f1]).await;
+    poser_iban(pool, &m, iban).await;
+    let resp = telecharger(&m, &m.lecteur, batch).await;
+    assert_eq!(resp.status(), 200, "{iban}");
+    let xml = resp.text().await.unwrap();
+    assert!(xml.contains("<Othr><Id>NOTPROVIDED</Id></Othr>"), "{iban}");
+    assert!(!xml.contains("<ClrSysMmbId>"), "{iban}");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_telechargement_d_un_compte_devenu_etranger_rend_le_fichier(pool: MySqlPool) {
+    le_telechargement_rend_le_fichier_apres_changement_d_iban(&pool, "DE89370400440532013000")
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_telechargement_d_un_compte_devenu_a_qr_iban_rend_le_fichier(pool: MySqlPool) {
+    le_telechargement_rend_le_fichier_apres_changement_d_iban(&pool, "CH4431999123000889012").await;
+}

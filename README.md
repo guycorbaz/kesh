@@ -56,9 +56,10 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 ### Tenir les comptes
 
 - Comptabilité en partie double, sur un plan comptable suisse : PME, indépendant ou association.
-- TVA suisse : taux, TVA sur les factures et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML.
+- TVA suisse : taux, TVA sur les factures et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise et se paie par le rapprochement bancaire.
 - Comptes analytiques, pour suivre un immeuble, un véhicule ou une activité.
 - Comptabilité en plusieurs devises, si vous l'activez.
+- Gelez un compte jusqu'à une date : plus aucune écriture ne le touche.
 
 ### Voir clair
 
@@ -99,8 +100,8 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
    ```bash
    mkdir kesh && cd kesh
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.1/docker-compose.yml -o docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.1/.env.example -o .env
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.27.0/docker-compose.yml -o docker-compose.yml
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.27.0/.env.example -o .env
    ```
 
 2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.

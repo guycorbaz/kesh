@@ -1293,6 +1293,7 @@ async fn le_bras_export_du_service(pool: MySqlPool) {
         exp: i64::MAX,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     });
     let lecture = Lecture::new(pool.clone(), kesh_api::horloge::horloge_de_test());
     let trace = Trace::new(pool.clone());
