@@ -1,6 +1,6 @@
 # Story 108.6 : un numéro de facture long ne déborde plus du bloc de métadonnées du PDF (#293)
 
-Status: review
+Status: done
 
 <!-- Fiche rédigée le 2026-12-18 (Sonnet 5.5) avec `bmad-create-story`, sur `epic/108-corrections-0271`, partie de `origin/main` `7bbe9e61a` (Release 0.27.0). Reprend la 106-8 : le kickoff d'origine (`epic-106-corrections-bugs.md:36`) citait `pdf.rs:405-430` ; la 106-2 (#1363, #1374) a réécrit le fichier, toutes les lignes ci-dessous sont relues dans ce worktree. -->
 
@@ -173,3 +173,4 @@ Vérifier aussi `R154` et `R205` contre le code (PDF des manuels **aplatis** ava
 - 2026-12-18 : Q1 et Q2 retenues par l'orchestrateur (précédent de la 106-2) ; statut `drafted`, validation à suivre.
 - 2026-12-18 : validation terminée (orchestrateur) : P1 Opus 0/1/4/14, P2 Sonnet 0/0/2/15, P3 Opus 0/0/0/16 ; LOW de la P3 corrigés dans la fiche. Statut ready-for-dev.
 - 2026-12-18 — **Revue de code, passe P2 ciblée** (Haiku 5.5, lentille « le manuel dit-il ce que fait le code ? », rapport `kesh-gate-logs/e108/108-6-review-p2.md`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, tous de texte, corrigés par l'orchestrateur et vérifiés par `grep` sans passe de plus : F1 doc-comment de `META_MAX_CHARS` (≈ 82 mm → ≈ 96 mm pour `W`, 103 mm pour `@`, en corps 9, recalculé sur `largeurs.rs`) ; F2 annexe 0.27.1 nomme le rappel ; F3 « quatre lignes ou plus, libellé compris ». **Revue close.** Tendance : P1 Opus 0/0/1/4, P2 ciblée Haiku 0/0/0/3.
+- 2026-12-18 : clôture (orchestrateur). Gate complet idefix à 4e74a8e4b (`kesh-gate-logs/idefix/20261218-123240-story_108-6-pdf-schema-numerotation-long-tout`) : gate-ci 9301 passés, 0 échoués ; frontend 571 fichiers, 10224 tests verts ; E2E 845 passés, 7 échecs, tous de la KF-029 (mode-expert ×2, onboarding-path-b ×2, onboarding ×3). Depuis 4e74a8e4b, seuls des doc-comments de `pdf.rs`, le manuel et la fiche ont changé (`git diff --stat 4e74a8e4b 26ed765d9`). Statut done.
