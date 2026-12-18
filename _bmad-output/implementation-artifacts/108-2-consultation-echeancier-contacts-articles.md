@@ -193,7 +193,7 @@ Règles exercées : **BO7** (un bouton qu'un rôle ne peut pas utiliser ne lui e
 
 **T6.** R1711 de `facturation.tex` élargie à l'échéancier ; une phrase en tête de `carnet-d-adresses.tex` (R1749, R1750). PDF non régénérés ni commités ; contrôle `pdftotext` non fait (pas de compilation LaTeX).
 
-**T7 (ce qui a tourné).** `npm run check` : 0 erreur, 32 avertissements préexistants ; `npm run lint-i18n-ownership` vert ; `npm run test:unit` complet : 10224 tests verts (571 fichiers) sous `mem-guard` ; `npm run build` vert ; spec E2E de la story verte (deux passages consécutifs ; un premier passage à froid a rougi sur un délai de chargement de l'échéancier, non reproduit) ; E2E complet et gate complet non lancés (ceux de l'orchestrateur).
+**T7 (ce qui a tourné).** `npm run check` : 0 erreur, 32 avertissements préexistants ; `npm run lint-i18n-ownership` vert (ces deux résultats sans journal conservé) ; `npm run test:unit` complet : 10224 tests verts (571 fichiers) sous `mem-guard` ; `npm run build` vert ; spec E2E de la story verte (deux passages consécutifs ; un premier passage à froid a rougi sur un délai de chargement de l'échéancier, non reproduit) ; E2E complet et gate complet non lancés (ceux de l'orchestrateur).
 
 **Écarts à la fiche** : M2, M6-M9, M11, M12 non jouées (voir ci-dessus). Aucune question pour Guy.
 
