@@ -18,7 +18,7 @@ Décision de Guy du 2026-12-17 : à la coupure de la v0.27.0, les stories non cl
 | **108-4-consultation-renvoi-liste-cinq-pages** | 105-8 | #2115, #2116 | P3 | frontend : trois `+page.ts` (factures fournisseurs, rappels), saisie bancaire manuelle, import de factures fournisseurs ; clés i18n retirées des quatre locales |
 | **108-5-compte-bancaire-409-cloture-relecture** | 106-7 | #1820 | P3 | frontend : `bank-accounts` |
 | **108-6-pdf-schema-numerotation-long** | 106-8 | #293 | P3 | `kesh-qrbill` (`pdf.rs`) ; épreuve avant/après sur pièces de démonstration |
-| **108-7-export-csv-echeancier-tri-affiche** | 105-9 | #1929 | P4 (fonctionnalité) | frontend : `invoices/due-dates` et son export |
+| **108-7-export-csv-echeancier-tri-affiche** | 105-9 | #1929 | P4 (fonctionnalité) | frontend : `invoices/due-dates` et son export ; `crates/kesh-db/src/repositories/invoices.rs` (tri partagé liste/export), tests `kesh-db` et `kesh-api` de l'export, `docs/api-external.md` (ajouts de la validation P1) |
 | **108-8-solde-dette-epic** | 105-10 + 106-9 | — | — | selon la dette ; **plafond : deux issues** |
 
 **Huit stories**, dans la borne de huit à dix. Les deux stories de solde d'origine (105-10, 106-9) n'en font qu'une : les deux epics d'origine sont livrés, leur dette se solde ensemble.
