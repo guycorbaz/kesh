@@ -90,9 +90,11 @@ test.describe('Échéancier, contacts et articles selon le rôle (108-2)', () =>
 		await capture(page, '5-articles-comptable');
 
 		await page.goto(`/contacts?search=${rien}`);
+		await expect(page.getByTestId('contact-empty-row')).toBeVisible();
 		await expect(page.getByTestId('contact-new')).toBeVisible();
 		await capture(page, '8-contacts-vide-comptable');
 		await page.goto(`/products?search=${rien}`);
+		await expect(page.getByTestId('product-empty-row')).toBeVisible();
 		await expect(page.getByTestId('product-list-new')).toBeVisible();
 		await capture(page, '8-articles-vide-comptable');
 
@@ -122,11 +124,11 @@ test.describe('Échéancier, contacts et articles selon le rôle (108-2)', () =>
 		await capture(page, '6-articles-consultation');
 
 		await page.goto(`/contacts?search=${rien}`);
-		await expect(page.locator('tbody td[colspan]').first()).toBeVisible();
+		await expect(page.getByTestId('contact-empty-row')).toBeVisible();
 		await expect(page.getByTestId('contact-new')).toHaveCount(0);
 		await capture(page, '7-contacts-vide-consultation');
 		await page.goto(`/products?search=${rien}`);
-		await expect(page.locator('tbody td[colspan]').first()).toBeVisible();
+		await expect(page.getByTestId('product-empty-row')).toBeVisible();
 		await expect(page.getByTestId('product-list-new')).toHaveCount(0);
 		await capture(page, '7-articles-vide-consultation');
 	});

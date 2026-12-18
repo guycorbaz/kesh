@@ -1119,7 +1119,7 @@
 					<tr><td colspan={colonnes} class="text-center py-8 text-muted-foreground">…</td></tr>
 				{:else if contacts.length === 0}
 					<tr>
-						<td colspan={colonnes} class="text-center py-8 text-muted-foreground">
+						<td colspan={colonnes} class="text-center py-8 text-muted-foreground" data-testid="contact-empty-row">
 							{canWrite
 								? i18nMsg(
 										'contact-empty-list',

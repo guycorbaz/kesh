@@ -42,17 +42,18 @@
 
 	type VatOption = { value: string; labelKey: string; fallback: string };
 
-	// Story 7.2 (KF-003) : taux TVA chargés dynamiquement depuis le backend.
-	// Le `label` retourné par l'API est déjà la clé i18n (`product-vat-normal`,
-	// etc.). Le fallback est dérivé par convention si la clé i18n n'est pas
-	// résolue. Pendant le chargement initial, `vatOptions` est vide → le
-	// `<select>` est `disabled` pour empêcher toute soumission prématurée.
-	// #2110 : ces mutations sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	// #2110 : les mutations de la page (création, modification, archivage) sont Comptable+ ;
+	// le masquage ne protège rien, le 403 du serveur fait foi.
 	const canWrite = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 	const colonnes = $derived(canWrite ? 5 : 4);
 
+	// Story 7.2 (KF-003) : taux TVA chargés dynamiquement depuis le backend.
+	// Le `label` retourné par l'API est déjà la clé i18n (`product-vat-normal`,
+	// etc.). Le fallback est dérivé par convention si la clé i18n n'est pas
+	// résolue. Pendant le chargement initial, `vatOptions` est vide → le
+	// `<select>` est `disabled` pour empêcher toute soumission prématurée.
 	let vatOptions = $state<VatOption[]>([]);
 	// Pass 2 LOW : distingue chargement en cours (`'loading'`) vs échec
 	// réseau (`'error'`) vs succès (`'ready'`) pour offrir un feedback
@@ -718,7 +719,7 @@
 					<tr><td colspan={colonnes} class="text-center py-8 text-muted-foreground">…</td></tr>
 				{:else if products.length === 0}
 					<tr>
-						<td colspan={colonnes} class="text-center py-8 text-muted-foreground">
+						<td colspan={colonnes} class="text-center py-8 text-muted-foreground" data-testid="product-empty-row">
 							{canWrite
 								? i18nMsg(
 										'product-empty-list',
