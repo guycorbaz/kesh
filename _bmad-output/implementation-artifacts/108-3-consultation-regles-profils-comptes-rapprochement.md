@@ -217,7 +217,7 @@ Règles exercées : **BO7** (un bouton qu'un rôle ne peut pas utiliser ne lui e
 
 ## Notes de version
 
-*Corrigé* : au rôle *Consultation*, les règles d'affectation ne proposent plus *Nouvelle règle* ni les boutons de chaque règle, les profils bancaires ne proposent plus *Nouveau profil* ni *Supprimer* (l'adresse de création renvoie à la liste des profils), les comptes bancaires ne proposent plus *Nouveau compte bancaire* ni les boutons de chaque compte : Kesh refusait déjà ces gestes. La colonne *Actions* des règles et des comptes bancaires, devenue vide, n'est plus affichée à ce rôle. Aucun effet sur les comptes. (#2111, #2112, #2113, #2114)
+*Corrigé* : au rôle *Consultation*, les règles d'affectation ne proposent plus *Nouvelle règle* ni les boutons de chaque règle, les profils bancaires ne proposent plus *Nouveau profil* ni *Supprimer* (l'adresse de création renvoie à la liste des profils), les comptes bancaires ne proposent plus *Nouveau compte bancaire* ni les boutons de chaque compte : Kesh refusait déjà ces gestes. La colonne *Actions* des règles et des comptes bancaires, devenue vide, n'est plus affichée à ce rôle. Aucun effet sur les comptes. (#2111, #2112, #2113)
 
 ## Dev Agent Record
 
