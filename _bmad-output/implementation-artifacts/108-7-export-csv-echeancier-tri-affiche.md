@@ -1,6 +1,6 @@
 # Story 108.7 : l'export CSV de l'échéancier suit le tri affiché (#1929)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 108 (corrections de la v0.27.1), story 108-7, ex-105-9 ; issue **#1929**, `enhancement`, **P4**, fonctionnalité (kickoff d'origine : `_bmad-output/planning-artifacts/epic-105-deploiement-motifs-101.md`, décision de Guy du 2026-12-15). **Sans migration ; sans rupture du contrat de l'API au sens de § *Versions de l'API*** (aucune route, aucun champ, aucun code ; voir Q2 et la tâche 7 : le guide documentait pourtant l'ancien ordre) : le paramètre de tri existe déjà sur la route d'export (voir plus bas) ; seul le serveur cesse de l'ignorer. Fiche rédigée le 2026-12-18 (Sonnet 5.5) sur `epic/108-corrections-0271`, **après la 108-2** (page de l'échéancier : `canWrite`, `canExportCsv`, `data-testid="due-dates-export-csv"` déjà posés).*
 
@@ -141,11 +141,35 @@ Aucun contrôle ni libellé neuf ; aucune clé i18n. Le bouton, son emplacement 
 
 ## Dev Agent Record
 
-*À remplir au développement. Il n'affirme que ce qui a tourné : chaque mutation avec le nom du test rouge, chaque gate avec son périmètre (ciblé ou complet), l'inventaire de la tâche 1 test par test.*
+Développé par Sonnet 5.5, 2026-12-18. Journaux dans `kesh-gate-logs/e108/108-7/`.
+
+**Étape 0** : `git merge origin/epic/108-corrections-0271` : « Déjà à jour ». Lignes citées relues sur l'arbre : `invoices.rs` ORDER BY de la liste (`:1005-1016` avant refactor) et de l'export (`:3160`, `i.due_date ASC, i.id ASC`) conformes ; `routes/invoices.rs:1732-1734` (`limit`/`offset` à `None`, `requete_echeances`) conforme ; `+page.svelte:395-397` (commentaire « ignore ») conforme. Aucune prémisse fausse.
+
+**Fait** : helper privé `push_order_by` (`invoices.rs`) appelé par `list_by_company_paginated` et `list_for_export` ; docs de `list_for_export` et de `InvoiceSortBy::TotalTtc` ; handler inchangé (aucun `async fn` ajouté, `services_motif` non rejoué, route non touchée) ; commentaire de la page et du test réécrits ; cas `Desc` ajouté (AC7) ; manuel `facturation.tex:799` ; guide de l'API (phrase de `:899` retirée, section datée avec ⚠️, D-orch-2) ; spec E2E ajoutée à `invoices_echeancier.spec.ts`.
+
+**Ce qui a tourné**
+- Rouge DB : `rouge-db.log`, 6 tests rouges sur l'ancien code. Vert : `vert-db.log`, `binary(invoice_export_tri) | binary(invoice_amount_due_parity) | binary(recherche_arobase)` : 22/22 verts (gate ciblé).
+- API : `vert-api.log`, `binary(invoice_echeancier_e2e)` : 43/43 verts (les trois tests neufs n'ont pas été vus rouges sur l'ancien code ; ils sont gardés par M1, M5, M8 ci-dessous). Les autres binaires qui appellent l'export (`invoice_ttc_e2e`, `jour_suisse_nuit_e2e`, `recherche_arobase_e2e`) n'ont **pas** été rejoués : gate complet de l'orchestrateur.
+- Frontend : `vitest run` sur `src/routes/(app)/invoices/due-dates` + `e2e-selecteurs-traduits.test.ts` : 4 fichiers, 55 tests verts (`vitest.log`). `npm run check` : 0 erreur ; `lint-i18n-ownership` PASS ; `cargo fmt --check` OK ; `cargo clippy -p kesh-db -p kesh-api --all-targets -D warnings` OK (`gate-cible.log`). `npm run test:unit` complet et `build` complet : non lancés hors le build du frontend servi à l'E2E. Aucune clé i18n touchée.
+- E2E : `invoices_echeancier.spec.ts` (8 tests, dont le nouveau) vert, binaire de la branche, base `kesh_108_7`, port 3187, `e2e-spec.log` ; serveur arrêté par PID, base supprimée. Suite E2E complète : non lancée (orchestrateur). Le nouveau test n'a pas été vu rouge sur l'ancien binaire.
+- Inventaire tâche 1 : seul appelant de production de `invoices::list_for_export` = `routes/invoices.rs:1743` ; trois tests `kesh-db` (`recherche_arobase.rs:336`, `invoice_amount_due_parity.rs:502,556`) verts après la fusion ; tests API d'export de `invoice_echeancier_e2e.rs` verts ; grep des pages `+page.svelte` à tri et export : seule `invoices/due-dates/+page.svelte` (34). Grep du symptôme (`quel que soit le tri`, `garde l'ordre des échéances`, `ignore.*sortBy`, `ordonne pourtant`, `due_date ASC, id ASC`) sur `crates`, `frontend/src`, `docs` : vide. PDF du manuel non aplati ni regréppé (non commité, régénéré à la release) ; `grep -rn export … | grep échéanc` : les autres chapitres ne répètent pas la règle, aucun changement.
+- Mutations (chacune jouée seule, restaurée par `git checkout --` puis `touch`, journal `mut-Mn.log`) : **M1** rouge : les cinq tests DB à suite littérale et la parité, plus `export_csv_suit_sort_by_et_sort_direction`. **M2** rouge : `export_echeance_desc_null_en_dernier`, `export_suit_le_tri_contact_desc`, `export_suit_le_tri_total_ttc`, `export_csv_suit_sort_by_et_sort_direction` ; la parité reste verte (attendu). **M3** rouge : seul `export_echeance_asc_null_en_dernier_egalites_par_identifiant_decroissant` (test fusionné). **M4** rouge : `export_echeance_asc_null_en_dernier_egalites_par_identifiant_decroissant` **et** `export_echeance_desc_null_en_dernier` (écart à la fiche : les deux factures à égalité d'échéance se départagent aussi au `DESC`) ; la parité reste verte. **M5** rouge : `export_csv_suit_sort_by_et_sort_direction`. **M8** rouge : `export_csv_sans_tri_est_par_echeance`, `export_csv_suit_sort_by_et_sort_direction` et les cinq tests DB à suite littérale. **Non jouées** : M6 (client) et M7 (400 sur tri inconnu, `export_csv_tri_inconnu_400`). Un run « ligne de base » après restauration : 9/9 verts (`baseline-apres-restauration.log`).
+- Angle mort assumé (fiche) : `TotalAmount` et `CreatedAt` sans suite littérale pour l'export, couverts par la parité avec la liste. Le `DESC` de MariaDB rend déjà NULL en dernier : aucun test ne garde `IS NULL` au `DESC` (M3 ne le voit pas).
+- Recette visuelle : aucun contrôle visible modifié, aucune capture.
+
+**Écarts** : (1) fusion des deux tests DB `export_echeance_asc_null_en_dernier` et `export_egalites_par_identifiant_decroissant` en un seul, comme la fiche le permet. (2) M4 fait rougir aussi `export_echeance_desc_null_en_dernier`. (3) Deux éditions hors outil Edit : un remaniement Python du helper (`invoices.rs`) et un `sed` pour l'import `node:fs` de la spec E2E, sans effet sur le résultat. (4) Les tests API n'ont pas de rouge observé avant correctif.
 
 ## File List
 
-*À remplir.*
+- `crates/kesh-db/src/repositories/invoices.rs`
+- `crates/kesh-db/tests/invoice_export_tri.rs` (nouveau)
+- `crates/kesh-api/tests/invoice_echeancier_e2e.rs`
+- `frontend/src/routes/(app)/invoices/due-dates/+page.svelte` (commentaire)
+- `frontend/src/routes/(app)/invoices/due-dates/due-dates-page.test.ts`
+- `frontend/tests/e2e/invoices_echeancier.spec.ts`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/108-7-export-csv-echeancier-tri-affiche.md`, `sprint-status.yaml`
 
 ## Change Log
 
