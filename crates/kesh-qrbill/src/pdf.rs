@@ -4711,7 +4711,8 @@ mod tests {
         );
     }
 
-    /// **AC6-bis** — un numéro trop long est tronqué, jamais débordé, et la
+    /// **AC6-bis** — un numéro trop long est tronqué (en largeur moyenne ; capitales larges : angle
+    /// mort, voir `META_MAX_CHARS`), et la
     /// borne porte sur la **ligne complète**, libellé compris.
     ///
     /// C'est le piège le plus coûteux de la story : tronquer la seule valeur
