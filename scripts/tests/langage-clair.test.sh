@@ -75,6 +75,15 @@ for cmd in glossaire structure; do
     grep -q "^\(entrées du glossaire\|sous-sections\)" "$WORK/sortie" && ok "$cmd sans --label sur un chapitre sans étiquette : bilan imprimé" \
         || { fail "$cmd sans --label : code $c"; sed 's/^/      /' "$WORK/sortie"; }
 done
+printf '%s\n' '% \section{Fantôme}' 'Une phrase hors chapitre.' '' '\section{Réel}' '' \
+    'Le réel compte.' 'Il compte deux fois.' '' > "$FR/chapitres/utilisateur/commente.tex"
+printf '%s\n' '\section*{Annexe}' '' 'Une seule phrase ici.' '' > "$FR/chapitres/utilisateur/etoile.tex"
+c=$(lc mesure "$FR/chapitres/utilisateur/commente.tex")
+[ "$c" = 0 ] && grep -q '^phrases *: 2$' "$WORK/sortie" && ok "un \\section commenté ne compte pas : le chapitre part du vrai (2 phrases)" \
+    || { fail "section commentée : code $c"; sed 's/^/      /' "$WORK/sortie"; }
+c=$(lc mesure "$FR/chapitres/utilisateur/etoile.tex")
+[ "$c" = 0 ] && grep -q '^phrases *: 1$' "$WORK/sortie" && ok "\\section* ouvre un chapitre (1 phrase)" \
+    || { fail "section étoilée : code $c"; sed 's/^/      /' "$WORK/sortie"; }
 c=$(lc mesure "$FR/chapitres/utilisateur/sans-section.tex")
 [ "$c" = 2 ] && grep -q 'aucun .section' "$WORK/sortie" && ok "fichier sans \\section : code 2, message clair" \
     || { fail "sans \\section : code $c"; sed 's/^/      /' "$WORK/sortie"; }
