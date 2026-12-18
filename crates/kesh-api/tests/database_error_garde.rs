@@ -71,7 +71,7 @@ fn database_error_n_est_construit_que_par_le_constructeur() {
     assert_eq!(
         total, 1,
         "`\"DATABASE_ERROR\"` doit apparaître exactement une fois en production \
-         (dans `database_error_failed_proposal`) ; décompte par fichier : \
+         (dans `reconciliation.rs`, le fichier du constructeur `database_error_failed_proposal` ; la garde compte par fichier, non par fonction) ; décompte par fichier : \
          {par_fichier:?}. Un site de panne de base passe par le constructeur."
     );
     let (fichier, _) = par_fichier
