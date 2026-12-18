@@ -361,7 +361,7 @@ const META_LINE_STEP: f32 = 4.5;
 /// de la troncature (deux chaînes longues coupées à la même taille), jamais que
 /// la valeur *tient* dans la largeur disponible. Le calcul ci-dessus repose sur la
 /// largeur **moyenne** des capitales : 32 caractères de capitales larges (`W`, `@`)
-/// mesurent jusqu'à ≈ 82 mm et dépassent [`META_LARGEUR`] (angle mort assumé de la
+/// mesurent ≈ 96 mm (`W`) à 103 mm (`@`) en corps 9 et dépassent [`META_LARGEUR`] (angle mort assumé de la
 /// 108-6, jumeau de #1229 : le texte reste dans la feuille et rien ne se perd).
 const META_MAX_CHARS: usize = 32;
 
