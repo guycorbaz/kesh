@@ -37,7 +37,7 @@ Si l'échéance ne tient pas, l'epic se réduit : sortent d'abord la 108-7 (fonc
 ## Fichiers et modules touchés
 
 - **Backend** : `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_vat.rs`, `reconciliation_group.rs`, `provider_accept.rs` et leurs tests, une garde neuve `crates/kesh-api/tests/database_error_garde.rs`, `docs/api-external.md` (108-1) ; `crates/kesh-qrbill/src/pdf.rs` et ses tests (108-6).
-- **Frontend** (sous `frontend/src/routes/(app)/`) : `invoices/due-dates/+page.svelte` (108-2, 108-7) ; `contacts/+page.svelte`, `products/+page.svelte` (108-2) ; `reconciliation/rules/+page.svelte`, `bank-import/profiles/+page.svelte`, `bank-import/profiles/new/+page.ts`, `reconciliation/+page.svelte` (108-3) ; `bank-accounts/+page.svelte` (108-3, 108-5) ; pages de 108-4.
+- **Frontend** (sous `frontend/src/routes/(app)/`) : `invoices/due-dates/+page.svelte` (108-2, 108-7) ; `contacts/+page.svelte`, `products/+page.svelte` (108-2) ; `reconciliation/rules/+page.svelte`, `bank-import/profiles/+page.svelte`, `bank-import/profiles/new/+page.ts`, et sous `frontend/src/lib/features/` `RulesList.svelte`, `BankProfileList.svelte`, `ReconciliationProposals.svelte` (108-3 ; la fiche fait foi) ; `bank-accounts/+page.svelte` (108-3, 108-5) ; pages de 108-4.
 - Catalogues i18n des quatre locales, `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`, recompté après chaque story).
 - Manuel utilisateur : les chapitres des écrans touchés (règle « toute règle visible s'écrit au manuel ») ; PDF régénérés à la release seulement.
 
