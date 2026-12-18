@@ -240,12 +240,7 @@
 </div>
 
 {#if !canWrite}
-	<p class="text-sm text-text-muted" data-testid="supplier-invoice-new-forbidden">
-		{i18nMsg(
-			'supplier-invoices-new-forbidden',
-			'Votre rôle ne permet pas de saisir une facture fournisseur.',
-		)}
-	</p>
+	<!-- 108-4 : rien à dire — la garde de route renvoie à la liste ; filet d'un rôle changé en session (le 403 règle). -->
 {:else if loading}
 	<p class="text-sm text-text-muted" data-testid="supplier-invoice-new-loading">
 		{i18nMsg('common-loading', 'Chargement…')}

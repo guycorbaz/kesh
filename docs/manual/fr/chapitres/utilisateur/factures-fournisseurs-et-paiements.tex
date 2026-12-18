@@ -11,8 +11,10 @@ paiement à charger dans votre e-banking. Ces écrans sont dans le menu
 \label{sec:saisie-facture-fournisseur}
 
 \emph{Quotidien} → \emph{Factures fournisseurs} → \textbf{« Enregistrer une facture »}
-ouvre la page de saisie (réservée aux rôles qui peuvent créer~; les autres n'y voient
-rien à saisir). Le bouton, avec son «~+~», est à droite du titre de la liste. Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
+ouvre la page de saisie. Le rôle \emph{Consultation} ne voit pas le bouton. S'il ouvre
+l'adresse de saisie ou de modification d'une facture, Kesh le renvoie à la liste des
+factures fournisseurs. % R1754
+Le bouton, avec son «~+~», est à droite du titre de la liste. Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
 fournisseur} (facultatif~: celui qu'il a écrit sur sa facture ; Kesh attribue le sien à la validation,
 \S\ref{sec:numero-interne-fournisseur}), la date,
 l'échéance éventuelle, les coordonnées de paiement (IBAN ou QR-IBAN du créancier,
@@ -936,6 +938,7 @@ entre}, qu'il porte un \textbf{QR-facture} (Swiss QR Code) ou non~: une facture 
 un reçu, un document scanné sans QR (ou dont la QR-facture n'a pas pu être lue) trouvent
 leur place dans la même liste.
 L'import ne se déclenche pas tout seul~: vous le lancez depuis l'écran décrit ci-dessous.
+Le rôle \emph{Consultation} n'y a pas accès~: l'entrée du menu reste visible, mais Kesh le renvoie à la liste des factures fournisseurs. % R1755
 
 \emph{Quotidien} → \emph{Documents à traiter}, puis \textbf{« Importer le dossier »}.
 Kesh lit chaque fichier, cherche un QR côté serveur, archive le document et le place dans
