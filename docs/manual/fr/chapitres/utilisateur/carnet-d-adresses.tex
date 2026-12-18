@@ -92,7 +92,7 @@ Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une
     \item Si vous avez changé le type du contact, une valeur enregistrée pour un champ que le nouveau type masque n'apparaît sous aucun champ. L'avis la compte quand même. % R492
 \end{itemize}
 
-\subsubsection{Recherche de contacts}
+\subsubsection{Recherche de contacts}\label{sec:recherche-contacts}
 
 La barre de recherche lit le \textbf{nom} par mots, et complète par une recherche sur l'\textbf{email}, le \textbf{numéro de client} et le \textbf{numéro IDE} --- y compris sur un fragment.
 
@@ -150,7 +150,7 @@ Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre la fiche \emph{M
 
 \begin{itemize}
     \item La recherche lit le nom et la description de l'article, par mots~: le début du dernier mot suffit, et les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots, dans le nom comme dans la description. Un terme fait uniquement de ces signes ne trouve aucun article. % R1531
-    \item Pour le rôle \emph{Consultation}, le \emph{Catalogue} se lit sans \emph{Nouveau produit} ni icônes \emph{Modifier} et \emph{Archiver}~: même règle que pour les contacts. % R1750
+    \item Le rôle \emph{Consultation} lit le \emph{Catalogue} comme la liste des contacts, selon la même règle (\S\ref{sec:recherche-contacts}). % R1750
 \end{itemize}
 
 Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1722
