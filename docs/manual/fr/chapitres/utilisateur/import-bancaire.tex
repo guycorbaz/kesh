@@ -228,7 +228,8 @@ Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses sépar
     \item Kesh refuse deux profils du même nom dans la société, une expression régulière invalide et un format de date invalide. % R046 % R047
     \item Deux colonnes ne portent pas le même numéro. % R054
     \item Une colonne hors du fichier refuse le fichier dès la première ligne. % R054
-    \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. Tous les rôles les lisent. % R067
+    \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. % R067
+    \item Le rôle \emph{Consultation} lit la liste des profils. Par \emph{Éditer}, il ouvre la page d'un profil, mais Kesh lui refuse \emph{Mettre à jour}. Il ne voit ni \emph{Nouveau profil} ni \emph{Supprimer}~; l'adresse de création le renvoie à la liste. % R1752
 \end{itemize}
 
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X@{}}
