@@ -1127,8 +1127,8 @@
 			closeForm();
 		} catch (err) {
 			// Story 73-1a (#984) — le déclencheur est le code, jamais le statut : les autres `409`
-			// (`BANK_ACCOUNT_CLOSED`, `PROVIDER_ACCOUNT_IN_USE`, `PROVIDER_CURRENCY_DUPLICATE`)
-			// gardent le message du serveur, sans relecture.
+			// (`PROVIDER_ACCOUNT_IN_USE`, `PROVIDER_CURRENCY_DUPLICATE`) gardent le message du
+			// serveur, sans relecture ; `BANK_ACCOUNT_CLOSED` relit (108-5, #1820).
 			if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				await resolveEditConflict(id);
 			} else {
@@ -1204,7 +1204,7 @@
 			await reload();
 		} catch (err) {
 			// Story 73-1a (#984, D2) — le message reste dans le dialogue (`archive-error`), non en
-			// toast ; la liste est relue sur un conflit de version ou un compte « introuvable ».
+			// toast ; la liste est relue sur un conflit de version, un compte « introuvable » ou clos ailleurs.
 			closeError = errorMessageOf(err);
 			await refreshAfterVersionConflict(err, true);
 		} finally {
@@ -1270,18 +1270,25 @@
 	 *
 	 * Story 73-1a (#984, D2) — **deux codes** déclenchent la relecture, jamais un statut :
 	 * `OPTIMISTIC_LOCK_CONFLICT` et `BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND` (le `404` d'un compte
-	 * déjà archivé : réponse perdue, ou geste d'un autre). Avec `closeIfStale` (archivage et
+	 * déjà archivé : réponse perdue, ou geste d'un autre). Story 108-5 (#1820, D1) — un
+	 * troisième, `BANK_ACCOUNT_CLOSED`, **seulement avec `closeIfStale`** : à l'archivage et à la
+	 * modification, le serveur le rend avant la comparaison de version, donc un compte clos
+	 * ailleurs rejouait le même refus à chaque essai ; à la clôture, ce code ne se produit que
+	 * sur une version fraîche, la ligne affichée est déjà exacte, et la réouverture ne le rend
+	 * jamais (`NotClosed` donne `BANK_ACCOUNT_NOT_CLOSED`). Avec `closeIfStale` (archivage et
 	 * modification), un compte relu présent mais archivé ou clos referme aussi l'action sur
 	 * l'avis « n'est plus affiché » (`isGoneOrStale`, prédicat partagé avec D1) ; un compte relu
 	 * ouvert laisse le dialogue ou le formulaire ouvert avec le message du serveur. La clôture et
 	 * la réouverture ne le demandent pas : le compte qu'elles visent est légitimement clos ou
-	 * archivé. Un autre `409` (`BANK_ACCOUNT_CLOSED`) ou un autre `404` (`ACCOUNT_NOT_FOUND`)
+	 * archivé. Tout autre `409` (`PROVIDER_ACCOUNT_IN_USE`…) ou autre `404` (`ACCOUNT_NOT_FOUND`)
 	 * ne relit rien.
 	 */
 	async function refreshAfterVersionConflict(err: unknown, closeIfStale = false): Promise<void> {
 		if (
 			!isApiError(err) ||
-			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' && err.code !== 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND')
+			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' &&
+				err.code !== 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND' &&
+				!(closeIfStale && err.code === 'BANK_ACCOUNT_CLOSED'))
 		) {
 			return;
 		}
