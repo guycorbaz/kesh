@@ -411,6 +411,23 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		expect(api.importHoldMs(5 * 60_000)).toBe(PHASE_1);
 	});
 
+	// Story 2067b (#2073, AC 8, S26) — pendant une session « rester connecté », le suivi
+	// d'activité ne démarre pas : le VRAI module, jamais démarré dans cet onglet, ne
+	// connaît pas N, et le panneau garde sa fenêtre de lecture par défaut de 60 minutes.
+	it('T-FE-4 restauration_garde_60_minutes_sans_module', async () => {
+		const reel = await vi.importActual<typeof import('$lib/app/stores/session-idle.svelte')>(
+			'$lib/app/stores/session-idle.svelte',
+		);
+		reel.sessionIdle.stop();
+		expect(reel.sessionIdle.minutes).toBeNull();
+		shared.minutes = reel.sessionIdle.minutes;
+		mockApi.uploadFullImport.mockResolvedValue(succes(0, 0));
+		const { getByTestId, findByTestId } = render(AdminRestorePanel);
+		await importer(getByTestId, findByTestId);
+		await findByTestId('admin-restore-success');
+		expect(mockAuth.holdForRestore.mock.calls).toEqual([[PHASE_1], [B_DEFAUT]]);
+	});
+
 	it('AC3 (a) : échec certain (400) ⇒ message, aucune levée avant le geste, puis une seule au premier keydown', async () => {
 		mockApi.uploadFullImport.mockRejectedValue({
 			code: 'INVALID_BACKUP_STRUCTURE',

@@ -4747,6 +4747,7 @@ pub(crate) async fn first_full_freeze_in_tx(
             freezes::EtatEcriture {
                 date: *date,
                 account_ids: comptes,
+                coded: false,
             },
         );
         match freezes::edit_permission(&gels).other_attributes {

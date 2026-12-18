@@ -533,7 +533,7 @@ async fn annees_deposees(
 ) -> Result<BTreeSet<i32>, AppError> {
     let mut out = BTreeSet::new();
     for &y in touchees {
-        if vat_settings::year_has_filed_period(&mut *tx, company_id, y).await? {
+        if vat_settings::year_has_filed_period_on(tx, company_id, y).await? {
             out.insert(y);
         }
     }
@@ -861,7 +861,7 @@ pub async fn put_year(
         _ => return Err(AppError::Database(DbError::OptimisticLockConflict)),
     }
     let etat = lire_etat(&mut tx, company_id).await?;
-    let annee_deposee = vat_settings::year_has_filed_period(&mut tx, company_id, year).await?;
+    let annee_deposee = vat_settings::year_has_filed_period_on(&mut tx, company_id, year).await?;
     let avant = before.as_ref().map(|b| b.reglage()).map(|r| {
         r.ok_or_else(|| AppError::Internal(format!("vat_years {year} : énumération inconnue")))
     });
@@ -942,7 +942,7 @@ pub async fn delete_year(
         return Err(AppError::Database(DbError::OptimisticLockConflict));
     }
     let etat = lire_etat(&mut tx, company_id).await?;
-    let annee_deposee = vat_settings::year_has_filed_period(&mut tx, company_id, year).await?;
+    let annee_deposee = vat_settings::year_has_filed_period_on(&mut tx, company_id, year).await?;
     let avant = before
         .reglage()
         .ok_or_else(|| AppError::Internal(format!("vat_years {year} : énumération inconnue")))?;

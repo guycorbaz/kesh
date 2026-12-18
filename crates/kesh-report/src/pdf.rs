@@ -62,6 +62,11 @@ pub fn est_cp1252(c: char) -> bool {
     c.is_ascii() || ('¡'..='ÿ').contains(&c) || SPECIAUX.contains(c)
 }
 
+// Story 100-1 — le plan comptable imprimable : enfant du module, pour employer
+// `PdfBuilder` (ses champs et `new_page` sont privés) sans le modifier.
+mod plan;
+pub use plan::{PlanPdfLabels, render_plan_comptable_pdf};
+
 // ============================================================================
 // Constants centralisées — A4 portrait (T2.3a + Pass 3 ECH3-M3)
 // ============================================================================
@@ -5410,12 +5415,60 @@ mod tests {
         }
     }
 
+    /// Story 100-1 (C6) — les comptes qui ont des sous-comptes s'impriment en
+    /// gras, les autres non ; `texte_pdf` ne lit pas la graisse, d'où ce test ici.
+    #[test]
+    fn plan_comptable_pdf_met_les_groupes_en_gras() {
+        use crate::plan_comptable::LignePlan;
+        let ligne = |numero: &str, sous: bool| LignePlan {
+            niveau: 0,
+            numero: numero.into(),
+            nom: format!("Nom {numero}"),
+            account_type: AccountType::Asset,
+            archive: false,
+            a_des_sous_comptes: sous,
+        };
+        let labels = PlanPdfLabels {
+            title: "Plan comptable".into(),
+            printed_on: "Imprimé le".into(),
+            filter_active_only: "Comptes actifs seulement".into(),
+            filter_with_archived: "Comptes actifs et archivés".into(),
+            col_number: "Numéro".into(),
+            col_name: "Libellé".into(),
+            col_type: "Type".into(),
+            type_asset: "Actif".into(),
+            type_liability: "Passif".into(),
+            type_revenue: "Produit".into(),
+            type_expense: "Charge".into(),
+            archived_mark: "(archivé)".into(),
+            empty_message: "Aucun compte.".into(),
+        };
+        let pdf = render_plan_comptable_pdf(
+            &[ligne("1", true), ligne("1000", false)],
+            &PdfContext::fr_ch_default("Test SA"),
+            &labels,
+            NaiveDate::from_ymd_opt(2026, 12, 11).unwrap(),
+            false,
+        )
+        .unwrap();
+        let poses = pdf_poses(&pdf);
+        let gras_de = |t: &str| poses.iter().find(|p| p.text == t).unwrap().bold;
+        assert!(gras_de("1") && gras_de("Nom 1"), "le groupe est en gras");
+        assert!(
+            !gras_de("1000") && !gras_de("Nom 1000"),
+            "le compte ne l'est pas"
+        );
+        // Le titre du document reste en gras, l'en-tête de colonnes aussi.
+        assert!(gras_de("Plan comptable") && gras_de("Numéro"));
+    }
+
     /// #1424, D6 (AC3) — le code de production de `pdf.rs` (hors commentaires et
     /// hors tests) ne contient aucun caractère hors cp1252 : Helvetica intégrée
     /// ne sait pas les écrire. Angles morts : les libellés des catalogues (#943) ;
     /// sur la ligne de continuation d'une chaîne multiligne, un `//` (une URL) est
     /// pris pour un commentaire et le reste de la ligne n'est pas contrôlé. Un
-    /// échappement `\u{…}` est refusé tel quel, faute de savoir le résoudre.
+    /// échappement `\u{…}` est refusé tel quel, faute de savoir le résoudre, sauf les
+    /// exemptions nommées et justifiées de `EXEMPTIONS_CP1252`.
     ///
     /// Story 83-2a (AC-4) : le module enfant `pdf/vat_form.rs` (le formulaire de
     /// TVA) est lu de même, jusqu'à son propre module de tests.
@@ -5433,6 +5486,39 @@ mod tests {
             fautes.extend(fautes_cp1252(nom, &source[..fin]));
         }
         assert!(fautes.is_empty(), "hors WinAnsi : {fautes:#?}");
+    }
+
+    /// Les seuls échappements `\u{…}` admis dans le code de production du PDF, par
+    /// fichier et par ligne exacte (après `trim`), chacun justifié :
+    /// - `INSECABLE` de `pdf/vat_form.rs` (U+00A0) est un **marqueur interne** de la
+    ///   coupe des lignes (un taux et son « % » restent d'un bloc, décision #2053) ;
+    ///   `couper_en_lignes` le rend en espace ordinaire avant tout rendu, ce que prouve
+    ///   `vat_form::tests::l_espace_entre_le_taux_et_son_signe_est_l_octet_0x20_du_flux`.
+    ///
+    /// Une exemption ne couvre que sa ligne exacte, dans son fichier : tout autre
+    /// échappement reste refusé (`la_garde_cp1252_n_exempte_que_la_constante_nommee`).
+    const EXEMPTIONS_CP1252: &[(&str, &str)] =
+        &[("pdf/vat_form.rs", "const INSECABLE: char = '\\u{a0}';")];
+
+    /// #1424 — l'exemption nommée ne couvre que sa ligne, dans son fichier : un autre
+    /// échappement, ou la même ligne dans un autre fichier, reste une faute.
+    #[test]
+    fn la_garde_cp1252_n_exempte_que_la_constante_nommee() {
+        let constante = "const INSECABLE: char = '\\u{a0}';\n";
+        assert!(fautes_cp1252("pdf/vat_form.rs", constante).is_empty());
+        assert_eq!(fautes_cp1252("pdf.rs", constante).len(), 1, "autre fichier");
+        let ailleurs = "let x = '\\u{a0}';\n";
+        assert_eq!(
+            fautes_cp1252("pdf/vat_form.rs", ailleurs).len(),
+            1,
+            "autre ligne"
+        );
+        let autre_valeur = "const INSECABLE: char = '\\u{202f}';\n";
+        assert_eq!(
+            fautes_cp1252("pdf/vat_form.rs", autre_valeur).len(),
+            1,
+            "autre valeur"
+        );
     }
 
     /// Les caractères hors cp1252 du code de production `source` (commentaires
@@ -5459,7 +5545,10 @@ mod tests {
                 garde.push(c);
                 prec = c;
             }
-            if garde.contains("\\u{") {
+            let exemptee = EXEMPTIONS_CP1252
+                .iter()
+                .any(|(fichier, exemptee)| *fichier == nom && ligne.trim() == *exemptee);
+            if garde.contains("\\u{") && !exemptee {
                 fautes.push(format!("{nom}:{} : échappement \\u{{…}}", n + 1));
             }
             for c in garde.chars().filter(|c| !est_cp1252(*c)) {

@@ -570,7 +570,8 @@ pub const EXEMPT_MIGRATIONS: &[(i64, ExemptionBasis, &str)] = &[
         ExemptionBasis::Durable,
         "UPDATE sur _kesh_version (bump kesh_version_min_required), table système jamais \
          restaurée. Le reste de la migration est du DDL pur ; le remplissage du parc vit HORS \
-         migration (backfill_client_number_canonical, appelée au boot et en fin d'import — D6 \
+         migration (backfill_client_number_canonical en fin d'import, sa variante \
+         tolérante reconcile_client_numbers_tolerant au boot — D6 \
          Story 22-1), ce qui tient l'esprit de P7 sans entrée au registre.",
     ),
     (

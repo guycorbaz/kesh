@@ -486,6 +486,7 @@ async fn reaffectation_concordance_de_l_exposition_et_de_la_decision(pool: MySql
             EtatEcriture {
                 date,
                 account_ids: &[s.accounts["1000"], s.accounts["3000"]],
+                coded: false,
             },
         );
         let accuse = matches!(

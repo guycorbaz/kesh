@@ -197,6 +197,12 @@ impl Livres {
 }
 
 async fn poser_livres(pool: &MySqlPool) -> Livres {
+    poser_livres_au(pool, NaiveDate::from_ymd_opt(2026, 6, 1).unwrap()).await
+}
+
+/// [`poser_livres`] à la date donnée (Story 107-1, #1125 : les postes ouverts
+/// s'arrêtent au jour du test).
+async fn poser_livres_au(pool: &MySqlPool, date: NaiveDate) -> Livres {
     let s = societe(pool).await;
     let ecriture = journal_entries::create(
         pool,
@@ -204,7 +210,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         Acteur::utilisateur(s.admin_user_id),
         NewJournalEntry {
             company_id: s.company_id,
-            entry_date: NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+            entry_date: date,
             journal: Journal::Achats,
             description: "Écriture synthétique".into(),
             project_id: None,
@@ -239,7 +245,6 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
     .await
     .expect("contact synthétique")
     .last_insert_id() as i64;
-    let date = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
     let brouillon_id = poser_facture(pool, &s, contact_id, date, date, dec!(100), false).await;
     let facture_reglee_id = poser_facture(pool, &s, contact_id, date, date, dec!(100), true).await;
     regler(pool, &s, facture_reglee_id, dec!(50.00), date).await;
@@ -476,6 +481,7 @@ fn api_societe(company_id: i64, user_id: i64, role: Role) -> ContexteAcces {
         exp: i64::MAX,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     })
 }
 
@@ -1277,7 +1283,8 @@ async fn ac10_b_les_bornes_des_trois_listes(pool: MySqlPool) {
 /// de verrou sur les branches exercées. Renommé par la 32-4b (C-32-4b-13).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac11_a_les_services_lisent_en_lecture_seule(pool: MySqlPool) {
-    let livres = poser_livres(&pool).await;
+    // Story 107-1 (#1125) : les postes ouverts s'arrêtent au jour du test.
+    let livres = poser_livres_au(&pool, crate::common::jour::jours_avant(40)).await;
     let lecture = lecture_seule(&pool).await;
     let acces = api_societe(
         livres.s.company_id,
@@ -2106,6 +2113,17 @@ async fn ac324b_d_e_f_la_liste_des_factures_par_la_route(pool: MySqlPool) {
         ("paused=paused".into(), vec!["F2"]),
         ("paused=not-paused".into(), vec!["F1", "F3", "F4", "F5"]),
         ("paused=all".into(), vec!["F1", "F2", "F3", "F4", "F5"]),
+        // Story 99-4 (#1984) : le paiement. F1 (réglée en partie, échue) et F3
+        // (échue) et F2 (non échue) sont impayées ; F4 est soldée ; F5, brouillon.
+        ("paymentStatus=unpaid".into(), vec!["F1", "F2", "F3"]),
+        ("paymentStatus=overdue".into(), vec!["F1", "F3"]),
+        ("paymentStatus=paid".into(), vec!["F4"]),
+        (
+            "paymentStatus=all".into(),
+            vec!["F1", "F2", "F3", "F4", "F5"],
+        ),
+        ("status=validated&paymentStatus=paid".into(), vec!["F4"]),
+        ("paymentStatus=unpaid&paused=paused".into(), vec!["F2"]),
     ];
     for (filtre, attendu) in table {
         let chemin = format!("/api/v1/invoices?{filtre}");
@@ -2486,6 +2504,8 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
     const SEARCH: &str = "search doit faire au plus 100 caractères";
     const STATUS: &str = "status invalide";
     const DATES: &str = "dateFrom doit être antérieur ou égal à dateTo";
+    const PAIEMENT: &str = "Une facture brouillon ou annulée n'a pas de paiement : choisissez un autre statut ou tous les paiements";
+    let p = |f| Some(f);
     // (nom, demande, message attendu ; `None` : acceptée)
     let liste: Vec<(&str, DemandeListeFactures, Option<&str>)> = vec![
         (
@@ -2643,6 +2663,69 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
             DemandeListeFactures {
                 date_from: jour(2021, 2, 1),
                 date_to: jour(2021, 2, 1),
+                ..l()
+            },
+            None,
+        ),
+        // Story 99-4 (#1984) : un brouillon ou une annulée n'a pas de paiement.
+        (
+            "status draft + paiement payé",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "status cancelled + paiement impayé",
+            DemandeListeFactures {
+                status: s("cancelled"),
+                payment_status: p(PaymentStatusFilter::Unpaid),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "status draft + paiement en retard",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::Overdue),
+                ..l()
+            },
+            Some(PAIEMENT),
+        ),
+        (
+            "ordre status invalide avant la contradiction",
+            DemandeListeFactures {
+                status: s("x"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            Some(STATUS),
+        ),
+        (
+            "status validated + paiement payé",
+            DemandeListeFactures {
+                status: s("validated"),
+                payment_status: p(PaymentStatusFilter::Paid),
+                ..l()
+            },
+            None,
+        ),
+        (
+            "status draft + paiement toutes",
+            DemandeListeFactures {
+                status: s("draft"),
+                payment_status: p(PaymentStatusFilter::All),
+                ..l()
+            },
+            None,
+        ),
+        (
+            "sans statut + paiement payé",
+            DemandeListeFactures {
+                payment_status: p(PaymentStatusFilter::Paid),
                 ..l()
             },
             None,

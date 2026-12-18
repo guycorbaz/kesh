@@ -26,6 +26,7 @@
 		type KnownVatStatus
 	} from '$lib/features/journal-entries/LineAttributesDialog.svelte';
 	import {
+		isVatSettlementEntry,
 		lineAttributesNeedsVatStatus,
 		lineAttributesOffered
 	} from '$lib/features/journal-entries/line-attributes-offer';
@@ -37,7 +38,11 @@
 		modificationBlockerLabel,
 		reversalBlockerLabel
 	} from '$lib/features/journal-entries/blocker-messages';
-	import { editPermissionNotice } from '$lib/features/journal-entries/edit-permission-messages';
+	import {
+		editPermissionNotice,
+		vatReturnFreezeOf,
+		vatReturnFreezeRemedy
+	} from '$lib/features/journal-entries/edit-permission-messages';
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
@@ -70,8 +75,16 @@
 	import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
 	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
 	import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
+	// Story tva4b-6 (AC-9, AC-11, AC-14) — l'écriture de décompte : sa référence et son adresse, et les
+	// justificatifs par l'instance existante du dialogue (une instance sur la fiche, rien de dupliqué).
+	import { vatReturnHref, vatReturnRefLabel } from '$lib/features/vat-returns/vat-returns-labels';
+	import EntryDocuments from '$lib/features/reports/EntryDocuments.svelte';
+	import { entryDocumentsTitle } from '$lib/features/reports/entry-documents';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 
 	let entry = $state<JournalEntryDetailResponse | null>(null);
+	/** Story tva4b-6 (AC-11) — le dialogue des justificatifs, monté une fois sur la fiche. */
+	let entryDocuments = $state<ReturnType<typeof EntryDocuments>>();
 	/**
 	 * Story 30-2c (AC21) — aperçu du document de la facture fournisseur. La lecture
 	 * suit la facture (une écriture en remplace une autre sans démonter la page) ;
@@ -479,6 +492,15 @@
 	 * lit le même prédicat que le bouton des attributs.
 	 */
 	let freezeNotice = $derived(entry ? editPermissionNotice(entry, lineAttributesButtonOffered) : null);
+	/** Story 84-4b (AC-15) — le décompte de TVA qui gèle l'écriture (cause principale ou « Aussi »). */
+	let vatFreeze = $derived(entry ? vatReturnFreezeOf(entry.editPermission) : null);
+	/**
+	 * Story tva4b-6 (revue de code P1, M2) — l'écriture de décompte (ou la paire d'une
+	 * comptabilisation annulée) ne se corrige ni par la réouverture ni par une écriture
+	 * correctrice saisie à la main (elle se défait par l'annulation de la comptabilisation, que
+	 * dit le motif) : la phrase du remède du gel de TVA n'y est pas montrée, le lien reste.
+	 */
+	let vatFreezeRemedyShown = $derived(entry ? !isVatSettlementEntry(entry) : false);
 
 	/** Rend le focus au bouton, ou, s'il n'est plus offert, au titre de la fiche (C-82-2-30). */
 	async function focusAfterLineAttributes() {
@@ -751,6 +773,21 @@
 					{/if}
 				</div>
 			{/if}
+			<!-- Story 84-4b (AC-15) — le remède d'un gel de TVA : le décompte déposé de la
+			     période, et les deux voies (même bloc, mêmes rôles). -->
+			{#if vatFreeze}
+				<div class="text-sm text-text-muted text-right" data-testid="edit-permission-vat-return">
+					{#if vatFreezeRemedyShown}
+						<p data-testid="edit-permission-vat-return-remedy">{vatReturnFreezeRemedy()}</p>
+					{/if}
+					<a
+						class="text-primary underline"
+						href={vatReturnHref(vatFreeze.vatReturnId)}
+						data-testid="edit-permission-vat-return-link"
+						>{i18nMsg('journal-entries-freeze-vat-return-link', 'Voir le décompte déposé')}</a
+					>
+				</div>
+			{/if}
 			{#if !entry.reversable && entry.reversalBlockedBy}
 				<p class="text-sm text-text-muted" data-testid="reverse-blocked-reason">
 					{blockedMessage(entry)}
@@ -838,6 +875,43 @@
 				)}
 			</a>
 		</p>
+	{/if}
+
+	<!-- Story tva4b-6 (AC-9, AC-11) — l'écriture de décompte d'un décompte de TVA : de quelle période,
+	     le lien vers le décompte et ses justificatifs (PDF du portail, pièces du dépôt). Tout rôle :
+	     c'est une lecture. Pourquoi elle ne se modifie pas est dit par le motif, plus haut. -->
+	{#if entry.vatSettlement}
+		<div class="mb-4 flex flex-wrap items-center gap-3 text-sm" data-testid="entry-vat-settlement">
+			<span class="font-medium">
+				{i18nMsg('journal-entries-vat-settlement-banner', 'Écriture de décompte de la TVA — { $period }', {
+					period: vatReturnRefLabel(entry.vatSettlement)
+				})}
+			</span>
+			{#if entry.vatSettlement.vatReturnId !== undefined}
+				<a
+					class={LINK_CLASS}
+					href={vatReturnHref(entry.vatSettlement.vatReturnId)}
+					data-testid="entry-vat-settlement-link"
+					>{i18nMsg('journal-entries-vat-settlement-link', 'Voir le décompte')}</a
+				>
+			{/if}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="entry-documents-open"
+				onclick={(e: MouseEvent) => {
+					const current = entry;
+					if (current)
+						entryDocuments?.openFor(
+							current.id,
+							entryDocumentsTitle(current.entryNumber),
+							e.currentTarget as HTMLElement
+						);
+				}}
+			>
+				{i18nMsg('journal-entries-vat-settlement-documents', 'Voir les justificatifs')}
+			</Button>
+		</div>
 	{/if}
 
 	<!-- Story 30-2c (AC21, C-30-2-15) : l'achat ou le règlement d'une facture
@@ -1130,3 +1204,7 @@
 		</div>
 	</div>
 {/if}
+
+<!-- Story tva4b-6 (AC-11, C-6-5) — le dialogue des justificatifs, une instance sur la fiche (celle du
+     Journal et du Grand livre), ouverte par le bouton « Voir les justificatifs » de l'écriture de décompte. -->
+<EntryDocuments bind:this={entryDocuments} />

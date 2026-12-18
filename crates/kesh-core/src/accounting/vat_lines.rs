@@ -499,7 +499,7 @@ fn est_compte_de_tva_etrangere(role: Option<AccountRole>) -> bool {
 /// comparée. Ils ne sont là que pour qu'un élargissement du rang 6 trouve le classement déjà fait.
 ///
 /// Publique depuis la Story 83-1a (AC-7) : le formulaire classe par elle le côté
-/// d'une ligne de TVA d'une acquisition. Réemployé aussi par l'appariement
+/// d'une ligne de TVA d'une acquisition. Réemployée aussi par l'appariement
 /// (Story 82-4a, `vat_recoding::apparier`) : la parité avec l'avertissement
 /// repose sur ce classement unique.
 pub fn est_cote_impot_prealable(role: Option<AccountRole>) -> bool {

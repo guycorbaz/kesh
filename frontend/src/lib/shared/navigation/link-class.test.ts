@@ -21,7 +21,7 @@
  *
  * Angle mort écrit : un `<Button href variant="…">` rend un `<a>` par `button.svelte`, dont la classe vient
  * de `buttonVariants` ; seule la variante `link` est tenue ici. Les `<Button href>` sont aujourd'hui de la
- * variante par défaut (bouton plein) ou `outline` (relevé du 2026-12-03).
+ * variante par défaut (bouton plein), `outline` ou `ghost` (`IconLink`, icône sans texte ; relevé du 2026-12-09).
  *
  * La racine des sources est résolue depuis CE fichier, non depuis le répertoire courant (#1645).
  */
@@ -310,7 +310,8 @@ describe('Story 74-5 (#1736) — la garde du soulignement léger', () => {
 		'routes/(app)/supplier-invoices/new/+page.svelte': 2,
 		'routes/(app)/supplier-invoices/[id]/edit/+page.svelte': 1,
 		'lib/features/bank-import/BankProfileList.svelte': 1,
-		'routes/(app)/invoices/[id]/edit/+page.svelte': 2,
+		// 101-2 (#1986) : l'avis de rôle et son lien sont retirés (renvoi à la liste) ; reste l'avis « validée ou annulée ».
+		'routes/(app)/invoices/[id]/edit/+page.svelte': 1,
 	};
 
 	it('par site : le balayage de la 55-2 porte `LINK_UNDERLINE_CLASS` (mutation : `hover:underline` à sa place → rouge)', () => {

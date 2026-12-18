@@ -700,7 +700,7 @@ describe('session-idle — l’avertissement, au bon moment (#895, AC-1)', () =>
 	});
 });
 
-describe('session-idle — toute activité, et « Rester connecté », l’effacent (#895, AC-2)', () => {
+describe('session-idle — toute activité, et « Continuer ma session », l’effacent (#895, AC-2)', () => {
 	async function jusquALAvis() {
 		vi.setSystemTime(T0);
 		startAtLogin();
@@ -893,7 +893,7 @@ describe('session-idle — sortir du document par le même point (#898, Rec-e1)'
 // ne change avant l'échéance ; au-delà, rien ne se ferme ni ne s'écrit localement, et la
 // fermeture a lieu au tic qui suit la levée (AC3 (b)).
 describe('session-idle — sous maintien de restauration (Story 36-5, AC3 (b))', () => {
-	it('avant l’échéance : battement, avertissement à w − 60 000 et « Rester connecté » comme aujourd’hui', async () => {
+	it('avant l’échéance : battement, avertissement à w − 60 000 et « Continuer ma session » comme aujourd’hui', async () => {
 		vi.setSystemTime(T0);
 		startAtLogin();
 		restoreHoldState.value = true;

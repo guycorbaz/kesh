@@ -13,7 +13,7 @@ vi.mock('$lib/shared/utils/download', async (importOriginal) => ({
 import { VAT_FORM_FALLBACK_FILENAME, downloadVatForm } from './vat-form.api';
 
 function reponse(contentDisposition: string | null): Response {
-	return new Response(new Blob(['x']), {
+	return new Response('x', {
 		headers: contentDisposition === null ? {} : { 'Content-Disposition': contentDisposition },
 	});
 }

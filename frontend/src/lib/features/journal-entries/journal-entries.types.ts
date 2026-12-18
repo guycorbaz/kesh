@@ -6,6 +6,8 @@
  * erreurs d'arrondi JSON (JavaScript n'a que des f64).
  */
 
+import type { VatReturnRef } from '$lib/features/vat-returns/vat-returns-labels';
+
 export type Journal = 'Achats' | 'Ventes' | 'Banque' | 'Caisse' | 'OD';
 
 export interface JournalEntryLineResponse {
@@ -182,6 +184,8 @@ export type ReversalBlocker =
 	| 'OWNED_BY_CREDIT_NOTE'
 	| 'OWNED_BY_SUPPLIER_INVOICE'
 	| 'OWNED_BY_SETTLEMENT'
+	// Story tva4b-6 (AC-10) — l'écriture de décompte d'un décompte de TVA (motif de tva4b-1).
+	| 'OWNED_BY_VAT_RETURN'
 	| 'MATCHED_BANK_TRANSACTION'
 	| 'ACCOUNT_ARCHIVED';
 
@@ -222,6 +226,26 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	 * constructeur : jamais « non calculé »).
 	 */
 	sourceDocument: JournalEntrySourceDocument | null;
+	/**
+	 * Story tva4b-6 (AC-8, C-6-1) — le décompte de TVA dont cette écriture est l'écriture de
+	 * décompte (`settlement_entry_id`), forme de `settledVatReturn` ; `null` sinon, et dès que la
+	 * comptabilisation est annulée. Toujours servi par le détail ; facultatif ici pour un serveur
+	 * antérieur.
+	 */
+	vatSettlement?: VatReturnRef | null;
+	/**
+	 * Story tva4b-6 (revue de code P1, M1) — le décompte dont cette écriture est l'écriture de
+	 * décompte **annulée** (`cancelled`) ou la **contre-passation** de celle-ci (`reversal`), lu
+	 * dans l'historique des annulations ; `null` sinon. Toujours servi ; facultatif ici pour un
+	 * serveur antérieur.
+	 */
+	vatSettlementCancelledOf?: VatSettlementPair | null;
+}
+
+/** Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation annulée. */
+export interface VatSettlementPair {
+	vatReturnId: number;
+	role: 'cancelled' | 'reversal';
 }
 
 /** Le document d'une écriture d'achat ou de règlement fournisseur (Story 30-2c). */
@@ -258,12 +282,15 @@ export type ModificationBlocker =
 /**
  * Story 88-2 (AC-6) — les causes d'écran d'un gel. ⚠️ Ce ne sont pas des codes
  * d'erreur : le refus HTTP d'un gel de compte reste `409 ACCOUNT_FROZEN`.
- * `VAT_RETURN_FILED` est réservé (décompte déposé, TVA-4.1).
+ * Story 84-2 (AC-10) : un décompte de TVA déposé — `VAT_RETURN_FROZEN`
+ * (l'écriture est comptée) et `VAT_PERIOD_FILED` (sa date est dans une période
+ * déposée), dont le refus HTTP porte le même code.
  */
 export type FreezeCauseCode =
 	| 'FISCAL_YEAR_CLOSED'
 	| 'LATER_FISCAL_YEAR_CLOSED'
-	| 'VAT_RETURN_FILED'
+	| 'VAT_RETURN_FROZEN'
+	| 'VAT_PERIOD_FILED'
 	| 'ACCOUNT_FROZEN_FULL'
 	| 'PERIOD_LOCKED'
 	| 'ACCOUNT_FROZEN_AMOUNTS';
@@ -275,13 +302,18 @@ export interface FreezeCause {
 	label: string | null;
 	/**
 	 * `{ accountId, accountNumber, through }` pour un gel de compte, `{ through }`
-	 * pour le verrou de période, `{ fiscalYearName }` pour un exercice, `null` sinon.
+	 * pour le verrou de période, `{ fiscalYearName }` pour un exercice,
+	 * `{ vatReturnId, periodStart, periodEnd }` pour un décompte de TVA déposé
+	 * (Story 84-2), `null` sinon.
 	 */
 	details: {
 		accountId?: number;
 		accountNumber?: string;
 		through?: string;
 		fiscalYearName?: string;
+		vatReturnId?: number;
+		periodStart?: string;
+		periodEnd?: string;
 	} | null;
 }
 

@@ -20,3 +20,21 @@ describe('featureFlags.smtpConfigured (20-3b2)', () => {
 		expect(featureFlags.smtpConfigured).toBe(false);
 	});
 });
+
+// Story 2067b (#2073) — le drapeau de la case « Rester connecté sur cet appareil ».
+describe('featureFlags.rememberDeviceEnabled (2067b)', () => {
+	it('défaut false : la case reste absente tant que /health ne l’a pas confirmée', () => {
+		expect(featureFlags.rememberDeviceEnabled).toBe(false);
+	});
+
+	it('setter accepte un booléen et ignore le reste', () => {
+		featureFlags.setRememberDeviceEnabled('true');
+		expect(featureFlags.rememberDeviceEnabled).toBe(false);
+		featureFlags.setRememberDeviceEnabled(true);
+		expect(featureFlags.rememberDeviceEnabled).toBe(true);
+		featureFlags.setRememberDeviceEnabled(undefined);
+		expect(featureFlags.rememberDeviceEnabled).toBe(true);
+		featureFlags.setRememberDeviceEnabled(false);
+		expect(featureFlags.rememberDeviceEnabled).toBe(false);
+	});
+});

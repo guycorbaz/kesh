@@ -4,12 +4,12 @@
  * Toute balise `<AccountAutocomplete` de `src/` (hors tests) qui passe `loadError=` passe aussi
  * `onRetry=` : un champ en lecture seule sans geste de reprise perdrait la saisie en cours (il
  * faudrait recharger la page). Inversement, une balise sans `loadError=` figure sur la liste
- * fermée ci-dessous : les trois dialogues de rapprochement, dont l'échec de chargement laisse une
+ * fermée ci-dessous : les quatre dialogues de rapprochement (trois modales et le panneau de traitement d'un écart, Story 101-9c, dont les comptes viennent de la liste des propositions), dont l'échec de chargement laisse une
  * liste vide silencieuse (angle mort assumé de la fiche 89-8 : aucun identifiant n'y part).
  *
  * Le relais des composants intermédiaires (`JournalEntryForm`, `VatAssistant`,
  * `ConversionAssistant`) est tenu par le typage (`onRetryAccounts` obligatoire), non par ce test.
- * Une sonde positive prouve que la garde VOIT les dix balises de l'inventaire.
+ * Une sonde positive prouve que la garde VOIT les balises de l'inventaire (douze, recomptées ci-dessous).
  *
  * Fusion de la v0.25.0 dans l'Epic 82 (2026-12-07) : `VatAssistant` (Story 82-1b) remplace
  * l'ancien assistant d'achat et en reprend les deux balises (compte, contrepartie), avec
@@ -21,6 +21,14 @@
  * décompte, concordance, export XML, page `/vat`) ne montent ni `AccountAutocomplete`, ni
  * `JournalEntryForm`, `VatAssistant` ou `ConversionAssistant` (recompté par `grep` sur
  * `src/` à la fusion) : l'inventaire reste de dix balises dans huit fichiers.
+ *
+ * Story tva4b-5 (2026-12-12) : le dialogue de comptabilisation d'un décompte de TVA
+ * (`VatReturnSettleDialog`) monte le compte d'arrondi, avec `loadError=` et `onRetry=` :
+ * onze balises dans neuf fichiers, huit avec `loadError`.
+ *
+ * Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : le panneau de traitement d'un
+ * écart (`GapTreatmentPanel`, Story 101-9c) ajoute une balise sans `loadError=` : douze balises
+ * dans dix fichiers, huit avec `loadError`, quatre sans.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -33,6 +41,7 @@ const SANS_LOAD_ERROR: Record<string, number> = {
 	'lib/features/reconciliation/ManualMatchModal.svelte': 1,
 	'lib/features/reconciliation/TransactionSplitModal.svelte': 1,
 	'lib/features/reconciliation/GroupSettlementModal.svelte': 1,
+	'lib/features/reconciliation/GapTreatmentPanel.svelte': 1,
 };
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -62,10 +71,10 @@ function inventaire(): { fichier: string; balise: string }[] {
 describe('AccountAutocomplete — inventaire de « Réessayer » (Story 89-8)', () => {
 	const tout = inventaire();
 
-	it('sonde positive : la garde voit les dix balises (sept avec loadError, trois sans)', () => {
-		expect(tout.length).toBe(10);
-		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(7);
-		expect(new Set(tout.map((b) => b.fichier)).size).toBe(8);
+	it('sonde positive : la garde voit les douze balises (huit avec loadError, quatre sans)', () => {
+		expect(tout.length).toBe(12);
+		expect(tout.filter((b) => /\bloadError=/.test(b.balise)).length).toBe(8);
+		expect(new Set(tout.map((b) => b.fichier)).size).toBe(10);
 	});
 
 	it('toute balise qui passe loadError= passe aussi onRetry=', () => {

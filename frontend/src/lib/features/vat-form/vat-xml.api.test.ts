@@ -31,7 +31,7 @@ const compteRendu: VatXmlReport = {
 };
 
 function reponse(headers: Record<string, string>): Response {
-	return new Response(new Blob(['<xml/>']), { headers });
+	return new Response('<xml/>', { headers });
 }
 
 beforeEach(() => {

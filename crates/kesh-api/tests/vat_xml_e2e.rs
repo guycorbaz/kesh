@@ -507,10 +507,14 @@ async fn l_ordre_des_controles(pool: MySqlPool) {
             );
         }
         if code_attendu == "VAT_XML_SUBMISSION_TYPE_NOT_SERVED" {
-            assert_eq!(
-                b["error"]["details"],
-                json!({ "submissionType": 3, "reason": "needs_filed_returns" })
-            );
+            // Story 84-5 (AC-14.2) : le refus renvoie à la concordance annuelle de
+            // l'année du chemin, quand elle se lit.
+            let mut attendu = json!({ "submissionType": 3, "reason": "needs_filed_returns" });
+            if chemin.contains("/2019/") {
+                attendu["annualReconciliation"] =
+                    json!("/api/v1/vat-returns/annual-reconciliation?year=2019");
+            }
+            assert_eq!(b["error"]["details"], attendu);
         }
         if code_attendu == "VAT_FORM_UNAVAILABLE" {
             assert_eq!(b["error"]["details"]["reason"], "year_not_set");

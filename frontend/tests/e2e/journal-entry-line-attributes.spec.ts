@@ -9,12 +9,15 @@
  * lignes.
  *
  * 1. Pièce d'une période ouverte : le bouton s'offre (TVA seule), dialogue « sans gel ».
- * 2. Gel des montants du compte de produit : le bouton à côté de *Modifier*, dialogue.
- * 3. Verrou des livres posé : fiche de la pièce (bouton et phrase des gels), puis, sur la vente,
- *    l'Administrateur recode la base et la ligne de TVA, confirme l'accusé ; la fiche montre le
- *    nouveau code, et le `GET` relit une `version` augmentée d'une unité et des montants
- *    inchangés (la valeur qui traverse la frontière HTTP). Capture de la liste ouverte sur la
- *    dernière ligne de l'écriture de dix lignes.
+ * 2. Gel des montants du compte de produit : le bouton à côté de *Modifier*, dialogue ;
+ *    l'Administrateur recode la base et la ligne de TVA ; la fiche montre le nouveau code, et le
+ *    `GET` relit une `version` augmentée d'une unité et des montants inchangés (la valeur qui
+ *    traverse la frontière HTTP). Capture de la liste ouverte sur la dernière ligne de
+ *    l'écriture de dix lignes.
+ * 3. Verrou des livres posé (le code TVA y est figé, même accusé — décision du mainteneur,
+ *    Epic 84) : fiche de la pièce en lecture seule, sans bouton ; sur la vente, le code TVA
+ *    désactivé avec la cause du verrou, le libellé corrigé avec l'accusé ; le serveur refuse
+ *    le code TVA accusé (`400 PERIOD_LOCKED`).
  * 4. Un Comptable voit la phrase, des champs désactivés, et ne peut pas envoyer.
  * 5. Capture : exercice clos (réponse du `GET` simulée dans le navigateur, comme la 36-16a :
  *    clore un exercice demande un bilan, sur une base partagée entre specs) — TVA désactivée.
@@ -134,10 +137,10 @@ function venteSansChiffre(codes: Code[], categorie: string): Code {
 	return c!;
 }
 
-async function lireEcriture(ctx: Ctx, id: number): Promise<{ version: number; lines: Ligne[] }> {
+async function lireEcriture(ctx: Ctx, id: number): Promise<{ version: number; description: string; lines: Ligne[] }> {
 	const res = await ctx.get(`/api/v1/journal-entries/${id}`);
 	expect(res.ok(), `écriture ${id} : ${res.status()}`).toBeTruthy();
-	const e = (await res.json()) as { version: number; lines: Ligne[] };
+	const e = (await res.json()) as { version: number; description: string; lines: Ligne[] };
 	e.lines.sort((a, b) => a.lineOrder - b.lineOrder);
 	return e;
 }
@@ -252,6 +255,32 @@ test('attributs de ligne : sans gel, gel des montants, verrou et accusé, Compta
 			await page.getByTestId('line-attributes-open').click();
 			await expect(page.getByTestId(`line-attributes-${baseLine.id}-vat-code`)).toBeEnabled();
 			await capture(page, testInfo, '2-dialogue-gel-des-montants');
+			// Sous gel des montants, les codes TVA se recodent sans accusé.
+			await choisirCode(page, baseLine.id, reduit);
+			await choisirCode(page, taxLine.id, reduit);
+			await page.getByTestId('line-attributes-save').click();
+			await expect(page.getByTestId('line-attributes-dialog')).toHaveCount(0);
+			await expect(page.getByTestId(`entry-line-vat-${baseLine.id}`)).toContainText(reduit.code);
+
+			const apres = await lireEcriture(ctx, vente);
+			expect(apres.version).toBe(avant.version + 1);
+			expect(apres.lines.map((l) => [l.id, l.accountId, l.debit, l.credit])).toEqual(
+				avant.lines.map((l) => [l.id, l.accountId, l.debit, l.credit]),
+			);
+			expect(apres.lines.map((l) => l.vat?.codeId ?? null)).toEqual([null, reduit.id, reduit.id]);
+
+			// Dix lignes : la liste ouverte sur la dernière, dans le dialogue qui défile.
+			const dix = await lireEcriture(ctx, dixLignes);
+			const derniere = dix.lines[dix.lines.length - 1];
+			await page.goto(`/journal-entries/${dixLignes}`);
+			await page.getByTestId('line-attributes-open').click();
+			const champ = page.getByTestId(`line-attributes-${derniere.id}-vat-code`);
+			await expect(champ).toBeEnabled();
+			await champ.scrollIntoViewIfNeeded();
+			await champ.click();
+			await expect(page.getByTestId(`line-attributes-${derniere.id}-vat-code-option-${reduit.code}`)).toBeVisible();
+			await capture(page, testInfo, '2-dix-lignes-liste-ouverte-derniere-ligne');
+			await page.keyboard.press('Escape');
 			await page.keyboard.press('Escape');
 		} finally {
 			await ctx.post(`/api/v1/accounts/${produit.id}/freeze/release`, {
@@ -259,49 +288,50 @@ test('attributs de ligne : sans gel, gel des montants, verrou et accusé, Compta
 			});
 		}
 
-		// --- 3. Verrou des livres : fiche de la pièce, puis accusé sur la vente -------------
+		// --- 3. Verrou des livres : le code TVA figé (décision du mainteneur, Epic 84) ----
 		const lock = await ctx.post('/api/v1/companies/current/books-lock', { data: { through: borne } });
 		expect(lock.ok(), `verrou : ${lock.status()} ${await lock.text()}`).toBeTruthy();
 
+		// La pièce : TVA figée par le verrou, libellé gardé par la pièce — rien à offrir.
 		await page.goto(`/journal-entries/${piece}`);
-		await expect(page.getByTestId('line-attributes-open')).toBeVisible();
-		await expect(page.getByTestId('edit-permission-notice')).toContainText('se corrige par « Modifier les attributs »');
-		await capture(page, testInfo, '3-fiche-piece-verrou-bouton-et-phrase');
+		await expect(page.getByTestId('edit-permission-notice')).toContainText('L’écriture est en lecture seule.');
+		await expect(page.getByTestId('line-attributes-open')).toHaveCount(0);
+		await capture(page, testInfo, '3-fiche-piece-verrou-lecture-seule');
 
+		// La vente : le code TVA désactivé avec la cause du verrou, le libellé avec l'accusé.
+		const avantVerrou = await lireEcriture(ctx, vente);
 		await page.goto(`/journal-entries/${vente}`);
 		await expect(page.getByTestId('modification-blocked-reason')).toContainText('restent figés');
+		await expect(page.getByTestId('modification-blocked-reason')).toContainText('codes TVA');
 		await page.getByTestId('line-attributes-open').click();
-		await choisirCode(page, baseLine.id, reduit);
-		await choisirCode(page, taxLine.id, reduit);
+		await expect(page.getByTestId(`line-attributes-${baseLine.id}-vat-code`)).toBeDisabled();
+		await expect(page.getByTestId(`line-attributes-${baseLine.id}-vat-code-hint`)).toContainText('La période est verrouillée');
+		await page.getByTestId('line-attributes-description').fill(`Vente codée ${k}, corrigée`);
 		await page.getByTestId('line-attributes-save').click();
 		await expect(page.getByTestId('line-attributes-warning')).toBeVisible();
 		const [y, m, d] = borne.split('-');
 		await expect(page.getByTestId('line-attributes-warning-locked')).toContainText(`${d}.${m}.${y}`);
-		await capture(page, testInfo, '3-confirmation-accuse');
+		await capture(page, testInfo, '3-confirmation-accuse-libelle');
 		await page.getByTestId('line-attributes-confirm').click();
 		await expect(page.getByTestId('line-attributes-dialog')).toHaveCount(0);
-		await expect(page.getByTestId(`entry-line-vat-${baseLine.id}`)).toContainText(reduit.code);
 
-		const apres = await lireEcriture(ctx, vente);
-		expect(apres.version).toBe(avant.version + 1);
-		expect(apres.lines.map((l) => [l.id, l.accountId, l.debit, l.credit])).toEqual(
-			avant.lines.map((l) => [l.id, l.accountId, l.debit, l.credit]),
+		const apresVerrou = await lireEcriture(ctx, vente);
+		expect(apresVerrou.version).toBe(avantVerrou.version + 1);
+		expect(apresVerrou.description).toBe(`Vente codée ${k}, corrigée`);
+		expect(apresVerrou.lines.map((l) => [l.id, l.accountId, l.debit, l.credit, l.vat?.codeId ?? null])).toEqual(
+			avantVerrou.lines.map((l) => [l.id, l.accountId, l.debit, l.credit, l.vat?.codeId ?? null]),
 		);
-		expect(apres.lines.map((l) => l.vat?.codeId ?? null)).toEqual([null, reduit.id, reduit.id]);
 
-		// Dix lignes : la liste ouverte sur la dernière, dans le dialogue qui défile.
-		const dix = await lireEcriture(ctx, dixLignes);
-		const derniere = dix.lines[dix.lines.length - 1];
-		await page.goto(`/journal-entries/${dixLignes}`);
-		await page.getByTestId('line-attributes-open').click();
-		const champ = page.getByTestId(`line-attributes-${derniere.id}-vat-code`);
-		await expect(champ).toBeEnabled();
-		await champ.scrollIntoViewIfNeeded();
-		await champ.click();
-		await expect(page.getByTestId(`line-attributes-${derniere.id}-vat-code-option-${reduit.code}`)).toBeVisible();
-		await capture(page, testInfo, '3-dix-lignes-liste-ouverte-derniere-ligne');
-		await page.keyboard.press('Escape');
-		await page.keyboard.press('Escape');
+		// Le serveur refuse le code TVA sous verrou, même accusé : `400 PERIOD_LOCKED`.
+		const refus = await ctx.patch(`/api/v1/journal-entries/${vente}/line-attributes`, {
+			data: {
+				version: apresVerrou.version,
+				lines: [{ lineId: baseLine.id, vat: { codeId: normal.id, role: 'base', group: 1 } }],
+				acknowledgeClosedPeriods: true,
+			},
+		});
+		expect(refus.status(), await refus.text()).toBe(400);
+		expect((await refus.json()).error.code).toBe('PERIOD_LOCKED');
 
 		// --- 5. Exercice clos (réponse du GET simulée) : TVA désactivée --------------------
 		await page.route(`**/api/v1/journal-entries/${vente}`, async (route) => {

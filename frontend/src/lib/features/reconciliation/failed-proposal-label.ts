@@ -64,6 +64,24 @@
  * fond d'une écriture codée de `vat_line_db_refusal` (`errors.rs` ; les dix de 81-4b et le rang
  * 6 bis de 81-1c, `VAT_TAX_LINE_JURISDICTION_MISMATCH`) : 53 + 3 + 11 = 67. Le test tient 66 codes
  * à libellé sans `details` (tous sauf `CONFIGURATION_REQUIRED`).
+ * Story 84-2 (AC-8, AC-10) — **69 codes** : les 67 ci-dessus, + les deux littéraux neufs de
+ * `reconciliation.rs` posés par `vat_freeze_failed_proposal` (relevé
+ * `grep -ohE '"[A-Z][A-Z_]{4,}"'` sur son corps), `VAT_PERIOD_FILED` et `VAT_RETURN_FROZEN`, qui
+ * lisent `details.periodStart` et `details.periodEnd` : 67 + 2 = 69. Le test tient 68 codes à
+ * libellé sans `details`.
+ * Story tva4b-6 (AC-5) — **76 codes** : les 69 ci-dessus, + les sept codes neufs du paiement d'une
+ * dette de TVA (tva4b-4), posés dans `crates/kesh-api/src/routes/reconciliation_vat.rs` — relevé
+ * `grep -ohE '"[A-Z][A-Z_]{4,}"' crates/kesh-api/src/routes/reconciliation_vat.rs | sort -u` :
+ * douze littéraux, dont cinq déjà libellés ici (`BANK_TRANSACTION_NOT_FOUND`, `DATABASE_ERROR`,
+ * `RECONCILIATION_ALREADY_RECONCILED`, `RECONCILIATION_CURRENCY_MISMATCH`,
+ * `RECONCILIATION_FISCAL_YEAR_CLOSED`) et sept neufs : `VAT_RETURN_NOT_FOUND`,
+ * `VAT_RETURN_NOT_FILED`, `VAT_PAYMENT_NOT_CONFIRMED`, `VAT_RETURN_NOTHING_DUE`, `VAT_RETURN_PAID`,
+ * `VAT_LIABILITY_NO_LONGER_MATCHES`, `VAT_SETTLEMENT_ACCOUNT_MISSING` ; le relevé
+ * `grep -ohE 'error_code: "[A-Z_]+"'` de `reconciliation.rs` rend 40 littéraux, inchangé par
+ * tva4b-4 : 69 + 7 = 76. Quatre lisent `details.vatReturnId` (C-4-22 ; `VAT_RETURN_PAID` aussi
+ * `paymentEntryId`), `VAT_LIABILITY_NO_LONGER_MATCHES` lit `details.target` ; deux réemploient un
+ * texte serveur (`error-vat-return-not-found`, `error-vat-settlement-account-missing`). Le test
+ * tient 75 codes à libellé sans `details`.
  *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
@@ -138,6 +156,7 @@ import { fxRefusalMessage } from '$lib/features/journal-entries/fx-refusals';
 import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 import { kindLabel } from '$lib/features/vat-codes/vat-codes-labels';
 import { MAX_GROUP_INVOICES } from './group-settlement';
+import { vatLiabilityPhrases, type VatLiabilityRefSource } from './vat-liability-label';
 
 /**
  * Numéros des comptes non imputables d'un `details` de la forme
@@ -227,6 +246,19 @@ function detailNumber(details: unknown, key: string): number | null {
 	if (typeof details !== 'object' || details === null) return null;
 	const v = (details as Record<string, unknown>)[key];
 	return typeof v === 'number' && Number.isInteger(v) ? v : null;
+}
+
+/**
+ * Story tva4b-6 (AC-5) — la cible d'un `details` de la forme `{ target: { kind, id } }`
+ * (`VAT_LIABILITY_NO_LONGER_MATCHES`), ou `null` pour toute autre forme.
+ */
+function detailTarget(details: unknown): VatLiabilityRefSource | null {
+	if (typeof details !== 'object' || details === null) return null;
+	const t = (details as { target?: unknown }).target;
+	if (typeof t !== 'object' || t === null) return null;
+	const { kind, id } = t as { kind?: unknown; id?: unknown };
+	if (typeof kind !== 'string' || typeof id !== 'number' || !Number.isInteger(id)) return null;
+	return { target: { kind, id } };
 }
 
 /** Un champ texte non vide d'un `details`, ou `null`. */
@@ -427,6 +459,109 @@ export function failedProposalLabel(
 				"Un compte de l'écriture est gelé à la date de cette transaction : aucune écriture ne peut y être datée."
 			);
 		}
+		// Story 84-2 (AC-8, AC-10) — un décompte de TVA déposé : la période
+		// (`details.periodStart`, `details.periodEnd`, en date suisse) ; repli
+		// générique sans elles. `VAT_PERIOD_FILED` est le cas réel (une
+		// acceptation datée d'une période déposée), `VAT_RETURN_FROZEN` défensif.
+		case 'VAT_PERIOD_FILED': {
+			const start = detailString(details, 'periodStart');
+			const end = detailString(details, 'periodEnd');
+			if (start !== null && end !== null) {
+				return i18nMsg(
+					'reconciliation-failed-vat-period-filed',
+					'La période de TVA du { $start } au { $end } est déposée : aucune écriture codée ne peut y être datée.',
+					{ start: formatSwissDate(start), end: formatSwissDate(end) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-vat-period-filed-generic',
+				'Cette date tombe dans une période de TVA déposée : aucune écriture codée ne peut y être datée.'
+			);
+		}
+		case 'VAT_RETURN_FROZEN': {
+			const start = detailString(details, 'periodStart');
+			const end = detailString(details, 'periodEnd');
+			if (start !== null && end !== null) {
+				return i18nMsg(
+					'reconciliation-failed-vat-return-frozen',
+					'Cette écriture est comptée dans le décompte de TVA déposé du { $start } au { $end } : elle ne se modifie plus.',
+					{ start: formatSwissDate(start), end: formatSwissDate(end) }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-vat-return-frozen-generic',
+				'Cette écriture est comptée dans un décompte de TVA déposé : elle ne se modifie plus.'
+			);
+		}
+		// Story tva4b-6 (AC-5) — les sept refus d'une proposition `vat_liability` (tva4b-4,
+		// `reconciliation_vat.rs`). Les cinq propres au décompte le nomment par `details.vatReturnId`
+		// (C-4-22), forme générique sans lui ; les deux communs à toute cible passent par
+		// `vatLiabilityPhrases` (C-6-14) ou réemploient le texte serveur.
+		case 'VAT_RETURN_NOT_FOUND':
+			return i18nMsg('error-vat-return-not-found', 'Ce décompte de TVA n’existe pas.');
+		case 'VAT_RETURN_NOT_FILED': {
+			const id = detailNumber(details, 'vatReturnId');
+			return id !== null
+				? i18nMsg(
+						'reconciliation-failed-vat-return-not-filed',
+						'Le décompte TVA n° { $id } n’est pas déposé : seul le paiement d’un décompte déposé se rapproche.',
+						{ id }
+					)
+				: i18nMsg(
+						'reconciliation-failed-vat-return-not-filed-generic',
+						'Ce décompte TVA n’est pas déposé : seul le paiement d’un décompte déposé se rapproche.'
+					);
+		}
+		// Revue de code P1 (L7) — le serveur ne refuse que l'absence de montant (la référence RF est
+		// facultative, `vat_liabilities.rs`, `eligibilite`).
+		case 'VAT_PAYMENT_NOT_CONFIRMED': {
+			const id = detailNumber(details, 'vatReturnId');
+			return id !== null
+				? i18nMsg(
+						'reconciliation-failed-vat-payment-not-confirmed',
+						'Le montant du décompte TVA n° { $id } n’est pas confirmé : confirmez-le depuis le décompte, puis rechargez la liste.',
+						{ id }
+					)
+				: i18nMsg(
+						'reconciliation-failed-vat-payment-not-confirmed-generic',
+						'Le montant de ce décompte TVA n’est pas confirmé : confirmez-le depuis le décompte, puis rechargez la liste.'
+					);
+		}
+		case 'VAT_RETURN_NOTHING_DUE': {
+			const id = detailNumber(details, 'vatReturnId');
+			return id !== null
+				? i18nMsg(
+						'reconciliation-failed-vat-return-nothing-due',
+						'Le décompte TVA n° { $id } ne laisse rien à payer ni à recevoir : aucun paiement ne s’y rapproche.',
+						{ id }
+					)
+				: i18nMsg(
+						'reconciliation-failed-vat-return-nothing-due-generic',
+						'Ce décompte TVA ne laisse rien à payer ni à recevoir : aucun paiement ne s’y rapproche.'
+					);
+		}
+		case 'VAT_RETURN_PAID': {
+			const id = detailNumber(details, 'vatReturnId');
+			const entry = detailNumber(details, 'paymentEntryId');
+			return id !== null && entry !== null
+				? i18nMsg(
+						'reconciliation-failed-vat-return-paid',
+						'Le paiement du décompte TVA n° { $id } est déjà rapproché (écriture n° { $entry }) : annulez d’abord ce rapprochement.',
+						{ id, entry }
+					)
+				: i18nMsg(
+						'reconciliation-failed-vat-return-paid-generic',
+						'Le paiement de ce décompte TVA est déjà rapproché : annulez d’abord ce rapprochement.'
+					);
+		}
+		case 'VAT_LIABILITY_NO_LONGER_MATCHES':
+			return vatLiabilityPhrases(detailTarget(details)).noLongerMatches();
+		// `details` nul (C-4-22) : le texte serveur de tva4b-1, qui nomme le rôle du compte, non la cible.
+		case 'VAT_SETTLEMENT_ACCOUNT_MISSING':
+			return i18nMsg(
+				'error-vat-settlement-account-missing',
+				'Aucun compte de décompte TVA utilisable : désignez un compte actif et imputable au rôle « Décompte TVA » dans le plan comptable.'
+			);
 		case 'PROJECT_ARCHIVED':
 			return i18nMsg('reconciliation-failed-project-archived', 'Le compte analytique est archivé.');
 		case 'PROJECT_NOT_FOUND':
@@ -586,7 +721,7 @@ export function failedProposalLabel(
 		case 'ROUNDING_ACCOUNT_NOT_CONFIGURED':
 			return i18nMsg(
 				'error-rounding-account-not-configured',
-				"Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation."
+				"Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation."
 			);
 		// Story 67-1b (#401, AC 3) — les deux codes de la 67-1a (frais de rappel encaissés).
 		case 'RECONCILIATION_FEE_AMOUNT_NOT_EXACT':
@@ -747,7 +882,7 @@ export function failedProposalLabel(
 			if (reason === 'too_few') {
 				return i18nMsg(
 					'reconciliation-failed-group-too-few',
-					'Un règlement de plusieurs factures en demande au moins deux.'
+					'Une facture seule ne se règle ainsi que si le relevé en diffère ; sinon, acceptez-la dans les propositions, ou ajoutez une autre facture.'
 				);
 			}
 			if (reason === 'too_many') {

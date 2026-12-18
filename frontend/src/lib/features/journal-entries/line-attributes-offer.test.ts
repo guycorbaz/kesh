@@ -13,6 +13,7 @@ import type {
 import {
 	hasOwnershipGuard,
 	isRevaluation,
+	isVatSettlementEntry,
 	lineAttributesNeedsVatStatus,
 	lineAttributesOffered,
 	type LineAttributesOfferInput
@@ -141,6 +142,50 @@ describe('lineAttributesOffered — visibilité du bouton', () => {
 		expect(hasOwnershipGuard(blocked('MATCHED_BANK_TRANSACTION'))).toBe(true);
 		expect(hasOwnershipGuard(blocked('ENTRY_LETTERED'))).toBe(false);
 		expect(isRevaluation(blocked('ENTRY_IS_FX_REVALUATION'))).toBe(true);
+	});
+
+	// Story tva4b-6 (AC-10) — l'écriture de décompte d'un décompte de TVA est une garde de propriété,
+	// lue sur le seul motif de modification (mutation : retirée d'`OWNERSHIP_BLOCKERS`).
+	it('OWNED_BY_VAT_RETURN est une garde de propriété (motif de modification seul)', () => {
+		expect(hasOwnershipGuard({ modificationBlockedBy: 'OWNED_BY_VAT_RETURN', reversalBlockedBy: null })).toBe(true);
+	});
+
+	// Story tva4b-6 (C-6-22) — aucun champ ne s'y modifie (le serveur refuse aussi la TVA) : pas de
+	// bouton, même société inscrite avec un code actif (mutation : `isVatSettlementEntry` retiré).
+	it('écriture de décompte (OWNED_BY_VAT_RETURN) : jamais de bouton', () => {
+		const e = blocked('OWNED_BY_VAT_RETURN', 'OWNED_BY_VAT_RETURN');
+		expect(lineAttributesOffered(input(e))).toBe(false);
+		expect(lineAttributesOffered(input(e, { registration: 'unknown' }))).toBe(false);
+		expect(isVatSettlementEntry(e)).toBe(true);
+		expect(isVatSettlementEntry(blocked('OWNED_BY_INVOICE', 'OWNED_BY_INVOICE'))).toBe(false);
+	});
+
+	// Revue de code P1 (L4 a) — chaque côté du motif suffit seul (mutation : l'un des deux côtés
+	// du `||` retiré).
+	it('écriture de décompte : un seul des deux motifs suffit', () => {
+		expect(isVatSettlementEntry(blocked('FISCAL_YEAR_CLOSED', 'OWNED_BY_VAT_RETURN', CLOS))).toBe(true);
+		expect(isVatSettlementEntry(blocked('OWNED_BY_VAT_RETURN', null))).toBe(true);
+	});
+
+	// Revue de code P1 (M1) — la paire d'une comptabilisation annulée (écriture annulée, puis sa
+	// contre-passation) : le serveur refuse tout attribut de TVA (rang 5 bis), ses motifs gardent
+	// libellé et projets ; aucun bouton (mutation : `vatSettlementCancelledOf` non lu).
+	it('paire d’une comptabilisation annulée : jamais de bouton', () => {
+		const annulee = {
+			...blocked('ALREADY_REVERSED', 'ALREADY_REVERSED'),
+			vatSettlementCancelledOf: { vatReturnId: 7, role: 'cancelled' as const }
+		};
+		const inverse = {
+			...blocked('IS_A_REVERSAL', 'IS_A_REVERSAL'),
+			vatSettlementCancelledOf: { vatReturnId: 7, role: 'reversal' as const }
+		};
+		for (const e of [annulee, inverse]) {
+			expect(isVatSettlementEntry(e)).toBe(true);
+			expect(lineAttributesOffered(input(e))).toBe(false);
+		}
+		// Témoin : la même contre-passation hors d'un décompte garde le bouton (TVA ouverte).
+		expect(lineAttributesOffered(input(blocked('IS_A_REVERSAL', 'IS_A_REVERSAL')))).toBe(true);
+		expect(isVatSettlementEntry({ ...blocked('IS_A_REVERSAL', 'IS_A_REVERSAL'), vatSettlementCancelledOf: null })).toBe(false);
 	});
 });
 

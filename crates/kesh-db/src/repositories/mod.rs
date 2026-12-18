@@ -67,9 +67,12 @@ pub mod users;
 pub mod vat_codes;
 pub mod vat_concordance;
 pub mod vat_form;
+pub mod vat_liabilities;
 pub mod vat_lines;
 pub mod vat_rates;
 pub mod vat_recoding;
+pub mod vat_return_documents;
+pub mod vat_returns;
 pub mod vat_settings;
 
 /// Limite haute pour les appels `list()` : évite les OOM par `fetch_all`

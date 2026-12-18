@@ -59,8 +59,12 @@ describe('normalizeTerm', () => {
 		['C++', 'C'],
 		['Müller-Weber', 'Müller Weber'],
 		['  a--b  ', 'a b'],
-		['***', '']
+		['***', ''],
+		['a@b', 'a b'],
+		['100%', '100'],
+		['@', '']
 	])('remplace les opérateurs par une espace : %s → %s', (input, expected) => {
+		// MUTATION : « retirer `@` ou `%` du miroir » → `a@b`, `100%` restent.
 		// MUTATION : « supprimer au lieu de remplacer » → rend `CoopVaud`.
 		expect(normalizeTerm(input)).toBe(expected);
 	});

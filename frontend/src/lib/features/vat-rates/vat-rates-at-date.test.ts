@@ -175,6 +175,6 @@ describe('chargeur daté (tva1-2b, AC-1)', () => {
 
 describe('libellé d’un taux hors de la date (tva1-2b, AC-5, un seul site)', () => {
 	it('le taux suivi de « (non valide au JJ.MM.AAAA) »', () => {
-		expect(libelleTauxHorsDate('8.10', '2023-05-01')).toBe('8.10% (non valide au 01.05.2023)');
+		expect(libelleTauxHorsDate('8.10', '2023-05-01')).toBe('8.10 % (non valide au 01.05.2023)');
 	});
 });

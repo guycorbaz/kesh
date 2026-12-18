@@ -33,8 +33,11 @@ vi.mock('$app/state', async () => ({
 	page: (await import('./page-state.test-helper.svelte')).pageState
 }));
 import { pageState } from './page-state.test-helper.svelte';
+// Story tva4b-6 — les variables `{ $x }` sont remplacées (le libellé de période d'une écriture de
+// décompte passe par le module partagé).
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		fallback.replace(/\{ \$(\w+) \}/g, (m, k: string) => (args && k in args ? String(args[k]) : m))
 }));
 /** Les clés demandées par la page, pour prouver la clé et non le seul repli. */
 const keysAsked = vi.hoisted(() => new Set<string>());
@@ -87,9 +90,11 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 vi.mock('$lib/features/settings/settings.api', () => ({ fetchCompanyCurrent: vi.fn() }));
 // Story 74-4b (AC-2) — la lecture de la bulle « i », simulée.
 const summaryMock = vi.hoisted(() => vi.fn());
+// Story tva4b-6 (revue de code P1, L4 d) — la liste des justificatifs, lue à l'ouverture du dialogue.
+const fetchEntryDocumentsMock = vi.hoisted(() => vi.fn(async (_id: number): Promise<unknown[]> => []));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const orig = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
-	return { ...orig, getAccountSummary: summaryMock };
+	return { ...orig, getAccountSummary: summaryMock, fetchEntryDocuments: fetchEntryDocumentsMock };
 });
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: vi.fn() }));
 // Story 81-5a (AC-1, AC-10) — la liste des codes TVA, sans date, inactifs compris.
@@ -1317,7 +1322,8 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 	const COMPLET: FreezeCause = { code: 'ACCOUNT_FROZEN_FULL', label: '3000', details: null };
 	const ACK = (cause: FreezeCause) => ({ verdict: 'needsAcknowledgement' as const, cause });
 	const REF = (cause: FreezeCause) => ({ verdict: 'refused' as const, cause });
-	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: ACK(VERROU), otherAttributes: ACK(VERROU), freezes: [VERROU] };
+	// Sous verrou de période : montants et codes TVA refusés, autres attributs avec accusé (Epic 84).
+	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: REF(VERROU), otherAttributes: ACK(VERROU), freezes: [VERROU] };
 	const sousMontants: EditPermission = { amounts: REF(MONTANTS), vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [MONTANTS] };
 	const sousComplet: EditPermission = { amounts: REF(COMPLET), vatAttributes: REF(COMPLET), otherAttributes: REF(COMPLET), freezes: [COMPLET] };
 	/** Un code actif quelconque : seul `active` compte pour le prédicat. */
@@ -1334,10 +1340,11 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 		expect(ouvrir()).toBeNull();
 	});
 
-	it('verrou de période : présent ; le motif ne dit figés que les montants', async () => {
+	it('verrou de période : présent ; le motif dit figés les montants et les codes TVA, non l’écriture', async () => {
 		await renderEntry(verrouillee());
 		expect(ouvrir()).toBeTruthy();
 		const motif = screen.getByTestId('modification-blocked-reason').textContent ?? '';
+		expect(motif).toContain('les montants et les codes TVA');
 		expect(motif).toContain('restent figés');
 		expect(motif).not.toContain('reste figée');
 	});
@@ -1409,16 +1416,14 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 		expect(getVatStatusMock).not.toHaveBeenCalled();
 	});
 
-	it('pièce sous verrou : la phrase du bouton remplace « lecture seule » à l’arrivée du statut', async () => {
+	it('pièce sous verrou : absent, en lecture seule — le code TVA figé, le libellé gardé par la pièce (Epic 84)', async () => {
 		listVatCodesMock.mockResolvedValue([ACTIF]);
-		let resolve: (s: unknown) => void = () => {};
-		getVatStatusMock.mockReturnValue(new Promise((r) => (resolve = r)));
+		getVatStatusMock.mockResolvedValue(vatStatus(true, null));
 		await renderEntry(entry({ ...pieceOuverte(), editPermission: sousVerrou }));
 		expect(ouvrir()).toBeNull();
 		expect(screen.getByTestId('edit-permission-cause').textContent).toContain('L’écriture est en lecture seule.');
-		resolve(vatStatus(true, null));
-		await waitFor(() => expect(ouvrir()).toBeTruthy());
-		expect(screen.getByTestId('edit-permission-cause').textContent).toContain('se corrige par « Modifier les attributs »');
+		expect(getVatStatusMock).not.toHaveBeenCalled();
+		expect(screen.getByTestId('edit-permission-cause').textContent).not.toContain('Modifier les attributs');
 	});
 
 	it('l’ouverture du dialogue ne survit pas à un changement d’écriture', async () => {
@@ -1491,5 +1496,154 @@ describe('fiche d’écriture — liste des comptes en échec (Story 89-8)', () 
 		expect(screen.queryAllByTestId('account-retry').length).toBe(0);
 		expect((screen.getByTestId('journal-entry-submit') as HTMLButtonElement).disabled).toBe(false);
 		expect(getJournalEntryMock.mock.calls.length).toBe(lectures);
+	});
+});
+
+// Story tva4b-6 (AC-9, AC-10, AC-11) — l'écriture de décompte d'un décompte de TVA, reconnue sur sa fiche.
+describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)', () => {
+	const SETTLEMENT = {
+		vatReturnId: 12,
+		year: 2026,
+		period: 2,
+		periodicity: 'quarterly',
+		kind: 'initial',
+		revision: 1,
+		periodStart: '2026-04-01',
+		periodEnd: '2026-06-30'
+	};
+	const decompte = () =>
+		entry({
+			vatSettlement: SETTLEMENT,
+			reversable: false,
+			reversalBlockedBy: 'OWNED_BY_VAT_RETURN',
+			modifiable: false,
+			modificationBlockedBy: 'OWNED_BY_VAT_RETURN'
+		});
+
+	it('le bandeau, le lien vers le décompte et le bouton Justificatifs', async () => {
+		await renderEntry(decompte());
+		const bandeau = screen.getByTestId('entry-vat-settlement');
+		expect(bandeau.textContent).toContain('Écriture de décompte de la TVA — Trimestre 2 de 2026');
+		const lien = screen.getByTestId('entry-vat-settlement-link');
+		expect(lien.getAttribute('href')).toBe('/vat?returnId=12');
+		expect(lien.textContent?.trim()).toBe('Voir le décompte');
+		expect(screen.getByTestId('entry-documents-open')).toBeTruthy();
+	});
+
+	it('le motif OWNED_BY_VAT_RETURN est dit, sans Modifier ni Contre-passer', async () => {
+		await renderEntry(decompte());
+		expect(screen.getByTestId('reverse-blocked-reason').textContent).toContain(
+			"l'écriture de décompte d'un décompte de TVA"
+		);
+		expect(screen.queryByTestId('edit-entry')).toBeNull();
+		expect(screen.queryByTestId('reverse-entry')).toBeNull();
+		expect(screen.queryByTestId('delete-entry')).toBeNull();
+	});
+
+	it('rôle Consultation : le bandeau, le lien et le bouton Justificatifs, sans motif', async () => {
+		await authState.logout();
+		authState.login({ userId: '2', username: 'lecteur', role: 'Consultation', expiresIn: 3600 });
+		await renderEntry(decompte());
+		expect(screen.getByTestId('entry-vat-settlement')).toBeTruthy();
+		expect(screen.getByTestId('entry-vat-settlement-link').getAttribute('href')).toBe('/vat?returnId=12');
+		expect(screen.getByTestId('entry-documents-open')).toBeTruthy();
+		expect(screen.queryByTestId('reverse-blocked-reason')).toBeNull();
+	});
+
+	it('`vatSettlement` nul ou absent : ni bandeau ni bouton', async () => {
+		const r = await renderEntry(entry({ vatSettlement: null }));
+		expect(screen.queryByTestId('entry-vat-settlement')).toBeNull();
+		expect(screen.queryByTestId('entry-documents-open')).toBeNull();
+		r.unmount();
+		await renderEntry(entry());
+		expect(screen.queryByTestId('entry-vat-settlement')).toBeNull();
+	});
+
+	// Revue de code P1 (L4 d) — le clic sur « Voir les justificatifs » ouvre le dialogue de l'écriture
+	// et lit sa liste (mutation : `openFor` non appelé).
+	it('« Voir les justificatifs » ouvre le dialogue et lit la liste de l’écriture', async () => {
+		await renderEntry(decompte());
+		const bouton = screen.getByTestId('entry-documents-open');
+		expect(bouton.textContent?.trim()).toBe('Voir les justificatifs');
+		await fireEvent.click(bouton);
+		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledWith(7));
+		await waitFor(() =>
+			expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Justificatifs de l'écriture n° 12")
+		);
+	});
+
+	// Revue de code P1 (M2) — datée d'une période déposée, l'écriture de décompte porte le gel de TVA :
+	// le lien vers le décompte déposé reste, la phrase « rouvre … sinon, passez une écriture
+	// correctrice » (faux pour elle : elle se défait par l'annulation de la comptabilisation) non.
+	const GEL_TVA: FreezeCause = {
+		code: 'VAT_PERIOD_FILED',
+		label: null,
+		details: { vatReturnId: 12, periodStart: '2026-04-01', periodEnd: '2026-06-30' }
+	};
+	const sousGelTva = (): EditPermission => ({
+		amounts: { verdict: 'refused', cause: GEL_TVA },
+		vatAttributes: { verdict: 'refused', cause: GEL_TVA },
+		otherAttributes: { verdict: 'needsAcknowledgement', cause: GEL_TVA },
+		freezes: [GEL_TVA]
+	});
+
+	it('écriture de décompte d’une période déposée : le lien du gel, sans la phrase « écriture correctrice »', async () => {
+		await renderEntry({ ...decompte(), editPermission: sousGelTva() });
+		expect(screen.getByTestId('edit-permission-vat-return-link').getAttribute('href')).toBe('/vat?returnId=12');
+		expect(screen.queryByTestId('edit-permission-vat-return-remedy')).toBeNull();
+		expect(document.body.textContent).not.toContain('écriture correctrice');
+		expect(screen.getByTestId('reverse-blocked-reason').textContent).toContain(
+			"l'écriture de décompte d'un décompte de TVA"
+		);
+	});
+
+	it('paire d’une comptabilisation annulée sous gel de TVA : ni la phrase ni « Modifier les attributs »', async () => {
+		await renderEntry(
+			entry({
+				vatSettlement: null,
+				vatSettlementCancelledOf: { vatReturnId: 12, role: 'reversal' },
+				reversesEntryId: 5,
+				reversable: false,
+				reversalBlockedBy: 'IS_A_REVERSAL',
+				modifiable: false,
+				modificationBlockedBy: 'IS_A_REVERSAL',
+				editPermission: sousGelTva()
+			})
+		);
+		expect(screen.getByTestId('edit-permission-vat-return-link')).toBeTruthy();
+		expect(screen.queryByTestId('edit-permission-vat-return-remedy')).toBeNull();
+		expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+	});
+
+	it('écriture ordinaire sous gel de TVA : la phrase du remède reste (84-4b)', async () => {
+		await renderEntry(entry({ modifiable: false, modificationBlockedBy: 'PERIOD_LOCKED', editPermission: sousGelTva() }));
+		expect(screen.getByTestId('edit-permission-vat-return-remedy').textContent).toContain('écriture correctrice');
+	});
+
+	// Intégration de la fin de l'Epic 84 — l'écriture de décompte sous verrou de période : le motif
+	// reste celui du décompte (le serveur rend `OWNED_BY_VAT_RETURN` avant `PERIOD_LOCKED`), le code
+	// TVA figé ne s'annonce jamais corrigeable par « Modifier les attributs ».
+	it('écriture de décompte sous verrou de période : le motif du décompte, sans « Modifier les attributs »', async () => {
+		const VERROU: FreezeCause = { code: 'PERIOD_LOCKED', label: '2026-06-30', details: { through: '2026-06-30' } };
+		await renderEntry({
+			...decompte(),
+			editPermission: {
+				amounts: { verdict: 'refused', cause: VERROU },
+				vatAttributes: { verdict: 'refused', cause: VERROU },
+				otherAttributes: { verdict: 'needsAcknowledgement', cause: VERROU },
+				freezes: [VERROU]
+			}
+		});
+		expect(screen.getByTestId('reverse-blocked-reason').textContent).toContain(
+			"l'écriture de décompte d'un décompte de TVA"
+		);
+		expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+		expect(document.body.textContent).not.toContain('Modifier les attributs');
+		expect(document.body.textContent).not.toContain('écriture correctrice');
+		// La phrase des gels nomme le verrou et dit l'écriture en lecture seule, sans rien promettre de modifiable.
+		const cause = screen.getByTestId('edit-permission-cause').textContent ?? '';
+		expect(cause).toContain('La période est verrouillée jusqu’au');
+		expect(cause).toContain('L’écriture est en lecture seule.');
+		expect(cause).not.toContain('restent modifiables');
 	});
 });

@@ -175,6 +175,8 @@ describe('editRefusalOutcome', () => {
 		'OWNED_BY_CREDIT_NOTE',
 		'OWNED_BY_SUPPLIER_INVOICE',
 		'OWNED_BY_SETTLEMENT',
+		// Story tva4b-6 (AC-10) — l'écriture est devenue celle d'un décompte de TVA.
+		'OWNED_BY_VAT_RETURN',
 		'MATCHED_BANK_TRANSACTION',
 		'DETACHED_SUPPLIER_SETTLEMENT',
 		'ENTRY_LETTERED',
@@ -192,7 +194,10 @@ describe('editRefusalOutcome', () => {
 		'VALIDATION_ERROR',
 		// Story 88-1b (AC-13) — date ou compte déplacé dans la période gelée : recharger
 		// perdrait la saisie.
-		'ACCOUNT_FROZEN'
+		'ACCOUNT_FROZEN',
+		// Story 84-2 (AC-10) — un décompte de TVA déposé.
+		'VAT_RETURN_FROZEN',
+		'VAT_PERIOD_FILED'
 	])('%s : la saisie est en cause — le formulaire reste ouvert', (code) => {
 		expect(editRefusalOutcome(code)).toBe('stay');
 	});

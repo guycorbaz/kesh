@@ -19,7 +19,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 			: fallback
 }));
 
-import { editPermissionNotice, freezeCauseLabel } from './edit-permission-messages';
+import {
+	editPermissionNotice,
+	freezeCauseLabel,
+	vatReturnFreezeOf,
+	vatReturnFreezeRemedy
+} from './edit-permission-messages';
 import type { EditPermission, FreezeCause, ModificationBlocker } from './journal-entries.types';
 
 const PERMIS = { verdict: 'allowed', cause: null } as const;
@@ -50,6 +55,18 @@ const POSTERIEUR: FreezeCause = {
 	details: { fiscalYearName: 'Exercice 2027' }
 };
 
+// Story 84-2 (AC-10) — les deux gels d'un décompte de TVA déposé.
+const COMPTEE: FreezeCause = {
+	code: 'VAT_RETURN_FROZEN',
+	label: null,
+	details: { vatReturnId: 11, periodStart: '2026-01-01', periodEnd: '2026-03-31' }
+};
+const PERIODE: FreezeCause = {
+	code: 'VAT_PERIOD_FILED',
+	label: null,
+	details: { vatReturnId: 11, periodStart: '2026-01-01', periodEnd: '2026-03-31' }
+};
+
 function permission(amounts: FreezeCause | null, freezes: FreezeCause[]): EditPermission {
 	return {
 		amounts: amounts ? { verdict: 'refused', cause: amounts } : PERMIS,
@@ -73,7 +90,9 @@ describe('freezeCauseLabel — une phrase par cause', () => {
 		[MONTANTS, 'Les montants du compte 1000 sont gelés jusqu’au 30.06.2026'],
 		[VERROU, 'La période est verrouillée jusqu’au 31.03.2026'],
 		[CLOS, '« Exercice 2025 » est clôturé'],
-		[POSTERIEUR, '« Exercice 2027 », postérieur, est clôturé']
+		[POSTERIEUR, '« Exercice 2027 », postérieur, est clôturé'],
+		[COMPTEE, 'Le décompte de TVA déposé du 01.01.2026 au 31.03.2026 compte cette écriture'],
+		[PERIODE, 'La période de TVA du 01.01.2026 au 31.03.2026 est déposée']
 	] as const)('%o', (cause, attendu) => {
 		expect(freezeCauseLabel(cause)).toContain(attendu);
 	});
@@ -104,6 +123,31 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		);
 	});
 
+	it.each([COMPTEE, PERIODE])(
+		'décompte de TVA déposé (%o), écriture modifiable : ni les montants ni les codes TVA (84-2)',
+		(cause) => {
+			for (const offert of [false, true]) {
+				const n = editPermissionNotice(fiche(true, null, permission(cause, [cause])), offert)!;
+				expect(n.cause).toContain('01.01.2026 au 31.03.2026');
+				expect(n.remaining).toBe(
+					'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+				);
+			}
+		}
+	);
+
+	it('décompte de TVA déposé, écriture non modifiable : jamais le code TVA corrigeable (84-2)', () => {
+		const offert = editPermissionNotice(
+			fiche(false, 'OWNED_BY_INVOICE', permission(COMPTEE, [COMPTEE])),
+			true
+		)!;
+		expect(offert.remaining).toContain('ni les montants ni les codes TVA');
+		const ferme = editPermissionNotice(
+			fiche(false, 'OWNED_BY_INVOICE', permission(COMPTEE, [COMPTEE]))
+		)!;
+		expect(ferme.remaining).toBe('L’écriture est en lecture seule.');
+	});
+
 	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED', 'ENTRY_IS_FX_REVALUATION'] as const)(
 		'gel des montants et motif %s qui ferme « Modifier », bouton non offert : la cause, sans rien promettre de modifiable',
 		(motif) => {
@@ -112,6 +156,20 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 			expect(n.remaining).toBeNull();
 		}
 	);
+
+	it('écriture sans code d’une période déposée sous gel des montants : jamais le code TVA corrigeable (84-2, revue P1, L1)', () => {
+		const p: EditPermission = {
+			...permission(MONTANTS, [PERIODE, MONTANTS]),
+			vatAttributes: { verdict: 'refused', cause: PERIODE },
+		};
+		for (const offert of [false, true]) {
+			const n = editPermissionNotice(fiche(true, null, p), offert)!;
+			expect(n.cause).toContain('Les montants du compte 1000 sont gelés');
+			expect(n.remaining).toBe(
+				'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+			);
+		}
+	});
 
 	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED'] as const)(
 		'gel des montants et motif %s, bouton des attributs offert : la phrase du bouton (C-82-2-32)',
@@ -148,15 +206,67 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		expect(n.remaining).not.toContain('tout');
 	});
 
-	it('une pièce sous verrou de période, bouton offert : la phrase du bouton, non « lecture seule »', () => {
+	// Garde de forme seulement : sous verrou, une pièce n'offre plus le bouton (code TVA figé,
+	// libellé gardé par la pièce — `line-attributes-offer.ts`, et le test de page « pièce sous
+	// verrou : absent »). Si un état futur l'offrait, la phrase ne promettrait pas le code TVA.
+	it('garde de forme — une pièce sous verrou de période, bouton offert : jamais le code TVA corrigeable (Epic 84)', () => {
 		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])), true)!;
 		expect(n.cause).toContain('La période est verrouillée');
 		expect(n.remaining).toBe(
-			'Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, libellé, comptes analytiques) se corrige par « Modifier les attributs ».'
+			'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
 		);
+		expect(n.remaining).not.toContain('code TVA, base déclarée');
+	});
+
+	it('verrou de période en « Aussi », TVA refusée par lui sous gel des montants : ni les codes TVA (Epic 84)', () => {
+		const p: EditPermission = {
+			...permission(MONTANTS, [VERROU, MONTANTS]),
+			amounts: { verdict: 'refused', cause: VERROU },
+			vatAttributes: { verdict: 'refused', cause: VERROU },
+			otherAttributes: { verdict: 'needsAcknowledgement', cause: VERROU }
+		};
+		for (const offert of [false, true]) {
+			const n = editPermissionNotice(fiche(true, null, p), offert)!;
+			expect(n.remaining).toBe(
+				'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+			);
+		}
 	});
 
 	it('motif égal à la cause, bouton offert : rien de plus (sortie anticipée inchangée)', () => {
 		expect(editPermissionNotice(fiche(false, 'PERIOD_LOCKED', permission(VERROU, [VERROU])), true)).toBeNull();
+	});
+});
+
+// Story 84-4b (AC-15) — le remède d'un gel de TVA : la première cause de TVA de la liste du serveur
+// (cause principale ou « Aussi »), avec son `vatReturnId`.
+describe('vatReturnFreezeOf — AC-15', () => {
+	it('rien sans editPermission, sans gel ou sans cause de TVA', () => {
+		expect(vatReturnFreezeOf(undefined)).toBeNull();
+		expect(vatReturnFreezeOf(permission(null, []))).toBeNull();
+		expect(vatReturnFreezeOf(permission(VERROU, [VERROU, CLOS]))).toBeNull();
+	});
+
+	it('cause principale de TVA', () => {
+		expect(vatReturnFreezeOf(permission(COMPTEE, [COMPTEE]))).toEqual({ vatReturnId: 11 });
+		expect(vatReturnFreezeOf(permission(PERIODE, [PERIODE]))).toEqual({ vatReturnId: 11 });
+	});
+
+	it('cause de TVA dans la liste « Aussi », derrière un gel plus strict', () => {
+		expect(vatReturnFreezeOf(permission(CLOS, [CLOS, { ...COMPTEE, details: { ...COMPTEE.details, vatReturnId: 21 } }]))).toEqual({
+			vatReturnId: 21,
+		});
+	});
+
+	it('la première dans l’ordre du serveur ; une cause sans identifiant est sautée', () => {
+		const sans: FreezeCause = { code: 'VAT_RETURN_FROZEN', label: null, details: null };
+		const autre: FreezeCause = { ...PERIODE, details: { ...PERIODE.details, vatReturnId: 33 } };
+		expect(vatReturnFreezeOf(permission(sans, [sans, autre, COMPTEE]))).toEqual({ vatReturnId: 33 });
+	});
+
+	it('la phrase du remède nomme le décompte de la période et les deux voies', () => {
+		const t = vatReturnFreezeRemedy();
+		expect(t).toContain('rouvre le décompte déposé de cette période');
+		expect(t).toContain('écriture correctrice');
 	});
 });

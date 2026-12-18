@@ -113,7 +113,12 @@ jobs:
     # transforme un ralentissement passager en échec de CI — c'est-à-dire en
     # rouge qu'on apprend à ignorer. La baisser demande plusieurs runs, pas
     # celui-ci.
-    timeout-minutes: 120
+    #
+    # Relevée à 180 min le 2026-12-18 : à la PR de la release 0.27.0, le job a
+    # été annulé à 120 min, 8608 tests passés et aucun en échec, dans les
+    # derniers binaires ; les runs verts de main du 2026-12-14 prenaient déjà
+    # 1 h 30 à 1 h 50.
+    timeout-minutes: 180
     services:
       mariadb:
         # Story 10-1 D3 : pin 10.11 = parité prod NAS Synology Package Center DSM.
@@ -197,6 +202,12 @@ jobs:
       # « cannot find mold ». gcc du runner (≥ 13) supporte `-fuse-ld=mold`.
       - name: Install mold linker
         run: sudo apt-get update && sudo apt-get install -y mold
+
+      # Story 101-1 (#1843) — `kesh-payment/tests/pain001_xsd.rs` valide le pain.001 produit
+      # contre le XSD de SIX avec `xmllint` (paquet `libxml2-utils`) ; le test ÉCHOUE si
+      # la commande est absente. Après `apt-get update` de l'étape mold.
+      - name: Install xmllint (libxml2-utils)
+        run: command -v xmllint >/dev/null || sudo apt-get install -y libxml2-utils
 
       # Cache lu par toutes les exécutions, écrit depuis `main` seulement : le cache du
       # dépôt est plafonné à 10 Go (8,2 occupés le 2026-11-15), et chaque PR ou branche

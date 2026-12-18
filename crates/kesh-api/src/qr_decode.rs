@@ -390,11 +390,152 @@ pub(crate) fn decode_spc_from_pdf_bytes_observed(
     })
 }
 
+/// Borne du texte lu d'une page (Story tva4b-3, AC-14) : 64 Kio, coupés à une
+/// frontière de caractère.
+pub const TEXTE_PAGE_MAX_OCTETS: usize = 64 * 1024;
+
+/// Le texte des `max_pages` premières pages d'un PDF (Story tva4b-3, AC-14) —
+/// la lecture du PDF du portail pour proposer la référence RF et le montant.
+/// Sous le **même** [`PDFIUM_LOCK`] et le même binding que
+/// [`decode_spc_from_pdf_bytes`], pris puis rendu avant que l'appelant ne
+/// décode la QR-facture (jamais l'un dans l'autre). Texte de chaque page borné
+/// à [`TEXTE_PAGE_MAX_OCTETS`]. Binding absent, PDF illisible ou page
+/// illisible : [`DecodeError::PdfRender`].
+pub fn extract_text_from_pdf_bytes(
+    bytes: &[u8],
+    max_pages: usize,
+) -> Result<Vec<String>, DecodeError> {
+    use pdfium_render::prelude::*;
+
+    let _pdfium_guard = PDFIUM_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let bindings = Pdfium::bind_to_system_library()
+        .map_err(|e| DecodeError::PdfRender(format!("binding pdfium: {e}")))?;
+    let pdfium = Pdfium::new(bindings);
+    let document = pdfium
+        .load_pdf_from_byte_slice(bytes, None)
+        .map_err(|e| DecodeError::PdfRender(format!("chargement PDF: {e}")))?;
+    let pages = document.pages();
+    let nombre = (pages.len() as usize).min(max_pages);
+    let mut textes = Vec::with_capacity(nombre);
+    for i in 0..nombre {
+        let page = pages
+            .get(i as u16)
+            .map_err(|e| DecodeError::PdfRender(format!("page {i}: {e}")))?;
+        let texte = page
+            .text()
+            .map_err(|e| DecodeError::PdfRender(format!("texte de la page {i}: {e}")))?
+            .all();
+        textes.push(borner_texte(texte, TEXTE_PAGE_MAX_OCTETS));
+    }
+    Ok(textes)
+}
+
+/// `texte` coupé à `max` octets au plus, à une frontière de caractère.
+pub(crate) fn borner_texte(mut texte: String, max: usize) -> String {
+    if texte.len() > max {
+        let mut fin = max;
+        while !texte.is_char_boundary(fin) {
+            fin -= 1;
+        }
+        texte.truncate(fin);
+    }
+    texte
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use kesh_qrbill::{Address, AddressType, Currency, QrBillData, Reference, build_payload};
     use rust_decimal_macros::dec;
+
+    #[test]
+    fn borner_texte_coupe_a_une_frontiere_de_caractere() {
+        assert_eq!(borner_texte("abc".into(), 10), "abc");
+        assert_eq!(borner_texte("abcdef".into(), 3), "abc");
+        // « é » occupe deux octets : la coupe recule d'un octet.
+        assert_eq!(borner_texte("aé".into(), 2), "a");
+    }
+
+    /// T17 (Story tva4b-3) — un PDF synthétique de trois pages : des chiffres
+    /// fictifs en pages 1 et 3, la partie paiement en page 2 ; son texte lu par
+    /// pdfium, puis proposé de bout en bout. Aucune donnée réelle. Le montant de
+    /// la partie paiement prend deux formes d'un PDF réel (revue de code P2, L4) :
+    /// apostrophe et blanc ordinaire, chacune vérifiée dans le texte extrait
+    /// avant d'être proposée. Les blancs insécables (U+00A0, U+202F) ne sont
+    /// **pas** exercés ici : la police intégrée de printpdf (WinAnsi) les
+    /// supprime à l'écriture (revue de code P3, M1) ; leur lecture est couverte
+    /// par les tests unitaires de `montants_du_texte`. Joué en local avec la
+    /// bibliothèque (`cargo test -p kesh-api --lib qr_decode::tests::t17
+    /// -- --ignored`, `LD_LIBRARY_PATH` vers libpdfium).
+    #[test]
+    #[ignore = "nécessite libpdfium.so (bundlé image Docker, absent hôte CI)"]
+    fn t17_texte_du_pdf_du_portail_propose_de_bout_en_bout() {
+        use kesh_core::accounting::vat_payment::{
+            BaseDeComparaison, Comparaison, LecturePiece, StatutProposition, proposer,
+        };
+        use printpdf::{BuiltinFont, Mm, PdfDocument};
+        for montant in ["1'234.55", "1 234.55"] {
+            let (doc, p1, l1) = PdfDocument::new("Portail fictif", Mm(210.0), Mm(297.0), "1");
+            let police = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
+            let ecrire = |page, calque, lignes: &[&str]| {
+                let couche = doc.get_page(page).get_layer(calque);
+                for (k, l) in lignes.iter().enumerate() {
+                    couche.use_text(*l, 11.0, Mm(20.0), Mm(260.0 - 10.0 * k as f32), &police);
+                }
+            };
+            ecrire(
+                p1,
+                l1,
+                &["Chiffre 200 Total 9'999.95", "Chiffre 500 Montant 777.00"],
+            );
+            let (p2, l2) = doc.add_page(Mm(210.0), Mm(297.0), "2");
+            let ligne_montant = format!("Montant CHF {montant}");
+            ecrire(
+                p2,
+                l2,
+                &[
+                    "Partie paiement",
+                    "Reference RF18 5390 0754 7034",
+                    &ligne_montant,
+                ],
+            );
+            let (p3, l3) = doc.add_page(Mm(210.0), Mm(297.0), "3");
+            ecrire(p3, l3, &["Formulaire", "Total 4'321.00"]);
+            let pdf = doc.save_to_bytes().unwrap();
+            let pages = extract_text_from_pdf_bytes(&pdf, 5).expect("texte lu");
+            assert_eq!(pages.len(), 3, "{montant:?}");
+            assert!(
+                pages[1].contains(montant),
+                "le séparateur attendu manque au texte lu : {montant:?} dans {:?}",
+                pages[1]
+            );
+            let p = proposer(
+                &[LecturePiece {
+                    document_id: 1,
+                    qr: None,
+                    pages,
+                }],
+                &[],
+                &Comparaison {
+                    basis: BaseDeComparaison::Return,
+                    computed_amount_due: dec!(1234.55),
+                    period_total: None,
+                    instalments_paid: None,
+                },
+            );
+            assert_eq!(
+                p.reference.status,
+                StatutProposition::Proposed,
+                "{montant:?}"
+            );
+            assert_eq!(
+                p.reference.value.unwrap().as_str(),
+                "RF18539007547034",
+                "{montant:?}"
+            );
+            assert_eq!(p.montant.value, Some(dec!(1234.55)), "{montant:?}");
+        }
+    }
 
     /// Construit une image PNG portant le QR d'un payload SPC valide, via le
     /// même chemin que `kesh-qrbill` (round-trip generator → rxing).

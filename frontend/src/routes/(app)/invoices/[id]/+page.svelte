@@ -1227,7 +1227,10 @@
 			<Button
 				variant="outline"
 				data-testid="invoice-pdf-refreeze-button"
-				onclick={() => (refreezeOpen = true)}
+				onclick={() => {
+					refreezeError = '';
+					refreezeOpen = true;
+				}}
 			>
 				{i18nMsg('invoice-pdf-refreeze-button', 'Refiger le document')}
 			</Button>
@@ -1256,20 +1259,40 @@
 	</Button>
 	{#if invoice?.status === 'draft'}
 		<div class="flex gap-2">
-			<Button onclick={() => (validateOpen = true)} data-testid="invoice-validate-button">
-				<CheckCircle2 class="h-4 w-4" aria-hidden="true" />
-				Valider
-			</Button>
-			<Button variant="outline" onclick={() => goto(`/invoices/${invoice!.id}/edit`)}>
-				<Pencil class="h-4 w-4" aria-hidden="true" />
-				Modifier
-			</Button>
+			<!-- #1986 : Valider et Modifier sont Comptable+ (`comptable_routes`). -->
+			{#if canManage}
+				<Button
+					onclick={() => {
+						validateError = '';
+						validateOpen = true;
+					}}
+					data-testid="invoice-validate-button"
+				>
+					<CheckCircle2 class="h-4 w-4" aria-hidden="true" />
+					Valider
+				</Button>
+				<Button
+					variant="outline"
+					onclick={() => goto(`/invoices/${invoice!.id}/edit`)}
+					data-testid="invoice-edit-button"
+				>
+					<Pencil class="h-4 w-4" aria-hidden="true" />
+					Modifier
+				</Button>
+			{/if}
 			<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` qui enveloppe
 			     aussi Valider et Modifier : l'y mettre retirerait au Comptable la
 			     validation et la modification d'un brouillon, soit l'inverse exact
 			     de l'élargissement voulu. -->
 			{#if isAdmin}
-				<Button variant="destructive" onclick={() => (deleteOpen = true)}>
+				<Button
+					variant="destructive"
+					data-testid="invoice-delete-button"
+					onclick={() => {
+						deleteError = '';
+						deleteOpen = true;
+					}}
+				>
 					<Trash2 class="h-4 w-4" aria-hidden="true" />
 					{i18nMsg('invoice-delete-button', 'Supprimer')}
 				</Button>
@@ -1284,14 +1307,17 @@
 			     règlement se fait depuis la liste des règlements (Story 25-3-a-1),
 			     par contre-passation — pas par un retrait de drapeau. -->
 			{#if !invoice.paidAt}
-				<Button
-					variant="outline"
-					onclick={() => (markOpen = true)}
-					disabled={settleBlocked}
-					data-testid="settle-open"
-				>
-					{i18nMsg('invoice-settle-button', 'Enregistrer un règlement')}
-				</Button>
+				<!-- #1986 : Enregistrer un règlement (`POST …/settlements`) est Comptable+, comme Solder le reste. -->
+				{#if canManage}
+					<Button
+						variant="outline"
+						onclick={() => (markOpen = true)}
+						disabled={settleBlocked}
+						data-testid="settle-open"
+					>
+						{i18nMsg('invoice-settle-button', 'Enregistrer un règlement')}
+					</Button>
+				{/if}
 				<!-- Story 25-4-d2b (#490) : réservé au Comptable et à l'Administrateur. -->
 				{#if canManage && hasAmountDue}
 					<Button
@@ -1415,7 +1441,10 @@
 				<Button
 					variant="destructive"
 					data-testid="invoice-unvalidate-button"
-					onclick={() => (unvalidateOpen = true)}
+					onclick={() => {
+						unvalidateError = '';
+						unvalidateOpen = true;
+					}}
 				>
 					<Undo2 class="h-4 w-4" aria-hidden="true" />
 					{i18nMsg('invoice-unvalidate-button', 'Dévalider')}
@@ -1956,12 +1985,19 @@
 				</div>
 			</div>
 			{#if refreezeError}
-				<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+				<div
+					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+					data-testid="invoice-pdf-refreeze-error"
+				>
 					{refreezeError}
 				</div>
 			{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (refreezeOpen = false)}>
+				<Button
+					variant="outline"
+					data-testid="invoice-pdf-refreeze-cancel"
+					onclick={() => (refreezeOpen = false)}
+				>
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
 				<Button
@@ -1982,7 +2018,7 @@
 			if (!o) deleteError = '';
 		}}
 	>
-		<Dialog.Content>
+		<Dialog.Content data-testid="invoice-delete-dialog">
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('invoice-delete-confirm-title', 'Supprimer la facture ?')}
@@ -2010,15 +2046,27 @@
 				<p class="text-sm">{i18nMsg('invoice-delete-confirm-body', 'Cette facture brouillon sera supprimée définitivement.')}</p>
 			{/if}
 			{#if deleteError}
-				<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+				<div
+					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+					data-testid="invoice-delete-error"
+				>
 					{deleteError}
 				</div>
 			{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (deleteOpen = false)}>
+				<Button
+					variant="outline"
+					data-testid="invoice-delete-cancel"
+					onclick={() => (deleteOpen = false)}
+				>
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
-				<Button variant="destructive" onclick={confirmDelete} disabled={deleteSubmitting}>
+				<Button
+					variant="destructive"
+					data-testid="invoice-delete-confirm"
+					onclick={confirmDelete}
+					disabled={deleteSubmitting}
+				>
 					{i18nMsg('invoice-delete-button', 'Supprimer')}
 				</Button>
 			</Dialog.Footer>
@@ -2070,7 +2118,11 @@
 				</div>
 			{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (unvalidateOpen = false)}>
+				<Button
+					variant="outline"
+					data-testid="invoice-unvalidate-cancel"
+					onclick={() => (unvalidateOpen = false)}
+				>
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
 				<Button
@@ -2119,7 +2171,11 @@
 				</div>
 			{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (validateOpen = false)}>
+				<Button
+					variant="outline"
+					data-testid="invoice-validate-cancel"
+					onclick={() => (validateOpen = false)}
+				>
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
 				<Button

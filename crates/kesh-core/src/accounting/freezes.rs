@@ -25,9 +25,10 @@
 //! # Le plus strict l'emporte (Story 88-2)
 //!
 //! Depuis la Story 88-2, le module décide de **tous** les gels d'une écriture,
-//! non du seul gel de compte : exercice clos, exercice postérieur clos, décompte
-//! de TVA déposé (inerte jusqu'à TVA-4.1), gel complet d'un compte, verrou de
-//! période, gel des montants d'un compte. Une seule table, [`verdict_of`], dit
+//! non du seul gel de compte : exercice clos, exercice postérieur clos,
+//! décompte de TVA déposé (deux portées depuis la Story 84-2 : l'écriture
+//! comptée, la période déposée), gel complet d'un compte, verrou de période,
+//! gel des montants d'un compte. Une seule table, [`verdict_of`], dit
 //! pour chaque gel ([`Gel`]) et chaque geste ([`Gesture`]) s'il est permis,
 //! permis avec accusé ou refusé ; elle a deux lectrices, et deux seulement :
 //!
@@ -45,12 +46,15 @@
 //!    réouverture (le plus lourd des gestes de levée) ;
 //! 2. `LaterFiscalYearClosed` — un exercice postérieur est clos, son bilan
 //!    cumulatif reprend l'écriture ; levé par la réouverture des exercices ;
-//! 3. `VatReturnFiled` — un décompte de TVA déposé ; levé par la réouverture du
-//!    décompte (TVA-4.1 en fixera le rang d'écriture, note d'intégration) ;
-//! 4. `AccountFrozenFull` — refuse tout ; levé par l'Administrateur, avec motif ;
-//! 5. `PeriodLocked` — attributs avec accusé ; levé par l'Administrateur, avec
-//!    motif ;
-//! 6. `AccountFrozenAmounts` — attributs permis.
+//! 3. `VatReturnFrozen` — l'écriture est comptée par un décompte de TVA déposé
+//!    (portée a, quelle que soit sa date) ; levé par la réouverture du décompte
+//!    (Story 84-2). Il parle avant la période : il nomme l'écriture ;
+//! 4. `VatPeriodFiled` — la date de l'état est dans la période d'un décompte
+//!    déposé (portée b) ; levé par la réouverture du décompte ;
+//! 5. `AccountFrozenFull` — refuse tout ; levé par l'Administrateur, avec motif ;
+//! 6. `PeriodLocked` — attributs de TVA figés, autres attributs avec accusé ;
+//!    levé par l'Administrateur, avec motif ;
+//! 7. `AccountFrozenAmounts` — attributs permis.
 //!
 //! C'est l'ordre des refus existants des écrivains (exercice clos, exercice
 //! postérieur clos, …, verrou de période), où les gels de compte prennent la
@@ -58,10 +62,10 @@
 //! gel des montants juste après).
 //!
 //! Les faits deviennent des gels en **un** endroit, [`gels_from_facts`], un état
-//! de l'écriture à la fois ([`EtatEcriture`] : une date et les comptes de ses
-//! lignes à cette date).
+//! de l'écriture à la fois ([`EtatEcriture`] : une date, les comptes de ses
+//! lignes à cette date, et si l'une d'elles porte un code TVA).
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 
 /// Les deux bornes de gel d'un compte (`None` = aucune).
@@ -159,9 +163,9 @@ pub enum Gesture {
     /// Créer ou supprimer une écriture ; changer sa date, un compte, un montant
     /// ou la partie en devise d'une ligne, le nombre ou l'ordre des lignes.
     Amounts,
-    /// Changer les attributs de TVA d'une ligne (code, rôle) — geste de
-    /// TVA-2.2 ; `classify_update` le rendra quand la ligne les portera
-    /// (TVA-1.4).
+    /// Changer les attributs de TVA d'une ligne (code, rôle, groupe, base) —
+    /// geste « attributs de ligne » (Epic 82) et `PUT` dont seules les colonnes
+    /// de TVA diffèrent (`update_gesture` de `kesh-db`, Story 84-2).
     VatAttributes,
     /// Changer les autres attributs : journal, libellé, comptes analytiques,
     /// lettrage — ou ne rien changer.
@@ -182,15 +186,27 @@ pub enum Gel {
         fiscal_year_id: i64,
         fiscal_year_name: String,
     },
-    /// Un décompte de TVA déposé couvre l'écriture.
-    ///
-    /// ⚠️ **Inerte jusqu'à TVA-4.1** : jamais construit en production (la liste
-    /// des décomptes déposés de [`GelFacts`] reste vide), tests seulement. Le
-    /// nom est provisoire : la conception nomme ses refus `VAT_RETURN_FROZEN` et
-    /// `VAT_PERIOD_FILED`, que TVA-4.1 alignera (registre, C-2-11).
-    VatReturnFiled {
+    /// L'écriture est **comptée** par un décompte de TVA déposé (portée a de la
+    /// conception, Story 84-2) : une de ses lignes figure à l'instantané du
+    /// décompte, **quelle que soit** la date de l'état. Montants et attributs de
+    /// TVA figés ; les autres attributs restent modifiables. Code
+    /// `VAT_RETURN_FROZEN`, qui est aussi celui du refus HTTP.
+    VatReturnFrozen {
+        vat_return_id: i64,
         period_start: NaiveDate,
         period_end: NaiveDate,
+    },
+    /// La date de l'état est dans la **période** d'un décompte de TVA déposé et
+    /// non rouvert (portée b, Story 84-2). `lignes_codees` dit si l'état porte
+    /// au moins une ligne codée : sans ligne codée, les montants restent permis
+    /// (une écriture sans TVA ne change pas le décompte), mais pas les
+    /// attributs de TVA (le geste ferait porter un code à une ligne de la
+    /// période). Code `VAT_PERIOD_FILED`, qui est aussi celui du refus HTTP.
+    VatPeriodFiled {
+        vat_return_id: i64,
+        period_start: NaiveDate,
+        period_end: NaiveDate,
+        lignes_codees: bool,
     },
     /// Une ligne porte un compte gelé complètement à la date de l'écriture.
     AccountFrozenFull {
@@ -198,7 +214,9 @@ pub enum Gel {
         account_number: String,
         through: NaiveDate,
     },
-    /// La date de l'écriture est dans la période verrouillée.
+    /// La date de l'écriture est dans la période verrouillée. Montants et
+    /// attributs de TVA refusés (le code TVA est figé, même accusé) ; les
+    /// autres attributs avec accusé. Code `PERIOD_LOCKED`.
     PeriodLocked { through: NaiveDate },
     /// Une ligne porte un compte gelé en montants à la date de l'écriture.
     AccountFrozenAmounts {
@@ -209,29 +227,31 @@ pub enum Gel {
 }
 
 impl Gel {
-    /// Le rang du gel, du plus strict (0) au moins strict (5) — motif en tête
+    /// Le rang du gel, du plus strict (0) au moins strict (6) — motif en tête
     /// du module. Les deux gels d'exercice partagent une ligne de la table, non
     /// un rang : l'exercice de l'écriture parle avant l'exercice postérieur.
     pub fn rank(&self) -> u8 {
         match self {
             Self::FiscalYearClosed { .. } => 0,
             Self::LaterFiscalYearClosed { .. } => 1,
-            Self::VatReturnFiled { .. } => 2,
-            Self::AccountFrozenFull { .. } => 3,
-            Self::PeriodLocked { .. } => 4,
-            Self::AccountFrozenAmounts { .. } => 5,
+            Self::VatReturnFrozen { .. } => 2,
+            Self::VatPeriodFiled { .. } => 3,
+            Self::AccountFrozenFull { .. } => 4,
+            Self::PeriodLocked { .. } => 5,
+            Self::AccountFrozenAmounts { .. } => 6,
         }
     }
 
     /// Le code de la cause, exposé par l'écran (`editPermission`, et
     /// `modificationBlockedBy` pour le gel complet) — ⚠️ une **cause**
-    /// d'écran, non un code d'erreur : le refus HTTP d'un gel de compte reste
-    /// `ACCOUNT_FROZEN`.
+    /// d'écran : le refus HTTP d'un gel de compte reste `ACCOUNT_FROZEN` ;
+    /// ceux des deux gels de TVA portent le même code que leur cause.
     pub fn code(&self) -> &'static str {
         match self {
             Self::FiscalYearClosed { .. } => "FISCAL_YEAR_CLOSED",
             Self::LaterFiscalYearClosed { .. } => "LATER_FISCAL_YEAR_CLOSED",
-            Self::VatReturnFiled { .. } => "VAT_RETURN_FILED",
+            Self::VatReturnFrozen { .. } => "VAT_RETURN_FROZEN",
+            Self::VatPeriodFiled { .. } => "VAT_PERIOD_FILED",
             Self::AccountFrozenFull { .. } => "ACCOUNT_FROZEN_FULL",
             Self::PeriodLocked { .. } => "PERIOD_LOCKED",
             Self::AccountFrozenAmounts { .. } => "ACCOUNT_FROZEN_AMOUNTS",
@@ -246,7 +266,7 @@ impl Gel {
             Self::LaterFiscalYearClosed {
                 fiscal_year_name, ..
             } => Some(fiscal_year_name.clone()),
-            Self::VatReturnFiled { .. } => None,
+            Self::VatReturnFrozen { .. } | Self::VatPeriodFiled { .. } => None,
             Self::AccountFrozenFull { account_number, .. }
             | Self::AccountFrozenAmounts { account_number, .. } => Some(account_number.clone()),
             Self::PeriodLocked { through } => Some(through.to_string()),
@@ -335,10 +355,22 @@ impl Verdict {
 /// | Gel | `Amounts` | `VatAttributes` | `OtherAttributes` |
 /// |---|---|---|---|
 /// | exercice clos, exercice postérieur clos | refusé | refusé | accusé |
-/// | décompte déposé (inerte) | refusé | refusé | permis |
+/// | écriture comptée par un décompte déposé (`VatReturnFrozen`) | refusé | refusé | permis |
+/// | période déposée, état avec ligne codée (`VatPeriodFiled`) | refusé | refusé | permis |
+/// | période déposée, état sans ligne codée | **permis** | refusé | permis |
 /// | gel complet | refusé | refusé | refusé |
-/// | verrou de période | refusé | accusé | accusé |
+/// | verrou de période | refusé | **refusé** | accusé |
 /// | gel des montants | refusé | permis | permis |
+///
+/// Story 84-2 (C-2-2) : la règle « une écriture sans ligne codée reste
+/// permise » vit ici, portée par le gel (`lignes_codees`) ; `VatAttributes`
+/// reste refusé sans ligne codée, le geste ferait porter un code à une ligne de
+/// la période.
+///
+/// Sous verrou de période, le code TVA d'une ligne est **figé** (décision du
+/// mainteneur, Epic 84) : un accusé ne suffit pas à le changer, comme le dit
+/// déjà le formulaire d'écriture (« ni les codes TVA »). Le refus porte le
+/// code du verrou, `PERIOD_LOCKED`.
 pub fn verdict_of(gel: &Gel, gesture: Gesture) -> Verdict {
     use Gesture::*;
     #[derive(Clone, Copy)]
@@ -349,15 +381,23 @@ pub fn verdict_of(gel: &Gel, gesture: Gesture) -> Verdict {
     }
     use Case::*;
     let case = match (gel, gesture) {
+        (
+            Gel::VatPeriodFiled {
+                lignes_codees: false,
+                ..
+            },
+            Amounts,
+        ) => Permis,
         (_, Amounts) => Refuse,
         (Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. }, VatAttributes) => Refuse,
         (Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. }, OtherAttributes) => {
             Accuse
         }
-        (Gel::VatReturnFiled { .. }, VatAttributes) => Refuse,
-        (Gel::VatReturnFiled { .. }, OtherAttributes) => Permis,
+        (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, VatAttributes) => Refuse,
+        (Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. }, OtherAttributes) => Permis,
         (Gel::AccountFrozenFull { .. }, _) => Refuse,
-        (Gel::PeriodLocked { .. }, _) => Accuse,
+        (Gel::PeriodLocked { .. }, VatAttributes) => Refuse,
+        (Gel::PeriodLocked { .. }, OtherAttributes) => Accuse,
         (Gel::AccountFrozenAmounts { .. }, _) => Permis,
     };
     match case {
@@ -398,12 +438,15 @@ impl EditPermission {
 /// la réaffectation analytique et le lettrage manuel (qui ne lisent que le
 /// refus par gel complet, sur `OtherAttributes`).
 ///
-/// # Points d'accroche (AC-5)
+/// # Où se remplissent les faits de TVA (Story 84-2, AC-5)
 ///
-/// - le geste « attributs de ligne » (TVA-2.2) l'appellera sur
-///   [`Gesture::VatAttributes`] et [`Gesture::OtherAttributes`] ;
-/// - le dépôt d'un décompte (TVA-4.1) ajoutera [`Gel::VatReturnFiled`] à la
-///   construction des faits ([`GelFacts::vat_returns_filed`]).
+/// Les faits des décomptes déposés ([`GelFacts::vat_returns_filed`],
+/// [`GelFacts::vat_returns_counting`], [`GelFacts::vat_periods_reopened`]) se
+/// lisent par **une** fonction de `kesh-db`
+/// (`vat_returns::filed_freeze_facts_in_tx`), qu'appellent les écrivains du
+/// journal, la lecture des faits du geste « attributs de ligne »
+/// (`project_reassignment::entry_gel_facts_in_tx`) et les faits d'écran
+/// (`journal_entries::screen_freeze_facts_many`).
 pub fn edit_permission(gels: &[Gel]) -> EditPermission {
     let mut freezes = gels.to_vec();
     freezes.sort_by_key(Gel::rank);
@@ -468,24 +511,75 @@ pub struct GelFacts {
     pub books_locked_through: Option<NaiveDate>,
     /// Les bornes des comptes concernés : `(identifiant, numéro, bornes)`.
     pub accounts: Vec<(i64, String, AccountFreeze)>,
-    /// Les décomptes de TVA déposés `(début, fin)` — **toujours vide** jusqu'à
-    /// TVA-4.1 (inerte).
-    pub vat_returns_filed: Vec<(NaiveDate, NaiveDate)>,
+    /// Les décomptes de TVA **déposés** (statut `filed`) dont la période peut
+    /// couvrir la date des états jugés — portée b, gel [`Gel::VatPeriodFiled`]
+    /// (Story 84-2). Vide par défaut.
+    pub vat_returns_filed: Vec<FiledVatReturn>,
+    /// Les décomptes de TVA **déposés** qui comptent l'écriture (une de ses
+    /// lignes figure à leur instantané) — portée a, gel [`Gel::VatReturnFrozen`]
+    /// (Story 84-2). Vide par défaut, et toujours à la création.
+    pub vat_returns_counting: Vec<FiledVatReturn>,
+    /// Les versions de période **rouvertes** (statut `reopened`) qui couvrent
+    /// les dates jugées : elles ne gèlent rien, elles servent l'exception de
+    /// la concordance annuelle (Q-2-5). Vide par défaut.
+    pub vat_periods_reopened: Vec<ReopenedVatPeriod>,
 }
 
-/// **Un** état d'une écriture : une date et les comptes de ses lignes à cette
-/// date — l'écriture existante, l'écriture proposée à la création, ou l'état
-/// « avant » ou « après » d'un `PUT`.
+/// Un décompte de TVA déposé, tel que les gels le lisent (Story 84-2, AC-3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiledVatReturn {
+    pub id: i64,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    /// Genre `annual` : la concordance annuelle.
+    pub annual: bool,
+    /// L'instant du dépôt, lu par l'exception de la concordance.
+    pub filed_at: NaiveDateTime,
+}
+
+/// Une version de période rouverte (Story 84-2, AC-3, Q-2-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReopenedVatPeriod {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub reopened_at: NaiveDateTime,
+}
+
+/// L'ordre des gels de TVA de même rang (Story 84-2, AC-3, C-2-18) : les
+/// décomptes de période d'abord, par `period_start` puis `id` croissants, la
+/// concordance en dernier — la réouverture d'un décompte de période est un
+/// remède, celle d'une concordance n'existe pas. **Une** clé, lue par
+/// [`gels_from_facts`] et par la lecture des faits de `kesh-db`.
+pub fn ordre_des_decomptes(d: &FiledVatReturn) -> (bool, NaiveDate, i64) {
+    (d.annual, d.period_start, d.id)
+}
+
+/// **Un** état d'une écriture : une date, les comptes de ses lignes à cette
+/// date et si l'une d'elles porte un code TVA — l'écriture existante,
+/// l'écriture proposée à la création, ou l'état « avant » ou « après » d'un
+/// `PUT`.
 #[derive(Debug, Clone, Copy)]
 pub struct EtatEcriture<'a> {
     pub date: NaiveDate,
     pub account_ids: &'a [i64],
+    /// Au moins une ligne de l'état porte un code TVA (`vat_code_id` présent en
+    /// base, `vat` présent dans un corps — C-2-7). Lu par
+    /// [`Gel::VatPeriodFiled`] seul.
+    pub coded: bool,
 }
 
 /// **Le seul** endroit où des faits deviennent des [`Gel`] (Story 88-2, AC-2),
 /// dans l'ordre du rang. Les gels de compte se calculent compte par compte à la
 /// date de **cet** état ([`entry_freeze`]), sur les seuls comptes de l'état —
 /// jamais sur le produit des dates et des comptes de deux états.
+///
+/// Story 84-2 (AC-3) — après les gels d'exercice : un [`Gel::VatReturnFrozen`]
+/// par décompte qui compte l'écriture (**sans** condition de date), puis un
+/// [`Gel::VatPeriodFiled`] par décompte déposé dont la période contient la date
+/// de l'état (bornes **incluses**), chacun dans l'ordre de
+/// [`ordre_des_decomptes`]. **Exception** (Q-2-5) : une concordance annuelle
+/// n'émet aucun gel pour un état daté d'une période rouverte **après** son
+/// dépôt (`reopened_at > filed_at`, strict).
 pub fn gels_from_facts(facts: &GelFacts, etat: EtatEcriture<'_>) -> Vec<Gel> {
     let mut gels = Vec::new();
     if let Some(fy) = &facts.fiscal_year
@@ -501,11 +595,39 @@ pub fn gels_from_facts(facts: &GelFacts, etat: EtatEcriture<'_>) -> Vec<Gel> {
             fiscal_year_name: name.clone(),
         });
     }
-    for (start, end) in &facts.vat_returns_filed {
-        if *start <= etat.date && etat.date <= *end {
-            gels.push(Gel::VatReturnFiled {
-                period_start: *start,
-                period_end: *end,
+    // L'exception de la concordance (Q-2-5) : la date de l'état est couverte
+    // par une période rouverte après le dépôt de cette concordance.
+    let rouverte_apres = |d: &FiledVatReturn| {
+        d.annual
+            && facts.vat_periods_reopened.iter().any(|r| {
+                r.period_start <= etat.date
+                    && etat.date <= r.period_end
+                    && r.reopened_at > d.filed_at
+            })
+    };
+    let tries = |liste: &[FiledVatReturn]| {
+        let mut v: Vec<FiledVatReturn> = liste
+            .iter()
+            .filter(|d| !rouverte_apres(d))
+            .cloned()
+            .collect();
+        v.sort_by_key(ordre_des_decomptes);
+        v
+    };
+    for d in tries(&facts.vat_returns_counting) {
+        gels.push(Gel::VatReturnFrozen {
+            vat_return_id: d.id,
+            period_start: d.period_start,
+            period_end: d.period_end,
+        });
+    }
+    for d in tries(&facts.vat_returns_filed) {
+        if d.period_start <= etat.date && etat.date <= d.period_end {
+            gels.push(Gel::VatPeriodFiled {
+                vat_return_id: d.id,
+                period_start: d.period_start,
+                period_end: d.period_end,
+                lignes_codees: etat.coded,
             });
         }
     }
@@ -551,10 +673,9 @@ pub struct LineAmounts<'a> {
 /// Classe la modification d'une écriture : `OtherAttributes` si la date, le
 /// nombre de lignes et, ligne à ligne **dans l'ordre**, le compte, le débit, le
 /// crédit et la partie en devise sont identiques ; sinon `Amounts` (Story 88-2 :
-/// un [`Gesture`]). Un `PUT` qui ne change que les codes TVA est classé
-/// `OtherAttributes`, non `VatAttributes` : sans effet sous les gels actifs, où les
-/// deux gestes ont le même verdict ; à distinguer quand le gel « décompte déposé »
-/// recevra ses faits (Epic 84).
+/// un [`Gesture`]). Il ne voit que les montants : `VatAttributes` est rendu par
+/// `update_gesture` de `kesh-db`, qui y ajoute la comparaison des colonnes de
+/// TVA (Story 84-2, AC-4, C-2-4).
 ///
 /// ⚠️ **Choix conservateur** : des lignes identiques dans un autre ordre
 /// comptent comme `Amounts` — l'ordre fait partie de l'écriture telle
@@ -666,6 +787,7 @@ mod tests {
                     EtatEcriture {
                         date,
                         account_ids: &[7],
+                        coded: false,
                     },
                 );
                 for geste in GESTES {
@@ -834,10 +956,48 @@ mod tests {
         }
     }
 
+    /// L'écriture comptée par le décompte 11 (T1 2026).
     fn decompte() -> Gel {
-        Gel::VatReturnFiled {
+        Gel::VatReturnFrozen {
+            vat_return_id: 11,
             period_start: d(2026, 1, 1),
             period_end: d(2026, 3, 31),
+        }
+    }
+
+    /// La période du décompte 11, état avec ou sans ligne codée.
+    fn periode(lignes_codees: bool) -> Gel {
+        Gel::VatPeriodFiled {
+            vat_return_id: 11,
+            period_start: d(2026, 1, 1),
+            period_end: d(2026, 3, 31),
+            lignes_codees,
+        }
+    }
+
+    fn instant(y: i32, m: u32, j: u32, h: u32, mi: u32, s: u32, ms: u32) -> NaiveDateTime {
+        d(y, m, j).and_hms_milli_opt(h, mi, s, ms).unwrap()
+    }
+
+    /// Un décompte déposé de période (`annual: false`).
+    fn depose(id: i64, debut: NaiveDate, fin: NaiveDate) -> FiledVatReturn {
+        FiledVatReturn {
+            id,
+            period_start: debut,
+            period_end: fin,
+            annual: false,
+            filed_at: instant(2026, 4, 10, 9, 0, 0, 0),
+        }
+    }
+
+    /// La concordance 2026, déposée le 2027-02-15 à 10:00.
+    fn concordance() -> FiledVatReturn {
+        FiledVatReturn {
+            id: 90,
+            period_start: d(2026, 1, 1),
+            period_end: d(2026, 12, 31),
+            annual: true,
+            filed_at: instant(2027, 2, 15, 10, 0, 0, 0),
         }
     }
 
@@ -869,22 +1029,24 @@ mod tests {
         Gel::PeriodLocked { through: borne() }
     }
 
-    /// Les six gels, dans l'ordre du rang.
+    /// Les sept gels, dans l'ordre du rang.
     fn six_gels() -> Vec<Gel> {
         vec![
             exercice_clos(),
             exercice_posterieur(),
             decompte(),
+            periode(true),
             gel_complet("1000"),
             verrou(),
             gel_montants("1100"),
         ]
     }
 
-    /// AC-1 — la table de la conception, ligne à ligne : six gels × trois
-    /// gestes, dix-huit cases.
+    /// AC-1 (88-2), AC-2 (84-2) — la table de la conception, ligne à ligne :
+    /// huit lignes (les deux états de la période déposée) × trois gestes,
+    /// vingt-quatre cases.
     #[test]
-    fn verdict_of_the_eighteen_cells() {
+    fn verdict_of_the_twenty_four_cells() {
         #[derive(Clone, Copy)]
         enum A {
             Permis,
@@ -896,8 +1058,10 @@ mod tests {
             (exercice_clos(), [Refuse, Refuse, Accuse]),
             (exercice_posterieur(), [Refuse, Refuse, Accuse]),
             (decompte(), [Refuse, Refuse, Permis]),
+            (periode(true), [Refuse, Refuse, Permis]),
+            (periode(false), [Permis, Refuse, Permis]),
             (gel_complet("1000"), [Refuse, Refuse, Refuse]),
-            (verrou(), [Refuse, Accuse, Accuse]),
+            (verrou(), [Refuse, Refuse, Accuse]),
             (gel_montants("1100"), [Refuse, Permis, Permis]),
         ];
         let mut cases = 0;
@@ -912,7 +1076,15 @@ mod tests {
                 cases += 1;
             }
         }
-        assert_eq!(cases, 18);
+        assert_eq!(cases, 24);
+    }
+
+    /// AC-1 (84-2) — le rang complet, 0 à 6.
+    #[test]
+    fn the_full_rank_from_zero_to_six() {
+        let rangs: Vec<u8> = six_gels().iter().map(Gel::rank).collect();
+        assert_eq!(rangs, vec![0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(periode(false).rank(), 3);
     }
 
     /// AC-1 — le rang, du plus strict au moins strict, est l'ordre de
@@ -933,11 +1105,11 @@ mod tests {
     /// du rang le plus strict.
     #[test]
     fn edit_permission_combines_two_freezes() {
-        // Verrou de période et gel des montants : montants refusés par le
-        // verrou (rang), attributs avec accusé (verrou).
+        // Verrou de période et gel des montants : montants et attributs de TVA
+        // refusés par le verrou, autres attributs avec accusé (verrou).
         let p = edit_permission(&[gel_montants("1100"), verrou()]);
         assert_eq!(p.amounts, Verdict::Refused(verrou()));
-        assert_eq!(p.vat_attributes, Verdict::NeedsAcknowledgement(verrou()));
+        assert_eq!(p.vat_attributes, Verdict::Refused(verrou()));
         assert_eq!(p.other_attributes, Verdict::NeedsAcknowledgement(verrou()));
         assert_eq!(p.freezes, vec![verrou(), gel_montants("1100")]);
 
@@ -1070,6 +1242,7 @@ mod tests {
             EtatEcriture {
                 date: d(2026, 3, 1),
                 account_ids: &[1],
+                coded: false,
             },
         );
         let apres = gels_from_facts(
@@ -1077,6 +1250,7 @@ mod tests {
             EtatEcriture {
                 date: lendemain(),
                 account_ids: &[2],
+                coded: false,
             },
         );
         assert!(avant.is_empty() && apres.is_empty(), "{avant:?} {apres:?}");
@@ -1086,6 +1260,7 @@ mod tests {
             EtatEcriture {
                 date: d(2026, 3, 1),
                 account_ids: &[2],
+                coded: false,
             },
         );
         assert_eq!(avant, vec![gel_complet_de(2, "1100")]);
@@ -1109,13 +1284,16 @@ mod tests {
                 (2, "1100".to_string(), montants()),
                 (3, "9999".to_string(), complet()),
             ],
-            vat_returns_filed: vec![(d(2026, 1, 1), d(2026, 3, 31))],
+            vat_returns_filed: vec![depose(11, d(2026, 1, 1), d(2026, 3, 31))],
+            vat_returns_counting: vec![depose(11, d(2026, 1, 1), d(2026, 3, 31))],
+            vat_periods_reopened: Vec::new(),
         };
         let gels = gels_from_facts(
             &faits,
             EtatEcriture {
                 date: borne(),
                 account_ids: &[1, 2],
+                coded: true,
             },
         );
         assert_eq!(
@@ -1126,6 +1304,7 @@ mod tests {
                 },
                 exercice_posterieur(),
                 decompte(),
+                periode(true),
                 gel_complet_de(1, "1000"),
                 verrou(),
                 gel_montants_de(2, "1100"),
@@ -1137,6 +1316,8 @@ mod tests {
                 name: None,
             }),
             later_closed: None,
+            // L'écriture comptée gèle quelle que soit la date : hors de ce cas.
+            vat_returns_counting: Vec::new(),
             ..faits
         };
         let gels = gels_from_facts(
@@ -1144,6 +1325,7 @@ mod tests {
             EtatEcriture {
                 date: lendemain(),
                 account_ids: &[1, 2],
+                coded: true,
             },
         );
         assert!(gels.is_empty(), "{gels:?}");
@@ -1166,7 +1348,9 @@ mod tests {
                 "LATER_FISCAL_YEAR_CLOSED",
                 Some("2027"),
             ),
-            (decompte(), "VAT_RETURN_FILED", None),
+            (decompte(), "VAT_RETURN_FROZEN", None),
+            (periode(true), "VAT_PERIOD_FILED", None),
+            (periode(false), "VAT_PERIOD_FILED", None),
             (gel_complet("1000"), "ACCOUNT_FROZEN_FULL", Some("1000")),
             (verrou(), "PERIOD_LOCKED", Some("2026-03-31")),
             (gel_montants("1100"), "ACCOUNT_FROZEN_AMOUNTS", Some("1100")),
@@ -1175,6 +1359,250 @@ mod tests {
             assert_eq!(gel.code(), code);
             assert_eq!(gel.label().as_deref(), label, "{gel:?}");
         }
+    }
+
+    // --- Story 84-2 : les décomptes de TVA déposés ---------------------------
+
+    fn etat(date: NaiveDate, coded: bool) -> EtatEcriture<'static> {
+        EtatEcriture {
+            date,
+            account_ids: &[],
+            coded,
+        }
+    }
+
+    fn faits_tva(
+        filed: Vec<FiledVatReturn>,
+        counting: Vec<FiledVatReturn>,
+        reopened: Vec<ReopenedVatPeriod>,
+    ) -> GelFacts {
+        GelFacts {
+            vat_returns_filed: filed,
+            vat_returns_counting: counting,
+            vat_periods_reopened: reopened,
+            ..GelFacts::default()
+        }
+    }
+
+    /// AC-3 — portée b : bornes incluses (début, fin), veille et lendemain
+    /// hors ; `lignes_codees` est l'état `coded`.
+    #[test]
+    fn the_filed_period_is_inclusive_and_carries_the_coded_state() {
+        let faits = faits_tva(
+            vec![depose(11, d(2026, 1, 1), d(2026, 3, 31))],
+            Vec::new(),
+            Vec::new(),
+        );
+        for (date, gele) in [
+            (d(2025, 12, 31), false),
+            (d(2026, 1, 1), true),
+            (d(2026, 3, 31), true),
+            (d(2026, 4, 1), false),
+        ] {
+            for coded in [true, false] {
+                let gels = gels_from_facts(&faits, etat(date, coded));
+                let attendu = if gele { vec![periode(coded)] } else { vec![] };
+                assert_eq!(gels, attendu, "{date} codée={coded}");
+            }
+        }
+    }
+
+    /// AC-3 — portée a : l'écriture comptée gèle quelle que soit la date de
+    /// l'état (une date hors de la période, l'état « après » d'un `PUT` qui la
+    /// déplace), avant le gel de la période (rang).
+    #[test]
+    fn the_counting_return_freezes_whatever_the_date() {
+        let t1 = depose(11, d(2026, 1, 1), d(2026, 3, 31));
+        let faits = faits_tva(vec![t1.clone()], vec![t1], Vec::new());
+        assert_eq!(
+            gels_from_facts(&faits, etat(d(2026, 7, 1), true)),
+            vec![decompte()]
+        );
+        assert_eq!(
+            gels_from_facts(&faits, etat(d(2026, 2, 1), false)),
+            vec![decompte(), periode(false)]
+        );
+    }
+
+    /// AC-2, AC-3 — la table pour un écrivain : une écriture sans ligne codée
+    /// de la période se crée et se supprime ; avec une ligne codée, non ; un
+    /// code posé sur une écriture sans code de la période, non plus.
+    #[test]
+    fn a_writer_creates_an_uncoded_entry_in_a_filed_period() {
+        let faits = faits_tva(
+            vec![depose(11, d(2026, 1, 1), d(2026, 3, 31))],
+            Vec::new(),
+            Vec::new(),
+        );
+        let sans = gels_from_facts(&faits, etat(d(2026, 2, 1), false));
+        assert_eq!(writer_refusal(&sans, Gesture::Amounts), None);
+        assert_eq!(writer_refusal(&sans, Gesture::OtherAttributes), None);
+        assert_eq!(writer_refusal(&sans, Gesture::VatAttributes), Some(0));
+        let avec = gels_from_facts(&faits, etat(d(2026, 2, 1), true));
+        assert_eq!(writer_refusal(&avec, Gesture::Amounts), Some(0));
+    }
+
+    /// AC-1 — précédences de l'écrivain : le décompte avant le gel complet ;
+    /// la période avant le verrou ; l'exercice avant le décompte.
+    #[test]
+    fn writer_precedences_of_the_vat_freezes() {
+        let tranche = [gel_complet("1000"), decompte()];
+        assert_eq!(writer_refusal(&tranche, Gesture::Amounts), Some(1));
+        let tranche = [verrou(), periode(true)];
+        assert_eq!(writer_refusal(&tranche, Gesture::Amounts), Some(1));
+        let tranche = [decompte(), exercice_clos()];
+        assert_eq!(writer_refusal(&tranche, Gesture::Amounts), Some(1));
+        // Sans ligne codée, la période laisse passer les montants : le verrou
+        // parle.
+        let tranche = [periode(false), verrou()];
+        assert_eq!(writer_refusal(&tranche, Gesture::Amounts), Some(1));
+    }
+
+    /// AC-1 — l'écran sous un décompte qui compte l'écriture et un gel des
+    /// montants : les autres attributs permis, la TVA refusée par le décompte.
+    #[test]
+    fn edit_permission_under_a_counting_return_and_an_amounts_freeze() {
+        let p = edit_permission(&[gel_montants("1100"), decompte()]);
+        assert_eq!(p.other_attributes, Verdict::Allowed);
+        assert_eq!(p.vat_attributes, Verdict::Refused(decompte()));
+        assert_eq!(p.amounts, Verdict::Refused(decompte()));
+    }
+
+    /// AC-3, Q-2-5 — la concordance déposée, puis une période rouverte
+    /// **après** son dépôt : aucun gel de la concordance sur cette période ;
+    /// un décompte de période déposé sur la même date gèle toujours ; hors de
+    /// la période rouverte, la concordance gèle.
+    #[test]
+    fn the_annual_return_spares_a_period_reopened_after_it() {
+        let rouverte = ReopenedVatPeriod {
+            period_start: d(2026, 1, 1),
+            period_end: d(2026, 3, 31),
+            reopened_at: instant(2027, 2, 15, 10, 0, 0, 1),
+        };
+        let annuelle = concordance();
+        let faits = faits_tva(
+            vec![annuelle.clone()],
+            vec![annuelle.clone()],
+            vec![rouverte.clone()],
+        );
+        assert!(gels_from_facts(&faits, etat(d(2026, 2, 1), true)).is_empty());
+        // Hors de la période rouverte : la concordance gèle (comptée, période).
+        let gels = gels_from_facts(&faits, etat(d(2026, 5, 1), true));
+        assert_eq!(gels.len(), 2, "{gels:?}");
+        assert!(matches!(
+            gels[0],
+            Gel::VatReturnFrozen {
+                vat_return_id: 90,
+                ..
+            }
+        ));
+        assert!(matches!(
+            gels[1],
+            Gel::VatPeriodFiled {
+                vat_return_id: 90,
+                ..
+            }
+        ));
+        // Un décompte de période déposé sur la même date gèle toujours.
+        let t2 = depose(12, d(2026, 1, 1), d(2026, 3, 31));
+        let faits = faits_tva(vec![t2, annuelle], Vec::new(), vec![rouverte]);
+        let gels = gels_from_facts(&faits, etat(d(2026, 2, 1), true));
+        assert_eq!(gels.len(), 1, "{gels:?}");
+        assert!(matches!(
+            gels[0],
+            Gel::VatPeriodFiled {
+                vat_return_id: 12,
+                ..
+            }
+        ));
+    }
+
+    /// AC-3, Q-2-5 (défense, inatteignable par les routes depuis C-0-16) —
+    /// une période rouverte **avant** le dépôt de la concordance, ou au même
+    /// instant, et restée rouverte : la concordance gèle.
+    #[test]
+    fn the_annual_return_freezes_a_period_reopened_before_or_at_its_filing() {
+        let annuelle = concordance();
+        for reopened_at in [instant(2027, 2, 15, 9, 59, 59, 999), annuelle.filed_at] {
+            let faits = faits_tva(
+                vec![annuelle.clone()],
+                vec![annuelle.clone()],
+                vec![ReopenedVatPeriod {
+                    period_start: d(2026, 1, 1),
+                    period_end: d(2026, 3, 31),
+                    reopened_at,
+                }],
+            );
+            let gels = gels_from_facts(&faits, etat(d(2026, 2, 1), true));
+            assert_eq!(gels.len(), 2, "{reopened_at} {gels:?}");
+        }
+    }
+
+    /// AC-3, C-2-18 — une période regelée par la concordance (sa version au
+    /// statut `filed`, plus aucune période rouverte) : gelée par sa propre
+    /// version **et** par la concordance ; à rang égal, les décomptes de
+    /// période d'abord (`period_start`, puis `id`), la concordance en dernier,
+    /// si bien que la cause rendue est celle du décompte de période.
+    #[test]
+    fn same_rank_order_puts_period_returns_first_and_the_annual_return_last() {
+        let annuelle = concordance();
+        let t1b = depose(15, d(2026, 1, 1), d(2026, 3, 31));
+        let t1a = depose(14, d(2026, 1, 1), d(2026, 3, 31));
+        let faits = faits_tva(
+            vec![annuelle.clone(), t1b.clone(), t1a.clone()],
+            vec![annuelle, t1b, t1a],
+            Vec::new(),
+        );
+        let gels = gels_from_facts(&faits, etat(d(2026, 2, 1), true));
+        let ids: Vec<(u8, i64)> = gels
+            .iter()
+            .map(|g| match g {
+                Gel::VatReturnFrozen { vat_return_id, .. }
+                | Gel::VatPeriodFiled { vat_return_id, .. } => (g.rank(), *vat_return_id),
+                _ => unreachable!("seuls des gels de TVA"),
+            })
+            .collect();
+        assert_eq!(
+            ids,
+            vec![(2, 14), (2, 15), (2, 90), (3, 14), (3, 15), (3, 90)]
+        );
+        let p = edit_permission(&gels);
+        assert!(
+            matches!(
+                p.amounts.cause(),
+                Some(Gel::VatReturnFrozen {
+                    vat_return_id: 14,
+                    ..
+                })
+            ),
+            "{p:?}"
+        );
+        // Deux périodes : par `period_start`, avant l'identifiant.
+        let mut a = depose(30, d(2026, 4, 1), d(2026, 6, 30));
+        let b = depose(31, d(2026, 1, 1), d(2026, 12, 31));
+        a.period_start = d(2026, 2, 1);
+        let faits = faits_tva(vec![a, b], Vec::new(), Vec::new());
+        let gels = gels_from_facts(&faits, etat(d(2026, 6, 1), true));
+        assert!(matches!(
+            gels[0],
+            Gel::VatPeriodFiled {
+                vat_return_id: 31,
+                ..
+            }
+        ));
+        assert!(matches!(
+            gels[1],
+            Gel::VatPeriodFiled {
+                vat_return_id: 30,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn the_vat_freezes_have_no_account() {
+        assert_eq!(decompte().frozen_by(), None);
+        assert_eq!(periode(true).frozen_by(), None);
     }
 
     #[test]

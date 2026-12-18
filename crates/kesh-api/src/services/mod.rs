@@ -376,19 +376,55 @@
 //! `kesh_vat::generate`. Trace `report.exported` (format `xml`,
 //! `rapports::tracer_export_xml_tva`) après une génération réussie ; aucun refus
 //! tracé. Jamais servi au MCP.
+//!
+//! # Les décomptes de TVA déposés — Story 84-3a
+//!
+//! `depots_tva` : les lectures (liste d'une année, détail, lignes) ne tracent
+//! pas ; le XML de l'instantané trace `report.exported`
+//! (`rapports::tracer_export_xml_depot_tva`, sœur de celle de 83-5b, sur la
+//! `Trace`) après un rendu réussi. **Dérogation écrite à R4** : les fonctions
+//! `*_in_tx` (construction d'un brouillon, recalcul du dépôt) reçoivent la
+//! transaction d'écriture du handler et n'ouvrent aucune connexion ;
+//! `enregistrer_brouillon_in_tx` y insère par le dépôt `kesh-db` de 84-1.
+//! L'audit et le commit restent au handler (`routes/vat_returns.rs`). Jamais
+//! servi au MCP.
+//!
+//! # L'écriture de décompte — Story tva4b-1
+//!
+//! `decompte_ecriture::proposition_in` : la proposition de l'écriture de
+//! décompte, partagée par le `GET` (transaction de lecture, sans verrou ni
+//! trace) et par le `POST` (recalculée sous les verrous de la transaction
+//! d'écriture). **Même dérogation écrite à R4** que `depots_tva` : elle reçoit
+//! la connexion de l'appelant et n'en ouvre aucune ; la création de l'écriture,
+//! sa contre-passation, l'audit et le commit restent au handler
+//! (`routes/vat_returns.rs`). Jamais servi au MCP.
+//!
+//! # La référence RF et le montant à payer — Story tva4b-3
+//!
+//! `paiement_tva::proposition_du_paiement` : la proposition lue des pièces
+//! `portal_pdf` du décompte, sur la `Lecture`, sans écriture ni trace (R1 à
+//! R3 ; le lecteur du PDF est injecté, pdfium en production, dans un
+//! `spawn_blocking`). La confirmation (`PUT …/payment`) écrit dans la route,
+//! avec son audit, comme les autres gestes d'un décompte ; ce module lui donne
+//! la lecture du corps, la comparaison et les avertissements. Jamais servi au
+//! MCP.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
 pub mod acces;
 pub mod carnet;
 pub mod cles_mcp;
+pub mod concordance_annuelle;
 pub mod concordance_tva;
+pub mod decompte_ecriture;
+pub mod depots_tva;
 pub mod ecritures;
 pub mod envois_mcp;
 pub mod exercices;
 pub mod factures;
 pub mod factures_fournisseur;
 pub mod formulaire_tva;
+pub mod paiement_tva;
 pub mod pieces;
 pub mod plan_comptable;
 pub mod poignees;

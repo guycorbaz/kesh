@@ -38,6 +38,12 @@ export interface VatXmlReport {
 	warnings: VatXmlFinding[];
 	notices: VatXmlFinding[];
 	formWarnings: Record<string, number>;
+	/**
+	 * Story 84-3b (AC-6, D-7) — rendu par le XML d'un **décompte** (84-3a C-3a-17) : `false` quand le
+	 * fichier relu n'a plus l'empreinte du dépôt, `null` pour un brouillon ; absent pour le XML du
+	 * formulaire (le décodage tolère les champs inconnus).
+	 */
+	matchesFiledSha256?: boolean | null;
 }
 
 /** Décode la valeur de l'en-tête ; `null` si elle manque ou est illisible. */

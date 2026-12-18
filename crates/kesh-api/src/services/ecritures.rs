@@ -15,11 +15,18 @@ use std::str::FromStr;
 use chrono::NaiveDate;
 use kesh_core::accounting::Journal as CoreJournal;
 pub use kesh_core::accounting::freezes::EditPermission;
+/// Story tva4b-6 (C-6-1) — la référence d'un décompte (forme de
+/// `settledVatReturn`), réexportée pour la route du détail.
+pub use kesh_core::accounting::vat_concordance::ReferenceDeDecompte;
 use kesh_core::listing::{SortBy, SortDirection};
 use kesh_db::entities::{Journal as DbJournal, JournalEntryWithLines, Role};
 use kesh_db::errors::{DbError, ModificationBlocker, map_db_error};
 use kesh_db::repositories::imported_supplier_invoices;
 use kesh_db::repositories::journal_entries::{self, JournalEntryListQuery, ReversalBlockerHit};
+use kesh_db::repositories::vat_returns;
+/// Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
+/// annulée, réexportée pour la route du détail.
+pub use kesh_db::repositories::vat_returns::{PaireDeDecompteAnnulee, RoleDansLaPaire};
 
 /// Réexportés pour l'outil MCP de la 32-9a (C-32-9-25) : `src/mcp/` ne nomme
 /// pas `kesh_db::repositories`.
@@ -233,6 +240,15 @@ pub struct DetailEcriture {
     /// Le document de la facture fournisseur dont elle est l'écriture d'achat
     /// ou de règlement (Story 30-2c).
     pub piece_source: Option<EntrySourceDocument>,
+    /// Story tva4b-6 (AC-8, C-6-1) — le décompte de TVA dont elle est
+    /// l'écriture de décompte (`settlement_entry_id`), `None` sinon. Le serveur
+    /// MCP ne l'expose pas.
+    pub decompte_tva: Option<ReferenceDeDecompte>,
+    /// Story tva4b-6 (revue de code P1, M1) — le décompte dont elle est
+    /// l'écriture de décompte **annulée** ou la **contre-passation** de
+    /// celle-ci (historique des annulations), `None` sinon. Le serveur MCP ne
+    /// l'expose pas.
+    pub paire_decompte_annulee: Option<PaireDeDecompteAnnulee>,
 }
 
 /// Le détail de l'écriture `id` de la société du contexte.
@@ -270,6 +286,12 @@ pub async fn detail(
     // instantané (lecture ordinaire).
     let piece_source =
         imported_supplier_invoices::find_source_document_of_entry(&mut *tx, company.id, id).await?;
+    // Story tva4b-6 (AC-8) — le décompte qu'elle solde, dans le même instantané.
+    let decompte_tva = vat_returns::find_settlement_ref_of_entry(&mut *tx, company.id, id).await?;
+    // Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
+    // annulée, dans le même instantané.
+    let paire_decompte_annulee =
+        vat_returns::find_cancelled_settlement_pair_of_entry(&mut *tx, company.id, id).await?;
     tx.rollback().await.map_err(map_db_error)?;
 
     Ok(DetailEcriture {
@@ -279,6 +301,8 @@ pub async fn detail(
         blocage_modification: etat_modification.blocker,
         permission: etat_modification.permission,
         piece_source,
+        decompte_tva,
+        paire_decompte_annulee,
     })
 }
 
@@ -361,6 +385,11 @@ mod tests {
                 "imported_supplier_invoices",
                 "find_source_document_of_entry",
             ),
+            // Story tva4b-6 (AC-8) — le décompte de l'écriture de décompte.
+            ("vat_returns", "find_settlement_ref_of_entry"),
+            // Story tva4b-6 (revue de code P1, M1) — la paire d'une
+            // comptabilisation annulée.
+            ("vat_returns", "find_cancelled_settlement_pair_of_entry"),
         ] {
             let motif = format!("{module}::{lecteur}(");
             let appels: Vec<&str> = corps

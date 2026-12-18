@@ -181,6 +181,8 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
 		case 'OWNED_BY_CREDIT_NOTE':
 		case 'OWNED_BY_SUPPLIER_INVOICE':
 		case 'OWNED_BY_SETTLEMENT':
+		// Story tva4b-6 (AC-10) — l'écriture est devenue celle d'un décompte de TVA.
+		case 'OWNED_BY_VAT_RETURN':
 		case 'MATCHED_BANK_TRANSACTION':
 		case 'DETACHED_SUPPLIER_SETTLEMENT':
 		case 'ENTRY_LETTERED':
@@ -199,6 +201,11 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
 		// compte déplacé dans la période gelée) ; recharger perdrait la saisie. Le
 		// message du serveur nomme le compte et la borne.
 		case 'ACCOUNT_FROZEN':
+		// Story 84-2 (AC-10) — un décompte de TVA déposé : la saisie ou la date
+		// est en cause ; recharger perdrait la saisie. Le message du serveur dit
+		// le motif.
+		case 'VAT_RETURN_FROZEN':
+		case 'VAT_PERIOD_FILED':
 			return 'stay';
 		default:
 			// Story 37-3b (AC-2) — les refus propres aux devises : la saisie est en

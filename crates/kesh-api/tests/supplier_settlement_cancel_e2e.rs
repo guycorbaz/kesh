@@ -178,13 +178,31 @@ async fn open_invoice_of(
     supplier: i64,
     number: &str,
 ) -> i64 {
+    open_invoice_of_au(
+        pool,
+        seeded,
+        supplier,
+        number,
+        NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
+    )
+    .await
+}
+
+/// [`open_invoice_of`] à la date de facture donnée (Story 107-1, #1125).
+async fn open_invoice_of_au(
+    pool: &MySqlPool,
+    seeded: &SeededCompany,
+    supplier: i64,
+    number: &str,
+    invoice_date: NaiveDate,
+) -> i64 {
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
             company_id: seeded.company_id,
             contact_id: supplier,
             supplier_invoice_number: Some(number.into()),
-            invoice_date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
+            invoice_date,
             due_date: None,
             creditor_iban: None,
             creditor_qr_iban: None,
@@ -803,8 +821,18 @@ async fn confirm_batch_after_a_relink_to_the_payable_is_a_contextual_400(pool: M
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn cancel_blocked_by_closed_lettering(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
-    let id = open_invoice(&pool, &seeded).await;
-    let paid_on = NaiveDate::from_ymd_opt(2026, 6, 20).unwrap();
+    // Story 107-1 (#1125) : facture, paiement et borne (= le paiement) suivent le
+    // jour du test.
+    let supplier = supplier(&pool, &seeded).await;
+    let id = open_invoice_of_au(
+        &pool,
+        &seeded,
+        supplier,
+        "FF-1",
+        crate::common::jour::jours_avant(40),
+    )
+    .await;
+    let paid_on = crate::common::jour::jours_avant(30);
     let paid = supplier_invoices::pay(
         &pool,
         seeded.company_id,

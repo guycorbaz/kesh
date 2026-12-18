@@ -23,6 +23,7 @@ pub mod fx_revaluation;
 pub mod juridiction;
 pub mod purchase;
 pub mod vat;
+pub mod vat_annual;
 pub mod vat_assistant;
 pub mod vat_chiffres;
 pub mod vat_codes;
@@ -32,8 +33,11 @@ pub mod vat_form;
 #[cfg(any(test, feature = "test-support"))]
 pub mod vat_form_generateur;
 pub mod vat_lines;
+pub mod vat_payment;
 pub mod vat_recoding;
+pub mod vat_returns;
 pub mod vat_settings;
+pub mod vat_settlement;
 
 pub use balance::{
     BalancedEntry, Journal, JournalEntryDraft, JournalEntryLineDraft, fx_line_error, validate,

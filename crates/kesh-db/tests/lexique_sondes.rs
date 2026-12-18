@@ -361,6 +361,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::ModAvecCorps,
         ),
         (
+            "kesh-db/src/repositories/installation_settings.rs",
+            "async fn update_session_idle_minutes",
+            FormeItem::Fonction,
+        ),
+        (
             "kesh-db/src/repositories/journal_entries.rs",
             "mod verdict_de_datation",
             FormeItem::ModAvecCorps,
@@ -374,6 +379,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "kesh-qrbill/src/pdf.rs",
             "fn lignes_adresse",
             FormeItem::Fonction,
+        ),
+        (
+            "kesh-qrbill/src/pdf.rs",
+            "mod pagination",
+            FormeItem::ModAvecCorps,
         ),
         (
             "kesh-qrbill/src/texte.rs",
@@ -452,6 +462,24 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod tests",
             FormeItem::ModSansCorps,
         ),
+        // Story tva4b-1 — les tests de l'écriture de décompte (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_settlement.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story tva4b-3 — les tests du paiement d'un décompte et de la
+        // référence RF (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_payment.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/types/creditor_reference.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
         (
             "kesh-db/src/repositories/journal_entries.rs",
             "mod conversion_des_gels",
@@ -471,6 +499,29 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "kesh-report/src/pdf/vat_form.rs",
             "mod tests",
             FormeItem::ModSansCorps,
+        ),
+        // Epic 84, unis par la fusion de la v0.26.0 : les tests du service des dépôts (84-3a),
+        // de la concordance annuelle (84-5), du modèle des décomptes (84-1) et des taux figés
+        // (84-2).
+        (
+            "kesh-api/src/services/depots_tva.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_annual.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_returns.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-db/src/repositories/vat_rates.rs",
+            "mod taux_figes",
+            FormeItem::ModAvecCorps,
         ),
     ];
     // Les `mod tests { … }` ordinaires sont hors du tableau : ce test tient la forme des autres

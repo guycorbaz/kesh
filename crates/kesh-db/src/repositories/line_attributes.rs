@@ -36,7 +36,11 @@
 //!    compte analytique seulement**, et seulement quand l'un d'eux change ; les
 //!    attributs de TVA n'y sont pas soumis (une écriture de pièce, une
 //!    contre-passée ou une contre-passation se recodent) ; la marque de lettrage
-//!    n'empêche rien ;
+//!    n'empêche rien ; **sauf** l'écriture de décompte d'un décompte de TVA
+//!    (Story tva4b-1, AC-20) **et la paire d'une comptabilisation annulée**
+//!    (l'écriture annulée et sa contre-passation, nommées par
+//!    `vat_return_settlement_cancellations`) : un attribut de TVA qui change y
+//!    rend `409 OWNED_BY_VAT_RETURN` (5 bis) ;
 //! 6. **comptes analytiques nouveaux** (absents de l'écriture avant) :
 //!    `projects::validate_taggable_in_tx` — jugés **avant** les gels, au rang de
 //!    36-16a (le `PUT`, lui, diffère ce refus après eux) ;
@@ -104,9 +108,11 @@ use sqlx::{MySql, MySqlPool, Transaction};
 use crate::entities::audit_log::Acteur;
 use crate::entities::{JournalEntry, JournalEntryLine, NewAuditLogEntry};
 use crate::errors::{DbError, map_db_error};
+use crate::errors::{ModificationGuard, ReversalBlocker};
 use crate::repositories::journal_entries::{
-    ENTRY_COLUMNS, LINE_OWN_COLUMNS, Lecture, entry_snapshot_json, est_ligne_de_reevaluation,
-    modification_guard, modification_refusal, refusal_of, vat_columns_match, with_vat_warnings,
+    DocumentKind, ENTRY_COLUMNS, LINE_OWN_COLUMNS, Lecture, document_owners, entry_snapshot_json,
+    est_ligne_de_reevaluation, modification_guard, modification_refusal, refusal_of,
+    vat_columns_match, with_vat_warnings,
 };
 use crate::repositories::project_reassignment::{
     self, EntryGelFacts, LockedEntry, LockedLine, exposure_of, lock_company_sentinel_in_tx,
@@ -580,6 +586,38 @@ pub async fn apply_in_tx(
             return Err(refus(p.entry.id)(modification_refusal(guard)));
         }
     }
+    // (5 bis) Story tva4b-1 (AC-20) — l'écriture de décompte d'un décompte de
+    //     TVA ne se recode pas : un code posé en ferait une ligne comptée par
+    //     un décompte suivant (double comptage). Les attributs de TVA restent
+    //     libres sur toute autre écriture de pièce. Revue de code P1 (M1) : la
+    //     paire d'une comptabilisation annulée (l'écriture annulée et sa
+    //     contre-passation) non plus — remise à `NULL`, `settlement_entry_id` ne
+    //     la nomme plus, l'historique des annulations la nomme ; hors de la
+    //     période déposée (date déplacée, période rouverte), un code posé sur
+    //     l'une des deux serait compté par un décompte suivant.
+    for p in plans.iter().filter(|p| p.vat_changed) {
+        let proprietaire = document_owners(tx, company_id, &[p.entry.id])
+            .await
+            .map_err(refus(p.entry.id))?
+            .remove(&p.entry.id)
+            .and_then(|v| v.into_iter().find(|o| o.kind == DocumentKind::VatReturn))
+            .map(|o| o.id);
+        let proprietaire = match proprietaire {
+            Some(id) => Some(id),
+            None => decompte_d_une_paire_annulee(tx, company_id, p.entry.id)
+                .await
+                .map_err(refus(p.entry.id))?,
+        };
+        if let Some(vat_return_id) = proprietaire {
+            return Err(refus(p.entry.id)(modification_refusal(
+                ModificationGuard::Owned {
+                    blocker: ReversalBlocker::OwnedByVatReturn,
+                    document_id: Some(vat_return_id),
+                    document_label: None,
+                },
+            )));
+        }
+    }
 
     // (6) Les comptes analytiques nouveaux (absents de l'écriture avant).
     for p in plans.iter().filter(|p| p.changed()) {
@@ -610,6 +648,7 @@ pub async fn apply_in_tx(
                 entry_id: l.entry_id,
                 project_id: l.project_id,
                 account_id: l.account_id,
+                vat_code_id: l.vat_code_id,
             })
         })
         .collect();
@@ -646,11 +685,14 @@ pub async fn apply_in_tx(
     let mut permissions: Vec<EditPermission> = Vec::with_capacity(changing.len());
     let mut refus_retenu: Option<(u8, bool, i64, Gel, NaiveDate)> = None;
     for (p, f) in changing.iter().zip(&faits) {
+        // Story 84-2 (AC-8) : l'état jugé porte une ligne codée si une ligne
+        // la porte AVANT ou APRÈS le geste (la date ne change pas).
         let gels = freezes::gels_from_facts(
             &f.facts,
             EtatEcriture {
                 date: p.entry.entry_date,
                 account_ids: &f.account_ids,
+                coded: f.coded || p.after.iter().any(|l| l.vat_code_id.is_some()),
             },
         );
         let permission = freezes::edit_permission(&gels);
@@ -775,6 +817,28 @@ pub async fn apply_in_tx(
             },
         })
         .collect())
+}
+
+/// Story tva4b-1 (revue de code P1, M1) — le décompte de TVA dont `entry_id`
+/// est l'écriture de décompte **annulée** ou sa **contre-passation**, lu dans
+/// l'historique des annulations (`vat_return_settlement_cancellations`, deux
+/// `UNIQUE`) ; `None` si l'écriture n'y figure pas. Lecture ordinaire, dans la
+/// transaction du geste, après le verrou des écritures : une ligne
+/// d'historique ne se modifie ni ne se supprime. Story tva4b-6 (revue de code
+/// P1, M1) : la requête est celle du détail d'une écriture
+/// ([`super::vat_returns::find_cancelled_settlement_pair_of_entry`]), partagée.
+async fn decompte_d_une_paire_annulee(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    entry_id: i64,
+) -> Result<Option<i64>, DbError> {
+    Ok(
+        super::vat_returns::find_cancelled_settlement_pair_of_entry(
+            &mut **tx, company_id, entry_id,
+        )
+        .await?
+        .map(|p| p.vat_return_id),
+    )
 }
 
 /// Les deux écritures du geste (AC-7) : pour chaque ligne qui change, ses

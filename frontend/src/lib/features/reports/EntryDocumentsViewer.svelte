@@ -17,6 +17,7 @@
 		entryDocumentItemLabel,
 		entryDocumentLoader,
 		isNotIssuedInvoice,
+		preferredDocument,
 	} from './entry-documents';
 	import type { EntryDocument, EntryDocumentKind } from './reports.types';
 
@@ -30,16 +31,20 @@
 	let chosenKind = $state<EntryDocumentKind | null>(null);
 	let chosenId = $state<number | null>(null);
 
+	// Story tva4b-6 (C-6-9) — sans choix, le justificatif attendu : le PDF du portail d'un décompte de TVA,
+	// sinon le premier (`preferredDocument`).
 	const current = $derived(
-		documents.find((d) => d.kind === chosenKind && d.id === chosenId) ?? documents[0],
+		documents.find((d) => d.kind === chosenKind && d.id === chosenId) ?? preferredDocument(documents),
 	);
 	// Primitives dérivées : leur valeur seule compte (égalité stricte), un objet égal ne les change pas.
+	// Story tva4b-6 (AC-11, b) — `vatReturnId` en est une : la pièce du dépôt se lit par son décompte.
 	const kind = $derived(current.kind);
 	const id = $derived(current.id);
+	const vatReturnId = $derived(current.vatReturnId);
 	const pdfStatus = $derived(current.pdfStatus);
 	const fileName = $derived(entryDocumentFileName(current));
 	const notIssued = $derived(isNotIssuedInvoice(kind, pdfStatus));
-	const load = $derived(entryDocumentLoader(kind, id));
+	const load = $derived(entryDocumentLoader({ kind, id, vatReturnId }));
 	const errorMessage = (err: unknown) => entryDocumentErrorMessage(kind, err);
 
 	function choose(doc: EntryDocument) {

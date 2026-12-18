@@ -49,7 +49,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 
 use chrono::NaiveDate;
-use kesh_core::accounting::freezes::{self, EtatEcriture, Gesture, Verdict};
+use kesh_core::accounting::freezes::{Gesture, Verdict};
 use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_lines::{
@@ -67,7 +67,7 @@ use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use sqlx::{MySql, MySqlConnection, Transaction};
 
 use crate::entities::{JournalEntry, JournalEntryLine};
-use crate::errors::{DbError, RefusRecodage, map_db_error};
+use crate::errors::{DbError, ModificationGuard, RefusRecodage, ReversalBlocker, map_db_error};
 use crate::repositories::journal_entries::{
     ENTRY_COLUMNS, LINE_OWN_COLUMNS, Lecture, est_ligne_de_reevaluation,
 };
@@ -392,6 +392,19 @@ struct Selection {
     annees: Vec<ReglageAnnee>,
 }
 
+/// Story tva4b-1 (AC-20) — le prédicat qui écarte l'écriture de décompte d'un
+/// décompte de TVA (alias `je`) : écrit une fois, lu par les deux requêtes de
+/// [`selectionner`]. Revue de code P1 (M1) : la paire d'une comptabilisation
+/// annulée (l'écriture annulée et sa contre-passation, nommées par
+/// `vat_return_settlement_cancellations`) est écartée de même — le geste la
+/// refuserait aussi (`line_attributes` 5 bis).
+const HORS_ECRITURE_DE_DECOMPTE: &str = "NOT EXISTS (SELECT 1 FROM vat_returns vr \
+     WHERE vr.company_id = je.company_id AND vr.settlement_entry_id = je.id) \
+     AND NOT EXISTS (SELECT 1 FROM vat_return_settlement_cancellations vc \
+     WHERE vc.company_id = je.company_id AND vc.journal_entry_id = je.id) \
+     AND NOT EXISTS (SELECT 1 FROM vat_return_settlement_cancellations vc \
+     WHERE vc.company_id = je.company_id AND vc.reversal_entry_id = je.id)";
+
 async fn selectionner(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -417,13 +430,17 @@ async fn selectionner(
         return Ok(vide(Some(annee), inscriptions, annees));
     }
 
-    // Le compte des candidates du filtre entier.
+    // Le compte des candidates du filtre entier. Story tva4b-1 (AC-20) :
+    // l'écriture de décompte d'un décompte de TVA n'est jamais proposée (le
+    // geste la refuserait, `line_attributes` 5 bis) — un seul site, partagé par
+    // le recodage et l'appariement.
     let comptes_in = marques(filtre.comptes.len());
     let sql = format!(
         "SELECT COUNT(*) FROM journal_entries je \
          JOIN journal_entry_lines jel ON jel.entry_id = je.id \
          WHERE je.company_id = ? AND je.entry_date BETWEEN ? AND ? \
-           AND jel.vat_code_id IS NULL AND jel.account_id IN ({comptes_in})"
+           AND jel.vat_code_id IS NULL AND jel.account_id IN ({comptes_in}) \
+           AND {HORS_ECRITURE_DE_DECOMPTE}"
     );
     let mut q = sqlx::query_scalar::<_, i64>(&sql)
         .bind(company_id)
@@ -450,6 +467,7 @@ async fn selectionner(
          WHERE je.company_id = ? AND je.entry_date BETWEEN ? AND ?{curseur} \
            AND EXISTS (SELECT 1 FROM journal_entry_lines jel WHERE jel.entry_id = je.id \
              AND jel.vat_code_id IS NULL AND jel.account_id IN ({comptes_in})) \
+           AND {HORS_ECRITURE_DE_DECOMPTE} \
          ORDER BY je.entry_date, je.id LIMIT ?"
     );
     let mut q = sqlx::query_as::<_, (i64, NaiveDate, i64)>(&sql)
@@ -529,17 +547,15 @@ impl ContextePage {
             return Ok(None);
         };
         let lignes = self.lignes_par.remove(&id).unwrap_or_default();
-        let (gel_faits, date, comptes_ecriture) = self
+        let faits_ecran = self
             .faits
             .remove(&id)
             .ok_or_else(|| DbError::Invariant(format!("écriture {id} absente des faits de gel")))?;
-        let permission = freezes::edit_permission(&freezes::gels_from_facts(
-            &gel_faits,
-            EtatEcriture {
-                date,
-                account_ids: &comptes_ecriture,
-            },
-        ));
+        let date = faits_ecran.date;
+        // Story 84-2 (AC-8) : l'état `coded` lu par les faits d'écran ; une
+        // écriture de la période déposée est annoncée refusée
+        // (`VAT_PERIOD_FILED`, la table refuse `VatAttributes` même sans code).
+        let permission = faits_ecran.permission();
         let verdict = permission.verdict(Gesture::VatAttributes).clone();
         let fx_revaluation = lignes.iter().any(est_ligne_de_reevaluation);
         let reverses_entry_number = entry
@@ -703,8 +719,8 @@ async fn lire_contexte(
     let codes = lire_codes(tx, company_id).await?;
     // L'intervalle se prend aux dates des faits de gel, celles qui jugent
     // chaque écriture plus bas.
-    let du = faits.values().map(|(_, d, _)| *d).min();
-    let au = faits.values().map(|(_, d, _)| *d).max();
+    let du = faits.values().map(|f| f.date).min();
+    let au = faits.values().map(|f| f.date).max();
     let periodes = match (du, au) {
         (Some(du), Some(au)) => lire_periodes(tx, company_id, &codes.codes, du, au).await?,
         _ => HashMap::new(),
@@ -1167,12 +1183,16 @@ async fn projeter_appariement(
 ///
 /// L'ensemble clos des `errorCode` d'un élément refusé (`DbError::error_code`) :
 /// `NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT`, `FISCAL_YEAR_CLOSED`,
-/// `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `ENTRY_IS_FX_REVALUATION`,
+/// `LATER_FISCAL_YEAR_CLOSED`, `ACCOUNT_FROZEN`, `VAT_RETURN_FROZEN`,
+/// `VAT_PERIOD_FILED` (Story 84-2), `PERIOD_LOCKED` (le code TVA figé sous
+/// verrou de période, décision du mainteneur, Epic 84), `ENTRY_IS_FX_REVALUATION`,
 /// `LINE_ATTRIBUTES_CLOSED_PERIOD`, `LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY`,
 /// `LINE_ATTRIBUTES_UNKNOWN_LINE`, les codes `VAT_*` des contrôles de fond
 /// (`VatLineRefused`), les `VAT_RECODING_*` et, depuis la Story 82-4a,
 /// `VAT_PAIRING_NO_LONGER_MATCHES` (`VatRecodingRefused`, variante entière : une
-/// variante de [`RefusRecodage`] ajoutée s'y range sans retouche).
+/// variante de [`RefusRecodage`] ajoutée s'y range sans retouche) et, depuis la
+/// Story tva4b-1, `OWNED_BY_VAT_RETURN` (le seul `EntryNotModifiable` d'élément ;
+/// son code se lit par [`code_d_element`], qui rend le code du motif).
 ///
 /// ⛔ **`match` exhaustif, sans bras `_`** : une variante neuve de [`DbError`]
 /// doit y être classée (garde-fou défensif du *Pattern batch*). Un
@@ -1186,16 +1206,38 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::FiscalYearClosed
         | DbError::LaterFiscalYearClosed { .. }
         | DbError::AccountFrozen { .. }
+        // Story 84-2 (AC-8) — les deux gels d'un décompte de TVA déposé.
+        | DbError::VatReturnFrozen { .. }
+        | DbError::VatPeriodFiled { .. }
+        // Epic 84, décision du mainteneur — sous verrou de période, le code
+        // TVA d'une ligne est figé : le refus vise l'écriture, non le lot.
+        | DbError::PeriodLocked { .. }
         | DbError::EntryIsFxRevaluation
         | DbError::LineAttributesClosedPeriod(_)
         | DbError::LineAttributesClosedPeriodAdminOnly(_)
         | DbError::LineAttributesUnknownLine { .. }
         | DbError::VatLineRefused(_)
-        | DbError::VatRecodingRefused(_) => true,
+        | DbError::VatRecodingRefused(_)
+        // Story tva4b-1 (AC-20, revue de code P1, H1) — l'écriture de décompte
+        // d'un décompte de TVA (ou la paire annulée) refusée par la règle 5 bis
+        // de `line_attributes` : un refus de l'écriture nommée, non du lot. Les
+        // autres gardes de modification restent des erreurs du lot (bras
+        // `EntryNotModifiable(_)` ci-dessous) : aucun geste du recodage ne
+        // change un libellé ni un compte analytique.
+        | DbError::EntryNotModifiable(ModificationGuard::Owned {
+            blocker: ReversalBlocker::OwnedByVatReturn,
+            ..
+        }) => true,
         DbError::UniqueConstraintViolation(_)
         | DbError::ForeignKeyViolation(_)
         | DbError::CheckConstraintViolation(_)
         | DbError::IllegalStateTransition(_)
+        // Story 84-1 — un refus de décompte de TVA n'est rendu par aucun geste
+        // du recodage : s'il en sortait un, il viendrait du lot entier.
+        | DbError::VatReturnRefused(_)
+        // Story 84-2 — le refus d'un changement de taux : aucun geste du
+        // recodage ne touche un taux.
+        | DbError::VatRateFrozen { .. }
         | DbError::LaterFiscalYearMonoCurrency { .. }
         | DbError::FxAccountInvalid { .. }
         | DbError::MultiCurrencyIrreversible
@@ -1271,13 +1313,16 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::InvoiceMustBeUnvalidatedFirst
         | DbError::SupplierInvoiceMustBeUnvalidatedFirst
         | DbError::SupplierInvoiceHasPaymentBatchHistory { .. }
+        // Epic 101 (fusion dans release/2026-12-18) — les refus de création d'un
+        // lot de paiement : aucun geste du recodage ne crée de lot.
+        | DbError::PaymentBatchAccountNotSwiss { .. }
+        | DbError::PaymentBatchAccountIsQrIban { .. }
         | DbError::SupplierInvoiceNotUnvalidatable { .. }
         | DbError::SupplierInvoiceDuplicate { .. }
         | DbError::SupplierInvoiceProbableDuplicate { .. }
         | DbError::JournalEntryProbableDuplicate { .. }
         | DbError::EntryIsReversed
         | DbError::EntryNotModifiable(_)
-        | DbError::PeriodLocked { .. }
         | DbError::ProjectReassignmentClosedPeriod(_)
         | DbError::ProjectReassignmentClosedPeriodAdminOnly(_)
         | DbError::ProjectReassignmentGroupedSettlement { .. }
@@ -1310,6 +1355,18 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::Invariant(_)
         | DbError::DataLengthOrRange(_)
         | DbError::Sqlx(_) => false,
+    }
+}
+
+/// Le `errorCode` d'un **élément refusé** (`failed[].errorCode`) : celui de la
+/// réponse unitaire du même refus. `DbError::error_code` rend un repli
+/// générique pour `EntryNotModifiable` (le code exposé y est celui de la garde) :
+/// la garde est lue ici, comme le fait le mappage unitaire de `kesh-api`
+/// (Story tva4b-1, revue de code P1, H1 — `OWNED_BY_VAT_RETURN`).
+pub fn code_d_element(e: &DbError) -> &'static str {
+    match e {
+        DbError::EntryNotModifiable(guard) => guard.code(),
+        autre => autre.error_code(),
     }
 }
 
@@ -1797,7 +1854,7 @@ mod tests {
     use crate::errors::ClosedPeriodExposure;
     use crate::repositories::journal_entries;
     use crate::test_fixtures::{SeededCompany, chf_line, seed_accounting_company};
-    use kesh_core::accounting::freezes::FreezeLevel;
+    use kesh_core::accounting::freezes::{self, EtatEcriture, FreezeLevel};
     use kesh_core::accounting::vat_lines::CodeRefusTva;
     use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
     use rust_decimal::Decimal;
@@ -1835,6 +1892,10 @@ mod tests {
                 frozen_through: d(2024, 12, 31),
                 attempted: d(2024, 3, 1),
             },
+            DbError::PeriodLocked {
+                locked_through: d(2024, 1, 1),
+                attempted: d(2024, 1, 1),
+            },
             DbError::EntryIsFxRevaluation,
             DbError::LineAttributesClosedPeriod(exposition()),
             DbError::LineAttributesClosedPeriodAdminOnly(exposition()),
@@ -1851,6 +1912,12 @@ mod tests {
             DbError::VatRecodingRefused(RefusRecodage::NetRateVatLine {
                 method: VatMethod::NetTaxRate,
             }),
+            // Story tva4b-1 (revue de code P1, H1).
+            DbError::EntryNotModifiable(ModificationGuard::Owned {
+                blocker: ReversalBlocker::OwnedByVatReturn,
+                document_id: Some(7),
+                document_label: None,
+            }),
         ]
     }
 
@@ -1861,6 +1928,7 @@ mod tests {
         "FISCAL_YEAR_CLOSED",
         "LATER_FISCAL_YEAR_CLOSED",
         "ACCOUNT_FROZEN",
+        "PERIOD_LOCKED",
         "ENTRY_IS_FX_REVALUATION",
         "LINE_ATTRIBUTES_CLOSED_PERIOD",
         "LINE_ATTRIBUTES_CLOSED_PERIOD_ADMIN_ONLY",
@@ -1869,13 +1937,14 @@ mod tests {
         "VAT_RECODING_LINE_ALREADY_CODED",
         "VAT_RECODING_RECEIVED_MODE",
         "VAT_RECODING_NET_RATE_VAT_LINE",
+        "OWNED_BY_VAT_RETURN",
     ];
 
     #[test]
     fn chaque_refus_d_element_est_classe_et_rend_un_code_de_l_ensemble() {
         for e in refus_d_element_attendus() {
             assert!(refus_d_element(&e), "{e:?} est un refus d'élément");
-            let code = e.error_code();
+            let code = code_d_element(&e);
             assert!(
                 CODES_D_ELEMENT.contains(&code) || code.starts_with("VAT_"),
                 "{e:?} rend {code}, hors de l'ensemble clos"
@@ -1892,12 +1961,15 @@ mod tests {
             DbError::InvalidInput("x".into()),
             DbError::DataLengthOrRange("x".into()),
             DbError::UniqueConstraintViolation("x".into()),
-            DbError::PeriodLocked {
-                locked_through: d(2024, 1, 1),
-                attempted: d(2024, 1, 1),
-            },
             DbError::ProjectReassignmentClosedPeriod(exposition()),
             DbError::EntryIsReversed,
+            // Les autres gardes de modification restent des erreurs du lot.
+            DbError::EntryNotModifiable(ModificationGuard::Owned {
+                blocker: ReversalBlocker::OwnedByInvoice,
+                document_id: Some(1),
+                document_label: None,
+            }),
+            DbError::EntryNotModifiable(ModificationGuard::Lettered { code: "A".into() }),
         ] {
             assert!(!refus_d_element(&e), "{e:?} n'est pas un refus d'élément");
         }
@@ -2056,12 +2128,13 @@ mod tests {
             let unitaire = journal_entries::modification_state(&mut tx, s.company_id, id)
                 .await
                 .unwrap();
-            let (faits, date, comptes) = &lot[&id];
+            let f = &lot[&id];
             let permission = freezes::edit_permission(&freezes::gels_from_facts(
-                faits,
+                &f.faits,
                 EtatEcriture {
-                    date: *date,
-                    account_ids: comptes,
+                    date: f.date,
+                    account_ids: &f.comptes,
+                    coded: f.coded,
                 },
             ));
             assert_eq!(permission, unitaire.permission, "écriture {id}");

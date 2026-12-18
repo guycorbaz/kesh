@@ -43,11 +43,14 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **70 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **72 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
 /// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
-/// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux —, 69 avant la fusion de la v0.26.0 — la 96-6 en ajoute un), un par couple
+/// un —, 67 avant la fusion de la v0.25.0 — la 89-1 en ajoute deux —, 69 avant
+/// la 84-4a et la 96-6, qui en ajoutent un chacune, unies par la fusion de la
+/// v0.26.0 dans l'Epic 84, 71 avant la 106-1, unie par la fusion de
+/// l'Epic 106 dans release/2026-12-18), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -112,6 +115,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     // Story 96-6 (#1959) : le numéro IDE de la société.
     ("PUT", "/api/v1/companies/current/ide"),
     ("POST", "/api/v1/fiscal-years/1/reopen"),
+    // Story 84-4a : rouvrir un décompte de TVA déposé, comme un exercice.
+    ("POST", "/api/v1/vat-returns/1/reopen"),
     // Story 24-4c (#380) : DÉVERROUILLER une période. Admin-only, comme la
     // réouverture d'exercice ci-dessus et pour la même raison — la POSE, elle,
     // vit dans `comptable_routes` et n'a pas à figurer ici.
@@ -122,6 +127,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("GET", "/api/v1/admin/backup-schedule"),
     ("PUT", "/api/v1/admin/backup-schedule"),
     ("POST", "/api/v1/admin/backup-schedule/run"),
+    // Story 106-1 (#2049) — les numéros de client à corriger (lecture).
+    ("GET", "/api/v1/admin/client-number-issues"),
     // Story v0172-session (0.17.3, CR #891) — la durée d'inactivité de la session.
     ("GET", "/api/v1/admin/session-settings"),
     ("PUT", "/api/v1/admin/session-settings"),
@@ -824,7 +831,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 70 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 72 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -926,7 +933,12 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // lot téléchargé sont arrêtés par le gate de portée.
         // (15, 54) → (15, 55) : Story 96-6 (refs #1959), à la fusion de la v0.26.0 — le
         // `PUT` du numéro IDE de la société est arrêté par le gate de portée.
-        (15, 55),
+        // (15, 55) → (15, 56) : Story 84-4a, unie par la fusion de la v0.26.0 dans
+        // l'Epic 84 — le `POST` de la réouverture d'un décompte de TVA est arrêté par
+        // le gate de portée.
+        // (15, 56) → (16, 56) : Story 106-1 (refs #2049), unie par la fusion de l'Epic 106
+        // dans release/2026-12-18 — le `GET` des numéros de client à corriger atteint la couche.
+        (16, 56),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }
@@ -980,9 +992,10 @@ async fn head_couples_are_denied_too(pool: MySqlPool) {
     // Story 32-8b (refs #723) — les deux `GET` des envois (liste, détail).
     // 10 → 12 : Story 32-10a-iii (refs #723) — les deux `GET` des prompts
     // (liste, détail). 12 → 13 : Story v0172-session (refs #891) — le `GET` du
-    // réglage de la durée d'inactivité, sans garde dans son handler.
+    // réglage de la durée d'inactivité, sans garde dans son handler. 13 → 14 :
+    // Story 106-1 (refs #2049) — le `GET` des numéros de client à corriger.
     assert_eq!(
-        discriminating, 13,
+        discriminating, 14,
         "le nombre de couples HEAD discriminants a changé : un chemin dont le \
          handler rend déjà 403 par lui-même doit figurer dans GUARDED_BY_HANDLER"
     );

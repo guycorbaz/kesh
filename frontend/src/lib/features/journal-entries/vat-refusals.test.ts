@@ -44,11 +44,56 @@ const AUTRES_CODES_VAT = [
 	'VAT_ASSISTANT_RATE_MISSING',
 	'VAT_ASSISTANT_VAT_NOT_BELOW_GROSS',
 	'VAT_ASSISTANT_TAX_ACCOUNT_MISSING',
+	// Story 84-2 — les gels d'un décompte de TVA déposé (`409`) : l'écriture comptée,
+	// la période déposée, le taux d'une ligne comptée ; ce ne sont pas des refus de
+	// ligne du formulaire.
+	'VAT_RETURN_FROZEN',
+	'VAT_PERIOD_FILED',
+	'VAT_RATE_FROZEN',
 	// Hors relevé de la garde (aucune ligne `| \`<statut>\` | \`VAT_…\` |` au § 10), donc hors liste :
 	// `VAT_RATE_MISSING_AT_DATE` (avertissement après l'envoi, tableau des avertissements du § 10 ;
 	// refus par proposition au § 7) et `VAT_CODE_KIND_NOT_AUTOMATED` (refus par proposition, § 7),
 	// tous deux de 82-5a ; `VAT_DEFAULT_ALREADY_SET` de 82-3a (ligne « — (`failed[]`) »). Les
 	// nommer ici rougirait la garde (`absentsDuTableau`).
+	// Story 84-3a — les refus des décomptes déposés (`/vat-returns`) : ce ne sont pas
+	// des refus de ligne d'écriture.
+	'VAT_RETURN_NOT_FOUND',
+	'VAT_RETURN_ALREADY_FILED',
+	'VAT_RETURN_DRAFT_EXISTS',
+	'VAT_RETURN_PERIOD_NOT_ENDED',
+	'VAT_RETURN_STALE',
+	'VAT_RETURN_IMMUTABLE',
+	'VAT_RETURN_NOT_CORRECTABLE',
+	// Story 84-4a — le refus de la réouverture d'un décompte déposé.
+	'VAT_RETURN_NOT_REOPENABLE',
+	// Story 84-5 — la concordance annuelle : création refusée (période non déposée, brouillon en
+	// attente, aucune différence) et dépôt sans l'accusé d'irréversibilité.
+	'VAT_ANNUAL_RECONCILIATION_NOT_READY',
+	'VAT_ANNUAL_IRREVERSIBLE',
+	// Story 84-6a — les refus des pièces d'un décompte déposé (`…/documents`).
+	'VAT_RETURN_NOT_FILED',
+	'VAT_DOCUMENT_TOO_LARGE',
+	'VAT_DOCUMENT_INVALID_TYPE',
+	'VAT_RETURN_DOCUMENT_NOT_FOUND',
+	'VAT_RETURN_DOCUMENT_GONE',
+	// Story tva4b-1 — les refus de la comptabilisation d'un décompte et de son
+	// annulation (`…/settlement`).
+	'VAT_RETURN_ALREADY_SETTLED',
+	'VAT_RETURN_NOT_SETTLED',
+	'VAT_SETTLEMENT_PAID',
+	'VAT_SETTLEMENT_LATER_VERSION_SETTLED',
+	'VAT_SETTLEMENT_METHOD_NOT_SERVED',
+	'VAT_SETTLEMENT_ACCOUNT_MISSING',
+	'VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID',
+	'VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING',
+	'VAT_SETTLEMENT_DATE_UNAVAILABLE',
+	'VAT_SETTLEMENT_NOTHING_TO_POST',
+	'VAT_SETTLEMENT_PROPOSAL_CHANGED',
+	// Story tva4b-3 — les refus de la référence RF et du montant à payer
+	// (`…/payment`).
+	'VAT_RF_REFERENCE_INVALID',
+	'VAT_RETURN_PAID',
+	'VAT_RETURN_SUPERSEDED_MISSING',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

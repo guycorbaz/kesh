@@ -14,7 +14,8 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
-	import { VAT_XML_PAYABLE_DIFFERS, downloadVatXml, type VatXmlFinding, type VatXmlReport } from './vat-xml.api';
+	import { downloadVatXml, type VatXmlFinding, type VatXmlReport as VatXmlReportData } from './vat-xml.api';
+	import VatXmlReport, { vatXmlFindingMessage } from './VatXmlReport.svelte';
 	import type { VatForm } from './vat-form.types';
 
 	interface Props {
@@ -30,7 +31,7 @@
 
 	let corrective = $state(false);
 	let loading = $state(false);
-	let report = $state<VatXmlReport | null>(null);
+	let report = $state<VatXmlReportData | null>(null);
 	let rejected = $state<{
 		message: string;
 		errors: VatXmlFinding[];
@@ -45,18 +46,8 @@
 		blocking ? i18nMsg('vat-form-xml-not-fileable', 'Le formulaire laisse des lignes non comptées : le fichier XML ne peut pas être produit.') : null,
 	);
 
-	/** Les avertissements, l'écart avec le grand livre en tête. */
-	const warnings = $derived.by<VatXmlFinding[]>(() => {
-		if (!report) return [];
-		const ecart = report.warnings.filter((w) => w.code === VAT_XML_PAYABLE_DIFFERS);
-		return [...ecart, ...report.warnings.filter((w) => w.code !== VAT_XML_PAYABLE_DIFFERS)];
-	});
-
-	function messageOf(f: VatXmlFinding): string {
-		return f.message && f.message.trim() !== ''
-			? f.message
-			: `${f.code} — ${i18nMsg('vat-form-xml-warning-generic', 'Point à vérifier (détail non transmis).')}`;
-	}
+	/** Story 84-3b (D-7) — le message d'une constatation, partagé avec le compte rendu extrait. */
+	const messageOf = vatXmlFindingMessage;
 
 	function errorsOf(details: Record<string, unknown> | undefined): VatXmlFinding[] {
 		const errs = details?.errors;
@@ -124,19 +115,7 @@
 {#if report || rejected || notFileable || error}
 	<div class="basis-full space-y-2 text-sm">
 		{#if report}
-			<div class="rounded border p-3" role="status" data-testid="vat-form-xml-report">
-				<p class="font-medium">{i18nMsg('vat-form-xml-report-title', 'Fichier XML')}</p>
-				{#if warnings.length > 0}
-					<ul class="list-disc pl-5" data-testid="vat-form-xml-warnings">
-						{#each warnings as w, i (`${w.code}-${i}`)}
-							<li data-code={w.code} data-testid="vat-form-xml-warning">{messageOf(w)}</li>
-						{/each}
-					</ul>
-				{/if}
-				{#each report.notices as n, i (`${n.code}-${i}`)}
-					<p class="text-muted-foreground" data-code={n.code} data-testid="vat-form-xml-notice">{messageOf(n)}</p>
-				{/each}
-			</div>
+			<VatXmlReport {report} />
 		{/if}
 		{#if notFileable}
 			<div class="text-destructive" role="alert" data-testid="vat-form-xml-not-fileable">

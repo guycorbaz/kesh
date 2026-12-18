@@ -24,7 +24,7 @@ import type { JournalEntryDetailResponse, ModificationBlocker } from './journal-
 /** Ce que le prédicat lit de l'écriture (le détail du `GET /journal-entries/{id}`). */
 export type LineAttributesEntry = Pick<
 	JournalEntryDetailResponse,
-	'modifiable' | 'modificationBlockedBy' | 'reversalBlockedBy' | 'editPermission' | 'lines'
+	'modifiable' | 'modificationBlockedBy' | 'reversalBlockedBy' | 'editPermission' | 'lines' | 'vatSettlementCancelledOf'
 >;
 
 export interface LineAttributesOfferInput {
@@ -43,6 +43,8 @@ const OWNERSHIP_BLOCKERS: ReadonlySet<ModificationBlocker> = new Set<Modificatio
 	'OWNED_BY_CREDIT_NOTE',
 	'OWNED_BY_SUPPLIER_INVOICE',
 	'OWNED_BY_SETTLEMENT',
+	// Story tva4b-6 (AC-10) — l'écriture de décompte d'un décompte de TVA.
+	'OWNED_BY_VAT_RETURN',
 	'IS_A_REVERSAL',
 	'ALREADY_REVERSED',
 	'MATCHED_BANK_TRANSACTION',
@@ -64,6 +66,26 @@ export function hasOwnershipGuard(entry: Pick<LineAttributesEntry, 'modification
 	return entry.modificationBlockedBy !== null && OWNERSHIP_BLOCKERS.has(entry.modificationBlockedBy);
 }
 
+/**
+ * Story tva4b-6 (AC-10, C-6-22) — vrai pour l'écriture de décompte d'un décompte de TVA (motif
+ * `OWNED_BY_VAT_RETURN`) : jamais de bouton. Son libellé et ses projets sont gardés (garde de
+ * propriété) et le serveur refuse aussi tout attribut de TVA (`409 OWNED_BY_VAT_RETURN`,
+ * `line_attributes.rs`, rang 5 bis) : aucun champ du dialogue ne serait modifiable. Revue de
+ * code P1 (M1) : la **paire** d'une comptabilisation annulée (l'écriture annulée et sa
+ * contre-passation), que le serveur refuse de même (même rang), est nommée par le détail
+ * (`vatSettlementCancelledOf`) et n'offre pas davantage le bouton ; ses motifs
+ * `ALREADY_REVERSED` / `IS_A_REVERSAL` gardent déjà libellé et projets.
+ */
+export function isVatSettlementEntry(
+	entry: Pick<LineAttributesEntry, 'modificationBlockedBy' | 'reversalBlockedBy' | 'vatSettlementCancelledOf'>
+): boolean {
+	return (
+		entry.modificationBlockedBy === 'OWNED_BY_VAT_RETURN' ||
+		entry.reversalBlockedBy === 'OWNED_BY_VAT_RETURN' ||
+		(entry.vatSettlementCancelledOf ?? null) !== null
+	);
+}
+
 /** Vrai pour une réévaluation reconnue (motif `ENTRY_IS_FX_REVALUATION`) : jamais de bouton. */
 export function isRevaluation(entry: Pick<LineAttributesEntry, 'modificationBlockedBy'>): boolean {
 	return entry.modificationBlockedBy === 'ENTRY_IS_FX_REVALUATION';
@@ -83,7 +105,7 @@ export function entryCarriesCode(entry: Pick<LineAttributesEntry, 'lines'>): boo
 function preliminary(i: Omit<LineAttributesOfferInput, 'registration'>): { vatOpen: boolean; otherEditable: boolean } | null {
 	const { entry } = i;
 	const permission = entry.editPermission;
-	if (!canWrite(i.role) || !permission || isRevaluation(entry)) return null;
+	if (!canWrite(i.role) || !permission || isRevaluation(entry) || isVatSettlementEntry(entry)) return null;
 	// Le `PUT` couvre le besoin : le formulaire existant est le seul chemin.
 	if (entry.modifiable && permission.amounts.verdict === 'allowed') return null;
 	return {

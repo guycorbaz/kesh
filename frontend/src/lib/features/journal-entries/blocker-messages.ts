@@ -6,7 +6,8 @@
  * traduction se fait. Des `switch` exhaustifs plutôt qu'une table indexée, pour
  * qu'un code neuf fasse rougir le type-check au lieu d'afficher du vide.
  *
- * ⛔ **Une seule source pour les codes communs** : les sept motifs de pièce ou
+ * ⛔ **Une seule source pour les codes communs** : les huit motifs (sept jusqu'à la Story
+ * tva4b-6, qui ajoute `OWNED_BY_VAT_RETURN`) de pièce ou
  * de contre-passation que la modification partage avec la contre-passation
  * rendent les mêmes messages (mêmes clés), parce que le serveur les refuse sous
  * les mêmes codes — DRY, extrait de la fiche par la Story 15-8a.
@@ -48,6 +49,13 @@ export function reversalBlockerLabel(code: ReversalBlocker): string {
 			return i18nMsg(
 				'journal-entries-reverse-blocked-settlement',
 				"Cette écriture est un règlement de facture : annulez le règlement depuis la fiche de la facture, qui indique si c'est possible."
+			);
+		// Story tva4b-6 (AC-10) — la clé et le texte de tva4b-1 (`errors.rs`), recopiés en repli : cette
+		// story n'écrit ni l'une ni l'autre.
+		case 'OWNED_BY_VAT_RETURN':
+			return i18nMsg(
+				'journal-entries-reverse-blocked-vat-return',
+				"Cette écriture est l'écriture de décompte d'un décompte de TVA : annulez la comptabilisation depuis le décompte, qui indique si c'est possible."
 			);
 		case 'MATCHED_BANK_TRANSACTION':
 			return i18nMsg(
@@ -107,7 +115,7 @@ export function modificationBlockerLabel(
 		case 'PERIOD_LOCKED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-period-locked',
-				'La période est verrouillée jusqu’au { $date } : les montants de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.',
+				'La période est verrouillée jusqu’au { $date } : les montants et les codes TVA de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.',
 				{ date: formatSwissDate(label ?? '') }
 			);
 		case 'DETACHED_SUPPLIER_SETTLEMENT':
@@ -135,6 +143,7 @@ export function modificationBlockerLabel(
 		case 'OWNED_BY_CREDIT_NOTE':
 		case 'OWNED_BY_SUPPLIER_INVOICE':
 		case 'OWNED_BY_SETTLEMENT':
+		case 'OWNED_BY_VAT_RETURN':
 		case 'MATCHED_BANK_TRANSACTION':
 			return reversalBlockerLabel(code);
 		default: {

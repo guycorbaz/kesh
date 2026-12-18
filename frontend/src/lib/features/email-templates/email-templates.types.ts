@@ -4,8 +4,9 @@
  * Consomme l'API `email_templates` livrée par la Story 20-1 (backend). Un
  * template « effectif » est soit un override en base (`isDefault: false`,
  * `version` entière), soit le texte par défaut applicatif (`isDefault: true`,
- * `version: null`). Le fallback défaut est le comportement zéro-config normal,
- * jamais une erreur.
+ * `version: null`). Un niveau de rappel sans ligne propre reprend le Générique
+ * personnalisé de la langue : `isDefault: false`, mais `version: null`. Le fallback
+ * défaut est le comportement zéro-config normal, jamais une erreur.
  */
 
 /** Code langue tel qu'exposé par l'API — TOUJOURS en majuscules. */
@@ -23,7 +24,7 @@ export type EmailTemplateResponse = {
 	levelNumber: number;
 	subject: string;
 	body: string;
-	/** Verrou optimiste — `null` quand `isDefault: true` (aucune ligne en base). */
+	/** Verrou optimiste — `null` quand le niveau n'a pas de ligne propre (texte par défaut, ou hérité du Générique). */
 	version: number | null;
 	/** `true` = texte par défaut applicatif ; `false` = override personnalisé. */
 	isDefault: boolean;

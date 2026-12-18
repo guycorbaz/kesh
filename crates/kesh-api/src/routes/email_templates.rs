@@ -37,7 +37,8 @@ pub struct EmailTemplateResponse {
     pub level_number: i16,
     pub subject: String,
     pub body: String,
-    /// `None` quand `is_default = true` (rien à verrouiller).
+    /// `None` quand le niveau n'a pas de ligne propre (texte par défaut, ou hérité du
+    /// Générique) : rien à verrouiller.
     pub version: Option<i32>,
     pub is_default: bool,
     pub allowed_variables: Vec<String>,
@@ -208,7 +209,7 @@ pub async fn update_email_template(
 }
 
 /// `DELETE /api/v1/admin/email-templates/{template_type}/{language}` —
-/// restaure le défaut (supprime l'override). Idempotent → toujours `204`.
+/// supprime la ligne propre ; le niveau reprend la cascade. Idempotent → toujours `204`.
 pub async fn restore_email_template_default(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
