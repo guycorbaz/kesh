@@ -3783,7 +3783,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 				expect(view.queryAllByTestId(t).length, t).toBe(0);
 		});
 
-		it('Consultation : « Afficher aussi les plus anciennes » reste visible quand des transactions sont cachées (mutation : bouton caché au Consultation)', async () => {
+		it('Consultation : « Afficher aussi les plus anciennes » est présent quand des transactions sont cachées', async () => {
 			passerA('Consultation');
 			mockApi.getProposals.mockResolvedValue({
 				proposals: [

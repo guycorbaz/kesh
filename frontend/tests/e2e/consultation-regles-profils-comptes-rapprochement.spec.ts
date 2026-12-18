@@ -113,7 +113,7 @@ test.describe('Règles, profils, comptes bancaires, rapprochement selon le rôle
 		await page.goto('/bank-import/profiles/new');
 		await expect(page).toHaveURL(/\/bank-import\/profiles$/);
 		await expect(page.getByTestId('bank-import-profile-list-row').first()).toBeVisible();
-		// Une capture n'a pas de barre d'adresse : le chemin atteint s'écrit sur la page, pour la recette seulement.
+		// Une capture n'a pas de barre d'adresse : le chemin atteint s'écrit sur la page à chaque passage (pour la capture ; sans effet sur les assertions).
 		await page.evaluate(() => {
 			const bandeau = document.createElement('div');
 			bandeau.textContent = `Adresse ouverte : /bank-import/profiles/new — chemin atteint : ${location.pathname}`;
