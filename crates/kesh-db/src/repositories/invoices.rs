@@ -164,7 +164,8 @@ pub enum InvoiceSortBy {
     /// Le total TVA comprise, arrondi figé compris (Story 90-1, #1874) : le
     /// montant que montrent la liste des factures et l'Échéancier.
     /// **Prérequis** : les tables dérivées d'`amount_due_derived_joins()` (`lt`)
-    /// dans la requête — c'est le cas de [`list_by_company_paginated`].
+    /// dans la requête — c'est le cas de [`list_by_company_paginated`] et de
+    /// [`list_for_export`].
     TotalTtc,
     ContactName,
     CreatedAt,
@@ -970,6 +971,27 @@ pub async fn find_with_lines_in_tx(
     Ok(Some((invoice, lines)))
 }
 
+/// Pose ` ORDER BY …` (sans `LIMIT`) : l'ordre de la liste des factures **et** de
+/// l'export CSV de l'échéancier (#1929), écrit une fois.
+///
+/// NULL en dernier quel que soit le sens (P7, review pass 3 A) : MariaDB trie
+/// NULL en premier en ASC et en dernier en DESC ; on force « NULLs last » pour
+/// une pagination stable (notamment `InvoiceSortBy::DueDate`, où les factures
+/// legacy sans `due_date` finissent en bas). À égalité, identifiant décroissant.
+///
+/// Liste blanche : seuls `as_sql_column()` et `as_sql_keyword()` (`&'static str`)
+/// entrent dans le SQL. **Prérequis** : les deux appelants posent les jointures
+/// d'`amount_due_derived_joins()` (expression `TotalTtc`).
+fn push_order_by(qb: &mut QueryBuilder<sqlx::MySql>, query: &InvoiceListQuery) {
+    qb.push(" ORDER BY ");
+    qb.push(query.sort_by.as_sql_column());
+    qb.push(" IS NULL, ");
+    qb.push(query.sort_by.as_sql_column());
+    qb.push(" ");
+    qb.push(query.sort_direction.as_sql_keyword());
+    qb.push(", i.id DESC");
+}
+
 /// Liste paginée + filtres dynamiques (JOIN contacts). `aujourd_hui` borne le
 /// filtre « échues » (date de Zurich, Story 35-5b).
 pub async fn list_by_company_paginated(
@@ -1002,18 +1024,7 @@ pub async fn list_by_company_paginated(
         joins = amount_due_derived_joins(),
     ));
     push_where_clauses(&mut items_qb, company_id, &query, aujourd_hui);
-    items_qb.push(" ORDER BY ");
-    // P7 (review pass 3 A) : NULLs en fin de liste quel que soit le sort.
-    // MariaDB trie NULL en premier en ASC et en dernier en DESC — on force
-    // le comportement « NULLs last » de façon déterministe pour une
-    // pagination stable (notamment InvoiceSortBy::DueDate où les factures
-    // legacy sans `due_date` doivent finir en bas).
-    items_qb.push(query.sort_by.as_sql_column());
-    items_qb.push(" IS NULL, ");
-    items_qb.push(query.sort_by.as_sql_column());
-    items_qb.push(" ");
-    items_qb.push(query.sort_direction.as_sql_keyword());
-    items_qb.push(", i.id DESC");
+    push_order_by(&mut items_qb, &query);
     items_qb.push(" LIMIT ");
     items_qb.push_bind(query.limit);
     items_qb.push(" OFFSET ");
@@ -3107,7 +3118,8 @@ pub async fn refreeze_pdf(
 ///
 /// Contrairement à [`list_by_company_paginated`], pas de LIMIT/OFFSET exposé :
 /// le handler passe `max_rows + 1` pour détecter le dépassement (> 10_000).
-/// Tri : `due_date ASC, id ASC` (NULLs last).
+/// Tri : celui de la requête (`sort_by`, `sort_direction`), comme la liste
+/// (`push_order_by`).
 ///
 /// # Retour
 ///
@@ -3156,8 +3168,9 @@ pub async fn list_for_export(
     // P13 (review pass 3 A) : défense en profondeur — l'export ne doit
     // jamais fuiter de drafts même si le handler oublie le filtre `status`.
     items_qb.push(" AND i.status = 'validated'");
-    // NULLs last pour cohérence avec list_by_company_paginated (P7).
-    items_qb.push(" ORDER BY i.due_date IS NULL, i.due_date ASC, i.id ASC LIMIT ");
+    // Même ordre que la liste (#1929) : un seul helper, écrit une fois.
+    push_order_by(&mut items_qb, query);
+    items_qb.push(" LIMIT ");
     items_qb.push_bind(effective);
 
     let rows: Vec<InvoiceListItem> = items_qb
