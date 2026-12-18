@@ -431,7 +431,9 @@ fn verifier_coupe_page_1(nom: &str, pdf: &[u8], en_plus: usize) -> Vec<Texte> {
     // Les lignes d'après (date, échéance) : la dernière descend d'exactement `en_plus` pas.
     let derniere_avant = avant.last().unwrap();
     let derniere_apres = apres.last().unwrap();
-    assert_eq!(derniere_avant.2, derniere_apres.2, "{nom} : dernière ligne");
+    if largeur_mm(&derniere_avant.2, 9.0, false) <= LARGEUR_BLOC {
+        assert_eq!(derniere_avant.2, derniere_apres.2, "{nom} : dernière ligne");
+    }
     assert!(
         proche(derniere_apres.1, derniere_avant.1 - PAS * en_plus as f32),
         "{nom} : dernière ligne à {} au lieu de {}",
@@ -581,4 +583,17 @@ fn n8_en_tete_court_coupe_en_trois_lignes() {
     verifier_coupe_page_1("N8-plusieurs-pages", &pdf, 2);
     // Hors bloc : le bloc de la page de suite est dans la sélection, comparé à part.
     verifier_hors_bloc("N8-plusieurs-pages", &pdf);
+}
+
+// ----- Recette visuelle (hors CI) -----
+
+/// Écrit les PDF des scénarios dans `KESH_PDF_DIR` (recette visuelle avant/après).
+#[test]
+#[ignore = "recette visuelle : KESH_PDF_DIR=<dossier>"]
+fn ecrire_les_pdf() {
+    let dossier = std::env::var("KESH_PDF_DIR").expect("KESH_PDF_DIR");
+    std::fs::create_dir_all(&dossier).unwrap();
+    for (nom, pdf) in scenarios() {
+        std::fs::write(Path::new(&dossier).join(format!("{nom}.pdf")), pdf).unwrap();
+    }
 }

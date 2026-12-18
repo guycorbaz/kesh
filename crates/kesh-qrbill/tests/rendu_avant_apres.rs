@@ -411,14 +411,20 @@ fn capturer_references_avant_0_20_0() {
 /// Le scénario dont la désignation dépasse 87 mm (106-2, #1363).
 const NOM_S7: &str = "S7-facture-description-longue";
 
-/// **T1 (AC1)** — les pièces chiffrées (hors S7, voir [`NOM_S7`]) se rendent comme en 0.19.0 : condensat des
+/// Le scénario dont le numéro de facture (66 caractères) dépasse 70 mm : il se coupe en trois
+/// lignes dans le bloc de droite depuis la 108-6 (#293).
+const NOM_S9: &str = "S9-facture-message-long";
+
+/// **T1 (AC1)** — les pièces chiffrées (hors S7 et S9, voir [`NOM_S7`] et [`NOM_S9`]) se rendent comme en 0.19.0 : condensat des
 /// opérations, polices, ressources, `MediaBox`, pages et textes égaux à leur référence.
 #[test]
-fn neuf_pieces_chiffrees_se_rendent_comme_en_0_19_0() {
+fn sept_pieces_chiffrees_se_rendent_comme_en_0_19_0() {
     let ecarts = verifier(ModeReferences::Comparer, |nom| {
         // 106-2 (#1363) : la désignation de S7 dépasse 87 mm et se coupe désormais en deux
         // rangées ; elle a son test dédié, qui borne l'écart à la référence de la 0.19.0.
-        nom != NOM_S7
+        // 108-6 (#293) : le numéro de S9 dépasse 70 mm et se coupe en trois lignes ; idem
+        // (`s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge`).
+        nom != NOM_S7 && nom != NOM_S9
     });
     assert!(
         ecarts.is_empty(),
@@ -429,20 +435,139 @@ fn neuf_pieces_chiffrees_se_rendent_comme_en_0_19_0() {
 
 /// **T2 (AC1, D5)** — les deux coupes de la section de paiement que la généralisation de
 /// `couper_ligne` touche sont inchangées : l'adresse (S8) et le message au palier P0 (S9).
-/// Chaque scénario se compare et se rapporte **séparément**.
+/// Chaque scénario se compare et se rapporte **séparément**. S9 se compare **sous le
+/// séparateur** seulement (108-6) : le bloc de droite, au-dessus, change avec son numéro long.
 #[test]
 fn les_deux_coupes_de_la_qr_sont_inchangees() {
     let mut rouges = Vec::new();
-    for scenario in [
-        "S8-facture-sans-reference-adresses-longues",
-        "S9-facture-message-long",
-    ] {
-        let ecarts = verifier(ModeReferences::Comparer, |nom| nom == scenario);
-        if !ecarts.is_empty() {
-            rouges.push(format!("{scenario} ROUGE :\n{}", ecarts.join("\n")));
-        }
+    let ecarts_s8 = verifier(ModeReferences::Comparer, |nom| {
+        nom == "S8-facture-sans-reference-adresses-longues"
+    });
+    if !ecarts_s8.is_empty() {
+        rouges.push(format!("S8 ROUGE :\n{}", ecarts_s8.join("\n")));
+    }
+    let sous_le_separateur = |e: &Empreinte| -> Vec<(f32, f32, String)> {
+        let mut v: Vec<_> = e.textes.iter().filter(|t| t.1 <= SEP_Y).cloned().collect();
+        v.sort_by(|a, b| {
+            b.1.total_cmp(&a.1)
+                .then(a.0.total_cmp(&b.0))
+                .then(a.2.cmp(&b.2))
+        });
+        v
+    };
+    let obtenue = empreinte(&pdf_du_scenario(NOM_S9));
+    let reference = reference_de(NOM_S9);
+    let (a, o) = (sous_le_separateur(&reference), sous_le_separateur(&obtenue));
+    if a.len() != o.len()
+        || a.iter()
+            .zip(&o)
+            .any(|(x, y)| !(proche(x.0, y.0) && proche(x.1, y.1) && x.2 == y.2))
+    {
+        rouges.push(format!("S9 ROUGE : section de paiement\n{a:?}\n{o:?}"));
     }
     assert!(rouges.is_empty(), "{}", rouges.join("\n\n"));
+}
+
+/// Les ordonnées du séparateur de la section de paiement (SIX).
+const SEP_Y: f32 = 105.0;
+
+fn proche(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.01
+}
+
+fn pdf_du_scenario(nom: &str) -> Vec<u8> {
+    scenarios()
+        .into_iter()
+        .find(|(n, _)| *n == nom)
+        .map(|(_, pdf)| pdf)
+        .unwrap_or_else(|| panic!("scénario {nom}"))
+}
+
+fn reference_de(nom: &str) -> Empreinte {
+    let texte = std::fs::read_to_string(dossier_des_references().join(format!("{nom}.empreinte")))
+        .unwrap_or_else(|e| panic!("référence de {nom} : {e}"));
+    Empreinte::relire(&texte).expect("empreinte relue")
+}
+
+/// **108-6 (#293, AC1-bis)** — S9, dont le numéro (« Invoice number: F-2026-RENOVATION-… »,
+/// 66 caractères, plus large que 70 mm) se coupe en trois lignes, ne diffère de sa référence
+/// non régénérée que par le bloc de droite : mêmes pages, polices, ressources, `MediaBox` ;
+/// tout texte hors de `x = 120` (au-dessus du séparateur) identique ; à `x = 120` sous le
+/// titre, deux lignes de plus, la date et l'échéance décalées d'exactement deux pas de 4,5 mm.
+#[test]
+fn s9_le_numero_long_se_coupe_et_rien_d_autre_ne_bouge() {
+    let obtenue = empreinte(&pdf_du_scenario(NOM_S9));
+    let reference = reference_de(NOM_S9);
+    assert_eq!(obtenue.pages, 1);
+    assert_eq!(obtenue.pages, reference.pages);
+    assert_eq!(obtenue.media_box, reference.media_box);
+    assert_eq!(obtenue.polices, reference.polices);
+    assert_eq!(obtenue.ressources, reference.ressources);
+
+    let dans_le_bloc = |t: &&(f32, f32, String)| proche(t.0, 120.0) && t.1 < 275.0 && t.1 > SEP_Y;
+    let tri = |a: &(f32, f32, String), b: &(f32, f32, String)| {
+        b.1.total_cmp(&a.1)
+            .then(a.0.total_cmp(&b.0))
+            .then(a.2.cmp(&b.2))
+    };
+    // Hors du bloc : identique.
+    let mut attendus: Vec<_> = reference
+        .textes
+        .iter()
+        .filter(|t| !dans_le_bloc(t))
+        .cloned()
+        .collect();
+    let mut obtenus: Vec<_> = obtenue
+        .textes
+        .iter()
+        .filter(|t| !dans_le_bloc(t))
+        .cloned()
+        .collect();
+    attendus.sort_by(tri);
+    obtenus.sort_by(tri);
+    assert_eq!(attendus.len(), obtenus.len());
+    for (a, o) in attendus.iter().zip(&obtenus) {
+        assert!(
+            proche(a.0, o.0) && proche(a.1, o.1) && a.2 == o.2,
+            "attendu {a:?}, obtenu {o:?}"
+        );
+    }
+    // Le bloc : trois lignes pour le numéro au lieu d'une, puis date et échéance décalées.
+    let mut avant: Vec<_> = reference
+        .textes
+        .iter()
+        .filter(dans_le_bloc)
+        .cloned()
+        .collect();
+    let mut apres: Vec<_> = obtenue
+        .textes
+        .iter()
+        .filter(dans_le_bloc)
+        .cloned()
+        .collect();
+    avant.sort_by(tri);
+    apres.sort_by(tri);
+    assert_eq!(avant.len(), 3, "{avant:?}");
+    assert_eq!(apres.len(), 5, "{apres:?}");
+    assert_eq!(apres[0].2, "Invoice number:");
+    assert!(proche(apres[0].1, avant[0].1));
+    let numero = format!("{}{}", apres[1].2, apres[2].2);
+    assert_eq!(
+        format!("Invoice number: {numero}"),
+        avant[0].2,
+        "le numéro entier"
+    );
+    for (_, _, t) in &apres {
+        assert!(
+            kesh_qrbill::largeur_mm(t, 9.0, false) <= 70.0 + 0.01,
+            "« {t} »"
+        );
+    }
+    for k in [1usize, 2] {
+        let (a, o) = (&avant[k], &apres[k + 2]);
+        assert_eq!(a.2, o.2);
+        assert!(proche(o.1, a.1 - 2.0 * 4.5), "{a:?} → {o:?}");
+    }
 }
 
 // ----- T1-bis : l'empreinte distingue un rendu d'un autre -----
