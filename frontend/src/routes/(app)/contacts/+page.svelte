@@ -5,6 +5,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Notice } from '$lib/components/ui/notice';
 	import ContactPersonsManager from '$lib/features/contacts/ContactPersonsManager.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
 	import {
 		companyEditConflict,
@@ -57,6 +58,12 @@
 		normalizeIdeForApi,
 		validateIdeFormat
 	} from '$lib/features/contacts/contact-helpers';
+
+	// #2109 : ces mutations sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
+	const colonnes = $derived(canWrite ? 6 : 5);
 
 	const CONTACT_TYPES: ContactType[] = ['Personne', 'Entreprise'];
 
@@ -972,10 +979,12 @@
 <div class="container mx-auto py-6">
 	<div class="flex items-center justify-between mb-6">
 		<h1 class="text-2xl font-bold">{i18nMsg('contacts-page-title', "Carnet d'adresses")}</h1>
-		<Button onclick={openCreate} data-testid="contact-new">
-			<Plus class="w-4 h-4 mr-2" />
-			{i18nMsg('contact-list-new', 'Nouveau contact')}
-		</Button>
+		{#if canWrite}
+			<Button onclick={openCreate} data-testid="contact-new">
+				<Plus class="w-4 h-4 mr-2" />
+				{i18nMsg('contact-list-new', 'Nouveau contact')}
+			</Button>
+		{/if}
 	</div>
 
 	<!-- Filtres -->
@@ -1100,19 +1109,23 @@
 					<th class="text-left px-3 py-2">{i18nMsg('contact-col-flags', 'Rôles')}</th>
 					<th class="text-left px-3 py-2">{i18nMsg('contact-col-ide', 'IDE')}</th>
 					<th class="text-left px-3 py-2">{i18nMsg('contact-col-email', 'Email')}</th>
-					<th class="text-right px-3 py-2">{i18nMsg('contact-col-actions', 'Actions')}</th>
+					{#if canWrite}
+						<th class="text-right px-3 py-2">{i18nMsg('contact-col-actions', 'Actions')}</th>
+					{/if}
 				</tr>
 			</thead>
 			<tbody>
 				{#if loading}
-					<tr><td colspan="6" class="text-center py-8 text-muted-foreground">…</td></tr>
+					<tr><td colspan={colonnes} class="text-center py-8 text-muted-foreground">…</td></tr>
 				{:else if contacts.length === 0}
 					<tr>
-						<td colspan="6" class="text-center py-8 text-muted-foreground">
-							{i18nMsg(
-								'contact-empty-list',
-								"Aucun contact. Créez votre premier contact avec le bouton « Nouveau contact »."
-							)}
+						<td colspan={colonnes} class="text-center py-8 text-muted-foreground">
+							{canWrite
+								? i18nMsg(
+										'contact-empty-list',
+										"Aucun contact. Créez votre premier contact avec le bouton « Nouveau contact »."
+									)
+								: i18nMsg('common-empty', 'Aucun élément trouvé.')}
 						</td>
 					</tr>
 				{:else}
@@ -1147,27 +1160,30 @@
 							</td>
 							<td class="px-3 py-2 font-mono text-xs">{formatIdeNumber(c.ideNumber)}</td>
 							<td class="px-3 py-2">{c.email ?? ''}</td>
-							<td class="px-3 py-2 text-right">
-								{#if c.active}
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openEdit(c)}
-										data-testid="contact-edit"
-										aria-label={i18nMsg('contact-list-edit', 'Modifier')}
-									>
-										<Pencil class="w-4 h-4" />
-									</Button>
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openArchive(c)}
-										aria-label={i18nMsg('contact-list-archive', 'Archiver')}
-									>
-										<Archive class="w-4 h-4" />
-									</Button>
-								{/if}
-							</td>
+							{#if canWrite}
+								<td class="px-3 py-2 text-right">
+									{#if c.active}
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openEdit(c)}
+											data-testid="contact-edit"
+											aria-label={i18nMsg('contact-list-edit', 'Modifier')}
+										>
+											<Pencil class="w-4 h-4" />
+										</Button>
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openArchive(c)}
+											data-testid="contact-archive"
+											aria-label={i18nMsg('contact-list-archive', 'Archiver')}
+										>
+											<Archive class="w-4 h-4" />
+										</Button>
+									{/if}
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				{/if}

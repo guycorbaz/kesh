@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Notice } from '$lib/components/ui/notice';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
@@ -46,6 +47,12 @@
 	// etc.). Le fallback est dérivé par convention si la clé i18n n'est pas
 	// résolue. Pendant le chargement initial, `vatOptions` est vide → le
 	// `<select>` est `disabled` pour empêcher toute soumission prématurée.
+	// #2110 : ces mutations sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
+	const colonnes = $derived(canWrite ? 5 : 4);
+
 	let vatOptions = $state<VatOption[]>([]);
 	// Pass 2 LOW : distingue chargement en cours (`'loading'`) vs échec
 	// réseau (`'error'`) vs succès (`'ready'`) pour offrir un feedback
@@ -616,10 +623,12 @@
 		<h1 class="text-2xl font-bold">
 			{i18nMsg('products-page-title', 'Catalogue produits/services')}
 		</h1>
-		<Button onclick={openCreate}>
-			<Plus class="w-4 h-4 mr-2" />
-			{i18nMsg('product-list-new', 'Nouveau produit')}
-		</Button>
+		{#if canWrite}
+			<Button onclick={openCreate} data-testid="product-list-new">
+				<Plus class="w-4 h-4 mr-2" />
+				{i18nMsg('product-list-new', 'Nouveau produit')}
+			</Button>
+		{/if}
 	</div>
 
 	<!-- Filtres -->
@@ -699,19 +708,23 @@
 							{/if}
 						</button>
 					</th>
-					<th class="text-right px-3 py-2">{i18nMsg('product-col-actions', 'Actions')}</th>
+					{#if canWrite}
+						<th class="text-right px-3 py-2">{i18nMsg('product-col-actions', 'Actions')}</th>
+					{/if}
 				</tr>
 			</thead>
 			<tbody>
 				{#if loading}
-					<tr><td colspan="5" class="text-center py-8 text-muted-foreground">…</td></tr>
+					<tr><td colspan={colonnes} class="text-center py-8 text-muted-foreground">…</td></tr>
 				{:else if products.length === 0}
 					<tr>
-						<td colspan="5" class="text-center py-8 text-muted-foreground">
-							{i18nMsg(
-								'product-empty-list',
-								'Aucun produit. Créez votre premier produit avec le bouton « Nouveau produit ».'
-							)}
+						<td colspan={colonnes} class="text-center py-8 text-muted-foreground">
+							{canWrite
+								? i18nMsg(
+										'product-empty-list',
+										'Aucun produit. Créez votre premier produit avec le bouton « Nouveau produit ».'
+									)
+								: i18nMsg('common-empty', 'Aucun élément trouvé.')}
 						</td>
 					</tr>
 				{:else}
@@ -731,27 +744,30 @@
 									</span>
 								{/if}
 							</td>
-							<td class="px-3 py-2 text-right">
-								{#if p.active}
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openEdit(p)}
-										aria-label={i18nMsg('product-list-edit', 'Modifier')}
-										data-testid="product-list-edit"
-									>
-										<Pencil class="w-4 h-4" />
-									</Button>
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openArchive(p)}
-										aria-label={i18nMsg('product-list-archive', 'Archiver')}
-									>
-										<Archive class="w-4 h-4" />
-									</Button>
-								{/if}
-							</td>
+							{#if canWrite}
+								<td class="px-3 py-2 text-right">
+									{#if p.active}
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openEdit(p)}
+											aria-label={i18nMsg('product-list-edit', 'Modifier')}
+											data-testid="product-list-edit"
+										>
+											<Pencil class="w-4 h-4" />
+										</Button>
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openArchive(p)}
+											aria-label={i18nMsg('product-list-archive', 'Archiver')}
+											data-testid="product-list-archive"
+										>
+											<Archive class="w-4 h-4" />
+										</Button>
+									{/if}
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				{/if}
