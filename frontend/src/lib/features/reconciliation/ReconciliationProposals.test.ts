@@ -3786,7 +3786,10 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		it('Consultation : « Afficher aussi les plus anciennes » reste visible quand des transactions sont cachées (mutation : bouton caché au Consultation)', async () => {
 			passerA('Consultation');
 			mockApi.getProposals.mockResolvedValue({
-				proposals: [makeProposalWithCandidate(1, 101, 1.0), ...lignes(99, 2)],
+				proposals: [
+					makeProposalWithCandidate(1, 101, 1.0),
+					...Array.from({ length: 99 }, (_, i) => makeProposalWithoutCandidate(2 + i)),
+				],
 				hasMore: true,
 			} satisfies GetProposalsResponse);
 			const view = render(ReconciliationProposals, { bankAccountId: 17 });

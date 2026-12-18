@@ -113,6 +113,13 @@ test.describe('Règles, profils, comptes bancaires, rapprochement selon le rôle
 		await page.goto('/bank-import/profiles/new');
 		await expect(page).toHaveURL(/\/bank-import\/profiles$/);
 		await expect(page.getByTestId('bank-import-profile-list-row').first()).toBeVisible();
+		// Une capture n'a pas de barre d'adresse : le chemin atteint s'écrit sur la page, pour la recette seulement.
+		await page.evaluate(() => {
+			const bandeau = document.createElement('div');
+			bandeau.textContent = `Adresse ouverte : /bank-import/profiles/new — chemin atteint : ${location.pathname}`;
+			bandeau.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#fef3c7;padding:8px;font:14px monospace;z-index:9999';
+			document.body.appendChild(bandeau);
+		});
 		await capture(page, '5-profils-new-consultation');
 
 		await page.goto('/bank-accounts');
