@@ -113,7 +113,12 @@ jobs:
     # transforme un ralentissement passager en échec de CI — c'est-à-dire en
     # rouge qu'on apprend à ignorer. La baisser demande plusieurs runs, pas
     # celui-ci.
-    timeout-minutes: 120
+    #
+    # Relevée à 180 min le 2026-12-18 : à la PR de la release 0.27.0, le job a
+    # été annulé à 120 min, 8608 tests passés et aucun en échec, dans les
+    # derniers binaires ; les runs verts de main du 2026-12-14 prenaient déjà
+    # 1 h 30 à 1 h 50.
+    timeout-minutes: 180
     services:
       mariadb:
         # Story 10-1 D3 : pin 10.11 = parité prod NAS Synology Package Center DSM.
