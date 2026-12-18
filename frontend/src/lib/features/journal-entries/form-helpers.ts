@@ -181,6 +181,8 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
 		case 'OWNED_BY_CREDIT_NOTE':
 		case 'OWNED_BY_SUPPLIER_INVOICE':
 		case 'OWNED_BY_SETTLEMENT':
+		// Story tva4b-6 (AC-10) — l'écriture est devenue celle d'un décompte de TVA.
+		case 'OWNED_BY_VAT_RETURN':
 		case 'MATCHED_BANK_TRANSACTION':
 		case 'DETACHED_SUPPLIER_SETTLEMENT':
 		case 'ENTRY_LETTERED':

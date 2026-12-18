@@ -22,6 +22,7 @@ const etat = vi.hoisted(() => ({
 	url: new URL('http://localhost/invoices'),
 	items: [] as unknown[],
 	total: 0,
+	echec: false,
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -46,12 +47,10 @@ vi.mock('$lib/features/contacts/contacts.api', () => ({
 	listContacts: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 20 })),
 }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
-	listInvoices: vi.fn(async () => ({
-		items: etat.items,
-		total: etat.total,
-		offset: 0,
-		limit: 20,
-	})),
+	listInvoices: vi.fn(async () => {
+		if (etat.echec) throw new Error('panne');
+		return { items: etat.items, total: etat.total, offset: 0, limit: 20 };
+	}),
 	deleteInvoice: vi.fn(async () => {
 		throw new Error('panne');
 	}),
@@ -113,6 +112,15 @@ const LITTERAUX_FRANCAIS = [
 	'Erreur lors de la suppression',
 	'doit être antérieure',
 	' facture',
+	// Story 99-4 (#1984) : le contrôle de paiement et ses quatre options.
+	'Paiement',
+	'Toutes',
+	'Impayées',
+	'En retard',
+	'Payées',
+	// Story 101-3 (#1987) : l'avis d'erreur de chargement et son bouton.
+	'ont pas pu être chargées',
+	'Réessayer',
 ];
 
 function sansLitteraux(html: string) {
@@ -132,6 +140,7 @@ afterEach(() => {
 	etat.url = new URL('http://localhost/invoices');
 	etat.items = [];
 	etat.total = 0;
+	etat.echec = false;
 	document.title = '';
 });
 
@@ -154,6 +163,11 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 			'invoice-status-draft',
 			'invoice-status-validated',
 			'invoice-status-cancelled',
+			'invoice-payment-filter-label',
+			'due-dates-filter-all',
+			'due-dates-filter-unpaid',
+			'due-dates-filter-overdue',
+			'due-dates-filter-paid',
 			'invoice-filter-contact-label',
 			'invoice-filter-contact-all',
 			'invoice-filter-date-from',
@@ -222,6 +236,14 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 		sansLitteraux(container.innerHTML);
 	});
 
+	it('erreur de chargement : l’avis et le bouton viennent des clés invoice-list-load-error et invoice-list-retry (101-3)', async () => {
+		etat.echec = true;
+		const { container, findByTestId } = render(Page);
+		expect((await findByTestId('invoice-list-load-error')).textContent).toContain('⟦invoice-list-load-error⟧');
+		expect((await findByTestId('invoice-list-retry')).textContent).toContain('⟦invoice-list-retry⟧');
+		sansLitteraux(container.innerHTML);
+	});
+
 	it('dates inversées : message de plage et bouton de réinitialisation traduits', async () => {
 		etat.url = new URL('http://localhost/invoices?dateFrom=2026-05-01&dateTo=2026-04-01');
 		const { container } = render(Page);
@@ -243,7 +265,8 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 		expect(supprimer).not.toBeNull();
 		await fireEvent.click(supprimer!);
 		const confirmer = await waitFor(() => {
-			const b = [...document.body.querySelectorAll('button')].find((x) =>
+			// Dans le dialogue : chaque ligne porte aussi un bouton « Supprimer » (98-4).
+			const b = [...document.body.querySelectorAll('[role="dialog"] button')].find((x) =>
 				x.textContent?.includes('⟦invoice-delete-button⟧'),
 			);
 			expect(b).toBeTruthy();

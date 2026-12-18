@@ -67,6 +67,7 @@ pub mod users;
 pub mod vat_codes;
 pub mod vat_concordance;
 pub mod vat_form;
+pub mod vat_liabilities;
 pub mod vat_lines;
 pub mod vat_rates;
 pub mod vat_recoding;

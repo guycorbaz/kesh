@@ -519,7 +519,6 @@ describe('AC-10 — refus du serveur et issue inconnue', () => {
 		[400, 'VALIDATION_ERROR'],
 		[404, 'VAT_RETURN_NOT_FOUND'],
 		[403, 'FORBIDDEN'],
-		[500, 'INTERNAL_ERROR'],
 	] as const) {
 		it(`${status} ${code} : message tel quel, sans indication ni onStale`, async () => {
 			m.add.mockRejectedValue(erreur(status, code, `refus ${code}`));
@@ -542,6 +541,25 @@ describe('AC-10 — refus du serveur et issue inconnue', () => {
 		expect(screen.getByTestId('vat-return-documents-file-name').textContent).toContain('a.pdf');
 		expect((screen.getByTestId('vat-return-documents-kind-portal_pdf') as HTMLInputElement).checked).toBe(true);
 	});
+});
+
+describe('revue P2 (issue 14) — 5xx à l’envoi d’une pièce', () => {
+	for (const [status, code] of [
+		[500, 'INTERNAL_ERROR'],
+		[503, 'SERVICE_UNAVAILABLE'],
+	] as const) {
+		it(`${status} ${code} (panne au COMMIT) : issue inconnue, liste relue, fichier gardé, aucun rejeu`, async () => {
+			m.add.mockRejectedValue(erreur(status, code, 'Indisponible.'));
+			rendre();
+			await envoyer();
+			const e = await screen.findByTestId('vat-return-documents-form-error');
+			expect(e.textContent).toContain('La réponse n’est pas arrivée. Vérifiez la liste');
+			expect(e.textContent).not.toContain('Indisponible.');
+			await waitFor(() => expect(m.list).toHaveBeenCalledTimes(2));
+			expect(screen.getByTestId('vat-return-documents-file-name').textContent).toContain('a.pdf');
+			expect(m.add).toHaveBeenCalledTimes(1);
+		});
+	}
 });
 
 describe('AC-11 — RBAC à l’écran', () => {

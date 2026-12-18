@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import {
 	seedTestState,
 	clearAuthStorage,
@@ -11,6 +12,8 @@ import {
 	createAndValidateInvoiceViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
+import { tabJusqua } from './helpers/clavier';
+import { verifierLargeurDeMain } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -130,5 +133,53 @@ test.describe('Avoirs — création depuis une facture validée', () => {
 		await page.goto(`/credit-notes/${avoir.id}`);
 		await expect(page.getByTestId('credit-note-total-ttc')).toHaveText('972.90');
 		await expect(page.getByTestId('credit-note-total')).toHaveText('900.00');
+	});
+});
+
+// Story 98-8 (#2061) — la ligne d'un avoir s'ouvre au clavier ; AC5 (axe) et AC6 (pas de défilement horizontal).
+test.describe('Avoirs — la liste au clavier (98-8, #2061)', () => {
+	async function creerAvoir(page: import('@playwright/test').Page): Promise<number> {
+		const contactId = await createContactWithAddressViaApi(page, uniq('Avoir Clavier'));
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+		const ctx = await authedApiContext(page);
+		try {
+			const res = await ctx.post('/api/v1/credit-notes', {
+				data: { invoiceId, date: todayInZurich() },
+			});
+			expect(res.ok(), `create credit note failed: ${res.status()}`).toBeTruthy();
+			return (await res.json()).id as number;
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+	}
+
+	test('Tab atteint le lien « Voir » de la ligne, Entrée ouvre l’avoir', async ({ page }) => {
+		await login(page);
+		const id = await creerAvoir(page);
+		await page.goto('/credit-notes');
+		const lien = page.locator(`a[href="/credit-notes/${id}"]`);
+		await expect(lien).toBeVisible();
+		await tabJusqua(page, lien);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(new RegExp(`/credit-notes/${id}$`));
+	});
+
+	test('AC5 — axe-core sans violations sur la liste peuplée', async ({ page }) => {
+		await login(page);
+		await creerAvoir(page);
+		await page.goto('/credit-notes');
+		await expect(page.getByTestId('credit-note-open').first()).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		const results = await new AxeBuilder({ page }).analyze();
+		expect(results.violations).toEqual([]);
+	});
+
+	test('AC6 — la zone principale ne défile pas de côté, à 1280 et 1024 px', async ({ page }) => {
+		await login(page);
+		await creerAvoir(page);
+		await page.goto('/credit-notes');
+		await expect(page.getByTestId('credit-note-open').first()).toBeVisible();
+		// `main.scrollWidth <= main.clientWidth` : la largeur du document ne dit rien du tableau (`min-w-[1280px]`).
+		await verifierLargeurDeMain(page);
 	});
 });

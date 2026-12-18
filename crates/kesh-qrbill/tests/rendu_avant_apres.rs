@@ -290,9 +290,12 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
         sortie.push(("S6-facture-non-assujettie", rendre((data, inv))));
     }
 
-    // S7 — une description de plus de 45 caractères (réduite à 44 et « … », D8).
+    // S7 — une description de 64 caractères, d'environ 90,7 mm à 9 pt : réduite à 44 et « … »
+    // en 0.19.0, elle s'imprime entière sur deux rangées depuis la 106-2 (#1363). S7 sort de la
+    // comparaison à la référence (voir `s7_la_designation_longue_se_coupe_en_deux_rangees`) ;
+    // sa référence reste celle de la 0.19.0, non régénérée.
     sortie.push((
-        "S7-facture-description-longue",
+        NOM_S7,
         rendre(facture(
             "F-2026-0007",
             vec![
@@ -405,11 +408,18 @@ fn capturer_references_avant_0_20_0() {
     );
 }
 
-/// **T1 (AC1)** — les neuf pièces chiffrées se rendent comme en 0.19.0 : condensat des
+/// Le scénario dont la désignation dépasse 87 mm (106-2, #1363).
+const NOM_S7: &str = "S7-facture-description-longue";
+
+/// **T1 (AC1)** — les pièces chiffrées (hors S7, voir [`NOM_S7`]) se rendent comme en 0.19.0 : condensat des
 /// opérations, polices, ressources, `MediaBox`, pages et textes égaux à leur référence.
 #[test]
 fn neuf_pieces_chiffrees_se_rendent_comme_en_0_19_0() {
-    let ecarts = verifier(ModeReferences::Comparer, |_| true);
+    let ecarts = verifier(ModeReferences::Comparer, |nom| {
+        // 106-2 (#1363) : la désignation de S7 dépasse 87 mm et se coupe désormais en deux
+        // rangées ; elle a son test dédié, qui borne l'écart à la référence de la 0.19.0.
+        nom != NOM_S7
+    });
     assert!(
         ecarts.is_empty(),
         "le rendu d'une pièce chiffrée a changé depuis la 0.19.0 :\n{}",
@@ -531,4 +541,80 @@ fn l_empreinte_change_des_qu_un_rendu_change() {
         indistinctes.is_empty(),
         "l'empreinte ne distingue pas du témoin : {indistinctes:?}"
     );
+}
+
+/// **106-2 (#1363, AC-2)** — S7, dont la désignation (« Entretien annuel de la chaudière et des
+/// radiateurs du bâtiment B », plus large que 87 mm) se coupe en deux rangées, ne diffère de sa
+/// référence de la 0.19.0 que par cette désignation et le décalage de ce qui la suit :
+/// mêmes polices, mêmes ressources, même `MediaBox`, **une seule page** ; la rangée de tête est
+/// à l'ordonnée de l'ancienne désignation ; ce qui est au-dessus du séparateur de la section de
+/// paiement et sous la désignation descend d'exactement 5 mm (une rangée de plus), le reste est
+/// à la même place. Aucune référence n'est régénérée.
+#[test]
+fn s7_la_designation_longue_se_coupe_en_deux_rangees() {
+    let pdf = scenarios()
+        .into_iter()
+        .find(|(nom, _)| *nom == NOM_S7)
+        .map(|(_, pdf)| pdf)
+        .expect("scénario S7");
+    let obtenue = empreinte(&pdf);
+    let texte =
+        std::fs::read_to_string(dossier_des_references().join(format!("{NOM_S7}.empreinte")))
+            .expect("référence de S7");
+    let reference = Empreinte::relire(&texte).expect("empreinte relue");
+    assert_eq!(obtenue.pages, 1);
+    assert_eq!(obtenue.pages, reference.pages);
+    assert_eq!(obtenue.media_box, reference.media_box);
+    assert_eq!(obtenue.polices, reference.polices);
+    assert_eq!(obtenue.ressources, reference.ressources);
+
+    let proche = |a: f32, b: f32| (a - b).abs() < 0.01;
+    // La désignation de la référence (tronquée) et ses deux rangées d'aujourd'hui.
+    let (_, y0, tronquee) = reference
+        .textes
+        .iter()
+        .find(|(x, _, t)| proche(*x, 20.0) && t.starts_with("Entretien annuel"))
+        .expect("désignation de la référence")
+        .clone();
+    assert!(tronquee.ends_with('…'));
+    let rangees: Vec<&(f32, f32, String)> = obtenue
+        .textes
+        .iter()
+        .filter(|(x, y, _)| proche(*x, 20.0) && (proche(*y, y0) || proche(*y, y0 - 5.0)))
+        .collect();
+    assert_eq!(rangees.len(), 2, "{rangees:?}");
+    assert!(proche(rangees[0].1, y0) && proche(rangees[1].1, y0 - 5.0));
+    assert_eq!(
+        format!("{} {}", rangees[0].2, rangees[1].2),
+        "Entretien annuel de la chaudière et des radiateurs du bâtiment B"
+    );
+    // Le reste : la référence, décalée de 5 mm sous la désignation et au-dessus de la section.
+    let mut attendus: Vec<(f32, f32, String)> = Vec::new();
+    for (x, y, t) in &reference.textes {
+        if proche(*x, 20.0) && proche(*y, y0) {
+            continue; // la désignation, remplacée par ses deux rangées
+        }
+        let decale = *y < y0 - 0.01 && *y > 105.0;
+        attendus.push((*x, if decale { *y - 5.0 } else { *y }, t.clone()));
+    }
+    let mut obtenus: Vec<(f32, f32, String)> = obtenue
+        .textes
+        .iter()
+        .filter(|r| !rangees.iter().any(|d| std::ptr::eq(*d, *r)))
+        .cloned()
+        .collect();
+    let tri = |a: &(f32, f32, String), b: &(f32, f32, String)| {
+        b.1.total_cmp(&a.1)
+            .then(a.0.total_cmp(&b.0))
+            .then(a.2.cmp(&b.2))
+    };
+    attendus.sort_by(tri);
+    obtenus.sort_by(tri);
+    assert_eq!(attendus.len(), obtenus.len());
+    for (a, o) in attendus.iter().zip(&obtenus) {
+        assert!(
+            proche(a.0, o.0) && proche(a.1, o.1) && a.2 == o.2,
+            "attendu {a:?}, obtenu {o:?}"
+        );
+    }
 }

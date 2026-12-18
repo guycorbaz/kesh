@@ -3504,7 +3504,7 @@ pub type ReversalBlockerHit = (ReversalBlocker, Option<i64>, Option<String>);
 // ---------------------------------------------------------------------------
 
 /// Le type d'une pièce propriétaire, dans l'ordre de précédence de
-/// [`reversal_blockers`] (rangs 3 à 7) — l'ordre des variants EST cet ordre
+/// [`reversal_blockers`] (rangs 3 à 8) — l'ordre des variants EST cet ordre
 /// (`Ord` dérivé), et [`document_owners`] trie chaque vecteur par lui.
 ///
 /// Les trois méthodes sont la **source unique** (Story 15-1b-0, D1 ;
@@ -3527,6 +3527,12 @@ pub enum DocumentKind {
     /// Transaction bancaire rapprochée (`bank_transactions.matched_entry_id`) —
     /// rang 7.
     BankTransaction,
+    /// Décompte de TVA dont c'est l'écriture de décompte
+    /// (`vat_returns.settlement_entry_id`, Story tva4b-1) — rang 8, après la
+    /// transaction bancaire. L'écriture se contre-passe par l'annulation de la
+    /// comptabilisation (`DELETE /vat-returns/{id}/settlement`), seule autorité
+    /// ([`ReversalAuthority::VatReturn`]).
+    VatReturn,
 }
 
 impl DocumentKind {
@@ -3542,6 +3548,7 @@ impl DocumentKind {
             Self::SupplierInvoice => ReversalBlocker::OwnedBySupplierInvoice,
             Self::Settlement => ReversalBlocker::OwnedBySettlement,
             Self::BankTransaction => ReversalBlocker::MatchedBankTransaction,
+            Self::VatReturn => ReversalBlocker::OwnedByVatReturn,
         }
     }
 
@@ -3554,7 +3561,9 @@ impl DocumentKind {
     pub fn blocks_manual_lettering(self) -> bool {
         match self {
             Self::Invoice | Self::CreditNote | Self::SupplierInvoice | Self::Settlement => true,
-            Self::BankTransaction => false,
+            // Story tva4b-1 (C-1-8) : lettrer la ligne du compte de décompte
+            // avec son paiement est légitime et ne change aucun montant.
+            Self::BankTransaction | Self::VatReturn => false,
         }
     }
 
@@ -3569,12 +3578,13 @@ impl DocumentKind {
             Self::SupplierInvoice => "supplierInvoice",
             Self::Settlement => "settlement",
             Self::BankTransaction => "bankTransaction",
+            Self::VatReturn => "vatReturn",
         }
     }
 
     /// Le code de ce type dans la colonne `kind` de la requête de
-    /// [`document_owners`] (0 à 4) — l'inverse de [`DocumentKind::from_rank`].
-    /// ⚠️ Rien à voir avec les « rangs 3 à 7 » de la précédence de
+    /// [`document_owners`] (0 à 5) — l'inverse de [`DocumentKind::from_rank`].
+    /// ⚠️ Rien à voir avec les « rangs 3 à 8 » de la précédence de
     /// [`reversal_blockers`] : ce n'est qu'un identifiant de transport.
     const fn rank(self) -> i64 {
         match self {
@@ -3583,6 +3593,7 @@ impl DocumentKind {
             Self::SupplierInvoice => 2,
             Self::Settlement => 3,
             Self::BankTransaction => 4,
+            Self::VatReturn => 5,
         }
     }
 
@@ -3593,6 +3604,7 @@ impl DocumentKind {
             Self::SupplierInvoice,
             Self::Settlement,
             Self::BankTransaction,
+            Self::VatReturn,
         ]
         .into_iter()
         .find(|k| k.rank() == rank)
@@ -3645,7 +3657,7 @@ const DOCUMENT_OWNERS_BATCH: usize = 500;
 
 /// **La propriété d'un lot d'écritures** (Story 15-1b-0, D1) : pour chaque
 /// écriture du lot, les pièces qui la possèdent — facture, avoir, facture
-/// fournisseur, règlement, transaction bancaire.
+/// fournisseur, règlement, transaction bancaire, décompte de TVA (tva4b-1).
 ///
 /// - Rendu : une table `écriture → Vec<DocumentOwner>`, chaque vecteur **dans
 ///   l'ordre de précédence** de [`DocumentKind`]. Une écriture **sans**
@@ -3665,7 +3677,7 @@ const DOCUMENT_OWNERS_BATCH: usize = 500;
 ///   pièce (limite assumée de la fiche) ; le groupe se défait par le
 ///   dé-rapprochement de sa transaction.
 /// - **Forme** : une instruction par tranche de 500 écritures, `UNION ALL` de
-///   cinq blocs bornés par la liste et par `je.company_id`. Le bloc
+///   six blocs bornés par la liste et par `je.company_id`. Le bloc
 ///   fournisseur lit ses **deux** colonnes par un `UNION ALL` dans sa dérivée
 ///   — ⛔ jamais un `CASE` qui n'en choisirait qu'une par facture : l'achat et
 ///   le règlement d'une même facture, présents dans un même lot, seraient
@@ -3750,7 +3762,14 @@ pub async fn document_owners(
                     CAST(NULL AS CHAR), CAST(NULL AS SIGNED), CAST(NULL AS CHAR) \
                FROM (SELECT matched_entry_id AS entry_id, MIN(id) AS id FROM bank_transactions \
                       WHERE matched_entry_id IN ({liste}) GROUP BY matched_entry_id) d \
+               JOIN journal_entries je ON je.id = d.entry_id AND je.company_id = ? \
+             UNION ALL \
+             SELECT d.entry_id, CAST({vr} AS SIGNED), d.id, CAST(NULL AS CHAR), \
+                    CAST(NULL AS CHAR), CAST(NULL AS SIGNED), CAST(NULL AS CHAR) \
+               FROM (SELECT settlement_entry_id AS entry_id, MIN(id) AS id FROM vat_returns \
+                      WHERE settlement_entry_id IN ({liste}) GROUP BY settlement_entry_id) d \
                JOIN journal_entries je ON je.id = d.entry_id AND je.company_id = ?",
+            vr = DocumentKind::VatReturn.rank(),
             inv = DocumentKind::Invoice.rank(),
             cn = DocumentKind::CreditNote.rank(),
             si = DocumentKind::SupplierInvoice.rank(),
@@ -3760,7 +3779,7 @@ pub async fn document_owners(
         let mut query = sqlx::query_as::<_, OwnerRow>(&sql);
         // Ordre des marqueurs : par bloc, la (ou les deux) liste(s), puis la
         // société — le fournisseur en porte deux.
-        for listes in [1, 1, 2, 1, 1] {
+        for listes in [1, 1, 2, 1, 1, 1] {
             for _ in 0..listes {
                 for id in tranche {
                     query = query.bind(*id);
@@ -3831,7 +3850,7 @@ pub async fn reversal_blocker(
 ///
 /// **Deux lectures** (Story 15-1b-0, D2) : la sienne pour les rangs 1, 2 et 8
 /// (contre-passation, contre-passée, compte archivé), et [`document_owners`]
-/// pour les rangs 3 à 7 — la propriété n'est écrite qu'une fois. Elles lisent
+/// pour les rangs 3 à 8 — la propriété n'est écrite qu'une fois. Elles lisent
 /// **un instantané** dès que l'appelant tient une transaction : en `REPEATABLE
 /// READ`, l'instantané se fige à la première lecture et vaut pour la seconde.
 /// ⚠️ Cette propriété repose sur le **niveau d'isolation par défaut**
@@ -4021,6 +4040,11 @@ pub enum ReversalAuthority {
     /// d'ACHAT seulement**. Symétrique exact de `SupplierSettlement` : le même
     /// contrôle en base, sur l'autre colonne.
     SupplierPurchase { supplier_invoice_id: i64 },
+    /// Annulation de la comptabilisation d'un décompte de TVA (Story tva4b-1) :
+    /// lève `OwnedByVatReturn` pour le décompte nommé, et pour lui seul. Aucun
+    /// contrôle de rôle de colonne : une seule colonne possède
+    /// (`vat_returns.settlement_entry_id`).
+    VatReturn { vat_return_id: i64 },
 }
 
 impl ReversalAuthority {
@@ -4038,6 +4062,9 @@ impl ReversalAuthority {
             } => {
                 blocker == ReversalBlocker::OwnedBySupplierInvoice
                     && document_id == Some(supplier_invoice_id)
+            }
+            Self::VatReturn { vat_return_id } => {
+                blocker == ReversalBlocker::OwnedByVatReturn && document_id == Some(vat_return_id)
             }
         }
     }
@@ -4691,7 +4718,9 @@ async fn reverse_in_tx_inner(
             "SELECT id FROM supplier_invoices \
              WHERE id = ? AND company_id = ? AND purchase_journal_entry_id = ?",
         )),
-        Some(ReversalAuthority::ClientSettlement { .. }) | None => None,
+        Some(ReversalAuthority::ClientSettlement { .. })
+        | Some(ReversalAuthority::VatReturn { .. })
+        | None => None,
     };
     let authority = match role_check {
         Some((supplier_invoice_id, sql)) => {
@@ -6748,13 +6777,11 @@ mod tests {
     /// `test_list_filter_description_escapes_percent` qui vérifiait
     /// l'échappement applicatif du `%` dans la clause LIKE.
     ///
-    /// Sémantique nouvelle (BOOLEAN MODE) : `%` n'est PAS dans la
-    /// strip-list de `escape_boolean_ft` (10 caractères opérateurs
-    /// uniquement). Il est traité comme caractère **non-token** par le
-    /// tokenizer InnoDB FULLTEXT, donc silencieusement ignoré. Le test
-    /// vérifie que (i) la query `MATCH AGAINST '50%*'` passe sans erreur
-    /// SQL et (ii) le row `"Remise 50% client"` est trouvé via le token
-    /// `50` extrait par le tokenizer (puis match `50*` du prefix wildcard).
+    /// Sémantique nouvelle (BOOLEAN MODE) : `%` est remplacé par une espace
+    /// par `escape_boolean_ft` (liste de 12 caractères, #2074). Le test
+    /// vérifie que (i) la query passe sans erreur SQL et (ii) le row
+    /// `"Remise 500% client"` est trouvé via le token `500` (puis match
+    /// `500*` du prefix wildcard).
     /// Le seed a été ajusté pour que la 2e écriture ne contienne aucun
     /// token préfixé par `50` (sinon BOOLEAN MODE matcherait aussi).
     #[tokio::test]
@@ -6821,8 +6848,8 @@ mod tests {
             .await
             .unwrap();
 
-        // Recherche « 500% » : le `%` est un non-token côté InnoDB
-        // FULLTEXT. La query `MATCH AGAINST '500%*' IN BOOLEAN MODE`
+        // Recherche « 500% » : le `%` est remplacé par une espace avant la
+        // requête (#2074). La query `MATCH AGAINST '500*' IN BOOLEAN MODE`
         // tokenize en `500` + prefix wildcard → matche
         // `"Remise 500% client"` via le token `500` mais pas
         // `"Achat fournisseur ABC"`.
@@ -6835,7 +6862,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             result.total, 1,
-            "le `%` doit être traité comme non-token par InnoDB FULLTEXT et ne matcher que le token `500`"
+            "le `%` doit être remplacé par une espace et ne matcher que le token `500`"
         );
         assert!(result.items[0].entry.description.contains("500%"));
     }

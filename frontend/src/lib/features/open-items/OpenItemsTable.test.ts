@@ -71,6 +71,25 @@ describe('AC2 — colonnes, exercice et numéro, pièces, ordre (test 3)', () =>
 		expect(getByTestId('open-item-row-6').textContent).toContain('transaction bancaire');
 	});
 
+	// Story tva4b-6 (AC-21) — une ligne du compte de décompte : lien vers le décompte, libellé, et
+	// aucune phrase « son lettrage suit sa pièce » quand la ligne n'a pas de case.
+	it('pièce `vatReturn` : lien vers le décompte, « décompte TVA »', () => {
+		const data = view({
+			items: [
+				item({
+					lineId: 7,
+					manuallyLetterable: false,
+					document: { type: 'vatReturn', id: 12, number: null, internalNumber: null, invoiceId: null, invoiceNumber: null },
+				}),
+			],
+		});
+		const { getByTestId } = renderTable(data);
+		const a = getByTestId('open-item-row-7').querySelector('[data-testid="open-items-document-link"]');
+		expect(a?.getAttribute('href')).toBe('/vat?returnId=12');
+		expect(a?.textContent).toContain('décompte TVA');
+		expect(getByTestId('open-item-row-7').textContent).not.toContain('son lettrage suit sa pièce');
+	});
+
 	it('l’ordre du serveur est conservé, même quand il n’est pas celui des dates', () => {
 		const data = view({
 			items: [

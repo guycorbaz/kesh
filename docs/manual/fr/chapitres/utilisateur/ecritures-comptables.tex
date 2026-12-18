@@ -18,7 +18,7 @@ Pour chaque ligne :
 
 \begin{itemize}
     \item \textbf{Compte} : sélection dans le plan comptable.
-    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'Assistant TVA applique la même règle à son montant et à la TVA facturée, avec les mêmes messages, et signale en outre un montant qui s'arrondit à 0.00 au centime.
+    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. Le champ refusé prend une bordure et un halo rouges et reste aligné à droite~; un lecteur d'écran l'annonce « invalide » et lit ce message. Chaque champ de montant est annoncé « Débit, ligne~N » ou « Crédit, ligne~N » (suivi de la devise pour une ligne en devise). L'Assistant TVA applique la même règle à son montant et à la TVA facturée, avec les mêmes messages, et signale en outre un montant qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
 
@@ -98,7 +98,7 @@ d'audit en garde la trace. À la \emph{modification} d'une écriture, une répon
 
 \subsection{Exemple de saisie}
 
-Vente d'une marchandise à crédit pour CHF 1'000 + TVA 8.1\% :
+Vente d'une marchandise à crédit pour CHF 1'000 + TVA 8,1~\% :
 
 \begin{itemize}
     \item Débit 1100 (Débiteurs) : CHF 1'081.00
@@ -368,7 +368,7 @@ la borne du verrou. Sous verrou de période, le \textbf{code TVA est figé}~: un
 pas à le changer, même pour l'Administrateur~; pour le corriger, faites d'abord lever ou reculer
 le verrou.
 
-\paragraph{Le décompte de TVA déposé.} Un décompte déposé se reproduit toujours depuis le grand
+\paragraph{Le décompte de TVA déposé.}\label{sec:gel-decompte-depose} Un décompte déposé se reproduit toujours depuis le grand
 livre~: Kesh refuse, partout où une écriture peut changer, ce qui le modifierait. Le gel a deux
 portées~:
 \begin{itemize}
@@ -439,6 +439,8 @@ et Comptable~:
 \end{itemize}
 Si plusieurs gels pèsent sur l'écriture, une ligne «~Aussi~:~\ldots~» nomme les autres.
 La fiche ne dit pas deux fois la même cause.
+
+\paragraph{L'écriture de décompte de la TVA.}\label{sec:ecriture-de-decompte-fiche} L'écriture qui comptabilise un décompte de TVA (\S\ref{sec:decompte-tva-comptabiliser}) se reconnaît sur sa fiche, pour \textbf{tout rôle}, Consultation comprise~: «~Écriture de décompte de la TVA --- \emph{période}~» (le genre suit pour un rectificatif~; «~Concordance annuelle \emph{année}~» pour la concordance), le lien \emph{Voir le décompte} et le bouton \emph{Voir les justificatifs}, qui ouvre la même visionneuse qu'au Journal et au Grand livre (\S\ref{sec:journal-justificatifs})~: le \textbf{PDF du portail} joint au dépôt (\S\ref{sec:pieces-depot-tva}) s'y affiche d'office, les autres pièces du dépôt --- le XML envoyé, une autre pièce --- se choisissent dans la liste et un XML se télécharge. Elle \textbf{ne se modifie pas}~: ni \emph{Modifier}, ni \emph{Supprimer}, ni \emph{Contre-passer}, ni \emph{Modifier les attributs}~; pour l'Administrateur et le Comptable, le motif dit pourquoi~: «~Cette écriture est l'écriture de décompte d'un décompte de TVA~: annulez la comptabilisation depuis le décompte, qui indique si c'est possible.~» Datée d'une période déposée, elle porte aussi le lien du gel de TVA vers le décompte déposé, mais non la phrase qui l'accompagne sur une autre écriture («~\ldots{}rouvre le décompte déposé de cette période~; sinon, passez une écriture correctrice\ldots~»)~: l'écriture de décompte ne se corrige ni par la réouverture ni par une écriture saisie à la main~; elle se défait par l'annulation de la comptabilisation, que dit le motif. Datée d'une période verrouillée, elle garde ce motif~; la fiche nomme aussi le verrou, et dit l'écriture en lecture seule~: lever le verrou ne rendrait pas son code TVA modifiable. Une fois la comptabilisation annulée, l'écriture d'origine et sa contre-passation ne sont plus des écritures de décompte~: la fiche ne montre plus ce bloc, et l'inverse garde son renvoi «~Contre-passe l'écriture n°~\ldots~». Elles restent pourtant liées au décompte, et \emph{Modifier les attributs} ne s'y offre pas davantage~: un code TVA posé sur l'une d'elles la ferait compter par un décompte suivant, ce que Kesh refuse~; la phrase du gel de TVA y est tue de même.
 
 \subsection{Modifier les attributs d'une écriture}\label{sec:modifier-attributs}
 
@@ -717,8 +719,14 @@ sa propre date}, non au jour, pour ne jamais fausser deux exercices
 verrouillée ne s'annule donc pas sans faire reculer le verrou --- la fiche le dit avant le clic.
 C'est notamment le cas d'une facture fournisseur d'un trimestre TVA déjà verrouillé~: une fois le
 verrou reculé et l'annulation passée, les totaux de ce trimestre changent (charge, impôt
-préalable), et Kesh ne garde pas le décompte déjà déposé. L'écart se corrige auprès de l'AFC, par
-une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire. La
+préalable). Si l'écriture porte un code TVA et que le décompte de ce trimestre est \textbf{déposé},
+l'annulation est refusée, même le
+verrou reculé~: sa contre-passation, datée dans la période déposée, y écrirait des lignes codées
+(\S\ref{sec:depot-tva}), et Kesh garde le décompte déposé tel quel. Un administrateur rouvre
+alors le décompte (\S\ref{sec:decompte-tva-corriger})~; l'annulation passe --- le verrou reculé
+au besoin ---, et le décompte rectificatif de la période, préparé puis déposé, reprend l'écart.
+Un décompte déclaré hors de Kesh, lui, ne change pas~: l'écart se corrige auprès de l'AFC, par
+une correction du décompte (selon les formulaires de l'AFC), à voir avec la fiduciaire. La
 contre-passation depuis la fiche d'une écriture \textbf{non possédée} et non rapprochée reste
 datée du jour et passe~; celle d'une écriture rapprochée est refusée par la contre-passation
 directe, qui renvoie à l'annulation du rapprochement.
@@ -895,11 +903,10 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
 
 \begin{itemize}
     \item Période (date début / date fin).
-    \item Compte (un ou plusieurs).
+    \item Compte (un seul).
     \item Montant (>=, <=). Depuis la version~0.19.1, une borne se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq. Une borne ambiguë ou illisible \textbf{n'est pas appliquée}~: le message sous le champ le dit, la liste s'affiche sans elle et le champ garde votre saisie~; un lien enregistré qui porte une telle borne s'ouvre de même. Avant, \texttt{1.250} filtrait à un franc vingt-cinq sans avertissement, et \texttt{1'250} vidait la liste sans le dire.
-    \item Libellé (recherche full-text).
-    \item Référence externe.
-    \item Statut (brouillon / validée / annulée).
+    \item Libellé (recherche par mots).
+    \item Journal (Achats, Ventes, Banque, Caisse, OD, ou \emph{Tous}). % R1731
 \end{itemize}
 
 \textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
@@ -911,13 +918,15 @@ inversées}, la fin avant le début --- elle l'ouvre sur l'exercice en cours, ce
 du jour, ou à défaut le plus récent~; sans aucun exercice, ou si les exercices ne peuvent être lus, l'icône n'est pas affichée. Le
 \emph{Retour} du navigateur ramène à la liste filtrée.
 
-\textbf{Taper une date dans un filtre.} Depuis la version~0.17.5, ici comme dans la liste des
-factures, l'échéancier et le journal d'audit, un filtre de date ne s'applique qu'une fois la date
-complète, année comprise~: pendant la frappe, la liste garde son
-dernier résultat, sans message. Si vous quittez le champ sur une date incomplète, il revient à la
-date du filtre.
+\textbf{Taper une date dans un filtre.} Ici comme dans l'échéancier et le journal d'audit, un
+filtre de date ne s'applique qu'une fois la date complète, année comprise~: pendant la frappe, la
+liste garde son dernier résultat, sans message. Si vous quittez le champ sur une date incomplète, il
+revient à la date du filtre. Les filtres de la liste des factures, qui se saisissent à la forme
+suisse \texttt{04.12.2026}, sont décrits au chapitre Facturation.
 
 \begin{keshtip}
-La recherche full-text utilise l'index MariaDB FULLTEXT. Pour rechercher un mot incomplet, ajoutez \texttt{*} : \texttt{Marc*} matche \texttt{Marcel}, \texttt{Marcus}, \texttt{Marchand}.
+La recherche du libellé se fait par mots. Le début du dernier mot suffit, dès la première lettre~: \texttt{Marc} trouve \texttt{Marcel}, \texttt{Marcus} et \texttt{Marchand}~; il est inutile d'ajouter \texttt{*}. Dans le libellé, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots. Une recherche retrouve aussi les écritures dont le libellé contient l'un des mots du terme. Un terme fait uniquement de ces signes ne trouve aucune écriture.
 \end{keshtip}
+
+Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1732
 

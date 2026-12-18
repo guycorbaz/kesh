@@ -169,6 +169,7 @@ fn accepted_group(bank_transaction_id: i64, done: GroupedSettlement) -> Accepted
                 .collect(),
         }),
         warnings: Vec::new(),
+        vat_liability: None,
     }
 }
 

@@ -167,6 +167,14 @@ const REGISTRE: &[(&str, &str, Statut, Statut)] = &[
         Statut::Exception("démontage des tests (inchangé, 84-2 AC-11)"),
     ),
     (
+        "kesh-db/src/test_fixtures.rs",
+        "seed_reminded_invoice",
+        Statut::Exception(
+            "fixture de test : insère l'écriture liée d'une facture validée (chk_invoices_validated_has_je) ; les seuls appelants sont des tests d'intégration (dunning_config_e2e, dunning_levels_repository), aucun appelant de production ni de route (fix-2071)",
+        ),
+        Statut::Exception("fixture de test (même raison que ci-dessus, fix-2071)"),
+    ),
+    (
         "kesh-db/src/repositories/letterings.rs",
         "create_group_inner",
         Statut::Gardee(
@@ -542,7 +550,9 @@ fn every_journal_writer_is_classified() {
     // 16 depuis la Story 82-2a : les deux `UPDATE` (lignes, en-tête) de
     // `line_attributes::write_attributes_in_tx` ; ses messages d'invariant ne
     // citent ni verbe ni table.
-    assert_eq!(sites.len(), 16, "sites vus :\n{}", detail.join("\n"));
+    // 17 depuis fix-2071 : l'`INSERT journal_entries` de la fixture de test
+    // `test_fixtures::seed_reminded_invoice` (classée exception au REGISTRE).
+    assert_eq!(sites.len(), 17, "sites vus :\n{}", detail.join("\n"));
 }
 
 #[test]

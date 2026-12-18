@@ -860,12 +860,16 @@ fn les_replis_rust_suivent_le_catalogue() {
     const PAYS: &[(&str, &str)] = &[("{ $code }", "{code}")];
     // Story 71-3 (#1102) — le code pays d'un IBAN étranger, nommé `pays`.
     const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
-    // Story 35-2b (#955, revue P1 B1) — le nombre de lignes du refus « trop de lignes ».
-    const LIGNES: &[(&str, &str)] = &[("{ $count }", "{n}")];
     // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil d'import bancaire.
     const RAISON: &[(&str, &str)] = &[("{ $reason }", "{reason}")];
-    // Story 49-4a (#1364) — les lignes demandées et offertes du refus à la validation.
-    const BESOIN_PLACE: &[(&str, &str)] = &[("{ $besoin }", "{besoin}"), ("{ $place }", "{place}")];
+    // Story 49-4a (#1364), fix-1374 (D11) — la ligne refusée à la validation : son rang, le
+    // début de son texte, ses lignes imprimées et celles d'une page.
+    const LIGNE_HORS_PAGE: &[(&str, &str)] = &[
+        ("{ $ligne }", "{ligne}"),
+        ("{ $extrait }", "{extrait}"),
+        ("{ $besoin }", "{besoin}"),
+        ("{ $place }", "{place}"),
+    ];
     // Story 47-5 — les comptes sources d'un compte miroir, et ceux qui sont archivés.
     const SOURCES: &[(&str, &str)] = &[("{ $sources }", "{sources}")];
     const ARCHIVEES: &[(&str, &str)] = &[("{ $archived }", "{archived}")];
@@ -890,6 +894,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // Story 30-1a (#686, AC-a6, T-a13) — le texte « rapproché »,
                 // vrai sur la fiche client comme sur la fiche fournisseur.
                 ("settlement-cancel-blocked-bank-match", 1, &[]),
+                // Story 102-2 (#1924) — les six refus « compte non désigné » : un
+                // administrateur désigne le compte, le Comptable le lui demande.
+                ("error-rounding-account-not-configured", 1, &[]),
+                ("error-rounding-account-not-configured-issuance", 1, &[]),
+                ("error-write-off-account-not-configured-discount", 1, &[]),
+                ("error-write-off-account-not-configured-bank-fees", 1, &[]),
+                ("error-write-off-account-not-configured-bad-debt", 1, &[]),
+                ("error-write-off-account-not-configured-rounding", 1, &[]),
                 ("reconciliation-cancel-blocked-fiscal-year-closed", 1, &[]),
                 (
                     "supplier-invoices-cancel-blocked-fiscal-year-closed",
@@ -898,10 +910,11 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ),
                 ("error-invoice-pdf-header-overflow", 1, &[]),
                 // Story 35-2b (#955, revue P1 B1) — un seul site : la fonction
-                // `message_trop_de_lignes_pdf`, commune à la route et au lot.
-                ("error-invoice-too-many-lines-for-pdf", 1, LIGNES),
+                // `message_trop_de_lignes_pdf`, commune à la route et au lot ; phrase
+                // neutre, sans argument depuis fix-1374 (D11).
+                ("error-invoice-too-many-lines-for-pdf", 1, &[]),
                 // Story 49-4a (#1364, AC8) — un seul site : `message_lignes_hors_page`.
-                ("error-invoice-lines-do-not-fit-pdf", 1, BESOIN_PLACE),
+                ("error-invoice-lines-do-not-fit-pdf", 1, LIGNE_HORS_PAGE),
                 // Story 15-1a2-0 (#518) — le rang 2 bis, un bras par famille, et
                 // le message neutre de `LETTERING_IS_DOCUMENT` (validation P1, R-2).
                 ("settlement-cancel-blocked-lettering-closed", 1, &[]),
@@ -1097,6 +1110,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 ("error-designated-account-wrong-type-action", 1, &[]),
+                // Story tva4b-7 (refs #397, revue de code P1-cible L2) — les trois
+                // messages de `VAT_RETURN_NOT_FILED` de la comptabilisation, un par
+                // statut, un seul site chacun : `RouteNonDepose::message`. Les tests
+                // unitaires tournent sans catalogue : sans cette ligne, aucun ne
+                // lirait la clé « remplacé » du catalogue.
+                ("error-vat-return-not-filed-settlement", 1, &[]),
+                ("error-vat-return-not-filed-settlement-reopened", 1, &[]),
+                ("error-vat-return-not-filed-settlement-superseded", 1, &[]),
                 // Story tva1-2a (#395, AC-9) — les trois refus du taux de TVA
                 // hors vigueur, un seul site chacun :
                 // `vat_rate_not_valid_at_date_response`.
@@ -1240,7 +1261,15 @@ fn les_replis_rust_suivent_le_catalogue() {
         // d'inactivité hors bornes.
         (
             "crates/kesh-api/src/routes/session_settings.rs",
-            &[("admin-session-settings-error-out-of-domain", 1, &[])],
+            &[
+                ("admin-session-settings-error-out-of-domain", 1, &[]),
+                // Story 2067a — le refus d'une durée « rester connecté » hors bornes.
+                (
+                    "admin-session-settings-error-remember-days-out-of-domain",
+                    1,
+                    &[],
+                ),
+            ],
         ),
         // Story 32-5c (refs #723, AC-c3) — les refus de la gestion des clés MCP.
         (
@@ -1875,17 +1904,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     ),
     (
         "docs/manual/fr/admin-manual.tex",
-        "Mais une installation porte une société : l'interface ne crée pas de seconde société",
+        "L'interface ne crée pas de seconde société et ne permet pas d'en changer",
     ),
-    // Le modèle de données.
+    // L'absence (chapitre « Configuration », section « Une installation, une société »).
     (
         "docs/manual/fr/admin-manual.tex",
-        "Le modèle de données de Kesh est multi-société",
-    ),
-    // L'absence.
-    (
-        "docs/manual/fr/admin-manual.tex",
-        "aucun écran ne rattache un compte à une autre société",
+        "Aucun écran ne rattache un compte à une autre société",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1940,10 +1964,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
 /// soit 25 − 6 = 19 ; − 3 le 2026-12-08, Story 77-14 : le chapitre « Isolation des
 /// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
-/// Kesh », soit 19 − 3 = 16).
+/// Kesh », soit 19 − 3 = 16 ; − 1 le 2026-12-09, Story 77-18 : le chapitre « Configuration »
+/// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
+/// soit 16 − 1 = 15).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 16;
+const MULTI_SOCIETE_TOTAL: usize = 15;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -3672,23 +3698,59 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
     );
 }
 
-/// **T4 (Story 49-4a, #1364, AC8)** — le refus de capacité à la validation a sa phrase dans
-/// les **quatre** catalogues, chacune avec les deux nombres (`$besoin`, `$place`) : une
-/// traduction qui en perdrait un dirait un refus sans ce qu'il faut retirer.
+/// **T4 (Story 49-4a, #1364, AC8 ; fix-1374, D11)** — le refus de capacité à la validation a
+/// sa phrase dans les **quatre** catalogues, chacune avec ses quatre arguments (`$ligne`,
+/// `$extrait`, `$besoin`, `$place`) : une traduction qui en perdrait un dirait un refus sans
+/// la ligne à corriger. La phrase du rendu, neutre, n'en a **aucun** ; et les trois libellés
+/// neufs du PDF (`invoice-pdf-page`, `invoice-pdf-carried-forward`,
+/// `invoice-pdf-brought-forward`) sont présents, valeur attendue, dans chaque catalogue — non
+/// par différence avec le français, puisque « Page » et « Übertrag » se répètent.
 #[test]
 fn le_refus_de_capacite_a_ses_deux_nombres_en_quatre_langues() {
-    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
-        let catalogue = lire(&format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
-        let lignes: Vec<&str> = catalogue
+    let libelles = [
+        ("fr-CH", ["Page", "À reporter", "Report"]),
+        ("de-CH", ["Seite", "Übertrag", "Übertrag"]),
+        ("it-CH", ["Pagina", "Da riportare", "Riporto"]),
+        ("en-CH", ["Page", "Carried forward", "Brought forward"]),
+    ];
+    fn lignes_de<'a>(catalogue: &'a str, cle: &str) -> Vec<&'a str> {
+        let prefixe = format!("{cle} =");
+        catalogue
             .lines()
-            .filter(|l| l.starts_with("error-invoice-lines-do-not-fit-pdf ="))
-            .collect();
+            .filter(|l| l.starts_with(&prefixe))
+            .collect()
+    }
+    for (locale, attendus) in libelles {
+        let catalogue = lire(&format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
+        let ligne_de = |cle: &str| lignes_de(&catalogue, cle);
+        let lignes = ligne_de("error-invoice-lines-do-not-fit-pdf");
         assert_eq!(lignes.len(), 1, "{locale} : {lignes:?}");
-        for variable in ["{ $besoin }", "{ $place }"] {
+        for variable in ["{ $ligne }", "{ $extrait }", "{ $besoin }", "{ $place }"] {
             assert!(
                 lignes[0].contains(variable),
                 "{locale} : {variable} absent de {}",
                 lignes[0]
+            );
+        }
+        let rendu = ligne_de("error-invoice-too-many-lines-for-pdf");
+        assert_eq!(rendu.len(), 1, "{locale} : {rendu:?}");
+        assert!(
+            !rendu[0].contains("{ $"),
+            "{locale} : argument dans {}",
+            rendu[0]
+        );
+        for (cle, valeur) in [
+            "invoice-pdf-page",
+            "invoice-pdf-carried-forward",
+            "invoice-pdf-brought-forward",
+        ]
+        .into_iter()
+        .zip(attendus)
+        {
+            assert_eq!(
+                ligne_de(cle),
+                vec![format!("{cle} = {valeur}").as_str()],
+                "{locale} : {cle}"
             );
         }
     }
@@ -6160,4 +6222,138 @@ fn g35_le_mot_exercice_ne_redouble_pas_le_nom() {
     );
     let sites = g35_sites(&g35_sans_lignes_error(&errors), false);
     assert!(sites.is_empty(), "errors.rs : {sites:#?}");
+}
+
+/// **Story 102-2** (#1924) — les six refus « compte non désigné » (arrondi, escompte,
+/// frais bancaires, pertes sur créances) s'adressent à un Comptable, qui n'ouvre pas
+/// *Administration → Facturation* : chaque texte, dans les quatre locales, nomme
+/// l'administrateur, garde le nom de la page et ne dit plus de « choisir » soi-même.
+///
+/// Liste close des six clés ; la forme impérative ancienne est interdite par locale
+/// (une locale qui garde « administrateur » en plus de l'ordre ne passe pas).
+#[test]
+fn les_six_refus_de_compte_non_designe_renvoient_a_l_administrateur() {
+    const CLES: [&str; 6] = [
+        "error-rounding-account-not-configured",
+        "error-rounding-account-not-configured-issuance",
+        "error-write-off-account-not-configured-discount",
+        "error-write-off-account-not-configured-bank-fees",
+        "error-write-off-account-not-configured-bad-debt",
+        "error-write-off-account-not-configured-rounding",
+    ];
+    // (locale, mot de l'administrateur, nom de la page, formes impératives interdites)
+    const LOCALES: [(&str, &str, &str, &[&str]); 4] = [
+        (
+            "fr-CH",
+            "administrateur",
+            "Administration → Facturation",
+            &["choisissez-en"],
+        ),
+        (
+            "de-CH",
+            "Administrator",
+            "Administration → Fakturierung",
+            &["Wählen Sie"],
+        ),
+        (
+            "it-CH",
+            "amministratore",
+            "Amministrazione → Fatturazione",
+            &["sceglierne", "sceglietene"],
+        ),
+        (
+            "en-CH",
+            "administrator",
+            "Administration → Invoicing",
+            &["choose one"],
+        ),
+    ];
+    for (locale, admin, page, interdits) in LOCALES {
+        let cat = catalogue(locale);
+        for cle in CLES {
+            let valeur = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
+            assert!(
+                valeur.contains(admin),
+                "{locale} {cle} : le mot « {admin} » manque : {valeur}"
+            );
+            assert!(
+                valeur.contains(page),
+                "{locale} {cle} : la page « {page} » manque : {valeur}"
+            );
+            for interdit in interdits {
+                assert!(
+                    !valeur.contains(interdit),
+                    "{locale} {cle} : forme impérative « {interdit} » : {valeur}"
+                );
+            }
+        }
+    }
+}
+
+/// **Intégration de `main` (#1924) dans l'epic TVA-4b** — le refus d'arrondi de
+/// l'écriture de décompte (`error-vat-settlement-rounding-account-missing`) suit la même
+/// règle que les six refus ci-dessus : le Comptable choisit le compte dans le dialogue, ou
+/// renvoie à l'administrateur la désignation du compte de différences d'arrondi, qu'il ne
+/// peut pas ouvrir lui-même (*Administration → Facturation*). Les quatre locales et le
+/// repli Rust (identique au français) sont lus ; l'ancienne forme (« désignez … dans les
+/// réglages de facturation ») est interdite.
+#[test]
+fn le_refus_d_arrondi_du_decompte_renvoie_a_l_administrateur() {
+    const CLE: &str = "error-vat-settlement-rounding-account-missing";
+    // (locale, mot de l'administrateur, nom de la page, formes de l'ancien texte interdites)
+    const LOCALES: [(&str, &str, &str, &[&str]); 4] = [
+        (
+            "fr-CH",
+            "administrateur",
+            "Administration → Facturation",
+            &["désignez", "réglages de facturation"],
+        ),
+        (
+            "de-CH",
+            "Administrator",
+            "Administration → Fakturierung",
+            &["bestimmen Sie", "Rechnungseinstellungen"],
+        ),
+        (
+            "it-CH",
+            "amministratore",
+            "Amministrazione → Fatturazione",
+            &["designa il", "impostazioni di fatturazione"],
+        ),
+        (
+            "en-CH",
+            "administrator",
+            "Administration → Invoicing",
+            &["or designate", "invoicing settings"],
+        ),
+    ];
+    for (locale, admin, page, interdits) in LOCALES {
+        let valeur = catalogue(locale)
+            .get(CLE)
+            .unwrap_or_else(|| panic!("{locale} : clé {CLE} absente"))
+            .clone();
+        assert!(
+            valeur.contains(admin),
+            "{locale} : le mot « {admin} » manque : {valeur}"
+        );
+        assert!(
+            valeur.contains(page),
+            "{locale} : la page « {page} » manque : {valeur}"
+        );
+        for interdit in interdits {
+            assert!(
+                !valeur.contains(interdit),
+                "{locale} : forme de l'ancien texte « {interdit} » : {valeur}"
+            );
+        }
+    }
+    // Le repli Rust répète le français mot pour mot.
+    let fr = catalogue("fr-CH")[CLE].clone();
+    let source = lire("crates/kesh-api/src/services/decompte_ecriture.rs");
+    assert!(
+        source.contains(&fr),
+        "repli Rust de decompte_ecriture.rs différent du catalogue fr-CH : {fr}"
+    );
 }

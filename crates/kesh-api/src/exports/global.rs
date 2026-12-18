@@ -60,6 +60,8 @@ use crate::exports::csv_tables::{serialize_vat_registrations_csv, serialize_vat_
 use crate::exports::csv_tables::{
     serialize_vat_return_documents_csv, serialize_vat_return_lines_csv, serialize_vat_returns_csv,
 };
+// Story tva4b-1 — l'historique des comptabilisations annulées.
+use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_csv;
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::Company;
@@ -178,6 +180,9 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     "vat_returns",
     "vat_return_lines",
     "vat_return_documents",
+    // Story tva4b-1 (C-1-15) : l'historique des comptabilisations annulées,
+    // exporté comme les tables de 84-1 (conservation, art. 70 LTVA).
+    "vat_return_settlement_cancellations",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -191,13 +196,14 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 52 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 53 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
 /// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
 /// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
 /// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi ;
 /// Story 84-1 : + `vat_returns`, `vat_return_lines`, `vat_return_documents`,
-/// exportées aussi).
+/// exportées aussi ; Story tva4b-1 : + `vat_return_settlement_cancellations`,
+/// exportée aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -471,6 +477,13 @@ pub async fn build_global_export(
         kesh_db::repositories::vat_returns::list_all_documents_by_company(pool, company_id)
             .await
             .map_err(map_db)?;
+    // Story tva4b-1 — l'historique des comptabilisations annulées.
+    let vat_return_settlement_cancellations_rows =
+        kesh_db::repositories::vat_returns::list_all_settlement_cancellations_by_company(
+            pool, company_id,
+        )
+        .await
+        .map_err(map_db)?;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
     //
@@ -645,6 +658,11 @@ pub async fn build_global_export(
         "vat_return_documents.csv",
         vat_return_documents_rows,
         serialize_vat_return_documents_csv
+    );
+    push_csv!(
+        "vat_return_settlement_cancellations.csv",
+        vat_return_settlement_cancellations_rows,
+        serialize_vat_return_settlement_cancellations_csv
     );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à

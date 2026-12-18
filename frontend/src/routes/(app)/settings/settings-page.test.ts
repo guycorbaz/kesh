@@ -81,6 +81,10 @@ describe('page Paramètres — section Session (Story v0172-session)', () => {
 			version: 0,
 			min: 1,
 			max: 1440,
+			rememberDeviceEnabled: true,
+			rememberDeviceDays: 30,
+			rememberDaysMin: 1,
+			rememberDaysMax: 30,
 		});
 	});
 
@@ -119,6 +123,10 @@ describe("page Paramètres — section E-mail d'essai (Story 66-1b)", () => {
 			version: 0,
 			min: 1,
 			max: 1440,
+			rememberDeviceEnabled: true,
+			rememberDeviceDays: 30,
+			rememberDaysMin: 1,
+			rememberDaysMax: 30,
 		});
 	});
 
@@ -417,6 +425,10 @@ describe('page Paramètres — adresse de la société (Story 33-5)', () => {
 			version: 0,
 			min: 1,
 			max: 1440,
+			rememberDeviceEnabled: true,
+			rememberDeviceDays: 30,
+			rememberDaysMin: 1,
+			rememberDaysMax: 30,
 		});
 	});
 
@@ -567,7 +579,7 @@ describe('page Paramètres — adresse : Annuler', () => {
 		// Revue P3 (P3-B3, E3-3, A3-3) : `resetAllMocks` vide aussi les files `…Once` et les
 		// implémentations posées par un test, que `clearAllMocks` laissait au test suivant.
 		vi.resetAllMocks();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 		const base = reponse(null);
 		fetchCompanyCurrentMock.mockResolvedValue({
 			...base,
@@ -624,7 +636,7 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 		// Revue P3 (P3-B3, E3-3, A3-3) : `resetAllMocks` vide aussi les files `…Once` et les
 		// implémentations posées par un test, que `clearAllMocks` laissait au test suivant.
 		vi.resetAllMocks();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 	});
 
@@ -1348,7 +1360,7 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 describe('page Paramètres — Comptabilité multi-devises (Story 37-1)', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 	});
 
 	it('Administrateur : la case est rendue, active, avec le bouton Enregistrer', async () => {
@@ -1377,7 +1389,7 @@ describe('page Paramètres — Comptabilité multi-devises (Story 37-1)', () => 
 describe('page Paramètres — carte Cours de change (Story 37-2)', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 	});
 
 	it('multi-devises : la carte mène à /settings/exchange-rates', async () => {
@@ -1434,7 +1446,7 @@ describe('page Paramètres — nom de la société (Story v0190-nom-societe)', (
 
 	beforeEach(() => {
 		vi.resetAllMocks();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 	});
 
 	afterEach(() => {
@@ -1709,7 +1721,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 		vi.resetAllMocks();
 		nav.before.length = 0;
 		resetUnsavedChangesForTests();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 	});
 
 	afterEach(() => {
@@ -2093,7 +2105,7 @@ describe('page Paramètres — un texte trop long n’est plus coupé (Story 48-
 
 	beforeEach(() => {
 		vi.resetAllMocks();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 		fetchCompanyCurrentMock.mockResolvedValue(societe());
 	});
@@ -2220,7 +2232,7 @@ describe('page Paramètres — l’e-mail de la société ne coupe pas un texte 
 
 	beforeEach(() => {
 		vi.resetAllMocks();
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 		fetchCompanyCurrentMock.mockResolvedValue(societe());
 	});
@@ -2310,7 +2322,7 @@ describe('page Paramètres — la garde des huit hôtes (Story 56-4, AC-9 ; l’
 		nav.before.length = 0;
 		resetUnsavedChangesForTests();
 		fetchCompanyCurrentMock.mockResolvedValue(societe());
-		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
 		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 	});
 

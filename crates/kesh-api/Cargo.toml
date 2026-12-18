@@ -1,6 +1,6 @@
 [package]
 name = "kesh-api"
-version = "0.26.0"
+version = "0.27.0"
 edition.workspace = true
 license.workspace = true
 
@@ -164,6 +164,10 @@ printpdf = "0.7"
 # preuve avant / après du PDF par la base et le HTTP. Fonctionnalité de dev-dépendance :
 # elle n'entre pas dans `cargo build --release -p kesh-api` (résolveur 3).
 kesh-qrbill = { path = "../kesh-qrbill", features = ["test-support"] }
+# Story tva4b-4 (revue de code P3, L3) — `PaymentReadOutsideTx::NOT_READ` et `fabrique`, que
+# la production n'emploie jamais (elle lit par `read_payment_outside_tx`). Fonctionnalité de
+# dev-dépendance : hors de `cargo build --release -p kesh-api` (résolveur 3).
+kesh-db = { path = "../kesh-db", features = ["test-support"] }
 # Story 83-1a (AC-6, C-1a-9) — le générateur des propriétés du formulaire de TVA
 # (`kesh_core::accounting::vat_form_generateur`), que les tests du XML (83-5b) réemploient.
 # Fonctionnalité de dev-dépendance : hors de `cargo build --release -p kesh-api`

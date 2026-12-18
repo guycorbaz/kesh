@@ -12,6 +12,10 @@
  * `''` lui aussi, mais n'est pas une demande de retrait.
  */
 
+/** Bornes des champs de date : la plage que le serveur accepte (an 1000 à 9999). */
+export const DATE_MIN = '1000-01-01';
+export const DATE_MAX = '9999-12-31';
+
 /**
  * Vrai si `s` est une date réelle `AAAA-MM-JJ` d'une année entre 1000 et 9999 — la plage
  * que le serveur accepte (`kesh_core::dates`).
@@ -19,7 +23,7 @@
 export function estDateStockable(s: string | null | undefined): s is string {
 	if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
 	const [y, m, d] = s.split('-').map(Number);
-	if (y < 1000) return false;
+	if (y < Number(DATE_MIN.slice(0, 4)) || y > Number(DATE_MAX.slice(0, 4))) return false;
 	const dt = new Date(Date.UTC(y, m - 1, d));
 	return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }

@@ -533,6 +533,16 @@ async fn statut_du_decompte(pool: MySqlPool) {
     let (b2, _) = brouillon(&a, 2).await;
     let (s, b) = poster(&a, b2, "portal_pdf", "a.pdf", PDF).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_NOT_FILED"), "{b}");
+    // Le message de la pièce ne parle pas de comptabilisation (revue P2, L4) et
+    // nomme la pièce : il n'est pas celui du paiement (revue d'intégration de
+    // tva4b-3, L3).
+    let message = b["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("brouillon")
+            && message.contains("pièce")
+            && !message.contains("comptabilise"),
+        "{b}"
+    );
     assert_eq!(
         b["error"]["details"],
         json!({ "vatReturnId": b2, "status": "draft" })
@@ -953,6 +963,7 @@ async fn la_transaction_d_une_piece_tient_la_sentinelle(pool: MySqlPool) {
         exp: 0,
         api_key_id: None,
         idle_exp: None,
+        remember: false,
     };
     let meta = kesh_api::document_storage::store_document(
         a.docs.path(),

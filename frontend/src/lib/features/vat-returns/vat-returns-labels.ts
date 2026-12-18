@@ -16,6 +16,9 @@ import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { vatFormBoxLabel } from '$lib/features/vat-form/vat-form-labels';
 import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
 import { isNonZeroDelta } from './vat-returns-correction';
+// Story tva4b-6 — import circulaire assumé (`vat-annual.ts` lit ce module) : seules des fonctions
+// s'y croisent, appelées après le chargement des deux modules.
+import { vatAnnualPeriodLabel } from './vat-annual';
 import type { VatReturnNotice } from './vat-returns.types';
 
 /**
@@ -236,10 +239,146 @@ export function vatReturnPayablePhrase(payableRounded: string): string {
 	const brut = payableRounded.trim();
 	// Story 84-4b, revue de code P2 (L-7) : « négatif non nul » par la règle commune de l'écart.
 	const negatif = brut.startsWith('-') && isNonZeroDelta(brut);
-	const amount = formatReportAmount(brut.replace(/^-/, ''));
+	const amount = formatReportAmount(unsignedAmountString(brut));
 	return negatif
 		? i18nMsg('vat-returns-amount-receivable', '{ $amount } à recevoir de l’AFC', { amount })
 		: i18nMsg('vat-returns-amount-payable', '{ $amount } à payer à l’AFC', { amount });
+}
+
+/**
+ * Story tva4b-5 (AC-11, C-6-16) — une chaîne décimale signée sans son « - » de tête (rognée) : le
+ * montant d'un champ qui ne porte que des montants positifs, le sens étant dit à part. Aucun calcul
+ * (jamais `Number`). Réemployée par tva4b-6.
+ */
+export function unsignedAmountString(value: string): string {
+	return value.trim().replace(/^-/, '');
+}
+
+/**
+ * Revue de code P2 (issue 15) — un montant décimal servi (`338.8500`) montré à deux décimales
+ * (`338.85`) dans un champ de saisie : des zéros de queue au-delà du centime sont retirés, un
+ * montant entier ou à une décimale est complété. Une décimale significative au-delà du centime
+ * n'est jamais coupée (la valeur est rendue telle quelle). Aucun calcul, jamais `Number`.
+ */
+export function amountTwoDecimals(value: string): string {
+	const m = /^(\d+)(?:\.(\d*))?$/.exec(value);
+	if (!m) return value;
+	const dec = m[2] ?? '';
+	if (dec.length > 2 && /[1-9]/.test(dec.slice(2))) return value;
+	return `${m[1]}.${dec.slice(0, 2).padEnd(2, '0')}`;
+}
+
+/**
+ * Story tva4b-5 (AC-10, C-5-11) — le libellé du statut de paiement servi (`paymentStatus`) :
+ * `paid` se dit « Reçu » pour un remboursement (`refund`). `switch` littéral, sans clé composée ;
+ * une valeur inconnue s'affiche brute, avec un `console.warn`.
+ */
+export function vatReturnPaymentStatusLabel(status: string, refund: boolean): string {
+	switch (status) {
+		case 'open':
+			return i18nMsg('vat-returns-payment-status-open', 'Ouvert');
+		case 'paid':
+			return refund
+				? i18nMsg('vat-returns-payment-status-received', 'Reçu')
+				: i18nMsg('vat-returns-payment-status-paid', 'Payé');
+		case 'overdue':
+			return i18nMsg('vat-returns-payment-status-overdue', 'En retard');
+		case 'nothing_due':
+			return i18nMsg('vat-returns-payment-status-nothing-due', 'Rien à payer');
+		default:
+			console.warn('[vatReturnPaymentStatusLabel] statut inconnu :', status);
+			return status;
+	}
+}
+
+/**
+ * Story tva4b-5 (AC-8) — une référence RF groupée par quatre caractères, pour l'affichage seul (la
+ * valeur entière reste celle du serveur). Fonction pure.
+ */
+export function formatRfReference(rf: string): string {
+	return (rf.match(/.{1,4}/g) ?? []).join(' ');
+}
+
+/**
+ * Story tva4b-5 (C-5-14) — la phrase d'un avertissement, d'un blocage ou d'une notice servis par
+ * tva4b-1 et tva4b-3 : le `message` traduit par le serveur s'il est non vide, sinon la phrase de
+ * `vatReturnNoticeLabel` (générique pour un code qu'elle ne connaît pas, avec son `console.warn`).
+ */
+export function vatReturnServedNoticeLabel(notice: VatReturnNotice): string {
+	const m = notice.message?.trim() ?? '';
+	return m !== '' ? m : vatReturnNoticeLabel(notice);
+}
+
+/**
+ * Story tva4b-5 (AC-5) — la raison pour laquelle la comptabilisation ne s'annule pas
+ * (`settled.cancelBlockedBy`) ; une valeur inconnue s'affiche brute, avec un `console.warn`.
+ */
+export function vatSettlementCancelBlockedLabel(code: string): string {
+	switch (code) {
+		case 'VAT_SETTLEMENT_PAID':
+			return i18nMsg(
+				'vat-returns-settlement-cancel-blocked-paid',
+				'Le paiement est rapproché : annulez d’abord le rapprochement, depuis le détail de l’import bancaire.',
+			);
+		case 'VAT_SETTLEMENT_LATER_VERSION_SETTLED':
+			return i18nMsg(
+				'vat-returns-settlement-cancel-blocked-later',
+				'Une version plus récente est comptabilisée : annulez d’abord la sienne.',
+			);
+		default:
+			console.warn('[vatSettlementCancelBlockedLabel] raison inconnue :', code);
+			return code;
+	}
+}
+
+/**
+ * Story tva4b-6 (AC-14, C-6-2) — **la** référence d'un décompte, telle que le serveur la sert sous
+ * trois formes : `settledVatReturn` (concordance, tva4b-2) et `vatSettlement` (détail d'une
+ * écriture) complètes ; `vatLiability.vatReturn` (rapprochement, tva4b-4) sans `vatReturnId` ni
+ * bornes — l'identifiant y est `target.id`. `revision` est le numéro de version du décompte de la
+ * période (jamais la colonne `version` du verrou optimiste).
+ */
+export interface VatReturnRef {
+	year: number;
+	period: number;
+	/** `monthly` | `quarterly` | `half_yearly` | `yearly` ; une valeur inconnue prend le repli du helper. */
+	periodicity: string;
+	/** `initial` | `correction` | `annual`. */
+	kind: string;
+	revision?: number;
+	periodStart?: string;
+	periodEnd?: string;
+	vatReturnId?: number;
+}
+
+/**
+ * Story tva4b-6 (AC-14) — le libellé d'une référence de décompte : la période
+ * (`vatAnnualPeriodLabel`) pour un décompte initial ; suivie du genre et de la version pour un
+ * rectificatif (« Trimestre 2 de 2026 — Décompte rectificatif, version 2 ») ; « Concordance annuelle
+ * 2026 » pour une concordance. Seul gabarit de période des écrans de tva4b-6.
+ */
+export function vatReturnRefLabel(ref: VatReturnRef): string {
+	if (ref.kind === 'annual') {
+		return i18nMsg('vat-returns-annual-title', 'Concordance annuelle { $year }', { year: ref.year });
+	}
+	const period = vatAnnualPeriodLabel(ref.periodicity, ref.period, ref.year);
+	if (ref.kind !== 'correction') return period;
+	const kind = vatReturnKindLabel(ref.kind);
+	return ref.revision !== undefined
+		? i18nMsg('vat-returns-ref-correction', '{ $period } — { $kind }, version { $revision }', {
+				period,
+				kind,
+				revision: ref.revision,
+			})
+		: i18nMsg('vat-returns-ref-correction-no-revision', '{ $period } — { $kind }', { period, kind });
+}
+
+/**
+ * Story tva4b-6 (AC-14, C-6-4) — l'adresse d'un décompte à l'écran *Décompte TVA*
+ * (`/vat?returnId=…`), écrite par l'écrivain canonique de l'adresse de l'écran.
+ */
+export function vatReturnHref(id: number): string {
+	return `/vat?${buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: id })}`;
 }
 
 /** Longueur de l'abréviation d'une empreinte. */

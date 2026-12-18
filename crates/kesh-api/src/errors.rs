@@ -500,25 +500,36 @@ pub enum AppError {
     #[error("Facture non prête pour PDF : {0}")]
     InvoiceNotPdfReady(String),
 
-    /// Trop de lignes pour tenir sur un PDF A4 mono-page. La limite réelle est
-    /// **géométrique** (garde de `kesh-qrbill::pdf`) : elle dépend du nombre de
-    /// taux du récap TVA (#151) et du type de document (une facture s'arrête au
-    /// séparateur QR, un avoir dispose de la pleine page). `MAX_LINES_PER_PDF`
-    /// reste un pré-filtre grossier pour les factures. Le `usize` = nb de lignes.
-    #[error("Facture trop de lignes pour PDF : {0}")]
-    InvoiceTooManyLinesForPdf(usize),
-
-    /// Story 49-4a (#1364, D3) — refus **à la validation** d'un brouillon dont les lignes ne
-    /// tiendraient pas sur la page de son PDF (`400 INVOICE_LINES_DO_NOT_FIT_PDF`), quand il
-    /// se corrige encore. Distinct d'[`AppError::InvoiceTooManyLinesForPdf`], le refus **au
-    /// rendu**, dont la phrase compte les lignes de la pièce : celui-ci dit les lignes
-    /// demandées (`besoin`) et offertes (`place`) — imprimées pour le contrôle géométrique,
-    /// de la pièce pour le pré-filtre `MAX_LINES_PER_PDF`.
-    #[error("Lignes hors de la page du PDF : {besoin} demandées, {place} offertes")]
-    InvoiceLinesDoNotFitPdf {
-        /// Lignes demandées.
+    /// fix-1374 (#1374, D9 à D11) — refus **au rendu** (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`)
+    /// du seul cas que la pagination ne sait pas traiter : une ligne plus haute qu'une page
+    /// entière (un commentaire fait surtout de lignes vides, ou une désignation). Une ligne ne se coupe jamais
+    /// entre deux pages. La phrase est **neutre** (ni numéro, ni extrait, ni mention facture
+    /// ou avoir : elle sert la facture, le rappel et l'avoir) ; `details { line, rowsNeeded,
+    /// rowsAvailable }` porte le diagnostic.
+    #[error("Ligne {ligne} plus haute qu'une page du PDF : {besoin} lignes, {place} offertes")]
+    InvoiceTooManyLinesForPdf {
+        /// Rang de la ligne dans la pièce, 1 = la première.
+        ligne: usize,
+        /// Lignes imprimées qu'elle demande.
         besoin: usize,
-        /// Lignes offertes.
+        /// Lignes imprimées qu'offre une page de suite.
+        place: usize,
+    },
+
+    /// Story 49-4a (#1364, D3), réduite par fix-1374 (D10, D11) — refus **à la validation**
+    /// d'un brouillon dont une ligne est plus haute qu'une page de son PDF (`400
+    /// INVOICE_LINES_DO_NOT_FIT_PDF`), quand il se corrige encore. La phrase nomme la ligne
+    /// (`ligne`) et le début de son texte (`extrait`), que l'éditeur ne numérote pas ;
+    /// `details { line, rowsNeeded, rowsAvailable }` comme au rendu.
+    #[error("Ligne {ligne} hors de la page du PDF : {besoin} lignes demandées, {place} offertes")]
+    InvoiceLinesDoNotFitPdf {
+        /// Rang de la ligne dans la pièce, 1 = la première.
+        ligne: usize,
+        /// Début du texte de la ligne (première ligne non vide, 30 caractères au plus).
+        extrait: String,
+        /// Lignes imprimées qu'elle demande.
+        besoin: usize,
+        /// Lignes imprimées qu'offre une page de suite.
         place: usize,
     },
 
@@ -755,6 +766,15 @@ pub enum AppError {
     /// Story 21-5a — niveau de rappel demandé absent de la configuration. 422.
     #[error("Niveau de rappel inexistant")]
     DunningLevelNotFound,
+    /// fix-2071 (#2071) — suppression d'un niveau de rappel dont dépendent des modèles
+    /// d'e-mail propres à ce niveau ou à un suivant, ou des factures impayées déjà
+    /// rappelées à ce niveau ou à un suivant (le dernier niveau excepté). 409
+    /// `DUNNING_LEVEL_IN_USE`, `details: { templateCount, invoiceCount }`.
+    #[error("Niveau de rappel en usage")]
+    DunningLevelInUse {
+        template_count: i64,
+        invoice_count: i64,
+    },
     /// Story 21-5a — date d'envoi d'un rappel manuel dans le futur. 422.
     #[error("Date de rappel dans le futur")]
     ReminderDateInFuture,
@@ -1175,12 +1195,47 @@ pub enum AppError {
     VatReturnImmutable { status: &'static str },
 
     /// Story 84-6a (AC-4, C-6a-3) — une pièce ne se joint pas à un brouillon :
-    /// `409 VAT_RETURN_NOT_FILED`, `details: { vatReturnId, status }`.
+    /// `409 VAT_RETURN_NOT_FILED`, `details: { vatReturnId, status }`. Story
+    /// tva4b-1 la réemploie, élargie : un décompte `draft`, `reopened` ou
+    /// `superseded` jamais comptabilisé ne se comptabilise pas (`status` porte
+    /// la valeur réelle). Story tva4b-3 la réemploie pour le paiement d'un
+    /// brouillon. Le code reste le même ; le message dépend de la route
+    /// ([`RouteNonDepose`] : la pièce, la comptabilisation, le paiement) et,
+    /// pour la comptabilisation, du `status` (Story tva4b-7 : brouillon,
+    /// rouvert, remplacé).
     #[error("Décompte de TVA non déposé : {vat_return_id}")]
     VatReturnNotFiled {
         vat_return_id: i64,
         status: &'static str,
+        route: RouteNonDepose,
     },
+
+    /// Story tva4b-1 (AC-11 à AC-13) — un refus de la comptabilisation d'un
+    /// décompte ou de son annulation : statut, code, message et `details` tirés
+    /// de [`crate::services::decompte_ecriture::RefusComptabilisation`] (une
+    /// table).
+    #[error("Comptabilisation du décompte refusée : {}", .0.code())]
+    VatSettlementRefused(Box<crate::services::decompte_ecriture::RefusComptabilisation>),
+
+    /// Story tva4b-3 (AC-5, AC-19) — la référence RF du `PUT …/payment` n'est
+    /// pas une référence ISO 11649 : `400 VAT_RF_REFERENCE_INVALID`, `details:
+    /// { reason }` (`format`, `length`, `check_digits`, `checksum`).
+    #[error("Référence RF refusée : {reason}")]
+    VatRfReferenceInvalid { reason: &'static str },
+
+    /// Story tva4b-3 (AC-5, AC-19 ; Q-0-2) — le paiement du décompte est
+    /// rapproché : sa référence et son montant ne se changent plus : `409
+    /// VAT_RETURN_PAID`, `details: { paymentEntryId }`.
+    #[error("Décompte de TVA payé : {payment_entry_id}")]
+    VatReturnPaid { payment_entry_id: i64 },
+
+    /// Story tva4b-3 (revue de code P2, L9) — un rectificatif dont la version
+    /// remplacée manque (un invariant rompu) n'a pas de montant de comparaison :
+    /// la proposition et le `PUT …/payment` le refusent, `409
+    /// VAT_RETURN_SUPERSEDED_MISSING`, `details: { vatReturnId }` — au lieu d'un
+    /// `500`. Le détail, lui, se rend (paiement `null`).
+    #[error("Version remplacée introuvable : {vat_return_id}")]
+    VatReturnSupersededMissing { vat_return_id: i64 },
 
     /// Story 84-6a (AC-2) — pièce au-delà de `VAT_DOCUMENT_MAX_BYTES`, vue par
     /// la couche `DefaultBodyLimit` ou par le handler : `413
@@ -2284,6 +2339,56 @@ pub(crate) fn vat_line_db_refusal(
     Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details))
 }
 
+/// La route qui refuse un décompte non déposé
+/// ([`AppError::VatReturnNotFiled`]) : une liste fermée, qui choisit le
+/// message ; le code (`VAT_RETURN_NOT_FILED`), le statut et les `details` ne
+/// changent pas (intégration de tva4b-3, C-0-20 de l'epic TVA-4b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteNonDepose {
+    /// `POST /vat-returns/{id}/documents` : une pièce ne se joint pas à un
+    /// brouillon (Story 84-6a).
+    Piece,
+    /// `GET`, `POST /vat-returns/{id}/settlement` : seul un décompte déposé se
+    /// comptabilise (Story tva4b-1).
+    Comptabilisation,
+    /// `PUT /vat-returns/{id}/payment`, `GET …/payment/proposal` : la
+    /// référence de paiement et le montant d'un brouillon ne se posent pas
+    /// (Story tva4b-3).
+    Paiement,
+}
+
+impl RouteNonDepose {
+    /// La clé i18n du message et son repli (identique au français). La
+    /// comptabilisation suit aussi le `status` refusé (Story tva4b-7, solde) :
+    /// une version rouverte ou remplacée **a été** déposée, le message ne dit
+    /// donc pas « n’est pas déposé » ; code et `details` ne changent pas.
+    fn message(self, status: &str) -> (&'static str, &'static str) {
+        use kesh_core::accounting::vat_returns::VatReturnStatus;
+        match self {
+            Self::Piece => (
+                "error-vat-return-not-filed",
+                "Ce décompte est un brouillon : une pièce ne se joint qu’à un décompte déposé.",
+            ),
+            Self::Comptabilisation if status == VatReturnStatus::Reopened.as_str() => (
+                "error-vat-return-not-filed-settlement-reopened",
+                "Ce décompte est rouvert : il ne se comptabilise pas ; préparez puis déposez son rectificatif, c’est lui qui se comptabilise.",
+            ),
+            Self::Comptabilisation if status == VatReturnStatus::Superseded.as_str() => (
+                "error-vat-return-not-filed-settlement-superseded",
+                "Ce décompte est remplacé par un rectificatif : c’est le rectificatif déposé qui se comptabilise.",
+            ),
+            Self::Comptabilisation => (
+                "error-vat-return-not-filed-settlement",
+                "Ce décompte n’est pas déposé : seul un décompte déposé se comptabilise.",
+            ),
+            Self::Paiement => (
+                "error-vat-return-not-filed-payment",
+                "Ce décompte est un brouillon : sa référence de paiement et son montant se posent une fois déposé.",
+            ),
+        }
+    }
+}
+
 /// Story 82-1a (AC-4) — un refus de l'assistant de TVA, avant sa mise en forme
 /// par [`vat_assistant_refusal`].
 #[derive(Debug, Clone)]
@@ -2473,6 +2578,14 @@ pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
         DbError::VatLineRefused(_) => vat_line_db_refusal(e).map(|r| r.3),
         DbError::VatRecodingRefused(_) => vat_recoding_db_refusal(e).map(|r| r.3),
         DbError::VatReturnFrozen { .. } | DbError::VatPeriodFiled { .. } => vat_freeze_details(e),
+        // Story tva4b-1 (revue de code P1, H1) — l'écriture de décompte : les
+        // `details` du 409 unitaire (`documentId` = le décompte de TVA).
+        DbError::EntryNotModifiable(
+            guard @ ModificationGuard::Owned {
+                blocker: ReversalBlocker::OwnedByVatReturn,
+                ..
+            },
+        ) => Some(document_refusal_details(guard.document_id(), guard.label())),
         // Epic 84, décision du mainteneur — le code TVA figé sous verrou de période :
         // les `details` de la réponse unitaire `PERIOD_LOCKED`.
         DbError::PeriodLocked {
@@ -3499,6 +3612,11 @@ fn reversal_blocker_message(blocker: ReversalBlocker) -> (&'static str, &'static
             "journal-entries-reverse-blocked-bank-match",
             "Cette écriture est rapprochée d'une transaction bancaire : annulez le rapprochement depuis le détail de l'import bancaire.",
         ),
+        // Story tva4b-1 (AC-19).
+        ReversalBlocker::OwnedByVatReturn => (
+            "journal-entries-reverse-blocked-vat-return",
+            "Cette écriture est l'écriture de décompte d'un décompte de TVA : annulez la comptabilisation depuis le décompte, qui indique si c'est possible.",
+        ),
         // ⚠️ **Aucun chemin ne construit ce cas aujourd'hui** :
         // l'écriture l'exclut délibérément pour atteindre
         // `ReversalAccountsArchived`, un 400 qui NOMME tous les
@@ -3527,11 +3645,21 @@ fn entry_document_refusal_response(
     document_id: Option<i64>,
     document_label: Option<String>,
 ) -> Response {
-    let details = serde_json::json!({
+    let details = document_refusal_details(document_id, document_label.clone());
+    refusal_409(code, fallback_key, fallback, document_label, details)
+}
+
+/// Les `details` d'un refus nommant une pièce : `documentId`, `documentNumber`
+/// — source unique du 409 unitaire et de l'élément refusé d'un lot
+/// ([`details_d_element`]).
+fn document_refusal_details(
+    document_id: Option<i64>,
+    document_label: Option<String>,
+) -> serde_json::Value {
+    serde_json::json!({
         "documentId": document_id,
         "documentNumber": document_label,
-    });
-    refusal_409(code, fallback_key, fallback, document_label, details)
+    })
 }
 
 /// Le **409** commun : message traduit, suffixé de l'étiquette entre
@@ -3885,28 +4013,42 @@ fn opening_complement_refusal_response(
 /// l'installation, destinée à l'utilisateur. Seule source de cette phrase : la
 /// réponse `400 INVOICE_TOO_MANY_LINES_FOR_PDF` et le `details.message` du lot de
 /// rappels (Story 35-2b, #955, C-e350-46) l'appellent tous deux.
-pub(crate) fn message_trop_de_lignes_pdf(n: usize) -> String {
-    // #151 code-review : le cap n'est plus un nombre fixe (il dépend du
-    // récap TVA et du type de document), donc message sans « max ».
-    let fallback = format!(
-        "La facture contient {n} lignes — le PDF A4 mono-page ne peut pas toutes les afficher avec le récapitulatif TVA. Réduisez le nombre de lignes ou scindez la facture."
-    );
-    let mut args = FluentArgs::new();
-    args.set("count", n as i64);
-    t_args("error-invoice-too-many-lines-for-pdf", &fallback, &args)
+///
+/// fix-1374 (D11, décision de Guy du 2026-12-12) : une phrase **neutre, sans argument** —
+/// elle sert la facture, le rappel et l'avoir, au regel comme à l'envoi ; ni numéro de
+/// ligne, ni extrait, ni mention du document. Le diagnostic est dans `details`.
+pub(crate) fn message_trop_de_lignes_pdf() -> String {
+    t(
+        "error-invoice-too-many-lines-for-pdf",
+        "Une ligne de ce document est trop longue pour tenir sur une page ; le PDF ne peut pas être produit.",
+    )
 }
 
-/// La phrase du refus [`AppError::InvoiceLinesDoNotFitPdf`] (Story 49-4a, D3), dans la langue
-/// de l'installation : ce qui est possible sur un brouillon. Elle ne dit pas « raccourcissez
-/// des désignations » : une désignation s'imprime sur une ligne, la raccourcir ne libère rien.
-pub(crate) fn message_lignes_hors_page(besoin: usize, place: usize) -> String {
+/// La phrase du refus [`AppError::InvoiceLinesDoNotFitPdf`] (Story 49-4a, D3 ; fix-1374, D11),
+/// dans la langue de l'installation : la ligne fautive, par son rang et le début de son texte
+/// (l'éditeur de facture ne numérote pas ses lignes), ses lignes imprimées et celles d'une
+/// page, et ce qui est possible sur un brouillon.
+pub(crate) fn message_lignes_hors_page(
+    ligne: usize,
+    extrait: &str,
+    besoin: usize,
+    place: usize,
+) -> String {
     let fallback = format!(
-        "Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent {besoin} lignes, la page en offre {place}. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon."
+        "La ligne {ligne} de cette facture (« {extrait} ») ne tient pas sur une page de son PDF : elle demande {besoin} lignes imprimées, une page en offre {place}. Raccourcissez-la, ou répartissez son texte sur plusieurs lignes de commentaire. La facture reste un brouillon."
     );
     let mut args = FluentArgs::new();
+    args.set("ligne", ligne as i64);
+    args.set("extrait", extrait.to_string());
     args.set("besoin", besoin as i64);
     args.set("place", place as i64);
     t_args("error-invoice-lines-do-not-fit-pdf", &fallback, &args)
+}
+
+/// Les `details` des deux refus de la ligne plus haute qu'une page (fix-1374, D11) : clés en
+/// anglais, en camelCase, comme le reste des `details` de l'API.
+fn details_ligne_hors_page(ligne: usize, besoin: usize, place: usize) -> serde_json::Value {
+    serde_json::json!({ "line": ligne, "rowsNeeded": besoin, "rowsAvailable": place })
 }
 
 /// La phrase du refus [`AppError::InvoicePdfHeaderOverflow`] — même rôle que
@@ -4272,6 +4414,31 @@ impl IntoResponse for AppError {
                     "Le niveau de rappel demandé n'existe pas dans la configuration.",
                 ),
             ),
+            AppError::DunningLevelInUse {
+                template_count,
+                invoice_count,
+            } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "DUNNING_LEVEL_IN_USE",
+                        "message": t(
+                            "error-dunning-level-in-use",
+                            "Ce niveau de rappel ne peut pas être supprimé : un modèle d'e-mail \
+                             propre à ce niveau ou à un niveau suivant, ou une facture impayée \
+                             déjà rappelée à ce niveau ou à un niveau suivant (le dernier niveau \
+                             excepté), en dépend. Supprimer un niveau décale les suivants ; les \
+                             modèles et les rappels déjà envoyés ne suivraient pas. Rétablissez \
+                             d'abord le modèle par défaut de ce niveau et des suivants, ou \
+                             attendez que ces factures soient réglées.",
+                        ),
+                        "details": {
+                            "templateCount": template_count,
+                            "invoiceCount": invoice_count,
+                        },
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
             AppError::ReminderDateInFuture => build_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "REMINDER_DATE_IN_FUTURE",
@@ -4523,15 +4690,26 @@ impl IntoResponse for AppError {
                     "Le fichier du PDF émis a été altéré : son empreinte ne correspond plus. Restaurez-le depuis la sauvegarde, ou écartez-le du répertoire des documents avant de refiger.",
                 ),
             ),
-            AppError::InvoiceTooManyLinesForPdf(n) => build_response(
+            AppError::InvoiceTooManyLinesForPdf {
+                ligne,
+                besoin,
+                place,
+            } => coded_response(
                 StatusCode::BAD_REQUEST,
                 "INVOICE_TOO_MANY_LINES_FOR_PDF",
-                &message_trop_de_lignes_pdf(n),
+                message_trop_de_lignes_pdf(),
+                details_ligne_hors_page(ligne, besoin, place),
             ),
-            AppError::InvoiceLinesDoNotFitPdf { besoin, place } => build_response(
+            AppError::InvoiceLinesDoNotFitPdf {
+                ligne,
+                extrait,
+                besoin,
+                place,
+            } => coded_response(
                 StatusCode::BAD_REQUEST,
                 "INVOICE_LINES_DO_NOT_FIT_PDF",
-                &message_lignes_hors_page(besoin, place),
+                message_lignes_hors_page(ligne, &extrait, besoin, place),
+                details_ligne_hors_page(ligne, besoin, place),
             ),
             AppError::InvoicePdfHeaderOverflow => build_response(
                 StatusCode::BAD_REQUEST,
@@ -5485,14 +5663,67 @@ impl IntoResponse for AppError {
             AppError::VatReturnNotFiled {
                 vat_return_id,
                 status,
+                route,
             } => coded_response(
                 StatusCode::CONFLICT,
                 "VAT_RETURN_NOT_FILED",
-                t(
-                    "error-vat-return-not-filed",
-                    "Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.",
-                ),
+                {
+                    let (cle, repli) = route.message(status);
+                    t(cle, repli)
+                },
                 serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
+            ),
+            // ----- Story tva4b-1 — l'écriture de décompte -----
+            AppError::VatSettlementRefused(r) => coded_response(
+                StatusCode::from_u16(r.status()).unwrap_or(StatusCode::CONFLICT),
+                r.code(),
+                r.message(),
+                r.details(),
+            ),
+            // ----- Story tva4b-3 — la référence RF et le montant à payer -----
+            AppError::VatRfReferenceInvalid { reason } => {
+                let message = match reason {
+                    "format" => t(
+                        "error-vat-rf-reference-invalid-format",
+                        "La référence RF doit commencer par RF, suivi de deux chiffres de contrôle, puis de lettres ou de chiffres seulement.",
+                    ),
+                    "length" => t(
+                        "error-vat-rf-reference-invalid-length",
+                        "La référence RF compte de 5 à 25 caractères, blancs non comptés.",
+                    ),
+                    "check_digits" => t(
+                        "error-vat-rf-reference-invalid-check-digits",
+                        "Les chiffres de contrôle d’une référence RF valent de 02 à 98 : vérifiez la référence recopiée.",
+                    ),
+                    _ => t(
+                        "error-vat-rf-reference-invalid-checksum",
+                        "La référence RF ne passe pas son contrôle (ISO 11649) : vérifiez-la dans la partie paiement du PDF du portail.",
+                    ),
+                };
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_RF_REFERENCE_INVALID",
+                    message,
+                    serde_json::json!({ "reason": reason }),
+                )
+            }
+            AppError::VatReturnPaid { payment_entry_id } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_PAID",
+                t(
+                    "error-vat-return-paid",
+                    "Le paiement de ce décompte est rapproché : sa référence et son montant ne se changent plus. Annulez d’abord le rapprochement du paiement.",
+                ),
+                serde_json::json!({ "paymentEntryId": payment_entry_id }),
+            ),
+            AppError::VatReturnSupersededMissing { vat_return_id } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_SUPERSEDED_MISSING",
+                t(
+                    "error-vat-return-superseded-missing",
+                    "La version que ce rectificatif remplace est introuvable : Kesh ne peut pas calculer le montant à comparer. Contactez l’administrateur.",
+                ),
+                serde_json::json!({ "vatReturnId": vat_return_id }),
             ),
             AppError::VatDocumentTooLarge { max_bytes } => {
                 // La borne vient de la constante, jamais écrite dans le texte
@@ -6920,6 +7151,34 @@ impl IntoResponse for AppError {
                             "message": t(
                                 "payment-batches-errors-account-has-no-iban",
                                 "Ce compte n'a pas d'IBAN : il ne peut pas servir de compte débité d'un lot de paiement.",
+                            ),
+                            "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                // Story 101-1 (#1843) — **409** à la création du lot : le compte
+                // débité n'a pas d'IBAN suisse ou liechtensteinois, ou a un QR-IBAN.
+                DbError::PaymentBatchAccountNotSwiss { bank_account_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ACCOUNT_NOT_SWISS",
+                            "message": t(
+                                "payment-batches-errors-account-not-swiss",
+                                "Ce compte n'a pas d'IBAN suisse ou liechtensteinois : il ne peut pas servir de compte débité d'un lot de paiement.",
+                            ),
+                            "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchAccountIsQrIban { bank_account_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ACCOUNT_IS_QR_IBAN",
+                            "message": t(
+                                "payment-batches-errors-account-is-qr-iban",
+                                "Ce compte a un QR-IBAN : saisissez son IBAN ordinaire pour l'utiliser comme compte débité d'un lot de paiement.",
                             ),
                             "details": { "bankAccountId": bank_account_id }
                         }
@@ -8691,7 +8950,7 @@ impl IntoResponse for AppError {
                             "code": "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT",
                             "message": t(
                                 "error-project-reassignment-grouped-settlement",
-                                "Cette facture est réglée avec d'autres par un même virement : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement groupé.",
+                                "Cette facture est réglée par un règlement groupé : son compte analytique ne se change pas. Annulez d’abord le rapprochement de ce règlement.",
                             ),
                             "details": {
                                 "invoiceId": invoice_id,
@@ -8826,11 +9085,11 @@ impl IntoResponse for AppError {
                     let (key, fallback) = match context {
                         kesh_db::errors::RoundingContext::Payment => (
                             "error-rounding-account-not-configured",
-                            "Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                         kesh_db::errors::RoundingContext::Issuance => (
                             "error-rounding-account-not-configured-issuance",
-                            "Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                     };
                     build_response(
@@ -8845,19 +9104,19 @@ impl IntoResponse for AppError {
                     let (key, fallback) = match nature {
                         "discount" => (
                             "error-write-off-account-not-configured-discount",
-                            "Aucun compte d'escompte utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte d'escompte utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         "bank_fees" => (
                             "error-write-off-account-not-configured-bank-fees",
-                            "Aucun compte de frais bancaires utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte de frais bancaires utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         "bad_debt" => (
                             "error-write-off-account-not-configured-bad-debt",
-                            "Aucun compte de pertes sur créances utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.",
+                            "Aucun compte de pertes sur créances utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation, section Solde du reste.",
                         ),
                         _ => (
                             "error-write-off-account-not-configured-rounding",
-                            "Aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.",
+                            "Aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                     };
                     build_response(
@@ -9692,6 +9951,133 @@ mod tests {
         let bytes = body.collect().await.expect("body collect").to_bytes();
         let json: serde_json::Value = serde_json::from_slice(&bytes).expect("body should be JSON");
         (parts.status, json)
+    }
+
+    /// Story tva4b-3 (T18) — les deux refus du `PUT …/payment` : statut, code,
+    /// `details`, et un message propre à chaque raison de la référence RF.
+    #[tokio::test]
+    async fn refus_du_paiement_rendent_statut_code_et_details() {
+        let mut messages = std::collections::BTreeSet::new();
+        for raison in ["format", "length", "check_digits", "checksum"] {
+            let (s, b) =
+                response_body(AppError::VatRfReferenceInvalid { reason: raison }.into_response())
+                    .await;
+            assert_eq!(s, StatusCode::BAD_REQUEST);
+            assert_eq!(b["error"]["code"], "VAT_RF_REFERENCE_INVALID");
+            assert_eq!(
+                b["error"]["details"],
+                serde_json::json!({ "reason": raison })
+            );
+            messages.insert(b["error"]["message"].as_str().unwrap().to_string());
+        }
+        assert_eq!(messages.len(), 4, "un message par raison : {messages:?}");
+        let (s, b) = response_body(
+            AppError::VatReturnPaid {
+                payment_entry_id: 42,
+            }
+            .into_response(),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CONFLICT);
+        assert_eq!(b["error"]["code"], "VAT_RETURN_PAID");
+        assert_eq!(
+            b["error"]["details"],
+            serde_json::json!({ "paymentEntryId": 42 })
+        );
+        let (s, b) = response_body(
+            AppError::VatReturnSupersededMissing { vat_return_id: 7 }.into_response(),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CONFLICT);
+        assert_eq!(b["error"]["code"], "VAT_RETURN_SUPERSEDED_MISSING");
+        assert_eq!(
+            b["error"]["details"],
+            serde_json::json!({ "vatReturnId": 7 })
+        );
+    }
+
+    /// Intégration de tva4b-3 (C-0-20 de l'epic TVA-4b) — `VAT_RETURN_NOT_FILED` : même code,
+    /// même statut, mêmes `details` sur les trois routes, un message par route.
+    #[tokio::test]
+    async fn non_depose_un_message_par_route() {
+        let mut messages = std::collections::BTreeSet::new();
+        for route in [
+            RouteNonDepose::Piece,
+            RouteNonDepose::Comptabilisation,
+            RouteNonDepose::Paiement,
+        ] {
+            let (s, b) = response_body(
+                AppError::VatReturnNotFiled {
+                    vat_return_id: 7,
+                    status: "draft",
+                    route,
+                }
+                .into_response(),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CONFLICT);
+            assert_eq!(b["error"]["code"], "VAT_RETURN_NOT_FILED");
+            assert_eq!(
+                b["error"]["details"],
+                serde_json::json!({ "vatReturnId": 7, "status": "draft" })
+            );
+            let message = b["error"]["message"].as_str().unwrap().to_string();
+            if route == RouteNonDepose::Paiement {
+                assert!(
+                    message.contains("paiement")
+                        && !message.contains("pièce")
+                        && !message.contains("comptabilise"),
+                    "{message}"
+                );
+            }
+            messages.insert(message);
+        }
+        assert_eq!(messages.len(), 3, "un message par route : {messages:?}");
+    }
+
+    /// Story tva4b-7 (solde, entrée 13 du relevé de la dette) — comptabiliser une version
+    /// rouverte ou remplacée, qui **a été** déposée, ne dit pas « n’est pas déposé » : le
+    /// message suit le statut ; code, statut HTTP et `details` inchangés.
+    #[tokio::test]
+    async fn non_depose_comptabilisation_dit_le_statut() {
+        use kesh_core::accounting::vat_returns::VatReturnStatus as S;
+        let cas = [
+            (S::Draft, "n’est pas déposé"),
+            // Revue de code P1 (L3) : le rectificatif se prépare avant de se déposer.
+            (
+                S::Reopened,
+                "rouvert : il ne se comptabilise pas ; préparez puis déposez",
+            ),
+            (S::Superseded, "remplacé"),
+        ];
+        let mut messages = std::collections::BTreeSet::new();
+        for (statut, attendu) in cas {
+            let (s, b) = response_body(
+                AppError::VatReturnNotFiled {
+                    vat_return_id: 7,
+                    status: statut.as_str(),
+                    route: RouteNonDepose::Comptabilisation,
+                }
+                .into_response(),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CONFLICT);
+            assert_eq!(b["error"]["code"], "VAT_RETURN_NOT_FILED");
+            assert_eq!(
+                b["error"]["details"],
+                serde_json::json!({ "vatReturnId": 7, "status": statut.as_str() })
+            );
+            let message = b["error"]["message"].as_str().unwrap().to_string();
+            assert!(message.contains(attendu), "{statut:?} : {message}");
+            if statut != S::Draft {
+                assert!(
+                    !message.contains("n’est pas déposé"),
+                    "{statut:?} a été déposé : {message}"
+                );
+            }
+            messages.insert(message);
+        }
+        assert_eq!(messages.len(), 3, "un message par statut : {messages:?}");
     }
 
     /// Story 84-1 (AC-7) — le bras générique de `DbError::VatReturnRefused` :
@@ -10795,13 +11181,54 @@ mod tests {
         assert_eq!(body["error"]["message"], "Adresse client manquante");
     }
 
+    /// fix-1374 (D11) — le refus au rendu d'une ligne plus haute qu'une page : 400, la phrase
+    /// neutre (sans numéro de ligne), `details { line, rowsNeeded, rowsAvailable }`.
     #[tokio::test]
     async fn invoice_too_many_lines_maps_to_400() {
-        let resp = AppError::InvoiceTooManyLinesForPdf(42).into_response();
+        let resp = AppError::InvoiceTooManyLinesForPdf {
+            ligne: 3,
+            besoin: 45,
+            place: 44,
+        }
+        .into_response();
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
-        assert!(body["error"]["message"].as_str().unwrap().contains("42"));
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({ "line": 3, "rowsNeeded": 45, "rowsAvailable": 44 })
+        );
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(
+            !message.contains('3') && !message.contains("45") && !message.contains("44"),
+            "la phrase du rendu ne porte aucun nombre : {message}"
+        );
+    }
+
+    /// fix-1374 (D11) — le refus à la validation : 400, le rang et l'extrait de la ligne dans
+    /// la phrase, les mêmes `details`.
+    #[tokio::test]
+    async fn invoice_lines_do_not_fit_pdf_names_the_line() {
+        let resp = AppError::InvoiceLinesDoNotFitPdf {
+            ligne: 2,
+            extrait: "Conditions générales".into(),
+            besoin: 45,
+            place: 44,
+        }
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "INVOICE_LINES_DO_NOT_FIT_PDF");
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({ "line": 2, "rowsNeeded": 45, "rowsAvailable": 44 })
+        );
+        let message = body["error"]["message"].as_str().unwrap();
+        assert_eq!(
+            message,
+            message_lignes_hors_page(2, "Conditions générales", 45, 44)
+        );
+        assert!(message.contains("Conditions générales"), "{message}");
     }
 
     /// Story 35-2b (#955, AC3) — la réponse de la route unitaire garde son statut et
@@ -10811,11 +11238,16 @@ mod tests {
     /// se lit par les deux. Une copie du littéral est gardée par G9 (`textes_coherents.rs`).
     #[tokio::test]
     async fn refus_du_pdf_route_unitaire_rend_la_phrase_de_la_fonction() {
-        let resp = AppError::InvoiceTooManyLinesForPdf(42).into_response();
+        let resp = AppError::InvoiceTooManyLinesForPdf {
+            ligne: 1,
+            besoin: 45,
+            place: 44,
+        }
+        .into_response();
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
-        assert_eq!(body["error"]["message"], message_trop_de_lignes_pdf(42));
+        assert_eq!(body["error"]["message"], message_trop_de_lignes_pdf());
 
         let resp = AppError::InvoicePdfHeaderOverflow.into_response();
         let (status, body) = response_body(resp).await;

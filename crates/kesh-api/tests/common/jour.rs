@@ -14,3 +14,11 @@ use chrono::NaiveDate;
 pub fn aujourd_hui_test() -> NaiveDate {
     kesh_api::horloge::horloge_de_test().aujourd_hui()
 }
+
+/// Le jour de l'horloge de test, reculé de `n` jours (Story 107-1, #1125) : une
+/// date de montage qui suit le jour du test et reste antérieure à lui, que
+/// `lock_books`, `asOf` ou le refus d'une date future jugent contre ce jour.
+#[allow(dead_code)] // compilé dans chaque binaire qui déclare le module
+pub fn jours_avant(n: i64) -> NaiveDate {
+    aujourd_hui_test() - chrono::Duration::days(n)
+}

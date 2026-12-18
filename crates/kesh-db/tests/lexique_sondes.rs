@@ -361,6 +361,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::ModAvecCorps,
         ),
         (
+            "kesh-db/src/repositories/installation_settings.rs",
+            "async fn update_session_idle_minutes",
+            FormeItem::Fonction,
+        ),
+        (
             "kesh-db/src/repositories/journal_entries.rs",
             "mod verdict_de_datation",
             FormeItem::ModAvecCorps,
@@ -374,6 +379,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "kesh-qrbill/src/pdf.rs",
             "fn lignes_adresse",
             FormeItem::Fonction,
+        ),
+        (
+            "kesh-qrbill/src/pdf.rs",
+            "mod pagination",
+            FormeItem::ModAvecCorps,
         ),
         (
             "kesh-qrbill/src/texte.rs",
@@ -449,6 +459,24 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         ),
         (
             "kesh-core/src/accounting/vat_settings.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story tva4b-1 — les tests de l'écriture de décompte (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_settlement.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        // Story tva4b-3 — les tests du paiement d'un décompte et de la
+        // référence RF (`#[path]`).
+        (
+            "kesh-core/src/accounting/vat_payment.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/types/creditor_reference.rs",
             "mod tests",
             FormeItem::ModSansCorps,
         ),

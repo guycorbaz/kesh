@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 
-use chrono::{Duration, TimeDelta, Utc};
+use chrono::{DateTime, Duration, NaiveDateTime, TimeDelta, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
 use kesh_api::auth::password::hash_password;
@@ -50,6 +50,11 @@ fn test_config() -> Config {
 }
 
 async fn spawn_app(pool: MySqlPool) -> TestApp {
+    spawn_app_a(pool, None).await
+}
+
+/// Comme [`spawn_app`], l'horloge de l'état arrêtée sur `instant` si présent (Story 102-1).
+async fn spawn_app_a(pool: MySqlPool, instant: Option<DateTime<Utc>>) -> TestApp {
     let config = test_config();
     let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
     let i18n = Arc::new(
@@ -63,6 +68,10 @@ async fn spawn_app(pool: MySqlPool) -> TestApp {
         .expect("load test i18n"),
     );
     let state = AppState::new_for_tests(pool, Arc::new(config), Arc::new(rate_limiter), i18n);
+    let state = match instant {
+        Some(i) => common::horloge::avec_horloge(state, i),
+        None => state,
+    };
     let app = build_router(state, "nonexistent-static-dir".to_string());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
@@ -378,9 +387,12 @@ async fn manual_reminder_level_jump_and_guards(pool: MySqlPool) {
     let inv = validated_invoice(&pool, cid, contact, fy, 40).await;
 
     // Rappel manuel niveau 3 (saut direct, D18) → 201, current_level avance à 3.
-    let sent_at = (Utc::now().naive_utc() - Duration::days(1))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let sent_at = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        - Duration::days(1))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     let res = app
         .client
         .post(app.url(&format!("/api/v1/invoices/{inv}/reminders/manual")))
@@ -409,9 +421,12 @@ async fn manual_reminder_level_jump_and_guards(pool: MySqlPool) {
     assert_eq!(hist.as_array().unwrap().len(), 1);
 
     // Garde : date future → 422.
-    let future = (Utc::now().naive_utc() + Duration::days(5))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let future = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        + Duration::days(5))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     let res = app
         .client
         .post(app.url(&format!("/api/v1/invoices/{inv}/reminders/manual")))
@@ -483,9 +498,12 @@ async fn cancel_reminder_admin_only_and_soft(pool: MySqlPool) {
     let inv = validated_invoice(&pool, cid, contact, fy, 40).await;
 
     // Enregistre un rappel niveau 1.
-    let sent_at = (Utc::now().naive_utc() - Duration::days(1))
-        .format("%Y-%m-%dT%H:%M:%S")
-        .to_string();
+    let sent_at = (kesh_api::horloge::horloge_de_test()
+        .maintenant()
+        .naive_utc()
+        - Duration::days(1))
+    .format("%Y-%m-%dT%H:%M:%S")
+    .to_string();
     let created: Value = app
         .client
         .post(app.url(&format!("/api/v1/invoices/{inv}/reminders/manual")))
@@ -794,4 +812,154 @@ async fn list_invoices_rejects_unknown_paused_value(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(res.status(), 400, "?paused=bogus doit être rejeté");
+}
+
+// ---------------------------------------------------------------------------
+// Story 102-1 (#2042) — la date d'un rappel manuel se juge au jour de Zurich.
+// ---------------------------------------------------------------------------
+
+/// Montage d'un cas : serveur (horloge facultative), compagnie, comptable, niveaux semés.
+struct Cas {
+    app: TestApp,
+    token: String,
+    cid: i64,
+    fy: i64,
+    contact: i64,
+}
+
+async fn monter_cas(pool: &MySqlPool, instant: Option<DateTime<Utc>>) -> Cas {
+    let app = spawn_app_a(pool.clone(), instant).await;
+    let cid = create_company(pool, "Jour Zurich Co").await;
+    let accountant = create_user(pool, "compta", Role::Comptable, cid).await;
+    let token = forge_jwt(accountant, "Comptable", cid);
+    let fy = create_fiscal_year(pool, cid).await;
+    let contact = create_contact(pool, cid, "Débiteur", Some("d@example.com")).await;
+    // Déclenche le seed lazy (3 niveaux).
+    let _ = app
+        .client
+        .get(app.url("/api/v1/dunning/reminders"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    Cas {
+        app,
+        token,
+        cid,
+        fy,
+        contact,
+    }
+}
+
+/// Une facture neuve, un rappel manuel niveau 1 daté `sent_at` : statut, code d'erreur
+/// et nombre de rappels écrits.
+async fn poster_manuel(pool: &MySqlPool, c: &Cas, sent_at: &str) -> (u16, Option<String>, usize) {
+    let inv = validated_invoice(pool, c.cid, c.contact, c.fy, 40).await;
+    let v0 = invoice_version(pool, inv).await;
+    let res = c
+        .app
+        .client
+        .post(
+            c.app
+                .url(&format!("/api/v1/invoices/{inv}/reminders/manual")),
+        )
+        .bearer_auth(&c.token)
+        .json(&json!({ "levelNumber": 1, "sentAt": sent_at }))
+        .send()
+        .await
+        .expect("réponse reçue (pas de connexion coupée)");
+    let status = res.status().as_u16();
+    let body: Value = res.json().await.unwrap();
+    let code = body["error"]["code"].as_str().map(str::to_string);
+    let hist: Value = c
+        .app
+        .client
+        .get(c.app.url(&format!("/api/v1/invoices/{inv}/reminders")))
+        .bearer_auth(&c.token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let n = hist.as_array().unwrap().len();
+    if status != 201 {
+        assert_eq!(n, 0, "un refus n'écrit aucun rappel");
+        assert_eq!(invoice_version(pool, inv).await, v0, "version inchangée");
+    }
+    (status, code, n)
+}
+
+fn instant(s: &str) -> DateTime<Utc> {
+    NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S")
+        .unwrap()
+        .and_utc()
+}
+
+/// AC 1, 2 et 3, hiver : horloge 2098-12-09T23:20:00Z (00 h 20 le 10 à Zurich).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn manual_reminder_day_of_zurich_winter(pool: MySqlPool) {
+    let c = monter_cas(&pool, Some(instant("2098-12-09T23:20:00"))).await;
+    // AC 1 : début du 10 (lu UTC) → 201, bien que postérieur à l'heure réelle.
+    let (s, code, n) = poster_manuel(&pool, &c, "2098-12-10T00:00:00").await;
+    assert_eq!((s, code, n), (201, None, 1), "AC 1 hiver");
+    // AC 2 : 23 h 59 min 59 s à Zurich le 10 → 201.
+    let (s, code, n) = poster_manuel(&pool, &c, "2098-12-10T22:59:59").await;
+    assert_eq!((s, code, n), (201, None, 1), "AC 2 hiver");
+    // AC 3 : début du 11 à Zurich → 422.
+    let (s, code, _) = poster_manuel(&pool, &c, "2098-12-10T23:00:00").await;
+    assert_eq!(s, 422, "AC 3 hiver");
+    assert_eq!(code.as_deref(), Some("REMINDER_DATE_IN_FUTURE"));
+}
+
+/// AC 1, 2 et 3, été : horloge 2098-07-14T22:20:00Z (00 h 20 CEST le 15 à Zurich).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn manual_reminder_day_of_zurich_summer(pool: MySqlPool) {
+    let c = monter_cas(&pool, Some(instant("2098-07-14T22:20:00"))).await;
+    let (s, code, n) = poster_manuel(&pool, &c, "2098-07-15T00:00:00").await;
+    assert_eq!((s, code, n), (201, None, 1), "AC 1 été");
+    let (s, code, n) = poster_manuel(&pool, &c, "2098-07-15T21:59:59").await;
+    assert_eq!((s, code, n), (201, None, 1), "AC 2 été");
+    let (s, code, _) = poster_manuel(&pool, &c, "2098-07-15T22:00:00").await;
+    assert_eq!(s, 422, "AC 3 été");
+    assert_eq!(code.as_deref(), Some("REMINDER_DATE_IN_FUTURE"));
+}
+
+/// R1 et R2 : heure réelle, horloge de test de l'état (sans la remplacer).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn manual_reminder_day_of_zurich_real_clock(pool: MySqlPool) {
+    use kesh_core::horloge::{debut_du_jour_suisse, fin_du_jour_suisse};
+    let c = monter_cas(&pool, None).await;
+    let aujourd_hui = common::jour::aujourd_hui_test();
+    let fmt = "%Y-%m-%dT%H:%M:%S";
+    // R1 : fin du jour de Zurich → 201.
+    let r1 = fin_du_jour_suisse(aujourd_hui)
+        .naive_utc()
+        .format(fmt)
+        .to_string();
+    let (s, code, n) = poster_manuel(&pool, &c, &r1).await;
+    assert_eq!((s, code, n), (201, None, 1), "R1");
+    // R2 : début du jour de Zurich suivant → 422.
+    let r2 = debut_du_jour_suisse(aujourd_hui.succ_opt().unwrap())
+        .naive_utc()
+        .format(fmt)
+        .to_string();
+    let (s, code, _) = poster_manuel(&pool, &c, &r2).await;
+    assert_eq!(s, 422, "R2");
+    assert_eq!(code.as_deref(), Some("REMINDER_DATE_IN_FUTURE"));
+}
+
+/// AC 3 bis : `sentAt` extrême → 422 sans panique, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn manual_reminder_extreme_sent_at_is_refused_without_panic(pool: MySqlPool) {
+    let c = monter_cas(&pool, None).await;
+    for extreme in ["+262142-12-31T23:30:00", "+262142-12-31T22:59:59"] {
+        let (s, code, _) = poster_manuel(&pool, &c, extreme).await;
+        assert_eq!(s, 422, "{extreme}");
+        assert_eq!(
+            code.as_deref(),
+            Some("REMINDER_DATE_IN_FUTURE"),
+            "{extreme}"
+        );
+    }
 }

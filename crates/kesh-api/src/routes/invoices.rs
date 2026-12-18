@@ -163,6 +163,13 @@ pub struct ListInvoicesQuery {
     /// Story 21-6a (D10) — `all` (défaut, no-op) | `paused` | `not-paused`.
     #[serde(default)]
     pub paused: Option<PausedParam>,
+    /// Story 99-4 (#1984) — `all` (défaut, aucune facture écartée) | `unpaid` |
+    /// `overdue` | `paid`, de même sens que `GET /invoices/due-dates` (l'enum
+    /// `PaymentStatusParam` est celui de l'échéancier). Une valeur inconnue est
+    /// rejetée par serde → 400. Associé à `status=draft|cancelled`, un paiement
+    /// autre que `all` est refusé par le service (400 `VALIDATION_ERROR`).
+    #[serde(default)]
+    pub payment_status: Option<PaymentStatusParam>,
     #[serde(default)]
     pub sort_by: Option<InvoiceSortBy>,
     #[serde(default)]
@@ -761,6 +768,7 @@ pub async fn list_invoices(
         date_from: params.date_from,
         date_to: params.date_to,
         paused: params.paused.map(PausedFilter::from),
+        payment_status: params.payment_status.map(PaymentStatusFilter::from),
         sort_by: params.sort_by,
         sort_direction: params.sort_direction,
         limit: params.limit,
@@ -1002,13 +1010,13 @@ pub async fn delete_invoice(
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e1, #536) par l'enveloppe
 /// `DbError` [`kesh_db::retry::retry_on_deadlock`].
 ///
-/// **Capacité du PDF** (Story 49-4a, #1364) : un brouillon dont les lignes ne
-/// tiendraient pas sur la page de son PDF est refusé **avant** la transaction
-/// (`400 INVOICE_LINES_DO_NOT_FIT_PDF`), sans rien écrire — ni statut, ni numéro,
-/// ni écriture, ni version, ni compteur. Une pièce absente ou qui n'est pas un
-/// brouillon laisse parler `validate_invoice` (404, 409). ⚠️ Course assumée : un
-/// `PUT` concurrent du brouillon entre ce contrôle et la transaction peut faire
-/// valider des lignes non contrôlées ; le rendu les refuse alors comme avant.
+/// **Capacité du PDF** (Story 49-4a, #1364 ; fix-1374, #1374) : le PDF se rend sur
+/// autant de pages qu'il en faut ; un brouillon dont une ligne est plus haute qu'une
+/// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
+/// sans rien écrire — ni statut, ni numéro, ni écriture, ni version, ni compteur. Une
+/// pièce absente ou qui n'est pas un brouillon laisse parler `validate_invoice` (404,
+/// 409). ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
+/// transaction peut faire valider une ligne non contrôlée ; le rendu la refuse alors.
 pub async fn validate_invoice_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -1019,12 +1027,7 @@ pub async fn validate_invoice_handler(
         invoices::find_by_id_with_lines(&state.pool, company.id, id).await?
         && brouillon.status == "draft"
     {
-        let arrondi = kesh_db::repositories::company_invoice_settings::round_to_5_centimes(
-            &state.pool,
-            company.id,
-        )
-        .await?;
-        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes, arrondi)?;
+        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;
     }
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).

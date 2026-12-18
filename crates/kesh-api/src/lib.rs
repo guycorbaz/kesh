@@ -19,6 +19,7 @@ pub mod auth;
 pub mod auto_backup;
 pub mod config;
 pub mod dates_recues;
+pub mod demarrage;
 pub mod document_storage;
 pub mod errors;
 pub mod exchange_rates;
@@ -326,7 +327,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 71 (84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 72 (106-1, numéros de client à corriger, unie par la fusion de l'Epic 106 : +1 ; 71 après la 84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -449,6 +450,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/admin/backup-schedule/run",
             post(routes::backup_schedule::run_backup_now),
+        )
+        // Story 106-1 (#2049) : les fiches de client à corriger (bandeau de
+        // l'Administrateur), relues à chaque appel.
+        .route(
+            "/api/v1/admin/client-number-issues",
+            get(routes::client_number_issues::get_client_number_issues),
         )
         .route(
             "/api/v1/admin/backups",
@@ -788,6 +795,25 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}",
             delete(routes::vat_returns::delete_vat_return),
+        )
+        // Story tva4b-1 : comptabiliser un décompte déposé, et annuler la
+        // comptabilisation (Admin + Comptable, clé `read-write`) ; la lecture
+        // (`GET`, tous rôles) est aux `authenticated_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/settlement",
+            post(routes::vat_returns::settle_vat_return)
+                .delete(routes::vat_returns::cancel_vat_return_settlement),
+        )
+        // Story tva4b-3 : la référence RF et le montant à payer d'un décompte
+        // déposé (Admin + Comptable, clé `read-write`), et leur proposition lue
+        // du PDF du portail (mêmes rôles, clés `read` admises : lecture).
+        .route(
+            "/api/v1/vat-returns/{id}/payment",
+            put(routes::vat_returns::set_vat_return_payment),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/payment/proposal",
+            get(routes::vat_returns::get_vat_return_payment_proposal),
         )
         // Story 84-6a : joindre une pièce à un décompte déposé (multipart ;
         // Admin + Comptable, clé `read-write`). Limite propre : la pièce
@@ -1414,6 +1440,12 @@ pub fn build_router_avec_registre(
     // Routes authentifiées (tout rôle) : changement de mot de passe, i18n, onboarding, companies, consultation plan comptable, lecture écritures
     let authenticated_routes = Router::new()
         .route("/api/v1/accounts", get(routes::accounts::list_accounts))
+        // Story 100-1 (#2056) — le plan comptable imprimé (PDF) ou exporté (CSV),
+        // tout rôle ; route statique voisine de `/accounts/{id}` (comme `/groups`).
+        .route(
+            "/api/v1/accounts/export",
+            get(routes::accounts::export_plan_comptable),
+        )
         // Story 37-2 (AC-5) — état de la dernière récupération des cours
         // (tout rôle authentifié ; société multi-devises).
         .route(
@@ -1553,6 +1585,12 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}/xml",
             get(routes::vat_returns::export_vat_return_xml),
+        )
+        // Story tva4b-1 : la proposition de l'écriture de décompte, ou
+        // l'écriture passée (tout rôle, clés d'API comprises ; jamais au MCP).
+        .route(
+            "/api/v1/vat-returns/{id}/settlement",
+            get(routes::vat_returns::get_vat_return_settlement),
         )
         // Story 84-6a : les pièces d'un décompte, en lecture (tout rôle, clés
         // d'API comprises) ; l'ajout est aux `comptable_routes`.

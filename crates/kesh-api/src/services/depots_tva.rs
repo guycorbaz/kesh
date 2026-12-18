@@ -34,6 +34,7 @@ use kesh_core::accounting::vat_annual::{BaseDeLaConcordance, delta_declare_de_la
 use kesh_core::accounting::vat_form::{
     FormulaireTva, MotifFormulaireIndisponible, arrondir_solde, est_provisoire,
 };
+use kesh_core::accounting::vat_payment::StatutPaiement;
 use kesh_core::accounting::vat_returns::{
     DeltaDecompte, DemandeCreation, EnteteFige, InstantaneDecompte, LigneInstantanee,
     RefusDecompte, VatReturnKind, VatReturnStatus, VersionExistante, VersionRemplacee,
@@ -57,6 +58,7 @@ use crate::services::acces::{ContexteAcces, Exigence};
 use crate::services::formulaire_tva::{
     PeriodeDeLaListe, formulaire_tva_et_entree_sur, numero_tva_a_la_date, periodes_de_l_annee_tva,
 };
+use crate::services::paiement_tva;
 use crate::services::poignees::{Lecture, Trace};
 use crate::services::rapports::{
     DetailsExportXmlDepot, identite_societe, tracer_export_xml_depot_tva,
@@ -755,6 +757,25 @@ pub struct DetailDuDepot {
     pub filed_by_label: Option<String>,
     pub supersedes_id: Option<i64>,
     pub settlement_entry_id: Option<i64>,
+    /// Story tva4b-6 (revue de code P2, M1, Q-0-5) : **cette version** attend
+    /// sa comptabilisation, le geste lui étant ouvert (déposée, méthode servie,
+    /// sans écriture de décompte : `VatReturnRecord::settlement_pending`) ;
+    /// la même règle que `vatReturn.settlementPending` d'une candidate de
+    /// paiement. Le panneau de paiement n'avertit que si `true`.
+    pub settlement_pending: bool,
+    /// Story tva4b-1 (AC-4) : l'écriture de paiement rapprochée, écrite par
+    /// tva4b-4 ; `null` sinon.
+    pub payment_entry_id: Option<i64>,
+    /// Story tva4b-3 (AC-21, AC-23) : l'échéance du paiement — `null` pour un
+    /// brouillon, une concordance annuelle ou un montant nul.
+    pub payment_due_date: Option<NaiveDate>,
+    /// Story tva4b-3 (AC-22, AC-23) : `open`, `paid`, `overdue` ou
+    /// `nothing_due` ; `null` pour un brouillon (ou un rectificatif dont la
+    /// version remplacée manque, invariant rompu).
+    pub payment_status: Option<&'static str>,
+    /// Story tva4b-3 (AC-22, AC-23) : le premier jour de retard (`overdue`
+    /// seulement) ; Kesh ne calcule aucun intérêt.
+    pub interest_from: Option<NaiveDate>,
     pub reopened_at: Option<NaiveDateTime>,
     pub reopened_by: Option<i64>,
     pub reopened_by_label: Option<String>,
@@ -855,6 +876,31 @@ async fn detail_de(
         None => None,
     };
     let delta = delta_du_depot(v, remplacee.as_ref())?;
+    // Story tva4b-3 (AC-23) : l'échéance et le statut du paiement, calculés à
+    // la lecture au jour de Zurich de l'horloge de l'application (la `Lecture`
+    // porte `state.horloge`), jamais stockés ; trois `null` pour un brouillon.
+    // Un rectificatif dont la version remplacée manque (un invariant rompu) :
+    // trois `null` aussi, comme `delta_du_depot` le tolère — la lecture du
+    // détail n'échoue pas là où elle se rendait avant (revue de code P1, L7).
+    let sans_remplacee = v.kind()? == VatReturnKind::Correction && remplacee.is_none();
+    let paiement = if v.status()? == VatReturnStatus::Draft || sans_remplacee {
+        None
+    } else {
+        let comparaison = paiement_tva::comparaison_de(v, remplacee.as_ref())?;
+        paiement_tva::echeance_et_statut(v, &comparaison, lecture.aujourd_hui())?
+    };
+    let (payment_due_date, payment_status, interest_from) = match paiement {
+        Some((echeance, s)) => (echeance, Some(s.status.as_str()), s.interest_from),
+        // Un paiement rapproché est un fait connu, même sans version remplacée :
+        // `paid`, ni échéance ni intérêts (revue de code P2, L9).
+        None if sans_remplacee
+            && v.status()? != VatReturnStatus::Draft
+            && v.payment_entry_id.is_some() =>
+        {
+            (None, Some(StatutPaiement::Paid.as_str()), None)
+        }
+        None => (None, None, None),
+    };
     Ok(DetailDuDepot {
         id: v.id,
         year: v.year,
@@ -881,6 +927,11 @@ async fn detail_de(
         filed_by_label,
         supersedes_id: v.supersedes_id,
         settlement_entry_id: v.settlement_entry_id,
+        settlement_pending: v.settlement_pending()?,
+        payment_entry_id: v.payment_entry_id,
+        payment_due_date,
+        payment_status,
+        interest_from,
         reopened_at: v.reopened_at,
         reopened_by: v.reopened_by,
         reopened_by_label,

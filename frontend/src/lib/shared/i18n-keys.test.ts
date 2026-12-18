@@ -1476,6 +1476,74 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
+	// Story 94-1 (2026-12-05) : + 9 sites — `common-close` (2), `common-notifications` (1), statuts des transactions
+	// d'un relevé (2), champ de fichier de la restauration (2), `dunningFeeIncome` du plan comptable (1), libellé du
+	// champ de contrepartie (1) : 4233 + 9 = **4242**, relevé par la garde.
+	// Story 89-1 (#1873, #1913) : la fiche et la liste des lots, le dialogue à case et la consigne de
+	// la fiche d'une facture fournisseur — **4265**, relevé par la garde (« expected 4265 to be
+	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné. Revue de code P1
+	// (MEDIUM-4) : la variante définitive du refus `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH` —
+	// **4266**, relevé par la garde (« expected 4266 to be 4265 », `logs/r1-front-unit.log`).
+	// Revue de code P2 (MEDIUM-1) : la mise en garde et la case de la libération selon l'état du
+	// fichier — **4269**, relevé par la garde (« expected 4269 to be 4266 », vitest ciblé du
+	// 2026-12-05). Revue de code P3 (LOW-5) : le titre et le texte de l'avertissement au premier
+	// téléchargement d'un lot confirmé — **4271**, relevé par la garde (« expected 4271 to be
+	// 4269 », `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`).
+	// Story 89-7 (#1854) : **4233 → 4236** (+3, un site chacun dans `products/+page.svelte` :
+	// `product-form-vat-choose`, `product-form-vat-disabled-help`, `product-list-vat-disabled-badge`),
+	// relevé par la garde (« expected 4236 to be 4233 ») ; `sitesNonResolus` inchangé.
+	// Fusion de la 89-7 dans l'Epic 89 (2026-12-07) : les deux côtés gardés — **4274** (total intermédiaire, non joué seul).
+	// Story 89-8 (#1938) : **4236 → 4239** (+3, un site chacun dans `AccountAutocomplete.svelte` :
+	// `account-autocomplete-load-failed`, `-value-kept`, `-retry`), relevé par la garde (« expected 4239 to be 4236 ») ;
+	// la clé `product-form-revenue-account-load-error` existait, seule sa valeur change.
+	// Fusion de la 89-8 dans l'Epic 89 (2026-12-07) : les deux côtés gardés — **4277**, confirmé par la garde (vitest complet, 2026-12-07).
+	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
+	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
+	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
+	// Story 95-5 (#1950, #1951) : **4279 → 4283** (+4 : `homepage-fiscal-year-label`, `-placeholder`,
+	// `homepage-fiscal-years-unavailable`, et `homepage-fiscal-year-closed` lu dans `HomepageCharts.svelte` seul ; `homepage-charts-no-open-year` devient `-no-fiscal-year`, net 0), relevé par la garde.
+	// Story 95-6 (#1273, #1155) : **4283 → 4286** (+3 : `homepage-charts-total-title`, `-total-desc`, `-month-revenues` et `-month-expenses`, quatre sites neufs, moins `homepage-charts-month-mark-title`, retiré avec le `<title>` des mois), relevé par la garde.
+	// Story 95-1 (#1875) : **4279 → 4283** (+4 : `bank-import-manual-blocked-balances-incomplete` dans
+	// `ManualStatementForm.svelte`, et la mention `bank-import-manual-optional` posée aux deux champs de solde, et
+	// `bank-import-manual-preview-ok-no-balances` de la vérification sans soldes), relevé par la garde.
+	// Fusion de la 95-1 dans l'Epic 95 (2026-12-08) : les deux côtés gardés ; 4286 + 4 = **4290**, confirmé par la garde.
+	// Story 96-1 (#1844) : le libellé du refus d'une facture au total sous le centime (`payment-batches-failed-supplier-invoice-total-not-at-centime`) : 4279 + 1 = **4280**, relevé par la garde (`expected 4280 to be 4279`).
+	// Story 96-6 (#1959) : le bloc IDE de la page Paramètres (`settings-company-ide-saved`, `-help`, `-conflict`, `-conflict-reload-failed`, et `common-edit`, `common-save`, `common-cancel`, `common-error` : huit sites d'appel ; `settings-field-ide` était déjà compté) : 4280 + 8 = **4288**.
+	// Story 96-11 (#1878) : l'avis « Créer un avoir » sur une facture réglée — `credit-notes-blocked-settled-body`, son argument `invoices-settlements-title` et le bouton de fermeture `common-back` : 4280 + 3 = **4283**, confirmé par la garde (vitest complet).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4288 + 3 = **4291**.
+	// Story 96-9 (#1879) : « Déjà dans le lot n° { $batch } » (`payment-batches-invoice-in-batch`) : 4280 + 1 = **4281**, relevé par la garde (`expected 4281 to be 4280`).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4291 + 1 = **4292**.
+	// Story 96-10 (#1880) : les deux clés de l'avis « facture dans un lot Créé » (`supplier-invoices-pay-in-batch`, `…-link`) : 4280 + 2 = **4282**, relevé par la garde (`expected 4282 to be 4280`).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4292 + 2 = **4294**.
+	// Intégration de la release du 2026-12-11, Epic 96 : les deux côtés gardés ; 4290 + 15 = **4305**.
+	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
+	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
+	// Story 101-9a (#2050) : le seuil du compte d'arrondi (`settings-invoicing-rounding-threshold-label`, `-hint`, `-scale`, `-range`, `-required`) : 4315 + 5 = **4320**, relevé par la garde (`expected 4320 to be 4315`).
+	// Story 101-9b (#2050) : la fenêtre *Régler des factures* (clés neuves dont `-button-hint`, `-account-proposed`, `-loss-*`, `-unconfirmed`, `-close`) : la garde compte des **sites** d'appel, non des clés ; quinze sites neufs, relevés par elle : 4320 + 15 = **4335** (`expected 4335 to be 4320`) ; revue de code P1 : un site de plus (la cause `fee-account` de la fenêtre, repli de `-block-unreadable`) : **4336** ; revue de code P2 (H1, décision de Guy du 2026-12-13) : la cause `fee-account` retirée, son site avec elle : **4335** (`expected 4335 to be 4336`).
+	// Story 101-9c (#2050) : la liste des propositions à écart — `proposal-gap.ts` (mention, ligne traitée), `GapTreatmentPanel.svelte` (panneau) et `ReconciliationProposals.svelte` (marque, boutons, phrase de blocage, bilan des soldes) : vingt-trois sites neufs, relevés par la garde : 4335 + 23 = **4358** (`expected 4358 to be 4335`) ; la phrase de blocage scindée en deux clés plates (`-one`, `-other` : le dictionnaire du frontend ne résout pas un sélecteur Fluent) : un site de plus, **4359** (`expected 4359 to be 4358`) ; revue de code P1 (H1) : la phrase « le reste dû a changé » (`amountChangedText`, `group-settlement.ts`, clé `reconciliation-group-loss-amount-changed`), un site neuf : **4360** (`expected 4360 to be 4359`).
+	// Story 99-1 (#1370) : le conflit de version d'un contact — onze clés neuves (`contact-conflict-will-replace`,
+	// `-merged`, `-reloaded`, `-reload-failed`, `-type-changed`, `-already-saved`, `-reload`, `-yes`, `-no`, `-days-one`,
+	// `-days`) et six sites de clés déjà comptées ailleurs (`contact-type-personne`/`-entreprise`, les trois civilités,
+	// `contact-form-language-inherited`, lus pour l'affichage des valeurs relues) : 4314 + 17 = 4331, puis +1 (revue P1, L3 : `error-unexpected` du refus d'un envoi périmé) = **4332**, relevé par la garde.
+	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
+	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
+	// Fusion de la 98-4 dans la 99-3 (étape 0) : les deux côtés gardés ; 4332 + 3 = **4335**, confirmé par la garde.
+	// Story 99-3 (#1584) : **4335 → 4335** (inchangé, confirmé par la garde) — trois sites retirés (`supplier-invoices-show-cancelled`,
+	// `-filter-status`, `-filter-show-all`), trois neufs (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
+	// Story 99-4 (#1984) : +5 = **4340**, relevé par la garde — le contrôle « Paiement » de la
+	// liste des factures clients : `invoice-payment-filter-label` et les quatre options
+	// `due-dates-filter-all`, `-unpaid`, `-overdue`, `-paid` (appels littéraux, déjà comptés
+	// ailleurs par l'échéancier sous forme composée, que le moissonneur ne résout pas).
+	// Fusion de la 99-4 dans l'epic 99 : les deux côtés gardés ; 4335 (99-3, neutre) + 5 = **4340**.
+	// Fusion de l'Epic 99 dans l'Epic 101 (2026-12-14) : les deux côtés gardés ; base commune 4314, +46 (Epic 101) +26 (Epic 99) = **4386**, à confirmer par la garde.
+	// Story 2067a : 4315 + 5 (l'interrupteur, la durée et son aide, de `SessionIdleSection`).
+	// Story fix-2069 (#2069), revue P1 : les deux appels `i18nMsg` de `routes/(app)/users/+page.svelte`
+	// (`users-password-too-short`, `users-password-blank`) : 4315 + 2 = **4317**, relevé par la garde.
+	// Reprise de main dans la 2067a : 4315 + 2 + 5 = **4322**.
+	// fix-2071 (#2071) : les deux compteurs du refus de suppression d'un niveau de rappel (`dunning-delete-blocked-templates`, `…-invoices`) : 4317 + 2 = **4319** après la reprise de main (fix-2069), recompté par la garde.
+	// Reprise de main (fix-2071, fix-2082) dans la 2067a (2026-12-14) : les deux côtés gardés ; 4322 + 2 = **4324**.
+	// Story 2067b (#2073) : + 2 (la case `login-remember-device` et sa phrase `login-remember-device-hint`, de `routes/login/+page.svelte`). Reprise de la 2067a (avec main) : 4322 + 2 = **4324**.
+	// Reprise de la 2067a (avec main : fix-2071, fix-2082) dans la 2067b (2026-12-14) : 4324 + 2 (2067b) = **4326**.
 	// Story tva1-3 (Epic TVA-1, 2026-12-04) : **4114 → 4198** (+ 84 : l'écran *Paramètres → TVA*,
 	// ses libellés et la carte de *Paramètres*), relevé par la garde (« expected 4198 to be
 	// 4114 ») ; `sitesNonResolus` et `relais` inchangés. À recompter à la fusion des stories de
@@ -1616,6 +1684,16 @@ const ATTENDU = {
 	// moins les deux sites « (hors vigueur) » de la page des articles (tva1-2b), que la présentation
 	// de la 89-7 remplace : 4752 + 46 − 2 = **4796**, relevé par la garde (« expected 4796 to be
 	// 4752 », Vitest complet du 2026-12-07).
+	// Fusion de epic/82-saisie-recodage (4796) dans epic/tva-3-xml (4568) (Epic 83, 2026-12-08) : les
+	// deux côtés gardés, puis le lien de la concordance vers le recodage (83-3b L7, +1,
+	// `vat-form-concordance-uncoded-link`) : **4918**, relevé par la garde après la fusion (« expected
+	// 4918 to be 4917 », 4917 = 4796 + 121, la part de l'Epic 83 depuis 4447), non additionné de
+	// confiance.
+	// Fusion de la v0.26.0 (`e2a8c9f53`) dans la release des Epics 81 à 83 : **4953**, relevé par la
+	// garde (« expected 4953 to be 4918 »), après les reprises (pastille, en-têtes de page, deux-points
+	// dans les clés) ; `sitesNonResolus` 33 inchangé.
+	// Fusion de la PR #1997 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 4326 (main) et
+	// 4953 (PR #1997) ; **4965**, relevé par la garde (vitest ciblé, 2026-12-17).
 	// Fusion de epic/82-saisie-recodage dans epic/tva-4-depots (kickoff de l'Epic 84, 2026-12-07) :
 	// les deux côtés gardés, **4798**, relevé par la garde.
 	// Côté epic/tva-3-xml (Epic 83), depuis 4449 :
@@ -1687,7 +1765,82 @@ const ATTENDU = {
 	// Fusion de 84-6b dans l'epic (après la PI2) : 5197 + 30 = **5227**, à relever par la garde.
 	// Story 84-7 : **5229** (`vat-returns-notice-correction-draft-orphaned`,
 	// `vat-returns-notice-draft-link`), relevé par la garde (« expected 5229 to be 5227 »).
-	sitesTotal: 5229,
+	// Fusion de la PR #2157 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 4965 et
+	// 5229 (PR #2157) ; **5241** (5229 + les 12 sites de main), relevé par la garde (vitest ciblé).
+	// Fusion de `main` (v0.26.1 et deux PR, `0ebc8d919`) dans epic/tva-4b-comptabiliser
+	// (2026-12-12) : les deux côtés gardés ; `main` passe de 4314 à 4315 (+1 :
+	// `demo-reset-not-enabled`, `DemoBanner.svelte`, #1961) — **5230**, relevé par la garde.
+	// Story tva4b-5 (AC-15, 2026-12-12) : **5315**, relevé par la garde (« expected 5315 to be
+	// 5230 ») — les panneaux de comptabilisation et de paiement, leurs deux dialogues et les
+	// libellés de `vat-returns-labels.ts` (69 clés neuves, plus les sites des clés réemployées).
+	// Story tva4b-6 (AC-15, 2026-12-13) : **5374**, relevé par la garde (« expected 5374 to be
+	// 5315 ») — le paiement d'un décompte au rapprochement (`vat-liability-label.ts`, la ligne, le
+	// bilan, sept refus de `failed-proposal-label.ts`), la fiche de l'écriture de décompte, ses
+	// justificatifs, la concordance et les postes ouverts : 59 sites = 51 clés neuves (quatre
+	// catalogues, un site chacune) + 4 sites de clés réemployées de sœurs
+	// (`error-vat-return-not-found`, `error-vat-settlement-account-missing`,
+	// `vat-returns-annual-title`, `journal-entries-reverse-blocked-vat-return`) + 4 en-têtes de
+	// colonne de la concordance réemployés par le bloc des écritures écartées.
+	// Revue de code P1 de tva4b-6 (2026-12-13) : **5380**, relevé par la garde (« expected 5380 to
+	// be 5374 ») — six clés neuves, un site chacune : la ligne au montant seul sans référence, le
+	// décompte non comptabilisé (phrase et lien) de la ligne et du panneau de paiement, la candidate
+	// incomplète.
+	// Fusion de la PR #2158 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5241 et
+	// 5380 (PR #2158, qui avait repris main à 0ebc8d919) ; **5391** (5380 + 11 sites de main venus
+	// depuis), relevé par la garde (vitest ciblé).
+	// Story 107-2 (#1891) : 4326 + 3 clés neuves − 1 retirée (`journal-entries-fx-amount-label`) = **4328**, recomptée par la garde.
+	// Fusion de l'Epic 107 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5391 + 2 (107-2)
+	// = **5393**, relevé par la garde (vitest ciblé).
+	// Reprise de main (2067a, 2067b, fix-2069, fix-2071) dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 4315, 4386 + (4326 − 4315) = **4397**, à confirmer par la garde.
+	// Story 98-5 (#1977) : **4317 → 4323**, relevé par la garde — les six clés neuves (`projects-err-code-too-long`,
+	// `projects-err-name-too-long`, `projects-err-dates`, `projects-help-code`, `projects-help-name`,
+	// `common-optional`) ; les deux messages « requis » ont changé de fichier (`project-form.ts`), non de nombre.
+	// Story 98-7 (#1893) : **4317 → 4320**, relevé par la garde (`expected 4320 to be 4319`) —
+	// `common-close` et `common-error-label` au `<Toaster>` de `routes/+layout.svelte` (+2), et
+	// `common-error-label` dans l'alerte du dialogue d'archivage de `routes/(app)/accounts` (+1).
+	// Fusion de la 98-7 dans l'Epic 100 (2026-12-11) : les deux côtés gardés ; 4317 + 6 + 3 = **4326**, recompté par la garde.
+	// Story 100-1 (#2056) : **4326 → 4332**, relevé par la garde (`expected 4332 to be 4326`) — six sites dans
+	// `routes/(app)/accounts` : `accounts-print-include-archived`, `accounts-print-pdf-button`,
+	// `accounts-export-csv-button`, `accounts-export-error`, et `reports-export-loading` aux deux boutons.
+	// Story 98-6 (#1978) : **4326 → 4331**, relevé par la garde (`expected 4331 to be 4326`) — `date-input-placeholder`
+	// au composant `DateInput` (+1), `common-err-date-format` à `project-form.ts` (Début et Fin, +2) et aux deux
+	// filtres de la page des Factures (+2).
+	// Fusion de la 98-6 dans l'Epic 100 (2026-12-12) : les deux côtés gardés ; 4326 + 6 + 5 = **4337**, recompté par la garde.
+	// Story 98-8 (#2060, #2061, #2062) : **4337 → 4343**, relevé par la garde (`expected 4343 to be 4337`) —
+	// `common-actions` (échéancier, Avoirs, lots : +3), `credit-notes-view-aria` et `payment-batches-view-aria` (+2),
+	// `common-loading` aux Avoirs (+1).
+	// Fusion de l'Epic 100 dans l'Epic 101 (2026-12-15) : les deux côtés gardés ; base commune 4314, Epic 100 +29 (dont +3 de la 98-4, déjà contenue dans l'Epic 101 par l'Epic 99) : 4397 + 26 = **4423**, confirmé par la garde.
+	// Story 101-3 (#1987) : **4423 → 4427**, relevé par la garde (`expected 4427 to be 4423`) — `invoice-list-load-error`
+	// et `supplier-invoices-load-error` (repli de `errorMessageOf`), `invoice-list-retry` et `supplier-invoices-retry` (+4).
+	// Fusion de la 101-2 (#1986, `invoice-edit-forbidden` retirée, −2 sites) dans l'Epic 101 : **4427 → 4425**.
+	// Fusion de l'Epic 101 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5393 + (4425 − 4326) = **5492**, à confirmer par la garde.
+	// Story 105-2 (#2122, #2123, #2121) : **4425 → 4429**, relevé par la garde (`expected 4429 to be 4425`) —
+	// six sites neufs (message et bouton des contacts, des produits, des utilisateurs), moins les deux appels
+	// `error-unexpected` retirés de `loadContacts` et `loadProducts` (+6 −2 = +4).
+	// Story 105-3 (#2119, #2120, #2127, #2124) : **4429 → 4434**, relevé par la garde (`expected 4434 to be 4429`) —
+	// huit sites neufs (message et bouton des écritures, du plan, des groupes, des exercices), moins les trois appels
+	// `error-unexpected` retirés de `loadAccounts` (plan, groupes) et de `loadFiscalYears` (+8 −3 = +5).
+	// Story 105-4 (#2117, #2118, #2129, #2130, #2131) : **4429 → 4439**, relevé par la garde (`expected 4439 to be 4429`) —
+	// dix sites neufs (message et bouton de l'échéancier, des rappels, des avoirs, des lots de paiement, des documents à traiter).
+	// Fusion de la 105-4 dans l'Epic 105 (2026-12-17), qui porte la 105-3 : 4429 + 5 (105-3) + 10 (105-4) = **4444**, à confirmer par la garde.
+	// Story 105-5 (#2125, #2128, #2126) : **4444 → 4452**, relevé par la garde (`expected 4452 to be 4444`) —
+	// message et bouton de la réconciliation (+2), de l'avis des comptes et de celui des imports précédents de
+	// l'import bancaire (+4) avec un second `common-loading` (+1), des Paramètres (+2), moins `settings-no-company`
+	// retirée (−1) : +8.
+	// Fusion de l'Epic 105 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5492 + (4452 − 4425) = **5519**, à confirmer par la garde.
+	// Story 106-5 (#1369) : **4327 → 4334** (+7 : les six clés `projects-conflict-*` de `settings/projects/+page.svelte`
+	// — `will-replace`, `merged`, `already-saved`, `reload-failed`, `reloaded`, `parent-missing` — et un second site
+	// d'appel de `projects-parent-none`, le libellé de l'option vide du parent pour l'avis), relevé par la garde
+	// (`expected 4334 to be 4327`). À recompter depuis la source à la fusion avec la 106-4 et l'Epic 101.
+	// Fusion de la 106-5 dans l'Epic 106 (2026-12-16), qui porte la 106-4 (+2, 4327 → 4329) : 4327 + 2 + 7 = **4336**.
+	// Story 106-1 (#2049) : + 13 (le bandeau des numéros de client à corriger : 3 ; sa page de liste : 10), recomptés par la garde : 4327 + 13 = **4340**.
+	// Fusion de la 106-1 dans l'Epic 106 (2026-12-16), qui porte les 106-4 et 106-5 : 4336 + 13 = **4349**.
+	// Story 106-6 (#950) : **4336 → 4337** (+1 : `statusMessage` d'`api-client.ts` porte deux appels littéraux,
+	// `error-unprocessable` et `error-server-status`, au lieu d'un), relevé par la garde (`expected 4337 to be 4336`).
+	// Fusion de la 106-6 dans l'Epic 106 (2026-12-17), qui porte les 106-1, 106-2, 106-4 et 106-5 : 4349 + 1 = **4350**, à confirmer par la garde.
+	// Fusion de l'Epic 106 dans release/2026-12-18 (2026-12-17) : les deux côtés gardés ; 5519 + (4350 − 4326) = **5543**, confirmé par la garde.
+	// Remédiation M3 (lots de paiement, avis d'échec de changement de page) : deux sites de plus (`payment-batches-load-error`, `payment-batches-retry`), 5543 + 2 = **5545**, confirmé par la garde.
+	sitesTotal: 5545,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1873,7 +2026,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// sept raisons sans proposition, les remèdes aux gels.
 	'vat-recoding-refusal-': [
 		'not-found', 'optimistic-lock-conflict', 'fiscal-year-closed', 'later-fiscal-year-closed',
-		'account-frozen', 'fx-revaluation', 'closed-period', 'closed-period-admin-only', 'unknown-line',
+		'account-frozen', 'fx-revaluation', 'owned-by-vat-return', 'closed-period', 'closed-period-admin-only', 'unknown-line',
 		'code-not-found', 'code-inactive', 'code-not-registered', 'code-not-registered-year-not-set',
 		'code-not-valid-for-method', 'tax-line-not-allowed', 'tax-line-not-on-vat-account',
 		'tax-line-jurisdiction-mismatch', 'base-line-on-vat-account', 'sale-code-on-expense-debit',
@@ -1915,7 +2068,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// Story 83-3b (AC-12) — `lib/features/vat-form/vat-concordance-labels.ts`.
 	'vat-form-concordance-kind-': [
 		'uncoded-line-on-vat-account', 'coded-line-not-counted', 'tax-line-off-vat-account',
-		'tax-line-on-other-side', 'tax-amount-deviation'
+		'tax-line-on-other-side', 'tax-amount-deviation',
+		// Story tva4b-2 (AC-6).
+		'settlement-entry-of-other-period'
 	],
 	'vat-form-concordance-reason-': ['foreign-code', 'deferred-role', 'base-role', 'form-warning'],
 	'vat-form-concordance-status-': ['balanced', 'amount-deviations-only', 'discrepancies'],

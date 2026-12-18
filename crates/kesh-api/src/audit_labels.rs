@@ -91,6 +91,7 @@ pub const ACTIONS: &[&str] = &[
     "admin.email_test",
     "admin.full_export",
     "admin.full_import",
+    "admin.remember_device_disabled",
     "admin.session_settings_updated",
     "admin_break_glass_reset",
     "api_key.created",
@@ -98,6 +99,7 @@ pub const ACTIONS: &[&str] = &[
     "auth.password_changed",
     "auth.password_reset_completed",
     "auth.password_reset_requested",
+    "auth.remember_device_login",
     "auth.session_theft_detected",
     "bank_account.archived",
     "bank_account.closed",
@@ -267,8 +269,18 @@ pub const ACTIONS: &[&str] = &[
     "vat_return.document_added",
     "vat_return.draft_deleted",
     "vat_return.filed",
+    // Story tva4b-4 — le paiement d'un décompte rapproché d'une transaction
+    // bancaire, et l'annulation de ce rapprochement.
+    "vat_return.paid",
+    "vat_return.payment_cancelled",
+    // Story tva4b-3 — la référence RF et le montant à payer confirmés.
+    "vat_return.payment_set",
     // Story 84-4a — la réouverture d'un décompte déposé (motif aux `details`).
     "vat_return.reopened",
+    // Story tva4b-1 — la comptabilisation d'un décompte déposé (écriture de
+    // décompte) et son annulation par contre-passation.
+    "vat_return.settled",
+    "vat_return.settlement_cancelled",
     // Story tva1-3 — toute mutation d'un réglage TVA (inscription ou année).
     "vat_settings.changed",
     // Story 39-11b — l'import des relevés CSV d'un compte Wise (une entrée par

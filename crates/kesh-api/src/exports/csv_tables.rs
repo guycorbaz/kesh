@@ -1205,6 +1205,7 @@ pub fn serialize_vat_returns_csv<W: Write>(
         "filed_by",
         "supersedes_id",
         "settlement_entry_id",
+        "payment_entry_id",
         "reopened_at",
         "reopened_by",
         "reopen_reason",
@@ -1237,6 +1238,7 @@ pub fn serialize_vat_returns_csv<W: Write>(
             fmt_opt_i64(r.filed_by),
             fmt_opt_i64(r.supersedes_id),
             fmt_opt_i64(r.settlement_entry_id),
+            fmt_opt_i64(r.payment_entry_id),
             fmt_opt_dt(r.reopened_at),
             fmt_opt_i64(r.reopened_by),
             fmt_opt_str(&r.reopen_reason),
@@ -1349,6 +1351,42 @@ pub fn serialize_vat_return_documents_csv<W: Write>(
     }
     csv.flush()
         .map_err(|e| map_flush_err("vat_return_documents", e))
+}
+
+/// Sérialise l'**historique des comptabilisations annulées** des décomptes de
+/// TVA (Story tva4b-1, C-0-11, C-1-15) : l'écriture de décompte contre-passée,
+/// sa contre-passation, l'instant et l'auteur.
+pub fn serialize_vat_return_settlement_cancellations_csv<W: Write>(
+    rows: &[kesh_db::entities::vat_return::VatReturnSettlementCancellationRecord],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "vat_return_id",
+        "journal_entry_id",
+        "reversal_entry_id",
+        "cancelled_at",
+        "cancelled_by",
+    ])
+    .map_err(|e| map_csv_err("vat_return_settlement_cancellations", e))?;
+    for c in rows {
+        csv.write_record([
+            c.id.to_string(),
+            c.company_id.to_string(),
+            c.vat_return_id.to_string(),
+            c.journal_entry_id.to_string(),
+            c.reversal_entry_id.to_string(),
+            fmt_dt(c.cancelled_at),
+            c.cancelled_by.to_string(),
+        ])
+        .map_err(|e| map_csv_err("vat_return_settlement_cancellations", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("vat_return_settlement_cancellations", e))
 }
 
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
@@ -1502,6 +1540,9 @@ pub fn serialize_company_invoice_settings_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 101-9a (#2050) — le seuil du compte d'arrondi, en DERNIÈRE colonne,
+        // après `updated_at` : un lecteur par position ne se décale pas.
+        "difference_rounding_threshold",
     ])
     .map_err(|e| map_csv_err("company_invoice_settings", e))?;
     for cis in rows {
@@ -1528,6 +1569,7 @@ pub fn serialize_company_invoice_settings_csv<W: Write>(
             cis.version.to_string(),
             fmt_dt(cis.created_at),
             fmt_dt(cis.updated_at),
+            fmt_decimal_scale(cis.difference_rounding_threshold, DEC_19_4),
         ])
         .map_err(|e| map_csv_err("company_invoice_settings", e))?;
     }
@@ -3454,6 +3496,11 @@ mod tests {
             (
                 "vat_return_documents",
                 entete(|w| serialize_vat_return_documents_csv(&[], w)),
+            ),
+            // Story tva4b-1.
+            (
+                "vat_return_settlement_cancellations",
+                entete(|w| serialize_vat_return_settlement_cancellations_csv(&[], w)),
             ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table

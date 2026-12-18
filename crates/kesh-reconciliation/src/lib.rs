@@ -31,6 +31,9 @@
 //!   carte converti groupé, écarts propres).
 //! - [`stripe`] : (Story 40-7c) le paramétrage Stripe (classement,
 //!   identifiants `ch_`/`py_`/`po_`, libellés) et la revue de ses versements.
+//! - [`vat_liability`] : (Story tva4b-4) la note pure des propositions de
+//!   paiement d'une dette de TVA (`propose_vat_liabilities` : référence RF 0,60
+//!   par `CreditorReference::trouver_dans`, montant 0,40, sens certain).
 
 pub mod conversion;
 pub mod errors;
@@ -42,6 +45,7 @@ pub mod provider_review;
 pub mod rules;
 pub mod split;
 pub mod stripe;
+pub mod vat_liability;
 pub mod wise;
 
 pub use errors::ReconciliationError;
@@ -50,3 +54,4 @@ pub use matching::{MatchProposal, MatchScore, MatchableDocument, propose_matches
 pub use mutex::{with_account_lock, with_account_locks};
 pub use rules::{first_matching_rule, rule_matches};
 pub use split::{SplitDetail, SplitImbalance, build_split_journal_entry, validate_split_balance};
+pub use vat_liability::{VatLiabilityProposal, propose_vat_liabilities};

@@ -156,10 +156,10 @@ describe('JournalEntryForm — montant ambigu (Story 36-3)', () => {
 		const montants = await saisir('1.234', '1.234');
 		expect(screen.getAllByText(/Montant ambigu/).length).toBeGreaterThan(0);
 		expect(screen.queryByText(/Montant illisible/)).toBeNull();
-		// `classList` et non `className` : la classe de base porte
-		// `aria-invalid:border-destructive`, qu'un `toContain` prendrait pour la bordure.
-		expect(montants[0].classList.contains('border-destructive')).toBe(true);
-		expect(montants[3].classList.contains('border-destructive')).toBe(true);
+		// L'état d'erreur (bordure et halo rouges) vient de `aria-invalid` (Story 107-2) ; on lit
+		// l'attribut, jamais une sous-chaîne de classe (la classe de base porte `aria-invalid:border-destructive`).
+		expect(montants[0].getAttribute('aria-invalid')).toBe('true');
+		expect(montants[3].getAttribute('aria-invalid')).toBe('true');
 		expect(valider().disabled).toBe(true);
 		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
 		await new Promise((r) => setTimeout(r, 0));
@@ -175,8 +175,8 @@ describe('JournalEntryForm — montant ambigu (Story 36-3)', () => {
 		await fireEvent.input(montants[1], { target: { value: "12'34" } });
 		expect(screen.getAllByText(/Montant ambigu/)).toHaveLength(1);
 		expect(screen.queryByText(/Montant illisible/)).toBeNull();
-		expect(montants[0].classList.contains('border-destructive')).toBe(true);
-		expect(montants[1].classList.contains('border-destructive')).toBe(true);
+		expect(montants[0].getAttribute('aria-invalid')).toBe('true');
+		expect(montants[1].getAttribute('aria-invalid')).toBe('true');
 		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
 		await new Promise((r) => setTimeout(r, 0));
 		expect(createMock).not.toHaveBeenCalled();
@@ -192,8 +192,8 @@ describe('JournalEntryForm — montant ambigu (Story 36-3)', () => {
 	it('« 1’234,50 » des deux côtés → équilibré, envoyé en 1234.50', async () => {
 		const montants = await saisir("1'234,50", "1'234,50");
 		expect(screen.getByText(/Équilibré/)).toBeTruthy();
-		expect(montants[0].classList.contains('border-destructive')).toBe(false);
-		expect(montants[3].classList.contains('border-destructive')).toBe(false);
+		expect(montants[0].getAttribute('aria-invalid')).toBeNull();
+		expect(montants[3].getAttribute('aria-invalid')).toBeNull();
 		expect(valider().disabled).toBe(false);
 		await fireEvent.click(valider());
 		await new Promise((r) => setTimeout(r, 0));

@@ -66,6 +66,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "supplier_invoices", // Story 12.2 — enfant de journal_entries/journal_entry_lines/contacts/bank_accounts/accounts/projects (RESTRICT) → avant eux.
     "vat_return_documents", // Story 84-1 — enfant de vat_returns + companies + users (RESTRICT) → avant eux.
     "vat_return_lines", // Story 84-1 — enfant de vat_returns + companies (RESTRICT) → avant eux.
+    "vat_return_settlement_cancellations", // Story tva4b-1 — enfant de vat_returns + journal_entries (deux) + companies + users (RESTRICT) → avant eux.
     "vat_returns", // Story 84-1 — enfant de companies/users/journal_entries + self-ref supersedes_id (RESTRICT) → avant journal_entries et companies.
     "journal_entry_lines",
     "projects", // Story 19-1 (Epic 19) — enfant de companies + self-ref parent_id (RESTRICT) ; référencé par journal_entry_lines.project_id → APRÈS journal_entry_lines, AVANT companies.
@@ -134,7 +135,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "vat_registrations", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
     "email_templates", // Story 20-1 (#224) — enfant de companies (CASCADE), aucune table ne référence email_templates.
-    "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK — hard-delete + renumérotation sûrs).
+    "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK : montants et niveau envoyé protégés ; ni les modèles par niveau ni la progression d'une facture ne suivent la renumérotation, d'où le refus de la route, fix-2071).
     "refresh_tokens",
     "password_reset_tokens", // Story 17-4a (#122) — enfant de users (CASCADE), tokens recovery éphémères.
     "onboarding_state",
@@ -299,6 +300,17 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Table("vat_return_documents"),
         migration: 20261211000001,
+    },
+    // Story tva4b-1 — une sauvegarde antérieure se réimporte sans écriture de
+    // paiement désignée ni historique des comptabilisations annulées
+    // (`20261215000001_vat_return_payment` : colonne à `NULL`, table vide).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_returns", "payment_entry_id"),
+        migration: 20261215000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_return_settlement_cancellations"),
+        migration: 20261215000001,
     },
 ];
 
