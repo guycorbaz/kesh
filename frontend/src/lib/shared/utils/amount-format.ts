@@ -63,3 +63,18 @@ export function formatAmountOr(
 		return fallback;
 	}
 }
+
+/**
+ * Un taux court, sans zéro final, au séparateur décimal de la langue — `"8.10"` →
+ * `"8,1"` en `fr-CH`, `"8.1"` en `de-CH`, `it-CH` et `en-CH` (la forme que rendait
+ * `Intl.NumberFormat` à ces locales, sans en dépendre : garde `montants-sans-intl.test.ts`) ;
+ * `"100.00"` → `"100"`, `"0.00"` → `"0"`. Sans séparateur des milliers (un taux n'en a pas
+ * besoin). Le « % » est l'affaire de l'appelant. Lu par `Big`, exact ; une chaîne illisible
+ * lève, comme `new Big`. Décision du mainteneur (PR de la release des Epics 81 à 83) : la
+ * virgule en français, le point dans les autres langues.
+ */
+export function formatSwissRate(rate: string, locale: string): string {
+	const exact = new Big(rate);
+	const texte = exact.toFixed();
+	return locale.toLowerCase().startsWith('fr') ? texte.replace('.', ',') : texte;
+}

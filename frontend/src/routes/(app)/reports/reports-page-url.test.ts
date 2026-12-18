@@ -1703,3 +1703,28 @@ describe('56-5 — ouvrir une pièce du Grand livre : un changement d’`entryId
 		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 2');
 	});
 });
+
+describe('Story 83-6 (AC-4) — l’ancienne adresse de l’onglet TVA mène au décompte', () => {
+	it('/reports?tab=vat… : redirection vers /vat, sans paramètre, en remplaçant l’entrée ; aucun rapport demandé', async () => {
+		// `goto('/vat')` quitte la page dans l'application : le simulacre ne réécrit pas l'adresse des Rapports.
+		m.goto.mockImplementation(() => Promise.resolve());
+		await monter('/reports?tab=vat&fy=2&from=2026-01-01&to=2026-12-31');
+		expect(m.goto).toHaveBeenCalledTimes(1);
+		expect(m.goto).toHaveBeenCalledWith('/vat', { replaceState: true });
+		expect(appels(m.getBalanceSheet)).toBe(0);
+		expect(appels(m.getIncomeStatement)).toBe(0);
+	});
+
+	it('/reports?tab=vat seul : la même redirection', async () => {
+		m.goto.mockImplementation(() => Promise.resolve());
+		await monter('/reports?tab=vat');
+		expect(m.goto).toHaveBeenCalledWith('/vat', { replaceState: true });
+		expect(appels(m.getBalanceSheet)).toBe(0);
+	});
+
+	it('une autre adresse des Rapports (tab=journals) est inchangée : aucune redirection', async () => {
+		const r = await monter('/reports?tab=journals&fy=2&from=2026-01-01&to=2026-12-31');
+		expect(m.goto.mock.calls.some((c) => c[0] === '/vat')).toBe(false);
+		expect(onglet(r, 'Journaux').getAttribute('aria-selected')).toBe('true');
+	});
+});

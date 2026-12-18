@@ -64,6 +64,10 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // annoncé en tête de la liste qui est tenu.
     "imported_supplier_invoices", // Story 12.5b — enfant de companies (RESTRICT) + supplier_invoices (SET NULL) → avant eux.
     "supplier_invoices", // Story 12.2 — enfant de journal_entries/journal_entry_lines/contacts/bank_accounts/accounts/projects (RESTRICT) → avant eux.
+    "vat_return_documents", // Story 84-1 — enfant de vat_returns + companies + users (RESTRICT) → avant eux.
+    "vat_return_lines", // Story 84-1 — enfant de vat_returns + companies (RESTRICT) → avant eux.
+    "vat_return_settlement_cancellations", // Story tva4b-1 — enfant de vat_returns + journal_entries (deux) + companies + users (RESTRICT) → avant eux.
+    "vat_returns", // Story 84-1 — enfant de companies/users/journal_entries + self-ref supersedes_id (RESTRICT) → avant journal_entries et companies.
     "journal_entry_lines",
     "projects", // Story 19-1 (Epic 19) — enfant de companies + self-ref parent_id (RESTRICT) ; référencé par journal_entry_lines.project_id → APRÈS journal_entry_lines, AVANT companies.
     "credit_notes", // Story 12.1 — enfant de invoices/journal_entries/contacts (RESTRICT) → avant eux.
@@ -125,6 +129,10 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "contact_persons", // #213 — enfant de contacts + companies (CASCADE) ; avant `contacts`.
     "contacts",
     "fiscal_years",
+    "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
+    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a).
+    "vat_years", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
+    "vat_registrations", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
     "email_templates", // Story 20-1 (#224) — enfant de companies (CASCADE), aucune table ne référence email_templates.
     "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK : montants et niveau envoyé protégés ; ni les modèles par niveau ni la progression d'une facture ne suivent la renumérotation, d'où le refus de la route, fix-2071).
@@ -232,6 +240,77 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("journal_entry_lines", "rate_source"),
         migration: 20261114000003,
+    },
+    // Story tva1-1a (#394, choix C-1-7) — `20261203000001_vat_codes` : les codes
+    // TVA. Hors de l'Epic 37, la liste garde son nom (renommage laissé à une
+    // story de dette) : une sauvegarde antérieure, sans codes, se réimporte et
+    // laisse les deux tables vides ; la société réinstalle le jeu suisse par
+    // `POST /vat-codes/swiss-set`.
+    AbsenceAdmise {
+        absence: Absence::Table("vat_code_equivalences"),
+        migration: 20261203000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_codes"),
+        migration: 20261203000001,
+    },
+    // Story tva1-3 — `20261203000003_vat_settings` : les réglages TVA. Une
+    // sauvegarde antérieure se réimporte sans eux, tables vides : la société est
+    // non assujettie jusqu'à ce que l'Administrateur la règle.
+    AbsenceAdmise {
+        absence: Absence::Table("vat_years"),
+        migration: 20261203000003,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_registrations"),
+        migration: 20261203000003,
+    },
+    // Story 81-1c (AC-15) — `20261205000002_vat_jurisdiction` (renumérotée à la
+    // fusion de la v0.25.0, dont la 89-1 avait publié `20261205000001`) : la juridiction
+    // des codes, des taux et des inscriptions, et le régime des inscriptions.
+    // Une sauvegarde antérieure se réimporte, colonnes à leur défaut (`CH`,
+    // `domestic`).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_codes", "jurisdiction"),
+        migration: 20261205000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_rates", "jurisdiction"),
+        migration: 20261205000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_registrations", "jurisdiction"),
+        migration: 20261205000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_registrations", "scheme"),
+        migration: 20261205000002,
+    },
+    // Story 84-1 — une sauvegarde antérieure se réimporte sans décompte déposé
+    // (`20261211000001_vat_returns` : décomptes, lignes comptées, pièces ;
+    // tables vides).
+    AbsenceAdmise {
+        absence: Absence::Table("vat_returns"),
+        migration: 20261211000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_return_lines"),
+        migration: 20261211000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_return_documents"),
+        migration: 20261211000001,
+    },
+    // Story tva4b-1 — une sauvegarde antérieure se réimporte sans écriture de
+    // paiement désignée ni historique des comptabilisations annulées
+    // (`20261215000001_vat_return_payment` : colonne à `NULL`, table vide).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_returns", "payment_entry_id"),
+        migration: 20261215000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_return_settlement_cancellations"),
+        migration: 20261215000001,
     },
 ];
 
@@ -519,8 +598,10 @@ pub struct InstallationExport {
 
 /// Story 31-1a (#503, AC1) — un fichier du dossier des documents désigné par
 /// une ligne de la base : un document fournisseur
-/// (`imported_supplier_invoices.storage_path` / `file_hash`) ou le PDF figé
-/// d'une facture (`invoices.pdf_storage_path` / `pdf_sha256`).
+/// (`imported_supplier_invoices.storage_path` / `file_hash`), le PDF figé
+/// d'une facture (`invoices.pdf_storage_path` / `pdf_sha256`) ou, depuis la
+/// Story 84-1, une pièce d'un décompte de TVA
+/// (`vat_return_documents.storage_path` / `sha256`) — trois colonnes.
 ///
 /// L'inventaire de ces colonnes est **clos** : le test
 /// `tests::colonnes_storage_path_inventaire_clos` rougit si une colonne
@@ -538,7 +619,7 @@ pub struct ReferencedFile {
 /// Story 31-1a (#503, AC1) — lit les couples (chemin, empreinte) que la base
 /// référence, dans l'instantané `snap`.
 ///
-/// **Deux requêtes, jamais un `UNION` ni un `DISTINCT` SQL** : les colonnes
+/// **Trois requêtes, jamais un `UNION` ni un `DISTINCT` SQL** : les colonnes
 /// sont en `utf8mb4_unicode_ci`, insensible à la casse et aux espaces finaux,
 /// qui fusionnerait `x.pdf` et `X.PDF` de deux lignes alors que l'import
 /// compare les chemins octet à octet — la ligne fusionnée ne serait alors ni
@@ -550,7 +631,14 @@ pub struct ReferencedFile {
 /// Toutes les lignes de `imported_supplier_invoices` comptent, quel que soit
 /// leur statut (`discarded` compris : la ligne reste restaurée et son document
 /// téléchargeable). Rend la liste triée.
-async fn read_referenced_files(snap: &mut ReadSnapshot) -> Result<Vec<ReferencedFile>, DbError> {
+///
+/// `pieces_tva` : la table `vat_return_documents` est à l'inventaire lu (elle
+/// manque à une base antérieure à `20261211000001`, sauvegardée avant la mise à
+/// jour par l'inventaire du schéma présent — Story 84-1).
+async fn read_referenced_files(
+    snap: &mut ReadSnapshot,
+    pieces_tva: bool,
+) -> Result<Vec<ReferencedFile>, DbError> {
     let mut couples = std::collections::BTreeSet::new();
     let documents: Vec<(String, String)> =
         sqlx::query_as("SELECT storage_path, file_hash FROM imported_supplier_invoices")
@@ -569,10 +657,26 @@ async fn read_referenced_files(snap: &mut ReadSnapshot) -> Result<Vec<Referenced
             sha256,
         });
     }
+    // Story 84-1 (AC-9.7) — les pièces des décomptes de TVA : troisième requête
+    // séparée (aucun `UNION`, aucun `DISTINCT`, cf. ci-dessus).
+    let pieces_tva: Vec<(String, String)> = if pieces_tva {
+        sqlx::query_as("SELECT storage_path, sha256 FROM vat_return_documents")
+            .fetch_all(snap.conn())
+            .await
+            .map_err(map_db_error)?
+    } else {
+        Vec::new()
+    };
     for (storage_path, sha256) in pdf_figes {
         couples.insert(ReferencedFile {
             storage_path,
             sha256: sha256.unwrap_or_default(),
+        });
+    }
+    for (storage_path, sha256) in pieces_tva {
+        couples.insert(ReferencedFile {
+            storage_path,
+            sha256,
         });
     }
     Ok(couples.into_iter().collect())
@@ -698,13 +802,17 @@ async fn export_installation_in(
         Inventaire::SchemaPresent => tables_du_schema_present(snap).await?,
     };
     let mut tables = Vec::with_capacity(noms.len());
-    for table in noms {
-        let export = export_table(snap, &table).await?;
+    for table in &noms {
+        let export = export_table(snap, table).await?;
         tables.push((table.clone(), export));
-        obs(Etape::ApresTable(table)).await;
+        obs(Etape::ApresTable(table.clone())).await;
     }
-    // Story 31-1a (AC1) : dans le même instantané, après les tables.
-    let referenced_files = read_referenced_files(snap).await?;
+    // Story 31-1a (AC1) : dans le même instantané, après les tables. Story 84-1 :
+    // les pièces des décomptes ne se lisent que si leur table est à
+    // l'inventaire (une base antérieure à `20261211000001`, sauvegardée avant
+    // mise à jour, ne la porte pas).
+    let pieces_tva = noms.iter().any(|t| t == "vat_return_documents");
+    let referenced_files = read_referenced_files(snap, pieces_tva).await?;
     Ok(InstallationExport {
         min_required,
         instance_id,
@@ -2678,8 +2786,64 @@ mod tests {
         );
     }
 
+    /// Story 84-1 (AC-9.7 d) — la pièce d'un décompte de TVA est lue par la
+    /// sauvegarde, à côté d'un document fournisseur.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn read_referenced_files_lit_les_pieces_tva(pool: MySqlPool) {
+        let (company_id, _) = monter_factures(&pool).await;
+        let user: i64 = sqlx::query_scalar("SELECT MIN(id) FROM users")
+            .fetch_one(&pool)
+            .await
+            .expect("utilisateur");
+        let decompte: u64 = sqlx::query(
+            "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+             revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+             filed_at, filed_by, created_by) VALUES (?, 2026, 1, '2026-01-01', '2026-03-31', \
+             'initial', 1, 'filed', 'effective', 'quarterly', 'agreed', '{}', FALSE, \
+             '2026-04-10 10:00:00', ?, ?)",
+        )
+        .bind(company_id)
+        .bind(user)
+        .bind(user)
+        .execute(&pool)
+        .await
+        .expect("décompte")
+        .last_insert_id();
+        let h = empreinte('e');
+        sqlx::query(
+            "INSERT INTO vat_return_documents (vat_return_id, company_id, kind, storage_path, \
+             original_filename, mime_type, size_bytes, sha256, uploaded_by) \
+             VALUES (?, ?, 'portal_pdf', ?, 'confirmation.pdf', 'application/pdf', 3, ?, ?)",
+        )
+        .bind(decompte as i64)
+        .bind(company_id)
+        .bind(format!("{h}.pdf"))
+        .bind(&h)
+        .bind(user)
+        .execute(&pool)
+        .await
+        .expect("pièce");
+        let d = empreinte('f');
+        inserer_document(&pool, company_id, &format!("{d}.png"), &d).await;
+
+        let export = export_installation(&pool).await.expect("export");
+        assert_eq!(
+            export.referenced_files,
+            vec![
+                ReferencedFile {
+                    storage_path: format!("{h}.pdf"),
+                    sha256: h.clone(),
+                },
+                ReferencedFile {
+                    storage_path: format!("{d}.png"),
+                    sha256: d.clone(),
+                },
+            ]
+        );
+    }
+
     /// AC2 — inventaire clos des colonnes qui désignent un fichier : toute
-    /// colonne dont le nom contient `storage_path` est l'une des deux que lit
+    /// colonne dont le nom contient `storage_path` est l'une des trois que lit
     /// [`read_referenced_files`]. Une colonne neuve fait rougir ce test :
     /// mettre à jour l'AC1 de la Story 31-1 (la lecture des fichiers
     /// référencés), puis cette liste.
@@ -2701,6 +2865,10 @@ mod tests {
                     "storage_path".to_string()
                 ),
                 ("invoices".to_string(), "pdf_storage_path".to_string()),
+                (
+                    "vat_return_documents".to_string(),
+                    "storage_path".to_string()
+                ),
             ],
             "colonne de fichier neuve : mettre à jour la lecture des fichiers référencés \
              (Story 31-1a, AC1 — read_referenced_files) puis cette liste"

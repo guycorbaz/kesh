@@ -90,7 +90,8 @@
 		 * rien** — et le nom accessible du champ retombe alors sur `ariaLabel`,
 		 * voire sur le repli `journal-entry-form-col-account`, ce qui donnerait
 		 * un libellé « Compte » venu d'une clé *journal-entry* sur une fiche
-		 * produit. Le patron de `VatPurchaseAssistant.svelte:156-158` porte
+		 * produit. Le patron de l'ancien assistant d'achat (Story 18-1c, remplacé par
+		 * `VatAssistant.svelte` à la 82-1b, qui passe `id`) portait
 		 * exactement ce défaut, et `svelte-check` ne le voit pas : la règle
 		 * `a11y_label_has_associated_control` se satisfait de la présence de
 		 * l'attribut `for`, elle ne résout pas les `id` à travers un composant.
@@ -567,6 +568,7 @@
 			readonly={loadError}
 			class={showClear ? 'pr-9' : undefined}
 			value={query}
+			title={displayLabel === '' ? undefined : displayLabel}
 			oninput={handleInput}
 			onkeydown={handleKeydown}
 			onfocus={() => {

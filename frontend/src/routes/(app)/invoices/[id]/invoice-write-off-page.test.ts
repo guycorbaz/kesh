@@ -167,7 +167,7 @@ describe("fiche facture — le bouton « Solder le reste »", () => {
   it("masqué pour un rôle en lecture seule (mutation : `canManage` retiré)", async () => {
     auth.currentUser = { role: "Consultation", username: "l", userId: "2" };
     const r = render(Page);
-    await r.findByTestId("settle-open");
+    await r.findByTestId("invoice-detail-date");
     expect(r.queryByTestId("write-off-open")).toBeNull();
   });
 

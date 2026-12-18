@@ -16,8 +16,12 @@
 //!   garantir qu'une catégorie inconnue ne casse jamais le décodage.
 //! - `valid_from` inclusif, `valid_to` exclusif (NULL = pas d'expiration).
 //! - `version` = verrou optimiste (incrémenté à chaque UPDATE).
+//! - `jurisdiction` (Story 81-1c) = juridiction du taux, `CH` pour le décompte
+//!   suisse ; lue en `String` (la base n'admet que deux lettres majuscules),
+//!   convertie par [`VatRate::juridiction`].
 
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::juridiction::Juridiction;
 use rust_decimal::Decimal;
 
 /// Taux TVA persisté en base, scopé `company_id`.
@@ -39,6 +43,16 @@ pub struct VatRate {
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Juridiction du taux (`CH` = décompte suisse ; Story 81-1c).
+    pub jurisdiction: String,
+}
+
+impl VatRate {
+    /// La juridiction, si elle est bien formée (la base n'admet que deux
+    /// lettres majuscules).
+    pub fn juridiction(&self) -> Option<Juridiction> {
+        self.jurisdiction.parse().ok()
+    }
 }
 
 /// Clés de catégorie réservées (connues de l'application pour l'affichage i18n).
@@ -57,6 +71,9 @@ pub mod vat_category {
 #[derive(Debug, Clone)]
 pub struct NewVatRate {
     pub company_id: i64,
+    /// Juridiction du taux (Story 81-1c) : `CH` pour la route `POST /vat-rates`
+    /// et pour l'installation du jeu suisse (choix C-1c-13).
+    pub jurisdiction: Juridiction,
     pub category: String,
     pub label: String,
     pub rate: Decimal,

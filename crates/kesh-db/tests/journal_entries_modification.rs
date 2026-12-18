@@ -79,6 +79,32 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
         "matched_entry_id",
         "MatchedBankTransaction",
     ),
+    // Story 84-1 (C-0-3) — l'écriture de décompte d'un décompte de TVA, déclarée
+    // par l'Epic 84 ; Story tva4b-1 : écrite par `mark_settled_in_tx`, triée
+    // dans `DocumentKind::VatReturn` / `document_owners`.
+    ("vat_returns", "settlement_entry_id", "OwnedByVatReturn"),
+    // Story tva4b-1 — l'écriture de paiement rapprochée (écrite par tva4b-4).
+    (
+        "vat_returns",
+        "payment_entry_id",
+        "MatchedBankTransaction — l'écriture de paiement reste possédée par sa transaction bancaire ; la colonne la désigne (tva4b-4)",
+    ),
+    // Story tva4b-1 — l'historique des comptabilisations annulées : traces, non
+    // propriétaires ; les deux écritures sont gelées par les motifs de
+    // contre-passation existants pour le `PUT`, le `DELETE` et la
+    // contre-passation, et — revue de code P1 (M1) — pour leurs attributs de
+    // TVA par la règle 5 bis de `line_attributes` (`OWNED_BY_VAT_RETURN`),
+    // que ces motifs ne couvrent pas.
+    (
+        "vat_return_settlement_cancellations",
+        "journal_entry_id",
+        "AlreadyReversed — trace d'une écriture de décompte annulée, non propriétaire (elle est contre-passée) ; attributs de TVA refusés par line_attributes 5 bis",
+    ),
+    (
+        "vat_return_settlement_cancellations",
+        "reversal_entry_id",
+        "IsAReversal — trace de la contre-passation, non propriétaire ; attributs de TVA refusés par line_attributes 5 bis",
+    ),
 ];
 
 /// Les références vers une **ligne** d'écriture (`journal_entry_lines`), triées
@@ -132,15 +158,41 @@ const COLONNES_DES_LIGNES: &[&str] = &[
     "amount_currency",
     "exchange_rate",
     "rate_source",
+    // Story tva1-4a (AC-3) — les attributs TVA. Ils traversent la réinsertion :
+    // le corps du `PUT` les porte (`NewJournalEntryLine.vat`, sans `Default`),
+    // `insert_lines` les écrit, et `is_no_op_change` les compare (test
+    // `un_put_qui_reprend_une_ligne_codee_la_garde_codee`,
+    // `journal_lines_vat_repository.rs`).
+    "vat_code_id",
+    "vat_role",
+    "vat_group",
+    "vat_base_amount",
 ];
 
 /// Colonnes dont le nom évoque une écriture, sans clé étrangère, déclarées avec
 /// leur justification.
-const COLONNES_SANS_CLE_DECLAREES: &[(&str, &str, &str)] = &[(
-    "company_invoice_settings",
-    "journal_entry_description_template",
-    "gabarit de libellé, pas une référence",
-)];
+const COLONNES_SANS_CLE_DECLAREES: &[(&str, &str, &str)] = &[
+    (
+        "company_invoice_settings",
+        "journal_entry_description_template",
+        "gabarit de libellé, pas une référence",
+    ),
+    // Story 84-1 (C-1-2) — l'instantané d'un décompte de TVA, PAR VALEUR : une
+    // écriture réécrite ou supprimée après une réouverture ne doit ni être
+    // bloquée par une version remplacée ni l'emporter. La modification d'une
+    // écriture comptée par un décompte déposé est refusée par le gel (84-2),
+    // non par une clé.
+    (
+        "vat_return_lines",
+        "journal_entry_id",
+        "instantané par valeur d'un décompte de TVA (C-1-2) ; le gel est de 84-2",
+    ),
+    (
+        "vat_return_lines",
+        "journal_entry_line_id",
+        "instantané par valeur, informatif (C-1-2)",
+    ),
+];
 
 /// Story 15-1b-0 (T3) : un type de pièce propriétaire neuf s'ajoute à
 /// `DocumentKind` / `document_owners` (rangs 3 à 7), non plus à la requête de
@@ -365,6 +417,7 @@ fn corps(
                 credit: dec!(0),
                 project_id: project,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: s.accounts["1100"],
@@ -372,6 +425,7 @@ fn corps(
                 credit: dec!(100.00),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     }

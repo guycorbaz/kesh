@@ -183,6 +183,11 @@ export interface InvoiceSettingsResponse {
 	defaultBadDebtAccountId: number | null;
 	/** Écart admis dans un règlement de plusieurs factures, deux décimales (Story 43-7, #823). */
 	groupSettlementMaxDifference: string;
+	/**
+	 * Seuil du compte d'arrondi, deux décimales, `"0.05"` par défaut (Story 101-9a, #2050) : il
+	 * choisit le compte que l'écran propose pour l'écart d'un règlement ; le serveur ne le lit pas.
+	 */
+	differenceRoundingThreshold: string;
 	version: number;
 }
 
@@ -224,6 +229,11 @@ export interface UpdateInvoiceSettingsRequest {
 	 * Facultatif : l'écran ne l'envoie que modifié ; absent, le serveur le préserve.
 	 */
 	groupSettlementMaxDifference?: string;
+	/**
+	 * Seuil du compte d'arrondi, de 0 à 1.00 au centime (Story 101-9a, #2050). Facultatif :
+	 * l'écran ne l'envoie que modifié ; absent, le serveur le préserve.
+	 */
+	differenceRoundingThreshold?: string;
 	version: number;
 }
 
@@ -448,6 +458,12 @@ export interface ListInvoicesQuery {
 	dateTo?: string;
 	/** Story 21-6a (D10). `all` (défaut) n'est pas sérialisé. */
 	paused?: PausedFilter;
+	/**
+	 * Story 99-4 (#1984) — paiement : `unpaid`, `overdue`, `paid` ne gardent que
+	 * des factures validées ; `all` (défaut) n'est pas sérialisé. Le serveur refuse
+	 * l'association avec `status` = `draft` ou `cancelled`.
+	 */
+	paymentStatus?: PaymentStatusFilter;
 	sortBy?: InvoiceSortBy;
 	sortDirection?: SortDirection;
 	limit?: number;

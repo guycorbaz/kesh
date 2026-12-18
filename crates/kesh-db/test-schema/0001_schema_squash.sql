@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 102 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 110 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -134,6 +134,9 @@ CREATE TABLE `accounts` (
   `fx_gain_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte de gains de change propre (accounts.id, sans FK), NULL = réglage de la société',
   `fx_loss_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte de pertes de change propre (accounts.id, sans FK), NULL = réglage de la société',
   `mirror_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte miroir de présentation (accounts.id, sans FK), NULL = aucun',
+  `default_vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA proposé à la saisie (vat_codes.id), NULL = aucun',
+  `frozen_full_through` date DEFAULT NULL COMMENT 'Gel complet du compte jusqu''à cette date (incluse), NULL = aucun',
+  `frozen_amounts_through` date DEFAULT NULL COMMENT 'Gel des montants du compte jusqu''à cette date (incluse), NULL = aucun',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_accounts_company_number` (`company_id`,`number`),
   UNIQUE KEY `uq_accounts_company_singleton_role` (`company_id`,`singleton_role`),
@@ -141,16 +144,18 @@ CREATE TABLE `accounts` (
   KEY `idx_accounts_fx_gain` (`company_id`,`fx_gain_account_id`),
   KEY `idx_accounts_fx_loss` (`company_id`,`fx_loss_account_id`),
   KEY `idx_accounts_mirror` (`company_id`,`mirror_account_id`),
+  KEY `fk_accounts_default_vat_code` (`default_vat_code_id`),
   CONSTRAINT `fk_accounts_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_accounts_default_vat_code` FOREIGN KEY (`default_vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `fk_accounts_parent` FOREIGN KEY (`parent_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `chk_accounts_type` CHECK (cast(`account_type` as char charset binary) in (cast('Asset' as char charset binary),cast('Liability' as char charset binary),cast('Revenue' as char charset binary),cast('Expense' as char charset binary))),
   CONSTRAINT `chk_accounts_number_nonempty` CHECK (char_length(trim(`number`)) > 0),
   CONSTRAINT `chk_accounts_name_nonempty` CHECK (char_length(trim(`name`)) > 0),
-  CONSTRAINT `chk_accounts_role` CHECK (`role` is null or cast(`role` as char charset binary) in (cast('Receivable' as char charset binary),cast('DefaultRevenue' as char charset binary),cast('Payable' as char charset binary),cast('VatRecoverable' as char charset binary),cast('VatPayable' as char charset binary),cast('VatSettlement' as char charset binary),cast('EquityCapital' as char charset binary),cast('EquityOther' as char charset binary),cast('RetainedEarnings' as char charset binary),cast('CurrentYearResult' as char charset binary))),
   CONSTRAINT `chk_accounts_currency_format` CHECK (`currency` is null or cast(`currency` as char charset binary) regexp '^[A-Z]{3}$'),
   CONSTRAINT `chk_accounts_currency_not_base` CHECK (`currency` is null or cast(`currency` as char charset binary) <> cast('CHF' as char charset binary)),
   CONSTRAINT `chk_accounts_fx_own_pair` CHECK (`fx_gain_account_id` is null = (`fx_loss_account_id` is null)),
-  CONSTRAINT `chk_accounts_fx_own_foreign` CHECK (`fx_gain_account_id` is null or `currency` is not null)
+  CONSTRAINT `chk_accounts_fx_own_foreign` CHECK (`fx_gain_account_id` is null or `currency` is not null),
+  CONSTRAINT `chk_accounts_role` CHECK (`role` is null or cast(`role` as char charset binary) in (cast('Receivable' as char charset binary),cast('DefaultRevenue' as char charset binary),cast('Payable' as char charset binary),cast('VatRecoverable' as char charset binary),cast('VatPayable' as char charset binary),cast('VatSettlement' as char charset binary),cast('EquityCapital' as char charset binary),cast('EquityOther' as char charset binary),cast('RetainedEarnings' as char charset binary),cast('CurrentYearResult' as char charset binary),cast('VatPayableDeferred' as char charset binary),cast('VatRecoverableDeferred' as char charset binary),cast('ForeignVatPayable' as char charset binary),cast('ForeignVatRecoverable' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `api_keys`;
@@ -435,6 +440,7 @@ CREATE TABLE `company_invoice_settings` (
   `default_bad_debt_account_id` bigint(20) DEFAULT NULL,
   `supplier_internal_number_format` varchar(64) NOT NULL DEFAULT 'FF-{YEAR}-{SEQ:03}',
   `group_settlement_max_difference` decimal(19,4) NOT NULL DEFAULT 5.0000 COMMENT 'Plafond de l''écart admis dans un règlement groupé (0 à 100)',
+  `difference_rounding_threshold` decimal(19,4) NOT NULL DEFAULT 0.0500 COMMENT 'Seuil du compte d''arrondi (0 à 1) : jusqu''à ce montant, l''écran propose le compte de différences d''arrondi pour l''écart d''un règlement ; jamais lu par le serveur',
   PRIMARY KEY (`company_id`),
   KEY `fk_cis_receivable` (`default_receivable_account_id`),
   KEY `fk_cis_revenue` (`default_revenue_account_id`),
@@ -463,7 +469,8 @@ CREATE TABLE `company_invoice_settings` (
   CONSTRAINT `chk_cis_je_template_nonempty` CHECK (char_length(trim(`journal_entry_description_template`)) > 0),
   CONSTRAINT `chk_cis_cn_format_nonempty` CHECK (char_length(trim(`credit_note_number_format`)) > 0),
   CONSTRAINT `chk_cis_supplier_format_nonempty` CHECK (char_length(trim(`supplier_internal_number_format`)) > 0),
-  CONSTRAINT `chk_company_invoice_settings_group_max` CHECK (`group_settlement_max_difference` >= 0 and `group_settlement_max_difference` <= 100)
+  CONSTRAINT `chk_company_invoice_settings_group_max` CHECK (`group_settlement_max_difference` >= 0 and `group_settlement_max_difference` <= 100),
+  CONSTRAINT `chk_company_invoice_settings_rounding_threshold` CHECK (`difference_rounding_threshold` >= 0 and `difference_rounding_threshold` <= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `contact_persons`;
@@ -977,6 +984,10 @@ CREATE TABLE `journal_entry_lines` (
   `amount_currency` decimal(19,4) DEFAULT NULL COMMENT 'Montant en devise du compte, NULL = ligne en devise principale',
   `exchange_rate` decimal(20,10) DEFAULT NULL COMMENT 'Cours par unité de devise, NULL = ligne en devise principale',
   `rate_source` varchar(12) DEFAULT NULL COMMENT 'Provenance du cours (afc, manual, revaluation), NULL = ligne en devise principale',
+  `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA de la ligne (vat_codes.id), NULL = ligne sans TVA',
+  `vat_role` varchar(16) DEFAULT NULL COMMENT 'Rôle TVA : base, tax, base_deferred, tax_deferred ; NULL = ligne sans TVA',
+  `vat_group` smallint(6) DEFAULT NULL COMMENT 'Groupe propre à l''écriture qui lie une ligne de TVA à sa base (1-999)',
+  `vat_base_amount` decimal(19,4) DEFAULT NULL COMMENT 'Base déclarée (CHF, positive) d''une ligne de TVA sans base dans l''écriture',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_jel_entry_order` (`entry_id`,`line_order`),
   KEY `idx_jel_entry` (`entry_id`),
@@ -984,9 +995,11 @@ CREATE TABLE `journal_entry_lines` (
   KEY `idx_jel_project` (`project_id`),
   KEY `idx_jel_account_lettering` (`account_id`,`lettering_key`),
   KEY `idx_jel_lettering` (`lettering_key`),
+  KEY `idx_jel_vat_code` (`vat_code_id`,`entry_id`),
   CONSTRAINT `fk_jel_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `fk_jel_entry` FOREIGN KEY (`entry_id`) REFERENCES `journal_entries` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_jel_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`),
+  CONSTRAINT `fk_jel_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `chk_jel_debit_credit_exclusive` CHECK (`debit` = 0 and `credit` > 0 or `debit` > 0 and `credit` = 0),
   CONSTRAINT `chk_jel_debit_nonneg` CHECK (`debit` >= 0),
   CONSTRAINT `chk_jel_credit_nonneg` CHECK (`credit` >= 0),
@@ -996,7 +1009,11 @@ CREATE TABLE `journal_entry_lines` (
   CONSTRAINT `chk_jel_fx_rate_source` CHECK (`rate_source` is null or cast(`rate_source` as char charset binary) in ('afc','manual','revaluation')),
   CONSTRAINT `chk_jel_fx_amount` CHECK (`amount_currency` is null or cast(`rate_source` as char charset binary) = 'revaluation' and `amount_currency` = 0 or `rate_source` is not null and cast(`rate_source` as char charset binary) <> 'revaluation' and `amount_currency` > 0),
   CONSTRAINT `chk_jel_fx_rate` CHECK (`exchange_rate` is null or `exchange_rate` > 0),
-  CONSTRAINT `chk_jel_fx_chf` CHECK (`amount_currency` is null or cast(`rate_source` as char charset binary) = 'revaluation' or `debit` + `credit` = round(`amount_currency` * `exchange_rate`,2))
+  CONSTRAINT `chk_jel_fx_chf` CHECK (`amount_currency` is null or cast(`rate_source` as char charset binary) = 'revaluation' or `debit` + `credit` = round(`amount_currency` * `exchange_rate`,2)),
+  CONSTRAINT `chk_jel_vat_role` CHECK (`vat_role` is null or cast(`vat_role` as char charset binary) in (cast('base' as char charset binary),cast('tax' as char charset binary),cast('base_deferred' as char charset binary),cast('tax_deferred' as char charset binary))),
+  CONSTRAINT `chk_jel_vat_all_or_none` CHECK (`vat_code_id` is null and `vat_role` is null and `vat_group` is null and `vat_base_amount` is null or `vat_code_id` is not null and `vat_role` is not null and `vat_group` is not null),
+  CONSTRAINT `chk_jel_vat_group` CHECK (`vat_group` is null or `vat_group` between 1 and 999),
+  CONSTRAINT `chk_jel_vat_base_amount` CHECK (`vat_base_amount` is null or `vat_base_amount` > 0 and cast(`vat_role` as char charset binary) in (cast('tax' as char charset binary),cast('tax_deferred' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entry_number_sequences`;
@@ -1460,6 +1477,57 @@ CREATE TABLE `users` (
   CONSTRAINT `chk_users_password_hash_len` CHECK (octet_length(`password_hash`) >= 20)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_code_equivalences`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_code_equivalences` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `code_id` bigint(20) NOT NULL,
+  `method` varchar(16) NOT NULL COMMENT 'effective, net_tax_rate, flat_rate',
+  `equivalent_code_id` bigint(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_code_equivalences_code_method` (`code_id`,`method`),
+  KEY `fk_vat_code_equivalences_equivalent` (`equivalent_code_id`),
+  CONSTRAINT `fk_vat_code_equivalences_code` FOREIGN KEY (`code_id`) REFERENCES `vat_codes` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_vat_code_equivalences_equivalent` FOREIGN KEY (`equivalent_code_id`) REFERENCES `vat_codes` (`id`),
+  CONSTRAINT `chk_vat_code_equivalences_method` CHECK (cast(`method` as char charset binary) in (cast('effective' as char charset binary),cast('net_tax_rate' as char charset binary),cast('flat_rate' as char charset binary))),
+  CONSTRAINT `chk_vat_code_equivalences_not_self` CHECK (`code_id` <> `equivalent_code_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_codes`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_codes` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `code` varchar(16) NOT NULL COMMENT 'Code court, unique par société (collation insensible à la casse)',
+  `label` varchar(128) NOT NULL COMMENT 'Libellé ou clé i18n (vat-code-std-…) pour le jeu suisse',
+  `kind` varchar(16) NOT NULL COMMENT 'sale, purchase, acquisition, outside, correction',
+  `form_box` smallint(6) DEFAULT NULL COMMENT 'Chiffre du formulaire AFC ; NULL = vente imposable (chiffre déduit du taux)',
+  `rate_category` varchar(32) DEFAULT NULL COMMENT 'Catégorie datée de vat_rates ; NULL = régime sans taux',
+  `valid_effective` tinyint(1) NOT NULL DEFAULT 0,
+  `valid_net_tax_rate` tinyint(1) NOT NULL DEFAULT 0,
+  `valid_flat_rate` tinyint(1) NOT NULL DEFAULT 0,
+  `deductible_pct` decimal(5,2) NOT NULL DEFAULT 100.00 COMMENT 'Part déductible (impôt préalable, acquisitions)',
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction du code (ISO 3166-1 alpha-2) : CH = décompte suisse',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_codes_company_code` (`company_id`,`code`),
+  KEY `idx_vat_codes_company_active` (`company_id`,`active`),
+  CONSTRAINT `fk_vat_codes_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_codes_code_not_empty` CHECK (char_length(trim(`code`)) > 0),
+  CONSTRAINT `chk_vat_codes_label_not_empty` CHECK (char_length(trim(`label`)) > 0),
+  CONSTRAINT `chk_vat_codes_kind` CHECK (cast(`kind` as char charset binary) in (cast('sale' as char charset binary),cast('purchase' as char charset binary),cast('acquisition' as char charset binary),cast('outside' as char charset binary),cast('correction' as char charset binary))),
+  CONSTRAINT `chk_vat_codes_form_box` CHECK (`form_box` is null or `form_box` between 100 and 999),
+  CONSTRAINT `chk_vat_codes_rate_category` CHECK (`rate_category` is null or char_length(trim(`rate_category`)) > 0),
+  CONSTRAINT `chk_vat_codes_methods` CHECK (`valid_effective` <> 0 or `valid_net_tax_rate` <> 0 or `valid_flat_rate` <> 0),
+  CONSTRAINT `chk_vat_codes_deductible_pct` CHECK (`deductible_pct` >= 0 and `deductible_pct` <= 100),
+  CONSTRAINT `chk_vat_codes_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_rates`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -1475,15 +1543,221 @@ CREATE TABLE `vat_rates` (
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `version` int(11) NOT NULL DEFAULT 0,
   `category` varchar(32) NOT NULL DEFAULT 'custom',
+  `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction du taux (ISO 3166-1 alpha-2) : CH = décompte suisse',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_vat_rates_company_rate_valid_from` (`company_id`,`rate`,`valid_from`),
+  UNIQUE KEY `uq_vat_rates_company_jurisdiction_rate_valid_from` (`company_id`,`jurisdiction`,`rate`,`valid_from`),
   KEY `idx_vat_rates_company_active` (`company_id`,`active`),
   KEY `idx_vat_rates_company_category_active` (`company_id`,`category`,`active`),
   CONSTRAINT `fk_vat_rates_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `chk_vat_rates_rate_range` CHECK (`rate` >= 0 and `rate` <= 100),
   CONSTRAINT `chk_vat_rates_label_not_empty` CHECK (char_length(trim(`label`)) > 0),
   CONSTRAINT `chk_vat_rates_dates` CHECK (`valid_to` is null or `valid_to` > `valid_from`),
-  CONSTRAINT `chk_vat_rates_category_not_empty` CHECK (char_length(trim(`category`)) > 0)
+  CONSTRAINT `chk_vat_rates_category_not_empty` CHECK (char_length(trim(`category`)) > 0),
+  CONSTRAINT `chk_vat_rates_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_registrations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_registrations` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `registered_from` date NOT NULL COMMENT 'Premier jour assujetti',
+  `registered_to` date DEFAULT NULL COMMENT 'Dernier jour assujetti, inclus ; NULL = en cours',
+  `vat_number` varchar(20) NOT NULL COMMENT 'Numéro TVA normalisé : CHE + 9 chiffres pour CH',
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction de l''inscription (ISO 3166-1 alpha-2) : CH = registre suisse',
+  `scheme` varchar(20) NOT NULL DEFAULT 'domestic' COMMENT 'Régime : domestic, oss_union, oss_non_union, ioss, foreign_domestic',
+  PRIMARY KEY (`id`),
+  KEY `idx_vat_registrations_company_from` (`company_id`,`registered_from`),
+  CONSTRAINT `fk_vat_registrations_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_registrations_range` CHECK (`registered_to` is null or `registered_to` >= `registered_from`),
+  CONSTRAINT `chk_vat_registrations_jurisdiction` CHECK (cast(`jurisdiction` as char charset binary) regexp '^[A-Z]{2}$'),
+  CONSTRAINT `chk_vat_registrations_scheme` CHECK (cast(`scheme` as char charset binary) regexp '^[a-z][a-z_]{0,19}$'),
+  CONSTRAINT `chk_vat_registrations_vat_number` CHECK (cast(`jurisdiction` as char charset binary) = cast('CH' as char charset binary) and cast(`vat_number` as char charset binary) regexp '^CHE[0-9]{9}$' or cast(`jurisdiction` as char charset binary) <> cast('CH' as char charset binary) and cast(`vat_number` as char charset binary) regexp '^[A-Z0-9]{2,20}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_return_documents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_return_documents` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `vat_return_id` bigint(20) NOT NULL,
+  `company_id` bigint(20) NOT NULL,
+  `kind` varchar(16) NOT NULL COMMENT 'xml_sent, portal_pdf, other',
+  `storage_path` varchar(512) NOT NULL COMMENT 'Chemin relatif au dossier des documents : <sha256>.<ext>',
+  `original_filename` varchar(255) NOT NULL,
+  `mime_type` varchar(100) NOT NULL,
+  `size_bytes` bigint(20) NOT NULL,
+  `sha256` char(64) NOT NULL,
+  `uploaded_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `uploaded_by` bigint(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_return_documents_sha256` (`vat_return_id`,`sha256`),
+  KEY `fk_vat_return_documents_company` (`company_id`),
+  KEY `fk_vat_return_documents_uploaded_by` (`uploaded_by`),
+  CONSTRAINT `fk_vat_return_documents_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_return_documents_return` FOREIGN KEY (`vat_return_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `fk_vat_return_documents_uploaded_by` FOREIGN KEY (`uploaded_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_vat_return_documents_kind` CHECK (cast(`kind` as char charset binary) in (cast('xml_sent' as char charset binary),cast('portal_pdf' as char charset binary),cast('other' as char charset binary))),
+  CONSTRAINT `chk_vat_return_documents_storage_path` CHECK (char_length(trim(`storage_path`)) > 0),
+  CONSTRAINT `chk_vat_return_documents_filename` CHECK (char_length(trim(`original_filename`)) > 0),
+  CONSTRAINT `chk_vat_return_documents_size` CHECK (`size_bytes` >= 0),
+  CONSTRAINT `chk_vat_return_documents_sha256` CHECK (cast(`sha256` as char charset binary) regexp '^[0-9a-f]{64}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_return_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_return_lines` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `vat_return_id` bigint(20) NOT NULL,
+  `company_id` bigint(20) NOT NULL,
+  `journal_entry_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère',
+  `journal_entry_line_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère ; informatif',
+  `entry_number` bigint(20) NOT NULL,
+  `entry_date` date NOT NULL,
+  `account_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère',
+  `account_number` varchar(32) NOT NULL,
+  `vat_code_id` bigint(20) NOT NULL COMMENT 'Par valeur, sans clé étrangère',
+  `vat_code` varchar(32) NOT NULL,
+  `rate_category` varchar(32) DEFAULT NULL,
+  `vat_role` varchar(16) NOT NULL,
+  `line_amount` decimal(19,4) NOT NULL COMMENT 'Montant signé de la ligne d''écriture, débit − crédit',
+  `form_box` smallint(6) DEFAULT NULL COMMENT 'Chiffre du décompte ; NULL = ligne comptée sans contribution',
+  `rate` decimal(5,2) DEFAULT NULL,
+  `amount` decimal(19,4) NOT NULL COMMENT 'Somme des contributions impôt à (chiffre, taux)',
+  `base_amount` decimal(19,4) NOT NULL COMMENT 'Somme des contributions base à (chiffre, taux)',
+  PRIMARY KEY (`id`),
+  KEY `fk_vat_return_lines_return` (`vat_return_id`),
+  KEY `idx_vat_return_lines_company_entry` (`company_id`,`journal_entry_id`),
+  KEY `idx_vat_return_lines_company_category_date` (`company_id`,`rate_category`,`entry_date`),
+  CONSTRAINT `fk_vat_return_lines_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_return_lines_return` FOREIGN KEY (`vat_return_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `chk_vat_return_lines_vat_role` CHECK (cast(`vat_role` as char charset binary) in (cast('base' as char charset binary),cast('tax' as char charset binary),cast('base_deferred' as char charset binary),cast('tax_deferred' as char charset binary))),
+  CONSTRAINT `chk_vat_return_lines_form_box` CHECK (`form_box` is null or `form_box` between 100 and 999),
+  CONSTRAINT `chk_vat_return_lines_no_box` CHECK (`form_box` is not null or `rate` is null and `amount` = 0 and `base_amount` = 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_return_settlement_cancellations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_return_settlement_cancellations` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `vat_return_id` bigint(20) NOT NULL,
+  `journal_entry_id` bigint(20) NOT NULL COMMENT 'Écriture de décompte annulée',
+  `reversal_entry_id` bigint(20) NOT NULL COMMENT 'Sa contre-passation',
+  `cancelled_at` datetime(3) NOT NULL COMMENT 'Horloge de l''application',
+  `cancelled_by` bigint(20) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_return_settlement_cancellations_entry` (`journal_entry_id`),
+  UNIQUE KEY `uq_vat_return_settlement_cancellations_reversal` (`reversal_entry_id`),
+  KEY `fk_vat_return_settlement_cancellations_return` (`vat_return_id`),
+  KEY `fk_vat_return_settlement_cancellations_cancelled_by` (`cancelled_by`),
+  KEY `idx_vat_return_settlement_cancellations_return` (`company_id`,`vat_return_id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_cancelled_by` FOREIGN KEY (`cancelled_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_entry` FOREIGN KEY (`journal_entry_id`) REFERENCES `journal_entries` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_return` FOREIGN KEY (`vat_return_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `fk_vat_return_settlement_cancellations_reversal` FOREIGN KEY (`reversal_entry_id`) REFERENCES `journal_entries` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_returns`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_returns` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `year` smallint(6) NOT NULL COMMENT 'Année de TVA (civile)',
+  `period` smallint(6) NOT NULL COMMENT 'Numéro de la période dans l''année ; 0 = concordance annuelle',
+  `period_start` date NOT NULL COMMENT 'Premier jour calendaire de la période',
+  `period_end` date NOT NULL COMMENT 'Dernier jour calendaire de la période, inclus',
+  `kind` varchar(16) NOT NULL COMMENT 'initial, correction, annual',
+  `revision` int(11) NOT NULL COMMENT 'Numéro de version du décompte de la période (1, 2, …)',
+  `status` varchar(16) NOT NULL COMMENT 'draft, filed, reopened, superseded',
+  `method` varchar(16) NOT NULL COMMENT 'effective, net_tax_rate, flat_rate',
+  `periodicity` varchar(16) NOT NULL COMMENT 'monthly, quarterly, half_yearly, yearly',
+  `consideration` varchar(16) NOT NULL COMMENT 'agreed, received',
+  `figures` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'Instantané des chiffres du décompte (format versionné)' CHECK (json_valid(`figures`)),
+  `rounding_5ct` tinyint(1) NOT NULL,
+  `xml_sha256` char(64) DEFAULT NULL COMMENT 'Empreinte du XML déposé',
+  `rf_reference` varchar(25) DEFAULT NULL COMMENT 'Référence de paiement RF normalisée (écrite hors de l''Epic 84)',
+  `amount_due` decimal(19,4) DEFAULT NULL COMMENT 'Montant confirmé, dû positif, remboursement négatif (hors de l''Epic 84)',
+  `filed_at` datetime(3) DEFAULT NULL,
+  `filed_by` bigint(20) DEFAULT NULL,
+  `supersedes_id` bigint(20) DEFAULT NULL COMMENT 'Version remplacée par celle-ci',
+  `settlement_entry_id` bigint(20) DEFAULT NULL COMMENT 'Écriture de règlement (hors de l''Epic 84)',
+  `payment_entry_id` bigint(20) DEFAULT NULL COMMENT 'Écriture de paiement rapprochée (tva4b-4)',
+  `reopened_at` datetime(3) DEFAULT NULL,
+  `reopened_by` bigint(20) DEFAULT NULL,
+  `reopen_reason` varchar(500) DEFAULT NULL,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `created_by` bigint(20) NOT NULL,
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `current_slot` varchar(8) GENERATED ALWAYS AS (case when `status` in ('filed','reopened') then 'current' when `status` = 'draft' then 'draft' else NULL end) VIRTUAL COMMENT 'Unicité partielle : une version courante et un brouillon au plus par période',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_returns_supersedes` (`supersedes_id`),
+  UNIQUE KEY `uq_vat_returns_slot` (`company_id`,`year`,`period`,`current_slot`),
+  UNIQUE KEY `uq_vat_returns_settlement_entry` (`settlement_entry_id`),
+  KEY `fk_vat_returns_filed_by` (`filed_by`),
+  KEY `fk_vat_returns_reopened_by` (`reopened_by`),
+  KEY `fk_vat_returns_created_by` (`created_by`),
+  KEY `idx_vat_returns_company_status_period` (`company_id`,`status`,`period_start`,`period_end`),
+  KEY `idx_vat_returns_payment_entry` (`payment_entry_id`,`company_id`),
+  CONSTRAINT `fk_vat_returns_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `fk_vat_returns_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_returns_filed_by` FOREIGN KEY (`filed_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_returns_payment_entry` FOREIGN KEY (`payment_entry_id`) REFERENCES `journal_entries` (`id`),
+  CONSTRAINT `fk_vat_returns_reopened_by` FOREIGN KEY (`reopened_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fk_vat_returns_settlement_entry` FOREIGN KEY (`settlement_entry_id`) REFERENCES `journal_entries` (`id`),
+  CONSTRAINT `fk_vat_returns_supersedes` FOREIGN KEY (`supersedes_id`) REFERENCES `vat_returns` (`id`),
+  CONSTRAINT `chk_vat_returns_year` CHECK (`year` between 1000 and 9999),
+  CONSTRAINT `chk_vat_returns_period` CHECK (`period` between 0 and 12),
+  CONSTRAINT `chk_vat_returns_range` CHECK (`period_end` >= `period_start`),
+  CONSTRAINT `chk_vat_returns_kind` CHECK (cast(`kind` as char charset binary) in (cast('initial' as char charset binary),cast('correction' as char charset binary),cast('annual' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_revision` CHECK (`revision` >= 1),
+  CONSTRAINT `chk_vat_returns_status` CHECK (cast(`status` as char charset binary) in (cast('draft' as char charset binary),cast('filed' as char charset binary),cast('reopened' as char charset binary),cast('superseded' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_method` CHECK (cast(`method` as char charset binary) in (cast('effective' as char charset binary),cast('net_tax_rate' as char charset binary),cast('flat_rate' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_periodicity` CHECK (cast(`periodicity` as char charset binary) in (cast('monthly' as char charset binary),cast('quarterly' as char charset binary),cast('half_yearly' as char charset binary),cast('yearly' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_consideration` CHECK (cast(`consideration` as char charset binary) in (cast('agreed' as char charset binary),cast('received' as char charset binary))),
+  CONSTRAINT `chk_vat_returns_xml_sha256` CHECK (`xml_sha256` is null or cast(`xml_sha256` as char charset binary) regexp '^[0-9a-f]{64}$'),
+  CONSTRAINT `chk_vat_returns_rf_reference` CHECK (`rf_reference` is null or cast(`rf_reference` as char charset binary) regexp '^RF[0-9]{2}[0-9A-Z]{1,21}$'),
+  CONSTRAINT `chk_vat_returns_reopen_reason` CHECK (`reopen_reason` is null or char_length(trim(`reopen_reason`)) > 0),
+  CONSTRAINT `chk_vat_returns_annual` CHECK (cast(`kind` as char charset binary) = cast('annual' as char charset binary) = (`period` = 0)),
+  CONSTRAINT `chk_vat_returns_initial` CHECK (cast(`kind` as char charset binary) <> cast('initial' as char charset binary) or `supersedes_id` is null and `revision` = 1),
+  CONSTRAINT `chk_vat_returns_filed` CHECK (if(cast(`status` as char charset binary) = cast('draft' as char charset binary),`filed_at` is null and `filed_by` is null,`filed_at` is not null and `filed_by` is not null)),
+  CONSTRAINT `chk_vat_returns_reopened` CHECK (cast(`status` as char charset binary) <> cast('reopened' as char charset binary) or `reopened_at` is not null and `reopened_by` is not null and `reopen_reason` is not null)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `vat_years`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `vat_years` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `year` smallint(6) NOT NULL COMMENT 'Année civile',
+  `method` varchar(16) NOT NULL COMMENT 'effective, net_tax_rate, flat_rate',
+  `periodicity` varchar(16) NOT NULL COMMENT 'monthly, quarterly, half_yearly, yearly',
+  `consideration` varchar(16) NOT NULL COMMENT 'agreed, received',
+  `received_authorized_on` date DEFAULT NULL COMMENT 'Autorisation de l''AFC du décompte selon les contre-prestations reçues',
+  `afc_reference` varchar(64) DEFAULT NULL,
+  `prices_include_vat` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Convention de saisie, non légale',
+  `round_payable_to_5ct` tinyint(1) NOT NULL DEFAULT 0,
+  `version` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vat_years_company_year` (`company_id`,`year`),
+  CONSTRAINT `fk_vat_years_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_vat_years_year` CHECK (`year` between 1000 and 9999),
+  CONSTRAINT `chk_vat_years_method` CHECK (cast(`method` as char charset binary) in (cast('effective' as char charset binary),cast('net_tax_rate' as char charset binary),cast('flat_rate' as char charset binary))),
+  CONSTRAINT `chk_vat_years_periodicity` CHECK (cast(`periodicity` as char charset binary) in (cast('monthly' as char charset binary),cast('quarterly' as char charset binary),cast('half_yearly' as char charset binary),cast('yearly' as char charset binary))),
+  CONSTRAINT `chk_vat_years_consideration` CHECK (cast(`consideration` as char charset binary) in (cast('agreed' as char charset binary),cast('received' as char charset binary))),
+  CONSTRAINT `chk_vat_years_afc_reference` CHECK (`afc_reference` is null or char_length(trim(`afc_reference`)) > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

@@ -1,0 +1,1426 @@
+//! Story tva1-1a (AC-10, AC-11, AC-12, AC-16) — les routes `/api/v1/vat-codes`
+//! et `GET /api/v1/vat-rates` sans taux échu, à une date sur demande.
+//!
+//! Couvre : installation du jeu suisse et son idempotence (audit écrit une seule
+//! fois), liste triée, CRUD et verrou optimiste, refus en `400 VALIDATION_ERROR`
+//! qui nomment le champ (extracteur), doublon à la casse près, codes employés et
+//! équivalences, RBAC et clés d'API, deux sociétés, #394.
+
+mod common;
+
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::{TimeDelta, Utc};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use kesh_api::auth::jwt::Claims;
+use kesh_api::auth::password::hash_password;
+use kesh_api::config::Config;
+use kesh_api::{AppState, build_router};
+use kesh_db::entities::address::StructuredAddress;
+use kesh_db::entities::{Language, NewCompany, NewUser, OrgType, Role};
+use kesh_db::repositories::{companies, users, vat_rates};
+use serde_json::{Value, json};
+use sqlx::MySqlPool;
+
+const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
+
+struct TestApp {
+    base_url: String,
+    client: reqwest::Client,
+}
+
+impl TestApp {
+    fn url(&self, path: &str) -> String {
+        format!("{}{}", self.base_url, path)
+    }
+}
+
+fn test_config() -> Config {
+    Config::from_fields_for_test(
+        "mysql://test".into(),
+        "admin".into(),
+        "e2e-test-password".into(),
+        std::str::from_utf8(TEST_JWT_SECRET).unwrap().to_string(),
+        TimeDelta::minutes(15),
+        TimeDelta::days(30),
+        TimeDelta::minutes(15),
+        100,
+        TimeDelta::minutes(30),
+        12,
+    )
+}
+
+async fn spawn_app(pool: MySqlPool) -> TestApp {
+    let config = test_config();
+    let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
+    let i18n = Arc::new(
+        kesh_i18n::I18nBundle::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("kesh-i18n/locales")
+                .as_path(),
+        )
+        .expect("load test i18n"),
+    );
+    let state = AppState::new_for_tests(pool, Arc::new(config), Arc::new(rate_limiter), i18n);
+    let app = build_router(state.clone(), "nonexistent-static-dir".to_string());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        match tokio::net::TcpStream::connect(addr).await {
+            Ok(_) => break,
+            Err(_) if std::time::Instant::now() < deadline => {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            Err(e) => panic!("test server not ready in 2s: {e}"),
+        }
+    }
+    TestApp {
+        base_url: format!("http://{}", addr),
+        client: reqwest::Client::new(),
+    }
+}
+
+fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
+    let now = Utc::now().timestamp();
+    let claims = Claims {
+        sub: user_id.to_string(),
+        role: role.to_string(),
+        company_id,
+        iat: now,
+        exp: now + 3600,
+    };
+    jsonwebtoken::encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(TEST_JWT_SECRET),
+    )
+    .unwrap()
+}
+
+async fn create_company(pool: &MySqlPool, name: &str) -> i64 {
+    companies::create(
+        pool,
+        NewCompany {
+            name: name.into(),
+            first_name: None,
+            last_name: None,
+            address_structured: StructuredAddress {
+                street: "Rue Test".into(),
+                building: "1".into(),
+                postal_code: "1000".into(),
+                city: "Lausanne".into(),
+                country: "CH".into(),
+            },
+            ide_number: None,
+            org_type: OrgType::Independant,
+            accounting_language: Language::Fr,
+            instance_language: Language::Fr,
+        },
+    )
+    .await
+    .unwrap()
+    .id
+}
+
+async fn create_user(pool: &MySqlPool, username: &str, role: Role, company_id: i64) -> i64 {
+    users::create(
+        pool,
+        NewUser {
+            username: username.into(),
+            password_hash: hash_password("password123").unwrap(),
+            role,
+            active: true,
+            company_id,
+            email: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id
+}
+
+/// Une société avec ses quatre taux de 2024 et son administrateur.
+struct Societe {
+    id: i64,
+    jwt: String,
+}
+
+async fn societe(pool: &MySqlPool, nom: &str, admin: &str) -> Societe {
+    let id = create_company(pool, nom).await;
+    let mut tx = pool.begin().await.unwrap();
+    vat_rates::seed_default_swiss_rates_in_tx(&mut tx, id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let user = create_user(pool, admin, Role::Admin, id).await;
+    Societe {
+        id,
+        jwt: forge_jwt(user, "Admin", id),
+    }
+}
+
+async fn montage(pool: &MySqlPool) -> (TestApp, Societe) {
+    kesh_db::test_fixtures::mark_onboarding_complete(pool)
+        .await
+        .unwrap();
+    let s = societe(pool, "Acme SA", "admin").await;
+    (spawn_app(pool.clone()).await, s)
+}
+
+async fn send(
+    app: &TestApp,
+    method: reqwest::Method,
+    path: &str,
+    token: &str,
+    body: Option<Value>,
+) -> (u16, Value) {
+    let mut req = app
+        .client
+        .request(method, app.url(path))
+        .header("Authorization", format!("Bearer {token}"));
+    if let Some(b) = body {
+        req = req.json(&b);
+    }
+    let resp = req.send().await.unwrap();
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap();
+    let v = if text.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
+    };
+    (status, v)
+}
+
+async fn get(app: &TestApp, path: &str, token: &str) -> (u16, Value) {
+    send(app, reqwest::Method::GET, path, token, None).await
+}
+
+async fn post(app: &TestApp, path: &str, token: &str, body: Value) -> (u16, Value) {
+    send(app, reqwest::Method::POST, path, token, Some(body)).await
+}
+
+async fn put(app: &TestApp, path: &str, token: &str, body: Value) -> (u16, Value) {
+    send(app, reqwest::Method::PUT, path, token, Some(body)).await
+}
+
+async fn delete(app: &TestApp, path: &str, token: &str, body: Option<Value>) -> (u16, Value) {
+    send(app, reqwest::Method::DELETE, path, token, body).await
+}
+
+fn code_body(code: &str, kind: &str, form_box: Option<i64>, cat: Option<&str>) -> Value {
+    json!({
+        "code": code,
+        "label": format!("Libellé {code}"),
+        "kind": kind,
+        "formBox": form_box,
+        "rateCategory": cat,
+        "methods": ["effective"],
+    })
+}
+
+fn erreur(body: &Value) -> (&str, &str) {
+    (
+        body["error"]["code"].as_str().unwrap_or(""),
+        body["error"]["message"].as_str().unwrap_or(""),
+    )
+}
+
+async fn compter_audit(pool: &MySqlPool, action: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = ?")
+        .bind(action)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+// ---------------------------------------------------------------------------
+// Installation du jeu suisse, liste, #394
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["codesInstalled"].as_array().unwrap().len(), 29);
+    // Story 83-4a (AC-14) : aucun ancien code à retirer sur une société neuve.
+    assert_eq!(r["codesRetired"], json!([]));
+    assert_eq!(r["ratesInstalled"].as_array().unwrap().len(), 4);
+    assert_eq!(r["ratesInstalled"][0]["validFrom"], "2018-01-01");
+    assert!(r.get("companyId").is_none());
+    assert_eq!(
+        compter_audit(&pool, "vat_code.swiss_set_installed").await,
+        1
+    );
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'vat_code.swiss_set_installed'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["codes_installed"].as_array().unwrap().len(), 29);
+    assert_eq!(details["codes_retired"], json!([]));
+
+    // Second appel : rien d'installé, aucune entrée de plus.
+    let (st, r2) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 200);
+    assert!(r2["codesInstalled"].as_array().unwrap().is_empty());
+    assert_eq!(r2["codesSkipped"].as_array().unwrap().len(), 29);
+    assert!(
+        r2["ratesSkipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["reason"] == "exists")
+    );
+    assert_eq!(
+        compter_audit(&pool, "vat_code.swiss_set_installed").await,
+        1
+    );
+
+    let (st, list) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
+    assert_eq!(st, 200);
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 29);
+    let ordre: Vec<(&str, &str)> = list
+        .iter()
+        .map(|c| (c["kind"].as_str().unwrap(), c["code"].as_str().unwrap()))
+        .collect();
+    let rang = |k: &str| {
+        ["sale", "purchase", "acquisition", "outside", "correction"]
+            .iter()
+            .position(|x| *x == k)
+            .unwrap()
+    };
+    let mut trie = ordre.clone();
+    trie.sort_by(|a, b| {
+        rang(a.0)
+            .cmp(&rang(b.0))
+            .then(a.1.as_bytes().cmp(b.1.as_bytes()))
+    });
+    assert_eq!(ordre, trie);
+    // Story 81-1c (AC-17) : les ventes s'ouvrent sur `DIMCP` (code octet par octet).
+    assert_eq!(ordre[0], ("sale", "DIMCP"));
+    for c in list {
+        assert!(c.get("companyId").is_none());
+        // Story 81-1c (AC-4, AC-12) : la juridiction, toujours ; sans `date`, aucun `atDate`.
+        assert_eq!(c["jurisdiction"], "CH");
+        assert!(c.get("atDate").is_none());
+        assert!(!c["methods"].as_array().unwrap().is_empty());
+        assert_eq!(c["inUse"], false);
+        assert_eq!(c["deductiblePct"], "100.00");
+        assert!(c["equivalences"].as_array().unwrap().is_empty());
+        assert!(c["label"].as_str().unwrap().starts_with("vat-code-std-"));
+    }
+
+    // #394 : exonéré, exclu, hors champ — chacun son code, sans catégorie, des
+    // chiffres distincts.
+    let trouve = |code: &str| list.iter().find(|c| c["code"] == code).unwrap();
+    let mut chiffres = Vec::new();
+    for code in ["EXPORT", "EXCLU", "SUBV", "DONS"] {
+        let c = trouve(code);
+        assert!(c["rateCategory"].is_null(), "{code}");
+        chiffres.push(c["formBox"].as_i64().unwrap());
+    }
+    chiffres.dedup();
+    assert_eq!(chiffres, [220, 230, 900, 910]);
+    assert_eq!(trouve("EXPORT")["kind"], "sale");
+    assert_eq!(trouve("SUBV")["kind"], "outside");
+    // Chiffre dérivé : non posé ; une acquisition porte le chiffre de sa déduction
+    // (Story 83-4a, AC-11), retrouvée par genre, chiffre et catégorie.
+    assert!(trouve("TVA")["formBox"].is_null());
+    let acquisitions: Vec<(i64, &str)> = list
+        .iter()
+        .filter(|c| c["kind"] == "acquisition")
+        .map(|c| {
+            (
+                c["formBox"].as_i64().unwrap(),
+                c["rateCategory"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(acquisitions.len(), 4);
+    for attendu in [
+        (400, "normal"),
+        (400, "reduced"),
+        (405, "normal"),
+        (405, "reduced"),
+    ] {
+        assert!(acquisitions.contains(&attendu), "{attendu:?}");
+    }
+    let (st, body) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("X0", "sale", None, Some("exempt")),
+    )
+    .await;
+    assert_eq!(st, 400);
+    let (code, msg) = erreur(&body);
+    assert_eq!(code, "VALIDATION_ERROR");
+    assert!(msg.starts_with("rateCategory"), "{msg}");
+}
+
+// ---------------------------------------------------------------------------
+// CRUD, verrou optimiste, doublon, audit
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn crud_doublon_et_verrou_optimiste(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body(" TVA ", "sale", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201, "{c}");
+    assert_eq!(c["code"], "TVA");
+    assert_eq!(c["version"], 0);
+    assert_eq!(c["jurisdiction"], "CH");
+    let id = c["id"].as_i64().unwrap();
+    assert_eq!(compter_audit(&pool, "vat_code.created").await, 1);
+
+    for doublon in ["TVA", "tva", "Tva"] {
+        let (st, body) = post(
+            &app,
+            "/api/v1/vat-codes",
+            &s.jwt,
+            code_body(doublon, "sale", None, Some("normal")),
+        )
+        .await;
+        assert_eq!(st, 409, "{doublon}");
+        assert_eq!(erreur(&body).0, "VAT_CODE_DUPLICATE");
+    }
+
+    let mut maj = code_body("TVA", "sale", None, Some("reduced"));
+    maj["label"] = json!("Vente réduite");
+    maj["version"] = json!(5);
+    let (st, body) = put(
+        &app,
+        &format!("/api/v1/vat-codes/{id}"),
+        &s.jwt,
+        maj.clone(),
+    )
+    .await;
+    assert_eq!(st, 409);
+    assert_eq!(erreur(&body).0, "OPTIMISTIC_LOCK_CONFLICT");
+    maj["version"] = json!(0);
+    let (st, body) = put(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{body}");
+    assert_eq!(body["rateCategory"], "reduced");
+    assert_eq!(body["version"], 1);
+    assert_eq!(compter_audit(&pool, "vat_code.updated").await, 1);
+
+    // DELETE sans corps : 400 VALIDATION_ERROR (extracteur).
+    let (st, body) = delete(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, None).await;
+    assert_eq!(st, 400);
+    assert_eq!(erreur(&body).0, "VALIDATION_ERROR");
+    let (st, _) = delete(
+        &app,
+        &format!("/api/v1/vat-codes/{id}"),
+        &s.jwt,
+        Some(json!({ "version": 1 })),
+    )
+    .await;
+    assert_eq!(st, 204);
+    assert_eq!(compter_audit(&pool, "vat_code.deleted").await, 1);
+    let (_, list) = get(&app, "/api/v1/vat-codes?includeInactive=true", &s.jwt).await;
+    assert!(list.as_array().unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_refus_nomment_le_champ(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let cas = [
+        (code_body("X1", "vente", None, None), "kind"),
+        (
+            json!({ "code": "X2", "label": "L", "kind": "sale", "rateCategory": "normal",
+                    "methods": ["tdfn"] }),
+            "methods[0]",
+        ),
+        (
+            json!({ "code": "X3", "label": "L", "kind": "purchase", "formBox": 400,
+                    "rateCategory": "normal", "methods": ["effective"],
+                    "deductiblePct": "beaucoup" }),
+            "deductiblePct",
+        ),
+        (
+            json!({ "code": "X4", "label": "L", "kind": "sale", "rateCategory": "normal",
+                    "methods": [] }),
+            "methods",
+        ),
+        (
+            code_body("X5", "sale", None, Some("inconnue")),
+            "rateCategory",
+        ),
+        (code_body("X6", "outside", Some(220), None), "formBox"),
+        (code_body("  ", "sale", None, Some("normal")), "code"),
+    ];
+    for (body, champ) in cas {
+        let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, body).await;
+        assert_eq!(st, 400, "{champ} : {r}");
+        let (code, msg) = erreur(&r);
+        assert_eq!(code, "VALIDATION_ERROR", "{champ}");
+        assert!(msg.starts_with(champ), "{champ} attendu, reçu « {msg} »");
+    }
+    // Corps illisible : 400 JSON, et non le 422 texte d'Axum.
+    let resp = app
+        .client
+        .post(app.url("/api/v1/vat-codes"))
+        .header("Authorization", format!("Bearer {}", s.jwt))
+        .header("Content-Type", "application/json")
+        .body("{pas du json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 400);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(erreur(&body).0, "VALIDATION_ERROR");
+    assert_eq!(compter_audit(&pool, "vat_code.created").await, 0);
+}
+
+/// Revue de code P1, H-1 (#394, AC-16) : la base compare les catégories sans
+/// casse ni accent ; la catégorie `exempt` est refusée sous toutes ses
+/// graphies, et toute catégorie s'enregistre dans la graphie des taux.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_categorie_se_compare_comme_en_base(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    for (i, variante) in ["Exempt", "EXEMPT", " eXeMpT ", "exémpt"]
+        .iter()
+        .enumerate()
+    {
+        let (st, r) = post(
+            &app,
+            "/api/v1/vat-codes",
+            &s.jwt,
+            code_body(&format!("E{i}"), "sale", None, Some(variante)),
+        )
+        .await;
+        assert_eq!(st, 400, "{variante} : {r}");
+        let (code, msg) = erreur(&r);
+        assert_eq!(code, "VALIDATION_ERROR", "{variante}");
+        assert!(msg.starts_with("rateCategory"), "{variante} : « {msg} »");
+    }
+    assert_eq!(compter_audit(&pool, "vat_code.created").await, 0);
+
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("N1", "sale", None, Some("NORMAL")),
+    )
+    .await;
+    assert_eq!(st, 201, "{c}");
+    assert_eq!(c["rateCategory"], "normal");
+    let id = c["id"].as_i64().unwrap();
+    let en_base: String = sqlx::query_scalar("SELECT rate_category FROM vat_codes WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(en_base, "normal");
+
+    // `PUT` : même règle ; « Normal » ne change pas le sens du code.
+    let mut maj = code_body("N1", "sale", None, Some("Normal"));
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["rateCategory"], "normal");
+    let mut exempt = code_body("N1", "sale", None, Some("Exempt"));
+    exempt["version"] = json!(1);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, exempt).await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("rateCategory"), "{r}");
+}
+
+/// Revue de code P1, L-3 : `?includeInactive=` mal formé rend le 400 JSON.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn include_inactive_mal_forme_rend_un_400_json(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let (st, r) = get(&app, "/api/v1/vat-codes?includeInactive=abc", &s.jwt).await;
+    assert_eq!(st, 400, "{r}");
+    let (code, msg) = erreur(&r);
+    assert_eq!(code, "VALIDATION_ERROR");
+    assert_eq!(
+        msg, "includeInactive : « abc » n'est pas un booléen (true ou false)",
+        "« {msg} »"
+    );
+    for ok in ["true", "false"] {
+        let (st, _) = get(
+            &app,
+            &format!("/api/v1/vat-codes?includeInactive={ok}"),
+            &s.jwt,
+        )
+        .await;
+        assert_eq!(st, 200, "{ok}");
+    }
+}
+
+/// Revue de code P2, L-1 : une clé répétée rend aussi le 400 JSON qui nomme le
+/// paramètre (Axum la rejetait en texte avant le handler).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn include_inactive_repete_rend_un_400_json(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    for q in [
+        "includeInactive=true&includeInactive=false",
+        "includeInactive=true&includeInactive=true",
+    ] {
+        let (st, r) = get(&app, &format!("/api/v1/vat-codes?{q}"), &s.jwt).await;
+        assert_eq!(st, 400, "{q} : {r}");
+        let (code, msg) = erreur(&r);
+        assert_eq!(code, "VALIDATION_ERROR", "{r}");
+        assert_eq!(msg, "paramètre « includeInactive » répété", "« {msg} »");
+    }
+}
+
+/// Même patron sur `GET /vat-rates` : `?date=` répétée ou mal formée, `history=`
+/// mal formé, rendent le 400 JSON et non le texte d'Axum.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn vat_rates_requete_mal_formee_rend_un_400_json(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    // Phrase française fixe, sans texte de serde (revue de code P3, L-1 et L-3).
+    for (q, attendu) in [
+        (
+            "date=2024-01-01&date=2024-02-01",
+            "paramètre « date » répété",
+        ),
+        ("date=pas-une-date", "paramètre « date » invalide"),
+        ("history=true&history=false", "paramètre « history » répété"),
+        ("history=oui", "paramètre « history » invalide"),
+    ] {
+        let (st, r) = get(&app, &format!("/api/v1/vat-rates?{q}"), &s.jwt).await;
+        assert_eq!(st, 400, "{q} : {r}");
+        let (code, msg) = erreur(&r);
+        assert_eq!(code, "VALIDATION_ERROR", "{q} : {r}");
+        assert_eq!(msg, attendu, "{q} : « {msg} »");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Équivalences et codes employés
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn equivalences_et_codes_employes(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let mut cible = code_body("CIBLE", "sale", Some(220), None);
+    cible["methods"] = json!(["effective", "net_tax_rate", "flat_rate"]);
+    let (st, c) = post(&app, "/api/v1/vat-codes", &s.jwt, cible.clone()).await;
+    assert_eq!(st, 201, "{c}");
+    let cible_id = c["id"].as_i64().unwrap();
+    let (_, eff) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("EFF", "sale", Some(230), None),
+    )
+    .await;
+    let eff_id = eff["id"].as_i64().unwrap();
+
+    // Refus : méthode où le code est déjà valide ; cible non valide pour la
+    // méthode ; cible introuvable ; deux fois la même méthode.
+    let mut src = code_body("SRC", "sale", None, Some("normal"));
+    for (eqs, entree) in [
+        (
+            json!([{ "method": "effective", "equivalentCodeId": cible_id }]),
+            "equivalences[0]",
+        ),
+        (
+            json!([{ "method": "net_tax_rate", "equivalentCodeId": eff_id }]),
+            "equivalences[0]",
+        ),
+        (
+            json!([{ "method": "net_tax_rate", "equivalentCodeId": 999_999 }]),
+            "equivalences[0]",
+        ),
+        (
+            json!([{ "method": "flat_rate", "equivalentCodeId": cible_id },
+                   { "method": "flat_rate", "equivalentCodeId": cible_id }]),
+            "equivalences[1]",
+        ),
+    ] {
+        src["equivalences"] = eqs;
+        let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, src.clone()).await;
+        assert_eq!(st, 400, "{r}");
+        assert!(erreur(&r).1.starts_with(entree), "{r}");
+    }
+
+    src["equivalences"] = json!([{ "method": "net_tax_rate", "equivalentCodeId": cible_id }]);
+    let (st, created) = post(&app, "/api/v1/vat-codes", &s.jwt, src.clone()).await;
+    assert_eq!(st, 201, "{created}");
+    let src_id = created["id"].as_i64().unwrap();
+    assert_eq!(
+        created["equivalences"],
+        json!([{ "method": "net_tax_rate", "equivalentCodeId": cible_id }])
+    );
+
+    // Équivalence vers soi-même : refusée.
+    let mut vers_soi = src.clone();
+    vers_soi["equivalences"] = json!([{ "method": "flat_rate", "equivalentCodeId": src_id }]);
+    vers_soi["version"] = json!(0);
+    let (st, r) = put(
+        &app,
+        &format!("/api/v1/vat-codes/{src_id}"),
+        &s.jwt,
+        vers_soi,
+    )
+    .await;
+    assert_eq!(st, 400, "{r}");
+
+    // La cible est employée.
+    let (_, list) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
+    let l = list.as_array().unwrap();
+    let vue = |id: i64| l.iter().find(|c| c["id"] == id).unwrap().clone();
+    assert_eq!(vue(cible_id)["inUse"], true);
+    assert_eq!(vue(src_id)["inUse"], false);
+    let (st, r) = delete(
+        &app,
+        &format!("/api/v1/vat-codes/{cible_id}"),
+        &s.jwt,
+        Some(json!({ "version": 0 })),
+    )
+    .await;
+    assert_eq!(st, 409);
+    assert_eq!(erreur(&r).0, "VAT_CODE_IN_USE");
+    let mut autre = cible.clone();
+    autre["formBox"] = json!(230);
+    autre["version"] = json!(0);
+    let (st, r) = put(
+        &app,
+        &format!("/api/v1/vat-codes/{cible_id}"),
+        &s.jwt,
+        autre,
+    )
+    .await;
+    assert_eq!(st, 409);
+    assert_eq!(erreur(&r).0, "VAT_CODE_IN_USE");
+    // Libellé, désactivation : admis ; l'équivalence reste.
+    let mut desactive = cible.clone();
+    desactive["label"] = json!("Exportations");
+    desactive["active"] = json!(false);
+    desactive["version"] = json!(0);
+    let (st, r) = put(
+        &app,
+        &format!("/api/v1/vat-codes/{cible_id}"),
+        &s.jwt,
+        desactive,
+    )
+    .await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["active"], false);
+    let (_, list) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
+    assert!(list.as_array().unwrap().iter().all(|c| c["id"] != cible_id));
+    let (_, list) = get(&app, "/api/v1/vat-codes?includeInactive=true", &s.jwt).await;
+    let srcv = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == src_id)
+        .unwrap()
+        .clone();
+    assert_eq!(srcv["equivalences"].as_array().unwrap().len(), 1);
+    // Une cible inactive ne se choisit plus.
+    let mut neuf = code_body("SRC2", "sale", None, Some("normal"));
+    neuf["equivalences"] = json!([{ "method": "flat_rate", "equivalentCodeId": cible_id }]);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, neuf).await;
+    assert_eq!(st, 400, "{r}");
+    // Revue de code P1, M-1 : la source, qui garde son équivalence inchangée
+    // vers la cible désactivée, se modifie encore ; une équivalence NEUVE vers
+    // la cible inactive est refusée.
+    let mut libelle = src.clone();
+    libelle["label"] = json!("Ventes, libellé neuf");
+    libelle["version"] = json!(0);
+    let (st, r) = put(
+        &app,
+        &format!("/api/v1/vat-codes/{src_id}"),
+        &s.jwt,
+        libelle.clone(),
+    )
+    .await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["label"], "Ventes, libellé neuf");
+    assert_eq!(
+        r["equivalences"],
+        json!([{ "method": "net_tax_rate", "equivalentCodeId": cible_id }])
+    );
+    let mut ajout = libelle.clone();
+    ajout["version"] = json!(1);
+    ajout["equivalences"] = json!([
+        { "method": "net_tax_rate", "equivalentCodeId": cible_id },
+        { "method": "flat_rate", "equivalentCodeId": cible_id },
+    ]);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{src_id}"), &s.jwt, ajout).await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("equivalences[1]"), "{r}");
+    // Supprimer la source libère la cible.
+    let (st, _) = delete(
+        &app,
+        &format!("/api/v1/vat-codes/{src_id}"),
+        &s.jwt,
+        Some(json!({ "version": 1 })),
+    )
+    .await;
+    assert_eq!(st, 204);
+    let (st, _) = delete(
+        &app,
+        &format!("/api/v1/vat-codes/{cible_id}"),
+        &s.jwt,
+        Some(json!({ "version": 1 })),
+    )
+    .await;
+    assert_eq!(st, 204);
+}
+
+// ---------------------------------------------------------------------------
+// RBAC, clés d'API, onboarding, deux sociétés
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn roles_cles_d_api_et_onboarding(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let comptable = create_user(&pool, "compta", Role::Comptable, s.id).await;
+    let jwt_c = forge_jwt(comptable, "Comptable", s.id);
+    let (st, _) = get(&app, "/api/v1/vat-codes", &jwt_c).await;
+    assert_eq!(st, 200);
+    let (st, _) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &jwt_c,
+        code_body("C1", "sale", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 403);
+
+    // Revue de code P1, L-4 : le Comptable est refusé sur les quatre
+    // mutations, et un code existant n'en est pas touché.
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("A1", "sale", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201, "{c}");
+    let id = c["id"].as_i64().unwrap();
+    let mut maj = code_body("A1", "sale", None, Some("normal"));
+    maj["label"] = json!("Changé par le Comptable");
+    maj["version"] = json!(0);
+    let (st, _) = put(&app, &format!("/api/v1/vat-codes/{id}"), &jwt_c, maj).await;
+    assert_eq!(st, 403);
+    let (st, _) = delete(
+        &app,
+        &format!("/api/v1/vat-codes/{id}"),
+        &jwt_c,
+        Some(json!({ "version": 0 })),
+    )
+    .await;
+    assert_eq!(st, 403);
+    let (st, _) = post(&app, "/api/v1/vat-codes/swiss-set", &jwt_c, json!({})).await;
+    assert_eq!(st, 403);
+    let (label, version): (String, i32) =
+        sqlx::query_as("SELECT label, version FROM vat_codes WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((label.as_str(), version), ("Libellé A1", 0));
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "le jeu suisse ne s'est pas installé");
+
+    let (_, key) =
+        common::create_key_via_http(&app.client, &app.base_url, &s.jwt, "k", "read-write").await;
+    let (st, _) = get(&app, "/api/v1/vat-codes", &key).await;
+    assert_eq!(st, 200);
+    let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &key, json!({})).await;
+    assert_eq!(st, 403);
+    assert_eq!(erreur(&r).0, "API_KEY_ADMIN_FORBIDDEN");
+    // Une clé `read` lit les codes.
+    let (_, ro) =
+        common::create_key_via_http(&app.client, &app.base_url, &s.jwt, "ro", "read").await;
+    let (st, l) = get(&app, "/api/v1/vat-codes", &ro).await;
+    assert_eq!(st, 200, "{l}");
+    assert_eq!(l.as_array().unwrap().len(), 1);
+
+    // Onboarding inachevé : mutations refusées, en `412 ONBOARDING_NOT_COMPLETE`.
+    sqlx::query("UPDATE onboarding_state SET step_completed = 3, is_demo = FALSE")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 412, "{r}");
+    assert_eq!(erreur(&r).0, "ONBOARDING_NOT_COMPLETE");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn deux_societes_ne_se_voient_pas(pool: MySqlPool) {
+    let (app, a) = montage(&pool).await;
+    let b = societe(&pool, "Beta SA", "admin-b").await;
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &a.jwt,
+        code_body("VA", "sale", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201);
+    let id_a = c["id"].as_i64().unwrap();
+    let audit_avant = common::audit_count(&pool).await;
+
+    let mut maj = code_body("VB", "sale", None, Some("normal"));
+    maj["version"] = json!(0);
+    let (st, _) = put(&app, &format!("/api/v1/vat-codes/{id_a}"), &b.jwt, maj).await;
+    assert_eq!(st, 404);
+    let (st, _) = delete(
+        &app,
+        &format!("/api/v1/vat-codes/{id_a}"),
+        &b.jwt,
+        Some(json!({ "version": 0 })),
+    )
+    .await;
+    assert_eq!(st, 404);
+    assert_eq!(common::audit_count(&pool).await, audit_avant);
+
+    // Équivalence vers le code de l'autre société : 400.
+    let mut x = code_body("XB", "sale", None, Some("normal"));
+    x["equivalences"] = json!([{ "method": "flat_rate", "equivalentCodeId": id_a }]);
+    let (st, _) = post(&app, "/api/v1/vat-codes", &b.jwt, x).await;
+    assert_eq!(st, 400);
+
+    // Le jeu de B ne s'installe que chez B ; un code « va » chez B n'est pas un
+    // doublon du « VA » de A.
+    let (st, _) = post(&app, "/api/v1/vat-codes/swiss-set", &b.jwt, json!({})).await;
+    assert_eq!(st, 200);
+    let n_a: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes WHERE company_id = ?")
+        .bind(a.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n_a, 1);
+    let (st, _) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &b.jwt,
+        code_body("va", "sale", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201);
+    let (_, list_a) = get(&app, "/api/v1/vat-codes", &a.jwt).await;
+    assert_eq!(list_a.as_array().unwrap().len(), 1);
+    let (_, list_b) = get(&app, "/api/v1/vat-codes", &b.jwt).await;
+    // Le jeu (29 codes depuis la Story 83-4a) et le code `va`.
+    assert_eq!(list_b.as_array().unwrap().len(), 30);
+    assert!(list_b.as_array().unwrap().iter().all(|c| c["id"] != id_a));
+}
+
+// ---------------------------------------------------------------------------
+// Story 81-1c — chiffre et taux à la date, juridiction, exception du `PUT`
+// ---------------------------------------------------------------------------
+
+/// AC-12 — `GET /vat-codes?date=` : `atDate` porte le taux de la catégorie dans
+/// la juridiction du code et le chiffre à la date (fixe ou déduit).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_chiffre_et_le_taux_a_la_date(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let (st, _) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 200);
+    let a_la = |date: &'static str| {
+        let app = &app;
+        let jwt = s.jwt.clone();
+        async move {
+            let (st, v) = get(app, &format!("/api/v1/vat-codes?date={date}"), &jwt).await;
+            assert_eq!(st, 200, "{v}");
+            v.as_array().unwrap().clone()
+        }
+    };
+    let trouve = |l: &[Value], code: &str| l.iter().find(|c| c["code"] == code).unwrap().clone();
+    // Story 83-4a : une acquisition retrouvée par genre, chiffre de déduction et
+    // catégorie ; son `atDate.formBox` est le chiffre de la dette (38x).
+    let acquisition = |l: &[Value], deduction: i64, cat: &str| {
+        l.iter()
+            .find(|c| {
+                c["kind"] == "acquisition" && c["formBox"] == deduction && c["rateCategory"] == cat
+            })
+            .unwrap()
+            .clone()
+    };
+
+    let l = a_la("2023-06-30").await;
+    let tva = trouve(&l, "TVA");
+    assert_eq!(tva["atDate"]["date"], "2023-06-30");
+    assert_eq!(tva["atDate"]["rate"], "7.70");
+    assert_eq!(tva["atDate"]["formBox"], 302);
+    assert!(tva["formBox"].is_null(), "le chiffre posé reste vide");
+    for (deduction, cat) in [(400, "normal"), (405, "reduced")] {
+        assert_eq!(acquisition(&l, deduction, cat)["atDate"]["formBox"], 382);
+    }
+    let export = trouve(&l, "EXPORT");
+    assert!(export["atDate"]["rate"].is_null());
+    assert_eq!(export["atDate"]["formBox"], 220);
+
+    let l = a_la("2024-01-01").await;
+    let tva = trouve(&l, "TVA");
+    assert_eq!(tva["atDate"]["rate"], "8.10");
+    assert_eq!(tva["atDate"]["formBox"], 303);
+    for (deduction, cat) in [
+        (400, "normal"),
+        (400, "reduced"),
+        (405, "normal"),
+        (405, "reduced"),
+    ] {
+        let a = acquisition(&l, deduction, cat);
+        assert_eq!(a["atDate"]["formBox"], 383);
+        assert_eq!(
+            a["formBox"], deduction,
+            "le chiffre posé reste celui de la déduction"
+        );
+    }
+    assert_eq!(trouve(&l, "IPI")["atDate"]["formBox"], 405);
+
+    // Refus : date invalide ou hors bornes.
+    for q in ["date=2023-13-01", "date=hier", "date=0999-12-31"] {
+        let (st, r) = get(&app, &format!("/api/v1/vat-codes?{q}"), &s.jwt).await;
+        assert_eq!(st, 400, "{q} : {r}");
+        assert_eq!(erreur(&r).0, "VALIDATION_ERROR", "{q}");
+        assert!(erreur(&r).1.contains("date"), "{q} : {r}");
+    }
+    // Sans `date` : les clés d'avant plus `jurisdiction`.
+    let (_, l) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
+    let mut cles: Vec<String> = l[0].as_object().unwrap().keys().cloned().collect();
+    cles.sort();
+    assert_eq!(
+        cles,
+        [
+            "active",
+            "code",
+            "deductiblePct",
+            "equivalences",
+            "formBox",
+            "id",
+            "inUse",
+            "jurisdiction",
+            "kind",
+            "label",
+            "methods",
+            "rateCategory",
+            "version"
+        ]
+        .map(String::from)
+    );
+}
+
+/// AC-12 — un code d'une autre juridiction (fixture) lit le taux de SA
+/// juridiction ; AC-4 — il garde sa juridiction au `PUT`, et sa catégorie se
+/// contrôle contre les taux de sa juridiction.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_code_etranger_garde_sa_juridiction(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from) \
+         VALUES (?, 'DE', 'normal', 'Normal DE', 19.00, '2020-01-01'), \
+                (?, 'DE', 'standard', 'Standard DE', 7.00, '2020-01-01')",
+    )
+    .bind(s.id)
+    .bind(s.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, 'DE', 'DEVENTE', 'Vente DE', 'sale', 'normal', TRUE, TRUE, TRUE) RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (_, l) = get(&app, "/api/v1/vat-codes?date=2025-01-01", &s.jwt).await;
+    let c = l
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id)
+        .unwrap()
+        .clone();
+    assert_eq!(c["jurisdiction"], "DE");
+    assert_eq!(c["atDate"]["rate"], "19.00");
+
+    // `PUT` qui change le libellé : la juridiction reste `DE` (le corps ne la
+    // porte pas ; un champ `jurisdiction` envoyé n'est pas lu).
+    let mut maj = code_body("DEVENTE", "sale", None, Some("normal"));
+    maj["label"] = json!("Vente DE renommée");
+    maj["methods"] = json!(["effective", "net_tax_rate", "flat_rate"]);
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["jurisdiction"], "DE");
+    assert_eq!(r["label"], "Vente DE renommée");
+
+    // Un code CH dont la catégorie n'existe qu'en DE est refusé (`rateCategory`).
+    let (st, r) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("CHSTD", "sale", None, Some("standard")),
+    )
+    .await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("rateCategory"), "{r}");
+}
+
+/// AC-10 — un code hors des règles neuves (une acquisition à 383, posée par SQL)
+/// se désactive par un `PUT` égal au code lu, `active` à `false` ; tout autre
+/// `PUT` (libellé, réactivation) rend le refus de règle. L'ordre : forme (400),
+/// lecture (404), version (409), règle (400). Un `POST` d'acquisition à 383 rend
+/// `FormBoxNotAllowed` (Story 83-4a, AC-12 : 400 ou 405 seulement).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_desactivation_d_un_code_hors_des_regles(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective) VALUES (?, 'ANCIEN', 'Ancien', 'acquisition', 383, 'normal', TRUE) \
+         RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let corps = |active: bool, version: i64| {
+        json!({
+            "code": "ANCIEN", "label": "Ancien", "kind": "acquisition", "formBox": 383,
+            "rateCategory": "normal", "methods": ["effective"], "active": active,
+            "version": version,
+        })
+    };
+    let chemin = format!("/api/v1/vat-codes/{id}");
+
+    // Le même `PUT` qui change aussi le libellé : refus de règle.
+    let mut b = corps(false, 0);
+    b["label"] = json!("Ancien renommé");
+    let (st, r) = put(&app, &chemin, &s.jwt, b).await;
+    assert_eq!((st, erreur(&r).0), (400, "VALIDATION_ERROR"), "{r}");
+    assert!(erreur(&r).1.starts_with("formBox"), "{r}");
+
+    // Désactivation : corps égal, `active` à `false` → 200, inactif.
+    let (st, r) = put(&app, &chemin, &s.jwt, corps(false, 0)).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["active"], false);
+    assert_eq!(r["formBox"], 383);
+
+    // Réactivation (seul `active` change) : refus de règle.
+    let (st, r) = put(&app, &chemin, &s.jwt, corps(true, 1)).await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("formBox"), "{r}");
+
+    // Ordre : règle sur un code absent → 404 ; sur une version périmée → 409 ;
+    // forme sur un code absent → 400.
+    let (st, _) = put(&app, "/api/v1/vat-codes/999999", &s.jwt, corps(true, 0)).await;
+    assert_eq!(st, 404);
+    let (st, r) = put(&app, &chemin, &s.jwt, corps(true, 0)).await;
+    assert_eq!((st, erreur(&r).0), (409, "OPTIMISTIC_LOCK_CONFLICT"), "{r}");
+    let mut forme = corps(true, 0);
+    forme["kind"] = json!("inconnu");
+    let (st, r) = put(&app, "/api/v1/vat-codes/999999", &s.jwt, forme).await;
+    assert_eq!((st, erreur(&r).0), (400, "VALIDATION_ERROR"), "{r}");
+
+    // `POST` d'une acquisition à 383 : `FormBoxNotAllowed`, champ `formBox`.
+    let (st, r) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("NEUF", "acquisition", Some(383), Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 400, "{r}");
+    assert!(
+        erreur(&r).1.starts_with("formBox") && erreur(&r).1.contains("n'est pas admis"),
+        "{r}"
+    );
+    // Story 83-4a (AC-12) : sans chiffre, `FormBoxRequired` ; à 405, admis.
+    let (st, r) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("NEUF", "acquisition", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 400, "{r}");
+    assert!(erreur(&r).1.starts_with("formBox"), "{r}");
+    let (st, r) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("NEUF", "acquisition", Some(405), Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201, "{r}");
+    assert_eq!(r["formBox"], 405);
+}
+
+/// Story 83-4a (AC-14) — `POST /vat-codes/swiss-set` sur une société qui porte
+/// `APSETR` dans la forme de 81-1c (acquisition sans chiffre, posée par SQL) :
+/// `codesRetired` le nomme, l'audit porte `codes_retired`, le code est inactif à
+/// 400 (chiffre de déduction de son remplaçant).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_installation_rend_les_codes_retires(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'APSETR', 'Ancien', 'acquisition', 'normal', TRUE) RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["codesRetired"], json!(["APSETR"]));
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'vat_code.swiss_set_installed'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["codes_retired"], json!(["APSETR"]));
+    let (active, form_box): (bool, Option<i16>) =
+        sqlx::query_as("SELECT active, form_box FROM vat_codes WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((active, form_box), (false, Some(400)));
+}
+
+/// Story 81-6 (AC-1) — le chiffre 200, total des contre-prestations que le décompte
+/// calcule, n'est le chiffre d'aucun code : un `POST` qui le porte, et un `PUT` qui y
+/// porte un code existant, rendent `400 VALIDATION_ERROR` nommant `formBox`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_chiffre_200_est_refuse(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    for cat in [None, Some("normal")] {
+        let (st, r) = post(
+            &app,
+            "/api/v1/vat-codes",
+            &s.jwt,
+            code_body("TOTAL", "sale", Some(200), cat),
+        )
+        .await;
+        assert_eq!((st, erreur(&r).0), (400, "VALIDATION_ERROR"), "{r}");
+        assert!(erreur(&r).1.starts_with("formBox"), "{r}");
+    }
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("EXPORT", "sale", Some(220), None),
+    )
+    .await;
+    assert_eq!(st, 201, "{c}");
+    let id = c["id"].as_i64().unwrap();
+    let mut b = code_body("EXPORT", "sale", Some(200), None);
+    b["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{id}"), &s.jwt, b).await;
+    assert_eq!((st, erreur(&r).0), (400, "VALIDATION_ERROR"), "{r}");
+    assert!(erreur(&r).1.starts_with("formBox"), "{r}");
+    assert_eq!(compter_audit(&pool, "vat_code.created").await, 1);
+    assert_eq!(compter_audit(&pool, "vat_code.updated").await, 0);
+}
+
+/// Story 81-6 (AC-4, C-6-1) — un code de chiffre 200 posé hors de l'écran (par SQL ici,
+/// par l'API avant la Story 81-6) et **employé** (cible d'une équivalence, au sens de
+/// `EMPLOIS`) reste lisible et se **désactive** (exception de désactivation de la Story
+/// 81-1c) ; tout autre `PUT`, même du seul libellé, rend le refus de règle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_code_200_employe_se_desactive(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, valid_net_tax_rate) \
+         VALUES (?, 'TOTAL', 'Total', 'sale', 200, NULL, TRUE, TRUE) RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // Une source dont l'équivalence TDFN désigne le code de 200 : il est employé.
+    let mut src = code_body("SRC", "sale", None, Some("normal"));
+    src["equivalences"] = json!([{ "method": "net_tax_rate", "equivalentCodeId": id }]);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, src).await;
+    assert_eq!(st, 201, "{r}");
+    let (_, list) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
+    let vu = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id)
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (vu["formBox"].clone(), vu["inUse"].clone()),
+        (json!(200), json!(true))
+    );
+
+    let corps = |label: &str, active: bool, version: i64| {
+        json!({
+            "code": "TOTAL", "label": label, "kind": "sale", "formBox": 200,
+            "rateCategory": null, "methods": ["effective", "net_tax_rate"],
+            "active": active, "version": version,
+        })
+    };
+    let chemin = format!("/api/v1/vat-codes/{id}");
+    // Le libellé changé : refus de règle.
+    let (st, r) = put(&app, &chemin, &s.jwt, corps("Total renommé", false, 0)).await;
+    assert_eq!((st, erreur(&r).0), (400, "VALIDATION_ERROR"), "{r}");
+    assert!(erreur(&r).1.starts_with("formBox"), "{r}");
+    // Désactivation : corps égal au code lu, `active` à `false` → 200.
+    let (st, r) = put(&app, &chemin, &s.jwt, corps("Total", false, 0)).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(
+        (r["active"].clone(), r["formBox"].clone()),
+        (json!(false), json!(200))
+    );
+    // Réactivation : refus de règle ; suppression : employé, 409.
+    let (st, r) = put(&app, &chemin, &s.jwt, corps("Total", true, 1)).await;
+    assert_eq!((st, erreur(&r).0), (400, "VALIDATION_ERROR"), "{r}");
+    let (st, r) = delete(&app, &chemin, &s.jwt, Some(json!({ "version": 1 }))).await;
+    assert_eq!((st, erreur(&r).0), (409, "VAT_CODE_IN_USE"), "{r}");
+}
+
+/// AC-3 — `PUT` et `DELETE` d'un taux d'une autre juridiction → `404` ;
+/// `GET /vat-rates` ne le rend pas, l'historique le rend avec `jurisdiction`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_taux_etranger_est_invisible_des_routes_suisses(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from) \
+         VALUES (?, 'DE', 'normal', 'Normal DE', 19.00, '2020-01-01') RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (st, v) = get(&app, "/api/v1/vat-rates", &s.jwt).await;
+    assert_eq!(st, 200);
+    let l = v.as_array().unwrap();
+    assert!(
+        l.iter().all(|r| r["id"] != id && r["jurisdiction"] == "CH"),
+        "{v}"
+    );
+    let (_, v) = get(&app, "/api/v1/vat-rates?history=true", &s.jwt).await;
+    let de = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap()
+        .clone();
+    assert_eq!(de["jurisdiction"], "DE");
+
+    let (st, r) = put(
+        &app,
+        &format!("/api/v1/vat-rates/{id}"),
+        &s.jwt,
+        json!({ "label": "x", "validTo": null, "active": true, "version": 0 }),
+    )
+    .await;
+    assert_eq!(st, 404, "{r}");
+    let (st, r) = delete(
+        &app,
+        &format!("/api/v1/vat-rates/{id}"),
+        &s.jwt,
+        Some(json!({ "version": 0 })),
+    )
+    .await;
+    assert_eq!(st, 404, "{r}");
+    let (version, actif): (i32, bool) =
+        sqlx::query_as("SELECT version, active FROM vat_rates WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((version, actif), (0, true));
+}
+
+// ---------------------------------------------------------------------------
+// AC-12 — GET /vat-rates : sans taux échu, à une date sur demande
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn vat_rates_sans_taux_echu_et_a_une_date(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let aujourdhui = common::jour::aujourd_hui_test();
+    // Un taux échu (fin aujourd'hui, borne exclue ; début après 2023, pour ne pas
+    // paraître à la date de 2023 testée plus bas) et un taux futur (début dans un
+    // an), catégorie libre.
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'custom', 'échu', 11.00, ?, ?), \
+                (?, 'custom', 'futur', 12.00, ?, NULL)",
+    )
+    .bind(s.id)
+    .bind(aujourdhui - chrono::Days::new(30))
+    .bind(aujourdhui)
+    .bind(s.id)
+    .bind(aujourdhui + chrono::Days::new(365))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let taux = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["rate"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let (st, v) = get(&app, "/api/v1/vat-rates", &s.jwt).await;
+    assert_eq!(st, 200);
+    let t = taux(&v);
+    assert!(!t.contains(&"11.00".to_string()), "échu présent : {t:?}");
+    assert!(t.contains(&"12.00".to_string()), "futur absent : {t:?}");
+
+    let (st, _) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
+    assert_eq!(st, 200);
+    // Par défaut, les taux 2018-2023 n'apparaissent pas.
+    let (_, v) = get(&app, "/api/v1/vat-rates", &s.jwt).await;
+    assert!(!taux(&v).contains(&"7.70".to_string()));
+    // À une date de 2023 : les quatre taux de 2018-2023, et non 8.10.
+    let (st, v) = get(&app, "/api/v1/vat-rates?date=2023-06-30", &s.jwt).await;
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(taux(&v), ["7.70", "3.70", "2.50", "0.00"]);
+    // L'historique les montre tous.
+    let (_, v) = get(&app, "/api/v1/vat-rates?history=true", &s.jwt).await;
+    assert_eq!(v.as_array().unwrap().len(), 10);
+    // Refus.
+    for q in [
+        "date=2023-13-01",
+        "date=hier",
+        "date=0999-12-31",
+        "date=2023-06-30&history=true",
+    ] {
+        let (st, _) = get(&app, &format!("/api/v1/vat-rates?{q}"), &s.jwt).await;
+        assert_eq!(st, 400, "{q}");
+    }
+}

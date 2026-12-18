@@ -77,6 +77,12 @@ pub struct JournalEntryLineRow {
     /// Provenance du cours (`afc`, `manual`, `revaluation`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_source: Option<String>,
+    /// Code TVA de la ligne (`vat_codes.code`, Story 81-5b, AC-2) — omis quand
+    /// la ligne n'en porte pas (JSON identique à celui d'avant). Jointure à
+    /// prédicat de société : un code d'une autre société rend `None`. JSON et
+    /// écran seulement (le PDF et le CSV du journal restent inchangés).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat_code: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -96,6 +102,7 @@ struct RawJoinedRow {
     line_amount_currency: Option<Decimal>,
     line_exchange_rate: Option<Decimal>,
     line_rate_source: Option<String>,
+    line_vat_code: Option<String>,
 }
 
 /// Ordre fixe des journaux (Pass 1 ECH-05 — convention métier suisse).
@@ -137,10 +144,12 @@ pub async fn generate(
                 a.currency AS line_account_currency,
                 jel.amount_currency AS line_amount_currency,
                 jel.exchange_rate AS line_exchange_rate,
-                jel.rate_source AS line_rate_source
+                jel.rate_source AS line_rate_source,
+                vc.code AS line_vat_code
             FROM journal_entries je
             INNER JOIN journal_entry_lines jel ON jel.entry_id = je.id
             INNER JOIN accounts a ON a.id = jel.account_id
+            LEFT JOIN vat_codes vc ON vc.id = jel.vat_code_id AND vc.company_id = je.company_id
             WHERE je.company_id = ?
               AND je.fiscal_year_id = ?
               AND je.entry_date BETWEEN ? AND ?
@@ -165,10 +174,12 @@ pub async fn generate(
                 a.currency AS line_account_currency,
                 jel.amount_currency AS line_amount_currency,
                 jel.exchange_rate AS line_exchange_rate,
-                jel.rate_source AS line_rate_source
+                jel.rate_source AS line_rate_source,
+                vc.code AS line_vat_code
             FROM journal_entries je
             INNER JOIN journal_entry_lines jel ON jel.entry_id = je.id
             INNER JOIN accounts a ON a.id = jel.account_id
+            LEFT JOIN vat_codes vc ON vc.id = jel.vat_code_id AND vc.company_id = je.company_id
             WHERE je.company_id = ?
               AND je.fiscal_year_id = ?
               AND je.entry_date BETWEEN ? AND ?
@@ -231,6 +242,7 @@ pub async fn generate(
             amount_currency: row.line_amount_currency.filter(|_| en_devise),
             exchange_rate: row.line_exchange_rate.filter(|_| en_devise),
             rate_source: row.line_rate_source.filter(|_| en_devise),
+            vat_code: row.line_vat_code,
         };
 
         match &mut current_entry {

@@ -44,4 +44,28 @@ describe('corps de la saisie', () => {
 		expect(conversion.entries).toHaveLength(2);
 		expect(conversion.confirmNotDuplicate).toBe(true);
 	});
+
+	// Story 81-5a (AC-7, C-4a-v1-1) — les lignes d'une entrée de la conversion n'ont pas
+	// `vat` (le serveur la refuse) ; celles de la saisie l'ont.
+	it('les lignes de la saisie portent `vat`, celles d’une entrée de la conversion non', () => {
+		const ligne = { accountId: 1, debit: '100', credit: '0' };
+		const saisie: CreateJournalEntryRequest = {
+			...entree,
+			lines: [{ ...ligne, vat: { codeId: 1, role: 'base', group: 1 } }]
+		};
+		const conversion: CreateConversionRequest = {
+			entries: [
+				{
+					...entree,
+					lines: [
+						// @ts-expect-error — une ligne de conversion n'a pas `vat`
+						{ ...ligne, vat: { codeId: 1, role: 'base', group: 1 } }
+					]
+				},
+				entree
+			]
+		};
+		expect(saisie.lines[0].vat?.group).toBe(1);
+		expect(conversion.entries).toHaveLength(2);
+	});
 });

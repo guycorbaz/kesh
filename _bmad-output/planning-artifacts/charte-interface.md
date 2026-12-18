@@ -74,7 +74,7 @@ Tout écran est de l'un des sept types ci-dessous. Un écran qui n'entre dans au
 | BO4 | **Rouge plein seulement pour l'irréversible** (supprimer), toujours derrière une confirmation ; archiver, désactiver, clore, annuler un lot : contour neutre. | D1, règle 2 (« deux niveaux de rouge ») ; #648. | `Button variant="destructive"` (existe), garde `boutons-rouges-inventory.test.ts` |
 | BO5 | **Icône à bulle d'aide** pour voir et modifier dans une ligne ; **bouton texte** pour tout geste rare, irréversible ou réservé à un rôle (clôturer, rouvrir, réinitialiser un mot de passe, annuler un lot). | D3 du 2026-12-05. | `IconLink` (Epic 100), `RowActions` (à créer) |
 | BO6 | Pendant l'envoi, le bouton d'action est **désactivé** et dit ce qui se passe (« Enregistrement… ») ; un second clic ne renvoie rien. | Aucun double envoi, surtout pour un paiement (P1 « double virement »). | `FormFooter` (à créer) |
-| BO7 | Un bouton qu'un **rôle ne peut pas utiliser ne lui est pas montré** ; un bouton désactivé pour une autre raison dit pourquoi (bulle d'aide). | Un bouton gris sans raison fait chercher ce qui manque. | `Button` + `Tooltip` (existent) |
+| BO7 | Un bouton qu'un **rôle ne peut pas utiliser ne lui est pas montré** ; un bouton désactivé pour une autre raison dit pourquoi (bulle d'aide). **L'adresse d'une page de saisie qu'un rôle ne peut pas utiliser le renvoie à la liste de l'objet, sans message.** | Un bouton gris sans raison fait chercher ce qui manque. | `Button` + `Tooltip` (existent) |
 
 ---
 
@@ -151,7 +151,7 @@ Tout écran est de l'un des sept types ci-dessous. Un écran qui n'entre dans au
 | NA1 | **Le menu se range par domaine de travail** : Accueil, puis Ventes, Achats, Banque, Comptabilité, Exercice et TVA, Contacts et articles, Administration ; dans chaque groupe, les opérations d'abord, les fichiers de base ensuite. | Cible C2 approuvée (`architecture.md` § 3.3) ; la fréquence dépend de l'utilisateur et coupe un travail en deux. | menu de `routes/(app)/+layout.svelte` ; `navigation/menu.ts` (à créer) |
 | NA2 | **Sept entrées au plus par groupe** ; une fonction, une entrée ; une fonction qui porte sur un objet existant devient un onglet de sa fiche, non une entrée (règle de placement, `architecture.md` § 3.5). | Le menu ne grossit plus à chaque epic. | `navigation/menu.ts` |
 | NA3 | **La page courante est marquée** (fond clair, liseré, `aria-current="page"`) et son groupe est ouvert, **fiches et onglets compris** (rattachement au plus long préfixe de l'adresse). | I-14 de l'audit : aucune marque, et sur `/invoices/2` un autre groupe reste ouvert. | menu (à corriger) |
-| NA4 | **Un menu ne montre que ce que le rôle peut ouvrir** ; une carte, un onglet ou un bouton non plus ; le menu et la garde de la page lisent **une même table des droits**. | Décision de Guy ; liens morts et pages cachées mais ouvertes (RO-01 à RO-06, #1883 à #1887). | `navigation/droits.ts` (à créer, lu par le menu et par les `+page.ts`) |
+| NA4 | **Un menu ne montre que ce que le rôle peut ouvrir** ; une carte, un onglet ou un bouton non plus ; le menu et la garde de la page lisent **une même table des droits**. **L'adresse d'une page de saisie qu'un rôle ne peut pas utiliser le renvoie à la liste de l'objet, sans message.** | Décision de Guy ; liens morts et pages cachées mais ouvertes (RO-01 à RO-06, #1883 à #1887). | `navigation/droits.ts` (à créer, lu par le menu et par les `+page.ts`) |
 | NA5 | **Une entrée n'apparaît que si sa fonction est en service** : PayPal, Wise, Stripe seulement si un tel compte existe ; Cours de change seulement en multi-devises. | D-06 de l'audit. | `navigation/menu.ts` |
 | NA6 | **Les sous-pages d'un sujet sont des onglets** à adresse propre (un segment, NA9 ; le choix de regrouper suit NA8), sous l'en-tête de page (Réconciliation › Banque · PayPal · Règles ; Paramètres › Organisation…). | Cibles I-03, I-05, I-06, I-07, I-09. | `NavTabs` (Epic 91) |
 | NA7 | **Après un enregistrement** : une création ouvre la fiche créée ; une modification dans un panneau revient à la liste, ligne mise en évidence. | L'utilisateur voit le résultat de son geste. | `PagePanel`, `DataTable` |
@@ -235,7 +235,7 @@ Tout écran est de l'un des sept types ci-dessous. Un écran qui n'entre dans au
 
 ---
 
-## 15. Décisions de Guy du 2026-12-10
+## 15. Décisions de Guy des 2026-12-10 et 2026-12-15
 
 Les douze questions posées sur la charte : **toutes les recommandations sont approuvées**. Elles sont intégrées aux règles ci-dessus ; la ligne dit la décision retenue.
 
@@ -253,3 +253,5 @@ Les douze questions posées sur la charte : **toutes les recommandations sont ap
 - **Q12.** N'ouvrir maintenant que les P2 (une issue par défaut et par écran, étalées pour rester sous la trentaine de créations quotidiennes) et l'epic « Corrections P2 de l'interface » ; les P3 et P4 de forme s'ouvrent epic d'écran par epic d'écran, au kickoff.
 
 **Décisions ultérieures du même jour** : le regroupement en onglets (NA8) et les adresses et l'API (NA9) ; **contradiction relevée entre TE4 et NA6/TE10** : TE4 écrivait l'onglet d'une fiche en paramètre (`?onglet=reglements`), NA6 et TE10 en segment (`/settings/organization`), et les Rapports d'aujourd'hui en `?tab=`. La charte retient **une seule forme, le segment**, confirmée par Guy le 2026-12-10 ; le paramètre est réservé aux filtres, au tri et à la page.
+
+**Décision du 2026-12-15** — Un rôle ne voit pas ce qu'il ne peut pas faire : boutons, entrées de menu et liens cachés ; le serveur refuse de toute façon (cacher ne protège rien, cela évite de proposer un geste voué à l'échec). L'accès direct à l'adresse d'une page de saisie interdite renvoie à sa liste, sans message. L'avis des écrans en lecture seule (TE10 : une valeur affichée sans pouvoir la changer, avec la phrase qui dit qui le peut) reste tel quel. **La règle s'applique écran par écran**, chaque écran par sa propre correction.

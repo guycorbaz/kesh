@@ -1,0 +1,89 @@
+// @vitest-environment node
+/**
+ * Inventaire clos des emplois de `Notice` — Story 101-3 (#1987), règle TA7 de la charte.
+ *
+ * `Notice` est l'avis standard (un seul ton, `erreur`, pour l'instant). Cette garde lit le BALISAGE de
+ * chaque `.svelte` de `src/` (par `svelte/compiler` : un `<Notice>` en commentaire ou dans le script ne
+ * compte pas) et exige que les fichiers qui l'emploient ÉGALENT `EMPLOIS`, avec leur nombre d'emplois.
+ *
+ * **La liste ne grandit qu'avec un déploiement voulu** (les autres écrans à erreur de chargement, une
+ * issue chacun ; la story de socle S-3 de la charte) : une entrée en plus se justifie en revue.
+ *
+ * Exemptés : le composant lui-même et `/design-system`, dont la page de référence le montre.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { compterComposant } from './gabarit.test-helper';
+
+const RACINE = 'src';
+
+const EXEMPTES = ['lib/components/ui/notice/notice.svelte', 'routes/design-system/+page.svelte'];
+
+/** Les fichiers qui emploient `Notice`, et combien de fois. */
+const EMPLOIS: Record<string, number> = {
+	'routes/(app)/invoices/+page.svelte': 1,
+	'routes/(app)/supplier-invoices/+page.svelte': 1,
+	'routes/(app)/contacts/+page.svelte': 1,
+	'routes/(app)/products/+page.svelte': 1,
+	'routes/(app)/users/+page.svelte': 1,
+	'routes/(app)/journal-entries/+page.svelte': 1,
+	'routes/(app)/accounts/+page.svelte': 1,
+	'routes/(app)/accounts/groups/+page.svelte': 1,
+	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
+	'routes/(app)/invoices/due-dates/+page.svelte': 1,
+	'routes/(app)/invoices/reminders/+page.svelte': 1,
+	'routes/(app)/credit-notes/+page.svelte': 1,
+	'routes/(app)/payment-batches/+page.svelte': 2,
+	'routes/(app)/supplier-invoices/import/+page.svelte': 1,
+	// Story 105-5 (#2125, #2128, #2126) : l'import a deux avis (comptes, imports précédents).
+	'routes/(app)/reconciliation/+page.svelte': 1,
+	'routes/(app)/bank-import/+page.svelte': 2,
+	'routes/(app)/settings/+page.svelte': 1,
+};
+
+function fichiersSvelte(dir: string): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+		const chemin = join(dir, e.name);
+		if (e.isDirectory()) return fichiersSvelte(chemin);
+		return e.name.endsWith('.svelte') && !e.name.includes('.test.') ? [chemin] : [];
+	});
+}
+
+const sources = (): Map<string, string> =>
+	new Map(
+		fichiersSvelte(RACINE).map((f) => [
+			relative(RACINE, f).split(sep).join('/'),
+			readFileSync(f, 'utf8'),
+		]),
+	);
+
+describe('relevé — sonde sur source synthétique', () => {
+	it('compte les emplois de Notice, ignore commentaire et script', () => {
+		expect(compterComposant('<Notice tone="erreur">x</Notice>', 'Notice')).toBe(1);
+		expect(compterComposant('<p>x</p>', 'Notice')).toBe(0);
+		expect(compterComposant('<!-- <Notice tone="erreur" /> --><p>x</p>', 'Notice')).toBe(0);
+		expect(compterComposant('<script>const s = "<Notice />";</script><p>x</p>', 'Notice')).toBe(0);
+	});
+});
+
+describe('inventaire clos de Notice', () => {
+	it('les fichiers qui emploient Notice égalent la liste close', () => {
+		const releve: Record<string, number> = {};
+		for (const [chemin, source] of sources()) {
+			if (EXEMPTES.includes(chemin)) continue;
+			const n = compterComposant(source, 'Notice');
+			if (n > 0) releve[chemin] = n;
+		}
+		expect(
+			releve,
+			'Notice employé hors de la liste : une entrée en plus se justifie en revue (EMPLOIS)',
+		).toEqual(EMPLOIS);
+	});
+
+	it('les exemptés existent et /design-system montre Notice', () => {
+		const tous = sources();
+		for (const e of EXEMPTES) expect(tous.has(e), e).toBe(true);
+		expect(compterComposant(tous.get('routes/design-system/+page.svelte') as string, 'Notice')).toBeGreaterThan(0);
+	});
+});

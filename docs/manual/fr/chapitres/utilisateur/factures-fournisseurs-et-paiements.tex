@@ -21,6 +21,12 @@ lignes (description, montant, compte de charge, taux de TVA applicable --- l'imp
 préalable est comptabilisé automatiquement). Le bouton \emph{Scanner une QR-facture}
 pré-remplit IBAN, référence et montant depuis une image de la QR-facture.
 
+\textbf{Les taux de la date de la facture.} La liste des taux de TVA est celle de la
+\textbf{date de la facture}~; elle se recharge quand la date change, une fois la date complète.
+Une ligne dont le taux n'est pas en vigueur à cette date le garde, marqué \emph{(non valide au
+15.06.2026)}, mention répétée en rouge sous le champ~: Kesh ne le change pas et \textbf{ne le refuse pas} --- le serveur ne contrôle pas
+encore le taux des factures fournisseur. Vérifiez-le avant d'enregistrer.
+
 \textbf{Depuis la version~0.17.0, l'enregistrement crée un brouillon.} Le bouton
 \emph{Enregistrer le brouillon} enregistre la facture \textbf{sans rien passer au journal} et
 ouvre sa fiche~: la facture s'y relit, s'y corrige au besoin, puis s'y \textbf{valide} ---
@@ -141,8 +147,9 @@ saisie soit perdue.
 \begin{keshnote}
 Un IBAN d'un pays que la table intégrée de Kesh ne connaît pas (certains pays d'Afrique de
 l'Ouest ou Madagascar, par exemple) est refusé, même s'il est valide. Et un IBAN étranger
-accepté ici reste refusé à la création d'un lot de paiement pain.001, qui n'accepte que des
-IBAN suisses ou liechtensteinois (\S\ref{sec:paiements-fournisseurs})~: une telle facture se règle par un
+accepté ici figure parmi les refus de la création d'un lot de paiement pain.001, avec le motif
+«~IBAN invalide~» (le lot n'accepte que des IBAN suisses ou liechtensteinois,
+\S\ref{sec:paiements-fournisseurs})~: une telle facture se règle par un
 règlement direct depuis sa fiche. Le \textbf{montant attendu} saisi à la main, lui, n'est
 pas contrôlé~: ni son signe, ni son nombre de décimales, ni son accord avec le total des
 lignes --- relisez-le avant d'enregistrer.
@@ -164,7 +171,7 @@ type d'origine), puis relancez la validation.
 
 \subsection{Le numéro interne}\label{sec:numero-interne-fournisseur}
 
-Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} se trie, et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Comme les listes des factures client et des avoirs, elle montre le total TVA comprise, dans la colonne \emph{TTC}. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
+Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} est la seule que l'on trie (un premier clic sur l'en-tête donne l'ordre croissant, un second l'ordre décroissant, et une flèche montre le sens~; le tri ramène à la première page~; au clavier, \emph{Tab} puis \emph{Entrée} ou \emph{Espace}), et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Comme les listes des factures client et des avoirs, elle montre le total TVA comprise, dans la colonne \emph{TTC}. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
 
 \textbf{Quand il naît.} À la validation, jamais avant~: un brouillon jamais validé n'en a pas, et sa fiche dit «~Attribué à la validation~». Une facture repassée en brouillon \textbf{garde} le sien, et le reprend à sa revalidation. Les factures déjà saisies et validées l'ont reçu à la mise à jour vers la version~0.17.5, par ordre de date.
 
@@ -328,7 +335,9 @@ nette à zéro qu'au cumul.} L'achat est daté de la facture, la contre-passatio
 était datée du jour de l'annulation~: les supprimer change, en sens inverse, les totaux de \textbf{deux
 périodes} --- charge, impôt préalable, \textbf{TVA du trimestre} comprise. Si l'une de ces
 périodes a déjà été déclarée, faites d'abord \textbf{verrouiller} la période
-(\S\ref{sec:verrou-periode})~: le verrou, posé, refuse le geste. Depuis la version~0.21.0, la
+(\S\ref{sec:verrou-periode})~: le verrou, posé, refuse le geste --- comme le refuse un décompte de
+TVA déposé qui compte l'écriture d'achat ou couvre sa date (\S\ref{sec:ecriture-lecture-seule}).
+Depuis la version~0.21.0, la
 contre-passation est datée de l'achat (\S\ref{sec:annuler-facture-fournisseur})~: la paire est
 nette à zéro dans la période même de l'achat, et sa suppression n'y change rien.
 \end{keshwarning}
@@ -531,7 +540,7 @@ dans le lot~; si toutes sont refusées, aucun lot n'est créé. Une facture qui 
 ou retenue par un lot (\S\ref{sec:lot-telecharge}) reçoit d'abord ce motif-là~; sans aucune
 coordonnée de paiement, elle reçoit celui des coordonnées manquantes. Corrigez-la ci-dessous~;
 ou payez-la sans lot, depuis sa fiche (\S\ref{sec:regler-facture-fournisseur}) ou par
-«~Régler plusieurs factures~» (\S\ref{sec:reglement-groupe}). L'écart est alors traité selon le chemin~:
+«~Régler des factures~» (\S\ref{sec:reglement-groupe}). L'écart est alors traité selon le chemin~:
 depuis la fiche, le règlement écrit le total exact au compte de la banque, et l'écart de
 quelques fractions de centime avec le débit du relevé y reste~; par le règlement groupé, la fraction sous le
 centime passe au compte de différences d'arrondi, qu'un administrateur doit avoir désigné. La
@@ -591,8 +600,12 @@ changent, TVA comprise~; si elle a déjà été déclarée, faites-la d'abord ve
 sera alors refusée, ce qui protège la déclaration. Une facture d'un trimestre déjà verrouillé ne
 s'annule donc qu'après que l'administrateur a fait reculer le verrou avant la date de l'achat
 (\S\ref{sec:verrou-periode}). \textbf{Le trimestre déjà déclaré change alors} : sa charge et son
-impôt préalable ne sont plus ceux du décompte déposé, et Kesh ne garde pas ce décompte. L'écart se
-corrige auprès de l'AFC, par une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la
+impôt préalable ne sont plus ceux du décompte déposé. Si l'écriture de la facture porte un code TVA et
+que ce décompte a été \textbf{déposé dans
+Kesh} (\S\ref{sec:depot-tva}), l'annulation est refusée, même le verrou reculé~: un administrateur
+rouvre d'abord le décompte, puis le décompte rectificatif de la période, préparé puis déposé,
+reprend l'écart (\S\ref{sec:decompte-tva-corriger}). Déclaré hors de Kesh, l'écart se corrige
+auprès de l'AFC, par une correction du décompte (selon les formulaires de l'AFC), à voir avec la
 fiduciaire~; l'administrateur repose ensuite le verrou.
 
 \textbf{Annuler ou repasser en brouillon~?} Annulez une facture qui \textbf{n'était pas due}~:
@@ -602,14 +615,16 @@ brouillon (\S\ref{sec:repasser-brouillon})~: rien ne reste aux livres de la sais
 le trou de numérotation des écritures, le numéro interne étant, lui, conservé. Un \textbf{brouillon} ne s'annule pas --- rien n'est au journal~: il se
 supprime (administrateur) ou se corrige.
 
-\textbf{Les factures annulées dans la liste.} Depuis la version~0.17.0, la liste des factures
-fournisseurs \textbf{masque} les factures annulées~; la case \emph{Afficher les factures annulées}
-les fait revenir. Masquer n'est pas supprimer~: l'écriture d'achat d'une facture annulée et sa
-contre-passation \textbf{restent au journal} et au grand livre, nettes à zéro --- c'est ce que la
-loi demande d'une correction (art.~958f CO). Annuler laisse donc l'achat et sa contre-passation
-aux livres~; depuis la version~0.17.2, une facture annulée \textbf{saisie par erreur} --- qui
+\textbf{Les factures annulées dans la liste.} Au-dessus de la liste, le contrôle \emph{Statut} offre quatre cases~: \emph{Brouillon}, \emph{Validée}, \emph{Payée}, \emph{Annulée}. À l'ouverture, les trois premières sont cochées~: les factures annulées sont masquées. % R500
+Cochez plusieurs cases pour voir les factures de \textbf{l'un ou l'autre} de ces statuts~: \emph{Brouillon} et \emph{Validée} montrent tout ce qui n'est pas encore payé (sans les annulées). Cocher \emph{Annulée} les fait revenir. % R501
+Une case au moins reste cochée~: la dernière case cochée est grisée, et la touche \emph{Tab} la saute. % R502
+Masquer n'est pas supprimer~: l'écriture d'achat d'une facture annulée et sa
+contre-passation, nettes à zéro, \textbf{restent au journal} et au grand livre, que la case \emph{Annulée} soit cochée ou non.
+La loi le demande d'une correction (art.~958f CO). % R506
+Annuler laisse donc l'achat et sa contre-passation
+aux livres~; une facture annulée \textbf{saisie par erreur} --- qui
 n'aurait jamais dû l'être --- \textbf{repasse en brouillon}, puis se corrige ou se supprime,
-sous les gardes dites (\S\ref{sec:repasser-brouillon})~; depuis la version~0.20.0, si une
+sous les gardes dites (\S\ref{sec:repasser-brouillon})~; si une
 facture équivalente est active, le repassage demande une confirmation, gardée au journal
 d'audit.
 
@@ -617,12 +632,13 @@ d'audit.
 \textbf{50 factures par page}, avec leur nombre. S'il y a plus d'une page, elle ajoute la plage
 affichée («~51--100 sur 120~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif
 sur la première page, \emph{Suivant} sur la dernière~; à une seule page, ni plage ni boutons.
-Chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
-l'adresse}~: \texttt{/supplier-invoices?status=draft} ne montre que les brouillons (de tous les
-exercices), un bandeau le dit et son lien \emph{Afficher toutes les factures} revient à la liste
-complète, factures annulées comprises (la case \emph{Afficher les factures annulées} cochée)~;
-une liste filtrée sans facture le dit dans un cadre à bord pointillé («~Aucune facture «~Brouillon~».~»)~; la page et le filtre suivent l'adresse, si bien que le retour arrière du navigateur les
-retrouve.
+Chaque facture y est atteignable, si ancienne soit-elle. Cliquer une ligne, ou l'icône \emph{Voir}
+au bout de la ligne, ouvre la facture~; au clavier, \emph{Tab} atteint l'icône, \emph{Entrée} ouvre.
+La liste n'est jamais limitée à un exercice~: elle montre les factures de tous les exercices (les brouillons, notamment, que le contrôle de clôture signale). % R505
+Le choix des cases se garde dans l'adresse de la page~: le retour arrière du navigateur et le rechargement le retrouvent, et le lien se partage (\texttt{/supplier-invoices?status=draft,open}). Les anciens liens (\texttt{?status=draft}, \texttt{?cancelled=1}) fonctionnent toujours. % R503
+Un lien \emph{Statuts par défaut} apparaît dès que le choix n'est pas celui d'ouverture~; il y revient et garde la recherche et le tri. Cocher ou décocher ramène à la première page. % R504
+Une liste filtrée sans facture le dit dans un cadre à bord pointillé («~Aucune facture «~Brouillon~».~» pour un seul statut, «~Aucune facture ne correspond aux statuts choisis.~» pour plusieurs).
+Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1704
 
 \textbf{Si la facture était payée}, son règlement \textbf{reste au grand livre}~: l'argent est
 bien sorti. Il est \textbf{détaché} de la facture et devient un \emph{paiement sans facture}~---
@@ -669,16 +685,20 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     sélectionnant les factures à payer. La sélection les nomme par leurs deux numéros
     (\emph{FF-2026-001 (ABC-123)}), le détail d'un lot par le numéro interne. Seules les
     factures \textbf{validées} sont proposées, jamais un brouillon, et \textbf{toutes} le
-    sont, quel que soit leur nombre (depuis la version~0.17.4~; avant, les 200 premières
-    seulement). Puis télécharger le fichier
+    sont, quel que soit leur nombre. Puis télécharger le fichier
     \texttt{pain.001} généré et le déposer dans votre e-banking. Un lot ne dépasse pas
     500 factures~: au-delà, la création est refusée («~un lot de paiement ne peut pas dépasser
     500 factures~») --- faites-en plusieurs.
+    La \emph{Date d'exécution souhaitée} est obligatoire~; le navigateur refuse une date vide ou hors des limites (\S\ref{sec:faq-valeur-refusee}).
     \item Une fois le paiement exécuté par la banque, \textbf{confirmer} le lot
     dans Kesh : les écritures de règlement sont alors passées, et chaque facture
     payée est \textbf{lettrée} avec son achat, comme un paiement depuis sa fiche. Une facture
     \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
+
+\paragraph{Le compte débité.}\label{sec:lot-compte-debite} Un lot ne se crée que depuis un compte dont l'IBAN commence par \texttt{CH} ou \texttt{LI}~; sinon Kesh refuse le lot (« Ce compte n'a pas d'IBAN suisse ou liechtensteinois\ldots{} »), sans rien écrire, et le compte n'est pas proposé dans la liste. Un compte dont l'IBAN est un \textbf{QR-IBAN} est refusé de même («~Ce compte a un QR-IBAN~»)~: saisissez son IBAN ordinaire. Un compte sans IBAN (une carte de crédit) est refusé. La facture d'un fournisseur dont l'IBAN est étranger figure, elle aussi, parmi les refus du lot, avec le motif «~IBAN invalide~» : les deux côtés du fichier sont suisses ou liechtensteinois. Kesh identifie la banque du compte débité par son numéro de clearing (IID), lu dans l'IBAN du compte~; vous n'avez rien à saisir. Kesh n'écrit \textbf{pas} de BIC~: les paiements à l'étranger ne sont pas pris en charge.
+
+Un fichier gardé porte l'ancienne identification de banque, que le schéma SIX n'admet pas, quand il a été téléchargé avant la mise à jour, ou quand, à son premier téléchargement, l'IBAN du compte débité n'est ni suisse ni liechtensteinois, ou est un QR-IBAN. Il est rendu tel quel. Si votre banque refuse le fichier, un administrateur annule le lot depuis sa fiche en attestant que les paiements ont été rejetés (§ «~Annuler un lot~», \S\ref{sec:lot-telecharge}). Un lot dont aucun fichier n'est gardé (dont un lot en «~téléchargement inconnu~») reçoit la nouvelle identification à son premier téléchargement, si son compte a un IBAN suisse ou liechtensteinois ordinaire.
 
 Dans la liste des factures à payer, une facture déjà dans un lot «~Créé~» est \textbf{grisée},
 que son fichier soit téléchargé ou non. Sa case est inactive~; sa ligne porte «~Déjà dans le lot
@@ -688,6 +708,9 @@ est inconnu. Kesh la refuse à l'envoi, en nommant le lot. «~Déjà dans un lot
 paraître parmi les refus si la liste affichée est antérieure au lot (autre fenêtre, réponse
 perdue, relecture en échec).
 
+Dans la liste des lots, cliquer une ligne, ou son icône \emph{Voir}, ouvre le lot. Au clavier,
+\emph{Tab} atteint l'icône, \emph{Entrée} ouvre le lot. L'icône est nommée «~Voir le lot \#\emph{N}~». % R1262
+
 Une facture dont le compte créanciers est le compte lié au compte bancaire du lot
 \textbf{n'entre pas dans le lot}~: elle apparaît parmi les refus, avec son motif, et le fichier
 ne la porte pas. Si le compte bancaire a été relié à ce compte \emph{après} la création du lot,
@@ -696,6 +719,8 @@ bancaire à son propre compte de banque puis confirmer, ou sortir la facture du 
 lot si son fichier n'a jamais été téléchargé, sinon la faire libérer par un administrateur --- et
 la régler depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est
 alors la première qu'il faut choisir.
+
+Si la liste des lots n'a pas pu être chargée (\S\ref{sec:liste-non-chargee}), le bouton de création d'un lot disparaît aussi (comme pendant le chargement), car le formulaire s'appuie sur les mêmes lectures (factures à payer, comptes)~; \emph{Réessayer} relit les trois. % R1744
 
 \subsubsection{Le fichier téléchargé, et la facture qui ne part jamais deux fois}
 \label{sec:lot-telecharge}
@@ -851,10 +876,10 @@ au journal.
 \textbf{Réponse perdue.} Si la réponse se perd pendant la
 \textbf{création} d'un lot (coupure, délai dépassé, panne du serveur), le formulaire \textbf{se
 fige}, garde votre saisie et dit que le lot a \textbf{peut-être été créé}~; Kesh relit alors la
-liste des lots, plus bas sur la page. Vérifiez-y si le lot existe (s'il n'y figure pas encore,
+liste des lots, plus bas sur la page. Vérifiez-y si le lot existe (s'il n'y figure pas encore, ou si la relecture a échoué,
 rechargez la page~: la relecture peut précéder de peu l'enregistrement du lot)~: si oui, ne le recréez pas~;
 sinon, \emph{J'ai vérifié, il n'existe pas --- reprendre la saisie} rend la saisie modifiable
-\textbf{sans rien envoyer}, et la création reste votre geste. Une facture déjà dans un lot créé
+\textbf{sans rien envoyer}, et la création reste votre geste. La liste des lots se parcourt par pages de cinquante~; après toute création, elle revient à la première page, où se trouve le lot le plus récent, et tant que cet avis est affiché, \emph{Précédent} et \emph{Suivant} restent inactifs. Une facture déjà dans un lot créé
 apparaît parmi les refus («~Factures non incluses~: \dots{} Déjà dans un lot créé~»), comme une
 facture retenue par un lot téléchargé, confirmé ou annulé après le téléchargement de son fichier
 (\S\ref{sec:lot-telecharge})~; le fichier ne la porte pas.
@@ -970,6 +995,8 @@ Chaque ligne de la liste porte le nom du fichier, sa date d'import et un badge~:
           QR-facture exploitable » alors que sa section de paiement porte un QR se fait
           relire par le geste décrit plus bas (\emph{Faire relire le QR d'un document}).
 \end{itemize}
+
+Si la liste n'a pas pu être chargée (\S\ref{sec:liste-non-chargee}), \emph{Importer le dossier} reste actif~; un import réussi relit la liste et lève l'avis. Tant que la liste se relit après \emph{Réessayer}, \emph{Importer le dossier} est inactif~; de même, \emph{Réessayer} est inactif tant qu'un import tourne. % R1745
 
 Quatre gestes par document~:
 \begin{description}

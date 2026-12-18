@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { companyIdentity } from '$lib/app/stores/company-identity.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { Input } from '$lib/components/ui/input';
 	import { Separator } from '$lib/components/ui/separator';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
@@ -743,15 +744,27 @@
 		}
 	}
 
-	onMount(async () => {
+	// Story 105-5 (#2126, charte TA7) : texte de l'avis de lecture, '' si aucune erreur. Tout rejet est un avis,
+	// 404 compris (le serveur ne rend jamais 404 ici : une société absente est une erreur interne). Pas de
+	// jeton : un seul déclencheur (le montage), et *Réessayer* disparaît sous le chargement dès le clic.
+	let loadError = $state('');
+
+	async function loadCompany(): Promise<void> {
+		loadError = '';
+		loading = true;
 		try {
 			data = await fetchCompanyCurrent();
-		} catch {
-			// Company may not exist (404) — that's OK
+		} catch (err) {
+			loadError = errorMessageOf(
+				err,
+				msg('settings-company-load-error', "Les paramètres de l'organisation n'ont pas pu être chargés.")
+			);
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	onMount(loadCompany);
 
 
 	/**
@@ -893,6 +906,15 @@
 
 {#if loading}
 	<p class="text-text-muted">{msg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<Notice tone="erreur" data-testid="settings-company-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button variant="outline" size="sm" data-testid="settings-company-retry" onclick={() => loadCompany()}>
+				{msg('settings-company-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
 {:else if data}
 	<div class="flex flex-col gap-6">
 		<!-- Section Organisation -->
@@ -1426,6 +1448,35 @@
 
 		<Separator />
 
+		<!-- Section Codes TVA (Story tva1-1b, #394) — Administrateur seul : contrairement à la
+		     carte des taux, elle n'est pas montrée aux autres rôles (C-1-14). -->
+		{#if isAdmin}
+			<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
+				<div class="flex items-center justify-between">
+					<h2 class="text-lg font-semibold">{msg('vat-codes-title', 'Codes TVA')}</h2>
+					<Button variant="outline" size="sm" href="/settings/vat-codes" data-testid="settings-vat-codes-manage-link">{msg('settings-manage', 'Gérer')}</Button>
+				</div>
+				<p class="mt-2 text-sm text-text-muted">
+					{msg('vat-codes-settings-card', 'Les codes TVA disent ce qu’est chaque opération pour le décompte (ventes, impôt préalable, exonérations, hors champ) ; installez ici le jeu suisse.')}
+				</p>
+			</section>
+
+			<Separator />
+		{/if}
+
+		<!-- Section TVA (Story tva1-3, Administrateur) : assujettissement et réglages par année -->
+		<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
+			<div class="flex items-center justify-between">
+				<h2 class="text-lg font-semibold">{msg('vat-settings-card-title', 'TVA')}</h2>
+				<Button variant="outline" size="sm" href="/settings/vat" data-testid="settings-vat-settings-manage-link">{msg('settings-manage', 'Gérer')}</Button>
+			</div>
+			<p class="mt-2 text-sm text-text-muted">
+				{msg('vat-settings-card', "Assujettissement daté au jour et réglage de chaque année civile : méthode, périodicité, convenu ou reçu, conventions de saisie.")}
+			</p>
+		</section>
+
+		<Separator />
+
 		<!-- Section Modèles d'e-mail (Story 20-2, Administrateur) -->
 		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
 			<div class="flex items-center justify-between">
@@ -1461,6 +1512,4 @@
 			</p>
 		</section>
 	</div>
-{:else}
-	<p class="text-text-muted">{msg('settings-no-company', 'Aucune organisation configurée. Complétez l\'onboarding.')}</p>
 {/if}

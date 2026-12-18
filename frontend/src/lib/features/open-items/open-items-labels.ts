@@ -112,7 +112,9 @@ export function noCheckboxLabel(item: OpenItem): string {
 		});
 	}
 	if (item.documentState === 'nothingDue') return nothingDueLabel();
-	if (item.document && item.document.type !== 'bankTransaction') {
+	// Story tva4b-6 (AC-21) — une ligne du compte de décompte se lettre à la main (tva4b-1 C-1-8) :
+	// « son lettrage suit sa pièce » y serait faux, comme pour une transaction bancaire.
+	if (item.document && item.document.type !== 'bankTransaction' && item.document.type !== 'vatReturn') {
 		return i18nMsg(
 			'open-items-no-checkbox-document',
 			'son lettrage suit sa pièce et ses règlements',
@@ -164,6 +166,9 @@ export function documentLabel(doc: DocumentRef): string {
 			});
 		case 'bankTransaction':
 			return i18nMsg('open-items-document-bank-transaction', 'transaction bancaire');
+		// Story tva4b-6 (AC-21).
+		case 'vatReturn':
+			return i18nMsg('open-items-document-vat-return', 'décompte TVA');
 		default: {
 			const _exhaustif: never = doc.type;
 			void _exhaustif;
@@ -175,7 +180,9 @@ export function documentLabel(doc: DocumentRef): string {
 /**
  * Le motif d'un délettrage refusé d'avance (AC6) — au **texte même** que le
  * serveur emploie pour ce refus : les clés `error-lettering-*`, aucun texte
- * parallèle. Le suffixe du numéro de pièce n'est pas recomposé.
+ * parallèle. Le suffixe du numéro de pièce n'est pas recomposé. Exception :
+ * `ACCOUNT_FROZEN` (Story 88-1b), dont le refus du serveur nomme le compte et
+ * la borne que la prévision ne porte pas — une clé propre, générique.
  */
 export function dissolutionBlockerLabel(code: ManualDissolutionBlocker): string {
 	switch (code) {
@@ -193,6 +200,14 @@ export function dissolutionBlockerLabel(code: ManualDissolutionBlocker): string 
 			return i18nMsg(
 				'error-lettering-all-lines-in-closed-periods',
 				"Toutes ces lignes sont dans une période close — exercice clôturé, exercice suivi d'un exercice clôturé, ou période verrouillée : le lettrage n'y change plus.",
+			);
+		// Story 88-1b (AC-7, AC-13) — une écriture du groupe est gelée complètement. La
+		// prévision ne porte que le code : un texte générique, sous sa clé propre (le refus du
+		// `DELETE`, lui, nomme le compte et la borne).
+		case 'ACCOUNT_FROZEN':
+			return i18nMsg(
+				'error-lettering-account-frozen',
+				"Une écriture de ce lettrage touche un compte gelé complètement : le lettrage n'y change plus tant que le gel n'est pas levé.",
 			);
 		default: {
 			const _exhaustif: never = code;

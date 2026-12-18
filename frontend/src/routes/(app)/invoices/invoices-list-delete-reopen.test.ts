@@ -1,0 +1,144 @@
+// Story 105-1 (#2107) — la fenêtre « Supprimer » de la liste des factures n'affiche plus, à la
+// réouverture, le refus de la fois précédente : l'ouvreur efface l'erreur (motif de la 101-4).
+//
+// Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import type { InvoiceListItemResponse } from '$lib/features/invoices/invoices.types';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({
+	page: { params: {}, url: new URL('http://localhost/invoices') },
+}));
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+}));
+vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Admin', username: 'a', userId: '1' } },
+}));
+vi.mock('$lib/features/contacts/contacts.api', () => ({
+	getContact: vi.fn(),
+	listContacts: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 20 })),
+}));
+vi.mock('$lib/features/invoices/invoices.api', () => ({
+	listInvoices: vi.fn(),
+	deleteInvoice: vi.fn(),
+}));
+
+import Page from './+page.svelte';
+import { listInvoices, deleteInvoice } from '$lib/features/invoices/invoices.api';
+
+const REFUS = 'Refus simulé 105-1';
+
+function facture(id: number): InvoiceListItemResponse {
+	return {
+		id,
+		companyId: 1,
+		contactId: id,
+		contactName: `Client ${id}`,
+		invoiceNumber: null,
+		status: 'draft',
+		date: '2026-03-02',
+		dueDate: '2026-04-01',
+		paymentTerms: null,
+		totalAmount: '100.00',
+		totalTtc: '100.00',
+		amountSettled: '0.00',
+		amountDue: '100.00',
+		paidAt: null,
+		dunningPausedAt: null,
+		dunningPausedNote: null,
+		version: 1,
+		createdAt: '2026-03-02T09:00:00',
+	} as InvoiceListItemResponse;
+}
+
+afterEach(() => {
+	cleanup();
+	vi.clearAllMocks();
+});
+
+async function demarrer() {
+	vi.mocked(listInvoices).mockResolvedValue({
+		items: [facture(1), facture(2)],
+		total: 2,
+		offset: 0,
+		limit: 20,
+	});
+	const r = render(Page);
+	await waitFor(() => expect(r.getAllByTestId('invoice-list-delete-open')).toHaveLength(2));
+	return r;
+}
+
+const ouvrir = async (r: Awaited<ReturnType<typeof demarrer>>, i: number) => {
+	await fireEvent.click(r.getAllByTestId('invoice-list-delete-open')[i]);
+	await waitFor(() => expect(document.querySelector('[data-testid="invoice-list-delete-dialog"]')).not.toBeNull());
+};
+const dialogue = () => document.querySelector('[data-testid="invoice-list-delete-dialog"]');
+const erreur = () => document.querySelector('[data-testid="invoice-list-delete-dialog-error"]');
+const bouton = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+
+describe('liste des factures — Supprimer rouvert sans ancien refus (105-1, #2107)', () => {
+	it('AC4 — un refus tout juste reçu reste visible dans le dialogue ouvert (M3 : $effect qui efface)', async () => {
+		vi.mocked(deleteInvoice).mockRejectedValue(new Error(REFUS));
+		const r = await demarrer();
+		await ouvrir(r, 0);
+		await fireEvent.click(bouton('invoice-list-delete-confirm'));
+		await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(1));
+		await tick();
+		await tick();
+		expect(dialogue()).not.toBeNull();
+		expect(erreur()?.textContent).toContain('Erreur lors de la suppression');
+	});
+
+	it('AC1 — refus, Annuler, réouverture sur la même facture : pas d’avis (M1)', async () => {
+		vi.mocked(deleteInvoice).mockRejectedValue(new Error(REFUS));
+		const r = await demarrer();
+		await ouvrir(r, 0);
+		await fireEvent.click(bouton('invoice-list-delete-confirm'));
+		await waitFor(() => expect(erreur()).not.toBeNull());
+		await fireEvent.click(bouton('invoice-list-delete-cancel'));
+		await waitFor(() => expect(dialogue()).toBeNull());
+		await ouvrir(r, 0);
+		await tick();
+		expect(erreur()).toBeNull();
+	});
+
+	it('AC2 — réouverture sur une autre facture : pas d’avis, et le dialogue nomme l’autre (M1)', async () => {
+		vi.mocked(deleteInvoice).mockRejectedValue(new Error(REFUS));
+		const r = await demarrer();
+		await ouvrir(r, 0);
+		expect(dialogue()?.textContent).toContain('Client 1');
+		await fireEvent.click(bouton('invoice-list-delete-confirm'));
+		await waitFor(() => expect(erreur()).not.toBeNull());
+		await fireEvent.click(bouton('invoice-list-delete-cancel'));
+		await waitFor(() => expect(dialogue()).toBeNull());
+		await ouvrir(r, 1);
+		await tick();
+		expect(dialogue()?.textContent).toContain('Client 2');
+		expect(dialogue()?.textContent).not.toContain('Client 1');
+		expect(erreur()).toBeNull();
+	});
+
+	it('AC3 — refus tardif : Échap pendant l’envoi, rejet dialogue fermé, réouverture sans avis (M1, M2)', async () => {
+		let rejeter: (e: unknown) => void = () => {};
+		vi.mocked(deleteInvoice).mockReturnValue(new Promise((_, rej) => (rejeter = rej)));
+		const r = await demarrer();
+		await ouvrir(r, 0);
+		await fireEvent.click(bouton('invoice-list-delete-confirm'));
+		await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(1));
+		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+		// Sans cette assertion, le test passerait sans exercer le scénario.
+		await waitFor(() => expect(dialogue()).toBeNull());
+		rejeter(new Error(REFUS));
+		await tick();
+		await tick();
+		await ouvrir(r, 0);
+		await tick();
+		expect(erreur()).toBeNull();
+	});
+});

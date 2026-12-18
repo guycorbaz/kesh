@@ -256,16 +256,10 @@ test('solder le reste en escompte depuis la fiche, puis annuler le solde', async
 			"annulez d'abord le solde",
 		);
 
-		// Story 25-4-d2c — AVANT l'annulation (un solde annulé quitte le rapport) :
-		// le rapport TVA de la période retranche la TVA du solde. Seul test qui voit
-		// les champs des diminutions traverser la frontière HTTP.
-		await page.goto('/reports');
-		await page.waitForLoadState('networkidle');
-		// Story 55-1a (D16) — plus de *Générer* : le clic sur l'onglet charge le décompte.
-		await page.getByRole('tab', { name: /^TVA$/ }).click();
-		await expect(page.getByTestId('vat-write-off-section')).toBeVisible();
-		await expect(page.getByTestId('vat-total-vat-due-net')).toBeVisible();
-		await page.goto(`/invoices/${invoiceId}`);
+		// Story 83-6 — le bloc de la 25-4-d2c (onglet *Rapports* → *TVA*, section des
+		// diminutions) est retiré avec l'ancien rapport. Le fait qu'il montrait — la TVA
+		// du solde retranchée de sa période — vit au grand livre, côté serveur
+		// (`s631_ac3_un_escompte_se_contre_passe_tva_comprise_dans_sa_periode`).
 
 		// Annuler le solde : le reste réapparaît.
 		const cancel = page.getByTestId('invoice-settlement-cancel');

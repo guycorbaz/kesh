@@ -1956,7 +1956,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-api"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "argon2",
  "axum",
@@ -1977,11 +1977,13 @@ dependencies = [
  "kesh-reconciliation",
  "kesh-report",
  "kesh-seed",
+ "kesh-vat",
  "lettre",
  "pdfium-render",
  "percent-encoding",
  "printpdf",
  "proc-macro2",
+ "quick-xml",
  "quote",
  "regex",
  "reqwest",
@@ -2014,11 +2016,12 @@ dependencies = [
 
 [[package]]
 name = "kesh-core"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "chrono-tz",
  "kesh-import",
+ "kesh-vat",
  "quick-xml",
  "rust_decimal",
  "rust_decimal_macros",
@@ -2031,11 +2034,12 @@ dependencies = [
 
 [[package]]
 name = "kesh-db"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "dotenvy",
  "kesh-core",
+ "kesh-db",
  "kesh-import",
  "kesh-payment",
  "kesh-qrbill",
@@ -2056,7 +2060,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-i18n"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "fluent-bundle",
@@ -2071,7 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-import"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chardetng",
  "chrono",
@@ -2088,7 +2092,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-payment"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "quick-xml",
@@ -2099,7 +2103,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-qrbill"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "kesh-core",
@@ -2116,7 +2120,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-reconciliation"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "kesh-core",
@@ -2133,7 +2137,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-report"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "criterion",
@@ -2141,6 +2145,7 @@ dependencies = [
  "kesh-core",
  "kesh-db",
  "kesh-qrbill",
+ "kesh-vat",
  "lopdf",
  "printpdf",
  "rust_decimal",
@@ -2154,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-seed"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "chrono",
  "dotenvy",
@@ -2168,6 +2173,10 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "kesh-vat"
+version = "0.27.0"
 
 [[package]]
 name = "lazy_static"

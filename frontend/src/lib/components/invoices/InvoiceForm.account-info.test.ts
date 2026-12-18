@@ -26,7 +26,11 @@ vi.mock('$lib/features/contacts/contacts.api', () => ({
 	getContact: vi.fn(async () => ({ id: 1, name: 'Client' })),
 	listContacts: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 50 })),
 }));
-vi.mock('$lib/features/vat-rates', () => ({ getVatRates: vi.fn(async () => [{ rate: '8.10' }]) }));
+// Story tva1-2b (#395) : le formulaire charge ses taux par le chargeur daté, qui importe le
+// fichier du store.
+vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
+	getVatRates: vi.fn(async () => [{ rate: '8.10' }]),
+}));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
 vi.mock('$lib/features/products/products.api', () => ({
 	listProducts: vi.fn(async () => ({ items: [], total: 0, limit: 20, offset: 0 })),

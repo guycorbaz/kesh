@@ -498,6 +498,48 @@ async fn une_facture_a_ligne_trop_haute_ne_fige_rien(pool: MySqlPool) {
     assert!(invoice(&pool, &s, id).await.pdf_storage_path.is_none());
 }
 
+/// 106-2 (#1363, AC-7) — une facture à désignation longue : le premier téléchargement imprime la
+/// désignation entière et fige le PDF ; le second rend les mêmes octets et le même SHA-256.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_designation_longue_se_fige_et_se_sert_a_l_octet(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let designation = "Entretien annuel de la chaudière et des radiateurs du bâtiment B, avec contrôle de la pression et remplacement des joints ; relevé du compteur (période du 1er janvier au 31 décembre 2026)";
+    let id = seed_invoice_lines(
+        &pool,
+        &s,
+        vec![NewInvoiceLine {
+            revenue_account_id: None,
+            line_type: kesh_db::entities::LineType::Priced,
+            description: designation.into(),
+            quantity: dec!(1),
+            unit_price: dec!(100.00),
+            vat_rate: dec!(0.00),
+        }],
+    )
+    .await;
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let premier = pdf_bytes(&app, &token, id).await;
+    let textes = kesh_qrbill::empreinte::textes(&premier);
+    let mut rangees: Vec<_> = textes
+        .iter()
+        .filter(|(x, _, _)| (*x - 20.0).abs() < 0.01)
+        .collect();
+    rangees.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let colonne = rangees
+        .iter()
+        .map(|(_, _, t)| t.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(colonne.contains(designation), "{colonne}");
+    let inv = invoice(&pool, &s, id).await;
+    assert_eq!(inv.pdf_sha256.as_deref(), Some(sha256(&premier).as_str()));
+    let second = pdf_bytes(&app, &token, id).await;
+    assert_eq!(second, premier, "le second téléchargement sert le figé");
+    assert_eq!(sha256(&second), sha256(&premier));
+}
+
 /// fix-1374 (#1374, AC-12) — une facture de dix lignes, validée par le dépôt, que la version
 /// précédente refusait (neuf lignes au plus avec le récapitulatif de TVA) : le premier
 /// téléchargement rend un PDF de deux pages et le fige ; le second rend les mêmes octets.

@@ -8,7 +8,7 @@
  */
 
 import Big from 'big.js';
-import { lineVatAmount } from '$lib/features/journal-entries/vat-purchase';
+import { lineVatAmount } from '$lib/features/journal-entries/vat-amount';
 import {
 	amountEntryPayload,
 	amountEntryProblem,
@@ -294,21 +294,31 @@ export function formLineFromResponse(
 	vatRates: { rate: string }[],
 ): CreateSupplierInvoiceLineRequest {
 	const readable = readableAmount;
-	let vatRate = line.vatRate;
-	try {
-		const r = new Big(line.vatRate);
-		if (r.eq(0)) vatRate = '0';
-		else vatRate = vatRates.find((v) => new Big(v.rate).eq(r))?.rate ?? line.vatRate;
-	} catch {
-		// taux illisible : gardé tel quel
-	}
 	return {
 		description: line.description,
 		quantity: readable(line.quantity, 0),
 		unitPrice: readableUnambiguousAmount(line.unitPrice, 2),
-		vatRate,
+		vatRate: alignVatRate(line.vatRate, vatRates),
 		expenseAccountId: line.expenseAccountId,
 	};
+}
+
+/**
+ * Un taux de ligne aligné sur la valeur d'une option de la liste : `0.00` → `0` (l'option
+ * fixe), `8.1` → `8.10` si la liste porte `8.10` — **la même valeur décimale, écrite comme
+ * l'option**, jamais un autre taux. Absent de la liste (ou illisible) : rendu tel quel.
+ * Story tva1-2b (#395, AC-3) : sert aussi après le rechargement de la liste à une autre
+ * date, pour qu'une ligne à `7.7000` choisisse l'option `7.70` de la nouvelle liste.
+ */
+export function alignVatRate(vatRate: string, vatRates: { rate: string }[]): string {
+	try {
+		const r = new Big(vatRate);
+		if (r.eq(0)) return '0';
+		return vatRates.find((v) => new Big(v.rate).eq(r))?.rate ?? vatRate;
+	} catch {
+		// taux illisible : gardé tel quel
+		return vatRate;
+	}
 }
 
 /** Les coordonnées de paiement saisies à la main (document sans QR, ou sans document). */

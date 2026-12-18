@@ -39,7 +39,7 @@
 //! Réutilisable par l'export global CSV (#465), qui n'en bénéficie pas encore.
 
 use sqlx::pool::PoolConnection;
-use sqlx::{Executor, MySql, MySqlConnection, MySqlPool, Transaction};
+use sqlx::{MySql, MySqlConnection, MySqlPool, Transaction};
 
 use crate::errors::{DbError, map_db_error};
 
@@ -71,22 +71,16 @@ impl ReadSnapshot {
 
     /// Ouvre l'instantané sur une connexion déjà acquise (tests de session).
     ///
+    /// Séquence `SET TRANSACTION` + ouverture de
+    /// [`crate::pool::begin_avec_niveau`] (revue de code 82-3a P2, L-2).
     /// Échec du `SET TRANSACTION` : la connexion est marquée pour fermeture,
     /// elle ne revient pas au pool dans un état incertain. Échec du `START`
-    /// (connexion déjà cédée à sqlx) : résidu assumé, le niveau « pour la
-    /// prochaine transaction » peut rester posé (C-28-3-19, C-28-3-30).
-    pub(crate) async fn begin_on(mut conn: PoolConnection<MySql>) -> Result<Self, DbError> {
-        // `&str` passé à `Executor::execute` : protocole texte, comme le
-        // `BEGIN` de sqlx — et non une requête préparée.
-        if let Err(e) = (&mut *conn).execute(SET_ISOLATION).await {
-            conn.close_on_drop();
-            return Err(map_db_error(e));
-        }
-        // ⛔ Jamais un `START TRANSACTION` brut par `execute` : sqlx ne saurait
-        // pas la connexion en transaction et la rendrait au pool ouverte.
-        let tx = Transaction::begin(conn, Some(START_SNAPSHOT.into()))
-            .await
-            .map_err(map_db_error)?;
+    /// (connexion déjà cédée à sqlx) ou annulation entre les deux : résidu
+    /// assumé, le niveau « pour la prochaine transaction » peut rester posé —
+    /// `REPEATABLE READ`, le niveau de session par défaut (C-28-3-19,
+    /// C-28-3-30).
+    pub(crate) async fn begin_on(conn: PoolConnection<MySql>) -> Result<Self, DbError> {
+        let tx = crate::pool::begin_avec_niveau(conn, SET_ISOLATION, Some(START_SNAPSHOT)).await?;
         Ok(Self { tx })
     }
 

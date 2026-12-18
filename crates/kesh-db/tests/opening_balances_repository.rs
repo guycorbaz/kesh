@@ -112,6 +112,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -139,6 +140,7 @@ fn opening_entry(
                 credit: dec!(0),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: retained_id,
@@ -146,6 +148,7 @@ fn opening_entry(
                 credit: dec!(1000),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     }

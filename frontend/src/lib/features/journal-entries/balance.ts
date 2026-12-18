@@ -94,7 +94,7 @@ const JOURNAL_MAX_INTEGER_DIGITS = 15;
 
 /**
  * Story 36-3 (#1051, D2) — lit une saisie de montant de l'écriture manuelle et de
- * l'assistant TVA achat :
+ * l'Assistant TVA :
  *
  * - `empty` : la chaîne vide ;
  * - `unreadable` : hors de la grammaire (`JOURNAL_AMOUNT_RE`), ou plus de quinze

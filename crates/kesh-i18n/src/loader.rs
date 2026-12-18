@@ -380,11 +380,37 @@ mod tests {
     /// `entryCount` (nombre Fluent) : le dialogue partagé affiche `err.message` ou
     /// ses propres clés plates (`projects-reassign-warning-entries-one|-other`),
     /// jamais cette clé.
+    ///
+    /// `error-line-attributes-closed-period` (Story 82-2a) l'est par la même
+    /// fonction, généralisée, avec le même argument.
+    ///
+    /// `error-vat-recoding-before-first-year` (Story 82-3b) l'est par
+    /// `vat_recoding_db_refusal` de `kesh-api/src/errors.rs`, via `t_args` avec
+    /// `year` (l'année en texte, ou `none` sans année réglée) : le client lit
+    /// `err.message`, ou, dans `failed[]`, le code et `details` (82-3c traduit
+    /// par sa propre table), jamais cette clé.
+    ///
+    /// `vat-xml-finding-kesh-amount-not-in-cents` (Story 83-5b, revue P1 M2) l'est par
+    /// `rendre_kesh` de `kesh-api/src/services/vat_xml.rs`, via `traduire_par_l_installation`
+    /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `box` (`none`
+    /// pour une ligne par taux). L'écran affiche le `message` rendu par le serveur et ne lit
+    /// jamais cette clé dans son dictionnaire.
+    ///
+    /// `vat-return-notice-vat-payment-document-unreadable` (Story tva4b-3, revue de code P1,
+    /// L4) l'est par `notices` de `kesh-api/src/services/paiement_tva.rs`, via
+    /// `depots_tva::notice` (`t_args`) avec `documentId` et `reason` : le sélecteur lit
+    /// `reason` (`gone`, `altered`, `io`, sinon le PDF illisible). Le client lit le `message`
+    /// de la notice rendu par le serveur ; aucun écran ne lit cette clé dans son
+    /// dictionnaire (ses libellés de notices ont leurs propres clés `vat-returns-notice-*`).
     const SELECTEURS_RESOLUS_COTE_SERVEUR: &[&str] = &[
         "contact-payment-terms-days-label",
         "error-account-not-postable",
         "error-designated-account-not-postable",
+        "error-line-attributes-closed-period",
         "error-project-reassignment-closed-period",
+        "error-vat-recoding-before-first-year",
+        "vat-return-notice-vat-payment-document-unreadable",
+        "vat-xml-finding-kesh-amount-not-in-cents",
     ];
 
     /// Les clés d'un `.ftl` dont la valeur contient une expression **`select`**.
@@ -923,6 +949,45 @@ mod tests {
         );
     }
 
+    /// Story tva4b-3 (revue de code P2, L6) — le sélecteur de la notice de la
+    /// pièce illisible se résout pour **chaque** raison et dans les quatre
+    /// locales : quatre textes distincts, jamais le code brut de la raison, et le
+    /// nom de la pièce dans chacun (une coquille de clé de variante se verrait
+    /// ici : la variante par défaut `*[other]` la masquerait en silence).
+    #[test]
+    fn la_notice_de_la_piece_illisible_se_resout_pour_chaque_raison_et_locale() {
+        let bundle = I18nBundle::load(&locales_dir()).unwrap();
+        const KEY: &str = "vat-return-notice-vat-payment-document-unreadable";
+        for locale in Locale::ALL {
+            let mut rendus = Vec::new();
+            for raison in ["gone", "altered", "io", "pdf_unreadable", "inconnue"] {
+                let mut args = FluentArgs::new();
+                args.set("documentId", "4242");
+                args.set("reason", raison);
+                let texte = bundle
+                    .format(&locale, KEY, Some(&args))
+                    .replace(['\u{2068}', '\u{2069}'], "");
+                assert_ne!(texte, KEY, "{locale:?} : clé absente");
+                assert!(texte.contains("4242"), "{locale:?} {raison} : {texte}");
+                assert!(
+                    !texte
+                        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                        .any(|mot| mot == raison),
+                    "{locale:?} : le code brut « {raison} » est rendu : {texte}"
+                );
+                rendus.push(texte);
+            }
+            // Trois raisons nommées, distinctes entre elles et de la défaut ;
+            // une raison inconnue et `pdf_unreadable` rendent la défaut.
+            assert_eq!(rendus[3], rendus[4], "{locale:?} : défaut");
+            let distincts: std::collections::BTreeSet<&String> =
+                [&rendus[0], &rendus[1], &rendus[2], &rendus[3]]
+                    .into_iter()
+                    .collect();
+            assert_eq!(distincts.len(), 4, "{locale:?} : {rendus:?}");
+        }
+    }
+
     /// Story 15-5a (AC2) — la clé du refus « compte non imputable » se résout,
     /// **avec arguments**, au singulier et au pluriel dans les quatre locales,
     /// et nomme les numéros passés. Testée par `format` avec arguments : le
@@ -1188,7 +1253,11 @@ mod tests {
             "nav-admin-backup",
             "nav-admin-restore",
         ];
-        const SECTIONS_PARAMETRES: [&str; 10] = [
+        // Story tva1-1b (#394) : + `vat-codes-title`, la carte « Codes TVA » (Administrateur), que
+        // citent les refus `VAT_RATE_NOT_VALID_AT_DATE` (écart E-1 de tva1-2a, C-2a-dev-8).
+        // Story tva1-4b (#396) : + `vat-settings-card-title`, la carte « TVA » des paramètres
+        // TVA (tva1-3), que cite le refus `VAT_CODE_NOT_REGISTERED` d'une année non réglée.
+        const SECTIONS_PARAMETRES: [&str; 12] = [
             "settings-org-title",
             "settings-accounting-title",
             "settings-bank-title",
@@ -1197,6 +1266,8 @@ mod tests {
             "settings-api-keys-title",
             "fiscal-year-title",
             "vat-rates-title",
+            "vat-codes-title",
+            "vat-settings-card-title",
             "email-templates-title",
             "dunning-title",
         ];
@@ -1259,8 +1330,13 @@ mod tests {
         // (`bank-accounts-errors-closed` : rouvrir un COMPTE BANCAIRE clos, Story
         // 28-4a, #642 — aucun exercice, aucun ordre ; et les quatre clés d'écran de la
         // Story 28-4b, même objet : l'action « Rouvrir », les deux dialogues, le refus
-        // d'une proposition de rapprochement).
-        const EXEMPTEES: [&str; 15] = [
+        // d'une proposition de rapprochement ; Story 84-2 : rouvrir un DÉCOMPTE DE
+        // TVA déposé, aucun exercice, aucun ordre ; Story 84-3a : ses trois refus ;
+        // Story 84-4a : les refus et le motif de cette réouverture, même objet ;
+        // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
+        // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
+        // rouvrir une période après la concordance annuelle, même objet).
+        const EXEMPTEES: [&str; 42] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1276,6 +1352,46 @@ mod tests {
             "bank-accounts-close-dialog-body",
             "bank-accounts-reopen-dialog-body",
             "reconciliation-failed-bank-account-closed",
+            "journal-entries-vat-return-frozen",
+            "journal-entries-vat-period-filed",
+            // Story 84-3a : rouvrir un DÉCOMPTE DE TVA déposé (aucun exercice,
+            // aucun ordre).
+            "error-vat-return-already-filed",
+            "error-vat-return-immutable",
+            "error-vat-return-not-correctable",
+            // Story 84-7 : rouvrir la PÉRIODE DE TVA d'un brouillon rectificatif
+            // rendu sans objet par la concordance (refus et notices) — aucun
+            // exercice, aucun ordre.
+            "error-vat-return-not-correctable-annual",
+            "vat-return-notice-correction-draft-orphaned",
+            "vat-returns-notice-correction-draft-orphaned",
+            // Story 84-4a : les refus et le motif de cette réouverture.
+            "error-vat-return-not-reopenable-not-filed",
+            "error-vat-return-not-reopenable-superseded",
+            "error-vat-return-not-reopenable-superseded-latest",
+            "error-vat-return-not-reopenable-annual-not-correctable",
+            "error-vat-return-reopen-motif-empty",
+            "error-vat-return-reopen-motif-too-long",
+            // Story 84-3b : « un administrateur peut rouvrir le décompte » (dialogue
+            // de dépôt) — un DÉCOMPTE DE TVA, aucun exercice, aucun ordre.
+            "vat-returns-file-how-to-correct",
+            // Story 84-5 : rouvrir une PÉRIODE DE TVA après la concordance annuelle
+            // (dialogue de dépôt) — aucun exercice, aucun ordre.
+            "vat-returns-annual-file-irreversible",
+            // Story 84-4b : l'écran de la réouverture d'un DÉCOMPTE DE TVA (bouton,
+            // phrase du Comptable, dialogue, historique) et le remède du gel de TVA
+            // (fiche d'écriture, recodage) — aucun exercice, aucun ordre.
+            "vat-returns-reopen",
+            "vat-returns-reopen-ask-admin",
+            "vat-returns-reopen-title",
+            "vat-returns-reopen-effect-refile",
+            "vat-returns-reopen-effect-annual",
+            "vat-returns-reopen-confirm",
+            "vat-returns-history-col-reopened",
+            "journal-entries-freeze-vat-return-remedy",
+            "vat-recoding-remedy-vat-return-frozen",
+            "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1375,7 +1491,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 15] = [
+        const EXEMPTEES: [&str; 42] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1391,6 +1507,42 @@ mod tests {
             "bank-accounts-close-dialog-body",
             "bank-accounts-reopen-dialog-body",
             "reconciliation-failed-bank-account-closed",
+            "journal-entries-vat-return-frozen",
+            "journal-entries-vat-period-filed",
+            // Story 84-3a : rouvrir un DÉCOMPTE DE TVA déposé (aucun exercice,
+            // aucun ordre).
+            "error-vat-return-already-filed",
+            "error-vat-return-immutable",
+            "error-vat-return-not-correctable",
+            // Story 84-7 : rouvrir la PÉRIODE DE TVA d'un brouillon rectificatif
+            // rendu sans objet par la concordance (refus et notices) — aucun
+            // exercice, aucune borne.
+            "error-vat-return-not-correctable-annual",
+            "vat-return-notice-correction-draft-orphaned",
+            "vat-returns-notice-correction-draft-orphaned",
+            // Story 84-4a : les refus et le motif de cette réouverture.
+            "error-vat-return-not-reopenable-not-filed",
+            "error-vat-return-not-reopenable-superseded",
+            "error-vat-return-not-reopenable-superseded-latest",
+            "error-vat-return-not-reopenable-annual-not-correctable",
+            "error-vat-return-reopen-motif-empty",
+            "error-vat-return-reopen-motif-too-long",
+            // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt.
+            "vat-returns-file-how-to-correct",
+            // Story 84-5 : rouvrir une période après la concordance annuelle.
+            "vat-returns-annual-file-irreversible",
+            // Story 84-4b : l'écran de la réouverture d'un décompte et le remède du gel.
+            "vat-returns-reopen",
+            "vat-returns-reopen-ask-admin",
+            "vat-returns-reopen-title",
+            "vat-returns-reopen-effect-refile",
+            "vat-returns-reopen-effect-annual",
+            "vat-returns-reopen-confirm",
+            "vat-returns-history-col-reopened",
+            "journal-entries-freeze-vat-return-remedy",
+            "vat-recoding-remedy-vat-return-frozen",
+            "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =

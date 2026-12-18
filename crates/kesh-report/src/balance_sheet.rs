@@ -507,6 +507,10 @@ mod tests {
             AccountRole::Receivable,
             AccountRole::DefaultRevenue,
             AccountRole::VatRecoverable,
+            // Story tva1-4a : les rôles différés restent au passif réel (ou à
+            // l'actif), comme `VatPayable` — partition par le type du compte.
+            AccountRole::VatPayableDeferred,
+            AccountRole::VatRecoverableDeferred,
         ] {
             assert!(!is_equity_role(Some(r)), "{r:?} ne doit PAS être equity");
             assert!(equity_role_rank(r).is_none());

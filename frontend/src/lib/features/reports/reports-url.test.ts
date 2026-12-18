@@ -65,8 +65,8 @@ describe('reports-url — lecture (D5)', () => {
 	});
 
 	it('mutation tuée : la validation de fy (un exercice inconnu est invalide)', () => {
-		expect(lire('tab=vat&fy=3').fy).toBeNull();
-		expect(lire('tab=vat&fy=1').fy).toBe(1);
+		expect(lire('tab=journals&fy=3').fy).toBeNull();
+		expect(lire('tab=journals&fy=1').fy).toBe(1);
 	});
 });
 
@@ -115,8 +115,9 @@ describe('reports-url — écriture canonique', () => {
 		expect(ledgerHref(17, '', '2026-12-31', 42)).toBe('/reports?tab=general-ledger&accountId=17&to=2026-12-31');
 	});
 
-	it('les neuf onglets', () => {
-		expect(REPORT_TABS).toHaveLength(9);
+	it('les huit onglets (Story 83-6 : l’onglet TVA retiré)', () => {
+		expect(REPORT_TABS).toHaveLength(8);
+		expect(REPORT_TABS as readonly string[]).not.toContain('vat');
 	});
 });
 

@@ -6,6 +6,8 @@
 	import { saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import * as Select from '$lib/components/ui/select';
 	import { ChevronRight, Plus } from '@lucide/svelte';
 	import Big from 'big.js';
@@ -15,6 +17,9 @@
 	// et formulaire d'écriture, qui saisit en devise (37-3b, AC-4).
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
+	// Story 81-5a (AC-1) — les codes TVA de la société (liste sans date, inactifs compris).
+	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { fetchJournalEntries } from '$lib/features/journal-entries/journal-entries.api';
 	import type {
@@ -27,6 +32,7 @@
 	import JournalEntryForm from '$lib/features/journal-entries/JournalEntryForm.svelte';
 	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import {
@@ -60,8 +66,10 @@
 	// Projets analytiques actifs pour le tag par-ligne (Epic 19, Story 19-2).
 	// Échec de chargement toléré : colonne masquée, saisie identique à avant.
 	let projects = $state<ProjectResponse[]>([]);
-	// Compte d'impôt préalable pour l'assistant TVA achat (Story 18-1c).
-	// Échec réseau → reste null (assistant en mode config-requise).
+	let vatCodes = $state<VatCodeResponse[]>([]);
+	// Compte d'impôt préalable désigné, lu par la règle de la ligne de TVA du formulaire
+	// (Story 81-5a, `vat-lines.ts`) ; l'Assistant TVA ne le reçoit plus (Story 82-1b, AC-6).
+	// Échec réseau → reste null.
 	let recoverableAccountId = $state<number | null>(null);
 	// Borne du verrou de période (Story 24-4c, #380) — `null` = aucun verrou.
 	let booksLockedThrough = $state<string | null>(null);
@@ -76,7 +84,15 @@
 	const canEnterEntries = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
-	let loading = $state(false);
+	// 105-3 (#2119) : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucune écriture saisie » avant la
+	// première lecture ; `loadError` : texte de l'avis de lecture, '' si aucune erreur ; le jeton écarte une
+	// lecture dépassée par une plus récente (deux changements de filtre successifs).
+	let loading = $state(true);
+	let loadError = $state('');
+	let loadSeq = 0;
+	// Story 82-3c (AC-1) — au moins une année de TVA réglée : le bouton « Recoder la TVA ».
+	// Lu seulement pour qui saisit des écritures ; un échec masque le bouton sans bloquer la liste.
+	let hasVatYear = $state(false);
 
 	// Story 3.4 — pagination + filtres.
 	let total = $state(0);
@@ -149,14 +165,19 @@
 	}
 
 	async function loadFiltered() {
+		loadError = '';
+		const seq = ++loadSeq;
 		loading = true;
 		try {
 			const query = buildQuery();
-			const [entriesResult, accountsResult, projectsResult] = await Promise.allSettled([
+			const [entriesResult, accountsResult, projectsResult, vatCodesResult] = await Promise.allSettled([
 				fetchJournalEntries(query),
 				fetchAccounts(false),
-				listProjects()
+				listProjects(),
+				listVatCodes()
 			]);
+			// Une lecture plus récente est partie : celle-ci est périmée, elle ne pose rien.
+			if (seq !== loadSeq) return;
 
 			if (entriesResult.status === 'fulfilled') {
 				entries = entriesResult.value.items;
@@ -169,6 +190,11 @@
 			} else {
 				entries = [];
 				total = 0;
+				// Toujours un texte, dans l'avis à la place de la liste : le motif du rejet est celui des écritures.
+				loadError = errorMessageOf(
+					entriesResult.reason,
+					i18nMsg('journal-entries-load-error', "Les écritures n'ont pas pu être chargées.")
+				);
 			}
 
 			if (accountsResult.status === 'fulfilled') {
@@ -180,8 +206,10 @@
 			}
 
 			projects = projectsResult.status === 'fulfilled' ? projectsResult.value : [];
+			// Story 81-5a (AC-1) : un échec rend `[]` (formulaire sans colonne).
+			vatCodes = vatCodesResult.status === 'fulfilled' ? vatCodesResult.value : [];
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -214,10 +242,15 @@
 
 		void loadFiltered();
 
-		// Charge le compte d'impôt préalable une fois (assistant TVA achat, 18-1c).
+		// Charge le compte d'impôt préalable une fois (règle de la ligne de TVA, 81-5a).
 		void getInvoiceSettings()
 			.then((s) => (recoverableAccountId = s.defaultVatRecoverableAccountId ?? null))
 			.catch(() => (recoverableAccountId = null));
+		if (canEnterEntries) {
+			void getVatSettings()
+				.then((s) => (hasVatYear = s.years.length > 0))
+				.catch(() => (hasVatYear = false));
+		}
 		void fetchCompanyCurrent()
 			.then((c) => {
 				booksLockedThrough = c.company.booksLockedThrough;
@@ -423,6 +456,12 @@
 						{i18nMsg('journal-entries-conversion-button', 'Conversion de devises')}
 					</Button>
 				{/if}
+				{#if canEnterEntries && hasVatYear}
+					<!-- Story 82-3c (AC-1) : le recodage de la TVA des écritures passées. -->
+					<Button variant="outline" href="/journal-entries/vat-recoding" data-testid="journal-entries-vat-recoding">
+						{i18nMsg('journal-entries-vat-recoding-button', 'Recoder la TVA')}
+					</Button>
+				{/if}
 				<Button onclick={openCreate}>
 					<Plus class="w-4 h-4 mr-1" />
 					{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
@@ -437,6 +476,7 @@
 			{accountsLoadError}
 			onRetryAccounts={retryAccounts}
 			{projects}
+			{vatCodes}
 			{recoverableAccountId}
 			{booksLockedThrough}
 			{multiCurrency}
@@ -625,6 +665,20 @@
 			<p class="text-sm text-muted-foreground">
 				{i18nMsg('journal-entries-loading', 'Chargement…')}
 			</p>
+		{:else if loadError}
+			<Notice tone="erreur" data-testid="journal-entries-load-error">
+				{loadError}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="journal-entries-retry"
+						onclick={() => loadFiltered()}
+					>
+						{i18nMsg('journal-entries-retry', 'Réessayer')}
+					</Button>
+				{/snippet}
+			</Notice>
 		{:else if entries.length === 0}
 			<p class="text-sm text-muted-foreground">
 				{i18nMsg('journal-entries-empty-list', "Aucune écriture saisie pour l'instant")}

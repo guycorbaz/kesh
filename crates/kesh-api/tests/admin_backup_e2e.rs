@@ -214,6 +214,63 @@ async fn seed_mcp(pool: &MySqlPool, company_id: i64, user_id: i64) {
     .unwrap();
 }
 
+/// Story tva1-3 (AC-14) — peuple les deux tables des réglages TVA : deux
+/// inscriptions (l'une close, l'autre en cours) et deux années (l'une en mode
+/// reçu avec son autorisation et ses deux conventions, l'autre en TDFN).
+async fn seed_vat_settings(pool: &MySqlPool, company_id: i64) {
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, registered_from, registered_to, vat_number, \
+         version) VALUES (?, '2020-03-01', '2023-06-30', 'CHE109322551', 2), \
+         (?, '2024-01-01', NULL, 'CHE109322551', 0)",
+    )
+    .bind(company_id)
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration, \
+         received_authorized_on, afc_reference, prices_include_vat, round_payable_to_5ct, version) \
+         VALUES (?, 2024, 'effective', 'quarterly', 'received', '2023-11-15', 'AFC-2023-77', \
+         TRUE, TRUE, 3), \
+         (?, 2025, 'net_tax_rate', 'half_yearly', 'agreed', NULL, NULL, FALSE, FALSE, 0)",
+    )
+    .bind(company_id)
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Colonnes de `vat_registrations`, pour l'instantané.
+const VAT_REGISTRATIONS_COLUMNS: [&str; 8] = [
+    "id",
+    "company_id",
+    "registered_from",
+    "registered_to",
+    "vat_number",
+    "version",
+    "created_at",
+    "updated_at",
+];
+
+/// Colonnes de `vat_years`, pour l'instantané.
+const VAT_YEARS_COLUMNS: [&str; 13] = [
+    "id",
+    "company_id",
+    "year",
+    "method",
+    "periodicity",
+    "consideration",
+    "received_authorized_on",
+    "afc_reference",
+    "prices_include_vat",
+    "round_payable_to_5ct",
+    "version",
+    "created_at",
+    "updated_at",
+];
+
 /// Instantané colonne par colonne d'une table, chaque cellule rendue en texte
 /// par MariaDB (`CAST(… AS CHAR)` : les `DATETIME(3)` gardent leurs
 /// millisecondes, les `JSON` leur texte exact).
@@ -497,6 +554,58 @@ async fn prompts_snapshot(pool: &MySqlPool) -> [Vec<Vec<Option<String>>>; 2] {
     ]
 }
 
+/// Story tva1-3 (AC-14) — les réglages TVA font l'aller-retour **colonne par
+/// colonne** (dates, booléens, jetons d'énumération, versions et horodatages à
+/// la milliseconde). Entre l'export et l'import, une inscription et une année
+/// sont modifiées et une année ajoutée : l'import rend l'état de la sauvegarde.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn vat_settings_roundtrip_column_by_column(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let seeded = seed_accounting_company(&pool).await.expect("seed");
+    seed_vat_settings(&pool, seeded.company_id).await;
+    let jwt = forge_jwt(seeded.admin_user_id, "Admin", seeded.company_id);
+    let snapshot = |pool: MySqlPool| async move {
+        (
+            column_snapshot(&pool, "vat_registrations", &VAT_REGISTRATIONS_COLUMNS, "id").await,
+            column_snapshot(&pool, "vat_years", &VAT_YEARS_COLUMNS, "id").await,
+        )
+    };
+    let before = snapshot(pool.clone()).await;
+    assert_eq!(before.0.len(), 2, "deux inscriptions au montage");
+    assert_eq!(before.1.len(), 2, "deux années au montage");
+    // Le montage porte bien ce que le test éprouve.
+    assert_eq!(before.0[1][3], None, "inscription en cours");
+    assert_eq!(before.1[0][5].as_deref(), Some("received"));
+    assert_eq!(before.1[0][6].as_deref(), Some("2023-11-15"));
+    assert_eq!(before.1[0][8].as_deref(), Some("1"));
+    assert_eq!(before.1[1][3].as_deref(), Some("net_tax_rate"));
+
+    let backup = export_backup(&app, &jwt).await;
+    sqlx::query("UPDATE vat_registrations SET registered_to = '2030-12-31', version = version + 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE vat_years SET prices_include_vat = FALSE, version = version + 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+         VALUES (?, 2026, 'effective', 'monthly', 'agreed')",
+    )
+    .bind(seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    import_backup(&app, &jwt, backup).await;
+    assert_eq!(
+        snapshot(pool.clone()).await,
+        before,
+        "réglages TVA : colonne par colonne"
+    );
+}
+
 /// Les prompts et **tout leur historique** — une version `standard` amorcée,
 /// une version d'administrateur, un retrait, une proposition d'agent à
 /// valider, une refusée, une approuvée, toutes écrites par le dépôt —
@@ -705,6 +814,8 @@ async fn full_roundtrip_rich_dataset_preserves_all_tables(pool: MySqlPool) {
     // Story 32-5a (AC-a7) : les deux tables du serveur MCP, peuplées, pour que
     // l'équivalence ne passe pas à vide sur elles.
     seed_mcp(&pool, seeded.company_id, seeded.admin_user_id).await;
+    // Story tva1-3 (AC-14) : les deux tables des réglages TVA, peuplées.
+    seed_vat_settings(&pool, seeded.company_id).await;
 
     let jwt = forge_jwt(seeded.admin_user_id, "Admin", seeded.company_id);
 
@@ -716,8 +827,9 @@ async fn full_roundtrip_rich_dataset_preserves_all_tables(pool: MySqlPool) {
         populated >= 6,
         "le seed riche doit peupler ≥ 6 tables, got {populated} : {baseline:?}"
     );
-    // Équivalence NON-TRIVIALE (review P1) : les 10 tables peuplées par le seed
-    // (8, puis les deux du serveur MCP à la Story 32-5a)
+    // Équivalence NON-TRIVIALE (review P1) : les 12 tables peuplées par le seed
+    // (8, puis les deux du serveur MCP à la Story 32-5a, puis les deux des
+    // réglages TVA à la Story tva1-3)
     // doivent avoir un baseline > 0, sinon `after == baseline` serait vacuement
     // `0 == 0`. Les autres tables (journal/bank/invoices) restent vides — leur
     // sérialisation par type est couverte par les tests unitaires de
@@ -733,6 +845,8 @@ async fn full_roundtrip_rich_dataset_preserves_all_tables(pool: MySqlPool) {
         "products",
         "mcp_keys",
         "mcp_server_settings",
+        "vat_registrations",
+        "vat_years",
     ] {
         assert!(
             baseline[t] > 0,

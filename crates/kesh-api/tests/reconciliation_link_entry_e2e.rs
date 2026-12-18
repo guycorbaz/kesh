@@ -1010,7 +1010,7 @@ async fn ac2_7_le_domaine_de_la_29_8(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac2_8_reglements_fournisseur(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let bank = ctx.banque(IBAN_A).await;
+    let bank = ctx.banque(IBAN_B).await;
 
     let fiche = ctx.facture_fournisseur("FF-1", "100.00").await;
     let e_fiche = ctx.payer_fournisseur(fiche, bank, "2026-06-20").await;
@@ -3269,6 +3269,13 @@ async fn s34_11b_ac4c_comptes_relies(pool: MySqlPool) {
 /// **une** contre-passation, aucun lien vivant. Tue M5 (lecture des autres
 /// liens avant le verrou de l'écriture : les deux voient l'autre côté, aucune
 /// contre-passation).
+///
+/// Story tva4b-4 (revue de code P2, M1) : une écriture propre qui ne paie
+/// aucune cible de TVA ne fait plus prendre la sentinelle de la société (étape
+/// 3 zéro de `cancel_in_tx`, revue P1 défaite) — les deux annulations attendent
+/// de nouveau le verrou de l'écriture, sonde d'origine. M5 rejouée à la revue
+/// P2 (lecture des autres liens juste avant l'étape 3 : sans sentinelle, il
+/// n'y a plus qu'une place avant le verrou de l'écriture) : le test rougit.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s34_11b_ac4_deux_annulations_simultanees(pool: MySqlPool) {
     let ctx = monter(&pool).await;

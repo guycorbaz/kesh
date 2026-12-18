@@ -19,10 +19,10 @@ Rien à faire~: Kesh remplit le journal seul. Pour le garder avec vos livres, fa
 
 \begin{itemize}
     \item Kesh inscrit la plupart des opérations qui modifient les livres. % R001
-    \item Il inscrit aussi les imports, les réconciliations, les exports et les rapports. Il suit de même les utilisateurs, les clés API (\S\ref{sec:cles-api}), celles du serveur MCP (\S\ref{sec:agent-mcp}), la société et l'installation.
+    \item Il inscrit aussi les imports, les réconciliations, les exports et les rapports. Une exception~: l'impression et l'export du plan comptable ne sont pas inscrits (\S\ref{sec:plan-imprimer}). Il suit de même les utilisateurs, les clés API (\S\ref{sec:cles-api}), celles du serveur MCP (\S\ref{sec:agent-mcp}), la société et l'installation.
     \item La liste \emph{Action} de l'écran montre tout ce que Kesh peut inscrire (\S\ref{sec:tracabilite-consulter}).
     \item Quelques changements des livres n'ont pas leur entrée. Exemple~: un compte qui n'accepte plus d'écritures, parce qu'il a reçu un sous-compte.
-    \item Kesh n'inscrit ni la déconnexion, ni le renouvellement de session, ni la connexion ordinaire. C'est voulu. Seule fait exception la connexion qui demande une session longue (\emph{Connexion « rester connecté »}, avec la durée accordée, sans l'échéance), à raison d'une entrée par utilisateur et par heure au plus (deux connexions simultanées du même utilisateur peuvent en écrire deux ; détails au manuel d'administration). Il n'inscrit pas non plus la consultation et l'export du journal. % R1610 R002
+    \item Kesh n'inscrit ni la déconnexion, ni le renouvellement de session, ni la connexion ordinaire. C'est voulu. Seule fait exception la connexion qui demande une session longue (\emph{Connexion « rester connecté »}, avec la durée accordée, sans l'échéance), à raison d'une entrée par utilisateur et par heure au plus (deux connexions simultanées du même utilisateur peuvent en écrire deux ; détails au manuel d'administration). Il n'inscrit pas non plus la consultation et l'export du journal, ni l'impression et l'export du plan comptable. % R1610 R002
     \item Aucun écran ne modifie une entrée. % R003
     \item Sur une installation en service, aucun écran ne supprime une entrée. Seule la réinitialisation efface le journal, avant la mise en service (\S\ref{sec:tracabilite-reinitialisation}).
     \item Cette protection ne vaut que dans Kesh. Elle n'arrête pas une personne qui ouvre les données de l'installation sans passer par Kesh.
@@ -83,6 +83,7 @@ Pour suivre une facture, un contact ou un compte :
     \item \emph{N° d'entité} reste inactif tant qu'aucun type n'est choisi. Il se vide quand le type change. % R009
     \item Ce numéro est interne à Kesh. Ce n'est ni le numéro imprimé sur une facture, ni celui d'une écriture.
     \item Kesh ignore un numéro nul, négatif ou à virgule.
+    \item Le geste \emph{Modifier les attributs} d'une écriture (\S\ref{sec:modifier-attributs}) se retrouve sous l'action «~Attributs de ligne modifiés~». Son entrée porte l'écriture avant et après, et dit si l'Administrateur a confirmé l'avertissement de période close.
     \item Seule la fiche d'une écriture porte le lien \emph{Historique}.
     \item Les dates sont des jours de Zurich. Le tableau montre l'heure de Zurich, quel que soit le réglage de votre ordinateur. % R010
     \item Kesh refuse une date de début qui suit la date de fin~: «~La date de début doit précéder ou égaler la date de fin.~» Corrigez l'une des deux. % R011
@@ -191,7 +192,7 @@ Une opération vient d'une personne, d'un programme ou d'un agent IA. Un program
 \noindent\textbf{Les rapports et les lettrages}
 
 \begin{itemize}
-    \item Chaque affichage d'un rapport s'inscrit «~Rapport généré~». Chaque export s'inscrit «~Rapport exporté~», avec son format au détail. Le grand livre compte parmi les rapports. % R026
+    \item Chaque affichage d'un rapport s'inscrit «~Rapport généré~». Chaque export s'inscrit «~Rapport exporté~», avec son format au détail. Le grand livre compte parmi les rapports~; le plan comptable imprimé n'en est pas un, et il n'est pas inscrit. % R026
     \item Si un agent a demandé le rapport, le détail nomme le serveur MCP et le numéro de la clé. Une entrée ancienne ne le dit pas.
     \item Le détail d'un lettrage de facture fournisseur donne le numéro interne, puis celui du fournisseur~: \texttt{FF-2026-001 (ABC-123)}. Si l'un manque, il donne l'autre seul. % R027
     \item Une entrée ancienne ne donne que le numéro du fournisseur.
@@ -258,10 +259,11 @@ Rien à faire~: Kesh l'inscrit seul. Pour relire ces étapes, choisissez l'actio
     \item Pour la société, ce sont la langue, le type d'organisation, la langue comptable et les coordonnées.
     \item Pour le compte bancaire, l'IBAN n'apparaît jamais au journal.
     \item À la fin, ce sont les réglages de facturation, les taux de TVA et le premier exercice.
+    \item S'y ajoute l'entrée «~Jeu suisse de codes TVA installé~», type \emph{Code TVA}. Son détail liste les codes et les taux installés.
     \item Le plan comptable s'inscrit en une seule entrée, «~Plan comptable chargé~», type \emph{Compte}. Son détail liste les comptes créés. % R034
     \item Chercher un de ces comptes par son \emph{N° d'entité} ne retrouve donc pas sa création. Ouvrez ce détail.
-    \item La démonstration entière s'inscrit en une seule entrée, «~Données de démonstration chargées~», suivie de l'étape. % R035
-    \item Son détail donne la société, l'exercice, et le nombre de comptes et de taux de TVA créés. Il dit aussi si les réglages de facturation ont été créés.
+    \item La démonstration entière s'inscrit en une seule entrée, «~Données de démonstration chargées~», précédée de l'entrée «~Jeu suisse de codes TVA installé~» et suivie de l'étape. % R035
+    \item Son détail donne la société, l'exercice, et le nombre de comptes et de taux de TVA créés~: les quatre taux en vigueur seulement, les codes et les taux de 2018 à 2023 étant au détail de l'entrée du jeu suisse. Il dit aussi si les réglages de facturation ont été créés.
     \item Kesh n'écrit cette entrée que si le chargement aboutit. Un chargement interrompu peut laisser des données de démonstration sans entrée. % R036
     \item Un nouveau chargement échoue alors, jusqu'à une réinitialisation. L'écran n'en propose pas dans ce cas~: adressez-vous à la personne qui a installé Kesh.
     \item Si quelqu'un choisit la production pendant le chargement, Kesh refuse la démonstration. Ses données déjà écrites restent sur l'installation, sans entrée.

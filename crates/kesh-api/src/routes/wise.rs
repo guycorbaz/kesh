@@ -92,11 +92,14 @@ use rust_decimal::Decimal;
 use serde::Serialize;
 use sqlx::MySql;
 
+use super::contrepartie_tva::{
+    ChoixTva, ContrepartieRevue, appliquer_codage, remplir_vat_revue, vat_code_id_positif,
+};
 use super::provider_accept::{
     self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
     PROVIDER_PROPOSAL_STALE, ProviderAcceptResponse, ProviderAccepted, Refusal, ReviewQuery,
-    ReviewResponse, check_counterparty, db_refusal, entry_refusal, failed, mark_reconciled,
-    month_rate, record_rule_applied, rejudge_writing, stale,
+    ReviewResponse, check_counterparty, check_counterparty_account, db_refusal, entry_refusal,
+    failed, mark_reconciled, month_rate, record_rule_applied, rejudge_writing, stale,
 };
 use super::reconciliation::{
     counterparty_is_bank_ledger_failed_proposal, project_error_to_failed_proposal,
@@ -104,6 +107,7 @@ use super::reconciliation::{
 use crate::AppState;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
+use kesh_db::repositories::vat_lines::avertissement_json;
 
 /// Borne du libellé d'une écriture, en caractères : celle du moteur commun
 /// (revue d'intégration de l'Epic 39, L1 : une seule définition).
@@ -171,6 +175,7 @@ fn common(proposal: Proposal, t: &BankTransaction) -> ReviewProposal<WiseProposa
         transaction: TransactionSummary::of(t),
         other_transaction: None,
         entry: None,
+        vat: None,
     }
 }
 
@@ -224,6 +229,9 @@ async fn build_wise_review(
     // Ce que l'écran montre d'une proposition `card_group`, par ligne
     // principale : ses lignes et le montant du marchand (AC-1 de la 39-11d2).
     let mut shown: HashMap<i64, (Vec<TransactionSummary>, String)> = HashMap::new();
+    // Story 82-5a (AC-7) — le montant du marchand en CHF, par ligne principale
+    // d'un groupe proposé : le montant de la ligne de charge que la revue code.
+    let mut merchants: HashMap<i64, Decimal> = HashMap::new();
     for g in &groups {
         // Règle commune « une transaction de prestataire n'est écrite qu'une
         // fois » : une ligne du paiement déjà comptabilisée (l'écriture qui la
@@ -321,15 +329,18 @@ async fn build_wise_review(
                 match matching_rule(&rules, principal, &chf_accounts, ledger) {
                     Some(rule) => {
                         shown.insert(principal.id, (lines, merchant));
+                        merchants.insert(principal.id, merchant_chf);
                         review.push_proposal(ReviewProposal {
                             proposal: WiseProposal::CardGroup(CardGroupProposal::CardGroup {
                                 bank_transaction_ids: g.ids(),
                                 rule_id: rule.id,
                                 counterparty_account_id: rule.counterparty_account_id,
+                                vat_code_id: None,
                             }),
                             transaction: TransactionSummary::of(principal),
                             other_transaction: None,
                             entry: None,
+                            vat: None,
                         })
                     }
                     None => review.push_to_review(ReviewFinding {
@@ -421,6 +432,7 @@ async fn build_wise_review(
                         bank_transaction_id: t.id,
                         rule_id: rule.id,
                         counterparty_account_id: rule.counterparty_account_id,
+                        vat_code_id: None,
                     },
                     t,
                 )),
@@ -488,6 +500,24 @@ async fn build_wise_review(
         }
     }
 
+    // Story 82-5a (AC-7) — le code TVA des `fee`, `rule` et `card_group`, une
+    // fois toutes les propositions posées (la charge d'un groupe, au montant du
+    // marchand, en CHF).
+    remplir_vat_revue(tx, company_id, &mut review, &loaded.balances, |p| match p {
+        WiseProposal::Common(c) => provider_accept::contrepartie_commune(c),
+        WiseProposal::CardGroup(CardGroupProposal::CardGroup {
+            bank_transaction_ids,
+            counterparty_account_id,
+            ..
+        }) => bank_transaction_ids
+            .first()
+            .and_then(|id| merchants.get(id))
+            .map(|chf| ContrepartieRevue {
+                compte_id: *counterparty_account_id,
+                chf_connu: Some(*chf),
+            }),
+    })
+    .await?;
     review.sort();
     // `map_proposals` ne sait pas échouer : la première erreur est gardée
     // à part, la revue construite avec elle est jetée.
@@ -783,7 +813,9 @@ impl EngineProposal for WiseProposal {
                 bank_transaction_ids,
                 rule_id,
                 counterparty_account_id,
+                vat_code_id,
             }) => {
+                vat_code_id_positif(*vat_code_id, "card_group")?;
                 if bank_transaction_ids.is_empty() {
                     return Err("bankTransactionIds est vide (type='card_group')".into());
                 }
@@ -815,12 +847,14 @@ impl EngineProposal for WiseProposal {
                 bank_transaction_ids,
                 rule_id,
                 counterparty_account_id,
+                vat_code_id,
             }) => Box::pin(accept_card_group(
                 tx,
                 ctx,
                 bank_transaction_ids,
                 *rule_id,
                 *counterparty_account_id,
+                ChoixTva::du_corps(*vat_code_id),
             )),
         }
     }
@@ -852,6 +886,7 @@ fn entry_line(
         credit,
         project_id: None,
         foreign,
+        vat: None,
     }
 }
 
@@ -878,6 +913,7 @@ async fn accept_card_group(
     ids: &[i64],
     rule_id: i64,
     counterparty_account_id: i64,
+    choix: ChoixTva,
 ) -> Result<ProviderAccepted, Refusal> {
     let primary = ids[0];
     let card_or_fee = |k| matches!(k, ProviderKind::Fee | ProviderKind::Other);
@@ -978,7 +1014,7 @@ async fn accept_card_group(
         .get(&principal.bank_account_id)
         .map(|(l, _)| *l)
         .unwrap_or_default();
-    let currency = check_counterparty(
+    let compte = check_counterparty_account(
         tx,
         ctx,
         primary,
@@ -987,7 +1023,7 @@ async fn accept_card_group(
         CounterpartyRule::Rule,
     )
     .await?;
-    if let Some(c) = currency.as_deref()
+    if let Some(c) = compte.currency.as_deref()
         && c != BASE_CURRENCY
     {
         return Err(failed(
@@ -1132,6 +1168,13 @@ async fn accept_card_group(
             entry_line(account, Decimal::ZERO, -difference, None)
         });
     }
+    // Story 82-5a (AC-3) — la ligne de charge (indice 0, toujours en CHF) reçoit
+    // le code choisi ou proposé ; les frais et l'écart de change ne sont jamais
+    // codés (C-82-5-12).
+    let mut codage =
+        provider_accept::codage_de_contrepartie(tx, ctx, primary, &compte, date, choix).await?;
+    appliquer_codage(&mut entry_lines, 0, &mut codage, 1)
+        .map_err(|r| provider_accept::refus_de_codage(primary, r))?;
     let description: String = (ctx.spec.entry_label)(EntryKind::Rule, ctx.account, principal)
         .chars()
         .take(DESCRIPTION_MAX_CHARS)
@@ -1156,24 +1199,30 @@ async fn accept_card_group(
     };
     // Flux de rapprochement : garde de postabilité désactivée (14-3b, D-A0),
     // la contrepartie est contrôlée avant.
-    let entry_id = journal_entries::create_in_tx(tx, fiscal_year.id, ctx.acteur, new, false)
+    let ecrite = journal_entries::create_in_tx(tx, fiscal_year.id, ctx.acteur, new, false)
         .await
-        .map(|j| j.entry.id)
         .map_err(|e| entry_refusal(primary, e))?;
+    let entry_id = ecrite.entry.id;
+    codage.avertissements = ecrite.vat_warnings.iter().map(avertissement_json).collect();
     for t in &group.lines {
         mark_reconciled(tx, ctx, t, entry_id)
             .await
             .map_err(|r| naming(primary, r))?;
     }
-    record_rule_applied(tx, ctx, &rule, principal, entry_id)
-        .await
-        .map_err(|r| naming(primary, r))?;
-    Ok(ProviderAccepted {
-        kind: "card_group",
-        bank_transaction_ids: group.ids(),
-        journal_entry_ids: vec![entry_id],
-        rule_id: Some(rule_id),
-    })
+    let accepted =
+        ProviderAccepted::sans_tva("card_group", group.ids(), vec![entry_id], Some(rule_id))
+            .avec_codage(&codage);
+    record_rule_applied(
+        tx,
+        ctx,
+        &rule,
+        principal,
+        entry_id,
+        accepted.vat_audit.as_ref(),
+    )
+    .await
+    .map_err(|r| naming(primary, r))?;
+    Ok(accepted)
 }
 
 #[cfg(test)]
@@ -1216,6 +1265,7 @@ mod tests {
             bank_transaction_ids: vec![7, 8],
             rule_id: 3,
             counterparty_account_id: 4,
+            vat_code_id: None,
         });
         let (review, error) = to_review_proposal(p, &shown);
         assert!(
@@ -1233,6 +1283,7 @@ mod tests {
             bank_transaction_id: 9,
             rule_id: 3,
             counterparty_account_id: 4,
+            vat_code_id: None,
         });
         let (_, error) = to_review_proposal(common, &shown);
         assert!(error.is_none(), "aucune erreur attendue, obtenu {error:?}");

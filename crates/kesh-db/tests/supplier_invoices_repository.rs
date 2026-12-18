@@ -797,6 +797,7 @@ async fn cancel_paid_invoice_detaches_its_settlement(pool: MySqlPool) {
                     credit: l.credit,
                     project_id: l.project_id,
                     foreign: None,
+                    vat: None,
                 })
                 .collect(),
         };
@@ -2662,6 +2663,7 @@ mod garde_usage_comptes_reglage {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: kesh_db::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,

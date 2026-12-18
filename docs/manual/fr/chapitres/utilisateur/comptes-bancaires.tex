@@ -66,6 +66,8 @@ Elle protège d'une \textbf{saisie accidentelle}, elle n'est pas un filtre : ne 
 
 \paragraph{Ce que la carte ne fait pas.} Elle ne porte pas de QR-facture (c'est le compte principal qui la porte), ne débite pas de lot de paiement \texttt{pain.001} (elle n'est pas proposée comme compte source) et n'accepte pas de relevé CAMT.053, qui se choisit par l'IBAN : l'import ne lui offre que le CSV, et la saisie manuelle du relevé reste ouverte.
 
+\paragraph{Les comptes qui débitent un lot de paiement.} Seul un compte dont l'IBAN est suisse ou liechtensteinois et ordinaire peut débiter un lot de paiement \texttt{pain.001}~: un compte à IBAN étranger ou à QR-IBAN n'est pas proposé comme compte source, et Kesh refuse le lot (\S\ref{sec:paiements-fournisseurs}).
+
 \paragraph{Où elle est proposée.} Au \textbf{paiement d'une facture fournisseur} payée avec la carte (l'écriture débite les créanciers et crédite la dette de la carte), à l'import CSV, au relevé saisi, à la réconciliation et au lien au plan comptable. Elle n'est \textbf{pas} proposée au \textbf{règlement d'une facture client} --- un client ne paie pas sur votre carte --- et le serveur le refuse (\texttt{SETTLEMENT\_ACCOUNT\_\allowbreak IS\_CREDIT\_CARD}). Seule exception, assumée : à la réconciliation, une transaction de la carte peut solder une facture client par sa proposition « facture » (un remboursement reçu sur la carte).
 
 % Story 34-11a2 (revue P1, A1) — le paragraphe « Solde d'ouverture » d'une carte (sens

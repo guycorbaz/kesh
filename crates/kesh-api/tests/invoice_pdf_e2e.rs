@@ -187,7 +187,9 @@ async fn seed_validated_invoice(
             description: format!("Ligne {}", i + 1),
             quantity: dec!(1),
             unit_price: dec!(100.00),
-            vat_rate: dec!(7.70),
+            // Story tva1-2a (#395) : 8,10, en vigueur à la date du jour ; le
+            // 7,70 d'avant 2024 serait refusé à la validation.
+            vat_rate: dec!(8.10),
         })
         .collect();
     seed_validated_invoice_with(pool, company_id, contact_id, user_id, lines).await
@@ -283,7 +285,8 @@ async fn pdf_draft_invoice_returns_400_not_validated(pool: MySqlPool) {
                 description: "Item".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.0),
-                vat_rate: dec!(7.70),
+                // Story tva1-2a (#395) : un taux en vigueur à la date du jour.
+                vat_rate: dec!(8.10),
             }],
             project_id: None,
         },
@@ -427,6 +430,139 @@ async fn pdf_line_taller_than_a_page_returns_400(pool: MySqlPool) {
     assert!(
         !message.chars().any(|c| c.is_ascii_digit()),
         "phrase neutre, sans nombre : {message}"
+    );
+}
+
+/// Une ligne chiffrée de désignation donnée (106-2, #1363).
+fn ligne_designee(designation: &str) -> NewInvoiceLine {
+    NewInvoiceLine {
+        revenue_account_id: None,
+        line_type: kesh_db::entities::LineType::Priced,
+        description: designation.into(),
+        quantity: dec!(1),
+        unit_price: dec!(100.00),
+        vat_rate: dec!(0.00),
+    }
+}
+
+/// Les rangées de la colonne de désignation (x = 20 mm) d'un PDF d'une page, de haut en bas,
+/// jointes par une espace.
+fn colonne_de_designation(pdf: &[u8]) -> String {
+    let pages = kesh_qrbill::empreinte::textes_par_page(pdf);
+    let mut rangees: Vec<&(f32, f32, String)> = pages[0]
+        .iter()
+        .filter(|(x, _, _)| (*x - 20.0).abs() < 0.01)
+        .collect();
+    rangees.sort_by(|a, b| b.1.total_cmp(&a.1));
+    rangees
+        .iter()
+        .map(|(_, _, t)| t.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+const DESIGNATION_LONGUE: &str = "Entretien annuel de la chaudière et des radiateurs du bâtiment B, avec contrôle de la pression et remplacement des joints ; relevé du compteur n° 4521-88 (période du 1er janvier au 31 décembre 2026) ; réserve : la facture reste soumise à la vérification de l'index final.";
+
+/// 106-2 (#1363, AC-7) — le PDF d'une facture validée non figée, rendu au premier
+/// téléchargement, imprime la désignation **entière**, sans « … ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn pdf_long_designation_prints_whole_text(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let contact_id = seed_contact(&pool, company_id, admin_id, true).await;
+    seed_primary_bank(&pool, company_id, true).await;
+    let invoice_id = seed_validated_invoice_with(
+        &pool,
+        company_id,
+        contact_id,
+        admin_id,
+        vec![ligne_designee(DESIGNATION_LONGUE)],
+    )
+    .await;
+
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/invoices/{invoice_id}/pdf")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let pdf = resp.bytes().await.unwrap().to_vec();
+    let colonne = colonne_de_designation(&pdf);
+    assert!(
+        colonne.contains(DESIGNATION_LONGUE),
+        "désignation entière absente : {colonne}"
+    );
+    assert!(!colonne.contains('…'), "{colonne}");
+}
+
+/// 106-2 (#1363, AC-6) — une désignation de 45 lignes imprimées, validée par le dépôt (sans le
+/// contrôle de la route), est refusée au rendu : `400 INVOICE_TOO_MANY_LINES_FOR_PDF`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn pdf_designation_of_45_rows_returns_400(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let contact_id = seed_contact(&pool, company_id, admin_id, true).await;
+    seed_primary_bank(&pool, company_id, true).await;
+    let invoice_id = seed_validated_invoice_with(
+        &pool,
+        company_id,
+        contact_id,
+        admin_id,
+        vec![ligne_designee(&format!("x{}x", "\n".repeat(44)))],
+    )
+    .await;
+
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/invoices/{invoice_id}/pdf")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 400);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
+    assert_eq!(
+        body["error"]["details"],
+        serde_json::json!({ "line": 1, "rowsNeeded": 45, "rowsAvailable": 44 })
+    );
+}
+
+/// 106-2 (#1363, AC-7) — l'avoir, par sa route, imprime lui aussi la désignation entière.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_pdf_long_designation_prints_whole_text(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let contact_id = seed_contact(&pool, company_id, admin_id, true).await;
+    seed_primary_bank(&pool, company_id, true).await;
+    let invoice_id = seed_validated_invoice_with(
+        &pool,
+        company_id,
+        contact_id,
+        admin_id,
+        vec![ligne_designee(DESIGNATION_LONGUE)],
+    )
+    .await;
+    let avoir_id = avoir_de(&pool, company_id, admin_id, invoice_id).await;
+
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/credit-notes/{avoir_id}/pdf")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let pdf = resp.bytes().await.unwrap().to_vec();
+    let colonne = colonne_de_designation(&pdf);
+    assert!(
+        colonne.contains(DESIGNATION_LONGUE),
+        "désignation entière absente : {colonne}"
     );
 }
 

@@ -124,6 +124,7 @@ fn corps(s: &SeededCompany, date: NaiveDate) -> NewJournalEntry {
                 credit: dec!(0),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: s.accounts["1100"],
@@ -131,6 +132,7 @@ fn corps(s: &SeededCompany, date: NaiveDate) -> NewJournalEntry {
                 credit: dec!(100.00),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     }

@@ -628,14 +628,18 @@
 			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
 			if (await rereadAfterUnknownOutcome(err)) return;
 			// Story 48-12b (table B, F4, F6) — les deux codes de doublon sont interceptés
-			// AVANT `supplierInvoiceUnvalidateMessage` (sa liste reste à douze codes) : lisibles,
+			// AVANT `supplierInvoiceUnvalidateMessage` (sa liste compte treize codes depuis la Story 88-1b) : lisibles,
 			// l'avis F4 ; sans `details` lisibles, le message du serveur (F6).
 			const dup = readDuplicateRefusal(err);
 			if (dup !== null) {
 				duplicateRefusal = { refusal: dup, version };
 			} else if (
 				isApiError(err) &&
-				(SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code)
+				((SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code) ||
+					// Story 84-2 (AC-10) — un décompte de TVA déposé : le message du
+					// serveur nomme le décompte et sa période.
+					err.code === 'VAT_RETURN_FROZEN' ||
+					err.code === 'VAT_PERIOD_FILED')
 			) {
 				unvalidateError = err.message;
 			} else if (isApiError(err)) {

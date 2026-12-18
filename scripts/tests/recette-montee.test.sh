@@ -158,6 +158,15 @@ case "${1:-}" in
         printf '%s' "$c" | sha256sum | cut -d' ' -f1 ;;
       "SET SESSION group_concat_max_len"*) printf '%s\n' '`id`,`x`' ;;
       *"FROM _sqlx_migrations"*) echo "migrations-$migre" ;;
+      # Epic 104 (#397) : l'existence d'une table de l'empreinte. TABLE_ABSENTE_AVANT : absente de la base
+      # d'avant (et du retour), née de la montée ; TABLE_TOUJOURS_ABSENTE : jamais créée ;
+      # TABLE_DISPARUE : présente avant, absente après la montée.
+      *"FROM information_schema.TABLES WHERE"*)
+        t=${sql##*TABLE_NAME = \'}; t=${t%\'}
+        if [ "${TABLE_TOUJOURS_ABSENTE:-}" = "$t" ]; then echo 0
+        elif [ "$migre" != oui ] && [ "${TABLE_ABSENTE_AVANT:-}" = "$t" ]; then echo 0
+        elif [ "$migre" = oui ] && [ "${TABLE_DISPARUE:-}" = "$t" ]; then echo 0
+        else echo 1; fi ;;
       "SELECT * FROM "*)
         t=${sql#SELECT \* FROM }; t=${t%% *}
         # Revue P2 (B-P2-1) : une table vide, avant comme après — cohérent avec sa projection, vide aussi.
@@ -210,7 +219,9 @@ chemin=${chemin%%\?*}
 migre=$(cat "$FX/migre" 2>/dev/null || echo non)
 reponse='{"id":1,"version":1,"status":"x","remainingAmount":"1.00"}'
 code=200
-# Story 49-1d : les pièces, leurs PDF, l'avoir, le groupe, le rapport TVA.
+# Story 49-1d : les pièces, leurs PDF, l'avoir, le groupe. Story 83-6 (AC-5, 2026-12-08) : l'ancien
+# rapport par taux (`/reports/vat`) n'est plus servi ni sondé ; la sonde du décompte
+# (`/vat-periods/{année}`) l'est, après la montée.
 case "$methode /$chemin" in
   "POST /api/v1/invoices")
     n=$(( $(cat "$FX/compteur-factures" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FX/compteur-factures"
@@ -251,18 +262,25 @@ case "$methode /$chemin" in
       [ "${ECART_VIDE:-}" != api ] || reponse=$(printf '%s' "$reponse" | jq -c '.vatBreakdown = null')
       # Revue P3 (E-P3-3) : une valeur d'avant de `api` changée sous le seul binaire de l'import.
       if [ "${ECART_IMPORT:-}" = api ] && binaire_import; then reponse=$(printf '%s' "$reponse" | jq -c '.status = "importé"'); fi
+      # Revue P1 (B1) : un document de plus dans `api` (deux objets dans la même réponse) — porté ici
+      # par la Story 83-6 (C-6-5), la réponse qui le portait (`/reports/vat`) n'existant plus.
+      [ "${ECART_NB:-}" != api ] || reponse="$reponse$reponse"
     fi ;;
   "GET /api/v1/credit-notes/"[0-9]*)
     n=${chemin##*/}
     reponse="{\"id\":$n,\"creditNoteNumber\":\"AV-$n\",\"lines\":[{\"description\":\"Conseil\"}]}" ;;
   "POST /api/v1/bank-imports/manual") : > "$FX/releve-saisi"; reponse='{"id":2}' ;;
   "POST /api/v1/reconciliation/accept") reponse='{"accepted":[{"id":1}],"failed":[]}' ;;
-  "GET /api/v1/reports/vat")
-    if [ "${TVA_VIDE:-non}" = oui ]; then base=0.00; else base=1000.00; fi
-    reponse="{\"totalBaseHt\":\"$base\",\"totalVatDue\":\"81.00\",\"rows\":[{\"rate\":\"8.10\",\"baseHt\":\"$base\"}]}"
-    [ "$migre" != oui ] || [ "${ECART_ANCIEN:-}" != api ] || reponse=$(printf '%s' "$reponse" | jq -c '.totalVatDue = "81.05"')
-    # Revue P1 (B1) : un document de plus dans `api` (deux objets dans la même réponse).
-    [ "$migre" != oui ] || [ "${ECART_NB:-}" != api ] || reponse="$reponse$reponse" ;;
+  "GET /api/v1/vat-periods/"[0-9]*)
+    # Story 83-6 (AC-5) : la sonde du décompte. `SONDE_TVA` : 200 (défaut), 409, 500, html, autre409.
+    annee=${chemin##*/}
+    case "${SONDE_TVA:-200}" in
+      200) reponse="{\"year\":$annee,\"periods\":[]}" ;;
+      409) code=409; reponse='{"error":{"code":"VAT_FORM_UNAVAILABLE","reason":"YEAR_NOT_CONFIGURED"}}' ;;
+      autre409) code=409; reponse='{"error":{"code":"CONFLICT"}}' ;;
+      500) code=500; reponse='{"error":{"code":"INTERNAL_ERROR"}}' ;;
+      html) reponse='<!doctype html><title>Kesh</title>' ;;
+    esac ;;
 esac
 # Un refus de l'API sur un chemin choisi : `--fail-with-body` rend alors 22.
 if [ -n "${API_ECHEC:-}" ]; then
@@ -399,15 +417,75 @@ chmod +x "$FX/docker" "$FX/curl" "$FX/mutool" "$DEPOT/target/debug/kesh-api"
 
 # Deux ports libres, trouvés au moment du test, sous la plage éphémère du système : les
 # connexions à la base des autres tests y prendraient sinon le port entre deux contrôles.
+#
+# Chaque port est RÉSERVÉ (Story 101-8, #1499) par un verrou `flock` exclusif non bloquant, pris
+# dans le shell principal : deux copies du test lancées ensemble (campagne de mutations, lancement
+# hors verrou) ne prennent jamais le même port. D'où l'appel DIRECT (jamais `$(port_libre …)` : le
+# descripteur ouvert dans une substitution se fermerait avec le sous-shell, et le verrou avec lui) ;
+# le résultat est dans `PORT_RESERVE`. Les descripteurs restent ouverts jusqu'à la fin du processus
+# (`VERROUS_PORTS`). Largeur 2 (pour `PB`, dont `PB + 1` est écouté par le crochet) : seul `p` se
+# verrouille ; `p + 1` ne se contrôle qu'à `ss`, car les candidats avancent de 2 depuis des départs
+# pairs : `p + 1` est toujours impair, aucune copie ne le prend jamais pour candidat, un verrou n'y
+# aurait pas de vis-à-vis. Les fichiers de verrou ne se retirent pas (retirer un fichier dont le
+# verrou vient d'être relâché rouvre la course). Un verrou peut survivre quelques secondes à la fin
+# d'une copie (les écoutes de fond héritent du descripteur) : la copie suivante saute au port
+# d'après, sans effet sur le verdict. Dossier : `KESH_RECETTE_TEST_VERROUS` (relue à chaque appel ;
+# ne sert qu'au TP-1, en affectation préfixée), sinon `/tmp/kesh-recette-montee-test-<uid>`.
 ports_a_l_ecoute() { ss -ltn | awk '{print $4}' | sed 's/.*://'; }
+VERROUS_PORTS=()
+PORT_RESERVE=
+command -v flock >/dev/null 2>&1 || { echo "recette-montee.test.sh : flock (util-linux) manquant" >&2; exit 2; }
 port_libre() {
-  local p=$1 pris
-  pris=$(ports_a_l_ecoute)
-  while /usr/bin/grep -qx "$p" <<<"$pris"; do p=$((p + 2)); done
-  echo "$p"
+  local p=$1 largeur=${2:-1} dossier fd pris essais=0
+  dossier=${KESH_RECETTE_TEST_VERROUS:-/tmp/kesh-recette-montee-test-$(id -u)}
+  { mkdir -p "$dossier" && chmod 700 "$dossier"; } || { echo "port_libre : dossier des verrous $dossier impossible" >&2; exit 2; }
+  while [ "$essais" -lt 50 ]; do
+    essais=$((essais + 1))
+    pris=$(ports_a_l_ecoute)
+    if ! /usr/bin/grep -qx "$p" <<<"$pris" \
+      && { [ "$largeur" -lt 2 ] || ! /usr/bin/grep -qx "$((p + 1))" <<<"$pris"; }; then
+      exec {fd}>>"$dossier/port-$p.lock" || { echo "port_libre : ouverture de $dossier/port-$p.lock impossible" >&2; exit 2; }
+      if flock -n "$fd"; then
+        VERROUS_PORTS+=("$fd")
+        PORT_RESERVE=$p
+        return 0
+      fi
+      exec {fd}>&-
+    fi
+    p=$((p + 2))
+  done
+  echo "port_libre : aucun port réservable en 50 essais depuis $1" >&2
+  exit 2
 }
-PA=$(port_libre 23310)
-PB=$(port_libre 23410)
+port_libre 23310; PA=$PORT_RESERVE
+port_libre 23410 2; PB=$PORT_RESERVE
+echo "ports réservés : PA=$PA PB=$PB (début $(date +%T.%N))"
+
+# TP-1 (Story 101-8, AC-3) : la réservation des ports, sans processus de fond. Chaque cas a son
+# dossier de verrous et ses ports, hors de 23310 / 23410 : deux copies jouent ces cas ensemble.
+echo "  ports (101-8)"
+verrou_rc() { local rc=0; flock -n -E 10 "$1" true || rc=$?; echo "$rc"; }
+d="$WORK/verrous-tp1-a"
+KESH_RECETTE_TEST_VERROUS="$d" port_libre 24100; p1=$PORT_RESERVE
+rc=$(verrou_rc "$d/port-$p1.lock")
+[ "$rc" = 10 ] && ok "port rendu tenu par le shell principal" || fail "port rendu non tenu (flock : $rc, attendu 10)"
+KESH_RECETTE_TEST_VERROUS="$d" port_libre 24100; p2=$PORT_RESERVE
+{ [ "$p2" != "$p1" ] && [ "$p2" -gt "$p1" ]; } && ok "port tenu sauté" || fail "second appel : $p2 après $p1"
+rc=$(verrou_rc "$d/port-$((p1 + 100)).lock")
+[ "$rc" = 0 ] && ok "témoin : port jamais réservé, verrou libre" || fail "témoin : flock rend $rc, attendu 0"
+d1="$WORK/verrous-tp1-b1"; d2="$WORK/verrous-tp1-b2"
+KESH_RECETTE_TEST_VERROUS="$d1" port_libre 24200; q1=$PORT_RESERVE
+KESH_RECETTE_TEST_VERROUS="$d2" port_libre 24200; q2=$PORT_RESERVE
+KESH_RECETTE_TEST_VERROUS="$d1" port_libre 24200; q3=$PORT_RESERVE
+{ [ "$q1" = "$q2" ] && [ "$q3" != "$q1" ]; } && ok "dossier des verrous lu à chaque appel" || fail "dossiers : $q1 $q2 $q3"
+# (v) `p + 1` écouté : le candidat est sauté ; rien n'écoute : il est pris.
+d="$WORK/verrous-tp1-c"; e=24300
+r=$( ports_a_l_ecoute() { echo $((e + 1)); }; KESH_RECETTE_TEST_VERROUS="$d" port_libre "$e" 2; echo "$PORT_RESERVE" )
+[ "$r" -gt "$e" ] && ok "écouteur sur p + 1 : candidat sauté" || fail "écouteur sur p + 1 : rendu $r"
+d="$WORK/verrous-tp1-d"
+r=$( ports_a_l_ecoute() { :; }; KESH_RECETTE_TEST_VERROUS="$d" port_libre "$e" 2; echo "$PORT_RESERVE" )
+[ "$r" = "$e" ] && ok "témoin : rien n'écoute, p pris" || fail "témoin : rendu $r, attendu $e"
+unset d d1 d2 e p1 p2 q1 q2 q3 r rc
 
 # Remet les factices à neuf. Arguments : lignes de `conf`.
 preparer() {
@@ -760,7 +838,7 @@ echo "  S1 à S4 : --diff-attendu n'admet qu'un ajout (D2)"
 scenario "S1 colonne ajoutée à invoice_lines, nommée" 0 "" ECART=invoice_lines -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 [ -s "$FX/mutool.log" ] && ok "S1 : le mutool factice est appelé" || fail "S1 : mutool factice jamais appelé"
 scenario "S2 valeur d'avant changée dans invoice_lines, nommée" 12 invoice_lines ECART_ANCIEN=invoice_lines -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
-scenario "S3a clé d'avant changée dans api (rapport TVA compris), nommée" 12 "api (valeurs d'avant changées" ECART_ANCIEN=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
+scenario "S3a clé d'avant changée dans api, nommée" 12 "api (valeurs d'avant changées" ECART_ANCIEN=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 scenario "S3b clé ajoutée à api, nommée" 0 "" ECART=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 scenario "S3c objet devenu scalaire dans api, nommée" 12 "api (valeurs d'avant changées" ECART_TYPE=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 scenario "S3d tableau vide devenu null dans api, nommée" 12 "api (valeurs d'avant changées" ECART_VIDE=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
@@ -788,6 +866,11 @@ scenario "S16d crochet en échec après l'import seulement" 15 "crochet --apres 
 echo '[ "$PHASE_APRES" != 2 ] || exit 1' > "$WORK/kesh-gate-logs/verifs-phase2.sh"
 scenario "S16f crochet en échec en phase 2 seulement" 12 "crochet --apres en échec" -- "${BASE_ARGS[@]}" --import --apres "$WORK/kesh-gate-logs/verifs-phase2.sh"
 scenario "S16e valeur d'avant de api changée par l'import, nommée" 15 "api (valeurs d'avant changées" ECART_IMPORT=api -- "${BASE_ARGS[@]}" "${RELEASE[@]}" --import
+echo "  S20 : une table de l'empreinte absente de la base d'avant (Epic 104, #397)"
+scenario "S20a table absente avant, née de la montée, retour et import compris" 0 "table vat_returns absente avant la montée" TABLE_ABSENTE_AVANT=vat_returns -- "${BASE_ARGS[@]}" --import
+scenario "S20b table absente avant et jamais créée" 12 "table vat_returns absente avant et toujours absente" TABLE_TOUJOURS_ABSENTE=vat_returns -- "${BASE_ARGS[@]}"
+scenario "S20c table présente avant, disparue après la montée" 12 "écart hors de --diff-attendu (avant → apres) : vat_returns" TABLE_DISPARUE=vat_returns -- "${BASE_ARGS[@]}"
+scenario "S20d table présente avant, disparue après, nommée" 12 "vat_returns (valeurs d'avant changées" TABLE_DISPARUE=vat_returns -- "${BASE_ARGS[@]}" --diff-attendu migrations,vat_returns
 echo "  S17 : la ligne finale dit ce qui a été joué (revue P3, E-P3-2)"
 echo 'true' > "$WORK/kesh-gate-logs/verifs-vert.sh"
 scenario "S17a import et crochet joués" 0 "vert ; phase 3 : jouée ; import : joué ; crochet : joué en phases 2 et 5" -- "${BASE_ARGS[@]}" --import --apres "$WORK/kesh-gate-logs/verifs-vert.sh"
@@ -823,7 +906,11 @@ scenario "S10 aucun avoir" 11 "avoir absent" NB_AVOIRS=0 -- "${BASE_ARGS[@]}"
 scenario "S10 aucun compte principal" 11 "compte bancaire principal" PRINCIPAL=0 -- "${BASE_ARGS[@]}"
 scenario "S10 compte principal non lié au 1020" 11 "compte bancaire principal" LIEN_1020=0 -- "${BASE_ARGS[@]}"
 scenario "S10 aucun compte d'arrondi" 11 "différences d'arrondi" ARRONDI_COMPTE=null -- "${BASE_ARGS[@]}"
-scenario "S10 rapport TVA vide" 11 "rapport TVA sans chiffre d'affaires" TVA_VIDE=oui -- "${BASE_ARGS[@]}"
+echo "  S19 : sonde du décompte de la TVA après la montée (Story 83-6, AC-5)"
+scenario "S19a sonde en 409 VAT_FORM_UNAVAILABLE : passe" 0 "" SONDE_TVA=409 -- "${BASE_ARGS[@]}"
+scenario "S19b sonde en 500 : échec" 12 "sonde du décompte : HTTP 500" SONDE_TVA=500 -- "${BASE_ARGS[@]}"
+scenario "S19c sonde en 200 avec une page HTML (repli du routeur) : échec" 12 "sonde du décompte : HTTP 200 sans la liste" SONDE_TVA=html -- "${BASE_ARGS[@]}"
+scenario "S19d sonde en 409 d'un autre code : échec" 12 "d'un autre code que VAT_FORM_UNAVAILABLE" SONDE_TVA=autre409 -- "${BASE_ARGS[@]}"
 echo "  S11 : mutool exigé (D9)"
 preparer "N_REEL=1"
 RC=0
@@ -934,6 +1021,7 @@ if /usr/bin/grep -rn gcorbaz "$SCRIPT_SRC" "$FIXTURES_SRC" | /usr/bin/grep -v 'g
 /usr/bin/grep -q 'CH4431999123000889012' "$FIXTURES_SRC/releve-A.xml" && ok "IBAN d'exemple" || fail "IBAN du relevé"
 
 echo
+echo "fin $(date +%T.%N)"
 RESUME_ECRIT=1
 if [ "$ECHECS" -gt 0 ]; then
   echo "❌ $ECHECS assertion(s) en échec"

@@ -81,6 +81,13 @@ describe('AC4 — pourquoi pas de case, par cause et dans l’ordre (test 5)', (
 			document: { type: 'bankTransaction', id: 1, number: null, internalNumber: null, invoiceId: null, invoiceNumber: null },
 		});
 		expect(noCheckboxLabel(bank)).toBe('');
+		// Story tva4b-6 (AC-21) — le lettrage manuel d'une ligne du compte de décompte est permis
+		// (tva4b-1 C-1-8) : « son lettrage suit sa pièce » y serait faux.
+		const decompte = item({
+			manuallyLetterable: false,
+			document: { type: 'vatReturn', id: 12, number: null, internalNumber: null, invoiceId: null, invoiceNumber: null },
+		});
+		expect(noCheckboxLabel(decompte)).toBe('');
 	});
 });
 
@@ -106,6 +113,8 @@ describe('AC2 — le texte d’une pièce', () => {
 			'règlement de F-9',
 		);
 		expect(documentLabel({ ...d, type: 'bankTransaction' })).toBe('transaction bancaire');
+		// Story tva4b-6 (AC-21).
+		expect(documentLabel({ ...d, type: 'vatReturn' })).toBe('décompte TVA');
 	});
 
 	// Story 33-1b (#926, AC14) — le numéro interne, à défaut celui du fournisseur.
@@ -147,6 +156,15 @@ describe('AC6 — origine et motifs du délettrage (test 9)', () => {
 			'error-lettering-line-owned-by-document',
 			'error-lettering-all-lines-in-closed-periods',
 		]);
+	});
+
+	// Story 88-1b (AC-7, AC-13) — la quatrième valeur : une écriture du groupe est gelée
+	// complètement. Un texte non vide, sans quoi *Délettrer* disparaîtrait sous une explication
+	// vide ; générique (la prévision ne porte que le code).
+	it('ACCOUNT_FROZEN : un texte non vide, sous sa clé propre', () => {
+		const texte = dissolutionBlockerLabel('ACCOUNT_FROZEN');
+		expect(calls).toEqual(['error-lettering-account-frozen']);
+		expect(texte).toContain('gel');
 	});
 });
 

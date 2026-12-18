@@ -955,6 +955,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -974,6 +975,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -993,6 +995,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
                 credit: Decimal::ZERO,
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
             NewJournalEntryLine {
                 account_id: sales,
@@ -1000,6 +1003,7 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
                 credit: Decimal::new(100, 0),
                 project_id: None,
                 foreign: None,
+                vat: None,
             },
         ],
     };

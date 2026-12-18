@@ -113,6 +113,7 @@ async fn post_tagged(
                     credit: Decimal::ZERO,
                     project_id: debit_project,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_acc,
@@ -120,6 +121,7 @@ async fn post_tagged(
                     credit: amount,
                     project_id: credit_project,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

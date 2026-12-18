@@ -2,7 +2,9 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
@@ -82,7 +84,9 @@
 	// --- State ---
 	let products = $state<ProductResponse[]>([]);
 	let total = $state(0);
-	let loading = $state(false);
+	// 105-2 : vrai dès l'ouverture, pour que l'écran ne dise jamais « Aucun produit » avant la première lecture.
+	let loading = $state(true);
+	let loadError = $state('');
 
 	// Filters + pagination (sync with URL)
 	let search = $state('');
@@ -112,6 +116,9 @@
 	let accountsLoaded = $state(false);
 	let formSubmitting = $state(false);
 	let formError = $state('');
+	// Revue P1 (L-1) : en création ouverte avant la fin du chargement, le taux du formulaire
+	// est provisoire ; il est repointé sur le premier taux de la liste à son arrivée.
+	let tauxProvisoire = $state(false);
 	// Évite d'afficher une erreur « champ vide » avant toute interaction utilisateur.
 	let formTouched = $state(false);
 
@@ -209,6 +216,8 @@
 	}
 
 	async function loadProducts() {
+		// 105-2 (#2123) : l'avis d'une erreur antérieure ne se lève qu'à une vraie lecture.
+		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
 		try {
@@ -228,11 +237,13 @@
 			total = result.total;
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			if (isApiError(err)) {
-				notifyError(err.message);
-			} else {
-				notifyError(i18nMsg('error-unexpected', 'Erreur inattendue.'));
-			}
+			// Toujours un texte, dans l'avis à la place de la liste ; plus de toast, un seul message.
+			loadError = errorMessageOf(
+				err,
+				i18nMsg('product-list-load-error', "Les produits n'ont pas pu être chargés.")
+			);
+			products = [];
+			total = 0;
 		} finally {
 			if (seq === loadSeq) loading = false;
 		}
@@ -296,6 +307,7 @@
 		formDescription = '';
 		formPrice = '';
 		formVatRate = vatOptions[0]?.value ?? '8.10';
+		tauxProvisoire = vatOptions.length === 0;
 		// ⚠️ SANS CE RESET, un nouvel article HÉRITE du compte de celui qu'on
 		// vient d'éditer : les champs sont des `$state` de niveau PAGE, ils
 		// survivent à la fermeture du dialogue. Et rien ne le signalerait —
@@ -321,9 +333,13 @@
 			formPrice = p.unitPrice;
 		}
 		// Story 89-7 (#1854, P1) : la valeur enregistrée, TOUJOURS — jamais une option de
-		// remplacement. Si ce taux n'est plus actif, le `$effect` ci-dessous vide le champ
-		// une fois les taux chargés, et l'avis demande un choix.
+		// remplacement. Si ce taux n'est plus dans la liste par défaut (taux actifs non échus,
+		// Story tva1-2b, #395 : échu ou désactivé), le `$effect` ci-dessous vide le champ une fois
+		// les taux chargés, et l'avis demande un choix. Fusion de la v0.25.0 : la présentation de
+		// la 89-7 (champ vidé, avis) remplace l'option « (hors vigueur) » de la tva1-2b ; les deux
+		// refusent d'enregistrer sans un taux de la liste.
 		formVatRate = p.vatRate;
+		tauxProvisoire = false;
 		formRevenueAccountId = p.defaultRevenueAccountId;
 		formError = '';
 		// En édition, les champs sont déjà remplis : afficher la validation dès l'ouverture.
@@ -398,7 +414,18 @@
 			return i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères');
 		if (priceClass === 'empty')
 			return i18nMsg('product-error-price-required', 'Le prix est obligatoire');
-		return priceMessage;
+		if (priceMessage) return priceMessage;
+		return '';
+	});
+
+	// Story tva1-2b, revue P1 (L-1) : la liste arrive après l'ouverture de la création : le taux
+	// provisoire passe au premier taux reçu (jamais un taux hors de la liste que l'utilisateur
+	// n'a pas choisi).
+	$effect(() => {
+		if (tauxProvisoire && vatLoadState === 'ready') {
+			if (editing === null && vatOptions.length > 0) formVatRate = vatOptions[0].value;
+			tauxProvisoire = false;
+		}
 	});
 
 	/**
@@ -624,6 +651,22 @@
 		</Button>
 	</div>
 
+	{#if loadError}
+	<!-- Story 105-2 (#2123, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="product-list-load-error">
+		{loadError}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="product-list-retry"
+				onclick={() => loadProducts()}
+			>
+				{i18nMsg('product-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
+	{:else}
 	<!-- Table -->
 	<div class="border rounded-md overflow-hidden">
 		<table class="w-full text-sm">
@@ -730,6 +773,7 @@
 			</Button>
 		</div>
 	</div>
+	{/if}
 </div>
 
 <!-- Create/Edit dialog -->

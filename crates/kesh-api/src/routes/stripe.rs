@@ -49,6 +49,7 @@ use kesh_reconciliation::stripe::{
 use serde::Deserialize;
 use sqlx::MySql;
 
+use super::contrepartie_tva::remplir_vat_revue;
 use super::provider_accept::{
     self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
     ProviderAcceptResponse, ProviderAccepted, ProviderEntry, Refusal, ReviewQuery, ReviewResponse,
@@ -124,12 +125,23 @@ async fn load_review(
     company_id: i64,
     query: &ReviewQuery,
 ) -> Result<Review<StripeReviewProposal>, AppError> {
-    let loaded = provider_accept::load_review_in_tx(
+    let mut loaded = provider_accept::load_review_in_tx(
         tx,
         company_id,
         &SPEC,
         &query.account,
         query.fiscal_year_id,
+    )
+    .await?;
+    // Story 82-5a (AC-7) — le code TVA des frais, sur la revue commune (les
+    // versements, propres à Stripe, ne sont pas codés) ; `map_proposals` le
+    // garde.
+    remplir_vat_revue(
+        tx,
+        company_id,
+        &mut loaded.review,
+        &loaded.balances,
+        provider_accept::contrepartie_commune,
     )
     .await?;
     // Relu dans le même instantané : `load_review_in_tx` l'a trouvé.
@@ -477,16 +489,18 @@ async fn accept_payout(
             kind: EntryKind::Withdrawal,
             project_id: None,
             known_chf: None,
+            // Virement entre comptes propres : jamais codé (Story 82-5a, C-82-5-2).
+            codage: None,
         },
     )
     .await?;
     mark_reconciled(tx, ctx, &r.transaction, entry_id).await?;
-    Ok(ProviderAccepted {
-        kind: "payout",
-        bank_transaction_ids: vec![id],
-        journal_entry_ids: vec![entry_id],
-        rule_id: None,
-    })
+    Ok(ProviderAccepted::sans_tva(
+        "payout",
+        vec![id],
+        vec![entry_id],
+        None,
+    ))
 }
 
 /// Les comptes de versement à verrouiller en plus pour le lot : ceux des

@@ -439,7 +439,23 @@ async fn full_path_b_flow(pool: MySqlPool) {
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(categories, ["normal", "special", "reduced", "exempt"]);
+    // Story tva1-1a (AC-9) : les quatre taux de 2024, puis les quatre de 2018-2023
+    // posés par l'installation du jeu suisse, dans l'ordre de `DEFAULT_SWISS_RATES`.
+    assert_eq!(
+        categories,
+        [
+            "normal", "special", "reduced", "exempt", "normal", "special", "reduced", "exempt"
+        ]
+    );
+    let codes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes WHERE company_id = ?")
+        .bind(company_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        codes, 29,
+        "le jeu suisse de codes TVA (Story 81-1c ; 83-4a : deux familles d'acquisitions)"
+    );
     let settings_rows: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM company_invoice_settings WHERE company_id = ?")
             .bind(company_id)
@@ -496,6 +512,7 @@ async fn full_path_b_flow(pool: MySqlPool) {
             "vat_rate.created",
             "vat_rate.created",
             "vat_rate.created",
+            "vat_code.swiss_set_installed",
             "fiscal_year.created",
             "installation.step_completed",
         ]
@@ -860,13 +877,14 @@ async fn finalize_completes_settings_created_by_an_earlier_get(pool: MySqlPool) 
 
     let actions = common::audit_sequence(&pool).await;
     assert_eq!(
-        &actions[actions.len() - 7..],
+        &actions[actions.len() - 8..],
         [
             "company_invoice_settings.updated",
             "vat_rate.created",
             "vat_rate.created",
             "vat_rate.created",
             "vat_rate.created",
+            "vat_code.swiss_set_installed",
             "fiscal_year.created",
             "installation.step_completed",
         ],

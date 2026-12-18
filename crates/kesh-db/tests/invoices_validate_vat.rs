@@ -336,13 +336,23 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
         .expect("create invoice");
 
     // Changement de config APRÈS création, AVANT validation : taux normal 8.10 → 9.00.
+    // Story tva1-2a (#395) : le taux normal est réécrit en place à 9.00 (une
+    // relecture par catégorie le verrait ; ce n'est pas un changement légal, c'est
+    // la sonde qui distingue instantané et relecture),
+    // et le 8.10 de la ligne déclaré sous `custom` pour rester en vigueur à la
+    // date de la facture, que la validation contrôle désormais : seul
+    // l'instantané de la ligne rend 81.00.
     sqlx::query(
-        "UPDATE vat_rates SET rate = 9.00 WHERE company_id = ? AND label = 'product-vat-normal'",
+        "UPDATE vat_rates SET rate = 9.00 \
+         WHERE company_id = ? AND label = 'product-vat-normal'",
     )
     .bind(seeded.company_id)
     .execute(&pool)
     .await
     .unwrap();
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, seeded.company_id, dec!(8.10))
+        .await
+        .unwrap();
 
     let v = invoices::validate_invoice(&pool, seeded.company_id, inv.id, seeded.admin_user_id)
         .await
@@ -1382,6 +1392,7 @@ mod garde_usage_comptes_reglage {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: kesh_db::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,

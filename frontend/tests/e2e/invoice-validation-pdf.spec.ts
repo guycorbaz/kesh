@@ -8,6 +8,10 @@
  * lignes vides, « Fin ») → *Valider* → le refus est visible dans le dialogue : rang de la ligne,
  * début de son texte, lignes demandées et offertes ; la facture reste un brouillon, sans numéro.
  * (c) Le commentaire raccourci, la validation réussit.
+ * (d) 106-2 (#1363) — une ligne chiffrée à désignation de 200 caractères se valide par l'écran, et son
+ * PDF se rend (`200`, `%PDF-` en tête). Le contenu du PDF (la désignation entière, rangées jointes)
+ * se prouve côté Rust (`empreinte::textes`, `invoice_pdf_e2e.rs`) : Playwright n'a pas d'extracteur
+ * de texte de PDF.
  *
  * Aucun fichier de `frontend/src` ne change pour ce parcours : l'écran affiche le message du
  * serveur.
@@ -139,6 +143,37 @@ test('une facture de plusieurs pages se valide ; une ligne plus haute qu’une p
 		expect(await validerParLEcran(page, hauteId)).toBe(200);
 		await expect(page.getByTestId('invoice-validate-dialog')).toBeHidden();
 		await pdfRendu(ctx, hauteId);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('une désignation de 200 caractères se valide par l’écran et son PDF se rend', async ({ page }) => {
+	await login(page);
+	await ensurePrimaryBankAccountViaApi(page);
+	const contactId = await createContactWithAddressViaApi(
+		page,
+		`Client Désignation ${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+	);
+	const today = todayInZurich();
+	const ctx = await authedApiContext(page);
+	try {
+		const description = 'Entretien annuel de la chaudière et des radiateurs du bâtiment B, '
+			.repeat(4)
+			.slice(0, 200);
+		const creation = await ctx.post('/api/v1/invoices', {
+			data: {
+				contactId,
+				date: today,
+				dueDate: today,
+				lines: [{ description, quantity: '1', unitPrice: '100.00', vatRate: '0' }],
+			},
+		});
+		expect(creation.ok(), `création : ${creation.status()}`).toBeTruthy();
+		const id = (await creation.json()).id;
+		expect(await validerParLEcran(page, id)).toBe(200);
+		await expect(page.getByTestId('invoice-validate-dialog')).toBeHidden();
+		await pdfRendu(ctx, id);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
