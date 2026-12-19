@@ -384,3 +384,89 @@ async fn cle_reactive_un_compte(pool: MySqlPool) {
     ctx.assert_a_la_cle(&pool, avant, &["account.reactivated"])
         .await;
 }
+
+// ---------------------------------------------------------------------------
+// `bank_profiles`
+// ---------------------------------------------------------------------------
+
+/// Un profil d'import bancaire valide (mêmes champs que `bank_profiles_e2e`).
+fn profil_bancaire(nom: &str) -> Value {
+    json!({
+        "bankName": nom,
+        "filenamePattern": r"^export-\d+\.csv$",
+        "columnMapping": { "date": 0, "amount": 1, "reference": 2, "details": 3 },
+        "dateFormat": "%Y-%m-%d",
+        "decimalSeparator": ".",
+        "fieldSeparator": ";",
+        "encoding": null,
+        "headerRowCount": 1,
+        "debitSign": "positive"
+    })
+}
+
+impl Ctx {
+    /// Un profil d'import, par la route ; rend son identifiant.
+    async fn profil(&self, token: &str, nom: &str) -> i64 {
+        self.ok(
+            token,
+            Method::POST,
+            "/api/v1/bank-profiles",
+            profil_bancaire(nom),
+        )
+        .await["id"]
+            .as_i64()
+            .unwrap()
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_cree_un_profil_bancaire(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.profil(&ctx.cle, "UBS").await;
+    ctx.assert_a_la_cle(&pool, avant, &["bank_profile.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn session_cree_un_profil_bancaire(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let avant = max_audit_id(&pool).await;
+    ctx.profil(&ctx.admin, "UBS").await;
+    ctx.assert_a_l_utilisateur(&pool, avant, &["bank_profile.created"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_modifie_un_profil_bancaire(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.profil(&ctx.admin, "UBS").await;
+    let avant = max_audit_id(&pool).await;
+    let mut modifie = profil_bancaire("UBS");
+    modifie["dateFormat"] = json!("%d.%m.%Y");
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/bank-profiles/{id}"),
+        modifie,
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["bank_profile.updated"])
+        .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_supprime_un_profil_bancaire(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let id = ctx.profil(&ctx.admin, "UBS").await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::DELETE,
+        &format!("/api/v1/bank-profiles/{id}"),
+        Value::Null,
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["bank_profile.deleted"])
+        .await;
+}
