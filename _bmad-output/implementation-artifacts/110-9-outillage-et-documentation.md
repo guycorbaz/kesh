@@ -253,3 +253,4 @@ Aucune.
 ### File List
 
 *(à remplir)*
+- 2026-12-19 — **Recyclage déclaré** (orchestrateur) : la garde G3, ajoutée en validation, recycle ses défauts de passe en passe (MEDIUM : 9, 2, 3, 2), qui naissent du correctif précédent. Règle du 2026-12-04 : variante simple proposée au Project Lead par courriel (retirer G3, règle écrite dans `docs/testing.md` et grep du jeton à la revue). Fiche suspendue jusqu'à sa réponse ; pas de passe P5.
