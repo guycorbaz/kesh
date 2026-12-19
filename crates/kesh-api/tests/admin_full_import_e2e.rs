@@ -1034,7 +1034,7 @@ async fn backfill_report(pool: &MySqlPool) -> Vec<Value> {
     // `details_json` est de type `JSON` : MariaDB l'expose en `BLOB`, pas en
     // `VARCHAR` — le décoder en `String` échoue au niveau du protocole.
     let details: Vec<u8> = sqlx::query_scalar(
-        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.full_import' \
+        "SELECT details_json FROM audit_log WHERE action = 'admin.full_import' \
          ORDER BY id DESC LIMIT 1",
     )
     .fetch_one(pool)
@@ -4031,7 +4031,7 @@ async fn ac13_format_2_sur_installation_vierge(pool: MySqlPool) {
     );
 
     let details: Value = sqlx::query_scalar(
-        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'admin.full_import' \
+        "SELECT details_json FROM audit_log WHERE action = 'admin.full_import' \
          ORDER BY id DESC LIMIT 1",
     )
     .fetch_one(&pool)
@@ -8985,12 +8985,6 @@ async fn import_sur_la_meme_installation_ne_double_pas_le_journal(pool: MySqlPoo
     let avant = anciennes(&entrees_par_action(&pool).await);
     assert_eq!(avant.get("test.ancienne_b"), Some(&2), "montage");
 
-    let ecrites = |m: &BTreeMap<String, i64>| -> i64 {
-        ECRITES_PAR_LA_RESTAURATION
-            .iter()
-            .map(|a| m.get(*a).copied().unwrap_or(0))
-            .sum()
-    };
     for tour in 1..=2 {
         let etat_avant = entrees_par_action(&pool).await;
         let backup = export_backup(&app, &ctx.jwt).await;
@@ -9009,15 +9003,18 @@ async fn import_sur_la_meme_installation_ne_double_pas_le_journal(pool: MySqlPoo
             avant,
             "tour {tour} : aucune ancienne entrée ne doit être copiée (AC1)"
         );
-        // Écart total (COUNT(*) indépendant) = les entrées que l'export et la
-        // restauration écrivent eux-mêmes, et rien d'autre (AC4).
-        let (total_avant, total_apres): (i64, i64) =
-            (etat_avant.values().sum(), apres.values().sum());
-        assert_eq!(
-            total_apres - total_avant,
-            ecrites(&apres) - ecrites(&etat_avant),
-            "tour {tour} : écart du journal (AC4)"
-        );
+        // AC4 : l'export et la restauration n'écrivent chacun qu'une entrée de
+        // leur propre action ; une copie, au second tour, des entrées du premier
+        // les ferait croître de plus (la partition « anciennes / écrites » ne le
+        // verrait pas, vraie par construction).
+        for action in ["admin.full_export", "admin.full_import"] {
+            assert_eq!(
+                apres.get(action).copied().unwrap_or(0)
+                    - etat_avant.get(action).copied().unwrap_or(0),
+                1,
+                "tour {tour} : une seule entrée `{action}` neuve (AC4)"
+            );
+        }
         assert_eq!(
             entrees_reconnues(&pool).await,
             dans_l_archive,

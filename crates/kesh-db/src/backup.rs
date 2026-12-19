@@ -942,15 +942,23 @@ pub struct TableRestore {
 /// 1. `SET FOREIGN_KEY_CHECKS = 0` (tolère la FK self-réf `accounts.parent_id`
 ///    et l'ordre d'insertion) ;
 /// 2. `DELETE FROM <table>` pour les tables applicatives — **`onboarding_state`
-///    exclue** (DC11, état local destination) — ordre enfants→parents ;
+///    et `audit_log` exclues** (DC11, état local destination ; la piste
+///    d'audit locale n'est jamais effacée) — ordre enfants→parents ;
 /// 3. `INSERT` paramétrés (colonnes explicites du manifeste) parents→enfants ;
+///    la piste d'audit de l'archive est **fusionnée, sans réinsérer une entrée
+///    identique** à une entrée locale (toutes colonnes égales hors `id`,
+///    multiensemble : chaque entrée locale n'en absorbe qu'une) ;
 /// 4. `SET FOREIGN_KEY_CHECKS = 1` — **rétabli ici**, succès ou erreur, pour ne
 ///    jamais rendre une connexion au pool avec les FK désactivées (corruption
 ///    silencieuse) ; à l'abandon d'une requête (future abandonnée avant ce
 ///    point), par le crochet du pool, `crate::pool::avec_remise_a_zero_de_session`
 ///    (0.17.4, #540).
 ///
-/// Retourne `(tables_restaurées, lignes_restaurées)`. `_kesh_version`,
+/// Retourne `(tables_restaurées, lignes, entrées_du_journal_reconnues)` :
+/// `lignes` compte les lignes **insérées et les entrées d'audit reconnues**
+/// (non réinsérées), pour égaler les lignes de l'archive (garde de comptage du
+/// caller) ; le troisième élément est le nombre de ces entrées reconnues.
+/// `_kesh_version`,
 /// `_sqlx_migrations` et `onboarding_state` ne sont jamais touchées. Le caller
 /// (handler 17-3c) insère l'audit + le COMMIT dans la **même** transaction.
 pub async fn restore_tables_in_tx(
@@ -1013,7 +1021,8 @@ async fn restore_body(
     // `onboarding_state` : état local, jamais restauré (DC11, Story 17-3c).
     //
     // ⛔ `audit_log` **depuis la Story 25-1a (#376)** : la piste de contrôle n'est
-    // plus remplacée, elle est **FUSIONNÉE**. Le motif n'est pas la perte d'un
+    // plus remplacée, elle est **FUSIONNÉE** (sans réinsérer une entrée
+    // identique à une entrée locale, Story 110-1). Le motif n'est pas la perte d'un
     // historique — c'est le **BLANCHIMENT** : effacer ses traces en important un
     // backup. L'audit du 2026-08-26 le relève en III.3, et le module d'audit
     // promettait l'inamovibilité sans la tenir.

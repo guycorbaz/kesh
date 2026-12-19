@@ -533,7 +533,7 @@ async fn run_backup_and_restore(
     let expected_rows = parsed.total_rows - onboarding_rows;
     if rows_restored != expected_rows {
         return Err(AppError::AdminFullImportFailed(format!(
-            "incohérence restore : {rows_restored} lignes insérées, {expected_rows} attendues"
+            "incohérence restore : {rows_restored} lignes insérées ou reconnues, {expected_rows} attendues"
         )));
     }
 
