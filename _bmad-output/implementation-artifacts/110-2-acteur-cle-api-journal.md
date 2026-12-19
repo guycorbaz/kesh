@@ -256,4 +256,4 @@ Toutes tuées, aucune survivante : M1 (`cle_verrouille_les_livres`, garde), M2 (
 
 ### Change Log (développement)
 
-- 2026-12-19 — Développement (Opus 5.5) : conversion des 14 dépôts, garde fermée (motif 6), tests `acteur_cle_e2e`, mutations M1 à M9 toutes tuées ; statut `review`. `textes_coherents` : voir ci-dessous.
+- 2026-12-19 — Développement (Opus 5.5) : conversion des 14 dépôts, garde fermée (motif 6), tests `acteur_cle_e2e`, mutations M1 à M9 toutes tuées ; statut `review`. `binary(textes_coherents)` vert : 64 tests (journal `kesh-gate-logs/e110/110-2/nx-tc.raw`).
