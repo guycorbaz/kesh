@@ -7,16 +7,16 @@ Status: drafted
 ## Story
 
 En tant que mainteneur de Kesh,
-je veux que six contrôles E2E « aucun message » rougissent quand un message paraît, que les deux workflows restés sur Ubuntu 24.04 passent à 26.04, et que le manuel d'administration et le guide de l'API disent vrai (installation depuis les sources, geste de mise à jour d'une image fixée, sens de « soldée » dans les refus),
+je veux que les contrôles E2E « aucun message » (dix sites, § 1) rougissent quand un message paraît, que les deux workflows restés sur Ubuntu 24.04 passent à 26.04, et que le manuel d'administration et le guide de l'API disent vrai (installation depuis les sources, geste de mise à jour d'une image fixée, sens de « soldée » dans les refus),
 afin qu'aucun test ne passe au vert sans rien prouver, que la CI ne tombe pas le jour où GitHub retire 24.04, et qu'un administrateur qui lit le manuel sache faire.
 
 ## Ce qui se lit au code (`269f8548c`)
 
 | Issue | Prio | État au code | Décision |
 |---|---|---|---|
-| **#1989** | P3 | **Neuf** sites au lieu de six (les numéros de l'issue ont dérivé, et trois sites de même forme se sont ajoutés) : voir § 1. | **retenue** (E2E seulement) |
-| **#1966** | P3 | `release.yml:18` et `codeql.yml:20` sur `ubuntu-24.04` ; `ci.yml` sur `ubuntu-26.04` aux six jobs. L'étiquette **existe** (établi, § 2). | **retenue**, avec la preuve sans tag du § 2 ; sinon `release.yml` sort (Q2) |
-| **#1907** | P3 | Le manuel dit « Ce manuel n'en décrit pas la procédure » (`installation.tex:33`, règle R066) ; le README dit « pas encore documentée » (`README.md:128`). La procédure est à écrire, et **un piège** (mold) la conditionne : voir § 3. | **retenue** (Q1 sur l'étendue) |
+| **#1989** | P3 | **Dix** sites au lieu de six (les numéros de l'issue ont dérivé, et quatre sites de même forme se sont ajoutés, dont un par variable) : voir § 1. | **retenue** (E2E seulement) |
+| **#1966** | P3 | `release.yml:18` et `codeql.yml:20` sur `ubuntu-24.04` ; `ci.yml` sur `ubuntu-26.04` aux six jobs. L'étiquette **existe** (établi, § 2). | **retenue**, avec l'essai sans tag du § 2 (décision de l'orchestrateur D2) |
+| **#1907** | P3 | Le manuel dit « Ce manuel n'en décrit pas la procédure » (`installation.tex:33`, règle R066) ; le README dit « pas encore documentée » (`README.md:128`). La procédure est à écrire, et **un piège** (mold) la conditionne : voir § 3. | **retenue**, bornée par la décision de l'orchestrateur D1 |
 | **#1908** | P3 | **En partie faite** : `installation.tex:112-140` (§ *Fixer la version de l'image*, story 77-17) dit le geste. Reste `mise-a-jour-de-kesh.tex:36-41` (procédure standard : étape 4 « Tirer la nouvelle image »), qui ne dit rien du numéro à changer. | **retenue** pour le chapitre Mise à jour |
 | **#1275** | P3 | Quatre sites vivants (manuel utilisateur `reconciliation-bancaire.tex:241` et `:362` ; guide de l'API `docs/api-external.md:1046` et `:3536`) : voir § 5. Les numéros de l'issue (`user-manual.tex` ~3577, ~3666, ~4250 ; `api-external.md` ~618, ~1251) ont dérivé. | **retenue** |
 
