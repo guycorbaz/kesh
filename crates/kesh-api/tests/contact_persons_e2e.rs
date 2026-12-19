@@ -402,3 +402,76 @@ async fn too_long_email_names_its_maximum_1335(pool: MySqlPool) {
         .expect("count");
     assert_eq!(n, 0, "rien d'écrit");
 }
+
+/// 110-8 (#1335) — les bornes des champs d'une personne de contact : la valeur à la limite
+/// est acceptée, la limite + 1 refusée en disant le maximum, et rien n'est écrit au refus
+/// (prénom et nom 70, fonction 100, téléphone 50, email 320 contrôlé avant le format).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn person_field_bounds_accept_limit_refuse_limit_plus_one_1335(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = setup(&pool, &app).await;
+    let email_de = |n: usize| format!("{}@exemple.ch", "a".repeat(n - "@exemple.ch".len()));
+    // (champ, longueur max, fabrique de valeur de n caractères, message attendu au refus)
+    type Fabrique<'a> = Box<dyn Fn(usize) -> String + 'a>;
+    let cas: Vec<(&str, usize, Fabrique, &str)> = vec![
+        (
+            "firstName",
+            70,
+            Box::new(|n| "p".repeat(n)),
+            "Prénom / nom : maximum 70 caractères",
+        ),
+        (
+            "lastName",
+            70,
+            Box::new(|n| "n".repeat(n)),
+            "Prénom / nom : maximum 70 caractères",
+        ),
+        (
+            "role",
+            100,
+            Box::new(|n| "r".repeat(n)),
+            "Fonction : maximum 100 caractères",
+        ),
+        (
+            "phone",
+            50,
+            Box::new(|n| "1".repeat(n)),
+            "Téléphone : maximum 50 caractères",
+        ),
+        (
+            "email",
+            320,
+            Box::new(email_de),
+            "Email : 320 caractères maximum",
+        ),
+    ];
+    let mut acceptees = 0_i64;
+    for (champ, max, fabrique, message) in &cas {
+        for (n, attendu_ok) in [(*max, true), (*max + 1, false)] {
+            let mut corps = json!({"firstName": "Anna", "lastName": "Muster"});
+            corps[*champ] = json!(fabrique(n));
+            let resp = app
+                .client
+                .post(app.url(&format!("/api/v1/contacts/{}/persons", ctx.contact_id)))
+                .bearer_auth(&ctx.jwt)
+                .json(&corps)
+                .send()
+                .await
+                .expect("POST persons");
+            if attendu_ok {
+                assert_eq!(resp.status(), 201, "{champ} à {n} caractères accepté");
+                acceptees += 1;
+            } else {
+                assert_eq!(resp.status(), 400, "{champ} à {n} caractères refusé");
+                let body: Value = resp.json().await.expect("json");
+                assert_eq!(body["error"]["code"], "VALIDATION_ERROR", "{body}");
+                assert_eq!(body["error"]["message"], *message, "{champ} : {body}");
+            }
+        }
+    }
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM contact_persons")
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(n, acceptees, "seules les valeurs à la limite sont écrites");
+}
