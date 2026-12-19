@@ -11,7 +11,6 @@
 //! atteint zéro.
 
 use rust_decimal::Decimal;
-use sqlx::MySqlPool;
 
 /// Colonnes de la table, dans l'ordre attendu par `FromRow`. Centralisées :
 /// une colonne ajoutée sans passer par ici casse la compilation, pas le runtime.
@@ -982,15 +981,18 @@ pub fn claim_account_refusal_details(
 /// contient. ⚠️ Cette table est née à l'**Epic 24** — c'est-à-dire APRÈS
 /// l'écriture de l'issue #386, qui ne la mentionne donc pas. *L'export se
 /// périmait à chaque epic ; c'est ce que la garde d'exhaustivité ferme.*
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<InvoiceSettlement>, DbError> {
+) -> Result<Vec<InvoiceSettlement>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, InvoiceSettlement>(&format!(
         "SELECT {COLUMNS} FROM invoice_settlements WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

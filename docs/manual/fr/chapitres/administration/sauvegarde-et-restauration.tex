@@ -786,7 +786,7 @@ Cet ajout est refusé s'il reste dans \keshcommand{contact\_persons} des lignes 
 
 Et régler \keshcommand{default\_storage\_engine=InnoDB} dans la configuration du serveur, pour les tables à venir.
 
-L'\textbf{export global} (CSV, \textbf{Administration → Export global}) ne bénéficie \textbf{pas encore} de cette garantie : il lit ses tables l'une après l'autre (issue \#465).
+L'\textbf{export global} (CSV, \textbf{Administration → Export global}) lit lui aussi toutes ses tables dans un seul instantané ; la règle est au manuel utilisateur, chapitre \emph{Export de souveraineté}.
 
 \begin{keshwarning}
 Le fichier \keshcommand{.keshbackup} est un \textbf{secret} : il contient les \textbf{condensés (hash) des mots de passe} de tous les utilisateurs, les \textbf{condensés des clés API (PAT)}, depuis la 0.16.0 les \textbf{condensés des clés du serveur MCP} et les \textbf{envois du serveur MCP} --- des données de vos livres qu'un agent a demandées, \textbf{en clair}, en attente ou validées, y compris une version que vous avez \textbf{modifiée} (\S\ref{sec:mcp-envois}) ---, ainsi que les \textbf{empreintes} des jetons de session (depuis la 0.17.4). Une sauvegarde, une base ou un dump \textbf{antérieurs} à la 0.17.4 portent encore les jetons \textbf{en clair}, et le manuel des versions jusqu'à la 0.17.2 annonçait à tort un hachage : traitez-les comme le secret qu'ils sont. Le fichier n'est \textbf{pas chiffré} par défaut. Conservez-le et transmettez-le comme une donnée hautement sensible — chiffrez-le pour tout transit hors de votre infrastructure contrôlée (par ex. \keshcommand{gpg} ou \keshcommand{age}).

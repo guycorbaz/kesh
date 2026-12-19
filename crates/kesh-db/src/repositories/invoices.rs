@@ -3187,17 +3187,20 @@ pub async fn list_for_export(
 ///
 /// Distincte de [`list_for_export`] (qui force `status = 'validated'`) et de
 /// [`list_by_company_paginated`]. Tri stable `id ASC`.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<Invoice>, DbError> {
+) -> Result<Vec<Invoice>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, Invoice>(concat!(
         "SELECT ",
         invoice_columns!(),
         " FROM invoices WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -3211,10 +3214,13 @@ pub async fn list_all_by_company(
 ///
 /// Tri `invoice_id, position` pour stabilité d'export (les lignes d'une même
 /// facture sont contiguës et ordonnées).
-pub async fn list_all_lines_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_lines_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<InvoiceLine>, DbError> {
+) -> Result<Vec<InvoiceLine>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, InvoiceLine>(concat!(
         "SELECT ",
         invoice_line_columns!("il."),
@@ -3224,7 +3230,7 @@ pub async fn list_all_lines_by_company(
          ORDER BY il.invoice_id, il.position"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

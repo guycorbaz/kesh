@@ -204,11 +204,23 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_all_registrations_by_company_on(&mut conn, company_id).await
+}
+
+/// [`list_all_registrations_by_company`] sur une connexion (celle d'un
+/// instantané : Story 110-5, #465). Forme concrète, non générique : l'export
+/// global, dont le futur doit être `Send`, ne peut pas passer `&mut
+/// MySqlConnection` à un paramètre `Acquire` (« `Acquire` is not general
+/// enough »).
+pub async fn list_all_registrations_by_company_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+) -> Result<Vec<VatRegistration>, DbError> {
     sqlx::query_as::<_, VatRegistration>(&format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }

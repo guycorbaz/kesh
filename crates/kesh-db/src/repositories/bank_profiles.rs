@@ -116,10 +116,13 @@ where
 
 /// Story 9-2b T3.2.10 — Liste **tous** les profils bancaires d'une company
 /// sans pagination, pour l'export global ZIP. Tri stable `id ASC`.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<BankProfile>, DbError> {
+) -> Result<Vec<BankProfile>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, BankProfile>(&format!(
         "SELECT {} FROM bank_profiles \
          WHERE company_id = ? \
@@ -127,7 +130,7 @@ pub async fn list_all_by_company(
         COLUMNS
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

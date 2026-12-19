@@ -242,11 +242,14 @@ impl BankAccountListFilter {
 ///   de facturation) ;
 /// - `include_archived` : + les archivés, clos ou non (toggle UI « afficher
 ///   archivés ») ; les deux : **tous** (export ZIP souveraineté).
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
     filter: BankAccountListFilter,
-) -> Result<Vec<BankAccount>, DbError> {
+) -> Result<Vec<BankAccount>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     // (archivé ⇒ inclus si include_archived) ; (non archivé ⇒ ouvert, ou clos
     // si include_closed).
     let sql = match (filter.include_archived, filter.include_closed) {
@@ -273,7 +276,7 @@ pub async fn list_by_company(
     };
     sqlx::query_as::<_, BankAccount>(sql)
         .bind(company_id)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error)
 }
