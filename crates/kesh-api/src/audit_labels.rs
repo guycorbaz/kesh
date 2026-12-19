@@ -180,6 +180,8 @@ pub const ACTIONS: &[&str] = &[
     "journal_entry.duplicate_confirmed",
     // Story 82-2a — le geste « attributs de ligne ».
     "journal_entry.line_attributes_changed",
+    // Story 110-3 — une trace par écriture modifiée par un changement de compte analytique.
+    "journal_entry.project_reassigned",
     "journal_entry.reversed",
     "journal_entry.updated",
     "lettering.created",
@@ -467,6 +469,24 @@ mod tests {
                     assert!(!rendu.is_empty(), "libellé vide pour {code} en {locale}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn le_libelle_de_la_reimputation_par_ecriture_est_dit_dans_les_quatre_langues() {
+        // Story 110-3 (#1450) : l'*Historique* d'une écriture réimputée montre ce
+        // libellé, jamais le code ni la clé. Le texte exact, par le bundle réel.
+        let b = bundle();
+        for (locale, attendu) in [
+            (Locale::FrCh, "Compte analytique de l'écriture changé"),
+            (Locale::DeCh, "Analytisches Konto der Buchung geändert"),
+            (Locale::EnCh, "Journal entry analytical account changed"),
+            (Locale::ItCh, "Conto analitico della registrazione cambiato"),
+        ] {
+            assert_eq!(
+                action_label(&b, &locale, "journal_entry.project_reassigned"),
+                attendu
+            );
         }
     }
 }

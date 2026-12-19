@@ -204,8 +204,9 @@ Une facture client déjà validée peut changer de compte analytique, même pay�
     \item Un règlement annulé et sa contre-passation gardent leur ancien compte. Leur effet sur ce compte est nul. % R030
     \item Si la facture et ses écritures portent déjà le compte choisi, Kesh n'écrit rien. % R033
     \item Chaque changement s'inscrit au journal d'audit, sous «~Compte analytique de la facture changé~» (\S\ref{sec:tracabilite}). % R034
-    \item L'entrée donne l'ancien et le nouveau compte, les écritures touchées et, s'il y a lieu, la confirmation d'une période close. Elle nomme la clé API qui a fait le changement.
-    \item Cette entrée est celle de la facture. Les écritures n'ont pas la leur.
+    \item L'entrée de la facture donne l'ancien et le nouveau compte, les écritures touchées et, s'il y a lieu, la confirmation d'une période close.
+    \item Chaque écriture modifiée reçoit aussi sa propre entrée, «~Compte analytique de l'écriture changé~», visible dans son \emph{Historique}. Elle donne la facture, chaque ligne changée avec son ancien et son nouveau compte, et la même confirmation de période close. Ce détail est le même pour toutes les écritures du changement. Une écriture déjà au bon compte n'en reçoit pas. Les deux entrées nomment la clé API quand une clé agit.
+    \item Si l'\emph{Historique} d'une écriture modifiée ne montre pas ce changement, l'entrée de la facture liste les écritures touchées.
 \end{itemize}
 
 \Needspace{4\baselineskip}
