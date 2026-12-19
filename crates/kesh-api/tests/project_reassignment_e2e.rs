@@ -1883,7 +1883,8 @@ struct Trace {
 }
 
 async fn traces_of(pool: &MySqlPool, action: &str) -> Vec<Trace> {
-    let rows: Vec<(i64, String, i64, String, Option<i64>, Option<Value>)> = sqlx::query_as(
+    type Row = (i64, String, i64, String, Option<i64>, Option<Value>);
+    let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, entity_type, entity_id, actor_type, actor_api_key_id, details_json \
          FROM audit_log WHERE action = ? ORDER BY id",
     )
