@@ -1,6 +1,6 @@
 # Story 110-1 : la restauration ne réinsère pas une entrée du journal d'audit déjà présente
 
-Status: review
+Status: done
 
 Epic 110 (corrections de la v0.27.1, **sans migration**) ; reprend la 101-5 ; issue **#1964** (P2, piste de contrôle trompeuse) ; refs #376. Branche : `story/110-1-audit-restauration-sans-doublon`, partie de `epic/110-corrections-0271`. Fiche rédigée le 2026-12-19 (Sonnet 5.5).
 
@@ -158,3 +158,4 @@ Journaux : `/home/gcorbaz/devel/kesh-gate-logs/e110/110-1/` (un `.log`, un `.dif
 
 - 2026-12-19 — **Revue P2 (Sonnet, complète) : 0/0/0/2.** LOW-1 (doc-comment de `restore_body` muet sur le retour à trois éléments ; ligne `_kesh_version` coupée dans celui de `restore_tables_in_tx`) corrigé par l'orchestrateur, commentaires seulement ; LOW-2 (E2E de cycle non rejoué pour M2, M3, M4, M6, M7) sans objet, un test de `backup::tests` rougit pour chacune. Une passe ciblée (Haiku) sur ce commit suit, la remédiation touchant un fichier de production.
 - 2026-12-19 — **Revue P3 ciblée (Haiku) : 0/0/0/1** — LOW-1 (« Le caller » laissé seul en fin de ligne après le recalage) corrigé, commentaire seul, contrôle `grep -cF "touchées. Le caller (handler 17-3c)"` = 1, sans passe de plus. **Revue de code close en 3 passes** (P1 Opus 0/0/1/7, P2 Sonnet 0/0/0/2, P3 ciblée Haiku 0/0/0/1). Gate complet sur idefix à suivre.
+- 2026-12-19 — **Story close (done).** Gate complet sur idefix, run `20261219-202715-story_110-1-audit-restauration-sans-doublon-tout`, tête 87b938815 : gate-ci code 0, frontend code 0, E2E 844 passés, 7 échecs (exactement les sept de la KF-029). La release s'appelle désormais 0.28.0 (décision de Guy du 2026-12-19) ; les mentions « v0.27.1 » se remplacent à l'intégration.
