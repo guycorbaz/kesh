@@ -507,7 +507,7 @@ pub async fn generate_opening_balances(
             &state.pool,
             company.id,
             fiscal_year.id,
-            current_user.user_id,
+            current_user.acteur(),
             new.clone(),
         )
     })
@@ -693,7 +693,7 @@ pub async fn complete_opening_balances(
             opening_complement::create_opening_complement(
                 pool,
                 company.id,
-                current_user.user_id,
+                current_user.acteur(),
                 &lines,
                 description,
                 today,

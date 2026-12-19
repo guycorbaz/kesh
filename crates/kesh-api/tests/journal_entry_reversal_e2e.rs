@@ -2919,7 +2919,7 @@ async fn the_opening_entry_is_modifiable_reversable_and_deletable(pool: MySqlPoo
         &pool,
         company_id,
         fy_id,
-        1,
+        Acteur::utilisateur(1),
         NewJournalEntry {
             company_id,
             entry_date: crate::common::jour::aujourd_hui_test(),

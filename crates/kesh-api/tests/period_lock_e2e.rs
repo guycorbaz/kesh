@@ -712,7 +712,7 @@ async fn la_garde_tient_sous_les_flux_automatiques(pool: MySqlPool) {
         &pool,
         company_id,
         fy_id,
-        1,
+        Acteur::utilisateur(1),
         NewJournalEntry {
             company_id,
             entry_date: crate::common::jour::aujourd_hui_test() - chrono::Duration::days(3),

@@ -177,7 +177,7 @@ async fn complete(
     opening_complement::create_opening_complement(
         pool,
         co.company_id,
-        co.user_id,
+        Acteur::utilisateur(co.user_id),
         lines,
         "Complément des soldes de départ".into(),
         today,
@@ -484,7 +484,7 @@ async fn refus_societe_sans_ecriture(pool: MySqlPool) {
     let r = opening_complement::create_opening_complement(
         &pool,
         seeded.company_id,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         &[ComplementLine {
             account_id: seeded.accounts["1100"],
             debit: dec!(5),
@@ -757,7 +757,7 @@ async fn entrelacement_1_ecriture_en_vol_sur_le_compte_vise(pool: MySqlPool) {
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "c".into(),
                 d(2026, 6, 1),
@@ -800,7 +800,7 @@ async fn entrelacement_2_ecriture_du_meme_exercice_sans_compte_vise(pool: MySqlP
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "c".into(),
                 d(2026, 6, 1),
@@ -860,7 +860,7 @@ async fn entrelacement_3_archivage_en_vol(pool: MySqlPool) {
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "c".into(),
                 d(2026, 6, 1),
@@ -938,7 +938,7 @@ async fn entrelacement_5_contre_passation_en_vol(pool: MySqlPool) {
             opening_complement::create_opening_complement(
                 &pool,
                 cid,
-                uid,
+                Acteur::utilisateur(uid),
                 &[line],
                 "complement-5".into(),
                 today,

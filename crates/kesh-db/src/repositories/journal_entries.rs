@@ -1353,7 +1353,7 @@ pub async fn create_opening_entry(
     pool: &MySqlPool,
     company_id: i64,
     fiscal_year_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     new: NewJournalEntry,
 ) -> Result<JournalEntryWithLines, DbError> {
     use super::fiscal_years::{
@@ -1447,13 +1447,11 @@ pub async fn create_opening_entry(
     }
 
     // Étape 5 : création atomique dans la même tx (re-lock ré-entrant).
-    // Story 35-8a2 (#431) : le bilan d'ouverture reste au nom de l'utilisateur
-    // (`AConvertir` de la garde des acteurs ; déploiement à l'Epic 36).
     // Story 37-3a (AC-4 rang 2 bis) : exemptée de la règle d'une devise.
     match create_opening_in_tx(
         &mut tx,
         fiscal_year_id,
-        Acteur::utilisateur(user_id),
+        acteur,
         new,
         true,
     )

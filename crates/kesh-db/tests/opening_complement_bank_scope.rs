@@ -80,7 +80,7 @@ async fn complete_in_tx(
     let r = opening_complement::create_opening_complement_in_tx(
         &mut tx,
         seeded.company_id,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         &[line],
         &[account],
         "Solde d'ouverture — UBS".into(),
