@@ -152,7 +152,10 @@
 		// contre la plus récente, `data`, copie et version prises ensemble. Juger contre la
 		// relue pouvait fermer l'édition sur « déjà enregistrées » alors qu'un autre avait
 		// changé la valeur depuis.
-		const adopted = adoptCompany(fresh.company, seq, fresh);
+		const adopted = adoptCompany(fresh.company, seq);
+		// #1014 : les comptes bancaires ont leur propre séquence, indépendante de la version de la
+		// société : une relecture refusée pour sa version met quand même la liste à jour.
+		adoptBankAccounts(fresh, seq);
 		const current = adopted || !data ? fresh.company : data.company;
 		const stored = valuesOf(current);
 		const conflict = companyEditConflict(base, stored, input, fields, normalizers);
@@ -237,10 +240,9 @@
 	 * adoptée, quelle que soit sa séquence.
 	 *
 	 * @param seq  la séquence de la requête qui a rendu `company` ({@link nextSeq})
-	 * @param full la réponse entière, comptes bancaires compris, quand on l'a (relecture)
 	 * @returns vrai si la société a été adoptée
 	 */
-	function adoptCompany(company: CompanyJson, seq: number, full?: CompanyCurrentResponse): boolean {
+	function adoptCompany(company: CompanyJson, seq: number): boolean {
 		// La règle est une fonction pure, testée seule (`adoptionDecision`, revue P4).
 		const decision = adoptionDecision(
 			data ? { version: data.company.version, seq: dataSeq } : null,
@@ -249,11 +251,23 @@
 		if (!decision.adopt) return false;
 		// #1582 (D8) : le nom de l'en-tête suit toute société adoptée, jamais une réponse périmée.
 		companyIdentity.set(company.name);
-		if (full) data = full;
-		else if (data) data = { ...data, company };
+		if (data) data = { ...data, company };
 		dataSeq = decision.seq;
 		syncOpenBlocks(company);
 		return true;
+	}
+
+	/** Séquence de la requête dont vient la liste des comptes bancaires (0 : le chargement initial). */
+	let bankSeq = 0;
+	/**
+	 * Story 110-7 (#1014) — la liste des comptes bancaires suit sa propre séquence, non la version de
+	 * la société : un seul chemin, appelé après chaque relecture, que la société soit adoptée ou non.
+	 * Une relecture partie avant celle dont vient la liste ne l'écrase pas.
+	 */
+	function adoptBankAccounts(full: CompanyCurrentResponse, seq: number) {
+		if (!data || seq < bankSeq) return;
+		data = { ...data, bankAccounts: full.bankAccounts };
+		bankSeq = seq;
 	}
 
 	/**
