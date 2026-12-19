@@ -2735,8 +2735,8 @@ pub async fn pay_in_tx_as(
     let je = journal_entries::create_in_tx(
         tx,
         fy.id,
-        // Story 35-8a2 (#431) : l'acteur du règlement — la clé du rapprochement
-        // (`accept_one_supplier_invoice`) ; `pay_in_tx` le construit sans clé.
+        // L'acteur du règlement, clé d'API comprise : la clé du rapprochement
+        // (`accept_one_supplier_invoice`) ou celle de la requête (`pay_in_tx`).
         actor,
         NewJournalEntry {
             company_id,
