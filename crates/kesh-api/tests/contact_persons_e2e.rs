@@ -405,7 +405,7 @@ async fn too_long_email_names_its_maximum_1335(pool: MySqlPool) {
 
 /// 110-8 (#1335) — les bornes des champs d'une personne de contact : la valeur à la limite
 /// est acceptée, la limite + 1 refusée en disant le maximum, et rien n'est écrit au refus
-/// (prénom et nom 70, fonction 100, téléphone 50, email 320 contrôlé avant le format).
+/// (prénom et nom 70, fonction 100, téléphone 50, email 320 ; l'ordre longueur-format est tenu par `too_long_email_names_its_maximum_1335`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn person_field_bounds_accept_limit_refuse_limit_plus_one_1335(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;

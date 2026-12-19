@@ -127,7 +127,7 @@ test('K9 : avis avec l’aperçu, « Réévaluer », contrôle levé, clôture p
 	await expect(premiere).toHaveAttribute('href', /^\/journal-entries\/\d+$/);
 	// 110-8 (#1963) — le contenu tient dans sa carte : rien ne dépasse à droite, ni le bouton
 	// du panneau de réévaluation, ni le texte d'aide, ni le tableau. La mesure porte sur la
-	// carte K9 (son bord intérieur, bordure et marge comprises) et non sur le dialogue, dont
+	// carte K9 (son bord extérieur : un débordement de moins de 13 px, dans la marge ou la bordure, ne se voit pas ; le défaut visé est tout ou rien) et non sur le dialogue, dont
 	// la marge intérieure (16 px) masquerait un débordement.
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await dialog.screenshot({ path: capturePath(testInfo, '110-8-dialogue-cloture') });
