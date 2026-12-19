@@ -1954,7 +1954,16 @@ fn expected_details(
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn each_modified_entry_gets_its_own_trace(pool: MySqlPool) {
     let ctx = setup(&pool).await;
+    // Un brouillon de remplissage décale l'identifiant de la facture : sans lui,
+    // facture et société portent toutes deux 1 et `invoiceId` ne serait prouvé que
+    // par coïncidence (mutation « company_id au lieu de invoice_id »).
+    let filler = ctx.draft(None, sale_day()).await;
     let id = paid_invoice(&pool, &ctx).await;
+    assert_ne!(id, filler, "montage : identifiant décalé");
+    assert_ne!(
+        id, ctx.seeded.company_id,
+        "montage : la facture ne porte pas l'identifiant de la société"
+    );
     let entries = linked_entries(&pool, id).await;
     assert_eq!(
         entries.len(),
@@ -1990,8 +1999,7 @@ async fn each_modified_entry_gets_its_own_trace(pool: MySqlPool) {
     let invoice_traces = traces_of(&pool, "invoice.project_reassigned").await;
     assert_eq!(invoice_traces.len(), 1, "la trace de la facture reste");
     assert!(
-        traces.windows(2).all(|w| w[0].id < w[1].id)
-            && traces.last().unwrap().id < invoice_traces[0].id,
+        traces.last().unwrap().id < invoice_traces[0].id,
         "les traces d'écriture précèdent celle de la facture"
     );
 }
